@@ -1,5 +1,12 @@
 {
-  "id": "default",
-  "symbols": {},
+  "id": "application-platform",
+  "symbols": {
+    "runtime.persistence-model-package": "site.addzero.platform.persistence.model",
+    "runtime.lowcode-package": "site.addzero.platform.lowcode",
+    "runtime.web-package": "site.addzero.platform.web",
+    "runtime.core-package": "site.addzero.platform.core",
+    "runtime.audit-principal": "site.addzero.biz.system.user.generated.entity.SystemUser",
+    "runtime.dictionary-annotation": "site.addzero.dictionary.translation.Dict"
+  },
   "capabilities": []
 }
