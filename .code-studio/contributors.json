@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "contributors": {
+    "biz-project": "lib/biz/biz-project",
+    "iot": "lib/biz/iot",
+    "iot-app": "apps/iot-app",
+    "system-agent": "lib/biz/system-agent",
+    "system-area": "lib/biz/system-area",
+    "system-audit-model": "lib/biz/system-audit-model",
+    "system-file": "lib/biz/system-file",
+    "system-foundation": "lib/biz/system-foundation",
+    "system-logger": "lib/biz/system-logger",
+    "system-mail": "lib/biz/system-mail",
+    "system-message": "lib/biz/system-message",
+    "system-oauth2": "lib/biz/system-oauth2",
+    "system-sms": "lib/biz/system-sms",
+    "system-tenant": "lib/biz/system-tenant",
+    "system-user": "lib/biz/system-user"
+  }
+}
