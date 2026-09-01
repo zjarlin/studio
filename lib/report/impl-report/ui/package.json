@@ -12,7 +12,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "dev": "pnpm generate:api && vite dev",
     "generate:api": "pnpm generate:contract && orval --config orval.config.ts",
-    "generate:contract": "../../../../kotlin run --project-dir=../../../.. --build-dir=../../../build/report-client-contract -m client-contract -- ../../development-host/src/main/resources/site/addzero/studio/development/openapi.json",
+    "generate:contract": "../../../../../kotlin run --project-dir=../../../../.. --build-dir=../../../../../build/report-client-contract -m client-contract -- ../../../../lib/studio/impl-development-host/src/main/resources/site/addzero/studio/development/openapi.json",
     "test": "pnpm generate:api && vitest run",
     "typecheck": "pnpm generate:api && tsc --noEmit"
   },
