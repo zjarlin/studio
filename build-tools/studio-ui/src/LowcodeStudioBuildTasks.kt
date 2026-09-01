@@ -54,7 +54,7 @@ fun buildLowcodeStudio(
 
     runCommand(
         workingDirectory = studioDirectory,
-        command = pnpmCommand("install", "--frozen-lockfile"),
+        command = pnpmCommand("install", "--frozen-lockfile", "--registry=https://registry.npmjs.org"),
     )
     runCommand(
         workingDirectory = studioDirectory,
