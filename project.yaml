@@ -1,0 +1,10 @@
+modules:
+  - ./apps/*
+  - ./build-tools/*
+  - ./lib/*/*
+
+plugins:
+  - ./build-tools/source-generation
+  - ./build-tools/studio-ui
+  - ./build-tools/dto-analysis
+  - ./build-tools/report-ui
