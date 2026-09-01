@@ -8,4 +8,4 @@ out/
 **/node_modules/
 **/dist/
 .code-studio/local.yaml
-studio/
+/studio/
