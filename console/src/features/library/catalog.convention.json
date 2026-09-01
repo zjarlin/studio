@@ -488,7 +488,7 @@
     "name": "保存查询",
     "description": "保存当前模型查询定义",
     "icon": "save",
-    "order": 75.5,
+    "order": 75,
     "permissions": [],
     "enabled": true
   },
