@@ -1,6 +1,6 @@
 import { defineConfig } from 'orval'
 
-const contract = '../../development-host/src/main/resources/site/addzero/studio/development/openapi.json'
+const contract = '../../../../lib/studio/impl-development-host/src/main/resources/site/addzero/studio/development/openapi.json'
 
 export default defineConfig({
   client: {
