@@ -98,7 +98,7 @@ export function isPluginRegistered(projectSource, pluginPath) {
 
 export function renderGitignore(source) {
   const lines = source.split(/\r?\n/);
-  const missing = ["studio/", ".code-studio/local.yaml"].filter((entry) => !lines.includes(entry));
+  const missing = ["/studio/", ".code-studio/local.yaml"].filter((entry) => !lines.includes(entry));
   if (missing.length === 0) {
     return source;
   }

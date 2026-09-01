@@ -258,7 +258,7 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.equal(project.modules.filter((entry) => entry === "./studio/lib/*/*").length, 1);
   assert.equal(project.modules.filter((entry) => entry === "./studio/build-tools/*").length, 1);
   assert.equal(project.modules.includes("./lib/*"), false);
-  assert.equal(firstIgnore, "build/\nstudio/\n.code-studio/local.yaml\n");
+  assert.equal(firstIgnore, "build/\n/studio/\n.code-studio/local.yaml\n");
   assert.equal(readFileSync(path.join(workspace, "libs.versions.toml"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "libs.versions.toml"), "utf8"));
   assert.equal(readFileSync(path.join(workspace, "kotlin"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8"));
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/NodeJSConfigurationType/), null);
