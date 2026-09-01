@@ -4,8 +4,8 @@ import org.jetbrains.amper.plugins.Input
 import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
 import site.addzero.toolchain.web.copyDirectory
+import site.addzero.toolchain.web.installPnpmDependencies
 import site.addzero.toolchain.web.packageCatalog
-import site.addzero.toolchain.web.pnpmCommand
 import site.addzero.toolchain.web.runCommand
 import java.nio.file.Path
 import kotlin.io.path.ExperimentalPathApi
@@ -38,10 +38,7 @@ fun buildReportUi(
     buildDirectory.createDirectories()
     resourceDirectory.createDirectories()
 
-    runCommand(
-        workingDirectory = workingDirectory,
-        command = pnpmCommand("install", "--frozen-lockfile", "--registry=https://registry.npmjs.org"),
-    )
+    installPnpmDependencies(lockFile.parent)
     runCommand(
         workingDirectory = workingDirectory,
         command = pnpmCommand("run", "build"),

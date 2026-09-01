@@ -49,6 +49,15 @@ fun pnpmCommand(vararg arguments: String): List<String> =
         listOf("pnpm", *arguments)
     }
 
+fun installPnpmDependencies(workspaceDirectory: Path) {
+    synchronized(pnpmInstallLock) {
+        runCommand(
+            workingDirectory = workspaceDirectory,
+            command = pnpmCommand("install", "--frozen-lockfile", "--registry=https://registry.npmjs.org"),
+        )
+    }
+}
+
 fun runCommand(
     workingDirectory: Path,
     command: List<String>,
@@ -66,3 +75,4 @@ fun runCommand(
 }
 
 private const val CATALOG_CONVENTION_FILE = "catalog.convention.json"
+private val pnpmInstallLock = Any()

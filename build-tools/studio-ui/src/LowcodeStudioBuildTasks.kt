@@ -5,8 +5,8 @@ import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
 import java.nio.file.Path
 import site.addzero.toolchain.web.copyDirectory
+import site.addzero.toolchain.web.installPnpmDependencies
 import site.addzero.toolchain.web.packageCatalog
-import site.addzero.toolchain.web.pnpmCommand
 import site.addzero.toolchain.web.runCommand
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createDirectories
@@ -52,10 +52,7 @@ fun buildLowcodeStudio(
     studioOutputDirectory.createDirectories()
     consoleOutputDirectory.createDirectories()
 
-    runCommand(
-        workingDirectory = studioDirectory,
-        command = pnpmCommand("install", "--frozen-lockfile", "--registry=https://registry.npmjs.org"),
-    )
+    installPnpmDependencies(lockFile.parent)
     runCommand(
         workingDirectory = studioDirectory,
         command = pnpmCommand("run", "build"),
