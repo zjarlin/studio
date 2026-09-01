@@ -232,8 +232,8 @@ function hasSourceInfrastructure(root) {
     "//lib/biz/system-user",
     "//lib/biz/system-file",
     "//lib/biz/system-foundation",
-    "//lib/starter/starter-cache",
-    "//lib/provider/object-storage-postgresql",
+    "//lib/cache/impl-cache-ktor",
+    "//lib/object-storage/impl-object-storage-postgresql",
   ];
   return moduleSources(root).some((source) => indicators.some((indicator) => source.includes(indicator)));
 }

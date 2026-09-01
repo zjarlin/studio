@@ -1,0 +1,31 @@
+product: jvm/lib
+
+apply:
+  - //build-config/common-jvm.module-template.yaml
+  - //build-config/koin.module-template.yaml
+  - //build-config/ktor-routes.module-template.yaml
+
+dependencies:
+  - //studio/lib/core/impl-application-ktor: exported
+  - //studio/lib/security/impl-security-ktor
+  - //studio/lib/database/impl-database-ktor
+  - //studio/lib/web/impl-web-ktor
+  - //studio/lib/lowcode/lowcode-runtime: exported
+  - //studio/lib/web/web-runtime: exported
+  - $libs.koin.ktor
+
+settings:
+  kotlin:
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":lib:business-controller:impl-business-controller-ktor"
+          logSeverity: info
+          versionCheckSeverity: info
+
+test-dependencies:
+  - $libs.ktor.server.test.host

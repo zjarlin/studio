@@ -18,6 +18,7 @@ import { OperationTree } from './operation-tree'
 import { RequestPanel } from './request-panel'
 import { ResponsePanel } from './response-panel'
 import { useApiWorkbenchSession } from './session'
+import { type ApiAuthSession } from './auth-sessions'
 
 export default function ApiDocsPage({ route }: CatalogPageProps) {
   const query = useQuery({ queryKey: ['openapi-catalog'], queryFn: fetchApiCatalog })
@@ -37,6 +38,9 @@ export function ApiWorkbench({ catalog, refresh, route }: Readonly<{
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
   const [showAll, setShowAll] = useState(false)
+  const [showIncomplete, setShowIncomplete] = useState(false)
+  const [authSessions, setAuthSessions] = useState<ApiAuthSession[]>([])
+  const [activeAuthSessionId, setActiveAuthSessionId] = useState<string>()
   const [requestView, setRequestView] = useState<'debug' | 'docs'>('debug')
   const [authOpen, setAuthOpen] = useState(false)
   const [mobilePane, setMobilePane] = useState<'tree' | 'request' | 'response'>('request')
@@ -49,12 +53,14 @@ export function ApiWorkbench({ catalog, refresh, route }: Readonly<{
     [catalog],
   )
   const scopedOperations = showAll ? catalog.operations : businessOperations
-  const visibleOperations = useMemo(() => scopedOperations.filter((operation) => {
+  const incompleteCount = scopedOperations.filter((operation) => operation.metadataIssues.length > 0).length
+  const filteredScopeOperations = showIncomplete ? scopedOperations.filter((operation) => operation.metadataIssues.length > 0) : scopedOperations
+  const visibleOperations = useMemo(() => filteredScopeOperations.filter((operation) => {
     if (!deferredQuery) return true
     return `${operation.method} ${operation.path} ${operation.summary} ${operation.tags.join(' ')}`
       .toLocaleLowerCase()
       .includes(deferredQuery)
-  }), [deferredQuery, scopedOperations])
+  }), [deferredQuery, filteredScopeOperations])
 
   function changeScope(value: boolean): void {
     setShowAll(value)
@@ -109,11 +115,14 @@ export function ApiWorkbench({ catalog, refresh, route }: Readonly<{
             onHistorySelect={selectHistory}
             onSelect={selectOperation}
             onShowAllChange={changeScope}
+            onIncompleteChange={setShowIncomplete}
             operations={visibleOperations}
             query={query}
             selected={session.selected}
             setQuery={setQuery}
             showAll={showAll}
+            showIncomplete={showIncomplete}
+            incompleteCount={incompleteCount}
             totalCount={catalog.operations.length}
           />
         </div>
@@ -154,6 +163,11 @@ export function ApiWorkbench({ catalog, refresh, route }: Readonly<{
         onClose={() => setAuthOpen(false)}
         open={authOpen}
         token={session.manualToken}
+        sessions={authSessions}
+        activeSessionId={activeAuthSessionId}
+        onSelectSession={(selected) => { setActiveAuthSessionId(selected?.id); session.setManualToken(selected?.token ?? '') }}
+        onSaveSession={(selected) => setAuthSessions((current) => [selected, ...current.filter((item) => item.id !== selected.id)])}
+        onRemoveSession={(id) => setAuthSessions((current) => current.filter((item) => item.id !== id))}
       />
     </div>
   )

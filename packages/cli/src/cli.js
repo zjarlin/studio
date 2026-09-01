@@ -41,7 +41,7 @@ import {
 } from "./workspace.js";
 import { runCommand } from "./command.js";
 
-const DEFAULT_REPOSITORY = "https://github.com/zjarlin/code-studio.git";
+const DEFAULT_REPOSITORY = "http://192.168.31.250:8000/zjarlin/code-studio.git";
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CREATE_APPLICATION_RUN_FILE = path.join(".run", "Code Studio - Create Application.run.xml");
 const SOURCE_TEMPLATE_FILES = [
@@ -69,8 +69,10 @@ function parseOptions(args) {
       "dry-run": { type: "boolean", default: false },
       yes: { type: "boolean", short: "y", default: false },
       repo: { type: "string" },
+      "studio-repo": { type: "string" },
       infra: { type: "string" },
       "platform-version": { type: "string" },
+      "skip-studio": { type: "boolean", default: false },
       "skip-submodule": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "v", default: false },
@@ -79,7 +81,7 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  doctor\n  upgrade\n\nOptions:\n  --dry-run\n  --yes\n  --repo <url>\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --skip-submodule\n`;
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  doctor\n  upgrade\n\nOptions:\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --skip-studio\n`;
 }
 
 function gitRepositoryRoot(directory) {
@@ -109,48 +111,36 @@ function ensureGitRepository(root, dryRun, output) {
   }
 }
 
-function assertCleanStudio(studio) {
-  const status = runCommand("git", ["status", "--porcelain"], { cwd: studio, capture: true });
-  if (status) {
-    throw new Error("studio submodule has local changes");
+function studioRepository(values, environment) {
+  if (values["studio-repo"] && values.repo && values["studio-repo"] !== values.repo) {
+    throw new Error("--studio-repo and --repo must identify the same repository");
   }
+  return values["studio-repo"]
+    ?? values.repo
+    ?? environment.CODE_STUDIO_STUDIO_REPOSITORY_URL
+    ?? environment.CODE_STUDIO_REPOSITORY_URL
+    ?? DEFAULT_REPOSITORY;
 }
 
-function isStudioSubmodule(root) {
-  const gitlink = runCommand("git", ["ls-files", "--stage", "--", "studio"], { cwd: root, capture: true });
-  return gitlink.startsWith("160000 ");
-}
-
-function alignStudio(root, repository, version, dryRun, output) {
+function ensureStudioCheckout(root, repository, dryRun, output) {
   const studio = path.join(root, "studio");
-  let added = false;
   if (!existsSync(studio)) {
-    output(`${dryRun ? "would add" : "add"} submodule ${repository} at studio`);
+    output(`${dryRun ? "would clone" : "clone"} Studio ${repository} into ${studio}`);
     if (dryRun) {
       return;
     }
-    runCommand("git", ["submodule", "add", "--", repository, "studio"], { cwd: root });
-    added = true;
+    runCommand("git", ["clone", "--", repository, "studio"], { cwd: root });
   } else if (!gitRepositoryRoot(studio)) {
     throw new Error(`${studio} exists and is not a Git repository`);
-  }
-
-  if (dryRun) {
-    output(`would checkout v${version} in ${studio}`);
-    return;
-  }
-  if (!added && !isStudioSubmodule(root)) {
-    throw new Error(`${studio} exists but is not registered as a submodule`);
   }
 
   const actualRepository = runCommand("git", ["remote", "get-url", "origin"], { cwd: studio, capture: true });
   if (actualRepository !== repository) {
     throw new Error(`studio remote is ${actualRepository}, expected ${repository}`);
   }
-  assertCleanStudio(studio);
-  runCommand("git", ["fetch", "--tags", "origin"], { cwd: studio });
-  runCommand("git", ["checkout", "--detach", `v${version}`], { cwd: studio });
-  runCommand("git", ["add", "studio"], { cwd: root });
+  if (!dryRun && runCommand("git", ["status", "--porcelain"], { cwd: studio, capture: true })) {
+    throw new Error("studio checkout has local changes");
+  }
 }
 
 async function initialize(positionals, values, context, version) {
@@ -191,12 +181,15 @@ async function initialize(positionals, values, context, version) {
   const sourceTemplateDirectory = path.join(root, ".code-studio", "templates");
   const contributorIndexFile = path.join(root, ".code-studio", "contributors.json");
   const infrastructureFile = path.join(root, INFRASTRUCTURE_FILE);
-  const repository = values.repo ?? context.env.CODE_STUDIO_REPOSITORY_URL ?? DEFAULT_REPOSITORY;
-  const skipSubmodule = values["skip-submodule"] || context.env.CODE_STUDIO_SKIP_SUBMODULE === "1";
+  const repository = studioRepository(values, context.env);
+  const skipStudio = values["skip-studio"]
+    || values["skip-submodule"]
+    || context.env.CODE_STUDIO_SKIP_STUDIO === "1"
+    || context.env.CODE_STUDIO_SKIP_SUBMODULE === "1";
 
-  if (!skipSubmodule) {
+  if (!skipStudio) {
     ensureGitRepository(root, values["dry-run"], context.output);
-    alignStudio(root, repository, version, values["dry-run"], context.output);
+    ensureStudioCheckout(root, repository, values["dry-run"], context.output);
   }
 
   const studioCatalog = path.join(root, "studio", "libs.versions.toml");
@@ -432,10 +425,6 @@ function moduleTask(positionals, context, command, taskName) {
   runCommand(executable, ["task", task], { cwd: root, env: context.env });
 }
 
-function exactStudioVersion(studio) {
-  return runCommand("git", ["describe", "--tags", "--exact-match", "HEAD"], { cwd: studio, capture: true });
-}
-
 function assertPublishedApplicationDependencies(root, contributors, platformVersion) {
   const expectedDependencies = publishedDependencies();
   const expectedContributorClasspath = publishedContributorCoordinates(platformVersion);
@@ -509,13 +498,6 @@ function doctor(context, version) {
   if (!gitRepositoryRoot(studio)) {
     throw new Error(`${studio} is not a Git checkout`);
   }
-  const tag = exactStudioVersion(studio);
-  if (tag !== `v${version}`) {
-    throw new Error(`studio is at ${tag || "an untagged commit"}, expected v${version}`);
-  }
-  if (!isStudioSubmodule(root)) {
-    throw new Error(`${studio} is not registered as a submodule`);
-  }
   const contributors = readContributors(root, externalContributors);
   assertUniqueApplicationRoots(root, contributors, externalContributors);
   const contributorIndexFile = path.join(root, ".code-studio", "contributors.json");
@@ -549,7 +531,7 @@ function doctor(context, version) {
     context.output("ok source infrastructure");
   }
   context.output(`ok project.yaml`);
-  context.output(`ok studio v${version}`);
+  context.output("ok studio checkout");
   context.output(`ok ${contributors.length} contributors`);
 }
 
@@ -592,8 +574,11 @@ async function upgrade(values, context, version) {
   const root = findWorkspace(context.cwd);
   const resolvedInfrastructure = resolveInfrastructureConfig(root, values.infra, values["platform-version"]);
   const infrastructure = resolvedInfrastructure.config;
-  const repository = values.repo ?? context.env.CODE_STUDIO_REPOSITORY_URL ?? DEFAULT_REPOSITORY;
-  alignStudio(root, repository, version, values["dry-run"], context.output);
+  const repository = studioRepository(values, context.env);
+  ensureStudioCheckout(root, repository, values["dry-run"], context.output);
+  if (!values["dry-run"]) {
+    runCommand("git", ["pull", "--ff-only"], { cwd: path.join(root, "studio") });
+  }
   const catalogFile = path.join(root, "libs.versions.toml");
   const catalogExists = existsSync(catalogFile);
   const catalogSource = catalogExists ? await readFile(catalogFile, "utf8") : "";
@@ -614,7 +599,7 @@ async function upgrade(values, context, version) {
     );
   }
   await writeIfChanged(catalogFile, catalog, values["dry-run"], context.output);
-  context.output(`studio aligned to v${version}`);
+  context.output("studio checkout updated");
 }
 
 export async function main(args = process.argv.slice(2), overrides = {}) {

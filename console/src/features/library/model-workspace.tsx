@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type {
   FieldCommand,
+  FieldCommandEnumStorage,
   ModelCommand,
   ModelCommandModelType,
   QueryCommand,
   RelationCommand,
 } from '@generated/openapi/models'
 import { downloadModel, previewModel } from '@generated/openapi/client'
-import { ModelCommandModelType as ModelTypes } from '@generated/openapi/models'
+import { FieldCommandEnumStorage as EnumStorages, ModelCommandModelType as ModelTypes } from '@generated/openapi/models'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
@@ -17,11 +18,14 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/componen
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
 
-import { fetchModels, persistModel, removeModel } from './commands'
+import { fetchAllModels, fetchModels, persistModel, removeModel } from './commands'
 import { requireApiData } from '@/lib/http'
 
 import { QueryEditor } from './query-editor'
 import { RelationEditor } from './relation-editor'
+import { RouteEditor } from './route-editor'
+import { EntityEditor } from './entity-editor'
+import { MetadataAssistantPanel } from './metadata-assistant-panel'
 
 export function ModelWorkspace({ editable, feature }: Readonly<{
   editable: boolean
@@ -30,6 +34,7 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
   const queryClient = useQueryClient()
   const queryKey = ['models', feature.id] as const
   const models = useQuery({ queryKey, queryFn: () => fetchModels(feature.id) })
+  const allModels = useQuery({ queryKey: ['all-models'], queryFn: fetchAllModels })
   const [selectedId, setSelectedId] = useState<number>()
   const [creating, setCreating] = useState(false)
   const selected = creating ? undefined : models.data?.find((model) => model.id === selectedId) ?? models.data?.[0]
@@ -81,7 +86,7 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
                 error={save.error ?? remove.error}
                 featureId={feature.id}
                 initial={selected}
-                models={models.data ?? []}
+                models={allModels.data ?? models.data ?? []}
               key={selected?.id ?? (creating ? 'new' : 'empty')}
               onCancel={() => setCreating(false)}
               onDelete={selected?.id != null ? () => remove.mutate(selected.id as number) : undefined}
@@ -164,11 +169,14 @@ function ModelEditor({ editable, error, featureId, initial, models, onCancel, on
         <Field data-disabled={!editable}><FieldLabel htmlFor="model-type">模型类型</FieldLabel><select disabled={!editable} id="model-type" onChange={(event) => setDraft({ ...draft, modelType: event.target.value as ModelCommandModelType })} value={draft.modelType ?? ModelTypes.ENTITY}>{Object.values(ModelTypes).map((type) => <option key={type} value={type}>{type}</option>)}</select></Field>
         <Field data-disabled={!editable}><FieldLabel htmlFor="model-remark">说明</FieldLabel><Textarea disabled={!editable} id="model-remark" onChange={(event) => setDraft({ ...draft, remark: event.target.value })} value={draft.remark ?? ''} /></Field>
       </FieldGroup>
+      <EntityEditor editable={editable} fields={draft.fields ?? []} models={models} onChange={(entityConfig) => setDraft({ ...draft, entityConfig })} value={draft.entityConfig} />
+      {editable && <MetadataAssistantPanel draft={draft as unknown as Record<string, unknown>} onApply={(value) => setDraft({ ...draft, ...value } as ModelCommand)} relatedModels={models.map((model) => ({ modelCode: model.modelCode, name: model.name, modelType: model.modelType }))} scope="model" />}
       <div className="resource-section-heading"><strong>字段</strong>{editable && <CatalogAction elementKey="studio.library.model.field.create" onClick={() => setDraft({ ...draft, fields: [...(draft.fields ?? []), createField((draft.fields ?? []).length)] })} />}</div>
       <div className="resource-table" role="table" aria-label="模型字段">
         <div className="resource-row resource-row-head" role="row"><span>代码</span><span>名称</span><span>Kotlin 类型</span><span>数据库列</span><span>必填</span><span>操作</span></div>
         {(draft.fields ?? []).map((field, index) => (
-          <div className="resource-row" key={field.id ?? index} role="row">
+          <Fragment key={field.id ?? index}>
+          <div className="resource-row" role="row">
             <Input aria-label="字段代码" disabled={!editable} onChange={(event) => updateField(index, { fieldCode: event.target.value })} required value={field.fieldCode} />
             <Input aria-label="字段名称" disabled={!editable} onChange={(event) => updateField(index, { label: event.target.value })} required value={field.label} />
             <Input aria-label="字段类型" disabled={!editable} onChange={(event) => updateField(index, { kotlinType: event.target.value })} required value={field.kotlinType} />
@@ -176,11 +184,27 @@ function ModelEditor({ editable, error, featureId, initial, models, onCancel, on
             <input aria-label="字段必填" checked={field.required ?? false} disabled={!editable} onChange={(event) => updateField(index, { required: event.target.checked })} type="checkbox" />
             {editable && <CatalogIconAction elementKey="studio.library.model.field.delete" onClick={() => setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, fieldIndex) => fieldIndex !== index) })} variant="destructive" />}
           </div>
+          <details className="field-advanced"><summary>字段高级设置</summary><div className="field-advanced-grid">
+            <label>字典编码<Input aria-label="字段字典编码" disabled={!editable} onChange={(event) => updateField(index, { dictCode: event.target.value || null })} value={field.dictCode ?? ''} /></label>
+            <label>默认值<Input aria-label="字段默认值" disabled={!editable} onChange={(event) => updateField(index, { defaultValue: event.target.value || null })} value={field.defaultValue ?? ''} /></label>
+            <label>最大长度<Input aria-label="字段最大长度" disabled={!editable} onChange={(event) => updateField(index, { maxLength: event.target.value ? Number(event.target.value) : null })} type="number" value={field.maxLength ?? ''} /></label>
+            <label>表单控件<Input aria-label="字段表单控件" disabled={!editable} onChange={(event) => updateField(index, { formControl: event.target.value || undefined })} value={field.formControl ?? ''} /></label>
+            <label>枚举存储<select aria-label="字段枚举存储" disabled={!editable} onChange={(event) => updateField(index, { enumStorage: event.target.value ? event.target.value as FieldCommandEnumStorage : undefined })} value={field.enumStorage ?? ''}><option value="">默认</option>{Object.values(EnumStorages).map((storage) => <option key={storage} value={storage}>{storage}</option>)}</select></label>
+            <label className="checkbox-field"><input checked={field.createWritable ?? false} disabled={!editable} onChange={(event) => updateField(index, { createWritable: event.target.checked })} type="checkbox" />新增可写</label>
+            <label className="checkbox-field"><input checked={field.updateWritable ?? false} disabled={!editable} onChange={(event) => updateField(index, { updateWritable: event.target.checked })} type="checkbox" />修改可写</label>
+            <label className="checkbox-field"><input checked={field.listVisible ?? false} disabled={!editable} onChange={(event) => updateField(index, { listVisible: event.target.checked })} type="checkbox" />列表显示</label>
+            <label className="checkbox-field"><input checked={field.formVisible ?? false} disabled={!editable} onChange={(event) => updateField(index, { formVisible: event.target.checked })} type="checkbox" />表单显示</label>
+            <label className="checkbox-field"><input checked={field.key ?? false} disabled={!editable} onChange={(event) => updateField(index, { key: event.target.checked })} type="checkbox" />自然键</label>
+            <label className="checkbox-field"><input checked={field.serialized ?? false} disabled={!editable} onChange={(event) => updateField(index, { serialized: event.target.checked })} type="checkbox" />JSON 序列化</label>
+            <label className="field-advanced-wide">备注<Input aria-label="字段备注" disabled={!editable} onChange={(event) => updateField(index, { remark: event.target.value || null })} value={field.remark ?? ''} /></label>
+          </div></details>
+          </Fragment>
         ))}
         {!(draft.fields ?? []).length && <div className="resource-table-empty">尚未配置字段</div>}
       </div>
       <QueryEditor editable={editable} fields={draft.fields ?? []} onChange={(queries) => setDraft({ ...draft, queries })} queries={parseJsonArray<QueryCommand>(draft.queries)} />
       <RelationEditor editable={editable} models={models} onChange={(relations) => setDraft({ ...draft, relations })} relations={parseJsonArray<RelationCommand>(draft.relations)} />
+      <RouteEditor editable={editable} model={draft} onChange={(routeConfig) => setDraft({ ...draft, routeConfig })} route={draft.routeConfig ?? undefined} />
       {(advancedError || error) && <FieldError>{advancedError ?? error?.message}</FieldError>}
       {editable && <footer className="metadata-form-actions">
         {!initial && <CatalogAction elementKey="studio.library.model.cancel" onClick={onCancel} variant="ghost" />}

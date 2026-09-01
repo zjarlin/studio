@@ -85,8 +85,9 @@ describe('API workbench', () => {
     const view = renderWorkbench()
 
     fireEvent.click(view.getByText('鉴权'))
+    fireEvent.change(view.getByLabelText('登录态名称'), { target: { value: '管理员' } })
     fireEvent.change(view.getByLabelText('Bearer Token'), { target: { value: 'secret-token' } })
-    fireEvent.click(view.getByText('应用'))
+    fireEvent.click(view.getByText('保存并启用'))
     fireEvent.change(view.getByDisplayValue('1'), { target: { value: '42' } })
     fireEvent.click(view.getByText('发送'))
 
@@ -100,6 +101,12 @@ describe('API workbench', () => {
     expect(entries[0]?.path).toBe('/admin-api/a-users/{id}')
     expect(history).not.toContain('secret-token')
     expect(history).not.toContain('业务校验失败')
+  })
+
+  it('filters incomplete metadata before searching the operation tree', () => {
+    const view = renderWorkbench()
+    fireEvent.click(view.getByText('待补 0'))
+    expect(view.getByText('没有匹配的 API')).toBeInTheDocument()
   })
 })
 

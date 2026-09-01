@@ -1,0 +1,62 @@
+package site.addzero.starter.web
+
+import io.ktor.server.config.ApplicationConfig
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.route
+import org.koin.core.annotation.Single
+import site.addzero.platform.web.apiSecurityBoundary
+
+/** HTTP API 的规范化挂载前缀。 */
+@ConsistentCopyVisibility
+data class ApiRoutePrefix private constructor(
+    val value: String,
+) {
+    fun prepend(path: String): String {
+        require(path.startsWith('/')) { "API 路径必须以 / 开头: $path" }
+        return value + path
+    }
+
+    override fun toString(): String = value.ifEmpty { "/" }
+
+    companion object {
+        val ROOT = ApiRoutePrefix("")
+
+        fun parse(configuredValue: String?): ApiRoutePrefix {
+            val value = configuredValue?.trim().orEmpty()
+            if (value.isEmpty() || value == "/") {
+                return ROOT
+            }
+            require(API_PREFIX_PATTERN.matches(value)) {
+                "配置 $API_PREFIX_PATH 必须是 / 或以 / 开头且不以 / 结尾的 URL 路径"
+            }
+            return ApiRoutePrefix(value)
+        }
+    }
+}
+
+/** HTTP API 路由前缀配置 SPI。 */
+interface ApiRoutingConfigSpi {
+    val prefix: ApiRoutePrefix
+}
+
+/** 从宿主 Ktor 配置读取 HTTP API 路由前缀。 */
+@Single
+class ApplicationConfigApiRoutingConfigSpi(
+    private val config: ApplicationConfig,
+) : ApiRoutingConfigSpi {
+    override val prefix = ApiRoutePrefix.parse(config.propertyOrNull(API_PREFIX_PATH)?.getString())
+}
+
+/** 在配置的公共前缀下安装 HTTP API。 */
+fun Route.installApiControllers(prefix: ApiRoutePrefix, install: Route.() -> Unit) {
+    apiSecurityBoundary {
+        if (prefix == ApiRoutePrefix.ROOT) {
+            install()
+        } else {
+            route(prefix.value, install)
+        }
+    }
+}
+
+private const val API_PREFIX_PATH = "app.web.apiPrefix"
+private val API_PREFIX_PATTERN = Regex("^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$")

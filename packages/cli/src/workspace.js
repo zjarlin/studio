@@ -9,7 +9,7 @@ import {
   sourceInfrastructureLibraries,
 } from "./infrastructure.js";
 
-export const STUDIO_MODULES = ["./studio/build-tools/*", "./studio/modules/*"];
+export const STUDIO_MODULES = ["./studio/build-tools/*", "./studio/lib/*/*"];
 export const STUDIO_PLUGINS = [
   "./studio/build-tools/source-generation",
   "./studio/build-tools/studio-ui",
@@ -194,7 +194,7 @@ export function renderModule(
     : "//studio/build-config/common-jvm.module-template.yaml";
   const base = `product: ${product}\n\napply:\n  - ${template}\n`;
   const moduleDependencies = kind === "app"
-    ? [...dependencies, "//studio/modules/development-host"]
+    ? [...dependencies, "//studio/lib/studio/impl-development-host"]
     : dependencies;
   if (moduleDependencies.length === 0) {
     return base;

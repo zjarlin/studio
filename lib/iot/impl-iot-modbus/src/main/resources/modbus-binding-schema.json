@@ -1,0 +1,1 @@
+{"type":"object","required":["address","functionCode","dataType"],"properties":{"address":{"type":"integer"},"functionCode":{"type":"integer"},"dataType":{"type":"string"},"quantity":{"type":"integer"}}}

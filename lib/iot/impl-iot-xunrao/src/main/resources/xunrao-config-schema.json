@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "devicesField": {"type":"string"},
+    "timestampField": {"type":"string"},
+    "timestampUnit": {"type":"string","enum":["SECONDS","MILLIS"]},
+    "sourceNodeField": {"type":"string"},
+    "dataField": {"type":"string"},
+    "identifierField": {"type":"string"},
+    "valueField": {"type":"string"},
+    "decimalScale": {"type":"integer"},
+    "commandTopicTemplate": {"type":"string"},
+    "commandRootField": {"type":"string"},
+    "commandSourceNodeField": {"type":"string"},
+    "commandIdentifierField": {"type":"string"},
+    "commandValueField": {"type":"string"},
+    "commandQos": {"type":"integer"}
+  },
+  "required": ["devicesField","timestampField","timestampUnit","sourceNodeField","dataField","identifierField","valueField","decimalScale","commandTopicTemplate","commandRootField","commandSourceNodeField","commandIdentifierField","commandValueField"]
+}

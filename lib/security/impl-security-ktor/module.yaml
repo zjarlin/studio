@@ -1,0 +1,30 @@
+product: jvm/lib
+
+apply:
+  - //build-config/common-jvm.module-template.yaml
+  - //build-config/koin.module-template.yaml
+  - //build-config/ktor-routes.module-template.yaml
+
+dependencies:
+  - //studio/lib/core/impl-application-ktor: exported
+  - //studio/lib/web/impl-web-ktor
+  - //studio/lib/web/web-runtime: exported
+  - $libs.bcrypt
+  - $libs.ktor.server.websockets
+  - $libs.koin.ktor
+
+test-dependencies:
+  - $libs.ktor.server.test.host
+
+settings:
+  kotlin:
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":lib:security:impl-security-ktor"
+          logSeverity: info
+          versionCheckSeverity: info

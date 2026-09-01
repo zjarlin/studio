@@ -1,0 +1,16 @@
+{
+  "devicesField": "devs",
+  "timestampField": "ts",
+  "timestampUnit": "SECONDS",
+  "sourceNodeField": "dev",
+  "dataField": "d",
+  "identifierField": "m",
+  "valueField": "v",
+  "decimalScale": 3,
+  "commandTopicTemplate": "/{gatewayDeviceKey}/user/cmd/set",
+  "commandRootField": "data",
+  "commandSourceNodeField": "dev",
+  "commandIdentifierField": "m",
+  "commandValueField": "v",
+  "commandQos": 1
+}

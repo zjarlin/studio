@@ -59,6 +59,23 @@ describe('Library OpenAPI client', () => {
     })
   })
 
+  it('preserves library-wide host constraints when creating', async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ code: 0, msg: '', data: { valid: true, errors: [], warnings: [] } }))
+      .mockResolvedValueOnce(Response.json({ code: 0, msg: '', data: 1 }))
+    vi.stubGlobal('fetch', fetcher)
+
+    await createLibrary({
+      code: 'example', contributorId: 'example', displayName: 'Example', packagePrefix: 'com.example', status: 0, version: 2,
+      spec: { scanPackage: 'com.example.scan', kind: LibrarySpecKind.BUILT_IN, runtimeDependencies: ['runtime-a'], supportedIdentityModes: [], applicationSelectable: false, dataScope: { tenantScoped: true } },
+    })
+
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({
+      version: 2, status: 0,
+      spec: { scanPackage: 'com.example.scan', kind: 'BUILT_IN', runtimeDependencies: ['runtime-a'], supportedIdentityModes: [], applicationSelectable: false, dataScope: { tenantScoped: true } },
+    })
+  })
+
   it('loads and persists feature metadata through generated operations', async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ code: 0, msg: '', data: { list: [null, {

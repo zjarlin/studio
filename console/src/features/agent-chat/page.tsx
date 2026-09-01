@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Send, Square, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createAgentContextSnapshot, createAgentConversation, getCreateAgentResponseUrl, listAgentConversations, listAgentModels } from '@generated/openapi/client'
 import type { AgentConversationView, AgentMessageView, AgentProviderModel } from '@generated/openapi/models'
@@ -12,13 +12,10 @@ import { applicationRequestOptions } from '@/lib/application-client'
 import { requireApiData } from '@/lib/http'
 import { openServerSentEvents } from '@/lib/streaming'
 
+import { AgentComposer, type QueuedPrompt } from './composer'
 import { changeAgentConversationModel, fetchAgentMessages, removeAgentConversation } from './commands'
-
-type StreamEvent = {
-  type?: string
-  delta?: string
-  message?: string
-}
+import { MessageParts } from './message-parts'
+import { messageText, projectAgentEvent, type AgentStreamEvent, type ContextUsage } from './stream-state'
 
 export default function AgentChatPage({ route }: CatalogPageProps) {
   const queryClient = useQueryClient()
@@ -35,10 +32,16 @@ export default function AgentChatPage({ route }: CatalogPageProps) {
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState('')
   const [streamError, setStreamError] = useState<string>()
+  const [streaming, setStreaming] = useState(false)
   const [mode, setMode] = useState<'auto' | 'configuration'>('auto')
   const [reasoningEffort, setReasoningEffort] = useState('provider')
+  const [activeModelId, setActiveModelId] = useState('')
   const [localMessages, setLocalMessages] = useState<AgentMessageView[]>([])
+  const [queued, setQueued] = useState<QueuedPrompt[]>([])
   const controller = useRef<AbortController | undefined>(undefined)
+  const activeRun = useRef<Promise<void> | undefined>(undefined)
+  const queueRef = useRef<QueuedPrompt[]>([])
+
   const create = useMutation({
     mutationFn: async ({ modelId, title }: { modelId: string; title: string }) => requireApiData(
       await createAgentConversation({ title: title.trim() || null, modelId }, await applicationRequestOptions()),
@@ -53,79 +56,167 @@ export default function AgentChatPage({ route }: CatalogPageProps) {
     queryFn: () => fetchAgentMessages(selected!.id as number),
   })
   useEffect(() => { setLocalMessages(messages.data ?? []); setStreamError(undefined) }, [messages.data, selected?.id])
+  useEffect(() => {
+    if (selected?.modelId) setActiveModelId(selected.modelId)
+    else if (!activeModelId && models.data?.[0]) setActiveModelId(models.data[0].id)
+  }, [activeModelId, models.data, selected?.modelId])
   const visibleConversations = useMemo(() => {
     const keyword = search.trim().toLocaleLowerCase()
     return (conversations.data ?? []).filter((item) => !keyword || `${item.title} ${item.modelId ?? ''}`.toLocaleLowerCase().includes(keyword))
   }, [conversations.data, search])
   const deleteConversation = useMutation({
     mutationFn: removeAgentConversation,
-    onSuccess: async () => { setSelectedId(undefined); await queryClient.invalidateQueries({ queryKey: ['agent-conversations'] }) },
+    onSuccess: async () => { setSelectedId(undefined); setLocalMessages([]); await queryClient.invalidateQueries({ queryKey: ['agent-conversations'] }) },
   })
   const updateModel = useMutation({
     mutationFn: ({ conversationId, modelId }: { conversationId: number; modelId: string }) => changeAgentConversationModel(conversationId, modelId),
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['agent-conversations'] }) },
   })
+  const contextUsage = useMemo<ContextUsage | undefined>(() => {
+    for (const message of [...localMessages].reverse()) {
+      for (const part of [...(message.parts ?? [])].reverse()) {
+        const value = part as Record<string, unknown>
+        if (value.type !== 'data-context' || !value.data || typeof value.data !== 'object') continue
+        const data = value.data as Record<string, unknown>
+        return {
+          inputTokens: number(data.inputTokens),
+          outputTokens: number(data.outputTokens),
+          totalTokens: number(data.totalTokens),
+          contextWindow: number(data.contextWindow) || selectedModel(models.data, activeModelId)?.contextWindow || 128_000,
+          contextWindowEstimated: data.contextWindowEstimated !== false,
+          compactedMessages: number(data.compactedMessages),
+        }
+      }
+    }
+    return undefined
+  }, [activeModelId, localMessages, models.data])
 
-  async function send(): Promise<void> {
+  async function submit(behavior: 'queue' | 'steer'): Promise<void> {
     const text = draft.trim()
-    if (!text || !selected || !selected.modelId || controller.current) return
-    const baseUrl = (await applicationRequestOptions()).baseUrl
+    if (!text) return
+    if (streaming) {
+      if (behavior === 'queue') {
+        addQueued({ text, modelId: activeModelId, reasoningEffort, mode })
+        setDraft('')
+        return
+      }
+      controller.current?.abort()
+      await activeRun.current
+    }
+    await sendText(text, activeModelId, reasoningEffort, mode)
+  }
+
+  async function sendText(text: string, modelId: string, effort: string, selectedMode: 'auto' | 'configuration'): Promise<void> {
+    if (!modelId) return
+    const conversation = await ensureConversation(text, modelId)
+    if (!conversation) return
+    if (conversation.modelId !== modelId) await changeAgentConversationModel(conversation.id, modelId)
     const assistantId = `local-${Date.now()}`
     setDraft('')
     setStreamError(undefined)
     setLocalMessages((current) => [...current, { id: `local-user-${Date.now()}`, role: 'user', parts: [{ type: 'text', text }] }, { id: assistantId, role: 'assistant', parts: [{ type: 'text', text: '' }] }])
     const active = new AbortController()
     controller.current = active
+    setStreaming(true)
+    const run = streamInput(text, conversation, modelId, effort, selectedMode, active)
+    activeRun.current = run
+    try { await run } finally {
+      if (activeRun.current === run) activeRun.current = undefined
+    }
+  }
+
+  async function streamInput(input: unknown, conversation: AgentConversationView, modelId: string, effort: string, selectedMode: 'auto' | 'configuration', active: AbortController): Promise<void> {
     try {
-      const context = mode === 'configuration'
-        ? await createAgentContextSnapshot({ scene: 'agent.workspace', state: { scope: 'workspace' } }, { baseUrl })
+      const options = await applicationRequestOptions()
+      const snapshot = selectedMode === 'configuration'
+        ? await createAgentContextSnapshot({ scene: 'agent.workspace', state: { scope: 'workspace' } }, options)
         : undefined
-      const contextId = context && typeof context === 'object' && context !== null && 'id' in context && typeof context.id === 'string' ? context.id : undefined
-      await openServerSentEvents<StreamEvent>(getCreateAgentResponseUrl(), {
-        baseUrl,
-        body: JSON.stringify({ model: selected.modelId, input: text, conversation: selected.externalId, stream: true, store: true, reasoning: reasoningEffort === 'provider' ? undefined : { effort: reasoningEffort }, metadata: contextId ? { agent_context_snapshot_id: contextId } : undefined }),
+      const contextId = snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && typeof snapshot.id === 'string' ? snapshot.id : undefined
+      await openServerSentEvents<AgentStreamEvent>(getCreateAgentResponseUrl(), {
+        ...options,
+        body: JSON.stringify({ model: modelId, input, conversation: conversation.externalId, stream: true, store: true, reasoning: effort === 'provider' ? undefined : { effort }, metadata: { agent_trace: 'true', ...(contextId ? { agent_context_snapshot_id: contextId } : {}) } }),
         method: 'POST',
         signal: active.signal,
       }, {
         onEvent: (event) => {
           if (event.data.type === 'error') throw new Error(event.data.message || 'Agent 执行失败')
-          if (event.data.type === 'response.output_text.delta' && event.data.delta) {
-            setLocalMessages((current) => current.map((message) => message.id === assistantId ? { ...message, parts: [{ type: 'text', text: `${messageText(message)}${event.data.delta}` }] } : message))
-          }
+          setLocalMessages((current) => projectAgentEvent(current, event.data, selectedModel(models.data, modelId)?.contextWindow))
         },
       })
-      await queryClient.invalidateQueries({ queryKey: ['agent-messages', selected.id] })
+      await queryClient.invalidateQueries({ queryKey: ['agent-messages', conversation.id] })
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) setStreamError(cause instanceof Error ? cause.message : 'Agent 执行失败')
-    } finally { controller.current = undefined }
+    } finally {
+      controller.current = undefined
+      setStreaming(false)
+      // The caller clears activeRun after this promise settles. Defer queue draining
+      // until that reference is released so the next request can start.
+      window.setTimeout(drainQueue, 0)
+    }
   }
 
-  return (
-    <div className="page-frame agent-chat-page">
-      <PageHeader actions={<CatalogAction disabled={!models.data?.length || create.isPending} elementKey="agent.chat.create" onClick={() => setCreating(true)} variant="primary" />} route={route} />
-      <div className="agent-chat-layout">
-        <aside className="agent-conversation-sidebar" aria-label="对话列表">
-          <div className="agent-sidebar-heading"><strong>对话</strong><span>{visibleConversations.length}</span></div>
-          <input aria-label="搜索对话" onChange={(event) => setSearch(event.target.value)} placeholder="搜索对话" type="search" value={search} />
-          <QueryState error={conversations.error} pending={conversations.isPending}>
-            <nav className="agent-conversation-list">
-              {visibleConversations.map((conversation) => <button aria-current={conversation.id === selected?.id ? 'page' : undefined} className="agent-conversation-item" key={conversation.id} onClick={() => setSelectedId(String(conversation.id))} type="button"><strong>{conversation.title}</strong><span>{conversation.modelId || '未选择模型'}</span></button>)}
-              {!visibleConversations.length && <p className="feature-index-empty">尚未创建对话</p>}
-            </nav>
-          </QueryState>
-        </aside>
-        <main className="agent-chat-panel" aria-label="Agent 对话">
-          {selected ? <>
-            <header className="agent-chat-header"><div><span className="eyebrow">智能体对话</span><h2>{selected.title}</h2></div><div className="agent-chat-header-actions"><select aria-label="选择模型" disabled={!models.data?.length || updateModel.isPending} onChange={(event) => updateModel.mutate({ conversationId: selected.id, modelId: event.target.value })} value={selected.modelId ?? ''}>{(models.data ?? []).map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}</select><button aria-label="删除对话" className="icon-button" onClick={() => { if (window.confirm(`确认删除 ${selected.title}？`)) deleteConversation.mutate(selected.id) }} title="删除对话" type="button"><Trash2 /></button></div></header>
-            <QueryState error={messages.error} pending={messages.isPending}><div className="agent-message-list">{localMessages.map((message) => <article className={`agent-message agent-message-${message.role}`} key={message.id}><span className="agent-message-role">{message.role === 'user' ? '你' : 'Agent'}</span><p>{messageText(message) || (message.role === 'assistant' && controller.current ? '思考中…' : '')}</p></article>)}{!localMessages.length && <div className="empty-state">发送第一条消息开始对话</div>}</div></QueryState>
-            {streamError && <p className="form-error" role="alert">{streamError}</p>}
-            <form className="agent-composer" onSubmit={(event) => { event.preventDefault(); void send() }}><textarea aria-label="消息" disabled={Boolean(controller.current)} onChange={(event) => setDraft(event.target.value)} placeholder="输入消息" rows={3} value={draft} /><div><div className="agent-composer-options"><label>模式<select aria-label="对话模式" disabled={Boolean(controller.current)} onChange={(event) => setMode(event.target.value as 'auto' | 'configuration')} value={mode}><option value="auto">智能识别</option><option value="configuration">配置模式</option></select></label><label>推理<select aria-label="推理强度" disabled={Boolean(controller.current)} onChange={(event) => setReasoningEffort(event.target.value)} value={reasoningEffort}><option value="provider">服务商默认</option><option value="minimal">最低</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option><option value="xhigh">最高</option></select></label></div><span>{selected.modelId || '未选择模型'}</span>{controller.current ? <button aria-label="停止生成" className="icon-button" onClick={() => controller.current?.abort()} title="停止生成" type="button"><Square /></button> : <button aria-label="发送消息" className="icon-button primary" disabled={!draft.trim()} title="发送消息" type="submit"><Send /></button>}</div></form>
-          </> : <div className="empty-state">新建对话后开始聊天</div>}
-        </main>
-      </div>
-      {creating && <CreateConversationDialog error={create.error} models={models.data ?? []} onClose={() => setCreating(false)} onSubmit={(title, modelId) => create.mutate({ title, modelId })} pending={create.isPending} />}
+  async function ensureConversation(title: string, modelId: string): Promise<AgentConversationView | undefined> {
+    if (selected) return selected
+    try {
+      const id = await create.mutateAsync({ title, modelId })
+      const list = requireApiData(await listAgentConversations(await applicationRequestOptions()), 'Agent 会话响应缺少 data')
+      const conversation = list.find((item) => item.id === id)
+      if (conversation) setSelectedId(String(conversation.id))
+      return conversation
+    } catch (cause) {
+      setStreamError(cause instanceof Error ? cause.message : 'Agent 会话创建失败')
+      return undefined
+    }
+  }
+
+  async function functionOutput(callId: string, output: unknown): Promise<void> {
+    const conversation = selected
+    if (!conversation || streaming || !activeModelId) return
+    setLocalMessages((current) => current.map((message) => ({ ...message, parts: (message.parts ?? []).map((part) => {
+      const value = part as Record<string, unknown>
+      const data = value.data as Record<string, unknown> | undefined
+      return value.type === 'data-function-call' && data?.callId === callId ? { ...value, data: { ...data, status: 'submitted' } } : part
+    }) })))
+    const active = new AbortController()
+    controller.current = active
+    setStreaming(true)
+    const run = streamInput([{ type: 'function_call_output', call_id: callId, output: typeof output === 'string' ? output : JSON.stringify(output) }], conversation, activeModelId, reasoningEffort, mode, active)
+    activeRun.current = run
+    try { await run } finally {
+      if (activeRun.current === run) activeRun.current = undefined
+    }
+  }
+
+  function addQueued(item: Omit<QueuedPrompt, 'id'>): void {
+    const next = [...queueRef.current, { ...item, id: crypto.randomUUID() }]
+    queueRef.current = next
+    setQueued(next)
+  }
+  function updateQueue(next: QueuedPrompt[]): void { queueRef.current = next; setQueued(next) }
+  function drainQueue(): void {
+    const next = queueRef.current[0]
+    if (!next || streaming || activeRun.current) return
+    updateQueue(queueRef.current.slice(1))
+    setActiveModelId(next.modelId)
+    setReasoningEffort(next.reasoningEffort)
+    setMode(next.mode)
+    window.setTimeout(() => void sendText(next.text, next.modelId, next.reasoningEffort, next.mode), 0)
+  }
+  function stop(): void { controller.current?.abort() }
+
+  return <div className="page-frame agent-chat-page">
+    <PageHeader actions={<CatalogAction disabled={!models.data?.length || create.isPending} elementKey="agent.chat.create" onClick={() => setCreating(true)} variant="primary" />} route={route} />
+    <div className="agent-chat-layout">
+      <aside className="agent-conversation-sidebar" aria-label="对话列表"><div className="agent-sidebar-heading"><strong>对话</strong><span>{visibleConversations.length}</span></div><input aria-label="搜索对话" onChange={(event) => setSearch(event.target.value)} placeholder="搜索对话" type="search" value={search} /><QueryState error={conversations.error} pending={conversations.isPending}><nav className="agent-conversation-list">{visibleConversations.map((conversation) => <button aria-current={conversation.id === selected?.id ? 'page' : undefined} className="agent-conversation-item" key={conversation.id} onClick={() => setSelectedId(String(conversation.id))} type="button"><strong>{conversation.title}</strong><span>{conversation.modelId || '未选择模型'}</span></button>)}{!visibleConversations.length && <p className="feature-index-empty">尚未创建对话</p>}</nav></QueryState></aside>
+      <main className="agent-chat-panel" aria-label="Agent 对话">
+        {selected && <header className="agent-chat-header"><div><span className="eyebrow">智能体对话</span><h2>{selected.title}</h2></div><div className="agent-chat-header-actions"><select aria-label="选择模型" disabled={!models.data?.length || updateModel.isPending} onChange={(event) => { setActiveModelId(event.target.value); updateModel.mutate({ conversationId: selected.id, modelId: event.target.value }) }} value={activeModelId}>{(models.data ?? []).map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}</select><button aria-label="删除对话" className="icon-button" onClick={() => { if (window.confirm(`确认删除 ${selected.title}？`)) deleteConversation.mutate(selected.id) }} title="删除对话" type="button"><Trash2 /></button></div></header>}
+        <QueryState error={selected ? messages.error : undefined} pending={Boolean(selected && messages.isPending)}><div className="agent-message-list">{localMessages.map((message) => <article className={`agent-message agent-message-${message.role}`} key={message.id}><span className="agent-message-role">{message.role === 'user' ? '你' : 'Agent'}</span><MessageParts message={message} onFunctionOutput={(callId, output) => void functionOutput(callId, output)} />{!messageText(message) && message.role === 'assistant' && streaming && <p>思考中…</p>}</article>)}{!localMessages.length && <div className="empty-state">{selected ? '发送第一条消息开始对话' : '新建对话后开始聊天'}</div>}</div></QueryState>
+        {streamError && <p className="form-error" role="alert">{streamError}</p>}
+        <AgentComposer busy={create.isPending} contextUsage={contextUsage} draft={draft} mode={mode} modelId={activeModelId} models={models.data ?? []} onDraftChange={setDraft} onModeChange={setMode} onModelChange={(modelId) => { setActiveModelId(modelId); if (selected) updateModel.mutate({ conversationId: selected.id, modelId }) }} onMoveQueued={(id, direction) => { const index = queueRef.current.findIndex((item) => item.id === id); const target = index + direction; if (index < 0 || target < 0 || target >= queueRef.current.length) return; const next = [...queueRef.current]; [next[index], next[target]] = [next[target]!, next[index]!]; updateQueue(next) }} onReasoningChange={setReasoningEffort} onRefreshModels={() => void models.refetch()} onRemoveQueued={(id) => updateQueue(queueRef.current.filter((item) => item.id !== id))} onStop={stop} onSubmit={submit} onUpdateQueued={(id, value) => updateQueue(queueRef.current.map((item) => item.id === id ? { ...item, text: value } : item))} queued={queued} reasoningEffort={reasoningEffort} streaming={streaming} />
+      </main>
     </div>
-  )
+    {creating && <CreateConversationDialog error={create.error} models={models.data ?? []} onClose={() => setCreating(false)} onSubmit={(title, modelId) => create.mutate({ title, modelId })} pending={create.isPending} />}
+  </div>
 }
 
 function CreateConversationDialog({ error, models, onClose, onSubmit, pending }: Readonly<{ error: Error | null; models: AgentProviderModel[]; onClose: () => void; onSubmit: (title: string, modelId: string) => void; pending: boolean }>) {
@@ -134,13 +225,5 @@ function CreateConversationDialog({ error, models, onClose, onSubmit, pending }:
   return <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section aria-labelledby="create-conversation-title" aria-modal="true" className="dialog" role="dialog"><header><h2 id="create-conversation-title">新建对话</h2><p>选择模型并为这次对话命名。</p></header><form onSubmit={(event) => { event.preventDefault(); onSubmit(title, modelId) }}><label>名称<input autoFocus onChange={(event) => setTitle(event.target.value)} placeholder="新对话" value={title} /></label><label>模型<select onChange={(event) => setModelId(event.target.value)} required value={modelId}>{models.map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}</select></label>{error && <p className="form-error" role="alert">{error.message}</p>}<footer><CatalogAction elementKey="agent.chat.create.cancel" onClick={onClose} type="button" variant="ghost" /><CatalogAction disabled={!modelId || pending} elementKey="agent.chat.create.submit" type="submit" variant="primary" /></footer></form></section></div>
 }
 
-function messageText(message: AgentMessageView): string {
-  return (message.parts ?? []).map((part) => {
-    const value = part as Record<string, unknown>
-    if (typeof value.text === 'string') return value.text
-    if (typeof value.content === 'string') return value.content
-    const data = value.data
-    if (data && typeof data === 'object' && typeof (data as Record<string, unknown>).text === 'string') return String((data as Record<string, unknown>).text)
-    return ''
-  }).join('')
-}
+function selectedModel(models: AgentProviderModel[] | undefined, id: string): AgentProviderModel | undefined { return models?.find((model) => model.id === id) }
+function number(value: unknown): number { return typeof value === 'number' && Number.isFinite(value) ? value : 0 }

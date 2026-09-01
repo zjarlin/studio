@@ -12,8 +12,8 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "dev": "pnpm generate:api && vite dev",
     "generate:api": "pnpm generate:contract && orval --config orval.config.ts && pnpm generate:streams",
-    "generate:contract": "../../kotlin run --project-dir=../.. --build-dir=../build/client-contract -m client-contract -- ../modules/development-host/src/main/resources/site/addzero/studio/development/openapi.json",
-    "generate:streams": "node scripts/stream-client-generator.mjs ../modules/development-host/src/main/resources/site/addzero/studio/development/openapi.json dist/generated/openapi/streaming.ts",
+    "generate:contract": "node -e \"const fs=require('node:fs');const source='../lib/studio/impl-development-host/src/main/resources/site/addzero/studio/development/openapi.json';fs.mkdirSync('dist/generated/openapi',{recursive:true});fs.copyFileSync(source,'dist/generated/openapi/openapi.json')\"",
+    "generate:streams": "node scripts/stream-client-generator.mjs ../lib/studio/impl-development-host/src/main/resources/site/addzero/studio/development/openapi.json dist/generated/openapi/streaming.ts",
     "test": "pnpm generate:api && node --test scripts/*.test.mjs && vitest run",
     "typecheck": "pnpm generate:api && tsc --noEmit"
   },

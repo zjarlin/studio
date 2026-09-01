@@ -6,7 +6,7 @@ apply:
   - ../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - ../../modules/metadata-contract
+  - ../../lib/metadata/metadata-core
   - $libs.ktor.openapi.schema.reflect
   - $libs.ktor.server.routing.openapi
   - $libs.kotlinx.serialization.json

@@ -1,7 +1,7 @@
 modules:
   - ./sample
   - ./studio/build-tools/*
-  - ./studio/modules/*
+  - ./studio/lib/*
 
 plugins:
   - ./studio/build-tools/source-generation

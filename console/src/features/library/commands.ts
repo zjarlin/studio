@@ -40,6 +40,7 @@ import {
   type ModelCommand,
   type LibraryFeatureCommand,
   type LibraryFeatureView,
+  type LibrarySpec,
   LibrarySpecKind,
   LibrarySpecSupportedIdentityModesItem,
   type LibraryCommand,
@@ -52,6 +53,9 @@ export interface CreateLibraryInput {
   displayName: string
   packagePrefix: string
   contributorId: string
+  spec?: Partial<LibrarySpec>
+  status?: number
+  version?: number
 }
 
 export async function fetchLibraries() {
@@ -64,29 +68,27 @@ export async function fetchStudioConfig() {
 }
 
 export async function createLibrary(input: CreateLibraryInput): Promise<void> {
+  const spec = input.spec ?? {}
+  const packagePrefix = input.packagePrefix.trim()
   const command: LibraryCommand = {
     code: input.code.trim(),
     displayName: input.displayName.trim(),
-    version: 1,
-    status: 1,
+    version: input.version ?? 1,
+    status: input.status ?? 1,
     spec: {
       schemaVersion: 3,
-      description: null,
+      description: spec.description?.trim() || null,
       contributorId: input.contributorId,
-      packagePrefix: input.packagePrefix.trim(),
-      scanPackage: input.packagePrefix.trim(),
-      kind: LibrarySpecKind.BUSINESS,
-      runtimeDependencies: [],
-      supportedIdentityModes: [
+      packagePrefix,
+      scanPackage: spec.scanPackage?.trim() || packagePrefix,
+      kind: spec.kind ?? LibrarySpecKind.BUSINESS,
+      runtimeDependencies: spec.runtimeDependencies?.map((value) => value.trim()).filter(Boolean) ?? [],
+      supportedIdentityModes: spec.supportedIdentityModes ?? [
         LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT,
         LibrarySpecSupportedIdentityModesItem.LOCAL,
       ],
-      applicationSelectable: true,
-      dataScope: {
-        tenantScoped: false,
-        userScoped: false,
-        departmentScoped: false,
-      },
+      applicationSelectable: spec.applicationSelectable ?? true,
+      dataScope: spec.dataScope ?? { tenantScoped: false, userScoped: false, departmentScoped: false },
     },
   }
   const validation = requireApiData(await validateLibrary(command), 'Library 校验响应缺少 data')
@@ -161,6 +163,14 @@ export async function fetchModels(featureId: number): Promise<ModelCommand[]> {
       '模型列表响应缺少 data',
     ),
     '模型列表响应缺少 data',
+  )
+  return page.rows ?? []
+}
+
+export async function fetchAllModels(): Promise<ModelCommand[]> {
+  const page = requirePresent(
+    requireApiData(await listModels({ pageNumber: 1, pageSize: 1000, condition: {} }), '模型目录响应缺少 data'),
+    '模型目录响应缺少 data',
   )
   return page.rows ?? []
 }

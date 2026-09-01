@@ -42,7 +42,7 @@ class ConsoleClientContractTest {
     @Test
     fun `Agent 应用接口声明平台统一响应`() {
         val document = Json.parseToJsonElement(ConsoleClientContract.generate()).jsonObject
-        val paths = document["paths"]?.jsonObject
+        val paths = assertNotNull(document["paths"]).jsonObject
 
         assertCommonResult(paths, "/agent/settings", "get")
         assertCommonResult(paths, "/agent/settings", "put")
@@ -52,8 +52,8 @@ class ConsoleClientContractTest {
         assertCommonResult(paths, "/agent/conversations", "delete")
         assertCommonResult(paths, "/agent/conversations/model", "put")
         assertCommonResult(paths, "/agent/messages", "get")
-        assertNotNull(paths?.get("/v1/responses"))
-        assertNotNull(paths?.get("/agent/context-snapshots"))
+        assertNotNull(paths["/v1/responses"])
+        assertNotNull(paths["/agent/context-snapshots"])
     }
 
     private fun assertCommonResult(

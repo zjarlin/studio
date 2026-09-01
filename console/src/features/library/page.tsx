@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import type { LibraryView } from '@generated/openapi/models'
+import {
+  LibrarySpecKind,
+  LibrarySpecSupportedIdentityModesItem,
+  type LibrarySpec,
+  type LibraryView,
+} from '@generated/openapi/models'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { DataTable, type DataColumn } from '@/components/composed/data-table/data-table'
@@ -48,6 +53,7 @@ export default function LibraryPage({ route }: CatalogPageProps) {
     )
   }, [libraries.data, query])
   const selected = visibleLibraries.find((library) => String(library.id) === selectedId) ?? visibleLibraries[0]
+  const editable = selected?.spec.contributorId === config.data?.editableContributorId
 
   return (
     <div className="page-frame">
@@ -84,14 +90,14 @@ export default function LibraryPage({ route }: CatalogPageProps) {
           </QueryState>
         </section>
         <aside className="inspector" aria-label="Library 摘要">
-          {selected ? <LibraryInspector library={selected} onDelete={() => {
+          {selected ? <LibraryInspector editable={editable} library={selected} onDelete={() => {
             if (window.confirm(`确认删除 ${selected.displayName}？`)) {
               void removeLibrary(selected.id).then(() => queryClient.invalidateQueries({ queryKey: ['libraries'] }))
             }
           }} onEdit={() => setEditing(selected)} /> : <div className="empty-state">选择 Library 查看摘要</div>}
         </aside>
       </div>
-      {selected && <FeatureWorkspace editable={selected.spec.contributorId === config.data?.editableContributorId} library={selected} />}
+      {selected && <FeatureWorkspace editable={editable} library={selected} />}
       {creating && (
         <CreateLibraryDialog
           contributorId={config.data?.editableContributorId ?? ''}
@@ -100,6 +106,7 @@ export default function LibraryPage({ route }: CatalogPageProps) {
         />
       )}
       {editing && <EditLibraryDialog
+        editable={editing.spec.contributorId === config.data?.editableContributorId}
         initial={editing}
         onClose={() => setEditing(undefined)}
         onSaved={() => queryClient.invalidateQueries({ queryKey: ['libraries'] })}
@@ -108,12 +115,12 @@ export default function LibraryPage({ route }: CatalogPageProps) {
   )
 }
 
-function LibraryInspector({ library, onDelete, onEdit }: Readonly<{ library: Library; onDelete: () => void; onEdit: () => void }>) {
+function LibraryInspector({ editable, library, onDelete, onEdit }: Readonly<{ editable: boolean; library: Library; onDelete: () => void; onEdit: () => void }>) {
   return (
     <>
       <div className="inspector-heading">
         <span className="eyebrow">Library</span>
-        <div className="inspector-title-row"><h2>{library.displayName}</h2><div className="inspector-actions"><CatalogAction elementKey="studio.library.edit" onClick={onEdit} /><CatalogAction elementKey="studio.library.delete" onClick={onDelete} variant="destructive" /></div></div>
+        <div className="inspector-title-row"><h2>{library.displayName}</h2><div className="inspector-actions"><CatalogAction disabled={!editable} elementKey="studio.library.edit" onClick={onEdit} /><CatalogAction disabled={!editable} elementKey="studio.library.delete" onClick={onDelete} variant="destructive" /></div></div>
         <p>{library.spec.description || '未填写说明'}</p>
       </div>
       <dl className="definition-list">
@@ -127,29 +134,29 @@ function LibraryInspector({ library, onDelete, onEdit }: Readonly<{ library: Lib
   )
 }
 
-function EditLibraryDialog({ initial, onClose, onSaved }: Readonly<{ initial: Library; onClose: () => void; onSaved: () => void }>) {
+function EditLibraryDialog({ editable, initial, onClose, onSaved }: Readonly<{ editable: boolean; initial: Library; onClose: () => void; onSaved: () => void }>) {
   const [draft, setDraft] = useState(() => ({
     displayName: initial.displayName,
     code: initial.code,
     packagePrefix: initial.spec.packagePrefix,
     scanPackage: initial.spec.scanPackage,
     description: initial.spec.description ?? '',
+    version: initial.version,
+    spec: initial.spec,
     status: initial.status,
-    applicationSelectable: initial.spec.applicationSelectable ?? true,
   }))
   const mutation = useMutation({
     mutationFn: () => persistLibrary({
       id: initial.id,
       code: draft.code.trim(),
       displayName: draft.displayName.trim(),
-      version: initial.version,
+      version: draft.version,
       status: draft.status,
       spec: {
-        ...initial.spec,
+        ...draft.spec,
         packagePrefix: draft.packagePrefix.trim(),
         scanPackage: draft.scanPackage.trim(),
         description: draft.description.trim() || null,
-        applicationSelectable: draft.applicationSelectable,
       },
     }),
     onSuccess: () => { onSaved(); onClose() },
@@ -159,15 +166,16 @@ function EditLibraryDialog({ initial, onClose, onSaved }: Readonly<{ initial: Li
       <section aria-labelledby="edit-library-title" aria-modal="true" className="dialog" role="dialog">
         <header><h2 id="edit-library-title">编辑 Library</h2><p>更新通用 Library 元数据。</p></header>
         <form onSubmit={(event) => { event.preventDefault(); mutation.mutate() }}>
-          <label>名称<input required value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label>
-          <label>代码<input pattern="[a-z][a-z0-9-]*" required value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value })} /></label>
-          <label>包前缀<input required value={draft.packagePrefix} onChange={(event) => setDraft({ ...draft, packagePrefix: event.target.value })} /></label>
-          <label>扫描包<input required value={draft.scanPackage} onChange={(event) => setDraft({ ...draft, scanPackage: event.target.value })} /></label>
-          <label>说明<textarea rows={3} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
-          <label className="checkbox-field"><input checked={draft.status === 1} onChange={(event) => setDraft({ ...draft, status: event.target.checked ? 1 : 0 })} type="checkbox" />启用</label>
-          <label className="checkbox-field"><input checked={draft.applicationSelectable} onChange={(event) => setDraft({ ...draft, applicationSelectable: event.target.checked })} type="checkbox" />允许应用选择</label>
+          <label>名称<input disabled={!editable} required value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label>
+          <label>代码<input disabled={!editable} pattern="[a-z][a-z0-9-]*" required value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value })} /></label>
+          <label>定义版本<input disabled={!editable} min="1" required type="number" value={draft.version} onChange={(event) => setDraft({ ...draft, version: Number(event.target.value) })} /></label>
+          <label>包前缀<input disabled={!editable} required value={draft.packagePrefix} onChange={(event) => setDraft({ ...draft, packagePrefix: event.target.value })} /></label>
+          <label>扫描包<input disabled={!editable} required value={draft.scanPackage} onChange={(event) => setDraft({ ...draft, scanPackage: event.target.value })} /></label>
+          <label>说明<textarea disabled={!editable} rows={3} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
+          <label className="checkbox-field"><input checked={draft.status === 1} disabled={!editable} onChange={(event) => setDraft({ ...draft, status: event.target.checked ? 1 : 0 })} type="checkbox" />启用</label>
+          <LibraryOptions disabled={!editable} onChange={(spec) => setDraft({ ...draft, spec })} value={draft.spec} />
           {mutation.error && <p className="form-error" role="alert">{mutation.error.message}</p>}
-          <footer><CatalogAction elementKey="studio.library.edit.cancel" onClick={onClose} type="button" variant="ghost" /><CatalogAction disabled={mutation.isPending} elementKey="studio.library.edit.submit" type="submit" variant="primary" /></footer>
+          <footer><CatalogAction elementKey="studio.library.edit.cancel" onClick={onClose} type="button" variant="ghost" /><CatalogAction disabled={!editable || mutation.isPending} elementKey="studio.library.edit.submit" type="submit" variant="primary" /></footer>
         </form>
       </section>
     </div>
@@ -184,6 +192,7 @@ function CreateLibraryDialog({ contributorId, onClose, onCreated }: Readonly<{
     displayName: '',
     packagePrefix: 'com.example.application',
     contributorId,
+    spec: defaultLibrarySpec(),
   })
   const mutation = useMutation({
     mutationFn: createLibrary,
@@ -207,6 +216,9 @@ function CreateLibraryDialog({ contributorId, onClose, onCreated }: Readonly<{
           <label>名称<input required value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label>
           <label>代码<input pattern="[a-z][a-z0-9-]*" required value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value })} /></label>
           <label>包前缀<input required value={draft.packagePrefix} onChange={(event) => setDraft({ ...draft, packagePrefix: event.target.value })} /></label>
+          <label>扫描包<input required value={draft.spec?.scanPackage ?? ''} onChange={(event) => setDraft({ ...draft, spec: { ...draft.spec, scanPackage: event.target.value } })} /></label>
+          <label>说明<textarea rows={3} value={draft.spec?.description ?? ''} onChange={(event) => setDraft({ ...draft, spec: { ...draft.spec, description: event.target.value } })} /></label>
+          <LibraryOptions onChange={(spec) => setDraft({ ...draft, spec })} value={completeLibrarySpec(draft.spec)} />
           {mutation.error && <p className="form-error" role="alert">{mutation.error.message}</p>}
           <footer>
             <CatalogAction elementKey="studio.library.create.cancel" onClick={onClose} type="button" variant="ghost" />
@@ -221,4 +233,26 @@ function CreateLibraryDialog({ contributorId, onClose, onCreated }: Readonly<{
       </section>
     </div>
   )
+}
+
+function LibraryOptions({ disabled = false, onChange, value }: Readonly<{ disabled?: boolean; onChange: (value: LibrarySpec) => void; value: LibrarySpec }>) {
+  const identities = new Set(value.supportedIdentityModes ?? [])
+  const scopes = value.dataScope ?? {}
+  const update = (patch: Partial<LibrarySpec>) => onChange({ ...value, ...patch })
+  const toggleIdentity = (identity: LibrarySpecSupportedIdentityModesItem, enabled: boolean) => {
+    const next = new Set(identities)
+    if (enabled) next.add(identity)
+    else next.delete(identity)
+    update({ supportedIdentityModes: [...next] })
+  }
+  return <fieldset className="library-options" disabled={disabled}><legend>宿主约束</legend><label>类型<select value={value.kind ?? LibrarySpecKind.BUSINESS} onChange={(event) => update({ kind: event.target.value as LibrarySpecKind })}><option value={LibrarySpecKind.BUSINESS}>业务</option><option value={LibrarySpecKind.BUILT_IN}>内置</option></select></label><label>运行依赖<input value={(value.runtimeDependencies ?? []).join(', ')} onChange={(event) => update({ runtimeDependencies: event.target.value.split(',').map((item) => item.trim()).filter(Boolean) })} placeholder="逗号分隔" /></label><label className="checkbox-field"><input checked={value.applicationSelectable ?? true} onChange={(event) => update({ applicationSelectable: event.target.checked })} type="checkbox" />允许应用选择</label><label className="checkbox-field"><input checked={identities.has(LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT)} onChange={(event) => toggleIdentity(LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT, event.target.checked)} type="checkbox" />外部 JWT</label><label className="checkbox-field"><input checked={identities.has(LibrarySpecSupportedIdentityModesItem.LOCAL)} onChange={(event) => toggleIdentity(LibrarySpecSupportedIdentityModesItem.LOCAL, event.target.checked)} type="checkbox" />本地身份</label><label className="checkbox-field"><input checked={scopes.tenantScoped ?? false} onChange={(event) => update({ dataScope: { ...scopes, tenantScoped: event.target.checked } })} type="checkbox" />租户范围</label><label className="checkbox-field"><input checked={scopes.userScoped ?? false} onChange={(event) => update({ dataScope: { ...scopes, userScoped: event.target.checked } })} type="checkbox" />用户范围</label><label className="checkbox-field"><input checked={scopes.departmentScoped ?? false} onChange={(event) => update({ dataScope: { ...scopes, departmentScoped: event.target.checked } })} type="checkbox" />部门范围</label></fieldset>
+}
+
+function defaultLibrarySpec(): LibrarySpec {
+  return { schemaVersion: 3, description: null, contributorId: '', packagePrefix: '', scanPackage: 'com.example.application', kind: LibrarySpecKind.BUSINESS, runtimeDependencies: [], supportedIdentityModes: [LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT, LibrarySpecSupportedIdentityModesItem.LOCAL], applicationSelectable: true, dataScope: { tenantScoped: false, userScoped: false, departmentScoped: false } }
+}
+
+function completeLibrarySpec(value?: Partial<LibrarySpec>): LibrarySpec {
+  const defaults = defaultLibrarySpec()
+  return { ...defaults, ...value, dataScope: { ...defaults.dataScope, ...value?.dataScope } }
 }

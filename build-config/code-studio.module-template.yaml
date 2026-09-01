@@ -6,11 +6,11 @@ plugins:
     generationTargetProfile: ../../.code-studio/target-profile.json
     sourceTemplateDirectory: ../../.code-studio/templates
     sourceMetadataSnapshots: []
-    platformMigrationDirectory: ../modules/server/src/main/resources/db/studio/core
+    platformMigrationDirectory: ../lib/studio/server/src/main/resources/db/studio/core
     developmentDatabaseConfig: ../../.code-studio/local.yaml
 
 dependencies:
-  - ../modules/lowcode-metadata
+  - ../lib/compiler/lowcode-metadata
 
 test-dependencies:
-  - ../modules/lowcode-contract-migration-compiler
+  - ../lib/compiler/lowcode-contract-migration

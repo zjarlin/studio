@@ -1,0 +1,1 @@
+{"type":"object","required":["host","port","unitId"],"properties":{"host":{"type":"string"},"port":{"type":"integer"},"unitId":{"type":"integer"},"identifierPrefix":{"type":"string"},"startAddress":{"type":"integer"}}}

@@ -1,0 +1,75 @@
+package site.addzero.starter.studio
+
+import com.zaxxer.hikari.HikariDataSource
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import org.koin.core.annotation.ComponentScan
+import org.koin.core.annotation.Configuration
+import org.koin.core.annotation.Module
+import org.koin.core.annotation.Named
+import org.koin.core.annotation.Single
+import org.koin.ktor.ext.getKoin
+import site.addzero.platform.web.JwtTokenService
+import site.addzero.starter.AppStarter
+import site.addzero.starter.database.DatabaseStarter
+import site.addzero.starter.web.WebStarter
+import site.addzero.studio.metadata.StudioMetadataController
+import site.addzero.studio.runtime.MetadataContributors
+import site.addzero.studio.runtime.GenerationTargetProfiles
+import site.addzero.studio.runtime.StudioConfig
+import site.addzero.studio.server.DEFAULT_STUDIO_SCHEMA
+import site.addzero.studio.server.StudioFeature
+import site.addzero.studio.server.installStudio
+
+@Module
+@Configuration
+@ComponentScan("site.addzero.starter.studio")
+class StudioStarterKoinModule
+
+@Named("studioStarter")
+@Single
+class StudioStarter(
+    private val config: StudioHostConfigSpi,
+    private val dataSource: HikariDataSource,
+    private val tokenService: JwtTokenService,
+) : AppStarter {
+    override val order: Int = 90
+    override val dependsOn = setOf(WebStarter::class, DatabaseStarter::class)
+    override val enabled: Boolean
+        get() = config.enabled
+
+    override fun install(target: Application) {
+        val classLoader = target.environment.classLoader
+        val contributor = MetadataContributors.uniqueRoot(
+            MetadataContributors.load(classLoader),
+        )
+        val studioConfig = StudioConfig(
+            contributorId = contributor.id,
+            displayName = config.displayName,
+            apiBaseUrl = config.apiBaseUrl,
+            openApiPath = config.openApiPath,
+            editableContributorId = contributor.id,
+            capabilities = setOf("metadata", "api"),
+            enabled = true,
+        )
+        val metadataController = StudioMetadataController(
+            dataSource = dataSource,
+            schema = DEFAULT_STUDIO_SCHEMA,
+            editableContributorId = contributor.id,
+            targetProfile = GenerationTargetProfiles.load(classLoader),
+        )
+        val features = target.getKoin().getAll<StudioFeature>()
+        val hostPolicy = StudioHostAccessPolicy(config.development, tokenService)
+        target.install(StudioProtocolResponse)
+        target.installStudio(
+            dataSource = dataSource,
+            config = studioConfig,
+            accessPolicy = hostPolicy,
+            permissionPolicy = hostPolicy,
+            classLoader = classLoader,
+            metadataSchema = DEFAULT_STUDIO_SCHEMA,
+            apiControllers = listOf(metadataController),
+            features = features,
+        )
+    }
+}

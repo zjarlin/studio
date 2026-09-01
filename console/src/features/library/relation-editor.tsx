@@ -31,7 +31,17 @@ export function RelationEditor({ editable, models, relations, onChange }: Readon
           <label>目标模型代码<Input aria-label="目标模型代码" disabled={!editable} onChange={(event) => update(index, { targetModelCode: event.target.value || null, targetModelId: null })} value={relation.targetModelCode ?? ''} /></label>
           <label>Join 列<Input aria-label="关联 Join 列" disabled={!editable} onChange={(event) => update(index, { joinColumn: event.target.value || null })} value={relation.joinColumn ?? ''} /></label>
           <label>Mapped By<Input aria-label="关联 Mapped By" disabled={!editable} onChange={(event) => update(index, { mappedBy: event.target.value || null })} value={relation.mappedBy ?? ''} /></label>
+          <label>Join Table<Input aria-label="关联 Join Table" disabled={!editable} onChange={(event) => update(index, { joinTable: event.target.value || null })} value={relation.joinTable ?? ''} /></label>
+          <label>本端外键列<Input aria-label="关联本端外键列" disabled={!editable} onChange={(event) => update(index, { joinTableJoinColumn: event.target.value || null })} value={relation.joinTableJoinColumn ?? ''} /></label>
+          <label>目标端外键列<Input aria-label="关联目标端外键列" disabled={!editable} onChange={(event) => update(index, { joinTableInverseColumn: event.target.value || null })} value={relation.joinTableInverseColumn ?? ''} /></label>
+          <label>过滤列<Input aria-label="关联过滤列" disabled={!editable} onChange={(event) => update(index, { joinTableFilterColumn: event.target.value || null })} value={relation.joinTableFilterColumn ?? ''} /></label>
+          <label>过滤值（逗号分隔）<Input aria-label="关联过滤值" disabled={!editable} onChange={(event) => update(index, { joinTableFilterValues: event.target.value.split(',').map((value) => value.trim()).filter(Boolean) })} value={(relation.joinTableFilterValues ?? []).join(', ')} /></label>
           <label>级联策略<select aria-label="关联级联策略" disabled={!editable} onChange={(event) => update(index, { dissociateAction: event.target.value as RelationCommandDissociateAction })} value={relation.dissociateAction ?? DissociateActions.NONE}>{Object.values(DissociateActions).map((action) => <option key={action} value={action}>{action}</option>)}</select></label>
+          <label className="checkbox-field"><input checked={relation.required ?? false} disabled={!editable} onChange={(event) => update(index, { required: event.target.checked })} type="checkbox" />必填</label>
+          <label className="checkbox-field"><input checked={relation.createWritable ?? false} disabled={!editable} onChange={(event) => update(index, { createWritable: event.target.checked })} type="checkbox" />新增可写</label>
+          <label className="checkbox-field"><input checked={relation.updateWritable ?? false} disabled={!editable} onChange={(event) => update(index, { updateWritable: event.target.checked })} type="checkbox" />修改可写</label>
+          <label className="checkbox-field"><input checked={relation.listVisible ?? false} disabled={!editable} onChange={(event) => update(index, { listVisible: event.target.checked })} type="checkbox" />列表显示</label>
+          <label className="checkbox-field"><input checked={relation.formVisible ?? false} disabled={!editable} onChange={(event) => update(index, { formVisible: event.target.checked })} type="checkbox" />表单显示</label>
         </div>
       </div>)}
       {!relations.length && <div className="resource-table-empty">尚未配置关联</div>}

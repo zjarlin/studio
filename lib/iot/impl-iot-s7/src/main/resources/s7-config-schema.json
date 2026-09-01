@@ -1,0 +1,1 @@
+{"type":"object","required":["host","port","rack","slot"],"properties":{"host":{"type":"string"},"port":{"type":"integer"},"rack":{"type":"integer"},"slot":{"type":"integer"}}}

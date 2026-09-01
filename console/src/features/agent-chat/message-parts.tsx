@@ -1,0 +1,64 @@
+import { BarChart3, Ban, Check, CircleX, Gauge, LoaderCircle, X } from 'lucide-react'
+import type { AgentMessageView } from '@generated/openapi/models'
+
+import { partValue } from './stream-state'
+
+export function MessageParts({ message, onFunctionOutput }: Readonly<{
+  message: AgentMessageView
+  onFunctionOutput?: (callId: string, output: unknown) => void
+}>) {
+  return <div className="agent-message-parts">{(message.parts ?? []).map((part, index) => <MessagePart key={`${message.id}-${index}`} onFunctionOutput={onFunctionOutput} part={part} />)}</div>
+}
+
+function MessagePart({ part, onFunctionOutput }: Readonly<{
+  part: NonNullable<AgentMessageView['parts']>[number]
+  onFunctionOutput?: (callId: string, output: unknown) => void
+}>) {
+  const value = partValue(part)
+  const type = String(value.type ?? '')
+  const data = record(value.data)
+  if (type === 'text') return value.text ? <p className="agent-message-text">{String(value.text)}</p> : null
+  if (type === 'data-observation') return <div className={`agent-observation agent-observation-${String(data.state ?? 'running')}`}><StatusIcon state={String(data.state ?? 'running')} /><span>{String(data.label ?? '')}</span></div>
+  if (type === 'data-context') return <div className="agent-context-part"><Gauge /><span>{compactNumber(number(data.inputTokens))} / {compactNumber(number(data.contextWindow))}</span>{data.contextWindowEstimated && <small>估算窗口</small>}{number(data.compactedMessages) > 0 && <small>已压缩 {number(data.compactedMessages)} 条</small>}</div>
+  if (type === 'data-function-call') return <FunctionCall data={data} onOutput={onFunctionOutput} />
+  if (type === 'data-table') return <DataTable data={data} />
+  if (type === 'data-chart') return <DataChart data={data} />
+  if (type === 'data-report') return <DataReport data={data} />
+  if (type === 'data-metadata' || type === 'data-configuration' || type === 'data-metadata-patch') return <details className="agent-structured-result" open><summary>{type === 'data-metadata-patch' ? '表格 Patch' : '元数据结果'}</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
+  if (type === 'step-start') return null
+  return <details className="agent-unknown-part"><summary>{type || '未知消息'}</summary><pre>{JSON.stringify(value, null, 2)}</pre></details>
+}
+
+function FunctionCall({ data, onOutput }: Readonly<{ data: Record<string, any>; onOutput?: (callId: string, output: unknown) => void }>) {
+  let args = String(data.arguments ?? '')
+  try { args = JSON.stringify(JSON.parse(args), null, 2) } catch { /* retain streamed arguments */ }
+  const pending = data.status === 'pending'
+  return <section className="agent-function-call" data-status={String(data.status ?? 'streaming')}><header><strong>{String(data.name ?? '工具调用')}</strong><span>{pending ? '等待确认' : String(data.status ?? '')}</span></header><pre>{args}</pre>{pending && onOutput && <footer><button aria-label="拒绝工具调用" className="icon-button" onClick={() => onOutput(String(data.callId ?? ''), { approved: false })} title="拒绝" type="button"><X /></button><button aria-label="批准工具调用" className="icon-button primary" onClick={() => onOutput(String(data.callId ?? ''), { approved: true })} title="批准" type="button"><Check /></button></footer>}</section>
+}
+
+function DataTable({ data }: Readonly<{ data: Record<string, any> }>) {
+  const columns = Array.isArray(data.columns) ? data.columns as Array<Record<string, any>> : []
+  const rows = Array.isArray(data.rows) ? data.rows as Array<Record<string, any>> : []
+  return <div className="agent-result-table-wrap"><table><thead><tr>{columns.map((column) => <th key={String(column.key)}>{String(column.label ?? column.key)}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{columns.map((column) => <td key={String(column.key)}>{String(row[String(column.key)] ?? '')}</td>)}</tr>)}</tbody></table></div>
+}
+
+function DataChart({ data }: Readonly<{ data: Record<string, any> }>) {
+  const series = Array.isArray(data.series) ? data.series as Array<Record<string, any>> : []
+  const maximum = Math.max(...series.map((item) => number(item.value)), 1)
+  return <figure className="agent-chart"><figcaption><BarChart3 />{String(data.title ?? '图表')}</figcaption>{series.map((item) => <div className="agent-chart-row" key={String(item.label)}><span>{String(item.label)}</span><div><i style={{ width: `${Math.max(number(item.value) / maximum * 100, 2)}%` }} /></div><strong>{String(item.value ?? '')}</strong></div>)}</figure>
+}
+
+function DataReport({ data }: Readonly<{ data: Record<string, any> }>) {
+  return <section className="agent-report"><header><BarChart3 /><strong>{String(data.title ?? '报告')}</strong><span>{String(data.period ?? '')}</span></header>{data.summary && <p>{String(data.summary)}</p>}{Array.isArray(data.metrics) && <div className="agent-metrics-grid">{data.metrics.map((metric: Record<string, any>) => <div className="agent-metric" key={String(metric.label)}><span>{String(metric.label)}</span><strong>{String(metric.value)} {String(metric.unit ?? '')}</strong></div>)}</div>}</section>
+}
+
+function StatusIcon({ state }: Readonly<{ state: string }>) {
+  if (state === 'running') return <LoaderCircle className="agent-observation-spinner" />
+  if (state === 'completed') return <Check />
+  if (state === 'cancelled') return <Ban />
+  return <CircleX />
+}
+
+function number(value: unknown): number { return typeof value === 'number' && Number.isFinite(value) ? value : 0 }
+function compactNumber(value: number): string { return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1, notation: 'compact' }).format(value) }
+function record(value: unknown): Record<string, any> { return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {} }

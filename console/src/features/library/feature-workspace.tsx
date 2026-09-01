@@ -18,6 +18,7 @@ import { ConstantWorkspace } from './constant-workspace'
 import { ConventionWorkspace } from './convention-workspace'
 import { DtoWorkspace } from './dto-workspace'
 import { ModelWorkspace } from './model-workspace'
+import { QueryWorkspace } from './query-workspace'
 import { LibraryPreviewWorkspace } from './library-preview-workspace'
 
 type Library = NonNullable<LibraryView>
@@ -92,6 +93,7 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
               <TabsList aria-label="功能工作区" variant="line">
                 <TabsTrigger value="definition">定义</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="models">模型</TabsTrigger>
+                <TabsTrigger disabled={!selected} value="queries">查询</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="dtos">DTO</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="conventions">约定文件</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="constants">常量</TabsTrigger>
@@ -114,6 +116,9 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
               </TabsContent>
               <TabsContent value="models">
                 {selected && <ModelWorkspace editable={editable} feature={selected} />}
+              </TabsContent>
+              <TabsContent value="queries">
+                {selected && <QueryWorkspace editable={editable} feature={selected} />}
               </TabsContent>
               <TabsContent value="dtos">
                 {selected && <DtoWorkspace editable={editable} feature={selected} />}

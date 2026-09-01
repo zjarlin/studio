@@ -255,7 +255,7 @@ test("init preserves existing YAML and is idempotent", () => {
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),
     { formatVersion: 1, contributors: {} },
   );
-  assert.equal(project.modules.filter((entry) => entry === "./studio/modules/*").length, 1);
+  assert.equal(project.modules.filter((entry) => entry === "./studio/lib/*/*").length, 1);
   assert.equal(project.modules.filter((entry) => entry === "./studio/build-tools/*").length, 1);
   assert.equal(project.modules.includes("./lib/*"), false);
   assert.equal(firstIgnore, "build/\n.code-studio/local.yaml\n");
@@ -264,7 +264,9 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/NodeJSConfigurationType/), null);
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/studio\/packages\/cli\/bin\/code-studio\.js/), null);
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/\$Prompt:应用模块名:my-app\$/), null);
-  assert.equal(git(path.join(workspace, "studio"), "describe", "--tags", "--exact-match"), "v0.1.3");
+  assert.equal(git(path.join(workspace, "studio"), "remote", "get-url", "origin"), repository);
+  assert.doesNotMatch(git(workspace, "ls-files", "--stage", "--", "studio"), /^160000 /);
+  assert.equal(existsSync(path.join(workspace, ".gitmodules")), false);
   const studioCliModules = path.join(workspace, "studio", "packages", "cli", "node_modules");
   assert.equal(existsSync(path.join(studioCliModules, "yaml", "package.json")), false);
   const lazyBootstrap = spawnSync(
@@ -295,14 +297,13 @@ test("init adds missing Studio catalog entries without replacing host versions",
   );
   git(workspace, "init", "-q", "-b", "main");
 
-  const result = run(workspace, "init", "--yes", "--repo", repository);
+  const result = run(workspace, "init", "--yes", "--studio-repo", repository);
 
   assertSuccess(result);
   const catalog = readFileSync(path.join(workspace, "libs.versions.toml"), "utf8");
   assert.match(catalog, /^# keep this comment/m);
   assert.match(catalog, /^kotlin = "2\.4\.0"$/m);
   assert.match(catalog, /example = .*# keep this entry/);
-  assert.match(catalog, /^compose = "1\.12\.0-beta03"$/m);
   assert.match(catalog, /^kotlinx-serialization-json = \{ module = "org\.jetbrains\.kotlinx:kotlinx-serialization-json", version\.ref = "serialization" \}$/m);
 });
 
@@ -360,7 +361,7 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.match(appModule, /\/\/lib\/infra\/system-foundation/);
   assert.match(appModule, /\/\/lib\/infra\/system-user/);
   assert.match(appModule, /\/\/lib\/orders-lib/);
-  assert.match(appModule, /\/\/studio\/modules\/development-host/);
+  assert.match(appModule, /\/\/studio\/lib\/studio\/impl-development-host/);
   assert.match(appModule, /mainClass: application\.orders\.ApplicationKt/);
   assert.equal(
     readFileSync(path.join(workspace, "apps", "orders", "src", "main", "kotlin", "application", "orders", "Application.kt"), "utf8"),
@@ -432,7 +433,7 @@ test("add app creates a companion library and autonomous contributors", () => {
     "./lib/*",
     "./lib/*/*",
     "./studio/build-tools/*",
-    "./studio/modules/*",
+    "./studio/lib/*/*",
   ]);
   assert.deepEqual(project.plugins, [
     "./studio/build-tools/source-generation",
@@ -682,7 +683,7 @@ test("dev runs application modules with their dependency classpath", () => {
   assert.equal(readFileSync(path.join(workspace, ".task-invocation"), "utf8"), "run -m orders -p jvm");
 });
 
-test("doctor validates the pinned checkout and contributor graph", () => {
+test("doctor validates the cloned checkout and contributor graph", () => {
   const workspace = temporaryDirectory("doctor");
   const repository = createStudioRepository();
   assertSuccess(run(workspace, "init", "--yes", "--repo", repository));

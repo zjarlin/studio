@@ -1,0 +1,144 @@
+package site.addzero.deployment.compiler
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class DeploymentPipelineCompilerTest {
+    @Test
+    fun `每个环境生成一个完整部署任务`() {
+        val definition = deploymentDefinition()
+
+        val first = DeploymentPipelineCompiler.compile(definition)
+        val second = DeploymentPipelineCompiler.compile(definition)
+
+        assertEquals(first, second)
+        assertEquals(listOf("pom.xml", "settings.kts"), first.map(GeneratedDeploymentFile::filePath))
+        val settings = first.single { file -> file.filePath == "settings.kts" }.content
+        val ktsDollar = "\${'$'}"
+        assertTrue(settings.startsWith("import jetbrains.buildServer.configs.kotlin.*\n"))
+        assertTrue(settings.contains("\n    subProject(ApplicationDevelopment)\n"))
+        assertTrue(settings.contains("\n    subProject(ApplicationProduction)\n"))
+        assertTrue(settings.contains("\nobject ApplicationDevelopment : Project({\n"))
+        assertTrue(settings.contains("\n    triggers {\n"))
+        assertTrue(
+            settings.contains(
+                "\n        param(\"env.APPLICATION_RUNTIME_DB_JDBC_URL\", \"%env.PROD_DB_JDBC_URL%\")\n",
+            ),
+        )
+        assertTrue(settings.contains("buildType(ApplicationDevelopmentDeployment)"))
+        assertTrue(settings.contains("buildType(ApplicationProductionDeployment)"))
+        assertEquals(2, settings.lineSequence().count { line -> line.contains(": BuildType({") })
+        assertTrue(settings.contains("id(\"Application_example_app_Development_Deploy\")"))
+        assertTrue(settings.contains("id(\"Application_example_app_Production_Deploy\")"))
+        assertFalse(settings.contains("_Build\""))
+        assertFalse(settings.contains("name = \"Build example-app\""))
+        assertFalse(settings.contains("dependencies {"))
+        assertFalse(settings.contains("lastSuccessful()"))
+        assertEquals(1, settings.lineSequence().count { line -> line.trim() == "paused = false" })
+        assertEquals(1, settings.lineSequence().count { line -> line.trim() == "paused = true" })
+        assertEquals(1, settings.lineSequence().count { line -> line.contains("type = \"vcsTrigger\"") })
+        assertEquals(1, settings.lineSequence().count { line -> line.contains("APPLICATION_PROFILE\", \"dev") })
+        assertEquals(1, settings.lineSequence().count { line -> line.contains("APPLICATION_PROFILE\", \"prod") })
+        assertTrue(settings.contains("./kotlin build -m example-app"))
+        assertTrue(settings.contains("./kotlin test -m example-app --format=teamcity"))
+        assertTrue(settings.contains("./kotlin package -m example-app -f executable-jar"))
+        assertTrue(settings.contains("name = \"验证候选运行时与空库 Schema\""))
+        assertTrue(settings.contains("APPLICATION_CANDIDATE_CHECK_COMMAND"))
+        assertFalse(settings.contains("APPLICATION_SCHEMA_CHECK_COMMAND"))
+        assertTrue(
+            settings.contains(
+                "param(\"env.APPLICATION_RUNTIME_ENVIRONMENT_NAMES\", \"DB_JDBC_URL,JWT_SECRET\")",
+            ),
+        )
+        assertTrue(settings.contains("name = \"执行宿主部署钩子\""))
+        assertTrue(settings.contains("name = \"检查应用内部健康状态\""))
+        assertTrue(settings.contains("name = \"注册 Studio 网关上游\""))
+        assertTrue(settings.contains("name = \"回归统一网关入口\""))
+        assertTrue(settings.contains("name = \"输出前端接入地址\""))
+        val dependencyClosureStepIndex = settings.indexOf("name = \"校验应用依赖闭包\"")
+        val testStepIndex = settings.indexOf("name = \"测试应用\"")
+        val packageStepIndex = settings.indexOf("name = \"打包可执行 JAR\"")
+        val candidateStepIndex = settings.indexOf("name = \"验证候选运行时与空库 Schema\"")
+        val deployStepIndex = settings.indexOf("name = \"执行宿主部署钩子\"")
+        assertTrue(dependencyClosureStepIndex < testStepIndex)
+        assertTrue(testStepIndex < packageStepIndex)
+        assertTrue(packageStepIndex < candidateStepIndex)
+        assertTrue(candidateStepIndex < deployStepIndex)
+        assertTrue(deployStepIndex < settings.indexOf("name = \"输出前端接入地址\""))
+        assertEquals(
+            2,
+            settings.lineSequence().count { line -> line.trim() == "executionTimeoutMin = 30" },
+        )
+        assertTrue(
+            settings.contains(
+                "revision_file=\"build/tasks/_example-app_executableJarJvm/application-revision.txt\"",
+            ),
+        )
+        assertFalse(settings.contains("revision_file=\"application/application-revision.txt\""))
+        assertTrue(settings.contains("export DB_JDBC_URL=\"${ktsDollar}APPLICATION_RUNTIME_DB_JDBC_URL\""))
+        assertTrue(settings.contains("export PUBLIC_BASE_URL=\"${ktsDollar}gateway/example-app\""))
+        assertTrue(settings.contains("printf '前端接口基地址: %s\\n'"))
+        assertTrue(
+            settings.contains(
+                "printf 'Studio 接口文档入口: %s/lowcode-studio/?mode=api-docs\\n'",
+            ),
+        )
+    }
+
+    @Test
+    fun `转义展示名称并校验部署元数据`() {
+        val base = deploymentDefinition()
+        val escaped = base.copy(
+            displayName = "示例 \"${'$'}name\"\n应用\u0000",
+            testCommand = "run \"${'$'}test\"",
+            environments = base.environments.map { environment ->
+                environment.copy(description = "环境 \"${'$'}name\"")
+            },
+        )
+
+        val settings = DeploymentPipelineCompiler.compile(escaped)
+            .single { file -> file.filePath == "settings.kts" }
+            .content
+
+        assertTrue(settings.contains("部署 示例 \\\"\\\$name\\\"\\n应用\\u0000（example-app）应用的开发与生产环境。"))
+        assertTrue(settings.contains("description = \"环境 \\\"\\\$name\\\"\""))
+        assertTrue(settings.contains("param(\"script.content\", \"run \\\"\\\$test\\\"\")"))
+        val invalid = escaped.copy(
+            applicationId = "../invalid",
+            environments = escaped.environments + escaped.environments.first(),
+        )
+        val errors = DeploymentPipelineCompiler.validate(invalid)
+        assertTrue(errors.any { error -> error.contains("应用标识") })
+        assertTrue(errors.any { error -> error.contains("部署环境对象标识重复") })
+    }
+
+    private fun deploymentDefinition() = LsiDeploymentDefinition(
+        applicationId = "example-app",
+        displayName = "示例应用",
+        testCommand = "./kotlin test -m example-app --format=teamcity",
+        apiPrefix = "/admin-api",
+        publicBaseUrlEnvironmentVariable = "PUBLIC_BASE_URL",
+        environments = listOf(
+            LsiDeploymentEnvironment(
+                objectSuffix = "Development",
+                profileName = "dev",
+                parameterPrefix = "DEV",
+                description = "开发环境",
+                pausedByDefault = false,
+                vcsTriggerEnabled = true,
+                requiredEnvironmentVariables = listOf("JWT_SECRET"),
+            ),
+            LsiDeploymentEnvironment(
+                objectSuffix = "Production",
+                profileName = "prod",
+                parameterPrefix = "PROD",
+                description = "生产环境",
+                pausedByDefault = true,
+                vcsTriggerEnabled = false,
+                requiredEnvironmentVariables = listOf("JWT_SECRET", "DB_JDBC_URL"),
+            ),
+        ),
+    )
+}

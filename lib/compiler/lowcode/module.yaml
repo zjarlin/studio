@@ -1,0 +1,15 @@
+product: jvm/lib
+
+description: 聚合低代码元数据及各独立产物编译器。
+
+apply:
+  - ../../../build-config/common-jvm.module-template.yaml
+
+dependencies:
+  - //studio/lib/studio/studio-runtime: exported
+  - //studio/lib/compiler/lowcode-metadata: exported
+  - //studio/lib/compiler/lowcode-source: exported
+  - //studio/lib/compiler/lowcode-feature: exported
+  - //studio/lib/compiler/ddl: exported
+  - //studio/lib/compiler/lowcode-contract-migration: exported
+  - //studio/lib/compiler/lowcode-documentation: exported

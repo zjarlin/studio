@@ -1,0 +1,1 @@
+{"type":"object","required":["area","byteOffset","dataType"],"properties":{"area":{"type":"string","enum":["DB","I","Q","M"]},"dbNumber":{"type":"integer"},"byteOffset":{"type":"integer"},"bitOffset":{"type":"integer"},"dataType":{"type":"string"}}}

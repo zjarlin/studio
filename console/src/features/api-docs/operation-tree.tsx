@@ -13,8 +13,11 @@ interface OperationTreeProps {
   document: ApiDocument
   history: ApiHistoryEntry[]
   onHistorySelect: (entry: ApiHistoryEntry) => void
+  onIncompleteChange: (value: boolean) => void
   onSelect: (operation: ApiOperation) => void
   onShowAllChange: (value: boolean) => void
+  showIncomplete: boolean
+  incompleteCount: number
   operations: ApiOperation[]
   query: string
   selected?: ApiOperation
@@ -27,6 +30,7 @@ export function OperationTree({
   document,
   history,
   onHistorySelect,
+  onIncompleteChange,
   onSelect,
   onShowAllChange,
   operations,
@@ -34,6 +38,8 @@ export function OperationTree({
   selected,
   setQuery,
   showAll,
+  showIncomplete,
+  incompleteCount,
   totalCount,
 }: OperationTreeProps) {
   const groups = useMemo(() => groupApiOperations(document, operations), [document, operations])
@@ -75,6 +81,16 @@ export function OperationTree({
         >
           <ToggleGroupItem value="business">业务接口</ToggleGroupItem>
           <ToggleGroupItem value="all">全部端点</ToggleGroupItem>
+        </ToggleGroup>
+        <ToggleGroup
+          aria-label="元数据状态"
+          className="api-scope-control"
+          onValueChange={(value) => value && onIncompleteChange(value === 'incomplete')}
+          type="single"
+          value={showIncomplete ? 'incomplete' : 'all'}
+        >
+          <ToggleGroupItem value="all">全部</ToggleGroupItem>
+          <ToggleGroupItem value="incomplete">待补 {incompleteCount}</ToggleGroupItem>
         </ToggleGroup>
         <span className="api-count">{operations.length} / {totalCount} 个端点</span>
       </div>

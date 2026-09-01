@@ -4,4 +4,4 @@ apply:
   - ../../build-config/kotlin-jvm.module-template.yaml
 
 dependencies:
-  - ../../modules/metadata-contract
+  - ../../lib/metadata/metadata-core

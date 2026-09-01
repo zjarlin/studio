@@ -1,0 +1,1 @@
+{"type":"object","properties":{"thingIdentifier":{"type":"string"},"sourceNodeKey":{"type":"string"}},"required":["thingIdentifier"]}

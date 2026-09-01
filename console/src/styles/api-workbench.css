@@ -700,6 +700,30 @@
   display: none;
 }
 
+.api-auth-session-list {
+  display: grid;
+  gap: 4px;
+  max-height: 150px;
+  margin-top: 12px;
+  overflow: auto;
+}
+
+.api-auth-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  color: var(--foreground);
+  text-align: left;
+  background: var(--muted-surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.api-auth-session:hover { background: var(--background); }
+.api-auth-session span { color: var(--muted); font-size: 10px; }
+
 @media (max-width: 1120px) {
   .api-workbench {
     grid-template-columns: 220px minmax(330px, 1fr) minmax(280px, 0.8fr);

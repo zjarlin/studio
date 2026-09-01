@@ -1,0 +1,39 @@
+package site.addzero.platform.core
+
+/**
+ * JWT 验证后得到的登录主体。
+ */
+data class LoginPrincipal(
+    val userId: Long,
+    val userType: Int,
+    val tenantId: Long?,
+    val permissions: Set<String>,
+    val roles: Set<String>,
+)
+
+/**
+ * 单次调用使用的安全和租户上下文。
+ */
+data class CallContext(
+    val principal: LoginPrincipal?,
+    /**
+     * 本次调用访问的租户。
+     *
+     * 默认与登录主体所属租户一致，只有获得授权的跨租户代访问才可不同。
+     */
+    val visitTenantId: Long? = principal?.tenantId,
+) {
+    val userId: Long?
+        get() = principal?.userId
+}
+
+/** 提供当前协程调用的安全和租户上下文。 */
+interface CallContextProvider {
+    val current: CallContext
+
+    suspend fun <T> withCallContext(
+        principal: LoginPrincipal?,
+        visitTenantId: Long? = principal?.tenantId,
+        block: suspend () -> T,
+    ): T
+}

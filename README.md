@@ -90,7 +90,7 @@ The consuming workspace registers only reusable modules and build tools, never `
 ```yaml
 modules:
   - ./studio/build-tools/*
-  - ./studio/modules/*
+  - ./studio/lib/*/*
 
 plugins:
   - ./studio/build-tools/source-generation
@@ -127,8 +127,8 @@ An npm trusted publisher can only be configured after the package exists. Bootst
 ## Layout
 
 - `ui`: embedded Vue application.
-- `modules/metadata-contract`: JVM/Wasm shared API contracts and pure LSI metadata.
-- `modules`: LSI compiler, runtime contracts, embedded server, and reusable development host.
+- `lib/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
+- `lib/compiler` and feature directories: LSI compilers, runtime contracts, embedded server, and reusable development host.
 - `build-tools`: incremental Amper plugins.
 - `apps/dev-host`: thin standalone launcher for the reusable library development host.
 - `packages/cli`: public `code-studio` npm package.

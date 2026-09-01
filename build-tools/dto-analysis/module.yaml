@@ -8,9 +8,9 @@ pluginInfo:
   settingsClass: site.addzero.toolchain.dto.DtoAnalysisSettings
 
 dependencies:
-  - ../../modules/runtime
-  - ../../modules/dto-compiler
-  - ../../modules/lowcode-source-compiler
+  - ../../lib/studio/studio-runtime
+  - ../../lib/compiler/dto
+  - ../../lib/compiler/lowcode-source
   - $libs.asm
   - $libs.kotlin.metadata.jvm
   - $libs.jackson.module.kotlin

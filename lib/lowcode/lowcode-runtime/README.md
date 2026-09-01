@@ -1,0 +1,34 @@
+# 低代码运行时
+
+实体字段、关联、查询和 REST 配置统一保存在 Models 元数据中。`routeConfig` 只保留主路径、别名、权限、标准动作、Fetcher、树形、Excel 和自定义操作等路由层配置；源码实体不再作为元数据源，也没有复用现有实体的生成模式。
+
+属性元数据中的 `createWritable` 和 `updateWritable` 约束 OpenAPI 新增、修改请求 Schema。普通字段和关联可在 Studio 中分别配置新增、修改权限，Formula 和 Transient 属性固定只读。`upsert` 在 OpenAPI 中表示为新增请求与修改请求的 `oneOf`。运行时直接交给 Jimmer 保存，详情对象回传的审计时间由 DraftInterceptor 按服务端规则覆盖，不再额外执行 loaded 属性白名单校验。
+
+每个应用或库通过 `META-INF/code-studio/contributor.json` 声明稳定贡献者 ID、元数据迁移位置和显式依赖。元数据变更后显式执行 `code-studio refresh <module>`：它只重放当前贡献者的依赖闭包，并将结果更新为模块内提交到 Git 的 `src/main/lowcode-metadata/metadata.json`。普通 Amper 编译只消费该 canonical snapshot，不创建 datasource、不运行 Flyway。
+
+普通构建中的 `compileCodeStudioSources` 和 `generateCodeStudioSources` 将确定性产物写入任务输出目录；输入未变时不删除、重写或改变输出时间戳。可编辑 Controller 和 `ServiceImpl` 仅由显式的 `code-studio sync <module>` 首次物化到 `src/main/kotlin/<feature-package>/generated`；后续普通编译只校验签名，不覆盖人工内容。每个实体生成一个 `CrudController<E>`；元数据启用 Excel 时再组合同级的 `ExcelController<E>`。
+
+现有实体迁移期间，生成实体使用隔离的 `metadata-generated` Jimmer microservice，可与旧实体并行编译并在 Studio 的“生成结果”中对比，不会同时注册到默认 SQL Client 的同一张表。只有字段、关联、继承、逻辑删除、序列化、Transient、IdView 和列定义等元数据对比一致后，才能删除旧实体并把生成实体切换为正式运行模型；编译通过本身不代表映射等价。
+
+Studio 中的功能目录组织可复用的 Models 和 Contracts。实体 Service 继承 `IService<E>`；启用 Excel 元数据时继承 `IExcelService<E>`，并由 `ExcelServiceImpl` 根据数据库契约装配导入导出上下文。实体实现使用空构造，基类从泛型继承链解析实体类型，以实现类全限定名作为实现标识，并从 Koin 获取契约解析器和路由运行时。请求参数、请求体和响应体 Schema 直接决定独立业务契约的 Kotlin 形参与返回类型。
+
+每个独立契约方法还会生成一个 Ktor Controller，负责认证后的参数读取、类型转换、调用 Service 和响应包装。Controller 通过 `LowcodeContractResolver` 读取业务数据库中的确定性契约；标记为 `EXISTING_REST` 的契约只提供契约元数据，不重复安装已有路由。
+
+应用在自身 datasource 的 `code_studio` schema 中运行 Studio。应用贡献者可写，依赖库的贡献者只读；需要修改库元数据时，使用 `code-studio dev <module>` 启动该库的隔离 dev-host。模型归属以贡献者 ID 为准，不从仓库文件路径推断。
+
+```kotlin
+interface ExamplePlanService : IExcelService<ExamplePlan>
+
+class ExamplePlanController(
+    override val service: ExamplePlanService,
+) : CrudController<ExamplePlan>, ExcelController<ExamplePlan>
+
+@Single
+class ExamplePlanServiceImpl : ExcelServiceImpl<ExamplePlan>(), ExamplePlanService
+```
+
+生成器继续为 Controller 构造注入具体 `ExamplePlanService`，便于业务扩展落在类型化 Service。纯手写 `CrudController<E>` 可以省略 `service`，默认实现会按 `IService<E>` 的完整泛型继承关系从根依赖容器中唯一解析实现。
+
+自定义契约支持 HTTP、SSE 和 WebSocket。HTTP 契约可以在 Studio 的 APIs 视图直接发起请求；SSE 和 WebSocket 会进入同一份 OpenAPI 元数据并标记传输类型，但需要对应的协议客户端建立长连接。APIs 视图同时列出全部 OpenAPI 操作，并将缺少名称、分组或响应结构的历史接口标记为“待补”。
+
+自定义投影路由可通过 `LowcodeRestContract.createCrudOperations(...)` 复用配置中的查询条件、状态开关和 Fetcher，不需要复制一套 Jimmer 查询。
