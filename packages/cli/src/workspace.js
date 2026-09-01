@@ -97,13 +97,13 @@ export function isPluginRegistered(projectSource, pluginPath) {
 }
 
 export function renderGitignore(source) {
-  const entry = ".code-studio/local.yaml";
   const lines = source.split(/\r?\n/);
-  if (lines.includes(entry)) {
+  const missing = ["studio/", ".code-studio/local.yaml"].filter((entry) => !lines.includes(entry));
+  if (missing.length === 0) {
     return source;
   }
   const prefix = source.length === 0 || source.endsWith("\n") ? source : `${source}\n`;
-  return `${prefix}${entry}\n`;
+  return `${prefix}${missing.join("\n")}\n`;
 }
 
 export function renderLocalConfig() {
