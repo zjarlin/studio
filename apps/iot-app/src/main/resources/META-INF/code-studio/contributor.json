@@ -1,0 +1,19 @@
+{
+  "formatVersion": 1,
+  "id": "iot-app",
+  "migrationLocation": "classpath:db/studio/metadata/iot-app",
+  "requires": [
+    "biz-project",
+    "iot",
+    "system-area",
+    "system-file",
+    "system-foundation",
+    "system-logger",
+    "system-mail",
+    "system-message",
+    "system-oauth2",
+    "system-sms",
+    "system-tenant",
+    "system-user"
+  ]
+}

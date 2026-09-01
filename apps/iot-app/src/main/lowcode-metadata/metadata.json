@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "contributorId": "iot-app",
+  "contributorIds": [
+    "biz-project",
+    "iot",
+    "iot-app",
+    "system-area",
+    "system-audit-model",
+    "system-file",
+    "system-foundation",
+    "system-logger",
+    "system-mail",
+    "system-message",
+    "system-oauth2",
+    "system-sms",
+    "system-tenant",
+    "system-user"
+  ],
+  "metadata": {
+    "models": [],
+    "dtoDefinitions": [],
+    "routeBindings": [],
+    "contracts": [],
+    "features": [],
+    "dictionaries": [],
+    "constantGroups": []
+  }
+}

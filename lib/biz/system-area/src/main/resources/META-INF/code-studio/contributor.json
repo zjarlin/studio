@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "id": "system-area",
+  "migrationLocation": "classpath:db/studio/metadata/system-area",
+  "requires": [
+    "system-audit-model"
+  ]
+}

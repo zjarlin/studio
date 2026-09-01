@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "id": "system-foundation",
+  "migrationLocation": "classpath:db/studio/metadata/system-foundation",
+  "requires": [
+    "system-audit-model"
+  ]
+}

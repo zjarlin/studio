@@ -1,0 +1,23 @@
+app:
+  web:
+    # 保留开发前端既有的应用挂载路径
+    apiPrefix: "$API_PREFIX:/iot-app/admin-api"
+  studio:
+    enabled: "$STUDIO_ENABLED:true"
+  database:
+    # PostgreSQL JDBC 连接地址
+    jdbcUrl: "$DB_JDBC_URL:jdbc:postgresql://192.168.31.133:5432/iot-app"
+    # 数据库登录密码
+    password: "$DB_PASSWORD:okmy"
+    # 数据库登录用户名
+    username: "$DB_USERNAME:postgres"
+    # 允许已有环境补执行低版本纠错迁移
+    migrationOutOfOrder: true
+  jwt:
+    # JWT 签名密钥；开发环境默认使用本地固定值
+    secret: "$JWT_SECRET:local-jwt-secret-change-before-production"
+  security:
+    # 是否校验访问令牌；开发环境默认关闭
+    tokenValidation: "$TOKEN_VALIDATION:false"
+    # 是否校验 REST operation 权限；开发环境默认关闭
+    restPermissionValidation: "$REST_PERMISSION_VALIDATION:false"

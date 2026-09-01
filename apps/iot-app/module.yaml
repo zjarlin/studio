@@ -1,0 +1,56 @@
+product: jvm/app
+
+apply:
+  - //build-config/ktor-server.module-template.yaml
+  - //build-config/jimmer.module-template.yaml
+  - //studio/build-config/code-studio.module-template.yaml
+
+dependencies:
+  - //lib/biz/biz-project
+  - //lib/biz/iot
+  - //lib/biz/system-agent
+  - //lib/biz/system-area
+  - //lib/biz/system-file
+  - //lib/biz/system-foundation
+  - //lib/biz/system-logger
+  - //lib/biz/system-mail
+  - //lib/biz/system-message
+  - //lib/biz/system-oauth2
+  - //lib/biz/system-sms
+  - //lib/biz/system-tenant
+  - //lib/biz/system-user
+  - //studio/lib/core/platform-core
+  - //studio/lib/dictionary/translation
+  - //studio/lib/iot/impl-iot-modbus
+  - //studio/lib/iot/impl-iot-s7
+  - //studio/lib/iot/impl-iot-sixin
+  - //studio/lib/iot/impl-iot-xunrao
+  - //studio/lib/object-storage/impl-object-storage-postgresql
+  - //studio/lib/banner/impl-banner-ktor
+  - //studio/lib/business-controller/impl-business-controller-ktor
+  - //studio/lib/cache/impl-cache-ktor
+  - //studio/lib/captcha/impl-captcha-ktor
+  - //studio/lib/core/impl-application-ktor
+  - //studio/lib/logging/impl-logging-ktor
+  - //studio/lib/database/impl-database-ktor
+  - //studio/lib/observability/impl-observability-ktor
+  - //studio/lib/openapi/impl-openapi-ktor
+  - //studio/lib/scheduling/impl-scheduling-ktor
+  - //studio/lib/security/impl-security-ktor
+  - //studio/lib/studio/impl-studio-ktor
+  - //studio/lib/web/impl-web-ktor
+  - //studio/lib/report/impl-report
+
+settings:
+  jvm:
+    mainClass: site.addzero.application.iot_app.ApplicationKt
+  kotlin:
+    allWarningsAsErrors: false
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":apps:iot-app"

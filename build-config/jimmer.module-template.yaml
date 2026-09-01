@@ -1,0 +1,14 @@
+apply:
+  - //build-config/common-jvm.module-template.yaml
+
+dependencies:
+  - $libs.jimmer.core
+  - $libs.jimmer.sql
+  - $libs.jimmer.sql.kotlin
+
+settings:
+  kotlin:
+    ksp:
+      version: 2.3.9
+      processors:
+        - $libs.jimmer.ksp

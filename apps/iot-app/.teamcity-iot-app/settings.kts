@@ -1,0 +1,451 @@
+import jetbrains.buildServer.configs.kotlin.*
+
+version = "2025.11"
+
+project {
+    description = "部署 物联网（iot-app）应用的开发与生产环境。"
+
+    subProject(ApplicationDevelopment)
+    subProject(ApplicationProduction)
+}
+
+object ApplicationDevelopment : Project({
+    id("Development")
+    name = "dev"
+    description = "开发环境默认启用并跟随主分支部署。"
+
+    buildType(ApplicationDevelopmentDeployment)
+})
+
+object ApplicationDevelopmentDeployment : BuildType({
+    id("Application_iot_app_Development_Deploy")
+    name = "Deploy iot-app"
+    description = "测试、打包并部署 dev 环境，完成服务与统一入口回归。"
+    paused = false
+    maxRunningBuilds = 1
+
+    params {
+        param("env.APPLICATION_ID", "iot-app")
+        param("env.APPLICATION_PROFILE", "dev")
+        param("env.KTOR_ENV", "dev")
+        param("env.STUDIO_DB_SCHEMA", "teamcity_iot_app_dev")
+        param("env.APPLICATION_HEALTH_PATH", "/actuator/health")
+        param("env.APPLICATION_RUNTIME_ENVIRONMENT_NAMES", "")
+        param("env.APPLICATION_CANDIDATE_CHECK_COMMAND", "%env.DEV_APPLICATION_CANDIDATE_CHECK_COMMAND%")
+        param("env.APPLICATION_DEPLOY_COMMAND", "%env.DEV_APPLICATION_DEPLOY_COMMAND%")
+        param("env.APPLICATION_UPSTREAM_BASE_URL", "%env.DEV_APPLICATION_UPSTREAM_BASE_URL%")
+        param("env.APPLICATION_GATEWAY_CONTROL_BASE_URL", "%env.DEV_APPLICATION_GATEWAY_CONTROL_BASE_URL%")
+        param("env.APPLICATION_GATEWAY_PUBLIC_BASE_URL", "%env.DEV_APPLICATION_GATEWAY_PUBLIC_BASE_URL%")
+        param("env.APPLICATION_GATEWAY_REGISTRATION_TOKEN", "%env.DEV_APPLICATION_GATEWAY_REGISTRATION_TOKEN%")
+
+    }
+
+    vcs {
+        root(DslContext.settingsRoot)
+        checkoutMode = CheckoutMode.ON_AGENT
+        cleanCheckout = true
+        checkoutDir = "application-iot-app-dev"
+    }
+
+    steps {
+        step {
+            name = "校验应用依赖闭包"
+            type = "simpleRunner"
+            param("script.content", "./kotlin build -m iot-app")
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "测试应用"
+            type = "simpleRunner"
+            param("script.content", "./kotlin test -m iot-app -m biz-project -m core -m dictionary-translation -m iot -m iot-modbus -m iot-s7 -m iot-sixin -m iot-xunrao -m object-storage-postgresql -m starter-banner -m starter-business-controller -m starter-cache -m starter-captcha -m starter-core -m starter-curllog -m starter-database -m starter-observability -m starter-openapi -m starter-scheduled-jobs -m starter-security -m starter-studio -m starter-web -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user --format=teamcity")
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "打包可执行 JAR"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                ./kotlin package -m iot-app -f executable-jar
+                revision="${'$'}(git rev-parse HEAD)"
+                case "${'$'}revision" in
+                    "" | *[!A-Za-z0-9._-]*)
+                        echo "当前源码的 VCS revision 格式不合法。" >&2
+                        exit 2
+                        ;;
+                esac
+                printf '%s\n' "${'$'}revision" > \
+                    build/tasks/_iot-app_executableJarJvm/application-revision.txt
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "验证候选运行时与空库 Schema"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                artifact="${'$'}(find build/tasks/_iot-app_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                test -n "${'$'}artifact"
+                export APPLICATION_ARTIFACT="${'$'}artifact"
+
+                sh -c "${'$'}APPLICATION_CANDIDATE_CHECK_COMMAND"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "执行宿主部署钩子"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                artifact="${'$'}(find build/tasks/_iot-app_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                if [ -z "${'$'}artifact" ]; then
+                    echo "未找到应用可执行 JAR 制品。" >&2
+                    exit 2
+                fi
+                export APPLICATION_ARTIFACT="${'$'}artifact"
+                revision_file="build/tasks/_iot-app_executableJarJvm/application-revision.txt"
+                if [ ! -f "${'$'}revision_file" ]; then
+                    echo "未找到应用制品的 VCS revision 文件。" >&2
+                    exit 2
+                fi
+                revision="${'$'}(sed -n '1p' "${'$'}revision_file")"
+                if [ -z "${'$'}revision" ]; then
+                    echo "未取得应用制品对应的 VCS revision。" >&2
+                    exit 2
+                fi
+                case "${'$'}revision" in
+                    *[!A-Za-z0-9._-]*)
+                        echo "应用制品的 VCS revision 格式不合法。" >&2
+                        exit 2
+                        ;;
+                esac
+                export APPLICATION_REVISION="${'$'}revision"
+                printf "##teamcity[setParameter name='env.APPLICATION_REVISION' value='%s']\n" "${'$'}revision"
+
+                gateway="${'$'}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
+                export PUBLIC_BASE_URL="${'$'}gateway/iot-app"
+                sh -c "${'$'}APPLICATION_DEPLOY_COMMAND"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "检查应用内部健康状态"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                curl --fail --silent --show-error --retry 30 --retry-delay 2 \
+                    "${'$'}upstream${'$'}APPLICATION_HEALTH_PATH"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "注册 Studio 网关上游"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                control="${'$'}{APPLICATION_GATEWAY_CONTROL_BASE_URL%/}"
+                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                revision="${'$'}{APPLICATION_REVISION:-}"
+                if [ -z "${'$'}revision" ]; then
+                    echo "未取得应用制品对应的 VCS revision。" >&2
+                    exit 2
+                fi
+                payload="{\"upstreamBaseUrl\":\"${'$'}upstream\",\"revision\":\"${'$'}revision\"}"
+                curl --fail --silent --show-error \
+                    --request PUT \
+                    --header "Authorization: Bearer ${'$'}APPLICATION_GATEWAY_REGISTRATION_TOKEN" \
+                    --header "Content-Type: application/json" \
+                    --data "${'$'}payload" \
+                    "${'$'}control/internal/application-gateway/upstreams/iot-app"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "回归统一网关入口"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                gateway="${'$'}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
+                curl --fail --silent --show-error --retry 10 --retry-delay 2 \
+                    "${'$'}gateway/iot-app${'$'}APPLICATION_HEALTH_PATH"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "输出前端接入地址"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                gateway="${'$'}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
+                application_base="${'$'}gateway/iot-app"
+                api_prefix="${'$'}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
+                if [ "${'$'}api_prefix" = "/" ]; then
+                    api_base="${'$'}application_base"
+                else
+                    api_base="${'$'}application_base${'$'}api_prefix"
+                fi
+                printf '前端接口基地址: %s\n' "${'$'}api_base"
+                printf 'Studio 接口文档入口: %s/lowcode-studio/?mode=api-docs\n' "${'$'}gateway"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+    }
+
+    failureConditions {
+        executionTimeoutMin = 30
+    }
+
+    triggers {
+        trigger {
+            type = "vcsTrigger"
+            param("branchFilter", "+:<default>\n+:main\n+:master")
+            param("triggerRules", "+:**")
+        }
+    }
+
+    artifactRules = """
+        build/tasks/_iot-app_executableJarJvm/*-jvm-executable.jar => .
+        build/tasks/_iot-app_executableJarJvm/application-revision.txt => .
+    """.trimIndent()
+
+    requirements {
+        exists("env.JAVA_HOME")
+        exists("env.APPLICATION_CANDIDATE_CHECK_COMMAND")
+        exists("env.APPLICATION_DEPLOY_COMMAND")
+        exists("env.APPLICATION_UPSTREAM_BASE_URL")
+        exists("env.APPLICATION_GATEWAY_CONTROL_BASE_URL")
+        exists("env.APPLICATION_GATEWAY_PUBLIC_BASE_URL")
+        exists("env.APPLICATION_GATEWAY_REGISTRATION_TOKEN")
+    }
+})
+
+object ApplicationProduction : Project({
+    id("Production")
+    name = "prod"
+    description = "生产环境默认暂停，只允许人工启用和部署。"
+
+    buildType(ApplicationProductionDeployment)
+})
+
+object ApplicationProductionDeployment : BuildType({
+    id("Application_iot_app_Production_Deploy")
+    name = "Deploy iot-app"
+    description = "测试、打包并部署 prod 环境，完成服务与统一入口回归。"
+    paused = true
+    maxRunningBuilds = 1
+
+    params {
+        param("env.APPLICATION_ID", "iot-app")
+        param("env.APPLICATION_PROFILE", "prod")
+        param("env.KTOR_ENV", "prod")
+        param("env.STUDIO_DB_SCHEMA", "teamcity_iot_app_prod")
+        param("env.APPLICATION_HEALTH_PATH", "/actuator/health")
+        param("env.APPLICATION_RUNTIME_ENVIRONMENT_NAMES", "DB_JDBC_URL,DB_PASSWORD,DB_USERNAME,JWT_SECRET")
+        param("env.APPLICATION_CANDIDATE_CHECK_COMMAND", "%env.PROD_APPLICATION_CANDIDATE_CHECK_COMMAND%")
+        param("env.APPLICATION_DEPLOY_COMMAND", "%env.PROD_APPLICATION_DEPLOY_COMMAND%")
+        param("env.APPLICATION_UPSTREAM_BASE_URL", "%env.PROD_APPLICATION_UPSTREAM_BASE_URL%")
+        param("env.APPLICATION_GATEWAY_CONTROL_BASE_URL", "%env.PROD_APPLICATION_GATEWAY_CONTROL_BASE_URL%")
+        param("env.APPLICATION_GATEWAY_PUBLIC_BASE_URL", "%env.PROD_APPLICATION_GATEWAY_PUBLIC_BASE_URL%")
+        param("env.APPLICATION_GATEWAY_REGISTRATION_TOKEN", "%env.PROD_APPLICATION_GATEWAY_REGISTRATION_TOKEN%")
+        param("env.APPLICATION_RUNTIME_DB_JDBC_URL", "%env.PROD_DB_JDBC_URL%")
+        param("env.APPLICATION_RUNTIME_DB_PASSWORD", "%env.PROD_DB_PASSWORD%")
+        param("env.APPLICATION_RUNTIME_DB_USERNAME", "%env.PROD_DB_USERNAME%")
+        param("env.APPLICATION_RUNTIME_JWT_SECRET", "%env.PROD_JWT_SECRET%")
+    }
+
+    vcs {
+        root(DslContext.settingsRoot)
+        checkoutMode = CheckoutMode.ON_AGENT
+        cleanCheckout = true
+        checkoutDir = "application-iot-app-prod"
+    }
+
+    steps {
+        step {
+            name = "校验应用依赖闭包"
+            type = "simpleRunner"
+            param("script.content", "./kotlin build -m iot-app")
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "测试应用"
+            type = "simpleRunner"
+            param("script.content", "./kotlin test -m iot-app -m biz-project -m core -m dictionary-translation -m iot -m iot-modbus -m iot-s7 -m iot-sixin -m iot-xunrao -m object-storage-postgresql -m starter-banner -m starter-business-controller -m starter-cache -m starter-captcha -m starter-core -m starter-curllog -m starter-database -m starter-observability -m starter-openapi -m starter-scheduled-jobs -m starter-security -m starter-studio -m starter-web -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user --format=teamcity")
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "打包可执行 JAR"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                ./kotlin package -m iot-app -f executable-jar
+                revision="${'$'}(git rev-parse HEAD)"
+                case "${'$'}revision" in
+                    "" | *[!A-Za-z0-9._-]*)
+                        echo "当前源码的 VCS revision 格式不合法。" >&2
+                        exit 2
+                        ;;
+                esac
+                printf '%s\n' "${'$'}revision" > \
+                    build/tasks/_iot-app_executableJarJvm/application-revision.txt
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "验证候选运行时与空库 Schema"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                artifact="${'$'}(find build/tasks/_iot-app_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                test -n "${'$'}artifact"
+                export APPLICATION_ARTIFACT="${'$'}artifact"
+                export DB_JDBC_URL="${'$'}APPLICATION_RUNTIME_DB_JDBC_URL"
+                export DB_PASSWORD="${'$'}APPLICATION_RUNTIME_DB_PASSWORD"
+                export DB_USERNAME="${'$'}APPLICATION_RUNTIME_DB_USERNAME"
+                export JWT_SECRET="${'$'}APPLICATION_RUNTIME_JWT_SECRET"
+                sh -c "${'$'}APPLICATION_CANDIDATE_CHECK_COMMAND"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "执行宿主部署钩子"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                artifact="${'$'}(find build/tasks/_iot-app_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                if [ -z "${'$'}artifact" ]; then
+                    echo "未找到应用可执行 JAR 制品。" >&2
+                    exit 2
+                fi
+                export APPLICATION_ARTIFACT="${'$'}artifact"
+                revision_file="build/tasks/_iot-app_executableJarJvm/application-revision.txt"
+                if [ ! -f "${'$'}revision_file" ]; then
+                    echo "未找到应用制品的 VCS revision 文件。" >&2
+                    exit 2
+                fi
+                revision="${'$'}(sed -n '1p' "${'$'}revision_file")"
+                if [ -z "${'$'}revision" ]; then
+                    echo "未取得应用制品对应的 VCS revision。" >&2
+                    exit 2
+                fi
+                case "${'$'}revision" in
+                    *[!A-Za-z0-9._-]*)
+                        echo "应用制品的 VCS revision 格式不合法。" >&2
+                        exit 2
+                        ;;
+                esac
+                export APPLICATION_REVISION="${'$'}revision"
+                printf "##teamcity[setParameter name='env.APPLICATION_REVISION' value='%s']\n" "${'$'}revision"
+                export DB_JDBC_URL="${'$'}APPLICATION_RUNTIME_DB_JDBC_URL"
+                export DB_PASSWORD="${'$'}APPLICATION_RUNTIME_DB_PASSWORD"
+                export DB_USERNAME="${'$'}APPLICATION_RUNTIME_DB_USERNAME"
+                export JWT_SECRET="${'$'}APPLICATION_RUNTIME_JWT_SECRET"
+                gateway="${'$'}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
+                export PUBLIC_BASE_URL="${'$'}gateway/iot-app"
+                sh -c "${'$'}APPLICATION_DEPLOY_COMMAND"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "检查应用内部健康状态"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                curl --fail --silent --show-error --retry 30 --retry-delay 2 \
+                    "${'$'}upstream${'$'}APPLICATION_HEALTH_PATH"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "注册 Studio 网关上游"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                control="${'$'}{APPLICATION_GATEWAY_CONTROL_BASE_URL%/}"
+                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                revision="${'$'}{APPLICATION_REVISION:-}"
+                if [ -z "${'$'}revision" ]; then
+                    echo "未取得应用制品对应的 VCS revision。" >&2
+                    exit 2
+                fi
+                payload="{\"upstreamBaseUrl\":\"${'$'}upstream\",\"revision\":\"${'$'}revision\"}"
+                curl --fail --silent --show-error \
+                    --request PUT \
+                    --header "Authorization: Bearer ${'$'}APPLICATION_GATEWAY_REGISTRATION_TOKEN" \
+                    --header "Content-Type: application/json" \
+                    --data "${'$'}payload" \
+                    "${'$'}control/internal/application-gateway/upstreams/iot-app"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "回归统一网关入口"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                gateway="${'$'}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
+                curl --fail --silent --show-error --retry 10 --retry-delay 2 \
+                    "${'$'}gateway/iot-app${'$'}APPLICATION_HEALTH_PATH"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "输出前端接入地址"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                gateway="${'$'}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
+                application_base="${'$'}gateway/iot-app"
+                api_prefix="${'$'}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
+                if [ "${'$'}api_prefix" = "/" ]; then
+                    api_base="${'$'}application_base"
+                else
+                    api_base="${'$'}application_base${'$'}api_prefix"
+                fi
+                printf '前端接口基地址: %s\n' "${'$'}api_base"
+                printf 'Studio 接口文档入口: %s/lowcode-studio/?mode=api-docs\n' "${'$'}gateway"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+    }
+
+    failureConditions {
+        executionTimeoutMin = 30
+    }
+
+    // 生产环境不配置自动触发器。
+
+    artifactRules = """
+        build/tasks/_iot-app_executableJarJvm/*-jvm-executable.jar => .
+        build/tasks/_iot-app_executableJarJvm/application-revision.txt => .
+    """.trimIndent()
+
+    requirements {
+        exists("env.JAVA_HOME")
+        exists("env.APPLICATION_CANDIDATE_CHECK_COMMAND")
+        exists("env.APPLICATION_DEPLOY_COMMAND")
+        exists("env.APPLICATION_UPSTREAM_BASE_URL")
+        exists("env.APPLICATION_GATEWAY_CONTROL_BASE_URL")
+        exists("env.APPLICATION_GATEWAY_PUBLIC_BASE_URL")
+        exists("env.APPLICATION_GATEWAY_REGISTRATION_TOKEN")
+    }
+})

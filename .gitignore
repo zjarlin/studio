@@ -1,0 +1,11 @@
+.gradle/
+.idea/
+build/
+**/build/
+out/
+*.iml
+*.log
+**/node_modules/
+**/dist/
+.code-studio/local.yaml
+studio/

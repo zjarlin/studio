@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "id": "system-logger",
+  "migrationLocation": "classpath:db/studio/metadata/system-logger",
+  "requires": [
+    "system-audit-model",
+    "system-foundation",
+    "system-user"
+  ]
+}

@@ -1,0 +1,20 @@
+apply:
+  - //build-config/common-jvm.module-template.yaml
+
+dependencies:
+  - $libs.ktor.server.routing.openapi
+  - $libs.ktor.openapi.schema.reflect
+
+settings:
+  kotlin:
+    compilerPlugins:
+      - id: io.ktor.ktor-compiler-plugin
+        dependency: $libs.ktor.compiler.plugin
+        options:
+          openApiEnabled: "true"
+          openApiCodeInference: "true"
+          openApiOnlyCommented: "false"
+  ktor:
+    enabled: true
+    version: 3.5.1
+    applyBom: false
