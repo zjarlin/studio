@@ -6,6 +6,7 @@ import org.jetbrains.amper.plugins.TaskAction
 import site.addzero.toolchain.web.copyDirectory
 import site.addzero.toolchain.web.installPnpmDependencies
 import site.addzero.toolchain.web.packageCatalog
+import site.addzero.toolchain.web.pnpmCommand
 import site.addzero.toolchain.web.runCommand
 import java.nio.file.Path
 import kotlin.io.path.ExperimentalPathApi
