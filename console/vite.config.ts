@@ -31,6 +31,9 @@ export default defineConfig({
     emptyOutDir: false,
     outDir: process.env.CODE_STUDIO_CONSOLE_OUT_DIR ?? 'dist',
   },
+  ssr: {
+    noExternal: true,
+  },
   server: {
     port: 5176,
     proxy: {

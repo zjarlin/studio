@@ -31,6 +31,9 @@ export default defineConfig({
     emptyOutDir: false,
     outDir: process.env.REPORT_UI_OUT_DIR ?? 'dist',
   },
+  ssr: {
+    noExternal: true,
+  },
   server: {
     port: 5177,
     proxy: {
