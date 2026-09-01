@@ -28,18 +28,18 @@ interface GraphController<E : BaseNode> : CrudController<E> {
         get() = super.enabledCrudOperations - CrudRouteOperation.TREE
 
     override fun Route.installCapabilities() {
-        val operations = graphOperations
         if (!contract.authenticated) {
             allowAnonymous {
-                installGraphEndpoints(operations)
+                installGraphEndpoints()
             }
             return
         }
-        installGraphEndpoints(operations)
+        installGraphEndpoints()
     }
 
-    private fun Route.installGraphEndpoints(operations: GraphOperations<E>) {
+    private fun Route.installGraphEndpoints() {
         get("/graph") {
+            val operations = graphOperations
             val namespace: String? by call.queryParameters
             val graphId: Long? by call.queryParameters
             val graphVersion: Int? by call.queryParameters
@@ -49,6 +49,7 @@ interface GraphController<E : BaseNode> : CrudController<E> {
             call.respond(response)
         }
         get("/tree") {
+            val operations = graphOperations
             val namespace: String? by call.queryParameters
             val graphId: Long? by call.queryParameters
             val graphVersion: Int? by call.queryParameters
