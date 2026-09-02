@@ -51,7 +51,8 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
   const [selectedId, setSelectedId] = useState<number>()
   const [creating, setCreating] = useState(false)
   const rows = models.data?.rows ?? []
-  const totalPages = Math.max(1, models.data?.totalPageCount ?? 1)
+  const totalPageCount = models.data?.totalPageCount ?? (models.data?.totalRowCount ? 1 : 0)
+  const totalPages = Math.max(1, totalPageCount)
   const selected = creating ? undefined : rows.find((model) => model.id === selectedId) ?? rows[0]
   useEffect(() => {
     if (!models.isPending && pageNumber > totalPages) setPageNumber(totalPages)
@@ -131,10 +132,10 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
               type="button"
               variant="ghost"
             ><ChevronLeft /></Button>
-            <span aria-live="polite">{pageNumber} / {Math.max(1, models.data?.totalPageCount ?? 1)}</span>
+            <span aria-live="polite">{totalPageCount === 0 ? '0 / 0' : `${pageNumber} / ${totalPageCount}`}</span>
             <Button
               aria-label="下一页"
-              disabled={models.isPending || pageNumber >= (models.data?.totalPageCount ?? 1)}
+              disabled={models.isPending || pageNumber >= totalPages}
               onClick={() => setPageNumber((current) => current + 1)}
               size="icon-sm"
               title="下一页"
