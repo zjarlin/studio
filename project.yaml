@@ -4,6 +4,7 @@ modules:
   - ./studio/apps/*
   - ./studio/build-tools/*
   - ./studio/lib/*/*
+  - ./studio/modules/*
 
 plugins:
   - ./studio/build-tools/source-generation
