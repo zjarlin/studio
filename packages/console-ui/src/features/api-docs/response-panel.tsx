@@ -2,7 +2,7 @@ import { Download, LoaderCircle } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { downloadApiResponseFile } from '@platform/openapi-workbench'
-import type { ApiResponseState } from '@platform/openapi-workbench'
+import type { ApiDocument, ApiOperation, ApiResponseState } from '@platform/openapi-workbench'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { Button } from '@platform/ui/components/generated/shadcn/button'
@@ -10,14 +10,18 @@ import { Checkbox } from '@platform/ui/components/generated/shadcn/checkbox'
 import { Field, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@platform/ui/components/generated/shadcn/tabs'
 
+import { TypeScriptSample } from './typescript-sample'
+
 interface ResponsePanelProps {
+  document: ApiDocument
   error: string
+  operation?: ApiOperation
   pending: boolean
   response?: ApiResponseState
 }
 
-export function ResponsePanel({ error, pending, response }: ResponsePanelProps) {
-  const [view, setView] = useState<'body' | 'headers' | 'curl'>('body')
+export function ResponsePanel({ document, error, operation, pending, response }: ResponsePanelProps) {
+  const [view, setView] = useState<'body' | 'headers' | 'typescript' | 'curl'>('body')
   const [showSensitive, setShowSensitive] = useState(false)
   const [copied, setCopied] = useState(false)
   const body = useMemo(() => {
@@ -62,16 +66,17 @@ export function ResponsePanel({ error, pending, response }: ResponsePanelProps) 
         </div>
       )}
 
-      <Tabs onValueChange={(value) => setView(value as typeof view)} value={view}>
+      <Tabs className="api-response-tabs" onValueChange={(value) => setView(value as typeof view)} value={view}>
         <TabsList aria-label="响应视图" className="api-panel-tabs">
-          <TabsTrigger value="body">正文</TabsTrigger>
-          <TabsTrigger value="headers">响应头</TabsTrigger>
-          <TabsTrigger value="curl">cURL</TabsTrigger>
+          <TabsTrigger onClick={() => setView('body')} value="body">正文</TabsTrigger>
+          <TabsTrigger onClick={() => setView('headers')} value="headers">响应头</TabsTrigger>
+          {operation && <TabsTrigger onClick={() => setView('typescript')} value="typescript">TypeScript</TabsTrigger>}
+          <TabsTrigger onClick={() => setView('curl')} value="curl">cURL</TabsTrigger>
         </TabsList>
         <div className="api-response-content">
-        {error && !response && <div className="api-response-error" role="alert">{error}</div>}
-        {!response && !error && !pending && <div className="api-empty">发送请求后在此查看响应</div>}
-        {pending && !response && <div className="api-empty">正在等待服务器响应…</div>}
+        {view !== 'typescript' && error && !response && <div className="api-response-error" role="alert">{error}</div>}
+        {view !== 'typescript' && !response && !error && !pending && <div className="api-empty">发送请求后在此查看响应</div>}
+        {view !== 'typescript' && pending && !response && <div className="api-empty">正在等待服务器响应…</div>}
         {response ? <TabsContent value="body">
           {response.file ? (
             <div className="api-download-result">
@@ -85,6 +90,7 @@ export function ResponsePanel({ error, pending, response }: ResponsePanelProps) 
           ) : <pre>{body || '响应正文为空'}</pre>}
         </TabsContent> : null}
         {response ? <TabsContent value="headers"><pre>{JSON.stringify(response.headers, null, 2)}</pre></TabsContent> : null}
+        {operation ? <TabsContent value="typescript"><TypeScriptSample document={document} operation={operation} /></TabsContent> : null}
         {response ? <TabsContent value="curl">
           <div className="api-curl-view">
             <Field orientation="horizontal">

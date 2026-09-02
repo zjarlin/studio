@@ -108,6 +108,20 @@ describe('API workbench', () => {
     fireEvent.click(view.getByText('待补 0'))
     expect(view.getByText('没有匹配的 API')).toBeInTheDocument()
   })
+
+  it('generates a configurable TypeScript request before sending', async () => {
+    window.localStorage.setItem('api-studio.typescript-code-preferences', JSON.stringify({
+      client: 'axios',
+      axios: { instanceName: 'apiClient', importPath: '@/api/client', importStyle: 'named' },
+    }))
+    const view = renderWorkbench()
+    fireEvent.click(view.getByText('创建用户'))
+    fireEvent.click(view.getByText('TypeScript'))
+
+    await waitFor(() => expect(view.getByLabelText('TypeScript 请求代码')).toHaveTextContent("import { apiClient } from '@/api/client'"))
+    expect(view.getByLabelText('TypeScript 请求代码')).toHaveTextContent('createUser')
+    expect(view.getByLabelText('请求实例变量')).toHaveValue('apiClient')
+  })
 })
 
 function renderWorkbench() {

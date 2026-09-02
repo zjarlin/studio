@@ -154,7 +154,7 @@ export function ApiWorkbench({ catalog, refresh, route }: Readonly<{
         </Tabs>
 
         <div className={`api-pane api-pane-response ${mobilePane === 'response' ? 'is-mobile-active' : ''}`}>
-          <ResponsePanel error={session.error} pending={session.pending} response={session.response} />
+          <ResponsePanel document={catalog.document} error={session.error} operation={session.selected} pending={session.pending} response={session.response} />
         </div>
       </main>
 

@@ -259,14 +259,24 @@
 }
 
 .api-request-panel > .api-panel-tabs,
-.api-response-panel > .api-panel-tabs {
+.api-response-tabs > .api-panel-tabs {
   flex: none;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 8px 10px;
 }
 
 .api-request-panel > .api-panel-tabs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.api-response-tabs {
+  min-height: 0;
+  flex: 1;
+}
+
+.api-response-tabs > .api-panel-tabs {
+  width: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .api-operation-heading,
@@ -510,6 +520,54 @@
 
 .api-code-sample {
   margin-top: 10px;
+}
+
+.api-typescript-sample {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.api-code-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.api-code-settings [data-slot='field'] {
+  gap: 5px;
+}
+
+.api-code-settings [data-slot='field-label'] {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.api-code-settings input,
+.api-code-settings [data-slot='select-trigger'] {
+  width: 100%;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+}
+
+.api-typescript-source {
+  position: relative;
+  min-width: 0;
+}
+
+.api-typescript-source > button {
+  position: absolute;
+  z-index: 1;
+  top: 7px;
+  right: 7px;
+  color: #d9e2f2;
+}
+
+.api-typescript-source > pre {
+  min-height: 260px;
+  margin: 0;
+  padding-right: 44px;
 }
 
 .api-code-sample pre,
@@ -796,5 +854,9 @@
 
   .api-definition-grid {
     grid-template-columns: 1fr;
+  }
+
+  .api-code-settings {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
