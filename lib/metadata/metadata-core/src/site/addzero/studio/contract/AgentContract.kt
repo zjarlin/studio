@@ -139,11 +139,3 @@ data class AgentMessageView(
     val role: String,
     val parts: List<JsonObject> = emptyList(),
 )
-
-@Serializable
-data class MetadataPatchCommand(
-    val tableId: String,
-    val revision: String,
-    val patches: List<JsonObject>,
-    val questions: List<String> = emptyList(),
-)

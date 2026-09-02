@@ -22,14 +22,14 @@ import javax.sql.DataSource
 class StudioMigratorPostgresTest {
     @Test
     fun `核心与 contributor DDL 在真实 PostgreSQL 中使用两张历史表`(@TempDir resources: Path) {
-        val jdbcUrl = System.getenv("CODE_STUDIO_TEST_DB_JDBC_URL")
-        val username = System.getenv("CODE_STUDIO_TEST_DB_USERNAME")
-        val password = System.getenv("CODE_STUDIO_TEST_DB_PASSWORD")
+        val jdbcUrl = System.getenv("DB_JDBC_URL")
+        val username = System.getenv("DB_USERNAME")
+        val password = System.getenv("DB_PASSWORD")
         assumeTrue(!jdbcUrl.isNullOrBlank(), "未配置 PostgreSQL 集成测试数据源")
         assumeTrue(!username.isNullOrBlank(), "未配置 PostgreSQL 集成测试用户")
         assumeTrue(password != null, "未配置 PostgreSQL 集成测试密码")
 
-        val schema = "code_studio_test_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+        val schema = "studio_migrator_test_${UUID.randomUUID().toString().replace("-", "").take(12)}"
         val dataSource = DriverManagerDataSource(jdbcUrl, username, password)
         val dependency = MetadataContributor(
             formatVersion = METADATA_CONTRIBUTOR_FORMAT_VERSION,

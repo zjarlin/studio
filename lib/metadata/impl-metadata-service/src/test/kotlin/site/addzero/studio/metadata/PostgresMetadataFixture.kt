@@ -38,16 +38,20 @@ internal data class PostgresFixture(
     val controller: StudioMetadataController,
 )
 
-internal fun withPostgresFixture(resources: Path, block: (PostgresFixture) -> Unit) {
-    val jdbcUrl = System.getenv("CODE_STUDIO_TEST_DB_JDBC_URL")
-    val username = System.getenv("CODE_STUDIO_TEST_DB_USERNAME")
-    val password = System.getenv("CODE_STUDIO_TEST_DB_PASSWORD")
+internal fun withPostgresFixture(
+    resources: Path,
+    onModelSaved: () -> Unit = {},
+    block: (PostgresFixture) -> Unit,
+) {
+    val jdbcUrl = System.getenv("DB_JDBC_URL")
+    val username = System.getenv("DB_USERNAME")
+    val password = System.getenv("DB_PASSWORD")
     assumeTrue(!jdbcUrl.isNullOrBlank(), "未配置 PostgreSQL 集成测试数据源")
     assumeTrue(!username.isNullOrBlank(), "未配置 PostgreSQL 集成测试用户")
     assumeTrue(password != null, "未配置 PostgreSQL 集成测试密码")
 
     val dataSource = DriverManagerDataSource(jdbcUrl, username, password)
-    val schema = "code_studio_test_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+    val schema = "metadata_service_test_${UUID.randomUUID().toString().replace("-", "").take(12)}"
     writeContributorMigration(resources, DEPENDENCY_ID, "V10__dependency.sql", "example.dependency")
     writeContributorMigration(resources, EDITABLE_ID, "V20__editable.sql", "example.editable")
     URLClassLoader(arrayOf(resources.toUri().toURL()), StudioMetadataControllerTest::class.java.classLoader).use {
@@ -64,7 +68,13 @@ internal fun withPostgresFixture(resources: Path, block: (PostgresFixture) -> Un
                 dependencyFeatureId = featureId(dataSource, schema, DEPENDENCY_ID),
                 editableLibraryId = definitionId(dataSource, schema, EDITABLE_ID),
                 editableFeatureId = featureId(dataSource, schema, EDITABLE_ID),
-                controller = StudioMetadataController(dataSource, schema, EDITABLE_ID, testTargetProfile()),
+                controller = StudioMetadataController(
+                    dataSource,
+                    schema,
+                    EDITABLE_ID,
+                    testTargetProfile(),
+                    onModelSaved,
+                ),
             )
             block(fixture)
         } finally {

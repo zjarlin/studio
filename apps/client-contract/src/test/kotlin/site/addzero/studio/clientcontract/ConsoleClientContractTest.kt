@@ -17,6 +17,8 @@ class ConsoleClientContractTest {
         val paths = assertNotNull(document["paths"]).jsonObject
         val expectedOperations = mapOf(
             "/studio/api/lowcode/library/detail" to "get",
+            "/studio/api/lowcode/agent/display-text/context" to "get",
+            "/studio/api/lowcode/agent/display-text/apply" to "post",
             "/studio/api/lowcode/library/update" to "put",
             "/studio/api/lowcode/library/delete" to "delete",
             "/studio/api/lowcode/library-feature/page" to "get",

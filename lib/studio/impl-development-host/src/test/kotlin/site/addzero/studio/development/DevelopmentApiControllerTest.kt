@@ -64,12 +64,16 @@ class DevelopmentApiControllerTest {
         val listOperation = paths["/studio/api/lowcode/library/page"]["get"]
         val validateOperation = paths["/studio/api/lowcode/library/validate"]["post"]
         val addOperation = paths["/studio/api/lowcode/library/add"]["post"]
+        val displayTextContextOperation = paths["/studio/api/lowcode/agent/display-text/context"]["get"]
+        val displayTextApplyOperation = paths["/studio/api/lowcode/agent/display-text/apply"]["post"]
         val configOperation = paths["/studio/config"]["get"]
 
         assertEquals(HttpStatusCode.OK, openApiResponse.status)
         assertEquals("listLibraries", listOperation["operationId"].asString())
         assertEquals("validateLibrary", validateOperation["operationId"].asString())
         assertEquals("addLibrary", addOperation["operationId"].asString())
+        assertEquals("getWorkspaceDisplayTextContext", displayTextContextOperation["operationId"].asString())
+        assertEquals("applyWorkspaceDisplayText", displayTextApplyOperation["operationId"].asString())
         assertEquals("getStudioConfig", configOperation["operationId"].asString())
         assertEquals(
             "#/components/schemas/LibraryCommand",

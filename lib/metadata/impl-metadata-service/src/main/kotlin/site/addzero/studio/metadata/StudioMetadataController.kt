@@ -33,6 +33,7 @@ import site.addzero.studio.contract.LibraryCommand
 import site.addzero.studio.contract.LibraryFeatureCommand
 import site.addzero.studio.contract.ModelCommand
 import site.addzero.studio.contract.ModelPageCommand
+import site.addzero.studio.contract.MetadataPatchCommand
 import site.addzero.studio.runtime.GenerationTargetProfile
 import tools.jackson.databind.JsonNode
 import javax.sql.DataSource
@@ -57,6 +58,7 @@ class StudioMetadataController(
             installModelEndpoints()
             installDtoEndpoints()
             installContractEndpoints()
+            installAgentDisplayTextEndpoints()
             installConventionFileEndpoints()
             installConstantEndpoints()
             installDictionaryEndpoints()
@@ -275,6 +277,26 @@ class StudioMetadataController(
                 call.respondMetadataArchive("lowcode-contract-$id.zip", files)
             }
         }
+    }
+
+    private fun Route.installAgentDisplayTextEndpoints() {
+        route("/agent/display-text") {
+            get("/context") {
+                call.respondMetadata { store.read { workspaceDisplayTextContext() } }
+            }
+            post("/apply") {
+                val command = call.receive<MetadataPatchCommand>()
+                call.respondMetadata { applyWorkspaceDisplayText(command) }
+            }
+        }
+    }
+
+    private suspend fun applyWorkspaceDisplayText(command: MetadataPatchCommand): Int {
+        val result = store.write { this.applyWorkspaceDisplayText(command) }
+        if (result.modelChanged) {
+            onModelSaved()
+        }
+        return result.applied
     }
 
     private fun Route.installConventionFileEndpoints() {

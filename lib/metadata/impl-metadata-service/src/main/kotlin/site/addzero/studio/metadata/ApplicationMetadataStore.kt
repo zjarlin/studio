@@ -93,7 +93,7 @@ internal fun MetadataSession.validateApplication(command: JsonNode): MetadataVal
     val identityMode = command.optionalText("identityMode")
     if (identityMode !in setOf("EXTERNAL_JWT", "LOCAL")) errors += "identityMode 不受支持"
     val libraryIds = command.arrayOrEmpty("libraryIds", mapper)
-    if (libraryIds.any { it.asString().toLongOrNull() == null }) errors += "libraryIds 必须是整数数组"
+    if (libraryIds.any { item -> !item.isIntegralNumber }) errors += "libraryIds 必须是整数数组"
     val infrastructure = command.arrayOrEmpty("infrastructure", mapper)
     infrastructure.forEachIndexed { index, item ->
         if (item.optionalText("capability") == null) errors += "infrastructure[$index].capability 不能为空"
@@ -356,7 +356,12 @@ private fun JsonNode.stringItems(name: String): List<String> = (get(name) as? Ar
     .orEmpty()
 
 private fun ArrayNode.longItems(): List<Long> = buildList {
-    this@longItems.forEach { item -> add(item.stringValue().toLongOrNull() ?: badRequest("应用库 ID 不合法")) }
+    this@longItems.forEach { item ->
+        if (!item.isIntegralNumber) {
+            badRequest("应用库 ID 不合法")
+        }
+        add(item.asLong())
+    }
 }
 
 private fun ArrayNode.stringItems(): List<String> = buildList {

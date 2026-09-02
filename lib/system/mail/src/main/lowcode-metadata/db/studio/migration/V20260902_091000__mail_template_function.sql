@@ -21,7 +21,7 @@ VALUES (
 var rendered = input.template == null ? '' : input.template.toString();
 for (var entry : input.params.entrySet()) {
     var text = entry.value == null ? '' : entry.value.toString();
-    rendered = rendered.replace('${' + entry.key + '}', text).replace('{' + entry.key + '}', text);
+    rendered = rendered.replace('$' + '{' + entry.key + '}', text).replace('{' + entry.key + '}', text);
 }
 return rendered;
 $function$,

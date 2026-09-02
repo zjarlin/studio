@@ -18,9 +18,9 @@ class DevelopmentHostPostgresTest {
     fun `库依赖闭包的自治 baseline 可以共享 metadata history`() {
         val workspaceValue = System.getenv("CODE_STUDIO_TEST_WORKSPACE")
         val moduleValues = System.getenv("CODE_STUDIO_TEST_MODULES")
-        val jdbcUrl = System.getenv("CODE_STUDIO_TEST_DB_JDBC_URL")
-        val username = System.getenv("CODE_STUDIO_TEST_DB_USERNAME")
-        val password = System.getenv("CODE_STUDIO_TEST_DB_PASSWORD")
+        val jdbcUrl = System.getenv("DB_JDBC_URL")
+        val username = System.getenv("DB_USERNAME")
+        val password = System.getenv("DB_PASSWORD")
         assumeTrue(!workspaceValue.isNullOrBlank(), "未配置宿主工作区")
         assumeTrue(!moduleValues.isNullOrBlank(), "未配置需验证的库模块")
         assumeTrue(!jdbcUrl.isNullOrBlank(), "未配置 PostgreSQL 集成测试数据源")

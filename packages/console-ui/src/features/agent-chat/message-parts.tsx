@@ -1,21 +1,25 @@
 import { BarChart3, Ban, Check, CircleX, Gauge, LoaderCircle, X } from 'lucide-react'
 import type { AgentMessageView } from '@generated/openapi/models'
+import type { MetadataPatchCommand } from '@generated/openapi/models'
 import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { DataTable as ResourceDataTable, type DataColumn } from '@/components/composed/data-table/data-table'
 import { Disclosure } from '@/components/composed/disclosure/disclosure'
 
 import { partValue } from './stream-state'
+import { MetadataPatchPart } from './metadata-patch'
 
-export function MessageParts({ message, onFunctionOutput }: Readonly<{
+export function MessageParts({ message, onFunctionOutput, onMetadataPatch }: Readonly<{
   message: AgentMessageView
   onFunctionOutput?: (callId: string, output: unknown) => void
+  onMetadataPatch?: (command: MetadataPatchCommand) => Promise<number>
 }>) {
-  return <div className="agent-message-parts">{(message.parts ?? []).map((part, index) => <MessagePart key={`${message.id}-${index}`} onFunctionOutput={onFunctionOutput} part={part} />)}</div>
+  return <div className="agent-message-parts">{(message.parts ?? []).map((part, index) => <MessagePart key={`${message.id}-${index}`} onFunctionOutput={onFunctionOutput} onMetadataPatch={onMetadataPatch} part={part} />)}</div>
 }
 
-function MessagePart({ part, onFunctionOutput }: Readonly<{
+function MessagePart({ part, onFunctionOutput, onMetadataPatch }: Readonly<{
   part: NonNullable<AgentMessageView['parts']>[number]
   onFunctionOutput?: (callId: string, output: unknown) => void
+  onMetadataPatch?: (command: MetadataPatchCommand) => Promise<number>
 }>) {
   const value = partValue(part)
   const type = String(value.type ?? '')
@@ -27,7 +31,8 @@ function MessagePart({ part, onFunctionOutput }: Readonly<{
   if (type === 'data-table') return <AgentResultTable data={data} />
   if (type === 'data-chart') return <DataChart data={data} />
   if (type === 'data-report') return <DataReport data={data} />
-  if (type === 'data-metadata' || type === 'data-configuration' || type === 'data-metadata-patch') return <Disclosure defaultOpen label={type === 'data-metadata-patch' ? '表格 Patch' : '元数据结果'}><pre>{JSON.stringify(data, null, 2)}</pre></Disclosure>
+  if (type === 'data-metadata-patch') return <MetadataPatchPart data={data} onApply={onMetadataPatch} />
+  if (type === 'data-metadata' || type === 'data-configuration') return <Disclosure defaultOpen label="元数据结果"><pre>{JSON.stringify(data, null, 2)}</pre></Disclosure>
   if (type === 'step-start') return null
   return <Disclosure label={type || '未知消息'}><pre>{JSON.stringify(value, null, 2)}</pre></Disclosure>
 }

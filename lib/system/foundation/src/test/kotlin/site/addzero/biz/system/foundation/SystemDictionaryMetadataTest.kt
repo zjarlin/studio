@@ -37,4 +37,4 @@ private val SYSTEM_DICTIONARY_CODES = listOf(
 
 private const val METADATA_PATH = "src/main/lowcode-metadata/metadata.json"
 private const val MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/studio/migration/V20260902_090000__system-foundation_runtime_dictionaries.sql"
+    "src/main/lowcode-metadata/db/studio/migration/V20260903_032000__system-foundation_runtime_dictionaries.sql"

@@ -822,6 +822,10 @@
 .agent-unknown-part summary { padding: 7px 9px; cursor: pointer; font-size: 10px; }
 .agent-structured-result[open] summary,
 .agent-unknown-part[open] summary { border-bottom: 1px solid var(--border); }
+.agent-structured-result .disclosure-trigger { width: 100%; justify-content: flex-start; border-bottom: 1px solid var(--border); }
+.agent-patch-label { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
+.agent-patch-actions { display: grid; justify-items: start; gap: 8px; padding: 9px; border-top: 1px solid var(--border); }
+.agent-patch-actions [data-slot='alert'] { width: 100%; }
 .agent-result-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--border); }
 .agent-result-table-wrap table { width: 100%; border-collapse: collapse; font-size: 10px; }
 .agent-result-table-wrap th,

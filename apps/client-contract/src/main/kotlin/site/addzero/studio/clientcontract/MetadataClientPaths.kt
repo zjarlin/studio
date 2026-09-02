@@ -33,6 +33,8 @@ import site.addzero.studio.contract.LibraryPage
 import site.addzero.studio.contract.LibraryPreview
 import site.addzero.studio.contract.LibraryView
 import site.addzero.studio.contract.MetadataValidationResult
+import site.addzero.studio.contract.MetadataPatchCommand
+import site.addzero.studio.contract.MetadataTableContextView
 import site.addzero.studio.contract.ModelCommand
 import site.addzero.studio.contract.ModelPageCommand
 import site.addzero.studio.contract.ModelPreview
@@ -40,6 +42,17 @@ import site.addzero.studio.contract.PageResult
 import site.addzero.validation.compiler.LsiValidationRuleMetadata
 
 internal fun metadataClientPaths(): Map<String, ReferenceOr<PathItem>> = linkedMapOf(
+    "/studio/api/lowcode/agent/display-text/context" to pathItem(
+        get = operation("getWorkspaceDisplayTextContext", "Agent Metadata") {
+            jsonResponse<CommonResult<MetadataTableContextView>>()
+        },
+    ),
+    "/studio/api/lowcode/agent/display-text/apply" to pathItem(
+        post = operation("applyWorkspaceDisplayText", "Agent Metadata") {
+            jsonBody<MetadataPatchCommand>()
+            jsonResponse<CommonResult<Int>>()
+        },
+    ),
     "/studio/api/lowcode/library/page" to pathItem(
         get = operation("listLibraries", "Library") {
             pageParameters()

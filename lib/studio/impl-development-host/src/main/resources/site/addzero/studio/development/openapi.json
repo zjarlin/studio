@@ -1314,6 +1314,91 @@
         }
       }
     },
+    "/studio/api/lowcode/agent/display-text/context": {
+      "get": {
+        "operationId": "getWorkspaceDisplayTextContext",
+        "tags": [
+          "Agent Metadata"
+        ],
+        "summary": "",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MetadataTableContextView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/agent/display-text/apply": {
+      "post": {
+        "operationId": "applyWorkspaceDisplayText",
+        "tags": [
+          "Agent Metadata"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetadataPatchCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/studio/api/lowcode/library/page": {
       "get": {
         "operationId": "listLibraries",
@@ -6194,6 +6279,221 @@
                 }
               }
             }
+          }
+        }
+      },
+      "MetadataTableColumnView": {
+        "type": "object",
+        "title": "MetadataTableColumnView",
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "agentEditable",
+          "context"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "scalar"
+            ]
+          },
+          "agentEditable": {
+            "type": "boolean"
+          },
+          "context": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MetadataTableRowView": {
+        "type": "object",
+        "title": "MetadataTableRowView",
+        "required": [
+          "rowKey",
+          "values"
+        ],
+        "properties": {
+          "rowKey": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MetadataTableSelectionView": {
+        "type": "object",
+        "title": "MetadataTableSelectionView",
+        "required": [
+          "rowKeys",
+          "filteredRowCount"
+        ],
+        "properties": {
+          "rowKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "filteredRowCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "MetadataTableContextView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "MetadataTableContextView",
+        "required": [
+          "tableId",
+          "revision",
+          "targetColumnKey",
+          "rowIdentityKey",
+          "context",
+          "operations",
+          "columns",
+          "rows",
+          "selection"
+        ],
+        "properties": {
+          "tableId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "targetColumnKey": {
+            "type": "string"
+          },
+          "rowIdentityKey": {
+            "type": "string"
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "translate"
+              ]
+            }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataTableColumnView"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataTableRowView"
+            }
+          },
+          "selection": {
+            "$ref": "#/components/schemas/MetadataTableSelectionView"
+          }
+        }
+      },
+      "MetadataValueEdit": {
+        "type": "object",
+        "title": "MetadataValueEdit",
+        "required": [
+          "match",
+          "replacement"
+        ],
+        "properties": {
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "match": {
+            "type": "string"
+          },
+          "replacement": {
+            "type": "string"
+          }
+        }
+      },
+      "MetadataCellPatch": {
+        "type": "object",
+        "title": "MetadataCellPatch",
+        "required": [
+          "rowKey",
+          "columnKey",
+          "expectedValue",
+          "edits"
+        ],
+        "properties": {
+          "rowKey": {
+            "type": "string"
+          },
+          "columnKey": {
+            "type": "string"
+          },
+          "expectedValue": {
+            "type": "string"
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataValueEdit"
+            }
+          }
+        }
+      },
+      "MetadataPatchCommand": {
+        "type": "object",
+        "title": "MetadataPatchCommand",
+        "required": [
+          "tableId",
+          "revision",
+          "patches"
+        ],
+        "properties": {
+          "tableId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "patches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataCellPatch"
+            }
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

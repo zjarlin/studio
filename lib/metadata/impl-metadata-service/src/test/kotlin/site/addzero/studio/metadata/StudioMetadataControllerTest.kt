@@ -389,7 +389,19 @@ class StudioMetadataControllerTest {
             "createWritable": true,
             "updateWritable": true
           }],
-          "queries": [],
+          "queries": [{
+            "orderNo": 1,
+            "queryCode": "byTitle",
+            "label": "By Title",
+            "logic": "AND",
+            "items": [{
+              "orderNo": 1,
+              "fieldCode": "title",
+              "operator": "EQ",
+              "valueType": "SINGLE",
+              "paramName": "title"
+            }]
+          }],
           "relations": []
         }
         """.trimIndent(),

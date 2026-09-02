@@ -2645,7 +2645,7 @@ SELECT * FROM jsonb_populate_recordset(NULL::${studioSchema}.lowcode_runtime_con
             "description": "创建和解析调用者隔离的短期页面上下文快照。",
             "packageName": "site.addzero.biz.system.agent.context",
             "contractCode": "agentContextSnapshot",
-            "targetModule": ":lib:system:agent",
+            "targetModule": ":lib:biz:system-agent",
             "agentExposure": {
                 "operations": {}
             },
@@ -3218,7 +3218,7 @@ SELECT * FROM jsonb_populate_recordset(NULL::${studioSchema}.lowcode_runtime_con
             "description": "管理模型供应商设置、模型目录、会话和消息。",
             "packageName": "site.addzero.biz.system.agent.conversation",
             "contractCode": "agentConversation",
-            "targetModule": ":lib:system:agent",
+            "targetModule": ":lib:biz:system-agent",
             "agentExposure": {
                 "operations": {}
             },
@@ -3581,7 +3581,7 @@ SELECT * FROM jsonb_populate_recordset(NULL::${studioSchema}.lowcode_runtime_con
             "description": "由 Responses 协议适配器调用的执行、查询、取消和会话创建能力。",
             "packageName": "site.addzero.biz.system.agent.response",
             "contractCode": "agentResponses",
-            "targetModule": ":lib:system:agent",
+            "targetModule": ":lib:biz:system-agent",
             "agentExposure": {
                 "operations": {}
             },
