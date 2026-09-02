@@ -33,7 +33,6 @@ dependencies:
   - //studio/lib/core/impl-application-ktor
   - //studio/lib/logging/impl-logging-ktor
   - //studio/lib/database/impl-database-ktor
-  - //studio/lib/observability/impl-observability-ktor
   - //studio/lib/openapi/impl-openapi-ktor
   - //studio/lib/scheduling/impl-scheduling-ktor
   - //studio/lib/security/impl-security-ktor

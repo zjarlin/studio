@@ -14,7 +14,6 @@ dependencies:
   - $libs.ktor.server.call.logging
   - $libs.ktor.server.websockets
   - $libs.ktor.server.sse
-  - $libs.ktor.server.metrics.micrometer
   - $libs.ktor.server.config.yaml
   - $libs.koin.ktor
   - $libs.koin.logger.slf4j

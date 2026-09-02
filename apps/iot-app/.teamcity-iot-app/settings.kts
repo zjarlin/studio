@@ -58,7 +58,7 @@ object ApplicationDevelopmentDeployment : BuildType({
         step {
             name = "测试应用"
             type = "simpleRunner"
-            param("script.content", "./kotlin test -m iot-app -m biz-project -m core -m dictionary-translation -m iot -m iot-modbus -m iot-s7 -m iot-sixin -m iot-xunrao -m object-storage-postgresql -m starter-banner -m starter-business-controller -m starter-cache -m starter-captcha -m starter-core -m starter-curllog -m starter-database -m starter-observability -m starter-openapi -m starter-scheduled-jobs -m starter-security -m starter-studio -m starter-web -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user --format=teamcity")
+            param("script.content", "./kotlin test -m iot-app -m biz-project -m core -m dictionary-translation -m iot -m iot-modbus -m iot-s7 -m iot-sixin -m iot-xunrao -m object-storage-postgresql -m starter-banner -m starter-business-controller -m starter-cache -m starter-captcha -m starter-core -m starter-curllog -m starter-database -m starter-openapi -m starter-scheduled-jobs -m starter-security -m starter-studio -m starter-web -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user --format=teamcity")
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
@@ -280,7 +280,7 @@ object ApplicationProductionDeployment : BuildType({
         step {
             name = "测试应用"
             type = "simpleRunner"
-            param("script.content", "./kotlin test -m iot-app -m biz-project -m core -m dictionary-translation -m iot -m iot-modbus -m iot-s7 -m iot-sixin -m iot-xunrao -m object-storage-postgresql -m starter-banner -m starter-business-controller -m starter-cache -m starter-captcha -m starter-core -m starter-curllog -m starter-database -m starter-observability -m starter-openapi -m starter-scheduled-jobs -m starter-security -m starter-studio -m starter-web -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user --format=teamcity")
+            param("script.content", "./kotlin test -m iot-app -m biz-project -m core -m dictionary-translation -m iot -m iot-modbus -m iot-s7 -m iot-sixin -m iot-xunrao -m object-storage-postgresql -m starter-banner -m starter-business-controller -m starter-cache -m starter-captcha -m starter-core -m starter-curllog -m starter-database -m starter-openapi -m starter-scheduled-jobs -m starter-security -m starter-studio -m starter-web -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user --format=teamcity")
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }

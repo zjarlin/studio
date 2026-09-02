@@ -1,9 +1,0 @@
-*
-!Dockerfile
-!build/
-build/*
-!build/tasks/
-build/tasks/*
-!build/tasks/_*_executableJarJvm/
-build/tasks/_*_executableJarJvm/*
-!build/tasks/_*_executableJarJvm/*-jvm-executable.jar
