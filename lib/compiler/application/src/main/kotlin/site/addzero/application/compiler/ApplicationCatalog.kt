@@ -104,6 +104,26 @@ fun ApplicationCatalog.validateBuiltInConfiguration(
     }
 }
 
+fun ApplicationCatalog.validateInfrastructure(
+    definition: LsiApplicationDefinition,
+): List<String> = buildList {
+    definition.infrastructure.forEach { selection ->
+        val provider = infrastructureProviders.singleOrNull { candidate ->
+            candidate.capability == selection.capability && candidate.providerId == selection.providerId
+        }
+        if (provider == null) {
+            add("基础设施实现不存在: ${selection.capability}:${selection.providerId}")
+        } else {
+            if (!provider.available) {
+                add("基础设施实现当前不可用: ${selection.capability}:${selection.providerId}")
+            }
+            if (provider.dependency != selection.dependency) {
+                add("基础设施依赖与平台目录不一致: ${selection.capability}:${selection.providerId}")
+            }
+        }
+    }
+}
+
 fun ApplicationCatalog.validateIdentityMode(definition: LsiApplicationDefinition): List<String> {
     val librariesByCode = libraries.associateBy(LsiLibraryDefinition::code)
     return definition.modules.mapNotNull { module ->

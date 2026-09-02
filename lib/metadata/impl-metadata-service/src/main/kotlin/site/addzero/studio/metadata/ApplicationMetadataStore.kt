@@ -107,6 +107,15 @@ internal fun MetadataSession.validateApplication(command: JsonNode): MetadataVal
     val id = command.optionalLong("id")
     if (id != null) requireEditableApplication(id)
     if (applicationCode != null && hasOtherApplication(id, applicationCode)) errors += "applicationCode 已存在: $applicationCode"
+    if (errors.isEmpty()) {
+        runCatching {
+            applicationCompilationInput(command).let { (definition, catalog) ->
+                errors += ApplicationCompiler.validate(definition, catalog)
+            }
+        }.onFailure { error ->
+            errors += error.message ?: "应用定义无法解析"
+        }
+    }
     return MetadataValidationResult(errors.isEmpty(), errors.distinct())
 }
 
@@ -131,6 +140,13 @@ internal fun MetadataSession.deleteApplications(ids: List<Long>): Boolean {
 
 internal fun MetadataSession.compileApplication(id: Long): ApplicationCompilation {
     val application = applicationDetail(id)
+    val (definition, catalog) = applicationCompilationInput(application)
+    return ApplicationCompiler.compile(definition, catalog)
+}
+
+private fun MetadataSession.applicationCompilationInput(
+    application: JsonNode,
+): Pair<site.addzero.application.compiler.LsiApplicationDefinition, site.addzero.application.compiler.ApplicationCatalog> {
     val libraryIds = application.arrayOrEmpty("libraryIds", mapper).longItems()
     val libraries = libraryIds.map(::applicationLibrary)
     val definition = LsiApplicationSpec(
@@ -144,7 +160,7 @@ internal fun MetadataSession.compileApplication(id: Long): ApplicationCompilatio
         libraries = libraries,
     )
     val catalog = DefaultApplicationCatalog.value.copy(libraries = libraries)
-    return ApplicationCompiler.compile(definition, catalog)
+    return definition to catalog
 }
 
 private fun MetadataSession.requireEditableApplication(id: Long) {
