@@ -13,7 +13,6 @@ import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dial
 import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
-import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
@@ -70,24 +69,24 @@ export function ConstantWorkspace({ editable, feature }: Readonly<{
       </div>
       <QueryState error={constants.error} pending={constants.isPending}>
         <div className="constant-layout">
-          <nav aria-label={`${feature.name}常量组`} className="constant-index">
-            {(constants.data ?? []).map((group) => (
-              <Button
-                aria-current={!creating && group.id === selected?.id ? 'page' : undefined}
-                className="constant-index-item"
-                key={group.id}
-                onClick={() => {
-                  setCreating(false)
-                  setSelectedId(group.id)
-                }}
-                type="button"
-              >
-                <strong>{group.objectName}</strong>
-                <span>{group.constants?.length ?? 0} 项</span>
-              </Button>
-            ))}
-            {!constants.data?.length && <p className="feature-index-empty">尚未创建常量组</p>}
-          </nav>
+          <div className="constant-index">
+            <DataTable
+              ariaLabel={`${feature.name}常量组`}
+              columns={[
+                { key: 'objectName', header: '对象' },
+                { key: 'groupCode', header: '代码' },
+                { key: 'constants', header: '常量', cell: (value) => `${(value as ConstantItemCommand[] | undefined)?.length ?? 0} 项` },
+              ]}
+              data={constants.data ?? []}
+              emptyText="尚未创建常量组"
+              getRowId={(group) => String(group.id)}
+              onRowClick={(group) => {
+                setCreating(false)
+                setSelectedId(group.id)
+              }}
+              selectedRowId={selected ? String(selected.id) : undefined}
+            />
+          </div>
           {(selected || creating) ? (
             <ConstantEditor
               editable={editable}

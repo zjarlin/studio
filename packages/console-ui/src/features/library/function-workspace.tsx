@@ -4,9 +4,9 @@ import type { FunctionDefinitionCommand, FunctionDefinitionView, LibraryFeatureV
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dialog'
+import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
-import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
@@ -46,10 +46,24 @@ export function FunctionWorkspace({ editable, feature }: Readonly<{ editable: bo
       </div>
       <QueryState error={functions.error} pending={functions.isPending}>
         <div className="constant-layout">
-          <nav aria-label={`${feature.name}函数`} className="constant-index">
-            {(functions.data ?? []).map((item) => <Button aria-current={!creating && item.id === selected?.id ? 'page' : undefined} className="constant-index-item" key={item.id} onClick={() => { setCreating(false); setSelectedId(item.id) }} type="button"><strong>{item.name}</strong><span>{item.functionCode}</span></Button>)}
-            {!functions.data?.length && <p className="feature-index-empty">当前功能暂无函数</p>}
-          </nav>
+          <div className="constant-index">
+            <DataTable
+              ariaLabel={`${feature.name}函数`}
+              columns={[
+                { key: 'name', header: '名称' },
+                { key: 'functionCode', header: '代码' },
+                { key: 'language', header: '语言' },
+              ]}
+              data={functions.data ?? []}
+              emptyText="当前功能暂无函数"
+              getRowId={(item) => String(item.id)}
+              onRowClick={(item) => {
+                setCreating(false)
+                setSelectedId(item.id)
+              }}
+              selectedRowId={selected ? String(selected.id) : undefined}
+            />
+          </div>
           {(selected || creating) ? <FunctionEditor editable={editable} error={save.error ?? remove.error} featureId={feature.id} initial={selected} key={selected?.id ?? (creating ? 'new' : 'empty')} onCancel={() => setCreating(false)} onDelete={selected ? () => remove.mutate(selected.id) : undefined} onSave={(command) => save.mutate(command)} pending={save.isPending || remove.isPending} /> : <div className="empty-state">新建函数后定义参数、依赖和脚本</div>}
         </div>
       </QueryState>

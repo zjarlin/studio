@@ -20,6 +20,7 @@ dependencies:
   - $libs.ktor.server.core
 
 test-dependencies:
+  - //studio/lib/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

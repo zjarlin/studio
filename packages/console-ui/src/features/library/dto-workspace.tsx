@@ -72,20 +72,24 @@ export function DtoWorkspace({ editable, feature }: Readonly<{
       </header>
       <QueryState error={dtos.error} pending={dtos.isPending}>
         <div className="resource-layout">
-          <nav aria-label={`${feature.name} DTO`} className="resource-index">
-            {(dtos.data ?? []).map((dto) => (
-              <Button
-                aria-current={!creating && dto.id === selected?.id ? 'page' : undefined}
-                className="resource-index-item"
-                key={dto.id}
-                onClick={() => { setCreating(false); if (dto.id != null) setSelectedId(dto.id) }}
-                type="button"
-              >
-                <strong>{dto.name}</strong><span>{dto.dtoCode}</span>
-              </Button>
-            ))}
-            {!dtos.data?.length && <p className="feature-index-empty">尚未创建 DTO</p>}
-          </nav>
+          <div className="resource-index">
+            <DataTable
+              ariaLabel={`${feature.name} DTO`}
+              columns={[
+                { key: 'name', header: '名称' },
+                { key: 'dtoCode', header: '代码' },
+                { key: 'kind', header: '用途' },
+              ]}
+              data={dtos.data ?? []}
+              emptyText="尚未创建 DTO"
+              getRowId={(dto) => String(dto.id ?? dto.dtoCode)}
+              onRowClick={(dto) => {
+                setCreating(false)
+                if (dto.id != null) setSelectedId(dto.id)
+              }}
+              selectedRowId={selected?.id == null ? undefined : String(selected.id)}
+            />
+          </div>
           {(selected || creating) ? (
             <DtoEditor
               editable={editable}

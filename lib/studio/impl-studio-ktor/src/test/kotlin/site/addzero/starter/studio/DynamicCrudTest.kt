@@ -1,12 +1,9 @@
 package site.addzero.starter.studio
 
-import com.zaxxer.hikari.HikariConfig
-import com.zaxxer.hikari.HikariDataSource
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import site.addzero.platform.core.CallContext
 import site.addzero.platform.core.CallContextProvider
@@ -83,20 +80,8 @@ class DynamicCrudTest {
 
     @Test
     fun `executes scalar CRUD against PostgreSQL`() {
-        val jdbcUrl = System.getenv("CODE_STUDIO_TEST_DB_JDBC_URL")
-        val username = System.getenv("CODE_STUDIO_TEST_DB_USERNAME")
-        val password = System.getenv("CODE_STUDIO_TEST_DB_PASSWORD")
-        assumeTrue(!jdbcUrl.isNullOrBlank(), "未配置 PostgreSQL 集成测试数据源")
-        assumeTrue(!username.isNullOrBlank(), "未配置 PostgreSQL 集成测试用户")
-        assumeTrue(password != null, "未配置 PostgreSQL 集成测试密码")
         val tableName = "dynamic_crud_${UUID.randomUUID().toString().replace("-", "").take(12)}"
-        val config = HikariConfig().apply {
-            this.jdbcUrl = jdbcUrl
-            this.username = username
-            this.password = password
-            maximumPoolSize = 2
-        }
-        HikariDataSource(config).use { dataSource ->
+        postgresIntegrationDataSource().use { dataSource ->
             dataSource.connection.use { connection ->
                 connection.createStatement().use { statement ->
                     statement.execute(
@@ -220,7 +205,7 @@ private fun recordModel(tableName: String = "dynamic_record"): DynamicCrudModel 
     )
 }
 
-private class FixedCallContextProvider : CallContextProvider {
+internal class FixedCallContextProvider : CallContextProvider {
     override val current = CallContext(
         principal = LoginPrincipal(
             userId = 9,

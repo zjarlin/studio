@@ -242,7 +242,7 @@
 .resource-layout {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -256,44 +256,6 @@
   align-self: start;
 }
 
-.feature-index-item,
-.constant-index-item,
-.resource-index-item {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-  padding: 9px 10px;
-  color: var(--foreground);
-  text-align: left;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.feature-index-item:hover,
-.constant-index-item:hover,
-.resource-index-item:hover,
-.feature-index-item[aria-current="page"],
-.constant-index-item[aria-current="page"],
-.resource-index-item[aria-current="page"] {
-  background: var(--accent);
-  border-color: var(--border);
-}
-
-.feature-index-item strong,
-.constant-index-item strong,
-.resource-index-item strong {
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 620;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.feature-index-item span,
-.constant-index-item span,
-.resource-index-item span,
 .constant-toolbar span {
   color: var(--muted);
   font-size: 11px;
@@ -540,7 +502,7 @@
 
 .query-workspace-layout {
   display: grid;
-  grid-template-columns: minmax(190px, 0.3fr) minmax(0, 1fr);
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
   gap: 14px;
 }
 

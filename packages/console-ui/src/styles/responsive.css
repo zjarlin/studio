@@ -107,7 +107,8 @@
 
   .feature-layout,
   .constant-layout,
-  .resource-layout {
+  .resource-layout,
+  .query-workspace-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 

@@ -8,7 +8,6 @@ import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dial
 import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
-import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { Checkbox } from '@platform/ui/components/generated/shadcn/checkbox'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
@@ -62,15 +61,24 @@ export function DictionaryWorkspace({ editable, feature }: Readonly<{ editable: 
         pending={models.isPending || dictionaries.isPending || (selectedSummary != null && detail.isPending)}
       >
         <div className="constant-layout">
-          <nav aria-label={`${feature.name}字典`} className="constant-index">
-            {visible.map((dictionary) => (
-              <Button aria-current={!creating && dictionary.id === selectedSummary?.id ? 'page' : undefined} className="constant-index-item" key={dictionary.id} onClick={() => { setCreating(false); setSelectedId(dictionary.id) }} type="button">
-                <strong>{dictionary.name}</strong>
-                <span>{dictionary.dictionaryCode}</span>
-              </Button>
-            ))}
-            {!visible.length && <p className="feature-index-empty">当前功能暂无字典</p>}
-          </nav>
+          <div className="constant-index">
+            <DataTable
+              ariaLabel={`${feature.name}字典`}
+              columns={[
+                { key: 'name', header: '名称' },
+                { key: 'dictionaryCode', header: '代码' },
+                { key: 'generateEnum', header: '枚举', cell: (value) => value ? '生成' : '不生成' },
+              ]}
+              data={visible}
+              emptyText="当前功能暂无字典"
+              getRowId={(dictionary) => String(dictionary.id)}
+              onRowClick={(dictionary) => {
+                setCreating(false)
+                setSelectedId(dictionary.id)
+              }}
+              selectedRowId={selectedSummary ? String(selectedSummary.id) : undefined}
+            />
+          </div>
           {(selected || creating) ? (
             <DictionaryEditor editable={editable} error={save.error ?? remove.error} models={models.data ?? []} initial={selected} key={selected?.id ?? (creating ? 'new' : 'empty')} onCancel={() => setCreating(false)} onDelete={selected ? () => remove.mutate(selected.id) : undefined} onSave={(command) => save.mutate(command)} pending={save.isPending || remove.isPending} />
           ) : <div className="empty-state">新建字典后维护字典项</div>}

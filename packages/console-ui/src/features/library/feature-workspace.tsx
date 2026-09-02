@@ -3,9 +3,9 @@ import { useState } from 'react'
 import type { LibraryFeatureCommand, LibraryFeatureView, LibraryView } from '@generated/openapi/models'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
+import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
-import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@platform/ui/components/generated/shadcn/tabs'
@@ -75,24 +75,23 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
       </header>
       <QueryState error={features.error} pending={features.isPending}>
         <div className="feature-layout">
-          <nav aria-label="功能目录" className="feature-index">
-            {(features.data ?? []).map((feature) => (
-              <Button
-                aria-current={!creating && feature.id === selected?.id ? 'page' : undefined}
-                className="feature-index-item"
-                key={feature.id}
-                onClick={() => {
-                  setCreating(false)
-                  setSelectedId(feature.id)
-                }}
-                type="button"
-              >
-                <strong>{feature.name}</strong>
-                <span>{feature.featureCode}</span>
-              </Button>
-            ))}
-            {!features.data?.length && <p className="feature-index-empty">尚未创建功能目录</p>}
-          </nav>
+          <div className="feature-index">
+            <DataTable
+              ariaLabel="功能目录"
+              columns={[
+                { key: 'name', header: '名称' },
+                { key: 'featureCode', header: '代码' },
+              ]}
+              data={features.data ?? []}
+              emptyText="尚未创建功能目录"
+              getRowId={(feature) => String(feature.id)}
+              onRowClick={(feature) => {
+                setCreating(false)
+                setSelectedId(feature.id)
+              }}
+              selectedRowId={selected ? String(selected.id) : undefined}
+            />
+          </div>
           <div className="feature-editor">
             <Tabs defaultValue="definition" key={selected?.id ?? (creating ? 'new' : 'empty')}>
               <TabsList aria-label="功能工作区" variant="line">

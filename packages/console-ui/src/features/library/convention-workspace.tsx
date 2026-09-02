@@ -5,12 +5,12 @@ import { ConventionFileCommandKind as ConventionKinds } from '@generated/openapi
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
-import { Button } from '@platform/ui/components/generated/shadcn/button'
 
 import { fetchConventionFiles, persistConventionFile, removeConventionFile } from './commands'
 
@@ -43,20 +43,24 @@ export function ConventionWorkspace({ editable, feature }: Readonly<{
       </header>
       <QueryState error={files.error} pending={files.isPending}>
         <div className="resource-layout">
-          <nav aria-label={`${feature.name}约定文件`} className="resource-index">
-            {(files.data ?? []).map((file) => (
-              <Button
-                aria-current={!creating && file.id === selected?.id ? 'page' : undefined}
-                className="resource-index-item"
-                key={file.id}
-                onClick={() => { setCreating(false); setSelectedId(file.id) }}
-                type="button"
-              >
-                <strong>{file.name}</strong><span>{file.kind} · {file.fileCode}</span>
-              </Button>
-            ))}
-            {!files.data?.length && <p className="feature-index-empty">尚未创建约定文件</p>}
-          </nav>
+          <div className="resource-index">
+            <DataTable
+              ariaLabel={`${feature.name}约定文件`}
+              columns={[
+                { key: 'name', header: '名称' },
+                { key: 'fileCode', header: '编码' },
+                { key: 'kind', header: '类型' },
+              ]}
+              data={files.data ?? []}
+              emptyText="尚未创建约定文件"
+              getRowId={(file) => String(file.id)}
+              onRowClick={(file) => {
+                setCreating(false)
+                setSelectedId(file.id)
+              }}
+              selectedRowId={selected ? String(selected.id) : undefined}
+            />
+          </div>
           {(selected || creating) ? (
             <ConventionEditor
               editable={editable}

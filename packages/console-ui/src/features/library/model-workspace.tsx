@@ -74,20 +74,24 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
       </header>
       <QueryState error={models.error} pending={models.isPending}>
         <div className="resource-layout">
-          <nav aria-label={`${feature.name}模型`} className="resource-index">
-            {(models.data ?? []).map((model) => (
-              <Button
-                aria-current={!creating && model.id === selected?.id ? 'page' : undefined}
-                className="resource-index-item"
-                key={model.id}
-                onClick={() => { setCreating(false); if (model.id != null) setSelectedId(model.id) }}
-                type="button"
-              >
-                <strong>{model.name}</strong><span>{model.modelCode}</span>
-              </Button>
-            ))}
-            {!models.data?.length && <p className="feature-index-empty">尚未创建模型</p>}
-          </nav>
+          <div className="resource-index">
+            <DataTable
+              ariaLabel={`${feature.name}模型`}
+              columns={[
+                { key: 'name', header: '名称' },
+                { key: 'modelCode', header: '代码' },
+                { key: 'tableName', header: '数据表' },
+              ]}
+              data={models.data ?? []}
+              emptyText="尚未创建模型"
+              getRowId={(model) => String(model.id ?? model.modelCode)}
+              onRowClick={(model) => {
+                setCreating(false)
+                if (model.id != null) setSelectedId(model.id)
+              }}
+              selectedRowId={selected?.id == null ? undefined : String(selected.id)}
+            />
+          </div>
           {(selected || creating) ? (
               <ModelEditor
                 editable={editable}
@@ -181,7 +185,7 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
       {editable && <MetadataAssistantPanel draft={draft as unknown as Record<string, unknown>} onApply={(value) => setDraft({ ...draft, ...value } as ModelCommand)} relatedModels={models.map((model) => ({ modelCode: model.modelCode, name: model.name, modelType: model.modelType }))} scope="model" />}
       <div className="resource-section-heading"><strong>字段</strong>{editable && <CatalogAction elementKey="studio.library.model.field.create" onClick={() => setDraft({ ...draft, fields: [...(draft.fields ?? []), createField((draft.fields ?? []).length)] })} />}</div>
       <DataTable
-        aria-label="模型字段"
+        ariaLabel="模型字段"
         columns={[
           { key: 'fieldCode', header: '代码', cell: (_, field) => <Input aria-label="字段代码" disabled={!editable} onChange={(event) => updateField(field.__index, { fieldCode: event.target.value })} required value={field.fieldCode} /> },
           { key: 'label', header: '名称', cell: (_, field) => <Input aria-label="字段名称" disabled={!editable} onChange={(event) => updateField(field.__index, { label: event.target.value })} required value={field.label} /> },

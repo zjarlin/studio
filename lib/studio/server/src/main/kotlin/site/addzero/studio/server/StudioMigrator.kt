@@ -34,9 +34,7 @@ class StudioMigrator(
         val orderedContributors = MetadataContributors.resolve(contributors)
         Flyway(coreConfiguration()).migrate()
         register(orderedContributors)
-        orderedContributors.forEach { contributor ->
-            Flyway(metadataConfiguration(contributor)).migrate()
-        }
+        orderedContributors.forEach(::migrateMetadata)
     }
 
     internal fun metadataConfigurations(
@@ -56,6 +54,15 @@ class StudioMigrator(
         .ignoreMigrationPatterns("*:missing", "*:future")
         .baselineOnMigrate(true)
         .baselineVersion("0")
+
+    private fun migrateMetadata(contributor: MetadataContributor) {
+        val flyway = Flyway(metadataConfiguration(contributor))
+        if (flyway.info().pending().isNotEmpty()) {
+            flyway.migrate()
+            return
+        }
+        flyway.validate()
+    }
 
     private fun baseConfiguration(
         additionalPlaceholders: Map<String, String> = emptyMap(),
