@@ -37,10 +37,10 @@ SELECT * FROM jsonb_populate_recordset(NULL::${studioSchema}.library_definition,
             "packagePrefix": "site.addzero.biz.iot",
             "schemaVersion": 3,
             "runtimeDependencies": [
-                "//studio/lib/iot/impl-iot-modbus",
-                "//studio/lib/iot/impl-iot-s7",
-                "//studio/lib/iot/impl-iot-sixin",
-                "//studio/lib/iot/impl-iot-xunrao"
+                "//lib/provider/iot-modbus",
+                "//lib/provider/iot-s7",
+                "//lib/provider/iot-sixin",
+                "//lib/provider/iot-xunrao"
             ],
             "applicationSelectable": true,
             "supportedIdentityModes": [

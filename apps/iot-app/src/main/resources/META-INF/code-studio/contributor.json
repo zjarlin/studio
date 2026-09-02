@@ -5,6 +5,7 @@
   "requires": [
     "biz-project",
     "iot",
+    "system-agent",
     "system-area",
     "system-file",
     "system-foundation",
