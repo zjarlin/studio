@@ -22,6 +22,7 @@ dependencies:
   - $libs.ktor.server.core
 
 test-dependencies:
+  - $libs.hikari
   - $libs.ktor.serialization.jackson3
   - $libs.ktor.server.content.negotiation
   - $libs.ktor.server.test.host

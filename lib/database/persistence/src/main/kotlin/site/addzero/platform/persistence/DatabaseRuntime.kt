@@ -23,6 +23,9 @@ object DatabaseRuntime {
         hikariConfig.maximumPoolSize = config.maximumPoolSize
         hikariConfig.minimumIdle = config.minimumIdle
         hikariConfig.poolName = "application"
+        if (config.jdbcUrl.startsWith("jdbc:postgresql:")) {
+            hikariConfig.schema = "public"
+        }
         return HikariDataSource(hikariConfig)
     }
 

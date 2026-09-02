@@ -13,12 +13,15 @@ import site.addzero.biz.system.agent.conversation.AgentConversationCreateCommand
 import site.addzero.biz.system.agent.conversation.AgentConversationModelCommand
 import site.addzero.biz.system.agent.conversation.AgentProviderSettingsCommand
 import site.addzero.biz.system.agent.conversation.generated.service.AgentConversationService
+import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsCommand
+import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsService
 import site.addzero.biz.system.agent.definition.structured.ConfiguredStructuredOutputRequest
 import site.addzero.biz.system.agent.definition.structured.ConfiguredStructuredOutputService
 
 /** 供应商设置和会话管理，执行统一走 Responses。 */
 internal fun Route.installAgentManagementEndpoints(
     service: AgentConversationService,
+    definitionSettingsService: AgentDefinitionSettingsService? = null,
     structuredOutputService: ConfiguredStructuredOutputService? = null,
 ) {
     get("/settings") {
@@ -63,6 +66,19 @@ internal fun Route.installAgentManagementEndpoints(
         val actor = call.agentActor()
         val response = service.messages(id, actor)
         call.respond(response)
+    }
+    if (definitionSettingsService != null) {
+        get("/definitions/{agentCode}") {
+            val agentCode: String by call.pathParameters
+            val response = definitionSettingsService.settings(agentCode)
+            call.respond(response)
+        }
+        put("/definitions/{agentCode}") {
+            val agentCode: String by call.pathParameters
+            val command = call.receive<AgentDefinitionSettingsCommand>()
+            val response = definitionSettingsService.update(agentCode, command)
+            call.respond(response)
+        }
     }
     if (structuredOutputService != null) {
         post("/structured-output") {

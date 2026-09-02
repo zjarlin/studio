@@ -71,7 +71,6 @@ import { requireApiData } from '@/lib/http'
 import type { LibrarySearchResources } from './library-search'
 
 export interface CreateLibraryInput {
-  code: string
   displayName: string
   packagePrefix: string
   contributorId: string
@@ -117,15 +116,16 @@ export async function fetchLibrarySearchResources(): Promise<LibrarySearchResour
 export async function createLibrary(input: CreateLibraryInput): Promise<void> {
   const spec = input.spec ?? {}
   const packagePrefix = input.packagePrefix.trim()
+  const contributorId = input.contributorId.trim()
   const command: LibraryCommand = {
-    code: input.code.trim(),
+    code: contributorId,
     displayName: input.displayName.trim(),
     version: input.version ?? 1,
     status: input.status ?? 1,
     spec: {
       schemaVersion: 3,
       description: spec.description?.trim() || null,
-      contributorId: input.contributorId,
+      contributorId,
       packagePrefix,
       scanPackage: spec.scanPackage?.trim() || packagePrefix,
       dependency: spec.dependency?.trim() || null,

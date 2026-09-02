@@ -251,6 +251,161 @@
         "x-client-base": "application"
       }
     },
+    "/agent/definitions/{agentCode}": {
+      "put": {
+        "operationId": "updateAgentDefinitionSettings",
+        "tags": [
+          "Agent"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "agentCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentDefinitionSettingsCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AgentDefinitionSettingsView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-client-base": "application"
+      },
+      "get": {
+        "operationId": "getAgentDefinitionSettings",
+        "tags": [
+          "Agent"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "agentCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AgentDefinitionSettingsView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-client-base": "application"
+      }
+    },
+    "/agent/structured-output": {
+      "post": {
+        "operationId": "generateAgentStructuredOutput",
+        "tags": [
+          "Agent"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentStructuredOutputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/JsonElement"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-client-base": "application"
+      }
+    },
     "/agent/conversations": {
       "post": {
         "operationId": "createAgentConversation",
@@ -4803,6 +4958,128 @@
           }
         }
       },
+      "JsonElement": {
+        "title": "JsonElement",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array"
+          },
+          {
+            "type": "object",
+            "additionalProperties": true
+          }
+        ]
+      },
+      "AgentStructuredOutputCommand": {
+        "type": "object",
+        "title": "AgentStructuredOutputCommand",
+        "required": [
+          "name",
+          "schema"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonElement"
+            }
+          },
+          "strict": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentDefinitionSettingsView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "AgentDefinitionSettingsView",
+        "required": [
+          "agentCode",
+          "name",
+          "modelCode",
+          "instructions",
+          "structuredOutput"
+        ],
+        "properties": {
+          "agentCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "modelCode": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "structuredOutput": {
+            "$ref": "#/components/schemas/AgentStructuredOutputCommand"
+          }
+        }
+      },
+      "AgentDefinitionSettingsCommand": {
+        "type": "object",
+        "title": "AgentDefinitionSettingsCommand",
+        "required": [
+          "modelCode",
+          "instructions",
+          "structuredOutput"
+        ],
+        "properties": {
+          "modelCode": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "structuredOutput": {
+            "$ref": "#/components/schemas/AgentStructuredOutputCommand"
+          }
+        }
+      },
+      "AgentStructuredOutputRequest": {
+        "type": "object",
+        "title": "AgentStructuredOutputRequest",
+        "required": [
+          "agentCode",
+          "input"
+        ],
+        "properties": {
+          "agentCode": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonElement"
+            }
+          }
+        }
+      },
       "AgentConversationView": {
         "type": "object",
         "title": "AgentConversationView",
@@ -4872,30 +5149,6 @@
             "type": "string"
           }
         }
-      },
-      "JsonElement": {
-        "title": "JsonElement",
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "number"
-          },
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "null"
-          },
-          {
-            "type": "array"
-          },
-          {
-            "type": "object",
-            "additionalProperties": true
-          }
-        ]
       },
       "AgentMessageView": {
         "type": "object",

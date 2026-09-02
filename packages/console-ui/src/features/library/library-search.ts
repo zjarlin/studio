@@ -130,7 +130,7 @@ export function createLibrarySearchIndex(
     ])
   })
 
-  return entries.toSorted((left, right) => `${left.libraryId}:${left.category}:${left.label}`.localeCompare(`${right.libraryId}:${right.category}:${right.label}`))
+  return [...entries].sort((left, right) => `${left.libraryId}:${left.category}:${left.label}`.localeCompare(`${right.libraryId}:${right.category}:${right.label}`))
 }
 
 export function searchLibraryMetadata(entries: LibrarySearchEntry[], keyword: string, limit = 40): LibrarySearchEntry[] {

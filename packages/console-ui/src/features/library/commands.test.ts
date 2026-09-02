@@ -39,8 +39,7 @@ describe('Library OpenAPI client', () => {
     vi.stubGlobal('fetch', fetcher)
 
     await createLibrary({
-      code: ' example ',
-      contributorId: 'example',
+      contributorId: ' example ',
       displayName: ' Example Library ',
       packagePrefix: ' com.example.application ',
     })
@@ -68,7 +67,7 @@ describe('Library OpenAPI client', () => {
     vi.stubGlobal('fetch', fetcher)
 
     await createLibrary({
-      code: 'example', contributorId: 'example', displayName: 'Example', packagePrefix: 'com.example', status: 0, version: 2,
+      contributorId: 'example', displayName: 'Example', packagePrefix: 'com.example', status: 0, version: 2,
       spec: { scanPackage: 'com.example.scan', kind: LibrarySpecKind.BUILT_IN, runtimeDependencies: ['runtime-a'], supportedIdentityModes: [], applicationSelectable: false, dataScope: { tenantScoped: true } },
     })
 

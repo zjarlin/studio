@@ -26,10 +26,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import site.addzero.studio.contract.AgentConversationCommand
 import site.addzero.studio.contract.AgentConversationModelCommand
 import site.addzero.studio.contract.AgentConversationView
+import site.addzero.studio.contract.AgentDefinitionSettingsCommand
+import site.addzero.studio.contract.AgentDefinitionSettingsView
 import site.addzero.studio.contract.AgentMessageView
 import site.addzero.studio.contract.AgentProviderModel
 import site.addzero.studio.contract.AgentProviderSettingsCommand
 import site.addzero.studio.contract.AgentProviderSettingsView
+import site.addzero.studio.contract.AgentStructuredOutputRequest
 import site.addzero.studio.contract.CommonResult
 import site.addzero.studio.contract.ExampleHelloResponse
 import site.addzero.studio.contract.LsiCatalogEntry
@@ -111,6 +114,23 @@ private fun clientPaths(): Map<String, ReferenceOr<PathItem>> = linkedMapOf(
     "/agent/models" to pathItem(
         get = applicationOperation("listAgentModels", "Agent") {
             jsonResponse<CommonResult<List<AgentProviderModel>>>()
+        },
+    ),
+    "/agent/definitions/{agentCode}" to pathItem(
+        get = applicationOperation("getAgentDefinitionSettings", "Agent") {
+            pathParameter("agentCode")
+            jsonResponse<CommonResult<AgentDefinitionSettingsView>>()
+        },
+        put = applicationOperation("updateAgentDefinitionSettings", "Agent") {
+            pathParameter("agentCode")
+            jsonBody<AgentDefinitionSettingsCommand>()
+            jsonResponse<CommonResult<AgentDefinitionSettingsView>>()
+        },
+    ),
+    "/agent/structured-output" to pathItem(
+        post = applicationOperation("generateAgentStructuredOutput", "Agent") {
+            jsonBody<AgentStructuredOutputRequest>()
+            jsonResponse<CommonResult<JsonObject>>()
         },
     ),
     "/agent/conversations" to pathItem(

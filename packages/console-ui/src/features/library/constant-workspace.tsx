@@ -13,10 +13,17 @@ import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dial
 import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
+import { StructuredOutputAction } from '@/components/composed/structured-output-action/structured-output-action'
+import { StructuredOutputSettings } from '@/components/composed/structured-output-action/structured-output-settings'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
 import { fetchConstants, persistConstant, removeConstant } from './commands'
+import {
+  applyConstantCompletion,
+  canCompleteConstant,
+  constantCompletionInput,
+} from './constant-completion'
 
 type LibraryFeature = NonNullable<LibraryFeatureView>
 type ConstantGroup = NonNullable<ConstantView>
@@ -61,11 +68,14 @@ export function ConstantWorkspace({ editable, feature }: Readonly<{
           <strong>常量</strong>
           <span>{constants.data?.length ?? 0} 组</span>
         </div>
-        <CatalogAction
-          disabled={!editable}
-          elementKey="studio.library.constant.create"
-          onClick={() => setCreating(true)}
-        />
+        <div className="constant-toolbar-actions">
+          {editable ? <StructuredOutputSettings agentCode="constantItemCompletion" /> : null}
+          <CatalogAction
+            disabled={!editable}
+            elementKey="studio.library.constant.create"
+            onClick={() => setCreating(true)}
+          />
+        </div>
       </div>
       <QueryState error={constants.error} pending={constants.isPending}>
         <div className="constant-layout">
@@ -127,12 +137,20 @@ function ConstantEditor({ editable, error, feature, groupCount, initial, onCance
     status: 1,
     constants: initial.constants ?? [],
   } : createConstantDraft(feature, groupCount))
+  const [completionError, setCompletionError] = useState<string>()
 
   function updateItem(index: number, update: Partial<ConstantItemCommand>) {
     setDraft({
       ...draft,
       constants: draft.constants.map((item, itemIndex) => itemIndex === index ? { ...item, ...update } : item),
     })
+  }
+
+  function completeItem(index: number, output: Parameters<typeof applyConstantCompletion>[1]) {
+    const current = draft.constants[index]
+    if (!current) return
+    updateItem(index, applyConstantCompletion(current, output))
+    setCompletionError(undefined)
   }
 
   return (
@@ -202,17 +220,17 @@ function ConstantEditor({ editable, error, feature, groupCount, initial, onCance
       <DataTable
         ariaLabel="常量项"
         columns={[
-          { key: 'name', header: '名称', cell: (_, item) => <Input aria-label="常量名" disabled={!editable} onChange={(event) => updateItem(item.__index, { name: event.target.value })} required value={item.name} /> },
-          { key: 'type', header: '类型', cell: (_, item) => <SelectField ariaLabel="常量类型" disabled={!editable} onChange={(value) => updateItem(item.__index, { type: value })} options={CONSTANT_TYPES.map((type) => ({ value: type, label: type }))} value={item.type} /> },
-          { key: 'value', header: '值', cell: (_, item) => item.type === 'BOOLEAN' ? <SelectField ariaLabel="常量值" disabled={!editable} onChange={(value) => updateItem(item.__index, { value })} options={[{ value: 'true', label: 'true' }, { value: 'false', label: 'false' }]} value={item.value} /> : <Input aria-label="常量值" disabled={!editable} onChange={(event) => updateItem(item.__index, { value: event.target.value })} required value={item.value} /> },
-          { key: 'description', header: '注释', cell: (_, item) => <Input aria-label="常量注释" disabled={!editable} onChange={(event) => updateItem(item.__index, { description: event.target.value })} required value={item.description} /> },
-          { key: 'id', header: '操作', cell: (_, item) => editable ? <CatalogIconAction elementKey="studio.library.constant.item.delete" onClick={() => setDraft({ ...draft, constants: draft.constants.filter((_, index) => index !== item.__index) })} variant="destructive" /> : null },
+          { key: 'name', header: '名称', width: '140px', cell: (_, item) => <Input aria-label="常量名" disabled={!editable} onChange={(event) => updateItem(item.__index, { name: event.target.value })} required value={item.name} /> },
+          { key: 'type', header: '类型', width: '120px', cell: (_, item) => <SelectField ariaLabel="常量类型" disabled={!editable} onChange={(value) => updateItem(item.__index, { type: value })} options={CONSTANT_TYPES.map((type) => ({ value: type, label: type }))} value={item.type} /> },
+          { key: 'value', header: '值', width: '140px', cell: (_, item) => item.type === 'BOOLEAN' ? <SelectField ariaLabel="常量值" disabled={!editable} onChange={(value) => updateItem(item.__index, { value })} options={[{ value: 'true', label: 'true' }, { value: 'false', label: 'false' }]} value={item.value} /> : <Input aria-label="常量值" disabled={!editable} onChange={(event) => updateItem(item.__index, { value: event.target.value })} required value={item.value} /> },
+          { key: 'description', header: '注释', width: '180px', cell: (_, item) => <Input aria-label="常量注释" disabled={!editable} onChange={(event) => updateItem(item.__index, { description: event.target.value })} required value={item.description} /> },
+          { key: 'id', header: '操作', width: '76px', cell: (_, item) => editable ? <div className="constant-item-actions"><StructuredOutputAction agentCode="constantItemCompletion" disabled={!canCompleteConstant(item)} input={constantCompletionInput(feature, draft, item)} label={canCompleteConstant(item) ? 'AI 补全常量' : '先填写名称、值或注释'} onError={setCompletionError} onGenerated={(output) => completeItem(item.__index, output)} /><CatalogIconAction elementKey="studio.library.constant.item.delete" onClick={() => setDraft({ ...draft, constants: draft.constants.filter((_, index) => index !== item.__index) })} variant="destructive" /></div> : null },
         ]}
         data={draft.constants.map((item, __index) => ({ ...item, __index }))}
         emptyText="没有常量项"
         getRowId={(item) => String(item.id ?? item.__index)}
       />
-      <FieldError>{error?.message}</FieldError>
+      <FieldError>{completionError ?? error?.message}</FieldError>
       {editable && (
         <footer className="metadata-form-actions">
           {!initial && <CatalogAction elementKey="studio.library.constant.cancel" onClick={onCancel} variant="ghost" />}

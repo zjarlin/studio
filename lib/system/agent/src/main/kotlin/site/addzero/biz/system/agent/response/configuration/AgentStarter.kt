@@ -10,6 +10,7 @@ import org.koin.ktor.ext.getKoin
 import site.addzero.biz.system.agent.context.AgentContextSnapshotPolicy
 import site.addzero.biz.system.agent.context.generated.service.AgentContextSnapshotService
 import site.addzero.biz.system.agent.conversation.generated.service.AgentConversationService
+import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsService
 import site.addzero.biz.system.agent.definition.structured.ConfiguredStructuredOutputService
 import site.addzero.biz.system.agent.response.AgentResponseTaskManager
 import site.addzero.biz.system.agent.response.generated.service.AgentResponsesService
@@ -101,6 +102,7 @@ class AgentStarter(
     override fun install(target: Application) {
         val koin = target.getKoin()
         val service = koin.get<AgentConversationService>()
+        val definitionSettingsService = koin.get<AgentDefinitionSettingsService>()
         val structuredOutputService = koin.get<ConfiguredStructuredOutputService>()
         val responsesService = koin.get<AgentResponsesService>()
         val contextSnapshotService = koin.get<AgentContextSnapshotService>()
@@ -112,6 +114,7 @@ class AgentStarter(
             installApiControllers(apiRoutingConfig.prefix) {
                 installAgentController(
                     service = service,
+                    definitionSettingsService = definitionSettingsService,
                     structuredOutputService = structuredOutputService,
                     responsesService = responsesService,
                     contextSnapshotService = contextSnapshotService,

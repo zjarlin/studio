@@ -5,16 +5,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 @Serializable
-data class AgentDefinitionSummary(
-    val id: Long,
-    val agentCode: String,
-    val name: String,
-    val modelCode: String,
-    val status: Int,
-    val version: Int,
-)
-
-@Serializable
 data class AgentStructuredOutputCommand(
     val name: String,
     val description: String? = null,
@@ -23,19 +13,25 @@ data class AgentStructuredOutputCommand(
 )
 
 @Serializable
-data class AgentDefinitionCommand(
-    val id: Long? = null,
+data class AgentDefinitionSettingsView(
     val agentCode: String,
     val name: String,
     val modelCode: String,
     val instructions: String,
-    val toolCodes: List<String> = emptyList(),
-    val temperature: Double? = null,
-    val maxOutputTokens: Int? = null,
     val structuredOutput: AgentStructuredOutputCommand,
-    val status: Int = 1,
-    val version: Int = 1,
-    val description: String? = null,
+)
+
+@Serializable
+data class AgentDefinitionSettingsCommand(
+    val modelCode: String,
+    val instructions: String,
+    val structuredOutput: AgentStructuredOutputCommand,
+)
+
+@Serializable
+data class AgentStructuredOutputRequest(
+    val agentCode: String,
+    val input: JsonObject,
 )
 
 @Serializable

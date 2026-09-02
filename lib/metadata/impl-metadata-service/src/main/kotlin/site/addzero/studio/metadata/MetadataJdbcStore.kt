@@ -37,9 +37,15 @@ internal class MetadataJdbcStore(
 
     suspend fun <T> compile(block: (LowcodeMetadata) -> T): T = withContext(Dispatchers.IO) {
         dataSource.connection.use { connection ->
+            val previousSchema = connection.schema
             connection.schema = schema
-            val metadata = LowcodeMetadataDatabaseReader.read(connection)
-            block(metadata)
+            try {
+                val metadata = LowcodeMetadataDatabaseReader.read(connection)
+                block(metadata)
+            } finally {
+                connection.schema = previousSchema
+                connection.commit()
+            }
         }
     }
 

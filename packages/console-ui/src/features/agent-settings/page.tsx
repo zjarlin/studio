@@ -9,6 +9,8 @@ import { QueryState } from '@/components/composed/query-state/query-state'
 import type { ConsolePageProps } from '@/spi'
 import { applicationRequestOptions } from '@/lib/application-client'
 import { requireApiData } from '@/lib/http'
+import { Alert, AlertDescription, AlertTitle } from '@platform/ui/components/generated/shadcn/alert'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
 export default function AgentSettingsPage({ route }: ConsolePageProps) {
@@ -49,17 +51,19 @@ export default function AgentSettingsPage({ route }: ConsolePageProps) {
               <h2>模型服务</h2>
               <p>设置 OpenAI 兼容服务地址和密钥。</p>
             </div>
-            <label>
-              <span>Base URL</span>
-              <Input onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" required type="url" value={baseUrl} />
-            </label>
-            <label>
-              <span>API Key</span>
-              <Input autoComplete="new-password" onChange={(event) => setApiKey(event.target.value)} placeholder={settings.data?.apiKeyMasked || '未配置'} type="password" value={apiKey} />
-              <small>{settings.data?.apiKeyConfigured ? '已在服务端配置，留空可保持当前密钥。' : '尚未配置密钥。'}</small>
-            </label>
-            {save.error && <p className="form-error" role="alert">{save.error.message}</p>}
-            {save.isSuccess && <p className="form-success" role="status">设置已保存</p>}
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="agent-settings-base-url">Base URL</FieldLabel>
+                <Input id="agent-settings-base-url" onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" required type="url" value={baseUrl} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="agent-settings-api-key">API Key</FieldLabel>
+                <Input autoComplete="new-password" id="agent-settings-api-key" onChange={(event) => setApiKey(event.target.value)} placeholder={settings.data?.apiKeyMasked || '未配置'} type="password" value={apiKey} />
+                <FieldDescription>{settings.data?.apiKeyConfigured ? '已在服务端配置，留空可保持当前密钥。' : '尚未配置密钥。'}</FieldDescription>
+              </Field>
+            </FieldGroup>
+            {save.error ? <Alert variant="destructive"><AlertTitle>设置未保存</AlertTitle><AlertDescription>{save.error.message}</AlertDescription></Alert> : null}
+            {save.isSuccess ? <Alert role="status"><AlertTitle>设置已保存</AlertTitle><AlertDescription>新的模型服务配置已生效。</AlertDescription></Alert> : null}
             <div className="form-actions">
               <CatalogAction disabled={save.isPending} elementKey="agent.settings.save" type="submit" variant="primary" />
             </div>

@@ -4,6 +4,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -30,6 +31,10 @@ import site.addzero.biz.system.agent.conversation.AgentProviderSettingsView
 import site.addzero.biz.system.agent.conversation.AgentMessage
 import site.addzero.biz.system.agent.conversation.AgentMessagePart
 import site.addzero.biz.system.agent.definition.structured.ConfiguredStructuredOutputService
+import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsCommand
+import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsService
+import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsView
+import site.addzero.biz.system.agent.definition.structured.AgentStructuredOutput
 import site.addzero.biz.system.agent.response.execution.AgentExecutionErrorCode
 import site.addzero.biz.system.agent.response.execution.AgentExecutionException
 import site.addzero.biz.system.agent.response.execution.AgentReasoningEffort
@@ -55,6 +60,46 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.LocalDateTime
 
 class AgentControllerTest {
+    @Test
+    fun `reads and updates structured output settings on the management path`() = testApplication {
+        val definitions = RecordingAgentDefinitionSettingsService()
+        application {
+            configurePlatformWeb()
+            routing {
+                installAgentController(
+                    service = RecordingAgentConversationService(),
+                    definitionSettingsService = definitions,
+                    authenticationRequired = false,
+                )
+            }
+        }
+
+        val read = client.get("/agent/definitions/constantItemCompletion")
+        val updated = client.put("/agent/definitions/constantItemCompletion") {
+            jsonBody(
+                """
+                {
+                  "modelCode": "model-next",
+                  "instructions": "补全当前常量",
+                  "structuredOutput": {
+                    "name": "constant_item_completion",
+                    "schema": {"type": "object"},
+                    "strict": true
+                  }
+                }
+                """.trimIndent(),
+            )
+        }
+        val readJson = jacksonObjectMapper().readTree(read.body<String>())
+        val updatedJson = jacksonObjectMapper().readTree(updated.body<String>())
+
+        assertEquals(HttpStatusCode.OK, read.status)
+        assertEquals("constantItemCompletion", readJson["data"]["agentCode"].asString())
+        assertEquals(HttpStatusCode.OK, updated.status)
+        assertEquals("model-next", updatedJson["data"]["modelCode"].asString())
+        assertEquals("constantItemCompletion", definitions.updatedAgentCode)
+    }
+
     @Test
     fun `generates configured structured output on the management path`() = testApplication {
         application {
@@ -322,6 +367,31 @@ private class RecordingAgentConversationService : AgentConversationService {
     override suspend fun deleteConversations(ids: List<Long>, actor: AgentActor): Boolean = true
 
     override suspend fun messages(conversationId: Long, actor: AgentActor): List<AgentMessage> = emptyList()
+}
+
+private class RecordingAgentDefinitionSettingsService : AgentDefinitionSettingsService {
+    var updatedAgentCode: String? = null
+
+    override suspend fun settings(agentCode: String): AgentDefinitionSettingsView = view(agentCode, "model-test")
+
+    override suspend fun update(
+        agentCode: String,
+        command: AgentDefinitionSettingsCommand,
+    ): AgentDefinitionSettingsView {
+        updatedAgentCode = agentCode
+        return view(agentCode, command.modelCode)
+    }
+
+    private fun view(agentCode: String, modelCode: String) = AgentDefinitionSettingsView(
+        agentCode = agentCode,
+        name = "常量项补全",
+        modelCode = modelCode,
+        instructions = "补全当前常量",
+        structuredOutput = AgentStructuredOutput(
+            name = "constant_item_completion",
+            schema = mapOf("type" to "object"),
+        ),
+    )
 }
 
 private class RecordingAgentResponsesService : AgentResponsesService {
