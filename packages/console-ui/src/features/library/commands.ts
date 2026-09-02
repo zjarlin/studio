@@ -22,6 +22,7 @@ import {
   listLibraries,
   listLibraryFeatures,
   listDtos,
+  listDtoValidationRules,
   listFunctions,
   listModels,
   listContracts,
@@ -52,6 +53,7 @@ import {
   type ConventionFileCommand,
   type ConventionFileView,
   type DtoCommand,
+  type LsiValidationRuleMetadata,
   type DictionaryCommand,
   type DictionaryView,
   type FunctionDefinitionCommand,
@@ -293,8 +295,15 @@ export async function removeModel(id: number): Promise<void> {
 }
 
 export async function fetchDtos(featureId: number): Promise<DtoCommand[]> {
-  const dtos = requireApiData(await listDtos(), 'DTO 列表响应缺少 data')
-  return dtos.filter((dto) => dto.featureId === featureId)
+  return (await fetchAllDtos()).filter((dto) => dto.featureId === featureId)
+}
+
+export async function fetchAllDtos(): Promise<DtoCommand[]> {
+  return requireApiData(await listDtos(), 'DTO 列表响应缺少 data')
+}
+
+export async function fetchDtoValidationRules(): Promise<LsiValidationRuleMetadata[]> {
+  return requireApiData(await listDtoValidationRules(), 'DTO 校验规则响应缺少 data')
 }
 
 export async function persistDto(command: DtoCommand): Promise<void> {

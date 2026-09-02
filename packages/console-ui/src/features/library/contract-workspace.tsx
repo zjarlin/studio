@@ -21,7 +21,8 @@ import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
 
 import { CustomOperationEditor } from './custom-operation-editor'
-import { fetchContractPreview, fetchContracts, fetchFunctions, persistContract, removeContract } from './commands'
+import { fetchAllDtos, fetchAllModels, fetchContractPreview, fetchContracts, fetchFunctions, persistContract, removeContract } from './commands'
+import { buildApiSchemaTypeOptions, type ApiSchemaTypeOption } from './api-schema'
 
 type LibraryFeature = NonNullable<LibraryFeatureView>
 type Contract = NonNullable<ContractView>
@@ -34,6 +35,8 @@ export function ContractWorkspace({ editable, feature }: Readonly<{
   const queryKey = ['contracts', feature.id] as const
   const contracts = useQuery({ queryKey, queryFn: () => fetchContracts(feature.id) })
   const functions = useQuery({ queryKey: ['functions', feature.id], queryFn: () => fetchFunctions(feature.id) })
+  const models = useQuery({ queryKey: ['all-models'], queryFn: fetchAllModels })
+  const dtos = useQuery({ queryKey: ['all-dtos'], queryFn: fetchAllDtos })
   const [selectedId, setSelectedId] = useState<number>()
   const [creating, setCreating] = useState(false)
   const selected = creating ? undefined : contracts.data?.find((item) => item.id === selectedId) ?? contracts.data?.[0]
@@ -92,6 +95,7 @@ export function ContractWorkspace({ editable, feature }: Readonly<{
             onDelete={selected ? () => remove.mutate(selected.id) : undefined}
             onSave={(command) => save.mutate(command)}
             pending={save.isPending || remove.isPending}
+            schemaTypes={buildApiSchemaTypeOptions(models.data ?? [], dtos.data ?? [])}
           />
         ) : <div className="empty-state">新建领域 Service 后配置 HTTP 操作</div>}
         {selected && (
@@ -109,7 +113,7 @@ export function ContractWorkspace({ editable, feature }: Readonly<{
   )
 }
 
-function ContractEditor({ editable, error, featureId, functions, initial, onCancel, onDelete, onSave, pending }: Readonly<{
+function ContractEditor({ editable, error, featureId, functions, initial, onCancel, onDelete, onSave, pending, schemaTypes }: Readonly<{
   editable: boolean
   error: Error | null
   featureId: number
@@ -119,6 +123,7 @@ function ContractEditor({ editable, error, featureId, functions, initial, onCanc
   onDelete?: () => void
   onSave: (command: ContractCommand) => void
   pending: boolean
+  schemaTypes: ApiSchemaTypeOption[]
 }>) {
   const [draft, setDraft] = useState<ContractCommand>(() => initial ? {
     id: initial.id,
@@ -167,6 +172,7 @@ function ContractEditor({ editable, error, featureId, functions, initial, onCanc
           functions={functions}
           onChange={(nextOperations, nextExposure) => setDraft({ ...draft, operations: nextOperations, agentExposure: { operations: nextExposure } })}
           operations={operations}
+          schemaTypes={schemaTypes}
         />
         <FieldError>{error?.message}</FieldError>
       </FieldGroup>

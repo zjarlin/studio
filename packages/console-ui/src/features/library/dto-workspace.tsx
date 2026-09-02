@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type {
   DtoCommand,
   DtoCommandKind,
@@ -7,6 +7,8 @@ import type {
   DtoCommandVisibility,
   DtoFieldCommand,
   DtoFieldCommandNullability,
+  LsiValidationRuleMetadata,
+  ModelCommand,
 } from '@generated/openapi/models'
 import { downloadDto, previewDto } from '@generated/openapi/client'
 import {
@@ -27,11 +29,14 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/componen
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
 
-import { fetchAllModels, fetchDtos, persistDto, removeDto } from './commands'
+import { fetchAllDtos, fetchAllModels, fetchDtoValidationRules, fetchDtos, persistDto, removeDto } from './commands'
 import { requireApiData } from '@/lib/http'
 
 import { DtoAssistancePanel } from './dto-assistance-panel'
 import { MetadataAssistantPanel } from './metadata-assistant-panel'
+import { ApiSchemaEditor } from './api-schema-editor'
+import { apiSchemaForKind, buildApiSchemaTypeOptions, type ApiSchemaTypeOption } from './api-schema'
+import { ValidationRuleEditor } from './validation-rule-editor'
 
 export function DtoWorkspace({ editable, feature }: Readonly<{
   editable: boolean
@@ -40,7 +45,9 @@ export function DtoWorkspace({ editable, feature }: Readonly<{
   const queryClient = useQueryClient()
   const queryKey = ['dtos', feature.id] as const
   const dtos = useQuery({ queryKey, queryFn: () => fetchDtos(feature.id) })
+  const allDtos = useQuery({ queryKey: ['all-dtos'], queryFn: fetchAllDtos })
   const models = useQuery({ queryKey: ['all-models'], queryFn: fetchAllModels })
+  const validationRules = useQuery({ queryKey: ['dto-validation-rules'], queryFn: fetchDtoValidationRules })
   const [selectedId, setSelectedId] = useState<number>()
   const [creating, setCreating] = useState(false)
   const selected = creating ? undefined : dtos.data?.find((dto) => dto.id === selectedId) ?? dtos.data?.[0]
@@ -53,7 +60,10 @@ export function DtoWorkspace({ editable, feature }: Readonly<{
     mutationFn: persistDto,
     onSuccess: async () => {
       setCreating(false)
-      await queryClient.invalidateQueries({ queryKey })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: ['all-dtos'] }),
+      ])
     },
   })
   const remove = useMutation({
@@ -97,6 +107,9 @@ export function DtoWorkspace({ editable, feature }: Readonly<{
               featureId={feature.id}
               initial={selected}
               models={models.data ?? []}
+              schemaTypes={buildApiSchemaTypeOptions(models.data ?? [], allDtos.data ?? dtos.data ?? [])}
+              validationRules={validationRules.data ?? []}
+              validationRulesError={validationRules.error}
               key={selected?.id ?? (creating ? 'new' : 'empty')}
               onCancel={() => setCreating(false)}
               onDelete={selected?.id != null ? () => remove.mutate(selected.id as number) : undefined}
@@ -125,19 +138,24 @@ async function downloadGeneratedDto(id: number): Promise<void> {
   URL.revokeObjectURL(url)
 }
 
-function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDelete, onSave, pending }: Readonly<{
+function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDelete, onSave, pending, schemaTypes, validationRules, validationRulesError }: Readonly<{
   editable: boolean
   error: Error | null
   featureId: number
   initial?: DtoCommand
-  models: Array<{ modelCode: string; name: string; modelType?: string | null }>
+  models: ModelCommand[]
   onCancel: () => void
   onDelete?: () => void
   onSave: (command: DtoCommand) => void
   pending: boolean
+  schemaTypes: ApiSchemaTypeOption[]
+  validationRules: LsiValidationRuleMetadata[]
+  validationRulesError?: Error | null
 }>) {
   const [draft, setDraft] = useState<DtoCommand>(() => initial ? structuredClone(initial) : createDto(featureId))
   const [advancedError, setAdvancedError] = useState<string>()
+  const [selectedFieldIndex, setSelectedFieldIndex] = useState(0)
+  const selectedField = draft.fields?.[selectedFieldIndex]
 
   function updateField(index: number, patch: Partial<DtoFieldCommand>) {
     setDraft({ ...draft, fields: (draft.fields ?? []).map((field, fieldIndex) => fieldIndex === index ? { ...field, ...patch } : field) })
@@ -176,27 +194,43 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
           <Field data-disabled={!editable}><FieldLabel htmlFor="dto-kind">用途</FieldLabel><SelectField ariaLabel="DTO 用途" disabled={!editable} onChange={(value) => setDraft({ ...draft, kind: value as DtoCommandKind })} options={Object.values(DtoKinds).map((kind) => ({ value: kind, label: kind }))} value={draft.kind} /></Field>
           <Field data-disabled={!editable}><FieldLabel htmlFor="dto-visibility">可见性</FieldLabel><SelectField ariaLabel="DTO 可见性" disabled={!editable} onChange={(value) => setDraft({ ...draft, visibility: value as DtoCommandVisibility })} options={Object.values(VisibilityModes).map((mode) => ({ value: mode, label: mode }))} value={draft.visibility ?? VisibilityModes.PUBLIC} /></Field>
           <Field data-disabled={!editable}><FieldLabel htmlFor="dto-selection">字段策略</FieldLabel><SelectField ariaLabel="DTO 字段策略" disabled={!editable} onChange={(value) => setDraft({ ...draft, selectionMode: value as DtoCommandSelectionMode })} options={Object.values(SelectionModes).map((mode) => ({ value: mode, label: mode }))} value={draft.selectionMode ?? SelectionModes.EXPLICIT} /></Field>
-          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-source">来源模型代码</FieldLabel><Input disabled={!editable} id="dto-source" onChange={(event) => setDraft({ ...draft, sourceModelCode: event.target.value || null })} value={draft.sourceModelCode ?? ''} /></Field>
+          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-source">来源模型</FieldLabel><SelectField ariaLabel="DTO 来源模型" disabled={!editable} onChange={(sourceModelCode) => setDraft({ ...draft, sourceModelCode: sourceModelCode || null })} options={[{ value: '', label: '独立 DTO' }, ...models.map((model) => ({ value: model.modelCode, label: model.name || model.className }))]} value={draft.sourceModelCode ?? ''} /></Field>
         </div>
         <Field data-disabled={!editable}><FieldLabel htmlFor="dto-description">说明</FieldLabel><Textarea disabled={!editable} id="dto-description" onChange={(event) => setDraft({ ...draft, description: event.target.value })} value={draft.description ?? ''} /></Field>
       </FieldGroup>
-      <div className="resource-section-heading"><strong>字段</strong>{editable && <CatalogAction elementKey="studio.library.dto.field.create" onClick={() => setDraft({ ...draft, fields: [...(draft.fields ?? []), createField((draft.fields ?? []).length)] })} />}</div>
-      <DataTable
+      <div className="resource-section-heading"><strong>字段</strong>{editable && <CatalogAction elementKey="studio.library.dto.field.create" onClick={() => {
+        const fields = draft.fields ?? []
+        setDraft({ ...draft, fields: [...fields, createField(fields.length, !draft.sourceModelCode && draft.kind !== DtoKinds.STRUCTURE)] })
+        setSelectedFieldIndex(fields.length)
+      }} />}</div>
+      <div className="dto-field-table"><DataTable
         ariaLabel="DTO 字段"
         columns={[
           { key: 'name', header: '名称', cell: (_, field) => <Input aria-label="DTO 字段名" disabled={!editable} onChange={(event) => updateField(field.__index, { name: event.target.value })} required value={field.name} /> },
           { key: 'sourcePath', header: '来源路径', cell: (_, field) => <Input aria-label="DTO 来源路径" disabled={!editable} onChange={(event) => updateField(field.__index, { sourcePath: event.target.value })} value={field.sourcePath ?? ''} /> },
-          { key: 'kotlinType', header: 'Kotlin 类型 / Schema', cell: (_, field) => <DtoTypeInput disabled={!editable} field={field} onChange={(patch) => updateField(field.__index, patch)} /> },
+          { key: 'typeSummary', header: '类型' },
           { key: 'nullability', header: '可空', cell: (_, field) => <SelectField ariaLabel="DTO 字段可空策略" disabled={!editable} onChange={(value) => updateField(field.__index, { nullability: value as DtoFieldCommandNullability })} options={Object.values(NullabilityModes).map((mode) => ({ value: mode, label: mode }))} value={field.nullability ?? NullabilityModes.INHERIT} /> },
           { key: 'description', header: '说明', cell: (_, field) => <Input aria-label="DTO 字段说明" disabled={!editable} onChange={(event) => updateField(field.__index, { description: event.target.value })} value={field.description ?? ''} /> },
-          { key: 'validations', header: '校验 JSON', cell: (_, field) => <Input aria-label="DTO 字段校验" disabled={!editable} onChange={(event) => updateField(field.__index, { validations: parseJsonValue(event.target.value) as DtoFieldCommand['validations'] })} value={formatJson(field.validations)} /> },
-          { key: '__index', header: '操作', cell: (_, field) => editable ? <CatalogIconAction elementKey="studio.library.dto.field.delete" onClick={() => setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, index) => index !== field.__index) })} variant="destructive" /> : null },
+          { key: 'validationSummary', header: '校验' },
+          { key: '__index', header: '操作', cell: (_, field) => editable ? <CatalogIconAction elementKey="studio.library.dto.field.delete" onClick={(event) => {
+            event.stopPropagation()
+            setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, index) => index !== field.__index) })
+            setSelectedFieldIndex((current) => Math.max(0, current > field.__index ? current - 1 : Math.min(current, (draft.fields?.length ?? 1) - 2)))
+          }} variant="destructive" /> : null },
         ]}
-        data={(draft.fields ?? []).map((field, __index) => ({ ...field, __index }))}
+        data={(draft.fields ?? []).map((field, __index) => ({ ...field, __index, typeSummary: dtoFieldTypeSummary(field), validationSummary: `${field.validations?.length ?? 0} 项` }))}
         emptyText="尚未配置字段"
         getRowId={(field) => String(field.__index)}
-      />
-      <DtoAssistancePanel draft={draft} />
+        onRowClick={(field) => setSelectedFieldIndex(field.__index)}
+        selectedRowId={selectedField ? String(selectedFieldIndex) : undefined}
+      /></div>
+      {selectedField && <section className="dto-field-detail">
+        <header className="resource-section-heading"><div><strong>{selectedField.name || `字段 ${selectedFieldIndex + 1}`}</strong><span>类型与校验</span></div></header>
+        <DtoTypeEditor disabled={!editable} field={selectedField} onChange={(patch) => updateField(selectedFieldIndex, patch)} typeOptions={schemaTypes} />
+        <header className="resource-section-heading"><strong>校验规则</strong><span>{selectedField.validations?.length ?? 0} 项</span></header>
+        <ValidationRuleEditor disabled={!editable} dto={draft} field={selectedField} models={models} onChange={(validations) => updateField(selectedFieldIndex, { validations })} rules={validationRules} />
+      </section>}
+      <DtoAssistancePanel draft={draft} rules={validationRules} rulesError={validationRulesError} />
       {editable && <MetadataAssistantPanel draft={draft as unknown as Record<string, unknown>} onApply={(value) => setDraft({ ...draft, ...value } as DtoCommand)} relatedModels={models} scope="dto" />}
       <Field data-disabled={!editable}><FieldLabel htmlFor="dto-excluded">排除路径 JSON</FieldLabel><Textarea disabled={!editable} id="dto-excluded" onChange={(event) => setDraft({ ...draft, excludedPaths: parseJsonValue(event.target.value) as string[] })} value={formatJson(draft.excludedPaths)} /></Field>
       {(advancedError || error) && <FieldError>{advancedError ?? error?.message}</FieldError>}
@@ -209,29 +243,33 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
   )
 }
 
-function DtoTypeInput({ disabled, field, onChange }: Readonly<{ disabled: boolean; field: DtoFieldCommand; onChange: (patch: Partial<DtoFieldCommand>) => void }>) {
-  const source = field.schema ? JSON.stringify(field.schema, null, 2) : field.kotlinType?.qualifiedName ?? 'kotlin.String'
-  const [text, setText] = useState(source)
-  const [error, setError] = useState('')
-  useEffect(() => setText(source), [source])
-  function commit(): void {
-    const value = text.trim()
-    if (!value) return
-    if (!value.startsWith('{')) {
-      setError('')
-      onChange({ kotlinType: { ...(field.kotlinType ?? {}), qualifiedName: value }, schema: undefined })
-      return
-    }
-    try {
-      const schema: unknown = JSON.parse(value)
-      if (!schema || typeof schema !== 'object' || Array.isArray(schema)) throw new Error('Schema 必须是 JSON 对象')
-      setError('')
-      onChange({ kotlinType: undefined, schema: schema as DtoFieldCommand['schema'] })
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Schema JSON 无效')
-    }
-  }
-  return <label className="dto-type-input"><Textarea aria-label="DTO Kotlin 类型或 API Schema JSON" disabled={disabled} onBlur={commit} onChange={(event) => setText(event.target.value)} rows={field.schema ? 5 : 1} value={text} />{error && <small className="form-error">{error}</small>}</label>
+function DtoTypeEditor({ disabled, field, onChange, typeOptions }: Readonly<{
+  disabled: boolean
+  field: DtoFieldCommand
+  onChange: (patch: Partial<DtoFieldCommand>) => void
+  typeOptions: ApiSchemaTypeOption[]
+}>) {
+  const mode = field.schema ? 'schema' : 'kotlin'
+  return <div className="dto-type-editor">
+    <Field data-disabled={disabled}>
+      <FieldLabel>类型来源</FieldLabel>
+      <SelectField ariaLabel="DTO 字段类型来源" disabled={disabled} onChange={(next) => onChange(next === 'schema'
+        ? { schema: apiSchemaForKind('string'), kotlinType: undefined }
+        : { kotlinType: { qualifiedName: 'kotlin.String' }, schema: undefined })} options={[{ value: 'schema', label: 'API Schema' }, { value: 'kotlin', label: 'Kotlin 类型' }]} value={mode} />
+    </Field>
+    {field.schema
+      ? <ApiSchemaEditor disabled={disabled} onChange={(schema) => onChange({ schema })} typeOptions={typeOptions} value={field.schema} />
+      : <Field data-disabled={disabled}><FieldLabel>Kotlin 类型</FieldLabel><Input aria-label="DTO Kotlin 类型" disabled={disabled} onChange={(event) => onChange({ kotlinType: { ...(field.kotlinType ?? {}), qualifiedName: event.target.value } })} value={field.kotlinType?.qualifiedName ?? 'kotlin.String'} /></Field>}
+  </div>
+}
+
+function dtoFieldTypeSummary(field: DtoFieldCommand): string {
+  if (!field.schema) return field.kotlinType?.qualifiedName ?? 'Kotlin 类型'
+  if (field.schema.typeRef) return field.schema.typeRef.modelCode ? '实体引用' : 'DTO 引用'
+  if (field.schema.oneOf?.length) return '联合类型'
+  if (field.schema.type === 'array') return '列表'
+  if (field.schema.type === 'object') return '对象'
+  return [field.schema.type ?? 'string', field.schema.format].filter(Boolean).join(' / ')
 }
 
 function createDto(featureId: number): DtoCommand {
@@ -246,7 +284,7 @@ function createDto(featureId: number): DtoCommand {
     sourceModelCode: null,
     selectionMode: SelectionModes.EXPLICIT,
     excludedPaths: [],
-    fields: [createField(0)],
+    fields: [createField(0, true)],
     annotations: [],
     superTypes: [],
     status: 1,
@@ -255,8 +293,16 @@ function createDto(featureId: number): DtoCommand {
   }
 }
 
-function createField(index: number): DtoFieldCommand {
-  return { name: `field${index + 1}`, sourcePath: `field${index + 1}`, description: '', nullability: NullabilityModes.INHERIT, kotlinType: { qualifiedName: 'kotlin.String' }, validations: [], annotations: [] }
+function createField(index: number, useApiSchema = false): DtoFieldCommand {
+  return {
+    name: `field${index + 1}`,
+    sourcePath: `field${index + 1}`,
+    description: '',
+    nullability: NullabilityModes.INHERIT,
+    ...(useApiSchema ? { schema: apiSchemaForKind('string') } : { kotlinType: { qualifiedName: 'kotlin.String' } }),
+    validations: [],
+    annotations: [],
+  }
 }
 
 function parseJsonArray<T>(value: unknown): T[] {

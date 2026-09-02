@@ -24,7 +24,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/componen
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
 
-import { fetchAllModels, fetchFunctions, fetchModels, persistModel, removeModel } from './commands'
+import { fetchAllDtos, fetchAllModels, fetchFunctions, fetchModels, persistModel, removeModel } from './commands'
 import { requireApiData } from '@/lib/http'
 
 import { QueryEditor } from './query-editor'
@@ -33,6 +33,7 @@ import { RouteEditor } from './route-editor'
 import { EntityEditor } from './entity-editor'
 import { MetadataAssistantPanel } from './metadata-assistant-panel'
 import { applyModelTableName } from './model-identity'
+import { buildApiSchemaTypeOptions, type ApiSchemaTypeOption } from './api-schema'
 
 export function ModelWorkspace({ editable, feature }: Readonly<{
   editable: boolean
@@ -42,6 +43,7 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
   const queryKey = ['models', feature.id] as const
   const models = useQuery({ queryKey, queryFn: () => fetchModels(feature.id) })
   const allModels = useQuery({ queryKey: ['all-models'], queryFn: fetchAllModels })
+  const allDtos = useQuery({ queryKey: ['all-dtos'], queryFn: fetchAllDtos })
   const functions = useQuery({ queryKey: ['functions'], queryFn: () => fetchFunctions() })
   const [selectedId, setSelectedId] = useState<number>()
   const [creating, setCreating] = useState(false)
@@ -100,6 +102,7 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
                 functions={functions.data ?? []}
                 initial={selected}
                 models={allModels.data ?? models.data ?? []}
+                schemaTypes={buildApiSchemaTypeOptions(allModels.data ?? models.data ?? [], allDtos.data ?? [])}
               key={selected?.id ?? (creating ? 'new' : 'empty')}
               onCancel={() => setCreating(false)}
               onDelete={selected?.id != null ? () => remove.mutate(selected.id as number) : undefined}
@@ -128,7 +131,7 @@ async function downloadGeneratedModel(id: number): Promise<void> {
   URL.revokeObjectURL(url)
 }
 
-function ModelEditor({ editable, error, featureId, functions, initial, models, onCancel, onDelete, onSave, pending }: Readonly<{
+function ModelEditor({ editable, error, featureId, functions, initial, models, onCancel, onDelete, onSave, pending, schemaTypes }: Readonly<{
   editable: boolean
   error: Error | null
   featureId: number
@@ -139,6 +142,7 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
   onDelete?: () => void
   onSave: (command: ModelCommand) => void
   pending: boolean
+  schemaTypes: ApiSchemaTypeOption[]
 }>) {
   const [draft, setDraft] = useState<ModelCommand>(() => initial ? cloneModel(initial) : createModel(featureId))
   const [advancedError, setAdvancedError] = useState<string>()
@@ -200,7 +204,7 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
       />
       <QueryEditor editable={editable} fields={draft.fields ?? []} onChange={(queries) => setDraft({ ...draft, queries })} queries={parseJsonArray<QueryCommand>(draft.queries)} />
       <RelationEditor editable={editable} models={models} onChange={(relations) => setDraft({ ...draft, relations })} relations={parseJsonArray<RelationCommand>(draft.relations)} />
-      <RouteEditor editable={editable} functions={functions} model={draft} onChange={(routeConfig) => setDraft({ ...draft, routeConfig })} route={draft.routeConfig ?? undefined} />
+      <RouteEditor editable={editable} functions={functions} model={draft} onChange={(routeConfig) => setDraft({ ...draft, routeConfig })} route={draft.routeConfig ?? undefined} schemaTypes={schemaTypes} />
       {(advancedError || error) && <FieldError>{advancedError ?? error?.message}</FieldError>}
       {editable && <footer className="metadata-form-actions">
         {!initial && <CatalogAction elementKey="studio.library.model.cancel" onClick={onCancel} variant="ghost" />}

@@ -16,6 +16,7 @@ import { Input } from '@platform/ui/components/generated/shadcn/input'
 
 import { CustomOperationEditor } from './custom-operation-editor'
 import { modelEntityQualifiedName, modelRoutePath } from './model-identity'
+import type { ApiSchemaTypeOption } from './api-schema'
 
 type Route = NonNullable<RouteCommand>
 
@@ -32,12 +33,13 @@ const OPERATIONS = [
 ] as const
 const AGENT_OPERATIONS = new Set(['GET', 'PAGE', 'SIMPLE_LIST', 'TREE', 'DELETE', 'DELETE_LIST'])
 
-export function RouteEditor({ editable, model, route, onChange, functions }: Readonly<{
+export function RouteEditor({ editable, model, route, onChange, functions, schemaTypes = [] }: Readonly<{
   editable: boolean
   model: ModelCommand
   route?: RouteCommand
   onChange: (route: Route) => void
   functions?: Array<NonNullable<FunctionDefinitionView>>
+  schemaTypes?: ApiSchemaTypeOption[]
 }>) {
   const value = route ?? createRoute(model)
   const patch = (changes: Partial<Route>) => onChange({ ...value, ...changes })
@@ -69,7 +71,7 @@ export function RouteEditor({ editable, model, route, onChange, functions }: Rea
         <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={model.fields?.map((field) => field.fieldCode) ?? []} onChange={(defaultOrders) => patch({ defaultOrders })} />
         <TreeEditor editable={editable} route={value} onChange={patch} />
         <ExcelEditor editable={editable} route={value} onChange={patch} />
-        <CustomOperationEditor agentExposure={value.agentExposure?.operations ?? {}} basePath={value.path} editable={editable} functions={functions} onChange={(customOperations, agentExposure) => patch({ customOperations, agentExposure: { operations: agentExposure } })} operations={value.customOperations ?? []} />
+        <CustomOperationEditor agentExposure={value.agentExposure?.operations ?? {}} basePath={value.path} editable={editable} functions={functions} onChange={(customOperations, agentExposure) => patch({ customOperations, agentExposure: { operations: agentExposure } })} operations={value.customOperations ?? []} schemaTypes={schemaTypes} />
       </Disclosure>
     </section>
   )
