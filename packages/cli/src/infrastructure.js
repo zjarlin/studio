@@ -229,9 +229,7 @@ function hasSourceInfrastructure(root) {
   }
   const indicators = [
     "//lib/infra/",
-    "//lib/biz/system-user",
-    "//lib/biz/system-file",
-    "//lib/biz/system-foundation",
+    "//studio/lib/system/",
     "//lib/cache/impl-cache-ktor",
     "//lib/object-storage/impl-object-storage-postgresql",
   ];

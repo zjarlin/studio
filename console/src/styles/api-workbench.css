@@ -306,7 +306,7 @@
   flex: none;
 }
 
-.api-request-actions .button {
+.api-request-actions [data-slot="button"] {
   flex: none;
   white-space: nowrap;
 }

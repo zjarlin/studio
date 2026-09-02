@@ -10,6 +10,9 @@ dependencies:
   - $libs.ktor.server.core
   - $libs.micrometer.prometheus
 
+test-dependencies:
+  - $libs.ktor.server.test.host
+
 settings:
   kotlin:
     compilerPlugins:

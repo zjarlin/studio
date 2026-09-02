@@ -1,5 +1,6 @@
 package site.addzero.studio.metadata
 
+import groovy.lang.GroovyShell
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
@@ -67,7 +68,12 @@ internal fun MetadataSession.validateFunction(command: JsonNode): MetadataValida
     val code = command.optionalText("functionCode")
     if (code == null || !FUNCTION_CODE.matches(code)) errors += "functionCode 必须使用小驼峰或点分标识"
     if (command.optionalText("name") == null) errors += "函数名称不能为空"
-    if (command.optionalText("body") == null) errors += "函数脚本不能为空"
+    val body = command.optionalText("body")
+    if (body == null) {
+        errors += "函数脚本不能为空"
+    } else {
+        validateStoredFunctionScript(body)?.let(errors::add)
+    }
     val parameters = command.stringArray("parameterNames")
     if (parameters.any { parameter -> !FUNCTION_PARAMETER.matches(parameter) }) errors += "参数必须使用小驼峰标识"
     if (parameters.distinct().size != parameters.size) errors += "函数参数不能重复"
@@ -78,7 +84,7 @@ internal fun MetadataSession.validateFunction(command: JsonNode): MetadataValida
     val id = command.optionalLong("id")
     if (id != null) requireEditableResource("lowcode_function", id, "函数")
     if (code != null && hasOtherFunction(id, code)) errors += "functionCode 已存在: $code"
-    val missingDependencies = dependencies.filterNot(::functionCodeExists)
+    val missingDependencies = dependencies.filterNot(::storedFunctionExists)
     if (missingDependencies.isNotEmpty()) errors += "依赖函数不存在: ${missingDependencies.joinToString()}"
     if (code != null) {
         val currentCode = id?.let(::functionCode)
@@ -93,6 +99,11 @@ internal fun MetadataSession.validateFunction(command: JsonNode): MetadataValida
     }
     return MetadataValidationResult(errors.isEmpty(), errors.distinct())
 }
+
+internal fun validateStoredFunctionScript(body: String): String? =
+    runCatching { GroovyShell().parse(body) }
+        .exceptionOrNull()
+        ?.let { cause -> "Groovy 脚本语法错误: ${cause.message ?: cause::class.simpleName}" }
 
 internal fun MetadataSession.saveFunction(command: JsonNode): ObjectNode {
     val validation = validateFunction(command)
@@ -164,7 +175,7 @@ private fun MetadataSession.hasOtherFunction(id: Long?, code: String): Boolean {
     }
 }
 
-private fun MetadataSession.functionCodeExists(code: String): Boolean =
+internal fun MetadataSession.storedFunctionExists(code: String): Boolean =
     exists("SELECT 1 FROM $schema.lowcode_function WHERE function_code = ?") { setString(1, code) }
 
 private fun MetadataSession.functionCode(id: Long): String =

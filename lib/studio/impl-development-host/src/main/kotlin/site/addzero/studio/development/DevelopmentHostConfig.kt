@@ -59,12 +59,12 @@ internal object DevelopmentHostConfigLoader {
         } else {
             null
         }
-        val jdbcUrl = requiredValue(environment, "CODE_STUDIO_DB_JDBC_URL", localConfig, "database.url")
-        val username = requiredValue(environment, "CODE_STUDIO_DB_USERNAME", localConfig, "database.username")
-        val password = requiredValue(environment, "CODE_STUDIO_DB_PASSWORD", localConfig, "database.password")
+        val jdbcUrl = requiredValue(environment, "DB_JDBC_URL", localConfig, "database.url")
+        val username = requiredValue(environment, "DB_USERNAME", localConfig, "database.username")
+        val password = requiredValue(environment, "DB_PASSWORD", localConfig, "database.password")
         val maximumPoolSize = optionalValue(
             environment,
-            "CODE_STUDIO_DB_MAXIMUM_POOL_SIZE",
+            "DB_MAXIMUM_POOL_SIZE",
             localConfig,
             "database.maximumPoolSize",
         )?.toInt() ?: DEFAULT_MAXIMUM_POOL_SIZE
@@ -88,7 +88,9 @@ internal object DevelopmentHostConfigLoader {
         environmentName: String,
         localConfig: ApplicationConfig?,
         configPath: String,
-    ): String = requireNotNull(optionalValue(environment, environmentName, localConfig, configPath)) {
+    ): String = requireNotNull(
+        optionalValue(environment, environmentName, localConfig, configPath),
+    ) {
         "缺少 Studio 本地配置: $environmentName 或 $configPath"
     }
 
@@ -100,5 +102,10 @@ internal object DevelopmentHostConfigLoader {
     ): String? = environment[environmentName]
         ?.trim()
         ?.takeIf(String::isNotEmpty)
-        ?: localConfig?.propertyOrNull(configPath)?.getString()?.trim()?.takeIf(String::isNotEmpty)
+        ?: localConfig?.propertyOrNull(configPath)?.getString()?.trim()?.let { value ->
+            val reference = ENVIRONMENT_REFERENCE.matchEntire(value) ?: return@let value
+            environment[reference.groupValues[1]]?.trim()?.takeIf(String::isNotEmpty)
+        }
 }
+
+private val ENVIRONMENT_REFERENCE = Regex("""\$\{([A-Z][A-Z0-9_]*)}""")

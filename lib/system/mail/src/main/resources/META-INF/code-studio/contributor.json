@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "id": "system-mail",
+  "migrationLocation": "classpath:db/studio/metadata/system-mail",
+  "requires": [
+    "system-audit-model"
+  ]
+}

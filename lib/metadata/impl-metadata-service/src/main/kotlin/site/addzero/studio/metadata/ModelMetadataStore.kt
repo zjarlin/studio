@@ -96,6 +96,12 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
             if (path == null || !path.startsWith('/')) {
                 errors += "routeConfig.path 必须以 / 开头"
             }
+            route.arrayOrEmpty("customOperations", mapper).forEachIndexed { index, operation ->
+                val functionCode = operation.optionalText("storedFunctionCode") ?: return@forEachIndexed
+                if (!storedFunctionExists(functionCode)) {
+                    errors += "routeConfig.customOperations[$index] 引用了不存在的函数: $functionCode"
+                }
+            }
         }
     }
     val id = command.optionalLong("id")

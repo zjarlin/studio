@@ -5,6 +5,7 @@ import { createAgentContextSnapshot, createAgentConversation, getCreateAgentResp
 import type { AgentConversationView, AgentMessageView, AgentProviderModel } from '@generated/openapi/models'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
+import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dialog'
 import { PageHeader } from '@/components/composed/page-header/page-header'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import type { CatalogPageProps } from '@/features/page-registry'
@@ -12,6 +13,14 @@ import { applicationRequestOptions } from '@/lib/application-client'
 import { requireApiData } from '@/lib/http'
 import { openServerSentEvents } from '@/lib/streaming'
 import { Button } from '@platform/ui/components/generated/shadcn/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@platform/ui/components/generated/shadcn/dialog'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { SelectField } from '@/components/composed/select-field/select-field'
 
@@ -212,7 +221,7 @@ export default function AgentChatPage({ route }: CatalogPageProps) {
     <div className="agent-chat-layout">
       <aside className="agent-conversation-sidebar" aria-label="对话列表"><div className="agent-sidebar-heading"><strong>对话</strong><span>{visibleConversations.length}</span></div><Input aria-label="搜索对话" onChange={(event) => setSearch(event.target.value)} placeholder="搜索对话" type="search" value={search} /><QueryState error={conversations.error} pending={conversations.isPending}><nav className="agent-conversation-list">{visibleConversations.map((conversation) => <Button aria-current={conversation.id === selected?.id ? 'page' : undefined} className="agent-conversation-item" key={conversation.id} onClick={() => setSelectedId(String(conversation.id))} type="button" variant="ghost"><strong>{conversation.title}</strong><span>{conversation.modelId || '未选择模型'}</span></Button>)}{!visibleConversations.length && <p className="feature-index-empty">尚未创建对话</p>}</nav></QueryState></aside>
       <main className="agent-chat-panel" aria-label="Agent 对话">
-        {selected && <header className="agent-chat-header"><div><span className="eyebrow">智能体对话</span><h2>{selected.title}</h2></div><div className="agent-chat-header-actions"><SelectField ariaLabel="选择模型" disabled={!models.data?.length || updateModel.isPending} onChange={(modelId) => { setActiveModelId(modelId); updateModel.mutate({ conversationId: selected.id, modelId }) }} options={(models.data ?? []).map((model) => ({ value: model.id, label: model.id }))} value={activeModelId} /><Button aria-label="删除对话" onClick={() => { if (window.confirm(`确认删除 ${selected.title}？`)) deleteConversation.mutate(selected.id) }} size="icon" title="删除对话" type="button" variant="ghost"><Trash2 /></Button></div></header>}
+        {selected && <header className="agent-chat-header"><div><span className="eyebrow">智能体对话</span><h2>{selected.title}</h2></div><div className="agent-chat-header-actions"><SelectField ariaLabel="选择模型" disabled={!models.data?.length || updateModel.isPending} onChange={(modelId) => { setActiveModelId(modelId); updateModel.mutate({ conversationId: selected.id, modelId }) }} options={(models.data ?? []).map((model) => ({ value: model.id, label: model.id }))} value={activeModelId} /><ConfirmDialog description={`此操作会删除会话「${selected.title}」及其消息。`} onConfirm={() => deleteConversation.mutate(selected.id)} title="删除会话"><Button aria-label="删除对话" size="icon" title="删除对话" type="button" variant="ghost"><Trash2 /></Button></ConfirmDialog></div></header>}
         <QueryState error={selected ? messages.error : undefined} pending={Boolean(selected && messages.isPending)}><div className="agent-message-list">{localMessages.map((message) => <article className={`agent-message agent-message-${message.role}`} key={message.id}><span className="agent-message-role">{message.role === 'user' ? '你' : 'Agent'}</span><MessageParts message={message} onFunctionOutput={(callId, output) => void functionOutput(callId, output)} />{!messageText(message) && message.role === 'assistant' && streaming && <p>思考中…</p>}</article>)}{!localMessages.length && <div className="empty-state">{selected ? '发送第一条消息开始对话' : '新建对话后开始聊天'}</div>}</div></QueryState>
         {streamError && <p className="form-error" role="alert">{streamError}</p>}
         <AgentComposer busy={create.isPending} contextUsage={contextUsage} draft={draft} mode={mode} modelId={activeModelId} models={models.data ?? []} onDraftChange={setDraft} onModeChange={setMode} onModelChange={(modelId) => { setActiveModelId(modelId); if (selected) updateModel.mutate({ conversationId: selected.id, modelId }) }} onMoveQueued={(id, direction) => { const index = queueRef.current.findIndex((item) => item.id === id); const target = index + direction; if (index < 0 || target < 0 || target >= queueRef.current.length) return; const next = [...queueRef.current]; [next[index], next[target]] = [next[target]!, next[index]!]; updateQueue(next) }} onReasoningChange={setReasoningEffort} onRefreshModels={() => void models.refetch()} onRemoveQueued={(id) => updateQueue(queueRef.current.filter((item) => item.id !== id))} onStop={stop} onSubmit={submit} onUpdateQueued={(id, value) => updateQueue(queueRef.current.map((item) => item.id === id ? { ...item, text: value } : item))} queued={queued} reasoningEffort={reasoningEffort} streaming={streaming} />
@@ -225,7 +234,7 @@ export default function AgentChatPage({ route }: CatalogPageProps) {
 function CreateConversationDialog({ error, models, onClose, onSubmit, pending }: Readonly<{ error: Error | null; models: AgentProviderModel[]; onClose: () => void; onSubmit: (title: string, modelId: string) => void; pending: boolean }>) {
   const [title, setTitle] = useState('')
   const [modelId, setModelId] = useState(models[0]?.id ?? '')
-  return <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section aria-labelledby="create-conversation-title" aria-modal="true" className="dialog" role="dialog"><header><h2 id="create-conversation-title">新建对话</h2><p>选择模型并为这次对话命名。</p></header><form onSubmit={(event) => { event.preventDefault(); onSubmit(title, modelId) }}><label>名称<Input autoFocus onChange={(event) => setTitle(event.target.value)} placeholder="新对话" value={title} /></label><label>模型<SelectField ariaLabel="模型" onChange={setModelId} options={models.map((model) => ({ value: model.id, label: model.id }))} value={modelId} /></label>{error && <p className="form-error" role="alert">{error.message}</p>}<footer><CatalogAction elementKey="agent.chat.create.cancel" onClick={onClose} type="button" variant="ghost" /><CatalogAction disabled={!modelId || pending} elementKey="agent.chat.create.submit" type="submit" variant="primary" /></footer></form></section></div>
+  return <Dialog open onOpenChange={(open) => !open && onClose()}><DialogContent className="[&>form]:mt-2 [&>form]:flex [&>form]:flex-col [&>form]:gap-4"><DialogHeader><DialogTitle>新建对话</DialogTitle><DialogDescription>选择模型并为这次对话命名。</DialogDescription></DialogHeader><form onSubmit={(event) => { event.preventDefault(); onSubmit(title, modelId) }}><label>名称<Input autoFocus onChange={(event) => setTitle(event.target.value)} placeholder="新对话" value={title} /></label><label>模型<SelectField ariaLabel="模型" onChange={setModelId} options={models.map((model) => ({ value: model.id, label: model.id }))} value={modelId} /></label>{error && <p className="form-error" role="alert">{error.message}</p>}<DialogFooter><CatalogAction elementKey="agent.chat.create.cancel" onClick={onClose} type="button" variant="ghost" /><CatalogAction disabled={!modelId || pending} elementKey="agent.chat.create.submit" type="submit" variant="primary" /></DialogFooter></form></DialogContent></Dialog>
 }
 
 function selectedModel(models: AgentProviderModel[] | undefined, id: string): AgentProviderModel | undefined { return models?.find((model) => model.id === id) }

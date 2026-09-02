@@ -147,6 +147,7 @@ fun generateLowcodeMigration(
     @Input contributorIndex: Path,
     @Input contributorClasspath: Classpath,
     @Input platformMigrationDirectory: Path,
+    @Input developmentDatabaseConfig: Path,
     @Output publishedContributorDirectory: Path,
     @Output generatedMigrationDirectory: Path,
 ) {
@@ -161,7 +162,13 @@ fun generateLowcodeMigration(
         publishedContributorDirectory,
     )
     val contributorId = contributors.current.id
-    val diff = lowcodeSchemaDiff(contributorId, platformMigrationDirectory, contributors, publishedMigrations)
+    val diff = lowcodeSchemaDiff(
+        contributorId,
+        platformMigrationDirectory,
+        contributors,
+        publishedMigrations,
+        developmentDatabaseConfig,
+    )
     generatedMigrationDirectory.toFile().mkdirs()
     generatedMigrationDirectory.resolve("candidate.sql").writeText(
         if (diff.statements.isEmpty()) {
@@ -180,6 +187,7 @@ fun verifyLowcodeSchema(
     @Input contributorIndex: Path,
     @Input contributorClasspath: Classpath,
     @Input platformMigrationDirectory: Path,
+    @Input developmentDatabaseConfig: Path,
     @Output publishedContributorDirectory: Path,
 ) {
     val contributors = contributorClosure(
@@ -193,7 +201,13 @@ fun verifyLowcodeSchema(
         publishedContributorDirectory,
     )
     val contributorId = contributors.current.id
-    val diff = lowcodeSchemaDiff(contributorId, platformMigrationDirectory, contributors, publishedMigrations)
+    val diff = lowcodeSchemaDiff(
+        contributorId,
+        platformMigrationDirectory,
+        contributors,
+        publishedMigrations,
+        developmentDatabaseConfig,
+    )
     check(diff.operations.isEmpty()) {
         "低代码元数据与数据库结构不一致，请运行 generateLowcodeMigration 并审核候选 SQL：\n${diff.statements.joinToString("\n")}"
     }
@@ -209,8 +223,9 @@ private fun lowcodeSchemaDiff(
     platformMigrationDirectory: Path,
     contributors: ContributorClosure,
     publishedMigrations: Map<String, Path>,
+    developmentDatabaseConfig: Path,
 ): LowcodeSchemaDiff {
-    val metadataDatabaseConfig = databaseConfig()
+    val metadataDatabaseConfig = databaseConfig(developmentDatabaseConfig = developmentDatabaseConfig)
     val metadataDataSource = metadataDatabaseConfig.toDataSource()
     migrateMetadata(
         metadataDataSource,
@@ -224,7 +239,7 @@ private fun lowcodeSchemaDiff(
     val desired = DdlCompiler.compile(
         metadata.models.filter { model -> model.contributorId == contributorId },
     )
-    val targetDatabase = autoDdlTargetDatabaseConfig()
+    val targetDatabase = autoDdlTargetDatabaseConfig(developmentDatabaseConfig = developmentDatabaseConfig)
     val metadataReader = DatabaseMetadataReader(
         url = targetDatabase.database.jdbcUrl,
         username = targetDatabase.database.username,
@@ -494,6 +509,9 @@ internal fun mergeCompilationMetadata(catalogs: List<LowcodeMetadata>): LowcodeM
     constantGroups = catalogs.flatMap(LowcodeMetadata::constantGroups)
         .mergeExactBy({ group -> group.groupCode }, "常量组")
         .sortedBy { group -> group.groupCode },
+    functions = catalogs.flatMap(LowcodeMetadata::functions)
+        .mergeExactBy({ function -> function.functionCode }, "函数")
+        .sortedBy { function -> function.functionCode },
 )
 
 internal fun mergeCompilationModelCatalog(
@@ -809,35 +827,41 @@ internal fun databaseConfig(
     environment: Map<String, String> = System.getenv(),
     developmentDatabaseConfig: Path? = null,
 ): LowcodeMetadataDatabaseConfig {
-    val requiredEnvironment = listOf(
-        "CODE_STUDIO_DB_JDBC_URL",
-        "CODE_STUDIO_DB_USERNAME",
-        "CODE_STUDIO_DB_PASSWORD",
-    )
-    val hasAnyExplicitConfig = requiredEnvironment.any { name ->
-        environment[name]?.trim()?.isNotEmpty() == true
+    val localConfig = developmentDatabaseConfig?.let { path ->
+        requireNotNull(YamlConfig(path.toString())) {
+            "无法读取低代码开发数据源配置: $path"
+        }
     }
-    if (hasAnyExplicitConfig || developmentDatabaseConfig == null) {
-        val config = LowcodeMetadataDatabaseConfig.fromEnvironment(environment)
-        return config.copy(schema = config.schema ?: DEFAULT_STUDIO_SCHEMA)
-    }
-
-    val config = requireNotNull(YamlConfig(developmentDatabaseConfig.toString())) {
-        "无法读取低代码开发数据源配置: $developmentDatabaseConfig"
-    }
-    val databasePath = "database"
-    val legacyDatabasePath = "app.studio.database"
+    val jdbcUrl = databaseValue(environment, localConfig, "DB_JDBC_URL", "url")
+    val username = databaseValue(environment, localConfig, "DB_USERNAME", "username")
+    val password = databaseValue(environment, localConfig, "DB_PASSWORD", "password")
     return LowcodeMetadataDatabaseConfig(
-        jdbcUrl = config.propertyOrNull("$databasePath.url")?.getString()
-            ?: config.property("$legacyDatabasePath.jdbcUrl").getString(),
-        username = config.propertyOrNull("$databasePath.username")?.getString()
-            ?: config.property("$legacyDatabasePath.username").getString(),
-        password = config.propertyOrNull("$databasePath.password")?.getString()
-            ?: config.property("$legacyDatabasePath.password").getString(),
-        schema = environment["CODE_STUDIO_SCHEMA"]?.trim()?.takeIf(String::isNotEmpty)
-            ?: config.propertyOrNull("$databasePath.schema")?.getString()
+        jdbcUrl = requireNotNull(jdbcUrl) { "低代码源码生成需要数据库地址: DB_JDBC_URL" },
+        username = requireNotNull(username) { "低代码源码生成需要数据库用户名: DB_USERNAME" },
+        password = requireNotNull(password) { "低代码源码生成需要数据库密码: DB_PASSWORD" },
+        schema = environment["DB_SCHEMA"]?.trim()?.takeIf(String::isNotEmpty)
+            ?: localConfig?.valueOrNull("database.schema", environment)
             ?: DEFAULT_STUDIO_SCHEMA,
     )
+}
+
+private fun databaseValue(
+    environment: Map<String, String>,
+    config: io.ktor.server.config.ApplicationConfig?,
+    environmentName: String,
+    property: String,
+): String? = environment[environmentName]
+    ?.trim()
+    ?.takeIf(String::isNotEmpty)
+    ?: config?.valueOrNull("database.$property", environment)
+
+private fun io.ktor.server.config.ApplicationConfig.valueOrNull(
+    path: String,
+    environment: Map<String, String>,
+): String? {
+    val value = propertyOrNull(path)?.getString()?.trim()?.takeIf(String::isNotEmpty) ?: return null
+    val reference = Regex("""\$\{([A-Z][A-Z0-9_]*)}""").matchEntire(value) ?: return value
+    return environment[reference.groupValues[1]]?.trim()?.takeIf(String::isNotEmpty)
 }
 
 private fun String?.requiredStudioSchema(): String = requireNotNull(this) {
@@ -852,8 +876,9 @@ internal data class AutoDdlTargetDatabaseConfig(
 /** 解析 AutoDDL 要校验的宿主数据库，禁止隐式回落到 Studio 控制面。 */
 internal fun autoDdlTargetDatabaseConfig(
     environment: Map<String, String> = System.getenv(),
+    developmentDatabaseConfig: Path? = null,
 ): AutoDdlTargetDatabaseConfig {
-    val schema = environment[LOWCODE_TARGET_DB_SCHEMA]
+    val schema = environment["DB_SCHEMA"]
         ?.trim()
         ?.takeIf(String::isNotEmpty)
         ?: "public"
@@ -861,18 +886,10 @@ internal fun autoDdlTargetDatabaseConfig(
         "AutoDDL 目标 Schema 不合法: $schema"
     }
     return AutoDdlTargetDatabaseConfig(
-        database = LowcodeMetadataDatabaseConfig(
-            jdbcUrl = environment.requiredAutoDdl(LOWCODE_TARGET_DB_JDBC_URL),
-            username = environment.requiredAutoDdl(LOWCODE_TARGET_DB_USERNAME),
-            password = environment.requiredAutoDdl(LOWCODE_TARGET_DB_PASSWORD),
-        ),
+        database = databaseConfig(environment, developmentDatabaseConfig).copy(schema = null),
         schema = schema,
     )
 }
-
-private fun Map<String, String>.requiredAutoDdl(name: String): String =
-    get(name)?.trim()?.takeIf(String::isNotEmpty)
-        ?: error("AutoDDL 需要宿主数据库环境变量 $name")
 
 internal fun LowcodeMetadataDatabaseConfig.toDataSource(): PGSimpleDataSource {
     schema?.let(::createMetadataSchema)
@@ -1250,10 +1267,6 @@ private const val LEGACY_CONTROLLER_GET_EXAMPLE = "GET 示例（需导入 get、
 private const val LEGACY_CONTROLLER_POST_EXAMPLE = "POST 示例（需导入 post、receive、respond）"
 private const val GENERATED_MARKER_LINE_LIMIT = 5
 private const val LOWCODE_MIGRATION_LOCK_ID = 6_592_470_708_894_310_258L
-private const val LOWCODE_TARGET_DB_JDBC_URL = "LOWCODE_TARGET_DB_JDBC_URL"
-private const val LOWCODE_TARGET_DB_USERNAME = "LOWCODE_TARGET_DB_USERNAME"
-private const val LOWCODE_TARGET_DB_PASSWORD = "LOWCODE_TARGET_DB_PASSWORD"
-private const val LOWCODE_TARGET_DB_SCHEMA = "LOWCODE_TARGET_DB_SCHEMA"
 private const val DEFAULT_STUDIO_SCHEMA = "code_studio"
 private const val CONTRIBUTOR_MANIFEST = "src/main/resources/META-INF/code-studio/contributor.json"
 private const val CONTRIBUTOR_MIGRATION_DIRECTORY = "src/main/lowcode-metadata/db/studio/migration"

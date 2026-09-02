@@ -3,6 +3,7 @@ import {
   addConventionFile,
   addDto,
   addModel,
+  addContract,
   createLibraryFeature,
   deleteLibraries,
   deleteConventionFiles,
@@ -12,6 +13,7 @@ import {
   deleteFunctions,
   deleteLibraryFeature,
   deleteModels,
+  deleteContracts,
   getConsoleConfig,
   listConstants,
   listDictionaries,
@@ -21,10 +23,13 @@ import {
   listDtos,
   listFunctions,
   listModels,
+  listContracts,
   previewLibrary,
+  previewContract,
   saveConstant,
   saveDictionary,
   saveFunction,
+  updateContract,
   updateLibrary,
   updateConventionFile,
   updateDto,
@@ -38,6 +43,7 @@ import {
   validateLibrary,
   validateLibraryFeature,
   validateModel,
+  validateContract,
 } from '@generated/openapi/client'
 import {
   type ConstantCommand,
@@ -50,6 +56,8 @@ import {
   type FunctionDefinitionCommand,
   type FunctionDefinitionView,
   type ModelCommand,
+  type ContractCommand,
+  type ContractView,
   type LibraryFeatureCommand,
   type LibraryFeatureView,
   type LibrarySpec,
@@ -197,6 +205,26 @@ export async function persistFunction(command: FunctionDefinitionCommand): Promi
 
 export async function removeFunction(id: number): Promise<void> {
   requireApiData(await deleteFunctions([id]), '函数删除响应缺少 data')
+}
+
+export async function fetchContracts(featureId: number): Promise<Array<NonNullable<ContractView>>> {
+  const contracts = requireApiData(await listContracts({ featureId }), '契约列表响应缺少 data')
+  return contracts.filter(isPresent)
+}
+
+export async function persistContract(command: ContractCommand): Promise<NonNullable<ContractView>> {
+  const validation = requireApiData(await validateContract(command), '契约校验响应缺少 data')
+  if (!validation.valid) throw new Error(validation.errors?.join('；') || '契约校验失败')
+  const result = command.id == null ? await addContract(command) : await updateContract(command)
+  return requirePresent(requireApiData(result, '契约保存响应缺少 data'), '契约保存响应缺少 data')
+}
+
+export async function removeContract(id: number): Promise<void> {
+  requireApiData(await deleteContracts([id]), '契约删除响应缺少 data')
+}
+
+export async function fetchContractPreview(id: number) {
+  return requireApiData(await previewContract({ id }), '契约预览响应缺少 data')
 }
 
 export async function fetchModels(featureId: number): Promise<ModelCommand[]> {

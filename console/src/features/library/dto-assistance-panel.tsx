@@ -4,6 +4,7 @@ import { analyzeDtoReuse, listDtoValidationRules } from '@generated/openapi/clie
 import type { DtoCommand } from '@generated/openapi/models'
 
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { Disclosure } from '@/components/composed/disclosure/disclosure'
 import { requireApiData } from '@/lib/http'
 
 export function DtoAssistancePanel({ draft }: Readonly<{ draft: DtoCommand }>) {
@@ -19,9 +20,9 @@ export function DtoAssistancePanel({ draft }: Readonly<{ draft: DtoCommand }>) {
   return (
     <section className="dto-assistance-panel">
       <header className="resource-section-heading"><strong>校验与复用</strong><div className="inline-actions"><CatalogIconAction elementKey="studio.library.dto.rules" onClick={() => setShowRules((current) => !current)} /><CatalogIconAction disabled={reuse.isPending} elementKey="studio.library.dto.reuse" onClick={() => reuse.mutate()} /></div></header>
-      {showRules && <div className="assistance-list">{rules.data?.map((rule) => <details key={rule.code}><summary>{rule.name} · {rule.code}</summary><p>{rule.description || rule.defaultMessage}</p><small>支持值类型：{rule.supportedValueKinds.join('、')}</small></details>)}{rules.error && <p className="form-error">{rules.error.message}</p>}</div>}
+      {showRules && <div className="assistance-list">{rules.data?.map((rule) => <Disclosure key={rule.code} label={`${rule.name} · ${rule.code}`}><p>{rule.description || rule.defaultMessage}</p><small>支持值类型：{rule.supportedValueKinds.join('、')}</small></Disclosure>)}{rules.error && <p className="form-error">{rules.error.message}</p>}</div>}
       {reuse.error && <p className="form-error">{reuse.error.message}</p>}
-      {reuse.data !== undefined && <details className="assistance-result" open><summary>复用分析结果</summary><pre>{JSON.stringify(reuse.data, null, 2)}</pre></details>}
+      {reuse.data !== undefined && <Disclosure defaultOpen label="复用分析结果"><pre>{JSON.stringify(reuse.data, null, 2)}</pre></Disclosure>}
     </section>
   )
 }

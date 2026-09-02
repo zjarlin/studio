@@ -7,6 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { PLATFORM_ARTIFACTS } from "../src/infrastructure.js";
+import { readContributors } from "../src/workspace.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const REPOSITORY_ROOT = path.resolve(PACKAGE_ROOT, "../..");
@@ -135,6 +136,48 @@ test("infrastructure manifest covers every reusable platform artifact", () => {
   }
 });
 
+test("source contributors include Studio-internal libraries", () => {
+  const workspace = temporaryDirectory("studio-contributors");
+  const contributorDirectory = path.join(
+    workspace,
+    "studio",
+    "lib",
+    "system",
+    "user",
+    "src",
+    "main",
+    "resources",
+    "META-INF",
+    "code-studio",
+  );
+  mkdirSync(contributorDirectory, { recursive: true });
+  const migrationDirectory = path.join(
+    workspace,
+    "studio",
+    "lib",
+    "system",
+    "user",
+    "src",
+    "main",
+    "lowcode-metadata",
+    "db",
+    "studio",
+    "migration",
+  );
+  mkdirSync(migrationDirectory, { recursive: true });
+  writeFileSync(
+    path.join(contributorDirectory, "contributor.json"),
+    JSON.stringify({
+      formatVersion: 1,
+      id: "system-user",
+      migrationLocation: "classpath:db/studio/metadata/system-user",
+      requires: [],
+    }),
+  );
+
+  assert.deepEqual(readContributors(workspace).map(({ id }) => id), ["system-user"]);
+});
+
 test("npm tarball preserves the executable and root Apache license", () => {
   const packageLicense = readFileSync(path.join(PACKAGE_ROOT, "LICENSE"), "utf8");
   const rootLicense = readFileSync(path.resolve(PACKAGE_ROOT, "../..", "LICENSE"), "utf8");
@@ -214,9 +257,9 @@ test("init preserves existing YAML and is idempotent", () => {
   const customizedLocal = `${readFileSync(localFile, "utf8")}custom: preserved\n`;
   const controllerTemplate = path.join(workspace, ".code-studio", "templates", "controller.kt.tpl");
   const customizedControllerTemplate = `${readFileSync(controllerTemplate, "utf8")}\n// preserved\n`;
-  assert.match(customizedLocal, /CODE_STUDIO_DB_JDBC_URL/);
-  assert.match(customizedLocal, /CODE_STUDIO_DB_USERNAME/);
-  assert.match(customizedLocal, /CODE_STUDIO_DB_PASSWORD/);
+  assert.match(customizedLocal, /DB_JDBC_URL/);
+  assert.match(customizedLocal, /DB_USERNAME/);
+  assert.match(customizedLocal, /DB_PASSWORD/);
   writeFileSync(localFile, customizedLocal);
   writeFileSync(controllerTemplate, customizedControllerTemplate);
 
@@ -285,6 +328,31 @@ test("init preserves existing YAML and is idempotent", () => {
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),
     { formatVersion: 1, contributors: { "identity.users": "lib/identity/users" } },
   );
+});
+
+test("init persists the shared application database", () => {
+  const workspace = temporaryDirectory("init-database");
+  const result = run(
+    workspace,
+    "init",
+    "--yes",
+    "--skip-studio",
+    "--database-url",
+    "jdbc:postgresql://localhost:5432/app",
+    "--database-username",
+    "app_user",
+    "--database-password",
+    "app_password",
+  );
+
+  assertSuccess(result);
+  assert.deepEqual(parse(readFileSync(path.join(workspace, ".code-studio/local.yaml"), "utf8")), {
+    database: {
+      url: "jdbc:postgresql://localhost:5432/app",
+      username: "app_user",
+      password: "app_password",
+    },
+  });
 });
 
 test("init adds missing Studio catalog entries without replacing host versions", () => {

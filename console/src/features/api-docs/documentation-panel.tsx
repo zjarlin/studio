@@ -10,14 +10,7 @@ import type {
   ApiSchemaRow,
 } from '@platform/openapi-workbench'
 
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@platform/ui/components/generated/shadcn/table'
+import { DataTable, type DataColumn } from '@/components/composed/data-table/data-table'
 
 interface DocumentationPanelProps {
   document: ApiDocument
@@ -46,20 +39,20 @@ export function DocumentationPanel({ document, operation }: DocumentationPanelPr
       <section>
         <h3>参数</h3>
         {operation.parameters.length ? (
-          <Table className="api-schema-table">
-            <TableHeader><TableRow><TableHead>名称</TableHead><TableHead>位置</TableHead><TableHead>类型</TableHead><TableHead>必填</TableHead><TableHead>说明</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {operation.parameters.map((parameter) => (
-                <TableRow key={`${parameter.in}:${parameter.name}`}>
-                  <TableCell><code>{parameter.name}</code></TableCell>
-                  <TableCell>{parameter.in}</TableCell>
-                  <TableCell>{schemaType(parameter.schema?.type)}</TableCell>
-                  <TableCell>{parameter.required ? '是' : '否'}</TableCell>
-                  <TableCell>{parameter.description || '-'}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            ariaLabel="接口参数"
+            columns={parameterColumns}
+            data={operation.parameters.map((parameter) => ({
+              id: `${parameter.in}:${parameter.name}`,
+              name: parameter.name,
+              location: parameter.in,
+              type: schemaType(parameter.schema?.type),
+              required: parameter.required ? '是' : '否',
+              description: parameter.description || '-',
+            }))}
+            emptyText="无参数"
+            getRowId={(row) => row.id}
+          />
         ) : <p className="api-muted">无参数</p>}
       </section>
 
@@ -107,22 +100,33 @@ export function DocumentationPanel({ document, operation }: DocumentationPanelPr
 
 function SchemaTable({ rows }: Readonly<{ rows: ApiSchemaRow[] }>) {
   if (!rows.length) return <p className="api-muted">未声明结构化 Schema</p>
-  return (
-    <Table className="api-schema-table">
-      <TableHeader><TableRow><TableHead>字段</TableHead><TableHead>类型</TableHead><TableHead>必填</TableHead><TableHead>说明</TableHead></TableRow></TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow key={`${row.path}:${row.depth}`}>
-            <TableCell><code style={{ paddingInlineStart: row.depth * 12 }}>{row.path}</code></TableCell>
-            <TableCell>{row.type}</TableCell>
-            <TableCell>{row.required ? '是' : '否'}</TableCell>
-            <TableCell>{row.description || '-'}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  )
+  return <DataTable ariaLabel="Schema 字段" columns={schemaColumns} data={rows.map((row) => ({
+    id: `${row.path}:${row.depth}`,
+    path: row.path,
+    depth: row.depth,
+    type: row.type,
+    required: row.required ? '是' : '否',
+    description: row.description || '-',
+  }))} emptyText="未声明结构化 Schema" getRowId={(row) => row.id} />
 }
+
+type ParameterRow = { id: string; name: string; location: string; type: string; required: string; description: string }
+type SchemaRow = { id: string; path: string; depth: number; type: string; required: string; description: string }
+
+const parameterColumns: DataColumn<ParameterRow>[] = [
+  { key: 'name', header: '名称', cell: (value) => <code>{String(value)}</code> },
+  { key: 'location', header: '位置' },
+  { key: 'type', header: '类型' },
+  { key: 'required', header: '必填' },
+  { key: 'description', header: '说明' },
+]
+
+const schemaColumns: DataColumn<SchemaRow>[] = [
+  { key: 'path', header: '字段', cell: (value, row) => <code style={{ paddingInlineStart: row.depth * 12 }}>{String(value)}</code> },
+  { key: 'type', header: '类型' },
+  { key: 'required', header: '必填' },
+  { key: 'description', header: '说明' },
+]
 
 function CodeSample({ title, value }: Readonly<{ title: string; value: string }>) {
   return <div className="api-code-sample"><h4>{title}</h4><pre>{value}</pre></div>

@@ -25,4 +25,4 @@ Profile 的稳定语义键为 `runtime.persistence-model-package`、`runtime.low
 ./kotlin task ':module:codeStudioSync'
 ```
 
-历史元数据 SQL 只从 `src/main/lowcode-metadata/db/studio/migration` 打包到 manifest 声明的 classpath location；原业务 `db/migration` 不会混入。每个 JAR 同时携带 `META-INF/code-studio/snapshots/<id>.json`、canonical `META-INF/code-studio/target-profile.json` 和 `META-INF/code-studio/templates/<id>/*`。Studio 预览按 contributor ID 读取同一模板，避免与构建结果分叉。普通编译直接合并 JAR snapshot；refresh、候选迁移和 schema 校验先把中央迁移按排序后的安全相对路径解压到任务输出，中央 snapshot 始终只读。元数据数据库使用 `CODE_STUDIO_DB_*`；目标业务数据库使用 `LOWCODE_TARGET_DB_*`，两者不会隐式互换。
+历史元数据 SQL 只从 `src/main/lowcode-metadata/db/studio/migration` 打包到 manifest 声明的 classpath location；原业务 `db/migration` 不会混入。每个 JAR 同时携带 `META-INF/code-studio/snapshots/<id>.json`、canonical `META-INF/code-studio/target-profile.json` 和 `META-INF/code-studio/templates/<id>/*`。Studio 预览按 contributor ID 读取同一模板，避免与构建结果分叉。普通编译直接合并 JAR snapshot；refresh、候选迁移和 schema 校验先把中央迁移按排序后的安全相对路径解压到任务输出，中央 snapshot 始终只读。Studio 元数据与 AutoDDL 统一使用应用数据库配置 `DB_JDBC_URL`、`DB_USERNAME`、`DB_PASSWORD`。

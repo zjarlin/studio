@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "id": "system-oauth2",
+  "migrationLocation": "classpath:db/studio/metadata/system-oauth2",
+  "requires": [
+    "system-audit-model",
+    "system-user"
+  ]
+}

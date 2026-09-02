@@ -9,6 +9,8 @@ import org.junit.jupiter.api.io.TempDir
 import site.addzero.platform.lowcode.generator.LowcodeMetadata
 import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshot
 import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
+import site.addzero.platform.lowcode.generator.LowcodeStoredFunctionMeta
+import site.addzero.platform.lowcode.generator.LsiLowcodeFeature
 import site.addzero.studio.runtime.GENERATION_TARGET_PROFILE_RESOURCE
 import site.addzero.studio.runtime.GenerationTargetProfile
 import site.addzero.studio.runtime.GenerationTargetProfiles
@@ -22,6 +24,40 @@ import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 
 class PublishedContributorArtifactsTest {
+    @Test
+    fun `合并 contributor 快照时保留存储函数目录`() {
+        val function = LowcodeStoredFunctionMeta(
+            functionCode = "pricing.quote",
+            name = "报价",
+            featurePackageName = "example.pricing",
+            contributorId = "example",
+            parameterNames = listOf("amount"),
+            dependencies = emptyList(),
+            body = "return input.amount",
+        )
+        val merged = mergeCompilationMetadata(
+            listOf(
+                LowcodeMetadata(
+                    models = emptyList(),
+                    dtoDefinitions = emptyList(),
+                    routeBindings = emptyList(),
+                    contracts = emptyList(),
+                    features = listOf(
+                        LsiLowcodeFeature(
+                            featureCode = "pricing",
+                            name = "报价",
+                            packageName = "example.pricing",
+                            contributorId = "example",
+                        ),
+                    ),
+                    functions = listOf(function),
+                ),
+            ),
+        )
+
+        assertEquals(listOf(function), merged.functions)
+    }
+
     @Test
     fun `编译闭包从中央 JAR 读取 contributor`(@TempDir workspace: Path) {
         val repository = workspace.resolve("repository")

@@ -19,6 +19,7 @@ import {
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
 import { DataTable } from '@/components/composed/data-table/data-table'
+import { Disclosure } from '@/components/composed/disclosure/disclosure'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
 import { Button } from '@platform/ui/components/generated/shadcn/button'
@@ -103,7 +104,7 @@ export function DtoWorkspace({ editable, feature }: Readonly<{
         {selected?.id != null && <div className="preview-panel">
         <div className="resource-section-heading"><strong>生成结果</strong><Button className="text-action" disabled={preview.isPending} onClick={() => downloadGeneratedDto(selected.id as number)} size="sm" type="button" variant="link">下载 ZIP</Button></div>
           {preview.error && <p className="form-error">{preview.error.message}</p>}
-          {preview.data?.files.map((file) => <details key={file.filePath}><summary>{file.filePath}</summary><pre>{file.content}</pre></details>)}
+          {preview.data?.files.map((file) => <Disclosure key={file.filePath} label={file.filePath}><pre>{file.content}</pre></Disclosure>)}
         </div>}
       </QueryState>
     </section>
@@ -214,7 +215,7 @@ function DtoTypeInput({ disabled, field, onChange }: Readonly<{ disabled: boolea
     if (!value) return
     if (!value.startsWith('{')) {
       setError('')
-      onChange({ kotlinType: { ...(field.kotlinType ?? {}), qualifiedName: value }, schema: null })
+      onChange({ kotlinType: { ...(field.kotlinType ?? {}), qualifiedName: value }, schema: undefined })
       return
     }
     try {

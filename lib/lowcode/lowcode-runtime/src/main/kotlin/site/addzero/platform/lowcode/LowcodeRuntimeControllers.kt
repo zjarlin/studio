@@ -359,6 +359,7 @@ data class LowcodeRouteRuntime(
     val excelExportProviders: Map<KClass<*>, CrudExcelExportProvider<*>>,
     val excelDictionaryProvider: CrudExcelDictionaryProvider?,
     val customOperationHandlers: Map<String, LowcodeCustomOperationHandler> = emptyMap(),
+    val storedFunctionExecutor: StoredFunctionExecutor,
     val validator: LowcodeRuntimeValidator,
 ) {
     @Suppress("UNCHECKED_CAST")
@@ -401,6 +402,7 @@ class LowcodeRouteRuntimeProvider(
     excelExportProviders: List<CrudExcelExportProvider<*>>,
     excelDictionaryProviders: List<CrudExcelDictionaryProvider>,
     customOperationHandlers: List<LowcodeCustomOperationHandler>,
+    storedFunctionExecutor: StoredFunctionExecutor,
     validator: LowcodeRuntimeValidator,
 ) {
     val runtime: LowcodeRouteRuntime
@@ -436,6 +438,7 @@ class LowcodeRouteRuntimeProvider(
             excelExportProviders = excelExportProviders.associateBy(CrudExcelExportProvider<*>::entityClass),
             excelDictionaryProvider = excelDictionaryProviders.singleOrNull(),
             customOperationHandlers = customOperationHandlers.associateBy(LowcodeCustomOperationHandler::operationKey),
+            storedFunctionExecutor = storedFunctionExecutor,
             validator = validator,
         )
     }
@@ -533,7 +536,50 @@ internal fun selectLowcodeRuntimeControllers(
 fun Route.installCustomOperations(
     contract: LowcodeRestContract,
     runtime: LowcodeRouteRuntime,
-) = installCustomOperations(contract, runtime.customOperationHandlers)
+) = installCustomOperations(
+    contract,
+    contract.customOperations
+        .filter { operation -> operation.storedFunctionCode != null }
+        .associate { operation ->
+            val handler = StoredFunctionOperationHandler(
+                operation = operation,
+                ownerSchemaName = contract.schemaName,
+                executor = runtime.storedFunctionExecutor,
+                objectMapper = runtime.objectMapper,
+            )
+            handler.operationKey to handler
+        } + runtime.customOperationHandlers,
+)
+
+/**
+ * 安装已编译契约中由 Studio 函数实现的 HTTP 操作。
+ *
+ * 独立契约编译后不再经过动态 Controller，因此由生成的 Controller 调用此扩展。
+ */
+fun Route.installStoredFunctionOperations(
+    contract: LowcodeRestContract,
+    executor: StoredFunctionExecutor,
+    objectMapper: ObjectMapper = platformObjectMapper(),
+) {
+    contract.customOperations
+        .filter { operation -> operation.isGenerated && operation.storedFunctionCode != null }
+        .sortedBy(LsiLowcodeCustomOperation::operationCode)
+        .forEach { operation ->
+            val handler = StoredFunctionOperationHandler(
+                operation = operation,
+                ownerSchemaName = contract.schemaName,
+                executor = executor,
+                objectMapper = objectMapper,
+            )
+            if (!operation.authenticated) {
+                allowAnonymous {
+                    installCustomOperation(operation, handler)
+                }
+            } else {
+                installCustomOperation(operation, handler)
+            }
+        }
+}
 
 internal fun Route.installCustomOperations(
     contract: LowcodeRestContract,

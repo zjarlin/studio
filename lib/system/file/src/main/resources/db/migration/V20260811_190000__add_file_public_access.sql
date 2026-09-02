@@ -1,0 +1,2 @@
+ALTER TABLE infra_file
+    ADD COLUMN public_access BOOLEAN NOT NULL DEFAULT TRUE;

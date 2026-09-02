@@ -1,0 +1,34 @@
+product: jvm/lib
+
+apply:
+  - //build-config/jimmer.module-template.yaml
+  - //studio/build-config/code-studio.module-template.yaml
+  - //build-config/koin.module-template.yaml
+  - //build-config/ktor-routes.module-template.yaml
+
+
+dependencies:
+  - //studio/lib/text/text-core
+  - //studio/lib/system/audit-model: exported
+  - //studio/lib/dictionary/translation
+  - //studio/lib/lowcode/lowcode-runtime: exported
+  - //studio/lib/web/web-runtime
+
+test-dependencies:
+  - $libs.ktor.server.test.host
+
+settings:
+  kotlin:
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":lib:system:mail"
+          logSeverity: info
+          versionCheckSeverity: info
+    ksp:
+      processors:
+        - //studio/lib/dictionary/translation

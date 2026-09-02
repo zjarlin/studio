@@ -9,6 +9,36 @@ import site.addzero.dto.compiler.LsiDtoType
 
 class LowcodeDomainServiceSourceGeneratorTest {
     @Test
+    fun `stored function operations use the runtime executor without a service implementation`() {
+        val contract = LsiLowcodeContract(
+            contractCode = "pricing",
+            name = "价格服务",
+            packageName = "example.pricing",
+            className = "PricingService",
+            path = "/pricing",
+            operations = listOf(
+                LsiLowcodeCustomOperation(
+                    operationCode = "quote",
+                    name = "计算报价",
+                    path = "/pricing/quote",
+                    method = LowcodeHttpMethod.POST,
+                    storedFunctionCode = "pricing.quote",
+                    responseBody = LsiLowcodeApiBody(schema = LsiLowcodeApiSchema(type = "number")),
+                ),
+            ),
+        )
+
+        val files = LowcodeDomainServiceSourceGenerator.generate(contract)
+        val controller = files.single { file -> file.fileName == "PricingController" }
+
+        assertFalse(files.any { file -> file.fileName == "PricingService" })
+        assertTrue(controller.content.contains("StoredFunctionExecutor"))
+        assertTrue(controller.content.contains("installStoredFunctionOperations(contract, executor)"))
+        assertFalse(controller.content.contains("private val service: PricingService"))
+        assertFalse(controller.content.contains("registerQuote()"))
+    }
+
+    @Test
     fun `ordinary HTTP operations use value returning mapping DSL`() {
         val operations = LowcodeHttpMethod.entries.map { method ->
             val operationCode = method.name.lowercase()

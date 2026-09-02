@@ -32,3 +32,5 @@ class ExamplePlanServiceImpl : ExcelServiceImpl<ExamplePlan>(), ExamplePlanServi
 自定义契约支持 HTTP、SSE 和 WebSocket。HTTP 契约可以在 Studio 的 APIs 视图直接发起请求；SSE 和 WebSocket 会进入同一份 OpenAPI 元数据并标记传输类型，但需要对应的协议客户端建立长连接。APIs 视图同时列出全部 OpenAPI 操作，并将缺少名称、分组或响应结构的历史接口标记为“待补”。
 
 自定义投影路由可通过 `LowcodeRestContract.createCrudOperations(...)` 复用配置中的查询条件、状态开关和 Fetcher，不需要复制一套 Jimmer 查询。
+
+Studio 字典同时生成强类型枚举和静态标签目录。响应翻译优先读取宿主数据库中的动态字典，未命中时再使用低代码字典快照，因此模型字段上的 `@Dict` 不需要额外复制一份种子 SQL。

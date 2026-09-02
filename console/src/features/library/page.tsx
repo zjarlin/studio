@@ -8,12 +8,21 @@ import {
 } from '@generated/openapi/models'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
+import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dialog'
 import { DataTable, type DataColumn } from '@/components/composed/data-table/data-table'
 import { PageHeader } from '@/components/composed/page-header/page-header'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { CheckboxField } from '@/components/composed/checkbox-field/checkbox-field'
 import { SelectField } from '@/components/composed/select-field/select-field'
 import type { CatalogPageProps } from '@/features/page-registry'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@platform/ui/components/generated/shadcn/dialog'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
 
@@ -95,9 +104,7 @@ export default function LibraryPage({ route }: CatalogPageProps) {
         </section>
         <aside className="inspector" aria-label="Library 摘要">
           {selected ? <LibraryInspector editable={editable} library={selected} onDelete={() => {
-            if (window.confirm(`确认删除 ${selected.displayName}？`)) {
-              void removeLibrary(selected.id).then(() => queryClient.invalidateQueries({ queryKey: ['libraries'] }))
-            }
+            void removeLibrary(selected.id).then(() => queryClient.invalidateQueries({ queryKey: ['libraries'] }))
           }} onEdit={() => setEditing(selected)} /> : <div className="empty-state">选择 Library 查看摘要</div>}
         </aside>
       </div>
@@ -124,7 +131,7 @@ function LibraryInspector({ editable, library, onDelete, onEdit }: Readonly<{ ed
     <>
       <div className="inspector-heading">
         <span className="eyebrow">Library</span>
-        <div className="inspector-title-row"><h2>{library.displayName}</h2><div className="inspector-actions"><CatalogAction disabled={!editable} elementKey="studio.library.edit" onClick={onEdit} /><CatalogAction disabled={!editable} elementKey="studio.library.delete" onClick={onDelete} variant="destructive" /></div></div>
+        <div className="inspector-title-row"><h2>{library.displayName}</h2><div className="inspector-actions"><CatalogAction disabled={!editable} elementKey="studio.library.edit" onClick={onEdit} /><ConfirmDialog description={`此操作会删除 Library「${library.displayName}」及其元数据。`} onConfirm={onDelete} title="删除 Library"><CatalogAction disabled={!editable} elementKey="studio.library.delete" variant="destructive" /></ConfirmDialog></div></div>
         <p>{library.spec.description || '未填写说明'}</p>
       </div>
       <dl className="definition-list">
@@ -166,9 +173,9 @@ function EditLibraryDialog({ editable, initial, onClose, onSaved }: Readonly<{ e
     onSuccess: () => { onSaved(); onClose() },
   })
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section aria-labelledby="edit-library-title" aria-modal="true" className="dialog" role="dialog">
-        <header><h2 id="edit-library-title">编辑 Library</h2><p>更新通用 Library 元数据。</p></header>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl [&>form]:mt-2 [&>form]:flex [&>form]:flex-col [&>form]:gap-4">
+        <DialogHeader><DialogTitle>编辑 Library</DialogTitle><DialogDescription>更新通用 Library 元数据。</DialogDescription></DialogHeader>
         <form onSubmit={(event) => { event.preventDefault(); mutation.mutate() }}>
           <label>名称<Input disabled={!editable} required value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label>
           <label>代码<Input disabled={!editable} pattern="[a-z][a-z0-9-]*" required value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value })} /></label>
@@ -179,10 +186,10 @@ function EditLibraryDialog({ editable, initial, onClose, onSaved }: Readonly<{ e
           <CheckboxField checked={draft.status === 1} disabled={!editable} label="启用" onChange={(checked) => setDraft({ ...draft, status: checked ? 1 : 0 })} />
           <LibraryOptions disabled={!editable} onChange={(spec) => setDraft({ ...draft, spec })} value={draft.spec} />
           {mutation.error && <p className="form-error" role="alert">{mutation.error.message}</p>}
-          <footer><CatalogAction elementKey="studio.library.edit.cancel" onClick={onClose} type="button" variant="ghost" /><CatalogAction disabled={!editable || mutation.isPending} elementKey="studio.library.edit.submit" type="submit" variant="primary" /></footer>
+          <DialogFooter><CatalogAction elementKey="studio.library.edit.cancel" onClick={onClose} type="button" variant="ghost" /><CatalogAction disabled={!editable || mutation.isPending} elementKey="studio.library.edit.submit" type="submit" variant="primary" /></DialogFooter>
         </form>
-      </section>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -207,12 +214,9 @@ function CreateLibraryDialog({ contributorId, onClose, onCreated }: Readonly<{
   })
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section aria-labelledby="create-library-title" aria-modal="true" className="dialog" role="dialog">
-        <header>
-          <h2 id="create-library-title">新建库</h2>
-          <p>建立通用 Library 元数据边界。</p>
-        </header>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl [&>form]:mt-2 [&>form]:flex [&>form]:flex-col [&>form]:gap-4">
+        <DialogHeader><DialogTitle>新建库</DialogTitle><DialogDescription>建立通用 Library 元数据边界。</DialogDescription></DialogHeader>
         <form onSubmit={(event) => {
           event.preventDefault()
           mutation.mutate({ ...draft, contributorId })
@@ -224,7 +228,7 @@ function CreateLibraryDialog({ contributorId, onClose, onCreated }: Readonly<{
           <label>说明<Textarea rows={3} value={draft.spec?.description ?? ''} onChange={(event) => setDraft({ ...draft, spec: { ...draft.spec, description: event.target.value } })} /></label>
           <LibraryOptions onChange={(spec) => setDraft({ ...draft, spec })} value={completeLibrarySpec(draft.spec)} />
           {mutation.error && <p className="form-error" role="alert">{mutation.error.message}</p>}
-          <footer>
+          <DialogFooter>
             <CatalogAction elementKey="studio.library.create.cancel" onClick={onClose} type="button" variant="ghost" />
             <CatalogAction
               disabled={!contributorId || mutation.isPending}
@@ -232,10 +236,10 @@ function CreateLibraryDialog({ contributorId, onClose, onCreated }: Readonly<{
               type="submit"
               variant="primary"
             />
-          </footer>
+          </DialogFooter>
         </form>
-      </section>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 

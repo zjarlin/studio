@@ -9,6 +9,7 @@ import type {
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dialog'
 import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
@@ -96,11 +97,7 @@ export function ConstantWorkspace({ editable, feature }: Readonly<{
               initial={selected}
               key={selected?.id ?? (creating ? 'new' : 'empty')}
               onCancel={() => setCreating(false)}
-              onDelete={selected ? () => {
-                if (window.confirm(`确认删除 ${selected.objectName}？`)) {
-                  remove.mutate(selected.id)
-                }
-              } : undefined}
+              onDelete={selected ? () => remove.mutate(selected.id) : undefined}
               onSave={(command) => save.mutate(command)}
               pending={save.isPending || remove.isPending}
             />
@@ -220,14 +217,7 @@ function ConstantEditor({ editable, error, feature, groupCount, initial, onCance
       {editable && (
         <footer className="metadata-form-actions">
           {!initial && <CatalogAction elementKey="studio.library.constant.cancel" onClick={onCancel} variant="ghost" />}
-          {onDelete && (
-            <CatalogAction
-              disabled={pending}
-              elementKey="studio.library.constant.delete"
-              onClick={onDelete}
-              variant="destructive"
-            />
-          )}
+          {onDelete && <ConfirmDialog description={`此操作会删除常量组「${draft.objectName}」及其常量项。`} onConfirm={onDelete} title="删除常量组"><CatalogAction disabled={pending} elementKey="studio.library.constant.delete" variant="destructive" /></ConfirmDialog>}
           <CatalogAction
             disabled={pending || !draft.groupCode.trim() || !draft.objectName.trim() || !draft.description.trim()}
             elementKey="studio.library.constant.save"

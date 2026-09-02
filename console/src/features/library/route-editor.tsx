@@ -4,11 +4,13 @@ import type {
   RouteExcelCommand,
   RouteOrderCommand,
   RouteTreeCommand,
+  FunctionDefinitionView,
 } from '@generated/openapi/models'
 
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
 import { CheckboxField } from '@/components/composed/checkbox-field/checkbox-field'
 import { DataTable } from '@/components/composed/data-table/data-table'
+import { Disclosure } from '@/components/composed/disclosure/disclosure'
 import { SelectField } from '@/components/composed/select-field/select-field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
@@ -29,11 +31,12 @@ const OPERATIONS = [
 ] as const
 const AGENT_OPERATIONS = new Set(['GET', 'PAGE', 'SIMPLE_LIST', 'TREE', 'DELETE', 'DELETE_LIST'])
 
-export function RouteEditor({ editable, model, route, onChange }: Readonly<{
+export function RouteEditor({ editable, model, route, onChange, functions }: Readonly<{
   editable: boolean
   model: ModelCommand
   route?: RouteCommand
   onChange: (route: Route) => void
+  functions?: Array<NonNullable<FunctionDefinitionView>>
 }>) {
   const value = route ?? createRoute(model)
   const patch = (changes: Partial<Route>) => onChange({ ...value, ...changes })
@@ -61,13 +64,12 @@ export function RouteEditor({ editable, model, route, onChange }: Readonly<{
         <label className="field-advanced-wide">别名路径<Input aria-label="Controller 别名路径" disabled={!editable} onChange={(event) => patch({ aliasPaths: splitLines(event.target.value) })} value={(value.aliasPaths ?? []).join('\n')} /></label>
       </div>
       <DataTable ariaLabel="Controller 操作" columns={[{ key: 'label', header: '操作' }, { key: 'enabled', header: '启用', cell: (_, row) => <CheckboxField checked={row.enabled} disabled={!editable} label="" onChange={(checked) => toggleOperation(row.operation, checked)} /> }, { key: 'exposed', header: 'Agent', cell: (_, row) => <CheckboxField checked={row.exposed} disabled={!editable || !row.enabled} label="" onChange={(checked) => toggleAgent(row.operation, checked)} /> }, { key: 'strategy', header: '确认', cell: (_, row) => <SelectField ariaLabel={`${row.label} Agent确认策略`} disabled={!editable || !row.exposed} onChange={(strategy) => patch({ agentExposure: { operations: { ...(value.agentExposure?.operations ?? {}), [row.operation]: strategy as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={row.strategy} /> }]} data={OPERATIONS.map(([operation, label]) => ({ operation, label, enabled: (value.enabledOperations ?? []).includes(operation), exposed: Boolean(value.agentExposure?.operations?.[operation]), strategy: value.agentExposure?.operations?.[operation] ?? 'REQUIRED' }))} emptyText="没有可用操作" getRowId={(row) => row.operation} />
-      <details className="route-advanced" open>
-        <summary>扩展配置</summary>
+      <Disclosure defaultOpen label="扩展配置">
         <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={model.fields?.map((field) => field.fieldCode) ?? []} onChange={(defaultOrders) => patch({ defaultOrders })} />
         <TreeEditor editable={editable} route={value} onChange={patch} />
         <ExcelEditor editable={editable} route={value} onChange={patch} />
-        <CustomOperationEditor agentExposure={value.agentExposure?.operations ?? {}} basePath={value.path} editable={editable} onChange={(customOperations, agentExposure) => patch({ customOperations, agentExposure: { operations: agentExposure } })} operations={value.customOperations ?? []} />
-      </details>
+        <CustomOperationEditor agentExposure={value.agentExposure?.operations ?? {}} basePath={value.path} editable={editable} functions={functions} onChange={(customOperations, agentExposure) => patch({ customOperations, agentExposure: { operations: agentExposure } })} operations={value.customOperations ?? []} />
+      </Disclosure>
     </section>
   )
 }

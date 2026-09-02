@@ -8,6 +8,7 @@ object LowcodeFeatureReadmeGenerator {
         features: List<LsiLowcodeFeature>,
         models: List<LowcodeModelMeta>,
         contracts: List<LsiLowcodeContract>,
+        functions: List<LowcodeStoredFunctionMeta> = emptyList(),
     ): List<LowcodeGeneratedFile> {
         val modelsByCode = models.associateBy(LowcodeModelMeta::modelCode)
         val contractsByCode = contracts.associateBy(LsiLowcodeContract::contractCode)
@@ -21,6 +22,10 @@ object LowcodeFeatureReadmeGenerator {
                     feature = feature,
                     models = feature.modelCodes.map(modelsByCode::getValue),
                     contracts = feature.contractCodes.map(contractsByCode::getValue),
+                    functions = functions.filter { function ->
+                        function.contributorId == feature.contributorId &&
+                            function.featurePackageName == feature.packageName
+                    },
                     childFeatures = mergedFeatures.directChildrenOf(feature),
                 )
             }
@@ -30,6 +35,7 @@ object LowcodeFeatureReadmeGenerator {
         feature: LsiLowcodeFeature,
         models: List<LowcodeModelMeta>,
         contracts: List<LsiLowcodeContract>,
+        functions: List<LowcodeStoredFunctionMeta>,
         childFeatures: List<LsiLowcodeFeature>,
     ): LowcodeGeneratedFile {
         val layout = feature.packageName.generatedLayout()
@@ -61,7 +67,9 @@ object LowcodeFeatureReadmeGenerator {
                 }
             contracts
                 .filter { contract ->
-                    contract.operations.isEmpty() || contract.operations.any(LsiLowcodeCustomOperation::generatesService)
+                    contract.operations.isEmpty() || contract.operations.any { operation ->
+                        operation.generatesService && operation.storedFunctionCode == null
+                    }
                 }
                 .sortedBy(LsiLowcodeContract::contractCode)
                 .forEach { contract ->
@@ -80,6 +88,23 @@ object LowcodeFeatureReadmeGenerator {
             servicesSource
         } else {
             "| 名称 | 类型 |\n| --- | --- |\n$servicesSource"
+        }
+        val functionsSource = functions
+            .sortedBy(LowcodeStoredFunctionMeta::functionCode)
+            .joinToString("\n") { function ->
+                val dependencies = function.dependencies
+                    .sorted()
+                    .joinToString(", ")
+                    .takeIf(String::isNotEmpty)
+                    ?: "无"
+                "| `${function.functionCode.markdownEscaped()}` | ${function.name.markdownEscaped()} | " +
+                    "${dependencies.markdownEscaped()} |"
+            }
+            .ifEmpty { "无。" }
+        val functionsSection = if (functions.isEmpty()) {
+            functionsSource
+        } else {
+            "| 编码 | 名称 | 依赖 |\n| --- | --- | --- |\n$functionsSource"
         }
         val metadataSection = """
             ## 元数据
@@ -106,6 +131,7 @@ object LowcodeFeatureReadmeGenerator {
             "## 子功能\n\n$childrenSection",
             "## 实体\n\n$modelsSection",
             "## Service\n\n$servicesSection",
+            "## 函数\n\n$functionsSection",
         ).joinToString(separator = "\n\n", postfix = "\n")
         return LowcodeGeneratedFile(
             packageName = layout.featurePackage,

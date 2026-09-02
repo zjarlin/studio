@@ -14,6 +14,7 @@ import {
 
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
 import { DataTable } from '@/components/composed/data-table/data-table'
+import { Disclosure } from '@/components/composed/disclosure/disclosure'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { SelectField } from '@/components/composed/select-field/select-field'
 
@@ -46,14 +47,13 @@ export function QueryEditor({ editable, fields, queries, onChange }: Readonly<{
       {queries.map((query, queryIndex) => (
         <section className="query-definition" key={query.id ?? `${query.queryCode}:${queryIndex}`}>
           <DataTable ariaLabel="查询定义" columns={[{ key: 'queryCode', header: '代码', cell: (_, row) => <Input aria-label="查询代码" disabled={!editable} onChange={(event) => updateQuery(row.__index, { queryCode: event.target.value })} required value={row.queryCode} /> }, { key: 'label', header: '名称', cell: (_, row) => <Input aria-label="查询名称" disabled={!editable} onChange={(event) => updateQuery(row.__index, { label: event.target.value })} required value={row.label} /> }, { key: 'logic', header: '组合逻辑', cell: (_, row) => <SelectField ariaLabel="查询组合逻辑" disabled={!editable} onChange={(value) => updateQuery(row.__index, { logic: value as QueryCommandLogic })} options={Object.values(QueryLogics).map((logic) => ({ value: logic, label: logic === QueryLogics.AND ? '全部满足' : '任一匹配' }))} value={row.logic ?? QueryLogics.AND} /> }, { key: 'items', header: '条件', cell: (_, row) => <span>{row.items?.length ?? 0} 个条件</span> }, { key: 'id', header: '操作', cell: () => editable ? <CatalogIconAction elementKey="studio.library.query.delete" onClick={() => onChange(normalizeQueries(queries.filter((_, index) => index !== queryIndex)))} variant="destructive" /> : null }]} data={[{ ...query, __index: queryIndex }]} emptyText="尚未配置查询" getRowId={(row) => String(row.id ?? row.__index)} />
-          <details className="query-conditions" open>
-            <summary>查询条件</summary>
+          <Disclosure defaultOpen label="查询条件">
             <div className="resource-section-heading">
               <span>按字段、操作符和参数名生成查询参数。</span>
               {editable && <CatalogIconAction elementKey="studio.library.query.condition.create" onClick={() => updateQuery(queryIndex, { items: [...(query.items ?? []), createCondition(query.items?.length ?? 0, fieldCode)] })} />}
             </div>
             <DataTable ariaLabel={`${query.label} 查询条件`} columns={[{ key: 'fieldCode', header: '字段', cell: (_, condition) => <SelectField ariaLabel="查询字段" disabled={!editable} onChange={(value) => updateCondition(queryIndex, condition.__index, { fieldCode: value })} options={[...fields.map((field) => ({ value: field.fieldCode, label: `${field.label} (${field.fieldCode})` })), ...(!fields.some((field) => field.fieldCode === condition.fieldCode) ? [{ value: condition.fieldCode, label: condition.fieldCode || '未选择字段' }] : [])]} value={condition.fieldCode} /> }, { key: 'operator', header: '操作符', cell: (_, condition) => <SelectField ariaLabel="查询操作符" disabled={!editable} onChange={(value) => updateCondition(queryIndex, condition.__index, { operator: value as QueryConditionCommandOperator })} options={Object.values(QueryOperators).map((operator) => ({ value: operator, label: operator }))} value={condition.operator} /> }, { key: 'valueType', header: '值类型', cell: (_, condition) => <SelectField ariaLabel="查询值类型" disabled={!editable} onChange={(value) => updateCondition(queryIndex, condition.__index, { valueType: value as QueryConditionCommandValueType })} options={Object.values(QueryValueTypes).map((valueType) => ({ value: valueType, label: valueType }))} value={condition.valueType} /> }, { key: 'paramName', header: '参数名', cell: (_, condition) => <Input aria-label="查询参数名" disabled={!editable} onChange={(event) => updateCondition(queryIndex, condition.__index, { paramName: event.target.value || null })} value={condition.paramName ?? ''} /> }, { key: 'id', header: '操作', cell: (_, condition) => editable ? <CatalogIconAction elementKey="studio.library.query.condition.delete" onClick={() => updateQuery(queryIndex, { items: (query.items ?? []).filter((_, index) => index !== condition.__index) })} variant="destructive" /> : null }]} data={(query.items ?? []).map((condition, __index) => ({ ...condition, __index }))} emptyText="尚未配置查询条件" getRowId={(condition) => String(condition.id ?? condition.__index)} />
-          </details>
+          </Disclosure>
         </section>
       ))}
       {!queries.length && <div className="resource-empty">尚未配置查询</div>}

@@ -40,11 +40,21 @@ class LowcodeFeatureReadmeGeneratorTest {
             modelCodes = listOf(model.modelCode),
             contractCodes = listOf(contract.contractCode),
         )
+        val function = LowcodeStoredFunctionMeta(
+            functionCode = "recruitment.score",
+            name = "计算评分",
+            featurePackageName = feature.packageName,
+            contributorId = feature.contributorId,
+            dependencies = listOf("recruitment.normalize"),
+            parameterNames = listOf("value"),
+            body = "return input.value",
+        )
 
         val readme = LowcodeFeatureReadmeGenerator.generate(
             features = listOf(feature),
             models = listOf(model),
             contracts = listOf(contract),
+            functions = listOf(function),
         ).single()
 
         assertEquals("example.recruitment", readme.packageName)
@@ -60,6 +70,8 @@ class LowcodeFeatureReadmeGeneratorTest {
         assertTrue(readme.content.contains("| `siteJob` | 招聘职位 | `example.recruitment.generated.entity.SiteJob` |"))
         assertTrue(readme.content.contains("| 招聘职位 Service | `example.recruitment.generated.service.SiteJobService` |"))
         assertTrue(readme.content.contains("| 公开招聘 | `example.recruitment.generated.service.PublicJobService` |"))
+        assertTrue(readme.content.contains("## 函数\n"))
+        assertTrue(readme.content.contains("| `recruitment.score` | 计算评分 | recruitment.normalize |"))
         assertTrue(readme.content.endsWith("\n"))
     }
 
@@ -120,6 +132,42 @@ class LowcodeFeatureReadmeGeneratorTest {
 
         assertTrue(readme.content.contains("## Service\n\n无。"))
         assertFalse(readme.content.contains("ExistingNewsService"))
+    }
+
+    @Test
+    fun `仅存储函数实现的契约不列出需要手写实现的 Service`() {
+        val contributorId = "example.example"
+        val contract = LsiLowcodeContract(
+            contractCode = "pricing",
+            name = "报价服务",
+            packageName = "example.pricing",
+            className = "PricingService",
+            path = "/pricing",
+            contributorId = contributorId,
+            operations = listOf(
+                LsiLowcodeCustomOperation(
+                    operationCode = "quote",
+                    name = "报价",
+                    path = "/pricing/quote",
+                    storedFunctionCode = "pricing.quote",
+                ),
+            ),
+        )
+        val feature = LsiLowcodeFeature(
+            featureCode = "pricing",
+            name = "报价",
+            packageName = "example.pricing",
+            contributorId = contributorId,
+            contractCodes = listOf(contract.contractCode),
+        )
+
+        val readme = LowcodeFeatureReadmeGenerator.generate(
+            features = listOf(feature),
+            models = emptyList(),
+            contracts = listOf(contract),
+        ).single()
+
+        assertTrue(readme.content.contains("## Service\n\n无。"))
     }
 
     @Test

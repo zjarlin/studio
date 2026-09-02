@@ -17,6 +17,7 @@ import {
   removeLibraryFeature,
 } from './commands'
 import { ConstantWorkspace } from './constant-workspace'
+import { ContractWorkspace } from './contract-workspace'
 import { ConventionWorkspace } from './convention-workspace'
 import { DictionaryWorkspace } from './dictionary-workspace'
 import { FunctionWorkspace } from './function-workspace'
@@ -103,6 +104,7 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
                 <TabsTrigger disabled={!selected} value="constants">常量</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="dictionaries">字典</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="functions">函数</TabsTrigger>
+                <TabsTrigger disabled={!selected} value="contracts">Service</TabsTrigger>
                 <TabsTrigger value="preview">预览</TabsTrigger>
               </TabsList>
               <TabsContent value="definition">
@@ -140,6 +142,9 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
               </TabsContent>
               <TabsContent value="functions">
                 {selected && <FunctionWorkspace editable={editable} feature={selected} />}
+              </TabsContent>
+              <TabsContent value="contracts">
+                {selected && <ContractWorkspace editable={editable} feature={selected} />}
               </TabsContent>
               <TabsContent value="preview">
                 <LibraryPreviewWorkspace libraryId={library.id} featureId={selected?.id} featureName={selected?.name} />

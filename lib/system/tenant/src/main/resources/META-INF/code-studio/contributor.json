@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "id": "system-tenant",
+  "migrationLocation": "classpath:db/studio/metadata/system-tenant",
+  "requires": [
+    "system-audit-model",
+    "system-user"
+  ]
+}

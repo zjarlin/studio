@@ -12,9 +12,9 @@ Create the PostgreSQL database `code_studio`, then run:
 WORKSPACE_DIR="$HOME/Desktop/code-studio-demo"
 APP_NAME="demo"
 
-export CODE_STUDIO_DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/code_studio"
-export CODE_STUDIO_DB_USERNAME="postgres"
-export CODE_STUDIO_DB_PASSWORD="postgres"
+export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/application"
+export DB_USERNAME="postgres"
+export DB_PASSWORD="postgres"
 export CODE_STUDIO_PORT="8080"
 
 mkdir -p "$WORKSPACE_DIR"
@@ -29,10 +29,16 @@ Open [API documentation](http://127.0.0.1:8080/studio/?mode=api-docs), select `H
 
 Creating an application also creates its companion `lib/<name>-lib` module. In `source` mode, initialization creates the complete reusable platform, starter, system, and object-storage set under `lib/infra/*`; later applications reuse those modules. In `published` mode, the same set is aligned by `site.addzero:platform-bom`. The initial default is `source`, and existing workspaces are never switched automatically.
 
+## Metadata Resources
+
+The Studio library workspace stores models, DTOs, dictionaries, constants, contracts, and composable Groovy functions. Dictionary items can optionally generate typed Kotlin enums. A function declares its parameters and dependencies; the compiler emits a runtime catalog, and generated HTTP operations can execute the stored function without a handwritten Service implementation. Application configuration selects database and object-storage providers such as PostgreSQL and MinIO, then persists environment-aware configuration entries for generated host files.
+
+System modules use the same canonical `src/main/lowcode-metadata/metadata.json` snapshots. CRUD, DTO, route, enum, function, and documentation sources are generated from those snapshots; authentication, storage adapters, and other integration-specific algorithms remain editable code where they need runtime services.
+
 ## Dev And Prod
 
 - Dev: edit `.code-studio/local.yaml`. `CODE_STUDIO_*` environment variables override it.
-- Prod: set `CODE_STUDIO_DB_JDBC_URL`, `CODE_STUDIO_DB_USERNAME`, `CODE_STUDIO_DB_PASSWORD`, and `CODE_STUDIO_PORT` in the deployment environment. Do not commit production credentials.
+- Prod: set `DB_JDBC_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `CODE_STUDIO_PORT` in the deployment environment. Do not commit production credentials.
 
 There is no separate dev/prod profile yet. Generated applications currently run the development host.
 
@@ -57,9 +63,9 @@ There is no separate dev/prod profile yet. Generated applications currently run 
 WORKSPACE_DIR="$HOME/Desktop/code-studio-demo"
 APP_NAME="demo"
 
-export CODE_STUDIO_DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/code_studio"
-export CODE_STUDIO_DB_USERNAME="postgres"
-export CODE_STUDIO_DB_PASSWORD="postgres"
+export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/application"
+export DB_USERNAME="postgres"
+export DB_PASSWORD="postgres"
 export CODE_STUDIO_PORT="8080"
 
 cd "$WORKSPACE_DIR"
@@ -68,7 +74,7 @@ npx --yes code-studio@latest doctor
 ./kotlin run -m "$APP_NAME"
 ```
 
-The development host reads `.code-studio/local.yaml`; its values can reference `CODE_STUDIO_DB_JDBC_URL`, `CODE_STUDIO_DB_USERNAME`, and `CODE_STUDIO_DB_PASSWORD`. Each contributor uses an isolated `code_studio_dev_<normalized_contributor_id>` schema.
+The development host reads `.code-studio/local.yaml`; its values can reference `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD`. Each contributor uses an isolated `code_studio_dev_<normalized_contributor_id>` schema.
 
 Each contributor manifest has one stable ID and an explicit dependency graph:
 

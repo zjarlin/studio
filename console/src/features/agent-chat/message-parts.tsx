@@ -2,6 +2,7 @@ import { BarChart3, Ban, Check, CircleX, Gauge, LoaderCircle, X } from 'lucide-r
 import type { AgentMessageView } from '@generated/openapi/models'
 import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { DataTable as ResourceDataTable, type DataColumn } from '@/components/composed/data-table/data-table'
+import { Disclosure } from '@/components/composed/disclosure/disclosure'
 
 import { partValue } from './stream-state'
 
@@ -26,9 +27,9 @@ function MessagePart({ part, onFunctionOutput }: Readonly<{
   if (type === 'data-table') return <AgentResultTable data={data} />
   if (type === 'data-chart') return <DataChart data={data} />
   if (type === 'data-report') return <DataReport data={data} />
-  if (type === 'data-metadata' || type === 'data-configuration' || type === 'data-metadata-patch') return <details className="agent-structured-result" open><summary>{type === 'data-metadata-patch' ? '表格 Patch' : '元数据结果'}</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
+  if (type === 'data-metadata' || type === 'data-configuration' || type === 'data-metadata-patch') return <Disclosure defaultOpen label={type === 'data-metadata-patch' ? '表格 Patch' : '元数据结果'}><pre>{JSON.stringify(data, null, 2)}</pre></Disclosure>
   if (type === 'step-start') return null
-  return <details className="agent-unknown-part"><summary>{type || '未知消息'}</summary><pre>{JSON.stringify(value, null, 2)}</pre></details>
+  return <Disclosure label={type || '未知消息'}><pre>{JSON.stringify(value, null, 2)}</pre></Disclosure>
 }
 
 function FunctionCall({ data, onOutput }: Readonly<{ data: Record<string, any>; onOutput?: (callId: string, output: unknown) => void }>) {

@@ -4,6 +4,7 @@ import type { DictionaryCommand, DictionaryItemCommand, DictionaryView, LibraryF
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dialog'
 import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
@@ -60,7 +61,7 @@ export function DictionaryWorkspace({ editable, feature }: Readonly<{ editable: 
             {!visible.length && <p className="feature-index-empty">当前功能暂无字典</p>}
           </nav>
           {(selected || creating) ? (
-            <DictionaryEditor editable={editable} error={save.error ?? remove.error} models={models.data ?? []} initial={selected} key={selected?.id ?? (creating ? 'new' : 'empty')} onCancel={() => setCreating(false)} onDelete={selected ? () => { if (window.confirm(`确认删除 ${selected.name}？`)) remove.mutate(selected.id) } : undefined} onSave={(command) => save.mutate(command)} pending={save.isPending || remove.isPending} />
+            <DictionaryEditor editable={editable} error={save.error ?? remove.error} models={models.data ?? []} initial={selected} key={selected?.id ?? (creating ? 'new' : 'empty')} onCancel={() => setCreating(false)} onDelete={selected ? () => remove.mutate(selected.id) : undefined} onSave={(command) => save.mutate(command)} pending={save.isPending || remove.isPending} />
           ) : <div className="empty-state">新建字典后维护字典项</div>}
         </div>
       </QueryState>
@@ -114,7 +115,7 @@ function DictionaryEditor({ editable, error, initial, models, onCancel, onDelete
       <div className="constant-items-heading"><strong>字典项</strong>{editable && <CatalogAction elementKey="studio.library.dictionary.item.create" onClick={() => setDraft({ ...draft, items: [...(draft.items ?? []), createDictionaryItem((draft.items ?? []).length)] })} />}</div>
       <DataTable ariaLabel="字典项" columns={[{ key: 'value', header: '值', cell: (_, item) => <Input aria-label="字典值" disabled={!editable} onChange={(event) => updateItem(item.__index, { value: event.target.value })} required value={item.value} /> }, { key: 'label', header: '标签', cell: (_, item) => <Input aria-label="字典标签" disabled={!editable} onChange={(event) => updateItem(item.__index, { label: event.target.value })} required value={item.label} /> }, { key: 'enumName', header: '枚举常量', cell: (_, item) => <Input aria-label="枚举常量名" disabled={!editable || !draft.generateEnum} onChange={(event) => updateItem(item.__index, { enumName: event.target.value || null })} value={item.enumName ?? ''} /> }, { key: 'id', header: '操作', cell: (_, item) => editable ? <CatalogIconAction elementKey="studio.library.dictionary.item.delete" onClick={() => setDraft({ ...draft, items: (draft.items ?? []).filter((_, index) => index !== item.__index) })} variant="destructive" /> : null }]} data={(draft.items ?? []).map((item, __index) => ({ ...item, __index }))} emptyText="没有字典项" getRowId={(item) => String(item.id ?? item.__index)} />
       <FieldError>{error?.message}</FieldError>
-      {editable && <footer className="metadata-form-actions">{!initial && <CatalogAction elementKey="studio.library.dictionary.cancel" onClick={onCancel} variant="ghost" />}{onDelete && <CatalogAction disabled={pending} elementKey="studio.library.dictionary.delete" onClick={onDelete} variant="destructive" />}<CatalogAction disabled={pending || !draft.dictionaryCode.trim() || !draft.name.trim()} elementKey="studio.library.dictionary.save" type="submit" variant="primary" /></footer>}
+      {editable && <footer className="metadata-form-actions">{!initial && <CatalogAction elementKey="studio.library.dictionary.cancel" onClick={onCancel} variant="ghost" />}{onDelete && <ConfirmDialog description={`此操作会删除字典「${draft.name}」及其字典项。`} onConfirm={onDelete} title="删除字典"><CatalogAction disabled={pending} elementKey="studio.library.dictionary.delete" variant="destructive" /></ConfirmDialog>}<CatalogAction disabled={pending || !draft.dictionaryCode.trim() || !draft.name.trim()} elementKey="studio.library.dictionary.save" type="submit" variant="primary" /></footer>}
     </form>
   )
 }

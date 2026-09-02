@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "id": "system-message",
+  "migrationLocation": "classpath:db/studio/metadata/system-message",
+  "requires": [
+    "system-audit-model",
+    "system-foundation",
+    "system-user"
+  ]
+}

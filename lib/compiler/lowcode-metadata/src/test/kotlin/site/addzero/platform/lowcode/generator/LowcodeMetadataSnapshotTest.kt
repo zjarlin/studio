@@ -73,6 +73,11 @@ class LowcodeMetadataSnapshotTest {
                 feature("foundation", "example.foundation", "example.foundation"),
                 feature("unrelated", "example.unrelated", "example.unrelated"),
             ),
+            functions = listOf(
+                function("application.entry", listOf("foundation.normalize"), feature("application", "example.application", "example.application")),
+                function("foundation.normalize", emptyList(), feature("foundation", "example.foundation", "example.foundation")),
+                function("unrelated.dead", emptyList(), feature("unrelated", "example.unrelated", "example.unrelated")),
+            ),
         )
 
         val restricted = metadata.restrictToContributors(
@@ -84,6 +89,10 @@ class LowcodeMetadataSnapshotTest {
             restricted.features.map(LsiLowcodeFeature::contributorId).toSet(),
         )
         assertEquals(listOf("application"), restricted.conventionFiles.map(LsiConventionFile::fileCode))
+        assertEquals(
+            setOf("application.entry", "foundation.normalize"),
+            restricted.functions.map(LowcodeStoredFunctionMeta::functionCode).toSet(),
+        )
     }
 
     @Test

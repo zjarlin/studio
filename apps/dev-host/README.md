@@ -8,7 +8,7 @@
   --module lib/example-library
 ```
 
-数据库连接优先读取 `CODE_STUDIO_DB_JDBC_URL`、`CODE_STUDIO_DB_USERNAME`、`CODE_STUDIO_DB_PASSWORD`，否则读取 `<workspace>/.code-studio/local.yaml` 的 `database.url/username/password`。端口通过 `CODE_STUDIO_PORT` 或 `server.port` 设置，默认为 `8080`。
+数据库连接优先读取 `DB_JDBC_URL`、`DB_USERNAME`、`DB_PASSWORD`，否则读取 `<workspace>/.code-studio/local.yaml` 的 `database.url/username/password`。端口通过 `CODE_STUDIO_PORT` 或 `server.port` 设置，默认为 `8080`。
 
 工作区必须提供版本化的 `<workspace>/.code-studio/target-profile.json`。开发宿主使用与构建期相同的严格解码器加载该文件，并将宿主符号映射传给预览和下载编译器；缺失、未知字段或非法符号会直接阻止启动。
 

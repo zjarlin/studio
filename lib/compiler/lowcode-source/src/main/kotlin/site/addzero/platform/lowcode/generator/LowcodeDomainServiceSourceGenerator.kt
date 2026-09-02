@@ -18,7 +18,9 @@ object LowcodeDomainServiceSourceGenerator {
                 }
             }
         val serviceContract = contract.copy(
-            operations = contract.operations.filter(LsiLowcodeCustomOperation::generatesService),
+            operations = contract.operations.filter { operation ->
+                operation.generatesService && operation.storedFunctionCode == null
+            },
         )
         val controllerContract = contract.copy(
             operations = contract.operations.filter(LsiLowcodeCustomOperation::isGenerated),
@@ -81,7 +83,12 @@ object LowcodeDomainServiceSourceGenerator {
     ): LowcodeGeneratedFile {
         val packageName = contract.controllerGeneratedPackage()
         val controllerName = contract.controllerClassName()
-        val operations = generatedContract.operations.sortedBy(LsiLowcodeCustomOperation::operationCode)
+        val operations = generatedContract.operations
+            .filter { operation -> operation.storedFunctionCode == null }
+            .sortedBy(LsiLowcodeCustomOperation::operationCode)
+        val storedFunctionOperations = generatedContract.operations
+            .filter { operation -> operation.storedFunctionCode != null }
+            .sortedBy(LsiLowcodeCustomOperation::operationCode)
         val validatesRequestDtos = operations.any { operation ->
             operation.requestBody?.schema?.validationSchemaName(generatedContract) != null
         }
@@ -97,6 +104,10 @@ object LowcodeDomainServiceSourceGenerator {
         }
         if (operations.isNotEmpty()) {
             imports += "${generatedContract.generatedPackage()}.${generatedContract.className}"
+        }
+        if (storedFunctionOperations.isNotEmpty()) {
+            imports += "${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.StoredFunctionExecutor"
+            imports += "${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.installStoredFunctionOperations"
         }
         val httpOperations = operations.filter { operation -> operation.transport == LowcodeOperationTransport.HTTP }
         httpOperations
@@ -176,31 +187,36 @@ object LowcodeDomainServiceSourceGenerator {
         val methodsSource = operations.joinToString("\n\n") { operation ->
             operation.controllerRouteMethod(generatedContract, dtoCatalog)
         }
-        val constructorSource = if (operations.isEmpty()) {
-            """
-                |class $controllerName(
-                |    private val contractResolver: LowcodeContractResolver,
-                |) : Controller, LowcodeContractProvider {
-            """.trimMargin()
-        } else {
-            val validatorParameter = if (validatesRequestDtos) {
-                "    private val validator: LowcodeRuntimeValidator,\n"
-            } else {
-                ""
+        val constructorParameters = buildString {
+            if (operations.isNotEmpty()) {
+                append("    private val service: ${generatedContract.className},\n")
             }
-            """
-                |class $controllerName(
-                |    private val service: ${generatedContract.className},
-                |    private val contractResolver: LowcodeContractResolver,
-                |$validatorParameter) : Controller, LowcodeContractProvider {
-            """.trimMargin()
+            append("    private val contractResolver: LowcodeContractResolver,\n")
+            if (storedFunctionOperations.isNotEmpty()) {
+                append("    private val executor: StoredFunctionExecutor,\n")
+            }
+            if (validatesRequestDtos) {
+                append("    private val validator: LowcodeRuntimeValidator,\n")
+            }
         }
-        val installSource = if (operations.isEmpty()) {
+        val constructorSource = """
+            |class $controllerName(
+            |$constructorParameters) : Controller, LowcodeContractProvider {
+        """.trimMargin()
+        val installStatements = buildList {
+            if (storedFunctionOperations.isNotEmpty()) {
+                add("    installStoredFunctionOperations(contract, executor)")
+            }
+            if (operations.isNotEmpty()) {
+                add(registrationsSource)
+            }
+        }
+        val installSource = if (installStatements.isEmpty()) {
             ""
         } else {
             """
                 |override fun Route.installEndpoints() {
-                |$registrationsSource
+|${installStatements.joinToString("\n")}
                 |}
             """.trimMargin()
         }

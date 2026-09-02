@@ -1,0 +1,14 @@
+[
+  {
+    "routeKey": "studio.observability",
+    "path": "/console/studio/observability",
+    "parentKey": "studio",
+    "kind": "ROUTE",
+    "name": "监控",
+    "description": "查看服务健康状态与 Prometheus 指标",
+    "icon": "activity",
+    "order": 30,
+    "permissions": [],
+    "enabled": true
+  }
+]

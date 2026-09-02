@@ -1,0 +1,67 @@
+package site.addzero.biz.system.user
+
+
+import site.addzero.biz.system.user.generated.entity.*
+import tools.jackson.module.kotlin.jacksonObjectMapper
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+import site.addzero.platform.core.ValidationException
+import site.addzero.platform.web.platformObjectMapper
+
+class MenuTreeTest {
+    @Test
+    fun `builds menu tree and serializes recursive children`() {
+        val root = menu(1, "系统管理")
+        val user = menu(2, "用户管理", 1)
+        val userQuery = menu(3, "用户查询", 2)
+        val role = menu(4, "角色管理", 1)
+
+        val tree = buildMenuTree(listOf(role, userQuery, root, user), "用户查询")
+
+        assertEquals(listOf(1L), tree.map(SystemMenu::id))
+        assertEquals(listOf(2L), tree.single().children.map(SystemMenu::id))
+        assertEquals(listOf(3L), tree.single().children.single().children.map(SystemMenu::id))
+        val mapper = platformObjectMapper()
+        val json = mapper.readTree(mapper.writeValueAsString(tree))
+        assertEquals(2L, json[0]["children"][0]["id"].asLong())
+    }
+
+    @Test
+    fun `simple menu ids exclude descendants of disabled ancestors`() {
+        val menus = listOf(
+            menu(1, "启用根节点", status = 1),
+            menu(2, "启用子节点", parentId = 1, status = 1),
+            menu(3, "禁用根节点", status = 0),
+            menu(4, "表面启用子节点", parentId = 3, status = 1),
+        )
+
+        assertEquals(listOf(1L, 2L), enabledMenuIds(menus))
+    }
+
+    @Test
+    fun `builds breadcrumb and rejects missing menu`() {
+        val menus = listOf(menu(1, "系统管理"), menu(2, "用户管理", 1))
+
+        assertEquals(listOf(1L, 2L), buildMenuBreadcrumb(menus, 2).map(SystemMenu::id))
+        assertThrows(ValidationException::class.java) {
+            buildMenuBreadcrumb(menus, 99)
+        }
+        assertFalse(buildMenuTree(menus).single().children.isEmpty())
+    }
+}
+
+private fun menu(
+    id: Long,
+    name: String,
+    parentId: Long? = null,
+    status: Int = 1,
+): SystemMenu = SystemMenu {
+    this.id = id
+    this.name = name
+    type = 2
+    sort = id.toInt()
+    this.status = status
+    parent = parentId?.let { value -> SystemMenu { this.id = value } }
+}

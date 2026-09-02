@@ -11,6 +11,7 @@ enum class LowcodeGeneratedResourceKind(
     ENUMS("enums"),
     CONSTANTS("constants"),
     FUNCTIONS("function"),
+    DICTIONARIES("dictionaries"),
 }
 
 /** 首次创建后由业务代码维护的源码类型。 */

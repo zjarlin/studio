@@ -19,6 +19,7 @@ import site.addzero.platform.lowcode.generator.LsiLowcodeDtoDefinition
 import site.addzero.platform.lowcode.generator.LsiLowcodeFeature
 import site.addzero.studio.runtime.GenerationTargetProfile
 import site.addzero.studio.contract.ApplicationPreview
+import site.addzero.studio.contract.ContractPreview
 import site.addzero.studio.contract.PreviewFile
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
@@ -85,6 +86,16 @@ internal class MetadataPreviewService(
             val files = LowcodeDtoSourceGenerator.generateDefinitions(listOf(definition), metadata.models) +
                 LowcodeDtoSourceGenerator.generateDefinitionValidations(listOf(definition), metadata.models)
             DtoMetadataPreview(id, dtoCode, files.toPreviewFiles())
+        }
+    }
+
+    suspend fun contract(id: Long): ContractPreview {
+        val contractCode = store.read { contractDetail(id).requiredText("contractCode") }
+        return store.compile { metadata ->
+            val contract = metadata.contracts.singleOrNull { candidate -> candidate.contractCode == contractCode }
+                ?: badRequest("契约已停用，不能生成预览: $contractCode")
+            val files = LowcodeSourceCompiler.generate(contract, metadata.models, metadata.dtoDefinitions)
+            ContractPreview(id, contractCode, files.map { file -> PreviewFile(file.relativePath, file.content) })
         }
     }
 

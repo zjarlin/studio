@@ -1,5 +1,6 @@
 import {
   deleteApplications,
+  downloadApplication,
   getApplicationInfrastructureCatalog,
   listApplications,
   previewApplication,
@@ -32,6 +33,10 @@ export async function fetchApplicationInfrastructureCatalog(): Promise<Array<Non
 
 export async function fetchApplicationPreview(id: number): Promise<NonNullable<ApplicationPreview>> {
   return requirePresent(requireApiData(await previewApplication({ id }), '应用预览响应缺少 data'), '应用预览响应缺少 data')
+}
+
+export async function downloadApplicationArchive(id: number): Promise<Blob> {
+  return downloadApplication({ id })
 }
 
 function isPresent<T>(value: T | null): value is NonNullable<T> {

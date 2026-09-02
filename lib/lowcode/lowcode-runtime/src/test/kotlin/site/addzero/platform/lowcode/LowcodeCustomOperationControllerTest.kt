@@ -160,6 +160,56 @@ class LowcodeCustomOperationControllerTest {
     }
 
     @Test
+    fun `executes a stored function operation with request parameters`() = testApplication {
+        val operation = LsiLowcodeCustomOperation(
+            operationCode = "echo",
+            name = "函数回显",
+            path = "/custom/echo",
+            method = LowcodeHttpMethod.GET,
+            authenticated = false,
+            parameters = listOf(
+                site.addzero.platform.lowcode.generator.LsiLowcodeApiParameter(
+                    name = "name",
+                    location = site.addzero.platform.lowcode.generator.LowcodeApiParameterLocation.QUERY,
+                    schema = site.addzero.platform.lowcode.generator.LsiLowcodeApiSchema(type = "string"),
+                ),
+                site.addzero.platform.lowcode.generator.LsiLowcodeApiParameter(
+                    name = "count",
+                    location = site.addzero.platform.lowcode.generator.LowcodeApiParameterLocation.QUERY,
+                    schema = site.addzero.platform.lowcode.generator.LsiLowcodeApiSchema(type = "integer"),
+                ),
+            ),
+            storedFunctionCode = "demo.echo",
+        )
+        val contract = LowcodeRestContract(
+            modelName = "Demo",
+            schemaName = "site_addzero_demo_Demo",
+            path = "/demo",
+            enabledOperations = emptySet(),
+            properties = emptyList(),
+            customOperations = listOf(operation),
+        )
+        val executor = object : StoredFunctionExecutor {
+            override fun invoke(functionCode: String, arguments: Map<String, Any?>): Any? =
+                mapOf("function" to functionCode, "name" to arguments["name"], "count" to arguments["count"])
+        }
+        application {
+            configurePlatformWeb()
+            routing {
+                installStoredFunctionOperations(contract, executor)
+            }
+        }
+
+        val response = client.get("/custom/echo?name=studio&count=3")
+        val body = jacksonObjectMapper().readTree(response.bodyAsText())
+
+        assertEquals(200, response.status.value)
+        assertEquals("demo.echo", body["data"]["function"].asString())
+        assertEquals("studio", body["data"]["name"].asString())
+        assertEquals(3, body["data"]["count"].asInt())
+    }
+
+    @Test
     fun `does not install existing REST documentation operation`() = testApplication {
         val operation = LsiLowcodeCustomOperation(
             operationCode = "existingPing",

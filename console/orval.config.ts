@@ -32,6 +32,18 @@ export default defineConfig({
               name: 'requestBlob',
             },
           },
+          downloadApplication: {
+            mutator: {
+              path: './src/lib/http.ts',
+              name: 'requestBlob',
+            },
+          },
+          downloadContract: {
+            mutator: {
+              path: './src/lib/http.ts',
+              name: 'requestBlob',
+            },
+          },
           fillSpreadsheetTemplate: {
             mutator: {
               path: './src/lib/http.ts',

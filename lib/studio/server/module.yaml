@@ -10,11 +10,16 @@ plugins:
     enabled: true
 
 dependencies:
+  - //studio/lib/compiler/ddl
   - //studio/lib/web/web-runtime: exported
   - //studio/lib/metadata/metadata-core: exported
   - //studio/lib/studio/studio-runtime: exported
   - $libs.flyway.core
   - $libs.flyway.postgresql: runtime-only
+  - $libs.hikari
+  - $libs.ddlgenerator.jdbc.adaptor
+  - $libs.ddlgenerator.dialect.postgresql: runtime-only
+  - $libs.tool.jdbc
   - $libs.ktor.server.core
   - $libs.kotlinx.coroutines.core
   - $libs.postgresql: runtime-only

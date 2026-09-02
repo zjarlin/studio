@@ -22,6 +22,24 @@ class LowcodeMetadataJsonTest {
     }
 
     @Test
+    fun `reads stored function binding from operation metadata`() {
+        val operation = LowcodeMetadataJson.readOperations(
+            """[{"operationCode":"echo","name":"回显","path":"/items/echo","storedFunctionCode":"items.echo"}]""",
+        ).single()
+
+        assertEquals("items.echo", operation.storedFunctionCode)
+    }
+
+    @Test
+    fun `reads agent exposure values written by the console`() {
+        val exposure = LowcodeMetadataJson.readAgentExposure(
+            """{"operations":{"find":"AUTO"}}""",
+        )
+
+        assertEquals(LsiAgentConfirmation.AUTO, exposure.operations.getValue("find").confirmation)
+    }
+
+    @Test
     fun `rejects call context declared as an operation parameter`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
             LowcodeMetadataJson.readOperations(

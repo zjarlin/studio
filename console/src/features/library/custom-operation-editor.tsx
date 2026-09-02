@@ -9,6 +9,7 @@ import type {
   CustomOperationCommandImplementation,
   CustomOperationCommandMethod,
   CustomOperationCommandTransport,
+  FunctionDefinitionView,
   RouteCommand,
 } from '@generated/openapi/models'
 import {
@@ -19,6 +20,7 @@ import {
 } from '@generated/openapi/models'
 
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { Disclosure } from '@/components/composed/disclosure/disclosure'
 import { CheckboxField } from '@/components/composed/checkbox-field/checkbox-field'
 import { SelectField } from '@/components/composed/select-field/select-field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
@@ -35,12 +37,13 @@ const TRANSPORT_VALUES = Object.values(Transports) as CustomOperationCommandTran
 const IMPLEMENTATION_VALUES = Object.values(Implementations) as CustomOperationCommandImplementation[]
 const LOCATION_VALUES = Object.values(ParameterLocations) as ApiParameterCommandLocation[]
 
-export function CustomOperationEditor({ editable, operations, agentExposure, onChange, basePath }: Readonly<{
+export function CustomOperationEditor({ editable, operations, agentExposure, onChange, basePath, functions = [] }: Readonly<{
   editable: boolean
   operations: CustomOperationCommand[]
   agentExposure: AgentExposureCommandOperations
   onChange: (operations: CustomOperationCommand[], agentExposure: AgentExposureCommandOperations) => void
   basePath: string
+  functions?: Array<NonNullable<FunctionDefinitionView>>
 }>) {
   const add = () => onChange([...operations, createOperation(operations.length, basePath)], agentExposure)
   const update = (index: number, changes: Partial<Operation>, exposure = agentExposure) => {
@@ -65,19 +68,20 @@ export function CustomOperationEditor({ editable, operations, agentExposure, onC
   return (
     <section className="custom-operation-editor">
       <header className="resource-section-heading"><div><strong>自定义操作</strong><span>{operations.length} 个</span></div>{editable && <CatalogIconAction elementKey="studio.library.model.operation.create" onClick={add} />}</header>
-      {operations.map((operation, index) => <OperationEditor agentExposure={agentExposure} editable={editable} index={index} key={`${operation.operationCode}:${index}`} onChange={(changes, nextExposure) => update(index, changes, nextExposure)} onDelete={() => remove(index)} operation={operation} />)}
+      {operations.map((operation, index) => <OperationEditor agentExposure={agentExposure} editable={editable} functions={functions} index={index} key={`${operation.operationCode}:${index}`} onChange={(changes, nextExposure) => update(index, changes, nextExposure)} onDelete={() => remove(index)} operation={operation} />)}
       {!operations.length && <p className="feature-index-empty">未配置自定义操作</p>}
     </section>
   )
 }
 
-function OperationEditor({ editable, index, operation, agentExposure, onChange, onDelete }: Readonly<{
+function OperationEditor({ editable, index, operation, agentExposure, onChange, onDelete, functions }: Readonly<{
   editable: boolean
   index: number
   operation: Operation
   agentExposure: AgentExposureCommandOperations
   onChange: (changes: Partial<Operation>, agentExposure: AgentExposureCommandOperations) => void
   onDelete: () => void
+  functions: Array<NonNullable<FunctionDefinitionView>>
 }>) {
   const patchParameter = (parameterIndex: number, changes: Partial<Parameter>) => onChange({ parameters: (operation.parameters ?? []).map((item, itemIndex) => itemIndex === parameterIndex ? { ...item, ...changes } : item) }, agentExposure)
   const removeParameter = (parameterIndex: number) => onChange({ parameters: (operation.parameters ?? []).filter((_, itemIndex) => itemIndex !== parameterIndex) }, agentExposure)
@@ -94,6 +98,7 @@ function OperationEditor({ editable, index, operation, agentExposure, onChange, 
         requestBody: transport === Transports.HTTP ? operation.requestBody : null,
         responseBody: operation.responseBody ? { ...operation.responseBody, contentType: transport === Transports.SSE ? 'text/event-stream' : 'application/json' } : operation.responseBody,
         responseEnvelope: transport === Transports.HTTP ? operation.responseEnvelope : false,
+        storedFunctionCode: transport === Transports.HTTP ? operation.storedFunctionCode : null,
       }, nextExposure)
       return
     }
@@ -106,6 +111,7 @@ function OperationEditor({ editable, index, operation, agentExposure, onChange, 
           transport: Transports.HTTP,
           method: operation.method,
           responseEnvelope: true,
+          storedFunctionCode: null,
         } : {}),
       }, nextExposure)
       return
@@ -122,9 +128,8 @@ function OperationEditor({ editable, index, operation, agentExposure, onChange, 
   }
 
   return (
-    <details className="custom-operation-item" open>
-      <summary><span>{index + 1}. {operation.name || '未命名操作'}</span><small>{operation.transport} · {operation.method} · {operation.path || '/'}</small>{editable && <CatalogIconAction elementKey="studio.library.model.operation.delete" onClick={(event) => { event.preventDefault(); onDelete() }} variant="destructive" />}</summary>
-      <div className="custom-operation-fields">
+    <section className="custom-operation-item">
+      <div className="custom-operation-heading"><Disclosure defaultOpen label={<><span>{index + 1}. {operation.name || '未命名操作'}</span><small>{operation.transport} · {operation.method} · {operation.path || '/'}</small></>}><div className="custom-operation-fields">
         <div className="metadata-form-grid">
           <label>操作名称<Input disabled={!editable} onChange={(event) => change({ name: event.target.value })} required value={operation.name} /></label>
           <label>内部标识<Input disabled={!editable} onChange={(event) => change({ operationCode: event.target.value })} required value={operation.operationCode} /></label>
@@ -133,6 +138,7 @@ function OperationEditor({ editable, index, operation, agentExposure, onChange, 
           <label>传输类型<SelectField ariaLabel="传输类型" disabled={!editable} onChange={(value) => change({ transport: value as CustomOperationCommandTransport })} options={TRANSPORT_VALUES.map((value) => ({ value, label: value }))} value={operation.transport ?? Transports.HTTP} /></label>
           <label>实现来源<SelectField ariaLabel="实现来源" disabled={!editable} onChange={(value) => change({ implementation: value as CustomOperationCommandImplementation })} options={IMPLEMENTATION_VALUES.map((value) => ({ value, label: value }))} value={operation.implementation ?? Implementations.GENERATED} /></label>
           <label className="field-advanced-wide">说明<Input disabled={!editable} onChange={(event) => change({ description: event.target.value || null })} value={operation.description ?? ''} /></label>
+          <label className="field-advanced-wide">Studio 函数<SelectField ariaLabel="Studio 函数" disabled={!editable || operation.implementation !== Implementations.GENERATED} onChange={(value) => change({ storedFunctionCode: value || null })} options={[{ value: '', label: '不绑定函数' }, ...functions.map((item) => ({ value: item.functionCode, label: `${item.functionCode} · ${item.name}` }))]} value={operation.storedFunctionCode ?? ''} /></label>
         </div>
         <CheckboxField checked={operation.authenticated ?? false} disabled={!editable} label="需要认证" onChange={(checked) => change({ authenticated: checked, callContext: checked ? operation.callContext : false })} />
         {operation.authenticated && <div className="metadata-form-grid"><label>权限标识<Input disabled={!editable} onChange={(event) => change({ permission: event.target.value || null })} value={operation.permission ?? ''} /></label><CheckboxField checked={operation.callContext ?? false} disabled={!editable} label="传递调用上下文" onChange={(checked) => change({ callContext: checked })} /></div>}
@@ -140,8 +146,8 @@ function OperationEditor({ editable, index, operation, agentExposure, onChange, 
         <BodyEditor body={operation.requestBody} editable={editable} label="请求体" onChange={(body) => setBody('requestBody', body)} />
         <BodyEditor body={operation.responseBody} editable={editable} label="响应体" onChange={(body) => setBody('responseBody', body)} />
         <div className="custom-operation-agent"><CheckboxField checked={Boolean(exposure)} disabled={!editable || !canExpose} label="暴露给 Agent" onChange={setExposure} />{exposure && <SelectField ariaLabel="自定义操作 Agent 确认策略" disabled={!editable} onChange={(value) => onChange({}, { ...agentExposure, [operation.operationCode]: value as 'AUTO' | 'REQUIRED' })} options={[{ value: 'AUTO', label: '自动执行' }, { value: 'REQUIRED', label: '执行前确认' }]} value={exposure} />}</div>
-      </div>
-    </details>
+      </div></Disclosure>{editable && <CatalogIconAction elementKey="studio.library.model.operation.delete" onClick={onDelete} variant="destructive" />}</div>
+    </section>
   )
 }
 

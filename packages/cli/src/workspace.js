@@ -106,8 +106,9 @@ export function renderGitignore(source) {
   return `${prefix}${missing.join("\n")}\n`;
 }
 
-export function renderLocalConfig() {
-  return `database:\n  url: \${CODE_STUDIO_DB_JDBC_URL}\n  username: \${CODE_STUDIO_DB_USERNAME}\n  password: \${CODE_STUDIO_DB_PASSWORD}\n`;
+export function renderLocalConfig({ url, username, password } = {}) {
+  const scalar = (value, environmentName) => JSON.stringify(value ?? `\${${environmentName}}`);
+  return `database:\n  url: ${scalar(url, "DB_JDBC_URL")}\n  username: ${scalar(username, "DB_USERNAME")}\n  password: ${scalar(password, "DB_PASSWORD")}\n`;
 }
 
 export function renderTargetProfile() {
@@ -415,6 +416,7 @@ export function readContributors(root, externalContributors = []) {
   const files = [];
   findContributorFiles(path.join(root, "apps"), files);
   findContributorFiles(path.join(root, "lib"), files);
+  findContributorFiles(path.join(root, "studio", "lib"), files);
   const contributors = files.sort().map((file) => {
     let value;
     try {

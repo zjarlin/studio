@@ -227,7 +227,7 @@ private fun clientPaths(): Map<String, ReferenceOr<PathItem>> = linkedMapOf(
         post = operation("fillSpreadsheetTemplate", "Spreadsheet Templates") {
             pathParameter("templateKey")
             jsonBody<SpreadsheetTemplateFillCommand>()
-            binaryResponse()
+            binaryResponse("Generated spreadsheet")
         },
     ),
 ) + metadataClientPaths()
@@ -329,10 +329,10 @@ internal inline fun <reified T : Any> Operation.Builder.jsonResponse() {
     }
 }
 
-internal fun Operation.Builder.binaryResponse() {
+internal fun Operation.Builder.binaryResponse(description: String = "Generated archive") {
     responses {
         HttpStatusCode.OK {
-            description = "Generated spreadsheet"
+            this.description = description
             ContentType.Application.OctetStream {
                 schema = BINARY_SCHEMA
             }

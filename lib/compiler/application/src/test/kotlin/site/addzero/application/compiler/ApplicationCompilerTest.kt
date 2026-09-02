@@ -125,7 +125,7 @@ class ApplicationCompilerTest {
         val systemUser = library(
             id = 1,
             code = "system-user",
-            dependency = "//studio/lib/biz/system-user",
+            dependency = "//studio/lib/system/user",
             scanPackage = "example.user",
             supportedIdentityModes = setOf(ApplicationIdentityMode.LOCAL),
         )
@@ -147,7 +147,7 @@ class ApplicationCompilerTest {
         val systemUser = library(
             id = 1,
             code = "system-user",
-            dependency = "//studio/lib/biz/system-user",
+            dependency = "//studio/lib/system/user",
             scanPackage = "example.user",
             supportedIdentityModes = setOf(ApplicationIdentityMode.LOCAL),
         )
@@ -855,7 +855,7 @@ class ApplicationCompilerTest {
 
         assertEquals(listOf("48080", "8080", "8081"), port.defaultValueSuggestions)
         assertEquals("HTTP 服务监听端口", port.description)
-        assertEquals("//studio/lib/biz/system-agent", systemAgent.spec.dependency)
+        assertEquals("//studio/lib/system/agent", systemAgent.spec.dependency)
         assertEquals("site.addzero.biz.system.agent", systemAgent.spec.scanPackage)
         assertEquals("/", apiPrefix.defaultValue)
         assertEquals(listOf("/", "/api", "/admin-api"), apiPrefix.defaultValueSuggestions)
@@ -967,23 +967,23 @@ private fun repositoryCatalog(): ApplicationCatalog = DefaultApplicationCatalog.
         library(
             2,
             "system-file",
-            "//studio/lib/biz/system-file",
+            "//studio/lib/system/file",
             "site.addzero.biz.system.file",
             dataScope = ApplicationDataScopeDescriptor(
                 dictionaryTypePrefixes = setOf("infra_file_"),
                 menuPathPrefixes = setOf("/infra/file"),
             ),
         ),
-        library(3, "system-foundation", "//studio/lib/biz/system-foundation", "site.addzero.biz.system"),
+        library(3, "system-foundation", "//studio/lib/system/foundation", "site.addzero.biz.system"),
         library(
             4,
             "system-user",
-            "//studio/lib/biz/system-user",
+            "//studio/lib/system/user",
             "site.addzero.biz.system.user",
             supportedIdentityModes = setOf(ApplicationIdentityMode.LOCAL),
         ),
         library(5, "offcial", "//studio/lib/biz/offcial", "site.addzero.biz.site"),
-        library(6, "system-agent", "//studio/lib/biz/system-agent", "site.addzero.biz.system.agent"),
+        library(6, "system-agent", "//studio/lib/system/agent", "site.addzero.biz.system.agent"),
     ),
 )
 

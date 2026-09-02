@@ -72,6 +72,9 @@ function parseOptions(args) {
       "studio-repo": { type: "string" },
       infra: { type: "string" },
       "platform-version": { type: "string" },
+      "database-url": { type: "string" },
+      "database-username": { type: "string" },
+      "database-password": { type: "string" },
       "skip-studio": { type: "boolean", default: false },
       "skip-submodule": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -81,7 +84,7 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  doctor\n  upgrade\n\nOptions:\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --skip-studio\n`;
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  doctor\n  upgrade\n\nOptions:\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
 }
 
 function gitRepositoryRoot(directory) {
@@ -148,6 +151,14 @@ async function initialize(positionals, values, context, version) {
   const root = path.resolve(context.cwd, targetArgument);
   const projectFile = path.join(root, "project.yaml");
   const projectExists = existsSync(projectFile);
+  const databaseOptions = [
+    values["database-url"],
+    values["database-username"],
+    values["database-password"],
+  ];
+  if (databaseOptions.some((value) => value !== undefined) && databaseOptions.some((value) => value === undefined)) {
+    throw new Error("--database-url, --database-username, and --database-password must be provided together");
+  }
 
   if (!projectExists && isDirectoryNonEmpty(root) && !values.yes) {
     throw new Error("target is not empty; pass --yes to initialize it");
@@ -162,7 +173,6 @@ async function initialize(positionals, values, context, version) {
     values["platform-version"],
     { defaultMode: "source" },
   ).config;
-
   const projectSource = projectExists ? await readFile(projectFile, "utf8") : "";
   const newWorkspaceModules = infrastructure.mode === "source"
     ? undefined
@@ -216,8 +226,17 @@ async function initialize(positionals, values, context, version) {
 
   await writeIfChanged(projectFile, renderedProject, values["dry-run"], context.output);
   await writeIfChanged(gitignoreFile, renderGitignore(gitignoreSource), values["dry-run"], context.output);
-  if (!existsSync(localFile)) {
-    await writeIfChanged(localFile, renderLocalConfig(), values["dry-run"], context.output);
+  if (!existsSync(localFile) || databaseOptions.some((value) => value !== undefined)) {
+    await writeIfChanged(
+      localFile,
+      renderLocalConfig({
+        url: values["database-url"],
+        username: values["database-username"],
+        password: values["database-password"],
+      }),
+      values["dry-run"],
+      context.output,
+    );
   }
   if (!existsSync(targetProfileFile)) {
     await writeIfChanged(targetProfileFile, renderTargetProfile(), values["dry-run"], context.output);
@@ -621,6 +640,11 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   }
 
   const command = positionals[0];
+  const hasDatabaseOption = [values["database-url"], values["database-username"], values["database-password"]]
+    .some((value) => value !== undefined);
+  if (hasDatabaseOption && command !== "init") {
+    throw new Error("--database-url, --database-username, and --database-password are only valid for init");
+  }
   if ((values.infra || values["platform-version"]) && !["init", "add"].includes(command)) {
     throw new Error("--infra and --platform-version are only valid for init and add app");
   }

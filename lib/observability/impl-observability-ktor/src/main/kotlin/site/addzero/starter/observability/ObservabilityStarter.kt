@@ -1,7 +1,9 @@
 package site.addzero.starter.observability
 
+import io.ktor.http.ContentType
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.micrometer.prometheusmetrics.PrometheusConfig
@@ -11,8 +13,8 @@ import org.koin.core.annotation.Configuration
 import org.koin.core.annotation.Module
 import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
-import site.addzero.starter.AppStarter
 import site.addzero.platform.web.respondRaw
+import site.addzero.starter.AppStarter
 
 @Module
 @Configuration
@@ -39,7 +41,8 @@ class ObservabilityStarter(
             }
             get("/actuator/prometheus") {
                 val response = prometheusRegistry.scrape()
-                call.respondRaw(response)
+                val contentType = ContentType.parse("text/plain; version=0.0.4; charset=utf-8")
+                call.respondText(text = response, contentType = contentType)
             }
         }
         target.monitor.subscribe(ApplicationStopped) {

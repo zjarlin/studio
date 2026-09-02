@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { FunctionDefinitionCommand, FunctionDefinitionView, LibraryFeatureView } from '@generated/openapi/models'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
+import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dialog'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
@@ -48,7 +49,7 @@ export function FunctionWorkspace({ editable, feature }: Readonly<{ editable: bo
             {(functions.data ?? []).map((item) => <Button aria-current={!creating && item.id === selected?.id ? 'page' : undefined} className="constant-index-item" key={item.id} onClick={() => { setCreating(false); setSelectedId(item.id) }} type="button"><strong>{item.name}</strong><span>{item.functionCode}</span></Button>)}
             {!functions.data?.length && <p className="feature-index-empty">当前功能暂无函数</p>}
           </nav>
-          {(selected || creating) ? <FunctionEditor editable={editable} error={save.error ?? remove.error} featureId={feature.id} initial={selected} key={selected?.id ?? (creating ? 'new' : 'empty')} onCancel={() => setCreating(false)} onDelete={selected ? () => { if (window.confirm(`确认删除 ${selected.name}？`)) remove.mutate(selected.id) } : undefined} onSave={(command) => save.mutate(command)} pending={save.isPending || remove.isPending} /> : <div className="empty-state">新建函数后定义参数、依赖和脚本</div>}
+          {(selected || creating) ? <FunctionEditor editable={editable} error={save.error ?? remove.error} featureId={feature.id} initial={selected} key={selected?.id ?? (creating ? 'new' : 'empty')} onCancel={() => setCreating(false)} onDelete={selected ? () => remove.mutate(selected.id) : undefined} onSave={(command) => save.mutate(command)} pending={save.isPending || remove.isPending} /> : <div className="empty-state">新建函数后定义参数、依赖和脚本</div>}
         </div>
       </QueryState>
     </section>
@@ -82,7 +83,7 @@ function FunctionEditor({ editable, error, featureId, initial, onCancel, onDelet
         <p className="form-hint">通过 input 读取参数；通过 functions.call('依赖函数', [参数: 值]) 组合已声明依赖。</p>
         <FieldError>{error?.message}</FieldError>
       </FieldGroup>
-      {editable && <footer className="metadata-form-actions">{!initial && <CatalogAction elementKey="studio.library.function.cancel" onClick={onCancel} variant="ghost" />}{onDelete && <CatalogAction disabled={pending} elementKey="studio.library.function.delete" onClick={onDelete} variant="destructive" />}<CatalogAction disabled={pending || !draft.functionCode.trim() || !draft.name.trim() || !draft.body.trim()} elementKey="studio.library.function.save" type="submit" variant="primary" /></footer>}
+      {editable && <footer className="metadata-form-actions">{!initial && <CatalogAction elementKey="studio.library.function.cancel" onClick={onCancel} variant="ghost" />}{onDelete && <ConfirmDialog description={`此操作会删除函数「${draft.name}」及其元数据。`} onConfirm={onDelete} title="删除函数"><CatalogAction disabled={pending} elementKey="studio.library.function.delete" variant="destructive" /></ConfirmDialog>}<CatalogAction disabled={pending || !draft.functionCode.trim() || !draft.name.trim() || !draft.body.trim()} elementKey="studio.library.function.save" type="submit" variant="primary" /></footer>}
     </form>
   )
 }

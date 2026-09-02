@@ -28,10 +28,10 @@ data class LowcodeMetadataDatabaseConfig(
     companion object {
         fun fromEnvironment(environment: Map<String, String>): LowcodeMetadataDatabaseConfig =
             LowcodeMetadataDatabaseConfig(
-                jdbcUrl = environment.required("CODE_STUDIO_DB_JDBC_URL"),
-                username = environment.required("CODE_STUDIO_DB_USERNAME"),
-                password = environment.required("CODE_STUDIO_DB_PASSWORD"),
-                schema = environment["CODE_STUDIO_SCHEMA"]?.trim()?.takeIf(String::isNotEmpty),
+                jdbcUrl = environment.required("DB_JDBC_URL"),
+                username = environment.required("DB_USERNAME"),
+                password = environment.required("DB_PASSWORD"),
+                schema = environment["DB_SCHEMA"]?.trim()?.takeIf(String::isNotEmpty),
             )
 
         private fun Map<String, String>.required(name: String): String =
@@ -183,6 +183,27 @@ data class LowcodeMetadata(
             KotlinConstantSourceGenerator.validate(group.toLsiConstantGroup())
         }
         val functionsByCode = functions.associateBy(LowcodeStoredFunctionMeta::functionCode)
+        fun validateStoredFunction(operation: LsiLowcodeCustomOperation, owner: String) {
+            val functionCode = operation.storedFunctionCode ?: return
+            require(functionCode in functionsByCode) {
+                "$owner 操作 ${operation.operationCode} 引用了不存在的函数: $functionCode"
+            }
+        }
+        models.forEach { model ->
+            model.routeConfig?.customOperations.orEmpty().forEach { operation ->
+                validateStoredFunction(operation, "模型 ${model.modelCode}")
+            }
+        }
+        routeBindings.forEach { binding ->
+            binding.route.customOperations.forEach { operation ->
+                validateStoredFunction(operation, "路由绑定 ${binding.routeCode}")
+            }
+        }
+        contracts.forEach { contract ->
+            contract.operations.forEach { operation ->
+                validateStoredFunction(operation, "契约 ${contract.contractCode}")
+            }
+        }
         functions.forEach { function ->
             require(function.name.isNotBlank()) { "函数 ${function.functionCode} 缺少名称" }
             require(LOWCODE_FUNCTION_CODE_PATTERN.matches(function.functionCode)) {

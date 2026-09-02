@@ -2,6 +2,12 @@ package site.addzero.platform.lowcode.generator
 
 import site.addzero.dto.compiler.LsiDtoType
 
+private val KOTLIN_KEYWORDS = setOf(
+    "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface",
+    "is", "null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias",
+    "typeof", "val", "var", "when", "while",
+)
+
 object LowcodeRouteSourceGenerator {
 
     /** 把独立业务契约渲染为 LSI 源码。 */
@@ -162,10 +168,20 @@ object LowcodeRouteSourceGenerator {
             appendLine("import io.ktor.server.application.ApplicationCall")
             appendLine("import io.ktor.server.sse.ServerSSESession")
             appendLine("import io.ktor.server.websocket.DefaultWebSocketServerSession")
-            appendLine(
-                "import ${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}." +
-                    "LowcodeCustomOperationHandler",
-            )
+            appendLine("import ${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.LowcodeCustomOperationHandler")
+            if (operation.storedFunctionCode != null) {
+                appendLine("import org.koin.core.annotation.Single")
+                appendLine("import ${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.StoredFunctionExecutor")
+                appendLine("import ${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.respondOperationPayload")
+                appendLine("import ${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.requiredLowcodeParameter")
+                appendLine("import ${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.lowcodeParameter")
+                appendLine("import ${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.requiredLowcodeParameters")
+                appendLine("import ${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.lowcodeParameters")
+                appendLine("import ${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.toLowcodeArgument")
+                appendLine("import site.addzero.platform.lowcode.generator.LowcodeApiParameterLocation")
+                appendLine("import io.ktor.server.request.receiveText")
+                appendLine("import ${generationTargetSymbol(GenerationTargetSymbols.WEB_RUNTIME_PACKAGE)}.platformObjectMapper")
+            }
             appendLine()
             appendLine("/**")
             appendLine(" * ${operation.name.escapeKDoc()}")
@@ -173,14 +189,26 @@ object LowcodeRouteSourceGenerator {
                 appendLine(" * ${line.escapeKDoc()}")
             }
             appendLine(" */")
-            appendLine("abstract class $contractName : LowcodeCustomOperationHandler {")
+            if (operation.storedFunctionCode == null) {
+                appendLine("abstract class $contractName : LowcodeCustomOperationHandler {")
+            } else {
+                appendLine("@Single")
+                appendLine("class $contractName(")
+                appendLine("    private val executor: StoredFunctionExecutor,")
+                appendLine("    private val objectMapper: tools.jackson.databind.ObjectMapper = platformObjectMapper(),")
+                appendLine(") : LowcodeCustomOperationHandler {")
+            }
             appendLine("    final override val operationKey: String = \"${qualifiedName.replace('.', '_').escapeKotlin()}#${operation.operationCode.escapeKotlin()}\"")
             appendLine()
-            appendLine("    final override suspend fun $handlerMethod($handlerArgument: $handlerType) {")
-            appendLine("        execute($handlerArgument)")
-            appendLine("    }")
-            appendLine()
-            appendLine("    abstract suspend fun execute($handlerArgument: $handlerType)")
+            if (operation.storedFunctionCode == null) {
+                appendLine("    final override suspend fun $handlerMethod($handlerArgument: $handlerType) {")
+                appendLine("        execute($handlerArgument)")
+                appendLine("    }")
+                appendLine()
+                appendLine("    abstract suspend fun execute($handlerArgument: $handlerType)")
+            } else {
+                appendLine(storedFunctionHandler(operation).prependIndent("    "))
+            }
             appendLine("}")
         }
         return LowcodeGeneratedSource(
@@ -188,6 +216,50 @@ object LowcodeRouteSourceGenerator {
             fileName = contractName,
             content = content,
         )
+    }
+
+    private fun storedFunctionHandler(
+        operation: LsiLowcodeCustomOperation,
+    ): String = buildString {
+        appendLine("override suspend fun handleHttp(call: ApplicationCall) {")
+        operation.parameters.forEach { parameter ->
+            val location = "LowcodeApiParameterLocation.${parameter.location.name}"
+            val source = if (parameter.schema.type == "array") {
+                if (parameter.required) {
+                    "call.requiredLowcodeParameters($location, \"${parameter.name.escapeKotlin()}\")"
+                } else {
+                    "call.lowcodeParameters($location, \"${parameter.name.escapeKotlin()}\")"
+                }
+            } else if (parameter.required) {
+                "call.requiredLowcodeParameter($location, \"${parameter.name.escapeKotlin()}\")"
+            } else {
+                "call.lowcodeParameter($location, \"${parameter.name.escapeKotlin()}\")"
+            }
+            val scalar = parameter.schema.items ?: parameter.schema
+            val converted = if (parameter.schema.type == "array") {
+                "$source.map { value -> value.toLowcodeArgument(\"${(scalar.type ?: "string").escapeKotlin()}\", ${scalar.format.toNullableStringSource()}) }"
+            } else {
+                "$source?.toLowcodeArgument(\"${(scalar.type ?: "string").escapeKotlin()}\", ${scalar.format.toNullableStringSource()})"
+            }
+            appendLine("    val ${parameter.name.escapeIdentifier()} = $converted")
+        }
+        operation.requestBody?.let { body ->
+            appendLine("    val requestText = call.receiveText()")
+            if (body.required) {
+                appendLine("    require(requestText.isNotBlank()) { \"请求体不能为空\" }")
+            }
+            appendLine("    val request = requestText.takeIf(String::isNotBlank)?.let { value -> objectMapper.readValue(value, Any::class.java) }")
+        }
+        val arguments = buildList {
+            operation.parameters.forEach { parameter ->
+                add("\"${parameter.name.escapeKotlin()}\" to ${parameter.name.escapeIdentifier()}")
+            }
+            if (operation.requestBody != null) add("\"request\" to request")
+        }
+        val mapSource = if (arguments.isEmpty()) "emptyMap()" else "mapOf(${arguments.joinToString()})"
+        appendLine("    val response = executor.invoke(\"${operation.storedFunctionCode!!.escapeKotlin()}\", $mapSource)")
+        appendLine("    call.respondOperationPayload(response, ${operation.responseEnvelope})")
+        appendLine("}")
     }
 
     private fun String.escapeKotlin(): String =
@@ -204,6 +276,8 @@ object LowcodeRouteSourceGenerator {
         split(Regex("[^A-Za-z0-9]+"))
             .filter(String::isNotEmpty)
             .joinToString("") { part -> part.replaceFirstChar(Char::uppercaseChar) }
+
+    private fun String.escapeIdentifier(): String = if (this in KOTLIN_KEYWORDS) "`$this`" else this
 
     private fun String?.toNullableStringSource(): String =
         this?.let { value -> "\"${value.escapeKotlin()}\"" } ?: "null"
@@ -265,6 +339,9 @@ object LowcodeRouteSourceGenerator {
                 add(
                     "implementation = LowcodeOperationImplementation.$implementation,",
                 )
+            }
+            storedFunctionCode?.let { value ->
+                add("storedFunctionCode = \"${value.escapeKotlin()}\",")
             }
             add("authenticated = $authenticated,")
             add("suspending = $suspending,")

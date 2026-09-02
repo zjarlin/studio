@@ -53,8 +53,8 @@ export function DataTable<T extends RowData>({
       },
     )))
   }, [definitions])
-  const table = useTable({ features, columns, data, getRowId })
-  const rows = table.getRowModel().rows
+  const instance = useTable({ features, columns, data, getRowId })
+  const rows = instance.getRowModel().rows
 
   if (!rows.length) {
     return (
@@ -70,11 +70,11 @@ export function DataTable<T extends RowData>({
   return (
     <Table aria-label={ariaLabel}>
       <TableHeader>
-        {table.getHeaderGroups().map((group) => (
+        {instance.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
             {group.headers.map((header, index) => (
               <TableHead key={header.id} style={{ width: definitions[index]?.width }}>
-                {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                {header.isPlaceholder ? null : <instance.FlexRender header={header} />}
               </TableHead>
             ))}
           </TableRow>
@@ -91,7 +91,7 @@ export function DataTable<T extends RowData>({
             tabIndex={onRowClick ? 0 : undefined}
           >
             {row.getAllCells().map((cell) => (
-              <TableCell key={cell.id}><table.FlexRender cell={cell} /></TableCell>
+              <TableCell key={cell.id}><instance.FlexRender cell={cell} /></TableCell>
             ))}
           </TableRow>
         ))}

@@ -58,6 +58,13 @@ object LowcodeModuleCompiler {
                     contributorId = contributorId,
                 ),
             )
+            addAll(
+                LowcodeDictionaryCatalogSourceGenerator.generate(
+                    dictionaries = metadata.dictionaries,
+                    models = metadata.models,
+                    contributorId = contributorId,
+                ),
+            )
             addAll(LowcodeConstantSourceGenerator.generate(metadata.constantGroups, contributorId))
             addAll(LowcodeStoredFunctionSourceGenerator.generate(metadata.functions, contributorId))
             addAll(
@@ -79,6 +86,7 @@ object LowcodeModuleCompiler {
                     features = moduleFeatures,
                     models = metadata.models,
                     contracts = metadata.contracts,
+                    functions = metadata.functions,
                 ),
             )
         }

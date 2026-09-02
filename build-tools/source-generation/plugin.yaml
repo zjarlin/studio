@@ -42,6 +42,7 @@ tasks:
       contributorIndex: ${pluginSettings.contributorIndex}
       contributorClasspath: ${pluginSettings.contributorClasspath}
       platformMigrationDirectory: ${pluginSettings.platformMigrationDirectory}
+      developmentDatabaseConfig: ${pluginSettings.developmentDatabaseConfig}
       publishedContributorDirectory: "${taskOutputDir}/published-contributors"
       generatedMigrationDirectory: "${taskOutputDir}/candidate"
   codeStudioSync:
@@ -58,6 +59,7 @@ tasks:
       contributorIndex: ${pluginSettings.contributorIndex}
       contributorClasspath: ${pluginSettings.contributorClasspath}
       platformMigrationDirectory: ${pluginSettings.platformMigrationDirectory}
+      developmentDatabaseConfig: ${pluginSettings.developmentDatabaseConfig}
       publishedContributorDirectory: "${taskOutputDir}/published-contributors"
 
 commands:

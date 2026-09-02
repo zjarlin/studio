@@ -2319,7 +2319,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Generated spreadsheet",
+            "description": "Generated archive",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -2772,7 +2772,376 @@
         ],
         "responses": {
           "200": {
-            "description": "Generated spreadsheet",
+            "description": "Generated archive",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/contract/list": {
+      "post": {
+        "operationId": "listContracts",
+        "tags": [
+          "Contract"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractListCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "$ref": "#/components/schemas/ContractView"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/contract/detail": {
+      "get": {
+        "operationId": "getContract",
+        "tags": [
+          "Contract"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ContractView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/contract/validate": {
+      "post": {
+        "operationId": "validateContract",
+        "tags": [
+          "Contract"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MetadataValidationResult"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/contract/add": {
+      "post": {
+        "operationId": "addContract",
+        "tags": [
+          "Contract"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ContractView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/contract/update": {
+      "put": {
+        "operationId": "updateContract",
+        "tags": [
+          "Contract"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ContractView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/contract": {
+      "delete": {
+        "operationId": "deleteContracts",
+        "tags": [
+          "Contract"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/contract/preview": {
+      "get": {
+        "operationId": "previewContract",
+        "tags": [
+          "Contract"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ContractPreview"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/contract/download": {
+      "get": {
+        "operationId": "downloadContract",
+        "tags": [
+          "Contract"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Generated archive",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -4141,7 +4510,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Generated spreadsheet",
+            "description": "Generated archive",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -6725,10 +7094,7 @@
         }
       },
       "ApiSchema": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "title": "ApiSchema",
         "properties": {
           "type": {
@@ -6895,6 +7261,12 @@
             "enum": [
               "GENERATED",
               "EXISTING_REST"
+            ]
+          },
+          "storedFunctionCode": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "authenticated": {
@@ -7918,6 +8290,175 @@
             "type": "integer"
           },
           "dtoCode": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewFile"
+            }
+          }
+        }
+      },
+      "ContractListCommand": {
+        "type": "object",
+        "title": "ContractListCommand",
+        "properties": {
+          "featureId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "keyword": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ContractView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "ContractView",
+        "required": [
+          "id",
+          "featureId",
+          "featurePackageName",
+          "contributorId",
+          "contractCode",
+          "name",
+          "packageName",
+          "className",
+          "path",
+          "status",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "featureId": {
+            "type": "integer"
+          },
+          "featurePackageName": {
+            "type": "string"
+          },
+          "contributorId": {
+            "type": "string"
+          },
+          "contractCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "packageName": {
+            "type": "string"
+          },
+          "className": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomOperationCommand"
+            }
+          },
+          "agentExposure": {
+            "$ref": "#/components/schemas/AgentExposureCommand"
+          }
+        }
+      },
+      "ContractCommand": {
+        "type": "object",
+        "title": "ContractCommand",
+        "required": [
+          "featureId",
+          "contractCode",
+          "name",
+          "className",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "featureId": {
+            "type": "integer"
+          },
+          "contractCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "className": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomOperationCommand"
+            }
+          },
+          "agentExposure": {
+            "$ref": "#/components/schemas/AgentExposureCommand"
+          }
+        }
+      },
+      "ContractPreview": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "ContractPreview",
+        "required": [
+          "contractId",
+          "contractCode",
+          "files"
+        ],
+        "properties": {
+          "contractId": {
+            "type": "integer"
+          },
+          "contractCode": {
             "type": "string"
           },
           "files": {

@@ -9,6 +9,10 @@ import site.addzero.studio.contract.ConstantListCommand
 import site.addzero.studio.contract.ConstantView
 import site.addzero.studio.contract.ConventionFileCommand
 import site.addzero.studio.contract.ConventionFileView
+import site.addzero.studio.contract.ContractCommand
+import site.addzero.studio.contract.ContractListCommand
+import site.addzero.studio.contract.ContractPreview
+import site.addzero.studio.contract.ContractView
 import site.addzero.studio.contract.DtoCommand
 import site.addzero.studio.contract.DtoPreview
 import site.addzero.studio.contract.DictionaryCommand
@@ -218,6 +222,54 @@ internal fun metadataClientPaths(): Map<String, ReferenceOr<PathItem>> = linkedM
     ),
     "/studio/api/lowcode/dto/download" to pathItem(
         get = operation("downloadDto", "DTO") {
+            longQueryParameter("id", required = true)
+            binaryResponse()
+        },
+    ),
+    "/studio/api/lowcode/contract/list" to pathItem(
+        post = operation("listContracts", "Contract") {
+            jsonBody<ContractListCommand>()
+            jsonResponse<CommonResult<List<ContractView>>>()
+        },
+    ),
+    "/studio/api/lowcode/contract/detail" to pathItem(
+        get = operation("getContract", "Contract") {
+            longQueryParameter("id", required = true)
+            jsonResponse<CommonResult<ContractView>>()
+        },
+    ),
+    "/studio/api/lowcode/contract/validate" to pathItem(
+        post = operation("validateContract", "Contract") {
+            jsonBody<ContractCommand>()
+            jsonResponse<CommonResult<MetadataValidationResult>>()
+        },
+    ),
+    "/studio/api/lowcode/contract/add" to pathItem(
+        post = operation("addContract", "Contract") {
+            jsonBody<ContractCommand>()
+            jsonResponse<CommonResult<ContractView>>()
+        },
+    ),
+    "/studio/api/lowcode/contract/update" to pathItem(
+        put = operation("updateContract", "Contract") {
+            jsonBody<ContractCommand>()
+            jsonResponse<CommonResult<ContractView>>()
+        },
+    ),
+    "/studio/api/lowcode/contract" to pathItem(
+        delete = operation("deleteContracts", "Contract") {
+            jsonBody<List<Long>>()
+            jsonResponse<CommonResult<Boolean>>()
+        },
+    ),
+    "/studio/api/lowcode/contract/preview" to pathItem(
+        get = operation("previewContract", "Contract") {
+            longQueryParameter("id", required = true)
+            jsonResponse<CommonResult<ContractPreview>>()
+        },
+    ),
+    "/studio/api/lowcode/contract/download" to pathItem(
+        get = operation("downloadContract", "Contract") {
             longQueryParameter("id", required = true)
             binaryResponse()
         },

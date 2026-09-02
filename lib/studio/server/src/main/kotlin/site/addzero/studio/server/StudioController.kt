@@ -33,7 +33,7 @@ import site.addzero.studio.runtime.StudioPermissionPolicy
 import java.net.URI
 import javax.sql.DataSource
 
-/** 在宿主应用中启动数据库迁移并安装 Studio Controller。 */
+/** 在宿主应用中启动数据库迁移、AutoDDL 并安装 Studio Controller。 */
 fun Application.installStudio(
     dataSource: DataSource,
     config: StudioConfig,
@@ -54,6 +54,7 @@ fun Application.installStudio(
         "Studio 宿主未声明元数据贡献: ${config.contributorId}"
     }
     StudioMigrator(dataSource, classLoader, metadataSchema).migrate(contributors)
+    ApplicationSchemaMigrator(dataSource, metadataSchema).migrate(config.contributorId)
     val featureContext = StudioFeatureContext(dataSource, metadataSchema, classLoader)
     val featureContributions = features.map { feature -> feature.contribute(featureContext) }
     val contributedMigrations = featureContributions.flatMap(StudioFeatureContribution::schemaMigrations)

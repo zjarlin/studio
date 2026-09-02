@@ -1172,6 +1172,43 @@ class LowcodeSourceCompilerTest {
     }
 
     @Test
+    fun `stored function route generates an executable handler`() {
+        val route = LsiLowcodeRoute(
+            packageName = "example.demo",
+            qualifiedName = "example.demo.Demo",
+            className = "Demo",
+            description = "Demo",
+            path = "/demo",
+            enabledOperations = emptySet(),
+            properties = emptyList(),
+            customOperations = listOf(
+                LsiLowcodeCustomOperation(
+                    operationCode = "echo",
+                    name = "回显",
+                    path = "/demo/echo",
+                    method = LowcodeHttpMethod.GET,
+                    parameters = listOf(
+                        LsiLowcodeApiParameter(
+                            name = "count",
+                            location = LowcodeApiParameterLocation.QUERY,
+                            schema = LsiLowcodeApiSchema(type = "integer"),
+                        ),
+                    ),
+                    storedFunctionCode = "demo.echo",
+                ),
+            ),
+        )
+
+        val handler = LowcodeRouteSourceGenerator.generateContracts(route).single()
+
+        assertTrue(handler.content.contains("class DemoEchoLowcodeContract"))
+        assertTrue(handler.content.contains("private val executor: StoredFunctionExecutor"))
+        assertTrue(handler.content.contains("executor.invoke(\"demo.echo\""))
+        assertTrue(handler.content.contains("toLowcodeArgument(\"integer\", null)"))
+        assertFalse(handler.content.contains("abstract class DemoEchoLowcodeContract"))
+    }
+
+    @Test
     fun `custom contract file follows metadata lifecycle in generated output`() {
         val operation = LsiLowcodeCustomOperation(
             operationCode = "approve",

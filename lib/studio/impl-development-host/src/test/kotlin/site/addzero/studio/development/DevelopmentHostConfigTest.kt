@@ -45,9 +45,9 @@ class DevelopmentHostConfigTest {
     fun `环境数据源覆盖本地配置`(@TempDir workspace: Path) {
         writeTargetProfile(workspace)
         val environment = mapOf(
-            "CODE_STUDIO_DB_JDBC_URL" to "jdbc:postgresql://localhost:5432/environment",
-            "CODE_STUDIO_DB_USERNAME" to "environment_user",
-            "CODE_STUDIO_DB_PASSWORD" to "environment_password",
+            "DB_JDBC_URL" to "jdbc:postgresql://localhost:5432/environment",
+            "DB_USERNAME" to "environment_user",
+            "DB_PASSWORD" to "environment_password",
             "CODE_STUDIO_PORT" to "8282",
         )
 
@@ -56,6 +56,22 @@ class DevelopmentHostConfigTest {
         assertEquals("jdbc:postgresql://localhost:5432/environment", config.database.jdbcUrl)
         assertEquals("environment_user", config.database.username)
         assertEquals(8282, config.port)
+    }
+
+    @Test
+    fun `应用数据库环境变量覆盖本地配置`(@TempDir workspace: Path) {
+        writeTargetProfile(workspace)
+        val environment = mapOf(
+            "DB_JDBC_URL" to "jdbc:postgresql://localhost:5432/application",
+            "DB_USERNAME" to "application_user",
+            "DB_PASSWORD" to "application_password",
+        )
+
+        val config = DevelopmentHostConfigLoader.load(workspace, environment)
+
+        assertEquals("jdbc:postgresql://localhost:5432/application", config.database.jdbcUrl)
+        assertEquals("application_user", config.database.username)
+        assertEquals("application_password", config.database.password)
     }
 
     @Test

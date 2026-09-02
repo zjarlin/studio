@@ -139,6 +139,8 @@ data class CustomOperationCommand(
     val method: HttpMethod,
     val transport: OperationTransport = OperationTransport.HTTP,
     val implementation: OperationImplementation = OperationImplementation.GENERATED,
+    /** 可选的 Studio 函数实现绑定；未配置时仍由生成的 Service 实现。 */
+    val storedFunctionCode: String? = null,
     val authenticated: Boolean = true,
     val permission: String? = null,
     val callContext: Boolean = false,

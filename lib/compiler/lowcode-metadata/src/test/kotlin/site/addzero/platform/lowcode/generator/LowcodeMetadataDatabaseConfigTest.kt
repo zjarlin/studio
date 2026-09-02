@@ -9,10 +9,10 @@ class LowcodeMetadataDatabaseConfigTest {
     fun `resolves studio database configuration from environment`() {
         val config = LowcodeMetadataDatabaseConfig.fromEnvironment(
             mapOf(
-                "CODE_STUDIO_DB_JDBC_URL" to " jdbc:postgresql://localhost:5432/studio ",
-                "CODE_STUDIO_DB_USERNAME" to " studio_user ",
-                "CODE_STUDIO_DB_PASSWORD" to " studio_password ",
-                "CODE_STUDIO_SCHEMA" to " example_dev ",
+                "DB_JDBC_URL" to " jdbc:postgresql://localhost:5432/studio ",
+                "DB_USERNAME" to " studio_user ",
+                "DB_PASSWORD" to " studio_password ",
+                "DB_SCHEMA" to " example_dev ",
             ),
         )
 
@@ -28,7 +28,7 @@ class LowcodeMetadataDatabaseConfigTest {
             LowcodeMetadataDatabaseConfig.fromEnvironment(emptyMap())
         }
 
-        assertEquals("低代码源码生成需要环境变量 CODE_STUDIO_DB_JDBC_URL", error.message)
+        assertEquals("低代码源码生成需要环境变量 DB_JDBC_URL", error.message)
     }
 
     @Test

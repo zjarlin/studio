@@ -21,6 +21,8 @@ import site.addzero.platform.web.Controller
 import site.addzero.studio.contract.ConstantCommand
 import site.addzero.studio.contract.ConstantListCommand
 import site.addzero.studio.contract.ConventionFileCommand
+import site.addzero.studio.contract.ContractCommand
+import site.addzero.studio.contract.ContractListCommand
 import site.addzero.studio.contract.DictionaryCommand
 import site.addzero.studio.contract.DictionaryListCommand
 import site.addzero.studio.contract.FunctionDefinitionCommand
@@ -35,7 +37,7 @@ import site.addzero.studio.runtime.GenerationTargetProfile
 import tools.jackson.databind.JsonNode
 import javax.sql.DataSource
 
-/** 为当前 contributor 安装可见全量、写入隔离的 Studio 元数据 API。 */
+/** 为当前应用安装元数据 API；依赖 contributor 可见但始终只读。 */
 class StudioMetadataController(
     dataSource: DataSource,
     schema: String,
@@ -53,6 +55,7 @@ class StudioMetadataController(
             installLibraryFeatureEndpoints()
             installModelEndpoints()
             installDtoEndpoints()
+            installContractEndpoints()
             installConventionFileEndpoints()
             installConstantEndpoints()
             installDictionaryEndpoints()
@@ -223,6 +226,50 @@ class StudioMetadataController(
         }
     }
 
+    private fun Route.installContractEndpoints() {
+        route("/contract") {
+            post("/list") {
+                val request = call.receive<ContractListCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(request)
+                call.respondMetadata { store.read { contractList(node) } }
+            }
+            get("/detail") {
+                val id = call.queryId()
+                call.respondMetadata { store.read { contractDetail(id) } }
+            }
+            post("/validate") {
+                val command = call.receive<ContractCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(command)
+                call.respondMetadata { store.read { validateContract(node) } }
+            }
+            post("/add") {
+                val command = call.receive<ContractCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(command)
+                call.respondMetadata { store.write { saveContract(node) } }
+            }
+            put("/update") {
+                val command = call.receive<ContractCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(command)
+                call.respondMetadata { store.write { saveContract(node) } }
+            }
+            delete {
+                val ids = call.receive<List<Long>>()
+                call.respondMetadata { store.write { deleteContracts(ids) } }
+            }
+            get("/preview") {
+                val id = call.queryId()
+                call.respondMetadata { previews.contract(id) }
+            }
+            get("/download") {
+                val id = call.queryId()
+                val files = previews.contract(id).files.map { file ->
+                    MetadataPreviewFile(file.filePath, file.content)
+                }
+                call.respondMetadataArchive("lowcode-contract-$id.zip", files)
+            }
+        }
+    }
+
     private fun Route.installConventionFileEndpoints() {
         route("/convention-file") {
             post("/list") {
@@ -344,7 +391,8 @@ class StudioMetadataController(
                 val id = call.queryId()
                 val preview = previews.application(id)
                 val files = preview.files.map { file -> MetadataPreviewFile(file.filePath, file.content) }
-                call.respondMetadataArchive("application-${preview.applicationId}.zip", files)
+                val archiveName = "application-${preview.applicationId}.zip"
+                call.respondMetadataArchive(archiveName, files)
             }
         }
     }

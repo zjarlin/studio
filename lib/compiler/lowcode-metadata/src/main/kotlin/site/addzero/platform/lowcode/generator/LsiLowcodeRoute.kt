@@ -113,6 +113,8 @@ data class LsiLowcodeCustomOperation(
     val responseBody: LsiLowcodeApiBody? = null,
     val responseEnvelope: Boolean = true,
     val implementation: LowcodeOperationImplementation = LowcodeOperationImplementation.GENERATED,
+    /** 可选的 Studio 函数实现绑定；具体返回类型仍由 Service 契约约束。 */
+    val storedFunctionCode: String? = null,
 ) {
     init {
         require(parameters.none { parameter ->
@@ -125,6 +127,17 @@ data class LsiLowcodeCustomOperation(
         }
         require(implementation != LowcodeOperationImplementation.SERVICE_ONLY || transport == LowcodeOperationTransport.INTERNAL) {
             "SERVICE_ONLY 操作必须使用 INTERNAL 传输: $operationCode"
+        }
+        storedFunctionCode?.let { functionCode ->
+            require(implementation == LowcodeOperationImplementation.GENERATED) {
+                "绑定 Studio 函数的操作必须使用 GENERATED 实现: $operationCode"
+            }
+            require(LOWCODE_FUNCTION_CODE_PATTERN.matches(functionCode)) {
+                "操作 $operationCode 的函数编码不合法: $functionCode"
+            }
+            require(transport == LowcodeOperationTransport.HTTP) {
+                "绑定 Studio 函数的操作必须使用 HTTP 传输: $operationCode"
+            }
         }
     }
 
@@ -162,6 +175,8 @@ enum class LowcodeOperationImplementation {
     SERVICE_ONLY,
     EXISTING_REST,
 }
+
+private val LOWCODE_FUNCTION_CODE_PATTERN = Regex("[a-z][A-Za-z0-9.]*")
 
 data class LsiLowcodeApiParameter(
     val name: String,

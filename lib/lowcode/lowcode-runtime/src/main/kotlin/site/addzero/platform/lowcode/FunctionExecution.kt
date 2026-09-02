@@ -1,7 +1,9 @@
 package site.addzero.platform.lowcode
 
 import groovy.lang.Binding
-import groovy.lang.GroovyShell
+import groovy.lang.GroovyCodeSource
+import groovy.lang.GroovyClassLoader
+import groovy.lang.Script
 import org.koin.core.annotation.Single
 
 data class StoredFunctionDefinition(
@@ -32,6 +34,16 @@ class DefaultStoredFunctionExecutor(
                 "存储函数编码不能重复"
             }
         }
+    private val scriptClassLoader = GroovyClassLoader(javaClass.classLoader)
+    private val scripts = functions.mapValues { (code, function) ->
+        runCatching {
+            scriptClassLoader.parseClass(
+                GroovyCodeSource(function.body, scriptName(code), "/groovy/script"),
+            )
+        }.getOrElse { cause ->
+            throw IllegalArgumentException("存储函数 $code Groovy 脚本无效", cause)
+        }
+    }
 
     override fun invoke(functionCode: String, arguments: Map<String, Any?>): Any? =
         invoke(functionCode, arguments, emptyList())
@@ -54,9 +66,13 @@ class DefaultStoredFunctionExecutor(
             invoke(dependency, dependencyArguments, stack + functionCode)
         }
         val binding = Binding(mapOf("input" to arguments, "functions" to calls))
-        val scriptName = "StoredFunction_${functionCode.hashCode().toUInt().toString(16)}.groovy"
-        return GroovyShell(javaClass.classLoader, binding).evaluate(function.body, scriptName)
+        val script = scripts.getValue(functionCode).getDeclaredConstructor().newInstance() as Script
+        script.binding = binding
+        return script.run()
     }
+
+    private fun scriptName(functionCode: String): String =
+        "StoredFunction_${functionCode.hashCode().toUInt().toString(16)}.groovy"
 
     private companion object {
         const val MAX_CALL_DEPTH = 32

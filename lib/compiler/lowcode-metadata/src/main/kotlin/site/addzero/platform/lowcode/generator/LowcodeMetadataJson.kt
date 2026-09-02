@@ -261,7 +261,9 @@ internal object LowcodeMetadataJson {
             ?.associate { entry ->
                 entry.key to LsiAgentOperationExposure(
                     confirmation = LsiAgentConfirmation.valueOf(
-                        entry.value.optionalText("confirmation") ?: LsiAgentConfirmation.REQUIRED.name,
+                        entry.value.optionalText("confirmation")
+                            ?: entry.value.takeIf(JsonNode::isString)?.asString()
+                            ?: LsiAgentConfirmation.REQUIRED.name,
                     ),
                 )
             }
@@ -302,6 +304,7 @@ internal object LowcodeMetadataJson {
         implementation = LowcodeOperationImplementation.valueOf(
             node.optionalText("implementation") ?: LowcodeOperationImplementation.GENERATED.name,
         ),
+        storedFunctionCode = node.optionalText("storedFunctionCode"),
         authenticated = node.booleanOrDefault("authenticated", true),
         suspending = node.booleanOrDefault("suspending", true),
         permission = node.optionalText("permission"),
