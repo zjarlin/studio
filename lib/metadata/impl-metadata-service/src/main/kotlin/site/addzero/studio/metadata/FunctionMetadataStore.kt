@@ -80,6 +80,17 @@ internal fun MetadataSession.validateFunction(command: JsonNode): MetadataValida
     if (code != null && hasOtherFunction(id, code)) errors += "functionCode 已存在: $code"
     val missingDependencies = dependencies.filterNot(::functionCodeExists)
     if (missingDependencies.isNotEmpty()) errors += "依赖函数不存在: ${missingDependencies.joinToString()}"
+    if (code != null) {
+        val currentCode = id?.let(::functionCode)
+        if (currentCode != null && currentCode != code) {
+            val dependents = dependentFunctions(currentCode, id)
+            if (dependents.isNotEmpty()) {
+                errors += "函数 $currentCode 仍被其他函数依赖，不能改名: ${dependents.joinToString()}"
+            }
+        }
+        val graphValidation = validateFunctionGraph(id, code, dependencies)
+        if (graphValidation != null) errors += graphValidation
+    }
     return MetadataValidationResult(errors.isEmpty(), errors.distinct())
 }
 
@@ -97,6 +108,11 @@ internal fun MetadataSession.saveFunction(command: JsonNode): ObjectNode {
 internal fun MetadataSession.deleteFunctions(ids: List<Long>): Boolean {
     ids.forEach { id ->
         requireEditableResource("lowcode_function", id, "函数")
+        val code = functionCode(id)
+        val dependents = dependentFunctions(code, id)
+        if (dependents.isNotEmpty()) {
+            badRequest("函数 $code 仍被其他函数依赖，不能删除: ${dependents.joinToString()}")
+        }
         if (!deleteById("lowcode_function", id)) notFound("函数不存在: $id")
     }
     return true
@@ -150,6 +166,71 @@ private fun MetadataSession.hasOtherFunction(id: Long?, code: String): Boolean {
 
 private fun MetadataSession.functionCodeExists(code: String): Boolean =
     exists("SELECT 1 FROM $schema.lowcode_function WHERE function_code = ?") { setString(1, code) }
+
+private fun MetadataSession.functionCode(id: Long): String =
+    connection.prepareStatement("SELECT function_code FROM $schema.lowcode_function WHERE id = ?").use { statement ->
+        statement.setLong(1, id)
+        statement.executeQuery().use { rows ->
+            if (!rows.next()) notFound("函数不存在: $id")
+            rows.getString(1)
+        }
+    }
+
+private fun MetadataSession.dependentFunctions(code: String, excludedId: Long?): List<String> {
+    val filter = if (excludedId == null) "" else "WHERE id <> ?"
+    val sql = "SELECT function_code, dependencies FROM $schema.lowcode_function $filter"
+    return connection.prepareStatement(sql).use { statement ->
+        if (excludedId != null) statement.setLong(1, excludedId)
+        statement.executeQuery().use { rows ->
+            buildList {
+                while (rows.next()) {
+                    val dependencies = mapper.readTree(rows.getString("dependencies")) as? ArrayNode
+                    if (dependencies?.any { item -> item.stringValue() == code } == true) {
+                        add(rows.getString("function_code"))
+                    }
+                }
+            }.sorted()
+        }
+    }
+}
+
+private fun MetadataSession.validateFunctionGraph(
+    id: Long?,
+    code: String,
+    dependencies: List<String>,
+): String? {
+    val graph = connection.prepareStatement(
+        "SELECT id, function_code, dependencies FROM $schema.lowcode_function",
+    ).use { statement ->
+        statement.executeQuery().use { rows ->
+            buildMap {
+                while (rows.next()) {
+                    if (rows.getLong("id") != id) {
+                        val values = mapper.readTree(rows.getString("dependencies")) as? ArrayNode
+                        put(rows.getString("function_code"), values?.map { item -> item.stringValue() }.orEmpty())
+                    }
+                }
+            }
+        }
+    }.toMutableMap().apply { this[code] = dependencies }
+    val missing = dependencies.filterNot(graph::containsKey)
+    if (missing.isNotEmpty()) return "依赖函数不存在: ${missing.distinct().joinToString()}"
+    val visiting = linkedSetOf<String>()
+    val visited = mutableSetOf<String>()
+    fun findCycle(current: String, path: List<String>): List<String>? {
+        if (current in visiting) return path.dropWhile { item -> item != current } + current
+        if (!visited.add(current)) return null
+        visiting += current
+        graph[current].orEmpty().forEach { dependency ->
+            findCycle(dependency, path + current)?.let { return it }
+        }
+        visiting -= current
+        return null
+    }
+    return graph.keys.asSequence().mapNotNull { function -> findCycle(function, emptyList()) }.firstOrNull()
+        ?.joinToString(" -> ")
+        ?.let { cycle -> "函数依赖存在循环: $cycle" }
+}
 
 private fun JsonNode.stringArray(name: String): List<String> {
     val values = get(name) as? ArrayNode ?: return emptyList()
