@@ -57,6 +57,7 @@ describe('catalog contract', () => {
       'studio.library',
       'studio.applications',
       'studio.api-docs',
+      'studio.pipeline',
       'agent.chat',
       'agent.settings',
     ])
