@@ -284,17 +284,39 @@ class StudioMetadataControllerTest {
                 assertTrue(catalog.any { provider -> provider["providerId"].asString() == "minio" })
 
                 val command = mapper.readTree(
-                    """{"applicationCode":"catalog-app","name":"Catalog App","identityMode":"LOCAL","libraryIds":[${fixture.editableLibraryId}],"infrastructure":[],"configuration":[]}""",
+                    """
+                    {
+                      "applicationCode":"catalog-app",
+                      "name":"Catalog App",
+                      "identityMode":"LOCAL",
+                      "libraryIds":[${fixture.editableLibraryId}],
+                      "infrastructure":[],
+                      "configuration":[],
+                      "pipeline":{
+                        "backend":{"url":"https://git.example.test/backend.git","branch":"main","contextPath":"."},
+                        "frontend":{
+                          "repository":{"url":"https://git.example.test/frontend.git","branch":"main","contextPath":"web"},
+                          "installCommand":"pnpm install --frozen-lockfile",
+                          "testCommand":"pnpm test",
+                          "buildCommand":"pnpm build",
+                          "artifactDirectory":"dist"
+                        }
+                      }
+                    }
+                    """.trimIndent(),
                 )
                 assertValid(client, "/studio/api/lowcode/application/validate", command)
                 val applicationId = client.postJson("/studio/api/lowcode/application/save", command).result()["data"]["id"].asLong()
                 val detail = client.get("/studio/api/lowcode/application/detail?id=$applicationId").result()["data"]
                 assertEquals("catalog-app", detail["applicationCode"].asString())
+                assertEquals("https://git.example.test/backend.git", detail["pipeline"]["backend"]["url"].asString())
+                assertEquals("web", detail["pipeline"]["frontend"]["repository"]["contextPath"].asString())
 
                 val preview = client.get("/studio/api/lowcode/application/preview?id=$applicationId").result()["data"]
                 assertTrue(preview["files"].any { file -> file["filePath"].asString() == "module.yaml" })
                 assertTrue(preview["files"].any { file -> file["filePath"].asString().contains("Application.kt") })
                 assertTrue(preview["files"].any { file -> "//studio/lib/biz/editable" in file["content"].asString() })
+                assertTrue(preview["files"].any { file -> "ApplicationFrontendBuild" in file["content"].asString() })
                 assertArchive(client.get("/studio/api/lowcode/application/download?id=$applicationId"))
 
                 assertSuccessfulDelete(client, "/studio/api/lowcode/application", applicationId)

@@ -29,6 +29,31 @@ data class StudioApplicationConfigEntryCommand(
     val sensitive: Boolean = false,
 )
 
+/** 应用流水线使用的仓库上下文，不携带认证信息。 */
+@Serializable
+data class StudioRepositoryContext(
+    val url: String? = null,
+    val branch: String = "main",
+    val contextPath: String = ".",
+)
+
+/** 可选前端流水线的构建与制品配置。 */
+@Serializable
+data class StudioFrontendPipelineCommand(
+    val repository: StudioRepositoryContext = StudioRepositoryContext(),
+    val installCommand: String = "pnpm install --frozen-lockfile",
+    val testCommand: String? = null,
+    val buildCommand: String = "pnpm build",
+    val artifactDirectory: String = "dist",
+)
+
+/** 应用部署流水线配置。 */
+@Serializable
+data class StudioApplicationPipelineCommand(
+    val backend: StudioRepositoryContext = StudioRepositoryContext(),
+    val frontend: StudioFrontendPipelineCommand? = null,
+)
+
 @Serializable
 data class StudioApplicationCommand(
     val id: Long? = null,
@@ -38,6 +63,7 @@ data class StudioApplicationCommand(
     val libraryIds: List<Long> = emptyList(),
     val infrastructure: List<StudioApplicationInfrastructureCommand> = emptyList(),
     val configuration: List<StudioApplicationConfigEntryCommand> = emptyList(),
+    val pipeline: StudioApplicationPipelineCommand = StudioApplicationPipelineCommand(),
     val status: Int = 1,
 )
 
@@ -50,6 +76,7 @@ data class StudioApplicationView(
     val libraryIds: List<Long>,
     val infrastructure: List<StudioApplicationInfrastructureCommand>,
     val configuration: List<StudioApplicationConfigEntryCommand>,
+    val pipeline: StudioApplicationPipelineCommand,
     val status: Int,
     val contributorId: String,
 )

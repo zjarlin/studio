@@ -8,6 +8,12 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
     val metadataSchema = "teamcity_${normalizedApplicationId}_${environment.profileName}"
     val scriptDelimiter = "\"\"\""
     val ktsDollar = "\${'$'}"
+    val backendRoot = pipeline.backend.url?.let { "ApplicationBackendRepository" } ?: "DslContext.settingsRoot"
+    val backendContextPath = pipeline.backend.contextPath.trim().ifEmpty { "." }
+    val backendArtifactRoot = backendContextPath.takeUnless { it == "." }?.let { "$it/" }.orEmpty()
+    val backendDirectoryCommand = backendContextPath.takeUnless { it == "." }?.let { path ->
+        "cd -- ${path.shellSingleQuoted()}"
+    }.orEmpty()
     val environmentVariables = environment.requiredEnvironmentVariables.distinct().sorted()
     val runtimeEnvironmentNames = environmentVariables.joinToString(",")
     val runtimeParams = environmentVariables.joinToString("\n                ") { variable ->
@@ -20,13 +26,15 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
         "export $variable=\"${ktsDollar}gateway/$applicationId\""
     }.orEmpty()
     val description = environment.description.kotlinStringEscaped()
-    val escapedTestCommand = testCommand.kotlinStringEscaped()
+    val escapedTestCommand = listOfNotNull(backendDirectoryCommand.takeIf(String::isNotBlank), testCommand)
+        .joinToString("\n")
+        .kotlinStringEscaped()
     val triggerSource = if (environment.vcsTriggerEnabled) {
         """
             triggers {
                 trigger {
                     type = "vcsTrigger"
-                    param("branchFilter", "+:<default>\n+:main\n+:master")
+                    param("branchFilter", "+:<default>")
                     param("triggerRules", "+:**")
                 }
             }
@@ -67,7 +75,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
             }
 
             vcs {
-                root(DslContext.settingsRoot)
+                root($backendRoot)
                 checkoutMode = CheckoutMode.ON_AGENT
                 cleanCheckout = true
                 checkoutDir = "application-$applicationId-${environment.profileName}"
@@ -77,7 +85,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                 step {
                     name = "校验应用依赖闭包"
                     type = "simpleRunner"
-                    param("script.content", "./kotlin build -m $applicationId")
+                    param("script.content", "${listOfNotNull(backendDirectoryCommand.takeIf(String::isNotBlank), "./kotlin build -m $applicationId").joinToString("\n").kotlinStringEscaped()}")
                     param("teamcity.step.mode", "default")
                     param("use.custom.script", "true")
                 }
@@ -93,6 +101,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     type = "simpleRunner"
                     param("script.content", $scriptDelimiter
                         set -eu
+                        ${backendDirectoryCommand.ifBlank { "# 使用仓库根目录" }}
                         ./kotlin package -m $applicationId -f executable-jar
                         revision="${ktsDollar}(git rev-parse HEAD)"
                         case "${ktsDollar}revision" in
@@ -102,7 +111,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                                 ;;
                         esac
                         printf '%s\n' "${ktsDollar}revision" > \
-                            build/tasks/_${applicationId}_executableJarJvm/application-revision.txt
+                            ${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm/application-revision.txt
                     $scriptDelimiter.trimIndent())
                     param("teamcity.step.mode", "default")
                     param("use.custom.script", "true")
@@ -112,7 +121,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     type = "simpleRunner"
                     param("script.content", $scriptDelimiter
                         set -eu
-                        artifact="${ktsDollar}(find build/tasks/_${applicationId}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                        artifact="${ktsDollar}(find ${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
                         test -n "${ktsDollar}artifact"
                         export APPLICATION_ARTIFACT="${ktsDollar}artifact"
                         $runtimeExports
@@ -126,13 +135,13 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     type = "simpleRunner"
                     param("script.content", $scriptDelimiter
                         set -eu
-                        artifact="${ktsDollar}(find build/tasks/_${applicationId}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                        artifact="${ktsDollar}(find ${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
                         if [ -z "${ktsDollar}artifact" ]; then
                             echo "未找到应用可执行 JAR 制品。" >&2
                             exit 2
                         fi
                         export APPLICATION_ARTIFACT="${ktsDollar}artifact"
-                        revision_file="build/tasks/_${applicationId}_executableJarJvm/application-revision.txt"
+                        revision_file="${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm/application-revision.txt"
                         if [ ! -f "${ktsDollar}revision_file" ]; then
                             echo "未找到应用制品的 VCS revision 文件。" >&2
                             exit 2
@@ -233,8 +242,8 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
             $triggerSource
 
             artifactRules = $scriptDelimiter
-                build/tasks/_${applicationId}_executableJarJvm/*-jvm-executable.jar => .
-                build/tasks/_${applicationId}_executableJarJvm/application-revision.txt => .
+                ${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm/*-jvm-executable.jar => .
+                ${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm/application-revision.txt => .
             $scriptDelimiter.trimIndent()
 
             requirements {

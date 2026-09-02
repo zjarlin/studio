@@ -1,5 +1,7 @@
 package site.addzero.application.compiler
 
+import site.addzero.deployment.compiler.DeploymentPipelineCompiler
+
 /** 应用编译生成的文本文件。 */
 data class GeneratedApplicationFile(
     val filePath: String,
@@ -47,6 +49,7 @@ object ApplicationCompiler {
         validateFeatures(definition.features, this)
         addAll(catalog.validateInfrastructure(definition))
         addAll(catalog.validateIdentityMode(definition))
+        addAll(DeploymentPipelineCompiler.validatePipeline(definition.pipeline))
         duplicateValues(definition.modules.map(LsiApplicationModule::id)).forEach { id ->
             add("业务模块重复: $id")
         }

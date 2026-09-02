@@ -40,6 +40,7 @@ internal fun compileApplicationDeployment(
         apiPrefix = definition.resolveApiEndpoint()?.apiPrefix ?: "/",
         publicBaseUrlEnvironmentVariable = publicBaseUrlEnvironmentVariable,
         environments = environments,
+        pipeline = definition.pipeline,
     )
     return DeploymentPipelineCompiler.compile(deployment).map { file ->
         GeneratedApplicationFile(file.filePath, file.content)

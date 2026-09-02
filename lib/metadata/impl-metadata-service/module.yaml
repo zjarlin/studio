@@ -10,6 +10,7 @@ dependencies:
   - //studio/lib/studio/server: exported
   - //studio/lib/compiler/lowcode
   - //studio/lib/compiler/application
+  - //studio/lib/compiler/deployment
   - //studio/lib/compiler/constant
   - //studio/lib/compiler/validation
   - $libs.jackson.databind

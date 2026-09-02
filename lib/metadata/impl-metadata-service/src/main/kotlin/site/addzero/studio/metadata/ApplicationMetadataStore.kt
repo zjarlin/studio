@@ -13,6 +13,9 @@ import site.addzero.application.compiler.LsiInfrastructureSelection
 import site.addzero.application.compiler.LsiLibraryDefinition
 import site.addzero.application.compiler.LsiLibraryFeature
 import site.addzero.application.compiler.LsiLibrarySpec
+import site.addzero.deployment.compiler.LsiDeploymentPipeline
+import site.addzero.deployment.compiler.LsiFrontendPipeline
+import site.addzero.deployment.compiler.LsiRepositoryContext
 import site.addzero.application.compiler.ApplicationCompilation
 import site.addzero.application.compiler.ApplicationCatalog
 import site.addzero.application.compiler.LsiApplicationDefinition
@@ -22,6 +25,7 @@ import site.addzero.studio.contract.StudioApplicationConfigEntryCommand
 import site.addzero.studio.contract.StudioApplicationConfigProfile
 import site.addzero.studio.contract.StudioApplicationConfigSource
 import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
 import java.sql.ResultSet
@@ -34,6 +38,7 @@ internal fun MetadataSession.applicationList(): List<ObjectNode> {
     val sql = """
         SELECT application.id, application.application_code, application.name, application.identity_mode,
                application.library_ids, application.infrastructure, application.configuration,
+               application.pipeline,
                application.status, application.contributor_id
         FROM $schema.studio_application application
         ORDER BY application.application_code
@@ -66,6 +71,7 @@ internal fun MetadataSession.applicationDetail(id: Long): ObjectNode {
     val sql = """
         SELECT application.id, application.application_code, application.name, application.identity_mode,
                application.library_ids, application.infrastructure, application.configuration,
+               application.pipeline,
                application.status, application.contributor_id
         FROM $schema.studio_application application
         WHERE application.id = ?
@@ -156,6 +162,7 @@ private fun MetadataSession.applicationCompilationInput(
         libraryIds = libraryIds,
         infrastructure = application.arrayOrEmpty("infrastructure", mapper).infrastructureSelections(),
         configuration = application.arrayOrEmpty("configuration", mapper).applicationConfigurations(),
+        pipeline = application.objectOrEmpty("pipeline", mapper).toApplicationPipeline(mapper),
     ).resolve(
         applicationId = application.requiredText("applicationCode"),
         displayName = application.requiredText("name"),
@@ -177,8 +184,8 @@ private fun MetadataSession.requireEditableApplication(id: Long) {
 private fun MetadataSession.insertApplication(command: JsonNode): Long {
     val sql = """
         INSERT INTO $schema.studio_application
-            (application_code, name, contributor_id, identity_mode, library_ids, infrastructure, configuration, status)
-        VALUES (?, ?, ?, ?, CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), 1)
+            (application_code, name, contributor_id, identity_mode, library_ids, infrastructure, configuration, pipeline, status)
+        VALUES (?, ?, ?, ?, CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), 1)
         RETURNING id
     """.trimIndent()
     return connection.prepareStatement(sql).use { statement ->
@@ -189,6 +196,7 @@ private fun MetadataSession.insertApplication(command: JsonNode): Long {
         statement.setString(5, mapper.writeValueAsString(command.arrayOrEmpty("libraryIds", mapper)))
         statement.setString(6, mapper.writeValueAsString(command.arrayOrEmpty("infrastructure", mapper)))
         statement.setString(7, mapper.writeValueAsString(command.arrayOrEmpty("configuration", mapper)))
+        statement.setString(8, mapper.writeValueAsString(command.objectOrEmpty("pipeline", mapper)))
         statement.executeQuery().use { rows -> rows.next(); rows.getLong(1) }
     }
 }
@@ -197,7 +205,7 @@ private fun MetadataSession.updateApplication(id: Long, command: JsonNode) {
     val sql = """
         UPDATE $schema.studio_application
         SET application_code = ?, name = ?, identity_mode = ?, library_ids = CAST(? AS JSONB),
-            infrastructure = CAST(? AS JSONB), configuration = CAST(? AS JSONB), status = 1,
+            infrastructure = CAST(? AS JSONB), configuration = CAST(? AS JSONB), pipeline = CAST(? AS JSONB), status = 1,
             update_time = CURRENT_TIMESTAMP
         WHERE id = ?
     """.trimIndent()
@@ -208,7 +216,8 @@ private fun MetadataSession.updateApplication(id: Long, command: JsonNode) {
         statement.setString(4, mapper.writeValueAsString(command.arrayOrEmpty("libraryIds", mapper)))
         statement.setString(5, mapper.writeValueAsString(command.arrayOrEmpty("infrastructure", mapper)))
         statement.setString(6, mapper.writeValueAsString(command.arrayOrEmpty("configuration", mapper)))
-        statement.setLong(7, id)
+        statement.setString(7, mapper.writeValueAsString(command.objectOrEmpty("pipeline", mapper)))
+        statement.setLong(8, id)
         if (statement.executeUpdate() != 1) notFound("应用不存在: $id")
     }
 }
@@ -298,6 +307,29 @@ private fun JsonNode.toInfrastructureSelection(): LsiInfrastructureSelection = L
     dependency = requiredText("dependency"),
 )
 
+private fun JsonNode.toApplicationPipeline(mapper: ObjectMapper): LsiDeploymentPipeline {
+    val backend = objectOrEmpty("backend", mapper).toRepositoryContext()
+    val frontend = get("frontend")
+        ?.takeUnless(JsonNode::isNull)
+        ?.let { value ->
+            if (value !is ObjectNode) badRequest("pipeline.frontend 必须是 JSON 对象")
+            LsiFrontendPipeline(
+                repository = value.requiredObject("repository").toRepositoryContext(),
+                installCommand = value.optionalText("installCommand") ?: "pnpm install --frozen-lockfile",
+                testCommand = value.optionalText("testCommand"),
+                buildCommand = value.optionalText("buildCommand") ?: "pnpm build",
+                artifactDirectory = value.optionalText("artifactDirectory") ?: "dist",
+            )
+        }
+    return LsiDeploymentPipeline(backend = backend, frontend = frontend)
+}
+
+private fun ObjectNode.toRepositoryContext(): LsiRepositoryContext = LsiRepositoryContext(
+    url = optionalText("url"),
+    branch = optionalText("branch") ?: "main",
+    contextPath = optionalText("contextPath") ?: ".",
+)
+
 private fun JsonNode.toApplicationConfiguration(): LsiApplicationConfigEntry = LsiApplicationConfigEntry(
     path = requiredText("path"),
     profile = ApplicationConfigProfile.valueOf(optionalText("profile") ?: ApplicationConfigProfile.COMMON.name),
@@ -347,6 +379,24 @@ private fun ResultSet.toApplication(mapper: tools.jackson.databind.ObjectMapper)
     set("libraryIds", mapper.readArray(getString("library_ids")))
     set("infrastructure", mapper.readArray(getString("infrastructure")))
     set("configuration", mapper.readArray(getString("configuration")))
+    set("pipeline", mapper.readObject(getString("pipeline")).withApplicationPipelineDefaults(mapper))
     put("status", getInt("status"))
     put("contributorId", getString("contributor_id"))
+}
+
+private fun ObjectNode.withApplicationPipelineDefaults(mapper: ObjectMapper): ObjectNode {
+    if (!has("backend") || get("backend") !is ObjectNode) {
+        set("backend", mapper.createObjectNode().apply {
+            putNull("url")
+            put("branch", "main")
+            put("contextPath", ".")
+        })
+    } else {
+        val backend = get("backend") as ObjectNode
+        backend.putNullable("url", backend.optionalText("url"))
+        if (!backend.has("branch")) backend.put("branch", "main")
+        if (!backend.has("contextPath")) backend.put("contextPath", ".")
+    }
+    if (!has("frontend")) putNull("frontend")
+    return this
 }

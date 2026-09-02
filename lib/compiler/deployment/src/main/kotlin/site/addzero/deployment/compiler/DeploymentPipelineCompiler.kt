@@ -2,6 +2,19 @@ package site.addzero.deployment.compiler
 
 /** 将部署中间态编译为可提交的 TeamCity Kotlin DSL。 */
 object DeploymentPipelineCompiler {
+    fun validatePipeline(pipeline: LsiDeploymentPipeline): List<String> = buildList {
+        validateRepository(pipeline.backend, "后端仓库", this)
+        pipeline.frontend?.let { frontend ->
+            validateRepository(frontend.repository, "前端仓库", this)
+            if (frontend.installCommand.isBlank()) add("前端依赖安装命令不能为空")
+            if (frontend.testCommand != null && frontend.testCommand.isBlank()) {
+                add("前端测试命令不能为空")
+            }
+            if (frontend.buildCommand.isBlank()) add("前端构建命令不能为空")
+            validateRelativePath(frontend.artifactDirectory, "前端制品目录", this)
+        }
+    }
+
     fun validate(definition: LsiDeploymentDefinition): List<String> = buildList {
         if (!definition.applicationId.matches(APPLICATION_ID_PATTERN)) {
             add("应用标识不能安全用于流水线标识: ${definition.applicationId}")
@@ -18,6 +31,7 @@ object DeploymentPipelineCompiler {
         if (definition.environments.isEmpty()) {
             add("至少需要一个部署环境")
         }
+        addAll(validatePipeline(definition.pipeline))
         definition.publicBaseUrlEnvironmentVariable?.let { variable ->
             if (!variable.matches(ENVIRONMENT_NAME_PATTERN)) {
                 add("公开地址环境变量名不合法: $variable")
@@ -46,26 +60,51 @@ object DeploymentPipelineCompiler {
 
     private fun renderDslSettings(definition: LsiDeploymentDefinition): String {
         val displayName = definition.displayName.kotlinStringEscaped()
+        val repositorySources = buildList {
+            definition.pipeline.backend.url?.let {
+                add(definition.pipeline.backend.renderVcsRoot("ApplicationBackendRepository", "后端"))
+            }
+            definition.pipeline.frontend?.repository?.url?.let {
+                add(definition.pipeline.frontend.repository.renderVcsRoot("ApplicationFrontendRepository", "前端"))
+            }
+        }
+        val repositoryReferences = buildList {
+            definition.pipeline.backend.url?.let { add("vcsRoot(ApplicationBackendRepository)") }
+            definition.pipeline.frontend?.repository?.url?.let { add("vcsRoot(ApplicationFrontendRepository)") }
+        }.joinToString("\n                ")
         val environmentsSource = definition.environments
             .sortedBy(LsiDeploymentEnvironment::objectSuffix)
             .joinToString("\n\n") { environment -> definition.renderEnvironment(environment) }
+        val frontendSource = definition.pipeline.frontend?.let { frontend ->
+            definition.renderFrontend(frontend)
+        }
         val projectReferences = definition.environments
             .sortedBy(LsiDeploymentEnvironment::objectSuffix)
             .joinToString("\n                ") { environment ->
                 "subProject(Application${environment.objectSuffix})"
             }
+        val allProjectReferences = listOf(projectReferences, frontendSource?.let { "subProject(ApplicationFrontend)" })
+            .filterNotNull()
+            .filter(String::isNotBlank)
+            .joinToString("\n                ")
         val projectSource = """
-            import jetbrains.buildServer.configs.kotlin.*
-
-            version = "$DSL_VERSION"
-
             project {
                 description = "部署 $displayName（${definition.applicationId}）应用的开发与生产环境。"
 
-                $projectReferences
+                $repositoryReferences
+
+                $allProjectReferences
             }
         """.trimIndent()
-        return "$projectSource\n\n$environmentsSource\n"
+        val header = """
+            import jetbrains.buildServer.configs.kotlin.*
+
+            version = "$DSL_VERSION"
+        """.trimIndent()
+        return (listOf(header) + repositorySources + listOf(projectSource, environmentsSource, frontendSource))
+            .filterNotNull()
+            .filter(String::isNotBlank)
+            .joinToString("\n\n") + "\n"
     }
 
     private fun renderDslPom(applicationId: String): String = """
@@ -143,6 +182,29 @@ object DeploymentPipelineCompiler {
             if (!variable.matches(ENVIRONMENT_NAME_PATTERN)) {
                 errors += "运行时环境变量名不合法: $variable"
             }
+        }
+    }
+
+    private fun validateRepository(
+        repository: LsiRepositoryContext,
+        label: String,
+        errors: MutableList<String>,
+    ) {
+        if (repository.url?.isBlank() == true) errors += "${label}地址不能为空"
+        if (repository.branch.isBlank()) errors += "${label}分支不能为空"
+        validateRelativePath(repository.contextPath, "${label}上下文目录", errors)
+    }
+
+    private fun validateRelativePath(
+        path: String,
+        label: String,
+        errors: MutableList<String>,
+    ) {
+        val normalized = path.trim()
+        if (normalized.isEmpty() || normalized == ".") return
+        val candidate = runCatching { java.nio.file.Path.of(normalized).normalize() }.getOrNull()
+        if (candidate == null || candidate.isAbsolute || candidate.startsWith("..")) {
+            errors += "${label}必须是仓库内相对目录: $path"
         }
     }
 

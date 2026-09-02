@@ -8,6 +8,29 @@ data class LsiDeploymentDefinition(
     val apiPrefix: String = "/",
     val publicBaseUrlEnvironmentVariable: String? = null,
     val environments: List<LsiDeploymentEnvironment>,
+    val pipeline: LsiDeploymentPipeline = LsiDeploymentPipeline(),
+)
+
+/** 应用部署所需的后端仓库与可选前端流水线配置。 */
+data class LsiDeploymentPipeline(
+    val backend: LsiRepositoryContext = LsiRepositoryContext(),
+    val frontend: LsiFrontendPipeline? = null,
+)
+
+/** 构建任务使用的源码仓库上下文。仓库地址为空时复用 TeamCity Versioned Settings 根。 */
+data class LsiRepositoryContext(
+    val url: String? = null,
+    val branch: String = "main",
+    val contextPath: String = ".",
+)
+
+/** 可选的前端仓库构建配置。 */
+data class LsiFrontendPipeline(
+    val repository: LsiRepositoryContext = LsiRepositoryContext(),
+    val installCommand: String = "pnpm install --frozen-lockfile",
+    val testCommand: String? = null,
+    val buildCommand: String = "pnpm build",
+    val artifactDirectory: String = "dist",
 )
 
 /** 单个目标环境的部署参数。 */

@@ -1,5 +1,7 @@
 package site.addzero.application.compiler
 
+import site.addzero.deployment.compiler.LsiDeploymentPipeline
+
 /** 持久化的应用选择，只保存无法从 Library 推导的内容。 */
 data class LsiApplicationSpec(
     val schemaVersion: Int = CURRENT_APPLICATION_SCHEMA_VERSION,
@@ -7,6 +9,7 @@ data class LsiApplicationSpec(
     val libraryIds: List<Long> = emptyList(),
     val infrastructure: List<LsiInfrastructureSelection> = emptyList(),
     val configuration: List<LsiApplicationConfigEntry> = emptyList(),
+    val pipeline: LsiDeploymentPipeline = LsiDeploymentPipeline(),
 )
 
 /** 持久化的 Library 定义。 */
@@ -59,6 +62,7 @@ data class LsiApplicationDefinition(
     val modules: List<LsiApplicationModule> = emptyList(),
     val infrastructure: List<LsiInfrastructureSelection> = emptyList(),
     val configuration: List<LsiApplicationConfigEntry> = emptyList(),
+    val pipeline: LsiDeploymentPipeline = LsiDeploymentPipeline(),
 )
 
 fun LsiApplicationSpec.resolve(
@@ -96,6 +100,7 @@ fun LsiApplicationSpec.resolve(
         },
         infrastructure = infrastructure,
         configuration = configuration,
+        pipeline = pipeline,
     )
 }
 

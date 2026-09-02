@@ -8504,6 +8504,63 @@
           }
         }
       },
+      "StudioRepositoryContext": {
+        "type": "object",
+        "title": "StudioRepositoryContext",
+        "properties": {
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branch": {
+            "type": "string"
+          },
+          "contextPath": {
+            "type": "string"
+          }
+        }
+      },
+      "StudioFrontendPipelineCommand": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "StudioFrontendPipelineCommand",
+        "properties": {
+          "repository": {
+            "$ref": "#/components/schemas/StudioRepositoryContext"
+          },
+          "installCommand": {
+            "type": "string"
+          },
+          "testCommand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "buildCommand": {
+            "type": "string"
+          },
+          "artifactDirectory": {
+            "type": "string"
+          }
+        }
+      },
+      "StudioApplicationPipelineCommand": {
+        "type": "object",
+        "title": "StudioApplicationPipelineCommand",
+        "properties": {
+          "backend": {
+            "$ref": "#/components/schemas/StudioRepositoryContext"
+          },
+          "frontend": {
+            "$ref": "#/components/schemas/StudioFrontendPipelineCommand"
+          }
+        }
+      },
       "StudioApplicationView": {
         "type": [
           "object",
@@ -8518,6 +8575,7 @@
           "libraryIds",
           "infrastructure",
           "configuration",
+          "pipeline",
           "status",
           "contributorId"
         ],
@@ -8555,6 +8613,9 @@
             "items": {
               "$ref": "#/components/schemas/StudioApplicationConfigEntryCommand"
             }
+          },
+          "pipeline": {
+            "$ref": "#/components/schemas/StudioApplicationPipelineCommand"
           },
           "status": {
             "type": "integer"
@@ -8642,6 +8703,9 @@
             "items": {
               "$ref": "#/components/schemas/StudioApplicationConfigEntryCommand"
             }
+          },
+          "pipeline": {
+            "$ref": "#/components/schemas/StudioApplicationPipelineCommand"
           },
           "status": {
             "type": "integer"

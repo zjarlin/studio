@@ -114,6 +114,66 @@ class DeploymentPipelineCompilerTest {
         assertTrue(errors.any { error -> error.contains("部署环境对象标识重复") })
     }
 
+    @Test
+    fun `前端仓库生成独立构建任务`() {
+        val definition = deploymentDefinition().copy(
+            pipeline = LsiDeploymentPipeline(
+                backend = LsiRepositoryContext(
+                    url = "https://git.example.test/backend.git",
+                    branch = "release",
+                    contextPath = "server",
+                ),
+                frontend = LsiFrontendPipeline(
+                    repository = LsiRepositoryContext(
+                        url = "https://git.example.test/frontend.git",
+                        branch = "main",
+                        contextPath = "web",
+                    ),
+                    installCommand = "pnpm install --frozen-lockfile",
+                    testCommand = "pnpm test",
+                    buildCommand = "pnpm build",
+                    artifactDirectory = "build",
+                ),
+            ),
+        )
+
+        val settings = DeploymentPipelineCompiler.compile(definition)
+            .single { file -> file.filePath == "settings.kts" }
+            .content
+
+        assertTrue(settings.contains("object ApplicationBackendRepository : VcsRoot"))
+        assertTrue(settings.contains("object ApplicationFrontendRepository : VcsRoot"))
+        assertTrue(settings.indexOf("import jetbrains.buildServer.configs.kotlin.*") < settings.indexOf("object ApplicationBackendRepository : VcsRoot"))
+        assertTrue(settings.contains("param(\"url\", \"https://git.example.test/frontend.git\")"))
+        assertTrue(settings.contains("param(\"submoduleCheckout\", \"CHECKOUT\")"))
+        assertTrue(settings.contains("root(ApplicationBackendRepository)"))
+        assertTrue(settings.contains("root(ApplicationFrontendRepository)"))
+        assertTrue(settings.contains("id(\"Application_example_app_Frontend_Build\")"))
+        assertTrue(settings.contains("name = \"安装前端依赖\""))
+        assertTrue(settings.contains("name = \"测试前端\""))
+        assertTrue(settings.contains("name = \"构建前端\""))
+        assertTrue(settings.contains("cd -- 'web'\\npnpm build"))
+        assertTrue(settings.contains("artifactRules = \"web/build/**/* => frontend\""))
+        assertTrue(settings.contains("param(\"script.content\", \"cd -- 'server'\\n./kotlin build -m example-app\")"))
+        assertTrue(settings.contains("cd -- 'server'\\n./kotlin test -m example-app --format=teamcity"))
+    }
+
+    @Test
+    fun `拒绝越过仓库的流水线上下文目录`() {
+        val definition = deploymentDefinition().copy(
+            pipeline = LsiDeploymentPipeline(
+                backend = LsiRepositoryContext(contextPath = "../outside"),
+                frontend = LsiFrontendPipeline(
+                    repository = LsiRepositoryContext(contextPath = "/absolute"),
+                ),
+            ),
+        )
+
+        val errors = DeploymentPipelineCompiler.validate(definition)
+
+        assertEquals(2, errors.count { error -> error.contains("仓库内相对目录") })
+    }
+
     private fun deploymentDefinition() = LsiDeploymentDefinition(
         applicationId = "example-app",
         displayName = "示例应用",
