@@ -43,6 +43,7 @@ class StudioMetadataController(
     schema: String,
     editableContributorId: String,
     targetProfile: GenerationTargetProfile,
+    private val onModelSaved: () -> Unit = {},
 ) : Controller {
     override val routeKey = "/lowcode"
 
@@ -155,12 +156,12 @@ class StudioMetadataController(
             post("/add") {
                 val command = call.receive<ModelCommand>()
                 val node = store.mapper.valueToTree<JsonNode>(command)
-                call.respondMetadata { store.write { saveModel(node) } }
+                call.respondMetadata { saveModelAndSync(node) }
             }
             put("/update") {
                 val command = call.receive<ModelCommand>()
                 val node = store.mapper.valueToTree<JsonNode>(command)
-                call.respondMetadata { store.write { saveModel(node) } }
+                call.respondMetadata { saveModelAndSync(node) }
             }
             delete {
                 val ids = call.receive<List<Long>>()
@@ -176,6 +177,12 @@ class StudioMetadataController(
                 call.respondMetadataArchive("lowcode-model-$id.zip", files)
             }
         }
+    }
+
+    private suspend fun saveModelAndSync(node: JsonNode): Any {
+        val result = store.write { saveModel(node) }
+        onModelSaved()
+        return result
     }
 
     private fun Route.installDtoEndpoints() {

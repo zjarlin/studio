@@ -15,7 +15,7 @@ import java.sql.Connection
 import javax.sql.DataSource
 
 /** 在应用数据库中为当前 contributor 执行非破坏性 AutoDDL。 */
-internal class ApplicationSchemaMigrator(
+class ApplicationSchemaMigrator(
     private val dataSource: DataSource,
     private val metadataSchema: String,
     private val targetSchema: String = "public",

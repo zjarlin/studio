@@ -71,6 +71,35 @@ class LowcodeCustomOperationControllerTest {
     }
 
     @Test
+    fun `dynamic HTTP handles unmatched paths without replacing compiled routes`() = testApplication {
+        val resolver = object : DynamicHttpOperationResolver {
+            override fun resolve(method: LowcodeHttpMethod, path: String): DynamicHttpOperation? {
+                if (method != LowcodeHttpMethod.GET || path !in setOf("/records/page", "/compiled/page")) {
+                    return null
+                }
+                return DynamicHttpOperation { call -> call.respondText("dynamic") }
+            }
+        }
+        val executor = object : StoredFunctionExecutor {
+            override fun invoke(functionCode: String, arguments: Map<String, Any?>): Any? =
+                error("不应执行数据库函数")
+        }
+        application {
+            routing {
+                get("/compiled/page") { call.respondText("compiled") }
+                installDynamicOperations(
+                    resolvers = emptyList(),
+                    executor = executor,
+                    httpResolvers = listOf(resolver),
+                )
+            }
+        }
+
+        assertEquals("dynamic", client.get("/records/page").bodyAsText())
+        assertEquals("compiled", client.get("/compiled/page").bodyAsText())
+    }
+
+    @Test
     fun `responds operation payload according to its envelope contract`() = testApplication {
         application {
             configurePlatformWeb()

@@ -18,6 +18,7 @@ import site.addzero.studio.runtime.MetadataContributors
 import site.addzero.studio.runtime.GenerationTargetProfiles
 import site.addzero.studio.runtime.StudioConfig
 import site.addzero.studio.server.DEFAULT_STUDIO_SCHEMA
+import site.addzero.studio.server.ApplicationSchemaMigrator
 import site.addzero.studio.server.StudioFeature
 import site.addzero.studio.server.installStudio
 
@@ -57,6 +58,7 @@ class StudioStarter(
             schema = DEFAULT_STUDIO_SCHEMA,
             editableContributorId = contributor.id,
             targetProfile = GenerationTargetProfiles.load(classLoader),
+            onModelSaved = { ApplicationSchemaMigrator(dataSource, DEFAULT_STUDIO_SCHEMA).migrate(contributor.id) },
         )
         val features = target.getKoin().getAll<StudioFeature>()
         val hostPolicy = StudioHostAccessPolicy(config.development, tokenService)

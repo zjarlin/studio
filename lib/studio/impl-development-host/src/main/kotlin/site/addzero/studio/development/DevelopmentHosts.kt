@@ -13,6 +13,7 @@ import org.koin.ktor.ext.getKoin
 import org.koin.ktor.plugin.Koin
 import org.koin.plugin.module.dsl.withConfiguration
 import site.addzero.studio.metadata.StudioMetadataController
+import site.addzero.studio.server.ApplicationSchemaMigrator
 import site.addzero.studio.runtime.GenerationTargetProfiles
 import site.addzero.studio.runtime.MetadataContributors
 import site.addzero.studio.runtime.StudioAccessPolicy
@@ -89,6 +90,7 @@ private fun runDevelopmentHost(
                 schema = schema,
                 editableContributorId = contributorId,
                 targetProfile = config.targetProfile,
+                onModelSaved = { ApplicationSchemaMigrator(dataSource, schema).migrate(contributorId) },
             )
             val features = getKoin().getAll<StudioFeature>()
             installStudio(

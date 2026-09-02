@@ -9,11 +9,13 @@ dependencies:
   - //studio/lib/web/web-runtime
   - //studio/lib/core/impl-application-ktor: exported
   - //studio/lib/database/impl-database-ktor
+  - //studio/lib/database/persistence
   - //studio/lib/web/impl-web-ktor
   - //studio/lib/metadata/impl-metadata-service
   - //studio/lib/lowcode/lowcode-runtime
   - //studio/lib/studio/server
   - $libs.hikari
+  - $libs.jimmer.sql
   - $libs.koin.ktor
   - $libs.ktor.server.core
 
