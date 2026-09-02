@@ -26,6 +26,19 @@
   },
   {
     "routeKey": "studio.library",
+    "elementKey": "studio.library.search",
+    "path": null,
+    "parentKey": "studio.library",
+    "kind": "ELEMENT",
+    "name": "搜索元数据",
+    "description": "跨 Library、功能和元数据资源搜索并定位编辑上下文",
+    "icon": "search",
+    "order": 15,
+    "permissions": [],
+    "enabled": true
+  },
+  {
+    "routeKey": "studio.library",
     "elementKey": "studio.library.create",
     "path": null,
     "parentKey": "studio.library",

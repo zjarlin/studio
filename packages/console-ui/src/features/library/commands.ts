@@ -68,6 +68,7 @@ import {
 } from '@generated/openapi/models'
 
 import { requireApiData } from '@/lib/http'
+import type { LibrarySearchResources } from './library-search'
 
 export interface CreateLibraryInput {
   code: string
@@ -86,6 +87,31 @@ export async function fetchLibraries() {
 
 export async function fetchStudioConfig() {
   return requireApiData(await getConsoleConfig(), 'Studio 配置响应缺少 data')
+}
+
+export async function fetchLibrarySearchResources(): Promise<LibrarySearchResources> {
+  const [featureResult, modelResult, dtoResult, conventionResult, constantResult, dictionaryResult, functionResult, contractResult] = await Promise.all([
+    listLibraryFeatures({ pageNo: 1, pageSize: 1000 }),
+    listModels({ pageNumber: 1, pageSize: 1000, condition: {} }),
+    listDtos(),
+    listConventionFiles(),
+    listConstants({}),
+    listDictionaries({}),
+    listFunctions({}),
+    listContracts({}),
+  ])
+  const featurePage = requireApiData(featureResult, '功能目录响应缺少 data')
+  const modelPage = requirePresent(requireApiData(modelResult, '模型目录响应缺少 data'), '模型目录响应缺少 data')
+  return {
+    features: (featurePage.list ?? []).filter(isPresent),
+    models: modelPage.rows ?? [],
+    dtos: requireApiData(dtoResult, 'DTO 目录响应缺少 data').filter(isPresent),
+    conventions: requireApiData(conventionResult, '约定文件目录响应缺少 data').filter(isPresent),
+    constants: requireApiData(constantResult, '常量目录响应缺少 data').filter(isPresent),
+    dictionaries: requireApiData(dictionaryResult, '字典目录响应缺少 data').filter(isPresent),
+    functions: requireApiData(functionResult, '函数目录响应缺少 data').filter(isPresent),
+    contracts: requireApiData(contractResult, 'Service 目录响应缺少 data').filter(isPresent),
+  }
 }
 
 export async function createLibrary(input: CreateLibraryInput): Promise<void> {

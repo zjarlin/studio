@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { LibraryFeatureCommand, LibraryFeatureView, LibraryView } from '@generated/openapi/models'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
@@ -25,11 +25,13 @@ import { DtoWorkspace } from './dto-workspace'
 import { ModelWorkspace } from './model-workspace'
 import { QueryWorkspace } from './query-workspace'
 import { LibraryPreviewWorkspace } from './library-preview-workspace'
+import type { LibraryWorkspaceActivation, LibraryWorkspaceTab } from './library-search'
 
 type Library = NonNullable<LibraryView>
 type LibraryFeature = NonNullable<LibraryFeatureView>
 
-export function FeatureWorkspace({ editable, library }: Readonly<{
+export function FeatureWorkspace({ activation, editable, library }: Readonly<{
+  activation?: LibraryWorkspaceActivation
   editable: boolean
   library: Library
 }>) {
@@ -39,8 +41,9 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
     queryKey,
     queryFn: () => fetchLibraryFeatures(library.id),
   })
-  const [selectedId, setSelectedId] = useState<number>()
+  const [selectedId, setSelectedId] = useState<number | undefined>(activation?.featureId)
   const [creating, setCreating] = useState(false)
+  const [activeTab, setActiveTab] = useState<LibraryWorkspaceTab>(activation?.tab ?? 'definition')
   const selected: LibraryFeature | undefined = creating
     ? undefined
     : features.data?.find((feature) => feature.id === selectedId) ?? features.data?.[0]
@@ -60,6 +63,13 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
     },
   })
 
+  useEffect(() => {
+    if (!activation) return
+    setCreating(false)
+    setSelectedId(activation.featureId)
+    setActiveTab(activation.tab)
+  }, [activation])
+
   return (
     <section className="feature-workspace" aria-label={`${library.displayName}功能目录`}>
       <header className="workspace-section-header">
@@ -70,7 +80,10 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
         <CatalogAction
           disabled={!editable}
           elementKey="studio.library.feature.create"
-          onClick={() => setCreating(true)}
+          onClick={() => {
+            setCreating(true)
+            setActiveTab('definition')
+          }}
         />
       </header>
       <QueryState error={features.error} pending={features.isPending}>
@@ -93,7 +106,7 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
             />
           </div>
           <div className="feature-editor">
-            <Tabs defaultValue="definition" key={selected?.id ?? (creating ? 'new' : 'empty')}>
+            <Tabs onValueChange={(value) => setActiveTab(value as LibraryWorkspaceTab)} value={activeTab}>
               <TabsList aria-label="功能工作区" variant="line">
                 <TabsTrigger value="definition">定义</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="models">模型</TabsTrigger>

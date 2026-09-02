@@ -27,6 +27,8 @@ import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
 
 import { FeatureWorkspace } from './feature-workspace'
+import { LibrarySearchCommand } from './library-search-command'
+import type { LibrarySearchEntry, LibraryWorkspaceActivation } from './library-search'
 import {
   createLibrary,
   fetchLibraries,
@@ -58,6 +60,7 @@ export default function LibraryPage({ route }: ConsolePageProps) {
   const [selectedId, setSelectedId] = useState<string>()
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Library>()
+  const [activation, setActivation] = useState<LibraryWorkspaceActivation>()
   const visibleLibraries = useMemo(() => {
     const keyword = query.trim().toLocaleLowerCase()
     if (!keyword) return libraries.data ?? []
@@ -67,6 +70,11 @@ export default function LibraryPage({ route }: ConsolePageProps) {
   }, [libraries.data, query])
   const selected = visibleLibraries.find((library) => String(library.id) === selectedId) ?? visibleLibraries[0]
   const editable = selected?.spec.contributorId === config.data?.editableContributorId
+  const activateSearchResult = (entry: LibrarySearchEntry) => {
+    setQuery('')
+    setSelectedId(String(entry.libraryId))
+    setActivation({ libraryId: entry.libraryId, featureId: entry.featureId, tab: entry.tab })
+  }
 
   return (
     <div className="page-frame">
@@ -80,6 +88,7 @@ export default function LibraryPage({ route }: ConsolePageProps) {
         route={route}
       />
       <div className="toolbar">
+        <LibrarySearchCommand libraries={libraries.data ?? []} onSelect={activateSearchResult} />
         <Input
           aria-label="搜索 Library"
           onChange={(event) => setQuery(event.target.value)}
@@ -108,7 +117,14 @@ export default function LibraryPage({ route }: ConsolePageProps) {
           }} onEdit={() => setEditing(selected)} /> : <div className="empty-state">选择 Library 查看摘要</div>}
         </aside>
       </div>
-      {selected && <FeatureWorkspace editable={editable} library={selected} />}
+      {selected && (
+        <FeatureWorkspace
+          activation={activation?.libraryId === selected.id ? activation : undefined}
+          editable={editable}
+          key={selected.id}
+          library={selected}
+        />
+      )}
       {creating && (
         <CreateLibraryDialog
           contributorId={config.data?.editableContributorId ?? ''}

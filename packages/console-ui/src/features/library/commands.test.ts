@@ -6,6 +6,7 @@ import {
   fetchDictionary,
   fetchLibraries,
   fetchLibraryFeatures,
+  fetchLibrarySearchResources,
   persistConstant,
   persistLibraryFeature,
   persistLibrary,
@@ -103,6 +104,39 @@ describe('Library OpenAPI client', () => {
       ['/studio/api/lowcode/library-feature/validate', 'POST'],
       ['/studio/api/lowcode/library-feature/update', 'PUT'],
     ])
+  })
+
+  it('loads the universal search catalog within API page limits', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const path = String(input)
+      if (path.includes('/library-feature/page')) {
+        return Response.json({ code: 0, msg: '', data: { list: [], total: 0 } })
+      }
+      if (path.includes('/model/page')) {
+        return Response.json({ code: 0, msg: '', data: { rows: [], totalRowCount: 0, totalPageCount: 0 } })
+      }
+      return Response.json({ code: 0, msg: '', data: [] })
+    })
+    vi.stubGlobal('fetch', fetcher)
+
+    await expect(fetchLibrarySearchResources()).resolves.toMatchObject({
+      features: [],
+      models: [],
+      dtos: [],
+      contracts: [],
+    })
+
+    expect(fetcher.mock.calls.map(([path]) => String(path))).toEqual([
+      '/studio/api/lowcode/library-feature/page?pageNo=1&pageSize=1000',
+      '/studio/api/lowcode/model/page',
+      '/studio/api/lowcode/dto/list',
+      '/studio/api/lowcode/convention-file/list',
+      '/studio/api/lowcode/constant/list',
+      '/studio/api/lowcode/dictionary/list',
+      '/studio/api/lowcode/function/list',
+      '/studio/api/lowcode/contract/list',
+    ])
+    expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toMatchObject({ pageNumber: 1, pageSize: 1000 })
   })
 
   it('filters nullable constant groups and validates before saving', async () => {
