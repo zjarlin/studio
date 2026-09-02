@@ -1,0 +1,37 @@
+services:
+  application:
+    image: eclipse-temurin:21-jre
+    init: true
+    restart: unless-stopped
+    environment:
+      - KTOR_ENV
+      - PORT
+      - ADMIN_PASSWORD_HASH
+      - API_PREFIX
+      - CAPTCHA_AES_ENABLED
+      - CAPTCHA_CHECK_MINUTE_LIMIT
+      - CAPTCHA_ENABLED
+      - CAPTCHA_FREQUENCY_LIMIT_ENABLED
+      - CAPTCHA_GET_LOCK_LIMIT
+      - CAPTCHA_GET_LOCK_SECONDS
+      - CAPTCHA_GET_MINUTE_LIMIT
+      - CAPTCHA_INTERFERENCE_OPTIONS
+      - CAPTCHA_TYPE
+      - CAPTCHA_VERIFY_MINUTE_LIMIT
+      - CAPTCHA_WATER_MARK
+      - DB_JDBC_URL
+      - DB_PASSWORD
+      - DB_USERNAME
+      - JWT_SECRET
+      - PUBLIC_BASE_URL
+      - REST_PERMISSION_VALIDATION
+      - STUDIO_ENABLED
+      - TOKEN_VALIDATION
+    ports:
+      - "${PORT:-48080}:${PORT:-48080}"
+    volumes:
+      - type: bind
+        source: "${APPLICATION_ARTIFACT:?APPLICATION_ARTIFACT must be an absolute executable JAR path}"
+        target: /app/application.jar
+        read_only: true
+    command: ["java", "-jar", "/app/application.jar"]

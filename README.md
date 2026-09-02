@@ -31,7 +31,7 @@ KTOR_ENV=prod java -jar build/tasks/_iot-app_executableJarJvm/iot-app-jvm-execut
 
 每个应用都是独立可执行 JAR，由 TeamCity 分别构建和部署。Compose 配置由 TeamCity 部署编译器生成，直接挂载 JAR 产物，不再需要 Dockerfile：
 
-该文件将作为 `APPLICATION_DEPLOY_COMMAND` 的实现参考，宿主可以在部署命令中通过 `APPLICATION_ARTIFACT` 指向本次 JAR 后直接运行：
+生成的 Compose 文件可作为 `APPLICATION_DEPLOY_COMMAND` 的实现，宿主在部署命令中通过 `APPLICATION_ARTIFACT` 指向本次 JAR 后直接运行：
 
 ```bash
 APPLICATION_ARTIFACT="$PWD/build/tasks/_iot-app_executableJarJvm/iot-app-jvm-executable.jar" \
