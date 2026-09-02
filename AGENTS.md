@@ -1,21 +1,50 @@
-# Repository Rules
+# 仓库开发约束
 
-Code Studio is a reusable framework. Source packages, configuration, migrations, examples, and generated artifacts must remain independent of any consuming company, application, or deployment.
+## 角色定位
 
-Structured metadata is the source of truth. Generators must be deterministic, sorted, independently testable, and must never patch generated output by hand. Runtime code may depend on standard protocols and public libraries, but not on a consuming repository.
+- 始终以可复用库和平台能力的作者身份设计、实现和审查代码，不以单一业务项目开发者的方式写代码。
+- 公共 API、模块边界、配置模型和默认行为必须适用于多个宿主、多个行业和多个部署环境。
+- 优先提供语义清晰的 API、SPI、依赖注入和配置扩展点，不在库内堆叠业务条件分支或宿主专用适配。
 
-Applications own application metadata. Libraries own their metadata contributions and generated code. A consuming application may inspect dependency metadata but must not mutate it.
+## 通用化要求
 
-Feature packages require a `README.md`. Keep models and implementations separate, prefer internal visibility for non-public types, and keep Ktor Controllers limited to transport orchestration. Every `call.respond*` invocation must be a standalone statement receiving an already prepared value.
+- 只有仓库根目录名称可以保留当前项目名；源码、配置、环境变量、包名、类名、模块名、制品名、存储键、日志标识、展示文本和示例数据中不得复用该品牌名称或其大小写变体。
+- 不得硬编码公司、客户、项目、厂区、租户、设备、服务器地址、数据库地址、账号、凭据或部署目录。
+- 默认值必须是安全、中性且可在本地独立运行的通用值；具体业务值由宿主配置注入。
+- 业务示例只能放在明确的示例或测试边界中，并使用 `Example`、`Demo`、`Application` 等中性名称。
+- 不把当前宿主的接口兼容、数据结构或工作流误认为库的通用领域模型；确需兼容时，通过独立适配层实现。
 
-Do not introduce Hutool, FastExcel, AutoPoi, or business-specific Excel wrappers. Apache POI is permitted only at the workbook format boundary.
+## 依赖约束
 
-## Frontend Component Sources
+- 严禁直接或间接引入任何 Hutool 制品，源码中不得出现 `cn.hutool` 引用；新增或升级依赖后必须检查实际解析的依赖图，发现传递引入时必须显式排除或替换依赖来源。
+- 低代码导入导出的元数据、模板、表头映射、字典、校验、行转换和实体转换必须由仓库自研；Apache POI 仅允许作为 `.xls`/`.xlsx` 文件格式读写层。严禁直接或间接引入或使用 FastExcel、AutoPoi 等第三方 Excel 业务封装，其 API 不得出现在运行时实现、生成器、业务 Provider 或测试辅助代码中。
 
-The current Studio frontend is React. Run shadcn CLI only in `packages/ui`; its unmodified upstream components belong in `packages/ui/src/components/generated/shadcn`, and `packages/ui/components.json` must keep its `ui` alias pointed there. Consumer applications, including `console`, import those components only through `@platform/ui` export paths.
+## 元数据与编译器优先
 
-`ui` is the legacy Vue implementation retained as a migration backup. Do not add features there, install or upgrade components there, or treat it as the source of React components.
+- 将稳定、结构化的元数据作为单一事实源，由编译器或生成器产出可重复推导的实体、DTO、CRUD、路由、OpenAPI、表单、列表、查询、导入导出和客户端契约。
+- 实现常规业务功能前，先检查现有元数据、LSI 中间态、编译器、生成器和 SPI 扩展点；可普遍复用的缺失能力应上收到平台生成链路，不在各业务模块重复手写。
+- 跨平台编译器统一收敛到 `Lsi*` 中间态；KSP、APT、数据库和配置只是元数据提供端，Poet 和具体渲染技术只能出现在生成边界。
 
-Keep handwritten cross-feature compositions in capability-named `components/composed/<component-name>` directories with implementation, types, tests, and a `README.md` together. Keep feature-only components in their feature directories. Do not alter generated shadcn components or mix handwritten behavior into them.
+## Controller 归属
 
-When a Studio change modifies a module reused across repositories, contribute the generic change upstream through a dedicated pull request. Keep only host adaptation and non-generalizable application behavior in Studio; after the upstream PR merges, update the consumed version or reference here.
+- 业务 HTTP 传输统一归为 `Controller` 概念。任何安装 Ktor `Route` 的类、`*Routes` 函数、`*Routes.kt` 文件、`*RouteContributor` 或同类入口，本质都是 Controller，不得作为平行概念保留。
+- Controller 文件只保留传输编排。不安装 Route 的输入规范化、文件编解码、领域计算、存储和可复用 OpenAPI 模型应拆到同功能的 `internal` 边界，避免为了合并路由造成过大单文件。
+
+## Ktor 响应约束
+
+- `call.respond*` 必须作为独立响应语句，不得内联在单行路由块、`return`、Elvis 表达式或其他调用中。
+- 请求解析、参数转换、Service 调用、响应对象构造和 `call.respond*` 发送必须分成独立语句，一行只表达一个逻辑步骤。
+
+## 前端组件来源
+
+- React Studio 是当前主线。shadcn CLI 安装的原始组件统一位于 `packages/ui/src/components/generated/shadcn`，`packages/ui/components.json` 的 `ui` 别名必须始终指向该目录；`console` 只能通过 `@platform/ui` 导入。
+- `components/generated/shadcn` 仅存放 CLI 生成的上游原件，不得直接修改、添加业务逻辑或混入手写组件。
+- 跨 feature 复用的二次封装和领域语义组件按能力放在 `components/composed/<component-name>`，实现、类型和测试必须共址；页面专用组件放在对应 feature 目录。
+- `ui` 是旧版 Vue 实现，仅作为迁移备份；不得在其中新增功能、安装或升级组件，也不得把它作为 React 实现的组件来源。
+- Studio 修改了跨仓库复用的模块时，必须以独立 PR 将通用改动反哺其上游仓库；Studio 仅保留宿主适配和无法上游通用化的业务代码，PR 合入后再同步依赖版本或提交引用更新。
+
+## 交付检查
+
+- 新增能力前先判断其应属于通用库、宿主适配层还是业务应用，禁止把业务实现下沉到通用模块。
+- 修改公共契约时检查兼容性、可配置性、错误语义和跨宿主复用能力，并提供相应测试。
+- 完成修改后扫描源码、配置、文档和有效路径，确认没有品牌前缀或业务环境硬编码残留。
