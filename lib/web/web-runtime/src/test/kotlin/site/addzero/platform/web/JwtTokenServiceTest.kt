@@ -43,8 +43,10 @@ class JwtTokenServiceTest {
     fun `expired or tampered tokens are rejected`() {
         val tokens = serviceAt(issuedAt).issue(principal)
         val expiredVerifier = serviceAt(issuedAt.plusSeconds(settings.refreshTokenSeconds + 1))
-        val replacement = if (tokens.accessToken.last() == 'a') 'b' else 'a'
-        val tamperedToken = tokens.accessToken.dropLast(1) + replacement
+        val tokenParts = tokens.accessToken.split('.')
+        val signature = tokenParts.last()
+        val replacement = if (signature.first() == 'a') 'b' else 'a'
+        val tamperedToken = (tokenParts.dropLast(1) + (replacement + signature.drop(1))).joinToString(".")
 
         assertThrows(AuthenticationException::class.java) {
             expiredVerifier.verifyAccessToken(tokens.accessToken)
