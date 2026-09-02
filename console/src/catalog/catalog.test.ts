@@ -55,6 +55,7 @@ describe('catalog contract', () => {
     expect(catalog.scenes.map(({ routeKey }) => routeKey)).toEqual(['studio', 'agent'])
     expect(catalog.routes.map(({ routeKey }) => routeKey)).toEqual([
       'studio.library',
+      'studio.applications',
       'studio.api-docs',
       'agent.chat',
       'agent.settings',

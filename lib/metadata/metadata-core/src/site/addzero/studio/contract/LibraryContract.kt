@@ -22,6 +22,7 @@ data class LibrarySpec(
     val contributorId: String,
     val packagePrefix: String,
     val scanPackage: String,
+    val dependency: String? = null,
     val kind: LibraryKind = LibraryKind.BUSINESS,
     val runtimeDependencies: List<String> = emptyList(),
     val supportedIdentityModes: List<ApplicationIdentityMode> = emptyList(),

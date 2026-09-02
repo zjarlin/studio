@@ -79,7 +79,7 @@ export function AuthDialog({ onChange, onClose, open, token, sessions, activeSes
             />
           </Field>
           {error && <p className="form-error" role="alert">{error}</p>}
-          {sessions.length > 0 && <div className="api-auth-session-list" aria-label="已保存登录态">{sessions.map((session) => <button className="api-auth-session" key={session.id} onClick={() => { onSelectSession(session); setName(session.name); setDraft(session.token) }} type="button"><strong>{session.name}</strong><span>{session.id === activeSessionId ? '当前使用' : 'Bearer Token'}</span></button>)}</div>}
+          {sessions.length > 0 && <div className="api-auth-session-list" aria-label="已保存登录态">{sessions.map((session) => <Button className="api-auth-session" key={session.id} onClick={() => { onSelectSession(session); setName(session.name); setDraft(session.token) }} type="button" variant="ghost"><strong>{session.name}</strong><span>{session.id === activeSessionId ? '当前使用' : 'Bearer Token'}</span></Button>)}</div>}
           <DialogFooter>
             <Button onClick={() => {
               onChange('')

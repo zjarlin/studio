@@ -3312,6 +3312,847 @@
           }
         }
       }
+    },
+    "/studio/api/lowcode/dictionary/list": {
+      "post": {
+        "operationId": "listDictionaries",
+        "tags": [
+          "Dictionary"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DictionaryListCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "$ref": "#/components/schemas/DictionaryView"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/dictionary/detail": {
+      "get": {
+        "operationId": "getDictionary",
+        "tags": [
+          "Dictionary"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DictionaryView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/dictionary/validate": {
+      "post": {
+        "operationId": "validateDictionary",
+        "tags": [
+          "Dictionary"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DictionaryCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MetadataValidationResult"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/dictionary/save": {
+      "post": {
+        "operationId": "saveDictionary",
+        "tags": [
+          "Dictionary"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DictionaryCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DictionaryView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/dictionary": {
+      "delete": {
+        "operationId": "deleteDictionaries",
+        "tags": [
+          "Dictionary"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/function/list": {
+      "post": {
+        "operationId": "listFunctions",
+        "tags": [
+          "Function"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionListCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "$ref": "#/components/schemas/FunctionDefinitionView"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/function/detail": {
+      "get": {
+        "operationId": "getFunction",
+        "tags": [
+          "Function"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FunctionDefinitionView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/function/validate": {
+      "post": {
+        "operationId": "validateFunction",
+        "tags": [
+          "Function"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionDefinitionCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MetadataValidationResult"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/function/save": {
+      "post": {
+        "operationId": "saveFunction",
+        "tags": [
+          "Function"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionDefinitionCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FunctionDefinitionView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/function": {
+      "delete": {
+        "operationId": "deleteFunctions",
+        "tags": [
+          "Function"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/application/list": {
+      "post": {
+        "operationId": "listApplications",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "$ref": "#/components/schemas/StudioApplicationView"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/application/catalog": {
+      "get": {
+        "operationId": "getApplicationInfrastructureCatalog",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "$ref": "#/components/schemas/ApplicationInfrastructureProviderView"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/application/detail": {
+      "get": {
+        "operationId": "getApplication",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StudioApplicationView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/application/validate": {
+      "post": {
+        "operationId": "validateApplication",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioApplicationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MetadataValidationResult"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/application/save": {
+      "post": {
+        "operationId": "saveApplication",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioApplicationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StudioApplicationView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/application": {
+      "delete": {
+        "operationId": "deleteApplications",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/application/preview": {
+      "get": {
+        "operationId": "previewApplication",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ApplicationPreview"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/api/lowcode/application/download": {
+      "get": {
+        "operationId": "downloadApplication",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Generated spreadsheet",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5028,6 +5869,12 @@
           },
           "scanPackage": {
             "type": "string"
+          },
+          "dependency": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "kind": {
             "type": "string",
@@ -7308,6 +8155,516 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ConstantItemCommand"
+            }
+          }
+        }
+      },
+      "DictionaryListCommand": {
+        "type": "object",
+        "title": "DictionaryListCommand",
+        "properties": {
+          "ownerModelId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "keyword": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DictionaryItemCommand": {
+        "type": "object",
+        "title": "DictionaryItemCommand",
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "orderNo": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "enumName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "integer"
+          }
+        }
+      },
+      "DictionaryView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "DictionaryView",
+        "required": [
+          "id",
+          "ownerModelId",
+          "ownerModelCode",
+          "dictionaryCode",
+          "name",
+          "generateEnum",
+          "enumStorage",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "ownerModelId": {
+            "type": "integer"
+          },
+          "ownerModelCode": {
+            "type": "string"
+          },
+          "dictionaryCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "generateEnum": {
+            "type": "boolean"
+          },
+          "enumClassName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enumStorage": {
+            "type": "string",
+            "enum": [
+              "NAME",
+              "ORDINAL"
+            ]
+          },
+          "status": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DictionaryItemCommand"
+            }
+          }
+        }
+      },
+      "DictionaryCommand": {
+        "type": "object",
+        "title": "DictionaryCommand",
+        "required": [
+          "ownerModelId",
+          "dictionaryCode",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ownerModelId": {
+            "type": "integer"
+          },
+          "dictionaryCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "generateEnum": {
+            "type": "boolean"
+          },
+          "enumClassName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enumStorage": {
+            "type": "string",
+            "enum": [
+              "NAME",
+              "ORDINAL"
+            ]
+          },
+          "status": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DictionaryItemCommand"
+            }
+          }
+        }
+      },
+      "FunctionListCommand": {
+        "type": "object",
+        "title": "FunctionListCommand",
+        "properties": {
+          "featureId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "keyword": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FunctionDefinitionView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "FunctionDefinitionView",
+        "required": [
+          "id",
+          "featureId",
+          "featurePackageName",
+          "contributorId",
+          "functionCode",
+          "name",
+          "body",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "featureId": {
+            "type": "integer"
+          },
+          "featurePackageName": {
+            "type": "string"
+          },
+          "contributorId": {
+            "type": "string"
+          },
+          "functionCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parameterNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          }
+        }
+      },
+      "FunctionDefinitionCommand": {
+        "type": "object",
+        "title": "FunctionDefinitionCommand",
+        "required": [
+          "featureId",
+          "functionCode",
+          "name",
+          "body"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "featureId": {
+            "type": "integer"
+          },
+          "functionCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parameterNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          }
+        }
+      },
+      "StudioApplicationInfrastructureCommand": {
+        "type": "object",
+        "title": "StudioApplicationInfrastructureCommand",
+        "required": [
+          "capability",
+          "providerId",
+          "dependency"
+        ],
+        "properties": {
+          "capability": {
+            "type": "string"
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "dependency": {
+            "type": "string"
+          }
+        }
+      },
+      "StudioApplicationConfigEntryCommand": {
+        "type": "object",
+        "title": "StudioApplicationConfigEntryCommand",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "COMMON",
+              "DEVELOPMENT",
+              "PRODUCTION"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "LITERAL",
+              "ENVIRONMENT"
+            ]
+          },
+          "value": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sensitive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StudioApplicationView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "StudioApplicationView",
+        "required": [
+          "id",
+          "applicationCode",
+          "name",
+          "identityMode",
+          "libraryIds",
+          "infrastructure",
+          "configuration",
+          "status",
+          "contributorId"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "applicationCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "identityMode": {
+            "type": "string",
+            "enum": [
+              "EXTERNAL_JWT",
+              "LOCAL"
+            ]
+          },
+          "libraryIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "infrastructure": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioApplicationInfrastructureCommand"
+            }
+          },
+          "configuration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioApplicationConfigEntryCommand"
+            }
+          },
+          "status": {
+            "type": "integer"
+          },
+          "contributorId": {
+            "type": "string"
+          }
+        }
+      },
+      "ApplicationInfrastructureProviderView": {
+        "type": "object",
+        "title": "ApplicationInfrastructureProviderView",
+        "required": [
+          "capability",
+          "providerId",
+          "name",
+          "description",
+          "dependency"
+        ],
+        "properties": {
+          "capability": {
+            "type": "string"
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dependency": {
+            "type": "string"
+          },
+          "configuration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioApplicationConfigEntryCommand"
+            }
+          }
+        }
+      },
+      "StudioApplicationCommand": {
+        "type": "object",
+        "title": "StudioApplicationCommand",
+        "required": [
+          "applicationCode",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "applicationCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "identityMode": {
+            "type": "string",
+            "enum": [
+              "EXTERNAL_JWT",
+              "LOCAL"
+            ]
+          },
+          "libraryIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "infrastructure": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioApplicationInfrastructureCommand"
+            }
+          },
+          "configuration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioApplicationConfigEntryCommand"
+            }
+          },
+          "status": {
+            "type": "integer"
+          }
+        }
+      },
+      "ApplicationPreview": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "ApplicationPreview",
+        "required": [
+          "applicationId"
+        ],
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewFile"
             }
           }
         }

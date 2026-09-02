@@ -11,6 +11,16 @@ import site.addzero.studio.contract.ConventionFileCommand
 import site.addzero.studio.contract.ConventionFileView
 import site.addzero.studio.contract.DtoCommand
 import site.addzero.studio.contract.DtoPreview
+import site.addzero.studio.contract.DictionaryCommand
+import site.addzero.studio.contract.DictionaryListCommand
+import site.addzero.studio.contract.DictionaryView
+import site.addzero.studio.contract.FunctionDefinitionCommand
+import site.addzero.studio.contract.FunctionDefinitionView
+import site.addzero.studio.contract.FunctionListCommand
+import site.addzero.studio.contract.StudioApplicationCommand
+import site.addzero.studio.contract.StudioApplicationView
+import site.addzero.studio.contract.ApplicationPreview
+import site.addzero.studio.contract.ApplicationInfrastructureProviderView
 import site.addzero.studio.contract.LibraryCommand
 import site.addzero.studio.contract.LibraryFeatureCommand
 import site.addzero.studio.contract.LibraryFeaturePage
@@ -275,6 +285,112 @@ internal fun metadataClientPaths(): Map<String, ReferenceOr<PathItem>> = linkedM
         delete = operation("deleteConstants", "Constant") {
             jsonBody<List<Long>>()
             jsonResponse<CommonResult<Boolean>>()
+        },
+    ),
+    "/studio/api/lowcode/dictionary/list" to pathItem(
+        post = operation("listDictionaries", "Dictionary") {
+            jsonBody<DictionaryListCommand>()
+            jsonResponse<CommonResult<List<DictionaryView>>>()
+        },
+    ),
+    "/studio/api/lowcode/dictionary/detail" to pathItem(
+        get = operation("getDictionary", "Dictionary") {
+            longQueryParameter("id", required = true)
+            jsonResponse<CommonResult<DictionaryView>>()
+        },
+    ),
+    "/studio/api/lowcode/dictionary/validate" to pathItem(
+        post = operation("validateDictionary", "Dictionary") {
+            jsonBody<DictionaryCommand>()
+            jsonResponse<CommonResult<MetadataValidationResult>>()
+        },
+    ),
+    "/studio/api/lowcode/dictionary/save" to pathItem(
+        post = operation("saveDictionary", "Dictionary") {
+            jsonBody<DictionaryCommand>()
+            jsonResponse<CommonResult<DictionaryView>>()
+        },
+    ),
+    "/studio/api/lowcode/dictionary" to pathItem(
+        delete = operation("deleteDictionaries", "Dictionary") {
+            jsonBody<List<Long>>()
+            jsonResponse<CommonResult<Boolean>>()
+        },
+    ),
+    "/studio/api/lowcode/function/list" to pathItem(
+        post = operation("listFunctions", "Function") {
+            jsonBody<FunctionListCommand>()
+            jsonResponse<CommonResult<List<FunctionDefinitionView>>>()
+        },
+    ),
+    "/studio/api/lowcode/function/detail" to pathItem(
+        get = operation("getFunction", "Function") {
+            longQueryParameter("id", required = true)
+            jsonResponse<CommonResult<FunctionDefinitionView>>()
+        },
+    ),
+    "/studio/api/lowcode/function/validate" to pathItem(
+        post = operation("validateFunction", "Function") {
+            jsonBody<FunctionDefinitionCommand>()
+            jsonResponse<CommonResult<MetadataValidationResult>>()
+        },
+    ),
+    "/studio/api/lowcode/function/save" to pathItem(
+        post = operation("saveFunction", "Function") {
+            jsonBody<FunctionDefinitionCommand>()
+            jsonResponse<CommonResult<FunctionDefinitionView>>()
+        },
+    ),
+    "/studio/api/lowcode/function" to pathItem(
+        delete = operation("deleteFunctions", "Function") {
+            jsonBody<List<Long>>()
+            jsonResponse<CommonResult<Boolean>>()
+        },
+    ),
+    "/studio/api/lowcode/application/list" to pathItem(
+        post = operation("listApplications", "Application") {
+            jsonResponse<CommonResult<List<StudioApplicationView>>>()
+        },
+    ),
+    "/studio/api/lowcode/application/catalog" to pathItem(
+        get = operation("getApplicationInfrastructureCatalog", "Application") {
+            jsonResponse<CommonResult<List<ApplicationInfrastructureProviderView>>>()
+        },
+    ),
+    "/studio/api/lowcode/application/detail" to pathItem(
+        get = operation("getApplication", "Application") {
+            longQueryParameter("id", required = true)
+            jsonResponse<CommonResult<StudioApplicationView>>()
+        },
+    ),
+    "/studio/api/lowcode/application/validate" to pathItem(
+        post = operation("validateApplication", "Application") {
+            jsonBody<StudioApplicationCommand>()
+            jsonResponse<CommonResult<MetadataValidationResult>>()
+        },
+    ),
+    "/studio/api/lowcode/application/save" to pathItem(
+        post = operation("saveApplication", "Application") {
+            jsonBody<StudioApplicationCommand>()
+            jsonResponse<CommonResult<StudioApplicationView>>()
+        },
+    ),
+    "/studio/api/lowcode/application" to pathItem(
+        delete = operation("deleteApplications", "Application") {
+            jsonBody<List<Long>>()
+            jsonResponse<CommonResult<Boolean>>()
+        },
+    ),
+    "/studio/api/lowcode/application/preview" to pathItem(
+        get = operation("previewApplication", "Application") {
+            longQueryParameter("id", required = true)
+            jsonResponse<CommonResult<ApplicationPreview>>()
+        },
+    ),
+    "/studio/api/lowcode/application/download" to pathItem(
+        get = operation("downloadApplication", "Application") {
+            longQueryParameter("id", required = true)
+            binaryResponse()
         },
     ),
 )

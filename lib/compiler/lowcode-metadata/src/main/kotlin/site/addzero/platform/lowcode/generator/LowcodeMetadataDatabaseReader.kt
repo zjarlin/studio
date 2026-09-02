@@ -54,6 +54,7 @@ data class LowcodeMetadata(
     val features: List<LsiLowcodeFeature> = emptyList(),
     val dictionaries: List<LowcodeDictionaryMeta> = emptyList(),
     val constantGroups: List<LowcodeConstantGroupMeta> = emptyList(),
+    val functions: List<LowcodeStoredFunctionMeta> = emptyList(),
 ) {
     init {
         require(models.map(LowcodeModelMeta::modelCode).distinct().size == models.size) {
@@ -83,6 +84,9 @@ data class LowcodeMetadata(
         }
         require(constantGroups.map(LowcodeConstantGroupMeta::groupCode).distinct().size == constantGroups.size) {
             "低代码数据库包含重复常量组编码"
+        }
+        require(functions.map(LowcodeStoredFunctionMeta::functionCode).distinct().size == functions.size) {
+            "低代码数据库包含重复函数编码"
         }
         requireNoGeneratedRouteConflicts()
         val modelCodes = models.map(LowcodeModelMeta::modelCode).toSet()
@@ -178,6 +182,42 @@ data class LowcodeMetadata(
             }
             KotlinConstantSourceGenerator.validate(group.toLsiConstantGroup())
         }
+        val functionsByCode = functions.associateBy(LowcodeStoredFunctionMeta::functionCode)
+        functions.forEach { function ->
+            require(function.name.isNotBlank()) { "函数 ${function.functionCode} 缺少名称" }
+            require(LOWCODE_FUNCTION_CODE_PATTERN.matches(function.functionCode)) {
+                "函数编码不合法: ${function.functionCode}"
+            }
+            require(function.body.isNotBlank()) { "函数 ${function.functionCode} 缺少脚本内容" }
+            require(function.parameterNames.all(LOWCODE_FUNCTION_PARAMETER_PATTERN::matches)) {
+                "函数 ${function.functionCode} 包含不合法参数名"
+            }
+            require(function.parameterNames.distinct().size == function.parameterNames.size) {
+                "函数 ${function.functionCode} 包含重复参数名"
+            }
+            require(function.dependencies.none { dependency -> dependency == function.functionCode }) {
+                "函数 ${function.functionCode} 不能依赖自身"
+            }
+            require(function.dependencies.all(functionsByCode::containsKey)) {
+                "函数 ${function.functionCode} 引用了不存在的依赖"
+            }
+            require(features.any { feature ->
+                feature.packageName == function.featurePackageName && feature.contributorId == function.contributorId
+            }) {
+                "函数 ${function.functionCode} 没有归属到有效功能目录: ${function.featurePackageName}"
+            }
+        }
+        functions.forEach { function ->
+            fun requireAcyclic(functionCode: String, path: List<String>) {
+                require(functionCode !in path) {
+                    "函数依赖存在循环: ${(path + functionCode).joinToString(" -> ")}"
+                }
+                functionsByCode.getValue(functionCode).dependencies.forEach { dependency ->
+                    requireAcyclic(dependency, path + functionCode)
+                }
+            }
+            requireAcyclic(function.functionCode, emptyList())
+        }
     }
 }
 
@@ -225,6 +265,7 @@ object LowcodeMetadataDatabaseReader {
             val dtoDefinitions = connection.readDtoDefinitions()
             val dictionaries = connection.readDictionaries()
             val constantGroups = connection.readConstantGroups()
+            val functions = connection.readFunctions()
             val features = connection.readFeatures()
             val reboundModels = models.rebindGeneratedTypeReferences()
             val modelRouteBindings = reboundModels.mapNotNull { model ->
@@ -245,6 +286,7 @@ object LowcodeMetadataDatabaseReader {
                 features = features,
                 dictionaries = dictionaries,
                 constantGroups = constantGroups,
+                functions = functions,
             )
         } catch (error: Exception) {
             connection.rollback()
@@ -528,6 +570,23 @@ object LowcodeMetadataDatabaseReader {
         }
     }
 
+    private fun Connection.readFunctions(): List<LowcodeStoredFunctionMeta> =
+        prepareStatement(FUNCTIONS_SQL).use { statement ->
+            statement.executeQuery().use { rows ->
+                rows.mapRows { row ->
+                    LowcodeStoredFunctionMeta(
+                        functionCode = row.getString("function_code"),
+                        name = row.getString("name"),
+                        featurePackageName = row.getString("feature_package_name"),
+                        contributorId = row.getString("contributor_id"),
+                        parameterNames = LowcodeMetadataJson.readStringList(row.getString("parameter_names")),
+                        dependencies = LowcodeMetadataJson.readStringList(row.getString("dependencies")),
+                        body = row.getString("body"),
+                    )
+                }
+            }
+        }
+
     private fun Connection.readFeatures(): List<LsiLowcodeFeature> =
         prepareStatement(FEATURES_SQL).use { statement ->
             statement.executeQuery().use { rows ->
@@ -810,6 +869,19 @@ private const val CONSTANT_ITEMS_SQL = """
     ORDER BY constant_group.group_code, item.order_no, item.id
 """
 
+private const val FUNCTIONS_SQL = """
+    SELECT function.function_code, function.name,
+           (library.spec ->> 'packagePrefix') || '.' || feature.feature_code AS feature_package_name,
+           definition.code AS contributor_id,
+           function.parameter_names, function.dependencies, function.body
+    FROM lowcode_function function
+    INNER JOIN library_feature feature ON feature.id = function.feature_id
+    INNER JOIN library_definition library ON library.id = feature.library_id
+    INNER JOIN lowcode_definition definition ON definition.id = library.id
+    WHERE function.status = 1 AND function.language = 'GROOVY'
+    ORDER BY function.function_code
+"""
+
 private const val ROUTE_BINDINGS_SQL = """
     SELECT route_code, contributor_id, route_config
     FROM lowcode_route_binding
@@ -848,3 +920,5 @@ private const val ENABLED_STATUS = 1
 private const val DTO_SUPER_TYPES_PROJECTION = "__DTO_SUPER_TYPES__"
 private val KOTLIN_TYPE_NAME_PATTERN = Regex("[A-Z][A-Za-z0-9_]*")
 private val KOTLIN_ENUM_NAME_PATTERN = Regex("[A-Z][A-Z0-9_]*")
+private val LOWCODE_FUNCTION_CODE_PATTERN = Regex("[a-z][A-Za-z0-9.]*")
+private val LOWCODE_FUNCTION_PARAMETER_PATTERN = Regex("[a-z][A-Za-z0-9]*")

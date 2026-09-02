@@ -43,6 +43,37 @@ class LowcodeModuleCompilerTest {
     }
 
     @Test
+    fun `函数定义随 contributor 编译为运行时目录`() {
+        val contributorId = "example.library"
+        val feature = feature("invoice", "example.invoice", contributorId)
+        val metadata = LowcodeMetadata(
+            models = emptyList(),
+            dtoDefinitions = emptyList(),
+            routeBindings = emptyList(),
+            contracts = emptyList(),
+            features = listOf(feature),
+            functions = listOf(
+                LowcodeStoredFunctionMeta(
+                    functionCode = "invoice.total",
+                    name = "计算总额",
+                    featurePackageName = feature.packageName,
+                    contributorId = contributorId,
+                    parameterNames = listOf("amount"),
+                    dependencies = emptyList(),
+                    body = "return input.amount",
+                ),
+            ),
+        )
+
+        val files = LowcodeModuleCompiler.generate(metadata, contributorId, targetProfile = EMPTY_PROFILE)
+
+        assertTrue(files.any { file ->
+            file.relativePath.endsWith("generated/function/FunctionCatalog.kt") &&
+                file.content.contains("invoice.total")
+        })
+    }
+
+    @Test
     fun `生成目标替换宿主运行时符号`() {
         val module = "example-library"
         val model = LowcodeModelMeta(

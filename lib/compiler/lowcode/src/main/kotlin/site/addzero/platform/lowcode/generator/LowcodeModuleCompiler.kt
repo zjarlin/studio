@@ -59,6 +59,7 @@ object LowcodeModuleCompiler {
                 ),
             )
             addAll(LowcodeConstantSourceGenerator.generate(metadata.constantGroups, contributorId))
+            addAll(LowcodeStoredFunctionSourceGenerator.generate(metadata.functions, contributorId))
             addAll(
                 LowcodeFeatureControllerSourceGenerator.generate(
                     features = moduleFeatures,

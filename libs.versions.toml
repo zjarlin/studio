@@ -15,6 +15,7 @@ asm = "9.9.1"
 poi = "5.4.1"
 koin = "4.2.1"
 koin-compiler = "1.1.0"
+groovy = "3.0.22"
 
 [libraries]
 ksp-symbol-processing-api = { module = "com.google.devtools.ksp:symbol-processing-api", version.ref = "ksp" }
@@ -53,3 +54,4 @@ logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "lo
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+groovy = { module = "org.codehaus.groovy:groovy", version.ref = "groovy" }

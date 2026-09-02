@@ -18,6 +18,8 @@ import site.addzero.platform.lowcode.generator.SourceTemplateCatalog
 import site.addzero.platform.lowcode.generator.LsiLowcodeDtoDefinition
 import site.addzero.platform.lowcode.generator.LsiLowcodeFeature
 import site.addzero.studio.runtime.GenerationTargetProfile
+import site.addzero.studio.contract.ApplicationPreview
+import site.addzero.studio.contract.PreviewFile
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
 import java.io.ByteArrayOutputStream
@@ -112,6 +114,16 @@ internal class MetadataPreviewService(
             )
             LibraryMetadataPreview(id, featureId, files.toPreviewFiles())
         }
+    }
+
+    suspend fun application(id: Long): ApplicationPreview = store.read {
+        val compilation = compileApplication(id)
+        ApplicationPreview(
+            applicationId = compilation.applicationId,
+            files = compilation.distributionFiles().map { file ->
+                PreviewFile(file.filePath, file.content)
+            },
+        )
     }
 
     suspend fun analyzeDtoReuse(command: JsonNode): DtoReuseAnalysis {

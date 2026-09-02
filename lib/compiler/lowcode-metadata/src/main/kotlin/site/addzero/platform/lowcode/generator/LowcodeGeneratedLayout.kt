@@ -10,6 +10,7 @@ enum class LowcodeGeneratedResourceKind(
     ENTITY("entity"),
     ENUMS("enums"),
     CONSTANTS("constants"),
+    FUNCTIONS("function"),
 }
 
 /** 首次创建后由业务代码维护的源码类型。 */

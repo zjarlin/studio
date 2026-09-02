@@ -9,6 +9,7 @@ dependencies:
   - //studio/lib/crud/platform-crud: exported
   - //studio/lib/dependency-injection/core
   - $libs.jackson.module.kotlin
+  - $libs.groovy
 
 test-dependencies:
   - $libs.ktor.server.test.host

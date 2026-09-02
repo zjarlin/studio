@@ -9,7 +9,10 @@ import type {
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
+import { SelectField } from '@/components/composed/select-field/select-field'
+import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
@@ -68,7 +71,7 @@ export function ConstantWorkspace({ editable, feature }: Readonly<{
         <div className="constant-layout">
           <nav aria-label={`${feature.name}常量组`} className="constant-index">
             {(constants.data ?? []).map((group) => (
-              <button
+              <Button
                 aria-current={!creating && group.id === selected?.id ? 'page' : undefined}
                 className="constant-index-item"
                 key={group.id}
@@ -80,7 +83,7 @@ export function ConstantWorkspace({ editable, feature }: Readonly<{
               >
                 <strong>{group.objectName}</strong>
                 <span>{group.constants?.length ?? 0} 项</span>
-              </button>
+              </Button>
             ))}
             {!constants.data?.length && <p className="feature-index-empty">尚未创建常量组</p>}
           </nav>
@@ -200,71 +203,19 @@ function ConstantEditor({ editable, error, feature, groupCount, initial, onCance
           />
         )}
       </div>
-      <div className="constant-table" role="table" aria-label="常量项">
-        <div className="constant-row constant-row-head" role="row">
-          <span role="columnheader">名称</span>
-          <span role="columnheader">类型</span>
-          <span role="columnheader">值</span>
-          <span role="columnheader">注释</span>
-          <span aria-label="操作" role="columnheader" />
-        </div>
-        {draft.constants.map((item, index) => (
-          <div className="constant-row" key={item.id ?? index} role="row">
-            <Input
-              aria-label="常量名"
-              disabled={!editable}
-              onChange={(event) => updateItem(index, { name: event.target.value })}
-              required
-              value={item.name}
-            />
-            <select
-              aria-label="常量类型"
-              disabled={!editable}
-              onChange={(event) => updateItem(index, { type: event.target.value })}
-              value={item.type}
-            >
-              {CONSTANT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-            </select>
-            {item.type === 'BOOLEAN' ? (
-              <select
-                aria-label="常量值"
-                disabled={!editable}
-                onChange={(event) => updateItem(index, { value: event.target.value })}
-                value={item.value}
-              >
-                <option value="true">true</option>
-                <option value="false">false</option>
-              </select>
-            ) : (
-              <Input
-                aria-label="常量值"
-                disabled={!editable}
-                onChange={(event) => updateItem(index, { value: event.target.value })}
-                required
-                value={item.value}
-              />
-            )}
-            <Input
-              aria-label="常量注释"
-              disabled={!editable}
-              onChange={(event) => updateItem(index, { description: event.target.value })}
-              required
-              value={item.description}
-            />
-            {editable && (
-              <CatalogIconAction
-                elementKey="studio.library.constant.item.delete"
-                onClick={() => setDraft({
-                  ...draft,
-                  constants: draft.constants.filter((_, itemIndex) => itemIndex !== index),
-                })}
-                variant="destructive"
-              />
-            )}
-          </div>
-        ))}
-        {!draft.constants.length && <div className="constant-table-empty">没有常量项</div>}
-      </div>
+      <DataTable
+        ariaLabel="常量项"
+        columns={[
+          { key: 'name', header: '名称', cell: (_, item) => <Input aria-label="常量名" disabled={!editable} onChange={(event) => updateItem(item.__index, { name: event.target.value })} required value={item.name} /> },
+          { key: 'type', header: '类型', cell: (_, item) => <SelectField ariaLabel="常量类型" disabled={!editable} onChange={(value) => updateItem(item.__index, { type: value })} options={CONSTANT_TYPES.map((type) => ({ value: type, label: type }))} value={item.type} /> },
+          { key: 'value', header: '值', cell: (_, item) => item.type === 'BOOLEAN' ? <SelectField ariaLabel="常量值" disabled={!editable} onChange={(value) => updateItem(item.__index, { value })} options={[{ value: 'true', label: 'true' }, { value: 'false', label: 'false' }]} value={item.value} /> : <Input aria-label="常量值" disabled={!editable} onChange={(event) => updateItem(item.__index, { value: event.target.value })} required value={item.value} /> },
+          { key: 'description', header: '注释', cell: (_, item) => <Input aria-label="常量注释" disabled={!editable} onChange={(event) => updateItem(item.__index, { description: event.target.value })} required value={item.description} /> },
+          { key: 'id', header: '操作', cell: (_, item) => editable ? <CatalogIconAction elementKey="studio.library.constant.item.delete" onClick={() => setDraft({ ...draft, constants: draft.constants.filter((_, index) => index !== item.__index) })} variant="destructive" /> : null },
+        ]}
+        data={draft.constants.map((item, __index) => ({ ...item, __index }))}
+        emptyText="没有常量项"
+        getRowId={(item) => String(item.id ?? item.__index)}
+      />
       <FieldError>{error?.message}</FieldError>
       {editable && (
         <footer className="metadata-form-actions">

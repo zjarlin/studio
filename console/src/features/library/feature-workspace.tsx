@@ -4,6 +4,8 @@ import type { LibraryFeatureCommand, LibraryFeatureView, LibraryView } from '@ge
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { QueryState } from '@/components/composed/query-state/query-state'
+import { SelectField } from '@/components/composed/select-field/select-field'
+import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@platform/ui/components/generated/shadcn/tabs'
@@ -16,6 +18,8 @@ import {
 } from './commands'
 import { ConstantWorkspace } from './constant-workspace'
 import { ConventionWorkspace } from './convention-workspace'
+import { DictionaryWorkspace } from './dictionary-workspace'
+import { FunctionWorkspace } from './function-workspace'
 import { DtoWorkspace } from './dto-workspace'
 import { ModelWorkspace } from './model-workspace'
 import { QueryWorkspace } from './query-workspace'
@@ -72,7 +76,7 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
         <div className="feature-layout">
           <nav aria-label="功能目录" className="feature-index">
             {(features.data ?? []).map((feature) => (
-              <button
+              <Button
                 aria-current={!creating && feature.id === selected?.id ? 'page' : undefined}
                 className="feature-index-item"
                 key={feature.id}
@@ -84,7 +88,7 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
               >
                 <strong>{feature.name}</strong>
                 <span>{feature.featureCode}</span>
-              </button>
+              </Button>
             ))}
             {!features.data?.length && <p className="feature-index-empty">尚未创建功能目录</p>}
           </nav>
@@ -97,6 +101,8 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
                 <TabsTrigger disabled={!selected} value="dtos">DTO</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="conventions">约定文件</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="constants">常量</TabsTrigger>
+                <TabsTrigger disabled={!selected} value="dictionaries">字典</TabsTrigger>
+                <TabsTrigger disabled={!selected} value="functions">函数</TabsTrigger>
                 <TabsTrigger value="preview">预览</TabsTrigger>
               </TabsList>
               <TabsContent value="definition">
@@ -128,6 +134,12 @@ export function FeatureWorkspace({ editable, library }: Readonly<{
               </TabsContent>
               <TabsContent value="constants">
                 {selected && <ConstantWorkspace editable={editable} feature={selected} />}
+              </TabsContent>
+              <TabsContent value="dictionaries">
+                {selected && <DictionaryWorkspace editable={editable} feature={selected} />}
+              </TabsContent>
+              <TabsContent value="functions">
+                {selected && <FunctionWorkspace editable={editable} feature={selected} />}
               </TabsContent>
               <TabsContent value="preview">
                 <LibraryPreviewWorkspace libraryId={library.id} featureId={selected?.id} featureName={selected?.name} />
@@ -195,17 +207,7 @@ function FeatureEditor({ editable, error, features, initial, libraryId, onCancel
         </div>
         <Field data-disabled={!editable}>
           <FieldLabel htmlFor="feature-parent">父级</FieldLabel>
-          <select
-            disabled={!editable}
-            id="feature-parent"
-            onChange={(event) => setDraft({ ...draft, parentId: event.target.value ? Number(event.target.value) : null })}
-            value={draft.parentId ?? ''}
-          >
-            <option value="">无</option>
-            {features.filter((feature) => feature.id !== draft.id).map((feature) => (
-              <option key={feature.id} value={feature.id}>{feature.name}</option>
-            ))}
-          </select>
+          <SelectField ariaLabel="父级" disabled={!editable} onChange={(value) => setDraft({ ...draft, parentId: value ? Number(value) : null })} options={[{ value: '', label: '无' }, ...features.filter((feature) => feature.id !== draft.id).map((feature) => ({ value: String(feature.id), label: feature.name }))]} value={draft.parentId == null ? '' : String(draft.parentId)} />
         </Field>
         <Field data-disabled={!editable}>
           <FieldLabel htmlFor="feature-description">说明</FieldLabel>

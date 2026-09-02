@@ -341,45 +341,7 @@
   gap: 12px;
 }
 
-.constant-table,
-.resource-table {
-  min-width: 680px;
-  margin-top: 8px;
-  overflow-x: auto;
-  border: 1px solid var(--border);
-}
-
-.constant-row,
-.resource-row {
-  display: grid;
-  min-width: 680px;
-  grid-template-columns: repeat(4, minmax(110px, 1fr)) 70px 36px;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
-  border-top: 1px solid var(--border);
-}
-
-.constant-row:first-child,
-.resource-row:first-child {
-  border-top: 0;
-}
-
-.constant-row-head,
-.resource-row-head {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 650;
-  text-transform: uppercase;
-  background: var(--muted-surface);
-}
-
-.dto-resource-row {
-  grid-template-columns: repeat(6, minmax(120px, 1fr)) 36px;
-}
-
-.constant-table-empty,
-.resource-table-empty {
+.resource-empty {
   padding: 22px;
   color: var(--muted);
   font-size: 11px;
@@ -863,12 +825,12 @@
   gap: 6px;
 }
 
-.agent-composer-toolbar select {
+.agent-composer-toolbar [data-slot='select-trigger'] {
   min-width: 100px;
   max-width: 180px;
 }
 
-.agent-composer-toolbar select[aria-label='选择模型'] { min-width: 150px; }
+.agent-composer-toolbar [data-slot='select-trigger'][aria-label='选择模型'] { min-width: 150px; }
 
 .agent-prompt-queue {
   display: grid;
@@ -954,29 +916,13 @@
 .agent-metric span { color: var(--muted); font-size: 10px; }
 .agent-metric strong { font-size: 12px; }
 
-.icon-button {
-  display: inline-grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  color: var(--foreground);
-  background: none;
-  border: 1px solid var(--border);
-  cursor: pointer;
-}
-
-.icon-button:hover { background: var(--muted-surface); }
-.icon-button.primary { color: var(--primary-foreground); background: var(--primary); border-color: var(--primary); }
-.icon-button:disabled { opacity: 0.5; cursor: not-allowed; }
-.icon-button svg { width: 15px; height: 15px; }
-
 @media (max-width: 760px) {
   .agent-chat-layout { grid-template-columns: 1fr; }
   .agent-conversation-sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
   .agent-conversation-list { max-height: 180px; }
   .agent-queued-prompt { grid-template-columns: 18px minmax(0, 1fr) repeat(3, 28px); }
   .agent-queued-prompt > small { display: none; }
-  .agent-composer-toolbar select { flex: 1 1 110px; max-width: none; }
+  .agent-composer-toolbar [data-slot='select-trigger'] { flex: 1 1 110px; max-width: none; }
   .agent-composer-toolbar .agent-context-usage { flex: 0 0 auto; }
   .agent-message { max-width: 100%; }
 }

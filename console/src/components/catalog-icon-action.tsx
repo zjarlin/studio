@@ -18,7 +18,7 @@ export function CatalogIconAction({ elementKey, variant = 'ghost', ...props }: C
       aria-label={element.name}
       className="button-icon"
       title={element.description ?? element.name}
-      variant={variant}
+      variant={variant === 'primary' ? 'default' : variant}
       {...props}
     >
       <CatalogIcon name={element.icon} />

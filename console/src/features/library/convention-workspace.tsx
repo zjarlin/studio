@@ -6,9 +6,11 @@ import { ConventionFileCommandKind as ConventionKinds } from '@generated/openapi
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
 import { QueryState } from '@/components/composed/query-state/query-state'
+import { SelectField } from '@/components/composed/select-field/select-field'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
+import { Button } from '@platform/ui/components/generated/shadcn/button'
 
 import { fetchConventionFiles, persistConventionFile, removeConventionFile } from './commands'
 
@@ -43,7 +45,7 @@ export function ConventionWorkspace({ editable, feature }: Readonly<{
         <div className="resource-layout">
           <nav aria-label={`${feature.name}约定文件`} className="resource-index">
             {(files.data ?? []).map((file) => (
-              <button
+              <Button
                 aria-current={!creating && file.id === selected?.id ? 'page' : undefined}
                 className="resource-index-item"
                 key={file.id}
@@ -51,7 +53,7 @@ export function ConventionWorkspace({ editable, feature }: Readonly<{
                 type="button"
               >
                 <strong>{file.name}</strong><span>{file.kind} · {file.fileCode}</span>
-              </button>
+              </Button>
             ))}
             {!files.data?.length && <p className="feature-index-empty">尚未创建约定文件</p>}
           </nav>
@@ -105,7 +107,7 @@ function ConventionEditor({ editable, error, featureId, initial, onCancel, onDel
           <Field data-disabled={!editable}><FieldLabel htmlFor="convention-name">名称</FieldLabel><Input disabled={!editable} id="convention-name" onChange={(event) => setDraft({ ...draft, name: event.target.value })} required value={draft.name} /></Field>
           <Field data-disabled={!editable}><FieldLabel htmlFor="convention-code">文件编码</FieldLabel><Input disabled={!editable} id="convention-code" onChange={(event) => setDraft({ ...draft, fileCode: event.target.value })} pattern="[a-z][A-Za-z0-9_.-]*" required value={draft.fileCode} /></Field>
           <Field data-disabled={!editable}><FieldLabel htmlFor="convention-class">类名</FieldLabel><Input disabled={!editable} id="convention-class" onChange={(event) => setDraft({ ...draft, className: event.target.value })} required value={draft.className} /></Field>
-          <Field data-disabled={!editable}><FieldLabel htmlFor="convention-kind">类型</FieldLabel><select disabled={!editable} id="convention-kind" onChange={(event) => setDraft({ ...draft, kind: event.target.value as ConventionFileCommandKind })} value={draft.kind}>{Object.values(ConventionKinds).map((kind) => <option key={kind} value={kind}>{kind === 'SCHEDULED_JOB' ? '定时任务' : 'Service'}</option>)}</select></Field>
+          <Field data-disabled={!editable}><FieldLabel htmlFor="convention-kind">类型</FieldLabel><SelectField ariaLabel="约定文件类型" disabled={!editable} onChange={(value) => setDraft({ ...draft, kind: value as ConventionFileCommandKind })} options={Object.values(ConventionKinds).map((kind) => ({ value: kind, label: kind === 'SCHEDULED_JOB' ? '定时任务' : 'Service' }))} value={draft.kind} /></Field>
         </div>
         <Field data-disabled={!editable}><FieldLabel htmlFor="convention-description">说明</FieldLabel><Textarea disabled={!editable} id="convention-description" onChange={(event) => setDraft({ ...draft, description: event.target.value })} value={draft.description ?? ''} /></Field>
       </FieldGroup>

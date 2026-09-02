@@ -712,6 +712,17 @@ data class LowcodeDictionaryItemMeta(
     val enumName: String?,
 )
 
+/** 可组合的、由 Studio 持久化的 Groovy 函数定义。 */
+data class LowcodeStoredFunctionMeta(
+    val functionCode: String,
+    val name: String,
+    val featurePackageName: String,
+    val contributorId: String,
+    val parameterNames: List<String>,
+    val dependencies: List<String>,
+    val body: String,
+)
+
 /**
  * 低代码查询组元数据。
  */

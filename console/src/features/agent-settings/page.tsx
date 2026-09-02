@@ -9,6 +9,7 @@ import { QueryState } from '@/components/composed/query-state/query-state'
 import type { CatalogPageProps } from '@/features/page-registry'
 import { applicationRequestOptions } from '@/lib/application-client'
 import { requireApiData } from '@/lib/http'
+import { Input } from '@platform/ui/components/generated/shadcn/input'
 
 export default function AgentSettingsPage({ route }: CatalogPageProps) {
   const queryClient = useQueryClient()
@@ -50,11 +51,11 @@ export default function AgentSettingsPage({ route }: CatalogPageProps) {
             </div>
             <label>
               <span>Base URL</span>
-              <input onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" required type="url" value={baseUrl} />
+              <Input onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" required type="url" value={baseUrl} />
             </label>
             <label>
               <span>API Key</span>
-              <input autoComplete="new-password" onChange={(event) => setApiKey(event.target.value)} placeholder={settings.data?.apiKeyMasked || '未配置'} type="password" value={apiKey} />
+              <Input autoComplete="new-password" onChange={(event) => setApiKey(event.target.value)} placeholder={settings.data?.apiKeyMasked || '未配置'} type="password" value={apiKey} />
               <small>{settings.data?.apiKeyConfigured ? '已在服务端配置，留空可保持当前密钥。' : '尚未配置密钥。'}</small>
             </label>
             {save.error && <p className="form-error" role="alert">{save.error.message}</p>}

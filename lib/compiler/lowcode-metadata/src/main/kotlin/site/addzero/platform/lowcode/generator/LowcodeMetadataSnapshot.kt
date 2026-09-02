@@ -85,6 +85,12 @@ private fun LowcodeMetadata.canonical(): LowcodeMetadata = copy(
             ),
         )
     },
+    functions = functions.sortedBy(LowcodeStoredFunctionMeta::functionCode).map { function ->
+        function.copy(
+            parameterNames = function.parameterNames.sorted(),
+            dependencies = function.dependencies.sorted(),
+        )
+    },
     constantGroups = constantGroups.sortedBy(LowcodeConstantGroupMeta::groupCode),
 )
 
@@ -141,5 +147,6 @@ fun LowcodeMetadata.restrictToContributors(contributorIds: Set<String>): Lowcode
             dictionary.ownerModelCode in selectedModelCodes || dictionary.dictionaryCode in usedDictionaryCodes
         },
         constantGroups = constantGroups.filter { group -> group.contributorId in contributorIds },
+        functions = functions.filter { function -> function.contributorId in contributorIds },
     )
 }

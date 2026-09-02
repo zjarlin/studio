@@ -11,7 +11,11 @@ import { CatalogAction } from '@/components/composed/catalog-action/catalog-acti
 import { DataTable, type DataColumn } from '@/components/composed/data-table/data-table'
 import { PageHeader } from '@/components/composed/page-header/page-header'
 import { QueryState } from '@/components/composed/query-state/query-state'
+import { CheckboxField } from '@/components/composed/checkbox-field/checkbox-field'
+import { SelectField } from '@/components/composed/select-field/select-field'
 import type { CatalogPageProps } from '@/features/page-registry'
+import { Input } from '@platform/ui/components/generated/shadcn/input'
+import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
 
 import { FeatureWorkspace } from './feature-workspace'
 import {
@@ -67,7 +71,7 @@ export default function LibraryPage({ route }: CatalogPageProps) {
         route={route}
       />
       <div className="toolbar">
-        <input
+        <Input
           aria-label="搜索 Library"
           onChange={(event) => setQuery(event.target.value)}
           placeholder="搜索名称、代码或说明"
@@ -166,13 +170,13 @@ function EditLibraryDialog({ editable, initial, onClose, onSaved }: Readonly<{ e
       <section aria-labelledby="edit-library-title" aria-modal="true" className="dialog" role="dialog">
         <header><h2 id="edit-library-title">编辑 Library</h2><p>更新通用 Library 元数据。</p></header>
         <form onSubmit={(event) => { event.preventDefault(); mutation.mutate() }}>
-          <label>名称<input disabled={!editable} required value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label>
-          <label>代码<input disabled={!editable} pattern="[a-z][a-z0-9-]*" required value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value })} /></label>
-          <label>定义版本<input disabled={!editable} min="1" required type="number" value={draft.version} onChange={(event) => setDraft({ ...draft, version: Number(event.target.value) })} /></label>
-          <label>包前缀<input disabled={!editable} required value={draft.packagePrefix} onChange={(event) => setDraft({ ...draft, packagePrefix: event.target.value })} /></label>
-          <label>扫描包<input disabled={!editable} required value={draft.scanPackage} onChange={(event) => setDraft({ ...draft, scanPackage: event.target.value })} /></label>
-          <label>说明<textarea disabled={!editable} rows={3} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
-          <label className="checkbox-field"><input checked={draft.status === 1} disabled={!editable} onChange={(event) => setDraft({ ...draft, status: event.target.checked ? 1 : 0 })} type="checkbox" />启用</label>
+          <label>名称<Input disabled={!editable} required value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label>
+          <label>代码<Input disabled={!editable} pattern="[a-z][a-z0-9-]*" required value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value })} /></label>
+          <label>定义版本<Input disabled={!editable} min="1" required type="number" value={draft.version} onChange={(event) => setDraft({ ...draft, version: Number(event.target.value) })} /></label>
+          <label>包前缀<Input disabled={!editable} required value={draft.packagePrefix} onChange={(event) => setDraft({ ...draft, packagePrefix: event.target.value })} /></label>
+          <label>扫描包<Input disabled={!editable} required value={draft.scanPackage} onChange={(event) => setDraft({ ...draft, scanPackage: event.target.value })} /></label>
+          <label>说明<Textarea disabled={!editable} rows={3} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
+          <CheckboxField checked={draft.status === 1} disabled={!editable} label="启用" onChange={(checked) => setDraft({ ...draft, status: checked ? 1 : 0 })} />
           <LibraryOptions disabled={!editable} onChange={(spec) => setDraft({ ...draft, spec })} value={draft.spec} />
           {mutation.error && <p className="form-error" role="alert">{mutation.error.message}</p>}
           <footer><CatalogAction elementKey="studio.library.edit.cancel" onClick={onClose} type="button" variant="ghost" /><CatalogAction disabled={!editable || mutation.isPending} elementKey="studio.library.edit.submit" type="submit" variant="primary" /></footer>
@@ -213,11 +217,11 @@ function CreateLibraryDialog({ contributorId, onClose, onCreated }: Readonly<{
           event.preventDefault()
           mutation.mutate({ ...draft, contributorId })
         }}>
-          <label>名称<input required value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label>
-          <label>代码<input pattern="[a-z][a-z0-9-]*" required value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value })} /></label>
-          <label>包前缀<input required value={draft.packagePrefix} onChange={(event) => setDraft({ ...draft, packagePrefix: event.target.value })} /></label>
-          <label>扫描包<input required value={draft.spec?.scanPackage ?? ''} onChange={(event) => setDraft({ ...draft, spec: { ...draft.spec, scanPackage: event.target.value } })} /></label>
-          <label>说明<textarea rows={3} value={draft.spec?.description ?? ''} onChange={(event) => setDraft({ ...draft, spec: { ...draft.spec, description: event.target.value } })} /></label>
+          <label>名称<Input required value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label>
+          <label>代码<Input pattern="[a-z][a-z0-9-]*" required value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value })} /></label>
+          <label>包前缀<Input required value={draft.packagePrefix} onChange={(event) => setDraft({ ...draft, packagePrefix: event.target.value })} /></label>
+          <label>扫描包<Input required value={draft.spec?.scanPackage ?? ''} onChange={(event) => setDraft({ ...draft, spec: { ...draft.spec, scanPackage: event.target.value } })} /></label>
+          <label>说明<Textarea rows={3} value={draft.spec?.description ?? ''} onChange={(event) => setDraft({ ...draft, spec: { ...draft.spec, description: event.target.value } })} /></label>
           <LibraryOptions onChange={(spec) => setDraft({ ...draft, spec })} value={completeLibrarySpec(draft.spec)} />
           {mutation.error && <p className="form-error" role="alert">{mutation.error.message}</p>}
           <footer>
@@ -245,11 +249,11 @@ function LibraryOptions({ disabled = false, onChange, value }: Readonly<{ disabl
     else next.delete(identity)
     update({ supportedIdentityModes: [...next] })
   }
-  return <fieldset className="library-options" disabled={disabled}><legend>宿主约束</legend><label>类型<select value={value.kind ?? LibrarySpecKind.BUSINESS} onChange={(event) => update({ kind: event.target.value as LibrarySpecKind })}><option value={LibrarySpecKind.BUSINESS}>业务</option><option value={LibrarySpecKind.BUILT_IN}>内置</option></select></label><label>运行依赖<input value={(value.runtimeDependencies ?? []).join(', ')} onChange={(event) => update({ runtimeDependencies: event.target.value.split(',').map((item) => item.trim()).filter(Boolean) })} placeholder="逗号分隔" /></label><label className="checkbox-field"><input checked={value.applicationSelectable ?? true} onChange={(event) => update({ applicationSelectable: event.target.checked })} type="checkbox" />允许应用选择</label><label className="checkbox-field"><input checked={identities.has(LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT)} onChange={(event) => toggleIdentity(LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT, event.target.checked)} type="checkbox" />外部 JWT</label><label className="checkbox-field"><input checked={identities.has(LibrarySpecSupportedIdentityModesItem.LOCAL)} onChange={(event) => toggleIdentity(LibrarySpecSupportedIdentityModesItem.LOCAL, event.target.checked)} type="checkbox" />本地身份</label><label className="checkbox-field"><input checked={scopes.tenantScoped ?? false} onChange={(event) => update({ dataScope: { ...scopes, tenantScoped: event.target.checked } })} type="checkbox" />租户范围</label><label className="checkbox-field"><input checked={scopes.userScoped ?? false} onChange={(event) => update({ dataScope: { ...scopes, userScoped: event.target.checked } })} type="checkbox" />用户范围</label><label className="checkbox-field"><input checked={scopes.departmentScoped ?? false} onChange={(event) => update({ dataScope: { ...scopes, departmentScoped: event.target.checked } })} type="checkbox" />部门范围</label></fieldset>
+  return <fieldset className="library-options" disabled={disabled}><legend>宿主约束</legend><label>类型<SelectField ariaLabel="库类型" disabled={disabled} onChange={(kind) => update({ kind: kind as LibrarySpecKind })} options={[{ value: LibrarySpecKind.BUSINESS, label: '业务' }, { value: LibrarySpecKind.BUILT_IN, label: '内置' }]} value={value.kind ?? LibrarySpecKind.BUSINESS} /></label><label>目标模块<Input disabled={disabled} onChange={(event) => update({ dependency: event.target.value || null })} placeholder="//modules/example" value={value.dependency ?? ''} /></label><label>运行依赖<Input disabled={disabled} value={(value.runtimeDependencies ?? []).join(', ')} onChange={(event) => update({ runtimeDependencies: event.target.value.split(',').map((item) => item.trim()).filter(Boolean) })} placeholder="逗号分隔" /></label><CheckboxField checked={value.applicationSelectable ?? true} disabled={disabled} label="允许应用选择" onChange={(checked) => update({ applicationSelectable: checked })} /><CheckboxField checked={identities.has(LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT)} disabled={disabled} label="外部 JWT" onChange={(checked) => toggleIdentity(LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT, checked)} /><CheckboxField checked={identities.has(LibrarySpecSupportedIdentityModesItem.LOCAL)} disabled={disabled} label="本地身份" onChange={(checked) => toggleIdentity(LibrarySpecSupportedIdentityModesItem.LOCAL, checked)} /><CheckboxField checked={scopes.tenantScoped ?? false} disabled={disabled} label="租户范围" onChange={(checked) => update({ dataScope: { ...scopes, tenantScoped: checked } })} /><CheckboxField checked={scopes.userScoped ?? false} disabled={disabled} label="用户范围" onChange={(checked) => update({ dataScope: { ...scopes, userScoped: checked } })} /><CheckboxField checked={scopes.departmentScoped ?? false} disabled={disabled} label="部门范围" onChange={(checked) => update({ dataScope: { ...scopes, departmentScoped: checked } })} /></fieldset>
 }
 
 function defaultLibrarySpec(): LibrarySpec {
-  return { schemaVersion: 3, description: null, contributorId: '', packagePrefix: '', scanPackage: 'com.example.application', kind: LibrarySpecKind.BUSINESS, runtimeDependencies: [], supportedIdentityModes: [LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT, LibrarySpecSupportedIdentityModesItem.LOCAL], applicationSelectable: true, dataScope: { tenantScoped: false, userScoped: false, departmentScoped: false } }
+  return { schemaVersion: 3, description: null, contributorId: '', packagePrefix: '', scanPackage: 'com.example.application', dependency: null, kind: LibrarySpecKind.BUSINESS, runtimeDependencies: [], supportedIdentityModes: [LibrarySpecSupportedIdentityModesItem.EXTERNAL_JWT, LibrarySpecSupportedIdentityModesItem.LOCAL], applicationSelectable: true, dataScope: { tenantScoped: false, userScoped: false, departmentScoped: false } }
 }
 
 function completeLibrarySpec(value?: Partial<LibrarySpec>): LibrarySpec {

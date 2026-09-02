@@ -18,7 +18,7 @@ export const CatalogAction = forwardRef<HTMLButtonElement, CatalogActionProps>(f
   if (!element) return null
 
   return (
-    <Button ref={ref} title={element.description ?? element.name} variant={variant} {...props}>
+      <Button ref={ref} title={element.description ?? element.name} variant={variant === 'primary' ? 'default' : variant} {...props}>
       <CatalogIcon name={element.icon} />
       <span>{element.name}</span>
     </Button>

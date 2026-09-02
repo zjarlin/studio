@@ -72,7 +72,7 @@ class StudioMigratorTest {
         assertTrue(configurations.all { configuration -> configuration.table == STUDIO_METADATA_HISTORY })
         assertEquals(
             listOf(
-                listOf("classpath:db/studio/metadata/metadata-core"),
+                listOf("classpath:db/studio/metadata/core"),
                 listOf("classpath:db/studio/metadata/feature"),
                 listOf("classpath:db/studio/metadata/application"),
             ),
@@ -179,6 +179,8 @@ private val CORE_MIGRATIONS = listOf(
     "V4__create_convention_file_catalog.sql",
     "V5__create_catalog_overrides.sql",
     "V6__create_report_definition.sql",
+    "V7__create_application_catalog.sql",
+    "V8__create_function_catalog.sql",
 )
 
 internal class UnconnectedDataSource : DataSource {

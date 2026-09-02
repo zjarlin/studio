@@ -21,6 +21,7 @@ export interface DataColumn<T extends RowData> {
 }
 
 export interface DataTableProps<T extends RowData> {
+  ariaLabel?: string
   columns: DataColumn<T>[]
   data: T[]
   emptyText: string
@@ -30,6 +31,7 @@ export interface DataTableProps<T extends RowData> {
 }
 
 export function DataTable<T extends RowData>({
+  ariaLabel,
   columns: definitions,
   data,
   emptyText,
@@ -66,7 +68,7 @@ export function DataTable<T extends RowData>({
   }
 
   return (
-    <Table>
+    <Table aria-label={ariaLabel}>
       <TableHeader>
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>

@@ -21,6 +21,11 @@ import site.addzero.platform.web.Controller
 import site.addzero.studio.contract.ConstantCommand
 import site.addzero.studio.contract.ConstantListCommand
 import site.addzero.studio.contract.ConventionFileCommand
+import site.addzero.studio.contract.DictionaryCommand
+import site.addzero.studio.contract.DictionaryListCommand
+import site.addzero.studio.contract.FunctionDefinitionCommand
+import site.addzero.studio.contract.FunctionListCommand
+import site.addzero.studio.contract.StudioApplicationCommand
 import site.addzero.studio.contract.DtoCommand
 import site.addzero.studio.contract.LibraryCommand
 import site.addzero.studio.contract.LibraryFeatureCommand
@@ -50,6 +55,9 @@ class StudioMetadataController(
             installDtoEndpoints()
             installConventionFileEndpoints()
             installConstantEndpoints()
+            installDictionaryEndpoints()
+            installFunctionEndpoints()
+            installApplicationEndpoints()
         }
     }
 
@@ -270,6 +278,101 @@ class StudioMetadataController(
             delete {
                 val ids = call.receive<List<Long>>()
                 call.respondMetadata { store.write { deleteConstants(ids) } }
+            }
+        }
+    }
+
+    private fun Route.installDictionaryEndpoints() {
+        route("/dictionary") {
+            post("/list") {
+                val request = call.receive<DictionaryListCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(request)
+                call.respondMetadata { store.read { dictionaryList(node) } }
+            }
+            get("/detail") {
+                val id = call.queryId()
+                call.respondMetadata { store.read { dictionaryDetail(id) } }
+            }
+            post("/validate") {
+                val command = call.receive<DictionaryCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(command)
+                call.respondMetadata { store.read { validateDictionary(node) } }
+            }
+            post("/save") {
+                val command = call.receive<DictionaryCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(command)
+                call.respondMetadata { store.write { saveDictionary(node) } }
+            }
+            delete {
+                val ids = call.receive<List<Long>>()
+                call.respondMetadata { store.write { deleteDictionaries(ids) } }
+            }
+        }
+    }
+
+    private fun Route.installApplicationEndpoints() {
+        route("/application") {
+            get("/catalog") {
+                call.respondMetadata { applicationInfrastructureCatalog() }
+            }
+            post("/list") {
+                call.respondMetadata { store.read { applicationList() } }
+            }
+            get("/detail") {
+                val id = call.queryId()
+                call.respondMetadata { store.read { applicationDetail(id) } }
+            }
+            post("/validate") {
+                val command = call.receive<StudioApplicationCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(command)
+                call.respondMetadata { store.read { validateApplication(node) } }
+            }
+            post("/save") {
+                val command = call.receive<StudioApplicationCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(command)
+                call.respondMetadata { store.write { saveApplication(node) } }
+            }
+            delete {
+                val ids = call.receive<List<Long>>()
+                call.respondMetadata { store.write { deleteApplications(ids) } }
+            }
+            get("/preview") {
+                val id = call.queryId()
+                call.respondMetadata { previews.application(id) }
+            }
+            get("/download") {
+                val id = call.queryId()
+                val preview = previews.application(id)
+                val files = preview.files.map { file -> MetadataPreviewFile(file.filePath, file.content) }
+                call.respondMetadataArchive("application-${preview.applicationId}.zip", files)
+            }
+        }
+    }
+
+    private fun Route.installFunctionEndpoints() {
+        route("/function") {
+            post("/list") {
+                val request = call.receive<FunctionListCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(request)
+                call.respondMetadata { store.read { functionList(node) } }
+            }
+            get("/detail") {
+                val id = call.queryId()
+                call.respondMetadata { store.read { functionDetail(id) } }
+            }
+            post("/validate") {
+                val command = call.receive<FunctionDefinitionCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(command)
+                call.respondMetadata { store.read { validateFunction(node) } }
+            }
+            post("/save") {
+                val command = call.receive<FunctionDefinitionCommand>()
+                val node = store.mapper.valueToTree<JsonNode>(command)
+                call.respondMetadata { store.write { saveFunction(node) } }
+            }
+            delete {
+                val ids = call.receive<List<Long>>()
+                call.respondMetadata { store.write { deleteFunctions(ids) } }
             }
         }
     }

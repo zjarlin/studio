@@ -120,8 +120,4 @@
     align-items: flex-start;
   }
 
-  .constant-table,
-  .resource-table {
-    overflow-x: auto;
-  }
 }

@@ -18,7 +18,10 @@ import {
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
+import { SelectField } from '@/components/composed/select-field/select-field'
+import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
@@ -70,7 +73,7 @@ export function DtoWorkspace({ editable, feature }: Readonly<{
         <div className="resource-layout">
           <nav aria-label={`${feature.name} DTO`} className="resource-index">
             {(dtos.data ?? []).map((dto) => (
-              <button
+              <Button
                 aria-current={!creating && dto.id === selected?.id ? 'page' : undefined}
                 className="resource-index-item"
                 key={dto.id}
@@ -78,7 +81,7 @@ export function DtoWorkspace({ editable, feature }: Readonly<{
                 type="button"
               >
                 <strong>{dto.name}</strong><span>{dto.dtoCode}</span>
-              </button>
+              </Button>
             ))}
             {!dtos.data?.length && <p className="feature-index-empty">尚未创建 DTO</p>}
           </nav>
@@ -98,7 +101,7 @@ export function DtoWorkspace({ editable, feature }: Readonly<{
           ) : <div className="empty-state">新建 DTO 后配置输出字段</div>}
         </div>
         {selected?.id != null && <div className="preview-panel">
-          <div className="resource-section-heading"><strong>生成结果</strong><button className="text-action" disabled={preview.isPending} onClick={() => downloadGeneratedDto(selected.id as number)} type="button">下载 ZIP</button></div>
+        <div className="resource-section-heading"><strong>生成结果</strong><Button className="text-action" disabled={preview.isPending} onClick={() => downloadGeneratedDto(selected.id as number)} size="sm" type="button" variant="link">下载 ZIP</Button></div>
           {preview.error && <p className="form-error">{preview.error.message}</p>}
           {preview.data?.files.map((file) => <details key={file.filePath}><summary>{file.filePath}</summary><pre>{file.content}</pre></details>)}
         </div>}
@@ -165,29 +168,29 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
           <Field data-disabled={!editable}><FieldLabel htmlFor="dto-package">包名</FieldLabel><Input disabled={!editable} id="dto-package" onChange={(event) => setDraft({ ...draft, packageName: event.target.value })} required value={draft.packageName ?? ''} /></Field>
         </div>
         <div className="metadata-form-grid">
-          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-kind">用途</FieldLabel><select disabled={!editable} id="dto-kind" onChange={(event) => setDraft({ ...draft, kind: event.target.value as DtoCommandKind })} value={draft.kind}>{Object.values(DtoKinds).map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select></Field>
-          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-visibility">可见性</FieldLabel><select disabled={!editable} id="dto-visibility" onChange={(event) => setDraft({ ...draft, visibility: event.target.value as DtoCommandVisibility })} value={draft.visibility ?? VisibilityModes.PUBLIC}>{Object.values(VisibilityModes).map((mode) => <option key={mode} value={mode}>{mode}</option>)}</select></Field>
-          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-selection">字段策略</FieldLabel><select disabled={!editable} id="dto-selection" onChange={(event) => setDraft({ ...draft, selectionMode: event.target.value as DtoCommandSelectionMode })} value={draft.selectionMode ?? SelectionModes.EXPLICIT}>{Object.values(SelectionModes).map((mode) => <option key={mode} value={mode}>{mode}</option>)}</select></Field>
+          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-kind">用途</FieldLabel><SelectField ariaLabel="DTO 用途" disabled={!editable} onChange={(value) => setDraft({ ...draft, kind: value as DtoCommandKind })} options={Object.values(DtoKinds).map((kind) => ({ value: kind, label: kind }))} value={draft.kind} /></Field>
+          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-visibility">可见性</FieldLabel><SelectField ariaLabel="DTO 可见性" disabled={!editable} onChange={(value) => setDraft({ ...draft, visibility: value as DtoCommandVisibility })} options={Object.values(VisibilityModes).map((mode) => ({ value: mode, label: mode }))} value={draft.visibility ?? VisibilityModes.PUBLIC} /></Field>
+          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-selection">字段策略</FieldLabel><SelectField ariaLabel="DTO 字段策略" disabled={!editable} onChange={(value) => setDraft({ ...draft, selectionMode: value as DtoCommandSelectionMode })} options={Object.values(SelectionModes).map((mode) => ({ value: mode, label: mode }))} value={draft.selectionMode ?? SelectionModes.EXPLICIT} /></Field>
           <Field data-disabled={!editable}><FieldLabel htmlFor="dto-source">来源模型代码</FieldLabel><Input disabled={!editable} id="dto-source" onChange={(event) => setDraft({ ...draft, sourceModelCode: event.target.value || null })} value={draft.sourceModelCode ?? ''} /></Field>
         </div>
         <Field data-disabled={!editable}><FieldLabel htmlFor="dto-description">说明</FieldLabel><Textarea disabled={!editable} id="dto-description" onChange={(event) => setDraft({ ...draft, description: event.target.value })} value={draft.description ?? ''} /></Field>
       </FieldGroup>
       <div className="resource-section-heading"><strong>字段</strong>{editable && <CatalogAction elementKey="studio.library.dto.field.create" onClick={() => setDraft({ ...draft, fields: [...(draft.fields ?? []), createField((draft.fields ?? []).length)] })} />}</div>
-      <div className="resource-table" role="table" aria-label="DTO 字段">
-        <div className="resource-row resource-row-head dto-resource-row" role="row"><span>名称</span><span>来源路径</span><span>Kotlin 类型 / Schema</span><span>可空</span><span>说明</span><span>校验 JSON</span><span>操作</span></div>
-        {(draft.fields ?? []).map((field, index) => (
-          <div className="resource-row dto-resource-row" key={`${field.name}-${index}`} role="row">
-            <Input aria-label="DTO 字段名" disabled={!editable} onChange={(event) => updateField(index, { name: event.target.value })} required value={field.name} />
-            <Input aria-label="DTO 来源路径" disabled={!editable} onChange={(event) => updateField(index, { sourcePath: event.target.value })} value={field.sourcePath ?? ''} />
-            <DtoTypeInput disabled={!editable} field={field} onChange={(patch) => updateField(index, patch)} />
-            <select aria-label="DTO 字段可空策略" disabled={!editable} onChange={(event) => updateField(index, { nullability: event.target.value as DtoFieldCommandNullability })} value={field.nullability ?? NullabilityModes.INHERIT}>{Object.values(NullabilityModes).map((mode) => <option key={mode} value={mode}>{mode}</option>)}</select>
-            <Input aria-label="DTO 字段说明" disabled={!editable} onChange={(event) => updateField(index, { description: event.target.value })} value={field.description ?? ''} />
-            <Input aria-label="DTO 字段校验" disabled={!editable} onChange={(event) => updateField(index, { validations: parseJsonValue(event.target.value) as DtoFieldCommand['validations'] })} value={formatJson(field.validations)} />
-            {editable && <CatalogIconAction elementKey="studio.library.dto.field.delete" onClick={() => setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, fieldIndex) => fieldIndex !== index) })} variant="destructive" />}
-          </div>
-        ))}
-        {!(draft.fields ?? []).length && <div className="resource-table-empty">尚未配置字段</div>}
-      </div>
+      <DataTable
+        ariaLabel="DTO 字段"
+        columns={[
+          { key: 'name', header: '名称', cell: (_, field) => <Input aria-label="DTO 字段名" disabled={!editable} onChange={(event) => updateField(field.__index, { name: event.target.value })} required value={field.name} /> },
+          { key: 'sourcePath', header: '来源路径', cell: (_, field) => <Input aria-label="DTO 来源路径" disabled={!editable} onChange={(event) => updateField(field.__index, { sourcePath: event.target.value })} value={field.sourcePath ?? ''} /> },
+          { key: 'kotlinType', header: 'Kotlin 类型 / Schema', cell: (_, field) => <DtoTypeInput disabled={!editable} field={field} onChange={(patch) => updateField(field.__index, patch)} /> },
+          { key: 'nullability', header: '可空', cell: (_, field) => <SelectField ariaLabel="DTO 字段可空策略" disabled={!editable} onChange={(value) => updateField(field.__index, { nullability: value as DtoFieldCommandNullability })} options={Object.values(NullabilityModes).map((mode) => ({ value: mode, label: mode }))} value={field.nullability ?? NullabilityModes.INHERIT} /> },
+          { key: 'description', header: '说明', cell: (_, field) => <Input aria-label="DTO 字段说明" disabled={!editable} onChange={(event) => updateField(field.__index, { description: event.target.value })} value={field.description ?? ''} /> },
+          { key: 'validations', header: '校验 JSON', cell: (_, field) => <Input aria-label="DTO 字段校验" disabled={!editable} onChange={(event) => updateField(field.__index, { validations: parseJsonValue(event.target.value) as DtoFieldCommand['validations'] })} value={formatJson(field.validations)} /> },
+          { key: '__index', header: '操作', cell: (_, field) => editable ? <CatalogIconAction elementKey="studio.library.dto.field.delete" onClick={() => setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, index) => index !== field.__index) })} variant="destructive" /> : null },
+        ]}
+        data={(draft.fields ?? []).map((field, __index) => ({ ...field, __index }))}
+        emptyText="尚未配置字段"
+        getRowId={(field) => String(field.__index)}
+      />
       <DtoAssistancePanel draft={draft} />
       {editable && <MetadataAssistantPanel draft={draft as unknown as Record<string, unknown>} onApply={(value) => setDraft({ ...draft, ...value } as DtoCommand)} relatedModels={models} scope="dto" />}
       <Field data-disabled={!editable}><FieldLabel htmlFor="dto-excluded">排除路径 JSON</FieldLabel><Textarea disabled={!editable} id="dto-excluded" onChange={(event) => setDraft({ ...draft, excludedPaths: parseJsonValue(event.target.value) as string[] })} value={formatJson(draft.excludedPaths)} /></Field>

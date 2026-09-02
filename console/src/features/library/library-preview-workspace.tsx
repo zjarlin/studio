@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
 import { QueryState } from '@/components/composed/query-state/query-state'
+import { Button } from '@platform/ui/components/generated/shadcn/button'
 
 import { fetchLibraryPreview } from './commands'
 
@@ -36,9 +37,9 @@ export function LibraryPreviewWorkspace({ libraryId, featureId, featureName }: R
           <div className="library-preview-grid">
             <nav aria-label="生成文件">
               {files.map((file) => (
-                <button className={file.filePath === selected?.filePath ? 'active' : undefined} key={file.filePath} onClick={() => setSelectedPath(file.filePath)} type="button">
+                <Button className={file.filePath === selected?.filePath ? 'active' : undefined} key={file.filePath} onClick={() => setSelectedPath(file.filePath)} type="button" variant="ghost">
                   <FileCode2 /><span>{file.filePath}</span>
-                </button>
+                </Button>
               ))}
             </nav>
             <pre><code>{selected?.content}</code></pre>

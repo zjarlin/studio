@@ -7,18 +7,24 @@ import {
   deleteLibraries,
   deleteConventionFiles,
   deleteConstants,
+  deleteDictionaries,
   deleteDtos,
+  deleteFunctions,
   deleteLibraryFeature,
   deleteModels,
   getConsoleConfig,
   listConstants,
+  listDictionaries,
   listConventionFiles,
   listLibraries,
   listLibraryFeatures,
   listDtos,
+  listFunctions,
   listModels,
   previewLibrary,
   saveConstant,
+  saveDictionary,
+  saveFunction,
   updateLibrary,
   updateConventionFile,
   updateDto,
@@ -27,6 +33,8 @@ import {
   validateDto,
   updateLibraryFeature,
   validateConstant,
+  validateDictionary,
+  validateFunction,
   validateLibrary,
   validateLibraryFeature,
   validateModel,
@@ -37,6 +45,10 @@ import {
   type ConventionFileCommand,
   type ConventionFileView,
   type DtoCommand,
+  type DictionaryCommand,
+  type DictionaryView,
+  type FunctionDefinitionCommand,
+  type FunctionDefinitionView,
   type ModelCommand,
   type LibraryFeatureCommand,
   type LibraryFeatureView,
@@ -81,6 +93,7 @@ export async function createLibrary(input: CreateLibraryInput): Promise<void> {
       contributorId: input.contributorId,
       packagePrefix,
       scanPackage: spec.scanPackage?.trim() || packagePrefix,
+      dependency: spec.dependency?.trim() || null,
       kind: spec.kind ?? LibrarySpecKind.BUSINESS,
       runtimeDependencies: spec.runtimeDependencies?.map((value) => value.trim()).filter(Boolean) ?? [],
       supportedIdentityModes: spec.supportedIdentityModes ?? [
@@ -154,6 +167,36 @@ export async function persistConstant(command: ConstantCommand): Promise<NonNull
 
 export async function removeConstant(id: number): Promise<void> {
   requireApiData(await deleteConstants([id]), '常量删除响应缺少 data')
+}
+
+export async function fetchDictionaries(ownerModelId?: number): Promise<Array<NonNullable<DictionaryView>>> {
+  const dictionaries = requireApiData(await listDictionaries({ ownerModelId }), '字典列表响应缺少 data')
+  return dictionaries.filter(isPresent)
+}
+
+export async function persistDictionary(command: DictionaryCommand): Promise<NonNullable<DictionaryView>> {
+  const validation = requireApiData(await validateDictionary(command), '字典校验响应缺少 data')
+  if (!validation.valid) throw new Error(validation.errors?.join('；') || '字典校验失败')
+  return requirePresent(requireApiData(await saveDictionary(command), '字典保存响应缺少 data'), '字典保存响应缺少 data')
+}
+
+export async function removeDictionary(id: number): Promise<void> {
+  requireApiData(await deleteDictionaries([id]), '字典删除响应缺少 data')
+}
+
+export async function fetchFunctions(featureId?: number): Promise<Array<NonNullable<FunctionDefinitionView>>> {
+  const functions = requireApiData(await listFunctions({ featureId }), '函数列表响应缺少 data')
+  return functions.filter(isPresent)
+}
+
+export async function persistFunction(command: FunctionDefinitionCommand): Promise<NonNullable<FunctionDefinitionView>> {
+  const validation = requireApiData(await validateFunction(command), '函数校验响应缺少 data')
+  if (!validation.valid) throw new Error(validation.errors?.join('；') || '函数校验失败')
+  return requirePresent(requireApiData(await saveFunction(command), '函数保存响应缺少 data'), '函数保存响应缺少 data')
+}
+
+export async function removeFunction(id: number): Promise<void> {
+  requireApiData(await deleteFunctions([id]), '函数删除响应缺少 data')
 }
 
 export async function fetchModels(featureId: number): Promise<ModelCommand[]> {

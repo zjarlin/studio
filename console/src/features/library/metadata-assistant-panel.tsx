@@ -4,6 +4,8 @@ import { getCreateAgentResponseUrl, createAgentContextSnapshot, listAgentModels 
 import type { AgentProviderModel, JsonElement } from '@generated/openapi/models'
 
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { SelectField } from '@/components/composed/select-field/select-field'
+import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { applicationRequestOptions } from '@/lib/application-client'
 import { requireApiData } from '@/lib/http'
 import { openServerSentEvents } from '@/lib/streaming'
@@ -96,12 +98,12 @@ export function MetadataAssistantPanel({ scope, draft, relatedModels, onApply }:
   }
   return (
     <section className="metadata-assistant-panel" aria-label={`${label}助手`}>
-      <header className="resource-section-heading"><div><strong>{label}助手</strong><span>{displayTextMode ? '仅调整展示文本' : '生成结构化草稿'}</span></div><div className="inline-actions">{displayTextMode && <button className="text-action" disabled={streaming} onClick={() => { setDisplayTextMode(false); setPrompt(''); setResult(undefined); setError(undefined) }} type="button">普通助手</button>}<button className="text-action" disabled={streaming} onClick={() => { setDisplayTextMode(true); setPrompt(DISPLAY_TEXT_PROMPT); setResult(undefined); setError(undefined) }} type="button">中文化未翻译项</button>{streaming ? <CatalogIconAction elementKey="studio.library.assistant.stop" onClick={() => controller.current?.abort()} variant="destructive" /> : <CatalogIconAction disabled={!selectedModel || !prompt.trim()} elementKey="studio.library.assistant.send" onClick={() => void send()} />}</div></header>
-      <div className="metadata-assistant-controls"><select aria-label="助手模型" disabled={streaming || models.isPending} onChange={(event) => setModel(event.target.value)} value={selectedModel}>{availableModels.map((item: AgentProviderModel) => <option key={item.id} value={item.id}>{item.id}</option>)}</select></div>
+      <header className="resource-section-heading"><div><strong>{label}助手</strong><span>{displayTextMode ? '仅调整展示文本' : '生成结构化草稿'}</span></div><div className="inline-actions">{displayTextMode && <Button className="text-action" disabled={streaming} onClick={() => { setDisplayTextMode(false); setPrompt(''); setResult(undefined); setError(undefined) }} size="sm" type="button" variant="link">普通助手</Button>}<Button className="text-action" disabled={streaming} onClick={() => { setDisplayTextMode(true); setPrompt(DISPLAY_TEXT_PROMPT); setResult(undefined); setError(undefined) }} size="sm" type="button" variant="link">中文化未翻译项</Button>{streaming ? <CatalogIconAction elementKey="studio.library.assistant.stop" onClick={() => controller.current?.abort()} variant="destructive" /> : <CatalogIconAction disabled={!selectedModel || !prompt.trim()} elementKey="studio.library.assistant.send" onClick={() => void send()} />}</div></header>
+      <div className="metadata-assistant-controls"><SelectField ariaLabel="助手模型" disabled={streaming || models.isPending} onChange={setModel} options={availableModels.map((item: AgentProviderModel) => ({ value: item.id, label: item.id }))} value={selectedModel} /></div>
       <Textarea aria-label={`${label}助手提示`} disabled={streaming} onChange={(event) => setPrompt(event.target.value)} placeholder={`描述需要调整的${label}字段、类型或查询`} value={prompt} />
       {models.error && <p className="form-error">{models.error.message}</p>}
       {error && <p className="form-error">{error}</p>}
-      {result && <div className="assistance-result"><div className="resource-section-heading"><strong>{isPatchResult(result) ? '展示文本 Patch' : '生成结果'}</strong><button className="text-action" onClick={applyResult} type="button">{isPatchResult(result) ? '应用翻译' : '应用结果'}</button></div><pre>{JSON.stringify(result, null, 2)}</pre></div>}
+      {result && <div className="assistance-result"><div className="resource-section-heading"><strong>{isPatchResult(result) ? '展示文本 Patch' : '生成结果'}</strong><Button className="text-action" onClick={applyResult} size="sm" type="button" variant="link">{isPatchResult(result) ? '应用翻译' : '应用结果'}</Button></div><pre>{JSON.stringify(result, null, 2)}</pre></div>}
     </section>
   )
 }

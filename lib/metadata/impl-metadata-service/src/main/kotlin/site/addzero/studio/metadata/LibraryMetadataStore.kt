@@ -7,6 +7,7 @@ import java.sql.ResultSet
 
 private val PACKAGE_NAME = Regex("[a-z_][A-Za-z0-9_]*(?:\\.[a-z_][A-Za-z0-9_]*)*")
 private val FEATURE_CODE = Regex("[a-z][A-Za-z0-9_]*(?:\\.[a-z][A-Za-z0-9_]*)*")
+private val MODULE_DEPENDENCY = Regex("//[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)+")
 
 internal fun MetadataSession.libraryPage(pageNumber: Int, pageSize: Int): ObjectNode {
     requirePage(pageNumber, pageSize)
@@ -100,6 +101,11 @@ internal fun MetadataSession.validateLibrary(command: JsonNode): MetadataValidat
         val value = spec.optionalText(name)
         if (value == null || !PACKAGE_NAME.matches(value)) {
             errors += "spec.$name 不是合法包名"
+        }
+    }
+    spec.optionalText("dependency")?.let { dependency ->
+        if (!MODULE_DEPENDENCY.matches(dependency)) {
+            errors += "spec.dependency 不是合法内部模块路径"
         }
     }
     command.optionalLong("id")?.let { id ->

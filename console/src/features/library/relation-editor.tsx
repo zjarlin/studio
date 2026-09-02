@@ -2,6 +2,9 @@ import type { ModelCommand, RelationCommand, RelationCommandDissociateAction, Re
 import { RelationCommandDissociateAction as DissociateActions, RelationCommandRelationType as RelationTypes } from '@generated/openapi/models'
 
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { DataTable } from '@/components/composed/data-table/data-table'
+import { CheckboxField } from '@/components/composed/checkbox-field/checkbox-field'
+import { SelectField } from '@/components/composed/select-field/select-field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
 export function RelationEditor({ editable, models, relations, onChange }: Readonly<{
@@ -17,16 +20,7 @@ export function RelationEditor({ editable, models, relations, onChange }: Readon
     <section className="relation-editor">
       <header className="resource-section-heading"><strong>关联</strong>{editable && <CatalogIconAction elementKey="studio.library.model.relation.create" onClick={() => onChange(normalize([...relations, createRelation(relations.length, models[0])]))} />}</header>
       {relations.map((relation, index) => <div className="relation-definition" key={relation.id ?? `${relation.relationCode}:${index}`}>
-        <div className="resource-table" role="table" aria-label="模型关联">
-          <div className="resource-row resource-row-head relation-row" role="row"><span>代码</span><span>名称</span><span>类型</span><span>目标模型</span><span>操作</span></div>
-          <div className="resource-row relation-row" role="row">
-            <Input aria-label="关联代码" disabled={!editable} onChange={(event) => update(index, { relationCode: event.target.value })} required value={relation.relationCode} />
-            <Input aria-label="关联名称" disabled={!editable} onChange={(event) => update(index, { label: event.target.value })} required value={relation.label} />
-            <select aria-label="关联类型" disabled={!editable} onChange={(event) => update(index, { relationType: event.target.value as RelationCommandRelationType })} value={relation.relationType}>{Object.values(RelationTypes).map((type) => <option key={type} value={type}>{type}</option>)}</select>
-            <select aria-label="关联目标模型" disabled={!editable} onChange={(event) => { const target = models.find((model) => String(model.id) === event.target.value); update(index, { targetModelId: target?.id ?? null, targetModelCode: target?.modelCode ?? null }) }} value={relation.targetModelId == null ? '' : String(relation.targetModelId)}><option value="">使用目标模型代码</option>{models.filter((model) => model.id != null).map((model) => <option key={model.id} value={String(model.id)}>{model.name} ({model.modelCode})</option>)}</select>
-            {editable && <CatalogIconAction elementKey="studio.library.model.relation.delete" onClick={() => onChange(normalize(relations.filter((_, relationIndex) => relationIndex !== index)))} variant="destructive" />}
-          </div>
-        </div>
+        <DataTable ariaLabel="模型关联" columns={[{ key: 'relationCode', header: '代码', cell: (_, row) => <Input aria-label="关联代码" disabled={!editable} onChange={(event) => update(row.__index, { relationCode: event.target.value })} required value={row.relationCode} /> }, { key: 'label', header: '名称', cell: (_, row) => <Input aria-label="关联名称" disabled={!editable} onChange={(event) => update(row.__index, { label: event.target.value })} required value={row.label} /> }, { key: 'relationType', header: '类型', cell: (_, row) => <SelectField ariaLabel="关联类型" disabled={!editable} onChange={(value) => update(row.__index, { relationType: value as RelationCommandRelationType })} options={Object.values(RelationTypes).map((type) => ({ value: type, label: type }))} value={row.relationType} /> }, { key: 'targetModelId', header: '目标模型', cell: (_, row) => <SelectField ariaLabel="关联目标模型" disabled={!editable} onChange={(value) => { const target = models.find((model) => String(model.id) === value); update(row.__index, { targetModelId: target?.id ?? null, targetModelCode: target?.modelCode ?? null }) }} options={[{ value: '', label: '使用目标模型代码' }, ...models.filter((model) => model.id != null).map((model) => ({ value: String(model.id), label: `${model.name} (${model.modelCode})` }))]} value={row.targetModelId == null ? '' : String(row.targetModelId)} /> }, { key: 'id', header: '操作', cell: (_, row) => editable ? <CatalogIconAction elementKey="studio.library.model.relation.delete" onClick={() => onChange(normalize(relations.filter((_, relationIndex) => relationIndex !== row.__index)))} variant="destructive" /> : null }]} data={[{ ...relation, __index: index }]} emptyText="尚未配置关联" getRowId={(row) => String(row.id ?? row.__index)} />
         <div className="relation-detail-grid">
           <label>目标模型代码<Input aria-label="目标模型代码" disabled={!editable} onChange={(event) => update(index, { targetModelCode: event.target.value || null, targetModelId: null })} value={relation.targetModelCode ?? ''} /></label>
           <label>Join 列<Input aria-label="关联 Join 列" disabled={!editable} onChange={(event) => update(index, { joinColumn: event.target.value || null })} value={relation.joinColumn ?? ''} /></label>
@@ -36,15 +30,15 @@ export function RelationEditor({ editable, models, relations, onChange }: Readon
           <label>目标端外键列<Input aria-label="关联目标端外键列" disabled={!editable} onChange={(event) => update(index, { joinTableInverseColumn: event.target.value || null })} value={relation.joinTableInverseColumn ?? ''} /></label>
           <label>过滤列<Input aria-label="关联过滤列" disabled={!editable} onChange={(event) => update(index, { joinTableFilterColumn: event.target.value || null })} value={relation.joinTableFilterColumn ?? ''} /></label>
           <label>过滤值（逗号分隔）<Input aria-label="关联过滤值" disabled={!editable} onChange={(event) => update(index, { joinTableFilterValues: event.target.value.split(',').map((value) => value.trim()).filter(Boolean) })} value={(relation.joinTableFilterValues ?? []).join(', ')} /></label>
-          <label>级联策略<select aria-label="关联级联策略" disabled={!editable} onChange={(event) => update(index, { dissociateAction: event.target.value as RelationCommandDissociateAction })} value={relation.dissociateAction ?? DissociateActions.NONE}>{Object.values(DissociateActions).map((action) => <option key={action} value={action}>{action}</option>)}</select></label>
-          <label className="checkbox-field"><input checked={relation.required ?? false} disabled={!editable} onChange={(event) => update(index, { required: event.target.checked })} type="checkbox" />必填</label>
-          <label className="checkbox-field"><input checked={relation.createWritable ?? false} disabled={!editable} onChange={(event) => update(index, { createWritable: event.target.checked })} type="checkbox" />新增可写</label>
-          <label className="checkbox-field"><input checked={relation.updateWritable ?? false} disabled={!editable} onChange={(event) => update(index, { updateWritable: event.target.checked })} type="checkbox" />修改可写</label>
-          <label className="checkbox-field"><input checked={relation.listVisible ?? false} disabled={!editable} onChange={(event) => update(index, { listVisible: event.target.checked })} type="checkbox" />列表显示</label>
-          <label className="checkbox-field"><input checked={relation.formVisible ?? false} disabled={!editable} onChange={(event) => update(index, { formVisible: event.target.checked })} type="checkbox" />表单显示</label>
+          <label>级联策略<SelectField ariaLabel="关联级联策略" disabled={!editable} onChange={(value) => update(index, { dissociateAction: value as RelationCommandDissociateAction })} options={Object.values(DissociateActions).map((action) => ({ value: action, label: action }))} value={relation.dissociateAction ?? DissociateActions.NONE} /></label>
+          <CheckboxField checked={relation.required ?? false} disabled={!editable} label="必填" onChange={(checked) => update(index, { required: checked })} />
+          <CheckboxField checked={relation.createWritable ?? false} disabled={!editable} label="新增可写" onChange={(checked) => update(index, { createWritable: checked })} />
+          <CheckboxField checked={relation.updateWritable ?? false} disabled={!editable} label="修改可写" onChange={(checked) => update(index, { updateWritable: checked })} />
+          <CheckboxField checked={relation.listVisible ?? false} disabled={!editable} label="列表显示" onChange={(checked) => update(index, { listVisible: checked })} />
+          <CheckboxField checked={relation.formVisible ?? false} disabled={!editable} label="表单显示" onChange={(checked) => update(index, { formVisible: checked })} />
         </div>
       </div>)}
-      {!relations.length && <div className="resource-table-empty">尚未配置关联</div>}
+      {!relations.length && <div className="resource-empty">尚未配置关联</div>}
     </section>
   )
 }
