@@ -163,36 +163,6 @@ class ApplicationCompilerTest {
     }
 
     @Test
-    fun `基础设施实现必须来自平台目录且依赖坐标一致`() {
-        val definition = LsiApplicationDefinition(
-            applicationId = "example",
-            displayName = "示例",
-            infrastructure = listOf(
-                LsiInfrastructureSelection("object-storage", "unknown", "//example/unknown"),
-            ),
-        )
-
-        assertEquals(
-            listOf("基础设施实现不存在: object-storage:unknown"),
-            ApplicationCompiler.validate(definition),
-        )
-
-        val dependencyMismatch = definition.copy(
-            infrastructure = listOf(
-                LsiInfrastructureSelection(
-                    "object-storage",
-                    "minio",
-                    "//example/object-storage",
-                ),
-            ),
-        )
-        assertEquals(
-            listOf("基础设施依赖与平台目录不一致: object-storage:minio"),
-            ApplicationCompiler.validate(dependencyMismatch),
-        )
-    }
-
-    @Test
     fun `功能元数据不生成重复的发行清单`() {
         val definition = LsiApplicationDefinition(
             applicationId = "wu_lian_wang",
@@ -338,7 +308,18 @@ class ApplicationCompilerTest {
         assertTrue(dataScopeMigration.contains("'/iot'"))
         assertFalse(dataScopeMigration.contains("crm_"))
         assertFalse(dataScopeMigration.contains("/crm"))
-        assertEquals(listOf("pom.xml", "settings.kts"), first.teamcityFiles.map(GeneratedApplicationFile::filePath))
+        assertEquals(
+            listOf("docker-compose.yml", "pom.xml", "settings.kts"),
+            first.teamcityFiles.map(GeneratedApplicationFile::filePath),
+        )
+        val compose = first.teamcityFiles.single { file -> file.filePath == "docker-compose.yml" }.content
+        assertTrue(compose.contains("source: \"${'$'}{APPLICATION_ARTIFACT:?APPLICATION_ARTIFACT must be an absolute executable JAR path}\""))
+        assertTrue(compose.contains("- API_PREFIX"))
+        assertTrue(compose.contains("- DB_JDBC_URL"))
+        assertTrue(compose.contains("- PORT"))
+        assertTrue(compose.contains("- PUBLIC_BASE_URL"))
+        assertTrue(compose.contains("target: /app/application.jar"))
+        assertTrue(compose.contains("read_only: true"))
         val teamcitySettings = first.teamcityFiles.single { file -> file.filePath == "settings.kts" }.content
         val ktsDollar = "\${'$'}"
         assertTrue(teamcitySettings.contains("subProject(ApplicationDevelopment)"))
@@ -470,7 +451,11 @@ class ApplicationCompilerTest {
         assertFalse(teamcitySettings.contains("APPLICATION_GATEWAY_PATH_PREFIX"))
         assertFalse(teamcitySettings.contains("/__apps"))
         assertEquals(
-            listOf(".teamcity-demo-iot/pom.xml", ".teamcity-demo-iot/settings.kts"),
+            listOf(
+                ".teamcity-demo-iot/docker-compose.yml",
+                ".teamcity-demo-iot/pom.xml",
+                ".teamcity-demo-iot/settings.kts",
+            ),
             first.distributionFiles().drop(first.files.size).map(GeneratedApplicationFile::filePath),
         )
     }

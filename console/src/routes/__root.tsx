@@ -5,9 +5,8 @@ import {
 } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
-import { CatalogProvider } from '@/catalog/context'
-import { AppShell } from '@/components/composed/app-shell/app-shell'
-import type { RouterContext } from '@/router'
+import { CatalogProvider, ConsoleShell } from '@platform/console-ui'
+import type { RouterContext } from '../router'
 
 import '../styles.css'
 
@@ -16,7 +15,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Code Studio Console' },
+      { title: 'Console' },
     ],
   }),
   component: RootComponent,
@@ -27,7 +26,7 @@ function RootComponent() {
   return (
     <RootDocument>
       <CatalogProvider>
-        <AppShell />
+        <ConsoleShell />
       </CatalogProvider>
     </RootDocument>
   )

@@ -23,8 +23,8 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': path.resolve(import.meta.dirname, './src'),
-      '@generated': path.resolve(import.meta.dirname, './dist/generated'),
+      '@': path.resolve(import.meta.dirname, '../packages/console-ui/src'),
+      '@generated': path.resolve(import.meta.dirname, '../packages/console-ui/dist/generated'),
     },
   },
   build: {

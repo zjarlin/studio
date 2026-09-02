@@ -132,3 +132,4 @@ An npm trusted publisher can only be configured after the package exists. Bootst
 - `build-tools`: incremental Amper plugins.
 - `apps/dev-host`: thin standalone launcher for the reusable library development host.
 - `packages/cli`: public `code-studio` npm package.
+- `packages/console-ui`: reusable Console pages, catalog, transport helpers, styles, and page SPI.

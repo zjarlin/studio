@@ -49,12 +49,11 @@ export const PLATFORM_ARTIFACTS = Object.freeze({
     platformLibrary("starter-curllog", ["starter-core", "starter-web"]),
     platformLibrary("starter-database", ["starter-core", "persistence", "web"]),
     platformLibrary("starter-object-storage", ["starter-core", "object-storage"]),
-    platformLibrary("starter-observability", ["starter-core", "web"]),
     platformLibrary("starter-openapi", ["starter-core", "starter-web", "lowcode", "web"]),
     platformLibrary("starter-scheduled-jobs", ["starter-core", "starter-database", "core", "persistence"]),
     platformLibrary("starter-security", ["starter-core", "starter-web", "web"]),
     platformLibrary("starter-studio", ["core", "web", "starter-core", "starter-database", "starter-web"]),
-    platformLibrary("starter-web", ["starter-core", "starter-observability", "web"]),
+    platformLibrary("starter-web", ["starter-core", "web"]),
     platformLibrary(
       "system-agent",
       [

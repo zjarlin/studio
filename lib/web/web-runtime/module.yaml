@@ -21,9 +21,7 @@ dependencies:
   - $libs.ktor.server.partial.content
   - $libs.ktor.server.websockets: exported
   - $libs.ktor.server.sse: exported
-  - $libs.ktor.server.metrics.micrometer: exported
   - $libs.jackson.module.kotlin
-  - $libs.micrometer.prometheus
 
 test-dependencies:
   - $libs.ktor.server.test.host

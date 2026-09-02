@@ -39,6 +39,11 @@ internal fun compileApplicationDeployment(
         testCommand = renderDeploymentTestCommand(definition),
         apiPrefix = definition.resolveApiEndpoint()?.apiPrefix ?: "/",
         publicBaseUrlEnvironmentVariable = publicBaseUrlEnvironmentVariable,
+        runtimeEnvironmentVariables = definition.configuration
+            .filter { entry -> entry.source == ApplicationConfigSource.ENVIRONMENT }
+            .map(LsiApplicationConfigEntry::value)
+            .distinct()
+            .sorted(),
         environments = environments,
         pipeline = definition.pipeline,
     )

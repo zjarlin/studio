@@ -30,15 +30,11 @@ import io.ktor.server.routing.method
 import io.ktor.server.routing.route
 import io.ktor.server.sse.SSE
 import io.ktor.server.websocket.WebSockets
-import io.micrometer.prometheusmetrics.PrometheusConfig
-import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
-import io.ktor.server.metrics.micrometer.MicrometerMetrics
 import site.addzero.platform.core.CommonResult
 import site.addzero.platform.core.PlatformException
 import java.util.UUID
 
 fun Application.configurePlatformWeb(
-    prometheusRegistry: PrometheusMeterRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT),
     exceptionDetailsEnabled: Boolean? = null,
     callContextProvider: RequestCallContextProvider? = null,
 ) {
@@ -97,9 +93,6 @@ fun Application.configurePlatformWeb(
         masking = false
     }
     install(SSE)
-    install(MicrometerMetrics) {
-        registry = prometheusRegistry
-    }
     install(StatusPages) {
         exception<PlatformException> { call, cause ->
             val response = CommonResult.error<Unit>(cause.code, cause.message)

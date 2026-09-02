@@ -7,7 +7,7 @@
 - `module.yaml` 业务模块和基础设施 provider 依赖；
 - Ktor/Koin 应用入口；
 - 公共、开发和生产三层配置；
-- `.teamcity-<applicationId>` 下可验证的 TeamCity Kotlin DSL 构建流水线；
+- `.teamcity-<applicationId>` 下可验证的 TeamCity Kotlin DSL 构建流水线和 `docker-compose.yml`；
 - 仅引用环境变量的敏感配置，不写入凭据字面量。
 
 应用定义由 Studio 和中心数据库维护，生成文件是可重新构建的发行源码，不是新的事实源。
@@ -22,8 +22,8 @@ Deploy BuildType；`dev` 默认启用 VCS 自动触发，`prod` 默认暂停且�
 环境参数根据 Studio 定义中的 `COMMON`、`DEVELOPMENT` 和 `PRODUCTION` 配置层确定性生成，因此生产配置
 变化会在下次发布应用定义时同步到 `prod` 流水线。单个 Deploy 在同一次源码检出中先构建应用完整依赖闭包，
 再完成应用及其所有直接依赖模块的测试、打包可执行 JAR，通过宿主注入的 `APPLICATION_CANDIDATE_CHECK_COMMAND` 在一次性空库和与正式部署
-一致的运行时中启动候选制品、验证 Flyway、最终 Schema 和健康状态，再通过
-`APPLICATION_DEPLOY_COMMAND` 部署本次生成的制品。直连健康检查通过后向 Studio 注册上游并回归统一网关入口。
+一致的运行时中启动候选制品、验证 Flyway、最终 Schema 和健康状态，再通过 `APPLICATION_DEPLOY_COMMAND` 部署本次生成的制品。
+每个部署任务同时生成一个 `docker-compose.yml`，使用标准 `eclipse-temurin:21-jre` 运行时、只读挂载 `APPLICATION_ARTIFACT` 指向的 JAR，并透传应用运行环境变量；宿主可直接用该文件启动或更新服务，无需维护应用 Dockerfile。直连健康检查通过后向 Studio 注册上游并回归统一网关入口。
 部署成功后会在 TeamCity 日志打印前端接口基地址和 Studio 接口文档入口；前端始终使用统一公开入口，
 不连接仅供宿主内部使用的应用上游端口。
 Deploy 将本次源码 VCS revision 作为制品元数据与 JAR 一起发布，并从该文件读取、校验后注入
@@ -39,7 +39,7 @@ Deploy 将本次源码 VCS revision 作为制品元数据与 JAR 一起发布，
 创建隔离的临时数据库和监听端口，执行发行 JAR 中已提交的 Flyway，验证最终 Schema 与健康状态，并在退出前
 清理临时资源。命令不得修改现役进程、当前版本指针或网关注册；返回非零退出码时 Build 失败，后续部署步骤
 不会执行。`APPLICATION_RUNTIME_ENVIRONMENT_NAMES` 提供当前环境所需的运行变量名，容器型宿主适配器按该
-清单转发变量值。生产应用启动只执行 Flyway，不运行 AutoDDL。
+清单转发变量值。生成的 Compose 配置也使用同一份 JAR 制品，并将其以只读方式挂载到标准 JRE 容器；生产应用启动只执行 Flyway，不运行 AutoDDL。
 
 PostgreSQL provider 的本地 JDBC 默认值由应用标识推导为
 `jdbc:postgresql://localhost:5432/<applicationId>`，因此应用目录名与默认数据库名保持一致；

@@ -1,6 +1,6 @@
-# React版studio(主)
+# 控制台路由壳
 
-React/TanStack Start 管理界面。导航和界面操作由 `/console/api/catalog` 元数据渲染，生产构建不使用前端默认目录。
+TanStack Start 路由与宿主装配入口。页面、目录和工作区实现位于 `@platform/console-ui`，本目录只保留路由壳和构建配置。
 
 开发命令：
 
@@ -10,4 +10,4 @@ pnpm test
 pnpm build
 ```
 
-`pnpm generate:api` 先从后端共享传输模型刷新 OpenAPI，再生成 TanStack Query + Fetch 客户端。所有生成物位于 `dist/generated`，源码目录不保留手写接口路径。
+`pnpm generate:api` 委托给 `@platform/console-ui`，从后端共享传输模型刷新 OpenAPI，再生成 TanStack Query + Fetch 客户端。
