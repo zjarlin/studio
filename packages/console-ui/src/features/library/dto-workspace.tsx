@@ -37,6 +37,7 @@ import { MetadataAssistantPanel } from './metadata-assistant-panel'
 import { ApiSchemaEditor } from './api-schema-editor'
 import { apiSchemaForKind, buildApiSchemaTypeOptions, type ApiSchemaTypeOption } from './api-schema'
 import { ValidationRuleEditor } from './validation-rule-editor'
+import { PathListEditor } from './path-list-editor'
 
 export function DtoWorkspace({ editable, feature }: Readonly<{
   editable: boolean
@@ -153,7 +154,6 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
   validationRulesError?: Error | null
 }>) {
   const [draft, setDraft] = useState<DtoCommand>(() => initial ? structuredClone(initial) : createDto(featureId))
-  const [advancedError, setAdvancedError] = useState<string>()
   const [selectedFieldIndex, setSelectedFieldIndex] = useState(0)
   const selectedField = draft.fields?.[selectedFieldIndex]
 
@@ -163,22 +163,16 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    try {
-      const excludedPaths = parseJsonArray<string>(draft.excludedPaths)
-      setAdvancedError(undefined)
-      onSave({
-        ...draft,
-        dtoCode: draft.dtoCode.trim(),
-        name: draft.name.trim(),
-        className: draft.className.trim(),
-        packageName: draft.packageName?.trim(),
-        sourceModelCode: draft.sourceModelCode?.trim() || null,
-        description: draft.description?.trim() || null,
-        excludedPaths,
-      })
-    } catch (cause) {
-      setAdvancedError(cause instanceof Error ? cause.message : '排除路径 JSON 无效')
-    }
+    onSave({
+      ...draft,
+      dtoCode: draft.dtoCode.trim(),
+      name: draft.name.trim(),
+      className: draft.className.trim(),
+      packageName: draft.packageName?.trim(),
+      sourceModelCode: draft.sourceModelCode?.trim() || null,
+      description: draft.description?.trim() || null,
+      excludedPaths: (draft.excludedPaths ?? []).map((path) => path.trim()).filter(Boolean),
+    })
   }
 
   return (
@@ -232,8 +226,8 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
       </section>}
       <DtoAssistancePanel draft={draft} rules={validationRules} rulesError={validationRulesError} />
       {editable && <MetadataAssistantPanel draft={draft as unknown as Record<string, unknown>} onApply={(value) => setDraft({ ...draft, ...value } as DtoCommand)} relatedModels={models} scope="dto" />}
-      <Field data-disabled={!editable}><FieldLabel htmlFor="dto-excluded">排除路径 JSON</FieldLabel><Textarea disabled={!editable} id="dto-excluded" onChange={(event) => setDraft({ ...draft, excludedPaths: parseJsonValue(event.target.value) as string[] })} value={formatJson(draft.excludedPaths)} /></Field>
-      {(advancedError || error) && <FieldError>{advancedError ?? error?.message}</FieldError>}
+      <PathListEditor disabled={!editable} onChange={(excludedPaths) => setDraft({ ...draft, excludedPaths })} paths={draft.excludedPaths ?? []} />
+      {error && <FieldError>{error.message}</FieldError>}
       {editable && <footer className="metadata-form-actions">
         {!initial && <CatalogAction elementKey="studio.library.dto.cancel" onClick={onCancel} variant="ghost" />}
         {onDelete && <CatalogAction disabled={pending} elementKey="studio.library.dto.delete" onClick={onDelete} variant="destructive" />}
@@ -303,20 +297,4 @@ function createField(index: number, useApiSchema = false): DtoFieldCommand {
     validations: [],
     annotations: [],
   }
-}
-
-function parseJsonArray<T>(value: unknown): T[] {
-  if (Array.isArray(value)) return value as T[]
-  if (typeof value !== 'string' || !value.trim()) return []
-  const parsed: unknown = JSON.parse(value)
-  if (!Array.isArray(parsed)) throw new Error('排除路径必须是数组 JSON')
-  return parsed as T[]
-}
-
-function parseJsonValue(value: string): unknown {
-  try { return value.trim() ? JSON.parse(value) : [] } catch { return value }
-}
-
-function formatJson(value: unknown): string {
-  return typeof value === 'string' ? value : JSON.stringify(value ?? [], null, 2)
 }

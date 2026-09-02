@@ -610,6 +610,12 @@
   border-bottom: 1px solid var(--border);
 }
 
+.dto-path-editor {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
 .inline-actions {
   display: flex;
   gap: 6px;

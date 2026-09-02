@@ -988,6 +988,32 @@
   },
   {
     "routeKey": "studio.library",
+    "elementKey": "studio.library.dto.path.create",
+    "path": null,
+    "parentKey": "studio.library",
+    "kind": "ELEMENT",
+    "name": "新增排除路径",
+    "description": "新增 DTO 来源属性排除路径",
+    "icon": "plus",
+    "order": 107,
+    "permissions": [],
+    "enabled": true
+  },
+  {
+    "routeKey": "studio.library",
+    "elementKey": "studio.library.dto.path.delete",
+    "path": null,
+    "parentKey": "studio.library",
+    "kind": "ELEMENT",
+    "name": "删除排除路径",
+    "description": "删除当前 DTO 来源属性排除路径",
+    "icon": "trash-2",
+    "order": 108,
+    "permissions": [],
+    "enabled": true
+  },
+  {
+    "routeKey": "studio.library",
     "elementKey": "studio.library.assistant.send",
     "path": null,
     "parentKey": "studio.library",
