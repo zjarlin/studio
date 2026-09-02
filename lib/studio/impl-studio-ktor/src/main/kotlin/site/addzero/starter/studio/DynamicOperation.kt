@@ -16,8 +16,6 @@ internal class DatabaseDynamicOperationResolver(
     private val dataSource: HikariDataSource,
 ) : DynamicOperationResolver {
     private val objectMapper = platformObjectMapper()
-    @Volatile
-    private var tableAvailable: Boolean? = null
 
     override fun resolve(method: LowcodeHttpMethod, path: String): DynamicOperation? {
         val matches = operations().mapNotNull { candidate ->
@@ -56,15 +54,12 @@ internal class DatabaseDynamicOperationResolver(
     }
 
     private fun hasContractTable(): Boolean {
-        tableAvailable?.let { return it }
-        val available = dataSource.connection.use { connection ->
+        return dataSource.connection.use { connection ->
             connection.prepareStatement(CONTRACT_TABLE_EXISTS_SQL).use { statement ->
                 statement.setString(1, "$DEFAULT_STUDIO_SCHEMA.lowcode_api_contract")
                 statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
             }
         }
-        tableAvailable = available
-        return available
     }
 
     private data class OperationCandidate(

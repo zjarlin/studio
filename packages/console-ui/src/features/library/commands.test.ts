@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createLibrary,
   fetchConstants,
+  fetchDictionary,
   fetchLibraries,
   fetchLibraryFeatures,
   persistConstant,
@@ -133,6 +134,33 @@ describe('Library OpenAPI client', () => {
       ['/studio/api/lowcode/constant/save', 'POST'],
     ])
     expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({ featureId: 7 })
+  })
+
+  it('loads dictionary items from the detail operation', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      code: 0,
+      msg: '',
+      data: {
+        id: 11,
+        ownerModelId: 7,
+        ownerModelCode: 'order',
+        dictionaryCode: 'order.status',
+        name: '订单状态',
+        generateEnum: true,
+        enumClassName: 'OrderStatus',
+        enumStorage: 'NAME',
+        status: 1,
+        items: [{ id: 12, orderNo: 1, value: 'OPEN', label: '开启', enumName: 'OPEN', status: 1 }],
+      },
+    }))
+    vi.stubGlobal('fetch', fetcher)
+
+    await expect(fetchDictionary(11)).resolves.toMatchObject({
+      id: 11,
+      items: [{ value: 'OPEN', label: '开启' }],
+    })
+
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe('/studio/api/lowcode/dictionary/detail?id=11')
   })
 
   it('uses the contributor boundary when updating a Library', async () => {

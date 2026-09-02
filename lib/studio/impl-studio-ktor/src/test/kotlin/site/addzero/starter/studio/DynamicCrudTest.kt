@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -33,6 +34,15 @@ class DynamicCrudTest {
         assertEquals(DynamicCrudOperation.PAGE, page?.operation)
         assertEquals(DynamicCrudOperation.SIMPLE_LIST, alias?.operation)
         assertNull(model.matchDynamicCrud(LowcodeHttpMethod.DELETE, "/notes/delete"))
+    }
+
+    @Test
+    fun `exposes database CRUD models as metadata only controllers`() {
+        val controller = dynamicCrudMetadataControllers(listOf(metadataModel())).single()
+
+        assertEquals("/notes", controller.routeKey)
+        assertEquals(setOf("CREATE", "PAGE", "SIMPLE_LIST"), controller.contract.enabledOperations)
+        assertFalse(controller.installsRuntimeRoutes)
     }
 
     @Test

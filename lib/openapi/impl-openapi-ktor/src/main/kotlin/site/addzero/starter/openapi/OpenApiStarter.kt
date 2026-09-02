@@ -30,12 +30,10 @@ class OpenApiStarter(
     override val dependsOn = setOf(WebStarter::class)
 
     override fun install(target: Application) {
-        val lowcodeContracts = target.getKoin()
-            .resolveLowcodeContracts()
         target.routing {
             installApiControllers(apiRoutingConfig.prefix) {
                 installOpenApiController(
-                    lowcodeContracts = lowcodeContracts,
+                    lowcodeContractProvider = { target.getKoin().resolveLowcodeContracts() },
                     apiPrefix = apiRoutingConfig.prefix,
                 )
             }

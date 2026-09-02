@@ -32,6 +32,7 @@ import { RelationEditor } from './relation-editor'
 import { RouteEditor } from './route-editor'
 import { EntityEditor } from './entity-editor'
 import { MetadataAssistantPanel } from './metadata-assistant-panel'
+import { applyModelTableName } from './model-identity'
 
 export function ModelWorkspace({ editable, feature }: Readonly<{
   editable: boolean
@@ -150,13 +151,12 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
     try {
       const queries = parseJsonArray<QueryCommand>(draft.queries)
       const relations = parseJsonArray<RelationCommand>(draft.relations)
+      const normalized = applyModelTableName(draft, draft.tableName.trim())
       setAdvancedError(undefined)
       onSave({
-        ...draft,
-        modelCode: draft.modelCode.trim(),
+        ...normalized,
+        modelCode: normalized.modelCode.trim(),
         name: draft.name.trim(),
-        className: draft.className.trim(),
-        tableName: draft.tableName.trim(),
         remark: draft.remark?.trim() || null,
         queries,
         relations,
@@ -170,10 +170,9 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
     <form className="metadata-form" onSubmit={submit}>
       <FieldGroup>
         <div className="metadata-form-grid">
-          <Field data-disabled={!editable}><FieldLabel htmlFor="model-name">名称</FieldLabel><Input disabled={!editable} id="model-name" onChange={(event) => setDraft({ ...draft, name: event.target.value })} required value={draft.name} /></Field>
-          <Field data-disabled={!editable}><FieldLabel htmlFor="model-code">代码</FieldLabel><Input disabled={!editable} id="model-code" onChange={(event) => setDraft({ ...draft, modelCode: event.target.value })} pattern="[a-z][A-Za-z0-9_.-]*" required value={draft.modelCode} /></Field>
-          <Field data-disabled={!editable}><FieldLabel htmlFor="model-class">类名</FieldLabel><Input disabled={!editable} id="model-class" onChange={(event) => setDraft({ ...draft, className: event.target.value })} required value={draft.className} /></Field>
-          <Field data-disabled={!editable}><FieldLabel htmlFor="model-table">表名</FieldLabel><Input disabled={!editable} id="model-table" onChange={(event) => setDraft({ ...draft, tableName: event.target.value })} required value={draft.tableName} /></Field>
+          <Field data-disabled={!editable}><FieldLabel htmlFor="model-name">模型注释</FieldLabel><Input disabled={!editable} id="model-name" onChange={(event) => setDraft({ ...draft, name: event.target.value })} required value={draft.name} /></Field>
+          <Field><FieldLabel htmlFor="model-class">Kotlin 文件名</FieldLabel><Input aria-readonly id="model-class" readOnly value={draft.className ? `${draft.className}.kt` : ''} /></Field>
+          <Field data-disabled={!editable}><FieldLabel htmlFor="model-table">数据库表名</FieldLabel><Input disabled={!editable} id="model-table" onChange={(event) => setDraft(applyModelTableName(draft, event.target.value))} required value={draft.tableName} /></Field>
         </div>
         <Field data-disabled={!editable}><FieldLabel htmlFor="model-type">模型类型</FieldLabel><SelectField ariaLabel="模型类型" disabled={!editable} onChange={(value) => setDraft({ ...draft, modelType: value as ModelCommandModelType })} options={Object.values(ModelTypes).map((type) => ({ value: type, label: type }))} value={draft.modelType ?? ModelTypes.ENTITY} /></Field>
         <Field data-disabled={!editable}><FieldLabel htmlFor="model-remark">说明</FieldLabel><Textarea disabled={!editable} id="model-remark" onChange={(event) => setDraft({ ...draft, remark: event.target.value })} value={draft.remark ?? ''} /></Field>

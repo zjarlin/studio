@@ -9,8 +9,11 @@ import io.ktor.server.util.getValue
 import org.koin.core.annotation.Single
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.ValidationException
+import site.addzero.platform.lowcode.ConfiguredLowcodeRouteMetadataController
 import site.addzero.platform.lowcode.DynamicHttpOperation
 import site.addzero.platform.lowcode.DynamicHttpOperationResolver
+import site.addzero.platform.lowcode.LowcodeRuntimeController
+import site.addzero.platform.lowcode.LowcodeRuntimeControllerProvider
 import site.addzero.platform.lowcode.generator.LowcodeEntitySourceMode
 import site.addzero.platform.lowcode.generator.LowcodeEnumStorage
 import site.addzero.platform.lowcode.generator.LowcodeHttpMethod
@@ -28,11 +31,11 @@ import tools.jackson.databind.node.ObjectNode
 internal class DatabaseDynamicCrudResolver(
     private val dataSource: HikariDataSource,
     callContextProvider: CallContextProvider,
-) : DynamicHttpOperationResolver {
+) : DynamicHttpOperationResolver, LowcodeRuntimeControllerProvider {
     private val objectMapper = platformObjectMapper()
     private val store = DynamicRecordStore(dataSource, callContextProvider, objectMapper)
-    @Volatile
-    private var tableAvailable: Boolean? = null
+
+    override fun controllers(): List<LowcodeRuntimeController> = dynamicCrudMetadataControllers(models())
 
     override fun resolve(method: LowcodeHttpMethod, path: String): DynamicHttpOperation? {
         val matches = models().mapNotNull { model -> model.matchDynamicCrud(method, path) }
@@ -77,15 +80,12 @@ internal class DatabaseDynamicCrudResolver(
     }
 
     private fun hasModelTable(): Boolean {
-        tableAvailable?.let { return it }
-        val available = dataSource.connection.use { connection ->
+        return dataSource.connection.use { connection ->
             connection.prepareStatement("SELECT to_regclass(?) IS NOT NULL").use { statement ->
                 statement.setString(1, "$DEFAULT_STUDIO_SCHEMA.lowcode_model")
                 statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
             }
         }
-        tableAvailable = available
-        return available
     }
 
     private fun LowcodeModelMeta.isCompiled(): Boolean {
@@ -123,6 +123,11 @@ internal class DatabaseDynamicCrudResolver(
         return node as? ObjectNode ?: throw ValidationException("请求体必须是 JSON 对象")
     }
 }
+
+internal fun dynamicCrudMetadataControllers(models: List<LowcodeModelMeta>): List<LowcodeRuntimeController> =
+    models.mapNotNull { model ->
+        model.routeConfig?.let(::ConfiguredLowcodeRouteMetadataController)
+    }
 
 internal data class DynamicCrudMatch(
     val model: DynamicCrudModel,

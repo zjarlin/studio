@@ -15,6 +15,7 @@ import {
   deleteModels,
   deleteContracts,
   getConsoleConfig,
+  getDictionary,
   listConstants,
   listDictionaries,
   listConventionFiles,
@@ -180,6 +181,11 @@ export async function removeConstant(id: number): Promise<void> {
 export async function fetchDictionaries(ownerModelId?: number): Promise<Array<NonNullable<DictionaryView>>> {
   const dictionaries = requireApiData(await listDictionaries({ ownerModelId }), '字典列表响应缺少 data')
   return dictionaries.filter(isPresent)
+}
+
+export async function fetchDictionary(id: number): Promise<NonNullable<DictionaryView>> {
+  const dictionary = requireApiData(await getDictionary({ id }), '字典详情响应缺少 data')
+  return requirePresent(dictionary, '字典详情响应缺少 data')
 }
 
 export async function persistDictionary(command: DictionaryCommand): Promise<NonNullable<DictionaryView>> {

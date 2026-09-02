@@ -15,6 +15,7 @@ import { SelectField } from '@/components/composed/select-field/select-field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
 import { CustomOperationEditor } from './custom-operation-editor'
+import { modelEntityQualifiedName, modelRoutePath } from './model-identity'
 
 type Route = NonNullable<RouteCommand>
 
@@ -60,7 +61,7 @@ export function RouteEditor({ editable, model, route, onChange, functions }: Rea
       <header className="resource-section-heading"><div><strong>Controller 路由</strong><span>{(value.enabledOperations ?? []).length} 个方法</span></div></header>
       <div className="metadata-form-grid">
         <label>主路径<Input aria-label="Controller 主路径" disabled={!editable} onChange={(event) => patch({ path: event.target.value })} required value={value.path} /></label>
-        <label>Controller 类<Input aria-label="Controller 类名" disabled value={value.className ?? model.className} /></label>
+        <label>路由实体<Input aria-label="路由实体类名" disabled value={value.className ?? model.className} /></label>
         <label className="field-advanced-wide">别名路径<Input aria-label="Controller 别名路径" disabled={!editable} onChange={(event) => patch({ aliasPaths: splitLines(event.target.value) })} value={(value.aliasPaths ?? []).join('\n')} /></label>
       </div>
       <DataTable ariaLabel="Controller 操作" columns={[{ key: 'label', header: '操作' }, { key: 'enabled', header: '启用', cell: (_, row) => <CheckboxField checked={row.enabled} disabled={!editable} label="" onChange={(checked) => toggleOperation(row.operation, checked)} /> }, { key: 'exposed', header: 'Agent', cell: (_, row) => <CheckboxField checked={row.exposed} disabled={!editable || !row.enabled} label="" onChange={(checked) => toggleAgent(row.operation, checked)} /> }, { key: 'strategy', header: '确认', cell: (_, row) => <SelectField ariaLabel={`${row.label} Agent确认策略`} disabled={!editable || !row.exposed} onChange={(strategy) => patch({ agentExposure: { operations: { ...(value.agentExposure?.operations ?? {}), [row.operation]: strategy as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={row.strategy} /> }]} data={OPERATIONS.map(([operation, label]) => ({ operation, label, enabled: (value.enabledOperations ?? []).includes(operation), exposed: Boolean(value.agentExposure?.operations?.[operation]), strategy: value.agentExposure?.operations?.[operation] ?? 'REQUIRED' }))} emptyText="没有可用操作" getRowId={(row) => row.operation} />
@@ -90,7 +91,7 @@ function ExcelEditor({ editable, route, onChange }: Readonly<{ editable: boolean
 
 function createRoute(model: ModelCommand): Route {
   const packageName = model.packageName ?? 'com.example.application'
-  return { packageName, qualifiedName: `${packageName}.generated.${model.className}`, className: `${model.className}Controller`, modelCode: model.modelCode, description: null, path: `/${model.modelCode}`, aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
+  return { packageName, qualifiedName: modelEntityQualifiedName({ ...model, packageName }), className: model.className, modelCode: model.modelCode, description: null, path: modelRoutePath(model.modelCode), aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
 }
 
 function createTree(): NonNullable<RouteTreeCommand> { return { parentIdProperty: 'parentId', childrenProperty: 'children', keywordProperty: 'name', sortProperty: null } }

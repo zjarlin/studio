@@ -118,6 +118,24 @@ class LowcodeOpenApiControllerTest {
     }
 
     @Test
+    fun `reads current lowcode contracts for every document request`() = testApplication {
+        var contracts = emptyList<LowcodeRestContract>()
+        application {
+            configurePlatformWeb()
+            routing {
+                installOpenApiController(lowcodeContractProvider = { contracts })
+            }
+        }
+
+        val initial = objectMapper.readTree(client.get("/v3/api-docs").body<String>())
+        contracts = listOf(patrolPlanContract())
+        val updated = objectMapper.readTree(client.get("/v3/api-docs").body<String>())
+
+        assertFalse(initial["paths"].has("/iot/patrol-plan/update"))
+        assertTrue(updated["paths"].has("/iot/patrol-plan/update"))
+    }
+
+    @Test
     fun `documents interceptor authentication and explicit anonymous routes`() = testApplication {
         val apiPrefix = ApiRoutePrefix.ROOT
         val tokenService = JwtTokenService(JwtSettings("test-secret-must-have-at-least-32-characters"))

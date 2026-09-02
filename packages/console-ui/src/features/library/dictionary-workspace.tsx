@@ -13,7 +13,7 @@ import { Checkbox } from '@platform/ui/components/generated/shadcn/checkbox'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
-import { fetchDictionaries, fetchModels, persistDictionary, removeDictionary } from './commands'
+import { fetchDictionaries, fetchDictionary, fetchModels, persistDictionary, removeDictionary } from './commands'
 
 type LibraryFeature = NonNullable<LibraryFeatureView>
 type Dictionary = NonNullable<DictionaryView>
@@ -26,19 +26,27 @@ export function DictionaryWorkspace({ editable, feature }: Readonly<{ editable: 
   const visible = (dictionaries.data ?? []).filter((dictionary) => featureModelIds.has(dictionary.ownerModelId))
   const [selectedId, setSelectedId] = useState<number>()
   const [creating, setCreating] = useState(false)
-  const selected = creating ? undefined : visible.find((dictionary) => dictionary.id === selectedId) ?? visible[0]
+  const selectedSummary = creating ? undefined : visible.find((dictionary) => dictionary.id === selectedId) ?? visible[0]
+  const detail = useQuery({
+    queryKey: ['dictionary', selectedSummary?.id],
+    queryFn: () => fetchDictionary(selectedSummary!.id),
+    enabled: selectedSummary != null,
+  })
+  const selected = creating ? undefined : detail.data
   const save = useMutation({
     mutationFn: persistDictionary,
     onSuccess: async (saved) => {
       setCreating(false)
       setSelectedId(saved.id)
+      queryClient.setQueryData(['dictionary', saved.id], saved)
       await queryClient.invalidateQueries({ queryKey: ['dictionaries'] })
     },
   })
   const remove = useMutation({
     mutationFn: removeDictionary,
-    onSuccess: async () => {
+    onSuccess: async (_, id) => {
       setSelectedId(undefined)
+      queryClient.removeQueries({ queryKey: ['dictionary', id] })
       await queryClient.invalidateQueries({ queryKey: ['dictionaries'] })
     },
   })
@@ -49,11 +57,14 @@ export function DictionaryWorkspace({ editable, feature }: Readonly<{ editable: 
         <div><strong>字典</strong><span>{visible.length} 个</span></div>
         <CatalogAction disabled={!editable || !models.data?.length} elementKey="studio.library.dictionary.create" onClick={() => setCreating(true)} />
       </div>
-      <QueryState error={models.error ?? dictionaries.error} pending={models.isPending || dictionaries.isPending}>
+      <QueryState
+        error={models.error ?? dictionaries.error ?? detail.error}
+        pending={models.isPending || dictionaries.isPending || (selectedSummary != null && detail.isPending)}
+      >
         <div className="constant-layout">
           <nav aria-label={`${feature.name}字典`} className="constant-index">
             {visible.map((dictionary) => (
-              <Button aria-current={!creating && dictionary.id === selected?.id ? 'page' : undefined} className="constant-index-item" key={dictionary.id} onClick={() => { setCreating(false); setSelectedId(dictionary.id) }} type="button">
+              <Button aria-current={!creating && dictionary.id === selectedSummary?.id ? 'page' : undefined} className="constant-index-item" key={dictionary.id} onClick={() => { setCreating(false); setSelectedId(dictionary.id) }} type="button">
                 <strong>{dictionary.name}</strong>
                 <span>{dictionary.dictionaryCode}</span>
               </Button>

@@ -34,6 +34,7 @@ private val openApiJsonMapper = JsonMapper.builder().build()
 
 fun Route.installOpenApiController(
     lowcodeContracts: List<LowcodeRestContract> = emptyList(),
+    lowcodeContractProvider: () -> List<LowcodeRestContract> = { lowcodeContracts },
     apiPrefix: ApiRoutePrefix = ApiRoutePrefix.ROOT,
 ) {
     val source = OpenApiDocSource.Routing(
@@ -54,7 +55,8 @@ fun Route.installOpenApiController(
                 "无法从 Ktor 路由树生成 OpenAPI 文档"
             }
             val routeDocument = openApiJsonMapper.readTree(generatedDocument.content)
-            val compilerInput = lowcodeContracts.map { contract -> contract.toLsiOpenApiContract(apiPrefix) }
+            val compilerInput = lowcodeContractProvider()
+                .map { contract -> contract.toLsiOpenApiContract(apiPrefix) }
             val routeAuthentication = call.application.apiRouteAuthentication(apiPrefix.value)
             val document = OpenApiCompiler.compile(routeDocument, compilerInput)
                 .withRestPermissions(apiPrefix, routeAuthentication)
