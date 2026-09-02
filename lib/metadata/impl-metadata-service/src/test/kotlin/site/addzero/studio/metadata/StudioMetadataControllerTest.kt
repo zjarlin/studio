@@ -261,6 +261,47 @@ class StudioMetadataControllerTest {
         }
     }
 
+    @Test
+    fun `应用选择 Library 和基础设施目录后可校验预览并下载`(@TempDir resources: Path) {
+        withPostgresFixture(resources) { fixture ->
+            testApplication {
+                application {
+                    install(ContentNegotiation) {
+                        jackson()
+                    }
+                    routing {
+                        route("/studio/api") {
+                            fixture.controller.install(this)
+                        }
+                    }
+                }
+
+                val library = libraryCommand(fixture.editableLibraryId)
+                assertEquals(0, client.putJson("/studio/api/lowcode/library/update", library).result()["code"].asInt())
+
+                val catalog = client.get("/studio/api/lowcode/application/catalog").result()["data"]
+                assertTrue(catalog.any { provider -> provider["providerId"].asString() == "postgresql" })
+                assertTrue(catalog.any { provider -> provider["providerId"].asString() == "minio" })
+
+                val command = mapper.readTree(
+                    """{"applicationCode":"catalog-app","name":"Catalog App","identityMode":"LOCAL","libraryIds":[${fixture.editableLibraryId}],"infrastructure":[],"configuration":[]}""",
+                )
+                assertValid(client, "/studio/api/lowcode/application/validate", command)
+                val applicationId = client.postJson("/studio/api/lowcode/application/save", command).result()["data"]["id"].asLong()
+                val detail = client.get("/studio/api/lowcode/application/detail?id=$applicationId").result()["data"]
+                assertEquals("catalog-app", detail["applicationCode"].asString())
+
+                val preview = client.get("/studio/api/lowcode/application/preview?id=$applicationId").result()["data"]
+                assertTrue(preview["files"].any { file -> file["filePath"].asString() == "module.yaml" })
+                assertTrue(preview["files"].any { file -> file["filePath"].asString().contains("Application.kt") })
+                assertTrue(preview["files"].any { file -> "//studio/lib/biz/editable" in file["content"].asString() })
+                assertArchive(client.get("/studio/api/lowcode/application/download?id=$applicationId"))
+
+                assertSuccessfulDelete(client, "/studio/api/lowcode/application", applicationId)
+            }
+        }
+    }
+
     private suspend fun assertValid(client: HttpClient, path: String, command: JsonNode) {
         val result = client.postJson(path, command).result()
         assertTrue(result["data"]["valid"].asBoolean(), result.toString())
@@ -286,6 +327,7 @@ class StudioMetadataControllerTest {
             "contributorId": "$EDITABLE_ID",
             "packagePrefix": "example.editable",
             "scanPackage": "example.editable",
+            "dependency": "//studio/lib/biz/editable",
             "kind": "BUSINESS",
             "runtimeDependencies": [],
             "supportedIdentityModes": ["LOCAL"],

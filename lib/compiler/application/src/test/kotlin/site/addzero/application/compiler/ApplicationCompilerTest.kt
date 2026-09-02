@@ -163,6 +163,36 @@ class ApplicationCompilerTest {
     }
 
     @Test
+    fun `基础设施实现必须来自平台目录且依赖坐标一致`() {
+        val definition = LsiApplicationDefinition(
+            applicationId = "example",
+            displayName = "示例",
+            infrastructure = listOf(
+                LsiInfrastructureSelection("object-storage", "unknown", "//example/unknown"),
+            ),
+        )
+
+        assertEquals(
+            listOf("基础设施实现不存在: object-storage:unknown"),
+            ApplicationCompiler.validate(definition),
+        )
+
+        val dependencyMismatch = definition.copy(
+            infrastructure = listOf(
+                LsiInfrastructureSelection(
+                    "object-storage",
+                    "minio",
+                    "//example/object-storage",
+                ),
+            ),
+        )
+        assertEquals(
+            listOf("基础设施依赖与平台目录不一致: object-storage:minio"),
+            ApplicationCompiler.validate(dependencyMismatch),
+        )
+    }
+
+    @Test
     fun `功能元数据不生成重复的发行清单`() {
         val definition = LsiApplicationDefinition(
             applicationId = "wu_lian_wang",

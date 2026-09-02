@@ -47,7 +47,6 @@ object ApplicationCompiler {
         validateFeatures(definition.features, this)
         addAll(catalog.validateInfrastructure(definition))
         addAll(catalog.validateIdentityMode(definition))
-        addAll(catalog.validateBuiltInConfiguration(definition))
         duplicateValues(definition.modules.map(LsiApplicationModule::id)).forEach { id ->
             add("业务模块重复: $id")
         }

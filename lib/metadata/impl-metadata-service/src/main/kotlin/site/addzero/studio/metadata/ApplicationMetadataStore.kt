@@ -14,6 +14,8 @@ import site.addzero.application.compiler.LsiLibraryDefinition
 import site.addzero.application.compiler.LsiLibraryFeature
 import site.addzero.application.compiler.LsiLibrarySpec
 import site.addzero.application.compiler.ApplicationCompilation
+import site.addzero.application.compiler.ApplicationCatalog
+import site.addzero.application.compiler.LsiApplicationDefinition
 import site.addzero.application.compiler.resolve
 import site.addzero.studio.contract.ApplicationInfrastructureProviderView
 import site.addzero.studio.contract.StudioApplicationConfigEntryCommand
@@ -146,7 +148,7 @@ internal fun MetadataSession.compileApplication(id: Long): ApplicationCompilatio
 
 private fun MetadataSession.applicationCompilationInput(
     application: JsonNode,
-): Pair<site.addzero.application.compiler.LsiApplicationDefinition, site.addzero.application.compiler.ApplicationCatalog> {
+): Pair<LsiApplicationDefinition, ApplicationCatalog> {
     val libraryIds = application.arrayOrEmpty("libraryIds", mapper).longItems()
     val libraries = libraryIds.map(::applicationLibrary)
     val definition = LsiApplicationSpec(

@@ -203,11 +203,14 @@ private fun MetadataSession.validateFunctionGraph(
         "SELECT id, function_code, dependencies FROM $schema.lowcode_function",
     ).use { statement ->
         statement.executeQuery().use { rows ->
-            buildMap {
+            buildMap<String, List<String>> {
                 while (rows.next()) {
                     if (rows.getLong("id") != id) {
                         val values = mapper.readTree(rows.getString("dependencies")) as? ArrayNode
-                        put(rows.getString("function_code"), values?.map { item -> item.stringValue() }.orEmpty())
+                        val dependencyNames = values?.let { array ->
+                            buildList { array.forEach { item -> add(item.stringValue()) } }
+                        }.orEmpty()
+                        put(rows.getString("function_code"), dependencyNames)
                     }
                 }
             }

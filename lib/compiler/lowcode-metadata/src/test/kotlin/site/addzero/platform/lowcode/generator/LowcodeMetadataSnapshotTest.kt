@@ -2,6 +2,7 @@ package site.addzero.platform.lowcode.generator
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.Test
 
 class LowcodeMetadataSnapshotTest {
@@ -85,6 +86,26 @@ class LowcodeMetadataSnapshotTest {
         assertEquals(listOf("application"), restricted.conventionFiles.map(LsiConventionFile::fileCode))
     }
 
+    @Test
+    fun `函数依赖循环在元数据构造阶段被拒绝`() {
+        val feature = feature("billing", "example.billing", "example.billing")
+        val error = assertThrows<IllegalArgumentException> {
+            LowcodeMetadata(
+                models = emptyList(),
+                dtoDefinitions = emptyList(),
+                routeBindings = emptyList(),
+                contracts = emptyList(),
+                features = listOf(feature),
+                functions = listOf(
+                    function("billing.total", listOf("billing.tax"), feature),
+                    function("billing.tax", listOf("billing.total"), feature),
+                ),
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("函数依赖存在循环"))
+    }
+
     private fun feature(code: String, packageName: String, contributorId: String) = LsiLowcodeFeature(
         featureCode = code,
         name = code,
@@ -104,5 +125,19 @@ class LowcodeMetadataSnapshotTest {
         kind = LsiConventionFileKind.SERVICE,
         packageName = packageName,
         contributorId = contributorId,
+    )
+
+    private fun function(
+        code: String,
+        dependencies: List<String>,
+        feature: LsiLowcodeFeature,
+    ) = LowcodeStoredFunctionMeta(
+        functionCode = code,
+        name = code,
+        featurePackageName = feature.packageName,
+        contributorId = feature.contributorId,
+        parameterNames = emptyList(),
+        dependencies = dependencies,
+        body = "return null",
     )
 }
