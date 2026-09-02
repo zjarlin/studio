@@ -7,6 +7,7 @@ import type {
   DtoCommandVisibility,
   DtoFieldCommand,
   DtoFieldCommandNullability,
+  LsiDtoDefaultValue,
   LsiValidationRuleMetadata,
   ModelCommand,
 } from '@generated/openapi/models'
@@ -36,6 +37,9 @@ import { DtoAssistancePanel } from './dto-assistance-panel'
 import { MetadataAssistantPanel } from './metadata-assistant-panel'
 import { ApiSchemaEditor } from './api-schema-editor'
 import { apiSchemaForKind, buildApiSchemaTypeOptions, type ApiSchemaTypeOption } from './api-schema'
+import { AnnotationEditor } from './annotation-editor'
+import { DefaultValueEditor } from './default-value-editor'
+import { createKotlinType, KotlinTypeEditor, KotlinTypeListEditor, kotlinTypeSummary } from './kotlin-type-editor'
 import { ValidationRuleEditor } from './validation-rule-editor'
 import { PathListEditor } from './path-list-editor'
 
@@ -192,6 +196,8 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
         </div>
         <Field data-disabled={!editable}><FieldLabel htmlFor="dto-description">说明</FieldLabel><Textarea disabled={!editable} id="dto-description" onChange={(event) => setDraft({ ...draft, description: event.target.value })} value={draft.description ?? ''} /></Field>
       </FieldGroup>
+      <KotlinTypeListEditor disabled={!editable} onChange={(superTypes) => setDraft({ ...draft, superTypes })} types={draft.superTypes ?? []} />
+      <AnnotationEditor annotations={draft.annotations ?? []} disabled={!editable} label="类注解" onChange={(annotations) => setDraft({ ...draft, annotations })} />
       <div className="resource-section-heading"><strong>字段</strong>{editable && <CatalogAction elementKey="studio.library.dto.field.create" onClick={() => {
         const fields = draft.fields ?? []
         setDraft({ ...draft, fields: [...fields, createField(fields.length, !draft.sourceModelCode && draft.kind !== DtoKinds.STRUCTURE)] })
@@ -219,8 +225,10 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
         selectedRowId={selectedField ? String(selectedFieldIndex) : undefined}
       /></div>
       {selectedField && <section className="dto-field-detail">
-        <header className="resource-section-heading"><div><strong>{selectedField.name || `字段 ${selectedFieldIndex + 1}`}</strong><span>类型与校验</span></div></header>
+        <header className="resource-section-heading"><div><strong>{selectedField.name || `字段 ${selectedFieldIndex + 1}`}</strong><span>类型、默认值、注解与校验</span></div></header>
         <DtoTypeEditor disabled={!editable} field={selectedField} onChange={(patch) => updateField(selectedFieldIndex, patch)} typeOptions={schemaTypes} />
+        <DefaultValueEditor disabled={!editable} onChange={(defaultValue: LsiDtoDefaultValue) => updateField(selectedFieldIndex, { defaultValue })} value={selectedField.defaultValue ?? null} />
+        <AnnotationEditor annotations={selectedField.annotations ?? []} disabled={!editable} label="字段注解" onChange={(annotations) => updateField(selectedFieldIndex, { annotations })} />
         <header className="resource-section-heading"><strong>校验规则</strong><span>{selectedField.validations?.length ?? 0} 项</span></header>
         <ValidationRuleEditor disabled={!editable} dto={draft} field={selectedField} models={models} onChange={(validations) => updateField(selectedFieldIndex, { validations })} rules={validationRules} />
       </section>}
@@ -253,12 +261,12 @@ function DtoTypeEditor({ disabled, field, onChange, typeOptions }: Readonly<{
     </Field>
     {field.schema
       ? <ApiSchemaEditor disabled={disabled} onChange={(schema) => onChange({ schema })} typeOptions={typeOptions} value={field.schema} />
-      : <Field data-disabled={disabled}><FieldLabel>Kotlin 类型</FieldLabel><Input aria-label="DTO Kotlin 类型" disabled={disabled} onChange={(event) => onChange({ kotlinType: { ...(field.kotlinType ?? {}), qualifiedName: event.target.value } })} value={field.kotlinType?.qualifiedName ?? 'kotlin.String'} /></Field>}
+      : <KotlinTypeEditor disabled={disabled} onChange={(kotlinType) => onChange({ kotlinType })} value={field.kotlinType ?? createKotlinType()} />}
   </div>
 }
 
 function dtoFieldTypeSummary(field: DtoFieldCommand): string {
-  if (!field.schema) return field.kotlinType?.qualifiedName ?? 'Kotlin 类型'
+  if (!field.schema) return field.kotlinType ? kotlinTypeSummary(field.kotlinType) : 'Kotlin 类型'
   if (field.schema.typeRef) return field.schema.typeRef.modelCode ? '实体引用' : 'DTO 引用'
   if (field.schema.oneOf?.length) return '联合类型'
   if (field.schema.type === 'array') return '列表'
@@ -293,7 +301,7 @@ function createField(index: number, useApiSchema = false): DtoFieldCommand {
     sourcePath: `field${index + 1}`,
     description: '',
     nullability: NullabilityModes.INHERIT,
-    ...(useApiSchema ? { schema: apiSchemaForKind('string') } : { kotlinType: { qualifiedName: 'kotlin.String' } }),
+    ...(useApiSchema ? { schema: apiSchemaForKind('string') } : { kotlinType: createKotlinType() }),
     validations: [],
     annotations: [],
   }

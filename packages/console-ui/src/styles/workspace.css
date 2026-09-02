@@ -670,10 +670,40 @@
 
 .api-schema-editor,
 .api-body-editor,
-.dto-type-editor {
+.dto-type-editor,
+.kotlin-type-editor,
+.default-value-editor,
+.annotation-argument-editor {
   display: grid;
   min-width: 0;
   gap: 8px;
+}
+
+.kotlin-type-fields,
+.default-value-editor {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.kotlin-type-arguments,
+.kotlin-super-type-editor,
+.annotation-editor,
+.annotation-argument-editor {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.kotlin-super-type-editor .resource-section-heading > div,
+.annotation-editor .resource-section-heading > div,
+.dto-field-detail .resource-section-heading > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .api-schema-editor[data-depth]:not([data-depth="0"]) {
@@ -705,7 +735,10 @@
 
 .dto-field-table,
 .validation-rule-table,
-.api-schema-nested-block {
+.api-schema-nested-block,
+.kotlin-type-table,
+.annotation-table,
+.annotation-argument-table {
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -714,7 +747,10 @@
 
 .dto-field-table [data-slot="table-container"],
 .validation-rule-table [data-slot="table-container"],
-.api-schema-nested-block [data-slot="table-container"] {
+.api-schema-nested-block [data-slot="table-container"],
+.kotlin-type-table [data-slot="table-container"],
+.annotation-table [data-slot="table-container"],
+.annotation-argument-table [data-slot="table-container"] {
   width: 100%;
   max-width: 100%;
 }
@@ -722,6 +758,9 @@
 .dto-field-table [data-slot="table"] { min-width: 760px; }
 .api-schema-nested-block [data-slot="table"] { min-width: 680px; }
 .validation-rule-table [data-slot="table"] { min-width: 680px; }
+.kotlin-type-table [data-slot="table"] { min-width: 520px; }
+.annotation-table [data-slot="table"] { min-width: 560px; }
+.annotation-argument-table [data-slot="table"] { min-width: 580px; }
 
 .validation-rule-name,
 .validation-rule-parameters {
@@ -994,6 +1033,8 @@
   .api-schema-toolbar { grid-template-columns: minmax(0, 1fr); }
   .api-schema-toolbar > :last-child:nth-child(2) { grid-column: auto; }
   .api-schema-editor[data-depth]:not([data-depth="0"]) { padding-left: 6px; }
+  .kotlin-type-fields,
+  .default-value-editor { grid-template-columns: minmax(0, 1fr); }
   .agent-chat-layout { grid-template-columns: 1fr; }
   .agent-conversation-sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
   .agent-conversation-list { max-height: 180px; }
