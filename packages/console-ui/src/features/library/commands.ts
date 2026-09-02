@@ -59,6 +59,7 @@ import {
   type FunctionDefinitionCommand,
   type FunctionDefinitionView,
   type ModelCommand,
+  type PageResult,
   type ContractCommand,
   type ContractView,
   type LibraryFeatureCommand,
@@ -262,14 +263,18 @@ export async function fetchContractPreview(id: number) {
 }
 
 export async function fetchModels(featureId: number): Promise<ModelCommand[]> {
-  const page = requirePresent(
+  const page = await fetchModelPage(featureId, 1, 1000)
+  return page.rows ?? []
+}
+
+export async function fetchModelPage(featureId: number, pageNumber: number, pageSize: number): Promise<NonNullable<PageResult>> {
+  return requirePresent(
     requireApiData(
-      await listModels({ pageNumber: 1, pageSize: 1000, condition: { featureId } }),
+      await listModels({ pageNumber, pageSize, condition: { featureId } }),
       '模型列表响应缺少 data',
     ),
     '模型列表响应缺少 data',
-  )
-  return page.rows ?? []
+  ) as NonNullable<PageResult>
 }
 
 export async function fetchAllModels(): Promise<ModelCommand[]> {

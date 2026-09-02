@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import type {
   FieldCommand,
   FunctionDefinitionView,
@@ -23,7 +24,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/componen
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Textarea } from '@platform/ui/components/generated/shadcn/textarea'
 
-import { fetchAllDtos, fetchAllModels, fetchFunctions, fetchModels, persistModel, removeModel } from './commands'
+import { fetchAllDtos, fetchAllModels, fetchFunctions, fetchModelPage, persistModel, removeModel } from './commands'
 import { requireApiData } from '@/lib/http'
 
 import { QueryEditor } from './query-editor'
@@ -41,13 +42,20 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
 }>) {
   const queryClient = useQueryClient()
   const queryKey = ['models', feature.id] as const
-  const models = useQuery({ queryKey, queryFn: () => fetchModels(feature.id) })
+  const modelPageSize = 10
+  const [pageNumber, setPageNumber] = useState(1)
+  const models = useQuery({ queryKey: [...queryKey, pageNumber], queryFn: () => fetchModelPage(feature.id, pageNumber, modelPageSize) })
   const allModels = useQuery({ queryKey: ['all-models'], queryFn: fetchAllModels })
   const allDtos = useQuery({ queryKey: ['all-dtos'], queryFn: fetchAllDtos })
   const functions = useQuery({ queryKey: ['functions'], queryFn: () => fetchFunctions() })
   const [selectedId, setSelectedId] = useState<number>()
   const [creating, setCreating] = useState(false)
-  const selected = creating ? undefined : models.data?.find((model) => model.id === selectedId) ?? models.data?.[0]
+  const rows = models.data?.rows ?? []
+  const totalPages = Math.max(1, models.data?.totalPageCount ?? 1)
+  const selected = creating ? undefined : rows.find((model) => model.id === selectedId) ?? rows[0]
+  useEffect(() => {
+    if (!models.isPending && pageNumber > totalPages) setPageNumber(totalPages)
+  }, [models.isPending, pageNumber, totalPages])
   const preview = useQuery({
     queryKey: ['model-preview', selected?.id],
     enabled: selected?.id != null,
@@ -71,7 +79,7 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
   return (
     <section aria-label={`${feature.name}模型`} className="metadata-resource-workspace">
       <header className="constant-toolbar">
-        <div><strong>模型</strong><span>{models.data?.length ?? 0} 个</span></div>
+        <div><strong>模型</strong><span>{models.data?.totalRowCount ?? rows.length} 个</span></div>
         <CatalogAction disabled={!editable} elementKey="studio.library.model.create" onClick={() => setCreating(true)} />
       </header>
       <QueryState error={models.error} pending={models.isPending}>
@@ -84,7 +92,7 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
                 { key: 'modelCode', header: '代码' },
                 { key: 'tableName', header: '数据表' },
               ]}
-              data={models.data ?? []}
+              data={rows}
               emptyText="尚未创建模型"
               getRowId={(model) => String(model.id ?? model.modelCode)}
               onRowClick={(model) => {
@@ -101,16 +109,40 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
                 featureId={feature.id}
                 functions={functions.data ?? []}
                 initial={selected}
-                models={allModels.data ?? models.data ?? []}
-                schemaTypes={buildApiSchemaTypeOptions(allModels.data ?? models.data ?? [], allDtos.data ?? [])}
+                models={allModels.data ?? rows}
+                schemaTypes={buildApiSchemaTypeOptions(allModels.data ?? rows, allDtos.data ?? [])}
               key={selected?.id ?? (creating ? 'new' : 'empty')}
               onCancel={() => setCreating(false)}
               onDelete={selected?.id != null ? () => remove.mutate(selected.id as number) : undefined}
               onSave={(command) => save.mutate(command)}
               pending={save.isPending || remove.isPending}
             />
-          ) : <div className="empty-state">新建模型后配置字段与查询</div>}
+        ) : <div className="empty-state">新建模型后配置字段与查询</div>}
         </div>
+        <nav aria-label="模型列表分页" className="model-pagination">
+          <span>{pageRangeLabel(pageNumber, modelPageSize, models.data?.totalRowCount ?? rows.length, rows.length)}</span>
+          <div className="model-page-controls">
+            <Button
+              aria-label="上一页"
+              disabled={models.isPending || pageNumber <= 1}
+              onClick={() => setPageNumber((current) => Math.max(1, current - 1))}
+              size="icon-sm"
+              title="上一页"
+              type="button"
+              variant="ghost"
+            ><ChevronLeft /></Button>
+            <span aria-live="polite">{pageNumber} / {Math.max(1, models.data?.totalPageCount ?? 1)}</span>
+            <Button
+              aria-label="下一页"
+              disabled={models.isPending || pageNumber >= (models.data?.totalPageCount ?? 1)}
+              onClick={() => setPageNumber((current) => current + 1)}
+              size="icon-sm"
+              title="下一页"
+              type="button"
+              variant="ghost"
+            ><ChevronRight /></Button>
+          </div>
+        </nav>
         {selected?.id != null && <div className="preview-panel">
         <div className="resource-section-heading"><strong>生成结果</strong><Button className="text-action" disabled={preview.isPending} onClick={() => downloadGeneratedModel(selected.id as number)} size="sm" type="button" variant="link">下载 ZIP</Button></div>
           {preview.error && <p className="form-error">{preview.error.message}</p>}
@@ -119,6 +151,12 @@ export function ModelWorkspace({ editable, feature }: Readonly<{
       </QueryState>
     </section>
   )
+}
+
+function pageRangeLabel(pageNumber: number, pageSize: number, total: number, rowCount: number): string {
+  if (total === 0) return '0 项'
+  const first = (pageNumber - 1) * pageSize + 1
+  return `${first}-${Math.min(first + rowCount - 1, total)} / ${total}`
 }
 
 async function downloadGeneratedModel(id: number): Promise<void> {

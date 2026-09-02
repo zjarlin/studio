@@ -7,6 +7,7 @@ import {
   fetchLibraries,
   fetchLibraryFeatures,
   fetchLibrarySearchResources,
+  fetchModelPage,
   persistConstant,
   persistLibraryFeature,
   persistLibrary,
@@ -194,6 +195,25 @@ describe('Library OpenAPI client', () => {
     })
 
     expect(String(fetcher.mock.calls[0]?.[0])).toBe('/studio/api/lowcode/dictionary/detail?id=11')
+  })
+
+  it('keeps model pagination at the generated API boundary', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      code: 0,
+      msg: '',
+      data: { rows: [], totalRowCount: 21, totalPageCount: 3 },
+    }))
+    vi.stubGlobal('fetch', fetcher)
+
+    await expect(fetchModelPage(7, 2, 10)).resolves.toMatchObject({
+      totalRowCount: 21,
+      totalPageCount: 3,
+    })
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+      pageNumber: 2,
+      pageSize: 10,
+      condition: { featureId: 7 },
+    })
   })
 
   it('uses the contributor boundary when updating a Library', async () => {
