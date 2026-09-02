@@ -4,11 +4,11 @@ import type { DictionaryCommand, DictionaryItemCommand, DictionaryView, LibraryF
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
+import { CheckboxField } from '@/components/composed/checkbox-field/checkbox-field'
 import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dialog'
 import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
-import { Checkbox } from '@platform/ui/components/generated/shadcn/checkbox'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
@@ -128,7 +128,7 @@ function DictionaryEditor({ editable, error, initial, models, onCancel, onDelete
           <Field data-disabled={!editable}><FieldLabel>名称</FieldLabel><Input disabled={!editable} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required value={draft.name} /></Field>
           <Field data-disabled={!editable}><FieldLabel>枚举类名</FieldLabel><Input disabled={!editable || !draft.generateEnum} onChange={(event) => setDraft({ ...draft, enumClassName: event.target.value || null })} value={draft.enumClassName ?? ''} /></Field>
         </div>
-        <label className="checkbox-field"><Checkbox checked={draft.generateEnum} disabled={!editable} onCheckedChange={(checked) => setDraft({ ...draft, generateEnum: checked === true })} /><span>生成 Kotlin 枚举</span></label>
+        <CheckboxField checked={Boolean(draft.generateEnum)} disabled={!editable} label="生成 Kotlin 枚举" onChange={(generateEnum) => setDraft({ ...draft, generateEnum })} />
         {draft.generateEnum && <SelectField ariaLabel="枚举存储" disabled={!editable} onChange={(value) => setDraft({ ...draft, enumStorage: value as DictionaryCommand['enumStorage'] })} options={[{ value: 'NAME', label: '按名称存储' }, { value: 'ORDINAL', label: '按序号存储' }]} value={draft.enumStorage ?? 'NAME'} />}
       </FieldGroup>
       <div className="constant-items-heading"><strong>字典项</strong>{editable && <CatalogAction elementKey="studio.library.dictionary.item.create" onClick={() => setDraft({ ...draft, items: [...(draft.items ?? []), createDictionaryItem((draft.items ?? []).length)] })} />}</div>

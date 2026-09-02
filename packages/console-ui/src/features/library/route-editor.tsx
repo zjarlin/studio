@@ -12,6 +12,7 @@ import { CheckboxField } from '@/components/composed/checkbox-field/checkbox-fie
 import { DataTable } from '@/components/composed/data-table/data-table'
 import { Disclosure } from '@/components/composed/disclosure/disclosure'
 import { SelectField } from '@/components/composed/select-field/select-field'
+import { Field, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
 import { CustomOperationEditor } from './custom-operation-editor'
@@ -61,11 +62,11 @@ export function RouteEditor({ editable, model, route, onChange, functions, schem
   return (
     <section className="route-editor">
       <header className="resource-section-heading"><div><strong>Controller 路由</strong><span>{(value.enabledOperations ?? []).length} 个方法</span></div></header>
-      <div className="metadata-form-grid">
-        <label>主路径<Input aria-label="Controller 主路径" disabled={!editable} onChange={(event) => patch({ path: event.target.value })} required value={value.path} /></label>
-        <label>路由实体<Input aria-label="路由实体类名" disabled value={value.className ?? model.className} /></label>
-        <label className="field-advanced-wide">别名路径<Input aria-label="Controller 别名路径" disabled={!editable} onChange={(event) => patch({ aliasPaths: splitLines(event.target.value) })} value={(value.aliasPaths ?? []).join('\n')} /></label>
-      </div>
+      <FieldGroup className="metadata-form-grid">
+        <Field data-disabled={!editable}><FieldLabel>主路径</FieldLabel><Input aria-label="Controller 主路径" disabled={!editable} onChange={(event) => patch({ path: event.target.value })} required value={value.path} /></Field>
+        <Field data-disabled><FieldLabel>路由实体</FieldLabel><Input aria-label="路由实体类名" disabled value={value.className ?? model.className} /></Field>
+        <Field className="field-advanced-wide" data-disabled={!editable}><FieldLabel>别名路径</FieldLabel><Input aria-label="Controller 别名路径" disabled={!editable} onChange={(event) => patch({ aliasPaths: splitLines(event.target.value) })} value={(value.aliasPaths ?? []).join('\n')} /></Field>
+      </FieldGroup>
       <DataTable ariaLabel="Controller 操作" columns={[{ key: 'label', header: '操作' }, { key: 'enabled', header: '启用', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 启用`} checked={row.enabled} disabled={!editable} label="" onChange={(checked) => toggleOperation(row.operation, checked)} /> }, { key: 'exposed', header: 'Agent', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 暴露给 Agent`} checked={row.exposed} disabled={!editable || !row.enabled} label="" onChange={(checked) => toggleAgent(row.operation, checked)} /> }, { key: 'strategy', header: '确认', cell: (_, row) => <SelectField ariaLabel={`${row.label} Agent确认策略`} disabled={!editable || !row.exposed} onChange={(strategy) => patch({ agentExposure: { operations: { ...(value.agentExposure?.operations ?? {}), [row.operation]: strategy as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={row.strategy} /> }]} data={OPERATIONS.map(([operation, label]) => ({ operation, label, enabled: (value.enabledOperations ?? []).includes(operation), exposed: Boolean(value.agentExposure?.operations?.[operation]), strategy: value.agentExposure?.operations?.[operation] ?? 'REQUIRED' }))} emptyText="没有可用操作" getRowId={(row) => row.operation} />
       <Disclosure defaultOpen label="扩展配置">
         <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={model.fields?.map((field) => field.fieldCode) ?? []} onChange={(defaultOrders) => patch({ defaultOrders })} />
@@ -83,12 +84,32 @@ function DefaultOrders({ editable, orders, properties, onChange }: Readonly<{ ed
 
 function TreeEditor({ editable, route, onChange }: Readonly<{ editable: boolean; route: Route; onChange: (patch: Partial<Route>) => void }>) {
   const tree = route.tree
-  return <section className="route-subsection"><header className="resource-section-heading"><strong>树结构</strong>{editable && <CheckboxField checked={Boolean(tree)} label="启用" onChange={(checked) => onChange({ tree: checked ? createTree() : null })} />}</header>{tree && <div className="metadata-form-grid"><label>父节点字段<Input aria-label="树父节点字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, parentIdProperty: event.target.value } })} value={tree.parentIdProperty} /></label><label>子节点字段<Input aria-label="树子节点字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, childrenProperty: event.target.value } })} value={tree.childrenProperty} /></label><label>关键词字段<Input aria-label="树关键词字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, keywordProperty: event.target.value } })} value={tree.keywordProperty} /></label><label>排序字段<Input aria-label="树排序字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, sortProperty: event.target.value || null } })} value={tree.sortProperty ?? ''} /></label></div>}</section>
+  return <section className="route-subsection">
+    <header className="resource-section-heading"><strong>树结构</strong>{editable && <CheckboxField checked={Boolean(tree)} label="启用" onChange={(checked) => onChange({ tree: checked ? createTree() : null })} />}</header>
+    {tree && <FieldGroup className="metadata-form-grid">
+      <Field data-disabled={!editable}><FieldLabel>父节点字段</FieldLabel><Input aria-label="树父节点字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, parentIdProperty: event.target.value } })} value={tree.parentIdProperty} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>子节点字段</FieldLabel><Input aria-label="树子节点字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, childrenProperty: event.target.value } })} value={tree.childrenProperty} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>关键词字段</FieldLabel><Input aria-label="树关键词字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, keywordProperty: event.target.value } })} value={tree.keywordProperty} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>排序字段</FieldLabel><Input aria-label="树排序字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, sortProperty: event.target.value || null } })} value={tree.sortProperty ?? ''} /></Field>
+    </FieldGroup>}
+  </section>
 }
 
 function ExcelEditor({ editable, route, onChange }: Readonly<{ editable: boolean; route: Route; onChange: (patch: Partial<Route>) => void }>) {
   const excel = route.excel
-  return <section className="route-subsection"><header className="resource-section-heading"><strong>Excel</strong>{editable && <CheckboxField checked={Boolean(excel)} label="启用" onChange={(checked) => onChange({ excel: checked ? createExcel() : null })} />}</header>{excel && <div className="metadata-form-grid"><label>导出文件名<Input aria-label="Excel 导出文件名" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, fileName: event.target.value } })} value={excel.fileName} /></label><label>模板文件名<Input aria-label="Excel 模板文件名" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, templateFileName: event.target.value } })} value={excel.templateFileName} /></label><label>数据 Sheet<Input aria-label="Excel 数据 Sheet" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, sheetName: event.target.value } })} value={excel.sheetName} /></label><label>模板 Sheet<Input aria-label="Excel 模板 Sheet" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, templateSheetName: event.target.value } })} value={excel.templateSheetName ?? ''} /></label><CheckboxField checked={excel.importEnabled ?? false} disabled={!editable} label="导入" onChange={(checked) => onChange({ excel: { ...excel, importEnabled: checked } })} /><CheckboxField checked={excel.exportEnabled ?? false} disabled={!editable} label="导出" onChange={(checked) => onChange({ excel: { ...excel, exportEnabled: checked } })} /><CheckboxField checked={excel.customImport ?? false} disabled={!editable} label="自定义导入" onChange={(checked) => onChange({ excel: { ...excel, customImport: checked } })} /><CheckboxField checked={excel.customExport ?? false} disabled={!editable} label="自定义导出" onChange={(checked) => onChange({ excel: { ...excel, customExport: checked } })} /></div>}</section>
+  return <section className="route-subsection">
+    <header className="resource-section-heading"><strong>Excel</strong>{editable && <CheckboxField checked={Boolean(excel)} label="启用" onChange={(checked) => onChange({ excel: checked ? createExcel() : null })} />}</header>
+    {excel && <FieldGroup className="metadata-form-grid">
+      <Field data-disabled={!editable}><FieldLabel>导出文件名</FieldLabel><Input aria-label="Excel 导出文件名" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, fileName: event.target.value } })} value={excel.fileName} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>模板文件名</FieldLabel><Input aria-label="Excel 模板文件名" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, templateFileName: event.target.value } })} value={excel.templateFileName} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>数据 Sheet</FieldLabel><Input aria-label="Excel 数据 Sheet" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, sheetName: event.target.value } })} value={excel.sheetName} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>模板 Sheet</FieldLabel><Input aria-label="Excel 模板 Sheet" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, templateSheetName: event.target.value } })} value={excel.templateSheetName ?? ''} /></Field>
+      <CheckboxField checked={excel.importEnabled ?? false} disabled={!editable} label="导入" onChange={(importEnabled) => onChange({ excel: { ...excel, importEnabled } })} />
+      <CheckboxField checked={excel.exportEnabled ?? false} disabled={!editable} label="导出" onChange={(exportEnabled) => onChange({ excel: { ...excel, exportEnabled } })} />
+      <CheckboxField checked={excel.customImport ?? false} disabled={!editable} label="自定义导入" onChange={(customImport) => onChange({ excel: { ...excel, customImport } })} />
+      <CheckboxField checked={excel.customExport ?? false} disabled={!editable} label="自定义导出" onChange={(customExport) => onChange({ excel: { ...excel, customExport } })} />
+    </FieldGroup>}
+  </section>
 }
 
 function createRoute(model: ModelCommand): Route {

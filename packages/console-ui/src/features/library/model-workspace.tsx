@@ -3,14 +3,13 @@ import { useState } from 'react'
 import type {
   FieldCommand,
   FunctionDefinitionView,
-  FieldCommandEnumStorage,
   ModelCommand,
   ModelCommandModelType,
   QueryCommand,
   RelationCommand,
 } from '@generated/openapi/models'
 import { downloadModel, previewModel } from '@generated/openapi/client'
-import { FieldCommandEnumStorage as EnumStorages, ModelCommandModelType as ModelTypes } from '@generated/openapi/models'
+import { ModelCommandModelType as ModelTypes } from '@generated/openapi/models'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { CatalogIconAction } from '@/components/composed/catalog-action/catalog-icon-action'
@@ -34,6 +33,7 @@ import { EntityEditor } from './entity-editor'
 import { MetadataAssistantPanel } from './metadata-assistant-panel'
 import { applyModelTableName } from './model-identity'
 import { buildApiSchemaTypeOptions, type ApiSchemaTypeOption } from './api-schema'
+import { ModelFieldAdvancedEditor } from './model-field-advanced-editor'
 
 export function ModelWorkspace({ editable, feature }: Readonly<{
   editable: boolean
@@ -196,7 +196,7 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
           { key: 'kotlinType', header: 'Kotlin 类型', cell: (_, field) => <Input aria-label="字段类型" disabled={!editable} onChange={(event) => updateField(field.__index, { kotlinType: event.target.value })} required value={field.kotlinType} /> },
           { key: 'dbColumn', header: '数据库列', cell: (_, field) => <Input aria-label="数据库列" disabled={!editable} onChange={(event) => updateField(field.__index, { dbColumn: event.target.value })} required value={field.dbColumn} /> },
           { key: 'required', header: '必填', cell: (_, field) => <CheckboxField ariaLabel={`${field.label} 必填`} checked={field.required ?? false} disabled={!editable} label="" onChange={(checked) => updateField(field.__index, { required: checked })} /> },
-          { key: 'remark', header: '高级设置 / 操作', cell: (_, field) => <div className="table-cell-stack"><Disclosure defaultOpen label="字段高级设置"><div className="field-advanced-grid"><label>字典编码<Input aria-label="字段字典编码" disabled={!editable} onChange={(event) => updateField(field.__index, { dictCode: event.target.value || null })} value={field.dictCode ?? ''} /></label><label>默认值<Input aria-label="字段默认值" disabled={!editable} onChange={(event) => updateField(field.__index, { defaultValue: event.target.value || null })} value={field.defaultValue ?? ''} /></label><label>最大长度<Input aria-label="字段最大长度" disabled={!editable} onChange={(event) => updateField(field.__index, { maxLength: event.target.value ? Number(event.target.value) : null })} type="number" value={field.maxLength ?? ''} /></label><label>表单控件<Input aria-label="字段表单控件" disabled={!editable} onChange={(event) => updateField(field.__index, { formControl: event.target.value || undefined })} value={field.formControl ?? ''} /></label><label>枚举存储<SelectField ariaLabel="字段枚举存储" disabled={!editable} onChange={(value) => updateField(field.__index, { enumStorage: value ? value as FieldCommandEnumStorage : undefined })} options={[{ value: '', label: '默认' }, ...Object.values(EnumStorages).map((storage) => ({ value: storage, label: storage }))]} value={field.enumStorage ?? ''} /></label><CheckboxField checked={field.createWritable ?? false} disabled={!editable} label="新增可写" onChange={(checked) => updateField(field.__index, { createWritable: checked })} /><CheckboxField checked={field.updateWritable ?? false} disabled={!editable} label="修改可写" onChange={(checked) => updateField(field.__index, { updateWritable: checked })} /><CheckboxField checked={field.listVisible ?? false} disabled={!editable} label="列表显示" onChange={(checked) => updateField(field.__index, { listVisible: checked })} /><CheckboxField checked={field.formVisible ?? false} disabled={!editable} label="表单显示" onChange={(checked) => updateField(field.__index, { formVisible: checked })} /><CheckboxField checked={field.key ?? false} disabled={!editable} label="自然键" onChange={(checked) => updateField(field.__index, { key: checked })} /><CheckboxField checked={field.serialized ?? false} disabled={!editable} label="JSON 序列化" onChange={(checked) => updateField(field.__index, { serialized: checked })} /><label className="field-advanced-wide">备注<Input aria-label="字段备注" disabled={!editable} onChange={(event) => updateField(field.__index, { remark: event.target.value || null })} value={field.remark ?? ''} /></label></div></Disclosure>{editable && <CatalogIconAction elementKey="studio.library.model.field.delete" onClick={() => setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, index) => index !== field.__index) })} variant="destructive" />}</div> },
+          { key: 'remark', header: '高级设置 / 操作', cell: (_, field) => <div className="table-cell-stack"><ModelFieldAdvancedEditor editable={editable} field={field} onChange={(patch) => updateField(field.__index, patch)} />{editable && <CatalogIconAction elementKey="studio.library.model.field.delete" onClick={() => setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, index) => index !== field.__index) })} variant="destructive" />}</div> },
         ]}
         data={(draft.fields ?? []).map((field, __index) => ({ ...field, __index }))}
         emptyText="尚未配置字段"

@@ -575,7 +575,7 @@
   margin-top: 8px;
 }
 
-.field-advanced-grid label {
+.field-advanced-grid [data-slot="field"] {
   display: grid;
   gap: 4px;
 }

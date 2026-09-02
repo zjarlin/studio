@@ -1,0 +1,31 @@
+import type { FieldCommand, FieldCommandEnumStorage } from '@generated/openapi/models'
+import { FieldCommandEnumStorage as EnumStorages } from '@generated/openapi/models'
+
+import { CheckboxField } from '@/components/composed/checkbox-field/checkbox-field'
+import { Disclosure } from '@/components/composed/disclosure/disclosure'
+import { SelectField } from '@/components/composed/select-field/select-field'
+import { Field, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
+import { Input } from '@platform/ui/components/generated/shadcn/input'
+
+export function ModelFieldAdvancedEditor({ editable, field, onChange }: Readonly<{
+  editable: boolean
+  field: FieldCommand
+  onChange: (patch: Partial<FieldCommand>) => void
+}>) {
+  return <Disclosure defaultOpen label="字段高级设置">
+    <FieldGroup className="field-advanced-grid">
+      <Field data-disabled={!editable}><FieldLabel>字典编码</FieldLabel><Input aria-label="字段字典编码" disabled={!editable} onChange={(event) => onChange({ dictCode: event.target.value || null })} value={field.dictCode ?? ''} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>默认值</FieldLabel><Input aria-label="字段默认值" disabled={!editable} onChange={(event) => onChange({ defaultValue: event.target.value || null })} value={field.defaultValue ?? ''} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>最大长度</FieldLabel><Input aria-label="字段最大长度" disabled={!editable} onChange={(event) => onChange({ maxLength: event.target.value ? Number(event.target.value) : null })} type="number" value={field.maxLength ?? ''} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>表单控件</FieldLabel><Input aria-label="字段表单控件" disabled={!editable} onChange={(event) => onChange({ formControl: event.target.value || undefined })} value={field.formControl ?? ''} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>枚举存储</FieldLabel><SelectField ariaLabel="字段枚举存储" disabled={!editable} onChange={(value) => onChange({ enumStorage: value ? value as FieldCommandEnumStorage : undefined })} options={[{ value: '', label: '默认' }, ...Object.values(EnumStorages).map((storage) => ({ value: storage, label: storage }))]} value={field.enumStorage ?? ''} /></Field>
+      <CheckboxField checked={field.createWritable ?? false} disabled={!editable} label="新增可写" onChange={(createWritable) => onChange({ createWritable })} />
+      <CheckboxField checked={field.updateWritable ?? false} disabled={!editable} label="修改可写" onChange={(updateWritable) => onChange({ updateWritable })} />
+      <CheckboxField checked={field.listVisible ?? false} disabled={!editable} label="列表显示" onChange={(listVisible) => onChange({ listVisible })} />
+      <CheckboxField checked={field.formVisible ?? false} disabled={!editable} label="表单显示" onChange={(formVisible) => onChange({ formVisible })} />
+      <CheckboxField checked={field.key ?? false} disabled={!editable} label="自然键" onChange={(key) => onChange({ key })} />
+      <CheckboxField checked={field.serialized ?? false} disabled={!editable} label="JSON 序列化" onChange={(serialized) => onChange({ serialized })} />
+      <Field className="field-advanced-wide" data-disabled={!editable}><FieldLabel>备注</FieldLabel><Input aria-label="字段备注" disabled={!editable} onChange={(event) => onChange({ remark: event.target.value || null })} value={field.remark ?? ''} /></Field>
+    </FieldGroup>
+  </Disclosure>
+}

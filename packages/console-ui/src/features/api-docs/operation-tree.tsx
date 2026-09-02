@@ -62,7 +62,7 @@ export function OperationTree({
   return (
     <aside className="api-tree" aria-label="API 接口树">
       <div className="api-tree-toolbar">
-        <label className="api-search">
+        <div className="api-search">
           <Search aria-hidden="true" />
           <Input
             aria-label="搜索 API"
@@ -71,7 +71,7 @@ export function OperationTree({
             type="search"
             value={query}
           />
-        </label>
+        </div>
         <ToggleGroup
           aria-label="端点范围"
           className="api-scope-control"
