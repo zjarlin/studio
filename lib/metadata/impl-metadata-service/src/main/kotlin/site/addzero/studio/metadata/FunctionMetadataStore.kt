@@ -1,6 +1,9 @@
 package site.addzero.studio.metadata
 
 import groovy.lang.GroovyShell
+import org.apache.commons.jexl3.JexlBuilder
+import org.apache.commons.jexl3.JexlFeatures
+import org.apache.commons.jexl3.introspection.JexlPermissions
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
@@ -8,6 +11,23 @@ import java.sql.ResultSet
 
 private val FUNCTION_CODE = Regex("[a-z][A-Za-z0-9.]*")
 private val FUNCTION_PARAMETER = Regex("[a-z][A-Za-z0-9]*")
+private val FUNCTION_LANGUAGES = setOf("JEXL", "GROOVY")
+private val JEXL = JexlBuilder()
+    .strict(true)
+    .silent(false)
+    .safe(false)
+    .features(
+        JexlFeatures.createScript()
+            .newInstance(false)
+            .pragma(false)
+            .annotation(false)
+            .lambda(false)
+            .sideEffectGlobal(false)
+            .importPragma(false)
+            .namespacePragma(false),
+    )
+    .permissions(JexlPermissions.SECURE)
+    .create()
 
 internal fun MetadataSession.functionList(request: JsonNode): List<ObjectNode> {
     val featureId = request.optionalLong("featureId")
@@ -39,7 +59,7 @@ internal fun MetadataSession.functionList(request: JsonNode): List<ObjectNode> {
 internal fun MetadataSession.functionDetail(id: Long): ObjectNode {
     val sql = """
         SELECT function.id, function.feature_id, function.function_code, function.name,
-               function.parameter_names, function.dependencies, function.body, function.status,
+               function.parameter_names, function.dependencies, function.body, function.language, function.status,
                (library.spec ->> 'packagePrefix') || '.' || feature.feature_code AS feature_package_name,
                definition.code AS contributor_id
         FROM $schema.lowcode_function function
@@ -65,14 +85,20 @@ internal fun MetadataSession.validateFunction(command: JsonNode): MetadataValida
             return MetadataValidationResult(false, errors)
         }
     requireEditableFeature(featureId)
+    val id = command.optionalLong("id")
     val code = command.optionalText("functionCode")
     if (code == null || !FUNCTION_CODE.matches(code)) errors += "functionCode 必须使用小驼峰或点分标识"
     if (command.optionalText("name") == null) errors += "函数名称不能为空"
+    val language = command.optionalText("language") ?: "JEXL"
+    if (language !in FUNCTION_LANGUAGES) errors += "不支持的函数语言: $language"
+    if (language == "GROOVY" && (id == null || functionLanguage(id) != "GROOVY")) {
+        errors += "新函数只能使用 JEXL，Groovy 仅用于兼容存量函数"
+    }
     val body = command.optionalText("body")
     if (body == null) {
         errors += "函数脚本不能为空"
     } else {
-        validateStoredFunctionScript(body)?.let(errors::add)
+        if (language in FUNCTION_LANGUAGES) validateStoredFunctionScript(body, language)?.let(errors::add)
     }
     val parameters = command.stringArray("parameterNames")
     if (parameters.any { parameter -> !FUNCTION_PARAMETER.matches(parameter) }) errors += "参数必须使用小驼峰标识"
@@ -81,7 +107,6 @@ internal fun MetadataSession.validateFunction(command: JsonNode): MetadataValida
     if (dependencies.any { dependency -> !FUNCTION_CODE.matches(dependency) }) errors += "依赖必须使用小驼峰或点分标识"
     if (dependencies.distinct().size != dependencies.size) errors += "函数依赖不能重复"
     if (code != null && code in dependencies) errors += "函数不能依赖自身"
-    val id = command.optionalLong("id")
     if (id != null) requireEditableResource("lowcode_function", id, "函数")
     if (code != null && hasOtherFunction(id, code)) errors += "functionCode 已存在: $code"
     val missingDependencies = dependencies.filterNot(::storedFunctionExists)
@@ -100,10 +125,16 @@ internal fun MetadataSession.validateFunction(command: JsonNode): MetadataValida
     return MetadataValidationResult(errors.isEmpty(), errors.distinct())
 }
 
-internal fun validateStoredFunctionScript(body: String): String? =
-    runCatching { GroovyShell().parse(body) }
+internal fun validateStoredFunctionScript(body: String, language: String = "JEXL"): String? =
+    runCatching {
+        when (language) {
+            "JEXL" -> JEXL.createScript(body)
+            "GROOVY" -> GroovyShell().parse(body)
+            else -> error("不支持的函数语言: $language")
+        }
+    }
         .exceptionOrNull()
-        ?.let { cause -> "Groovy 脚本语法错误: ${cause.message ?: cause::class.simpleName}" }
+        ?.let { cause -> "$language 脚本语法错误: ${cause.message ?: cause::class.simpleName}" }
 
 internal fun MetadataSession.saveFunction(command: JsonNode): ObjectNode {
     val validation = validateFunction(command)
@@ -133,16 +164,17 @@ private fun MetadataSession.insertFunction(command: JsonNode): Long {
     val sql = """
         INSERT INTO $schema.lowcode_function
             (feature_id, function_code, name, language, parameter_names, dependencies, body, status)
-        VALUES (?, ?, ?, 'GROOVY', ?::jsonb, ?::jsonb, ?, 1)
+        VALUES (?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, 1)
         RETURNING id
     """.trimIndent()
     return connection.prepareStatement(sql).use { statement ->
         statement.setLong(1, command.requiredLong("featureId"))
         statement.setString(2, command.requiredText("functionCode"))
         statement.setString(3, command.requiredText("name"))
-        statement.setString(4, mapper.writeValueAsString(command.stringArray("parameterNames")))
-        statement.setString(5, mapper.writeValueAsString(command.stringArray("dependencies")))
-        statement.setString(6, command.requiredText("body"))
+        statement.setString(4, command.optionalText("language") ?: "JEXL")
+        statement.setString(5, mapper.writeValueAsString(command.stringArray("parameterNames")))
+        statement.setString(6, mapper.writeValueAsString(command.stringArray("dependencies")))
+        statement.setString(7, command.requiredText("body"))
         statement.executeQuery().use { rows -> rows.next(); rows.getLong(1) }
     }
 }
@@ -150,7 +182,7 @@ private fun MetadataSession.insertFunction(command: JsonNode): Long {
 private fun MetadataSession.updateFunction(id: Long, command: JsonNode) {
     val sql = """
         UPDATE $schema.lowcode_function
-        SET feature_id = ?, function_code = ?, name = ?, language = 'GROOVY',
+        SET feature_id = ?, function_code = ?, name = ?, language = ?,
             parameter_names = ?::jsonb, dependencies = ?::jsonb, body = ?, status = 1,
             update_time = CURRENT_TIMESTAMP
         WHERE id = ?
@@ -159,10 +191,11 @@ private fun MetadataSession.updateFunction(id: Long, command: JsonNode) {
         statement.setLong(1, command.requiredLong("featureId"))
         statement.setString(2, command.requiredText("functionCode"))
         statement.setString(3, command.requiredText("name"))
-        statement.setString(4, mapper.writeValueAsString(command.stringArray("parameterNames")))
-        statement.setString(5, mapper.writeValueAsString(command.stringArray("dependencies")))
-        statement.setString(6, command.requiredText("body"))
-        statement.setLong(7, id)
+        statement.setString(4, command.optionalText("language") ?: "JEXL")
+        statement.setString(5, mapper.writeValueAsString(command.stringArray("parameterNames")))
+        statement.setString(6, mapper.writeValueAsString(command.stringArray("dependencies")))
+        statement.setString(7, command.requiredText("body"))
+        statement.setLong(8, id)
         if (statement.executeUpdate() != 1) notFound("函数不存在: $id")
     }
 }
@@ -185,6 +218,12 @@ private fun MetadataSession.functionCode(id: Long): String =
             if (!rows.next()) notFound("函数不存在: $id")
             rows.getString(1)
         }
+    }
+
+private fun MetadataSession.functionLanguage(id: Long): String? =
+    connection.prepareStatement("SELECT language FROM $schema.lowcode_function WHERE id = ?").use { statement ->
+        statement.setLong(1, id)
+        statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
     }
 
 private fun MetadataSession.dependentFunctions(code: String, excludedId: Long?): List<String> {
@@ -263,5 +302,6 @@ private fun ResultSet.toFunction(mapper: tools.jackson.databind.ObjectMapper): O
     set("parameterNames", mapper.readTree(getString("parameter_names")))
     set("dependencies", mapper.readTree(getString("dependencies")))
     put("body", getString("body"))
+    put("language", getString("language"))
     put("status", getInt("status"))
 }

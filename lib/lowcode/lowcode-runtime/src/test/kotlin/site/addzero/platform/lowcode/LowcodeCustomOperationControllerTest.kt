@@ -24,6 +24,53 @@ import site.addzero.platform.web.apiSecurityBoundary
 
 class LowcodeCustomOperationControllerTest {
     @Test
+    fun `dynamic REST resolves current operation and path parameters`() = testApplication {
+        var functionCode = "demo.first"
+        val executor = object : StoredFunctionExecutor {
+            override fun invoke(functionCode: String, arguments: Map<String, Any?>): Any? =
+                mapOf("function" to functionCode, "orderId" to arguments["orderId"])
+        }
+        val resolver = object : DynamicOperationResolver {
+            override fun resolve(method: LowcodeHttpMethod, path: String): DynamicOperation? {
+                if (method != LowcodeHttpMethod.GET || path != "/orders/42/confirm") return null
+                return DynamicOperation(
+                    ownerSchemaName = "demo_OrderService",
+                    operation = LsiLowcodeCustomOperation(
+                        operationCode = "confirm",
+                        name = "确认订单",
+                        path = "/orders/{orderId}/confirm",
+                        method = LowcodeHttpMethod.GET,
+                        authenticated = true,
+                        parameters = listOf(
+                            site.addzero.platform.lowcode.generator.LsiLowcodeApiParameter(
+                                name = "orderId",
+                                location = site.addzero.platform.lowcode.generator.LowcodeApiParameterLocation.PATH,
+                                required = true,
+                                schema = site.addzero.platform.lowcode.generator.LsiLowcodeApiSchema(type = "integer"),
+                            ),
+                        ),
+                        storedFunctionCode = functionCode,
+                    ),
+                    pathParameters = mapOf("orderId" to "42"),
+                )
+            }
+        }
+        application {
+            configurePlatformWeb()
+            routing { installDynamicOperations(listOf(resolver), executor) }
+        }
+
+        val first = jacksonObjectMapper().readTree(client.get("/orders/42/confirm").bodyAsText())
+        functionCode = "demo.second"
+        val second = jacksonObjectMapper().readTree(client.get("/orders/42/confirm").bodyAsText())
+
+        assertEquals("demo.first", first["data"]["function"].asString())
+        assertEquals(42, first["data"]["orderId"].asInt())
+        assertEquals("demo.second", second["data"]["function"].asString())
+        assertEquals(404, client.get("/orders/42/cancel").businessCode())
+    }
+
+    @Test
     fun `responds operation payload according to its envelope contract`() = testApplication {
         application {
             configurePlatformWeb()

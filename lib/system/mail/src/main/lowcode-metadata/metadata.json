@@ -4041,6 +4041,16 @@
       "parentId" : null
     } ],
     "dictionaries" : [ ],
+    "functions" : [ {
+      "functionCode" : "mail.renderTemplate",
+      "name" : "渲染邮件模板",
+      "featurePackageName" : "site.addzero.biz.system.mail",
+      "contributorId" : "system-mail",
+      "parameterNames" : [ "params", "template" ],
+      "dependencies" : [ ],
+      "body" : "var rendered = input.template == null ? '' : input.template.toString();\nfor (var entry : input.params.entrySet()) {\n    var text = entry.value == null ? '' : entry.value.toString();\n    rendered = rendered.replace('${' + entry.key + '}', text).replace('{' + entry.key + '}', text);\n}\nreturn rendered;",
+      "language" : "JEXL"
+    } ],
     "constantGroups" : [ {
       "groupCode" : "mailConstants",
       "featurePackageName" : "site.addzero.biz.system.mail",

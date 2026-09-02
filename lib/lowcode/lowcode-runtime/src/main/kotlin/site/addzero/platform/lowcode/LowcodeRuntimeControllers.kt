@@ -508,11 +508,12 @@ fun <E : Any> LowcodeRestContract.createResponseFetcher(entityClass: KClass<E>):
 
 fun Route.installLowcodeControllers(koin: Koin): Boolean {
     val controllers = koin.resolveLowcodeRuntimeControllers()
+    val dynamicOperationResolvers = koin.getAll<DynamicOperationResolver>()
     val runtimeControllers = selectLowcodeRuntimeControllers(
         controllers = controllers,
         compiledContracts = koin.resolveCompiledLowcodeContracts(),
     )
-    if (runtimeControllers.isEmpty()) {
+    if (runtimeControllers.isEmpty() && dynamicOperationResolvers.isEmpty()) {
         return false
     }
     runtimeControllers.map(LowcodeRuntimeController::contract)
@@ -520,6 +521,7 @@ fun Route.installLowcodeControllers(koin: Koin): Boolean {
     val runtime = koin.get<LowcodeRouteRuntimeProvider>().runtime
     runtimeControllers.sortedBy { controller -> controller.routeKey }
         .forEach { controller -> controller.install(this, runtime) }
+    installDynamicOperations(dynamicOperationResolvers, runtime.storedFunctionExecutor, runtime.objectMapper)
     return true
 }
 

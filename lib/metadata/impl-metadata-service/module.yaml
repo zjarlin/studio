@@ -15,6 +15,7 @@ dependencies:
   - //studio/lib/compiler/validation
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin
+  - $libs.commons.jexl
   - $libs.groovy
   - $libs.kotlinx.coroutines.core
   - $libs.kotlinx.serialization.json

@@ -5,6 +5,7 @@ import type { FunctionDefinitionCommand, FunctionDefinitionView, LibraryFeatureV
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dialog'
 import { QueryState } from '@/components/composed/query-state/query-state'
+import { SelectField } from '@/components/composed/select-field/select-field'
 import { Button } from '@platform/ui/components/generated/shadcn/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
@@ -65,8 +66,9 @@ function FunctionEditor({ editable, error, featureId, initial, onCancel, onDelet
     parameterNames: initial.parameterNames ?? [],
     dependencies: initial.dependencies ?? [],
     body: initial.body,
+    language: initial.language,
     status: initial.status,
-  } : { featureId, functionCode: 'feature.operation', name: '功能函数', parameterNames: [], dependencies: [], body: 'return input', status: 1 })
+  } : { featureId, functionCode: 'feature.operation', name: '功能函数', parameterNames: [], dependencies: [], body: 'return input', language: 'JEXL', status: 1 })
   return (
     <form className="constant-editor" onSubmit={(event) => {
       event.preventDefault()
@@ -76,11 +78,12 @@ function FunctionEditor({ editable, error, featureId, initial, onCancel, onDelet
         <div className="metadata-form-grid">
           <Field data-disabled={!editable}><FieldLabel>函数代码</FieldLabel><Input disabled={!editable} onChange={(event) => setDraft({ ...draft, functionCode: event.target.value })} pattern="[a-z][A-Za-z0-9.]*" required value={draft.functionCode} /></Field>
           <Field data-disabled={!editable}><FieldLabel>名称</FieldLabel><Input disabled={!editable} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required value={draft.name} /></Field>
+          <Field data-disabled={!editable}><FieldLabel>执行语言</FieldLabel><SelectField ariaLabel="函数执行语言" disabled={!editable} onChange={(language) => setDraft({ ...draft, language: language as NonNullable<FunctionDefinitionCommand['language']> })} options={[{ value: 'JEXL', label: 'JEXL' }, ...(initial?.language === 'GROOVY' ? [{ value: 'GROOVY', label: 'Groovy（兼容）' }] : [])]} value={draft.language ?? 'JEXL'} /></Field>
           <Field data-disabled={!editable}><FieldLabel>参数</FieldLabel><Input disabled={!editable} onChange={(event) => setDraft({ ...draft, parameterNames: splitCodes(event.target.value) })} placeholder="amount, rate" value={(draft.parameterNames ?? []).join(', ')} /></Field>
           <Field data-disabled={!editable}><FieldLabel>依赖函数</FieldLabel><Input disabled={!editable} onChange={(event) => setDraft({ ...draft, dependencies: splitCodes(event.target.value) })} placeholder="invoice.discount" value={(draft.dependencies ?? []).join(', ')} /></Field>
         </div>
-        <Field data-disabled={!editable}><FieldLabel>Groovy 脚本</FieldLabel><Textarea className="function-editor" disabled={!editable} onChange={(event) => setDraft({ ...draft, body: event.target.value })} required value={draft.body} /></Field>
-        <p className="form-hint">通过 input 读取参数；通过 functions.call('依赖函数', [参数: 值]) 组合已声明依赖。</p>
+        <Field data-disabled={!editable}><FieldLabel>{draft.language ?? 'JEXL'} 脚本</FieldLabel><Textarea className="function-editor" disabled={!editable} onChange={(event) => setDraft({ ...draft, body: event.target.value })} required value={draft.body} /></Field>
+        <p className="form-hint">通过 input 读取参数；通过 functions.call('依赖函数', {'{'}'参数': 值{'}'}) 组合已声明依赖。</p>
         <FieldError>{error?.message}</FieldError>
       </FieldGroup>
       {editable && <footer className="metadata-form-actions">{!initial && <CatalogAction elementKey="studio.library.function.cancel" onClick={onCancel} variant="ghost" />}{onDelete && <ConfirmDialog description={`此操作会删除函数「${draft.name}」及其元数据。`} onConfirm={onDelete} title="删除函数"><CatalogAction disabled={pending} elementKey="studio.library.function.delete" variant="destructive" /></ConfirmDialog>}<CatalogAction disabled={pending || !draft.functionCode.trim() || !draft.name.trim() || !draft.body.trim()} elementKey="studio.library.function.save" type="submit" variant="primary" /></footer>}

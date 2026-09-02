@@ -1,8 +1,6 @@
 package site.addzero.biz.system.mail.generated.service
 
 import site.addzero.util.str.optionalTrim
-import site.addzero.biz.system.mail.renderContent
-import site.addzero.biz.system.mail.renderTitle
 import site.addzero.biz.system.mail.generated.constants.MailConstants.ADMIN_USER_TYPE
 import site.addzero.biz.system.mail.generated.constants.MailConstants.COMMON_BUSINESS_ERROR
 import site.addzero.biz.system.mail.generated.constants.MailConstants.ENABLED_STATUS
@@ -22,6 +20,7 @@ import site.addzero.biz.system.mail.generated.service.MailApplicationService
 import site.addzero.platform.core.BusinessException
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.ValidationException
+import site.addzero.platform.lowcode.StoredFunctionExecutor
 import site.addzero.platform.persistence.Transaction
 import site.addzero.biz.system.user.generated.entity.SystemUser
 import java.time.LocalDateTime
@@ -33,6 +32,7 @@ class MailApplicationServiceImpl(
     private val transaction: Transaction,
     private val templateService: MailTemplateService,
     private val callContextProvider: CallContextProvider,
+    private val functionExecutor: StoredFunctionExecutor,
 ) : MailApplicationService {
     override suspend fun findEnabledTemplates(): List<MailTemplate> =
         templateService.page(
@@ -68,8 +68,8 @@ class MailApplicationServiceImpl(
                     this.account = account?.let { value -> MailAccount { id = value.id } }
                     fromMail = account?.mail
                     this.template = MailTemplate { id = template.id }
-                    title = template.renderTitle(params)
-                    content = template.renderContent(params)
+                    title = renderTemplate(template.title, params)
+                    content = renderTemplate(template.content, params)
                     this.params = params
                     sendStatus = MAIL_SEND_SUCCESS
                     sendTime = LocalDateTime.now()
@@ -82,6 +82,12 @@ class MailApplicationServiceImpl(
                 setMode(SaveMode.INSERT_ONLY)
             }.modifiedEntity.id
         }
+
+    private fun renderTemplate(template: String, params: Map<String, String>): String =
+        functionExecutor.invoke(
+            functionCode = "mail.renderTemplate",
+            arguments = mapOf("template" to template, "params" to params),
+        ) as String
 }
 
 private fun String?.requiredTrim(message: String): String = optionalTrim() ?: throw ValidationException(message)

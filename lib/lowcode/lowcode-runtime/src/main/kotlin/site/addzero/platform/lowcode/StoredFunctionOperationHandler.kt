@@ -12,6 +12,7 @@ class StoredFunctionOperationHandler(
     private val ownerSchemaName: String,
     private val executor: StoredFunctionExecutor,
     private val objectMapper: ObjectMapper = platformObjectMapper(),
+    private val pathParameters: Map<String, String> = emptyMap(),
 ) : LowcodeCustomOperationHandler {
     override val operationKey: String = operation.operationKey(ownerSchemaName)
 
@@ -26,7 +27,7 @@ class StoredFunctionOperationHandler(
                     }
                 } else {
                     listOf(
-                        if (parameter.required) {
+                        pathParameters[parameter.name] ?: if (parameter.required) {
                             call.requiredLowcodeParameter(parameter.location, parameter.name)
                         } else {
                             call.lowcodeParameter(parameter.location, parameter.name)

@@ -712,7 +712,12 @@ data class LowcodeDictionaryItemMeta(
     val enumName: String?,
 )
 
-/** 可组合的、由 Studio 持久化的 Groovy 函数定义。 */
+enum class LowcodeFunctionLanguage {
+    JEXL,
+    GROOVY,
+}
+
+/** 可组合的、由 Studio 持久化的函数定义。 */
 data class LowcodeStoredFunctionMeta(
     val functionCode: String,
     val name: String,
@@ -721,6 +726,7 @@ data class LowcodeStoredFunctionMeta(
     val parameterNames: List<String>,
     val dependencies: List<String>,
     val body: String,
+    val language: LowcodeFunctionLanguage = LowcodeFunctionLanguage.JEXL,
 )
 
 /**

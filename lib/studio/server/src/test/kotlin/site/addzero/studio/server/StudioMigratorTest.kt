@@ -182,6 +182,7 @@ private val CORE_MIGRATIONS = listOf(
     "V7__create_application_catalog.sql",
     "V8__create_function_catalog.sql",
     "V9__add_application_pipeline.sql",
+    "V10__add_function_languages.sql",
 )
 
 internal class UnconnectedDataSource : DataSource {

@@ -27,6 +27,7 @@ object LowcodeStoredFunctionSourceGenerator {
                     parameterNames = ${function.parameterNames.kotlinList()},
                     dependencies = ${function.dependencies.sorted().kotlinSet()},
                     body = ${function.body.quoted()},
+                    language = StoredFunctionLanguage.${function.language.name},
                 )
             """.trimIndent().prependIndent("        ")
         }
@@ -36,6 +37,7 @@ object LowcodeStoredFunctionSourceGenerator {
             import org.koin.core.annotation.Single
             import site.addzero.platform.lowcode.StoredFunctionCatalog
             import site.addzero.platform.lowcode.StoredFunctionDefinition
+            import site.addzero.platform.lowcode.StoredFunctionLanguage
 
             @Single
             internal class FunctionCatalog : StoredFunctionCatalog {
@@ -67,6 +69,7 @@ object LowcodeStoredFunctionSourceGenerator {
                 when (character) {
                     '\\' -> "\\\\"
                     '"' -> "\\\""
+                    '$' -> "\\\$"
                     '\n' -> "\\n"
                     '\r' -> "\\r"
                     '\t' -> "\\t"

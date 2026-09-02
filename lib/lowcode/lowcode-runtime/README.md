@@ -34,3 +34,5 @@ class ExamplePlanServiceImpl : ExcelServiceImpl<ExamplePlan>(), ExamplePlanServi
 自定义投影路由可通过 `LowcodeRestContract.createCrudOperations(...)` 复用配置中的查询条件、状态开关和 Fetcher，不需要复制一套 Jimmer 查询。
 
 Studio 字典同时生成强类型枚举和静态标签目录。响应翻译优先读取宿主数据库中的动态字典，未命中时再使用低代码字典快照，因此模型字段上的 `@Dict` 不需要额外复制一份种子 SQL。
+
+Studio 函数默认使用 JEXL。函数体只能读取 `input` 并通过 `functions.call` 调用已声明依赖；运行时禁止创建对象、导入类、全局副作用、注解和 pragma。应用启用 Studio 时会从 `code_studio.lowcode_function` 读取最新定义，数据库版本优先于构建期快照，内容变更后下一次函数调用生效。Groovy 执行器只用于兼容存量函数，Studio 不允许新建 Groovy 函数。

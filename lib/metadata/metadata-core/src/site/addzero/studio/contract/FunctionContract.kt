@@ -3,6 +3,12 @@ package site.addzero.studio.contract
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class FunctionLanguage {
+    JEXL,
+    GROOVY,
+}
+
+@Serializable
 data class FunctionListCommand(
     val featureId: Long? = null,
     val keyword: String? = null,
@@ -17,6 +23,7 @@ data class FunctionDefinitionCommand(
     val parameterNames: List<String> = emptyList(),
     val dependencies: List<String> = emptyList(),
     val body: String,
+    val language: FunctionLanguage = FunctionLanguage.JEXL,
     val status: Int = 1,
 )
 
@@ -31,5 +38,6 @@ data class FunctionDefinitionView(
     val parameterNames: List<String> = emptyList(),
     val dependencies: List<String> = emptyList(),
     val body: String,
+    val language: FunctionLanguage,
     val status: Int,
 )

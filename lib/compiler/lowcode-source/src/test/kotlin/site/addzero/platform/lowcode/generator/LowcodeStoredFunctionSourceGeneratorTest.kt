@@ -16,7 +16,8 @@ class LowcodeStoredFunctionSourceGeneratorTest {
                     contributorId = "example.library",
                     parameterNames = listOf("amount", "rate"),
                     dependencies = listOf("invoice.discount"),
-                    body = "return input.amount * input.rate\\n",
+                    body = "return \"${'$'}{input.amount}\" * input.rate\\n",
+                    language = LowcodeFunctionLanguage.JEXL,
                 ),
             ),
             contributorId = "example.library",
@@ -28,6 +29,7 @@ class LowcodeStoredFunctionSourceGeneratorTest {
         assertTrue(file.content.contains("code = \"invoice.total\""))
         assertTrue(file.content.contains("parameterNames = listOf(\"amount\", \"rate\")"))
         assertTrue(file.content.contains("dependencies = setOf(\"invoice.discount\")"))
-        assertTrue(file.content.contains("body = \"return input.amount * input.rate\\\\n\""))
+        assertTrue(file.content.contains("language = StoredFunctionLanguage.JEXL"))
+        assertTrue(file.content.contains("body = \"return \\\"\\${'$'}{input.amount}\\\" * input.rate\\\\n\""))
     }
 }

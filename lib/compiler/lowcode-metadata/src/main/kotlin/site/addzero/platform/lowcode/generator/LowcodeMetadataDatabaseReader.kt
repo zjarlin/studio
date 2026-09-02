@@ -603,6 +603,7 @@ object LowcodeMetadataDatabaseReader {
                         parameterNames = LowcodeMetadataJson.readStringList(row.getString("parameter_names")),
                         dependencies = LowcodeMetadataJson.readStringList(row.getString("dependencies")),
                         body = row.getString("body"),
+                        language = LowcodeFunctionLanguage.valueOf(row.getString("language")),
                     )
                 }
             }
@@ -894,12 +895,12 @@ private const val FUNCTIONS_SQL = """
     SELECT function.function_code, function.name,
            (library.spec ->> 'packagePrefix') || '.' || feature.feature_code AS feature_package_name,
            definition.code AS contributor_id,
-           function.parameter_names, function.dependencies, function.body
+           function.parameter_names, function.dependencies, function.body, function.language
     FROM lowcode_function function
     INNER JOIN library_feature feature ON feature.id = function.feature_id
     INNER JOIN library_definition library ON library.id = feature.library_id
     INNER JOIN lowcode_definition definition ON definition.id = library.id
-    WHERE function.status = 1 AND function.language = 'GROOVY'
+    WHERE function.status = 1 AND function.language IN ('JEXL', 'GROOVY')
     ORDER BY function.function_code
 """
 

@@ -11,6 +11,7 @@ dependencies:
   - //studio/lib/database/impl-database-ktor
   - //studio/lib/web/impl-web-ktor
   - //studio/lib/metadata/impl-metadata-service
+  - //studio/lib/lowcode/lowcode-runtime
   - //studio/lib/studio/server
   - $libs.hikari
   - $libs.koin.ktor

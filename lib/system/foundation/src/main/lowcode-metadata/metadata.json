@@ -4094,7 +4094,237 @@
       "libraryId" : -202608211700009,
       "parentId" : -202608221200008
     } ],
-    "dictionaries" : [ ],
+    "dictionaries" : [ {
+      "dictionaryCode" : "common_status",
+      "name" : "系统状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "关闭",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "1",
+        "label" : "开启",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_notice_level",
+      "name" : "通知公告级别",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "普通",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "1",
+        "label" : "重要",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "2",
+        "label" : "紧急",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_notice_publish_status",
+      "name" : "发布状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "未发布",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "1",
+        "label" : "已发布",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_notice_type",
+      "name" : "通知公告类型",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "notice",
+        "label" : "通知",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "announcement",
+        "label" : "公告",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_sms_receive_status",
+      "name" : "短信接收状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "等待结果",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "10",
+        "label" : "接收成功",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "20",
+        "label" : "接收失败",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_sms_send_status",
+      "name" : "短信发送状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "初始化",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "10",
+        "label" : "发送成功",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "20",
+        "label" : "发送失败",
+        "enumName" : null
+      }, {
+        "orderNo" : 4,
+        "value" : "30",
+        "label" : "不发送",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_sms_template_type",
+      "name" : "短信模板类型",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "1",
+        "label" : "验证码",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "2",
+        "label" : "通知",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "3",
+        "label" : "营销",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_user_message_read_status",
+      "name" : "用户消息已读状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "false",
+        "label" : "未读",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "true",
+        "label" : "已读",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_user_message_type",
+      "name" : "用户消息类型",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "all",
+        "label" : "全部",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "dispatch",
+        "label" : "调度任务",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "maintenance",
+        "label" : "保养任务",
+        "enumName" : null
+      }, {
+        "orderNo" : 4,
+        "value" : "repair",
+        "label" : "维修任务",
+        "enumName" : null
+      }, {
+        "orderNo" : 5,
+        "value" : "inspection",
+        "label" : "巡检任务",
+        "enumName" : null
+      }, {
+        "orderNo" : 6,
+        "value" : "notice",
+        "label" : "通知",
+        "enumName" : null
+      }, {
+        "orderNo" : 7,
+        "value" : "announcement",
+        "label" : "公告",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_user_sex",
+      "name" : "用户性别",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "1",
+        "label" : "男",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "2",
+        "label" : "女",
+        "enumName" : null
+      } ]
+    } ],
     "constantGroups" : [ {
       "groupCode" : "foundationConstants",
       "featurePackageName" : "site.addzero.biz.system",

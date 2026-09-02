@@ -8894,6 +8894,7 @@
           "functionCode",
           "name",
           "body",
+          "language",
           "status"
         ],
         "properties": {
@@ -8929,6 +8930,13 @@
           },
           "body": {
             "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "JEXL",
+              "GROOVY"
+            ]
           },
           "status": {
             "type": "integer"
@@ -8974,6 +8982,13 @@
           },
           "body": {
             "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "JEXL",
+              "GROOVY"
+            ]
           },
           "status": {
             "type": "integer"

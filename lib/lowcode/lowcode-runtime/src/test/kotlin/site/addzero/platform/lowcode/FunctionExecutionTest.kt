@@ -6,15 +6,46 @@ import kotlin.test.assertFailsWith
 
 class FunctionExecutionTest {
     @Test
+    fun `JEXL 函数可以在数据库目录更新后立即生效`() {
+        var body = "return input.value * 2"
+        val catalog = object : StoredFunctionCatalog {
+            override val functions: List<StoredFunctionDefinition>
+                get() = listOf(
+                    StoredFunctionDefinition(
+                        code = "calculate",
+                        name = "计算",
+                        parameterNames = listOf("value"),
+                        dependencies = emptySet(),
+                        body = body,
+                        language = StoredFunctionLanguage.JEXL,
+                    ),
+                )
+        }
+        val executor = DefaultStoredFunctionExecutor(listOf(catalog))
+
+        assertEquals(6, executor.invoke("calculate", mapOf("value" to 3)))
+        body = "return input.value * 3"
+        assertEquals(9, executor.invoke("calculate", mapOf("value" to 3)))
+    }
+
+    @Test
     fun `函数可以组合已声明依赖`() {
         val catalog = catalog(
-            StoredFunctionDefinition("double", "加倍", listOf("value"), emptySet(), "return input.value * 2"),
+            StoredFunctionDefinition(
+                "double",
+                "加倍",
+                listOf("value"),
+                emptySet(),
+                "return input.value * 2",
+                StoredFunctionLanguage.JEXL,
+            ),
             StoredFunctionDefinition(
                 "quadruple",
                 "四倍",
                 listOf("value"),
                 setOf("double"),
-                "return functions.call('double', [value: functions.call('double', input)])",
+                "return functions.call('double', {'value': functions.call('double', input)})",
+                StoredFunctionLanguage.JEXL,
             ),
         )
 
@@ -63,14 +94,34 @@ class FunctionExecutionTest {
     }
 
     @Test
-    fun `构造执行器时拒绝无效脚本`() {
+    fun `执行时拒绝无效脚本`() {
         val catalog = catalog(
             StoredFunctionDefinition("broken", "错误", emptyList(), emptySet(), "return +"),
         )
 
         assertFailsWith<IllegalArgumentException> {
-            DefaultStoredFunctionExecutor(listOf(catalog))
+            DefaultStoredFunctionExecutor(listOf(catalog)).invoke("broken")
         }
+    }
+
+    @Test
+    fun `数据库函数覆盖构建期快照`() {
+        val snapshot = catalog(
+            StoredFunctionDefinition("calculate", "快照", emptyList(), emptySet(), "return 1"),
+        )
+        var currentFunctions = listOf(
+            StoredFunctionDefinition("calculate", "数据库", emptyList(), emptySet(), "return 2"),
+        )
+        val database = object : StoredFunctionCatalog {
+            override val priority: Int = 100
+            override val functions: List<StoredFunctionDefinition>
+                get() = currentFunctions
+        }
+        val executor = DefaultStoredFunctionExecutor(listOf(snapshot, database))
+
+        assertEquals(2, executor.invoke("calculate"))
+        currentFunctions = emptyList()
+        assertFailsWith<IllegalArgumentException> { executor.invoke("calculate") }
     }
 
     private fun catalog(vararg functions: StoredFunctionDefinition): StoredFunctionCatalog = object : StoredFunctionCatalog {

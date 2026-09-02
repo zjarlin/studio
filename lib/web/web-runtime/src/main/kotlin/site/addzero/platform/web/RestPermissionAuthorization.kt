@@ -12,6 +12,7 @@ import io.ktor.server.auth.authentication
 import io.ktor.server.auth.principal
 import io.ktor.server.request.header
 import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.routing.HttpMethodRouteSelector
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.RouteSelector
@@ -118,7 +119,12 @@ internal val ApiRequestSecurity = createRouteScopedPlugin(
         val login = developmentPrincipal ?: call.authenticate(tokenService)
         call.authentication.principal(AuthenticatedPrincipal(login))
         if (restPermissionValidationEnabled) {
-            call.requireRestPermission(routingCall.route.path, pathPrefix)
+            val permissionPath = if (routingCall.route.isDynamicApiRoute()) {
+                call.request.path()
+            } else {
+                routingCall.route.path
+            }
+            call.requireRestPermission(permissionPath, pathPrefix)
         }
     }
 }
@@ -126,6 +132,10 @@ internal val ApiRequestSecurity = createRouteScopedPlugin(
 /** 标记统一安全拦截器负责的 API 路由边界。 */
 fun Route.apiSecurityBoundary(build: Route.() -> Unit): Route =
     createChild(ApiSecurityBoundarySelector).apply(build)
+
+/** 标记按实际请求路径校验权限的动态 API 路由。 */
+fun Route.dynamicApiRoute(build: Route.() -> Unit): Route =
+    createChild(DynamicApiRouteSelector).apply(build)
 
 /** 显式声明无需平台身份认证的公开路由。 */
 fun Route.allowAnonymous(build: Route.() -> Unit): Route =
@@ -154,6 +164,11 @@ private fun Route.isWithinApiSecurityBoundary(): Boolean =
     generateSequence(this) { route -> route.parent }
         .map(Route::selector)
         .any { selector -> selector === ApiSecurityBoundarySelector }
+
+private fun Route.isDynamicApiRoute(): Boolean =
+    generateSequence(this) { route -> route.parent }
+        .map(Route::selector)
+        .any { selector -> selector === DynamicApiRouteSelector }
 
 private fun ApplicationCall.authenticate(tokenService: JwtTokenService): LoginPrincipal {
     val header = request.header(HttpHeaders.Authorization)
@@ -196,6 +211,11 @@ private object ApiSecurityBoundarySelector : RouteSelector() {
 }
 
 private object AnonymousRouteSelector : RouteSelector() {
+    override suspend fun evaluate(context: RoutingResolveContext, segmentIndex: Int): RouteSelectorEvaluation =
+        RouteSelectorEvaluation.Transparent
+}
+
+private object DynamicApiRouteSelector : RouteSelector() {
     override suspend fun evaluate(context: RoutingResolveContext, segmentIndex: Int): RouteSelectorEvaluation =
         RouteSelectorEvaluation.Transparent
 }
