@@ -910,6 +910,32 @@
   },
   {
     "routeKey": "studio.library",
+    "elementKey": "studio.library.model.inherited-property.create",
+    "path": null,
+    "parentKey": "studio.library",
+    "kind": "ELEMENT",
+    "name": "新增继承属性",
+    "description": "新增自定义父类型声明的实体属性",
+    "icon": "plus",
+    "order": 101,
+    "permissions": [],
+    "enabled": true
+  },
+  {
+    "routeKey": "studio.library",
+    "elementKey": "studio.library.model.inherited-property.delete",
+    "path": null,
+    "parentKey": "studio.library",
+    "kind": "ELEMENT",
+    "name": "删除继承属性",
+    "description": "删除当前自定义继承属性",
+    "icon": "trash-2",
+    "order": 102,
+    "permissions": [],
+    "enabled": true
+  },
+  {
+    "routeKey": "studio.library",
     "elementKey": "studio.library.assistant.send",
     "path": null,
     "parentKey": "studio.library",

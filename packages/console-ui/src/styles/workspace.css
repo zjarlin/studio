@@ -519,11 +519,14 @@
   gap: 8px;
 }
 
-.property-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(120px, 1fr)) 36px;
+.entity-property-table [data-slot="table"] {
+  min-width: 980px;
+}
+
+.table-cell-fields {
+  min-width: 190px;
   gap: 8px;
-  align-items: center;
+  white-space: normal;
 }
 
 .route-editor {

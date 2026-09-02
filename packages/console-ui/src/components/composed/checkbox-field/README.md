@@ -1,3 +1,3 @@
 # Checkbox Field
 
-用公共 shadcn Checkbox 原件承载带标签的布尔选项。
+组合公共 shadcn `Field`、`FieldLabel` 与 `Checkbox` 承载布尔选项；表格等无可见标签场景通过 `ariaLabel` 提供可访问名称。
