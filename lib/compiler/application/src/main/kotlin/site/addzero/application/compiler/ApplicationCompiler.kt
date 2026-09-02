@@ -552,7 +552,6 @@ private val APPLICATION_BASE_DEPENDENCIES = listOf(
     "//studio/lib/captcha/impl-captcha-ktor",
     "//studio/lib/core/impl-application-ktor",
     "//studio/lib/logging/impl-logging-ktor",
-    "//studio/lib/observability/impl-observability-ktor",
     "//studio/lib/openapi/impl-openapi-ktor",
     "//studio/lib/scheduling/impl-scheduling-ktor",
     "//studio/lib/web/impl-web-ktor",

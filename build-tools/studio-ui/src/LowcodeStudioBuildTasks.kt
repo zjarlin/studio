@@ -30,6 +30,7 @@ fun buildLowcodeStudio(
     @Input consoleTsConfig: Path,
     @Input consoleViteConfig: Path,
     @Input consoleSourceDirectory: Path,
+    @Input consoleUiSourceDirectory: Path,
     @Output generatedResourcesDirectory: Path,
 ) {
     require(studioPackageJson.isRegularFile()) { "Studio 工作台缺少 package.json: $studioPackageJson" }
@@ -43,6 +44,7 @@ fun buildLowcodeStudio(
     require(consoleTsConfig.isRegularFile()) { "Console 工作台缺少 tsconfig.json: $consoleTsConfig" }
     require(consoleViteConfig.isRegularFile()) { "Console 工作台缺少 vite.config.ts: $consoleViteConfig" }
     require(consoleSourceDirectory.isDirectory()) { "Console 工作台缺少源码目录: $consoleSourceDirectory" }
+    require(consoleUiSourceDirectory.isDirectory()) { "Console 页面包缺少源码目录: $consoleUiSourceDirectory" }
 
     val studioDirectory = studioPackageJson.parent
     val consoleDirectory = consolePackageJson.parent
@@ -64,5 +66,5 @@ fun buildLowcodeStudio(
         command = pnpmCommand("run", "build"),
     )
     copyDirectory(consoleDirectory.resolve("dist/client"), consoleOutputDirectory)
-    packageCatalog(consoleSourceDirectory, generatedResourcesDirectory)
+    packageCatalog(listOf(consoleSourceDirectory, consoleUiSourceDirectory), generatedResourcesDirectory)
 }

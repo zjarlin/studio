@@ -7,6 +7,7 @@ data class LsiDeploymentDefinition(
     val testCommand: String,
     val apiPrefix: String = "/",
     val publicBaseUrlEnvironmentVariable: String? = null,
+    val runtimeEnvironmentVariables: List<String> = emptyList(),
     val environments: List<LsiDeploymentEnvironment>,
     val pipeline: LsiDeploymentPipeline = LsiDeploymentPipeline(),
 )

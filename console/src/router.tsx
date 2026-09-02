@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
 
-import { AccessContextQuerySync } from './lib/access-context-sync'
+import { AccessContextQuerySync } from '@platform/console-ui'
 import { routeTree } from './routeTree.gen'
 
 export interface RouterContext {

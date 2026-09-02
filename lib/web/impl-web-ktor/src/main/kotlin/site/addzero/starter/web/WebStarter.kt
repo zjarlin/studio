@@ -5,7 +5,6 @@ import io.ktor.server.application.Application
 import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
-import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import org.koin.core.annotation.ComponentScan
 import org.koin.core.annotation.Configuration
 import org.koin.core.annotation.Module
@@ -16,7 +15,6 @@ import site.addzero.platform.web.configurePlatformWeb
 import site.addzero.platform.web.RequestCallContextProvider
 import io.ktor.server.response.respond
 import site.addzero.starter.AppStarter
-import site.addzero.starter.observability.ObservabilityStarter
 
 @Module
 @Configuration
@@ -43,17 +41,18 @@ class ApplicationConfigWebConfigSpi(
 @Single
 class WebStarter(
     private val config: WebConfigSpi,
-    private val prometheusRegistry: PrometheusMeterRegistry,
     private val callContextProvider: RequestCallContextProvider,
 ) : AppStarter {
     override val order: Int
         get() = 0
 
-    override val dependsOn = setOf(ObservabilityStarter::class)
-
     override fun install(target: Application) {
-        target.configurePlatformWeb(prometheusRegistry, callContextProvider = callContextProvider)
+        target.configurePlatformWeb(callContextProvider = callContextProvider)
         target.routing {
+            get("/actuator/health") {
+                val response = mapOf("status" to "UP")
+                call.respond(response)
+            }
             get("/") {
                 val response = mapOf("name" to config.applicationName, "framework" to "ktor")
                 call.respond(response)

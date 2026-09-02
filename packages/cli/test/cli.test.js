@@ -42,7 +42,6 @@ const EXPECTED_PLATFORM_ARTIFACTS = [
   "starter-curllog",
   "starter-database",
   "starter-object-storage",
-  "starter-observability",
   "starter-openapi",
   "starter-scheduled-jobs",
   "starter-security",

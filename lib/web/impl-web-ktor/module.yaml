@@ -6,10 +6,8 @@ apply:
 
 dependencies:
   - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/observability/impl-observability-ktor
   - //studio/lib/web/web-runtime: exported
   - $libs.logback.classic
-  - $libs.micrometer.prometheus
 
 test-dependencies:
   - $libs.ktor.server.test.host

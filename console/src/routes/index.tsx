@@ -1,7 +1,6 @@
 import { createFileRoute, Navigate } from '@tanstack/react-router'
 
-import { useCatalog } from '@/catalog/context'
-import { toSplat } from '@/components/composed/app-shell/app-shell'
+import { useCatalog, toSplat } from '@platform/console-ui'
 
 export const Route = createFileRoute('/')({
   component: CatalogRedirect,

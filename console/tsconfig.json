@@ -12,14 +12,14 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "paths": {
-      "@/*": ["./src/*"],
-      "@generated/*": ["./dist/generated/*"]
+      "@/*": ["../packages/console-ui/src/*"],
+      "@generated/*": ["../packages/console-ui/dist/generated/*"]
     },
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "strict": true,
     "target": "ES2022",
-    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"]
+    "types": ["vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "dist/generated/**/*.ts", "orval.config.ts", "vite.config.ts", "vitest.config.ts", "vitest.setup.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "../packages/console-ui/dist/generated/**/*.ts", "vite.config.ts"]
 }

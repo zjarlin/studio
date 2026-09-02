@@ -14,7 +14,17 @@ class DeploymentPipelineCompilerTest {
         val second = DeploymentPipelineCompiler.compile(definition)
 
         assertEquals(first, second)
-        assertEquals(listOf("pom.xml", "settings.kts"), first.map(GeneratedDeploymentFile::filePath))
+        assertEquals(listOf("docker-compose.yml", "pom.xml", "settings.kts"), first.map(GeneratedDeploymentFile::filePath))
+        val compose = first.single { file -> file.filePath == "docker-compose.yml" }.content
+        assertTrue(compose.contains("image: eclipse-temurin:21-jre"))
+        assertTrue(compose.contains("source: \"${'$'}{APPLICATION_ARTIFACT:?APPLICATION_ARTIFACT must be an absolute executable JAR path}\""))
+        assertTrue(compose.contains("target: /app/application.jar"))
+        assertTrue(compose.contains("read_only: true"))
+        assertTrue(compose.contains("- DB_JDBC_URL"))
+        assertTrue(compose.contains("- JWT_SECRET"))
+        assertTrue(compose.contains("- PORT"))
+        assertTrue(compose.contains("- \"${'$'}{PORT:-48080}:${'$'}{PORT:-48080}\""))
+        assertFalse(compose.contains("COPY "))
         val settings = first.single { file -> file.filePath == "settings.kts" }.content
         val ktsDollar = "\${'$'}"
         assertTrue(settings.startsWith("import jetbrains.buildServer.configs.kotlin.*\n"))

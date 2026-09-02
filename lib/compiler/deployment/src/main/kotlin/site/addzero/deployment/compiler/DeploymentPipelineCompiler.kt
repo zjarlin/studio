@@ -1,6 +1,6 @@
 package site.addzero.deployment.compiler
 
-/** 将部署中间态编译为可提交的 TeamCity Kotlin DSL。 */
+/** 生成可提交的 TeamCity Kotlin DSL 和宿主 Docker Compose 配置。 */
 object DeploymentPipelineCompiler {
     fun validatePipeline(pipeline: LsiDeploymentPipeline): List<String> = buildList {
         validateRepository(pipeline.backend, "后端仓库", this)
@@ -37,6 +37,11 @@ object DeploymentPipelineCompiler {
                 add("公开地址环境变量名不合法: $variable")
             }
         }
+        definition.runtimeEnvironmentVariables.forEach { variable ->
+            if (!variable.matches(ENVIRONMENT_NAME_PATTERN)) {
+                add("运行时环境变量名不合法: $variable")
+            }
+        }
         duplicateValues(definition.environments.map(LsiDeploymentEnvironment::objectSuffix)).forEach { suffix ->
             add("部署环境对象标识重复: $suffix")
         }
@@ -53,6 +58,7 @@ object DeploymentPipelineCompiler {
         require(errors.isEmpty()) { errors.joinToString("；") }
 
         return listOf(
+            GeneratedDeploymentFile("docker-compose.yml", definition.renderDockerCompose()),
             GeneratedDeploymentFile("pom.xml", renderDslPom(definition.applicationId)),
             GeneratedDeploymentFile("settings.kts", renderDslSettings(definition)),
         )

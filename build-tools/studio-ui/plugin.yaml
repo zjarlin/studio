@@ -12,6 +12,7 @@ tasks:
       consoleTsConfig: ${module.rootDir}/../../../console/tsconfig.json
       consoleViteConfig: ${module.rootDir}/../../../console/vite.config.ts
       consoleSourceDirectory: ${module.rootDir}/../../../console/src
+      consoleUiSourceDirectory: ${module.rootDir}/../../../packages/console-ui/src
       generatedResourcesDirectory: ${taskOutputDir}
 
 generated:

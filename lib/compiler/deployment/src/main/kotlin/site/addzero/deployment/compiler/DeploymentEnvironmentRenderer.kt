@@ -111,7 +111,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                                 ;;
                         esac
                         printf '%s\n' "${ktsDollar}revision" > \
-                            ${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm/application-revision.txt
+                            build/tasks/_${applicationId}_executableJarJvm/application-revision.txt
                     $scriptDelimiter.trimIndent())
                     param("teamcity.step.mode", "default")
                     param("use.custom.script", "true")
@@ -121,7 +121,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     type = "simpleRunner"
                     param("script.content", $scriptDelimiter
                         set -eu
-                        artifact="${ktsDollar}(find ${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                        artifact="${ktsDollar}(find "${ktsDollar}(pwd)/${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm" -type f -name '*-jvm-executable.jar' | head -n 1)"
                         test -n "${ktsDollar}artifact"
                         export APPLICATION_ARTIFACT="${ktsDollar}artifact"
                         $runtimeExports
@@ -135,7 +135,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     type = "simpleRunner"
                     param("script.content", $scriptDelimiter
                         set -eu
-                        artifact="${ktsDollar}(find ${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                        artifact="${ktsDollar}(find "${ktsDollar}(pwd)/${backendArtifactRoot}build/tasks/_${applicationId}_executableJarJvm" -type f -name '*-jvm-executable.jar' | head -n 1)"
                         if [ -z "${ktsDollar}artifact" ]; then
                             echo "未找到应用可执行 JAR 制品。" >&2
                             exit 2

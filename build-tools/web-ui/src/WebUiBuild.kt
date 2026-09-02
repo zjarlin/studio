@@ -12,12 +12,17 @@ import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-fun packageCatalog(sourceDirectory: Path, generatedResourcesDirectory: Path) {
-    val contributions = Files.walk(sourceDirectory).use { paths ->
-        paths.filter { path -> path.isRegularFile() && path.fileName.toString() == CATALOG_CONVENTION_FILE }
-            .sorted()
-            .map { path -> CatalogContributions.decode(path.readText()) }
-            .toList()
+fun packageCatalog(sourceDirectory: Path, generatedResourcesDirectory: Path) =
+    packageCatalog(listOf(sourceDirectory), generatedResourcesDirectory)
+
+fun packageCatalog(sourceDirectories: Iterable<Path>, generatedResourcesDirectory: Path) {
+    val contributions = sourceDirectories.flatMap { sourceDirectory ->
+        Files.walk(sourceDirectory).use { paths ->
+            paths.filter { path -> path.isRegularFile() && path.fileName.toString() == CATALOG_CONVENTION_FILE }
+                .sorted()
+                .map { path -> CatalogContributions.decode(path.readText()) }
+                .toList()
+        }
     }
     require(contributions.isNotEmpty()) {
         "Web 工作台缺少 $CATALOG_CONVENTION_FILE"
