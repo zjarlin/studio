@@ -14,6 +14,7 @@ nimbus-jose-jwt = "10.9.1"
 postgresql = "42.7.11"
 mysql = "9.5.0"
 logback = "1.5.21"
+micrometer = "1.16.2"
 junit = "5.13.4"
 coroutines = "1.10.2"
 serialization = "1.11.0"
@@ -102,6 +103,7 @@ kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", ver
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 mysql = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
+micrometer-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }

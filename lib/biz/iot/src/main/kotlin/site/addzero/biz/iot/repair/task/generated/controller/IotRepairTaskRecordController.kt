@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.repair.task.generated.entity.IotRepairTaskRecord
 import site.addzero.biz.iot.repair.task.generated.service.IotRepairTaskRecordService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 维修任务详情 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotRepairTaskRecordController(
     override val service: IotRepairTaskRecordService,
-) : CrudController<IotRepairTaskRecord> {
+) : CrudController<IotRepairTaskRecord>, Controller {
     override val routeKey = "/iot-repair-task-record"
 }

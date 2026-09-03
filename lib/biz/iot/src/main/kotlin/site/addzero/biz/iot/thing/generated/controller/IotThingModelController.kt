@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.thing.generated.entity.IotThingModel
 import site.addzero.biz.iot.thing.generated.service.IotThingModelService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 产品物模型 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotThingModelController(
     override val service: IotThingModelService,
-) : CrudController<IotThingModel> {
+) : CrudController<IotThingModel>, Controller {
     override val routeKey = "/iot/thing-model"
 }

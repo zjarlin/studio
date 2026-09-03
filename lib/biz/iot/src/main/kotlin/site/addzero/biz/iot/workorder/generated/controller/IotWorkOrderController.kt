@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.workorder.generated.entity.IotWorkOrder
 import site.addzero.biz.iot.workorder.generated.service.IotWorkOrderService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 工单 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotWorkOrderController(
     override val service: IotWorkOrderService,
-) : CrudController<IotWorkOrder> {
+) : CrudController<IotWorkOrder>, Controller {
     override val routeKey = "/iot/work-order"
 }

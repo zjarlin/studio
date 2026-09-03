@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.alarm.generated.entity.IotAlertConfig
 import site.addzero.biz.iot.alarm.generated.service.IotAlertConfigService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 告警配置 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotAlertConfigController(
     override val service: IotAlertConfigService,
-) : CrudController<IotAlertConfig> {
+) : CrudController<IotAlertConfig>, Controller {
     override val routeKey = "/iot/alert-config"
 }

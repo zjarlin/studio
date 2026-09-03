@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.event.generated.entity.IotDeviceEvent
 import site.addzero.biz.iot.event.generated.service.IotDeviceEventService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 设备事件记录 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotDeviceEventController(
     override val service: IotDeviceEventService,
-) : CrudController<IotDeviceEvent> {
+) : CrudController<IotDeviceEvent>, Controller {
     override val routeKey = "/iot/device-event"
 }

@@ -58,7 +58,7 @@ object ApplicationDevelopmentDeployment : BuildType({
         step {
             name = "测试应用"
             type = "simpleRunner"
-            param("script.content", "./kotlin test -m iot-app -m biz-project -m core -m dictionary-translation -m iot -m iot-modbus -m iot-s7 -m iot-sixin -m iot-xunrao -m object-storage-postgresql -m starter-banner -m starter-business-controller -m starter-cache -m starter-captcha -m starter-core -m starter-curllog -m starter-database -m starter-openapi -m starter-scheduled-jobs -m starter-security -m starter-studio -m starter-web -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user --format=teamcity")
+            param("script.content", "./kotlin test -m iot-app -m biz-project -m impl-application-ktor -m impl-banner-ktor -m impl-business-controller-ktor -m impl-cache-ktor -m impl-captcha-ktor -m impl-database-ktor -m impl-iot-modbus -m impl-iot-s7 -m impl-iot-sixin -m impl-iot-xunrao -m impl-logging-ktor -m impl-object-storage-postgresql -m impl-openapi-ktor -m impl-report -m impl-scheduling-ktor -m impl-security-ktor -m impl-studio-ktor -m impl-web-ktor -m iot -m platform-core -m system-agent -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user -m translation --format=teamcity")
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
@@ -280,7 +280,7 @@ object ApplicationProductionDeployment : BuildType({
         step {
             name = "测试应用"
             type = "simpleRunner"
-            param("script.content", "./kotlin test -m iot-app -m biz-project -m core -m dictionary-translation -m iot -m iot-modbus -m iot-s7 -m iot-sixin -m iot-xunrao -m object-storage-postgresql -m starter-banner -m starter-business-controller -m starter-cache -m starter-captcha -m starter-core -m starter-curllog -m starter-database -m starter-openapi -m starter-scheduled-jobs -m starter-security -m starter-studio -m starter-web -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user --format=teamcity")
+            param("script.content", "./kotlin test -m iot-app -m biz-project -m impl-application-ktor -m impl-banner-ktor -m impl-business-controller-ktor -m impl-cache-ktor -m impl-captcha-ktor -m impl-database-ktor -m impl-iot-modbus -m impl-iot-s7 -m impl-iot-sixin -m impl-iot-xunrao -m impl-logging-ktor -m impl-object-storage-postgresql -m impl-openapi-ktor -m impl-report -m impl-scheduling-ktor -m impl-security-ktor -m impl-studio-ktor -m impl-web-ktor -m iot -m platform-core -m system-agent -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user -m translation --format=teamcity")
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }

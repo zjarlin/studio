@@ -7,6 +7,7 @@ import site.addzero.biz.iot.prediction.generated.entity.PowerFaultPrediction
 import site.addzero.biz.iot.prediction.generated.service.PowerFaultPredictionService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * 电力设备故障预测预警记录 CRUD Controller。
@@ -16,6 +17,6 @@ import site.addzero.platform.lowcode.ExcelController
 @Single
 class PowerFaultPredictionController(
     override val service: PowerFaultPredictionService,
-) : CrudController<PowerFaultPrediction>, ExcelController<PowerFaultPrediction> {
+) : CrudController<PowerFaultPrediction>, ExcelController<PowerFaultPrediction>, Controller {
     override val routeKey = "/ai/power/fault-prediction"
 }

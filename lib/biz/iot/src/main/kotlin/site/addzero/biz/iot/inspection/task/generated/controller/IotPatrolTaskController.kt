@@ -14,6 +14,7 @@ import site.addzero.biz.iot.inspection.task.generated.entity.IotPatrolTask
 import site.addzero.biz.iot.inspection.task.generated.service.IotPatrolTaskApplicationService
 import site.addzero.biz.iot.inspection.task.generated.service.IotPatrolTaskService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 import site.addzero.platform.web.queryDateTimeRange
 
 /**
@@ -25,7 +26,7 @@ import site.addzero.platform.web.queryDateTimeRange
 class IotPatrolTaskController(
     override val service: IotPatrolTaskService,
     private val applicationService: IotPatrolTaskApplicationService,
-) : CrudController<IotPatrolTask> {
+) : CrudController<IotPatrolTask>, Controller {
     override val routeKey = "/iot/patrol-task"
 
     override fun Route.installEndpoints() {

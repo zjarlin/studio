@@ -17,6 +17,7 @@ import site.addzero.biz.system.user.generated.entity.SystemMenu
 import site.addzero.biz.system.user.generated.service.MenuService
 import site.addzero.biz.system.user.generated.service.SystemMenuService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * SystemMenu CRUD Controller。
@@ -27,7 +28,7 @@ import site.addzero.platform.lowcode.CrudController
 class SystemMenuController(
     override val service: SystemMenuService,
     private val menuService: MenuService,
-) : CrudController<SystemMenu> {
+) : CrudController<SystemMenu>, Controller {
     override val routeKey = "/system/menu"
 
     override fun Route.installEndpoints() {

@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.driver.binding.generated.entity.IotDriverBinding
 import site.addzero.biz.iot.driver.binding.generated.service.IotDriverBindingService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 驱动绑定 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotDriverBindingController(
     override val service: IotDriverBindingService,
-) : CrudController<IotDriverBinding> {
+) : CrudController<IotDriverBinding>, Controller {
     override val routeKey = "/iot/driver-binding"
 }

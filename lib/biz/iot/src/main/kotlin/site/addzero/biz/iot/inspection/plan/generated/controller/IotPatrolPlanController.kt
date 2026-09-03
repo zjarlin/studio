@@ -12,6 +12,7 @@ import site.addzero.biz.iot.inspection.plan.generated.service.IotPatrolPlanAppli
 import site.addzero.biz.iot.inspection.plan.generated.service.IotPatrolPlanService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 巡检计划 CRUD Controller。
@@ -22,7 +23,7 @@ import site.addzero.platform.lowcode.ExcelController
 class IotPatrolPlanController(
     override val service: IotPatrolPlanService,
     private val applicationService: IotPatrolPlanApplicationService,
-) : CrudController<IotPatrolPlan>, ExcelController<IotPatrolPlan> {
+) : CrudController<IotPatrolPlan>, ExcelController<IotPatrolPlan>, Controller {
     override val routeKey = "/iot/patrol-plan"
 
     override fun Route.installEndpoints() {

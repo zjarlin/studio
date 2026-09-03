@@ -7,6 +7,7 @@ import site.addzero.biz.iot.inspection.route.generated.entity.IotPatrolRoute
 import site.addzero.biz.iot.inspection.route.generated.service.IotPatrolRouteService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 巡检路线 CRUD Controller。
@@ -16,6 +17,6 @@ import site.addzero.platform.lowcode.ExcelController
 @Single
 class IotPatrolRouteController(
     override val service: IotPatrolRouteService,
-) : CrudController<IotPatrolRoute>, ExcelController<IotPatrolRoute> {
+) : CrudController<IotPatrolRoute>, ExcelController<IotPatrolRoute>, Controller {
     override val routeKey = "/iot/patrol-route"
 }

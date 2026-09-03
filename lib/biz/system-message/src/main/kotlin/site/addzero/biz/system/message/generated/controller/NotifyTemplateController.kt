@@ -13,6 +13,7 @@ import site.addzero.biz.system.message.generated.entity.NotifyTemplate
 import site.addzero.biz.system.message.generated.service.MessageApplicationService
 import site.addzero.biz.system.message.generated.service.NotifyTemplateService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 import site.addzero.platform.web.callContext
 
 /**
@@ -24,7 +25,7 @@ import site.addzero.platform.web.callContext
 class NotifyTemplateController(
     override val service: NotifyTemplateService,
     private val applicationService: MessageApplicationService,
-) : CrudController<NotifyTemplate> {
+) : CrudController<NotifyTemplate>, Controller {
     override val routeKey = "/system/notify-template"
 
     override fun Route.installEndpoints() {

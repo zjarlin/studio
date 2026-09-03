@@ -13,6 +13,7 @@ import site.addzero.biz.system.sms.generated.entity.SmsLog
 import site.addzero.biz.system.sms.generated.entity.SmsTemplate
 import site.addzero.biz.system.sms.generated.service.SmsTemplateService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * 短信模板 CRUD Controller。
@@ -23,7 +24,7 @@ import site.addzero.platform.lowcode.CrudController
 class SmsTemplateController(
     override val service: SmsTemplateService,
     private val smsService: SmsService,
-) : CrudController<SmsTemplate> {
+) : CrudController<SmsTemplate>, Controller {
     override val routeKey = "/system/sms-template"
 
     override fun Route.installEndpoints() {

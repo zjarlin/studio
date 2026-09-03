@@ -7,6 +7,7 @@ import site.addzero.biz.iot.product.generated.entity.IotProduct
 import site.addzero.biz.iot.product.generated.service.IotProductService
 import site.addzero.platform.lowcode.ExcelController
 import site.addzero.platform.lowcode.GraphController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 产品 CRUD Controller。
@@ -16,6 +17,6 @@ import site.addzero.platform.lowcode.GraphController
 @Single
 class IotProductController(
     override val service: IotProductService,
-) : GraphController<IotProduct>, ExcelController<IotProduct> {
+) : GraphController<IotProduct>, ExcelController<IotProduct>, Controller {
     override val routeKey = "/iot/product"
 }

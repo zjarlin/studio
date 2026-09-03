@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.project.generated.entity.IotProject
 import site.addzero.biz.iot.project.generated.service.IotProjectService
 import site.addzero.platform.lowcode.GraphController
+import site.addzero.platform.web.Controller
 
 /**
  * IotProject CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.GraphController
 @Single
 class IotProjectController(
     override val service: IotProjectService,
-) : GraphController<IotProject> {
+) : GraphController<IotProject>, Controller {
     override val routeKey = "/iot/project"
 }

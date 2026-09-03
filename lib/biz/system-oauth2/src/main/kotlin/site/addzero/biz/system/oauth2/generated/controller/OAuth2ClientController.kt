@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.system.oauth2.generated.entity.OAuth2Client
 import site.addzero.biz.system.oauth2.generated.service.OAuth2ClientService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * OAuth2 客户端 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class OAuth2ClientController(
     override val service: OAuth2ClientService,
-) : CrudController<OAuth2Client> {
+) : CrudController<OAuth2Client>, Controller {
     override val routeKey = "/system/oauth2-client"
 }

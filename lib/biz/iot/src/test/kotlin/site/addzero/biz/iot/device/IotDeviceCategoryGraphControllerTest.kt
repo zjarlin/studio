@@ -4,7 +4,11 @@ import site.addzero.iot.driver.*
 import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -12,6 +16,7 @@ import org.junit.jupiter.api.Test
 import site.addzero.biz.iot.TestIotDeviceCategoryCrudService
 import site.addzero.biz.iot.device.generated.entity.IotDeviceCategory
 import site.addzero.platform.core.LoginPrincipal
+import site.addzero.platform.crud.CrudTreeMoveCommand
 import site.addzero.platform.crud.Graph
 import site.addzero.platform.crud.GraphOperations
 import site.addzero.platform.crud.GraphQuery
@@ -26,16 +31,20 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 
 class IotDeviceCategoryGraphControllerTest {
     @Test
-    fun `tree compatibility endpoint projects graph without type flow`() = testApplication {
+    fun `graph controller exposes tree and move compatibility endpoints`() = testApplication {
+        val service = TestIotDeviceCategoryCrudService()
         val operations = CategoryGraphOperations()
-        val controller = CategoryGraphController(TestIotDeviceCategoryCrudService(), operations)
+        val controller = CategoryGraphController(service, operations)
         val tokenService = JwtTokenService(JwtSettings("test-secret-must-have-at-least-32-characters"))
         val token = tokenService.issue(
             LoginPrincipal(
                 userId = 7,
                 userType = 1,
                 tenantId = 9,
-                permissions = setOf("GET:/iot/device-category/**"),
+                permissions = setOf(
+                    "GET:/iot/device-category/**",
+                    "PUT:/iot/device-category/**",
+                ),
                 roles = emptySet(),
             ),
         ).accessToken
@@ -61,6 +70,25 @@ class IotDeviceCategoryGraphControllerTest {
         assertEquals(2L, body["data"][0]["children"][0]["id"].asLong())
         assertEquals("子分类", body["data"][0]["children"][0]["name"].asString())
         assertEquals(null, body["data"][0].get("node"))
+
+        val command = CrudTreeMoveCommand(
+            sourceId = 2073968970064535552,
+            targetId = 2073967733566939136,
+            dropType = "inner",
+        )
+        val moveResponse = client.put("/iot/device-category/move") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(
+                """{"sourceId":"2073968970064535552","targetId":"2073967733566939136","dropType":"inner"}""",
+            )
+        }
+        val moveBody = jacksonObjectMapper().readTree(moveResponse.body<String>())
+
+        assertEquals(HttpStatusCode.OK, moveResponse.status)
+        assertEquals(true, moveBody["data"].asBoolean())
+        assertEquals(null, service.moveCommand)
+        assertEquals(command, operations.moveCommand)
     }
 }
 
@@ -73,6 +101,7 @@ private class CategoryGraphController(
 
 private class CategoryGraphOperations : GraphOperations<IotDeviceCategory> {
     var query: GraphQuery? = null
+    var moveCommand: CrudTreeMoveCommand? = null
 
     override suspend fun findGraph(query: GraphQuery): Graph<IotDeviceCategory> {
         this.query = query
@@ -91,6 +120,11 @@ private class CategoryGraphOperations : GraphOperations<IotDeviceCategory> {
                 },
             ),
         )
+    }
+
+    override suspend fun move(command: CrudTreeMoveCommand): Boolean {
+        moveCommand = command
+        return true
     }
 }
 

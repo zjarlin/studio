@@ -15,6 +15,7 @@ import site.addzero.biz.iot.maintenance.generated.entity.IotMaintenancePlan
 import site.addzero.biz.iot.maintenance.generated.service.IotMaintenanceService
 import site.addzero.biz.iot.maintenance.generated.service.IotMaintenancePlanService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 保养计划 CRUD Controller。
@@ -25,7 +26,7 @@ import site.addzero.platform.lowcode.CrudController
 class IotMaintenancePlanController(
     override val service: IotMaintenancePlanService,
     private val applicationService: IotMaintenanceService,
-) : CrudController<IotMaintenancePlan> {
+) : CrudController<IotMaintenancePlan>, Controller {
     override val routeKey = "/iot/maintenance-plan"
 
     override fun Route.installEndpoints() {

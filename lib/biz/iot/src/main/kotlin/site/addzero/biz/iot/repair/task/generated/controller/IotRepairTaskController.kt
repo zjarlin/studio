@@ -7,6 +7,7 @@ import site.addzero.biz.iot.repair.task.generated.entity.IotRepairTask
 import site.addzero.biz.iot.repair.task.generated.service.IotRepairTaskService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 维修任务 CRUD Controller。
@@ -16,6 +17,6 @@ import site.addzero.platform.lowcode.ExcelController
 @Single
 class IotRepairTaskController(
     override val service: IotRepairTaskService,
-) : CrudController<IotRepairTask>, ExcelController<IotRepairTask> {
+) : CrudController<IotRepairTask>, ExcelController<IotRepairTask>, Controller {
     override val routeKey = "/iot-repair-task"
 }

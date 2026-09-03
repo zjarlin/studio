@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.driver.binding.generated.entity.IotThingBinding
 import site.addzero.biz.iot.driver.binding.generated.service.IotThingBindingService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 物模型驱动映射 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotThingBindingController(
     override val service: IotThingBindingService,
-) : CrudController<IotThingBinding> {
+) : CrudController<IotThingBinding>, Controller {
     override val routeKey = "/iot/thing-binding"
 }

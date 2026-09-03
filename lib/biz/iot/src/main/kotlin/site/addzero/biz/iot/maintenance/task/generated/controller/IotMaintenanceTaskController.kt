@@ -21,6 +21,7 @@ import site.addzero.biz.iot.workorder.generated.enums.IotWorkOrderStatus
 import site.addzero.platform.core.ValidationException
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 保养任务 CRUD Controller。
@@ -31,7 +32,7 @@ import site.addzero.platform.lowcode.ExcelController
 class IotMaintenanceTaskController(
     override val service: IotMaintenanceTaskService,
     private val applicationService: IotMaintenanceService,
-) : CrudController<IotMaintenanceTask>, ExcelController<IotMaintenanceTask> {
+) : CrudController<IotMaintenanceTask>, ExcelController<IotMaintenanceTask>, Controller {
     override val routeKey = "/iot/maintenance-task"
 
     override fun Route.installEndpoints() {

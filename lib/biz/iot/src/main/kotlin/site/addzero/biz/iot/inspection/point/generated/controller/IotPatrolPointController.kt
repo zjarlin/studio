@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.inspection.point.generated.entity.IotPatrolPoint
 import site.addzero.biz.iot.inspection.point.generated.service.IotPatrolPointService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 巡检点 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotPatrolPointController(
     override val service: IotPatrolPointService,
-) : CrudController<IotPatrolPoint> {
+) : CrudController<IotPatrolPoint>, Controller {
     override val routeKey = "/iot/patrol-point"
 }

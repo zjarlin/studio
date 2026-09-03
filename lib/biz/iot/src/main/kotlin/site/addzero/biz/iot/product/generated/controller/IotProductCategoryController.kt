@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.product.generated.entity.IotProductCategory
 import site.addzero.biz.iot.product.generated.service.IotProductCategoryService
 import site.addzero.platform.lowcode.GraphController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 产品分类 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.GraphController
 @Single
 class IotProductCategoryController(
     override val service: IotProductCategoryService,
-) : GraphController<IotProductCategory> {
+) : GraphController<IotProductCategory>, Controller {
     override val routeKey = "/iot/product-category"
 }

@@ -27,6 +27,7 @@ import site.addzero.platform.core.PageResult
 import site.addzero.platform.crud.CrudExcelColumn
 import site.addzero.platform.crud.CrudExcelFile
 import site.addzero.platform.crud.CrudExcelSpec
+import site.addzero.platform.crud.CrudTreeMoveCommand
 import site.addzero.platform.lowcode.IExcelService
 import site.addzero.platform.lowcode.IService
 import kotlin.reflect.KClass
@@ -74,6 +75,7 @@ internal abstract class TestIotCrudService<E : Any>(
     var pageCalls: Int = 0
     var pageNo: Int? = null
     var pageSize: Int? = null
+    var moveCommand: CrudTreeMoveCommand? = null
 
     override suspend fun create(entity: E): E = entity
 
@@ -101,6 +103,11 @@ internal abstract class TestIotCrudService<E : Any>(
     override suspend fun simpleList(conditions: Map<String, List<String>>): List<E> = emptyList()
 
     override suspend fun listByCondition(condition: E?): List<E> = emptyList()
+
+    override suspend fun move(command: CrudTreeMoveCommand): Boolean {
+        moveCommand = command
+        return true
+    }
 }
 
 internal abstract class TestIotExcelCrudService<E : Any>(

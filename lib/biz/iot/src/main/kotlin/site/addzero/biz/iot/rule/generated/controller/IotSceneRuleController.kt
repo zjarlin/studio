@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.rule.generated.entity.IotSceneRule
 import site.addzero.biz.iot.rule.generated.service.IotSceneRuleService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 场景联动规则 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotSceneRuleController(
     override val service: IotSceneRuleService,
-) : CrudController<IotSceneRule> {
+) : CrudController<IotSceneRule>, Controller {
     override val routeKey = "/iot/scene-rule"
 }

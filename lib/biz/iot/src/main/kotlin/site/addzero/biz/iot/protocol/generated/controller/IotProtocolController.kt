@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.protocol.generated.entity.IotProtocol
 import site.addzero.biz.iot.protocol.generated.service.IotProtocolService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 接入协议 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotProtocolController(
     override val service: IotProtocolService,
-) : CrudController<IotProtocol> {
+) : CrudController<IotProtocol>, Controller {
     override val routeKey = "/iot/protocol"
 }

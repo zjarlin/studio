@@ -12,6 +12,7 @@ import site.addzero.biz.system.SystemFoundationQueries
 import site.addzero.biz.system.config.generated.entity.SystemConfig
 import site.addzero.biz.system.config.generated.service.SystemConfigService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * SystemConfig CRUD Controller。
@@ -22,7 +23,7 @@ import site.addzero.platform.lowcode.CrudController
 class SystemConfigController(
     override val service: SystemConfigService,
     private val queries: SystemFoundationQueries,
-) : CrudController<SystemConfig> {
+) : CrudController<SystemConfig>, Controller {
     override val routeKey = "/infra/config"
 
     override fun Route.installEndpoints() {

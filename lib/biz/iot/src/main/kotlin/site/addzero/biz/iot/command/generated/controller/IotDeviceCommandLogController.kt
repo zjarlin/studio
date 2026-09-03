@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.command.generated.entity.IotDeviceCommandLog
 import site.addzero.biz.iot.command.generated.service.IotDeviceCommandLogService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 设备命令下发日志 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotDeviceCommandLogController(
     override val service: IotDeviceCommandLogService,
-) : CrudController<IotDeviceCommandLog> {
+) : CrudController<IotDeviceCommandLog>, Controller {
     override val routeKey = "/iot/device-command-log"
 }

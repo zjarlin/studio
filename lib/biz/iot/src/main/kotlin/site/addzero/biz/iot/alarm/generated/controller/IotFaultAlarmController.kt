@@ -7,6 +7,7 @@ import site.addzero.biz.iot.alarm.generated.entity.IotFaultAlarm
 import site.addzero.biz.iot.alarm.generated.service.IotFaultAlarmService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 设备故障告警记录 CRUD Controller。
@@ -16,6 +17,6 @@ import site.addzero.platform.lowcode.ExcelController
 @Single
 class IotFaultAlarmController(
     override val service: IotFaultAlarmService,
-) : CrudController<IotFaultAlarm>, ExcelController<IotFaultAlarm> {
+) : CrudController<IotFaultAlarm>, ExcelController<IotFaultAlarm>, Controller {
     override val routeKey = "/iot/fault-alarm"
 }

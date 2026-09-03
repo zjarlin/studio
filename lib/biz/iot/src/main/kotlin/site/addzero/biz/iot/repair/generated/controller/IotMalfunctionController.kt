@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.repair.generated.entity.IotMalfunction
 import site.addzero.biz.iot.repair.generated.service.IotMalfunctionService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * IoT 故障上报 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class IotMalfunctionController(
     override val service: IotMalfunctionService,
-) : CrudController<IotMalfunction> {
+) : CrudController<IotMalfunction>, Controller {
     override val routeKey = "/iot-malfunction"
 }
