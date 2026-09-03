@@ -71,6 +71,8 @@ import {
 } from '@generated/openapi/models'
 
 import { requireApiData } from '@/lib/http'
+
+import { normalizeDtoCommand } from './dto-rules'
 import type { LibrarySearchResources } from './library-search'
 
 export interface CreateLibraryInput {
@@ -304,7 +306,7 @@ export async function fetchDtos(featureId: number): Promise<DtoCommand[]> {
 }
 
 export async function fetchAllDtos(): Promise<DtoCommand[]> {
-  return requireApiData(await listDtos(), 'DTO 列表响应缺少 data')
+  return requireApiData(await listDtos(), 'DTO 列表响应缺少 data').map(normalizeDtoCommand)
 }
 
 export async function fetchDtoValidationRules(): Promise<LsiValidationRuleMetadata[]> {

@@ -105,6 +105,14 @@
     padding: 13px;
   }
 
+  .feature-workspace [data-slot="tabs-list"] {
+    width: 100%;
+    max-width: 100%;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
   .feature-layout,
   .constant-layout,
   .resource-layout,
