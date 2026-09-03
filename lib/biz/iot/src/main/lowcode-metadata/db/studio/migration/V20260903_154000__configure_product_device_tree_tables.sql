@@ -33,7 +33,7 @@ SET route_config = JSONB_SET(
         config.tree_table,
         TRUE
     ),
-    update_time = TIMESTAMP '2026-09-03 10:00:00',
+    update_time = TIMESTAMP '2026-09-03 15:40:00',
     version = model.version + 1
 FROM tree_table_config config
 WHERE model.model_code = config.model_code;
