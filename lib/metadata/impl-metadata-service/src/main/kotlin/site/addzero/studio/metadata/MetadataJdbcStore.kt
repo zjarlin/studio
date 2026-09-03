@@ -40,7 +40,7 @@ internal class MetadataJdbcStore(
             val previousSchema = connection.schema
             connection.schema = schema
             try {
-                val metadata = LowcodeMetadataDatabaseReader.read(connection)
+                val metadata = LowcodeMetadataDatabaseReader.readRuntime(connection)
                 block(metadata)
             } finally {
                 connection.schema = previousSchema

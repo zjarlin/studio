@@ -258,7 +258,24 @@ object LowcodeMetadataDatabaseReader {
     fun read(config: LowcodeMetadataDatabaseConfig): LowcodeMetadata =
         DriverManager.getConnection(config.jdbcUrl, config.username, config.password).use(::read)
 
-    fun read(connection: Connection): LowcodeMetadata {
+    fun read(connection: Connection): LowcodeMetadata = read(
+        connection,
+        ignoreMissingMappedSuperclassTargets = false,
+    )
+
+    /** 从只物化部分 contributor 的宿主读取可用运行时元数据。 */
+    fun readRuntime(connection: Connection): LowcodeMetadata =
+        read(connection, ignoreMissingMappedSuperclassTargets = true)
+
+    fun readEntityModels(connection: Connection): List<LowcodeModelMeta> =
+        readRuntime(connection).models.filter { model ->
+            model.kind == LowcodeModelKind.ENTITY
+        }
+
+    private fun read(
+        connection: Connection,
+        ignoreMissingMappedSuperclassTargets: Boolean,
+    ): LowcodeMetadata {
         connection.isReadOnly = true
         connection.transactionIsolation = Connection.TRANSACTION_REPEATABLE_READ
         connection.autoCommit = false
@@ -270,7 +287,11 @@ object LowcodeMetadataDatabaseReader {
             val queries = connection.readQueries(modelIds)
             val conditions = connection.readQueryConditions(queries.map(QueryRow::id).toSet())
                 .groupBy(LowcodeQueryConditionMeta::queryId)
-            val relations = connection.readRelations(modelIds, modelRows.associateBy(ModelRow::id))
+            val relations = connection.readRelations(
+                modelIds = modelIds,
+                models = modelRows.associateBy(ModelRow::id),
+                ignoreMissingMappedSuperclassTargets = ignoreMissingMappedSuperclassTargets,
+            )
                 .groupBy(LowcodeRelationMeta::modelId)
             val models = activeModels.map { model ->
                 model.toMeta(
@@ -414,19 +435,34 @@ object LowcodeMetadataDatabaseReader {
     private fun Connection.readRelations(
         modelIds: Set<Long>,
         models: Map<Long, ModelRow>,
+        ignoreMissingMappedSuperclassTargets: Boolean,
     ): List<LowcodeRelationMeta> {
         if (modelIds.isEmpty()) {
             return emptyList()
         }
         return prepareStatement(RELATIONS_SQL).use { statement ->
             statement.executeQuery().use { rows ->
-                rows.mapRows { row ->
+                rows.mapRowsNotNull { row ->
+                    val modelId = row.requiredLong("model_id")
+                    if (modelId !in modelIds) {
+                        return@mapRowsNotNull null
+                    }
                     val targetModelId = row.requiredLong("target_model_id")
                     val target = models[targetModelId]
-                        ?: error("低代码关联引用了未启用或不存在的目标模型: $targetModelId")
+                    val source = models.getValue(modelId)
+                    if (
+                        target == null &&
+                        ignoreMissingMappedSuperclassTargets &&
+                        source.kind == LowcodeModelKind.MAPPED_SUPERCLASS
+                    ) {
+                        return@mapRowsNotNull null
+                    }
+                    requireNotNull(target) {
+                        "低代码关联引用了未启用或不存在的目标模型: $targetModelId"
+                    }
                     LowcodeRelationMeta(
                         id = row.getLong("id"),
-                        modelId = row.getLong("model_id"),
+                        modelId = modelId,
                         orderNo = row.getInt("order_no"),
                         relationCode = row.getString("relation_code"),
                         label = row.getString("label"),
@@ -648,6 +684,12 @@ object LowcodeMetadataDatabaseReader {
     private inline fun <T> ResultSet.mapRows(transform: (ResultSet) -> T): List<T> = buildList {
         while (next()) {
             add(transform(this@mapRows))
+        }
+    }
+
+    private inline fun <T : Any> ResultSet.mapRowsNotNull(transform: (ResultSet) -> T?): List<T> = buildList {
+        while (next()) {
+            transform(this@mapRowsNotNull)?.let(::add)
         }
     }
 

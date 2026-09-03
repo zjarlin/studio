@@ -137,7 +137,12 @@ export function FeatureWorkspace({ activation, editable, libraries, library, onL
                 {selected && <QueryWorkspace editable={editable} feature={selected} />}
               </TabsContent>
               <TabsContent value="dtos">
-                {selected && <DtoWorkspace editable={editable} feature={selected} />}
+                {selected && <DtoWorkspace
+                  contributorId={library.spec.contributorId}
+                  editable={editable}
+                  feature={selected}
+                  packageName={[library.spec.packagePrefix, selected.featureCode].filter(Boolean).join('.')}
+                />}
               </TabsContent>
               <TabsContent value="conventions">
                 {selected && <ConventionWorkspace editable={editable} feature={selected} />}

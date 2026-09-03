@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { DtoCommand } from '@generated/openapi/models'
 
-import { applyDtoKind, applyDtoSourceModel, createDtoField } from './dto-rules'
+import { applyDtoClassName, applyDtoKind, applyDtoSourceModel, createDtoField, normalizeDtoCommand } from './dto-rules'
 
 describe('DTO rules', () => {
+  it('derives hidden conventional codes from Kotlin class names', () => {
+    expect(applyDtoClassName({ ...dto(), dtoCode: '', className: '' }, 'MaintenanceStatisticsOutput').dtoCode)
+      .toBe('maintenanceStatistics')
+    expect(applyDtoClassName({ ...dto(), dtoCode: 'legacy_statistics', className: 'LegacyStatisticsOutput' }, 'StatisticsOutput').dtoCode)
+      .toBe('legacy_statistics')
+    expect(normalizeDtoCommand({ ...dto(), kind: 'VIEW' }).kind).toBe('OUTPUT')
+  })
+
   it('converts fields between independent and structure contracts', () => {
     const structure = applyDtoKind(dto(), 'STRUCTURE')
     expect(structure).toMatchObject({ sourceModelCode: null, selectionMode: 'EXPLICIT', excludedPaths: [] })

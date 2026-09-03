@@ -3,6 +3,22 @@ import { DtoCommandKind as DtoKinds, DtoCommandSelectionMode as SelectionModes, 
 
 import { apiSchemaForKind } from './api-schema'
 
+export function normalizeDtoCommand(draft: DtoCommand): DtoCommand {
+  return draft.kind === DtoKinds.VIEW ? { ...draft, kind: DtoKinds.OUTPUT } : draft
+}
+
+export function applyDtoClassName(draft: DtoCommand, className: string): DtoCommand {
+  const suffix = dtoClassSuffix(draft.kind)
+  const previousCode = dtoCodeForClassName(draft.className, suffix)
+  return {
+    ...draft,
+    className,
+    dtoCode: !draft.dtoCode || draft.dtoCode === previousCode
+      ? dtoCodeForClassName(className, suffix)
+      : draft.dtoCode,
+  }
+}
+
 export function applyDtoKind(draft: DtoCommand, kind: DtoCommandKind): DtoCommand {
   const structure = kind === DtoKinds.STRUCTURE
   const projection = !structure && Boolean(draft.sourceModelCode)
@@ -50,4 +66,19 @@ export function createDtoField(index: number, kind: DtoCommandKind, independent:
 
 function kotlinStringType() {
   return { qualifiedName: 'kotlin.String', arguments: [], nullable: false }
+}
+
+function dtoClassSuffix(kind: DtoCommandKind): string {
+  if (kind === DtoKinds.OUTPUT) return 'Output'
+  if (kind === DtoKinds.VIEW) return 'View'
+  if (kind === DtoKinds.INPUT) return 'Input'
+  return ''
+}
+
+function dtoCodeForClassName(className: string, suffix: string): string {
+  const normalized = className.trim()
+  const baseName = suffix && normalized.endsWith(suffix)
+    ? normalized.slice(0, -suffix.length)
+    : normalized
+  return baseName ? `${baseName.charAt(0).toLowerCase()}${baseName.slice(1)}` : ''
 }

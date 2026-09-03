@@ -18,7 +18,6 @@ import site.addzero.platform.lowcode.generator.LowcodeEntitySourceMode
 import site.addzero.platform.lowcode.generator.LowcodeEnumStorage
 import site.addzero.platform.lowcode.generator.LowcodeHttpMethod
 import site.addzero.platform.lowcode.generator.LowcodeMetadataDatabaseReader
-import site.addzero.platform.lowcode.generator.LowcodeModelKind
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
 import site.addzero.platform.lowcode.generator.LowcodeRelationKind
 import site.addzero.platform.lowcode.generator.entityQualifiedName
@@ -70,9 +69,8 @@ internal class DatabaseDynamicCrudResolver(
         if (!hasModelTable()) return emptyList()
         return dataSource.connection.use { connection ->
             connection.schema = DEFAULT_STUDIO_SCHEMA
-            LowcodeMetadataDatabaseReader.read(connection).models.filter { model ->
-                model.kind == LowcodeModelKind.ENTITY &&
-                    model.entityConfig.sourceMode == LowcodeEntitySourceMode.GENERATED &&
+            LowcodeMetadataDatabaseReader.readEntityModels(connection).filter { model ->
+                model.entityConfig.sourceMode == LowcodeEntitySourceMode.GENERATED &&
                     model.routeConfig?.authenticated == true &&
                     !model.isCompiled()
             }
