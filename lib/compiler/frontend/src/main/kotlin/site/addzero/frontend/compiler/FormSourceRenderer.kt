@@ -61,7 +61,14 @@ internal fun renderForm(
     return """
         |<!-- 由 Studio 首次生成，后续由业务代码维护。 -->
         |<template>
-        |  <Dialog v-model="dialogVisible" :title="dialogTitle" width="760">
+        |  <Dialog
+        |    v-model="dialogVisible"
+        |    :close-on-click-modal="false"
+        |    :title="dialogTitle"
+        |    max-height="60vh"
+        |    scroll
+        |    width="min(760px, calc(100vw - 32px))"
+        |  >
         |    <el-form ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-position="top">
         |      <el-row :gutter="16">
         |$controls
