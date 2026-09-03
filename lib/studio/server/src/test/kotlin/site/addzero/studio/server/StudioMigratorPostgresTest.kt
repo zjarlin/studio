@@ -1,6 +1,7 @@
 package site.addzero.studio.server
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -96,9 +97,9 @@ class StudioMigratorPostgresTest {
                 assertTrue("catalog_route_override" in tables)
                 assertTrue("catalog_element_override" in tables)
                 assertTrue("report_definition" in tables)
-                assertTrue("spreadsheet_template" in tables)
+                assertFalse("spreadsheet_template" in tables)
                 assertTrue(JdbcCatalogOverrideReader(dataSource, schema).read().routes.isEmpty())
-                assertEquals(12, appliedMigrationCount(dataSource, schema, STUDIO_CORE_HISTORY))
+                assertEquals(11, appliedMigrationCount(dataSource, schema, STUDIO_CORE_HISTORY))
                 assertEquals(2, appliedMigrationCount(dataSource, schema, STUDIO_METADATA_HISTORY))
                 assertEquals(
                     setOf("integration-dependency", "integration-test"),

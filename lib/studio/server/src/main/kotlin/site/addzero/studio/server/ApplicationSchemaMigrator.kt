@@ -27,7 +27,7 @@ class ApplicationSchemaMigrator(
         }
         val metadata = dataSource.connection.use { connection ->
             connection.schema = metadataSchema
-            LowcodeMetadataDatabaseReader.read(connection)
+            LowcodeMetadataDatabaseReader.readRuntime(connection)
         }
         val desired = DdlCompiler.compile(
             metadata.models.filter { model -> model.contributorId == contributorId },
