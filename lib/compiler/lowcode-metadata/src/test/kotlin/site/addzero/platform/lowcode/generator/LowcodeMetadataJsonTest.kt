@@ -81,6 +81,26 @@ class LowcodeMetadataJsonTest {
     }
 
     @Test
+    fun `reads tree table frontend navigation metadata`() {
+        val route = requireNotNull(
+            LowcodeMetadataJson.readRoute(
+                """{"packageName":"example","qualifiedName":"example.Device","className":"Device","path":"/devices","enabledOperations":["PAGE"],"properties":[],"treeTable":{"treeModelCode":"category","queryParameter":"categoryId","nodeKeyProperty":"id","queryValueProperty":"rawId","nodeTypeProperty":"nodeType","queryParameterByNodeType":{"project":"projectId","category":"categoryId"},"draggable":true}}""",
+            ),
+        )
+
+        assertEquals(
+            LsiLowcodeTreeTable(
+                treeModelCode = "category",
+                queryParameter = "categoryId",
+                queryValueProperty = "rawId",
+                nodeTypeProperty = "nodeType",
+                queryParameterByNodeType = mapOf("project" to "projectId", "category" to "categoryId"),
+            ),
+            route.treeTable,
+        )
+    }
+
+    @Test
     fun `reads structured entity field annotations`() {
         val config = LowcodeMetadataJson.readEntityConfig(
             """

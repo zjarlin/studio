@@ -9,6 +9,7 @@ import org.koin.core.annotation.Module
 import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
 import org.koin.ktor.ext.getKoin
+import site.addzero.platform.cache.KeyValueCacheStore
 import site.addzero.platform.core.LoginPrincipal
 import site.addzero.platform.web.JwtSettings
 import site.addzero.platform.web.JwtTokenService
@@ -25,6 +26,15 @@ import site.addzero.starter.web.installApiControllers
 class SecurityStarterKoinModule {
     @Single
     fun jwtSettings(config: SecurityConfigSpi): JwtSettings = config.jwtSettings
+
+    @Single
+    fun jwtTokenService(
+        settings: JwtSettings,
+        cacheStores: List<KeyValueCacheStore>,
+    ): JwtTokenService {
+        require(cacheStores.size <= 1) { "令牌会话撤销只允许一个缓存实现" }
+        return JwtTokenService(settings, revocationCache = cacheStores.singleOrNull())
+    }
 }
 
 /**

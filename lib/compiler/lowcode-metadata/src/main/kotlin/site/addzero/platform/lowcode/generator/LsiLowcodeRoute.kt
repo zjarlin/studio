@@ -16,6 +16,7 @@ data class LsiLowcodeRoute(
     val excludePaths: List<String> = emptyList(),
     val enabledOperations: Set<String>,
     val tree: LsiLowcodeTree? = null,
+    val treeTable: LsiLowcodeTreeTable? = null,
     val excel: LsiLowcodeExcel? = null,
     val properties: List<LsiLowcodeProperty>,
     val queryFields: List<LsiLowcodeQueryField> = emptyList(),
@@ -252,6 +253,17 @@ data class LsiLowcodeTree(
     val childrenProperty: String,
     val keywordProperty: String,
     val sortProperty: String?,
+)
+
+/** 列表页左侧树导航配置。 */
+data class LsiLowcodeTreeTable(
+    val treeModelCode: String,
+    val queryParameter: String,
+    val nodeKeyProperty: String = "id",
+    val queryValueProperty: String = "id",
+    val nodeTypeProperty: String? = null,
+    val queryParameterByNodeType: Map<String, String> = emptyMap(),
+    val draggable: Boolean = true,
 )
 
 data class LsiLowcodeExcel(

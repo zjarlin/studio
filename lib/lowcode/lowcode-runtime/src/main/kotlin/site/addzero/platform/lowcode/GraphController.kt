@@ -4,6 +4,7 @@ import io.ktor.server.application.call
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.put
 import io.ktor.server.util.getValue
 import org.koin.mp.KoinPlatform
 import site.addzero.platform.core.ValidationException
@@ -12,6 +13,7 @@ import site.addzero.platform.crud.GraphOperations
 import site.addzero.platform.crud.GraphQuery
 import site.addzero.platform.crud.JimmerGraphOperations
 import site.addzero.platform.crud.filterTree
+import site.addzero.platform.crud.receiveCrudTreeMoveCommand
 import site.addzero.platform.crud.toTree
 import site.addzero.platform.persistence.model.BaseNode
 import site.addzero.platform.web.allowAnonymous
@@ -21,7 +23,7 @@ interface GraphController<E : BaseNode> : CrudController<E> {
     val graphOperations: GraphOperations<E>
         get() {
             val runtime = KoinPlatform.getKoin().get<LowcodeRouteRuntimeProvider>().runtime
-            return JimmerGraphOperations(service.entityClass, runtime.sqlClient)
+            return JimmerGraphOperations(service.entityClass, runtime.sqlClient, runtime.transaction)
         }
 
     override val enabledCrudOperations: Set<CrudRouteOperation>
@@ -59,6 +61,11 @@ interface GraphController<E : BaseNode> : CrudController<E> {
             val query = GraphQuery(namespace, graphId, graphVersion.validated(), relation)
             val graph = operations.findGraph(query)
             val response = graph.toTree(nodeTypeFlow.orEmpty()).filterTree(keyword)
+            call.respond(response)
+        }
+        put("/move") {
+            val command = call.receiveCrudTreeMoveCommand()
+            val response = graphOperations.move(command)
             call.respond(response)
         }
     }

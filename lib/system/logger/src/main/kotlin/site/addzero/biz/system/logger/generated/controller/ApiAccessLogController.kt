@@ -7,6 +7,7 @@ import site.addzero.biz.system.logger.generated.entity.ApiAccessLog
 import site.addzero.biz.system.logger.generated.service.ApiAccessLogService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * API 访问日志 CRUD Controller。
@@ -16,6 +17,6 @@ import site.addzero.platform.lowcode.ExcelController
 @Single
 class ApiAccessLogController(
     override val service: ApiAccessLogService,
-) : CrudController<ApiAccessLog>, ExcelController<ApiAccessLog> {
+) : CrudController<ApiAccessLog>, ExcelController<ApiAccessLog>, Controller {
     override val routeKey = "/infra/api-access-log"
 }

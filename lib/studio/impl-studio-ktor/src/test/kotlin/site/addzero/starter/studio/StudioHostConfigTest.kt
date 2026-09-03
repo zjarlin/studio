@@ -14,6 +14,13 @@ class StudioHostConfigTest {
                 "app.profile.active" to "dev",
                 "app.name" to "Example Application",
                 "app.web.apiPrefix" to "/admin-api/",
+                "app.identity.mode" to "LOCAL",
+                "app.database.jdbcUrl" to "jdbc:postgresql://localhost/example",
+                "app.database.password" to "not-for-the-client",
+                "app.security.tokenValidation" to "false",
+                "app.jwt.secret" to "not-for-the-client",
+                "ktor.deployment.port" to "48080",
+                "ktor.application.modules.0" to "example.ApplicationKt.module",
             ),
         )
 
@@ -22,6 +29,21 @@ class StudioHostConfigTest {
         assertEquals("Example Application", config.displayName)
         assertEquals("/admin-api", config.apiBaseUrl)
         assertEquals("/v3/api-docs", config.openApiPath)
+        assertEquals("dev", config.hostApplication.profile)
+        assertEquals("LOCAL", config.hostApplication.identityMode)
+        val environment = config.hostApplication.environments.single()
+        assertTrue(environment.active)
+        assertFalse(environment.editable)
+        assertEquals(
+            "jdbc:postgresql://localhost/example",
+            environment.configuration.single { it.path == "app.database.jdbcUrl" }.value,
+        )
+        assertEquals(
+            null,
+            environment.configuration.single { it.path == "app.database.password" }.value,
+        )
+        assertTrue(environment.configuration.single { it.path == "app.jwt.secret" }.sensitive)
+        assertTrue(environment.configuration.none { it.path == "app.security.tokenValidation" })
     }
 
     @Test

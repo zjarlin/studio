@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { applicationViewToCommand, createApplicationDraft } from './application-draft'
+import { applicationViewToCommand, createApplicationDraft, normalizeApplicationCommand } from './application-draft'
 
 describe('application drafts', () => {
   it('keeps pipeline configuration when editing an application', () => {
@@ -16,12 +16,14 @@ describe('application drafts', () => {
         backend: { url: 'https://git.example/billing.git', branch: 'release', contextPath: 'backend' },
         frontend: null,
       },
+      frontendSourceDirectory: '/workspace/frontend/src/views',
       status: 1,
       contributorId: 'me',
     })
 
     expect(command.pipeline?.backend?.branch).toBe('release')
     expect(command.pipeline?.backend?.contextPath).toBe('backend')
+    expect(command.frontendSourceDirectory).toBe('/workspace/frontend/src/views')
   })
 
   it('starts with a complete pipeline shape', () => {
@@ -29,5 +31,18 @@ describe('application drafts', () => {
       backend: { url: null, branch: 'main', contextPath: '.' },
       frontend: null,
     })
+    expect(createApplicationDraft().frontendSourceDirectory).toBeNull()
+  })
+
+  it('normalizes form values before saving', () => {
+    const command = normalizeApplicationCommand({
+      applicationCode: '  billing ',
+      name: ' Billing ',
+      configuration: [{ path: ' app.database.url ', value: ' DB_URL ', defaultValue: '  ' }],
+    })
+
+    expect(command.applicationCode).toBe('billing')
+    expect(command.name).toBe('Billing')
+    expect(command.configuration).toEqual([{ path: 'app.database.url', value: 'DB_URL', defaultValue: null }])
   })
 })

@@ -107,6 +107,7 @@ private fun Sheet.writeRows(
         val cell = headerRow.createCell(columnIndex)
         val header = if (column.required) REQUIRED_HEADER_PREFIX + column.title else column.title
         val richText = workbook.creationHelper.createRichTextString(header)
+        richText.applyFont(0, header.length, styles.headerFont)
         if (column.required) {
             richText.applyFont(0, REQUIRED_HEADER_PREFIX.length, styles.requiredHeaderFont)
         }
@@ -250,7 +251,7 @@ private fun calculateColumnWidth(
 private fun String.displayWidth(): Int = sumOf { character -> if (character.code > ASCII_LAST_CODE_POINT) 2 else 1 }
 
 private class ExcelWorkbookStyles(workbook: Workbook) {
-    private val headerFont = workbook.createFont().apply {
+    val headerFont = workbook.createFont().apply {
         bold = true
         color = IndexedColors.WHITE.index
     }

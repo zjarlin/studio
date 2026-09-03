@@ -26,6 +26,7 @@ import site.addzero.platform.core.AuthorizationException
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 import site.addzero.platform.web.queryDateTimeRange
 
 /**
@@ -38,7 +39,7 @@ class SystemUserController(
     override val service: SystemUserService,
     private val userService: UserService,
     private val callContextProvider: CallContextProvider,
-) : CrudController<SystemUser>, ExcelController<SystemUser> {
+) : CrudController<SystemUser>, ExcelController<SystemUser>, Controller {
     override val routeKey = "/system/user"
 
     override fun Route.installEndpoints() {

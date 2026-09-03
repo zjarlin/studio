@@ -1,5 +1,5 @@
 # 流水线配置
 
-配置应用使用的前端仓库、工作目录和构建命令，并通过应用保存接口交给 TeamCity 生成器。
+只配置应用使用的前端仓库地址，并通过应用保存接口交给 `teamcity-compiler`。
 
-本 feature 不保存凭据或部署环境默认值。未启用前端流水线时，保存请求会将 `pipeline.frontend` 设为 `null`，并保留已有 `pipeline.backend`。
+分支、工作目录、安装命令、构建命令和制品目录使用编译器约定。未启用前端流水线时，保存请求会将 `pipeline.frontend` 设为 `null`，并保留已有 `pipeline.backend`。

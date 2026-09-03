@@ -268,7 +268,7 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
       />
       <QueryEditor editable={editable} model={draft} models={models} onChange={(queries) => setDraft({ ...draft, queries })} queries={parseJsonArray<QueryCommand>(draft.queries)} />
       <RelationEditor editable={editable} models={models} onChange={(relations) => setDraft({ ...draft, relations })} relations={parseJsonArray<RelationCommand>(draft.relations)} />
-      <RouteEditor editable={editable} functions={functions} model={draft} onChange={(routeConfig) => setDraft({ ...draft, routeConfig })} route={draft.routeConfig ?? undefined} schemaTypes={schemaTypes} />
+      <RouteEditor editable={editable} functions={functions} model={draft} models={models} onChange={(routeConfig) => setDraft({ ...draft, routeConfig })} route={draft.routeConfig ?? undefined} schemaTypes={schemaTypes} />
       {(advancedError || error) && <FieldError>{advancedError ?? error?.message}</FieldError>}
       {editable && <footer className="metadata-form-actions">
         {!initial && <CatalogAction elementKey="studio.library.model.cancel" onClick={onCancel} variant="ghost" />}

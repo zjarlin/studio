@@ -34,6 +34,18 @@ describe('RouteEditor', () => {
     fireEvent.click(within(treeSection).getByRole('checkbox', { name: '启用' }))
     expect(screen.getByTestId('route')).not.toHaveTextContent('"TREE"')
   })
+
+  it('configures a draggable tree table page from another model', () => {
+    render(<Host />)
+
+    const treeTableSection = screen.getByText('左树右表').closest('section')
+    if (!treeTableSection) throw new Error('左树右表区块未渲染')
+    fireEvent.click(within(treeTableSection).getByRole('checkbox', { name: '启用' }))
+
+    expect(screen.getByTestId('route')).toHaveTextContent('"treeModelCode":"category"')
+    expect(screen.getByTestId('route')).toHaveTextContent('"draggable":true')
+    expect(screen.getByLabelText('左树来源模型')).toBeInTheDocument()
+  })
 })
 
 function Host() {
@@ -53,5 +65,15 @@ function Host() {
     tableName: 'order',
     fields: [],
   }
-  return <><RouteEditor editable model={model} onChange={(next) => setValue(next)} route={value} /><output data-testid="route">{JSON.stringify(value)}</output></>
+  const category: ModelCommand = {
+    featureId: 1,
+    modelCode: 'category',
+    name: '分类',
+    packageName: 'example.category',
+    className: 'Category',
+    tableName: 'category',
+    fields: [],
+    routeConfig: { path: '/categories' },
+  }
+  return <><RouteEditor editable model={model} models={[model, category]} onChange={(next) => setValue(next)} route={value} /><output data-testid="route">{JSON.stringify(value)}</output></>
 }

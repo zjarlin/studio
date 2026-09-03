@@ -12,6 +12,7 @@ import site.addzero.biz.system.logger.generated.entity.LoginLog
 import site.addzero.biz.system.logger.generated.service.LoginLogService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * 登录日志 CRUD Controller。
@@ -22,7 +23,7 @@ import site.addzero.platform.lowcode.ExcelController
 class LoginLogController(
     override val service: LoginLogService,
     private val queries: LoggerPageQueries,
-) : CrudController<LoginLog>, ExcelController<LoginLog> {
+) : CrudController<LoginLog>, ExcelController<LoginLog>, Controller {
     override val routeKey = "/system/login-log"
 
     override fun Route.installEndpoints() {

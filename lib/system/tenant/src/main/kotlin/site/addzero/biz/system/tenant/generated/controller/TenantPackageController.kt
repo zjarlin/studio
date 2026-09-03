@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.system.tenant.generated.entity.TenantPackage
 import site.addzero.biz.system.tenant.generated.service.TenantPackageService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * TenantPackage CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class TenantPackageController(
     override val service: TenantPackageService,
-) : CrudController<TenantPackage> {
+) : CrudController<TenantPackage>, Controller {
     override val routeKey = "/system/tenant-package"
 }

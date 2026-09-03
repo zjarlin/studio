@@ -46,6 +46,10 @@ fun Route.installAuthenticationController(localLoginEnabled: Boolean = true) {
             }
         }
         post("/logout") {
+            val accessToken = call.principal<AuthenticatedPrincipal>()?.accessToken
+            if (accessToken != null) {
+                tokenService.revokeAccessToken(accessToken)
+            }
             call.respond(true)
         }
         get("/get-permission-info") {

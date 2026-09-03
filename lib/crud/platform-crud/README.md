@@ -17,5 +17,6 @@ Maven 坐标：`site.addzero:crud`。
 - `GET /graph?namespace=...&graphVersion=...`：查询指定命名空间和布局版本的节点与关系。
 - `GET /tree?namespace=...&graphVersion=...`：将完整关系图投影为兼容树，保留多父节点的每条路径。
 - `GET /tree?nodeTypeFlow=province,city,district`：可选地只投影指定节点类型流。
+- `PUT /move`：将节点移动到目标节点内，事务内替换默认关系图中的 `contains` 入边。
 
 命名空间和节点类型来自 `BaseNode`，有向边、图编号和布局版本来自 `BaseNodeRelation`；通用模块不依赖具体业务实体或表名。

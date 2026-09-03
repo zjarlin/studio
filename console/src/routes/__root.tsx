@@ -5,10 +5,17 @@ import {
 } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
-import { CatalogProvider, ConsoleShell } from '@platform/console-ui'
+import { AppShell, CatalogProvider, useCatalog } from '@platform/console-ui'
 import type { RouterContext } from '../router'
 
 import '../styles.css'
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault()
+    window.location.reload()
+  }, { once: true })
+}
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
@@ -30,6 +37,10 @@ function RootComponent() {
       </CatalogProvider>
     </RootDocument>
   )
+}
+
+function ConsoleShell() {
+  return <AppShell catalog={useCatalog()} />
 }
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {

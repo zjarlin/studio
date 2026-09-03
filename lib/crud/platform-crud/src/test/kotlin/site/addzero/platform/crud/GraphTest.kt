@@ -69,6 +69,14 @@ class GraphTest {
         assertEquals(listOf(2L, 3L), tree.single().children.map { item -> item.node.id })
         assertEquals(listOf(3L), tree.single().children.first().children.map { item -> item.node.id })
     }
+
+    @Test
+    fun `detects graph move cycles`() {
+        val relations = listOf(relation(1, 1, 2), relation(2, 2, 3))
+
+        assertEquals(true, relations.createsCycle(sourceId = 1, targetId = 3))
+        assertEquals(false, relations.createsCycle(sourceId = 3, targetId = 1))
+    }
 }
 
 private data class ExampleNode(

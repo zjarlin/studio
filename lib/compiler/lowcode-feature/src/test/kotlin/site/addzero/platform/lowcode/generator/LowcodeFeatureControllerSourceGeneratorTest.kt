@@ -179,9 +179,9 @@ class LowcodeFeatureControllerSourceGeneratorTest {
         assertTrue(controller.content.contains("154cf4583629ed43eb37b5acff64fa9c70aba04abb32d2260523b986d7393e25"))
         assertTrue(controller.content.lineSequence().any { line -> line == "@Single" })
         assertFalse(controller.content.contains("LowcodeContractProvider"))
-        assertFalse(controller.content.contains("site.addzero.platform.web"))
+        assertTrue(controller.content.contains("import site.addzero.platform.web.Controller"))
         assertTrue(controller.content.contains("override val service: UserService"))
-        assertTrue(controller.content.contains(") : CrudController<User>"))
+        assertTrue(controller.content.contains(") : CrudController<User>, Controller"))
         assertTrue(controller.content.contains("override val routeKey = \"/users\""))
         assertFalse(controller.content.contains("routeKey: String"))
         assertFalse(controller.content.contains("override fun install"))
@@ -223,7 +223,7 @@ class LowcodeFeatureControllerSourceGeneratorTest {
             ),
         ).single()
 
-        assertTrue(excelController.content.contains(") : CrudController<User>, ExcelController<User>"))
+        assertTrue(excelController.content.contains(") : CrudController<User>, ExcelController<User>, Controller"))
         assertFalse(excelController.content.contains("BaseExcelController"))
         assertFalse(excelController.content.contains("CrudExcelOperations"))
     }
@@ -286,6 +286,7 @@ class LowcodeFeatureControllerSourceGeneratorTest {
                 import example.catalog.generated.entity.CatalogNode
                 import example.catalog.generated.service.CatalogNodeService
                 import org.koin.core.annotation.Single
+                import site.addzero.platform.web.Controller
 
                 /**
                  * Catalog node CRUD Controller。
@@ -295,7 +296,7 @@ class LowcodeFeatureControllerSourceGeneratorTest {
                 @Single
                 class CatalogNodeController(
                     override val service: CatalogNodeService,
-                ) : GraphController<CatalogNode> {
+                ) : GraphController<CatalogNode>, Controller {
                     override val routeKey = "/catalog-nodes"
                 }
             """.trimIndent() + "\n",
@@ -318,7 +319,7 @@ class LowcodeFeatureControllerSourceGeneratorTest {
         val expected = editableControllerSource()
         val actual = expected
             .replace("    override val service: UserService,\n", "")
-            .replace(") : CrudController<User> {", ") : Controller {")
+            .replace(") : CrudController<User>, Controller {", ") : Controller {")
             .replace("override val routeKey = \"/users\"", "override val routeKey = \"/other\"")
 
         val mismatches = LowcodeFeatureControllerSourceGenerator.editableControllerScaffoldMismatches(
@@ -332,6 +333,20 @@ class LowcodeFeatureControllerSourceGeneratorTest {
                 "routeKey 不匹配，期望 \"/users\"",
             ),
             mismatches,
+        )
+    }
+
+    @Test
+    fun `rejects editable controller without direct common binding`() {
+        val expected = editableControllerSource()
+        val actual = expected.replace(", Controller {", " {")
+
+        assertEquals(
+            listOf("缺少 Controller 直接绑定"),
+            LowcodeFeatureControllerSourceGenerator.editableControllerScaffoldMismatches(
+                actualContent = actual,
+                expectedContent = expected,
+            ),
         )
     }
 
@@ -470,7 +485,7 @@ class LowcodeFeatureControllerSourceGeneratorTest {
 
         class UserController(
             override val service: UserService,
-        ) : CrudController<User> {
+        ) : CrudController<User>, Controller {
             override val routeKey = "/users"
         }
     """.trimIndent() + "\n"

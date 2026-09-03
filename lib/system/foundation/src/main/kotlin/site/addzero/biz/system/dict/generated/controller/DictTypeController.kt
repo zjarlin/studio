@@ -13,6 +13,7 @@ import site.addzero.biz.system.dict.generated.entity.DictType
 import site.addzero.biz.system.dict.generated.service.DictTypeService
 import site.addzero.biz.system.generated.dto.DictTypePageQuery
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * DictType CRUD Controller。
@@ -23,7 +24,7 @@ import site.addzero.platform.lowcode.CrudController
 class DictTypeController(
     override val service: DictTypeService,
     private val queries: SystemFoundationQueries,
-) : CrudController<DictType> {
+) : CrudController<DictType>, Controller {
     override val routeKey = "/system/dict-type"
 
     override fun Route.installEndpoints() {

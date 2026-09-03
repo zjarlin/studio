@@ -52,6 +52,67 @@ fun interface StudioPermissionPolicy {
     suspend fun isGranted(request: StudioAccessRequest, permission: String): Boolean
 }
 
+/** 当前宿主已加载的应用配置。 */
+data class StudioHostApplication(
+    val profile: String,
+    val identityMode: String,
+    val environments: List<StudioHostEnvironment>,
+)
+
+/** 当前宿主某个环境的约定配置。 */
+data class StudioHostEnvironment(
+    val id: String,
+    val active: Boolean,
+    val editable: Boolean,
+    val configuration: List<StudioHostConfigEntry>,
+)
+
+/** 当前宿主的单个生效配置项。 */
+data class StudioHostConfigEntry(
+    val path: String,
+    val value: String?,
+    val sensitive: Boolean = false,
+    val environmentVariable: String,
+    val configured: Boolean,
+) {
+    init {
+        require(path.isNotBlank()) {
+            "Studio 宿主配置路径不能为空"
+        }
+        require(!sensitive || value == null) {
+            "Studio 宿主敏感配置不能暴露生效值: $path"
+        }
+    }
+}
+
+/** Studio 允许编辑的少量宿主配置约定。 */
+data class StudioHostConfigKey(
+    val path: String,
+    val environmentVariable: String,
+    val sensitive: Boolean = false,
+)
+
+val STUDIO_HOST_CONFIG_KEYS = listOf(
+    StudioHostConfigKey("ktor.deployment.port", "PORT"),
+    StudioHostConfigKey("app.publicBaseUrl", "PUBLIC_BASE_URL"),
+    StudioHostConfigKey("app.web.apiPrefix", "API_PREFIX"),
+    StudioHostConfigKey("app.database.jdbcUrl", "DB_JDBC_URL"),
+    StudioHostConfigKey("app.database.username", "DB_USERNAME"),
+    StudioHostConfigKey("app.database.password", "DB_PASSWORD", sensitive = true),
+    StudioHostConfigKey("app.jwt.secret", "JWT_SECRET", sensitive = true),
+)
+
+data class StudioHostApplicationUpdate(
+    val environment: String,
+    val values: Map<String, String>,
+)
+
+interface StudioHostApplicationConfig {
+    fun read(): StudioHostApplication
+
+    fun update(command: StudioHostApplicationUpdate): StudioHostApplication
+}
+
 /** 单应用 Studio 宿主配置。 */
 data class StudioConfig(
     val contributorId: String,
@@ -60,6 +121,7 @@ data class StudioConfig(
     val openApiPath: String = "/v3/api-docs",
     val editableContributorId: String = contributorId,
     val capabilities: Set<String> = emptySet(),
+    val hostApplicationConfig: StudioHostApplicationConfig? = null,
     val enabled: Boolean = false,
 ) {
     init {

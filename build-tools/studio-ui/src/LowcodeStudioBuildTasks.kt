@@ -14,53 +14,32 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
-import kotlin.io.path.pathString
 
 @TaskAction
 @OptIn(ExperimentalPathApi::class)
 fun buildLowcodeStudio(
-    @Input studioPackageJson: Path,
     @Input consolePackageJson: Path,
     @Input lockFile: Path,
-    @Input studioIndexFile: Path,
-    @Input studioTsConfig: Path,
-    @Input studioViteConfig: Path,
-    @Input studioSourceDirectory: Path,
-    @Input studioPublicDirectory: Path,
     @Input consoleTsConfig: Path,
     @Input consoleViteConfig: Path,
     @Input consoleSourceDirectory: Path,
     @Input consoleUiSourceDirectory: Path,
     @Output generatedResourcesDirectory: Path,
 ) {
-    require(studioPackageJson.isRegularFile()) { "Studio 工作台缺少 package.json: $studioPackageJson" }
-    require(consolePackageJson.isRegularFile()) { "Console 工作台缺少 package.json: $consolePackageJson" }
+    require(consolePackageJson.isRegularFile()) { "React Studio 工作台缺少 package.json: $consolePackageJson" }
     require(lockFile.isRegularFile()) { "低代码工作台缺少 pnpm-lock.yaml: $lockFile" }
-    require(studioIndexFile.isRegularFile()) { "Studio 工作台缺少 index.html: $studioIndexFile" }
-    require(studioTsConfig.isRegularFile()) { "Studio 工作台缺少 tsconfig.json: $studioTsConfig" }
-    require(studioViteConfig.isRegularFile()) { "Studio 工作台缺少 vite.config.ts: $studioViteConfig" }
-    require(studioSourceDirectory.isDirectory()) { "Studio 工作台缺少源码目录: $studioSourceDirectory" }
-    require(studioPublicDirectory.isDirectory()) { "Studio 工作台缺少公共资源目录: $studioPublicDirectory" }
-    require(consoleTsConfig.isRegularFile()) { "Console 工作台缺少 tsconfig.json: $consoleTsConfig" }
-    require(consoleViteConfig.isRegularFile()) { "Console 工作台缺少 vite.config.ts: $consoleViteConfig" }
-    require(consoleSourceDirectory.isDirectory()) { "Console 工作台缺少源码目录: $consoleSourceDirectory" }
-    require(consoleUiSourceDirectory.isDirectory()) { "Console 页面包缺少源码目录: $consoleUiSourceDirectory" }
+    require(consoleTsConfig.isRegularFile()) { "React Studio 工作台缺少 tsconfig.json: $consoleTsConfig" }
+    require(consoleViteConfig.isRegularFile()) { "React Studio 工作台缺少 vite.config.ts: $consoleViteConfig" }
+    require(consoleSourceDirectory.isDirectory()) { "React Studio 工作台缺少源码目录: $consoleSourceDirectory" }
+    require(consoleUiSourceDirectory.isDirectory()) { "React Studio 页面包缺少源码目录: $consoleUiSourceDirectory" }
 
-    val studioDirectory = studioPackageJson.parent
     val consoleDirectory = consolePackageJson.parent
-    val studioOutputDirectory = generatedResourcesDirectory.resolve("studio")
     val consoleOutputDirectory = generatedResourcesDirectory.resolve("console")
 
     generatedResourcesDirectory.deleteRecursively()
-    studioOutputDirectory.createDirectories()
     consoleOutputDirectory.createDirectories()
 
     installPnpmDependencies(lockFile.parent)
-    runCommand(
-        workingDirectory = studioDirectory,
-        command = pnpmCommand("run", "build"),
-        environment = mapOf("CODE_STUDIO_UI_OUT_DIR" to studioOutputDirectory.pathString),
-    )
     runCommand(
         workingDirectory = consoleDirectory,
         command = pnpmCommand("run", "build"),

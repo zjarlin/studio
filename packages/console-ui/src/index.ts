@@ -1,6 +1,7 @@
 export { ConsoleCatalogPage, parseConsoleSearch, type ConsoleSearch } from './page-host'
-export { AppShell as ConsoleShell, toSplat } from './components/composed/app-shell/app-shell'
+export { AppShell, toSplat } from './components/composed/app-shell/app-shell'
 export { CatalogProvider, useCatalog } from './catalog/context'
+export type { CatalogIndex } from './catalog/types'
 export { AccessContextQuerySync, useAccessContextGeneration } from './lib/access-context-sync'
 export type { AdminAccessContext } from './lib/access-context'
 export {

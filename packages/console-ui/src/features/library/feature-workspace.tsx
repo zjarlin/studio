@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import type { LibraryFeatureCommand, LibraryFeatureView, LibraryView } from '@generated/openapi/models'
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
-import { DataTable } from '@/components/composed/data-table/data-table'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { SelectField } from '@/components/composed/select-field/select-field'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
@@ -26,14 +25,17 @@ import { ModelWorkspace } from './model-workspace'
 import { QueryWorkspace } from './query-workspace'
 import { LibraryPreviewWorkspace } from './library-preview-workspace'
 import type { LibraryWorkspaceActivation, LibraryWorkspaceTab } from './library-search'
+import { LibraryTree } from './library-tree'
 
 type Library = NonNullable<LibraryView>
 type LibraryFeature = NonNullable<LibraryFeatureView>
 
-export function FeatureWorkspace({ activation, editable, library }: Readonly<{
+export function FeatureWorkspace({ activation, editable, libraries, library, onLibrarySelect }: Readonly<{
   activation?: LibraryWorkspaceActivation
   editable: boolean
+  libraries: Library[]
   library: Library
+  onLibrarySelect: (libraryId: number) => void
 }>) {
   const queryClient = useQueryClient()
   const queryKey = ['library-features', library.id] as const
@@ -43,7 +45,7 @@ export function FeatureWorkspace({ activation, editable, library }: Readonly<{
   })
   const [selectedId, setSelectedId] = useState<number | undefined>(activation?.featureId)
   const [creating, setCreating] = useState(false)
-  const [activeTab, setActiveTab] = useState<LibraryWorkspaceTab>(activation?.tab ?? 'definition')
+  const [activeTab, setActiveTab] = useState<LibraryWorkspaceTab>(activation?.tab ?? 'models')
   const selected: LibraryFeature | undefined = creating
     ? undefined
     : features.data?.find((feature) => feature.id === selectedId) ?? features.data?.[0]
@@ -71,42 +73,36 @@ export function FeatureWorkspace({ activation, editable, library }: Readonly<{
   }, [activation])
 
   return (
-    <section className="feature-workspace" aria-label={`${library.displayName}功能目录`}>
-      <header className="workspace-section-header">
-        <div>
-          <span className="eyebrow">功能目录</span>
-          <h2>{library.displayName}</h2>
-        </div>
-        <CatalogAction
-          disabled={!editable}
-          elementKey="studio.library.feature.create"
-          onClick={() => {
-            setCreating(true)
-            setActiveTab('definition')
-          }}
-        />
-      </header>
-      <QueryState error={features.error} pending={features.isPending}>
-        <div className="feature-layout">
-          <div className="feature-index">
-            <DataTable
-              ariaLabel="功能目录"
-              columns={[
-                { key: 'name', header: '名称' },
-                { key: 'featureCode', header: '代码' },
-              ]}
-              data={features.data ?? []}
-              emptyText="尚未创建功能目录"
-              getRowId={(feature) => String(feature.id)}
-              onRowClick={(feature) => {
-                setCreating(false)
-                setSelectedId(feature.id)
-              }}
-              selectedRowId={selected ? String(selected.id) : undefined}
-            />
+    <section className="feature-workspace library-feature-workspace" aria-label={`${library.displayName}功能目录`}>
+      <LibraryTree
+        features={features.data ?? []}
+        libraries={libraries}
+        onFeatureSelect={(featureId) => {
+          setCreating(false)
+          setSelectedId(featureId)
+          setActiveTab('models')
+        }}
+        onLibrarySelect={onLibrarySelect}
+        selectedFeatureId={selected?.id}
+        selectedLibraryId={library.id}
+      />
+      <div className="feature-editor">
+        <header className="workspace-section-header">
+          <div>
+            <span className="eyebrow">{library.displayName}</span>
+            <h2>{selected?.name ?? '功能目录'}</h2>
           </div>
-          <div className="feature-editor">
-            <Tabs onValueChange={(value) => setActiveTab(value as LibraryWorkspaceTab)} value={activeTab}>
+          <CatalogAction
+            disabled={!editable}
+            elementKey="studio.library.feature.create"
+            onClick={() => {
+              setCreating(true)
+              setActiveTab('definition')
+            }}
+          />
+        </header>
+        <QueryState error={features.error} pending={features.isPending}>
+          <Tabs className="library-feature-tabs" onValueChange={(value) => setActiveTab(value as LibraryWorkspaceTab)} value={activeTab}>
               <TabsList aria-label="功能工作区" variant="line">
                 <TabsTrigger value="definition">定义</TabsTrigger>
                 <TabsTrigger disabled={!selected} value="models">模型</TabsTrigger>
@@ -135,7 +131,7 @@ export function FeatureWorkspace({ activation, editable, library }: Readonly<{
                 ) : <div className="empty-state">新建功能目录后配置元数据资源</div>}
               </TabsContent>
               <TabsContent value="models">
-                {selected && <ModelWorkspace editable={editable} feature={selected} />}
+                {selected ? <ModelWorkspace editable={editable} feature={selected} /> : <div className="empty-state">新建功能目录后配置模型</div>}
               </TabsContent>
               <TabsContent value="queries">
                 {selected && <QueryWorkspace editable={editable} feature={selected} />}
@@ -161,10 +157,9 @@ export function FeatureWorkspace({ activation, editable, library }: Readonly<{
               <TabsContent value="preview">
                 <LibraryPreviewWorkspace libraryId={library.id} featureId={selected?.id} featureName={selected?.name} />
               </TabsContent>
-            </Tabs>
-          </div>
-        </div>
-      </QueryState>
+          </Tabs>
+        </QueryState>
+      </div>
     </section>
   )
 }

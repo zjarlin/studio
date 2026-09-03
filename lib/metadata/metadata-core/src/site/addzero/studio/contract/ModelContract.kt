@@ -186,6 +186,17 @@ data class RouteTreeCommand(
 )
 
 @Serializable
+data class RouteTreeTableCommand(
+    val treeModelCode: String,
+    val queryParameter: String,
+    val nodeKeyProperty: String = "id",
+    val queryValueProperty: String = "id",
+    val nodeTypeProperty: String? = null,
+    val queryParameterByNodeType: Map<String, String> = emptyMap(),
+    val draggable: Boolean = true,
+)
+
+@Serializable
 data class RouteExcelCommand(
     val importEnabled: Boolean = false,
     val exportEnabled: Boolean = false,
@@ -232,6 +243,7 @@ data class RouteCommand(
     val excludePaths: List<String> = emptyList(),
     val enabledOperations: List<String> = emptyList(),
     val tree: RouteTreeCommand? = null,
+    val treeTable: RouteTreeTableCommand? = null,
     val excel: RouteExcelCommand? = null,
     val properties: List<RoutePropertyCommand> = emptyList(),
     val queryFields: List<RouteQueryFieldCommand> = emptyList(),

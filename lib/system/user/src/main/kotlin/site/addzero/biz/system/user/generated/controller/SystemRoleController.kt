@@ -19,6 +19,7 @@ import site.addzero.biz.system.user.generated.service.RoleService
 import site.addzero.biz.system.user.generated.service.SystemRoleService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 import site.addzero.platform.web.queryDateTimeRange
 
 /**
@@ -30,7 +31,7 @@ import site.addzero.platform.web.queryDateTimeRange
 class SystemRoleController(
     override val service: SystemRoleService,
     private val roleService: RoleService,
-) : CrudController<SystemRole>, ExcelController<SystemRole> {
+) : CrudController<SystemRole>, ExcelController<SystemRole>, Controller {
     override val routeKey = "/system/role"
 
     override fun Route.installEndpoints() {

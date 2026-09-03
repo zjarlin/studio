@@ -13,6 +13,7 @@ import site.addzero.biz.system.tenant.TenantSiteResolver
 import site.addzero.biz.system.tenant.generated.entity.Tenant
 import site.addzero.biz.system.tenant.generated.service.TenantService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 import site.addzero.platform.web.allowAnonymous
 
 /**
@@ -24,7 +25,7 @@ import site.addzero.platform.web.allowAnonymous
 class TenantController(
     override val service: TenantService,
     private val siteResolver: TenantSiteResolver,
-) : CrudController<Tenant> {
+) : CrudController<Tenant>, Controller {
     override val routeKey = "/system/tenant"
 
     override fun Route.installEndpoints() {

@@ -20,25 +20,14 @@ export async function loadCatalog(
 ): Promise<CatalogIndex> {
   try {
     const result = await getConsoleCatalog()
-    return createCatalogIndex(reportEntries(parseCatalogEntries(requireApiData(result, '目录响应缺少 data'))))
+    return createCatalogIndex(parseCatalogEntries(requireApiData(result, '目录响应缺少 data')))
   } catch (cause) {
     if (fallback !== undefined) {
-      return createCatalogIndex(reportEntries(parseCatalogEntries(fallback)))
+      return createCatalogIndex(parseCatalogEntries(fallback))
     }
     const detail = cause instanceof Error ? cause.message : '未知错误'
     throw new Error(`读取界面目录失败：${detail}`, { cause })
   }
-}
-
-function reportEntries(entries: CatalogEntry[]): CatalogEntry[] {
-  const routeKeys = new Set(entries
-    .filter((entry) => entry.kind === 'ROUTE' && entry.parentKey === REPORT_SCENE_KEY)
-    .map((entry) => entry.routeKey))
-  return entries.filter((entry) =>
-    (entry.kind === 'SCENE' && entry.routeKey === REPORT_SCENE_KEY)
-    || (entry.kind === 'ROUTE' && routeKeys.has(entry.routeKey))
-    || (entry.kind === 'ELEMENT' && routeKeys.has(entry.routeKey)),
-  )
 }
 
 export function parseCatalogPayload(payload: unknown): CatalogEntry[] {
@@ -115,7 +104,7 @@ export function createCatalogIndex(source: CatalogEntry[]): CatalogIndex {
 
 export function resolveCatalogRoute(catalog: CatalogIndex, pathname: string): CatalogEntry | undefined {
   return catalog.routesByPath.get(pathname)
-    ?? catalog.routesByPath.get(`/console${pathname.startsWith('/') ? pathname : `/${pathname}`}`)
+    ?? catalog.routesByPath.get(`/report${pathname.startsWith('/') ? pathname : `/${pathname}`}`)
 }
 
 function parseCatalogEntry(value: unknown, index: number): CatalogEntry {
@@ -172,5 +161,3 @@ function compareEntries(left: CatalogEntry, right: CatalogEntry): number {
 function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
-
-const REPORT_SCENE_KEY = 'reports'

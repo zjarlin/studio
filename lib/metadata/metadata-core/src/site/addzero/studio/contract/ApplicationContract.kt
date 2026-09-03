@@ -64,6 +64,7 @@ data class StudioApplicationCommand(
     val infrastructure: List<StudioApplicationInfrastructureCommand> = emptyList(),
     val configuration: List<StudioApplicationConfigEntryCommand> = emptyList(),
     val pipeline: StudioApplicationPipelineCommand = StudioApplicationPipelineCommand(),
+    val frontendSourceDirectory: String? = null,
     val status: Int = 1,
 )
 
@@ -77,8 +78,21 @@ data class StudioApplicationView(
     val infrastructure: List<StudioApplicationInfrastructureCommand>,
     val configuration: List<StudioApplicationConfigEntryCommand>,
     val pipeline: StudioApplicationPipelineCommand,
+    val frontendSourceDirectory: String?,
     val status: Int,
     val contributorId: String,
+)
+
+@Serializable
+data class FrontendGenerationCommand(
+    val applicationId: Long,
+    val modelCodes: List<String>,
+)
+
+@Serializable
+data class FrontendGenerationResult(
+    val createdFiles: List<String>,
+    val skippedDirectories: List<String>,
 )
 
 @Serializable

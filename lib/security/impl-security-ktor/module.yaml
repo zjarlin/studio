@@ -6,6 +6,7 @@ apply:
   - //build-config/ktor-routes.module-template.yaml
 
 dependencies:
+  - //studio/lib/cache/platform-cache
   - //studio/lib/core/impl-application-ktor: exported
   - //studio/lib/web/impl-web-ktor
   - //studio/lib/web/web-runtime: exported

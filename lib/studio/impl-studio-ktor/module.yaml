@@ -18,6 +18,7 @@ dependencies:
   - $libs.jimmer.sql
   - $libs.koin.ktor
   - $libs.ktor.server.core
+  - $libs.ktor.server.config.yaml
 
 test-dependencies:
   - //studio/lib/openapi/impl-openapi-ktor

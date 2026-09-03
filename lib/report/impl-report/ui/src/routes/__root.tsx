@@ -1,8 +1,8 @@
 import { createRootRouteWithContext, HeadContent, Scripts } from '@tanstack/react-router'
+import { AppShell } from '@platform/console-ui/app-shell'
 import type { ReactNode } from 'react'
 
-import { CatalogProvider } from '@/catalog/context'
-import { AppShell } from '@/components/composed/app-shell/app-shell'
+import { CatalogProvider, useCatalog } from '@/catalog/context'
 import type { RouterContext } from '@/router'
 
 import '../styles.css'
@@ -12,7 +12,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Report Studio' },
+      { title: 'Console' },
     ],
   }),
   component: RootComponent,
@@ -22,9 +22,13 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 function RootComponent() {
   return (
     <RootDocument>
-      <CatalogProvider><AppShell /></CatalogProvider>
+      <CatalogProvider><ReportShell /></CatalogProvider>
     </RootDocument>
   )
+}
+
+function ReportShell() {
+  return <AppShell basePath="/report" catalog={useCatalog()} />
 }
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {

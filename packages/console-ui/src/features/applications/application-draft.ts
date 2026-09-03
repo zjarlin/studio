@@ -12,6 +12,7 @@ export function applicationViewToCommand(application: Application): StudioApplic
     infrastructure: application.infrastructure,
     configuration: application.configuration,
     pipeline: application.pipeline,
+    frontendSourceDirectory: application.frontendSourceDirectory,
     status: application.status,
   }
 }
@@ -28,6 +29,21 @@ export function createApplicationDraft(): StudioApplicationCommand {
       backend: { url: null, branch: 'main', contextPath: '.' },
       frontend: null,
     },
+    frontendSourceDirectory: null,
     status: 1,
+  }
+}
+
+export function normalizeApplicationCommand(command: StudioApplicationCommand): StudioApplicationCommand {
+  return {
+    ...command,
+    applicationCode: command.applicationCode.trim(),
+    name: command.name.trim(),
+    configuration: (command.configuration ?? []).map((item) => ({
+      ...item,
+      path: item.path.trim(),
+      value: item.value?.trim() ?? '',
+      defaultValue: item.defaultValue?.trim() || null,
+    })),
   }
 }

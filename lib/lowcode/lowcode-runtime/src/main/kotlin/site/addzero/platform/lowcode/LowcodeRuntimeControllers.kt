@@ -44,6 +44,7 @@ import site.addzero.platform.lowcode.generator.LowcodeOperationTransport
 import site.addzero.platform.lowcode.generator.toLowcodeRestContract
 import site.addzero.platform.core.ValidationException
 import site.addzero.platform.core.CallContextProvider
+import site.addzero.platform.web.Controller
 import site.addzero.platform.web.respondRaw
 import site.addzero.platform.persistence.Transaction
 import site.addzero.platform.web.platformObjectMapper
@@ -669,18 +670,18 @@ fun Koin.resolveLowcodeContracts(): List<LowcodeRestContract> {
 internal fun Koin.resolveCompiledLowcodeContracts(): List<LowcodeRestContract> =
     resolveLowcodeContractProviders().flatMap(LowcodeContractProvider::contracts)
 
-/** 合并直接契约提供者与通用 CRUD Controller。 */
+/** 合并直接契约提供者与 Controller 暴露的低代码契约。 */
 fun Koin.resolveLowcodeContractProviders(): List<LowcodeContractProvider> =
     mergeLowcodeContractProviders(
         direct = getAll(),
-        crudControllers = getAll<CrudController<*>>(),
+        controllers = getAll<Controller>().filterIsInstance<LowcodeContractProvider>(),
     )
 
 internal fun mergeLowcodeContractProviders(
     direct: List<LowcodeContractProvider>,
-    crudControllers: List<LowcodeContractProvider>,
+    controllers: List<LowcodeContractProvider>,
 ): List<LowcodeContractProvider> =
-    (direct + crudControllers).distinctBy { provider -> provider::class }
+    (direct + controllers).distinctBy { provider -> provider::class }
 
 internal fun mergeLowcodeContracts(
     compiled: List<LowcodeRestContract>,

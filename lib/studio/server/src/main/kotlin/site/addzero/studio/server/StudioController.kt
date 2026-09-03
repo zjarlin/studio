@@ -1,5 +1,6 @@
 package site.addzero.studio.server
 
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
@@ -8,18 +9,22 @@ import io.ktor.server.application.createRouteScopedPlugin
 import io.ktor.server.application.log
 import io.ktor.server.engine.ConnectorType
 import io.ktor.server.engine.EngineConnectorConfig
-import io.ktor.server.http.content.staticResources
+import io.ktor.server.request.receive
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
+import io.ktor.server.response.header
+import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondResource
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.launch
 import site.addzero.platform.web.Controller
 import site.addzero.studio.contract.CommonResult
+import site.addzero.studio.contract.StudioHostApplicationUpdateCommand
 import site.addzero.studio.server.catalog.CatalogResources
 import site.addzero.studio.server.catalog.JdbcCatalogOverrideReader
 import site.addzero.studio.server.catalog.StudioCatalogProvider
@@ -29,6 +34,7 @@ import site.addzero.studio.runtime.MetadataContributors
 import site.addzero.studio.runtime.StudioAccessPolicy
 import site.addzero.studio.runtime.StudioAccessRequest
 import site.addzero.studio.runtime.StudioConfig
+import site.addzero.studio.runtime.StudioHostApplicationUpdate
 import site.addzero.studio.runtime.StudioPermissionPolicy
 import java.net.URI
 import javax.sql.DataSource
@@ -93,8 +99,7 @@ internal fun EngineConnectorConfig.consoleUrl(rootPath: String = ""): String? {
         else -> return null
     }
     val browserHost = host.takeUnless(WILDCARD_HOSTS::contains) ?: "localhost"
-    val root = rootPath.trim().trim('/')
-    val path = if (root.isEmpty()) CONSOLE_ENTRY_PATH else "/$root$CONSOLE_ENTRY_PATH"
+    val path = consolePath(rootPath)
     return URI(scheme, null, browserHost, port, path, null, null).toString()
 }
 
@@ -118,12 +123,10 @@ class StudioController(
                 policy = accessPolicy
             }
             get {
-                val resource = "studio/index.html"
-                call.respondResource(resource)
+                call.respondRedirect(consolePath(call.application.rootPath))
             }
             get("/") {
-                val resource = "studio/index.html"
-                call.respondResource(resource)
+                call.respondRedirect(consolePath(call.application.rootPath))
             }
             get("/config") {
                 val response = config.toClientConfig()
@@ -140,16 +143,13 @@ class StudioController(
                     controller.install(this)
                 }
             }
-            staticResources("", "studio", index = "index.html")
         }
         route.route("/console") {
             get {
-                val resource = CONSOLE_INDEX_RESOURCE
-                call.respondResource(resource)
+                respondConsoleIndex(call)
             }
             get("/") {
-                val resource = CONSOLE_INDEX_RESOURCE
-                call.respondResource(resource)
+                respondConsoleIndex(call)
             }
             route("/api") {
                 install(StudioAccess) {
@@ -159,6 +159,28 @@ class StudioController(
                     val clientConfig = config.toClientConfig()
                     val response = CommonResult(0, "", clientConfig)
                     call.respond(response)
+                }
+                put("/application-config") {
+                    val applicationConfig = config.hostApplicationConfig
+                    if (applicationConfig == null) {
+                        call.respond(
+                            HttpStatusCode.NotFound,
+                            CommonResult<Nothing>(HttpStatusCode.NotFound.value, "当前宿主不支持应用配置"),
+                        )
+                        return@put
+                    }
+                    val command = call.receive<StudioHostApplicationUpdateCommand>()
+                    try {
+                        val application = applicationConfig.update(
+                            StudioHostApplicationUpdate(command.environment, command.values),
+                        )
+                        call.respond(CommonResult(0, "", application.toView()))
+                    } catch (exception: IllegalArgumentException) {
+                        call.respond(
+                            HttpStatusCode.BadRequest,
+                            CommonResult<Nothing>(HttpStatusCode.BadRequest.value, exception.message ?: "应用配置无效"),
+                        )
+                    }
                 }
                 get("/catalog") {
                     val request = call.toAccessRequest()
@@ -199,8 +221,7 @@ private suspend fun respondConsoleResource(call: ApplicationCall) {
 
     val isStaticResource = relativePath.substringAfterLast('/').contains('.')
     if (!isStaticResource) {
-        val resource = CONSOLE_INDEX_RESOURCE
-        call.respondResource(resource)
+        respondConsoleIndex(call)
         return
     }
 
@@ -210,13 +231,28 @@ private suspend fun respondConsoleResource(call: ApplicationCall) {
         call.respond(HttpStatusCode.NotFound)
         return
     }
+    if (relativePath.startsWith("assets/")) {
+        call.response.header(HttpHeaders.CacheControl, IMMUTABLE_CACHE_CONTROL)
+    }
     call.respondResource(resource)
+}
+
+private suspend fun respondConsoleIndex(call: ApplicationCall) {
+    call.response.header(HttpHeaders.CacheControl, NO_STORE_CACHE_CONTROL)
+    call.respondResource(CONSOLE_INDEX_RESOURCE)
 }
 
 private const val CONSOLE_ENTRY_PATH = "/console/"
 private const val CONSOLE_PATH = "/console"
 private const val CONSOLE_INDEX_RESOURCE = "console/index.html"
+private const val IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
+private const val NO_STORE_CACHE_CONTROL = "no-store"
 private val WILDCARD_HOSTS = setOf("", "0.0.0.0", "::", "0:0:0:0:0:0:0:0")
+
+private fun consolePath(rootPath: String): String {
+    val root = rootPath.trim().trim('/')
+    return if (root.isEmpty()) CONSOLE_ENTRY_PATH else "/$root$CONSOLE_ENTRY_PATH"
+}
 
 private class StudioAccessConfig {
     lateinit var policy: StudioAccessPolicy

@@ -1,12 +1,12 @@
 import { createFileRoute, Navigate } from '@tanstack/react-router'
+import { toSplat } from '@platform/console-ui/app-shell'
 
 import { useCatalog } from '@/catalog/context'
-import { toSplat } from '@/components/composed/app-shell/app-shell'
 
 export const Route = createFileRoute('/')({ component: CatalogRedirect })
 
 function CatalogRedirect() {
-  const firstRoute = useCatalog().routes[0]
+  const firstRoute = useCatalog().routesByScene.get('reports')?.[0]
   if (!firstRoute) return <div className="content-status">当前账号没有可用报表界面</div>
-  return <Navigate params={{ _splat: toSplat(firstRoute.path) }} replace to="/$" />
+  return <Navigate params={{ _splat: toSplat(firstRoute.path, '/report') }} replace to="/$" />
 }

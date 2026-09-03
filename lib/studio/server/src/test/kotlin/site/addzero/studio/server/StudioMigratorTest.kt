@@ -177,6 +177,7 @@ private val CORE_MIGRATIONS = listOf(
     "V10__add_application_pipeline.sql",
     "V11__add_function_languages.sql",
     "V12__cascade_library_feature_resources.sql",
+    "V13__add_frontend_source_directory.sql",
 )
 
 internal class UnconnectedDataSource : DataSource {

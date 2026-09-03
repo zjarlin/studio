@@ -4,6 +4,7 @@ apply:
   - //build-config/koin.module-template.yaml
 
 dependencies:
+  - //studio/lib/cache/platform-cache: exported
   - //studio/lib/core/platform-core: exported
   - //studio/lib/plugin/plugin-core: exported
   - $libs.jimmer.core

@@ -8,6 +8,7 @@ describe('catalog page registry', () => {
   it('discovers lazy pages from their colocated route catalog', () => {
     expect(resolvePage('studio.library')).toBeDefined()
     expect(resolvePage('studio.pipeline')).toBeDefined()
+    expect(resolvePage('studio.frontend-generation')).toBeDefined()
     expect(resolvePage('studio.api-docs')).toBeDefined()
     expect(resolvePage('agent.chat')).toBeDefined()
     expect(resolvePage('agent.settings')).toBeDefined()

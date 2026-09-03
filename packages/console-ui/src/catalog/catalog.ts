@@ -102,9 +102,13 @@ export function createCatalogIndex(source: CatalogEntry[]): CatalogIndex {
   return { entries, scenes, routes, routesByScene, routesByPath, elementsByKey }
 }
 
-export function resolveCatalogRoute(catalog: CatalogIndex, pathname: string): CatalogEntry | undefined {
+export function resolveCatalogRoute(
+  catalog: CatalogIndex,
+  pathname: string,
+  basePath = '/console',
+): CatalogEntry | undefined {
   return catalog.routesByPath.get(pathname)
-    ?? catalog.routesByPath.get(`/console${pathname.startsWith('/') ? pathname : `/${pathname}`}`)
+    ?? catalog.routesByPath.get(`${basePath}${pathname.startsWith('/') ? pathname : `/${pathname}`}`)
 }
 
 function parseCatalogEntry(value: unknown, index: number): CatalogEntry {

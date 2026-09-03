@@ -1,0 +1,136 @@
+package site.addzero.frontend.compiler
+
+import site.addzero.platform.lowcode.generator.LowcodeFieldMeta
+import site.addzero.platform.lowcode.generator.LowcodeQueryOperator
+import site.addzero.platform.lowcode.generator.LowcodeQueryValueType
+
+internal fun FrontendQueryField.renderQueryControl(): String {
+    val field = field
+    val displayLabel = label.escapeHtml()
+    val property = parameterName
+    val control = when {
+        field.dictCode != null -> {
+            val dictionaryFunction = field.dictionaryFunction()
+            """
+            <el-select v-model="queryParams.$property" clearable placeholder="请选择$displayLabel">
+              <el-option v-for="item in $dictionaryFunction(DICT_TYPE.${field.dictionaryConstant()})" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+            """.trimIndent()
+        }
+        condition.operator in setOf(LowcodeQueryOperator.NULL_STATE, LowcodeQueryOperator.ZERO_STATE) -> """
+            <el-select v-model="queryParams.$property" clearable placeholder="请选择$displayLabel">
+              <el-option label="是" :value="1" />
+              <el-option label="否" :value="0" />
+            </el-select>
+        """.trimIndent()
+        field.isTemporal() && condition.valueType != LowcodeQueryValueType.SINGLE -> """
+            <el-date-picker v-model="queryParams.$property" type="datetimerange" value-format="YYYY-MM-DD HH:mm:ss" start-placeholder="开始时间" end-placeholder="结束时间" />
+        """.trimIndent()
+        field.isTemporal() -> """
+            <el-date-picker v-model="queryParams.$property" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="请选择$displayLabel" />
+        """.trimIndent()
+        field.isBoolean() -> """
+            <el-select v-model="queryParams.$property" clearable placeholder="请选择$displayLabel">
+              <el-option label="是" :value="true" />
+              <el-option label="否" :value="false" />
+            </el-select>
+        """.trimIndent()
+        field.isNumber() -> "<el-input-number v-model=\"queryParams.$property\" controls-position=\"right\" />"
+        else -> "<el-input v-model=\"queryParams.$property\" clearable placeholder=\"请输入$displayLabel\" @keyup.enter=\"handleQuery\" />"
+    }
+    val indentedControl = control.prependIndent("  ")
+    return """
+        |<el-form-item label="$displayLabel" prop="$property">
+        |$indentedControl
+        |</el-form-item>
+    """.trimMargin().prependIndent("      ")
+}
+
+internal fun LowcodeFieldMeta.renderColumn(): String = when {
+    dictCode != null -> """
+        |<el-table-column align="center" label="${label.escapeHtml()}" prop="$fieldCode" min-width="120">
+        |  <template #default="scope"><dict-tag :type="DICT_TYPE.${dictionaryConstant()}" :value="scope.row.$fieldCode" /></template>
+        |</el-table-column>
+    """.trimMargin().prependIndent("      ")
+    isTemporal() -> "<el-table-column align=\"center\" :formatter=\"dateFormatter\" label=\"${label.escapeHtml()}\" prop=\"$fieldCode\" width=\"180\" />".prependIndent("      ")
+    else -> "<el-table-column label=\"${label.escapeHtml()}\" prop=\"$fieldCode\" min-width=\"120\" show-overflow-tooltip />".prependIndent("      ")
+}
+
+internal fun LowcodeFieldMeta.renderFormControl(): String {
+    val label = label.escapeHtml()
+    val controlName = formControl.lowercase()
+    val control = when {
+        dictCode != null -> {
+            val dictionaryFunction = dictionaryFunction()
+            """
+            <el-select v-model="formData.$fieldCode" clearable placeholder="请选择$label">
+              <el-option v-for="item in $dictionaryFunction(DICT_TYPE.${dictionaryConstant()})" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+            """.trimIndent()
+        }
+        controlName == "textarea" || fieldCode in setOf("content", "description", "remark") ->
+            "<el-input v-model=\"formData.$fieldCode\" :rows=\"4\" placeholder=\"请输入$label\" type=\"textarea\" />"
+        controlName in setOf("date", "datetime") || isTemporal() ->
+            "<el-date-picker v-model=\"formData.$fieldCode\" class=\"!w-100%\" type=\"datetime\" value-format=\"YYYY-MM-DD HH:mm:ss\" placeholder=\"请选择$label\" />"
+        controlName == "switch" || isBoolean() -> "<el-switch v-model=\"formData.$fieldCode\" />"
+        controlName == "number" || isNumber() -> "<el-input-number v-model=\"formData.$fieldCode\" class=\"!w-100%\" controls-position=\"right\" />"
+        else -> "<el-input v-model=\"formData.$fieldCode\" placeholder=\"请输入$label\" />"
+    }
+    val indentedControl = control.prependIndent("    ")
+    return """
+        |<el-col :span="12">
+        |  <el-form-item label="$label" prop="$fieldCode">
+        |$indentedControl
+        |  </el-form-item>
+        |</el-col>
+    """.trimMargin().prependIndent("      ")
+}
+
+internal fun LowcodeFieldMeta.isTemporal(): Boolean {
+    val type = kotlinType.substringAfterLast('.').removeSuffix("?")
+    return type in setOf("Instant", "LocalDate", "LocalDateTime", "LocalTime", "OffsetDateTime", "ZonedDateTime")
+}
+
+private fun LowcodeFieldMeta.isBoolean(): Boolean = kotlinType.substringAfterLast('.').removeSuffix("?") == "Boolean"
+
+private fun LowcodeFieldMeta.isNumber(): Boolean {
+    val type = kotlinType.substringAfterLast('.').removeSuffix("?")
+    return type in setOf("Byte", "Short", "Int", "Long", "Float", "Double", "BigDecimal", "BigInteger")
+}
+
+internal fun FrontendQueryField.initialValue(): String = when {
+    condition.valueType != LowcodeQueryValueType.SINGLE -> "[]"
+    field.isBoolean() || field.isNumber() || condition.operator in setOf(LowcodeQueryOperator.NULL_STATE, LowcodeQueryOperator.ZERO_STATE) -> "undefined"
+    else -> "''"
+}
+
+internal fun LowcodeFieldMeta.formInitialValue(): String {
+    val value = defaultValue?.trim()?.takeIf(String::isNotEmpty)
+    return when {
+        serialized || kotlinType.startsWith("List<") || kotlinType.startsWith("Set<") || kotlinType.endsWith("Array") -> "[]"
+        isBoolean() -> value?.toBooleanStrictOrNull()?.toString() ?: "false"
+        isNumber() -> value?.takeIf { candidate -> candidate.toDoubleOrNull() != null }
+            ?: if (required) "0" else "undefined"
+        value != null -> "'${value.removeSurrounding("\"").escapeTypescript()}'"
+        else -> "''"
+    }
+}
+
+private fun LowcodeFieldMeta.dictionaryFunction(): String = if (isNumber()) "getIntDictOptions" else "getStrDictOptions"
+
+private fun LowcodeFieldMeta.dictionaryConstant(): String = requireNotNull(dictCode)
+    .replace(Regex("[^A-Za-z0-9]+"), "_")
+    .uppercase()
+
+internal fun LowcodeFieldMeta.validationTrigger(): String = if (dictCode != null || isBoolean()) "change" else "blur"
+
+internal fun dictionaryFunctions(fields: List<LowcodeFieldMeta>): Set<String> = fields
+    .filter { field -> field.dictCode != null }
+    .mapTo(sortedSetOf(), LowcodeFieldMeta::dictionaryFunction)
+
+internal fun String.escapeTypescript(): String = replace("\\", "\\\\").replace("'", "\\'")
+
+private fun String.escapeHtml(): String = replace("&", "&amp;")
+    .replace("\"", "&quot;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")

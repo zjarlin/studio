@@ -2,6 +2,10 @@ package site.addzero.starter.studio
 
 import io.ktor.server.config.ApplicationConfig
 import org.koin.core.annotation.Single
+import site.addzero.studio.runtime.STUDIO_HOST_CONFIG_KEYS
+import site.addzero.studio.runtime.StudioHostApplication
+import site.addzero.studio.runtime.StudioHostConfigEntry
+import site.addzero.studio.runtime.StudioHostEnvironment
 
 interface StudioHostConfigSpi {
     val enabled: Boolean
@@ -9,6 +13,7 @@ interface StudioHostConfigSpi {
     val displayName: String
     val apiBaseUrl: String
     val openApiPath: String
+    val hostApplication: StudioHostApplication
 }
 
 @Single
@@ -22,6 +27,18 @@ class ApplicationConfigStudioHostConfig(
         ?.normalizePath()
         ?: "/"
     override val openApiPath: String = "/v3/api-docs"
+    override val hostApplication: StudioHostApplication = StudioHostApplication(
+        profile = config.value("app.profile.active") ?: "default",
+        identityMode = config.value("app.identity.mode") ?: "EXTERNAL_JWT",
+        environments = listOf(
+            StudioHostEnvironment(
+                id = config.value("app.profile.active") ?: "default",
+                active = true,
+                editable = false,
+                configuration = config.hostConfiguration(),
+            ),
+        ),
+    )
 
     private fun ApplicationConfig.boolean(path: String, defaultValue: Boolean): Boolean {
         val configured = value(path) ?: return defaultValue
@@ -35,5 +52,20 @@ class ApplicationConfigStudioHostConfig(
     private fun String.normalizePath(): String {
         val value = if (startsWith('/')) this else "/$this"
         return value.trimEnd('/').ifEmpty { "/" }
+    }
+}
+
+private fun ApplicationConfig.hostConfiguration(): List<StudioHostConfigEntry> = buildList {
+    STUDIO_HOST_CONFIG_KEYS.forEach { key ->
+        val value = propertyOrNull(key.path)?.getString()?.trim()?.takeIf(String::isNotEmpty)
+        add(
+            StudioHostConfigEntry(
+                path = key.path,
+                value = value.takeUnless { key.sensitive },
+                sensitive = key.sensitive,
+                environmentVariable = key.environmentVariable,
+                configured = value != null,
+            ),
+        )
     }
 }

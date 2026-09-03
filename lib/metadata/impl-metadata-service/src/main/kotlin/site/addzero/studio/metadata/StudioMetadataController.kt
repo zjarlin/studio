@@ -27,6 +27,7 @@ import site.addzero.studio.contract.DictionaryCommand
 import site.addzero.studio.contract.DictionaryListCommand
 import site.addzero.studio.contract.FunctionDefinitionCommand
 import site.addzero.studio.contract.FunctionListCommand
+import site.addzero.studio.contract.FrontendGenerationCommand
 import site.addzero.studio.contract.StudioApplicationCommand
 import site.addzero.studio.contract.DtoCommand
 import site.addzero.studio.contract.LibraryCommand
@@ -50,6 +51,7 @@ class StudioMetadataController(
 
     private val store = MetadataJdbcStore(dataSource, schema, editableContributorId)
     private val previews = MetadataPreviewService(store, targetProfile)
+    private val frontendGeneration = FrontendGenerationService(store)
 
     override fun install(route: Route) {
         route.route("/lowcode") {
@@ -422,6 +424,10 @@ class StudioMetadataController(
                 val files = preview.files.map { file -> MetadataPreviewFile(file.filePath, file.content) }
                 val archiveName = "application-${preview.applicationId}.zip"
                 call.respondMetadataArchive(archiveName, files)
+            }
+            post("/generate-frontend") {
+                val command = call.receive<FrontendGenerationCommand>()
+                call.respondMetadata { frontendGeneration.generate(command) }
             }
         }
     }

@@ -5,9 +5,9 @@
     "parentKey": "studio",
     "kind": "ROUTE",
     "name": "流水线",
-    "description": "配置前端仓库上下文和 TeamCity 构建命令",
+    "description": "配置前端仓库并按约定生成 TeamCity 流水线",
     "icon": "play",
-    "order": 30,
+    "order": 40,
     "permissions": [],
     "enabled": true
   },

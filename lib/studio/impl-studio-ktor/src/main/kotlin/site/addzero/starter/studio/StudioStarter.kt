@@ -51,6 +51,10 @@ class StudioStarter(
             openApiPath = config.openApiPath,
             editableContributorId = contributor.id,
             capabilities = setOf("metadata", "api"),
+            hostApplicationConfig = ApplicationConfigurationFiles.locate(
+                contributorId = contributor.id,
+                fallback = config.hostApplication,
+            ),
             enabled = true,
         )
         val metadataController = StudioMetadataController(

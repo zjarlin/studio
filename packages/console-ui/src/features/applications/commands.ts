@@ -2,18 +2,37 @@ import {
   deleteApplications,
   downloadApplication,
   getApplicationInfrastructureCatalog,
+  getConsoleConfig,
   listApplications,
   previewApplication,
   saveApplication,
+  updateHostApplicationConfig,
   validateApplication,
 } from '@generated/openapi/client'
-import type { ApplicationInfrastructureProviderView, ApplicationPreview, StudioApplicationCommand, StudioApplicationView } from '@generated/openapi/models'
+import type {
+  ApplicationInfrastructureProviderView,
+  ApplicationPreview,
+  StudioApplicationCommand,
+  StudioApplicationView,
+  StudioHostApplicationUpdateCommand,
+  StudioHostApplicationView,
+} from '@generated/openapi/models'
 
 import { requireApiData } from '@/lib/http'
 
 export async function fetchApplications(): Promise<Array<NonNullable<StudioApplicationView>>> {
   const applications = requireApiData(await listApplications(), '应用列表响应缺少 data')
   return applications.filter(isPresent)
+}
+
+export async function fetchCurrentApplication() {
+  return requireApiData(await getConsoleConfig(), '当前应用配置响应缺少 data')
+}
+
+export async function updateCurrentApplication(
+  command: StudioHostApplicationUpdateCommand,
+): Promise<StudioHostApplicationView> {
+  return requireApiData(await updateHostApplicationConfig(command), '应用配置保存响应缺少 data')
 }
 
 export async function persistApplication(command: StudioApplicationCommand): Promise<NonNullable<StudioApplicationView>> {

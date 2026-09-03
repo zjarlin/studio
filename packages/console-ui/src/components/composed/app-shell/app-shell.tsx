@@ -1,15 +1,17 @@
 import { Link, Outlet, useLocation } from '@tanstack/react-router'
 
-import { resolveCatalogRoute } from '@/catalog/catalog'
-import { useCatalog } from '@/catalog/context'
-import type { CatalogEntry } from '@/catalog/types'
+import { resolveCatalogRoute } from '../../../catalog/catalog'
+import type { CatalogEntry, CatalogIndex } from '../../../catalog/types'
 
 import { CatalogIcon } from '../catalog-icon/catalog-icon'
 
-export function AppShell() {
-  const catalog = useCatalog()
+export function AppShell({ basePath = '/console', catalog }: Readonly<{
+  basePath?: string
+  catalog: CatalogIndex
+}>) {
+  const applicationBasePath = normalizeBasePath(basePath)
   const pathname = useLocation({ select: (location) => location.pathname })
-  const activeRoute = resolveCatalogRoute(catalog, pathname)
+  const activeRoute = resolveCatalogRoute(catalog, pathname, applicationBasePath)
   const activeSceneKey = activeRoute?.parentKey ?? catalog.scenes[0]?.routeKey
   const sideRoutes = activeSceneKey ? catalog.routesByScene.get(activeSceneKey) ?? [] : []
 
@@ -24,6 +26,7 @@ export function AppShell() {
           {catalog.scenes.map((scene) => (
             <CatalogLink
               active={scene.routeKey === activeSceneKey}
+              basePath={applicationBasePath}
               className="scene-link"
               entry={scene}
               key={scene.routeKey}
@@ -36,6 +39,7 @@ export function AppShell() {
           {sideRoutes.map((route) => (
             <CatalogLink
               active={route.routeKey === activeRoute?.routeKey}
+              basePath={applicationBasePath}
               className="side-link"
               entry={route}
               key={route.routeKey}
@@ -48,8 +52,9 @@ export function AppShell() {
   )
 }
 
-function CatalogLink({ active, className, entry }: Readonly<{
+function CatalogLink({ active, basePath, className, entry }: Readonly<{
   active: boolean
+  basePath: string
   className: string
   entry: CatalogEntry
 }>) {
@@ -59,7 +64,7 @@ function CatalogLink({ active, className, entry }: Readonly<{
       <span>{entry.name}</span>
     </>
   )
-  if (!isConsolePath(entry.path)) {
+  if (!isApplicationPath(entry.path, basePath)) {
     return (
       <a className={className} href={entry.path ?? '#'} title={entry.description ?? entry.name}>
         {content}
@@ -70,7 +75,7 @@ function CatalogLink({ active, className, entry }: Readonly<{
     <Link
       aria-current={active ? 'page' : undefined}
       className={className}
-      params={{ _splat: toSplat(entry.path) }}
+      params={{ _splat: toSplat(entry.path, basePath) }}
       title={entry.description ?? entry.name}
       to="/$"
     >
@@ -79,10 +84,20 @@ function CatalogLink({ active, className, entry }: Readonly<{
   )
 }
 
-function isConsolePath(path: string | null | undefined): path is string {
-  return Boolean(path?.startsWith('/console/'))
+function isApplicationPath(path: string | null | undefined, basePath: string): path is string {
+  const normalizedBasePath = normalizeBasePath(basePath)
+  return path === normalizedBasePath || Boolean(path?.startsWith(`${normalizedBasePath}/`))
 }
 
-export function toSplat(path: string | null | undefined): string {
-  return (path ?? '').replace(/^\/console\/?/, '').replace(/^\/+/, '')
+export function toSplat(path: string | null | undefined, basePath = '/console'): string {
+  const normalizedPath = (path ?? '').replace(/^\/+/, '')
+  const normalizedBasePath = normalizeBasePath(basePath).replace(/^\/+/, '')
+  if (normalizedPath === normalizedBasePath) return ''
+
+  const prefix = `${normalizedBasePath}/`
+  return normalizedPath.startsWith(prefix) ? normalizedPath.slice(prefix.length) : normalizedPath
+}
+
+function normalizeBasePath(basePath: string): string {
+  return `/${basePath.replace(/^\/+|\/+$/g, '')}`
 }

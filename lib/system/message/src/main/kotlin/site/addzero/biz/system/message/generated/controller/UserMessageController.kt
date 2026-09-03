@@ -20,6 +20,7 @@ import site.addzero.biz.system.message.generated.service.MessageApplicationServi
 import site.addzero.biz.system.message.generated.service.UserMessageService
 import site.addzero.platform.core.AuthorizationException
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 import site.addzero.platform.web.callContext
 import site.addzero.platform.web.queryDateTimeRange
 
@@ -32,7 +33,7 @@ import site.addzero.platform.web.queryDateTimeRange
 class UserMessageController(
     override val service: UserMessageService,
     private val applicationService: MessageApplicationService,
-) : CrudController<UserMessage> {
+) : CrudController<UserMessage>, Controller {
     override val routeKey = "/system/user-message"
 
     override fun Route.installEndpoints() {

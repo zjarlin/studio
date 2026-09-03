@@ -127,7 +127,7 @@ fun Application.configurePlatformWeb(
         }
         status(HttpStatusCode.NotFound) { call, status ->
             val response = CommonResult.error<Unit>(status.value, "请求地址不存在")
-            call.respond(HttpStatusCode.OK, response)
+            call.respond(status, response)
         }
     }
 }

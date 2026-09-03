@@ -4,6 +4,7 @@ import type {
   RouteExcelCommand,
   RouteOrderCommand,
   RouteTreeCommand,
+  RouteTreeTableCommand,
   FunctionDefinitionView,
 } from '@generated/openapi/models'
 
@@ -35,9 +36,10 @@ const OPERATIONS = [
 ] as const
 const AGENT_OPERATIONS = new Set(['GET', 'PAGE', 'SIMPLE_LIST', 'TREE', 'DELETE', 'DELETE_LIST'])
 
-export function RouteEditor({ editable, model, route, onChange, functions, schemaTypes = [] }: Readonly<{
+export function RouteEditor({ editable, model, models, route, onChange, functions, schemaTypes = [] }: Readonly<{
   editable: boolean
   model: ModelCommand
+  models: ModelCommand[]
   route?: RouteCommand
   onChange: (route: Route) => void
   functions?: Array<NonNullable<FunctionDefinitionView>>
@@ -74,11 +76,69 @@ export function RouteEditor({ editable, model, route, onChange, functions, schem
       <Disclosure defaultOpen label="扩展配置">
         <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={modelPropertyNames(model)} onChange={(defaultOrders) => patch({ defaultOrders })} />
         <TreeEditor editable={editable} route={value} onChange={patch} />
+        <TreeTableEditor editable={editable} model={model} models={models} route={value} onChange={patch} />
         <ExcelEditor editable={editable} route={value} onChange={patch} />
         <CustomOperationEditor agentExposure={value.agentExposure?.operations ?? {}} basePath={value.path} editable={editable} functions={functions} onChange={(customOperations, agentExposure) => patch({ customOperations, agentExposure: { operations: agentExposure } })} operations={value.customOperations ?? []} schemaTypes={schemaTypes} />
       </Disclosure>
     </section>
   )
+}
+
+function TreeTableEditor({ editable, model, models, route, onChange }: Readonly<{
+  editable: boolean
+  model: ModelCommand
+  models: ModelCommand[]
+  route: Route
+  onChange: (patch: Partial<Route>) => void
+}>) {
+  const treeTable = route.treeTable
+  const toggleTreeTable = (enabled: boolean) => {
+    onChange({ treeTable: enabled ? createTreeTable(model, models) : null })
+  }
+  return <section className="route-subsection">
+    <header className="resource-section-heading">
+      <strong>左树右表</strong>
+      <CheckboxField ariaLabel="启用左树右表" checked={Boolean(treeTable)} disabled={!editable} label="启用" onChange={toggleTreeTable} />
+    </header>
+    {treeTable && <>
+      <FieldGroup className="metadata-form-grid">
+        <Field data-disabled={!editable}><FieldLabel>树源模型</FieldLabel><SelectField ariaLabel="左树来源模型" disabled={!editable} onChange={(treeModelCode) => onChange({ treeTable: { ...treeTable, treeModelCode } })} options={models.filter((candidate) => candidate.routeConfig).map((candidate) => ({ value: candidate.modelCode, label: candidate.name }))} value={treeTable.treeModelCode} /></Field>
+        <Field data-disabled={!editable}><FieldLabel>默认列表筛选字段</FieldLabel><Input aria-label="左树默认列表筛选字段" disabled={!editable} onChange={(event) => onChange({ treeTable: { ...treeTable, queryParameter: event.target.value } })} value={treeTable.queryParameter} /></Field>
+        <Field data-disabled={!editable}><FieldLabel>节点 Key 字段</FieldLabel><Input aria-label="左树节点 Key 字段" disabled={!editable} onChange={(event) => onChange({ treeTable: { ...treeTable, nodeKeyProperty: event.target.value } })} value={treeTable.nodeKeyProperty ?? 'id'} /></Field>
+        <Field data-disabled={!editable}><FieldLabel>筛选值字段</FieldLabel><Input aria-label="左树筛选值字段" disabled={!editable} onChange={(event) => onChange({ treeTable: { ...treeTable, queryValueProperty: event.target.value } })} value={treeTable.queryValueProperty ?? 'id'} /></Field>
+        <Field data-disabled={!editable}><FieldLabel>节点类型字段</FieldLabel><Input aria-label="左树节点类型字段" disabled={!editable} onChange={(event) => onChange({ treeTable: { ...treeTable, nodeTypeProperty: event.target.value || null } })} value={treeTable.nodeTypeProperty ?? ''} /></Field>
+        <CheckboxField checked={treeTable.draggable ?? true} disabled={!editable} label="支持拖拽" onChange={(draggable) => onChange({ treeTable: { ...treeTable, draggable } })} />
+      </FieldGroup>
+      <TreeTableNodeMappings editable={editable} onChange={(queryParameterByNodeType) => onChange({ treeTable: { ...treeTable, queryParameterByNodeType } })} value={treeTable.queryParameterByNodeType ?? {}} />
+    </>}
+  </section>
+}
+
+function TreeTableNodeMappings({ editable, onChange, value }: Readonly<{
+  editable: boolean
+  onChange: (value: Record<string, string>) => void
+  value: Record<string, string>
+}>) {
+  const entries = Object.entries(value).sort(([left], [right]) => left.localeCompare(right))
+  const replaceEntry = (oldType: string, nodeType: string, queryParameter: string) => {
+    const next = { ...value }
+    delete next[oldType]
+    next[nodeType] = queryParameter
+    onChange(next)
+  }
+  const addEntry = () => {
+    let index = entries.length + 1
+    while (`nodeType${index}` in value) index += 1
+    onChange({ ...value, [`nodeType${index}`]: 'parentId' })
+  }
+  return <section className="route-subsection">
+    <header className="resource-section-heading"><strong>节点类型筛选映射</strong>{editable && <CatalogIconAction elementKey="studio.library.model.route.tree-table.mapping.create" onClick={addEntry} />}</header>
+    <DataTable ariaLabel="节点类型筛选映射" columns={[
+      { key: 'nodeType', header: '节点类型', cell: (_, row) => <Input aria-label="左树映射节点类型" disabled={!editable} onChange={(event) => replaceEntry(row.nodeType, event.target.value, row.queryParameter)} value={row.nodeType} /> },
+      { key: 'queryParameter', header: '列表筛选字段', cell: (_, row) => <Input aria-label="左树映射列表筛选字段" disabled={!editable} onChange={(event) => replaceEntry(row.nodeType, row.nodeType, event.target.value)} value={row.queryParameter} /> },
+      { key: 'id', header: '操作', cell: (_, row) => editable ? <CatalogIconAction elementKey="studio.library.model.route.tree-table.mapping.delete" onClick={() => onChange(Object.fromEntries(entries.filter(([nodeType]) => nodeType !== row.nodeType)))} variant="destructive" /> : null },
+    ]} data={entries.map(([nodeType, queryParameter]) => ({ id: nodeType, nodeType, queryParameter }))} emptyText="未配置时所有节点使用默认筛选字段" getRowId={(row) => row.id} />
+  </section>
 }
 
 function DefaultOrders({ editable, orders, properties, onChange }: Readonly<{ editable: boolean; orders: RouteOrderCommand[]; properties: string[]; onChange: (orders: RouteOrderCommand[]) => void }>) {
@@ -133,9 +193,13 @@ function ExcelEditor({ editable, route, onChange }: Readonly<{ editable: boolean
 
 function createRoute(model: ModelCommand): Route {
   const packageName = model.packageName ?? 'com.example.application'
-  return { packageName, qualifiedName: modelEntityQualifiedName({ ...model, packageName }), className: model.className, modelCode: model.modelCode, description: null, path: modelRoutePath(model.modelCode), aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
+  return { packageName, qualifiedName: modelEntityQualifiedName({ ...model, packageName }), className: model.className, modelCode: model.modelCode, description: null, path: modelRoutePath(model.modelCode), aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, treeTable: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
 }
 
 function createTree(): NonNullable<RouteTreeCommand> { return { parentIdProperty: 'parentId', childrenProperty: 'children', keywordProperty: 'name', sortProperty: null } }
+function createTreeTable(model: ModelCommand, models: ModelCommand[]): NonNullable<RouteTreeTableCommand> {
+  const source = models.find((candidate) => candidate.modelCode !== model.modelCode && candidate.routeConfig) ?? model
+  return { treeModelCode: source.modelCode, queryParameter: 'parentId', nodeKeyProperty: 'id', queryValueProperty: 'id', nodeTypeProperty: null, queryParameterByNodeType: {}, draggable: true }
+}
 function createExcel(): NonNullable<RouteExcelCommand> { return { importEnabled: true, exportEnabled: true, customImport: false, customExport: false, fileName: '数据.xls', templateFileName: '导入模板.xls', sheetName: '数据', templateSheetName: '数据', importColumns: [], exportColumns: [] } }
 function splitLines(value: string): string[] { return value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean) }

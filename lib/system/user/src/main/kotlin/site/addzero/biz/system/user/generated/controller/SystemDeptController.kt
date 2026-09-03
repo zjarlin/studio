@@ -16,6 +16,7 @@ import site.addzero.biz.system.user.generated.entity.SystemDept
 import site.addzero.biz.system.user.generated.service.DepartmentService
 import site.addzero.biz.system.user.generated.service.SystemDeptService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * SystemDept CRUD Controller。
@@ -26,7 +27,7 @@ import site.addzero.platform.lowcode.CrudController
 class SystemDeptController(
     override val service: SystemDeptService,
     private val departmentService: DepartmentService,
-) : CrudController<SystemDept> {
+) : CrudController<SystemDept>, Controller {
     override val routeKey = "/system/dept"
 
     override fun Route.installEndpoints() {

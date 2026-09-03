@@ -1,13 +1,8 @@
 package site.addzero.platform.crud
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.babyfish.jimmer.sql.kt.KSqlClient
-import org.babyfish.jimmer.sql.kt.ast.expression.*
 import site.addzero.platform.persistence.model.BaseNode
 import site.addzero.platform.persistence.model.BaseNodeRelation
-import kotlin.reflect.KClass
 
 /** 通用关系图查询。 */
 data class GraphQuery(
@@ -33,60 +28,11 @@ data class GraphTreeNode<N : BaseNode>(
     val children: List<GraphTreeNode<N>> = emptyList(),
 )
 
-/** 为关系图 Controller 提供通用查询。 */
+/** 为关系图 Controller 提供通用查询与移动。 */
 interface GraphOperations<N : BaseNode> {
     suspend fun findGraph(query: GraphQuery): Graph<N>
-}
 
-/** 从通用节点表和关系表读取图。 */
-class JimmerGraphOperations<N : BaseNode>(
-    private val entityClass: KClass<N>,
-    private val sqlClient: KSqlClient,
-) : GraphOperations<N> {
-    override suspend fun findGraph(query: GraphQuery): Graph<N> = withContext(Dispatchers.IO) {
-        val nodes = queryNodes(query.namespace)
-        val nodeIds = nodes.mapTo(linkedSetOf(), BaseNode::id)
-        val availableRelations = queryRelations(nodeIds, query)
-        val resolvedVersion = query.graphVersion
-            ?: availableRelations.maxOfOrNull(BaseNodeRelation::graphVersion)
-            ?: DEFAULT_GRAPH_VERSION
-        val relations = availableRelations.filter { relation -> relation.graphVersion == resolvedVersion }
-        Graph(
-            namespace = query.namespace,
-            graphId = query.graphId,
-            graphVersion = resolvedVersion,
-            nodes = nodes,
-            relations = relations,
-        )
-    }
-
-    private fun queryNodes(namespace: String?): List<N> = sqlClient.createQuery(entityClass) {
-        namespace?.let { value -> where(table.get<String>("namespace") eq value) }
-        orderBy(table.get<Long>("id").asc())
-        select(table)
-    }.execute()
-
-    private fun queryRelations(
-        nodeIds: Set<Long>,
-        query: GraphQuery,
-    ): List<BaseNodeRelation> {
-        if (nodeIds.isEmpty()) {
-            return emptyList()
-        }
-        return sqlClient.createQuery(BaseNodeRelation::class) {
-            where(table.get<Long>("fromNodeId") valueIn nodeIds)
-            where(table.get<Long>("toNodeId") valueIn nodeIds)
-            if (query.graphId == null) {
-                where(table.get<Long>("graphId").isNull())
-            } else {
-                where(table.get<Long>("graphId") eq query.graphId)
-            }
-            query.graphVersion?.let { value -> where(table.get<Int>("graphVersion") eq value) }
-            query.relation?.let { value -> where(table.get<String>("relation") eq value) }
-            orderBy(table.get<Int>("graphVersion").desc(), table.get<Long>("id").asc())
-            select(table)
-        }.execute()
-    }
+    suspend fun move(command: CrudTreeMoveCommand): Boolean
 }
 
 /** 将图投影为树；类型流为空时保留全部边。 */
@@ -187,5 +133,3 @@ private fun <N : BaseNode> GraphTreeNode<N>.collectNodeIds(target: MutableSet<Lo
     target += node.id
     children.forEach { child -> child.collectNodeIds(target) }
 }
-
-private const val DEFAULT_GRAPH_VERSION = 1

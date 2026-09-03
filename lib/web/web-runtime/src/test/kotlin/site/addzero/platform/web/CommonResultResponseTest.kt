@@ -127,6 +127,25 @@ class CommonResultResponseTest {
     }
 
     @Test
+    fun `not found response preserves HTTP status and error code`() = testApplication {
+        application {
+            configurePlatformWeb()
+            routing {
+                get("/missing") {
+                    call.respond(HttpStatusCode.NotFound)
+                }
+            }
+        }
+
+        val response = client.get("/missing")
+        val json = jacksonObjectMapper().readTree(response.body<String>())
+
+        assertEquals(HttpStatusCode.NotFound, response.status)
+        assertEquals(HttpStatusCode.NotFound.value, json["code"].asInt())
+        assertEquals("请求地址不存在", json["msg"].asString())
+    }
+
+    @Test
     fun `does not wrap result transformed by another response plugin`() = testApplication {
         application {
             install(ReplaceResultBody)

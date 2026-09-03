@@ -36,6 +36,9 @@ object LowcodeFeatureControllerSourceGenerator {
             if (!primaryController.containsMatchIn(classHeader)) {
                 add("缺少 ${expected.primaryControllerType}<${expected.entityName}>")
             }
+            if (!DIRECT_CONTROLLER_TYPE.containsMatchIn(classHeader)) {
+                add("缺少 Controller 直接绑定")
+            }
             val routeKey = Regex(
                 """\boverride\s+val\s+routeKey(?:\s*:\s*String)?\s*=\s*${Regex.escape(expected.routeKeyLiteral)}""",
             )
@@ -83,12 +86,15 @@ object LowcodeFeatureControllerSourceGenerator {
             if (hasExcelCapability) {
                 add("ExcelController<${route.className}>")
             }
+            // KCP exports direct supertypes only; keep the common collection type explicit.
+            add("Controller")
         }
         val imports = sortedSetOf(
             "org.koin.core.annotation.Single",
             route.qualifiedName,
             serviceQualifiedName,
             "${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.$primaryControllerType",
+            "site.addzero.platform.web.Controller",
         )
         if (hasExcelCapability) {
             imports += "${generationTargetSymbol(GenerationTargetSymbols.LOWCODE_RUNTIME_PACKAGE)}.ExcelController"
@@ -199,6 +205,7 @@ private val EXPECTED_CONTROLLER_DECLARATION = Regex(
 private val EXPECTED_ROUTE_KEY = Regex(
     """override\s+val\s+routeKey\s*=\s*(\"(?:\\.|[^\"\\])*\")""",
 )
+private val DIRECT_CONTROLLER_TYPE = Regex("""(?:[:,])\s*Controller\s*(?:,|\{)""")
 private val KOTLIN_COMMENT_PATTERN = Regex("""(?s)/\*.*?\*/|//[^\r\n]*""")
 private const val EDITABLE_CONTROLLER_HEADER_LINE_LIMIT = 10
 

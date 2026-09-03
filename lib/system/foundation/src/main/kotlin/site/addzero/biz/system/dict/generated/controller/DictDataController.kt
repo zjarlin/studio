@@ -13,6 +13,7 @@ import site.addzero.biz.system.dict.generated.entity.DictData
 import site.addzero.biz.system.dict.generated.service.DictDataService
 import site.addzero.biz.system.generated.dto.DictDataPageQuery
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * DictData CRUD Controller。
@@ -23,7 +24,7 @@ import site.addzero.platform.lowcode.CrudController
 class DictDataController(
     override val service: DictDataService,
     private val queries: SystemFoundationQueries,
-) : CrudController<DictData> {
+) : CrudController<DictData>, Controller {
     override val routeKey = "/system/dict-data"
 
     override fun Route.installEndpoints() {

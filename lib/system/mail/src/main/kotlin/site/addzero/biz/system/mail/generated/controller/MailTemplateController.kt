@@ -14,6 +14,7 @@ import site.addzero.biz.system.mail.generated.entity.MailTemplate
 import site.addzero.biz.system.mail.generated.service.MailApplicationService
 import site.addzero.biz.system.mail.generated.service.MailTemplateService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * MailTemplate CRUD Controller。
@@ -24,7 +25,7 @@ import site.addzero.platform.lowcode.CrudController
 class MailTemplateController(
     override val service: MailTemplateService,
     private val applicationService: MailApplicationService,
-) : CrudController<MailTemplate> {
+) : CrudController<MailTemplate>, Controller {
     override val routeKey = "/system/mail-template"
 
     override fun Route.installEndpoints() {

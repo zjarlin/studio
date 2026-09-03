@@ -271,6 +271,12 @@ class CrudExcelOperationsTest {
                     else -> error("不支持的必填标题富文本类型")
                 }
                 assertEquals(IndexedColors.RED.index, requiredStarColor)
+                val requiredTitleColor = when (val richText = header.richStringCellValue) {
+                    is HSSFRichTextString -> workbook.getFontAt(richText.getFontAtIndex(1).toInt()).color
+                    is XSSFRichTextString -> richText.getFontAtIndex(1).color
+                    else -> error("不支持的必填标题富文本类型")
+                }
+                assertEquals(IndexedColors.WHITE.index, requiredTitleColor)
                 assertEquals(IndexedColors.LIGHT_YELLOW.index, sheet.getRow(1).getCell(0).cellStyle.fillForegroundColor)
                 assertEquals(IndexedColors.WHITE.index, sheet.getRow(1).getCell(1).cellStyle.fillForegroundColor)
                 assertEquals(IndexedColors.LIGHT_GREEN.index, sheet.getRow(1).getCell(2).cellStyle.fillForegroundColor)

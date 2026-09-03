@@ -9,7 +9,6 @@ import {
 
 import { CatalogAction } from '@/components/composed/catalog-action/catalog-action'
 import { ConfirmDialog } from '@/components/composed/confirm-dialog/confirm-dialog'
-import { DataTable, type DataColumn } from '@/components/composed/data-table/data-table'
 import { PageHeader } from '@/components/composed/page-header/page-header'
 import { QueryState } from '@/components/composed/query-state/query-state'
 import { CheckboxField } from '@/components/composed/checkbox-field/checkbox-field'
@@ -48,18 +47,6 @@ import {
 
 type Library = NonNullable<LibraryView>
 
-const columns: DataColumn<Library>[] = [
-  { key: 'displayName', header: 'Library' },
-  { key: 'code', header: '代码' },
-  { key: 'version', header: '版本', width: '72px' },
-  {
-    key: 'status',
-    header: '状态',
-    width: '84px',
-    cell: (value) => <span className={`status-dot ${value === 1 ? 'is-active' : ''}`}>{value === 1 ? '已启用' : '已停用'}</span>,
-  },
-]
-
 export default function LibraryPage({ route }: ConsolePageProps) {
   const queryClient = useQueryClient()
   const libraries = useQuery({ queryKey: ['libraries'], queryFn: fetchLibraries })
@@ -90,6 +77,10 @@ export default function LibraryPage({ route }: ConsolePageProps) {
         actions={(
           <>
             <CatalogAction elementKey="studio.library.refresh" onClick={() => libraries.refetch()} />
+            {selected && <CatalogAction disabled={!editable} elementKey="studio.library.edit" onClick={() => setEditing(selected)} />}
+            {selected && <ConfirmDialog description={`此操作会删除 Library「${selected.displayName}」及其元数据。`} onConfirm={() => {
+              void removeLibrary(selected.id).then(() => queryClient.invalidateQueries({ queryKey: ['libraries'] }))
+            }} title="删除 Library"><CatalogAction disabled={!editable} elementKey="studio.library.delete" variant="destructive" /></ConfirmDialog>}
             <CatalogAction elementKey="studio.library.create" onClick={() => setCreating(true)} variant="primary" />
           </>
         )}
@@ -106,33 +97,19 @@ export default function LibraryPage({ route }: ConsolePageProps) {
         />
         <span>{visibleLibraries.length} 项</span>
       </div>
-      <div className="workspace-grid">
-        <section className="workspace-main" aria-label="Library 目录">
-          <QueryState error={libraries.error} pending={libraries.isPending}>
-            <DataTable
-              columns={columns}
-              data={visibleLibraries}
-              emptyText="没有匹配的 Library"
-              getRowId={(library) => String(library.id)}
-              onRowClick={(library) => setSelectedId(String(library.id))}
-              selectedRowId={selected ? String(selected.id) : undefined}
-            />
-          </QueryState>
-        </section>
-        <aside className="inspector" aria-label="Library 摘要">
-          {selected ? <LibraryInspector editable={editable} library={selected} onDelete={() => {
-            void removeLibrary(selected.id).then(() => queryClient.invalidateQueries({ queryKey: ['libraries'] }))
-          }} onEdit={() => setEditing(selected)} /> : <div className="empty-state">选择 Library 查看摘要</div>}
-        </aside>
-      </div>
-      {selected && (
-        <FeatureWorkspace
+      <QueryState error={libraries.error} pending={libraries.isPending}>
+        {selected ? <FeatureWorkspace
           activation={activation?.libraryId === selected.id ? activation : undefined}
           editable={editable}
           key={selected.id}
+          libraries={visibleLibraries}
           library={selected}
-        />
-      )}
+          onLibrarySelect={(libraryId) => {
+            setActivation(undefined)
+            setSelectedId(String(libraryId))
+          }}
+        /> : <div className="empty-state">没有匹配的 Library</div>}
+      </QueryState>
       {creating && (
         <CreateLibraryDialog
           contributorId={config.data?.editableContributorId ?? ''}
@@ -147,25 +124,6 @@ export default function LibraryPage({ route }: ConsolePageProps) {
         onSaved={() => queryClient.invalidateQueries({ queryKey: ['libraries'] })}
       />}
     </div>
-  )
-}
-
-function LibraryInspector({ editable, library, onDelete, onEdit }: Readonly<{ editable: boolean; library: Library; onDelete: () => void; onEdit: () => void }>) {
-  return (
-    <>
-      <div className="inspector-heading">
-        <span className="eyebrow">Library</span>
-        <div className="inspector-title-row"><h2>{library.displayName}</h2><div className="inspector-actions"><CatalogAction disabled={!editable} elementKey="studio.library.edit" onClick={onEdit} /><ConfirmDialog description={`此操作会删除 Library「${library.displayName}」及其元数据。`} onConfirm={onDelete} title="删除 Library"><CatalogAction disabled={!editable} elementKey="studio.library.delete" variant="destructive" /></ConfirmDialog></div></div>
-        <p>{library.spec.description || '未填写说明'}</p>
-      </div>
-      <dl className="definition-list">
-        <div><dt>代码</dt><dd>{library.code}</dd></div>
-        <div><dt>类型</dt><dd>{library.spec.kind}</dd></div>
-        <div><dt>贡献者</dt><dd>{library.spec.contributorId}</dd></div>
-        <div><dt>包前缀</dt><dd>{library.spec.packagePrefix}</dd></div>
-        <div><dt>扫描包</dt><dd>{library.spec.scanPackage}</dd></div>
-      </dl>
-    </>
   )
 }
 

@@ -9,6 +9,7 @@ import java.sql.ResultSet
 private val MODEL_CODE = Regex("[a-z][A-Za-z0-9]*")
 private val CLASS_NAME = Regex("[A-Z][A-Za-z0-9_]*")
 private val TABLE_NAME = Regex("[a-z][a-z0-9_]*")
+private val FRONTEND_PROPERTY_NAME = Regex("[A-Za-z_$][A-Za-z0-9_$]*")
 private val MODEL_TYPES = setOf("ENTITY", "MAPPED_SUPERCLASS", "EMBEDDABLE")
 
 internal fun MetadataSession.modelPage(request: JsonNode): ObjectNode {
@@ -102,6 +103,13 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
                     errors += "routeConfig.customOperations[$index] 引用了不存在的函数: $functionCode"
                 }
             }
+            route.get("treeTable")?.takeUnless(JsonNode::isNull)?.let { treeTable ->
+                if (treeTable.isObject) {
+                    validateTreeTable(modelCode, treeTable, errors)
+                } else {
+                    errors += "routeConfig.treeTable 必须是 JSON 对象"
+                }
+            }
         }
     }
     val id = command.optionalLong("id")
@@ -115,6 +123,41 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
         errors += "tableName 已存在: $tableName"
     }
     return MetadataValidationResult(errors.isEmpty(), errors.distinct())
+}
+
+private fun MetadataSession.validateTreeTable(
+    modelCode: String?,
+    treeTable: JsonNode,
+    errors: MutableList<String>,
+) {
+    val treeModelCode = treeTable.optionalText("treeModelCode")
+    if (treeModelCode == null || !MODEL_CODE.matches(treeModelCode)) {
+        errors += "routeConfig.treeTable.treeModelCode 必须使用小驼峰标识"
+    } else if (treeModelCode != modelCode && !hasOtherModel(null, "model_code", treeModelCode)) {
+        errors += "routeConfig.treeTable.treeModelCode 引用了不存在的模型: $treeModelCode"
+    }
+    val properties = buildList {
+        add("queryParameter" to treeTable.optionalText("queryParameter"))
+        add("nodeKeyProperty" to (treeTable.optionalText("nodeKeyProperty") ?: "id"))
+        add("queryValueProperty" to (treeTable.optionalText("queryValueProperty") ?: "id"))
+        treeTable.optionalText("nodeTypeProperty")?.let { property -> add("nodeTypeProperty" to property) }
+        treeTable.get("queryParameterByNodeType")
+            ?.takeUnless(JsonNode::isNull)
+            ?.let { mapping ->
+                if (mapping.isObject) {
+                    mapping.properties().forEach { entry ->
+                        add("queryParameterByNodeType.${entry.key}" to entry.value.asString())
+                    }
+                } else {
+                    errors += "routeConfig.treeTable.queryParameterByNodeType 必须是 JSON 对象"
+                }
+            }
+    }
+    properties.forEach { (name, value) ->
+        if (value == null || !FRONTEND_PROPERTY_NAME.matches(value)) {
+            errors += "routeConfig.treeTable.$name 不是合法前端属性名"
+        }
+    }
 }
 
 internal fun MetadataSession.saveModel(command: JsonNode): Any {

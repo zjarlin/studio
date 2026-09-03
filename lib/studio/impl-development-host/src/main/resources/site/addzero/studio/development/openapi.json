@@ -84,6 +84,52 @@
         }
       }
     },
+    "/console/api/application-config": {
+      "put": {
+        "operationId": "updateHostApplicationConfig",
+        "tags": [
+          "Console"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioHostApplicationUpdateCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StudioHostApplicationView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/console/api/catalog": {
       "get": {
         "operationId": "getConsoleCatalog",
@@ -4762,6 +4808,52 @@
           }
         }
       }
+    },
+    "/studio/api/lowcode/application/generate-frontend": {
+      "post": {
+        "operationId": "generateFrontendSources",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrontendGenerationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FrontendGenerationResult"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4787,6 +4879,88 @@
           },
           "imagePath": {
             "type": "string"
+          }
+        }
+      },
+      "StudioHostConfigEntryView": {
+        "type": "object",
+        "title": "StudioHostConfigEntryView",
+        "required": [
+          "path",
+          "environmentVariable",
+          "configured"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "environmentVariable": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StudioHostEnvironmentView": {
+        "type": "object",
+        "title": "StudioHostEnvironmentView",
+        "required": [
+          "id",
+          "active",
+          "editable",
+          "configuration"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "configuration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioHostConfigEntryView"
+            }
+          }
+        }
+      },
+      "StudioHostApplicationView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "StudioHostApplicationView",
+        "required": [
+          "profile",
+          "identityMode",
+          "environments"
+        ],
+        "properties": {
+          "profile": {
+            "type": "string"
+          },
+          "identityMode": {
+            "type": "string"
+          },
+          "environments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioHostEnvironmentView"
+            }
           }
         }
       },
@@ -4823,6 +4997,28 @@
           "capabilities": {
             "type": "array",
             "items": {
+              "type": "string"
+            }
+          },
+          "hostApplication": {
+            "$ref": "#/components/schemas/StudioHostApplicationView"
+          }
+        }
+      },
+      "StudioHostApplicationUpdateCommand": {
+        "type": "object",
+        "title": "StudioHostApplicationUpdateCommand",
+        "required": [
+          "environment",
+          "values"
+        ],
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
               "type": "string"
             }
           }
@@ -7450,6 +7646,46 @@
           }
         }
       },
+      "RouteTreeTableCommand": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "RouteTreeTableCommand",
+        "required": [
+          "treeModelCode",
+          "queryParameter"
+        ],
+        "properties": {
+          "treeModelCode": {
+            "type": "string"
+          },
+          "queryParameter": {
+            "type": "string"
+          },
+          "nodeKeyProperty": {
+            "type": "string"
+          },
+          "queryValueProperty": {
+            "type": "string"
+          },
+          "nodeTypeProperty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queryParameterByNodeType": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "draggable": {
+            "type": "boolean"
+          }
+        }
+      },
       "RoutePropertyCommand": {
         "type": "object",
         "title": "RoutePropertyCommand",
@@ -7961,6 +8197,9 @@
           },
           "tree": {
             "$ref": "#/components/schemas/RouteTreeCommand"
+          },
+          "treeTable": {
+            "$ref": "#/components/schemas/RouteTreeTableCommand"
           },
           "excel": {
             "$ref": "#/components/schemas/RouteExcelCommand"
@@ -9726,6 +9965,12 @@
           "pipeline": {
             "$ref": "#/components/schemas/StudioApplicationPipelineCommand"
           },
+          "frontendSourceDirectory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "type": "integer"
           },
@@ -9816,6 +10061,12 @@
           "pipeline": {
             "$ref": "#/components/schemas/StudioApplicationPipelineCommand"
           },
+          "frontendSourceDirectory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "type": "integer"
           }
@@ -9838,6 +10089,50 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PreviewFile"
+            }
+          }
+        }
+      },
+      "FrontendGenerationCommand": {
+        "type": "object",
+        "title": "FrontendGenerationCommand",
+        "required": [
+          "applicationId",
+          "modelCodes"
+        ],
+        "properties": {
+          "applicationId": {
+            "type": "integer"
+          },
+          "modelCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FrontendGenerationResult": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "FrontendGenerationResult",
+        "required": [
+          "createdFiles",
+          "skippedDirectories"
+        ],
+        "properties": {
+          "createdFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skippedDirectories": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }

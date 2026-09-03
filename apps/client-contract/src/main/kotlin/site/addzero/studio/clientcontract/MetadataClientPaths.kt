@@ -21,6 +21,8 @@ import site.addzero.studio.contract.DictionaryView
 import site.addzero.studio.contract.FunctionDefinitionCommand
 import site.addzero.studio.contract.FunctionDefinitionView
 import site.addzero.studio.contract.FunctionListCommand
+import site.addzero.studio.contract.FrontendGenerationCommand
+import site.addzero.studio.contract.FrontendGenerationResult
 import site.addzero.studio.contract.StudioApplicationCommand
 import site.addzero.studio.contract.StudioApplicationView
 import site.addzero.studio.contract.ApplicationPreview
@@ -456,6 +458,12 @@ internal fun metadataClientPaths(): Map<String, ReferenceOr<PathItem>> = linkedM
         get = operation("downloadApplication", "Application") {
             longQueryParameter("id", required = true)
             binaryResponse()
+        },
+    ),
+    "/studio/api/lowcode/application/generate-frontend" to pathItem(
+        post = operation("generateFrontendSources", "Application") {
+            jsonBody<FrontendGenerationCommand>()
+            jsonResponse<CommonResult<FrontendGenerationResult>>()
         },
     ),
 )

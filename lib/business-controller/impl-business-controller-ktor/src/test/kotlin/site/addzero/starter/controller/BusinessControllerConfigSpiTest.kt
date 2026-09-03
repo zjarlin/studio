@@ -14,8 +14,9 @@ import org.junit.jupiter.api.Test
 import org.koin.dsl.module
 import org.koin.ktor.plugin.Koin
 import site.addzero.platform.persistence.DatabaseConfig
-import site.addzero.platform.lowcode.CrudController
-import site.addzero.platform.lowcode.ServiceImpl
+import site.addzero.platform.lowcode.GraphController
+import site.addzero.platform.lowcode.LowcodeRestContract
+import site.addzero.platform.persistence.model.BaseNode
 import site.addzero.platform.web.Controller
 import site.addzero.platform.web.DevelopmentController
 import site.addzero.platform.web.configurePlatformWeb
@@ -25,18 +26,6 @@ import site.addzero.starter.web.ApiRoutePrefix
 import site.addzero.starter.web.ApiRoutingConfigSpi
 
 class BusinessControllerConfigSpiTest {
-    @Test
-    fun `CRUD Controller 通过通用类型统一参与路由装配`() {
-        assertEquals(
-            listOf(DictionaryController, ExampleCrudController),
-            mergeResolvedControllers(
-                controllers = listOf(DictionaryController),
-                crudControllers = listOf(ExampleCrudController),
-                developmentControllers = emptyList(),
-            ),
-        )
-    }
-
     @Test
     fun `业务 Controller 统一安装到配置的 API 前缀`() = testApplication {
         application {
@@ -64,6 +53,30 @@ class BusinessControllerConfigSpiTest {
         assertEquals(0, prefixed["code"].asInt())
         assertEquals(1, prefixed["data"].size())
         assertEquals(404, unprefixed["code"].asInt())
+    }
+
+    @Test
+    fun `Graph Controller 绑定通用类型后参与路由装配`() = testApplication {
+        application {
+            install(Koin) {
+                modules(
+                    module {
+                        single<Controller> { ExampleGraphController }
+                    },
+                )
+            }
+            configurePlatformWeb()
+            BusinessControllerStarter(
+                config = StubBusinessControllerConfigSpi(),
+                apiRoutingConfig = StubApiRoutingConfigSpi,
+            ).install(this)
+        }
+
+        val response = jacksonObjectMapper().readTree(
+            client.get("/admin-api/example-graph/ping").body<String>(),
+        )
+
+        assertEquals("ok", response["data"].asString())
     }
 
     @Test
@@ -108,7 +121,7 @@ class BusinessControllerConfigSpiTest {
     fun `生产环境使用受保护的工作台路由形态`() = testApplication {
         application {
             install(Koin) {
-                modules(module { single<DevelopmentController> { StudioController } })
+                modules(module { single<Controller> { StudioController } })
             }
             configurePlatformWeb()
             BusinessControllerStarter(
@@ -126,7 +139,7 @@ class BusinessControllerConfigSpiTest {
     fun `开发环境使用免认证工作台路由形态`() = testApplication {
         application {
             install(Koin) {
-                modules(module { single<DevelopmentController> { StudioController } })
+                modules(module { single<Controller> { StudioController } })
             }
             configurePlatformWeb()
             BusinessControllerStarter(
@@ -183,16 +196,23 @@ private object StudioController : DevelopmentController {
     }
 }
 
-private data class ExampleEntity(
-    val id: Long,
-)
+private object ExampleGraphController : GraphController<BaseNode> {
+    override val contract = LowcodeRestContract(
+        modelName = "示例图",
+        schemaName = "example_graph",
+        path = "/example-graph",
+        enabledOperations = emptySet(),
+        properties = emptyList(),
+    )
+    override val routeKey = "/example-graph"
 
-private object ExampleCrudController : CrudController<ExampleEntity> {
-    override val service = ExampleEntityService()
-    override val routeKey: String = "/example"
+    override fun install(route: Route) {
+        route.get("$routeKey/ping") {
+            val response = "ok"
+            call.respond(response)
+        }
+    }
 }
-
-private class ExampleEntityService : ServiceImpl<ExampleEntity>()
 
 private class StubDatabaseConfigSpi(
     override val database: DatabaseConfig?,

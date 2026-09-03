@@ -237,6 +237,7 @@ internal object LowcodeMetadataJson {
         excludePaths = node.stringList("excludePaths"),
         enabledOperations = node.stringList("enabledOperations").toSet(),
         tree = node.optionalObject("tree")?.let(::readTree),
+        treeTable = node.optionalObject("treeTable")?.let(::readTreeTable),
         excel = node.optionalObject("excel")?.let(::readExcel),
         properties = node.requiredArray("properties").map(::readProperty),
         queryFields = node.arrayOrEmpty("queryFields").map(::readQueryField),
@@ -356,6 +357,19 @@ internal object LowcodeMetadataJson {
         childrenProperty = node.requiredText("childrenProperty"),
         keywordProperty = node.requiredText("keywordProperty"),
         sortProperty = node.optionalText("sortProperty"),
+    )
+
+    private fun readTreeTable(node: JsonNode): LsiLowcodeTreeTable = LsiLowcodeTreeTable(
+        treeModelCode = node.requiredText("treeModelCode"),
+        queryParameter = node.requiredText("queryParameter"),
+        nodeKeyProperty = node.optionalText("nodeKeyProperty") ?: "id",
+        queryValueProperty = node.optionalText("queryValueProperty") ?: "id",
+        nodeTypeProperty = node.optionalText("nodeTypeProperty"),
+        queryParameterByNodeType = node.optionalObject("queryParameterByNodeType")
+            ?.properties()
+            ?.associate { entry -> entry.key to entry.value.asString() }
+            .orEmpty(),
+        draggable = node.booleanOrDefault("draggable", true),
     )
 
     private fun readExcel(node: JsonNode): LsiLowcodeExcel = LsiLowcodeExcel(

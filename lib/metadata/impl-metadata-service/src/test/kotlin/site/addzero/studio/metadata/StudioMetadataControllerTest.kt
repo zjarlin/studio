@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.nio.file.Files
 import java.nio.file.Path
 
 class StudioMetadataControllerTest {
@@ -278,6 +279,18 @@ class StudioMetadataControllerTest {
 
                 val library = libraryCommand(fixture.editableLibraryId)
                 assertEquals(0, client.putJson("/studio/api/lowcode/library/update", library).result()["code"].asInt())
+                val frontendModel = modelCommand(fixture.editableFeatureId).apply {
+                    set(
+                        "routeConfig",
+                        mapper.readTree(
+                            """{"path":"/catalog-record","enabledOperations":["CREATE","DELETE","GET","PAGE","UPDATE"]}""",
+                        ),
+                    )
+                }
+                val frontendModelId = client.postJson(
+                    "/studio/api/lowcode/model/add",
+                    frontendModel,
+                ).result()["data"].asLong()
 
                 val catalog = client.get("/studio/api/lowcode/application/catalog").result()["data"]
                 assertTrue(catalog.any { provider -> provider["providerId"].asString() == "postgresql" })
@@ -295,31 +308,58 @@ class StudioMetadataControllerTest {
                       "pipeline":{
                         "backend":{"url":"https://git.example.test/backend.git","branch":"main","contextPath":"."},
                         "frontend":{
-                          "repository":{"url":"https://git.example.test/frontend.git","branch":"main","contextPath":"web"},
-                          "installCommand":"pnpm install --frozen-lockfile",
-                          "testCommand":"pnpm test",
-                          "buildCommand":"pnpm build",
-                          "artifactDirectory":"dist"
+                          "repository":{"url":"https://git.example.test/frontend.git"}
                         }
                       }
                     }
                     """.trimIndent(),
+                )
+                (command as tools.jackson.databind.node.ObjectNode).put(
+                    "frontendSourceDirectory",
+                    resources.resolve("frontend").toAbsolutePath().toString(),
                 )
                 assertValid(client, "/studio/api/lowcode/application/validate", command)
                 val applicationId = client.postJson("/studio/api/lowcode/application/save", command).result()["data"]["id"].asLong()
                 val detail = client.get("/studio/api/lowcode/application/detail?id=$applicationId").result()["data"]
                 assertEquals("catalog-app", detail["applicationCode"].asString())
                 assertEquals("https://git.example.test/backend.git", detail["pipeline"]["backend"]["url"].asString())
-                assertEquals("web", detail["pipeline"]["frontend"]["repository"]["contextPath"].asString())
+                assertEquals("https://git.example.test/frontend.git", detail["pipeline"]["frontend"]["repository"]["url"].asString())
+                assertEquals(
+                    resources.resolve("frontend").toAbsolutePath().toString(),
+                    detail["frontendSourceDirectory"].asString(),
+                )
+
+                val generationCommand = mapper.readTree(
+                    """{"applicationId":$applicationId,"modelCodes":["catalogRecord"]}""",
+                )
+                val generated = client.postJson(
+                    "/studio/api/lowcode/application/generate-frontend",
+                    generationCommand,
+                ).result()["data"]
+                assertEquals(3, generated["createdFiles"].size())
+                assertTrue(Files.exists(resources.resolve("frontend/CatalogRecord/index.vue")))
+                val skipped = client.postJson(
+                    "/studio/api/lowcode/application/generate-frontend",
+                    generationCommand,
+                ).result()["data"]
+                assertEquals(0, skipped["createdFiles"].size())
+                assertEquals("CatalogRecord", skipped["skippedDirectories"][0].asString())
 
                 val preview = client.get("/studio/api/lowcode/application/preview?id=$applicationId").result()["data"]
                 assertTrue(preview["files"].any { file -> file["filePath"].asString() == "module.yaml" })
                 assertTrue(preview["files"].any { file -> file["filePath"].asString().contains("Application.kt") })
                 assertTrue(preview["files"].any { file -> "//studio/lib/biz/editable" in file["content"].asString() })
-                assertTrue(preview["files"].any { file -> "ApplicationFrontendBuild" in file["content"].asString() })
+                val frontendPipeline = preview["files"].first { file ->
+                    "ApplicationFrontendBuild" in file["content"].asString()
+                }["content"].asString()
+                assertTrue("param(\"branch\", \"refs/heads/main\")" in frontendPipeline)
+                assertTrue("pnpm install --frozen-lockfile" in frontendPipeline)
+                assertTrue("pnpm build" in frontendPipeline)
+                assertTrue("artifactRules = \"dist/**/* => frontend\"" in frontendPipeline)
                 assertArchive(client.get("/studio/api/lowcode/application/download?id=$applicationId"))
 
                 assertSuccessfulDelete(client, "/studio/api/lowcode/application", applicationId)
+                assertSuccessfulDelete(client, "/studio/api/lowcode/model", frontendModelId)
             }
         }
     }

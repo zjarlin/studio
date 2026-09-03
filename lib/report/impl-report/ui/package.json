@@ -19,6 +19,7 @@
   "dependencies": {
     "@dnd-kit/react": "0.5.0",
     "@fontsource-variable/geist": "^5.3.0",
+    "@platform/console-ui": "workspace:*",
     "@platform/ui": "workspace:*",
     "@tanstack/react-query": "5.102.8",
     "@tanstack/react-router": "1.170.32",
