@@ -92,6 +92,39 @@ class LowcodeQueryCompilerTest {
         assertEquals(fields.values.toList(), compiledRoute.queryFields)
     }
 
+    @Test
+    fun `compiles reference and collection association id aliases`() {
+        val model = LowcodeModelMeta(
+            id = 1,
+            modelCode = "device",
+            name = "设备",
+            packageName = "example.device",
+            className = "Device",
+            tableName = "device",
+            kind = LowcodeModelKind.ENTITY,
+            status = 1,
+            version = 1,
+            fields = emptyList(),
+            queries = listOf(
+                query(1, "projectId", condition(11, "projectId", LowcodeQueryOperator.EQ)),
+                query(2, "categoryId", condition(12, "categoryIds", LowcodeQueryOperator.EQ)),
+                query(3, "categoryIds", condition(13, "categoryIds", LowcodeQueryOperator.IN)),
+            ),
+            relations = listOf(
+                relation(1, "project", LowcodeRelationKind.MANY_TO_ONE),
+                relation(2, "categories", LowcodeRelationKind.MANY_TO_MANY),
+            ),
+        )
+
+        val fields = LowcodeQueryCompiler.compile(model).associateBy(LsiLowcodeQueryField::parameterName)
+
+        assertEquals("projectId", fields.getValue("projectId").propertyName)
+        assertEquals("categoryIds", fields.getValue("categoryId").propertyName)
+        assertEquals("EQ", fields.getValue("categoryId").operator)
+        assertEquals("integer", fields.getValue("categoryId").type)
+        assertEquals("IN", fields.getValue("categoryIds").operator)
+    }
+
     private fun field(id: Long, code: String, type: String) = LowcodeFieldMeta(
         id = id,
         modelId = 1,
@@ -135,4 +168,25 @@ class LowcodeQueryCompilerTest {
             },
             paramName = null,
         )
+
+    private fun relation(id: Long, code: String, kind: LowcodeRelationKind) = LowcodeRelationMeta(
+        id = id,
+        modelId = 1,
+        orderNo = id.toInt(),
+        relationCode = code,
+        label = code,
+        relationKind = kind,
+        targetModelId = id + 10,
+        targetModelCode = code,
+        targetPackageName = "example.$code",
+        targetClassName = code.replaceFirstChar(Char::uppercaseChar),
+        joinColumn = null,
+        mappedBy = null,
+        joinTable = null,
+        joinTableJoinColumn = null,
+        joinTableInverseColumn = null,
+        required = false,
+        listVisible = true,
+        formVisible = true,
+    )
 }

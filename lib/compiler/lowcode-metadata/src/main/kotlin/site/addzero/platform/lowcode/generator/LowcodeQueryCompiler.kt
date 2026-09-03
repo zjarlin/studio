@@ -84,10 +84,20 @@ object LowcodeQueryCompiler {
             model.entityConfig.transientProperties.forEach { property ->
                 put(property.propertyCode, QueryProperty(property.kotlinType, property.label, property.description))
             }
-            model.relations.filter { relation -> relation.relationKind.isReference() }.forEach { relation ->
-                put("${relation.relationCode}Id", QueryProperty("Long", "${relation.label}编号", null))
+            model.relations.forEach { relation ->
+                put(relation.idAlias(), QueryProperty("Long", "${relation.label}编号", null))
             }
         }
+    }
+}
+
+private fun LowcodeRelationMeta.idAlias(): String = if (relationKind.isReference()) {
+    "${relationCode}Id"
+} else {
+    when {
+        relationCode.endsWith("ies") -> relationCode.dropLast(3) + "yIds"
+        relationCode.endsWith('s') -> relationCode.dropLast(1) + "Ids"
+        else -> relationCode + "Ids"
     }
 }
 

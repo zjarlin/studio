@@ -540,19 +540,21 @@ private data class ResolvedQueryProperty(
     val valueProp: ImmutableProp,
     val associationProp: ImmutableProp? = null,
 ) {
+    val isCollectionAssociation: Boolean
+        get() = associationProp?.isReference(TargetLevel.ENTITY) == false
+
     fun <T : Any> expression(table: KNonNullTable<*>): KPropExpression<T> =
-        associationProp?.let { property -> table.getAssociatedId<T>(property) }
+        associationProp?.takeIf { property -> property.isReference(TargetLevel.ENTITY) }
+            ?.let { property -> table.getAssociatedId<T>(property) }
             ?: table.get(valueProp)
 }
 
 private fun ImmutableType.resolveQueryProperty(name: String): ResolvedQueryProperty {
-    props[name]?.let { property -> return ResolvedQueryProperty(property) }
-    val association = associationForIdAlias(name)
-        ?: throw IllegalStateException("低代码查询字段不存在: ${javaClass.name}.$name")
-    require(association.isReference(TargetLevel.ENTITY)) {
-        "集合关联编号不支持直接查询: ${javaClass.name}.$name"
+    associationForIdAlias(name)?.let { association ->
+        return ResolvedQueryProperty(association.targetType.idProp, association)
     }
-    return ResolvedQueryProperty(association.targetType.idProp, association)
+    props[name]?.let { property -> return ResolvedQueryProperty(property) }
+    throw IllegalStateException("低代码查询字段不存在: ${javaClass.name}.$name")
 }
 
 internal fun ImmutableType.writeContextProperty(name: String): ImmutableProp? =
@@ -791,6 +793,13 @@ private fun <E : Any> KNonNullTable<E>.buildParameterCondition(
         }
         val resolved = immutableType.resolveQueryProperty(field.propertyName)
         val prop = resolved.valueProp
+        if (resolved.isCollectionAssociation) {
+            return@mapNotNull resolved.collectionAssociationPredicate(
+                table = this,
+                operator = field.operator,
+                values = conditions.values(field.parameterName),
+            )
+        }
         when (field.operator) {
             CrudQueryOperator.EQ -> conditions.values(field.parameterName).firstOrNull()
                 ?.let { value -> resolved.expression<Any>(this) eq value.convertTo(prop) }
@@ -849,11 +858,37 @@ private fun <E : Any> KNonNullTable<E>.buildParameterCondition(
             }
             val expressions = fields.map { field ->
                 val property = immutableType.resolveQueryProperty(field.propertyName)
+                if (property.isCollectionAssociation) {
+                    property.unsupportedCollectionOperator(CrudQueryOperator.KEYWORD)
+                }
                 property.expression<String>(this).ilike(value, LikeMode.ANYWHERE)
             }
             or(*expressions.toTypedArray())
         }
     return and(*(predicates + keywordPredicates).toTypedArray())
+}
+
+private fun <E : Any> ResolvedQueryProperty.collectionAssociationPredicate(
+    table: KNonNullTable<E>,
+    operator: CrudQueryOperator,
+    values: List<String>,
+): KNonNullExpression<Boolean>? {
+    val association = checkNotNull(associationProp)
+    val convertedValues = values.map { value -> value.convertTo(valueProp) }
+    return when (operator) {
+        CrudQueryOperator.EQ -> convertedValues.firstOrNull()?.let { value ->
+            table.exists<Any>(association) { getId<Any>() eq value }
+        }
+        CrudQueryOperator.IN -> convertedValues.takeIf(List<Any>::isNotEmpty)?.let { ids ->
+            table.exists<Any>(association) { getId<Any>() valueIn ids }
+        }
+        else -> unsupportedCollectionOperator(operator)
+    }
+}
+
+private fun ResolvedQueryProperty.unsupportedCollectionOperator(operator: CrudQueryOperator): Nothing {
+    val association = checkNotNull(associationProp)
+    throw IllegalArgumentException("集合关联编号查询仅支持 EQ 和 IN: ${association.name}, 实际操作符: $operator")
 }
 
 private fun Map<String, List<String>>.hasValue(field: CrudQueryField): Boolean = when (field.operator) {

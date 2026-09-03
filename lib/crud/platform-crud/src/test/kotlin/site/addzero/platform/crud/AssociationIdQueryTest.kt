@@ -1,0 +1,140 @@
+package site.addzero.platform.crud
+
+import kotlinx.coroutines.runBlocking
+import org.babyfish.jimmer.meta.ImmutableProp
+import org.babyfish.jimmer.sql.kt.newKSqlClient
+import org.babyfish.jimmer.sql.runtime.ConnectionManager
+import org.babyfish.jimmer.sql.runtime.DefaultExecutor
+import org.babyfish.jimmer.sql.runtime.ExecutionPurpose
+import org.babyfish.jimmer.sql.runtime.Executor
+import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import site.addzero.platform.core.CallContext
+import site.addzero.platform.core.CallContextProvider
+import site.addzero.platform.core.LoginPrincipal
+import site.addzero.platform.persistence.Transaction
+import java.lang.reflect.Proxy
+import java.sql.Connection
+import java.sql.PreparedStatement
+import java.sql.ResultSet
+
+class AssociationIdQueryTest {
+    @Test
+    fun `collection association id filters use implicit exists for equality and inclusion`() = runBlocking {
+        val executor = AssociationQueryRecordingExecutor()
+        val operations = operations(
+            executor,
+            listOf(
+                CrudQueryField("categoryIds", "categoryId", CrudQueryOperator.EQ),
+                CrudQueryField("categoryIds", "categoryIds", CrudQueryOperator.IN),
+            ),
+        )
+
+        operations.simpleList(mapOf("categoryId" to listOf("7")))
+        operations.simpleList(mapOf("categoryIds" to listOf("7", "8")))
+
+        assertAssociationExists(executor.sql[0], "= ?")
+        assertAssociationExists(executor.sql[1], "in (?, ?)")
+    }
+
+    @Test
+    fun `collection association id filters reject unsupported operators`() {
+        val operations = operations(
+            AssociationQueryRecordingExecutor(),
+            listOf(CrudQueryField("categoryIds", "categoryId", CrudQueryOperator.LIKE)),
+        )
+
+        val exception = assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                operations.simpleList(mapOf("categoryId" to listOf("7")))
+            }
+        }
+
+        assertTrue(exception.message.orEmpty().contains("仅支持 EQ 和 IN"), exception.message)
+    }
+
+    private fun operations(
+        executor: AssociationQueryRecordingExecutor,
+        queryFields: List<CrudQueryField>,
+    ): JimmerCrudOperations<AssociationQueryRecord> {
+        val sqlClient = newKSqlClient {
+            setExecutor(executor)
+            setConnectionManager(ConnectionManager.singleConnectionManager(ASSOCIATION_QUERY_CONNECTION))
+        }
+        return JimmerCrudOperations(
+            entityClass = AssociationQueryRecord::class,
+            sqlClient = sqlClient,
+            transaction = Transaction(associationQueryProxy()),
+            callContextProvider = AssociationQueryCallContextProvider,
+            queryFields = queryFields,
+        )
+    }
+
+    private fun assertAssociationExists(sql: String, idPredicate: String) {
+        val normalized = sql.lowercase()
+        assertFalse(normalized.substringBefore(" where exists").contains(" join "), sql)
+        assertTrue(normalized.contains("where exists(select 1"), sql)
+        assertTrue(normalized.contains("record_category_mapping"), sql)
+        assertTrue(Regex("\\.id ${Regex.escape(idPredicate)}").containsMatchIn(normalized), sql)
+    }
+}
+
+private object AssociationQueryCallContextProvider : CallContextProvider {
+    override val current = CallContext(principal = null)
+
+    override suspend fun <T> withCallContext(
+        principal: LoginPrincipal?,
+        visitTenantId: Long?,
+        block: suspend () -> T,
+    ): T = block()
+}
+
+private class AssociationQueryRecordingExecutor : Executor {
+    val sql = mutableListOf<String>()
+
+    override fun <R> execute(args: Executor.Args<R>): R {
+        sql += args.sql
+        return args.block.apply(ASSOCIATION_QUERY_PREPARED_STATEMENT, args)
+    }
+
+    override fun executeBatch(
+        con: Connection,
+        sql: String,
+        generatedIdProp: ImmutableProp?,
+        purpose: ExecutionPurpose,
+        sqlClient: JSqlClientImplementor,
+        constraintViolationTranslatable: Boolean,
+    ): Executor.BatchContext = DefaultExecutor.INSTANCE.executeBatch(
+        con,
+        sql,
+        generatedIdProp,
+        purpose,
+        sqlClient,
+        constraintViolationTranslatable,
+    )
+}
+
+private val ASSOCIATION_QUERY_RESULT_SET = associationQueryProxy<ResultSet>(mapOf("next" to false))
+private val ASSOCIATION_QUERY_PREPARED_STATEMENT =
+    associationQueryProxy<PreparedStatement>(mapOf("executeQuery" to ASSOCIATION_QUERY_RESULT_SET))
+private val ASSOCIATION_QUERY_CONNECTION = associationQueryProxy<Connection>()
+
+private inline fun <reified T> associationQueryProxy(results: Map<String, Any?> = emptyMap()): T =
+    Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
+        results[method.name] ?: associationQueryPrimitiveDefault(method.returnType)
+    } as T
+
+private fun associationQueryPrimitiveDefault(type: Class<*>): Any? = when (type) {
+    Boolean::class.javaPrimitiveType -> false
+    Byte::class.javaPrimitiveType -> 0.toByte()
+    Short::class.javaPrimitiveType -> 0.toShort()
+    Int::class.javaPrimitiveType -> 0
+    Long::class.javaPrimitiveType -> 0L
+    Float::class.javaPrimitiveType -> 0F
+    Double::class.javaPrimitiveType -> 0.0
+    Char::class.javaPrimitiveType -> 0.toChar()
+    else -> null
+}
