@@ -23,15 +23,15 @@ import type { ApiSchemaTypeOption } from './api-schema'
 type Route = NonNullable<RouteCommand>
 
 const OPERATIONS = [
-  ['PAGE', '分页'],
-  ['LIST_BY_CONDITION', '条件列表'],
-  ['SIMPLE_LIST', '精简列表'],
-  ['GET', '详情'],
-  ['CREATE', '新增'],
-  ['UPDATE', '更新'],
-  ['UPSERT', '保存或更新'],
-  ['DELETE', '删除'],
-  ['DELETE_LIST', '批量删除'],
+  { operation: 'PAGE', label: '分页', method: 'GET', input: '分页参数', output: 'PageResult<Entity>' },
+  { operation: 'LIST_BY_CONDITION', label: '条件列表', method: 'POST', input: 'Entity', output: 'List<Entity>' },
+  { operation: 'SIMPLE_LIST', label: '精简列表', method: 'GET', input: '查询参数', output: 'List<Entity>' },
+  { operation: 'GET', label: '详情', method: 'GET', input: 'Long', output: 'Entity' },
+  { operation: 'CREATE', label: '新增', method: 'POST', input: 'Entity', output: 'Entity' },
+  { operation: 'UPDATE', label: '更新', method: 'PUT', input: 'Entity', output: 'Int' },
+  { operation: 'UPSERT', label: '保存或更新', method: 'PUT', input: 'Entity', output: 'Entity' },
+  { operation: 'DELETE', label: '删除', method: 'DELETE', input: 'Long', output: 'Boolean' },
+  { operation: 'DELETE_LIST', label: '批量删除', method: 'DELETE', input: 'List<Long>', output: 'Int' },
 ] as const
 const AGENT_OPERATIONS = new Set(['GET', 'PAGE', 'SIMPLE_LIST', 'TREE', 'DELETE', 'DELETE_LIST'])
 
@@ -45,6 +45,7 @@ export function RouteEditor({ editable, model, route, onChange, functions, schem
 }>) {
   const value = route ?? createRoute(model)
   const patch = (changes: Partial<Route>) => onChange({ ...value, ...changes })
+  const entityType = value.className ?? model.className ?? model.modelCode ?? 'Entity'
   const toggleOperation = (operation: string, enabled: boolean) => {
     const operations = new Set(value.enabledOperations ?? [])
     if (enabled) operations.add(operation)
@@ -54,6 +55,7 @@ export function RouteEditor({ editable, model, route, onChange, functions, schem
     patch({ enabledOperations: [...operations], agentExposure: { operations: exposures } })
   }
   const toggleAgent = (operation: string, enabled: boolean) => {
+    if (!AGENT_OPERATIONS.has(operation)) return
     const operations = { ...(value.agentExposure?.operations ?? {}) }
     if (enabled) operations[operation] = operations[operation] ?? (operation === 'GET' || operation === 'PAGE' || operation === 'SIMPLE_LIST' ? 'AUTO' : 'REQUIRED')
     else delete operations[operation]
@@ -62,13 +64,13 @@ export function RouteEditor({ editable, model, route, onChange, functions, schem
 
   return (
     <section className="route-editor">
-      <header className="resource-section-heading"><div><strong>Controller 路由</strong><span>{(value.enabledOperations ?? []).length} 个方法</span></div></header>
+      <header className="resource-section-heading"><div><strong>Controller 路由</strong><span>{(value.enabledOperations ?? []).length + (value.customOperations ?? []).length} 个方法</span></div></header>
       <FieldGroup className="metadata-form-grid">
         <Field data-disabled={!editable}><FieldLabel>主路径</FieldLabel><Input aria-label="Controller 主路径" disabled={!editable} onChange={(event) => patch({ path: event.target.value })} required value={value.path} /></Field>
         <Field data-disabled><FieldLabel>路由实体</FieldLabel><Input aria-label="路由实体类名" disabled value={value.className ?? model.className} /></Field>
         <Field className="field-advanced-wide" data-disabled={!editable}><FieldLabel>别名路径</FieldLabel><Input aria-label="Controller 别名路径" disabled={!editable} onChange={(event) => patch({ aliasPaths: splitLines(event.target.value) })} value={(value.aliasPaths ?? []).join('\n')} /></Field>
       </FieldGroup>
-      <DataTable ariaLabel="Controller 操作" columns={[{ key: 'label', header: '操作' }, { key: 'enabled', header: '启用', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 启用`} checked={row.enabled} disabled={!editable} label="" onChange={(checked) => toggleOperation(row.operation, checked)} /> }, { key: 'exposed', header: 'Agent', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 暴露给 Agent`} checked={row.exposed} disabled={!editable || !row.enabled} label="" onChange={(checked) => toggleAgent(row.operation, checked)} /> }, { key: 'strategy', header: '确认', cell: (_, row) => <SelectField ariaLabel={`${row.label} Agent确认策略`} disabled={!editable || !row.exposed} onChange={(strategy) => patch({ agentExposure: { operations: { ...(value.agentExposure?.operations ?? {}), [row.operation]: strategy as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={row.strategy} /> }]} data={OPERATIONS.map(([operation, label]) => ({ operation, label, enabled: (value.enabledOperations ?? []).includes(operation), exposed: Boolean(value.agentExposure?.operations?.[operation]), strategy: value.agentExposure?.operations?.[operation] ?? 'REQUIRED' }))} emptyText="没有可用操作" getRowId={(row) => row.operation} />
+      <DataTable ariaLabel="Controller 操作" columns={[{ key: 'label', header: '操作' }, { key: 'method', header: 'HTTP' }, { key: 'input', header: '入参' }, { key: 'output', header: '出参' }, { key: 'enabled', header: '启用', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 启用`} checked={row.enabled} disabled={!editable} label="" onChange={(checked) => toggleOperation(row.operation, checked)} /> }, { key: 'exposed', header: 'Agent', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 暴露给 Agent`} checked={row.exposed} disabled={!editable || !row.enabled || !row.agentAvailable} label="" onChange={(checked) => toggleAgent(row.operation, checked)} /> }, { key: 'strategy', header: '确认', cell: (_, row) => <SelectField ariaLabel={`${row.label} Agent确认策略`} disabled={!editable || !row.exposed} onChange={(strategy) => patch({ agentExposure: { operations: { ...(value.agentExposure?.operations ?? {}), [row.operation]: strategy as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={row.strategy} /> }]} data={OPERATIONS.map((operation) => ({ ...operation, input: operation.input.replaceAll('Entity', entityType), output: operation.output.replaceAll('Entity', entityType), enabled: (value.enabledOperations ?? []).includes(operation.operation), exposed: Boolean(value.agentExposure?.operations?.[operation.operation]), agentAvailable: AGENT_OPERATIONS.has(operation.operation), strategy: value.agentExposure?.operations?.[operation.operation] ?? 'REQUIRED' }))} emptyText="没有可用操作" getRowId={(row) => row.operation} />
       <Disclosure defaultOpen label="扩展配置">
         <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={modelPropertyNames(model)} onChange={(defaultOrders) => patch({ defaultOrders })} />
         <TreeEditor editable={editable} route={value} onChange={patch} />

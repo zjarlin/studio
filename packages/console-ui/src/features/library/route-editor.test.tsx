@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState, type ButtonHTMLAttributes } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ModelCommand, RouteCommand } from '@generated/openapi/models'
 
 import { RouteEditor } from './route-editor'
@@ -13,14 +13,24 @@ vi.mock('@/components/composed/catalog-action/catalog-icon-action', () => ({
 }))
 
 describe('RouteEditor', () => {
+  afterEach(cleanup)
+
+  it('shows CRUD transport metadata and limits Agent exposure to supported operations', () => {
+    render(<Host />)
+
+    expect(screen.getByText('PageResult<Order>')).toBeInTheDocument()
+    expect(screen.getAllByText('List<Order>')).not.toHaveLength(0)
+    expect(screen.getByRole('checkbox', { name: '新增 暴露给 Agent' })).toBeDisabled()
+  })
+
   it('keeps tree Agent exposure in sync with the tree toggle', () => {
     render(<Host />)
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Agent' }))
-    expect(screen.getByTestId('route')).toHaveTextContent('"TREE":"AUTO"')
-
     const treeSection = screen.getByText('树结构').closest('section')
     if (!treeSection) throw new Error('树结构区块未渲染')
+    fireEvent.click(within(treeSection).getByRole('checkbox', { name: 'Agent' }))
+    expect(screen.getByTestId('route')).toHaveTextContent('"TREE":"AUTO"')
+
     fireEvent.click(within(treeSection).getByRole('checkbox', { name: '启用' }))
     expect(screen.getByTestId('route')).not.toHaveTextContent('"TREE"')
   })
