@@ -604,6 +604,17 @@
 
 .field-advanced-wide { grid-column: span 2; }
 
+.table-cell-stack {
+  display: grid;
+  gap: 6px;
+}
+
+.table-cell-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .query-conditions .resource-section-heading {
   margin-top: 10px;
   color: var(--muted);

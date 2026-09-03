@@ -16,6 +16,7 @@ import { Field, FieldGroup, FieldLabel } from '@platform/ui/components/generated
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
 import { CustomOperationEditor } from './custom-operation-editor'
+import { modelPropertyNames } from './entity-property-names'
 import { modelEntityQualifiedName, modelRoutePath } from './model-identity'
 import type { ApiSchemaTypeOption } from './api-schema'
 
@@ -69,7 +70,7 @@ export function RouteEditor({ editable, model, route, onChange, functions, schem
       </FieldGroup>
       <DataTable ariaLabel="Controller 操作" columns={[{ key: 'label', header: '操作' }, { key: 'enabled', header: '启用', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 启用`} checked={row.enabled} disabled={!editable} label="" onChange={(checked) => toggleOperation(row.operation, checked)} /> }, { key: 'exposed', header: 'Agent', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 暴露给 Agent`} checked={row.exposed} disabled={!editable || !row.enabled} label="" onChange={(checked) => toggleAgent(row.operation, checked)} /> }, { key: 'strategy', header: '确认', cell: (_, row) => <SelectField ariaLabel={`${row.label} Agent确认策略`} disabled={!editable || !row.exposed} onChange={(strategy) => patch({ agentExposure: { operations: { ...(value.agentExposure?.operations ?? {}), [row.operation]: strategy as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={row.strategy} /> }]} data={OPERATIONS.map(([operation, label]) => ({ operation, label, enabled: (value.enabledOperations ?? []).includes(operation), exposed: Boolean(value.agentExposure?.operations?.[operation]), strategy: value.agentExposure?.operations?.[operation] ?? 'REQUIRED' }))} emptyText="没有可用操作" getRowId={(row) => row.operation} />
       <Disclosure defaultOpen label="扩展配置">
-        <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={model.fields?.map((field) => field.fieldCode) ?? []} onChange={(defaultOrders) => patch({ defaultOrders })} />
+        <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={modelPropertyNames(model)} onChange={(defaultOrders) => patch({ defaultOrders })} />
         <TreeEditor editable={editable} route={value} onChange={patch} />
         <ExcelEditor editable={editable} route={value} onChange={patch} />
         <CustomOperationEditor agentExposure={value.agentExposure?.operations ?? {}} basePath={value.path} editable={editable} functions={functions} onChange={(customOperations, agentExposure) => patch({ customOperations, agentExposure: { operations: agentExposure } })} operations={value.customOperations ?? []} schemaTypes={schemaTypes} />
@@ -84,8 +85,24 @@ function DefaultOrders({ editable, orders, properties, onChange }: Readonly<{ ed
 
 function TreeEditor({ editable, route, onChange }: Readonly<{ editable: boolean; route: Route; onChange: (patch: Partial<Route>) => void }>) {
   const tree = route.tree
+  const treeExposure = route.agentExposure?.operations?.TREE
+  const toggleTree = (enabled: boolean) => {
+    const operations = { ...(route.agentExposure?.operations ?? {}) }
+    if (enabled) {
+      onChange({ tree: createTree(), agentExposure: { operations } })
+    } else {
+      delete operations.TREE
+      onChange({ tree: null, agentExposure: { operations } })
+    }
+  }
+  const toggleTreeAgent = (enabled: boolean) => {
+    const operations = { ...(route.agentExposure?.operations ?? {}) }
+    if (enabled) operations.TREE = 'AUTO'
+    else delete operations.TREE
+    onChange({ agentExposure: { operations } })
+  }
   return <section className="route-subsection">
-    <header className="resource-section-heading"><strong>树结构</strong>{editable && <CheckboxField checked={Boolean(tree)} label="启用" onChange={(checked) => onChange({ tree: checked ? createTree() : null })} />}</header>
+    <header className="resource-section-heading"><strong>树结构</strong><div className="inline-actions"><CheckboxField checked={Boolean(tree)} disabled={!editable} label="启用" onChange={toggleTree} />{tree && <CheckboxField checked={Boolean(treeExposure)} disabled={!editable} label="Agent" onChange={toggleTreeAgent} />}{treeExposure && <SelectField ariaLabel="树查询 Agent 确认策略" disabled={!editable} onChange={(value) => onChange({ agentExposure: { operations: { ...(route.agentExposure?.operations ?? {}), TREE: value as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={treeExposure} />}</div></header>
     {tree && <FieldGroup className="metadata-form-grid">
       <Field data-disabled={!editable}><FieldLabel>父节点字段</FieldLabel><Input aria-label="树父节点字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, parentIdProperty: event.target.value } })} value={tree.parentIdProperty} /></Field>
       <Field data-disabled={!editable}><FieldLabel>子节点字段</FieldLabel><Input aria-label="树子节点字段" disabled={!editable} onChange={(event) => onChange({ tree: { ...tree, childrenProperty: event.target.value } })} value={tree.childrenProperty} /></Field>
@@ -98,7 +115,7 @@ function TreeEditor({ editable, route, onChange }: Readonly<{ editable: boolean;
 function ExcelEditor({ editable, route, onChange }: Readonly<{ editable: boolean; route: Route; onChange: (patch: Partial<Route>) => void }>) {
   const excel = route.excel
   return <section className="route-subsection">
-    <header className="resource-section-heading"><strong>Excel</strong>{editable && <CheckboxField checked={Boolean(excel)} label="启用" onChange={(checked) => onChange({ excel: checked ? createExcel() : null })} />}</header>
+    <header className="resource-section-heading"><strong>Excel</strong><CheckboxField checked={Boolean(excel)} disabled={!editable} label="启用" onChange={(checked) => onChange({ excel: checked ? createExcel() : null })} /></header>
     {excel && <FieldGroup className="metadata-form-grid">
       <Field data-disabled={!editable}><FieldLabel>导出文件名</FieldLabel><Input aria-label="Excel 导出文件名" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, fileName: event.target.value } })} value={excel.fileName} /></Field>
       <Field data-disabled={!editable}><FieldLabel>模板文件名</FieldLabel><Input aria-label="Excel 模板文件名" disabled={!editable} onChange={(event) => onChange({ excel: { ...excel, templateFileName: event.target.value } })} value={excel.templateFileName} /></Field>

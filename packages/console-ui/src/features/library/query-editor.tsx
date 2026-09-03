@@ -6,6 +6,7 @@ import type {
   QueryConditionCommandOperator,
   QueryConditionCommandValueType,
 } from '@generated/openapi/models'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import {
   QueryCommandLogic as QueryLogics,
   QueryConditionCommandOperator as QueryOperators,
@@ -17,6 +18,7 @@ import { DataTable } from '@/components/composed/data-table/data-table'
 import { Disclosure } from '@/components/composed/disclosure/disclosure'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { SelectField } from '@/components/composed/select-field/select-field'
+import { Button } from '@platform/ui/components/generated/shadcn/button'
 
 export function QueryEditor({ editable, fields, queries, onChange }: Readonly<{
   editable: boolean
@@ -38,6 +40,12 @@ export function QueryEditor({ editable, fields, queries, onChange }: Readonly<{
     })
   }
 
+  function moveQuery(index: number, offset: -1 | 1) {
+    const nextIndex = index + offset
+    if (nextIndex < 0 || nextIndex >= queries.length) return
+    onChange(normalizeQueries(reorder(queries, index, nextIndex)))
+  }
+
   return (
     <section className="query-editor">
       <header className="resource-section-heading">
@@ -46,7 +54,7 @@ export function QueryEditor({ editable, fields, queries, onChange }: Readonly<{
       </header>
       {queries.map((query, queryIndex) => (
         <section className="query-definition" key={query.id ?? `${query.queryCode}:${queryIndex}`}>
-          <DataTable ariaLabel="查询定义" columns={[{ key: 'queryCode', header: '代码', cell: (_, row) => <Input aria-label="查询代码" disabled={!editable} onChange={(event) => updateQuery(row.__index, { queryCode: event.target.value })} required value={row.queryCode} /> }, { key: 'label', header: '名称', cell: (_, row) => <Input aria-label="查询名称" disabled={!editable} onChange={(event) => updateQuery(row.__index, { label: event.target.value })} required value={row.label} /> }, { key: 'logic', header: '组合逻辑', cell: (_, row) => <SelectField ariaLabel="查询组合逻辑" disabled={!editable} onChange={(value) => updateQuery(row.__index, { logic: value as QueryCommandLogic })} options={Object.values(QueryLogics).map((logic) => ({ value: logic, label: logic === QueryLogics.AND ? '全部满足' : '任一匹配' }))} value={row.logic ?? QueryLogics.AND} /> }, { key: 'items', header: '条件', cell: (_, row) => <span>{row.items?.length ?? 0} 个条件</span> }, { key: 'id', header: '操作', cell: () => editable ? <CatalogIconAction elementKey="studio.library.query.delete" onClick={() => onChange(normalizeQueries(queries.filter((_, index) => index !== queryIndex)))} variant="destructive" /> : null }]} data={[{ ...query, __index: queryIndex }]} emptyText="尚未配置查询" getRowId={(row) => String(row.id ?? row.__index)} />
+          <DataTable ariaLabel="查询定义" columns={[{ key: 'queryCode', header: '代码', cell: (_, row) => <Input aria-label="查询代码" disabled={!editable} onChange={(event) => updateQuery(row.__index, { queryCode: event.target.value })} required value={row.queryCode} /> }, { key: 'label', header: '名称', cell: (_, row) => <Input aria-label="查询名称" disabled={!editable} onChange={(event) => updateQuery(row.__index, { label: event.target.value })} required value={row.label} /> }, { key: 'logic', header: '组合逻辑', cell: (_, row) => <SelectField ariaLabel="查询组合逻辑" disabled={!editable} onChange={(value) => updateQuery(row.__index, { logic: value as QueryCommandLogic })} options={Object.values(QueryLogics).map((logic) => ({ value: logic, label: logic === QueryLogics.AND ? '全部满足' : '任一匹配' }))} value={row.logic ?? QueryLogics.AND} /> }, { key: 'items', header: '条件', cell: (_, row) => <span>{row.items?.length ?? 0} 个条件</span> }, { key: 'id', header: '操作', cell: () => editable ? <div className="table-cell-actions"><Button aria-label="上移查询" disabled={queryIndex === 0} onClick={() => moveQuery(queryIndex, -1)} size="icon-sm" title="上移查询" type="button" variant="ghost"><ArrowUp /></Button><Button aria-label="下移查询" disabled={queryIndex === queries.length - 1} onClick={() => moveQuery(queryIndex, 1)} size="icon-sm" title="下移查询" type="button" variant="ghost"><ArrowDown /></Button><CatalogIconAction elementKey="studio.library.query.delete" onClick={() => onChange(normalizeQueries(queries.filter((_, index) => index !== queryIndex)))} variant="destructive" /></div> : null }]} data={[{ ...query, __index: queryIndex }]} emptyText="尚未配置查询" getRowId={(row) => String(row.id ?? row.__index)} />
           <Disclosure defaultOpen label="查询条件">
             <div className="resource-section-heading">
               <span>按字段、操作符和参数名生成查询参数。</span>
@@ -87,4 +95,12 @@ function normalizeQueries(queries: QueryCommand[]): QueryCommand[] {
     orderNo: queryIndex + 1,
     items: (query.items ?? []).map((condition, conditionIndex) => ({ ...condition, orderNo: conditionIndex + 1 })),
   }))
+}
+
+function reorder<T>(items: T[], from: number, to: number): T[] {
+  const next = [...items]
+  const [item] = next.splice(from, 1)
+  if (item === undefined) return items
+  next.splice(to, 0, item)
+  return next
 }

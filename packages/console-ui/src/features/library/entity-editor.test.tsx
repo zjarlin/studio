@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { EntityConfigCommand } from '@generated/openapi/models'
 
 import { EntityEditor } from './entity-editor'
+import { modelPropertyNames } from './entity-property-names'
 
 const actionNames: Record<string, string> = {
   'studio.library.model.inherited-property.create': '新增继承属性',
@@ -25,6 +26,17 @@ vi.mock('@/components/composed/catalog-action/catalog-icon-action', () => ({
 }))
 
 describe('EntityEditor', () => {
+  it('resolves base, inherited, and model field names for route metadata', () => {
+    expect(modelPropertyNames({
+      entityConfig: {
+        baseMode: 'DEFAULT',
+        baseModels: ['BASE_ENTITY', 'NAMED'],
+        inheritedProperties: [{ name: 'externalId', kotlinType: 'Long', dbColumn: 'external_id' }],
+      },
+      fields: [{ fieldCode: 'status', label: '状态', kotlinType: 'Int', dbColumn: 'status', orderNo: 1 }],
+    })).toEqual(['id', 'createTime', 'updateTime', 'updater', 'creator', 'name', 'externalId', 'status'])
+  })
+
   it('edits inherited, Formula and Transient metadata through structured tables', () => {
     render(<Host />)
 

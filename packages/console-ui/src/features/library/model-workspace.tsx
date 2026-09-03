@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type {
   FieldCommand,
@@ -160,6 +160,14 @@ function pageRangeLabel(pageNumber: number, pageSize: number, total: number, row
   return `${first}-${Math.min(first + rowCount - 1, total)} / ${total}`
 }
 
+function reorderFields(items: FieldCommand[], from: number, to: number): FieldCommand[] {
+  const next = [...items]
+  const [item] = next.splice(from, 1)
+  if (item === undefined) return items
+  next.splice(to, 0, item)
+  return next.map((value, index) => ({ ...value, orderNo: index + 1 }))
+}
+
 async function downloadGeneratedModel(id: number): Promise<void> {
   const blob = await downloadModel({ id })
   const url = URL.createObjectURL(blob)
@@ -191,6 +199,12 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
       ...draft,
       fields: (draft.fields ?? []).map((field, fieldIndex) => fieldIndex === index ? { ...field, ...patch } : field),
     })
+  }
+
+  function moveField(index: number, offset: -1 | 1) {
+    const nextIndex = index + offset
+    if (nextIndex < 0 || nextIndex >= (draft.fields ?? []).length) return
+    setDraft({ ...draft, fields: reorderFields(draft.fields ?? [], index, nextIndex) })
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -235,7 +249,7 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
           { key: 'kotlinType', header: 'Kotlin 类型', cell: (_, field) => <Input aria-label="字段类型" disabled={!editable} onChange={(event) => updateField(field.__index, { kotlinType: event.target.value })} required value={field.kotlinType} /> },
           { key: 'dbColumn', header: '数据库列', cell: (_, field) => <Input aria-label="数据库列" disabled={!editable} onChange={(event) => updateField(field.__index, { dbColumn: event.target.value })} required value={field.dbColumn} /> },
           { key: 'required', header: '必填', cell: (_, field) => <CheckboxField ariaLabel={`${field.label} 必填`} checked={field.required ?? false} disabled={!editable} label="" onChange={(checked) => updateField(field.__index, { required: checked })} /> },
-          { key: 'remark', header: '高级设置 / 操作', cell: (_, field) => <div className="table-cell-stack"><ModelFieldAdvancedEditor editable={editable} field={field} onChange={(patch) => updateField(field.__index, patch)} />{editable && <CatalogIconAction elementKey="studio.library.model.field.delete" onClick={() => setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, index) => index !== field.__index) })} variant="destructive" />}</div> },
+          { key: 'remark', header: '高级设置 / 操作', cell: (_, field) => <div className="table-cell-stack"><ModelFieldAdvancedEditor editable={editable} field={field} onChange={(patch) => updateField(field.__index, patch)} />{editable && <div className="table-cell-actions"><Button aria-label="上移字段" disabled={field.__index === 0} onClick={() => moveField(field.__index, -1)} size="icon-sm" title="上移字段" type="button" variant="ghost"><ArrowUp /></Button><Button aria-label="下移字段" disabled={field.__index === (draft.fields ?? []).length - 1} onClick={() => moveField(field.__index, 1)} size="icon-sm" title="下移字段" type="button" variant="ghost"><ArrowDown /></Button><CatalogIconAction elementKey="studio.library.model.field.delete" onClick={() => setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, index) => index !== field.__index) })} variant="destructive" /></div>}</div> },
         ]}
         data={(draft.fields ?? []).map((field, __index) => ({ ...field, __index }))}
         emptyText="尚未配置字段"
