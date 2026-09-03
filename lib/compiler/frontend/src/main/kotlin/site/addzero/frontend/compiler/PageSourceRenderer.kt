@@ -17,10 +17,12 @@ internal fun renderPage(
     val columns = fields.filter(LowcodeFieldMeta::listVisible).joinToString("\n") { field -> field.renderColumn() }
     val queryParameterNames = queryFields.mapTo(hashSetOf(), FrontendQueryField::parameterName)
     val queryDefaults = buildList {
-        queryFields.forEach { query -> add(query.parameterName to query.initialValue()) }
+        queryFields.forEach { query ->
+            add(query.parameterName to query.initialValue().asTreeValueType(query.parameterName, treeTable))
+        }
         treeTable?.queryParameters
             ?.filterNot(queryParameterNames::contains)
-            ?.forEach { parameter -> add(parameter to "undefined") }
+            ?.forEach { parameter -> add(parameter to treeTable.initialQueryValue()) }
     }.joinToString(",\n") { (name, value) -> "  $name: $value" }
     val dictionaryFields = fields + visibleQueryFields.map(FrontendQueryField::field)
     val dictionaryImport = if (dictionaryFields.any { field -> field.dictCode != null }) {
@@ -242,5 +244,17 @@ internal fun renderPage(
         |
         |$mountedState
         |</script>$styles
-    """.trimMargin() + "\n"
+    """.trimMargin()
+        .lineSequence()
+        .joinToString("\n", postfix = "\n") { line -> line.trimEnd() }
 }
+
+private fun String.asTreeValueType(parameter: String, treeTable: FrontendTreeTable?): String =
+    if (this == "undefined" && parameter in treeTable?.queryParameters.orEmpty()) {
+        requireNotNull(treeTable).initialQueryValue()
+    } else {
+        this
+    }
+
+private fun FrontendTreeTable.initialQueryValue(): String =
+    "undefined as TreeNode['${config.queryValueProperty.escapeTypescript()}'] | undefined"

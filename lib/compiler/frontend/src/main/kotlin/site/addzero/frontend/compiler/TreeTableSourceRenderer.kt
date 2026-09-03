@@ -1,10 +1,12 @@
 package site.addzero.frontend.compiler
 
 internal fun FrontendTreeTable.renderPanel(): String {
-    val nodeTypeTag = config.nodeTypeProperty?.let { property ->
+    val nodeTypeProperty = config.nodeTypeProperty
+    val nodeTypeTag = nodeTypeProperty?.let { property ->
         "<el-tag v-if=\"data.$property\" effect=\"plain\" size=\"small\">{{ data.$property }}</el-tag>"
             .prependIndent("          ")
     }.orEmpty()
+    val nodeSlot = if (nodeTypeProperty == null) "{ node }" else "{ node, data }"
     val dragBinding = if (config.draggable) {
         " draggable :allow-drag=\"allowTreeDrag\" :allow-drop=\"allowTreeDrop\" @node-drop=\"handleTreeDrop\""
     } else {
@@ -26,7 +28,7 @@ internal fun FrontendTreeTable.renderPanel(): String {
         |      node-key="${config.nodeKeyProperty}"$dragBinding
         |      @node-click="handleTreeNodeClick"
         |    >
-        |      <template #default="{ node, data }">
+        |      <template #default="$nodeSlot">
         |        <span class="tree-table-layout__node-label">{{ node.label }}</span>
         |$nodeTypeTag
         |      </template>
@@ -156,9 +158,11 @@ private fun FrontendTreeTable.renderFilterAssignments(): String {
     return assignments.joinToString("\n", postfix = "\n")
 }
 
-private fun FrontendTreeTable.renderDragHandler(): String = """
-    |const allowTreeDrag = (node: { data: TreeNode }) => {
-    |${renderMovableNodeExpression("node.data")}
+private fun FrontendTreeTable.renderDragHandler(): String {
+    val nodeParameter = if (hasRestrictedNodes()) "node" else "_node"
+    return """
+    |const allowTreeDrag = ($nodeParameter: { data: TreeNode }) => {
+    |${renderMovableNodeExpression("$nodeParameter.data")}
     |}
     |
     |const allowTreeDrop = (
@@ -185,6 +189,10 @@ private fun FrontendTreeTable.renderDragHandler(): String = """
     |  }
     |}
 """.trimMargin()
+}
+
+private fun FrontendTreeTable.hasRestrictedNodes(): Boolean = config.nodeTypeProperty != null &&
+    config.queryParameterByNodeType.any { (_, parameter) -> parameter != config.queryParameter }
 
 private fun FrontendTreeTable.renderMovableNodeExpression(node: String): String {
     val nodeTypeProperty = config.nodeTypeProperty ?: return "  return true"

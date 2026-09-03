@@ -36,6 +36,7 @@ class FrontendSourceCompilerTest {
         val page = first.files.single { it.fileName == "index.vue" }.content
         val form = first.files.single { it.fileName == "CatalogForm.vue" }.content
         assertTrue(first.files.all { file -> file.content.firstOrNull()?.isWhitespace() == false })
+        assertTrue(first.files.all { file -> file.content.lineSequence().none { line -> line != line.trimEnd() } })
         assertTrue(page.contains("queryParams.title"))
         assertTrue(page.contains("label=\"By Title\""))
         assertTrue(page.contains("DICT_TYPE.CATALOG_STATUS"))
@@ -104,10 +105,33 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("CategoryApi.moveCategory({"))
         assertTrue(page.contains("queryParams.categoryId = nodeType !== 'project' ? treeValue : undefined"))
         assertTrue(page.contains("queryParams.projectId = nodeType === 'project' ? treeValue : undefined"))
+        assertTrue(page.contains("categoryId: undefined as TreeNode['rawId'] | undefined"))
+        assertTrue(page.contains("projectId: undefined as TreeNode['rawId'] | undefined"))
         assertTrue(page.contains("node-key=\"id\" draggable :allow-drag=\"allowTreeDrag\""))
+        assertTrue(page.contains("<template #default=\"{ node, data }\">"))
         assertTrue(page.contains("return node.data.nodeType !== 'project'"))
         assertTrue(page.contains("dropType === 'inner' && allowTreeDrag(dropNode)"))
         assertTrue(page.contains("onMounted(() => loadTree(true))"))
+    }
+
+    @Test
+    fun `简单分类树不生成未使用参数`() {
+        val target = model().copy(
+            routeConfig = requireNotNull(model().routeConfig).copy(
+                treeTable = LsiLowcodeTreeTable(treeModelCode = "category", queryParameter = "categoryId"),
+            ),
+        )
+
+        val page = FrontendSourceCompiler.compile(
+            target,
+            mapOf(target.modelCode to target, "category" to categoryModel()),
+        ).files.single { file -> file.fileName == "index.vue" }.content
+
+        assertTrue(page.contains("<template #default=\"{ node }\">"))
+        assertTrue(page.contains("const allowTreeDrag = (_node: { data: TreeNode })"))
+        assertTrue(page.contains("categoryId: undefined as TreeNode['id'] | undefined"))
+        assertFalse(page.contains("<template #default=\"{ node, data }\">"))
+        assertFalse(page.contains("const allowTreeDrag = (node:"))
     }
 
     private fun model() = LowcodeModelMeta(
