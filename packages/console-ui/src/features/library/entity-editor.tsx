@@ -28,26 +28,7 @@ import {
   createInheritanceSubtype,
   EntityInheritanceFields,
 } from './entity-inheritance-editor'
-
-const BASE_MODEL_OPTIONS = [
-  ['BASE_ENTITY', '基础实体'],
-  ['SNOWFLAKE_ID', '雪花主键'],
-  ['CREATE_TIME', '创建时间'],
-  ['UPDATE_TIME', '更新时间'],
-  ['AUDIT', '审计字段'],
-  ['TENANT', '租户字段'],
-  ['NAMESPACE', '命名空间'],
-  ['NODE', '树节点'],
-  ['NAMED', '名称字段'],
-  ['DESCRIPTION', '描述字段'],
-  ['REMARK', '备注字段'],
-  ['SORT', '排序字段'],
-  ['STATUS', '状态字段'],
-  ['DELETED', '逻辑删除'],
-  ['DELETED_TIME', '删除时间'],
-  ['TREE_LEVEL', '树层级'],
-  ['VERSION', '乐观锁'],
-] as const
+import { BASE_MODEL_OPTIONS, toggleBaseModelSelection } from './entity-base-models'
 
 type InheritanceMode = 'NONE' | 'ROOT' | 'SUBTYPE'
 
@@ -82,6 +63,8 @@ export function EntityEditor({ editable, fields, models, value, onChange }: Read
       patch({
         baseMode: BaseModes.INHERITED,
         baseModels: [],
+        superTypes: [],
+        inheritedProperties: [],
         inheritanceRoot: null,
         inheritanceSubtype: createInheritanceSubtype(models),
       })
@@ -96,13 +79,7 @@ export function EntityEditor({ editable, fields, models, value, onChange }: Read
   }
 
   function toggleBaseModel(baseModel: string, checked: boolean): void {
-    const selected = new Set(config.baseModels ?? [])
-    if (checked) {
-      selected.add(baseModel)
-    } else {
-      selected.delete(baseModel)
-    }
-    patch({ baseModels: [...selected] })
+    patch({ baseModels: toggleBaseModelSelection(config.baseModels ?? [], baseModel, checked) })
   }
 
   return (
@@ -151,6 +128,7 @@ export function EntityEditor({ editable, fields, models, value, onChange }: Read
                 ? (config.baseModels?.length ? config.baseModels : ['BASE_ENTITY'])
                 : config.baseModels,
               superTypes: baseMode === BaseModes.DEFAULT ? [] : config.superTypes,
+              inheritedProperties: baseMode === BaseModes.DEFAULT ? [] : config.inheritedProperties,
             })}
             options={[
               { value: BaseModes.DEFAULT, label: '平台基模型' },

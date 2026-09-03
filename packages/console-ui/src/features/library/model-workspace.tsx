@@ -35,7 +35,7 @@ import { MetadataAssistantPanel } from './metadata-assistant-panel'
 import { applyModelTableName } from './model-identity'
 import { buildApiSchemaTypeOptions, type ApiSchemaTypeOption } from './api-schema'
 import { ModelFieldAdvancedEditor } from './model-field-advanced-editor'
-import { queryValueType } from './query-rules'
+import { synchronizeQueryFieldCode, synchronizeQueryFieldType } from './query-rules'
 
 export function ModelWorkspace({ editable, feature }: Readonly<{
   editable: boolean
@@ -200,21 +200,10 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
     const fields = (draft.fields ?? []).map((field, fieldIndex) => fieldIndex === index ? { ...field, ...patch } : field)
     let queries = parseJsonArray<QueryCommand>(draft.queries)
     if (current && patch.fieldCode !== undefined && patch.fieldCode !== current.fieldCode) {
-      queries = queries.map((query) => ({
-        ...query,
-        items: (query.items ?? []).map((condition) => condition.fieldCode === current.fieldCode
-          ? { ...condition, fieldCode: patch.fieldCode }
-          : condition),
-      }))
+      queries = synchronizeQueryFieldCode(queries, current.fieldCode, patch.fieldCode ?? '')
     }
     if (current && patch.kotlinType !== undefined && patch.kotlinType !== current.kotlinType) {
-      queries = queries.map((query) => ({
-        ...query,
-        items: (query.items ?? []).map((condition) => ({
-          ...condition,
-          valueType: queryValueType(condition.operator, patch.kotlinType ?? ''),
-        })),
-      }))
+      queries = synchronizeQueryFieldType(queries, patch.fieldCode ?? current.fieldCode, patch.kotlinType ?? '')
     }
     setDraft({
       ...draft,
@@ -277,7 +266,7 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
         emptyText="尚未配置字段"
         getRowId={(field) => String(field.id ?? field.__index)}
       />
-      <QueryEditor editable={editable} fields={draft.fields ?? []} onChange={(queries) => setDraft({ ...draft, queries })} queries={parseJsonArray<QueryCommand>(draft.queries)} />
+      <QueryEditor editable={editable} model={draft} models={models} onChange={(queries) => setDraft({ ...draft, queries })} queries={parseJsonArray<QueryCommand>(draft.queries)} />
       <RelationEditor editable={editable} models={models} onChange={(relations) => setDraft({ ...draft, relations })} relations={parseJsonArray<RelationCommand>(draft.relations)} />
       <RouteEditor editable={editable} functions={functions} model={draft} onChange={(routeConfig) => setDraft({ ...draft, routeConfig })} route={draft.routeConfig ?? undefined} schemaTypes={schemaTypes} />
       {(advancedError || error) && <FieldError>{advancedError ?? error?.message}</FieldError>}

@@ -28,13 +28,21 @@ vi.mock('@/components/composed/catalog-action/catalog-icon-action', () => ({
 describe('EntityEditor', () => {
   it('resolves base, inherited, and model field names for route metadata', () => {
     expect(modelPropertyNames({
+      featureId: 1,
+      modelCode: 'order',
+      name: '订单',
+      className: 'Order',
+      tableName: 'order',
       entityConfig: {
         baseMode: 'DEFAULT',
         baseModels: ['BASE_ENTITY', 'NAMED'],
         inheritedProperties: [{ name: 'externalId', kotlinType: 'Long', dbColumn: 'external_id' }],
+        formulaProperties: [{ propertyCode: 'displayName', label: '显示名称', kotlinType: 'String', kind: 'KOTLIN', expression: 'name', nullable: false }],
+        transientProperties: [{ propertyCode: 'remoteScore', label: '远程评分', kotlinType: 'Long', kind: 'RESOLVER', nullable: true }],
       },
       fields: [{ fieldCode: 'status', label: '状态', kotlinType: 'Int', dbColumn: 'status', orderNo: 1 }],
-    })).toEqual(['id', 'createTime', 'updateTime', 'updater', 'creator', 'name', 'externalId', 'status'])
+      relations: [{ orderNo: 1, relationCode: 'customer', label: '客户', relationType: 'MANY_TO_ONE' }],
+    })).toEqual(['id', 'createTime', 'updateTime', 'updater', 'creator', 'name', 'externalId', 'status', 'displayName', 'remoteScore', 'customerId'])
   })
 
   it('edits inherited, Formula and Transient metadata through structured tables', () => {

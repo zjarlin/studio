@@ -42,6 +42,7 @@ import { DefaultValueEditor } from './default-value-editor'
 import { createKotlinType, KotlinTypeEditor, KotlinTypeListEditor, kotlinTypeSummary } from './kotlin-type-editor'
 import { ValidationRuleEditor } from './validation-rule-editor'
 import { PathListEditor } from './path-list-editor'
+import { applyDtoKind, applyDtoSourceModel, createDtoField } from './dto-rules'
 
 export function DtoWorkspace({ editable, feature }: Readonly<{
   editable: boolean
@@ -160,6 +161,13 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
   const [draft, setDraft] = useState<DtoCommand>(() => initial ? structuredClone(initial) : createDto(featureId))
   const [selectedFieldIndex, setSelectedFieldIndex] = useState(0)
   const selectedField = draft.fields?.[selectedFieldIndex]
+  const structure = draft.kind === DtoKinds.STRUCTURE
+  const independent = !draft.sourceModelCode
+  const nullabilityOptions = [
+    ...(!independent ? [{ value: NullabilityModes.INHERIT, label: '继承' }] : []),
+    { value: NullabilityModes.NON_NULL, label: '非空' },
+    { value: NullabilityModes.NULLABLE, label: '可空' },
+  ]
 
   function updateField(index: number, patch: Partial<DtoFieldCommand>) {
     setDraft({ ...draft, fields: (draft.fields ?? []).map((field, fieldIndex) => fieldIndex === index ? { ...field, ...patch } : field) })
@@ -189,10 +197,10 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
           <Field data-disabled={!editable}><FieldLabel htmlFor="dto-package">包名</FieldLabel><Input disabled={!editable} id="dto-package" onChange={(event) => setDraft({ ...draft, packageName: event.target.value })} required value={draft.packageName ?? ''} /></Field>
         </div>
         <div className="metadata-form-grid">
-          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-kind">用途</FieldLabel><SelectField ariaLabel="DTO 用途" disabled={!editable} onChange={(value) => setDraft({ ...draft, kind: value as DtoCommandKind })} options={Object.values(DtoKinds).map((kind) => ({ value: kind, label: kind }))} value={draft.kind} /></Field>
+          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-kind">用途</FieldLabel><SelectField ariaLabel="DTO 用途" disabled={!editable} onChange={(value) => setDraft(applyDtoKind(draft, value as DtoCommandKind))} options={Object.values(DtoKinds).map((kind) => ({ value: kind, label: kind }))} value={draft.kind} /></Field>
           <Field data-disabled={!editable}><FieldLabel htmlFor="dto-visibility">可见性</FieldLabel><SelectField ariaLabel="DTO 可见性" disabled={!editable} onChange={(value) => setDraft({ ...draft, visibility: value as DtoCommandVisibility })} options={Object.values(VisibilityModes).map((mode) => ({ value: mode, label: mode }))} value={draft.visibility ?? VisibilityModes.PUBLIC} /></Field>
-          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-selection">字段策略</FieldLabel><SelectField ariaLabel="DTO 字段策略" disabled={!editable} onChange={(value) => setDraft({ ...draft, selectionMode: value as DtoCommandSelectionMode })} options={Object.values(SelectionModes).map((mode) => ({ value: mode, label: mode }))} value={draft.selectionMode ?? SelectionModes.EXPLICIT} /></Field>
-          <Field data-disabled={!editable}><FieldLabel htmlFor="dto-source">来源模型</FieldLabel><SelectField ariaLabel="DTO 来源模型" disabled={!editable} onChange={(sourceModelCode) => setDraft({ ...draft, sourceModelCode: sourceModelCode || null })} options={[{ value: '', label: '独立 DTO' }, ...models.map((model) => ({ value: model.modelCode, label: model.name || model.className }))]} value={draft.sourceModelCode ?? ''} /></Field>
+          {!independent && <Field data-disabled={!editable}><FieldLabel htmlFor="dto-selection">字段策略</FieldLabel><SelectField ariaLabel="DTO 字段策略" disabled={!editable} onChange={(value) => setDraft({ ...draft, selectionMode: value as DtoCommandSelectionMode })} options={Object.values(SelectionModes).map((mode) => ({ value: mode, label: mode }))} value={draft.selectionMode ?? SelectionModes.EXPLICIT} /></Field>}
+          {!structure && <Field data-disabled={!editable}><FieldLabel htmlFor="dto-source">来源模型</FieldLabel><SelectField ariaLabel="DTO 来源模型" disabled={!editable} onChange={(sourceModelCode) => { setDraft(applyDtoSourceModel(draft, sourceModelCode)); setSelectedFieldIndex(0) }} options={[{ value: '', label: '独立 DTO' }, ...models.map((model) => ({ value: model.modelCode, label: model.name || model.className }))]} value={draft.sourceModelCode ?? ''} /></Field>}
         </div>
         <Field data-disabled={!editable}><FieldLabel htmlFor="dto-description">说明</FieldLabel><Textarea disabled={!editable} id="dto-description" onChange={(event) => setDraft({ ...draft, description: event.target.value })} value={draft.description ?? ''} /></Field>
       </FieldGroup>
@@ -200,18 +208,17 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
       <AnnotationEditor annotations={draft.annotations ?? []} disabled={!editable} label="类注解" onChange={(annotations) => setDraft({ ...draft, annotations })} />
       <div className="resource-section-heading"><strong>字段</strong>{editable && <CatalogAction elementKey="studio.library.dto.field.create" onClick={() => {
         const fields = draft.fields ?? []
-        setDraft({ ...draft, fields: [...fields, createField(fields.length, !draft.sourceModelCode && draft.kind !== DtoKinds.STRUCTURE)] })
+        setDraft({ ...draft, fields: [...fields, createDtoField(fields.length, draft.kind, independent)] })
         setSelectedFieldIndex(fields.length)
       }} />}</div>
       <div className="dto-field-table"><DataTable
         ariaLabel="DTO 字段"
         columns={[
           { key: 'name', header: '名称', cell: (_, field) => <Input aria-label="DTO 字段名" disabled={!editable} onChange={(event) => updateField(field.__index, { name: event.target.value })} required value={field.name} /> },
-          { key: 'sourcePath', header: '来源路径', cell: (_, field) => <Input aria-label="DTO 来源路径" disabled={!editable} onChange={(event) => updateField(field.__index, { sourcePath: event.target.value })} value={field.sourcePath ?? ''} /> },
-          { key: 'typeSummary', header: '类型' },
-          { key: 'nullability', header: '可空', cell: (_, field) => <SelectField ariaLabel="DTO 字段可空策略" disabled={!editable} onChange={(value) => updateField(field.__index, { nullability: value as DtoFieldCommandNullability })} options={Object.values(NullabilityModes).map((mode) => ({ value: mode, label: mode }))} value={field.nullability ?? NullabilityModes.INHERIT} /> },
+          { key: 'sourcePath', header: structure ? 'Kotlin 类型' : independent ? 'API 类型' : '来源路径', cell: (_, field) => independent ? field.typeSummary : <Input aria-label="DTO 来源路径" disabled={!editable} onChange={(event) => updateField(field.__index, { sourcePath: event.target.value })} value={field.sourcePath ?? ''} /> },
+          { key: 'nullability', header: '可空', cell: (_, field) => <SelectField ariaLabel="DTO 字段可空策略" disabled={!editable} onChange={(value) => updateField(field.__index, { nullability: value as DtoFieldCommandNullability })} options={nullabilityOptions} value={field.nullability ?? (independent ? NullabilityModes.NON_NULL : NullabilityModes.INHERIT)} /> },
           { key: 'description', header: '说明', cell: (_, field) => <Input aria-label="DTO 字段说明" disabled={!editable} onChange={(event) => updateField(field.__index, { description: event.target.value })} value={field.description ?? ''} /> },
-          { key: 'validationSummary', header: '校验' },
+          { key: 'validationSummary', header: '校验', cell: (value) => structure ? '不适用' : String(value) },
           { key: '__index', header: '操作', cell: (_, field) => editable ? <CatalogIconAction elementKey="studio.library.dto.field.delete" onClick={(event) => {
             event.stopPropagation()
             setDraft({ ...draft, fields: (draft.fields ?? []).filter((_, index) => index !== field.__index) })
@@ -226,15 +233,14 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
       /></div>
       {selectedField && <section className="dto-field-detail">
         <header className="resource-section-heading"><div><strong>{selectedField.name || `字段 ${selectedFieldIndex + 1}`}</strong><span>类型、默认值、注解与校验</span></div></header>
-        <DtoTypeEditor disabled={!editable} field={selectedField} onChange={(patch) => updateField(selectedFieldIndex, patch)} typeOptions={schemaTypes} />
+        {independent && <DtoTypeEditor disabled={!editable} field={selectedField} mode={structure ? 'kotlin' : 'schema'} onChange={(patch) => updateField(selectedFieldIndex, patch)} typeOptions={schemaTypes} />}
         <DefaultValueEditor disabled={!editable} onChange={(defaultValue: LsiDtoDefaultValue) => updateField(selectedFieldIndex, { defaultValue })} value={selectedField.defaultValue ?? null} />
         <AnnotationEditor annotations={selectedField.annotations ?? []} disabled={!editable} label="字段注解" onChange={(annotations) => updateField(selectedFieldIndex, { annotations })} />
-        <header className="resource-section-heading"><strong>校验规则</strong><span>{selectedField.validations?.length ?? 0} 项</span></header>
-        <ValidationRuleEditor disabled={!editable} dto={draft} field={selectedField} models={models} onChange={(validations) => updateField(selectedFieldIndex, { validations })} rules={validationRules} />
+        {!structure && <><header className="resource-section-heading"><strong>校验规则</strong><span>{selectedField.validations?.length ?? 0} 项</span></header><ValidationRuleEditor disabled={!editable} dto={draft} field={selectedField} models={models} onChange={(validations) => updateField(selectedFieldIndex, { validations })} rules={validationRules} /></>}
       </section>}
       <DtoAssistancePanel draft={draft} rules={validationRules} rulesError={validationRulesError} />
       {editable && <MetadataAssistantPanel draft={draft as unknown as Record<string, unknown>} onApply={(value) => setDraft({ ...draft, ...value } as DtoCommand)} relatedModels={models} scope="dto" />}
-      <PathListEditor disabled={!editable} onChange={(excludedPaths) => setDraft({ ...draft, excludedPaths })} paths={draft.excludedPaths ?? []} />
+      {!independent && <PathListEditor disabled={!editable} onChange={(excludedPaths) => setDraft({ ...draft, excludedPaths })} paths={draft.excludedPaths ?? []} />}
       {error && <FieldError>{error.message}</FieldError>}
       {editable && <footer className="metadata-form-actions">
         {!initial && <CatalogAction elementKey="studio.library.dto.cancel" onClick={onCancel} variant="ghost" />}
@@ -245,22 +251,16 @@ function DtoEditor({ editable, error, featureId, initial, models, onCancel, onDe
   )
 }
 
-function DtoTypeEditor({ disabled, field, onChange, typeOptions }: Readonly<{
+function DtoTypeEditor({ disabled, field, mode, onChange, typeOptions }: Readonly<{
   disabled: boolean
   field: DtoFieldCommand
+  mode: 'kotlin' | 'schema'
   onChange: (patch: Partial<DtoFieldCommand>) => void
   typeOptions: ApiSchemaTypeOption[]
 }>) {
-  const mode = field.schema ? 'schema' : 'kotlin'
   return <div className="dto-type-editor">
-    <Field data-disabled={disabled}>
-      <FieldLabel>类型来源</FieldLabel>
-      <SelectField ariaLabel="DTO 字段类型来源" disabled={disabled} onChange={(next) => onChange(next === 'schema'
-        ? { schema: apiSchemaForKind('string'), kotlinType: undefined }
-        : { kotlinType: { qualifiedName: 'kotlin.String' }, schema: undefined })} options={[{ value: 'schema', label: 'API Schema' }, { value: 'kotlin', label: 'Kotlin 类型' }]} value={mode} />
-    </Field>
-    {field.schema
-      ? <ApiSchemaEditor disabled={disabled} onChange={(schema) => onChange({ schema })} typeOptions={typeOptions} value={field.schema} />
+    {mode === 'schema'
+      ? <ApiSchemaEditor disabled={disabled} onChange={(schema) => onChange({ schema })} typeOptions={typeOptions} value={field.schema ?? apiSchemaForKind('string')} />
       : <KotlinTypeEditor disabled={disabled} onChange={(kotlinType) => onChange({ kotlinType })} value={field.kotlinType ?? createKotlinType()} />}
   </div>
 }
@@ -286,23 +286,11 @@ function createDto(featureId: number): DtoCommand {
     sourceModelCode: null,
     selectionMode: SelectionModes.EXPLICIT,
     excludedPaths: [],
-    fields: [createField(0, true)],
+    fields: [createDtoField(0, DtoKinds.OUTPUT, true)],
     annotations: [],
     superTypes: [],
     status: 1,
     version: 1,
     description: '',
-  }
-}
-
-function createField(index: number, useApiSchema = false): DtoFieldCommand {
-  return {
-    name: `field${index + 1}`,
-    sourcePath: `field${index + 1}`,
-    description: '',
-    nullability: NullabilityModes.INHERIT,
-    ...(useApiSchema ? { schema: apiSchemaForKind('string') } : { kotlinType: createKotlinType() }),
-    validations: [],
-    annotations: [],
   }
 }

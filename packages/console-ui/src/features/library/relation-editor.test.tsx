@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState, type ButtonHTMLAttributes } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ModelCommand, RelationCommand } from '@generated/openapi/models'
 
 import { RelationEditor } from './relation-editor'
@@ -13,12 +13,24 @@ vi.mock('@/components/composed/catalog-action/catalog-icon-action', () => ({
 }))
 
 describe('RelationEditor', () => {
+  afterEach(cleanup)
+
   it('reorders relation groups while renumbering their order', () => {
     render(<Host />)
 
     fireEvent.click(screen.getAllByRole('button', { name: '下移关联' })[0]!)
 
     expect(screen.getByTestId('relations')).toHaveTextContent('second:1,first:2')
+  })
+
+  it('aligns conventional join columns and disables irrelevant mappings', () => {
+    render(<Host />)
+
+    fireEvent.change(screen.getAllByRole('textbox', { name: '关联代码' })[0]!, { target: { value: 'customerAccount' } })
+    expect(screen.getByTestId('relation-json')).toHaveTextContent('"joinColumn":"customer_account_id"')
+    expect(screen.getAllByRole('textbox', { name: '关联 Join 列' })[0]).toBeEnabled()
+    expect(screen.getAllByRole('textbox', { name: '关联 Mapped By' })[0]).toBeDisabled()
+    expect(screen.getAllByRole('textbox', { name: '关联 Join Table' })[0]).toBeDisabled()
   })
 })
 
@@ -35,7 +47,7 @@ function Host() {
     className: 'Order',
     tableName: 'order',
   }
-  return <><RelationEditor editable models={[model]} onChange={setRelations} relations={relations} /><output data-testid="relations">{relations.map((relation) => `${relation.relationCode}:${relation.orderNo}`).join(',')}</output></>
+  return <><RelationEditor editable models={[model]} onChange={setRelations} relations={relations} /><output data-testid="relations">{relations.map((relation) => `${relation.relationCode}:${relation.orderNo}`).join(',')}</output><output data-testid="relation-json">{JSON.stringify(relations)}</output></>
 }
 
 function relation(relationCode: string, orderNo: number): RelationCommand {
