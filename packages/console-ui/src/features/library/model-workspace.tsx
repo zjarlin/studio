@@ -35,6 +35,7 @@ import { MetadataAssistantPanel } from './metadata-assistant-panel'
 import { applyModelTableName } from './model-identity'
 import { buildApiSchemaTypeOptions, type ApiSchemaTypeOption } from './api-schema'
 import { ModelFieldAdvancedEditor } from './model-field-advanced-editor'
+import { queryValueType } from './query-rules'
 
 export function ModelWorkspace({ editable, feature }: Readonly<{
   editable: boolean
@@ -195,9 +196,30 @@ function ModelEditor({ editable, error, featureId, functions, initial, models, o
   const [advancedError, setAdvancedError] = useState<string>()
 
   function updateField(index: number, patch: Partial<FieldCommand>) {
+    const current = draft.fields?.[index]
+    const fields = (draft.fields ?? []).map((field, fieldIndex) => fieldIndex === index ? { ...field, ...patch } : field)
+    let queries = parseJsonArray<QueryCommand>(draft.queries)
+    if (current && patch.fieldCode !== undefined && patch.fieldCode !== current.fieldCode) {
+      queries = queries.map((query) => ({
+        ...query,
+        items: (query.items ?? []).map((condition) => condition.fieldCode === current.fieldCode
+          ? { ...condition, fieldCode: patch.fieldCode }
+          : condition),
+      }))
+    }
+    if (current && patch.kotlinType !== undefined && patch.kotlinType !== current.kotlinType) {
+      queries = queries.map((query) => ({
+        ...query,
+        items: (query.items ?? []).map((condition) => ({
+          ...condition,
+          valueType: queryValueType(condition.operator, patch.kotlinType ?? ''),
+        })),
+      }))
+    }
     setDraft({
       ...draft,
-      fields: (draft.fields ?? []).map((field, fieldIndex) => fieldIndex === index ? { ...field, ...patch } : field),
+      fields,
+      queries,
     })
   }
 
