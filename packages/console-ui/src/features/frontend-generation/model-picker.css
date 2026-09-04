@@ -1,0 +1,115 @@
+.generation-model-search {
+  padding: 9px 12px 6px;
+}
+
+.generation-model-search [data-slot="input-group"] {
+  height: 32px;
+  border-radius: var(--radius);
+}
+
+.generation-model-search [data-slot="input-group-control"] {
+  font-size: 11px;
+}
+
+.generation-model-scroll {
+  min-height: 0;
+  padding: 6px 8px 14px;
+  overflow: auto;
+}
+
+.generation-model-group {
+  gap: 0;
+}
+
+.generation-model-group + .generation-model-group {
+  margin-top: 5px;
+}
+
+.generation-model-group-heading {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 10px 8px 7px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.generation-model-group [data-slot="field-group"] {
+  gap: 0;
+}
+
+.generation-model-group .generation-model-option {
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.generation-model-group .generation-model-option:first-child {
+  border-top: 0;
+}
+
+.generation-model-option:hover,
+.generation-model-option[data-selected="true"] {
+  background: var(--surface-subtle);
+}
+
+.generation-model-option [data-slot="field"] {
+  min-width: 0;
+  gap: 10px;
+  padding: 0;
+}
+
+.generation-model-option [data-slot="field-content"] {
+  min-width: 0;
+}
+
+.generation-model-option strong,
+.generation-model-option code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.generation-model-option strong {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.generation-model-option code {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.generation-model-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  color: var(--muted);
+  background: var(--primary-soft);
+  border-radius: 5px;
+}
+
+.generation-model-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.generation-model-capabilities {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.generation-model-capabilities [data-slot="badge"] {
+  height: 18px;
+  padding-inline: 6px;
+  font-size: 9px;
+}

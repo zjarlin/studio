@@ -1,0 +1,13 @@
+@import "tailwindcss";
+@import "@platform/ui/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@platform/console-ui/theme.css";
+@import "@platform/console-ui/base.css";
+@import "@platform/console-ui/shell.css";
+@import "./styles/controls.css";
+@import "./styles/workspace.css";
+@import "./styles/forms.css";
+@import "./styles/reports.css";
+@import "./styles/designer.css";
+@import "./styles/spreadsheet.css";
+@import "./styles/responsive.css";
