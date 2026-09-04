@@ -61,6 +61,21 @@ describe('RouteEditor', () => {
     fireEvent.click(menu)
     expect(screen.getByTestId('route')).toHaveTextContent('"menu":null')
   })
+
+  it('可以独立配置前端表单必填而不改变实体可空性', () => {
+    render(<Host />)
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '设备标识 表单必填' }))
+
+    expect(screen.getByTestId('route')).toHaveTextContent('"formRequiredFields":["deviceKey"]')
+  })
+
+  it('保留 Id 结尾的继承字段并提供虚拟上级字段', () => {
+    render(<Host />)
+
+    expect(screen.getByRole('checkbox', { name: '外部编号 表单必填' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: '上级订单 表单必填' })).toBeInTheDocument()
+  })
 })
 
 function Host() {
@@ -78,7 +93,16 @@ function Host() {
     packageName: 'example.order',
     className: 'Order',
     tableName: 'order',
-    fields: [],
+    entityConfig: {
+      inheritedProperties: [{ name: 'externalId', kotlinType: 'String', dbColumn: 'external_id', description: '外部编号' }],
+    },
+    fields: [{
+      orderNo: 1,
+      fieldCode: 'deviceKey',
+      label: '设备标识',
+      kotlinType: 'String',
+      dbColumn: 'device_key',
+    }],
   }
   const category: ModelCommand = {
     featureId: 1,

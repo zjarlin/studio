@@ -99,6 +99,7 @@ private fun LsiLowcodeRoute.canonical(): LsiLowcodeRoute = copy(
     fetchPaths = fetchPaths.sorted(),
     excludePaths = excludePaths.sorted(),
     enabledOperations = enabledOperations.toSortedSet(),
+    formRequiredFields = formRequiredFields.toSortedSet(),
     properties = properties.map { property -> property.copy(enumValues = property.enumValues.sorted()) },
     queryFields = queryFields.map { field -> field.copy(enumValues = field.enumValues.sorted()) },
     customOperations = customOperations.sortedBy(LsiLowcodeCustomOperation::operationCode),

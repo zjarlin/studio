@@ -49,6 +49,9 @@ const STANDARD_FORM_CONTROLS = [
 
 function formControlsFor(field: FieldCommand, fields: readonly FieldCommand[]) {
   const controls = [...STANDARD_FORM_CONTROLS]
+  if (field.serialized === true) {
+    controls.push('json-editor')
+  }
   if (field.kotlinType.replace('kotlin.', '').replace(/\?$/, '') === 'String') {
     controls.push('image-upload', 'file-upload')
   }

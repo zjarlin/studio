@@ -31,6 +31,17 @@ describe('ModelFieldAdvancedEditor', () => {
 
     expect(within(view.container).getByLabelText('字段表单控件')).toHaveTextContent('map')
   })
+
+  it('只为 JSON 序列化字段提供结构化编辑器', () => {
+    const serialized = { ...field, fieldCode: 'config', kotlinType: 'example.Config', serialized: true }
+    const jsonView = render(<ModelFieldAdvancedEditor editable field={serialized} fields={[serialized]} onChange={vi.fn()} />)
+
+    expect(within(jsonView.container).getByLabelText('字段表单控件')).toHaveTextContent('json-editor')
+    jsonView.unmount()
+
+    const textView = render(<ModelFieldAdvancedEditor editable field={field} fields={[field]} onChange={vi.fn()} />)
+    expect(within(textView.container).getByLabelText('字段表单控件')).not.toHaveTextContent('json-editor')
+  })
 })
 
 const field: FieldCommand = {

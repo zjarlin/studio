@@ -1,6 +1,7 @@
 package site.addzero.platform.lowcode.generator
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonInclude
 import site.addzero.dto.compiler.LsiDtoType
 
 data class LsiLowcodeRoute(
@@ -17,6 +18,8 @@ data class LsiLowcodeRoute(
     val enabledOperations: Set<String>,
     val tree: LsiLowcodeTree? = null,
     val treeTable: LsiLowcodeTreeTable? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val formRequiredFields: Set<String> = emptySet(),
     val menu: LsiLowcodeMenu? = null,
     val excel: LsiLowcodeExcel? = null,
     val properties: List<LsiLowcodeProperty>,

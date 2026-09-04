@@ -9,14 +9,21 @@ internal data class MapBinding(
 ) {
     val fieldCodes = setOf(address.fieldCode, longitude.fieldCode, latitude.fieldCode)
 
-    fun renderControl(): String = """
+    fun renderControl(): String {
+        val requiredAttribute = if (listOf(address, longitude, latitude).any(LowcodeFieldMeta::required)) {
+            "\n      required"
+        } else {
+            ""
+        }
+        return """
         |    <AMap
         |      v-if="!formLoading"
         |      ref="addressMapRef"
-        |      class="w-100%"
+        |      class="w-100%"$requiredAttribute
         |      :lnglat="{ address: formData.${address.fieldCode} ?? '', lng: formData.${longitude.fieldCode} ?? null, lat: formData.${latitude.fieldCode} ?? null }"
         |    />
-    """.trimMargin()
+        """.trimMargin()
+    }
 
     fun renderState(): String =
         "const addressMapRef = ref<{ form: { address?: string; lng?: number | string | null; lat?: number | string | null } }>()"

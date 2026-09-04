@@ -8219,6 +8219,12 @@
           "treeTable": {
             "$ref": "#/components/schemas/RouteTreeTableCommand"
           },
+          "formRequiredFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "menu": {
             "$ref": "#/components/schemas/RouteMenuCommand"
           },

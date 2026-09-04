@@ -81,6 +81,17 @@ class LowcodeMetadataJsonTest {
     }
 
     @Test
+    fun `reads frontend form required field overrides`() {
+        val route = requireNotNull(
+            LowcodeMetadataJson.readRoute(
+                """{"packageName":"example","qualifiedName":"example.Record","className":"Record","path":"/records","enabledOperations":["PAGE"],"properties":[],"formRequiredFields":["name","categoryId","name"]}""",
+            ),
+        )
+
+        assertEquals(setOf("name", "categoryId"), route.formRequiredFields)
+    }
+
+    @Test
     fun `reads tree table frontend navigation metadata`() {
         val route = requireNotNull(
             LowcodeMetadataJson.readRoute(

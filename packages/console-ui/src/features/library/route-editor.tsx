@@ -17,7 +17,7 @@ import { Field, FieldGroup, FieldLabel } from '@platform/ui/components/generated
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
 import { CustomOperationEditor } from './custom-operation-editor'
-import { modelPropertyNames } from './entity-property-names'
+import { modelProperties, modelPropertyNames, type ModelProperty } from './entity-property-names'
 import { modelEntityQualifiedName, modelRoutePath } from './model-identity'
 import type { ApiSchemaTypeOption } from './api-schema'
 
@@ -75,6 +75,7 @@ export function RouteEditor({ editable, model, models, route, onChange, function
       <DataTable ariaLabel="Controller 操作" columns={[{ key: 'label', header: '操作' }, { key: 'method', header: 'HTTP' }, { key: 'input', header: '入参' }, { key: 'output', header: '出参' }, { key: 'enabled', header: '启用', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 启用`} checked={row.enabled} disabled={!editable} label="" onChange={(checked) => toggleOperation(row.operation, checked)} /> }, { key: 'exposed', header: 'Agent', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 暴露给 Agent`} checked={row.exposed} disabled={!editable || !row.enabled || !row.agentAvailable} label="" onChange={(checked) => toggleAgent(row.operation, checked)} /> }, { key: 'strategy', header: '确认', cell: (_, row) => <SelectField ariaLabel={`${row.label} Agent确认策略`} disabled={!editable || !row.exposed} onChange={(strategy) => patch({ agentExposure: { operations: { ...(value.agentExposure?.operations ?? {}), [row.operation]: strategy as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={row.strategy} /> }]} data={OPERATIONS.map((operation) => ({ ...operation, input: operation.input.replaceAll('Entity', entityType), output: operation.output.replaceAll('Entity', entityType), enabled: (value.enabledOperations ?? []).includes(operation.operation), exposed: Boolean(value.agentExposure?.operations?.[operation.operation]), agentAvailable: AGENT_OPERATIONS.has(operation.operation), strategy: value.agentExposure?.operations?.[operation.operation] ?? 'REQUIRED' }))} emptyText="没有可用操作" getRowId={(row) => row.operation} />
       <Disclosure defaultOpen label="扩展配置">
         <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={modelPropertyNames(model)} onChange={(defaultOrders) => patch({ defaultOrders })} />
+        <FormRequiredFieldsEditor editable={editable} fields={formProperties(model, models, value)} onChange={(formRequiredFields) => patch({ formRequiredFields })} value={value.formRequiredFields ?? []} />
         <TreeEditor editable={editable} route={value} onChange={patch} />
         <TreeTableEditor editable={editable} model={model} models={models} route={value} onChange={patch} />
         <MenuEditor editable={editable} route={value} onChange={patch} />
@@ -84,6 +85,74 @@ export function RouteEditor({ editable, model, models, route, onChange, function
     </section>
   )
 }
+
+function FormRequiredFieldsEditor({ editable, fields, onChange, value }: Readonly<{
+  editable: boolean
+  fields: ModelProperty[]
+  onChange: (value: string[]) => void
+  value: string[]
+}>) {
+  const required = new Set(value)
+  const toggle = (fieldCode: string, checked: boolean) => {
+    const next = new Set(value)
+    if (checked) next.add(fieldCode)
+    else next.delete(fieldCode)
+    onChange(fields.map((field) => field.code).filter((fieldCode) => next.has(fieldCode)))
+  }
+  return <section className="route-subsection">
+    <header className="resource-section-heading"><strong>表单必填字段</strong><span>{required.size} 项</span></header>
+    <DataTable ariaLabel="表单必填字段" columns={[
+      { key: 'label', header: '字段', cell: (_, field) => `${field.label} (${field.code})` },
+      { key: 'required', header: '必填', width: '64px', cell: (_, field) => <CheckboxField ariaLabel={`${field.label} 表单必填`} checked={required.has(field.code)} disabled={!editable} label="" onChange={(checked) => toggle(field.code, checked)} /> },
+    ]} data={fields} emptyText="没有可编辑的表单字段" getRowId={(field) => field.code} />
+  </section>
+}
+
+function formProperties(model: ModelCommand, models: ModelCommand[], route: Route): ModelProperty[] {
+  const explicitFields = new Map((model.fields ?? []).map((field) => [field.fieldCode, field]))
+  const computedFields = new Set([
+    ...(model.entityConfig?.formulaProperties ?? []).map((field) => field.propertyCode),
+    ...(model.entityConfig?.transientProperties ?? []).map((field) => field.propertyCode),
+  ])
+  const formRelations = (model.relations ?? []).filter((relation) => {
+    if (relation.formVisible === false || (relation.createWritable === false && relation.updateWritable === false)) return false
+    if (relation.relationType === 'ONE_TO_MANY') return false
+    const target = models.find((candidate) => candidate.modelCode === relation.targetModelCode
+      || (relation.targetModelId != null && candidate.id === relation.targetModelId))
+    return target?.routeConfig?.enabledOperations?.includes('SIMPLE_LIST') === true
+  })
+  const relationProperties = new Map(formRelations.map((relation) => [relationInputProperty(relation.relationCode, relation.relationType), relation]))
+  const allRelationProperties = new Set((model.relations ?? []).map((relation) => relationInputProperty(relation.relationCode, relation.relationType)))
+  const fields = modelProperties(model, models).filter((field) => {
+    if (INTERNAL_FORM_PROPERTIES.has(field.code) || computedFields.has(field.code)) return false
+    const explicit = explicitFields.get(field.code)
+    if (explicit) return explicit.formVisible !== false && (explicit.createWritable !== false || explicit.updateWritable !== false)
+    if (allRelationProperties.has(field.code)) return relationProperties.has(field.code)
+    return true
+  })
+  formRelations.forEach((relation) => {
+    const code = relationInputProperty(relation.relationCode, relation.relationType)
+    if (!fields.some((field) => field.code === code)) {
+      fields.push({ code, label: relation.label, kotlinType: 'Long', required: relation.required ?? false })
+    }
+  })
+  const parentIdProperty = route.tree?.parentIdProperty
+  if (parentIdProperty && !fields.some((field) => field.code === parentIdProperty)) {
+    fields.push({ code: parentIdProperty, label: `上级${model.name}`, kotlinType: 'Long?', required: false })
+  }
+  return fields
+}
+
+function relationInputProperty(code: string, relationType: string): string {
+  if (relationType === 'MANY_TO_ONE' || relationType === 'ONE_TO_ONE') return `${code}Id`
+  if (code.endsWith('ies')) return `${code.slice(0, -3)}yIds`
+  if (code.endsWith('s')) return `${code.slice(0, -1)}Ids`
+  return `${code}Ids`
+}
+
+const INTERNAL_FORM_PROPERTIES = new Set([
+  'id', 'createTime', 'updateTime', 'creator', 'updater', 'tenantId', 'namespace', 'nodeType', 'deleted', 'deletedTime', 'treeLevel', 'version',
+])
 
 function MenuEditor({ editable, route, onChange }: Readonly<{
   editable: boolean
@@ -209,7 +278,7 @@ function ExcelEditor({ editable, route, onChange }: Readonly<{ editable: boolean
 
 function createRoute(model: ModelCommand): Route {
   const packageName = model.packageName ?? 'com.example.application'
-  return { packageName, qualifiedName: modelEntityQualifiedName({ ...model, packageName }), className: model.className, modelCode: model.modelCode, description: null, path: modelRoutePath(model.modelCode), aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, treeTable: null, menu: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
+  return { packageName, qualifiedName: modelEntityQualifiedName({ ...model, packageName }), className: model.className, modelCode: model.modelCode, description: null, path: modelRoutePath(model.modelCode), aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, treeTable: null, formRequiredFields: [], menu: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
 }
 
 function createTree(): NonNullable<RouteTreeCommand> { return { parentIdProperty: 'parentId', childrenProperty: 'children', keywordProperty: 'name', sortProperty: null } }

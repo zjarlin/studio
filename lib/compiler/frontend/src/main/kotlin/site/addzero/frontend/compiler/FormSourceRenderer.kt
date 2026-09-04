@@ -13,12 +13,19 @@ internal fun renderForm(
     tree: LsiLowcodeTree? = null,
 ): String {
     val mapBinding = resolveMapBinding(fields)
-    val jsonBindings = fields.filter(LowcodeFieldMeta::serialized).map(::JsonControlBinding)
+    val jsonBindings = fields.filter { field -> field.serialized && !field.usesJsonEditor() }.map(::JsonControlBinding)
+    val jsonEditorBindings = fields.filter(LowcodeFieldMeta::usesJsonEditor).map(::JsonEditorControlBinding)
     val scalarControls = fields
         .filterNot { field -> field.serialized || field.fieldCode in mapBinding?.fieldCodes.orEmpty() }
         .map { field -> field.renderFormControl(tree) }
     val relationControls = relations.map(FrontendRelation::renderFormControl)
-    val jsonControls = jsonBindings.map(JsonControlBinding::renderControl)
+    val jsonControls = fields.filter(LowcodeFieldMeta::serialized).map { field ->
+        if (field.usesJsonEditor()) {
+            JsonEditorControlBinding(field).renderControl()
+        } else {
+            JsonControlBinding(field).renderControl()
+        }
+    }
     val controls = (scalarControls + relationControls + jsonControls).joinToString("\n")
     val treeParentProperty = tree?.parentIdProperty
     val persistedFields = fields.filter { field -> field.fieldCode != treeParentProperty }
@@ -30,7 +37,7 @@ internal fun renderForm(
         .map { field ->
             "  ${field.fieldCode}: [{ required: true, message: '${field.label.escapeTypescript()}不能为空', trigger: '${field.validationTrigger()}' }]"
         }
-    val relationRules = relations.filter { relation -> relation.relation.required }
+    val relationRules = relations.filter(FrontendRelation::formRequired)
         .map { relation -> "  ${relation.renderRule()}" }
     val rules = (fieldRules + relationRules).joinToString(",\n")
     val dictionaryImport = if (fields.any { field -> field.dictCode != null }) {
@@ -47,6 +54,9 @@ internal fun renderForm(
         }
         if (mapBinding != null) {
             add("import AMap from '@/components/Map/index.vue'")
+        }
+        if (jsonEditorBindings.isNotEmpty()) {
+            add("import Vue3Jsoneditor from 'v3-jsoneditor/src/Vue3Jsoneditor.vue'")
         }
         if (relations.isNotEmpty()) {
             add("import request from '@/config/axios'")
@@ -84,13 +94,23 @@ internal fun renderForm(
     val customControlState = listOfNotNull(
         mapBinding?.renderState(),
         jsonBindings.joinToString("\n", transform = JsonControlBinding::renderState).takeIf(String::isNotBlank),
+        renderJsonEditorState(jsonEditorBindings).takeIf(String::isNotBlank),
     ).joinToString("\n")
     val syncCustomControls = listOfNotNull(
         mapBinding?.renderSync(),
         jsonBindings.joinToString("\n", transform = JsonControlBinding::renderSync).takeIf(String::isNotBlank),
     ).joinToString("\n")
-    val validateCustomControls = mapBinding?.renderValidation().orEmpty()
+    val validateCustomControls = listOfNotNull(
+        mapBinding?.renderValidation(),
+        jsonEditorBindings.joinToString("\n", transform = JsonEditorControlBinding::renderValidation)
+            .takeIf(String::isNotBlank),
+    ).joinToString("\n")
     val loadCustomControls = jsonBindings.joinToString("\n", transform = JsonControlBinding::renderLoad)
+    val resetCustomControls = jsonEditorBindings
+        .joinToString("\n", transform = JsonEditorControlBinding::renderReset)
+        .takeIf(String::isNotBlank)
+        ?.plus("\n")
+        .orEmpty()
     val relationState = relations.renderRelationState()
     val relationValueTypes = relations.renderFormValueTypes()
     val loadRelations = if (relations.isNotEmpty()) "  await loadRelationOptions()\n" else ""
@@ -154,7 +174,7 @@ internal fun renderForm(
         |${tree?.let { "  parentId.value = undefined\n" }.orEmpty()}
         |  dialogTitle.value = type === 'create' ? '新增${model.name.escapeTypescript()}' : '修改${model.name.escapeTypescript()}'
         |  formData.value = { ...initialFormData(), ...defaults }
-        |  dialogVisible.value = true
+        |${resetCustomControls}  dialogVisible.value = true
         |$loadRelations
         |$loadParentTree
         |$loadDetail

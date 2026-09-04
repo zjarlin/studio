@@ -8,6 +8,7 @@ import site.addzero.platform.lowcode.generator.isReference
 internal data class FrontendRelation(
     val relation: LowcodeRelationMeta,
     val targetModel: LowcodeModelMeta,
+    val formRequired: Boolean = relation.required,
 ) {
     val inputProperty: String = if (relation.relationKind.isReference()) {
         "${relation.relationCode}Id"

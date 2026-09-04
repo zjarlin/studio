@@ -238,6 +238,7 @@ internal object LowcodeMetadataJson {
         enabledOperations = node.stringList("enabledOperations").toSet(),
         tree = node.optionalObject("tree")?.let(::readTree),
         treeTable = node.optionalObject("treeTable")?.let(::readTreeTable),
+        formRequiredFields = node.stringList("formRequiredFields").toSet(),
         menu = node.optionalObject("menu")?.let(::readMenu),
         excel = node.optionalObject("excel")?.let(::readExcel),
         properties = node.requiredArray("properties").map(::readProperty),

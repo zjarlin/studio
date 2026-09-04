@@ -4,7 +4,9 @@
 
 列表路由配置 `treeTable` 后生成左树右表页面。树接口统一返回 `id`、`name`、`children`；拖拽统一调用树源模型的 `move` 接口，并只允许 `inner` 放入操作，因为关系表当前维护的是父子关系而不是同级排序。
 
-表单控件由 `lowcode_field.form_control` 的白名单值决定，生成器不会执行元数据里的任意源码。除基础 Element Plus 控件外，当前支持 `image-upload`、`file-upload` 和 `map`，分别映射到项目已有的 `UploadImg`、`UploadFile` 和 `AMap` 组件。`map` 必须配置在 `address` 字段，并与同模型的 `longitude`、`latitude` 组成一个地址控件；提交校验前会将三个值从地图组件回写。`serialized` 对象使用 JSON 文本编辑器，避免把 DTO 对象作为普通字符串提交。
+表单控件由 `lowcode_field.form_control` 的白名单值决定，生成器不会执行元数据里的任意源码。除基础 Element Plus 控件外，当前支持 `image-upload`、`file-upload`、`map` 和 `json-editor`，分别映射到项目已有的 `UploadImg`、`UploadFile`、`AMap` 和 `Vue3Jsoneditor` 组件。`map` 必须配置在 `address` 字段，并与同模型的 `longitude`、`latitude` 组成一个地址控件；提交校验前会将三个值从地图组件回写。`serialized` 字段配置 `json-editor` 后直接编辑对象，未配置时保留 JSON 文本兼容模式。
+
+路由的 `formRequiredFields` 独立控制生成表单的必填标记和校验，可以覆盖继承字段与关联 ID 字段，不会改变实体可空性或数据库约束。
 
 可编辑关系由关系元数据生成可搜索下拉框：引用关系提交 `${relationCode}Id`，集合关系提交对应的 `*Ids`。选中左树后新增记录时，树筛选值会自动写入匹配的关系字段。父级分类使用虚拟的 `tree-select` 字段，编辑时排除自身及其子树，保存后调用 `change-parent`。
 

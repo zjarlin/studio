@@ -235,6 +235,7 @@ class FrontendSourceCompilerTest {
                 sourceMode = LowcodeEntitySourceMode.GENERATED,
                 baseModels = listOf(LowcodeBaseModel.NODE, LowcodeBaseModel.STATUS),
             ),
+            routeConfig = requireNotNull(model().routeConfig).copy(formRequiredFields = setOf("name")),
         )
 
         val compilation = FrontendSourceCompiler.compile(target)
@@ -243,6 +244,7 @@ class FrontendSourceCompilerTest {
 
         assertTrue(page.contains("label=\"设备名称\" prop=\"name\""))
         assertTrue(form.contains("label=\"设备状态\" prop=\"status\""))
+        assertTrue(form.contains("name: [{ required: true, message: '设备名称不能为空'"))
         assertTrue(form.contains("DICT_TYPE.COMMON_STATUS"))
         assertFalse(form.contains("formData.namespace"))
         assertFalse(form.contains("formData.nodeType"))
@@ -279,6 +281,7 @@ class FrontendSourceCompilerTest {
                 query(21, "projectId", "projectId"),
             ),
             routeConfig = requireNotNull(model().routeConfig).copy(
+                formRequiredFields = setOf("projectId"),
                 treeTable = LsiLowcodeTreeTable(
                     treeModelCode = category.modelCode,
                     queryParameter = "categoryId",
@@ -298,6 +301,7 @@ class FrontendSourceCompilerTest {
 
         assertTrue(form.contains("v-model=\"formData.categoryIds\""))
         assertTrue(form.contains("v-model=\"formData.projectId\""))
+        assertTrue(form.contains("projectId: [{ required: true, message: '所属项目不能为空'"))
         assertTrue(form.contains("filterable multiple"))
         assertTrue(form.contains("request.get({ url: '/category/simple-list' })"))
         assertTrue(form.contains("formData.value.categoryIds = Array.isArray(formData.value.categories)"))

@@ -249,6 +249,7 @@ data class RouteCommand(
     val enabledOperations: List<String> = emptyList(),
     val tree: RouteTreeCommand? = null,
     val treeTable: RouteTreeTableCommand? = null,
+    val formRequiredFields: List<String> = emptyList(),
     val menu: RouteMenuCommand? = null,
     val excel: RouteExcelCommand? = null,
     val properties: List<RoutePropertyCommand> = emptyList(),

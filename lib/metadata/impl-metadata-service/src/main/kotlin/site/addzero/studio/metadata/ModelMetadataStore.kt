@@ -103,6 +103,17 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
                     errors += "routeConfig.customOperations[$index] 引用了不存在的函数: $functionCode"
                 }
             }
+            route.get("formRequiredFields")?.takeUnless(JsonNode::isNull)?.let { fields ->
+                if (!fields.isArray) {
+                    errors += "routeConfig.formRequiredFields 必须是数组"
+                } else {
+                    fields.forEachIndexed { index, field ->
+                        if (!field.isString || !FRONTEND_PROPERTY_NAME.matches(field.asString())) {
+                            errors += "routeConfig.formRequiredFields[$index] 不是合法前端属性名"
+                        }
+                    }
+                }
+            }
             route.get("treeTable")?.takeUnless(JsonNode::isNull)?.let { treeTable ->
                 if (treeTable.isObject) {
                     validateTreeTable(modelCode, treeTable, errors)

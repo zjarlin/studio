@@ -92,6 +92,7 @@ class FormSourceRendererTest {
         assertFalse(source.contains("is-show-tip"))
         assertTrue(source.contains("class=\"w-100%\""))
         assertTrue(source.contains("ref=\"addressMapRef\""))
+        assertTrue(source.contains("      required\n"))
         assertTrue(source.contains(":lnglat=\"{ address: formData.address ?? '', lng: formData.longitude ?? null, lat: formData.latitude ?? null }\""))
         assertTrue(source.indexOf("</el-form>") < source.indexOf("<AMap"))
         assertFalse(source.contains("v-model=\"formData.longitude\""))
@@ -123,7 +124,7 @@ class FormSourceRendererTest {
     }
 
     @Test
-    fun `序列化对象生成 JSON 编辑器并在提交前解析`() {
+    fun `序列化对象默认生成 JSON 文本控件并在提交前解析`() {
         val source = renderForm(
             model = model(),
             fields = listOf(
@@ -134,11 +135,42 @@ class FormSourceRendererTest {
         )
 
         assertTrue(source.contains("v-model=\"configJson\""))
+        assertTrue(source.contains("label=\"连接配置\" prop=\"config\""))
         assertTrue(source.contains("config: undefined"))
         assertTrue(source.contains("JSON.stringify(formData.value.config, null, 2)"))
         assertTrue(source.contains("formData.value.config = configJson.value.trim() ? JSON.parse(configJson.value) : undefined"))
         assertTrue(source.contains("连接配置必须是有效 JSON"))
         assertFalse(source.contains("v-model=\"formData.config\""))
+    }
+
+    @Test
+    fun `json editor 控件生成结构化编辑和独立错误状态`() {
+        val source = renderForm(
+            model = model(),
+            fields = listOf(
+                field("config", "连接配置", "json-editor", "example.ConnectionConfig")
+                    .copy(serialized = true),
+                field("displayConfig", "展示配置", "JSON_EDITOR", "example.DisplayConfig")
+                    .copy(serialized = true),
+            ),
+            routePath = "/catalog",
+            operations = setOf("CREATE"),
+        )
+
+        assertTrue(source.contains("import Vue3Jsoneditor from 'v3-jsoneditor/src/Vue3Jsoneditor.vue'"))
+        assertTrue(source.contains("label=\"连接配置\" prop=\"config\""))
+        assertTrue(source.contains("v-model=\"formData.config\""))
+        assertTrue(source.contains("v-model=\"formData.displayConfig\""))
+        assertTrue(source.contains("height=\"240px\""))
+        assertTrue(source.contains("@error=\"jsonEditorErrors.config = true\""))
+        assertTrue(source.contains("@change=\"jsonEditorErrors.displayConfig = false\""))
+        assertTrue(source.contains("jsonEditorErrors.config = false"))
+        assertTrue(source.contains("jsonEditorErrors.displayConfig = false"))
+        assertTrue(source.contains("连接配置必须是有效 JSON"))
+        assertTrue(source.contains("展示配置必须是有效 JSON"))
+        assertFalse(source.contains("configJson"))
+        assertFalse(source.contains("JSON.stringify"))
+        assertFalse(source.contains("JSON.parse"))
     }
 
     @Test

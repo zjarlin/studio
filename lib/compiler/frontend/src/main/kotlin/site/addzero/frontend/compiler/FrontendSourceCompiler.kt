@@ -52,8 +52,13 @@ object FrontendSourceCompiler {
         require("PAGE" in route.enabledOperations) {
             "模型 ${model.modelCode} 未启用分页查询，不能生成 CRUD 页面"
         }
-        val fields = model.frontendFields()
-        val relations = resolveFrontendRelations(model, modelsByCode)
+        val formRequiredFields = route.formRequiredFields
+        val fields = model.frontendFields().map { field ->
+            field.copy(required = field.required || field.fieldCode in formRequiredFields)
+        }
+        val relations = resolveFrontendRelations(model, modelsByCode).map { relation ->
+            relation.copy(formRequired = relation.formRequired || relation.inputProperty in formRequiredFields)
+        }
         val formRelations = relations.editableForForm()
         val formFields = fields.filter { field ->
             field.formVisible && (field.createWritable || field.updateWritable)
@@ -71,7 +76,7 @@ object FrontendSourceCompiler {
                         label = "上级${model.name}",
                         kotlinType = "Long?",
                         dbColumn = tree.parentIdProperty,
-                        required = false,
+                        required = tree.parentIdProperty in formRequiredFields,
                         listVisible = false,
                         formVisible = true,
                         formControl = "tree-select",
@@ -98,6 +103,14 @@ object FrontendSourceCompiler {
             .distinctBy(FrontendQueryField::parameterName)
         val hasForm = "CREATE" in route.enabledOperations ||
             ("UPDATE" in route.enabledOperations && "GET" in route.enabledOperations)
+        if (hasForm) {
+            val generatedProperties = generatedFormFields.mapTo(hashSetOf(), LowcodeFieldMeta::fieldCode)
+            generatedProperties += formRelations.map(FrontendRelation::inputProperty)
+            val unknownRequiredFields = formRequiredFields - generatedProperties
+            require(unknownRequiredFields.isEmpty()) {
+                "模型 ${model.modelCode} 的表单必填字段不可编辑或不存在: ${unknownRequiredFields.sorted().joinToString()}"
+            }
+        }
         val hasDetail = "GET" in route.enabledOperations
         val treeTable = route.treeTable?.let { config -> resolveTreeTable(model, config, modelsByCode) }
         val files = buildList {
