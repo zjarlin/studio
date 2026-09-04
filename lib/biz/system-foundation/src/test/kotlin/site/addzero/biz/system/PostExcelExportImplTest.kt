@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import site.addzero.biz.system.post.generated.entity.Post
 import site.addzero.biz.system.post.toPostExportRow
-import site.addzero.platform.crud.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
 
-class PostExcelExportProviderTest {
+class PostExcelExportImplTest {
     @Test
     fun `projects runtime status label by metadata field name`() {
         val post = Post {

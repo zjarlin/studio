@@ -4,13 +4,13 @@ import site.addzero.iot.driver.*
 
 import site.addzero.biz.iot.prediction.generated.entity.*
 import org.koin.core.annotation.Single
-import site.addzero.platform.crud.CrudExcelExportData
-import site.addzero.platform.crud.CrudExcelExportProvider
-import site.addzero.platform.crud.CrudPageQuery
+import site.addzero.platform.crud.excel.model.CrudExcelExportData
+import site.addzero.platform.crud.excel.service.CrudExcelExportSpi
+import site.addzero.platform.crud.entity.service.CrudPageQuery
 
 /** 故障预警 Excel 导出投影。 */
 @Single
-class PowerFaultPredictionExcelExportProvider : CrudExcelExportProvider<PowerFaultPrediction> {
+class PowerFaultPredictionExcelExportImpl : CrudExcelExportSpi<PowerFaultPrediction> {
     override val entityClass = PowerFaultPrediction::class
 
     override suspend fun load(

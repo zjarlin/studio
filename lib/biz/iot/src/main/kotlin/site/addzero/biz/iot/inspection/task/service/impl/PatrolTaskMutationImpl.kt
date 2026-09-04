@@ -14,17 +14,17 @@ import site.addzero.biz.iot.inspection.route.generated.entity.*
 import site.addzero.biz.iot.inspection.task.generated.entity.*
 import site.addzero.biz.iot.workorder.generated.enums.IotWorkOrderStatus
 import site.addzero.platform.core.CallContextProvider
-import site.addzero.platform.crud.CrudMutationHook
+import site.addzero.platform.crud.entity.service.CrudMutationSpi
 import site.addzero.platform.persistence.loaded
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** 在通用 CRUD 保存前补齐巡检任务编号和初始状态。 */
 @Single
-class PatrolTaskMutationHook(
+class PatrolTaskMutationImpl(
     private val sqlClient: KSqlClient,
     private val callContextProvider: CallContextProvider,
-) : CrudMutationHook<IotPatrolTask> {
+) : CrudMutationSpi<IotPatrolTask> {
     override val entityClass = IotPatrolTask::class
 
     override fun prepareCreate(entity: IotPatrolTask): IotPatrolTask =

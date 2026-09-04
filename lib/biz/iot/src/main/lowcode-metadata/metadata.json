@@ -54,6 +54,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "children",
@@ -417,6 +418,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -748,6 +750,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "colorType",
@@ -1186,6 +1189,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -1591,7 +1595,7 @@
       "tableName" : "iot_alert_config",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 1,
+      "version" : 2,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -1616,14 +1620,15 @@
         "qualifiedName" : "site.addzero.biz.iot.alarm.generated.entity.IotAlertConfig",
         "className" : "IotAlertConfig",
         "displayName" : null,
-        "description" : "场景规则触发告警时使用的级别、接收人和通知模板配置。",
+        "description" : "场景规则触发告警时使用的级别、推送人和通知模板配置。",
         "path" : "/iot/alert-config",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "receiveUsers.id", "receiveUsers.nickname", "receiveUsers.realname", "receiveUsers.username", "sceneRules.id", "sceneRules.name" ],
+        "fetchPaths" : [ "pushRecipients.email", "pushRecipients.id", "pushRecipients.mobile", "pushRecipients.name", "pushRecipients.status", "sceneRules.id", "sceneRules.name" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -1860,21 +1865,21 @@
         "createWritable" : true,
         "updateWritable" : true
       }, {
-        "id" : -2026081820462,
+        "id" : -20260903153541,
         "modelId" : -2026081820402,
         "orderNo" : 101,
-        "relationCode" : "receiveUsers",
-        "label" : "告警接收人。",
+        "relationCode" : "pushRecipients",
+        "label" : "推送人",
         "relationKind" : "MANY_TO_MANY",
-        "targetModelId" : -5048,
-        "targetModelCode" : "systemUser",
-        "targetPackageName" : "site.addzero.biz.system.user",
-        "targetClassName" : "SystemUser",
+        "targetModelId" : -20260903153501,
+        "targetModelCode" : "iotPushRecipient",
+        "targetPackageName" : "site.addzero.biz.iot.alarm",
+        "targetClassName" : "IotPushRecipient",
         "joinColumn" : null,
         "mappedBy" : null,
-        "joinTable" : "iot_alert_config_receive_user",
+        "joinTable" : "iot_alert_config_push_recipient",
         "joinTableJoinColumn" : "alert_config_id",
-        "joinTableInverseColumn" : "user_id",
+        "joinTableInverseColumn" : "push_recipient_id",
         "joinTableFilterColumn" : null,
         "joinTableFilterValues" : [ ],
         "dissociateAction" : "NONE",
@@ -1972,6 +1977,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -4019,6 +4025,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -4079,6 +4086,7 @@
         "excludePaths" : [ "thingModel.accessMode", "thingModel.createTime", "thingModel.creator", "thingModel.dataType", "thingModel.deleted", "thingModel.eventSpec", "thingModel.productId", "thingModel.propertySpec", "thingModel.protocolSpec", "thingModel.serviceSpec", "thingModel.type", "thingModel.unit", "thingModel.updateTime", "thingModel.updater" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -4669,6 +4677,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -5188,6 +5197,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -5332,6 +5342,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -7239,6 +7250,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -8226,6 +8238,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -10038,6 +10051,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -10832,6 +10846,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -12030,7 +12045,8 @@
             "description" : "返回生成的巡检任务编号。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         } ],
         "dtoSchemas" : [ ],
         "discriminator" : null,
@@ -12820,6 +12836,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -13434,6 +13451,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -14072,6 +14090,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -14826,7 +14845,8 @@
             "description" : "是否完成成功。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         }, {
           "operationCode" : "patrolTaskStatistics",
           "name" : "统计巡检任务",
@@ -14993,7 +15013,8 @@
             "description" : "返回总数和各状态数量。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         }, {
           "operationCode" : "startPatrolTask",
           "name" : "开始巡检任务",
@@ -15042,7 +15063,8 @@
             "description" : "是否开始成功。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         } ],
         "dtoSchemas" : [ ],
         "discriminator" : null,
@@ -15769,6 +15791,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -17543,6 +17566,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -17603,6 +17627,7 @@
         "excludePaths" : [ "users.password" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -17944,6 +17969,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "config",
@@ -18316,6 +18342,210 @@
       "relations" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.protocol"
     }, {
+      "id" : -20260903153501,
+      "modelCode" : "iotPushRecipient",
+      "name" : "推送人",
+      "packageName" : "site.addzero.biz.iot.alarm",
+      "className" : "IotPushRecipient",
+      "tableName" : "iot_push_recipient",
+      "kind" : "ENTITY",
+      "status" : 1,
+      "version" : 1,
+      "contributorId" : "iot",
+      "entityConfig" : {
+        "sourceMode" : "GENERATED",
+        "sourceQualifiedName" : null,
+        "sourceContributorId" : null,
+        "baseMode" : "DEFAULT",
+        "baseModels" : [ "BASE_ENTITY", "TENANT", "DELETED", "STATUS" ],
+        "superTypes" : [ ],
+        "inheritedProperties" : [ ],
+        "inheritedRelationCodes" : [ ],
+        "fieldAnnotations" : { },
+        "relationOrderings" : { },
+        "formulaProperties" : [ ],
+        "transientProperties" : [ ],
+        "microServiceName" : null,
+        "inheritanceRoot" : null,
+        "inheritanceSubtype" : null
+      },
+      "dtoDefinitions" : [ ],
+      "routeConfig" : {
+        "packageName" : "site.addzero.biz.iot.alarm",
+        "qualifiedName" : "site.addzero.biz.iot.alarm.generated.entity.IotPushRecipient",
+        "className" : "IotPushRecipient",
+        "displayName" : null,
+        "description" : "告警邮件和短信的推送人。",
+        "path" : "/iot/push-recipient",
+        "generateController" : true,
+        "aliasPaths" : [ ],
+        "fetchPaths" : [ ],
+        "excludePaths" : [ ],
+        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
+        "tree" : null,
+        "treeTable" : null,
+        "excel" : null,
+        "properties" : [ ],
+        "queryFields" : [ ],
+        "defaultOrders" : [ ],
+        "customOperations" : [ ],
+        "dtoSchemas" : [ ],
+        "discriminator" : null,
+        "authenticated" : true,
+        "featurePackageName" : "site.addzero.biz.iot.alarm",
+        "modelCode" : null,
+        "agentExposure" : {
+          "operations" : { }
+        }
+      },
+      "fields" : [ {
+        "id" : -20260903153511,
+        "modelId" : -20260903153501,
+        "orderNo" : 10,
+        "fieldCode" : "name",
+        "label" : "姓名",
+        "kotlinType" : "String",
+        "dbColumn" : "name",
+        "required" : true,
+        "listVisible" : true,
+        "formVisible" : true,
+        "formControl" : "input",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : null,
+        "serialized" : false,
+        "maxLength" : 100,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : true,
+        "updateWritable" : true
+      }, {
+        "id" : -20260903153512,
+        "modelId" : -20260903153501,
+        "orderNo" : 20,
+        "fieldCode" : "email",
+        "label" : "邮箱",
+        "kotlinType" : "String",
+        "dbColumn" : "email",
+        "required" : true,
+        "listVisible" : true,
+        "formVisible" : true,
+        "formControl" : "input",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : null,
+        "serialized" : false,
+        "maxLength" : 100,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : true,
+        "updateWritable" : true
+      }, {
+        "id" : -20260903153513,
+        "modelId" : -20260903153501,
+        "orderNo" : 30,
+        "fieldCode" : "mobile",
+        "label" : "手机号",
+        "kotlinType" : "String",
+        "dbColumn" : "mobile",
+        "required" : true,
+        "listVisible" : true,
+        "formVisible" : true,
+        "formControl" : "input",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : null,
+        "serialized" : false,
+        "maxLength" : 32,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : true,
+        "updateWritable" : true
+      } ],
+      "queries" : [ {
+        "id" : -20260903153521,
+        "modelId" : -20260903153501,
+        "orderNo" : 10,
+        "queryCode" : "name",
+        "label" : "按姓名查询。",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260903153531,
+          "queryId" : -20260903153521,
+          "orderNo" : 1,
+          "fieldCode" : "name",
+          "operator" : "LIKE",
+          "valueType" : "SINGLE",
+          "paramName" : "name"
+        } ]
+      }, {
+        "id" : -20260903153522,
+        "modelId" : -20260903153501,
+        "orderNo" : 20,
+        "queryCode" : "email",
+        "label" : "按邮箱查询。",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260903153532,
+          "queryId" : -20260903153522,
+          "orderNo" : 1,
+          "fieldCode" : "email",
+          "operator" : "LIKE",
+          "valueType" : "SINGLE",
+          "paramName" : "email"
+        } ]
+      }, {
+        "id" : -20260903153523,
+        "modelId" : -20260903153501,
+        "orderNo" : 30,
+        "queryCode" : "mobile",
+        "label" : "按手机号查询。",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260903153533,
+          "queryId" : -20260903153523,
+          "orderNo" : 1,
+          "fieldCode" : "mobile",
+          "operator" : "LIKE",
+          "valueType" : "SINGLE",
+          "paramName" : "mobile"
+        } ]
+      }, {
+        "id" : -20260903153524,
+        "modelId" : -20260903153501,
+        "orderNo" : 40,
+        "queryCode" : "status",
+        "label" : "按状态查询。",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260903153534,
+          "queryId" : -20260903153524,
+          "orderNo" : 1,
+          "fieldCode" : "status",
+          "operator" : "EQ",
+          "valueType" : "SINGLE",
+          "paramName" : "status"
+        } ]
+      }, {
+        "id" : -20260903153525,
+        "modelId" : -20260903153501,
+        "orderNo" : 50,
+        "queryCode" : "createTime",
+        "label" : "按创建时间查询。",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260903153535,
+          "queryId" : -20260903153525,
+          "orderNo" : 1,
+          "fieldCode" : "createTime",
+          "operator" : "TIME_RANGE",
+          "valueType" : "DATETIME_RANGE",
+          "paramName" : "createTime"
+        } ]
+      } ],
+      "relations" : [ ],
+      "featurePackageName" : "site.addzero.biz.iot.alarm"
+    }, {
       "id" : -5018,
       "modelCode" : "iotRepairTask",
       "name" : "IoT 维修任务",
@@ -18370,6 +18600,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -19040,6 +19271,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -19295,6 +19527,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -19753,6 +19986,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -19966,6 +20200,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -20155,6 +20390,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "accessMode",
@@ -20942,6 +21178,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "alertRuleName",
@@ -21352,6 +21589,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -21624,6 +21862,7 @@
         "excludePaths" : [ "users.password" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "content",
@@ -22543,6 +22782,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "code",
@@ -23040,6 +23280,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -23647,6 +23888,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -25746,6 +25988,7 @@
         "excludePaths" : [ "apiKey", "apiSecret" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiKey",
@@ -26322,6 +26565,7 @@
         "excludePaths" : [ "channel.apiKey", "channel.apiSecret", "template.channel.apiKey", "template.channel.apiSecret" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiReceiveCode",
@@ -27800,6 +28044,7 @@
         "excludePaths" : [ "channel.apiKey", "channel.apiSecret" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiTemplateId",
@@ -28504,6 +28749,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "category",
@@ -28835,7 +29081,8 @@
             "description" : "配置值列表。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         } ],
         "dtoSchemas" : [ ],
         "discriminator" : null,
@@ -29151,6 +29398,7 @@
         "excludePaths" : [ "personInCharge.password" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "children",
@@ -29912,6 +30160,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "alwaysShow",
@@ -30934,6 +31183,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "SIMPLE_LIST" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -31862,6 +32112,7 @@
         "excludePaths" : [ "password" ],
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -33828,6 +34079,7 @@
         "excludePaths" : [ "user.password" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "content",
@@ -36921,7 +37173,7 @@
           }, {
             "qualifiedName" : "kotlin.collections.List",
             "arguments" : [ {
-              "qualifiedName" : "site.addzero.platform.crud.CrudExcelDictionaryOption",
+              "qualifiedName" : "site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption",
               "arguments" : [ ],
               "nullable" : false
             } ],
@@ -41213,7 +41465,7 @@
           }, {
             "qualifiedName" : "kotlin.collections.List",
             "arguments" : [ {
-              "qualifiedName" : "site.addzero.platform.crud.CrudExcelDictionaryOption",
+              "qualifiedName" : "site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption",
               "arguments" : [ ],
               "nullable" : false
             } ],
@@ -42649,6 +42901,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "children",
@@ -42828,6 +43081,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -42858,6 +43112,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "colorType",
@@ -43098,6 +43353,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -43330,14 +43586,15 @@
         "qualifiedName" : "site.addzero.biz.iot.alarm.generated.entity.IotAlertConfig",
         "className" : "IotAlertConfig",
         "displayName" : null,
-        "description" : "场景规则触发告警时使用的级别、接收人和通知模板配置。",
+        "description" : "场景规则触发告警时使用的级别、推送人和通知模板配置。",
         "path" : "/iot/alert-config",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "receiveUsers.id", "receiveUsers.nickname", "receiveUsers.realname", "receiveUsers.username", "sceneRules.id", "sceneRules.name" ],
+        "fetchPaths" : [ "pushRecipients.email", "pushRecipients.id", "pushRecipients.mobile", "pushRecipients.name", "pushRecipients.status", "sceneRules.id", "sceneRules.name" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -43368,6 +43625,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -44498,6 +44756,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -44528,6 +44787,7 @@
         "excludePaths" : [ "thingModel.accessMode", "thingModel.createTime", "thingModel.creator", "thingModel.dataType", "thingModel.deleted", "thingModel.eventSpec", "thingModel.productId", "thingModel.propertySpec", "thingModel.protocolSpec", "thingModel.serviceSpec", "thingModel.type", "thingModel.unit", "thingModel.updateTime", "thingModel.updater" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -44834,6 +45094,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -45114,6 +45375,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -45144,6 +45406,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -46275,6 +46538,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -46752,6 +47016,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -47850,6 +48115,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -48275,6 +48541,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -49473,7 +49740,8 @@
             "description" : "返回生成的巡检任务编号。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         } ],
         "dtoSchemas" : [ ],
         "discriminator" : null,
@@ -49500,6 +49768,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -49817,6 +50086,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -50228,6 +50498,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -50982,7 +51253,8 @@
             "description" : "是否完成成功。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         }, {
           "operationCode" : "patrolTaskStatistics",
           "name" : "统计巡检任务",
@@ -51149,7 +51421,8 @@
             "description" : "返回总数和各状态数量。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         }, {
           "operationCode" : "startPatrolTask",
           "name" : "开始巡检任务",
@@ -51198,7 +51471,8 @@
             "description" : "是否开始成功。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         } ],
         "dtoSchemas" : [ ],
         "discriminator" : null,
@@ -51225,6 +51499,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -52330,6 +52605,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -52360,6 +52636,7 @@
         "excludePaths" : [ "users.password" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -52599,6 +52876,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "config",
@@ -52819,6 +53097,37 @@
         }
       }
     }, {
+      "routeCode" : "iotPushRecipient",
+      "contributorId" : "iot",
+      "route" : {
+        "packageName" : "site.addzero.biz.iot.alarm",
+        "qualifiedName" : "site.addzero.biz.iot.alarm.generated.entity.IotPushRecipient",
+        "className" : "IotPushRecipient",
+        "displayName" : null,
+        "description" : "告警邮件和短信的推送人。",
+        "path" : "/iot/push-recipient",
+        "generateController" : true,
+        "aliasPaths" : [ ],
+        "fetchPaths" : [ ],
+        "excludePaths" : [ ],
+        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
+        "tree" : null,
+        "treeTable" : null,
+        "excel" : null,
+        "properties" : [ ],
+        "queryFields" : [ ],
+        "defaultOrders" : [ ],
+        "customOperations" : [ ],
+        "dtoSchemas" : [ ],
+        "discriminator" : null,
+        "authenticated" : true,
+        "featurePackageName" : "site.addzero.biz.iot.alarm",
+        "modelCode" : null,
+        "agentExposure" : {
+          "operations" : { }
+        }
+      }
+    }, {
       "routeCode" : "iotRepairTask",
       "contributorId" : "iot",
       "route" : {
@@ -52834,6 +53143,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -53320,6 +53630,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -53350,6 +53661,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -53604,6 +53916,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -53634,6 +53947,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -53664,6 +53978,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "accessMode",
@@ -54078,6 +54393,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "alertRuleName",
@@ -54317,6 +54633,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -54347,6 +54664,7 @@
         "excludePaths" : [ "users.password" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "content",
@@ -54810,6 +55128,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "code",
@@ -55071,6 +55390,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -55463,6 +55783,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -56691,6 +57012,7 @@
         "excludePaths" : [ "apiKey", "apiSecret" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiKey",
@@ -56978,6 +57300,7 @@
         "excludePaths" : [ "channel.apiKey", "channel.apiSecret", "template.channel.apiKey", "template.channel.apiSecret" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiReceiveCode",
@@ -57659,6 +57982,7 @@
         "excludePaths" : [ "channel.apiKey", "channel.apiSecret" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiTemplateId",
@@ -58013,6 +58337,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "category",
@@ -58344,7 +58669,8 @@
             "description" : "配置值列表。"
           },
           "responseEnvelope" : true,
-          "implementation" : "EXISTING_REST"
+          "implementation" : "EXISTING_REST",
+          "storedFunctionCode" : null
         } ],
         "dtoSchemas" : [ ],
         "discriminator" : null,
@@ -58371,6 +58697,7 @@
         "excludePaths" : [ "personInCharge.password" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "children",
@@ -58755,6 +59082,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "alwaysShow",
@@ -59239,6 +59567,7 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "SIMPLE_LIST" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -59803,6 +60132,7 @@
         "excludePaths" : [ "password" ],
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -60919,6 +61249,7 @@
         "excludePaths" : [ "user.password" ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
+        "treeTable" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "content",
@@ -61341,7 +61672,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "resetPassword",
         "name" : "短信重置密码",
@@ -61441,7 +61773,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "sendCode",
         "name" : "发送短信验证码",
@@ -61524,7 +61857,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -61590,7 +61924,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findBreadcrumb",
         "name" : "查询部门面包屑",
@@ -61653,7 +61988,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findTree",
         "name" : "查询部门树",
@@ -61716,7 +62052,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "move",
         "name" : "移动部门",
@@ -61768,7 +62105,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -61822,7 +62160,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findRecentDeviceAddresses",
         "name" : "查询最近设备地址",
@@ -61865,7 +62204,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.product",
@@ -61935,7 +62275,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.command",
@@ -61986,7 +62327,8 @@
         "requestBody" : null,
         "responseBody" : null,
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.device",
@@ -62060,7 +62402,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "deleteTopologyNode",
         "name" : "删除拓扑节点",
@@ -62168,7 +62511,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "editTopologyNode",
         "name" : "编辑拓扑节点",
@@ -62229,7 +62573,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findTopology",
         "name" : "查询设备拓扑图",
@@ -62315,7 +62660,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findTopologyTree",
         "name" : "查询设备拓扑树",
@@ -62440,7 +62786,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "saveTopologyNode",
         "name" : "保存拓扑节点",
@@ -62501,7 +62848,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.device",
@@ -62603,7 +62951,8 @@
           "description" : "是否处理成功。"
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "statistics",
         "name" : "统计故障告警",
@@ -62684,7 +63033,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.alarm",
@@ -62733,7 +63083,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.stats",
@@ -62799,7 +63150,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "createPlan",
         "name" : "创建保养计划",
@@ -62856,7 +63208,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "createTask",
         "name" : "创建保养任务",
@@ -62913,7 +63266,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "deletePlan",
         "name" : "删除保养计划",
@@ -62962,7 +63316,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "deletePlans",
         "name" : "批量删除保养计划",
@@ -63019,7 +63374,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findMyHistory",
         "name" : "查询我的保养历史",
@@ -63079,7 +63435,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findTaskPage",
         "name" : "分页查询保养任务",
@@ -63139,7 +63496,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "generateDueTasks",
         "name" : "生成到期保养任务",
@@ -63171,7 +63529,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markOverdueTasks",
         "name" : "标记逾期保养任务",
@@ -63203,7 +63562,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "startTask",
         "name" : "开始保养任务",
@@ -63269,7 +63629,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "updatePlanStatus",
         "name" : "更新保养计划状态",
@@ -63335,7 +63696,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "upsertTask",
         "name" : "保存保养任务",
@@ -63392,7 +63754,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.maintenance",
@@ -63493,7 +63856,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.maintenance.task",
@@ -63561,7 +63925,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findMalfunction",
         "name" : "查询故障上报",
@@ -63613,7 +63978,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findMalfunctionPage",
         "name" : "分页查询故障上报",
@@ -63735,7 +64101,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markMalfunctionCancelled",
         "name" : "故障上报标记已取消",
@@ -63784,7 +64151,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markMalfunctionPending",
         "name" : "故障上报标记待处理",
@@ -63833,7 +64201,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markMalfunctionProcessed",
         "name" : "故障上报标记已处理",
@@ -63882,7 +64251,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markMalfunctionProcessing",
         "name" : "故障上报标记处理中",
@@ -63931,7 +64301,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.repair",
@@ -63994,7 +64365,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.inspection.plan",
@@ -64061,7 +64433,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "start",
         "name" : "开始巡检任务",
@@ -64110,7 +64483,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "statistics",
         "name" : "统计巡检任务",
@@ -64230,7 +64604,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.inspection.task",
@@ -64407,7 +64782,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.repair.task",
@@ -64475,7 +64851,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findMyHistory",
         "name" : "查询我的维修历史",
@@ -64631,7 +65008,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findTask",
         "name" : "查询维修任务",
@@ -64683,7 +65061,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findTaskPage",
         "name" : "分页查询维修任务",
@@ -64839,7 +65218,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markTaskCancelled",
         "name" : "维修任务标记已取消",
@@ -64922,7 +65302,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markTaskCompleted",
         "name" : "维修任务标记已完成",
@@ -65039,7 +65420,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markTaskPending",
         "name" : "维修任务退回待处理",
@@ -65122,7 +65504,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markTaskProcessing",
         "name" : "维修任务标记处理中",
@@ -65205,7 +65588,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.repair.task",
@@ -65288,7 +65672,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "deviceDistribution",
         "name" : "查询设备分布",
@@ -65328,7 +65713,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "messageTrend",
         "name" : "查询消息趋势",
@@ -65402,7 +65788,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "overview",
         "name" : "查询统计总览",
@@ -65437,7 +65824,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.stats",
@@ -65503,7 +65891,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findBreadcrumb",
         "name" : "查询菜单面包屑",
@@ -65566,7 +65955,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findList",
         "name" : "查询菜单列表",
@@ -65632,7 +66022,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findSimpleList",
         "name" : "查询精简菜单列表",
@@ -65678,7 +66069,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findTree",
         "name" : "查询菜单树",
@@ -65741,7 +66133,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "move",
         "name" : "移动菜单",
@@ -65793,7 +66186,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -65901,7 +66295,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findMessage",
         "name" : "查询单条用户消息",
@@ -66015,7 +66410,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findPage",
         "name" : "分页查询用户消息",
@@ -66069,7 +66465,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findTabs",
         "name" : "查询消息页签",
@@ -66166,7 +66563,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markAllRead",
         "name" : "标记全部消息已读",
@@ -66277,7 +66675,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markIdsRead",
         "name" : "按编号标记消息已读",
@@ -66388,7 +66787,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "markRead",
         "name" : "标记单条消息已读",
@@ -66516,7 +66916,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "sendNotify",
         "name" : "发送模板通知",
@@ -66601,7 +67002,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.message",
@@ -66667,7 +67069,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.message",
@@ -66730,7 +67133,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "matches",
         "name" : "匹配密码摘要",
@@ -66796,7 +67200,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -66862,7 +67267,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "assignRoleMenus",
         "name" : "分配角色菜单",
@@ -66914,7 +67320,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "assignUserRoles",
         "name" : "分配用户角色",
@@ -66966,7 +67373,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findRoleMenuIds",
         "name" : "查询角色菜单编号",
@@ -67023,7 +67431,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findUserRoleIds",
         "name" : "查询用户角色编号",
@@ -67080,7 +67489,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -67162,7 +67572,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "startProcessing",
         "name" : "开始处理故障预警",
@@ -67211,7 +67622,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "GENERATED"
+        "implementation" : "GENERATED",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.prediction",
@@ -67280,7 +67692,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "delete",
         "name" : "删除角色",
@@ -67329,7 +67742,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "deleteList",
         "name" : "批量删除角色",
@@ -67389,7 +67803,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findPage",
         "name" : "分页查询角色",
@@ -67449,7 +67864,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "update",
         "name" : "更新角色",
@@ -67501,7 +67917,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "upsert",
         "name" : "保存角色",
@@ -67556,7 +67973,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -67639,7 +68057,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findPermissionSnapshot",
         "name" : "查询权限快照",
@@ -67691,7 +68110,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -67760,7 +68180,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findPage",
         "name" : "分页查询用户",
@@ -67820,7 +68241,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findProfile",
         "name" : "查询个人资料",
@@ -67872,7 +68294,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "findSimpleList",
         "name" : "查询精简用户列表",
@@ -67918,7 +68341,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "update",
         "name" : "更新用户",
@@ -67970,7 +68394,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "updatePassword",
         "name" : "更新用户密码",
@@ -68022,7 +68447,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "updateProfile",
         "name" : "更新个人资料",
@@ -68091,7 +68517,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "updateProfilePassword",
         "name" : "更新个人密码",
@@ -68160,7 +68587,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "updateStatus",
         "name" : "更新用户状态",
@@ -68212,7 +68640,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       }, {
         "operationCode" : "upsert",
         "name" : "保存用户",
@@ -68267,7 +68696,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -68317,7 +68747,8 @@
         "requestBody" : null,
         "responseBody" : null,
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -68388,7 +68819,8 @@
           "description" : null
         },
         "responseEnvelope" : true,
-        "implementation" : "SERVICE_ONLY"
+        "implementation" : "SERVICE_ONLY",
+        "storedFunctionCode" : null
       } ],
       "dtoSchemas" : [ ],
       "featurePackageName" : "site.addzero.biz.system.user",
@@ -68431,7 +68863,7 @@
       "description" : "设备故障告警、处理流程和告警导出。",
       "packageName" : "site.addzero.biz.iot.alarm",
       "contributorId" : "iot",
-      "modelCodes" : [ "iotAlertConfig", "iotFaultAlarm" ],
+      "modelCodes" : [ "iotAlertConfig", "iotFaultAlarm", "iotPushRecipient" ],
       "dtoCodes" : [ "iotFaultAlarmProcessorRef" ],
       "contractCodes" : [ "iotFaultAlarmOperation" ],
       "featureId" : -202608221200015,
@@ -69447,6 +69879,7 @@
         "value" : "人员角色",
         "description" : "用户导入导出角色列标题。"
       } ]
-    } ]
+    } ],
+    "functions" : [ ]
   }
 }

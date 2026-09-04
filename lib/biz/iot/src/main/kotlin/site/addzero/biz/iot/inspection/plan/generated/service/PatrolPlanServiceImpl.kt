@@ -13,7 +13,7 @@ import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
 import org.koin.core.annotation.Single
 import site.addzero.biz.iot.device.generated.entity.IotDevice
-import site.addzero.biz.iot.inspection.task.service.impl.PatrolTaskMutationHook
+import site.addzero.biz.iot.inspection.task.service.impl.PatrolTaskMutationImpl
 import site.addzero.biz.iot.inspection.plan.generated.service.IotPatrolPlanApplicationService
 import site.addzero.biz.iot.project.generated.entity.IotProject
 import site.addzero.platform.core.BusinessException
@@ -27,7 +27,7 @@ import java.time.LocalDateTime
 class PatrolPlanServiceImpl(
     private val sqlClient: KSqlClient,
     private val transaction: Transaction,
-    private val taskMutationHook: PatrolTaskMutationHook,
+    private val taskMutationHook: PatrolTaskMutationImpl,
     private val callContextProvider: CallContextProvider,
 ) : IotPatrolPlanApplicationService {
     private val context

@@ -5,17 +5,17 @@ import site.addzero.iot.driver.*
 import site.addzero.biz.iot.repair.generated.entity.*
 import site.addzero.biz.iot.repair.task.generated.entity.*
 import org.koin.core.annotation.Single
-import site.addzero.platform.crud.CrudExcelExportData
-import site.addzero.platform.crud.CrudExcelExportProvider
-import site.addzero.platform.crud.CrudPageQuery
+import site.addzero.platform.crud.excel.model.CrudExcelExportData
+import site.addzero.platform.crud.excel.service.CrudExcelExportSpi
+import site.addzero.platform.crud.entity.service.CrudPageQuery
 import site.addzero.dictionary.translation.DictionaryLabelProvider
 import site.addzero.dictionary.translation.DictionaryLookup
 
 /** 生成维修任务关联字段 Excel 导出。 */
 @Single
-class IotRepairTaskExcelExportProvider(
+class IotRepairTaskExcelExportImpl(
     private val dictionaryLabelProvider: DictionaryLabelProvider,
-) : CrudExcelExportProvider<IotRepairTask> {
+) : CrudExcelExportSpi<IotRepairTask> {
     override val entityClass = IotRepairTask::class
 
     override suspend fun load(

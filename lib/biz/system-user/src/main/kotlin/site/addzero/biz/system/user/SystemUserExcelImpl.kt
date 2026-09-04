@@ -29,27 +29,27 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.system.SystemFoundationQueries
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.ValidationException
-import site.addzero.platform.crud.CrudExcelDictionaryOption
-import site.addzero.platform.crud.CrudExcelDictionaryProvider
-import site.addzero.platform.crud.CrudExcelExportData
-import site.addzero.platform.crud.CrudExcelExportProvider
-import site.addzero.platform.crud.CrudExcelImportProvider
-import site.addzero.platform.crud.CrudExcelRawRow
-import site.addzero.platform.crud.CrudExcelTemplate
-import site.addzero.platform.crud.CrudExcelTemplateColumn
-import site.addzero.platform.crud.CrudPageQuery
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.service.CrudExcelDictionarySpi
+import site.addzero.platform.crud.excel.model.CrudExcelExportData
+import site.addzero.platform.crud.excel.service.CrudExcelExportSpi
+import site.addzero.platform.crud.excel.service.CrudExcelImportSpi
+import site.addzero.platform.crud.excel.model.CrudExcelRawRow
+import site.addzero.platform.crud.excel.model.CrudExcelTemplate
+import site.addzero.platform.crud.excel.model.CrudExcelTemplateColumn
+import site.addzero.platform.crud.entity.service.CrudPageQuery
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** 保留旧用户 Excel 的部门、角色关联和初始密码行为。 */
 @Single
-class SystemUserExcelProvider(
+class SystemUserExcelImpl(
     private val sqlClient: KSqlClient,
     private val userService: UserServiceImpl,
     private val foundationQueries: SystemFoundationQueries,
-    private val dictionaryProvider: CrudExcelDictionaryProvider,
+    private val dictionaryProvider: CrudExcelDictionarySpi,
     private val callContextProvider: CallContextProvider,
-) : CrudExcelImportProvider<SystemUser>, CrudExcelExportProvider<SystemUser> {
+) : CrudExcelImportSpi<SystemUser>, CrudExcelExportSpi<SystemUser> {
     override val entityClass = SystemUser::class
 
     override suspend fun template(): CrudExcelTemplate {

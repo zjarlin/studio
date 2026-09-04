@@ -9,14 +9,14 @@ import org.babyfish.jimmer.sql.kt.ast.expression.valueIn
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
 import org.koin.core.annotation.Single
 import site.addzero.platform.core.CallContextProvider
-import site.addzero.platform.crud.CrudMutationHook
+import site.addzero.platform.crud.entity.service.CrudMutationSpi
 
 /** 部门删除时处理关联用户。 */
 @Single
-class SystemDeptCrudMutationHook(
+class SystemDeptCrudMutationImpl(
     private val sqlClient: KSqlClient,
     private val callContextProvider: CallContextProvider,
-) : CrudMutationHook<SystemDept> {
+) : CrudMutationSpi<SystemDept> {
     override val entityClass = SystemDept::class
 
     override fun beforeDelete(ids: List<Long>) {

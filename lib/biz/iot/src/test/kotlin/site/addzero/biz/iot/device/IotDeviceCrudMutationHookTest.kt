@@ -11,7 +11,7 @@ class IotDeviceCrudMutationHookTest {
     @Test
     fun `validates all generated device save operations`() {
         val validator = RecordingDeviceMutationValidator()
-        val hook = IotDeviceCrudMutationHook(validator)
+        val hook = IotDeviceCrudMutationImpl(validator)
         val device = IotDevice { name = "PLC" }
         hook.beforeCreate(device)
         hook.beforeUpsert(device)

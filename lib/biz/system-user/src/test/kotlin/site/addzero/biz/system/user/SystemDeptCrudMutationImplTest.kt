@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import site.addzero.platform.web.platformObjectMapper
 
-class SystemDeptCrudMutationHookTest {
+class SystemDeptCrudMutationImplTest {
     @Test
     fun `department cascade deletion protects only admin and removes duplicate ids`() {
         val users = listOf(

@@ -7,11 +7,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import site.addzero.platform.core.ValidationException
-import site.addzero.platform.crud.CrudExcelDictionaryOption
-import site.addzero.platform.crud.CrudExcelRawRow
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.model.CrudExcelRawRow
 import java.time.LocalDate
 
-class SystemUserExcelProviderTest {
+class SystemUserExcelImplTest {
     @Test
     fun `keeps custom user import columns`() {
         assertEquals(

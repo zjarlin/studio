@@ -9,14 +9,14 @@ import org.babyfish.jimmer.sql.kt.ast.expression.asc
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.babyfish.jimmer.sql.kt.ast.expression.valueIn
 import org.koin.core.annotation.Single
-import site.addzero.platform.crud.CrudExcelDictionaryOption
-import site.addzero.platform.crud.CrudExcelDictionaryProvider
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.service.CrudExcelDictionarySpi
 
 /** 从数据库实时加载 Excel 模板、导入和导出使用的字典项。 */
 @Single
-class CrudExcelDictionaryProviderImpl(
+class CrudExcelDictionaryImpl(
     private val sqlClient: KSqlClient,
-) : CrudExcelDictionaryProvider {
+) : CrudExcelDictionarySpi {
     override suspend fun findOptions(codes: Set<String>): Map<String, List<CrudExcelDictionaryOption>> {
         if (codes.isEmpty()) {
             return emptyMap()

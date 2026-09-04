@@ -18690,7 +18690,7 @@
           }, {
             "qualifiedName" : "kotlin.collections.List",
             "arguments" : [ {
-              "qualifiedName" : "site.addzero.platform.crud.CrudExcelDictionaryOption",
+              "qualifiedName" : "site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption",
               "arguments" : [ ],
               "nullable" : false
             } ],

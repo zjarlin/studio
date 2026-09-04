@@ -6,12 +6,12 @@ import site.addzero.iot.driver.DriverConfigValidationRequest
 import site.addzero.biz.iot.driver.DriverConfigValidator
 import site.addzero.biz.iot.driver.binding.generated.entity.IotDriverBinding
 import site.addzero.biz.iot.driver.binding.generated.entity.IotThingBinding
-import site.addzero.platform.crud.CrudMutationHook
+import site.addzero.platform.crud.entity.service.CrudMutationSpi
 
 @Single
-class IotDriverBindingMutationHook(
+class IotDriverBindingMutationImpl(
     private val bindingValidator: DriverBindingValidator,
-) : CrudMutationHook<IotDriverBinding> {
+) : CrudMutationSpi<IotDriverBinding> {
     override val entityClass = IotDriverBinding::class
 
     override fun beforeCreate(entity: IotDriverBinding) = validate(entity)
@@ -24,9 +24,9 @@ class IotDriverBindingMutationHook(
 }
 
 @Single
-class IotThingBindingMutationHook(
+class IotThingBindingMutationImpl(
     private val bindingValidator: DriverBindingValidator,
-) : CrudMutationHook<IotThingBinding> {
+) : CrudMutationSpi<IotThingBinding> {
     override val entityClass = IotThingBinding::class
 
     override fun beforeCreate(entity: IotThingBinding) = validate(entity)

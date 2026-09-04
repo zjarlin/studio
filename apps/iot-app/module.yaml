@@ -38,7 +38,7 @@ dependencies:
   - //studio/lib/security/impl-security-ktor
   - //studio/lib/studio/impl-studio-ktor
   - //studio/lib/web/impl-web-ktor
-  - //studio/lib/report/impl-report
+  - //studio/lib/full-stack-report
 
 settings:
   jvm:

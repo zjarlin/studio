@@ -3,9 +3,9 @@ package site.addzero.biz.system.logger
 import site.addzero.biz.system.logger.generated.entity.ApiErrorLog
 import site.addzero.biz.system.logger.generated.service.ApiErrorLogService
 import site.addzero.platform.core.PageResult
-import site.addzero.platform.crud.CrudExcelColumn
-import site.addzero.platform.crud.CrudExcelFile
-import site.addzero.platform.crud.CrudExcelSpec
+import site.addzero.platform.crud.excel.model.CrudExcelColumn
+import site.addzero.platform.crud.excel.model.CrudExcelFile
+import site.addzero.platform.crud.excel.model.CrudExcelSpec
 
 internal class TestApiErrorLogService : ApiErrorLogService {
     override val contract = runtimeModelContract("apiErrorLog")

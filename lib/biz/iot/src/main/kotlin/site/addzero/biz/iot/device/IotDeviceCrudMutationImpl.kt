@@ -12,7 +12,7 @@ import org.babyfish.jimmer.sql.kt.ast.expression.valueIn
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
 import org.koin.core.annotation.Single
 import site.addzero.platform.core.ValidationException
-import site.addzero.platform.crud.CrudMutationHook
+import site.addzero.platform.crud.entity.service.CrudMutationSpi
 import site.addzero.platform.persistence.loaded
 
 /** 校验 IoT 设备写操作。 */
@@ -72,9 +72,9 @@ class IotDeviceMutationValidatorImpl(
 
 /** 把设备业务校验接入生成的低代码 CRUD。 */
 @Single
-class IotDeviceCrudMutationHook(
+class IotDeviceCrudMutationImpl(
     private val validator: IotDeviceMutationValidator,
-) : CrudMutationHook<IotDevice> {
+) : CrudMutationSpi<IotDevice> {
     override val entityClass = IotDevice::class
 
     override fun beforeCreate(entity: IotDevice) {

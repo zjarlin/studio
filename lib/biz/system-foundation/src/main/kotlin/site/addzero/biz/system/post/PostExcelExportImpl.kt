@@ -3,17 +3,17 @@ package site.addzero.biz.system.post
 import site.addzero.biz.system.generated.constants.FoundationConstants.COMMON_STATUS_DICTIONARY_CODE
 import site.addzero.biz.system.post.generated.entity.*
 import org.koin.core.annotation.Single
-import site.addzero.platform.crud.CrudExcelDictionaryOption
-import site.addzero.platform.crud.CrudExcelDictionaryProvider
-import site.addzero.platform.crud.CrudExcelExportData
-import site.addzero.platform.crud.CrudExcelExportProvider
-import site.addzero.platform.crud.CrudPageQuery
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.service.CrudExcelDictionarySpi
+import site.addzero.platform.crud.excel.model.CrudExcelExportData
+import site.addzero.platform.crud.excel.service.CrudExcelExportSpi
+import site.addzero.platform.crud.entity.service.CrudPageQuery
 
 /** 保留旧岗位导出的过滤、排序和字段投影。 */
 @Single
-class PostExcelExportProvider(
-    private val dictionaryProvider: CrudExcelDictionaryProvider,
-) : CrudExcelExportProvider<Post> {
+class PostExcelExportImpl(
+    private val dictionaryProvider: CrudExcelDictionarySpi,
+) : CrudExcelExportSpi<Post> {
     override val entityClass = Post::class
 
     override suspend fun load(

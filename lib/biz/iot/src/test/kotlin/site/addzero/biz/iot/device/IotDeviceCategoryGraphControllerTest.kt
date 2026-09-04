@@ -16,10 +16,10 @@ import org.junit.jupiter.api.Test
 import site.addzero.biz.iot.TestIotDeviceCategoryCrudService
 import site.addzero.biz.iot.device.generated.entity.IotDeviceCategory
 import site.addzero.platform.core.LoginPrincipal
-import site.addzero.platform.crud.CrudTreeMoveCommand
-import site.addzero.platform.crud.Graph
-import site.addzero.platform.crud.GraphOperations
-import site.addzero.platform.crud.GraphQuery
+import site.addzero.platform.crud.tree.model.CrudTreeMoveCommand
+import site.addzero.platform.crud.graph.model.Graph
+import site.addzero.platform.crud.graph.service.GraphOperations
+import site.addzero.platform.crud.graph.model.GraphQuery
 import site.addzero.platform.lowcode.GraphController
 import site.addzero.platform.persistence.model.BaseNodeRelation
 import site.addzero.platform.web.JwtSettings

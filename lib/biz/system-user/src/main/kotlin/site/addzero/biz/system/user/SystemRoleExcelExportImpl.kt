@@ -3,17 +3,17 @@ package site.addzero.biz.system.user
 import site.addzero.biz.system.user.generated.constants.UserConstants.COMMON_STATUS_DICT
 import site.addzero.biz.system.user.generated.entity.*
 import org.koin.core.annotation.Single
-import site.addzero.platform.crud.CrudExcelDictionaryOption
-import site.addzero.platform.crud.CrudExcelDictionaryProvider
-import site.addzero.platform.crud.CrudExcelExportData
-import site.addzero.platform.crud.CrudExcelExportProvider
-import site.addzero.platform.crud.CrudPageQuery
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.service.CrudExcelDictionarySpi
+import site.addzero.platform.crud.excel.model.CrudExcelExportData
+import site.addzero.platform.crud.excel.service.CrudExcelExportSpi
+import site.addzero.platform.crud.entity.service.CrudPageQuery
 
 /** 生成与旧角色接口一致的排序和字段投影。 */
 @Single
-class SystemRoleExcelExportProvider(
-    private val dictionaryProvider: CrudExcelDictionaryProvider,
-) : CrudExcelExportProvider<SystemRole> {
+class SystemRoleExcelExportImpl(
+    private val dictionaryProvider: CrudExcelDictionarySpi,
+) : CrudExcelExportSpi<SystemRole> {
     override val entityClass = SystemRole::class
 
     override suspend fun load(

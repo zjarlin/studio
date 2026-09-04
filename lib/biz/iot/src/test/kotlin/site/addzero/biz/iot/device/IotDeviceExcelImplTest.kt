@@ -6,10 +6,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import site.addzero.biz.iot.device.generated.dto.IotDeviceExcelCatalog
-import site.addzero.platform.crud.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
 import site.addzero.platform.core.ValidationException
 
-class IotDeviceExcelProviderTest {
+class IotDeviceExcelImplTest {
     @Test
     fun `builds realtime dropdowns for reimportable device columns`() {
         val template = deviceImportTemplate(

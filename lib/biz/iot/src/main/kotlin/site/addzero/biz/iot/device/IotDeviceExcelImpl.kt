@@ -29,29 +29,29 @@ import site.addzero.biz.iot.protocol.generated.entity.protocolType
 import site.addzero.biz.system.user.generated.entity.SystemUser
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.ValidationException
-import site.addzero.platform.crud.CrudExcelDictionaryOption
-import site.addzero.platform.crud.CrudExcelDictionaryProvider
-import site.addzero.platform.crud.CrudExcelExportData
-import site.addzero.platform.crud.CrudExcelExportProvider
-import site.addzero.platform.crud.CrudExcelImportProvider
-import site.addzero.platform.crud.CrudExcelRawRow
-import site.addzero.platform.crud.CrudExcelTemplate
-import site.addzero.platform.crud.CrudExcelTemplateColumn
-import site.addzero.platform.crud.CrudPageQuery
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.service.CrudExcelDictionarySpi
+import site.addzero.platform.crud.excel.model.CrudExcelExportData
+import site.addzero.platform.crud.excel.service.CrudExcelExportSpi
+import site.addzero.platform.crud.excel.service.CrudExcelImportSpi
+import site.addzero.platform.crud.excel.model.CrudExcelRawRow
+import site.addzero.platform.crud.excel.model.CrudExcelTemplate
+import site.addzero.platform.crud.excel.model.CrudExcelTemplateColumn
+import site.addzero.platform.crud.entity.service.CrudPageQuery
 import site.addzero.platform.persistence.Transaction
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** 保留旧设备 Excel 的动态关联列和协议配置行为。 */
 @Single
-class IotDeviceExcelProvider(
+class IotDeviceExcelImpl(
     private val sqlClient: KSqlClient,
     private val transaction: Transaction,
-    private val dictionaryProvider: CrudExcelDictionaryProvider,
+    private val dictionaryProvider: CrudExcelDictionarySpi,
     private val mutationValidator: IotDeviceMutationValidator,
     private val importCompletionPublisher: IotDeviceImportCompletionPublisher,
     private val callContextProvider: CallContextProvider,
-) : CrudExcelImportProvider<IotDevice>, CrudExcelExportProvider<IotDevice> {
+) : CrudExcelImportSpi<IotDevice>, CrudExcelExportSpi<IotDevice> {
     override val entityClass = IotDevice::class
 
     override suspend fun template(): CrudExcelTemplate = deviceImportTemplate(loadCatalog())

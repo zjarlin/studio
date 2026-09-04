@@ -1,7 +1,7 @@
 package site.addzero.biz.iot.repair
 import site.addzero.iot.driver.*
 
-import site.addzero.biz.iot.repair.task.adapter.IotRepairTaskExcelExportProvider
+import site.addzero.biz.iot.repair.task.adapter.IotRepairTaskExcelExportImpl
 
 
 
@@ -17,12 +17,12 @@ import site.addzero.biz.iot.device.generated.entity.IotDevice
 import site.addzero.biz.iot.workorder.generated.enums.IotWorkOrderStatus
 import site.addzero.biz.system.user.generated.entity.SystemUser
 import site.addzero.platform.core.PageResult
-import site.addzero.platform.crud.CrudPageQuery
+import site.addzero.platform.crud.entity.service.CrudPageQuery
 import site.addzero.dictionary.translation.DictionaryLabelProvider
 import site.addzero.dictionary.translation.DictionaryLookup
 import java.time.LocalDateTime
 
-class IotRepairTaskExcelExportProviderTest {
+class IotRepairTaskExcelExportImplTest {
     @Test
     fun `exports legacy repair columns with runtime dictionary labels`() = runBlocking {
         val createTime = LocalDateTime.of(2026, 7, 30, 10, 30)
@@ -45,7 +45,7 @@ class IotRepairTaskExcelExportProviderTest {
             }
         }
         val dictionary = RecordingDictionaryLabelProvider()
-        val provider = IotRepairTaskExcelExportProvider(dictionary)
+        val provider = IotRepairTaskExcelExportImpl(dictionary)
         var requestedPageNo: Int? = null
         var requestedPageSize: Int? = null
         var requestedConditions: Map<String, List<String>> = emptyMap()

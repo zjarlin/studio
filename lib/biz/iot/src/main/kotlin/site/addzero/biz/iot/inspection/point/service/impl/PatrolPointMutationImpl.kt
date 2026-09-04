@@ -1,4 +1,4 @@
-package site.addzero.biz.iot.inspection.route.service.impl
+package site.addzero.biz.iot.inspection.point.service.impl
 import site.addzero.iot.driver.*
 
 import org.babyfish.jimmer.sql.ast.LikeMode
@@ -12,28 +12,28 @@ import site.addzero.biz.iot.inspection.point.generated.entity.*
 import site.addzero.biz.iot.inspection.route.generated.entity.*
 import site.addzero.biz.iot.inspection.task.generated.entity.*
 import site.addzero.platform.core.CallContextProvider
-import site.addzero.platform.crud.CrudMutationHook
+import site.addzero.platform.crud.entity.service.CrudMutationSpi
 import site.addzero.platform.persistence.loaded
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-/** 在通用 CRUD 保存前补齐巡检路线编号。 */
+/** 在通用 CRUD 保存前补齐巡检点编号。 */
 @Single
-class PatrolRouteMutationHook(
+class PatrolPointMutationImpl(
     private val sqlClient: KSqlClient,
     private val callContextProvider: CallContextProvider,
-) : CrudMutationHook<IotPatrolRoute> {
-    override val entityClass = IotPatrolRoute::class
+) : CrudMutationSpi<IotPatrolPoint> {
+    override val entityClass = IotPatrolPoint::class
 
-    override fun prepareCreate(entity: IotPatrolRoute): IotPatrolRoute =
-        entity.withGeneratedRouteNo(::generateRouteNo)
+    override fun prepareCreate(entity: IotPatrolPoint): IotPatrolPoint =
+        entity.withGeneratedPointNo(::generatePointNo)
 
-    override fun prepareUpsert(entity: IotPatrolRoute): IotPatrolRoute =
-        if (entity.isNew()) entity.withGeneratedRouteNo(::generateRouteNo) else entity
+    override fun prepareUpsert(entity: IotPatrolPoint): IotPatrolPoint =
+        if (entity.isNew()) entity.withGeneratedPointNo(::generatePointNo) else entity
 
-    private fun IotPatrolRoute.isNew(): Boolean {
+    private fun IotPatrolPoint.isNew(): Boolean {
         val entityId = loaded("id") { id } ?: return true
-        val existingCount = sqlClient.createQuery(IotPatrolRoute::class) {
+        val existingCount = sqlClient.createQuery(IotPatrolPoint::class) {
             where(table.id eq entityId)
             callContextProvider.current.visitTenantId?.let { tenantId -> where(table.tenantId eq tenantId) }
             select(count(table))
@@ -41,10 +41,10 @@ class PatrolRouteMutationHook(
         return existingCount == 0L
     }
 
-    private fun generateRouteNo(): String {
+    private fun generatePointNo(): String {
         val prefix = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
-        val existingCount = sqlClient.createQuery(IotPatrolRoute::class) {
-            where(table.routeNo.ilike(prefix, LikeMode.START))
+        val existingCount = sqlClient.createQuery(IotPatrolPoint::class) {
+            where(table.pointNo.ilike(prefix, LikeMode.START))
             callContextProvider.current.visitTenantId?.let { tenantId -> where(table.tenantId eq tenantId) }
             select(count(table))
         }.execute().firstOrNull() ?: 0L
@@ -52,12 +52,12 @@ class PatrolRouteMutationHook(
     }
 }
 
-internal fun IotPatrolRoute.withGeneratedRouteNo(generator: () -> String): IotPatrolRoute {
-    val current = loaded("routeNo") { routeNo }
+internal fun IotPatrolPoint.withGeneratedPointNo(generator: () -> String): IotPatrolPoint {
+    val current = loaded("pointNo") { pointNo }
     if (!current.isNullOrBlank()) {
         return this
     }
-    return IotPatrolRoute(this) {
-        routeNo = generator()
+    return IotPatrolPoint(this) {
+        pointNo = generator()
     }
 }

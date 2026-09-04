@@ -11,10 +11,10 @@ import site.addzero.biz.iot.device.generated.entity.IotDevice
 import site.addzero.biz.iot.device.generated.entity.IotDeviceCategory
 import site.addzero.biz.system.user.generated.entity.SystemUser
 import site.addzero.platform.core.PageResult
-import site.addzero.platform.crud.CrudPageQuery
+import site.addzero.platform.crud.entity.service.CrudPageQuery
 import java.time.LocalDateTime
 
-class IotFaultAlarmExcelExportProviderTest {
+class IotFaultAlarmExcelExportImplTest {
     @Test
     fun `exports metadata query result without injecting generated service`() = runBlocking {
         val alarmTime = LocalDateTime.of(2026, 7, 30, 9, 15)
@@ -46,7 +46,7 @@ class IotFaultAlarmExcelExportProviderTest {
             PageResult(listOf(alarm), 1)
         }
 
-        val data = IotFaultAlarmExcelExportProvider().load(query, conditions)
+        val data = IotFaultAlarmExcelExportImpl().load(query, conditions)
 
         assertEquals(
             mapOf(

@@ -27,9 +27,24 @@ class IotTreeTableMetadataMigrationTest {
         assertContains(sql, "'categoryId', 'categoryIds', 'categoryId'")
         assertContains(sql, "'EQ'")
     }
+
+    @Test
+    fun `Excel 字典项类型迁移到功能包`() {
+        val applicationSql = Path.of(EXCEL_TYPE_MIGRATION_PATH).readText()
+        val studioSql = Path.of(EXCEL_TYPE_STUDIO_MIGRATION_PATH).readText()
+
+        listOf(applicationSql, studioSql).forEach { sql ->
+            assertContains(sql, "site.addzero.platform.crud.CrudExcelDictionaryOption")
+            assertContains(sql, "site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption")
+        }
+    }
 }
 
 private const val MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260903_154000__configure_product_device_tree_tables.sql"
 private const val FILTER_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260903_154500__configure_device_tree_filters.sql"
+private const val EXCEL_TYPE_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/migration/V20260903_170020__move_crud_excel_dictionary_option.sql"
+private const val EXCEL_TYPE_STUDIO_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20260903_170030__move_crud_excel_dictionary_option.sql"

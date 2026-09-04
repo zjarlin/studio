@@ -7,12 +7,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import site.addzero.platform.core.PageResult
-import site.addzero.platform.crud.CrudExcelDictionaryOption
-import site.addzero.platform.crud.CrudExcelDictionaryProvider
-import site.addzero.platform.crud.CrudPageQuery
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.service.CrudExcelDictionarySpi
+import site.addzero.platform.crud.entity.service.CrudPageQuery
 import java.time.LocalDateTime
 
-class SystemRoleExcelExportProviderTest {
+class SystemRoleExcelExportImplTest {
     @Test
     fun `exports legacy role columns and query conditions`() = runBlocking {
         val role = SystemRole {
@@ -23,8 +23,8 @@ class SystemRoleExcelExportProviderTest {
             type = 2
             dataScope = 3
         }
-        val dictionaryProvider = RecordingExcelDictionaryProvider()
-        val provider = SystemRoleExcelExportProvider(dictionaryProvider)
+        val dictionarySpi = RecordingExcelDictionarySpi()
+        val provider = SystemRoleExcelExportImpl(dictionarySpi)
         lateinit var query: RolePageQuery
 
         val data = provider.load(
@@ -65,11 +65,11 @@ class SystemRoleExcelExportProviderTest {
         assertEquals(LocalDateTime.of(2026, 7, 1, 0, 0), query.createTimeStart)
         assertEquals(LocalDateTime.of(2026, 7, 30, 23, 59, 59), query.createTimeEnd)
         assertEquals(-1, query.pageSize)
-        assertEquals(setOf("common_status"), dictionaryProvider.codes)
+        assertEquals(setOf("common_status"), dictionarySpi.codes)
     }
 }
 
-private class RecordingExcelDictionaryProvider : CrudExcelDictionaryProvider {
+private class RecordingExcelDictionarySpi : CrudExcelDictionarySpi {
     var codes: Set<String> = emptySet()
 
     override suspend fun findOptions(codes: Set<String>): Map<String, List<CrudExcelDictionaryOption>> {
