@@ -75,12 +75,26 @@ class UserMigrationResourceTest {
     @Test
     fun `generated IoT frontend menus point to generated pages`() {
         val sql = assertNotNull(javaClass.classLoader.getResource(GENERATED_FRONTEND_MENU_MIGRATION)).readText()
+        val deduplicationSql = assertNotNull(javaClass.classLoader.getResource(DUPLICATE_LEGACY_MENU_MIGRATION)).readText()
+        val activationSql = assertNotNull(javaClass.classLoader.getResource(GENERATED_MENU_ACTIVATION_MIGRATION)).readText()
+        val cleanupSql = assertNotNull(javaClass.classLoader.getResource(LEGACY_MENU_CLEANUP_MIGRATION)).readText()
 
         assertContains(sql, "generated/IotProduct/index")
         assertContains(sql, "generated/IotDevice/index")
         assertContains(sql, "IotProductGenerated")
         assertContains(sql, "IotDeviceGenerated")
         assertContains(sql, "role_menu_mapping")
+        assertContains(deduplicationSql, "generated.\"component\" = legacy.\"component\"")
+        assertContains(activationSql, "ROW_NUMBER() OVER")
+        assertContains(activationSql, "generated/IotProductCategory/index")
+        assertContains(activationSql, "role_menu_mapping")
+        assertContains(cleanupSql, "Equipment/product/component/details")
+        assertContains(cleanupSql, "Equipment/equipmentPlus/details")
+        assertContains(cleanupSql, "Equipment/equipmentClass/index")
+        assertContains(cleanupSql, "productClass/index")
+        assertContains(cleanupSql, "DELETE FROM \"role_menu_mapping\"")
+        assertContains(cleanupSql, "replacement_mappings")
+        assertContains(cleanupSql, "\"parent_id\"")
     }
 }
 
@@ -100,3 +114,9 @@ private const val ALERT_CONFIG_ROUTE_PERMISSION_MIGRATION =
     "db/migration/V20260825_135100__grant_alert_config_route_query_permission.sql"
 private const val GENERATED_FRONTEND_MENU_MIGRATION =
     "db/migration/V20260904_090000__generated_iot_frontend_menus.sql"
+private const val DUPLICATE_LEGACY_MENU_MIGRATION =
+    "db/migration/V20260904_110000__hide_duplicate_legacy_iot_menus.sql"
+private const val GENERATED_MENU_ACTIVATION_MIGRATION =
+    "db/migration/V20260904_111000__activate_generated_iot_menus.sql"
+private const val LEGACY_MENU_CLEANUP_MIGRATION =
+    "db/migration/V20260904_130000__remove_legacy_iot_menus.sql"

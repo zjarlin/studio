@@ -36,6 +36,14 @@ class IotTreeTableMetadataMigrationTest {
     }
 
     @Test
+    fun `product category tree reuses inherited name`() {
+        val sql = Path.of(PRODUCT_CATEGORY_FIELD_MIGRATION_PATH).readText()
+
+        assertContains(sql, "model.model_code = 'iotProductCategory'")
+        assertContains(sql, "field.field_code = 'name'")
+    }
+
+    @Test
     fun `Excel 字典项类型迁移到功能包`() {
         val applicationSql = Path.of(EXCEL_TYPE_MIGRATION_PATH).readText()
         val studioSql = Path.of(EXCEL_TYPE_STUDIO_MIGRATION_PATH).readText()
@@ -53,6 +61,8 @@ private const val FILTER_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260903_154500__configure_device_tree_filters.sql"
 private const val NODE_TYPE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_093000__align_device_tree_node_types_with_metadata.sql"
+private const val PRODUCT_CATEGORY_FIELD_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20260904_101000__remove_product_category_duplicate_name_field.sql"
 private const val EXCEL_TYPE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/migration/V20260903_170020__move_crud_excel_dictionary_option.sql"
 private const val EXCEL_TYPE_STUDIO_MIGRATION_PATH =

@@ -137,8 +137,13 @@ class LowcodeIotCoreGenerationTest {
             ),
             contracts.keys,
         )
-        assertFalse("TREE" in contracts.getValue("/iot/product-category").enabledOperations)
-        val productCategoryProperties = contracts.getValue("/iot/product-category").properties.associateBy { property -> property.name }
+        val productCategory = contracts.getValue("/iot/product-category")
+        assertTrue("TREE" in productCategory.enabledOperations)
+        assertEquals("parentId", productCategory.tree?.parentIdProperty)
+        assertEquals("children", productCategory.tree?.childrenProperty)
+        assertEquals("name", productCategory.tree?.keywordProperty)
+        assertEquals(null, productCategory.tree?.sortProperty)
+        val productCategoryProperties = productCategory.properties.associateBy { property -> property.name }
         assertEquals(setOf("id", "name", "namespace", "nodeType"), productCategoryProperties.keys)
         assertEquals("node_type", productCategoryProperties.getValue("nodeType").dictionaryCode)
         assertFalse("TREE" in contracts.getValue("/iot/device-category").enabledOperations)

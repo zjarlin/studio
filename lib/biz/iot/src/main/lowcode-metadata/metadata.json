@@ -1899,7 +1899,7 @@
       "tableName" : "iot_device",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 11,
+      "version" : 14,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -1977,7 +1977,20 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
-        "treeTable" : null,
+        "treeTable" : {
+          "treeModelCode" : "iotDeviceCategory",
+          "queryParameter" : "categoryId",
+          "nodeKeyProperty" : "id",
+          "queryValueProperty" : "rawId",
+          "nodeTypeProperty" : "nodeType",
+          "queryParameterByNodeType" : {
+            "PROJECT" : "projectId"
+          },
+          "draggable" : true
+        },
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -3859,6 +3872,38 @@
           "operator" : "EQ",
           "valueType" : "SINGLE",
           "paramName" : "videoUrl"
+        } ]
+      }, {
+        "id" : -20260903154501,
+        "modelId" : -5002,
+        "orderNo" : 100,
+        "queryCode" : "projectId",
+        "label" : "所属项目编号",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260903154511,
+          "queryId" : -20260903154501,
+          "orderNo" : 1,
+          "fieldCode" : "projectId",
+          "operator" : "EQ",
+          "valueType" : "SINGLE",
+          "paramName" : "projectId"
+        } ]
+      }, {
+        "id" : -20260903154502,
+        "modelId" : -5002,
+        "orderNo" : 101,
+        "queryCode" : "categoryId",
+        "label" : "设备分类编号",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260903154512,
+          "queryId" : -20260903154502,
+          "orderNo" : 1,
+          "fieldCode" : "categoryIds",
+          "operator" : "EQ",
+          "valueType" : "SINGLE",
+          "paramName" : "categoryId"
         } ]
       } ],
       "relations" : [ {
@@ -15740,7 +15785,7 @@
       "tableName" : "iot_product",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 7,
+      "version" : 8,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -15791,7 +15836,18 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
-        "treeTable" : null,
+        "treeTable" : {
+          "treeModelCode" : "iotProductCategory",
+          "queryParameter" : "categoryId",
+          "nodeKeyProperty" : "id",
+          "queryValueProperty" : "id",
+          "nodeTypeProperty" : null,
+          "queryParameterByNodeType" : { },
+          "draggable" : true
+        },
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -17533,7 +17589,7 @@
       "tableName" : "iot_product_category",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 10,
+      "version" : 11,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -17564,8 +17620,13 @@
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
-        "tree" : null,
+        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "TREE", "UPDATE", "UPSERT" ],
+        "tree" : {
+          "parentIdProperty" : "parentId",
+          "childrenProperty" : "children",
+          "keywordProperty" : "name",
+          "sortProperty" : null
+        },
         "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
@@ -43625,7 +43686,20 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
-        "treeTable" : null,
+        "treeTable" : {
+          "treeModelCode" : "iotDeviceCategory",
+          "queryParameter" : "categoryId",
+          "nodeKeyProperty" : "id",
+          "queryValueProperty" : "rawId",
+          "nodeTypeProperty" : "nodeType",
+          "queryParameterByNodeType" : {
+            "PROJECT" : "projectId"
+          },
+          "draggable" : true
+        },
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -51499,7 +51573,18 @@
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
-        "treeTable" : null,
+        "treeTable" : {
+          "treeModelCode" : "iotProductCategory",
+          "queryParameter" : "categoryId",
+          "nodeKeyProperty" : "id",
+          "queryValueProperty" : "id",
+          "nodeTypeProperty" : null,
+          "queryParameterByNodeType" : { },
+          "draggable" : true
+        },
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -52603,8 +52688,13 @@
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
-        "tree" : null,
+        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "TREE", "UPDATE", "UPSERT" ],
+        "tree" : {
+          "parentIdProperty" : "parentId",
+          "childrenProperty" : "children",
+          "keywordProperty" : "name",
+          "sortProperty" : null
+        },
         "treeTable" : null,
         "excel" : null,
         "properties" : [ ],
