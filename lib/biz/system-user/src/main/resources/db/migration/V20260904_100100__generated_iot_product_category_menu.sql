@@ -7,7 +7,6 @@ SET "component" = 'generated/IotProductCategory/index',
 WHERE "type" = 2
   AND (
       "component" IN ('iot/product/category/index', 'Equipment/productClass/index')
-      OR ("name" = '产品分类' AND "path" IN ('product/category', 'product-category'))
   );
 
 INSERT INTO "system_menu" (
