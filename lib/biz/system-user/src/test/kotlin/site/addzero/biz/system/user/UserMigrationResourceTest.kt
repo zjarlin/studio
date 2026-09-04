@@ -71,6 +71,17 @@ class UserMigrationResourceTest {
         assertContains(sql, "permission = 'GET:/iot/alert-config/**'")
         assertContains(sql, "WHERE id = 5022")
     }
+
+    @Test
+    fun `generated IoT frontend menus point to generated pages`() {
+        val sql = assertNotNull(javaClass.classLoader.getResource(GENERATED_FRONTEND_MENU_MIGRATION)).readText()
+
+        assertContains(sql, "generated/IotProduct/index")
+        assertContains(sql, "generated/IotDevice/index")
+        assertContains(sql, "IotProductGenerated")
+        assertContains(sql, "IotDeviceGenerated")
+        assertContains(sql, "role_menu_mapping")
+    }
 }
 
 private const val ASSOCIATION_MIGRATION =
@@ -87,3 +98,5 @@ private const val IOT_PERMISSION_MIGRATION =
     "db/migration/V20260818_204200__iot_rule_alarm_rest_permissions.sql"
 private const val ALERT_CONFIG_ROUTE_PERMISSION_MIGRATION =
     "db/migration/V20260825_135100__grant_alert_config_route_query_permission.sql"
+private const val GENERATED_FRONTEND_MENU_MIGRATION =
+    "db/migration/V20260904_090000__generated_iot_frontend_menus.sql"
