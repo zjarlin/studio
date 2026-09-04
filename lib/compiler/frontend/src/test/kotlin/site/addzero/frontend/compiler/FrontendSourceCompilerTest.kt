@@ -2,9 +2,11 @@ package site.addzero.frontend.compiler
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import site.addzero.platform.lowcode.generator.LowcodeBaseModel
 import site.addzero.platform.lowcode.generator.LowcodeEntitySourceMode
 import site.addzero.platform.lowcode.generator.LowcodeFieldMeta
 import site.addzero.platform.lowcode.generator.LowcodeModelKind
@@ -17,6 +19,7 @@ import site.addzero.platform.lowcode.generator.LowcodeQueryValueType
 import site.addzero.platform.lowcode.generator.LsiLowcodeEntityConfig
 import site.addzero.platform.lowcode.generator.LsiLowcodeProperty
 import site.addzero.platform.lowcode.generator.LsiLowcodeRoute
+import site.addzero.platform.lowcode.generator.LsiLowcodeMenu
 import site.addzero.platform.lowcode.generator.LsiLowcodeTree
 import site.addzero.platform.lowcode.generator.LsiLowcodeTreeTable
 import java.nio.file.Files
@@ -72,6 +75,22 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
+    fun `带生成标记的目录按最新元数据重建`() {
+        val compilation = FrontendSourceCompiler.compile(model())
+        val target = temporaryDirectory.resolve("generated/Catalog")
+        Files.createDirectories(target)
+        Files.writeString(target.resolve("index.vue"), "<!-- $FRONTEND_GENERATED_NOTICE -->\nold\n")
+        Files.writeString(target.resolve("obsolete.vue"), "<!-- $FRONTEND_GENERATED_NOTICE -->\n")
+
+        val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
+
+        assertEquals(compilation.files.size, result.createdFiles.size)
+        assertTrue(result.skippedDirectories.isEmpty())
+        assertEquals(compilation.files.single { it.fileName == "index.vue" }.content, Files.readString(target.resolve("index.vue")))
+        assertFalse(Files.exists(target.resolve("obsolete.vue")))
+    }
+
+    @Test
     fun `全新模型目录一次写入全部文件`() {
         val compilation = FrontendSourceCompiler.compile(model())
 
@@ -91,7 +110,7 @@ class FrontendSourceCompilerTest {
 
     @Test
     fun `菜单迁移指向生成页面并可重复写入`() {
-        val migration = FrontendMenuMigrationCompiler.compile(listOf(model()))
+        val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(model())))
         assertTrue(migration.content.contains("generated/Catalog/index"))
         assertTrue(migration.content.contains("role_menu_mapping"))
         assertTrue(migration.content.contains("NOT EXISTS"))
@@ -101,6 +120,13 @@ class FrontendSourceCompilerTest {
         assertEquals(temporaryDirectory.resolve(migration.fileName).toString(), target)
         assertEquals(migration.content, Files.readString(Path.of(target)))
         assertEquals(target, FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration))
+    }
+
+    @Test
+    fun `未显式开启菜单时不生成菜单迁移`() {
+        val modelWithoutMenu = model().copy(routeConfig = requireNotNull(model().routeConfig).copy(menu = null))
+
+        assertNull(FrontendMenuMigrationCompiler.compile(listOf(modelWithoutMenu)))
     }
 
     @Test
@@ -142,6 +168,8 @@ class FrontendSourceCompilerTest {
         assertFalse(page.contains("{{ data.nodeType }}"))
         assertTrue(page.contains("return node.data.nodeType !== 'project'"))
         assertTrue(page.contains("dropType === 'inner' && allowTreeDrag(dropNode)"))
+        assertTrue(page.contains("if (dropType !== 'inner')"))
+        assertTrue(page.contains("message.success('上级分类已更新')"))
         assertTrue(page.contains("onMounted(() => loadTree(true))"))
     }
 
@@ -172,7 +200,6 @@ class FrontendSourceCompilerTest {
             routeConfig = requireNotNull(source.routeConfig).copy(
                 enabledOperations = setOf("CREATE", "DELETE", "DELETE_LIST", "GET", "PAGE", "TREE", "UPDATE"),
             ),
-            fields = listOf(field(1, "name", "分类名称", "String", required = true)),
         )
 
         val compilation = FrontendSourceCompiler.compile(treeModel)
@@ -186,6 +213,7 @@ class FrontendSourceCompilerTest {
         assertTrue(form.contains("v-model=\"parentId\""))
         assertTrue(form.contains("changeParentCategory"))
         assertTrue(form.contains("filterable clearable check-strictly"))
+        assertTrue(form.contains("formData.name"))
     }
 
     @Test
@@ -221,6 +249,7 @@ class FrontendSourceCompilerTest {
             description = "目录。",
             path = "/catalog",
             enabledOperations = setOf("CREATE", "DELETE", "GET", "PAGE", "UPDATE"),
+            menu = LsiLowcodeMenu(enabled = true),
             properties = listOf(
                 LsiLowcodeProperty(
                     name = "title",
@@ -277,6 +306,10 @@ class FrontendSourceCompilerTest {
         packageName = "example.category",
         className = "Category",
         tableName = "category",
+        entityConfig = LsiLowcodeEntityConfig(
+            sourceMode = LowcodeEntitySourceMode.GENERATED,
+            baseModels = listOf(LowcodeBaseModel.NODE),
+        ),
         routeConfig = LsiLowcodeRoute(
             className = "Category",
             description = "分类。",

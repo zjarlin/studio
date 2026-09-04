@@ -46,6 +46,21 @@ describe('RouteEditor', () => {
     expect(screen.getByTestId('route')).toHaveTextContent('"draggable":true')
     expect(screen.getByLabelText('左树来源模型')).toBeInTheDocument()
   })
+
+  it('默认不生成独立菜单，开启后写入显式菜单配置', () => {
+    render(<Host />)
+
+    const menuSection = screen.getByText('菜单').closest('section')
+    if (!menuSection) throw new Error('菜单区块未渲染')
+    const menu = within(menuSection).getByRole('checkbox', { name: '启用独立菜单' })
+
+    expect(menu).not.toBeChecked()
+    fireEvent.click(menu)
+    expect(screen.getByTestId('route')).toHaveTextContent('"menu":{"enabled":true}')
+
+    fireEvent.click(menu)
+    expect(screen.getByTestId('route')).toHaveTextContent('"menu":null')
+  })
 })
 
 function Host() {

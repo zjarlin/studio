@@ -8,10 +8,13 @@ object LowcodeRuntimeContractMigrationGenerator {
     const val SNAPSHOT_FORMAT_VERSION = 1
 
     fun generate(
-        contributorId: String,
+        targetModule: String,
         routes: Collection<LsiLowcodeRoute>,
         contracts: Collection<LsiLowcodeContract>,
     ): LowcodeGeneratedFile {
+        require(targetModule.startsWith(":") && targetModule.length > 1) {
+            "运行时契约模块必须使用 :segment 格式: $targetModule"
+        }
         val records = routes
             .map { route -> RuntimeContractRecord.model(route) } +
             contracts.map { contract -> RuntimeContractRecord.contract(contract) }
@@ -19,11 +22,11 @@ object LowcodeRuntimeContractMigrationGenerator {
         require(sortedRecords.map(RuntimeContractRecord::key).distinct().size == sortedRecords.size) {
             "运行时低代码契约键重复: ${sortedRecords.groupingBy(RuntimeContractRecord::key).eachCount().filterValues { it > 1 }.keys.sorted()}"
         }
-        val contributorSlug = contributorId
+        val moduleSlug = targetModule
             .trim(':')
             .replace(Regex("[^A-Za-z0-9]+"), "_")
             .lowercase()
-        val fileName = "R__lowcode_runtime_contract_$contributorSlug"
+        val fileName = "R__lowcode_runtime_contract_$moduleSlug"
         val content = buildString {
             appendLine(GENERATED_MARKER)
             appendLine("-- 运行时低代码契约快照格式: $SNAPSHOT_FORMAT_VERSION")
@@ -34,19 +37,19 @@ object LowcodeRuntimeContractMigrationGenerator {
             appendLine("    END IF;")
             appendLine()
             appendLine("    DELETE FROM lowcode_runtime_contract")
-            appendLine("    WHERE contributor_id = '${contributorId.escapeSqlLiteral()}';")
+            appendLine("    WHERE target_module = '${targetModule.escapeSqlLiteral()}';")
             if (sortedRecords.isNotEmpty()) {
                 appendLine()
                 appendLine("    INSERT INTO lowcode_runtime_contract (")
                 appendLine("    contract_key,")
-                appendLine("    contributor_id,")
+                appendLine("    target_module,")
                 appendLine("    route_config,")
                 appendLine("    contract_config")
                 appendLine(")")
                 appendLine("VALUES")
-                appendLine(sortedRecords.joinToString(",\n") { record -> record.toSql(contributorId) })
+                appendLine(sortedRecords.joinToString(",\n") { record -> record.toSql(targetModule) })
                 appendLine("ON CONFLICT (contract_key) DO UPDATE")
-                appendLine("SET contributor_id = EXCLUDED.contributor_id,")
+                appendLine("SET target_module = EXCLUDED.target_module,")
                 appendLine("    route_config = EXCLUDED.route_config,")
                 appendLine("    contract_config = EXCLUDED.contract_config;")
             }
@@ -68,10 +71,10 @@ object LowcodeRuntimeContractMigrationGenerator {
         val routeConfig: LsiLowcodeRoute?,
         val contractConfig: LsiLowcodeContract?,
     ) {
-        fun toSql(contributorId: String): String {
+        fun toSql(targetModule: String): String {
             val routeJson = routeConfig?.toJsonSql() ?: "NULL"
             val contractJson = contractConfig?.toJsonSql() ?: "NULL"
-            return "    ('${key.escapeSqlLiteral()}', '${contributorId.escapeSqlLiteral()}', $routeJson, $contractJson)"
+            return "    ('${key.escapeSqlLiteral()}', '${targetModule.escapeSqlLiteral()}', $routeJson, $contractJson)"
         }
 
         companion object {

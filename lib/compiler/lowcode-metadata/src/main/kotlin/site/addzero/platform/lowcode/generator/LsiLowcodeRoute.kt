@@ -17,6 +17,7 @@ data class LsiLowcodeRoute(
     val enabledOperations: Set<String>,
     val tree: LsiLowcodeTree? = null,
     val treeTable: LsiLowcodeTreeTable? = null,
+    val menu: LsiLowcodeMenu? = null,
     val excel: LsiLowcodeExcel? = null,
     val properties: List<LsiLowcodeProperty>,
     val queryFields: List<LsiLowcodeQueryField> = emptyList(),
@@ -28,6 +29,10 @@ data class LsiLowcodeRoute(
     val featurePackageName: String = packageName,
     val modelCode: String? = null,
     val agentExposure: LsiAgentExposure = LsiAgentExposure(),
+)
+
+data class LsiLowcodeMenu(
+    val enabled: Boolean = false,
 )
 
 data class LsiLowcodeOrder(

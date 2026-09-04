@@ -7,9 +7,12 @@ import java.nio.file.Path
 import java.security.MessageDigest
 
 object FrontendMenuMigrationCompiler {
-    fun compile(models: List<LowcodeModelMeta>): FrontendMenuMigration {
-        require(models.isNotEmpty()) { "菜单迁移至少需要一个模型" }
-        val orderedModels = models.distinctBy(LowcodeModelMeta::modelCode).sortedBy(LowcodeModelMeta::modelCode)
+    fun compile(models: List<LowcodeModelMeta>): FrontendMenuMigration? {
+        val orderedModels = models
+            .filter { model -> model.routeConfig?.menu?.enabled == true }
+            .distinctBy(LowcodeModelMeta::modelCode)
+            .sortedBy(LowcodeModelMeta::modelCode)
+        if (orderedModels.isEmpty()) return null
         val seedRows = orderedModels.mapIndexed { index, model -> model.renderMenuSeed(index + 1) }.joinToString(",\n")
         val components = orderedModels.joinToString(", ") { model -> "'generated/${model.className}/index'" }
         val fingerprint = orderedModels.joinToString("|") { model -> model.modelCode }
@@ -22,11 +25,7 @@ object FrontendMenuMigrationCompiler {
                     VALUES
                 $seedRows
                 ), parent_menu AS (
-                    SELECT COALESCE(
-                        (SELECT "id" FROM "system_menu" WHERE "path" = '/Equipment' AND "type" = 1 ORDER BY "id" LIMIT 1),
-                        (SELECT "id" FROM "system_menu" WHERE "id" = 4001),
-                        0
-                    ) AS id
+                    SELECT 0::bigint AS id
                 )
                 INSERT INTO "system_menu" (
                     "create_time", "update_time", "id", "creator", "updater", "name", "permission", "type", "sort",
@@ -37,8 +36,7 @@ object FrontendMenuMigrationCompiler {
                     parent.id, menu.path, '', menu.component, menu.component_name, 1, TRUE, FALSE, TRUE
                 FROM menu_seed menu
                 CROSS JOIN parent_menu parent
-                WHERE parent.id <> 0
-                  AND NOT EXISTS (
+                WHERE NOT EXISTS (
                     SELECT 1
                     FROM "system_menu" existing
                     WHERE existing."component" = menu.component

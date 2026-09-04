@@ -197,6 +197,11 @@ data class RouteTreeTableCommand(
 )
 
 @Serializable
+data class RouteMenuCommand(
+    val enabled: Boolean = false,
+)
+
+@Serializable
 data class RouteExcelCommand(
     val importEnabled: Boolean = false,
     val exportEnabled: Boolean = false,
@@ -244,6 +249,7 @@ data class RouteCommand(
     val enabledOperations: List<String> = emptyList(),
     val tree: RouteTreeCommand? = null,
     val treeTable: RouteTreeTableCommand? = null,
+    val menu: RouteMenuCommand? = null,
     val excel: RouteExcelCommand? = null,
     val properties: List<RoutePropertyCommand> = emptyList(),
     val queryFields: List<RouteQueryFieldCommand> = emptyList(),

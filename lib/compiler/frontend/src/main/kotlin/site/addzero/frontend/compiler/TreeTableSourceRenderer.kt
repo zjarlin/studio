@@ -181,6 +181,9 @@ private fun FrontendTreeTable.renderDragHandler(): String {
     |  dropNode: { data: TreeNode },
     |  dropType: 'before' | 'after' | 'inner'
     |) => {
+    |  if (dropType !== 'inner') {
+    |    return
+    |  }
     |  treeLoading.value = true
     |  try {
     |    await $apiName.move${sourceModel.className}({
@@ -188,7 +191,7 @@ private fun FrontendTreeTable.renderDragHandler(): String {
     |      targetId: dropNode.data.${config.queryValueProperty},
     |      dropType
     |    })
-    |    message.success(dropType === 'inner' ? '上级分类已更新' : '排序成功')
+    |    message.success('上级分类已更新')
     |  } finally {
     |    await loadTree()
     |  }

@@ -4,6 +4,7 @@ import site.addzero.platform.lowcode.generator.LowcodeFieldMeta
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
 import site.addzero.platform.lowcode.generator.LowcodeQueryConditionMeta
 import site.addzero.platform.lowcode.generator.LsiLowcodeTreeTable
+import site.addzero.platform.lowcode.generator.resolvedInheritedProperties
 
 data class FrontendCompilation(
     val directoryName: String,
@@ -48,7 +49,7 @@ object FrontendSourceCompiler {
         require("PAGE" in route.enabledOperations) {
             "模型 ${model.modelCode} 未启用分页查询，不能生成 CRUD 页面"
         }
-        val fields = model.fields.sortedWith(compareBy(LowcodeFieldMeta::orderNo, LowcodeFieldMeta::fieldCode))
+        val fields = model.frontendFields()
         val formFields = fields.filter { field ->
             field.formVisible && (field.createWritable || field.updateWritable)
         }
@@ -131,6 +132,41 @@ object FrontendSourceCompiler {
         }
         return FrontendCompilation(model.className, files)
     }
+}
+
+/**
+ * 树标签可以来自 BaseNode 等继承属性；这类属性不重复写入 lowcode_field，避免实体生成重复声明。
+ */
+private fun LowcodeModelMeta.frontendFields(): List<LowcodeFieldMeta> {
+    val explicit = fields
+    val keyword = routeConfig?.tree?.keywordProperty ?: return explicit.sortedWith(
+        compareBy(LowcodeFieldMeta::orderNo, LowcodeFieldMeta::fieldCode),
+    )
+    if (explicit.any { field -> field.fieldCode == keyword }) {
+        return explicit.sortedWith(compareBy(LowcodeFieldMeta::orderNo, LowcodeFieldMeta::fieldCode))
+    }
+    val inherited = entityConfig.resolvedInheritedProperties().firstOrNull { property -> property.name == keyword }
+    val generated = LowcodeFieldMeta(
+        id = Long.MIN_VALUE + id,
+        modelId = id,
+        orderNo = Int.MIN_VALUE,
+        fieldCode = keyword,
+        label = inherited?.description?.trimEnd('。')
+            ?: if (keyword == "name") "名称" else keyword,
+        kotlinType = inherited?.kotlinType ?: "String",
+        dbColumn = inherited?.dbColumn ?: keyword,
+        required = inherited?.required ?: false,
+        listVisible = true,
+        formVisible = true,
+        formControl = "input",
+        dictCode = inherited?.dictionaryCode,
+        defaultValue = inherited?.defaultValue,
+        remark = inherited?.description,
+        maxLength = inherited?.maxLength,
+        createWritable = inherited?.createWritable ?: true,
+        updateWritable = inherited?.updateWritable ?: true,
+    )
+    return (explicit + generated).sortedWith(compareBy(LowcodeFieldMeta::orderNo, LowcodeFieldMeta::fieldCode))
 }
 
 private fun resolveTreeTable(

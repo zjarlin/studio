@@ -6,6 +6,7 @@ export interface FrontendGenerationTarget {
   applicationId?: number
   libraryIds?: number[]
   sourceDirectory?: string
+  backendMigrationDirectory?: string
 }
 
 export function currentGenerationTarget(config: NonNullable<StudioClientConfig>): FrontendGenerationTarget | undefined {
@@ -24,6 +25,7 @@ export function applicationGenerationTarget(application: NonNullable<StudioAppli
     applicationId: application.id,
     libraryIds: application.libraryIds,
     sourceDirectory: application.frontendSourceDirectory ?? undefined,
+    backendMigrationDirectory: application.backendMigrationDirectory ?? undefined,
   }
 }
 

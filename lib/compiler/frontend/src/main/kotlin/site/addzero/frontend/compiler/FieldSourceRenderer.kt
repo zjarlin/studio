@@ -59,7 +59,7 @@ internal fun LowcodeFieldMeta.renderColumn(): String = when {
 
 internal fun LowcodeFieldMeta.renderFormControl(tree: LsiLowcodeTree? = null): String {
     val label = label.escapeHtml()
-    val controlName = formControl.lowercase()
+    val controlName = normalizedFormControl()
     val valuePath = if (tree != null && fieldCode == tree.parentIdProperty) "parentId" else "formData.$fieldCode"
     val control = when {
         tree != null && fieldCode == tree.parentIdProperty ->
@@ -78,6 +78,10 @@ internal fun LowcodeFieldMeta.renderFormControl(tree: LsiLowcodeTree? = null): S
             "<el-date-picker v-model=\"formData.$fieldCode\" class=\"!w-100%\" type=\"datetime\" value-format=\"YYYY-MM-DD HH:mm:ss\" placeholder=\"请选择$label\" />"
         controlName == "switch" || isBoolean() -> "<el-switch v-model=\"formData.$fieldCode\" />"
         controlName == "number" || isNumber() -> "<el-input-number v-model=\"formData.$fieldCode\" class=\"!w-100%\" controls-position=\"right\" />"
+        controlName in setOf("image-upload", "imageupload", "upload-image") -> "<UploadImg v-model=\"formData.$fieldCode\" :is-show-tip=\"false\" />"
+        controlName in setOf("file-upload", "fileupload", "upload-file") -> "<UploadFile v-model=\"formData.$fieldCode\" :is-show-tip=\"false\" :limit=\"1\" />"
+        controlName == "map" ->
+            "<AMap v-if=\"!formLoading\" ref=\"${fieldCode}MapRef\" :lnglat=\"formData.$fieldCode\" />"
         else -> "<el-input v-model=\"formData.$fieldCode\" placeholder=\"请输入$label\" />"
     }
     val indentedControl = control.prependIndent("    ")
@@ -111,6 +115,7 @@ internal fun FrontendQueryField.initialValue(): String = when {
 internal fun LowcodeFieldMeta.formInitialValue(): String {
     val value = defaultValue?.trim()?.takeIf(String::isNotEmpty)
     return when {
+        normalizedFormControl() == "map" -> "{}"
         serialized || kotlinType.startsWith("List<") || kotlinType.startsWith("Set<") || kotlinType.endsWith("Array") -> "[]"
         isBoolean() -> value?.toBooleanStrictOrNull()?.toString() ?: "false"
         isNumber() -> value?.takeIf { candidate -> candidate.toDoubleOrNull() != null }
@@ -119,6 +124,8 @@ internal fun LowcodeFieldMeta.formInitialValue(): String {
         else -> "''"
     }
 }
+
+internal fun LowcodeFieldMeta.normalizedFormControl(): String = formControl.lowercase().replace('_', '-')
 
 private fun LowcodeFieldMeta.dictionaryFunction(): String = if (isNumber()) "getIntDictOptions" else "getStrDictOptions"
 

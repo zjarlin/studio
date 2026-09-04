@@ -86,6 +86,14 @@ export function GenerationWorkbench({
             />
           </div>
         </Field>
+        <Field data-disabled>
+          <FieldLabel htmlFor="backend-migration-directory">后端 Flyway 迁移目录</FieldLabel>
+          <Input
+            id="backend-migration-directory"
+            readOnly
+            value={target.backendMigrationDirectory ?? (target.applicationId === undefined ? '当前宿主不写入应用菜单迁移' : '未配置')}
+          />
+        </Field>
       </FieldGroup>
       <div className="generation-workspace-body">
         <ModelPicker

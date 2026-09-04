@@ -77,11 +77,27 @@ export function RouteEditor({ editable, model, models, route, onChange, function
         <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={modelPropertyNames(model)} onChange={(defaultOrders) => patch({ defaultOrders })} />
         <TreeEditor editable={editable} route={value} onChange={patch} />
         <TreeTableEditor editable={editable} model={model} models={models} route={value} onChange={patch} />
+        <MenuEditor editable={editable} route={value} onChange={patch} />
         <ExcelEditor editable={editable} route={value} onChange={patch} />
         <CustomOperationEditor agentExposure={value.agentExposure?.operations ?? {}} basePath={value.path} editable={editable} functions={functions} onChange={(customOperations, agentExposure) => patch({ customOperations, agentExposure: { operations: agentExposure } })} operations={value.customOperations ?? []} schemaTypes={schemaTypes} />
       </Disclosure>
     </section>
   )
+}
+
+function MenuEditor({ editable, route, onChange }: Readonly<{
+  editable: boolean
+  route: Route
+  onChange: (patch: Partial<Route>) => void
+}>) {
+  const enabled = route.menu?.enabled === true
+  return <section className="route-subsection">
+    <header className="resource-section-heading">
+      <strong>菜单</strong>
+      <CheckboxField ariaLabel="启用独立菜单" checked={enabled} disabled={!editable} label="生成独立菜单" onChange={(checked) => onChange({ menu: checked ? { enabled: true } : null })} />
+    </header>
+    <p>默认不生成独立菜单；需要在侧边栏单独维护时显式开启。</p>
+  </section>
 }
 
 function TreeTableEditor({ editable, model, models, route, onChange }: Readonly<{
@@ -193,7 +209,7 @@ function ExcelEditor({ editable, route, onChange }: Readonly<{ editable: boolean
 
 function createRoute(model: ModelCommand): Route {
   const packageName = model.packageName ?? 'com.example.application'
-  return { packageName, qualifiedName: modelEntityQualifiedName({ ...model, packageName }), className: model.className, modelCode: model.modelCode, description: null, path: modelRoutePath(model.modelCode), aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, treeTable: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
+  return { packageName, qualifiedName: modelEntityQualifiedName({ ...model, packageName }), className: model.className, modelCode: model.modelCode, description: null, path: modelRoutePath(model.modelCode), aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, treeTable: null, menu: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
 }
 
 function createTree(): NonNullable<RouteTreeCommand> { return { parentIdProperty: 'parentId', childrenProperty: 'children', keywordProperty: 'name', sortProperty: null } }

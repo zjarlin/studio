@@ -238,6 +238,7 @@ internal object LowcodeMetadataJson {
         enabledOperations = node.stringList("enabledOperations").toSet(),
         tree = node.optionalObject("tree")?.let(::readTree),
         treeTable = node.optionalObject("treeTable")?.let(::readTreeTable),
+        menu = node.optionalObject("menu")?.let(::readMenu),
         excel = node.optionalObject("excel")?.let(::readExcel),
         properties = node.requiredArray("properties").map(::readProperty),
         queryFields = node.arrayOrEmpty("queryFields").map(::readQueryField),
@@ -247,6 +248,10 @@ internal object LowcodeMetadataJson {
         discriminator = node.optionalObject("discriminator")?.let(::readDiscriminator),
         featurePackageName = node.optionalText("featurePackageName") ?: node.requiredText("packageName"),
         agentExposure = node.optionalObject("agentExposure")?.let(::readAgentExposure) ?: LsiAgentExposure(),
+    )
+
+    private fun readMenu(node: JsonNode): LsiLowcodeMenu = LsiLowcodeMenu(
+        enabled = node.booleanOrDefault("enabled", false),
     )
 
     private fun readOrder(node: JsonNode): LsiLowcodeOrder = LsiLowcodeOrder(

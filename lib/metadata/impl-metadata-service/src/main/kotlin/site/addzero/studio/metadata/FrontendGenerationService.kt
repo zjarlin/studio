@@ -48,13 +48,13 @@ internal class FrontendGenerationService(
         val result = withContext(Dispatchers.IO) {
             FrontendSourceWorkspace(sourceDirectory).materialize(compilations)
         }
-        val menuMigration = application?.let { app ->
+        val menuModels = models.filter { model -> model.routeConfig?.menu?.enabled == true }
+        val menuMigration = application?.takeIf { menuModels.isNotEmpty() }?.let { app ->
             val directory = app.optionalText("backendMigrationDirectory")
                 ?: badRequest("应用未配置后端 Flyway 迁移目录")
+            val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(menuModels))
             withContext(Dispatchers.IO) {
-                FrontendMenuMigrationWorkspace(Path.of(directory)).materialize(
-                    FrontendMenuMigrationCompiler.compile(models),
-                )
+                FrontendMenuMigrationWorkspace(Path.of(directory)).materialize(migration)
             }
         }
         return FrontendGenerationResult(result.createdFiles, result.skippedDirectories, menuMigration)

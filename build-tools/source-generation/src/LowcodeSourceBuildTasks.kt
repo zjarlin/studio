@@ -25,6 +25,8 @@ import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshot
 import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
 import site.addzero.platform.lowcode.generator.LowcodeModuleCompiler
+import site.addzero.platform.lowcode.generator.LowcodeRuntimeContractMigrationGenerator
+import site.addzero.platform.lowcode.generator.LowcodeSourceCompiler
 import site.addzero.platform.lowcode.generator.entitySourceContributorId
 import site.addzero.platform.lowcode.generator.LowcodeDtoSourceGenerator
 import site.addzero.platform.lowcode.generator.LowcodeDictionaryEnumSourceGenerator
@@ -65,6 +67,7 @@ import kotlin.io.path.writeText
 @OptIn(ExperimentalPathApi::class)
 fun packageContributorMetadata(
     @Input contributorMetadataMigrationDirectory: Path,
+    @Input contributorIndex: Path,
     @Input generationTargetProfile: Path,
     @Input sourceTemplateDirectory: Path,
     @Input metadataSnapshot: Path,
@@ -77,6 +80,8 @@ fun packageContributorMetadata(
     copyModuleResources(moduleResourcesDirectory, generatedResourcesDirectory)
     copyContributorMetadata(contributor, contributorMetadataMigrationDirectory, generatedResourcesDirectory)
     val snapshot = readMetadataSnapshotValue(metadataSnapshot, contributor)
+    val targetModule = resolveTargetModule(contributor.id, contributorManifest, contributorIndex)
+    writeRuntimeContract(snapshot.metadata, contributor.id, targetModule, generatedResourcesDirectory)
     val snapshotResource = generatedResourcesDirectory.resolve(metadataSnapshotResource(contributor.id))
     snapshotResource.createParentDirectories()
     snapshotResource.writeText(LowcodeMetadataSnapshots.encode(snapshot))
@@ -85,6 +90,53 @@ fun packageContributorMetadata(
     profileResource.createParentDirectories()
     profileResource.writeText(GenerationTargetProfiles.encode(profile))
     copySourceTemplates(contributor.id, sourceTemplateDirectory, generatedResourcesDirectory)
+}
+
+private fun writeRuntimeContract(
+    metadata: LowcodeMetadata,
+    contributorId: String,
+    targetModule: String,
+    generatedResourcesDirectory: Path,
+) {
+    val models = metadata.models.filter { model -> model.contributorId == contributorId }
+    val routes = LowcodeSourceCompiler.resolveRouteBindings(
+        bindings = metadata.routeBindings.filter { binding -> binding.contributorId == contributorId },
+        models = metadata.models,
+        modelsRequiringRoutes = models.filter { model -> model.routeConfig != null },
+        dtoDefinitions = metadata.dtoDefinitions,
+    ).map { binding -> binding.route }
+    val migration = LowcodeRuntimeContractMigrationGenerator.generate(
+        targetModule = targetModule,
+        routes = routes,
+        contracts = metadata.contracts
+            .filter { contract -> contract.contributorId == contributorId }
+            .map { contract ->
+                LowcodeSourceCompiler.resolveContract(contract, metadata.models, metadata.dtoDefinitions)
+            },
+    )
+    val relativePath = migration.relativePath.removePrefix("src/main/resources/")
+    val target = generatedResourcesDirectory.resolve(relativePath)
+    target.createParentDirectories()
+    target.writeText(migration.content)
+}
+
+private fun resolveTargetModule(
+    contributorId: String,
+    contributorManifest: Path,
+    contributorIndex: Path,
+): String {
+    val indexPath = contributorIndex.toAbsolutePath().normalize()
+    val indexDirectory = requireNotNull(indexPath.parent) { "contributor index 缺少父目录: $indexPath" }
+    val repositoryRoot = requireNotNull(indexDirectory.parent) { "contributor index 无法解析仓库根目录: $indexPath" }
+    val index = configurationObjectMapper.readValue(indexPath.toFile(), ContributorIndex::class.java)
+    val relativePath = requireNotNull(index.contributors[contributorId]) {
+        "contributor index 缺少当前模块: $contributorId"
+    }
+    val indexedRoot = resolveContributorRoot(repositoryRoot, contributorId, relativePath)
+    require(indexedRoot == contributorRoot(contributorManifest.toAbsolutePath().normalize())) {
+        "contributor index 中 $contributorId 指向 $indexedRoot，与当前模块不一致"
+    }
+    return ":" + Paths.get(relativePath).joinToString(":")
 }
 
 private fun copySourceTemplates(
