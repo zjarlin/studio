@@ -36,6 +36,7 @@ internal fun renderDetail(
         |$imports
         |
         |type ${model.className}Detail = Awaited<ReturnType<typeof ${model.className}Api.get${model.className}>>
+        |type EntityId = string | number
         |
         |defineOptions({ name: '${model.className}Detail' })
         |
@@ -43,7 +44,7 @@ internal fun renderDetail(
         |const loading = ref(false)
         |const detail = ref<${model.className}Detail>()
         |
-        |const open = async (id: number) => {
+        |const open = async (id: EntityId) => {
         |  detail.value = undefined
         |  dialogVisible.value = true
         |  loading.value = true

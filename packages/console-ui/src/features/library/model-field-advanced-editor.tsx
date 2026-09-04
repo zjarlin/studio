@@ -7,12 +7,14 @@ import { SelectField } from '@/components/composed/select-field/select-field'
 import { Field, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
-export function ModelFieldAdvancedEditor({ editable, field, onChange }: Readonly<{
+export function ModelFieldAdvancedEditor({ editable, field, fields, onChange }: Readonly<{
   editable: boolean
   field: FieldCommand
+  fields: readonly FieldCommand[]
   onChange: (patch: Partial<FieldCommand>) => void
 }>) {
-  const formControlOptions = field.formControl && !FORM_CONTROLS.includes(field.formControl)
+  const formControls = formControlsFor(field, fields)
+  const formControlOptions = field.formControl && !formControls.includes(field.formControl)
     ? [{ value: field.formControl, label: `${field.formControl}（历史值）` }]
     : []
   return <Disclosure defaultOpen label="字段高级设置">
@@ -20,7 +22,7 @@ export function ModelFieldAdvancedEditor({ editable, field, onChange }: Readonly
       <Field data-disabled={!editable}><FieldLabel>字典编码</FieldLabel><Input aria-label="字段字典编码" disabled={!editable} onChange={(event) => onChange({ dictCode: event.target.value || null })} value={field.dictCode ?? ''} /></Field>
       <Field data-disabled={!editable}><FieldLabel>默认值</FieldLabel><Input aria-label="字段默认值" disabled={!editable} onChange={(event) => onChange({ defaultValue: event.target.value || null })} value={field.defaultValue ?? ''} /></Field>
       <Field data-disabled={!editable}><FieldLabel>最大长度</FieldLabel><Input aria-label="字段最大长度" disabled={!editable} onChange={(event) => onChange({ maxLength: event.target.value ? Number(event.target.value) : null })} type="number" value={field.maxLength ?? ''} /></Field>
-      <Field data-disabled={!editable}><FieldLabel>表单控件</FieldLabel><SelectField ariaLabel="字段表单控件" disabled={!editable} onChange={(value) => onChange({ formControl: value || undefined })} options={[{ value: '', label: '默认' }, ...FORM_CONTROLS.map((control) => ({ value: control, label: control })), ...formControlOptions]} value={field.formControl ?? ''} /></Field>
+      <Field data-disabled={!editable}><FieldLabel>表单控件</FieldLabel><SelectField ariaLabel="字段表单控件" disabled={!editable} onChange={(value) => onChange({ formControl: value || undefined })} options={[{ value: '', label: '默认' }, ...formControls.map((control) => ({ value: control, label: control })), ...formControlOptions]} value={field.formControl ?? ''} /></Field>
       <Field data-disabled={!editable}><FieldLabel>枚举存储</FieldLabel><SelectField ariaLabel="字段枚举存储" disabled={!editable} onChange={(value) => onChange({ enumStorage: value ? value as FieldCommandEnumStorage : undefined })} options={[{ value: '', label: '默认' }, ...Object.values(EnumStorages).map((storage) => ({ value: storage, label: storage }))]} value={field.enumStorage ?? ''} /></Field>
       <CheckboxField checked={field.createWritable ?? false} disabled={!editable} label="新增可写" onChange={(createWritable) => onChange({ createWritable })} />
       <CheckboxField checked={field.updateWritable ?? false} disabled={!editable} label="修改可写" onChange={(updateWritable) => onChange({ updateWritable })} />
@@ -33,4 +35,30 @@ export function ModelFieldAdvancedEditor({ editable, field, onChange }: Readonly
   </Disclosure>
 }
 
-const FORM_CONTROLS = ['input', 'textarea', 'select', 'radio', 'checkbox', 'switch', 'date', 'datetime', 'number']
+const STANDARD_FORM_CONTROLS = [
+  'input',
+  'textarea',
+  'select',
+  'radio',
+  'checkbox',
+  'switch',
+  'date',
+  'datetime',
+  'number',
+]
+
+function formControlsFor(field: FieldCommand, fields: readonly FieldCommand[]) {
+  const controls = [...STANDARD_FORM_CONTROLS]
+  if (field.kotlinType.replace('kotlin.', '').replace(/\?$/, '') === 'String') {
+    controls.push('image-upload', 'file-upload')
+  }
+  const mapFields = new Set(fields.filter(isGeneratedFormField).map((candidate) => candidate.fieldCode))
+  if (field.fieldCode === 'address' && mapFields.has('longitude') && mapFields.has('latitude')) {
+    controls.push('map')
+  }
+  return controls
+}
+
+function isGeneratedFormField(field: FieldCommand) {
+  return field.formVisible !== false && (field.createWritable !== false || field.updateWritable !== false)
+}

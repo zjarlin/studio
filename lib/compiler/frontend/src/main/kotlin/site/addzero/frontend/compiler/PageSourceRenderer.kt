@@ -2,6 +2,8 @@ package site.addzero.frontend.compiler
 
 import site.addzero.platform.lowcode.generator.LowcodeFieldMeta
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
+import site.addzero.platform.lowcode.generator.LowcodeQueryOperator
+import site.addzero.platform.lowcode.generator.LsiLowcodeExcel
 
 internal fun renderPage(
     model: LowcodeModelMeta,
@@ -13,13 +15,19 @@ internal fun renderPage(
     hasDetail: Boolean,
     treeTable: FrontendTreeTable?,
     tree: site.addzero.platform.lowcode.generator.LsiLowcodeTree?,
+    relations: List<FrontendRelation>,
+    excel: LsiLowcodeExcel?,
 ): String {
     if (tree != null) {
         return renderTreePage(model, fields, routePath, operations, hasForm, tree)
     }
     val visibleQueryFields = queryFields.filterNot { query -> query.parameterName in treeTable?.queryParameters.orEmpty() }
     val queryControls = visibleQueryFields.joinToString("\n") { query -> query.renderQueryControl() }
-    val columns = fields.filter(LowcodeFieldMeta::listVisible).joinToString("\n") { field -> field.renderColumn() }
+    val fieldColumns = fields.filter(LowcodeFieldMeta::listVisible).map(LowcodeFieldMeta::renderColumn)
+    val relationColumns = relations
+        .filter { relation -> relation.relation.listVisible }
+        .map(FrontendRelation::renderColumn)
+    val columns = (fieldColumns + relationColumns).joinToString("\n")
     val queryParameterNames = queryFields.mapTo(hashSetOf(), FrontendQueryField::parameterName)
     val queryDefaults = buildList {
         queryFields.forEach { query ->
@@ -70,6 +78,15 @@ internal fun renderPage(
     } else {
         ""
     }
+    val exportButton = if (excel?.exportEnabled == true) {
+        """
+        <el-button :loading="exportLoading" type="success" @click="handleExport">
+          <Icon class="mr-5px" icon="ep:download" />导出
+        </el-button>
+        """.trimIndent().prependIndent("        ")
+    } else {
+        ""
+    }
     val selectionColumn = if ("DELETE_LIST" in operations) {
         "<el-table-column align=\"center\" type=\"selection\" width=\"55\" />".prependIndent("      ")
     } else {
@@ -108,10 +125,11 @@ internal fun renderPage(
         ""
     }
     val formState = if (hasForm) {
+        val defaultsArgument = if (treeTable == null) "undefined" else "createFormDefaults()"
         """
         const formRef = ref()
-        const openForm = (type: 'create' | 'update', id?: number) => {
-          formRef.value?.open(type, id)
+        const openForm = (type: 'create' | 'update', id?: EntityId) => {
+          formRef.value?.open(type, id, type === 'create' ? $defaultsArgument : undefined)
         }
         """.trimIndent()
     } else {
@@ -120,7 +138,7 @@ internal fun renderPage(
     val detailState = if (hasDetail) {
         """
         const detailRef = ref()
-        const openDetail = (id: number) => {
+        const openDetail = (id: EntityId) => {
           detailRef.value?.open(id)
         }
         """.trimIndent()
@@ -129,7 +147,7 @@ internal fun renderPage(
     }
     val singleDeleteState = if ("DELETE" in operations) {
         """
-        const handleDelete = async (id?: number) => {
+        const handleDelete = async (id?: EntityId) => {
           if (id === undefined) return
           await message.delConfirm()
           await ${model.className}Api.delete${model.className}(id)
@@ -142,9 +160,9 @@ internal fun renderPage(
     }
     val batchDeleteState = if ("DELETE_LIST" in operations) {
         """
-        const checkedIds = ref<number[]>([])
+        const checkedIds = ref<EntityId[]>([])
         const handleSelectionChange = (rows: ${model.className}Row[]) => {
-          checkedIds.value = rows.map((row) => row.id).filter((id): id is number => id !== undefined)
+          checkedIds.value = rows.map((row) => row.id).filter((id): id is EntityId => id !== undefined)
         }
 
         const handleDeleteBatch = async () => {
@@ -159,10 +177,15 @@ internal fun renderPage(
         ""
     }
     val selectionListener = if ("DELETE_LIST" in operations) " @selection-change=\"handleSelectionChange\"" else ""
-    val imports = "${dictionaryImport}${dateImport}import * as ${model.className}Api from '@/api${routePath.escapeTypescript()}'\n$treeImport$formImport$detailImport"
+    val exportImports = if (excel?.exportEnabled == true) {
+        "import request from '@/config/axios'\nimport download from '@/utils/download'\n"
+    } else {
+        ""
+    }
+    val imports = "${dictionaryImport}${dateImport}${exportImports}import * as ${model.className}Api from '@/api${routePath.escapeTypescript()}'\n$treeImport$formImport$detailImport"
         .trimEnd()
     val queryDefaultsSource = if (queryDefaults.isBlank()) "" else ",\n$queryDefaults"
-    val pageActions = listOf(createButton, batchDeleteButton).filter(String::isNotBlank).joinToString("\n")
+    val pageActions = listOf(createButton, exportButton, batchDeleteButton).filter(String::isNotBlank).joinToString("\n")
     val queryActions = pageActions.takeIf { treeTable == null }.orEmpty()
     val queryPanel = """
         |<ContentWrap>
@@ -212,11 +235,50 @@ internal fun renderPage(
         """.trimMargin()
     }
     val treeState = treeTable?.renderState().orEmpty()
+    val createDefaultsState = treeTable?.renderCreateDefaults(model, relations).orEmpty()
+    val relationDisplayState = if (relationColumns.isEmpty()) {
+        ""
+    } else {
+        """
+        const relationLabel = (item: unknown) => {
+          if (!item || typeof item !== 'object') return String(item ?? '')
+          const value = item as { id?: EntityId; name?: string }
+          return value.name ?? String(value.id ?? '')
+        }
+
+        const relationDisplay = (value: unknown) => {
+          const values = Array.isArray(value) ? value : [value]
+          const labels = values.filter(Boolean).map(relationLabel).filter(Boolean)
+          return labels.length ? labels.join(', ') : '-'
+        }
+        """.trimIndent()
+    }
+    val rangedQueries = queryFields.filter { query -> query.condition.operator == LowcodeQueryOperator.BETWEEN }
+    val normalizedQueryState = rangedQueries.renderNormalizedQueryState()
+    val queryParamsExpression = if (rangedQueries.isEmpty()) "queryParams" else "normalizedQueryParams()"
+    val exportState = excel?.takeIf(LsiLowcodeExcel::exportEnabled)?.let { config ->
+        """
+        const exportLoading = ref(false)
+        const handleExport = async () => {
+          await message.exportConfirm()
+          exportLoading.value = true
+          try {
+            const data = await request.download({ url: '${routePath.escapeTypescript()}/export-excel', params: $queryParamsExpression })
+            download.excel(data, '${config.fileName.escapeTypescript()}')
+          } finally {
+            exportLoading.value = false
+          }
+        }
+        """.trimIndent()
+    }.orEmpty()
     val resetState = treeTable?.renderResetState()?.let { "$it\n" }.orEmpty()
     val resetRestore = treeTable?.renderResetRestore()?.let { "$it\n" }.orEmpty()
     val mountedState = if (treeTable == null) "onMounted(getList)" else "onMounted(() => loadTree(true))"
     val styles = treeTable?.renderStyles()?.let { "\n$it" }.orEmpty()
-    val messageState = if ("DELETE" in operations || "DELETE_LIST" in operations || treeTable?.config?.draggable == true) {
+    val messageState = if (
+        "DELETE" in operations || "DELETE_LIST" in operations ||
+        treeTable?.config?.draggable == true || excel?.exportEnabled == true
+    ) {
         "const message = useMessage()"
     } else {
         ""
@@ -235,6 +297,7 @@ internal fun renderPage(
         |$imports
         |
         |type ${model.className}Row = Awaited<ReturnType<typeof ${model.className}Api.get${model.className}Page>>['list'][number]
+        |type EntityId = string | number
         |
         |defineOptions({ name: '${model.className}' })
         |
@@ -248,11 +311,13 @@ internal fun renderPage(
         |  pageNo: 1,
         |  pageSize: 10$queryDefaultsSource
         |})
+        |$relationDisplayState
+        |$normalizedQueryState
         |
         |const getList = async () => {
         |  loading.value = true
         |  try {
-        |    const data = await ${model.className}Api.get${model.className}Page(queryParams)
+        |    const data = await ${model.className}Api.get${model.className}Page($queryParamsExpression)
         |    rows.value = data.list
         |    total.value = data.total
         |  } finally {
@@ -273,6 +338,7 @@ internal fun renderPage(
         |}
         |
         |$formState
+        |$createDefaultsState
         |
         |$detailState
         |
@@ -281,12 +347,55 @@ internal fun renderPage(
         |$singleDeleteState
         |
         |$batchDeleteState
+        |$exportState
         |
         |$mountedState
         |</script>$styles
     """.trimMargin()
         .lineSequence()
         .joinToString("\n", postfix = "\n") { line -> line.trimEnd() }
+}
+
+private fun List<FrontendQueryField>.renderNormalizedQueryState(): String {
+    if (isEmpty()) return ""
+    val values = joinToString(",\n") { query ->
+        val parameter = query.parameterName
+        "  $parameter: queryParams.$parameter[0],\n  ${parameter}End: queryParams.$parameter[1]"
+    }
+    return """
+        |const normalizedQueryParams = () => ({
+        |  ...queryParams,
+        |$values
+        |})
+    """.trimMargin()
+}
+
+private fun FrontendTreeTable.renderCreateDefaults(
+    model: LowcodeModelMeta,
+    relations: List<FrontendRelation>,
+): String {
+    val conditions = model.queries.flatMap { query -> query.items }
+    val assignments = queryParameters.mapNotNull { parameter ->
+        val fieldCode = conditions.firstOrNull { condition ->
+            (condition.paramName ?: condition.fieldCode) == parameter
+        }?.fieldCode ?: parameter
+        val relation = relations.editableForForm().firstOrNull { candidate ->
+            candidate.inputProperty == fieldCode || candidate.inputProperty == parameter
+        } ?: return@mapNotNull null
+        if (relation.multiple) {
+            "  if (queryParams.$parameter != null) defaults.${relation.inputProperty} = [queryParams.$parameter]"
+        } else {
+            "  if (queryParams.$parameter != null) defaults.${relation.inputProperty} = queryParams.$parameter"
+        }
+    }
+    if (assignments.isEmpty()) return "const createFormDefaults = () => ({})"
+    return """
+        |const createFormDefaults = () => {
+        |  const defaults: Record<string, unknown> = {}
+        |${assignments.joinToString("\n")}
+        |  return defaults
+        |}
+    """.trimMargin()
 }
 
 private fun String.asTreeValueType(parameter: String, treeTable: FrontendTreeTable?): String =

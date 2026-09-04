@@ -25,10 +25,10 @@ internal fun FrontendQueryField.renderQueryControl(): String {
             </el-select>
         """.trimIndent()
         field.isTemporal() && condition.valueType != LowcodeQueryValueType.SINGLE -> """
-            <el-date-picker v-model="queryParams.$property" type="datetimerange" value-format="YYYY-MM-DD HH:mm:ss" start-placeholder="开始时间" end-placeholder="结束时间" />
+            <el-date-picker v-model="queryParams.$property" type="${field.dateRangePickerType()}" value-format="${field.dateValueFormat()}" start-placeholder="开始时间" end-placeholder="结束时间" />
         """.trimIndent()
         field.isTemporal() -> """
-            <el-date-picker v-model="queryParams.$property" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="请选择$displayLabel" />
+            <el-date-picker v-model="queryParams.$property" type="${field.datePickerType()}" value-format="${field.dateValueFormat()}" placeholder="请选择$displayLabel" />
         """.trimIndent()
         field.isBoolean() -> """
             <el-select v-model="queryParams.$property" clearable placeholder="请选择$displayLabel">
@@ -75,13 +75,11 @@ internal fun LowcodeFieldMeta.renderFormControl(tree: LsiLowcodeTree? = null): S
         controlName == "textarea" || fieldCode in setOf("content", "description", "remark") ->
             "<el-input v-model=\"formData.$fieldCode\" :rows=\"4\" placeholder=\"请输入$label\" type=\"textarea\" />"
         controlName in setOf("date", "datetime") || isTemporal() ->
-            "<el-date-picker v-model=\"formData.$fieldCode\" class=\"!w-100%\" type=\"datetime\" value-format=\"YYYY-MM-DD HH:mm:ss\" placeholder=\"请选择$label\" />"
+            "<el-date-picker v-model=\"formData.$fieldCode\" class=\"!w-100%\" type=\"${datePickerType()}\" value-format=\"${dateValueFormat()}\" placeholder=\"请选择$label\" />"
         controlName == "switch" || isBoolean() -> "<el-switch v-model=\"formData.$fieldCode\" />"
         controlName == "number" || isNumber() -> "<el-input-number v-model=\"formData.$fieldCode\" class=\"!w-100%\" controls-position=\"right\" />"
-        controlName in setOf("image-upload", "imageupload", "upload-image") -> "<UploadImg v-model=\"formData.$fieldCode\" :is-show-tip=\"false\" />"
+        controlName in setOf("image-upload", "imageupload", "upload-image") -> "<UploadImg v-model=\"formData.$fieldCode\" />"
         controlName in setOf("file-upload", "fileupload", "upload-file") -> "<UploadFile v-model=\"formData.$fieldCode\" :is-show-tip=\"false\" :limit=\"1\" />"
-        controlName == "map" ->
-            "<AMap v-if=\"!formLoading\" ref=\"${fieldCode}MapRef\" :lnglat=\"formData.$fieldCode\" />"
         else -> "<el-input v-model=\"formData.$fieldCode\" placeholder=\"请输入$label\" />"
     }
     val indentedControl = control.prependIndent("    ")
@@ -91,7 +89,7 @@ internal fun LowcodeFieldMeta.renderFormControl(tree: LsiLowcodeTree? = null): S
         |$indentedControl
         |  </el-form-item>
         |</el-col>
-    """.trimMargin().prependIndent("      ")
+    """.trimMargin().prependIndent("        ")
 }
 
 internal fun LowcodeFieldMeta.isTemporal(): Boolean {
@@ -99,11 +97,31 @@ internal fun LowcodeFieldMeta.isTemporal(): Boolean {
     return type in setOf("Instant", "LocalDate", "LocalDateTime", "LocalTime", "OffsetDateTime", "ZonedDateTime")
 }
 
+private fun LowcodeFieldMeta.datePickerType(): String = when (temporalType()) {
+    "LocalDate" -> "date"
+    "LocalTime" -> "time"
+    else -> "datetime"
+}
+
+private fun LowcodeFieldMeta.dateRangePickerType(): String = when (temporalType()) {
+    "LocalDate" -> "daterange"
+    "LocalTime" -> "timerange"
+    else -> "datetimerange"
+}
+
+private fun LowcodeFieldMeta.dateValueFormat(): String = when (temporalType()) {
+    "LocalDate" -> "YYYY-MM-DD"
+    "LocalTime" -> "HH:mm:ss"
+    else -> "YYYY-MM-DD HH:mm:ss"
+}
+
+private fun LowcodeFieldMeta.temporalType(): String = kotlinType.substringAfterLast('.').removeSuffix("?")
+
 private fun LowcodeFieldMeta.isBoolean(): Boolean = kotlinType.substringAfterLast('.').removeSuffix("?") == "Boolean"
 
 private fun LowcodeFieldMeta.isNumber(): Boolean {
     val type = kotlinType.substringAfterLast('.').removeSuffix("?")
-    return type in setOf("Byte", "Short", "Int", "Long", "Float", "Double", "BigDecimal", "BigInteger")
+    return type in setOf("Byte", "Short", "Int", "Float", "Double", "BigDecimal")
 }
 
 internal fun FrontendQueryField.initialValue(): String = when {
@@ -115,11 +133,12 @@ internal fun FrontendQueryField.initialValue(): String = when {
 internal fun LowcodeFieldMeta.formInitialValue(): String {
     val value = defaultValue?.trim()?.takeIf(String::isNotEmpty)
     return when {
-        normalizedFormControl() == "map" -> "{}"
-        serialized || kotlinType.startsWith("List<") || kotlinType.startsWith("Set<") || kotlinType.endsWith("Array") -> "[]"
+        kotlinType.startsWith("List<") || kotlinType.startsWith("Set<") || kotlinType.endsWith("Array") -> "[]"
+        serialized -> "undefined"
         isBoolean() -> value?.toBooleanStrictOrNull()?.toString() ?: "false"
-        isNumber() -> value?.takeIf { candidate -> candidate.toDoubleOrNull() != null }
-            ?: if (required) "0" else "undefined"
+        isNumber() -> value?.takeIf { candidate -> candidate.toDoubleOrNull() != null } ?: "undefined"
+        kotlinType.substringAfterLast('.').removeSuffix("?") in setOf("Long", "BigInteger") ->
+            value?.removeSurrounding("\"")?.let { candidate -> "'${candidate.escapeTypescript()}'" } ?: "undefined"
         value != null -> "'${value.removeSurrounding("\"").escapeTypescript()}'"
         else -> "''"
     }

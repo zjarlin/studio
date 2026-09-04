@@ -3,6 +3,7 @@ package site.addzero.frontend.compiler
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -16,7 +17,10 @@ import site.addzero.platform.lowcode.generator.LowcodeQueryLogic
 import site.addzero.platform.lowcode.generator.LowcodeQueryMeta
 import site.addzero.platform.lowcode.generator.LowcodeQueryOperator
 import site.addzero.platform.lowcode.generator.LowcodeQueryValueType
+import site.addzero.platform.lowcode.generator.LowcodeRelationKind
+import site.addzero.platform.lowcode.generator.LowcodeRelationMeta
 import site.addzero.platform.lowcode.generator.LsiLowcodeEntityConfig
+import site.addzero.platform.lowcode.generator.LsiLowcodeExcel
 import site.addzero.platform.lowcode.generator.LsiLowcodeProperty
 import site.addzero.platform.lowcode.generator.LsiLowcodeRoute
 import site.addzero.platform.lowcode.generator.LsiLowcodeMenu
@@ -91,6 +95,21 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
+    fun `带旧版生成标记的目录按最新元数据重建`() {
+        val compilation = FrontendSourceCompiler.compile(model())
+        val target = temporaryDirectory.resolve("generated/Catalog")
+        Files.createDirectories(target)
+        Files.writeString(target.resolve("index.vue"), "<!-- $LEGACY_FRONTEND_GENERATED_NOTICE -->\nold\n")
+        Files.writeString(target.resolve("README.md"), "$LEGACY_FRONTEND_GENERATED_NOTICE\n")
+
+        val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
+
+        assertEquals(compilation.files.size, result.createdFiles.size)
+        assertTrue(result.skippedDirectories.isEmpty())
+        assertEquals(compilation.files.single { it.fileName == "index.vue" }.content, Files.readString(target.resolve("index.vue")))
+    }
+
+    @Test
     fun `全新模型目录一次写入全部文件`() {
         val compilation = FrontendSourceCompiler.compile(model())
 
@@ -111,22 +130,35 @@ class FrontendSourceCompilerTest {
     @Test
     fun `菜单迁移指向生成页面并可重复写入`() {
         val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(model())))
+        assertEquals("R__generated_frontend_menus.sql", migration.fileName)
+        assertTrue(migration.content.startsWith("-- $FRONTEND_GENERATED_NOTICE"))
         assertTrue(migration.content.contains("generated/Catalog/index"))
         assertTrue(migration.content.contains("role_menu_mapping"))
         assertTrue(migration.content.contains("NOT EXISTS"))
+        assertTrue(migration.content.contains("WHERE existing.\"component\" = menu.component"))
+        assertTrue(migration.content.contains("WHERE \"component\" IN ('generated/Catalog/index')"))
 
         val target = FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration)
 
         assertEquals(temporaryDirectory.resolve(migration.fileName).toString(), target)
         assertEquals(migration.content, Files.readString(Path.of(target)))
+        Files.writeString(Path.of(target), "-- $FRONTEND_GENERATED_NOTICE\nstale")
         assertEquals(target, FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration))
+        assertEquals(migration.content, Files.readString(Path.of(target)))
+        Files.writeString(Path.of(target), "handwritten")
+        assertThrows(IllegalArgumentException::class.java) {
+            FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration)
+        }
     }
 
     @Test
-    fun `未显式开启菜单时不生成菜单迁移`() {
+    fun `未显式开启菜单时生成停用迁移`() {
         val modelWithoutMenu = model().copy(routeConfig = requireNotNull(model().routeConfig).copy(menu = null))
+        val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(modelWithoutMenu)))
 
-        assertNull(FrontendMenuMigrationCompiler.compile(listOf(modelWithoutMenu)))
+        assertTrue(migration.content.contains("SET \"status\" = 0"))
+        assertTrue(migration.content.contains("WHERE \"component\" IN ('generated/Catalog/index')"))
+        assertFalse(migration.content.contains("SET \"component_name\""))
     }
 
     @Test
@@ -167,7 +199,8 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("<dict-tag v-if=\"data.nodeType\" :type=\"DICT_TYPE.NODE_TYPE\" :value=\"data.nodeType\" />"))
         assertFalse(page.contains("{{ data.nodeType }}"))
         assertTrue(page.contains("return node.data.nodeType !== 'project'"))
-        assertTrue(page.contains("dropType === 'inner' && allowTreeDrag(dropNode)"))
+        assertTrue(page.contains("dropNode: { data: TreeNode }"))
+        assertTrue(page.contains(") => dropType === 'inner' && allowTreeDrag(dropNode)"))
         assertTrue(page.contains("if (dropType !== 'inner')"))
         assertTrue(page.contains("message.success('上级分类已更新')"))
         assertTrue(page.contains("onMounted(() => loadTree(true))"))
@@ -194,6 +227,138 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
+    fun `列表表单包含可编辑的继承业务字段`() {
+        val target = model().copy(
+            name = "IoT 设备",
+            fields = model().fields.filterNot { field -> field.fieldCode == "status" },
+            entityConfig = LsiLowcodeEntityConfig(
+                sourceMode = LowcodeEntitySourceMode.GENERATED,
+                baseModels = listOf(LowcodeBaseModel.NODE, LowcodeBaseModel.STATUS),
+            ),
+        )
+
+        val compilation = FrontendSourceCompiler.compile(target)
+        val page = compilation.files.single { file -> file.fileName == "index.vue" }.content
+        val form = compilation.files.single { file -> file.fileName == "CatalogForm.vue" }.content
+
+        assertTrue(page.contains("label=\"设备名称\" prop=\"name\""))
+        assertTrue(form.contains("label=\"设备状态\" prop=\"status\""))
+        assertTrue(form.contains("DICT_TYPE.COMMON_STATUS"))
+        assertFalse(form.contains("formData.namespace"))
+        assertFalse(form.contains("formData.nodeType"))
+        assertFalse(form.contains("formData.deleted"))
+    }
+
+    @Test
+    fun `关联字段生成可搜索选择器并继承左树新增上下文`() {
+        val category = categoryModel().copy(
+            routeConfig = requireNotNull(categoryModel().routeConfig).copy(
+                enabledOperations = setOf("PAGE", "SIMPLE_LIST", "TREE"),
+            ),
+        )
+        val project = category.copy(
+            id = 9,
+            modelCode = "project",
+            name = "项目",
+            className = "Project",
+            tableName = "project",
+            routeConfig = requireNotNull(category.routeConfig).copy(
+                className = "Project",
+                path = "/project",
+                enabledOperations = setOf("PAGE", "SIMPLE_LIST"),
+                tree = null,
+            ),
+        )
+        val target = model().copy(
+            relations = listOf(
+                relation(10, "categories", "分类", LowcodeRelationKind.MANY_TO_MANY, category),
+                relation(11, "project", "所属项目", LowcodeRelationKind.MANY_TO_ONE, project),
+            ),
+            queries = model().queries + listOf(
+                query(20, "categoryId", "categoryIds"),
+                query(21, "projectId", "projectId"),
+            ),
+            routeConfig = requireNotNull(model().routeConfig).copy(
+                treeTable = LsiLowcodeTreeTable(
+                    treeModelCode = category.modelCode,
+                    queryParameter = "categoryId",
+                    queryValueProperty = "id",
+                    nodeTypeProperty = "nodeType",
+                    queryParameterByNodeType = mapOf("PROJECT" to "projectId"),
+                ),
+            ),
+        )
+
+        val compilation = FrontendSourceCompiler.compile(
+            target,
+            mapOf(target.modelCode to target, category.modelCode to category, project.modelCode to project),
+        )
+        val page = compilation.files.single { file -> file.fileName == "index.vue" }.content
+        val form = compilation.files.single { file -> file.fileName == "CatalogForm.vue" }.content
+
+        assertTrue(form.contains("v-model=\"formData.categoryIds\""))
+        assertTrue(form.contains("v-model=\"formData.projectId\""))
+        assertTrue(form.contains("filterable multiple"))
+        assertTrue(form.contains("request.get({ url: '/category/simple-list' })"))
+        assertTrue(form.contains("formData.value.categoryIds = Array.isArray(formData.value.categories)"))
+        assertTrue(form.contains("Parameters<typeof CatalogApi.createCatalog>[0] & RelationFormValues"))
+        assertTrue(page.contains("defaults.categoryIds = [queryParams.categoryId]"))
+        assertTrue(page.contains("defaults.projectId = queryParams.projectId"))
+        assertTrue(page.contains("relationDisplay(scope.row.categories)"))
+        assertFalse(form.contains("Number("))
+        assertFalse(page.contains("map(Number)"))
+    }
+
+    @Test
+    fun `区间查询拆分结束参数并按元数据生成导出`() {
+        val dateField = field(4, "activeTime", "激活时间", "java.time.LocalDateTime")
+        val exportColumn = requireNotNull(model().routeConfig).properties.first()
+        val target = model().copy(
+            fields = model().fields + dateField,
+            queries = model().queries + LowcodeQueryMeta(
+                id = 30,
+                modelId = 7,
+                orderNo = 30,
+                queryCode = "activeTime",
+                label = "激活时间",
+                logic = LowcodeQueryLogic.AND,
+                items = listOf(
+                    LowcodeQueryConditionMeta(
+                        id = 30,
+                        queryId = 30,
+                        orderNo = 1,
+                        fieldCode = "activeTime",
+                        operator = LowcodeQueryOperator.BETWEEN,
+                        valueType = LowcodeQueryValueType.DATETIME_RANGE,
+                        paramName = "activeTime",
+                    ),
+                ),
+            ),
+            routeConfig = requireNotNull(model().routeConfig).copy(
+                excel = LsiLowcodeExcel(
+                    importEnabled = false,
+                    exportEnabled = true,
+                    customExport = false,
+                    fileName = "catalog.xlsx",
+                    templateFileName = "catalog-template.xlsx",
+                    sheetName = "目录",
+                    importColumns = emptyList(),
+                    exportColumns = listOf(exportColumn),
+                ),
+            ),
+        )
+
+        val page = FrontendSourceCompiler.compile(target).files.single { file -> file.fileName == "index.vue" }.content
+
+        assertTrue(page.contains("activeTime: queryParams.activeTime[0]"))
+        assertTrue(page.contains("activeTimeEnd: queryParams.activeTime[1]"))
+        assertTrue(page.contains("getCatalogPage(normalizedQueryParams())"))
+        assertTrue(page.contains("request.download({ url: '/catalog/export-excel'"))
+        assertTrue(page.contains("import download from '@/utils/download'"))
+        assertTrue(page.contains("download.excel(data, 'catalog.xlsx')"))
+    }
+
+    @Test
     fun `树模型生成分类维护页面和可搜索上级选择`() {
         val source = categoryModel()
         val treeModel = source.copy(
@@ -210,6 +375,10 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains(":allow-drop=\"allowTreeDrop\""))
         assertTrue(page.contains("@node-drop=\"handleTreeDrop\""))
         assertTrue(page.contains("deleteCategoryList"))
+        assertTrue(page.contains("type EntityId = string | number"))
+        assertTrue(page.contains("id?: EntityId"))
+        assertFalse(page.contains("id?: number"))
+        assertFalse(page.contains("map(Number)"))
         assertTrue(form.contains("v-model=\"parentId\""))
         assertTrue(form.contains("changeParentCategory"))
         assertTrue(form.contains("filterable clearable check-strictly"))
@@ -360,5 +529,52 @@ class FrontendSourceCompilerTest {
         dictCode = dictCode,
         defaultValue = null,
         remark = null,
+    )
+
+    private fun relation(
+        id: Long,
+        code: String,
+        label: String,
+        kind: LowcodeRelationKind,
+        target: LowcodeModelMeta,
+    ) = LowcodeRelationMeta(
+        id = id,
+        modelId = 7,
+        orderNo = id.toInt(),
+        relationCode = code,
+        label = label,
+        relationKind = kind,
+        targetModelId = target.id,
+        targetModelCode = target.modelCode,
+        targetPackageName = target.packageName,
+        targetClassName = target.className,
+        joinColumn = null,
+        mappedBy = null,
+        joinTable = null,
+        joinTableJoinColumn = null,
+        joinTableInverseColumn = null,
+        required = false,
+        listVisible = true,
+        formVisible = true,
+    )
+
+    private fun query(id: Long, parameter: String, field: String) = LowcodeQueryMeta(
+        id = id,
+        modelId = 7,
+        orderNo = id.toInt(),
+        queryCode = parameter,
+        label = parameter,
+        logic = LowcodeQueryLogic.AND,
+        items = listOf(
+            LowcodeQueryConditionMeta(
+                id = id,
+                queryId = id,
+                orderNo = 1,
+                fieldCode = field,
+                operator = LowcodeQueryOperator.EQ,
+                valueType = LowcodeQueryValueType.SINGLE,
+                paramName = parameter,
+            ),
+        ),
     )
 }

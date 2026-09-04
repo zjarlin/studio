@@ -7692,6 +7692,18 @@
           }
         }
       },
+      "RouteMenuCommand": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "RouteMenuCommand",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "RoutePropertyCommand": {
         "type": "object",
         "title": "RoutePropertyCommand",
@@ -8206,6 +8218,9 @@
           },
           "treeTable": {
             "$ref": "#/components/schemas/RouteTreeTableCommand"
+          },
+          "menu": {
+            "$ref": "#/components/schemas/RouteMenuCommand"
           },
           "excel": {
             "$ref": "#/components/schemas/RouteExcelCommand"

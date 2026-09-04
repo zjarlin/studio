@@ -23,11 +23,16 @@ internal class FrontendGenerationService(
         val libraryIds = application
             ?.arrayOrEmpty("libraryIds", store.mapper)
             ?.longItemsForGeneration()
-        val (models, modelsByCode) = store.compile { metadata ->
+        val (models, modelsByCode, applicationModels) = store.compile { metadata ->
             val allowedFeatureIds = libraryIds?.let { selectedLibraryIds ->
                 metadata.features
                     .filter { feature -> feature.libraryId in selectedLibraryIds }
                     .mapTo(hashSetOf()) { feature -> feature.featureId }
+            }
+            val allowedModelCodes = allowedFeatureIds?.let { featureIds ->
+                metadata.features
+                    .filter { feature -> feature.featureId in featureIds }
+                    .flatMapTo(hashSetOf()) { feature -> feature.modelCodes }
             }
             val modelsByCode = metadata.models.associateBy { model -> model.modelCode }
             val selectedModels = command.modelCodes.distinct().map { modelCode ->
@@ -35,29 +40,40 @@ internal class FrontendGenerationService(
                 if (model.routeConfig == null || model.status != 1) {
                     badRequest("模型未启用 CRUD 生成: ${model.modelCode}")
                 }
-                if (allowedFeatureIds != null && metadata.features.none { feature ->
-                        feature.featureId in allowedFeatureIds && model.modelCode in feature.modelCodes
-                    }) {
+                if (allowedModelCodes != null && model.modelCode !in allowedModelCodes) {
                     badRequest("模型不属于当前应用选择的 Library: ${model.modelCode}")
                 }
                 model
             }
-            selectedModels to modelsByCode
+            val applicationModels = metadata.models.filter { model ->
+                allowedModelCodes == null || model.modelCode in allowedModelCodes
+            }
+            Triple(selectedModels, modelsByCode, applicationModels)
         }
         val compilations = models.map { model -> FrontendSourceCompiler.compile(model, modelsByCode) }
         val result = withContext(Dispatchers.IO) {
             FrontendSourceWorkspace(sourceDirectory).materialize(compilations)
         }
-        val menuModels = models.filter { model -> model.routeConfig?.menu?.enabled == true }
-        val menuMigration = application?.takeIf { menuModels.isNotEmpty() }?.let { app ->
-            val directory = app.optionalText("backendMigrationDirectory")
-                ?: badRequest("应用未配置后端 Flyway 迁移目录")
-            val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(menuModels))
-            withContext(Dispatchers.IO) {
-                FrontendMenuMigrationWorkspace(Path.of(directory)).materialize(migration)
-            }
-        }
+        val menuMigration = materializeMenuMigration(application, applicationModels)
         return FrontendGenerationResult(result.createdFiles, result.skippedDirectories, menuMigration)
+    }
+}
+
+private suspend fun materializeMenuMigration(
+    application: JsonNode?,
+    applicationModels: List<site.addzero.platform.lowcode.generator.LowcodeModelMeta>,
+): String? {
+    if (application == null || applicationModels.isEmpty()) return null
+    val hasEnabledMenu = applicationModels.any { model ->
+        model.status == 1 && model.routeConfig?.menu?.enabled == true
+    }
+    val directory = application.optionalText("backendMigrationDirectory") ?: run {
+        if (hasEnabledMenu) badRequest("应用未配置后端 Flyway 迁移目录")
+        return null
+    }
+    val migration = FrontendMenuMigrationCompiler.compile(applicationModels) ?: return null
+    return withContext(Dispatchers.IO) {
+        FrontendMenuMigrationWorkspace(Path.of(directory)).materialize(migration)
     }
 }
 

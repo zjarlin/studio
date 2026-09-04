@@ -52,7 +52,7 @@ describe('RouteEditor', () => {
 
     const menuSection = screen.getByText('菜单').closest('section')
     if (!menuSection) throw new Error('菜单区块未渲染')
-    const menu = within(menuSection).getByRole('checkbox', { name: '启用独立菜单' })
+    const menu = within(menuSection).getByRole('checkbox', { name: '生成独立菜单' })
 
     expect(menu).not.toBeChecked()
     fireEvent.click(menu)

@@ -7,18 +7,32 @@ import site.addzero.platform.lowcode.generator.LsiLowcodeTree
 internal fun renderForm(
     model: LowcodeModelMeta,
     fields: List<LowcodeFieldMeta>,
+    relations: List<FrontendRelation> = emptyList(),
     routePath: String,
     operations: Set<String>,
     tree: LsiLowcodeTree? = null,
 ): String {
-    val controls = fields.joinToString("\n") { field -> field.renderFormControl(tree) }
-    val mapFields = fields.filter { field -> field.normalizedFormControl() == "map" }
+    val mapBinding = resolveMapBinding(fields)
+    val jsonBindings = fields.filter(LowcodeFieldMeta::serialized).map(::JsonControlBinding)
+    val scalarControls = fields
+        .filterNot { field -> field.serialized || field.fieldCode in mapBinding?.fieldCodes.orEmpty() }
+        .map { field -> field.renderFormControl(tree) }
+    val relationControls = relations.map(FrontendRelation::renderFormControl)
+    val jsonControls = jsonBindings.map(JsonControlBinding::renderControl)
+    val controls = (scalarControls + relationControls + jsonControls).joinToString("\n")
     val treeParentProperty = tree?.parentIdProperty
     val persistedFields = fields.filter { field -> field.fieldCode != treeParentProperty }
-    val defaults = persistedFields.joinToString(",\n") { field -> "  ${field.fieldCode}: ${field.formInitialValue()}" }
-    val rules = persistedFields.filter(LowcodeFieldMeta::required).joinToString(",\n") { field ->
-        "  ${field.fieldCode}: [{ required: true, message: '${field.label.escapeTypescript()}不能为空', trigger: '${field.validationTrigger()}' }]"
-    }
+    val fieldDefaults = persistedFields.map { field -> "  ${field.fieldCode}: ${field.formInitialValue()}" }
+    val relationDefaults = relations.map { relation -> "  ${relation.renderInitialValue()}" }
+    val defaults = (fieldDefaults + relationDefaults).joinToString(",\n")
+    val fieldRules = persistedFields
+        .filter { field -> field.required && field.fieldCode !in mapBinding?.fieldCodes.orEmpty() }
+        .map { field ->
+            "  ${field.fieldCode}: [{ required: true, message: '${field.label.escapeTypescript()}不能为空', trigger: '${field.validationTrigger()}' }]"
+        }
+    val relationRules = relations.filter { relation -> relation.relation.required }
+        .map { relation -> "  ${relation.renderRule()}" }
+    val rules = (fieldRules + relationRules).joinToString(",\n")
     val dictionaryImport = if (fields.any { field -> field.dictCode != null }) {
         "import { DICT_TYPE, ${dictionaryFunctions(fields).joinToString()} } from '@/utils/dict'\n"
     } else {
@@ -31,80 +45,55 @@ internal fun renderForm(
         if (fields.any { field -> field.normalizedFormControl() in setOf("file-upload", "fileupload", "upload-file") }) {
             add("import { UploadFile } from '@/components/UploadFile'")
         }
-        if (mapFields.isNotEmpty()) {
+        if (mapBinding != null) {
             add("import AMap from '@/components/Map/index.vue'")
+        }
+        if (relations.isNotEmpty()) {
+            add("import request from '@/config/axios'")
         }
     }.joinToString("\n")
     val loadDetail = if ("GET" in operations) {
-        """
-        if (id !== undefined) {
-          formLoading.value = true
-          try {
-            formData.value = await ${model.className}Api.get${model.className}(id)
-          } finally {
-            formLoading.value = false
-          }
+        val relationNormalization = relations.joinToString("\n") { relation ->
+            relation.renderNormalization().prependIndent("    ")
         }
-        """.trimIndent().prependIndent("  ")
+        """
+            |if (id !== undefined) {
+            |  formLoading.value = true
+            |  try {
+            |    formData.value = { ...initialFormData(), ...await ${model.className}Api.get${model.className}(id) }
+            |$relationNormalization
+            |  } finally {
+            |    formLoading.value = false
+            |  }
+            |}
+        """.trimMargin().prependIndent("  ")
     } else {
         ""
     }
-    val loadParentDetail = tree?.let {
-        "  if (id !== undefined) parentId.value = findParentId(parentTreeRows.value, id)\n"
-    }.orEmpty()
-    val parentSync = tree?.let {
-        """
-        |if (savedId !== undefined) {
-        |  await ${model.className}Api.changeParent${model.className}({
-        |    nodeId: savedId,
-        |    parentId: parentId.value ?? null,
-        |  })
-        |}
-        |""".trimMargin()
-    }.orEmpty()
-    val submitBranches = when {
-        "CREATE" in operations && "UPDATE" in operations -> """
-            let savedId: number | undefined
-            if (formType.value === 'create') {
-              const created = await ${model.className}Api.create${model.className}(formData.value)
-              savedId = created.id
-              message.success(t('common.createSuccess'))
-            } else {
-              await ${model.className}Api.update${model.className}(formData.value)
-              savedId = editingId.value
-              message.success(t('common.updateSuccess'))
-            }
-        $parentSync
-        """.trimIndent().prependIndent("    ")
-        "CREATE" in operations -> """
-            let savedId: number | undefined
-            const created = await ${model.className}Api.create${model.className}(formData.value)
-            savedId = created.id
-            message.success(t('common.createSuccess'))
-        $parentSync
-        """.trimIndent().prependIndent("    ")
-        else -> """
-            let savedId: number | undefined
-            await ${model.className}Api.update${model.className}(formData.value)
-            savedId = editingId.value
-            message.success(t('common.updateSuccess'))
-        $parentSync
-        """.trimIndent().prependIndent("    ")
-    }
+    val submitBranches = renderSubmitBranches(model, operations, tree)
     val imports = "${dictionaryImport}${customComponentImports.takeIf(String::isNotBlank)?.plus("\n") ?: ""}import * as ${model.className}Api from '@/api${routePath.escapeTypescript()}'".trimEnd()
     val treeState = tree?.let { value -> renderParentTreeState(model, value) }.orEmpty()
     val loadParentTree = tree?.let { "  await loadParentTree()\n" }.orEmpty()
-    val formDataType = if ("CREATE" in operations) {
+    val apiFormDataType = if ("CREATE" in operations) {
         "Parameters<typeof ${model.className}Api.create${model.className}>[0]"
     } else {
         "Parameters<typeof ${model.className}Api.update${model.className}>[0]"
     }
-    val customControlState = mapFields.joinToString("\n") { field ->
-        "const ${field.fieldCode}MapRef = ref<{ form: ${model.className}FormData['${field.fieldCode}'] }>()"
-    }
-    val syncCustomControls = mapFields.joinToString("\n") { field ->
-        "  formData.value.${field.fieldCode} = ${field.fieldCode}MapRef.value?.form ?? formData.value.${field.fieldCode}"
-    }
+    val formDataType = if (relations.isEmpty()) apiFormDataType else "$apiFormDataType & RelationFormValues"
+    val mapControl = mapBinding?.renderControl().orEmpty()
+    val customControlState = listOfNotNull(
+        mapBinding?.renderState(),
+        jsonBindings.joinToString("\n", transform = JsonControlBinding::renderState).takeIf(String::isNotBlank),
+    ).joinToString("\n")
+    val syncCustomControls = listOfNotNull(
+        mapBinding?.renderSync(),
+        jsonBindings.joinToString("\n", transform = JsonControlBinding::renderSync).takeIf(String::isNotBlank),
+    ).joinToString("\n")
+    val validateCustomControls = mapBinding?.renderValidation().orEmpty()
+    val loadCustomControls = jsonBindings.joinToString("\n", transform = JsonControlBinding::renderLoad)
+    val relationState = relations.renderRelationState()
+    val relationValueTypes = relations.renderFormValueTypes()
+    val loadRelations = if (relations.isNotEmpty()) "  await loadRelationOptions()\n" else ""
     return """
         |<!-- generated by studio，请勿手工修改。 -->
         |<template>
@@ -121,6 +110,7 @@ internal fun renderForm(
         |$controls
         |      </el-row>
         |    </el-form>
+        |$mapControl
         |    <template #footer>
         |      <el-button :disabled="formLoading" type="primary" @click="submitForm">确定</el-button>
         |      <el-button @click="dialogVisible = false">取消</el-button>
@@ -132,6 +122,8 @@ internal fun renderForm(
         |$imports
         |
         |type ${model.className}FormData = $formDataType
+        |type EntityId = string | number
+        |$relationValueTypes
         |
         |defineOptions({ name: '${model.className}Form' })
         |
@@ -142,38 +134,41 @@ internal fun renderForm(
         |const dialogTitle = ref('')
         |const formLoading = ref(false)
         |const formType = ref<'create' | 'update'>('create')
-        |const editingId = ref<number>()
+        |const editingId = ref<EntityId>()
         |const formRef = ref()
-        |const initialFormData = (): ${model.className}FormData => ({
+        |const initialFormData = () => ({
         |$defaults
-        |})
+        |}) as ${model.className}FormData
         |const formData = ref(initialFormData())
         |const formRules = reactive({
         |$rules
         |})
         |${customControlState.takeIf(String::isNotBlank).orEmpty()}
+        |${relationState.takeIf(String::isNotBlank).orEmpty()}
         |
         |$treeState
         |
-        |const open = async (type: 'create' | 'update', id?: number) => {
+        |const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial<${model.className}FormData>) => {
         |  formType.value = type
         |  editingId.value = id
         |${tree?.let { "  parentId.value = undefined\n" }.orEmpty()}
         |  dialogTitle.value = type === 'create' ? '新增${model.name.escapeTypescript()}' : '修改${model.name.escapeTypescript()}'
-        |  formData.value = initialFormData()
+        |  formData.value = { ...initialFormData(), ...defaults }
         |  dialogVisible.value = true
+        |$loadRelations
         |$loadParentTree
         |$loadDetail
-        |$loadParentDetail
+        |$loadCustomControls
         |}
         |defineExpose({ open })
         |
         |const submitForm = async () => {
+        |$syncCustomControls
+        |$validateCustomControls
         |  const valid = await formRef.value?.validate()
         |  if (!valid) {
         |    return
         |  }
-        |${syncCustomControls.takeIf(String::isNotBlank).orEmpty()}
         |  formLoading.value = true
         |  try {
         |$submitBranches
@@ -187,11 +182,64 @@ internal fun renderForm(
     """.trimMargin().lines().joinToString("\n") { line -> line.trimEnd() } + "\n"
 }
 
+private fun renderSubmitBranches(
+    model: LowcodeModelMeta,
+    operations: Set<String>,
+    tree: LsiLowcodeTree?,
+): String {
+    val tracksSavedId = tree != null
+    val lines = buildList {
+        if (tracksSavedId) add("let savedId: EntityId | undefined")
+        when {
+            "CREATE" in operations && "UPDATE" in operations -> {
+                add("if (formType.value === 'create') {")
+                if (tracksSavedId) {
+                    add("  const created = await ${model.className}Api.create${model.className}(formData.value)")
+                    add("  savedId = created.id")
+                } else {
+                    add("  await ${model.className}Api.create${model.className}(formData.value)")
+                }
+                add("  message.success(t('common.createSuccess'))")
+                add("} else {")
+                add("  await ${model.className}Api.update${model.className}(formData.value)")
+                if (tracksSavedId) add("  savedId = editingId.value")
+                add("  message.success(t('common.updateSuccess'))")
+                add("}")
+            }
+
+            "CREATE" in operations -> {
+                if (tracksSavedId) {
+                    add("const created = await ${model.className}Api.create${model.className}(formData.value)")
+                    add("savedId = created.id")
+                } else {
+                    add("await ${model.className}Api.create${model.className}(formData.value)")
+                }
+                add("message.success(t('common.createSuccess'))")
+            }
+
+            else -> {
+                add("await ${model.className}Api.update${model.className}(formData.value)")
+                if (tracksSavedId) add("savedId = editingId.value")
+                add("message.success(t('common.updateSuccess'))")
+            }
+        }
+        if (tracksSavedId) {
+            add("if (savedId !== undefined) {")
+            add("  await ${model.className}Api.changeParent${model.className}({")
+            add("    nodeId: savedId,")
+            add("    parentId: parentId.value ?? null,")
+            add("  })")
+            add("}")
+        }
+    }
+    return lines.joinToString("\n").prependIndent("    ")
+}
+
 private fun renderParentTreeState(model: LowcodeModelMeta, tree: LsiLowcodeTree): String = """
     |type ParentTreeNode = Awaited<ReturnType<typeof ${model.className}Api.get${model.className}Tree>>[number]
     |
     |const parentTreeRows = ref<ParentTreeNode[]>([])
-    |const parentId = ref<number>()
+    |const parentId = ref<EntityId>()
     |const parentTreeLoading = ref(false)
     |const parentTreeProps = { children: '${tree.childrenProperty}', label: '${tree.keywordProperty}' }
     |
@@ -202,22 +250,63 @@ private fun renderParentTreeState(model: LowcodeModelMeta, tree: LsiLowcodeTree)
     |const loadParentTree = async () => {
     |  parentTreeLoading.value = true
     |  try {
-    |    parentTreeRows.value = await ${model.className}Api.get${model.className}Tree()
+    |    const rows = await ${model.className}Api.get${model.className}Tree()
+    |    if (editingId.value === undefined) {
+    |      parentTreeRows.value = rows
+    |    } else {
+    |      parentId.value = findParentId(rows, editingId.value)
+    |      parentTreeRows.value = excludeSubtree(rows, editingId.value)
+    |    }
     |  } finally {
     |    parentTreeLoading.value = false
     |  }
     |}
     |
-    |const findParentId = (nodes: ParentTreeNode[], childId: number, parent?: number): number | undefined => {
+    |const findParentId = (nodes: ParentTreeNode[], childId: EntityId, parent?: EntityId): EntityId | undefined => {
     |  for (const node of nodes) {
-    |    if (Number(node.id) === childId) {
+    |    if (String(node.id) === String(childId)) {
     |      return parent
     |    }
-    |    const result = findParentId(node.${tree.childrenProperty} ?? [], childId, Number(node.id))
+    |    const result = findParentId(node.${tree.childrenProperty} ?? [], childId, node.id)
     |    if (result !== undefined) {
     |      return result
     |    }
     |  }
     |  return undefined
     |}
+    |
+    |const excludeSubtree = (nodes: ParentTreeNode[], excludedId: EntityId): ParentTreeNode[] => nodes
+    |  .filter((node) => String(node.id) !== String(excludedId))
+    |  .map((node) => ({ ...node, ${tree.childrenProperty}: excludeSubtree(node.${tree.childrenProperty} ?? [], excludedId) }))
 """.trimMargin()
+
+private fun List<FrontendRelation>.renderRelationState(): String {
+    if (isEmpty()) return ""
+    val optionStates = joinToString("\n") { relation ->
+        "const ${relation.optionsProperty} = ref<RelationOption[]>([])"
+    }
+    val requests = joinToString(",\n") { relation ->
+        val path = requireNotNull(relation.targetModel.routeConfig).path
+        "    request.get({ url: '${path.escapeTypescript()}/simple-list' })"
+    }
+    val assignments = joinToString("\n") { relation ->
+        "  ${relation.optionsProperty}.value = Array.isArray(${relation.optionsProperty}Result) ? ${relation.optionsProperty}Result : []"
+    }
+    val resultNames = joinToString(", ") { relation -> "${relation.optionsProperty}Result" }
+    return """
+        |interface RelationOption {
+        |  id: EntityId
+        |  name?: string
+        |}
+        |
+        |$optionStates
+        |const relationOptionLabel = (item: RelationOption) => item.name ?? String(item.id)
+        |
+        |const loadRelationOptions = async () => {
+        |  const [$resultNames] = await Promise.all([
+        |$requests
+        |  ])
+        |$assignments
+        |}
+    """.trimMargin()
+}

@@ -94,7 +94,7 @@ function MenuEditor({ editable, route, onChange }: Readonly<{
   return <section className="route-subsection">
     <header className="resource-section-heading">
       <strong>菜单</strong>
-      <CheckboxField ariaLabel="启用独立菜单" checked={enabled} disabled={!editable} label="生成独立菜单" onChange={(checked) => onChange({ menu: checked ? { enabled: true } : null })} />
+      <CheckboxField checked={enabled} disabled={!editable} label="生成独立菜单" onChange={(checked) => onChange({ menu: checked ? { enabled: true } : null })} />
     </header>
     <p>默认不生成独立菜单；需要在侧边栏单独维护时显式开启。</p>
   </section>

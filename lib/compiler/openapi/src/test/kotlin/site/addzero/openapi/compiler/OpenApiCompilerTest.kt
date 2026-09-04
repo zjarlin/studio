@@ -543,6 +543,26 @@ class OpenApiCompilerTest {
     }
 
     @Test
+    fun `tree contract publishes every implemented route`() {
+        val route = LsiLowcodeRoute(
+            packageName = "example.category",
+            qualifiedName = "example.category.Category",
+            className = "Category",
+            description = "分类。",
+            path = "/categories",
+            enabledOperations = setOf("TREE"),
+            properties = emptyList(),
+        )
+
+        val paths = OpenApiCompiler.compile(baseDocument(), listOf(route.toLsiOpenApiContract()))["paths"]
+
+        assertTrue(paths.has("/categories/tree"))
+        assertTrue(paths.has("/categories/move"))
+        assertTrue(paths.has("/categories/change-parent"))
+        assertTrue(paths.has("/categories/breadcrumb"))
+    }
+
+    @Test
     fun `compiles route discriminator into oneOf subtype references`() {
         val subtypeRef = LsiLowcodeDtoRef("maintenanceWorkOrder")
         val route = LsiLowcodeRoute(

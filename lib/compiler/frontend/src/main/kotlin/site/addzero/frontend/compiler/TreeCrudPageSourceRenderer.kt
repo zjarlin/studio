@@ -59,14 +59,14 @@ internal fun renderTreePage(
         ""
     }
     val checkedState = if (hasDeleteList) {
-        "const checkedIds = ref<number[]>([])"
+        "const checkedIds = ref<EntityId[]>([])"
     } else {
         ""
     }
     val formState = if (hasForm) {
         """
         |const formRef = ref()
-        |const openForm = (type: 'create' | 'update', id?: number) => {
+        |const openForm = (type: 'create' | 'update', id?: EntityId) => {
         |  formRef.value?.open(type, id)
         |}
         |""".trimMargin()
@@ -76,7 +76,7 @@ internal fun renderTreePage(
     val checkHandler = if (hasDeleteList) {
         """
         |const handleNodeCheck = (_data: TreeNode, checked: { checkedKeys: Array<string | number> }) => {
-        |  checkedIds.value = checked.checkedKeys.map(Number)
+        |  checkedIds.value = checked.checkedKeys
         |}
         |""".trimMargin()
     } else {
@@ -84,7 +84,7 @@ internal fun renderTreePage(
     }
     val deleteHandler = if (hasDelete) {
         """
-        |const handleDelete = async (id?: number) => {
+        |const handleDelete = async (id?: EntityId) => {
         |  if (id === undefined) {
         |    return
         |  }
@@ -185,6 +185,7 @@ internal fun renderTreePage(
         |$imports
         |
         |type TreeNode = Awaited<ReturnType<typeof ${model.className}Api.get${model.className}Tree>>[number]
+        |type EntityId = string | number
         |
         |defineOptions({ name: '${model.className}' })
         |

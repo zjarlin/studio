@@ -34,6 +34,9 @@ internal data class FrontendTreeTable(
     val keywordProperty = sourceRoute.tree?.keywordProperty ?: "name"
     val nodeTypeDictionaryCode = config.nodeTypeProperty?.let { propertyName ->
         sourceRoute.properties.firstOrNull { property -> property.name == propertyName }?.dictionaryCode
+            ?: sourceModel.entityConfig.resolvedInheritedProperties()
+                .firstOrNull { property -> property.name == propertyName }
+                ?.dictionaryCode
     }
     val queryParameters = (config.queryParameterByNodeType.values + config.queryParameter).toSortedSet()
 }
@@ -50,9 +53,11 @@ object FrontendSourceCompiler {
             "模型 ${model.modelCode} 未启用分页查询，不能生成 CRUD 页面"
         }
         val fields = model.frontendFields()
+        val relations = resolveFrontendRelations(model, modelsByCode)
+        val formRelations = relations.editableForForm()
         val formFields = fields.filter { field ->
             field.formVisible && (field.createWritable || field.updateWritable)
-        }
+        }.filterNot { field -> formRelations.any { relation -> relation.inputProperty == field.fieldCode } }
         val generatedFormFields = route.tree?.let { tree ->
             formFields + if (formFields.any { field -> field.fieldCode == tree.parentIdProperty }) {
                 emptyList()
@@ -110,6 +115,8 @@ object FrontendSourceCompiler {
                         hasDetail,
                         treeTable,
                         route.tree,
+                        relations,
+                        route.excel,
                     ),
                 ),
             )
@@ -117,7 +124,14 @@ object FrontendSourceCompiler {
                 add(
                     FrontendGeneratedFile(
                         "${model.className}Form.vue",
-                        renderForm(model, generatedFormFields, route.path, route.enabledOperations, route.tree),
+                        renderForm(
+                            model,
+                            generatedFormFields,
+                            formRelations,
+                            route.path,
+                            route.enabledOperations,
+                            route.tree,
+                        ),
                     ),
                 )
             }
@@ -134,40 +148,80 @@ object FrontendSourceCompiler {
     }
 }
 
-/**
- * 树标签可以来自 BaseNode 等继承属性；这类属性不重复写入 lowcode_field，避免实体生成重复声明。
- */
 private fun LowcodeModelMeta.frontendFields(): List<LowcodeFieldMeta> {
-    val explicit = fields
-    val keyword = routeConfig?.tree?.keywordProperty ?: return explicit.sortedWith(
-        compareBy(LowcodeFieldMeta::orderNo, LowcodeFieldMeta::fieldCode),
-    )
-    if (explicit.any { field -> field.fieldCode == keyword }) {
-        return explicit.sortedWith(compareBy(LowcodeFieldMeta::orderNo, LowcodeFieldMeta::fieldCode))
-    }
-    val inherited = entityConfig.resolvedInheritedProperties().firstOrNull { property -> property.name == keyword }
-    val generated = LowcodeFieldMeta(
-        id = Long.MIN_VALUE + id,
-        modelId = id,
-        orderNo = Int.MIN_VALUE,
-        fieldCode = keyword,
-        label = inherited?.description?.trimEnd('。')
-            ?: if (keyword == "name") "名称" else keyword,
-        kotlinType = inherited?.kotlinType ?: "String",
-        dbColumn = inherited?.dbColumn ?: keyword,
-        required = inherited?.required ?: false,
-        listVisible = true,
-        formVisible = true,
-        formControl = "input",
-        dictCode = inherited?.dictionaryCode,
-        defaultValue = inherited?.defaultValue,
-        remark = inherited?.description,
-        maxLength = inherited?.maxLength,
-        createWritable = inherited?.createWritable ?: true,
-        updateWritable = inherited?.updateWritable ?: true,
-    )
-    return (explicit + generated).sortedWith(compareBy(LowcodeFieldMeta::orderNo, LowcodeFieldMeta::fieldCode))
+    val explicitCodes = fields.mapTo(hashSetOf(), LowcodeFieldMeta::fieldCode)
+    val displayName = name.removePrefix("IoT ").trim()
+    val inherited = entityConfig.resolvedInheritedProperties()
+        .filter { property ->
+            property.name !in INTERNAL_FRONTEND_PROPERTIES &&
+                property.name !in explicitCodes &&
+                (property.createWritable || property.updateWritable)
+        }
+        .mapIndexed { index, property ->
+            LowcodeFieldMeta(
+                id = Long.MIN_VALUE + id + index,
+                modelId = id,
+                orderNo = Int.MIN_VALUE + index,
+                fieldCode = property.name,
+                label = when (property.name) {
+                    "name" -> "${displayName}名称"
+                    "status" -> "${displayName}状态"
+                    else -> property.description?.trimEnd('。') ?: property.name
+                },
+                kotlinType = property.kotlinType,
+                dbColumn = property.dbColumn,
+                required = property.required,
+                listVisible = true,
+                formVisible = true,
+                formControl = "input",
+                dictCode = property.dictionaryCode ?: "common_status".takeIf { property.name == "status" },
+                defaultValue = property.defaultValue,
+                remark = property.description,
+                maxLength = property.maxLength,
+                createWritable = property.createWritable,
+                updateWritable = property.updateWritable,
+            )
+        }
+    val fieldsWithInherited = fields + inherited
+    val keyword = routeConfig?.tree?.keywordProperty
+    val keywordFallback = keyword
+        ?.takeIf { property -> fieldsWithInherited.none { field -> field.fieldCode == property } }
+        ?.let { property ->
+            LowcodeFieldMeta(
+                id = Long.MIN_VALUE + id + inherited.size,
+                modelId = id,
+                orderNo = Int.MIN_VALUE + inherited.size,
+                fieldCode = property,
+                label = if (property == "name") "名称" else property,
+                kotlinType = "String",
+                dbColumn = property,
+                required = false,
+                listVisible = true,
+                formVisible = true,
+                formControl = "input",
+                dictCode = null,
+                defaultValue = null,
+                remark = null,
+            )
+        }
+    return (fieldsWithInherited + listOfNotNull(keywordFallback))
+        .sortedWith(compareBy(LowcodeFieldMeta::orderNo, LowcodeFieldMeta::fieldCode))
 }
+
+private val INTERNAL_FRONTEND_PROPERTIES = setOf(
+    "id",
+    "createTime",
+    "updateTime",
+    "creator",
+    "updater",
+    "tenantId",
+    "namespace",
+    "nodeType",
+    "deleted",
+    "deletedTime",
+    "treeLevel",
+    "version",
+)
 
 private fun resolveTreeTable(
     model: LowcodeModelMeta,

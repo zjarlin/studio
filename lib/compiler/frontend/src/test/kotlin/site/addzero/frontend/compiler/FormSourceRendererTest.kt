@@ -1,5 +1,6 @@
 package site.addzero.frontend.compiler
 
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import site.addzero.platform.lowcode.generator.LowcodeFieldMeta
@@ -23,6 +24,7 @@ class FormSourceRendererTest {
         assertTrue(source.contains("    scroll"))
         assertTrue(source.contains("width=\"min(760px, calc(100vw - 32px))\""))
         assertTrue(source.contains("<el-row class=\"!mx-0\" :gutter=\"16\">"))
+        assertFalse(source.contains("savedId"))
     }
 
     @Test
@@ -65,6 +67,9 @@ class FormSourceRendererTest {
         assertTrue(source.contains("filterable"))
         assertTrue(source.contains("loadParentTree()"))
         assertTrue(source.contains("CatalogApi.getCatalogTree()"))
+        assertTrue(source.contains("excludeSubtree(rows, editingId.value)"))
+        assertTrue(source.contains("String(node.id) === String(childId)"))
+        assertFalse(source.contains("Number(node.id)"))
     }
 
     @Test
@@ -73,7 +78,9 @@ class FormSourceRendererTest {
             model = model(),
             fields = listOf(
                 field("image", "图片", "IMAGE_UPLOAD"),
-                field("location", "位置", "MAP", "Map<String, String>"),
+                field("address", "地址", "MAP", required = true),
+                field("longitude", "经度", "NUMBER", "BigDecimal", required = true),
+                field("latitude", "纬度", "NUMBER", "BigDecimal", required = true),
             ),
             routePath = "/catalog",
             operations = setOf("CREATE"),
@@ -81,10 +88,84 @@ class FormSourceRendererTest {
 
         assertTrue(source.contains("import { UploadImg } from '@/components/UploadFile'"))
         assertTrue(source.contains("import AMap from '@/components/Map/index.vue'"))
-        assertTrue(source.contains("<UploadImg v-model=\"formData.image\""))
-        assertTrue(source.contains("<AMap v-if=\"!formLoading\" ref=\"locationMapRef\" :lnglat=\"formData.location\" />"))
-        assertTrue(source.contains("const locationMapRef = ref<{ form: CatalogFormData['location'] }>()"))
-        assertTrue(source.contains("formData.value.location = locationMapRef.value?.form ?? formData.value.location"))
+        assertTrue(source.contains("<UploadImg v-model=\"formData.image\" />"))
+        assertFalse(source.contains("is-show-tip"))
+        assertTrue(source.contains("class=\"w-100%\""))
+        assertTrue(source.contains("ref=\"addressMapRef\""))
+        assertTrue(source.contains(":lnglat=\"{ address: formData.address ?? '', lng: formData.longitude ?? null, lat: formData.latitude ?? null }\""))
+        assertTrue(source.indexOf("</el-form>") < source.indexOf("<AMap"))
+        assertFalse(source.contains("v-model=\"formData.longitude\""))
+        assertFalse(source.contains("v-model=\"formData.latitude\""))
+        assertTrue(source.contains("address: ''"))
+        assertTrue(source.contains("longitude: undefined"))
+        assertTrue(source.contains("latitude: undefined"))
+        assertTrue(source.contains("if (mapForm.address !== undefined) formData.value.address = mapForm.address"))
+        assertTrue(source.contains("mapForm.lng === '' || mapForm.lng == null ? undefined"))
+        assertTrue(source.contains("formData.value.longitude = mapLongitude"))
+        assertTrue(source.contains("formData.value.latitude = mapLatitude"))
+        assertTrue(source.contains("message.error('地址不能为空')"))
+        assertTrue(source.contains("message.error('经度不能为空')"))
+        assertFalse(source.contains("address: [{ required: true"))
+        assertTrue(source.indexOf("const mapForm") < source.indexOf("const valid"))
+    }
+
+    @Test
+    fun `未知字段控件安全回退为输入框`() {
+        val source = renderForm(
+            model = model(),
+            fields = listOf(field("title", "标题", "dangerous-component")),
+            routePath = "/catalog",
+            operations = setOf("CREATE"),
+        )
+
+        assertTrue(source.contains("<el-input v-model=\"formData.title\""))
+        assertFalse(source.contains("dangerous-component"))
+    }
+
+    @Test
+    fun `序列化对象生成 JSON 编辑器并在提交前解析`() {
+        val source = renderForm(
+            model = model(),
+            fields = listOf(
+                field("config", "连接配置", "", "example.ConnectionConfig").copy(serialized = true),
+            ),
+            routePath = "/catalog",
+            operations = setOf("CREATE"),
+        )
+
+        assertTrue(source.contains("v-model=\"configJson\""))
+        assertTrue(source.contains("config: undefined"))
+        assertTrue(source.contains("JSON.stringify(formData.value.config, null, 2)"))
+        assertTrue(source.contains("formData.value.config = configJson.value.trim() ? JSON.parse(configJson.value) : undefined"))
+        assertTrue(source.contains("连接配置必须是有效 JSON"))
+        assertFalse(source.contains("v-model=\"formData.config\""))
+    }
+
+    @Test
+    fun `本地日期不生成时分秒`() {
+        val source = renderForm(
+            model = model(),
+            fields = listOf(field("installDate", "安装日期", "date", "java.time.LocalDate")),
+            routePath = "/catalog",
+            operations = setOf("CREATE"),
+        )
+
+        assertTrue(source.contains("type=\"date\" value-format=\"YYYY-MM-DD\""))
+        assertFalse(source.contains("YYYY-MM-DD HH:mm:ss"))
+    }
+
+    @Test
+    fun `地图控件缺少经纬度字段时拒绝生成`() {
+        val error = org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
+            renderForm(
+                model = model(),
+                fields = listOf(field("address", "地址", "MAP")),
+                routePath = "/catalog",
+                operations = setOf("CREATE"),
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("longitude"))
     }
 
     private fun model() = LowcodeModelMeta(
@@ -102,7 +183,13 @@ class FormSourceRendererTest {
         relations = emptyList(),
     )
 
-    private fun field(code: String, label: String, control: String, type: String = "String") = LowcodeFieldMeta(
+    private fun field(
+        code: String,
+        label: String,
+        control: String,
+        type: String = "String",
+        required: Boolean = false,
+    ) = LowcodeFieldMeta(
         id = code.hashCode().toLong(),
         modelId = 1,
         orderNo = 1,
@@ -110,7 +197,7 @@ class FormSourceRendererTest {
         label = label,
         kotlinType = type,
         dbColumn = code,
-        required = false,
+        required = required,
         listVisible = false,
         formVisible = true,
         formControl = control,
