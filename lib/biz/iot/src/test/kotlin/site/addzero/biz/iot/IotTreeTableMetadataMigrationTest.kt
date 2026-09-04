@@ -14,9 +14,16 @@ class IotTreeTableMetadataMigrationTest {
         assertContains(sql, "'iotDeviceCategory'")
         assertContains(sql, "'queryValueProperty', 'rawId'")
         assertContains(sql, "'nodeTypeProperty', 'nodeType'")
-        assertContains(sql, "'project', 'projectId'")
-        assertContains(sql, "'category', 'categoryId'")
         assertContains(sql, "'draggable', TRUE")
+    }
+
+    @Test
+    fun `device tree uses BaseNode node type values for filters`() {
+        val sql = Path.of(NODE_TYPE_MIGRATION_PATH).readText()
+
+        assertContains(sql, "'{treeTable,queryParameterByNodeType}'")
+        assertContains(sql, "'{\"PROJECT\": \"projectId\"}'::JSONB")
+        assertContains(sql, "'{treeTable,nodeTypeProperty}' = 'nodeType'")
     }
 
     @Test
@@ -44,6 +51,8 @@ private const val MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260903_154000__configure_product_device_tree_tables.sql"
 private const val FILTER_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260903_154500__configure_device_tree_filters.sql"
+private const val NODE_TYPE_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20260904_093000__align_device_tree_node_types_with_metadata.sql"
 private const val EXCEL_TYPE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/migration/V20260903_170020__move_crud_excel_dictionary_option.sql"
 private const val EXCEL_TYPE_STUDIO_MIGRATION_PATH =
