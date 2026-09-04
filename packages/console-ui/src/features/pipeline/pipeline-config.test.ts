@@ -37,6 +37,7 @@ describe('frontend pipeline configuration', () => {
       infrastructure: [],
       configuration: [],
       frontendSourceDirectory: '/workspace/frontend/src/views',
+      backendMigrationDirectory: '/workspace/backend/db/migration',
       status: 1,
       pipeline: { backend: { url: 'backend', branch: 'main', contextPath: '.' } },
     }
@@ -50,6 +51,7 @@ describe('frontend pipeline configuration', () => {
       },
     })
     expect(command.frontendSourceDirectory).toBe('/workspace/frontend/src/views')
+    expect(command.backendMigrationDirectory).toBe('/workspace/backend/db/migration')
   })
 
 })

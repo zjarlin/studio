@@ -17,6 +17,7 @@ describe('application drafts', () => {
         frontend: null,
       },
       frontendSourceDirectory: '/workspace/frontend/src/views',
+      backendMigrationDirectory: '/workspace/backend/db/migration',
       status: 1,
       contributorId: 'me',
     })
@@ -24,6 +25,7 @@ describe('application drafts', () => {
     expect(command.pipeline?.backend?.branch).toBe('release')
     expect(command.pipeline?.backend?.contextPath).toBe('backend')
     expect(command.frontendSourceDirectory).toBe('/workspace/frontend/src/views')
+    expect(command.backendMigrationDirectory).toBe('/workspace/backend/db/migration')
   })
 
   it('starts with a complete pipeline shape', () => {
@@ -32,6 +34,7 @@ describe('application drafts', () => {
       frontend: null,
     })
     expect(createApplicationDraft().frontendSourceDirectory).toBeNull()
+    expect(createApplicationDraft().backendMigrationDirectory).toBeNull()
   })
 
   it('normalizes form values before saving', () => {

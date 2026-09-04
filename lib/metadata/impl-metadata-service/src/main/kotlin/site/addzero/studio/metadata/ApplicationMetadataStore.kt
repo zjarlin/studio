@@ -39,7 +39,7 @@ internal fun MetadataSession.applicationList(): List<ObjectNode> {
     val sql = """
         SELECT application.id, application.application_code, application.name, application.identity_mode,
                application.library_ids, application.infrastructure, application.configuration,
-               application.pipeline, application.frontend_source_directory,
+               application.pipeline, application.frontend_source_directory, application.backend_migration_directory,
                application.status, application.contributor_id
         FROM $schema.studio_application application
         ORDER BY application.application_code
@@ -72,7 +72,7 @@ internal fun MetadataSession.applicationDetail(id: Long): ObjectNode {
     val sql = """
         SELECT application.id, application.application_code, application.name, application.identity_mode,
                application.library_ids, application.infrastructure, application.configuration,
-               application.pipeline, application.frontend_source_directory,
+               application.pipeline, application.frontend_source_directory, application.backend_migration_directory,
                application.status, application.contributor_id
         FROM $schema.studio_application application
         WHERE application.id = ?
@@ -96,6 +96,11 @@ internal fun MetadataSession.validateApplication(command: JsonNode): MetadataVal
     command.optionalText("frontendSourceDirectory")?.let { directory ->
         if (!runCatching { Path.of(directory).isAbsolute }.getOrDefault(false)) {
             errors += "frontendSourceDirectory 必须是绝对路径"
+        }
+    }
+    command.optionalText("backendMigrationDirectory")?.let { directory ->
+        if (!runCatching { Path.of(directory).isAbsolute }.getOrDefault(false)) {
+            errors += "backendMigrationDirectory 必须是绝对路径"
         }
     }
     val libraryIds = command.arrayOrEmpty("libraryIds", mapper)
@@ -191,8 +196,8 @@ private fun MetadataSession.insertApplication(command: JsonNode): Long {
     val sql = """
         INSERT INTO $schema.studio_application
             (application_code, name, contributor_id, identity_mode, library_ids, infrastructure, configuration,
-             pipeline, frontend_source_directory, status)
-        VALUES (?, ?, ?, ?, CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), ?, 1)
+             pipeline, frontend_source_directory, backend_migration_directory, status)
+        VALUES (?, ?, ?, ?, CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), ?, ?, 1)
         RETURNING id
     """.trimIndent()
     return connection.prepareStatement(sql).use { statement ->
@@ -205,6 +210,7 @@ private fun MetadataSession.insertApplication(command: JsonNode): Long {
         statement.setString(7, mapper.writeValueAsString(command.arrayOrEmpty("configuration", mapper)))
         statement.setString(8, mapper.writeValueAsString(command.objectOrEmpty("pipeline", mapper)))
         statement.setString(9, command.optionalText("frontendSourceDirectory"))
+        statement.setString(10, command.optionalText("backendMigrationDirectory"))
         statement.executeQuery().use { rows -> rows.next(); rows.getLong(1) }
     }
 }
@@ -214,7 +220,7 @@ private fun MetadataSession.updateApplication(id: Long, command: JsonNode) {
         UPDATE $schema.studio_application
         SET application_code = ?, name = ?, identity_mode = ?, library_ids = CAST(? AS JSONB),
             infrastructure = CAST(? AS JSONB), configuration = CAST(? AS JSONB), pipeline = CAST(? AS JSONB),
-            frontend_source_directory = ?, status = 1,
+            frontend_source_directory = ?, backend_migration_directory = ?, status = 1,
             update_time = CURRENT_TIMESTAMP
         WHERE id = ?
     """.trimIndent()
@@ -227,7 +233,8 @@ private fun MetadataSession.updateApplication(id: Long, command: JsonNode) {
         statement.setString(6, mapper.writeValueAsString(command.arrayOrEmpty("configuration", mapper)))
         statement.setString(7, mapper.writeValueAsString(command.objectOrEmpty("pipeline", mapper)))
         statement.setString(8, command.optionalText("frontendSourceDirectory"))
-        statement.setLong(9, id)
+        statement.setString(9, command.optionalText("backendMigrationDirectory"))
+        statement.setLong(10, id)
         if (statement.executeUpdate() != 1) notFound("应用不存在: $id")
     }
 }
@@ -392,6 +399,7 @@ private fun ResultSet.toApplication(mapper: tools.jackson.databind.ObjectMapper)
     set("configuration", mapper.readArray(getString("configuration")))
     set("pipeline", mapper.readObject(getString("pipeline")).withApplicationPipelineDefaults(mapper))
     putNullable("frontendSourceDirectory", getString("frontend_source_directory"))
+    putNullable("backendMigrationDirectory", getString("backend_migration_directory"))
     put("status", getInt("status"))
     put("contributorId", getString("contributor_id"))
 }

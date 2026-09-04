@@ -45,7 +45,7 @@ export function GenerationWorkbench({
     }),
   })
   const feedback = generation.data
-    ? generationResultMessage(generation.data.createdFiles, generation.data.skippedDirectories)
+    ? generationResultMessage(generation.data.createdFiles, generation.data.skippedDirectories, generation.data.menuMigration)
     : generation.error?.message
   const ready = Boolean(normalizedDirectory)
 
@@ -120,9 +120,10 @@ export function GenerationWorkbench({
   )
 }
 
-function generationResultMessage(createdFiles: string[], skippedDirectories: string[]): string {
+function generationResultMessage(createdFiles: string[], skippedDirectories: string[], menuMigration?: string | null): string {
   const messages = []
   if (createdFiles.length) messages.push(`已生成 ${createdFiles.length} 个文件`)
   if (skippedDirectories.length) messages.push(`已跳过已有目录：${skippedDirectories.join('、')}`)
+  if (menuMigration) messages.push(`菜单 Flyway 已写入：${menuMigration}`)
   return messages.join('；') || '没有需要生成的文件'
 }

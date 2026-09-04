@@ -57,16 +57,16 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
-    fun `模型目录存在时整组跳过且不覆盖`() {
+    fun `生成目录存在时整组跳过`() {
         val compilation = FrontendSourceCompiler.compile(model())
-        val target = temporaryDirectory.resolve("Catalog")
+        val target = temporaryDirectory.resolve("generated/Catalog")
         Files.createDirectories(target)
         Files.writeString(target.resolve("index.vue"), "handwritten")
 
         val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
 
-        assertEquals(emptyList<String>(), result.createdFiles)
-        assertEquals(listOf("Catalog"), result.skippedDirectories)
+        assertTrue(result.createdFiles.isEmpty())
+        assertEquals(listOf("generated/Catalog"), result.skippedDirectories)
         assertEquals("handwritten", Files.readString(target.resolve("index.vue")))
         assertFalse(Files.exists(target.resolve("api.ts")))
     }
@@ -78,10 +78,29 @@ class FrontendSourceCompilerTest {
         val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
 
         assertEquals(
-            listOf("Catalog/CatalogDetail.vue", "Catalog/CatalogForm.vue", "Catalog/README.md", "Catalog/index.vue"),
+            listOf(
+                "generated/Catalog/CatalogDetail.vue",
+                "generated/Catalog/CatalogForm.vue",
+                "generated/Catalog/README.md",
+                "generated/Catalog/index.vue",
+            ),
             result.createdFiles,
         )
         assertTrue(result.skippedDirectories.isEmpty())
+    }
+
+    @Test
+    fun `菜单迁移指向生成页面并可重复写入`() {
+        val migration = FrontendMenuMigrationCompiler.compile(listOf(model()))
+        assertTrue(migration.content.contains("generated/Catalog/index"))
+        assertTrue(migration.content.contains("role_menu_mapping"))
+        assertTrue(migration.content.contains("WHERE NOT EXISTS"))
+
+        val target = FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration)
+
+        assertEquals(temporaryDirectory.resolve(migration.fileName).toString(), target)
+        assertEquals(migration.content, Files.readString(Path.of(target)))
+        assertEquals(target, FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration))
     }
 
     @Test
@@ -144,6 +163,29 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("categoryId: undefined as TreeNode['id'] | undefined"))
         assertFalse(page.contains("<template #default=\"{ node, data }\">"))
         assertFalse(page.contains("const allowTreeDrag = (node:"))
+    }
+
+    @Test
+    fun `树模型生成分类维护页面和可搜索上级选择`() {
+        val source = categoryModel()
+        val treeModel = source.copy(
+            routeConfig = requireNotNull(source.routeConfig).copy(
+                enabledOperations = setOf("CREATE", "DELETE", "DELETE_LIST", "GET", "PAGE", "TREE", "UPDATE"),
+            ),
+            fields = listOf(field(1, "name", "分类名称", "String", required = true)),
+        )
+
+        val compilation = FrontendSourceCompiler.compile(treeModel)
+        val page = compilation.files.single { file -> file.fileName == "index.vue" }.content
+        val form = compilation.files.single { file -> file.fileName == "CategoryForm.vue" }.content
+
+        assertTrue(page.contains("新增分类"))
+        assertTrue(page.contains(":allow-drop=\"allowTreeDrop\""))
+        assertTrue(page.contains("@node-drop=\"handleTreeDrop\""))
+        assertTrue(page.contains("deleteCategoryList"))
+        assertTrue(form.contains("v-model=\"parentId\""))
+        assertTrue(form.contains("changeParentCategory"))
+        assertTrue(form.contains("filterable clearable check-strictly"))
     }
 
     @Test

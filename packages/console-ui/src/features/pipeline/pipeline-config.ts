@@ -35,6 +35,7 @@ export function toPipelineApplicationCommand(
     infrastructure: application.infrastructure,
     configuration: application.configuration,
     frontendSourceDirectory: application.frontendSourceDirectory,
+    backendMigrationDirectory: application.backendMigrationDirectory,
     status: application.status,
     pipeline: {
       ...application.pipeline,

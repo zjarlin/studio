@@ -61,6 +61,7 @@ data class StudioApplicationCommand(
     val configuration: List<StudioApplicationConfigEntryCommand> = emptyList(),
     val pipeline: StudioApplicationPipelineCommand = StudioApplicationPipelineCommand(),
     val frontendSourceDirectory: String? = null,
+    val backendMigrationDirectory: String? = null,
     val status: Int = 1,
 )
 
@@ -75,6 +76,7 @@ data class StudioApplicationView(
     val configuration: List<StudioApplicationConfigEntryCommand>,
     val pipeline: StudioApplicationPipelineCommand,
     val frontendSourceDirectory: String?,
+    val backendMigrationDirectory: String?,
     val status: Int,
     val contributorId: String,
 )
@@ -90,6 +92,7 @@ data class FrontendGenerationCommand(
 data class FrontendGenerationResult(
     val createdFiles: List<String>,
     val skippedDirectories: List<String>,
+    val menuMigration: String? = null,
 )
 
 @Serializable

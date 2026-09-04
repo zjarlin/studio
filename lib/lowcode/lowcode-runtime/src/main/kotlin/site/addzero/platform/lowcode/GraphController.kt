@@ -13,8 +13,10 @@ import site.addzero.platform.crud.graph.service.GraphOperations
 import site.addzero.platform.crud.graph.model.GraphQuery
 import site.addzero.platform.crud.graph.service.impl.PersistentGraphOperations
 import site.addzero.platform.crud.graph.assist.filterTree
+import site.addzero.platform.crud.routing.assist.receiveCrudJson
 import site.addzero.platform.crud.routing.assist.receiveCrudTreeMoveCommand
 import site.addzero.platform.crud.graph.assist.toTree
+import site.addzero.platform.crud.tree.model.CrudTreeChangeParentCommand
 import site.addzero.platform.persistence.model.BaseNode
 import site.addzero.platform.web.allowAnonymous
 
@@ -66,6 +68,11 @@ interface GraphController<E : BaseNode> : CrudController<E> {
         put("/move") {
             val command = call.receiveCrudTreeMoveCommand()
             val response = graphOperations.move(command)
+            call.respond(response)
+        }
+        put("/change-parent") {
+            val command = call.receiveCrudJson(CrudTreeChangeParentCommand::class.java)
+            val response = graphOperations.changeParent(command)
             call.respond(response)
         }
     }

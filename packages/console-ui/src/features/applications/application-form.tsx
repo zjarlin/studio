@@ -205,6 +205,30 @@ export function ApplicationForm({ error, initial, libraries, providers, onCancel
       </FieldGroup>
 
       <section className="resource-subsection">
+        <header className="resource-section-heading"><strong>生成路径</strong></header>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="frontend-source-directory">前端源码根目录</FieldLabel>
+            <Input
+              id="frontend-source-directory"
+              onChange={(event) => updateDraft({ frontendSourceDirectory: event.target.value || null })}
+              placeholder="/workspace/frontend/src/views"
+              value={draft.frontendSourceDirectory ?? ''}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="backend-migration-directory">后端 Flyway 迁移目录</FieldLabel>
+            <Input
+              id="backend-migration-directory"
+              onChange={(event) => updateDraft({ backendMigrationDirectory: event.target.value || null })}
+              placeholder="/workspace/backend/lib/biz/system-user/src/main/resources/db/migration"
+              value={draft.backendMigrationDirectory ?? ''}
+            />
+          </Field>
+        </FieldGroup>
+      </section>
+
+      <section className="resource-subsection">
         <header className="resource-section-heading"><strong>应用库</strong></header>
         <DataTable
           columns={[

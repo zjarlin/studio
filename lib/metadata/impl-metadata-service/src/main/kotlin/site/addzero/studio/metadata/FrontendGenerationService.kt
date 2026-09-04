@@ -2,6 +2,8 @@ package site.addzero.studio.metadata
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import site.addzero.frontend.compiler.FrontendMenuMigrationCompiler
+import site.addzero.frontend.compiler.FrontendMenuMigrationWorkspace
 import site.addzero.frontend.compiler.FrontendSourceCompiler
 import site.addzero.frontend.compiler.FrontendSourceWorkspace
 import site.addzero.studio.contract.FrontendGenerationCommand
@@ -21,14 +23,14 @@ internal class FrontendGenerationService(
         val libraryIds = application
             ?.arrayOrEmpty("libraryIds", store.mapper)
             ?.longItemsForGeneration()
-        val compilations = store.compile { metadata ->
+        val (models, modelsByCode) = store.compile { metadata ->
             val allowedFeatureIds = libraryIds?.let { selectedLibraryIds ->
                 metadata.features
                     .filter { feature -> feature.libraryId in selectedLibraryIds }
                     .mapTo(hashSetOf()) { feature -> feature.featureId }
             }
             val modelsByCode = metadata.models.associateBy { model -> model.modelCode }
-            command.modelCodes.distinct().map { modelCode ->
+            val selectedModels = command.modelCodes.distinct().map { modelCode ->
                 val model = modelsByCode[modelCode] ?: badRequest("模型不存在或已停用: $modelCode")
                 if (model.routeConfig == null || model.status != 1) {
                     badRequest("模型未启用 CRUD 生成: ${model.modelCode}")
@@ -38,13 +40,24 @@ internal class FrontendGenerationService(
                     }) {
                     badRequest("模型不属于当前应用选择的 Library: ${model.modelCode}")
                 }
-                FrontendSourceCompiler.compile(model, modelsByCode)
+                model
             }
+            selectedModels to modelsByCode
         }
+        val compilations = models.map { model -> FrontendSourceCompiler.compile(model, modelsByCode) }
         val result = withContext(Dispatchers.IO) {
             FrontendSourceWorkspace(sourceDirectory).materialize(compilations)
         }
-        return FrontendGenerationResult(result.createdFiles, result.skippedDirectories)
+        val menuMigration = application?.let { app ->
+            val directory = app.optionalText("backendMigrationDirectory")
+                ?: badRequest("应用未配置后端 Flyway 迁移目录")
+            withContext(Dispatchers.IO) {
+                FrontendMenuMigrationWorkspace(Path.of(directory)).materialize(
+                    FrontendMenuMigrationCompiler.compile(models),
+                )
+            }
+        }
+        return FrontendGenerationResult(result.createdFiles, result.skippedDirectories, menuMigration)
     }
 }
 

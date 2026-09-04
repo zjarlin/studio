@@ -11,30 +11,32 @@ data class FrontendMaterializationResult(
 )
 
 class FrontendSourceWorkspace(sourceDirectory: Path) {
-    private val sourceDirectory = sourceDirectory.toAbsolutePath().normalize()
+    private val generatedDirectory = sourceDirectory.toAbsolutePath().normalize().resolve("generated")
 
     fun materialize(compilations: List<FrontendCompilation>): FrontendMaterializationResult {
-        Files.createDirectories(sourceDirectory)
+        Files.createDirectories(generatedDirectory)
         val createdFiles = mutableListOf<String>()
         val skippedDirectories = mutableListOf<String>()
         compilations.sortedBy(FrontendCompilation::directoryName).forEach { compilation ->
-            val target = sourceDirectory.resolve(compilation.directoryName).normalize()
-            require(target.parent == sourceDirectory) {
-                "生成目录超出前端源码根目录: ${compilation.directoryName}"
+            val target = generatedDirectory.resolve(compilation.directoryName).normalize()
+            require(target.parent == generatedDirectory) {
+                "生成目录超出前端生成目录: ${compilation.directoryName}"
             }
             if (Files.exists(target)) {
-                skippedDirectories += compilation.directoryName
+                skippedDirectories += "generated/${compilation.directoryName}"
                 return@forEach
             }
-            val temporary = Files.createTempDirectory(sourceDirectory, ".${compilation.directoryName}-")
+            val temporary = Files.createTempDirectory(generatedDirectory, ".${compilation.directoryName}-")
             try {
                 compilation.files.sortedBy(FrontendGeneratedFile::fileName).forEach { file ->
                     Files.writeString(temporary.resolve(file.fileName), file.content, StandardCharsets.UTF_8)
                 }
                 Files.move(temporary, target)
-                createdFiles += compilation.files.map { file -> "${compilation.directoryName}/${file.fileName}" }.sorted()
+                createdFiles += compilation.files
+                    .map { file -> "generated/${compilation.directoryName}/${file.fileName}" }
+                    .sorted()
             } catch (_: FileAlreadyExistsException) {
-                skippedDirectories += compilation.directoryName
+                skippedDirectories += "generated/${compilation.directoryName}"
             } finally {
                 temporary.toFile().deleteRecursively()
             }

@@ -13,6 +13,7 @@ export function applicationViewToCommand(application: Application): StudioApplic
     configuration: application.configuration,
     pipeline: application.pipeline,
     frontendSourceDirectory: application.frontendSourceDirectory,
+    backendMigrationDirectory: application.backendMigrationDirectory,
     status: application.status,
   }
 }
@@ -30,6 +31,7 @@ export function createApplicationDraft(): StudioApplicationCommand {
       frontend: null,
     },
     frontendSourceDirectory: null,
+    backendMigrationDirectory: null,
     status: 1,
   }
 }

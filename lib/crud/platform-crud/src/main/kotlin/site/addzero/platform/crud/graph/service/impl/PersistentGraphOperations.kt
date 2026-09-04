@@ -14,6 +14,7 @@ import site.addzero.platform.crud.graph.assist.createsCycle
 import site.addzero.platform.crud.graph.model.Graph
 import site.addzero.platform.crud.graph.model.GraphQuery
 import site.addzero.platform.crud.graph.service.GraphOperations
+import site.addzero.platform.crud.tree.model.CrudTreeChangeParentCommand
 import site.addzero.platform.crud.tree.model.CrudTreeMoveCommand
 import site.addzero.platform.persistence.Transaction
 import site.addzero.platform.persistence.model.BaseNode
@@ -45,29 +46,49 @@ class PersistentGraphOperations<N : BaseNode>(
 
     override suspend fun move(command: CrudTreeMoveCommand): Boolean = transaction {
         validateMoveCommand(command)
-        val namespace = requireMoveNamespace(command)
-        val nodes = queryNodes(namespace)
+        changeParentInternal(command.sourceId, command.targetId)
+        true
+    }
+
+    override suspend fun changeParent(command: CrudTreeChangeParentCommand): Boolean = transaction {
+        changeParentInternal(command.nodeId, command.parentId)
+        true
+    }
+
+    private fun changeParentInternal(sourceId: Long, parentId: Long?) {
+        val nodes = queryNodes(null)
+        val source = nodes.firstOrNull { node -> node.id == sourceId }
+            ?: throw ValidationException("源节点不存在：$sourceId")
+        val target = parentId?.let { id ->
+            nodes.firstOrNull { node -> node.id == id }
+                ?: throw ValidationException("目标节点不存在：$id")
+        }
+        if (target != null && source.namespace != target.namespace) {
+            throw ValidationException("图节点必须属于同一命名空间")
+        }
         val nodeIds = nodes.mapTo(linkedSetOf(), BaseNode::id)
         val availableRelations = queryRelations(
             nodeIds,
-            GraphQuery(namespace = namespace, relation = TREE_RELATION),
+            GraphQuery(namespace = source.namespace, relation = TREE_RELATION),
         )
         val graphVersion = availableRelations.maxOfOrNull(BaseNodeRelation::graphVersion)
             ?: DEFAULT_GRAPH_VERSION
         val relations = availableRelations.filter { relation -> relation.graphVersion == graphVersion }
-        if (relations.createsCycle(command.sourceId, command.targetId)) {
+        if (target != null && relations.createsCycle(sourceId, target.id)) {
             throw ValidationException("不能把节点移动到自己的子节点下")
         }
-        deleteIncomingRelations(command.sourceId, graphVersion)
+        deleteIncomingRelations(sourceId, graphVersion)
+        if (target == null) {
+            return
+        }
         val relation = BaseNodeRelation {
             graphId = null
             this.graphVersion = graphVersion
-            fromNodeId = command.targetId
-            toNodeId = command.sourceId
+            fromNodeId = target.id
+            toNodeId = sourceId
             this.relation = TREE_RELATION
         }
         sqlClient.save(relation, SaveMode.INSERT_ONLY)
-        true
     }
 
     private fun validateMoveCommand(command: CrudTreeMoveCommand) {
@@ -77,21 +98,6 @@ class PersistentGraphOperations<N : BaseNode>(
         if (command.sourceId == command.targetId) {
             throw ValidationException("不能把节点移动到自身")
         }
-    }
-
-    private fun requireMoveNamespace(command: CrudTreeMoveCommand): String? {
-        val nodes = sqlClient.createQuery(entityClass) {
-            where(table.get<Long>("id") valueIn setOf(command.sourceId, command.targetId))
-            select(table)
-        }.execute().associateBy(BaseNode::id)
-        val source = nodes[command.sourceId]
-            ?: throw ValidationException("源节点不存在：${command.sourceId}")
-        val target = nodes[command.targetId]
-            ?: throw ValidationException("目标节点不存在：${command.targetId}")
-        if (source.namespace != target.namespace) {
-            throw ValidationException("图节点必须属于同一命名空间")
-        }
-        return source.namespace
     }
 
     private fun queryNodes(namespace: String?): List<N> = sqlClient.createQuery(entityClass) {

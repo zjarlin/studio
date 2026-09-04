@@ -3,6 +3,7 @@ package site.addzero.frontend.compiler
 import site.addzero.platform.lowcode.generator.LowcodeFieldMeta
 import site.addzero.platform.lowcode.generator.LowcodeQueryOperator
 import site.addzero.platform.lowcode.generator.LowcodeQueryValueType
+import site.addzero.platform.lowcode.generator.LsiLowcodeTree
 
 internal fun FrontendQueryField.renderQueryControl(): String {
     val field = field
@@ -56,10 +57,13 @@ internal fun LowcodeFieldMeta.renderColumn(): String = when {
     else -> "<el-table-column label=\"${label.escapeHtml()}\" prop=\"$fieldCode\" min-width=\"120\" show-overflow-tooltip />".prependIndent("      ")
 }
 
-internal fun LowcodeFieldMeta.renderFormControl(): String {
+internal fun LowcodeFieldMeta.renderFormControl(tree: LsiLowcodeTree? = null): String {
     val label = label.escapeHtml()
     val controlName = formControl.lowercase()
+    val valuePath = if (tree != null && fieldCode == tree.parentIdProperty) "parentId" else "formData.$fieldCode"
     val control = when {
+        tree != null && fieldCode == tree.parentIdProperty ->
+            "<el-tree-select v-model=\"$valuePath\" v-loading=\"parentTreeLoading\" :data=\"parentTreeRows\" :props=\"parentTreeProps\" :filter-node-method=\"filterParentTreeNode\" filterable clearable check-strictly node-key=\"id\" placeholder=\"请选择$label\" />"
         dictCode != null -> {
             val dictionaryFunction = dictionaryFunction()
             """
