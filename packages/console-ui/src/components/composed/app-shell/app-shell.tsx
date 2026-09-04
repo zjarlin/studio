@@ -1,13 +1,15 @@
 import { Link, Outlet, useLocation } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 
 import { resolveCatalogRoute } from '../../../catalog/catalog'
 import type { CatalogEntry, CatalogIndex } from '../../../catalog/types'
 
 import { CatalogIcon } from '../catalog-icon/catalog-icon'
 
-export function AppShell({ basePath = '/console', catalog }: Readonly<{
+export function AppShell({ basePath = '/console', catalog, settings }: Readonly<{
   basePath?: string
   catalog: CatalogIndex
+  settings?: ReactNode
 }>) {
   const applicationBasePath = normalizeBasePath(basePath)
   const pathname = useLocation({ select: (location) => location.pathname })
@@ -18,9 +20,9 @@ export function AppShell({ basePath = '/console', catalog }: Readonly<{
   return (
     <div className="admin-shell">
       <header className="topbar">
-        <a aria-label="Console" className="brand" href="/console/">
-          <span className="brand-mark">C</span>
-          <strong>Console</strong>
+        <a aria-label="控制台" className="brand" href="/console/">
+          <span className="brand-mark">控</span>
+          <strong>控制台</strong>
         </a>
         <nav aria-label="场景" className="scene-nav">
           {catalog.scenes.map((scene) => (
@@ -46,6 +48,7 @@ export function AppShell({ basePath = '/console', catalog }: Readonly<{
             />
           ))}
         </nav>
+        {settings}
       </aside>
       <main className="page"><Outlet /></main>
     </div>

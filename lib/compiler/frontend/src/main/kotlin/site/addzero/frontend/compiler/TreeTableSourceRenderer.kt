@@ -208,8 +208,3 @@ private fun FrontendTreeTable.renderMovableNodeExpression(node: String): String 
     }
     return "  return $expression"
 }
-
-private fun String.escapeHtml(): String = replace("&", "&amp;")
-    .replace("\"", "&quot;")
-    .replace("<", "&lt;")
-    .replace(">", "&gt;")

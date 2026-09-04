@@ -3,10 +3,10 @@ package site.addzero.platform.lowcode
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.route
 import org.koin.mp.KoinPlatform
-import site.addzero.platform.crud.CrudExcelOperations
-import site.addzero.platform.crud.CrudRouteOperation
-import site.addzero.platform.crud.CrudRouteSpec
-import site.addzero.platform.crud.installCrudOperations
+import site.addzero.platform.crud.excel.service.CrudExcelOperations
+import site.addzero.platform.crud.routing.enums.CrudRouteOperation
+import site.addzero.platform.crud.routing.model.CrudRouteSpec
+import site.addzero.platform.crud.routing.controller.installCrudOperations
 import site.addzero.platform.inject.getGenericBean
 import site.addzero.platform.inject.requireGenericTypeArguments
 import site.addzero.platform.web.Controller

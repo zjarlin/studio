@@ -32,7 +32,7 @@ class ApplicationSchemaMigrator(
         val desired = DdlCompiler.compile(
             metadata.models.filter { model -> model.contributorId == contributorId },
         )
-        val actual = readActualSchema(hikari)
+        val actual = readActualSchema(hikari, desired.tables.map { table -> table.name })
         val operations = SchemaDiffPlanner.plan(
             desired,
             actual,
@@ -52,16 +52,23 @@ class ApplicationSchemaMigrator(
         }
     }
 
-    private fun readActualSchema(dataSource: HikariDataSource): AutoDdlSchema {
+    private fun readActualSchema(
+        dataSource: HikariDataSource,
+        tableNames: List<String>,
+    ): AutoDdlSchema {
+        if (tableNames.isEmpty()) {
+            return AutoDdlSchema(emptyList())
+        }
         val reader = DatabaseMetadataReader(
             url = dataSource.jdbcUrl,
             username = dataSource.username,
             password = dataSource.password,
         )
-        val tables = reader.getTableMetaData(schema = targetSchema)
-        val foreignKeys = reader.getForeignKeysMetadata(schema = targetSchema)
-        val indexes = reader.getIndexMetadata(schema = targetSchema)
-        return JdbcAutoDdlSchemaAdapter.from(tables, foreignKeys, indexes)
+        val tables = reader.getTableMetaData(
+            schema = targetSchema,
+            includeRules = tableNames,
+        )
+        return JdbcAutoDdlSchemaAdapter.from(tables)
     }
 
     private fun execute(statements: List<String>) {

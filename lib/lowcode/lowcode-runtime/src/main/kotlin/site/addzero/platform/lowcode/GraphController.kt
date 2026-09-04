@@ -8,13 +8,13 @@ import io.ktor.server.routing.put
 import io.ktor.server.util.getValue
 import org.koin.mp.KoinPlatform
 import site.addzero.platform.core.ValidationException
-import site.addzero.platform.crud.CrudRouteOperation
-import site.addzero.platform.crud.GraphOperations
-import site.addzero.platform.crud.GraphQuery
-import site.addzero.platform.crud.JimmerGraphOperations
-import site.addzero.platform.crud.filterTree
-import site.addzero.platform.crud.receiveCrudTreeMoveCommand
-import site.addzero.platform.crud.toTree
+import site.addzero.platform.crud.routing.enums.CrudRouteOperation
+import site.addzero.platform.crud.graph.service.GraphOperations
+import site.addzero.platform.crud.graph.model.GraphQuery
+import site.addzero.platform.crud.graph.service.impl.PersistentGraphOperations
+import site.addzero.platform.crud.graph.assist.filterTree
+import site.addzero.platform.crud.routing.assist.receiveCrudTreeMoveCommand
+import site.addzero.platform.crud.graph.assist.toTree
 import site.addzero.platform.persistence.model.BaseNode
 import site.addzero.platform.web.allowAnonymous
 
@@ -23,7 +23,7 @@ interface GraphController<E : BaseNode> : CrudController<E> {
     val graphOperations: GraphOperations<E>
         get() {
             val runtime = KoinPlatform.getKoin().get<LowcodeRouteRuntimeProvider>().runtime
-            return JimmerGraphOperations(service.entityClass, runtime.sqlClient, runtime.transaction)
+            return PersistentGraphOperations(service.entityClass, runtime.sqlClient, runtime.transaction)
         }
 
     override val enabledCrudOperations: Set<CrudRouteOperation>

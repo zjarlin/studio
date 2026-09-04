@@ -325,10 +325,6 @@ private fun JsonNode.toApplicationPipeline(mapper: ObjectMapper): LsiDeploymentP
             if (value !is ObjectNode) badRequest("pipeline.frontend 必须是 JSON 对象")
             LsiFrontendPipeline(
                 repository = value.requiredObject("repository").toRepositoryContext(),
-                installCommand = value.optionalText("installCommand") ?: "pnpm install --frozen-lockfile",
-                testCommand = value.optionalText("testCommand"),
-                buildCommand = value.optionalText("buildCommand") ?: "pnpm build",
-                artifactDirectory = value.optionalText("artifactDirectory") ?: "dist",
             )
         }
     return LsiDeploymentPipeline(backend = backend, frontend = frontend)

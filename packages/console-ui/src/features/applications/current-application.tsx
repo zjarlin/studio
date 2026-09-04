@@ -39,6 +39,7 @@ export function CurrentApplication({ config, error, onEdit, onSave, pending, sav
   saved: boolean
 }>) {
   const application = config.hostApplication
+  const applicationId = config.applicationId ?? config.contributorId
   const defaultEnvironment = application?.environments.find((environment) => environment.active)?.id
     ?? application?.environments[0]?.id
     ?? ''
@@ -47,7 +48,19 @@ export function CurrentApplication({ config, error, onEdit, onSave, pending, sav
     application?.environments.map((environment) => [environment.id, configurationValues(environment)]) ?? [],
   ))
   if (!application) {
-    return <div className="empty-state">当前宿主未提供应用配置</div>
+    return (
+      <section aria-label="当前应用配置" className="metadata-form application-form">
+        <div className="inspector-heading">
+          <div className="eyebrow">当前应用</div>
+          <h2>{applicationId}</h2>
+          <p>应用身份来自 CLI 初始化；当前 Library 开发宿主不提供运行配置编辑。</p>
+        </div>
+        <Field>
+          <FieldLabel htmlFor="current-application-code">应用代码</FieldLabel>
+          <Input id="current-application-code" readOnly value={applicationId} />
+        </Field>
+      </section>
+    )
   }
 
   function updateValue(environment: string, path: string, value: string) {
@@ -74,7 +87,7 @@ export function CurrentApplication({ config, error, onEdit, onSave, pending, sav
         <div className="metadata-form-grid">
           <Field>
             <FieldLabel htmlFor="current-application-code">应用代码</FieldLabel>
-            <Input id="current-application-code" readOnly value={config.contributorId} />
+            <Input id="current-application-code" readOnly value={applicationId} />
           </Field>
           <Field>
             <FieldLabel htmlFor="current-application-identity">身份模式</FieldLabel>

@@ -7,9 +7,7 @@ object DeploymentPipelineCompiler {
         pipeline.frontend?.let { frontend ->
             validateRepository(frontend.repository, "前端仓库", this)
             if (frontend.installCommand.isBlank()) add("前端依赖安装命令不能为空")
-            if (frontend.testCommand != null && frontend.testCommand.isBlank()) {
-                add("前端测试命令不能为空")
-            }
+            if (frontend.testCommand.isBlank()) add("前端测试命令不能为空")
             if (frontend.buildCommand.isBlank()) add("前端构建命令不能为空")
             validateRelativePath(frontend.artifactDirectory, "前端制品目录", this)
         }

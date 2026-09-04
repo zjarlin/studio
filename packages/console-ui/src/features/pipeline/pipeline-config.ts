@@ -1,24 +1,16 @@
 import type { StudioApplicationCommand, StudioApplicationView, StudioFrontendPipelineCommand } from '@generated/openapi/models'
 
 export interface FrontendPipelineDraft {
-  enabled: boolean
   repositoryUrl: string
 }
 
 export function createFrontendPipelineDraft(application?: StudioApplicationView | null): FrontendPipelineDraft {
-  const saved = readFrontendPipeline(application)
   return {
-    enabled: Boolean(saved),
-    repositoryUrl: saved?.repository?.url ?? '',
+    repositoryUrl: application?.pipeline.frontend?.repository?.url ?? '',
   }
 }
 
-export function readFrontendPipeline(application?: StudioApplicationView | null): NonNullable<StudioFrontendPipelineCommand> | undefined {
-  return application?.pipeline.frontend ?? undefined
-}
-
-export function normalizeFrontendPipeline(draft: FrontendPipelineDraft): StudioFrontendPipelineCommand {
-  if (!draft.enabled) return null
+export function normalizeFrontendPipeline(draft: FrontendPipelineDraft): NonNullable<StudioFrontendPipelineCommand> {
   return {
     repository: {
       url: draft.repositoryUrl.trim(),
@@ -26,14 +18,13 @@ export function normalizeFrontendPipeline(draft: FrontendPipelineDraft): StudioF
   }
 }
 
-export function validateFrontendPipeline(config: StudioFrontendPipelineCommand): string[] {
-  if (!config) return []
+export function validateFrontendPipeline(config: NonNullable<StudioFrontendPipelineCommand>): string[] {
   return config.repository?.url ? [] : ['前端仓库地址不能为空']
 }
 
 export function toPipelineApplicationCommand(
   application: NonNullable<StudioApplicationView>,
-  frontendPipeline: StudioFrontendPipelineCommand,
+  frontendPipeline: NonNullable<StudioFrontendPipelineCommand>,
 ): StudioApplicationCommand {
   return {
     id: application.id,

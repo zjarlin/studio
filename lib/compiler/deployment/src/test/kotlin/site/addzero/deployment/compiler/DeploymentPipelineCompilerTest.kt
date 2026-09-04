@@ -169,6 +169,28 @@ class DeploymentPipelineCompilerTest {
     }
 
     @Test
+    fun `前端最小配置使用编译器约定`() {
+        val definition = deploymentDefinition().copy(
+            pipeline = LsiDeploymentPipeline(
+                frontend = LsiFrontendPipeline(
+                    repository = LsiRepositoryContext(url = "https://git.example.test/frontend.git"),
+                ),
+            ),
+        )
+
+        val settings = DeploymentPipelineCompiler.compile(definition)
+            .single { file -> file.filePath == "settings.kts" }
+            .content
+
+        assertTrue(settings.contains("param(\"branch\", \"refs/heads/main\")"))
+        assertTrue(settings.contains("param(\"script.content\", \"pnpm install --frozen-lockfile\")"))
+        assertTrue(settings.contains("param(\"script.content\", \"pnpm test\")"))
+        assertTrue(settings.contains("param(\"script.content\", \"pnpm build\")"))
+        assertTrue(settings.contains("artifactRules = \"dist/**/* => frontend\""))
+        assertTrue(settings.contains("name = \"测试前端\""))
+    }
+
+    @Test
     fun `拒绝越过仓库的流水线上下文目录`() {
         val definition = deploymentDefinition().copy(
             pipeline = LsiDeploymentPipeline(

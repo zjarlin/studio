@@ -1,5 +1,5 @@
 packages:
-  - console
-  - lib/report/impl-report/ui
+  - apps/console
+  - lib/full-stack-report/ui
   - packages/*
   - ui

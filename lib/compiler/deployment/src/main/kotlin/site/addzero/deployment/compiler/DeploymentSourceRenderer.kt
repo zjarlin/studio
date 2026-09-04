@@ -30,7 +30,7 @@ internal fun LsiDeploymentDefinition.renderFrontend(frontend: LsiFrontendPipelin
         name = "安装前端依赖",
         contextPath = contextPath,
     )
-    val testStep = frontend.testCommand?.takeIf(String::isNotBlank)?.renderFrontendStep(
+    val testStep = frontend.testCommand.renderFrontendStep(
         name = "测试前端",
         contextPath = contextPath,
     )
@@ -67,7 +67,7 @@ internal fun LsiDeploymentDefinition.renderFrontend(frontend: LsiFrontendPipelin
 
             steps {
                 $installStep
-                ${testStep.orEmpty()}
+                $testStep
                 $buildStep
             }
 

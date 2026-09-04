@@ -6,6 +6,7 @@ import site.addzero.frontend.compiler.FrontendSourceCompiler
 import site.addzero.frontend.compiler.FrontendSourceWorkspace
 import site.addzero.studio.contract.FrontendGenerationCommand
 import site.addzero.studio.contract.FrontendGenerationResult
+import tools.jackson.databind.JsonNode
 import java.nio.file.Path
 
 internal class FrontendGenerationService(
@@ -15,34 +16,46 @@ internal class FrontendGenerationService(
         if (command.modelCodes.isEmpty()) {
             badRequest("请至少选择一个模型")
         }
-        val application = store.read { applicationDetail(command.applicationId) }
-        val sourceDirectory = application.optionalText("frontendSourceDirectory")
-            ?: badRequest("请先配置前端源码目录")
-        val libraryIds = application.arrayOrEmpty("libraryIds", store.mapper).longItemsForGeneration()
+        val application = command.applicationId?.let { id -> store.read { applicationDetail(id) } }
+        val sourceDirectory = resolveSourceDirectory(command, application)
+        val libraryIds = application
+            ?.arrayOrEmpty("libraryIds", store.mapper)
+            ?.longItemsForGeneration()
         val compilations = store.compile { metadata ->
-            val allowedFeatureIds = metadata.features
-                .filter { feature -> feature.libraryId in libraryIds }
-                .mapTo(hashSetOf()) { feature -> feature.featureId }
+            val allowedFeatureIds = libraryIds?.let { selectedLibraryIds ->
+                metadata.features
+                    .filter { feature -> feature.libraryId in selectedLibraryIds }
+                    .mapTo(hashSetOf()) { feature -> feature.featureId }
+            }
             val modelsByCode = metadata.models.associateBy { model -> model.modelCode }
             command.modelCodes.distinct().map { modelCode ->
                 val model = modelsByCode[modelCode] ?: badRequest("模型不存在或已停用: $modelCode")
                 if (model.routeConfig == null || model.status != 1) {
                     badRequest("模型未启用 CRUD 生成: ${model.modelCode}")
                 }
-                if (metadata.features.none { feature ->
+                if (allowedFeatureIds != null && metadata.features.none { feature ->
                         feature.featureId in allowedFeatureIds && model.modelCode in feature.modelCodes
-                    }
-                ) {
+                    }) {
                     badRequest("模型不属于当前应用选择的 Library: ${model.modelCode}")
                 }
                 FrontendSourceCompiler.compile(model, modelsByCode)
             }
         }
         val result = withContext(Dispatchers.IO) {
-            FrontendSourceWorkspace(Path.of(sourceDirectory)).materialize(compilations)
+            FrontendSourceWorkspace(sourceDirectory).materialize(compilations)
         }
         return FrontendGenerationResult(result.createdFiles, result.skippedDirectories)
     }
+}
+
+private fun resolveSourceDirectory(command: FrontendGenerationCommand, application: JsonNode?): Path {
+    val value = command.sourceDirectory?.trim()?.takeIf(String::isNotEmpty)
+        ?: application?.optionalText("frontendSourceDirectory")
+        ?: badRequest("请填写前端源码目录")
+    val path = runCatching { Path.of(value) }
+        .getOrElse { badRequest("前端源码目录无效") }
+    if (!path.isAbsolute) badRequest("前端源码目录必须是绝对路径")
+    return path
 }
 
 private fun tools.jackson.databind.node.ArrayNode.longItemsForGeneration(): List<Long> = buildList {

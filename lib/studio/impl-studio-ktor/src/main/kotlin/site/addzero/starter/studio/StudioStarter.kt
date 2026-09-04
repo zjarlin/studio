@@ -46,6 +46,7 @@ class StudioStarter(
         )
         val studioConfig = StudioConfig(
             contributorId = contributor.id,
+            applicationId = contributor.id,
             displayName = config.displayName,
             apiBaseUrl = config.apiBaseUrl,
             openApiPath = config.openApiPath,

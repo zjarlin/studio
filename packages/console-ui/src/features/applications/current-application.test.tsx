@@ -11,6 +11,30 @@ vi.mock('@/components/composed/catalog-action/catalog-action', () => ({
 }))
 
 describe('current application configuration', () => {
+  it('shows the CLI application identity in a Library development host', () => {
+    render(<CurrentApplication
+      config={{
+        contributorId: 'system-audit-model',
+        applicationId: 'iot-app',
+        displayName: 'system-audit-model',
+        apiBaseUrl: '/',
+        openApiPath: '/v3/api-docs',
+        editableContributorId: 'system-audit-model',
+        capabilities: ['metadata'],
+        hostApplication: null,
+      }}
+      error={null}
+      onEdit={() => undefined}
+      onSave={() => undefined}
+      pending={false}
+      saved={false}
+    />)
+
+    expect(screen.getByRole('heading', { name: 'iot-app' })).toBeInTheDocument()
+    expect(screen.getByDisplayValue('iot-app')).toBeInTheDocument()
+    expect(screen.getByText(/应用身份来自 CLI 初始化/)).toBeInTheDocument()
+  })
+
   it('edits only the selected environment without rendering secrets', () => {
     const onSave = vi.fn()
     render(<CurrentApplication

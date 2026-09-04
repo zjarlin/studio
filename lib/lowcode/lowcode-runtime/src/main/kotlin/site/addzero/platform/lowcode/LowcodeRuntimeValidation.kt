@@ -3,7 +3,7 @@ package site.addzero.platform.lowcode
 import org.babyfish.jimmer.runtime.ImmutableSpi
 import org.koin.core.annotation.Single
 import site.addzero.platform.core.ValidationException
-import site.addzero.platform.crud.CrudMutationHook
+import site.addzero.platform.crud.entity.service.CrudMutationSpi
 import site.addzero.platform.lowcode.generator.LsiLowcodeDtoSchema
 import site.addzero.validation.compiler.LsiValidationPredicate
 import site.addzero.validation.compiler.LsiValidationRule
@@ -202,11 +202,11 @@ private fun Any.hasDefaultValue(propertyName: String, phase: LowcodeValidationPh
 }
 
 /** 在业务 Hook 规范化数据后执行元数据校验。 */
-internal class MetadataValidatedCrudMutationHook<E : Any>(
+internal class MetadataValidatedCrudMutationImpl<E : Any>(
     override val entityClass: KClass<E>,
-    private val delegate: CrudMutationHook<E>?,
+    private val delegate: CrudMutationSpi<E>?,
     private val validate: (LowcodeValidationPhase, E) -> Unit,
-) : CrudMutationHook<E> {
+) : CrudMutationSpi<E> {
     override fun prepareCreate(entity: E): E =
         (delegate?.prepareCreate(entity) ?: entity)
             .also { prepared -> validate(LowcodeValidationPhase.CREATE, prepared) }

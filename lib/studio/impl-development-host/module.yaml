@@ -7,7 +7,7 @@ apply:
 
 dependencies:
   - //studio/lib/metadata/impl-metadata-service
-  - //studio/lib/report/impl-report
+  - //studio/lib/full-stack-report
   - //studio/lib/studio/server
   - $libs.hikari
   - $libs.ktor.serialization.jackson3

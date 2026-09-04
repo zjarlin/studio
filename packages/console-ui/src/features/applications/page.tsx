@@ -38,16 +38,19 @@ export default function ApplicationsPage({ route }: ConsolePageProps) {
   const [selectedId, setSelectedId] = useState(CURRENT_APPLICATION_ID)
   const [creating, setCreating] = useState(false)
   const hostApplication = currentApplication.data?.hostApplication
+  const currentApplicationId = currentApplication.data?.applicationId ?? (hostApplication
+    ? currentApplication.data?.contributorId
+    : undefined)
   const selected = creating
     ? undefined
-    : applications.data?.find((item) => String(item.id) === selectedId) ?? (hostApplication ? undefined : applications.data?.[0])
-  const showingCurrentApplication = !creating && Boolean(hostApplication) && selectedId === CURRENT_APPLICATION_ID
+    : applications.data?.find((item) => String(item.id) === selectedId) ?? (currentApplicationId ? undefined : applications.data?.[0])
+  const showingCurrentApplication = !creating && Boolean(currentApplicationId) && selectedId === CURRENT_APPLICATION_ID
   const rows: ApplicationRow[] = [
-    ...(hostApplication ? [{
+    ...(currentApplicationId ? [{
       id: CURRENT_APPLICATION_ID,
-      name: currentApplication.data?.displayName ?? '',
-      applicationCode: currentApplication.data?.contributorId ?? '',
-      identityMode: hostApplication.identityMode,
+      name: hostApplication ? currentApplication.data?.displayName ?? currentApplicationId : currentApplicationId,
+      applicationCode: currentApplicationId,
+      identityMode: hostApplication?.identityMode ?? '由应用定义',
     }] : []),
     ...(applications.data ?? []).map((application) => ({
       id: String(application.id),

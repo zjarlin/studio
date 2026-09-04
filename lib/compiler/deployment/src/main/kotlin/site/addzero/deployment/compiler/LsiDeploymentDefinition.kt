@@ -29,7 +29,7 @@ data class LsiRepositoryContext(
 data class LsiFrontendPipeline(
     val repository: LsiRepositoryContext = LsiRepositoryContext(),
     val installCommand: String = "pnpm install --frozen-lockfile",
-    val testCommand: String? = null,
+    val testCommand: String = "pnpm test",
     val buildCommand: String = "pnpm build",
     val artifactDirectory: String = "dist",
 )

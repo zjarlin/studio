@@ -4982,6 +4982,12 @@
           "contributorId": {
             "type": "string"
           },
+          "applicationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "displayName": {
             "type": "string"
           },
@@ -9879,21 +9885,6 @@
         "properties": {
           "repository": {
             "$ref": "#/components/schemas/StudioRepositoryContext"
-          },
-          "installCommand": {
-            "type": "string"
-          },
-          "testCommand": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "buildCommand": {
-            "type": "string"
-          },
-          "artifactDirectory": {
-            "type": "string"
           }
         }
       },
@@ -10097,12 +10088,20 @@
         "type": "object",
         "title": "FrontendGenerationCommand",
         "required": [
-          "applicationId",
           "modelCodes"
         ],
         "properties": {
           "applicationId": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sourceDirectory": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "modelCodes": {
             "type": "array",

@@ -22,7 +22,7 @@ import site.addzero.biz.system.user.generated.entity.depts
 import site.addzero.biz.system.user.generated.entity.roles
 import site.addzero.platform.core.BusinessException
 import site.addzero.platform.core.CallContextProvider
-import site.addzero.platform.crud.CrudMutationHook
+import site.addzero.platform.crud.entity.service.CrudMutationSpi
 import site.addzero.platform.lowcode.createResponseFetcher
 import site.addzero.platform.persistence.Transaction
 import java.time.Clock
@@ -154,10 +154,10 @@ class NoticePublishingServiceImpl(
  * 在低代码保存范围关联后补齐租户字段。
  */
 @Single
-class NoticeScopeMutationHook(
+class NoticeScopeMutationImpl(
     private val connectionManager: TxConnectionManager,
     private val callContextProvider: CallContextProvider,
-) : CrudMutationHook<Notice> {
+) : CrudMutationSpi<Notice> {
     override val entityClass: KClass<Notice> = Notice::class
 
     override fun afterCreate(entity: Notice) {

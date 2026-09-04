@@ -63,13 +63,23 @@ object FrontendSourceCompiler {
             .distinctBy(FrontendQueryField::parameterName)
         val hasForm = "CREATE" in route.enabledOperations ||
             ("UPDATE" in route.enabledOperations && "GET" in route.enabledOperations)
+        val hasDetail = "GET" in route.enabledOperations
         val treeTable = route.treeTable?.let { config -> resolveTreeTable(model, config, modelsByCode) }
         val files = buildList {
             add(FrontendGeneratedFile("README.md", renderReadme(model)))
             add(
                 FrontendGeneratedFile(
                     "index.vue",
-                    renderPage(model, fields, queryFields, route.path, route.enabledOperations, hasForm, treeTable),
+                    renderPage(
+                        model,
+                        fields,
+                        queryFields,
+                        route.path,
+                        route.enabledOperations,
+                        hasForm,
+                        hasDetail,
+                        treeTable,
+                    ),
                 ),
             )
             if (hasForm) {
@@ -77,6 +87,14 @@ object FrontendSourceCompiler {
                     FrontendGeneratedFile(
                         "${model.className}Form.vue",
                         renderForm(model, formFields, route.path, route.enabledOperations),
+                    ),
+                )
+            }
+            if (hasDetail) {
+                add(
+                    FrontendGeneratedFile(
+                        "${model.className}Detail.vue",
+                        renderDetail(model, fields, route.path),
                     ),
                 )
             }

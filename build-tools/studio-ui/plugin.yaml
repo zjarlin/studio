@@ -1,11 +1,11 @@
 tasks:
   buildStudioUi:
     action: !site.addzero.toolchain.lowcode.buildLowcodeStudio
-      consolePackageJson: ${module.rootDir}/../../../console/package.json
+      consolePackageJson: ${module.rootDir}/../../../apps/console/package.json
       lockFile: ${module.rootDir}/../../../pnpm-lock.yaml
-      consoleTsConfig: ${module.rootDir}/../../../console/tsconfig.json
-      consoleViteConfig: ${module.rootDir}/../../../console/vite.config.ts
-      consoleSourceDirectory: ${module.rootDir}/../../../console/src
+      consoleTsConfig: ${module.rootDir}/../../../apps/console/tsconfig.json
+      consoleViteConfig: ${module.rootDir}/../../../apps/console/vite.config.ts
+      consoleSourceDirectory: ${module.rootDir}/../../../apps/console/src
       consoleUiSourceDirectory: ${module.rootDir}/../../../packages/console-ui/src
       generatedResourcesDirectory: ${taskOutputDir}
 

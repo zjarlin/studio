@@ -4,7 +4,7 @@
     "path": "/console/studio/library",
     "parentKey": null,
     "kind": "SCENE",
-    "name": "Studio",
+    "name": "开发中心",
     "description": "元数据与服务工作台",
     "icon": "blocks",
     "order": 10,

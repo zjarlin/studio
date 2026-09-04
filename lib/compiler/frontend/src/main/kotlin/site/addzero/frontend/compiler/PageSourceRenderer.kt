@@ -10,6 +10,7 @@ internal fun renderPage(
     routePath: String,
     operations: Set<String>,
     hasForm: Boolean,
+    hasDetail: Boolean,
     treeTable: FrontendTreeTable?,
 ): String {
     val visibleQueryFields = queryFields.filterNot { query -> query.parameterName in treeTable?.queryParameters.orEmpty() }
@@ -36,6 +37,7 @@ internal fun renderPage(
         ""
     }
     val formImport = if (hasForm) "import ${model.className}Form from './${model.className}Form.vue'\n" else ""
+    val detailImport = if (hasDetail) "import ${model.className}Detail from './${model.className}Detail.vue'\n" else ""
     val treeImport = treeTable
         ?.takeUnless { tree -> tree.sourceModel.className == model.className && tree.sourceRoute.path == routePath }
         ?.let { tree -> "import * as ${tree.apiName} from '@/api${tree.sourceRoute.path.escapeTypescript()}'\n" }
@@ -64,6 +66,9 @@ internal fun renderPage(
         ""
     }
     val rowActions = buildList {
+        if (hasDetail) {
+            add("<el-button link type=\"primary\" @click=\"openDetail(scope.row.id)\">查看</el-button>")
+        }
         if ("UPDATE" in operations && "GET" in operations) {
             add("<el-button link type=\"primary\" @click=\"openForm('update', scope.row.id)\">编辑</el-button>")
         }
@@ -87,6 +92,11 @@ internal fun renderPage(
     } else {
         ""
     }
+    val detailComponent = if (hasDetail) {
+        "<${model.className}Detail ref=\"detailRef\" />".prependIndent("  ")
+    } else {
+        ""
+    }
     val formState = if (hasForm) {
         """
         const formRef = ref()
@@ -97,9 +107,20 @@ internal fun renderPage(
     } else {
         ""
     }
+    val detailState = if (hasDetail) {
+        """
+        const detailRef = ref()
+        const openDetail = (id: number) => {
+          detailRef.value?.open(id)
+        }
+        """.trimIndent()
+    } else {
+        ""
+    }
     val singleDeleteState = if ("DELETE" in operations) {
         """
-        const handleDelete = async (id: number) => {
+        const handleDelete = async (id?: number) => {
+          if (id === undefined) return
           await message.delConfirm()
           await ${model.className}Api.delete${model.className}(id)
           message.success(t('common.delSuccess'))
@@ -128,7 +149,7 @@ internal fun renderPage(
         ""
     }
     val selectionListener = if ("DELETE_LIST" in operations) " @selection-change=\"handleSelectionChange\"" else ""
-    val imports = "${dictionaryImport}${dateImport}import * as ${model.className}Api from '@/api${routePath.escapeTypescript()}'\n$treeImport$formImport"
+    val imports = "${dictionaryImport}${dateImport}import * as ${model.className}Api from '@/api${routePath.escapeTypescript()}'\n$treeImport$formImport$detailImport"
         .trimEnd()
     val queryDefaultsSource = if (queryDefaults.isBlank()) "" else ",\n$queryDefaults"
     val pageActions = listOf(createButton, batchDeleteButton).filter(String::isNotBlank).joinToString("\n")
@@ -185,12 +206,19 @@ internal fun renderPage(
     val resetRestore = treeTable?.renderResetRestore()?.let { "$it\n" }.orEmpty()
     val mountedState = if (treeTable == null) "onMounted(getList)" else "onMounted(() => loadTree(true))"
     val styles = treeTable?.renderStyles()?.let { "\n$it" }.orEmpty()
+    val messageState = if ("DELETE" in operations || "DELETE_LIST" in operations || treeTable?.config?.draggable == true) {
+        "const message = useMessage()"
+    } else {
+        ""
+    }
+    val i18nState = if ("DELETE" in operations || "DELETE_LIST" in operations) "const { t } = useI18n()" else ""
+    val components = listOf(formComponent, detailComponent).filter(String::isNotBlank).joinToString("\n")
     return """
         |<!-- 由 Studio 首次生成，后续由业务代码维护。 -->
         |<template>
         |$pageBody
         |
-        |$formComponent
+        |$components
         |</template>
         |
         |<script setup lang="ts">
@@ -200,8 +228,8 @@ internal fun renderPage(
         |
         |defineOptions({ name: '${model.className}' })
         |
-        |const message = useMessage()
-        |const { t } = useI18n()
+        |$messageState
+        |$i18nState
         |const loading = ref(false)
         |const total = ref(0)
         |const rows = ref<${model.className}Row[]>([])
@@ -235,6 +263,8 @@ internal fun renderPage(
         |}
         |
         |$formState
+        |
+        |$detailState
         |
         |$treeState
         |

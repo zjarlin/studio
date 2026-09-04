@@ -37,14 +37,10 @@ data class StudioRepositoryContext(
     val contextPath: String = ".",
 )
 
-/** 可选前端流水线的构建与制品配置。 */
+/** 可选前端流水线的仓库配置。 */
 @Serializable
 data class StudioFrontendPipelineCommand(
     val repository: StudioRepositoryContext = StudioRepositoryContext(),
-    val installCommand: String = "pnpm install --frozen-lockfile",
-    val testCommand: String? = null,
-    val buildCommand: String = "pnpm build",
-    val artifactDirectory: String = "dist",
 )
 
 /** 应用部署流水线配置。 */
@@ -85,7 +81,8 @@ data class StudioApplicationView(
 
 @Serializable
 data class FrontendGenerationCommand(
-    val applicationId: Long,
+    val applicationId: Long? = null,
+    val sourceDirectory: String? = null,
     val modelCodes: List<String>,
 )
 

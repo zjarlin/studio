@@ -32,9 +32,13 @@ class FrontendSourceCompilerTest {
         val second = FrontendSourceCompiler.compile(model())
 
         assertEquals(first, second)
-        assertEquals(listOf("CatalogForm.vue", "README.md", "index.vue"), first.files.map { it.fileName }.sorted())
+        assertEquals(
+            listOf("CatalogDetail.vue", "CatalogForm.vue", "README.md", "index.vue"),
+            first.files.map { it.fileName }.sorted(),
+        )
         val page = first.files.single { it.fileName == "index.vue" }.content
         val form = first.files.single { it.fileName == "CatalogForm.vue" }.content
+        val detail = first.files.single { it.fileName == "CatalogDetail.vue" }.content
         assertTrue(first.files.all { file -> file.content.firstOrNull()?.isWhitespace() == false })
         assertTrue(first.files.all { file -> file.content.lineSequence().none { line -> line != line.trimEnd() } })
         assertTrue(page.contains("queryParams.title"))
@@ -43,8 +47,12 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("dateFormatter"))
         assertTrue(page.contains("import * as CatalogApi from '@/api/catalog'"))
         assertTrue(page.contains("Awaited<ReturnType<typeof CatalogApi.getCatalogPage>>['list'][number]"))
+        assertTrue(page.contains("@click=\"openDetail(scope.row.id)\">查看</el-button>"))
         assertTrue(form.contains("名称不能为空"))
         assertTrue(form.contains("Parameters<typeof CatalogApi.createCatalog>[0]"))
+        assertTrue(detail.contains("detail.value = await CatalogApi.getCatalog(id)"))
+        assertTrue(detail.contains("DICT_TYPE.CATALOG_STATUS"))
+        assertTrue(detail.contains("formatDate(new Date(detail.createdAt))"))
         assertFalse(first.files.any { it.fileName == "api.ts" })
     }
 
@@ -70,7 +78,7 @@ class FrontendSourceCompilerTest {
         val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
 
         assertEquals(
-            listOf("Catalog/CatalogForm.vue", "Catalog/README.md", "Catalog/index.vue"),
+            listOf("Catalog/CatalogDetail.vue", "Catalog/CatalogForm.vue", "Catalog/README.md", "Catalog/index.vue"),
             result.createdFiles,
         )
         assertTrue(result.skippedDirectories.isEmpty())
@@ -132,6 +140,23 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("categoryId: undefined as TreeNode['id'] | undefined"))
         assertFalse(page.contains("<template #default=\"{ node, data }\">"))
         assertFalse(page.contains("const allowTreeDrag = (node:"))
+    }
+
+    @Test
+    fun `只读分页模型生成查看弹窗且不生成无用状态`() {
+        val readOnly = model().copy(
+            routeConfig = requireNotNull(model().routeConfig).copy(
+                enabledOperations = setOf("GET", "PAGE"),
+            ),
+        )
+
+        val compilation = FrontendSourceCompiler.compile(readOnly)
+        val page = compilation.files.single { file -> file.fileName == "index.vue" }.content
+
+        assertEquals(listOf("CatalogDetail.vue", "README.md", "index.vue"), compilation.files.map { it.fileName }.sorted())
+        assertTrue(page.contains("<CatalogDetail ref=\"detailRef\" />"))
+        assertFalse(page.contains("const message = useMessage()"))
+        assertFalse(page.contains("const { t } = useI18n()"))
     }
 
     private fun model() = LowcodeModelMeta(

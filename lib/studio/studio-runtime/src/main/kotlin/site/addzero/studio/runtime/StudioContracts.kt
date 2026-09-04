@@ -116,6 +116,7 @@ interface StudioHostApplicationConfig {
 /** 单应用 Studio 宿主配置。 */
 data class StudioConfig(
     val contributorId: String,
+    val applicationId: String? = null,
     val apiBaseUrl: String,
     val displayName: String = contributorId,
     val openApiPath: String = "/v3/api-docs",
@@ -127,6 +128,9 @@ data class StudioConfig(
     init {
         require(contributorId.isNotBlank()) {
             "Studio contributorId 不能为空"
+        }
+        require(applicationId == null || applicationId.isNotBlank()) {
+            "Studio applicationId 不能为空"
         }
         require(displayName.isNotBlank()) {
             "Studio displayName 不能为空"

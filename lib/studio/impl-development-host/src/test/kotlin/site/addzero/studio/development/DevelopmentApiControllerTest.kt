@@ -88,9 +88,10 @@ class DevelopmentApiControllerTest {
 
     @Test
     fun `开发 Studio 同时公开元数据和接口工作台`() {
-        val config = developmentStudioConfig("example-app")
+        val config = developmentStudioConfig("example-library", "example-app")
 
         assertEquals("/v3/api-docs", config.openApiPath)
         assertEquals(setOf("metadata", "api"), config.capabilities)
+        assertEquals("example-app", config.applicationId)
     }
 }

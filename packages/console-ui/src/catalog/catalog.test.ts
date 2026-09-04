@@ -55,15 +55,14 @@ describe('catalog contract', () => {
     expect(catalog.scenes.map(({ routeKey }) => routeKey)).toEqual(['studio', 'agent'])
     expect(catalog.routes.map(({ routeKey }) => routeKey)).toEqual([
       'studio.library',
-      'studio.applications',
       'studio.api-docs',
+      'studio.applications',
       'studio.frontend-generation',
-      'studio.pipeline',
       'agent.chat',
-      'agent.settings',
     ])
     expect(catalog.elementsByKey.has('studio.library.create')).toBe(true)
-    expect(catalog.elementsByKey.has('agent.settings.save')).toBe(true)
+    expect(catalog.elementsByKey.has('agent.settings.save')).toBe(false)
+    expect(catalog.elementsByKey.has('studio.pipeline.save')).toBe(false)
   })
 })
 

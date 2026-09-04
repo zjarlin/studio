@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class StudioClientConfig(
     val contributorId: String,
+    val applicationId: String? = null,
     val displayName: String,
     val apiBaseUrl: String,
     val openApiPath: String,

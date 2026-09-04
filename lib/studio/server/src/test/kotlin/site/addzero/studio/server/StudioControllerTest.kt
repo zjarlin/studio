@@ -73,6 +73,7 @@ class StudioControllerTest {
         assertEquals(
             setOf(
                 "contributorId",
+                "applicationId",
                 "displayName",
                 "apiBaseUrl",
                 "openApiPath",
@@ -360,6 +361,7 @@ class StudioControllerTest {
         applicationConfig: StudioHostApplicationConfig = testApplicationConfig(),
     ): StudioConfig = StudioConfig(
         contributorId = "example-app",
+        applicationId = "example-app",
         displayName = "Example Application",
         apiBaseUrl = "/example-api",
         openApiPath = "/example-api/openapi.json",

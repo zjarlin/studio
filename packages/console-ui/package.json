@@ -9,8 +9,10 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./access-context": "./src/lib/access-context.ts",
     "./app-shell": "./src/components/composed/app-shell/app-shell.tsx",
     "./base.css": "./src/styles/base.css",
+    "./catalog": "./src/catalog/contract.ts",
     "./shell.css": "./src/styles/shell.css",
     "./styles.css": "./src/styles.css",
     "./theme.css": "./src/styles/theme.css",

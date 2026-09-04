@@ -118,7 +118,7 @@ internal fun LowcodeFieldMeta.formInitialValue(): String {
 
 private fun LowcodeFieldMeta.dictionaryFunction(): String = if (isNumber()) "getIntDictOptions" else "getStrDictOptions"
 
-private fun LowcodeFieldMeta.dictionaryConstant(): String = requireNotNull(dictCode)
+internal fun LowcodeFieldMeta.dictionaryConstant(): String = requireNotNull(dictCode)
     .replace(Regex("[^A-Za-z0-9]+"), "_")
     .uppercase()
 
@@ -130,7 +130,7 @@ internal fun dictionaryFunctions(fields: List<LowcodeFieldMeta>): Set<String> = 
 
 internal fun String.escapeTypescript(): String = replace("\\", "\\\\").replace("'", "\\'")
 
-private fun String.escapeHtml(): String = replace("&", "&amp;")
+internal fun String.escapeHtml(): String = replace("&", "&amp;")
     .replace("\"", "&quot;")
     .replace("<", "&lt;")
     .replace(">", "&gt;")

@@ -15,6 +15,9 @@ import org.junit.jupiter.api.Test
 import site.addzero.platform.core.CallContext
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.LoginPrincipal
+import site.addzero.platform.crud.entity.enums.CrudQueryOperator
+import site.addzero.platform.crud.entity.model.CrudQueryField
+import site.addzero.platform.crud.entity.service.impl.PersistentCrudOperations
 import site.addzero.platform.persistence.Transaction
 import java.lang.reflect.Proxy
 import java.sql.Connection
@@ -59,12 +62,12 @@ class AssociationIdQueryTest {
     private fun operations(
         executor: AssociationQueryRecordingExecutor,
         queryFields: List<CrudQueryField>,
-    ): JimmerCrudOperations<AssociationQueryRecord> {
+    ): PersistentCrudOperations<AssociationQueryRecord> {
         val sqlClient = newKSqlClient {
             setExecutor(executor)
             setConnectionManager(ConnectionManager.singleConnectionManager(ASSOCIATION_QUERY_CONNECTION))
         }
-        return JimmerCrudOperations(
+        return PersistentCrudOperations(
             entityClass = AssociationQueryRecord::class,
             sqlClient = sqlClient,
             transaction = Transaction(associationQueryProxy()),

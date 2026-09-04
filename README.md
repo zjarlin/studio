@@ -136,6 +136,7 @@ An npm trusted publisher can only be configured after the package exists. Bootst
 - `lib/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
 - `lib/compiler` and feature directories: LSI compilers, runtime contracts, embedded server, and reusable development host.
 - `build-tools`: incremental Amper plugins.
+- `apps/console`: thin React route and build host for the reusable Console UI.
 - `apps/dev-host`: thin standalone launcher for the reusable library development host.
 - `packages/cli`: public `code-studio` npm package.
 - `packages/console-ui`: reusable Console pages, catalog, transport helpers, styles, and page SPI.

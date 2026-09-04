@@ -292,6 +292,16 @@ class StudioMetadataControllerTest {
                     frontendModel,
                 ).result()["data"].asLong()
 
+                val currentFrontend = resources.resolve("current-frontend").toAbsolutePath()
+                val currentGeneration = client.postJson(
+                    "/studio/api/lowcode/application/generate-frontend",
+                    mapper.readTree(
+                        """{"sourceDirectory":"$currentFrontend","modelCodes":["catalogRecord"]}""",
+                    ),
+                ).result()["data"]
+                assertEquals(4, currentGeneration["createdFiles"].size())
+                assertTrue(Files.exists(currentFrontend.resolve("CatalogRecord/index.vue")))
+
                 val catalog = client.get("/studio/api/lowcode/application/catalog").result()["data"]
                 assertTrue(catalog.any { provider -> provider["providerId"].asString() == "postgresql" })
                 assertTrue(catalog.any { provider -> provider["providerId"].asString() == "minio" })
@@ -336,8 +346,9 @@ class StudioMetadataControllerTest {
                     "/studio/api/lowcode/application/generate-frontend",
                     generationCommand,
                 ).result()["data"]
-                assertEquals(3, generated["createdFiles"].size())
+                assertEquals(4, generated["createdFiles"].size())
                 assertTrue(Files.exists(resources.resolve("frontend/CatalogRecord/index.vue")))
+                assertTrue(Files.exists(resources.resolve("frontend/CatalogRecord/CatalogRecordDetail.vue")))
                 val skipped = client.postJson(
                     "/studio/api/lowcode/application/generate-frontend",
                     generationCommand,
@@ -354,6 +365,7 @@ class StudioMetadataControllerTest {
                 }["content"].asString()
                 assertTrue("param(\"branch\", \"refs/heads/main\")" in frontendPipeline)
                 assertTrue("pnpm install --frozen-lockfile" in frontendPipeline)
+                assertTrue("pnpm test" in frontendPipeline)
                 assertTrue("pnpm build" in frontendPipeline)
                 assertTrue("artifactRules = \"dist/**/* => frontend\"" in frontendPipeline)
                 assertArchive(client.get("/studio/api/lowcode/application/download?id=$applicationId"))

@@ -15,4 +15,8 @@ export type {
   ConsolePage,
   ConsolePageProps,
   ConsolePageRegistry,
+  Setting,
+  Settings,
 } from './spi'
+export { settingsRegistry } from './settings/contributions'
+export { SettingsPanel } from './settings/settings-panel'

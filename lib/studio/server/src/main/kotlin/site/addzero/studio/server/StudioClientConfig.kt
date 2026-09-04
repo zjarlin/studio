@@ -11,6 +11,7 @@ import site.addzero.studio.runtime.StudioHostApplication
 
 internal fun StudioConfig.toClientConfig(): StudioClientConfig = StudioClientConfig(
     contributorId = contributorId,
+    applicationId = applicationId,
     displayName = displayName,
     apiBaseUrl = apiBaseUrl,
     openApiPath = openApiPath,
