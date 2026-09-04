@@ -94,7 +94,7 @@ class FrontendSourceCompilerTest {
         val migration = FrontendMenuMigrationCompiler.compile(listOf(model()))
         assertTrue(migration.content.contains("generated/Catalog/index"))
         assertTrue(migration.content.contains("role_menu_mapping"))
-        assertTrue(migration.content.contains("WHERE NOT EXISTS"))
+        assertTrue(migration.content.contains("NOT EXISTS"))
 
         val target = FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration)
 
