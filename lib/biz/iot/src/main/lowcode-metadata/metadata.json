@@ -55,6 +55,7 @@
         "enabledOperations" : [ ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "children",
@@ -419,6 +420,7 @@
         "enabledOperations" : [ ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -751,6 +753,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "colorType",
@@ -1190,6 +1193,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -1629,6 +1633,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -1899,7 +1904,7 @@
       "tableName" : "iot_device",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 14,
+      "version" : 16,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -3137,7 +3142,7 @@
         "required" : false,
         "listVisible" : true,
         "formVisible" : true,
-        "formControl" : "input",
+        "formControl" : "map",
         "dictCode" : null,
         "defaultValue" : null,
         "remark" : "设备详细地址。",
@@ -3200,7 +3205,7 @@
         "required" : false,
         "listVisible" : true,
         "formVisible" : true,
-        "formControl" : "input",
+        "formControl" : "image-upload",
         "dictCode" : null,
         "defaultValue" : null,
         "remark" : "图片地址。",
@@ -4071,6 +4076,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -4132,6 +4138,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -4723,6 +4730,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -5243,6 +5251,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -5388,6 +5397,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -7296,6 +7306,7 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -8284,6 +8295,7 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -10097,6 +10109,7 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -10892,6 +10905,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -12882,6 +12896,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -13497,6 +13512,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -14136,6 +14152,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -15785,7 +15802,7 @@
       "tableName" : "iot_product",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 8,
+      "version" : 10,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -17032,7 +17049,7 @@
         "required" : false,
         "listVisible" : true,
         "formVisible" : true,
-        "formControl" : "input",
+        "formControl" : "image-upload",
         "dictCode" : null,
         "defaultValue" : null,
         "remark" : "产品图片。",
@@ -17589,7 +17606,7 @@
       "tableName" : "iot_product_category",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 11,
+      "version" : 12,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -17628,6 +17645,9 @@
           "sortProperty" : null
         },
         "treeTable" : null,
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -17689,6 +17709,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -18031,6 +18052,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "config",
@@ -18445,6 +18467,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -18662,6 +18685,7 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -19333,6 +19357,7 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -19589,6 +19614,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -20048,6 +20074,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -20262,6 +20289,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -20452,6 +20480,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "accessMode",
@@ -21240,6 +21269,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "alertRuleName",
@@ -21651,6 +21681,7 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -21924,6 +21955,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "content",
@@ -22844,6 +22876,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "code",
@@ -23342,6 +23375,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -23950,6 +23984,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -26050,6 +26085,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiKey",
@@ -26627,6 +26663,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiReceiveCode",
@@ -28106,6 +28143,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiTemplateId",
@@ -28811,6 +28849,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "category",
@@ -29460,6 +29499,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "children",
@@ -30222,6 +30262,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "alwaysShow",
@@ -31245,6 +31286,7 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -32174,6 +32216,7 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -34141,6 +34184,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "content",
@@ -42963,6 +43007,7 @@
         "enabledOperations" : [ ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "children",
@@ -43143,6 +43188,7 @@
         "enabledOperations" : [ ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -43174,6 +43220,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "colorType",
@@ -43415,6 +43462,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -43656,6 +43704,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -44831,6 +44880,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -44862,6 +44912,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -45169,6 +45220,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -45450,6 +45502,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -45481,6 +45534,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -46613,6 +46667,7 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -47091,6 +47146,7 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -48190,6 +48246,7 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -48616,6 +48673,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -49843,6 +49901,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -50161,6 +50220,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -50573,6 +50633,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -52696,6 +52757,9 @@
           "sortProperty" : null
         },
         "treeTable" : null,
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -52727,6 +52791,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -52967,6 +53032,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "config",
@@ -53203,6 +53269,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -53234,6 +53301,7 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -53721,6 +53789,7 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -53752,6 +53821,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "createTime",
@@ -54007,6 +54077,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -54038,6 +54109,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -54069,6 +54141,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "accessMode",
@@ -54484,6 +54557,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "alertRuleName",
@@ -54724,6 +54798,7 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -54755,6 +54830,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "content",
@@ -55219,6 +55295,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "code",
@@ -55481,6 +55558,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -55874,6 +55952,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -57103,6 +57182,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiKey",
@@ -57391,6 +57471,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiReceiveCode",
@@ -58073,6 +58154,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "apiTemplateId",
@@ -58428,6 +58510,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "category",
@@ -58788,6 +58871,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "children",
@@ -59173,6 +59257,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "alwaysShow",
@@ -59658,6 +59743,7 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -60223,6 +60309,7 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : {
           "importEnabled" : true,
           "exportEnabled" : true,
@@ -61340,6 +61427,7 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "menu" : null,
         "excel" : null,
         "properties" : [ {
           "name" : "content",
@@ -69405,6 +69493,24 @@
       "parentId" : null
     } ],
     "dictionaries" : [ {
+      "dictionaryCode" : "common_status",
+      "name" : "系统状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "关闭",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "1",
+        "label" : "开启",
+        "enumName" : null
+      } ]
+    }, {
       "dictionaryCode" : "iot_fault_alarm_level",
       "name" : "IoT 故障告警等级",
       "generateEnum" : true,
@@ -69584,6 +69690,218 @@
         "value" : "MALFUNCTION",
         "label" : "故障工单",
         "enumName" : "MALFUNCTION"
+      } ]
+    }, {
+      "dictionaryCode" : "system_notice_level",
+      "name" : "通知公告级别",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "普通",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "1",
+        "label" : "重要",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "2",
+        "label" : "紧急",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_notice_publish_status",
+      "name" : "发布状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "未发布",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "1",
+        "label" : "已发布",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_notice_type",
+      "name" : "通知公告类型",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "notice",
+        "label" : "通知",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "announcement",
+        "label" : "公告",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_sms_receive_status",
+      "name" : "短信接收状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "等待结果",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "10",
+        "label" : "接收成功",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "20",
+        "label" : "接收失败",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_sms_send_status",
+      "name" : "短信发送状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "0",
+        "label" : "初始化",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "10",
+        "label" : "发送成功",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "20",
+        "label" : "发送失败",
+        "enumName" : null
+      }, {
+        "orderNo" : 4,
+        "value" : "30",
+        "label" : "不发送",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_sms_template_type",
+      "name" : "短信模板类型",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "1",
+        "label" : "验证码",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "2",
+        "label" : "通知",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "3",
+        "label" : "营销",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_user_message_read_status",
+      "name" : "用户消息已读状态",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "false",
+        "label" : "未读",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "true",
+        "label" : "已读",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_user_message_type",
+      "name" : "用户消息类型",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "all",
+        "label" : "全部",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "dispatch",
+        "label" : "调度任务",
+        "enumName" : null
+      }, {
+        "orderNo" : 3,
+        "value" : "maintenance",
+        "label" : "保养任务",
+        "enumName" : null
+      }, {
+        "orderNo" : 4,
+        "value" : "repair",
+        "label" : "维修任务",
+        "enumName" : null
+      }, {
+        "orderNo" : 5,
+        "value" : "inspection",
+        "label" : "巡检任务",
+        "enumName" : null
+      }, {
+        "orderNo" : 6,
+        "value" : "notice",
+        "label" : "通知",
+        "enumName" : null
+      }, {
+        "orderNo" : 7,
+        "value" : "announcement",
+        "label" : "公告",
+        "enumName" : null
+      } ]
+    }, {
+      "dictionaryCode" : "system_user_sex",
+      "name" : "用户性别",
+      "generateEnum" : false,
+      "ownerModelCode" : "dictType",
+      "enumClassName" : null,
+      "enumStorage" : "NAME",
+      "items" : [ {
+        "orderNo" : 1,
+        "value" : "1",
+        "label" : "男",
+        "enumName" : null
+      }, {
+        "orderNo" : 2,
+        "value" : "2",
+        "label" : "女",
+        "enumName" : null
       } ]
     } ],
     "constantGroups" : [ {
