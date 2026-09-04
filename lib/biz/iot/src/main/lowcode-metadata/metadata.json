@@ -1904,7 +1904,7 @@
       "tableName" : "iot_device",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 16,
+      "version" : 17,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -1993,6 +1993,7 @@
           },
           "draggable" : true
         },
+        "formRequiredFields" : [ "deviceKey", "name", "productId", "projectId" ],
         "menu" : {
           "enabled" : true
         },
@@ -3478,7 +3479,7 @@
         "required" : false,
         "listVisible" : true,
         "formVisible" : true,
-        "formControl" : "",
+        "formControl" : "json-editor",
         "dictCode" : null,
         "defaultValue" : null,
         "remark" : null,
@@ -3499,7 +3500,7 @@
         "required" : false,
         "listVisible" : true,
         "formVisible" : true,
-        "formControl" : "",
+        "formControl" : "json-editor",
         "dictCode" : null,
         "defaultValue" : null,
         "remark" : null,
@@ -15802,7 +15803,7 @@
       "tableName" : "iot_product",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 10,
+      "version" : 11,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -15862,6 +15863,7 @@
           "queryParameterByNodeType" : { },
           "draggable" : true
         },
+        "formRequiredFields" : [ "categoryId", "name" ],
         "menu" : {
           "enabled" : true
         },
@@ -17028,7 +17030,7 @@
         "required" : false,
         "listVisible" : true,
         "formVisible" : true,
-        "formControl" : "input",
+        "formControl" : "image-upload",
         "dictCode" : null,
         "defaultValue" : null,
         "remark" : "产品图标。",
@@ -17606,7 +17608,7 @@
       "tableName" : "iot_product_category",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 12,
+      "version" : 13,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -17645,6 +17647,7 @@
           "sortProperty" : null
         },
         "treeTable" : null,
+        "formRequiredFields" : [ "name" ],
         "menu" : {
           "enabled" : true
         },
@@ -43746,6 +43749,7 @@
           },
           "draggable" : true
         },
+        "formRequiredFields" : [ "deviceKey", "name", "productId", "projectId" ],
         "menu" : {
           "enabled" : true
         },
@@ -51643,6 +51647,7 @@
           "queryParameterByNodeType" : { },
           "draggable" : true
         },
+        "formRequiredFields" : [ "categoryId", "name" ],
         "menu" : {
           "enabled" : true
         },
@@ -52757,6 +52762,7 @@
           "sortProperty" : null
         },
         "treeTable" : null,
+        "formRequiredFields" : [ "name" ],
         "menu" : {
           "enabled" : true
         },
