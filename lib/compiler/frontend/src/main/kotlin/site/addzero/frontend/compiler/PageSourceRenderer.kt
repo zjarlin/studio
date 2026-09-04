@@ -26,8 +26,14 @@ internal fun renderPage(
             ?.forEach { parameter -> add(parameter to treeTable.initialQueryValue()) }
     }.joinToString(",\n") { (name, value) -> "  $name: $value" }
     val dictionaryFields = fields + visibleQueryFields.map(FrontendQueryField::field)
-    val dictionaryImport = if (dictionaryFields.any { field -> field.dictCode != null }) {
-        "import { DICT_TYPE, ${dictionaryFunctions(dictionaryFields).joinToString()} } from '@/utils/dict'\n"
+    val dictionaryImport = if (
+        dictionaryFields.any { field -> field.dictCode != null } || treeTable?.nodeTypeDictionaryCode != null
+    ) {
+        val symbols = buildList {
+            add("DICT_TYPE")
+            addAll(dictionaryFunctions(dictionaryFields))
+        }
+        "import { ${symbols.joinToString()} } from '@/utils/dict'\n"
     } else {
         ""
     }

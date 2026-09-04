@@ -118,7 +118,9 @@ internal fun LowcodeFieldMeta.formInitialValue(): String {
 
 private fun LowcodeFieldMeta.dictionaryFunction(): String = if (isNumber()) "getIntDictOptions" else "getStrDictOptions"
 
-internal fun LowcodeFieldMeta.dictionaryConstant(): String = requireNotNull(dictCode)
+internal fun LowcodeFieldMeta.dictionaryConstant(): String = requireNotNull(dictCode).dictionaryConstant()
+
+internal fun String.dictionaryConstant(): String = this
     .replace(Regex("[^A-Za-z0-9]+"), "_")
     .uppercase()
 

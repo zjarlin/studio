@@ -2,10 +2,15 @@ package site.addzero.frontend.compiler
 
 internal fun FrontendTreeTable.renderPanel(): String {
     val nodeTypeProperty = config.nodeTypeProperty
-    val nodeTypeTag = nodeTypeProperty?.let { property ->
-        "<el-tag v-if=\"data.$property\" effect=\"plain\" size=\"small\">{{ data.$property }}</el-tag>"
-            .prependIndent("          ")
-    }.orEmpty()
+    val nodeTypeTag = when {
+        nodeTypeProperty == null -> ""
+        nodeTypeDictionaryCode != null ->
+            "<dict-tag v-if=\"data.$nodeTypeProperty\" :type=\"DICT_TYPE.${nodeTypeDictionaryCode.dictionaryConstant()}\" :value=\"data.$nodeTypeProperty\" />"
+                .prependIndent("          ")
+        else ->
+            "<el-tag v-if=\"data.$nodeTypeProperty\" effect=\"plain\" size=\"small\">{{ data.$nodeTypeProperty }}</el-tag>"
+                .prependIndent("          ")
+    }
     val nodeSlot = if (nodeTypeProperty == null) "{ node }" else "{ node, data }"
     val dragBinding = if (config.draggable) {
         " draggable :allow-drag=\"allowTreeDrag\" :allow-drop=\"allowTreeDrop\" @node-drop=\"handleTreeDrop\""

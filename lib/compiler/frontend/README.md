@@ -14,7 +14,7 @@
 }
 ```
 
-设备列表仍使用同一模板。树中项目节点标记为 `nodeType: "project"`，分类节点标记为 `nodeType: "category"`，配置负责把节点选择映射到右表查询参数：
+设备列表仍使用同一模板。树节点直接保留 `BaseNode.nodeType`；`nodeTypeProperty` 指向的树源属性如果配置了 `dictionaryCode`，节点标签会自动使用该字典。配置同时负责把节点选择映射到右表查询参数：
 
 ```json
 {
@@ -23,8 +23,7 @@
   "queryValueProperty": "rawId",
   "nodeTypeProperty": "nodeType",
   "queryParameterByNodeType": {
-    "project": "projectId",
-    "category": "categoryId"
+    "PROJECT": "projectId"
   },
   "draggable": true
 }

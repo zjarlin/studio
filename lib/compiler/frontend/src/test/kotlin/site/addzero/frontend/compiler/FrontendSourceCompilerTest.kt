@@ -87,6 +87,7 @@ class FrontendSourceCompilerTest {
     @Test
     fun `按配置生成可拖拽的左树右表页面`() {
         val target = model().copy(
+            fields = model().fields.filter { field -> field.dictCode == null },
             routeConfig = requireNotNull(model().routeConfig).copy(
                 treeTable = LsiLowcodeTreeTable(
                     treeModelCode = "category",
@@ -117,6 +118,9 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("projectId: undefined as TreeNode['rawId'] | undefined"))
         assertTrue(page.contains("node-key=\"id\" draggable :allow-drag=\"allowTreeDrag\""))
         assertTrue(page.contains("<template #default=\"{ node, data }\">"))
+        assertTrue(page.contains("import { DICT_TYPE } from '@/utils/dict'"))
+        assertTrue(page.contains("<dict-tag v-if=\"data.nodeType\" :type=\"DICT_TYPE.NODE_TYPE\" :value=\"data.nodeType\" />"))
+        assertFalse(page.contains("{{ data.nodeType }}"))
         assertTrue(page.contains("return node.data.nodeType !== 'project'"))
         assertTrue(page.contains("dropType === 'inner' && allowTreeDrag(dropNode)"))
         assertTrue(page.contains("onMounted(() => loadTree(true))"))
@@ -242,7 +246,17 @@ class FrontendSourceCompilerTest {
                 keywordProperty = "name",
                 sortProperty = "sort",
             ),
-            properties = emptyList(),
+            properties = listOf(
+                LsiLowcodeProperty(
+                    name = "nodeType",
+                    type = "string",
+                    format = null,
+                    required = true,
+                    arrayItemType = null,
+                    description = "节点类型。",
+                    dictionaryCode = "node_type",
+                ),
+            ),
         ),
         fields = emptyList(),
         queries = emptyList(),

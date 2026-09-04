@@ -31,6 +31,9 @@ internal data class FrontendTreeTable(
     val apiName = "${sourceModel.className}Api"
     val childrenProperty = sourceRoute.tree?.childrenProperty ?: "children"
     val keywordProperty = sourceRoute.tree?.keywordProperty ?: "name"
+    val nodeTypeDictionaryCode = config.nodeTypeProperty?.let { propertyName ->
+        sourceRoute.properties.firstOrNull { property -> property.name == propertyName }?.dictionaryCode
+    }
     val queryParameters = (config.queryParameterByNodeType.values + config.queryParameter).toSortedSet()
 }
 
