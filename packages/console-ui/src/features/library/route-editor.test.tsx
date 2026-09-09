@@ -12,6 +12,18 @@ vi.mock('@/components/composed/catalog-action/catalog-icon-action', () => ({
   } & ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props}>{elementKey}</button>,
 }))
 
+vi.mock('@/components/composed/select-field/select-field', () => ({
+  SelectField: ({ ariaLabel, disabled, onChange, options, value }: {
+    ariaLabel?: string
+    disabled?: boolean
+    onChange: (value: string) => void
+    options: Array<{ value: string; label: string }>
+    value: string
+  }) => <select aria-label={ariaLabel} disabled={disabled} onChange={(event) => onChange(event.target.value)} value={value}>
+    {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </select>,
+}))
+
 describe('RouteEditor', () => {
   afterEach(cleanup)
 
@@ -68,6 +80,14 @@ describe('RouteEditor', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '设备标识 表单必填' }))
 
     expect(screen.getByTestId('route')).toHaveTextContent('"formRequiredFields":["deviceKey"]')
+  })
+
+  it('可以覆盖复杂聚合根的表单风格', () => {
+    render(<Host />)
+
+    fireEvent.change(screen.getByLabelText('表单风格'), { target: { value: 'WORKSPACE' } })
+
+    expect(screen.getByTestId('route')).toHaveTextContent('"formStyle":"WORKSPACE"')
   })
 
   it('保留 Id 结尾的继承字段并提供虚拟上级字段', () => {

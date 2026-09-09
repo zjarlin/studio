@@ -16,3 +16,9 @@
 
 模块只接收部署中间态，不依赖应用、Studio 或业务元数据。宿主地址、凭据、部署目录和数据库配置继续由
 TeamCity 环境参数注入，生成内容不保存具体部署环境信息。
+
+显式配置仓库 URL 时，生成的 Git VCS Root 使用 TeamCity 项目参数读取认证信息。请在项目的
+`Parameters` 页面分别创建 `vcs.backend.username`、`vcs.frontend.username` 文本参数，以及
+`vcs.backend.password`、`vcs.frontend.password` 密码参数。前后端参数互不复用；密码只保存在 TeamCity，
+不会写入应用元数据或生成的 Kotlin DSL。后端未显式配置 URL 时继续复用 Versioned Settings VCS Root，
+其认证信息直接在该 VCS Root 的编辑页面维护。

@@ -12,6 +12,7 @@ import {
   generateFrontendSources,
 } from './commands'
 import { GenerationManifest } from './generation-manifest'
+import { withTreeTableDependencies } from './generation-plan'
 import {
   type FrontendGenerationTarget,
   readSourceDirectory,
@@ -37,6 +38,7 @@ export function GenerationWorkbench({
   })
   const normalizedDirectory = sourceDirectory.trim()
   const selectedModels = (models.data ?? []).filter((model) => selectedCodes.includes(model.modelCode))
+  const plannedModels = withTreeTableDependencies(selectedModels, models.data ?? [])
   const generation = useMutation({
     mutationFn: () => generateFrontendSources({
       applicationId: target.applicationId,
@@ -105,7 +107,7 @@ export function GenerationWorkbench({
           search={search}
           selectedCodes={selectedCodes}
         />
-        <GenerationManifest models={selectedModels} />
+        <GenerationManifest models={plannedModels} />
       </div>
       <footer className="generation-footer">
         <div

@@ -9,9 +9,19 @@ export interface FrontendGenerationTarget {
   backendMigrationDirectory?: string
 }
 
-export function currentGenerationTarget(config: NonNullable<StudioClientConfig>): FrontendGenerationTarget | undefined {
+export function currentGenerationTarget(
+  config: NonNullable<StudioClientConfig>,
+  application?: NonNullable<StudioApplicationView>,
+): FrontendGenerationTarget | undefined {
   const applicationId = config.applicationId ?? (config.hostApplication ? config.contributorId : undefined)
   if (!applicationId) return undefined
+  if (application) {
+    return {
+      ...applicationGenerationTarget(application),
+      key: `current:${applicationId}`,
+      name: `${config.displayName}（当前）`,
+    }
+  }
   return {
     key: `current:${applicationId}`,
     name: `${config.hostApplication ? config.displayName : applicationId}（当前）`,

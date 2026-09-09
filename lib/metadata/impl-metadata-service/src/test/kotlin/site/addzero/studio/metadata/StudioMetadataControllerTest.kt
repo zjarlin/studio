@@ -299,8 +299,9 @@ class StudioMetadataControllerTest {
                         """{"sourceDirectory":"$currentFrontend","modelCodes":["catalogRecord"]}""",
                     ),
                 ).result()["data"]
-                assertEquals(4, currentGeneration["createdFiles"].size())
+                assertEquals(5, currentGeneration["createdFiles"].size())
                 assertTrue(Files.exists(currentFrontend.resolve("generated/CatalogRecord/index.vue")))
+                assertTrue(Files.exists(currentFrontend.resolve("generated/CatalogRecord/CatalogRecordApi.ts")))
 
                 val catalog = client.get("/studio/api/lowcode/application/catalog").result()["data"]
                 assertTrue(catalog.any { provider -> provider["providerId"].asString() == "postgresql" })
@@ -349,18 +350,19 @@ class StudioMetadataControllerTest {
                     "/studio/api/lowcode/application/generate-frontend",
                     generationCommand,
                 ).result()["data"]
-                assertEquals(4, generated["createdFiles"].size())
+                assertEquals(5, generated["createdFiles"].size())
                 assertTrue(Files.exists(resources.resolve("frontend/generated/CatalogRecord/index.vue")))
                 assertTrue(Files.exists(resources.resolve("frontend/generated/CatalogRecord/CatalogRecordDetail.vue")))
+                assertTrue(Files.exists(resources.resolve("frontend/generated/CatalogRecord/CatalogRecordApi.ts")))
                 val menuMigration = generated["menuMigration"].asString()
                 assertTrue(menuMigration.endsWith(".sql"))
                 assertTrue(Files.exists(backendMigrationDirectory.resolve(Path.of(menuMigration).fileName)))
-                val skipped = client.postJson(
+                val regenerated = client.postJson(
                     "/studio/api/lowcode/application/generate-frontend",
                     generationCommand,
                 ).result()["data"]
-                assertEquals(0, skipped["createdFiles"].size())
-                assertEquals("generated/CatalogRecord", skipped["skippedDirectories"][0].asString())
+                assertEquals(5, regenerated["createdFiles"].size())
+                assertTrue(regenerated["skippedDirectories"].isEmpty)
 
                 val preview = client.get("/studio/api/lowcode/application/preview?id=$applicationId").result()["data"]
                 assertTrue(preview["files"].any { file -> file["filePath"].asString() == "module.yaml" })

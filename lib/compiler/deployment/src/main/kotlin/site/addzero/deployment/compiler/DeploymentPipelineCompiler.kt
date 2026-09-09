@@ -66,10 +66,10 @@ object DeploymentPipelineCompiler {
         val displayName = definition.displayName.kotlinStringEscaped()
         val repositorySources = buildList {
             definition.pipeline.backend.url?.let {
-                add(definition.pipeline.backend.renderVcsRoot("ApplicationBackendRepository", "后端"))
+                add(definition.pipeline.backend.renderVcsRoot("ApplicationBackendRepository", "后端", "vcs.backend"))
             }
             definition.pipeline.frontend?.repository?.url?.let {
-                add(definition.pipeline.frontend.repository.renderVcsRoot("ApplicationFrontendRepository", "前端"))
+                add(definition.pipeline.frontend.repository.renderVcsRoot("ApplicationFrontendRepository", "前端", "vcs.frontend"))
             }
         }
         val repositoryReferences = buildList {

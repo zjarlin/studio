@@ -35,7 +35,7 @@ internal class FrontendGenerationService(
                     .flatMapTo(hashSetOf()) { feature -> feature.modelCodes }
             }
             val modelsByCode = metadata.models.associateBy { model -> model.modelCode }
-            val selectedModels = command.modelCodes.distinct().map { modelCode ->
+            val requestedModels = command.modelCodes.distinct().map { modelCode ->
                 val model = modelsByCode[modelCode] ?: badRequest("模型不存在或已停用: $modelCode")
                 if (model.routeConfig == null || model.status != 1) {
                     badRequest("模型未启用 CRUD 生成: ${model.modelCode}")
@@ -45,18 +45,48 @@ internal class FrontendGenerationService(
                 }
                 model
             }
+            val selectedModels = requestedModels.withGenerationDependencies(modelsByCode)
             val applicationModels = metadata.models.filter { model ->
                 allowedModelCodes == null || model.modelCode in allowedModelCodes
             }
             Triple(selectedModels, modelsByCode, applicationModels)
         }
-        val compilations = models.map { model -> FrontendSourceCompiler.compile(model, modelsByCode) }
+        val treeSourceModelCodes = models.mapNotNullTo(hashSetOf()) { model ->
+            model.routeConfig?.treeTable?.treeModelCode
+        }
+        val compilations = models.map { model ->
+            FrontendSourceCompiler.compile(
+                model,
+                modelsByCode,
+                treeApiRequired = model.modelCode in treeSourceModelCodes,
+            )
+        }
         val result = withContext(Dispatchers.IO) {
             FrontendSourceWorkspace(sourceDirectory).materialize(compilations)
         }
         val menuMigration = materializeMenuMigration(application, applicationModels)
         return FrontendGenerationResult(result.createdFiles, result.skippedDirectories, menuMigration)
     }
+}
+
+private fun List<site.addzero.platform.lowcode.generator.LowcodeModelMeta>.withGenerationDependencies(
+    modelsByCode: Map<String, site.addzero.platform.lowcode.generator.LowcodeModelMeta>,
+): List<site.addzero.platform.lowcode.generator.LowcodeModelMeta> {
+    val result = associateByTo(linkedMapOf(), site.addzero.platform.lowcode.generator.LowcodeModelMeta::modelCode)
+    forEach { model ->
+        val sourceCode = model.routeConfig?.treeTable?.treeModelCode ?: return@forEach
+        val source = modelsByCode[sourceCode] ?: return@forEach
+        if (source.routeConfig != null) {
+            result.putIfAbsent(source.modelCode, source)
+        }
+        model.routeConfig?.detailWorkspace?.tabs.orEmpty()
+            .filter { tab -> tab.source == site.addzero.platform.lowcode.generator.LsiLowcodeDetailTabSource.MODEL_PAGE }
+            .mapNotNull { tab -> tab.sourceModelCode }
+            .mapNotNull(modelsByCode::get)
+            .filter { sourceModel -> sourceModel.routeConfig != null }
+            .forEach { sourceModel -> result.putIfAbsent(sourceModel.modelCode, sourceModel) }
+    }
+    return result.values.toList()
 }
 
 private suspend fun materializeMenuMigration(

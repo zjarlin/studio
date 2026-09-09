@@ -13,13 +13,14 @@ internal fun renderPage(
     operations: Set<String>,
     hasForm: Boolean,
     hasDetail: Boolean,
+    useWorkspaceEditor: Boolean,
     treeTable: FrontendTreeTable?,
     tree: site.addzero.platform.lowcode.generator.LsiLowcodeTree?,
     relations: List<FrontendRelation>,
     excel: LsiLowcodeExcel?,
 ): String {
     if (tree != null) {
-        return renderTreePage(model, fields, routePath, operations, hasForm, tree)
+        return renderTreePage(model, fields, operations, hasForm, tree)
     }
     val visibleQueryFields = queryFields.filterNot { query -> query.parameterName in treeTable?.queryParameters.orEmpty() }
     val queryControls = visibleQueryFields.joinToString("\n") { query -> query.renderQueryControl() }
@@ -37,32 +38,28 @@ internal fun renderPage(
             ?.filterNot(queryParameterNames::contains)
             ?.forEach { parameter -> add(parameter to treeTable.initialQueryValue()) }
     }.joinToString(",\n") { (name, value) -> "  $name: $value" }
-    val dictionaryFields = fields + visibleQueryFields.map(FrontendQueryField::field)
-    val dictionaryImport = if (
-        dictionaryFields.any { field -> field.dictCode != null } || treeTable?.nodeTypeDictionaryCode != null
-    ) {
-        val symbols = buildList {
-            add("DICT_TYPE")
-            addAll(dictionaryFunctions(dictionaryFields))
-        }
-        "import { ${symbols.joinToString()} } from '@/utils/dict'\n"
-    } else {
-        ""
-    }
+    val dictionaryFunctions = dictionaryFunctions(visibleQueryFields.map(FrontendQueryField::field))
+    val dictionaryImport = dictionaryFunctions
+        .takeIf(Set<String>::isNotEmpty)
+        ?.let { functions -> "import { ${functions.joinToString()} } from '@/utils/dict'\n" }
+        .orEmpty()
     val dateImport = if (fields.any(LowcodeFieldMeta::isTemporal)) {
         "import { dateFormatter } from '@/utils/formatTime'\n"
     } else {
         ""
     }
-    val formImport = if (hasForm) "import ${model.className}Form from './${model.className}Form.vue'\n" else ""
+    val hasDialogForm = hasForm && !useWorkspaceEditor
+    val formImport = if (hasDialogForm) "import ${model.className}Form from './${model.className}Form.vue'\n" else ""
     val detailImport = if (hasDetail) "import ${model.className}Detail from './${model.className}Detail.vue'\n" else ""
     val treeImport = treeTable
         ?.takeUnless { tree -> tree.sourceModel.className == model.className && tree.sourceRoute.path == routePath }
-        ?.let { tree -> "import * as ${tree.apiName} from '@/api${tree.sourceRoute.path.escapeTypescript()}'\n" }
+        ?.let { tree -> "import * as ${tree.apiName} from '../${tree.sourceModel.className}/${tree.sourceModel.className}Api'\n" }
         .orEmpty()
+    val treeFormImport = treeTable?.renderFormImport(model).orEmpty()
     val createButton = if ("CREATE" in operations) {
+        val handler = if (useWorkspaceEditor) "openWorkspace('create')" else "openForm('create')"
         """
-        <el-button type="primary" @click="openForm('create')">
+        <el-button type="primary" @click="$handler">
           <Icon class="mr-5px" icon="ep:plus" />新增
         </el-button>
         """.trimIndent().prependIndent("        ")
@@ -97,7 +94,8 @@ internal fun renderPage(
             add("<el-button link type=\"primary\" @click=\"openDetail(scope.row.id)\">查看</el-button>")
         }
         if ("UPDATE" in operations && "GET" in operations) {
-            add("<el-button link type=\"primary\" @click=\"openForm('update', scope.row.id)\">编辑</el-button>")
+            val handler = if (useWorkspaceEditor) "openWorkspace('update', scope.row.id)" else "openForm('update', scope.row.id)"
+            add("<el-button link type=\"primary\" @click=\"$handler\">编辑</el-button>")
         }
         if ("DELETE" in operations) {
             add("<el-button link type=\"danger\" @click=\"handleDelete(scope.row.id)\">删除</el-button>")
@@ -114,17 +112,18 @@ internal fun renderPage(
     } else {
         ""
     }
-    val formComponent = if (hasForm) {
+    val formComponent = if (hasDialogForm) {
         "<${model.className}Form ref=\"formRef\" @success=\"getList\" />".prependIndent("  ")
     } else {
         ""
     }
     val detailComponent = if (hasDetail) {
-        "<${model.className}Detail ref=\"detailRef\" />".prependIndent("  ")
+        val success = if (useWorkspaceEditor) " @success=\"getList\"" else ""
+        "<${model.className}Detail ref=\"detailRef\"$success />".prependIndent("  ")
     } else {
         ""
     }
-    val formState = if (hasForm) {
+    val formState = if (hasDialogForm) {
         val defaultsArgument = if (treeTable == null) "undefined" else "createFormDefaults()"
         """
         const formRef = ref()
@@ -135,15 +134,26 @@ internal fun renderPage(
     } else {
         ""
     }
-    val detailState = if (hasDetail) {
-        """
-        const detailRef = ref()
-        const openDetail = (id: EntityId) => {
-          detailRef.value?.open(id)
+    val detailState = when {
+        !hasDetail -> ""
+        useWorkspaceEditor -> {
+            val workspaceDefaults = if (treeTable == null) "" else ", type === 'create' ? createFormDefaults() : undefined"
+            """
+                const detailRef = ref()
+                const openDetail = (id: EntityId) => {
+                  detailRef.value?.open('view', id)
+                }
+                const openWorkspace = (type: 'create' | 'update', id?: EntityId) => {
+                  detailRef.value?.open(type, id$workspaceDefaults)
+                }
+            """.trimIndent()
         }
+        else -> """
+            const detailRef = ref()
+            const openDetail = (id: EntityId) => {
+              detailRef.value?.open(id)
+            }
         """.trimIndent()
-    } else {
-        ""
     }
     val singleDeleteState = if ("DELETE" in operations) {
         """
@@ -182,7 +192,7 @@ internal fun renderPage(
     } else {
         ""
     }
-    val imports = "${dictionaryImport}${dateImport}${exportImports}import * as ${model.className}Api from '@/api${routePath.escapeTypescript()}'\n$treeImport$formImport$detailImport"
+    val imports = "${dictionaryImport}${dateImport}${exportImports}import * as ${model.className}Api from './${model.className}Api'\n$treeImport$treeFormImport$formImport$detailImport"
         .trimEnd()
     val queryDefaultsSource = if (queryDefaults.isBlank()) "" else ",\n$queryDefaults"
     val pageActions = listOf(createButton, exportButton, batchDeleteButton).filter(String::isNotBlank).joinToString("\n")
@@ -235,7 +245,7 @@ internal fun renderPage(
         """.trimMargin()
     }
     val treeState = treeTable?.renderState().orEmpty()
-    val createDefaultsState = treeTable?.renderCreateDefaults(model, relations).orEmpty()
+    val createDefaultsState = treeTable?.takeIf { hasForm }?.renderCreateDefaults(model, relations).orEmpty()
     val relationDisplayState = if (relationColumns.isEmpty()) {
         ""
     } else {
@@ -283,8 +293,16 @@ internal fun renderPage(
     } else {
         ""
     }
-    val i18nState = if ("DELETE" in operations || "DELETE_LIST" in operations) "const { t } = useI18n()" else ""
-    val components = listOf(formComponent, detailComponent).filter(String::isNotBlank).joinToString("\n")
+    val i18nState = if (
+        "DELETE" in operations || "DELETE_LIST" in operations || treeTable?.canDelete == true
+    ) {
+        "const { t } = useI18n()"
+    } else {
+        ""
+    }
+    val components = listOf(formComponent, detailComponent, treeTable?.renderFormComponent().orEmpty())
+        .filter(String::isNotBlank)
+        .joinToString("\n")
     return """
         |<!-- generated by studio，请勿手工修改。 -->
         |<template>
@@ -319,7 +337,7 @@ internal fun renderPage(
         |  try {
         |    const data = await ${model.className}Api.get${model.className}Page($queryParamsExpression)
         |    rows.value = data.list
-        |    total.value = data.total
+        |    total.value = Number(data.total)
         |  } finally {
         |    loading.value = false
         |  }

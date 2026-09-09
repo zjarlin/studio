@@ -74,6 +74,7 @@ export function RouteEditor({ editable, model, models, route, onChange, function
       </FieldGroup>
       <DataTable ariaLabel="Controller 操作" columns={[{ key: 'label', header: '操作' }, { key: 'method', header: 'HTTP' }, { key: 'input', header: '入参' }, { key: 'output', header: '出参' }, { key: 'enabled', header: '启用', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 启用`} checked={row.enabled} disabled={!editable} label="" onChange={(checked) => toggleOperation(row.operation, checked)} /> }, { key: 'exposed', header: 'Agent', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 暴露给 Agent`} checked={row.exposed} disabled={!editable || !row.enabled || !row.agentAvailable} label="" onChange={(checked) => toggleAgent(row.operation, checked)} /> }, { key: 'strategy', header: '确认', cell: (_, row) => <SelectField ariaLabel={`${row.label} Agent确认策略`} disabled={!editable || !row.exposed} onChange={(strategy) => patch({ agentExposure: { operations: { ...(value.agentExposure?.operations ?? {}), [row.operation]: strategy as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={row.strategy} /> }]} data={OPERATIONS.map((operation) => ({ ...operation, input: operation.input.replaceAll('Entity', entityType), output: operation.output.replaceAll('Entity', entityType), enabled: (value.enabledOperations ?? []).includes(operation.operation), exposed: Boolean(value.agentExposure?.operations?.[operation.operation]), agentAvailable: AGENT_OPERATIONS.has(operation.operation), strategy: value.agentExposure?.operations?.[operation.operation] ?? 'REQUIRED' }))} emptyText="没有可用操作" getRowId={(row) => row.operation} />
       <Disclosure defaultOpen label="扩展配置">
+        <FormStyleEditor editable={editable} route={value} onChange={patch} />
         <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={modelPropertyNames(model)} onChange={(defaultOrders) => patch({ defaultOrders })} />
         <FormRequiredFieldsEditor editable={editable} fields={formProperties(model, models, value)} onChange={(formRequiredFields) => patch({ formRequiredFields })} value={value.formRequiredFields ?? []} />
         <TreeEditor editable={editable} route={value} onChange={patch} />
@@ -84,6 +85,32 @@ export function RouteEditor({ editable, model, models, route, onChange, function
       </Disclosure>
     </section>
   )
+}
+
+function FormStyleEditor({ editable, route, onChange }: Readonly<{
+  editable: boolean
+  route: Route
+  onChange: (patch: Partial<Route>) => void
+}>) {
+  const automaticStyle = route.detailWorkspace ? '聚合工作台' : '普通表单'
+  return <section className="route-subsection">
+    <header className="resource-section-heading"><strong>编辑界面</strong></header>
+    <Field data-disabled={!editable}>
+      <FieldLabel>表单风格</FieldLabel>
+      <SelectField
+        ariaLabel="表单风格"
+        disabled={!editable}
+        onChange={(formStyle) => onChange({ formStyle: formStyle as Route['formStyle'] })}
+        options={[
+          { value: 'AUTO', label: `自动（${automaticStyle}）` },
+          { value: 'FORM', label: '普通表单' },
+          { value: 'WORKSPACE', label: '聚合工作台' },
+        ]}
+        value={route.formStyle ?? 'AUTO'}
+      />
+    </Field>
+    <p>配置子对象工作台时，自动模式使用全屏聚合编辑；没有工作台配置时使用普通表单。</p>
+  </section>
 }
 
 function FormRequiredFieldsEditor({ editable, fields, onChange, value }: Readonly<{
@@ -278,7 +305,7 @@ function ExcelEditor({ editable, route, onChange }: Readonly<{ editable: boolean
 
 function createRoute(model: ModelCommand): Route {
   const packageName = model.packageName ?? 'com.example.application'
-  return { packageName, qualifiedName: modelEntityQualifiedName({ ...model, packageName }), className: model.className, modelCode: model.modelCode, description: null, path: modelRoutePath(model.modelCode), aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, treeTable: null, formRequiredFields: [], menu: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
+  return { packageName, qualifiedName: modelEntityQualifiedName({ ...model, packageName }), className: model.className, modelCode: model.modelCode, description: null, path: modelRoutePath(model.modelCode), aliasPaths: [], fetchPaths: [], excludePaths: [], enabledOperations: ['PAGE', 'GET', 'CREATE', 'UPDATE', 'DELETE'], tree: null, treeTable: null, formStyle: 'AUTO', formRequiredFields: [], menu: null, excel: null, properties: [], queryFields: [], defaultOrders: [], customOperations: [], dtoSchemas: [], agentExposure: { operations: {} } }
 }
 
 function createTree(): NonNullable<RouteTreeCommand> { return { parentIdProperty: 'parentId', childrenProperty: 'children', keywordProperty: 'name', sortProperty: null } }

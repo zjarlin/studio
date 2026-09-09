@@ -11,6 +11,7 @@ private val CLASS_NAME = Regex("[A-Z][A-Za-z0-9_]*")
 private val TABLE_NAME = Regex("[a-z][a-z0-9_]*")
 private val FRONTEND_PROPERTY_NAME = Regex("[A-Za-z_$][A-Za-z0-9_$]*")
 private val MODEL_TYPES = setOf("ENTITY", "MAPPED_SUPERCLASS", "EMBEDDABLE")
+private val FORM_STYLES = setOf("AUTO", "FORM", "WORKSPACE")
 
 internal fun MetadataSession.modelPage(request: JsonNode): ObjectNode {
     val pageNumber = request.intOrDefault("pageNumber", 1)
@@ -96,6 +97,16 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
             val path = route.optionalText("path")
             if (path == null || !path.startsWith('/')) {
                 errors += "routeConfig.path 必须以 / 开头"
+            }
+            val formStyle = route.optionalText("formStyle") ?: "AUTO"
+            if (formStyle !in FORM_STYLES) {
+                errors += "routeConfig.formStyle 不受支持"
+            }
+            if (formStyle == "WORKSPACE" && route.get("detailWorkspace")?.isObject != true) {
+                errors += "routeConfig.formStyle 为 WORKSPACE 时必须配置 detailWorkspace"
+            }
+            if (formStyle == "WORKSPACE" && route.arrayOrEmpty("enabledOperations", mapper).none { it.asString() == "GET" }) {
+                errors += "routeConfig.formStyle 为 WORKSPACE 时必须启用 GET"
             }
             route.arrayOrEmpty("customOperations", mapper).forEachIndexed { index, operation ->
                 val functionCode = operation.optionalText("storedFunctionCode") ?: return@forEachIndexed

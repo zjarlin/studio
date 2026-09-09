@@ -7692,6 +7692,127 @@
           }
         }
       },
+      "RouteDetailSummaryItemCommand": {
+        "type": "object",
+        "title": "RouteDetailSummaryItemCommand",
+        "required": [
+          "propertyPath",
+          "label"
+        ],
+        "properties": {
+          "propertyPath": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "RouteDetailColumnCommand": {
+        "type": "object",
+        "title": "RouteDetailColumnCommand",
+        "required": [
+          "propertyPath",
+          "label"
+        ],
+        "properties": {
+          "propertyPath": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "RouteDetailTabCommand": {
+        "type": "object",
+        "title": "RouteDetailTabCommand",
+        "required": [
+          "tabCode",
+          "label",
+          "source"
+        ],
+        "properties": {
+          "tabCode": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "propertyPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceModelCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queryParameter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fixedQuery": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "filterProperty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filterValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteDetailColumnCommand"
+            }
+          }
+        }
+      },
+      "RouteDetailWorkspaceCommand": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "RouteDetailWorkspaceCommand",
+        "properties": {
+          "summary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteDetailSummaryItemCommand"
+            }
+          },
+          "tabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteDetailTabCommand"
+            }
+          }
+        }
+      },
       "RouteMenuCommand": {
         "type": [
           "object",
@@ -8218,6 +8339,17 @@
           },
           "treeTable": {
             "$ref": "#/components/schemas/RouteTreeTableCommand"
+          },
+          "detailWorkspace": {
+            "$ref": "#/components/schemas/RouteDetailWorkspaceCommand"
+          },
+          "formStyle": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "FORM",
+              "WORKSPACE"
+            ]
           },
           "formRequiredFields": {
             "type": "array",

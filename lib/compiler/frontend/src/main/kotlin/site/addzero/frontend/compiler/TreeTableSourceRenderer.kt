@@ -5,13 +5,23 @@ internal fun FrontendTreeTable.renderPanel(): String {
     val nodeTypeTag = when {
         nodeTypeProperty == null -> ""
         nodeTypeDictionaryCode != null ->
-            "<dict-tag v-if=\"data.$nodeTypeProperty\" :type=\"DICT_TYPE.${nodeTypeDictionaryCode.dictionaryConstant()}\" :value=\"data.$nodeTypeProperty\" />"
+            "<dict-tag v-if=\"data.$nodeTypeProperty\" type=\"${nodeTypeDictionaryCode.escapeHtml()}\" :value=\"data.$nodeTypeProperty\" />"
                 .prependIndent("          ")
         else ->
             "<el-tag v-if=\"data.$nodeTypeProperty\" effect=\"plain\" size=\"small\">{{ data.$nodeTypeProperty }}</el-tag>"
                 .prependIndent("          ")
     }
-    val nodeSlot = if (nodeTypeProperty == null) "{ node }" else "{ node, data }"
+    val createButton = if (canCreate) {
+        """
+        |<el-tooltip content="新增分类">
+        |  <el-button circle size="small" type="primary" @click="openTreeForm('create')"><Icon icon="ep:plus" /></el-button>
+        |</el-tooltip>
+        """.trimMargin().prependIndent("      ")
+    } else {
+        ""
+    }
+    val nodeActions = renderNodeActions()
+    val nodeSlot = if (nodeTypeProperty == null && !hasNodeActions) "{ node }" else "{ node, data }"
     val dragBinding = if (config.draggable) {
         " draggable :allow-drag=\"allowTreeDrag\" :allow-drop=\"allowTreeDrop\" @node-drop=\"handleTreeDrop\""
     } else {
@@ -20,7 +30,10 @@ internal fun FrontendTreeTable.renderPanel(): String {
     return """
         |<aside class="tree-table-layout__sidebar">
         |  <ContentWrap class="tree-table-layout__tree">
-        |    <header class="tree-table-layout__tree-header"><strong>${sourceModel.name.escapeHtml()}</strong></header>
+        |    <header class="tree-table-layout__tree-header">
+        |      <strong>${sourceModel.name.escapeHtml()}</strong>
+        |$createButton
+        |    </header>
         |    <el-input v-model="treeKeyword" clearable placeholder="请输入关键词" />
         |    <el-tree
         |      ref="treeRef"
@@ -34,8 +47,11 @@ internal fun FrontendTreeTable.renderPanel(): String {
         |      @node-click="handleTreeNodeClick"
         |    >
         |      <template #default="$nodeSlot">
-        |        <span class="tree-table-layout__node-label">{{ node.label }}</span>
+        |        <span class="tree-table-layout__node">
+        |          <span class="tree-table-layout__node-label">{{ node.label }}</span>
         |$nodeTypeTag
+        |$nodeActions
+        |        </span>
         |      </template>
         |    </el-tree>
         |  </ContentWrap>
@@ -47,6 +63,7 @@ internal fun FrontendTreeTable.renderState(): String {
     val nodeType = config.nodeTypeProperty?.let { "  const nodeType = node.$it\n" }.orEmpty()
     val filterAssignments = renderFilterAssignments()
     val dragHandler = if (config.draggable) renderDragHandler() else ""
+    val managementState = renderManagementState()
     return """
         |type TreeNode = Awaited<ReturnType<typeof $apiName.get${sourceModel.className}Tree>>[number]
         |
@@ -87,6 +104,7 @@ internal fun FrontendTreeTable.renderState(): String {
         |}
         |
         |$dragHandler
+        |$managementState
     """.trimMargin().trimEnd()
 }
 
@@ -117,6 +135,10 @@ internal fun FrontendTreeTable.renderStyles(): String = """
     |}
     |
     |.tree-table-layout__tree-header {
+    |  display: flex;
+    |  align-items: center;
+    |  justify-content: space-between;
+    |  gap: 8px;
     |  margin-bottom: 12px;
     |}
     |
@@ -124,11 +146,25 @@ internal fun FrontendTreeTable.renderStyles(): String = """
     |  margin-top: 10px;
     |}
     |
+    |.tree-table-layout__node {
+    |  display: flex;
+    |  align-items: center;
+    |  gap: 4px;
+    |  width: 100%;
+    |  min-width: 0;
+    |}
+    |
     |.tree-table-layout__node-label {
+    |  flex: 1;
     |  min-width: 0;
     |  overflow: hidden;
     |  text-overflow: ellipsis;
     |  white-space: nowrap;
+    |}
+    |
+    |.tree-table-layout__node-actions {
+    |  display: inline-flex;
+    |  flex: none;
     |}
     |
     |@media (max-width: 900px) {
@@ -165,6 +201,21 @@ private fun FrontendTreeTable.renderFilterAssignments(): String {
 
 private fun FrontendTreeTable.renderDragHandler(): String {
     val nodeParameter = if (hasRestrictedNodes()) "node" else "_node"
+    val dropNodeParameter = if (canSort) "dropNode" else "_dropNode"
+    val dropExpression = if (canSort) {
+        "dropType === 'inner' || allowTreeDrag(dropNode)"
+    } else {
+        "dropType === 'inner'"
+    }
+    val dropGuard = if (canSort) {
+        ""
+    } else {
+        """
+        |  if (dropType !== 'inner') {
+        |    return
+        |  }
+        |""".trimMargin()
+    }
     return """
     |const allowTreeDrag = ($nodeParameter: { data: TreeNode }) => {
     |${renderMovableNodeExpression("$nodeParameter.data")}
@@ -172,18 +223,16 @@ private fun FrontendTreeTable.renderDragHandler(): String {
     |
     |const allowTreeDrop = (
     |  _draggingNode: { data: TreeNode },
-    |  dropNode: { data: TreeNode },
+    |  $dropNodeParameter: { data: TreeNode },
     |  dropType: 'before' | 'after' | 'inner'
-    |) => dropType === 'inner' && allowTreeDrag(dropNode)
+    |) => $dropExpression
     |
     |const handleTreeDrop = async (
     |  draggingNode: { data: TreeNode },
     |  dropNode: { data: TreeNode },
     |  dropType: 'before' | 'after' | 'inner'
     |) => {
-    |  if (dropType !== 'inner') {
-    |    return
-    |  }
+    |$dropGuard
     |  treeLoading.value = true
     |  try {
     |    await $apiName.move${sourceModel.className}({
@@ -191,7 +240,7 @@ private fun FrontendTreeTable.renderDragHandler(): String {
     |      targetId: dropNode.data.${config.queryValueProperty},
     |      dropType
     |    })
-    |    message.success('上级分类已更新')
+    |    message.success(dropType === 'inner' ? '上级分类已更新' : '分类排序已更新')
     |  } finally {
     |    await loadTree()
     |  }

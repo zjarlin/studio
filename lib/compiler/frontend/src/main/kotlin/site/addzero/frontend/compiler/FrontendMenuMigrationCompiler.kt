@@ -36,7 +36,10 @@ object FrontendMenuMigrationCompiler {
             |    $seed
             |)
             |UPDATE "system_menu" existing
-            |SET "component_name" = menu.component_name,
+            |SET "name" = menu.name,
+            |    "sort" = menu.sort,
+            |    "path" = menu.path,
+            |    "component_name" = menu.component_name,
             |    "status" = 1,
             |    "visible" = TRUE,
             |    "update_time" = CURRENT_TIMESTAMP
@@ -72,7 +75,15 @@ object FrontendMenuMigrationCompiler {
                 |WITH menu_seed(id, name, sort, path, component, component_name) AS (
                 |    $seed
                 |), parent_menu AS (
-                |    SELECT 0::bigint AS id
+                |    SELECT COALESCE((
+                |        SELECT existing."parent_id"
+                |        FROM "system_menu" existing
+                |        JOIN menu_seed menu ON existing."component" = menu.component
+                |        WHERE existing."parent_id" <> 0
+                |        GROUP BY existing."parent_id"
+                |        ORDER BY COUNT(*) DESC, existing."parent_id"
+                |        LIMIT 1
+                |    ), 0::bigint) AS id
                 |)
                 |INSERT INTO "system_menu" (
                 |    "create_time", "update_time", "id", "creator", "updater", "name", "permission", "type", "sort",

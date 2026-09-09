@@ -24,10 +24,22 @@ export default function FrontendGenerationPage({ route }: ConsolePageProps) {
   const applications = useQuery({ queryKey: ['applications'], queryFn: fetchApplications })
   const currentApplication = useQuery({ queryKey: ['current-application'], queryFn: fetchCurrentApplication })
   const [selectedKey, setSelectedKey] = useState<string>()
-  const currentTarget = currentApplication.data ? currentGenerationTarget(currentApplication.data) : undefined
+  const availableApplications = applications.data ?? []
+  const contributorApplications = currentApplication.data
+    ? availableApplications.filter((application) => application.contributorId === currentApplication.data.contributorId)
+    : []
+  const configuredCurrentApplication = currentApplication.data
+    ? availableApplications.find((application) => application.applicationCode === currentApplication.data.applicationId)
+      ?? (contributorApplications.length === 1 ? contributorApplications[0] : undefined)
+    : undefined
+  const currentTarget = currentApplication.data
+    ? currentGenerationTarget(currentApplication.data, configuredCurrentApplication)
+    : undefined
   const targets = [
     ...(currentTarget ? [currentTarget] : []),
-    ...(applications.data ?? []).map(applicationGenerationTarget),
+    ...availableApplications
+      .filter((application) => application.id !== configuredCurrentApplication?.id)
+      .map(applicationGenerationTarget),
   ]
   const selected = targets.find((target) => target.key === selectedKey) ?? targets[0]
 

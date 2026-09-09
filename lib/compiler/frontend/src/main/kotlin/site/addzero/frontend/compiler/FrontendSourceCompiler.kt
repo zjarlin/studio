@@ -4,7 +4,9 @@ import site.addzero.platform.lowcode.generator.LowcodeFieldMeta
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
 import site.addzero.platform.lowcode.generator.LowcodeQueryConditionMeta
 import site.addzero.platform.lowcode.generator.LsiLowcodeTreeTable
+import site.addzero.platform.lowcode.generator.LsiLowcodeFormStyle
 import site.addzero.platform.lowcode.generator.resolvedInheritedProperties
+import site.addzero.platform.lowcode.generator.resolvedFormStyle
 
 data class FrontendCompilation(
     val directoryName: String,
@@ -29,9 +31,16 @@ internal data class FrontendTreeTable(
     val sourceModel: LowcodeModelMeta,
 ) {
     val sourceRoute = requireNotNull(sourceModel.routeConfig)
+    val sourceTree = sourceRoute.tree
     val apiName = "${sourceModel.className}Api"
-    val childrenProperty = sourceRoute.tree?.childrenProperty ?: "children"
-    val keywordProperty = sourceRoute.tree?.keywordProperty ?: "name"
+    val childrenProperty = sourceTree?.childrenProperty ?: "children"
+    val keywordProperty = sourceTree?.keywordProperty ?: "name"
+    val canCreate = sourceTree != null && "CREATE" in sourceRoute.enabledOperations
+    val canUpdate = sourceTree != null && "UPDATE" in sourceRoute.enabledOperations && "GET" in sourceRoute.enabledOperations
+    val canDelete = sourceTree != null && "DELETE" in sourceRoute.enabledOperations
+    val hasForm = canCreate || canUpdate
+    val canSort = config.draggable && sourceTree?.sortProperty != null && "TREE" in sourceRoute.enabledOperations
+    val hasNodeActions = hasForm || canDelete || canSort
     val nodeTypeDictionaryCode = config.nodeTypeProperty?.let { propertyName ->
         sourceRoute.properties.firstOrNull { property -> property.name == propertyName }?.dictionaryCode
             ?: sourceModel.entityConfig.resolvedInheritedProperties()
@@ -45,6 +54,7 @@ object FrontendSourceCompiler {
     fun compile(
         model: LowcodeModelMeta,
         modelsByCode: Map<String, LowcodeModelMeta> = mapOf(model.modelCode to model),
+        treeApiRequired: Boolean = false,
     ): FrontendCompilation {
         val route = requireNotNull(model.routeConfig) {
             "模型 ${model.modelCode} 未配置 CRUD 路由"
@@ -103,6 +113,18 @@ object FrontendSourceCompiler {
             .distinctBy(FrontendQueryField::parameterName)
         val hasForm = "CREATE" in route.enabledOperations ||
             ("UPDATE" in route.enabledOperations && "GET" in route.enabledOperations)
+        val formStyle = route.resolvedFormStyle()
+        if (formStyle == LsiLowcodeFormStyle.WORKSPACE) {
+            require(route.detailWorkspace != null) {
+                "模型 ${model.modelCode} 使用聚合工作台时必须配置 detailWorkspace"
+            }
+            require("GET" in route.enabledOperations) {
+                "模型 ${model.modelCode} 使用聚合工作台时必须启用 GET"
+            }
+            require(route.tree == null) {
+                "树模型 ${model.modelCode} 暂不支持聚合工作台"
+            }
+        }
         if (hasForm) {
             val generatedProperties = generatedFormFields.mapTo(hashSetOf(), LowcodeFieldMeta::fieldCode)
             generatedProperties += formRelations.map(FrontendRelation::inputProperty)
@@ -117,6 +139,12 @@ object FrontendSourceCompiler {
             add(FrontendGeneratedFile("README.md", renderReadme(model)))
             add(
                 FrontendGeneratedFile(
+                    "${model.className}Api.ts",
+                    renderApi(model, route.path, route.enabledOperations, route.tree, treeApiRequired),
+                ),
+            )
+            add(
+                FrontendGeneratedFile(
                     "index.vue",
                     renderPage(
                         model,
@@ -126,6 +154,7 @@ object FrontendSourceCompiler {
                         route.enabledOperations,
                         hasForm,
                         hasDetail,
+                        formStyle == LsiLowcodeFormStyle.WORKSPACE,
                         treeTable,
                         route.tree,
                         relations,
@@ -141,9 +170,9 @@ object FrontendSourceCompiler {
                             model,
                             generatedFormFields,
                             formRelations,
-                            route.path,
                             route.enabledOperations,
                             route.tree,
+                            embedded = formStyle == LsiLowcodeFormStyle.WORKSPACE,
                         ),
                     ),
                 )
@@ -152,7 +181,15 @@ object FrontendSourceCompiler {
                 add(
                     FrontendGeneratedFile(
                         "${model.className}Detail.vue",
-                        renderDetail(model, fields, route.path),
+                        route.detailWorkspace?.let { workspace ->
+                            renderDetailWorkspace(
+                                model,
+                                fields,
+                                workspace,
+                                modelsByCode,
+                                editable = hasForm && formStyle == LsiLowcodeFormStyle.WORKSPACE,
+                            )
+                        } ?: renderDetail(model, fields),
                     ),
                 )
             }

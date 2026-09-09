@@ -1,7 +1,11 @@
 package site.addzero.deployment.compiler
 
-/** 生成可选的 Git VCS 根，认证由 TeamCity 服务器侧配置负责。 */
-internal fun LsiRepositoryContext.renderVcsRoot(objectName: String, label: String): String {
+/** 生成 Git VCS 根；用户名和密码由 TeamCity 项目参数提供，不进入版本库。 */
+internal fun LsiRepositoryContext.renderVcsRoot(
+    objectName: String,
+    label: String,
+    credentialParameterPrefix: String,
+): String {
     val repositoryUrl = requireNotNull(url)
     val branch = branch.removePrefix("refs/heads/")
     return """
@@ -13,7 +17,9 @@ internal fun LsiRepositoryContext.renderVcsRoot(objectName: String, label: Strin
             param("branch", "refs/heads/${branch.kotlinStringEscaped()}")
             param("branchSpec", "+:refs/heads/*")
             param("submoduleCheckout", "CHECKOUT")
-            param("authMethod", "ANONYMOUS")
+            param("authMethod", "PASSWORD")
+            param("username", "%$credentialParameterPrefix.username%")
+            param("secure:password", "%$credentialParameterPrefix.password%")
         })
     """.trimIndent()
 }

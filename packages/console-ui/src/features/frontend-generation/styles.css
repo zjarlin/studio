@@ -26,7 +26,7 @@
 
 .generation-context {
   display: grid;
-  grid-template-columns: minmax(200px, 250px) minmax(320px, 1fr);
+  grid-template-columns: minmax(200px, 250px) repeat(2, minmax(0, 1fr));
   gap: 24px;
   padding: 14px 16px 15px;
   background: var(--surface-subtle);

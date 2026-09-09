@@ -15,7 +15,6 @@ class FormSourceRendererTest {
         val source = renderForm(
             model = model(),
             fields = emptyList(),
-            routePath = "/catalog",
             operations = setOf("CREATE"),
         )
 
@@ -58,7 +57,6 @@ class FormSourceRendererTest {
                     remark = null,
                 ),
             ),
-            routePath = "/catalog",
             operations = setOf("CREATE"),
             tree = LsiLowcodeTree("parentId", "children", "name", "sort"),
         )
@@ -82,7 +80,6 @@ class FormSourceRendererTest {
                 field("longitude", "经度", "NUMBER", "BigDecimal", required = true),
                 field("latitude", "纬度", "NUMBER", "BigDecimal", required = true),
             ),
-            routePath = "/catalog",
             operations = setOf("CREATE"),
         )
 
@@ -115,7 +112,6 @@ class FormSourceRendererTest {
         val source = renderForm(
             model = model(),
             fields = listOf(field("title", "标题", "dangerous-component")),
-            routePath = "/catalog",
             operations = setOf("CREATE"),
         )
 
@@ -130,7 +126,6 @@ class FormSourceRendererTest {
             fields = listOf(
                 field("config", "连接配置", "", "example.ConnectionConfig").copy(serialized = true),
             ),
-            routePath = "/catalog",
             operations = setOf("CREATE"),
         )
 
@@ -153,7 +148,6 @@ class FormSourceRendererTest {
                 field("displayConfig", "展示配置", "JSON_EDITOR", "example.DisplayConfig")
                     .copy(serialized = true),
             ),
-            routePath = "/catalog",
             operations = setOf("CREATE"),
         )
 
@@ -178,7 +172,6 @@ class FormSourceRendererTest {
         val source = renderForm(
             model = model(),
             fields = listOf(field("installDate", "安装日期", "date", "java.time.LocalDate")),
-            routePath = "/catalog",
             operations = setOf("CREATE"),
         )
 
@@ -192,7 +185,6 @@ class FormSourceRendererTest {
             renderForm(
                 model = model(),
                 fields = listOf(field("address", "地址", "MAP")),
-                routePath = "/catalog",
                 operations = setOf("CREATE"),
             )
         }

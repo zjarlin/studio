@@ -8,9 +8,9 @@ internal fun renderForm(
     model: LowcodeModelMeta,
     fields: List<LowcodeFieldMeta>,
     relations: List<FrontendRelation> = emptyList(),
-    routePath: String,
     operations: Set<String>,
     tree: LsiLowcodeTree? = null,
+    embedded: Boolean = false,
 ): String {
     val mapBinding = resolveMapBinding(fields)
     val jsonBindings = fields.filter { field -> field.serialized && !field.usesJsonEditor() }.map(::JsonControlBinding)
@@ -40,11 +40,10 @@ internal fun renderForm(
     val relationRules = relations.filter(FrontendRelation::formRequired)
         .map { relation -> "  ${relation.renderRule()}" }
     val rules = (fieldRules + relationRules).joinToString(",\n")
-    val dictionaryImport = if (fields.any { field -> field.dictCode != null }) {
-        "import { DICT_TYPE, ${dictionaryFunctions(fields).joinToString()} } from '@/utils/dict'\n"
-    } else {
-        ""
-    }
+    val dictionaryImport = dictionaryFunctions(fields)
+        .takeIf(Set<String>::isNotEmpty)
+        ?.let { functions -> "import { ${functions.joinToString()} } from '@/utils/dict'\n" }
+        .orEmpty()
     val customComponentImports = buildList {
         if (fields.any { field -> field.normalizedFormControl() in setOf("image-upload", "imageupload", "upload-image") }) {
             add("import { UploadImg } from '@/components/UploadFile'")
@@ -80,10 +79,11 @@ internal fun renderForm(
     } else {
         ""
     }
-    val submitBranches = renderSubmitBranches(model, operations, tree)
-    val imports = "${dictionaryImport}${customComponentImports.takeIf(String::isNotBlank)?.plus("\n") ?: ""}import * as ${model.className}Api from '@/api${routePath.escapeTypescript()}'".trimEnd()
+    val submitBranches = renderSubmitBranches(model, operations, tree, embedded)
+    val imports = "${dictionaryImport}${customComponentImports.takeIf(String::isNotBlank)?.plus("\n") ?: ""}import * as ${model.className}Api from './${model.className}Api'".trimEnd()
     val treeState = tree?.let { value -> renderParentTreeState(model, value) }.orEmpty()
     val loadParentTree = tree?.let { "  await loadParentTree()\n" }.orEmpty()
+    val parentDefaultArgument = if (tree == null) "" else ", defaultParentId?: EntityId"
     val apiFormDataType = if ("CREATE" in operations) {
         "Parameters<typeof ${model.className}Api.create${model.className}>[0]"
     } else {
@@ -114,28 +114,92 @@ internal fun renderForm(
     val relationState = relations.renderRelationState()
     val relationValueTypes = relations.renderFormValueTypes()
     val loadRelations = if (relations.isNotEmpty()) "  await loadRelationOptions()\n" else ""
+    val containerStart = if (embedded) {
+        """
+            |  <section v-if="dialogVisible" class="generated-form--embedded">
+            |    <header class="generated-form__header">
+            |      <strong>基本信息</strong>
+            |      <div class="generated-form__actions">
+            |        <el-button :disabled="formLoading" type="primary" @click="submitForm">保存</el-button>
+            |        <el-button @click="cancelForm">取消</el-button>
+            |      </div>
+            |    </header>
+        """.trimMargin()
+    } else {
+        """
+            |  <Dialog
+            |    v-model="dialogVisible"
+            |    :close-on-click-modal="false"
+            |    :title="dialogTitle"
+            |    max-height="60vh"
+            |    scroll
+            |    width="min(760px, calc(100vw - 32px))"
+            |  >
+        """.trimMargin()
+    }
+    val actions = if (embedded) {
+        ""
+    } else {
+        """
+            |    <template #footer>
+            |      <el-button :disabled="formLoading" type="primary" @click="submitForm">确定</el-button>
+            |      <el-button @click="dialogVisible = false">取消</el-button>
+            |    </template>
+        """.trimMargin()
+    }
+    val containerEnd = if (embedded) "  </section>" else "  </Dialog>"
+    val emitDeclaration = if (embedded) {
+        "const emit = defineEmits<{ success: [id: EntityId | undefined]; cancel: [] }>()"
+    } else {
+        "const emit = defineEmits<{ success: [] }>()"
+    }
+    val emitSuccess = if (embedded) "emit('success', savedId)" else "emit('success')"
+    val cancelState = if (embedded) {
+        """
+            |const cancelForm = () => {
+            |  dialogVisible.value = false
+            |  emit('cancel')
+            |}
+        """.trimMargin()
+    } else {
+        ""
+    }
+    val embeddedStyles = if (embedded) {
+        """
+            |<style scoped>
+            |.generated-form--embedded {
+            |  padding: 16px;
+            |  border: 1px solid var(--el-border-color-light);
+            |}
+            |
+            |.generated-form__header {
+            |  display: flex;
+            |  align-items: center;
+            |  justify-content: space-between;
+            |  margin-bottom: 16px;
+            |}
+            |
+            |.generated-form__actions {
+            |  display: flex;
+            |  gap: 8px;
+            |}
+            |</style>
+        """.trimMargin()
+    } else {
+        ""
+    }
     return """
         |<!-- generated by studio，请勿手工修改。 -->
         |<template>
-        |  <Dialog
-        |    v-model="dialogVisible"
-        |    :close-on-click-modal="false"
-        |    :title="dialogTitle"
-        |    max-height="60vh"
-        |    scroll
-        |    width="min(760px, calc(100vw - 32px))"
-        |  >
+        |$containerStart
         |    <el-form ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-position="top">
         |      <el-row class="!mx-0" :gutter="16">
         |$controls
         |      </el-row>
         |    </el-form>
         |$mapControl
-        |    <template #footer>
-        |      <el-button :disabled="formLoading" type="primary" @click="submitForm">确定</el-button>
-        |      <el-button @click="dialogVisible = false">取消</el-button>
-        |    </template>
-        |  </Dialog>
+        |$actions
+        |$containerEnd
         |</template>
         |
         |<script setup lang="ts">
@@ -147,7 +211,7 @@ internal fun renderForm(
         |
         |defineOptions({ name: '${model.className}Form' })
         |
-        |const emit = defineEmits<{ success: [] }>()
+        |$emitDeclaration
         |const message = useMessage()
         |const { t } = useI18n()
         |const dialogVisible = ref(false)
@@ -168,10 +232,10 @@ internal fun renderForm(
         |
         |$treeState
         |
-        |const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial<${model.className}FormData>) => {
+        |const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial<${model.className}FormData>$parentDefaultArgument) => {
         |  formType.value = type
         |  editingId.value = id
-        |${tree?.let { "  parentId.value = undefined\n" }.orEmpty()}
+        |${tree?.let { "  parentId.value = defaultParentId\n" }.orEmpty()}
         |  dialogTitle.value = type === 'create' ? '新增${model.name.escapeTypescript()}' : '修改${model.name.escapeTypescript()}'
         |  formData.value = { ...initialFormData(), ...defaults }
         |${resetCustomControls}  dialogVisible.value = true
@@ -181,6 +245,8 @@ internal fun renderForm(
         |$loadCustomControls
         |}
         |defineExpose({ open })
+        |
+        |$cancelState
         |
         |const submitForm = async () => {
         |$syncCustomControls
@@ -193,21 +259,23 @@ internal fun renderForm(
         |  try {
         |$submitBranches
         |    dialogVisible.value = false
-        |    emit('success')
+        |    $emitSuccess
         |  } finally {
         |    formLoading.value = false
         |  }
         |}
         |</script>
-    """.trimMargin().lines().joinToString("\n") { line -> line.trimEnd() } + "\n"
+        |$embeddedStyles
+    """.trimMargin().lines().joinToString("\n") { line -> line.trimEnd() }.trimEnd() + "\n"
 }
 
 private fun renderSubmitBranches(
     model: LowcodeModelMeta,
     operations: Set<String>,
     tree: LsiLowcodeTree?,
+    embedded: Boolean,
 ): String {
-    val tracksSavedId = tree != null
+    val tracksSavedId = tree != null || embedded
     val lines = buildList {
         if (tracksSavedId) add("let savedId: EntityId | undefined")
         when {
@@ -243,7 +311,7 @@ private fun renderSubmitBranches(
                 add("message.success(t('common.updateSuccess'))")
             }
         }
-        if (tracksSavedId) {
+        if (tree != null) {
             add("if (savedId !== undefined) {")
             add("  await ${model.className}Api.changeParent${model.className}({")
             add("    nodeId: savedId,")

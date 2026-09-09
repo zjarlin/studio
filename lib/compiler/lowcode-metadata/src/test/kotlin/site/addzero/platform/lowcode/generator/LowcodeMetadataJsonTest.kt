@@ -64,6 +64,29 @@ class LowcodeMetadataJsonTest {
     }
 
     @Test
+    fun `minimal route lets compiler derive its properties`() {
+        val route = requireNotNull(
+            LowcodeMetadataJson.readRoute(
+                """{"packageName":"example","qualifiedName":"example.Telemetry","className":"Telemetry","path":"/telemetry","enabledOperations":["GET","PAGE"]}""",
+            ),
+        )
+
+        assertEquals(emptyList<LsiLowcodeProperty>(), route.properties)
+        assertEquals(LsiLowcodeFormStyle.AUTO, route.formStyle)
+    }
+
+    @Test
+    fun `reads frontend form style`() {
+        val route = requireNotNull(
+            LowcodeMetadataJson.readRoute(
+                """{"packageName":"example","qualifiedName":"example.Device","className":"Device","path":"/devices","enabledOperations":["GET","PAGE"],"formStyle":"WORKSPACE"}""",
+            ),
+        )
+
+        assertEquals(LsiLowcodeFormStyle.WORKSPACE, route.formStyle)
+    }
+
+    @Test
     fun `reads ordered default page sorting`() {
         val route = requireNotNull(
             LowcodeMetadataJson.readRoute(

@@ -18,7 +18,7 @@ export function GenerationManifest({ models }: Readonly<{ models: FrontendGenera
   return (
     <section aria-label="生成清单" className="generation-manifest">
       <header className="generation-pane-heading">
-        <div><h2>生成清单</h2><p>仅创建不存在的模型目录</p></div>
+        <div><h2>生成清单</h2><p>包含左树依赖；更新 Studio 生成目录，跳过手工目录</p></div>
         <div className="generation-manifest-stats">
           <span><strong>{models.length}</strong> 个模型</span>
           <span><strong>{fileCount}</strong> 个文件</span>

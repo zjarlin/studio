@@ -20,7 +20,13 @@ import site.addzero.platform.lowcode.generator.LowcodeQueryValueType
 import site.addzero.platform.lowcode.generator.LowcodeRelationKind
 import site.addzero.platform.lowcode.generator.LowcodeRelationMeta
 import site.addzero.platform.lowcode.generator.LsiLowcodeEntityConfig
+import site.addzero.platform.lowcode.generator.LsiLowcodeDetailColumn
+import site.addzero.platform.lowcode.generator.LsiLowcodeDetailTab
+import site.addzero.platform.lowcode.generator.LsiLowcodeDetailTabSource
+import site.addzero.platform.lowcode.generator.LsiLowcodeDetailSummaryItem
+import site.addzero.platform.lowcode.generator.LsiLowcodeDetailWorkspace
 import site.addzero.platform.lowcode.generator.LsiLowcodeExcel
+import site.addzero.platform.lowcode.generator.LsiLowcodeFormStyle
 import site.addzero.platform.lowcode.generator.LsiLowcodeProperty
 import site.addzero.platform.lowcode.generator.LsiLowcodeRoute
 import site.addzero.platform.lowcode.generator.LsiLowcodeMenu
@@ -40,7 +46,7 @@ class FrontendSourceCompilerTest {
 
         assertEquals(first, second)
         assertEquals(
-            listOf("CatalogDetail.vue", "CatalogForm.vue", "README.md", "index.vue"),
+            listOf("CatalogApi.ts", "CatalogDetail.vue", "CatalogForm.vue", "README.md", "index.vue"),
             first.files.map { it.fileName }.sorted(),
         )
         val page = first.files.single { it.fileName == "index.vue" }.content
@@ -50,17 +56,21 @@ class FrontendSourceCompilerTest {
         assertTrue(first.files.all { file -> file.content.lineSequence().none { line -> line != line.trimEnd() } })
         assertTrue(page.contains("queryParams.title"))
         assertTrue(page.contains("label=\"By Title\""))
-        assertTrue(page.contains("DICT_TYPE.CATALOG_STATUS"))
+        assertTrue(page.contains("type=\"catalog_status\""))
         assertTrue(page.contains("dateFormatter"))
-        assertTrue(page.contains("import * as CatalogApi from '@/api/catalog'"))
+        assertTrue(page.contains("import * as CatalogApi from './CatalogApi'"))
         assertTrue(page.contains("Awaited<ReturnType<typeof CatalogApi.getCatalogPage>>['list'][number]"))
         assertTrue(page.contains("@click=\"openDetail(scope.row.id)\">查看</el-button>"))
         assertTrue(form.contains("名称不能为空"))
         assertTrue(form.contains("Parameters<typeof CatalogApi.createCatalog>[0]"))
+        assertFalse(form.contains("defaultParentId"))
         assertTrue(detail.contains("detail.value = await CatalogApi.getCatalog(id)"))
-        assertTrue(detail.contains("DICT_TYPE.CATALOG_STATUS"))
+        assertTrue(detail.contains("type=\"catalog_status\""))
         assertTrue(detail.contains("formatDate(new Date(detail.createdAt))"))
-        assertFalse(first.files.any { it.fileName == "api.ts" })
+        val api = first.files.single { it.fileName == "CatalogApi.ts" }.content
+        assertTrue(api.contains("export const getCatalogPage"))
+        assertTrue(api.contains("export const createCatalog"))
+        assertTrue(api.contains("url: '/catalog/create'"))
     }
 
     @Test
@@ -117,6 +127,7 @@ class FrontendSourceCompilerTest {
 
         assertEquals(
             listOf(
+                "generated/Catalog/CatalogApi.ts",
                 "generated/Catalog/CatalogDetail.vue",
                 "generated/Catalog/CatalogForm.vue",
                 "generated/Catalog/README.md",
@@ -136,7 +147,10 @@ class FrontendSourceCompilerTest {
         assertTrue(migration.content.contains("role_menu_mapping"))
         assertTrue(migration.content.contains("NOT EXISTS"))
         assertTrue(migration.content.contains("WHERE existing.\"component\" = menu.component"))
+        assertTrue(migration.content.contains("\"path\" = menu.path"))
         assertTrue(migration.content.contains("WHERE \"component\" IN ('generated/Catalog/index')"))
+        assertTrue(migration.content.contains("JOIN menu_seed menu ON existing.\"component\" = menu.component"))
+        assertTrue(migration.content.contains("ORDER BY COUNT(*) DESC, existing.\"parent_id\""))
 
         val target = FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration)
 
@@ -178,7 +192,11 @@ class FrontendSourceCompilerTest {
                 ),
             ),
         )
-        val category = categoryModel()
+        val category = categoryModel().copy(
+            routeConfig = requireNotNull(categoryModel().routeConfig).copy(
+                enabledOperations = setOf("CREATE", "DELETE", "GET", "PAGE", "TREE", "UPDATE"),
+            ),
+        )
 
         val compilation = FrontendSourceCompiler.compile(
             target,
@@ -189,20 +207,32 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("class=\"tree-table-layout\""))
         assertTrue(page.contains("CategoryApi.getCategoryTree()"))
         assertTrue(page.contains("CategoryApi.moveCategory({"))
+        assertTrue(page.contains("<el-dropdown"))
+        assertTrue(page.contains("ep:more-filled"))
+        assertTrue(page.contains("handleTreeAction(command, data)"))
         assertTrue(page.contains("queryParams.categoryId = nodeType !== 'project' ? treeValue : undefined"))
         assertTrue(page.contains("queryParams.projectId = nodeType === 'project' ? treeValue : undefined"))
         assertTrue(page.contains("categoryId: undefined as TreeNode['rawId'] | undefined"))
         assertTrue(page.contains("projectId: undefined as TreeNode['rawId'] | undefined"))
         assertTrue(page.contains("node-key=\"id\" draggable :allow-drag=\"allowTreeDrag\""))
         assertTrue(page.contains("<template #default=\"{ node, data }\">"))
-        assertTrue(page.contains("import { DICT_TYPE } from '@/utils/dict'"))
-        assertTrue(page.contains("<dict-tag v-if=\"data.nodeType\" :type=\"DICT_TYPE.NODE_TYPE\" :value=\"data.nodeType\" />"))
+        assertFalse(page.contains("import { DICT_TYPE } from '@/utils/dict'"))
+        assertTrue(page.contains("<dict-tag v-if=\"data.nodeType\" type=\"node_type\" :value=\"data.nodeType\" />"))
         assertFalse(page.contains("{{ data.nodeType }}"))
         assertTrue(page.contains("return node.data.nodeType !== 'project'"))
         assertTrue(page.contains("dropNode: { data: TreeNode }"))
-        assertTrue(page.contains(") => dropType === 'inner' && allowTreeDrag(dropNode)"))
-        assertTrue(page.contains("if (dropType !== 'inner')"))
-        assertTrue(page.contains("message.success('上级分类已更新')"))
+        assertTrue(page.contains(") => dropType === 'inner' || allowTreeDrag(dropNode)"))
+        assertFalse(page.contains("if (dropType !== 'inner')"))
+        assertTrue(page.contains("message.success(dropType === 'inner' ? '上级分类已更新' : '分类排序已更新')"))
+        assertTrue(page.contains(".tree-table-layout__node-actions {\n  display: inline-flex;"))
+        assertTrue(page.contains("import CategoryTreeForm from '../Category/CategoryForm.vue'"))
+        assertTrue(page.contains("import * as CategoryApi from '../Category/CategoryApi'"))
+        assertTrue(page.contains("<CategoryTreeForm ref=\"treeFormRef\""))
+        assertTrue(page.contains("新增子级"))
+        assertTrue(page.contains("编辑与调整上级"))
+        assertTrue(page.contains("deleteTreeNode(data.rawId)"))
+        assertTrue(page.contains("moveTreeNode(data.rawId, -1)"))
+        assertTrue(page.contains("dropType: offset < 0 ? 'before' : 'after'"))
         assertTrue(page.contains("onMounted(() => loadTree(true))"))
     }
 
@@ -227,6 +257,21 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
+    fun `左树依赖模型即使无独立树页也生成图操作 API`() {
+        val compilation = FrontendSourceCompiler.compile(
+            categoryModel().copy(
+                routeConfig = requireNotNull(categoryModel().routeConfig).copy(tree = null),
+            ),
+            treeApiRequired = true,
+        )
+        val api = compilation.files.single { file -> file.fileName == "CategoryApi.ts" }.content
+
+        assertTrue(api.contains("export const getCategoryTree"))
+        assertTrue(api.contains("export const moveCategory"))
+        assertTrue(api.contains("children: TreeNode[]"))
+    }
+
+    @Test
     fun `列表表单包含可编辑的继承业务字段`() {
         val target = model().copy(
             name = "IoT 设备",
@@ -245,7 +290,7 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("label=\"设备名称\" prop=\"name\""))
         assertTrue(form.contains("label=\"设备状态\" prop=\"status\""))
         assertTrue(form.contains("name: [{ required: true, message: '设备名称不能为空'"))
-        assertTrue(form.contains("DICT_TYPE.COMMON_STATUS"))
+        assertTrue(form.contains("getIntDictOptions('common_status')"))
         assertFalse(form.contains("formData.namespace"))
         assertFalse(form.contains("formData.nodeType"))
         assertFalse(form.contains("formData.deleted"))
@@ -387,6 +432,8 @@ class FrontendSourceCompilerTest {
         assertTrue(form.contains("changeParentCategory"))
         assertTrue(form.contains("filterable clearable check-strictly"))
         assertTrue(form.contains("formData.name"))
+        assertTrue(form.contains("defaultParentId?: EntityId"))
+        assertTrue(form.contains("parentId.value = defaultParentId"))
     }
 
     @Test
@@ -400,10 +447,118 @@ class FrontendSourceCompilerTest {
         val compilation = FrontendSourceCompiler.compile(readOnly)
         val page = compilation.files.single { file -> file.fileName == "index.vue" }.content
 
-        assertEquals(listOf("CatalogDetail.vue", "README.md", "index.vue"), compilation.files.map { it.fileName }.sorted())
+        assertEquals(listOf("CatalogApi.ts", "CatalogDetail.vue", "README.md", "index.vue"), compilation.files.map { it.fileName }.sorted())
         assertTrue(page.contains("<CatalogDetail ref=\"detailRef\" />"))
         assertFalse(page.contains("const message = useMessage()"))
         assertFalse(page.contains("const { t } = useI18n()"))
+    }
+
+    @Test
+    fun `详情工作台生成全屏摘要和多来源页签`() {
+        val source = model().copy(
+            id = 9,
+            modelCode = "telemetry",
+            name = "遥测",
+            className = "Telemetry",
+            routeConfig = requireNotNull(model().routeConfig).copy(
+                className = "Telemetry",
+                path = "/telemetry",
+                enabledOperations = setOf("GET", "PAGE"),
+            ),
+        )
+        val target = model().copy(
+            routeConfig = requireNotNull(model().routeConfig).copy(
+                treeTable = LsiLowcodeTreeTable(treeModelCode = "category", queryParameter = "categoryId"),
+                detailWorkspace = LsiLowcodeDetailWorkspace(
+                    summary = listOf(LsiLowcodeDetailSummaryItem("title", "名称")),
+                    tabs = listOf(
+                        LsiLowcodeDetailTab(
+                            tabCode = "relation",
+                            label = "关联数据",
+                            source = LsiLowcodeDetailTabSource.RELATION,
+                            propertyPath = "items",
+                            columns = listOf(LsiLowcodeDetailColumn("title", "名称")),
+                        ),
+                        LsiLowcodeDetailTab(
+                            tabCode = "monitoring",
+                            label = "数据监测",
+                            source = LsiLowcodeDetailTabSource.MODEL_PAGE,
+                            sourceModelCode = "telemetry",
+                            queryParameter = "deviceId",
+                            columns = listOf(LsiLowcodeDetailColumn("title", "名称")),
+                        ),
+                        LsiLowcodeDetailTab(
+                            tabCode = "logs",
+                            label = "操作日志",
+                            source = LsiLowcodeDetailTabSource.REST_PAGE,
+                            path = "/system/operate-log/page-list",
+                            queryParameter = "bizId",
+                            columns = listOf(LsiLowcodeDetailColumn("action", "操作")),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val compilation = FrontendSourceCompiler.compile(
+            target,
+            mapOf(target.modelCode to target, source.modelCode to source, "category" to categoryModel()),
+        )
+        val page = compilation.files.single { file -> file.fileName == "index.vue" }.content
+        val form = compilation.files.single { file -> file.fileName == "CatalogForm.vue" }.content
+        val detail = compilation.files.single { file -> file.fileName == "CatalogDetail.vue" }.content
+
+        assertTrue(detail.contains("fullscreen"))
+        assertTrue(detail.contains("<CatalogForm v-else ref=\"formRef\" embedded"))
+        assertTrue(detail.contains("type WorkspaceMode = 'view' | 'create' | 'update'"))
+        assertTrue(detail.contains("defaults?: Record<string, unknown>"))
+        assertTrue(detail.contains("formRef.value?.open(nextMode, id, defaults)"))
+        assertTrue(detail.contains("@click=\"startEdit\""))
+        assertTrue(detail.contains("label=\"关联数据\""))
+        assertTrue(detail.contains("label=\"数据监测\""))
+        assertTrue(detail.contains("label=\"操作日志\""))
+        assertTrue(detail.contains("TelemetryApi.getTelemetryPage"))
+        assertTrue(detail.contains("url: '/system/operate-log/page-list'"))
+        assertTrue(detail.contains("Number(data.total)"))
+        assertTrue(page.contains("@click=\"openWorkspace('create')\""))
+        assertTrue(page.contains("@click=\"openWorkspace('update', scope.row.id)\""))
+        assertTrue(page.contains("detailRef.value?.open(type, id, type === 'create' ? createFormDefaults() : undefined)"))
+        assertFalse(page.contains("import CatalogForm"))
+        assertTrue(form.contains("class=\"generated-form--embedded\""))
+        assertFalse(form.contains("<Dialog"))
+        assertFalse(form.contains("changeParentCatalog"))
+        assertFalse(form.endsWith("\n\n"))
+        assertTrue(form.indexOf("generated-form__actions") < form.indexOf("<el-form"))
+    }
+
+    @Test
+    fun `显式普通表单覆盖聚合工作台自动编辑风格`() {
+        val target = model().copy(
+            routeConfig = requireNotNull(model().routeConfig).copy(
+                formStyle = LsiLowcodeFormStyle.FORM,
+                detailWorkspace = LsiLowcodeDetailWorkspace(
+                    tabs = listOf(
+                        LsiLowcodeDetailTab(
+                            tabCode = "relation",
+                            label = "关联数据",
+                            source = LsiLowcodeDetailTabSource.RELATION,
+                            propertyPath = "items",
+                            columns = listOf(LsiLowcodeDetailColumn("title", "名称")),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val compilation = FrontendSourceCompiler.compile(target)
+        val page = compilation.files.single { file -> file.fileName == "index.vue" }.content
+        val form = compilation.files.single { file -> file.fileName == "CatalogForm.vue" }.content
+
+        assertTrue(page.contains("@click=\"openForm('create')\""))
+        assertTrue(page.contains("import CatalogForm"))
+        assertTrue(form.contains("<Dialog"))
+        assertFalse(form.contains("generated-form--embedded"))
+        assertFalse(form.endsWith("\n\n"))
     }
 
     private fun model() = LowcodeModelMeta(

@@ -103,6 +103,30 @@ describe('FrontendGenerationPage', () => {
     expect(api.models).toHaveBeenCalledWith(undefined)
   })
 
+  it('当前宿主复用唯一的已保存应用目录和菜单迁移配置', async () => {
+    api.applications.mockResolvedValue([{
+      id: 1,
+      applicationCode: 'frontend-generation',
+      name: 'Frontend Generation',
+      contributorId: 'iot-app',
+      libraryIds: [7],
+      frontendSourceDirectory: '/workspace/frontend/src/views',
+      backendMigrationDirectory: '/workspace/backend/db/migration',
+    }])
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <FrontendGenerationPage route={{ name: '前端代码生成' } as never} />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('textbox', { name: '前端源码根目录' })).toHaveValue('/workspace/frontend/src/views')
+    expect(screen.getByRole('textbox', { name: '后端 Flyway 迁移目录' })).toHaveValue('/workspace/backend/db/migration')
+    expect(screen.getByRole('combobox', { name: '应用' })).toHaveTextContent('IoT Application（当前）')
+    expect(screen.queryByText('Frontend Generation')).not.toBeInTheDocument()
+    expect(api.models).toHaveBeenCalledWith([7])
+  })
+
   it('Library 开发宿主沿用 workspace 的 CLI applicationId', async () => {
     api.currentApplication.mockResolvedValue({
       contributorId: 'system-audit-model',
@@ -130,9 +154,10 @@ describe('FrontendGenerationPage', () => {
     )
 
     fireEvent.click(await screen.findByRole('checkbox', { name: '生成 通知公告' }))
+    expect(screen.getByText('NoticeApi.ts')).toBeInTheDocument()
     expect(screen.getByText('NoticeForm.vue')).toBeInTheDocument()
     expect(screen.getByText('NoticeDetail.vue')).toBeInTheDocument()
-    expect(screen.getByText('4 个文件')).toBeInTheDocument()
+    expect(screen.getByText('5 个文件')).toBeInTheDocument()
     const generate = screen.getByRole('button', { name: '生成页面' })
     await waitFor(() => expect(generate).toBeEnabled())
     fireEvent.click(generate)
@@ -143,6 +168,46 @@ describe('FrontendGenerationPage', () => {
       modelCodes: ['notice'],
     }))
     expect(screen.getByRole('status')).toHaveTextContent('已生成 2 个文件')
+  })
+
+  it('生成清单包含左树依赖目录', async () => {
+    api.models.mockResolvedValue([
+      {
+        id: 9,
+        featureId: 3,
+        featureName: '产品管理',
+        modelCode: 'productCategory',
+        name: '产品分类',
+        className: 'ProductCategory',
+        routeConfig: { enabledOperations: ['CREATE', 'GET', 'PAGE', 'UPDATE'] },
+      },
+      {
+        id: 10,
+        featureId: 3,
+        featureName: '产品管理',
+        modelCode: 'product',
+        name: '产品',
+        className: 'Product',
+        routeConfig: {
+          enabledOperations: ['CREATE', 'GET', 'PAGE', 'UPDATE'],
+          treeTable: { treeModelCode: 'productCategory' },
+        },
+      },
+    ])
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <FrontendGenerationPage route={{ name: '前端代码生成' } as never} />
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: '生成 产品' }))
+
+    const manifest = screen.getByRole('region', { name: '生成清单' })
+    expect(manifest).toHaveTextContent('包含左树依赖')
+    expect(manifest).toHaveTextContent('ProductCategoryApi.ts')
+    expect(manifest).toHaveTextContent('2 个模型')
+    expect(manifest).toHaveTextContent('10 个文件')
   })
 
   it('手建应用仍可作为其他生成目标', async () => {

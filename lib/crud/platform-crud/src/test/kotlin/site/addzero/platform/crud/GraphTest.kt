@@ -8,6 +8,7 @@ import site.addzero.platform.crud.graph.assist.toTree
 import site.addzero.platform.crud.graph.model.Graph
 import site.addzero.platform.persistence.model.BaseNode
 import site.addzero.platform.persistence.model.BaseNodeRelation
+import site.addzero.platform.persistence.model.BaseSort
 
 class GraphTest {
     @Test
@@ -81,6 +82,27 @@ class GraphTest {
         assertEquals(true, relations.createsCycle(sourceId = 1, targetId = 3))
         assertEquals(false, relations.createsCycle(sourceId = 3, targetId = 1))
     }
+
+    @Test
+    fun `tree projection follows node sort at every level`() {
+        val graph = Graph(
+            namespace = EXAMPLE_NAMESPACE,
+            graphId = null,
+            graphVersion = 1,
+            nodes = listOf(
+                SortedExampleNode(1, "category", EXAMPLE_NAMESPACE, "Root B", 20),
+                SortedExampleNode(2, "category", EXAMPLE_NAMESPACE, "Root A", 10),
+                SortedExampleNode(3, "category", EXAMPLE_NAMESPACE, "Child B", 20),
+                SortedExampleNode(4, "category", EXAMPLE_NAMESPACE, "Child A", 10),
+            ),
+            relations = listOf(relation(1, 2, 3), relation(2, 2, 4)),
+        )
+
+        val tree = graph.toTree()
+
+        assertEquals(listOf(2L, 1L), tree.map { item -> item.node.id })
+        assertEquals(listOf(4L, 3L), tree.first().children.map { item -> item.node.id })
+    }
 }
 
 private data class ExampleNode(
@@ -89,6 +111,14 @@ private data class ExampleNode(
     override val namespace: String?,
     override val name: String,
 ) : BaseNode
+
+private data class SortedExampleNode(
+    override val id: Long,
+    override val nodeType: String,
+    override val namespace: String?,
+    override val name: String,
+    override val sort: Int?,
+) : BaseNode, BaseSort
 
 private fun exampleGraph(): Graph<ExampleNode> = Graph(
     namespace = EXAMPLE_NAMESPACE,

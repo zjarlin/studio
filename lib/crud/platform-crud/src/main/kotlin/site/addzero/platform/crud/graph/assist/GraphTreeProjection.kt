@@ -2,6 +2,7 @@ package site.addzero.platform.crud.graph.assist
 
 import site.addzero.platform.persistence.model.BaseNode
 import site.addzero.platform.persistence.model.BaseNodeRelation
+import site.addzero.platform.persistence.model.BaseSort
 import site.addzero.platform.crud.graph.model.Graph
 import site.addzero.platform.crud.graph.model.GraphTreeNode
 
@@ -39,12 +40,13 @@ private fun <N : BaseNode> Graph<N>.toCompleteTree(): List<GraphTreeNode<N>> {
             .mapNotNull { relation -> nodesById[relation.toNodeId] }
             .filterNot { child -> child.id in path }
             .distinctBy(BaseNode::id)
+            .sortedNodes()
             .map { child -> buildNode(child, path + child.id) }
         return GraphTreeNode(node, children)
     }
 
     val incomingNodeIds = relations.mapTo(hashSetOf(), BaseNodeRelation::toNodeId)
-    val candidates = nodes.filterNot { node -> node.id in incomingNodeIds } + nodes
+    val candidates = nodes.filterNot { node -> node.id in incomingNodeIds }.sortedNodes() + nodes.sortedNodes()
     val coveredNodeIds = hashSetOf<Long>()
     return buildList {
         candidates.forEach { node ->
@@ -73,6 +75,7 @@ private fun <N : BaseNode> Graph<N>.toTypedTree(nodeTypeFlow: List<String>): Lis
             .filter { child -> child.nodeType == nextNodeType }
             .filterNot { child -> child.id in path }
             .distinctBy(BaseNode::id)
+            .sortedNodes()
             .map { child -> buildNode(child, flowIndex + 1, path + child.id) }
         return GraphTreeNode(node, children)
     }
@@ -90,8 +93,14 @@ private fun <N : BaseNode> Graph<N>.toTypedTree(nodeTypeFlow: List<String>): Lis
     return nodes
         .filter { node -> node.nodeType == rootNodeType }
         .filterNot { node -> node.id in nestedRootNodeIds }
+        .sortedNodes()
         .map { node -> buildNode(node, 0, setOf(node.id)) }
 }
+
+private fun <N : BaseNode> List<N>.sortedNodes(): List<N> = sortedWith(
+    compareBy<N> { node -> (node as? BaseSort)?.sort ?: Int.MAX_VALUE }
+        .thenBy(BaseNode::id),
+)
 
 private fun <N : BaseNode> Graph<N>.requireUniqueNodes(): Map<Long, N> {
     val nodesById = nodes.associateBy(BaseNode::id)

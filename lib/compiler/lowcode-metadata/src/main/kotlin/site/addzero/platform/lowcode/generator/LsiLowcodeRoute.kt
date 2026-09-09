@@ -18,6 +18,8 @@ data class LsiLowcodeRoute(
     val enabledOperations: Set<String>,
     val tree: LsiLowcodeTree? = null,
     val treeTable: LsiLowcodeTreeTable? = null,
+    val detailWorkspace: LsiLowcodeDetailWorkspace? = null,
+    val formStyle: LsiLowcodeFormStyle = LsiLowcodeFormStyle.AUTO,
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val formRequiredFields: Set<String> = emptySet(),
     val menu: LsiLowcodeMenu? = null,
@@ -33,6 +35,17 @@ data class LsiLowcodeRoute(
     val modelCode: String? = null,
     val agentExposure: LsiAgentExposure = LsiAgentExposure(),
 )
+
+enum class LsiLowcodeFormStyle {
+    AUTO,
+    FORM,
+    WORKSPACE,
+}
+
+fun LsiLowcodeRoute.resolvedFormStyle(): LsiLowcodeFormStyle = when (formStyle) {
+    LsiLowcodeFormStyle.AUTO -> if (detailWorkspace == null) LsiLowcodeFormStyle.FORM else LsiLowcodeFormStyle.WORKSPACE
+    else -> formStyle
+}
 
 data class LsiLowcodeMenu(
     val enabled: Boolean = false,

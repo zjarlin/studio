@@ -12,9 +12,10 @@ internal fun FrontendQueryField.renderQueryControl(): String {
     val control = when {
         field.dictCode != null -> {
             val dictionaryFunction = field.dictionaryFunction()
+            val dictionaryCode = requireNotNull(field.dictCode).escapeTypescript()
             """
             <el-select v-model="queryParams.$property" clearable placeholder="请选择$displayLabel">
-              <el-option v-for="item in $dictionaryFunction(DICT_TYPE.${field.dictionaryConstant()})" :key="item.value" :label="item.label" :value="item.value" />
+              <el-option v-for="item in $dictionaryFunction('$dictionaryCode')" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
             """.trimIndent()
         }
@@ -50,7 +51,7 @@ internal fun FrontendQueryField.renderQueryControl(): String {
 internal fun LowcodeFieldMeta.renderColumn(): String = when {
     dictCode != null -> """
         |<el-table-column align="center" label="${label.escapeHtml()}" prop="$fieldCode" min-width="120">
-        |  <template #default="scope"><dict-tag :type="DICT_TYPE.${dictionaryConstant()}" :value="scope.row.$fieldCode" /></template>
+        |  <template #default="scope"><dict-tag type="${requireNotNull(dictCode).escapeHtml()}" :value="scope.row.$fieldCode" /></template>
         |</el-table-column>
     """.trimMargin().prependIndent("      ")
     isTemporal() -> "<el-table-column align=\"center\" :formatter=\"dateFormatter\" label=\"${label.escapeHtml()}\" prop=\"$fieldCode\" width=\"180\" />".prependIndent("      ")
@@ -66,9 +67,10 @@ internal fun LowcodeFieldMeta.renderFormControl(tree: LsiLowcodeTree? = null): S
             "<el-tree-select v-model=\"$valuePath\" v-loading=\"parentTreeLoading\" :data=\"parentTreeRows\" :props=\"parentTreeProps\" :filter-node-method=\"filterParentTreeNode\" filterable clearable check-strictly node-key=\"id\" placeholder=\"请选择$label\" />"
         dictCode != null -> {
             val dictionaryFunction = dictionaryFunction()
+            val dictionaryCode = requireNotNull(dictCode).escapeTypescript()
             """
             <el-select v-model="formData.$fieldCode" clearable placeholder="请选择$label">
-              <el-option v-for="item in $dictionaryFunction(DICT_TYPE.${dictionaryConstant()})" :key="item.value" :label="item.label" :value="item.value" />
+              <el-option v-for="item in $dictionaryFunction('$dictionaryCode')" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
             """.trimIndent()
         }
@@ -147,12 +149,6 @@ internal fun LowcodeFieldMeta.formInitialValue(): String {
 internal fun LowcodeFieldMeta.normalizedFormControl(): String = formControl.lowercase().replace('_', '-')
 
 private fun LowcodeFieldMeta.dictionaryFunction(): String = if (isNumber()) "getIntDictOptions" else "getStrDictOptions"
-
-internal fun LowcodeFieldMeta.dictionaryConstant(): String = requireNotNull(dictCode).dictionaryConstant()
-
-internal fun String.dictionaryConstant(): String = this
-    .replace(Regex("[^A-Za-z0-9]+"), "_")
-    .uppercase()
 
 internal fun LowcodeFieldMeta.validationTrigger(): String = if (dictCode != null || isBoolean()) "change" else "blur"
 

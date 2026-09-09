@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable enum class EnumStorage { NAME, ORDINAL }
 @Serializable enum class RouteOrderDirection { ASC, DESC }
 @Serializable enum class AgentConfirmation { AUTO, REQUIRED }
+@Serializable enum class RouteFormStyle { AUTO, FORM, WORKSPACE }
 
 @Serializable
 data class InheritedPropertyCommand(
@@ -197,6 +198,39 @@ data class RouteTreeTableCommand(
 )
 
 @Serializable
+data class RouteDetailWorkspaceCommand(
+    val summary: List<RouteDetailSummaryItemCommand> = emptyList(),
+    val tabs: List<RouteDetailTabCommand> = emptyList(),
+)
+
+@Serializable
+data class RouteDetailSummaryItemCommand(
+    val propertyPath: String,
+    val label: String,
+)
+
+@Serializable
+data class RouteDetailTabCommand(
+    val tabCode: String,
+    val label: String,
+    val source: String,
+    val propertyPath: String? = null,
+    val sourceModelCode: String? = null,
+    val path: String? = null,
+    val queryParameter: String? = null,
+    val fixedQuery: Map<String, String> = emptyMap(),
+    val filterProperty: String? = null,
+    val filterValue: String? = null,
+    val columns: List<RouteDetailColumnCommand> = emptyList(),
+)
+
+@Serializable
+data class RouteDetailColumnCommand(
+    val propertyPath: String,
+    val label: String,
+)
+
+@Serializable
 data class RouteMenuCommand(
     val enabled: Boolean = false,
 )
@@ -249,6 +283,8 @@ data class RouteCommand(
     val enabledOperations: List<String> = emptyList(),
     val tree: RouteTreeCommand? = null,
     val treeTable: RouteTreeTableCommand? = null,
+    val detailWorkspace: RouteDetailWorkspaceCommand? = null,
+    val formStyle: RouteFormStyle = RouteFormStyle.AUTO,
     val formRequiredFields: List<String> = emptyList(),
     val menu: RouteMenuCommand? = null,
     val excel: RouteExcelCommand? = null,

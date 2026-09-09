@@ -238,10 +238,12 @@ internal object LowcodeMetadataJson {
         enabledOperations = node.stringList("enabledOperations").toSet(),
         tree = node.optionalObject("tree")?.let(::readTree),
         treeTable = node.optionalObject("treeTable")?.let(::readTreeTable),
+        detailWorkspace = node.optionalObject("detailWorkspace")?.let(::readDetailWorkspace),
+        formStyle = LsiLowcodeFormStyle.valueOf(node.optionalText("formStyle") ?: LsiLowcodeFormStyle.AUTO.name),
         formRequiredFields = node.stringList("formRequiredFields").toSet(),
         menu = node.optionalObject("menu")?.let(::readMenu),
         excel = node.optionalObject("excel")?.let(::readExcel),
-        properties = node.requiredArray("properties").map(::readProperty),
+        properties = node.arrayOrEmpty("properties").map(::readProperty),
         queryFields = node.arrayOrEmpty("queryFields").map(::readQueryField),
         defaultOrders = node.arrayOrEmpty("defaultOrders").map(::readOrder),
         customOperations = node.arrayOrEmpty("customOperations").map(::readCustomOperation),
@@ -253,6 +255,39 @@ internal object LowcodeMetadataJson {
 
     private fun readMenu(node: JsonNode): LsiLowcodeMenu = LsiLowcodeMenu(
         enabled = node.booleanOrDefault("enabled", false),
+    )
+
+    private fun readDetailWorkspace(node: JsonNode): LsiLowcodeDetailWorkspace = LsiLowcodeDetailWorkspace(
+        summary = node.arrayOrEmpty("summary").map { item ->
+            LsiLowcodeDetailSummaryItem(
+                propertyPath = item.requiredText("propertyPath"),
+                label = item.requiredText("label"),
+            )
+        },
+        tabs = node.arrayOrEmpty("tabs").map { tab ->
+            LsiLowcodeDetailTab(
+                tabCode = tab.requiredText("tabCode"),
+                label = tab.requiredText("label"),
+                source = LsiLowcodeDetailTabSource.valueOf(tab.requiredText("source")),
+                propertyPath = tab.optionalText("propertyPath"),
+                sourceModelCode = tab.optionalText("sourceModelCode"),
+                path = tab.optionalText("path"),
+                queryParameter = tab.optionalText("queryParameter"),
+                fixedQuery = tab.optionalObject("fixedQuery")
+                    ?.properties()
+                    ?.asSequence()
+                    ?.associate { entry -> entry.key to entry.value.asString() }
+                    .orEmpty(),
+                filterProperty = tab.optionalText("filterProperty"),
+                filterValue = tab.optionalText("filterValue"),
+                columns = tab.arrayOrEmpty("columns").map { column ->
+                    LsiLowcodeDetailColumn(
+                        propertyPath = column.requiredText("propertyPath"),
+                        label = column.requiredText("label"),
+                    )
+                },
+            )
+        },
     )
 
     private fun readOrder(node: JsonNode): LsiLowcodeOrder = LsiLowcodeOrder(

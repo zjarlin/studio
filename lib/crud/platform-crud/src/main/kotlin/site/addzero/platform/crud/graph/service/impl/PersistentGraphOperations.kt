@@ -2,6 +2,10 @@ package site.addzero.platform.crud.graph.service.impl
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.babyfish.jimmer.DraftObjects
+import org.babyfish.jimmer.meta.ImmutableProp
+import org.babyfish.jimmer.meta.ImmutableType
+import org.babyfish.jimmer.runtime.Internal
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.kt.ast.expression.asc
@@ -14,6 +18,8 @@ import site.addzero.platform.crud.graph.assist.createsCycle
 import site.addzero.platform.crud.graph.model.Graph
 import site.addzero.platform.crud.graph.model.GraphQuery
 import site.addzero.platform.crud.graph.service.GraphOperations
+import site.addzero.platform.crud.metadata.assist.loadedNumber
+import site.addzero.platform.crud.metadata.assist.toPropertyNumber
 import site.addzero.platform.crud.tree.model.CrudTreeChangeParentCommand
 import site.addzero.platform.crud.tree.model.CrudTreeMoveCommand
 import site.addzero.platform.persistence.Transaction
@@ -27,6 +33,9 @@ class PersistentGraphOperations<N : BaseNode>(
     private val sqlClient: KSqlClient,
     private val transaction: Transaction,
 ) : GraphOperations<N> {
+    private val immutableType = ImmutableType.get(entityClass.java)
+    private val sortProp = immutableType.props["sort"]
+
     override suspend fun findGraph(query: GraphQuery): Graph<N> = withContext(Dispatchers.IO) {
         val nodes = queryNodes(query.namespace)
         val nodeIds = nodes.mapTo(linkedSetOf(), BaseNode::id)
@@ -46,7 +55,11 @@ class PersistentGraphOperations<N : BaseNode>(
 
     override suspend fun move(command: CrudTreeMoveCommand): Boolean = transaction {
         validateMoveCommand(command)
-        changeParentInternal(command.sourceId, command.targetId)
+        if (command.dropType == TREE_DROP_INNER) {
+            changeParentInternal(command.sourceId, command.targetId)
+        } else {
+            reorder(command)
+        }
         true
     }
 
@@ -92,16 +105,63 @@ class PersistentGraphOperations<N : BaseNode>(
     }
 
     private fun validateMoveCommand(command: CrudTreeMoveCommand) {
-        if (command.dropType != TREE_DROP_INNER) {
-            throw ValidationException("关系图移动仅支持 inner")
+        if (command.dropType !in TREE_DROP_TYPES) {
+            throw ValidationException("不支持的树节点放置方式：${command.dropType}")
         }
         if (command.sourceId == command.targetId) {
             throw ValidationException("不能把节点移动到自身")
         }
     }
 
+    private fun reorder(command: CrudTreeMoveCommand) {
+        val property = sortProp ?: throw ValidationException("当前图节点未配置排序字段")
+        val nodes = queryNodes(null)
+        val source = nodes.firstOrNull { node -> node.id == command.sourceId }
+            ?: throw ValidationException("源节点不存在：${command.sourceId}")
+        val target = nodes.firstOrNull { node -> node.id == command.targetId }
+            ?: throw ValidationException("目标节点不存在：${command.targetId}")
+        if (source.namespace != target.namespace) {
+            throw ValidationException("图节点必须属于同一命名空间")
+        }
+        val nodeIds = nodes.mapTo(linkedSetOf(), BaseNode::id)
+        val relations = queryRelations(
+            nodeIds,
+            GraphQuery(namespace = source.namespace, relation = TREE_RELATION),
+        )
+        val graphVersion = relations.maxOfOrNull(BaseNodeRelation::graphVersion) ?: DEFAULT_GRAPH_VERSION
+        val currentRelations = relations.filter { relation -> relation.graphVersion == graphVersion }
+        val targetParentId = currentRelations.firstOrNull { relation -> relation.toNodeId == target.id }?.fromNodeId
+        changeParentInternal(source.id, targetParentId)
+
+        val siblings = nodes
+            .filter { node ->
+                node.namespace == source.namespace &&
+                    node.id != source.id &&
+                    currentRelations.firstOrNull { relation -> relation.toNodeId == node.id }?.fromNodeId == targetParentId
+            }
+            .sortedWith(compareBy<N> { node -> node.loadedNumber(property) ?: Long.MAX_VALUE }.thenBy(BaseNode::id))
+            .toMutableList()
+        var targetIndex = siblings.indexOfFirst { node -> node.id == target.id }
+        if (command.dropType == TREE_DROP_AFTER) {
+            targetIndex += 1
+        }
+        siblings.add(targetIndex.coerceIn(0, siblings.size), source)
+        val updates = siblings.mapIndexed { index, node -> buildSortDraft(node.id, index + 1, property) }
+        sqlClient.saveEntities(updates) {
+            setMode(SaveMode.UPDATE_ONLY)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun buildSortDraft(id: Long, sort: Int, property: ImmutableProp): N =
+        Internal.produce(immutableType, null) { draft ->
+            DraftObjects.set(draft, immutableType.idProp, id)
+            DraftObjects.set(draft, property, sort.toPropertyNumber(property))
+        } as N
+
     private fun queryNodes(namespace: String?): List<N> = sqlClient.createQuery(entityClass) {
         namespace?.let { value -> where(table.get<String>("namespace") eq value) }
+        sortProp?.let { property -> orderBy(table.get<Any>(property).asc()) }
         orderBy(table.get<Long>("id").asc())
         select(table)
     }.execute()
@@ -140,4 +200,6 @@ class PersistentGraphOperations<N : BaseNode>(
 
 private const val DEFAULT_GRAPH_VERSION = 1
 private const val TREE_DROP_INNER = "inner"
+private const val TREE_DROP_AFTER = "after"
+private val TREE_DROP_TYPES = setOf("before", TREE_DROP_AFTER, TREE_DROP_INNER)
 private const val TREE_RELATION = "contains"
