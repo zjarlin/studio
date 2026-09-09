@@ -32,7 +32,7 @@ class LowcodeIotTelemetryGenerationTest {
         assertEquals("IoT 设备命令下发日志。", contract.modelDescription)
         assertTrue("PAGE" in contract.enabledOperations)
         assertTrue(contract.fetchPaths.contains("thingModel.identifier"))
-        assertTrue(contract.excludePaths.contains("thingModel.protocolSpec"))
+        assertTrue(contract.excludePaths.isEmpty())
         assertTrue(contract.queryFields.any { field ->
             field.parameterName == "success" && field.operator == "EQ"
         })

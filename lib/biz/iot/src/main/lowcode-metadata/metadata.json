@@ -55,6 +55,8 @@
         "enabledOperations" : [ ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -420,6 +422,8 @@
         "enabledOperations" : [ ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -753,6 +757,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -1193,6 +1199,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -1633,6 +1641,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -1904,7 +1914,7 @@
       "tableName" : "iot_device",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 17,
+      "version" : 21,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -1923,9 +1933,27 @@
           "kotlinType" : "List<site.addzero.biz.iot.thing.generated.entity.IotThingModel>",
           "kind" : "KOTLIN",
           "expression" : "site.addzero.biz.iot.thing.mergeThingModels(product?.thingModels.orEmpty(), thingModels)",
-          "dependencies" : [ "product.thingModels.identifier", "product.thingModels.type", "thingModels.identifier", "thingModels.type" ],
+          "dependencies" : [ "product", "thingModels.identifier", "thingModels.type" ],
           "nullable" : false,
           "description" : "产品物模型与设备自有物模型的有效合并结果，设备定义覆盖产品同类型同标识定义。"
+        }, {
+          "propertyCode" : "allProtocols",
+          "label" : "全部有效协议",
+          "kotlinType" : "List<site.addzero.biz.iot.protocol.generated.entity.IotProtocol>",
+          "kind" : "KOTLIN",
+          "expression" : "site.addzero.biz.iot.thing.mergeProtocols(listOfNotNull(product?.protocol) + product?.protocols.orEmpty(), protocols)",
+          "dependencies" : [ "product", "protocols.id", "protocols.protocolKey" ],
+          "nullable" : false,
+          "description" : "产品协议与设备自有协议的有效合并结果，设备同解析码协议覆盖产品协议。"
+        }, {
+          "propertyCode" : "allTags",
+          "label" : "全部有效标签",
+          "kotlinType" : "List<site.addzero.biz.iot.thing.generated.entity.IotTag>",
+          "kind" : "KOTLIN",
+          "expression" : "site.addzero.biz.iot.thing.mergeTags(product?.tags.orEmpty(), tags)",
+          "dependencies" : [ "product", "tags.tagKey" ],
+          "nullable" : false,
+          "description" : "产品标签与设备自有标签的有效合并结果，设备同键标签覆盖产品标签。"
         } ],
         "transientProperties" : [ {
           "propertyCode" : "categoryBreadcrumbs",
@@ -1978,7 +2006,7 @@
         "path" : "/iot/device",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "allThingModels", "area.id", "categories.id", "categories.name", "categoryIds", "product.id", "product.model", "product.name", "product.protocol.id", "product.thingModels.*", "productId", "project.id", "thingModels.*" ],
+        "fetchPaths" : [ "allProtocols", "allTags", "allThingModels", "area.id", "categories.id", "categories.name", "categoryIds", "product.id", "product.model", "product.name", "product.protocol.id", "product.protocol.protocolKey", "product.protocols.*", "product.tags.*", "product.thingModels.*", "productId", "project.id", "protocols.*", "tags.*", "thingModels.*" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
@@ -1993,6 +2021,188 @@
           },
           "draggable" : true
         },
+        "detailWorkspace" : {
+          "summary" : [ {
+            "propertyPath" : "name",
+            "label" : "设备名称"
+          }, {
+            "propertyPath" : "deviceKey",
+            "label" : "设备唯一标识"
+          }, {
+            "propertyPath" : "deviceStatus",
+            "label" : "设备连接状态"
+          }, {
+            "propertyPath" : "product.name",
+            "label" : "所属产品"
+          }, {
+            "propertyPath" : "address",
+            "label" : "设备地址"
+          }, {
+            "propertyPath" : "onlineTime",
+            "label" : "最后上线时间"
+          } ],
+          "tabs" : [ {
+            "tabCode" : "protocol",
+            "label" : "协议配置",
+            "source" : "RELATION",
+            "propertyPath" : "allProtocols",
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ {
+              "propertyPath" : "name",
+              "label" : "协议名称"
+            }, {
+              "propertyPath" : "protocolKey",
+              "label" : "协议标识"
+            }, {
+              "propertyPath" : "protocolType_dictText",
+              "label" : "协议类型"
+            }, {
+              "propertyPath" : "config",
+              "label" : "配置"
+            } ]
+          }, {
+            "tabCode" : "properties",
+            "label" : "物模型属性",
+            "source" : "RELATION",
+            "propertyPath" : "allThingModels",
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : "type",
+            "filterValue" : "1",
+            "columns" : [ {
+              "propertyPath" : "name",
+              "label" : "属性名称"
+            }, {
+              "propertyPath" : "identifier",
+              "label" : "标识"
+            }, {
+              "propertyPath" : "dataType_dictText",
+              "label" : "数据类型"
+            }, {
+              "propertyPath" : "accessMode_dictText",
+              "label" : "访问模式"
+            }, {
+              "propertyPath" : "unit",
+              "label" : "单位"
+            }, {
+              "propertyPath" : "description",
+              "label" : "说明"
+            }, {
+              "propertyPath" : "propertySpec",
+              "label" : "属性配置"
+            } ]
+          }, {
+            "tabCode" : "events",
+            "label" : "事件",
+            "source" : "RELATION",
+            "propertyPath" : "allThingModels",
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : "type",
+            "filterValue" : "2",
+            "columns" : [ {
+              "propertyPath" : "name",
+              "label" : "事件名称"
+            }, {
+              "propertyPath" : "identifier",
+              "label" : "标识"
+            }, {
+              "propertyPath" : "eventSpec",
+              "label" : "事件配置"
+            }, {
+              "propertyPath" : "description",
+              "label" : "说明"
+            } ]
+          }, {
+            "tabCode" : "services",
+            "label" : "服务",
+            "source" : "RELATION",
+            "propertyPath" : "allThingModels",
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : "type",
+            "filterValue" : "3",
+            "columns" : [ {
+              "propertyPath" : "name",
+              "label" : "服务名称"
+            }, {
+              "propertyPath" : "identifier",
+              "label" : "标识"
+            }, {
+              "propertyPath" : "accessMode_dictText",
+              "label" : "访问模式"
+            }, {
+              "propertyPath" : "serviceSpec",
+              "label" : "服务配置"
+            }, {
+              "propertyPath" : "description",
+              "label" : "说明"
+            } ]
+          }, {
+            "tabCode" : "monitoring",
+            "label" : "数据监测",
+            "source" : "MODEL_PAGE",
+            "propertyPath" : null,
+            "sourceModelCode" : "iotDeviceData",
+            "path" : null,
+            "queryParameter" : "deviceId",
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ {
+              "propertyPath" : "uploadTime",
+              "label" : "采集时间"
+            }, {
+              "propertyPath" : "attributeKey",
+              "label" : "属性标识"
+            }, {
+              "propertyPath" : "attributeValue",
+              "label" : "属性值"
+            }, {
+              "propertyPath" : "description",
+              "label" : "说明"
+            } ]
+          }, {
+            "tabCode" : "operationLogs",
+            "label" : "操作日志",
+            "source" : "REST_PAGE",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : "/system/operate-log/page-list",
+            "queryParameter" : "bizId",
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ {
+              "propertyPath" : "operateTime",
+              "label" : "操作时间"
+            }, {
+              "propertyPath" : "type",
+              "label" : "业务类型"
+            }, {
+              "propertyPath" : "subType",
+              "label" : "业务子类型"
+            }, {
+              "propertyPath" : "action",
+              "label" : "操作"
+            }, {
+              "propertyPath" : "operator",
+              "label" : "操作人"
+            } ]
+          } ]
+        },
+        "formStyle" : "AUTO",
         "formRequiredFields" : [ "deviceKey", "name", "productId", "projectId" ],
         "menu" : {
           "enabled" : true
@@ -3478,7 +3688,7 @@
         "dbColumn" : "config",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
+        "formVisible" : false,
         "formControl" : "json-editor",
         "dictCode" : null,
         "defaultValue" : null,
@@ -3487,8 +3697,8 @@
         "maxLength" : null,
         "enumStorage" : null,
         "key" : false,
-        "createWritable" : true,
-        "updateWritable" : true
+        "createWritable" : false,
+        "updateWritable" : false
       }, {
         "id" : -2026081414930,
         "modelId" : -5002,
@@ -3499,7 +3709,7 @@
         "dbColumn" : "display_config",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
+        "formVisible" : false,
         "formControl" : "json-editor",
         "dictCode" : null,
         "defaultValue" : null,
@@ -3508,8 +3718,8 @@
         "maxLength" : null,
         "enumStorage" : null,
         "key" : false,
-        "createWritable" : true,
-        "updateWritable" : true
+        "createWritable" : false,
+        "updateWritable" : false
       } ],
       "queries" : [ {
         "id" : -800406,
@@ -4013,7 +4223,7 @@
         "modelId" : -5002,
         "orderNo" : 106,
         "relationCode" : "thingModels",
-        "label" : "设备直接物模型",
+        "label" : "设备自有物模型（同类型同标识覆盖产品）",
         "relationKind" : "MANY_TO_MANY",
         "targetModelId" : -5020,
         "targetModelCode" : "iotThingModel",
@@ -4029,9 +4239,57 @@
         "dissociateAction" : "NONE",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
-        "createWritable" : true,
-        "updateWritable" : true
+        "formVisible" : false,
+        "createWritable" : false,
+        "updateWritable" : false
+      }, {
+        "id" : -20260906090403,
+        "modelId" : -5002,
+        "orderNo" : 107,
+        "relationCode" : "protocols",
+        "label" : "设备自有协议",
+        "relationKind" : "MANY_TO_MANY",
+        "targetModelId" : -5016,
+        "targetModelCode" : "iotProtocol",
+        "targetPackageName" : "site.addzero.biz.iot.protocol",
+        "targetClassName" : "IotProtocol",
+        "joinColumn" : null,
+        "mappedBy" : null,
+        "joinTable" : "iot_device_protocol",
+        "joinTableJoinColumn" : "device_id",
+        "joinTableInverseColumn" : "protocol_id",
+        "joinTableFilterColumn" : null,
+        "joinTableFilterValues" : [ ],
+        "dissociateAction" : "NONE",
+        "required" : false,
+        "listVisible" : true,
+        "formVisible" : false,
+        "createWritable" : false,
+        "updateWritable" : false
+      }, {
+        "id" : -20260906090404,
+        "modelId" : -5002,
+        "orderNo" : 108,
+        "relationCode" : "tags",
+        "label" : "设备自有标签",
+        "relationKind" : "MANY_TO_MANY",
+        "targetModelId" : -20260906090001,
+        "targetModelCode" : "iotTag",
+        "targetPackageName" : "site.addzero.biz.iot.thing",
+        "targetClassName" : "IotTag",
+        "joinColumn" : null,
+        "mappedBy" : null,
+        "joinTable" : "iot_device_tag",
+        "joinTableJoinColumn" : "device_id",
+        "joinTableInverseColumn" : "tag_id",
+        "joinTableFilterColumn" : null,
+        "joinTableFilterValues" : [ ],
+        "dissociateAction" : "NONE",
+        "required" : false,
+        "listVisible" : true,
+        "formVisible" : false,
+        "createWritable" : false,
+        "updateWritable" : false
       } ],
       "featurePackageName" : "site.addzero.biz.iot.device"
     }, {
@@ -4043,7 +4301,7 @@
       "tableName" : "iot_device_category",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 8,
+      "version" : 9,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -4074,9 +4332,16 @@
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
-        "tree" : null,
+        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "TREE", "UPDATE", "UPSERT" ],
+        "tree" : {
+          "parentIdProperty" : "parentId",
+          "childrenProperty" : "children",
+          "keywordProperty" : "name",
+          "sortProperty" : null
+        },
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -4105,7 +4370,7 @@
       "tableName" : "iot_device_command",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 3,
+      "version" : 4,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -4135,10 +4400,12 @@
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ "thingModel.description", "thingModel.id", "thingModel.identifier", "thingModel.name" ],
-        "excludePaths" : [ "thingModel.accessMode", "thingModel.createTime", "thingModel.creator", "thingModel.dataType", "thingModel.deleted", "thingModel.eventSpec", "thingModel.productId", "thingModel.propertySpec", "thingModel.protocolSpec", "thingModel.serviceSpec", "thingModel.type", "thingModel.unit", "thingModel.updateTime", "thingModel.updater" ],
+        "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -4689,6 +4956,196 @@
       } ],
       "featurePackageName" : "site.addzero.biz.iot.command"
     }, {
+      "id" : -20260906100001,
+      "modelCode" : "iotDeviceData",
+      "name" : "IoT 设备遥测数据",
+      "packageName" : "site.addzero.biz.iot.device",
+      "className" : "IotDeviceData",
+      "tableName" : "iot_device_data",
+      "kind" : "ENTITY",
+      "status" : 1,
+      "version" : 2,
+      "contributorId" : "iot",
+      "entityConfig" : {
+        "sourceMode" : "GENERATED",
+        "sourceQualifiedName" : null,
+        "sourceContributorId" : null,
+        "baseMode" : "INHERITED",
+        "baseModels" : [ "SNOWFLAKE_ID", "CREATE_TIME", "UPDATE_TIME" ],
+        "superTypes" : [ ],
+        "inheritedProperties" : [ ],
+        "inheritedRelationCodes" : [ ],
+        "fieldAnnotations" : { },
+        "relationOrderings" : { },
+        "formulaProperties" : [ ],
+        "transientProperties" : [ ],
+        "microServiceName" : null,
+        "inheritanceRoot" : null,
+        "inheritanceSubtype" : null
+      },
+      "dtoDefinitions" : [ ],
+      "routeConfig" : {
+        "packageName" : "site.addzero.biz.iot.device",
+        "qualifiedName" : "site.addzero.biz.iot.device.generated.entity.IotDeviceData",
+        "className" : "IotDeviceData",
+        "displayName" : null,
+        "description" : "设备属性遥测记录。",
+        "path" : "/iot/device-data",
+        "generateController" : true,
+        "aliasPaths" : [ ],
+        "fetchPaths" : [ ],
+        "excludePaths" : [ ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE" ],
+        "tree" : null,
+        "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "menu" : {
+          "enabled" : false
+        },
+        "excel" : null,
+        "properties" : [ ],
+        "queryFields" : [ ],
+        "defaultOrders" : [ {
+          "propertyName" : "uploadTime",
+          "direction" : "DESC"
+        } ],
+        "customOperations" : [ ],
+        "dtoSchemas" : [ ],
+        "discriminator" : null,
+        "authenticated" : true,
+        "featurePackageName" : "site.addzero.biz.iot.device",
+        "modelCode" : null,
+        "agentExposure" : {
+          "operations" : { }
+        }
+      },
+      "fields" : [ {
+        "id" : -20260906100101,
+        "modelId" : -20260906100001,
+        "orderNo" : 10,
+        "fieldCode" : "deviceId",
+        "label" : "设备编号",
+        "kotlinType" : "Long",
+        "dbColumn" : "device_id",
+        "required" : false,
+        "listVisible" : false,
+        "formVisible" : false,
+        "formControl" : "INPUT",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : "关联设备编号。",
+        "serialized" : false,
+        "maxLength" : null,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : false,
+        "updateWritable" : false
+      }, {
+        "id" : -20260906100102,
+        "modelId" : -20260906100001,
+        "orderNo" : 20,
+        "fieldCode" : "attributeKey",
+        "label" : "属性标识",
+        "kotlinType" : "String",
+        "dbColumn" : "attribute_key",
+        "required" : true,
+        "listVisible" : true,
+        "formVisible" : false,
+        "formControl" : "INPUT",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : "物模型属性标识。",
+        "serialized" : false,
+        "maxLength" : 255,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : false,
+        "updateWritable" : false
+      }, {
+        "id" : -20260906100103,
+        "modelId" : -20260906100001,
+        "orderNo" : 30,
+        "fieldCode" : "attributeValue",
+        "label" : "属性值",
+        "kotlinType" : "String",
+        "dbColumn" : "attribute_value",
+        "required" : true,
+        "listVisible" : true,
+        "formVisible" : false,
+        "formControl" : "INPUT",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : "物模型属性值。",
+        "serialized" : false,
+        "maxLength" : null,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : false,
+        "updateWritable" : false
+      }, {
+        "id" : -20260906100104,
+        "modelId" : -20260906100001,
+        "orderNo" : 40,
+        "fieldCode" : "description",
+        "label" : "说明",
+        "kotlinType" : "String",
+        "dbColumn" : "description",
+        "required" : false,
+        "listVisible" : true,
+        "formVisible" : false,
+        "formControl" : "TEXTAREA",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : "遥测记录说明。",
+        "serialized" : false,
+        "maxLength" : 1000,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : false,
+        "updateWritable" : false
+      }, {
+        "id" : -20260906100105,
+        "modelId" : -20260906100001,
+        "orderNo" : 50,
+        "fieldCode" : "uploadTime",
+        "label" : "采集时间",
+        "kotlinType" : "java.time.LocalDateTime",
+        "dbColumn" : "upload_time",
+        "required" : true,
+        "listVisible" : true,
+        "formVisible" : false,
+        "formControl" : "DATETIME",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : "设备上报时间。",
+        "serialized" : false,
+        "maxLength" : null,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : false,
+        "updateWritable" : false
+      } ],
+      "queries" : [ {
+        "id" : -20260906100201,
+        "modelId" : -20260906100001,
+        "orderNo" : 10,
+        "queryCode" : "deviceId",
+        "label" : "设备编号",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260906100301,
+          "queryId" : -20260906100201,
+          "orderNo" : 10,
+          "fieldCode" : "deviceId",
+          "operator" : "EQ",
+          "valueType" : "SINGLE",
+          "paramName" : "deviceId"
+        } ]
+      } ],
+      "relations" : [ ],
+      "featurePackageName" : "site.addzero.biz.iot.device"
+    }, {
       "id" : -5005,
       "modelCode" : "iotDeviceEvent",
       "name" : "IoT 设备事件记录",
@@ -4731,6 +5188,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -5212,13 +5671,13 @@
     }, {
       "id" : -20260824164011,
       "modelCode" : "iotDriverBinding",
-      "name" : "IoT 设备接入配置",
+      "name" : "IoT 连接配置",
       "packageName" : "site.addzero.biz.iot.driver.binding",
       "className" : "IotDriverBinding",
       "tableName" : "iot_driver_binding",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -5252,7 +5711,11 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
-        "menu" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -5272,7 +5735,7 @@
         "modelId" : -20260824164011,
         "orderNo" : 10,
         "fieldCode" : "ownerNodeId",
-        "label" : "所属节点",
+        "label" : "所属产品或设备节点",
         "kotlinType" : "Long",
         "dbColumn" : "owner_node_id",
         "required" : true,
@@ -5281,7 +5744,7 @@
         "formControl" : "node-picker",
         "dictCode" : null,
         "defaultValue" : null,
-        "remark" : null,
+        "remark" : "产品编号或设备编号；设备运行时按产品到设备顺序继承连接。",
         "serialized" : false,
         "maxLength" : null,
         "enumStorage" : null,
@@ -5352,7 +5815,23 @@
         "createWritable" : true,
         "updateWritable" : true
       } ],
-      "queries" : [ ],
+      "queries" : [ {
+        "id" : -20260906090204,
+        "modelId" : -20260824164011,
+        "orderNo" : 10,
+        "queryCode" : "ownerNodeId",
+        "label" : "所属节点",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260906090304,
+          "queryId" : -20260906090204,
+          "orderNo" : 10,
+          "fieldCode" : "ownerNodeId",
+          "operator" : "EQ",
+          "valueType" : "SINGLE",
+          "paramName" : "ownerNodeId"
+        } ]
+      } ],
       "relations" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.driver.binding"
     }, {
@@ -5398,6 +5877,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -7307,6 +7788,8 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -8296,6 +8779,8 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -10110,6 +10595,8 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -10906,6 +11393,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -12897,6 +13386,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -13513,6 +14004,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -14153,6 +14646,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -15803,7 +16298,7 @@
       "tableName" : "iot_product",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 11,
+      "version" : 12,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -15825,6 +16320,15 @@
           "dependencies" : [ "devices" ],
           "nullable" : false,
           "description" : "设备数量。"
+        }, {
+          "propertyCode" : "allProtocols",
+          "label" : "全部产品协议",
+          "kotlinType" : "List<site.addzero.biz.iot.protocol.generated.entity.IotProtocol>",
+          "kind" : "KOTLIN",
+          "expression" : "site.addzero.biz.iot.thing.mergeProtocols(listOfNotNull(protocol), protocols)",
+          "dependencies" : [ "protocol.id", "protocol.protocolKey", "protocols.id", "protocols.protocolKey" ],
+          "nullable" : false,
+          "description" : "默认协议与附加协议的去重集合。"
         } ],
         "transientProperties" : [ {
           "propertyCode" : "driverBindStatus",
@@ -15850,7 +16354,7 @@
         "path" : "/iot/product",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "category.id", "categoryId", "deviceCount", "devices.id", "project.id", "protocol.id", "protocolId", "thingModels.id" ],
+        "fetchPaths" : [ "allProtocols", "category.id", "categoryId", "deviceCount", "devices.id", "project.id", "protocol.id", "protocolId", "protocols.*", "tags.*", "thingModels.id" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
@@ -15863,6 +16367,8 @@
           "queryParameterByNodeType" : { },
           "draggable" : true
         },
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "formRequiredFields" : [ "categoryId", "name" ],
         "menu" : {
           "enabled" : true
@@ -17506,7 +18012,7 @@
         "modelId" : -5013,
         "orderNo" : 101,
         "relationCode" : "protocol",
-        "label" : "接入协议",
+        "label" : "默认接入协议",
         "relationKind" : "MANY_TO_ONE",
         "targetModelId" : -5016,
         "targetModelCode" : "iotProtocol",
@@ -17522,15 +18028,15 @@
         "dissociateAction" : "NONE",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
-        "createWritable" : true,
-        "updateWritable" : true
+        "formVisible" : false,
+        "createWritable" : false,
+        "updateWritable" : false
       }, {
         "id" : -2026081414712,
         "modelId" : -5013,
         "orderNo" : 102,
         "relationCode" : "thingModels",
-        "label" : "产品物模型",
+        "label" : "产品物模型（属性/事件/服务）",
         "relationKind" : "MANY_TO_MANY",
         "targetModelId" : -5020,
         "targetModelCode" : "iotThingModel",
@@ -17546,9 +18052,9 @@
         "dissociateAction" : "NONE",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
-        "createWritable" : true,
-        "updateWritable" : true
+        "formVisible" : false,
+        "createWritable" : false,
+        "updateWritable" : false
       }, {
         "id" : -2026081414713,
         "modelId" : -5013,
@@ -17597,6 +18103,54 @@
         "formVisible" : true,
         "createWritable" : true,
         "updateWritable" : true
+      }, {
+        "id" : -20260906090401,
+        "modelId" : -5013,
+        "orderNo" : 105,
+        "relationCode" : "protocols",
+        "label" : "附加接入协议",
+        "relationKind" : "MANY_TO_MANY",
+        "targetModelId" : -5016,
+        "targetModelCode" : "iotProtocol",
+        "targetPackageName" : "site.addzero.biz.iot.protocol",
+        "targetClassName" : "IotProtocol",
+        "joinColumn" : null,
+        "mappedBy" : null,
+        "joinTable" : "iot_product_protocol",
+        "joinTableJoinColumn" : "product_id",
+        "joinTableInverseColumn" : "protocol_id",
+        "joinTableFilterColumn" : null,
+        "joinTableFilterValues" : [ ],
+        "dissociateAction" : "NONE",
+        "required" : false,
+        "listVisible" : true,
+        "formVisible" : false,
+        "createWritable" : false,
+        "updateWritable" : false
+      }, {
+        "id" : -20260906090402,
+        "modelId" : -5013,
+        "orderNo" : 106,
+        "relationCode" : "tags",
+        "label" : "产品标签",
+        "relationKind" : "MANY_TO_MANY",
+        "targetModelId" : -20260906090001,
+        "targetModelCode" : "iotTag",
+        "targetPackageName" : "site.addzero.biz.iot.thing",
+        "targetClassName" : "IotTag",
+        "joinColumn" : null,
+        "mappedBy" : null,
+        "joinTable" : "iot_product_tag",
+        "joinTableJoinColumn" : "product_id",
+        "joinTableInverseColumn" : "tag_id",
+        "joinTableFilterColumn" : null,
+        "joinTableFilterValues" : [ ],
+        "dissociateAction" : "NONE",
+        "required" : false,
+        "listVisible" : true,
+        "formVisible" : false,
+        "createWritable" : false,
+        "updateWritable" : false
       } ],
       "featurePackageName" : "site.addzero.biz.iot.product"
     }, {
@@ -17608,14 +18162,14 @@
       "tableName" : "iot_product_category",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 13,
+      "version" : 15,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
         "sourceQualifiedName" : null,
         "sourceContributorId" : null,
         "baseMode" : "INHERITED",
-        "baseModels" : [ "NODE" ],
+        "baseModels" : [ "NODE", "SORT" ],
         "superTypes" : [ ],
         "inheritedProperties" : [ ],
         "inheritedRelationCodes" : [ ],
@@ -17644,13 +18198,13 @@
           "parentIdProperty" : "parentId",
           "childrenProperty" : "children",
           "keywordProperty" : "name",
-          "sortProperty" : null
+          "sortProperty" : "sort"
         },
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "formRequiredFields" : [ "name" ],
-        "menu" : {
-          "enabled" : true
-        },
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -17712,6 +18266,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -18021,7 +18577,7 @@
       "tableName" : "iot_protocol",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -18055,7 +18611,11 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
-        "menu" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : null,
         "properties" : [ {
           "name" : "config",
@@ -18470,6 +19030,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -18688,6 +19250,8 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -19360,6 +19924,8 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -19617,6 +20183,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -20077,6 +20645,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -20250,6 +20820,205 @@
       "relations" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.rule"
     }, {
+      "id" : -20260906090001,
+      "modelCode" : "iotTag",
+      "name" : "IoT 标签",
+      "packageName" : "site.addzero.biz.iot.thing",
+      "className" : "IotTag",
+      "tableName" : "iot_tag",
+      "kind" : "ENTITY",
+      "status" : 1,
+      "version" : 2,
+      "contributorId" : "iot",
+      "entityConfig" : {
+        "sourceMode" : "GENERATED",
+        "sourceQualifiedName" : null,
+        "sourceContributorId" : null,
+        "baseMode" : "DEFAULT",
+        "baseModels" : [ "BASE_ENTITY", "DELETED" ],
+        "superTypes" : [ ],
+        "inheritedProperties" : [ ],
+        "inheritedRelationCodes" : [ ],
+        "fieldAnnotations" : { },
+        "relationOrderings" : { },
+        "formulaProperties" : [ ],
+        "transientProperties" : [ ],
+        "microServiceName" : null,
+        "inheritanceRoot" : null,
+        "inheritanceSubtype" : null
+      },
+      "dtoDefinitions" : [ ],
+      "routeConfig" : {
+        "packageName" : "site.addzero.biz.iot.thing",
+        "qualifiedName" : "site.addzero.biz.iot.thing.generated.entity.IotTag",
+        "className" : "IotTag",
+        "displayName" : null,
+        "description" : "产品与设备可复用的标签定义。",
+        "path" : "/iot/tag",
+        "generateController" : true,
+        "aliasPaths" : [ ],
+        "fetchPaths" : [ ],
+        "excludePaths" : [ ],
+        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
+        "tree" : null,
+        "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "formRequiredFields" : [ "name", "tagKey" ],
+        "menu" : {
+          "enabled" : true
+        },
+        "excel" : null,
+        "properties" : [ ],
+        "queryFields" : [ ],
+        "defaultOrders" : [ ],
+        "customOperations" : [ ],
+        "dtoSchemas" : [ ],
+        "discriminator" : null,
+        "authenticated" : true,
+        "featurePackageName" : "site.addzero.biz.iot.thing",
+        "modelCode" : null,
+        "agentExposure" : {
+          "operations" : { }
+        }
+      },
+      "fields" : [ {
+        "id" : -20260906090101,
+        "modelId" : -20260906090001,
+        "orderNo" : 10,
+        "fieldCode" : "name",
+        "label" : "标签名称",
+        "kotlinType" : "String",
+        "dbColumn" : "name",
+        "required" : true,
+        "listVisible" : true,
+        "formVisible" : true,
+        "formControl" : "INPUT",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : "面向用户显示的标签名称。",
+        "serialized" : false,
+        "maxLength" : 255,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : true,
+        "updateWritable" : true
+      }, {
+        "id" : -20260906090102,
+        "modelId" : -20260906090001,
+        "orderNo" : 20,
+        "fieldCode" : "tagKey",
+        "label" : "标签键",
+        "kotlinType" : "String",
+        "dbColumn" : "tag_key",
+        "required" : true,
+        "listVisible" : true,
+        "formVisible" : true,
+        "formControl" : "INPUT",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : "继承与覆盖使用的稳定键。",
+        "serialized" : false,
+        "maxLength" : 100,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : true,
+        "updateWritable" : true
+      }, {
+        "id" : -20260906090103,
+        "modelId" : -20260906090001,
+        "orderNo" : 30,
+        "fieldCode" : "tagValue",
+        "label" : "标签值",
+        "kotlinType" : "String",
+        "dbColumn" : "tag_value",
+        "required" : false,
+        "listVisible" : true,
+        "formVisible" : true,
+        "formControl" : "INPUT",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : "标签值。",
+        "serialized" : false,
+        "maxLength" : 500,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : true,
+        "updateWritable" : true
+      }, {
+        "id" : -20260906090104,
+        "modelId" : -20260906090001,
+        "orderNo" : 40,
+        "fieldCode" : "description",
+        "label" : "标签说明",
+        "kotlinType" : "String",
+        "dbColumn" : "description",
+        "required" : false,
+        "listVisible" : true,
+        "formVisible" : true,
+        "formControl" : "TEXTAREA",
+        "dictCode" : null,
+        "defaultValue" : null,
+        "remark" : "标签说明。",
+        "serialized" : false,
+        "maxLength" : 1000,
+        "enumStorage" : null,
+        "key" : false,
+        "createWritable" : true,
+        "updateWritable" : true
+      } ],
+      "queries" : [ {
+        "id" : -20260906090201,
+        "modelId" : -20260906090001,
+        "orderNo" : 10,
+        "queryCode" : "name",
+        "label" : "标签名称",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260906090301,
+          "queryId" : -20260906090201,
+          "orderNo" : 10,
+          "fieldCode" : "name",
+          "operator" : "LIKE",
+          "valueType" : "SINGLE",
+          "paramName" : "name"
+        } ]
+      }, {
+        "id" : -20260906090202,
+        "modelId" : -20260906090001,
+        "orderNo" : 20,
+        "queryCode" : "tagKey",
+        "label" : "标签键",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260906090302,
+          "queryId" : -20260906090202,
+          "orderNo" : 10,
+          "fieldCode" : "tagKey",
+          "operator" : "LIKE",
+          "valueType" : "SINGLE",
+          "paramName" : "tagKey"
+        } ]
+      }, {
+        "id" : -20260906090203,
+        "modelId" : -20260906090001,
+        "orderNo" : 30,
+        "queryCode" : "tagValue",
+        "label" : "标签值",
+        "logic" : "AND",
+        "items" : [ {
+          "id" : -20260906090303,
+          "queryId" : -20260906090203,
+          "orderNo" : 10,
+          "fieldCode" : "tagValue",
+          "operator" : "LIKE",
+          "valueType" : "SINGLE",
+          "paramName" : "tagValue"
+        } ]
+      } ],
+      "relations" : [ ],
+      "featurePackageName" : "site.addzero.biz.iot.thing"
+    }, {
       "id" : -20260824164012,
       "modelCode" : "iotThingBinding",
       "name" : "IoT 物模型接入映射",
@@ -20292,6 +21061,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -20443,13 +21214,13 @@
     }, {
       "id" : -5020,
       "modelCode" : "iotThingModel",
-      "name" : "IoT 物模型",
+      "name" : "IoT 物模型与事件",
       "packageName" : "site.addzero.biz.iot.thing",
       "className" : "IotThingModel",
       "tableName" : "iot_thing_model",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 4,
+      "version" : 5,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -20483,7 +21254,11 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
-        "menu" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : null,
         "properties" : [ {
           "name" : "accessMode",
@@ -21039,7 +21814,7 @@
         "dbColumn" : "protocol_spec",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
+        "formVisible" : false,
         "formControl" : "textarea",
         "dictCode" : null,
         "defaultValue" : null,
@@ -21048,8 +21823,8 @@
         "maxLength" : null,
         "enumStorage" : null,
         "key" : false,
-        "createWritable" : true,
-        "updateWritable" : true
+        "createWritable" : false,
+        "updateWritable" : false
       }, {
         "id" : -2026081508002,
         "modelId" : -5020,
@@ -21060,7 +21835,7 @@
         "dbColumn" : "event_spec",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
+        "formVisible" : false,
         "formControl" : "textarea",
         "dictCode" : null,
         "defaultValue" : null,
@@ -21069,8 +21844,8 @@
         "maxLength" : null,
         "enumStorage" : null,
         "key" : false,
-        "createWritable" : true,
-        "updateWritable" : true
+        "createWritable" : false,
+        "updateWritable" : false
       }, {
         "id" : -2026081508003,
         "modelId" : -5020,
@@ -21081,7 +21856,7 @@
         "dbColumn" : "service_spec",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
+        "formVisible" : false,
         "formControl" : "textarea",
         "dictCode" : null,
         "defaultValue" : null,
@@ -21090,8 +21865,8 @@
         "maxLength" : null,
         "enumStorage" : null,
         "key" : false,
-        "createWritable" : true,
-        "updateWritable" : true
+        "createWritable" : false,
+        "updateWritable" : false
       }, {
         "id" : -2026081508004,
         "modelId" : -5020,
@@ -21102,7 +21877,7 @@
         "dbColumn" : "property_spec",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
+        "formVisible" : false,
         "formControl" : "textarea",
         "dictCode" : null,
         "defaultValue" : null,
@@ -21111,8 +21886,8 @@
         "maxLength" : null,
         "enumStorage" : null,
         "key" : false,
-        "createWritable" : true,
-        "updateWritable" : true
+        "createWritable" : false,
+        "updateWritable" : false
       } ],
       "queries" : [ {
         "id" : -800231,
@@ -21272,6 +22047,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -21684,6 +22461,8 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -21958,6 +22737,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -22879,6 +23660,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -23378,6 +24161,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -23987,6 +24772,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -26088,6 +26875,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -26666,6 +27455,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -28146,6 +28937,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -28852,6 +29645,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -29502,6 +30297,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -30265,6 +31062,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -31289,6 +32088,8 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -32219,6 +33020,8 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -34187,6 +34990,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -43010,6 +43815,8 @@
         "enabledOperations" : [ ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -43191,6 +43998,8 @@
         "enabledOperations" : [ ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -43223,6 +44032,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -43465,6 +44276,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -43707,6 +44520,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -43734,7 +44549,7 @@
         "path" : "/iot/device",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "allThingModels", "area.id", "categories.id", "categories.name", "categoryIds", "product.id", "product.model", "product.name", "product.protocol.id", "product.thingModels.*", "productId", "project.id", "thingModels.*" ],
+        "fetchPaths" : [ "allProtocols", "allTags", "allThingModels", "area.id", "categories.id", "categories.name", "categoryIds", "product.id", "product.model", "product.name", "product.protocol.id", "product.protocol.protocolKey", "product.protocols.*", "product.tags.*", "product.thingModels.*", "productId", "project.id", "protocols.*", "tags.*", "thingModels.*" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
@@ -43749,6 +44564,188 @@
           },
           "draggable" : true
         },
+        "detailWorkspace" : {
+          "summary" : [ {
+            "propertyPath" : "name",
+            "label" : "设备名称"
+          }, {
+            "propertyPath" : "deviceKey",
+            "label" : "设备唯一标识"
+          }, {
+            "propertyPath" : "deviceStatus",
+            "label" : "设备连接状态"
+          }, {
+            "propertyPath" : "product.name",
+            "label" : "所属产品"
+          }, {
+            "propertyPath" : "address",
+            "label" : "设备地址"
+          }, {
+            "propertyPath" : "onlineTime",
+            "label" : "最后上线时间"
+          } ],
+          "tabs" : [ {
+            "tabCode" : "protocol",
+            "label" : "协议配置",
+            "source" : "RELATION",
+            "propertyPath" : "allProtocols",
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ {
+              "propertyPath" : "name",
+              "label" : "协议名称"
+            }, {
+              "propertyPath" : "protocolKey",
+              "label" : "协议标识"
+            }, {
+              "propertyPath" : "protocolType_dictText",
+              "label" : "协议类型"
+            }, {
+              "propertyPath" : "config",
+              "label" : "配置"
+            } ]
+          }, {
+            "tabCode" : "properties",
+            "label" : "物模型属性",
+            "source" : "RELATION",
+            "propertyPath" : "allThingModels",
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : "type",
+            "filterValue" : "1",
+            "columns" : [ {
+              "propertyPath" : "name",
+              "label" : "属性名称"
+            }, {
+              "propertyPath" : "identifier",
+              "label" : "标识"
+            }, {
+              "propertyPath" : "dataType_dictText",
+              "label" : "数据类型"
+            }, {
+              "propertyPath" : "accessMode_dictText",
+              "label" : "访问模式"
+            }, {
+              "propertyPath" : "unit",
+              "label" : "单位"
+            }, {
+              "propertyPath" : "description",
+              "label" : "说明"
+            }, {
+              "propertyPath" : "propertySpec",
+              "label" : "属性配置"
+            } ]
+          }, {
+            "tabCode" : "events",
+            "label" : "事件",
+            "source" : "RELATION",
+            "propertyPath" : "allThingModels",
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : "type",
+            "filterValue" : "2",
+            "columns" : [ {
+              "propertyPath" : "name",
+              "label" : "事件名称"
+            }, {
+              "propertyPath" : "identifier",
+              "label" : "标识"
+            }, {
+              "propertyPath" : "eventSpec",
+              "label" : "事件配置"
+            }, {
+              "propertyPath" : "description",
+              "label" : "说明"
+            } ]
+          }, {
+            "tabCode" : "services",
+            "label" : "服务",
+            "source" : "RELATION",
+            "propertyPath" : "allThingModels",
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : "type",
+            "filterValue" : "3",
+            "columns" : [ {
+              "propertyPath" : "name",
+              "label" : "服务名称"
+            }, {
+              "propertyPath" : "identifier",
+              "label" : "标识"
+            }, {
+              "propertyPath" : "accessMode_dictText",
+              "label" : "访问模式"
+            }, {
+              "propertyPath" : "serviceSpec",
+              "label" : "服务配置"
+            }, {
+              "propertyPath" : "description",
+              "label" : "说明"
+            } ]
+          }, {
+            "tabCode" : "monitoring",
+            "label" : "数据监测",
+            "source" : "MODEL_PAGE",
+            "propertyPath" : null,
+            "sourceModelCode" : "iotDeviceData",
+            "path" : null,
+            "queryParameter" : "deviceId",
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ {
+              "propertyPath" : "uploadTime",
+              "label" : "采集时间"
+            }, {
+              "propertyPath" : "attributeKey",
+              "label" : "属性标识"
+            }, {
+              "propertyPath" : "attributeValue",
+              "label" : "属性值"
+            }, {
+              "propertyPath" : "description",
+              "label" : "说明"
+            } ]
+          }, {
+            "tabCode" : "operationLogs",
+            "label" : "操作日志",
+            "source" : "REST_PAGE",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : "/system/operate-log/page-list",
+            "queryParameter" : "bizId",
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ {
+              "propertyPath" : "operateTime",
+              "label" : "操作时间"
+            }, {
+              "propertyPath" : "type",
+              "label" : "业务类型"
+            }, {
+              "propertyPath" : "subType",
+              "label" : "业务子类型"
+            }, {
+              "propertyPath" : "action",
+              "label" : "操作"
+            }, {
+              "propertyPath" : "operator",
+              "label" : "操作人"
+            } ]
+          } ]
+        },
+        "formStyle" : "AUTO",
         "formRequiredFields" : [ "deviceKey", "name", "productId", "projectId" ],
         "menu" : {
           "enabled" : true
@@ -44881,9 +45878,16 @@
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
-        "tree" : null,
+        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "TREE", "UPDATE", "UPSERT" ],
+        "tree" : {
+          "parentIdProperty" : "parentId",
+          "childrenProperty" : "children",
+          "keywordProperty" : "name",
+          "sortProperty" : null
+        },
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -44912,10 +45916,12 @@
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ "thingModel.description", "thingModel.id", "thingModel.identifier", "thingModel.name" ],
-        "excludePaths" : [ "thingModel.accessMode", "thingModel.createTime", "thingModel.creator", "thingModel.dataType", "thingModel.deleted", "thingModel.eventSpec", "thingModel.productId", "thingModel.propertySpec", "thingModel.protocolSpec", "thingModel.serviceSpec", "thingModel.type", "thingModel.unit", "thingModel.updateTime", "thingModel.updater" ],
+        "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -45208,6 +46214,45 @@
         }
       }
     }, {
+      "routeCode" : "iotDeviceData",
+      "contributorId" : "iot",
+      "route" : {
+        "packageName" : "site.addzero.biz.iot.device",
+        "qualifiedName" : "site.addzero.biz.iot.device.generated.entity.IotDeviceData",
+        "className" : "IotDeviceData",
+        "displayName" : null,
+        "description" : "设备属性遥测记录。",
+        "path" : "/iot/device-data",
+        "generateController" : true,
+        "aliasPaths" : [ ],
+        "fetchPaths" : [ ],
+        "excludePaths" : [ ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE" ],
+        "tree" : null,
+        "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "menu" : {
+          "enabled" : false
+        },
+        "excel" : null,
+        "properties" : [ ],
+        "queryFields" : [ ],
+        "defaultOrders" : [ {
+          "propertyName" : "uploadTime",
+          "direction" : "DESC"
+        } ],
+        "customOperations" : [ ],
+        "dtoSchemas" : [ ],
+        "discriminator" : null,
+        "authenticated" : true,
+        "featurePackageName" : "site.addzero.biz.iot.device",
+        "modelCode" : null,
+        "agentExposure" : {
+          "operations" : { }
+        }
+      }
+    }, {
       "routeCode" : "iotDeviceEvent",
       "contributorId" : "iot",
       "route" : {
@@ -45224,6 +46269,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -45506,7 +46553,11 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
-        "menu" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -45538,6 +46589,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -46671,6 +47724,8 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -47150,6 +48205,8 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -48250,6 +49307,8 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -48677,6 +49736,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -49905,6 +50966,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -50224,6 +51287,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -50637,6 +51702,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -51634,7 +52701,7 @@
         "path" : "/iot/product",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "category.id", "categoryId", "deviceCount", "devices.id", "project.id", "protocol.id", "protocolId", "thingModels.id" ],
+        "fetchPaths" : [ "allProtocols", "category.id", "categoryId", "deviceCount", "devices.id", "project.id", "protocol.id", "protocolId", "protocols.*", "tags.*", "thingModels.id" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
@@ -51647,6 +52714,8 @@
           "queryParameterByNodeType" : { },
           "draggable" : true
         },
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "formRequiredFields" : [ "categoryId", "name" ],
         "menu" : {
           "enabled" : true
@@ -52759,13 +53828,13 @@
           "parentIdProperty" : "parentId",
           "childrenProperty" : "children",
           "keywordProperty" : "name",
-          "sortProperty" : null
+          "sortProperty" : "sort"
         },
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "formRequiredFields" : [ "name" ],
-        "menu" : {
-          "enabled" : true
-        },
+        "menu" : null,
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -52797,6 +53866,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -53038,7 +54109,11 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
-        "menu" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : null,
         "properties" : [ {
           "name" : "config",
@@ -53275,6 +54350,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -53307,6 +54384,8 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -53795,6 +54874,8 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -53827,6 +54908,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -54083,6 +55166,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -54093,6 +55178,43 @@
         "discriminator" : null,
         "authenticated" : true,
         "featurePackageName" : "site.addzero.biz.iot.rule",
+        "modelCode" : null,
+        "agentExposure" : {
+          "operations" : { }
+        }
+      }
+    }, {
+      "routeCode" : "iotTag",
+      "contributorId" : "iot",
+      "route" : {
+        "packageName" : "site.addzero.biz.iot.thing",
+        "qualifiedName" : "site.addzero.biz.iot.thing.generated.entity.IotTag",
+        "className" : "IotTag",
+        "displayName" : null,
+        "description" : "产品与设备可复用的标签定义。",
+        "path" : "/iot/tag",
+        "generateController" : true,
+        "aliasPaths" : [ ],
+        "fetchPaths" : [ ],
+        "excludePaths" : [ ],
+        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
+        "tree" : null,
+        "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "formRequiredFields" : [ "name", "tagKey" ],
+        "menu" : {
+          "enabled" : true
+        },
+        "excel" : null,
+        "properties" : [ ],
+        "queryFields" : [ ],
+        "defaultOrders" : [ ],
+        "customOperations" : [ ],
+        "dtoSchemas" : [ ],
+        "discriminator" : null,
+        "authenticated" : true,
+        "featurePackageName" : "site.addzero.biz.iot.thing",
         "modelCode" : null,
         "agentExposure" : {
           "operations" : { }
@@ -54115,6 +55237,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -54147,7 +55271,11 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
-        "menu" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
+        "menu" : {
+          "enabled" : true
+        },
         "excel" : null,
         "properties" : [ {
           "name" : "accessMode",
@@ -54563,6 +55691,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -54804,6 +55934,8 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ ],
@@ -54836,6 +55968,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -55301,6 +56435,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -55564,6 +56700,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -55958,6 +57096,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -57188,6 +58328,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -57477,6 +58619,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -58160,6 +59304,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -58516,6 +59662,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -58877,6 +60025,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -59263,6 +60413,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -59749,6 +60901,8 @@
         "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -60315,6 +61469,8 @@
         "enabledOperations" : [ "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : {
           "importEnabled" : true,
@@ -61433,6 +62589,8 @@
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "LIST_BY_CONDITION", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
         "treeTable" : null,
+        "detailWorkspace" : null,
+        "formStyle" : "AUTO",
         "menu" : null,
         "excel" : null,
         "properties" : [ {
@@ -69071,7 +70229,7 @@
       "description" : "设备、分类和拓扑服务。",
       "packageName" : "site.addzero.biz.iot.device",
       "contributorId" : "iot",
-      "modelCodes" : [ "iotDevice", "iotDeviceCategory" ],
+      "modelCodes" : [ "iotDevice", "iotDeviceCategory", "iotDeviceData" ],
       "dtoCodes" : [ "deviceNodeTypeTreeOutput", "deviceTopologyNodeSaveInput", "deviceTopologyTreeGraph", "deviceTreeNodeOutput", "fastTopologyInput", "iotDeviceConfig", "iotDeviceDisplay2dConfig", "iotDeviceDisplay3dConfig", "iotDeviceDisplayConfig", "iotDeviceExcelCatalog", "iotDeviceImportCompletedNotification", "iotDeviceImportProduct", "iotDeviceTopologyGraphOutput", "iotDeviceTopologyNodeOutput", "modbusConnectionConfig", "s7ConnectionConfig" ],
       "contractCodes" : [ "iotDeviceImportCompletionPublisher", "iotDeviceTopology" ],
       "featureId" : -202608221200017,
@@ -69284,10 +70442,10 @@
     }, {
       "featureCode" : "thing",
       "name" : "物模型",
-      "description" : "可被多个产品和设备复用的属性、服务和事件物模型。",
+      "description" : "可被多个产品和设备复用的属性、服务、事件物模型与标签。",
       "packageName" : "site.addzero.biz.iot.thing",
       "contributorId" : "iot",
-      "modelCodes" : [ "iotThingModel" ],
+      "modelCodes" : [ "iotTag", "iotThingModel" ],
       "dtoCodes" : [ "iotThingEventSpec", "iotThingPropertySpec", "iotThingProtocolSpec", "iotThingServiceSpec", "modbusProtocolConfig", "s7ProtocolConfig" ],
       "contractCodes" : [ ],
       "featureId" : -202608221200033,

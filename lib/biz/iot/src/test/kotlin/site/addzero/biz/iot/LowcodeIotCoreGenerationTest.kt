@@ -16,6 +16,7 @@ import site.addzero.biz.iot.product.generated.entity.IotProduct
 import site.addzero.biz.iot.product.generated.entity.IotProductCategory
 import site.addzero.biz.iot.thing.generated.entity.IotThingModel
 import site.addzero.platform.persistence.model.BaseNode
+import site.addzero.platform.persistence.model.BaseSort
 import site.addzero.platform.persistence.model.BaseTenant
 import site.addzero.platform.web.platformObjectMapper
 import tools.jackson.databind.JsonNode
@@ -103,18 +104,13 @@ class LowcodeIotCoreGenerationTest {
 
     @Test
     fun `categories contain only base node properties`() {
-        val categoryTypes = listOf(
-            IotDeviceCategory::class.java,
-            IotProductCategory::class.java,
+        assertEquals(setOf(BaseNode::class.java), IotDeviceCategory::class.java.interfaces.toSet())
+        assertEquals(setOf("id", "name", "namespace", "nodeType"), ImmutableType.get(IotDeviceCategory::class.java).props.keys)
+        assertEquals(setOf(BaseNode::class.java, BaseSort::class.java), IotProductCategory::class.java.interfaces.toSet())
+        assertEquals(
+            setOf("id", "name", "namespace", "nodeType", "sort"),
+            ImmutableType.get(IotProductCategory::class.java).props.keys,
         )
-
-        categoryTypes.forEach { categoryType ->
-            assertEquals(setOf(BaseNode::class.java), categoryType.interfaces.toSet())
-            assertEquals(
-                setOf("id", "name", "namespace", "nodeType"),
-                ImmutableType.get(categoryType).props.keys,
-            )
-        }
     }
 
     @Test
@@ -142,11 +138,16 @@ class LowcodeIotCoreGenerationTest {
         assertEquals("parentId", productCategory.tree?.parentIdProperty)
         assertEquals("children", productCategory.tree?.childrenProperty)
         assertEquals("name", productCategory.tree?.keywordProperty)
-        assertEquals(null, productCategory.tree?.sortProperty)
+        assertEquals("sort", productCategory.tree?.sortProperty)
         val productCategoryProperties = productCategory.properties.associateBy { property -> property.name }
-        assertEquals(setOf("id", "name", "namespace", "nodeType"), productCategoryProperties.keys)
+        assertEquals(setOf("id", "name", "namespace", "nodeType", "sort"), productCategoryProperties.keys)
         assertEquals("node_type", productCategoryProperties.getValue("nodeType").dictionaryCode)
-        assertFalse("TREE" in contracts.getValue("/iot/device-category").enabledOperations)
+        val deviceCategory = contracts.getValue("/iot/device-category")
+        assertTrue("TREE" in deviceCategory.enabledOperations)
+        assertEquals("parentId", deviceCategory.tree?.parentIdProperty)
+        assertEquals("children", deviceCategory.tree?.childrenProperty)
+        assertEquals("name", deviceCategory.tree?.keywordProperty)
+        assertEquals(null, deviceCategory.tree?.sortProperty)
         assertEquals(
             setOf("id", "name", "namespace", "nodeType"),
             contracts.getValue("/iot/device-category").properties.mapTo(hashSetOf()) { property -> property.name },

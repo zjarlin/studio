@@ -44,6 +44,28 @@ class IotTreeTableMetadataMigrationTest {
     }
 
     @Test
+    fun `product category explicitly enables persistent sibling sorting`() {
+        val sql = Path.of(PRODUCT_CATEGORY_SORT_MIGRATION_PATH).readText()
+        val runtimeSql = Path.of(PRODUCT_CATEGORY_SORT_RUNTIME_MIGRATION_PATH).readText()
+
+        assertContains(sql, "'[\"SORT\"]'::JSONB")
+        assertContains(sql, "'{tree,sortProperty}'")
+        assertContains(sql, "'\"sort\"'::JSONB")
+        assertContains(runtimeSql, "ADD COLUMN IF NOT EXISTS sort INTEGER")
+        assertContains(runtimeSql, "ROW_NUMBER() OVER (PARTITION BY parent_id ORDER BY id)")
+    }
+
+    @Test
+    fun `device category enables graph tree maintenance without fake sorting`() {
+        val sql = Path.of(DEVICE_CATEGORY_TREE_MIGRATION_PATH).readText()
+
+        assertContains(sql, "model_code = 'iotDeviceCategory'")
+        assertContains(sql, "\"parentIdProperty\":\"parentId\"")
+        assertContains(sql, "\"sortProperty\":null")
+        assertContains(sql, "'[\"TREE\"]'::JSONB")
+    }
+
+    @Test
     fun `Excel 字典项类型迁移到功能包`() {
         val applicationSql = Path.of(EXCEL_TYPE_MIGRATION_PATH).readText()
         val studioSql = Path.of(EXCEL_TYPE_STUDIO_MIGRATION_PATH).readText()
@@ -63,6 +85,12 @@ private const val NODE_TYPE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_093000__align_device_tree_node_types_with_metadata.sql"
 private const val PRODUCT_CATEGORY_FIELD_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_101000__remove_product_category_duplicate_name_field.sql"
+private const val PRODUCT_CATEGORY_SORT_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20260905_093000__configure_product_category_sorting.sql"
+private const val PRODUCT_CATEGORY_SORT_RUNTIME_MIGRATION_PATH =
+    "src/main/resources/db/migration/V20260905_092000__restore_product_category_sort.sql"
+private const val DEVICE_CATEGORY_TREE_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20260907_090000__configure_device_category_tree_crud.sql"
 private const val EXCEL_TYPE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/migration/V20260903_170020__move_crud_excel_dictionary_option.sql"
 private const val EXCEL_TYPE_STUDIO_MIGRATION_PATH =

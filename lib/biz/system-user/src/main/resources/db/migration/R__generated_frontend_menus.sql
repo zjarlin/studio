@@ -3,17 +3,23 @@ UPDATE "system_menu"
 SET "status" = 0,
     "visible" = FALSE,
     "update_time" = CURRENT_TIMESTAMP
-WHERE "component" IN ('generated/IotAlertConfig/index', 'generated/IotDevice/index', 'generated/IotDeviceCategory/index', 'generated/IotDeviceCommandLog/index', 'generated/IotDeviceEvent/index', 'generated/IotDriverBinding/index', 'generated/IotFaultAlarm/index', 'generated/IotMaintenancePlan/index', 'generated/IotMaintenanceTask/index', 'generated/IotMalfunction/index', 'generated/IotPatrolPlan/index', 'generated/IotPatrolPoint/index', 'generated/IotPatrolRoute/index', 'generated/IotPatrolTask/index', 'generated/IotProduct/index', 'generated/IotProductCategory/index', 'generated/IotProtocol/index', 'generated/IotPushRecipient/index', 'generated/IotRepairTask/index', 'generated/IotRepairTaskRecord/index', 'generated/IotRule/index', 'generated/IotSceneRule/index', 'generated/IotThingBinding/index', 'generated/IotThingModel/index', 'generated/IotThresholdConfig/index', 'generated/IotWorkOrder/index', 'generated/PowerFaultPrediction/index')
-  AND "component" NOT IN ('generated/IotDevice/index', 'generated/IotProduct/index', 'generated/IotProductCategory/index');
+WHERE "component" IN ('generated/IotAlertConfig/index', 'generated/IotDevice/index', 'generated/IotDeviceCategory/index', 'generated/IotDeviceCommandLog/index', 'generated/IotDeviceData/index', 'generated/IotDeviceEvent/index', 'generated/IotDriverBinding/index', 'generated/IotFaultAlarm/index', 'generated/IotMaintenancePlan/index', 'generated/IotMaintenanceTask/index', 'generated/IotMalfunction/index', 'generated/IotPatrolPlan/index', 'generated/IotPatrolPoint/index', 'generated/IotPatrolRoute/index', 'generated/IotPatrolTask/index', 'generated/IotProduct/index', 'generated/IotProductCategory/index', 'generated/IotProtocol/index', 'generated/IotPushRecipient/index', 'generated/IotRepairTask/index', 'generated/IotRepairTaskRecord/index', 'generated/IotRule/index', 'generated/IotSceneRule/index', 'generated/IotTag/index', 'generated/IotThingBinding/index', 'generated/IotThingModel/index', 'generated/IotThresholdConfig/index', 'generated/IotWorkOrder/index', 'generated/PowerFaultPrediction/index')
+  AND "component" NOT IN ('generated/IotDevice/index', 'generated/IotDriverBinding/index', 'generated/IotProduct/index', 'generated/IotProtocol/index', 'generated/IotTag/index', 'generated/IotThingModel/index');
 
 WITH menu_seed(id, name, sort, path, component, component_name) AS (
     VALUES
         (-8295931912697793189::bigint, 'IoT 设备', 1, 'iot/device', 'generated/IotDevice/index', 'IotDeviceGenerated'),
-        (-5334860108461342813::bigint, 'IoT 产品', 2, 'iot/product', 'generated/IotProduct/index', 'IotProductGenerated'),
-        (-6459069861399579361::bigint, 'IoT 产品分类', 3, 'iot/product-category', 'generated/IotProductCategory/index', 'IotProductCategoryGenerated')
+        (-725365611068670464::bigint, 'IoT 连接配置', 2, 'iot/driver-binding', 'generated/IotDriverBinding/index', 'IotDriverBindingGenerated'),
+        (-5334860108461342813::bigint, 'IoT 产品', 3, 'iot/product', 'generated/IotProduct/index', 'IotProductGenerated'),
+        (-8248342782328159889::bigint, 'IoT 接入协议', 4, 'iot/protocol', 'generated/IotProtocol/index', 'IotProtocolGenerated'),
+        (-2153552341410234642::bigint, 'IoT 标签', 5, 'iot/tag', 'generated/IotTag/index', 'IotTagGenerated'),
+        (-1126381900878582209::bigint, 'IoT 物模型与事件', 6, 'iot/thing-model', 'generated/IotThingModel/index', 'IotThingModelGenerated')
 )
 UPDATE "system_menu" existing
-SET "component_name" = menu.component_name,
+SET "name" = menu.name,
+    "sort" = menu.sort,
+    "path" = menu.path,
+    "component_name" = menu.component_name,
     "status" = 1,
     "visible" = TRUE,
     "update_time" = CURRENT_TIMESTAMP
@@ -24,10 +30,21 @@ WHERE existing."component" = menu.component;
 WITH menu_seed(id, name, sort, path, component, component_name) AS (
     VALUES
         (-8295931912697793189::bigint, 'IoT 设备', 1, 'iot/device', 'generated/IotDevice/index', 'IotDeviceGenerated'),
-        (-5334860108461342813::bigint, 'IoT 产品', 2, 'iot/product', 'generated/IotProduct/index', 'IotProductGenerated'),
-        (-6459069861399579361::bigint, 'IoT 产品分类', 3, 'iot/product-category', 'generated/IotProductCategory/index', 'IotProductCategoryGenerated')
+        (-725365611068670464::bigint, 'IoT 连接配置', 2, 'iot/driver-binding', 'generated/IotDriverBinding/index', 'IotDriverBindingGenerated'),
+        (-5334860108461342813::bigint, 'IoT 产品', 3, 'iot/product', 'generated/IotProduct/index', 'IotProductGenerated'),
+        (-8248342782328159889::bigint, 'IoT 接入协议', 4, 'iot/protocol', 'generated/IotProtocol/index', 'IotProtocolGenerated'),
+        (-2153552341410234642::bigint, 'IoT 标签', 5, 'iot/tag', 'generated/IotTag/index', 'IotTagGenerated'),
+        (-1126381900878582209::bigint, 'IoT 物模型与事件', 6, 'iot/thing-model', 'generated/IotThingModel/index', 'IotThingModelGenerated')
 ), parent_menu AS (
-    SELECT 0::bigint AS id
+    SELECT COALESCE((
+        SELECT existing."parent_id"
+        FROM "system_menu" existing
+        JOIN menu_seed menu ON existing."component" = menu.component
+        WHERE existing."parent_id" <> 0
+        GROUP BY existing."parent_id"
+        ORDER BY COUNT(*) DESC, existing."parent_id"
+        LIMIT 1
+    ), 0::bigint) AS id
 )
 INSERT INTO "system_menu" (
     "create_time", "update_time", "id", "creator", "updater", "name", "permission", "type", "sort",
@@ -60,5 +77,5 @@ SELECT role."id", menu."id"
 FROM "system_role" role
 CROSS JOIN "system_menu" menu
 WHERE role."id" = 1
-  AND menu."component" IN ('generated/IotDevice/index', 'generated/IotProduct/index', 'generated/IotProductCategory/index')
+  AND menu."component" IN ('generated/IotDevice/index', 'generated/IotDriverBinding/index', 'generated/IotProduct/index', 'generated/IotProtocol/index', 'generated/IotTag/index', 'generated/IotThingModel/index')
 ON CONFLICT DO NOTHING;

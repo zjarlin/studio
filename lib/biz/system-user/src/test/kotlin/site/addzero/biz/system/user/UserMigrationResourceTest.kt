@@ -107,6 +107,11 @@ class UserMigrationResourceTest {
         assertContains(hierarchyRestoreSql, "\"permission\" LIKE 'iot:product-category:%'")
         assertContains(hierarchyRestoreSql, "'iot:device:import'")
         assertContains(hierarchyRestoreSql, "role.\"id\" IN (1, 155)")
+        val categoryCleanupSql = assertNotNull(javaClass.classLoader.getResource(CATEGORY_STANDALONE_MENU_CLEANUP_MIGRATION)).readText()
+        assertContains(categoryCleanupSql, "\"permission\" LIKE 'iot:product-category:%'")
+        assertContains(categoryCleanupSql, "\"parent_id\" = 3000000000000005020")
+        assertContains(categoryCleanupSql, "\"component\" = 'generated/IotProductCategory/index'")
+        assertContains(categoryCleanupSql, "DELETE FROM \"role_menu_mapping\"")
     }
 }
 
@@ -138,3 +143,5 @@ private const val LEGACY_MENU_PERMISSION_CLEANUP_MIGRATION =
     "db/migration/V20260904_140000__remove_legacy_iot_menu_permissions.sql"
 private const val GENERATED_MENU_HIERARCHY_RESTORE_MIGRATION =
     "db/migration/V20260904_141000__restore_generated_iot_menu_hierarchy.sql"
+private const val CATEGORY_STANDALONE_MENU_CLEANUP_MIGRATION =
+    "db/migration/V20260905_091000__remove_category_standalone_menu.sql"
