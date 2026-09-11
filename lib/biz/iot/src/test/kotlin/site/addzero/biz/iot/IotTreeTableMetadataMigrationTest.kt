@@ -27,6 +27,16 @@ class IotTreeTableMetadataMigrationTest {
     }
 
     @Test
+    fun `device tree uses the category API id as its value`() {
+        val sql = Path.of(DEVICE_CATEGORY_ID_MIGRATION_PATH).readText()
+
+        assertContains(sql, "'{treeTable,queryValueProperty}'")
+        assertContains(sql, "'\"id\"'::JSONB")
+        assertContains(sql, "model_code = 'iotDevice'")
+        assertContains(sql, "'{treeTable,treeModelCode}' = 'iotDeviceCategory'")
+    }
+
+    @Test
     fun `device tree selection declares project and collection category filters`() {
         val sql = Path.of(FILTER_MIGRATION_PATH).readText()
 
@@ -83,6 +93,8 @@ private const val FILTER_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260903_154500__configure_device_tree_filters.sql"
 private const val NODE_TYPE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_093000__align_device_tree_node_types_with_metadata.sql"
+private const val DEVICE_CATEGORY_ID_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20260910_160000__use_device_category_id_in_tree_table.sql"
 private const val PRODUCT_CATEGORY_FIELD_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_101000__remove_product_category_duplicate_name_field.sql"
 private const val PRODUCT_CATEGORY_SORT_MIGRATION_PATH =

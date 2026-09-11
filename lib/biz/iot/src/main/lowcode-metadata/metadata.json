@@ -1914,7 +1914,7 @@
       "tableName" : "iot_device",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 21,
+      "version" : 22,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -2014,7 +2014,7 @@
           "treeModelCode" : "iotDeviceCategory",
           "queryParameter" : "categoryId",
           "nodeKeyProperty" : "id",
-          "queryValueProperty" : "rawId",
+          "queryValueProperty" : "id",
           "nodeTypeProperty" : "nodeType",
           "queryParameterByNodeType" : {
             "PROJECT" : "projectId"
@@ -44557,7 +44557,7 @@
           "treeModelCode" : "iotDeviceCategory",
           "queryParameter" : "categoryId",
           "nodeKeyProperty" : "id",
-          "queryValueProperty" : "rawId",
+          "queryValueProperty" : "id",
           "nodeTypeProperty" : "nodeType",
           "queryParameterByNodeType" : {
             "PROJECT" : "projectId"

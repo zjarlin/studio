@@ -59,6 +59,20 @@ class IotMigrationResourceTest {
     }
 
     @Test
+    fun `iot category namespaces are backfilled and defaulted`() {
+        val sql = assertNotNull(javaClass.classLoader.getResource(CATEGORY_NAMESPACE_MIGRATION)).readText()
+
+        listOf("iot_device_category", "iot_product_category").forEach { table ->
+            assertContains(sql, "UPDATE $table")
+            assertContains(sql, "ALTER TABLE $table")
+        }
+        assertContains(sql, "SET namespace = 'iot'")
+        assertContains(sql, "WHERE namespace IS NULL OR BTRIM(namespace) = ''")
+        assertContains(sql, "ALTER COLUMN namespace SET DEFAULT 'iot'")
+        assertContains(sql, "ALTER COLUMN namespace SET NOT NULL")
+    }
+
+    @Test
     fun `device topology relations migrate to the generic graph table`() {
         val sql = assertNotNull(javaClass.classLoader.getResource(NODE_RELATION_MIGRATION)).readText()
 
@@ -235,6 +249,8 @@ private const val CATEGORY_NODE_TYPE_MIGRATION =
     "db/migration/V20260826_091600__simplify_iot_categories_and_seed_node_types.sql"
 private const val CATEGORY_RELATION_MIGRATION =
     "db/migration/V20260826_091590__migrate_category_hierarchy_to_node_relations.sql"
+private const val CATEGORY_NAMESPACE_MIGRATION =
+    "db/migration/V20260910_150000__default_iot_category_namespace.sql"
 private const val NODE_RELATION_MIGRATION =
     "db/migration/V20260826_100100__migrate_device_relations_to_base_node_relation.sql"
 private const val RULE_CODE_BOOTSTRAP_MIGRATION =
