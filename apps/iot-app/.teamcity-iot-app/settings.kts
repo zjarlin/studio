@@ -51,14 +51,14 @@ object ApplicationDevelopmentDeployment : BuildType({
         step {
             name = "校验应用依赖闭包"
             type = "simpleRunner"
-            param("script.content", "./kotlin build -m iot-app")
+            param("script.content", "./kotlin --shared-cache-dir .teamcity-kotlin-cache build -m iot-app")
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
         step {
             name = "测试应用"
             type = "simpleRunner"
-            param("script.content", "./kotlin test -m iot-app -m biz-project -m full-stack-report -m impl-application-ktor -m impl-banner-ktor -m impl-business-controller-ktor -m impl-cache-ktor -m impl-captcha-ktor -m impl-database-ktor -m impl-iot-modbus -m impl-iot-s7 -m impl-iot-sixin -m impl-iot-xunrao -m impl-logging-ktor -m impl-object-storage-postgresql -m impl-openapi-ktor -m impl-scheduling-ktor -m impl-security-ktor -m impl-studio-ktor -m impl-web-ktor -m iot -m platform-core -m system-agent -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user -m translation --format=teamcity")
+            param("script.content", "./kotlin --shared-cache-dir .teamcity-kotlin-cache test -m iot-app -m biz-project -m full-stack-report -m impl-application-ktor -m impl-banner-ktor -m impl-business-controller-ktor -m impl-cache-ktor -m impl-captcha-ktor -m impl-database-ktor -m impl-iot-modbus -m impl-iot-s7 -m impl-iot-sixin -m impl-iot-xunrao -m impl-logging-ktor -m impl-object-storage-postgresql -m impl-openapi-ktor -m impl-scheduling-ktor -m impl-security-ktor -m impl-studio-ktor -m impl-web-ktor -m iot -m platform-core -m system-agent -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user -m translation --format=teamcity")
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
@@ -67,7 +67,7 @@ object ApplicationDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                ./kotlin package -m iot-app -f executable-jar
+                ./kotlin --shared-cache-dir .teamcity-kotlin-cache package -m iot-app -f executable-jar
                 revision="${'$'}(git rev-parse HEAD)"
                 case "${'$'}revision" in
                     "" | *[!A-Za-z0-9._-]*)
@@ -273,14 +273,14 @@ object ApplicationProductionDeployment : BuildType({
         step {
             name = "校验应用依赖闭包"
             type = "simpleRunner"
-            param("script.content", "./kotlin build -m iot-app")
+            param("script.content", "./kotlin --shared-cache-dir .teamcity-kotlin-cache build -m iot-app")
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
         step {
             name = "测试应用"
             type = "simpleRunner"
-            param("script.content", "./kotlin test -m iot-app -m biz-project -m full-stack-report -m impl-application-ktor -m impl-banner-ktor -m impl-business-controller-ktor -m impl-cache-ktor -m impl-captcha-ktor -m impl-database-ktor -m impl-iot-modbus -m impl-iot-s7 -m impl-iot-sixin -m impl-iot-xunrao -m impl-logging-ktor -m impl-object-storage-postgresql -m impl-openapi-ktor -m impl-scheduling-ktor -m impl-security-ktor -m impl-studio-ktor -m impl-web-ktor -m iot -m platform-core -m system-agent -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user -m translation --format=teamcity")
+            param("script.content", "./kotlin --shared-cache-dir .teamcity-kotlin-cache test -m iot-app -m biz-project -m full-stack-report -m impl-application-ktor -m impl-banner-ktor -m impl-business-controller-ktor -m impl-cache-ktor -m impl-captcha-ktor -m impl-database-ktor -m impl-iot-modbus -m impl-iot-s7 -m impl-iot-sixin -m impl-iot-xunrao -m impl-logging-ktor -m impl-object-storage-postgresql -m impl-openapi-ktor -m impl-scheduling-ktor -m impl-security-ktor -m impl-studio-ktor -m impl-web-ktor -m iot -m platform-core -m system-agent -m system-area -m system-file -m system-foundation -m system-logger -m system-mail -m system-message -m system-oauth2 -m system-sms -m system-tenant -m system-user -m translation --format=teamcity")
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
@@ -289,7 +289,7 @@ object ApplicationProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                ./kotlin package -m iot-app -f executable-jar
+                ./kotlin --shared-cache-dir .teamcity-kotlin-cache package -m iot-app -f executable-jar
                 revision="${'$'}(git rev-parse HEAD)"
                 case "${'$'}revision" in
                     "" | *[!A-Za-z0-9._-]*)
