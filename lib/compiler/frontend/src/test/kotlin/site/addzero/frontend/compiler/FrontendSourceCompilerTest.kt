@@ -233,7 +233,8 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("deleteTreeNode(data.rawId)"))
         assertTrue(page.contains("moveTreeNode(data.rawId, -1)"))
         assertTrue(page.contains("dropType: offset < 0 ? 'before' : 'after'"))
-        assertTrue(page.contains("onMounted(() => loadTree(true))"))
+        assertTrue(page.contains("onMounted(() => loadTree())"))
+        assertFalse(page.contains("onMounted(() => loadTree(true))"))
     }
 
     @Test

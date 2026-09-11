@@ -283,7 +283,7 @@ internal fun renderPage(
     }.orEmpty()
     val resetState = treeTable?.renderResetState()?.let { "$it\n" }.orEmpty()
     val resetRestore = treeTable?.renderResetRestore()?.let { "$it\n" }.orEmpty()
-    val mountedState = if (treeTable == null) "onMounted(getList)" else "onMounted(() => loadTree(true))"
+    val mountedState = if (treeTable == null) "onMounted(getList)" else "onMounted(() => loadTree())"
     val styles = treeTable?.renderStyles()?.let { "\n$it" }.orEmpty()
     val messageState = if (
         "DELETE" in operations || "DELETE_LIST" in operations ||
