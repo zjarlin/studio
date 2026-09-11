@@ -26,7 +26,10 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
         "export $variable=\"${ktsDollar}gateway/$applicationId\""
     }.orEmpty()
     val description = environment.description.kotlinStringEscaped()
-    val escapedTestCommand = listOfNotNull(backendDirectoryCommand.takeIf(String::isNotBlank), testCommand)
+    val escapedTestCommand = listOfNotNull(
+        backendDirectoryCommand.takeIf(String::isNotBlank),
+        testCommand.withTeamCityKotlinCache(),
+    )
         .joinToString("\n")
         .kotlinStringEscaped()
     val triggerSource = if (environment.vcsTriggerEnabled) {
@@ -85,7 +88,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                 step {
                     name = "校验应用依赖闭包"
                     type = "simpleRunner"
-                    param("script.content", "${listOfNotNull(backendDirectoryCommand.takeIf(String::isNotBlank), "./kotlin build -m $applicationId").joinToString("\n").kotlinStringEscaped()}")
+                    param("script.content", "${listOfNotNull(backendDirectoryCommand.takeIf(String::isNotBlank), "$TEAMCITY_KOTLIN_COMMAND build -m $applicationId").joinToString("\n").kotlinStringEscaped()}")
                     param("teamcity.step.mode", "default")
                     param("use.custom.script", "true")
                 }
@@ -102,7 +105,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     param("script.content", $scriptDelimiter
                         set -eu
                         ${backendDirectoryCommand.ifBlank { "# 使用仓库根目录" }}
-                        ./kotlin package -m $applicationId -f executable-jar
+                        $TEAMCITY_KOTLIN_COMMAND package -m $applicationId -f executable-jar
                         revision="${ktsDollar}(git rev-parse HEAD)"
                         case "${ktsDollar}revision" in
                             "" | *[!A-Za-z0-9._-]*)
@@ -258,3 +261,8 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
         })
     """.trimIndent().lineSequence().joinToString("\n", transform = String::trimEnd)
 }
+
+private const val TEAMCITY_KOTLIN_COMMAND = "./kotlin --shared-cache-dir .teamcity-kotlin-cache"
+
+private fun String.withTeamCityKotlinCache(): String =
+    replaceFirst("./kotlin ", "$TEAMCITY_KOTLIN_COMMAND ")

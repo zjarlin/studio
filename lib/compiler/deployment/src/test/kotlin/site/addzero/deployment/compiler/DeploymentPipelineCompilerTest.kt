@@ -51,9 +51,9 @@ class DeploymentPipelineCompilerTest {
         assertEquals(1, settings.lineSequence().count { line -> line.contains("type = \"vcsTrigger\"") })
         assertEquals(1, settings.lineSequence().count { line -> line.contains("APPLICATION_PROFILE\", \"dev") })
         assertEquals(1, settings.lineSequence().count { line -> line.contains("APPLICATION_PROFILE\", \"prod") })
-        assertTrue(settings.contains("./kotlin build -m example-app"))
-        assertTrue(settings.contains("./kotlin test -m example-app --format=teamcity"))
-        assertTrue(settings.contains("./kotlin package -m example-app -f executable-jar"))
+        assertTrue(settings.contains("./kotlin --shared-cache-dir .teamcity-kotlin-cache build -m example-app"))
+        assertTrue(settings.contains("./kotlin --shared-cache-dir .teamcity-kotlin-cache test -m example-app --format=teamcity"))
+        assertTrue(settings.contains("./kotlin --shared-cache-dir .teamcity-kotlin-cache package -m example-app -f executable-jar"))
         assertTrue(settings.contains("name = \"验证候选运行时与空库 Schema\""))
         assertTrue(settings.contains("APPLICATION_CANDIDATE_CHECK_COMMAND"))
         assertFalse(settings.contains("APPLICATION_SCHEMA_CHECK_COMMAND"))
@@ -170,8 +170,8 @@ class DeploymentPipelineCompilerTest {
         assertTrue(settings.contains("name = \"构建前端\""))
         assertTrue(settings.contains("cd -- 'web'\\npnpm build"))
         assertTrue(settings.contains("artifactRules = \"web/build/**/* => frontend\""))
-        assertTrue(settings.contains("param(\"script.content\", \"cd -- 'server'\\n./kotlin build -m example-app\")"))
-        assertTrue(settings.contains("cd -- 'server'\\n./kotlin test -m example-app --format=teamcity"))
+        assertTrue(settings.contains("param(\"script.content\", \"cd -- 'server'\\n./kotlin --shared-cache-dir .teamcity-kotlin-cache build -m example-app\")"))
+        assertTrue(settings.contains("cd -- 'server'\\n./kotlin --shared-cache-dir .teamcity-kotlin-cache test -m example-app --format=teamcity"))
     }
 
     @Test
