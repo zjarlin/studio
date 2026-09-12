@@ -51,6 +51,12 @@ class DeploymentPipelineCompilerTest {
         assertEquals(1, settings.lineSequence().count { line -> line.contains("type = \"vcsTrigger\"") })
         assertEquals(1, settings.lineSequence().count { line -> line.contains("APPLICATION_PROFILE\", \"dev") })
         assertEquals(1, settings.lineSequence().count { line -> line.contains("APPLICATION_PROFILE\", \"prod") })
+        assertEquals(
+            2,
+            settings.lineSequence().count { line ->
+                line.contains("KOTLIN_CLI_BOOTSTRAP_CACHE_DIR\", \"%teamcity.build.checkoutDir%/.teamcity-kotlin-bootstrap")
+            },
+        )
         assertTrue(settings.contains("./kotlin --shared-cache-dir .teamcity-kotlin-cache build -m example-app"))
         assertTrue(settings.contains("./kotlin --shared-cache-dir .teamcity-kotlin-cache test -m example-app --format=teamcity"))
         assertTrue(settings.contains("./kotlin --shared-cache-dir .teamcity-kotlin-cache package -m example-app -f executable-jar"))

@@ -207,7 +207,10 @@ object DeploymentPipelineCompiler {
         val normalized = path.trim()
         if (normalized.isEmpty() || normalized == ".") return
         val candidate = runCatching { java.nio.file.Path.of(normalized).normalize() }.getOrNull()
-        if (candidate == null || candidate.isAbsolute || candidate.startsWith("..")) {
+        if (
+            candidate == null || candidate.isAbsolute || candidate.startsWith("..") ||
+            normalized.startsWith('/') || normalized.startsWith('\\') || WINDOWS_ABSOLUTE_PATH.matches(normalized)
+        ) {
             errors += "${label}必须是仓库内相对目录: $path"
         }
     }
@@ -219,6 +222,7 @@ object DeploymentPipelineCompiler {
     private val APPLICATION_ID_PATTERN = Regex("[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?")
     private val OBJECT_SUFFIX_PATTERN = Regex("[A-Z][A-Za-z0-9]*")
     private val PROFILE_NAME_PATTERN = Regex("[a-z][a-z0-9-]*")
+    private val WINDOWS_ABSOLUTE_PATH = Regex("[A-Za-z]:[/\\\\].*")
     private val ENVIRONMENT_NAME_PATTERN = Regex("[A-Z][A-Z0-9_]*")
     private val API_PREFIX_PATTERN = Regex("^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$")
 }
