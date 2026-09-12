@@ -1,6 +1,6 @@
 {
   "name": "code-studio",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Application-owned metadata studio scaffolding for Kotlin Toolchain workspaces",
   "type": "module",
   "bin": {
@@ -8,9 +8,8 @@
   },
   "files": [
     "LICENSE",
-    "bin",
-    "src",
-    "templates",
+    "bin/code-studio.js",
+    "bootstrap",
     "README.md"
   ],
   "scripts": {
@@ -22,7 +21,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zjarlin/code-studio.git",
+    "url": "git+http://192.168.31.250:8000/zjarlin/code-studio.git",
     "directory": "packages/cli"
   },
   "publishConfig": {

@@ -1,6 +1,6 @@
 # Code Studio
 
-Code Studio is an application-owned metadata compiler and embedded development studio for Amper projects. It provides generated CRUD, convention files, routes, OpenAPI metadata, and an embedded Vue UI without introducing a central Studio process or database.
+Code Studio is an application-owned metadata compiler and embedded development studio for Amper projects. It provides generated CRUD, convention files, routes, OpenAPI metadata, and an embedded React UI without introducing a central Studio process or database.
 
 Requires Node.js 22+, JDK 21, and PostgreSQL.
 
@@ -27,7 +27,7 @@ npx --yes code-studio@latest add app "$APP_NAME"
 Open [http://127.0.0.1:8080/studio/](http://127.0.0.1:8080/studio/).
 Open [API documentation](http://127.0.0.1:8080/studio/?mode=api-docs), select `Hello World`, and run `GET /hello`.
 
-Creating an application also creates its companion `lib/<name>-lib` module. In `source` mode, initialization creates the complete reusable platform, starter, system, and object-storage set under `lib/infra/*`; later applications reuse those modules. In `published` mode, the same set is aligned by `site.addzero:platform-bom`. The initial default is `source`, and existing workspaces are never switched automatically.
+Creating an application also creates its companion `lib/<name>-lib` module. In `source` mode, reusable libraries stay in the cloned `studio/lib` tree; the application selects capabilities through its dependencies and metadata. In `published` mode, artifacts are aligned by `site.addzero:platform-bom`. The initial default is `source`, and existing workspaces are never switched automatically.
 
 ## Metadata Resources
 
@@ -53,7 +53,7 @@ There is no separate dev/prod profile yet. Generated applications currently run 
 | `code-studio refresh <module>` | Refresh the canonical metadata snapshot. |
 | `code-studio sync <module>` | Materialize editable generated sources. |
 | `code-studio doctor` | Validate workspace wiring and contributor resolution. |
-| `code-studio upgrade` | Align Studio with the installed CLI version. |
+| `code-studio upgrade` | Fast-forward Studio to the remote default branch and run its updated initializer. |
 
 `--platform-version yyyy.MM.dd` overrides the pinned compatibility version only in `published` mode.
 

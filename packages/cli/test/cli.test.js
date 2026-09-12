@@ -10,6 +10,7 @@ import { PLATFORM_ARTIFACTS } from "../src/infrastructure.js";
 import { readContributors } from "../src/workspace.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const PACKAGE_VERSION = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, "package.json"), "utf8")).version;
 const REPOSITORY_ROOT = path.resolve(PACKAGE_ROOT, "../..");
 const CLI = path.join(PACKAGE_ROOT, "bin", "code-studio.js");
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -191,7 +192,8 @@ test("npm tarball preserves the executable and root Apache license", () => {
   assertSuccess(result);
   const [manifest] = JSON.parse(result.stdout);
   assert.equal(manifest.files.some((file) => file.path === "LICENSE"), true);
-  assert.equal(manifest.files.some((file) => file.path === "templates/controller.kt.tpl"), true);
+  assert.equal(manifest.files.some((file) => file.path === "bootstrap/launcher.js"), true);
+  assert.equal(manifest.files.some((file) => file.path.startsWith("templates/") || file.path.startsWith("src/") || file.path === "bin/runtime.js"), false);
   const executable = manifest.files.find((file) => file.path === "bin/code-studio.js");
   assert.notEqual(executable, undefined);
   assert.notEqual(executable.mode & 0o111, 0);
@@ -292,6 +294,7 @@ test("init preserves existing YAML and is idempotent", () => {
     "./studio/build-tools/source-generation",
     "./studio/build-tools/studio-ui",
     "./studio/build-tools/dto-analysis",
+    "./studio/build-tools/report-ui",
   ]);
   assert.deepEqual(
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),
@@ -317,7 +320,7 @@ test("init preserves existing YAML and is idempotent", () => {
     { cwd: workspace, env: GIT_ENV, encoding: "utf8" },
   );
   assertSuccess(lazyBootstrap);
-  assert.equal(lazyBootstrap.stdout.trim().split(/\r?\n/).at(-1), "0.1.3");
+  assert.equal(lazyBootstrap.stdout.trim().split(/\r?\n/).at(-1), PACKAGE_VERSION);
   assert.equal(existsSync(path.join(studioCliModules, "yaml", "package.json")), true);
 
   assertSuccess(run(workspace, "add", "library", "identity/users"));
@@ -327,6 +330,30 @@ test("init preserves existing YAML and is idempotent", () => {
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),
     { formatVersion: 1, contributors: { "identity.users": "lib/identity/users" } },
   );
+});
+
+test("upgrade reloads the updated initializer from a detached checkout", () => {
+  const workspace = temporaryDirectory("upgrade");
+  const repository = createStudioRepository();
+  assertSuccess(run(workspace, "init", "--yes", "--repo", repository));
+  const studio = path.join(workspace, "studio");
+  git(studio, "checkout", "--detach");
+  const workspaceSource = path.join(repository, "packages", "cli", "src", "workspace.js");
+  writeFileSync(workspaceSource, readFileSync(workspaceSource, "utf8")
+    .replace('"./studio/apps/client-contract"]', '"./studio/apps/client-contract", "./studio/new-modules/*"]'));
+  git(repository, "add", ".");
+  git(repository, "commit", "-m", "new repository integration");
+  const currentHead = git(studio, "rev-parse", "HEAD");
+  assertSuccess(run(workspace, "upgrade", "--repo", repository, "--dry-run"));
+  assert.equal(git(studio, "rev-parse", "HEAD"), currentHead);
+  assertSuccess(run(workspace, "upgrade", "--repo", repository));
+  assert.equal(git(studio, "rev-parse", "HEAD"), git(repository, "rev-parse", "HEAD"));
+  assert.equal(parse(readFileSync(path.join(workspace, "project.yaml"), "utf8"))
+    .modules.includes("./studio/new-modules/*"), true);
+  writeFileSync(path.join(studio, "README.md"), "local change\n");
+  const rejected = run(workspace, "upgrade", "--repo", repository);
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr, /local changes/);
 });
 
 test("init persists the shared application database", () => {
@@ -390,15 +417,7 @@ test("add app dry-run includes both modules without writing files", () => {
 
   assertSuccess(result);
   assert.match(result.stdout, /would write .*apps.*orders.*module\.yaml/);
-  assert.match(result.stdout, /would write .*lib.*infra.*cache.*module\.yaml/);
-  assert.match(result.stdout, /would write .*lib.*infra.*system-file.*module\.yaml/);
-  assert.match(result.stdout, /would write .*lib.*infra.*system-foundation.*module\.yaml/);
-  assert.match(result.stdout, /would write .*lib.*infra.*system-user.*module\.yaml/);
-  assert.match(result.stdout, /would write .*lib.*infra.*crud.*module\.yaml/);
-  assert.match(result.stdout, /would write .*lib.*infra.*starter-business-controller.*module\.yaml/);
-  assert.match(result.stdout, /would write .*lib.*infra.*starter-openapi.*module\.yaml/);
-  assert.match(result.stdout, /would write .*lib.*infra.*starter-scheduled-jobs.*module\.yaml/);
-  assert.match(result.stdout, /would write .*lib.*infra.*object-storage-minio.*module\.yaml/);
+  assert.doesNotMatch(result.stdout, /would write .*lib.*infra/);
   assert.match(result.stdout, /would write .*lib.*orders-lib.*module\.yaml/);
   assert.match(result.stdout, /would write .*contributors\.json/);
   assert.equal(existsSync(path.join(workspace, "apps", "orders")), false);
@@ -423,10 +442,7 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.match(companionLibraryModule, /product: jvm\/lib/);
   assert.match(libraryModule, /product: jvm\/lib/);
   assert.match(appModule, /\/\/studio\/build-config\/code-studio\.module-template\.yaml/);
-  assert.match(appModule, /\/\/lib\/infra\/cache/);
-  assert.match(appModule, /\/\/lib\/infra\/system-file/);
-  assert.match(appModule, /\/\/lib\/infra\/system-foundation/);
-  assert.match(appModule, /\/\/lib\/infra\/system-user/);
+  assert.doesNotMatch(appModule, /\/\/lib\/infra\//);
   assert.match(appModule, /\/\/lib\/orders-lib/);
   assert.match(appModule, /\/\/studio\/lib\/studio\/impl-development-host/);
   assert.match(appModule, /mainClass: application\.orders\.ApplicationKt/);
@@ -441,31 +457,11 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.equal(existsSync(path.join(workspace, ".run", "Code Studio - Create Application.run.xml")), false);
 
   const applicationContributor = JSON.parse(readFileSync(path.join(workspace, "apps", "orders", "src", "main", "resources", "META-INF", "code-studio", "contributor.json"), "utf8"));
-  assert.deepEqual(applicationContributor.requires, ["orders-lib", ...EXPECTED_CONTRIBUTOR_IDS]);
+  assert.deepEqual(applicationContributor.requires, ["orders-lib"]);
   const applicationSnapshot = JSON.parse(readFileSync(path.join(workspace, "apps", "orders", "src", "main", "lowcode-metadata", "metadata.json"), "utf8"));
-  assert.deepEqual(applicationSnapshot.contributorIds, ["orders", "orders-lib", ...EXPECTED_CONTRIBUTOR_IDS]);
+  assert.deepEqual(applicationSnapshot.contributorIds, ["orders", "orders-lib"]);
 
-  for (const infrastructure of EXPECTED_PLATFORM_ARTIFACTS) {
-    const module = readFileSync(path.join(workspace, "lib", "infra", infrastructure, "module.yaml"), "utf8");
-    assert.match(module, /product: jvm\/lib/);
-  }
-  const cacheModule = readFileSync(path.join(workspace, "lib", "infra", "cache", "module.yaml"), "utf8");
-  assert.match(cacheModule, /\/\/studio\/build-config\/common-jvm\.module-template\.yaml/);
-  assert.doesNotMatch(cacheModule, /code-studio\.module-template\.yaml/);
-  const fileModule = readFileSync(path.join(workspace, "lib", "infra", "system-file", "module.yaml"), "utf8");
-  assert.match(fileModule, /\/\/lib\/infra\/cache/);
-  assert.equal(
-    existsSync(path.join(workspace, "lib", "infra", "cache", "src", "main", "resources", "META-INF", "code-studio", "contributor.json")),
-    false,
-  );
-  const userModule = readFileSync(path.join(workspace, "lib", "infra", "system-user", "module.yaml"), "utf8");
-  assert.match(userModule, /\/\/lib\/infra\/system-foundation/);
-  const crudModule = readFileSync(path.join(workspace, "lib", "infra", "crud", "module.yaml"), "utf8");
-  assert.match(crudModule, /\/\/lib\/infra\/core/);
-  assert.match(crudModule, /\/\/lib\/infra\/persistence/);
-  assert.match(crudModule, /\/\/lib\/infra\/web/);
-  const scheduledJobsModule = readFileSync(path.join(workspace, "lib", "infra", "starter-scheduled-jobs", "module.yaml"), "utf8");
-  assert.match(scheduledJobsModule, /\/\/lib\/infra\/starter-database/);
+  assert.equal(existsSync(path.join(workspace, "lib", "infra")), false);
 
   const contributor = JSON.parse(readFileSync(path.join(workspace, "lib", "identity", "users", "src", "main", "resources", "META-INF", "code-studio", "contributor.json"), "utf8"));
   assert.deepEqual(contributor, {
@@ -501,11 +497,14 @@ test("add app creates a companion library and autonomous contributors", () => {
     "./lib/*/*",
     "./studio/build-tools/*",
     "./studio/lib/*/*",
+    "./studio/lib/full-stack-*",
+    "./studio/apps/client-contract",
   ]);
   assert.deepEqual(project.plugins, [
     "./studio/build-tools/source-generation",
     "./studio/build-tools/studio-ui",
     "./studio/build-tools/dto-analysis",
+    "./studio/build-tools/report-ui",
   ]);
   assert.deepEqual(
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),
@@ -515,7 +514,6 @@ test("add app creates a companion library and autonomous contributors", () => {
         "identity.users": "lib/identity/users",
         orders: "apps/orders",
         "orders-lib": "lib/orders-lib",
-        ...Object.fromEntries(EXPECTED_CONTRIBUTOR_IDS.map((id) => [id, `lib/infra/${id}`])),
       },
     },
   );
@@ -548,17 +546,17 @@ test("add validates contributor and Kotlin Toolchain module identity before writ
   assert.equal(existsSync(path.join(workspace, "apps", "payments")), false);
 });
 
-test("additional applications reuse initialized infrastructure libraries", () => {
+test("additional applications use repository infrastructure without copying it", () => {
   const workspace = temporaryDirectory("shared-infrastructure");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
   assertSuccess(run(workspace, "add", "app", "orders"));
   assertSuccess(run(workspace, "add", "app", "billing"));
 
   const billingModule = readFileSync(path.join(workspace, "apps", "billing", "module.yaml"), "utf8");
-  assert.match(billingModule, /\/\/lib\/infra\/system-user/);
+  assert.match(billingModule, /\/\/studio\/lib\/studio\/impl-development-host/);
   assert.match(billingModule, /\/\/lib\/billing-lib/);
   const contributors = JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8"));
-  assert.equal(contributors.contributors["system-user"], "lib/infra/system-user");
+  assert.equal(existsSync(path.join(workspace, "lib", "infra")), false);
   assert.equal(contributors.contributors.billing, "apps/billing");
   assert.equal(contributors.contributors["billing-lib"], "lib/billing-lib");
 });

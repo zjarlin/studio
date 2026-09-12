@@ -1,9 +1,9 @@
 product: jvm/lib
 
 apply:
-  - //build-config/common-jvm.module-template.yaml
-  - //build-config/koin.module-template.yaml
-  - //build-config/ktor-routes.module-template.yaml
+  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
   - //studio/lib/core/impl-application-ktor: exported

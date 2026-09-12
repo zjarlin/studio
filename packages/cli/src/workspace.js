@@ -6,14 +6,14 @@ import {
   publishedContributorCoordinates,
   publishedContributorIds,
   publishedDependencies,
-  sourceInfrastructureLibraries,
 } from "./infrastructure.js";
 
-export const STUDIO_MODULES = ["./studio/build-tools/*", "./studio/lib/*/*"];
+export const STUDIO_MODULES = ["./studio/build-tools/*", "./studio/lib/*/*", "./studio/lib/full-stack-*", "./studio/apps/client-contract"];
 export const STUDIO_PLUGINS = [
   "./studio/build-tools/source-generation",
   "./studio/build-tools/studio-ui",
   "./studio/build-tools/dto-analysis",
+  "./studio/build-tools/report-ui",
 ];
 const NEW_WORKSPACE_MODULES = ["./apps/*", "./lib/*", "./lib/*/*", ...STUDIO_MODULES];
 const CONTRIBUTOR_FILE = path.join("src", "main", "resources", "META-INF", "code-studio", "contributor.json");
@@ -340,28 +340,11 @@ export function moduleScaffolds(root, kind, segments, infrastructure = { mode: "
     });
     return [application, applicationLibrary];
   }
-  const infrastructureLibraries = sourceInfrastructureLibraries().map(({
-    name,
-    description,
-    dependencies,
-    id,
-    requires,
-    contributesMetadata,
-  }) =>
-    scaffoldFiles(root, "library", ["infra", name], {
-      id,
-      description,
-      dependencies: dependencies.map((dependency) => `//lib/infra/${dependency}`),
-      requires,
-      shared: true,
-      contributesMetadata,
-    }));
-  const libraries = [applicationLibrary, ...infrastructureLibraries];
   const application = scaffoldFiles(root, kind, segments, {
-    dependencies: libraries.map((library) => `//${library.relativeDirectory}`),
-    requires: libraries.filter((library) => library.contributesMetadata).map((library) => library.id),
+    dependencies: [`//${applicationLibrary.relativeDirectory}`],
+    requires: [applicationLibrary.id],
   });
-  return [application, ...libraries];
+  return [application, applicationLibrary];
 }
 
 export function assertScaffoldAvailable(scaffold) {

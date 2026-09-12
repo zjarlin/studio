@@ -3,11 +3,10 @@ product: jvm/lib
 description: "Agent protocols, execution, persistence, generated resources, and HTTP installation"
 
 apply:
-  - //build-config/jimmer.module-template.yaml
+  - ../../../build-config/persistence.module-template.yaml
   - //studio/build-config/code-studio.module-template.yaml
-  - //build-config/koin.module-template.yaml
-  - //build-config/ktor-routes.module-template.yaml
-
+  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
   - //studio/lib/core/platform-core

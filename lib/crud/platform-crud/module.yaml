@@ -1,7 +1,7 @@
 product: jvm/lib
 
 apply:
-  - //build-config/jimmer.module-template.yaml
+  - ../../../build-config/persistence.module-template.yaml
 
 dependencies:
   - //studio/lib/core/platform-core: exported

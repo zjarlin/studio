@@ -589,35 +589,20 @@ function parseTargetProfile(file) {
   }
 }
 
-async function upgrade(values, context, version) {
+async function upgrade(values, context) {
   const root = findWorkspace(context.cwd);
-  const resolvedInfrastructure = resolveInfrastructureConfig(root, values.infra, values["platform-version"]);
-  const infrastructure = resolvedInfrastructure.config;
   const repository = studioRepository(values, context.env);
   ensureStudioCheckout(root, repository, values["dry-run"], context.output);
-  if (!values["dry-run"]) {
-    runCommand("git", ["pull", "--ff-only"], { cwd: path.join(root, "studio") });
+  if (values["dry-run"]) {
+    context.output("would fast-forward Studio to the remote default branch and run its initializer");
+    return;
   }
-  const catalogFile = path.join(root, "libs.versions.toml");
-  const catalogExists = existsSync(catalogFile);
-  const catalogSource = catalogExists ? await readFile(catalogFile, "utf8") : "";
-  const studioCatalogFile = path.join(root, "studio", "libs.versions.toml");
-  const studioCatalogSource = existsSync(studioCatalogFile) ? await readFile(studioCatalogFile, "utf8") : "";
-  let catalog = catalogExists
-    ? mergeVersionCatalogDefaults(catalogSource, studioCatalogSource)
-    : studioCatalogSource;
-  if (infrastructure.mode === "published") {
-    catalog = renderPublishedCatalog(catalog, infrastructure.platformVersion);
-  }
-  if (resolvedInfrastructure.initialized) {
-    await writeIfChanged(
-      path.join(root, INFRASTRUCTURE_FILE),
-      renderInfrastructureConfig(infrastructure.mode, infrastructure.platformVersion),
-      values["dry-run"],
-      context.output,
-    );
-  }
-  await writeIfChanged(catalogFile, catalog, values["dry-run"], context.output);
+  runCommand("git", ["pull", "--ff-only", "origin", "HEAD"], { cwd: path.join(root, "studio") });
+  // Reload after pulling so initialization uses the updated repository implementation.
+  runCommand(process.execPath, [
+    path.join(root, "studio", "packages", "cli", "bin", "code-studio.js"),
+    "init", root, "--yes", "--studio-repo", repository,
+  ], { cwd: root, env: context.env });
   context.output("studio checkout updated");
 }
 
@@ -661,7 +646,7 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   } else if (command === "doctor") {
     doctor(context, version);
   } else if (command === "upgrade") {
-    await upgrade(values, context, version);
+    await upgrade(values, context);
   } else {
     throw new Error(`unknown command ${command}\n${usage()}`);
   }

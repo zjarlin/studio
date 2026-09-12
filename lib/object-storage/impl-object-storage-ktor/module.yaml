@@ -1,7 +1,7 @@
 product: jvm/lib
 
 apply:
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
   - //studio/lib/core/impl-application-ktor: exported
