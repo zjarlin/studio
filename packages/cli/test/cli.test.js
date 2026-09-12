@@ -78,6 +78,15 @@ const EXPECTED_CONTRIBUTOR_IDS = [
   "system-user",
 ];
 
+test("Kotlin wrapper retries downloads with legacy curl", () => {
+  const wrapper = readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8");
+
+  assert.match(wrapper, /while ! curl /);
+  assert.match(wrapper, /--continue-at -/);
+  assert.match(wrapper, /curl_attempt.*-ge 20/);
+  assert.doesNotMatch(wrapper, /--retry-all-errors/);
+});
+
 function temporaryDirectory(name) {
   return mkdtempSync(path.join(tmpdir(), `code-studio-${name}-`));
 }
