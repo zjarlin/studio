@@ -1,6 +1,6 @@
 {
   "name": "code-studio",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Application-owned metadata studio scaffolding for Kotlin Toolchain workspaces",
   "type": "module",
   "bin": {

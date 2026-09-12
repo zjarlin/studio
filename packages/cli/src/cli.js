@@ -41,7 +41,6 @@ import {
 } from "./workspace.js";
 import { runCommand } from "./command.js";
 
-const DEFAULT_REPOSITORY = "http://192.168.31.250:8000/zjarlin/code-studio.git";
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CREATE_APPLICATION_RUN_FILE = path.join(".run", "Code Studio - Create Application.run.xml");
 const SOURCE_TEMPLATE_FILES = [
@@ -114,15 +113,24 @@ function ensureGitRepository(root, dryRun, output) {
   }
 }
 
-function studioRepository(values, environment) {
+function studioRepository(values, environment, root) {
   if (values["studio-repo"] && values.repo && values["studio-repo"] !== values.repo) {
     throw new Error("--studio-repo and --repo must identify the same repository");
   }
-  return values["studio-repo"]
+  const requested = values["studio-repo"]
     ?? values.repo
     ?? environment.CODE_STUDIO_STUDIO_REPOSITORY_URL
-    ?? environment.CODE_STUDIO_REPOSITORY_URL
-    ?? DEFAULT_REPOSITORY;
+    ?? environment.CODE_STUDIO_REPOSITORY_URL;
+  if (requested) return requested;
+  const studio = path.join(root, "studio");
+  if (!existsSync(studio)) {
+    throw new Error("Studio repository is required; pass --studio-repo <url> or set CODE_STUDIO_STUDIO_REPOSITORY_URL");
+  }
+  const checkoutRoot = gitRepositoryRoot(studio);
+  if (!checkoutRoot || canonicalPath(checkoutRoot) !== canonicalPath(studio)) {
+    throw new Error(`${studio} is not a Git checkout`);
+  }
+  return runCommand("git", ["remote", "get-url", "origin"], { cwd: studio, capture: true });
 }
 
 function ensureStudioCheckout(root, repository, dryRun, output) {
@@ -163,6 +171,11 @@ async function initialize(positionals, values, context, version) {
   if (!projectExists && isDirectoryNonEmpty(root) && !values.yes) {
     throw new Error("target is not empty; pass --yes to initialize it");
   }
+  const skipStudio = values["skip-studio"]
+    || values["skip-submodule"]
+    || context.env.CODE_STUDIO_SKIP_STUDIO === "1"
+    || context.env.CODE_STUDIO_SKIP_SUBMODULE === "1";
+  const repository = skipStudio ? undefined : studioRepository(values, context.env, root);
   if (!values["dry-run"]) {
     await mkdir(root, { recursive: true });
   }
@@ -191,12 +204,6 @@ async function initialize(positionals, values, context, version) {
   const sourceTemplateDirectory = path.join(root, ".code-studio", "templates");
   const contributorIndexFile = path.join(root, ".code-studio", "contributors.json");
   const infrastructureFile = path.join(root, INFRASTRUCTURE_FILE);
-  const repository = studioRepository(values, context.env);
-  const skipStudio = values["skip-studio"]
-    || values["skip-submodule"]
-    || context.env.CODE_STUDIO_SKIP_STUDIO === "1"
-    || context.env.CODE_STUDIO_SKIP_SUBMODULE === "1";
-
   if (!skipStudio) {
     ensureGitRepository(root, values["dry-run"], context.output);
     ensureStudioCheckout(root, repository, values["dry-run"], context.output);
@@ -591,7 +598,7 @@ function parseTargetProfile(file) {
 
 async function upgrade(values, context) {
   const root = findWorkspace(context.cwd);
-  const repository = studioRepository(values, context.env);
+  const repository = studioRepository(values, context.env, root);
   ensureStudioCheckout(root, repository, values["dry-run"], context.output);
   if (values["dry-run"]) {
     context.output("would fast-forward Studio to the remote default branch and run its initializer");

@@ -6,10 +6,11 @@ Requires Node.js 22+, JDK 21, and PostgreSQL.
 
 ## Create And Run
 
-Set `APP_NAME` and the connection settings below. Create a PostgreSQL database with the same name as `APP_NAME` before running the application; the workspace directory and application module also use that name.
+Set `APP_NAME`, `STUDIO_GIT_URL`, and the connection settings below. Create a PostgreSQL database with the same name as `APP_NAME` before running the application; the workspace directory and application module also use that name.
 
 ```shell
 APP_NAME="demo"
+STUDIO_GIT_URL="http://192.168.31.250:8000/zjarlin/code-studio.git"
 export CODE_STUDIO_PORT="8080"
 export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/$APP_NAME"
 export DB_USERNAME="postgres"
@@ -20,10 +21,12 @@ WORKSPACE_DIR="$HOME/Desktop/$APP_NAME"
 
 mkdir -p "$WORKSPACE_DIR"
 cd "$WORKSPACE_DIR"
-npx --yes code-studio@latest init . --yes
+npx --yes code-studio@latest init . --yes --studio-repo "$STUDIO_GIT_URL"
 npx --yes code-studio@latest add app "$APP_NAME"
 ./kotlin run -m "$APP_NAME"
 ```
+
+`STUDIO_GIT_URL` is your Studio repository's clone URL. Replace the example with a GitLab, GitHub, or other Git remote, using HTTPS or SSH as needed. The CLI uses Git and your existing Git credentials; it has no default hosting address. New checkouts require `--studio-repo` or `CODE_STUDIO_STUDIO_REPOSITORY_URL`. Later commands use the existing `studio` checkout and its `origin`; npm package repository metadata does not select the clone source.
 
 Open [http://127.0.0.1:8080/studio/](http://127.0.0.1:8080/studio/).
 Open [API documentation](http://127.0.0.1:8080/studio/?mode=api-docs), select `Hello World`, and run `GET /hello`.
@@ -47,7 +50,7 @@ There is no separate dev/prod profile yet. Generated applications currently run 
 
 | Command | Purpose |
 | --- | --- |
-| `code-studio init [directory] [--infra source\|published]` | Initialize or update the workspace integration. |
+| `code-studio init [directory] --studio-repo <url> [--infra source\|published]` | Initialize or update the workspace integration. |
 | `code-studio add app <name>` | Create an application using the persisted infrastructure mode. |
 | `code-studio add library <name>` | Create a library without a main class. |
 | `code-studio dev <module>` | Run the shared development host. |
@@ -59,6 +62,8 @@ There is no separate dev/prod profile yet. Generated applications currently run 
 `--platform-version yyyy.MM.dd` overrides the pinned compatibility version only in `published` mode.
 
 ## Upgrade And Run
+
+Upgrades follow `studio`'s existing `origin`, so the repository URL does not need to be repeated. To move an existing checkout to another host, update its remote with `git -C studio remote set-url origin "$STUDIO_GIT_URL"` first. If `studio` is a Git submodule, also update its URL in `.gitmodules`. Moving the repository does not require publishing the CLI again.
 
 ```shell
 APP_NAME="demo"

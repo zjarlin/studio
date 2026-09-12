@@ -22,6 +22,8 @@ const GIT_ENV = {
   GIT_COMMITTER_EMAIL: "code-studio@example.invalid",
   GIT_ALLOW_PROTOCOL: "file",
 };
+delete GIT_ENV.CODE_STUDIO_STUDIO_REPOSITORY_URL;
+delete GIT_ENV.CODE_STUDIO_REPOSITORY_URL;
 const EXPECTED_PLATFORM_ARTIFACTS = [
   "cache",
   "core",
@@ -343,26 +345,39 @@ test("init preserves existing YAML and is idempotent", () => {
   );
 });
 
-test("upgrade reloads the updated initializer from a detached checkout", () => {
+test("repository initialization requires a URL before creating files", () => {
+  const parent = temporaryDirectory("missing-repository");
+  const workspace = path.join(parent, "workspace");
+  const result = run(parent, "init", workspace, "--yes");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /repository is required.*--studio-repo/);
+  assert.equal(existsSync(workspace), false);
+});
+
+test("upgrade follows the current origin and reloads the initializer from a detached checkout", () => {
   const workspace = temporaryDirectory("upgrade");
   const repository = createStudioRepository();
   assertSuccess(run(workspace, "init", "--yes", "--repo", repository));
   const studio = path.join(workspace, "studio");
+  assertSuccess(run(workspace, "init", "--yes"));
   git(studio, "checkout", "--detach");
-  const workspaceSource = path.join(repository, "packages", "cli", "src", "workspace.js");
+  const movedRepository = temporaryDirectory("moved-upstream");
+  git(workspace, "clone", repository, movedRepository);
+  git(studio, "remote", "set-url", "origin", movedRepository);
+  const workspaceSource = path.join(movedRepository, "packages", "cli", "src", "workspace.js");
   writeFileSync(workspaceSource, readFileSync(workspaceSource, "utf8")
     .replace('"./studio/apps/client-contract"]', '"./studio/apps/client-contract", "./studio/new-modules/*"]'));
-  git(repository, "add", ".");
-  git(repository, "commit", "-m", "new repository integration");
+  git(movedRepository, "add", ".");
+  git(movedRepository, "commit", "-m", "new repository integration");
   const currentHead = git(studio, "rev-parse", "HEAD");
-  assertSuccess(run(workspace, "upgrade", "--repo", repository, "--dry-run"));
+  assertSuccess(run(workspace, "upgrade", "--dry-run"));
   assert.equal(git(studio, "rev-parse", "HEAD"), currentHead);
-  assertSuccess(run(workspace, "upgrade", "--repo", repository));
-  assert.equal(git(studio, "rev-parse", "HEAD"), git(repository, "rev-parse", "HEAD"));
+  assertSuccess(run(workspace, "upgrade"));
+  assert.equal(git(studio, "rev-parse", "HEAD"), git(movedRepository, "rev-parse", "HEAD"));
   assert.equal(parse(readFileSync(path.join(workspace, "project.yaml"), "utf8"))
     .modules.includes("./studio/new-modules/*"), true);
   writeFileSync(path.join(studio, "README.md"), "local change\n");
-  const rejected = run(workspace, "upgrade", "--repo", repository);
+  const rejected = run(workspace, "upgrade");
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /local changes/);
 });

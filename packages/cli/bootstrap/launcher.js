@@ -34,7 +34,7 @@ export async function main(args = process.argv.slice(2)) {
     },
   });
   if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
-    process.stdout.write("Usage: code-studio init [directory] [--yes] [--studio-repo <url>]\nOther commands are provided by the workspace's Studio checkout.\n");
+    process.stdout.write("Usage: code-studio init [directory] --studio-repo <url> [--yes]\nNew checkouts require a repository URL; existing workspaces use studio's origin.\nOther commands are provided by the workspace's Studio checkout.\n");
     return;
   }
   if (args[0] === "--version" || args[0] === "-v") {
@@ -50,19 +50,19 @@ export async function main(args = process.argv.slice(2)) {
   const studio = path.join(root, "studio");
   const requestedRepository = values["studio-repo"] ?? values.repo
     ?? process.env.CODE_STUDIO_STUDIO_REPOSITORY_URL ?? process.env.CODE_STUDIO_REPOSITORY_URL;
-  const repository = requestedRepository ?? manifest.repository.url.replace(/^git\+/, "");
   let initializedDirectory = false;
   if (!existsSync(studio)) {
     if (!initializing) throw new Error("Studio checkout is missing; run code-studio init");
+    if (!requestedRepository) throw new Error("Studio repository is required; pass --studio-repo <url> or set CODE_STUDIO_STUDIO_REPOSITORY_URL");
     if (existsSync(root) && readdirSync(root).length > 0 && !values.yes) {
       throw new Error("target is not empty; pass --yes to initialize it");
     }
     if (values["dry-run"]) {
-      process.stdout.write(`would clone ${repository} into ${studio} and run its initializer\n`);
+      process.stdout.write(`would clone ${requestedRepository} into ${studio} and run its initializer\n`);
       return;
     }
     mkdirSync(root, { recursive: true });
-    run("git", ["clone", "--", repository, studio], root);
+    run("git", ["clone", "--", requestedRepository, studio], root);
     initializedDirectory = true;
   }
   const checkoutRoot = run("git", ["rev-parse", "--show-toplevel"], studio, true);

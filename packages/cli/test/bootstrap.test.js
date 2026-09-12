@@ -64,12 +64,13 @@ test("packed launcher follows repository HEAD and forwards later commands withou
   git(repository, "tag", "v0.1.3");
   writeRuntime(repository, "react-main");
   const workspace = path.join(scratch, "new workspace");
-  const initialized = invoke(scratch, "init", workspace, "--repo", repository);
+  const initialized = invoke(scratch, "init", workspace, "--studio-repo", repository);
   success(initialized);
   assert.match(initialized.stdout, /react-main/);
   assert.equal(git(path.join(workspace, "studio"), "rev-parse", "HEAD"), git(repository, "rev-parse", "HEAD"));
   assert.equal(existsSync(path.join(scratch, "package", "src")), false);
   assert.equal(existsSync(path.join(scratch, "package", "templates")), false);
+  success(invoke(workspace, "init", ".", "--yes"));
   const delegated = invoke(workspace, "future-command", "--future-option", "custom value");
   success(delegated);
   assert.match(delegated.stdout, /react-main.*future-command.*custom value/);
@@ -82,6 +83,35 @@ test("packed launcher follows repository HEAD and forwards later commands withou
   const mismatched = invoke(workspace, "doctor", "--repo", "different-repository");
   assert.notEqual(mismatched.status, 0);
   assert.match(mismatched.stderr, /studio remote is/);
+});
+
+test("new checkouts require an explicit repository without filesystem changes", () => {
+  const workspace = path.join(scratch, "no-default-repository");
+  for (const args of [[], ["--dry-run"]]) {
+    const result = invoke(scratch, "init", workspace, "--yes", ...args);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /repository is required.*--studio-repo/);
+    assert.equal(existsSync(workspace), false);
+  }
+});
+
+test("repository environment configuration is supported and explicit options take precedence", () => {
+  const repository = path.join(scratch, "configured-upstream");
+  mkdirSync(repository);
+  git(repository, "init", "-qb", "main");
+  writeRuntime(repository, "configured-repository");
+  for (const [name, configured, options] of [
+    ["from-environment", repository, []],
+    ["from-option", "unreachable", ["--studio-repo", repository]],
+  ]) {
+    const workspace = path.join(scratch, name);
+    const result = spawnSync(process.execPath, [launcher, "init", workspace, ...options], {
+      cwd: scratch, encoding: "utf8",
+      env: { ...env, CODE_STUDIO_STUDIO_REPOSITORY_URL: configured },
+    });
+    success(result);
+    assert.equal(git(path.join(workspace, "studio"), "remote", "get-url", "origin"), repository);
+  }
 });
 
 test("dry-run and nonempty targets do not clone or mutate files", () => {
