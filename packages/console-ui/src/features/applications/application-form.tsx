@@ -221,7 +221,7 @@ export function ApplicationForm({ error, initial, libraries, providers, onCancel
             <Input
               id="backend-migration-directory"
               onChange={(event) => updateDraft({ backendMigrationDirectory: event.target.value || null })}
-              placeholder="/workspace/backend/lib/biz/system-user/src/main/resources/db/migration"
+              placeholder="/workspace/backend/apps/example/src/main/resources/db/migration"
               value={draft.backendMigrationDirectory ?? ''}
             />
           </Field>
