@@ -241,7 +241,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
             }
 
             failureConditions {
-                executionTimeoutMin = 30
+                executionTimeoutMin = 90
             }
 
             $triggerSource

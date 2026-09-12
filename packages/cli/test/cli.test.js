@@ -83,6 +83,8 @@ test("Kotlin wrapper retries downloads with legacy curl", () => {
 
   assert.match(wrapper, /while ! curl /);
   assert.match(wrapper, /--continue-at -/);
+  assert.match(wrapper, /temp_file="\$cache_dir\/download-\$\{short_sha\}\.bin"/);
+  assert.doesNotMatch(wrapper, /rm -f "\$temp_file"\s*if command -v curl/);
   assert.match(wrapper, /curl_attempt.*-ge 20/);
   assert.doesNotMatch(wrapper, /--retry-all-errors/);
 });

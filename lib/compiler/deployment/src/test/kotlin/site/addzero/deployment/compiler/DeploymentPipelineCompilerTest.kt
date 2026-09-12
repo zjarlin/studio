@@ -86,7 +86,7 @@ class DeploymentPipelineCompilerTest {
         assertTrue(deployStepIndex < settings.indexOf("name = \"输出前端接入地址\""))
         assertEquals(
             2,
-            settings.lineSequence().count { line -> line.trim() == "executionTimeoutMin = 30" },
+            settings.lineSequence().count { line -> line.trim() == "executionTimeoutMin = 90" },
         )
         assertTrue(
             settings.contains(
