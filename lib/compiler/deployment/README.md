@@ -17,6 +17,10 @@
 模块只接收部署中间态，不依赖应用、Studio 或业务元数据。宿主地址、凭据、部署目录和数据库配置继续由
 TeamCity 环境参数注入，生成内容不保存具体部署环境信息。
 
+Kotlin CLI 的运行时由仓库启动脚本按工具链版本选择，并缓存在 Agent 的 `KOTLIN_CLI_BOOTSTRAP_CACHE_DIR`。
+生成器不将 `KOTLIN_CLI_JAVA_HOME` 绑定到应用的 `JAVA_HOME`；两者的 Java 版本要求可能不同。
+需要使用预装运行时时，由宿主提供符合该工具链要求的 `KOTLIN_CLI_JAVA_HOME`。
+
 显式配置仓库 URL 时，生成的 Git VCS Root 使用 TeamCity 项目参数读取认证信息。请在项目的
 `Parameters` 页面分别创建 `vcs.backend.username`、`vcs.frontend.username` 文本参数，以及
 `vcs.backend.password`、`vcs.frontend.password` 密码参数。前后端参数互不复用；密码只保存在 TeamCity，
