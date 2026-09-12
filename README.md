@@ -6,16 +6,17 @@ Requires Node.js 22+, JDK 21, and PostgreSQL.
 
 ## Create And Run
 
-Create the PostgreSQL database `code_studio`, then run:
+Set `APP_NAME` and the connection settings below. Create a PostgreSQL database with the same name as `APP_NAME` before running the application; the workspace directory and application module also use that name.
 
 ```shell
-WORKSPACE_DIR="$HOME/Desktop/code-studio-demo"
 APP_NAME="demo"
-
-export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/application"
+export CODE_STUDIO_PORT="8080"
+export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/$APP_NAME"
 export DB_USERNAME="postgres"
 export DB_PASSWORD="postgres"
-export CODE_STUDIO_PORT="8080"
+
+# No changes needed below.
+WORKSPACE_DIR="$HOME/Desktop/$APP_NAME"
 
 mkdir -p "$WORKSPACE_DIR"
 cd "$WORKSPACE_DIR"
@@ -37,7 +38,7 @@ System modules use the same canonical `src/main/lowcode-metadata/metadata.json` 
 
 ## Dev And Prod
 
-- Dev: edit `.code-studio/local.yaml`. `CODE_STUDIO_*` environment variables override it.
+- Dev: edit `.code-studio/local.yaml`. `DB_JDBC_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `CODE_STUDIO_PORT` environment variables override it.
 - Prod: set `DB_JDBC_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `CODE_STUDIO_PORT` in the deployment environment. Do not commit production credentials.
 
 There is no separate dev/prod profile yet. Generated applications currently run the development host.
@@ -60,13 +61,14 @@ There is no separate dev/prod profile yet. Generated applications currently run 
 ## Upgrade And Run
 
 ```shell
-WORKSPACE_DIR="$HOME/Desktop/code-studio-demo"
 APP_NAME="demo"
-
-export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/application"
+export CODE_STUDIO_PORT="8080"
+export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/$APP_NAME"
 export DB_USERNAME="postgres"
 export DB_PASSWORD="postgres"
-export CODE_STUDIO_PORT="8080"
+
+# No changes needed below.
+WORKSPACE_DIR="$HOME/Desktop/$APP_NAME"
 
 cd "$WORKSPACE_DIR"
 npx --yes code-studio@latest upgrade

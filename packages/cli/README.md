@@ -22,17 +22,23 @@ When the workspace has no applications, `init` creates the shared IntelliJ run c
 The IDE creator requires Node.js 22 or newer and the IntelliJ Node.js plugin. The equivalent terminal command is `code-studio add app <name>`.
 
 ```shell
-WORKSPACE_DIR="$HOME/Desktop/code-studio-demo"
 APP_NAME="demo"
+export CODE_STUDIO_PORT="8080"
+export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/$APP_NAME"
+export DB_USERNAME="postgres"
+export DB_PASSWORD="postgres"
+
+# No changes needed below.
+WORKSPACE_DIR="$HOME/Desktop/$APP_NAME"
 
 mkdir -p "$WORKSPACE_DIR"
 cd "$WORKSPACE_DIR"
 npx --yes code-studio@latest init . --yes
 npx --yes code-studio@latest add app "$APP_NAME"
-npx --yes code-studio@latest doctor
+./kotlin run -m "$APP_NAME"
 ```
 
-Change `WORKSPACE_DIR` and `APP_NAME` before running the block. Open `WORKSPACE_DIR`, not `studio/`, in IntelliJ IDEA with the Kotlin Toolchain plugin enabled. If IDEA reports that modules have no SDK, configure the Project SDK with a locally installed JDK 21 and reload the project.
+Set `APP_NAME` and the connection settings before running the block. Create a PostgreSQL database with the same name as `APP_NAME`; the workspace directory and application module also use that name. Open `WORKSPACE_DIR`, not `studio/`, in IntelliJ IDEA with the Kotlin Toolchain plugin enabled. If IDEA reports that modules have no SDK, configure the Project SDK with a locally installed JDK 21 and reload the project.
 
 Infrastructure modes:
 
