@@ -21,3 +21,5 @@ settings:
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
           moduleId: ":lib:iot:impl-iot-sixin"
+          logSeverity: info
+          versionCheckSeverity: info

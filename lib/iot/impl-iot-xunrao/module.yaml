@@ -20,3 +20,5 @@ settings:
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
           moduleId: ":lib:iot:impl-iot-xunrao"
+          logSeverity: info
+          versionCheckSeverity: info
