@@ -27,6 +27,7 @@ object ApplicationDevelopmentDeployment : BuildType({
     params {
         param("env.APPLICATION_ID", "iot-app")
         param("env.APPLICATION_PROFILE", "dev")
+        param("env.KOTLIN_CLI_BOOTSTRAP_CACHE_DIR", "%teamcity.build.checkoutDir%/.teamcity-kotlin-bootstrap")
         param("env.KTOR_ENV", "dev")
         param("env.STUDIO_DB_SCHEMA", "teamcity_iot_app_dev")
         param("env.APPLICATION_HEALTH_PATH", "/actuator/health")
@@ -246,6 +247,7 @@ object ApplicationProductionDeployment : BuildType({
     params {
         param("env.APPLICATION_ID", "iot-app")
         param("env.APPLICATION_PROFILE", "prod")
+        param("env.KOTLIN_CLI_BOOTSTRAP_CACHE_DIR", "%teamcity.build.checkoutDir%/.teamcity-kotlin-bootstrap")
         param("env.KTOR_ENV", "prod")
         param("env.STUDIO_DB_SCHEMA", "teamcity_iot_app_prod")
         param("env.APPLICATION_HEALTH_PATH", "/actuator/health")
