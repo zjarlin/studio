@@ -5,6 +5,8 @@ version = "2025.11"
 project {
     description = "部署 物联网（iot-app）应用的开发与生产环境。"
 
+
+
     subProject(ApplicationDevelopment)
     subProject(ApplicationProduction)
 }
@@ -28,7 +30,6 @@ object ApplicationDevelopmentDeployment : BuildType({
         param("env.APPLICATION_ID", "iot-app")
         param("env.APPLICATION_PROFILE", "dev")
         param("env.KOTLIN_CLI_BOOTSTRAP_CACHE_DIR", "%teamcity.agent.work.dir%/.teamcity-kotlin-bootstrap")
-        param("env.KOTLIN_CLI_JAVA_HOME", "%env.JAVA_HOME%")
         param("env.KTOR_ENV", "dev")
         param("env.STUDIO_DB_SCHEMA", "teamcity_iot_app_dev")
         param("env.APPLICATION_HEALTH_PATH", "/actuator/health")
@@ -69,6 +70,7 @@ object ApplicationDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
+                # 使用仓库根目录
                 ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m iot-app -f executable-jar
                 revision="${'$'}(git rev-parse HEAD)"
                 case "${'$'}revision" in
@@ -88,7 +90,7 @@ object ApplicationDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                artifact="${'$'}(find build/tasks/_iot-app_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                artifact="${'$'}(find "${'$'}(pwd)/build/tasks/_iot-app_executableJarJvm" -type f -name '*-jvm-executable.jar' | head -n 1)"
                 test -n "${'$'}artifact"
                 export APPLICATION_ARTIFACT="${'$'}artifact"
 
@@ -102,7 +104,7 @@ object ApplicationDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                artifact="${'$'}(find build/tasks/_iot-app_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                artifact="${'$'}(find "${'$'}(pwd)/build/tasks/_iot-app_executableJarJvm" -type f -name '*-jvm-executable.jar' | head -n 1)"
                 if [ -z "${'$'}artifact" ]; then
                     echo "未找到应用可执行 JAR 制品。" >&2
                     exit 2
@@ -209,7 +211,7 @@ object ApplicationDevelopmentDeployment : BuildType({
     triggers {
         trigger {
             type = "vcsTrigger"
-            param("branchFilter", "+:<default>\n+:main\n+:master")
+            param("branchFilter", "+:<default>")
             param("triggerRules", "+:**")
         }
     }
@@ -249,7 +251,6 @@ object ApplicationProductionDeployment : BuildType({
         param("env.APPLICATION_ID", "iot-app")
         param("env.APPLICATION_PROFILE", "prod")
         param("env.KOTLIN_CLI_BOOTSTRAP_CACHE_DIR", "%teamcity.agent.work.dir%/.teamcity-kotlin-bootstrap")
-        param("env.KOTLIN_CLI_JAVA_HOME", "%env.JAVA_HOME%")
         param("env.KTOR_ENV", "prod")
         param("env.STUDIO_DB_SCHEMA", "teamcity_iot_app_prod")
         param("env.APPLICATION_HEALTH_PATH", "/actuator/health")
@@ -293,6 +294,7 @@ object ApplicationProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
+                # 使用仓库根目录
                 ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m iot-app -f executable-jar
                 revision="${'$'}(git rev-parse HEAD)"
                 case "${'$'}revision" in
@@ -312,7 +314,7 @@ object ApplicationProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                artifact="${'$'}(find build/tasks/_iot-app_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                artifact="${'$'}(find "${'$'}(pwd)/build/tasks/_iot-app_executableJarJvm" -type f -name '*-jvm-executable.jar' | head -n 1)"
                 test -n "${'$'}artifact"
                 export APPLICATION_ARTIFACT="${'$'}artifact"
                 export DB_JDBC_URL="${'$'}APPLICATION_RUNTIME_DB_JDBC_URL"
@@ -329,7 +331,7 @@ object ApplicationProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                artifact="${'$'}(find build/tasks/_iot-app_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                artifact="${'$'}(find "${'$'}(pwd)/build/tasks/_iot-app_executableJarJvm" -type f -name '*-jvm-executable.jar' | head -n 1)"
                 if [ -z "${'$'}artifact" ]; then
                     echo "未找到应用可执行 JAR 制品。" >&2
                     exit 2
