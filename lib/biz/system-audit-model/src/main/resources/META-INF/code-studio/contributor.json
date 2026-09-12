@@ -1,6 +1,0 @@
-{
-  "formatVersion": 1,
-  "id": "system-audit-model",
-  "migrationLocation": "classpath:db/studio/metadata/system-audit-model",
-  "requires": []
-}

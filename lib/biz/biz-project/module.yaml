@@ -1,15 +1,15 @@
 product: jvm/lib
 
 apply:
-  - //build-config/jimmer.module-template.yaml
+  - //studio/build-config/persistence.module-template.yaml
   - //studio/build-config/code-studio.module-template.yaml
-  - //build-config/koin.module-template.yaml
-  - //build-config/ktor-routes.module-template.yaml
+  - //studio/build-config/dependency-injection.module-template.yaml
+  - //studio/build-config/http-contract.module-template.yaml
 
 
 dependencies:
-  - //lib/biz/system-audit-model: exported
-  - //lib/biz/system-user: exported
+  - //studio/lib/system/audit-model: exported
+  - //studio/lib/system/user: exported
   - //studio/lib/dictionary/translation
   - //studio/lib/lowcode/lowcode-runtime: exported
 

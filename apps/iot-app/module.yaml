@@ -1,24 +1,24 @@
 product: jvm/app
 
 apply:
-  - //build-config/ktor-server.module-template.yaml
-  - //build-config/jimmer.module-template.yaml
+  - //studio/build-config/http-server.module-template.yaml
+  - //studio/build-config/persistence.module-template.yaml
   - //studio/build-config/code-studio.module-template.yaml
 
 dependencies:
   - //lib/biz/biz-project
   - //lib/biz/iot
-  - //lib/biz/system-agent
-  - //lib/biz/system-area
-  - //lib/biz/system-file
-  - //lib/biz/system-foundation
-  - //lib/biz/system-logger
-  - //lib/biz/system-mail
-  - //lib/biz/system-message
-  - //lib/biz/system-oauth2
-  - //lib/biz/system-sms
-  - //lib/biz/system-tenant
-  - //lib/biz/system-user
+  - //studio/lib/system/agent
+  - //studio/lib/system/area
+  - //studio/lib/system/file
+  - //studio/lib/system/foundation
+  - //studio/lib/system/logger
+  - //studio/lib/system/mail
+  - //studio/lib/system/message
+  - //studio/lib/system/oauth2
+  - //studio/lib/system/sms
+  - //studio/lib/system/tenant
+  - //studio/lib/system/user
   - //studio/lib/core/platform-core
   - //studio/lib/dictionary/translation
   - //studio/lib/iot/impl-iot-modbus

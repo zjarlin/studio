@@ -2,6 +2,8 @@
 
 物联网应用宿主与业务模块。运行 `code-studio init` 会在 `studio/` 克隆 Studio 工具链。
 
+系统能力统一由 `studio/lib/system/*` 提供，应用和业务模块直接依赖这些模块；`lib/biz` 仅保留 IoT 与项目业务。IoT 专属菜单迁移归 `apps/iot-app/src/main/resources/db/migration` 管理。
+
 ## 构建与运行
 
 ```bash
@@ -13,7 +15,8 @@ git submodule update --init --recursive
 ./kotlin run -m offcial-app
 ```
 
-项目使用 Kotlin Toolchain `0.12.0-dev-4198`、Kotlin 2.4.0 和 JDK 21。
+项目使用 Kotlin Toolchain `0.12.0-dev-4198`、Kotlin 2.4.10 和 JDK 21。
+构建模板统一位于 `studio/build-config`，宿主通过 `//studio/build-config/*.module-template.yaml` 直接引用；依赖注入、持久化、HTTP 契约与服务端装配按能力组合。
 `project.yaml` 发现 `apps/*` 和各类 `lib` 模块，只注册 `studio/build-tools/*` 与 `studio/lib/*/*/*` 中的可复用能力。
 `studio/` 是固定 SHA 的 `code-studio` submodule；父仓不注册它的 library dev-host，也没有中央 Studio 进程。
 

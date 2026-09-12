@@ -1,8 +1,8 @@
 product: jvm/lib
 
 apply:
-  - //build-config/koin.module-template.yaml
-  - //build-config/ktor-routes.module-template.yaml
+  - //studio/build-config/dependency-injection.module-template.yaml
+  - //studio/build-config/http-contract.module-template.yaml
 
 dependencies:
   - //studio/lib/iot/spi-iot-driver: exported

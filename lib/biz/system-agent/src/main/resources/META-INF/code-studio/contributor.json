@@ -1,8 +1,0 @@
-{
-  "formatVersion": 1,
-  "id": "system-agent",
-  "migrationLocation": "classpath:db/studio/metadata/system-agent",
-  "requires": [
-    "system-audit-model"
-  ]
-}

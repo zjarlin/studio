@@ -1,5 +1,5 @@
 [versions]
-kotlin = "2.4.0"
+kotlin = "2.4.10"
 ksp = "2.3.9"
 ktor = "3.5.1"
 koin = "4.2.1"

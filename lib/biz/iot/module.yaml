@@ -1,22 +1,22 @@
 product: jvm/lib
 
 apply:
-  - //build-config/jimmer.module-template.yaml
+  - //studio/build-config/persistence.module-template.yaml
   - //studio/build-config/code-studio.module-template.yaml
-  - //build-config/koin.module-template.yaml
-  - //build-config/ktor-routes.module-template.yaml
+  - //studio/build-config/dependency-injection.module-template.yaml
+  - //studio/build-config/http-contract.module-template.yaml
 
 
 dependencies:
   - //lib/biz/iot-driver: exported
   - //studio/lib/text/text-core
-  - //lib/biz/system-audit-model: exported
+  - //studio/lib/system/audit-model: exported
   - //lib/biz/biz-project: exported
-  - //lib/biz/system-area: exported
+  - //studio/lib/system/area: exported
   - //studio/lib/dictionary/translation
   - //studio/lib/lowcode/lowcode-runtime: exported
-  - //lib/biz/system-foundation
-  - //lib/biz/system-message
+  - //studio/lib/system/foundation
+  - //studio/lib/system/message
   - //studio/lib/web/web-runtime
 
 test-dependencies:
