@@ -203,7 +203,7 @@ object ApplicationDevelopmentDeployment : BuildType({
     }
 
     failureConditions {
-        executionTimeoutMin = 30
+        executionTimeoutMin = 90
     }
 
     triggers {
@@ -433,7 +433,7 @@ object ApplicationProductionDeployment : BuildType({
     }
 
     failureConditions {
-        executionTimeoutMin = 30
+        executionTimeoutMin = 90
     }
 
     // 生产环境不配置自动触发器。

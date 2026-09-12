@@ -136,8 +136,7 @@ EOF
 
   echo "Downloading $moniker..."
 
-  temp_file="$cache_dir/download-file-$$.bin"
-  rm -f "$temp_file"
+  temp_file="$cache_dir/download-${short_sha}.bin"
   if command -v curl >/dev/null 2>&1; then
     if [ -t 1 ]; then CURL_PROGRESS="--progress-bar"; else CURL_PROGRESS="--silent --show-error"; fi
     # shellcheck disable=SC2086
