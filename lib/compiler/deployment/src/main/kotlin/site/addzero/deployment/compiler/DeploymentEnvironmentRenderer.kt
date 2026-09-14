@@ -65,7 +65,6 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                 param("env.APPLICATION_ID", "$applicationId")
                 param("env.APPLICATION_PROFILE", "${environment.profileName}")
                 param("env.KOTLIN_CLI_BOOTSTRAP_CACHE_DIR", "%teamcity.agent.work.dir%/.teamcity-kotlin-bootstrap")
-                param("env.KOTLIN_CLI_JAVA_HOME", "%env.JAVA_HOME%")
                 param("env.KTOR_ENV", "${environment.profileName}")
                 param("env.STUDIO_DB_SCHEMA", "$metadataSchema")
                 param("env.APPLICATION_HEALTH_PATH", "/actuator/health")

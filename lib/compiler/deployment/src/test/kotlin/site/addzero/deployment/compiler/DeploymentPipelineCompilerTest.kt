@@ -57,7 +57,7 @@ class DeploymentPipelineCompilerTest {
                 line.contains("KOTLIN_CLI_BOOTSTRAP_CACHE_DIR\", \"%teamcity.agent.work.dir%/.teamcity-kotlin-bootstrap")
             },
         )
-        assertEquals(2, settings.lineSequence().count { line -> line.contains("KOTLIN_CLI_JAVA_HOME\", \"%env.JAVA_HOME%") })
+        assertFalse(settings.contains("param(\"env.KOTLIN_CLI_JAVA_HOME\""))
         assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app"))
         assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m example-app --format=teamcity"))
         assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m example-app -f executable-jar"))
