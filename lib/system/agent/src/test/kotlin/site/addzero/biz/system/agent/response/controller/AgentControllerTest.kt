@@ -315,8 +315,8 @@ class AgentControllerTest {
         assertEquals(HttpStatusCode.OK, models.status)
         assertEquals(HttpStatusCode.OK, conversations.status)
         assertEquals(HttpStatusCode.OK, messages.status)
-        assertEquals(HttpStatusCode.OK, chat.status)
-        assertEquals(HttpStatusCode.OK, cancel.status)
+        assertEquals(HttpStatusCode.NotFound, chat.status)
+        assertEquals(HttpStatusCode.NotFound, cancel.status)
         assertEquals(HttpStatusCode.NotFound.value, chatJson["code"].asInt())
         assertEquals(HttpStatusCode.NotFound.value, cancelJson["code"].asInt())
     }
