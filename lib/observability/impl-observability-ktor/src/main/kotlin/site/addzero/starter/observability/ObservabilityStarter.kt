@@ -3,6 +3,8 @@ package site.addzero.starter.observability
 import io.ktor.http.ContentType
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.application.install
+import io.ktor.server.metrics.micrometer.MicrometerMetrics
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
@@ -34,6 +36,9 @@ class ObservabilityStarter(
         get() = 5
 
     override fun install(target: Application) {
+        target.install(MicrometerMetrics) {
+            registry = prometheusRegistry
+        }
         target.routing {
             get("/actuator/health") {
                 val response = mapOf("status" to "UP")

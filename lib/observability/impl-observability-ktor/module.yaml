@@ -8,6 +8,7 @@ dependencies:
   - //studio/lib/core/impl-application-ktor: exported
   - //studio/lib/web/web-runtime
   - $libs.ktor.server.core
+  - $libs.ktor.server.metrics.micrometer
   - $libs.micrometer.prometheus
 
 test-dependencies:

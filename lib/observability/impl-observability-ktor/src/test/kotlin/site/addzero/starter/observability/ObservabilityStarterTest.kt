@@ -17,7 +17,7 @@ class ObservabilityStarterTest {
     fun `暴露健康检查和 Prometheus 文本指标`() = testApplication {
         application {
             val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
-            configurePlatformWeb(registry)
+            configurePlatformWeb()
             ObservabilityStarter(registry).install(this)
         }
 
