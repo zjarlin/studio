@@ -19,6 +19,9 @@ object DeploymentPipelineCompiler {
         if (!definition.applicationId.matches(APPLICATION_ID_PATTERN)) {
             add("应用标识不能安全用于流水线标识: ${definition.applicationId}")
         }
+        if (!definition.gatewayApplicationId.matches(APPLICATION_ID_PATTERN)) {
+            add("网关应用标识不合法: ${definition.gatewayApplicationId}")
+        }
         if (definition.displayName.isBlank()) {
             add("应用名称不能为空")
         }
@@ -50,6 +53,8 @@ object DeploymentPipelineCompiler {
         }
         definition.environments.forEach { environment ->
             validateEnvironment(environment, this)
+            environment.parameters.keys.filterNot { it.matches(Regex("env\\.[A-Z_][A-Z0-9_]*")) }
+                .forEach { add("宿主环境参数名不合法: $it") }
         }
     }
 
@@ -110,7 +115,7 @@ object DeploymentPipelineCompiler {
         return (listOf(header) + repositorySources + listOf(projectSource, environmentsSource, frontendSource))
             .filterNotNull()
             .filter(String::isNotBlank)
-            .joinToString("\n\n") + "\n"
+            .joinToString("\n\n").lineSequence().joinToString("\n", transform = String::trimEnd) + "\n"
     }
 
     private fun renderDslPom(applicationId: String): String = """

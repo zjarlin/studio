@@ -10,6 +10,7 @@ data class LsiDeploymentDefinition(
     val runtimeEnvironmentVariables: List<String> = emptyList(),
     val environments: List<LsiDeploymentEnvironment>,
     val pipeline: LsiDeploymentPipeline = LsiDeploymentPipeline(),
+    val gatewayApplicationId: String = applicationId,
 )
 
 /** 应用部署所需的后端仓库与可选前端流水线配置。 */
@@ -43,6 +44,7 @@ data class LsiDeploymentEnvironment(
     val pausedByDefault: Boolean,
     val vcsTriggerEnabled: Boolean,
     val requiredEnvironmentVariables: List<String> = emptyList(),
+    val parameters: Map<String, String> = emptyMap(),
 )
 
 /** 部署编译生成的文本文件。 */
