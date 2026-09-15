@@ -5,7 +5,7 @@ import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
 import java.nio.file.Path
 import site.addzero.toolchain.web.copyDirectory
-import site.addzero.toolchain.web.installPnpmDependencies
+import site.addzero.toolchain.web.withPnpmBuild
 import site.addzero.toolchain.web.packageCatalog
 import site.addzero.toolchain.web.pnpmCommand
 import site.addzero.toolchain.web.runCommand
@@ -55,16 +55,17 @@ fun buildLowcodeStudio(
     studioOutputDirectory.createDirectories()
     consoleOutputDirectory.createDirectories()
 
-    installPnpmDependencies(lockFile.parent)
-    runCommand(
-        workingDirectory = studioDirectory,
-        command = pnpmCommand("run", "build"),
-        environment = mapOf("CODE_STUDIO_UI_OUT_DIR" to studioOutputDirectory.pathString),
-    )
-    runCommand(
-        workingDirectory = consoleDirectory,
-        command = pnpmCommand("run", "build"),
-    )
+    withPnpmBuild(lockFile.parent) {
+        runCommand(
+            workingDirectory = studioDirectory,
+            command = pnpmCommand("run", "build"),
+            environment = mapOf("CODE_STUDIO_UI_OUT_DIR" to studioOutputDirectory.pathString),
+        )
+        runCommand(
+            workingDirectory = consoleDirectory,
+            command = pnpmCommand("run", "build"),
+        )
+    }
     copyDirectory(consoleDirectory.resolve("dist/client"), consoleOutputDirectory)
     packageCatalog(listOf(consoleSourceDirectory, consoleUiSourceDirectory), generatedResourcesDirectory)
 }

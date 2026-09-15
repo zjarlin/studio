@@ -4,7 +4,7 @@ import org.jetbrains.amper.plugins.Input
 import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
 import site.addzero.toolchain.web.copyDirectory
-import site.addzero.toolchain.web.installPnpmDependencies
+import site.addzero.toolchain.web.withPnpmBuild
 import site.addzero.toolchain.web.packageCatalog
 import site.addzero.toolchain.web.pnpmCommand
 import site.addzero.toolchain.web.runCommand
@@ -39,12 +39,13 @@ fun buildReportUi(
     buildDirectory.createDirectories()
     resourceDirectory.createDirectories()
 
-    installPnpmDependencies(lockFile.parent)
-    runCommand(
-        workingDirectory = workingDirectory,
-        command = pnpmCommand("run", "build"),
-        environment = mapOf("REPORT_UI_OUT_DIR" to buildDirectory.pathString),
-    )
+    withPnpmBuild(lockFile.parent) {
+        runCommand(
+            workingDirectory = workingDirectory,
+            command = pnpmCommand("run", "build"),
+            environment = mapOf("REPORT_UI_OUT_DIR" to buildDirectory.pathString),
+        )
+    }
     copyDirectory(buildDirectory.resolve("client"), resourceDirectory)
     buildDirectory.deleteRecursively()
     packageCatalog(sourceDirectory, generatedResourcesDirectory)
