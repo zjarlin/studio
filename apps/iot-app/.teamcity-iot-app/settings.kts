@@ -197,7 +197,7 @@ object ApplicationDevelopmentDeployment : BuildType({
                     api_base="${'$'}application_base${'$'}api_prefix"
                 fi
                 printf '前端接口基地址: %s\n' "${'$'}api_base"
-                printf 'Studio 接口文档入口: %s/studio/?mode=api-docs\n' "${'$'}gateway"
+                printf 'Studio 接口文档入口: %s/studio/?mode=api-docs\n' "${'$'}application_base"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -427,7 +427,7 @@ object ApplicationProductionDeployment : BuildType({
                     api_base="${'$'}application_base${'$'}api_prefix"
                 fi
                 printf '前端接口基地址: %s\n' "${'$'}api_base"
-                printf 'Studio 接口文档入口: %s/studio/?mode=api-docs\n' "${'$'}gateway"
+                printf 'Studio 接口文档入口: %s/studio/?mode=api-docs\n' "${'$'}application_base"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
