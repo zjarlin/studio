@@ -1,0 +1,82 @@
+package site.addzero.biz.iot.assembly
+
+import org.koin.core.annotation.Single
+import site.addzero.iot.device.DeviceAddress
+import site.addzero.iot.device.DeviceClient
+import site.addzero.iot.device.DeviceConnection
+import site.addzero.iot.model.ThingModels
+import site.addzero.platform.core.ValidationException
+import java.sql.Connection
+
+@Single
+class AssemblyWriter(
+    private val database: AssemblyDatabase,
+    private val models: ModelDocumentStore,
+    private val reader: AssemblyReader,
+    private val client: DeviceClient,
+) {
+    fun save(owner: AssemblyOwner, input: AssemblyConfiguration): AssemblyView = database.transaction { save(it, owner, input) }
+
+    fun stop(owner: AssemblyOwner): AssemblyView = database.transaction { connection ->
+        val node = database.owner(connection, owner, lock = true)
+        connection.execute("UPDATE iot_assembly_state SET enabled=false,revision=revision+1,updated_at=now() WHERE owner_id=?", node)
+        reader.view(connection, owner, node)
+    }
+
+    fun applyProduct(owner: AssemblyOwner, input: ProductAssemblyInput): AssemblyView = database.transaction { connection ->
+        require(owner.kind == AssemblyKind.DEVICE) { "产品模板只能应用到设备" }
+        val source = reader.view(connection, AssemblyOwner(AssemblyKind.PRODUCT, input.productId),
+            database.owner(connection, AssemblyOwner(AssemblyKind.PRODUCT, input.productId)))
+        val ids = source.configuration.connections.mapIndexed { index, value -> requireNotNull(value.id) to "draft:connection:$index" }.toMap()
+        val configuration = source.configuration.copy(
+            expectedRevision = input.expectedRevision, productId = input.productId, enabled = false,
+            components = source.configuration.components.map { it.copy(id = null) },
+            connections = source.configuration.connections.map { it.copy(id = ids.getValue(requireNotNull(it.id))) },
+            properties = source.configuration.properties.map { it.copy(id = null, connectionId = ids.getValue(it.connectionId)) },
+            actions = source.configuration.actions.map { it.copy(connectionId = it.connectionId?.let(ids::getValue)) },
+            events = source.configuration.events.map { it.copy(connectionId = it.connectionId?.let(ids::getValue)) },
+        )
+        save(connection, owner, configuration)
+    }
+
+    private fun save(connection: Connection, owner: AssemblyOwner, input: AssemblyConfiguration): AssemblyView {
+        connection.rows("SELECT pg_advisory_xact_lock(hashtextextended('iot.assembly.graph',0))") { Unit }
+        val node = database.owner(connection, owner, lock = true)
+        val current = reader.view(connection, owner, node)
+        if (current.revision != input.expectedRevision) throw ValidationException("装配已被修改，请刷新后重试")
+        if (current.revision == "0") connection.execute("UPDATE iot_node SET tenant_id=? WHERE id=? AND tenant_id IS NULL", database.tenantId, node)
+        val model = input.modelId?.let { models.get(connection, it.nodeId()) }
+        val product = input.productId?.let {
+            require(owner.kind == AssemblyKind.DEVICE) { "只有设备可以关联产品" }
+            database.owner(connection, AssemblyOwner(AssemblyKind.PRODUCT, it))
+        }
+        require(!input.enabled || owner.kind == AssemblyKind.DEVICE) { "产品模板不能启用实际设备采集" }
+        require(!input.enabled || product != null) { "启用采集前请指定产品" }
+        val previous = interactions(connection, node)
+        connection.singleLink(node, model?.id?.nodeId(), "MODEL")
+        connection.singleLink(node, product, "PRODUCT")
+        val components = database.saveComponents(connection, node, input.components, models)
+        val owners = listOfNotNull(model?.let { AssemblyModelOwner(node, "", ThingModels.parse(it.document)) }) + components
+        val connectionIds = database.saveConnections(connection, node, input.connections)
+        database.saveInteractions(connection, node, owners, previous, input, connectionIds)
+        connection.execute("""INSERT INTO iot_assembly_state(owner_id,revision,enabled) VALUES (?,1,?)
+            ON CONFLICT(owner_id) DO UPDATE SET revision=iot_assembly_state.revision+1,enabled=EXCLUDED.enabled,updated_at=now()""", node, input.enabled)
+        val saved = reader.view(connection, owner, node)
+        if (owners.isNotEmpty()) {
+            val plan = reader.plan(saved)
+            val protocols = client.protocols().associateBy { it.driverId }
+            saved.configuration.connections.forEach { configured ->
+                val protocol = protocols[configured.driverId]
+                require(!input.enabled || !configured.enabled || protocol?.code == configured.protocolCode) { "驱动未安装或协议不匹配：${configured.name}" }
+                if (input.enabled && configured.enabled) {
+                    val points = plan.configuration.properties.filter { it.connectionId == configured.id }.flatMap { point ->
+                        listOfNotNull(point.readAddress?.let { DeviceAddress("${point.key}.read", it) }, point.writeAddress?.let { DeviceAddress("${point.key}.write", it) })
+                    }
+                    client.validate(DeviceConnection(configured.connectionString, configured.driverId, configured.timeoutMillis), points)
+                }
+            }
+            require(!input.enabled || plan.configuration.properties.any { it.readAddress != null && saved.configuration.connections.any { connection -> connection.id == it.connectionId && connection.enabled } }) { "启用采集前请配置至少一个可读点位和启用的连接" }
+        } else require(!input.enabled && input.properties.isEmpty() && input.actions.isEmpty() && input.events.isEmpty()) { "请先配置物模型" }
+        return saved
+    }
+}

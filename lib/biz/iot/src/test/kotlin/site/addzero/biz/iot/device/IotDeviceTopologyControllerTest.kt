@@ -64,7 +64,7 @@ class IotDeviceTopologyControllerTest {
             configureJwtAuthentication(tokenService)
             routing {
                 apiSecurityBoundary {
-                    IotDeviceController(TestIotDeviceCrudService(), service, EmptyIotCatalogQueryService).install(this)
+                    IotDeviceController(TestIotDeviceCrudService(), service, EmptyIotCatalogQueryService, site.addzero.biz.iot.assembly.testAssemblyController()).install(this)
                 }
             }
         }
@@ -118,7 +118,7 @@ class IotDeviceTopologyControllerTest {
             configureJwtAuthentication(tokenService)
             routing {
                 apiSecurityBoundary {
-                    IotDeviceController(TestIotDeviceCrudService(), service, EmptyIotCatalogQueryService).install(this)
+                    IotDeviceController(TestIotDeviceCrudService(), service, EmptyIotCatalogQueryService, site.addzero.biz.iot.assembly.testAssemblyController()).install(this)
                 }
             }
         }

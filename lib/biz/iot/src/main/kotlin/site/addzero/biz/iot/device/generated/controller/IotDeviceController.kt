@@ -21,6 +21,8 @@ import site.addzero.biz.iot.product.generated.service.IotCatalogQueryService
 import site.addzero.platform.lowcode.ExcelController
 import site.addzero.platform.lowcode.GraphController
 import site.addzero.platform.web.Controller
+import site.addzero.biz.iot.assembly.AssemblyKind
+import site.addzero.biz.iot.assembly.generated.controller.IotAssemblyController
 
 /**
  * IoT 设备 CRUD Controller。
@@ -32,10 +34,12 @@ class IotDeviceController(
     override val service: IotDeviceService,
     private val topologyService: IotDeviceTopologyService,
     private val catalogService: IotCatalogQueryService,
+    private val assembly: IotAssemblyController,
 ) : GraphController<IotDevice>, ExcelController<IotDevice>, Controller {
     override val routeKey = "/iot/device"
 
     override fun Route.installEndpoints() {
+        assembly.install(this, AssemblyKind.DEVICE)
         installIotDeviceTopologyOperations(topologyService)
         installIotDeviceCatalogOperations(catalogService)
     }

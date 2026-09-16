@@ -8,6 +8,9 @@ import site.addzero.biz.iot.product.generated.service.IotProductService
 import site.addzero.platform.lowcode.ExcelController
 import site.addzero.platform.lowcode.GraphController
 import site.addzero.platform.web.Controller
+import io.ktor.server.routing.Route
+import site.addzero.biz.iot.assembly.AssemblyKind
+import site.addzero.biz.iot.assembly.generated.controller.IotAssemblyController
 
 /**
  * IoT 产品 CRUD Controller。
@@ -17,6 +20,10 @@ import site.addzero.platform.web.Controller
 @Single
 class IotProductController(
     override val service: IotProductService,
+    private val assembly: IotAssemblyController,
 ) : GraphController<IotProduct>, ExcelController<IotProduct>, Controller {
     override val routeKey = "/iot/product"
+    override fun Route.installEndpoints() {
+        assembly.install(this, AssemblyKind.PRODUCT)
+    }
 }

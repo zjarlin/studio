@@ -7,10 +7,15 @@ import site.addzero.biz.iot.driver.DriverConfigValidator
 import site.addzero.biz.iot.driver.binding.generated.entity.IotDriverBinding
 import site.addzero.biz.iot.driver.binding.generated.entity.IotThingBinding
 import site.addzero.platform.crud.entity.service.CrudMutationSpi
+import site.addzero.biz.iot.collection.PollingBindingValidator
+import site.addzero.biz.iot.simulation.SimulationConfigurationParser
+import site.addzero.platform.core.ValidationException
 
 @Single
 class IotDriverBindingMutationImpl(
     private val bindingValidator: DriverBindingValidator,
+    private val pollingValidator: PollingBindingValidator,
+    private val simulationParser: SimulationConfigurationParser,
 ) : CrudMutationSpi<IotDriverBinding> {
     override val entityClass = IotDriverBinding::class
 
@@ -20,6 +25,10 @@ class IotDriverBindingMutationImpl(
 
     private fun validate(entity: IotDriverBinding) {
         bindingValidator.validate(entity.capabilityKey, entity.capabilityVersion, entity.configuration, binding = false)
+        pollingValidator.validate(entity)
+        if (entity.status == 1 && entity.configuration["transport"]?.stringValue() == "SIMULATOR") {
+            simulationParser.parse(entity.configuration)
+        }
     }
 }
 
@@ -53,7 +62,7 @@ class DriverBindingValidator(
         if (normalizedKey == null) {
             val request = DriverConfigValidationRequest(config = configuration, binding = binding)
             val result = validator.validate(request)
-            require(result.valid) { result.errors.joinToString("；") }
+            if (!result.valid) throw ValidationException(result.errors.joinToString("；"))
             return
         }
         val capability = catalog.requireCapability(normalizedKey)
@@ -61,6 +70,6 @@ class DriverBindingValidator(
             "专有编解码能力版本不匹配: $normalizedKey，配置为 $capabilityVersion，当前为 ${capability.version}"
         }
         val result = validator.validate(DriverConfigValidationRequest(normalizedKey, configuration, binding))
-        require(result.valid) { result.errors.joinToString("；") }
+        if (!result.valid) throw ValidationException(result.errors.joinToString("；"))
     }
 }

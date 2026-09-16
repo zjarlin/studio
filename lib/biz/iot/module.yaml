@@ -8,6 +8,8 @@ apply:
 
 
 dependencies:
+  - //studio/lib/iot/device-runtime
+  - //studio/lib/iot/device-simulator-api
   - //lib/biz/iot-driver: exported
   - //studio/lib/text/text-core
   - //studio/lib/system/audit-model: exported

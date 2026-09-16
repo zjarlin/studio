@@ -1,0 +1,597 @@
+[
+  {
+    "identifier": "stopButton",
+    "name": "柜内急停按钮",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"I\", \"bitOffset\": 0, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "mainContactor",
+    "name": "主接触器反馈",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"I\", \"bitOffset\": 1, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "heatingState",
+    "name": "加热状态反馈",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"I\", \"bitOffset\": 2, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "insulationState",
+    "name": "保温状态反馈",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"I\", \"bitOffset\": 3, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "fanOperation",
+    "name": "风机运行反馈",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"I\", \"bitOffset\": 4, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "otherActions",
+    "name": "其他关键动作",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"I\", \"bitOffset\": 5, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "stopControl",
+    "name": "现场急停控制输出",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"Q\", \"bitOffset\": 0, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "redLight",
+    "name": "三色灯-红灯",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"Q\", \"bitOffset\": 5, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "greenLight",
+    "name": "三色灯-绿灯",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"Q\", \"bitOffset\": 6, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "yellowLight",
+    "name": "三色灯-黄灯",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"Q\", \"bitOffset\": 7, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "alarmLight",
+    "name": "报警灯",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"Q\", \"bitOffset\": 4, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "systemFault",
+    "name": "系统故障码",
+    "data_type": "INT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"M\", \"bitOffset\": null, \"areaNumber\": null, \"byteOffset\": 10}, \"modbus\": null}"
+  },
+  {
+    "identifier": "allowOperation",
+    "name": "允许运行信号",
+    "data_type": "BOOL",
+    "access_mode": "READ_WRITE",
+    "protocol_spec": "{\"s7\": {\"area\": \"M\", \"bitOffset\": 0, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "prohibitedSignal",
+    "name": "禁止运行信号",
+    "data_type": "BOOL",
+    "access_mode": "READ_WRITE",
+    "protocol_spec": "{\"s7\": {\"area\": \"M\", \"bitOffset\": 1, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "heartbeat",
+    "name": "心跳信号",
+    "data_type": "BOOL",
+    "access_mode": "WRITE_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"M\", \"bitOffset\": 2, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "UA-1",
+    "name": "A相电压-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 378, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UA-2",
+    "name": "A相电压-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 420, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UA-3",
+    "name": "A相电压-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 504, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UB-1",
+    "name": "B相电压-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 380, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UB-2",
+    "name": "B相电压-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 422, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UB-3",
+    "name": "B相电压-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 506, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UC-1",
+    "name": "C相电压-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 382, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UC-2",
+    "name": "C相电压-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 424, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UC-3",
+    "name": "C相电压-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 508, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UAB-1",
+    "name": "AB线电压-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 384, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UAB-2",
+    "name": "AB线电压-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 426, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UAB-3",
+    "name": "AB线电压-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 510, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UBC-1",
+    "name": "BC线电压-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 386, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UBC-2",
+    "name": "BC线电压-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 428, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UBC-3",
+    "name": "BC线电压-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 512, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UCA-1",
+    "name": "CA线电压-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 388, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UCA-2",
+    "name": "CA线电压-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 430, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "UCA-3",
+    "name": "CA线电压-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 514, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "IA-1",
+    "name": "A相电流-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 390, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "IA-2",
+    "name": "A相电流-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 432, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "IA-3",
+    "name": "A相电流-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 516, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "IB-1",
+    "name": "B相电流-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 392, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "IB-2",
+    "name": "B相电流-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 434, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "IB-3",
+    "name": "B相电流-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 518, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "IC-1",
+    "name": "C相电流-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 394, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "IC-2",
+    "name": "C相电流-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 436, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "IC-3",
+    "name": "C相电流-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 520, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P1-1",
+    "name": "有功功率1-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 396, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P1-2",
+    "name": "有功功率1-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 438, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P1-3",
+    "name": "有功功率1-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 522, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P2-1",
+    "name": "有功功率2-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 398, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P2-2",
+    "name": "有功功率2-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 440, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P2-3",
+    "name": "有功功率2-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 524, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P3-1",
+    "name": "有功功率3-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 400, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P3-2",
+    "name": "有功功率3-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 442, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P3-3",
+    "name": "有功功率3-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 526, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P-1",
+    "name": "有功功率-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 402, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P-2",
+    "name": "有功功率-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 444, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "P-3",
+    "name": "有功功率-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 528, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q1-1",
+    "name": "无功功率1-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 404, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q1-2",
+    "name": "无功功率1-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 446, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q1-3",
+    "name": "无功功率1-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 530, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q2-1",
+    "name": "无功功率2-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 406, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q2-2",
+    "name": "无功功率2-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 448, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q2-3",
+    "name": "无功功率2-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 532, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q3-1",
+    "name": "无功功率3-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 408, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q3-2",
+    "name": "无功功率3-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 450, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q3-3",
+    "name": "无功功率3-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 534, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q-1",
+    "name": "无功功率-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 410, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q-2",
+    "name": "无功功率-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 452, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "Q-3",
+    "name": "无功功率-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 536, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "S-1",
+    "name": "视在功率-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 412, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "S-2",
+    "name": "视在功率-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 454, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "S-3",
+    "name": "视在功率-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 538, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "PF-1",
+    "name": "功率因数-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 414, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "PF-2",
+    "name": "功率因数-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 456, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "PF-3",
+    "name": "功率因数-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 540, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "F-1",
+    "name": "电网频率-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 416, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "F-2",
+    "name": "电网频率-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 458, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "F-3",
+    "name": "电网频率-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 542, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "E-1",
+    "name": "电能-1",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 418, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "E-2",
+    "name": "电能-2",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 460, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "E-3",
+    "name": "电能-3",
+    "data_type": "FLOAT",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": null, \"modbus\": {\"offset\": 544, \"slaveId\": 1}}"
+  },
+  {
+    "identifier": "greenFlash",
+    "name": "电流过载预警反馈",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\":{\"area\":\"M\",\"bitOffset\":3,\"areaNumber\":null,\"byteOffset\":0},\"modbus\":null}"
+  },
+  {
+    "identifier": "operationRestriction",
+    "name": "保温状态操作限制反馈",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\":{\"area\":\"M\",\"bitOffset\":4,\"areaNumber\":null,\"byteOffset\":0},\"modbus\":null}"
+  },
+  {
+    "identifier": "cabinetRedLight",
+    "name": "机箱灯-红灯",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"Q\", \"bitOffset\": 1, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "cabinetGreenLight",
+    "name": "机箱灯-绿灯",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"Q\", \"bitOffset\": 2, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "cabinetYellowLight",
+    "name": "机箱灯-黄灯",
+    "data_type": "BOOL",
+    "access_mode": "READ_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"Q\", \"bitOffset\": 3, \"areaNumber\": null, \"byteOffset\": 0}, \"modbus\": null}"
+  },
+  {
+    "identifier": "greenAlarm",
+    "name": "电流过载预警指令",
+    "data_type": "BOOL",
+    "access_mode": "WRITE_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"M\", \"bitOffset\": 3, \"byteOffset\": 0}}"
+  },
+  {
+    "identifier": "restrictOperation",
+    "name": "保温状态操作限制指令",
+    "data_type": "BOOL",
+    "access_mode": "WRITE_ONLY",
+    "protocol_spec": "{\"s7\": {\"area\": \"M\", \"bitOffset\": 4, \"byteOffset\": 0}}"
+  }
+]

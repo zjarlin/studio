@@ -37,8 +37,13 @@ class IotFormControlMetadataMigrationTest {
         val device = models.getValue("iotDevice")
         val category = models.getValue("iotProductCategory")
 
+        listOf(product, device).forEach { model ->
+            assertEquals("image", model.routeConfig?.detailWorkspace?.imageProperty)
+            assertEquals("LEFT", model.routeConfig?.detailWorkspace?.imagePosition?.name)
+            assertEquals(3, model.routeConfig?.detailWorkspace?.summaryColumns)
+        }
         assertEquals(setOf("name", "categoryId"), product.routeConfig?.formRequiredFields)
-        assertEquals(setOf("name", "deviceKey", "productId", "projectId"), device.routeConfig?.formRequiredFields)
+        assertEquals(setOf("name", "deviceKey"), device.routeConfig?.formRequiredFields)
         assertEquals(setOf("name"), category.routeConfig?.formRequiredFields)
         assertEquals("image-upload", product.fields.single { field -> field.fieldCode == "icon" }.formControl)
         assertEquals("json-editor", device.fields.single { field -> field.fieldCode == "config" }.formControl)

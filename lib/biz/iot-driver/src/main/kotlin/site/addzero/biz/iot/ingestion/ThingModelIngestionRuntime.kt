@@ -2,6 +2,7 @@ package site.addzero.biz.iot.ingestion
 
 import org.koin.core.annotation.Single
 import site.addzero.iot.driver.InboundFrame
+import site.addzero.iot.driver.DriverTransport
 import site.addzero.iot.driver.OutboundFrame
 import site.addzero.iot.driver.ThingServiceCommand
 import site.addzero.iot.driver.mapping.JsonTelemetryMapper
@@ -87,7 +88,7 @@ class ThingModelIngestionRuntime(
               "type":"object",
               "required":["transport"],
               "properties":{
-                "transport":{"type":"string","enum":["MQTT","TCP","HTTP","POLLING","CUSTOM"]}
+                "transport":{"type":"string","enum":[${DriverTransport.entries.joinToString(",") { "\"${it.name}\"" }}]}
               }
             }
         """.trimIndent()

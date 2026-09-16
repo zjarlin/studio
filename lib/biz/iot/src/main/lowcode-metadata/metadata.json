@@ -1607,7 +1607,7 @@
       "tableName" : "iot_alert_config",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -1631,7 +1631,7 @@
         "packageName" : "site.addzero.biz.iot.alarm",
         "qualifiedName" : "site.addzero.biz.iot.alarm.generated.entity.IotAlertConfig",
         "className" : "IotAlertConfig",
-        "displayName" : null,
+        "displayName" : "告警配置",
         "description" : "场景规则触发告警时使用的级别、推送人和通知模板配置。",
         "path" : "/iot/alert-config",
         "generateController" : true,
@@ -1914,7 +1914,7 @@
       "tableName" : "iot_device",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 22,
+      "version" : 34,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -1945,15 +1945,6 @@
           "dependencies" : [ "product", "protocols.id", "protocols.protocolKey" ],
           "nullable" : false,
           "description" : "产品协议与设备自有协议的有效合并结果，设备同解析码协议覆盖产品协议。"
-        }, {
-          "propertyCode" : "allTags",
-          "label" : "全部有效标签",
-          "kotlinType" : "List<site.addzero.biz.iot.thing.generated.entity.IotTag>",
-          "kind" : "KOTLIN",
-          "expression" : "site.addzero.biz.iot.thing.mergeTags(product?.tags.orEmpty(), tags)",
-          "dependencies" : [ "product", "tags.tagKey" ],
-          "nullable" : false,
-          "description" : "产品标签与设备自有标签的有效合并结果，设备同键标签覆盖产品标签。"
         } ],
         "transientProperties" : [ {
           "propertyCode" : "categoryBreadcrumbs",
@@ -2001,12 +1992,12 @@
         "packageName" : "site.addzero.biz.iot.device",
         "qualifiedName" : "site.addzero.biz.iot.device.generated.entity.IotDevice",
         "className" : "IotDevice",
-        "displayName" : null,
+        "displayName" : "设备",
         "description" : "IoT 设备。",
         "path" : "/iot/device",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "allProtocols", "allTags", "allThingModels", "area.id", "categories.id", "categories.name", "categoryIds", "product.id", "product.model", "product.name", "product.protocol.id", "product.protocol.protocolKey", "product.protocols.*", "product.tags.*", "product.thingModels.*", "productId", "project.id", "protocols.*", "tags.*", "thingModels.*" ],
+        "fetchPaths" : [ "allProtocols", "allThingModels", "area.id", "categories.id", "categories.name", "categoryIds", "product.id", "product.model", "product.name", "product.protocol.id", "product.protocol.protocolKey", "product.protocols.*", "product.thingModels.*", "productId", "project.id", "protocols.*", "thingModels.*" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
@@ -2042,168 +2033,108 @@
             "label" : "最后上线时间"
           } ],
           "tabs" : [ {
-            "tabCode" : "protocol",
-            "label" : "协议配置",
-            "source" : "RELATION",
-            "propertyPath" : "allProtocols",
-            "sourceModelCode" : null,
-            "path" : null,
-            "queryParameter" : null,
-            "fixedQuery" : { },
-            "filterProperty" : null,
-            "filterValue" : null,
-            "columns" : [ {
-              "propertyPath" : "name",
-              "label" : "协议名称"
-            }, {
-              "propertyPath" : "protocolKey",
-              "label" : "协议标识"
-            }, {
-              "propertyPath" : "protocolType_dictText",
-              "label" : "协议类型"
-            }, {
-              "propertyPath" : "config",
-              "label" : "配置"
-            } ]
-          }, {
-            "tabCode" : "properties",
-            "label" : "物模型属性",
-            "source" : "RELATION",
-            "propertyPath" : "allThingModels",
-            "sourceModelCode" : null,
-            "path" : null,
-            "queryParameter" : null,
-            "fixedQuery" : { },
-            "filterProperty" : "type",
-            "filterValue" : "1",
-            "columns" : [ {
-              "propertyPath" : "name",
-              "label" : "属性名称"
-            }, {
-              "propertyPath" : "identifier",
-              "label" : "标识"
-            }, {
-              "propertyPath" : "dataType_dictText",
-              "label" : "数据类型"
-            }, {
-              "propertyPath" : "accessMode_dictText",
-              "label" : "访问模式"
-            }, {
-              "propertyPath" : "unit",
-              "label" : "单位"
-            }, {
-              "propertyPath" : "description",
-              "label" : "说明"
-            }, {
-              "propertyPath" : "propertySpec",
-              "label" : "属性配置"
-            } ]
-          }, {
-            "tabCode" : "events",
-            "label" : "事件",
-            "source" : "RELATION",
-            "propertyPath" : "allThingModels",
-            "sourceModelCode" : null,
-            "path" : null,
-            "queryParameter" : null,
-            "fixedQuery" : { },
-            "filterProperty" : "type",
-            "filterValue" : "2",
-            "columns" : [ {
-              "propertyPath" : "name",
-              "label" : "事件名称"
-            }, {
-              "propertyPath" : "identifier",
-              "label" : "标识"
-            }, {
-              "propertyPath" : "eventSpec",
-              "label" : "事件配置"
-            }, {
-              "propertyPath" : "description",
-              "label" : "说明"
-            } ]
-          }, {
-            "tabCode" : "services",
-            "label" : "服务",
-            "source" : "RELATION",
-            "propertyPath" : "allThingModels",
-            "sourceModelCode" : null,
-            "path" : null,
-            "queryParameter" : null,
-            "fixedQuery" : { },
-            "filterProperty" : "type",
-            "filterValue" : "3",
-            "columns" : [ {
-              "propertyPath" : "name",
-              "label" : "服务名称"
-            }, {
-              "propertyPath" : "identifier",
-              "label" : "标识"
-            }, {
-              "propertyPath" : "accessMode_dictText",
-              "label" : "访问模式"
-            }, {
-              "propertyPath" : "serviceSpec",
-              "label" : "服务配置"
-            }, {
-              "propertyPath" : "description",
-              "label" : "说明"
-            } ]
-          }, {
-            "tabCode" : "monitoring",
-            "label" : "数据监测",
-            "source" : "MODEL_PAGE",
+            "tabCode" : "models",
+            "label" : "模型与装配",
+            "source" : "CUSTOM_PANEL",
             "propertyPath" : null,
-            "sourceModelCode" : "iotDeviceData",
+            "sourceModelCode" : null,
             "path" : null,
-            "queryParameter" : "deviceId",
+            "queryParameter" : null,
             "fixedQuery" : { },
             "filterProperty" : null,
             "filterValue" : null,
-            "columns" : [ {
-              "propertyPath" : "uploadTime",
-              "label" : "采集时间"
-            }, {
-              "propertyPath" : "attributeKey",
-              "label" : "属性标识"
-            }, {
-              "propertyPath" : "attributeValue",
-              "label" : "属性值"
-            }, {
-              "propertyPath" : "description",
-              "label" : "说明"
-            } ]
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.models"
           }, {
-            "tabCode" : "operationLogs",
-            "label" : "操作日志",
+            "tabCode" : "connections",
+            "label" : "连接与点位",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.connections"
+          }, {
+            "tabCode" : "behaviors",
+            "label" : "动作与事件",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.behaviors"
+          }, {
+            "tabCode" : "observations",
+            "label" : "实时采集与控制",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.observations"
+          }, {
+            "tabCode" : "history",
+            "label" : "采集历史",
             "source" : "REST_PAGE",
             "propertyPath" : null,
             "sourceModelCode" : null,
-            "path" : "/system/operate-log/page-list",
-            "queryParameter" : "bizId",
+            "path" : "/iot/device/assembly/history-page",
+            "queryParameter" : "id",
             "fixedQuery" : { },
             "filterProperty" : null,
             "filterValue" : null,
             "columns" : [ {
-              "propertyPath" : "operateTime",
-              "label" : "操作时间"
+              "propertyPath" : "sample.key",
+              "label" : "属性"
             }, {
-              "propertyPath" : "type",
-              "label" : "业务类型"
+              "propertyPath" : "sample.value",
+              "label" : "值"
             }, {
-              "propertyPath" : "subType",
-              "label" : "业务子类型"
+              "propertyPath" : "sample.rawValue",
+              "label" : "原始值"
             }, {
-              "propertyPath" : "action",
-              "label" : "操作"
+              "propertyPath" : "sample.quality",
+              "label" : "质量"
             }, {
-              "propertyPath" : "operator",
-              "label" : "操作人"
-            } ]
-          } ]
+              "propertyPath" : "sampledAt",
+              "label" : "采集时间"
+            }, {
+              "propertyPath" : "sample.error",
+              "label" : "错误"
+            } ],
+            "componentKey" : null
+          }, {
+            "tabCode" : "simulation",
+            "label" : "设备模拟器",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.simulation"
+          } ],
+          "imageProperty" : "image",
+          "imagePosition" : "LEFT",
+          "summaryColumns" : 3
         },
         "formStyle" : "AUTO",
-        "formRequiredFields" : [ "deviceKey", "name", "productId", "projectId" ],
+        "formRequiredFields" : [ "deviceKey", "name" ],
         "menu" : {
           "enabled" : true
         },
@@ -3244,28 +3175,6 @@
           "description" : "所属产品编号。",
           "enumValues" : [ ]
         }, {
-          "propertyName" : "ratedCurrent",
-          "parameterName" : "ratedCurrent",
-          "operator" : "EQ",
-          "type" : "number",
-          "format" : "double",
-          "endParameterName" : null,
-          "required" : false,
-          "stateCases" : [ ],
-          "description" : "额定电流。",
-          "enumValues" : [ ]
-        }, {
-          "propertyName" : "rulePlanId",
-          "parameterName" : "rulePlanId",
-          "operator" : "EQ",
-          "type" : "integer",
-          "format" : "int64",
-          "endParameterName" : null,
-          "required" : false,
-          "stateCases" : [ ],
-          "description" : "天津规则方案作用域编号。",
-          "enumValues" : [ ]
-        }, {
           "propertyName" : "serialNumber",
           "parameterName" : "serialNumber",
           "operator" : "EQ",
@@ -3286,17 +3195,6 @@
           "required" : false,
           "stateCases" : [ ],
           "description" : "设备启用状态。",
-          "enumValues" : [ ]
-        }, {
-          "propertyName" : "topologyLimitCurrent",
-          "parameterName" : "topologyLimitCurrent",
-          "operator" : "EQ",
-          "type" : "number",
-          "format" : "double",
-          "endParameterName" : null,
-          "required" : false,
-          "stateCases" : [ ],
-          "description" : "供电拓扑节点限值电流。",
           "enumValues" : [ ]
         }, {
           "propertyName" : "videoUrl",
@@ -3582,8 +3480,8 @@
         "kotlinType" : "Double",
         "dbColumn" : "rated_current",
         "required" : false,
-        "listVisible" : true,
-        "formVisible" : true,
+        "listVisible" : false,
+        "formVisible" : false,
         "formControl" : "input",
         "dictCode" : null,
         "defaultValue" : null,
@@ -3603,8 +3501,8 @@
         "kotlinType" : "Long",
         "dbColumn" : "rule_plan_id",
         "required" : false,
-        "listVisible" : true,
-        "formVisible" : true,
+        "listVisible" : false,
+        "formVisible" : false,
         "formControl" : "input",
         "dictCode" : null,
         "defaultValue" : null,
@@ -3645,8 +3543,8 @@
         "kotlinType" : "Double",
         "dbColumn" : "topology_limit_current",
         "required" : false,
-        "listVisible" : true,
-        "formVisible" : true,
+        "listVisible" : false,
+        "formVisible" : false,
         "formControl" : "input",
         "dictCode" : null,
         "defaultValue" : null,
@@ -3994,38 +3892,6 @@
           "paramName" : "productId"
         } ]
       }, {
-        "id" : -800423,
-        "modelId" : -5002,
-        "orderNo" : 18,
-        "queryCode" : "ratedCurrent",
-        "label" : "额定电流。",
-        "logic" : "AND",
-        "items" : [ {
-          "id" : -900409,
-          "queryId" : -800423,
-          "orderNo" : 1,
-          "fieldCode" : "ratedCurrent",
-          "operator" : "EQ",
-          "valueType" : "SINGLE",
-          "paramName" : "ratedCurrent"
-        } ]
-      }, {
-        "id" : -800424,
-        "modelId" : -5002,
-        "orderNo" : 19,
-        "queryCode" : "rulePlanId",
-        "label" : "天津规则方案作用域编号。",
-        "logic" : "AND",
-        "items" : [ {
-          "id" : -900408,
-          "queryId" : -800424,
-          "orderNo" : 1,
-          "fieldCode" : "rulePlanId",
-          "operator" : "EQ",
-          "valueType" : "SINGLE",
-          "paramName" : "rulePlanId"
-        } ]
-      }, {
         "id" : -800425,
         "modelId" : -5002,
         "orderNo" : 20,
@@ -4056,22 +3922,6 @@
           "operator" : "EQ",
           "valueType" : "SINGLE",
           "paramName" : "status"
-        } ]
-      }, {
-        "id" : -800427,
-        "modelId" : -5002,
-        "orderNo" : 22,
-        "queryCode" : "topologyLimitCurrent",
-        "label" : "供电拓扑节点限值电流。",
-        "logic" : "AND",
-        "items" : [ {
-          "id" : -900405,
-          "queryId" : -800427,
-          "orderNo" : 1,
-          "fieldCode" : "topologyLimitCurrent",
-          "operator" : "EQ",
-          "valueType" : "SINGLE",
-          "paramName" : "topologyLimitCurrent"
         } ]
       }, {
         "id" : -800428,
@@ -4157,19 +4007,19 @@
         "targetModelCode" : "iotProduct",
         "targetPackageName" : "site.addzero.biz.iot.product",
         "targetClassName" : "IotProduct",
-        "joinColumn" : "product_id",
+        "joinColumn" : null,
         "mappedBy" : null,
-        "joinTable" : null,
-        "joinTableJoinColumn" : null,
-        "joinTableInverseColumn" : null,
+        "joinTable" : "iot_device_product_link",
+        "joinTableJoinColumn" : "device_id",
+        "joinTableInverseColumn" : "product_id",
         "joinTableFilterColumn" : null,
         "joinTableFilterValues" : [ ],
         "dissociateAction" : "NONE",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
-        "createWritable" : true,
-        "updateWritable" : true
+        "formVisible" : false,
+        "createWritable" : false,
+        "updateWritable" : false
       }, {
         "id" : -2026081414742,
         "modelId" : -5002,
@@ -4238,7 +4088,7 @@
         "joinTableFilterValues" : [ ],
         "dissociateAction" : "NONE",
         "required" : false,
-        "listVisible" : true,
+        "listVisible" : false,
         "formVisible" : false,
         "createWritable" : false,
         "updateWritable" : false
@@ -4262,31 +4112,7 @@
         "joinTableFilterValues" : [ ],
         "dissociateAction" : "NONE",
         "required" : false,
-        "listVisible" : true,
-        "formVisible" : false,
-        "createWritable" : false,
-        "updateWritable" : false
-      }, {
-        "id" : -20260906090404,
-        "modelId" : -5002,
-        "orderNo" : 108,
-        "relationCode" : "tags",
-        "label" : "设备自有标签",
-        "relationKind" : "MANY_TO_MANY",
-        "targetModelId" : -20260906090001,
-        "targetModelCode" : "iotTag",
-        "targetPackageName" : "site.addzero.biz.iot.thing",
-        "targetClassName" : "IotTag",
-        "joinColumn" : null,
-        "mappedBy" : null,
-        "joinTable" : "iot_device_tag",
-        "joinTableJoinColumn" : "device_id",
-        "joinTableInverseColumn" : "tag_id",
-        "joinTableFilterColumn" : null,
-        "joinTableFilterValues" : [ ],
-        "dissociateAction" : "NONE",
-        "required" : false,
-        "listVisible" : true,
+        "listVisible" : false,
         "formVisible" : false,
         "createWritable" : false,
         "updateWritable" : false
@@ -4301,7 +4127,7 @@
       "tableName" : "iot_device_category",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 9,
+      "version" : 10,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -4325,7 +4151,7 @@
         "packageName" : "site.addzero.biz.iot.device",
         "qualifiedName" : "site.addzero.biz.iot.device.generated.entity.IotDeviceCategory",
         "className" : "IotDeviceCategory",
-        "displayName" : null,
+        "displayName" : "设备分类",
         "description" : "IoT 设备分类。",
         "path" : "/iot/device-category",
         "generateController" : true,
@@ -4370,7 +4196,7 @@
       "tableName" : "iot_device_command",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 4,
+      "version" : 5,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -4394,7 +4220,7 @@
         "packageName" : "site.addzero.biz.iot.command",
         "qualifiedName" : "site.addzero.biz.iot.command.generated.entity.IotDeviceCommandLog",
         "className" : "IotDeviceCommandLog",
-        "displayName" : null,
+        "displayName" : "设备命令下发日志",
         "description" : "IoT 设备命令下发日志。",
         "path" : "/iot/device-command-log",
         "generateController" : true,
@@ -4964,7 +4790,7 @@
       "tableName" : "iot_device_data",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -4988,7 +4814,7 @@
         "packageName" : "site.addzero.biz.iot.device",
         "qualifiedName" : "site.addzero.biz.iot.device.generated.entity.IotDeviceData",
         "className" : "IotDeviceData",
-        "displayName" : null,
+        "displayName" : "设备遥测数据",
         "description" : "设备属性遥测记录。",
         "path" : "/iot/device-data",
         "generateController" : true,
@@ -5154,7 +4980,7 @@
       "tableName" : "iot_device_event",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 3,
+      "version" : 4,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -5178,7 +5004,7 @@
         "packageName" : "site.addzero.biz.iot.event",
         "qualifiedName" : "site.addzero.biz.iot.event.generated.entity.IotDeviceEvent",
         "className" : "IotDeviceEvent",
-        "displayName" : null,
+        "displayName" : "设备事件记录",
         "description" : "IoT 设备事件记录。",
         "path" : "/iot/device-event",
         "generateController" : true,
@@ -5677,7 +5503,7 @@
       "tableName" : "iot_driver_binding",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 3,
+      "version" : 6,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -5701,20 +5527,20 @@
         "packageName" : "site.addzero.biz.iot.driver.binding",
         "qualifiedName" : "site.addzero.biz.iot.driver.binding.generated.entity.IotDriverBinding",
         "className" : "IotDriverBinding",
-        "displayName" : null,
+        "displayName" : "连接配置",
         "description" : "节点连接与传输配置；专有编解码能力可选。",
         "path" : "/iot/driver-binding",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
         "detailWorkspace" : null,
         "formStyle" : "AUTO",
         "menu" : {
-          "enabled" : true
+          "enabled" : false
         },
         "excel" : null,
         "properties" : [ ],
@@ -5843,7 +5669,7 @@
       "tableName" : "iot_fault_alarm",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 4,
+      "version" : 5,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -5867,7 +5693,7 @@
         "packageName" : "site.addzero.biz.iot.alarm",
         "qualifiedName" : "site.addzero.biz.iot.alarm.generated.entity.IotFaultAlarm",
         "className" : "IotFaultAlarm",
-        "displayName" : null,
+        "displayName" : "设备故障告警记录",
         "description" : "IoT 设备故障告警记录。",
         "path" : "/iot/fault-alarm",
         "generateController" : true,
@@ -7754,7 +7580,7 @@
       "tableName" : "iot_maintenance_plan",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 3,
+      "version" : 4,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -7778,7 +7604,7 @@
         "packageName" : "site.addzero.biz.iot.maintenance",
         "qualifiedName" : "site.addzero.biz.iot.maintenance.generated.entity.IotMaintenancePlan",
         "className" : "IotMaintenancePlan",
-        "displayName" : null,
+        "displayName" : "保养计划",
         "description" : "IoT 保养计划。\n\n保养计划是设备保养业务的规则模板，用于维护周期、负责人、项目清单和保养要求。",
         "path" : "/iot/maintenance-plan",
         "generateController" : true,
@@ -8741,7 +8567,7 @@
       "tableName" : "iot_maintenance_task",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -8769,7 +8595,7 @@
         "packageName" : "site.addzero.biz.iot.maintenance.task",
         "qualifiedName" : "site.addzero.biz.iot.maintenance.task.generated.entity.IotMaintenanceTask",
         "className" : "IotMaintenanceTask",
-        "displayName" : null,
+        "displayName" : "保养任务",
         "description" : "IoT 保养任务。\n\n保养任务由保养计划按周期生成，表示某一次具体需要执行的设备保养。",
         "path" : "/iot/maintenance-task",
         "generateController" : true,
@@ -10557,7 +10383,7 @@
       "tableName" : "iot_malfunction",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -10585,7 +10411,7 @@
         "packageName" : "site.addzero.biz.iot.repair",
         "qualifiedName" : "site.addzero.biz.iot.repair.generated.entity.IotMalfunction",
         "className" : "IotMalfunction",
-        "displayName" : null,
+        "displayName" : "故障上报",
         "description" : "IoT 故障上报。\n\n设备发生故障后由用户上报，并自动创建一条维修任务。",
         "path" : "/iot-malfunction",
         "generateController" : true,
@@ -11359,7 +11185,7 @@
       "tableName" : "iot_patrol_plan",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 3,
+      "version" : 4,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -11383,7 +11209,7 @@
         "packageName" : "site.addzero.biz.iot.inspection.plan",
         "qualifiedName" : "site.addzero.biz.iot.inspection.plan.generated.entity.IotPatrolPlan",
         "className" : "IotPatrolPlan",
-        "displayName" : null,
+        "displayName" : "巡检计划",
         "description" : "IoT 巡检计划。\n\n设备产生巡检计划，计划指定巡检路线和点位，按周期生成巡检任务。",
         "path" : "/iot/patrol-plan",
         "generateController" : true,
@@ -13352,7 +13178,7 @@
       "tableName" : "iot_patrol_point",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 3,
+      "version" : 4,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -13376,7 +13202,7 @@
         "packageName" : "site.addzero.biz.iot.inspection.point",
         "qualifiedName" : "site.addzero.biz.iot.inspection.point.generated.entity.IotPatrolPoint",
         "className" : "IotPatrolPoint",
-        "displayName" : null,
+        "displayName" : "巡检点",
         "description" : "IoT 巡检点。\n\n巡检点是巡检的最小执行单元，可被多条巡检路线引用。",
         "path" : "/iot/patrol-point",
         "generateController" : true,
@@ -13970,7 +13796,7 @@
       "tableName" : "iot_patrol_route",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -13994,7 +13820,7 @@
         "packageName" : "site.addzero.biz.iot.inspection.route",
         "qualifiedName" : "site.addzero.biz.iot.inspection.route.generated.entity.IotPatrolRoute",
         "className" : "IotPatrolRoute",
-        "displayName" : null,
+        "displayName" : "巡检路线",
         "description" : "IoT 巡检路线。",
         "path" : "/iot/patrol-route",
         "generateController" : true,
@@ -14608,7 +14434,7 @@
       "tableName" : "iot_patrol_task",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -14636,7 +14462,7 @@
         "packageName" : "site.addzero.biz.iot.inspection.task",
         "qualifiedName" : "site.addzero.biz.iot.inspection.task.generated.entity.IotPatrolTask",
         "className" : "IotPatrolTask",
-        "displayName" : null,
+        "displayName" : "巡检任务",
         "description" : "IoT 巡检任务。\n\n巡检任务是巡检计划的一次执行实例，独立承载巡检处理状态和处理结果。",
         "path" : "/iot/patrol-task",
         "generateController" : true,
@@ -16298,7 +16124,7 @@
       "tableName" : "iot_product",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 12,
+      "version" : 23,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -16349,12 +16175,12 @@
         "packageName" : "site.addzero.biz.iot.product",
         "qualifiedName" : "site.addzero.biz.iot.product.generated.entity.IotProduct",
         "className" : "IotProduct",
-        "displayName" : null,
+        "displayName" : "产品",
         "description" : "IoT 产品。",
         "path" : "/iot/product",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "allProtocols", "category.id", "categoryId", "deviceCount", "devices.id", "project.id", "protocol.id", "protocolId", "protocols.*", "tags.*", "thingModels.id" ],
+        "fetchPaths" : [ "allProtocols", "category.id", "categoryId", "deviceCount", "devices.id", "project.id", "protocol.id", "protocolId", "protocols.*", "thingModels.id" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
@@ -16367,7 +16193,77 @@
           "queryParameterByNodeType" : { },
           "draggable" : true
         },
-        "detailWorkspace" : null,
+        "detailWorkspace" : {
+          "summary" : [ {
+            "propertyPath" : "name",
+            "label" : "产品名称"
+          }, {
+            "propertyPath" : "productKey",
+            "label" : "产品标识"
+          }, {
+            "propertyPath" : "category.name",
+            "label" : "产品分类"
+          }, {
+            "propertyPath" : "model",
+            "label" : "产品型号"
+          } ],
+          "tabs" : [ {
+            "tabCode" : "models",
+            "label" : "模型与装配",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.models"
+          }, {
+            "tabCode" : "connections",
+            "label" : "连接与点位",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.connections"
+          }, {
+            "tabCode" : "behaviors",
+            "label" : "动作与事件",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.behaviors"
+          }, {
+            "tabCode" : "simulation",
+            "label" : "设备模拟器",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.simulation"
+          } ],
+          "imageProperty" : "image",
+          "imagePosition" : "LEFT",
+          "summaryColumns" : 3
+        },
         "formStyle" : "AUTO",
         "formRequiredFields" : [ "categoryId", "name" ],
         "menu" : {
@@ -18027,7 +17923,7 @@
         "joinTableFilterValues" : [ ],
         "dissociateAction" : "NONE",
         "required" : false,
-        "listVisible" : true,
+        "listVisible" : false,
         "formVisible" : false,
         "createWritable" : false,
         "updateWritable" : false
@@ -18051,7 +17947,7 @@
         "joinTableFilterValues" : [ ],
         "dissociateAction" : "NONE",
         "required" : false,
-        "listVisible" : true,
+        "listVisible" : false,
         "formVisible" : false,
         "createWritable" : false,
         "updateWritable" : false
@@ -18100,9 +17996,9 @@
         "dissociateAction" : "NONE",
         "required" : false,
         "listVisible" : true,
-        "formVisible" : true,
-        "createWritable" : true,
-        "updateWritable" : true
+        "formVisible" : false,
+        "createWritable" : false,
+        "updateWritable" : false
       }, {
         "id" : -20260906090401,
         "modelId" : -5013,
@@ -18123,31 +18019,7 @@
         "joinTableFilterValues" : [ ],
         "dissociateAction" : "NONE",
         "required" : false,
-        "listVisible" : true,
-        "formVisible" : false,
-        "createWritable" : false,
-        "updateWritable" : false
-      }, {
-        "id" : -20260906090402,
-        "modelId" : -5013,
-        "orderNo" : 106,
-        "relationCode" : "tags",
-        "label" : "产品标签",
-        "relationKind" : "MANY_TO_MANY",
-        "targetModelId" : -20260906090001,
-        "targetModelCode" : "iotTag",
-        "targetPackageName" : "site.addzero.biz.iot.thing",
-        "targetClassName" : "IotTag",
-        "joinColumn" : null,
-        "mappedBy" : null,
-        "joinTable" : "iot_product_tag",
-        "joinTableJoinColumn" : "product_id",
-        "joinTableInverseColumn" : "tag_id",
-        "joinTableFilterColumn" : null,
-        "joinTableFilterValues" : [ ],
-        "dissociateAction" : "NONE",
-        "required" : false,
-        "listVisible" : true,
+        "listVisible" : false,
         "formVisible" : false,
         "createWritable" : false,
         "updateWritable" : false
@@ -18162,7 +18034,7 @@
       "tableName" : "iot_product_category",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 15,
+      "version" : 16,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -18186,7 +18058,7 @@
         "packageName" : "site.addzero.biz.iot.product",
         "qualifiedName" : "site.addzero.biz.iot.product.generated.entity.IotProductCategory",
         "className" : "IotProductCategory",
-        "displayName" : null,
+        "displayName" : "产品分类",
         "description" : "IoT 产品分类。",
         "path" : "/iot/product-category",
         "generateController" : true,
@@ -18577,7 +18449,7 @@
       "tableName" : "iot_protocol",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 3,
+      "version" : 6,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -18601,20 +18473,20 @@
         "packageName" : "site.addzero.biz.iot.protocol",
         "qualifiedName" : "site.addzero.biz.iot.protocol.generated.entity.IotProtocol",
         "className" : "IotProtocol",
-        "displayName" : null,
+        "displayName" : "接入协议",
         "description" : "IoT 接入协议。\n\n产品和设备使用协议解析码匹配对应的驱动插件。",
         "path" : "/iot/protocol",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
         "detailWorkspace" : null,
         "formStyle" : "AUTO",
         "menu" : {
-          "enabled" : true
+          "enabled" : false
         },
         "excel" : null,
         "properties" : [ {
@@ -19203,7 +19075,7 @@
       "tableName" : "iot_repair_task",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -19240,7 +19112,7 @@
         "packageName" : "site.addzero.biz.iot.repair.task",
         "qualifiedName" : "site.addzero.biz.iot.repair.task.generated.entity.IotRepairTask",
         "className" : "IotRepairTask",
-        "displayName" : null,
+        "displayName" : "维修任务",
         "description" : "IoT 维修任务。\n\n维修任务由维修人员认领处理，每次状态变化都会追加一条处理记录。",
         "path" : "/iot-repair-task",
         "generateController" : true,
@@ -19890,7 +19762,7 @@
       "tableName" : "iot_repair_task_record",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 4,
+      "version" : 5,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -19914,7 +19786,7 @@
         "packageName" : "site.addzero.biz.iot.repair.task",
         "qualifiedName" : "site.addzero.biz.iot.repair.task.generated.entity.IotRepairTaskRecord",
         "className" : "IotRepairTaskRecord",
-        "displayName" : null,
+        "displayName" : "维修任务详情",
         "description" : "IoT 维修任务详情",
         "path" : "/iot-repair-task-record",
         "generateController" : true,
@@ -20149,7 +20021,7 @@
       "tableName" : "iot_rule_engine_rule",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -20173,7 +20045,7 @@
         "packageName" : "site.addzero.biz.iot.rule",
         "qualifiedName" : "site.addzero.biz.iot.rule.generated.entity.IotRule",
         "className" : "IotRule",
-        "displayName" : null,
+        "displayName" : "规则引擎规则",
         "description" : "IoT 规则引擎规则。",
         "path" : "/iot/rule-engine",
         "generateController" : true,
@@ -20611,7 +20483,7 @@
       "tableName" : "iot_scene_rule",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 1,
+      "version" : 2,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -20635,7 +20507,7 @@
         "packageName" : "site.addzero.biz.iot.rule",
         "qualifiedName" : "site.addzero.biz.iot.rule.generated.entity.IotSceneRule",
         "className" : "IotSceneRule",
-        "displayName" : null,
+        "displayName" : "场景联动规则",
         "description" : "设备消息、定时任务与执行动作组成的场景联动规则。",
         "path" : "/iot/scene-rule",
         "generateController" : true,
@@ -20820,22 +20692,22 @@
       "relations" : [ ],
       "featurePackageName" : "site.addzero.biz.iot.rule"
     }, {
-      "id" : -20260906090001,
-      "modelCode" : "iotTag",
-      "name" : "IoT 标签",
-      "packageName" : "site.addzero.biz.iot.thing",
-      "className" : "IotTag",
-      "tableName" : "iot_tag",
+      "id" : -202609161100002,
+      "modelCode" : "iotSimulator",
+      "name" : "设备模拟器",
+      "packageName" : "site.addzero.biz.iot.simulation",
+      "className" : "IotSimulator",
+      "tableName" : "iot_simulator",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 2,
+      "version" : 3,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
         "sourceQualifiedName" : null,
         "sourceContributorId" : null,
         "baseMode" : "DEFAULT",
-        "baseModels" : [ "BASE_ENTITY", "DELETED" ],
+        "baseModels" : [ "BASE_ENTITY", "DELETED", "TENANT" ],
         "superTypes" : [ ],
         "inheritedProperties" : [ ],
         "inheritedRelationCodes" : [ ],
@@ -20849,22 +20721,47 @@
       },
       "dtoDefinitions" : [ ],
       "routeConfig" : {
-        "packageName" : "site.addzero.biz.iot.thing",
-        "qualifiedName" : "site.addzero.biz.iot.thing.generated.entity.IotTag",
-        "className" : "IotTag",
-        "displayName" : null,
-        "description" : "产品与设备可复用的标签定义。",
-        "path" : "/iot/tag",
+        "packageName" : "site.addzero.biz.iot.simulation",
+        "qualifiedName" : "site.addzero.biz.iot.simulation.generated.entity.IotSimulator",
+        "className" : "IotSimulator",
+        "displayName" : "设备模拟器",
+        "description" : null,
+        "path" : "/iot/simulator",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
+        "enabledOperations" : [ "CREATE", "DELETE", "GET", "PAGE", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
-        "detailWorkspace" : null,
+        "detailWorkspace" : {
+          "summary" : [ {
+            "propertyPath" : "name",
+            "label" : "模拟器名称"
+          }, {
+            "propertyPath" : "description",
+            "label" : "说明"
+          } ],
+          "tabs" : [ {
+            "tabCode" : "server",
+            "label" : "协议服务与调试",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.simulator.server"
+          } ],
+          "imageProperty" : null,
+          "imagePosition" : "LEFT",
+          "summaryColumns" : 3
+        },
         "formStyle" : "AUTO",
-        "formRequiredFields" : [ "name", "tagKey" ],
+        "formRequiredFields" : [ "name" ],
         "menu" : {
           "enabled" : true
         },
@@ -20876,18 +20773,18 @@
         "dtoSchemas" : [ ],
         "discriminator" : null,
         "authenticated" : true,
-        "featurePackageName" : "site.addzero.biz.iot.thing",
+        "featurePackageName" : "site.addzero.biz.iot.simulation",
         "modelCode" : null,
         "agentExposure" : {
           "operations" : { }
         }
       },
       "fields" : [ {
-        "id" : -20260906090101,
-        "modelId" : -20260906090001,
+        "id" : -202609161100003,
+        "modelId" : -202609161100002,
         "orderNo" : 10,
         "fieldCode" : "name",
-        "label" : "标签名称",
+        "label" : "模拟器名称",
         "kotlinType" : "String",
         "dbColumn" : "name",
         "required" : true,
@@ -20896,7 +20793,7 @@
         "formControl" : "INPUT",
         "dictCode" : null,
         "defaultValue" : null,
-        "remark" : "面向用户显示的标签名称。",
+        "remark" : null,
         "serialized" : false,
         "maxLength" : 255,
         "enumStorage" : null,
@@ -20904,53 +20801,11 @@
         "createWritable" : true,
         "updateWritable" : true
       }, {
-        "id" : -20260906090102,
-        "modelId" : -20260906090001,
+        "id" : -202609161100004,
+        "modelId" : -202609161100002,
         "orderNo" : 20,
-        "fieldCode" : "tagKey",
-        "label" : "标签键",
-        "kotlinType" : "String",
-        "dbColumn" : "tag_key",
-        "required" : true,
-        "listVisible" : true,
-        "formVisible" : true,
-        "formControl" : "INPUT",
-        "dictCode" : null,
-        "defaultValue" : null,
-        "remark" : "继承与覆盖使用的稳定键。",
-        "serialized" : false,
-        "maxLength" : 100,
-        "enumStorage" : null,
-        "key" : false,
-        "createWritable" : true,
-        "updateWritable" : true
-      }, {
-        "id" : -20260906090103,
-        "modelId" : -20260906090001,
-        "orderNo" : 30,
-        "fieldCode" : "tagValue",
-        "label" : "标签值",
-        "kotlinType" : "String",
-        "dbColumn" : "tag_value",
-        "required" : false,
-        "listVisible" : true,
-        "formVisible" : true,
-        "formControl" : "INPUT",
-        "dictCode" : null,
-        "defaultValue" : null,
-        "remark" : "标签值。",
-        "serialized" : false,
-        "maxLength" : 500,
-        "enumStorage" : null,
-        "key" : false,
-        "createWritable" : true,
-        "updateWritable" : true
-      }, {
-        "id" : -20260906090104,
-        "modelId" : -20260906090001,
-        "orderNo" : 40,
         "fieldCode" : "description",
-        "label" : "标签说明",
+        "label" : "说明",
         "kotlinType" : "String",
         "dbColumn" : "description",
         "required" : false,
@@ -20959,65 +20814,17 @@
         "formControl" : "TEXTAREA",
         "dictCode" : null,
         "defaultValue" : null,
-        "remark" : "标签说明。",
+        "remark" : null,
         "serialized" : false,
-        "maxLength" : 1000,
+        "maxLength" : 2000,
         "enumStorage" : null,
         "key" : false,
         "createWritable" : true,
         "updateWritable" : true
       } ],
-      "queries" : [ {
-        "id" : -20260906090201,
-        "modelId" : -20260906090001,
-        "orderNo" : 10,
-        "queryCode" : "name",
-        "label" : "标签名称",
-        "logic" : "AND",
-        "items" : [ {
-          "id" : -20260906090301,
-          "queryId" : -20260906090201,
-          "orderNo" : 10,
-          "fieldCode" : "name",
-          "operator" : "LIKE",
-          "valueType" : "SINGLE",
-          "paramName" : "name"
-        } ]
-      }, {
-        "id" : -20260906090202,
-        "modelId" : -20260906090001,
-        "orderNo" : 20,
-        "queryCode" : "tagKey",
-        "label" : "标签键",
-        "logic" : "AND",
-        "items" : [ {
-          "id" : -20260906090302,
-          "queryId" : -20260906090202,
-          "orderNo" : 10,
-          "fieldCode" : "tagKey",
-          "operator" : "LIKE",
-          "valueType" : "SINGLE",
-          "paramName" : "tagKey"
-        } ]
-      }, {
-        "id" : -20260906090203,
-        "modelId" : -20260906090001,
-        "orderNo" : 30,
-        "queryCode" : "tagValue",
-        "label" : "标签值",
-        "logic" : "AND",
-        "items" : [ {
-          "id" : -20260906090303,
-          "queryId" : -20260906090203,
-          "orderNo" : 10,
-          "fieldCode" : "tagValue",
-          "operator" : "LIKE",
-          "valueType" : "SINGLE",
-          "paramName" : "tagValue"
-        } ]
-      } ],
+      "queries" : [ ],
       "relations" : [ ],
-      "featurePackageName" : "site.addzero.biz.iot.thing"
+      "featurePackageName" : "site.addzero.biz.iot.simulation"
     }, {
       "id" : -20260824164012,
       "modelCode" : "iotThingBinding",
@@ -21027,7 +20834,7 @@
       "tableName" : "iot_thing_binding",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 4,
+      "version" : 7,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -21051,19 +20858,21 @@
         "packageName" : "site.addzero.biz.iot.driver.binding",
         "qualifiedName" : "site.addzero.biz.iot.driver.binding.generated.entity.IotThingBinding",
         "className" : "IotThingBinding",
-        "displayName" : null,
+        "displayName" : "物模型接入映射",
         "description" : "每个节点物模型独立选择连接、协议编解码能力和点位映射。",
         "path" : "/iot/thing-binding",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ "thingModel.id", "thingModel.identifier", "thingModel.name" ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
         "detailWorkspace" : null,
         "formStyle" : "AUTO",
-        "menu" : null,
+        "menu" : {
+          "enabled" : false
+        },
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -21220,7 +21029,7 @@
       "tableName" : "iot_thing_model",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 5,
+      "version" : 8,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -21244,20 +21053,20 @@
         "packageName" : "site.addzero.biz.iot.thing",
         "qualifiedName" : "site.addzero.biz.iot.thing.generated.entity.IotThingModel",
         "className" : "IotThingModel",
-        "displayName" : null,
+        "displayName" : "物模型与事件",
         "description" : "可被多个产品和设备复用的属性、事件与服务定义。",
         "path" : "/iot/thing-model",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
         "detailWorkspace" : null,
         "formStyle" : "AUTO",
         "menu" : {
-          "enabled" : true
+          "enabled" : false
         },
         "excel" : null,
         "properties" : [ {
@@ -22013,7 +21822,7 @@
       "tableName" : "iot_threshold_config",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 3,
+      "version" : 4,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -22037,7 +21846,7 @@
         "packageName" : "site.addzero.biz.iot.threshold",
         "qualifiedName" : "site.addzero.biz.iot.threshold.generated.entity.IotThresholdConfig",
         "className" : "IotThresholdConfig",
-        "displayName" : null,
+        "displayName" : "阈值配置",
         "description" : "IoT 阈值配置。",
         "path" : "/iot/threshold-config",
         "generateController" : true,
@@ -22421,7 +22230,7 @@
       "tableName" : "iot_work_order",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 1,
+      "version" : 2,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -22451,7 +22260,7 @@
         "packageName" : "site.addzero.biz.iot.workorder",
         "qualifiedName" : "site.addzero.biz.iot.workorder.generated.entity.IotWorkOrder",
         "className" : "IotWorkOrder",
-        "displayName" : null,
+        "displayName" : "工单",
         "description" : "IoT 工单统一查询入口。",
         "path" : "/iot/work-order",
         "generateController" : true,
@@ -44510,7 +44319,7 @@
         "packageName" : "site.addzero.biz.iot.alarm",
         "qualifiedName" : "site.addzero.biz.iot.alarm.generated.entity.IotAlertConfig",
         "className" : "IotAlertConfig",
-        "displayName" : null,
+        "displayName" : "告警配置",
         "description" : "场景规则触发告警时使用的级别、推送人和通知模板配置。",
         "path" : "/iot/alert-config",
         "generateController" : true,
@@ -44544,12 +44353,12 @@
         "packageName" : "site.addzero.biz.iot.device",
         "qualifiedName" : "site.addzero.biz.iot.device.generated.entity.IotDevice",
         "className" : "IotDevice",
-        "displayName" : null,
+        "displayName" : "设备",
         "description" : "IoT 设备。",
         "path" : "/iot/device",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "allProtocols", "allTags", "allThingModels", "area.id", "categories.id", "categories.name", "categoryIds", "product.id", "product.model", "product.name", "product.protocol.id", "product.protocol.protocolKey", "product.protocols.*", "product.tags.*", "product.thingModels.*", "productId", "project.id", "protocols.*", "tags.*", "thingModels.*" ],
+        "fetchPaths" : [ "allProtocols", "allThingModels", "area.id", "categories.id", "categories.name", "categoryIds", "product.id", "product.model", "product.name", "product.protocol.id", "product.protocol.protocolKey", "product.protocols.*", "product.thingModels.*", "productId", "project.id", "protocols.*", "thingModels.*" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
@@ -44585,168 +44394,108 @@
             "label" : "最后上线时间"
           } ],
           "tabs" : [ {
-            "tabCode" : "protocol",
-            "label" : "协议配置",
-            "source" : "RELATION",
-            "propertyPath" : "allProtocols",
-            "sourceModelCode" : null,
-            "path" : null,
-            "queryParameter" : null,
-            "fixedQuery" : { },
-            "filterProperty" : null,
-            "filterValue" : null,
-            "columns" : [ {
-              "propertyPath" : "name",
-              "label" : "协议名称"
-            }, {
-              "propertyPath" : "protocolKey",
-              "label" : "协议标识"
-            }, {
-              "propertyPath" : "protocolType_dictText",
-              "label" : "协议类型"
-            }, {
-              "propertyPath" : "config",
-              "label" : "配置"
-            } ]
-          }, {
-            "tabCode" : "properties",
-            "label" : "物模型属性",
-            "source" : "RELATION",
-            "propertyPath" : "allThingModels",
-            "sourceModelCode" : null,
-            "path" : null,
-            "queryParameter" : null,
-            "fixedQuery" : { },
-            "filterProperty" : "type",
-            "filterValue" : "1",
-            "columns" : [ {
-              "propertyPath" : "name",
-              "label" : "属性名称"
-            }, {
-              "propertyPath" : "identifier",
-              "label" : "标识"
-            }, {
-              "propertyPath" : "dataType_dictText",
-              "label" : "数据类型"
-            }, {
-              "propertyPath" : "accessMode_dictText",
-              "label" : "访问模式"
-            }, {
-              "propertyPath" : "unit",
-              "label" : "单位"
-            }, {
-              "propertyPath" : "description",
-              "label" : "说明"
-            }, {
-              "propertyPath" : "propertySpec",
-              "label" : "属性配置"
-            } ]
-          }, {
-            "tabCode" : "events",
-            "label" : "事件",
-            "source" : "RELATION",
-            "propertyPath" : "allThingModels",
-            "sourceModelCode" : null,
-            "path" : null,
-            "queryParameter" : null,
-            "fixedQuery" : { },
-            "filterProperty" : "type",
-            "filterValue" : "2",
-            "columns" : [ {
-              "propertyPath" : "name",
-              "label" : "事件名称"
-            }, {
-              "propertyPath" : "identifier",
-              "label" : "标识"
-            }, {
-              "propertyPath" : "eventSpec",
-              "label" : "事件配置"
-            }, {
-              "propertyPath" : "description",
-              "label" : "说明"
-            } ]
-          }, {
-            "tabCode" : "services",
-            "label" : "服务",
-            "source" : "RELATION",
-            "propertyPath" : "allThingModels",
-            "sourceModelCode" : null,
-            "path" : null,
-            "queryParameter" : null,
-            "fixedQuery" : { },
-            "filterProperty" : "type",
-            "filterValue" : "3",
-            "columns" : [ {
-              "propertyPath" : "name",
-              "label" : "服务名称"
-            }, {
-              "propertyPath" : "identifier",
-              "label" : "标识"
-            }, {
-              "propertyPath" : "accessMode_dictText",
-              "label" : "访问模式"
-            }, {
-              "propertyPath" : "serviceSpec",
-              "label" : "服务配置"
-            }, {
-              "propertyPath" : "description",
-              "label" : "说明"
-            } ]
-          }, {
-            "tabCode" : "monitoring",
-            "label" : "数据监测",
-            "source" : "MODEL_PAGE",
+            "tabCode" : "models",
+            "label" : "模型与装配",
+            "source" : "CUSTOM_PANEL",
             "propertyPath" : null,
-            "sourceModelCode" : "iotDeviceData",
+            "sourceModelCode" : null,
             "path" : null,
-            "queryParameter" : "deviceId",
+            "queryParameter" : null,
             "fixedQuery" : { },
             "filterProperty" : null,
             "filterValue" : null,
-            "columns" : [ {
-              "propertyPath" : "uploadTime",
-              "label" : "采集时间"
-            }, {
-              "propertyPath" : "attributeKey",
-              "label" : "属性标识"
-            }, {
-              "propertyPath" : "attributeValue",
-              "label" : "属性值"
-            }, {
-              "propertyPath" : "description",
-              "label" : "说明"
-            } ]
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.models"
           }, {
-            "tabCode" : "operationLogs",
-            "label" : "操作日志",
+            "tabCode" : "connections",
+            "label" : "连接与点位",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.connections"
+          }, {
+            "tabCode" : "behaviors",
+            "label" : "动作与事件",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.behaviors"
+          }, {
+            "tabCode" : "observations",
+            "label" : "实时采集与控制",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.observations"
+          }, {
+            "tabCode" : "history",
+            "label" : "采集历史",
             "source" : "REST_PAGE",
             "propertyPath" : null,
             "sourceModelCode" : null,
-            "path" : "/system/operate-log/page-list",
-            "queryParameter" : "bizId",
+            "path" : "/iot/device/assembly/history-page",
+            "queryParameter" : "id",
             "fixedQuery" : { },
             "filterProperty" : null,
             "filterValue" : null,
             "columns" : [ {
-              "propertyPath" : "operateTime",
-              "label" : "操作时间"
+              "propertyPath" : "sample.key",
+              "label" : "属性"
             }, {
-              "propertyPath" : "type",
-              "label" : "业务类型"
+              "propertyPath" : "sample.value",
+              "label" : "值"
             }, {
-              "propertyPath" : "subType",
-              "label" : "业务子类型"
+              "propertyPath" : "sample.rawValue",
+              "label" : "原始值"
             }, {
-              "propertyPath" : "action",
-              "label" : "操作"
+              "propertyPath" : "sample.quality",
+              "label" : "质量"
             }, {
-              "propertyPath" : "operator",
-              "label" : "操作人"
-            } ]
-          } ]
+              "propertyPath" : "sampledAt",
+              "label" : "采集时间"
+            }, {
+              "propertyPath" : "sample.error",
+              "label" : "错误"
+            } ],
+            "componentKey" : null
+          }, {
+            "tabCode" : "simulation",
+            "label" : "设备模拟器",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.simulation"
+          } ],
+          "imageProperty" : "image",
+          "imagePosition" : "LEFT",
+          "summaryColumns" : 3
         },
         "formStyle" : "AUTO",
-        "formRequiredFields" : [ "deviceKey", "name", "productId", "projectId" ],
+        "formRequiredFields" : [ "deviceKey", "name" ],
         "menu" : {
           "enabled" : true
         },
@@ -45787,28 +45536,6 @@
           "description" : "所属产品编号。",
           "enumValues" : [ ]
         }, {
-          "propertyName" : "ratedCurrent",
-          "parameterName" : "ratedCurrent",
-          "operator" : "EQ",
-          "type" : "number",
-          "format" : "double",
-          "endParameterName" : null,
-          "required" : false,
-          "stateCases" : [ ],
-          "description" : "额定电流。",
-          "enumValues" : [ ]
-        }, {
-          "propertyName" : "rulePlanId",
-          "parameterName" : "rulePlanId",
-          "operator" : "EQ",
-          "type" : "integer",
-          "format" : "int64",
-          "endParameterName" : null,
-          "required" : false,
-          "stateCases" : [ ],
-          "description" : "天津规则方案作用域编号。",
-          "enumValues" : [ ]
-        }, {
           "propertyName" : "serialNumber",
           "parameterName" : "serialNumber",
           "operator" : "EQ",
@@ -45829,17 +45556,6 @@
           "required" : false,
           "stateCases" : [ ],
           "description" : "设备启用状态。",
-          "enumValues" : [ ]
-        }, {
-          "propertyName" : "topologyLimitCurrent",
-          "parameterName" : "topologyLimitCurrent",
-          "operator" : "EQ",
-          "type" : "number",
-          "format" : "double",
-          "endParameterName" : null,
-          "required" : false,
-          "stateCases" : [ ],
-          "description" : "供电拓扑节点限值电流。",
           "enumValues" : [ ]
         }, {
           "propertyName" : "videoUrl",
@@ -45871,7 +45587,7 @@
         "packageName" : "site.addzero.biz.iot.device",
         "qualifiedName" : "site.addzero.biz.iot.device.generated.entity.IotDeviceCategory",
         "className" : "IotDeviceCategory",
-        "displayName" : null,
+        "displayName" : "设备分类",
         "description" : "IoT 设备分类。",
         "path" : "/iot/device-category",
         "generateController" : true,
@@ -45910,7 +45626,7 @@
         "packageName" : "site.addzero.biz.iot.command",
         "qualifiedName" : "site.addzero.biz.iot.command.generated.entity.IotDeviceCommandLog",
         "className" : "IotDeviceCommandLog",
-        "displayName" : null,
+        "displayName" : "设备命令下发日志",
         "description" : "IoT 设备命令下发日志。",
         "path" : "/iot/device-command-log",
         "generateController" : true,
@@ -46220,7 +45936,7 @@
         "packageName" : "site.addzero.biz.iot.device",
         "qualifiedName" : "site.addzero.biz.iot.device.generated.entity.IotDeviceData",
         "className" : "IotDeviceData",
-        "displayName" : null,
+        "displayName" : "设备遥测数据",
         "description" : "设备属性遥测记录。",
         "path" : "/iot/device-data",
         "generateController" : true,
@@ -46259,7 +45975,7 @@
         "packageName" : "site.addzero.biz.iot.event",
         "qualifiedName" : "site.addzero.biz.iot.event.generated.entity.IotDeviceEvent",
         "className" : "IotDeviceEvent",
-        "displayName" : null,
+        "displayName" : "设备事件记录",
         "description" : "IoT 设备事件记录。",
         "path" : "/iot/device-event",
         "generateController" : true,
@@ -46543,20 +46259,20 @@
         "packageName" : "site.addzero.biz.iot.driver.binding",
         "qualifiedName" : "site.addzero.biz.iot.driver.binding.generated.entity.IotDriverBinding",
         "className" : "IotDriverBinding",
-        "displayName" : null,
+        "displayName" : "连接配置",
         "description" : "节点连接与传输配置；专有编解码能力可选。",
         "path" : "/iot/driver-binding",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
         "detailWorkspace" : null,
         "formStyle" : "AUTO",
         "menu" : {
-          "enabled" : true
+          "enabled" : false
         },
         "excel" : null,
         "properties" : [ ],
@@ -46579,7 +46295,7 @@
         "packageName" : "site.addzero.biz.iot.alarm",
         "qualifiedName" : "site.addzero.biz.iot.alarm.generated.entity.IotFaultAlarm",
         "className" : "IotFaultAlarm",
-        "displayName" : null,
+        "displayName" : "设备故障告警记录",
         "description" : "IoT 设备故障告警记录。",
         "path" : "/iot/fault-alarm",
         "generateController" : true,
@@ -47714,7 +47430,7 @@
         "packageName" : "site.addzero.biz.iot.maintenance",
         "qualifiedName" : "site.addzero.biz.iot.maintenance.generated.entity.IotMaintenancePlan",
         "className" : "IotMaintenancePlan",
-        "displayName" : null,
+        "displayName" : "保养计划",
         "description" : "IoT 保养计划。\n\n保养计划是设备保养业务的规则模板，用于维护周期、负责人、项目清单和保养要求。",
         "path" : "/iot/maintenance-plan",
         "generateController" : true,
@@ -48195,7 +47911,7 @@
         "packageName" : "site.addzero.biz.iot.maintenance.task",
         "qualifiedName" : "site.addzero.biz.iot.maintenance.task.generated.entity.IotMaintenanceTask",
         "className" : "IotMaintenanceTask",
-        "displayName" : null,
+        "displayName" : "保养任务",
         "description" : "IoT 保养任务。\n\n保养任务由保养计划按周期生成，表示某一次具体需要执行的设备保养。",
         "path" : "/iot/maintenance-task",
         "generateController" : true,
@@ -49297,7 +49013,7 @@
         "packageName" : "site.addzero.biz.iot.repair",
         "qualifiedName" : "site.addzero.biz.iot.repair.generated.entity.IotMalfunction",
         "className" : "IotMalfunction",
-        "displayName" : null,
+        "displayName" : "故障上报",
         "description" : "IoT 故障上报。\n\n设备发生故障后由用户上报，并自动创建一条维修任务。",
         "path" : "/iot-malfunction",
         "generateController" : true,
@@ -49726,7 +49442,7 @@
         "packageName" : "site.addzero.biz.iot.inspection.plan",
         "qualifiedName" : "site.addzero.biz.iot.inspection.plan.generated.entity.IotPatrolPlan",
         "className" : "IotPatrolPlan",
-        "displayName" : null,
+        "displayName" : "巡检计划",
         "description" : "IoT 巡检计划。\n\n设备产生巡检计划，计划指定巡检路线和点位，按周期生成巡检任务。",
         "path" : "/iot/patrol-plan",
         "generateController" : true,
@@ -50956,7 +50672,7 @@
         "packageName" : "site.addzero.biz.iot.inspection.point",
         "qualifiedName" : "site.addzero.biz.iot.inspection.point.generated.entity.IotPatrolPoint",
         "className" : "IotPatrolPoint",
-        "displayName" : null,
+        "displayName" : "巡检点",
         "description" : "IoT 巡检点。\n\n巡检点是巡检的最小执行单元，可被多条巡检路线引用。",
         "path" : "/iot/patrol-point",
         "generateController" : true,
@@ -51277,7 +50993,7 @@
         "packageName" : "site.addzero.biz.iot.inspection.route",
         "qualifiedName" : "site.addzero.biz.iot.inspection.route.generated.entity.IotPatrolRoute",
         "className" : "IotPatrolRoute",
-        "displayName" : null,
+        "displayName" : "巡检路线",
         "description" : "IoT 巡检路线。",
         "path" : "/iot/patrol-route",
         "generateController" : true,
@@ -51692,7 +51408,7 @@
         "packageName" : "site.addzero.biz.iot.inspection.task",
         "qualifiedName" : "site.addzero.biz.iot.inspection.task.generated.entity.IotPatrolTask",
         "className" : "IotPatrolTask",
-        "displayName" : null,
+        "displayName" : "巡检任务",
         "description" : "IoT 巡检任务。\n\n巡检任务是巡检计划的一次执行实例，独立承载巡检处理状态和处理结果。",
         "path" : "/iot/patrol-task",
         "generateController" : true,
@@ -52696,12 +52412,12 @@
         "packageName" : "site.addzero.biz.iot.product",
         "qualifiedName" : "site.addzero.biz.iot.product.generated.entity.IotProduct",
         "className" : "IotProduct",
-        "displayName" : null,
+        "displayName" : "产品",
         "description" : "IoT 产品。",
         "path" : "/iot/product",
         "generateController" : true,
         "aliasPaths" : [ ],
-        "fetchPaths" : [ "allProtocols", "category.id", "categoryId", "deviceCount", "devices.id", "project.id", "protocol.id", "protocolId", "protocols.*", "tags.*", "thingModels.id" ],
+        "fetchPaths" : [ "allProtocols", "category.id", "categoryId", "deviceCount", "devices.id", "project.id", "protocol.id", "protocolId", "protocols.*", "thingModels.id" ],
         "excludePaths" : [ ],
         "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
         "tree" : null,
@@ -52714,7 +52430,77 @@
           "queryParameterByNodeType" : { },
           "draggable" : true
         },
-        "detailWorkspace" : null,
+        "detailWorkspace" : {
+          "summary" : [ {
+            "propertyPath" : "name",
+            "label" : "产品名称"
+          }, {
+            "propertyPath" : "productKey",
+            "label" : "产品标识"
+          }, {
+            "propertyPath" : "category.name",
+            "label" : "产品分类"
+          }, {
+            "propertyPath" : "model",
+            "label" : "产品型号"
+          } ],
+          "tabs" : [ {
+            "tabCode" : "models",
+            "label" : "模型与装配",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.models"
+          }, {
+            "tabCode" : "connections",
+            "label" : "连接与点位",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.connections"
+          }, {
+            "tabCode" : "behaviors",
+            "label" : "动作与事件",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.behaviors"
+          }, {
+            "tabCode" : "simulation",
+            "label" : "设备模拟器",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.assembly.simulation"
+          } ],
+          "imageProperty" : "image",
+          "imagePosition" : "LEFT",
+          "summaryColumns" : 3
+        },
         "formStyle" : "AUTO",
         "formRequiredFields" : [ "categoryId", "name" ],
         "menu" : {
@@ -53816,7 +53602,7 @@
         "packageName" : "site.addzero.biz.iot.product",
         "qualifiedName" : "site.addzero.biz.iot.product.generated.entity.IotProductCategory",
         "className" : "IotProductCategory",
-        "displayName" : null,
+        "displayName" : "产品分类",
         "description" : "IoT 产品分类。",
         "path" : "/iot/product-category",
         "generateController" : true,
@@ -54099,20 +53885,20 @@
         "packageName" : "site.addzero.biz.iot.protocol",
         "qualifiedName" : "site.addzero.biz.iot.protocol.generated.entity.IotProtocol",
         "className" : "IotProtocol",
-        "displayName" : null,
+        "displayName" : "接入协议",
         "description" : "IoT 接入协议。\n\n产品和设备使用协议解析码匹配对应的驱动插件。",
         "path" : "/iot/protocol",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
         "detailWorkspace" : null,
         "formStyle" : "AUTO",
         "menu" : {
-          "enabled" : true
+          "enabled" : false
         },
         "excel" : null,
         "properties" : [ {
@@ -54374,7 +54160,7 @@
         "packageName" : "site.addzero.biz.iot.repair.task",
         "qualifiedName" : "site.addzero.biz.iot.repair.task.generated.entity.IotRepairTask",
         "className" : "IotRepairTask",
-        "displayName" : null,
+        "displayName" : "维修任务",
         "description" : "IoT 维修任务。\n\n维修任务由维修人员认领处理，每次状态变化都会追加一条处理记录。",
         "path" : "/iot-repair-task",
         "generateController" : true,
@@ -54864,7 +54650,7 @@
         "packageName" : "site.addzero.biz.iot.repair.task",
         "qualifiedName" : "site.addzero.biz.iot.repair.task.generated.entity.IotRepairTaskRecord",
         "className" : "IotRepairTaskRecord",
-        "displayName" : null,
+        "displayName" : "维修任务详情",
         "description" : "IoT 维修任务详情",
         "path" : "/iot-repair-task-record",
         "generateController" : true,
@@ -54898,7 +54684,7 @@
         "packageName" : "site.addzero.biz.iot.rule",
         "qualifiedName" : "site.addzero.biz.iot.rule.generated.entity.IotRule",
         "className" : "IotRule",
-        "displayName" : null,
+        "displayName" : "规则引擎规则",
         "description" : "IoT 规则引擎规则。",
         "path" : "/iot/rule-engine",
         "generateController" : true,
@@ -55156,7 +54942,7 @@
         "packageName" : "site.addzero.biz.iot.rule",
         "qualifiedName" : "site.addzero.biz.iot.rule.generated.entity.IotSceneRule",
         "className" : "IotSceneRule",
-        "displayName" : null,
+        "displayName" : "场景联动规则",
         "description" : "设备消息、定时任务与执行动作组成的场景联动规则。",
         "path" : "/iot/scene-rule",
         "generateController" : true,
@@ -55184,25 +54970,50 @@
         }
       }
     }, {
-      "routeCode" : "iotTag",
+      "routeCode" : "iotSimulator",
       "contributorId" : "iot",
       "route" : {
-        "packageName" : "site.addzero.biz.iot.thing",
-        "qualifiedName" : "site.addzero.biz.iot.thing.generated.entity.IotTag",
-        "className" : "IotTag",
-        "displayName" : null,
-        "description" : "产品与设备可复用的标签定义。",
-        "path" : "/iot/tag",
+        "packageName" : "site.addzero.biz.iot.simulation",
+        "qualifiedName" : "site.addzero.biz.iot.simulation.generated.entity.IotSimulator",
+        "className" : "IotSimulator",
+        "displayName" : "设备模拟器",
+        "description" : null,
+        "path" : "/iot/simulator",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
+        "enabledOperations" : [ "CREATE", "DELETE", "GET", "PAGE", "UPDATE" ],
         "tree" : null,
         "treeTable" : null,
-        "detailWorkspace" : null,
+        "detailWorkspace" : {
+          "summary" : [ {
+            "propertyPath" : "name",
+            "label" : "模拟器名称"
+          }, {
+            "propertyPath" : "description",
+            "label" : "说明"
+          } ],
+          "tabs" : [ {
+            "tabCode" : "server",
+            "label" : "协议服务与调试",
+            "source" : "CUSTOM_PANEL",
+            "propertyPath" : null,
+            "sourceModelCode" : null,
+            "path" : null,
+            "queryParameter" : null,
+            "fixedQuery" : { },
+            "filterProperty" : null,
+            "filterValue" : null,
+            "columns" : [ ],
+            "componentKey" : "iot.simulator.server"
+          } ],
+          "imageProperty" : null,
+          "imagePosition" : "LEFT",
+          "summaryColumns" : 3
+        },
         "formStyle" : "AUTO",
-        "formRequiredFields" : [ "name", "tagKey" ],
+        "formRequiredFields" : [ "name" ],
         "menu" : {
           "enabled" : true
         },
@@ -55214,7 +55025,7 @@
         "dtoSchemas" : [ ],
         "discriminator" : null,
         "authenticated" : true,
-        "featurePackageName" : "site.addzero.biz.iot.thing",
+        "featurePackageName" : "site.addzero.biz.iot.simulation",
         "modelCode" : null,
         "agentExposure" : {
           "operations" : { }
@@ -55227,19 +55038,21 @@
         "packageName" : "site.addzero.biz.iot.driver.binding",
         "qualifiedName" : "site.addzero.biz.iot.driver.binding.generated.entity.IotThingBinding",
         "className" : "IotThingBinding",
-        "displayName" : null,
+        "displayName" : "物模型接入映射",
         "description" : "每个节点物模型独立选择连接、协议编解码能力和点位映射。",
         "path" : "/iot/thing-binding",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ "thingModel.id", "thingModel.identifier", "thingModel.name" ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE" ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
         "detailWorkspace" : null,
         "formStyle" : "AUTO",
-        "menu" : null,
+        "menu" : {
+          "enabled" : false
+        },
         "excel" : null,
         "properties" : [ ],
         "queryFields" : [ ],
@@ -55261,20 +55074,20 @@
         "packageName" : "site.addzero.biz.iot.thing",
         "qualifiedName" : "site.addzero.biz.iot.thing.generated.entity.IotThingModel",
         "className" : "IotThingModel",
-        "displayName" : null,
+        "displayName" : "物模型与事件",
         "description" : "可被多个产品和设备复用的属性、事件与服务定义。",
         "path" : "/iot/thing-model",
         "generateController" : true,
         "aliasPaths" : [ ],
         "fetchPaths" : [ ],
         "excludePaths" : [ ],
-        "enabledOperations" : [ "CREATE", "DELETE", "DELETE_LIST", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT" ],
+        "enabledOperations" : [ "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST" ],
         "tree" : null,
         "treeTable" : null,
         "detailWorkspace" : null,
         "formStyle" : "AUTO",
         "menu" : {
-          "enabled" : true
+          "enabled" : false
         },
         "excel" : null,
         "properties" : [ {
@@ -55681,7 +55494,7 @@
         "packageName" : "site.addzero.biz.iot.threshold",
         "qualifiedName" : "site.addzero.biz.iot.threshold.generated.entity.IotThresholdConfig",
         "className" : "IotThresholdConfig",
-        "displayName" : null,
+        "displayName" : "阈值配置",
         "description" : "IoT 阈值配置。",
         "path" : "/iot/threshold-config",
         "generateController" : true,
@@ -55924,7 +55737,7 @@
         "packageName" : "site.addzero.biz.iot.workorder",
         "qualifiedName" : "site.addzero.biz.iot.workorder.generated.entity.IotWorkOrder",
         "className" : "IotWorkOrder",
-        "displayName" : null,
+        "displayName" : "工单",
         "description" : "IoT 工单统一查询入口。",
         "path" : "/iot/work-order",
         "generateController" : true,
@@ -70428,6 +70241,18 @@
       "libraryId" : -202608211700005,
       "parentId" : null
     }, {
+      "featureCode" : "simulation",
+      "name" : "设备模拟器",
+      "description" : null,
+      "packageName" : "site.addzero.biz.iot.simulation",
+      "contributorId" : "iot",
+      "modelCodes" : [ "iotSimulator" ],
+      "dtoCodes" : [ ],
+      "contractCodes" : [ ],
+      "featureId" : -202609161100001,
+      "libraryId" : -202608211700005,
+      "parentId" : null
+    }, {
       "featureCode" : "stats",
       "name" : "统计看板",
       "description" : "IoT 运行统计和看板聚合。",
@@ -70442,10 +70267,10 @@
     }, {
       "featureCode" : "thing",
       "name" : "物模型",
-      "description" : "可被多个产品和设备复用的属性、服务、事件物模型与标签。",
+      "description" : "可被多个产品和设备复用的属性、服务、事件物模型。",
       "packageName" : "site.addzero.biz.iot.thing",
       "contributorId" : "iot",
-      "modelCodes" : [ "iotTag", "iotThingModel" ],
+      "modelCodes" : [ "iotThingModel" ],
       "dtoCodes" : [ "iotThingEventSpec", "iotThingPropertySpec", "iotThingProtocolSpec", "iotThingServiceSpec", "modbusProtocolConfig", "s7ProtocolConfig" ],
       "contractCodes" : [ ],
       "featureId" : -202608221200033,

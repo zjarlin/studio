@@ -25,6 +25,8 @@ dependencies:
   - //studio/lib/iot/impl-iot-s7
   - //studio/lib/iot/impl-iot-sixin
   - //studio/lib/iot/impl-iot-xunrao
+  - //studio/lib/iot/protocol-reader
+  - //studio/lib/iot/device-simulator
   - //studio/lib/object-storage/impl-object-storage-postgresql
   - //studio/lib/banner/impl-banner-ktor
   - //studio/lib/business-controller/impl-business-controller-ktor

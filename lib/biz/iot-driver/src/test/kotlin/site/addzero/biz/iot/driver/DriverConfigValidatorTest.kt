@@ -27,6 +27,14 @@ class DriverConfigValidatorTest {
     private val validator = DriverConfigValidator(catalog, ingestionRuntime)
 
     @Test
+    fun `simulator configurations use the same binding validation entrypoint`() {
+        val valid = validator.validate(DriverConfigValidationRequest(config = mapper.readTree("""{"transport":"SIMULATOR","protocol":"modbus-tcp","points":[]}""")))
+        val invalid = validator.validate(DriverConfigValidationRequest(config = mapper.readTree("""{"transport":"UNKNOWN"}""")))
+        assertTrue(valid.valid, valid.errors.joinToString())
+        assertFalse(invalid.valid)
+    }
+
+    @Test
     fun `validates required fields from capability schema`() {
         val invalid = validator.validate(
             DriverConfigValidationRequest("EXAMPLE", mapper.readTree("{}")),

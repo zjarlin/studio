@@ -1,0 +1,13 @@
+{
+  "devices": 23,
+  "products": 5,
+  "deviceCategories": 19,
+  "productCategories": 8,
+  "menus": 314,
+  "roles": 9,
+  "roleMenus": 403,
+  "userRoles": 30,
+  "retainedLegacyHistory": 8433,
+  "auditRows": 7264,
+  "nameless": 0
+}

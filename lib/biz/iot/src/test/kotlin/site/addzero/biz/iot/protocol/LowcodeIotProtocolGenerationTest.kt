@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 
 class LowcodeIotProtocolGenerationTest {
     @Test
-    fun `generates protocol REST contract from model`() {
+    fun `imported protocol catalog exposes only read operations`() {
         val protocol = runtimeModelContract("iotProtocol")
 
         assertEquals("/iot/protocol", protocol.path)
@@ -17,9 +17,7 @@ class LowcodeIotProtocolGenerationTest {
             "IoT 接入协议。\n\n产品和设备使用协议解析码匹配对应的驱动插件。",
             protocol.modelDescription,
         )
-        assertTrue("CREATE" in protocol.enabledOperations)
-        assertTrue("UPDATE" in protocol.enabledOperations)
-        assertTrue("DELETE" in protocol.enabledOperations)
+        assertEquals(setOf("GET", "PAGE", "SIMPLE_LIST", "LIST_BY_CONDITION"), protocol.enabledOperations.toSet())
         assertTrue("GET" in protocol.enabledOperations)
         assertTrue("PAGE" in protocol.enabledOperations)
         assertTrue("SIMPLE_LIST" in protocol.enabledOperations)

@@ -11,42 +11,39 @@ import org.junit.jupiter.api.Test
 import site.addzero.biz.iot.device.generated.entity.IotDevice
 import site.addzero.biz.iot.product.generated.entity.IotProduct
 import site.addzero.biz.iot.protocol.generated.entity.IotProtocol
-import site.addzero.biz.iot.thing.generated.entity.IotTag
 import site.addzero.biz.iot.thing.generated.entity.IotThingModel
 
 class ProductDeviceCapabilityGenerationTest {
     @Test
-    fun `products and devices reuse protocols tags and thing models`() {
+    fun `imported capabilities remain readable for audits`() {
         val productType = ImmutableType.get(IotProduct::class.java)
         val deviceType = ImmutableType.get(IotDevice::class.java)
 
         assertMiddleTable(productType, "protocols", IotProtocol::class.java, "iot_product_protocol")
-        assertMiddleTable(productType, "tags", IotTag::class.java, "iot_product_tag")
         assertMiddleTable(productType, "thingModels", IotThingModel::class.java, "iot_product_thing_model")
         assertMiddleTable(deviceType, "protocols", IotProtocol::class.java, "iot_device_protocol")
-        assertMiddleTable(deviceType, "tags", IotTag::class.java, "iot_device_tag")
         assertMiddleTable(deviceType, "thingModels", IotThingModel::class.java, "iot_device_thing_model")
 
         assertTrue(productType.props.getValue("allProtocols").isFormula)
         assertTrue(deviceType.props.getValue("allProtocols").isFormula)
-        assertTrue(deviceType.props.getValue("allTags").isFormula)
         assertTrue(deviceType.props.getValue("allThingModels").isFormula)
-        assertFalse("product" in ImmutableType.get(IotTag::class.java).props)
-        assertFalse("device" in ImmutableType.get(IotTag::class.java).props)
+        assertFalse("tags" in productType.props)
+        assertFalse("tags" in deviceType.props)
+        assertFalse("allTags" in deviceType.props)
     }
 
     @Test
-    fun `generated maintenance models expose complete CRUD contracts`() {
-        val contracts = listOf("iotThingModel", "iotProtocol", "iotTag", "iotDriverBinding")
+    fun `imported protocol and binding catalogs remain read only after tag removal`() {
+        val contracts = listOf("iotThingModel", "iotProtocol", "iotDriverBinding")
             .map(::runtimeModelContract)
             .associateBy { it.path }
 
         assertEquals(
-            setOf("/iot/thing-model", "/iot/protocol", "/iot/tag", "/iot/driver-binding"),
+            setOf("/iot/thing-model", "/iot/protocol", "/iot/driver-binding"),
             contracts.keys,
         )
         contracts.values.forEach { contract ->
-            assertTrue(setOf("CREATE", "DELETE", "GET", "PAGE", "UPDATE").all(contract.enabledOperations::contains))
+            assertEquals(setOf("GET", "PAGE", "SIMPLE_LIST", "LIST_BY_CONDITION"), contract.enabledOperations.toSet())
         }
         assertEquals(
             "iot_thing_model_type",
@@ -66,29 +63,24 @@ class ProductDeviceCapabilityGenerationTest {
             status = 1
             product = null
             protocols = emptyList()
-            tags = emptyList()
             thingModels = emptyList()
         }
 
         assertTrue(ImmutableObjects.isLoaded(device, "allProtocols"))
-        assertTrue(ImmutableObjects.isLoaded(device, "allTags"))
         assertTrue(ImmutableObjects.isLoaded(device, "allThingModels"))
         assertTrue(device.allProtocols.isEmpty())
-        assertTrue(device.allTags.isEmpty())
         assertTrue(device.allThingModels.isEmpty())
     }
 
     @Test
-    fun `capability migration creates reusable tag and association tables`() {
-        val sql = checkNotNull(javaClass.classLoader.getResource(CAPABILITY_MIGRATION)).readText()
-
-        listOf(
-            "iot_tag",
-            "iot_product_tag",
-            "iot_device_tag",
-            "iot_product_protocol",
-            "iot_device_protocol",
-        ).forEach { table -> assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS $table")) }
+    fun `runtime contracts contain no tag model or tag fetch paths`() {
+        val routes = runtimeMetadataSnapshot().routes
+        assertFalse("iotTag" in routes)
+        listOf("iotProduct", "iotDevice").forEach { modelCode ->
+            val route = routes.getValue(modelCode)
+            assertFalse(route.properties.any { it.name in setOf("tags", "allTags") })
+            assertFalse(route.fetchPaths.any { path -> path.split('.').any { it in setOf("tags", "allTags") } })
+        }
     }
 }
 
@@ -104,6 +96,3 @@ private fun assertMiddleTable(
     assertEquals(targetType, property.targetType?.javaClass)
     assertEquals(tableName, property.getAnnotation(JoinTable::class.java)?.name)
 }
-
-private const val CAPABILITY_MIGRATION =
-    "db/migration/V20260906_090000__add_product_device_capabilities.sql"

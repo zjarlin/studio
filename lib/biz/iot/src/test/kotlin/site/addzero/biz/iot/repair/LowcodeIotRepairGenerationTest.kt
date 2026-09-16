@@ -16,7 +16,7 @@ class LowcodeIotRepairGenerationTest {
         val taskRecord = runtimeModelContract("iotRepairTaskRecord")
 
         assertEquals("IoT 故障上报。\n\n设备发生故障后由用户上报，并自动创建一条维修任务。", malfunction.modelDescription)
-        assertEquals("IoT 维修任务详情", taskRecord.modelName)
+        assertEquals("维修任务详情", taskRecord.modelName)
         assertEquals("IoT 维修任务详情", taskRecord.modelDescription)
         assertFalse(malfunction.properties.any { it.name == "taskStatus" })
         assertTrue(malfunction.properties.any { it.name == "workOrderStatus" })

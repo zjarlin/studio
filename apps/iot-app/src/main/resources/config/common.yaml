@@ -6,6 +6,10 @@ ktor:
     # HTTP 服务监听端口
     port: "$PORT:48080"
 app:
+  simulator:
+    python: "$IOT_SIMULATOR_PYTHON:python3"
+  collection:
+    enabled: "$IOT_COLLECTION_ENABLED:true"
   name: "IoT Application"
   identity:
     mode: "LOCAL"

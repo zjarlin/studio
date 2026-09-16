@@ -5,8 +5,29 @@ import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFalse
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 class IotFrontendGenerationMetadataMigrationTest {
+    @Test
+    fun `模拟器独立生成菜单和共享工作台`() {
+        val route = runtimeMetadataSnapshot().routes.getValue("iotSimulator")
+        assertEquals("/iot/simulator", route.path)
+        assertEquals(true, route.menu?.enabled)
+        assertEquals("iot.simulator.server", route.detailWorkspace?.tabs?.single()?.componentKey)
+        assertEquals("设备模拟器", route.displayName)
+    }
+
+    @Test
+    fun `产品和设备快照均包含真实聚合子页`() {
+        val routes = runtimeMetadataSnapshot().routes
+        val product = assertNotNull(routes.getValue("iotProduct").detailWorkspace)
+        val device = assertNotNull(routes.getValue("iotDevice").detailWorkspace)
+        assertEquals(listOf("models", "connections", "behaviors", "simulation"), product.tabs.map { it.tabCode })
+        assertEquals(listOf("models", "connections", "behaviors", "observations", "history", "simulation"), device.tabs.map { it.tabCode })
+        assertEquals("/iot/device/assembly/history-page", device.tabs.single { it.tabCode == "history" }.path)
+    }
+
     @Test
     fun `分类菜单默认关闭而产品设备保持开启`() {
         val sql = Path.of(EXPLICIT_MENU_MIGRATION_PATH).readText()

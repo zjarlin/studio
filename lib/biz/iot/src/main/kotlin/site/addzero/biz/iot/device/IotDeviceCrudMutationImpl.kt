@@ -1,5 +1,6 @@
 package site.addzero.biz.iot.device
 import site.addzero.iot.driver.*
+import site.addzero.biz.iot.assembly.requireAssemblyOwnership
 
 
 import site.addzero.biz.iot.device.generated.entity.*
@@ -78,14 +79,17 @@ class IotDeviceCrudMutationImpl(
     override val entityClass = IotDevice::class
 
     override fun beforeCreate(entity: IotDevice) {
+        requireAssemblyOwnership(entity, "product")
         validator.validateNameUniqueInCategories(entity)
     }
 
     override fun beforeUpsert(entity: IotDevice) {
+        requireAssemblyOwnership(entity, "product")
         validator.validateNameUniqueInCategories(entity)
     }
 
     override fun beforeUpdate(entity: IotDevice) {
+        requireAssemblyOwnership(entity, "product")
         validator.validateNameUniqueInCategories(entity)
     }
 }
