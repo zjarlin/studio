@@ -31,7 +31,7 @@ internal fun FrontendTreeTable.renderPanel(): String {
         |<aside class="tree-table-layout__sidebar">
         |  <ContentWrap class="tree-table-layout__tree">
         |    <header class="tree-table-layout__tree-header">
-        |      <strong>${sourceModel.name.escapeHtml()}</strong>
+        |      <strong>${sourceModel.displayName.escapeHtml()}</strong>
         |$createButton
         |    </header>
         |    <el-input v-model="treeKeyword" clearable placeholder="请输入关键词" />

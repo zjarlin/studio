@@ -236,6 +236,19 @@ class CommonResultResponseTest {
     }
 
     @Test
+    fun `argument validation reports a client error without a stack trace`() = testApplication {
+        application {
+            configurePlatformWeb()
+            routing { get("/invalid") { require(false) { "配置参数不合法" } } }
+        }
+        val response = client.get("/invalid")
+        val json = jacksonObjectMapper().readTree(response.body<String>())
+        assertEquals(400, json["code"].asInt())
+        assertEquals("配置参数不合法", json["msg"].asString())
+        assertFalse(response.headers.contains(UNHANDLED_ERROR_REQUEST_ID_HEADER))
+    }
+
+    @Test
     fun `typed route parameters are reported as client errors`() = testApplication {
         application {
             configurePlatformWeb()

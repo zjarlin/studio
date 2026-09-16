@@ -228,6 +228,7 @@ internal object LowcodeMetadataJson {
         qualifiedName = node.requiredText("qualifiedName"),
         className = node.requiredText("className"),
         modelCode = node.optionalText("modelCode"),
+        displayName = node.optionalText("displayName"),
         description = node.optionalText("description"),
         path = node.requiredText("path"),
         generateController = node.booleanOrDefault("generateController", true),
@@ -258,6 +259,10 @@ internal object LowcodeMetadataJson {
     )
 
     private fun readDetailWorkspace(node: JsonNode): LsiLowcodeDetailWorkspace = LsiLowcodeDetailWorkspace(
+        imageProperty = node.optionalText("imageProperty"),
+        imagePosition = node.optionalText("imagePosition")?.let(LsiLowcodeWorkspaceImagePosition::valueOf)
+            ?: LsiLowcodeWorkspaceImagePosition.LEFT,
+        summaryColumns = node.get("summaryColumns")?.asInt() ?: 3,
         summary = node.arrayOrEmpty("summary").map { item ->
             LsiLowcodeDetailSummaryItem(
                 propertyPath = item.requiredText("propertyPath"),
@@ -269,6 +274,7 @@ internal object LowcodeMetadataJson {
                 tabCode = tab.requiredText("tabCode"),
                 label = tab.requiredText("label"),
                 source = LsiLowcodeDetailTabSource.valueOf(tab.requiredText("source")),
+                componentKey = tab.optionalText("componentKey"),
                 propertyPath = tab.optionalText("propertyPath"),
                 sourceModelCode = tab.optionalText("sourceModelCode"),
                 path = tab.optionalText("path"),

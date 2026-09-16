@@ -42,6 +42,10 @@ enum class LsiLowcodeFormStyle {
     WORKSPACE,
 }
 
+/** 页面、菜单和接口说明共用显示名称，空配置回退到模型名称。 */
+fun LsiLowcodeRoute.resolvedDisplayName(fallback: String): String =
+    displayName?.trim()?.takeIf(String::isNotEmpty) ?: fallback
+
 fun LsiLowcodeRoute.resolvedFormStyle(): LsiLowcodeFormStyle = when (formStyle) {
     LsiLowcodeFormStyle.AUTO -> if (detailWorkspace == null) LsiLowcodeFormStyle.FORM else LsiLowcodeFormStyle.WORKSPACE
     else -> formStyle

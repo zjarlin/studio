@@ -380,12 +380,18 @@ object DefaultApplicationCatalog {
             environmentConfiguration(
                 "app.admin.passwordHash",
                 "ADMIN_PASSWORD_HASH",
-                "管理员密码的 BCrypt 摘要",
+                "环境认证的管理员密码 BCrypt 摘要；数据库认证在运行应用的管理员账号区域维护",
                 sensitive = true,
                 secretInput = ApplicationSecretInputDescriptor(
                     label = "管理员密码",
                     transform = ApplicationSecretTransform.BCRYPT,
                 ),
+            ),
+            environmentConfiguration(
+                "app.admin.username",
+                "ADMIN_USERNAME",
+                "环境认证的管理员用户名；数据库认证在运行应用的管理员账号区域维护",
+                defaultValue = "admin",
             ),
             environmentConfiguration(
                 "app.publicBaseUrl",

@@ -6,6 +6,9 @@ package site.addzero.platform.lowcode.generator
 data class LsiLowcodeDetailWorkspace(
     val summary: List<LsiLowcodeDetailSummaryItem> = emptyList(),
     val tabs: List<LsiLowcodeDetailTab> = emptyList(),
+    val imageProperty: String? = null,
+    val imagePosition: LsiLowcodeWorkspaceImagePosition = LsiLowcodeWorkspaceImagePosition.LEFT,
+    val summaryColumns: Int = 3,
 )
 
 /**
@@ -31,12 +34,15 @@ data class LsiLowcodeDetailTab(
     val filterProperty: String? = null,
     val filterValue: String? = null,
     val columns: List<LsiLowcodeDetailColumn> = emptyList(),
+    /** Key resolved only by the host's registered panel components, never an import path. */
+    val componentKey: String? = null,
 )
 
 enum class LsiLowcodeDetailTabSource {
     RELATION,
     MODEL_PAGE,
     REST_PAGE,
+    CUSTOM_PANEL,
 }
 
 /**
@@ -46,3 +52,5 @@ data class LsiLowcodeDetailColumn(
     val propertyPath: String,
     val label: String,
 )
+
+enum class LsiLowcodeWorkspaceImagePosition { LEFT, RIGHT }

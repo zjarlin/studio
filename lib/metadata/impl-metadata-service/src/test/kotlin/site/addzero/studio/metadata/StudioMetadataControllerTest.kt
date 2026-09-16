@@ -93,6 +93,16 @@ class StudioMetadataControllerTest {
                 assertEquals("catalog", featureDetail["data"]["featureCode"].asString())
 
                 val modelCommand = modelCommand(featureId)
+                listOf(
+                    """{"summaryColumns":0}""",
+                    """{"summaryColumns":5}""",
+                    """{"imageProperty":"missing"}""",
+                ).forEach { invalidLayout ->
+                    val invalidModel = modelCommand.deepCopy()
+                    invalidModel.set("routeConfig", mapper.readTree("""{"path":"/catalog","detailWorkspace":$invalidLayout}"""))
+                    val validation = client.postJson("/studio/api/lowcode/model/validate", invalidModel).result()
+                    assertEquals(false, validation["data"]["valid"].asBoolean())
+                }
                 assertValid(client, "/studio/api/lowcode/model/validate", modelCommand)
                 val modelId = client.postJson("/studio/api/lowcode/model/add", modelCommand).result()["data"].asLong()
                 val modelDetail = client.get("/studio/api/lowcode/model/detail?id=$modelId").result()
@@ -283,7 +293,7 @@ class StudioMetadataControllerTest {
                     set(
                         "routeConfig",
                         mapper.readTree(
-                            """{"path":"/catalog-record","enabledOperations":["CREATE","DELETE","GET","PAGE","UPDATE"]}""",
+                            """{"displayName":"业务目录","path":"/catalog-record","enabledOperations":["CREATE","DELETE","GET","PAGE","UPDATE"]}""",
                         ),
                     )
                 }
@@ -292,6 +302,8 @@ class StudioMetadataControllerTest {
                     frontendModel,
                 ).result()["data"].asLong()
 
+                val savedFrontendModel = client.get("/studio/api/lowcode/model/detail?id=$frontendModelId").result()["data"]
+                assertEquals("业务目录", savedFrontendModel["routeConfig"]["displayName"].asString())
                 val currentFrontend = resources.resolve("current-frontend").toAbsolutePath()
                 val currentGeneration = client.postJson(
                     "/studio/api/lowcode/application/generate-frontend",
@@ -302,6 +314,7 @@ class StudioMetadataControllerTest {
                 assertEquals(5, currentGeneration["createdFiles"].size())
                 assertTrue(Files.exists(currentFrontend.resolve("generated/CatalogRecord/index.vue")))
                 assertTrue(Files.exists(currentFrontend.resolve("generated/CatalogRecord/CatalogRecordApi.ts")))
+                assertTrue(Files.readString(currentFrontend.resolve("generated/CatalogRecord/CatalogRecordDetail.vue")).contains("查看业务目录"))
 
                 val catalog = client.get("/studio/api/lowcode/application/catalog").result()["data"]
                 assertTrue(catalog.any { provider -> provider["providerId"].asString() == "postgresql" })

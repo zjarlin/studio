@@ -1,0 +1,14 @@
+product: jvm/lib
+
+apply:
+  - ../../../build-config/common-jvm.module-template.yaml
+
+dependencies:
+  - //studio/lib/iot/device-simulator-api: exported
+  - $libs.kotlinx.coroutines.core
+  - $libs.jackson.databind
+  - $libs.jackson.module.kotlin
+
+test-dependencies:
+  - //studio/lib/iot/protocol-reader
+  - //studio/lib/iot/device-runtime

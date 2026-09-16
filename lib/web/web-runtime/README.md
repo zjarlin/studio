@@ -1,5 +1,7 @@
 # Ktor Web 基础设施
 
+接入与维护见 [AGENTS.md](AGENTS.md)。
+
 Maven 坐标：`site.addzero:web`。
 
 提供 Jackson、统一响应、错误响应、JWT、权限、租户上下文、CORS、监控、SSE 和 WebSocket 配置。
@@ -28,3 +30,5 @@ REST operation 权限判断，不允许匿名访问，也不会注入开发管�
 权限路径支持精确匹配、末尾 `/**` 资源子树，以及仅匹配一个路径段的 `*`。
 
 未处理异常始终以完整堆栈写入服务日志，并在响应头 `X-Request-ID` 和错误消息中返回同一请求标识。默认错误消息包含完整堆栈，避免异常被通用文案掩盖；确需隐藏内部实现的宿主可以显式配置 `app.web.exceptionDetailsEnabled=false`。
+
+受 JSON Schema 约束的响应可在路由插件的 `onCall` 中调用 `call.useResponseMapper(mapper)`，在统一包络和 HTTP 序列化之前应用专用 mapper。默认资产 ID 序列化不变；专用契约应显式将 ID 声明为字符串，保留数据中的 Int64 数值。参数 `require` 校验返回业务码 400，意外状态异常仍返回请求标识。

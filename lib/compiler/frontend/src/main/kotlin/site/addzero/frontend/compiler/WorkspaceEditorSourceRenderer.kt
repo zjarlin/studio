@@ -33,13 +33,6 @@ internal fun renderWorkspaceEditorState(model: LowcodeModelMeta): String = """
     |  }
     |}
     |
-    |const startEdit = async () => {
-    |  if (detail.value?.id == null) return
-    |  mode.value = 'update'
-    |  await nextTick()
-    |  await formRef.value?.open('update', detail.value.id)
-    |}
-    |
     |const handleFormSuccess = async (savedId?: EntityId) => {
     |  emit('success')
     |  if (savedId === undefined) {
@@ -47,19 +40,12 @@ internal fun renderWorkspaceEditorState(model: LowcodeModelMeta): String = """
     |    return
     |  }
     |  await loadDetail(savedId)
-    |  mode.value = 'view'
+    |  mode.value = '${if ("UPDATE" in model.routeConfig!!.enabledOperations) "update" else "view"}'
     |  await loadActiveTab()
     |}
     |
-    |const handleFormCancel = () => {
-    |  if (detail.value?.id == null) {
-    |    dialogVisible.value = false
-    |  } else {
-    |    mode.value = 'view'
-    |  }
-    |}
-    |
     |const open = async (nextMode: WorkspaceMode, id?: EntityId, defaults?: Record<string, unknown>) => {
+    |  activeTab.value = '${model.routeConfig?.detailWorkspace?.tabs?.firstOrNull()?.tabCode?.escapeTypescript().orEmpty()}'
     |  mode.value = nextMode
     |  detail.value = undefined
     |  dialogVisible.value = true
@@ -67,10 +53,8 @@ internal fun renderWorkspaceEditorState(model: LowcodeModelMeta): String = """
     |    await loadDetail(id)
     |    await loadActiveTab()
     |  }
-    |  if (nextMode !== 'view') {
-    |    await nextTick()
-    |    await formRef.value?.open(nextMode, id, defaults)
-    |  }
+    |  await nextTick()
+    |  await formRef.value?.open(nextMode === 'view' ? 'update' : nextMode, id, defaults, detail.value)
     |}
 """.trimMargin()
 
@@ -81,12 +65,11 @@ internal fun renderWorkspaceTitleState(
 ): String {
     val titlePath = workspace.summary.firstOrNull()?.propertyPath?.escapeTypescript()
     val titleValue = titlePath?.let { "displayValue(readValue(detail.value, '$it'))" }
-        ?: "'${model.name.escapeTypescript()}'"
+        ?: "'${model.displayName.escapeTypescript()}'"
     val title = if (editable) {
         """
             |const workspaceTitle = computed(() => {
-            |  if (mode.value === 'create') return '新增${model.name.escapeTypescript()}'
-            |  if (mode.value === 'update') return '编辑${model.name.escapeTypescript()}'
+            |  if (mode.value === 'create') return '新增${model.displayName.escapeTypescript()}'
             |  return $titleValue
             |})
         """.trimMargin()

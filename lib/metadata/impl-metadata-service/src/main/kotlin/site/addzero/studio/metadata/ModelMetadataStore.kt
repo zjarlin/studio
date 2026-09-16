@@ -108,6 +108,22 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
             if (formStyle == "WORKSPACE" && route.arrayOrEmpty("enabledOperations", mapper).none { it.asString() == "GET" }) {
                 errors += "routeConfig.formStyle 为 WORKSPACE 时必须启用 GET"
             }
+            route.get("detailWorkspace")?.takeUnless(JsonNode::isNull)?.let { workspace ->
+                if ((workspace.optionalText("imagePosition") ?: "LEFT") !in setOf("LEFT", "RIGHT")) {
+                    errors += "工作台图片位置必须为 LEFT 或 RIGHT"
+                }
+                val columns = workspace.get("summaryColumns")
+                if (columns != null && (!columns.isIntegralNumber || columns.asInt() !in 1..4)) {
+                    errors += "工作台摘要列数必须为 1 到 4"
+                }
+                workspace.optionalText("imageProperty")?.let { image ->
+                    val field = command.arrayOrEmpty("fields", mapper).find { it.optionalText("fieldCode") == image }
+                    val control = field?.optionalText("formControl")?.lowercase()?.replace('_', '-')
+                    if (control !in setOf("image-upload", "imageupload", "upload-image")) {
+                        errors += "工作台首图必须选择图片上传字段"
+                    }
+                }
+            }
             route.arrayOrEmpty("customOperations", mapper).forEachIndexed { index, operation ->
                 val functionCode = operation.optionalText("storedFunctionCode") ?: return@forEachIndexed
                 if (!storedFunctionExists(functionCode)) {

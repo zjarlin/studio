@@ -10,6 +10,7 @@ import { CatalogAction } from '@/components/composed/catalog-action/catalog-acti
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@platform/ui/components/generated/shadcn/tabs'
+import { AdministratorSettings } from './administrator-settings'
 
 type Config = NonNullable<StudioClientConfig>
 type Drafts = Record<string, Record<string, string>>
@@ -95,6 +96,7 @@ export function CurrentApplication({ config, error, onEdit, onSave, pending, sav
           </Field>
         </div>
       </FieldGroup>
+      {application.identityMode === 'LOCAL' && <AdministratorSettings />}
       <Tabs onValueChange={setActiveEnvironment} value={activeEnvironment}>
         <TabsList aria-label="应用环境" variant="line">
           {application.environments.map((environment) => (

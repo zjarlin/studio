@@ -3,6 +3,9 @@ package site.addzero.frontend.compiler
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import site.addzero.platform.lowcode.generator.LsiLowcodeDetailWorkspace
+import site.addzero.platform.lowcode.generator.LsiLowcodeDetailSummaryItem
+import site.addzero.platform.lowcode.generator.LsiLowcodeWorkspaceImagePosition
 import site.addzero.platform.lowcode.generator.LowcodeFieldMeta
 import site.addzero.platform.lowcode.generator.LowcodeModelKind
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
@@ -180,6 +183,17 @@ class FormSourceRendererTest {
     }
 
     @Test
+    fun `空日期不会提交空字符串且日期时间按 ISO 写入`() {
+        val source = renderForm(model(), listOf(
+            field("installedAt", "安装时间", "datetime", "java.time.LocalDateTime"),
+            field("sampledAt", "采样时间", "datetime", "java.time.Instant"),
+        ), operations = setOf("CREATE"))
+        assertTrue(source.contains("installedAt: undefined"))
+        assertTrue(source.contains("formData.value.installedAt ? String(formData.value.installedAt).replace(' ', 'T') : null"))
+        assertTrue(source.contains("new Date(formData.value.sampledAt).toISOString() : null"))
+    }
+
+    @Test
     fun `地图控件缺少经纬度字段时拒绝生成`() {
         val error = org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
             renderForm(
@@ -190,6 +204,39 @@ class FormSourceRendererTest {
         }
 
         assertTrue(error.message.orEmpty().contains("longitude"))
+    }
+
+    @Test
+    fun `首图位置由元数据控制且摘要和更多信息不重复字段`() {
+        val fields = listOf(field("name", "名称", "input", required = true), field("image", "图片", "image-upload"), field("remark", "备注", "textarea"))
+        fun source(position: LsiLowcodeWorkspaceImagePosition) = renderForm(
+            model = model().copy(routeConfig = LsiLowcodeRoute(
+                className = "Catalog", path = "/catalog", description = "目录", enabledOperations = setOf("GET", "UPDATE"), properties = emptyList(),
+                detailWorkspace = LsiLowcodeDetailWorkspace(imageProperty = "image", imagePosition = position,
+                    summary = listOf(LsiLowcodeDetailSummaryItem("name", "名称"))),
+            )), fields = fields, operations = setOf("GET", "UPDATE"), embedded = true,
+        )
+        val left = source(LsiLowcodeWorkspaceImagePosition.LEFT)
+        val right = source(LsiLowcodeWorkspaceImagePosition.RIGHT)
+        assertTrue(left.indexOf("<UploadImg") < left.indexOf("<el-descriptions"))
+        assertTrue(right.indexOf("<UploadImg") > right.indexOf("<el-descriptions"))
+        assertTrue(left.indexOf("formData.remark") > left.indexOf("title=\"更多信息\""))
+        org.junit.jupiter.api.Assertions.assertEquals(1, Regex("v-model=\"formData.image\"").findAll(left).count())
+        org.junit.jupiter.api.Assertions.assertEquals(1, Regex("v-model=\"formData.name\"").findAll(left).count())
+        assertTrue(left.contains("prop=\"name\""))
+        assertTrue(left.contains("formData.value.id = savedId"))
+        assertTrue(left.contains("await rememberDraft()"))
+    }
+
+    @Test
+    fun `工作台拒绝不存在的图片字段和越界列数`() {
+        val workspace = LsiLowcodeDetailWorkspace(imageProperty = "missing")
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
+            WorkspaceFormLayout(workspace, emptyList(), emptyList(), emptySet())
+        }
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
+            WorkspaceFormLayout(workspace.copy(imageProperty = null, summaryColumns = 5), emptyList(), emptyList(), emptySet()).render("", "")
+        }
     }
 
     private fun model() = LowcodeModelMeta(

@@ -10,6 +10,11 @@ import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
 import org.koin.ktor.ext.getKoin
 import site.addzero.platform.web.JwtTokenService
+import site.addzero.security.administration.AdministratorAccountManager
+import site.addzero.starter.security.SecurityConfigSpi
+import site.addzero.starter.security.UserAuthenticator
+import site.addzero.starter.security.resolveUserAuthenticator
+import site.addzero.starter.studio.administrator.ConfigurationAdministratorAccount
 import site.addzero.starter.AppStarter
 import site.addzero.starter.database.DatabaseStarter
 import site.addzero.starter.web.WebStarter
@@ -33,6 +38,7 @@ class StudioStarter(
     private val config: StudioHostConfigSpi,
     private val dataSource: HikariDataSource,
     private val tokenService: JwtTokenService,
+    private val securityConfig: SecurityConfigSpi,
 ) : AppStarter {
     override val order: Int = 90
     override val dependsOn = setOf(WebStarter::class, DatabaseStarter::class)
@@ -44,6 +50,13 @@ class StudioStarter(
         val contributor = MetadataContributors.uniqueRoot(
             MetadataContributors.load(classLoader),
         )
+        val files = ApplicationConfigurationFiles.locate(contributor.id, config.hostApplication)
+        val koin = target.getKoin()
+        val authentication = resolveUserAuthenticator(securityConfig.providerId, koin.getAll<UserAuthenticator>())
+        val administratorAccount = if (!securityConfig.localLoginEnabled) null else when (authentication.id) {
+            "environment" -> ConfigurationAdministratorAccount(files, securityConfig)
+            else -> koin.getAll<AdministratorAccountManager>().singleOrNull { it.providerId == authentication.id }
+        }
         val studioConfig = StudioConfig(
             contributorId = contributor.id,
             applicationId = contributor.id,
@@ -52,10 +65,8 @@ class StudioStarter(
             openApiPath = config.openApiPath,
             editableContributorId = contributor.id,
             capabilities = setOf("metadata", "api"),
-            hostApplicationConfig = ApplicationConfigurationFiles.locate(
-                contributorId = contributor.id,
-                fallback = config.hostApplication,
-            ),
+            hostApplicationConfig = files,
+            administratorAccountManager = administratorAccount,
             enabled = true,
         )
         val metadataController = StudioMetadataController(
@@ -66,7 +77,7 @@ class StudioStarter(
             onModelSaved = { ApplicationSchemaMigrator(dataSource, DEFAULT_STUDIO_SCHEMA).migrate(contributor.id) },
         )
         val features = target.getKoin().getAll<StudioFeature>()
-        val hostPolicy = StudioHostAccessPolicy(config.development, tokenService)
+        val hostPolicy = StudioHostAccessPolicy(config.development, tokenService, securityConfig.adminUserId)
         target.install(StudioProtocolResponse)
         target.installStudio(
             dataSource = dataSource,

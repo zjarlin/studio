@@ -22,17 +22,23 @@ internal data class FrontendRelation(
     } == true
 
     fun renderFormControl(): String {
-        val multipleBinding = if (multiple) " multiple" else ""
         val label = relation.label.escapeHtml()
         return """
             |<el-col :span="12">
             |  <el-form-item label="$label" prop="$inputProperty">
-            |    <el-select v-model="formData.$inputProperty" clearable filterable$multipleBinding placeholder="请选择$label">
-            |      <el-option v-for="item in $optionsProperty" :key="item.id" :label="relationOptionLabel(item)" :value="item.id" />
-            |    </el-select>
+            |${renderFormInput().prependIndent("    ")}
             |  </el-form-item>
             |</el-col>
         """.trimMargin().prependIndent("        ")
+    }
+
+    fun renderFormInput(): String {
+        val multipleBinding = if (multiple) " multiple" else ""
+        return """
+            |<el-select v-model="formData.$inputProperty" clearable filterable$multipleBinding placeholder="请选择${relation.label.escapeHtml()}">
+            |  <el-option v-for="item in $optionsProperty" :key="item.id" :label="relationOptionLabel(item)" :value="item.id" />
+            |</el-select>
+        """.trimMargin()
     }
 
     fun renderColumn(): String = """

@@ -16,6 +16,7 @@ import { SelectField } from '@/components/composed/select-field/select-field'
 import { Field, FieldGroup, FieldLabel } from '@platform/ui/components/generated/shadcn/field'
 import { Input } from '@platform/ui/components/generated/shadcn/input'
 
+import { WorkspaceLayoutEditor } from './workspace-layout-editor'
 import { CustomOperationEditor } from './custom-operation-editor'
 import { modelProperties, modelPropertyNames, type ModelProperty } from './entity-property-names'
 import { modelEntityQualifiedName, modelRoutePath } from './model-identity'
@@ -68,6 +69,11 @@ export function RouteEditor({ editable, model, models, route, onChange, function
     <section className="route-editor">
       <header className="resource-section-heading"><div><strong>Controller 路由</strong><span>{(value.enabledOperations ?? []).length + (value.customOperations ?? []).length} 个方法</span></div></header>
       <FieldGroup className="metadata-form-grid">
+        <Field data-disabled={!editable}>
+          <FieldLabel>显示名称</FieldLabel>
+          <Input aria-label="页面与菜单显示名称" disabled={!editable} placeholder={model.name} onChange={(event) => patch({ displayName: event.target.value || null })} value={value.displayName ?? ''} />
+          <p>用于生成菜单、列表、分类树和表单标题；留空使用模型名称。</p>
+        </Field>
         <Field data-disabled={!editable}><FieldLabel>主路径</FieldLabel><Input aria-label="Controller 主路径" disabled={!editable} onChange={(event) => patch({ path: event.target.value })} required value={value.path} /></Field>
         <Field data-disabled><FieldLabel>路由实体</FieldLabel><Input aria-label="路由实体类名" disabled value={value.className ?? model.className} /></Field>
         <Field className="field-advanced-wide" data-disabled={!editable}><FieldLabel>别名路径</FieldLabel><Input aria-label="Controller 别名路径" disabled={!editable} onChange={(event) => patch({ aliasPaths: splitLines(event.target.value) })} value={(value.aliasPaths ?? []).join('\n')} /></Field>
@@ -75,6 +81,7 @@ export function RouteEditor({ editable, model, models, route, onChange, function
       <DataTable ariaLabel="Controller 操作" columns={[{ key: 'label', header: '操作' }, { key: 'method', header: 'HTTP' }, { key: 'input', header: '入参' }, { key: 'output', header: '出参' }, { key: 'enabled', header: '启用', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 启用`} checked={row.enabled} disabled={!editable} label="" onChange={(checked) => toggleOperation(row.operation, checked)} /> }, { key: 'exposed', header: 'Agent', cell: (_, row) => <CheckboxField ariaLabel={`${row.label} 暴露给 Agent`} checked={row.exposed} disabled={!editable || !row.enabled || !row.agentAvailable} label="" onChange={(checked) => toggleAgent(row.operation, checked)} /> }, { key: 'strategy', header: '确认', cell: (_, row) => <SelectField ariaLabel={`${row.label} Agent确认策略`} disabled={!editable || !row.exposed} onChange={(strategy) => patch({ agentExposure: { operations: { ...(value.agentExposure?.operations ?? {}), [row.operation]: strategy as 'AUTO' | 'REQUIRED' } } })} options={[{ value: 'AUTO', label: '自动' }, { value: 'REQUIRED', label: '确认' }]} value={row.strategy} /> }]} data={OPERATIONS.map((operation) => ({ ...operation, input: operation.input.replaceAll('Entity', entityType), output: operation.output.replaceAll('Entity', entityType), enabled: (value.enabledOperations ?? []).includes(operation.operation), exposed: Boolean(value.agentExposure?.operations?.[operation.operation]), agentAvailable: AGENT_OPERATIONS.has(operation.operation), strategy: value.agentExposure?.operations?.[operation.operation] ?? 'REQUIRED' }))} emptyText="没有可用操作" getRowId={(row) => row.operation} />
       <Disclosure defaultOpen label="扩展配置">
         <FormStyleEditor editable={editable} route={value} onChange={patch} />
+        <WorkspaceLayoutEditor editable={editable} model={model} value={value.detailWorkspace} onChange={(detailWorkspace) => patch({ detailWorkspace })} />
         <DefaultOrders editable={editable} orders={value.defaultOrders ?? []} properties={modelPropertyNames(model)} onChange={(defaultOrders) => patch({ defaultOrders })} />
         <FormRequiredFieldsEditor editable={editable} fields={formProperties(model, models, value)} onChange={(formRequiredFields) => patch({ formRequiredFields })} value={value.formRequiredFields ?? []} />
         <TreeEditor editable={editable} route={value} onChange={patch} />

@@ -12,6 +12,12 @@ import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.Flow
 import site.addzero.platform.core.CommonResult
 import java.io.InputStream
+import tools.jackson.databind.ObjectMapper
+
+private val RESPONSE_MAPPER_KEY = AttributeKey<ObjectMapper>("PlatformResponseMapper")
+
+/** Select a schema-specific JSON policy before the shared success envelope and HTTP converter. */
+fun ApplicationCall.useResponseMapper(mapper: ObjectMapper) { attributes.put(RESPONSE_MAPPER_KEY, mapper) }
 
 private val RAW_RESPONSE_KEY = AttributeKey<Unit>("PlatformRawResponse")
 
@@ -21,10 +27,12 @@ private val RAW_RESPONSE_KEY = AttributeKey<Unit>("PlatformRawResponse")
 val CommonResultResponse = createApplicationPlugin("CommonResultResponse") {
     onCallRespond { call, _ ->
         val originalType = call.response.responseType?.type
-        if (call.attributes.contains(RAW_RESPONSE_KEY) || originalType == CommonResult::class) {
-            return@onCallRespond
+        val raw = call.attributes.contains(RAW_RESPONSE_KEY) || originalType == CommonResult::class
+        transformBody { body ->
+            val response = if (raw) body else body.toCommonResultResponse()
+            val mapper = call.attributes.getOrNull(RESPONSE_MAPPER_KEY)
+            if (mapper == null || response.isTransportPayload() || response == NullBody) response else mapper.valueToTree(response)
         }
-        transformBody { body -> body.toCommonResultResponse() }
     }
 }
 
@@ -41,16 +49,19 @@ fun ApplicationCall.markRawResponse() {
     attributes.put(RAW_RESPONSE_KEY, Unit)
 }
 
-private fun Any.toCommonResultResponse(): Any = when (this) {
-    is CommonResult<*>,
+private fun Any.isTransportPayload(): Boolean = when (this) {
     is OutgoingContent,
     is HttpStatusCode,
     is ByteArray,
     is ByteReadChannel,
     is InputStream,
     is Flow<*>,
-    -> this
+    -> true
+    else -> false
+}
 
-    NullBody -> CommonResult.success<Any?>(null)
+private fun Any.toCommonResultResponse(): Any = when {
+    this is CommonResult<*> || isTransportPayload() -> this
+    this == NullBody -> CommonResult.success<Any?>(null)
     else -> CommonResult.success(this)
 }

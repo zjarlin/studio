@@ -1,0 +1,62 @@
+# 工业协议读取：Agent 使用指南
+
+## 完整设备能力
+
+- 新的设备运行功能面向 `//studio/lib/iot/device-api` 的 `DeviceClient`，宿主依赖本模块后通过 `DeviceClients.create()` 或 DI 获取。
+- `protocols()` 汇总实际 PLC4X ServiceLoader 结果与原生 OPC UA 适配器。协议编码与驱动标识分开，OPC UA 可有多个实现；默认 `opcua` 实现支持 Milo 原生方法及事件。
+- `connect(DeviceConnection(...))` 返回可读取、写入、调用和观察的会话，必须在 `finally` 中 `close()`。界面目录来自 SDK，连接建立后用会话 capabilities 判断真实操作能力。
+- `ProtocolCatalog.kt` 仅补充示例，不能用示例表决定已安装协议。元数据参数、传输方式及秘密字段标记来自 SDK。
+- 真实读写、方法及订阅验收见 device-simulator 的 `NativeCapabilitiesTest` 和 `DeviceSimulatorIntegrationTest`。
+
+## 选择依赖与入口
+
+- 实际读取设备的 JVM 宿主依赖 `//studio/lib/iot/protocol-reader`。仅声明采集能力的业务层依赖 `//studio/lib/iot/spi-iot-driver`，面向 `site.addzero.iot.polling.DeviceReader`。
+- 无框架调用使用 `site.addzero.iot.reader.DeviceReaders.create()`；已有 DI 宿主可注入 `DeviceReader`。不要实例化内部实现或让公共模型引用 PLC4X 类型。
+- 本模块只完成单次读取、结果转换和连接释放；周期调度、重试、鉴权、租户、数据库及缓存归宿主。
+
+## 最小使用示例
+
+```kotlin
+import site.addzero.iot.polling.PointReading
+import site.addzero.iot.polling.ReadConfiguration
+import site.addzero.iot.polling.ReadPoint
+import site.addzero.iot.reader.DeviceReaders
+
+suspend fun readTemperature(connectionString: String): List<PointReading> {
+    val reader = DeviceReaders.create()
+    val config = ReadConfiguration(
+        connectionString = connectionString,
+        points = listOf(ReadPoint("temperature", "holding-register:1:INT")),
+        timeoutMillis = 5000,
+    )
+    reader.validate(config)
+    return reader.read(config)
+}
+```
+
+本例用于 Modbus 地址。完整离线联调使用 [设备模拟器](../device-simulator/AGENTS.md) 启动设备，传入其返回地址并匹配点位协议；不要把示例地址直接用于真实设备。
+
+## 调用语义
+
+- `protocols()` 从实际驱动类路径发现支持的协议；界面以返回结果及示例生成配置，不要额外维护一份能力列表。
+- `validate()` 只检查驱动及点位语法，不建立连接，成功不代表设备在线。
+- `read()` 为挂起调用，每次新建并释放连接。`intervalMillis` 是宿主调度配置，本库不会自动轮询。
+- 每个点位读取结果包含 `quality`、`rawValue`、换算后的 `value` 及可选 `error`。只有 `quality == "OK"` 才可作为有效值处理，失败值不能补零。
+- 数值换算为 `rawValue * scale + offset`；无换算时保留原始类型。连接失败或超时会抛异常，单点响应或转换失败可返回异常质量；宿主应分别处理并保留协程取消语义。
+- 配置范围和标识规则以 [ReadConfiguration.kt](../spi-iot-driver/src/main/kotlin/site/addzero/iot/polling/ReadConfiguration.kt) 为准；协议地址解析交给 PLC4X，不在业务侧复制解析器。
+
+## 修改与验证
+
+- SDK 与驱动版本见 [module.yaml](module.yaml)，实际协议能力来自运行时依赖。升级或扩展驱动应同步检查模拟器覆盖。
+- 保留 [DriverDiscovery.kt](src/main/kotlin/site/addzero/iot/reader/DriverDiscovery.kt) 对编码及字节序服务的类加载器初始化；可执行 JAR 的异步读取依赖它。
+- 在包含 `studio/`、`project.yaml` 和 `./kotlin` 的宿主仓库根目录使用 JDK 21 执行：
+
+```sh
+./kotlin test -m protocol-reader
+```
+
+真实协议联通按模拟器指南配置运行环境，再执行 `./kotlin test -m device-simulator`。修改驱动发现或打包方式还需验证宿主可执行 JAR；不要把地址校验、库测试或读取成功当作设备数据已入库的证据。
+
+客户端写入响应超时返回 `DeviceWriteResult.quality=UNKNOWN`，错误说明要求回读确认，禁止自动重试；超时不能推断为写入未执行。RTU/ASCII 的异常响应可能由 PLC4X 表现为超时，正常读写仍通过相应驱动。
+
+每次操作前检查 SDK 连接状态。已断开的会话必须抛出异常，让 DeviceConnections 失效并由后续采集周期重新连接；不能不断复用失效 S7 会话并只返回 INTERNAL_ERROR。重连只恢复后续读取，不自动重放写入。真实回归见 device-simulator 的 SimulatorRecoveryTest。

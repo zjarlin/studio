@@ -53,9 +53,7 @@ fun Application.configurePlatformWeb(
     install(ConditionalHeaders)
     install(PartialContent)
     install(ContentNegotiation) {
-        jackson {
-            configurePlatformJackson()
-        }
+        jackson { configurePlatformJackson() }
     }
     install(CallLogging)
     install(RequestValidation)
@@ -83,6 +81,8 @@ fun Application.configurePlatformWeb(
         exposeHeader(UNHANDLED_ERROR_REQUEST_ID_HEADER)
         allowHeader("tenant-id")
         allowHeader("visit-tenant-id")
+        allowHeader("Idempotency-Key")
+        allowHeader("Last-Event-ID")
         allowCredentials = true
         anyHost()
     }
@@ -101,6 +101,10 @@ fun Application.configurePlatformWeb(
         exception<RequestValidationException> { call, cause ->
             val message = cause.reasons.joinToString("；")
             val response = CommonResult.error<Unit>(HttpStatusCode.BadRequest.value, message)
+            call.respond(HttpStatusCode.OK, response)
+        }
+        exception<IllegalArgumentException> { call, cause ->
+            val response = CommonResult.error<Unit>(HttpStatusCode.BadRequest.value, cause.message ?: "请求参数不合法")
             call.respond(HttpStatusCode.OK, response)
         }
         exception<MissingRequestParameterException> { call, cause ->

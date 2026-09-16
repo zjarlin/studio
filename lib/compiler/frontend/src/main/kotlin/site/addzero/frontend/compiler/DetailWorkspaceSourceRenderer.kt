@@ -15,40 +15,63 @@ internal fun renderDetailWorkspace(
     editable: Boolean = false,
 ): String {
     validateDetailWorkspace(workspace, modelsByCode)
+    require(workspace.summaryColumns in 1..4) { "工作台摘要列数必须为 1 到 4" }
     val imports = buildList {
-        add(renderWorkspaceImports(model, fields, workspace, modelsByCode))
+        add(renderWorkspaceImports(model, fields, workspace, modelsByCode, editable))
         if (editable) add("import ${model.className}Form from './${model.className}Form.vue'")
     }.filter(String::isNotBlank).joinToString("\n")
     val summary = workspace.summary.joinToString("\n") { item ->
         renderSummaryItem(item.propertyPath, item.label, fields)
     }
     val panes = workspace.tabs.joinToString("\n") { tab ->
-        renderTab(tab, modelsByCode)
+        renderTab(tab, model.modelCode)
     }
     val state = renderWorkspaceState(workspace, modelsByCode)
     val styles = renderWorkspaceStyles()
-    val summaryCondition = if (editable) " v-if=\"mode === 'view'\"" else ""
-    val editor = if (editable) {
-        "<${model.className}Form v-else ref=\"formRef\" embedded @success=\"handleFormSuccess\" @cancel=\"handleFormCancel\" />"
-            .prependIndent("      ")
+    val overview = if (editable) {
+        "<${model.className}Form ref=\"formRef\" :readonly=\"mode === 'view'\" @success=\"handleFormSuccess\" />"
     } else {
-        ""
+        val descriptions = "<el-descriptions class=\"detail-workspace__summary\" :column=\"${workspace.summaryColumns}\" border>\n$summary\n</el-descriptions>"
+        val image = workspace.imageProperty?.let { property ->
+            require(fields.any { it.fieldCode == property }) { "工作台图片字段不存在: $property" }
+            "<el-image class=\"detail-workspace__image\" :src=\"${property.toOptionalAccess("detail")}\" fit=\"contain\" />"
+        }.orEmpty()
+        val content = if (workspace.imagePosition.name == "LEFT") "$image\n$descriptions" else "$descriptions\n$image"
+        "<div class=\"detail-workspace__overview\">$content</div>"
     }
-    val headerActions = if (editable) {
-        """
-            |        <div class="detail-workspace__header-actions">
-            |          <el-button v-if="mode === 'view' && detail?.id != null" type="primary" @click="startEdit"><Icon icon="ep:edit" />编辑</el-button>
-            |          <dict-tag v-if="detail?.status != null" type="common_status" :value="detail.status" />
-            |        </div>
-        """.trimMargin()
-    } else {
-        "        <dict-tag v-if=\"detail?.status != null\" type=\"common_status\" :value=\"detail.status\" />"
-    }
+    val headerActions = "        <dict-tag v-if=\"detail?.status != null\" type=\"common_status\" :value=\"detail.status\" />"
     val emptyWorkspace = if (editable) {
         "      <el-empty v-else description=\"保存基本信息后可维护子对象\" />"
     } else {
         ""
     }
+    val hasPanels = workspace.tabs.any { it.source == LsiLowcodeDetailTabSource.CUSTOM_PANEL }
+    val closeGuard = if (hasPanels || editable) "    :before-close=\"closeWorkspace\"" else ""
+    val tabGuard = if (hasPanels) " :before-leave=\"leavePanel\"" else ""
+    val panelGuard = buildList {
+        if (hasPanels) add("""
+            const activePanel = ref<{ beforeLeave?: () => Promise<boolean> }>()
+            const leavePanel = async () => (await activePanel.value?.beforeLeave?.()) !== false
+        """.trimIndent())
+        if (hasPanels || editable) add("""
+            const closeWorkspace = async (done: () => void) => {
+              ${if (editable) "if ((await formRef.value?.beforeLeave?.()) === false) return" else ""}
+              ${if (hasPanels) "if (!(await leavePanel())) return" else ""}
+              done()
+            }
+        """.trimIndent())
+    }.joinToString("\n")
+    val relationState = if (workspace.tabs.any { it.source == LsiLowcodeDetailTabSource.RELATION }) """
+        |const relationRows = (propertyPath: string, filterProperty?: string, filterValue?: string): EntityRecord[] => {
+        |  const value = readValue(detail.value, propertyPath)
+        |  if (!Array.isArray(value)) return []
+        |  const rows = value as EntityRecord[]
+        |  if (!filterProperty || filterValue === undefined) return rows
+        |  return rows.filter((row) => String(readValue(row, filterProperty)) === filterValue)
+        |}
+    """.trimMargin() else ""
+    val rowType = if (workspace.tabs.any { it.source != LsiLowcodeDetailTabSource.CUSTOM_PANEL }) "type EntityRecord = Record<string, any> & { id?: EntityId }" else ""
+    val pageType = if (workspace.tabs.any { it.source == LsiLowcodeDetailTabSource.REST_PAGE }) "type PageResult = { list: EntityRecord[]; total: number }" else ""
     val editorState = if (editable) renderWorkspaceEditorState(model) else renderReadOnlyWorkspaceOpen(model)
     val titleState = renderWorkspaceTitleState(model, workspace, editable)
 
@@ -61,6 +84,7 @@ internal fun renderDetailWorkspace(
         |    destroy-on-close
         |    fullscreen
         |    :show-close="true"
+        |$closeGuard
         |  >
         |    <template #header>
         |      <div class="detail-workspace__header">
@@ -73,12 +97,9 @@ internal fun renderDetailWorkspace(
         |    </template>
         |
         |    <div class="detail-workspace">
-        |      <el-descriptions$summaryCondition class="detail-workspace__summary" :column="4" border>
-        |$summary
-        |      </el-descriptions>
-        |$editor
+        |$overview
         |
-        |      <el-tabs v-if="detail?.id != null" v-model="activeTab" class="detail-workspace__tabs" @tab-change="loadActiveTab">
+        |      <el-tabs v-if="detail?.id != null" v-model="activeTab" class="detail-workspace__tabs"$tabGuard @tab-change="loadActiveTab">
         |$panes
         |      </el-tabs>
         |$emptyWorkspace
@@ -91,8 +112,8 @@ internal fun renderDetailWorkspace(
         |
         |type ${model.className}Detail = Awaited<ReturnType<typeof ${model.className}Api.get${model.className}>>
         |type EntityId = string | number
-        |type EntityRecord = Record<string, any> & { id?: EntityId }
-        |type PageResult = { list: EntityRecord[]; total: number }
+        |$rowType
+        |$pageType
         |
         |defineOptions({ name: '${model.className}DetailWorkspace' })
         |
@@ -101,6 +122,7 @@ internal fun renderDetailWorkspace(
         |const detail = ref<${model.className}Detail>()
         |const activeTab = ref('${workspace.tabs.firstOrNull()?.tabCode?.escapeTypescript() ?: "summary"}')
         |$editorState
+        |$panelGuard
         |
         |$state
         |
@@ -119,13 +141,7 @@ internal fun renderDetailWorkspace(
         |
         |$titleState
         |
-        |const relationRows = (propertyPath: string, filterProperty?: string, filterValue?: string): EntityRecord[] => {
-        |  const value = readValue(detail.value, propertyPath)
-        |  if (!Array.isArray(value)) return []
-        |  const rows = value as EntityRecord[]
-        |  if (!filterProperty || filterValue === undefined) return rows
-        |  return rows.filter((row) => String(readValue(row, filterProperty)) === filterValue)
-        |}
+        |$relationState
         |
         |defineExpose({ open })
         |</script>
@@ -145,6 +161,9 @@ private fun validateDetailWorkspace(
     }
     workspace.tabs.forEach { tab ->
         when (tab.source) {
+            LsiLowcodeDetailTabSource.CUSTOM_PANEL -> require(tab.componentKey?.matches(Regex("[A-Za-z][A-Za-z0-9_.-]{0,127}")) == true) {
+                "详情工作台页签 ${tab.tabCode} 必须配置合法的注册组件 componentKey"
+            }
             LsiLowcodeDetailTabSource.RELATION -> require(!tab.propertyPath.isNullOrBlank()) {
                 "详情工作台页签 ${tab.tabCode} 必须配置 propertyPath"
             }
@@ -174,7 +193,7 @@ private fun validateDetailWorkspace(
                 }
             }
         }
-        require(tab.columns.isNotEmpty()) {
+        require(tab.source == LsiLowcodeDetailTabSource.CUSTOM_PANEL || tab.columns.isNotEmpty()) {
             "详情工作台页签 ${tab.tabCode} 至少需要一列"
         }
     }
@@ -185,9 +204,13 @@ private fun renderWorkspaceImports(
     fields: List<LowcodeFieldMeta>,
     workspace: LsiLowcodeDetailWorkspace,
     modelsByCode: Map<String, LowcodeModelMeta>,
+    editable: Boolean,
 ): String {
     val lines = linkedSetOf<String>()
-    if (workspace.summary.any { item -> fields.any { field -> field.fieldCode == item.propertyPath && field.isTemporal() } }) {
+    if (workspace.tabs.any { it.source == LsiLowcodeDetailTabSource.CUSTOM_PANEL }) {
+        lines += "import DetailWorkspacePanel from '@/components/DetailWorkspacePanel/index.vue'"
+    }
+    if (!editable && workspace.summary.any { item -> fields.any { field -> field.fieldCode == item.propertyPath && field.isTemporal() } }) {
         lines += "import { formatDate } from '@/utils/formatTime'"
     }
     if (workspace.tabs.any { tab -> tab.source == LsiLowcodeDetailTabSource.REST_PAGE }) {
@@ -222,16 +245,19 @@ private fun renderSummaryItem(
 
 private fun renderTab(
     tab: LsiLowcodeDetailTab,
-    modelsByCode: Map<String, LowcodeModelMeta>,
+    modelCode: String,
 ): String {
     val content = when (tab.source) {
+        LsiLowcodeDetailTabSource.CUSTOM_PANEL -> renderCustomPanel(tab, modelCode)
         LsiLowcodeDetailTabSource.RELATION -> renderRelationTab(tab)
         LsiLowcodeDetailTabSource.MODEL_PAGE -> renderModelPageTab(tab)
         LsiLowcodeDetailTabSource.REST_PAGE -> renderRestPageTab(tab)
     }
     return """
         |        <el-tab-pane label="${tab.label.escapeHtml()}" name="${tab.tabCode.escapeHtml()}">
+        |          <template v-if="activeTab === '${tab.tabCode.escapeTypescript().escapeHtml()}'">
         |$content
+        |          </template>
         |        </el-tab-pane>
     """.trimMargin()
 }
@@ -260,7 +286,7 @@ private fun renderModelPageTab(tab: LsiLowcodeDetailTab): String {
         |            <el-button :loading="$loading" link type="primary" @click="load${variable.capitalizeAscii()}"><Icon icon="ep:refresh" />刷新</el-button>
         |          </div>
         |          <el-table v-loading="$loading" :data="$rows" border>
-        |${renderColumns(tab.columns)}
+        |${renderColumns(tab.columns, params)}
         |          </el-table>
         |          <Pagination v-model:limit="$params.pageSize" v-model:page="$params.pageNo" :total="$total" @pagination="load${variable.capitalizeAscii()}" />
     """.trimMargin()
@@ -278,7 +304,7 @@ private fun renderRestPageTab(tab: LsiLowcodeDetailTab): String {
         |            <el-button :loading="$loading" link type="primary" @click="load${variable.capitalizeAscii()}"><Icon icon="ep:refresh" />刷新</el-button>
         |          </div>
         |          <el-table v-loading="$loading" :data="$rows" border>
-        |${renderColumns(tab.columns)}
+        |${renderColumns(tab.columns, params)}
         |          </el-table>
         |          <Pagination v-model:limit="$params.pageSize" v-model:page="$params.pageNo" :total="$total" @pagination="load${variable.capitalizeAscii()}" />
     """.trimMargin()
@@ -294,12 +320,16 @@ private fun renderTable(
         |          </el-table>
     """.trimMargin()
 
-private fun renderColumns(columns: List<LsiLowcodeDetailColumn>): String = columns.joinToString("\n") { column ->
-    """
+private fun renderColumns(columns: List<LsiLowcodeDetailColumn>, pageParameters: String? = null): String {
+    val rowNumber = renderRowNumberColumn(pageParameters).prependIndent("            ")
+    val values = columns.filterNot { it.propertyPath == "id" }.joinToString("\n") { column ->
+        """
         |            <el-table-column label="${column.label.escapeHtml()}" min-width="140">
         |              <template #default="scope">{{ displayValue(readValue(scope.row, '${column.propertyPath.escapeTypescript()}')) }}</template>
         |            </el-table-column>
-    """.trimMargin()
+        """.trimMargin()
+    }
+    return listOf(rowNumber, values).filter(String::isNotBlank).joinToString("\n")
 }
 
 private fun renderWorkspaceState(
@@ -308,14 +338,14 @@ private fun renderWorkspaceState(
 ): String {
     val parts = workspace.tabs.mapNotNull { tab ->
         when (tab.source) {
-            LsiLowcodeDetailTabSource.RELATION -> null
+            LsiLowcodeDetailTabSource.RELATION, LsiLowcodeDetailTabSource.CUSTOM_PANEL -> null
             LsiLowcodeDetailTabSource.MODEL_PAGE -> renderModelPageState(tab, requireNotNull(modelsByCode[tab.sourceModelCode]))
             LsiLowcodeDetailTabSource.REST_PAGE -> renderRestPageState(tab)
         }
     }
     val stateSource = parts.joinToString("\n")
     val loaders = workspace.tabs
-        .filter { tab -> tab.source != LsiLowcodeDetailTabSource.RELATION }
+        .filter { tab -> tab.source in setOf(LsiLowcodeDetailTabSource.MODEL_PAGE, LsiLowcodeDetailTabSource.REST_PAGE) }
         .joinToString("\n") { tab ->
             "    case '${tab.tabCode.escapeTypescript()}': await load${tab.tabCode.toSafeVariable().capitalizeAscii()}(); break"
         }
@@ -402,6 +432,10 @@ private fun renderRestPageState(tab: LsiLowcodeDetailTab): String {
 
 private fun renderWorkspaceStyles(): String = """
     |<style scoped>
+    |.detail-workspace__overview { display: flex; align-items: flex-start; gap: 16px; }
+    |.detail-workspace__summary { flex: 1; min-width: 0; }
+    |.detail-workspace__image { width: 112px; height: 112px; flex-shrink: 0; }
+    |@media (max-width: 640px) { .detail-workspace__overview { flex-wrap: wrap; } .detail-workspace__summary { flex-basis: 100%; } }
     |.detail-workspace {
     |  display: flex;
     |  flex-direction: column;

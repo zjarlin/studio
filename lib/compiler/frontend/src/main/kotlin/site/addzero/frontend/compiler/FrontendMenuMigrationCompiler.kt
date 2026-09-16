@@ -138,7 +138,7 @@ class FrontendMenuMigrationWorkspace(directory: Path) {
 private fun LowcodeModelMeta.renderMenuSeed(sort: Int): String {
     val routePath = requireNotNull(routeConfig).path.trim('/').ifBlank { modelCode }
     val id = menuId()
-    return "($id::bigint, '${name.escapeSql()}', $sort, '${routePath.escapeSql()}', " +
+    return "($id::bigint, '${displayName.escapeSql()}', $sort, '${routePath.escapeSql()}', " +
         "'${component()}', '${className}Generated')"
 }
 

@@ -15,6 +15,17 @@ class StudioHostAccessPolicyTest {
     )
 
     @Test
+    fun `production administrator settings require the configured administrator`() = runBlocking {
+        val policy = StudioHostAccessPolicy(false, tokenService)
+        val path = "/console/api/administrator"
+        fun token(id: Long, roles: Set<String>) = tokenService.issue(LoginPrincipal(id, 2, 1, setOf("*:*"), roles)).accessToken
+        assertFalse(policy.isAllowed(request(path = path)))
+        assertFalse(policy.isAllowed(request("Bearer ${token(1, emptySet())}", path = path)))
+        assertFalse(policy.isAllowed(request("Bearer ${token(2, setOf("super_admin"))}", path = path)))
+        assertTrue(policy.isAllowed(request("Bearer ${token(1, setOf("super_admin"))}", "PUT", path)))
+    }
+
+    @Test
     fun `开发环境不要求令牌`() = runBlocking {
         val policy = StudioHostAccessPolicy(development = true, tokenService = tokenService)
 

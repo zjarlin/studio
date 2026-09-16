@@ -128,18 +128,18 @@ Requirements are JDK 21, Node.js 22 or newer, and pnpm 10.
 pnpm install --frozen-lockfile
 npm --prefix packages/cli ci
 ./kotlin check
-pnpm run test:ui
-pnpm run build:ui
+pnpm run test:console
+pnpm run build:console
 npm --prefix packages/cli test
 ```
 
-CI runs Kotlin, Vue UI, and CLI checks both as a standalone checkout and as a `studio/` submodule in a minimal host. Tagged `v*` releases publish the `code-studio` npm package with provenance.
+CI runs Kotlin, React Console, and CLI checks both as a standalone checkout and as a `studio/` submodule in a minimal host. Tagged `v*` releases publish the `code-studio` npm package with provenance.
 
 An npm trusted publisher can only be configured after the package exists. Bootstrap `v0.1.0` with an `NPM_TOKEN` repository secret, then register `zjarlin/code-studio` and `.github/workflows/release.yml` as the package's GitHub trusted publisher and delete the secret. Later tags use OIDC without a long-lived publish token.
 
 ## Layout
 
-- `ui`: embedded Vue application.
+- `apps/console`: thin React route and build host for the embedded Console UI.
 - `lib/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
 - `lib/compiler` and feature directories: LSI compilers, runtime contracts, embedded server, and reusable development host.
 - `build-tools`: incremental Amper plugins.

@@ -74,6 +74,46 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
+    fun `配置显示名称统一控制页面菜单和树标题且不更改技术身份`() {
+        val category = categoryModel().copy(name = "Internal Category", routeConfig = requireNotNull(categoryModel().routeConfig).copy(displayName = "设备分类"))
+        val target = model().copy(name = "Internal Catalog", routeConfig = requireNotNull(model().routeConfig).copy(
+            displayName = "  设备  ",
+            menu = LsiLowcodeMenu(enabled = true),
+            treeTable = LsiLowcodeTreeTable(treeModelCode = "category", queryParameter = "categoryId"),
+        ))
+        val compilation = FrontendSourceCompiler.compile(target, mapOf(target.modelCode to target, category.modelCode to category))
+        val page = compilation.files.single { it.fileName == "index.vue" }.content
+        val form = compilation.files.single { it.fileName == "CatalogForm.vue" }.content
+        assertTrue(page.contains("<strong>设备列表</strong>"))
+        assertTrue(page.contains("<strong>设备分类</strong>"))
+        assertTrue(form.contains("'新增设备' : '修改设备'"))
+        assertTrue(compilation.files.single { it.fileName == "CatalogDetail.vue" }.content.contains("title=\"查看设备\""))
+        val menu = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(target))).content
+        assertTrue(menu.contains("'设备'"))
+        assertFalse(menu.contains("Internal Catalog"))
+        assertTrue(menu.contains("generated/Catalog/index"))
+        assertTrue(compilation.files.single { it.fileName == "CatalogApi.ts" }.content.contains("/catalog/page"))
+        val fallback = target.copy(routeConfig = requireNotNull(target.routeConfig).copy(displayName = "  "))
+        assertEquals("Internal Catalog", fallback.displayName)
+    }
+
+    @Test
+    fun `主键列统一显示分页行号且保留业务编号与操作身份`() {
+        val target = model().copy(fields = model().fields + listOf(
+            field(80, "id", "编号", "Long"),
+            field(81, "documentNo", "业务编号", "String"),
+        ))
+        val page = FrontendSourceCompiler.compile(target).files.single { it.fileName == "index.vue" }.content
+
+        assertEquals(1, Regex("label=\"行号\"").findAll(page).count())
+        assertTrue(page.contains("#{{ (queryParams.pageNo - 1) * queryParams.pageSize + scope.${'$'}index + 1 }}"))
+        assertFalse(page.contains("prop=\"id\""))
+        assertTrue(page.contains("label=\"业务编号\" prop=\"documentNo\""))
+        assertTrue(page.contains("handleDelete(scope.row.id)"))
+        assertTrue(page.contains("openDetail(scope.row.id)"))
+    }
+
+    @Test
     fun `生成目录存在时整组跳过`() {
         val compilation = FrontendSourceCompiler.compile(model())
         val target = temporaryDirectory.resolve("generated/Catalog")
@@ -281,7 +321,7 @@ class FrontendSourceCompilerTest {
                 sourceMode = LowcodeEntitySourceMode.GENERATED,
                 baseModels = listOf(LowcodeBaseModel.NODE, LowcodeBaseModel.STATUS),
             ),
-            routeConfig = requireNotNull(model().routeConfig).copy(formRequiredFields = setOf("name")),
+            routeConfig = requireNotNull(model().routeConfig).copy(displayName = "设备", formRequiredFields = setOf("name")),
         )
 
         val compilation = FrontendSourceCompiler.compile(target)
@@ -455,6 +495,39 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
+    fun `编辑表单仅提交元数据字段而非详情关联图`() {
+        val form = FrontendSourceCompiler.compile(model()).files.single { it.fileName == "CatalogForm.vue" }.content
+        assertTrue(form.contains("const input = Object.fromEntries(inputFields.map"))
+        assertTrue(form.contains("Api.updateCatalog(input)"))
+        assertFalse(form.contains("Api.updateCatalog(formData.value)"))
+        val open = form.substringAfter("const open = async").substringBefore("defineExpose")
+        assertTrue(open.indexOf("formLoading.value = true") < open.indexOf("dialogVisible.value = true"))
+        assertTrue(open.indexOf("formLoading.value = false") > open.indexOf("await CatalogApi.getCatalog(id)"))
+        assertTrue(form.contains("if (formLoading.value) return"))
+    }
+
+    @Test
+    fun `自定义详情面板只使用注册键并接收聚合标识`() {
+        val target = model().copy(routeConfig = requireNotNull(model().routeConfig).copy(
+            detailWorkspace = LsiLowcodeDetailWorkspace(tabs = listOf(
+                LsiLowcodeDetailTab("workspace", "工作台", LsiLowcodeDetailTabSource.CUSTOM_PANEL, componentKey = "example.assembly"),
+            )),
+        ))
+        val detail = FrontendSourceCompiler.compile(target).files.single { it.fileName == "CatalogDetail.vue" }.content
+        assertTrue(detail.contains("import DetailWorkspacePanel from '@/components/DetailWorkspacePanel/index.vue'"))
+        assertTrue(detail.contains("panel-key=\"example.assembly\""))
+        assertTrue(detail.contains(":before-leave=\"leavePanel\""))
+        assertTrue(detail.contains(":before-close=\"closeWorkspace\""))
+        assertTrue(detail.contains("ref=\"activePanel\""))
+        assertTrue(detail.contains("id: detail.id"))
+        assertFalse(detail.contains("loadWorkspace()"))
+        val invalid = target.copy(routeConfig = target.routeConfig!!.copy(detailWorkspace = LsiLowcodeDetailWorkspace(tabs = listOf(
+            LsiLowcodeDetailTab("invalid", "不合法", LsiLowcodeDetailTabSource.CUSTOM_PANEL, componentKey = "../../untrusted.vue"),
+        ))))
+        kotlin.test.assertFailsWith<IllegalArgumentException> { FrontendSourceCompiler.compile(invalid) }
+    }
+
+    @Test
     fun `详情工作台生成全屏摘要和多来源页签`() {
         val source = model().copy(
             id = 9,
@@ -478,7 +551,7 @@ class FrontendSourceCompilerTest {
                             label = "关联数据",
                             source = LsiLowcodeDetailTabSource.RELATION,
                             propertyPath = "items",
-                            columns = listOf(LsiLowcodeDetailColumn("title", "名称")),
+                            columns = listOf(LsiLowcodeDetailColumn("id", "编号"), LsiLowcodeDetailColumn("title", "名称")),
                         ),
                         LsiLowcodeDetailTab(
                             tabCode = "monitoring",
@@ -510,17 +583,29 @@ class FrontendSourceCompilerTest {
         val detail = compilation.files.single { file -> file.fileName == "CatalogDetail.vue" }.content
 
         assertTrue(detail.contains("fullscreen"))
-        assertTrue(detail.contains("<CatalogForm v-else ref=\"formRef\" embedded"))
+        assertTrue(detail.contains("<CatalogForm ref=\"formRef\" :readonly=\"mode === 'view'\""))
+        assertFalse(detail.contains("<el-descriptions"))
         assertTrue(detail.contains("type WorkspaceMode = 'view' | 'create' | 'update'"))
         assertTrue(detail.contains("defaults?: Record<string, unknown>"))
-        assertTrue(detail.contains("formRef.value?.open(nextMode, id, defaults)"))
-        assertTrue(detail.contains("@click=\"startEdit\""))
+        assertTrue(detail.contains("id, defaults, detail.value)"))
+        assertFalse(detail.contains("startEdit"))
+        assertFalse(page.contains("openDetail"))
+        assertTrue(form.contains("workspace-form__summary"))
+        assertTrue(form.contains("captureDraft() === savedDraft.value"))
+        assertTrue(detail.contains("await formRef.value?.beforeLeave?.()"))
+        assertTrue(form.contains("props.readonly || !formReady.value"))
         assertTrue(detail.contains("label=\"关联数据\""))
         assertTrue(detail.contains("label=\"数据监测\""))
         assertTrue(detail.contains("label=\"操作日志\""))
         assertTrue(detail.contains("TelemetryApi.getTelemetryPage"))
         assertTrue(detail.contains("url: '/system/operate-log/page-list'"))
         assertTrue(detail.contains("Number(data.total)"))
+        assertEquals(3, Regex("label=\"行号\"").findAll(detail).count())
+        assertTrue(detail.contains("#{{ scope.${'$'}index + 1 }}"))
+        assertTrue(detail.contains("#{{ (monitoringParams.pageNo - 1) * monitoringParams.pageSize + scope.${'$'}index + 1 }}"))
+        assertTrue(detail.contains("#{{ (logsParams.pageNo - 1) * logsParams.pageSize + scope.${'$'}index + 1 }}"))
+        assertFalse(detail.contains("readValue(scope.row, 'id')"))
+        assertTrue(page.contains("#{{ (queryParams.pageNo - 1) * queryParams.pageSize + scope.${'$'}index + 1 }}"))
         assertTrue(page.contains("@click=\"openWorkspace('create')\""))
         assertTrue(page.contains("@click=\"openWorkspace('update', scope.row.id)\""))
         assertTrue(page.contains("detailRef.value?.open(type, id, type === 'create' ? createFormDefaults() : undefined)"))

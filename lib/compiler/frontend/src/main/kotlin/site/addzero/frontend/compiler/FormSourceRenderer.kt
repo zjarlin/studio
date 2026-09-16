@@ -15,10 +15,12 @@ internal fun renderForm(
     val mapBinding = resolveMapBinding(fields)
     val jsonBindings = fields.filter { field -> field.serialized && !field.usesJsonEditor() }.map(::JsonControlBinding)
     val jsonEditorBindings = fields.filter(LowcodeFieldMeta::usesJsonEditor).map(::JsonEditorControlBinding)
+    val workspace = model.routeConfig?.detailWorkspace?.takeIf { embedded }
+    val layout = workspace?.let { WorkspaceFormLayout(it, fields, relations, mapBinding?.fieldCodes.orEmpty()) }
     val scalarControls = fields
-        .filterNot { field -> field.serialized || field.fieldCode in mapBinding?.fieldCodes.orEmpty() }
+        .filterNot { field -> field.serialized || field.fieldCode in mapBinding?.fieldCodes.orEmpty() || field.fieldCode in layout?.primaryFields.orEmpty() }
         .map { field -> field.renderFormControl(tree) }
-    val relationControls = relations.map(FrontendRelation::renderFormControl)
+    val relationControls = relations.filterNot { it.inputProperty in layout?.primaryRelations.orEmpty() }.map(FrontendRelation::renderFormControl)
     val jsonControls = fields.filter(LowcodeFieldMeta::serialized).map { field ->
         if (field.usesJsonEditor()) {
             JsonEditorControlBinding(field).renderControl()
@@ -45,6 +47,7 @@ internal fun renderForm(
         ?.let { functions -> "import { ${functions.joinToString()} } from '@/utils/dict'\n" }
         .orEmpty()
     val customComponentImports = buildList {
+        if (embedded) add("import { useWindowSize } from '@vueuse/core'")
         if (fields.any { field -> field.normalizedFormControl() in setOf("image-upload", "imageupload", "upload-image") }) {
             add("import { UploadImg } from '@/components/UploadFile'")
         }
@@ -63,21 +66,26 @@ internal fun renderForm(
     }.joinToString("\n")
     val loadDetail = if ("GET" in operations) {
         val relationNormalization = relations.joinToString("\n") { relation ->
-            relation.renderNormalization().prependIndent("    ")
+            relation.renderNormalization().prependIndent("  ")
         }
         """
             |if (id !== undefined) {
-            |  formLoading.value = true
-            |  try {
-            |    formData.value = { ...initialFormData(), ...await ${model.className}Api.get${model.className}(id) }
+            |  formData.value = { ...initialFormData(), ...${if (embedded) "(record ?? await ${model.className}Api.get${model.className}(id))" else "await ${model.className}Api.get${model.className}(id)"} }
             |$relationNormalization
-            |  } finally {
-            |    formLoading.value = false
-            |  }
             |}
         """.trimMargin().prependIndent("  ")
     } else {
         ""
+    }
+    val createFields = (persistedFields.filter { it.createWritable }.map { it.fieldCode } + relations.filter { it.relation.createWritable }.map { it.inputProperty }).distinct()
+    val updateFields = (listOf("id") + persistedFields.filter { it.updateWritable }.map { it.fieldCode } + relations.filter { it.relation.updateWritable }.map { it.inputProperty }).distinct()
+    val inputFields = "formType.value === 'create' ? [" + createFields.joinToString(", ") { "'${it.escapeTypescript()}'" } + "] : [" + updateFields.joinToString(", ") { "'${it.escapeTypescript()}'" } + "]"
+    val temporalFields = persistedFields.filter(LowcodeFieldMeta::isTemporal)
+    val normalizeDates = temporalFields.joinToString("\n") { field ->
+        val property = field.fieldCode
+        val instant = field.kotlinType.substringAfterLast('.').removeSuffix("?") in setOf("Instant", "OffsetDateTime", "ZonedDateTime")
+        val normalized = if (instant) "new Date(formData.value.$property).toISOString()" else "String(formData.value.$property).replace(' ', 'T')"
+        "  if ('$property' in input) input.$property = formData.value.$property ? $normalized : null"
     }
     val submitBranches = renderSubmitBranches(model, operations, tree, embedded)
     val imports = "${dictionaryImport}${customComponentImports.takeIf(String::isNotBlank)?.plus("\n") ?: ""}import * as ${model.className}Api from './${model.className}Api'".trimEnd()
@@ -90,7 +98,7 @@ internal fun renderForm(
         "Parameters<typeof ${model.className}Api.update${model.className}>[0]"
     }
     val formDataType = if (relations.isEmpty()) apiFormDataType else "$apiFormDataType & RelationFormValues"
-    val mapControl = mapBinding?.renderControl().orEmpty()
+    val mapControl = mapBinding?.renderControl(if (layout != null) "expandedSections.includes('more')" else null).orEmpty()
     val customControlState = listOfNotNull(
         mapBinding?.renderState(),
         jsonBindings.joinToString("\n", transform = JsonControlBinding::renderState).takeIf(String::isNotBlank),
@@ -114,14 +122,25 @@ internal fun renderForm(
     val relationState = relations.renderRelationState()
     val relationValueTypes = relations.renderFormValueTypes()
     val loadRelations = if (relations.isNotEmpty()) "  await loadRelationOptions()\n" else ""
+    val body = layout?.render(controls, mapControl) ?: """
+        |<el-row class="!mx-0" :gutter="16">
+        |$controls
+        |</el-row>
+    """.trimMargin()
+    val draftValues = buildList {
+        addAll(jsonBindings.map { "${it.field.fieldCode}Json.value" })
+        if (mapBinding != null) add("addressMapRef.value?.form")
+    }
+    val workspaceState = if (embedded) workspaceFormState(workspace?.summaryColumns ?: 3, draftValues, layout?.hasReadOnlySummary == true) else ""
+    val recordArgument = if (embedded) ", record?: Awaited<ReturnType<typeof ${model.className}Api.get${model.className}>>" else ""
     val containerStart = if (embedded) {
         """
             |  <section v-if="dialogVisible" class="generated-form--embedded">
             |    <header class="generated-form__header">
             |      <strong>基本信息</strong>
-            |      <div class="generated-form__actions">
-            |        <el-button :disabled="formLoading" type="primary" @click="submitForm">保存</el-button>
-            |        <el-button @click="cancelForm">取消</el-button>
+            |      <div v-if="!readonly" class="generated-form__actions">
+            |        <el-button :disabled="!formReady" :loading="formLoading" type="primary" @click="submitForm">保存基本信息</el-button>
+            |        <el-button :disabled="formLoading || !formReady" @click="resetForm">重置修改</el-button>
             |      </div>
             |    </header>
         """.trimMargin()
@@ -149,55 +168,20 @@ internal fun renderForm(
     }
     val containerEnd = if (embedded) "  </section>" else "  </Dialog>"
     val emitDeclaration = if (embedded) {
-        "const emit = defineEmits<{ success: [id: EntityId | undefined]; cancel: [] }>()"
+        "const emit = defineEmits<{ success: [id: EntityId | undefined] }>()"
     } else {
         "const emit = defineEmits<{ success: [] }>()"
     }
     val emitSuccess = if (embedded) "emit('success', savedId)" else "emit('success')"
-    val cancelState = if (embedded) {
-        """
-            |const cancelForm = () => {
-            |  dialogVisible.value = false
-            |  emit('cancel')
-            |}
-        """.trimMargin()
-    } else {
-        ""
-    }
-    val embeddedStyles = if (embedded) {
-        """
-            |<style scoped>
-            |.generated-form--embedded {
-            |  padding: 16px;
-            |  border: 1px solid var(--el-border-color-light);
-            |}
-            |
-            |.generated-form__header {
-            |  display: flex;
-            |  align-items: center;
-            |  justify-content: space-between;
-            |  margin-bottom: 16px;
-            |}
-            |
-            |.generated-form__actions {
-            |  display: flex;
-            |  gap: 8px;
-            |}
-            |</style>
-        """.trimMargin()
-    } else {
-        ""
-    }
+    val embeddedStyles = if (embedded) workspaceFormStyles() else ""
     return """
         |<!-- generated by studio，请勿手工修改。 -->
         |<template>
         |$containerStart
-        |    <el-form ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-position="top">
-        |      <el-row class="!mx-0" :gutter="16">
-        |$controls
-        |      </el-row>
+        |    <el-form ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules"${if (embedded) " :disabled=\"readonly || formLoading || !formReady\"" else ""} label-position="top">
+        |$body
         |    </el-form>
-        |$mapControl
+        |${if (layout == null) mapControl else ""}
         |$actions
         |$containerEnd
         |</template>
@@ -230,35 +214,51 @@ internal fun renderForm(
         |${customControlState.takeIf(String::isNotBlank).orEmpty()}
         |${relationState.takeIf(String::isNotBlank).orEmpty()}
         |
+        |$workspaceState
         |$treeState
         |
-        |const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial<${model.className}FormData>$parentDefaultArgument) => {
+        |const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial<${model.className}FormData>$parentDefaultArgument$recordArgument) => {
+        |${if (embedded) "  formReady.value = false\n  expandedSections.value = []" else ""}
         |  formType.value = type
         |  editingId.value = id
         |${tree?.let { "  parentId.value = defaultParentId\n" }.orEmpty()}
-        |  dialogTitle.value = type === 'create' ? '新增${model.name.escapeTypescript()}' : '修改${model.name.escapeTypescript()}'
+        |  dialogTitle.value = type === 'create' ? '新增${model.displayName.escapeTypescript()}' : '修改${model.displayName.escapeTypescript()}'
         |  formData.value = { ...initialFormData(), ...defaults }
-        |${resetCustomControls}  dialogVisible.value = true
-        |$loadRelations
-        |$loadParentTree
-        |$loadDetail
-        |$loadCustomControls
+        |${resetCustomControls}  formLoading.value = true
+        |  dialogVisible.value = true
+        |  try {
+        |${loadRelations.prependIndent("  ")}
+        |${loadParentTree.prependIndent("  ")}
+        |${loadDetail.prependIndent("  ")}
+        |${loadCustomControls.prependIndent("  ")}
+        |${if (embedded) "    formReady.value = true" else ""}
+        |  } finally {
+        |    formLoading.value = false
+        |    await nextTick()
+        |    formRef.value?.clearValidate()
+        |${if (embedded) "    await rememberDraft()" else ""}
+        |  }
         |}
-        |defineExpose({ open })
+        |defineExpose({ open${if (embedded) ", beforeLeave" else ""} })
         |
-        |$cancelState
         |
         |const submitForm = async () => {
+        |  if (formLoading.value) return
+        |${if (embedded) "  if (props.readonly || !formReady.value) return" else ""}
         |$syncCustomControls
         |$validateCustomControls
-        |  const valid = await formRef.value?.validate()
+        |  const valid = await formRef.value?.validate().catch(() => false)
         |  if (!valid) {
+        |${if (embedded) "    expandedSections.value = ['more']\n    await nextTick()\n    formRef.value?.scrollToField(Object.keys(formRules).find((key) => formRef.value?.getField?.(key)?.validateState === 'error'))" else ""}
         |    return
         |  }
+        |  const inputFields = $inputFields
+        |  const input = Object.fromEntries(inputFields.map((key) => [key, formData.value[key]]))
+        |$normalizeDates
         |  formLoading.value = true
         |  try {
         |$submitBranches
-        |    dialogVisible.value = false
+        |${if (embedded) "    editingId.value = savedId\n    formType.value = 'update'\n    formData.value.id = savedId\n    formLoading.value = false\n    await rememberDraft()" else "    dialogVisible.value = false"}
         |    $emitSuccess
         |  } finally {
         |    formLoading.value = false
@@ -282,14 +282,14 @@ private fun renderSubmitBranches(
             "CREATE" in operations && "UPDATE" in operations -> {
                 add("if (formType.value === 'create') {")
                 if (tracksSavedId) {
-                    add("  const created = await ${model.className}Api.create${model.className}(formData.value)")
+                    add("  const created = await ${model.className}Api.create${model.className}(input)")
                     add("  savedId = created.id")
                 } else {
-                    add("  await ${model.className}Api.create${model.className}(formData.value)")
+                    add("  await ${model.className}Api.create${model.className}(input)")
                 }
                 add("  message.success(t('common.createSuccess'))")
                 add("} else {")
-                add("  await ${model.className}Api.update${model.className}(formData.value)")
+                add("  await ${model.className}Api.update${model.className}(input)")
                 if (tracksSavedId) add("  savedId = editingId.value")
                 add("  message.success(t('common.updateSuccess'))")
                 add("}")
@@ -297,16 +297,16 @@ private fun renderSubmitBranches(
 
             "CREATE" in operations -> {
                 if (tracksSavedId) {
-                    add("const created = await ${model.className}Api.create${model.className}(formData.value)")
+                    add("const created = await ${model.className}Api.create${model.className}(input)")
                     add("savedId = created.id")
                 } else {
-                    add("await ${model.className}Api.create${model.className}(formData.value)")
+                    add("await ${model.className}Api.create${model.className}(input)")
                 }
                 add("message.success(t('common.createSuccess'))")
             }
 
             else -> {
-                add("await ${model.className}Api.update${model.className}(formData.value)")
+                add("await ${model.className}Api.update${model.className}(input)")
                 if (tracksSavedId) add("savedId = editingId.value")
                 add("message.success(t('common.updateSuccess'))")
             }

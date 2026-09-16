@@ -7,6 +7,17 @@ import site.addzero.dto.compiler.LsiDtoType
 
 class LowcodeMetadataJsonTest {
     @Test
+    fun `workspace layout survives metadata parsing`() {
+        val route = LowcodeMetadataJson.readRoute(
+            """{"packageName":"example","qualifiedName":"example.Record","className":"Record","path":"/records","detailWorkspace":{"imageProperty":"photo","imagePosition":"RIGHT","summaryColumns":2}}""",
+        )!!
+        val workspace = requireNotNull(route.detailWorkspace)
+        assertEquals("photo", workspace.imageProperty)
+        assertEquals(LsiLowcodeWorkspaceImagePosition.RIGHT, workspace.imagePosition)
+        assertEquals(2, workspace.summaryColumns)
+    }
+
+    @Test
     fun `service only operations are restricted to internal transport`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
             LowcodeMetadataJson.readOperations(

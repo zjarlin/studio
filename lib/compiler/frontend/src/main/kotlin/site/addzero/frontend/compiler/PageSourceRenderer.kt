@@ -24,7 +24,7 @@ internal fun renderPage(
     }
     val visibleQueryFields = queryFields.filterNot { query -> query.parameterName in treeTable?.queryParameters.orEmpty() }
     val queryControls = visibleQueryFields.joinToString("\n") { query -> query.renderQueryControl() }
-    val fieldColumns = fields.filter(LowcodeFieldMeta::listVisible).map(LowcodeFieldMeta::renderColumn)
+    val fieldColumns = fields.filter { it.listVisible && it.fieldCode != "id" }.map(LowcodeFieldMeta::renderColumn)
     val relationColumns = relations
         .filter { relation -> relation.relation.listVisible }
         .map(FrontendRelation::renderColumn)
@@ -90,7 +90,7 @@ internal fun renderPage(
         ""
     }
     val rowActions = buildList {
-        if (hasDetail) {
+        if (hasDetail && !(useWorkspaceEditor && "UPDATE" in operations)) {
             add("<el-button link type=\"primary\" @click=\"openDetail(scope.row.id)\">查看</el-button>")
         }
         if ("UPDATE" in operations && "GET" in operations) {
@@ -140,9 +140,7 @@ internal fun renderPage(
             val workspaceDefaults = if (treeTable == null) "" else ", type === 'create' ? createFormDefaults() : undefined"
             """
                 const detailRef = ref()
-                const openDetail = (id: EntityId) => {
-                  detailRef.value?.open('view', id)
-                }
+                ${if ("UPDATE" !in operations) "const openDetail = (id: EntityId) => detailRef.value?.open('view', id)" else ""}
                 const openWorkspace = (type: 'create' | 'update', id?: EntityId) => {
                   detailRef.value?.open(type, id$workspaceDefaults)
                 }
@@ -213,7 +211,7 @@ internal fun renderPage(
         |<ContentWrap>
         |  <el-table v-loading="loading" :data="rows"$selectionListener>
         |$selectionColumn
-        |    <el-table-column align="center" label="编号" prop="id" width="90" />
+        |${renderRowNumberColumn("queryParams").prependIndent("    ")}
         |$columns
         |$actionColumn
         |  </el-table>
@@ -227,7 +225,7 @@ internal fun renderPage(
         """
             |  <ContentWrap>
             |    <div class="tree-table-layout__toolbar">
-            |      <strong>${model.name}列表</strong>
+            |      <strong>${model.displayName.escapeHtml()}列表</strong>
             |      <div>
             |$pageActions
             |      </div>

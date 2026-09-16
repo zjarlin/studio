@@ -11,7 +11,7 @@ internal fun renderTreePage(
     hasForm: Boolean,
     tree: LsiLowcodeTree,
 ): String {
-    val nodeFields = fields.filter { field -> field.listVisible && field.fieldCode != tree.keywordProperty }
+    val nodeFields = fields.filter { field -> field.listVisible && field.fieldCode !in setOf("id", tree.keywordProperty) }
     val nodeDetails = nodeFields.joinToString("\n") { field -> field.renderTreeNodeDetail() }
     val formImport = if (hasForm) "import ${model.className}Form from './${model.className}Form.vue'\n" else ""
     val createButton = if ("CREATE" in operations) {
@@ -140,7 +140,7 @@ internal fun renderTreePage(
         |<template>
         |  <ContentWrap>
         |    <div class="tree-crud__toolbar">
-        |      <el-input v-model="treeKeyword" clearable placeholder="搜索${model.name.escapeHtml()}" />
+        |      <el-input v-model="treeKeyword" clearable placeholder="搜索${model.displayName.escapeHtml()}" />
         |      <div>
         |        $createButton
         |        $batchDeleteButton

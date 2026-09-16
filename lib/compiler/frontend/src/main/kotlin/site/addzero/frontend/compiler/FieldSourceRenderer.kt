@@ -60,9 +60,22 @@ internal fun LowcodeFieldMeta.renderColumn(): String = when {
 
 internal fun LowcodeFieldMeta.renderFormControl(tree: LsiLowcodeTree? = null): String {
     val label = label.escapeHtml()
+    val control = renderFormInput(tree)
+    val indentedControl = control.prependIndent("    ")
+    return """
+        |<el-col :span="12">
+        |  <el-form-item label="$label" prop="$fieldCode">
+        |$indentedControl
+        |  </el-form-item>
+        |</el-col>
+    """.trimMargin().prependIndent("        ")
+}
+
+internal fun LowcodeFieldMeta.renderFormInput(tree: LsiLowcodeTree? = null): String {
+    val label = label.escapeHtml()
     val controlName = normalizedFormControl()
     val valuePath = if (tree != null && fieldCode == tree.parentIdProperty) "parentId" else "formData.$fieldCode"
-    val control = when {
+    return when {
         tree != null && fieldCode == tree.parentIdProperty ->
             "<el-tree-select v-model=\"$valuePath\" v-loading=\"parentTreeLoading\" :data=\"parentTreeRows\" :props=\"parentTreeProps\" :filter-node-method=\"filterParentTreeNode\" filterable clearable check-strictly node-key=\"id\" placeholder=\"请选择$label\" />"
         dictCode != null -> {
@@ -84,14 +97,6 @@ internal fun LowcodeFieldMeta.renderFormControl(tree: LsiLowcodeTree? = null): S
         controlName in setOf("file-upload", "fileupload", "upload-file") -> "<UploadFile v-model=\"formData.$fieldCode\" :is-show-tip=\"false\" :limit=\"1\" />"
         else -> "<el-input v-model=\"formData.$fieldCode\" placeholder=\"请输入$label\" />"
     }
-    val indentedControl = control.prependIndent("    ")
-    return """
-        |<el-col :span="12">
-        |  <el-form-item label="$label" prop="$fieldCode">
-        |$indentedControl
-        |  </el-form-item>
-        |</el-col>
-    """.trimMargin().prependIndent("        ")
 }
 
 internal fun LowcodeFieldMeta.isTemporal(): Boolean {
@@ -137,6 +142,7 @@ internal fun LowcodeFieldMeta.formInitialValue(): String {
     return when {
         kotlinType.startsWith("List<") || kotlinType.startsWith("Set<") || kotlinType.endsWith("Array") -> "[]"
         serialized -> "undefined"
+        isTemporal() && value == null -> "undefined"
         isBoolean() -> value?.toBooleanStrictOrNull()?.toString() ?: "false"
         isNumber() -> value?.takeIf { candidate -> candidate.toDoubleOrNull() != null } ?: "undefined"
         kotlinType.substringAfterLast('.').removeSuffix("?") in setOf("Long", "BigInteger") ->

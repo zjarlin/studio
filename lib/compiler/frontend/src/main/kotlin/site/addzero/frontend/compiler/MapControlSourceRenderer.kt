@@ -9,15 +9,16 @@ internal data class MapBinding(
 ) {
     val fieldCodes = setOf(address.fieldCode, longitude.fieldCode, latitude.fieldCode)
 
-    fun renderControl(): String {
+    fun renderControl(activeExpression: String? = null): String {
         val requiredAttribute = if (listOf(address, longitude, latitude).any(LowcodeFieldMeta::required)) {
             "\n      required"
         } else {
             ""
         }
+        val activeBinding = activeExpression?.let { " :active=\"$it\"" }.orEmpty()
         return """
         |    <AMap
-        |      v-if="!formLoading"
+        |      v-if="!formLoading"$activeBinding
         |      ref="addressMapRef"
         |      class="w-100%"$requiredAttribute
         |      :lnglat="{ address: formData.${address.fieldCode} ?? '', lng: formData.${longitude.fieldCode} ?? null, lat: formData.${latitude.fieldCode} ?? null }"

@@ -5,6 +5,8 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
+  - //studio/lib/security/impl-security-ktor
+  - $libs.bcrypt
   - //studio/lib/core/platform-core
   - //studio/lib/web/web-runtime
   - //studio/lib/core/impl-application-ktor: exported

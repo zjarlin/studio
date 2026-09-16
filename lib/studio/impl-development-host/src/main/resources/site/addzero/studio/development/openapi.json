@@ -130,6 +130,86 @@
         }
       }
     },
+    "/console/api/administrator": {
+      "put": {
+        "operationId": "updateAdministratorAccount",
+        "tags": [
+          "Console"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdministratorAccountUpdateCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AdministratorAccountView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getAdministratorAccount",
+        "tags": [
+          "Console"
+        ],
+        "summary": "",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AdministratorAccountView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/console/api/catalog": {
       "get": {
         "operationId": "getConsoleCatalog",
@@ -5030,6 +5110,55 @@
           }
         }
       },
+      "AdministratorAccountView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "AdministratorAccountView",
+        "required": [
+          "username",
+          "passwordConfigured",
+          "providerId",
+          "editable",
+          "restartRequired"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "passwordConfigured": {
+            "type": "boolean"
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "restartRequired": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdministratorAccountUpdateCommand": {
+        "type": "object",
+        "title": "AdministratorAccountUpdateCommand",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "LsiCatalogEntry": {
         "type": "object",
         "title": "LsiCatalogEntry",
@@ -7789,6 +7918,12 @@
             "items": {
               "$ref": "#/components/schemas/RouteDetailColumnCommand"
             }
+          },
+          "componentKey": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -7810,6 +7945,22 @@
             "items": {
               "$ref": "#/components/schemas/RouteDetailTabCommand"
             }
+          },
+          "imageProperty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imagePosition": {
+            "type": "string",
+            "enum": [
+              "LEFT",
+              "RIGHT"
+            ]
+          },
+          "summaryColumns": {
+            "type": "integer"
           }
         }
       },
@@ -8296,6 +8447,12 @@
             "type": "string"
           },
           "modelCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
             "type": [
               "string",
               "null"

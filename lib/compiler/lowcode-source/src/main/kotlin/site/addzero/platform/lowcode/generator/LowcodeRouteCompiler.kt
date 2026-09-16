@@ -157,7 +157,7 @@ object LowcodeRouteCompiler {
             qualifiedName = model.entityQualifiedName(),
             className = model.entityClassName(),
             modelCode = model.modelCode,
-            displayName = model.name,
+            displayName = route.resolvedDisplayName(model.name),
             fetchPaths = route.fetchPaths.filter { path -> path.substringBefore('.') in availablePaths }.distinct(),
             excludePaths = route.excludePaths.filter { path -> path.substringBefore('.') in availablePaths }.distinct(),
             properties = properties,

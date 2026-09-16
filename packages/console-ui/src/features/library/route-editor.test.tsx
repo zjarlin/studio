@@ -90,6 +90,32 @@ describe('RouteEditor', () => {
     expect(screen.getByTestId('route')).toHaveTextContent('"formStyle":"WORKSPACE"')
   })
 
+  it('配置页面与菜单显示名称并允许清空恢复模型名称', () => {
+    render(<Host />)
+    const name = screen.getByLabelText('页面与菜单显示名称')
+    expect(name).toHaveAttribute('placeholder', '订单')
+    fireEvent.change(name, { target: { value: '采购单' } })
+    expect(screen.getByTestId('route')).toHaveTextContent('"displayName":"采购单"')
+    expect(screen.getByTestId('route')).toHaveTextContent('"path":"/orders"')
+    fireEvent.change(name, { target: { value: '' } })
+    expect(screen.getByTestId('route')).toHaveTextContent('"displayName":null')
+  })
+
+  it('配置首图字段位置和列数，保留摘要和子页签', () => {
+    render(<Host />)
+    fireEvent.change(screen.getByLabelText('工作台首图字段'), { target: { value: 'image' } })
+    fireEvent.change(screen.getByLabelText('工作台图片位置'), { target: { value: 'RIGHT' } })
+    fireEvent.change(screen.getByLabelText('工作台摘要列数'), { target: { value: '2' } })
+    expect(screen.getByTestId('route')).toHaveTextContent('"imageProperty":"image"')
+    expect(screen.getByTestId('route')).toHaveTextContent('"imagePosition":"RIGHT"')
+    expect(screen.getByTestId('route')).toHaveTextContent('"summaryColumns":2')
+    expect(screen.getByTestId('route')).toHaveTextContent('"propertyPath":"deviceKey"')
+    expect(screen.getByTestId('route')).toHaveTextContent('"componentKey":"example.panel"')
+    fireEvent.change(screen.getByLabelText('工作台首图字段'), { target: { value: '' } })
+    expect(screen.getByLabelText('工作台图片位置')).toBeDisabled()
+    expect(screen.getByTestId('route')).toHaveTextContent('"imageProperty":null')
+  })
+
   it('保留 Id 结尾的继承字段并提供虚拟上级字段', () => {
     render(<Host />)
 
@@ -101,6 +127,7 @@ describe('RouteEditor', () => {
 function Host() {
   const [value, setValue] = useState<RouteCommand>({
     path: '/orders',
+    detailWorkspace: { summary: [{ propertyPath: 'deviceKey', label: '标识' }], tabs: [{ tabCode: 'panel', label: '子页', source: 'CUSTOM_PANEL', componentKey: 'example.panel' }] },
     className: 'Order',
     modelCode: 'order',
     tree: { parentIdProperty: 'parentId', childrenProperty: 'children', keywordProperty: 'name', sortProperty: null },
@@ -116,7 +143,7 @@ function Host() {
     entityConfig: {
       inheritedProperties: [{ name: 'externalId', kotlinType: 'String', dbColumn: 'external_id', description: '外部编号' }],
     },
-    fields: [{
+    fields: [{ orderNo: 2, fieldCode: 'image', label: '图片', kotlinType: 'String', dbColumn: 'image', formControl: 'image-upload' }, {
       orderNo: 1,
       fieldCode: 'deviceKey',
       label: '设备标识',

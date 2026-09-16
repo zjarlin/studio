@@ -1,5 +1,7 @@
 package site.addzero.studio.runtime
 
+import site.addzero.security.administration.AdministratorAccountManager
+
 /** 生成器访问的宿主运行时符号。 */
 data class GenerationTargetProfile(
     val id: String,
@@ -100,6 +102,8 @@ val STUDIO_HOST_CONFIG_KEYS = listOf(
     StudioHostConfigKey("app.database.username", "DB_USERNAME"),
     StudioHostConfigKey("app.database.password", "DB_PASSWORD", sensitive = true),
     StudioHostConfigKey("app.jwt.secret", "JWT_SECRET", sensitive = true),
+    StudioHostConfigKey("app.admin.username", "ADMIN_USERNAME"),
+    StudioHostConfigKey("app.admin.passwordHash", "ADMIN_PASSWORD_HASH", sensitive = true),
 )
 
 data class StudioHostApplicationUpdate(
@@ -123,6 +127,7 @@ data class StudioConfig(
     val editableContributorId: String = contributorId,
     val capabilities: Set<String> = emptySet(),
     val hostApplicationConfig: StudioHostApplicationConfig? = null,
+    val administratorAccountManager: AdministratorAccountManager? = null,
     val enabled: Boolean = false,
 ) {
     init {

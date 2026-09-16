@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CurrentApplication } from './current-application'
 
+vi.mock('./administrator-settings', () => ({ AdministratorSettings: () => <div>管理员账号</div> }))
+
 vi.mock('@/components/composed/catalog-action/catalog-action', () => ({
   CatalogAction: ({ elementKey: _, ...props }: { elementKey: string } & ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...props}>保存配置</button>

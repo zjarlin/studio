@@ -31,8 +31,20 @@ internal class ApplicationConfigurationFiles private constructor(
         return fallback.copy(environments = environments.ifEmpty { fallback.environments })
     }
 
-    @Synchronized
     override fun update(command: StudioHostApplicationUpdate): StudioHostApplication {
+        require(command.values.keys.none { it.startsWith("app.admin.") }) { "请通过管理员账号入口修改凭据" }
+        return write(command)
+    }
+
+    fun updateAdministrator(environment: String, username: String, passwordHash: String?): StudioHostApplication = write(
+        StudioHostApplicationUpdate(environment, buildMap {
+            put("app.admin.username", username)
+            passwordHash?.let { put("app.admin.passwordHash", it) }
+        }),
+    )
+
+    @Synchronized
+    private fun write(command: StudioHostApplicationUpdate): StudioHostApplication {
         val directory = requireNotNull(resourcesDirectory) {
             "当前运行方式没有可写的应用配置目录"
         }

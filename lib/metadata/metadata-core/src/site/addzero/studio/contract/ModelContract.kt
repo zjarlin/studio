@@ -201,7 +201,13 @@ data class RouteTreeTableCommand(
 data class RouteDetailWorkspaceCommand(
     val summary: List<RouteDetailSummaryItemCommand> = emptyList(),
     val tabs: List<RouteDetailTabCommand> = emptyList(),
+    val imageProperty: String? = null,
+    val imagePosition: WorkspaceImagePosition = WorkspaceImagePosition.LEFT,
+    val summaryColumns: Int = 3,
 )
+
+@Serializable
+enum class WorkspaceImagePosition { LEFT, RIGHT }
 
 @Serializable
 data class RouteDetailSummaryItemCommand(
@@ -222,6 +228,7 @@ data class RouteDetailTabCommand(
     val filterProperty: String? = null,
     val filterValue: String? = null,
     val columns: List<RouteDetailColumnCommand> = emptyList(),
+    val componentKey: String? = null,
 )
 
 @Serializable
@@ -275,6 +282,7 @@ data class RouteCommand(
     val qualifiedName: String = "",
     val className: String = "",
     val modelCode: String? = null,
+    val displayName: String? = null,
     val description: String? = null,
     val path: String,
     val aliasPaths: List<String> = emptyList(),

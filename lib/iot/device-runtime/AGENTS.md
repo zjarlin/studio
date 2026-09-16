@@ -1,0 +1,26 @@
+# 设备装配与执行：Agent 使用指南
+
+## 边界与依赖
+
+依赖 `//studio/lib/iot/device-runtime`，使用 `site.addzero.iot.runtime` 公共类型。库依赖中性 DeviceClient 和标准物模型；不负责数据库、HTTP、权限、周期任务或租户。宿主负责鉴权、保存配置、固定模型版本、持久化采样及操作结果。
+
+## 使用步骤
+
+1. 构建 `DeviceConfiguration`，包含已确定的基础模型、组件实例、连接和属性／动作／事件绑定。
+2. 调用 `DevicePlans.compile(configuration)` 校验装配，得到不可变执行计划。
+3. 宿主创建并持有 `DeviceConnections(client)`，通过 `DeviceExecutions(plan, connections)` 读取、写入、执行动作及消费事件。
+4. 停止消费者后关闭连接池。切换配置创建新计划，已开始的操作继续携带原计划标识，宿主不得把结果归入新配置。
+
+## 关键约束
+
+- 组件键／实例键和属性实例 ID 必须稳定；属性历史使用实例 ID，不能只靠显示名称或协议地址。
+- 倍率用于读取时 `raw * scale + offset`，写入执行逆变换，零倍率不可写。
+- 动作仅支持显式原生调用或类型化写入、等待反馈、延迟步骤；不执行任意脚本。
+- 动作逐步返回状态，部分完成没有自动回滚。未知写入结果不重发，幂等键及操作审计归宿主。
+- 轮询条件事件只在已建立有效基线后的条件触发边沿发送；坏质量中断基线，不补零或生成恢复后的假事件。
+
+## 验证
+
+宿主根目录执行 `./kotlin test -m device-runtime`。真实 SDK 通信和模拟服务器在 device-simulator 模块验证；本库不承诺自身测试证明数据库或前端闭环。
+
+- 配置切换须先取消旧执行协程，再调用 `connections.retain(liveConnections)` 释放不再引用的会话；相同设置的共享连接保持打开。

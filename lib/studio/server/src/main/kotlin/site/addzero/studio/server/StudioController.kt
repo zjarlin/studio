@@ -24,6 +24,10 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.launch
 import site.addzero.platform.web.Controller
 import site.addzero.studio.contract.CommonResult
+import site.addzero.studio.contract.AdministratorAccountUpdateCommand
+import site.addzero.studio.contract.AdministratorAccountView
+import site.addzero.security.administration.AdministratorAccount
+import site.addzero.security.administration.AdministratorAccountChange
 import site.addzero.studio.contract.StudioHostApplicationUpdateCommand
 import site.addzero.studio.server.catalog.CatalogResources
 import site.addzero.studio.server.catalog.JdbcCatalogOverrideReader
@@ -123,10 +127,12 @@ class StudioController(
                 policy = accessPolicy
             }
             get {
-                call.respondRedirect(consolePath(call.application.rootPath))
+                val location = consolePath(call.application.rootPath)
+                call.respondRedirect(location)
             }
             get("/") {
-                call.respondRedirect(consolePath(call.application.rootPath))
+                val location = consolePath(call.application.rootPath)
+                call.respondRedirect(location)
             }
             get("/config") {
                 val response = config.toClientConfig()
@@ -160,13 +166,39 @@ class StudioController(
                     val response = CommonResult(0, "", clientConfig)
                     call.respond(response)
                 }
+                get("/administrator") {
+                    try {
+                        val account = config.administratorAccountManager?.read()?.toView()
+                        val response = CommonResult(0, "", account)
+                        call.respond(response)
+                    } catch (exception: IllegalArgumentException) {
+                        val response = CommonResult<Nothing>(400, exception.message ?: "管理员配置无效")
+                        call.respond(HttpStatusCode.BadRequest, response)
+                    }
+                }
+                put("/administrator") {
+                    val manager = config.administratorAccountManager
+                    if (manager == null) {
+                        val response = CommonResult<Nothing>(404, "当前认证方式不支持本地管理员配置")
+                        call.respond(HttpStatusCode.NotFound, response)
+                        return@put
+                    }
+                    val command = call.receive<AdministratorAccountUpdateCommand>()
+                    try {
+                        val change = AdministratorAccountChange(command.username, command.password)
+                        val account = manager.update(change).toView()
+                        val response = CommonResult(0, "", account)
+                        call.respond(response)
+                    } catch (exception: IllegalArgumentException) {
+                        val response = CommonResult<Nothing>(400, exception.message ?: "管理员配置无效")
+                        call.respond(HttpStatusCode.BadRequest, response)
+                    }
+                }
                 put("/application-config") {
                     val applicationConfig = config.hostApplicationConfig
                     if (applicationConfig == null) {
-                        call.respond(
-                            HttpStatusCode.NotFound,
-                            CommonResult<Nothing>(HttpStatusCode.NotFound.value, "当前宿主不支持应用配置"),
-                        )
+                        val response = CommonResult<Nothing>(HttpStatusCode.NotFound.value, "当前宿主不支持应用配置")
+                        call.respond(HttpStatusCode.NotFound, response)
                         return@put
                     }
                     val command = call.receive<StudioHostApplicationUpdateCommand>()
@@ -174,12 +206,11 @@ class StudioController(
                         val application = applicationConfig.update(
                             StudioHostApplicationUpdate(command.environment, command.values),
                         )
-                        call.respond(CommonResult(0, "", application.toView()))
+                        val response = CommonResult(0, "", application.toView())
+                        call.respond(response)
                     } catch (exception: IllegalArgumentException) {
-                        call.respond(
-                            HttpStatusCode.BadRequest,
-                            CommonResult<Nothing>(HttpStatusCode.BadRequest.value, exception.message ?: "应用配置无效"),
-                        )
+                        val response = CommonResult<Nothing>(HttpStatusCode.BadRequest.value, exception.message ?: "应用配置无效")
+                        call.respond(HttpStatusCode.BadRequest, response)
                     }
                 }
                 get("/catalog") {
@@ -207,6 +238,10 @@ class StudioController(
         }
     }
 }
+
+private fun AdministratorAccount.toView(): AdministratorAccountView = AdministratorAccountView(
+    username, passwordConfigured, providerId, editable, restartRequired,
+)
 
 private suspend fun respondConsoleResource(call: ApplicationCall) {
     val relativePath = call.request.path()
