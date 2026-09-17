@@ -41,19 +41,19 @@ internal fun AssemblyDatabase.saveInteractions(
         val interaction = requireNotNull(desired["PROPERTY" to property.key]) { "属性不在当前装配物模型中：${property.key}" }
         require(used.add(interaction)) { "属性绑定不能重复" }
         val target = requireNotNull(connectionIds[property.connectionId]) { "属性连接不在当前装配中" }
-        saveBinding(connection, root, interaction, target, property.readAddress, property.writeAddress, property.scale, property.offset, "{}")
+        saveBinding(connection, root, interaction, target, property.readAddress, property.writeAddress, property.scale, property.offset, property.quadratic, "{}")
     }
     input.actions.forEach { action ->
         val interaction = requireNotNull(desired["ACTION" to action.key]) { "动作不在当前装配物模型中：${action.key}" }
         require(used.add(interaction)) { "动作绑定不能重复" }
         val target = action.connectionId?.let { requireNotNull(connectionIds[it]) { "动作连接不在当前装配中" } }
-        saveBinding(connection, root, interaction, target, null, null, 1.0, 0.0, mapper.writeValueAsString(action.copy(connectionId = null)))
+        saveBinding(connection, root, interaction, target, null, null, 1.0, 0.0, 0.0, mapper.writeValueAsString(action.copy(connectionId = null)))
     }
     input.events.forEach { event ->
         val interaction = requireNotNull(desired["EVENT" to event.key]) { "事件不在当前装配物模型中：${event.key}" }
         require(used.add(interaction)) { "事件绑定不能重复" }
         val target = event.connectionId?.let { requireNotNull(connectionIds[it]) { "事件连接不在当前装配中" } }
-        saveBinding(connection, root, interaction, target, null, null, 1.0, 0.0, mapper.writeValueAsString(event.copy(connectionId = null)))
+        saveBinding(connection, root, interaction, target, null, null, 1.0, 0.0, 0.0, mapper.writeValueAsString(event.copy(connectionId = null)))
     }
     ((previousIds + retained) - used).forEach { connection.execute("DELETE FROM iot_node_link WHERE to_node_id=? AND relation='INTERACTION'", it) }
 }
@@ -67,14 +67,15 @@ private fun AssemblyDatabase.saveBinding(
     writeAddress: String?,
     scale: Double,
     offset: Double,
+    quadratic: Double,
     configuration: String,
 ) {
     val id = connection.rows("SELECT from_node_id FROM iot_node_link WHERE to_node_id=? AND relation='INTERACTION'", interaction) { it.uuid("from_node_id") }.singleOrNull()
         ?: node(connection, "BINDING", owner)
-    connection.execute("""INSERT INTO iot_interaction_binding(id,read_address,write_address,scale,offset_value,configuration) VALUES (?,?,?,?,?,?::jsonb)
+    connection.execute("""INSERT INTO iot_interaction_binding(id,read_address,write_address,scale,offset_value,quadratic,configuration) VALUES (?,?,?,?,?,?,?::jsonb)
         ON CONFLICT(id) DO UPDATE SET read_address=EXCLUDED.read_address,write_address=EXCLUDED.write_address,
-        scale=EXCLUDED.scale,offset_value=EXCLUDED.offset_value,configuration=EXCLUDED.configuration,updated_at=now()""",
-        id, readAddress, writeAddress, scale, offset, configuration)
+        scale=EXCLUDED.scale,offset_value=EXCLUDED.offset_value,quadratic=EXCLUDED.quadratic,configuration=EXCLUDED.configuration,updated_at=now()""",
+        id, readAddress, writeAddress, scale, offset, quadratic, configuration)
     connection.singleLink(id, target, "CONNECTION")
     connection.link(id, interaction, "INTERACTION")
 }

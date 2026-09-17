@@ -48,7 +48,7 @@ IOT_TEST_JDBC_URL=jdbc:postgresql://localhost:5432/test IOT_TEST_DB_USER=test ./
 
 设备的产品关系唯一存放于 `iot_node_link` 的 PRODUCT 边。`iot_device_product_link` 是生成 CRUD 的读取投影；普通资产表单不提交 `productId` 或产品的 `deviceIds`，CRUD mutation 也拒绝直接修改这些关系。产品归属统一通过设备装配的 `apply-product` 事务修改，确保模型、组件、连接和配置修订一致。旧 `iot_device.product_id` 仅保留迁移前快照。不要再读写旧外键实现业务关系，也不要把完整查询结果回传到 CRUD 更新端点。
 
-移除属性或组件时必须在同一事务中归档属性身份并清除 `iot_aggregate_latest`，保留 `iot_aggregate_telemetry` 历史；最新值查询只返回未归档属性，避免重新应用产品后显示重复点位。
+移除属性或组件时必须在同一事务中归档属性身份并清除 `iot_aggregate_latest`，保留 `iot_aggregate_telemetry` 历史；最新值查询只返回未归档属性，避免重新应用产品后显示重复点位。点位标定存在 `iot_interaction_binding.quadratic/scale/offset_value`，工程值公式为 `y = a*x^2 + k*x + b`；旧数据 `a=0` 保持线性兼容，可写点不得配置非零二次项。
 
 新资产第一次保存装配时按当前上下文确定租户；已有资产的空租户不推断或批量改写。模拟实例每 5 秒心跳，失去进程超过 90 秒标记 EXPIRED；这不表示设备写入失败，操作 PENDING/UNKNOWN 仍禁止自动重放。
 

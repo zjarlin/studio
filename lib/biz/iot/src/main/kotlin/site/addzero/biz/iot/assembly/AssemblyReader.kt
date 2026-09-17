@@ -41,7 +41,7 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
         val bindings = bindings(connection, interactions.map { it.id })
         val properties = interactions.filter { it.kind == "PROPERTY" }.mapNotNull { interaction ->
             bindings[interaction.id]?.let { binding ->
-                PropertyConfiguration(interaction.id.toString(), interaction.key, requireNotNull(binding.connectionId).toString(), binding.readAddress, binding.writeAddress, binding.scale, binding.offset)
+                PropertyConfiguration(interaction.id.toString(), interaction.key, requireNotNull(binding.connectionId).toString(), binding.readAddress, binding.writeAddress, binding.scale, binding.offset, binding.quadratic)
             }
         }
         val actions = interactions.filter { it.kind == "ACTION" }.mapNotNull { interaction ->
@@ -68,7 +68,7 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
             configuration.modelId?.let { ThingModels.parse(documents.getValue(it).document) },
             configuration.components.map { ThingComponent(it.key, it.instanceKey, ThingModels.parse(documents.getValue(it.modelId).document)) },
             configuration.connections.map { ConfiguredConnection(requireNotNull(it.id), DeviceConnection(it.connectionString, it.driverId, it.timeoutMillis), it.enabled) },
-            configuration.properties.map { PropertyBinding(requireNotNull(it.id), it.key, it.connectionId, it.readAddress, it.writeAddress, it.scale, it.offset) },
+            configuration.properties.map { PropertyBinding(requireNotNull(it.id), it.key, it.connectionId, it.readAddress, it.writeAddress, it.scale, it.offset, it.quadratic) },
             configuration.actions, configuration.events,
         ))
     }
@@ -89,7 +89,7 @@ internal fun interactions(connection: Connection, owner: UUID): List<StoredInter
     ORDER BY o.prefix,i.kind,i.identifier
 """, owner, owner) { StoredInteraction(it.uuid("id"), it.uuid("owner_id"), it.getString("full_key"), it.getString("kind"), it.getString("identifier")) }
 
-private data class StoredBinding(val connectionId: UUID?, val readAddress: String?, val writeAddress: String?, val scale: Double, val offset: Double, val configuration: String)
+private data class StoredBinding(val connectionId: UUID?, val readAddress: String?, val writeAddress: String?, val scale: Double, val offset: Double, val quadratic: Double, val configuration: String)
 private fun bindings(connection: Connection, interactions: List<UUID>): Map<UUID, StoredBinding> {
     if (interactions.isEmpty()) return emptyMap()
     val ids = connection.createArrayOf("uuid", interactions.toTypedArray())
@@ -97,6 +97,6 @@ private fun bindings(connection: Connection, interactions: List<UUID>): Map<UUID
     SELECT b.*,i.to_node_id AS interaction_id,c.to_node_id AS connection_id FROM iot_node_link i JOIN iot_interaction_binding b ON b.id=i.from_node_id
     LEFT JOIN iot_node_link c ON c.from_node_id=b.id AND c.relation='CONNECTION'
     WHERE i.to_node_id=ANY(?) AND i.relation='INTERACTION'
-""", ids) { it.uuid("interaction_id") to StoredBinding(it.getObject("connection_id", UUID::class.java), it.getString("read_address"), it.getString("write_address"), it.getDouble("scale"), it.getDouble("offset_value"), it.getString("configuration")) }.toMap()
+""", ids) { it.uuid("interaction_id") to StoredBinding(it.getObject("connection_id", UUID::class.java), it.getString("read_address"), it.getString("write_address"), it.getDouble("scale"), it.getDouble("offset_value"), it.getDouble("quadratic"), it.getString("configuration")) }.toMap()
     } finally { ids.free() }
 }

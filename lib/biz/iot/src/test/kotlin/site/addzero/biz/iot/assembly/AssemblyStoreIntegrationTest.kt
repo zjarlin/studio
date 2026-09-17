@@ -42,7 +42,7 @@ class AssemblyStoreIntegrationTest {
         sql("CREATE TABLE iot_device(id bigint primary key,deleted int default 0,product_id bigint); CREATE TABLE iot_product(id bigint primary key,deleted int default 0)")
         sql("CREATE TABLE iot_device_data(id bigint,device_id bigint,attribute_key text,attribute_value text,upload_time timestamp,create_time timestamp)")
         sql("CREATE TABLE iot_import_note(source_type text,source_id bigint,reason text,document jsonb)")
-        for (file in listOf("V20260915_180000__iot_aggregate_foundation.sql", "V20260915_183000__iot_aggregate_history.sql", "V20260915_186000__iot_product_relation_projection.sql"))
+        for (file in listOf("V20260915_180000__iot_aggregate_foundation.sql", "V20260915_183000__iot_aggregate_history.sql", "V20260915_186000__iot_product_relation_projection.sql", "V20260917_120000__iot_interaction_binding_quadratic.sql"))
             sql(requireNotNull(javaClass.getResourceAsStream("/db/migration/$file")).bufferedReader().use { it.readText() })
         sql("""INSERT INTO iot_product(id) VALUES(1); INSERT INTO iot_device(id) VALUES(2),(3);
             INSERT INTO iot_node(kind,source_type,source_id) VALUES('PRODUCT','iot_product',1),('DEVICE','iot_device',2),('DEVICE','iot_device',3);
@@ -167,6 +167,16 @@ class AssemblyStoreIntegrationTest {
         val history = services.queries.history(device, now.minusSeconds(2), now.plusSeconds(2), property.id, 10).single()
         assertEquals("temperature", history.sample.key)
         assertEquals(120, history.sample.rawValue)
+    }
+
+    @Test
+    fun `quadratic calibration persists with property binding`() {
+        val view = saveDevice()
+        val changed = services.writer.save(device, view.configuration.copy(properties = view.configuration.properties.map {
+            it.copy(readAddress = "temperature", writeAddress = null, quadratic = 0.005, scale = 1.0, offset = 0.0)
+        }))
+        assertEquals(0.005, changed.configuration.properties.single().quadratic)
+        assertEquals(0.005, services.reader.get(device).configuration.properties.single().quadratic)
     }
 
     @Test
