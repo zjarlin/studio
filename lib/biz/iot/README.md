@@ -20,7 +20,7 @@
 
 ## 运行依赖与验证
 
-模拟环境按 [device-simulator/AGENTS.md](../../../studio/lib/iot/device-simulator/AGENTS.md) 安装，通过宿主 `IOT_SIMULATOR_PYTHON` 指定解释器。支持 Modbus TCP、RTU、ASCII、S7、OPC UA；RTU/ASCII 模拟使用 TCP 传输对应帧，原生 OPC UA 当前支持 None 安全策略。
+模拟服务随 JVM 应用部署，无 Python 运行依赖，参见 [device-simulator/AGENTS.md](../../../studio/lib/iot/device-simulator/AGENTS.md)。支持 Modbus TCP、RTU、ASCII、S7、OPC UA、MQTT；RTU/ASCII 支持串口与 TCP 帧传输。虚拟串口单独需要 socat。
 
 宿主根目录执行 `./kotlin test -m iot`。数据库集成测试设置 `IOT_TEST_JDBC_URL`、`IOT_TEST_DB_USER` 和可选密码，测试创建并清理独立 schema。迁移先在备份克隆验证；库测试、完整入库、前端验证和实际生效状态分别记录在 [执行记录](../../../docs/iot-refactor/README.md)。
 

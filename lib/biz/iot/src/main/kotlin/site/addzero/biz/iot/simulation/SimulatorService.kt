@@ -13,19 +13,26 @@ class SimulatorService(private val engine: DeviceSimulator, private val client: 
     private data class Running(val id: Long, val runId: String, val configuration: SimulationConfiguration, val device: SimulatedDevice)
     private val running = mutableMapOf<Long, Running>()
     private val mutex = Mutex()
-    fun protocols() = engine.protocols()
+    fun protocols(): List<SimulationProtocol> {
+        val clients = client.protocols()
+        return engine.protocols().map { protocol ->
+            protocol.copy(clientDriverIds = clients.filter { it.code == protocol.code }.map { it.driverId })
+        }
+    }
     fun configuration(id: Long) = store.configuration(id)
     suspend fun save(id: Long, input: SimulatorConfigurationInput) = mutex.withLock {
         val prepared = engine.prepare(input.configuration)
         client.validate(DeviceConnection(exampleConnection(prepared)), prepared.points.map { DeviceAddress(it.identifier, it.address) })
-        store.save(id, input.copy(configuration = prepared))
+        store.save(id, input.copy(configuration = prepared), engine.protocols().single { it.code == prepared.protocol }.name + " 模拟器")
     }
     suspend fun start(id: Long): SimulatorRuntimeStatus = mutex.withLock {
         val saved = store.configuration(id)
         running[id]?.let { if (it.device.isRunning) return@withLock status(it) else stopRunning(id) }
         require(running.size < 16) { "最多同时运行 16 个模拟器" }
         val config = requireNotNull(saved.configuration) { "请先保存协议和点位配置" }
-        val device = engine.start(config)
+        val effective = if (config.transport == "serial" && config.serial.mode == "virtual")
+            config.copy(serial = config.serial.copy(virtualPortKey = "simulator-$id")) else config
+        val device = engine.start(effective)
         var persistedRunId: String? = null
         try {
             val runId = store.start(id, saved.revision, config, device.connectionString)
@@ -71,7 +78,7 @@ class SimulatorService(private val engine: DeviceSimulator, private val client: 
         val writes = values.map { (key, value) ->
             val point = requireNotNull(current.configuration.points.find { it.identifier == key }) { "点位不存在" }
             require(point.writable) { "点位 ${point.name} 不允许客户端写入" }
-            DeviceWrite(key, point.address, value)
+            DeviceWrite(key, point.writeAddress ?: point.address, value)
         }
         val result = withClient(current) { it.write(writes) }
         store.record(current.runId, "CLIENT_WRITE", mapOf("values" to values, "result" to result))
@@ -113,7 +120,10 @@ class SimulatorService(private val engine: DeviceSimulator, private val client: 
         }
         Unit
     }
-    private fun exampleConnection(config: SimulationConfiguration): String = when (config.protocol) {
+    private fun exampleConnection(config: SimulationConfiguration): String = if (config.transport == "serial")
+        "${config.protocol}:serial:///dev/ttySIM?default-unit-identifier=${config.unitId}"
+    else when (config.protocol) {
+        "mqtt" -> "mqtt:tcp://127.0.0.1:1883"
         "s7" -> "s7:cotp://127.0.0.1:102?remote-rack=0&remote-slot=1"
         "opcua" -> "opcua:tcp://127.0.0.1:4840/simulator?discovery=false"
         else -> "${config.protocol}:tcp://127.0.0.1:502?default-unit-identifier=${config.unitId}"

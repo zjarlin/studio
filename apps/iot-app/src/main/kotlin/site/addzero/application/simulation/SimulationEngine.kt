@@ -8,5 +8,5 @@ import site.addzero.iot.simulation.SimulatorRuntimeOptions
 
 @Single
 class SimulationEngine(config: ApplicationConfig) : DeviceSimulator by DeviceSimulators.create(
-    SimulatorRuntimeOptions(executable = config.propertyOrNull("app.simulator.python")?.getString() ?: "python3"),
+    SimulatorRuntimeOptions(serialBridgeExecutable = config.propertyOrNull("app.simulator.serialBridge")?.getString() ?: "socat"),
 )

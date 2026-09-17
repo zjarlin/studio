@@ -24,13 +24,14 @@ class SimulatorStore(private val database: AssemblyDatabase) {
         SimulatorConfigurationView(it.getLong("revision").toString(), database.mapper.readValue(it.getString("configuration"), SimulationConfiguration::class.java))
     }.singleOrNull() ?: SimulatorConfigurationView("0", null)
 
-    fun save(id: Long, input: SimulatorConfigurationInput): SimulatorConfigurationView = database.transaction { connection ->
+    fun save(id: Long, input: SimulatorConfigurationInput, name: String? = null): SimulatorConfigurationView = database.transaction { connection ->
         authorize(connection, id, true)
         require(configuration(connection, id).revision == input.expectedRevision) { "模拟配置已修改，请重新加载" }
         requireStopped(connection, listOf(id))
         connection.execute("""INSERT INTO iot_simulator_configuration(simulator_id,revision,configuration) VALUES (?,1,?::jsonb)
             ON CONFLICT(simulator_id) DO UPDATE SET revision=iot_simulator_configuration.revision+1,configuration=excluded.configuration,updated_at=now()""",
             id, database.mapper.writeValueAsString(input.configuration))
+        if (name != null) connection.execute("UPDATE iot_simulator SET name=? WHERE id=?", name, id)
         configuration(connection, id)
     }
     fun requireStopped(ids: List<Long>) = database.read { connection ->

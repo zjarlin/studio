@@ -26,7 +26,7 @@ class TelemetryStore(private val database: AssemblyDatabase) {
         }.toMap()
     }
 
-    internal fun append(view: AssemblyView, connectionId: String, samples: List<PropertySample>, nextPollAt: Instant, failures: Int) {
+    internal fun append(view: AssemblyView, connectionId: String, samples: List<PropertySample>, nextPollAt: Instant, failures: Int, connectionError: String? = null) {
         database.transaction { connection ->
             if (!connection.isCurrent(view)) return@transaction
             val now = Instant.now()
@@ -43,7 +43,7 @@ class TelemetryStore(private val database: AssemblyDatabase) {
                     quality=EXCLUDED.quality,source_time=EXCLUDED.source_time,error=EXCLUDED.error
                     WHERE iot_aggregate_latest.sampled_at<=EXCLUDED.sampled_at""", *values)
             }
-            val error = samples.firstOrNull { it.quality != "OK" }?.let { it.error ?: it.quality }
+            val error = connectionError ?: samples.firstOrNull { it.quality != "OK" }?.let { it.error ?: it.quality }
             connection.execute("""INSERT INTO iot_connection_collection_state(device_node_id,connection_id,configuration_revision,last_attempt_at,last_success_at,next_poll_at,failures,state,error)
                 VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(device_node_id,connection_id) DO UPDATE SET configuration_revision=EXCLUDED.configuration_revision,
                 last_attempt_at=EXCLUDED.last_attempt_at,last_success_at=COALESCE(EXCLUDED.last_success_at,iot_connection_collection_state.last_success_at),

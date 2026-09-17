@@ -1,5 +1,7 @@
 # 全协议模拟与采集 E2E
 
+> 历史验收记录：模拟器已迁移到 JVM，当前部署和复现方式见 [JVM 模拟器验收](jvm-simulator-acceptance.md)。本文中的 Python SDK 部署步骤已失效。
+
 验收日期：2026-09-16。上轮五种协议的模拟读写已验证，但定时采集入库只覆盖天津 S7 与 Modbus TCP；本轮补齐五种协议的完整 API 级 E2E。
 
 ## 实际结果
@@ -49,3 +51,7 @@ IOT_SIMULATOR_PYTHON="$PWD/studio/lib/iot/device-simulator/build/runtime/bin/pyt
 ```
 
 本轮原始结果：`/tmp/iot-protocol-collection-e2e.json`、`/tmp/iot-protocol-collection-e2e-delivery.log`、`/tmp/iot-protocol-e2e-persistence.log`、`/tmp/iot-tianjin-e2e-acceptance-delivery.log`、`/tmp/iot-protocol-recovery-tests.log`。
+
+后续 MQTT 及六协议验收见 [MQTT 模拟器与消息采集验收](mqtt-simulator-acceptance.md)。
+
+后续真实串口及 9 个协议/传输/客户端组合验收见 [串口与全协议采集](serial-simulator-acceptance.md)。此处早期 TCP 帧传输报告保留为历史记录。

@@ -96,7 +96,7 @@ def publish_model(client, protocol, points):
     }))['id']
 
 
-def verify_protocol(client, protocol, driver):
+def verify_protocol(client, protocol, driver, transport):
     code = protocol['code']
     points = points_for(protocol)
     model = publish_model(client, code, points)
@@ -108,17 +108,20 @@ def verify_protocol(client, protocol, driver):
         sq = '?id=' + simulator_id
         runtime = '/iot/simulator/runtime'
         saved = client.call(runtime + '/configuration' + sq, {'expectedRevision': '0', 'configuration': {
-            'protocol': code, 'host': '127.0.0.1', 'port': 0, 'unitId': 1,
+            'protocol': code, 'transport': transport, 'host': '127.0.0.1', 'port': 0, 'unitId': 1,
             'points': points, 'actions': [], 'events': [],
+            **({'mqtt': {'publishIntervalMillis': 0, 'qos': 1, 'retained': True}} if code == 'mqtt' else {}),
         }}, 'PUT')
         points = saved['configuration']['points']
         running = client.call(runtime + '/start' + sq, {})
         assert running['state'] == 'RUNNING'
-        assert '://127.0.0.1:' in running['connectionString']
+        assert (':serial:///' in running['connectionString']) if transport == 'serial' else ('://127.0.0.1:' in running['connectionString'])
+        assert client.call('/iot/simulator/get' + sq)['name'] == protocol['name'] + ' 模拟器'
         # 固定首次分配的端口，断线恢复不能悄悄换成另一个端点。
         client.call(runtime + '/stop' + sq, {})
         configuration = saved['configuration']
-        configuration['port'] = int(running['connectionString'].split('://', 1)[1].split('/', 1)[0].split('?', 1)[0].rsplit(':', 1)[1])
+        if transport != 'serial':
+            configuration['port'] = urlparse(running['connectionString'].split(':', 1)[1]).port
         client.call(runtime + '/configuration' + sq, {'expectedRevision': saved['revision'], 'configuration': configuration}, 'PUT')
         restarted = client.call(runtime + '/start' + sq, {})
         assert restarted['connectionString'] == running['connectionString']
@@ -139,7 +142,7 @@ def verify_protocol(client, protocol, driver):
                              'protocolCode': code, 'connectionString': running['connectionString'],
                              'intervalMillis': 1000, 'timeoutMillis': 3000}],
             'properties': [{'key': p['identifier'], 'connectionId': 'draft:test', 'readAddress': p['address'],
-                            **({'writeAddress': p['address']} if p['writable'] else {}),
+                            **({'writeAddress': p.get('writeAddress') or p['address']} if p['writable'] else {}),
                             **({'scale': 2, 'offset': 1} if schema(p['value']) == 'number' else {})} for p in points],
         }, 'PUT')
         current = client.call(assembly + dq)
@@ -151,6 +154,10 @@ def verify_protocol(client, protocol, driver):
         view = client.call(assembly + dq, configuration, 'PUT')
         values = {p['identifier']: p['value'] for p in points}
         latest = lambda: client.call(assembly + '/latest' + dq)
+        if code == 'mqtt':
+            eventually(latest, lambda rows: len(rows) == len(values) and all(r['sample']['quality'] == 'RETAINED' and r['sample']['value'] is None for r in rows), 'MQTT 保留消息不冒充实时值')
+            client.call(runtime + '/values' + sq, values)
+            checks.append('保留消息无源时间，等待真实上报后才产生有效数据')
         eventually(latest, lambda rows: samples_match(rows, values), code + ' 初始值自动入库')
         checks.append('初始值、类型、原始值与缩放后值自动入库')
 
@@ -167,12 +174,12 @@ def verify_protocol(client, protocol, driver):
             command = {'requestKey': uuid.uuid4().hex, 'expectedRevision': view['revision'],
                        'key': key, 'value': engineering(value)}
             result = client.call(assembly + '/write' + dq, command)
-            assert result['state'] == 'SUCCEEDED', (code, key, result)
+            assert result['state'] == ('PUBLISHED' if code == 'mqtt' else 'SUCCEEDED'), (code, key, result)
             repeat = client.call(assembly + '/write' + dq, command)
-            assert repeat['id'] == result['id'] and repeat['state'] == 'SUCCEEDED'
+            assert repeat['id'] == result['id'] and repeat['state'] == result['state']
             values[key] = value
-        snapshot = client.call(runtime + '/status' + sq)['values']
-        assert all(same(snapshot[k], v) for k, v in values.items()), (snapshot, values)
+        eventually(lambda: client.call(runtime + '/status' + sq)['values'],
+                   lambda snapshot: all(same(snapshot[k], v) for k, v in values.items()), code + ' 指令反馈到达')
         eventually(latest, lambda rows: samples_match(rows, values), code + ' 客户端写回自动入库')
         checks.append('设备客户端写入、幂等、服务端回读及再次入库')
 
@@ -184,6 +191,20 @@ def verify_protocol(client, protocol, driver):
         assert same(client.call(runtime + '/status' + sq)['values'][readonly['identifier']], values[readonly['identifier']])
         checks.append('只读点拒写且保留原值')
 
+        burst = []
+        if code == 'mqtt':
+            key = next(p['identifier'] for p in points if schema(p['value']) == 'number')
+            burst = [(key, 1000 + n) for n in range(20)]
+            for _, value in burst:
+                client.call(runtime + '/values' + sq, {key: value})
+            values[key] = burst[-1][1]
+            eventually(latest, lambda rows: samples_match(rows, values), 'MQTT 突发消息末值到达')
+            eventually(latest, lambda rows: len(rows) == len(values) and all(r['sample']['quality'] == 'STALE' and r['sample']['value'] is None for r in rows), 'MQTT Broker 在线但设备无新消息时数据过期', seconds=20)
+            assert client.call(runtime + '/status' + sq)['state'] == 'RUNNING'
+            client.call(runtime + '/values' + sq, values)
+            eventually(latest, lambda rows: samples_match(rows, values), 'MQTT 新消息恢复有效值')
+            checks.append('Broker 保持在线时仍检测 STALE，收到新数据恢复')
+
         client.call(runtime + '/stop' + sq, {})
         try:
             broken = eventually(latest, lambda rows: len(rows) == len(values) and all(
@@ -193,6 +214,9 @@ def verify_protocol(client, protocol, driver):
             restored = client.call(runtime + '/start' + sq, {})
             assert restored['connectionString'] == running['connectionString']
         initial = {p['identifier']: p['value'] for p in points}
+        if code == 'mqtt':
+            eventually(latest, lambda rows: len(rows) == len(initial) and all(r['sample']['quality'] == 'RETAINED' for r in rows), 'MQTT 重连建立订阅')
+            client.call(runtime + '/values' + sq, initial)
         eventually(latest, lambda rows: samples_match(rows, initial), code + ' 自动重连恢复')
         checks.append('断线坏质量、非假零和同地址自动重连')
 
@@ -208,10 +232,14 @@ def verify_protocol(client, protocol, driver):
                        and same(r['sample']['value'], engineering(value)) for r in history), (code, key, '写入历史缺失')
             assert any(r['sample']['key'] == key and r['sample']['quality'] != 'OK'
                        and r['sample']['value'] is None for r in history), (code, key, '断线历史缺失')
+        for key, value in burst:
+            assert any(r['sample']['key'] == key and r['sample']['quality'] == 'OK' and same(r['sample']['rawValue'], value) for r in history), ('MQTT 突发消息未入库', value)
+        if burst:
+            checks.append('20 条突发消息逐条持久化，未被定时采集覆盖')
         statuses = client.call(assembly + '/status' + dq)
         assert statuses and all(s['state'] == 'RUNNING' for s in statuses), statuses
         checks.append('PostgreSQL 历史值、坏质量记录与固定窗口分页')
-        result = {'protocol': code, 'driverId': driver, 'deviceId': device_id, 'nodeId': view['nodeId'], 'simulatorId': simulator_id,
+        result = {'protocol': code, 'transport': transport, 'driverId': driver, 'deviceId': device_id, 'nodeId': view['nodeId'], 'simulatorId': simulator_id,
                   'points': len(points), 'historyRows': len(history), 'checks': checks, 'passed': True}
         print(json.dumps(result, ensure_ascii=False), flush=True)
         return result
@@ -239,6 +267,7 @@ def verify_protocol(client, protocol, driver):
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--protocol', help='只验证一个已安装协议；默认全部')
+    parser.add_argument('--transport', help='仅验证指定传输方式；默认协议的全部模拟传输')
     parser.add_argument('--report', default='/tmp/iot-protocol-collection-e2e.json')
     args = parser.parse_args()
     if not os.environ.get('IOT_API_URL'):
@@ -246,14 +275,18 @@ def run():
     assert urlparse(BASE).hostname in ('localhost', '127.0.0.1'), '验收只允许本机测试服务'
     client = Client()
     protocols = client.call('/iot/simulator/runtime/protocols')
-    drivers = {d['code']: d['driverId'] for d in client.call('/iot/device/assembly/capabilities')['drivers']}
+    drivers = client.call('/iot/device/assembly/capabilities')['drivers']
     selected = [p for p in protocols if not args.protocol or p['code'] == args.protocol]
-    assert selected and all(p['code'] in drivers for p in selected), '模拟协议必须有真实客户端驱动'
+    assert selected and all(any(d['code'] == p['code'] for d in drivers) for p in selected), '模拟协议必须有真实客户端驱动'
     report = {'api': BASE, 'startedAt': datetime.now(timezone.utc).isoformat(), 'protocols': []}
     destination = Path(args.report)
     try:
-        for protocol in selected:
-            report['protocols'].append(verify_protocol(client, protocol, drivers[protocol['code']]))
+        cases = [(p, d, t) for p in selected for d in drivers if d['code'] == p['code']
+                 for t in p['transports'] if t in d['transports'] and (not args.transport or t == args.transport)]
+        assert cases, '没有与筛选条件匹配的模拟服务和真实客户端'
+        report['matrix'] = [{'protocol': p['code'], 'transport': t, 'driverId': d['driverId']} for p, d, t in cases]
+        for protocol, driver, transport in cases:
+            report['protocols'].append(verify_protocol(client, protocol, driver['driverId'], transport))
         report['passed'] = True
     finally:
         report['finishedAt'] = datetime.now(timezone.utc).isoformat()

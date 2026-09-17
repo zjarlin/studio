@@ -7,7 +7,7 @@ ktor:
     port: "$PORT:48080"
 app:
   simulator:
-    python: "$IOT_SIMULATOR_PYTHON:python3"
+    serialBridge: "$IOT_SIMULATOR_SERIAL_BRIDGE:socat"
   collection:
     enabled: "$IOT_COLLECTION_ENABLED:true"
   name: "IoT Application"

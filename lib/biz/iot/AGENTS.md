@@ -57,3 +57,5 @@ IOT_TEST_JDBC_URL=jdbc:postgresql://localhost:5432/test IOT_TEST_DB_USER=test ./
 设备详情的采集历史使用 `/assembly/history-page?id=...&pageNo=1&pageSize=10`，返回 `list/total`，默认最近 24 小时，可指定 ISO `from/to`，最大 31 天、每页最大 100。沿用当前宿主生成器分页契约；翻页要求稳定结果时固定 `to`。面板分别注册为 `iot.assembly.models/connections/behaviors/observations/simulation`，不再注册单一嵌套工作台。天津配置及完整模拟验收见仓库 `examples/tianjin-assembly/README.md`。
 
 独立设备模拟器菜单和列表由 `iotSimulator` canonical metadata 生成；宿主注册 `iot.simulator.server` 面板。配置保存必须携带 expectedRevision，运行中禁止改配/删除。复用 `DeviceSimulator.prepare/protocols`，不在 Controller 解析 S7/Modbus 地址。修改后运行 simulator 的真实协议测试及 iot 的隔离 schema 集成测试，并重新生成前端。
+
+MQTT 驱动目录来自 protocol-mqtt，AssemblyRuntime 按 subscriptionBased 原生订阅入库，重连带退避；连接状态综合所有点位质量，不能被单个活跃主题覆盖。坏质量仍存 null。发布指令在操作审计中记 PUBLISHED；UNKNOWN 保持未知，不可当作失败自动重试。

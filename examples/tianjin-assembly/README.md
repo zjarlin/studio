@@ -15,7 +15,7 @@
 
 ## 运行
 
-在 iot-app 根目录，先按 `studio/lib/iot/device-simulator/AGENTS.md` 安装 Python SDK，并以 `IOT_SIMULATOR_PYTHON` 启动后端。以下脚本只依赖 Python 标准库：
+在 iot-app 根目录，按 `studio/lib/iot/device-simulator/AGENTS.md` 启动 JVM 后端（无需 Python SDK；虚拟串口测试需 socat）。以下脚本只依赖 Python 标准库：
 
 ```sh
 export IOT_API_URL=http://127.0.0.1:48159/admin-api
@@ -68,3 +68,5 @@ python3 examples/tianjin-assembly/acceptance.py
 ```
 
 偏移只初始化新建模拟器；已有模拟器的配置仍以工作台保存值为准。`acceptance.py` 使用独立模拟器 API，退出时恢复执行前的模拟值。
+
+协议与串口完整验收见 [串口及九组合验收](../../docs/iot-refactor/serial-simulator-acceptance.md)。协议名称统一后，示例按说明首段匹配用途；连接直接引用模拟器的返回端点。新实例默认仅本机监听；共享数据库采用远端采集时显式设置 `IOT_SIMULATOR_HOST` 为模拟器主机地址。串口模拟和串口采集必须运行在同一主机。

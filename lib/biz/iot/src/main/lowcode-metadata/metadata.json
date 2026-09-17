@@ -16124,7 +16124,7 @@
       "tableName" : "iot_product",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 23,
+      "version" : 24,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -16404,7 +16404,7 @@
             "format" : "int32",
             "required" : false,
             "arrayItemType" : null,
-            "description" : "设备联网方式。",
+            "description" : "联网方式。",
             "dictionaryCode" : "iot_net_type",
             "referenceTargetModelCode" : null,
             "referencePropertyName" : null,
@@ -16615,7 +16615,7 @@
             "format" : "int32",
             "required" : false,
             "arrayItemType" : null,
-            "description" : "设备联网方式。",
+            "description" : "联网方式。",
             "dictionaryCode" : "iot_net_type",
             "referenceTargetModelCode" : null,
             "referencePropertyName" : null,
@@ -16977,7 +16977,7 @@
           "format" : "int32",
           "required" : false,
           "arrayItemType" : null,
-          "description" : "设备联网方式。",
+          "description" : "联网方式。",
           "dictionaryCode" : "iot_net_type",
           "referenceTargetModelCode" : null,
           "referencePropertyName" : null,
@@ -17289,7 +17289,7 @@
           "endParameterName" : null,
           "required" : false,
           "stateCases" : [ ],
-          "description" : "设备联网方式。",
+          "description" : "联网方式。",
           "enumValues" : [ ]
         }, {
           "propertyName" : "productKey",
@@ -17510,7 +17510,7 @@
         "modelId" : -5013,
         "orderNo" : 14,
         "fieldCode" : "netType",
-        "label" : "设备联网方式",
+        "label" : "联网方式",
         "kotlinType" : "Int",
         "dbColumn" : "net_type",
         "required" : false,
@@ -17519,7 +17519,7 @@
         "formControl" : "input",
         "dictCode" : "iot_net_type",
         "defaultValue" : null,
-        "remark" : "设备联网方式。",
+        "remark" : "联网方式。",
         "serialized" : false,
         "maxLength" : null,
         "enumStorage" : null,
@@ -17787,7 +17787,7 @@
         "modelId" : -5013,
         "orderNo" : 13,
         "queryCode" : "netType",
-        "label" : "设备联网方式。",
+        "label" : "联网方式。",
         "logic" : "AND",
         "items" : [ {
           "id" : -900274,
@@ -20700,7 +20700,7 @@
       "tableName" : "iot_simulator",
       "kind" : "ENTITY",
       "status" : 1,
-      "version" : 3,
+      "version" : 4,
       "contributorId" : "iot",
       "entityConfig" : {
         "sourceMode" : "GENERATED",
@@ -20761,7 +20761,6 @@
           "summaryColumns" : 3
         },
         "formStyle" : "AUTO",
-        "formRequiredFields" : [ "name" ],
         "menu" : {
           "enabled" : true
         },
@@ -20789,7 +20788,7 @@
         "dbColumn" : "name",
         "required" : true,
         "listVisible" : true,
-        "formVisible" : true,
+        "formVisible" : false,
         "formControl" : "INPUT",
         "dictCode" : null,
         "defaultValue" : null,
@@ -52641,7 +52640,7 @@
             "format" : "int32",
             "required" : false,
             "arrayItemType" : null,
-            "description" : "设备联网方式。",
+            "description" : "联网方式。",
             "dictionaryCode" : "iot_net_type",
             "referenceTargetModelCode" : null,
             "referencePropertyName" : null,
@@ -52852,7 +52851,7 @@
             "format" : "int32",
             "required" : false,
             "arrayItemType" : null,
-            "description" : "设备联网方式。",
+            "description" : "联网方式。",
             "dictionaryCode" : "iot_net_type",
             "referenceTargetModelCode" : null,
             "referencePropertyName" : null,
@@ -53214,7 +53213,7 @@
           "format" : "int32",
           "required" : false,
           "arrayItemType" : null,
-          "description" : "设备联网方式。",
+          "description" : "联网方式。",
           "dictionaryCode" : "iot_net_type",
           "referenceTargetModelCode" : null,
           "referencePropertyName" : null,
@@ -53526,7 +53525,7 @@
           "endParameterName" : null,
           "required" : false,
           "stateCases" : [ ],
-          "description" : "设备联网方式。",
+          "description" : "联网方式。",
           "enumValues" : [ ]
         }, {
           "propertyName" : "productKey",
@@ -55013,7 +55012,6 @@
           "summaryColumns" : 3
         },
         "formStyle" : "AUTO",
-        "formRequiredFields" : [ "name" ],
         "menu" : {
           "enabled" : true
         },

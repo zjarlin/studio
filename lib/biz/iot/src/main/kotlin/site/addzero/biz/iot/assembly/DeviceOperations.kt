@@ -33,7 +33,7 @@ class DeviceOperations(private val database: AssemblyDatabase, private val reade
                 val execution = DeviceExecutions(reader.plan(view), connections)
                 if (kind == "WRITE") {
                     val result = execution.write(input.key, requireNotNull(input.value) { "写入值不能为空" })
-                    store.complete(connection, claimed.record.id, if (result.quality == "OK") "SUCCEEDED" else "FAILED", result)
+                    store.complete(connection, claimed.record.id, result.state, result)
                 } else {
                     val result = execution.invoke(input.key, input.value)
                     store.complete(connection, claimed.record.id, result.state, result)

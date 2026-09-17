@@ -77,6 +77,11 @@ class AssemblyRuntime(
             val keys = view.configuration.properties.filter { it.connectionId == target.id && it.readAddress != null }.map { it.key }.toSet()
             if (keys.isEmpty()) return@forEach
             launch {
+                val descriptor = client.protocols().firstOrNull { it.driverId == target.driverId }
+                if (descriptor?.subscriptionBased == true) {
+                    collectMessages(view, execution, requireNotNull(target.id))
+                    return@launch
+                }
                 var next = checkpoints[target.id]?.nextPollAt ?: Instant.now()
                 var failures = checkpoints[target.id]?.failures ?: 0
                 while (isActive) {
@@ -96,5 +101,27 @@ class AssemblyRuntime(
             }
         }
         awaitCancellation()
+    }
+
+    private suspend fun collectMessages(view: AssemblyView, execution: DeviceExecutions, connectionId: String) {
+        var failures = 0
+        val qualities = view.configuration.properties.filter { it.connectionId == connectionId && it.readAddress != null }
+            .associate { it.key to "NO_DATA" }.toMutableMap()
+        while (currentCoroutineContext().isActive) {
+            try {
+                execution.observe(connectionId).collect { samples ->
+                    samples.forEach { qualities[it.key] = it.quality }
+                    val bad = qualities.entries.firstOrNull { it.value != "OK" }
+                    if (bad == null) failures = 0
+                    store.append(view, connectionId, samples, Instant.now(), if (bad == null) 0 else 1,
+                        bad?.let { "点位 ${it.key} 状态：${it.value}" })
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                logger.warn("设备消息采集订阅中断，错误类型 {}", error.javaClass.simpleName)
+                failures = (failures + 1).coerceAtMost(6)
+            }
+            delay(minOf(60_000, 1000L shl failures))
+        }
     }
 }

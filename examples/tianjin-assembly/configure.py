@@ -1,4 +1,4 @@
-"""通过聚合 HTTP API 配置天津点表示例；实际连接仅允许本机模拟端点。"""
+"""通过聚合 HTTP API 配置天津点表示例；连接仅使用本示例管理的模拟器返回端点。"""
 import json
 import os
 import urllib.request
@@ -8,6 +8,7 @@ ROOT = Path(__file__).parent
 BASE = os.environ.get('IOT_API_URL', 'http://127.0.0.1:48159/admin-api')
 STATE = Path(os.environ.get('IOT_SCENARIO_STATE', '/tmp/iot-tianjin-scenario.json'))
 PORT_OFFSET = int(os.environ.get('IOT_SIMULATOR_PORT_OFFSET', '0'))
+SIMULATOR_HOST = os.environ.get('IOT_SIMULATOR_HOST', '127.0.0.1')
 
 
 class Client:
@@ -97,11 +98,11 @@ def ensure_simulators(client, points):
     result = {}
     for key, name, configured_points, port in specs:
         protocol = 's7' if key=='s7-light' else key
-        existing = next((r for r in rows if r['name']==name), None)
-        record = existing or client.call('/iot/simulator/create', {'name':name,'description':'可编辑的独立协议模拟器'})
+        existing = next((r for r in rows if r['name']==name or (r.get('description') or '').split('；', 1)[0]==name), None)
+        record = existing or client.call('/iot/simulator/create', {'description':name+'；可编辑的独立协议模拟器'})
         identity = str(record['id']); suffix = '?id='+identity
         saved = client.call('/iot/simulator/runtime/configuration'+suffix)
-        config = {'protocol':protocol,'host':'127.0.0.1','port':port + PORT_OFFSET,'unitId':1,'points':configured_points,'actions':[],'events':[]}
+        config = {'protocol':protocol,'host':SIMULATOR_HOST,'port':port + PORT_OFFSET,'unitId':1,'points':configured_points,'actions':[],'events':[]}
         # 已保存的用户配置由独立工作台继续维护，只初始化新实例。
         if saved['configuration'] is None:
             client.call('/iot/simulator/runtime/configuration'+suffix, {'expectedRevision':saved['revision'],'configuration':config}, 'PUT')
@@ -130,6 +131,7 @@ def configure(client):
         existing = next((m for m in published if m['key'] == model_key and {k:v for k,v in json.loads(m['document']).items() if k != 'id'} == body), None)
         model_ids[key] = (existing or client.call('/iot/product/assembly/models', {'key':model_key,'document':text}))['id']
     drivers = {d["code"]: d["driverId"] for d in client.call("/iot/product/assembly/capabilities")["drivers"]}
+    simulators = ensure_simulators(client, points)
     products = {}
     for name, code, core, selected in [('天津 16 米高压釜','TJ-AUTOCLAVE-16','core',['s7','modbus-tcp']), ('天津三路电表采集网关','TJ-POWER-GATEWAY','gateway',['modbus-tcp'])]:
         existing = client.call('/iot/product/list-by-condition', {'productKey': code})
@@ -139,13 +141,12 @@ def configure(client):
         components = [{'key':'meter','instanceKey':'branch'+str(i),'title':f'电表支路 {i}','modelId':model_ids['meter']} for i in range(1,4)]
         if core == 'core': components.insert(0, {'key':'light','instanceKey':'main','title':'三色灯与机箱灯','modelId':model_ids['light']})
         connections = [{'id':'draft:'+protocol,'name':'PLC 控制与反馈' if protocol=='s7' else '三路电表网关','driverId':drivers[protocol],'protocolCode':protocol,
-            'connectionString':f's7:cotp://127.0.0.1:{19102 + PORT_OFFSET}?remote-rack=0&remote-slot=1&controller-type=S7_1200' if protocol=='s7' else f'modbus-tcp:tcp://127.0.0.1:{19502 + PORT_OFFSET}?default-unit-identifier=1',
+            'connectionString':simulators[protocol]['connectionString'],
             'intervalMillis':2000,'timeoutMillis':5000} for protocol in selected]
         config = {'expectedRevision':view['revision'],'modelId':model_ids[core],'components':components,'connections':connections,
             'properties':[p for p in bindings if p['connectionId'].removeprefix('draft:') in selected],
             'actions':actions if core=='core' else [], 'events':[{'key':'heatingStarted','condition':{'propertyKey':'heatingState','operator':'EQUAL','value':True}}] if core=='core' else [],'enabled':False}
         view = client.call(path, config, 'PUT'); products[core] = pid
-    simulators = ensure_simulators(client, points)
     link_simulators(client, products, 'PRODUCT', simulators)
     devices = {}
     for core, title in [('core','天津 16 米高压釜（模拟）'),('gateway','天津三路电表（模拟）')]:
