@@ -22,7 +22,8 @@ object DevicePlans {
             require(binding.readAddress != null || binding.writeAddress != null) { "属性尚未绑定协议地址：${binding.key}" }
             require(binding.readAddress == null || property.readable) { "属性不可读：${binding.key}" }
             require(binding.writeAddress == null || property.writable) { "属性只读：${binding.key}" }
-            require(binding.scale.isFinite() && binding.offset.isFinite()) { "点位倍率和偏移必须是有限数值" }
+            require(binding.scale.isFinite() && binding.offset.isFinite() && binding.quadratic.isFinite()) { "点位二次项、倍率和偏移必须是有限数值" }
+            require(binding.writeAddress == null || binding.quadratic == 0.0) { "可写属性暂不支持二次项补偿" }
             require(binding.writeAddress == null || binding.scale != 0.0) { "可写属性倍率不能为零" }
         }
         configuration.actions.forEach { action ->

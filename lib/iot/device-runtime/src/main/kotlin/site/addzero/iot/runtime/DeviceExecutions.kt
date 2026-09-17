@@ -34,8 +34,9 @@ class DeviceExecutions(val plan: DevicePlan, private val connections: DeviceConn
 
     suspend fun write(key: String, value: Any): DeviceWriteResult {
         val point = validateWrite(key, value)
-        val raw = if (point.scale == 1.0 && point.offset == 0.0) value else {
+        val raw = if (point.quadratic == 0.0 && point.scale == 1.0 && point.offset == 0.0) value else {
             require(value is Number) { "倍率仅适用于数值属性" }
+            require(point.quadratic == 0.0) { "可写属性暂不支持二次项补偿" }
             val result = (value.toDouble() - point.offset) / point.scale
             require(result.isFinite()) { "逆换算结果不是有限数值" }
             if (result == kotlin.math.floor(result) && result >= Long.MIN_VALUE.toDouble() && result < Long.MAX_VALUE.toDouble()) result.toLong() else result
@@ -88,9 +89,10 @@ class DeviceExecutions(val plan: DevicePlan, private val connections: DeviceConn
         if (result.quality != "OK") return PropertySample(point.id, point.key, null, result.value, result.quality, result.sourceTimeMillis, result.error)
         return try {
             val raw = requireNotNull(result.value) { "设备返回空值" }
-            val value = if (point.scale == 1.0 && point.offset == 0.0) raw else {
+            val value = if (point.quadratic == 0.0 && point.scale == 1.0 && point.offset == 0.0) raw else {
                 require(raw is Number) { "倍率仅适用于数值属性" }
-                (raw.toDouble() * point.scale + point.offset).also { require(it.isFinite()) { "换算结果不是有限数值" } }
+                val rawValue = raw.toDouble()
+                (point.quadratic * rawValue * rawValue + rawValue * point.scale + point.offset).also { require(it.isFinite()) { "换算结果不是有限数值" } }
             }
             val property = plan.model.properties.first { it.key == point.key }
             ThingModels.validateValue(property.schema, value)

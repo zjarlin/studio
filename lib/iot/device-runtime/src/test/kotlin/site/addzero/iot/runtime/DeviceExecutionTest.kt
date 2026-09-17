@@ -41,6 +41,28 @@ class DeviceExecutionTest {
     }
 
     @Test
+    fun `read applies quadratic calibration`() = runBlocking {
+        val client = FakeClient()
+        val connections = DeviceConnections(client)
+        try {
+            val config = configuration().copy(properties = listOf(
+                PropertyBinding("property-1", "temperature", "connection-1", "temperature", quadratic = 0.005, scale = 1.0, offset = 0.0),
+            ))
+            val sample = DeviceExecutions(DevicePlans.compile(config), connections).read(setOf("temperature")).single()
+            assertEquals(462.0, sample.value)
+            assertEquals(220, sample.rawValue)
+        } finally { connections.close() }
+    }
+
+    @Test
+    fun `quadratic calibration rejects writable properties`() {
+        val config = configuration().copy(properties = listOf(
+            PropertyBinding("property-1", "temperature", "connection-1", "temperature", "temperature", quadratic = 0.005),
+        ))
+        assertThrows(IllegalArgumentException::class.java) { DevicePlans.compile(config) }
+    }
+
+    @Test
     fun `invalid writes and read only properties never reach driver`() = runBlocking {
         val client = FakeClient()
         val connections = DeviceConnections(client)

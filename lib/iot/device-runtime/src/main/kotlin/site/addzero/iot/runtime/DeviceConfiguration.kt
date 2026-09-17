@@ -15,6 +15,7 @@ data class PropertyBinding(
     val writeAddress: String? = null,
     val scale: Double = 1.0,
     val offset: Double = 0.0,
+    val quadratic: Double = 0.0,
 )
 
 data class ActionBinding(
