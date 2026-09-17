@@ -28,7 +28,7 @@ Studio 的“模型 → Controller 路由 → 显示名称”配置 `routeConfig
 }
 ```
 
-设备列表仍使用同一模板。树节点直接保留 `BaseNode.nodeType`；`nodeTypeProperty` 指向的树源属性如果配置了 `dictionaryCode`，节点标签会自动使用该字典。配置同时负责把节点选择映射到右表查询参数：
+设备列表仍使用同一模板。树节点直接保留 `BaseNode.nodeType`；`nodeTypeProperty` 指向的树源属性如果配置了 `dictionaryCode`，节点标签会自动使用该字典。`nodeTypeDisplayValues` 非空时只对这些节点类型显示标签，未配置时保持原行为。配置同时负责把节点选择映射到右表查询参数：
 
 ```json
 {
@@ -36,6 +36,7 @@ Studio 的“模型 → Controller 路由 → 显示名称”配置 `routeConfig
   "queryParameter": "categoryId",
   "queryValueProperty": "rawId",
   "nodeTypeProperty": "nodeType",
+  "nodeTypeDisplayValues": ["PROJECT"],
   "queryParameterByNodeType": {
     "PROJECT": "projectId"
   },

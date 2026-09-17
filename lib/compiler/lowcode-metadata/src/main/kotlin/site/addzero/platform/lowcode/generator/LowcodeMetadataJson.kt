@@ -416,6 +416,7 @@ internal object LowcodeMetadataJson {
             ?.properties()
             ?.associate { entry -> entry.key to entry.value.asString() }
             .orEmpty(),
+        nodeTypeDisplayValues = node.stringList("nodeTypeDisplayValues"),
         draggable = node.booleanOrDefault("draggable", true),
     )
 

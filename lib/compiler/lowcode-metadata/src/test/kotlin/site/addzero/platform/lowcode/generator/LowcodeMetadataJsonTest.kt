@@ -129,7 +129,7 @@ class LowcodeMetadataJsonTest {
     fun `reads tree table frontend navigation metadata`() {
         val route = requireNotNull(
             LowcodeMetadataJson.readRoute(
-                """{"packageName":"example","qualifiedName":"example.Device","className":"Device","path":"/devices","enabledOperations":["PAGE"],"properties":[],"treeTable":{"treeModelCode":"category","queryParameter":"categoryId","nodeKeyProperty":"id","queryValueProperty":"rawId","nodeTypeProperty":"nodeType","queryParameterByNodeType":{"project":"projectId","category":"categoryId"},"draggable":true}}""",
+                """{"packageName":"example","qualifiedName":"example.Device","className":"Device","path":"/devices","enabledOperations":["PAGE"],"properties":[],"treeTable":{"treeModelCode":"category","queryParameter":"categoryId","nodeKeyProperty":"id","queryValueProperty":"rawId","nodeTypeProperty":"nodeType","queryParameterByNodeType":{"project":"projectId","category":"categoryId"},"nodeTypeDisplayValues":["project"],"draggable":true}}""",
             ),
         )
 
@@ -140,6 +140,7 @@ class LowcodeMetadataJsonTest {
                 queryValueProperty = "rawId",
                 nodeTypeProperty = "nodeType",
                 queryParameterByNodeType = mapOf("project" to "projectId", "category" to "categoryId"),
+                nodeTypeDisplayValues = listOf("project"),
             ),
             route.treeTable,
         )

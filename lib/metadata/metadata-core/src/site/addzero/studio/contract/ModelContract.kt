@@ -194,6 +194,7 @@ data class RouteTreeTableCommand(
     val queryValueProperty: String = "id",
     val nodeTypeProperty: String? = null,
     val queryParameterByNodeType: Map<String, String> = emptyMap(),
+    val nodeTypeDisplayValues: List<String> = emptyList(),
     val draggable: Boolean = true,
 )
 

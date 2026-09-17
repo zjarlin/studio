@@ -59,6 +59,17 @@ describe('RouteEditor', () => {
     expect(screen.getByLabelText('左树来源模型')).toBeInTheDocument()
   })
 
+  it('configures which tree node types display their type tag', () => {
+    render(<Host />)
+
+    const treeTableSection = screen.getByText('左树右表').closest('section')
+    if (!treeTableSection) throw new Error('左树右表区块未渲染')
+    fireEvent.click(within(treeTableSection).getByRole('checkbox', { name: '启用' }))
+    fireEvent.change(screen.getByLabelText('左树显示类型标签的节点类型'), { target: { value: 'PROJECT, CATEGORY' } })
+
+    expect(screen.getByTestId('route')).toHaveTextContent('"nodeTypeDisplayValues":["PROJECT","CATEGORY"]')
+  })
+
   it('默认不生成独立菜单，开启后写入显式菜单配置', () => {
     render(<Host />)
 

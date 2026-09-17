@@ -2,13 +2,14 @@ package site.addzero.frontend.compiler
 
 internal fun FrontendTreeTable.renderPanel(): String {
     val nodeTypeProperty = config.nodeTypeProperty
+    val nodeTypeDisplayCondition = nodeTypeDisplayCondition()
     val nodeTypeTag = when {
         nodeTypeProperty == null -> ""
         nodeTypeDictionaryCode != null ->
-            "<dict-tag v-if=\"data.$nodeTypeProperty\" type=\"${nodeTypeDictionaryCode.escapeHtml()}\" :value=\"data.$nodeTypeProperty\" />"
+            "<dict-tag v-if=\"$nodeTypeDisplayCondition\" type=\"${nodeTypeDictionaryCode.escapeHtml()}\" :value=\"data.$nodeTypeProperty\" />"
                 .prependIndent("          ")
         else ->
-            "<el-tag v-if=\"data.$nodeTypeProperty\" effect=\"plain\" size=\"small\">{{ data.$nodeTypeProperty }}</el-tag>"
+            "<el-tag v-if=\"$nodeTypeDisplayCondition\" effect=\"plain\" size=\"small\">{{ data.$nodeTypeProperty }}</el-tag>"
                 .prependIndent("          ")
     }
     val createButton = if (canCreate) {
@@ -57,6 +58,17 @@ internal fun FrontendTreeTable.renderPanel(): String {
         |  </ContentWrap>
         |</aside>
     """.trimMargin().prependIndent("  ")
+}
+
+private fun FrontendTreeTable.nodeTypeDisplayCondition(): String {
+    val nodeTypeProperty = config.nodeTypeProperty ?: return "false"
+    val base = "data.$nodeTypeProperty"
+    val displayValues = config.nodeTypeDisplayValues.distinct().sorted()
+    if (displayValues.isEmpty()) {
+        return base
+    }
+    val values = displayValues.joinToString(", ") { value -> "'${value.escapeTypescript()}'" }
+    return "$base && [$values].includes($base)"
 }
 
 internal fun FrontendTreeTable.renderState(): String {

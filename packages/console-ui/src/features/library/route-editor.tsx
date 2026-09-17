@@ -226,6 +226,7 @@ function TreeTableEditor({ editable, model, models, route, onChange }: Readonly<
         <Field data-disabled={!editable}><FieldLabel>节点 Key 字段</FieldLabel><Input aria-label="左树节点 Key 字段" disabled={!editable} onChange={(event) => onChange({ treeTable: { ...treeTable, nodeKeyProperty: event.target.value } })} value={treeTable.nodeKeyProperty ?? 'id'} /></Field>
         <Field data-disabled={!editable}><FieldLabel>筛选值字段</FieldLabel><Input aria-label="左树筛选值字段" disabled={!editable} onChange={(event) => onChange({ treeTable: { ...treeTable, queryValueProperty: event.target.value } })} value={treeTable.queryValueProperty ?? 'id'} /></Field>
         <Field data-disabled={!editable}><FieldLabel>节点类型字段</FieldLabel><Input aria-label="左树节点类型字段" disabled={!editable} onChange={(event) => onChange({ treeTable: { ...treeTable, nodeTypeProperty: event.target.value || null } })} value={treeTable.nodeTypeProperty ?? ''} /></Field>
+        <Field data-disabled={!editable}><FieldLabel>显示类型标签的节点类型</FieldLabel><Input aria-label="左树显示类型标签的节点类型" disabled={!editable} placeholder="留空显示全部" onChange={(event) => onChange({ treeTable: { ...treeTable, nodeTypeDisplayValues: splitLines(event.target.value) } })} value={(treeTable.nodeTypeDisplayValues ?? []).join(', ')} /></Field>
         <CheckboxField checked={treeTable.draggable ?? true} disabled={!editable} label="支持拖拽" onChange={(draggable) => onChange({ treeTable: { ...treeTable, draggable } })} />
       </FieldGroup>
       <TreeTableNodeMappings editable={editable} onChange={(queryParameterByNodeType) => onChange({ treeTable: { ...treeTable, queryParameterByNodeType } })} value={treeTable.queryParameterByNodeType ?? {}} />
@@ -318,7 +319,7 @@ function createRoute(model: ModelCommand): Route {
 function createTree(): NonNullable<RouteTreeCommand> { return { parentIdProperty: 'parentId', childrenProperty: 'children', keywordProperty: 'name', sortProperty: null } }
 function createTreeTable(model: ModelCommand, models: ModelCommand[]): NonNullable<RouteTreeTableCommand> {
   const source = models.find((candidate) => candidate.modelCode !== model.modelCode && candidate.routeConfig) ?? model
-  return { treeModelCode: source.modelCode, queryParameter: 'parentId', nodeKeyProperty: 'id', queryValueProperty: 'id', nodeTypeProperty: null, queryParameterByNodeType: {}, draggable: true }
+  return { treeModelCode: source.modelCode, queryParameter: 'parentId', nodeKeyProperty: 'id', queryValueProperty: 'id', nodeTypeProperty: null, queryParameterByNodeType: {}, nodeTypeDisplayValues: [], draggable: true }
 }
 function createExcel(): NonNullable<RouteExcelCommand> { return { importEnabled: true, exportEnabled: true, customImport: false, customExport: false, fileName: '数据.xls', templateFileName: '导入模板.xls', sheetName: '数据', templateSheetName: '数据', importColumns: [], exportColumns: [] } }
 function splitLines(value: string): string[] { return value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean) }

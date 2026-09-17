@@ -196,6 +196,22 @@ private fun MetadataSession.validateTreeTable(
             errors += "routeConfig.treeTable.$name 不是合法前端属性名"
         }
     }
+    treeTable.get("nodeTypeDisplayValues")
+        ?.takeUnless(JsonNode::isNull)
+        ?.let { values ->
+            if (!values.isArray) {
+                errors += "routeConfig.treeTable.nodeTypeDisplayValues 必须是数组"
+            } else {
+                if (!values.isEmpty && treeTable.optionalText("nodeTypeProperty") == null) {
+                    errors += "routeConfig.treeTable.nodeTypeDisplayValues 需要先配置 nodeTypeProperty"
+                }
+                values.forEachIndexed { index, value ->
+                    if (!value.isString || value.asString().isBlank()) {
+                        errors += "routeConfig.treeTable.nodeTypeDisplayValues[$index] 不能为空"
+                    }
+                }
+            }
+        }
 }
 
 internal fun MetadataSession.saveModel(command: JsonNode): Any {

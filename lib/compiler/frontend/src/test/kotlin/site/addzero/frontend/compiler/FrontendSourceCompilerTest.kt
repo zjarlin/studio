@@ -229,6 +229,7 @@ class FrontendSourceCompilerTest {
                         "project" to "projectId",
                         "category" to "categoryId",
                     ),
+                    nodeTypeDisplayValues = listOf("project"),
                 ),
             ),
         )
@@ -257,7 +258,7 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("node-key=\"id\" draggable :allow-drag=\"allowTreeDrag\""))
         assertTrue(page.contains("<template #default=\"{ node, data }\">"))
         assertFalse(page.contains("import { DICT_TYPE } from '@/utils/dict'"))
-        assertTrue(page.contains("<dict-tag v-if=\"data.nodeType\" type=\"node_type\" :value=\"data.nodeType\" />"))
+        assertTrue(page.contains("<dict-tag v-if=\"data.nodeType && ['project'].includes(data.nodeType)\" type=\"node_type\" :value=\"data.nodeType\" />"))
         assertFalse(page.contains("{{ data.nodeType }}"))
         assertTrue(page.contains("return node.data.nodeType !== 'project'"))
         assertTrue(page.contains("dropNode: { data: TreeNode }"))

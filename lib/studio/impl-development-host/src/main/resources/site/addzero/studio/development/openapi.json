@@ -7816,6 +7816,12 @@
               "type": "string"
             }
           },
+          "nodeTypeDisplayValues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "draggable": {
             "type": "boolean"
           }
