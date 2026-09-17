@@ -1,9 +1,22 @@
 package site.addzero.iot.opcua
 
 import org.junit.jupiter.api.Test
+import org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.Unsigned
 import org.junit.jupiter.api.Assertions.*
 
 class NodeValuesTest {
+    @Test
+    fun `无符号节点保留 SDK 数值类型并拒绝负数小数与溢出`() {
+        assertEquals(Unsigned.ushort(65535), 65535L.asNative(Unsigned.ushort(0)))
+        assertEquals(Unsigned.uint(4294967295L), 4294967295L.asNative(Unsigned.uint(0)))
+        val maximum = "18446744073709551615".toBigDecimal()
+        assertEquals(Unsigned.ulong(maximum.toBigInteger()), maximum.asNative(Unsigned.ulong(0)))
+        assertThrows(Exception::class.java) { (-1).asNative(Unsigned.ushort(0)) }
+        assertThrows(Exception::class.java) { 65536.asNative(Unsigned.ushort(0)) }
+        assertThrows(Exception::class.java) { 1.5.asNative(Unsigned.ushort(0)) }
+        assertArrayEquals(arrayOf(Unsigned.ushort(12)), listOf(12L).asNative(arrayOf(Unsigned.ushort(0))) as Array<*>)
+    }
+
     @Test
     fun `security declarations never silently downgrade through parameter aliases`() {
         val client = NodeDeviceClients.create()

@@ -24,3 +24,5 @@
 宿主根目录执行 `./kotlin test -m device-runtime`。真实 SDK 通信和模拟服务器在 device-simulator 模块验证；本库不承诺自身测试证明数据库或前端闭环。
 
 - 配置切换须先取消旧执行协程，再调用 `connections.retain(liveConnections)` 释放不再引用的会话；相同设置的共享连接保持打开。
+
+消息驱动协议使用 DeviceExecutions.observe(connectionId) 逐报文返回样本，应用按驱动目录 subscriptionBased 选择订阅或定时读取；读取与订阅共用类型校验及缩放逻辑。DeviceWriteResult.state 区分 SUCCEEDED、PUBLISHED、UNKNOWN、FAILED。仅协议发布确认的 WRITE 步骤继续执行，最终无相同属性的有效 WAIT 反馈时返回 PUBLISHED，不能报告设备已执行。

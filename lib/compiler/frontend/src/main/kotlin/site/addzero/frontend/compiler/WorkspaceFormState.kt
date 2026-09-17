@@ -3,7 +3,7 @@ package site.addzero.frontend.compiler
 internal fun workspaceFormState(columns: Int, extraDraftValues: List<String>, readOnlySummary: Boolean): String {
     val draftValues = (listOf("formData.value") + extraDraftValues).joinToString()
     return """
-        |const props = withDefaults(defineProps<{ readonly?: boolean }>(), { readonly: false })
+        |const props = withDefaults(defineProps<{ readonly?: boolean; record?: object }>(), { readonly: false })
         |const { width } = useWindowSize()
         |const summaryColumns = computed(() => width.value < 760 ? 1 : width.value < 1200 ? Math.min(2, $columns) : $columns)
         |const expandedSections = ref<string[]>([])
@@ -35,7 +35,7 @@ private fun summaryReader(): String = """
         |const readSummary = (path: string): string => {
         |  const value = path.split('.').reduce<unknown>((value, key) => {
         |    return value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined
-        |  }, formData.value)
+        |  }, props.record ?? formData.value)
         |  return value == null || value === '' ? '-' : String(value)
         |}
     """.trimMargin()

@@ -5,6 +5,9 @@ data class SimulationProtocol(
     val dataTypes: List<String> = emptyList(),
     val addressHint: String = "",
     val templates: List<SimulationTemplate> = emptyList(),
+    val transports: List<String> = listOf("tcp"),
+    val serverLibrary: String = "",
+    val clientDriverIds: List<String> = emptyList(),
 )
 
 data class SimulationTemplate(val name: String, val points: List<SimulationPoint>)

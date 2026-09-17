@@ -7,13 +7,11 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.launchIn
 import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import site.addzero.iot.device.*
 import site.addzero.iot.reader.DeviceClients
 
 class NativeCapabilitiesTest {
-    private val executable = System.getenv("IOT_SIMULATOR_PYTHON")
 
     @Test
     fun `closing a session completes active observations`() = runBlocking {
@@ -96,8 +94,7 @@ class NativeCapabilitiesTest {
     }
 
     private suspend fun withDevice(block: suspend (SimulatedDevice, DeviceSession) -> Unit) {
-        assumeTrue(executable != null, "Set IOT_SIMULATOR_PYTHON to run native OPC UA tests")
-        val simulator = DeviceSimulators.create(SimulatorRuntimeOptions(requireNotNull(executable)))
+        val simulator = DeviceSimulators.create()
         val device = simulator.start(SimulationConfiguration("opcua",
             listOf(SimulationPoint("temperature", "ns=2;s=Temperature", 20.0)),
             actions = listOf(SimulationAction("reset", "ns=2;s=Machine", "ns=2;s=Reset", outputValues = listOf(42), updates = mapOf("temperature" to 27.0))),

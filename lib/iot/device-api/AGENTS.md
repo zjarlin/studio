@@ -31,3 +31,5 @@ suspend fun read(client: DeviceClient, connection: DeviceConnection) {
 ## 验证
 
 在包含 `./kotlin` 与 `studio/` 的宿主根目录执行 `./kotlin build -m device-api`。真实通信测试归适配实现模块，本接口编译通过不代表设备联通或数据入库。
+
+协议目录 subscriptionBased=true 时，宿主消费原生 observe 流持久化，不用缓存轮询替代。DeviceWriteResult.acknowledgement 区分 DEVICE、BROKER、TRANSPORT；state 统一映射为 SUCCEEDED、PUBLISHED、UNKNOWN 或 FAILED。PUBLISHED 仅表示已发布，需设备反馈确认执行。

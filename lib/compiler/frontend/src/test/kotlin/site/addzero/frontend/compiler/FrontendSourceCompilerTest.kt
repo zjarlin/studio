@@ -521,6 +521,17 @@ class FrontendSourceCompilerTest {
         assertTrue(detail.contains("ref=\"activePanel\""))
         assertTrue(detail.contains("id: detail.id"))
         assertFalse(detail.contains("loadWorkspace()"))
+        assertTrue(detail.contains("@refresh=\"refreshPanel\""))
+        assertTrue(detail.contains(":record=\"detail\""))
+        val refresh = detail.substringAfter("const refreshPanel = async").substringBefore("\n}")
+        assertTrue(refresh.contains("emit('success')"))
+        assertFalse(refresh.contains("formRef"))
+        val form = FrontendSourceCompiler.compile(target.copy(routeConfig = target.routeConfig!!.copy(
+            detailWorkspace = target.routeConfig!!.detailWorkspace!!.copy(summary = listOf(
+                LsiLowcodeDetailSummaryItem("id", "身份"),
+            )),
+        ))).files.single { it.fileName == "CatalogForm.vue" }.content
+        assertTrue(form.contains("props.record ?? formData.value"))
         val invalid = target.copy(routeConfig = target.routeConfig!!.copy(detailWorkspace = LsiLowcodeDetailWorkspace(tabs = listOf(
             LsiLowcodeDetailTab("invalid", "不合法", LsiLowcodeDetailTabSource.CUSTOM_PANEL, componentKey = "../../untrusted.vue"),
         ))))

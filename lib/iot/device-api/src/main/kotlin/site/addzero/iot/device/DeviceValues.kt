@@ -16,7 +16,20 @@ data class DeviceReading(
 )
 
 data class DeviceWrite(val key: String, val address: String, val value: Any)
-data class DeviceWriteResult(val key: String, val quality: String, val error: String? = null)
+enum class WriteAcknowledgement { DEVICE, BROKER, TRANSPORT }
+data class DeviceWriteResult(
+    val key: String,
+    val quality: String,
+    val error: String? = null,
+    val acknowledgement: WriteAcknowledgement = WriteAcknowledgement.DEVICE,
+) {
+    val state: String get() = when {
+        quality == "UNKNOWN" -> "UNKNOWN"
+        quality != "OK" -> "FAILED"
+        acknowledgement == WriteAcknowledgement.DEVICE -> "SUCCEEDED"
+        else -> "PUBLISHED"
+    }
+}
 data class DeviceInvocation(val objectAddress: String, val methodAddress: String, val arguments: List<Any?> = emptyList())
 data class DeviceInvocationResult(val quality: String, val outputs: List<Any?> = emptyList(), val error: String? = null)
 data class DeviceEventSubscription(val address: String, val fields: List<String> = emptyList())

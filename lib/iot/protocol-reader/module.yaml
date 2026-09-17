@@ -6,6 +6,7 @@ apply:
 dependencies:
   - //studio/lib/iot/device-api: exported
   - //studio/lib/iot/protocol-opcua
+  - //studio/lib/iot/protocol-mqtt
   - //studio/lib/iot/spi-iot-driver: exported
   - $libs.kotlinx.coroutines.core
   - org.apache.plc4x:plc4j-api:1.0.0

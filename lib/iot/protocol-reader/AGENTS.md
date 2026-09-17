@@ -60,3 +60,7 @@ suspend fun readTemperature(connectionString: String): List<PointReading> {
 客户端写入响应超时返回 `DeviceWriteResult.quality=UNKNOWN`，错误说明要求回读确认，禁止自动重试；超时不能推断为写入未执行。RTU/ASCII 的异常响应可能由 PLC4X 表现为超时，正常读写仍通过相应驱动。
 
 每次操作前检查 SDK 连接状态。已断开的会话必须抛出异常，让 DeviceConnections 失效并由后续采集周期重新连接；不能不断复用失效 S7 会话并只返回 INTERNAL_ERROR。重连只恢复后续读取，不自动重放写入。真实回归见 device-simulator 的 SimulatorRecoveryTest。
+
+MQTT 通过独立 protocol-mqtt（Eclipse Paho）适配器接入统一 DeviceClients 与 DeviceReaders；协议目录返回 driverId=mqtt、subscriptionBased=true。没有 PLC4X MQTT 驱动。DeviceReaders 复用统一会话而不再维护第二套 SDK 读写。原生消息采集消费 DeviceSession.observe，具体时间、质量与指令确认语义见 ../protocol-mqtt/AGENTS.md。
+
+串口总线由 SerialDeviceSession 按真实端口统一互斥；每次读取或写入独占 SDK 连接，完成即关闭，不让持续采集与控制重复占有串口。不同 DeviceClients 实例也共享进程级总线互斥，波特率等参数仍由 PLC4X 设置。串口 observe 为轮询，每轮释放端口；写入失败不自动重试。真实并发回归位于 device-simulator 的 SerialSimulatorTest。

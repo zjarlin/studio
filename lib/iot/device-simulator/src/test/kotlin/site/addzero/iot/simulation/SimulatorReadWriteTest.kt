@@ -2,7 +2,6 @@ package site.addzero.iot.simulation
 
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -12,9 +11,7 @@ import site.addzero.iot.reader.DeviceClients
 class SimulatorReadWriteTest {
     @Test
     fun `S7 非零位偏移的初值和写回必须与服务端一致`() = runBlocking {
-        val python = System.getenv("IOT_SIMULATOR_PYTHON")
-        assumeTrue(python != null)
-        val engine = DeviceSimulators.create(SimulatorRuntimeOptions(requireNotNull(python)))
+        val engine = DeviceSimulators.create()
         val points = listOf("M0.0", "M0.3", "Q0.1", "Q0.2", "Q0.3", "Q1.7", "I0.5", "DB1.DBX2.6")
             .mapIndexed { index, address -> SimulationPoint("p$index", address, true, dataType = "BOOL") }
         val config = engine.prepare(SimulationConfiguration("s7", points))
@@ -37,9 +34,7 @@ class SimulatorReadWriteTest {
     @ParameterizedTest
     @ValueSource(strings = ["s7", "modbus-tcp", "modbus-rtu", "modbus-ascii", "opcua"])
     fun `服务端改值和真实客户端写入共享存储且只读点拒绝写入`(protocol: String) = runBlocking {
-        val python = System.getenv("IOT_SIMULATOR_PYTHON")
-        assumeTrue(python != null)
-        val engine = DeviceSimulators.create(SimulatorRuntimeOptions(requireNotNull(python)))
+        val engine = DeviceSimulators.create()
         val points = when (protocol) {
             "s7" -> listOf(SimulationPoint("flag", "m0.0", false, dataType = "BOOL"),
                 SimulationPoint("lamp", "q0.1", false, name = "红灯", description = "故障报警", dataType = "BOOL"),

@@ -42,13 +42,15 @@ internal suspend fun DeviceExecutions.executeAction(key: String, input: Any?): A
         step to value
     }
     val results = mutableListOf<ActionStepResult>()
+    val unconfirmed = mutableSetOf<String>()
     for ((index, preparedStep) in prepared.withIndex()) {
         val (step, value) = preparedStep
         val result = try {
             when (step.kind) {
                 ActionStepKind.WRITE -> {
                     val response = write(requireNotNull(step.propertyKey), requireNotNull(value))
-                    ActionStepResult(index, if (response.quality == "OK") "SUCCEEDED" else "FAILED", response.error)
+                    if (response.state == "PUBLISHED") unconfirmed.add(requireNotNull(step.propertyKey))
+                    ActionStepResult(index, response.state, response.error)
                 }
                 ActionStepKind.DELAY -> { delay(step.delayMillis); ActionStepResult(index, "SUCCEEDED") }
                 ActionStepKind.WAIT -> {
@@ -60,6 +62,7 @@ internal suspend fun DeviceExecutions.executeAction(key: String, input: Any?): A
                         }
                         true
                     } ?: false
+                    if (received) unconfirmed.remove(step.propertyKey)
                     ActionStepResult(index, if (received) "SUCCEEDED" else "TIMED_OUT", if (received) null else "等待反馈超时")
                 }
             }
@@ -69,9 +72,9 @@ internal suspend fun DeviceExecutions.executeAction(key: String, input: Any?): A
             ActionStepResult(index, if (step.kind == ActionStepKind.WRITE) "UNKNOWN" else "FAILED", "步骤未完成（${error.javaClass.simpleName}）")
         }
         results += result
-        if (result.state != "SUCCEEDED") return ActionResult(result.state, steps = results)
+        if (result.state !in setOf("SUCCEEDED", "PUBLISHED")) return ActionResult(result.state, steps = results)
     }
-    return ActionResult("SUCCEEDED", steps = results)
+    return ActionResult(if (unconfirmed.isEmpty()) "SUCCEEDED" else "PUBLISHED", steps = results)
 }
 
 internal fun equivalent(left: Any?, right: Any?): Boolean = if (left is Number && right is Number) left.toString().toBigDecimal().compareTo(right.toString().toBigDecimal()) == 0 else left == right

@@ -1,6 +1,9 @@
 package site.addzero.iot.runtime
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.catch
 import site.addzero.iot.device.*
 import site.addzero.iot.model.ThingModels
 
@@ -45,6 +48,26 @@ class DeviceExecutions(val plan: DevicePlan, private val connections: DeviceConn
 
     suspend fun invoke(key: String, input: Any? = null): ActionResult = executeAction(key, input)
     fun events(key: String) = observeThingEvent(key)
+
+    /** Native message ingestion. Host owns reconnect, quality persistence and backpressure. */
+    fun observe(connectionId: String) = flow {
+        val points = configuration.properties.filter { it.connectionId == connectionId && it.readAddress != null }
+        val target = connection(connectionId)
+        val source = flow {
+            val session = session(connectionId)
+            session.observe(points.map { DeviceAddress(it.key, requireNotNull(it.readAddress)) }).collect { observation ->
+                val point = requireNotNull(points.find { it.key == observation.key })
+                val reading = DeviceReading(observation.key, observation.value, observation.quality, observation.sourceTimeMillis,
+                    if (observation.quality == "OK") null else "设备报文状态：${observation.quality}")
+                emit(listOf(sample(point, reading)))
+            }
+        }
+        source.catch { error ->
+            connections.invalidate(target.connection)
+            emit(points.map { PropertySample(it.id, it.key, null, null, "CONNECTION_ERROR", error = "设备消息订阅中断（${error.javaClass.simpleName}）") })
+            throw error
+        }.collect { emit(it) }
+    }
 
     internal suspend fun session(id: String): DeviceSession {
         val target = connection(id)

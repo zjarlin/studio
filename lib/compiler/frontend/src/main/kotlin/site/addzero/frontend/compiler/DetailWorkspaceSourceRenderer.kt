@@ -29,7 +29,7 @@ internal fun renderDetailWorkspace(
     val state = renderWorkspaceState(workspace, modelsByCode)
     val styles = renderWorkspaceStyles()
     val overview = if (editable) {
-        "<${model.className}Form ref=\"formRef\" :readonly=\"mode === 'view'\" @success=\"handleFormSuccess\" />"
+        "<${model.className}Form ref=\"formRef\" :readonly=\"mode === 'view'\" :record=\"detail\" @success=\"handleFormSuccess\" />"
     } else {
         val descriptions = "<el-descriptions class=\"detail-workspace__summary\" :column=\"${workspace.summaryColumns}\" border>\n$summary\n</el-descriptions>"
         val image = workspace.imageProperty?.let { property ->
@@ -46,6 +46,13 @@ internal fun renderDetailWorkspace(
         ""
     }
     val hasPanels = workspace.tabs.any { it.source == LsiLowcodeDetailTabSource.CUSTOM_PANEL }
+    val panelRefresh = if (hasPanels) """
+        |const refreshPanel = async () => {
+        |  if (!detail.value) return
+        |  detail.value = await ${model.className}Api.get${model.className}(detail.value.id)
+        |  ${if (editable) "emit('success')" else ""}
+        |}
+    """.trimMargin() else ""
     val closeGuard = if (hasPanels || editable) "    :before-close=\"closeWorkspace\"" else ""
     val tabGuard = if (hasPanels) " :before-leave=\"leavePanel\"" else ""
     val panelGuard = buildList {
@@ -123,6 +130,7 @@ internal fun renderDetailWorkspace(
         |const activeTab = ref('${workspace.tabs.firstOrNull()?.tabCode?.escapeTypescript() ?: "summary"}')
         |$editorState
         |$panelGuard
+        |$panelRefresh
         |
         |$state
         |

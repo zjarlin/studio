@@ -12,6 +12,7 @@ data class DeviceProtocol(
     val options: List<DeviceOption> = emptyList(),
     val connectionExample: String? = null,
     val addressExample: String? = null,
+    val subscriptionBased: Boolean = false,
 )
 
 data class DeviceOption(

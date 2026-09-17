@@ -10,6 +10,6 @@ internal fun renderCustomPanel(tab: LsiLowcodeDetailTab, modelCode: String): Str
     |            panel-key="${requireNotNull(tab.componentKey).escapeHtml()}"
     |            :owner="{ modelCode: '${modelCode.escapeTypescript().escapeHtml()}', id: detail.id }"
     |            :record="detail"
-    |            @refresh="loadDetail(detail.id)"
+    |            @refresh="refreshPanel"
     |          />
 """.trimMargin()

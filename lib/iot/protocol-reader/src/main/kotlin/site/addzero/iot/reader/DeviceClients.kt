@@ -11,6 +11,7 @@ import site.addzero.iot.device.DeviceConnection
 import site.addzero.iot.device.DeviceProtocol
 import site.addzero.iot.device.DeviceSession
 import site.addzero.iot.opcua.NodeDeviceClients
+import site.addzero.iot.mqtt.MessageDeviceClients
 
 object DeviceClients {
     fun create(): DeviceClient = InstalledDeviceClient()
@@ -20,13 +21,16 @@ object DeviceClients {
 internal class InstalledDeviceClient : DeviceClient {
     private val industrial = IndustrialDeviceClient()
     private val nodes = NodeDeviceClients.create()
-    override fun protocols() = (industrial.protocols() + nodes.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
+    private val messages = MessageDeviceClients.create()
+    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
     override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) = client(connection).validate(connection, addresses)
     override suspend fun connect(connection: DeviceConnection) = client(connection).connect(connection)
     private fun client(connection: DeviceConnection): DeviceClient = when {
+        connection.driverId == "mqtt" -> messages
         connection.driverId == "opcua" -> nodes
         connection.driverId?.startsWith("plc4x:") == true -> industrial
         connection.driverId != null -> throw IllegalArgumentException("设备驱动未安装")
+        connection.connectionString.startsWith("mqtt:") -> messages
         connection.connectionString.startsWith("opcua:") || connection.connectionString.startsWith("opc.tcp:") -> nodes
         else -> industrial
     }
@@ -50,7 +54,12 @@ internal class IndustrialDeviceClient : DeviceClient {
         }
     }
 
-    override suspend fun connect(connection: DeviceConnection): DeviceSession = withContext(Dispatchers.IO) {
+    override suspend fun connect(connection: DeviceConnection): DeviceSession =
+        if (connection.connectionString.substringAfter(':').startsWith("serial://"))
+            SerialDeviceSession.open(connection) { connectNative(connection) }
+        else connectNative(connection)
+
+    private suspend fun connectNative(connection: DeviceConnection): DeviceSession = withContext(Dispatchers.IO) {
         validate(connection)
         val driver = manager.getDriverForUrl(connection.connectionString)
         val url = connection.connectionString.withTimeoutOptions(connection.timeoutMillis)

@@ -31,3 +31,5 @@ AUTO/WORKSPACE 的可更新模型仅生成“编辑”行操作。详情工作�
 修改此能力运行 `./kotlin test -m frontend -m lowcode-metadata`，再验证 Studio UI 的 `route-editor.test.tsx`、重新生成宿主页面并实测打开、校验、保存、关闭提醒及图片位置。
 
 工作台地图向宿主 `AMap` 组件传入 `active`：折叠时仅保留 `form` 草稿，不初始化零尺寸地图；展开再初始化/调整尺寸。日期字段默认不使用空字符串，提交时空值归一为 null，日期时间归一为 ISO，避免新建资产被后端日期解析拒绝。
+
+CUSTOM_PANEL 的 refresh 同步服务端详情和外层列表，Form 通过 record 只刷新只读摘要；不得用 open/reset 覆盖基本信息中未保存的输入。此规则也适用于没有编辑表单的只读工作台。

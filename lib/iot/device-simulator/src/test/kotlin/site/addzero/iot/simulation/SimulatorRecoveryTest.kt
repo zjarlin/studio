@@ -4,7 +4,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import site.addzero.iot.device.DeviceConnection
@@ -17,11 +16,10 @@ class SimulatorRecoveryTest {
     @ParameterizedTest
     @ValueSource(strings = ["s7", "modbus-tcp", "modbus-rtu", "modbus-ascii", "opcua"])
     fun `同端口重启后共享采集会话恢复且坏质量不产生假零`(code: String) = runBlocking {
-        val python = System.getenv("IOT_SIMULATOR_PYTHON")
-        assumeTrue(python != null)
-        val engine = DeviceSimulators.create(SimulatorRuntimeOptions(requireNotNull(python)))
+        val engine = DeviceSimulators.create()
         val protocol = engine.protocols().first { it.code == code }
-        val config = SimulationConfiguration(code, listOf(SimulationPoint("value", protocol.addressExample, protocol.valueExample)))
+        val config = SimulationConfiguration(code, listOf(SimulationPoint("value", protocol.addressExample, protocol.valueExample)),
+            serial = SerialSimulationOptions(virtualPortKey = java.util.UUID.randomUUID().toString()))
         val first = engine.start(config)
         var restarted: SimulatedDevice? = null
         val connections = DeviceConnections(DeviceClients.create())
@@ -40,7 +38,7 @@ class SimulatorRecoveryTest {
             val bad = execution.read().single()
             assertNotEquals("OK", bad.quality)
             assertNull(bad.value)
-            restarted = engine.start(config.copy(port = port))
+            restarted = engine.start(config.copy(port = port.coerceAtLeast(0)))
             withTimeout(15000) {
                 var sample = execution.read().single()
                 while (sample.quality != "OK") {

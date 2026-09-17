@@ -82,6 +82,19 @@ class DeviceExecutionTest {
     }
 
     @Test
+    fun `消息指令在反馈确认前仅标记已发布`() = runBlocking {
+        val client = FakeClient().also { it.session.acknowledgement = WriteAcknowledgement.BROKER }
+        val connections = DeviceConnections(client)
+        try {
+            val steps = listOf(ActionStep(ActionStepKind.WRITE, "temperature", 30))
+            val published = configuration().copy(actions = listOf(ActionBinding("heat", steps = steps)))
+            assertEquals("PUBLISHED", DeviceExecutions(DevicePlans.compile(published), connections).invoke("heat").state)
+            val confirmed = published.copy(actions = listOf(ActionBinding("heat", steps = steps + ActionStep(ActionStepKind.WAIT, "temperature", 30))))
+            assertEquals("SUCCEEDED", DeviceExecutions(DevicePlans.compile(confirmed), connections).invoke("heat").state)
+        } finally { connections.close() }
+    }
+
+    @Test
     fun `bad sample quality preserves error without substituting zero`() = runBlocking {
         val client = FakeClient().also { it.session.badQuality = true }
         val connections = DeviceConnections(client)
@@ -115,11 +128,12 @@ private class FakeSession : DeviceSession {
     var closes = 0
     var failWrites = false
     var badQuality = false
+    var acknowledgement = WriteAcknowledgement.DEVICE
     override suspend fun read(addresses: List<DeviceAddress>) = addresses.map { DeviceReading(it.key, values[it.address], if (badQuality) "ACCESS_DENIED" else "OK") }
     override suspend fun write(values: List<DeviceWrite>): List<DeviceWriteResult> {
         writes++
         if (failWrites) throw TimeoutException("Unknown write result")
-        return values.map { this.values[it.address] = it.value; DeviceWriteResult(it.key, "OK") }
+        return values.map { this.values[it.address] = it.value; DeviceWriteResult(it.key, "OK", acknowledgement = acknowledgement) }
     }
     override suspend fun invoke(action: DeviceInvocation): DeviceInvocationResult = error("Not supported")
     override fun observe(addresses: List<DeviceAddress>, intervalMillis: Long): Flow<DeviceObservation> = emptyFlow()

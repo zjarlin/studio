@@ -1,0 +1,26 @@
+[
+  {
+    "resource": "darwin-universal/libsnap7.dylib",
+    "source": "https://files.pythonhosted.org/packages/52/07/1bcc952a0902e49272d77ff16479d34002763df8c36db38174660683539f/python_snap7-2.1.0-py3-none-macosx_10_9_universal2.whl",
+    "archiveSha256": "07430233be7e3d93e317d67f3d124cca61ce0b200c05aeefa7adfddcdd67272a",
+    "sha256": "0d2809f9052223c56c38dbcbbaaf4e4e284edb11ecb757080514bcb2dfdc795d"
+  },
+  {
+    "resource": "linux-aarch64/libsnap7.so",
+    "source": "https://files.pythonhosted.org/packages/5e/c3/65c1d5f322c9306b811e91494b69a11b38732be2cb23c91c60281d83c2ed/python_snap7-2.1.0-py3-none-manylinux_2_28_aarch64.whl",
+    "archiveSha256": "2a6541fb33a0df2f06f648a2ffbaac42c59e13de02c45466a6863e147bfc1a0a",
+    "sha256": "7781fed8e3aa0ee046b1763dcb05d43ffcd65cddf3b48693c6a9a80120413efc"
+  },
+  {
+    "resource": "linux-x86-64/libsnap7.so",
+    "source": "https://files.pythonhosted.org/packages/99/55/93ce8dfb479005eae3479d3ecafa5d66afc802efe5108cb74965787a6879/python_snap7-2.1.0-py3-none-manylinux_2_28_x86_64.whl",
+    "archiveSha256": "88f18aa033189aa0fa1cf285832b352a0b9427449378427645483c523767e1a5",
+    "sha256": "c76ec43b5ed3b03cc298bef6fffcc60a5e733e58daefcf1900d15957a51a4f23"
+  },
+  {
+    "resource": "win32-x86-64/snap7.dll",
+    "source": "https://files.pythonhosted.org/packages/a1/b1/8dd3c49166ce7f93705df3a20e42509487549877a32bb03e513d6a93a5bd/python_snap7-2.1.0-py3-none-win_amd64.whl",
+    "archiveSha256": "eae550f2b601278e282def37d67dea5111a3021142412af1557591eb7ac3e15b",
+    "sha256": "17336585c8f5ebe55d6db85152bfd64d5456f6c30b26ac862980af85f725072d"
+  }
+]
