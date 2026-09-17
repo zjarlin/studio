@@ -2010,6 +2010,7 @@
           "queryParameterByNodeType" : {
             "PROJECT" : "projectId"
           },
+          "nodeTypeDisplayValues" : [ "PROJECT" ],
           "draggable" : true
         },
         "detailWorkspace" : {
