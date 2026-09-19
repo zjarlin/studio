@@ -10,3 +10,6 @@
 *.sh text eol=lf
 *.bat text eol=crlf
 
+# Tinyflow 供应商构建产物的字符串字面量包含有意义的空白字符。
+apps/iot-app/ui/src/components/Tinyflow/ui/index.js -whitespace
+apps/iot-app/ui/src/components/Tinyflow/ui/index.umd.js -whitespace

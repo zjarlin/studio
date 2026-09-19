@@ -7,4 +7,7 @@ out/
 *.log
 **/node_modules/
 **/dist/
+!apps/iot-app/ui/.env
+!apps/iot-app/ui/.env.development
+!apps/iot-app/ui/.env.production
 .code-studio/local.yaml
