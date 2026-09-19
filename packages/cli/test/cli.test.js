@@ -305,9 +305,7 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.deepEqual(project.plugins, [
     "./tools/existing",
     "./studio/build-tools/source-generation",
-    "./studio/build-tools/studio-ui",
     "./studio/build-tools/dto-analysis",
-    "./studio/build-tools/report-ui",
   ]);
   assert.deepEqual(
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),
@@ -528,9 +526,7 @@ test("add app creates a companion library and autonomous contributors", () => {
   ]);
   assert.deepEqual(project.plugins, [
     "./studio/build-tools/source-generation",
-    "./studio/build-tools/studio-ui",
     "./studio/build-tools/dto-analysis",
-    "./studio/build-tools/report-ui",
   ]);
   assert.deepEqual(
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),

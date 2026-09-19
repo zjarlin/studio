@@ -3,8 +3,8 @@
 The npm package is a repository launcher. It clones your selected Git remote's default
 branch and invokes `studio/packages/cli/bin/code-studio.js`. It does not contain
 the scaffolding implementation, templates, module paths, or frontend assets.
-Those stay in the repository and change together with Studio. Updating the
-React UI does not require publishing the launcher again.
+Those stay in their owning repositories and change independently. Host Vue
+pages do not require publishing the launcher again.
 
 `upgrade` fast-forwards the checkout to the remote default branch, then starts
 the updated initializer in a new process. Normal commands use the current

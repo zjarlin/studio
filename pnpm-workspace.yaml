@@ -1,5 +1,2 @@
 packages:
-  - apps/console
-  - lib/full-stack-report/ui
   - packages/*
-  - ui

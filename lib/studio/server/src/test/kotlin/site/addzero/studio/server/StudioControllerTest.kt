@@ -6,15 +6,12 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.jackson3.jackson
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.application.install
 import io.ktor.server.application.call
-import io.ktor.server.engine.ConnectorType
-import io.ktor.server.engine.EngineConnectorConfig
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.routing
@@ -44,7 +41,7 @@ class StudioControllerTest {
     private val objectMapper = jacksonObjectMapper()
 
     @Test
-    fun `启用后服务 React Studio 入口固定配置和元数据贡献 API`() = testApplication {
+    fun `启用后服务 Studio 固定配置和元数据贡献 API`() = testApplication {
         application {
             install(ContentNegotiation) {
                 jackson()
@@ -54,11 +51,6 @@ class StudioControllerTest {
             }
         }
 
-        val noRedirectClient = createClient {
-            followRedirects = false
-        }
-        val rootResponse = noRedirectClient.get("/studio")
-        val trailingSlashResponse = noRedirectClient.get("/studio/")
         val configResponse = client.get("/studio/config")
         val consoleConfigResponse = client.get("/console/api/config")
         val contributorResponse = client.get("/studio/api/contributors")
@@ -66,10 +58,6 @@ class StudioControllerTest {
         val consoleConfig = objectMapper.readTree(consoleConfigResponse.body<String>())["data"]
         val contributors = objectMapper.readTree(contributorResponse.body<String>())
 
-        assertEquals(HttpStatusCode.Found, rootResponse.status)
-        assertEquals("/console/", rootResponse.headers[HttpHeaders.Location])
-        assertEquals(HttpStatusCode.Found, trailingSlashResponse.status)
-        assertEquals("/console/", trailingSlashResponse.headers[HttpHeaders.Location])
         assertEquals(
             setOf(
                 "contributorId",
@@ -149,7 +137,7 @@ class StudioControllerTest {
     }
 
     @Test
-    fun `访问策略保护 API 但允许加载 Console 静态壳`() = testApplication {
+    fun `访问策略保护 Studio 和 Console API`() = testApplication {
         var apiInvoked = false
         application {
             install(ContentNegotiation) {
@@ -172,18 +160,14 @@ class StudioControllerTest {
             }
         }
 
-        val rootResponse = client.get("/studio")
         val configResponse = client.get("/studio/config")
         val apiResponse = client.post("/studio/api/write")
-        val consoleResponse = client.get("/console")
         val catalogResponse = client.get("/console/api/catalog")
         val consoleConfigResponse = client.get("/console/api/config")
         val unknownConsoleApiResponse = client.get("/console/api/missing")
 
-        assertEquals(HttpStatusCode.Forbidden, rootResponse.status)
         assertEquals(HttpStatusCode.Forbidden, configResponse.status)
         assertEquals(HttpStatusCode.Forbidden, apiResponse.status)
-        assertEquals(HttpStatusCode.OK, consoleResponse.status)
         assertEquals(HttpStatusCode.Forbidden, catalogResponse.status)
         assertEquals(HttpStatusCode.Forbidden, consoleConfigResponse.status)
         assertEquals(HttpStatusCode.Forbidden, unknownConsoleApiResponse.status)
@@ -274,8 +258,7 @@ class StudioControllerTest {
     }
 
     @Test
-    fun `Console 服务单页资源且不吞掉未知 API`() = testApplication {
-        val assetPath = consoleAssetPath()
+    fun `Console 仅服务后端 API 而不托管静态资源`() = testApplication {
         application {
             install(ContentNegotiation) {
                 jackson()
@@ -288,43 +271,17 @@ class StudioControllerTest {
         val rootResponse = client.get("/console")
         val trailingSlashResponse = client.get("/console/")
         val deepLinkResponse = client.get("/console/studio/api-docs")
-        val assetResponse = client.get(assetPath)
+        val assetResponse = client.get("/console/assets/application.js")
+        val configResponse = client.get("/console/api/config")
         val missingApiResponse = client.get("/console/api/missing")
-        val missingAssetResponse = client.get("/console/assets/missing.js")
 
-        assertEquals(HttpStatusCode.OK, rootResponse.status)
-        assertEquals(HttpStatusCode.OK, trailingSlashResponse.status)
-        assertEquals(HttpStatusCode.OK, deepLinkResponse.status)
-        assertEquals(HttpStatusCode.OK, assetResponse.status)
-        assertEquals("no-store", rootResponse.headers[HttpHeaders.CacheControl])
-        assertEquals("no-store", trailingSlashResponse.headers[HttpHeaders.CacheControl])
-        assertEquals("no-store", deepLinkResponse.headers[HttpHeaders.CacheControl])
-        assertEquals(
-            "public, max-age=31536000, immutable",
-            assetResponse.headers[HttpHeaders.CacheControl],
-        )
-        assertTrue(rootResponse.body<String>().contains("/console/assets/"))
-        assertEquals(rootResponse.body<String>(), deepLinkResponse.body<String>())
+        assertEquals(HttpStatusCode.NotFound, rootResponse.status)
+        assertEquals(HttpStatusCode.NotFound, trailingSlashResponse.status)
+        assertEquals(HttpStatusCode.NotFound, deepLinkResponse.status)
+        assertEquals(HttpStatusCode.NotFound, assetResponse.status)
+        assertEquals(HttpStatusCode.OK, configResponse.status)
         assertEquals(HttpStatusCode.NotFound, missingApiResponse.status)
         assertEquals(404, objectMapper.readTree(missingApiResponse.body<String>())["code"].asInt())
-        assertEquals(HttpStatusCode.NotFound, missingAssetResponse.status)
-    }
-
-    @Test
-    fun `使用真实监听信息生成浏览器可访问的 Console 地址`() {
-        assertEquals(
-            "http://localhost:49000/console/",
-            connector(ConnectorType.HTTP, "0.0.0.0", 49000).consoleUrl(),
-        )
-        assertEquals(
-            "https://example.test:443/application/console/",
-            connector(ConnectorType.HTTPS, "example.test", 443).consoleUrl("/application"),
-        )
-        assertEquals(
-            "http://[::1]:8080/console/",
-            connector(ConnectorType.HTTP, "::1", 8080).consoleUrl(),
-        )
-        assertEquals(null, connector(ConnectorType.UNIX, "localhost", 0).consoleUrl())
     }
 
     private fun controller(
@@ -407,23 +364,4 @@ class StudioControllerTest {
         requires = requires,
     )
 
-    private fun connector(type: ConnectorType, host: String, port: Int): EngineConnectorConfig =
-        object : EngineConnectorConfig {
-            override val type: ConnectorType = type
-            override val host: String = host
-            override val port: Int = port
-        }
-
-    private fun consoleAssetPath(): String {
-        val index = requireNotNull(javaClass.classLoader.getResource("console/index.html")) {
-            "server 主制品缺少 Console UI"
-        }.readText()
-        return requireNotNull(
-            Regex("(?:src|href)=\\\"([^\\\"]+\\.(?:js|css))\\\"").find(index)?.groupValues?.get(1)?.let {
-                if (it.startsWith("/console/")) it else "/console/${it.trimStart('/')}"
-            },
-        ) {
-            "Console UI index 没有引用构建资源"
-        }
-    }
 }

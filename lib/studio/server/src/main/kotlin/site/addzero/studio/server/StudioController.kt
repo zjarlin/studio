@@ -1,27 +1,19 @@
 package site.addzero.studio.server
 
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.application.createRouteScopedPlugin
-import io.ktor.server.application.log
-import io.ktor.server.engine.ConnectorType
-import io.ktor.server.engine.EngineConnectorConfig
 import io.ktor.server.request.receive
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
-import io.ktor.server.response.header
-import io.ktor.server.response.respondRedirect
-import io.ktor.server.response.respondResource
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
-import kotlinx.coroutines.launch
 import site.addzero.platform.web.Controller
 import site.addzero.studio.contract.CommonResult
 import site.addzero.studio.contract.AdministratorAccountUpdateCommand
@@ -40,7 +32,6 @@ import site.addzero.studio.runtime.StudioAccessRequest
 import site.addzero.studio.runtime.StudioConfig
 import site.addzero.studio.runtime.StudioHostApplicationUpdate
 import site.addzero.studio.runtime.StudioPermissionPolicy
-import java.net.URI
 import javax.sql.DataSource
 
 /** 在宿主应用中启动数据库迁移、AutoDDL 并安装 Studio Controller。 */
@@ -89,22 +80,6 @@ fun Application.installStudio(
         )
         controller.install(this)
     }
-    launch {
-        engine.resolvedConnectors()
-            .mapNotNull { connector -> connector.consoleUrl(rootPath) }
-            .forEach { url -> log.info("Console 管理页面: $url") }
-    }
-}
-
-internal fun EngineConnectorConfig.consoleUrl(rootPath: String = ""): String? {
-    val scheme = when (type) {
-        ConnectorType.HTTP -> "http"
-        ConnectorType.HTTPS -> "https"
-        else -> return null
-    }
-    val browserHost = host.takeUnless(WILDCARD_HOSTS::contains) ?: "localhost"
-    val path = consolePath(rootPath)
-    return URI(scheme, null, browserHost, port, path, null, null).toString()
 }
 
 /** 安装 Studio HTTP 传输边界。 */
@@ -126,14 +101,6 @@ class StudioController(
             install(StudioAccess) {
                 policy = accessPolicy
             }
-            get {
-                val location = consolePath(call.application.rootPath)
-                call.respondRedirect(location)
-            }
-            get("/") {
-                val location = consolePath(call.application.rootPath)
-                call.respondRedirect(location)
-            }
             get("/config") {
                 val response = config.toClientConfig()
                 call.respond(response)
@@ -151,12 +118,6 @@ class StudioController(
             }
         }
         route.route("/console") {
-            get {
-                respondConsoleIndex(call)
-            }
-            get("/") {
-                respondConsoleIndex(call)
-            }
             route("/api") {
                 install(StudioAccess) {
                     policy = accessPolicy
@@ -232,9 +193,6 @@ class StudioController(
                     }
                 }
             }
-            get("{path...}") {
-                respondConsoleResource(call)
-            }
         }
     }
 }
@@ -242,52 +200,6 @@ class StudioController(
 private fun AdministratorAccount.toView(): AdministratorAccountView = AdministratorAccountView(
     username, passwordConfigured, providerId, editable, restartRequired,
 )
-
-private suspend fun respondConsoleResource(call: ApplicationCall) {
-    val relativePath = call.request.path()
-        .removePrefix(CONSOLE_PATH)
-        .trimStart('/')
-    val isApiPath = relativePath == "api" || relativePath.startsWith("api/")
-    val hasUnsafeSegment = relativePath.split('/').any { segment -> segment == "." || segment == ".." }
-    if (isApiPath || hasUnsafeSegment) {
-        call.respond(HttpStatusCode.NotFound)
-        return
-    }
-
-    val isStaticResource = relativePath.substringAfterLast('/').contains('.')
-    if (!isStaticResource) {
-        respondConsoleIndex(call)
-        return
-    }
-
-    val resource = "console/$relativePath"
-    val exists = call.application.environment.classLoader.getResource(resource) != null
-    if (!exists) {
-        call.respond(HttpStatusCode.NotFound)
-        return
-    }
-    if (relativePath.startsWith("assets/")) {
-        call.response.header(HttpHeaders.CacheControl, IMMUTABLE_CACHE_CONTROL)
-    }
-    call.respondResource(resource)
-}
-
-private suspend fun respondConsoleIndex(call: ApplicationCall) {
-    call.response.header(HttpHeaders.CacheControl, NO_STORE_CACHE_CONTROL)
-    call.respondResource(CONSOLE_INDEX_RESOURCE)
-}
-
-private const val CONSOLE_ENTRY_PATH = "/console/"
-private const val CONSOLE_PATH = "/console"
-private const val CONSOLE_INDEX_RESOURCE = "console/index.html"
-private const val IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
-private const val NO_STORE_CACHE_CONTROL = "no-store"
-private val WILDCARD_HOSTS = setOf("", "0.0.0.0", "::", "0:0:0:0:0:0:0:0")
-
-private fun consolePath(rootPath: String): String {
-    val root = rootPath.trim().trim('/')
-    return if (root.isEmpty()) CONSOLE_ENTRY_PATH else "/$root$CONSOLE_ENTRY_PATH"
-}
 
 private class StudioAccessConfig {
     lateinit var policy: StudioAccessPolicy

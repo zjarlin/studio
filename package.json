@@ -3,22 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "packageManager": "pnpm@10.33.2",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "vue-demi"
-    ]
-  },
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "pnpm run build:console",
-    "build:console": "pnpm --dir apps/console build",
-    "check": "pnpm run check:kotlin && pnpm run test && pnpm run build",
+    "check": "pnpm run check:kotlin && pnpm run test && pnpm run typecheck",
     "check:kotlin": "./kotlin check",
-    "test": "pnpm run test:openapi-workbench && pnpm run test:console && pnpm run test:cli",
+    "test": "pnpm run test:openapi-workbench && pnpm run test:cli",
     "test:cli": "npm --prefix packages/cli test",
-    "test:console": "pnpm --dir apps/console test",
-    "test:openapi-workbench": "pnpm --dir packages/openapi-workbench test"
+    "test:openapi-workbench": "pnpm --dir packages/openapi-workbench test",
+    "typecheck": "pnpm --dir packages/openapi-workbench typecheck"
   }
 }

@@ -11,9 +11,7 @@ import {
 export const STUDIO_MODULES = ["./studio/build-tools/*", "./studio/lib/*/*", "./studio/lib/full-stack-*", "./studio/apps/client-contract"];
 export const STUDIO_PLUGINS = [
   "./studio/build-tools/source-generation",
-  "./studio/build-tools/studio-ui",
   "./studio/build-tools/dto-analysis",
-  "./studio/build-tools/report-ui",
 ];
 const NEW_WORKSPACE_MODULES = ["./apps/*", "./lib/*", "./lib/*/*", ...STUDIO_MODULES];
 const CONTRIBUTOR_FILE = path.join("src", "main", "resources", "META-INF", "code-studio", "contributor.json");

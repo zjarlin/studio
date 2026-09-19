@@ -1,6 +1,6 @@
 # Code Studio
 
-Code Studio is an application-owned metadata compiler and embedded development studio for Amper projects. It provides generated CRUD, convention files, routes, OpenAPI metadata, and an embedded React UI without introducing a central Studio process or database.
+Code Studio is an application-owned metadata compiler and backend development runtime for Amper projects. It provides generated CRUD, convention files, routes, and OpenAPI metadata without introducing a central Studio process or database. User-facing pages belong to each host application's Vue 3 frontend.
 
 Requires Node.js 22+, JDK 21, and PostgreSQL.
 
@@ -28,8 +28,7 @@ npx --yes code-studio@latest add app "$APP_NAME"
 
 `STUDIO_GIT_URL` is your Studio repository's clone URL. Replace the example with a GitLab, GitHub, or other Git remote, using HTTPS or SSH as needed. The CLI uses Git and your existing Git credentials; it has no default hosting address. New checkouts require `--studio-repo` or `CODE_STUDIO_STUDIO_REPOSITORY_URL`. Later commands use the existing `studio` checkout and its `origin`; npm package repository metadata does not select the clone source.
 
-Open [http://127.0.0.1:8080/studio/](http://127.0.0.1:8080/studio/).
-Open [API documentation](http://127.0.0.1:8080/studio/?mode=api-docs), select `Hello World`, and run `GET /hello`.
+The backend exposes Studio metadata endpoints at `/studio/config` and `/studio/api/*`, plus reusable management endpoints under `/console/api/`. The host Vue application owns navigation, pages, and static asset delivery.
 
 Creating an application also creates its companion `lib/<name>-lib` module. In `source` mode, reusable libraries stay in the cloned `studio/lib` tree; the application selects capabilities through its dependencies and metadata. In `published` mode, artifacts are aligned by `site.addzero:platform-bom`. The initial default is `source`, and existing workspaces are never switched automatically.
 
@@ -107,7 +106,6 @@ modules:
 
 plugins:
   - ./studio/build-tools/source-generation
-  - ./studio/build-tools/studio-ui
   - ./studio/build-tools/dto-analysis
 ```
 
@@ -128,22 +126,21 @@ Requirements are JDK 21, Node.js 22 or newer, and pnpm 10.
 pnpm install --frozen-lockfile
 npm --prefix packages/cli ci
 ./kotlin check
-pnpm run test:console
-pnpm run build:console
+pnpm run test:openapi-workbench
+pnpm run typecheck
 npm --prefix packages/cli test
 ```
 
-CI runs Kotlin, React Console, and CLI checks both as a standalone checkout and as a `studio/` submodule in a minimal host. Tagged `v*` releases publish the `code-studio` npm package with provenance.
+CI runs Kotlin, TypeScript utility, and CLI checks both as a standalone checkout and as a `studio/` submodule in a minimal host. Tagged `v*` releases publish the `code-studio` npm package with provenance.
 
 An npm trusted publisher can only be configured after the package exists. Bootstrap `v0.1.0` with an `NPM_TOKEN` repository secret, then register `zjarlin/code-studio` and `.github/workflows/release.yml` as the package's GitHub trusted publisher and delete the secret. Later tags use OIDC without a long-lived publish token.
 
 ## Layout
 
-- `apps/console`: thin React route and build host for the embedded Console UI.
+- `apps/client-contract`: emits the OpenAPI contract consumed by host Vue applications.
 - `lib/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
 - `lib/compiler` and feature directories: LSI compilers, runtime contracts, embedded server, and reusable development host.
 - `build-tools`: incremental Amper plugins.
-- `apps/console`: thin React route and build host for the reusable Console UI.
 - `apps/dev-host`: thin standalone launcher for the reusable library development host.
 - `packages/cli`: public `code-studio` npm package.
-- `packages/console-ui`: reusable Console pages, catalog, transport helpers, styles, and page SPI.
+- `packages/openapi-workbench`: framework-neutral OpenAPI inspection and TypeScript generation utilities.

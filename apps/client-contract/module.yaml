@@ -1,6 +1,6 @@
 product: jvm/app
 
-description: 从共享传输模型生成 Console 客户端 OpenAPI 契约。
+description: 从共享传输模型生成供宿主 Vue 页面消费的 Studio OpenAPI 契约。
 
 apply:
   - ../../build-config/common-jvm.module-template.yaml

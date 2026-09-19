@@ -5,10 +5,6 @@ description: 在宿主 Ktor 进程中安装 Studio 路由并迁移应用自有�
 apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
-plugins:
-  studio-ui:
-    enabled: true
-
 dependencies:
   - //studio/lib/compiler/ddl
   - //studio/lib/web/web-runtime: exported

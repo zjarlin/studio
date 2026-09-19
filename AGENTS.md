@@ -58,12 +58,12 @@
 - `call.respond*` 只传入已经准备好的值或响应元数据，禁止在参数中直接调用 `call.receive*`、Service、构造器或转换函数；流式响应 API 要求的 writer lambda 除外。
 - 生成路由必须由生成器直接产出上述形态，不得修改生成产物补救。
 
-## 前端组件来源
+## 前端页面来源
 
-- React Studio 是当前主线。shadcn CLI 安装的原始组件统一位于 `packages/ui/src/components/generated/shadcn`，`packages/ui/components.json` 的 `ui` 别名必须始终指向该目录；`console` 只能通过 `@platform/ui` 导入。
-- `components/generated/shadcn` 仅存放 CLI 生成的上游原件，不得直接修改、添加业务逻辑或混入手写组件。
-- 跨 feature 复用的二次封装和领域语义组件按能力放在 `components/composed/<component-name>`，实现、类型和测试必须共址；页面专用组件放在对应 feature 目录。
-- `ui` 是旧版 Vue 实现，仅作为迁移备份；不得在其中新增功能、安装或升级组件，也不得把它作为 React 实现的组件来源。
+- Studio 仓库只提供后端 API、OpenAPI 契约、元数据编译器和可复用功能包，不维护、构建或托管独立的 Web 工作台。
+- 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主 `apps/<application>/ui`；可复用系统页面归 `lib/system/<feature>/ui`，完整全栈功能页面归 `lib/full-stack-<feature>/ui`，均由宿主注册表消费。
+- 功能包内的 `ui` 只存放可被宿主 Vue 工程消费的页面、API 和注册元数据，不得自行引入第二套应用壳或静态资源服务器。
+- 修改后端传输模型或端点时同步生成并校验 OpenAPI；具体客户端生成和页面构建由宿主 Vue 工程负责，Studio 构建链不得恢复前端打包插件。
 
 ## 交付检查
 
