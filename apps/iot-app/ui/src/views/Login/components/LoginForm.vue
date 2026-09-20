@@ -185,6 +185,9 @@ const getLoginFormCache = () => {
 }
 // 根据域名，获得租户信息
 const getTenantByWebsite = async () => {
+  if (loginData.tenantEnable !== 'true') {
+    return
+  }
   const website = location.host
   const res = await LoginApi.getTenantByWebsite(website)
   if (res) {

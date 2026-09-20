@@ -34,3 +34,17 @@ test('官网构建使用后台子路径和官网管理首页', async () => {
   assert.match(source, /^VITE_ROUTER_MODE=hash$/m)
   assert.match(source, /^VITE_HOME_PATH=\/site$/m)
 })
+
+test('租户关闭时认证页面不解析域名租户', async () => {
+  const componentDirectory = path.join(uiRoot, 'src/views/Login/components')
+  const componentNames = ['LoginForm.vue', 'RegisterForm.vue']
+
+  for (const componentName of componentNames) {
+    const source = await readFile(path.join(componentDirectory, componentName), 'utf8')
+    assert.match(
+      source,
+      /const getTenantByWebsite = async \(\) => \{\s+if \([^\n]+\.tenantEnable !== 'true'\) \{\s+return\s+\}/,
+      `${componentName} 必须在租户关闭时跳过域名租户请求`
+    )
+  }
+})

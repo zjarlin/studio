@@ -233,6 +233,9 @@ const getTenantId = async () => {
 
 // 根据域名，获得租户信息
 const getTenantByWebsite = async () => {
+  if (registerData.tenantEnable !== 'true') {
+    return
+  }
   const website = location.host
   const res = await LoginApi.getTenantByWebsite(website)
   if (res) {
