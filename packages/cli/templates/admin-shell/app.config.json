@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1,
+  "template": "yudao",
+  "appId": "application-admin",
+  "title": "应用管理后台",
+  "logo": "/logo.svg",
+  "themeColor": "#409eff",
+  "locale": "zh-CN",
+  "basePath": "/",
+  "apiBase": "/admin-api",
+  "showTagsView": true,
+  "showFooter": true,
+  "footer": "管理后台"
+}

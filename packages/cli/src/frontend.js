@@ -1,0 +1,139 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const FRONTEND_FILE = ".code-studio/frontend.json";
+export const FRONTEND_OPTIONS = ["frontend", "app-title", "app-logo", "theme-color", "ui-base", "api-base"];
+const TEMPLATE_DIRECTORY = fileURLToPath(new URL("../templates/admin-shell/", import.meta.url));
+const DEFAULTS = {
+  themeColor: "#409eff",
+  locale: "zh-CN",
+  basePath: "/",
+  apiBase: "/admin-api",
+  showTagsView: true,
+  showFooter: true,
+  footer: "管理后台",
+};
+const OPTION_FIELDS = {
+  "app-title": "title",
+  "app-logo": "logo",
+  "theme-color": "themeColor",
+  "ui-base": "basePath",
+  "api-base": "apiBase",
+};
+
+function assertText(value, name) {
+  if (typeof value !== "string" || !value.trim() || /[\x00-\x1f]/.test(value)) {
+    throw new Error(`${name} must be non-empty text without control characters`);
+  }
+}
+
+function assertWebPath(value, name, allowRemote = false) {
+  assertText(value, name);
+  if (value.startsWith("/") && !value.startsWith("//") && !/[\\?#]/.test(value)) {
+    return;
+  }
+  if (allowRemote) {
+    const url = URL.canParse(value) ? new URL(value) : undefined;
+    if (url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password) {
+      return;
+    }
+  }
+  throw new Error(`${name} must be an absolute URL path${allowRemote ? " or an HTTP(S) URL" : ""}`);
+}
+
+function validateConfig(config) {
+  if (config.formatVersion !== 1 || !["yudao", "none"].includes(config.template)) {
+    throw new Error("frontend configuration requires formatVersion 1 and template yudao or none");
+  }
+  if (!config.defaults || typeof config.defaults !== "object" || Array.isArray(config.defaults)) {
+    throw new Error("frontend defaults must be an object");
+  }
+  const defaults = config.defaults;
+  const supported = new Set([...Object.keys(DEFAULTS), "title", "logo"]);
+  if (Object.keys(defaults).some((key) => !supported.has(key))) {
+    throw new Error("frontend defaults contain unsupported fields");
+  }
+  if (defaults.title !== undefined) {
+    assertText(defaults.title, "app-title");
+  }
+  if (defaults.logo !== undefined) {
+    assertText(defaults.logo, "app-logo");
+  }
+  if (!/^#[0-9a-f]{6}$/i.test(defaults.themeColor)) {
+    throw new Error("theme-color must be a six-digit hex color, such as #409eff");
+  }
+  assertWebPath(defaults.basePath, "ui-base");
+  assertWebPath(defaults.apiBase, "api-base", true);
+  assertText(defaults.footer, "footer");
+  if (defaults.locale !== "zh-CN" || typeof defaults.showTagsView !== "boolean" || typeof defaults.showFooter !== "boolean") {
+    throw new Error("frontend locale must be zh-CN; showTagsView and showFooter must be booleans");
+  }
+  return config;
+}
+
+export function resolveFrontendConfig(root, values = {}) {
+  const file = path.join(root, FRONTEND_FILE);
+  const existing = existsSync(file) ? validateConfig(JSON.parse(readFileSync(file, "utf8"))) : undefined;
+  const defaults = { ...DEFAULTS, ...existing?.defaults };
+  for (const [option, field] of Object.entries(OPTION_FIELDS)) {
+    if (values[option] !== undefined) {
+      defaults[field] = values[option];
+    }
+  }
+  return validateConfig({ formatVersion: 1, template: values.frontend ?? existing?.template ?? "yudao", defaults });
+}
+
+export function renderFrontendConfig(config) {
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
+function templateFiles(directory = TEMPLATE_DIRECTORY) {
+  return readdirSync(directory, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name)).flatMap((entry) => {
+    if (["node_modules", "dist", ".git"].includes(entry.name)) {
+      return [];
+    }
+    const file = path.join(directory, entry.name);
+    return entry.isDirectory() ? templateFiles(file) : [file];
+  });
+}
+
+// 自定义图标随宿主保存；后续创建应用不再依赖最初的文件路径。
+export function resolveFrontendLogo(config, cwd) {
+  const value = config.defaults.logo;
+  if (!value) {
+    return undefined;
+  }
+  const localFile = path.resolve(cwd, value);
+  if (existsSync(localFile)) {
+    const extension = path.extname(localFile).toLowerCase();
+    if (![".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico"].includes(extension)) {
+      throw new Error("app-logo file must be SVG, PNG, JPEG, WebP or ICO");
+    }
+    return { fileName: `app-logo${extension}`, content: readFileSync(localFile) };
+  }
+  assertWebPath(value, "app-logo", true);
+  return undefined;
+}
+
+export function frontendFiles(applicationDirectory, appId, config, logo) {
+  if (config.template === "none") {
+    return new Map();
+  }
+  const directory = path.join(applicationDirectory, "ui");
+  const files = new Map(templateFiles().map((file) => [path.join(directory, path.relative(TEMPLATE_DIRECTORY, file)), readFileSync(file)]));
+  const appConfig = {
+    formatVersion: 1,
+    template: "yudao",
+    appId,
+    title: config.defaults.title ?? appId,
+    logo: logo ? `/${logo.fileName}` : config.defaults.logo ?? "/logo.svg",
+    ...config.defaults,
+  };
+  if (logo) {
+    appConfig.logo = `/${logo.fileName}`;
+    files.set(path.join(directory, "public", logo.fileName), logo.content);
+  }
+  files.set(path.join(directory, "app.config.json"), renderFrontendConfig(appConfig));
+  return files;
+}

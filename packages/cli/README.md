@@ -60,3 +60,46 @@ npx code-studio sync identity/users
 ```
 
 `add app` reads the persisted mode. An old workspace without that file may initialize it with `--infra`; conflicting or mixed modes fail without changing scaffolds. Use `--dry-run` to inspect file changes. `doctor` also checks that Studio is a Git checkout. An explicitly supplied repository URL must match an existing checkout's `origin`; the CLI does not silently switch remotes. `--repo` remains a compatibility alias for `--studio-repo`. `--skip-studio` supports offline setup when invoking the repository entrypoint directly. Use `--database-url`, `--database-username`, and `--database-password` during `init` to persist the shared application database; without them the local file references `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+
+## Yudao 管理后台初始化
+
+`add app <name>` 默认同时生成 `apps/<name>/ui`：从已有 Yudao Vue 3 / Element Plus 管理壳提取的独立宿主工程，包含左上角图标和应用名称、侧栏、面包屑、页签、首页、设置抽屉，以及普通增删改查和左树右表两个示例。模板保留原 MIT 许可。
+
+可以一步初始化工作区与应用：
+
+```shell
+npx code-studio@latest init example-workspace \
+  --studio-repo "$STUDIO_GIT_URL" \
+  --app example \
+  --app-title "示例管理后台" \
+  --app-logo ./brand.svg \
+  --theme-color '#409eff' \
+  --ui-base / \
+  --api-base /admin-api
+
+cd example-workspace/apps/example/ui
+npm ci
+npm run dev
+```
+
+也可以先运行 `init`，再运行 `add app example`。不带 `--app` 的 `init` 保持仅创建工作区的行为。以上选项同样适用于 `add app`；`--frontend none` 可只生成后端。`--dry-run` 预览生成文件，不安装依赖、不启动服务。模板由工作区中的 Studio checkout 提供，已有 checkout 需更新到包含此模板的版本。
+
+配置分两层：
+
+- `.code-studio/frontend.json` 保存 `init` 指定的默认值，后续应用继承；`add app` 的选项只影响本次应用。
+- `apps/<name>/ui/app.config.json` 是宿主品牌与界面默认配置，包含 `title`、`logo`、`themeColor`、`basePath`、`apiBase`、`showTagsView`、`showFooter` 和 `footer`。设置抽屉支持浏览器个性化覆盖与恢复默认。
+
+`--app-logo` 接受本地图标文件或 HTTP(S) / 站点绝对路径。本地文件会复制到宿主 `public/`；`init` 还保存到 `.code-studio/assets/`，后续创建不依赖原文件。图标、浏览器标题与侧栏名称使用同一份配置，非根路径部署也会应用 `basePath`。
+
+两个示例在当前浏览器中保存演示记录，提供搜索、分页、表单校验和删除确认；树表支持分类维护和子树筛选。它们用于初始化后立即体验，尚未连接业务后端或认证系统。`apiBase` 为后续接入宿主 API 的统一配置入口；业务实体、Controller 和接口客户端应继续通过 Studio 元数据与 OpenAPI 生成链路接入。
+
+前端模板只在新应用创建时复制，之后归宿主维护。重新 `init` 不覆盖已有页面和配置；再次创建同名应用或向非空应用目录生成会报错。平台本身不因此增加 Web 工作台构建或静态资源托管。
+
+验证模板与生成器：
+
+```shell
+npm --prefix packages/cli test
+# 在生成的 apps/<name>/ui 中执行
+npm ci
+npm run check
+```

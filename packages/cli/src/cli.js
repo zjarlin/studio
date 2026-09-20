@@ -40,6 +40,14 @@ import {
   writeIfChanged,
 } from "./workspace.js";
 import { runCommand } from "./command.js";
+import {
+  FRONTEND_FILE,
+  FRONTEND_OPTIONS,
+  frontendFiles,
+  renderFrontendConfig,
+  resolveFrontendConfig,
+  resolveFrontendLogo,
+} from "./frontend.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CREATE_APPLICATION_RUN_FILE = path.join(".run", "Code Studio - Create Application.run.xml");
@@ -70,6 +78,8 @@ function parseOptions(args) {
       repo: { type: "string" },
       "studio-repo": { type: "string" },
       infra: { type: "string" },
+      app: { type: "string" },
+      ...Object.fromEntries(FRONTEND_OPTIONS.map((name) => [name, { type: "string" }])),
       "platform-version": { type: "string" },
       "database-url": { type: "string" },
       "database-username": { type: "string" },
@@ -83,7 +93,7 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  doctor\n  upgrade\n\nOptions:\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
 }
 
 function gitRepositoryRoot(directory) {
@@ -176,9 +186,11 @@ async function initialize(positionals, values, context, version) {
     || context.env.CODE_STUDIO_SKIP_STUDIO === "1"
     || context.env.CODE_STUDIO_SKIP_SUBMODULE === "1";
   const repository = skipStudio ? undefined : studioRepository(values, context.env, root);
-  if (!values["dry-run"]) {
-    await mkdir(root, { recursive: true });
-  }
+  const frontend = resolveFrontendConfig(root, values);
+  const logo = frontend.template === "yudao"
+    ? resolveFrontendLogo(frontend, values["app-logo"] ? context.cwd : root)
+    : undefined;
+  const applicationSegments = values.app ? normalizeModuleName(values.app) : undefined;
 
   const infrastructure = resolveInfrastructureConfig(
     root,
@@ -186,6 +198,14 @@ async function initialize(positionals, values, context, version) {
     values["platform-version"],
     { defaultMode: "source" },
   ).config;
+  if (applicationSegments) {
+    const scaffolds = moduleScaffolds(root, "app", applicationSegments, infrastructure);
+    const external = infrastructure.mode === "published" ? publishedContributors() : [];
+    validateNewScaffolds(root, scaffolds, readContributors(root, external));
+  }
+  if (!values["dry-run"]) {
+    await mkdir(root, { recursive: true });
+  }
   const projectSource = projectExists ? await readFile(projectFile, "utf8") : "";
   const newWorkspaceModules = infrastructure.mode === "source"
     ? undefined
@@ -207,6 +227,11 @@ async function initialize(positionals, values, context, version) {
   if (!skipStudio) {
     ensureGitRepository(root, values["dry-run"], context.output);
     ensureStudioCheckout(root, repository, values["dry-run"], context.output);
+  }
+  if (applicationSegments) {
+    const scaffolds = moduleScaffolds(root, "app", applicationSegments, infrastructure);
+    const external = infrastructure.mode === "published" ? publishedContributors() : [];
+    validateNewScaffolds(root, scaffolds, readContributors(root, external));
   }
 
   const studioCatalog = path.join(root, "studio", "libs.versions.toml");
@@ -261,6 +286,12 @@ async function initialize(positionals, values, context, version) {
     values["dry-run"],
     context.output,
   );
+  if (logo) {
+    const relativeLogo = path.posix.join(".code-studio", "assets", logo.fileName);
+    await writeIfChanged(path.join(root, relativeLogo), logo.content, values["dry-run"], context.output);
+    frontend.defaults.logo = relativeLogo;
+  }
+  await writeIfChanged(path.join(root, FRONTEND_FILE), renderFrontendConfig(frontend), values["dry-run"], context.output);
   const externalContributors = infrastructure.mode === "published" ? publishedContributors() : [];
   const contributors = readContributors(root, externalContributors);
   await writeIfChanged(
@@ -285,30 +316,19 @@ async function initialize(positionals, values, context, version) {
       await rm(runFile);
     }
   }
+  if (values.app) {
+    await addModule(["add", "app", values.app], values, context, {
+      root,
+      infrastructure,
+      projectSource: renderedProject,
+      frontend,
+      logo,
+    });
+  }
   context.output(`code-studio ${version} initialized at ${root}`);
 }
 
-async function addModule(positionals, values, context) {
-  const kind = positionals[1];
-  const name = positionals[2];
-  if (!["app", "library"].includes(kind) || !name || positionals.length !== 3) {
-    throw new Error("usage: code-studio add <app|library> <name>");
-  }
-  const root = findWorkspace(context.cwd);
-  if (kind === "library" && (values.infra || values["platform-version"])) {
-    throw new Error("--infra and --platform-version are only valid for add app");
-  }
-  const resolvedInfrastructure = resolveInfrastructureConfig(
-    root,
-    values.infra,
-    values["platform-version"],
-    { defaultMode: kind === "library" ? "source" : undefined },
-  );
-  const infrastructure = resolvedInfrastructure.config;
-  const externalContributors = infrastructure.mode === "published" ? publishedContributors() : [];
-  const segments = normalizeModuleName(name);
-  const scaffolds = moduleScaffolds(root, kind, segments, infrastructure);
-  const contributors = readContributors(root, externalContributors);
+function validateNewScaffolds(root, scaffolds, contributors) {
   const contributorIds = new Set();
   const moduleNames = new Set();
   const newScaffolds = [];
@@ -345,8 +365,46 @@ async function addModule(positionals, values, context) {
     assertScaffoldAvailable(scaffold);
     newScaffolds.push(scaffold);
   }
+  return newScaffolds;
+}
+
+async function addModule(positionals, values, context, initialized = {}) {
+  const kind = positionals[1];
+  const name = positionals[2];
+  if (!["app", "library"].includes(kind) || !name || positionals.length !== 3) {
+    throw new Error("usage: code-studio add <app|library> <name>");
+  }
+  const root = initialized.root ?? findWorkspace(context.cwd);
+  if (kind === "library" && (values.infra || values["platform-version"])) {
+    throw new Error("--infra and --platform-version are only valid for add app");
+  }
+  const resolvedInfrastructure = initialized.infrastructure
+    ? { config: initialized.infrastructure, initialized: false }
+    : resolveInfrastructureConfig(
+      root,
+      values.infra,
+      values["platform-version"],
+      { defaultMode: kind === "library" ? "source" : undefined },
+    );
+  const infrastructure = resolvedInfrastructure.config;
+  const externalContributors = infrastructure.mode === "published" ? publishedContributors() : [];
+  const segments = normalizeModuleName(name);
+  const scaffolds = moduleScaffolds(root, kind, segments, infrastructure);
+  if (kind === "app") {
+    const frontend = initialized.frontend ?? resolveFrontendConfig(root, values);
+    const logo = initialized.logo ?? (frontend.template === "yudao"
+      ? resolveFrontendLogo(frontend, values["app-logo"] ? context.cwd : root)
+      : undefined);
+    const application = scaffolds[0];
+    const uiFiles = frontendFiles(application.directory, application.id, frontend, logo);
+    for (const [file, content] of uiFiles) {
+      application.files.set(file, content);
+    }
+  }
+  const contributors = readContributors(root, externalContributors);
+  const newScaffolds = validateNewScaffolds(root, scaffolds, contributors);
   const projectFile = path.join(root, "project.yaml");
-  const projectSource = await readFile(projectFile, "utf8");
+  const projectSource = initialized.projectSource ?? await readFile(projectFile, "utf8");
   const missingModules = scaffolds
     .map((scaffold) => scaffold.relativeDirectory)
     .filter((relativeDirectory) => !isModuleRegistered(projectSource, relativeDirectory))
@@ -632,6 +690,16 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   }
 
   const command = positionals[0];
+  if (values.app !== undefined && command !== "init") {
+    throw new Error("--app is only valid for init");
+  }
+  if (values.app !== undefined && !values.app.trim()) {
+    throw new Error("--app must contain an application name");
+  }
+  const hasFrontendOption = FRONTEND_OPTIONS.some((name) => values[name] !== undefined);
+  if (hasFrontendOption && command !== "init" && !(command === "add" && positionals[1] === "app")) {
+    throw new Error("frontend options are only valid for init and add app");
+  }
   const hasDatabaseOption = [values["database-url"], values["database-username"], values["database-password"]]
     .some((value) => value !== undefined);
   if (hasDatabaseOption && command !== "init") {
