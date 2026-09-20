@@ -6,14 +6,14 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //studio/lib/metadata/metadata-core: exported
-  - //studio/lib/studio/server: exported
-  - //studio/lib/compiler/lowcode
-  - //studio/lib/compiler/application
-  - //studio/lib/compiler/frontend
-  - //studio/lib/compiler/deployment
-  - //studio/lib/compiler/constant
-  - //studio/lib/compiler/validation
+  - //lib/metadata/metadata-core: exported
+  - //lib/studio/server: exported
+  - //lib/compiler/lowcode
+  - //lib/compiler/application
+  - //lib/compiler/frontend
+  - //lib/compiler/deployment
+  - //lib/compiler/constant
+  - //lib/compiler/validation
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin
   - $libs.commons.jexl

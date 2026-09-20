@@ -4,8 +4,8 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/object-storage/spi-object-storage: exported
+  - //lib/core/impl-application-ktor: exported
+  - //lib/object-storage/spi-object-storage: exported
   - $libs.koin.ktor
 
 settings:

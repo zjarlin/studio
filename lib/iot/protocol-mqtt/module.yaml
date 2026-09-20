@@ -4,7 +4,7 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //studio/lib/iot/device-api: exported
+  - //lib/iot/device-api: exported
   - $libs.kotlinx.coroutines.core
   - $libs.jackson.databind
   - org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5

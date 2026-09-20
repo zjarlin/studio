@@ -2,19 +2,19 @@ product: jvm/lib
 
 apply:
   - ../../../build-config/persistence.module-template.yaml
-  - //studio/build-config/code-studio.module-template.yaml
+  - //build-config/code-studio.module-template.yaml
   - ../../../build-config/dependency-injection.module-template.yaml
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //studio/lib/system/audit-model: exported
-  - //studio/lib/cache/platform-cache
-  - //studio/lib/lowcode/lowcode-runtime: exported
-  - //studio/lib/object-storage/spi-object-storage
-  - //studio/lib/web/web-runtime
+  - //lib/system/audit-model: exported
+  - //lib/cache/platform-cache
+  - //lib/lowcode/lowcode-runtime: exported
+  - //lib/object-storage/spi-object-storage
+  - //lib/web/web-runtime
 
 test-dependencies:
-  - //studio/lib/openapi/impl-openapi-ktor
+  - //lib/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

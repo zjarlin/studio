@@ -4,9 +4,9 @@ apply:
   - ../../../build-config/persistence.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/platform-core: exported
-  - //studio/lib/web/web-runtime: exported
-  - //studio/lib/database/persistence: exported
+  - //lib/core/platform-core: exported
+  - //lib/web/web-runtime: exported
+  - //lib/database/persistence: exported
   - $libs.jackson.module.kotlin
   - $libs.poi.ooxml
 

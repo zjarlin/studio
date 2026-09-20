@@ -5,17 +5,17 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/security/impl-security-ktor
+  - //lib/security/impl-security-ktor
   - $libs.bcrypt
-  - //studio/lib/core/platform-core
-  - //studio/lib/web/web-runtime
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/database/impl-database-ktor
-  - //studio/lib/database/persistence
-  - //studio/lib/web/impl-web-ktor
-  - //studio/lib/metadata/impl-metadata-service
-  - //studio/lib/lowcode/lowcode-runtime
-  - //studio/lib/studio/server
+  - //lib/core/platform-core
+  - //lib/web/web-runtime
+  - //lib/core/impl-application-ktor: exported
+  - //lib/database/impl-database-ktor
+  - //lib/database/persistence
+  - //lib/web/impl-web-ktor
+  - //lib/metadata/impl-metadata-service
+  - //lib/lowcode/lowcode-runtime
+  - //lib/studio/server
   - $libs.hikari
   - $libs.jimmer.sql
   - $libs.koin.ktor
@@ -23,7 +23,7 @@ dependencies:
   - $libs.ktor.server.config.yaml
 
 test-dependencies:
-  - //studio/lib/openapi/impl-openapi-ktor
+  - //lib/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

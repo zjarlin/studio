@@ -4,9 +4,9 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/cache/platform-cache: exported
-  - //studio/lib/core/platform-core: exported
-  - //studio/lib/plugin/plugin-core: exported
+  - //lib/cache/platform-cache: exported
+  - //lib/core/platform-core: exported
+  - //lib/plugin/plugin-core: exported
   - $libs.jimmer.core
   - $libs.ktor.server.core: exported
   - $libs.ktor.server.content.negotiation: exported

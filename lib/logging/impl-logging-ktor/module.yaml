@@ -5,8 +5,8 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/web/impl-web-ktor
+  - //lib/core/impl-application-ktor: exported
+  - //lib/web/impl-web-ktor
   - $libs.ktor.server.core
 
 test-dependencies:

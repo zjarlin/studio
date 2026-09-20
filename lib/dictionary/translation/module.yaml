@@ -6,7 +6,7 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/platform-core
+  - //lib/core/platform-core
   - $libs.jackson.databind: exported
   - $libs.koin.annotations: exported
   - $libs.ktor.server.core: exported

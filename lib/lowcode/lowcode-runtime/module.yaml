@@ -5,9 +5,9 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/compiler/lowcode-metadata: exported
-  - //studio/lib/crud/platform-crud: exported
-  - //studio/lib/dependency-injection/core
+  - //lib/compiler/lowcode-metadata: exported
+  - //lib/crud/platform-crud: exported
+  - //lib/dependency-injection/core
   - $libs.jackson.module.kotlin
   - $libs.commons.jexl
   - $libs.groovy

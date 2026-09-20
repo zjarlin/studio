@@ -4,10 +4,10 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/iot/device-api: exported
-  - //studio/lib/iot/protocol-opcua
-  - //studio/lib/iot/protocol-mqtt
-  - //studio/lib/iot/spi-iot-driver: exported
+  - //lib/iot/device-api: exported
+  - //lib/iot/protocol-opcua
+  - //lib/iot/protocol-mqtt
+  - //lib/iot/spi-iot-driver: exported
   - $libs.kotlinx.coroutines.core
   - org.apache.plc4x:plc4j-api:1.0.0
   - org.apache.plc4x:plc4j-spi-buffers-byte:1.0.0

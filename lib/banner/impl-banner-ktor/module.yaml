@@ -5,7 +5,7 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/impl-application-ktor: exported
+  - //lib/core/impl-application-ktor: exported
   - $libs.ktor.server.core
   - $libs.site.addzero.ktor.banner
 

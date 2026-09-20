@@ -1,0 +1,228 @@
+{
+  "passed": true,
+  "scope": "已安装的六种模拟协议及对应客户端，共九个协议/传输/驱动组合；先执行全矩阵，再修复原生 OPC UA 无符号写入并重跑 OPC UA 和 S7。",
+  "api": "http://127.0.0.1:48161/admin-api",
+  "startedAt": "2026-09-16T09:09:26.663855+00:00",
+  "finishedAt": "2026-09-16T09:15:25.754395+00:00",
+  "protocols": [
+    {
+      "protocol": "modbus-ascii",
+      "transport": "serial",
+      "driverId": "plc4x:modbus-ascii",
+      "deviceId": "2100150057629868032",
+      "nodeId": "2385b1cf-6bac-4989-8b0f-cf968f9b6d4f",
+      "simulatorId": "2100150055570464768",
+      "points": 4,
+      "historyRows": 28,
+      "checks": [
+        "初始值、类型、原始值与缩放后值自动入库",
+        "服务端改值后定时采集更新",
+        "设备客户端写入、幂等、服务端回读及再次入库",
+        "只读点拒写且保留原值",
+        "断线坏质量、非假零和同地址自动重连",
+        "PostgreSQL 历史值、坏质量记录与固定窗口分页"
+      ],
+      "passed": true,
+      "postgresql": {
+        "total": 28,
+        "good": 24,
+        "badNull": 4
+      }
+    },
+    {
+      "protocol": "modbus-ascii",
+      "transport": "tcp",
+      "driverId": "plc4x:modbus-ascii",
+      "deviceId": "2100150111417622528",
+      "nodeId": "d366a770-e3c3-4bb5-a129-8035ecff6091",
+      "simulatorId": "2100150110561984512",
+      "points": 4,
+      "historyRows": 20,
+      "checks": [
+        "初始值、类型、原始值与缩放后值自动入库",
+        "服务端改值后定时采集更新",
+        "设备客户端写入、幂等、服务端回读及再次入库",
+        "只读点拒写且保留原值",
+        "断线坏质量、非假零和同地址自动重连",
+        "PostgreSQL 历史值、坏质量记录与固定窗口分页"
+      ],
+      "passed": true,
+      "postgresql": {
+        "total": 20,
+        "good": 16,
+        "badNull": 4
+      }
+    },
+    {
+      "protocol": "modbus-rtu",
+      "transport": "serial",
+      "driverId": "plc4x:modbus-rtu",
+      "deviceId": "2100150134884753408",
+      "nodeId": "1f4638e5-4ee7-4984-937e-ddc253e0a2f7",
+      "simulatorId": "2100150133781651456",
+      "points": 4,
+      "historyRows": 28,
+      "checks": [
+        "初始值、类型、原始值与缩放后值自动入库",
+        "服务端改值后定时采集更新",
+        "设备客户端写入、幂等、服务端回读及再次入库",
+        "只读点拒写且保留原值",
+        "断线坏质量、非假零和同地址自动重连",
+        "PostgreSQL 历史值、坏质量记录与固定窗口分页"
+      ],
+      "passed": true,
+      "postgresql": {
+        "total": 28,
+        "good": 24,
+        "badNull": 4
+      }
+    },
+    {
+      "protocol": "modbus-rtu",
+      "transport": "tcp",
+      "driverId": "plc4x:modbus-rtu",
+      "deviceId": "2100150187728789504",
+      "nodeId": "d8e9d165-3e22-4839-b6d7-6709a87fcc0a",
+      "simulatorId": "2100150186868957184",
+      "points": 4,
+      "historyRows": 20,
+      "checks": [
+        "初始值、类型、原始值与缩放后值自动入库",
+        "服务端改值后定时采集更新",
+        "设备客户端写入、幂等、服务端回读及再次入库",
+        "只读点拒写且保留原值",
+        "断线坏质量、非假零和同地址自动重连",
+        "PostgreSQL 历史值、坏质量记录与固定窗口分页"
+      ],
+      "passed": true,
+      "postgresql": {
+        "total": 20,
+        "good": 16,
+        "badNull": 4
+      }
+    },
+    {
+      "protocol": "modbus-tcp",
+      "transport": "tcp",
+      "driverId": "plc4x:modbus-tcp",
+      "deviceId": "2100150210885541888",
+      "nodeId": "248d05ab-e224-49b4-8388-f753e72b3759",
+      "simulatorId": "2100150210029903872",
+      "points": 4,
+      "historyRows": 20,
+      "checks": [
+        "初始值、类型、原始值与缩放后值自动入库",
+        "服务端改值后定时采集更新",
+        "设备客户端写入、幂等、服务端回读及再次入库",
+        "只读点拒写且保留原值",
+        "断线坏质量、非假零和同地址自动重连",
+        "PostgreSQL 历史值、坏质量记录与固定窗口分页"
+      ],
+      "passed": true,
+      "postgresql": {
+        "total": 20,
+        "good": 16,
+        "badNull": 4
+      }
+    },
+    {
+      "protocol": "mqtt",
+      "transport": "tcp",
+      "driverId": "mqtt",
+      "deviceId": "2100150236512739328",
+      "nodeId": "75bd4de5-1234-4eee-bea7-840cc7cd7244",
+      "simulatorId": "2100150235267031040",
+      "points": 5,
+      "historyRows": 160,
+      "checks": [
+        "保留消息无源时间，等待真实上报后才产生有效数据",
+        "初始值、类型、原始值与缩放后值自动入库",
+        "服务端改值后定时采集更新",
+        "设备客户端写入、幂等、服务端回读及再次入库",
+        "只读点拒写且保留原值",
+        "Broker 保持在线时仍检测 STALE，收到新数据恢复",
+        "断线坏质量、非假零和同地址自动重连",
+        "20 条突发消息逐条持久化，未被定时采集覆盖",
+        "PostgreSQL 历史值、坏质量记录与固定窗口分页"
+      ],
+      "passed": true,
+      "postgresql": {
+        "total": 160,
+        "good": 140,
+        "badNull": 20
+      }
+    },
+    {
+      "protocol": "opcua",
+      "transport": "tcp",
+      "driverId": "opcua",
+      "deviceId": "2100151447126360064",
+      "nodeId": "9ad70a06-e01e-4544-92ff-980bd53e724d",
+      "simulatorId": "2100151429241847808",
+      "points": 4,
+      "historyRows": 20,
+      "checks": [
+        "初始值、类型、原始值与缩放后值自动入库",
+        "服务端改值后定时采集更新",
+        "设备客户端写入、幂等、服务端回读及再次入库",
+        "只读点拒写且保留原值",
+        "断线坏质量、非假零和同地址自动重连",
+        "PostgreSQL 历史值、坏质量记录与固定窗口分页"
+      ],
+      "passed": true,
+      "postgresql": {
+        "total": 20,
+        "good": 16,
+        "badNull": 4
+      }
+    },
+    {
+      "protocol": "opcua",
+      "transport": "tcp",
+      "driverId": "plc4x:opcua",
+      "deviceId": "2100151506769362944",
+      "nodeId": "8f29ca9b-654d-4457-bfcd-dd30419e38c4",
+      "simulatorId": "2100151489757265920",
+      "points": 4,
+      "historyRows": 20,
+      "checks": [
+        "初始值、类型、原始值与缩放后值自动入库",
+        "服务端改值后定时采集更新",
+        "设备客户端写入、幂等、服务端回读及再次入库",
+        "只读点拒写且保留原值",
+        "断线坏质量、非假零和同地址自动重连",
+        "PostgreSQL 历史值、坏质量记录与固定窗口分页"
+      ],
+      "passed": true,
+      "postgresql": {
+        "total": 20,
+        "good": 16,
+        "badNull": 4
+      }
+    },
+    {
+      "protocol": "s7",
+      "transport": "cotp",
+      "driverId": "plc4x:s7",
+      "deviceId": "2100151536569892864",
+      "nodeId": "000ff009-68fb-4cd0-bd94-c24107906590",
+      "simulatorId": "2100151535286435840",
+      "points": 7,
+      "historyRows": 35,
+      "checks": [
+        "初始值、类型、原始值与缩放后值自动入库",
+        "服务端改值后定时采集更新",
+        "设备客户端写入、幂等、服务端回读及再次入库",
+        "只读点拒写且保留原值",
+        "断线坏质量、非假零和同地址自动重连",
+        "PostgreSQL 历史值、坏质量记录与固定窗口分页"
+      ],
+      "passed": true,
+      "postgresql": {
+        "total": 35,
+        "good": 28,
+        "badNull": 7
+      }
+    }
+  ]
+}

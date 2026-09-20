@@ -2,18 +2,18 @@ product: jvm/lib
 
 apply:
   - ../../../build-config/persistence.module-template.yaml
-  - //studio/build-config/code-studio.module-template.yaml
+  - //build-config/code-studio.module-template.yaml
   - ../../../build-config/dependency-injection.module-template.yaml
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //studio/lib/text/text-core
-  - //studio/lib/system/audit-model: exported
-  - //studio/lib/dictionary/translation
-  - //studio/lib/lowcode/lowcode-runtime: exported
-  - //studio/lib/web/web-runtime
-  - //studio/lib/core/impl-application-ktor
-  - //studio/lib/web/impl-web-ktor
+  - //lib/text/text-core
+  - //lib/system/audit-model: exported
+  - //lib/dictionary/translation
+  - //lib/lowcode/lowcode-runtime: exported
+  - //lib/web/web-runtime
+  - //lib/core/impl-application-ktor
+  - //lib/web/impl-web-ktor
 
 test-dependencies:
   - $libs.ktor.server.test.host
@@ -32,4 +32,4 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - //studio/lib/dictionary/translation
+        - //lib/dictionary/translation

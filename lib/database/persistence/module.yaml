@@ -5,9 +5,9 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/dictionary/translation:
+  - //lib/dictionary/translation:
       scope: compile-only
-  - //studio/lib/core/platform-core: exported
+  - //lib/core/platform-core: exported
   - $libs.hikari: exported
   - $libs.flyway.core: exported
   - $libs.snowflake.id.core

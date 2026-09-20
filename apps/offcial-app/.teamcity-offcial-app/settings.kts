@@ -21,7 +21,7 @@ object ApplicationDevelopmentDeployment : BuildType({
     id("Application_offcial_app_Development_Deploy")
     name = "Deploy offcial-app"
     description = "测试、打包并部署 dev 环境，完成服务与统一入口回归。"
-    paused = false
+    paused = true
     maxRunningBuilds = 1
 
     params {

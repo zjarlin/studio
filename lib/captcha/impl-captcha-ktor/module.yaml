@@ -6,12 +6,12 @@ apply:
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //studio/lib/cache/impl-cache-ktor
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/security/impl-security-ktor
-  - //studio/lib/web/impl-web-ktor
-  - //studio/lib/core/platform-core
-  - //studio/lib/web/web-runtime: exported
+  - //lib/cache/impl-cache-ktor
+  - //lib/core/impl-application-ktor: exported
+  - //lib/security/impl-security-ktor
+  - //lib/web/impl-web-ktor
+  - //lib/core/platform-core
+  - //lib/web/web-runtime: exported
   - $libs.anji.captcha
   - $libs.koin.ktor
 

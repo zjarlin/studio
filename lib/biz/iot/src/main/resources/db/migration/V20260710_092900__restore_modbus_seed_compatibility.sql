@@ -1,0 +1,5 @@
+ALTER TABLE "iot_product"
+  ADD COLUMN IF NOT EXISTS "type" VARCHAR(255);
+
+ALTER TABLE "iot_device"
+  ALTER COLUMN "status" SET DEFAULT 0;

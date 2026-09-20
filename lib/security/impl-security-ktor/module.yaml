@@ -6,11 +6,11 @@ apply:
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //studio/lib/security/security-api: exported
-  - //studio/lib/cache/platform-cache
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/web/impl-web-ktor
-  - //studio/lib/web/web-runtime: exported
+  - //lib/security/security-api: exported
+  - //lib/cache/platform-cache
+  - //lib/core/impl-application-ktor: exported
+  - //lib/web/impl-web-ktor
+  - //lib/web/web-runtime: exported
   - $libs.bcrypt
   - $libs.ktor.server.websockets
   - $libs.koin.ktor

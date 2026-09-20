@@ -6,12 +6,12 @@ apply:
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/security/impl-security-ktor
-  - //studio/lib/database/impl-database-ktor
-  - //studio/lib/web/impl-web-ktor
-  - //studio/lib/lowcode/lowcode-runtime: exported
-  - //studio/lib/web/web-runtime: exported
+  - //lib/core/impl-application-ktor: exported
+  - //lib/security/impl-security-ktor
+  - //lib/database/impl-database-ktor
+  - //lib/web/impl-web-ktor
+  - //lib/lowcode/lowcode-runtime: exported
+  - //lib/web/web-runtime: exported
   - $libs.koin.ktor
 
 settings:

@@ -4,10 +4,10 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/iot/spi-iot-driver: exported
+  - //lib/iot/spi-iot-driver: exported
 
 test-dependencies:
-  - //studio/lib/web/web-runtime
+  - //lib/web/web-runtime
   - $libs.kotlinx.coroutines.core
   - $libs.ktor.server.test.host
 

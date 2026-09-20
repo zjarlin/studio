@@ -1,0 +1,2 @@
+ALTER TABLE "iot_device"
+  ALTER COLUMN "status" DROP DEFAULT;
