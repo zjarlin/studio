@@ -12,6 +12,7 @@
     "typecheck": "vue-tsc --noEmit",
     "ts:check": "pnpm run typecheck",
     "build": "pnpm run test:page-packages && node --max_old_space_size=4096 ./node_modules/vite/bin/vite.js build --mode production",
+    "build:official": "pnpm run test:page-packages && node --max_old_space_size=4096 ./node_modules/vite/bin/vite.js build --mode official",
     "build:local": "pnpm run build",
     "build:dev": "node --max_old_space_size=4096 ./node_modules/vite/bin/vite.js build --mode development",
     "build:test": "node --max_old_space_size=4096 ./node_modules/vite/bin/vite.js build --mode test",

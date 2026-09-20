@@ -28,4 +28,12 @@ corepack pnpm typecheck
 corepack pnpm build
 ```
 
+官网内容管理复用同一套登录、权限、菜单和布局壳，独立构建命令为：
+
+```bash
+corepack pnpm build:official
+```
+
+该命令先校验 Studio 页面包，再生成 `dist-official`。部署后管理端入口为 `/admin/`，路由使用 hash 模式，API 前缀为 `/admin-api`；官网根路径 `/` 仍由公开站点提供，不引入登录。
+
 低代码页面生成当前不是启动依赖；已有 `src/views/generated` 页面继续通过后端菜单的 `component` 路径加载。

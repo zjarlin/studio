@@ -10,6 +10,8 @@ app:
     username: "$DB_USERNAME"
     # 允许已有环境补执行低版本纠错迁移
     migrationOutOfOrder: true
+    # 模块拆分后可显式兼容历史中已应用但当前制品不再携带的迁移
+    migrationIgnoreMissing: "$DB_MIGRATION_IGNORE_MISSING:false"
   jwt:
     # JWT 签名密钥；生产环境必须由环境变量提供
     secret: "$JWT_SECRET"

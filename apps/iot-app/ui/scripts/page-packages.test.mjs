@@ -117,6 +117,51 @@ test('页面 component 路径全局唯一', async () => {
   }
 })
 
+test('官网管理页面由后台壳统一注册', async () => {
+  const packages = await discoverPagePackages()
+  const sitePackage = packages.find(
+    (pagePackage) =>
+      pagePackage.kind === 'full-stack' && pagePackage.name === 'full-stack-site-management'
+  )
+  assert.ok(sitePackage, '缺少官网内容管理页面包')
+
+  const viewsDirectory = path.join(sitePackage.uiDirectory, 'src/views')
+  const pagePaths = (await collectFiles(viewsDirectory, pageExtensions)).map((file) =>
+    pageKey(viewsDirectory, file)
+  )
+  assert.deepEqual(pagePaths, [
+    'site/about/index',
+    'site/home/index',
+    'site/leads/index',
+    'site/news/company/index',
+    'site/news/industry/index',
+    'site/product/index',
+    'site/solution/index'
+  ])
+
+  const packageSources = await collectFiles(
+    sitePackage.uiDirectory,
+    new Set(['.ts', '.tsx', '.vue'])
+  )
+  for (const file of packageSources) {
+    const source = await readFile(file, 'utf8')
+    assert.doesNotMatch(
+      source,
+      /createRouter\s*\(|from\s+['"]vue-router['"]/,
+      `${file} 自建了路由器`
+    )
+  }
+
+  const siteCrudSource = await readFile(
+    path.join(sitePackage.uiDirectory, 'src/api/siteCrud.ts'),
+    'utf8'
+  )
+  assert.match(siteCrudSource, /\/infra\/file\/upload-with-id/, '图片字段必须使用带 ID 的上传接口')
+
+  const shellRoutes = await readFile(path.join(uiRoot, 'src/router/modules/remaining.ts'), 'utf8')
+  assert.match(shellRoutes, /path:\s*['"]\/login['"]/, '后台壳必须继续提供统一登录页')
+})
+
 test('可复用页面保持 Vue 与宿主无关', async () => {
   const forbiddenBrand = /yudao|iocoder|@芋艿|newiot/i
   const reactRuntime =

@@ -10,6 +10,7 @@
 ## 配置
 
 - 通用环境默认值位于 `.env`，开发代理位于 `.env.development`。
+- 官网管理构建配置位于 `.env.official`，只能将管理壳部署到 `/admin/`；公开官网根路径 `/` 不得改为登录页。
 - 地址、账号、密码和部署前缀必须通过环境变量注入，不得写入页面源码。
 - 浏览器 API 基地址由 `VITE_BASE_URL` 与 `VITE_API_URL` 组合；本地默认是 `/iot-app/admin-api`。
 
@@ -22,6 +23,7 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm test:page-packages
 corepack pnpm typecheck
 corepack pnpm build
+corepack pnpm build:official
 corepack pnpm dev
 ```
 
