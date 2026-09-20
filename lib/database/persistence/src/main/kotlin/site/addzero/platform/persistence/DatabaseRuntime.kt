@@ -30,12 +30,15 @@ object DatabaseRuntime {
     }
 
     fun migrate(dataSource: HikariDataSource, config: DatabaseConfig) {
-        val flyway = Flyway.configure()
+        val configuration = Flyway.configure()
             .dataSource(dataSource)
             .locations(*config.migrationLocations.toTypedArray())
             .validateOnMigrate(config.migrationValidateOnMigrate)
             .outOfOrder(config.migrationOutOfOrder)
-            .load()
+        if (config.migrationIgnoreMissing) {
+            configuration.ignoreMigrationPatterns("*:missing")
+        }
+        val flyway = configuration.load()
         flyway.migrate()
     }
 
