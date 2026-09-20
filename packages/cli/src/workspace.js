@@ -17,6 +17,35 @@ const NEW_WORKSPACE_MODULES = ["./apps/*", "./lib/*", "./lib/*/*", ...STUDIO_MOD
 const CONTRIBUTOR_FILE = path.join("src", "main", "resources", "META-INF", "code-studio", "contributor.json");
 const CONTRIBUTOR_MIGRATIONS = path.join("src", "main", "lowcode-metadata", "db", "studio", "migration");
 const METADATA_SNAPSHOT = path.join("src", "main", "lowcode-metadata", "metadata.json");
+const APPLICATION_SOURCE_DEPENDENCIES = [
+  "//studio/lib/business-controller/impl-business-controller-ktor",
+  "//studio/lib/cache/impl-cache-ktor",
+  "//studio/lib/captcha/impl-captcha-ktor",
+  "//studio/lib/core/impl-application-ktor",
+  "//studio/lib/database/impl-database-ktor",
+  "//studio/lib/object-storage/impl-object-storage-postgresql",
+  "//studio/lib/openapi/impl-openapi-ktor",
+  "//studio/lib/security/impl-security-ktor",
+  "//studio/lib/studio/impl-studio-ktor",
+  "//studio/lib/system/file",
+  "//studio/lib/system/logger",
+  "//studio/lib/system/message",
+  "//studio/lib/system/tenant",
+  "//studio/lib/system/user",
+  "//studio/lib/web/impl-web-ktor",
+];
+const APPLICATION_SOURCE_CONTRIBUTORS = ["system-file", "system-logger", "system-message", "system-tenant", "system-user"];
+
+function applicationHostTemplate(fileName, values = {}) {
+  const source = readFileSync(new URL(`../templates/application-host/${fileName}`, import.meta.url), "utf8");
+  return source.replace(/\{\{([A-Z_]+)\}\}/g, (_marker, name) => {
+    if (values[name] === undefined) {
+      throw new Error(`application host template ${fileName} requires ${name}`);
+    }
+    return values[name];
+  });
+}
+
 function parseYamlDocument(source, fileName) {
   const document = parseDocument(source);
   if (document.errors.length > 0) {
@@ -192,13 +221,10 @@ export function renderModule(
     ? "//studio/build-config/code-studio.module-template.yaml"
     : "//studio/build-config/common-jvm.module-template.yaml";
   const base = `product: ${product}\n\napply:\n  - ${template}\n`;
-  const moduleDependencies = kind === "app"
-    ? [...dependencies, "//studio/lib/studio/impl-development-host"]
-    : dependencies;
-  if (moduleDependencies.length === 0) {
+  if (dependencies.length === 0 && kind !== "app") {
     return base;
   }
-  const dependencySource = [...new Set(moduleDependencies)]
+  const dependencySource = [...new Set(dependencies)]
     .sort((left, right) => {
       const leftBom = left.startsWith("bom: ");
       const rightBom = right.startsWith("bom: ");
@@ -206,15 +232,20 @@ export function renderModule(
     })
     .map((dependency) => `  - ${dependency}`)
     .join("\n");
-  const settings = kind === "app"
-    ? `\nsettings:\n  jvm:\n    mainClass: ${mainClass}\n`
-    : "";
   const pluginSettings = contributorClasspath.length === 0
     ? ""
     : `\nplugins:\n  source-generation:\n    contributorClasspath:\n${contributorClasspath
       .map((dependency) => `      - ${dependency}`)
       .join("\n")}\n`;
-  return `${base}\ndependencies:\n${dependencySource}\n${pluginSettings}${settings}`;
+  if (kind === "app") {
+    return applicationHostTemplate("module.yaml.tpl", {
+      METADATA_TEMPLATE: template,
+      DEPENDENCIES: dependencySource,
+      CONTRIBUTOR_CONFIGURATION: pluginSettings.trimEnd(),
+      MAIN_CLASS: mainClass,
+    });
+  }
+  return `${base}\ndependencies:\n${dependencySource}\n${pluginSettings}`;
 }
 
 export function renderContributor(id, requires = []) {
@@ -257,7 +288,7 @@ function kotlinPackageSegment(segment) {
 }
 
 export function renderApplication(packageName) {
-  return `package ${packageName}\n\nimport site.addzero.studio.development.runApplicationDevelopmentHost\n\nfun main() {\n    runApplicationDevelopmentHost()\n}\n`;
+  return applicationHostTemplate("Application.kt.tpl", { PACKAGE_NAME: packageName });
 }
 
 export function renderDevelopmentLogging() {
@@ -284,10 +315,16 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
   const id = options.id ?? contributorId(segments);
   const packageName = ["application", ...segments.map(kotlinPackageSegment)].join(".");
   const packageDirectory = path.join(directory, "src", "main", "kotlin", ...packageName.split("."));
+  const hostValues = { PACKAGE_NAME: packageName, APPLICATION_ID: id, MODULE_NAME: segments.at(-1) };
   const applicationFiles = kind === "app"
     ? [
       [path.join(packageDirectory, "Application.kt"), renderApplication(packageName)],
-      [path.join(packageDirectory, "README.md"), `# ${id} Application\n\nApplication development host entrypoint.\n`],
+      [path.join(packageDirectory, "README.md"), `# ${id} Application\n\n宿主入口复用 Koin 与 AppStarter；配置与运行说明见模块根目录 README.md。\n`],
+      [path.join(directory, "README.md"), applicationHostTemplate("README.md.tpl", hostValues)],
+      [path.join(directory, "src", "main", "resources", "application.yaml"), applicationHostTemplate("application.yaml.tpl", hostValues)],
+      [path.join(directory, "src", "main", "resources", "config", "common.yaml"), applicationHostTemplate("common.yaml.tpl", hostValues)],
+      [path.join(directory, "src", "main", "resources", "config", "dev", "application.yaml"), applicationHostTemplate("dev.yaml.tpl")],
+      [path.join(directory, "src", "main", "resources", "config", "prod", "application.yaml"), applicationHostTemplate("prod.yaml.tpl")],
       [path.join(directory, "src", "main", "resources", "logback.xml"), renderDevelopmentLogging()],
     ]
     : [];
@@ -339,8 +376,8 @@ export function moduleScaffolds(root, kind, segments, infrastructure = { mode: "
     return [application, applicationLibrary];
   }
   const application = scaffoldFiles(root, kind, segments, {
-    dependencies: [`//${applicationLibrary.relativeDirectory}`],
-    requires: [applicationLibrary.id],
+    dependencies: [`//${applicationLibrary.relativeDirectory}`, ...APPLICATION_SOURCE_DEPENDENCIES],
+    requires: [applicationLibrary.id, ...APPLICATION_SOURCE_CONTRIBUTORS],
   });
   return [application, applicationLibrary];
 }

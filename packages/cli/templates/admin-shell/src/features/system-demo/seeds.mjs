@@ -1,3 +1,5 @@
+import { createDefaultMenus, MENU_CATALOG_VERSION } from '../navigation/catalog.mjs'
+
 const created = '2026-01-15 09:30:00'
 
 export const DICTIONARIES = Object.freeze({
@@ -93,6 +95,7 @@ const dictionaryRows = Object.entries(DICTIONARIES).flatMap(([dictType, items], 
 
 export const createSeedState = () => ({
   version: 1,
+  menuCatalogVersion: MENU_CATALOG_VERSION,
   nextId: 100,
   users: [
     {
@@ -155,71 +158,8 @@ export const createSeedState = () => ({
     }
   ],
   userRoles: { 1: [1], 2: [2] },
-  roleMenus: { 1: [1, 2, 3, 4], 2: [1, 2, 4] },
-  menus: [
-    {
-      id: 1,
-      name: '系统管理',
-      permission: '',
-      type: 1,
-      sort: 1,
-      parentId: 0,
-      path: '/system',
-      icon: 'ep:setting',
-      component: '',
-      status: 1,
-      visible: true,
-      keepAlive: true,
-      alwaysShow: true,
-      createTime: created
-    },
-    {
-      id: 2,
-      name: '用户管理',
-      permission: 'system:user:query',
-      type: 2,
-      sort: 1,
-      parentId: 1,
-      path: 'user',
-      icon: 'ep:user',
-      component: 'system/user/index',
-      status: 1,
-      visible: true,
-      keepAlive: true,
-      createTime: created
-    },
-    {
-      id: 3,
-      name: '角色管理',
-      permission: 'system:role:query',
-      type: 2,
-      sort: 2,
-      parentId: 1,
-      path: 'role',
-      icon: 'ep:user-filled',
-      component: 'system/role/index',
-      status: 1,
-      visible: true,
-      keepAlive: true,
-      createTime: created
-    },
-    {
-      id: 4,
-      name: '基础设施',
-      permission: '',
-      type: 1,
-      sort: 2,
-      parentId: 0,
-      path: '/infra',
-      icon: 'ep:tools',
-      component: '',
-      status: 1,
-      visible: true,
-      keepAlive: true,
-      alwaysShow: true,
-      createTime: created
-    }
-  ],
+  roleMenus: { 1: createDefaultMenus().map((menu) => menu.id), 2: [1, 2, 4] },
+  menus: createDefaultMenus(),
   depts: [
     {
       id: 1,

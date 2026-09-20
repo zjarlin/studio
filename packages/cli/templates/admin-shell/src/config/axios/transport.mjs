@@ -5,11 +5,17 @@ export function createRequestClient({ mode, apiBase, session, demo, fetcher = gl
     throw new Error('dataMode 必须为 demo 或 api。')
   }
   const request = async (method, options, kind = 'json') => {
-    if (mode === 'demo') {
+    const { path, params } = parseRequest(options)
+    const accountPath = path.replace(/^\/+/, '')
+    // 业务演示模式也必须通过现有后端验证账号、权限和个人资料。
+    const requiresApi =
+      options.mode === 'api' ||
+      accountPath.startsWith('system/auth/') ||
+      accountPath.startsWith('system/user/profile/')
+    if (mode === 'demo' && !requiresApi) {
       const result = await demo.request(method, options)
       return kind === 'upload' ? { code: 0, data: result } : result
     }
-    const { path, params } = parseRequest(options)
     if (!apiBase) {
       throw new Error('API 模式需要配置 apiBase。')
     }
@@ -43,7 +49,9 @@ export function createRequestClient({ mode, apiBase, session, demo, fetcher = gl
     }
     const response = await fetcher(url, { method, headers, body, signal: options.signal })
     if (!response.ok) {
-      throw new Error(`API 请求失败（HTTP ${response.status}）。`)
+      throw Object.assign(new Error(`API 请求失败（HTTP ${response.status}）。`), {
+        status: response.status
+      })
     }
     if (response.status === 204) {
       return kind === 'upload' ? { code: 0, data: null } : null
@@ -57,7 +65,10 @@ export function createRequestClient({ mode, apiBase, session, demo, fetcher = gl
       throw new Error('API 响应缺少业务状态码 code。')
     }
     if (![0, '0'].includes(payload.code)) {
-      throw new Error(payload.msg || payload.message || `API 业务错误：${payload.code}`)
+      throw Object.assign(
+        new Error(payload.msg || payload.message || `API 业务错误：${payload.code}`),
+        { code: payload.code }
+      )
     }
     if (kind === 'download') {
       throw new Error('API 未返回可下载的文件。')

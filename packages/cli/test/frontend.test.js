@@ -18,7 +18,11 @@ function workspace(t) {
 
 function run(root, ...args) {
   const output = [];
-  return main(args, { cwd: root, env: {}, output: (line) => output.push(line) }).then(() => output.join("\n"));
+  // 页面生成测试跳过源码克隆，使用发布模式声明宿主依赖的外部贡献者。
+  const command = args[0] === "init" && !args.includes("--infra")
+    ? [...args, "--infra", "published"]
+    : args;
+  return main(command, { cwd: root, env: {}, output: (line) => output.push(line) }).then(() => output.join("\n"));
 }
 
 function readConfig(root, app = "example") {
@@ -36,8 +40,8 @@ test("init --app generates a configurable Yudao host and both example pages", as
   assert.equal(config.basePath, "/console/");
   assert.equal(config.apiBase, "https://example.invalid/admin-api");
   assert.equal(config.appId, "example");
-  assert.equal(config.dataMode, "demo");
-  for (const file of ["package.json", "src/pages/examples/crud.vue", "src/pages/examples/tree-table.vue", "public/logo.svg", "LICENSE"]) {
+  assert.equal(config.dataMode, "api");
+  for (const file of ["package.json", "src/pages/examples/crud.vue", "src/pages/examples/tree-table.vue", "public/logo.svg", "src/pages/login.vue", "src/pages/user/profile.vue", "src/features/navigation/catalog.mjs", "LICENSE"]) {
     assert.ok(existsSync(path.join(root, "apps/example/ui", file)), file);
   }
   assert.ok(existsSync(path.join(root, "lib/example-lib/module.yaml")));
@@ -169,8 +173,8 @@ test("system page packages and their APIs preserve canonical source bytes with d
   assert.ok(targets.includes("src/api/system/permission/index.ts"));
   assert.ok(targets.includes("src/api/system/dict/dict.data.ts"));
   assert.ok(targets.includes("src/api/system/loginLog/index.ts"));
-  assert.equal(targets.some((target) => /profile|socialUser/i.test(target)), false);
-  assert.equal(existsSync(path.join(directory, "src/page-packages/user/src/views/Profile")), false);
+  assert.ok(targets.includes("src/page-packages/user/src/views/Profile/PersonalCenter.vue"));
+  assert.equal(targets.some((target) => /socialUser/i.test(target)), false);
   assert.equal(existsSync(path.join(directory, "src/api/system/user/profile.ts")), false);
   const routeEntries = targets.filter((target) => target.endsWith("/index.vue"));
   const components = routeEntries.map((target) => target.split("/src/views/")[1].replace(/\.vue$/, ""));
@@ -193,6 +197,10 @@ test("missing canonical page sources fail init before any workspace files are wr
   mkdirSync(packageDirectory, { recursive: true });
   cpSync(path.join(sourcePackage, "src"), path.join(packageDirectory, "src"), { recursive: true });
   cpSync(path.join(sourcePackage, "package.json"), path.join(packageDirectory, "package.json"));
+  cpSync(path.join(sourcePackage, "templates/application-host"), path.join(packageDirectory, "templates/application-host"), { recursive: true });
+  const userSeed = "lib/system/user/src/main/resources/db/migration/V20260702_170700__system_user_initial_data.sql";
+  mkdirSync(path.dirname(path.join(checkout, userSeed)), { recursive: true });
+  cpSync(path.join(SOURCE_ROOT, userSeed), path.join(checkout, userSeed));
   symlinkSync(path.join(sourcePackage, "node_modules"), path.join(packageDirectory, "node_modules"), "dir");
   const { main: incompleteMain } = await import(pathToFileURL(path.join(packageDirectory, "src/cli.js")).href);
   await assert.rejects(
@@ -216,7 +224,7 @@ test("data mode defaults remain backward compatible and validate stored values",
   const config = JSON.parse(readFileSync(file, "utf8"));
   delete config.defaults.dataMode;
   writeFileSync(file, JSON.stringify(config));
-  assert.equal(resolveFrontendConfig(root).defaults.dataMode, "demo");
+  assert.equal(resolveFrontendConfig(root).defaults.dataMode, "api");
   config.defaults.dataMode = "api";
   writeFileSync(file, JSON.stringify(config));
   await run(root, "add", "app", "example");

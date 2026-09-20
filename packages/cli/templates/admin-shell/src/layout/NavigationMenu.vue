@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NavigationItem } from '@/router'
+import type { NavigationItem } from '@/features/navigation/catalog.mjs'
 import { iconFor } from './menuIcons'
 
 defineProps<{ items: NavigationItem[] }>()

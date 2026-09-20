@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -79,6 +79,7 @@ const EXPECTED_CONTRIBUTOR_IDS = [
   "system-tenant",
   "system-user",
 ];
+const EXPECTED_SOURCE_RUNTIME_CONTRIBUTOR_IDS = ["system-file", "system-logger", "system-message", "system-tenant", "system-user"];
 
 test("Kotlin wrapper retries downloads with legacy curl", () => {
   const wrapper = readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8");
@@ -109,6 +110,9 @@ function createStudioRepository() {
     recursive: true,
     filter: (source) => path.basename(source) !== "node_modules",
   });
+  const userSeed = "lib/system/user/src/main/resources/db/migration/V20260702_170700__system_user_initial_data.sql";
+  mkdirSync(path.dirname(path.join(repository, userSeed)), { recursive: true });
+  cpSync(path.join(REPOSITORY_ROOT, userSeed), path.join(repository, userSeed));
   writeFileSync(path.join(repository, "libs.versions.toml"), readFileSync(path.join(REPOSITORY_ROOT, "libs.versions.toml")));
   const wrapper = path.join(repository, "kotlin");
   writeFileSync(wrapper, readFileSync(path.join(REPOSITORY_ROOT, "kotlin")));
@@ -117,6 +121,26 @@ function createStudioRepository() {
   git(repository, "commit", "-m", "fixture");
   git(repository, "tag", "v0.1.3");
   return repository;
+}
+
+function writeSourceRuntimeContributors(workspace) {
+  const locations = {};
+  for (const { contributor } of PLATFORM_ARTIFACTS.libraries.filter((library) => library.contributor)) {
+    const relativeDirectory = `studio/lib/system/${contributor.id.slice("system-".length)}`;
+    const directory = path.join(workspace, relativeDirectory);
+    const manifest = path.join(directory, "src/main/resources/META-INF/code-studio/contributor.json");
+    const migrations = path.join(directory, "src/main/lowcode-metadata/db/studio/migration");
+    mkdirSync(path.dirname(manifest), { recursive: true });
+    mkdirSync(migrations, { recursive: true });
+    writeFileSync(manifest, JSON.stringify({
+      formatVersion: 1,
+      ...contributor,
+      migrationLocation: `classpath:db/studio/metadata/${contributor.id}`,
+    }));
+    writeFileSync(path.join(directory, "module.yaml"), "product: jvm/lib\n");
+    locations[contributor.id] = relativeDirectory;
+  }
+  return locations;
 }
 
 function run(cwd, ...args) {
@@ -228,6 +252,7 @@ test("installed CLI uses hoisted runtime dependencies without bootstrapping", ()
   });
 
   const runtimePackages = {
+    bcryptjs: "export async function hash() { throw new Error('unused test stub'); }\n",
     "smol-toml": "export function parse() { return {}; }\n",
     yaml: "export function isSeq() { return false; }\nexport function parseDocument() {}\n",
   };
@@ -252,6 +277,62 @@ test("installed CLI uses hoisted runtime dependencies without bootstrapping", ()
   assertSuccess(result);
   assert.match(result.stdout, /Usage: code-studio/);
   assert.equal(existsSync(path.join(installedPackage, "node_modules")), false);
+});
+
+test("installed CLI bootstraps when an old dependency directory is missing bcryptjs", { skip: process.platform === "win32" }, (t) => {
+  const installation = temporaryDirectory("old-runtime");
+  t.after(() => rmSync(installation, { recursive: true, force: true }));
+  const installedPackage = path.join(installation, "node_modules", "code-studio");
+  cpSync(PACKAGE_ROOT, installedPackage, {
+    recursive: true,
+    filter: (source) => !["node_modules", "package-lock.json"].includes(path.basename(source)),
+  });
+  const runtimePackages = {
+    "smol-toml": "export function parse() { return {}; }\n",
+    yaml: "export function isSeq() { return false; }\nexport function parseDocument() {}\n",
+  };
+  for (const [name, source] of Object.entries(runtimePackages)) {
+    const directory = path.join(installedPackage, "node_modules", name);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(path.join(directory, "package.json"), JSON.stringify({
+      name, version: "0.0.0", type: "module", exports: "./index.js",
+    }));
+    writeFileSync(path.join(directory, "index.js"), source);
+  }
+
+  const executableDirectory = path.join(installation, "bin");
+  mkdirSync(executableDirectory);
+  const npm = path.join(executableDirectory, "npm");
+  writeFileSync(npm, `#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+fs.writeFileSync("npm-invocation.json", JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }));
+const directory = path.join("node_modules", "bcryptjs");
+fs.mkdirSync(directory, { recursive: true });
+fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({
+  name: "bcryptjs", version: "0.0.0", type: "module", exports: "./index.js",
+}));
+fs.writeFileSync(path.join(directory, "index.js"), "export async function hash() { throw new Error('unused test stub'); }\\n");
+`);
+  chmodSync(npm, 0o755);
+
+  const result = spawnSync(
+    process.execPath,
+    [path.join(installedPackage, "bin", "code-studio.js"), "--help"],
+    {
+      cwd: installation,
+      env: { ...GIT_ENV, PATH: `${executableDirectory}${path.delimiter}${GIT_ENV.PATH ?? ""}` },
+      encoding: "utf8",
+    },
+  );
+
+  assertSuccess(result);
+  assert.match(result.stdout, /Usage: code-studio/);
+  const invocation = JSON.parse(readFileSync(path.join(installedPackage, "npm-invocation.json"), "utf8"));
+  assert.deepEqual(invocation, {
+    cwd: realpathSync(installedPackage),
+    args: ["ci", "--omit=dev", "--ignore-scripts"],
+  });
 });
 
 test("init preserves existing YAML and is idempotent", () => {
@@ -456,6 +537,7 @@ test("add app dry-run includes both modules without writing files", () => {
 test("add app creates a companion library and autonomous contributors", () => {
   const workspace = temporaryDirectory("add");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
+  const runtimeContributors = writeSourceRuntimeContributors(workspace);
   assertSuccess(run(workspace, "add", "app", "orders"));
   assertSuccess(run(workspace, "add", "library", "identity/users"));
 
@@ -468,12 +550,15 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.match(appModule, /\/\/studio\/build-config\/code-studio\.module-template\.yaml/);
   assert.doesNotMatch(appModule, /\/\/lib\/infra\//);
   assert.match(appModule, /\/\/lib\/orders-lib/);
-  assert.match(appModule, /\/\/studio\/lib\/studio\/impl-development-host/);
+  assert.match(appModule, /\/\/studio\/lib\/studio\/impl-studio-ktor/);
+  assert.match(appModule, /\/\/studio\/lib\/system\/user/);
+  assert.match(appModule, /\/\/studio\/lib\/database\/impl-database-ktor/);
   assert.match(appModule, /mainClass: application\.orders\.ApplicationKt/);
-  assert.equal(
-    readFileSync(path.join(workspace, "apps", "orders", "src", "main", "kotlin", "application", "orders", "Application.kt"), "utf8"),
-    "package application.orders\n\nimport site.addzero.studio.development.runApplicationDevelopmentHost\n\nfun main() {\n    runApplicationDevelopmentHost()\n}\n",
-  );
+  const applicationSource = readFileSync(path.join(workspace, "apps", "orders", "src", "main", "kotlin", "application", "orders", "Application.kt"), "utf8");
+  assert.match(applicationSource, /^package application\.orders\n/);
+  assert.match(applicationSource, /EngineMain\.main\(configArguments \+ args\)/);
+  assert.match(applicationSource, /installStarters\(getKoin\(\)\.getAll<AppStarter>\(\)\)/);
+  assert.doesNotMatch(applicationSource, /runApplicationDevelopmentHost/);
   assert.match(
     readFileSync(path.join(workspace, "apps", "orders", "src", "main", "resources", "logback.xml"), "utf8"),
     /<logger name="org\.flywaydb" level="ERROR"\/>/,
@@ -481,9 +566,9 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.equal(existsSync(path.join(workspace, ".run", "Code Studio - Create Application.run.xml")), false);
 
   const applicationContributor = JSON.parse(readFileSync(path.join(workspace, "apps", "orders", "src", "main", "resources", "META-INF", "code-studio", "contributor.json"), "utf8"));
-  assert.deepEqual(applicationContributor.requires, ["orders-lib"]);
+  assert.deepEqual(applicationContributor.requires, ["orders-lib", ...EXPECTED_SOURCE_RUNTIME_CONTRIBUTOR_IDS]);
   const applicationSnapshot = JSON.parse(readFileSync(path.join(workspace, "apps", "orders", "src", "main", "lowcode-metadata", "metadata.json"), "utf8"));
-  assert.deepEqual(applicationSnapshot.contributorIds, ["orders", "orders-lib"]);
+  assert.deepEqual(applicationSnapshot.contributorIds, ["orders", "orders-lib", ...EXPECTED_SOURCE_RUNTIME_CONTRIBUTOR_IDS]);
 
   assert.equal(existsSync(path.join(workspace, "lib", "infra")), false);
 
@@ -533,6 +618,7 @@ test("add app creates a companion library and autonomous contributors", () => {
     {
       formatVersion: 1,
       contributors: {
+        ...runtimeContributors,
         "identity.users": "lib/identity/users",
         orders: "apps/orders",
         "orders-lib": "lib/orders-lib",
@@ -571,11 +657,12 @@ test("add validates contributor and Kotlin Toolchain module identity before writ
 test("additional applications use repository infrastructure without copying it", () => {
   const workspace = temporaryDirectory("shared-infrastructure");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
+  writeSourceRuntimeContributors(workspace);
   assertSuccess(run(workspace, "add", "app", "orders"));
   assertSuccess(run(workspace, "add", "app", "billing"));
 
   const billingModule = readFileSync(path.join(workspace, "apps", "billing", "module.yaml"), "utf8");
-  assert.match(billingModule, /\/\/studio\/lib\/studio\/impl-development-host/);
+  assert.match(billingModule, /\/\/studio\/lib\/studio\/impl-studio-ktor/);
   assert.match(billingModule, /\/\/lib\/billing-lib/);
   const contributors = JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8"));
   assert.equal(existsSync(path.join(workspace, "lib", "infra")), false);

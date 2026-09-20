@@ -1,3 +1,4 @@
+import { resolveIcon } from '@/components/Icon/icons'
 import {
   Document,
   Folder,
@@ -24,4 +25,4 @@ const icons = {
   infra: Tools,
   examples: Grid
 }
-export const iconFor = (name: string) => icons[name as keyof typeof icons] || Document
+export const iconFor = (name: string) => icons[name as keyof typeof icons] || resolveIcon(name)

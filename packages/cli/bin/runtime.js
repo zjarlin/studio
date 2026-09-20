@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const packageRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 function hasRuntimeDependencies() {
-  for (const name of ["yaml", "smol-toml"]) {
+  for (const name of ["yaml", "smol-toml", "bcryptjs"]) {
     try {
       import.meta.resolve(name);
     } catch {

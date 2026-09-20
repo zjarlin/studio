@@ -5,15 +5,15 @@ import { appConfig } from '@/config'
 import { createDemoTransport } from '@/features/system-demo/model.mjs'
 import { createRequestClient, type RequestOptions } from './transport.mjs'
 
-export const SESSION_STORAGE_KEY = `${appConfig.appId}:session`
+import { getSessionState, invalidateSession, sessionRevision } from '@/utils/auth'
+import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
+
+export { SESSION_STORAGE_KEY } from '@/utils/auth'
 
 const client = createRequestClient({
   mode: appConfig.dataMode,
   apiBase: appConfig.apiBase,
-  session: () => {
-    const saved = localStorage.getItem(SESSION_STORAGE_KEY)
-    return saved ? JSON.parse(saved) : {}
-  },
+  session: getSessionState,
   demo: createDemoTransport({
     storage: localStorage,
     storageKey: `${appConfig.appId}:system-demo:v1`
@@ -21,9 +21,20 @@ const client = createRequestClient({
 })
 
 const invoke = async <T>(method: keyof typeof client, options: RequestOptions): Promise<T> => {
+  const requestSession = sessionRevision.value
   try {
-    return (await client[method](options)) as T
+    const result = (await client[method](options)) as T
+    if (['post', 'put', 'delete'].includes(method) && options.url.startsWith('/system/menu/')) {
+      window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))
+    }
+    return result
   } catch (error) {
+    const failure = error as { status?: number; code?: number | string }
+    if (
+      requestSession === sessionRevision.value &&
+      (failure.status === 401 || Number(failure.code) === 401)
+    )
+      invalidateSession()
     ElMessage.error(error instanceof Error ? error.message : '请求失败，请重试。')
     throw error
   }

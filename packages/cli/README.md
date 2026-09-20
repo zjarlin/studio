@@ -112,4 +112,20 @@ npm run check
 
 因此，创建成功、CLI 参数转发测试通过或前端构建成功，均不等于完整业务模块的端到端验收。完整验收必须从独立工作区和数据库开始，实际完成元数据定义、迁移、源码与客户端生成、宿主接入、后端启动，再在页面执行 CRUD 并核对数据库数据。
 
-Yudao 前端还会初始化“系统管理”和“基础设施”菜单及公共页面：用户、角色、菜单、部门、岗位、字典、登录/操作日志、参数配置、文件/文件配置、API 访问/错误日志。页面原文件来自 `lib/system/*/ui`，生成到 `apps/<app>/ui/src/page-packages/`，来源清单随工程保存。默认 `app.config.json` 中 `dataMode: "demo"`，可无后端运行；改为 `api` 后请求配置的 `apiBase`，需要宿主提供真实登录与后端服务。前端可操作不代表 Kotlin 模块已完成全栈初始化。
+Yudao 前端还会初始化“系统管理”和“基础设施”菜单及公共页面：用户、角色、菜单、部门、岗位、字典、登录/操作日志、参数配置、文件/文件配置、API 访问/错误日志。页面原文件来自 `lib/system/*/ui`，生成到 `apps/<app>/ui/src/page-packages/`，来源清单随工程保存。默认 `app.config.json` 中 `dataMode: "api"`，请求配置的 `apiBase`，使用真实登录与后端服务。
+
+
+### 初始管理员登录
+
+```bash
+code-studio init ./example --app example --admin-username owner --admin-password 'Example@2026'
+code-studio add app console --admin-username owner --admin-password-env INITIAL_ADMIN_PASSWORD
+```
+
+`--admin-password-env` 从指定环境变量读取密码，不能和 `--admin-password` 同时使用。用户名默认 `admin`；未传密码时随机生成，仅在创建成功时输出一次。显式传入的密码不会回显。密码需至少 6 个字符，UTF-8 长度不超过 72 字节。
+
+参数生成应用 `src/main/resources/db/migration/V20260702_170699__initialize_administrator.sql`，通过标准 Flyway 写入系统用户库并关联超级管理员角色。脚本只包含 BCrypt cost=12 摘要，不包含明文密码；摘要不会进入前端 `app.config.json` 或静态构建资源。初始迁移在历史用户种子之前运行，只在空用户表插入，已有用户与权限不会被此脚本重置。此历史版本用于新应用空库初始化；不要把它复制到已运行的数据库绕过迁移版本校验。
+
+前端默认 `dataMode: "api"`，沿用 Yudao 的 `/system/auth/login`、权限、个人资料与退出接口。管理员参数同样适用于 `--frontend none`；账号属于后端用户库。初始化工作区不会修改已有应用迁移，重复创建应用拒绝覆盖；`--dry-run` 不写脚本，也不输出密码。
+
+后端启动需要数据库及 JWT 环境配置，按生成的应用 README 操作。仅启动前端无法完成数据库登录，不提供免密或另建的预览认证服务。

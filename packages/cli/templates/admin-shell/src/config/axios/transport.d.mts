@@ -1,6 +1,7 @@
 import type { DemoTransport } from '../../features/system-demo/model.mjs'
 export interface RequestOptions {
   url: string
+  mode?: 'api'
   params?: object
   data?: unknown
   headers?: HeadersInit

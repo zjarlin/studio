@@ -241,6 +241,10 @@ p {
   background: var(--top-header-hover-color);
 }
 .header-user {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -250,7 +254,7 @@ p {
   font-size: 14px;
   max-width: 180px;
 }
-.header-user > span:last-child {
+.header-user-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -770,7 +774,7 @@ p {
   .is-collapsed .app-main {
     margin-left: 0;
   }
-  .header-user > span:last-child {
+  .header-user-name {
     display: none;
   }
   .app-breadcrumb {
@@ -835,4 +839,15 @@ p {
 .breadcrumb-icon {
   margin-right: 5px;
   vertical-align: middle;
+}
+
+.header-user:hover {
+  background: var(--el-fill-color-light);
+}
+.header-user:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+.header-user-arrow {
+  font-size: 12px;
 }

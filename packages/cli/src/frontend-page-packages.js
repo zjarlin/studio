@@ -10,6 +10,9 @@ const PAGE_PACKAGES = [
   { feature: "logger", views: ["infra/apiAccessLog", "infra/apiErrorLog", "system/loginlog", "system/operatelog"] },
   { feature: "user", views: ["system/dept", "system/menu", "system/role", "system/user"] },
 ];
+const PAGE_COMPONENTS = [
+  { feature: "user", file: "src/views/Profile/PersonalCenter.vue" },
+];
 const API_FILES = [
   "infra/apiAccessLog/index.ts",
   "infra/apiErrorLog/index.ts",
@@ -38,6 +41,7 @@ function validateSources() {
     views.map((view) => `${packageSource(feature)}/src/views/${view}/index.vue`));
   const requiredFiles = [
     ...pageEntries,
+    ...PAGE_COMPONENTS.map(({ feature, file }) => `${packageSource(feature)}/${file}`),
     "lib/system/foundation/ui/src/views/system/dict/data/index.vue",
     ...API_FILES.map((file) => `${API_SOURCE}/${file}`),
   ];
@@ -75,7 +79,11 @@ function copyEntries() {
       })));
   });
   const apis = API_FILES.map((file) => ({ source: `${API_SOURCE}/${file}`, target: `src/api/${file}` }));
-  return [...pages, ...apis].sort((left, right) => left.target.localeCompare(right.target));
+  const components = PAGE_COMPONENTS.map(({ feature, file }) => ({
+    source: `${packageSource(feature)}/${file}`,
+    target: `src/page-packages/${feature}/${file}`,
+  }));
+  return [...pages, ...components, ...apis].sort((left, right) => left.target.localeCompare(right.target));
 }
 
 // 页面仅从功能包复制；宿主模板不再维护第二份系统页面源码。

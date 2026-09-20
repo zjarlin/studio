@@ -92,3 +92,74 @@ test('演示模式没有网络请求，上传返回同样的信封；无效模�
   })
   assert.throws(() => createRequestClient({ mode: 'unknown' }), /dataMode/)
 })
+
+test('认证失效保留 HTTP 与业务状态，调用方能够清除失效会话', async () => {
+  const http = apiClient(async () => new Response(null, { status: 401 }))
+  await assert.rejects(http.get({ url: '/system/user/profile/get' }), { status: 401 })
+  const business = apiClient(async () => Response.json({ code: '401', msg: '登录已过期' }))
+  await assert.rejects(business.get({ url: '/system/user/profile/get' }), { code: '401' })
+})
+
+test('业务演示模式的登录、权限和个人资料始终请求原后端', async () => {
+  const calls = []
+  const client = createRequestClient({
+    mode: 'demo',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'backend-token' }),
+    demo: {
+      request: () => {
+        throw new Error('认证接口不得使用本地数据')
+      }
+    },
+    fetcher: async (url, options) => {
+      calls.push({ url, method: options.method })
+      assert.equal(options.headers.get('Authorization'), 'Bearer backend-token')
+      return Response.json({ code: 0, data: true })
+    }
+  })
+  for (const [method, url] of [
+    ['post', '/system/auth/login'],
+    ['post', '/system/auth/logout'],
+    ['get', '/system/auth/get-permission-info'],
+    ['get', '/system/user/profile/get'],
+    ['put', '/system/user/profile/update'],
+    ['put', '/system/user/profile/update-password']
+  ]) {
+    assert.equal(await client[method]({ url }), true)
+    assert.deepEqual(calls.at(-1), { url: `/admin-api${url}`, method: method.toUpperCase() })
+  }
+})
+
+test('业务演示模式显式上传头像到后端，后端失败不回退本地', async () => {
+  let demoCalls = 0
+  const form = new FormData()
+  form.append('file', new Blob(['avatar']), 'avatar.png')
+  const options = { url: '/infra/file/upload', mode: 'api', data: form }
+  const clientOptions = {
+    mode: 'demo',
+    apiBase: '/admin-api',
+    session: () => ({}),
+    demo: {
+      request: async () => {
+        demoCalls += 1
+        return 'local-file'
+      }
+    }
+  }
+  const client = createRequestClient({
+    ...clientOptions,
+    fetcher: async (url, request) => {
+      assert.equal(url, '/admin-api/infra/file/upload')
+      assert.equal(request.body, form)
+      return Response.json({ code: 0, data: '/files/avatar.png' })
+    }
+  })
+  assert.deepEqual(await client.upload(options), { code: 0, data: '/files/avatar.png' })
+  const failedClient = createRequestClient({
+    ...clientOptions,
+    fetcher: async () => new Response(null, { status: 503 })
+  })
+  await assert.rejects(failedClient.upload(options), { status: 503 })
+  await assert.rejects(failedClient.post({ url: '/system/auth/login' }), { status: 503 })
+  assert.equal(demoCalls, 0)
+})

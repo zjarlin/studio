@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { chmod, mkdir, readFile, rm } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -40,6 +40,7 @@ import {
   writeIfChanged,
 } from "./workspace.js";
 import { runCommand } from "./command.js";
+import { ADMINISTRATOR_OPTIONS, administratorInput, administratorFiles } from "./administrator.js";
 import {
   FRONTEND_FILE,
   FRONTEND_OPTIONS,
@@ -79,6 +80,7 @@ function parseOptions(args) {
       "studio-repo": { type: "string" },
       infra: { type: "string" },
       app: { type: "string" },
+      ...Object.fromEntries(ADMINISTRATOR_OPTIONS.map((name) => [name, { type: "string" }])),
       ...Object.fromEntries(FRONTEND_OPTIONS.map((name) => [name, { type: "string" }])),
       "platform-version": { type: "string" },
       "database-url": { type: "string" },
@@ -93,7 +95,7 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
 }
 
 function gitRepositoryRoot(directory) {
@@ -405,6 +407,10 @@ async function addModule(positionals, values, context, initialized = {}) {
   }
   const contributors = readContributors(root, externalContributors);
   const newScaffolds = validateNewScaffolds(root, scaffolds, contributors);
+  const adminInput = kind === "app" ? administratorInput(values, context.env) : undefined;
+  const administrator = kind === "app"
+    ? await administratorFiles(scaffolds[0].directory, adminInput, values["dry-run"])
+    : undefined;
   const projectFile = path.join(root, "project.yaml");
   const projectSource = initialized.projectSource ?? await readFile(projectFile, "utf8");
   const missingModules = scaffolds
@@ -426,6 +432,14 @@ async function addModule(positionals, values, context, initialized = {}) {
   for (const scaffold of newScaffolds) {
     for (const [file, content] of scaffold.files) {
       await writeIfChanged(file, content, values["dry-run"], context.output);
+    }
+  }
+  if (administrator) {
+    // 管理员初始化脚本只写入摘要，重复创建应用不会覆盖已生成的迁移。
+    context.output(`${values["dry-run"] ? "would write" : "write"} ${administrator.migrationFile}`);
+    if (!values["dry-run"]) {
+      await mkdir(path.dirname(administrator.migrationFile), { recursive: true });
+      await writeFile(administrator.migrationFile, administrator.content, { mode: 0o600, flag: "wx" });
     }
   }
   await writeIfChanged(projectFile, projectOutput, values["dry-run"], context.output);
@@ -455,6 +469,12 @@ async function addModule(positionals, values, context, initialized = {}) {
     await rm(path.join(root, CREATE_APPLICATION_RUN_FILE), { force: true });
   }
   context.output(`${kind} ${name} added`);
+  if (administrator && !values["dry-run"]) {
+    context.output(`Administrator username: ${adminInput.username}`);
+    if (administrator.generatedPassword) {
+      context.output(`Generated administrator password (shown once): ${administrator.generatedPassword}`);
+    }
+  }
 }
 
 function studioCommand(root, args, context, extraEnv = {}) {
@@ -701,6 +721,13 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   const hasFrontendOption = FRONTEND_OPTIONS.some((name) => values[name] !== undefined);
   if (hasFrontendOption && command !== "init" && !(command === "add" && positionals[1] === "app")) {
     throw new Error("frontend options are only valid for init and add app");
+  }
+  const hasAdministratorOption = ADMINISTRATOR_OPTIONS.some((name) => values[name] !== undefined);
+  if (hasAdministratorOption && !((command === "init" && values.app) || (command === "add" && positionals[1] === "app"))) {
+    throw new Error("administrator options are only valid for init --app and add app");
+  }
+  if (command === "init" || (command === "add" && positionals[1] === "app")) {
+    administratorInput(values, context.env);
   }
   const hasDatabaseOption = [values["database-url"], values["database-username"], values["database-password"]]
     .some((value) => value !== undefined);

@@ -11,7 +11,7 @@ const DEFAULTS = {
   locale: "zh-CN",
   basePath: "/",
   apiBase: "/admin-api",
-  dataMode: "demo",
+  dataMode: "api",
   showTagsView: true,
   showFooter: false,
   footer: "管理后台",

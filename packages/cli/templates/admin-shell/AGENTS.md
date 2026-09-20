@@ -26,6 +26,7 @@ resetSettings()
 - UI 偏好通过 Vue 响应式对象自动持久化，恢复默认只覆盖本应用的偏好。存储失败明确记录到控制台并保留当前内存状态。
 - 主题变量作用于 document 根节点，让 body 中的弹窗、抽屉、下拉框、加载遮罩与空态继承深色模式。禁止向具体业务页面散落全局白底补丁。
 - 本地示例数据不代表服务端认证或持久化。真实业务的鉴权、API 错误与数据生命周期由宿主负责。
+- Vite 开发与预览将相对 `apiBase` 原样代理到应用宿主默认 `http://127.0.0.1:48080`，可用 `API_PROXY_TARGET` 调整；后端 `API_PREFIX` 与前端 `apiBase` 必须一致。生产静态部署由宿主配置反向代理。
 - 新功能优先从元数据与已有生成链路产出；不得手工修改可重复生成的业务页面来掩盖生成器缺陷。
 
 ## 验证与验收
@@ -51,3 +52,14 @@ npm run dev
 - 复制的 API 以 `src/config/axios` 为请求边界。`app.config.json` 的 `dataMode` 明确区分 demo/api，API 模式严禁失败后静默回退演示数据。
 - 页面使用的宿主契约归 `src/compat`、`src/components`、`src/hooks`、`src/utils` 和 `src/types`。复用页面沿用上游 TypeScript 的两项兼容配置；宿主严格检查与页面检查都由 typecheck 脚本执行。
 - 模板的经典布局尺寸、菜单和页签样式参考原宿主，业务名称、登录状态、远端地址不得随壳复制。应用名称和图片仍走 app.config.json 与可预览的本机图片选择。
+
+## 菜单与账号
+
+- `src/features/navigation/catalog.mjs` 是默认菜单和路由显示信息的共同来源。侧栏读取菜单记录，demo 模式变更后通知刷新；API 模式读取当前用户的权限菜单。组件仍由页面文件树解析，不根据菜单字符串动态导入任意文件。
+- 老版演示菜单升级由 `migrateMenuCatalog` 一次性补充，保留原有编辑；不要清空本地存储或每次启动重新种植已删除记录。
+- 登录与会话归宿主 `src/features/account`，个人中心表单源于 `lib/system/user/ui/src/views/Profile/PersonalCenter.vue`，通过清单按字节复制。`utils/auth.ts` 是会话存储的唯一入口。
+- 退出清除身份及页签，不清空偏好和业务数据。登录统一使用原 Yudao 后端接口与数据库账号；API 失败不得模拟成功。路由守卫只负责前端体验，不替代服务端授权。
+
+- 管理员参数由 CLI 生成应用 `src/main/resources/db/migration` 下的 Flyway 初始化脚本，密码使用 BCrypt 摘要；前端不得存放密码或摘要。新库管理员写入 `system_users` 并关联超级管理员角色，已有账号不得被覆盖。
+- 登录和个人资料始终走已有后端 API，即使业务页面显式选择演示数据也不能模拟认证。空会话或旧版免密标记不得进入后台。
+- `src/config/axios/transport.mjs` 统一保证 `/system/auth/*`、`/system/user/profile/*` 和显式 `mode: 'api'` 请求直达后端；头像上传必须显式使用该模式，禁止在演示模式把个人头像写入本地文件集合。

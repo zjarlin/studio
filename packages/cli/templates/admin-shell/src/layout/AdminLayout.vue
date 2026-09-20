@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Expand, Fold, FullScreen, Moon, Setting, Sunny, UserFilled } from '@element-plus/icons-vue'
+import { Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
 import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
-import { navigation } from '@/router'
+import { availablePagePaths } from '@/router'
+import request from '@/config/axios'
+import { accountState, loadProfile } from '@/features/account/account'
+import {
+  buildNavigation,
+  type MenuRecord,
+  type NavigationItem
+} from '@/features/navigation/catalog.mjs'
+import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
+import UserMenu from './UserMenu.vue'
 import NavigationMenu from './NavigationMenu.vue'
 import TagsView from './TagsView.vue'
 import { iconFor } from './menuIcons'
@@ -15,6 +24,25 @@ interface PageTab {
   path: string
   title: string
   icon: string
+}
+
+const navigation = ref<NavigationItem[]>([])
+const navigationError = ref('')
+const refreshNavigation = async () => {
+  try {
+    await loadProfile()
+    const menus =
+      appConfig.dataMode === 'demo'
+        ? await request.get<MenuRecord[]>({ url: '/system/menu/list' })
+        : accountState.permissionInfo?.menus ?? []
+    navigation.value = buildNavigation(menus, availablePagePaths)
+    navigationError.value = ''
+  } catch (error) {
+    navigationError.value = error instanceof Error ? error.message : t('app.navigationFailed')
+  }
+}
+const refreshNavigationInBackground = () => {
+  void refreshNavigation()
 }
 
 const route = useRoute()
@@ -39,7 +67,11 @@ watch(
   () => route.fullPath,
   () => {
     mobileMenuOpen.value = false
-    if (!route.name || route.meta.hidden || tabs.value.some((tab) => tab.path === route.fullPath)) {
+    if (
+      !route.name ||
+      (route.meta.hidden && !route.meta.showTab) ||
+      tabs.value.some((tab) => tab.path === route.fullPath)
+    ) {
       return
     }
     tabs.value.push({
@@ -120,12 +152,15 @@ const closeMobileMenu = (event: KeyboardEvent) => {
 }
 
 onMounted(() => {
+  refreshNavigationInBackground()
+  window.addEventListener(MENUS_CHANGED_EVENT, refreshNavigationInBackground)
   updateViewport()
   window.addEventListener('resize', updateViewport)
   window.addEventListener('keydown', closeMobileMenu)
   document.addEventListener('fullscreenchange', updateFullscreen)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener(MENUS_CHANGED_EVENT, refreshNavigationInBackground)
   window.removeEventListener('resize', updateViewport)
   window.removeEventListener('keydown', closeMobileMenu)
   document.removeEventListener('fullscreenchange', updateFullscreen)
@@ -198,10 +233,7 @@ onBeforeUnmount(() => {
           >
             <ElIcon><Setting /></ElIcon>
           </button>
-          <span class="header-user">
-            <ElAvatar :size="26" :icon="UserFilled" />
-            <span>{{ appConfig.dataMode === 'demo' ? t('app.demoUser') : title }}</span>
-          </span>
+          <UserMenu />
         </div>
       </header>
 
@@ -215,6 +247,9 @@ onBeforeUnmount(() => {
       />
 
       <main id="main-content" class="app-content" tabindex="-1">
+        <ElAlert v-if="navigationError" :title="navigationError" type="error" :closable="false">
+          <ElButton text @click="refreshNavigation">{{ t('app.retryNavigation') }}</ElButton>
+        </ElAlert>
         <ElAlert
           v-if="isSystemPage && appConfig.dataMode === 'demo'"
           class="system-demo-notice"

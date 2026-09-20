@@ -1,4 +1,6 @@
 export const messages: Record<string, string> = {
+  'app.navigationFailed': '菜单加载失败',
+  'app.retryNavigation': '重新加载菜单',
   'app.demoUser': '演示用户',
   'tabs.scrollLeft': '向左滚动页签',
   'tabs.scrollRight': '向右滚动页签',

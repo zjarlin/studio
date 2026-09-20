@@ -11,5 +11,5 @@
   "showTagsView": true,
   "showFooter": false,
   "footer": "管理后台",
-  "dataMode": "demo"
+  "dataMode": "api"
 }
