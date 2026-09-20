@@ -4,6 +4,8 @@
     "biz-project": "lib/biz/biz-project",
     "iot": "lib/biz/iot",
     "iot-app": "apps/iot-app",
+    "offcial": "studio/lib/full-stack-site-management",
+    "offcial-app": "studio/apps/offcial-app",
     "system-agent": "studio/lib/system/agent",
     "system-area": "studio/lib/system/area",
     "system-audit-model": "studio/lib/system/audit-model",

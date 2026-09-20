@@ -5,10 +5,13 @@ dist-ssr
 /dist*
 .env.local
 .env.*.local
-!.env.official
 pnpm-debug
 auto-*.d.ts
 .idea
 .history
 .image
 #public
+
+# Vite 插件配置属于源码，需要覆盖仓库根目录的 build 忽略规则
+!/build/
+!/build/**

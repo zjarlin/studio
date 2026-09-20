@@ -139,6 +139,25 @@ test('官网管理页面由后台壳统一注册', async () => {
     'site/solution/index'
   ])
 
+  const shellLocations = [
+    { name: 'application', viewsDirectory: path.join(uiRoot, 'src/views') },
+    ...packages
+      .filter((pagePackage) => pagePackage.kind === 'system')
+      .map((pagePackage) => ({
+        name: `system:${pagePackage.name}`,
+        viewsDirectory: path.join(pagePackage.uiDirectory, 'src/views')
+      }))
+  ]
+  for (const location of shellLocations) {
+    const shellPagePaths = (await collectFiles(location.viewsDirectory, pageExtensions)).map((file) =>
+      pageKey(location.viewsDirectory, file)
+    )
+    assert.ok(
+      shellPagePaths.every((page) => !page.startsWith('site/')),
+      `${location.name} 不得复制官网管理页面`
+    )
+  }
+
   const packageSources = await collectFiles(
     sitePackage.uiDirectory,
     new Set(['.ts', '.tsx', '.vue'])
