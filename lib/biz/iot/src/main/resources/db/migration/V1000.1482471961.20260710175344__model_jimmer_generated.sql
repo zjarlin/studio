@@ -60,7 +60,7 @@ COMMENT ON TABLE "iot_maintenance_task" IS '
  保养任务由保养计划按周期展开生成，表示某一次具体要执行的保养。
 ';
 COMMENT ON COLUMN "iot_maintenance_task"."handler_mobile" IS '
- 负责人联系方式。
+ 负责人联系方式。 
 ';
 COMMENT ON COLUMN "iot_maintenance_task"."handler_name" IS '
  负责人。
