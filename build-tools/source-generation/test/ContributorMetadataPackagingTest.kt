@@ -13,6 +13,7 @@ import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshot
 import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
 import site.addzero.platform.lowcode.generator.LowcodeModelKind
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
+import site.addzero.platform.lowcode.generator.LowcodeRuntimeContractMigrationGenerator
 import site.addzero.platform.lowcode.generator.LsiLowcodeRoute
 import site.addzero.platform.lowcode.generator.LsiLowcodeTree
 import site.addzero.platform.lowcode.generator.SourceTemplateCatalog
@@ -55,6 +56,11 @@ class ContributorMetadataPackagingTest {
         val staleRuntimeContract = resources.resolve("db/migration/R__lowcode_runtime_contract_apps_example.sql")
         Files.createDirectories(staleRuntimeContract.parent)
         Files.writeString(staleRuntimeContract, "-- stale\n")
+        val renamedRuntimeContract = resources.resolve("db/migration/R__lowcode_runtime_contract_legacy_example.sql")
+        Files.writeString(
+            renamedRuntimeContract,
+            LowcodeRuntimeContractMigrationGenerator.GENERATED_MARKER + "\n-- stale module path\n",
+        )
         val snapshot = LowcodeMetadataSnapshot(
             contributorId = "example-app",
             contributorIds = listOf("example-app"),
@@ -129,6 +135,7 @@ class ContributorMetadataPackagingTest {
         assertTrue(runtimeContract.contains("':apps:example'"))
         assertTrue(runtimeContract.contains("\"TREE\""))
         assertFalse(runtimeContract.contains("-- stale"))
+        assertFalse(Files.exists(output.resolve("db/migration/R__lowcode_runtime_contract_legacy_example.sql")))
         assertEquals(manifestContent, Files.readString(output.resolve(METADATA_CONTRIBUTOR_RESOURCE)))
         assertEquals(
             snapshotContent,

@@ -18,6 +18,7 @@ dependencies:
   - $libs.jsoup
 
 test-dependencies:
+  - //studio/lib/compiler/lowcode-source
   - //studio/lib/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 

@@ -54,9 +54,11 @@ import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.copyTo
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
+import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 import kotlin.io.path.relativeTo
 import kotlin.io.path.walk
@@ -78,6 +80,7 @@ fun packageContributorMetadata(
     val contributor = readContributor(contributorManifest)
     generatedResourcesDirectory.deleteRecursively()
     copyModuleResources(moduleResourcesDirectory, generatedResourcesDirectory)
+    removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory)
     copyContributorMetadata(contributor, contributorMetadataMigrationDirectory, generatedResourcesDirectory)
     val snapshot = readMetadataSnapshotValue(metadataSnapshot, contributor)
     val targetModule = resolveTargetModule(contributor.id, contributorManifest, contributorIndex)
@@ -90,6 +93,19 @@ fun packageContributorMetadata(
     profileResource.createParentDirectories()
     profileResource.writeText(GenerationTargetProfiles.encode(profile))
     copySourceTemplates(contributor.id, sourceTemplateDirectory, generatedResourcesDirectory)
+}
+
+private fun removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory: Path) {
+    val migrationDirectory = generatedResourcesDirectory.resolve(RUNTIME_MIGRATION_DIRECTORY)
+    if (!migrationDirectory.isDirectory()) {
+        return
+    }
+    migrationDirectory.listDirectoryEntries("$RUNTIME_CONTRACT_MIGRATION_PREFIX*.sql")
+        .filter { path ->
+            path.readText().lineSequence().firstOrNull() == LowcodeRuntimeContractMigrationGenerator.GENERATED_MARKER
+        }
+        .sorted()
+        .forEach(Path::deleteExisting)
 }
 
 private fun writeRuntimeContract(
@@ -1325,6 +1341,8 @@ private const val CONTRIBUTOR_MIGRATION_DIRECTORY = "src/main/lowcode-metadata/d
 private const val CONTRIBUTOR_INDEX_DIRECTORY = ".code-studio"
 private const val CONTRIBUTOR_INDEX_FILE_NAME = "contributors.json"
 private const val CONTRIBUTOR_INDEX_FORMAT_VERSION = 1
+private const val RUNTIME_MIGRATION_DIRECTORY = "db/migration"
+private const val RUNTIME_CONTRACT_MIGRATION_PREFIX = "R__lowcode_runtime_contract_"
 private val DATABASE_SCHEMA_PATTERN = Regex("[A-Za-z_][A-Za-z0-9_]*")
 private val PACKAGE_DECLARATION = Regex("(?m)^package\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*$")
 private val configurationObjectMapper = jacksonObjectMapper()

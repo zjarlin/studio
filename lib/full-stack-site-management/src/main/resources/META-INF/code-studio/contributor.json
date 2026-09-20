@@ -4,6 +4,7 @@
   "migrationLocation": "classpath:db/studio/metadata/offcial",
   "requires": [
     "system-audit-model",
-    "system-file"
+    "system-file",
+    "system-user"
   ]
 }
