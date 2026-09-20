@@ -114,6 +114,7 @@ class ApplicationConfigDatabaseConfigSpi(
                 minimumIdle = minimumIdle,
                 migrationsEnabled = config.boolean(path("migrationsEnabled"), true),
                 migrationValidateOnMigrate = config.boolean(path("migrationValidateOnMigrate"), true),
+                migrationIgnoreMissing = config.boolean(path("migrationIgnoreMissing"), false),
                 migrationOutOfOrder = config.boolean(path("migrationOutOfOrder"), false),
             )
         }

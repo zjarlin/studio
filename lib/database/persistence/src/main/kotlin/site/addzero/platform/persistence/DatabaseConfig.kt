@@ -8,6 +8,7 @@ data class DatabaseConfig(
     val maximumPoolSize: Int = DEFAULT_MAXIMUM_POOL_SIZE,
     val migrationsEnabled: Boolean = true,
     val migrationValidateOnMigrate: Boolean = true,
+    val migrationIgnoreMissing: Boolean = false,
     val migrationOutOfOrder: Boolean = false,
     val migrationLocations: List<String> = listOf("classpath:db/migration"),
     val minimumIdle: Int = minOf(DEFAULT_MINIMUM_IDLE, maximumPoolSize),

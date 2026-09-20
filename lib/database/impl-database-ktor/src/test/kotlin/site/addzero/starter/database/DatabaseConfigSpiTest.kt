@@ -29,6 +29,7 @@ class DatabaseConfigSpiTest {
         assertEquals(8, config.database?.maximumPoolSize)
         assertEquals(true, config.database?.migrationsEnabled)
         assertEquals(true, config.database?.migrationValidateOnMigrate)
+        assertEquals(false, config.database?.migrationIgnoreMissing)
         assertEquals(false, config.database?.migrationOutOfOrder)
     }
 
@@ -41,12 +42,14 @@ class DatabaseConfigSpiTest {
                 "app.database.password" to "postgres",
                 "app.database.migrationsEnabled" to "false",
                 "app.database.migrationValidateOnMigrate" to "false",
+                "app.database.migrationIgnoreMissing" to "true",
                 "app.database.migrationOutOfOrder" to "true",
             ),
         )
 
         assertEquals(false, config.database?.migrationsEnabled)
         assertEquals(false, config.database?.migrationValidateOnMigrate)
+        assertEquals(true, config.database?.migrationIgnoreMissing)
         assertEquals(true, config.database?.migrationOutOfOrder)
     }
 
