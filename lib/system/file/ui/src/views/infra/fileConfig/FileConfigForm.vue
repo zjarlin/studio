@@ -23,7 +23,7 @@
             v-for="dict in getDictOptions(DICT_TYPE.INFRA_FILE_STORAGE)"
             :key="dict.value"
             :label="dict.label"
-            :value="parseInt(dict.value)"
+            :value="parseInt(String(dict.value), 10)"
           />
         </el-select>
       </el-form-item>

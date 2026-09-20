@@ -9,10 +9,10 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "typecheck": "vue-tsc --noEmit",
-    "test": "node --test src/features/examples/model.test.mjs",
+    "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.pages.json",
+    "test": "node --test src/features/*/*.test.mjs src/config/axios/*.test.mjs",
     "lint": "eslint . --ext .ts,.vue --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -35,6 +35,9 @@
     "prettier": "3.2.5",
     "typescript": "5.9.3",
     "vite": "7.3.6",
-    "vue-tsc": "3.3.11"
+    "vue-tsc": "3.3.11",
+    "@vitejs/plugin-vue-jsx": "5.1.6",
+    "unplugin-auto-import": "21.1.0",
+    "unocss": "66.10.5"
   }
 }

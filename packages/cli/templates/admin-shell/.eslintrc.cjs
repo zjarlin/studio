@@ -14,5 +14,5 @@ module.exports = {
     ecmaVersion: 'latest'
   },
   rules: { 'vue/multi-word-component-names': 'off' },
-  ignorePatterns: ['dist', 'node_modules', 'pnpm-lock.yaml']
+  ignorePatterns: ['dist', 'node_modules', 'pnpm-lock.yaml', 'src/page-packages', 'src/api']
 }

@@ -1,4 +1,4 @@
-import { reactive, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import configuration from '../app.config.json'
 
 export const appConfig = Object.freeze(configuration)
@@ -10,6 +10,10 @@ export interface AppSettings {
   dark: boolean
   collapsed: boolean
   showTagsView: boolean
+  showTagsIcon: boolean
+  showLogo: boolean
+  showBreadcrumb: boolean
+  uniqueOpened: boolean
   showFooter: boolean
   footer: string
 }
@@ -22,6 +26,10 @@ const defaults: AppSettings = {
   dark: false,
   collapsed: false,
   showTagsView: appConfig.showTagsView,
+  showTagsIcon: true,
+  showLogo: true,
+  showBreadcrumb: true,
+  uniqueOpened: true,
   showFooter: appConfig.showFooter,
   footer: appConfig.footer
 }
@@ -47,6 +55,7 @@ const readSettings = (): AppSettings => {
 }
 
 export const settings = reactive<AppSettings>(readSettings())
+export const settingsSaveState = ref<'saved' | 'error'>('saved')
 
 export const resetSettings = () => {
   Object.assign(settings, defaults)
@@ -89,9 +98,11 @@ watch(
     }
     try {
       localStorage.setItem(storageKey, JSON.stringify(value))
+      settingsSaveState.value = 'saved'
     } catch (error) {
+      settingsSaveState.value = 'error'
       console.warn('无法保存应用偏好，本次设置仅在当前页面生效。', error)
     }
   },
-  { deep: true, immediate: true }
+  { deep: true, immediate: true, flush: 'sync' }
 )

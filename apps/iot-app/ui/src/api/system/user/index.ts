@@ -57,6 +57,11 @@ export const importUserTemplate = () => {
   return request.download({ url: '/system/user/get-import-template' })
 }
 
+// 导入用户并保留上传接口的完整响应
+export const importUsers = (data: FormData, updateSupport: boolean) => {
+  return request.upload({ url: '/system/user/import', data, params: { updateSupport } })
+}
+
 // 用户密码重置
 export const resetUserPassword = (id: number, password: string) => {
   const data = {

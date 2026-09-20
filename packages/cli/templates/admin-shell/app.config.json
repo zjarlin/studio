@@ -9,6 +9,7 @@
   "basePath": "/",
   "apiBase": "/admin-api",
   "showTagsView": true,
-  "showFooter": true,
-  "footer": "管理后台"
+  "showFooter": false,
+  "footer": "管理后台",
+  "dataMode": "demo"
 }

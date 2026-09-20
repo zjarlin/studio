@@ -202,6 +202,8 @@ async function initialize(positionals, values, context, version) {
     const scaffolds = moduleScaffolds(root, "app", applicationSegments, infrastructure);
     const external = infrastructure.mode === "published" ? publishedContributors() : [];
     validateNewScaffolds(root, scaffolds, readContributors(root, external));
+    const application = scaffolds[0];
+    frontendFiles(application.directory, application.id, frontend, logo);
   }
   if (!values["dry-run"]) {
     await mkdir(root, { recursive: true });

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { frontendPagePackageFiles } from "./frontend-page-packages.js";
 
 export const FRONTEND_FILE = ".code-studio/frontend.json";
 export const FRONTEND_OPTIONS = ["frontend", "app-title", "app-logo", "theme-color", "ui-base", "api-base"];
@@ -10,8 +11,9 @@ const DEFAULTS = {
   locale: "zh-CN",
   basePath: "/",
   apiBase: "/admin-api",
+  dataMode: "demo",
   showTagsView: true,
-  showFooter: true,
+  showFooter: false,
   footer: "管理后台",
 };
 const OPTION_FIELDS = {
@@ -65,6 +67,9 @@ function validateConfig(config) {
   }
   assertWebPath(defaults.basePath, "ui-base");
   assertWebPath(defaults.apiBase, "api-base", true);
+  if (defaults.dataMode !== undefined && !["demo", "api"].includes(defaults.dataMode)) {
+    throw new Error("frontend dataMode must be demo or api");
+  }
   assertText(defaults.footer, "footer");
   if (defaults.locale !== "zh-CN" || typeof defaults.showTagsView !== "boolean" || typeof defaults.showFooter !== "boolean") {
     throw new Error("frontend locale must be zh-CN; showTagsView and showFooter must be booleans");
@@ -121,7 +126,11 @@ export function frontendFiles(applicationDirectory, appId, config, logo) {
     return new Map();
   }
   const directory = path.join(applicationDirectory, "ui");
+  const pageFiles = frontendPagePackageFiles(directory);
   const files = new Map(templateFiles().map((file) => [path.join(directory, path.relative(TEMPLATE_DIRECTORY, file)), readFileSync(file)]));
+  for (const [file, content] of pageFiles) {
+    files.set(file, content);
+  }
   const appConfig = {
     formatVersion: 1,
     template: "yudao",

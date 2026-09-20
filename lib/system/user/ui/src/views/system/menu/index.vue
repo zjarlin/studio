@@ -1,5 +1,4 @@
 <template>
-
   <!-- 搜索工作栏 -->
   <ContentWrap>
     <el-form
@@ -85,6 +84,7 @@
   <MenuForm ref="formRef" @success="getList" />
 </template>
 <script lang="tsx" setup>
+import type { VNode } from 'vue'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { handleTree } from '@/utils/tree'
 import * as MenuApi from '@/api/system/menu'
@@ -92,7 +92,7 @@ import { MenuVO } from '@/api/system/menu'
 import MenuForm from './MenuForm.vue'
 import DictTag from '@/components/DictTag/src/DictTag.vue'
 import { Icon } from '@/components/Icon'
-import { ElButton, TableV2FixedDir } from 'element-plus'
+import { ElButton, ElSwitch, TableV2FixedDir } from 'element-plus'
 import { checkPermi } from '@/utils/permission'
 import { CommonStatusEnum } from '@/utils/constants'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
@@ -160,7 +160,7 @@ const columns = [
           inactive-value={CommonStatusEnum.DISABLE}
           loading={menuStatusUpdating[rowData.id]}
           class="ml-4px"
-          onChange={(val) => handleStatusChanged(rowData, val)}
+          onChange={(val) => handleStatusChanged(rowData, Number(val))}
         />
       )
     }
@@ -173,7 +173,7 @@ const columns = [
     fixed: TableV2FixedDir.RIGHT,
     cellRenderer: ({ rowData }) => {
       // 定义按钮列表
-      const buttons = []
+      const buttons: VNode[] = []
 
       // 检查权限并添加按钮
       if (checkPermi(['system:menu:update'])) {

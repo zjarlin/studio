@@ -8,6 +8,20 @@ const appTitle = computed(() => settings.title.trim() || appConfig.title)
 const openSettings = inject<() => void>('openSettings')
 const entries = [
   {
+    path: '/system/user',
+    title: 'app.system',
+    description: 'home.systemDescription',
+    icon: Setting,
+    tone: 'blue'
+  },
+  {
+    path: '/infra/config',
+    title: 'app.infra',
+    description: 'home.infraDescription',
+    icon: Monitor,
+    tone: 'teal'
+  },
+  {
     path: '/examples/crud',
     title: 'examples.crud.title',
     description: 'home.crudDescription',

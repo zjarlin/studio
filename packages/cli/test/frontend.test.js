@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { main } from "../src/cli.js";
 import { resolveFrontendConfig } from "../src/frontend.js";
+
+const SOURCE_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
 function workspace(t) {
   const root = mkdtempSync(path.join(tmpdir(), "admin-scaffold-"));
@@ -32,6 +36,7 @@ test("init --app generates a configurable Yudao host and both example pages", as
   assert.equal(config.basePath, "/console/");
   assert.equal(config.apiBase, "https://example.invalid/admin-api");
   assert.equal(config.appId, "example");
+  assert.equal(config.dataMode, "demo");
   for (const file of ["package.json", "src/pages/examples/crud.vue", "src/pages/examples/tree-table.vue", "public/logo.svg", "LICENSE"]) {
     assert.ok(existsSync(path.join(root, "apps/example/ui", file)), file);
   }
@@ -134,4 +139,89 @@ test("init app contributor and module-name conflicts fail before changing worksp
     assert.equal(readFileSync(file, "utf8"), before);
     assert.equal(existsSync(path.join(root, "apps/orders")), false);
   }
+});
+
+test("system page packages and their APIs preserve canonical source bytes with deterministic provenance", async (t) => {
+  const root = workspace(t);
+  await run(root, "init", "--skip-studio", "--app", "example");
+  await run(root, "add", "app", "second");
+  const directory = path.join(root, "apps/example/ui");
+  const manifestFile = "src/page-packages/manifest.json";
+  const manifestSource = readFileSync(path.join(directory, manifestFile), "utf8");
+  assert.equal(readFileSync(path.join(root, "apps/second/ui", manifestFile), "utf8"), manifestSource);
+  const manifest = JSON.parse(manifestSource);
+  assert.equal(manifest.formatVersion, 1);
+  assert.deepEqual(manifest.packages, [
+    { feature: "file", source: "lib/system/file/ui" },
+    { feature: "foundation", source: "lib/system/foundation/ui" },
+    { feature: "logger", source: "lib/system/logger/ui" },
+    { feature: "user", source: "lib/system/user/ui" },
+  ]);
+  const targets = manifest.files.map((file) => file.target);
+  assert.deepEqual(targets, [...targets].sort((left, right) => left.localeCompare(right)));
+  assert.equal(new Set(targets).size, targets.length);
+  for (const { source, target, sha256 } of manifest.files) {
+    const canonical = readFileSync(path.join(SOURCE_ROOT, source));
+    assert.deepEqual(readFileSync(path.join(directory, target)), canonical, target);
+    assert.equal(sha256, createHash("sha256").update(canonical).digest("hex"), source);
+  }
+  assert.equal(targets.filter((target) => target.startsWith("src/api/")).length, 15);
+  assert.ok(targets.includes("src/api/system/permission/index.ts"));
+  assert.ok(targets.includes("src/api/system/dict/dict.data.ts"));
+  assert.ok(targets.includes("src/api/system/loginLog/index.ts"));
+  assert.equal(targets.some((target) => /profile|socialUser/i.test(target)), false);
+  assert.equal(existsSync(path.join(directory, "src/page-packages/user/src/views/Profile")), false);
+  assert.equal(existsSync(path.join(directory, "src/api/system/user/profile.ts")), false);
+  const routeEntries = targets.filter((target) => target.endsWith("/index.vue"));
+  const components = routeEntries.map((target) => target.split("/src/views/")[1].replace(/\.vue$/, ""));
+  assert.deepEqual(components, [
+    "infra/file/index", "infra/fileConfig/index", "infra/config/index",
+    "system/dict/data/index", "system/dict/index", "system/post/index",
+    "infra/apiAccessLog/index", "infra/apiErrorLog/index", "system/loginlog/index", "system/operatelog/index",
+    "system/dept/index", "system/menu/index", "system/role/index", "system/user/index",
+  ]);
+  assert.ok(targets.some((target) => target.endsWith("UserForm.vue")));
+  assert.ok(targets.some((target) => target.endsWith("ApiErrorLogDetail.vue")));
+  assert.equal(routeEntries.some((target) => /Form|Detail|Profile/.test(target)), false);
+});
+
+test("missing canonical page sources fail init before any workspace files are written", async (t) => {
+  const root = workspace(t);
+  const checkout = workspace(t);
+  const packageDirectory = path.join(checkout, "packages/cli");
+  const sourcePackage = path.join(SOURCE_ROOT, "packages/cli");
+  mkdirSync(packageDirectory, { recursive: true });
+  cpSync(path.join(sourcePackage, "src"), path.join(packageDirectory, "src"), { recursive: true });
+  cpSync(path.join(sourcePackage, "package.json"), path.join(packageDirectory, "package.json"));
+  symlinkSync(path.join(sourcePackage, "node_modules"), path.join(packageDirectory, "node_modules"), "dir");
+  const { main: incompleteMain } = await import(pathToFileURL(path.join(packageDirectory, "src/cli.js")).href);
+  await assert.rejects(
+    incompleteMain(["init", "--skip-studio", "--app", "example"], { cwd: root, env: {}, output: () => {} }),
+    (error) => {
+      assert.match(error.message, /Frontend page package sources are missing from the CLI checkout/);
+      const missing = error.message.split("\n").slice(1);
+      assert.deepEqual(missing, [...missing].sort());
+      assert.ok(missing.includes("lib/system/user/ui/src/views/system/user/index.vue"));
+      assert.ok(missing.includes("apps/iot-app/ui/src/api/system/user/index.ts"));
+      return true;
+    },
+  );
+  assert.deepEqual(readdirSync(root), []);
+});
+
+test("data mode defaults remain backward compatible and validate stored values", async (t) => {
+  const root = workspace(t);
+  await run(root, "init", "--skip-studio");
+  const file = path.join(root, ".code-studio/frontend.json");
+  const config = JSON.parse(readFileSync(file, "utf8"));
+  delete config.defaults.dataMode;
+  writeFileSync(file, JSON.stringify(config));
+  assert.equal(resolveFrontendConfig(root).defaults.dataMode, "demo");
+  config.defaults.dataMode = "api";
+  writeFileSync(file, JSON.stringify(config));
+  await run(root, "add", "app", "example");
+  assert.equal(readConfig(root).dataMode, "api");
+  config.defaults.dataMode = "unknown";
+  writeFileSync(file, JSON.stringify(config));
+  assert.throws(() => resolveFrontendConfig(root), /dataMode must be demo or api/);
 });

@@ -4,7 +4,7 @@ Vue 3 与 Element Plus 管理后台。经典暗侧栏、工具条、面包屑、
 
 ## 开发与验证
 
-需要 Node.js 22 或更新版本。在本目录执行：
+需要 Node.js 22.12 或更新版本。在本目录执行：
 
 ```bash
 npm ci
@@ -60,3 +60,13 @@ npm run preview
 提取版本移除了原宿主的业务菜单、后端权限与账户状态、IoT 注册、外部页面包和统计脚本依赖；改为文件式路由和应用配置。首页中性图形为本模板新增的 CSS / SVG 资源。
 
 原始 MIT 版权声明 `Copyright (c) 2021-present Archer` 和完整许可见 [LICENSE](./LICENSE)。分发或再次提取本模板时必须保留该许可。依赖包分别遵循各自许可证。
+
+## 系统管理与基础设施
+
+CLI 会从平台的 `lib/system/{user,foundation,file,logger}/ui` 复制系统页面包到 `src/page-packages/`，从平台当前 API 入口复制对应客户端到 `src/api/`。初始化清单 `src/page-packages/manifest.json` 记录每个文件的原始路径和 SHA-256；模板不维护另一份系统页面。生成后的工程可独立安装和构建，无需引用平台的 node_modules。
+
+默认菜单包含用户、角色、菜单、部门、岗位、字典、登录日志、操作日志，以及参数配置、文件管理、文件配置、API 访问日志和 API 错误日志。只将页面包中的 `index.vue` 注册为路由，表单和详情作为局部组件使用。字典数据兼容原页面的跳转地址。
+
+`app.config.json` 的 `dataMode` 默认为 `demo`。系统页面顶部持续显示演示提示；演示数据保存在当前浏览器，重新打开页面仍保留。`src/features/system-demo/` 负责演示数据，`src/config/axios/` 是可切换的请求适配层。`dataMode: "api"` 时请求 `apiBase`，服务端失败会显示错误，不会回退演示数据。宿主仍须接入登录、会话和服务端权限；模板不提供认证后端。
+
+页面包保持上游文件原样，排除宿主格式化与 ESLint 重写；`tsconfig.pages.json` 使用上游的 `noImplicitAny: false` 和 `strictFunctionTypes: false` 检查页面及客户端，宿主本身继续使用严格类型检查。两部分均包含在 `npm run check` 中。兼容组件、自动导入声明和宿主工具分别位于 `src/components/`、`src/types/` 和 `src/utils/`。

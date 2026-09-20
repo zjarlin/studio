@@ -1,30 +1,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ArrowRight,
-  Close,
-  Document,
-  Expand,
-  Fold,
-  FullScreen,
-  Grid,
-  HomeFilled,
-  Moon,
-  RefreshRight,
-  Setting,
-  Sunny,
-  Tickets
-} from '@element-plus/icons-vue'
+import { Expand, Fold, FullScreen, Moon, Setting, Sunny, UserFilled } from '@element-plus/icons-vue'
 import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
 import { navigation } from '@/router'
+import NavigationMenu from './NavigationMenu.vue'
+import TagsView from './TagsView.vue'
+import { iconFor } from './menuIcons'
 import Logo from './Logo.vue'
 import SettingsDrawer from './SettingsDrawer.vue'
 
 interface PageTab {
   path: string
   title: string
+  icon: string
 }
 
 const route = useRoute()
@@ -37,8 +27,9 @@ const isMobile = ref(false)
 const fullscreen = ref(false)
 const refreshVersion = ref(0)
 const collapsed = computed(() => settings.collapsed && !isMobile.value)
-const tabs = ref<PageTab[]>([{ path: '/home', title: t('app.home') }])
-const menuIcons = { home: HomeFilled, table: Grid, tree: Tickets, page: Document }
+const tabs = ref<PageTab[]>([{ path: '/home', title: t('app.home'), icon: 'home' }])
+const pageGroup = computed(() => (route.meta.group ? t(`app.${route.meta.group}`) : ''))
+const isSystemPage = computed(() => ['system', 'infra'].includes(String(route.meta.group)))
 
 provide('openSettings', () => {
   settingsVisible.value = true
@@ -51,7 +42,11 @@ watch(
     if (!route.name || route.meta.hidden || tabs.value.some((tab) => tab.path === route.fullPath)) {
       return
     }
-    tabs.value.push({ path: route.fullPath, title: pageTitle.value })
+    tabs.value.push({
+      path: route.fullPath,
+      title: pageTitle.value,
+      icon: String(route.meta.icon || 'page')
+    })
   },
   { immediate: true }
 )
@@ -78,6 +73,29 @@ const closeTab = (path: string) => {
   if (route.fullPath === path) {
     const nextTab = tabs.value[Math.max(index - 1, 0)]
     void router.push(nextTab?.path || '/home')
+  }
+}
+
+const handleTabAction = (command: string, path: string) => {
+  if (command === 'refresh') {
+    refreshVersion.value += 1
+    void router.push(path)
+    return
+  }
+  if (command === 'closeCurrent') {
+    closeTab(path)
+    return
+  }
+  const selected = tabs.value.findIndex((tab) => tab.path === path)
+  tabs.value = tabs.value.filter((tab, index) => {
+    if (tab.path === '/home') return true
+    if (command === 'closeOther') return tab.path === path
+    if (command === 'closeLeft') return index >= selected
+    if (command === 'closeRight') return index <= selected
+    return command !== 'closeAll'
+  })
+  if (!tabs.value.some((tab) => tab.path === route.fullPath)) {
+    void router.push(tabs.value.at(-1)?.path || '/home')
   }
 }
 
@@ -124,34 +142,19 @@ onBeforeUnmount(() => {
       @click="mobileMenuOpen = false"
     />
     <aside class="app-sidebar" :inert="isMobile && !mobileMenuOpen">
-      <Logo :collapsed="collapsed" />
-      <div class="sidebar-divider" />
-      <p v-if="!collapsed" class="menu-section-title">{{ t('app.workspace') }}</p>
+      <Logo v-if="settings.showLogo" :collapsed="collapsed" />
       <nav :aria-label="t('app.navigation')" class="app-navigation">
         <ElMenu
           :default-active="route.path"
           :collapse="collapsed"
           :collapse-transition="false"
+          :default-openeds="[route.meta.group ? `/${route.meta.group}` : '/system']"
+          :unique-opened="settings.uniqueOpened"
           router
         >
-          <ElMenuItem v-for="item in navigation" :key="item.path" :index="item.path">
-            <ElIcon>
-              <component :is="menuIcons[item.icon as keyof typeof menuIcons] || Document" />
-            </ElIcon>
-            <template #title>{{ item.title }}</template>
-          </ElMenuItem>
+          <NavigationMenu :items="navigation" />
         </ElMenu>
       </nav>
-      <button
-        class="sidebar-settings"
-        :aria-label="t('app.settings')"
-        :title="t('app.settings')"
-        @click="settingsVisible = true"
-      >
-        <ElIcon><Setting /></ElIcon>
-        <span v-if="!collapsed">{{ t('app.settings') }}</span>
-        <ElIcon v-if="!collapsed" class="sidebar-settings-arrow"><ArrowRight /></ElIcon>
-      </button>
     </aside>
 
     <div class="app-main">
@@ -160,20 +163,16 @@ onBeforeUnmount(() => {
           <button class="icon-button" :aria-label="t('app.menu')" @click="toggleMenu">
             <ElIcon><Expand v-if="collapsed" /><Fold v-else /></ElIcon>
           </button>
-          <ElBreadcrumb separator="/" class="app-breadcrumb">
-            <ElBreadcrumbItem :to="{ path: '/home' }">{{ t('app.home') }}</ElBreadcrumbItem>
+          <ElBreadcrumb v-if="settings.showBreadcrumb" separator="/" class="app-breadcrumb">
+            <ElBreadcrumbItem :to="{ path: '/home' }"
+              ><ElIcon class="breadcrumb-icon"><component :is="iconFor('home')" /></ElIcon
+              >{{ t('app.home') }}</ElBreadcrumbItem
+            >
+            <ElBreadcrumbItem v-if="pageGroup">{{ pageGroup }}</ElBreadcrumbItem>
             <ElBreadcrumbItem v-if="route.path !== '/home'">{{ pageTitle }}</ElBreadcrumbItem>
           </ElBreadcrumb>
         </div>
         <div class="header-actions">
-          <button
-            class="icon-button"
-            :aria-label="t('app.refresh')"
-            :title="t('app.refresh')"
-            @click="refreshVersion += 1"
-          >
-            <ElIcon><RefreshRight /></ElIcon>
-          </button>
           <button
             class="icon-button"
             :aria-label="t(settings.dark ? 'app.lightMode' : 'app.darkMode')"
@@ -199,35 +198,31 @@ onBeforeUnmount(() => {
           >
             <ElIcon><Setting /></ElIcon>
           </button>
-          <span class="header-app-name">{{ title }}</span>
+          <span class="header-user">
+            <ElAvatar :size="26" :icon="UserFilled" />
+            <span>{{ appConfig.dataMode === 'demo' ? t('app.demoUser') : title }}</span>
+          </span>
         </div>
       </header>
 
-      <nav v-if="settings.showTagsView" class="tags-view" :aria-label="t('app.tabs')">
-        <div
-          v-for="tab in tabs"
-          :key="tab.path"
-          class="page-tab"
-          :class="{ 'is-active': route.fullPath === tab.path }"
-        >
-          <RouterLink
-            :to="tab.path"
-            :aria-current="route.fullPath === tab.path ? 'page' : undefined"
-          >
-            <span class="tab-indicator" />
-            {{ tab.title }}
-          </RouterLink>
-          <button
-            v-if="tab.path !== '/home'"
-            :aria-label="`${t('app.closeTab')} ${tab.title}`"
-            @click="closeTab(tab.path)"
-          >
-            <ElIcon><Close /></ElIcon>
-          </button>
-        </div>
-      </nav>
+      <TagsView
+        v-if="settings.showTagsView"
+        :tabs="tabs"
+        :show-icons="settings.showTagsIcon"
+        :active-path="route.fullPath"
+        @close="closeTab"
+        @action="handleTabAction"
+      />
 
       <main id="main-content" class="app-content" tabindex="-1">
+        <ElAlert
+          v-if="isSystemPage && appConfig.dataMode === 'demo'"
+          class="system-demo-notice"
+          :title="t('system.demoNotice')"
+          type="info"
+          :closable="false"
+          show-icon
+        />
         <RouterView v-slot="{ Component }">
           <KeepAlive :max="12">
             <component :is="Component" :key="`${route.fullPath}:${refreshVersion}`" />

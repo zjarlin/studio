@@ -45,6 +45,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import type { ElTree, FormInstance } from 'element-plus'
 import { defaultProps, handleTree } from '@/utils/tree'
 import * as RoleApi from '@/api/system/role'
 import * as MenuApi from '@/api/system/menu'
@@ -55,37 +56,45 @@ defineOptions({ name: 'SystemRoleAssignMenuForm' })
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
 
+interface RoleMenuFormData {
+  id?: number
+  name: string
+  code: string
+  menuIds: number[]
+}
+
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
-const formData = reactive({
+const formData = reactive<RoleMenuFormData>({
   id: undefined,
   name: '',
   code: '',
   menuIds: []
 })
-const formRef = ref() // 表单 Ref
+const formRef = ref<FormInstance>() // 表单 Ref
 const menuOptions = ref<any[]>([]) // 菜单树形结构
 const menuExpand = ref(false) // 展开/折叠
-const treeRef = ref() // 菜单树组件 Ref
+const treeRef = ref<InstanceType<typeof ElTree>>() // 菜单树组件 Ref
 const treeNodeAll = ref(false) // 全选/全不选
 
 /** 打开弹窗 */
 const open = async (row: RoleApi.RoleVO) => {
   dialogVisible.value = true
   resetForm()
-  // 加载 Menu 列表。注意，必须放在前面，不然下面 setChecked 没数据节点
-  menuOptions.value = handleTree(await MenuApi.getSimpleMenusList())
-  // 设置数据
-  formData.id = row.id
-  formData.name = row.name
-  formData.code = row.code
   formLoading.value = true
   try {
-    formData.value.menuIds = await PermissionApi.getRoleMenuList(row.id)
-    // 设置选中
-    formData.value.menuIds.forEach((menuId: number) => {
-      treeRef.value.setChecked(menuId, true, false)
-    })
+    // 先加载菜单并等待树组件渲染，再恢复选中状态。
+    menuOptions.value = handleTree(await MenuApi.getSimpleMenusList())
+    formData.id = row.id
+    formData.name = row.name
+    formData.code = row.code
+    formData.menuIds = await PermissionApi.getRoleMenuList(row.id)
+    await nextTick()
+    // 仅恢复叶子权限，父节点的半选状态由树组件推导，避免扩大权限范围。
+    const selectedLeafIds = formData.menuIds.filter(
+      (menuId) => treeRef.value?.getNode(menuId)?.isLeaf
+    )
+    treeRef.value?.setCheckedKeys(selectedLeafIds)
   } finally {
     formLoading.value = false
   }
@@ -95,19 +104,30 @@ defineExpose({ open }) // 提供 open 方法，用于打开弹窗
 /** 提交表单 */
 const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调
 const submitForm = async () => {
+  const roleId = formData.id
+  if (roleId === undefined) {
+    message.error('角色信息尚未加载，请重新打开弹窗')
+    return
+  }
   // 校验表单
-  if (!formRef) return
+  if (!formRef.value || !treeRef.value) {
+    return
+  }
   const valid = await formRef.value.validate()
-  if (!valid) return
+  if (!valid) {
+    return
+  }
+  // 保存选中节点和半选中的父节点，过滤非数字树键。
+  const menuIds = [
+    ...treeRef.value.getCheckedKeys(false),
+    ...treeRef.value.getHalfCheckedKeys()
+  ].filter((key): key is number => typeof key === 'number')
   // 提交请求
   formLoading.value = true
   try {
     const data = {
-      roleId: formData.id,
-      menuIds: [
-        ...(treeRef.value.getCheckedKeys(false) as unknown as Array<number>), // 获得当前选中节点
-        ...(treeRef.value.getHalfCheckedKeys() as unknown as Array<number>) // 获得半选中的父节点
-      ]
+      roleId,
+      menuIds
     }
     await PermissionApi.assignRoleMenu(data)
     message.success(t('common.updateSuccess'))
@@ -125,24 +145,24 @@ const resetForm = () => {
   treeNodeAll.value = false
   menuExpand.value = false
   // 重置表单
-  formData.value = {
+  Object.assign(formData, {
     id: undefined,
     name: '',
     code: '',
     menuIds: []
-  }
+  })
   treeRef.value?.setCheckedNodes([])
   formRef.value?.resetFields()
 }
 
 /** 全选/全不选 */
 const handleCheckedTreeNodeAll = () => {
-  treeRef.value.setCheckedNodes(treeNodeAll.value ? menuOptions.value : [])
+  treeRef.value?.setCheckedNodes(treeNodeAll.value ? menuOptions.value : [])
 }
 
 /** 展开/折叠全部 */
 const handleCheckedTreeExpand = () => {
-  const nodes = treeRef.value?.store.nodesMap
+  const nodes = treeRef.value?.store.nodesMap ?? {}
   for (let node in nodes) {
     if (nodes[node].expanded === menuExpand.value) {
       continue

@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { appConfig, resetSettings, settings } from '@/config'
+import { ref } from 'vue'
+import { appConfig, resetSettings, settings, settingsSaveState } from '@/config'
 import { t } from '@/locales'
+import LogoPicker from './LogoPicker.vue'
 
 const visible = defineModel<boolean>({ default: false })
+const logoLoading = ref(false)
 const colors = ['#409eff', '#3b82f6', '#6366f1', '#8b5cf6', '#14b8a6', '#f59e0b']
 
 const updateThemeColor = (color: string | null) => {
@@ -19,7 +22,7 @@ const updateThemeColor = (color: string | null) => {
         <ElInput v-model="settings.title" :placeholder="appConfig.title" maxlength="40" />
       </ElFormItem>
       <ElFormItem :label="t('settings.logo')">
-        <ElInput v-model="settings.logo" :placeholder="t('settings.logoPlaceholder')" />
+        <LogoPicker @loading="logoLoading = $event" />
       </ElFormItem>
       <ElDivider />
       <h3>{{ t('settings.appearance') }}</h3>
@@ -38,6 +41,14 @@ const updateThemeColor = (color: string | null) => {
       </div>
       <ElDivider />
       <h3>{{ t('settings.layout') }}</h3>
+      <div
+        v-for="entry in ['showLogo', 'showBreadcrumb', 'showTagsIcon', 'uniqueOpened'] as const"
+        :key="entry"
+        class="settings-row"
+      >
+        <span>{{ t(`settings.${entry}`) }}</span>
+        <ElSwitch v-model="settings[entry]" :aria-label="t(`settings.${entry}`)" />
+      </div>
       <div class="settings-row">
         <span>{{ t('settings.collapsed') }}</span>
         <ElSwitch v-model="settings.collapsed" :aria-label="t('settings.collapsed')" />
@@ -54,9 +65,16 @@ const updateThemeColor = (color: string | null) => {
         <ElInput v-model="settings.footer" maxlength="100" />
       </ElFormItem>
     </ElForm>
-    <p class="settings-hint">{{ t('settings.saved') }}</p>
+    <p
+      class="settings-hint"
+      :class="{ 'settings-error': settingsSaveState === 'error' }"
+      role="status"
+      aria-live="polite"
+    >
+      {{ t(settingsSaveState === 'error' ? 'settings.saveFailed' : 'settings.saved') }}
+    </p>
     <template #footer>
-      <ElButton @click="resetSettings">{{ t('settings.reset') }}</ElButton>
+      <ElButton :disabled="logoLoading" @click="resetSettings">{{ t('settings.reset') }}</ElButton>
       <ElButton type="primary" @click="visible = false">{{ t('settings.done') }}</ElButton>
     </template>
   </ElDrawer>
