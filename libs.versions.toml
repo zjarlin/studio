@@ -29,6 +29,7 @@ krontab = "2.9.0"
 anji-captcha = "1.4.0"
 ktor-banner = "2026.02.10"
 minio = "9.0.1"
+jsoup = "1.17.2"
 
 [libraries]
 ktor-compiler-plugin = { module = "io.ktor:ktor-compiler-plugin", version.ref = "ktor" }
@@ -64,6 +65,7 @@ krontab = { module = "dev.inmo:krontab", version.ref = "krontab" }
 anji-captcha = { module = "com.anji-plus:captcha", version.ref = "anji-captcha" }
 site-addzero-ktor-banner = { module = "site.addzero:ktor-banner", version.ref = "ktor-banner" }
 minio = { module = "io.minio:minio", version.ref = "minio" }
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 flyway-mysql = { module = "org.flywaydb:flyway-mysql", version.ref = "flyway" }
 mysql = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
 micrometer-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }

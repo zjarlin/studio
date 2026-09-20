@@ -1,0 +1,35 @@
+product: jvm/lib
+
+description: 提供官网内容、客户线索、公开查询与后台维护 API。
+
+apply:
+  - ../../build-config/persistence.module-template.yaml
+  - //studio/build-config/code-studio.module-template.yaml
+  - ../../build-config/dependency-injection.module-template.yaml
+  - ../../build-config/http-contract.module-template.yaml
+
+dependencies:
+  - //studio/lib/system/audit-model: exported
+  - //studio/lib/system/file
+  - //studio/lib/core/platform-core
+  - //studio/lib/lowcode/lowcode-runtime
+  - //studio/lib/database/persistence
+  - //studio/lib/web/web-runtime
+  - $libs.jsoup
+
+test-dependencies:
+  - //studio/lib/openapi/impl-openapi-ktor
+  - $libs.ktor.server.test.host
+
+settings:
+  kotlin:
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":lib:full-stack-site-management"
+          logSeverity: info
+          versionCheckSeverity: info

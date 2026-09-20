@@ -1,0 +1,3 @@
+app:
+  profile:
+    active: "$KTOR_ENV:dev"

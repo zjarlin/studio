@@ -1,0 +1,45 @@
+ktor:
+  application:
+    modules:
+      - "site.addzero.application.offcial_app.ApplicationKt.module"
+  deployment:
+    # HTTP 服务监听端口
+    port: "$PORT:48083"
+app:
+  name: "Official Site"
+  identity:
+    mode: "LOCAL"
+  admin:
+    # 管理员密码的 BCrypt 摘要
+    passwordHash: "$ADMIN_PASSWORD_HASH"
+  captcha:
+    # 是否启用验证码请求参数 AES 加密
+    aesEnabled: "$CAPTCHA_AES_ENABLED:true"
+    # 每分钟允许校验验证码的次数
+    checkMinuteLimit: "$CAPTCHA_CHECK_MINUTE_LIMIT:60"
+    # 是否启用行为验证码
+    enabled: "$CAPTCHA_ENABLED:false"
+    # 是否限制验证码接口调用频率
+    frequencyLimitEnabled: "$CAPTCHA_FREQUENCY_LIMIT_ENABLED:false"
+    # 获取验证码失败多少次后临时锁定
+    getLockLimit: "$CAPTCHA_GET_LOCK_LIMIT:5"
+    # 获取验证码触发锁定后的持续秒数
+    getLockSeconds: "$CAPTCHA_GET_LOCK_SECONDS:10"
+    # 每分钟允许获取验证码的次数
+    getMinuteLimit: "$CAPTCHA_GET_MINUTE_LIMIT:30"
+    # 验证码干扰图数量，取值 0 到 2
+    interferenceOptions: "$CAPTCHA_INTERFERENCE_OPTIONS:0"
+    # 验证码交互类型：blockPuzzle 滑块拼图，clickWord 文字点选
+    type: "$CAPTCHA_TYPE:blockPuzzle"
+    # 每分钟允许二次验证的次数
+    verifyMinuteLimit: "$CAPTCHA_VERIFY_MINUTE_LIMIT:60"
+    # 验证码图片水印，默认使用应用名称
+    waterMark: "$CAPTCHA_WATER_MARK:官网"
+  objectStorage:
+    # 对象存储实现类型
+    type: "pg"
+  # 应用对外公开的基础访问地址
+  publicBaseUrl: "$PUBLIC_BASE_URL:http://localhost:48083"
+  web:
+    # HTTP API 统一路径前缀
+    apiPrefix: "$API_PREFIX:/"
