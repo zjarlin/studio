@@ -38,7 +38,7 @@ internal fun FrontendTreeTable.renderNodeActions(): String {
     return """
         |          <span class="tree-table-layout__node-actions">
         |            <el-tooltip content="更多操作">
-        |              <el-dropdown trigger="click" @command="(command) => handleTreeAction(command, data)">
+        |              <el-dropdown trigger="click" @command="(command: string) => handleTreeAction(command, data)">
         |                <el-button circle link size="small" type="primary" @click.stop><Icon icon="ep:more-filled" /></el-button>
         |                <template #dropdown>
         |                  <el-dropdown-menu>

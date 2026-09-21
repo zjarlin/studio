@@ -4,7 +4,7 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //lib/iot/device-simulator-api: exported
+  - ../device-simulator-api: exported
   - $libs.kotlinx.coroutines.core
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin
@@ -19,5 +19,5 @@ repositories:
     url: https://jitpack.io
 
 test-dependencies:
-  - //lib/iot/protocol-reader
-  - //lib/iot/device-runtime
+  - ../protocol-reader
+  - ../device-runtime

@@ -9,10 +9,11 @@ export interface RequestOptions {
 }
 export interface Session {
   accessToken?: string
+  refreshToken?: string
   tenantId?: string | number
 }
 export type RequestClient = Record<
-  'get' | 'post' | 'put' | 'delete' | 'download' | 'upload',
+  'get' | 'post' | 'postOriginal' | 'put' | 'delete' | 'download' | 'upload',
   (options: RequestOptions) => Promise<unknown>
 >
 export function createRequestClient(options: {
@@ -20,5 +21,6 @@ export function createRequestClient(options: {
   apiBase: string
   session: () => Session
   demo: DemoTransport
+  refreshSession?: () => Promise<boolean>
   fetcher?: typeof fetch
 }): RequestClient

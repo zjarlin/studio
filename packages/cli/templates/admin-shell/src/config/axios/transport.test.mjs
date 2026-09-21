@@ -121,6 +121,7 @@ test('业务演示模式的登录、权限和个人资料始终请求原后端',
     ['post', '/system/auth/login'],
     ['post', '/system/auth/logout'],
     ['get', '/system/auth/get-permission-info'],
+    ['get', '/system/captcha/config'],
     ['get', '/system/user/profile/get'],
     ['put', '/system/user/profile/update'],
     ['put', '/system/user/profile/update-password']
@@ -128,6 +129,29 @@ test('业务演示模式的登录、权限和个人资料始终请求原后端',
     assert.equal(await client[method]({ url }), true)
     assert.deepEqual(calls.at(-1), { url: `/admin-api${url}`, method: method.toUpperCase() })
   }
+})
+
+test('业务演示模式验证码保留 Anji 原始响应，失败不会进入演示数据', async () => {
+  const calls = []
+  const response = { repCode: '6111', repMsg: '验证失败', repData: null }
+  const client = createRequestClient({
+    mode: 'demo',
+    apiBase: '/admin-api',
+    session: () => ({}),
+    demo: {
+      request: () => {
+        throw new Error('验证码不得使用本地数据')
+      }
+    },
+    fetcher: async (url) => {
+      calls.push(url)
+      return Response.json(response)
+    }
+  })
+  for (const url of ['/system/captcha/get', '/system/captcha/check']) {
+    assert.deepEqual(await client.postOriginal({ url }), response)
+  }
+  assert.deepEqual(calls, ['/admin-api/system/captcha/get', '/admin-api/system/captcha/check'])
 })
 
 test('业务演示模式显式上传头像到后端，后端失败不回退本地', async () => {
@@ -162,4 +186,107 @@ test('业务演示模式显式上传头像到后端，后端失败不回退本�
   await assert.rejects(failedClient.upload(options), { status: 503 })
   await assert.rejects(failedClient.post({ url: '/system/auth/login' }), { status: 503 })
   assert.equal(demoCalls, 0)
+})
+
+test('HTTP 401 触发一次刷新并原样重放请求', async () => {
+  const seen = []
+  let refreshes = 0
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale-token' }),
+    refreshSession: async () => {
+      refreshes += 1
+      return true
+    },
+    demo: {
+      request: () => {
+        throw new Error('unexpected')
+      }
+    },
+    fetcher: async (url, options) => {
+      seen.push(options.headers.get('Authorization'))
+      return seen.length === 1
+        ? new Response(null, { status: 401 })
+        : Response.json({ code: 0, data: 'ok' })
+    }
+  })
+  assert.equal(await client.get({ url: '/system/user/profile/get' }), 'ok')
+  assert.equal(refreshes, 1)
+  assert.deepEqual(seen, ['Bearer stale-token', 'Bearer stale-token'])
+})
+
+test('业务码 401 触发刷新；刷新失败时抛出原始错误', async () => {
+  let refreshes = 0
+  const recovered = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale' }),
+    refreshSession: async () => {
+      refreshes += 1
+      return true
+    },
+    demo: {
+      request: () => {
+        throw new Error('unexpected')
+      }
+    },
+    fetcher: async () =>
+      refreshes === 0
+        ? Response.json({ code: 401, msg: '过期' })
+        : Response.json({ code: 0, data: 7 })
+  })
+  assert.equal(await recovered.get({ url: '/system/user/page' }), 7)
+  assert.equal(refreshes, 1)
+
+  const failed = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale' }),
+    refreshSession: async () => false,
+    demo: {
+      request: () => {
+        throw new Error('unexpected')
+      }
+    },
+    fetcher: async () => Response.json({ code: 401, msg: '登录已过期' })
+  })
+  await assert.rejects(failed.get({ url: '/system/user/page' }), { code: 401 })
+})
+
+test('并发 401 只触发一次刷新，全部请求重放成功', async () => {
+  let refreshes = 0
+  const attempts = new Map()
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale' }),
+    refreshSession: async () => {
+      refreshes += 1
+      return true
+    },
+    demo: {
+      request: () => {
+        throw new Error('unexpected')
+      }
+    },
+    fetcher: async (url) => {
+      const count = (attempts.get(url) ?? 0) + 1
+      attempts.set(url, count)
+      return count === 1
+        ? new Response(null, { status: 401 })
+        : Response.json({ code: 0, data: url })
+    }
+  })
+  const results = await Promise.all([
+    client.get({ url: '/system/user/get?id=1' }),
+    client.get({ url: '/system/role/get?id=2' }),
+    client.get({ url: '/system/dept/get?id=3' })
+  ])
+  assert.equal(refreshes, 1)
+  assert.deepEqual(results, [
+    '/admin-api/system/user/get?id=1',
+    '/admin-api/system/role/get?id=2',
+    '/admin-api/system/dept/get?id=3'
+  ])
 })

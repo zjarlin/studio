@@ -117,15 +117,21 @@ export const login = async (credentials: {
   username: string
   password: string
   tenantId?: string
+  captchaVerification?: string
 }): Promise<void> => {
   const revision = sessionRevision.value
   const token = await request.post<{
     accessToken: string
+    refreshToken?: string
     userId?: number
     tenantId?: number | string
   }>({
     url: '/system/auth/login',
-    data: { username: credentials.username, password: credentials.password },
+    data: {
+      username: credentials.username,
+      password: credentials.password,
+      captchaVerification: credentials.captchaVerification
+    },
     headers: credentials.tenantId ? { 'tenant-id': credentials.tenantId } : undefined
   })
   if (typeof token?.accessToken !== 'string' || !token.accessToken.trim()) {
@@ -136,6 +142,7 @@ export const login = async (credentials: {
   }
   saveApiSession({
     accessToken: token.accessToken,
+    refreshToken: token.refreshToken,
     userId: token.userId,
     tenantId: token.tenantId ?? credentials.tenantId
   })

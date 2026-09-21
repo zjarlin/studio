@@ -113,6 +113,9 @@ function createStudioRepository() {
   const userSeed = "lib/system/user/src/main/resources/db/migration/V20260702_170700__system_user_initial_data.sql";
   mkdirSync(path.dirname(path.join(repository, userSeed)), { recursive: true });
   cpSync(path.join(REPOSITORY_ROOT, userSeed), path.join(repository, userSeed));
+  const targetProfile = ".code-studio/target-profile.json";
+  mkdirSync(path.dirname(path.join(repository, targetProfile)), { recursive: true });
+  cpSync(path.join(REPOSITORY_ROOT, targetProfile), path.join(repository, targetProfile));
   writeFileSync(path.join(repository, "libs.versions.toml"), readFileSync(path.join(REPOSITORY_ROOT, "libs.versions.toml")));
   const wrapper = path.join(repository, "kotlin");
   writeFileSync(wrapper, readFileSync(path.join(REPOSITORY_ROOT, "kotlin")));
@@ -349,6 +352,11 @@ test("init preserves existing YAML and is idempotent", () => {
   const createApplicationRunFile = path.join(workspace, ".run", "Code Studio - Create Application.run.xml");
   const createApplicationRun = readFileSync(createApplicationRunFile, "utf8");
   const localFile = path.join(workspace, ".code-studio", "local.yaml");
+  const targetProfileFile = path.join(workspace, ".code-studio", "target-profile.json");
+  const platformProfile = JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, ".code-studio", "target-profile.json"), "utf8"));
+  assert.deepEqual(JSON.parse(readFileSync(targetProfileFile, "utf8")), platformProfile);
+  assert.match(platformProfile.symbols["runtime.lowcode-package"], /^[a-z][\w.]+$/);
+  writeFileSync(targetProfileFile, JSON.stringify({ id: "default", symbols: {}, capabilities: [] }));
   const customizedLocal = `${readFileSync(localFile, "utf8")}custom: preserved\n`;
   const controllerTemplate = path.join(workspace, ".code-studio", "templates", "controller.kt.tpl");
   const customizedControllerTemplate = `${readFileSync(controllerTemplate, "utf8")}\n// preserved\n`;
@@ -371,11 +379,7 @@ test("init preserves existing YAML and is idempotent", () => {
     );
   }
   assert.equal(readFileSync(createApplicationRunFile, "utf8"), createApplicationRun);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(workspace, ".code-studio", "target-profile.json"), "utf8")), {
-    id: "default",
-    symbols: {},
-    capabilities: [],
-  });
+  assert.deepEqual(JSON.parse(readFileSync(targetProfileFile, "utf8")), platformProfile);
   assert.deepEqual(JSON.parse(readFileSync(path.join(workspace, ".code-studio", "infrastructure.json"), "utf8")), {
     formatVersion: 1,
     mode: "source",
@@ -414,6 +418,11 @@ test("init preserves existing YAML and is idempotent", () => {
   assertSuccess(lazyBootstrap);
   assert.equal(lazyBootstrap.stdout.trim().split(/\r?\n/).at(-1), PACKAGE_VERSION);
   assert.equal(existsSync(path.join(studioCliModules, "yaml", "package.json")), true);
+
+  const customProfile = `${JSON.stringify({ ...platformProfile, id: "custom-host", symbols: { ...platformProfile.symbols, "runtime.lowcode-package": "example.application.lowcode" } }, null, 4)}\n`;
+  writeFileSync(targetProfileFile, customProfile);
+  assertSuccess(run(workspace, "init", "--yes", "--repo", repository));
+  assert.equal(readFileSync(targetProfileFile, "utf8"), customProfile);
 
   assertSuccess(run(workspace, "add", "library", "identity/users"));
   const updatedProject = parse(readFileSync(path.join(workspace, "project.yaml"), "utf8"));
@@ -554,6 +563,15 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.match(appModule, /\/\/studio\/lib\/system\/user/);
   assert.match(appModule, /\/\/studio\/lib\/database\/impl-database-ktor/);
   assert.match(appModule, /mainClass: application\.orders\.ApplicationKt/);
+  // 业务库承载元数据生成的实体、Service 与 Controller，必须带持久化与 CRUD 依赖。
+  assert.match(companionLibraryModule, /\/\/studio\/build-config\/persistence\.module-template\.yaml/);
+  assert.match(companionLibraryModule, /\/\/studio\/build-config\/dependency-injection\.module-template\.yaml/);
+  assert.match(companionLibraryModule, /\/\/studio\/lib\/crud\/platform-crud/);
+  assert.match(companionLibraryModule, /\/\/studio\/lib\/lowcode\/lowcode-runtime: exported/);
+  assert.match(companionLibraryModule, /\/\/studio\/lib\/dictionary\/translation/);
+  assert.match(companionLibraryModule, /moduleId: ":orders-lib"/);
+  assert.match(libraryModule, /\/\/studio\/lib\/crud\/platform-crud/);
+  assert.match(libraryModule, /moduleId: ":users"/);
   const applicationSource = readFileSync(path.join(workspace, "apps", "orders", "src", "main", "kotlin", "application", "orders", "Application.kt"), "utf8");
   assert.match(applicationSource, /^package application\.orders\n/);
   assert.match(applicationSource, /EngineMain\.main\(configArguments \+ args\)/);
@@ -629,6 +647,60 @@ test("add app creates a companion library and autonomous contributors", () => {
   const duplicate = run(workspace, "add", "app", "orders");
   assert.notEqual(duplicate.status, 0);
   assert.match(duplicate.stderr, /contributor id orders already exists/);
+});
+
+test("add app writes a deployment compose file and package command validates module kind", () => {
+  const workspace = temporaryDirectory("package");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
+  writeSourceRuntimeContributors(workspace);
+  assertSuccess(run(workspace, "add", "app", "orders"));
+
+  const compose = readFileSync(path.join(workspace, "apps", "orders", "docker-compose.yml"), "utf8");
+  assert.match(compose, /eclipse-temurin:21-jre/);
+  assert.match(compose, /APPLICATION_ARTIFACT/);
+  assert.match(compose, /application\.jar/);
+
+  // package 只接受 jvm/app 模块；库模块直接拒绝，不会尝试打包。
+  assertSuccess(run(workspace, "add", "library", "sales"));
+  const rejected = run(workspace, "package", "sales");
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr, /requires a jvm\/app module/);
+});
+
+test("iot preset adds IoT dependencies, contributors and lifecycle starters", () => {
+  const workspace = temporaryDirectory("preset");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--app", "iotdemo", "--preset", "iot"));
+
+  const module = readFileSync(path.join(workspace, "apps", "iotdemo", "module.yaml"), "utf8");
+  assert.match(module, /\/\/studio\/lib\/biz\/iot/);
+  assert.match(module, /\/\/studio\/lib\/iot\/protocol-reader/);
+  assert.match(module, /\/\/studio\/lib\/system\/area/);
+
+  const contributor = JSON.parse(readFileSync(path.join(workspace, "apps", "iotdemo", "src", "main", "resources", "META-INF", "code-studio", "contributor.json"), "utf8"));
+  assert.ok(contributor.requires.includes("iot"));
+  assert.ok(contributor.requires.includes("biz-project"));
+  assert.ok(contributor.requires.includes("system-area"));
+
+  const packageDirectory = path.join(workspace, "apps", "iotdemo", "src", "main", "kotlin", "application", "iotdemo");
+  assert.equal(existsSync(path.join(packageDirectory, "CollectionStarter.kt")), true);
+  assert.equal(existsSync(path.join(packageDirectory, "SimulationStarter.kt")), true);
+  assert.equal(existsSync(path.join(packageDirectory, "SimulationEngine.kt")), true);
+  assert.match(readFileSync(path.join(packageDirectory, "CollectionStarter.kt"), "utf8"), /class CollectionStarter/);
+
+  // 默认预设不引入 IoT 依赖或生命周期文件。
+  const plain = temporaryDirectory("preset-none");
+  assertSuccess(run(plain, "init", "--yes", "--skip-submodule", "--app", "plain"));
+  const plainModule = readFileSync(path.join(plain, "apps", "plain", "module.yaml"), "utf8");
+  assert.doesNotMatch(plainModule, /\/\/studio\/lib\/biz\/iot/);
+  assert.equal(existsSync(path.join(plain, "apps", "plain", "src", "main", "kotlin", "application", "plain", "CollectionStarter.kt")), false);
+
+  // 非法预设与位置错误都要拒绝。
+  const invalid = run(plain, "add", "app", "bad", "--preset", "unknown");
+  assert.notEqual(invalid.status, 0);
+  assert.match(invalid.stderr, /--preset must be one of/);
+  const misplaced = run(plain, "add", "library", "misplaced", "--preset", "iot");
+  assert.notEqual(misplaced.status, 0);
+  assert.match(misplaced.stderr, /--preset is only valid/);
 });
 
 test("add validates contributor and Kotlin Toolchain module identity before writing", () => {

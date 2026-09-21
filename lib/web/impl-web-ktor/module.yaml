@@ -5,8 +5,8 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //lib/core/impl-application-ktor: exported
-  - //lib/web/web-runtime: exported
+  - ../../core/impl-application-ktor: exported
+  - ../web-runtime: exported
   - $libs.logback.classic
 
 test-dependencies:

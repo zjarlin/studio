@@ -38,3 +38,11 @@ export function buildNavigation(
   menus: readonly MenuRecord[],
   availablePaths: Iterable<string>
 ): NavigationItem[]
+export function collectAccessiblePaths(
+  menus: readonly MenuRecord[] | null | undefined,
+  availablePaths: Iterable<string>
+): Set<string> | null
+export function collectNoCachePaths(
+  menus: readonly MenuRecord[] | null | undefined,
+  availablePaths?: Iterable<string>
+): Set<string>

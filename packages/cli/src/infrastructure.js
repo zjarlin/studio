@@ -388,7 +388,7 @@ function tomlComment(line) {
   return "";
 }
 
-function catalogReference(alias) {
+export function catalogReference(alias) {
   return alias.replaceAll("-", ".");
 }
 

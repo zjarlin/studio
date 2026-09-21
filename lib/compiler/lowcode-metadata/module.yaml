@@ -6,9 +6,9 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //lib/metadata/metadata-core: exported
-  - //lib/compiler/constant: exported
-  - //lib/compiler/dto: exported
-  - //lib/compiler/validation: exported
+  - ../../metadata/metadata-core: exported
+  - ../constant: exported
+  - ../dto: exported
+  - ../validation: exported
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin

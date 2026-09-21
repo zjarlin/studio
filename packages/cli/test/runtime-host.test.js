@@ -94,7 +94,9 @@ test("generated runtime configuration requires external secrets and enables the 
   assert.equal(common.app.database.migrationValidateOnMigrate, true);
   assert.equal(common.app.database.migrationOutOfOrder, false);
   assert.deepEqual(common.app.security, { tokenValidation: true, restPermissionValidation: true });
-  assert.equal(common.app.captcha.enabled, false);
+  assert.equal(common.app.captcha.enabled, "$CAPTCHA_ENABLED:true");
+  assert.equal(common.app.captcha.type, "$CAPTCHA_TYPE:blockPuzzle");
+  assert.equal(common.app.captcha.waterMark, "$CAPTCHA_WATERMARK:example");
   assert.deepEqual(common.app.admin, { userId: 1, tenantId: 1 });
   assert.equal(common.app.objectStorage.type, "pg");
   assert.equal(development.app.profile.active, "dev");

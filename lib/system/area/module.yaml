@@ -2,14 +2,14 @@ product: jvm/lib
 
 apply:
   - ../../../build-config/persistence.module-template.yaml
-  - //build-config/code-studio.module-template.yaml
+  - ../../../build-config/code-studio.module-template.yaml
   - ../../../build-config/dependency-injection.module-template.yaml
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //lib/system/audit-model: exported
-  - //lib/lowcode/lowcode-runtime: exported
-  - //lib/web/web-runtime
+  - ../audit-model: exported
+  - ../../lowcode/lowcode-runtime: exported
+  - ../../web/web-runtime
 
 test-dependencies:
   - $libs.ktor.server.test.host

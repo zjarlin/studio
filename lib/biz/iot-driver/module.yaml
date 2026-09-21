@@ -1,13 +1,13 @@
 product: jvm/lib
 
 apply:
-  - //build-config/dependency-injection.module-template.yaml
-  - //build-config/http-contract.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //lib/iot/spi-iot-driver: exported
-  - //lib/plugin/plugin-core: exported
-  - //lib/web/web-runtime: exported
+  - ../../iot/spi-iot-driver: exported
+  - ../../plugin/plugin-core: exported
+  - ../../web/web-runtime: exported
 
 test-dependencies:
   - $libs.ktor.server.test.host

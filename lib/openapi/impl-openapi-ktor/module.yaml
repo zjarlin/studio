@@ -6,11 +6,11 @@ apply:
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //lib/compiler/openapi
-  - //lib/core/impl-application-ktor: exported
-  - //lib/web/impl-web-ktor
-  - //lib/lowcode/lowcode-runtime: exported
-  - //lib/web/web-runtime: exported
+  - ../../compiler/openapi
+  - ../../core/impl-application-ktor: exported
+  - ../../web/impl-web-ktor
+  - ../../lowcode/lowcode-runtime: exported
+  - ../../web/web-runtime: exported
   - $libs.ktor.server.core
   - $libs.koin.ktor
 

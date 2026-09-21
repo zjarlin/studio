@@ -4,7 +4,7 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //lib/object-storage/impl-object-storage-ktor: exported
+  - ../impl-object-storage-ktor: exported
   - $libs.ktor.server.core
   - $libs.minio
 

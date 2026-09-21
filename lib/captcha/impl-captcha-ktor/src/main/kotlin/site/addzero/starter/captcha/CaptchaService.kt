@@ -19,7 +19,8 @@ interface BehaviorCaptchaService : AuthenticationRequestVerifier {
 }
 
 /** 使用 Anji JVM core 和平台统一缓存的行为验证码服务。 */
-@Single
+// 显式暴露间接父接口，确保 Security 的校验器集合收集到同一个验证码实例。
+@Single(binds = [BehaviorCaptchaService::class, AuthenticationRequestVerifier::class])
 class CacheBackedBehaviorCaptchaService(
     config: CaptchaConfigSpi,
     cacheStore: KeyValueCacheStore,

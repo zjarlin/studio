@@ -6,8 +6,8 @@ apply:
   - ../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //lib/metadata/metadata-core: exported
-  - //lib/studio/server: exported
+  - ../metadata/metadata-core: exported
+  - ../studio/server: exported
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin
   - $libs.flyway.core

@@ -259,6 +259,23 @@ function resolvePath(parentPath, path) {
   return absolute.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/'
 }
 
+function resolveComponentPath(value) {
+  if (typeof value !== 'string') {
+    return ''
+  }
+  const component = value.trim()
+  if (
+    !component ||
+    component.startsWith('//') ||
+    /^[a-z][a-z\d+.-]*:/i.test(component) ||
+    /[\\%?#\x00-\x1f\x7f]/.test(component) ||
+    component.split('/').some((part) => ['.', '..'].includes(part))
+  ) {
+    return ''
+  }
+  return `/${component.replace(/^\/+/, '')}`.replace(/\/index$/, '') || '/'
+}
+
 export function buildNavigation(menus, availablePaths) {
   const available = new Set(availablePaths)
   const children = new Map()
@@ -284,10 +301,13 @@ export function buildNavigation(menus, availablePaths) {
         return []
       }
       const nested = branch(id, path, new Set([...ancestors, id]))
-      if (!nested.length && (type === 1 || !available.has(path))) {
+      // 后端菜单路径与文件路由可能不同；叶子只映射已注册组件，目录仍保留后端层级。
+      const navigationPath =
+        !nested.length && !available.has(path) ? resolveComponentPath(row.component) : path
+      if (!nested.length && (type === 1 || !available.has(navigationPath))) {
         return []
       }
-      const item = { path, title: row.name, icon: row.icon || 'ep:document' }
+      const item = { path: navigationPath, title: row.name, icon: row.icon || 'ep:document' }
       if (nested.length) {
         item.children = nested
       }
@@ -295,4 +315,69 @@ export function buildNavigation(menus, availablePaths) {
     })
   }
   return branch('0', '', new Set())
+}
+
+// 计算当前账号可访问的路由集合。目录菜单只贡献子级；叶子按组件路径或自身路径登记。
+// 演示模式或缺少菜单数据时返回 null，表示不做路由裁剪。
+export function collectAccessiblePaths(menus, availablePaths) {
+  if (!Array.isArray(menus) || menus.length === 0) {
+    return null
+  }
+  const available = new Set(availablePaths)
+  const accessible = new Set()
+  const walk = (rows, parentPath, ancestors) => {
+    for (const row of rows ?? []) {
+      const id = String(row.id)
+      if (ancestors.has(id)) {
+        continue
+      }
+      const enabled = row.status == null || Number(row.status) === 1
+      const visible = ![false, 0, 'false', '0'].includes(row.visible)
+      if (!enabled || !visible) {
+        continue
+      }
+      const path = resolvePath(parentPath, row.path)
+      const children = row.children ?? []
+      const nextAncestors = new Set([...ancestors, id])
+      if (children.length) {
+        walk(children, path, nextAncestors)
+        continue
+      }
+      const componentPath = resolveComponentPath(row.component)
+      for (const candidate of [path, componentPath]) {
+        if (candidate && available.has(candidate)) {
+          accessible.add(candidate)
+        }
+      }
+    }
+  }
+  walk(menus, '', new Set())
+  return accessible
+}
+
+// 菜单 keepAlive 默认为 true；返回 keepAlive 显式为 false 的叶子路径，需要禁用缓存。
+export function collectNoCachePaths(menus, availablePaths) {
+  const available = new Set(availablePaths ?? [])
+  const result = new Set()
+  const walk = (rows, parentPath) => {
+    for (const row of rows ?? []) {
+      const type = Number(row.type ?? 2)
+      const path = resolvePath(parentPath, row.path)
+      const children = row.children ?? []
+      if (children.length) {
+        walk(children, path)
+        continue
+      }
+      if (type !== 1 && row.keepAlive === false) {
+        const componentPath = resolveComponentPath(row.component)
+        for (const candidate of [path, componentPath]) {
+          if (candidate && (available.size === 0 || available.has(candidate))) {
+            result.add(candidate)
+          }
+        }
+      }
+    }
+  }
+  walk(menus, '')
+  return result
 }

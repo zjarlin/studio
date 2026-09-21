@@ -6,10 +6,10 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //lib/compiler/ddl
-  - //lib/web/web-runtime: exported
-  - //lib/metadata/metadata-core: exported
-  - //lib/studio/studio-runtime: exported
+  - ../../compiler/ddl
+  - ../../web/web-runtime: exported
+  - ../../metadata/metadata-core: exported
+  - ../studio-runtime: exported
   - $libs.flyway.core
   - $libs.flyway.postgresql: runtime-only
   - $libs.hikari

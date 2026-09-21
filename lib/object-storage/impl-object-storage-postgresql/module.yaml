@@ -5,8 +5,8 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //lib/object-storage/impl-object-storage-ktor: exported
-  - //lib/database/impl-database-ktor
+  - ../impl-object-storage-ktor: exported
+  - ../../database/impl-database-ktor
 
 settings:
   kotlin:

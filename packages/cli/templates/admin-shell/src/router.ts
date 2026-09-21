@@ -2,10 +2,13 @@ import type { Component } from 'vue'
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 
 import { pageMetadata } from '@/features/navigation/catalog.mjs'
+import { isPathAccessible } from '@/features/navigation/access'
 import { hasSession, safeRedirect } from '@/utils/auth'
 
 const pages = {
   ...import.meta.glob<{ default: Component }>('/src/pages/**/*.vue'),
+  // 元数据生成页面物化在 src/views/generated，页面仍由同一套文件路由与权限守卫消费。
+  ...import.meta.glob<{ default: Component }>('/src/views/generated/**/*.vue'),
   ...import.meta.glob<{ default: Component }>('/src/page-packages/*/src/views/**/index.vue')
 }
 const routes: RouteRecordRaw[] = Object.entries(pages)
@@ -15,6 +18,7 @@ const routes: RouteRecordRaw[] = Object.entries(pages)
     const path =
       file
         .replace(/^\/src\/page-packages\/[^/]+\/src\/views/, '')
+        .replace('/src/views', '')
         .replace('/src/pages', '')
         .replace(/\.vue$/, '')
         .replace(/\/index$/, '') || '/'
@@ -63,5 +67,12 @@ router.beforeEach((to) => {
   }
   if (to.path === '/login' && hasSession()) {
     return safeRedirect(to.query.redirect)
+  }
+  // 菜单加载完成后裁剪未授权路由；服务端接口权限仍是最终边界。
+  if (
+    !to.meta.public &&
+    !isPathAccessible(to.path, to.meta.group as string | undefined, to.meta.hidden === true)
+  ) {
+    return { path: '/home', replace: true }
   }
 })

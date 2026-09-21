@@ -5,9 +5,9 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //lib/core/impl-application-ktor: exported
-  - //lib/database/persistence: exported
-  - //lib/web/web-runtime
+  - ../../core/impl-application-ktor: exported
+  - ../persistence: exported
+  - ../../web/web-runtime
   - $libs.koin.ktor
 
 settings:

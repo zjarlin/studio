@@ -4,22 +4,22 @@ description: 提供官网内容、客户线索、公开查询与后台维护 API
 
 apply:
   - ../../build-config/persistence.module-template.yaml
-  - //build-config/code-studio.module-template.yaml
+  - ../../build-config/code-studio.module-template.yaml
   - ../../build-config/dependency-injection.module-template.yaml
   - ../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //lib/system/audit-model: exported
-  - //lib/system/file
-  - //lib/core/platform-core
-  - //lib/lowcode/lowcode-runtime
-  - //lib/database/persistence
-  - //lib/web/web-runtime
+  - ../system/audit-model: exported
+  - ../system/file
+  - ../core/platform-core
+  - ../lowcode/lowcode-runtime
+  - ../database/persistence
+  - ../web/web-runtime
   - $libs.jsoup
 
 test-dependencies:
-  - //lib/compiler/lowcode-source
-  - //lib/openapi/impl-openapi-ktor
+  - ../compiler/lowcode-source
+  - ../openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

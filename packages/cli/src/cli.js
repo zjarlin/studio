@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -36,6 +36,7 @@ import {
   renderLocalConfig,
   renderProjectYaml,
   renderTargetProfile,
+  resolveApplicationPreset,
   resolveModule,
   writeIfChanged,
 } from "./workspace.js";
@@ -49,6 +50,8 @@ import {
   resolveFrontendConfig,
   resolveFrontendLogo,
 } from "./frontend.js";
+import { resolveLoginAssets } from "./frontend-login.js";
+import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./frontend-generate.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CREATE_APPLICATION_RUN_FILE = path.join(".run", "Code Studio - Create Application.run.xml");
@@ -80,6 +83,10 @@ function parseOptions(args) {
       "studio-repo": { type: "string" },
       infra: { type: "string" },
       app: { type: "string" },
+      preset: { type: "string" },
+      "captcha-watermark": { type: "string" },
+      "studio-url": { type: "string" },
+      models: { type: "string", multiple: true },
       ...Object.fromEntries(ADMINISTRATOR_OPTIONS.map((name) => [name, { type: "string" }])),
       ...Object.fromEntries(FRONTEND_OPTIONS.map((name) => [name, { type: "string" }])),
       "platform-version": { type: "string" },
@@ -95,7 +102,9 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
+  --studio-url <url>
+  --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
 }
 
 function gitRepositoryRoot(directory) {
@@ -188,11 +197,16 @@ async function initialize(positionals, values, context, version) {
     || context.env.CODE_STUDIO_SKIP_STUDIO === "1"
     || context.env.CODE_STUDIO_SKIP_SUBMODULE === "1";
   const repository = skipStudio ? undefined : studioRepository(values, context.env, root);
-  const frontend = resolveFrontendConfig(root, values);
+  const frontend = resolveFrontendConfig(root, values, context.cwd);
+  const loginAssets = resolveLoginAssets(frontend, root);
   const logo = frontend.template === "yudao"
     ? resolveFrontendLogo(frontend, values["app-logo"] ? context.cwd : root)
     : undefined;
   const applicationSegments = values.app ? normalizeModuleName(values.app) : undefined;
+  const applicationOptions = {
+    captchaWatermark: values["captcha-watermark"] ?? frontend.defaults.title,
+    preset: resolveApplicationPreset(values.preset),
+  };
 
   const infrastructure = resolveInfrastructureConfig(
     root,
@@ -201,11 +215,11 @@ async function initialize(positionals, values, context, version) {
     { defaultMode: "source" },
   ).config;
   if (applicationSegments) {
-    const scaffolds = moduleScaffolds(root, "app", applicationSegments, infrastructure);
+    const scaffolds = moduleScaffolds(root, "app", applicationSegments, infrastructure, applicationOptions);
     const external = infrastructure.mode === "published" ? publishedContributors() : [];
     validateNewScaffolds(root, scaffolds, readContributors(root, external));
     const application = scaffolds[0];
-    frontendFiles(application.directory, application.id, frontend, logo);
+    frontendFiles(application.directory, application.id, frontend, logo, loginAssets);
   }
   if (!values["dry-run"]) {
     await mkdir(root, { recursive: true });
@@ -233,7 +247,7 @@ async function initialize(positionals, values, context, version) {
     ensureStudioCheckout(root, repository, values["dry-run"], context.output);
   }
   if (applicationSegments) {
-    const scaffolds = moduleScaffolds(root, "app", applicationSegments, infrastructure);
+    const scaffolds = moduleScaffolds(root, "app", applicationSegments, infrastructure, applicationOptions);
     const external = infrastructure.mode === "published" ? publishedContributors() : [];
     validateNewScaffolds(root, scaffolds, readContributors(root, external));
   }
@@ -274,9 +288,15 @@ async function initialize(positionals, values, context, version) {
       context.output,
     );
   }
-  if (!existsSync(targetProfileFile)) {
-    await writeIfChanged(targetProfileFile, renderTargetProfile(), values["dry-run"], context.output);
-  }
+  const existingTargetProfile = existsSync(targetProfileFile)
+    ? await readFile(targetProfileFile, "utf8")
+    : undefined;
+  await writeIfChanged(
+    targetProfileFile,
+    renderTargetProfile(existingTargetProfile),
+    values["dry-run"],
+    context.output,
+  );
   for (const fileName of SOURCE_TEMPLATE_FILES) {
     const target = path.join(sourceTemplateDirectory, fileName);
     if (!existsSync(target)) {
@@ -294,6 +314,11 @@ async function initialize(positionals, values, context, version) {
     const relativeLogo = path.posix.join(".code-studio", "assets", logo.fileName);
     await writeIfChanged(path.join(root, relativeLogo), logo.content, values["dry-run"], context.output);
     frontend.defaults.logo = relativeLogo;
+  }
+  for (const asset of loginAssets) {
+    const relativeFile = path.posix.join(".code-studio", "assets", asset.fileName);
+    await writeIfChanged(path.join(root, relativeFile), asset.content, values["dry-run"], context.output);
+    frontend.defaults.login[asset.field] = relativeFile;
   }
   await writeIfChanged(path.join(root, FRONTEND_FILE), renderFrontendConfig(frontend), values["dry-run"], context.output);
   const externalContributors = infrastructure.mode === "published" ? publishedContributors() : [];
@@ -327,6 +352,7 @@ async function initialize(positionals, values, context, version) {
       projectSource: renderedProject,
       frontend,
       logo,
+      loginAssets,
     });
   }
   context.output(`code-studio ${version} initialized at ${root}`);
@@ -393,14 +419,21 @@ async function addModule(positionals, values, context, initialized = {}) {
   const infrastructure = resolvedInfrastructure.config;
   const externalContributors = infrastructure.mode === "published" ? publishedContributors() : [];
   const segments = normalizeModuleName(name);
-  const scaffolds = moduleScaffolds(root, kind, segments, infrastructure);
+  const frontend = kind === "app"
+    ? initialized.frontend ?? resolveFrontendConfig(root, values, context.cwd)
+    : undefined;
+  const applicationOptions = {
+    captchaWatermark: values["captcha-watermark"] ?? frontend?.defaults.title,
+    preset: resolveApplicationPreset(values.preset),
+  };
+  const scaffolds = moduleScaffolds(root, kind, segments, infrastructure, applicationOptions);
   if (kind === "app") {
-    const frontend = initialized.frontend ?? resolveFrontendConfig(root, values);
+    const loginAssets = initialized.loginAssets ?? resolveLoginAssets(frontend, root);
     const logo = initialized.logo ?? (frontend.template === "yudao"
       ? resolveFrontendLogo(frontend, values["app-logo"] ? context.cwd : root)
       : undefined);
     const application = scaffolds[0];
-    const uiFiles = frontendFiles(application.directory, application.id, frontend, logo);
+    const uiFiles = frontendFiles(application.directory, application.id, frontend, logo, loginAssets);
     for (const [file, content] of uiFiles) {
       application.files.set(file, content);
     }
@@ -518,6 +551,69 @@ function devModule(positionals, context) {
     "--module",
     relativeModule,
   ], context, { CODE_STUDIO_SCHEMA: schema });
+}
+
+// 打包可执行 JAR，并把产物路径写入 .run，供 docker-compose 挂载部署。
+async function packageModule(positionals, values, context) {
+  if (!positionals[1] || positionals.length !== 2) {
+    throw new Error("usage: code-studio package <app>");
+  }
+  const root = findWorkspace(context.cwd);
+  const relativeModule = resolveModule(root, positionals[1]);
+  const moduleFile = path.join(root, relativeModule, "module.yaml");
+  const source = readFileSync(moduleFile, "utf8");
+  if (!/^product:\s+jvm\/app\s*$/m.test(source)) {
+    throw new Error(`code-studio package requires a jvm/app module: ${relativeModule}`);
+  }
+  const moduleName = path.basename(relativeModule);
+  const executable = existsSync(path.join(root, "kotlin")) ? path.join(root, "kotlin") : "kotlin";
+  runCommand(executable, ["package", "-m", moduleName, "-f", "executable-jar"], { cwd: root, env: context.env });
+  if (values["dry-run"]) {
+    return;
+  }
+  const outputDirectory = path.join(root, "build", "tasks", `_${moduleName}_executableJarJvm`);
+  if (!existsSync(outputDirectory)) {
+    throw new Error(`打包未产出目录: ${outputDirectory}`);
+  }
+  const jar = readdirSync(outputDirectory).find((entry) => entry.endsWith("-jvm-executable.jar"));
+  if (!jar) {
+    throw new Error(`打包未找到可执行 JAR: ${outputDirectory}`);
+  }
+  const artifact = path.join(outputDirectory, jar);
+  const runDirectory = path.join(root, ".run");
+  await mkdir(runDirectory, { recursive: true });
+  const artifactFile = path.join(runDirectory, `${moduleName}-artifact.path`);
+  await writeFile(artifactFile, `${artifact}\n`);
+  context.output(`artifact ${artifact}`);
+  context.output(`recorded ${artifactFile}`);
+}
+
+// 调用 Studio 授权 API 生成前端页面与菜单迁移；需要应用已带 Studio 启动。
+async function generateFrontendModule(positionals, values, context) {
+  if (positionals[1] !== "frontend") {
+    throw new Error("usage: code-studio generate frontend <app> --models <modelCode...>");
+  }
+  const application = positionals[2];
+  if (!application) {
+    throw new Error("usage: code-studio generate frontend <app> --models <modelCode...>");
+  }
+  const modelCodes = values.models === undefined
+    ? []
+    : Array.isArray(values.models)
+      ? values.models
+      : [values.models];
+  const parsed = parseGenerateArguments(["--application", application, ...modelCodes]);
+  const studioUrl = (values["studio-url"] ?? context.env.STUDIO_URL ?? DEFAULT_STUDIO_URL).replace(/\/$/, "");
+  const applicationDirectory = path.join(findWorkspace(context.cwd), "apps", application);
+  const result = await generateFrontend({
+    application: parsed.applicationCode,
+    modelCodes: parsed.modelCodes,
+    cwd: path.join(applicationDirectory, "ui"),
+    studioUrl,
+  });
+  if (result.createdFiles.length) context.output(`created ${result.createdFiles.join(", ")}`);
+  if (result.skippedDirectories.length) context.output(`skipped ${result.skippedDirectories.join(", ")}`);
+  if (result.menuMigration) context.output(`menu migration ${result.menuMigration}`);
 }
 
 function moduleTask(positionals, context, command, taskName) {
@@ -712,6 +808,14 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   }
 
   const command = positionals[0];
+  if (values["captcha-watermark"] !== undefined) {
+    if (!((command === "init" && values.app) || (command === "add" && positionals[1] === "app"))) {
+      throw new Error("--captcha-watermark is only valid for init --app and add app");
+    }
+    if (/[\x00-\x1f\x7f]/.test(values["captcha-watermark"])) {
+      throw new Error("--captcha-watermark must not contain control characters; use an empty string to hide it");
+    }
+  }
   if (values.app !== undefined && command !== "init") {
     throw new Error("--app is only valid for init");
   }
@@ -737,6 +841,9 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   if ((values.infra || values["platform-version"]) && !["init", "add"].includes(command)) {
     throw new Error("--infra and --platform-version are only valid for init and add app");
   }
+  if (values.preset !== undefined && !((command === "init" && values.app) || (command === "add" && positionals[1] === "app"))) {
+    throw new Error("--preset is only valid for init --app and add app");
+  }
   if (command === "init") {
     await initialize(positionals, values, context, version);
   } else if (command === "add") {
@@ -747,6 +854,10 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
     moduleTask(positionals, context, command, "refreshCodeStudioMetadata");
   } else if (command === "sync") {
     moduleTask(positionals, context, command, "codeStudioSync");
+  } else if (command === "package") {
+    await packageModule(positionals, values, context);
+  } else if (command === "generate") {
+    await generateFrontendModule(positionals, values, context);
   } else if (command === "doctor") {
     doctor(context, version);
   } else if (command === "upgrade") {

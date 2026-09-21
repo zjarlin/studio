@@ -6,6 +6,6 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //lib/compiler/lowcode-metadata: exported
+  - ../lowcode-metadata: exported
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin

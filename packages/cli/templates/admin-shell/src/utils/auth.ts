@@ -8,6 +8,7 @@ export interface SessionState {
   signedOut?: boolean
   userId?: number
   accessToken?: string
+  refreshToken?: string
   tenantId?: string | number
   permissions?: string[]
   roles?: string[]
@@ -32,6 +33,7 @@ export const sessionRevision = ref(0)
 export const getSessionState = (): SessionState => session.value
 export const hasSession = (): boolean => sessionIsActive(appConfig.dataMode, session.value)
 export const getAccessToken = (): string => getSessionState().accessToken ?? ''
+export const getRefreshToken = (): string => getSessionState().refreshToken ?? ''
 export const getTenantId = (): string => String(getSessionState().tenantId ?? '')
 
 const writeSession = (value: SessionState): void => {
@@ -53,6 +55,18 @@ export const updateSessionPermissions = (permissions: string[], roles: string[])
     return
   }
   const value = { ...session.value, permissions, roles }
+  localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(value))
+  session.value = value
+}
+
+// 刷新成功后只替换令牌字段，保留权限、角色与租户身份，避免页头身份闪空。
+// 这里不递增 sessionRevision：令牌续期不是身份切换，进行中的资料请求不应被判为会话变更。
+export const updateSessionTokens = (accessToken: string, refreshToken?: string): void => {
+  const value = {
+    ...session.value,
+    accessToken,
+    refreshToken: refreshToken ?? session.value.refreshToken
+  }
   localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(value))
   session.value = value
 }

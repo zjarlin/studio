@@ -1,9 +1,14 @@
 import { reactive, ref, watch } from 'vue'
 import configuration from '../app.config.json'
+import { normalizeLoginConfiguration, type LoginConfiguration } from './features/login/config.mjs'
 
-export const appConfig = Object.freeze(configuration)
+export const appConfig = Object.freeze({
+  ...configuration,
+  login: normalizeLoginConfiguration((configuration as { login?: unknown }).login)
+})
 
 export interface AppSettings {
+  login: LoginConfiguration
   title: string
   logo: string
   themeColor: string
@@ -20,6 +25,7 @@ export interface AppSettings {
 
 const storageKey = `admin-shell:${appConfig.appId}:settings:v1`
 const defaults: AppSettings = {
+  login: { ...appConfig.login },
   title: appConfig.title,
   logo: appConfig.logo,
   themeColor: appConfig.themeColor,
@@ -38,19 +44,23 @@ const readSettings = (): AppSettings => {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(storageKey) || 'null')
     if (!saved || typeof saved !== 'object') {
-      return { ...defaults }
+      return { ...defaults, login: { ...defaults.login } }
     }
     const values = saved as Record<string, unknown>
     const result = { ...defaults }
     for (const key of Object.keys(defaults) as (keyof AppSettings)[]) {
+      if (key === 'login') {
+        continue
+      }
       if (typeof values[key] === typeof defaults[key]) {
         Object.assign(result, { [key]: values[key] })
       }
     }
+    result.login = normalizeLoginConfiguration(values.login, defaults.login)
     return result
   } catch (error) {
     console.warn('无法读取应用偏好，将使用默认配置。', error)
-    return { ...defaults }
+    return { ...defaults, login: { ...defaults.login } }
   }
 }
 
@@ -58,7 +68,7 @@ export const settings = reactive<AppSettings>(readSettings())
 export const settingsSaveState = ref<'saved' | 'error'>('saved')
 
 export const resetSettings = () => {
-  Object.assign(settings, defaults)
+  Object.assign(settings, defaults, { login: { ...defaults.login } })
 }
 
 // 本地图片跟随部署前缀；外部图片和内嵌图片保持原地址。

@@ -3,6 +3,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isSeq, parseDocument } from "yaml";
 import {
+  PLATFORM_ARTIFACTS,
+  catalogReference,
   publishedContributorCoordinates,
   publishedContributorIds,
   publishedDependencies,
@@ -35,6 +37,244 @@ const APPLICATION_SOURCE_DEPENDENCIES = [
   "//studio/lib/web/impl-web-ktor",
 ];
 const APPLICATION_SOURCE_CONTRIBUTORS = ["system-file", "system-logger", "system-message", "system-tenant", "system-user"];
+// 可选领域预设：只装配通用脚手架之外的能力，宿主与业务库职责边界保持不变。
+export const APPLICATION_PRESETS = Object.freeze(["none", "iot"]);
+const IOT_PRESET_DEPENDENCIES = [
+  "//studio/lib/biz/biz-project",
+  "//studio/lib/biz/iot",
+  "//studio/lib/iot/device-simulator",
+  "//studio/lib/iot/impl-iot-modbus",
+  "//studio/lib/iot/impl-iot-s7",
+  "//studio/lib/iot/impl-iot-sixin",
+  "//studio/lib/iot/impl-iot-xunrao",
+  "//studio/lib/iot/protocol-reader",
+  "//studio/lib/system/area",
+];
+// iot 预设新增的可选运行时贡献者；这些不在默认脚手架里。
+const IOT_PRESET_CONTRIBUTORS = ["biz-project", "iot", "system-area"];
+
+export function resolveApplicationPreset(preset) {
+  const value = (preset ?? "none").trim();
+  if (!APPLICATION_PRESETS.includes(value)) {
+    throw new Error(`--preset must be one of ${APPLICATION_PRESETS.join(", ")}`);
+  }
+  return value;
+}
+
+function presetDependencies(preset) {
+  return preset === "iot" ? IOT_PRESET_DEPENDENCIES : [];
+}
+
+function presetContributors(preset) {
+  return preset === "iot" ? IOT_PRESET_CONTRIBUTORS : [];
+}
+
+// iot 预设的应用生命周期：采集调度与模拟器回收/停机。宿主只负责协程生命周期，
+// 协议与业务规则仍留在 //studio/lib/biz/iot 与 //studio/lib/iot。
+function presetApplicationFiles(packageName, packageDirectory, preset) {
+  if (preset !== "iot") {
+    return [];
+  }
+  return [
+    [path.join(packageDirectory, "CollectionStarter.kt"), renderCollectionStarter(packageName)],
+    [path.join(packageDirectory, "SimulationStarter.kt"), renderSimulationStarter(packageName)],
+    [path.join(packageDirectory, "SimulationEngine.kt"), renderSimulationEngine(packageName)],
+  ];
+}
+
+function renderSimulationEngine(packageName) {
+  return `package ${packageName}
+
+import io.ktor.server.config.ApplicationConfig
+import org.koin.core.annotation.Single
+import site.addzero.iot.simulation.DeviceSimulator
+import site.addzero.iot.simulation.DeviceSimulators
+import site.addzero.iot.simulation.SimulatorRuntimeOptions
+
+/** iot 预设：把设备模拟器 SPI 绑定为 Koin 单例，供 SimulatorService 与控制器注入。 */
+@Single
+class SimulationEngine(config: ApplicationConfig) : DeviceSimulator by DeviceSimulators.create(
+    SimulatorRuntimeOptions(
+        serialBridgeExecutable = config.propertyOrNull("app.simulator.serialBridge")?.getString() ?: "socat",
+    ),
+)
+`;
+}
+
+function renderCollectionStarter(packageName) {
+  return `package ${packageName}
+
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStarted
+import io.ktor.server.application.ApplicationStopping
+import io.ktor.server.config.ApplicationConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.koin.core.annotation.Single
+import site.addzero.biz.iot.assembly.AssemblyRuntime
+import site.addzero.starter.AppStarter
+import site.addzero.starter.database.DatabaseConfigSpi
+import site.addzero.starter.database.DatabaseStarter
+
+/** iot 预设：在应用启动后按秒轮询装配运行，停机时取消协程。 */
+@Single
+class CollectionStarter(
+    private val runtime: AssemblyRuntime,
+    private val config: ApplicationConfig,
+    private val databaseConfig: DatabaseConfigSpi,
+) : AppStarter {
+    override val order = 210
+    override val dependsOn = setOf(DatabaseStarter::class)
+    override val enabled: Boolean
+        get() = databaseConfig.enabled &&
+            (config.propertyOrNull("app.collection.enabled")?.getString()?.toBooleanStrict() ?: true)
+
+    override fun install(target: Application) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("device-collection"))
+        target.monitor.subscribe(ApplicationStarted) {
+            scope.launch {
+                while (isActive) {
+                    try {
+                        runtime.run()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        target.environment.log.error("设备采集调度失败", error)
+                    }
+                    delay(1000)
+                }
+            }
+        }
+        target.monitor.subscribe(ApplicationStopping) { scope.cancel() }
+    }
+}
+`;
+}
+
+function renderSimulationStarter(packageName) {
+  return `package ${packageName}
+
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStarted
+import io.ktor.server.application.ApplicationStopping
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.koin.core.annotation.Single
+import site.addzero.biz.iot.simulation.SimulatorService
+import site.addzero.starter.AppStarter
+import site.addzero.starter.database.DatabaseConfigSpi
+import site.addzero.starter.database.DatabaseStarter
+
+/** iot 预设：周期性回收模拟器状态，停机时关闭所有模拟器。 */
+@Single
+class SimulationStarter(
+    private val simulator: SimulatorService,
+    private val databaseConfig: DatabaseConfigSpi,
+) : AppStarter {
+    override val dependsOn = setOf(DatabaseStarter::class)
+    override val enabled: Boolean
+        get() = databaseConfig.enabled
+
+    override fun install(target: Application) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        target.monitor.subscribe(ApplicationStarted) {
+            scope.launch {
+                while (isActive) {
+                    delay(5000)
+                    try {
+                        simulator.reap()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        target.environment.log.error("模拟器状态检查失败", error)
+                    }
+                }
+            }
+        }
+        target.monitor.subscribe(ApplicationStopping) {
+            scope.cancel()
+            runBlocking { simulator.shutdown() }
+        }
+    }
+}
+`;
+}
+// 业务库承载元数据生成的实体、Service 与 Controller，需要持久化、DI 与 HTTP 契约模板。
+const LIBRARY_SOURCE_APPLY = [
+  "//studio/build-config/persistence.module-template.yaml",
+  "//studio/build-config/code-studio.module-template.yaml",
+  "//studio/build-config/dependency-injection.module-template.yaml",
+  "//studio/build-config/http-contract.module-template.yaml",
+];
+const LIBRARY_SOURCE_DEPENDENCIES = [
+  "//studio/lib/crud/platform-crud",
+  "//studio/lib/dictionary/translation",
+  "//studio/lib/lowcode/lowcode-runtime: exported",
+  "//studio/lib/system/audit-model: exported",
+  "//studio/lib/web/web-runtime",
+];
+const LIBRARY_SOURCE_PROCESSORS = ["//studio/lib/dictionary/translation"];
+const LIBRARY_PUBLISHED_ARTIFACTS = [
+  "crud",
+  "dictionary-translation",
+  "lowcode",
+  "persistence",
+  "starter-database",
+  "web",
+];
+
+export function renderLibraryModule(mainClass, infrastructure = { mode: "source" }) {
+  const applySource = LIBRARY_SOURCE_APPLY.map((template) => `  - ${template}`).join("\n");
+  // published 模式不能引用 //studio/lib 源码模块，否则工作区会被判定为混合模式。
+  const dependencies = infrastructure.mode === "published"
+    ? [
+      `bom: $libs.${catalogReference(PLATFORM_ARTIFACTS.bom.alias)}`,
+      ...LIBRARY_PUBLISHED_ARTIFACTS.map((artifact) => `$libs.${catalogReference(artifact)}`),
+    ]
+    : LIBRARY_SOURCE_DEPENDENCIES;
+  const dependencySource = dependencies.map((dependency) => `  - ${dependency}`).join("\n");
+  const kspSection = infrastructure.mode === "published"
+    ? ""
+    : `    ksp:
+      processors:
+${LIBRARY_SOURCE_PROCESSORS.map((processor) => `        - ${processor}`).join("\n")}
+`;
+  return `product: jvm/lib
+
+apply:
+${applySource}
+
+dependencies:
+${dependencySource}
+
+settings:
+  kotlin:
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":${mainClass}"
+          logSeverity: info
+          versionCheckSeverity: info
+${kspSection}`;
+}
 
 function applicationHostTemplate(fileName, values = {}) {
   const source = readFileSync(new URL(`../templates/application-host/${fileName}`, import.meta.url), "utf8");
@@ -138,8 +378,22 @@ export function renderLocalConfig({ url, username, password } = {}) {
   return `database:\n  url: ${scalar(url, "DB_JDBC_URL")}\n  username: ${scalar(username, "DB_USERNAME")}\n  password: ${scalar(password, "DB_PASSWORD")}\n`;
 }
 
-export function renderTargetProfile() {
-  return `${JSON.stringify({ id: "default", symbols: {}, capabilities: [] }, null, 2)}\n`;
+export function renderTargetProfile(existingSource) {
+  if (existingSource !== undefined) {
+    const profile = JSON.parse(existingSource);
+    const legacy = profile?.id === "default"
+      && Object.keys(profile).length === 3
+      && profile.symbols !== null
+      && typeof profile.symbols === "object"
+      && !Array.isArray(profile.symbols)
+      && Object.keys(profile.symbols).length === 0
+      && Array.isArray(profile.capabilities)
+      && profile.capabilities.length === 0;
+    if (!legacy) {
+      return existingSource;
+    }
+  }
+  return readFileSync(new URL("../../../.code-studio/target-profile.json", import.meta.url), "utf8");
 }
 
 export function renderCreateApplicationRunConfiguration() {
@@ -315,10 +569,16 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
   const id = options.id ?? contributorId(segments);
   const packageName = ["application", ...segments.map(kotlinPackageSegment)].join(".");
   const packageDirectory = path.join(directory, "src", "main", "kotlin", ...packageName.split("."));
-  const hostValues = { PACKAGE_NAME: packageName, APPLICATION_ID: id, MODULE_NAME: segments.at(-1) };
+  const hostValues = {
+    PACKAGE_NAME: packageName,
+    APPLICATION_ID: id,
+    MODULE_NAME: segments.at(-1),
+    CAPTCHA_WATERMARK: JSON.stringify(`$CAPTCHA_WATERMARK:${options.captchaWatermark ?? id}`),
+  };
   const applicationFiles = kind === "app"
     ? [
       [path.join(packageDirectory, "Application.kt"), renderApplication(packageName)],
+      ...presetApplicationFiles(packageName, packageDirectory, options.preset),
       [path.join(packageDirectory, "README.md"), `# ${id} Application\n\n宿主入口复用 Koin 与 AppStarter；配置与运行说明见模块根目录 README.md。\n`],
       [path.join(directory, "README.md"), applicationHostTemplate("README.md.tpl", hostValues)],
       [path.join(directory, "src", "main", "resources", "application.yaml"), applicationHostTemplate("application.yaml.tpl", hostValues)],
@@ -326,8 +586,20 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
       [path.join(directory, "src", "main", "resources", "config", "dev", "application.yaml"), applicationHostTemplate("dev.yaml.tpl")],
       [path.join(directory, "src", "main", "resources", "config", "prod", "application.yaml"), applicationHostTemplate("prod.yaml.tpl")],
       [path.join(directory, "src", "main", "resources", "logback.xml"), renderDevelopmentLogging()],
+      [path.join(directory, "docker-compose.yml"), applicationHostTemplate("docker-compose.yml.tpl")],
     ]
     : [];
+  const moduleContent = kind === "app"
+    ? renderModule(
+      kind,
+      `${packageName}.ApplicationKt`,
+      options.dependencies,
+      options.contributorClasspath,
+      options.contributesMetadata !== false,
+    )
+    : options.contributesMetadata === false
+      ? renderModule(kind, undefined, options.dependencies, options.contributorClasspath, false)
+      : renderLibraryModule(segments.at(-1), options.infrastructure);
   const contributorFiles = options.contributesMetadata === false
     ? []
     : [
@@ -344,16 +616,7 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
     moduleFile: path.join(directory, "module.yaml"),
     contributorFile: path.join(directory, CONTRIBUTOR_FILE),
     files: new Map([
-      [
-        path.join(directory, "module.yaml"),
-        renderModule(
-          kind,
-          `${packageName}.ApplicationKt`,
-          options.dependencies,
-          options.contributorClasspath,
-          options.contributesMetadata !== false,
-        ),
-      ],
+      [path.join(directory, "module.yaml"), moduleContent],
       [path.join(directory, "README.md"), `# ${id}\n\n${options.description ?? "Code Studio contributor."}\n`],
       ...contributorFiles,
       ...applicationFiles,
@@ -361,14 +624,15 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
   };
 }
 
-export function moduleScaffolds(root, kind, segments, infrastructure = { mode: "source" }) {
+export function moduleScaffolds(root, kind, segments, infrastructure = { mode: "source" }, applicationOptions = {}) {
   if (kind === "library") {
-    return [scaffoldFiles(root, kind, segments)];
+    return [scaffoldFiles(root, kind, segments, { infrastructure })];
   }
   const librarySegments = [...segments.slice(0, -1), `${segments.at(-1)}-lib`];
-  const applicationLibrary = scaffoldFiles(root, "library", librarySegments);
+  const applicationLibrary = scaffoldFiles(root, "library", librarySegments, { infrastructure });
   if (infrastructure.mode === "published") {
     const application = scaffoldFiles(root, kind, segments, {
+      captchaWatermark: applicationOptions.captchaWatermark,
       dependencies: [`//${applicationLibrary.relativeDirectory}`, ...publishedDependencies()],
       requires: [applicationLibrary.id, ...publishedContributorIds()],
       contributorClasspath: publishedContributorCoordinates(infrastructure.platformVersion),
@@ -376,8 +640,18 @@ export function moduleScaffolds(root, kind, segments, infrastructure = { mode: "
     return [application, applicationLibrary];
   }
   const application = scaffoldFiles(root, kind, segments, {
-    dependencies: [`//${applicationLibrary.relativeDirectory}`, ...APPLICATION_SOURCE_DEPENDENCIES],
-    requires: [applicationLibrary.id, ...APPLICATION_SOURCE_CONTRIBUTORS],
+    captchaWatermark: applicationOptions.captchaWatermark,
+    preset: applicationOptions.preset,
+    dependencies: [
+      `//${applicationLibrary.relativeDirectory}`,
+      ...APPLICATION_SOURCE_DEPENDENCIES,
+      ...presetDependencies(applicationOptions.preset),
+    ],
+    requires: [
+      applicationLibrary.id,
+      ...APPLICATION_SOURCE_CONTRIBUTORS,
+      ...presetContributors(applicationOptions.preset),
+    ],
   });
   return [application, applicationLibrary];
 }

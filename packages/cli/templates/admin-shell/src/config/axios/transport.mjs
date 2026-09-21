@@ -1,16 +1,41 @@
 import { parseRequest } from '../../features/system-demo/model.mjs'
 
-export function createRequestClient({ mode, apiBase, session, demo, fetcher = globalThis.fetch }) {
+export function createRequestClient({
+  mode,
+  apiBase,
+  session,
+  demo,
+  refreshSession,
+  fetcher = globalThis.fetch
+}) {
   if (!['demo', 'api'].includes(mode)) {
     throw new Error('dataMode 必须为 demo 或 api。')
   }
-  const request = async (method, options, kind = 'json') => {
+  // 无感刷新令牌：并发 401 只触发一次刷新，其余请求等待同一 Promise。
+  let refreshing
+  const refreshOnce = () => {
+    if (!refreshSession) {
+      return Promise.resolve(false)
+    }
+    if (!refreshing) {
+      refreshing = Promise.resolve()
+        .then(() => refreshSession())
+        .then((value) => value !== false)
+        .catch(() => false)
+        .finally(() => {
+          refreshing = undefined
+        })
+    }
+    return refreshing
+  }
+  const request = async (method, options, kind = 'json', retried = false) => {
     const { path, params } = parseRequest(options)
     const accountPath = path.replace(/^\/+/, '')
     // 业务演示模式也必须通过现有后端验证账号、权限和个人资料。
     const requiresApi =
       options.mode === 'api' ||
       accountPath.startsWith('system/auth/') ||
+      accountPath.startsWith('system/captcha/') ||
       accountPath.startsWith('system/user/profile/')
     if (mode === 'demo' && !requiresApi) {
       const result = await demo.request(method, options)
@@ -49,6 +74,13 @@ export function createRequestClient({ mode, apiBase, session, demo, fetcher = gl
     }
     const response = await fetcher(url, { method, headers, body, signal: options.signal })
     if (!response.ok) {
+      // 访问令牌过期时先尝试刷新并原样重放；刷新失败或已重试过才抛出。
+      if (response.status === 401 && !retried) {
+        const refreshed = await refreshOnce()
+        if (refreshed) {
+          return request(method, options, kind, true)
+        }
+      }
       throw Object.assign(new Error(`API 请求失败（HTTP ${response.status}）。`), {
         status: response.status
       })
@@ -61,10 +93,19 @@ export function createRequestClient({ mode, apiBase, session, demo, fetcher = gl
       return response.blob()
     }
     const payload = await response.json()
+    if (kind === 'original') {
+      return payload
+    }
     if (!payload || typeof payload !== 'object' || !Object.hasOwn(payload, 'code')) {
       throw new Error('API 响应缺少业务状态码 code。')
     }
     if (![0, '0'].includes(payload.code)) {
+      if (Number(payload.code) === 401 && !retried) {
+        const refreshed = await refreshOnce()
+        if (refreshed) {
+          return request(method, options, kind, true)
+        }
+      }
       throw Object.assign(
         new Error(payload.msg || payload.message || `API 业务错误：${payload.code}`),
         { code: payload.code }
@@ -78,6 +119,7 @@ export function createRequestClient({ mode, apiBase, session, demo, fetcher = gl
   return {
     get: (options) => request('GET', options),
     post: (options) => request('POST', options),
+    postOriginal: (options) => request('POST', options, 'original'),
     put: (options) => request('PUT', options),
     delete: (options) => request('DELETE', options),
     download: (options) => request('GET', options, 'download'),

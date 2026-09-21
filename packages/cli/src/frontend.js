@@ -2,9 +2,12 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { frontendPagePackageFiles } from "./frontend-page-packages.js";
+import { applicationNavigationFiles } from "./navigation.js";
+import { LOGIN_OPTIONS, resolveLoginDefaults } from "./frontend-login.js";
+import { validateLoginConfiguration } from "../templates/admin-shell/src/features/login/config.mjs";
 
 export const FRONTEND_FILE = ".code-studio/frontend.json";
-export const FRONTEND_OPTIONS = ["frontend", "app-title", "app-logo", "theme-color", "ui-base", "api-base"];
+export const FRONTEND_OPTIONS = ["frontend", "app-title", "app-logo", "theme-color", "ui-base", "api-base", ...LOGIN_OPTIONS];
 const TEMPLATE_DIRECTORY = fileURLToPath(new URL("../templates/admin-shell/", import.meta.url));
 const DEFAULTS = {
   themeColor: "#409eff",
@@ -52,9 +55,12 @@ function validateConfig(config) {
     throw new Error("frontend defaults must be an object");
   }
   const defaults = config.defaults;
-  const supported = new Set([...Object.keys(DEFAULTS), "title", "logo"]);
+  const supported = new Set([...Object.keys(DEFAULTS), "title", "logo", "login"]);
   if (Object.keys(defaults).some((key) => !supported.has(key))) {
     throw new Error("frontend defaults contain unsupported fields");
+  }
+  if (defaults.login !== undefined) {
+    validateLoginConfiguration(defaults.login);
   }
   if (defaults.title !== undefined) {
     assertText(defaults.title, "app-title");
@@ -77,10 +83,11 @@ function validateConfig(config) {
   return config;
 }
 
-export function resolveFrontendConfig(root, values = {}) {
+export function resolveFrontendConfig(root, values = {}, cwd = root) {
   const file = path.join(root, FRONTEND_FILE);
   const existing = existsSync(file) ? validateConfig(JSON.parse(readFileSync(file, "utf8"))) : undefined;
   const defaults = { ...DEFAULTS, ...existing?.defaults };
+  defaults.login = resolveLoginDefaults(defaults.login, values, cwd);
   for (const [option, field] of Object.entries(OPTION_FIELDS)) {
     if (values[option] !== undefined) {
       defaults[field] = values[option];
@@ -121,14 +128,18 @@ export function resolveFrontendLogo(config, cwd) {
   return undefined;
 }
 
-export function frontendFiles(applicationDirectory, appId, config, logo) {
+export function frontendFiles(applicationDirectory, appId, config, logo, loginAssets = []) {
   if (config.template === "none") {
     return new Map();
   }
   const directory = path.join(applicationDirectory, "ui");
   const pageFiles = frontendPagePackageFiles(directory);
+  const navigationFiles = applicationNavigationFiles(applicationDirectory);
   const files = new Map(templateFiles().map((file) => [path.join(directory, path.relative(TEMPLATE_DIRECTORY, file)), readFileSync(file)]));
   for (const [file, content] of pageFiles) {
+    files.set(file, content);
+  }
+  for (const [file, content] of navigationFiles) {
     files.set(file, content);
   }
   const appConfig = {
@@ -138,7 +149,12 @@ export function frontendFiles(applicationDirectory, appId, config, logo) {
     title: config.defaults.title ?? appId,
     logo: logo ? `/${logo.fileName}` : config.defaults.logo ?? "/logo.svg",
     ...config.defaults,
+    login: validateLoginConfiguration(config.defaults.login ?? {}),
   };
+  for (const asset of loginAssets) {
+    appConfig.login[asset.field] = `/${asset.fileName}`;
+    files.set(path.join(directory, "public", asset.fileName), asset.content);
+  }
   if (logo) {
     appConfig.logo = `/${logo.fileName}`;
     files.set(path.join(directory, "public", logo.fileName), logo.content);

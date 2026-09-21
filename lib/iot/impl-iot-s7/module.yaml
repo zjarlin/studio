@@ -4,7 +4,7 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //lib/iot/spi-iot-driver: exported
+  - ../spi-iot-driver: exported
 
 settings:
   kotlin:

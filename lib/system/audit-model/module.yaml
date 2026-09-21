@@ -4,7 +4,7 @@ description: "System user audit associations and directory entity contracts"
 
 apply:
   - ../../../build-config/persistence.module-template.yaml
-  - //build-config/code-studio.module-template.yaml
+  - ../../../build-config/code-studio.module-template.yaml
   - ../../../build-config/dependency-injection.module-template.yaml
 
 plugins:
@@ -13,8 +13,8 @@ plugins:
       - ../user/src/main/lowcode-metadata/metadata.json
 
 dependencies:
-  - //lib/database/persistence: exported
-  - //lib/dictionary/translation
+  - ../../database/persistence: exported
+  - ../../dictionary/translation
 
 settings:
   kotlin:
@@ -30,4 +30,4 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - //lib/dictionary/translation
+        - ../../dictionary/translation

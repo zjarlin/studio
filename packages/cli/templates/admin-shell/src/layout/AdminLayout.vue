@@ -7,11 +7,13 @@ import { t } from '@/locales'
 import { availablePagePaths } from '@/router'
 import request from '@/config/axios'
 import { accountState, loadProfile } from '@/features/account/account'
+import { setDictMap } from '@/utils/dict'
 import {
   buildNavigation,
   type MenuRecord,
   type NavigationItem
 } from '@/features/navigation/catalog.mjs'
+import { applyMenuAccess, getNoCachePaths, resetMenuAccess } from '@/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
 import UserMenu from './UserMenu.vue'
 import NavigationMenu from './NavigationMenu.vue'
@@ -28,16 +30,34 @@ interface PageTab {
 
 const navigation = ref<NavigationItem[]>([])
 const navigationError = ref('')
+// 真实字典只加载一次；演示模式仍使用本地枚举，不请求后端。
+let dictLoaded = false
+const loadDictionaries = async () => {
+  if (dictLoaded || appConfig.dataMode === 'demo') {
+    return
+  }
+  try {
+    const list = await request.get<unknown[]>({ url: '/system/dict-data/simple-list' })
+    setDictMap(list)
+    dictLoaded = true
+  } catch (error) {
+    // 字典失败不应阻断路由；保留枚举默认值，下次进入布局时重试。
+    console.error('字典加载失败，保留默认枚举。', error)
+  }
+}
 const refreshNavigation = async () => {
   try {
     await loadProfile()
+    await loadDictionaries()
     const menus =
       appConfig.dataMode === 'demo'
         ? await request.get<MenuRecord[]>({ url: '/system/menu/list' })
         : accountState.permissionInfo?.menus ?? []
+    applyMenuAccess(menus, availablePagePaths)
     navigation.value = buildNavigation(menus, availablePagePaths)
     navigationError.value = ''
   } catch (error) {
+    resetMenuAccess()
     navigationError.value = error instanceof Error ? error.message : t('app.navigationFailed')
   }
 }
@@ -58,6 +78,13 @@ const collapsed = computed(() => settings.collapsed && !isMobile.value)
 const tabs = ref<PageTab[]>([{ path: '/home', title: t('app.home'), icon: 'home' }])
 const pageGroup = computed(() => (route.meta.group ? t(`app.${route.meta.group}`) : ''))
 const isSystemPage = computed(() => ['system', 'infra'].includes(String(route.meta.group)))
+// 菜单 keepAlive:false 的页面禁用缓存；首页与个人中心始终缓存。
+const cacheablePage = computed(() => {
+  if (route.path === '/home' || route.path === '/user/profile') {
+    return true
+  }
+  return !getNoCachePaths().has(route.path)
+})
 
 provide('openSettings', () => {
   settingsVisible.value = true
@@ -260,8 +287,17 @@ onBeforeUnmount(() => {
         />
         <RouterView v-slot="{ Component }">
           <KeepAlive :max="12">
-            <component :is="Component" :key="`${route.fullPath}:${refreshVersion}`" />
+            <component
+              :is="Component"
+              v-if="cacheablePage"
+              :key="`${route.fullPath}:${refreshVersion}`"
+            />
           </KeepAlive>
+          <component
+            :is="Component"
+            v-if="!cacheablePage"
+            :key="`${route.fullPath}:${refreshVersion}`"
+          />
         </RouterView>
       </main>
       <footer v-if="settings.showFooter" class="app-footer">

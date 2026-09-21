@@ -5,10 +5,10 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //lib/core/impl-application-ktor: exported
-  - //lib/database/impl-database-ktor
-  - //lib/cache/platform-cache: exported
-  - //lib/core/platform-core
+  - ../../core/impl-application-ktor: exported
+  - ../../database/impl-database-ktor
+  - ../platform-cache: exported
+  - ../../core/platform-core
   - $libs.koin.ktor
 
 settings:

@@ -14,5 +14,13 @@ module.exports = {
     ecmaVersion: 'latest'
   },
   rules: { 'vue/multi-word-component-names': 'off' },
-  ignorePatterns: ['dist', 'node_modules', 'pnpm-lock.yaml', 'src/page-packages', 'src/api']
+  // 生成页面使用 Vite 自动导入的 Vue API；与复制的公共页面一样交给类型检查和构建校验。
+  ignorePatterns: [
+    'dist',
+    'node_modules',
+    'pnpm-lock.yaml',
+    'src/page-packages',
+    'src/api',
+    'src/views/generated'
+  ]
 }

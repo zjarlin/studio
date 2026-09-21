@@ -4,21 +4,21 @@ description: "Agent protocols, execution, persistence, generated resources, and 
 
 apply:
   - ../../../build-config/persistence.module-template.yaml
-  - //build-config/code-studio.module-template.yaml
+  - ../../../build-config/code-studio.module-template.yaml
   - ../../../build-config/dependency-injection.module-template.yaml
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //lib/core/platform-core
-  - //lib/system/audit-model: exported
-  - //lib/lowcode/lowcode-runtime: exported
-  - //lib/database/persistence
-  - //lib/plugin/plugin-core: exported
-  - //lib/crypto/crypto-core
-  - //lib/core/impl-application-ktor: exported
-  - //lib/database/impl-database-ktor
-  - //lib/security/impl-security-ktor
-  - //lib/web/impl-web-ktor
+  - ../../core/platform-core
+  - ../audit-model: exported
+  - ../../lowcode/lowcode-runtime: exported
+  - ../../database/persistence
+  - ../../plugin/plugin-core: exported
+  - ../../crypto/crypto-core
+  - ../../core/impl-application-ktor: exported
+  - ../../database/impl-database-ktor
+  - ../../security/impl-security-ktor
+  - ../../web/impl-web-ktor
   - $libs.jackson.module.kotlin
   - $libs.json.schema.validator
   - $libs.koog.prompt.executor.model

@@ -5,7 +5,14 @@ import { appConfig } from '@/config'
 import { createDemoTransport } from '@/features/system-demo/model.mjs'
 import { createRequestClient, type RequestOptions } from './transport.mjs'
 
-import { getSessionState, invalidateSession, sessionRevision } from '@/utils/auth'
+import {
+  getRefreshToken,
+  getSessionState,
+  invalidateSession,
+  sessionRevision,
+  updateSessionTokens
+} from '@/utils/auth'
+import { createSessionRefresher } from '@/features/account/refresh.mjs'
 import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
 
 export { SESSION_STORAGE_KEY } from '@/utils/auth'
@@ -14,6 +21,11 @@ const client = createRequestClient({
   mode: appConfig.dataMode,
   apiBase: appConfig.apiBase,
   session: getSessionState,
+  refreshSession: createSessionRefresher({
+    apiBase: appConfig.apiBase,
+    getRefreshToken,
+    onRefreshed: (accessToken, refreshToken) => updateSessionTokens(accessToken, refreshToken)
+  }),
   demo: createDemoTransport({
     storage: localStorage,
     storageKey: `${appConfig.appId}:system-demo:v1`
@@ -29,6 +41,9 @@ const invoke = async <T>(method: keyof typeof client, options: RequestOptions): 
     }
     return result
   } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error
+    }
     const failure = error as { status?: number; code?: number | string }
     if (
       requestSession === sessionRevision.value &&
@@ -43,6 +58,7 @@ const invoke = async <T>(method: keyof typeof client, options: RequestOptions): 
 const request = {
   get: <T = any>(options: RequestOptions) => invoke<T>('get', options),
   post: <T = any>(options: RequestOptions) => invoke<T>('post', options),
+  postOriginal: <T = any>(options: RequestOptions) => invoke<T>('postOriginal', options),
   put: <T = any>(options: RequestOptions) => invoke<T>('put', options),
   delete: <T = any>(options: RequestOptions) => invoke<T>('delete', options),
   download: (options: RequestOptions) => invoke<Blob>('download', options),

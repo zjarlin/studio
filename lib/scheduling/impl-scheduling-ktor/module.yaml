@@ -5,10 +5,10 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //lib/core/impl-application-ktor: exported
-  - //lib/database/impl-database-ktor
-  - //lib/core/platform-core: exported
-  - //lib/database/persistence
+  - ../../core/impl-application-ktor: exported
+  - ../../database/impl-database-ktor
+  - ../../core/platform-core: exported
+  - ../../database/persistence
   - $libs.krontab
   - $libs.koin.ktor
 

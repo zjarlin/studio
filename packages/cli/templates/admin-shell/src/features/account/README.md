@@ -10,4 +10,10 @@
 
 头像选择先在浏览器校验和预览，保存资料时调用 `/infra/file/upload`，取得文件服务地址后再更新资料，遵循服务端头像地址约束。
 
-验证：在模板目录运行 `node --test src/features/account/*.test.mjs`；从 CLI 生成完整工程后运行 `npm run check`，并验收修改资料、头像预览、退出、刷新与重新登录。
+`LoginForm.vue` 提供独立账号密码表单，`showTenant` 默认关闭，`rememberAccount` 默认允许展示“记住账号”；浏览器仅按应用保存用户名，不保存密码或验证码证明。页面布局负责品牌与标题。验证码重试和取消保留表单输入，实际登录尝试结束后清空密码。
+
+登录页读取 `/system/captcha/config` 的服务端开关和 `blockPuzzle`／`clickWord` 类型；配置读取失败时显示重试并阻止登录，不接受本地安全开关。字段校验通过后自动弹出 `CaptchaChallenge.vue`。`captcha.mjs` 复用原 Anji 验证码的 crypto-js AES-ECB/PKCS7 协议，检查与登录证明使用同一份坐标明文。`/system/captcha/get`、`/system/captcha/check` 保留原始 `repCode` 信封，所有验证码请求始终走真实 API。
+
+挑战过期、检查失败后需获取新挑战；关闭、刷新和卸载会取消请求，并拒绝迟到响应。滑块支持鼠标、触摸和方向键，点选按 310×155 原图换算手机坐标，也可用方向键及空格选择。crypto-js 是兼容已有服务端 ECB 协议所需的唯一额外运行依赖，不复制旧验证码组件的图标和样式依赖。
+
+验证：在模板目录运行 `node --test src/features/account/*.test.mjs`；从 CLI 生成完整工程后运行 `npm run check`，并验收验证码失败／刷新／取消、两种验证码、记住账号、修改资料、头像预览、退出、刷新与重新登录。

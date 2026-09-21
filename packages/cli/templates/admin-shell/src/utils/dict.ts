@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { DICTIONARIES } from '@/features/system-demo/seeds.mjs'
+import { parseDictDataList } from '@/features/account/dict.mjs'
 
 export type DictColor = '' | 'primary' | 'success' | 'warning' | 'info' | 'danger'
 
@@ -50,6 +51,13 @@ for (const [dictType, options] of Object.entries(DICTIONARIES)) {
 // 宿主加载真实字典后可以覆盖枚举默认文案。
 export const setDictOptions = (dictType: string, options: DictDataType[]) => {
   dictionaries[dictType] = options
+}
+
+// API 模式用后端字典覆盖演示枚举；同一字典类型整体替换，避免新旧值混用。
+export const setDictMap = (list: unknown): void => {
+  for (const [dictType, options] of parseDictDataList(list)) {
+    dictionaries[dictType] = options as DictDataType[]
+  }
 }
 
 export const getDictOptions = (dictType: string): DictDataType[] => dictionaries[dictType] ?? []
