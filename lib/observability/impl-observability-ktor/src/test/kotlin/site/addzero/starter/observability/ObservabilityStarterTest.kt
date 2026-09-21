@@ -17,7 +17,8 @@ class ObservabilityStarterTest {
     fun `暴露健康检查和 Prometheus 文本指标`() = testApplication {
         application {
             val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
-            configurePlatformWeb(registry)
+            registry.counter("observability_test_requests").increment()
+            configurePlatformWeb()
             ObservabilityStarter(registry).install(this)
         }
 
@@ -30,6 +31,6 @@ class ObservabilityStarterTest {
         assertEquals("text", metrics.contentType()?.contentType)
         assertEquals("plain", metrics.contentType()?.contentSubtype)
         assertEquals("0.0.4", metrics.contentType()?.parameters?.firstOrNull { parameter -> parameter.name == "version" }?.value)
-        assertTrue(metrics.bodyAsText().contains("ktor_http_server_requests"))
+        assertTrue(metrics.bodyAsText().contains("observability_test_requests_total"))
     }
 }
