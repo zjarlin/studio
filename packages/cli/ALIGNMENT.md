@@ -31,6 +31,17 @@
 - 前端生成已有 CLI 入口：`code-studio generate frontend <app> --models <modelCode...>` 调用 Studio `generate-frontend`，写入页面与菜单迁移，并校验目标目录必须是应用自己的 `src/views`。
 - 元数据入库仍走贡献者 `db/studio/migration` SQL；DDL 仍由 `generateCodeStudioMigration` 产出候选后人工审核固化，属于设计选择而非缺口。
 
+## 阶段 2 追加：元数据 authoring 升级为 CLI 子命令
+
+把 demo 从“手写 author 脚本 + 手写 baseline SQL”升级为 CLI 原生命令，快照与运行时 SQL 同源生成。
+
+- `code-studio add model <module> <modelCode> --table <name> --field <name:Type[:option=value]...> [--query <field:Operator[:ValueType]>] [--tree] [--tree-model <modelCode>] [--path <route>] [--no-menu]`：向贡献者快照追加实体模型，并写出 Studio 元数据迁移（`lowcode_model`、`lowcode_field`、`lowcode_query`、`lowcode_query_condition`）。首次写入时同时创建 `lowcode_definition`、`library_definition` 和 `library_feature`，避免外键失败。
+- `code-studio add dto <module> <dtoCode> --kind INPUT|OUTPUT|STRUCTURE|VIEW --field <name:Type[:required]> [--source-model <modelCode>]`：追加 DTO 并写出 `lowcode_dto` 迁移。
+- 字段类型限定为 `String`、`Int`、`Long`、`Boolean`、`Double`、`BigDecimal`、`LocalDate`、`LocalDateTime`、`LocalTime`，同时映射到 Kotlin 持久化类型、API 契约类型和 DTO 限定名；选项支持 `required`、`hidden`、`noform`、`nolist`、`key`、`dict`、`control`、`label`、`max`。
+- 迁移时间戳由已有迁移推导，保证单调递增；`CODE_STUDIO_METADATA_TIME` 可注入固定时间用于可重复生成。
+- demo-lib 元数据已用这三条命令重新生成，替换手写 baseline；`codeStudioSync` 产出实体/Service/Controller，`build -m demo-lib` 与 `build -m demo` 通过，运行后 Studio 注册 2 个模型、1 个 DTO 与 2 个运行时契约，`/demo/category/tree`、`/demo/record/page` 走真实数据。
+- 测试：CLI 146/146，含字段解析、标识符转换、模型/DTO 构建、快照往返、迁移时间戳、迁移 SQL 内容，以及 `add model`/`add dto` 端到端与错误路径用例。
+
 ## 阶段 3：IoT 领域能力可选装配
 
 将 IoT 业务、协议与生命周期整理为可选装配能力，保留平台与业务库职责边界。真实 IoT 宿主包含 `biz-project`、`iot`、多协议驱动、采集运行时与模拟器生命周期；这些不应默认塞进通用脚手架。

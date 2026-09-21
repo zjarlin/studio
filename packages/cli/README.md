@@ -54,6 +54,8 @@ Additional commands:
 
 ```shell
 npx code-studio add library identity/users
+npx code-studio add model identity/users user --table identity_user --field name:String:required --field status:Int:dict=common_status
+npx code-studio add dto identity/users userQuery --kind INPUT --source-model user --field name:String
 npx code-studio dev identity/users
 npx code-studio refresh identity/users
 npx code-studio sync identity/users
@@ -64,6 +66,10 @@ npx code-studio generate frontend demo --models notice post
 `add app` reads the persisted mode. An old workspace without that file may initialize it with `--infra`; conflicting or mixed modes fail without changing scaffolds. Use `--dry-run` to inspect file changes. `doctor` also checks that Studio is a Git checkout. An explicitly supplied repository URL must match an existing checkout's `origin`; the CLI does not silently switch remotes. `--repo` remains a compatibility alias for `--studio-repo`. `--skip-studio` supports offline setup when invoking the repository entrypoint directly. Use `--database-url`, `--database-username`, and `--database-password` during `init` to persist the shared application database; without them the local file references `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
 
 `--preset none|iot` (default `none`) applies only to `init --app` and `add app`. The `iot` preset adds the optional IoT assembly to the generated application: `biz-project`, `iot`, the Modbus/S7/Sixin/Xunrao protocol drivers, `protocol-reader`, `device-simulator`, and `system-area` dependencies; matching contributor `requires`; and host lifecycle classes `CollectionStarter`, `SimulationStarter`, and `SimulationEngine`. Protocol and business rules stay in `studio/lib/iot` and `studio/lib/biz/iot`; the host only owns coroutine lifecycle. A default `none` application stays free of IoT dependencies.
+
+`add model <module> <modelCode> --field <name:Type[:option=value]...> [--query <field:Operator[:ValueType]>] [--tree]` appends an entity model to the contributor snapshot and writes a Studio metadata migration (`lowcode_model`, `lowcode_field`, `lowcode_query`, `lowcode_query_condition`, and the owning `library_feature` when new). Supported field types are `String`, `Int`, `Long`, `Boolean`, `Double`, `BigDecimal`, `LocalDate`, `LocalDateTime`, `LocalTime`; options include `required`, `hidden`, `noform`, `nolist`, `key`, `dict=<code>`, `control=<name>`, `label=<text>`, `max=<n>`. `--tree` switches the model to the `NODE` base and enables `TREE`.
+
+`add dto <module> <dtoCode> --kind INPUT|OUTPUT|STRUCTURE|VIEW --field <name:Type[:required]> [--source-model <modelCode>]` appends a DTO to the snapshot and writes a `lowcode_dto` migration. Both commands keep the snapshot (compile-time) and the SQL migration (runtime) in sync, which is required because Studio reads the SQL.
 
 `generate frontend <app> --models <modelCode...>` calls the running application's Studio API (`--studio-url`, default `http://127.0.0.1:48081`) to materialize Vue pages and the menu Flyway migration into the application's `src/views/generated`; it rejects any application whose configured frontend source directory is not that app's own `src/views`. The application must be running with Studio enabled.
 

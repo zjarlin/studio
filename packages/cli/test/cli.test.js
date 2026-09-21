@@ -649,6 +649,48 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.match(duplicate.stderr, /contributor id orders already exists/);
 });
 
+test("add model and add dto write snapshot and Studio metadata migration", () => {
+  const workspace = temporaryDirectory("addmodel");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--app", "shop"));
+
+  assertSuccess(run(workspace, "add", "model", "shop-lib", "product",
+    "--table", "shop_product", "--name", "商品",
+    "--field", "name:String:required:max=128", "--field", "status:Int:dict=common_status:control=radio",
+    "--query", "name:LIKE"));
+  assertSuccess(run(workspace, "add", "dto", "shop-lib", "productQuery", "--kind", "INPUT", "--source-model", "product", "--field", "name:String"));
+
+  const snapshot = JSON.parse(readFileSync(path.join(workspace, "lib", "shop-lib", "src", "main", "lowcode-metadata", "metadata.json"), "utf8"));
+  const product = snapshot.metadata.models.find((model) => model.modelCode === "product");
+  assert.equal(product.tableName, "shop_product");
+  assert.equal(product.fields.find((field) => field.fieldCode === "status").dictCode, "common_status");
+  assert.equal(product.queries[0].queryCode, "name");
+  assert.deepEqual(snapshot.metadata.dtoDefinitions.map((dto) => dto.dtoCode), ["productQuery"]);
+  assert.equal(snapshot.metadata.dtoDefinitions[0].kind, "INPUT");
+
+  const migrations = readdirSync(path.join(workspace, "lib", "shop-lib", "src", "main", "lowcode-metadata", "db", "studio", "migration"));
+  const modelMigration = migrations.find((entry) => entry.includes("add_model_product"));
+  const dtoMigration = migrations.find((entry) => entry.includes("add_dto_product_query"));
+  assert.ok(modelMigration);
+  assert.ok(dtoMigration);
+  const modelSql = readFileSync(path.join(workspace, "lib", "shop-lib", "src", "main", "lowcode-metadata", "db", "studio", "migration", modelMigration), "utf8");
+  assert.match(modelSql, /\$\{studioSchema\}\.lowcode_model/);
+  assert.match(modelSql, /"model_code": "product"/);
+  const dtoSql = readFileSync(path.join(workspace, "lib", "shop-lib", "src", "main", "lowcode-metadata", "db", "studio", "migration", dtoMigration), "utf8");
+  assert.match(dtoSql, /\$\{studioSchema\}\.lowcode_dto/);
+  assert.match(dtoSql, /"dto_code": "productQuery"/);
+
+  // 重复模型、未知模块与未知字段都必须拒绝。
+  const duplicate = run(workspace, "add", "model", "shop-lib", "product", "--field", "name:String");
+  assert.notEqual(duplicate.status, 0);
+  assert.match(duplicate.stderr, /already exists/);
+  const missingModule = run(workspace, "add", "model", "nope", "thing", "--field", "name:String");
+  assert.notEqual(missingModule.status, 0);
+  assert.match(missingModule.stderr, /not found/);
+  const badQuery = run(workspace, "add", "model", "shop-lib", "order", "--field", "name:String", "--query", "missing:LIKE");
+  assert.notEqual(badQuery.status, 0);
+  assert.match(badQuery.stderr, /unknown field/);
+});
+
 test("add app writes a deployment compose file and package command validates module kind", () => {
   const workspace = temporaryDirectory("package");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));

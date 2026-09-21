@@ -52,6 +52,28 @@ import {
 } from "./frontend.js";
 import { resolveLoginAssets } from "./frontend-login.js";
 import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./frontend-generate.js";
+import {
+  METADATA_SNAPSHOT_PATH,
+  assertDtoCode,
+  assertModelCode,
+  buildDto,
+  buildModel,
+  camelCase,
+  featureForContributor,
+  findDto,
+  findModel,
+  metadataMigrationDirectory,
+  metadataMigrationFileName,
+  modulePackageName,
+  nextMigrationStamp,
+  nextNegativeId,
+  parseFieldSpec,
+  pascalCase,
+  readMetadataSnapshot,
+  renderMetadataMigration,
+  snakeCase,
+  writeMetadataSnapshot,
+} from "./metadata.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CREATE_APPLICATION_RUN_FILE = path.join(".run", "Code Studio - Create Application.run.xml");
@@ -87,6 +109,23 @@ function parseOptions(args) {
       "captcha-watermark": { type: "string" },
       "studio-url": { type: "string" },
       models: { type: "string", multiple: true },
+      table: { type: "string" },
+      path: { type: "string" },
+      name: { type: "string" },
+      field: { type: "string", multiple: true },
+      query: { type: "string", multiple: true },
+      tree: { type: "boolean", default: false },
+      "tree-keyword": { type: "string" },
+      "tree-sort": { type: "string" },
+      "base-model": { type: "string", multiple: true },
+      "no-menu": { type: "boolean", default: false },
+      kind: { type: "string" },
+      "source-model": { type: "string" },
+      "tree-model": { type: "string" },
+      "tree-query-parameter": { type: "string" },
+      "tree-node-type-property": { type: "string" },
+      "tree-draggable": { type: "boolean", default: false },
+      "library-name": { type: "string" },
       ...Object.fromEntries(ADMINISTRATOR_OPTIONS.map((name) => [name, { type: "string" }])),
       ...Object.fromEntries(FRONTEND_OPTIONS.map((name) => [name, { type: "string" }])),
       "platform-version": { type: "string" },
@@ -102,7 +141,7 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  add model <module> <modelCode> --field <spec> [--query <spec>]\n  add dto <module> <dtoCode> --kind <INPUT|OUTPUT|STRUCTURE|VIEW> --field <spec>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
   --studio-url <url>
   --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
 }
@@ -401,8 +440,14 @@ function validateNewScaffolds(root, scaffolds, contributors) {
 async function addModule(positionals, values, context, initialized = {}) {
   const kind = positionals[1];
   const name = positionals[2];
+  if (kind === "model") {
+    return addModel(positionals, values, context);
+  }
+  if (kind === "dto") {
+    return addDto(positionals, values, context);
+  }
   if (!["app", "library"].includes(kind) || !name || positionals.length !== 3) {
-    throw new Error("usage: code-studio add <app|library> <name>");
+    throw new Error("usage: code-studio add <app|library|model|dto> <name>");
   }
   const root = initialized.root ?? findWorkspace(context.cwd);
   if (kind === "library" && (values.infra || values["platform-version"])) {
@@ -551,6 +596,207 @@ function devModule(positionals, context) {
     "--module",
     relativeModule,
   ], context, { CODE_STUDIO_SCHEMA: schema });
+}
+
+// 解析库模块的元数据快照路径；只有带 contributor 的库才允许写元数据。
+function resolveMetadataModule(root, input) {
+  const relativeModule = resolveModule(root, input);
+  const contributorFile = path.join(root, relativeModule, "src", "main", "resources", "META-INF", "code-studio", "contributor.json");
+  if (!existsSync(contributorFile)) {
+    throw new Error(`${relativeModule} has no metadata contributor; use "add library <name>" first`);
+  }
+  const contributor = JSON.parse(readFileSync(contributorFile, "utf8"));
+  const snapshotFile = path.join(root, relativeModule, METADATA_SNAPSHOT_PATH);
+  const segments = relativeModule.split("/").slice(1);
+  return {
+    relativeModule,
+    contributorId: contributor.id,
+    snapshotFile,
+    packageName: modulePackageName(segments),
+    migrationDirectory: metadataMigrationDirectory(path.join(root, relativeModule)),
+    moduleSlug: relativeModule.split("/").at(-1).replace(/[^a-zA-Z0-9]+/g, "_"),
+  };
+}
+
+// 解析字段列表；支持逗号分隔或重复 --field。
+function modelFields(values) {
+  const raw = values.field === undefined ? [] : Array.isArray(values.field) ? values.field : [values.field];
+  return raw.flatMap((entry) => String(entry).split(",")).map((entry) => entry.trim()).filter(Boolean).map(parseFieldSpec);
+}
+
+function queryFields(values, fields) {
+  const raw = values.query === undefined ? [] : Array.isArray(values.query) ? values.query : [values.query];
+  return raw
+    .flatMap((entry) => String(entry).split(","))
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const [name, operator, type] = entry.split(":");
+      const field = fields.find((candidate) => candidate.name === name);
+      if (!field) {
+        throw new Error(`--query ${entry} references unknown field ${name}`);
+      }
+      return {
+        field: name,
+        label: field.label ?? name,
+        operator: operator ?? "LIKE",
+        kotlinType: field.kotlinType,
+        valueType: type ?? "SINGLE",
+      };
+    });
+}
+
+// add model：向贡献者快照与 Studio 元数据迁移同时追加一个实体模型。
+async function addModel(positionals, values, context) {
+  if (positionals.length !== 4) {
+    throw new Error("usage: code-studio add model <module> <modelCode> --table <name> [--field ...] [--query ...]");
+  }
+  const root = findWorkspace(context.cwd);
+  const target = resolveMetadataModule(root, positionals[2]);
+  const modelCode = assertModelCode(positionals[3]);
+  const snapshot = readMetadataSnapshot(target.snapshotFile);
+  if (findModel(snapshot, modelCode)) {
+    throw new Error(`model ${modelCode} already exists in ${target.relativeModule}`);
+  }
+  const fields = modelFields(values);
+  if (fields.length === 0) {
+    throw new Error("add model requires at least one --field, for example --field name:String:required");
+  }
+  const tableName = values.table ?? snakeCase(modelCode);
+  const name = values.name ?? modelCode;
+  const routePath = values.path ?? `/${modelCode.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+  const featureIsNew = !snapshot.metadata.features.some((item) => item.contributorId === target.contributorId);
+  const feature = featureForContributor(snapshot, target.contributorId, target.packageName, {
+    libraryName: values["library-name"],
+    dependency: `//${target.relativeModule}`,
+  });
+  const isTree = Boolean(values.tree);
+  const baseModels = values["base-model"] === undefined
+    ? isTree ? ["NODE"] : ["BASE_ENTITY", "DELETED"]
+    : Array.isArray(values["base-model"])
+      ? values["base-model"]
+      : [values["base-model"]];
+  const model = buildModel({
+    id: nextNegativeId(snapshot, -20260000000),
+    modelCode,
+    name,
+    packageName: target.packageName,
+    className: pascalCase(modelCode),
+    tableName,
+    contributorId: target.contributorId,
+    featurePackageName: target.packageName,
+    baseModels,
+    tree: isTree
+      ? {
+          parentIdProperty: "parentId",
+          childrenProperty: "children",
+          keywordProperty: values["tree-keyword"] ?? "name",
+          sortProperty: values["tree-sort"] ?? "sort",
+        }
+      : null,
+    fields,
+    queries: queryFields(values, fields),
+    routePath,
+    menuEnabled: values["no-menu"] !== true,
+    treeTable: values["tree-model"]
+      ? {
+          treeModelCode: assertModelCode(values["tree-model"]),
+          queryParameter: values["tree-query-parameter"] ?? `${values["tree-model"]}Id`,
+          nodeTypeProperty: values["tree-node-type-property"],
+          draggable: values["tree-draggable"] === true,
+        }
+      : null,
+  });
+  snapshot.metadata.models.push(model);
+  feature.modelCodes = [...new Set([...feature.modelCodes, modelCode])].sort();
+  await writeMetadataSnapshot(target.snapshotFile, snapshot);
+
+  const stamp = nextMigrationStamp(target.migrationDirectory, context.env.CODE_STUDIO_METADATA_TIME ? new Date(context.env.CODE_STUDIO_METADATA_TIME) : new Date());
+  const fileName = metadataMigrationFileName(stamp, `${target.moduleSlug}_add_model_${snakeCase(modelCode)}`);
+  const migrationFile = path.join(target.migrationDirectory, fileName);
+  const content = renderMetadataMigration({
+    snapshot,
+    models: [model],
+    dtos: [],
+    feature: { ...feature, existing: !featureIsNew },
+    library: { displayName: values["library-name"] ?? target.contributorId, dependency: `//${target.relativeModule}` },
+  });
+  if (values["dry-run"]) {
+    context.output(`would write ${migrationFile}`);
+  } else {
+    await mkdir(path.dirname(migrationFile), { recursive: true });
+    await writeFile(migrationFile, content);
+    context.output(`wrote ${migrationFile}`);
+  }
+  context.output(`snapshot ${target.snapshotFile}`);
+  context.output(`model ${modelCode} -> ${routePath}`);
+}
+
+// add dto：向贡献者快照与 Studio 元数据迁移同时追加一个 DTO。
+async function addDto(positionals, values, context) {
+  if (positionals.length !== 4) {
+    throw new Error("usage: code-studio add dto <module> <dtoCode> --kind INPUT|OUTPUT|STRUCTURE|VIEW [--field ...]");
+  }
+  const root = findWorkspace(context.cwd);
+  const target = resolveMetadataModule(root, positionals[2]);
+  const dtoCode = assertDtoCode(positionals[3]);
+  const snapshot = readMetadataSnapshot(target.snapshotFile);
+  if (findDto(snapshot, dtoCode)) {
+    throw new Error(`dto ${dtoCode} already exists in ${target.relativeModule}`);
+  }
+  const fields = modelFields(values);
+  if (fields.length === 0) {
+    throw new Error("add dto requires at least one --field, for example --field name:String:required");
+  }
+  const kind = (values.kind ?? "STRUCTURE").toUpperCase();
+  if (!["INPUT", "OUTPUT", "STRUCTURE", "VIEW"].includes(kind)) {
+    throw new Error("--kind must be one of INPUT, OUTPUT, STRUCTURE, VIEW");
+  }
+  const sourceModel = values["source-model"] ? findModel(snapshot, assertModelCode(values["source-model"])) : undefined;
+  if (values["source-model"] && !sourceModel) {
+    throw new Error(`source model ${values["source-model"]} does not exist`);
+  }
+  const featureIsNew = !snapshot.metadata.features.some((item) => item.contributorId === target.contributorId);
+  const feature = featureForContributor(snapshot, target.contributorId, target.packageName, {
+    libraryName: values["library-name"],
+    dependency: `//${target.relativeModule}`,
+  });
+  const dto = buildDto({
+    id: nextNegativeId(snapshot, -20260000000),
+    dtoCode,
+    name: values.name ?? dtoCode,
+    packageName: target.packageName,
+    className: pascalCase(dtoCode),
+    contributorId: target.contributorId,
+    featurePackageName: target.packageName,
+    kind,
+    sourceModelCode: sourceModel?.modelCode,
+    fields,
+  });
+  dto.sourceModelId = sourceModel?.id ?? null;
+  snapshot.metadata.dtoDefinitions.push(dto);
+  feature.dtoCodes = [...new Set([...feature.dtoCodes, dtoCode])].sort();
+  await writeMetadataSnapshot(target.snapshotFile, snapshot);
+
+  const stamp = nextMigrationStamp(target.migrationDirectory, context.env.CODE_STUDIO_METADATA_TIME ? new Date(context.env.CODE_STUDIO_METADATA_TIME) : new Date());
+  const fileName = metadataMigrationFileName(stamp, `${target.moduleSlug}_add_dto_${snakeCase(dtoCode)}`);
+  const migrationFile = path.join(target.migrationDirectory, fileName);
+  const content = renderMetadataMigration({
+    snapshot,
+    models: [],
+    dtos: [dto],
+    feature: { ...feature, existing: !featureIsNew },
+    library: { displayName: values["library-name"] ?? target.contributorId, dependency: `//${target.relativeModule}` },
+  });
+  if (values["dry-run"]) {
+    context.output(`would write ${migrationFile}`);
+  } else {
+    await mkdir(path.dirname(migrationFile), { recursive: true });
+    await writeFile(migrationFile, content);
+    context.output(`wrote ${migrationFile}`);
+  }
+  context.output(`snapshot ${target.snapshotFile}`);
+  context.output(`dto ${dtoCode} (${kind})`);
 }
 
 // 打包可执行 JAR，并把产物路径写入 .run，供 docker-compose 挂载部署。
