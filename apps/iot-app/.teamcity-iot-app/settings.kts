@@ -23,7 +23,7 @@ object ApplicationDevelopmentDeployment : BuildType({
     id("Application_iot_app_Development_Deploy")
     name = "Deploy iot-app"
     description = "测试、打包并部署 dev 环境，完成服务与统一入口回归。"
-    paused = true
+    paused = false
     maxRunningBuilds = 1
 
     params {
