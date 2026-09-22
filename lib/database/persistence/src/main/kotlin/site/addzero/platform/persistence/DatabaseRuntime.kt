@@ -24,7 +24,7 @@ object DatabaseRuntime {
         hikariConfig.minimumIdle = config.minimumIdle
         hikariConfig.poolName = "application"
         if (config.jdbcUrl.startsWith("jdbc:postgresql:")) {
-            hikariConfig.schema = "public"
+            hikariConfig.schema = config.schema
         }
         return HikariDataSource(hikariConfig)
     }
@@ -35,6 +35,9 @@ object DatabaseRuntime {
             .locations(*config.migrationLocations.toTypedArray())
             .validateOnMigrate(config.migrationValidateOnMigrate)
             .outOfOrder(config.migrationOutOfOrder)
+        if (config.jdbcUrl.startsWith("jdbc:postgresql:")) {
+            configuration.defaultSchema(config.schema)
+        }
         if (config.migrationIgnoreMissing) {
             configuration.ignoreMigrationPatterns("*:missing")
         }

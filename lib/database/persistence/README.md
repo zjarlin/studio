@@ -4,6 +4,12 @@ Maven 坐标：`site.addzero:persistence`。
 
 提供 HikariCP、Flyway、Jimmer SQL Client 和适配协程调用的事务边界。
 
+使用和维护入口见 [AGENTS.md](AGENTS.md)。
+
+PostgreSQL 由 `DatabaseConfig.schema` 同时指定连接默认 schema 和 Flyway 默认 schema，默认值为
+`public`。传入 `application-name` 这样的原始标识符即可，驱动和 Flyway 负责引用；不要在配置值外加 SQL
+引号。连接归还后会恢复这一 schema。MySQL 继续由 JDBC URL 选择数据库，不应用此 schema 配置。
+
 SQL Client 注册统一的租户过滤器。继承 `BaseTenant` 的实体会按当前 `CallContext.visitTenantId` 自动隔离；调用上下文未指定访问租户时不附加租户条件。
 
 `loaded(propertyName) { property }` 仅在不可变对象属性已加载时执行读取，避免业务模块重复调用底层加载状态 API。

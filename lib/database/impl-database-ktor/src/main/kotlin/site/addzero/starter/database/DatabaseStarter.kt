@@ -112,6 +112,7 @@ class ApplicationConfigDatabaseConfigSpi(
                 driverClassName = config.valueOrNull(path("driver")) ?: jdbcUrl.defaultDriverClassName(),
                 maximumPoolSize = maximumPoolSize,
                 minimumIdle = minimumIdle,
+                schema = config.valueOrNull(path("schema")) ?: DatabaseConfig.DEFAULT_SCHEMA,
                 migrationsEnabled = config.boolean(path("migrationsEnabled"), true),
                 migrationValidateOnMigrate = config.boolean(path("migrationValidateOnMigrate"), true),
                 migrationIgnoreMissing = config.boolean(path("migrationIgnoreMissing"), false),

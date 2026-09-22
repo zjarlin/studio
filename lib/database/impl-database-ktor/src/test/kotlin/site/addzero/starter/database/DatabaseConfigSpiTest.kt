@@ -27,6 +27,7 @@ class DatabaseConfigSpiTest {
 
         assertEquals("org.postgresql.Driver", config.database?.driverClassName)
         assertEquals(8, config.database?.maximumPoolSize)
+        assertEquals("public", config.database?.schema)
         assertEquals(true, config.database?.migrationsEnabled)
         assertEquals(true, config.database?.migrationValidateOnMigrate)
         assertEquals(false, config.database?.migrationIgnoreMissing)
@@ -60,6 +61,7 @@ class DatabaseConfigSpiTest {
             "app.studio.database.jdbcUrl" to "jdbc:postgresql://localhost:5432/studio_control",
             "app.studio.database.username" to "studio_user",
             "app.studio.database.password" to "studio_password",
+            "app.studio.database.schema" to "application-name",
             "app.database.jdbcUrl" to "jdbc:postgresql://localhost:5432/generated_application",
             "app.database.username" to "application_user",
             "app.database.password" to "application_password",
@@ -75,7 +77,23 @@ class DatabaseConfigSpiTest {
 
         assertEquals("app.studio.database", studio.configurationPath)
         assertEquals("jdbc:postgresql://localhost:5432/studio_control", studio.database?.jdbcUrl)
+        assertEquals("application-name", studio.database?.schema)
         assertEquals("app.database", generatedApplication.configurationPath)
         assertEquals("jdbc:postgresql://localhost:5432/generated_application", generatedApplication.database?.jdbcUrl)
+        assertEquals("public", generatedApplication.database?.schema)
+    }
+
+    @Test
+    fun `PostgreSQL schema 保留宿主配置的应用名`() {
+        val config = ApplicationConfigDatabaseConfigSpi(
+            MapApplicationConfig(
+                "app.database.jdbcUrl" to "jdbc:postgresql://localhost:5432/applications",
+                "app.database.username" to "postgres",
+                "app.database.password" to "postgres",
+                "app.database.schema" to "application-name",
+            ),
+        )
+
+        assertEquals("application-name", config.database?.schema)
     }
 }

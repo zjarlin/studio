@@ -12,6 +12,7 @@ data class DatabaseConfig(
     val migrationOutOfOrder: Boolean = false,
     val migrationLocations: List<String> = listOf("classpath:db/migration"),
     val minimumIdle: Int = minOf(DEFAULT_MINIMUM_IDLE, maximumPoolSize),
+    val schema: String = DEFAULT_SCHEMA,
 ) {
     init {
         require(maximumPoolSize > 0) {
@@ -25,5 +26,6 @@ data class DatabaseConfig(
     companion object {
         const val DEFAULT_MAXIMUM_POOL_SIZE = 20
         const val DEFAULT_MINIMUM_IDLE = 2
+        const val DEFAULT_SCHEMA = "public"
     }
 }
