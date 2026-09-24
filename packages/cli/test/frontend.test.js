@@ -194,6 +194,7 @@ test("system page packages and their APIs preserve canonical source bytes with d
     { feature: "foundation", source: "lib/system/foundation/ui" },
     { feature: "logger", source: "lib/system/logger/ui" },
     { feature: "user", source: "lib/system/user/ui" },
+    { feature: "lowcode", source: "lib/metadata/impl-metadata-service/ui" },
   ]);
   const targets = manifest.files.map((file) => file.target);
   assert.deepEqual(targets, [...targets].sort((left, right) => left.localeCompare(right)));
@@ -216,6 +217,9 @@ test("system page packages and their APIs preserve canonical source bytes with d
     "infra/file/index", "infra/fileConfig/index", "infra/config/index",
     "system/dict/data/index", "system/dict/index", "system/post/index",
     "infra/apiAccessLog/index", "infra/apiErrorLog/index", "system/loginlog/index", "system/operatelog/index",
+    "infra/metadata/application/index", "infra/metadata/constant/index", "infra/metadata/contract/index",
+    "infra/metadata/convention/index", "infra/metadata/dictionary/index", "infra/metadata/dto/index",
+    "infra/metadata/function/index", "infra/metadata/index", "infra/metadata/library/index",
     "system/dept/index", "system/menu/index", "system/role/index", "system/user/index",
   ]);
   assert.ok(targets.some((target) => target.endsWith("UserForm.vue")));

@@ -1,0 +1,193 @@
+import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
+import { getAccessToken } from '@/utils/auth'
+import type {
+  ConstantCommand,
+  ConstantView,
+  ContractCommand,
+  ContractView,
+  ConventionFileCommand,
+  ConventionFileView,
+  DictionaryCommand,
+  DictionaryView,
+  DtoCommand,
+  DtoPreview,
+  DtoView,
+  FunctionDefinitionCommand,
+  FunctionDefinitionView,
+  LibraryFeatureView,
+  LibraryPage,
+  LibraryPreview,
+  LibraryView,
+  MetadataValidationResult,
+  ModelCommand,
+  ModelPageCommand,
+  ModelPreview,
+  ModelView,
+  StudioApplicationCatalogItem,
+  StudioApplicationCommand,
+  StudioApplicationView,
+  StudioPage
+} from './metadataTypes'
+
+export * from './metadataTypes'
+
+/** Studio 元数据接口前缀；该协议挂在宿主根路径下，不受管理 API 前缀影响。 */
+export const STUDIO_METADATA_BASE = '/studio/api/lowcode'
+
+interface StudioProtocolResult<T> {
+  code: number
+  msg: string
+  data: T
+}
+
+const service: AxiosInstance = axios.create({
+  baseURL: import.meta.env.VITE_STUDIO_BASE_URL || '',
+  timeout: 30000,
+  withCredentials: false
+})
+
+service.interceptors.request.use((config) => {
+  const token = getAccessToken()
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+const request = async <T>(config: AxiosRequestConfig): Promise<T> => {
+  const response = await service.request<StudioProtocolResult<T>>(config)
+  const result = response.data
+  if (!result || typeof result.code !== 'number') {
+    throw new Error('Studio 元数据接口返回格式不正确')
+  }
+  if (result.code !== 0) {
+    throw new Error(result.msg || `Studio 元数据接口失败：${result.code}`)
+  }
+  return result.data
+}
+
+const url = (path: string) => `${STUDIO_METADATA_BASE}${path}`
+
+const api = {
+  get: <T>(path: string, params?: Record<string, unknown>) =>
+    request<T>({ method: 'GET', url: url(path), params }),
+  post: <T>(path: string, data?: unknown) =>
+    request<T>({ method: 'POST', url: url(path), data }),
+  put: <T>(path: string, data?: unknown) => request<T>({ method: 'PUT', url: url(path), data }),
+  remove: <T>(path: string, data?: unknown) =>
+    request<T>({ method: 'DELETE', url: url(path), data }),
+  download: (path: string, params?: Record<string, unknown>) =>
+    service.get<Blob>(url(path), { params, responseType: 'blob' })
+}
+
+export const LibraryApi = {
+  page: (pageNo = 1, pageSize = 50) =>
+    api.get<LibraryPage<LibraryView>>('/library/page', { pageNo, pageSize }),
+  detail: (id: number) => api.get<LibraryView>('/library/detail', { id }),
+  validate: (data: unknown) =>
+    api.post<MetadataValidationResult>('/library/validate', data),
+  add: (data: unknown) => api.post<LibraryView>('/library/add', data),
+  update: (data: unknown) => api.put<LibraryView>('/library/update', data),
+  remove: (ids: number[]) => api.remove<boolean>('/library/delete', ids),
+  preview: (id: number, featureId?: number) =>
+    api.get<LibraryPreview>('/library/preview', { id, featureId })
+}
+
+export const LibraryFeatureApi = {
+  page: (libraryId?: number, pageNo = 1, pageSize = 100) =>
+    api.get<StudioPage<LibraryFeatureView>>('/library-feature/page', {
+      libraryId,
+      pageNo,
+      pageSize
+    }),
+  create: (data: unknown) => api.post<LibraryFeatureView>('/library-feature/create', data),
+  update: (data: unknown) => api.put<LibraryFeatureView>('/library-feature/update', data),
+  remove: (ids: number[]) => api.remove<boolean>('/library-feature/delete', ids)
+}
+
+export const ModelApi = {
+  page: (data: ModelPageCommand) => api.post<StudioPage<ModelView>>('/model/page', data),
+  detail: (id: number) => api.get<ModelView>('/model/detail', { id }),
+  validate: (data: ModelCommand) =>
+    api.post<MetadataValidationResult>('/model/validate', data),
+  add: (data: ModelCommand) => api.post<ModelView>('/model/add', data),
+  update: (data: ModelCommand) => api.put<ModelView>('/model/update', data),
+  remove: (ids: number[]) => api.remove<boolean>('/model/delete', ids),
+  preview: (id: number) => api.get<ModelPreview>('/model/preview', { id }),
+  download: (id: number) => api.download('/model/download', { id })
+}
+
+export const DtoApi = {
+  list: () => api.post<DtoView[]>('/dto/list'),
+  detail: (id: number) => api.get<DtoView>('/dto/detail', { id }),
+  validate: (data: DtoCommand) => api.post<MetadataValidationResult>('/dto/validate', data),
+  add: (data: DtoCommand) => api.post<DtoView>('/dto/add', data),
+  update: (data: DtoCommand) => api.put<DtoView>('/dto/update', data),
+  remove: (ids: number[]) => api.remove<boolean>('/dto/delete', ids),
+  preview: (id: number) => api.get<DtoPreview>('/dto/preview', { id }),
+  download: (id: number) => api.download('/dto/download', { id })
+}
+
+export const DictionaryApi = {
+  list: (ownerModelId?: number, keyword?: string) =>
+    api.post<DictionaryView[]>('/dictionary/list', { ownerModelId, keyword }),
+  detail: (id: number) => api.get<DictionaryView>('/dictionary/detail', { id }),
+  validate: (data: DictionaryCommand) =>
+    api.post<MetadataValidationResult>('/dictionary/validate', data),
+  save: (data: DictionaryCommand) => api.post<DictionaryView>('/dictionary/save', data),
+  remove: (ids: number[]) => api.remove<boolean>('/dictionary/delete', ids)
+}
+
+export const ConstantApi = {
+  list: (featureId?: number) => api.post<ConstantView[]>('/constant/list', { featureId }),
+  detail: (id: number) => api.get<ConstantView>('/constant/detail', { id }),
+  validate: (data: ConstantCommand) =>
+    api.post<MetadataValidationResult>('/constant/validate', data),
+  save: (data: ConstantCommand) => api.post<ConstantView>('/constant/save', data),
+  remove: (ids: number[]) => api.remove<boolean>('/constant/delete', ids)
+}
+
+export const FunctionApi = {
+  list: (featureId?: number, keyword?: string) =>
+    api.post<FunctionDefinitionView[]>('/function/list', { featureId, keyword }),
+  detail: (id: number) => api.get<FunctionDefinitionView>('/function/detail', { id }),
+  validate: (data: FunctionDefinitionCommand) =>
+    api.post<MetadataValidationResult>('/function/validate', data),
+  save: (data: FunctionDefinitionCommand) =>
+    api.post<FunctionDefinitionView>('/function/save', data),
+  remove: (ids: number[]) => api.remove<boolean>('/function/delete', ids)
+}
+
+export const ConventionFileApi = {
+  list: (featureId?: number, keyword?: string) =>
+    api.post<ConventionFileView[]>('/convention-file/list', { featureId, keyword }),
+  detail: (id: number) => api.get<ConventionFileView>('/convention-file/detail', { id }),
+  validate: (data: ConventionFileCommand) =>
+    api.post<MetadataValidationResult>('/convention-file/validate', data),
+  add: (data: ConventionFileCommand) =>
+    api.post<ConventionFileView>('/convention-file/add', data),
+  update: (data: ConventionFileCommand) =>
+    api.put<ConventionFileView>('/convention-file/update', data)
+}
+
+export const ContractApi = {
+  list: (featureId?: number, keyword?: string) =>
+    api.post<ContractView[]>('/contract/list', { featureId, keyword }),
+  detail: (id: number) => api.get<ContractView>('/contract/detail', { id }),
+  validate: (data: ContractCommand) =>
+    api.post<MetadataValidationResult>('/contract/validate', data),
+  add: (data: ContractCommand) => api.post<ContractView>('/contract/add', data),
+  update: (data: ContractCommand) => api.put<ContractView>('/contract/update', data),
+  remove: (ids: number[]) => api.remove<boolean>('/contract/delete', ids)
+}
+
+export const ApplicationApi = {
+  catalog: () => api.get<StudioApplicationCatalogItem[]>('/application/catalog'),
+  list: () => api.post<StudioApplicationView[]>('/application/list'),
+  detail: (id: number) => api.get<StudioApplicationView>('/application/detail', { id }),
+  validate: (data: StudioApplicationCommand) =>
+    api.post<MetadataValidationResult>('/application/validate', data),
+  save: (data: StudioApplicationCommand) =>
+    api.post<StudioApplicationView>('/application/save', data),
+  remove: (ids: number[]) => api.remove<boolean>('/application/delete', ids)
+}
