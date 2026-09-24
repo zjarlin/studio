@@ -232,7 +232,6 @@ object ApplicationDevelopmentDeployment : BuildType({
     artifactRules = """
         build/tasks/_iot-app_executableJarJvm/*-jvm-executable.jar => .
         build/tasks/_iot-app_executableJarJvm/application-revision.txt => .
-        apps/iot-app/ui/dist => frontend
     """.trimIndent()
 
     requirements {
