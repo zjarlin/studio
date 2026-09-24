@@ -41,7 +41,7 @@
         <template #default="{ node, data }">
           <span class="tree-table-layout__node">
             <span class="tree-table-layout__node-label">{{ node.label }}</span>
-            <dict-tag v-if="data.nodeType" type="node_type" :value="data.nodeType" />
+            <dict-tag v-if="data.nodeType && ['PROJECT'].includes(data.nodeType)" type="node_type" :value="data.nodeType" />
             <span class="tree-table-layout__node-actions">
               <el-tooltip content="更多操作">
                 <el-dropdown trigger="click" @command="(command) => handleTreeAction(command, data)">
