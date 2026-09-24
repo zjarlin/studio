@@ -55,6 +55,7 @@ There is no separate dev/prod profile yet. Generated applications currently run 
 | `code-studio dev <module>` | Run the shared development host. |
 | `code-studio refresh <module>` | Refresh the canonical metadata snapshot. |
 | `code-studio sync <module>` | Materialize editable generated sources. |
+| `code-studio generate pipeline <app>` | Backfill missing TeamCity pipeline scaffold files. |
 | `code-studio doctor` | Validate workspace wiring and contributor resolution. |
 | `code-studio upgrade` | Fast-forward Studio to the remote default branch and run its updated initializer. |
 

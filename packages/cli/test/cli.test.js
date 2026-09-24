@@ -709,6 +709,46 @@ test("add app writes a deployment compose file and package command validates mod
   assert.match(rejected.stderr, /requires a jvm\/app module/);
 });
 
+
+test("add app writes TeamCity pipeline scaffold and generate pipeline backfills missing files", () => {
+  const workspace = temporaryDirectory("teamcity");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
+  writeSourceRuntimeContributors(workspace);
+  assertSuccess(run(workspace, "add", "app", "orders"));
+
+  const teamcityDir = path.join(workspace, "apps", "orders", ".teamcity-orders");
+  const settingsFile = path.join(teamcityDir, "settings.kts");
+  const pomFile = path.join(teamcityDir, "pom.xml");
+  const composeFile = path.join(teamcityDir, "docker-compose.yml");
+  assert.ok(existsSync(settingsFile), "settings.kts should exist");
+  assert.ok(existsSync(pomFile), "pom.xml should exist");
+  assert.ok(existsSync(composeFile), "docker-compose.yml should exist");
+
+  const settings = readFileSync(settingsFile, "utf8");
+  assert.match(settings, /vcsTrigger/);
+  assert.match(settings, /branchFilter.*default/);
+  assert.match(settings, /paused = false/);
+  assert.match(settings, /paused = true/);
+  assert.match(settings, /Deploy orders/);
+  assert.match(settings, /APPLICATION_ID.*orders/);
+  assert.match(settings, /teamcity\.agent\.work\.dir/);
+
+  const pom = readFileSync(pomFile, "utf8");
+  assert.match(pom, /teamcity-orders/);
+  assert.match(pom, /configs-dsl-kotlin-latest/);
+
+  const compose = readFileSync(composeFile, "utf8");
+  assert.match(compose, /eclipse-temurin:21-jre/);
+  assert.match(compose, /APPLICATION_ARTIFACT/);
+
+  // generate pipeline 不覆盖已有文件
+  const customSettings = settings.replace("Deploy orders", "Deploy orders custom");
+  writeFileSync(settingsFile, customSettings);
+  const result = run(workspace, "generate", "pipeline", "orders");
+  assertSuccess(result);
+  assert.equal(readFileSync(settingsFile, "utf8"), customSettings);
+});
+
 test("iot preset adds IoT dependencies, contributors and lifecycle starters", () => {
   const workspace = temporaryDirectory("preset");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--app", "iotdemo", "--preset", "iot"));

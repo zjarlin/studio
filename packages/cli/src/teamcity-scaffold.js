@@ -1,0 +1,427 @@
+import path from "node:path";
+
+// TeamCity DSL 版本与 Kotlin DeploymentPipelineCompiler 保持一致。
+export const TEAMCITY_DSL_VERSION = "2025.11";
+
+// 生成 .teamcity-<appId>/ 三个样板文件；不新增任何中间配置文件（流水线本身就是配置）。
+export function teamcityScaffoldFiles(root, applicationId) {
+  const directory = path.join(root, "apps", applicationId, `.teamcity-${applicationId}`);
+  return [
+    [path.join(directory, "settings.kts"), renderSettingsKts(applicationId)],
+    [path.join(directory, "pom.xml"), renderPomXml(applicationId)],
+    [path.join(directory, "docker-compose.yml"), renderDockerComposeYml()],
+  ];
+}
+
+// 返回 settings.kts 中所需 id 的合法化形式（TeamCity id 只允许字母数字下划线，且以字母开头）。
+function teamcityIdFragment(value) {
+  const fragment = value.replace(/[^A-Za-z0-9_]/g, "_").replace(/^([^A-Za-z])/, "_$1");
+  return fragment;
+}
+
+function renderSettingsKts(applicationId) {
+  const app = applicationId;
+  const idFragment = teamcityIdFragment(app);
+  return `import jetbrains.buildServer.configs.kotlin.*
+
+version = "${TEAMCITY_DSL_VERSION}"
+
+project {
+    description = "构建并部署 ${app} 开发环境。"
+
+    subProject(ApplicationDevelopment)
+    subProject(ApplicationProduction)
+}
+
+object ApplicationDevelopment : Project({
+    id("Development")
+    name = "dev"
+    description = "开发环境默认启用并跟随主分支部署。"
+
+    buildType(ApplicationDevelopmentDeployment)
+})
+
+object ApplicationProduction : Project({
+    id("Production")
+    name = "prod"
+    description = "生产环境默认暂停，需要人工确认后再启用。"
+
+    buildType(ApplicationProductionDeployment)
+})
+
+object ApplicationDevelopmentDeployment : BuildType({
+    id("Application_${idFragment}_Development_Deploy")
+    name = "Deploy ${app} (dev)"
+    description = "校验依赖闭包、测试、打包可执行 JAR、部署 dev 环境并回归健康状态。"
+
+    paused = false
+
+    params {
+        param("env.APPLICATION_ID", "${app}")
+        param("env.APPLICATION_PROFILE", "dev")
+        param("env.KOTLIN_CLI_BOOTSTRAP_CACHE_DIR", "%teamcity.agent.work.dir%/.teamcity-kotlin-bootstrap")
+        param("env.KTOR_ENV", "dev")
+        param("env.APPLICATION_DEPLOY_DIR", "/opt/${app}")
+        param("env.APPLICATION_CONTAINER_NAME", "${app}-dev")
+        param("env.APPLICATION_UPSTREAM_PORT", "48110")
+        param("env.APPLICATION_CONTAINER_PORT", "48088")
+        param("env.APPLICATION_RUNTIME_API_PREFIX", "/admin-api")
+        param("env.APPLICATION_DEPLOY_COMMAND", "")
+        param("env.APPLICATION_UPSTREAM_BASE_URL", "")
+        param("env.APPLICATION_PUBLIC_BASE_URL", "")
+    }
+
+    vcs {
+        root(DslContext.settingsRoot)
+        checkoutMode = CheckoutMode.ON_AGENT
+        cleanCheckout = true
+        checkoutDir = "application-${app}-dev"
+    }
+
+    steps {
+        step {
+            name = "校验应用依赖闭包"
+            type = "simpleRunner"
+            param("script.content", "./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${app}")
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "打包可执行 JAR"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${app} -f executable-jar
+                revision="${'$'}(git rev-parse HEAD)"
+                case "${'$'}revision" in
+                    "" | *[!A-Za-z0-9._-]*)
+                        echo "当前源码的 VCS revision 格式不合法。" >&2
+                        exit 2
+                        ;;
+                esac
+                printf '%s\n' "${'$'}revision" > \
+                    build/tasks/_${app}_executableJarJvm/application-revision.txt
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "构建前端管理壳"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                cd apps/${app}/ui
+                npm ci
+                npm run build
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "执行宿主部署钩子"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                artifact="${'$'}(find build/tasks/_${app}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                if [ -z "${'$'}artifact" ]; then
+                    echo "未找到应用可执行 JAR 制品。" >&2
+                    exit 2
+                fi
+                export APPLICATION_ARTIFACT="${'$'}artifact"
+                revision="${'$'}(sed -n '1p' build/tasks/_${app}_executableJarJvm/application-revision.txt)"
+                if [ -z "${'$'}revision" ]; then
+                    echo "未取得应用制品对应的 VCS revision。" >&2
+                    exit 2
+                fi
+                export APPLICATION_REVISION="${'$'}revision"
+                export APPLICATION_FRONTEND_ARTIFACT="${'$'}(pwd)/apps/${app}/ui/dist"
+                sh -c "${'$'}APPLICATION_DEPLOY_COMMAND"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "检查应用健康状态"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                curl --fail --silent --show-error --retry 30 --retry-delay 2 \
+                    "${'$'}upstream/actuator/health"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "回归业务接口"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                api_prefix="${'$'}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
+                curl --fail --silent --show-error --retry 10 --retry-delay 2 \
+                    "${'$'}upstream${'$'}api_prefix/${app}/project-info/page?pageNo=1&pageSize=1"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+    }
+
+    failureConditions {
+        executionTimeoutMin = 90
+    }
+
+    triggers {
+        trigger {
+            type = "vcsTrigger"
+            param("branchFilter", "+:<default>")
+            param("triggerRules", "+:**")
+        }
+    }
+
+    artifactRules = """
+        build/tasks/_${app}_executableJarJvm/*-jvm-executable.jar => .
+        build/tasks/_${app}_executableJarJvm/application-revision.txt => .
+        apps/${app}/ui/dist => frontend
+    """.trimIndent()
+
+    requirements {
+        exists("env.JAVA_HOME")
+        exists("env.APPLICATION_DEPLOY_COMMAND")
+        exists("env.APPLICATION_UPSTREAM_BASE_URL")
+    }
+})
+
+object ApplicationProductionDeployment : BuildType({
+    id("Application_${idFragment}_Production_Deploy")
+    name = "Deploy ${app} (prod)"
+    description = "校验依赖闭包、测试、打包可执行 JAR、部署 prod 环境并回归健康状态。"
+
+    paused = true
+
+    params {
+        param("env.APPLICATION_ID", "${app}")
+        param("env.APPLICATION_PROFILE", "prod")
+        param("env.KOTLIN_CLI_BOOTSTRAP_CACHE_DIR", "%teamcity.agent.work.dir%/.teamcity-kotlin-bootstrap")
+        param("env.KTOR_ENV", "prod")
+        param("env.APPLICATION_DEPLOY_DIR", "/opt/${app}")
+        param("env.APPLICATION_CONTAINER_NAME", "${app}-prod")
+        param("env.APPLICATION_UPSTREAM_PORT", "48210")
+        param("env.APPLICATION_CONTAINER_PORT", "48088")
+        param("env.APPLICATION_RUNTIME_API_PREFIX", "/admin-api")
+        param("env.APPLICATION_DEPLOY_COMMAND", "")
+        param("env.APPLICATION_UPSTREAM_BASE_URL", "")
+        param("env.APPLICATION_PUBLIC_BASE_URL", "")
+    }
+
+    vcs {
+        root(DslContext.settingsRoot)
+        checkoutMode = CheckoutMode.ON_AGENT
+        cleanCheckout = true
+        checkoutDir = "application-${app}-prod"
+    }
+
+    steps {
+        step {
+            name = "校验应用依赖闭包"
+            type = "simpleRunner"
+            param("script.content", "./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${app}")
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "打包可执行 JAR"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${app} -f executable-jar
+                revision="${'$'}(git rev-parse HEAD)"
+                case "${'$'}revision" in
+                    "" | *[!A-Za-z0-9._-]*)
+                        echo "当前源码的 VCS revision 格式不合法。" >&2
+                        exit 2
+                        ;;
+                esac
+                printf '%s\n' "${'$'}revision" > \
+                    build/tasks/_${app}_executableJarJvm/application-revision.txt
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "构建前端管理壳"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                cd apps/${app}/ui
+                npm ci
+                npm run build
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "执行宿主部署钩子"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                artifact="${'$'}(find build/tasks/_${app}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                if [ -z "${'$'}artifact" ]; then
+                    echo "未找到应用可执行 JAR 制品。" >&2
+                    exit 2
+                fi
+                export APPLICATION_ARTIFACT="${'$'}artifact"
+                revision="${'$'}(sed -n '1p' build/tasks/_${app}_executableJarJvm/application-revision.txt)"
+                if [ -z "${'$'}revision" ]; then
+                    echo "未取得应用制品对应的 VCS revision。" >&2
+                    exit 2
+                fi
+                export APPLICATION_REVISION="${'$'}revision"
+                export APPLICATION_FRONTEND_ARTIFACT="${'$'}(pwd)/apps/${app}/ui/dist"
+                sh -c "${'$'}APPLICATION_DEPLOY_COMMAND"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "检查应用健康状态"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                curl --fail --silent --show-error --retry 30 --retry-delay 2 \
+                    "${'$'}upstream/actuator/health"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "回归业务接口"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                api_prefix="${'$'}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
+                curl --fail --silent --show-error --retry 10 --retry-delay 2 \
+                    "${'$'}upstream${'$'}api_prefix/${app}/project-info/page?pageNo=1&pageSize=1"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+    }
+
+    failureConditions {
+        executionTimeoutMin = 90
+    }
+
+    artifactRules = """
+        build/tasks/_${app}_executableJarJvm/*-jvm-executable.jar => .
+        build/tasks/_${app}_executableJarJvm/application-revision.txt => .
+        apps/${app}/ui/dist => frontend
+    """.trimIndent()
+
+    requirements {
+        exists("env.JAVA_HOME")
+        exists("env.APPLICATION_DEPLOY_COMMAND")
+        exists("env.APPLICATION_UPSTREAM_BASE_URL")
+    }
+})
+`;
+}
+
+function renderPomXml(applicationId) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>site.addzero.application</groupId>
+    <artifactId>teamcity-${applicationId}</artifactId>
+    <version>1.0-SNAPSHOT</version>
+
+    <repositories>
+        <repository>
+            <id>teamcity-server</id>
+            <url>https://download.jetbrains.com/teamcity-repository</url>
+            <snapshots>
+                <enabled>true</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <pluginRepositories>
+        <pluginRepository>
+            <id>teamcity-server</id>
+            <url>https://download.jetbrains.com/teamcity-repository</url>
+            <snapshots>
+                <enabled>true</enabled>
+            </snapshots>
+        </pluginRepository>
+    </pluginRepositories>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.jetbrains.teamcity</groupId>
+            <artifactId>configs-dsl-kotlin-latest</artifactId>
+            <version>${TEAMCITY_DSL_VERSION}</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.jetbrains.teamcity</groupId>
+                <artifactId>teamcity-configs-maven-plugin</artifactId>
+                <version>${TEAMCITY_DSL_VERSION}</version>
+                <configuration>
+                    <format>kotlin</format>
+                    <dstDir>target/generated-configs</dstDir>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+`;
+}
+
+function renderDockerComposeYml() {
+  return `services:
+  application:
+    image: eclipse-temurin:21-jre
+    init: true
+    restart: unless-stopped
+    environment:
+      - KTOR_ENV
+      - PORT
+      - ADMIN_PASSWORD_HASH
+      - API_PREFIX
+      - CAPTCHA_AES_ENABLED
+      - CAPTCHA_CHECK_MINUTE_LIMIT
+      - CAPTCHA_ENABLED
+      - CAPTCHA_FREQUENCY_LIMIT_ENABLED
+      - CAPTCHA_GET_LOCK_LIMIT
+      - CAPTCHA_GET_LOCK_SECONDS
+      - CAPTCHA_GET_MINUTE_LIMIT
+      - CAPTCHA_INTERFERENCE_OPTIONS
+      - CAPTCHA_TYPE
+      - CAPTCHA_VERIFY_MINUTE_LIMIT
+      - CAPTCHA_WATER_MARK
+      - DB_JDBC_URL
+      - DB_PASSWORD
+      - DB_USERNAME
+      - JWT_SECRET
+      - PUBLIC_BASE_URL
+      - REST_PERMISSION_VALIDATION
+      - STUDIO_ENABLED
+      - TOKEN_VALIDATION
+    ports:
+      - "\${PORT:-48080}:\${PORT:-48080}"
+    volumes:
+      - type: bind
+        source: "\${APPLICATION_ARTIFACT:?APPLICATION_ARTIFACT must be an absolute executable JAR path}"
+        target: /app/application.jar
+        read_only: true
+    command: ["java", "-jar", "/app/application.jar"]
+`;
+}

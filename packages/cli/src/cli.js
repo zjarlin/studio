@@ -52,6 +52,7 @@ import {
 } from "./frontend.js";
 import { resolveLoginAssets } from "./frontend-login.js";
 import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./frontend-generate.js";
+import { teamcityScaffoldFiles } from "./teamcity-scaffold.js";
 import {
   METADATA_SNAPSHOT_PATH,
   assertDtoCode,
@@ -141,7 +142,7 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  add model <module> <modelCode> --field <spec> [--query <spec>]\n  add dto <module> <dtoCode> --kind <INPUT|OUTPUT|STRUCTURE|VIEW> --field <spec>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  add model <module> <modelCode> --field <spec> [--query <spec>]\n  add dto <module> <dtoCode> --kind <INPUT|OUTPUT|STRUCTURE|VIEW> --field <spec>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
   --studio-url <url>
   --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
 }
@@ -480,6 +481,10 @@ async function addModule(positionals, values, context, initialized = {}) {
     const application = scaffolds[0];
     const uiFiles = frontendFiles(application.directory, application.id, frontend, logo, loginAssets);
     for (const [file, content] of uiFiles) {
+      application.files.set(file, content);
+    }
+    // TeamCity 流水线本身就是配置文件，直接落盘到 .teamcity-<app>/ 目录，不引入中间抽象。
+    for (const [file, content] of teamcityScaffoldFiles(root, application.id)) {
       application.files.set(file, content);
     }
   }
@@ -862,6 +867,35 @@ async function generateFrontendModule(positionals, values, context) {
   if (result.menuMigration) context.output(`menu migration ${result.menuMigration}`);
 }
 
+// 为已有应用补齐 TeamCity 流水线配置文件；已存在的文件不覆盖（流水线属于用户可编辑的配置）。
+async function generatePipelineModule(positionals, values, context) {
+  if (positionals[1] !== "pipeline") {
+    throw new Error("usage: code-studio generate pipeline <app>");
+  }
+  const application = positionals[2];
+  if (!application) {
+    throw new Error("usage: code-studio generate pipeline <app>");
+  }
+  const root = findWorkspace(context.cwd);
+  const relativeModule = resolveModule(root, application);
+  if (!relativeModule.startsWith("apps/")) {
+    throw new Error(`pipeline generation requires an app module, got ${relativeModule}`);
+  }
+  const applicationId = path.basename(relativeModule);
+  let written = 0;
+  for (const [file, content] of teamcityScaffoldFiles(root, applicationId)) {
+    if (existsSync(file)) {
+      context.output(`kept ${file}`);
+      continue;
+    }
+    await writeIfChanged(file, content, values["dry-run"], context.output);
+    written += 1;
+  }
+  context.output(written === 0
+    ? `pipeline for ${applicationId} already up to date`
+    : `pipeline for ${applicationId} generated`);
+}
+
 function moduleTask(positionals, context, command, taskName) {
   if (!positionals[1] || positionals.length !== 2) {
     throw new Error(`usage: code-studio ${command} <module>`);
@@ -1103,7 +1137,11 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   } else if (command === "package") {
     await packageModule(positionals, values, context);
   } else if (command === "generate") {
-    await generateFrontendModule(positionals, values, context);
+    if (positionals[1] === "pipeline") {
+      await generatePipelineModule(positionals, values, context);
+    } else {
+      await generateFrontendModule(positionals, values, context);
+    }
   } else if (command === "doctor") {
     doctor(context, version);
   } else if (command === "upgrade") {
