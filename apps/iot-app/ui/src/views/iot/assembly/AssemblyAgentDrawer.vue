@@ -3,11 +3,16 @@
     <div class="agent-drawer">
       <el-alert
         class="agent-drawer__hint"
-        type="info"
+        :type="apiKeyConfigured ? 'info' : 'warning'"
         :closable="false"
         show-icon
-        title="助手可以读取当前装配并查询遥测；修改配置或下发设备操作需要你确认。"
+        :title="apiKeyConfigured
+          ? '助手可以读取当前装配并查询遥测；修改配置或下发设备操作需要你确认。'
+          : '尚未配置模型，助手无法工作。请先填写模型服务地址与 API Key。'"
       />
+      <el-button v-if="!apiKeyConfigured" class="agent-drawer__settings" type="primary" plain @click="openSettings">
+        配置模型
+      </el-button>
       <div ref="messagesRef" class="agent-drawer__messages">
         <el-empty v-if="!messages.length" description="描述要采集的设备和点位，例如：为这个设备添加一个 Modbus TCP 连接并绑定前三个属性" />
         <div v-for="(message, index) in messages" :key="index" :class="['agent-message', `agent-message--${message.role}`]">
@@ -31,21 +36,45 @@
         @keydown.enter.exact.prevent="send"
       />
       <div class="agent-drawer__actions">
+        <el-button :disabled="running" @click="openSettings">模型设置</el-button>
         <el-button :disabled="running" @click="reset">清空对话</el-button>
         <el-button :disabled="!running" @click="cancel">停止</el-button>
         <el-button :disabled="running || !input.trim()" type="primary" @click="send">发送</el-button>
       </div>
     </div>
   </el-drawer>
+  <el-dialog v-model="settingsVisible" title="模型设置" width="520px" append-to-body>
+    <el-form label-width="100px">
+      <el-form-item label="服务地址">
+        <el-input v-model="settingsForm.baseUrl" placeholder="https://api.openai.com/v1" />
+      </el-form-item>
+      <el-form-item label="API Key">
+        <el-input v-model="settingsForm.apiKey" :placeholder="apiKeyConfigured ? '已配置，留空则不修改' : '请输入 API Key'" show-password type="password" />
+      </el-form-item>
+      <el-form-item v-if="apiKeyConfigured && settings?.apiKeyMasked" label="当前 Key">
+        <span class="agent-drawer__masked">{{ settings.apiKeyMasked }}</span>
+      </el-form-item>
+      <el-form-item v-if="modelOptions.length" label="可用模型">
+        <span class="agent-drawer__masked">共 {{ modelOptions.length }} 个，例如 {{ modelOptions.slice(0, 3).map((m) => m.id).join('、') }}</span>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="settingsVisible = false">取消</el-button>
+      <el-button :loading="settingsSaving" type="primary" @click="saveSettings">保存</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   streamAgentResponse,
   type AgentFunctionTool,
-  type PendingFunctionCall
+  type PendingFunctionCall,
+  AgentSettingsApi,
+  type AgentProviderSettings,
+  type AgentModelOption
 } from '@/api/system/agent'
 import type { WorkspaceOwner } from '@/components/DetailWorkspacePanel/registry'
 
@@ -71,8 +100,61 @@ const messages = ref<ChatMessage[]>([])
 let controller: AbortController | undefined
 let lastResponseId: string | undefined
 
+const settingsVisible = ref(false)
+const settingsSaving = ref(false)
+const settings = ref<AgentProviderSettings>()
+const modelOptions = ref<AgentModelOption[]>([])
+const settingsForm = reactive({ baseUrl: '', apiKey: '' })
+const apiKeyConfigured = computed(() => settings.value?.apiKeyConfigured === true)
+
+async function loadSettings() {
+  try {
+    settings.value = await AgentSettingsApi.get()
+    settingsForm.baseUrl = settings.value.baseUrl || ''
+  } catch {
+    // 未配置时后端返回业务错误，保持空表单即可。
+  }
+}
+
+async function openSettings() {
+  settingsVisible.value = true
+  settingsForm.apiKey = ''
+  await loadSettings()
+  if (apiKeyConfigured.value) {
+    try {
+      modelOptions.value = await AgentSettingsApi.models()
+    } catch {
+      modelOptions.value = []
+    }
+  }
+}
+
+async function saveSettings() {
+  if (!settingsForm.baseUrl.trim()) {
+    ElMessage.warning('请填写模型服务地址')
+    return
+  }
+  if (!apiKeyConfigured.value && !settingsForm.apiKey.trim()) {
+    ElMessage.warning('首次配置必须填写 API Key')
+    return
+  }
+  settingsSaving.value = true
+  try {
+    settings.value = await AgentSettingsApi.update({
+      baseUrl: settingsForm.baseUrl.trim(),
+      apiKey: settingsForm.apiKey.trim() || undefined
+    })
+    settingsForm.apiKey = ''
+    ElMessage.success('模型配置已保存')
+    settingsVisible.value = false
+  } finally {
+    settingsSaving.value = false
+  }
+}
+
 function open() {
   visible.value = true
+  void loadSettings()
 }
 
 function reset() {
@@ -383,6 +465,16 @@ const ASSEMBLY_TOOLS: AgentFunctionTool[] = [
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   gap: 12px;
   height: 100%;
+
+  &__settings {
+    justify-self: start;
+  }
+
+  &__masked {
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    word-break: break-all;
+  }
 
   &__messages {
     overflow-y: auto;

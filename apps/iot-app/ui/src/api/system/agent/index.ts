@@ -1,6 +1,37 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
 import { config } from '@/config/axios/config'
 import { getAccessToken } from '@/utils/auth'
+import request from '@/config/axios'
+
+/** 智能体模型供应商设置，对应后端 /agent/settings。 */
+export interface AgentProviderSettings {
+  baseUrl: string
+  apiKeyConfigured: boolean
+  apiKeyMasked?: string | null
+}
+
+export interface AgentProviderSettingsCommand {
+  baseUrl: string
+  apiKey?: string
+}
+
+export interface AgentModelOption {
+  id: string
+  contextWindow: number
+  contextWindowEstimated: boolean
+}
+
+export const AgentSettingsApi = {
+  get: async (): Promise<AgentProviderSettings> => {
+    return await request.get({ url: '/agent/settings' })
+  },
+  update: async (data: AgentProviderSettingsCommand): Promise<AgentProviderSettings> => {
+    return await request.put({ url: '/agent/settings', data })
+  },
+  models: async (): Promise<AgentModelOption[]> => {
+    return await request.get({ url: '/agent/models' })
+  }
+}
 
 export interface AgentFunctionTool {
   type: 'function'
