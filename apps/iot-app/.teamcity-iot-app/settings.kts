@@ -91,7 +91,7 @@ object ApplicationDevelopmentDeployment : BuildType({
             param("script.content", """
                 set -eu
                 cd apps/iot-app/ui
-                corepack pnpm install --frozen-lockfile
+                corepack pnpm install --frozen-lockfile --ignore-workspace --config.node-linker=hoisted
                 corepack pnpm build
             """.trimIndent())
             param("teamcity.step.mode", "default")
