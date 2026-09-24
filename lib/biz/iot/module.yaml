@@ -21,6 +21,7 @@ dependencies:
   - ../../system/message
   - ../../web/web-runtime
   - ../../system/agent
+  - $libs.kotlinx.serialization.json
 
 test-dependencies:
   - ../../openapi/impl-openapi-ktor
@@ -28,6 +29,10 @@ test-dependencies:
 
 settings:
   kotlin:
+    # Agent 工具参数使用 kotlinx.serialization 生成 schema；缺少该开关会让 @Serializable 不生效。
+    serialization:
+      enabled: true
+      version: 1.11.0
     compilerPlugins:
       - id: io.insert-koin.compiler.plugin
         dependency: $libs.koin.compiler.plugin

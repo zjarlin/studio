@@ -160,7 +160,9 @@ data class SaveAssemblyArgs(
     val kind: String,
     val id: String,
     val expectedRevision: String,
-    val configuration: AssemblyConfiguration,
+    // 用 JSON 字符串承载配置：AssemblyConfiguration 含 device-runtime 领域类型，
+    // 不是 @Serializable，直接内嵌会让 Koog 的 schema 生成失败。
+    val configuration: String,
 )
 
 @Serializable
@@ -275,7 +277,8 @@ private class IotSaveAssemblyTool(
     description = "按乐观锁 revision 保存产品或设备的采集装配配置（连接、组件、点位绑定、启用状态），返回保存后的完整装配。修改前应先用 iot_get_assembly 读取最新 revision。",
 ) {
     override suspend fun execute(args: SaveAssemblyArgs): String {
-        val configuration = args.configuration.copy(expectedRevision = args.expectedRevision)
+        val parsed = assemblyMapper.readValue(args.configuration, AssemblyConfiguration::class.java)
+        val configuration = parsed.copy(expectedRevision = args.expectedRevision)
         return assemblyMapper.writeValueAsString(writer.save(args.toOwner(), configuration))
     }
 }

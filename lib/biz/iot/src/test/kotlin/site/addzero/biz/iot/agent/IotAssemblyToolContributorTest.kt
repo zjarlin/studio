@@ -1,9 +1,12 @@
 package site.addzero.biz.iot.agent
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlinx.serialization.json.Json
 import site.addzero.biz.iot.assembly.AssemblyConfiguration
 import site.addzero.biz.iot.assembly.ConnectionConfiguration
 import site.addzero.biz.iot.assembly.PropertyConfiguration
@@ -109,6 +112,23 @@ class IotAssemblyToolContributorTest {
         assertThrows(IllegalArgumentException::class.java) {
             base.withBindings(listOf(PointBindingArg(key = "a.b", connectionId = "missing")))
         }
+    }
+
+    @Test
+    fun `save assembly args stay JSON serializable for koog schema generation`() {
+        // AssemblyConfiguration 含 device-runtime 领域类型；工具参数必须保持可序列化，
+        // 否则 Koog 生成工具 schema 时会失败，导致整批工具都不可用。
+        val json = Json.encodeToString(
+            SaveAssemblyArgs(
+                kind = "DEVICE",
+                id = "1",
+                expectedRevision = "7",
+                configuration = """{"expectedRevision":"7","connections":[],"components":[],"properties":[],"actions":[],"events":[],"enabled":false}""",
+            ),
+        )
+        assertTrue(json.contains("\"configuration\""))
+        assertTrue(json.contains("connections"))
+        assertFalse(json.contains("site.addzero"))
     }
 }
 

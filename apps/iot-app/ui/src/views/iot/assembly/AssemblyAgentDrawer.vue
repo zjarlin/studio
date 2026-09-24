@@ -282,7 +282,7 @@ const ASSEMBLY_TOOLS: AgentFunctionTool[] = [
         kind: { type: 'string', enum: ['PRODUCT', 'DEVICE'] },
         id: { type: 'string' },
         expectedRevision: { type: 'string' },
-        configuration: { type: 'object', additionalProperties: true }
+        configuration: { type: 'string', description: '完整装配配置的 JSON 字符串' }
       },
       required: ['kind', 'id', 'expectedRevision', 'configuration'],
       additionalProperties: false
