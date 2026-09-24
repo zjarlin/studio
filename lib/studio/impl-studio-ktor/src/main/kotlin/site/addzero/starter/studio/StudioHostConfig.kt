@@ -10,6 +10,7 @@ import site.addzero.studio.runtime.StudioHostEnvironment
 interface StudioHostConfigSpi {
     val enabled: Boolean
     val development: Boolean
+    val loginOnly: Boolean
     val displayName: String
     val apiBaseUrl: String
     val openApiPath: String
@@ -22,6 +23,7 @@ class ApplicationConfigStudioHostConfig(
 ) : StudioHostConfigSpi {
     override val development: Boolean = config.value("app.profile.active") == "dev"
     override val enabled: Boolean = config.boolean("app.studio.enabled", development)
+    override val loginOnly: Boolean = config.boolean("app.studio.loginOnly", false)
     override val displayName: String = config.value("app.name") ?: "Application"
     override val apiBaseUrl: String = config.value("app.web.apiPrefix")
         ?.normalizePath()

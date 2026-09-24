@@ -61,6 +61,34 @@ class StudioHostAccessPolicyTest {
     }
 
     @Test
+    fun `登录即访问模式只要求有效令牌`() = runBlocking {
+        val policy = StudioHostAccessPolicy(
+            development = false,
+            tokenService = tokenService,
+            loginOnly = true,
+        )
+        val sessionToken = tokenService.issue(
+            LoginPrincipal(
+                userId = 9,
+                userType = 1,
+                tenantId = null,
+                permissions = emptySet(),
+                roles = emptySet(),
+            ),
+        ).accessToken
+
+        assertFalse(policy.isAllowed(request()))
+        assertFalse(policy.isAllowed(request("Bearer invalid")))
+        assertTrue(policy.isAllowed(request("Bearer $sessionToken")))
+        assertTrue(
+            policy.isAllowed(
+                request("Bearer $sessionToken", method = "POST", path = "/studio/api/lowcode/model/page"),
+            ),
+        )
+        assertTrue(policy.isGranted(request("Bearer $sessionToken"), "POST:/studio/api/lowcode/model/page"))
+    }
+
+    @Test
     fun `Studio 访问复用宿主 REST 通配语义`() = runBlocking {
         val policy = StudioHostAccessPolicy(development = false, tokenService = tokenService)
         val token = tokenService.issue(

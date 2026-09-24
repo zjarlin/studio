@@ -15,6 +15,7 @@ dependencies:
   - ../../web/impl-web-ktor
   - ../../metadata/impl-metadata-service
   - ../../lowcode/lowcode-runtime
+  - ../../openapi/impl-openapi-ktor
   - ../server
   - $libs.hikari
   - $libs.jimmer.sql

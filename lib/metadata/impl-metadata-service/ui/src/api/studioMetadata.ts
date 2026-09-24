@@ -220,3 +220,10 @@ export const ApplicationApi = {
     api.post<StudioApplicationView>('/application/save', data),
   remove: (ids: number[]) => api.remove<boolean>('/application/delete', ids)
 }
+
+/**
+ * OpenAPI 文档地址。
+ * Studio 在自身协议边界内暴露文档端点，后台页面与宿主同源并可携带登录态，
+ * 因此无需了解后端内部 API 前缀，也不会跨域。
+ */
+export const STUDIO_OPENAPI_PATH = '/studio/api/openapi/v3/api-docs'

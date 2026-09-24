@@ -18,6 +18,7 @@ import site.addzero.starter.studio.administrator.ConfigurationAdministratorAccou
 import site.addzero.starter.AppStarter
 import site.addzero.starter.database.DatabaseStarter
 import site.addzero.starter.web.WebStarter
+import site.addzero.starter.web.ApiRoutingConfigSpi
 import site.addzero.studio.metadata.StudioMetadataController
 import site.addzero.studio.runtime.MetadataContributors
 import site.addzero.studio.runtime.GenerationTargetProfiles
@@ -77,7 +78,12 @@ class StudioStarter(
             onModelSaved = { ApplicationSchemaMigrator(dataSource, DEFAULT_STUDIO_SCHEMA).migrate(contributor.id) },
         )
         val features = target.getKoin().getAll<StudioFeature>()
-        val hostPolicy = StudioHostAccessPolicy(config.development, tokenService, securityConfig.adminUserId)
+        val hostPolicy = StudioHostAccessPolicy(
+            development = config.development,
+            tokenService = tokenService,
+            administratorUserId = securityConfig.adminUserId,
+            loginOnly = config.loginOnly,
+        )
         target.install(StudioProtocolResponse)
         target.installStudio(
             dataSource = dataSource,
@@ -86,7 +92,10 @@ class StudioStarter(
             permissionPolicy = hostPolicy,
             classLoader = classLoader,
             metadataSchema = DEFAULT_STUDIO_SCHEMA,
-            apiControllers = listOf(metadataController),
+            apiControllers = listOf(
+                metadataController,
+                StudioOpenApiController(koin, koin.get<ApiRoutingConfigSpi>().prefix),
+            ),
             features = features,
         )
     }
