@@ -103,6 +103,21 @@ class SystemAgentMigrationResourceTest {
     }
 
     @Test
+    fun `ships an editable page form fill definition`() {
+        val migration = checkNotNull(
+            javaClass.classLoader.getResource(
+                "db/migration/V20260924_160000__page_form_fill_agent.sql",
+            ),
+        ).readText()
+
+        assertTrue(migration.contains("'pageFormFill'"))
+        assertTrue(migration.contains("\"page_form_fill\""))
+        assertTrue(migration.contains("\"additionalProperties\": true"))
+        assertFalse(migration.contains("\${"))
+        assertTrue(migration.contains("ON CONFLICT DO NOTHING"))
+    }
+
+    @Test
     fun `custom metadata operation ignores translation fields`() {
         val migration = checkNotNull(
             javaClass.classLoader.getResource(

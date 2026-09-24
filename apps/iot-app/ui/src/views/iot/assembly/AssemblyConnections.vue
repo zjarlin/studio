@@ -25,7 +25,7 @@
         </el-form>
       </el-collapse-item>
     </el-collapse>
-    <div class="heading"><strong>属性点位</strong><span class="hint">物模型定义含义；读写地址按实际设备填写，按 y = a·x² + k·x + b 做工程值换算。</span></div>
+    <div class="heading"><strong>属性点位</strong><span class="hint">物模型定义含义；读写地址按实际设备填写，按 y = a·x² + k·x + b 做工程值换算。</span><el-button @click="pointImportRef?.open()">批量导入</el-button></div>
     <template v-if="unmapped.length">
       <el-alert title="模型或组件标识已改变：请把原点位映射到新属性以延续历史，或移除该绑定。" type="warning" :closable="false" />
       <el-table :data="unmapped" border>
@@ -47,6 +47,13 @@
       <el-alert title="复用后修改连接地址或周期，会影响所有使用它的设备。" type="info" :closable="false" />
       <el-table :data="shared" @row-click="attach"><el-table-column prop="name" label="名称" /><el-table-column prop="protocolCode" label="协议" /><el-table-column prop="driverId" label="驱动" /><el-table-column label="操作"><template #default>选择</template></el-table-column></el-table>
     </el-dialog>
+    <AssemblyPointImportDialog
+      ref="pointImportRef"
+      :connections="config.connections"
+      :property-keys="properties.map((p) => p.key)"
+      :existing="config.properties"
+      @apply="applyImportedPoints"
+    />
   </div>
 </template>
 <script setup lang="ts">
@@ -54,9 +61,11 @@ import { computed, ref, toRaw } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import type { AssemblyContext } from './useAssembly'
 import type { ConnectionConfiguration } from './types'
+import AssemblyPointImportDialog from './AssemblyPointImportDialog.vue'
 const props = defineProps<{ context: AssemblyContext }>()
 const config = computed(() => props.context.configuration.value!)
 const opened = ref<string[]>([]), showShared = ref(false), shared = ref<ConnectionConfiguration[]>([])
+const pointImportRef = ref<InstanceType<typeof AssemblyPointImportDialog>>()
 const protocols = computed(() => [...new Map(props.context.drivers.value.map((d) => [d.code, { code: d.code, name: d.name }])).values()])
 const properties = computed(() => props.context.affordances.value.filter((p) => p.kind === 'PROPERTY'))
 const unmapped = computed(() => config.value.properties.filter((p) => !properties.value.some((model) => model.key === p.key)))
@@ -88,6 +97,17 @@ async function removeConnection(index: number) {
 }
 async function loadShared() { shared.value = await props.context.get<ConnectionConfiguration[]>('/connections') }
 function attach(connection: ConnectionConfiguration) { if (!config.value.connections.some((c) => c.id === connection.id)) config.value.connections.push(structuredClone(toRaw(connection))); showShared.value = false }
+function applyImportedPoints(points: Array<{ key: string; connectionId: string; readAddress?: string; writeAddress?: string; scale: number; offset: number; quadratic: number }>) {
+  points.forEach((point) => {
+    const existing = binding(point.key)
+    const id = existing?.id ?? props.context.view.value?.interactions.find((i) => i.kind === 'PROPERTY' && i.key === point.key)?.id
+    if (existing) {
+      Object.assign(existing, point)
+      return
+    }
+    config.value.properties.push({ ...point, id })
+  })
+}
 </script>
 <style scoped>
 .connections-panel { display: grid; gap: 20px; }.heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; }.hint, small { color: var(--el-text-color-secondary); }.protocol-tag, .unit { margin-left: 10px; }.capability { margin-right: 8px; }

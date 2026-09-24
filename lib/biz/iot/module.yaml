@@ -20,6 +20,7 @@ dependencies:
   - ../../system/foundation
   - ../../system/message
   - ../../web/web-runtime
+  - ../../system/agent
 
 test-dependencies:
   - ../../openapi/impl-openapi-ktor

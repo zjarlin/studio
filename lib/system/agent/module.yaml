@@ -23,8 +23,8 @@ dependencies:
   - $libs.json.schema.validator
   - $libs.koog.prompt.executor.model
   - $libs.koog.http.client.ktor
-  - $libs.koog.agents.core
-  - $libs.koog.agents.tools
+  - $libs.koog.agents.core: exported
+  - $libs.koog.agents.tools: exported
   - $libs.koog.serialization.jackson
   - $libs.koin.ktor
   - $libs.nimbus.jose.jwt

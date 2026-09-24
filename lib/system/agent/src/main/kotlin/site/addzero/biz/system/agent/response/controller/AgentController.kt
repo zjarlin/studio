@@ -9,6 +9,7 @@ import site.addzero.biz.system.agent.conversation.AgentActor
 import site.addzero.biz.system.agent.conversation.generated.service.AgentConversationService
 import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsService
 import site.addzero.biz.system.agent.definition.structured.ConfiguredStructuredOutputService
+import site.addzero.biz.system.agent.formfill.PageFormFillService
 import site.addzero.biz.system.agent.response.generated.service.AgentResponsesService
 import site.addzero.platform.web.allowAnonymous
 import site.addzero.platform.web.callContext
@@ -17,6 +18,7 @@ fun Route.installAgentController(
     service: AgentConversationService,
     definitionSettingsService: AgentDefinitionSettingsService? = null,
     structuredOutputService: ConfiguredStructuredOutputService? = null,
+    pageFormFillService: PageFormFillService? = null,
     responsesService: AgentResponsesService? = null,
     contextSnapshotService: AgentContextSnapshotService? = null,
     path: String = "/agent",
@@ -24,10 +26,20 @@ fun Route.installAgentController(
 ) {
     route(path) {
         if (authenticationRequired) {
-            installAgentManagementEndpoints(service, definitionSettingsService, structuredOutputService)
+            installAgentManagementEndpoints(
+                service,
+                definitionSettingsService,
+                structuredOutputService,
+                pageFormFillService,
+            )
         } else {
             allowAnonymous {
-                installAgentManagementEndpoints(service, definitionSettingsService, structuredOutputService)
+                installAgentManagementEndpoints(
+                    service,
+                    definitionSettingsService,
+                    structuredOutputService,
+                    pageFormFillService,
+                )
             }
         }
         contextSnapshotService?.let(::installAgentContextSnapshotEndpoints)

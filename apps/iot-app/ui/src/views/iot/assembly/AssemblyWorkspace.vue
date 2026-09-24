@@ -7,6 +7,9 @@
       </div>
       <div class="assembly-actions">
         <el-button @click="reload">重新加载</el-button>
+        <el-button @click="openAgent">
+          <Icon class="mr-4px" icon="ep:magic-stick" />AI 助手
+        </el-button>
         <el-button type="primary" @click="save(false)">保存配置</el-button>
         <template v-if="context.kind === 'device'">
           <el-button v-if="!config?.enabled" type="success" @click="save(true)">保存并启用采集</el-button>
@@ -15,11 +18,19 @@
       </div>
     </div>
     <component v-if="config" :is="panels[section]" :context="context" />
+    <AssemblyAgentDrawer
+      ref="agentRef"
+      :owner="owner"
+      :section="section"
+      :revision="context.view.value?.revision"
+      @changed="onAgentChanged"
+    />
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Icon } from '@/components/Icon'
 import type { WorkspaceOwner } from '@/components/DetailWorkspacePanel/registry'
 import { useAssembly } from './useAssembly'
 import AssemblyModels from './AssemblyModels.vue'
@@ -27,12 +38,19 @@ import AssemblyConnections from './AssemblyConnections.vue'
 import AssemblyBehaviors from './AssemblyBehaviors.vue'
 import AssemblyObservations from './AssemblyObservations.vue'
 import AssemblySimulation from './AssemblySimulation.vue'
+import AssemblyAgentDrawer from './AssemblyAgentDrawer.vue'
 const panels = { models: AssemblyModels, connections: AssemblyConnections, behaviors: AssemblyBehaviors, observations: AssemblyObservations, simulation: AssemblySimulation }
 const props = defineProps<{ owner: WorkspaceOwner; section: keyof typeof panels }>()
 const emit = defineEmits<{ refresh: [] }>()
 const context = useAssembly(props.owner)
+const agentRef = ref<InstanceType<typeof AssemblyAgentDrawer>>()
 const config = computed(() => context.configuration.value)
 watch(() => context.view.value?.revision, () => emit('refresh'))
+function openAgent() { agentRef.value?.open() }
+async function onAgentChanged() {
+  if (context.dirty.value) return
+  await context.load()
+}
 async function save(enable: boolean) {
   // 保存已启用设备时保留采集状态，停用由独立操作完成。
   await context.save(enable || !!config.value?.enabled)

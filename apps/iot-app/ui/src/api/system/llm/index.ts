@@ -112,6 +112,6 @@ export const LlmPromptApi = {
 
 export const LlmAgentApi = {
   fillForm: async (data: FormFillReqVO): Promise<FormFillRespVO> => {
-    return await request.post({ url: '/system/llm-agent/form-fill', data })
+    return await request.post({ url: '/agent/form-fill', data })
   }
 }

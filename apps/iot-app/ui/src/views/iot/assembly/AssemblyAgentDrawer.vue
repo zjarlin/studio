@@ -1,0 +1,433 @@
+<template>
+  <el-drawer v-model="visible" title="采集配置助手" size="520px" :destroy-on-close="true">
+    <div class="agent-drawer">
+      <el-alert
+        class="agent-drawer__hint"
+        type="info"
+        :closable="false"
+        show-icon
+        title="助手可以读取当前装配并查询遥测；修改配置或下发设备操作需要你确认。"
+      />
+      <div ref="messagesRef" class="agent-drawer__messages">
+        <el-empty v-if="!messages.length" description="描述要采集的设备和点位，例如：为这个设备添加一个 Modbus TCP 连接并绑定前三个属性" />
+        <div v-for="(message, index) in messages" :key="index" :class="['agent-message', `agent-message--${message.role}`]">
+          <div class="agent-message__role">{{ message.role === 'user' ? '我' : '助手' }}</div>
+          <div class="agent-message__content">{{ message.content || '…' }}</div>
+          <div v-if="message.status" class="agent-message__status">{{ message.status }}</div>
+          <div v-if="message.confirmation" class="agent-message__confirmation">
+            <span>该操作会修改采集配置或下发真实设备指令，是否允许？</span>
+            <el-button size="small" type="primary" @click="resolveConfirmation(message, true)">允许</el-button>
+            <el-button size="small" @click="resolveConfirmation(message, false)">拒绝</el-button>
+          </div>
+        </div>
+      </div>
+      <el-input
+        v-model="input"
+        :disabled="running"
+        :rows="3"
+        placeholder="用自然语言描述采集配置需求"
+        resize="none"
+        type="textarea"
+        @keydown.enter.exact.prevent="send"
+      />
+      <div class="agent-drawer__actions">
+        <el-button :disabled="running" @click="reset">清空对话</el-button>
+        <el-button :disabled="!running" @click="cancel">停止</el-button>
+        <el-button :disabled="running || !input.trim()" type="primary" @click="send">发送</el-button>
+      </div>
+    </div>
+  </el-drawer>
+</template>
+
+<script setup lang="ts">
+import { nextTick, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import {
+  streamAgentResponse,
+  type AgentFunctionTool,
+  type PendingFunctionCall
+} from '@/api/system/agent'
+import type { WorkspaceOwner } from '@/components/DetailWorkspacePanel/registry'
+
+const props = defineProps<{
+  owner: WorkspaceOwner
+  section: string
+  modelId?: string
+  revision?: string
+}>()
+const emit = defineEmits<{ changed: [] }>()
+
+const visible = ref(false)
+const input = ref('')
+const running = ref(false)
+const messagesRef = ref<HTMLElement>()
+interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  status?: string
+  confirmation?: PendingFunctionCall
+}
+const messages = ref<ChatMessage[]>([])
+let controller: AbortController | undefined
+let lastResponseId: string | undefined
+
+function open() {
+  visible.value = true
+}
+
+function reset() {
+  cancel()
+  messages.value = []
+}
+
+function cancel() {
+  controller?.abort()
+  controller = undefined
+  running.value = false
+}
+
+async function scrollToBottom() {
+  await nextTick()
+  const element = messagesRef.value
+  if (element) element.scrollTop = element.scrollHeight
+}
+
+async function send() {
+  const text = input.value.trim()
+  if (!text || running.value) return
+  messages.value.push({ role: 'user', content: text })
+  await runTurn(text, text)
+}
+
+async function runTurn(payloadInput: string | Record<string, any>[], displayText: string) {
+  const reply: ChatMessage = { role: 'assistant', content: '', status: '正在处理…' }
+  messages.value.push(reply)
+  running.value = true
+  await scrollToBottom()
+
+  controller = new AbortController()
+  const target = messages.value[messages.value.length - 1]
+  try {
+    await streamAgentResponse(
+      {
+        model: props.modelId || DEFAULT_MODEL,
+        input: payloadInput,
+        instructions: buildInstructions(props.owner, props.section, props.revision),
+        tools: ASSEMBLY_TOOLS,
+        maxToolCalls: 8,
+        previousResponseId: lastResponseId
+      },
+      {
+        onDelta: (delta) => {
+          target.content += delta
+          target.status = ''
+          void scrollToBottom()
+        },
+        onRun: (label, state) => {
+          if (label) target.status = label
+          if (state === 'completed') target.status = ''
+        },
+        onToolCall: (name) => {
+          target.status = `正在执行 ${name}`
+          emit('changed')
+        },
+        onFunctionCall: (call) => {
+          target.status = ''
+          target.confirmation = call
+          running.value = false
+          controller = undefined
+        },
+        onDone: (responseId) => {
+          target.status = ''
+          lastResponseId = responseId
+          running.value = false
+          controller = undefined
+        },
+        onError: (message) => {
+          target.status = message
+          running.value = false
+          controller = undefined
+        }
+      },
+      controller.signal
+    )
+  } catch (error) {
+    if (!controller?.signal.aborted) {
+      ElMessage.error(error instanceof Error ? error.message : '智能体调用失败')
+    }
+    target.status = ''
+    running.value = false
+    controller = undefined
+  }
+}
+
+async function resolveConfirmation(message: ChatMessage, approved: boolean) {
+  const call = message.confirmation
+  if (!call) return
+  message.confirmation = undefined
+  message.status = approved ? '已允许，正在执行…' : '已拒绝'
+  const output = approved ? '{"approved":true}' : '{"approved":false}'
+  const continuation = [
+    {
+      type: 'function_call',
+      call_id: call.callId,
+      name: call.name,
+      arguments: call.arguments
+    },
+    {
+      type: 'function_call_output',
+      call_id: call.callId,
+      output
+    }
+  ]
+  await runTurn(continuation, approved ? '允许' : '拒绝')
+}
+
+defineExpose({ open })
+
+const DEFAULT_MODEL = 'gpt-5.4-mini'
+
+function buildInstructions(owner: WorkspaceOwner, section: string, revision?: string): string {
+  const kind = owner.modelCode === 'iotProduct' ? 'PRODUCT' : 'DEVICE'
+  return [
+    '你是物联网采集配置助手，帮助用户完成设备或产品采集装配的配置。',
+    `当前正在编辑的是 ${kind}，原始 ID 为 ${owner.id}，当前页签是 ${section}。`,
+    revision ? `已知配置 revision 为 ${revision}，修改配置时必须使用它。` : '',
+    '需要了解现状时先调用 iot_get_assembly 读取完整配置。',
+    '修改配置请调用 iot_save_assembly，并保持用户未要求改动的连接、组件和点位不变。',
+    '不要臆造协议地址或点位；缺少信息时向用户确认。',
+    '回答使用简体中文，简洁说明你做了什么以及还缺什么。'
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+const ASSEMBLY_TOOLS: AgentFunctionTool[] = [
+  {
+    type: 'function',
+    name: 'iot_get_assembly',
+    description: '读取产品（PRODUCT）或设备（DEVICE）的完整采集装配配置。',
+    strict: true,
+    parameters: {
+      type: 'object',
+      properties: { kind: { type: 'string', enum: ['PRODUCT', 'DEVICE'] }, id: { type: 'string' } },
+      required: ['kind', 'id'],
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'iot_get_connection_status',
+    description: '查询设备或产品各采集连接的最新状态。',
+    strict: true,
+    parameters: {
+      type: 'object',
+      properties: { kind: { type: 'string', enum: ['PRODUCT', 'DEVICE'] }, id: { type: 'string' } },
+      required: ['kind', 'id'],
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'iot_query_latest_values',
+    description: '读取设备或产品各属性当前最新采集值。',
+    strict: true,
+    parameters: {
+      type: 'object',
+      properties: { kind: { type: 'string', enum: ['PRODUCT', 'DEVICE'] }, id: { type: 'string' } },
+      required: ['kind', 'id'],
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'iot_query_history',
+    description: '按时间范围查询采集历史。',
+    strict: true,
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['PRODUCT', 'DEVICE'] },
+        id: { type: 'string' },
+        from: { type: ['string', 'null'], description: 'ISO-8601 开始时间' },
+        to: { type: ['string', 'null'], description: 'ISO-8601 结束时间' },
+        propertyId: { type: ['string', 'null'] },
+        limit: { type: ['integer', 'null'] }
+      },
+      required: ['kind', 'id', 'from', 'to', 'propertyId', 'limit'],
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'iot_read_device',
+    description: '从现场设备读取一次当前点位值，不修改设备。',
+    strict: true,
+    parameters: {
+      type: 'object',
+      properties: { kind: { type: 'string', enum: ['PRODUCT', 'DEVICE'] }, id: { type: 'string' } },
+      required: ['kind', 'id'],
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'iot_save_assembly',
+    description: '按乐观锁 revision 保存采集装配配置，返回保存后的完整装配。',
+    strict: true,
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['PRODUCT', 'DEVICE'] },
+        id: { type: 'string' },
+        expectedRevision: { type: 'string' },
+        configuration: { type: 'object', additionalProperties: true }
+      },
+      required: ['kind', 'id', 'expectedRevision', 'configuration'],
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'iot_execute_device_operation',
+    description: '对已启用设备下发一次真实操作：WRITE 或 INVOKE。',
+    strict: true,
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['PRODUCT', 'DEVICE'] },
+        id: { type: 'string' },
+        requestKey: { type: 'string' },
+        expectedRevision: { type: 'string' },
+        operation: { type: 'string', enum: ['WRITE', 'INVOKE'] },
+        key: { type: 'string' },
+        value: { type: ['string', 'null'] }
+      },
+      required: ['kind', 'id', 'requestKey', 'expectedRevision', 'operation', 'key', 'value'],
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'iot_list_models',
+    description: '列出当前可用的物模型及其版本。',
+    strict: true,
+    parameters: { type: 'object', properties: {}, required: [], additionalProperties: false }
+  },
+  {
+    type: 'function',
+    name: 'iot_publish_model',
+    description: '发布一个物模型（WoT TM）新版本。',
+    strict: true,
+    parameters: {
+      type: 'object',
+      properties: {
+        key: { type: 'string', description: '模型标识' },
+        document: { type: 'string', description: '完整的 W3C WoT 物模型 JSON 字符串' }
+      },
+      required: ['key', 'document'],
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'iot_bind_points',
+    description: '按 revision 批量绑定点位地址，只修改列出的属性。',
+    strict: true,
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['PRODUCT', 'DEVICE'] },
+        id: { type: 'string' },
+        expectedRevision: { type: 'string' },
+        points: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              key: { type: 'string' },
+              connectionId: { type: 'string' },
+              readAddress: { type: ['string', 'null'] },
+              writeAddress: { type: ['string', 'null'] },
+              scale: { type: ['number', 'null'] },
+              offset: { type: ['number', 'null'] },
+              quadratic: { type: ['number', 'null'] }
+            },
+            required: ['key', 'connectionId', 'readAddress', 'writeAddress', 'scale', 'offset', 'quadratic'],
+            additionalProperties: false
+          }
+        }
+      },
+      required: ['kind', 'id', 'expectedRevision', 'points'],
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'iot_list_drivers',
+    description: '列出当前安装的采集协议与驱动目录。',
+    strict: true,
+    parameters: { type: 'object', properties: {}, required: [], additionalProperties: false }
+  }
+]
+</script>
+
+<style scoped lang="scss">
+.agent-drawer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 12px;
+  height: 100%;
+
+  &__messages {
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}
+
+.agent-message {
+  margin-bottom: 12px;
+
+  &__role {
+    margin-bottom: 4px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+  }
+
+  &__content {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--el-fill-color-light);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  &__status {
+    margin-top: 4px;
+    color: var(--el-color-primary);
+    font-size: 12px;
+  }
+
+  &__confirmation {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--el-color-warning-light-5);
+    border-radius: 6px;
+    background: var(--el-color-warning-light-9);
+    font-size: 12px;
+  }
+
+  &--user &__content {
+    background: var(--el-color-primary-light-9);
+  }
+}
+</style>
