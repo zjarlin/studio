@@ -131,7 +131,8 @@ async function runTurn(payloadInput: string | Record<string, any>[], displayText
           target.status = `正在执行 ${name}`
           emit('changed')
         },
-        onFunctionCall: (call) => {
+        onFunctionCall: (call, responseId) => {
+          lastResponseId = responseId
           target.status = ''
           target.confirmation = call
           running.value = false

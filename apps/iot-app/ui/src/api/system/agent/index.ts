@@ -24,7 +24,7 @@ export interface AgentStreamHandlers {
   onDelta: (delta: string) => void
   onRun?: (label: string, state: string) => void
   onToolCall?: (name: string) => void
-  onFunctionCall?: (call: PendingFunctionCall) => void
+  onFunctionCall?: (call: PendingFunctionCall, responseId?: string) => void
   onDone: (responseId?: string) => void
   onError: (message: string) => void
 }
@@ -120,7 +120,7 @@ export async function streamAgentResponse(
     onclose() {
       if (failed) return
       if (pendingCall) {
-        handlers.onFunctionCall?.(pendingCall)
+        handlers.onFunctionCall?.(pendingCall, responseId)
       } else {
         handlers.onDone(responseId)
       }
