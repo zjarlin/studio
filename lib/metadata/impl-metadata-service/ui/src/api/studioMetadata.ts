@@ -1,4 +1,3 @@
-import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import { getAccessToken } from '@/utils/auth'
 import type {
   ConstantCommand,
@@ -31,7 +30,10 @@ import type {
 
 export * from './metadataTypes'
 
-/** Studio 元数据接口前缀；该协议挂在宿主根路径下，不受管理 API 前缀影响。 */
+/**
+ * Studio 元数据接口前缀；该协议挂在宿主根路径下，不受管理 API 前缀影响。
+ * 页面包不拥有自己的依赖，因此只用平台 fetch 与宿主令牌，不引入第三方 HTTP 客户端。
+ */
 export const STUDIO_METADATA_BASE = '/studio/api/lowcode'
 
 interface StudioProtocolResult<T> {
@@ -40,23 +42,46 @@ interface StudioProtocolResult<T> {
   data: T
 }
 
-const service: AxiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_STUDIO_BASE_URL || '',
-  timeout: 30000,
-  withCredentials: false
-})
+type QueryValue = string | number | boolean | null | undefined
 
-service.interceptors.request.use((config) => {
+const buildQuery = (params?: Record<string, QueryValue>) => {
+  if (!params) {
+    return ''
+  }
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') {
+      continue
+    }
+    search.append(key, String(value))
+  }
+  const query = search.toString()
+  return query ? `?${query}` : ''
+}
+
+const request = async <T>(
+  method: string,
+  path: string,
+  options: { params?: Record<string, QueryValue>; data?: unknown } = {}
+): Promise<T> => {
+  const headers = new Headers()
   const token = getAccessToken()
   if (token) {
-    config.headers.Authorization = `Bearer ${token}`
+    headers.set('Authorization', `Bearer ${token}`)
   }
-  return config
-})
-
-const request = async <T>(config: AxiosRequestConfig): Promise<T> => {
-  const response = await service.request<StudioProtocolResult<T>>(config)
-  const result = response.data
+  let body: string | undefined
+  if (options.data !== undefined) {
+    headers.set('Content-Type', 'application/json')
+    body = JSON.stringify(options.data)
+  }
+  const response = await fetch(
+    `${STUDIO_METADATA_BASE}${path}${buildQuery(options.params)}`,
+    { method, headers, body }
+  )
+  if (!response.ok) {
+    throw new Error(`Studio 元数据接口失败：HTTP ${response.status}`)
+  }
+  const result = (await response.json()) as StudioProtocolResult<T>
   if (!result || typeof result.code !== 'number') {
     throw new Error('Studio 元数据接口返回格式不正确')
   }
@@ -69,15 +94,19 @@ const request = async <T>(config: AxiosRequestConfig): Promise<T> => {
 const url = (path: string) => `${STUDIO_METADATA_BASE}${path}`
 
 const api = {
-  get: <T>(path: string, params?: Record<string, unknown>) =>
-    request<T>({ method: 'GET', url: url(path), params }),
-  post: <T>(path: string, data?: unknown) =>
-    request<T>({ method: 'POST', url: url(path), data }),
-  put: <T>(path: string, data?: unknown) => request<T>({ method: 'PUT', url: url(path), data }),
-  remove: <T>(path: string, data?: unknown) =>
-    request<T>({ method: 'DELETE', url: url(path), data }),
-  download: (path: string, params?: Record<string, unknown>) =>
-    service.get<Blob>(url(path), { params, responseType: 'blob' })
+  get: <T>(path: string, params?: Record<string, QueryValue>) =>
+    request<T>('GET', path, { params }),
+  post: <T>(path: string, data?: unknown) => request<T>('POST', path, { data }),
+  put: <T>(path: string, data?: unknown) => request<T>('PUT', path, { data }),
+  remove: <T>(path: string, data?: unknown) => request<T>('DELETE', path, { data }),
+  download: async (path: string, params?: Record<string, QueryValue>) => {
+    const headers = new Headers()
+    const token = getAccessToken()
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`)
+    }
+    return fetch(`${STUDIO_METADATA_BASE}${path}${buildQuery(params)}`, { headers })
+  }
 }
 
 export const LibraryApi = {
