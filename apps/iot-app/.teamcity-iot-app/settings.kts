@@ -35,10 +35,10 @@ object ApplicationDevelopmentDeployment : BuildType({
         param("env.APPLICATION_HEALTH_PATH", "/actuator/health")
         param("env.APPLICATION_RUNTIME_ENVIRONMENT_NAMES", "")
         param("env.APPLICATION_CANDIDATE_CHECK_COMMAND", "%env.DEV_APPLICATION_CANDIDATE_CHECK_COMMAND%")
-        param("env.APPLICATION_DEPLOY_COMMAND", "%env.DEV_APPLICATION_DEPLOY_COMMAND%")
-        param("env.APPLICATION_UPSTREAM_BASE_URL", "%env.DEV_APPLICATION_UPSTREAM_BASE_URL%")
-        param("env.APPLICATION_GATEWAY_CONTROL_BASE_URL", "%env.DEV_APPLICATION_GATEWAY_CONTROL_BASE_URL%")
-        param("env.APPLICATION_GATEWAY_PUBLIC_BASE_URL", "%env.DEV_APPLICATION_GATEWAY_PUBLIC_BASE_URL%")
+        param("env.APPLICATION_DEPLOY_COMMAND", "/opt/okm-iot/shared/candidates/consolidation-20260922/deploy.sh")
+        param("env.APPLICATION_UPSTREAM_BASE_URL", "http://127.0.0.1:48091")
+        param("env.APPLICATION_GATEWAY_CONTROL_BASE_URL", "http://127.0.0.1:48080")
+        param("env.APPLICATION_GATEWAY_PUBLIC_BASE_URL", "https://okm-iot.addzero.site")
         param("env.APPLICATION_GATEWAY_REGISTRATION_TOKEN", "%env.DEV_APPLICATION_GATEWAY_REGISTRATION_TOKEN%")
 
     }
@@ -86,6 +86,18 @@ object ApplicationDevelopmentDeployment : BuildType({
             param("use.custom.script", "true")
         }
         step {
+            name = "构建前端管理壳"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                cd apps/iot-app/ui
+                corepack pnpm install --frozen-lockfile
+                corepack pnpm build
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
             name = "验证候选运行时与空库 Schema"
             type = "simpleRunner"
             param("script.content", """
@@ -128,9 +140,10 @@ object ApplicationDevelopmentDeployment : BuildType({
                 esac
                 export APPLICATION_REVISION="${'$'}revision"
                 printf "##teamcity[setParameter name='env.APPLICATION_REVISION' value='%s']\n" "${'$'}revision"
+                export APPLICATION_FRONTEND_ARTIFACT="${'$'}(pwd)/apps/iot-app/ui/dist"
 
                 gateway="${'$'}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
-                export PUBLIC_BASE_URL="${'$'}gateway/iot-app"
+                export PUBLIC_BASE_URL="${'$'}gateway"
                 sh -c "${'$'}APPLICATION_DEPLOY_COMMAND"
             """.trimIndent())
             param("teamcity.step.mode", "default")
@@ -178,7 +191,7 @@ object ApplicationDevelopmentDeployment : BuildType({
                 set -eu
                 gateway="${'$'}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
                 curl --fail --silent --show-error --retry 10 --retry-delay 2 \
-                    "${'$'}gateway/iot-app${'$'}APPLICATION_HEALTH_PATH"
+                    "${'$'}gateway${'$'}APPLICATION_HEALTH_PATH"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -189,7 +202,7 @@ object ApplicationDevelopmentDeployment : BuildType({
             param("script.content", """
                 set -eu
                 gateway="${'$'}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
-                application_base="${'$'}gateway/iot-app"
+                application_base="${'$'}gateway"
                 api_prefix="${'$'}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
                 if [ "${'$'}api_prefix" = "/" ]; then
                     api_base="${'$'}application_base"
@@ -219,6 +232,7 @@ object ApplicationDevelopmentDeployment : BuildType({
     artifactRules = """
         build/tasks/_iot-app_executableJarJvm/*-jvm-executable.jar => .
         build/tasks/_iot-app_executableJarJvm/application-revision.txt => .
+        apps/iot-app/ui/dist => frontend
     """.trimIndent()
 
     requirements {
