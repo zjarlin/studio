@@ -197,8 +197,9 @@ private fun coerce(field: PageFormField, value: Any?): Any? {
     val resolved = resolveOption(field, value)
     return when (field.type?.lowercase()) {
         "integer", "int", "long" -> when (resolved) {
-            is Number -> resolved.toLong()
-            is String -> resolved.trim().toLongOrNull()
+            // 平台把 Long 序列化为字符串（保护 ID 精度），普通整数保持 Int 才能作为数字下发。
+            is Number -> narrowInteger(resolved.toLong())
+            is String -> resolved.trim().toLongOrNull()?.let(::narrowInteger)
             else -> null
         }
         "number", "double", "float", "decimal" -> when (resolved) {
@@ -235,6 +236,9 @@ private fun resolveOption(field: PageFormField, value: Any?): Any? {
     } ?: return value
     return matched.value ?: value
 }
+
+private fun narrowInteger(value: Long): Any =
+    if (value in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) value.toInt() else value
 
 private val objectMapper = jacksonObjectMapper()
 

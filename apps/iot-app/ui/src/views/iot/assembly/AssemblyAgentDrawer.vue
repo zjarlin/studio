@@ -54,8 +54,10 @@
       <el-form-item v-if="apiKeyConfigured && settings?.apiKeyMasked" label="当前 Key">
         <span class="agent-drawer__masked">{{ settings.apiKeyMasked }}</span>
       </el-form-item>
-      <el-form-item v-if="modelOptions.length" label="可用模型">
-        <span class="agent-drawer__masked">共 {{ modelOptions.length }} 个，例如 {{ modelOptions.slice(0, 3).map((m) => m.id).join('、') }}</span>
+      <el-form-item v-if="modelOptions.length" label="对话模型">
+        <el-select v-model="settingsForm.modelCode" filterable class="agent-drawer__model">
+          <el-option v-for="m in modelOptions" :key="m.id" :label="m.id" :value="m.id" />
+        </el-select>
       </el-form-item>
     </el-form>
     <template #footer>
@@ -74,7 +76,8 @@ import {
   type PendingFunctionCall,
   AgentSettingsApi,
   type AgentProviderSettings,
-  type AgentModelOption
+  type AgentModelOption,
+  type AgentDefinitionSettings
 } from '@/api/system/agent'
 import type { WorkspaceOwner } from '@/components/DetailWorkspacePanel/registry'
 
@@ -104,8 +107,11 @@ const settingsVisible = ref(false)
 const settingsSaving = ref(false)
 const settings = ref<AgentProviderSettings>()
 const modelOptions = ref<AgentModelOption[]>([])
-const settingsForm = reactive({ baseUrl: '', apiKey: '' })
+const definition = ref<AgentDefinitionSettings>()
+const settingsForm = reactive({ baseUrl: '', apiKey: '', modelCode: '' })
 const apiKeyConfigured = computed(() => settings.value?.apiKeyConfigured === true)
+// 对话模型跟随智能体定义，避免端点切换后仍用旧模型名。
+const activeModel = computed(() => definition.value?.modelCode || settingsForm.modelCode || DEFAULT_MODEL)
 
 async function loadSettings() {
   try {
@@ -126,6 +132,12 @@ async function openSettings() {
     } catch {
       modelOptions.value = []
     }
+    try {
+      definition.value = await AgentSettingsApi.definition(FORM_FILL_AGENT_CODE)
+      settingsForm.modelCode = definition.value.modelCode
+    } catch {
+      definition.value = undefined
+    }
   }
 }
 
@@ -144,6 +156,14 @@ async function saveSettings() {
       baseUrl: settingsForm.baseUrl.trim(),
       apiKey: settingsForm.apiKey.trim() || undefined
     })
+    // 端点换了以后原模型名可能不被新供应商支持，这里同步回填智能体定义。
+    if (definition.value && settingsForm.modelCode && settingsForm.modelCode !== definition.value.modelCode) {
+      await AgentSettingsApi.updateDefinition(FORM_FILL_AGENT_CODE, {
+        modelCode: settingsForm.modelCode,
+        instructions: definition.value.instructions,
+        structuredOutput: definition.value.structuredOutput
+      })
+    }
     settingsForm.apiKey = ''
     ElMessage.success('模型配置已保存')
     settingsVisible.value = false
@@ -192,7 +212,7 @@ async function runTurn(payloadInput: string | Record<string, any>[], displayText
   try {
     await streamAgentResponse(
       {
-        model: props.modelId || DEFAULT_MODEL,
+        model: props.modelId || activeModel.value,
         input: payloadInput,
         instructions: buildInstructions(props.owner, props.section, props.revision),
         tools: ASSEMBLY_TOOLS,
@@ -269,6 +289,7 @@ async function resolveConfirmation(message: ChatMessage, approved: boolean) {
 defineExpose({ open })
 
 const DEFAULT_MODEL = 'gpt-5.4-mini'
+const FORM_FILL_AGENT_CODE = 'pageFormFill'
 
 function buildInstructions(owner: WorkspaceOwner, section: string, revision?: string): string {
   const kind = owner.modelCode === 'iotProduct' ? 'PRODUCT' : 'DEVICE'
@@ -474,6 +495,10 @@ const ASSEMBLY_TOOLS: AgentFunctionTool[] = [
     color: var(--el-text-color-secondary);
     font-size: 12px;
     word-break: break-all;
+  }
+
+  &__model {
+    width: 100%;
   }
 
   &__messages {

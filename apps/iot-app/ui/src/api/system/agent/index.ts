@@ -21,6 +21,20 @@ export interface AgentModelOption {
   contextWindowEstimated: boolean
 }
 
+export interface AgentDefinitionSettings {
+  agentCode: string
+  name: string
+  modelCode: string
+  instructions: string
+  structuredOutput: { name: string; description?: string | null; schema: Record<string, any>; strict: boolean }
+}
+
+export interface AgentDefinitionSettingsCommand {
+  modelCode: string
+  instructions: string
+  structuredOutput: { name: string; description?: string | null; schema: Record<string, any>; strict: boolean }
+}
+
 export const AgentSettingsApi = {
   get: async (): Promise<AgentProviderSettings> => {
     return await request.get({ url: '/agent/settings' })
@@ -30,6 +44,15 @@ export const AgentSettingsApi = {
   },
   models: async (): Promise<AgentModelOption[]> => {
     return await request.get({ url: '/agent/models' })
+  },
+  definition: async (agentCode: string): Promise<AgentDefinitionSettings> => {
+    return await request.get({ url: `/agent/definitions/${agentCode}` })
+  },
+  updateDefinition: async (
+    agentCode: string,
+    data: AgentDefinitionSettingsCommand
+  ): Promise<AgentDefinitionSettings> => {
+    return await request.put({ url: `/agent/definitions/${agentCode}`, data })
   }
 }
 

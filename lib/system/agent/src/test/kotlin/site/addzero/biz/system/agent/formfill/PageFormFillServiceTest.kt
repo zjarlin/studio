@@ -57,8 +57,9 @@ class PageFormFillServiceTest {
             modelId = "gpt-test",
         )
 
-        assertEquals(1001L, response.values["productId"])
-        assertEquals(1_710_000_000L, response.values["onlineTime"])
+        // 选项值落在 Int 范围时归一为 Int，避免平台把 Long 序列化成字符串。
+        assertEquals(1001, response.values["productId"])
+        assertEquals(1_710_000_000, response.values["onlineTime"])
         assertFalse(response.values.containsKey("unknownField"))
         assertFalse(response.values.containsKey("deviceName"))
         assertEquals(listOf("productId", "onlineTime"), response.filledFields)
