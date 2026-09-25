@@ -6,6 +6,7 @@
         class="!w-220px"
         clearable
         placeholder="选择库"
+        :suffix-icon="ArrowDownBold"
         @update:model-value="emit('update:libraryId', $event)"
       >
         <el-option
@@ -22,6 +23,7 @@
         class="!w-220px"
         clearable
         placeholder="选择功能目录"
+        :suffix-icon="ArrowDownBold"
         @update:model-value="emit('update:featureId', $event)"
       >
         <el-option
@@ -36,6 +38,7 @@
   </el-form>
 </template>
 <script lang="ts" setup>
+import { ArrowDownBold } from '@element-plus/icons-vue'
 import type { LibraryFeatureView, LibraryView } from '../api/studioMetadata'
 
 defineOptions({ name: 'MetadataScopeBar' })

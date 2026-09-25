@@ -54,6 +54,10 @@ export default ({ mode }: ConfigEnv): UserConfig => {
             extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json', '.scss', '.css'],
             alias: [
                 {
+                    find: '@element-plus/icons-vue',
+                    replacement: `${pathResolve('node_modules/@element-plus/icons-vue')}`
+                },
+                {
                     find: '@system-user-ui',
                     replacement: `${pathResolve('../../../lib/system/user/ui/src/views')}`
                 },
