@@ -749,14 +749,18 @@ test("add app writes TeamCity pipeline scaffold and generate pipeline backfills 
   assert.equal(readFileSync(settingsFile, "utf8"), customSettings);
 });
 
-test("iot preset adds IoT dependencies, contributors and lifecycle starters", () => {
+test("iot preset adds IoT dependencies and contributors", () => {
   const workspace = temporaryDirectory("preset");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--app", "iotdemo", "--preset", "iot"));
 
   const module = readFileSync(path.join(workspace, "apps", "iotdemo", "module.yaml"), "utf8");
   assert.match(module, /\/\/studio\/lib\/biz\/iot/);
+  assert.match(module, /\/\/studio\/lib\/iot\/impl-iot-ktor/);
   assert.match(module, /\/\/studio\/lib\/iot\/protocol-reader/);
   assert.match(module, /\/\/studio\/lib\/system\/area/);
+
+  const commonConfig = readFileSync(path.join(workspace, "apps", "iotdemo", "src", "main", "resources", "config", "common.yaml"), "utf8");
+  assert.doesNotMatch(commonConfig, /app\.collection|app\.simulator|IOT_COLLECTION|IOT_SIMULATOR/);
 
   const contributor = JSON.parse(readFileSync(path.join(workspace, "apps", "iotdemo", "src", "main", "resources", "META-INF", "code-studio", "contributor.json"), "utf8"));
   assert.ok(contributor.requires.includes("iot"));
@@ -764,17 +768,16 @@ test("iot preset adds IoT dependencies, contributors and lifecycle starters", ()
   assert.ok(contributor.requires.includes("system-area"));
 
   const packageDirectory = path.join(workspace, "apps", "iotdemo", "src", "main", "kotlin", "application", "iotdemo");
-  assert.equal(existsSync(path.join(packageDirectory, "CollectionStarter.kt")), true);
-  assert.equal(existsSync(path.join(packageDirectory, "SimulationStarter.kt")), true);
-  assert.equal(existsSync(path.join(packageDirectory, "SimulationEngine.kt")), true);
-  assert.match(readFileSync(path.join(packageDirectory, "CollectionStarter.kt"), "utf8"), /class CollectionStarter/);
+  assert.equal(existsSync(path.join(packageDirectory, "CollectionStarter.kt")), false);
+  assert.equal(existsSync(path.join(packageDirectory, "SimulationStarter.kt")), false);
+  assert.equal(existsSync(path.join(packageDirectory, "SimulationEngine.kt")), false);
 
   // 默认预设不引入 IoT 依赖或生命周期文件。
   const plain = temporaryDirectory("preset-none");
   assertSuccess(run(plain, "init", "--yes", "--skip-submodule", "--app", "plain"));
   const plainModule = readFileSync(path.join(plain, "apps", "plain", "module.yaml"), "utf8");
   assert.doesNotMatch(plainModule, /\/\/studio\/lib\/biz\/iot/);
-  assert.equal(existsSync(path.join(plain, "apps", "plain", "src", "main", "kotlin", "application", "plain", "CollectionStarter.kt")), false);
+  assert.doesNotMatch(plainModule, /\/\/studio\/lib\/iot\/impl-iot-ktor/);
 
   // 非法预设与位置错误都要拒绝。
   const invalid = run(plain, "add", "app", "bad", "--preset", "unknown");

@@ -50,7 +50,7 @@
 
 - 新增 `--preset none|iot`（默认 `none`），只作用于 `init --app` 与 `add app`；非法值与错误位置都会拒绝。
 - `iot` 预设为应用 `module.yaml` 追加 `//studio/lib/biz/biz-project`、`//studio/lib/biz/iot`、`device-simulator`、`impl-iot-modbus/s7/sixin/xunrao`、`protocol-reader`、`//studio/lib/system/area`，并在 contributor `requires` 里登记 `biz-project`、`iot`、`system-area`。
-- 预设同时生成宿主生命周期代码：`CollectionStarter`（采集调度）、`SimulationStarter`（模拟器回收/停机）、`SimulationEngine`（模拟器 SPI 绑定）。协议与业务规则仍在 `//studio/lib/biz/iot` 与 `//studio/lib/iot`，宿主只负责协程生命周期。
+- 预设追加 `//studio/lib/iot/impl-iot-ktor`：`CollectionStarter`（采集调度）、`SimulationStarter`（模拟器回收/停机）和 `IotKtorModule` 中的 `DeviceSimulator` 绑定均由 lib 提供。协议与业务规则仍在 `//studio/lib/biz/iot` 与 `//studio/lib/iot`，宿主只选择模块和配置。
 - 验证：`--preset iot` 初始化出的工程 `build -m <app>` 通过；实际启动 462 个 Koin 定义，PLC 驱动（modbus-tcp/rtu/ascii、s7、opcua）注册，迁移创建 73 张 `iot_*` 表，Studio 注册 29 个 `iot*` 模型与运行时契约，`/admin-api/iot/device/page` 返回真实鉴权边界。CLI 测试新增预设用例。
 
 ## 阶段 4：交付流程

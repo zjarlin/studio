@@ -48,6 +48,7 @@ const IOT_PRESET_DEPENDENCIES = [
   "//studio/lib/iot/impl-iot-sixin",
   "//studio/lib/iot/impl-iot-xunrao",
   "//studio/lib/iot/protocol-reader",
+  "//studio/lib/iot/impl-iot-ktor",
   "//studio/lib/system/area",
 ];
 // iot 预设新增的可选运行时贡献者；这些不在默认脚手架里。
@@ -69,150 +70,6 @@ function presetContributors(preset) {
   return preset === "iot" ? IOT_PRESET_CONTRIBUTORS : [];
 }
 
-// iot 预设的应用生命周期：采集调度与模拟器回收/停机。宿主只负责协程生命周期，
-// 协议与业务规则仍留在 //studio/lib/biz/iot 与 //studio/lib/iot。
-function presetApplicationFiles(packageName, packageDirectory, preset) {
-  if (preset !== "iot") {
-    return [];
-  }
-  return [
-    [path.join(packageDirectory, "CollectionStarter.kt"), renderCollectionStarter(packageName)],
-    [path.join(packageDirectory, "SimulationStarter.kt"), renderSimulationStarter(packageName)],
-    [path.join(packageDirectory, "SimulationEngine.kt"), renderSimulationEngine(packageName)],
-  ];
-}
-
-function renderSimulationEngine(packageName) {
-  return `package ${packageName}
-
-import io.ktor.server.config.ApplicationConfig
-import org.koin.core.annotation.Single
-import site.addzero.iot.simulation.DeviceSimulator
-import site.addzero.iot.simulation.DeviceSimulators
-import site.addzero.iot.simulation.SimulatorRuntimeOptions
-
-/** iot 预设：把设备模拟器 SPI 绑定为 Koin 单例，供 SimulatorService 与控制器注入。 */
-@Single
-class SimulationEngine(config: ApplicationConfig) : DeviceSimulator by DeviceSimulators.create(
-    SimulatorRuntimeOptions(
-        serialBridgeExecutable = config.propertyOrNull("app.simulator.serialBridge")?.getString() ?: "socat",
-    ),
-)
-`;
-}
-
-function renderCollectionStarter(packageName) {
-  return `package ${packageName}
-
-import io.ktor.server.application.Application
-import io.ktor.server.application.ApplicationStarted
-import io.ktor.server.application.ApplicationStopping
-import io.ktor.server.config.ApplicationConfig
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineName
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import org.koin.core.annotation.Single
-import site.addzero.biz.iot.assembly.AssemblyRuntime
-import site.addzero.starter.AppStarter
-import site.addzero.starter.database.DatabaseConfigSpi
-import site.addzero.starter.database.DatabaseStarter
-
-/** iot 预设：在应用启动后按秒轮询装配运行，停机时取消协程。 */
-@Single
-class CollectionStarter(
-    private val runtime: AssemblyRuntime,
-    private val config: ApplicationConfig,
-    private val databaseConfig: DatabaseConfigSpi,
-) : AppStarter {
-    override val order = 210
-    override val dependsOn = setOf(DatabaseStarter::class)
-    override val enabled: Boolean
-        get() = databaseConfig.enabled &&
-            (config.propertyOrNull("app.collection.enabled")?.getString()?.toBooleanStrict() ?: true)
-
-    override fun install(target: Application) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("device-collection"))
-        target.monitor.subscribe(ApplicationStarted) {
-            scope.launch {
-                while (isActive) {
-                    try {
-                        runtime.run()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        target.environment.log.error("设备采集调度失败", error)
-                    }
-                    delay(1000)
-                }
-            }
-        }
-        target.monitor.subscribe(ApplicationStopping) { scope.cancel() }
-    }
-}
-`;
-}
-
-function renderSimulationStarter(packageName) {
-  return `package ${packageName}
-
-import io.ktor.server.application.Application
-import io.ktor.server.application.ApplicationStarted
-import io.ktor.server.application.ApplicationStopping
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import org.koin.core.annotation.Single
-import site.addzero.biz.iot.simulation.SimulatorService
-import site.addzero.starter.AppStarter
-import site.addzero.starter.database.DatabaseConfigSpi
-import site.addzero.starter.database.DatabaseStarter
-
-/** iot 预设：周期性回收模拟器状态，停机时关闭所有模拟器。 */
-@Single
-class SimulationStarter(
-    private val simulator: SimulatorService,
-    private val databaseConfig: DatabaseConfigSpi,
-) : AppStarter {
-    override val dependsOn = setOf(DatabaseStarter::class)
-    override val enabled: Boolean
-        get() = databaseConfig.enabled
-
-    override fun install(target: Application) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        target.monitor.subscribe(ApplicationStarted) {
-            scope.launch {
-                while (isActive) {
-                    delay(5000)
-                    try {
-                        simulator.reap()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        target.environment.log.error("模拟器状态检查失败", error)
-                    }
-                }
-            }
-        }
-        target.monitor.subscribe(ApplicationStopping) {
-            scope.cancel()
-            runBlocking { simulator.shutdown() }
-        }
-    }
-}
-`;
-}
 // 业务库承载元数据生成的实体、Service 与 Controller，需要持久化、DI 与 HTTP 契约模板。
 const LIBRARY_SOURCE_APPLY = [
   "//studio/build-config/persistence.module-template.yaml",
@@ -578,7 +435,6 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
   const applicationFiles = kind === "app"
     ? [
       [path.join(packageDirectory, "Application.kt"), renderApplication(packageName)],
-      ...presetApplicationFiles(packageName, packageDirectory, options.preset),
       [path.join(packageDirectory, "README.md"), `# ${id} Application\n\n宿主入口复用 Koin 与 AppStarter；配置与运行说明见模块根目录 README.md。\n`],
       [path.join(directory, "README.md"), applicationHostTemplate("README.md.tpl", hostValues)],
       [path.join(directory, "src", "main", "resources", "application.yaml"), applicationHostTemplate("application.yaml.tpl", hostValues)],

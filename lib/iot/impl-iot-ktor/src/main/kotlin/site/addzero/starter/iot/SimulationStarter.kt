@@ -1,9 +1,8 @@
-package site.addzero.application.collection
+package site.addzero.starter.iot
 
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStarted
 import io.ktor.server.application.ApplicationStopping
-import io.ktor.server.config.ApplicationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -13,39 +12,45 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.koin.core.annotation.Single
-import site.addzero.biz.iot.assembly.AssemblyRuntime
+import site.addzero.biz.iot.simulation.SimulatorService
 import site.addzero.starter.AppStarter
-import site.addzero.starter.database.DatabaseConfigSpi
 import site.addzero.starter.database.DatabaseStarter
 
+/** 将模拟器实例回收和停机清理绑定到 Ktor 应用生命周期。 */
 @Single
-class CollectionStarter(
-    private val runtime: AssemblyRuntime,
-    private val config: ApplicationConfig,
-    private val databaseConfig: DatabaseConfigSpi,
+class SimulationStarter(
+    private val simulator: SimulatorService,
+    private val config: IotRuntimeConfigSpi,
 ) : AppStarter {
-    override val order = 210
+    override val order: Int
+        get() = 211
+
     override val dependsOn = setOf(DatabaseStarter::class)
+
     override val enabled: Boolean
-        get() = databaseConfig.enabled && (config.propertyOrNull("app.collection.enabled")?.getString()?.toBooleanStrict() ?: true)
+        get() = config.simulatorEnabled
 
     override fun install(target: Application) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("device-collection"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("device-simulation"))
         target.monitor.subscribe(ApplicationStarted) {
             scope.launch {
                 while (isActive) {
+                    delay(config.simulatorReapIntervalMillis)
                     try {
-                        runtime.run()
+                        simulator.reap()
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
-                        target.environment.log.error("设备采集调度失败", error)
+                        target.environment.log.error("模拟器状态检查失败", error)
                     }
-                    delay(1000)
                 }
             }
         }
-        target.monitor.subscribe(ApplicationStopping) { scope.cancel() }
+        target.monitor.subscribe(ApplicationStopping) {
+            scope.cancel()
+            runBlocking { simulator.shutdown() }
+        }
     }
 }
