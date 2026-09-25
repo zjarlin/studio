@@ -83,7 +83,7 @@
           重置
         </el-button>
         <el-button
-          v-hasPermi="['iot:data-bridge:create']"
+          v-hasPermi="['POST:/iot/data-bridge/**']"
           plain
           type="primary"
           @click="openForm('create')"
@@ -126,7 +126,7 @@
       <el-table-column align="center" fixed="right" label="操作" width="120px">
         <template #default="scope">
           <el-button
-            v-hasPermi="['iot:data-bridge:update']"
+            v-hasPermi="['PUT:/iot/data-bridge/**']"
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
@@ -134,7 +134,7 @@
             编辑
           </el-button>
           <el-button
-            v-hasPermi="['iot:data-bridge:delete']"
+            v-hasPermi="['DELETE:/iot/data-bridge/**']"
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
