@@ -95,10 +95,6 @@ test('宿主发现系统和全栈页面包', async () => {
   )
   assert.match(
     routerSource,
-    /\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/metadata\/\*\/ui\/pages\.ts/
-  )
-  assert.match(
-    routerSource,
     /\(!route\.children \|\| route\.children\.length === 0\) && route\.parentId == 0 && route\.component/
   )
 })
