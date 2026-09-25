@@ -93,6 +93,10 @@ test('宿主发现系统和全栈页面包', async () => {
     routerSource,
     /\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/full-stack-\*\/ui\/pages\.ts/
   )
+  assert.match(
+    routerSource,
+    /\(!route\.children \|\| route\.children\.length === 0\) && route\.parentId == 0 && route\.component/
+  )
 })
 
 test('页面 component 路径全局唯一', async () => {

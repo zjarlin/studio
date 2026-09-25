@@ -138,7 +138,7 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
       meta: meta
     }
     //处理顶级非目录路由
-    if (!route.children && route.parentId == 0 && route.component) {
+    if ((!route.children || route.children.length === 0) && route.parentId == 0 && route.component) {
       data.component = Layout
       data.meta = {
         hidden: meta.hidden
