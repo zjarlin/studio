@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="enter-x mb-3 mt--80px text-center text-2xl font-bold xl:text-center xl:text-3xl">
-      <img src="/favicon.ico" width="52" height="52" alt="" />
+      <img src="/logo_okm.png" width="52" alt="" />
     </div>
     <h2 class="enter-x mb-3 text-center text-2xl font-bold xl:text-center xl:text-3xl">
       <span style="color: #fff;">

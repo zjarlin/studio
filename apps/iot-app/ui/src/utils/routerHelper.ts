@@ -14,7 +14,8 @@ const applicationPages = import.meta.glob('../views/**/*.{vue,tsx}') as Record<s
 const reusablePagePackages = import.meta.glob<PagePackage>(
   [
     '../../../../../lib/system/*/ui/pages.ts',
-    '../../../../../lib/full-stack-*/ui/pages.ts'
+    '../../../../../lib/full-stack-*/ui/pages.ts',
+    '../../../../../lib/metadata/*/ui/pages.ts'
   ],
   { eager: true }
 )
