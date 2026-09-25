@@ -1,5 +1,7 @@
 package site.addzero.application.iot_app
 
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertNotNull
@@ -29,9 +31,47 @@ class IotMenuMigrationResourceTest {
         // 授权父目录，避免鉴权树把子页提升为顶级入口。
         assertContains(sql, "SELECT subject.\"role_id\", 6200")
     }
+
+    @Test
+    fun `deployment source keeps the production schema and studio routing`() {
+        val production = resourceText(PRODUCTION_CONFIG)
+        val development = resourceText(DEVELOPMENT_CONFIG)
+
+        assertContains(production, "schema: \"\$DB_SCHEMA:iot-app\"")
+        assertContains(production, "enabled: \"\$STUDIO_ENABLED:true\"")
+        assertContains(production, "loginOnly: \"\$STUDIO_LOGIN_ONLY:true\"")
+        assertContains(development, "schema: \"\$DB_SCHEMA:public\"")
+    }
+
+    @Test
+    fun `candidate container receives DB_SCHEMA from the deployment environment`() {
+        val compose = repositoryFile(
+            "apps/iot-app/.teamcity-iot-app/docker-compose.yml",
+            "studio/apps/iot-app/.teamcity-iot-app/docker-compose.yml",
+        )
+
+        assertContains(compose, "\n      - DB_SCHEMA\n")
+    }
+}
+
+private fun resourceText(name: String): String =
+    assertNotNull(IotMenuMigrationResourceTest::class.java.classLoader.getResource(name), "缺少资源: $name").readText()
+
+private fun repositoryFile(vararg relativePaths: String): String {
+    var directory: Path? = Path.of("").toAbsolutePath()
+    while (directory != null) {
+        relativePaths.forEach { relativePath ->
+            val candidate = directory.resolve(relativePath)
+            if (Files.isRegularFile(candidate)) return Files.readString(candidate)
+        }
+        directory = directory.parent
+    }
+    error("找不到部署资源: ${relativePaths.joinToString()}")
 }
 
 private const val IOT_ROOT_MENU_MIGRATION =
     "db/migration/V20260925_190000__restore_iot_root_menu_status.sql"
 private const val METADATA_PARENT_MENU_MIGRATION =
     "db/migration/V20260925_200000__restore_metadata_management_menu_parent.sql"
+private const val PRODUCTION_CONFIG = "config/prod/application.yaml"
+private const val DEVELOPMENT_CONFIG = "config/dev/application.yaml"

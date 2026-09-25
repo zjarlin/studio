@@ -20,6 +20,7 @@ services:
       - CAPTCHA_VERIFY_MINUTE_LIMIT
       - CAPTCHA_WATER_MARK
       - DB_JDBC_URL
+      - DB_SCHEMA
       - DB_PASSWORD
       - DB_USERNAME
       - JWT_SECRET
