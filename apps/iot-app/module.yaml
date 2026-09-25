@@ -27,6 +27,7 @@ dependencies:
   - ../../lib/iot/impl-iot-xunrao
   - ../../lib/iot/protocol-reader
   - ../../lib/iot/device-simulator
+  - ../../lib/iot/impl-iot-ktor
   - ../../lib/object-storage/impl-object-storage-postgresql
   - ../../lib/banner/impl-banner-ktor
   - ../../lib/business-controller/impl-business-controller-ktor
