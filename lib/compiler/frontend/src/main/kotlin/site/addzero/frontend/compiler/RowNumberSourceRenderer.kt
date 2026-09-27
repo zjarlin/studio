@@ -5,7 +5,7 @@ internal fun renderRowNumberColumn(pageParameters: String? = null): String {
     val offset = pageParameters?.let { "($it.pageNo - 1) * $it.pageSize + " }.orEmpty()
     return """
         |<el-table-column align="center" label="行号" width="90">
-        |  <template #default="scope">#{{ ${offset}scope.${'$'}index + 1 }}</template>
+        |  <template #default="scope">{{ ${offset}scope.${'$'}index + 1 }}</template>
         |</el-table-column>
     """.trimMargin()
 }

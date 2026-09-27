@@ -16,15 +16,18 @@ interface Profile {
 }
 type ProfileChanges = Pick<
   Profile,
-  "nickname" | "email" | "mobile" | "sex" | "avatar"
->;
+  "nickname" | "email" | "mobile" | "sex"
+> & {
+  avatar: string;
+  avatarFile?: File | null;
+};
 
 // 宿主注入请求与图片读取能力，公共页面不绑定具体认证 Store 或上传服务。
 const props = defineProps<{
   profile: Profile;
   demo: boolean;
   t: (key: string) => string;
-  readAvatar: (file: File) => Promise<string>;
+  readAvatar: (file: File) => Promise<{ preview: string; file: File }>;
   saveProfile: (changes: ProfileChanges) => Promise<void>;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
 }>();
@@ -32,6 +35,7 @@ const props = defineProps<{
 const activeTab = ref("basic");
 const saving = ref(false);
 const readingAvatar = ref(false);
+const avatarFile = ref<File | null>(null);
 const errorMessage = ref("");
 const fileInput = ref<HTMLInputElement>();
 const draft = reactive<ProfileChanges>({
@@ -47,6 +51,7 @@ const initial = computed(() =>
 );
 const resetDraft = () => {
   const { nickname, email, mobile, sex, avatar } = props.profile;
+  avatarFile.value = null;
   Object.assign(draft, {
     nickname,
     email: email ?? "",
@@ -71,7 +76,9 @@ const selectAvatar = async (event: Event) => {
   readingAvatar.value = true;
   errorMessage.value = "";
   try {
-    draft.avatar = await props.readAvatar(file);
+    const avatar = await props.readAvatar(file);
+    draft.avatar = avatar.preview;
+    avatarFile.value = avatar.file;
   } catch (error) {
     errorMessage.value =
       error instanceof Error ? error.message : props.t("account.saveFailed");
@@ -79,6 +86,11 @@ const selectAvatar = async (event: Event) => {
     input.value = "";
     readingAvatar.value = false;
   }
+};
+
+const clearAvatar = () => {
+  draft.avatar = "";
+  avatarFile.value = null;
 };
 
 const saveBasic = async () => {
@@ -97,7 +109,11 @@ const saveBasic = async () => {
   }
   saving.value = true;
   try {
-    await props.saveProfile({ ...draft, nickname: draft.nickname.trim() });
+    await props.saveProfile({
+      ...draft,
+      nickname: draft.nickname.trim(),
+      avatarFile: avatarFile.value,
+    });
     ElMessage.success(props.t("account.saved"));
   } catch (error) {
     errorMessage.value =
@@ -223,9 +239,12 @@ const details = computed(() => [
             <el-button :loading="readingAvatar" @click="fileInput?.click()">{{
               t("account.chooseAvatar")
             }}</el-button>
-            <el-button v-if="draft.avatar" text @click="draft.avatar = ''">{{
-              t("account.removeAvatar")
-            }}</el-button>
+            <el-button
+              v-if="draft.avatar"
+              text
+              @click="clearAvatar"
+              >{{ t("account.removeAvatar") }}</el-button
+            >
             <p class="field-hint">{{ t("account.avatarHint") }}</p>
           </div>
         </div>

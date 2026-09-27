@@ -111,14 +111,6 @@
         >
           <el-table-column type="selection" width="55" />
           <el-table-column
-            label="用户序号"
-            align="center"
-            key="id"
-            prop="id"
-            min-width="180"
-            :show-overflow-tooltip="true"
-          />
-          <el-table-column
             label="用户账号"
             align="center"
             prop="username"

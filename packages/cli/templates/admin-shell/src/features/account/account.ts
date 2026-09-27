@@ -9,6 +9,7 @@ import {
   updateSessionPermissions
 } from '@/utils/auth'
 import { t } from '@/locales'
+import { buildAvatarUploadForm, resolveApiAssetUrl } from '@/features/account/profileUpload.mjs'
 import type { MenuRecord } from '@/features/navigation/catalog.mjs'
 
 export interface AccountProfile {
@@ -25,10 +26,10 @@ export interface AccountProfile {
   posts?: { id?: number; name: string }[]
 }
 
-export type ProfileChanges = Pick<
-  AccountProfile,
-  'nickname' | 'email' | 'mobile' | 'sex' | 'avatar'
->
+export type ProfileChanges = Pick<AccountProfile, 'nickname' | 'email' | 'mobile' | 'sex'> & {
+  avatar: string
+  avatarFile?: File | null
+}
 
 export interface PermissionInfo {
   user?: AccountProfile
@@ -83,10 +84,7 @@ export const loadProfile = (): Promise<AccountProfile | null> => {
     const roles = Array.isArray(permissionInfo.roles) ? permissionInfo.roles : []
     updateSessionPermissions(permissions, roles)
     if (profile.avatar) {
-      profile.avatar = new URL(
-        profile.avatar,
-        new URL(appConfig.apiBase, window.location.href)
-      ).href
+      profile.avatar = resolveApiAssetUrl(appConfig.apiBase, profile.avatar)
     }
     accountState.profile = profile
     accountState.permissionInfo = {
@@ -180,14 +178,9 @@ export const updateProfile = async (changes: ProfileChanges): Promise<void> => {
   const revision = sessionRevision.value
   const { nickname, email, mobile, sex } = changes
   let avatar = changes.avatar
-  // 服务端只接受文件地址；本机图片先保留预览，确认保存时再上传。
-  if (avatar.startsWith('data:image/')) {
-    const response = await fetch(avatar)
-    const image = await response.blob()
-    const data = new FormData()
-    const extension = image.type === 'image/svg+xml' ? 'svg' : image.type.split('/')[1]
-    data.append('file', image, `avatar.${extension || 'png'}`)
-    data.append('path', 'avatar')
+  // 服务端只接受文件地址；本机图片先保留预览，确认保存时再上传原始文件。
+  if (changes.avatarFile) {
+    const data = buildAvatarUploadForm(changes.avatarFile)
     const uploaded = await request.upload<{ data: string }>({
       url: '/infra/file/upload',
       mode: 'api',

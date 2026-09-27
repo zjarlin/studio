@@ -8,7 +8,7 @@ Studio 的“模型 → Controller 路由 → 显示名称”配置 `routeConfig
 
 列表路由配置 `treeTable` 后生成左树右表页面。树源模型显式配置 `tree` 时，左树按已启用的 CRUD 操作生成新增、编辑和删除入口；`sortProperty` 非空时支持同级排序，拖入节点则变更上级。
 
-列表与详情子表统一生成“行号”列，显示 `#1`、`#2`，分页连续编号；不展示数据库主键。业务编号保留，编辑、删除及选择仍使用记录的真实 ID。
+列表与详情子表统一生成“行号”列，显示 `1`、`2`，分页连续编号；不展示数据库主键。业务编号保留，编辑、删除及选择仍使用记录的真实 ID。
 
 表单控件由 `lowcode_field.form_control` 的白名单值决定，生成器不会执行元数据里的任意源码。除基础 Element Plus 控件外，当前支持 `image-upload`、`file-upload`、`map` 和 `json-editor`，分别映射到项目已有的 `UploadImg`、`UploadFile`、`AMap` 和 `Vue3Jsoneditor` 组件。`map` 必须配置在 `address` 字段，并与同模型的 `longitude`、`latitude` 组成一个地址控件；提交校验前会将三个值从地图组件回写。`serialized` 字段配置 `json-editor` 后直接编辑对象，未配置时保留 JSON 文本兼容模式。
 

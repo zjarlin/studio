@@ -19,9 +19,9 @@ const refresh = async () => {
     errorMessage.value = error instanceof Error ? error.message : t('account.profileFailed')
   }
 }
-const readAvatar = async (file: File): Promise<string> => {
+const readAvatar = async (file: File): Promise<{ preview: string; file: File }> => {
   try {
-    return await readLogoFile(file)
+    return { preview: await readLogoFile(file), file }
   } catch (error) {
     if (error instanceof LogoFileError) {
       throw new Error(t(error.messageKey))
