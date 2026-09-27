@@ -60,7 +60,7 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
             interactions.map { InteractionIdentity(it.id.toString(), it.key, it.kind) })
     }
 
-    internal fun plan(view: AssemblyView): DevicePlan {
+    fun plan(view: AssemblyView): DevicePlan {
         val configuration = view.configuration
         val documents = view.models.associateBy { it.id }
         return DevicePlans.compile(DeviceConfiguration(

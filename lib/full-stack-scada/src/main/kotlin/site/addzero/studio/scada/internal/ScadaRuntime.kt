@@ -158,7 +158,7 @@ class ScadaRuntime(
                 val propertyKey = config.requiredText("propertyKey")
                 val variable = config["output"]?.jsonPrimitive?.contentOrNull ?: propertyKey
                 val gateway = deviceGateway ?: scadaUnprocessable("尚未配置 SCADA 设备网关，无法读取 $deviceId.$propertyKey")
-                val value = gateway.read(deviceId, propertyKey)
+                val value = runGateway("读取设备 $deviceId.$propertyKey") { gateway.read(deviceId, propertyKey) }
                 values[variable] = value
                 outputs[variable] = value ?: JsonNull
                 publishVariable(projectKey, variable, value)
@@ -171,7 +171,7 @@ class ScadaRuntime(
                 val propertyKey = config.requiredText("propertyKey")
                 val value = config["value"] ?: values[config["variable"]?.jsonPrimitive?.contentOrNull]
                 val gateway = deviceGateway ?: scadaUnprocessable("尚未配置 SCADA 设备网关，无法写入 $deviceId.$propertyKey")
-                gateway.write(deviceId, propertyKey, value)
+                runGateway("写入设备 $deviceId.$propertyKey") { gateway.write(deviceId, propertyKey, value) }
                 log(node.nodeId, "INFO", "写入设备 $deviceId.$propertyKey = $value")
                 NodeResult("out")
             }
@@ -203,6 +203,14 @@ class ScadaRuntime(
 }
 
 private data class NodeResult(val nextPort: String)
+
+private suspend fun <T> runGateway(action: String, block: suspend () -> T): T = try {
+    block()
+} catch (error: ScadaRequestException) {
+    throw error
+} catch (error: Exception) {
+    scadaUnprocessable("$action 失败：${error.message ?: error.javaClass.simpleName}")
+}
 
 private fun JsonElement.jsonObjectOrEmpty(): JsonObject = runCatching { jsonObject }.getOrElse { JsonObject(emptyMap()) }
 
