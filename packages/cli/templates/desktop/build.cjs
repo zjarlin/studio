@@ -42,6 +42,14 @@ function buildRenderer(cwd) {
   npm(["run", "build"], cwd);
 }
 
+function installSidecarDependencies(directory) {
+  if (!fs.existsSync(path.join(directory, "package.json"))) return;
+  if (!fs.existsSync(path.join(directory, "package-lock.json"))) {
+    throw new Error("Sidecar dependencies require package-lock.json in " + directory);
+  }
+  npm(["ci", "--omit=dev"], directory);
+}
+
 async function main() {
   const release = releaseOptions(process.platform);
   if (!applicationId.split(".").every((segment) => /^[a-z0-9][a-z0-9-]*$/.test(segment))) {
@@ -85,6 +93,13 @@ async function main() {
   fs.cpSync(path.join(appDirectory, "ui/dist"), path.join(staged, "renderer"), { recursive: true });
   fs.copyFileSync(path.join(appDirectory, "ui/app.config.json"), path.join(staged, "app.config.json"));
   fs.copyFileSync(path.join(directory, "desktop.yaml"), path.join(staged, "desktop.yaml"));
+  const sidecarManifest = path.join(appDirectory, "sidecars.json");
+  if (fs.existsSync(sidecarManifest)) fs.copyFileSync(sidecarManifest, path.join(staged, "sidecars.json"));
+  const sidecarResources = path.join(appDirectory, "sidecars");
+  if (fs.existsSync(sidecarResources)) {
+    installSidecarDependencies(sidecarResources);
+    fs.cpSync(sidecarResources, path.join(staged, "sidecars"), { recursive: true });
+  }
   run(path.join(javaHome, "bin/jlink" + extension), [
     "--module-path", path.join(javaHome, "jmods"), "--add-modules", "ALL-MODULE-PATH",
     "--strip-debug", "--no-header-files", "--no-man-pages", "--compress=2",

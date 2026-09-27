@@ -12,6 +12,26 @@ The host validates that handshake before checking health; it never releases and
 reclaims a guessed free port. Older customized shells must update runtime.cjs and
 the source impl-application-ktor together to adopt this handshake.
 
+## Sidecars
+
+`resources/sidecars.json` is an optional manifest for managed Node.js services. Each
+entry declares `id`, `command`, `args`, `route`, `healthPath`, `timeoutMillis` and
+`required`. The host allocates a loopback port, injects `SIDECAR_PORT`,
+`SIDECAR_DATA_DIRECTORY`, `SIDECAR_RESOURCE_DIRECTORY` and `SIDECAR_ID`, polls the
+health path, proxies the route through `app://desktop`, and stops the child during
+shutdown. `required: false` means a failure is logged without blocking the JVM
+backend and renderer; a preload bridge exposes running sidecar origins so pages that
+need WebSockets can connect to the loopback origin directly.
+
+The host renderer keeps `script-src 'self' 'unsafe-inline'` without `unsafe-eval`.
+Sidecar UI that needs eval (Node-RED does) should be loaded from its own loopback
+origin, not proxied through `app://desktop`, so the relaxation never applies to the
+application's own document.
+
+If `apps/<app>/sidecars/package.json` exists, `build.cjs` runs `npm ci --omit=dev`
+before staging it. This keeps Node-RED or other ecosystem runtimes out of the
+Electron host's own dependency graph while still packaging a reproducible runtime.
+
 ## 用户目录与升级
 
 `paths.cjs` 按稳定的 `ui/app.config.json.appId` 解析目录。macOS 与 Linux 采用 XDG，

@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const syncFs = require("node:fs");
 const path = require("node:path");
 const { createProtocolHandler, startBackend } = require("./runtime.cjs");
+const { startSidecars } = require("./sidecars.cjs");
 const { resolvePaths, preparePaths, readPreferences } = require("./paths.cjs");
 const { migrateLegacy } = require("./migration.cjs");
 
@@ -18,6 +19,8 @@ const legacyDirectory = app.getPath("userData");
 let paths;
 let backend;
 let starting;
+let sidecars = [];
+let startingSidecars;
 let window;
 let stopping = false;
 let ready = false;
@@ -28,6 +31,8 @@ async function shutdown(code = 0) {
   stopping = true;
   exitCode = code;
   try {
+    const sidecarsRunning = sidecars.length > 0 ? sidecars : await startingSidecars?.catch(() => []);
+    await Promise.all(sidecarsRunning.map((sidecar) => sidecar.stop()));
     const running = backend || await starting?.catch(() => null);
     await running?.stop();
   }
@@ -84,14 +89,26 @@ if (ownsInstance) {
     backend = await starting;
     ready = true;
     if (stopping) return;
+    startingSidecars = startSidecars(resources, paths, (definition, error) => {
+      console.error(`Sidecar ${definition.id} failure`, error);
+      if (ready && !stopping && definition.required) fail(error);
+    });
+    sidecars = await startingSidecars;
+    if (stopping) return;
     session.defaultSession.setCodeCachePath(path.join(paths.cache, "code"));
-    protocol.handle("app", createProtocolHandler(path.join(resources, "renderer"), backend.origin, configuration, net.fetch));
+    protocol.handle("app", createProtocolHandler(path.join(resources, "renderer"), backend.origin, configuration, net.fetch, sidecars));
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
     const preferences = readPreferences(paths);
+    const sidecarArgument = sidecars.length > 0
+      ? ["--code-studio-sidecars=" + Buffer.from(JSON.stringify(sidecars.map(({ id, route, origin }) => ({ id, route, origin })))).toString("base64url")]
+      : [];
     window = new BrowserWindow({
       ...preferences.window, minWidth: 640, minHeight: 480, show: !smoke,
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+      webPreferences: {
+        contextIsolation: true, nodeIntegration: false, sandbox: true,
+        preload: path.join(__dirname, "preload.cjs"), additionalArguments: sidecarArgument,
+      },
     });
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event, url) => {

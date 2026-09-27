@@ -109,7 +109,7 @@ const contentTypes = {
   ".woff2": "font/woff2", ".woff": "font/woff", ".wasm": "application/wasm",
 };
 
-function createProtocolHandler(renderer, backendOrigin, configuration, fetcher = fetch) {
+function createProtocolHandler(renderer, backendOrigin, configuration, fetcher = fetch, sidecars = []) {
   const apiBase = configuration.apiBase.replace(/\/$/, "");
   const basePath = configuration.basePath;
   if (!/^\/(?!\/)/.test(apiBase) || apiBase.includes("?") || apiBase.includes("#")) {
@@ -121,6 +121,20 @@ function createProtocolHandler(renderer, backendOrigin, configuration, fetcher =
   return async (request) => {
     const url = new URL(request.url);
     if (url.protocol !== "app:" || url.host !== "desktop") return new Response(null, { status: 403 });
+    const sidecar = sidecars
+      .filter((candidate) => url.pathname === candidate.route || url.pathname.startsWith(candidate.route + "/"))
+      .sort((left, right) => right.route.length - left.route.length)[0];
+    if (sidecar) {
+      const suffix = url.pathname.slice(sidecar.route.length);
+      const headers = new Headers(request.headers);
+      headers.delete("host");
+      headers.delete("origin");
+      return fetcher(sidecar.origin + (suffix || "/") + url.search, {
+        method: request.method, headers,
+        body: ["GET", "HEAD"].includes(request.method) ? undefined : await request.arrayBuffer(),
+        redirect: "manual",
+      });
+    }
     if (url.pathname === apiBase || url.pathname.startsWith(apiBase + "/")) {
       const headers = new Headers(request.headers);
       headers.delete("host");
@@ -151,7 +165,7 @@ function createProtocolHandler(renderer, backendOrigin, configuration, fetcher =
     return new Response(request.method === "HEAD" ? null : await fs.readFile(file), {
       headers: {
         "Content-Type": contentTypes[path.extname(file)] || "application/octet-stream",
-        "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; frame-src 'self' http://127.0.0.1:*; object-src 'none'; base-uri 'self'",
       },
     });
   };
