@@ -11,7 +11,13 @@ scada/project/index
 scada/screen/index
 scada/flow/index
 scada/runtime/index
+scada/node-red/index
 ```
+
+`scada/node-red/index` 只在桌面宿主中可用：页面读取 preload 暴露的
+`window.__codeStudioSidecars`，匹配 `id=node-red` 后直接 iframe 到 sidecar 的
+loopback origin，以便 Node-RED 的 `/comms` WebSocket 直连。浏览器或未启动 sidecar
+时显示空状态，不影响其余 SCADA 页面。
 
 ## 核心模型
 

@@ -1,0 +1,13 @@
+{
+  "sidecars": [
+    {
+      "id": "node-red",
+      "command": "node",
+      "args": ["sidecars/node_modules/node-red/red.js", "--userDir", "${SIDECAR_DATA_DIRECTORY}", "--port", "${SIDECAR_PORT}", "--settings", "sidecars/node-red-settings.json"],
+      "route": "/node-red",
+      "healthPath": "/node-red/",
+      "timeoutMillis": 60000,
+      "required": false
+    }
+  ]
+}

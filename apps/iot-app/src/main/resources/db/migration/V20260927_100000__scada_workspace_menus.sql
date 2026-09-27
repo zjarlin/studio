@@ -25,7 +25,8 @@ WITH menu_seed(id, sort, path, name, component, component_name, permission) AS (
         (6310, 1, 'project', 'SCADA 项目', 'scada/project/index', 'ScadaProjectIndex', 'scada:project:query'),
         (6311, 2, 'screen', '组态画面', 'scada/screen/index', 'ScadaScreenIndex', 'scada:screen:query'),
         (6312, 3, 'flow', '流程编排', 'scada/flow/index', 'ScadaFlowIndex', 'scada:flow:query'),
-        (6313, 4, 'runtime', '运行画面', 'scada/runtime/index', 'ScadaRuntimeIndex', 'scada:runtime:query')
+        (6313, 4, 'runtime', '运行画面', 'scada/runtime/index', 'ScadaRuntimeIndex', 'scada:runtime:query'),
+        (6314, 5, 'node-red', 'Node-RED', 'scada/node-red/index', 'ScadaNodeRedIndex', 'scada:nodered:query')
 )
 INSERT INTO "system_menu" (
     "create_time", "update_time", "id", "creator", "updater", "name", "permission", "type", "sort",
@@ -52,5 +53,5 @@ SELECT role."id", menu."id"
 FROM "system_role" role
 CROSS JOIN "system_menu" menu
 WHERE role."id" = 1
-  AND menu."id" IN (6300, 6310, 6311, 6312, 6313)
+  AND menu."id" IN (6300, 6310, 6311, 6312, 6313, 6314)
 ON CONFLICT DO NOTHING;
