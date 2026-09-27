@@ -280,6 +280,22 @@ object DefaultApplicationCatalog {
             ),
             provider(
                 "object-storage",
+                "local",
+                "本地文件对象存储",
+                "使用宿主持久化目录保存对象内容",
+                "//studio/lib/object-storage/impl-object-storage-local",
+                true,
+                builtInConfiguration = listOf(
+                    literalConfiguration("app.objectStorage.type", "local", "对象存储实现类型"),
+                    environmentConfiguration(
+                        "app.objectStorage.local.directory",
+                        "OBJECT_STORAGE_DIRECTORY",
+                        "可写的本地对象存储绝对目录",
+                    ),
+                ),
+            ),
+            provider(
+                "object-storage",
                 "minio",
                 "MinIO",
                 "兼容 S3 的独立对象存储",

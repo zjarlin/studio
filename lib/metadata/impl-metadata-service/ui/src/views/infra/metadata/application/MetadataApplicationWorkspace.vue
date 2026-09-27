@@ -203,7 +203,10 @@ const message = useMessage()
 
 const emptyRepository = () => ({ url: '', branch: 'main', contextPath: '.' })
 
-const createForm = (): StudioApplicationCommand => ({
+type ApplicationForm = StudioApplicationCommand &
+  Required<Pick<StudioApplicationCommand, 'configuration' | 'pipeline'>>
+
+const createForm = (): ApplicationForm => ({
   applicationCode: '',
   name: '',
   identityMode: 'EXTERNAL_JWT',
@@ -221,7 +224,7 @@ const formType = ref<'create' | 'update'>('create')
 const formLoading = ref(false)
 const submitLoading = ref(false)
 const basicFormRef = ref()
-const formData = reactive<StudioApplicationCommand>(createForm())
+const formData = reactive<ApplicationForm>(createForm())
 const infrastructureSelection = reactive<Record<string, string>>({})
 const hasFrontendPipeline = computed({
   get: () => formData.pipeline?.frontend != null,
@@ -312,6 +315,7 @@ const loadDetail = async (id: number) => {
   try {
     const detail = await ApplicationApi.detail(id)
     Object.assign(formData, detail)
+    formData.configuration = detail.configuration ?? []
     formData.pipeline = detail.pipeline ?? { backend: emptyRepository(), frontend: null }
     for (const item of detail.infrastructure ?? []) {
       infrastructureSelection[item.capability] = item.providerId

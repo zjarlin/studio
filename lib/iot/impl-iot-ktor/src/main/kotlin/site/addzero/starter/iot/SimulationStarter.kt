@@ -14,14 +14,14 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.koin.core.annotation.Single
-import site.addzero.biz.iot.simulation.SimulatorService
+import site.addzero.iot.simulation.SimulationRuntimeMaintenance
 import site.addzero.starter.AppStarter
 import site.addzero.starter.database.DatabaseStarter
 
 /** 将模拟器实例回收和停机清理绑定到 Ktor 应用生命周期。 */
 @Single
 class SimulationStarter(
-    private val simulator: SimulatorService,
+    private val simulator: SimulationRuntimeMaintenance,
     private val config: IotRuntimeConfigSpi,
 ) : AppStarter {
     override val order: Int

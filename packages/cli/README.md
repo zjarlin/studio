@@ -1,5 +1,32 @@
 # code-studio CLI
 
+## Desktop pipeline (experimental)
+
+Run `code-studio generate pipeline <app> --target desktop` to create a native
+Electron host and a separate `.teamcity-<app>-desktop` settings directory.
+Repeat `--target web` to generate both targets. Existing files are preserved.
+This supplies the packaging pipeline and local object-storage provider; selected
+optional modules must provide SQLite migrations before their desktop builds can
+pass. Default generated apps include SQLite system schemas and initialization;
+older apps without application SQLite migrations are rejected before mutation.
+The target currently requires source infrastructure because the local
+provider has not yet been released in the published platform artifacts.
+See [desktop requirements and build steps](templates/desktop/README.md).
+
+Maintainers can run `JAVA_HOME=<native-jdk> node scripts/verify-desktop.mjs` from
+this CLI directory to build and launch the macOS fixture installer. It exercises
+the packaged JVM, SQLite read/write and renderer, not the full business runtime.
+For a real application's packaged resources, use
+`node scripts/verify-generated-backend.mjs --resources <resources> --credentials <private-json>`.
+This verifies captcha/password login, permissions, CRUD, local attachments and
+restart persistence with a fresh SQLite database. The private JSON contains the
+generated administrator's `username` and `password`. This verifier and SQLite
+scaffold tests require Node 22.13+.
+Add `--upgrade-resources <new-version-resources> --upgrade-version <flyway-version>`
+to verify migration and data preservation between two built application versions.
+
+## Repository launcher
+
 The npm package is a repository launcher. It clones your selected Git remote's default
 branch and invokes `studio/packages/cli/bin/code-studio.js`. It does not contain
 the scaffolding implementation, templates, module paths, or frontend assets.

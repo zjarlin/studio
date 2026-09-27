@@ -823,7 +823,7 @@
         "remark" : null,
         "serialized" : false,
         "maxLength" : null,
-        "enumStorage" : null,
+        "enumStorage" : "NAME",
         "key" : false,
         "createWritable" : true,
         "updateWritable" : true
@@ -1093,7 +1093,7 @@
         "remark" : null,
         "serialized" : false,
         "maxLength" : null,
-        "enumStorage" : null,
+        "enumStorage" : "NAME",
         "key" : false,
         "createWritable" : true,
         "updateWritable" : true
@@ -1387,7 +1387,7 @@
         "remark" : null,
         "serialized" : false,
         "maxLength" : null,
-        "enumStorage" : null,
+        "enumStorage" : "NAME",
         "key" : false,
         "createWritable" : true,
         "updateWritable" : true
@@ -1408,7 +1408,7 @@
         "remark" : null,
         "serialized" : false,
         "maxLength" : null,
-        "enumStorage" : null,
+        "enumStorage" : "NAME",
         "key" : false,
         "createWritable" : true,
         "updateWritable" : true

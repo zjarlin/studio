@@ -5,12 +5,15 @@ apply:
   - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //lib/biz/iot
+  - ../device-runtime
   - ../device-simulator
   - ../../core/impl-application-ktor: exported
   - ../../database/impl-database-ktor
   - $libs.kotlinx.coroutines.core
   - $libs.koin.ktor
+
+test-dependencies:
+  - $libs.ktor.server.test.host
 
 settings:
   kotlin:

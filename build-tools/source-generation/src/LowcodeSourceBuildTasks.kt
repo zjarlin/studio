@@ -18,6 +18,9 @@ import site.addzero.util.db.DatabaseType
 import site.addzero.platform.lowcode.generator.LowcodeGeneratedFile
 import site.addzero.platform.lowcode.generator.LowcodeGeneratedFileKind
 import site.addzero.ddl.compiler.DdlCompiler
+import site.addzero.ddl.compiler.SqliteDdlRenderer
+import site.addzero.ddl.compiler.SqliteSchemaDiff
+import site.addzero.ddlgenerator.core.diff.CreateTable
 import site.addzero.platform.lowcode.generator.LowcodeMetadata
 import site.addzero.platform.lowcode.generator.LowcodeMetadataDatabaseConfig
 import site.addzero.platform.lowcode.generator.LowcodeMetadataDatabaseReader
@@ -26,6 +29,7 @@ import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
 import site.addzero.platform.lowcode.generator.LowcodeModuleCompiler
 import site.addzero.platform.lowcode.generator.LowcodeRuntimeContractMigrationGenerator
+import site.addzero.platform.lowcode.generator.LowcodeRuntimeContractDialect
 import site.addzero.platform.lowcode.generator.LowcodeSourceCompiler
 import site.addzero.platform.lowcode.generator.entitySourceContributorId
 import site.addzero.platform.lowcode.generator.LowcodeDtoSourceGenerator
@@ -50,6 +54,8 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.sql.Connection
+import java.sql.DriverManager
+import java.nio.file.Files
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createParentDirectories
@@ -96,16 +102,107 @@ fun packageContributorMetadata(
 }
 
 private fun removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory: Path) {
-    val migrationDirectory = generatedResourcesDirectory.resolve(RUNTIME_MIGRATION_DIRECTORY)
-    if (!migrationDirectory.isDirectory()) {
-        return
-    }
-    migrationDirectory.listDirectoryEntries("$RUNTIME_CONTRACT_MIGRATION_PREFIX*.sql")
-        .filter { path ->
-            path.readText().lineSequence().firstOrNull() == LowcodeRuntimeContractMigrationGenerator.GENERATED_MARKER
+    for (dialect in LowcodeRuntimeContractDialect.entries) {
+        val migrationDirectory = generatedResourcesDirectory.resolve(dialect.migrationDirectory)
+        if (!migrationDirectory.isDirectory()) {
+            continue
         }
-        .sorted()
-        .forEach(Path::deleteExisting)
+        migrationDirectory.listDirectoryEntries("$RUNTIME_CONTRACT_MIGRATION_PREFIX*.sql")
+            .filter { path ->
+                path.readText().lineSequence().firstOrNull() == LowcodeRuntimeContractMigrationGenerator.GENERATED_MARKER
+            }
+            .sorted()
+            .forEach(Path::deleteExisting)
+    }
+}
+
+/** 从版本化元数据离线生成首次建库候选；不覆盖已经发布的 Flyway 迁移。 */
+@TaskAction
+fun generateSqliteBaseline(
+    @Input contributorManifest: Path,
+    @Input metadataSnapshot: Path,
+    @Output generatedMigrationDirectory: Path,
+) {
+    val contributor = readContributor(contributorManifest)
+    val snapshot = readMetadataSnapshotValue(metadataSnapshot, contributor)
+    val schema = DdlCompiler.compile(snapshot.metadata.models.filter { it.contributorId == contributor.id })
+    val statements = SqliteDdlRenderer.render(schema.tables.map(::CreateTable))
+    generatedMigrationDirectory.createDirectories()
+    generatedMigrationDirectory.resolve("candidate.sql").writeText(
+        generatedByStudio(statements.joinToString("\n\n", postfix = "\n"), extensionName = "sql"),
+    )
+    val ownModels = snapshot.metadata.models.filter { it.contributorId == contributor.id }.map { it.modelCode }.toSet()
+    val dictionaries = snapshot.metadata.dictionaries.filter { it.ownerModelCode in ownModels }.sortedBy { it.dictionaryCode }
+    if (dictionaries.isNotEmpty()) {
+        val availableTables = snapshot.metadata.models.map { it.tableName }.toSet()
+        require("system_dict_type" in availableTables && "system_dict_data" in availableTables) {
+            "字典种子要求 contributor 依赖包含运行时字典表"
+        }
+        val ownsDictionaryTables = schema.tables.any { it.name == "system_dict_type" }
+        var itemId = 8_100_000_000_000L
+        val inserts = dictionaries.flatMapIndexed { index, dictionary ->
+            val id = 8_000_000_000_000L + index
+            if (!ownsDictionaryTables) {
+                val code = sqliteString(dictionary.dictionaryCode)
+                // 扩展字典使用 SQLite 的整数主键分配，保留基础模块已发布的种子 ID。
+                return@flatMapIndexed listOf("""
+                    INSERT INTO system_dict_type (name, type, status, deleted, create_time)
+                    SELECT ${sqliteString(dictionary.name)}, $code, 1, 0, CURRENT_TIMESTAMP
+                    WHERE NOT EXISTS (SELECT 1 FROM system_dict_type WHERE type=$code AND deleted=0);
+                """.trimIndent()) + dictionary.items.sortedWith(compareBy({ it.orderNo }, { it.value })).map { item ->
+                    val value = sqliteString(item.value)
+                    """
+                        INSERT INTO system_dict_data (dict_type, label, value, sort, status, deleted, create_time)
+                        SELECT $code, ${sqliteString(item.label)}, $value, ${item.orderNo}, 1, 0, CURRENT_TIMESTAMP
+                        WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type=$code AND value=$value AND deleted=0);
+                    """.trimIndent()
+                }
+            }
+            listOf("""
+                INSERT INTO system_dict_type (id, name, type, status, deleted, create_time)
+                VALUES ($id, ${sqliteString(dictionary.name)}, ${sqliteString(dictionary.dictionaryCode)}, 1, 0, CURRENT_TIMESTAMP);
+            """.trimIndent()) + dictionary.items.sortedWith(compareBy({ it.orderNo }, { it.value })).map { item ->
+                """
+                    INSERT INTO system_dict_data (id, dict_type, label, value, sort, status, deleted, create_time)
+                    VALUES (${itemId++}, ${sqliteString(dictionary.dictionaryCode)}, ${sqliteString(item.label)}, ${sqliteString(item.value)}, ${item.orderNo}, 1, 0, CURRENT_TIMESTAMP);
+                """.trimIndent()
+            }
+        }
+        generatedMigrationDirectory.resolve("dictionary-seed.sql").writeText(
+            generatedByStudio(inserts.joinToString("\n\n", postfix = "\n"), extensionName = "sql"),
+        )
+    }
+}
+
+private fun sqliteString(value: String): String = "'${value.replace("'", "''")}'"
+
+/** 从显式文件快照只读生成增量候选，文件内容变化由 Toolchain 输入指纹追踪。 */
+@TaskAction
+fun generateSqliteMigration(
+    @Input contributorManifest: Path,
+    @Input metadataSnapshot: Path,
+    @Input databaseSnapshot: Path?,
+    @Output generatedMigrationDirectory: Path,
+) {
+    val database = requireNotNull(databaseSnapshot) {
+        "请配置 plugins.source-generation.sqliteSchemaSnapshot 为独立 SQLite 文件快照"
+    }.toAbsolutePath()
+    require(Files.isRegularFile(database)) { "SQLite 结构快照不存在: $database" }
+    require(listOf("-wal", "-journal").none { Files.exists(Path.of(database.toString() + it)) }) {
+        "请使用 SQLite backup 或 checkpoint 后的独立快照，不直接读取活动数据库"
+    }
+    val contributor = readContributor(contributorManifest)
+    val snapshot = readMetadataSnapshotValue(metadataSnapshot, contributor)
+    val desired = DdlCompiler.compile(snapshot.metadata.models.filter { it.contributorId == contributor.id })
+    val statements = DriverManager.getConnection("jdbc:sqlite:${database.toUri()}?mode=ro&immutable=1").use { connection ->
+        connection.autoCommit = false
+        val operations = SqliteSchemaDiff.plan(connection, desired)
+        SqliteDdlRenderer.render(operations)
+    }
+    generatedMigrationDirectory.createDirectories()
+    val content = if (statements.isEmpty()) "-- SQLite 结构已与元数据一致。\n" else
+        "-- SQLite 增量候选；审核后分配新的不可变 Flyway 版本。\n" + statements.joinToString("\n\n", postfix = "\n")
+    generatedMigrationDirectory.resolve("candidate.sql").writeText(content)
 }
 
 private fun writeRuntimeContract(
@@ -121,19 +218,16 @@ private fun writeRuntimeContract(
         modelsRequiringRoutes = models.filter { model -> model.routeConfig != null },
         dtoDefinitions = metadata.dtoDefinitions,
     ).map { binding -> binding.route }
-    val migration = LowcodeRuntimeContractMigrationGenerator.generate(
-        targetModule = targetModule,
-        routes = routes,
-        contracts = metadata.contracts
-            .filter { contract -> contract.contributorId == contributorId }
-            .map { contract ->
-                LowcodeSourceCompiler.resolveContract(contract, metadata.models, metadata.dtoDefinitions)
-            },
-    )
-    val relativePath = migration.relativePath.removePrefix("src/main/resources/")
-    val target = generatedResourcesDirectory.resolve(relativePath)
-    target.createParentDirectories()
-    target.writeText(migration.content)
+    val contracts = metadata.contracts
+        .filter { contract -> contract.contributorId == contributorId }
+        .map { contract -> LowcodeSourceCompiler.resolveContract(contract, metadata.models, metadata.dtoDefinitions) }
+    for (dialect in LowcodeRuntimeContractDialect.entries) {
+        val migration = LowcodeRuntimeContractMigrationGenerator.generate(targetModule, routes, contracts, dialect)
+        val relativePath = migration.relativePath.removePrefix("src/main/resources/")
+        val target = generatedResourcesDirectory.resolve(relativePath)
+        target.createParentDirectories()
+        target.writeText(migration.content)
+    }
 }
 
 private fun resolveTargetModule(
@@ -281,6 +375,10 @@ fun verifyLowcodeSchema(
     }
 }
 
+/** 未知协议必须报错，不能对目标库发送 PostgreSQL DDL。 */
+private fun resolveAutoDdlDatabaseType(jdbcUrl: String): DatabaseType =
+    requireNotNull(DatabaseType.fromUrl(jdbcUrl)) { "AutoDDL 不支持当前 JDBC 协议" }
+
 private data class LowcodeSchemaDiff(
     val operations: List<site.addzero.ddlgenerator.core.diff.AutoDdlOperation>,
     val statements: List<String>,
@@ -331,7 +429,8 @@ private fun lowcodeSchemaDiff(
             allowDestructiveChanges = false,
         ),
     )
-    val dialect = AutoDdlDialects.require(DatabaseType.POSTGRESQL)
+    val databaseType = resolveAutoDdlDatabaseType(targetDatabase.database.jdbcUrl)
+    val dialect = AutoDdlDialects.require(databaseType)
     return LowcodeSchemaDiff(operations, dialect.render(operations))
 }
 
@@ -960,6 +1059,9 @@ internal fun autoDdlTargetDatabaseConfig(
 }
 
 internal fun LowcodeMetadataDatabaseConfig.toDataSource(): PGSimpleDataSource {
+    require(jdbcUrl.startsWith("jdbc:postgresql:")) {
+        "Studio 控制面需要 PostgreSQL；SQLite 增量生成请使用 generateCodeStudioSqliteMigration 和 sqliteSchemaSnapshot"
+    }
     schema?.let(::createMetadataSchema)
     return PGSimpleDataSource().apply {
         setURL(jdbcUrl)
@@ -1341,7 +1443,6 @@ private const val CONTRIBUTOR_MIGRATION_DIRECTORY = "src/main/lowcode-metadata/d
 private const val CONTRIBUTOR_INDEX_DIRECTORY = ".code-studio"
 private const val CONTRIBUTOR_INDEX_FILE_NAME = "contributors.json"
 private const val CONTRIBUTOR_INDEX_FORMAT_VERSION = 1
-private const val RUNTIME_MIGRATION_DIRECTORY = "db/migration"
 private const val RUNTIME_CONTRACT_MIGRATION_PREFIX = "R__lowcode_runtime_contract_"
 private val DATABASE_SCHEMA_PATTERN = Regex("[A-Za-z_][A-Za-z0-9_]*")
 private val PACKAGE_DECLARATION = Regex("(?m)^package\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*$")

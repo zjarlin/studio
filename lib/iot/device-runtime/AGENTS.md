@@ -6,6 +6,10 @@
 
 ## 使用步骤
 
+`DeviceCollectionRuntime` 是宿主采集生命周期 SPI。业务实现负责采集、持久化和取消清理，
+Ktor 启动器只依赖该接口并负责启动、重试和取消。实现使用 `@Single` 后由 Koin 自动绑定，
+不在本库增加数据库、周期调度或具体业务模块依赖。
+
 1. 构建 `DeviceConfiguration`，包含已确定的基础模型、组件实例、连接和属性／动作／事件绑定。
 2. 调用 `DevicePlans.compile(configuration)` 校验装配，得到不可变执行计划。
 3. 宿主创建并持有 `DeviceConnections(client)`，通过 `DeviceExecutions(plan, connections)` 读取、写入、执行动作及消费事件。

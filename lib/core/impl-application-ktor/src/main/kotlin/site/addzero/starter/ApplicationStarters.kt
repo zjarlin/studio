@@ -10,4 +10,5 @@ fun Application.installStarters(starters: Iterable<AppStarter>) {
     starters
         .resolveEnabledPluginOrder()
         .forEach { starter -> starter.install(this) }
+    configureSidecarHandshake()
 }

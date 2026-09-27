@@ -7,3 +7,6 @@ dependencies:
   - ../platform-core: exported
   - ../../plugin/plugin-core: exported
   - $libs.ktor.server.core: exported
+
+test-dependencies:
+  - $libs.ktor.server.netty

@@ -1,5 +1,6 @@
 package site.addzero.starter.cache
 
+import com.zaxxer.hikari.HikariDataSource
 import io.ktor.server.application.Application
 import io.ktor.server.config.ApplicationConfig
 import org.koin.core.annotation.ComponentScan
@@ -10,6 +11,7 @@ import org.koin.core.annotation.Single
 import org.koin.ktor.ext.getKoin
 import site.addzero.platform.cache.KeyValueCacheStore
 import site.addzero.platform.core.ScheduledJob
+import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.starter.AppStarter
 import site.addzero.starter.database.DatabaseConfigSpi
 import site.addzero.starter.database.DatabaseStarter
@@ -17,7 +19,14 @@ import site.addzero.starter.database.DatabaseStarter
 @Module
 @Configuration
 @ComponentScan("site.addzero.starter.cache")
-class CacheStarterKoinModule
+class CacheStarterKoinModule {
+    @Single
+    fun cacheStore(dataSource: HikariDataSource, config: DatabaseConfig): KeyValueCacheStore = when {
+        config.jdbcUrl.startsWith("jdbc:postgresql:") -> PostgresCacheStore(dataSource)
+        config.jdbcUrl.startsWith("jdbc:sqlite:") -> SqliteCacheStore(dataSource)
+        else -> error("当前数据库未提供 KeyValueCacheStore 实现")
+    }
+}
 
 /** 缓存 starter 配置 SPI。 */
 interface CacheConfigSpi {
@@ -60,7 +69,7 @@ class CacheStarter(
     }
 }
 
-/** 按配置周期删除 PostgreSQL 中已过期的缓存记录。 */
+/** 按配置周期删除当前数据库中已过期的缓存记录。 */
 @Named("postgresCacheCleanupScheduledJob")
 @Single
 class PostgresCacheCleanupScheduledJob(

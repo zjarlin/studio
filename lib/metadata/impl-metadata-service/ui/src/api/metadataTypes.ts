@@ -47,6 +47,8 @@ export interface LibraryView {
   features: LibraryFeatureView[]
 }
 
+export type LibraryCommand = Omit<LibraryView, 'id' | 'features'> & { id?: number | null }
+
 export interface FieldCommand {
   id?: number | null
   orderNo: number

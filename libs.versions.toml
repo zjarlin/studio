@@ -6,6 +6,7 @@ jackson = "3.1.5"
 hikari = "7.0.2"
 flyway = "13.2.0"
 postgresql = "42.7.11"
+sqlite = "3.53.4.0"
 logback = "1.5.21"
 junit = "5.13.4"
 coroutines = "1.11.0"
@@ -68,6 +69,7 @@ minio = { module = "io.minio:minio", version.ref = "minio" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 flyway-mysql = { module = "org.flywaydb:flyway-mysql", version.ref = "flyway" }
 mysql = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
+sqlite = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
 micrometer-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }
 ksp-symbol-processing-api = { module = "com.google.devtools.ksp:symbol-processing-api", version.ref = "ksp" }
 koin-annotations = { module = "io.insert-koin:koin-annotations", version.ref = "koin" }

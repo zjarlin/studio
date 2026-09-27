@@ -25,6 +25,7 @@ const APPLICATION_SOURCE_DEPENDENCIES = [
   "//studio/lib/captcha/impl-captcha-ktor",
   "//studio/lib/core/impl-application-ktor",
   "//studio/lib/database/impl-database-ktor",
+  "//studio/lib/object-storage/impl-object-storage-local",
   "//studio/lib/object-storage/impl-object-storage-postgresql",
   "//studio/lib/openapi/impl-openapi-ktor",
   "//studio/lib/security/impl-security-ktor",

@@ -84,6 +84,29 @@ class DatabaseConfigSpiTest {
     }
 
     @Test
+    fun `从 Ktor 配置映射 SQLite 数据源`() {
+        val config = ApplicationConfigDatabaseConfigSpi(
+            MapApplicationConfig(
+                "app.database.jdbcUrl" to "jdbc:sqlite:/tmp/application.db",
+                "app.database.username" to "",
+                "app.database.password" to "",
+            ),
+        )
+
+        assertEquals("org.sqlite.JDBC", config.database?.driverClassName)
+        assertEquals("jdbc:sqlite:/tmp/application.db", config.database?.jdbcUrl)
+        assertEquals(listOf("classpath:db/migration-sqlite"), config.database?.migrationLocations)
+    }
+
+    @Test
+    fun `宿主可以显式选择方言迁移目录`() {
+        val properties = MapApplicationConfig("app.database.jdbcUrl" to "jdbc:sqlite:/tmp/application.db")
+        properties.put("app.database.migrationLocations", listOf("classpath:db/custom-sqlite"))
+        val config = ApplicationConfigDatabaseConfigSpi(properties)
+        assertEquals(listOf("classpath:db/custom-sqlite"), config.database?.migrationLocations)
+    }
+
+    @Test
     fun `PostgreSQL schema 保留宿主配置的应用名`() {
         val config = ApplicationConfigDatabaseConfigSpi(
             MapApplicationConfig(

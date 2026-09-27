@@ -1,0 +1,23 @@
+# This overlay is loaded after the host's prod configuration.
+# 所有选中的功能需要提供 db/migration-sqlite 迁移。
+app:
+  objectStorage:
+    type: local
+    local:
+      directory: "$OBJECT_STORAGE_DIRECTORY"
+  studio:
+    enabled: false
+  database:
+    jdbcUrl: "$DB_JDBC_URL"
+    driver: "org.sqlite.JDBC"
+    username: ""
+    password: ""
+    maximumPoolSize: 1
+    minimumIdle: 1
+    migrationsEnabled: true
+    migrationLocations:
+      - "classpath:db/migration-sqlite"
+    migrationValidateOnMigrate: true
+    migrationIgnoreMissing: false
+  jwt:
+    secret: "$JWT_SECRET"

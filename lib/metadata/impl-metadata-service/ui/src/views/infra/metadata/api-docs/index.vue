@@ -71,7 +71,8 @@ interface OpenApiDocument {
   paths?: Record<string, Record<string, OpenApiOperation & { tags?: string[] }>>
 }
 
-interface OperationRow extends OpenApiOperation {
+interface OperationRow extends Omit<OpenApiOperation, 'x-permission'> {
+  permission: string
   method: string
   path: string
   tags: string[]

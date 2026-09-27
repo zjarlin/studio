@@ -2,11 +2,13 @@
 
 ## 职责边界
 
-本模块封装 IoT 运行时的 Ktor 生命周期、配置读取和 `DeviceSimulator` 的 Koin 绑定。业务聚合、采集算法和模拟器实现分别留在 `//lib/biz/iot` 与 `//studio/lib/iot/*`，不要复制到宿主应用。
+本模块封装 IoT 运行时的 Ktor 生命周期、配置读取和 `DeviceSimulator` 的 Koin 绑定。业务聚合和采集算法由宿主选择的业务库提供，协议模拟器由 `device-simulator` 提供；本模块不依赖业务目录。
 
 ## 依赖入口
 
-宿主在 `module.yaml` 依赖 `//studio/lib/iot/impl-iot-ktor`。模块依赖 `//lib/biz/iot`、`//studio/lib/iot/device-simulator`、应用 starter、数据库 starter 和 Koin。
+宿主在 `module.yaml` 依赖 `//studio/lib/iot/impl-iot-ktor`。模块依赖中性的 `device-runtime`、`device-simulator`、应用 starter、数据库 starter 和 Koin。
+宿主还须装配实现 `DeviceCollectionRuntime`、`SimulationRuntimeMaintenance` 的业务库。
+现有 `AssemblyRuntime`、`SimulatorService` 通过 `@Single` 自动绑定接口，不需要手工维护注册表。
 
 ## 配置
 

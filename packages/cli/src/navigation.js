@@ -3,6 +3,8 @@ import { createDefaultMenus } from "../templates/admin-shell/src/features/naviga
 
 export const APPLICATION_NAVIGATION_FILE =
   "src/main/resources/db/migration/V20260920_020000__initialize_application_navigation.sql";
+export const SQLITE_APPLICATION_NAVIGATION_FILE =
+  "src/main/resources/db/migration-sqlite/V20260926_130100__initialize_application_navigation.sql";
 const MENU_ID_BASE = 9000000000000;
 
 function sqlString(value) {
@@ -131,5 +133,33 @@ $application_navigation$;
 export function applicationNavigationFiles(applicationDirectory) {
   return new Map([
     [path.join(applicationDirectory, APPLICATION_NAVIGATION_FILE), renderApplicationNavigation()],
+    [path.join(applicationDirectory, SQLITE_APPLICATION_NAVIGATION_FILE), renderSqliteNavigation()],
   ]);
+}
+
+function renderSqliteNavigation() {
+  const menus = createDefaultMenus();
+  const byId = new Map(menus.map((menu) => [menu.id, menu]));
+  const statements = menus.map((menu) => {
+    const parent = byId.get(menu.parentId);
+    const parentMatch = parent
+      ? `COALESCE(parent_id, 0) = 0 AND type IN (1, 2) AND trim(path, '/') = ${sqlString(parent.path.replace(/^\/+|\/+$/g, ""))}`
+      : undefined;
+    const parentId = parent ? `(SELECT id FROM system_menu WHERE ${parentMatch})` : "0";
+    const id = MENU_ID_BASE + menu.id;
+    const match = `COALESCE(parent_id, 0) = ${parentId} AND type IN (1, 2) AND trim(path, '/') = ${sqlString(menu.path.replace(/^\/+|\/+$/g, ""))}`;
+    return `${parent ? `INSERT INTO studio_menu_guard SELECT CASE WHEN (SELECT count(*) FROM system_menu WHERE ${parentMatch}) = 1 THEN 1 ELSE 0 END;\n` : ""}
+INSERT INTO studio_menu_guard SELECT CASE WHEN
+    (SELECT count(*) FROM system_menu WHERE ${match}) <= 1
+    AND NOT EXISTS (SELECT 1 FROM system_menu WHERE id = ${id} AND COALESCE((${match}), 0) = 0)
+    THEN 1 ELSE 0 END;
+INSERT INTO system_menu (id, parent_id, path, name, permission, type, sort, icon, component, status, visible, keep_alive, always_show, create_time, update_time)
+SELECT ${id}, ${parentId}, ${sqlString(menu.path)}, ${sqlString(menu.name)}, ${sqlString(menu.permission)}, ${menu.type}, ${menu.sort}, ${sqlString(menu.icon)}, ${sqlString(menu.component)}, ${menu.status}, ${Number(menu.visible)}, ${Number(menu.keepAlive)}, ${Number(menu.alwaysShow)}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM system_menu WHERE ${match});`;
+  });
+  return `-- SQLite 首次导航来自与前端相同的菜单目录；保留已有路由设置，冲突时回滚迁移。
+CREATE TEMP TABLE studio_menu_guard (valid INTEGER NOT NULL CHECK (valid = 1));
+${statements.join("\n\n")}
+DROP TABLE studio_menu_guard;
+`;
 }

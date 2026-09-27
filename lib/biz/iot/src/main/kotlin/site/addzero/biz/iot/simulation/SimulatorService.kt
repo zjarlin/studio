@@ -9,7 +9,7 @@ import site.addzero.iot.device.*
 import site.addzero.iot.simulation.*
 
 @Single
-class SimulatorService(private val engine: DeviceSimulator, private val client: DeviceClient, private val store: SimulatorStore) {
+class SimulatorService(private val engine: DeviceSimulator, private val client: DeviceClient, private val store: SimulatorStore) : SimulationRuntimeMaintenance {
     private data class Running(val id: Long, val runId: String, val configuration: SimulationConfiguration, val device: SimulatedDevice)
     private val running = mutableMapOf<Long, Running>()
     private val mutex = Mutex()
@@ -97,11 +97,11 @@ class SimulatorService(private val engine: DeviceSimulator, private val client: 
         store.record(current.runId, "SERVER_EVENT", input)
         status(current)
     }
-    suspend fun reap() = mutex.withLock {
+    override suspend fun reap() = mutex.withLock {
         running.filterValues { !it.device.isRunning || store.deleted(it.id) }.keys.toList().forEach { stopRunning(it) }
         store.heartbeat()
     }
-    suspend fun shutdown() = withContext(NonCancellable) { mutex.withLock { running.keys.toList().forEach { stopRunning(it) } } }
+    override suspend fun shutdown() = withContext(NonCancellable) { mutex.withLock { running.keys.toList().forEach { stopRunning(it) } } }
     private fun requireRunning(id: Long): Running {
         store.configuration(id)
         return requireNotNull(running[id]?.takeIf { it.device.isRunning }) { "请先启动模拟器" }

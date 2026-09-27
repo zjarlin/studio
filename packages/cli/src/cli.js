@@ -52,7 +52,8 @@ import {
 } from "./frontend.js";
 import { resolveLoginAssets } from "./frontend-login.js";
 import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./frontend-generate.js";
-import { teamcityScaffoldFiles } from "./teamcity-scaffold.js";
+import { resolvePipelineTargets, teamcityScaffoldFiles } from "./teamcity-scaffold.js";
+import { desktopModuleFile, validateDesktopInitialization } from "./desktop-scaffold.js";
 import {
   METADATA_SNAPSHOT_PATH,
   assertDtoCode,
@@ -130,6 +131,7 @@ function parseOptions(args) {
       ...Object.fromEntries(ADMINISTRATOR_OPTIONS.map((name) => [name, { type: "string" }])),
       ...Object.fromEntries(FRONTEND_OPTIONS.map((name) => [name, { type: "string" }])),
       "platform-version": { type: "string" },
+      target: { type: "string", multiple: true },
       "database-url": { type: "string" },
       "database-username": { type: "string" },
       "database-password": { type: "string" },
@@ -142,9 +144,10 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  add model <module> <modelCode> --field <spec> [--query <spec>]\n  add dto <module> <dtoCode> --kind <INPUT|OUTPUT|STRUCTURE|VIEW> --field <spec>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app>\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  add model <module> <modelCode> --field <spec> [--query <spec>]\n  add dto <module> <dtoCode> --kind <INPUT|OUTPUT|STRUCTURE|VIEW> --field <spec>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app> [--target web|desktop]\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
   --studio-url <url>
-  --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
+  --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>
+  --target <web|desktop> (generate pipeline; repeatable, default web)\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
 }
 
 function gitRepositoryRoot(directory) {
@@ -304,13 +307,15 @@ async function initialize(positionals, values, context, version) {
     catalog = renderPublishedCatalog(catalog, infrastructure.platformVersion);
   }
   await writeIfChanged(rootCatalog, catalog, values["dry-run"], context.output);
-  const studioWrapper = path.join(root, "studio", "kotlin");
-  const rootWrapper = path.join(root, "kotlin");
-  if (!existsSync(rootWrapper) && existsSync(studioWrapper)) {
-    const wrapper = await readFile(studioWrapper, "utf8");
-    const written = await writeIfChanged(rootWrapper, wrapper, values["dry-run"], context.output);
-    if (written && !values["dry-run"]) {
-      await chmod(rootWrapper, 0o755);
+  for (const name of ["kotlin", "kotlin.bat"]) {
+    const studioWrapper = path.join(root, "studio", name);
+    const rootWrapper = path.join(root, name);
+    if (!existsSync(rootWrapper) && existsSync(studioWrapper)) {
+      const wrapper = await readFile(studioWrapper, "utf8");
+      const written = await writeIfChanged(rootWrapper, wrapper, values["dry-run"], context.output);
+      if (written && !values["dry-run"] && name === "kotlin") {
+        await chmod(rootWrapper, 0o755);
+      }
     }
   }
 
@@ -519,10 +524,15 @@ async function addModule(positionals, values, context, initialized = {}) {
   }
   if (administrator) {
     // 管理员初始化脚本只写入摘要，重复创建应用不会覆盖已生成的迁移。
-    context.output(`${values["dry-run"] ? "would write" : "write"} ${administrator.migrationFile}`);
-    if (!values["dry-run"]) {
-      await mkdir(path.dirname(administrator.migrationFile), { recursive: true });
-      await writeFile(administrator.migrationFile, administrator.content, { mode: 0o600, flag: "wx" });
+    for (const [file, content] of [
+      [administrator.migrationFile, administrator.content],
+      [administrator.sqliteMigrationFile, administrator.sqliteContent],
+    ]) {
+      context.output(`${values["dry-run"] ? "would write" : "write"} ${file}`);
+      if (!values["dry-run"]) {
+        await mkdir(path.dirname(file), { recursive: true });
+        await writeFile(file, content, { mode: 0o600, flag: "wx" });
+      }
     }
   }
   await writeIfChanged(projectFile, projectOutput, values["dry-run"], context.output);
@@ -882,10 +892,27 @@ async function generatePipelineModule(positionals, values, context) {
     throw new Error(`pipeline generation requires an app module, got ${relativeModule}`);
   }
   const applicationId = path.basename(relativeModule);
+  const requested = values.target ?? [];
+  const targets = resolvePipelineTargets(requested);
+  let desktopModule;
+  if (targets.includes("desktop")) {
+    const infrastructure = resolveInfrastructureConfig(root).config;
+    if (infrastructure.mode !== "source") {
+      throw new Error("desktop currently requires source infrastructure; the local object-storage provider has not been published yet");
+    }
+    validateDesktopInitialization(root, relativeModule);
+    desktopModule = desktopModuleFile(root, relativeModule);
+  }
+  const files = teamcityScaffoldFiles(root, applicationId, { targets, relativeModule });
+  if (desktopModule) {
+    await writeIfChanged(desktopModule[0], desktopModule[1], values["dry-run"], context.output);
+  }
   let written = 0;
-  for (const [file, content] of teamcityScaffoldFiles(root, applicationId)) {
+  let kept = 0;
+  for (const [file, content] of files) {
     if (existsSync(file)) {
       context.output(`kept ${file}`);
+      kept += 1;
       continue;
     }
     await writeIfChanged(file, content, values["dry-run"], context.output);
@@ -893,7 +920,10 @@ async function generatePipelineModule(positionals, values, context) {
   }
   context.output(written === 0
     ? `pipeline for ${applicationId} already up to date`
-    : `pipeline for ${applicationId} generated`);
+    : `pipeline for ${applicationId} generated (targets: ${targets.join(", ")})`);
+  if (kept > 0) {
+    context.output(`kept ${kept} existing pipeline file(s)`);
+  }
 }
 
 function moduleTask(positionals, context, command, taskName) {

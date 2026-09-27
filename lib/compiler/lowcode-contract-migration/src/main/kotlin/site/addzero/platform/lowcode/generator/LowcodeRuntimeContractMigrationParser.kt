@@ -12,16 +12,25 @@ data class LowcodeRuntimeContractSnapshot(
 
 /** 解析生成的 Repeatable Flyway 契约快照，用于构建校验和元数据回归。 */
 object LowcodeRuntimeContractMigrationParser {
-    fun parse(sql: String): LowcodeRuntimeContractSnapshot = LowcodeRuntimeContractSnapshot(
-        routes = MODEL_ROW_PATTERN.findAll(sql).associate { match ->
-            val modelCode = match.groupValues[1]
-            modelCode to OBJECT_MAPPER.readValue(match.groupValues[2], LsiLowcodeRoute::class.java)
-        },
-        contracts = CONTRACT_ROW_PATTERN.findAll(sql).associate { match ->
-            val contractCode = match.groupValues[1]
-            contractCode to OBJECT_MAPPER.readValue(match.groupValues[2], LsiLowcodeContract::class.java)
-        },
-    )
+    fun parse(sql: String): LowcodeRuntimeContractSnapshot {
+        val sqlite = sql.lineSequence().any { it.trim() == "-- SQL 方言: SQLITE" }
+        val modelPattern = if (sqlite) SQLITE_MODEL_ROW_PATTERN else MODEL_ROW_PATTERN
+        val contractPattern = if (sqlite) SQLITE_CONTRACT_ROW_PATTERN else CONTRACT_ROW_PATTERN
+        return LowcodeRuntimeContractSnapshot(
+            routes = modelPattern.findAll(sql).associate { match ->
+                val modelCode = match.groupValues[1].replace("''", "'")
+                val json = match.groupValues[2].decodeJsonLiteral(sqlite)
+                modelCode to OBJECT_MAPPER.readValue(json, LsiLowcodeRoute::class.java)
+            },
+            contracts = contractPattern.findAll(sql).associate { match ->
+                val contractCode = match.groupValues[1].replace("''", "'")
+                val json = match.groupValues[2].decodeJsonLiteral(sqlite)
+                contractCode to OBJECT_MAPPER.readValue(json, LsiLowcodeContract::class.java)
+            },
+        )
+    }
+
+    private fun String.decodeJsonLiteral(sqlite: Boolean): String = if (sqlite) replace("''", "'") else this
 
     private val OBJECT_MAPPER = JsonMapper.builder()
         .addModule(kotlinModule())
@@ -34,6 +43,12 @@ object LowcodeRuntimeContractMigrationParser {
     private val CONTRACT_ROW_PATTERN = Regex(
         """\('CONTRACT:([^']+)',\s*'[^']+',\s*NULL,\s*${Regex.escape(JSON_DOLLAR_QUOTE)}(.*?)${Regex.escape(JSON_DOLLAR_QUOTE)}::JSONB\)""",
         RegexOption.DOT_MATCHES_ALL,
+    )
+    private val SQLITE_MODEL_ROW_PATTERN = Regex(
+        """\('MODEL:((?:[^']|'')*)',\s*'(?:[^']|'')*',\s*'((?:[^']|'')*)',\s*NULL\)""",
+    )
+    private val SQLITE_CONTRACT_ROW_PATTERN = Regex(
+        """\('CONTRACT:((?:[^']|'')*)',\s*'(?:[^']|'')*',\s*NULL,\s*'((?:[^']|'')*)'\)""",
     )
     private const val JSON_DOLLAR_QUOTE = "\$lowcode\$"
 }

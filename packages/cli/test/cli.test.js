@@ -120,6 +120,7 @@ function createStudioRepository() {
   const wrapper = path.join(repository, "kotlin");
   writeFileSync(wrapper, readFileSync(path.join(REPOSITORY_ROOT, "kotlin")));
   chmodSync(wrapper, 0o755);
+  cpSync(path.join(REPOSITORY_ROOT, "kotlin.bat"), path.join(repository, "kotlin.bat"));
   git(repository, "add", ".");
   git(repository, "commit", "-m", "fixture");
   git(repository, "tag", "v0.1.3");
@@ -402,6 +403,7 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.equal(firstIgnore, "build/\n/studio/\n.code-studio/local.yaml\n");
   assert.equal(readFileSync(path.join(workspace, "libs.versions.toml"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "libs.versions.toml"), "utf8"));
   assert.equal(readFileSync(path.join(workspace, "kotlin"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8"));
+  assert.equal(readFileSync(path.join(workspace, "kotlin.bat"), "utf8").replaceAll("\r\n", "\n"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin.bat"), "utf8").replaceAll("\r\n", "\n"));
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/NodeJSConfigurationType/), null);
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/studio\/packages\/cli\/bin\/code-studio\.js/), null);
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/\$Prompt:应用模块名:my-app\$/), null);
@@ -749,6 +751,107 @@ test("add app writes TeamCity pipeline scaffold and generate pipeline backfills 
   assert.equal(readFileSync(settingsFile, "utf8"), customSettings);
 });
 
+test("generate pipeline --target desktop adds Electron packaging without changing web files", () => {
+  const workspace = temporaryDirectory("desktop-pipeline");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
+  writeSourceRuntimeContributors(workspace);
+  assertSuccess(run(workspace, "add", "app", "orders"));
+
+  const teamcityDir = path.join(workspace, "apps", "orders", ".teamcity-orders");
+  const settingsFile = path.join(teamcityDir, "settings.kts");
+  const webSettings = readFileSync(settingsFile, "utf8");
+  assert.doesNotMatch(webSettings, /Desktop_Package/);
+  const customSettings = webSettings + "\n// user-owned pipeline\n";
+  writeFileSync(settingsFile, customSettings);
+
+  const moduleFile = path.join(workspace, "apps/orders/module.yaml");
+  const oldModule = readFileSync(moduleFile, "utf8").replace("  - //studio/lib/object-storage/impl-object-storage-local\n", "");
+  writeFileSync(moduleFile, oldModule);
+  assertSuccess(run(workspace, "generate", "pipeline", "orders", "--target", "desktop", "--dry-run"));
+  assert.equal(readFileSync(moduleFile, "utf8"), oldModule);
+  assert.equal(existsSync(path.join(workspace, "apps/orders/desktop")), false);
+
+  const result = run(workspace, "generate", "pipeline", "orders", "--target", "desktop");
+  assertSuccess(result);
+
+  assert.equal(readFileSync(settingsFile, "utf8"), customSettings);
+  assert.match(readFileSync(moduleFile, "utf8"), /\/\/studio\/lib\/object-storage\/impl-object-storage-local/);
+  const desktopSettings = readFileSync(path.join(workspace, "apps/orders/.teamcity-orders-desktop/settings.kts"), "utf8");
+  assert.match(desktopSettings, /Application_orders_Desktop_Mac/);
+  assert.match(desktopSettings, /Application_orders_Desktop_Windows/);
+  assert.match(desktopSettings, /Application_orders_Desktop_Linux/);
+  assert.match(desktopSettings, /paused = true/);
+  assert.match(desktopSettings, /node apps\/orders\/desktop\/build.cjs/);
+  assert.doesNotMatch(desktopSettings, /param\("env.APPLE_/);
+
+  const desktopDir = path.join(workspace, "apps/orders/desktop");
+  const shellFile = path.join(desktopDir, "main.cjs");
+  const packageFile = path.join(desktopDir, "package.json");
+  assert.ok(existsSync(shellFile), "desktop/main.cjs should exist");
+  assert.ok(existsSync(packageFile), "desktop-package.json should exist");
+
+  const shell = readFileSync(shellFile, "utf8");
+  assert.match(shell, /requestSingleInstanceLock/);
+  const runtime = readFileSync(path.join(desktopDir, "runtime.cjs"), "utf8");
+  assert.match(runtime, /jdbc:sqlite:/);
+  assert.match(runtime, /127\.0\.0\.1/);
+
+  const desktopPackage = JSON.parse(readFileSync(packageFile, "utf8"));
+  assert.equal(desktopPackage.main, "main.cjs");
+  assert.match(desktopPackage.scripts.dist, /electron-builder/);
+  const lock = JSON.parse(readFileSync(path.join(desktopDir, "package-lock.json"), "utf8"));
+  assert.equal(lock.name, desktopPackage.name);
+  assert.deepEqual(lock.packages[""].devDependencies, desktopPackage.devDependencies);
+  const editedShell = shell + "\n// custom desktop behavior\n";
+  writeFileSync(shellFile, editedShell);
+  assertSuccess(run(workspace, "generate", "pipeline", "orders", "--target", "desktop", "--target", "web"));
+  assert.equal(readFileSync(shellFile, "utf8"), editedShell);
+  assert.equal(readFileSync(settingsFile, "utf8"), customSettings);
+  assert.equal(readFileSync(moduleFile, "utf8").match(/impl-object-storage-local/g).length, 1);
+});
+
+test("desktop pipeline uses the resolved nested application directory", () => {
+  const workspace = temporaryDirectory("desktop-nested-pipeline");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
+  writeSourceRuntimeContributors(workspace);
+  assertSuccess(run(workspace, "add", "app", "sales/orders"));
+  assertSuccess(run(workspace, "generate", "pipeline", "sales/orders", "--target", "desktop"));
+  assert.ok(existsSync(path.join(workspace, "apps/sales/orders/desktop/build.cjs")));
+  const settings = readFileSync(path.join(workspace, "apps/sales/orders/.teamcity-orders-desktop/settings.kts"), "utf8");
+  assert.match(settings, /node apps\/sales\/orders\/desktop\/build.cjs/);
+  assert.equal(existsSync(path.join(workspace, "apps/orders/desktop")), false);
+});
+
+test("desktop rejects legacy applications without SQLite initialization before changing files", () => {
+  const workspace = temporaryDirectory("desktop-legacy");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
+  writeSourceRuntimeContributors(workspace);
+  assertSuccess(run(workspace, "add", "app", "orders"));
+  rmSync(path.join(workspace, "apps/orders/src/main/resources/db/migration-sqlite"), { recursive: true });
+  const moduleFile = path.join(workspace, "apps/orders/module.yaml");
+  const original = readFileSync(moduleFile, "utf8");
+  const result = run(workspace, "generate", "pipeline", "orders", "--target", "desktop");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /desktop requires application SQLite initialization migrations/);
+  assert.equal(readFileSync(moduleFile, "utf8"), original);
+  assert.equal(existsSync(path.join(workspace, "apps/orders/desktop")), false);
+  assert.equal(existsSync(path.join(workspace, "apps/orders/.teamcity-orders-desktop")), false);
+});
+
+test("generate pipeline rejects unknown targets and keeps web default", () => {
+  const workspace = temporaryDirectory("pipeline-target");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
+  writeSourceRuntimeContributors(workspace);
+  assertSuccess(run(workspace, "add", "app", "orders"));
+
+  const failure = run(workspace, "generate", "pipeline", "orders", "--target", "desktopx");
+  assert.notEqual(failure.status, 0);
+  assert.match(failure.stderr + failure.stdout, /unknown pipeline target desktopx/);
+
+  const accepted = run(workspace, "generate", "pipeline", "orders", "--target", "web");
+  assertSuccess(accepted);
+});
+
 test("iot preset adds IoT dependencies and contributors", () => {
   const workspace = temporaryDirectory("preset");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--app", "iotdemo", "--preset", "iot"));
@@ -858,6 +961,11 @@ test("published mode generates only the application shell and companion library"
 
   const appModule = readFileSync(path.join(workspace, "apps", "orders", "module.yaml"), "utf8");
   assert.match(appModule, /bom: \$libs\.addzero\.platform\.bom/);
+  const desktop = run(workspace, "generate", "pipeline", "orders", "--target", "desktop");
+  assert.notEqual(desktop.status, 0);
+  assert.match(desktop.stderr, /desktop currently requires source infrastructure/);
+  assert.equal(existsSync(path.join(workspace, "apps/orders/desktop")), false);
+  assert.equal(readFileSync(path.join(workspace, "apps/orders/module.yaml"), "utf8"), appModule);
   assert.match(appModule, /\$libs\.addzero\.system\.user/);
   assert.match(appModule, /\$libs\.addzero\.system\.file/);
   assert.match(appModule, /\$libs\.addzero\.system\.foundation/);

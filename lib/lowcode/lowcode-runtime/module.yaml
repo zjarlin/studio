@@ -13,6 +13,7 @@ dependencies:
   - $libs.groovy
 
 test-dependencies:
+  - ../../compiler/lowcode-contract-migration
   - $libs.ktor.server.test.host
 
 settings:

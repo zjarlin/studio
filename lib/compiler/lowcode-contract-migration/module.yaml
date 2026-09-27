@@ -9,3 +9,7 @@ dependencies:
   - ../lowcode-metadata: exported
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin
+
+test-dependencies:
+  - $libs.sqlite: runtime-only
+  - $libs.flyway.core

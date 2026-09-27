@@ -8,6 +8,7 @@ apply:
 dependencies:
   - ../lowcode-metadata: exported
   - $libs.ddlgenerator.core: exported
+  - $libs.sqlite: runtime-only
 
 repositories:
   - id: maven-central

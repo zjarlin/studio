@@ -21,7 +21,7 @@ import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
 import org.koin.ktor.ext.getKoin
 import site.addzero.platform.core.ScheduledJob
-import site.addzero.platform.persistence.PostgresAdvisoryLock
+import site.addzero.platform.persistence.DatabaseLock
 import site.addzero.starter.AppStarter
 import site.addzero.starter.database.DatabaseConfigSpi
 import site.addzero.starter.database.DatabaseStarter
@@ -77,7 +77,7 @@ class ScheduledJobsStarter(
 
 /** 在 Ktor 生命周期内启动所有周期任务。 */
 fun Application.configureScheduledJobs(koin: Koin) {
-    val advisoryLock = koin.get<PostgresAdvisoryLock>()
+    val advisoryLock = koin.get<DatabaseLock>()
     val scheduledJobs = koin.getAll<ScheduledJob>()
         .sortedBy { job -> job::class.simpleName }
         .map { job -> job to createSimpleScheduler(job.schedule) }

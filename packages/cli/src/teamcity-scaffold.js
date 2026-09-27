@@ -1,21 +1,66 @@
 import path from "node:path";
+import { desktopScaffoldFiles, renderDesktopSettings } from "./desktop-scaffold.js";
+
+// Shell dollars must survive the enclosing Kotlin raw string.
+const KOTLIN_DOLLAR = "${'$'}";
 
 // TeamCity DSL 版本与 Kotlin DeploymentPipelineCompiler 保持一致。
 export const TEAMCITY_DSL_VERSION = "2025.11";
 
-// 生成 .teamcity-<appId>/ 三个样板文件；不新增任何中间配置文件（流水线本身就是配置）。
-export function teamcityScaffoldFiles(root, applicationId) {
-  const directory = path.join(root, "apps", applicationId, `.teamcity-${applicationId}`);
-  return [
-    [path.join(directory, "settings.kts"), renderSettingsKts(applicationId)],
-    [path.join(directory, "pom.xml"), renderPomXml(applicationId)],
-    [path.join(directory, "docker-compose.yml"), renderDockerComposeYml()],
-  ];
+// 默认只生成 web；desktop 使用独立流水线目录。
+export const PIPELINE_TARGETS = [
+  { id: "web", description: "可执行 JAR + Vue 管理壳" },
+  { id: "desktop", description: "Electron 桌面安装包" },
+];
+
+// 规范化目标集合；未指定时保持既有行为，只产出 web。
+export function resolvePipelineTargets(targets) {
+  const requested = targets == null || (Array.isArray(targets) && targets.length === 0) ? ["web"] : targets;
+  if (!Array.isArray(requested)) {
+    throw new Error("pipeline targets must be an array");
+  }
+  const known = PIPELINE_TARGETS.map((target) => target.id);
+  for (const target of requested) {
+    if (!known.includes(target)) {
+      throw new Error(`unknown pipeline target ${target}; expected one of ${known.join(", ")}`);
+    }
+  }
+  return known.filter((target) => requested.includes(target));
+}
+
+// Each target owns a separate settings directory; existing pipelines remain user-owned.
+export function teamcityScaffoldFiles(root, applicationId, options = {}) {
+  if (!applicationId.split(".").every((segment) => /^[a-z0-9][a-z0-9-]*$/.test(segment))) {
+    throw new Error("application id must contain safe lowercase module segments");
+  }
+  const targets = resolvePipelineTargets(options.targets);
+  const files = [];
+  if (targets.includes("web")) {
+    const directory = path.join(root, "apps", applicationId, `.teamcity-${applicationId}`);
+    files.push(
+      [path.join(directory, "settings.kts"), renderSettingsKts(applicationId)],
+      [path.join(directory, "pom.xml"), renderPomXml(applicationId)],
+      [path.join(directory, "docker-compose.yml"), renderDockerComposeYml()],
+    );
+  }
+  if (targets.includes("desktop")) {
+    const relativeModule = options.relativeModule ?? `apps/${applicationId}`;
+    if (!/^apps\/[a-z0-9][a-z0-9.-]*(?:\/[a-z0-9][a-z0-9-]*)*$/.test(relativeModule)) {
+      throw new Error("desktop module path must contain safe relative app segments");
+    }
+    const directory = path.join(root, relativeModule, `.teamcity-${applicationId}-desktop`);
+    files.push(
+      [path.join(directory, "settings.kts"), renderDesktopSettings(applicationId, teamcityIdFragment(applicationId), TEAMCITY_DSL_VERSION, relativeModule)],
+      [path.join(directory, "pom.xml"), renderPomXml(`${applicationId}-desktop`)],
+      ...desktopScaffoldFiles(root, applicationId, relativeModule),
+    );
+  }
+  return files;
 }
 
 // 返回 settings.kts 中所需 id 的合法化形式（TeamCity id 只允许字母数字下划线，且以字母开头）。
 function teamcityIdFragment(value) {
-  const fragment = value.replace(/[^A-Za-z0-9_]/g, "_").replace(/^([^A-Za-z])/, "_$1");
+  const fragment = value.replace(/[^A-Za-z0-9_]/g, "_").replace(/^([^A-Za-z])/, "App_$1");
   return fragment;
 }
 
@@ -92,14 +137,14 @@ object ApplicationDevelopmentDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${app} -f executable-jar
-                revision="${'$'}(git rev-parse HEAD)"
-                case "${'$'}revision" in
+                revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
+                case "${KOTLIN_DOLLAR}revision" in
                     "" | *[!A-Za-z0-9._-]*)
                         echo "当前源码的 VCS revision 格式不合法。" >&2
                         exit 2
                         ;;
                 esac
-                printf '%s\n' "${'$'}revision" > \
+                printf '%s\\n' "${KOTLIN_DOLLAR}revision" > \
                     build/tasks/_${app}_executableJarJvm/application-revision.txt
             """.trimIndent())
             param("teamcity.step.mode", "default")
@@ -122,20 +167,20 @@ object ApplicationDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                artifact="${'$'}(find build/tasks/_${app}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
-                if [ -z "${'$'}artifact" ]; then
+                artifact="${KOTLIN_DOLLAR}(find build/tasks/_${app}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                if [ -z "${KOTLIN_DOLLAR}artifact" ]; then
                     echo "未找到应用可执行 JAR 制品。" >&2
                     exit 2
                 fi
-                export APPLICATION_ARTIFACT="${'$'}artifact"
-                revision="${'$'}(sed -n '1p' build/tasks/_${app}_executableJarJvm/application-revision.txt)"
-                if [ -z "${'$'}revision" ]; then
+                export APPLICATION_ARTIFACT="${KOTLIN_DOLLAR}artifact"
+                revision="${KOTLIN_DOLLAR}(sed -n '1p' build/tasks/_${app}_executableJarJvm/application-revision.txt)"
+                if [ -z "${KOTLIN_DOLLAR}revision" ]; then
                     echo "未取得应用制品对应的 VCS revision。" >&2
                     exit 2
                 fi
-                export APPLICATION_REVISION="${'$'}revision"
-                export APPLICATION_FRONTEND_ARTIFACT="${'$'}(pwd)/apps/${app}/ui/dist"
-                sh -c "${'$'}APPLICATION_DEPLOY_COMMAND"
+                export APPLICATION_REVISION="${KOTLIN_DOLLAR}revision"
+                export APPLICATION_FRONTEND_ARTIFACT="${KOTLIN_DOLLAR}(pwd)/apps/${app}/ui/dist"
+                sh -c "${KOTLIN_DOLLAR}APPLICATION_DEPLOY_COMMAND"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -145,9 +190,9 @@ object ApplicationDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                upstream="${KOTLIN_DOLLAR}{APPLICATION_UPSTREAM_BASE_URL%/}"
                 curl --fail --silent --show-error --retry 30 --retry-delay 2 \
-                    "${'$'}upstream/actuator/health"
+                    "${KOTLIN_DOLLAR}upstream/actuator/health"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -157,10 +202,10 @@ object ApplicationDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
-                api_prefix="${'$'}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
+                upstream="${KOTLIN_DOLLAR}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                api_prefix="${KOTLIN_DOLLAR}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
                 curl --fail --silent --show-error --retry 10 --retry-delay 2 \
-                    "${'$'}upstream${'$'}api_prefix/${app}/project-info/page?pageNo=1&pageSize=1"
+                    "${KOTLIN_DOLLAR}upstream${KOTLIN_DOLLAR}api_prefix/${app}/project-info/page?pageNo=1&pageSize=1"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -235,14 +280,14 @@ object ApplicationProductionDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${app} -f executable-jar
-                revision="${'$'}(git rev-parse HEAD)"
-                case "${'$'}revision" in
+                revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
+                case "${KOTLIN_DOLLAR}revision" in
                     "" | *[!A-Za-z0-9._-]*)
                         echo "当前源码的 VCS revision 格式不合法。" >&2
                         exit 2
                         ;;
                 esac
-                printf '%s\n' "${'$'}revision" > \
+                printf '%s\\n' "${KOTLIN_DOLLAR}revision" > \
                     build/tasks/_${app}_executableJarJvm/application-revision.txt
             """.trimIndent())
             param("teamcity.step.mode", "default")
@@ -265,20 +310,20 @@ object ApplicationProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                artifact="${'$'}(find build/tasks/_${app}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
-                if [ -z "${'$'}artifact" ]; then
+                artifact="${KOTLIN_DOLLAR}(find build/tasks/_${app}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                if [ -z "${KOTLIN_DOLLAR}artifact" ]; then
                     echo "未找到应用可执行 JAR 制品。" >&2
                     exit 2
                 fi
-                export APPLICATION_ARTIFACT="${'$'}artifact"
-                revision="${'$'}(sed -n '1p' build/tasks/_${app}_executableJarJvm/application-revision.txt)"
-                if [ -z "${'$'}revision" ]; then
+                export APPLICATION_ARTIFACT="${KOTLIN_DOLLAR}artifact"
+                revision="${KOTLIN_DOLLAR}(sed -n '1p' build/tasks/_${app}_executableJarJvm/application-revision.txt)"
+                if [ -z "${KOTLIN_DOLLAR}revision" ]; then
                     echo "未取得应用制品对应的 VCS revision。" >&2
                     exit 2
                 fi
-                export APPLICATION_REVISION="${'$'}revision"
-                export APPLICATION_FRONTEND_ARTIFACT="${'$'}(pwd)/apps/${app}/ui/dist"
-                sh -c "${'$'}APPLICATION_DEPLOY_COMMAND"
+                export APPLICATION_REVISION="${KOTLIN_DOLLAR}revision"
+                export APPLICATION_FRONTEND_ARTIFACT="${KOTLIN_DOLLAR}(pwd)/apps/${app}/ui/dist"
+                sh -c "${KOTLIN_DOLLAR}APPLICATION_DEPLOY_COMMAND"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -288,9 +333,9 @@ object ApplicationProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                upstream="${KOTLIN_DOLLAR}{APPLICATION_UPSTREAM_BASE_URL%/}"
                 curl --fail --silent --show-error --retry 30 --retry-delay 2 \
-                    "${'$'}upstream/actuator/health"
+                    "${KOTLIN_DOLLAR}upstream/actuator/health"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -300,10 +345,10 @@ object ApplicationProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                upstream="${'$'}{APPLICATION_UPSTREAM_BASE_URL%/}"
-                api_prefix="${'$'}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
+                upstream="${KOTLIN_DOLLAR}{APPLICATION_UPSTREAM_BASE_URL%/}"
+                api_prefix="${KOTLIN_DOLLAR}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
                 curl --fail --silent --show-error --retry 10 --retry-delay 2 \
-                    "${'$'}upstream${'$'}api_prefix/${app}/project-info/page?pageNo=1&pageSize=1"
+                    "${KOTLIN_DOLLAR}upstream${KOTLIN_DOLLAR}api_prefix/${app}/project-info/page?pageNo=1&pageSize=1"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")

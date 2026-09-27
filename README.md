@@ -94,7 +94,33 @@ Each contributor manifest has one stable ID and an explicit dependency graph:
 }
 ```
 
-The application datasource contains the `code_studio` control schema. Core migrations use `code_studio_core_history`, contributor migrations use `code_studio_metadata_history`, and business migrations retain `flyway_schema_history`. SQLite and a central multi-application catalog are not part of the runtime.
+The application datasource contains the `code_studio` control schema. Core migrations use `code_studio_core_history`, contributor migrations use `code_studio_metadata_history`, and business migrations retain `flyway_schema_history`. The persistence layer can run on SQLite (`jdbc:sqlite:` with `SQLiteDialect`), but the Studio control plane and its metadata migrations still require PostgreSQL; a central multi-application catalog is not part of the runtime.
+
+### Experimental desktop target
+
+`code-studio generate pipeline <app> --target desktop` creates an Electron host in
+`apps/<app>/desktop` and a separate `.teamcity-<app>-desktop` settings directory.
+Existing Web pipelines and customized files are preserved. The native builds
+bundle a Java runtime and target macOS DMG, Windows NSIS and Linux AppImage.
+See the [desktop host contract](packages/cli/templates/desktop/README.md).
+
+The default generated application includes SQLite business schemas, tenant and
+role seeds, dictionaries, administrator/navigation initialization, runtime contracts
+and cache migrations. The desktop overlay selects local object storage. A real
+macOS arm64 package has passed captcha/password login, authenticated CRUD, attachment
+round trips and restart persistence. Linux arm64 AppImage packaging and startup
+have also passed with those JAR/Vue artifacts and a native Linux runtime. Windows
+native packages, the full Linux source pipeline, remote CI and macOS
+signing/notarization remain unverified.
+
+This target currently requires source infrastructure. Studio authoring remains
+PostgreSQL-based; desktop consumes compiled metadata snapshots. Existing applications
+must supply SQLite initialization migrations before generation, and optional modules
+need their own compatibility audit. SQLite DDL generation supports initial schemas
+and guarded additive changes. `generateCodeStudioSqliteMigration` compares committed
+metadata against an explicit, read-only SQLite file snapshot and emits incremental
+candidates without PostgreSQL. General table-rebuild upgrades and the online Studio
+control plane are not ported. Builds are paused initially and perform startup smoke checks.
 
 ## Submodule Contract
 

@@ -13,14 +13,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.Single
-import site.addzero.biz.iot.assembly.AssemblyRuntime
+import site.addzero.iot.runtime.DeviceCollectionRuntime
 import site.addzero.starter.AppStarter
 import site.addzero.starter.database.DatabaseStarter
 
 /** 将装配采集运行时绑定到 Ktor 应用生命周期。 */
 @Single
 class CollectionStarter(
-    private val runtime: AssemblyRuntime,
+    private val runtime: DeviceCollectionRuntime,
     private val config: IotRuntimeConfigSpi,
 ) : AppStarter {
     override val order: Int

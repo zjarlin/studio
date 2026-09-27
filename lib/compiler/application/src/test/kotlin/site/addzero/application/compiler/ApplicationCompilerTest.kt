@@ -7,6 +7,37 @@ import org.junit.jupiter.api.Test
 
 class ApplicationCompilerTest {
     @Test
+    fun `本地对象存储由能力目录生成依赖与目录配置`() {
+        val dependency = "//studio/lib/object-storage/impl-object-storage-local"
+        val infrastructure = listOf(LsiInfrastructureSelection("object-storage", "local", dependency))
+        val catalog = DefaultApplicationCatalog.value
+        val descriptors = catalog.resolveBuiltInConfiguration(infrastructure)
+        val definition = LsiApplicationDefinition(
+            applicationId = "desktop-example",
+            displayName = "桌面示例",
+            infrastructure = infrastructure,
+            configuration = descriptors.map { descriptor ->
+                LsiApplicationConfigEntry(
+                    path = descriptor.path,
+                    profile = descriptor.profile,
+                    source = descriptor.source,
+                    value = descriptor.value,
+                    defaultValue = descriptor.defaultValue,
+                    sensitive = descriptor.sensitive,
+                )
+            },
+        )
+        val compilation = ApplicationCompiler.compile(definition)
+        val module = compilation.files.single { it.filePath.endsWith("module.yaml") }.content
+        val configuration = compilation.files.single { it.filePath.endsWith("config/common.yaml") }.content
+        assertTrue(module.contains(dependency))
+        assertTrue(configuration.contains("type: \"local\""))
+        assertTrue(configuration.contains("directory: \"\$OBJECT_STORAGE_DIRECTORY\""))
+        assertEquals(emptyList<String>(), catalog.validateBuiltInConfiguration(definition))
+        assertEquals(emptyList<String>(), catalog.validateInfrastructure(definition))
+    }
+
+    @Test
     fun `应用选择当前 Library 并在内存解析编译定义`() {
         val library = library(
             id = 7,

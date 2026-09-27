@@ -17,7 +17,9 @@ import org.koin.core.annotation.Single
 import org.koin.ktor.ext.getKoin
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.persistence.DatabaseConfig
+import site.addzero.platform.persistence.DatabaseLock
 import site.addzero.platform.persistence.DatabaseRuntime
+import site.addzero.platform.persistence.InProcessDatabaseLock
 import site.addzero.platform.persistence.PostgresAdvisoryLock
 import site.addzero.platform.persistence.Transaction
 import site.addzero.starter.AppStarter
@@ -51,6 +53,19 @@ class DatabaseStarterKoinModule {
     @Single
     fun postgresAdvisoryLock(dataSource: HikariDataSource): PostgresAdvisoryLock =
         PostgresAdvisoryLock(dataSource)
+
+    /**
+     * PostgreSQL 用 advisory lock 跨进程互斥，SQLite 桌面单实例使用进程内锁。
+     *
+     * 调用方注入 [DatabaseLock]；只有确实需要 PG 专用语义时才直接依赖 [PostgresAdvisoryLock]。
+     */
+    @Single
+    fun databaseLock(config: DatabaseConfig, postgresAdvisoryLock: PostgresAdvisoryLock): DatabaseLock =
+        when {
+            config.jdbcUrl.startsWith("jdbc:postgresql:") -> postgresAdvisoryLock
+            config.jdbcUrl.startsWith("jdbc:sqlite:") -> InProcessDatabaseLock()
+            else -> error("当前数据库未提供任务互斥锁实现，请由宿主注册 DatabaseLock")
+        }
 
     @Single
     fun connectionManager(dataSource: HikariDataSource): TxConnectionManager =
@@ -105,10 +120,12 @@ class ApplicationConfigDatabaseConfigSpi(
                 ?.toInt()
                 ?: minOf(DatabaseConfig.DEFAULT_MINIMUM_IDLE, maximumPoolSize)
 
+            // SQLite 单文件库没有账号体系，允许用户名/密码为空；其它数据库仍要求显式配置。
+            val credentialsOptional = jdbcUrl.startsWith("jdbc:sqlite:")
             DatabaseConfig(
                 jdbcUrl = jdbcUrl,
-                username = config.required(path("username")),
-                password = config.required(path("password")),
+                username = config.credential(path("username"), optional = credentialsOptional),
+                password = config.credential(path("password"), optional = credentialsOptional),
                 driverClassName = config.valueOrNull(path("driver")) ?: jdbcUrl.defaultDriverClassName(),
                 maximumPoolSize = maximumPoolSize,
                 minimumIdle = minimumIdle,
@@ -117,6 +134,8 @@ class ApplicationConfigDatabaseConfigSpi(
                 migrationValidateOnMigrate = config.boolean(path("migrationValidateOnMigrate"), true),
                 migrationIgnoreMissing = config.boolean(path("migrationIgnoreMissing"), false),
                 migrationOutOfOrder = config.boolean(path("migrationOutOfOrder"), false),
+                migrationLocations = config.propertyOrNull(path("migrationLocations"))?.getList()
+                    ?: if (credentialsOptional) listOf("classpath:db/migration-sqlite") else listOf("classpath:db/migration"),
             )
         }
 
@@ -124,6 +143,9 @@ class ApplicationConfigDatabaseConfigSpi(
 
     private fun ApplicationConfig.required(path: String): String =
         valueOrNull(path) ?: throw IllegalStateException("配置 $path 不能为空")
+
+    private fun ApplicationConfig.credential(path: String, optional: Boolean): String =
+        if (optional) propertyOrNull(path)?.getString().orEmpty() else required(path)
 
     private fun ApplicationConfig.valueOrNull(path: String): String? =
         propertyOrNull(path)?.getString()?.trim()?.takeIf(String::isNotEmpty)
@@ -137,6 +159,7 @@ class ApplicationConfigDatabaseConfigSpi(
     private fun String.defaultDriverClassName(): String = when {
         startsWith("jdbc:postgresql:") -> "org.postgresql.Driver"
         startsWith("jdbc:mysql:") -> "com.mysql.cj.jdbc.Driver"
+        startsWith("jdbc:sqlite:") -> "org.sqlite.JDBC"
         else -> throw IllegalArgumentException("不支持的数据源协议: $this")
     }
 }

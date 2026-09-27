@@ -6,6 +6,8 @@ import { hash } from "bcryptjs";
 export const ADMINISTRATOR_OPTIONS = ["admin-username", "admin-password", "admin-password-env"];
 export const ADMINISTRATOR_FILE =
   "src/main/resources/db/migration/V20260702_170699__initialize_administrator.sql";
+export const SQLITE_ADMINISTRATOR_FILE =
+  "src/main/resources/db/migration-sqlite/V20260926_130000__initialize_administrator.sql";
 
 const USER_SEED = new URL(
   "../../../lib/system/user/src/main/resources/db/migration/V20260702_170700__system_user_initial_data.sql",
@@ -180,6 +182,21 @@ export async function administratorFiles(applicationDirectory, input, dryRun) {
   return {
     migrationFile: path.join(applicationDirectory, ADMINISTRATOR_FILE),
     content: administratorMigration(input.username, passwordHash),
+    sqliteMigrationFile: path.join(applicationDirectory, SQLITE_ADMINISTRATOR_FILE),
+    sqliteContent: sqliteAdministratorMigration(input.username, passwordHash),
     generatedPassword,
   };
+}
+
+function sqliteAdministratorMigration(username, passwordHash) {
+  return `-- 仅在空用户表创建管理员，使用与 PostgreSQL 相同的 BCrypt 摘要。
+-- 临时表保存本次插入范围，已有用户不会被补授超级管理员角色。
+CREATE TEMP TABLE studio_initial_administrator (id INTEGER PRIMARY KEY);
+INSERT INTO studio_initial_administrator SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM system_users);
+INSERT INTO system_users (id, tenant_id, username, password, nickname, status, user_type, create_time, update_time)
+SELECT id, 1, ${sqlString(username)}, ${sqlString(passwordHash)}, '管理员', 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM studio_initial_administrator;
+INSERT INTO system_user_role (user_id, role_id) SELECT id, 1 FROM studio_initial_administrator;
+DROP TABLE studio_initial_administrator;
+`;
 }

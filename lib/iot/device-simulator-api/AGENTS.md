@@ -8,6 +8,10 @@
 
 ## 公共入口与示例
 
+`SimulationRuntimeMaintenance` 由宿主业务服务实现，用于周期回收与停机清理。
+`reap()` 返回本轮标记过期的实例数，`shutdown()` 释放当前宿主持有的运行实例；
+Ktor 生命周期模块只消费接口，不需要依赖业务库的固定目录。
+
 公共类型位于 `site.addzero.iot.simulation`；定义见 [DeviceSimulator.kt](src/main/kotlin/site/addzero/iot/simulation/DeviceSimulator.kt) 和 [SimulationConfiguration.kt](src/main/kotlin/site/addzero/iot/simulation/SimulationConfiguration.kt)。
 
 ```kotlin

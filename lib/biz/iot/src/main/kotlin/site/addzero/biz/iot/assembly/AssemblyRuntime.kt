@@ -9,9 +9,10 @@ import org.slf4j.LoggerFactory
 import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.device.DeviceConnection
 import site.addzero.iot.runtime.DeviceConnections
+import site.addzero.iot.runtime.DeviceCollectionRuntime
 import site.addzero.iot.runtime.DeviceExecutions
 import site.addzero.platform.core.CallContextProvider
-import site.addzero.platform.persistence.PostgresAdvisoryLock
+import site.addzero.platform.persistence.DatabaseLock
 import java.time.Instant
 
 /** One database advisory lock elects the collector; configuration rows fence late samples. */
@@ -21,13 +22,13 @@ class AssemblyRuntime(
     private val store: TelemetryStore,
     private val client: DeviceClient,
     private val context: CallContextProvider,
-    private val lock: PostgresAdvisoryLock,
-) {
+    private val lock: DatabaseLock,
+) : DeviceCollectionRuntime {
     private val permits = Semaphore(8)
     private val logger = LoggerFactory.getLogger(javaClass)
     private data class Running(val revision: String, val job: Job, val connections: Set<DeviceConnection>)
 
-    suspend fun run() = withContext(Dispatchers.IO) {
+    override suspend fun run() = withContext(Dispatchers.IO) {
         lock.tryExecute("iot.assembly.runtime") {
             val connections = DeviceConnections(client)
             try {

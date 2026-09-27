@@ -15,6 +15,7 @@ dependencies:
   - $libs.flyway.mysql: runtime-only
   - $libs.postgresql: runtime-only
   - $libs.mysql: runtime-only
+  - $libs.sqlite: runtime-only
 
 settings:
   kotlin:
