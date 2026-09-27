@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import runtime from "../templates/desktop/runtime.cjs";
 import release from "../templates/desktop/release.cjs";
+import pathsModule from "../templates/desktop/paths.cjs";
 import { resolvePipelineTargets, teamcityScaffoldFiles } from "../src/teamcity-scaffold.js";
 
 test("nested desktop build resolves the workspace before invoking the toolchain", { skip: process.platform === "win32" }, async (t) => {
@@ -52,6 +53,25 @@ test("nested desktop build resolves the workspace before invoking the toolchain"
   for (const unsafe of ["../orders", "apps/../orders", "apps/sales;orders", "apps/sales/$orders"]) {
     assert.throws(() => teamcityScaffoldFiles(root, "orders", { targets: ["desktop"], relativeModule: unsafe }), /safe relative app/);
   }
+  await writeFile(java, javaProperties(21, nativeJavaArchitecture));
+  await writeFile(path.join(root, "kotlin"), '#!/usr/bin/env node\nprocess.exit(0);\n', { mode: 0o700 });
+  await writeFile(path.join(root, relativeModule, "ui/package.json"), JSON.stringify({ packageManager: "pnpm@10.33.2" }));
+  await mkdir(path.join(root, "bin"));
+  await writeFile(path.join(root, "bin/corepack"), `#!/usr/bin/env node
+console.log("MANAGER=" + process.argv.slice(2).join(" "));
+console.log("RENDERER=" + process.cwd());
+process.exit(process.argv.includes("build") ? 78 : 0);
+`, { mode: 0o700 });
+  const renderer = spawnSync(process.execPath, [path.join(root, relativeModule, "desktop/build.cjs")], {
+    cwd: tmpdir(), encoding: "utf8",
+    env: { ...process.env, PATH: path.join(root, "bin") + path.delimiter + process.env.PATH,
+      JAVA_HOME: path.join(root, "jdk"), DESKTOP_BUILD_MODE: "development" },
+  });
+  assert.equal(renderer.status, 1);
+  assert.match(renderer.stdout, /MANAGER=pnpm install --frozen-lockfile/);
+  assert.match(renderer.stdout, /MANAGER=pnpm run build/);
+  assert.ok(renderer.stdout.includes("RENDERER=" + await realpath(path.join(root, relativeModule, "ui"))));
+  assert.match(renderer.stderr, /corepack failed: 78/);
 });
 
 test("release preflight rejects missing or partial notarization without leaking credentials", () => {
@@ -163,6 +183,20 @@ async function handshakeFixture(t, mode) {
   await writeFile(path.join(directory, "fixture-mode"), mode);
   return directory;
 }
+
+test("backend puts logs and launch handshake outside persistent data", { skip: process.platform === "win32" }, async (t) => {
+  const directory = await handshakeFixture(t, "valid");
+  const paths = pathsModule.resolvePaths("example", { isolated: directory });
+  pathsModule.preparePaths(paths);
+  const backend = await runtime.startBackend(directory, paths);
+  try {
+    assert.equal(backend.logPath, path.join(paths.state, "logs/backend.log"));
+    assert.equal((await readdir(paths.runtime)).filter((name) => name.startsWith(".backend-launch-")).length, 1);
+    assert.ok((await stat(path.join(paths.data, "secrets/jwt-secret"))).isFile());
+    assert.ok(!(await readdir(paths.data)).some((name) => name.startsWith(".backend-launch-") || name === "backend.log" || name === "jwt-secret"));
+  } finally { await backend.stop(); }
+  assert.deepEqual(await readdir(paths.runtime), []);
+});
 
 test("backend handshake discovers bound ports, ignores old readiness and reaps children", { skip: process.platform === "win32" }, async (t) => {
   const directories = await Promise.all([handshakeFixture(t, "valid"), handshakeFixture(t, "valid")]);

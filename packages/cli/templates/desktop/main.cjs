@@ -1,15 +1,21 @@
-const { app, BrowserWindow, dialog, protocol, session, net } = require("electron");
+const { app, BrowserWindow, dialog, protocol, session, net, safeStorage } = require("electron");
 const fs = require("node:fs/promises");
+const syncFs = require("node:fs");
 const path = require("node:path");
 const { createProtocolHandler, startBackend } = require("./runtime.cjs");
+const { resolvePaths, preparePaths, readPreferences } = require("./paths.cjs");
+const { migrateLegacy } = require("./migration.cjs");
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true } },
 ]);
 
 const smoke = process.argv.includes("--desktop-smoke");
 const smokeData = process.argv.find((value) => value.startsWith("--desktop-smoke-data="));
-if (smoke && smokeData) app.setPath("userData", smokeData.slice("--desktop-smoke-data=".length));
+const resources = app.isPackaged ? process.resourcesPath : path.join(__dirname, "staged");
+const configuration = JSON.parse(syncFs.readFileSync(path.join(resources, "app.config.json"), "utf8"));
+const legacyDirectory = app.getPath("userData");
+let paths;
 let backend;
 let starting;
 let window;
@@ -36,28 +42,55 @@ function fail(error) {
   void shutdown(1);
 }
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
+let ownsInstance = false;
+try {
+  if (smoke && !smokeData) throw new Error("Desktop smoke requires an isolated data directory");
+  paths = resolvePaths(configuration.appId, { isolated: smoke ? smokeData.slice("--desktop-smoke-data=".length) : undefined });
+  // 隔离测试不争用用户实例；升级先锁住旧版入口，确保迁移时旧后端已退出。
+  if (smoke) {
+    preparePaths(paths);
+    app.setPath("userData", paths.profile);
+  }
+  if (app.requestSingleInstanceLock()) {
+    if (!smoke) {
+      migrateLegacy(paths, legacyDirectory);
+      preparePaths(paths);
+      app.releaseSingleInstanceLock();
+      app.setPath("userData", paths.profile);
+    }
+    ownsInstance = smoke || app.requestSingleInstanceLock();
+  }
+  if (!ownsInstance) app.quit();
+  else {
+    app.setPath("sessionData", paths.profile);
+    app.setPath("crashDumps", path.join(paths.state, "crashes"));
+    app.setAppLogsPath(path.join(paths.state, "logs"));
+    // 页面与 API 都由本地资源提供；关闭 HTTP 和 GPU 磁盘缓存，避免沙箱越界软链。
+    app.commandLine.appendSwitch("disable-http-cache");
+    app.commandLine.appendSwitch("disable-gpu-shader-disk-cache");
+  }
+} catch (error) { fail(error); }
+
+if (ownsInstance) {
   app.on("second-instance", () => { window?.restore(); window?.focus(); });
   app.on("before-quit", (event) => { event.preventDefault(); void shutdown(); });
   app.on("window-all-closed", () => void shutdown());
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => void shutdown(1));
   app.whenReady().then(async () => {
-    const resources = app.isPackaged ? process.resourcesPath : path.join(__dirname, "staged");
-    const configuration = JSON.parse(await fs.readFile(path.join(resources, "app.config.json"), "utf8"));
-    starting = startBackend(resources, app.getPath("userData"), (error) => {
+    starting = startBackend(resources, paths, (error) => {
       // Startup failures are handled by startBackend after it has reaped the child.
       if (ready && !stopping) fail(error);
-    }, configuration.apiBase.replace(/\/$/, ""));
+    }, configuration.apiBase.replace(/\/$/, ""), smoke ? undefined : safeStorage);
     backend = await starting;
     ready = true;
     if (stopping) return;
+    session.defaultSession.setCodeCachePath(path.join(paths.cache, "code"));
     protocol.handle("app", createProtocolHandler(path.join(resources, "renderer"), backend.origin, configuration, net.fetch));
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
+    const preferences = readPreferences(paths);
     window = new BrowserWindow({
-      width: 1440, height: 900, show: !smoke,
+      ...preferences.window, minWidth: 640, minHeight: 480, show: !smoke,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -78,7 +111,7 @@ if (!app.requestSingleInstanceLock()) {
         check();
       })`);
       if (!loaded) throw new Error("Desktop renderer is blank");
-      const database = await fs.open(path.join(app.getPath("userData"), "application.db"), "r");
+      const database = await fs.open(path.join(paths.data, "application.db"), "r");
       try {
         const header = Buffer.alloc(16);
         await database.read(header, 0, 16, 0);

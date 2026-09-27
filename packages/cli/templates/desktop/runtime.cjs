@@ -3,18 +3,7 @@ const { randomBytes } = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-
-async function persistentSecret(directory) {
-  const file = path.join(directory, "jwt-secret");
-  try {
-    await fs.writeFile(file, randomBytes(48).toString("base64url"), { flag: "wx", mode: 0o600 });
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
-  }
-  const secret = await fs.readFile(file, "utf8");
-  if (secret.length < 32) throw new Error("Invalid persistent JWT secret: " + file);
-  return secret;
-}
+const { persistentSecret } = require("./secrets.cjs");
 
 function isHealthyStatus(body) {
   if (!body || typeof body !== "object") return false;
@@ -22,12 +11,17 @@ function isHealthyStatus(body) {
   return body.status === "UP";
 }
 
-async function startBackend(resources, dataDirectory, onFailure = () => {}, apiPrefix = "/admin-api") {
-  await fs.mkdir(dataDirectory, { recursive: true });
+async function startBackend(resources, location, onFailure = () => {}, apiPrefix = "/admin-api", protection) {
+  // 显式字符串目录保留给隔离验证器；桌面宿主始终传入完整目录布局。
+  const dataDirectory = typeof location === "string" ? location : location.data;
+  const logDirectory = typeof location === "string" ? location : path.join(location.state, "logs");
+  const runtimeDirectory = typeof location === "string" ? location : location.runtime;
+  const secretDirectory = typeof location === "string" ? location : path.join(location.data, "secrets");
+  for (const directory of [dataDirectory, logDirectory, runtimeDirectory]) await fs.mkdir(directory, { recursive: true, mode: 0o700 });
   const executable = path.join(resources, "jre", "bin", process.platform === "win32" ? "java.exe" : "java");
-  const logPath = path.join(dataDirectory, "backend.log");
-  const secret = await persistentSecret(dataDirectory);
-  const launchDirectory = await fs.mkdtemp(path.join(dataDirectory, ".backend-launch-"));
+  const logPath = path.join(logDirectory, "backend.log");
+  const secret = await persistentSecret(secretDirectory, protection);
+  const launchDirectory = await fs.mkdtemp(path.join(runtimeDirectory, ".backend-launch-"));
   const readyFile = path.join(launchDirectory, "ready.json");
   const launchId = randomBytes(16).toString("hex");
   const log = await fs.open(logPath, "a", 0o600);

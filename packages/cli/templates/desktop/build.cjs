@@ -26,6 +26,22 @@ function npm(args, cwd = directory) {
   } else run("npm", args, cwd);
 }
 
+function buildRenderer(cwd) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(cwd, "package.json"), "utf8"));
+  if (manifest.packageManager?.startsWith("pnpm@") || fs.existsSync(path.join(cwd, "pnpm-lock.yaml"))) {
+    const pnpm = (args) => {
+      if (process.platform === "win32") {
+        run(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "corepack.cmd pnpm " + args.join(" ")], cwd);
+      } else run("corepack", ["pnpm", ...args], cwd);
+    };
+    pnpm(["install", "--frozen-lockfile"]);
+    pnpm(["run", "build"]);
+    return;
+  }
+  npm(["ci"], cwd);
+  npm(["run", "build"], cwd);
+}
+
 async function main() {
   const release = releaseOptions(process.platform);
   if (!applicationId.split(".").every((segment) => /^[a-z0-9][a-z0-9-]*$/.test(segment))) {
@@ -57,8 +73,7 @@ async function main() {
   if (process.platform === "win32") {
     run(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "kotlin.bat " + kotlinArgs.join(" ")], root);
   } else run("./kotlin", kotlinArgs, root);
-  npm(["ci"], path.join(appDirectory, "ui"));
-  npm(["run", "build"], path.join(appDirectory, "ui"));
+  buildRenderer(path.join(appDirectory, "ui"));
   npm(["ci"]);
 
   const jarDirectory = path.join(root, "build/tasks/_" + applicationId + "_executableJarJvm");
@@ -110,7 +125,7 @@ async function main() {
     await writeChecksums(path.join(directory, "dist"));
     fs.copyFileSync(path.join(staged, "build-info.json"), path.join(directory, "dist/build-info.json"));
   } catch (error) {
-    console.error("Smoke-test data and backend.log retained at " + dataDirectory);
+    console.error("Smoke-test data retained at " + dataDirectory + "; backend log: " + path.join(dataDirectory, "state/logs/backend.log"));
     throw error;
   }
   fs.rmSync(dataDirectory, { recursive: true, force: true });

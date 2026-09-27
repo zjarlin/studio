@@ -18,7 +18,7 @@
     "appId": "application.desktop",
     "productName": "Application",
     "directories": { "output": "dist" },
-    "files": ["main.cjs", "runtime.cjs"],
+    "files": ["main.cjs", "runtime.cjs", "paths.cjs", "migration.cjs", "secrets.cjs"],
     "extraResources": [{ "from": "staged", "to": "." }],
     "mac": { "target": ["dmg"], "category": "public.app-category.business" },
     "win": { "target": ["nsis"] },
