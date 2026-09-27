@@ -1,0 +1,34 @@
+# SCADA 画面与流程
+
+SCADA 画面、SVG 元素级绑定、流程编排和实时运行能力。后端提供项目、画面、流程、变量和运行日志的持久化与 HTTP/WebSocket 接口；前端页面由宿主 Vue 3 管理后台通过页面包注册。
+
+## 页面
+
+后端菜单 `component` 可使用：
+
+```text
+scada/project/index
+scada/screen/index
+scada/flow/index
+scada/runtime/index
+```
+
+## 核心模型
+
+- SVG 元素使用 `data-scada-id` 稳定标识，禁止依赖 CSS 选择器或 DOM 路径。
+- `dataBindings` 把变量、设备属性或表达式映射到文本、值或可见性。
+- `eventBindings` 把 `CLICK`、`CHANGE`、`POINTER_DOWN` 等事件映射到动作。
+- 流程节点首批覆盖注入、定时、条件、函数、设备读写、延迟、日志、实时输出和画面动作。
+- 实时变量通过 `/scada/ws?projectKey=...` 推送。
+
+## 设备接入
+
+`ScadaDeviceGateway` 是设备读写边界。宿主实现该接口后，流程中的 `DEVICE_READ` 和 `DEVICE_WRITE` 节点即可接入现有 IoT 设备运行时；未配置时执行这类节点会明确失败，不会静默返回零值。
+
+## 验证
+
+```bash
+./kotlin build -m full-stack-scada
+cd apps/iot-app/ui
+corepack pnpm typecheck
+```
