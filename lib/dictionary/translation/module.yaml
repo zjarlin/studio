@@ -3,10 +3,10 @@ product: jvm/lib
 description: 编译期生成字典字段访问器，并在 Ktor 响应阶段批量追加字典文本。
 
 apply:
-  - //build-config/common-jvm.module-template.yaml
+  - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/platform-core
+  - ../../core/platform-core
   - $libs.jackson.databind: exported
   - $libs.koin.annotations: exported
   - $libs.ktor.server.core: exported

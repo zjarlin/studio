@@ -4,6 +4,13 @@ Maven 坐标：`site.addzero:persistence`。
 
 提供 HikariCP、Flyway、Jimmer SQL Client 和适配协程调用的事务边界。
 
+使用和维护入口见 [AGENTS.md](AGENTS.md)。
+
+PostgreSQL 由 `DatabaseConfig.schema` 同时指定连接默认 schema 和 Flyway 默认 schema，默认值为
+`public`。传入 `application-name` 这样的原始标识符即可，驱动和 Flyway 负责引用；不要在配置值外加 SQL
+引号。连接归还后会恢复这一 schema。MySQL 继续由 JDBC URL 选择数据库，不应用此 schema 配置；
+SQLite 使用 `jdbc:sqlite:` 与 `SQLiteDialect`，同样不应用 schema，用户名/密码留空。
+
 SQL Client 注册统一的租户过滤器。继承 `BaseTenant` 的实体会按当前 `CallContext.visitTenantId` 自动隔离；调用上下文未指定访问租户时不附加租户条件。
 
 `loaded(propertyName) { property }` 仅在不可变对象属性已加载时执行读取，避免业务模块重复调用底层加载状态 API。
@@ -42,3 +49,22 @@ transaction(Propagation.REQUIRES_NEW) {
     // 在新事务中执行
 }
 ```
+
+## 单实例任务锁
+
+`DatabaseLock.tryExecute(key) { ... }` 用于周期任务、设备采集等只允许一个执行者的场景：拿到锁执行并返回结果，未拿到锁立即返回 `null`。
+
+- PostgreSQL 使用 `PostgresAdvisoryLock`，跨进程互斥。
+- SQLite 桌面单实例使用 `InProcessDatabaseLock`，仅在同一进程内互斥；宿主必须确保同一个文件库只有一个应用实例。MySQL 不隐式降级为进程内锁，宿主需注册自己的实现。
+
+调用方注入 `DatabaseLock`，由 `impl-database-ktor` 按 JDBC URL 选择实现。
+
+## SQLite 迁移
+
+Flyway 13 的 SQLite 支持在 `flyway-core` 内，无需额外依赖，`DatabaseRuntime.migrate` 可直接跑 SQLite 迁移。
+
+SQLite 默认读取 `classpath:db/migration-sqlite`，缺少迁移位置时启动失败。
+Ktor 宿主通过 `app.database.migrationLocations` 列表覆盖；PostgreSQL 的默认路径仍为 `classpath:db/migration`。
+每个 SQLite 连接启用外键检查和 5000ms 忙等待；桌面配置使用单连接池。
+
+注意：本仓库现有迁移集是 PostgreSQL 专用的（`COMMENT ON`、`ALTER COLUMN ... TYPE`、`DO $$`、`REGCLASS` 等），不能在 SQLite 上执行。SQLite 形态必须提供独立的迁移脚本，不要指向 `classpath:db/migration`。

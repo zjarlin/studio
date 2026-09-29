@@ -43,6 +43,16 @@ class OpenAIModelResolutionTest {
     }
 
     @Test
+    fun `declares tool capability for compatible custom models`() {
+        // 非内置模型默认只声明 Completion，会让带工具的请求直接失败。
+        val model = resolveOpenAIModel("qwen3-max")
+
+        assertTrue(model.supports(LLMCapability.Tools))
+        assertTrue(model.supports(LLMCapability.ToolChoice))
+        assertTrue(model.supports(LLMCapability.Completion))
+    }
+
+    @Test
     fun `routes compatible custom model through chat completions endpoint`() {
         val model = resolveOpenAIModel("provider-chat-model")
 

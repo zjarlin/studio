@@ -18,6 +18,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.system.tenant.generated.entity.*
 import site.addzero.platform.core.BusinessException
 import site.addzero.platform.core.ValidationException
+import site.addzero.platform.persistence.DatabaseConfig
 import java.time.LocalDateTime
 import java.util.Locale
 
@@ -29,6 +30,7 @@ interface TenantSiteResolver {
 @Single
 class TenantSiteResolverImpl(
     private val sqlClient: KSqlClient,
+    private val databaseConfig: DatabaseConfig,
 ) : TenantSiteResolver {
     override suspend fun resolve(website: String): TenantSiteSummary? = withContext(Dispatchers.IO) {
         val normalizedWebsite = normalizeTenantWebsite(website)
@@ -37,7 +39,7 @@ class TenantSiteResolverImpl(
             where(table.status eq ENABLED_STATUS)
             where(or(table.expireTime.isNull(), table.expireTime ge now))
             where(
-                sql(Boolean::class, WEBSITE_MATCH_SQL) {
+                sql(Boolean::class, tenantWebsiteMatchSql(databaseConfig.jdbcUrl)) {
                     expression(table.websites)
                     value(normalizedWebsite)
                 },
@@ -75,3 +77,10 @@ internal fun normalizeTenantWebsite(website: String): String {
 private const val WEBSITE_MATCH_SQL =
     "exists (select 1 from jsonb_array_elements_text(%e) as site(value) " +
         "where lower(rtrim(btrim(site.value), '.')) = %v)"
+
+internal fun tenantWebsiteMatchSql(jdbcUrl: String): String =
+    if (jdbcUrl.startsWith("jdbc:sqlite:")) {
+        "exists (select 1 from json_each(%e) as site where lower(rtrim(trim(site.value), '.')) = %v)"
+    } else {
+        WEBSITE_MATCH_SQL
+    }

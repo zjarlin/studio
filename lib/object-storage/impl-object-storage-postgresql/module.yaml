@@ -1,12 +1,12 @@
 product: jvm/lib
 
 apply:
-  - //build-config/jimmer.module-template.yaml
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/persistence.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/object-storage/impl-object-storage-ktor: exported
-  - //studio/lib/database/impl-database-ktor
+  - ../impl-object-storage-ktor: exported
+  - ../../database/impl-database-ktor
 
 settings:
   kotlin:

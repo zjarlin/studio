@@ -63,6 +63,10 @@ internal fun resolveOpenAIModel(modelId: String): LLModel {
                 LLMCapability.Temperature,
                 LLMCapability.Completion,
                 LLMCapability.OpenAIEndpoint.Completions,
+                // 非内置模型默认只声明 Completion，会让工具调用直接失败；
+                // 显式声明工具能力，OpenAI 兼容端点才能使用 Agent 工具。
+                LLMCapability.Tools,
+                LLMCapability.ToolChoice,
             ),
             contextLength = 128_000,
             maxOutputTokens = 8_192,

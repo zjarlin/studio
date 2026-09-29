@@ -12,6 +12,7 @@ import site.addzero.biz.system.message.generated.entity.Notice
 import site.addzero.biz.system.message.generated.service.NoticePublishingService
 import site.addzero.biz.system.message.generated.service.NoticeService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * 通知公告 CRUD Controller。
@@ -22,7 +23,7 @@ import site.addzero.platform.lowcode.CrudController
 class NoticeController(
     override val service: NoticeService,
     private val publishingService: NoticePublishingService,
-) : CrudController<Notice> {
+) : CrudController<Notice>, Controller {
     override val routeKey = "/system/notice"
 
     override fun Route.installEndpoints() {

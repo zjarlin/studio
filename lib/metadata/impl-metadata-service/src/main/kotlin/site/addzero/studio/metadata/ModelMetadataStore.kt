@@ -9,7 +9,9 @@ import java.sql.ResultSet
 private val MODEL_CODE = Regex("[a-z][A-Za-z0-9]*")
 private val CLASS_NAME = Regex("[A-Z][A-Za-z0-9_]*")
 private val TABLE_NAME = Regex("[a-z][a-z0-9_]*")
+private val FRONTEND_PROPERTY_NAME = Regex("[A-Za-z_$][A-Za-z0-9_$]*")
 private val MODEL_TYPES = setOf("ENTITY", "MAPPED_SUPERCLASS", "EMBEDDABLE")
+private val FORM_STYLES = setOf("AUTO", "FORM", "WORKSPACE")
 
 internal fun MetadataSession.modelPage(request: JsonNode): ObjectNode {
     val pageNumber = request.intOrDefault("pageNumber", 1)
@@ -96,10 +98,54 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
             if (path == null || !path.startsWith('/')) {
                 errors += "routeConfig.path 必须以 / 开头"
             }
+            val formStyle = route.optionalText("formStyle") ?: "AUTO"
+            if (formStyle !in FORM_STYLES) {
+                errors += "routeConfig.formStyle 不受支持"
+            }
+            if (formStyle == "WORKSPACE" && route.get("detailWorkspace")?.isObject != true) {
+                errors += "routeConfig.formStyle 为 WORKSPACE 时必须配置 detailWorkspace"
+            }
+            if (formStyle == "WORKSPACE" && route.arrayOrEmpty("enabledOperations", mapper).none { it.asString() == "GET" }) {
+                errors += "routeConfig.formStyle 为 WORKSPACE 时必须启用 GET"
+            }
+            route.get("detailWorkspace")?.takeUnless(JsonNode::isNull)?.let { workspace ->
+                if ((workspace.optionalText("imagePosition") ?: "LEFT") !in setOf("LEFT", "RIGHT")) {
+                    errors += "工作台图片位置必须为 LEFT 或 RIGHT"
+                }
+                val columns = workspace.get("summaryColumns")
+                if (columns != null && (!columns.isIntegralNumber || columns.asInt() !in 1..4)) {
+                    errors += "工作台摘要列数必须为 1 到 4"
+                }
+                workspace.optionalText("imageProperty")?.let { image ->
+                    val field = command.arrayOrEmpty("fields", mapper).find { it.optionalText("fieldCode") == image }
+                    val control = field?.optionalText("formControl")?.lowercase()?.replace('_', '-')
+                    if (control !in setOf("image-upload", "imageupload", "upload-image")) {
+                        errors += "工作台首图必须选择图片上传字段"
+                    }
+                }
+            }
             route.arrayOrEmpty("customOperations", mapper).forEachIndexed { index, operation ->
                 val functionCode = operation.optionalText("storedFunctionCode") ?: return@forEachIndexed
                 if (!storedFunctionExists(functionCode)) {
                     errors += "routeConfig.customOperations[$index] 引用了不存在的函数: $functionCode"
+                }
+            }
+            route.get("formRequiredFields")?.takeUnless(JsonNode::isNull)?.let { fields ->
+                if (!fields.isArray) {
+                    errors += "routeConfig.formRequiredFields 必须是数组"
+                } else {
+                    fields.forEachIndexed { index, field ->
+                        if (!field.isString || !FRONTEND_PROPERTY_NAME.matches(field.asString())) {
+                            errors += "routeConfig.formRequiredFields[$index] 不是合法前端属性名"
+                        }
+                    }
+                }
+            }
+            route.get("treeTable")?.takeUnless(JsonNode::isNull)?.let { treeTable ->
+                if (treeTable.isObject) {
+                    validateTreeTable(modelCode, treeTable, errors)
+                } else {
+                    errors += "routeConfig.treeTable 必须是 JSON 对象"
                 }
             }
         }
@@ -115,6 +161,57 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
         errors += "tableName 已存在: $tableName"
     }
     return MetadataValidationResult(errors.isEmpty(), errors.distinct())
+}
+
+private fun MetadataSession.validateTreeTable(
+    modelCode: String?,
+    treeTable: JsonNode,
+    errors: MutableList<String>,
+) {
+    val treeModelCode = treeTable.optionalText("treeModelCode")
+    if (treeModelCode == null || !MODEL_CODE.matches(treeModelCode)) {
+        errors += "routeConfig.treeTable.treeModelCode 必须使用小驼峰标识"
+    } else if (treeModelCode != modelCode && !hasOtherModel(null, "model_code", treeModelCode)) {
+        errors += "routeConfig.treeTable.treeModelCode 引用了不存在的模型: $treeModelCode"
+    }
+    val properties = buildList {
+        add("queryParameter" to treeTable.optionalText("queryParameter"))
+        add("nodeKeyProperty" to (treeTable.optionalText("nodeKeyProperty") ?: "id"))
+        add("queryValueProperty" to (treeTable.optionalText("queryValueProperty") ?: "id"))
+        treeTable.optionalText("nodeTypeProperty")?.let { property -> add("nodeTypeProperty" to property) }
+        treeTable.get("queryParameterByNodeType")
+            ?.takeUnless(JsonNode::isNull)
+            ?.let { mapping ->
+                if (mapping.isObject) {
+                    mapping.properties().forEach { entry ->
+                        add("queryParameterByNodeType.${entry.key}" to entry.value.asString())
+                    }
+                } else {
+                    errors += "routeConfig.treeTable.queryParameterByNodeType 必须是 JSON 对象"
+                }
+            }
+    }
+    properties.forEach { (name, value) ->
+        if (value == null || !FRONTEND_PROPERTY_NAME.matches(value)) {
+            errors += "routeConfig.treeTable.$name 不是合法前端属性名"
+        }
+    }
+    treeTable.get("nodeTypeDisplayValues")
+        ?.takeUnless(JsonNode::isNull)
+        ?.let { values ->
+            if (!values.isArray) {
+                errors += "routeConfig.treeTable.nodeTypeDisplayValues 必须是数组"
+            } else {
+                if (!values.isEmpty && treeTable.optionalText("nodeTypeProperty") == null) {
+                    errors += "routeConfig.treeTable.nodeTypeDisplayValues 需要先配置 nodeTypeProperty"
+                }
+                values.forEachIndexed { index, value ->
+                    if (!value.isString || value.asString().isBlank()) {
+                        errors += "routeConfig.treeTable.nodeTypeDisplayValues[$index] 不能为空"
+                    }
+                }
+            }
+        }
 }
 
 internal fun MetadataSession.saveModel(command: JsonNode): Any {

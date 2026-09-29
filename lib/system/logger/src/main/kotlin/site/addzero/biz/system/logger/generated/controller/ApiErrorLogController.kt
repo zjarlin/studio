@@ -13,6 +13,7 @@ import site.addzero.biz.system.logger.generated.entity.ApiErrorLog
 import site.addzero.biz.system.logger.generated.service.ApiErrorLogService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * API 错误日志 CRUD Controller。
@@ -23,7 +24,7 @@ import site.addzero.platform.lowcode.ExcelController
 class ApiErrorLogController(
     override val service: ApiErrorLogService,
     private val commands: ApiErrorLogCommands,
-) : CrudController<ApiErrorLog>, ExcelController<ApiErrorLog> {
+) : CrudController<ApiErrorLog>, ExcelController<ApiErrorLog>, Controller {
     override val routeKey = "/infra/api-error-log"
 
     override fun Route.installEndpoints() {

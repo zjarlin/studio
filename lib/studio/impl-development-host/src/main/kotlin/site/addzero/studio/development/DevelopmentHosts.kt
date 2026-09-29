@@ -41,6 +41,7 @@ fun runApplicationDevelopmentHost() {
     )
     runDevelopmentHost(
         contributorId = contributor.id,
+        applicationId = contributor.id,
         classLoader = classLoader,
         schema = DEFAULT_STUDIO_SCHEMA,
         config = config,
@@ -56,6 +57,7 @@ fun runLibraryDevelopmentHost(arguments: Array<String>) {
         validateRequestedSchema(schema, System.getenv())
         runDevelopmentHost(
             contributorId = module.contributor.id,
+            applicationId = workspaceApplicationId(parsedArguments.workspace),
             classLoader = module.classLoader,
             schema = schema,
             config = config,
@@ -65,6 +67,7 @@ fun runLibraryDevelopmentHost(arguments: Array<String>) {
 
 private fun runDevelopmentHost(
     contributorId: String,
+    applicationId: String?,
     classLoader: ClassLoader,
     schema: String,
     config: DevelopmentHostConfig,
@@ -84,7 +87,7 @@ private fun runDevelopmentHost(
             routing {
                 DevelopmentApiController.install(this)
             }
-            val studioConfig = developmentStudioConfig(contributorId)
+            val studioConfig = developmentStudioConfig(contributorId, applicationId)
             val metadataController = StudioMetadataController(
                 dataSource = dataSource,
                 schema = schema,
@@ -107,8 +110,9 @@ private fun runDevelopmentHost(
     }
 }
 
-internal fun developmentStudioConfig(contributorId: String): StudioConfig = StudioConfig(
+internal fun developmentStudioConfig(contributorId: String, applicationId: String? = null): StudioConfig = StudioConfig(
     contributorId = contributorId,
+    applicationId = applicationId,
     apiBaseUrl = "/",
     displayName = contributorId,
     openApiPath = "/v3/api-docs",

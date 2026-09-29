@@ -17,22 +17,22 @@ import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.fetcher.Fetcher
 import org.koin.core.Koin
 import org.koin.core.annotation.Single
-import site.addzero.platform.crud.CrudExcelColumn
-import site.addzero.platform.crud.CrudExcelDictionaryProvider
-import site.addzero.platform.crud.CrudExcelExportProvider
-import site.addzero.platform.crud.CrudExcelImportProvider
-import site.addzero.platform.crud.CrudExcelSpec
-import site.addzero.platform.crud.CrudQueryField
-import site.addzero.platform.crud.CrudQueryOperator
-import site.addzero.platform.crud.CrudQueryStateCase
-import site.addzero.platform.crud.CrudMutationHook
-import site.addzero.platform.crud.CrudRouteOperation
-import site.addzero.platform.crud.CrudRouteSpec
-import site.addzero.platform.crud.CrudTreeSpec
-import site.addzero.platform.crud.JimmerCrudExcelOperations
-import site.addzero.platform.crud.JimmerCrudOperations
-import site.addzero.platform.crud.buildResponseFetcher
-import site.addzero.platform.crud.installCrud
+import site.addzero.platform.crud.excel.model.CrudExcelColumn
+import site.addzero.platform.crud.excel.service.CrudExcelDictionarySpi
+import site.addzero.platform.crud.excel.service.CrudExcelExportSpi
+import site.addzero.platform.crud.excel.service.CrudExcelImportSpi
+import site.addzero.platform.crud.excel.model.CrudExcelSpec
+import site.addzero.platform.crud.entity.model.CrudQueryField
+import site.addzero.platform.crud.entity.enums.CrudQueryOperator
+import site.addzero.platform.crud.entity.model.CrudQueryStateCase
+import site.addzero.platform.crud.entity.service.CrudMutationSpi
+import site.addzero.platform.crud.routing.enums.CrudRouteOperation
+import site.addzero.platform.crud.routing.model.CrudRouteSpec
+import site.addzero.platform.crud.tree.model.CrudTreeSpec
+import site.addzero.platform.crud.excel.service.impl.PersistentCrudExcelOperations
+import site.addzero.platform.crud.entity.service.impl.PersistentCrudOperations
+import site.addzero.platform.crud.metadata.assist.buildResponseFetcher
+import site.addzero.platform.crud.routing.controller.installCrud
 import site.addzero.platform.lowcode.generator.LsiLowcodeRoute
 import site.addzero.platform.lowcode.generator.LsiLowcodeCustomOperation
 import site.addzero.platform.lowcode.generator.LsiLowcodeContract
@@ -44,6 +44,7 @@ import site.addzero.platform.lowcode.generator.LowcodeOperationTransport
 import site.addzero.platform.lowcode.generator.toLowcodeRestContract
 import site.addzero.platform.core.ValidationException
 import site.addzero.platform.core.CallContextProvider
+import site.addzero.platform.web.Controller
 import site.addzero.platform.web.respondRaw
 import site.addzero.platform.persistence.Transaction
 import site.addzero.platform.web.platformObjectMapper
@@ -124,17 +125,17 @@ class ConfiguredLowcodeRuntimeController(
             sqlClient = runtime.sqlClient,
             transaction = runtime.transaction,
             callContextProvider = runtime.callContextProvider,
-            mutationHook = runtime.mutationHook(entityClass, contract),
+            mutationSpi = runtime.mutationHook(entityClass, contract),
         )
         val excelOperations = contract.excel?.let { excel ->
-            JimmerCrudExcelOperations(
+            PersistentCrudExcelOperations(
                 entityClass = entityClass,
                 objectMapper = runtime.objectMapper,
                 operations = operations,
                 spec = excel.toCrudExcelSpec(),
-                importProvider = runtime.excelImportProvider(entityClass),
-                exportProvider = runtime.excelExportProvider(entityClass),
-                dictionaryProvider = runtime.excelDictionaryProvider,
+                importSpi = runtime.excelImportProvider(entityClass),
+                exportSpi = runtime.excelExportProvider(entityClass),
+                dictionarySpi = runtime.excelDictionaryProvider,
             )
         }
         val enabledOperations = contract.enabledOperations.mapTo(linkedSetOf(), CrudRouteOperation::valueOf)
@@ -354,39 +355,39 @@ data class LowcodeRouteRuntime(
     val transaction: Transaction,
     val callContextProvider: CallContextProvider,
     val objectMapper: ObjectMapper,
-    val mutationHooks: Map<KClass<*>, CrudMutationHook<*>>,
-    val excelImportProviders: Map<KClass<*>, CrudExcelImportProvider<*>>,
-    val excelExportProviders: Map<KClass<*>, CrudExcelExportProvider<*>>,
-    val excelDictionaryProvider: CrudExcelDictionaryProvider?,
+    val mutationHooks: Map<KClass<*>, CrudMutationSpi<*>>,
+    val excelImportProviders: Map<KClass<*>, CrudExcelImportSpi<*>>,
+    val excelExportProviders: Map<KClass<*>, CrudExcelExportSpi<*>>,
+    val excelDictionaryProvider: CrudExcelDictionarySpi?,
     val customOperationHandlers: Map<String, LowcodeCustomOperationHandler> = emptyMap(),
     val storedFunctionExecutor: StoredFunctionExecutor,
     val validator: LowcodeRuntimeValidator,
 ) {
     @Suppress("UNCHECKED_CAST")
-    fun <E : Any> mutationHook(entityClass: KClass<E>): CrudMutationHook<E>? =
-        mutationHooks[entityClass] as? CrudMutationHook<E>
+    fun <E : Any> mutationHook(entityClass: KClass<E>): CrudMutationSpi<E>? =
+        mutationHooks[entityClass] as? CrudMutationSpi<E>
 
-    fun <E : Any> mutationHook(entityClass: KClass<E>, modelCode: String?): CrudMutationHook<E>? {
+    fun <E : Any> mutationHook(entityClass: KClass<E>, modelCode: String?): CrudMutationSpi<E>? {
         val delegate = mutationHook(entityClass)
         return modelCode?.let { code ->
-            MetadataValidatedCrudMutationHook(entityClass, delegate) { phase, entity ->
+            MetadataValidatedCrudMutationImpl(entityClass, delegate) { phase, entity ->
                 validator.validateModel(code, phase, entity)
             }
         } ?: delegate
     }
 
-    fun <E : Any> mutationHook(entityClass: KClass<E>, contract: LowcodeRestContract): CrudMutationHook<E> =
-        MetadataValidatedCrudMutationHook(entityClass, mutationHook(entityClass)) { phase, entity ->
+    fun <E : Any> mutationHook(entityClass: KClass<E>, contract: LowcodeRestContract): CrudMutationSpi<E> =
+        MetadataValidatedCrudMutationImpl(entityClass, mutationHook(entityClass)) { phase, entity ->
             validator.validateModel(contract, phase, entity)
         }
 
     @Suppress("UNCHECKED_CAST")
-    fun <E : Any> excelImportProvider(entityClass: KClass<E>): CrudExcelImportProvider<E>? =
-        excelImportProviders[entityClass] as? CrudExcelImportProvider<E>
+    fun <E : Any> excelImportProvider(entityClass: KClass<E>): CrudExcelImportSpi<E>? =
+        excelImportProviders[entityClass] as? CrudExcelImportSpi<E>
 
     @Suppress("UNCHECKED_CAST")
-    fun <E : Any> excelExportProvider(entityClass: KClass<E>): CrudExcelExportProvider<E>? =
-        excelExportProviders[entityClass] as? CrudExcelExportProvider<E>
+    fun <E : Any> excelExportProvider(entityClass: KClass<E>): CrudExcelExportSpi<E>? =
+        excelExportProviders[entityClass] as? CrudExcelExportSpi<E>
 }
 
 /**
@@ -397,10 +398,10 @@ class LowcodeRouteRuntimeProvider(
     sqlClient: KSqlClient,
     transaction: Transaction,
     callContextProvider: CallContextProvider,
-    mutationHooks: List<CrudMutationHook<*>>,
-    excelImportProviders: List<CrudExcelImportProvider<*>>,
-    excelExportProviders: List<CrudExcelExportProvider<*>>,
-    excelDictionaryProviders: List<CrudExcelDictionaryProvider>,
+    mutationHooks: List<CrudMutationSpi<*>>,
+    excelImportProviders: List<CrudExcelImportSpi<*>>,
+    excelExportProviders: List<CrudExcelExportSpi<*>>,
+    excelDictionaryProviders: List<CrudExcelDictionarySpi>,
     customOperationHandlers: List<LowcodeCustomOperationHandler>,
     storedFunctionExecutor: StoredFunctionExecutor,
     validator: LowcodeRuntimeValidator,
@@ -408,14 +409,14 @@ class LowcodeRouteRuntimeProvider(
     val runtime: LowcodeRouteRuntime
 
     init {
-        mutationHooks.requireUniqueEntity("低代码写操作 Hook", CrudMutationHook<*>::entityClass)
+        mutationHooks.requireUniqueEntity("低代码写操作 Hook", CrudMutationSpi<*>::entityClass)
         excelImportProviders.requireUniqueEntity(
             "低代码 Excel 导入提供器",
-            CrudExcelImportProvider<*>::entityClass,
+            CrudExcelImportSpi<*>::entityClass,
         )
         excelExportProviders.requireUniqueEntity(
             "低代码 Excel 导出提供器",
-            CrudExcelExportProvider<*>::entityClass,
+            CrudExcelExportSpi<*>::entityClass,
         )
         require(excelDictionaryProviders.size <= 1) {
             "低代码 Excel 字典提供器重复: ${excelDictionaryProviders.mapNotNull { provider -> provider::class.qualifiedName }.sorted()}"
@@ -433,9 +434,9 @@ class LowcodeRouteRuntimeProvider(
             transaction = transaction,
             callContextProvider = callContextProvider,
             objectMapper = platformObjectMapper(),
-            mutationHooks = mutationHooks.associateBy(CrudMutationHook<*>::entityClass),
-            excelImportProviders = excelImportProviders.associateBy(CrudExcelImportProvider<*>::entityClass),
-            excelExportProviders = excelExportProviders.associateBy(CrudExcelExportProvider<*>::entityClass),
+            mutationHooks = mutationHooks.associateBy(CrudMutationSpi<*>::entityClass),
+            excelImportProviders = excelImportProviders.associateBy(CrudExcelImportSpi<*>::entityClass),
+            excelExportProviders = excelExportProviders.associateBy(CrudExcelExportSpi<*>::entityClass),
             excelDictionaryProvider = excelDictionaryProviders.singleOrNull(),
             customOperationHandlers = customOperationHandlers.associateBy(LowcodeCustomOperationHandler::operationKey),
             storedFunctionExecutor = storedFunctionExecutor,
@@ -462,8 +463,8 @@ fun <E : Any> LowcodeRestContract.createCrudOperations(
     sqlClient: KSqlClient,
     transaction: Transaction,
     callContextProvider: CallContextProvider,
-    mutationHook: CrudMutationHook<E>? = null,
-): JimmerCrudOperations<E> = JimmerCrudOperations(
+    mutationSpi: CrudMutationSpi<E>? = null,
+): PersistentCrudOperations<E> = PersistentCrudOperations(
     entityClass = entityClass,
     sqlClient = sqlClient,
     transaction = transaction,
@@ -485,9 +486,9 @@ fun <E : Any> LowcodeRestContract.createCrudOperations(
         )
     },
     defaultOrders = defaultOrders.map { order ->
-        site.addzero.platform.crud.CrudOrder(
+        site.addzero.platform.crud.entity.model.CrudOrder(
             propertyName = order.propertyName,
-            direction = site.addzero.platform.crud.CrudOrderDirection.valueOf(order.direction.name),
+            direction = site.addzero.platform.crud.entity.enums.CrudOrderDirection.valueOf(order.direction.name),
         )
     },
     fetchPaths = fetchPaths,
@@ -500,7 +501,7 @@ fun <E : Any> LowcodeRestContract.createCrudOperations(
             sortProperty = value.sortProperty,
         )
     },
-    mutationHook = mutationHook,
+    mutationSpi = mutationSpi,
 )
 
 fun <E : Any> LowcodeRestContract.createResponseFetcher(entityClass: KClass<E>): Fetcher<E> =
@@ -669,18 +670,18 @@ fun Koin.resolveLowcodeContracts(): List<LowcodeRestContract> {
 internal fun Koin.resolveCompiledLowcodeContracts(): List<LowcodeRestContract> =
     resolveLowcodeContractProviders().flatMap(LowcodeContractProvider::contracts)
 
-/** 合并直接契约提供者与通用 CRUD Controller。 */
+/** 合并直接契约提供者与 Controller 暴露的低代码契约。 */
 fun Koin.resolveLowcodeContractProviders(): List<LowcodeContractProvider> =
     mergeLowcodeContractProviders(
         direct = getAll(),
-        crudControllers = getAll<CrudController<*>>(),
+        controllers = getAll<Controller>().filterIsInstance<LowcodeContractProvider>(),
     )
 
 internal fun mergeLowcodeContractProviders(
     direct: List<LowcodeContractProvider>,
-    crudControllers: List<LowcodeContractProvider>,
+    controllers: List<LowcodeContractProvider>,
 ): List<LowcodeContractProvider> =
-    (direct + crudControllers).distinctBy { provider -> provider::class }
+    (direct + controllers).distinctBy { provider -> provider::class }
 
 internal fun mergeLowcodeContracts(
     compiled: List<LowcodeRestContract>,

@@ -79,9 +79,13 @@ internal class DatabaseDynamicCrudResolver(
 
     private fun hasModelTable(): Boolean {
         return dataSource.connection.use { connection ->
-            connection.prepareStatement("SELECT to_regclass(?) IS NOT NULL").use { statement ->
-                statement.setString(1, "$DEFAULT_STUDIO_SCHEMA.lowcode_model")
-                statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+            connection.metaData.getTables(null, DEFAULT_STUDIO_SCHEMA, "%", arrayOf("TABLE")).use { rows ->
+                while (rows.next()) {
+                    if (rows.getString("TABLE_SCHEM") == DEFAULT_STUDIO_SCHEMA &&
+                        rows.getString("TABLE_NAME") == "lowcode_model"
+                    ) return true
+                }
+                false
             }
         }
     }

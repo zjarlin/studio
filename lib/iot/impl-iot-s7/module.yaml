@@ -1,10 +1,10 @@
 product: jvm/lib
 
 apply:
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/iot/spi-iot-driver: exported
+  - ../spi-iot-driver: exported
 
 settings:
   kotlin:

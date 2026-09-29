@@ -10,10 +10,18 @@ data class DatabaseConfig(
     val migrationValidateOnMigrate: Boolean = true,
     val migrationIgnoreMissing: Boolean = false,
     val migrationOutOfOrder: Boolean = false,
-    val migrationLocations: List<String> = listOf("classpath:db/migration"),
+    val migrationLocations: List<String> = if (jdbcUrl.startsWith("jdbc:sqlite:")) {
+        listOf("classpath:db/migration-sqlite")
+    } else {
+        listOf("classpath:db/migration")
+    },
     val minimumIdle: Int = minOf(DEFAULT_MINIMUM_IDLE, maximumPoolSize),
+    val schema: String = DEFAULT_SCHEMA,
 ) {
     init {
+        require(migrationLocations.isNotEmpty() && migrationLocations.all(String::isNotBlank)) {
+            "数据库迁移 migrationLocations 不能为空"
+        }
         require(maximumPoolSize > 0) {
             "数据库连接池 maximumPoolSize 必须大于 0"
         }
@@ -25,5 +33,6 @@ data class DatabaseConfig(
     companion object {
         const val DEFAULT_MAXIMUM_POOL_SIZE = 20
         const val DEFAULT_MINIMUM_IDLE = 2
+        const val DEFAULT_SCHEMA = "public"
     }
 }

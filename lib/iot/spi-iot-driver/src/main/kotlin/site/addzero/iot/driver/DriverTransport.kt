@@ -5,5 +5,6 @@ enum class DriverTransport {
     TCP,
     HTTP,
     POLLING,
+    SIMULATOR,
     CUSTOM,
 }

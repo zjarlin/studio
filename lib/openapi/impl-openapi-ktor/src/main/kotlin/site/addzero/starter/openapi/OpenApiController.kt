@@ -37,6 +37,17 @@ fun Route.installOpenApiController(
     lowcodeContractProvider: () -> List<LowcodeRestContract> = { lowcodeContracts },
     apiPrefix: ApiRoutePrefix = ApiRoutePrefix.ROOT,
 ) {
+    installOpenApiRoute(lowcodeContractProvider, apiPrefix)
+}
+
+/**
+ * 在给定路由下安装 OpenAPI 文档端点。
+ * 后台管理需要携带登录态在同源路径读取文档，因此调用方可把端点挂在 Studio 协议边界内。
+ */
+fun Route.installOpenApiRoute(
+    lowcodeContractProvider: () -> List<LowcodeRestContract>,
+    apiPrefix: ApiRoutePrefix = ApiRoutePrefix.ROOT,
+) {
     val source = OpenApiDocSource.Routing(
         contentType = ContentType.Application.Json,
         schemaInference = ReflectionJsonSchemaInference(JacksonSchemaReflectionAdapter),

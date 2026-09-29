@@ -3,29 +3,28 @@ product: jvm/lib
 description: "Agent protocols, execution, persistence, generated resources, and HTTP installation"
 
 apply:
-  - //build-config/jimmer.module-template.yaml
-  - //studio/build-config/code-studio.module-template.yaml
-  - //build-config/koin.module-template.yaml
-  - //build-config/ktor-routes.module-template.yaml
-
+  - ../../../build-config/persistence.module-template.yaml
+  - ../../../build-config/code-studio.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/platform-core
-  - //studio/lib/system/audit-model: exported
-  - //studio/lib/lowcode/lowcode-runtime: exported
-  - //studio/lib/database/persistence
-  - //studio/lib/plugin/plugin-core: exported
-  - //studio/lib/crypto/crypto-core
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/database/impl-database-ktor
-  - //studio/lib/security/impl-security-ktor
-  - //studio/lib/web/impl-web-ktor
+  - ../../core/platform-core
+  - ../audit-model: exported
+  - ../../lowcode/lowcode-runtime: exported
+  - ../../database/persistence
+  - ../../plugin/plugin-core: exported
+  - ../../crypto/crypto-core
+  - ../../core/impl-application-ktor: exported
+  - ../../database/impl-database-ktor
+  - ../../security/impl-security-ktor
+  - ../../web/impl-web-ktor
   - $libs.jackson.module.kotlin
   - $libs.json.schema.validator
   - $libs.koog.prompt.executor.model
   - $libs.koog.http.client.ktor
-  - $libs.koog.agents.core
-  - $libs.koog.agents.tools
+  - $libs.koog.agents.core: exported
+  - $libs.koog.agents.tools: exported
   - $libs.koog.serialization.jackson
   - $libs.koin.ktor
   - $libs.nimbus.jose.jwt

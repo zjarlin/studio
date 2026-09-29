@@ -1,0 +1,67 @@
+package site.addzero.biz.iot.collection
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import org.koin.core.annotation.Single
+import org.slf4j.LoggerFactory
+import site.addzero.biz.iot.ingestion.PollingConfigurationParser
+import site.addzero.iot.polling.DeviceReader
+import site.addzero.platform.persistence.DatabaseLock
+import java.time.Instant
+
+@Single
+class CollectionRuntime(
+    private val store: CollectionStore,
+    private val reader: DeviceReader,
+    private val advisoryLock: DatabaseLock,
+) {
+    private val permits = Semaphore(4)
+    private val logger = LoggerFactory.getLogger(javaClass)
+
+    suspend fun tick() = withContext(Dispatchers.IO) {
+        advisoryLock.tryExecute("iot.collection.poll") {
+            coroutineScope {
+                store.dueBindings().map { binding ->
+                    async {
+                        permits.withPermit {
+                            try {
+                                collect(binding)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                logger.error("设备采集持久化失败", error)
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
+        Unit
+    }
+
+    private suspend fun collect(binding: CollectionBinding) {
+        val batch = try {
+            val config = PollingConfigurationParser.parse(binding.configuration)
+            val readings = reader.read(config)
+            val now = Instant.now()
+            val error = readings.firstOrNull { it.quality != "OK" }?.error
+            CollectionBatch(now, readings, now.plusMillis(if (error == null) config.intervalMillis else retryDelay(binding.failures, config.intervalMillis)), error)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            val now = Instant.now()
+            // Do not persist exception messages containing connection-string credentials.
+            CollectionBatch(now, emptyList(), now.plusMillis(retryDelay(binding.failures, 5000)), "设备连接或读取失败（${error.javaClass.simpleName}），请检查地址、协议和设备状态")
+        }
+        store.append(binding, batch)
+    }
+}
+
+internal fun retryDelay(failures: Int, intervalMillis: Long): Long =
+    maxOf(intervalMillis, minOf(60_000L, 1000L shl (failures + 1).coerceIn(1, 6)))

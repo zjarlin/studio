@@ -45,14 +45,14 @@ Contributor Flyway 元数据
 
 ## 2. 技术栈与模块配置
 
-模块入口配置是 `module.yaml`。它应用四个仓库级模板：
+模块入口配置是 `module.yaml`。它应用 `studio/build-config` 中的四个共享模板：
 
 | 模板 | 带来的能力 |
 | --- | --- |
-| `jimmer.module-template.yaml` | Jimmer 实体模型、类型安全 SQL 与 KSP |
+| `persistence.module-template.yaml` | Jimmer 实体模型、类型安全 SQL 与 KSP |
 | `code-studio.module-template.yaml` | 贡献者元数据、离线生成与运行时契约 |
-| `koin.module-template.yaml` | Koin Core 与注解式依赖注入 |
-| `ktor-routes.module-template.yaml` | Ktor 3.5.1 路由和 OpenAPI 相关依赖 |
+| `dependency-injection.module-template.yaml` | Koin Core 与注解式依赖注入 |
+| `http-contract.module-template.yaml` | Ktor 3.5.1 路由和 OpenAPI 相关依赖 |
 
 直接依赖及用途：
 

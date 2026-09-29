@@ -1,11 +1,9 @@
 package site.addzero.starter.cache
 
 import com.zaxxer.hikari.HikariDataSource
-import org.koin.core.annotation.Single
 import site.addzero.platform.cache.KeyValueCacheStore
 
 /** PostgreSQL 中带过期时间的字符串缓存。 */
-@Single
 class PostgresCacheStore(
     private val dataSource: HikariDataSource,
 ) : KeyValueCacheStore {

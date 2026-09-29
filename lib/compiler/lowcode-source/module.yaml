@@ -6,10 +6,10 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //studio/lib/compiler/lowcode-metadata: exported
-  - //studio/lib/compiler/constant
-  - //studio/lib/compiler/dto
-  - //studio/lib/compiler/validation
+  - ../lowcode-metadata: exported
+  - ../constant
+  - ../dto
+  - ../validation
 
 test-dependencies:
-  - //studio/lib/compiler/ddl
+  - ../ddl

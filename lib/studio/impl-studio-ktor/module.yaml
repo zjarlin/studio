@@ -1,26 +1,30 @@
 product: jvm/lib
 
 apply:
-  - //build-config/common-jvm.module-template.yaml
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/platform-core
-  - //studio/lib/web/web-runtime
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/database/impl-database-ktor
-  - //studio/lib/database/persistence
-  - //studio/lib/web/impl-web-ktor
-  - //studio/lib/metadata/impl-metadata-service
-  - //studio/lib/lowcode/lowcode-runtime
-  - //studio/lib/studio/server
+  - ../../security/impl-security-ktor
+  - $libs.bcrypt
+  - ../../core/platform-core
+  - ../../web/web-runtime
+  - ../../core/impl-application-ktor: exported
+  - ../../database/impl-database-ktor
+  - ../../database/persistence
+  - ../../web/impl-web-ktor
+  - ../../metadata/impl-metadata-service
+  - ../../lowcode/lowcode-runtime
+  - ../../openapi/impl-openapi-ktor
+  - ../server
   - $libs.hikari
   - $libs.jimmer.sql
   - $libs.koin.ktor
   - $libs.ktor.server.core
+  - $libs.ktor.server.config.yaml
 
 test-dependencies:
-  - //studio/lib/openapi/impl-openapi-ktor
+  - ../../openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

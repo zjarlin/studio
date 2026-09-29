@@ -6,10 +6,10 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //studio/lib/studio/studio-runtime: exported
-  - //studio/lib/compiler/lowcode-metadata: exported
-  - //studio/lib/compiler/lowcode-source: exported
-  - //studio/lib/compiler/lowcode-feature: exported
-  - //studio/lib/compiler/ddl: exported
-  - //studio/lib/compiler/lowcode-contract-migration: exported
-  - //studio/lib/compiler/lowcode-documentation: exported
+  - ../../studio/studio-runtime: exported
+  - ../lowcode-metadata: exported
+  - ../lowcode-source: exported
+  - ../lowcode-feature: exported
+  - ../ddl: exported
+  - ../lowcode-contract-migration: exported
+  - ../lowcode-documentation: exported

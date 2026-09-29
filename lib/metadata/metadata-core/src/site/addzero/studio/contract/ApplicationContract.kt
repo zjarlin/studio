@@ -37,14 +37,10 @@ data class StudioRepositoryContext(
     val contextPath: String = ".",
 )
 
-/** 可选前端流水线的构建与制品配置。 */
+/** 可选前端流水线的仓库配置。 */
 @Serializable
 data class StudioFrontendPipelineCommand(
     val repository: StudioRepositoryContext = StudioRepositoryContext(),
-    val installCommand: String = "pnpm install --frozen-lockfile",
-    val testCommand: String? = null,
-    val buildCommand: String = "pnpm build",
-    val artifactDirectory: String = "dist",
 )
 
 /** 应用部署流水线配置。 */
@@ -64,6 +60,8 @@ data class StudioApplicationCommand(
     val infrastructure: List<StudioApplicationInfrastructureCommand> = emptyList(),
     val configuration: List<StudioApplicationConfigEntryCommand> = emptyList(),
     val pipeline: StudioApplicationPipelineCommand = StudioApplicationPipelineCommand(),
+    val frontendSourceDirectory: String? = null,
+    val backendMigrationDirectory: String? = null,
     val status: Int = 1,
 )
 
@@ -77,8 +75,24 @@ data class StudioApplicationView(
     val infrastructure: List<StudioApplicationInfrastructureCommand>,
     val configuration: List<StudioApplicationConfigEntryCommand>,
     val pipeline: StudioApplicationPipelineCommand,
+    val frontendSourceDirectory: String?,
+    val backendMigrationDirectory: String?,
     val status: Int,
     val contributorId: String,
+)
+
+@Serializable
+data class FrontendGenerationCommand(
+    val applicationId: Long? = null,
+    val sourceDirectory: String? = null,
+    val modelCodes: List<String>,
+)
+
+@Serializable
+data class FrontendGenerationResult(
+    val createdFiles: List<String>,
+    val skippedDirectories: List<String>,
+    val menuMigration: String? = null,
 )
 
 @Serializable

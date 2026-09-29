@@ -35,7 +35,7 @@ class CacheBackedBehaviorCaptchaServiceTest {
     }
 }
 
-private class InMemoryKeyValueCacheStore : KeyValueCacheStore {
+internal class InMemoryKeyValueCacheStore : KeyValueCacheStore {
     private val values = ConcurrentHashMap<String, String>()
 
     override fun set(namespace: String, key: String, value: String, expiresInSeconds: Long) {

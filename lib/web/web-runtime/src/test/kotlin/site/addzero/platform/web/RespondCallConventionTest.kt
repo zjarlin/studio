@@ -26,7 +26,7 @@ class RespondCallConventionTest {
                         violations += violation(repositoryRoot, path, index, line)
                         return@forEachIndexed
                     }
-                    if (match.value.startsWith("call.respondBytesWriter")) {
+                    if (match.value.startsWith("call.respondBytesWriter") || match.value.startsWith("call.respondTextWriter")) {
                         return@forEachIndexed
                     }
                     val arguments = line.substring(match.range.last + 1)

@@ -109,9 +109,9 @@ jobs:
           ./studio/kotlin check --project-dir=.
           test -f build/tasks/_sample_generateCodeStudioSources@source-generation/example/catalog/generated/entity/ExampleSource.kt
 
-      - name: Test and build UI
+      - name: Test TypeScript utilities
         working-directory: ${{ steps.workspace.outputs.source }}
-        run: pnpm run test:ui && pnpm run build:ui
+        run: pnpm run test:openapi-workbench && pnpm run typecheck
 
       - name: Test CLI
         working-directory: ${{ steps.workspace.outputs.source }}

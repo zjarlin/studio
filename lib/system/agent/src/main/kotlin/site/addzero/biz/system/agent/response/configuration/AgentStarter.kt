@@ -12,6 +12,7 @@ import site.addzero.biz.system.agent.context.generated.service.AgentContextSnaps
 import site.addzero.biz.system.agent.conversation.generated.service.AgentConversationService
 import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsService
 import site.addzero.biz.system.agent.definition.structured.ConfiguredStructuredOutputService
+import site.addzero.biz.system.agent.formfill.PageFormFillService
 import site.addzero.biz.system.agent.response.AgentResponseTaskManager
 import site.addzero.biz.system.agent.response.generated.service.AgentResponsesService
 import site.addzero.biz.system.agent.response.controller.installAgentController
@@ -104,6 +105,7 @@ class AgentStarter(
         val service = koin.get<AgentConversationService>()
         val definitionSettingsService = koin.get<AgentDefinitionSettingsService>()
         val structuredOutputService = koin.get<ConfiguredStructuredOutputService>()
+        val pageFormFillService = koin.get<PageFormFillService>()
         val responsesService = koin.get<AgentResponsesService>()
         val contextSnapshotService = koin.get<AgentContextSnapshotService>()
         val taskManager = koin.get<AgentResponseTaskManager>()
@@ -116,6 +118,7 @@ class AgentStarter(
                     service = service,
                     definitionSettingsService = definitionSettingsService,
                     structuredOutputService = structuredOutputService,
+                    pageFormFillService = pageFormFillService,
                     responsesService = responsesService,
                     contextSnapshotService = contextSnapshotService,
                     path = config.path,

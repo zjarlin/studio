@@ -1,0 +1,2 @@
+ALTER TABLE "iot_product"
+  ADD COLUMN IF NOT EXISTS "type" VARCHAR(255);

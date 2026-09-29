@@ -280,6 +280,22 @@ object DefaultApplicationCatalog {
             ),
             provider(
                 "object-storage",
+                "local",
+                "本地文件对象存储",
+                "使用宿主持久化目录保存对象内容",
+                "//studio/lib/object-storage/impl-object-storage-local",
+                true,
+                builtInConfiguration = listOf(
+                    literalConfiguration("app.objectStorage.type", "local", "对象存储实现类型"),
+                    environmentConfiguration(
+                        "app.objectStorage.local.directory",
+                        "OBJECT_STORAGE_DIRECTORY",
+                        "可写的本地对象存储绝对目录",
+                    ),
+                ),
+            ),
+            provider(
+                "object-storage",
                 "minio",
                 "MinIO",
                 "兼容 S3 的独立对象存储",
@@ -380,12 +396,18 @@ object DefaultApplicationCatalog {
             environmentConfiguration(
                 "app.admin.passwordHash",
                 "ADMIN_PASSWORD_HASH",
-                "管理员密码的 BCrypt 摘要",
+                "环境认证的管理员密码 BCrypt 摘要；数据库认证在运行应用的管理员账号区域维护",
                 sensitive = true,
                 secretInput = ApplicationSecretInputDescriptor(
                     label = "管理员密码",
                     transform = ApplicationSecretTransform.BCRYPT,
                 ),
+            ),
+            environmentConfiguration(
+                "app.admin.username",
+                "ADMIN_USERNAME",
+                "环境认证的管理员用户名；数据库认证在运行应用的管理员账号区域维护",
+                defaultValue = "admin",
             ),
             environmentConfiguration(
                 "app.publicBaseUrl",

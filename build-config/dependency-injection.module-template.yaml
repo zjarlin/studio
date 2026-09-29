@@ -1,0 +1,6 @@
+apply:
+  - ./common-jvm.module-template.yaml
+
+dependencies:
+  - $libs.koin.core
+  - $libs.koin.annotations

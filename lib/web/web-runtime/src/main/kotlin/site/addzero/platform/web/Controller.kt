@@ -24,11 +24,3 @@ interface DevelopmentController : Controller {
     /** 安装仅在开发环境开放的路由形态。 */
     fun installForDevelopment(route: Route)
 }
-
-/** 合并宿主的普通与开发态 Controller，并消除 Koin 多绑定产生的重复实例。 */
-fun mergeControllers(
-    controllers: List<Controller>,
-    developmentControllers: List<DevelopmentController>,
-): List<Controller> =
-    (controllers + developmentControllers)
-        .distinctBy { controller -> controller::class }

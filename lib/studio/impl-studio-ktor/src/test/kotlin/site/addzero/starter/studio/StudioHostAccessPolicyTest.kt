@@ -15,6 +15,17 @@ class StudioHostAccessPolicyTest {
     )
 
     @Test
+    fun `production administrator settings require the configured administrator`() = runBlocking {
+        val policy = StudioHostAccessPolicy(false, tokenService)
+        val path = "/console/api/administrator"
+        fun token(id: Long, roles: Set<String>) = tokenService.issue(LoginPrincipal(id, 2, 1, setOf("*:*"), roles)).accessToken
+        assertFalse(policy.isAllowed(request(path = path)))
+        assertFalse(policy.isAllowed(request("Bearer ${token(1, emptySet())}", path = path)))
+        assertFalse(policy.isAllowed(request("Bearer ${token(2, setOf("super_admin"))}", path = path)))
+        assertTrue(policy.isAllowed(request("Bearer ${token(1, setOf("super_admin"))}", "PUT", path)))
+    }
+
+    @Test
     fun `开发环境不要求令牌`() = runBlocking {
         val policy = StudioHostAccessPolicy(development = true, tokenService = tokenService)
 
@@ -47,6 +58,34 @@ class StudioHostAccessPolicyTest {
         assertFalse(policy.isAllowed(request("Bearer invalid")))
         assertFalse(policy.isAllowed(request("Bearer $unauthorizedToken")))
         assertTrue(policy.isAllowed(request("Bearer $authorizedToken")))
+    }
+
+    @Test
+    fun `登录即访问模式只要求有效令牌`() = runBlocking {
+        val policy = StudioHostAccessPolicy(
+            development = false,
+            tokenService = tokenService,
+            loginOnly = true,
+        )
+        val sessionToken = tokenService.issue(
+            LoginPrincipal(
+                userId = 9,
+                userType = 1,
+                tenantId = null,
+                permissions = emptySet(),
+                roles = emptySet(),
+            ),
+        ).accessToken
+
+        assertFalse(policy.isAllowed(request()))
+        assertFalse(policy.isAllowed(request("Bearer invalid")))
+        assertTrue(policy.isAllowed(request("Bearer $sessionToken")))
+        assertTrue(
+            policy.isAllowed(
+                request("Bearer $sessionToken", method = "POST", path = "/studio/api/lowcode/model/page"),
+            ),
+        )
+        assertTrue(policy.isGranted(request("Bearer $sessionToken"), "POST:/studio/api/lowcode/model/page"))
     }
 
     @Test

@@ -59,6 +59,21 @@ class JwtTokenServiceTest {
         }
     }
 
+    @Test
+    fun `revoking access token invalidates its access and refresh session`() {
+        val service = serviceAt(issuedAt)
+        val tokens = service.issue(principal)
+
+        service.revokeAccessToken(tokens.accessToken)
+
+        assertThrows(AuthenticationException::class.java) {
+            service.verifyAccessToken(tokens.accessToken)
+        }
+        assertThrows(AuthenticationException::class.java) {
+            service.verifyRefreshToken(tokens.refreshToken)
+        }
+    }
+
     private fun serviceAt(instant: Instant): JwtTokenService {
         return JwtTokenService(settings, Clock.fixed(instant, ZoneOffset.UTC))
     }

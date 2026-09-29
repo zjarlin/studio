@@ -1,0 +1,23 @@
+#!/usr/bin/env node
+const fs = require("node:fs");
+const http = require("node:http");
+
+const mode = fs.readFileSync("fixture-mode", "utf8");
+if (mode === "exit") process.exit(23);
+const server = http.createServer((_request, response) => {
+  fs.writeFileSync("health-requested", "true");
+  response.setHeader("Content-Type", "application/json");
+  response.end(JSON.stringify({ code: 0, data: { status: "UP", pid: process.pid } }));
+});
+server.listen(Number(process.env.PORT), process.env.HOST, () => {
+  const message = {
+    version: 1, pid: process.pid, launchId: process.env.SIDECAR_LAUNCH_ID,
+    port: server.address().port,
+  };
+  if (mode === "pid") message.pid += 1;
+  if (mode === "launch") message.launchId = "previous-launch";
+  if (mode === "port") message.port = 0;
+  const temporary = process.env.SIDECAR_READY_FILE + ".tmp";
+  fs.writeFileSync(temporary, mode === "json" ? "invalid-json" : JSON.stringify(message));
+  fs.renameSync(temporary, process.env.SIDECAR_READY_FILE);
+});

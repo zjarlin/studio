@@ -10,10 +10,20 @@ import site.addzero.studio.runtime.StudioPermissionPolicy
 internal class StudioHostAccessPolicy(
     private val development: Boolean,
     private val tokenService: JwtTokenService,
+    private val administratorUserId: Long = 1,
+    private val loginOnly: Boolean = false,
 ) : StudioAccessPolicy, StudioPermissionPolicy {
     override suspend fun isAllowed(request: StudioAccessRequest): Boolean {
         if (development) {
             return true
+        }
+        if (request.path.trimEnd('/').endsWith("/console/api/administrator")) {
+            val principal = request.principal() ?: return false
+            return principal.userId == administratorUserId && "super_admin" in principal.roles
+        }
+        // 登录即访问模式下只校验宿主签发的有效令牌，不要求细粒度 REST 权限。
+        if (loginOnly) {
+            return request.principal() != null
         }
         val principal = request.principal() ?: return false
         val permission = RestPermission.of(request.method, request.path)
@@ -23,6 +33,9 @@ internal class StudioHostAccessPolicy(
     override suspend fun isGranted(request: StudioAccessRequest, permission: String): Boolean {
         if (development) {
             return true
+        }
+        if (loginOnly) {
+            return request.principal() != null
         }
         val principal = request.principal() ?: return false
         val separatorIndex = permission.indexOf(':')

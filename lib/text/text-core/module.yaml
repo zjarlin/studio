@@ -3,4 +3,4 @@ product: jvm/lib
 description: 提供无框架依赖的字符串语义扩展。
 
 apply:
-  - //build-config/common-jvm.module-template.yaml
+  - ../../../build-config/common-jvm.module-template.yaml

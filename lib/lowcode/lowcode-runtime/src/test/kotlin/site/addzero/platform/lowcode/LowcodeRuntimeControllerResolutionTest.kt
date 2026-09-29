@@ -47,15 +47,15 @@ class LowcodeRuntimeControllerResolutionTest {
     }
 
     @Test
-    fun `merges CRUD controllers into compiled contract providers`() {
+    fun `merges Controller contracts into compiled contract providers`() {
         val direct = DirectContractProvider()
-        val crud = CrudContractProvider()
+        val controller = ControllerContractProvider()
 
         assertEquals(
-            listOf(direct, crud),
+            listOf(direct, controller),
             mergeLowcodeContractProviders(
                 direct = listOf(direct),
-                crudControllers = listOf(direct, crud),
+                controllers = listOf(direct, controller),
             ),
         )
     }
@@ -310,8 +310,8 @@ private class DirectContractProvider : LowcodeContractProvider {
     override val contract = testContract("direct", "/direct")
 }
 
-private class CrudContractProvider : LowcodeContractProvider {
-    override val contract = testContract("crud", "/crud")
+private class ControllerContractProvider : LowcodeContractProvider {
+    override val contract = testContract("controller", "/controller")
 }
 
 private class MultipleContractProvider(

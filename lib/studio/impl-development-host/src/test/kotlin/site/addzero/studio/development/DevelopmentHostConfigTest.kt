@@ -15,6 +15,26 @@ import java.nio.file.Path
 
 class DevelopmentHostConfigTest {
     @Test
+    fun `从 CLI 应用壳读取 workspace applicationId`(@TempDir workspace: Path) {
+        val marker = workspace.resolve("apps/iot-app/.application-shell")
+        Files.createDirectories(marker.parent)
+        Files.writeString(marker, "generated-by: application-compiler\napplication-id: iot-app\n")
+
+        assertEquals("iot-app", workspaceApplicationId(workspace))
+    }
+
+    @Test
+    fun `多个应用时不猜测 workspace applicationId`(@TempDir workspace: Path) {
+        listOf("first-app", "second-app").forEach { applicationId ->
+            val marker = workspace.resolve("apps/$applicationId/.application-shell")
+            Files.createDirectories(marker.parent)
+            Files.writeString(marker, "application-id: $applicationId\n")
+        }
+
+        assertNull(workspaceApplicationId(workspace))
+    }
+
+    @Test
     fun `读取 workspace 本地数据库和端口配置`(@TempDir workspace: Path) {
         writeTargetProfile(workspace)
         val configFile = workspace.resolve(".code-studio/local.yaml")

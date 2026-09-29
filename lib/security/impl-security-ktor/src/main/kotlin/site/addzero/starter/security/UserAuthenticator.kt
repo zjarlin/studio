@@ -14,6 +14,13 @@ interface UserAuthenticator {
     suspend fun permissionInfo(userId: Long): AuthPermissionInfoResp?
 }
 
+/** Shared selection for login and administrative settings. */
+fun resolveUserAuthenticator(configuredId: String?, authenticators: List<UserAuthenticator>): UserAuthenticator {
+    val id = configuredId ?: if (authenticators.any { it.id == "database" }) "database" else "environment"
+    return authenticators.singleOrNull { it.id == id }
+        ?: throw IllegalStateException("认证实现 $id 不可用，可用实现: ${authenticators.map(UserAuthenticator::id).sorted().joinToString()}")
+}
+
 /** 无数据库基础模式的环境管理员认证器。 */
 @Named("environmentUserAuthenticator")
 @Single

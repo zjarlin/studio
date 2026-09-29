@@ -15,6 +15,7 @@ import site.addzero.platform.core.ValidationException
 
 data class AuthenticatedPrincipal(
     val login: LoginPrincipal,
+    val accessToken: String? = null,
 )
 
 /**

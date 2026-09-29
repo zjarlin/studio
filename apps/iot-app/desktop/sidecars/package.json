@@ -1,0 +1,10 @@
+{
+  "name": "iot-app-sidecars",
+  "version": "1.0.0",
+  "description": "Optional desktop sidecar dependencies",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "node-red": "5.0.7"
+  },
+  "private": true
+}

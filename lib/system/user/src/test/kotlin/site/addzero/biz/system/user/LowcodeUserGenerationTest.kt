@@ -7,13 +7,13 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import site.addzero.biz.system.user.generated.service.SystemDeptService
-import site.addzero.platform.crud.IService
+import site.addzero.platform.crud.entity.service.CrudService
 import site.addzero.platform.lowcode.createResponseFetcher
 
 class LowcodeUserGenerationTest {
     @Test
     fun `generates department CRUD and user mixed routes`() {
-        assertTrue(IService::class.java.isAssignableFrom(SystemDeptService::class.java))
+        assertTrue(CrudService::class.java.isAssignableFrom(SystemDeptService::class.java))
         val contracts = listOf(
             runtimeModelContract("systemUser"),
             runtimeModelContract("systemDept"),

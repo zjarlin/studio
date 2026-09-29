@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable enum class EnumStorage { NAME, ORDINAL }
 @Serializable enum class RouteOrderDirection { ASC, DESC }
 @Serializable enum class AgentConfirmation { AUTO, REQUIRED }
+@Serializable enum class RouteFormStyle { AUTO, FORM, WORKSPACE }
 
 @Serializable
 data class InheritedPropertyCommand(
@@ -186,6 +187,63 @@ data class RouteTreeCommand(
 )
 
 @Serializable
+data class RouteTreeTableCommand(
+    val treeModelCode: String,
+    val queryParameter: String,
+    val nodeKeyProperty: String = "id",
+    val queryValueProperty: String = "id",
+    val nodeTypeProperty: String? = null,
+    val queryParameterByNodeType: Map<String, String> = emptyMap(),
+    val nodeTypeDisplayValues: List<String> = emptyList(),
+    val draggable: Boolean = true,
+)
+
+@Serializable
+data class RouteDetailWorkspaceCommand(
+    val summary: List<RouteDetailSummaryItemCommand> = emptyList(),
+    val tabs: List<RouteDetailTabCommand> = emptyList(),
+    val imageProperty: String? = null,
+    val imagePosition: WorkspaceImagePosition = WorkspaceImagePosition.LEFT,
+    val summaryColumns: Int = 3,
+)
+
+@Serializable
+enum class WorkspaceImagePosition { LEFT, RIGHT }
+
+@Serializable
+data class RouteDetailSummaryItemCommand(
+    val propertyPath: String,
+    val label: String,
+)
+
+@Serializable
+data class RouteDetailTabCommand(
+    val tabCode: String,
+    val label: String,
+    val source: String,
+    val propertyPath: String? = null,
+    val sourceModelCode: String? = null,
+    val path: String? = null,
+    val queryParameter: String? = null,
+    val fixedQuery: Map<String, String> = emptyMap(),
+    val filterProperty: String? = null,
+    val filterValue: String? = null,
+    val columns: List<RouteDetailColumnCommand> = emptyList(),
+    val componentKey: String? = null,
+)
+
+@Serializable
+data class RouteDetailColumnCommand(
+    val propertyPath: String,
+    val label: String,
+)
+
+@Serializable
+data class RouteMenuCommand(
+    val enabled: Boolean = false,
+)
+
+@Serializable
 data class RouteExcelCommand(
     val importEnabled: Boolean = false,
     val exportEnabled: Boolean = false,
@@ -225,6 +283,7 @@ data class RouteCommand(
     val qualifiedName: String = "",
     val className: String = "",
     val modelCode: String? = null,
+    val displayName: String? = null,
     val description: String? = null,
     val path: String,
     val aliasPaths: List<String> = emptyList(),
@@ -232,6 +291,11 @@ data class RouteCommand(
     val excludePaths: List<String> = emptyList(),
     val enabledOperations: List<String> = emptyList(),
     val tree: RouteTreeCommand? = null,
+    val treeTable: RouteTreeTableCommand? = null,
+    val detailWorkspace: RouteDetailWorkspaceCommand? = null,
+    val formStyle: RouteFormStyle = RouteFormStyle.AUTO,
+    val formRequiredFields: List<String> = emptyList(),
+    val menu: RouteMenuCommand? = null,
     val excel: RouteExcelCommand? = null,
     val properties: List<RoutePropertyCommand> = emptyList(),
     val queryFields: List<RouteQueryFieldCommand> = emptyList(),

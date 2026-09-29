@@ -1,17 +1,17 @@
 product: jvm/lib
 
 apply:
-  - //build-config/common-jvm.module-template.yaml
-  - //build-config/koin.module-template.yaml
-  - //build-config/ktor-routes.module-template.yaml
+  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //studio/lib/cache/impl-cache-ktor
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/security/impl-security-ktor
-  - //studio/lib/web/impl-web-ktor
-  - //studio/lib/core/platform-core
-  - //studio/lib/web/web-runtime: exported
+  - ../../cache/impl-cache-ktor
+  - ../../core/impl-application-ktor: exported
+  - ../../security/impl-security-ktor
+  - ../../web/impl-web-ktor
+  - ../../core/platform-core
+  - ../../web/web-runtime: exported
   - $libs.anji.captcha
   - $libs.koin.ktor
 

@@ -16,7 +16,28 @@ class CaptchaConfigSpiTest {
         assertEquals(true, config.aesEnabled)
         assertEquals(0, config.interferenceOptions)
         assertEquals(false, config.frequencyLimitEnabled)
+        assertEquals("Application", config.toAnjiProperties().getProperty("captcha.water.mark"))
         assertEquals("0", config.toAnjiProperties().getProperty("captcha.req.frequency.limit.enable"))
+    }
+
+    @Test
+    fun `中文水印原样映射到 Anji`() {
+        val config = ApplicationConfigCaptchaConfigSpi(
+            MapApplicationConfig("app.captcha.waterMark" to "示例应用"),
+        )
+
+        assertEquals("示例应用", config.waterMark)
+        assertEquals("示例应用", config.toAnjiProperties().getProperty("captcha.water.mark"))
+    }
+
+    @Test
+    fun `显式空水印关闭 Anji 水印`() {
+        val config = ApplicationConfigCaptchaConfigSpi(
+            MapApplicationConfig("app.captcha.waterMark" to ""),
+        )
+
+        assertEquals("", config.waterMark)
+        assertEquals("", config.toAnjiProperties().getProperty("captcha.water.mark"))
     }
 
     @Test

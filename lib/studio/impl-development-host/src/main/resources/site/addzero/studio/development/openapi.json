@@ -84,6 +84,132 @@
         }
       }
     },
+    "/console/api/application-config": {
+      "put": {
+        "operationId": "updateHostApplicationConfig",
+        "tags": [
+          "Console"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioHostApplicationUpdateCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StudioHostApplicationView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/console/api/administrator": {
+      "put": {
+        "operationId": "updateAdministratorAccount",
+        "tags": [
+          "Console"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdministratorAccountUpdateCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AdministratorAccountView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getAdministratorAccount",
+        "tags": [
+          "Console"
+        ],
+        "summary": "",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AdministratorAccountView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/console/api/catalog": {
       "get": {
         "operationId": "getConsoleCatalog",
@@ -4762,6 +4888,52 @@
           }
         }
       }
+    },
+    "/studio/api/lowcode/application/generate-frontend": {
+      "post": {
+        "operationId": "generateFrontendSources",
+        "tags": [
+          "Application"
+        ],
+        "summary": "",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrontendGenerationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FrontendGenerationResult"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4790,6 +4962,88 @@
           }
         }
       },
+      "StudioHostConfigEntryView": {
+        "type": "object",
+        "title": "StudioHostConfigEntryView",
+        "required": [
+          "path",
+          "environmentVariable",
+          "configured"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "environmentVariable": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StudioHostEnvironmentView": {
+        "type": "object",
+        "title": "StudioHostEnvironmentView",
+        "required": [
+          "id",
+          "active",
+          "editable",
+          "configuration"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "configuration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioHostConfigEntryView"
+            }
+          }
+        }
+      },
+      "StudioHostApplicationView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "StudioHostApplicationView",
+        "required": [
+          "profile",
+          "identityMode",
+          "environments"
+        ],
+        "properties": {
+          "profile": {
+            "type": "string"
+          },
+          "identityMode": {
+            "type": "string"
+          },
+          "environments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioHostEnvironmentView"
+            }
+          }
+        }
+      },
       "StudioClientConfig": {
         "type": [
           "object",
@@ -4808,6 +5062,12 @@
           "contributorId": {
             "type": "string"
           },
+          "applicationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "displayName": {
             "type": "string"
           },
@@ -4825,6 +5085,77 @@
             "items": {
               "type": "string"
             }
+          },
+          "hostApplication": {
+            "$ref": "#/components/schemas/StudioHostApplicationView"
+          }
+        }
+      },
+      "StudioHostApplicationUpdateCommand": {
+        "type": "object",
+        "title": "StudioHostApplicationUpdateCommand",
+        "required": [
+          "environment",
+          "values"
+        ],
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AdministratorAccountView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "AdministratorAccountView",
+        "required": [
+          "username",
+          "passwordConfigured",
+          "providerId",
+          "editable",
+          "restartRequired"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "passwordConfigured": {
+            "type": "boolean"
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "restartRequired": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdministratorAccountUpdateCommand": {
+        "type": "object",
+        "title": "AdministratorAccountUpdateCommand",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -7450,6 +7781,207 @@
           }
         }
       },
+      "RouteTreeTableCommand": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "RouteTreeTableCommand",
+        "required": [
+          "treeModelCode",
+          "queryParameter"
+        ],
+        "properties": {
+          "treeModelCode": {
+            "type": "string"
+          },
+          "queryParameter": {
+            "type": "string"
+          },
+          "nodeKeyProperty": {
+            "type": "string"
+          },
+          "queryValueProperty": {
+            "type": "string"
+          },
+          "nodeTypeProperty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queryParameterByNodeType": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "nodeTypeDisplayValues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "draggable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RouteDetailSummaryItemCommand": {
+        "type": "object",
+        "title": "RouteDetailSummaryItemCommand",
+        "required": [
+          "propertyPath",
+          "label"
+        ],
+        "properties": {
+          "propertyPath": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "RouteDetailColumnCommand": {
+        "type": "object",
+        "title": "RouteDetailColumnCommand",
+        "required": [
+          "propertyPath",
+          "label"
+        ],
+        "properties": {
+          "propertyPath": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "RouteDetailTabCommand": {
+        "type": "object",
+        "title": "RouteDetailTabCommand",
+        "required": [
+          "tabCode",
+          "label",
+          "source"
+        ],
+        "properties": {
+          "tabCode": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "propertyPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceModelCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queryParameter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fixedQuery": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "filterProperty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filterValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteDetailColumnCommand"
+            }
+          },
+          "componentKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RouteDetailWorkspaceCommand": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "RouteDetailWorkspaceCommand",
+        "properties": {
+          "summary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteDetailSummaryItemCommand"
+            }
+          },
+          "tabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteDetailTabCommand"
+            }
+          },
+          "imageProperty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imagePosition": {
+            "type": "string",
+            "enum": [
+              "LEFT",
+              "RIGHT"
+            ]
+          },
+          "summaryColumns": {
+            "type": "integer"
+          }
+        }
+      },
+      "RouteMenuCommand": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "RouteMenuCommand",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "RoutePropertyCommand": {
         "type": "object",
         "title": "RoutePropertyCommand",
@@ -7926,6 +8458,12 @@
               "null"
             ]
           },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "description": {
             "type": [
               "string",
@@ -7961,6 +8499,29 @@
           },
           "tree": {
             "$ref": "#/components/schemas/RouteTreeCommand"
+          },
+          "treeTable": {
+            "$ref": "#/components/schemas/RouteTreeTableCommand"
+          },
+          "detailWorkspace": {
+            "$ref": "#/components/schemas/RouteDetailWorkspaceCommand"
+          },
+          "formStyle": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "FORM",
+              "WORKSPACE"
+            ]
+          },
+          "formRequiredFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "menu": {
+            "$ref": "#/components/schemas/RouteMenuCommand"
           },
           "excel": {
             "$ref": "#/components/schemas/RouteExcelCommand"
@@ -9640,21 +10201,6 @@
         "properties": {
           "repository": {
             "$ref": "#/components/schemas/StudioRepositoryContext"
-          },
-          "installCommand": {
-            "type": "string"
-          },
-          "testCommand": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "buildCommand": {
-            "type": "string"
-          },
-          "artifactDirectory": {
-            "type": "string"
           }
         }
       },
@@ -9725,6 +10271,18 @@
           },
           "pipeline": {
             "$ref": "#/components/schemas/StudioApplicationPipelineCommand"
+          },
+          "frontendSourceDirectory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backendMigrationDirectory": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "type": "integer"
@@ -9816,6 +10374,18 @@
           "pipeline": {
             "$ref": "#/components/schemas/StudioApplicationPipelineCommand"
           },
+          "frontendSourceDirectory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backendMigrationDirectory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "type": "integer"
           }
@@ -9839,6 +10409,64 @@
             "items": {
               "$ref": "#/components/schemas/PreviewFile"
             }
+          }
+        }
+      },
+      "FrontendGenerationCommand": {
+        "type": "object",
+        "title": "FrontendGenerationCommand",
+        "required": [
+          "modelCodes"
+        ],
+        "properties": {
+          "applicationId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sourceDirectory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FrontendGenerationResult": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "FrontendGenerationResult",
+        "required": [
+          "createdFiles",
+          "skippedDirectories"
+        ],
+        "properties": {
+          "createdFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skippedDirectories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "menuMigration": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

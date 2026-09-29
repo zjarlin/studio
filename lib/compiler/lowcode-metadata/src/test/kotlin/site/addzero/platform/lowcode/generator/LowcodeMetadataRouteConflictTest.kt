@@ -54,7 +54,23 @@ class LowcodeMetadataRouteConflictTest {
         assertTrue(error.message.orEmpty().contains("路由绑定 recordBinding"))
     }
 
-    private fun metadata(operation: LsiLowcodeCustomOperation) = LowcodeMetadata(
+    @Test
+    fun `tree operation reserves every implemented route`() {
+        listOf("/records/tree", "/records/breadcrumb").forEach { path ->
+            val error = assertThrows(IllegalArgumentException::class.java) {
+            metadata(
+                    operation(path, LowcodeOperationImplementation.GENERATED),
+                enabledOperations = setOf("TREE"),
+            )
+        }
+            assertTrue(error.message.orEmpty().contains("GET $path"))
+        }
+    }
+
+    private fun metadata(
+        operation: LsiLowcodeCustomOperation,
+        enabledOperations: Set<String> = setOf("PAGE"),
+    ) = LowcodeMetadata(
         models = listOf(
             LowcodeModelMeta(
                 id = 1,
@@ -69,7 +85,7 @@ class LowcodeMetadataRouteConflictTest {
                 contributorId = "example.example",
                 routeConfig = route(
                     path = "/records",
-                    enabledOperations = setOf("PAGE"),
+                    enabledOperations = enabledOperations,
                 ),
                 fields = emptyList(),
                 queries = emptyList(),

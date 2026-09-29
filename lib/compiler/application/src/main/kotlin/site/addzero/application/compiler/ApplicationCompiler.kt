@@ -148,8 +148,8 @@ object ApplicationCompiler {
             appendLine("product: jvm/app")
             appendLine()
             appendLine("apply:")
-            appendLine("  - //build-config/ktor-server.module-template.yaml")
-            appendLine("  - //build-config/jimmer.module-template.yaml")
+            appendLine("  - //studio/build-config/http-server.module-template.yaml")
+            appendLine("  - //studio/build-config/persistence.module-template.yaml")
             appendLine()
             appendLine("dependencies:")
             dependencies.forEach { dependency -> appendLine("  - $dependency") }

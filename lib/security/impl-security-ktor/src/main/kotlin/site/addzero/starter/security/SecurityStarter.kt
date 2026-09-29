@@ -9,6 +9,7 @@ import org.koin.core.annotation.Module
 import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
 import org.koin.ktor.ext.getKoin
+import site.addzero.platform.cache.KeyValueCacheStore
 import site.addzero.platform.core.LoginPrincipal
 import site.addzero.platform.web.JwtSettings
 import site.addzero.platform.web.JwtTokenService
@@ -25,6 +26,15 @@ import site.addzero.starter.web.installApiControllers
 class SecurityStarterKoinModule {
     @Single
     fun jwtSettings(config: SecurityConfigSpi): JwtSettings = config.jwtSettings
+
+    @Single
+    fun jwtTokenService(
+        settings: JwtSettings,
+        cacheStores: List<KeyValueCacheStore>,
+    ): JwtTokenService {
+        require(cacheStores.size <= 1) { "令牌会话撤销只允许一个缓存实现" }
+        return JwtTokenService(settings, revocationCache = cacheStores.singleOrNull())
+    }
 }
 
 /**
@@ -141,7 +151,7 @@ class SecurityStarter(
     override fun install(target: Application) {
         val koin = target.getKoin()
         val authenticators = koin.getAll<UserAuthenticator>()
-        val authenticator = resolveAuthenticator(authenticators)
+        val authenticator = resolveUserAuthenticator(config.providerId, authenticators)
         val databaseAuthenticationAvailable = authenticators.any { candidate ->
             candidate.id == DATABASE_PROVIDER_ID
         }
@@ -166,26 +176,10 @@ class SecurityStarter(
         }
     }
 
-    private fun resolveAuthenticator(authenticators: List<UserAuthenticator>): UserAuthenticator {
-        val configuredId = config.providerId
-        if (configuredId != null) {
-            return authenticators.singleOrNull { authenticator -> authenticator.id == configuredId }
-                ?: throw IllegalStateException(
-                    "认证实现 $configuredId 不可用，可用实现: ${authenticators.map(UserAuthenticator::id).sorted().joinToString()}",
-                )
-        }
-        val defaultId = if (authenticators.any { authenticator -> authenticator.id == DATABASE_PROVIDER_ID }) {
-            DATABASE_PROVIDER_ID
-        } else {
-            ENVIRONMENT_PROVIDER_ID
-        }
-        return authenticators.single { authenticator -> authenticator.id == defaultId }
-    }
 }
 
 private const val DEVELOPMENT_ADMIN_USER_TYPE = 2
 private const val DATABASE_PROVIDER_ID = "database"
-private const val ENVIRONMENT_PROVIDER_ID = "environment"
 private const val EXTERNAL_JWT_IDENTITY_MODE = "EXTERNAL_JWT"
 private const val TOKEN_VALIDATION_PATH = "app.security.tokenValidation"
 private const val REST_PERMISSION_VALIDATION_PATH = "app.security.restPermissionValidation"

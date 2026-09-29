@@ -15,6 +15,7 @@ import site.addzero.biz.system.logger.generated.entity.OperateLog
 import site.addzero.biz.system.logger.generated.service.OperateLogService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * 操作日志 CRUD Controller。
@@ -25,7 +26,7 @@ import site.addzero.platform.lowcode.ExcelController
 class OperateLogController(
     override val service: OperateLogService,
     private val queries: LoggerPageQueries,
-) : CrudController<OperateLog>, ExcelController<OperateLog> {
+) : CrudController<OperateLog>, ExcelController<OperateLog>, Controller {
     override val routeKey = "/system/operate-log"
 
     override fun Route.installEndpoints() {

@@ -1,0 +1,27 @@
+app:
+  studio:
+    # 生产同样安装 Studio 路由；访问控制由宿主登录态与访问策略负责。
+    enabled: "$STUDIO_ENABLED:true"
+    # 登录即访问：只校验宿主签发的有效令牌，不要求细粒度 REST 权限。
+    loginOnly: "$STUDIO_LOGIN_ONLY:true"
+  database:
+    # 应用业务数据 schema；开发默认保持原库，部署时使用应用名。
+    schema: "$DB_SCHEMA:iot-app"
+    # PostgreSQL JDBC 连接地址
+    jdbcUrl: "$DB_JDBC_URL"
+    # 数据库登录密码
+    password: "$DB_PASSWORD"
+    # 数据库登录用户名
+    username: "$DB_USERNAME"
+    # 允许已有环境补执行低版本纠错迁移
+    migrationOutOfOrder: true
+    # 模块拆分后可显式兼容历史中已应用但当前制品不再携带的迁移
+    migrationIgnoreMissing: "$DB_MIGRATION_IGNORE_MISSING:false"
+  jwt:
+    # JWT 签名密钥；生产环境必须由环境变量提供
+    secret: "$JWT_SECRET"
+  security:
+    # 是否校验访问令牌；生产环境默认开启
+    tokenValidation: "$TOKEN_VALIDATION:true"
+    # 是否校验 REST operation 权限；生产环境默认开启
+    restPermissionValidation: "$REST_PERMISSION_VALIDATION:true"

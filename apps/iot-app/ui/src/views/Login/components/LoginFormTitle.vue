@@ -1,0 +1,40 @@
+<template>
+  <div>
+    <div class="enter-x mb-3 mt--80px text-center text-2xl font-bold xl:text-center xl:text-3xl">
+      <img src="/logo_okm.png" width="52" alt="" />
+    </div>
+    <h2 class="enter-x mb-3 text-center text-2xl font-bold xl:text-center xl:text-3xl">
+      <span style="color: #fff;">
+        {{ appTitle }}
+      </span>
+    </h2>
+    <div class="text-center">
+      <span style="color: #fff;">
+        {{ getFormTitle }}
+      </span>
+    </div>
+  </div>
+
+</template>
+<script lang="ts" setup>
+import { LoginStateEnum, useLoginState } from './useLogin'
+
+defineOptions({ name: 'LoginFormTitle' })
+
+const { t } = useI18n()
+
+const { getLoginState } = useLoginState()
+const appTitle = import.meta.env.VITE_APP_TITLE
+
+const getFormTitle = computed(() => {
+  const titleObj = {
+    [LoginStateEnum.RESET_PASSWORD]: t('sys.login.forgetFormTitle'),
+    [LoginStateEnum.LOGIN]: t('sys.login.signInFormTitle'),
+    [LoginStateEnum.REGISTER]: t('sys.login.signUpFormTitle'),
+    [LoginStateEnum.MOBILE]: t('sys.login.mobileSignInFormTitle'),
+    [LoginStateEnum.QR_CODE]: t('sys.login.qrSignInFormTitle'),
+    [LoginStateEnum.SSO]: t('sys.login.ssoFormTitle')
+  }
+  return titleObj[unref(getLoginState)]
+})
+</script>

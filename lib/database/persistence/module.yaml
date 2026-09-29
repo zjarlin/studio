@@ -1,13 +1,13 @@
 product: jvm/lib
 
 apply:
-  - //build-config/jimmer.module-template.yaml
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/persistence.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/dictionary/translation:
+  - ../../dictionary/translation:
       scope: compile-only
-  - //studio/lib/core/platform-core: exported
+  - ../../core/platform-core: exported
   - $libs.hikari: exported
   - $libs.flyway.core: exported
   - $libs.snowflake.id.core
@@ -15,6 +15,7 @@ dependencies:
   - $libs.flyway.mysql: runtime-only
   - $libs.postgresql: runtime-only
   - $libs.mysql: runtime-only
+  - $libs.sqlite: runtime-only
 
 settings:
   kotlin:

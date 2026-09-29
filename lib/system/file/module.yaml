@@ -1,21 +1,20 @@
 product: jvm/lib
 
 apply:
-  - //build-config/jimmer.module-template.yaml
-  - //studio/build-config/code-studio.module-template.yaml
-  - //build-config/koin.module-template.yaml
-  - //build-config/ktor-routes.module-template.yaml
-
+  - ../../../build-config/persistence.module-template.yaml
+  - ../../../build-config/code-studio.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //studio/lib/system/audit-model: exported
-  - //studio/lib/cache/platform-cache
-  - //studio/lib/lowcode/lowcode-runtime: exported
-  - //studio/lib/object-storage/spi-object-storage
-  - //studio/lib/web/web-runtime
+  - ../audit-model: exported
+  - ../../cache/platform-cache
+  - ../../lowcode/lowcode-runtime: exported
+  - ../../object-storage/spi-object-storage
+  - ../../web/web-runtime
 
 test-dependencies:
-  - //studio/lib/openapi/impl-openapi-ktor
+  - ../../openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

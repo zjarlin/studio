@@ -3,6 +3,7 @@ package site.addzero.platform.crud
 import org.babyfish.jimmer.meta.ImmutableType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import site.addzero.platform.crud.metadata.assist.writeContextProperty
 
 class WriteContextPropertyTest {
     @Test

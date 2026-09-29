@@ -1,11 +1,12 @@
 product: jvm/lib
 
 apply:
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/platform-core: exported
-  - //studio/lib/plugin/plugin-core: exported
+  - ../../cache/platform-cache: exported
+  - ../../core/platform-core: exported
+  - ../../plugin/plugin-core: exported
   - $libs.jimmer.core
   - $libs.ktor.server.core: exported
   - $libs.ktor.server.content.negotiation: exported

@@ -34,11 +34,6 @@ data class ApiRoutePrefix private constructor(
     }
 }
 
-/** HTTP API 路由前缀配置 SPI。 */
-interface ApiRoutingConfigSpi {
-    val prefix: ApiRoutePrefix
-}
-
 /** 从宿主 Ktor 配置读取 HTTP API 路由前缀。 */
 @Single
 class ApplicationConfigApiRoutingConfigSpi(

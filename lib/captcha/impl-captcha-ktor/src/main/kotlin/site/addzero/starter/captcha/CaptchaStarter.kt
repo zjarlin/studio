@@ -72,8 +72,9 @@ class ApplicationConfigCaptchaConfigSpi(
     override val rotateImagePath: String?
         get() = config.valueOrNull("app.captcha.imagePaths.rotate")
 
+    // 显式空字符串表示关闭水印，只有缺省配置才使用中性默认文案。
     override val waterMark: String
-        get() = config.valueOrNull("app.captcha.waterMark") ?: DEFAULT_WATER_MARK
+        get() = config.propertyOrNull("app.captcha.waterMark")?.getString()?.trim() ?: DEFAULT_WATER_MARK
 
     override val aesEnabled: Boolean
         get() = config.boolean("app.captcha.aesEnabled", true)
@@ -125,7 +126,7 @@ class ApplicationConfigCaptchaConfigSpi(
     }
 }
 
-/** 安装行为验证码生成与校验路由。 */
+/** 始终公布验证码配置，仅在启用时安装生成与校验路由。 */
 @Named("captchaStarter")
 @Single
 class CaptchaStarter(
@@ -135,17 +136,24 @@ class CaptchaStarter(
     override val order: Int
         get() = 16
 
-    override val dependsOn = setOf(WebStarter::class, CacheStarter::class)
-
-    override val enabled: Boolean
-        get() = config.enabled
+    override val dependsOn
+        get() = if (config.enabled) {
+            setOf(WebStarter::class, CacheStarter::class)
+        } else {
+            setOf(WebStarter::class)
+        }
 
     override fun install(target: Application) {
-        val service = target.getKoin().get<BehaviorCaptchaService>()
+        // 提前校验类型，但不为配置查询初始化 Anji 图片和验证码缓存。
+        val clientConfiguration = CaptchaClientConfiguration(config.enabled, config.type.value)
         target.routing {
             installApiControllers(apiRoutingConfig.prefix) {
-                context(service) {
-                    installCaptchaController()
+                installCaptchaConfigurationController(clientConfiguration)
+                if (clientConfiguration.enabled) {
+                    val service = target.getKoin().get<BehaviorCaptchaService>()
+                    context(service) {
+                        installCaptchaController()
+                    }
                 }
             }
         }

@@ -17,6 +17,22 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import site.addzero.platform.crud.excel.adapter.IMPORT_DROPDOWN_OPTION_SHEET
+import site.addzero.platform.crud.excel.adapter.writeExcelWorkbook
+import site.addzero.platform.crud.excel.assist.CrudExcelCodec
+import site.addzero.platform.crud.excel.assist.CrudExcelDictionarySnapshot
+import site.addzero.platform.crud.excel.assist.readCrudExcelRows
+import site.addzero.platform.crud.excel.assist.resolveRows
+import site.addzero.platform.crud.excel.assist.toExportSheetColumns
+import site.addzero.platform.crud.excel.assist.toImportSheetColumns
+import site.addzero.platform.crud.excel.assist.writeWorkbook
+import site.addzero.platform.crud.excel.model.CrudExcelColumn
+import site.addzero.platform.crud.excel.model.CrudExcelDictionaryOption
+import site.addzero.platform.crud.excel.model.CrudExcelExportData
+import site.addzero.platform.crud.excel.model.CrudExcelSheetColumn
+import site.addzero.platform.crud.excel.model.CrudExcelSpec
+import site.addzero.platform.crud.excel.model.CrudExcelTemplate
+import site.addzero.platform.crud.excel.model.CrudExcelTemplateColumn
 import site.addzero.platform.web.platformObjectMapper
 import java.io.ByteArrayInputStream
 
@@ -271,6 +287,12 @@ class CrudExcelOperationsTest {
                     else -> error("不支持的必填标题富文本类型")
                 }
                 assertEquals(IndexedColors.RED.index, requiredStarColor)
+                val requiredTitleColor = when (val richText = header.richStringCellValue) {
+                    is HSSFRichTextString -> workbook.getFontAt(richText.getFontAtIndex(1).toInt()).color
+                    is XSSFRichTextString -> richText.getFontAtIndex(1).color
+                    else -> error("不支持的必填标题富文本类型")
+                }
+                assertEquals(IndexedColors.WHITE.index, requiredTitleColor)
                 assertEquals(IndexedColors.LIGHT_YELLOW.index, sheet.getRow(1).getCell(0).cellStyle.fillForegroundColor)
                 assertEquals(IndexedColors.WHITE.index, sheet.getRow(1).getCell(1).cellStyle.fillForegroundColor)
                 assertEquals(IndexedColors.LIGHT_GREEN.index, sheet.getRow(1).getCell(2).cellStyle.fillForegroundColor)

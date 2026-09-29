@@ -51,9 +51,16 @@ class DeploymentPipelineCompilerTest {
         assertEquals(1, settings.lineSequence().count { line -> line.contains("type = \"vcsTrigger\"") })
         assertEquals(1, settings.lineSequence().count { line -> line.contains("APPLICATION_PROFILE\", \"dev") })
         assertEquals(1, settings.lineSequence().count { line -> line.contains("APPLICATION_PROFILE\", \"prod") })
-        assertTrue(settings.contains("./kotlin build -m example-app"))
-        assertTrue(settings.contains("./kotlin test -m example-app --format=teamcity"))
-        assertTrue(settings.contains("./kotlin package -m example-app -f executable-jar"))
+        assertEquals(
+            2,
+            settings.lineSequence().count { line ->
+                line.contains("KOTLIN_CLI_BOOTSTRAP_CACHE_DIR\", \"%teamcity.agent.work.dir%/.teamcity-kotlin-bootstrap")
+            },
+        )
+        assertFalse(settings.contains("param(\"env.KOTLIN_CLI_JAVA_HOME\""))
+        assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app"))
+        assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m example-app --format=teamcity"))
+        assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m example-app -f executable-jar"))
         assertTrue(settings.contains("name = \"验证候选运行时与空库 Schema\""))
         assertTrue(settings.contains("APPLICATION_CANDIDATE_CHECK_COMMAND"))
         assertFalse(settings.contains("APPLICATION_SCHEMA_CHECK_COMMAND"))
@@ -79,7 +86,7 @@ class DeploymentPipelineCompilerTest {
         assertTrue(deployStepIndex < settings.indexOf("name = \"输出前端接入地址\""))
         assertEquals(
             2,
-            settings.lineSequence().count { line -> line.trim() == "executionTimeoutMin = 30" },
+            settings.lineSequence().count { line -> line.trim() == "executionTimeoutMin = 90" },
         )
         assertTrue(
             settings.contains(
@@ -92,7 +99,7 @@ class DeploymentPipelineCompilerTest {
         assertTrue(settings.contains("printf '前端接口基地址: %s\\n'"))
         assertTrue(
             settings.contains(
-                "printf 'Studio 接口文档入口: %s/lowcode-studio/?mode=api-docs\\n'",
+                "printf 'Studio 接口文档入口: %s/studio/?mode=api-docs\\n'",
             ),
         )
     }
@@ -156,6 +163,12 @@ class DeploymentPipelineCompilerTest {
         assertTrue(settings.indexOf("import jetbrains.buildServer.configs.kotlin.*") < settings.indexOf("object ApplicationBackendRepository : VcsRoot"))
         assertTrue(settings.contains("param(\"url\", \"https://git.example.test/frontend.git\")"))
         assertTrue(settings.contains("param(\"submoduleCheckout\", \"CHECKOUT\")"))
+        assertEquals(2, settings.lineSequence().count { line -> line.contains("param(\"authMethod\", \"PASSWORD\")") })
+        assertTrue(settings.contains("param(\"username\", \"%vcs.backend.username%\")"))
+        assertTrue(settings.contains("param(\"secure:password\", \"%vcs.backend.password%\")"))
+        assertTrue(settings.contains("param(\"username\", \"%vcs.frontend.username%\")"))
+        assertTrue(settings.contains("param(\"secure:password\", \"%vcs.frontend.password%\")"))
+        assertFalse(settings.contains("param(\"authMethod\", \"ANONYMOUS\")"))
         assertTrue(settings.contains("root(ApplicationBackendRepository)"))
         assertTrue(settings.contains("root(ApplicationFrontendRepository)"))
         assertTrue(settings.contains("id(\"Application_example_app_Frontend_Build\")"))
@@ -164,8 +177,30 @@ class DeploymentPipelineCompilerTest {
         assertTrue(settings.contains("name = \"构建前端\""))
         assertTrue(settings.contains("cd -- 'web'\\npnpm build"))
         assertTrue(settings.contains("artifactRules = \"web/build/**/* => frontend\""))
-        assertTrue(settings.contains("param(\"script.content\", \"cd -- 'server'\\n./kotlin build -m example-app\")"))
-        assertTrue(settings.contains("cd -- 'server'\\n./kotlin test -m example-app --format=teamcity"))
+        assertTrue(settings.contains("param(\"script.content\", \"cd -- 'server'\\n./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app\")"))
+        assertTrue(settings.contains("cd -- 'server'\\n./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m example-app --format=teamcity"))
+    }
+
+    @Test
+    fun `前端最小配置使用编译器约定`() {
+        val definition = deploymentDefinition().copy(
+            pipeline = LsiDeploymentPipeline(
+                frontend = LsiFrontendPipeline(
+                    repository = LsiRepositoryContext(url = "https://git.example.test/frontend.git"),
+                ),
+            ),
+        )
+
+        val settings = DeploymentPipelineCompiler.compile(definition)
+            .single { file -> file.filePath == "settings.kts" }
+            .content
+
+        assertTrue(settings.contains("param(\"branch\", \"refs/heads/main\")"))
+        assertTrue(settings.contains("param(\"script.content\", \"pnpm install --frozen-lockfile\")"))
+        assertTrue(settings.contains("param(\"script.content\", \"pnpm test\")"))
+        assertTrue(settings.contains("param(\"script.content\", \"pnpm build\")"))
+        assertTrue(settings.contains("artifactRules = \"dist/**/* => frontend\""))
+        assertTrue(settings.contains("name = \"测试前端\""))
     }
 
     @Test

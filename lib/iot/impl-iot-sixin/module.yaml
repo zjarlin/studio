@@ -1,13 +1,13 @@
 product: jvm/lib
 
 apply:
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/iot/spi-iot-driver: exported
+  - ../spi-iot-driver: exported
 
 test-dependencies:
-  - //studio/lib/web/web-runtime
+  - ../../web/web-runtime
   - $libs.kotlinx.coroutines.core
   - $libs.ktor.server.test.host
 
@@ -21,3 +21,5 @@ settings:
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
           moduleId: ":lib:iot:impl-iot-sixin"
+          logSeverity: info
+          versionCheckSeverity: info

@@ -1,9 +1,12 @@
 product: jvm/lib
 
 apply:
-  - //build-config/common-jvm.module-template.yaml
+  - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/platform-core: exported
-  - //studio/lib/plugin/plugin-core: exported
+  - ../platform-core: exported
+  - ../../plugin/plugin-core: exported
   - $libs.ktor.server.core: exported
+
+test-dependencies:
+  - $libs.ktor.server.netty

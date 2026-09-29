@@ -1,14 +1,14 @@
 product: jvm/lib
 
 apply:
-  - //build-config/common-jvm.module-template.yaml
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/database/impl-database-ktor
-  - //studio/lib/cache/platform-cache: exported
-  - //studio/lib/core/platform-core
+  - ../../core/impl-application-ktor: exported
+  - ../../database/impl-database-ktor
+  - ../platform-cache: exported
+  - ../../core/platform-core
   - $libs.koin.ktor
 
 settings:

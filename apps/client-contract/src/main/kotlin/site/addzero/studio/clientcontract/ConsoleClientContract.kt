@@ -34,9 +34,13 @@ import site.addzero.studio.contract.AgentProviderSettingsCommand
 import site.addzero.studio.contract.AgentProviderSettingsView
 import site.addzero.studio.contract.AgentStructuredOutputRequest
 import site.addzero.studio.contract.CommonResult
+import site.addzero.studio.contract.AdministratorAccountUpdateCommand
+import site.addzero.studio.contract.AdministratorAccountView
 import site.addzero.studio.contract.ExampleHelloResponse
 import site.addzero.studio.contract.LsiCatalogEntry
 import site.addzero.studio.contract.StudioClientConfig
+import site.addzero.studio.contract.StudioHostApplicationUpdateCommand
+import site.addzero.studio.contract.StudioHostApplicationView
 import site.addzero.studio.contract.report.PublishedReportListPage
 import site.addzero.studio.contract.report.PublishedReportView
 import site.addzero.studio.contract.report.ReportCreateCommand
@@ -95,6 +99,21 @@ private fun clientPaths(): Map<String, ReferenceOr<PathItem>> = linkedMapOf(
     "/console/api/config" to pathItem(
         get = operation("getConsoleConfig", "Console") {
             jsonResponse<CommonResult<StudioClientConfig>>()
+        },
+    ),
+    "/console/api/application-config" to pathItem(
+        put = operation("updateHostApplicationConfig", "Console") {
+            jsonBody<StudioHostApplicationUpdateCommand>()
+            jsonResponse<CommonResult<StudioHostApplicationView>>()
+        },
+    ),
+    "/console/api/administrator" to pathItem(
+        get = operation("getAdministratorAccount", "Console") {
+            jsonResponse<CommonResult<AdministratorAccountView?>>()
+        },
+        put = operation("updateAdministratorAccount", "Console") {
+            jsonBody<AdministratorAccountUpdateCommand>()
+            jsonResponse<CommonResult<AdministratorAccountView>>()
         },
     ),
     "/console/api/catalog" to pathItem(

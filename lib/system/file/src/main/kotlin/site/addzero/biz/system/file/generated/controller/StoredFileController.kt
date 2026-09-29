@@ -27,6 +27,7 @@ import site.addzero.biz.system.file.uploadFiles
 import site.addzero.biz.system.file.withFolderUpload
 import site.addzero.biz.system.file.withSingleFileUpload
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 import site.addzero.platform.web.allowAnonymous
 import tools.jackson.databind.ObjectMapper
 
@@ -41,7 +42,7 @@ class StoredFileController(
     private val applicationService: FileApplicationService,
     private val progressService: FileUploadProgressService,
     private val objectMapper: ObjectMapper,
-) : CrudController<StoredFile> {
+) : CrudController<StoredFile>, Controller {
     override val routeKey = "/infra/file"
 
     override fun Route.installEndpoints() {

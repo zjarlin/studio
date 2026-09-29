@@ -37,12 +37,12 @@ class LowcodeRuntimeContractMigrationGeneratorTest {
         )
 
         val first = LowcodeRuntimeContractMigrationGenerator.generate(
-            contributorId = "example.example-alarm",
+            targetModule = ":example:example-alarm",
             routes = listOf(route),
             contracts = listOf(contract),
         )
         val second = LowcodeRuntimeContractMigrationGenerator.generate(
-            contributorId = "example.example-alarm",
+            targetModule = ":example:example-alarm",
             routes = listOf(route),
             contracts = listOf(contract),
         )
@@ -58,8 +58,8 @@ class LowcodeRuntimeContractMigrationGeneratorTest {
         assertTrue(first.content.contains("\$lowcode\$ {"))
         assertTrue(first.content.contains("-- 运行时低代码契约快照格式: 1"))
         assertTrue(first.content.contains("IF to_regclass('lowcode_runtime_contract') IS NULL THEN"))
-        assertTrue(first.content.contains("contributor_id"))
-        assertFalse(first.content.contains("target_module"))
+        assertTrue(first.content.contains("target_module"))
+        assertFalse(first.content.contains("contributor_id"))
         assertFalse(first.content.contains("public.lowcode_runtime_contract"))
         assertTrue(first.content.contains("DO \$runtime_contract\$"))
         assertFalse(first.content.contains("\$lowcode\${"))

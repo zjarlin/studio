@@ -9,7 +9,9 @@ settings:
   kotlin:
     version: 2.4.10
     allWarningsAsErrors: true
-    serialization: enabled
+    serialization:
+      enabled: true
+      version: 1.11.0
   jvm:
     jdk:
       version: 17

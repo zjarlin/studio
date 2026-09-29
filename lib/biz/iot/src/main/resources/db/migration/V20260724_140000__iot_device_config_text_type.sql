@@ -1,0 +1,1 @@
+ALTER TABLE iot_device ALTER COLUMN "config" TYPE TEXT;

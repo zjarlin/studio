@@ -17,12 +17,15 @@ import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsCommand
 import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsService
 import site.addzero.biz.system.agent.definition.structured.ConfiguredStructuredOutputRequest
 import site.addzero.biz.system.agent.definition.structured.ConfiguredStructuredOutputService
+import site.addzero.biz.system.agent.formfill.PageFormFillRequest
+import site.addzero.biz.system.agent.formfill.PageFormFillService
 
 /** 供应商设置和会话管理，执行统一走 Responses。 */
 internal fun Route.installAgentManagementEndpoints(
     service: AgentConversationService,
     definitionSettingsService: AgentDefinitionSettingsService? = null,
     structuredOutputService: ConfiguredStructuredOutputService? = null,
+    pageFormFillService: PageFormFillService? = null,
 ) {
     get("/settings") {
         val response = service.settings()
@@ -84,6 +87,13 @@ internal fun Route.installAgentManagementEndpoints(
         post("/structured-output") {
             val request = call.receive<ConfiguredStructuredOutputRequest>()
             val response = structuredOutputService.generate(request)
+            call.respond(response)
+        }
+    }
+    if (pageFormFillService != null) {
+        post("/form-fill") {
+            val request = call.receive<PageFormFillRequest>()
+            val response = pageFormFillService.fill(request)
             call.respond(response)
         }
     }

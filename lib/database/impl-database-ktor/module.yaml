@@ -1,13 +1,13 @@
 product: jvm/lib
 
 apply:
-  - //build-config/jimmer.module-template.yaml
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/persistence.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/core/impl-application-ktor: exported
-  - //studio/lib/database/persistence: exported
-  - //studio/lib/web/web-runtime
+  - ../../core/impl-application-ktor: exported
+  - ../persistence: exported
+  - ../../web/web-runtime
   - $libs.koin.ktor
 
 settings:

@@ -1,0 +1,10 @@
+async function verify() {
+  const response = await fetch("/admin-api/probe", { method: "POST", body: "desktop-sqlite-ok" });
+  if (!response.ok) throw new Error("SQLite write failed");
+  const value = await (await fetch("/admin-api/probe")).text();
+  if (value !== "desktop-sqlite-ok") throw new Error("SQLite readback failed");
+  const heading = document.createElement("h1");
+  heading.textContent = "Desktop SQLite smoke passed";
+  document.body.append(heading);
+}
+verify().catch(console.error);

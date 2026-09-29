@@ -31,6 +31,8 @@ import site.addzero.biz.system.agent.conversation.AgentProviderSettingsView
 import site.addzero.biz.system.agent.conversation.AgentMessage
 import site.addzero.biz.system.agent.conversation.AgentMessagePart
 import site.addzero.biz.system.agent.definition.structured.ConfiguredStructuredOutputService
+import site.addzero.biz.system.agent.formfill.PageFormFillResponse
+import site.addzero.biz.system.agent.formfill.PageFormFillService
 import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsCommand
 import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsService
 import site.addzero.biz.system.agent.definition.AgentDefinitionSettingsView
@@ -131,6 +133,50 @@ class AgentControllerTest {
         assertEquals(0, json["code"].asInt())
         assertEquals("ENABLED", json["data"]["name"].asString())
         assertEquals("INT", json["data"]["type"].asString())
+    }
+
+    @Test
+    fun `fills page forms through the management path`() = testApplication {
+        application {
+            configurePlatformWeb()
+            routing {
+                installAgentController(
+                    service = RecordingAgentConversationService(),
+                    pageFormFillService = PageFormFillService { request ->
+                        PageFormFillResponse(
+                            values = mapOf("deviceName" to "三号釜"),
+                            filledFields = listOf("deviceName"),
+                            warnings = emptyList(),
+                            provider = "openai",
+                            model = "gpt-test",
+                        ).also { assertEquals("IOT_DEVICE_FORM", request.formKey) }
+                    },
+                    authenticationRequired = false,
+                )
+            }
+        }
+
+        val response = client.post("/agent/form-fill") {
+            jsonBody(
+                """
+                {
+                  "formKey": "IOT_DEVICE_FORM",
+                  "formName": "IoT 设备表单",
+                  "userInput": "设备叫三号釜",
+                  "fields": [
+                    {"field": "deviceName", "label": "设备名称", "type": "string"}
+                  ]
+                }
+                """.trimIndent(),
+            )
+        }
+        val json = jacksonObjectMapper().readTree(response.body<String>())
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(0, json["code"].asInt())
+        assertEquals("三号釜", json["data"]["values"]["deviceName"].asString())
+        assertEquals("deviceName", json["data"]["filledFields"][0].asString())
+        assertEquals("gpt-test", json["data"]["model"].asString())
     }
 
     @Test
@@ -315,8 +361,8 @@ class AgentControllerTest {
         assertEquals(HttpStatusCode.OK, models.status)
         assertEquals(HttpStatusCode.OK, conversations.status)
         assertEquals(HttpStatusCode.OK, messages.status)
-        assertEquals(HttpStatusCode.OK, chat.status)
-        assertEquals(HttpStatusCode.OK, cancel.status)
+        assertEquals(HttpStatusCode.NotFound, chat.status)
+        assertEquals(HttpStatusCode.NotFound, cancel.status)
         assertEquals(HttpStatusCode.NotFound.value, chatJson["code"].asInt())
         assertEquals(HttpStatusCode.NotFound.value, cancelJson["code"].asInt())
     }

@@ -1,0 +1,10 @@
+product: jvm/lib
+
+apply:
+  - ../../../build-config/common-jvm.module-template.yaml
+
+dependencies:
+  - ../device-api: exported
+  - $libs.kotlinx.coroutines.core
+  - $libs.jackson.databind
+  - org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5

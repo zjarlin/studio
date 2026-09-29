@@ -7,6 +7,37 @@ import org.junit.jupiter.api.Test
 
 class ApplicationCompilerTest {
     @Test
+    fun `本地对象存储由能力目录生成依赖与目录配置`() {
+        val dependency = "//studio/lib/object-storage/impl-object-storage-local"
+        val infrastructure = listOf(LsiInfrastructureSelection("object-storage", "local", dependency))
+        val catalog = DefaultApplicationCatalog.value
+        val descriptors = catalog.resolveBuiltInConfiguration(infrastructure)
+        val definition = LsiApplicationDefinition(
+            applicationId = "desktop-example",
+            displayName = "桌面示例",
+            infrastructure = infrastructure,
+            configuration = descriptors.map { descriptor ->
+                LsiApplicationConfigEntry(
+                    path = descriptor.path,
+                    profile = descriptor.profile,
+                    source = descriptor.source,
+                    value = descriptor.value,
+                    defaultValue = descriptor.defaultValue,
+                    sensitive = descriptor.sensitive,
+                )
+            },
+        )
+        val compilation = ApplicationCompiler.compile(definition)
+        val module = compilation.files.single { it.filePath.endsWith("module.yaml") }.content
+        val configuration = compilation.files.single { it.filePath.endsWith("config/common.yaml") }.content
+        assertTrue(module.contains(dependency))
+        assertTrue(configuration.contains("type: \"local\""))
+        assertTrue(configuration.contains("directory: \"\$OBJECT_STORAGE_DIRECTORY\""))
+        assertEquals(emptyList<String>(), catalog.validateBuiltInConfiguration(definition))
+        assertEquals(emptyList<String>(), catalog.validateInfrastructure(definition))
+    }
+
+    @Test
     fun `应用选择当前 Library 并在内存解析编译定义`() {
         val library = library(
             id = 7,
@@ -390,14 +421,18 @@ class ApplicationCompilerTest {
             .map { line -> line.substringAfterLast('/').substringBefore(':') }
             .toSet()
         val testCommand = teamcitySettings.lineSequence()
-            .first { line -> line.contains("./kotlin test ") }
+            .first { line -> line.contains(" test ") && line.contains("./kotlin ") }
         val testedModules = Regex("-m ([A-Za-z0-9_-]+)")
             .findAll(testCommand)
             .map { match -> match.groupValues[1] }
             .toSet()
         assertEquals(applicationDependencyModules + "demo-iot", testedModules)
         assertTrue("impl-application-ktor" in testedModules)
-        assertTrue(teamcitySettings.contains("./kotlin package -m demo-iot -f executable-jar"))
+        assertTrue(
+            teamcitySettings.contains(
+                "./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m demo-iot -f executable-jar",
+            ),
+        )
         assertTrue(teamcitySettings.contains("revision=\"${ktsDollar}(git rev-parse HEAD)\""))
         assertTrue(
             teamcitySettings.contains(
@@ -423,7 +458,7 @@ class ApplicationCompilerTest {
         assertTrue(teamcitySettings.contains("验证候选运行时与空库 Schema"))
         assertEquals(
             2,
-            teamcitySettings.lineSequence().count { line -> line.trim() == "executionTimeoutMin = 30" },
+            teamcitySettings.lineSequence().count { line -> line.trim() == "executionTimeoutMin = 90" },
         )
         assertTrue(teamcitySettings.contains("APPLICATION_CANDIDATE_CHECK_COMMAND"))
         assertFalse(teamcitySettings.contains("APPLICATION_SCHEMA_CHECK_COMMAND"))
@@ -474,7 +509,7 @@ class ApplicationCompilerTest {
         assertTrue(teamcitySettings.contains("printf '前端接口基地址: %s\\n'"))
         assertTrue(
             teamcitySettings.contains(
-                "printf 'Studio 接口文档入口: %s/lowcode-studio/?mode=api-docs\\n'",
+                "printf 'Studio 接口文档入口: %s/studio/?mode=api-docs\\n'",
             ),
         )
         assertFalse(teamcitySettings.contains("printf 'OpenAPI 地址:"))
@@ -827,6 +862,7 @@ class ApplicationCompilerTest {
         val port = descriptors.single { descriptor -> descriptor.path == "ktor.deployment.port" }
         val apiPrefix = descriptors.single { descriptor -> descriptor.path == "app.web.apiPrefix" }
         val adminPassword = descriptors.single { descriptor -> descriptor.path == "app.admin.passwordHash" }
+        val adminUsername = descriptors.single { descriptor -> descriptor.path == "app.admin.username" }
         val minioBucket = descriptors.single { descriptor -> descriptor.path == "app.objectStorage.minio.bucket" }
         val minioCreateBucket = descriptors.single { descriptor -> descriptor.path == "app.objectStorage.minio.createBucket" }
         val captchaEnabled = descriptors.single { descriptor -> descriptor.path == "app.captcha.enabled" }
@@ -875,6 +911,8 @@ class ApplicationCompilerTest {
         assertEquals("/", apiPrefix.defaultValue)
         assertEquals(listOf("/", "/api", "/admin-api"), apiPrefix.defaultValueSuggestions)
         assertEquals(ApplicationSecretTransform.BCRYPT, adminPassword.secretInput?.transform)
+        assertEquals("ADMIN_USERNAME", adminUsername.value)
+        assertEquals("admin", adminUsername.defaultValue)
         assertEquals("{applicationIdKebab}", minioBucket.defaultValueTemplate)
         assertEquals("true", minioCreateBucket.defaultValue)
         assertEquals("false", captchaEnabled.defaultValue)

@@ -1,0 +1,60 @@
+product: jvm/app
+
+apply:
+  - ../../build-config/http-server.module-template.yaml
+  - ../../build-config/persistence.module-template.yaml
+  - ../../build-config/code-studio.module-template.yaml
+
+dependencies:
+  - ../../lib/biz/biz-project
+  - ../../lib/biz/iot
+  - ../../lib/system/agent
+  - ../../lib/system/area
+  - ../../lib/system/file
+  - ../../lib/system/foundation
+  - ../../lib/system/logger
+  - ../../lib/system/mail
+  - ../../lib/system/message
+  - ../../lib/system/oauth2
+  - ../../lib/system/sms
+  - ../../lib/system/tenant
+  - ../../lib/system/user
+  - ../../lib/core/platform-core
+  - ../../lib/dictionary/translation
+  - ../../lib/iot/impl-iot-modbus
+  - ../../lib/iot/impl-iot-s7
+  - ../../lib/iot/impl-iot-sixin
+  - ../../lib/iot/impl-iot-xunrao
+  - ../../lib/iot/protocol-reader
+  - ../../lib/iot/device-simulator
+  - ../../lib/iot/device-runtime
+  - ../../lib/iot/impl-iot-ktor
+  - ../../lib/object-storage/impl-object-storage-postgresql
+  - ../../lib/banner/impl-banner-ktor
+  - ../../lib/business-controller/impl-business-controller-ktor
+  - ../../lib/cache/impl-cache-ktor
+  - ../../lib/captcha/impl-captcha-ktor
+  - ../../lib/core/impl-application-ktor
+  - ../../lib/logging/impl-logging-ktor
+  - ../../lib/database/impl-database-ktor
+  - ../../lib/openapi/impl-openapi-ktor
+  - ../../lib/scheduling/impl-scheduling-ktor
+  - ../../lib/security/impl-security-ktor
+  - ../../lib/studio/impl-studio-ktor
+  - ../../lib/web/impl-web-ktor
+  - ../../lib/full-stack-report
+  - ../../lib/full-stack-scada
+
+settings:
+  jvm:
+    mainClass: site.addzero.application.iot_app.ApplicationKt
+  kotlin:
+    allWarningsAsErrors: false
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":apps:iot-app"

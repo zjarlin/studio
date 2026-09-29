@@ -116,8 +116,10 @@ internal val ApiRequestSecurity = createRouteScopedPlugin(
         if (!routingCall.route.requiresApiAuthentication()) {
             return@on
         }
-        val login = developmentPrincipal ?: call.authenticate(tokenService)
-        call.authentication.principal(AuthenticatedPrincipal(login))
+        val principal = developmentPrincipal
+            ?.let(::AuthenticatedPrincipal)
+            ?: call.authenticate(tokenService)
+        call.authentication.principal(principal)
         if (restPermissionValidationEnabled) {
             val permissionPath = if (routingCall.route.isDynamicApiRoute()) {
                 call.request.path()
@@ -170,15 +172,16 @@ private fun Route.isDynamicApiRoute(): Boolean =
         .map(Route::selector)
         .any { selector -> selector === DynamicApiRouteSelector }
 
-private fun ApplicationCall.authenticate(tokenService: JwtTokenService): LoginPrincipal {
+private fun ApplicationCall.authenticate(tokenService: JwtTokenService): AuthenticatedPrincipal {
     val header = request.header(HttpHeaders.Authorization)
         ?.let(::parseAuthorizationHeader) as? HttpAuthHeader.Single
     val token = header
         ?.takeIf { value -> value.authScheme.equals(BEARER_SCHEME, ignoreCase = true) }
         ?.blob
         ?: throw AuthenticationException(INVALID_TOKEN_MESSAGE)
-    return runCatching { tokenService.verifyAccessToken(token) }
+    val login = runCatching { tokenService.verifyAccessToken(token) }
         .getOrElse { throw AuthenticationException(INVALID_TOKEN_MESSAGE) }
+    return AuthenticatedPrincipal(login, token)
 }
 
 private fun ApplicationCall.requireRestPermission(routePath: String, pathPrefix: String) {

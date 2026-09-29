@@ -1,6 +1,7 @@
 package site.addzero.platform.lowcode.generator
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.Test
@@ -25,6 +26,31 @@ class LowcodeMetadataSnapshotTest {
         assertEquals(encoded, LowcodeMetadataSnapshots.encode(LowcodeMetadataSnapshots.decode(encoded)))
         assertEquals(snapshot, LowcodeMetadataSnapshots.decode(encoded))
         assertEquals('\n', encoded.last())
+    }
+
+    @Test
+    fun `snapshot omits empty frontend form required fields`() {
+        val route = LsiLowcodeRoute(
+            packageName = "example.record",
+            qualifiedName = "example.record.Record",
+            className = "Record",
+            description = null,
+            path = "/records",
+            enabledOperations = setOf("PAGE"),
+            properties = emptyList(),
+        )
+        val snapshot = LowcodeMetadataSnapshot(
+            contributorId = "example.library",
+            contributorIds = listOf("example.library"),
+            metadata = LowcodeMetadata(
+                models = emptyList(),
+                dtoDefinitions = emptyList(),
+                routeBindings = listOf(LowcodeRouteBinding("record", "example.library", route)),
+                contracts = emptyList(),
+            ),
+        )
+
+        assertFalse(LowcodeMetadataSnapshots.encode(snapshot).contains("formRequiredFields"))
     }
 
     @Test

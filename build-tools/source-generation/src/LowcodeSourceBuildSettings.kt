@@ -44,4 +44,7 @@ interface LowcodeSourceBuildSettings {
      * 本地开发运行缺少显式环境变量时使用的 Studio 数据源配置。
      */
     val developmentDatabaseConfig: Path
+
+    /** 独立、已 checkpoint 的 SQLite 文件快照；只用于显式增量迁移命令。 */
+    val sqliteSchemaSnapshot: Path?
 }

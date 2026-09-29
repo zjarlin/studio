@@ -161,6 +161,56 @@ class EnvironmentSecurityStarterTest {
     }
 
     @Test
+    fun `logout revokes access and refresh tokens from the same login`() = testApplication {
+        val applicationConfig = MapApplicationConfig(
+            "app.jwt.secret" to "test-secret-must-have-at-least-32-characters",
+            "app.admin.passwordHash" to BCrypt.withDefaults().hashToString(12, "secret".toCharArray()),
+            "app.security.restPermissionValidation" to "false",
+        )
+        val config = ApplicationConfigSecurityConfigSpi(applicationConfig)
+        val tokenService = JwtTokenService(config.jwtSettings)
+        val apiRoutingConfig = ApplicationConfigApiRoutingConfigSpi(MapApplicationConfig())
+        application {
+            install(Koin) {
+                modules(
+                    module {
+                        single<SecurityConfigSpi> { config }
+                        single<UserAuthenticator> { EnvironmentUserAuthenticator(config) }
+                        single { tokenService }
+                    },
+                )
+            }
+            configurePlatformWeb()
+            SecurityStarter(
+                config,
+                AuthenticationRequestVerification(emptyList()),
+                tokenService,
+                apiRoutingConfig,
+            ).install(this)
+        }
+
+        val login = client.post("/system/auth/login") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"admin","password":"secret"}""")
+        }
+        val loginData = jacksonObjectMapper().readTree(login.body<String>())["data"]
+        val accessToken = loginData["accessToken"].asString()
+        val refreshToken = loginData["refreshToken"].asString()
+
+        val logout = client.post("/system/auth/logout") {
+            bearerAuth(accessToken)
+        }
+        val accessAfterLogout = client.get("/system/auth/get-permission-info") {
+            bearerAuth(accessToken)
+        }
+        val refreshAfterLogout = client.post("/system/auth/refresh-token?refreshToken=$refreshToken")
+
+        assertEquals(0, jacksonObjectMapper().readTree(logout.body<String>())["code"].asInt())
+        assertEquals(401, jacksonObjectMapper().readTree(accessAfterLogout.body<String>())["code"].asInt())
+        assertEquals(401, jacksonObjectMapper().readTree(refreshAfterLogout.body<String>())["code"].asInt())
+    }
+
+    @Test
     fun `外部 JWT 身份模式不暴露本地登录入口`() = testApplication {
         val applicationConfig = MapApplicationConfig(
             "app.identity.mode" to "EXTERNAL_JWT",

@@ -1,5 +1,2 @@
 packages:
-  - console
-  - lib/report/impl-report/ui
   - packages/*
-  - ui

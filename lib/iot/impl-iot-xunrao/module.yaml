@@ -1,10 +1,10 @@
 product: jvm/lib
 
 apply:
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/iot/spi-iot-driver: exported
+  - ../spi-iot-driver: exported
 
 test-dependencies:
   - $libs.jackson.module.kotlin
@@ -20,3 +20,5 @@ settings:
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
           moduleId: ":lib:iot:impl-iot-xunrao"
+          logSeverity: info
+          versionCheckSeverity: info

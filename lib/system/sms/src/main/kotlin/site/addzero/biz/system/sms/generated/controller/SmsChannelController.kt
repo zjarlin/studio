@@ -11,6 +11,7 @@ import site.addzero.biz.system.sms.SmsService
 import site.addzero.biz.system.sms.generated.entity.SmsChannel
 import site.addzero.biz.system.sms.generated.service.SmsChannelService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * 短信渠道 CRUD Controller。
@@ -21,7 +22,7 @@ import site.addzero.platform.lowcode.CrudController
 class SmsChannelController(
     override val service: SmsChannelService,
     private val smsService: SmsService,
-) : CrudController<SmsChannel> {
+) : CrudController<SmsChannel>, Controller {
     override val routeKey = "/system/sms-channel"
 
     override fun Route.installEndpoints() {

@@ -1,4 +1,15 @@
 tasks:
+  generateCodeStudioSqliteMigration:
+    action: !site.addzero.toolchain.lowcode.generateSqliteMigration
+      contributorManifest: "${module.rootDir}/src/main/resources/META-INF/code-studio/contributor.json"
+      metadataSnapshot: "${module.rootDir}/src/main/lowcode-metadata/metadata.json"
+      databaseSnapshot: ${pluginSettings.sqliteSchemaSnapshot}
+      generatedMigrationDirectory: "${taskOutputDir}/candidate"
+  generateCodeStudioSqliteBaseline:
+    action: !site.addzero.toolchain.lowcode.generateSqliteBaseline
+      contributorManifest: "${module.rootDir}/src/main/resources/META-INF/code-studio/contributor.json"
+      metadataSnapshot: "${module.rootDir}/src/main/lowcode-metadata/metadata.json"
+      generatedMigrationDirectory: "${taskOutputDir}/candidate"
   compileCodeStudioSources:
     action: !site.addzero.toolchain.lowcode.compileLowcodeSources
       contributorManifest: "${module.rootDir}/src/main/resources/META-INF/code-studio/contributor.json"
@@ -20,6 +31,7 @@ tasks:
   packageCodeStudioContributor:
     action: !site.addzero.toolchain.lowcode.packageContributorMetadata
       contributorMetadataMigrationDirectory: "${module.rootDir}/src/main/lowcode-metadata/db/studio/migration"
+      contributorIndex: ${pluginSettings.contributorIndex}
       generationTargetProfile: ${pluginSettings.generationTargetProfile}
       sourceTemplateDirectory: ${pluginSettings.sourceTemplateDirectory}
       metadataSnapshot: "${module.rootDir}/src/main/lowcode-metadata/metadata.json"
@@ -63,6 +75,8 @@ tasks:
       publishedContributorDirectory: "${taskOutputDir}/published-contributors"
 
 commands:
+  - generateCodeStudioSqliteMigration
+  - generateCodeStudioSqliteBaseline
   - generateCodeStudioMigration
   - packageCodeStudioContributor
   - refreshCodeStudioMetadata

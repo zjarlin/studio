@@ -7,6 +7,7 @@ import site.addzero.biz.system.post.generated.entity.Post
 import site.addzero.biz.system.post.generated.service.PostService
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.ExcelController
+import site.addzero.platform.web.Controller
 
 /**
  * 系统岗位 CRUD Controller。
@@ -16,6 +17,6 @@ import site.addzero.platform.lowcode.ExcelController
 @Single
 class PostController(
     override val service: PostService,
-) : CrudController<Post>, ExcelController<Post> {
+) : CrudController<Post>, ExcelController<Post>, Controller {
     override val routeKey = "/system/post"
 }

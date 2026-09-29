@@ -1,0 +1,29 @@
+product: jvm/lib
+
+apply:
+  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
+
+dependencies:
+  - ../device-runtime
+  - ../device-simulator
+  - ../../core/impl-application-ktor: exported
+  - ../../database/impl-database-ktor
+  - $libs.kotlinx.coroutines.core
+  - $libs.koin.ktor
+
+test-dependencies:
+  - $libs.ktor.server.test.host
+
+settings:
+  kotlin:
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":lib:iot:impl-iot-ktor"
+          logSeverity: info
+          versionCheckSeverity: info

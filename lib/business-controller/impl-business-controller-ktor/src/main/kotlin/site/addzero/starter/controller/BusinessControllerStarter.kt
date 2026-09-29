@@ -11,11 +11,9 @@ import org.koin.core.annotation.Single
 import org.koin.core.Koin
 import org.koin.ktor.ext.getKoin
 import site.addzero.platform.plugin.resolveEnabledPluginOrder
-import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.lowcode.installLowcodeControllers
 import site.addzero.platform.web.Controller
 import site.addzero.platform.web.DevelopmentController
-import site.addzero.platform.web.mergeControllers
 import site.addzero.starter.AppStarter
 import site.addzero.starter.security.SecurityStarter
 import site.addzero.starter.database.DatabaseConfigSpi
@@ -98,16 +96,4 @@ class BusinessControllerStarter(
     }
 }
 
-internal fun Koin.resolveControllers(): List<Controller> {
-    val controllers = getAll<Controller>()
-    val crudControllers = getAll<CrudController<*>>()
-    val developmentControllers = getAll<DevelopmentController>()
-    return mergeResolvedControllers(controllers, crudControllers, developmentControllers)
-}
-
-internal fun mergeResolvedControllers(
-    controllers: List<Controller>,
-    crudControllers: List<CrudController<*>>,
-    developmentControllers: List<DevelopmentController>,
-): List<Controller> =
-    mergeControllers(controllers + crudControllers, developmentControllers)
+internal fun Koin.resolveControllers(): List<Controller> = getAll()

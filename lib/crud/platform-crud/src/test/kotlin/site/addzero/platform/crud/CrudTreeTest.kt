@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import site.addzero.platform.crud.tree.assist.buildCrudTree
+import site.addzero.platform.crud.tree.model.CrudTreeSpec
 
 class CrudTreeTest {
     @Test

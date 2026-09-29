@@ -1,0 +1,38 @@
+# SCADA 功能包维护指南
+
+## 适用场景与职责边界
+
+- 提供 SCADA 画面、SVG 元素级绑定、流程编排和实时运行能力。
+- 页面是可被 Vue 3 管理后台宿主加载的页面包，不提供登录、路由、侧栏或令牌存储。
+- 设备协议不使用本包重新实现；通过 `ScadaDeviceGateway` 接宿主现有 IoT 运行时。
+
+## 真实依赖入口
+
+- 页面注册入口是 `ui/pages.ts`。
+- HTTP 客户端是 `ui/src/api/scadaApi.ts`。
+- SVG 设计器是 `ui/src/components/SvgCanvasDesigner.vue`，运行态是 `ui/src/components/SvgCanvasRuntime.vue`。
+- 后端入口是 `src/main/kotlin/site/addzero/studio/scada/ScadaFeature.kt`。
+
+## 公共页面
+
+```text
+scada/project/index
+scada/screen/index
+scada/flow/index
+scada/runtime/index
+```
+
+## 不可破坏的约束
+
+- SVG 元素身份只认 `data-scada-id`，不得改成 CSS 选择器、元素下标或 DOM 路径。
+- 流程 JSON 不允许执行任意脚本；表达式解析必须留在白名单边界内。
+- 设备不可读、不可写或未配置时不能返回零值或静默成功。
+- 画面、流程和项目的更新必须携带 `expectedRevision` 做乐观锁。
+
+## 验证
+
+```bash
+./kotlin build -m full-stack-scada
+cd apps/iot-app/ui
+corepack pnpm typecheck
+```

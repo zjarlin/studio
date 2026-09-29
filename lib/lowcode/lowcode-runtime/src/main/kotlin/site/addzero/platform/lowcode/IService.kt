@@ -1,6 +1,6 @@
 package site.addzero.platform.lowcode
 
-import site.addzero.platform.crud.CrudOperations
+import site.addzero.platform.crud.entity.service.CrudOperations
 import kotlin.reflect.KClass
 
 /** 向 OpenAPI、Studio 和动态路由暴露低代码契约。 */

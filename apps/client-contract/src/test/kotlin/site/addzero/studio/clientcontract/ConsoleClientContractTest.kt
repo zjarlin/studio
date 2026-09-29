@@ -16,6 +16,7 @@ class ConsoleClientContractTest {
         val document = Json.parseToJsonElement(source).jsonObject
         val paths = assertNotNull(document["paths"]).jsonObject
         val expectedOperations = mapOf(
+            "/console/api/application-config" to "put",
             "/studio/api/lowcode/library/detail" to "get",
             "/studio/api/lowcode/agent/display-text/context" to "get",
             "/studio/api/lowcode/agent/display-text/apply" to "post",
@@ -31,6 +32,7 @@ class ConsoleClientContractTest {
             "/studio/api/lowcode/dto/download" to "get",
             "/studio/api/lowcode/convention-file/list" to "post",
             "/studio/api/lowcode/constant/save" to "post",
+            "/studio/api/lowcode/application/generate-frontend" to "post",
         )
 
         expectedOperations.forEach { (path, method) ->

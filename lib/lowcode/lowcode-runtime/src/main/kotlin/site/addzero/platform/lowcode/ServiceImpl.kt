@@ -2,13 +2,13 @@ package site.addzero.platform.lowcode
 
 import org.koin.mp.KoinPlatform
 import site.addzero.platform.core.PageResult
-import site.addzero.platform.crud.CrudExcelFile
-import site.addzero.platform.crud.CrudExcelOperations
-import site.addzero.platform.crud.CrudExcelSpec
-import site.addzero.platform.crud.CrudTreeBreadcrumb
-import site.addzero.platform.crud.CrudTreeChangeParentCommand
-import site.addzero.platform.crud.CrudTreeMoveCommand
-import site.addzero.platform.crud.JimmerCrudExcelOperations
+import site.addzero.platform.crud.excel.model.CrudExcelFile
+import site.addzero.platform.crud.excel.service.CrudExcelOperations
+import site.addzero.platform.crud.excel.model.CrudExcelSpec
+import site.addzero.platform.crud.tree.model.CrudTreeBreadcrumb
+import site.addzero.platform.crud.tree.model.CrudTreeChangeParentCommand
+import site.addzero.platform.crud.tree.model.CrudTreeMoveCommand
+import site.addzero.platform.crud.excel.service.impl.PersistentCrudExcelOperations
 import site.addzero.platform.inject.requireGenericTypeArguments
 import kotlin.reflect.KClass
 
@@ -31,7 +31,7 @@ abstract class ServiceImpl<E : Any> : IService<E> {
             sqlClient = runtime.sqlClient,
             transaction = runtime.transaction,
             callContextProvider = runtime.callContextProvider,
-            mutationHook = runtime.mutationHook(entityClass, contract.modelCode),
+            mutationSpi = runtime.mutationHook(entityClass, contract.modelCode),
         )
     }
 
@@ -39,14 +39,14 @@ abstract class ServiceImpl<E : Any> : IService<E> {
         val excel = requireNotNull(contract.excel) {
             "${contract.modelName}未配置 Excel 导入导出元数据"
         }
-        return JimmerCrudExcelOperations(
+        return PersistentCrudExcelOperations(
             entityClass = entityClass,
             objectMapper = runtime.objectMapper,
             operations = operations,
             spec = excel.toCrudExcelSpec(),
-            importProvider = runtime.excelImportProvider(entityClass),
-            exportProvider = runtime.excelExportProvider(entityClass),
-            dictionaryProvider = runtime.excelDictionaryProvider,
+            importSpi = runtime.excelImportProvider(entityClass),
+            exportSpi = runtime.excelExportProvider(entityClass),
+            dictionarySpi = runtime.excelDictionaryProvider,
         )
     }
 

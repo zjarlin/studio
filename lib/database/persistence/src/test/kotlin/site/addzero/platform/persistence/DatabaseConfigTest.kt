@@ -6,6 +6,11 @@ import org.junit.jupiter.api.Test
 
 class DatabaseConfigTest {
     @Test
+    fun `默认 schema 与已有数据库兼容`() {
+        assertEquals("public", databaseConfig(maximumPoolSize = 1).schema)
+    }
+
+    @Test
     fun `默认空闲连接数为二且不超过最大池大小`() {
         assertEquals(2, databaseConfig(maximumPoolSize = 20).minimumIdle)
         assertEquals(1, databaseConfig(maximumPoolSize = 1).minimumIdle)

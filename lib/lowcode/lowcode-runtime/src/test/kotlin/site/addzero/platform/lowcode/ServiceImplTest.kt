@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import site.addzero.platform.crud.IService as CrudService
+import site.addzero.platform.crud.entity.service.CrudService as CrudService
 
 class ServiceImplTest {
     @Test

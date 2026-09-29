@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "id": "offcial",
+  "migrationLocation": "classpath:db/studio/metadata/offcial",
+  "requires": [
+    "system-audit-model",
+    "system-file",
+    "system-user"
+  ]
+}

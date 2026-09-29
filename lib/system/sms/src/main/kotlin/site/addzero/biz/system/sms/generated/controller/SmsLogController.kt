@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.system.sms.generated.entity.SmsLog
 import site.addzero.biz.system.sms.generated.service.SmsLogService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * 短信发送日志 CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class SmsLogController(
     override val service: SmsLogService,
-) : CrudController<SmsLog> {
+) : CrudController<SmsLog>, Controller {
     override val routeKey = "/system/sms-log"
 }

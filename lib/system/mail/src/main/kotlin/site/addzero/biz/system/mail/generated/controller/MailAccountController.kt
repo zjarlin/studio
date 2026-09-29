@@ -6,6 +6,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.system.mail.generated.entity.MailAccount
 import site.addzero.biz.system.mail.generated.service.MailAccountService
 import site.addzero.platform.lowcode.CrudController
+import site.addzero.platform.web.Controller
 
 /**
  * MailAccount CRUD Controller。
@@ -15,6 +16,6 @@ import site.addzero.platform.lowcode.CrudController
 @Single
 class MailAccountController(
     override val service: MailAccountService,
-) : CrudController<MailAccount> {
+) : CrudController<MailAccount>, Controller {
     override val routeKey = "/system/mail-account"
 }

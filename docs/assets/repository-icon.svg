@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title description">
+  <title id="title">Project icon</title>
+  <desc id="description">A polished blue rounded-square icon with a white modular platform mark.</desc>
+  <defs>
+    <linearGradient id="background" x1="76" y1="38" x2="436" y2="474" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#168BFF"/>
+      <stop offset="0.52" stop-color="#075FE8"/>
+      <stop offset="1" stop-color="#073A9E"/>
+    </linearGradient>
+    <radialGradient id="highlight" cx="0" cy="0" r="1" gradientTransform="translate(146 104) rotate(47) scale(330)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#78D7FF" stop-opacity="0.72"/>
+      <stop offset="0.56" stop-color="#2A91FF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#0748BF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bridge" x1="191" y1="284" x2="321" y2="284" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9FF3FF"/>
+      <stop offset="0.5" stop-color="#DDFBFF"/>
+      <stop offset="1" stop-color="#7BDFFF"/>
+    </linearGradient>
+    <filter id="mark-shadow" x="104" y="104" width="304" height="294" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#03276F" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#background)"/>
+  <rect width="512" height="512" rx="112" fill="url(#highlight)"/>
+  <path d="M26 355C111 428 197 458 294 450C377 443 445 407 486 348V400C486 447 447 486 400 486H112C65 486 26 447 26 400V355Z" fill="#022D83" fill-opacity="0.2"/>
+  <rect x="13" y="13" width="486" height="486" rx="101" fill="none" stroke="#C8EDFF" stroke-opacity="0.2" stroke-width="4"/>
+
+  <g filter="url(#mark-shadow)">
+    <path d="M143 349L231 178C242 156 251 145 256 145C261 145 270 156 281 178L369 349" fill="none" stroke="#FFFFFF" stroke-width="43" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M198 286H314" fill="none" stroke="url(#bridge)" stroke-width="34" stroke-linecap="round"/>
+    <circle cx="198" cy="286" r="10" fill="#FFFFFF"/>
+    <circle cx="314" cy="286" r="10" fill="#FFFFFF"/>
+  </g>
+</svg>

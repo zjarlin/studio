@@ -1,19 +1,18 @@
 product: jvm/lib
 
 apply:
-  - //build-config/jimmer.module-template.yaml
-  - //studio/build-config/code-studio.module-template.yaml
-  - //build-config/koin.module-template.yaml
-  - //build-config/ktor-routes.module-template.yaml
-
+  - ../../../build-config/persistence.module-template.yaml
+  - ../../../build-config/code-studio.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - //studio/lib/text/text-core
-  - //studio/lib/system/audit-model: exported
-  - //studio/lib/dictionary/translation
-  - //studio/lib/lowcode/lowcode-runtime: exported
-  - //studio/lib/system/user
-  - //studio/lib/web/web-runtime
+  - ../../text/text-core
+  - ../audit-model: exported
+  - ../../dictionary/translation
+  - ../../lowcode/lowcode-runtime: exported
+  - ../user
+  - ../../web/web-runtime
   - $libs.jackson.databind
 
 test-dependencies:
@@ -33,4 +32,4 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - //studio/lib/dictionary/translation
+        - ../../dictionary/translation

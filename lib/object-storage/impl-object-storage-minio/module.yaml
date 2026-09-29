@@ -1,10 +1,10 @@
 product: jvm/lib
 
 apply:
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - //studio/lib/object-storage/impl-object-storage-ktor: exported
+  - ../impl-object-storage-ktor: exported
   - $libs.ktor.server.core
   - $libs.minio
 

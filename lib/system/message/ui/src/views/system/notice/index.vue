@@ -1,0 +1,345 @@
+<template>
+  <ContentWrap>
+    <!-- 搜索工作栏 -->
+    <el-form
+      class="-mb-15px"
+      :model="queryParams"
+      ref="queryFormRef"
+      :inline="true"
+      label-width="68px"
+    >
+      <el-form-item label="公告标题" prop="title">
+        <el-input
+          v-model="queryParams.title"
+          placeholder="请输入公告标题"
+          clearable
+          @keyup.enter="handleQuery"
+          class="!w-240px"
+        />
+      </el-form-item>
+      <el-form-item label="公告状态" prop="status">
+        <el-select
+          v-model="queryParams.status"
+          placeholder="请选择公告状态"
+          clearable
+          class="!w-240px"
+        >
+          <el-option
+            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="发布部门" prop="publisherDept">
+        <el-input
+          v-model="queryParams.publisherDept"
+          placeholder="请输入发布部门"
+          clearable
+          @keyup.enter="handleQuery"
+          class="!w-180px"
+        />
+      </el-form-item>
+      <el-form-item label="级别" prop="level">
+        <el-select v-model="queryParams.level" placeholder="请选择级别" clearable class="!w-160px">
+          <el-option
+            v-for="item in NoticeApi.NOTICE_LEVEL_OPTIONS"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="发布时间" prop="publishedTime">
+        <el-date-picker
+          v-model="queryParams.publishedTime"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          type="datetimerange"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
+          class="!w-240px"
+        />
+      </el-form-item>
+      <el-form-item label="置顶" prop="topFlag">
+        <el-select v-model="queryParams.topFlag" placeholder="请选择置顶状态" clearable class="!w-160px">
+          <el-option label="置顶中" :value="true" />
+          <el-option label="未置顶" :value="false" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
+        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
+        <el-button
+          type="primary"
+          plain
+          @click="openForm('create')"
+          v-hasPermi="['system:notice:create']"
+        >
+          <Icon icon="ep:plus" class="mr-5px" /> 新增
+        </el-button>
+        <el-button
+          type="danger"
+          plain
+          :disabled="checkedIds.length === 0"
+          @click="handleDeleteBatch"
+          v-hasPermi="['system:notice:delete']"
+        >
+          <Icon icon="ep:delete" class="mr-5px" /> 批量删除
+        </el-button>
+      </el-form-item>
+    </el-form>
+  </ContentWrap>
+
+  <!-- 列表 -->
+  <ContentWrap>
+    <el-table v-loading="loading" :data="list" @selection-change="handleRowCheckboxChange">
+      <el-table-column type="selection" width="55" />
+      <el-table-column label="公告编号" align="center" prop="id" width="90" />
+      <el-table-column label="公告标题" align="left" prop="title" min-width="220" show-overflow-tooltip>
+        <template #default="scope">
+          <el-badge is-dot :hidden="!scope.row.unread" class="notice-title-badge">
+            <span>{{ scope.row.title }}</span>
+          </el-badge>
+        </template>
+      </el-table-column>
+      <el-table-column label="公告类型" align="center" prop="type" width="110">
+        <template #default="scope">
+          <dict-tag :type="DICT_TYPE.SYSTEM_NOTICE_TYPE" :value="scope.row.type" />
+        </template>
+      </el-table-column>
+      <el-table-column label="级别" align="center" prop="level" width="90">
+        <template #default="scope">
+          <el-tag :type="NoticeApi.getNoticeLevelTagType(scope.row.level)" effect="light">
+            {{ NoticeApi.getNoticeLevelLabel(scope.row.level) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="发布部门" align="center" prop="publisherDept" min-width="130" show-overflow-tooltip />
+      <el-table-column label="置顶" align="center" prop="topFlag" width="90">
+        <template #default="scope">
+          <el-tag v-if="scope.row.topFlag" type="success" effect="light">置顶中</el-tag>
+          <span v-else class="text-gray-400">否</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" align="center" prop="status" width="90">
+        <template #default="scope">
+          <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
+        </template>
+      </el-table-column>
+      <el-table-column
+        label="发布时间"
+        align="center"
+        prop="publishedTime"
+        width="180"
+        :formatter="dateFormatter"
+      />
+      <el-table-column label="操作" align="center" fixed="right" width="260">
+        <template #default="scope">
+          <el-button
+            link
+            type="primary"
+            @click="openForm('update', scope.row.id)"
+            v-hasPermi="['system:notice:update']"
+          >
+            编辑
+          </el-button>
+          <el-button
+            link
+            type="danger"
+            @click="handleDelete(scope.row.id)"
+            v-hasPermi="['system:notice:delete']"
+          >
+            删除
+          </el-button>
+          <el-button link type="primary" @click="openReadStats(scope.row.id)">
+            统计
+          </el-button>
+          <el-button
+            link
+            type="warning"
+            :disabled="scope.row.level === 0"
+            @click="handleRemind(scope.row)"
+            v-hasPermi="['system:notice:update']"
+          >
+            提醒
+          </el-button>
+          <el-button link @click="handlePush(scope.row.id)" v-hasPermi="['system:notice:update']">
+            推送
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <!-- 分页 -->
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="getList"
+    />
+  </ContentWrap>
+
+  <!-- 表单弹窗：添加/修改 -->
+  <NoticeForm ref="formRef" @success="getList" />
+
+  <Dialog v-model="readStatsVisible" :title="readStatsTitle" width="760">
+    <el-table v-loading="readStatsLoading" :data="readStatsList" max-height="420">
+      <el-table-column label="用户" prop="userName" min-width="140" show-overflow-tooltip>
+        <template #default="scope">
+          {{ scope.row.userName || `用户 ${scope.row.userId}` }}
+        </template>
+      </el-table-column>
+      <el-table-column label="部门" prop="deptName" min-width="150" show-overflow-tooltip />
+      <el-table-column label="阅读状态" prop="read" width="100" align="center">
+        <template #default="scope">
+          <el-tag :type="scope.row.read ? 'success' : 'danger'" effect="light">
+            {{ scope.row.read ? '已读' : '未读' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="首次阅读时间" prop="readTime" width="180" :formatter="dateFormatter" />
+      <el-table-column label="阅读次数" prop="readCount" width="90" align="center" />
+    </el-table>
+    <template #footer>
+      <el-button @click="readStatsVisible = false">关 闭</el-button>
+    </template>
+  </Dialog>
+</template>
+<script lang="ts" setup>
+import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import { dateFormatter } from '@/utils/formatTime'
+import * as NoticeApi from '@/api/system/notice'
+import NoticeForm from './NoticeForm.vue'
+
+defineOptions({ name: 'SystemNotice' })
+
+const message = useMessage() // 消息弹窗
+const { t } = useI18n() // 国际化
+
+const loading = ref(true) // 列表的加载中
+const total = ref(0) // 列表的总页数
+const list = ref([]) // 列表的数据
+const queryParams = reactive({
+  pageNo: 1,
+  pageSize: 10,
+  title: '',
+  type: undefined,
+  status: undefined,
+  publisherDept: '',
+  level: undefined,
+  publishedTime: [],
+  topFlag: undefined
+})
+const queryFormRef = ref() // 搜索的表单
+
+/** 查询公告列表 */
+const getList = async () => {
+  loading.value = true
+  try {
+    const data = await NoticeApi.getNoticePage(queryParams)
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索按钮操作 */
+const handleQuery = () => {
+  queryParams.pageNo = 1
+  getList()
+}
+
+/** 重置按钮操作 */
+const resetQuery = () => {
+  queryFormRef.value.resetFields()
+  handleQuery()
+}
+
+/** 添加/修改操作 */
+const formRef = ref()
+const openForm = (type: string, id?: number) => {
+  formRef.value.open(type, id)
+}
+
+/** 删除按钮操作 */
+const handleDelete = async (id: number) => {
+  try {
+    // 删除的二次确认
+    await message.delConfirm()
+    // 发起删除
+    await NoticeApi.deleteNotice(id)
+    message.success(t('common.delSuccess'))
+    // 刷新列表
+    await getList()
+  } catch {}
+}
+
+/** 批量删除按钮操作 */
+const checkedIds = ref<number[]>([])
+const handleRowCheckboxChange = (rows: NoticeApi.NoticeVO[]) => {
+  checkedIds.value = rows.map((row) => row.id).filter((id): id is number => id !== undefined)
+}
+
+const handleDeleteBatch = async () => {
+  try {
+    // 删除的二次确认
+    await message.delConfirm()
+    // 发起批量删除
+    await NoticeApi.deleteNoticeList(checkedIds.value)
+    message.success(t('common.delSuccess'))
+    // 刷新列表
+    await getList()
+  } catch {}
+}
+
+/** 推送按钮操作 */
+const handlePush = async (id: number) => {
+  try {
+    // 推送的二次确认
+    await message.confirm('是否推送所选中通知？')
+    // 发起推送
+    await NoticeApi.pushNotice(id)
+    message.success(t('推送成功'))
+  } catch {}
+}
+
+const readStatsVisible = ref(false)
+const readStatsLoading = ref(false)
+const readStatsTitle = ref('阅读统计')
+const readStatsList = ref<NoticeApi.NoticeReadStatsVO[]>([])
+
+const openReadStats = async (id: number) => {
+  readStatsVisible.value = true
+  readStatsTitle.value = `公告 ${id} 阅读统计`
+  readStatsLoading.value = true
+  try {
+    readStatsList.value = await NoticeApi.getNoticeReadStats(id)
+  } finally {
+    readStatsLoading.value = false
+  }
+}
+
+const handleRemind = async (row: NoticeApi.NoticeVO) => {
+  if (!row.id) return
+  try {
+    await message.confirm(`确认对「${row.title}」触发二次提醒？`)
+    await NoticeApi.remindNotice({
+      noticeId: row.id,
+      channel: 'WS'
+    })
+    message.success('提醒已发送')
+  } catch {}
+}
+
+/** 初始化 **/
+onMounted(() => {
+  getList()
+})
+</script>
+
+<style scoped>
+.notice-title-badge :deep(.el-badge__content.is-dot) {
+  right: -8px;
+}
+</style>

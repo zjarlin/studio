@@ -7,9 +7,7 @@ object DeploymentPipelineCompiler {
         pipeline.frontend?.let { frontend ->
             validateRepository(frontend.repository, "前端仓库", this)
             if (frontend.installCommand.isBlank()) add("前端依赖安装命令不能为空")
-            if (frontend.testCommand != null && frontend.testCommand.isBlank()) {
-                add("前端测试命令不能为空")
-            }
+            if (frontend.testCommand.isBlank()) add("前端测试命令不能为空")
             if (frontend.buildCommand.isBlank()) add("前端构建命令不能为空")
             validateRelativePath(frontend.artifactDirectory, "前端制品目录", this)
         }
@@ -68,10 +66,10 @@ object DeploymentPipelineCompiler {
         val displayName = definition.displayName.kotlinStringEscaped()
         val repositorySources = buildList {
             definition.pipeline.backend.url?.let {
-                add(definition.pipeline.backend.renderVcsRoot("ApplicationBackendRepository", "后端"))
+                add(definition.pipeline.backend.renderVcsRoot("ApplicationBackendRepository", "后端", "vcs.backend"))
             }
             definition.pipeline.frontend?.repository?.url?.let {
-                add(definition.pipeline.frontend.repository.renderVcsRoot("ApplicationFrontendRepository", "前端"))
+                add(definition.pipeline.frontend.repository.renderVcsRoot("ApplicationFrontendRepository", "前端", "vcs.frontend"))
             }
         }
         val repositoryReferences = buildList {
@@ -209,7 +207,10 @@ object DeploymentPipelineCompiler {
         val normalized = path.trim()
         if (normalized.isEmpty() || normalized == ".") return
         val candidate = runCatching { java.nio.file.Path.of(normalized).normalize() }.getOrNull()
-        if (candidate == null || candidate.isAbsolute || candidate.startsWith("..")) {
+        if (
+            candidate == null || candidate.isAbsolute || candidate.startsWith("..") ||
+            normalized.startsWith('/') || normalized.startsWith('\\') || WINDOWS_ABSOLUTE_PATH.matches(normalized)
+        ) {
             errors += "${label}必须是仓库内相对目录: $path"
         }
     }
@@ -221,6 +222,7 @@ object DeploymentPipelineCompiler {
     private val APPLICATION_ID_PATTERN = Regex("[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?")
     private val OBJECT_SUFFIX_PATTERN = Regex("[A-Z][A-Za-z0-9]*")
     private val PROFILE_NAME_PATTERN = Regex("[a-z][a-z0-9-]*")
+    private val WINDOWS_ABSOLUTE_PATH = Regex("[A-Za-z]:[/\\\\].*")
     private val ENVIRONMENT_NAME_PATTERN = Regex("[A-Z][A-Z0-9_]*")
     private val API_PREFIX_PATTERN = Regex("^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$")
 }

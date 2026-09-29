@@ -28,6 +28,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
+import java.nio.file.Path
 import java.sql.ResultSet
 
 private val APPLICATION_CODE = Regex("[a-z][a-z0-9-]*")
@@ -38,7 +39,7 @@ internal fun MetadataSession.applicationList(): List<ObjectNode> {
     val sql = """
         SELECT application.id, application.application_code, application.name, application.identity_mode,
                application.library_ids, application.infrastructure, application.configuration,
-               application.pipeline,
+               application.pipeline, application.frontend_source_directory, application.backend_migration_directory,
                application.status, application.contributor_id
         FROM $schema.studio_application application
         ORDER BY application.application_code
@@ -71,7 +72,7 @@ internal fun MetadataSession.applicationDetail(id: Long): ObjectNode {
     val sql = """
         SELECT application.id, application.application_code, application.name, application.identity_mode,
                application.library_ids, application.infrastructure, application.configuration,
-               application.pipeline,
+               application.pipeline, application.frontend_source_directory, application.backend_migration_directory,
                application.status, application.contributor_id
         FROM $schema.studio_application application
         WHERE application.id = ?
@@ -92,6 +93,16 @@ internal fun MetadataSession.validateApplication(command: JsonNode): MetadataVal
     if (command.optionalText("name") == null) errors += "应用名称不能为空"
     val identityMode = command.optionalText("identityMode")
     if (identityMode !in setOf("EXTERNAL_JWT", "LOCAL")) errors += "identityMode 不受支持"
+    command.optionalText("frontendSourceDirectory")?.let { directory ->
+        if (!runCatching { Path.of(directory).isAbsolute }.getOrDefault(false)) {
+            errors += "frontendSourceDirectory 必须是绝对路径"
+        }
+    }
+    command.optionalText("backendMigrationDirectory")?.let { directory ->
+        if (!runCatching { Path.of(directory).isAbsolute }.getOrDefault(false)) {
+            errors += "backendMigrationDirectory 必须是绝对路径"
+        }
+    }
     val libraryIds = command.arrayOrEmpty("libraryIds", mapper)
     if (libraryIds.any { item -> !item.isIntegralNumber }) errors += "libraryIds 必须是整数数组"
     val infrastructure = command.arrayOrEmpty("infrastructure", mapper)
@@ -184,8 +195,9 @@ private fun MetadataSession.requireEditableApplication(id: Long) {
 private fun MetadataSession.insertApplication(command: JsonNode): Long {
     val sql = """
         INSERT INTO $schema.studio_application
-            (application_code, name, contributor_id, identity_mode, library_ids, infrastructure, configuration, pipeline, status)
-        VALUES (?, ?, ?, ?, CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), 1)
+            (application_code, name, contributor_id, identity_mode, library_ids, infrastructure, configuration,
+             pipeline, frontend_source_directory, backend_migration_directory, status)
+        VALUES (?, ?, ?, ?, CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), ?, ?, 1)
         RETURNING id
     """.trimIndent()
     return connection.prepareStatement(sql).use { statement ->
@@ -197,6 +209,8 @@ private fun MetadataSession.insertApplication(command: JsonNode): Long {
         statement.setString(6, mapper.writeValueAsString(command.arrayOrEmpty("infrastructure", mapper)))
         statement.setString(7, mapper.writeValueAsString(command.arrayOrEmpty("configuration", mapper)))
         statement.setString(8, mapper.writeValueAsString(command.objectOrEmpty("pipeline", mapper)))
+        statement.setString(9, command.optionalText("frontendSourceDirectory"))
+        statement.setString(10, command.optionalText("backendMigrationDirectory"))
         statement.executeQuery().use { rows -> rows.next(); rows.getLong(1) }
     }
 }
@@ -205,7 +219,8 @@ private fun MetadataSession.updateApplication(id: Long, command: JsonNode) {
     val sql = """
         UPDATE $schema.studio_application
         SET application_code = ?, name = ?, identity_mode = ?, library_ids = CAST(? AS JSONB),
-            infrastructure = CAST(? AS JSONB), configuration = CAST(? AS JSONB), pipeline = CAST(? AS JSONB), status = 1,
+            infrastructure = CAST(? AS JSONB), configuration = CAST(? AS JSONB), pipeline = CAST(? AS JSONB),
+            frontend_source_directory = ?, backend_migration_directory = ?, status = 1,
             update_time = CURRENT_TIMESTAMP
         WHERE id = ?
     """.trimIndent()
@@ -217,7 +232,9 @@ private fun MetadataSession.updateApplication(id: Long, command: JsonNode) {
         statement.setString(5, mapper.writeValueAsString(command.arrayOrEmpty("infrastructure", mapper)))
         statement.setString(6, mapper.writeValueAsString(command.arrayOrEmpty("configuration", mapper)))
         statement.setString(7, mapper.writeValueAsString(command.objectOrEmpty("pipeline", mapper)))
-        statement.setLong(8, id)
+        statement.setString(8, command.optionalText("frontendSourceDirectory"))
+        statement.setString(9, command.optionalText("backendMigrationDirectory"))
+        statement.setLong(10, id)
         if (statement.executeUpdate() != 1) notFound("应用不存在: $id")
     }
 }
@@ -315,10 +332,6 @@ private fun JsonNode.toApplicationPipeline(mapper: ObjectMapper): LsiDeploymentP
             if (value !is ObjectNode) badRequest("pipeline.frontend 必须是 JSON 对象")
             LsiFrontendPipeline(
                 repository = value.requiredObject("repository").toRepositoryContext(),
-                installCommand = value.optionalText("installCommand") ?: "pnpm install --frozen-lockfile",
-                testCommand = value.optionalText("testCommand"),
-                buildCommand = value.optionalText("buildCommand") ?: "pnpm build",
-                artifactDirectory = value.optionalText("artifactDirectory") ?: "dist",
             )
         }
     return LsiDeploymentPipeline(backend = backend, frontend = frontend)
@@ -385,6 +398,8 @@ private fun ResultSet.toApplication(mapper: tools.jackson.databind.ObjectMapper)
     set("infrastructure", mapper.readArray(getString("infrastructure")))
     set("configuration", mapper.readArray(getString("configuration")))
     set("pipeline", mapper.readObject(getString("pipeline")).withApplicationPipelineDefaults(mapper))
+    putNullable("frontendSourceDirectory", getString("frontend_source_directory"))
+    putNullable("backendMigrationDirectory", getString("backend_migration_directory"))
     put("status", getInt("status"))
     put("contributorId", getString("contributor_id"))
 }

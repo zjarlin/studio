@@ -18,6 +18,13 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import site.addzero.platform.core.LoginPrincipal
 import site.addzero.platform.core.PageResult
+import site.addzero.platform.crud.routing.controller.installCrud
+import site.addzero.platform.crud.routing.model.CrudRouteSpec
+import site.addzero.platform.crud.entity.service.CrudOperations
+import site.addzero.platform.crud.excel.model.CrudExcelColumn
+import site.addzero.platform.crud.excel.model.CrudExcelFile
+import site.addzero.platform.crud.excel.model.CrudExcelSpec
+import site.addzero.platform.crud.excel.service.CrudExcelOperations
 import site.addzero.platform.web.JwtSettings
 import site.addzero.platform.web.JwtTokenService
 import site.addzero.platform.web.configureJwtAuthentication

@@ -5,21 +5,22 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.application.createRouteScopedPlugin
-import io.ktor.server.application.log
-import io.ktor.server.engine.ConnectorType
-import io.ktor.server.engine.EngineConnectorConfig
-import io.ktor.server.http.content.staticResources
+import io.ktor.server.request.receive
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondResource
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
-import kotlinx.coroutines.launch
 import site.addzero.platform.web.Controller
 import site.addzero.studio.contract.CommonResult
+import site.addzero.studio.contract.AdministratorAccountUpdateCommand
+import site.addzero.studio.contract.AdministratorAccountView
+import site.addzero.security.administration.AdministratorAccount
+import site.addzero.security.administration.AdministratorAccountChange
+import site.addzero.studio.contract.StudioHostApplicationUpdateCommand
 import site.addzero.studio.server.catalog.CatalogResources
 import site.addzero.studio.server.catalog.JdbcCatalogOverrideReader
 import site.addzero.studio.server.catalog.StudioCatalogProvider
@@ -29,8 +30,8 @@ import site.addzero.studio.runtime.MetadataContributors
 import site.addzero.studio.runtime.StudioAccessPolicy
 import site.addzero.studio.runtime.StudioAccessRequest
 import site.addzero.studio.runtime.StudioConfig
+import site.addzero.studio.runtime.StudioHostApplicationUpdate
 import site.addzero.studio.runtime.StudioPermissionPolicy
-import java.net.URI
 import javax.sql.DataSource
 
 /** 在宿主应用中启动数据库迁移、AutoDDL 并安装 Studio Controller。 */
@@ -79,23 +80,6 @@ fun Application.installStudio(
         )
         controller.install(this)
     }
-    launch {
-        engine.resolvedConnectors()
-            .mapNotNull { connector -> connector.consoleUrl(rootPath) }
-            .forEach { url -> log.info("Console 管理页面: $url") }
-    }
-}
-
-internal fun EngineConnectorConfig.consoleUrl(rootPath: String = ""): String? {
-    val scheme = when (type) {
-        ConnectorType.HTTP -> "http"
-        ConnectorType.HTTPS -> "https"
-        else -> return null
-    }
-    val browserHost = host.takeUnless(WILDCARD_HOSTS::contains) ?: "localhost"
-    val root = rootPath.trim().trim('/')
-    val path = if (root.isEmpty()) CONSOLE_ENTRY_PATH else "/$root$CONSOLE_ENTRY_PATH"
-    return URI(scheme, null, browserHost, port, path, null, null).toString()
 }
 
 /** 安装 Studio HTTP 传输边界。 */
@@ -117,14 +101,6 @@ class StudioController(
             install(StudioAccess) {
                 policy = accessPolicy
             }
-            get {
-                val resource = "studio/index.html"
-                call.respondResource(resource)
-            }
-            get("/") {
-                val resource = "studio/index.html"
-                call.respondResource(resource)
-            }
             get("/config") {
                 val response = config.toClientConfig()
                 call.respond(response)
@@ -140,17 +116,8 @@ class StudioController(
                     controller.install(this)
                 }
             }
-            staticResources("", "studio", index = "index.html")
         }
         route.route("/console") {
-            get {
-                val resource = CONSOLE_INDEX_RESOURCE
-                call.respondResource(resource)
-            }
-            get("/") {
-                val resource = CONSOLE_INDEX_RESOURCE
-                call.respondResource(resource)
-            }
             route("/api") {
                 install(StudioAccess) {
                     policy = accessPolicy
@@ -159,6 +126,53 @@ class StudioController(
                     val clientConfig = config.toClientConfig()
                     val response = CommonResult(0, "", clientConfig)
                     call.respond(response)
+                }
+                get("/administrator") {
+                    try {
+                        val account = config.administratorAccountManager?.read()?.toView()
+                        val response = CommonResult(0, "", account)
+                        call.respond(response)
+                    } catch (exception: IllegalArgumentException) {
+                        val response = CommonResult<Nothing>(400, exception.message ?: "管理员配置无效")
+                        call.respond(HttpStatusCode.BadRequest, response)
+                    }
+                }
+                put("/administrator") {
+                    val manager = config.administratorAccountManager
+                    if (manager == null) {
+                        val response = CommonResult<Nothing>(404, "当前认证方式不支持本地管理员配置")
+                        call.respond(HttpStatusCode.NotFound, response)
+                        return@put
+                    }
+                    val command = call.receive<AdministratorAccountUpdateCommand>()
+                    try {
+                        val change = AdministratorAccountChange(command.username, command.password)
+                        val account = manager.update(change).toView()
+                        val response = CommonResult(0, "", account)
+                        call.respond(response)
+                    } catch (exception: IllegalArgumentException) {
+                        val response = CommonResult<Nothing>(400, exception.message ?: "管理员配置无效")
+                        call.respond(HttpStatusCode.BadRequest, response)
+                    }
+                }
+                put("/application-config") {
+                    val applicationConfig = config.hostApplicationConfig
+                    if (applicationConfig == null) {
+                        val response = CommonResult<Nothing>(HttpStatusCode.NotFound.value, "当前宿主不支持应用配置")
+                        call.respond(HttpStatusCode.NotFound, response)
+                        return@put
+                    }
+                    val command = call.receive<StudioHostApplicationUpdateCommand>()
+                    try {
+                        val application = applicationConfig.update(
+                            StudioHostApplicationUpdate(command.environment, command.values),
+                        )
+                        val response = CommonResult(0, "", application.toView())
+                        call.respond(response)
+                    } catch (exception: IllegalArgumentException) {
+                        val response = CommonResult<Nothing>(HttpStatusCode.BadRequest.value, exception.message ?: "应用配置无效")
+                        call.respond(HttpStatusCode.BadRequest, response)
+                    }
                 }
                 get("/catalog") {
                     val request = call.toAccessRequest()
@@ -179,44 +193,13 @@ class StudioController(
                     }
                 }
             }
-            get("{path...}") {
-                respondConsoleResource(call)
-            }
         }
     }
 }
 
-private suspend fun respondConsoleResource(call: ApplicationCall) {
-    val relativePath = call.request.path()
-        .removePrefix(CONSOLE_PATH)
-        .trimStart('/')
-    val isApiPath = relativePath == "api" || relativePath.startsWith("api/")
-    val hasUnsafeSegment = relativePath.split('/').any { segment -> segment == "." || segment == ".." }
-    if (isApiPath || hasUnsafeSegment) {
-        call.respond(HttpStatusCode.NotFound)
-        return
-    }
-
-    val isStaticResource = relativePath.substringAfterLast('/').contains('.')
-    if (!isStaticResource) {
-        val resource = CONSOLE_INDEX_RESOURCE
-        call.respondResource(resource)
-        return
-    }
-
-    val resource = "console/$relativePath"
-    val exists = call.application.environment.classLoader.getResource(resource) != null
-    if (!exists) {
-        call.respond(HttpStatusCode.NotFound)
-        return
-    }
-    call.respondResource(resource)
-}
-
-private const val CONSOLE_ENTRY_PATH = "/console/"
-private const val CONSOLE_PATH = "/console"
-private const val CONSOLE_INDEX_RESOURCE = "console/index.html"
-private val WILDCARD_HOSTS = setOf("", "0.0.0.0", "::", "0:0:0:0:0:0:0:0")
+private fun AdministratorAccount.toView(): AdministratorAccountView = AdministratorAccountView(
+    username, passwordConfigured, providerId, editable, restartRequired,
+)
 
 private class StudioAccessConfig {
     lateinit var policy: StudioAccessPolicy

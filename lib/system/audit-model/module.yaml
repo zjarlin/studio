@@ -3,9 +3,9 @@ product: jvm/lib
 description: "System user audit associations and directory entity contracts"
 
 apply:
-  - //build-config/jimmer.module-template.yaml
-  - //studio/build-config/code-studio.module-template.yaml
-  - //build-config/koin.module-template.yaml
+  - ../../../build-config/persistence.module-template.yaml
+  - ../../../build-config/code-studio.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
 
 plugins:
   source-generation:
@@ -13,8 +13,8 @@ plugins:
       - ../user/src/main/lowcode-metadata/metadata.json
 
 dependencies:
-  - //studio/lib/database/persistence: exported
-  - //studio/lib/dictionary/translation
+  - ../../database/persistence: exported
+  - ../../dictionary/translation
 
 settings:
   kotlin:
@@ -30,4 +30,4 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - //studio/lib/dictionary/translation
+        - ../../dictionary/translation

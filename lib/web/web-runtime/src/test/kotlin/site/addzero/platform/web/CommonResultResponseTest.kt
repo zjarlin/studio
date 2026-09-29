@@ -127,6 +127,25 @@ class CommonResultResponseTest {
     }
 
     @Test
+    fun `not found response preserves HTTP status and error code`() = testApplication {
+        application {
+            configurePlatformWeb()
+            routing {
+                get("/missing") {
+                    call.respond(HttpStatusCode.NotFound)
+                }
+            }
+        }
+
+        val response = client.get("/missing")
+        val json = jacksonObjectMapper().readTree(response.body<String>())
+
+        assertEquals(HttpStatusCode.NotFound, response.status)
+        assertEquals(HttpStatusCode.NotFound.value, json["code"].asInt())
+        assertEquals("请求地址不存在", json["msg"].asString())
+    }
+
+    @Test
     fun `does not wrap result transformed by another response plugin`() = testApplication {
         application {
             install(ReplaceResultBody)
@@ -214,6 +233,19 @@ class CommonResultResponseTest {
             assertEquals("请求体缺失、格式错误或 Content-Type 不受支持", json["msg"].asString())
             assertFalse(response.headers.contains(UNHANDLED_ERROR_REQUEST_ID_HEADER))
         }
+    }
+
+    @Test
+    fun `argument validation reports a client error without a stack trace`() = testApplication {
+        application {
+            configurePlatformWeb()
+            routing { get("/invalid") { require(false) { "配置参数不合法" } } }
+        }
+        val response = client.get("/invalid")
+        val json = jacksonObjectMapper().readTree(response.body<String>())
+        assertEquals(400, json["code"].asInt())
+        assertEquals("配置参数不合法", json["msg"].asString())
+        assertFalse(response.headers.contains(UNHANDLED_ERROR_REQUEST_ID_HEADER))
     }
 
     @Test

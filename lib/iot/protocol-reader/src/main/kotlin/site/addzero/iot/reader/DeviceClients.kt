@@ -1,0 +1,84 @@
+package site.addzero.iot.reader
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import org.apache.plc4x.java.api.exceptions.PlcNotImplementedException
+import org.koin.core.annotation.Single
+import site.addzero.iot.device.DeviceAddress
+import site.addzero.iot.device.DeviceClient
+import site.addzero.iot.device.DeviceConnection
+import site.addzero.iot.device.DeviceProtocol
+import site.addzero.iot.device.DeviceSession
+import site.addzero.iot.opcua.NodeDeviceClients
+import site.addzero.iot.mqtt.MessageDeviceClients
+
+object DeviceClients {
+    fun create(): DeviceClient = InstalledDeviceClient()
+}
+
+@Single
+internal class InstalledDeviceClient : DeviceClient {
+    private val industrial = IndustrialDeviceClient()
+    private val nodes = NodeDeviceClients.create()
+    private val messages = MessageDeviceClients.create()
+    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
+    override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) = client(connection).validate(connection, addresses)
+    override suspend fun connect(connection: DeviceConnection) = client(connection).connect(connection)
+    private fun client(connection: DeviceConnection): DeviceClient = when {
+        connection.driverId == "mqtt" -> messages
+        connection.driverId == "opcua" -> nodes
+        connection.driverId?.startsWith("plc4x:") == true -> industrial
+        connection.driverId != null -> throw IllegalArgumentException("设备驱动未安装")
+        connection.connectionString.startsWith("mqtt:") -> messages
+        connection.connectionString.startsWith("opcua:") || connection.connectionString.startsWith("opc.tcp:") -> nodes
+        else -> industrial
+    }
+}
+
+internal class IndustrialDeviceClient : DeviceClient {
+    private val manager = discoverDrivers()
+
+    override fun protocols(): List<DeviceProtocol> = manager.protocolCodes.sorted().map { manager.getDriver(it).descriptor() }
+
+    override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) {
+        val driver = manager.getDriverForUrl(connection.connectionString)
+        require(connection.driverId == null || connection.driverId == "plc4x:${driver.protocolCode}") { "驱动与连接协议不匹配" }
+        require(addresses.map { it.key }.distinct().size == addresses.size) { "属性标识不能重复" }
+        addresses.forEach { address ->
+            try {
+                driver.prepareTag(address.address)
+            } catch (_: PlcNotImplementedException) {
+                // Some SDK drivers validate addresses only when building a connected request.
+            }
+        }
+    }
+
+    override suspend fun connect(connection: DeviceConnection): DeviceSession =
+        if (connection.connectionString.substringAfter(':').startsWith("serial://"))
+            SerialDeviceSession.open(connection) { connectNative(connection) }
+        else connectNative(connection)
+
+    private suspend fun connectNative(connection: DeviceConnection): DeviceSession = withContext(Dispatchers.IO) {
+        validate(connection)
+        val driver = manager.getDriverForUrl(connection.connectionString)
+        val url = connection.connectionString.withTimeoutOptions(connection.timeoutMillis)
+        val native = driver.getConnection(url)
+        try {
+            runInterruptible { native.connect() }
+            IndustrialDeviceSession(native, connection.timeoutMillis)
+        } catch (error: Throwable) {
+            runCatching { native.close() }
+            throw error
+        }
+    }
+}
+
+internal fun String.withTimeoutOptions(timeoutMillis: Long): String {
+    val base = substringBefore('?')
+    val options = substringAfter('?', "").split('&').filter(String::isNotBlank)
+        .associate { it.substringBefore('=') to it.substringAfter('=', "") }.toMutableMap()
+    options["request-timeout-ms"] = timeoutMillis.toString()
+    options["tcp.connect-timeout-ms"] = timeoutMillis.toString()
+    return base + "?" + options.entries.joinToString("&") { "${it.key}=${it.value}" }
+}

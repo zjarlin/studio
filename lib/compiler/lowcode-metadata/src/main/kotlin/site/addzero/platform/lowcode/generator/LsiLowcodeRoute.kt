@@ -1,6 +1,7 @@
 package site.addzero.platform.lowcode.generator
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonInclude
 import site.addzero.dto.compiler.LsiDtoType
 
 data class LsiLowcodeRoute(
@@ -16,6 +17,12 @@ data class LsiLowcodeRoute(
     val excludePaths: List<String> = emptyList(),
     val enabledOperations: Set<String>,
     val tree: LsiLowcodeTree? = null,
+    val treeTable: LsiLowcodeTreeTable? = null,
+    val detailWorkspace: LsiLowcodeDetailWorkspace? = null,
+    val formStyle: LsiLowcodeFormStyle = LsiLowcodeFormStyle.AUTO,
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val formRequiredFields: Set<String> = emptySet(),
+    val menu: LsiLowcodeMenu? = null,
     val excel: LsiLowcodeExcel? = null,
     val properties: List<LsiLowcodeProperty>,
     val queryFields: List<LsiLowcodeQueryField> = emptyList(),
@@ -27,6 +34,25 @@ data class LsiLowcodeRoute(
     val featurePackageName: String = packageName,
     val modelCode: String? = null,
     val agentExposure: LsiAgentExposure = LsiAgentExposure(),
+)
+
+enum class LsiLowcodeFormStyle {
+    AUTO,
+    FORM,
+    WORKSPACE,
+}
+
+/** 页面、菜单和接口说明共用显示名称，空配置回退到模型名称。 */
+fun LsiLowcodeRoute.resolvedDisplayName(fallback: String): String =
+    displayName?.trim()?.takeIf(String::isNotEmpty) ?: fallback
+
+fun LsiLowcodeRoute.resolvedFormStyle(): LsiLowcodeFormStyle = when (formStyle) {
+    LsiLowcodeFormStyle.AUTO -> if (detailWorkspace == null) LsiLowcodeFormStyle.FORM else LsiLowcodeFormStyle.WORKSPACE
+    else -> formStyle
+}
+
+data class LsiLowcodeMenu(
+    val enabled: Boolean = false,
 )
 
 data class LsiLowcodeOrder(
@@ -252,6 +278,18 @@ data class LsiLowcodeTree(
     val childrenProperty: String,
     val keywordProperty: String,
     val sortProperty: String?,
+)
+
+/** 列表页左侧树导航配置。 */
+data class LsiLowcodeTreeTable(
+    val treeModelCode: String,
+    val queryParameter: String,
+    val nodeKeyProperty: String = "id",
+    val queryValueProperty: String = "id",
+    val nodeTypeProperty: String? = null,
+    val queryParameterByNodeType: Map<String, String> = emptyMap(),
+    val nodeTypeDisplayValues: List<String> = emptyList(),
+    val draggable: Boolean = true,
 )
 
 data class LsiLowcodeExcel(
