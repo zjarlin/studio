@@ -97,7 +97,6 @@ private val APPLICATION_GATEWAY_RESERVED_SEGMENTS = setOf(
     "health",
     "internal",
     "lowcode",
-    "lowcode-studio",
     "v3",
     "ws",
 )

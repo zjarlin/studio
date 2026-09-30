@@ -509,10 +509,9 @@ class ApplicationCompilerTest {
         assertTrue(teamcitySettings.contains("printf '前端接口基地址: %s\\n'"))
         assertTrue(
             teamcitySettings.contains(
-                "printf 'Studio 接口文档入口: %s/studio/?mode=api-docs\\n'",
+                "printf 'OpenAPI 文档入口: %s/v3/api-docs\\n'",
             ),
         )
-        assertFalse(teamcitySettings.contains("printf 'OpenAPI 地址:"))
         assertFalse(teamcitySettings.contains("APPLICATION_GATEWAY_PATH_PREFIX"))
         assertFalse(teamcitySettings.contains("/__apps"))
         assertEquals(

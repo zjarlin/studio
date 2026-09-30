@@ -232,7 +232,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                             api_base="${ktsDollar}application_base${ktsDollar}api_prefix"
                         fi
                         printf '前端接口基地址: %s\n' "${ktsDollar}api_base"
-                        printf 'Studio 接口文档入口: %s/studio/?mode=api-docs\n' "${ktsDollar}application_base"
+                        printf 'OpenAPI 文档入口: %s/v3/api-docs\n' "${ktsDollar}api_base"
                     $scriptDelimiter.trimIndent())
                     param("teamcity.step.mode", "default")
                     param("use.custom.script", "true")

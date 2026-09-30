@@ -12,7 +12,7 @@
 
 ## 宿主契约
 
-- 页面使用平台的 Studio 元数据协议：`/studio/api/lowcode/**`，成功码是 `0`。
+- 页面使用应用挂载路径下的 Studio 元数据协议：`${VITE_BASE_URL}/studio/api/lowcode/**`，成功码是 `0`。
 - 该协议与宿主后台的 `/admin-api` 前缀不同，因此页面包内自带 `src/api/studioMetadata.ts`，通过宿主 `@/utils/auth` 读取访问令牌。
 - `ContentWrap`、`Pagination`、`Dialog` 和 `Icon` 由宿主全局注册。
 - Element Plus 由宿主统一安装和配置。

@@ -24,7 +24,7 @@ Deploy BuildType；`dev` 默认启用 VCS 自动触发，`prod` 默认暂停且�
 再完成应用及其所有直接依赖模块的测试、打包可执行 JAR，通过宿主注入的 `APPLICATION_CANDIDATE_CHECK_COMMAND` 在一次性空库和与正式部署
 一致的运行时中启动候选制品、验证 Flyway、最终 Schema 和健康状态，再通过 `APPLICATION_DEPLOY_COMMAND` 部署本次生成的制品。
 每个部署任务同时生成一个 `docker-compose.yml`，使用标准 `eclipse-temurin:21-jre` 运行时、只读挂载 `APPLICATION_ARTIFACT` 指向的 JAR，并透传应用运行环境变量；宿主可直接用该文件启动或更新服务，无需维护应用 Dockerfile。直连健康检查通过后向 Studio 注册上游并回归统一网关入口。
-部署成功后会在 TeamCity 日志打印前端接口基地址和 Studio 接口文档入口；前端始终使用统一公开入口，
+部署成功后会在 TeamCity 日志打印前端接口基地址和 OpenAPI 文档入口；前端始终使用统一公开入口，
 不连接仅供宿主内部使用的应用上游端口。
 Deploy 将本次源码 VCS revision 作为制品元数据与 JAR 一起发布，并从该文件读取、校验后注入
 `APPLICATION_REVISION` 供后续步骤使用，不再依赖另一个 BuildType 的上一次成功制品。

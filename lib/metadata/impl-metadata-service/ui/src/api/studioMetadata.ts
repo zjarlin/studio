@@ -31,10 +31,11 @@ import type {
 export * from './metadataTypes'
 
 /**
- * Studio 元数据接口前缀；该协议挂在宿主根路径下，不受管理 API 前缀影响。
+ * Studio 协议前缀；该协议挂在应用挂载路径下，不受管理 API 前缀影响。
  * 页面包不拥有自己的依赖，因此只用平台 fetch 与宿主令牌，不引入第三方 HTTP 客户端。
  */
-export const STUDIO_METADATA_BASE = '/studio/api/lowcode'
+export const STUDIO_PROTOCOL_BASE = `${import.meta.env.VITE_BASE_URL || ''}/studio`
+export const STUDIO_METADATA_BASE = `${STUDIO_PROTOCOL_BASE}/api/lowcode`
 
 interface StudioProtocolResult<T> {
   code: number
@@ -226,4 +227,4 @@ export const ApplicationApi = {
  * Studio 在自身协议边界内暴露文档端点，后台页面与宿主同源并可携带登录态，
  * 因此无需了解后端内部 API 前缀，也不会跨域。
  */
-export const STUDIO_OPENAPI_PATH = '/studio/api/openapi/v3/api-docs'
+export const STUDIO_OPENAPI_PATH = `${STUDIO_PROTOCOL_BASE}/api/openapi/v3/api-docs`

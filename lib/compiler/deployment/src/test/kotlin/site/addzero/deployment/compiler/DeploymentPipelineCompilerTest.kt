@@ -99,7 +99,7 @@ class DeploymentPipelineCompilerTest {
         assertTrue(settings.contains("printf '前端接口基地址: %s\\n'"))
         assertTrue(
             settings.contains(
-                "printf 'Studio 接口文档入口: %s/studio/?mode=api-docs\\n'",
+                "printf 'OpenAPI 文档入口: %s/v3/api-docs\\n'",
             ),
         )
     }
