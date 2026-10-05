@@ -256,6 +256,7 @@ internal object LowcodeMetadataJson {
 
     private fun readMenu(node: JsonNode): LsiLowcodeMenu = LsiLowcodeMenu(
         enabled = node.booleanOrDefault("enabled", false),
+        sort = node.optionalInt("sort"),
     )
 
     private fun readDetailWorkspace(node: JsonNode): LsiLowcodeDetailWorkspace = LsiLowcodeDetailWorkspace(
@@ -481,6 +482,12 @@ internal object LowcodeMetadataJson {
 
     private fun JsonNode.optionalText(name: String): String? =
         get(name)?.takeUnless(JsonNode::isNull)?.asString()
+
+    private fun JsonNode.optionalInt(name: String): Int? {
+        val value = get(name)?.takeUnless(JsonNode::isNull) ?: return null
+        require(value.isIntegralNumber && value.canConvertToInt()) { "低代码元数据字段 $name 必须是整数" }
+        return value.asInt()
+    }
 
     private fun JsonNode.stringList(name: String): List<String> =
         arrayOrEmpty(name).map { value -> value.asString() }

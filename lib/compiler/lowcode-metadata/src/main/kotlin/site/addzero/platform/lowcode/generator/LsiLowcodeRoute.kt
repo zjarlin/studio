@@ -53,6 +53,8 @@ fun LsiLowcodeRoute.resolvedFormStyle(): LsiLowcodeFormStyle = when (formStyle) 
 
 data class LsiLowcodeMenu(
     val enabled: Boolean = false,
+    /** 同层菜单排序值；为空时由生成器按模型编码顺序回退。 */
+    val sort: Int? = null,
 )
 
 data class LsiLowcodeOrder(

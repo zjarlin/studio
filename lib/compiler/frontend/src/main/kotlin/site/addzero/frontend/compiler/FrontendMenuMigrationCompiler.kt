@@ -14,9 +14,14 @@ object FrontendMenuMigrationCompiler {
             .filter { model -> model.routeConfig != null }
             .sortedBy(LowcodeModelMeta::modelCode)
         if (managedModels.isEmpty()) return null
-        val enabledModels = managedModels.filter { model ->
-            model.status == 1 && model.routeConfig?.menu?.enabled == true
-        }
+        val enabledModels = managedModels
+            .filter { model -> model.status == 1 && model.routeConfig?.menu?.enabled == true }
+            .sortedWith(
+                compareBy(
+                    { model -> model.routeConfig?.menu?.sort ?: Int.MAX_VALUE },
+                    LowcodeModelMeta::modelCode,
+                ),
+            )
         val managedComponents = managedModels.joinToString(", ") { model -> "'${model.component().escapeSql()}'" }
         val enabledComponents = enabledModels.joinToString(", ") { model -> "'${model.component().escapeSql()}'" }
         val disabledPredicate = enabledComponents
@@ -25,7 +30,9 @@ object FrontendMenuMigrationCompiler {
             .orEmpty()
         val seed = enabledModels.takeIf(List<LowcodeModelMeta>::isNotEmpty)?.let { activeModels ->
             "VALUES\n" + activeModels
-                .mapIndexed { index, model -> model.renderMenuSeed(index + 1) }
+                .mapIndexed { index, model ->
+                    model.renderMenuSeed(model.routeConfig?.menu?.sort ?: (index + 1))
+                }
                 .joinToString(",\n")
                 .prependIndent("        ")
         } ?: "SELECT NULL::bigint, NULL::text, NULL::integer, NULL::text, NULL::text, NULL::text WHERE FALSE"

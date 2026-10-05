@@ -180,6 +180,29 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
+    fun `显式菜单排序优先并排除隐藏菜单`() {
+        val base = model()
+        fun menuModel(code: String, className: String, sort: Int?, enabled: Boolean = true) = base.copy(
+            modelCode = code,
+            className = className,
+            routeConfig = requireNotNull(base.routeConfig).copy(
+                className = className,
+                menu = LsiLowcodeMenu(enabled = enabled, sort = sort),
+            ),
+        )
+        val models = listOf(
+            menuModel("device", "Device", 2),
+            menuModel("product", "Product", 1),
+            menuModel("simulator", "Simulator", null, enabled = false),
+        )
+        val content = requireNotNull(FrontendMenuMigrationCompiler.compile(models)).content
+        assertTrue(content.indexOf("'generated/Product/index', 'ProductGenerated'") <
+            content.indexOf("'generated/Device/index', 'DeviceGenerated'"))
+        assertTrue(content.contains("AND \"component\" NOT IN ('generated/Product/index', 'generated/Device/index')"))
+        assertEquals(content, requireNotNull(FrontendMenuMigrationCompiler.compile(models.reversed())).content)
+    }
+
+    @Test
     fun `菜单迁移指向生成页面并可重复写入`() {
         val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(model())))
         assertEquals("R__generated_frontend_menus.sql", migration.fileName)
