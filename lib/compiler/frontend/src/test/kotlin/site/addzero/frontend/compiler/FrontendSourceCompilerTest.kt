@@ -841,6 +841,33 @@ class FrontendSourceCompilerTest {
         formVisible = true,
     )
 
+    @Test
+    fun `查询条件过多时折叠为展开仅在超过常显上限后出现`() {
+        val base = model()
+        val extraFields = listOf(
+            field(20, "owner", "负责人", "String"),
+            field(21, "region", "区域", "String"),
+            field(22, "level", "等级", "String"),
+        )
+        val extraQueries = listOf(
+            query(20, "owner", "owner"),
+            query(21, "region", "region"),
+            query(22, "level", "level"),
+        )
+        val single = FrontendSourceCompiler.compile(base)
+            .files.single { file -> file.fileName == "index.vue" }.content
+        assertFalse(single.contains("queryExpanded"))
+        assertFalse(single.contains(">收起<"))
+
+        val expanded = FrontendSourceCompiler.compile(
+            base.copy(fields = base.fields + extraFields, queries = base.queries + extraQueries),
+        ).files.single { file -> file.fileName == "index.vue" }.content
+        assertTrue(expanded.contains("const queryExpanded = ref(false)"))
+        assertTrue(expanded.contains("v-show=\"queryExpanded\""))
+        assertTrue(expanded.contains("{{ queryExpanded ? '收起' : '展开' }}"))
+        assertEquals(1, Regex("v-show=\"queryExpanded\"").findAll(expanded).count())
+    }
+
     private fun query(id: Long, parameter: String, field: String) = LowcodeQueryMeta(
         id = id,
         modelId = 7,

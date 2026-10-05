@@ -23,7 +23,15 @@ internal fun renderPage(
         return renderTreePage(model, fields, operations, hasForm, tree)
     }
     val visibleQueryFields = queryFields.filterNot { query -> query.parameterName in treeTable?.queryParameters.orEmpty() }
-    val queryControls = visibleQueryFields.joinToString("\n") { query -> query.renderQueryControl() }
+    // 查询条件过多时只常显前几项，其余折叠到「展开」，避免筛选区挤占列表空间。
+    val collapsibleQueryFields = visibleQueryFields.drop(QUERY_COLLAPSE_FIELD_LIMIT)
+    val queryControls = visibleQueryFields.take(QUERY_COLLAPSE_FIELD_LIMIT)
+        .joinToString("\n") { query -> query.renderQueryControl() }
+    val collapsedQueryControls = collapsibleQueryFields
+        .joinToString("\n") { query -> query.renderQueryControl("v-show=\"queryExpanded\"") }
+        .takeIf(String::isNotEmpty)
+        ?.let { controls -> "\n$controls" }
+        .orEmpty()
     val fieldColumns = fields.filter { it.listVisible && it.fieldCode != "id" }.map(LowcodeFieldMeta::renderColumn)
     val relationColumns = relations
         .filter { relation -> relation.relation.listVisible }
@@ -195,14 +203,25 @@ internal fun renderPage(
     val queryDefaultsSource = if (queryDefaults.isBlank()) "" else ",\n$queryDefaults"
     val pageActions = listOf(createButton, exportButton, batchDeleteButton).filter(String::isNotBlank).joinToString("\n")
     val queryActions = pageActions.takeIf { treeTable == null }.orEmpty()
+    val queryExpandedState = if (collapsibleQueryFields.isEmpty()) "" else "\nconst queryExpanded = ref(false)"
+    val queryToggle = if (collapsibleQueryFields.isEmpty()) {
+        ""
+    } else {
+        """
+        <el-button link @click="queryExpanded = !queryExpanded">
+          {{ queryExpanded ? '收起' : '展开' }}
+          <Icon :icon="queryExpanded ? 'ep:arrow-up' : 'ep:arrow-down'" />
+        </el-button>
+        """.trimIndent().prependIndent("      ")
+    }
     val queryPanel = """
         |<ContentWrap>
         |  <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
-        |$queryControls
+        |$queryControls$collapsedQueryControls
         |    <el-form-item>
         |      <el-button @click="handleQuery"><Icon class="mr-5px" icon="ep:search" />查询</el-button>
         |      <el-button @click="resetQuery"><Icon class="mr-5px" icon="ep:refresh" />重置</el-button>
-        |$queryActions
+        |$queryActions$queryToggle
         |    </el-form-item>
         |  </el-form>
         |</ContentWrap>
@@ -280,6 +299,7 @@ internal fun renderPage(
         """.trimIndent()
     }.orEmpty()
     val resetState = treeTable?.renderResetState()?.let { "$it\n" }.orEmpty()
+    val resetQueryExpanded = if (collapsibleQueryFields.isEmpty()) "" else "\n  queryExpanded.value = false"
     val resetRestore = treeTable?.renderResetRestore()?.let { "$it\n" }.orEmpty()
     val mountedState = if (treeTable == null) "onMounted(getList)" else "onMounted(() => loadTree())"
     val styles = treeTable?.renderStyles()?.let { "\n$it" }.orEmpty()
@@ -322,7 +342,7 @@ internal fun renderPage(
         |const loading = ref(false)
         |const total = ref(0)
         |const rows = ref<${model.className}Row[]>([])
-        |const queryFormRef = ref()
+        |const queryFormRef = ref()$queryExpandedState
         |const queryParams = reactive({
         |  pageNo: 1,
         |  pageSize: 10$queryDefaultsSource
@@ -346,7 +366,7 @@ internal fun renderPage(
         |  getList()
         |}
         |
-        |const resetQuery = () => {
+        |const resetQuery = () => {$resetQueryExpanded
         |$resetState
         |  queryFormRef.value?.resetFields()
         |$resetRestore
@@ -423,3 +443,6 @@ private fun String.asTreeValueType(parameter: String, treeTable: FrontendTreeTab
 
 private fun FrontendTreeTable.initialQueryValue(): String =
     "undefined as TreeNode['${config.queryValueProperty.escapeTypescript()}'] | undefined"
+
+/** 查询面板常显条件数量；超出部分折叠到「展开」。 */
+private const val QUERY_COLLAPSE_FIELD_LIMIT = 3

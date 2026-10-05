@@ -5,10 +5,11 @@ import site.addzero.platform.lowcode.generator.LowcodeQueryOperator
 import site.addzero.platform.lowcode.generator.LowcodeQueryValueType
 import site.addzero.platform.lowcode.generator.LsiLowcodeTree
 
-internal fun FrontendQueryField.renderQueryControl(): String {
+internal fun FrontendQueryField.renderQueryControl(formItemAttribute: String = ""): String {
     val field = field
     val displayLabel = label.escapeHtml()
     val property = parameterName
+    val attribute = formItemAttribute.takeIf(String::isNotBlank)?.let { value -> " $value" }.orEmpty()
     val control = when {
         field.dictCode != null -> {
             val dictionaryFunction = field.dictionaryFunction()
@@ -42,7 +43,7 @@ internal fun FrontendQueryField.renderQueryControl(): String {
     }
     val indentedControl = control.prependIndent("  ")
     return """
-        |<el-form-item label="$displayLabel" prop="$property">
+        |<el-form-item label="$displayLabel" prop="$property"$attribute>
         |$indentedControl
         |</el-form-item>
     """.trimMargin().prependIndent("      ")
