@@ -28,6 +28,24 @@ class ModbusDriverTest {
     }
 
     @Test
+    fun `uses binding context for register offset and unit`() = runBlocking {
+        val context = mapper.readTree("""{"startAddress":418,"identifierPrefix":"holding-register:","unitId":7,"byteOrder":"LITTLE_ENDIAN"}""")
+        val events = driver.decode(
+            InboundFrame(
+                capabilityKey = "MODBUS_TCP",
+                channel = "connection-1",
+                payload = hex("000100000007010304000A0014"),
+                context = context,
+            ),
+            config,
+        )
+
+        assertEquals(listOf("holding-register:418", "holding-register:419"), events.map { it.thingIdentifier })
+        assertEquals("7", events.first().attributes["unitId"])
+        assertEquals("LITTLE_ENDIAN", events.first().attributes["byteOrder"])
+    }
+
+    @Test
     fun `encodes write single register command`() = runBlocking {
         val frame = driver.encode(
             ThingServiceCommand(

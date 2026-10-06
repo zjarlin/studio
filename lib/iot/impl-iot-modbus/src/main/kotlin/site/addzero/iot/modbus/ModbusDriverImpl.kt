@@ -34,8 +34,21 @@ class ModbusDriverImpl(
         require(unsigned(frame.payload[2]) == 0 && unsigned(frame.payload[3]) == 0) { "Modbus 协议标识必须为 0" }
         val function = unsigned(frame.payload[7])
         require(function and 0x80 == 0) { "Modbus 设备返回异常码: ${unsigned(frame.payload[8])}" }
-        val prefix = config["identifierPrefix"]?.stringValue() ?: defaultPrefix(function)
-        val startAddress = config["startAddress"]?.intValue() ?: 0
+        val binding = frame.context
+        val prefix = binding?.get("identifierPrefix")?.stringValue()
+            ?: config["identifierPrefix"]?.stringValue()
+            ?: defaultPrefix(function)
+        // 点位绑定声明的协议偏移优先于连接默认起点，完整保留 0/1 基与从站等上下文。
+        val startAddress = binding?.get("startAddress")?.intValue()
+            ?: binding?.get("address")?.intValue()
+            ?: config["startAddress"]?.intValue() ?: 0
+        val unitId = binding?.get("unitId")?.intValue()
+            ?: binding?.get("unit-id")?.intValue()
+            ?: config["unitId"]?.intValue()
+            ?: config["default-unit-identifier"]?.intValue()
+        val byteOrder = binding?.get("byteOrder")?.stringValue()
+            ?: config["byteOrder"]?.stringValue()
+            ?: config["default-payload-byte-order"]?.stringValue()
         val values = when (function) {
             1, 2 -> decodeBits(frame.payload)
             3, 4 -> decodeRegisters(frame.payload)
@@ -49,7 +62,11 @@ class ModbusDriverImpl(
                 thingIdentifier = "$prefix${startAddress + index}",
                 value = objectMapper.valueToTree(value),
                 occurredAtEpochMillis = System.currentTimeMillis(),
-                attributes = mapOf("functionCode" to function.toString()),
+                attributes = buildMap {
+                    put("functionCode", function.toString())
+                    unitId?.let { put("unitId", it.toString()) }
+                    byteOrder?.let { put("byteOrder", it) }
+                },
             )
         }
     }

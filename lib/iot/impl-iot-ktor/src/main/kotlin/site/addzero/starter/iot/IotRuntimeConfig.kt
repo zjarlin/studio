@@ -7,6 +7,8 @@ import site.addzero.starter.database.DatabaseConfigSpi
 /** IoT 宿主运行时的配置契约。 */
 interface IotRuntimeConfigSpi {
     val collectionEnabled: Boolean
+    /** 推送/订阅型接入总开关；独立于 [collectionEnabled]，默认与数据库可用性一致。 */
+    val pushIngestionEnabled: Boolean
     val collectionRetryDelayMillis: Long
     val simulatorEnabled: Boolean
     val simulatorReapIntervalMillis: Long
@@ -33,6 +35,13 @@ class ApplicationConfigIotRuntimeConfigSpi(
         get() = databaseConfig.enabled && boolean(
             path = "app.collection.enabled",
             environmentName = "IOT_COLLECTION_ENABLED",
+            defaultValue = true,
+        )
+
+    override val pushIngestionEnabled: Boolean
+        get() = databaseConfig.enabled && boolean(
+            path = "app.pushIngestion.enabled",
+            environmentName = "IOT_PUSH_INGESTION_ENABLED",
             defaultValue = true,
         )
 

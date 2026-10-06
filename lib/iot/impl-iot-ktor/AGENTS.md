@@ -12,14 +12,17 @@
 
 ## 配置
 
-- `IOT_COLLECTION_ENABLED`：采集总开关，默认 `true`。
+- `IOT_COLLECTION_ENABLED`：轮询采集总开关，默认 `true`。
+- `IOT_PUSH_INGESTION_ENABLED`：推送/订阅型接入总开关（MQTT 等），独立于轮询采集，默认 `true`。
 - `IOT_COLLECTION_RETRY_DELAY_MILLIS`：采集运行时异常后的重试间隔，默认 `1000`。
 - `IOT_SIMULATOR_ENABLED`：模拟器生命周期总开关，默认 `true`。
 - `IOT_SIMULATOR_REAP_INTERVAL_MILLIS`：模拟器状态回收周期，默认 `5000`。
 - `IOT_SIMULATOR_SERIAL_BRIDGE`：虚拟串口桥接命令，默认 `socat`。
 
-模块不要求修改宿主 `common.yaml`，也提供可选的应用配置键 `app.collection.*` 和
-`app.simulator.*`。覆盖优先级为环境变量、应用配置、模块默认值。
+模块不要求修改宿主 `common.yaml`，也提供可选的应用配置键 `app.collection.*`、
+`app.pushIngestion.*` 和 `app.simulator.*`。覆盖优先级为环境变量、应用配置、模块默认值。
+轮询与推送是两个独立的运行时 SPI（`DeviceCollectionRuntime` / `DevicePushRuntime`），
+关闭 `IOT_COLLECTION_ENABLED` 不会停止推送接入。
 
 数据库未启用时，采集和模拟器生命周期均不会启动。
 

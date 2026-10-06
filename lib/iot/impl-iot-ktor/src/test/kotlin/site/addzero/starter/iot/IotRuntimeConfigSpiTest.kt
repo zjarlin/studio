@@ -16,6 +16,7 @@ class IotRuntimeConfigSpiTest {
         )
 
         assertEquals(true, config.collectionEnabled)
+        assertEquals(true, config.pushIngestionEnabled)
         assertEquals(1_000, config.collectionRetryDelayMillis)
         assertEquals(true, config.simulatorEnabled)
         assertEquals(5_000, config.simulatorReapIntervalMillis)
@@ -45,6 +46,29 @@ class IotRuntimeConfigSpiTest {
     }
 
     @Test
+    fun `轮询关闭时推送接入仍独立启用`() {
+        val config = ApplicationConfigIotRuntimeConfigSpi(
+            MapApplicationConfig("app.collection.enabled" to "false"),
+            StubDatabaseConfigSpi(database = testDatabaseConfig()),
+            FakeIotRuntimeEnvironment(mapOf("IOT_COLLECTION_ENABLED" to "false")),
+        )
+
+        assertEquals(false, config.collectionEnabled)
+        assertEquals(true, config.pushIngestionEnabled)
+    }
+
+    @Test
+    fun `推送接入可单独关闭`() {
+        val config = ApplicationConfigIotRuntimeConfigSpi(
+            MapApplicationConfig(),
+            StubDatabaseConfigSpi(database = testDatabaseConfig()),
+            FakeIotRuntimeEnvironment(mapOf("IOT_PUSH_INGESTION_ENABLED" to "false")),
+        )
+
+        assertEquals(false, config.pushIngestionEnabled)
+    }
+
+    @Test
     fun `数据库不可用时生命周期关闭`() {
         val config = ApplicationConfigIotRuntimeConfigSpi(
             MapApplicationConfig(),
@@ -53,6 +77,7 @@ class IotRuntimeConfigSpiTest {
         )
 
         assertEquals(false, config.collectionEnabled)
+        assertEquals(false, config.pushIngestionEnabled)
         assertEquals(false, config.simulatorEnabled)
     }
 
