@@ -93,6 +93,111 @@
         </el-table-column>
       </el-table>
       <el-button class="mt-10px" text type="primary" @click="addField">新增字段</el-button>
+
+      <el-divider content-position="left">查询条件</el-divider>
+      <el-alert
+        class="mb-10px"
+        :closable="false"
+        show-icon
+        type="info"
+        title="查询条件决定列表页顶部的筛选控件；字段取自上方字段列表，参数名留空时默认按字段名请求。"
+      />
+      <div
+        v-for="(query, queryIndex) in formData.queries"
+        :key="queryIndex"
+        class="metadata-query"
+      >
+        <el-row :gutter="12">
+          <el-col :span="6">
+            <el-form-item label="编码">
+              <el-input v-model="query.queryCode" placeholder="例如 name" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="6">
+            <el-form-item label="标签">
+              <el-input v-model="query.label" placeholder="列表页显示名" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="5">
+            <el-form-item label="组逻辑">
+              <el-select v-model="query.logic" class="w-full">
+                <el-option
+                  v-for="option in queryLogicOptions"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="7">
+            <el-form-item label="操作">
+              <el-button link type="danger" @click="formData.queries.splice(queryIndex, 1)">
+                删除条件组
+              </el-button>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-table :data="query.items" border size="small">
+          <el-table-column label="字段" min-width="140">
+            <template #default="{ row }">
+              <el-select
+                v-model="row.fieldCode"
+                filterable
+                placeholder="选择字段"
+                class="w-full"
+                @change="syncParamName(row)"
+              >
+                <el-option
+                  v-for="field in formData.fields"
+                  :key="field.fieldCode"
+                  :label="field.label ? `${field.label}（${field.fieldCode}）` : field.fieldCode"
+                  :value="field.fieldCode"
+                />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="运算符" width="150">
+            <template #default="{ row }">
+              <el-select v-model="row.operator" class="w-full">
+                <el-option
+                  v-for="option in queryOperatorOptions"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="值类型" width="140">
+            <template #default="{ row }">
+              <el-select v-model="row.valueType" class="w-full">
+                <el-option
+                  v-for="option in queryValueTypeOptions"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="参数名" width="150">
+            <template #default="{ row }">
+              <el-input v-model="row.paramName" placeholder="留空用字段名" />
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="80">
+            <template #default="{ $index }">
+              <el-button link type="danger" @click="query.items.splice($index, 1)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-button class="mt-10px" text type="primary" @click="addQueryItem(query)">
+          新增字段条件
+        </el-button>
+      </div>
+      <el-button class="mt-10px" text type="primary" @click="addQuery">新增查询条件组</el-button>
     </el-form>
 
     <template #footer>
@@ -108,7 +213,9 @@ import {
   ModelApi,
   type LibraryFeatureView,
   type LibraryView,
-  type ModelCommand
+  type ModelCommand,
+  type QueryCommand,
+  type QueryConditionCommand
 } from '../../../api/studioMetadata'
 
 defineOptions({ name: 'InfraMetadataModelForm' })
@@ -125,6 +232,38 @@ const submitLoading = ref(false)
 const libraries = ref<LibraryView[]>([])
 const features = ref<LibraryFeatureView[]>([])
 const libraryId = ref<number>()
+
+/** 查询组逻辑、运算符与值类型；与后端 site.addzero.studio.contract 枚举保持一致。 */
+const queryLogicOptions = [
+  { label: '并且', value: 'AND' },
+  { label: '或者', value: 'OR' }
+]
+
+const queryOperatorOptions = [
+  { label: '等于', value: 'EQ' },
+  { label: '不等于', value: 'NE' },
+  { label: '包含', value: 'LIKE' },
+  { label: '以此开始', value: 'STARTS_WITH' },
+  { label: '以此结束', value: 'ENDS_WITH' },
+  { label: '大于', value: 'GT' },
+  { label: '大于等于', value: 'GE' },
+  { label: '小于', value: 'LT' },
+  { label: '小于等于', value: 'LE' },
+  { label: '在集合中', value: 'IN' },
+  { label: '不在集合中', value: 'NOT_IN' },
+  { label: '区间', value: 'BETWEEN' },
+  { label: '时间区间', value: 'TIME_RANGE' },
+  { label: '空值状态', value: 'NULL_STATE' },
+  { label: '零值状态', value: 'ZERO_STATE' }
+]
+
+const queryValueTypeOptions = [
+  { label: '单值', value: 'SINGLE' },
+  { label: '区间', value: 'RANGE' },
+  { label: '日期区间', value: 'DATE_RANGE' },
+  { label: '日期时间区间', value: 'DATETIME_RANGE' },
+  { label: '多值', value: 'MULTIPLE' }
+]
 
 const formData = reactive<ModelCommand>({
   featureId: 0,
@@ -223,6 +362,40 @@ const loadDetail = async (id: number) => {
   }
 }
 
+const addQuery = () => {
+  formData.queries.push({
+    orderNo: (formData.queries.length + 1) * 10,
+    queryCode: '',
+    label: '',
+    logic: 'AND',
+    items: []
+  })
+}
+
+const addQueryItem = (query: QueryCommand) => {
+  const item: QueryConditionCommand = {
+    orderNo: (query.items.length + 1) * 10,
+    fieldCode: '',
+    operator: 'EQ',
+    valueType: 'SINGLE',
+    paramName: null
+  }
+  query.items.push(item)
+}
+
+/** 记录自动同步过的参数名，用户手改后不再覆盖。 */
+const autoParamNames = new WeakMap<QueryConditionCommand, string>()
+
+/** 参数名默认跟随字段名，保证生成的列表页参数与运行时属性映射一致。 */
+const syncParamName = (item: QueryConditionCommand) => {
+  const autoValue = autoParamNames.get(item)
+  if (item.paramName && item.paramName !== autoValue) {
+    return
+  }
+  item.paramName = item.fieldCode
+  autoParamNames.set(item, item.fieldCode)
+}
+
 const addField = () => {
   formData.fields.push({
     orderNo: (formData.fields.length + 1) * 10,
@@ -241,8 +414,36 @@ const addField = () => {
   })
 }
 
+/** 空参数名、空标签或空字段条件会被后端拒绝，先给出可读提示，避免整份模型保存失败。 */
+const validateQueries = () => {
+  for (const [index, query] of formData.queries.entries()) {
+    const position = index + 1
+    if (!query.queryCode?.trim()) {
+      useMessage().error(`第 ${position} 个查询条件组缺少参数名`)
+      return false
+    }
+    if (!query.label?.trim()) {
+      useMessage().error(`第 ${position} 个查询条件组缺少标签`)
+      return false
+    }
+    if (!query.items.length) {
+      useMessage().error(`第 ${position} 个查询条件组至少需要一个字段条件`)
+      return false
+    }
+    if (query.items.some((item) => !item.fieldCode)) {
+      useMessage().error(`第 ${position} 个查询条件组存在未选择字段的条件`)
+      return false
+    }
+  }
+  return true
+}
+
 const submitForm = async () => {
   await formRef.value.validate()
+  if (!validateQueries()) {
+    return
+  }
+  formData.queries.forEach((query) => query.items.forEach(syncParamName))
   submitLoading.value = true
   try {
     const saved =
@@ -261,3 +462,12 @@ const submitForm = async () => {
 
 defineExpose({ open: openForm })
 </script>
+
+<style scoped>
+.metadata-query {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+}
+</style>
