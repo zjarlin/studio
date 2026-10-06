@@ -6,6 +6,7 @@
 - `protocols()` 汇总实际 PLC4X ServiceLoader 结果与原生 OPC UA 适配器。协议编码与驱动标识分开，OPC UA 可有多个实现；默认 `opcua` 实现支持 Milo 原生方法及事件。
 - `connect(DeviceConnection(...))` 返回可读取、写入、调用和观察的会话，必须在 `finally` 中 `close()`。界面目录来自 SDK，连接建立后用会话 capabilities 判断真实操作能力。
 - `ProtocolCatalog.kt` 仅补充示例，不能用示例表决定已安装协议。元数据参数、传输方式及秘密字段标记来自 SDK。
+- 传输元数据的局部键必须归一化为 URL 的完整键（如 `serial.baud-rate`、`cotp.remote-rack`），协议参数保留原名；避免前端写入驱动不会读取的局部键或让不同配置层的同名参数互相覆盖。回归见 `AddressEditorCompatibilityTest`。
 - 真实读写、方法及订阅验收见 device-simulator 的 `NativeCapabilitiesTest` 和 `DeviceSimulatorIntegrationTest`。
 
 ## 选择依赖与入口
