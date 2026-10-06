@@ -23,9 +23,16 @@ internal fun renderPage(
         return renderTreePage(model, fields, operations, hasForm, tree)
     }
     val visibleQueryFields = queryFields.filterNot { query -> query.parameterName in treeTable?.queryParameters.orEmpty() }
-    // 查询条件过多时只常显前几项，其余折叠到「展开」，避免筛选区挤占列表空间。
-    val collapsibleQueryFields = visibleQueryFields.drop(QUERY_COLLAPSE_FIELD_LIMIT)
-    val queryControls = visibleQueryFields.take(QUERY_COLLAPSE_FIELD_LIMIT)
+    // 名称查询条件是列表页的必备入口，无论条件多少都常显；其余条件按元数据顺序常显前几项，
+    // 超出部分折叠到「展开」，避免筛选区挤占列表空间。
+    val collapsibleParameters = visibleQueryFields
+        .filterNot(FrontendQueryField::isNameQuery)
+        .drop(QUERY_COLLAPSE_FIELD_LIMIT)
+        .mapTo(hashSetOf(), FrontendQueryField::parameterName)
+    val collapsibleQueryFields = visibleQueryFields
+        .filter { query -> query.parameterName in collapsibleParameters }
+    val queryControls = visibleQueryFields
+        .filterNot { query -> query.parameterName in collapsibleParameters }
         .joinToString("\n") { query -> query.renderQueryControl() }
     val collapsedQueryControls = collapsibleQueryFields
         .joinToString("\n") { query -> query.renderQueryControl("v-show=\"queryExpanded\"") }
@@ -444,5 +451,10 @@ private fun String.asTreeValueType(parameter: String, treeTable: FrontendTreeTab
 private fun FrontendTreeTable.initialQueryValue(): String =
     "undefined as TreeNode['${config.queryValueProperty.escapeTypescript()}'] | undefined"
 
-/** 查询面板常显条件数量；超出部分折叠到「展开」。 */
+/** 名称查询条件始终常显，不参与折叠；名称属性由模型显示名约定映射到 `name`。 */
+private fun FrontendQueryField.isNameQuery(): Boolean = field.fieldCode == NAME_QUERY_FIELD_CODE
+
+private const val NAME_QUERY_FIELD_CODE = "name"
+
+/** 查询面板常显条件数量；名称条件之外的超出部分折叠到「展开」。 */
 private const val QUERY_COLLAPSE_FIELD_LIMIT = 3

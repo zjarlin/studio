@@ -868,6 +868,31 @@ class FrontendSourceCompilerTest {
         assertEquals(1, Regex("v-show=\"queryExpanded\"").findAll(expanded).count())
     }
 
+    @Test
+    fun `名称查询条件在条件过多时仍然常显`() {
+        val base = model()
+        val extraFields = listOf(
+            field(30, "name", "名称", "String"),
+            field(31, "owner", "负责人", "String"),
+            field(32, "region", "区域", "String"),
+            field(33, "level", "等级", "String"),
+        )
+        val extraQueries = listOf(
+            query(30, "owner", "owner"),
+            query(31, "region", "region"),
+            query(32, "level", "level"),
+            query(33, "name", "name"),
+        )
+        val page = FrontendSourceCompiler.compile(
+            base.copy(fields = base.fields + extraFields, queries = base.queries + extraQueries),
+        ).files.single { file -> file.fileName == "index.vue" }.content
+
+        // 名称字段排在常显上限之外，仍必须常显，不得折叠到「展开」。
+        assertTrue(page.contains("<el-form-item label=\"name\" prop=\"name\">"))
+        assertFalse(page.contains("<el-form-item label=\"name\" prop=\"name\" v-show=\"queryExpanded\">"))
+        assertTrue(page.contains("<el-form-item label=\"level\" prop=\"level\" v-show=\"queryExpanded\">"))
+    }
+
     private fun query(id: Long, parameter: String, field: String) = LowcodeQueryMeta(
         id = id,
         modelId = 7,
