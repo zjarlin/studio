@@ -3,6 +3,7 @@ package site.addzero.iot.modbus
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import site.addzero.iot.driver.InboundFrame
 import site.addzero.iot.driver.ThingServiceCommand
 import site.addzero.platform.web.platformObjectMapper
@@ -43,6 +44,15 @@ class ModbusDriverTest {
         assertEquals(listOf("holding-register:418", "holding-register:419"), events.map { it.thingIdentifier })
         assertEquals("7", events.first().attributes["unitId"])
         assertEquals("LITTLE_ENDIAN", events.first().attributes["byteOrder"])
+    }
+
+    @Test
+    fun `binding schema exposes protocol context for thing model mapping`() {
+        val bindingSchema = driver.capabilities.single().bindingSchema
+        val properties = bindingSchema["properties"]
+        listOf("address", "startAddress", "identifierPrefix", "unitId", "byteOrder").forEach { key ->
+            assertNotNull(properties[key], "Modbus binding schema 缺少上下文字段: $key")
+        }
     }
 
     @Test
