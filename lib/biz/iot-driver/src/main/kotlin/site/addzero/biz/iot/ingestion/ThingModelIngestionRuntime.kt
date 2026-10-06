@@ -88,7 +88,13 @@ class ThingModelIngestionRuntime(
               "type":"object",
               "required":["transport"],
               "properties":{
-                "transport":{"type":"string","enum":[${DriverTransport.entries.joinToString(",") { "\"${it.name}\"" }}]}
+                "transport":{"type":"string","enum":[${DriverTransport.entries.joinToString(",") { "\"${it.name}\"" }}]},
+                "endpoint":{"type":"string","title":"Broker / 服务地址","description":"MQTT 使用 mqtt:tcp://host:port，HTTP 使用基础地址"},
+                "subscribeTopics":{"type":"array","title":"订阅主题","description":"MQTT 上报主题，支持 + 和 # 通配符"},
+                "sourceNodeKey":{"type":"string","title":"来源设备键","description":"报文未包含来源键时使用的设备 deviceKey"},
+                "username":{"type":"string","title":"用户名"},
+                "password":{"type":"string","title":"密码"},
+                "qos":{"type":"integer","title":"QoS"}
               }
             }
         """.trimIndent()

@@ -29,6 +29,14 @@ class ThingModelIngestionControllerTest {
                     events = listOf(InboundEventResult("PROPERTY_REPORTED", "temperature", true)),
                 )
             }
+
+            override suspend fun ingestConnection(
+                connectionBindingId: Long,
+                channel: String,
+                payload: String,
+                payloadEncoding: site.addzero.iot.driver.PayloadEncoding,
+                attributes: Map<String, String>,
+            ): InboundIngestionResult = error("not used")
         }
         application {
             configurePlatformWeb()
@@ -58,9 +66,11 @@ class ThingModelIngestionControllerTest {
     @Test
     fun `generic mapping keeps mapped source keys while proprietary codecs filter by requested device`() {
         val event = IotEventEnvelope(IotEventType.PROPERTY_REPORTED, "mapped-node", "temperature", null, 1)
+        val generic = IngestionRoute(1, null, 1, 1, null, mapper.createObjectNode(), mapper.createObjectNode())
+        val vendor = generic.copy(capabilityKey = "SIXIN_WG", sourceNodeKey = "device-1")
 
-        assertEquals(true, acceptsDecodedEvent(null, "device-1", event))
-        assertEquals(false, acceptsDecodedEvent("SIXIN_WG", "device-1", event))
-        assertEquals(true, acceptsDecodedEvent("SIXIN_WG", "mapped-node", event))
+        assertEquals(true, acceptsDecodedEvent(generic, event))
+        assertEquals(false, acceptsDecodedEvent(vendor, event))
+        assertEquals(true, acceptsDecodedEvent(vendor, event.copy(sourceNodeKey = "device-1")))
     }
 }

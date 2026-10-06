@@ -7,6 +7,8 @@
   "identifierField": "m",
   "valueField": "v",
   "decimalScale": 3,
+  "endpoint": "mqtt:tcp://127.0.0.1:1883",
+  "subscribeTopics": ["/GW/user/get"],
   "commandTopicTemplate": "/{gatewayDeviceKey}/user/cmd/set",
   "commandRootField": "data",
   "commandSourceNodeField": "dev",

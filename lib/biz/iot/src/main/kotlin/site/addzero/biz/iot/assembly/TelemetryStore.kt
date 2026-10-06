@@ -19,6 +19,27 @@ class TelemetryStore(private val database: AssemblyDatabase) {
         }
     }
 
+    internal fun pushBindings(): List<PushConnectionBinding> = database.read { connection ->
+        connection.rows("""
+            SELECT b.id,b.configuration,d.device_key
+            FROM iot_driver_binding b
+            JOIN iot_device d ON d.id=b.owner_node_id
+            WHERE b.deleted=0 AND b.status=1 AND d.deleted=0 AND d.status=1
+              AND b.configuration->>'transport'='MQTT'
+              AND b.configuration->>'endpoint' LIKE 'mqtt:%'
+              AND jsonb_typeof(b.configuration->'subscribeTopics')='array'
+            ORDER BY b.id
+        """.trimIndent()) { row ->
+            val configuration = database.mapper.readTree(row.getString("configuration"))
+            PushConnectionBinding(
+                id = row.getLong("id"),
+                connectionString = configuration["endpoint"]?.stringValue().orEmpty(),
+                topics = configuration["subscribeTopics"]?.mapNotNull { it.stringValue()?.trim()?.takeIf(String::isNotEmpty) }.orEmpty(),
+                fingerprint = configuration.toString(),
+            )
+        }.filter { it.connectionString.isNotBlank() && it.topics.isNotEmpty() }
+    }
+
     internal fun checkpoints(view: AssemblyView): Map<String, ConnectionCheckpoint> = database.read { connection ->
         connection.rows("SELECT * FROM iot_connection_collection_state WHERE device_node_id=? AND configuration_revision=?", view.nodeId.nodeId(), view.revision) {
             val id = it.uuid("connection_id").toString()

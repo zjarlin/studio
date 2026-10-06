@@ -36,6 +36,14 @@ data class InboundEventResult(
 
 interface InboundIngestionService {
     suspend fun ingest(request: InboundIngestionRequest): InboundIngestionResult
+
+    suspend fun ingestConnection(
+        connectionBindingId: Long,
+        channel: String,
+        payload: String,
+        payloadEncoding: PayloadEncoding = PayloadEncoding.TEXT,
+        attributes: Map<String, String> = emptyMap(),
+    ): InboundIngestionResult
 }
 
 /** Runtime adapter for push transports such as gateway HTTP callbacks. */
@@ -47,21 +55,41 @@ class ThingModelIngestionService(
 ) : InboundIngestionService {
     override suspend fun ingest(request: InboundIngestionRequest): InboundIngestionResult {
         val routes = findRoutes(request.sourceNodeKey)
+        return ingestRoutes(routes, request.channel, request.payload, request.payloadEncoding, request.attributes)
+    }
+
+    override suspend fun ingestConnection(
+        connectionBindingId: Long,
+        channel: String,
+        payload: String,
+        payloadEncoding: PayloadEncoding,
+        attributes: Map<String, String>,
+    ): InboundIngestionResult = ingestRoutes(
+        findRoutesByConnection(connectionBindingId), channel, payload, payloadEncoding, attributes,
+    )
+
+    private suspend fun ingestRoutes(
+        routes: List<IngestionRoute>,
+        channel: String,
+        payload: String,
+        payloadEncoding: PayloadEncoding,
+        attributes: Map<String, String>,
+    ): InboundIngestionResult {
         val results = mutableListOf<InboundEventResult>()
         var decodedCount = 0
         routes.forEach { route ->
             val decoded = catalog.decode(
                 DriverDecodeRequest(
                     capabilityKey = route.capabilityKey,
-                    channel = request.channel,
-                    payload = request.payload,
-                    payloadEncoding = request.payloadEncoding,
+                    channel = channel,
+                    payload = payload,
+                    payloadEncoding = payloadEncoding,
                     config = selectDecodeConfiguration(route.capabilityKey, route.bindingConfiguration, route.connectionConfiguration),
-                    attributes = request.attributes,
+                    attributes = attributes,
                 ),
             )
             decodedCount += decoded.size
-            val properties = decoded.filter { event -> acceptsDecodedEvent(route.capabilityKey, request.sourceNodeKey, event) }
+            val properties = decoded.filter { event -> acceptsDecodedEvent(route, event) }
             val identifiers = propertyIdentifiers(route.thingModelId)
             val routeResults = properties.map { event ->
                 val identifier = event.thingIdentifier
@@ -88,6 +116,24 @@ class ThingModelIngestionService(
             statement.setString(2, sourceNodeKey)
             statement.executeQuery().use { result -> if (result.next()) result.getLong("id") to (result.getObject("tenant_id") as Long?) else null }
         } ?: throw IllegalArgumentException("未找到上报设备: $sourceNodeKey")
+        routesByOwner(connection, deviceId.first, deviceId.second)
+    }
+
+    private fun findRoutesByConnection(connectionBindingId: Long): List<IngestionRoute> = dataSource.connection.use { connection ->
+        connection.prepareStatement("""
+            SELECT id, owner_node_id, tenant_id, capability_key, configuration
+            FROM iot_driver_binding
+            WHERE id = ? AND deleted = 0 AND status = 1
+        """.trimIndent()).use { statement ->
+            statement.setLong(1, connectionBindingId)
+            statement.executeQuery().use { result ->
+                if (!result.next()) throw IllegalArgumentException("连接绑定不存在或已停用: $connectionBindingId")
+                routesByOwner(connection, result.getLong("owner_node_id"), result.getObject("tenant_id") as Long?, connectionBindingId)
+            }
+        }
+    }
+
+    private fun routesByOwner(connection: Connection, ownerNodeId: Long, tenantId: Long?, connectionBindingId: Long? = null): List<IngestionRoute> =
         connection.prepareStatement("""
             SELECT tb.thing_model_id, tb.capability_key AS binding_capability_key,
                    tb.configuration AS binding_configuration,
@@ -97,15 +143,18 @@ class ThingModelIngestionService(
             JOIN iot_driver_binding db ON db.id = tb.connection_binding_id
             WHERE tb.owner_node_id = ? AND tb.deleted = 0 AND tb.status = 1
               AND db.deleted = 0 AND db.status = 1
+              AND (? IS NULL OR db.id = ?)
             ORDER BY tb.id
         """.trimIndent()).use { statement ->
-            statement.setLong(1, deviceId.first)
+            statement.setLong(1, ownerNodeId)
+            statement.setObject(2, connectionBindingId)
+            statement.setObject(3, connectionBindingId)
             statement.executeQuery().use { result ->
                 buildList {
                     while (result.next()) add(
                         IngestionRoute(
-                            deviceId = deviceId.first,
-                            tenantId = deviceId.second,
+                            deviceId = ownerNodeId,
+                            tenantId = tenantId,
                             connectionBindingId = result.getLong("connection_binding_id"),
                             thingModelId = result.getLong("thing_model_id"),
                             capabilityKey = result.getString("binding_capability_key") ?: result.getString("connection_capability_key"),
@@ -117,7 +166,6 @@ class ThingModelIngestionService(
                     ?: throw IllegalArgumentException("设备尚未配置可用的物模型接入映射")
             }
         }
-    }
 
     private fun propertyIdentifiers(thingModelId: Long): Set<String> = dataSource.connection.use { connection ->
         connection.prepareStatement("""
@@ -195,14 +243,11 @@ internal fun selectDecodeConfiguration(
     connectionConfiguration: tools.jackson.databind.JsonNode,
 ): tools.jackson.databind.JsonNode = if (capabilityKey == null) bindingConfiguration else connectionConfiguration
 
-internal fun acceptsDecodedEvent(
-    capabilityKey: String?,
-    requestSourceNodeKey: String,
-    event: IotEventEnvelope,
-): Boolean = event.eventType == IotEventType.PROPERTY_REPORTED &&
-    (capabilityKey == null || event.sourceNodeKey == null || event.sourceNodeKey == requestSourceNodeKey)
+internal fun acceptsDecodedEvent(route: IngestionRoute, event: IotEventEnvelope): Boolean =
+    event.eventType == IotEventType.PROPERTY_REPORTED &&
+        (route.capabilityKey == null || route.sourceNodeKey == null || event.sourceNodeKey == route.sourceNodeKey)
 
-private data class IngestionRoute(
+internal data class IngestionRoute(
     val deviceId: Long,
     val tenantId: Long?,
     val connectionBindingId: Long,
@@ -210,4 +255,5 @@ private data class IngestionRoute(
     val capabilityKey: String?,
     val bindingConfiguration: tools.jackson.databind.JsonNode,
     val connectionConfiguration: tools.jackson.databind.JsonNode,
+    val sourceNodeKey: String? = bindingConfiguration["sourceNodeKey"]?.stringValue(),
 )

@@ -19,3 +19,14 @@ interface DeviceSession {
     fun events(subscription: DeviceEventSubscription): Flow<DeviceObservation>
     suspend fun close()
 }
+
+/** Optional raw push-frame capability used by protocol-specific ingestion runtimes. */
+data class DeviceFrame(
+    val channel: String,
+    val payload: ByteArray,
+    val attributes: Map<String, String> = emptyMap(),
+)
+
+interface StreamingDeviceSession : DeviceSession {
+    fun frames(topics: List<String>): Flow<DeviceFrame>
+}

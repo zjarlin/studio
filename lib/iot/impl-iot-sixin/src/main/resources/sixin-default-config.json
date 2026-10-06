@@ -1,6 +1,8 @@
 {
   "subdevicesField":"subdev","dataField":"data","timestampField":"ctime","timestampPattern":"yyyy/MM/dd HH:mm:ss","zoneOffsetHours":8,
   "identifierNumberPattern":"\\D*(\\d+)",
+  "endpoint":"mqtt:tcp://127.0.0.1:1883",
+  "subscribeTopics":["/GW/user/get"],
   "nodeMappings":[
     {"sourceNodeKey":"CXG6","indexMin":1,"indexMax":35,"exactValues":[16385,16386,16387,16388,16389,16390,24577]},
     {"sourceNodeKey":"JXG9","indexMin":36,"indexMax":70,"exactValues":[16391,16392,16393,16394,16395,16396,24578]},

@@ -4,6 +4,8 @@
     "subdevicesField":{"type":"string"},"dataField":{"type":"string"},
     "timestampField":{"type":"string"},"timestampPattern":{"type":"string"},"zoneOffsetHours":{"type":"integer"},
     "identifierNumberPattern":{"type":"string"},"nodeMappings":{"type":"array"},
+    "endpoint":{"type":"string"},"subscribeTopics":{"type":"array","items":{"type":"string"}},
+    "username":{"type":"string"},"password":{"type":"string"},"qos":{"type":"integer"},
     "commandTopicTemplate":{"type":"string"},"commandDeviceField":{"type":"string"},"commandDataField":{"type":"string"},"commandQos":{"type":"integer"}
   },
   "required":["subdevicesField","dataField","timestampField","timestampPattern","identifierNumberPattern","nodeMappings","commandTopicTemplate","commandDeviceField","commandDataField"]

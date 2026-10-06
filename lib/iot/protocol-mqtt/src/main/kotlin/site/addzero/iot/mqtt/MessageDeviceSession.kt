@@ -11,7 +11,7 @@ import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 import site.addzero.iot.device.*
 import java.util.UUID
 
-internal class MessageDeviceSession(private val settings: BrokerSettings) : DeviceSession {
+internal class MessageDeviceSession(private val settings: BrokerSettings) : StreamingDeviceSession {
     private val client = MqttAsyncClient(settings.broker, "device-${UUID.randomUUID()}", MemoryPersistence())
     private val subscriptions = mutableSetOf<String>()
     private val subscriptionLock = Mutex()
@@ -96,6 +96,28 @@ internal class MessageDeviceSession(private val settings: BrokerSettings) : Devi
                 }
             }
         } finally { inbox.remove(channel); channel.cancel() }
+    }
+
+    /** Raw frames are needed by codec-based ingestion, which handles channels itself. */
+    override fun frames(topics: List<String>): Flow<DeviceFrame> = flow {
+        require(topics.isNotEmpty() && topics.all { it.isNotBlank() && '\u0000' !in it }) { "MQTT 订阅主题不能为空或包含空字符" }
+        require(topics.distinct().size == topics.size) { "MQTT 订阅主题不能重复" }
+        val channel = Channel<MessageFrame>(1024)
+        inbox.listen(channel)
+        try {
+            subscribe(topics.map { DeviceAddress(it, it) })
+            while (currentCoroutineContext().isActive) {
+                check(client.isConnected) { "MQTT 连接已断开" }
+                val frame = channel.receive()
+                emit(DeviceFrame(frame.topic, frame.payload, mapOf(
+                    "receivedAt" to frame.receivedAt.toString(),
+                    "retained" to frame.retained.toString(),
+                )))
+            }
+        } finally {
+            inbox.remove(channel)
+            channel.cancel()
+        }
     }
 
     override suspend fun invoke(action: DeviceInvocation): DeviceInvocationResult = throw UnsupportedOperationException("MQTT 动作使用发布指令及反馈点位，不提供原生方法")
