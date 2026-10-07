@@ -37,6 +37,71 @@ internal class MetadataJdbcStore(
 
     suspend fun <T> write(block: MetadataSession.() -> T): T = transaction(readOnly = false, block)
 
+    /** 读取管理员持久化的额外可编辑 contributor；缺少迁移时视为未授权。 */
+    fun readGrantedEditorIds(connection: Connection): Set<String> =
+        connection.prepareStatement("SELECT contributor_id FROM $schema.metadata_editor_grant").use { statement ->
+            statement.executeQuery().use { rows ->
+                buildSet {
+                    while (rows.next()) {
+                        add(rows.getString(1))
+                    }
+                }
+            }
+        }
+
+    /**
+     * 用给定集合整体替换管理员授权。
+     * 校验 contributor 必须已注册，避免留下无法解析的悬空授权。
+     */
+    suspend fun replaceGrantedEditorIds(ids: Set<String>): Set<String> = withContext(Dispatchers.IO) {
+        dataSource.connection.use { connection ->
+            connection.schema = schema
+            connection.autoCommit = false
+            try {
+                val unknown = ids - readRegisteredContributorIds(connection)
+                require(unknown.isEmpty()) {
+                    "未注册的 contributor: ${unknown.sorted().joinToString(", ")}"
+                }
+                connection.prepareStatement("DELETE FROM $schema.metadata_editor_grant").use { it.executeUpdate() }
+                if (ids.isNotEmpty()) {
+                    connection.prepareStatement(
+                        "INSERT INTO $schema.metadata_editor_grant (contributor_id) VALUES (?)",
+                    ).use { statement ->
+                        ids.sorted().forEach { id ->
+                            statement.setString(1, id)
+                            statement.addBatch()
+                        }
+                        statement.executeBatch()
+                    }
+                }
+                connection.commit()
+                ids
+            } catch (cause: Throwable) {
+                connection.rollback()
+                throw cause
+            }
+        }
+    }
+
+    private fun readRegisteredContributorIds(connection: Connection): Set<String> =
+        connection.prepareStatement("SELECT id FROM $schema.metadata_contributor").use { statement ->
+            statement.executeQuery().use { rows ->
+                buildSet {
+                    while (rows.next()) {
+                        add(rows.getString(1))
+                    }
+                }
+            }
+        }
+
+    /** 控制面读取管理员授权快照。 */
+    suspend fun readGrantedEditorIds(): Set<String> = withContext(Dispatchers.IO) {
+        dataSource.connection.use { connection ->
+            connection.schema = schema
+            readGrantedEditorIds(connection)
+        }
+    }
+
     suspend fun <T> compile(block: (LowcodeMetadata) -> T): T = withContext(Dispatchers.IO) {
         dataSource.connection.use { connection ->
             val previousSchema = connection.schema
@@ -64,7 +129,9 @@ internal class MetadataJdbcStore(
                 Connection.TRANSACTION_READ_COMMITTED
             }
             try {
-                val session = MetadataSession(connection, schema, editableContributorId, editableContributorIds, mapper)
+                // 管理员授权持久化在元数据库里，因此每次事务都重新解析，改动即时生效。
+                val sessionEditableIds = editableContributorIds + readGrantedEditorIds(connection)
+                val session = MetadataSession(connection, schema, editableContributorId, sessionEditableIds, mapper)
                 val result = session.block()
                 connection.commit()
                 result

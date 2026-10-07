@@ -273,6 +273,88 @@ class StudioMetadataControllerTest {
     }
 
     @Test
+    fun `控制面授权能即时放行, 撤销后立刻收回`(@TempDir resources: Path) {
+        withPostgresFixture(resources) { fixture ->
+            testApplication {
+                application {
+                    install(ContentNegotiation) {
+                        jackson()
+                    }
+                    routing {
+                        route("/studio/api") {
+                            fixture.controller.install(this)
+                        }
+                    }
+                }
+
+                // 初始没有任何持久化授权，跨库写入必须被拒绝。
+                assertEquals(
+                    HttpStatusCode.Forbidden,
+                    client.postJson(
+                        "/studio/api/lowcode/model/add",
+                        modelCommand(fixture.dependencyFeatureId),
+                    ).status,
+                )
+                val initial = client.get("/studio/api/lowcode/editor-grant").result()["data"]
+                assertTrue(initial["contributorIds"].isEmpty)
+
+                // 控制面放行后，无需重启，同一控制器即可写入依赖库。
+                val granted = client.putJson(
+                    "/studio/api/lowcode/editor-grant",
+                    mapOf("contributorIds" to listOf(DEPENDENCY_ID)),
+                )
+                assertEquals(HttpStatusCode.OK, granted.status)
+                val created = client.postJson(
+                    "/studio/api/lowcode/model/add",
+                    modelCommand(fixture.dependencyFeatureId),
+                )
+                assertEquals(HttpStatusCode.OK, created.status)
+
+                // 撤销授权后立即重新收紧，已存在的资源也不再可写。
+                val revoked = client.putJson(
+                    "/studio/api/lowcode/editor-grant",
+                    mapOf("contributorIds" to emptyList<String>()),
+                )
+                assertEquals(HttpStatusCode.OK, revoked.status)
+                assertEquals(
+                    HttpStatusCode.Forbidden,
+                    client.postJson(
+                        "/studio/api/lowcode/model/add",
+                        modelCommand(fixture.dependencyFeatureId),
+                    ).status,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `控制面拒绝未注册的 contributor 授权`(@TempDir resources: Path) {
+        withPostgresFixture(resources) { fixture ->
+            testApplication {
+                application {
+                    install(ContentNegotiation) {
+                        jackson()
+                    }
+                    routing {
+                        route("/studio/api") {
+                            fixture.controller.install(this)
+                        }
+                    }
+                }
+
+                val response = client.putJson(
+                    "/studio/api/lowcode/editor-grant",
+                    mapOf("contributorIds" to listOf("no-such-contributor")),
+                )
+                assertEquals(HttpStatusCode.BadRequest, response.status)
+                // 非法请求不得留下部分写入。
+                val current = client.get("/studio/api/lowcode/editor-grant").result()["data"]
+                assertTrue(current["contributorIds"].isEmpty)
+            }
+        }
+    }
+
+    @Test
     fun `管理员放行后可在额外 contributor 下新增模型，默认仍拒绝`(@TempDir resources: Path) {
         withPostgresFixture(resources) { fixture ->
             // 默认控制器（未放行）必须先拒绝该跨库模型。

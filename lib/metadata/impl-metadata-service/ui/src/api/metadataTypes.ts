@@ -448,3 +448,16 @@ export interface StudioApplicationCatalogItem {
   dependency: string
   configuration: StudioApplicationConfigEntry[]
 }
+
+/**
+ * 管理员放行的额外可编辑 contributor。
+ * contributorIds 是持久化授权，可在此增删；configuredContributorIds 来自宿主配置，只能查看。
+ */
+export interface MetadataEditorGrantView {
+  contributorIds: string[]
+  configuredContributorIds: string[]
+}
+
+export interface MetadataEditorGrantCommand {
+  contributorIds: string[]
+}

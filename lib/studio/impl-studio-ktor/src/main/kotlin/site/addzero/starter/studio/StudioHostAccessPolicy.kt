@@ -17,7 +17,8 @@ internal class StudioHostAccessPolicy(
         if (development) {
             return true
         }
-        if (request.path.trimEnd('/').endsWith("/console/api/administrator")) {
+        // 管理员专属入口：本地管理员凭据与元数据编辑放行范围都只允许超级管理员操作。
+        if (request.path.trimEnd('/').let { path -> ADMIN_ONLY_PATHS.any(path::endsWith) }) {
             val principal = request.principal() ?: return false
             return principal.userId == administratorUserId && "super_admin" in principal.roles
         }
@@ -64,6 +65,11 @@ internal class StudioHostAccessPolicy(
         return runCatching { tokenService.verifyAccessToken(token) }.getOrNull()
     }
 }
+
+private val ADMIN_ONLY_PATHS = listOf(
+    "/console/api/administrator",
+    "/api/lowcode/editor-grant",
+)
 
 private const val AUTHORIZATION_HEADER = "Authorization"
 private const val BEARER_PREFIX = "Bearer "

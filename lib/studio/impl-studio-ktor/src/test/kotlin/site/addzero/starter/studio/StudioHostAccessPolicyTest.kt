@@ -26,6 +26,23 @@ class StudioHostAccessPolicyTest {
     }
 
     @Test
+    fun `元数据放行范围只允许超级管理员读写`() = runBlocking {
+        val policy = StudioHostAccessPolicy(false, tokenService)
+        val path = "/studio/api/lowcode/editor-grant"
+        fun token(id: Long, roles: Set<String>) =
+            tokenService.issue(LoginPrincipal(id, 2, 1, setOf("*:*"), roles)).accessToken
+        val superAdmin = "Bearer ${token(1, setOf("super_admin"))}"
+
+        // 未登录与普通管理员都不能改写放行范围。
+        assertFalse(policy.isAllowed(request(path = path)))
+        assertFalse(policy.isAllowed(request("Bearer ${token(2, setOf("super_admin"))}", path = path)))
+        assertFalse(policy.isAllowed(request("Bearer ${token(1, emptySet())}", path = path)))
+        // 超级管理员读写都放行。
+        assertTrue(policy.isAllowed(request(superAdmin, "GET", path)))
+        assertTrue(policy.isAllowed(request(superAdmin, "PUT", path)))
+    }
+
+    @Test
     fun `开发环境不要求令牌`() = runBlocking {
         val policy = StudioHostAccessPolicy(development = true, tokenService = tokenService)
 

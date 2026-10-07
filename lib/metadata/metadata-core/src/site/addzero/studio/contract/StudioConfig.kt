@@ -57,3 +57,19 @@ enum class StudioWorkspace {
     AGENT,
     API,
 }
+
+/**
+ * 管理员放行额外可编辑 contributor 的整集替换命令。
+ * 空集合表示撤销全部额外授权，只保留宿主自身。
+ */
+@Serializable
+data class MetadataEditorGrantCommand(
+    val contributorIds: List<String> = emptyList(),
+)
+
+@Serializable
+data class MetadataEditorGrantView(
+    val contributorIds: List<String> = emptyList(),
+    /** 由宿主配置提供的默认放行集合，只读展示，不能在这里撤销。 */
+    val configuredContributorIds: List<String> = emptyList(),
+)

@@ -1,6 +1,7 @@
 import { getAccessToken } from '@/utils/auth'
 import type {
   ConstantCommand,
+  MetadataEditorGrantView,
   ConstantView,
   ContractCommand,
   ContractView,
@@ -228,3 +229,13 @@ export const ApplicationApi = {
  * 因此无需了解后端内部 API 前缀，也不会跨域。
  */
 export const STUDIO_OPENAPI_PATH = `${STUDIO_PROTOCOL_BASE}/api/openapi/v3/api-docs`
+
+/**
+ * 管理员授权：放行任意已注册 contributor 的元数据编辑。
+ * 授权持久化在元数据库，写入后立即对后续元数据请求生效，无需重启宿主。
+ */
+export const EditorGrantApi = {
+  read: () => api.get<MetadataEditorGrantView>('/editor-grant'),
+  replace: (contributorIds: string[]) =>
+    api.put<string[]>('/editor-grant', { contributorIds })
+}

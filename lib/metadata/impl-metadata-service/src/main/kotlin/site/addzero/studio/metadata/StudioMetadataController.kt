@@ -33,6 +33,8 @@ import site.addzero.studio.contract.DtoCommand
 import site.addzero.studio.contract.LibraryCommand
 import site.addzero.studio.contract.LibraryFeatureCommand
 import site.addzero.studio.contract.ModelCommand
+import site.addzero.studio.contract.MetadataEditorGrantCommand
+import site.addzero.studio.contract.MetadataEditorGrantView
 import site.addzero.studio.contract.ModelPageCommand
 import site.addzero.studio.contract.MetadataPatchCommand
 import site.addzero.studio.runtime.GenerationTargetProfile
@@ -50,7 +52,7 @@ class StudioMetadataController(
 ) : Controller {
     override val routeKey = "/lowcode"
 
-    private val store = MetadataJdbcStore(
+    internal val store = MetadataJdbcStore(
         dataSource,
         schema,
         editableContributorId,
@@ -72,6 +74,28 @@ class StudioMetadataController(
             installDictionaryEndpoints()
             installFunctionEndpoints()
             installApplicationEndpoints()
+            installEditorGrantEndpoints()
+        }
+    }
+
+    /**
+     * 管理员授权入口。授权持久化在元数据库，读方法在每次事务里重新解析，
+     * 因此这里的写操作立即可被后续元数据请求观察到。
+     */
+    private fun Route.installEditorGrantEndpoints() {
+        route("/editor-grant") {
+            get {
+                call.respondMetadata {
+                    MetadataEditorGrantView(
+                        contributorIds = store.readGrantedEditorIds().sorted(),
+                        configuredContributorIds = store.editableContributorIds.sorted(),
+                    )
+                }
+            }
+            put {
+                val command = call.receive<MetadataEditorGrantCommand>()
+                call.respondMetadata { store.replaceGrantedEditorIds(command.contributorIds.toSet()) }
+            }
         }
     }
 
