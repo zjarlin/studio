@@ -79,8 +79,8 @@ internal fun MetadataSession.validateLibrary(command: JsonNode): MetadataValidat
     val code = command.optionalText("code")
     if (code == null) {
         errors += "Library 标识不能为空"
-    } else if (code != editableContributorId) {
-        errors += "Library 标识必须等于当前 contributor: $editableContributorId"
+    } else if (!canEditContributor(code)) {
+        errors += "Library 标识必须是可编辑的 contributor: ${allowedContributorIds()}"
     }
     if (command.optionalText("displayName") == null) {
         errors += "Library 名称不能为空"
@@ -94,8 +94,8 @@ internal fun MetadataSession.validateLibrary(command: JsonNode): MetadataValidat
             return MetadataValidationResult(false, errors.distinct())
         }
     val contributorId = spec.optionalText("contributorId")
-    if (contributorId != editableContributorId) {
-        errors += "spec.contributorId 必须等于当前 contributor: $editableContributorId"
+    if (contributorId == null || !canEditContributor(contributorId)) {
+        errors += "spec.contributorId 必须是可编辑的 contributor: ${allowedContributorIds()}"
     }
     listOf("packagePrefix", "scanPackage").forEach { name ->
         val value = spec.optionalText(name)
@@ -112,8 +112,8 @@ internal fun MetadataSession.validateLibrary(command: JsonNode): MetadataValidat
         val owner = libraryContributor(id)
         if (owner == null) {
             errors += "Library 不存在: $id"
-        } else if (owner != editableContributorId) {
-            forbidden("只允许修改 contributor $editableContributorId，当前 Library 属于 $owner")
+        } else if (!canEditContributor(owner)) {
+            forbidden("只允许修改 contributor ${allowedContributorIds()}，当前 Library 属于 $owner")
         }
     }
     return MetadataValidationResult(errors.isEmpty(), errors.distinct())
@@ -129,7 +129,8 @@ internal fun MetadataSession.saveLibrary(command: JsonNode): Any {
     val version = command.intOrDefault("version", 1)
     val status = command.intOrDefault("status", 1)
     val spec = command.requiredObject("spec").deepCopy()
-    spec.put("contributorId", editableContributorId)
+    // 新建库的归属取自已校验的 Library 标识，管理员可为任意可编辑 contributor 建库。
+    spec.put("contributorId", command.requiredText("code"))
     val specJson = mapper.writeValueAsString(spec)
     if (id == null) {
         val definitionSql = """

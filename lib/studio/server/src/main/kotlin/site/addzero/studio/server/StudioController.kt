@@ -108,7 +108,7 @@ class StudioController(
             route("/api") {
                 get("/contributors") {
                     val response = contributors.map { contributor ->
-                        contributor.toSummary(config.editableContributorId)
+                        contributor.toSummary(config)
                     }
                     call.respond(response)
                 }

@@ -42,9 +42,9 @@ internal fun StudioHostApplication.toView(): StudioHostApplicationView =
         },
     )
 
-internal fun MetadataContributor.toSummary(editableContributorId: String): MetadataContributorSummary =
+internal fun MetadataContributor.toSummary(config: StudioConfig): MetadataContributorSummary =
     MetadataContributorSummary(
         id = id,
         requires = requires.sorted(),
-        editable = id == editableContributorId,
+        editable = config.canEdit(id),
     )

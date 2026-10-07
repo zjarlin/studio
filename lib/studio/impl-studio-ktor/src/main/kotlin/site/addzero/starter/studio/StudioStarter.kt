@@ -65,6 +65,7 @@ class StudioStarter(
             apiBaseUrl = config.apiBaseUrl,
             openApiPath = config.openApiPath,
             editableContributorId = contributor.id,
+            editableContributorIds = config.editableContributorIds,
             capabilities = setOf("metadata", "api"),
             hostApplicationConfig = files,
             administratorAccountManager = administratorAccount,
@@ -74,6 +75,7 @@ class StudioStarter(
             dataSource = dataSource,
             schema = DEFAULT_STUDIO_SCHEMA,
             editableContributorId = contributor.id,
+            editableContributorIds = config.editableContributorIds,
             targetProfile = GenerationTargetProfiles.load(classLoader),
             onModelSaved = { ApplicationSchemaMigrator(dataSource, DEFAULT_STUDIO_SCHEMA).migrate(contributor.id) },
         )

@@ -46,10 +46,16 @@ class StudioMetadataController(
     editableContributorId: String,
     targetProfile: GenerationTargetProfile,
     private val onModelSaved: () -> Unit = {},
+    editableContributorIds: Set<String> = emptySet(),
 ) : Controller {
     override val routeKey = "/lowcode"
 
-    private val store = MetadataJdbcStore(dataSource, schema, editableContributorId)
+    private val store = MetadataJdbcStore(
+        dataSource,
+        schema,
+        editableContributorId,
+        editableContributorIds,
+    )
     private val previews = MetadataPreviewService(store, targetProfile)
     private val frontendGeneration = FrontendGenerationService(store)
 

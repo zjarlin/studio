@@ -26,7 +26,7 @@ import java.util.logging.Logger
 import javax.sql.DataSource
 
 internal const val EDITABLE_ID = "editable-library"
-private const val DEPENDENCY_ID = "dependency-library"
+internal const val DEPENDENCY_ID = "dependency-library"
 
 internal data class PostgresFixture(
     val dataSource: DataSource,
@@ -36,6 +36,8 @@ internal data class PostgresFixture(
     val editableLibraryId: Long,
     val editableFeatureId: Long,
     val controller: StudioMetadataController,
+    /** 管理员已放行依赖库时的控制器，用于验证跨 contributor 编辑开关。 */
+    val controllerWithDependencyEditable: StudioMetadataController,
 )
 
 internal fun withPostgresFixture(
@@ -74,6 +76,14 @@ internal fun withPostgresFixture(
                     EDITABLE_ID,
                     testTargetProfile(),
                     onModelSaved,
+                ),
+                controllerWithDependencyEditable = StudioMetadataController(
+                    dataSource,
+                    schema,
+                    EDITABLE_ID,
+                    testTargetProfile(),
+                    onModelSaved,
+                    editableContributorIds = setOf(DEPENDENCY_ID),
                 ),
             )
             block(fixture)

@@ -20,6 +20,8 @@ internal class MetadataJdbcStore(
     private val dataSource: DataSource,
     val schema: String,
     val editableContributorId: String,
+    /** 管理员显式放行的额外 contributor；为空时只允许编辑宿主自身。 */
+    val editableContributorIds: Set<String> = emptySet(),
     val mapper: ObjectMapper = jacksonObjectMapper(),
 ) {
     init {
@@ -62,7 +64,7 @@ internal class MetadataJdbcStore(
                 Connection.TRANSACTION_READ_COMMITTED
             }
             try {
-                val session = MetadataSession(connection, schema, editableContributorId, mapper)
+                val session = MetadataSession(connection, schema, editableContributorId, editableContributorIds, mapper)
                 val result = session.block()
                 connection.commit()
                 result
@@ -78,6 +80,7 @@ internal class MetadataSession(
     val connection: Connection,
     val schema: String,
     val editableContributorId: String,
+    val editableContributorIds: Set<String> = emptySet(),
     val mapper: ObjectMapper,
 ) {
     fun requireEditableLibrary(libraryId: Long) {
@@ -152,10 +155,17 @@ internal class MetadataSession(
     }
 
     fun requireEditable(contributorId: String) {
-        if (contributorId != editableContributorId) {
-            forbidden("只允许修改 contributor $editableContributorId，当前资源属于 $contributorId")
+        if (!canEditContributor(contributorId)) {
+            forbidden("只允许修改 contributor ${allowedContributorIds()}，当前资源属于 $contributorId")
         }
     }
+
+    /** 宿主自身与管理员显式放行的 contributor 都可编辑。 */
+    fun canEditContributor(contributorId: String): Boolean =
+        contributorId == editableContributorId || contributorId in editableContributorIds
+
+    fun allowedContributorIds(): String =
+        (listOf(editableContributorId) + editableContributorIds).joinToString(", ")
 
     fun exists(sql: String, bind: PreparedStatement.() -> Unit): Boolean =
         connection.prepareStatement(sql).use { statement ->

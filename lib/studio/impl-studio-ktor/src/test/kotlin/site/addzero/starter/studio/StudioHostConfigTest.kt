@@ -47,6 +47,29 @@ class StudioHostConfigTest {
     }
 
     @Test
+    fun `额外可编辑 contributor 默认空并可显式放行`() {
+        val defaulted = ApplicationConfigStudioHostConfig(
+            MapApplicationConfig("app.profile.active" to "prod"),
+        )
+        val configured = ApplicationConfigStudioHostConfig(
+            MapApplicationConfig(
+                "app.profile.active" to "prod",
+                "app.studio.editableContributors" to " iot , system-agent ,, ",
+            ),
+        )
+        val blank = ApplicationConfigStudioHostConfig(
+            MapApplicationConfig(
+                "app.profile.active" to "prod",
+                "app.studio.editableContributors" to "   ",
+            ),
+        )
+
+        assertTrue(defaulted.editableContributorIds.isEmpty())
+        assertEquals(setOf("iot", "system-agent"), configured.editableContributorIds)
+        assertTrue(blank.editableContributorIds.isEmpty())
+    }
+
+    @Test
     fun `生产环境默认不安装但可显式启用`() {
         val disabled = ApplicationConfigStudioHostConfig(
             MapApplicationConfig("app.profile.active" to "prod"),

@@ -273,6 +273,54 @@ class StudioMetadataControllerTest {
     }
 
     @Test
+    fun `管理员放行后可在额外 contributor 下新增模型，默认仍拒绝`(@TempDir resources: Path) {
+        withPostgresFixture(resources) { fixture ->
+            // 默认控制器（未放行）必须先拒绝该跨库模型。
+            testApplication {
+                application {
+                    install(ContentNegotiation) {
+                        jackson()
+                    }
+                    routing {
+                        route("/studio/api") {
+                            fixture.controller.install(this)
+                        }
+                    }
+                }
+
+                val strictResponse = client.postJson(
+                    "/studio/api/lowcode/model/add",
+                    modelCommand(fixture.dependencyFeatureId),
+                )
+                assertEquals(HttpStatusCode.Forbidden, strictResponse.status)
+            }
+
+            // 管理员显式放行依赖库后，同一写操作应成功并落在依赖库归属下。
+            testApplication {
+                application {
+                    install(ContentNegotiation) {
+                        jackson()
+                    }
+                    routing {
+                        route("/studio/api") {
+                            fixture.controllerWithDependencyEditable.install(this)
+                        }
+                    }
+                }
+
+                val created = client.postJson(
+                    "/studio/api/lowcode/model/add",
+                    modelCommand(fixture.dependencyFeatureId),
+                )
+                assertEquals(HttpStatusCode.OK, created.status)
+                val modelId = created.result()["data"].asLong()
+                val detail = client.get("/studio/api/lowcode/model/detail?id=$modelId").result()["data"]
+                assertEquals(DEPENDENCY_ID, detail["contributorId"].asString())
+            }
+        }
+    }
+
+    @Test
     fun `应用选择 Library 和基础设施目录后可校验预览并下载`(@TempDir resources: Path) {
         withPostgresFixture(resources) { fixture ->
             testApplication {

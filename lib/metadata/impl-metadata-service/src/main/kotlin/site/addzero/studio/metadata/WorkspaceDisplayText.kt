@@ -76,17 +76,22 @@ private fun MetadataSession.loadWorkspaceDisplayTextSnapshot(): DisplayTextSnaps
     return DisplayTextSnapshot(targets, revision(targets))
 }
 
+/** 可编辑 contributor：宿主自身 + 管理员放行集合。 */
+private fun MetadataSession.editableIds(): List<String> =
+    listOf(editableContributorId) + editableContributorIds.toList()
+
 private fun MetadataSession.editableResourceIds(kind: DisplayTextResourceKind): List<Long> {
     val sql = """
         SELECT resource.id
         FROM $schema.${kind.table} resource
         INNER JOIN $schema.library_feature feature ON feature.id = resource.feature_id
         INNER JOIN $schema.lowcode_definition definition ON definition.id = feature.library_id
-        WHERE definition.code = ?
+        WHERE definition.code IN (${editableIds().joinToString(", ") { "?" }})
         ORDER BY resource.id
     """.trimIndent()
+    val ids = editableIds()
     return connection.prepareStatement(sql).use { statement ->
-        statement.setString(1, editableContributorId)
+        ids.forEachIndexed { index, id -> statement.setString(index + 1, id) }
         statement.executeQuery().use { rows ->
             buildList {
                 while (rows.next()) {

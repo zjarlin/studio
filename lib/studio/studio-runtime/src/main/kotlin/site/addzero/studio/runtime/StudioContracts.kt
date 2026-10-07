@@ -125,6 +125,11 @@ data class StudioConfig(
     val displayName: String = contributorId,
     val openApiPath: String = "/v3/api-docs",
     val editableContributorId: String = contributorId,
+    /**
+     * 额外允许编辑的 contributor 集合。管理员显式配置后，宿主可以在同一控制面维护
+     * 其他业务模块（例如 `iot`）的元数据；默认只允许编辑宿主自身的 contributor。
+     */
+    val editableContributorIds: Set<String> = emptySet(),
     val capabilities: Set<String> = emptySet(),
     val hostApplicationConfig: StudioHostApplicationConfig? = null,
     val administratorAccountManager: AdministratorAccountManager? = null,
@@ -146,11 +151,15 @@ data class StudioConfig(
         require(openApiPath.startsWith('/')) {
             "Studio openApiPath 必须以 / 开头"
         }
-        require(editableContributorId == contributorId) {
-            "Studio 只能编辑当前宿主的元数据贡献"
+        require(editableContributorIds.none(String::isBlank)) {
+            "Studio 额外可编辑 contributor 不能为空"
         }
         require(capabilities.none(String::isBlank)) {
             "Studio capability 不能为空"
         }
     }
+
+    /** 判断某个元数据 contributor 是否允许被本宿主编辑。 */
+    fun canEdit(targetContributorId: String): Boolean =
+        targetContributorId == editableContributorId || targetContributorId in editableContributorIds
 }
