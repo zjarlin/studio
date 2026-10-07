@@ -15,7 +15,9 @@ object LowcodeQueryCompiler {
         val propertiesByCode = model.queryPropertiesByCode(modelCatalog)
         return model.queries.sortedBy(LowcodeQueryMeta::orderNo).flatMap { query ->
             query.items.sortedBy(LowcodeQueryConditionMeta::orderNo).mapNotNull { condition ->
-                val property = propertiesByCode[condition.fieldCode] ?: return@mapNotNull null
+                val property = propertiesByCode[condition.fieldCode]
+                    ?: model.referenceQueryProperty(condition.fieldCode, modelCatalog)
+                    ?: return@mapNotNull null
                 val parameterName = condition.paramName?.takeIf(String::isNotBlank) ?: query.queryCode
                 val operator = condition.compiledOperator(query.logic)
                 val schema = property.kotlinType.toOpenApiType(property.enumStorage, property.enumValues)
@@ -36,6 +38,21 @@ object LowcodeQueryCompiler {
                 )
             }
         }
+    }
+
+    private fun LowcodeModelMeta.referenceQueryProperty(
+        path: String,
+        modelCatalog: Collection<LowcodeModelMeta>,
+    ): QueryProperty? {
+        val parts = path.split('.')
+        if (parts.size != 2) {
+            return null
+        }
+        val relation = inheritanceLineage(modelCatalog).flatMap { it.relations }
+            .singleOrNull { it.relationCode == parts[0] && it.relationKind.isReference() }
+            ?: return null
+        val target = modelCatalog.singleOrNull { it.modelCode == relation.targetModelCode } ?: return null
+        return target.queryPropertiesByCode(modelCatalog)[parts[1]]
     }
 
     private fun LowcodeQueryConditionMeta.compiledOperator(logic: LowcodeQueryLogic): String = when {

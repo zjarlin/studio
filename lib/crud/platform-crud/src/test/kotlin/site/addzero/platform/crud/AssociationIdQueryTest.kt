@@ -26,6 +26,32 @@ import java.sql.ResultSet
 
 class AssociationIdQueryTest {
     @Test
+    fun `引用关联名称在数据库筛选且空筛选不排除无关联记录`() = runBlocking {
+        val executor = AssociationQueryRecordingExecutor()
+        val operations = operations(
+            executor,
+            listOf(CrudQueryField("primaryCategory.name", "categoryName", CrudQueryOperator.LIKE)),
+        )
+        operations.simpleList(mapOf("categoryName" to listOf("pump")))
+        operations.simpleList(emptyMap())
+        val filtered = executor.sql[0].lowercase()
+        assertTrue(filtered.contains(" join "), filtered)
+        assertTrue(filtered.contains(".name") && filtered.contains("like ?"), filtered)
+        assertFalse(executor.sql[1].lowercase().contains(" join "), executor.sql[1])
+    }
+
+    @Test
+    fun `集合字段路径不能放大分页记录数`() {
+        val operations = operations(
+            AssociationQueryRecordingExecutor(),
+            listOf(CrudQueryField("categories.name", "name", CrudQueryOperator.LIKE)),
+        )
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { operations.simpleList(mapOf("name" to listOf("pump"))) }
+        }
+    }
+
+    @Test
     fun `collection association id filters use implicit exists for equality and inclusion`() = runBlocking {
         val executor = AssociationQueryRecordingExecutor()
         val operations = operations(

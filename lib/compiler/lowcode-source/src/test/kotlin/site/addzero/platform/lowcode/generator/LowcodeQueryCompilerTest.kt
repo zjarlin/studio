@@ -125,6 +125,33 @@ class LowcodeQueryCompilerTest {
         assertEquals("IN", fields.getValue("categoryIds").operator)
     }
 
+    @Test
+    fun `引用关联标量查询保留类型与独立参数名`() {
+        val target = LowcodeModelMeta(
+            id = 11, modelCode = "owner", name = "所有者", packageName = "example.owner",
+            className = "Owner", tableName = "owner", kind = LowcodeModelKind.ENTITY,
+            status = 1, version = 1, fields = listOf(field(1, "name", "String")),
+            queries = emptyList(), relations = emptyList(),
+        )
+        val model = target.copy(
+            id = 1, modelCode = "record", fields = emptyList(),
+            relations = listOf(
+                relation(1, "owner", LowcodeRelationKind.MANY_TO_ONE),
+                relation(2, "owners", LowcodeRelationKind.MANY_TO_MANY).copy(targetModelCode = "owner"),
+            ),
+            queries = listOf(
+                query(1, "ownerName", condition(11, "owner.name", LowcodeQueryOperator.LIKE)),
+                query(2, "invalid", condition(12, "owners.name", LowcodeQueryOperator.LIKE)),
+            ),
+        )
+        val fields = LowcodeQueryCompiler.compile(model, listOf(model, target))
+        assertEquals(1, fields.size)
+        assertEquals("owner.name", fields.single().propertyName)
+        assertEquals("ownerName", fields.single().parameterName)
+        assertEquals("string", fields.single().type)
+        assertEquals("LIKE", fields.single().operator)
+    }
+
     private fun field(id: Long, code: String, type: String) = LowcodeFieldMeta(
         id = id,
         modelId = 1,

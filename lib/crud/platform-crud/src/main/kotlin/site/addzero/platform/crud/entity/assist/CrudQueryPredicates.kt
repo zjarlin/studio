@@ -140,6 +140,15 @@ private fun ImmutableType.resolveQueryProperty(name: String): ResolvedQueryPrope
         return ResolvedQueryProperty(association.targetType.idProp, association)
     }
     props[name]?.let { property -> return ResolvedQueryProperty(property) }
+    val parts = name.split('.')
+    if (parts.size == 2) {
+        val reference = props[parts[0]]?.takeIf { it.isReference(TargetLevel.PERSISTENT) }
+        val property = reference?.targetType?.props?.get(parts[1])
+        if (property != null && !property.isTransient && !property.category.isList &&
+            !property.isAssociation(TargetLevel.ENTITY)) {
+            return ResolvedQueryProperty(property, referenceProp = reference)
+        }
+    }
     throw IllegalStateException("低代码查询字段不存在: ${javaClass.name}.$name")
 }
 

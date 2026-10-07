@@ -7,4 +7,6 @@ import org.babyfish.jimmer.sql.Id
 interface AssociationQueryCategory {
     @Id
     val id: Long
+
+    val name: String
 }
