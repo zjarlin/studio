@@ -71,6 +71,16 @@ class UserMigrationResourceTest {
         assertContains(sql, "permission = 'GET:/iot/alert-config/**'")
         assertContains(sql, "WHERE id = 5022")
     }
+
+    @Test
+    fun `insecure seeded avatar urls are cleared for https hosts`() {
+        val sql = assertNotNull(javaClass.classLoader.getResource(INSECURE_AVATAR_MIGRATION)).readText()
+
+        // 只清理明文 http 绝对地址，相对路径与 https 地址必须保留。
+        assertContains(sql, "UPDATE \"system_users\"")
+        assertContains(sql, "\"avatar\" = NULL")
+        assertContains(sql, "'^[[:space:]]*http://'")
+    }
 }
 
 private const val ASSOCIATION_MIGRATION =
@@ -87,3 +97,6 @@ private const val IOT_PERMISSION_MIGRATION =
     "db/migration/V20260818_204200__iot_rule_alarm_rest_permissions.sql"
 private const val ALERT_CONFIG_ROUTE_PERMISSION_MIGRATION =
     "db/migration/V20260825_135100__grant_alert_config_route_query_permission.sql"
+
+private const val INSECURE_AVATAR_MIGRATION =
+    "db/migration/V20261007_120000__drop_insecure_user_avatar_urls.sql"

@@ -61,7 +61,9 @@
       <el-table-column label="应用名" align="center" prop="name" />
       <el-table-column label="应用图标" align="center" prop="logo">
         <template #default="scope">
-          <img width="40px" height="40px" :src="scope.row.logo" />
+          <!-- logo 允许为空：清空历史 http 地址后不能渲染坏图 -->
+          <img v-if="scope.row.logo" width="40px" height="40px" :src="scope.row.logo" />
+          <span v-else>-</span>
         </template>
       </el-table-column>
       <el-table-column label="状态" align="center" prop="status">
