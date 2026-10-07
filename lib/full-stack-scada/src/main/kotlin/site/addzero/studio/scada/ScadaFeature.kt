@@ -26,6 +26,7 @@ class ScadaFeature(
         val controller = ScadaController(context.dataSource, context.schema, runtime)
         val migration = ScadaSchemaMigration(context.dataSource, context.classLoader, context.schema)
         return StudioFeatureContribution(
+            rootControllers = listOf(controller),
             consoleApiControllers = listOf(controller),
             schemaMigrations = listOf(migration),
         )
