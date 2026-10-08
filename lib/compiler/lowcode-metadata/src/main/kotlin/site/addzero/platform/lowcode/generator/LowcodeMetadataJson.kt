@@ -242,6 +242,11 @@ internal object LowcodeMetadataJson {
         detailWorkspace = node.optionalObject("detailWorkspace")?.let(::readDetailWorkspace),
         formStyle = LsiLowcodeFormStyle.valueOf(node.optionalText("formStyle") ?: LsiLowcodeFormStyle.AUTO.name),
         formRequiredFields = node.stringList("formRequiredFields").toSet(),
+        autoIdentifier = node.booleanOrDefault("autoIdentifier", true),
+        identifierSources = node.optionalObject("identifierSources")?.properties()?.asSequence()?.associate { (target, source) ->
+            require(source.isNull || source.isString) { "identifierSources.$target 必须是字段名或 null" }
+            target to source.takeUnless(JsonNode::isNull)?.asString()
+        }.orEmpty(),
         menu = node.optionalObject("menu")?.let(::readMenu),
         excel = node.optionalObject("excel")?.let(::readExcel),
         properties = node.arrayOrEmpty("properties").map(::readProperty),

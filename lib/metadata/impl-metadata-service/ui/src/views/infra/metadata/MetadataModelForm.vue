@@ -198,6 +198,35 @@
         </el-button>
       </div>
       <el-button class="mt-10px" text type="primary" @click="addQuery">新增查询条件组</el-button>
+      <template v-if="formData.routeConfig">
+        <el-divider content-position="left">业务标识自动生成</el-divider>
+        <el-form-item label="默认转拼音">
+          <el-switch v-model="autoIdentifier" />
+          <span class="ml-10px">新建时随名称生成，手改后停止联动</span>
+        </el-form-item>
+        <el-table :data="identifierRules" size="small">
+          <el-table-column label="标识字段">
+            <template #default="{ row }">
+              <el-select v-model="row.target" placeholder="选择标识字段">
+                <el-option v-for="field in identifierFields" :key="field.fieldCode" :label="field.label" :value="field.fieldCode" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="名称来源（留空关闭该字段）">
+            <template #default="{ row }">
+              <el-select v-model="row.source" clearable placeholder="关闭自动生成">
+                <el-option v-for="field in identifierFields" :key="field.fieldCode" :label="field.label" :value="field.fieldCode" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="80">
+            <template #default="{ $index }">
+              <el-button link type="danger" @click="identifierRules.splice($index, 1)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-button text type="primary" @click="identifierRules.push({ target: '', source: '' })">新增覆盖规则</el-button>
+      </template>
     </el-form>
 
     <template #footer>
@@ -276,6 +305,14 @@ const formData = reactive<ModelCommand>({
   relations: []
 })
 
+const identifierRules = ref<Array<{ target: string; source: string }>>([])
+const identifierFields = computed(() => formData.fields.filter((field) =>
+  ['String', 'kotlin.String'].includes(field.kotlinType) && !field.serialized))
+const autoIdentifier = computed({
+  get: () => formData.routeConfig?.autoIdentifier !== false,
+  set: (value: boolean) => { if (formData.routeConfig) formData.routeConfig.autoIdentifier = value }
+})
+
 const formRules = computed(() => ({
   name: [{ required: true, message: '请输入模型名称', trigger: 'blur' }],
   modelCode: [{ required: true, message: '请输入模型编码', trigger: 'blur' }],
@@ -337,6 +374,7 @@ const resetForm = () => {
   formData.queries = []
   formData.relations = []
   formData.routeConfig = null
+  identifierRules.value = []
   formData.entityConfig = {}
   libraryId.value = undefined
   features.value = []
@@ -348,6 +386,8 @@ const loadDetail = async (id: number) => {
   try {
     const detail = await ModelApi.detail(id)
     Object.assign(formData, detail)
+    const sources = (formData.routeConfig?.identifierSources ?? {}) as Record<string, string | null>
+    identifierRules.value = Object.entries(sources).map(([target, source]) => ({ target, source: source ?? '' }))
     const owner = libraries.value.find((library) =>
       library.features?.some((feature) => feature.id === detail.featureId)
     )
@@ -442,6 +482,14 @@ const submitForm = async () => {
   await formRef.value.validate()
   if (!validateQueries()) {
     return
+  }
+  if (formData.routeConfig) {
+    const targets = identifierRules.value.map((rule) => rule.target)
+    if (targets.some((target) => !target) || new Set(targets).size !== targets.length) {
+      useMessage().error('请选择标识字段，且每个标识字段只能配置一次')
+      return
+    }
+    formData.routeConfig.identifierSources = Object.fromEntries(identifierRules.value.map((rule) => [rule.target, rule.source || null]))
   }
   formData.queries.forEach((query) => query.items.forEach(syncParamName))
   submitLoading.value = true

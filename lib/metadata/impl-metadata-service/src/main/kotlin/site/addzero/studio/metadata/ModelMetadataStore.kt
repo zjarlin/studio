@@ -130,6 +130,27 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
                     errors += "routeConfig.customOperations[$index] 引用了不存在的函数: $functionCode"
                 }
             }
+            route.get("autoIdentifier")?.takeUnless(JsonNode::isNull)?.let { enabled ->
+                if (!enabled.isBoolean) errors += "routeConfig.autoIdentifier 必须是布尔值"
+            }
+            route.get("identifierSources")?.takeUnless(JsonNode::isNull)?.let { sources ->
+                if (!sources.isObject) {
+                    errors += "routeConfig.identifierSources 必须是对象"
+                } else {
+                    val fields = command.arrayOrEmpty("fields", mapper)
+                    fun stringField(code: String) = fields.any { field ->
+                        field.optionalText("fieldCode") == code && field.optionalText("kotlinType") in setOf("String", "kotlin.String")
+                    } || code == "name"
+                    sources.properties().forEach { (target, source) ->
+                        if (!FRONTEND_PROPERTY_NAME.matches(target) || !stringField(target)) {
+                            errors += "identifierSources.$target 必须是字符串字段"
+                        }
+                        if (!source.isNull && (!source.isString || !stringField(source.asString()) || source.asString() == target)) {
+                            errors += "identifierSources.$target 必须指向不同的字符串名称字段或为 null"
+                        }
+                    }
+                }
+            }
             route.get("formRequiredFields")?.takeUnless(JsonNode::isNull)?.let { fields ->
                 if (!fields.isArray) {
                     errors += "routeConfig.formRequiredFields 必须是数组"

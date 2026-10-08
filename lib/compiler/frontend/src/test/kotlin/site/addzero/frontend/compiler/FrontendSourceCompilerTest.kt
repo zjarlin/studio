@@ -40,6 +40,28 @@ class FrontendSourceCompilerTest {
     lateinit var temporaryDirectory: Path
 
     @Test
+    fun `业务标识默认拼音联动且允许元数据禁用和指定来源`() {
+        val fields = listOf(field(1, "name", "名称", "String"), field(2, "identifier", "标识", "String"), field(3, "title", "标题", "String"))
+        val metadata = model().copy(fields = fields)
+        val bindings = resolveIdentifierBindings(metadata, fields)
+        assertEquals(listOf(IdentifierBinding("identifier", "name")), bindings)
+        val form = renderForm(metadata, fields, operations = setOf("CREATE", "GET", "UPDATE"))
+        assertTrue(form.contains("import { pinyin } from 'pinyin-pro'"))
+        assertTrue(form.contains("@input=\"identifierManual.identifier = true\""))
+        assertTrue(form.contains("formType.value !== 'create' || identifierManual.identifier"))
+        assertTrue(form.contains("resetIdentifiers()"))
+        val disabled = metadata.copy(routeConfig = metadata.routeConfig!!.copy(autoIdentifier = false))
+        assertTrue(resolveIdentifierBindings(disabled, fields).isEmpty())
+        assertFalse(renderForm(disabled, fields, operations = setOf("CREATE")).contains("pinyin-pro"))
+        val override = metadata.copy(routeConfig = metadata.routeConfig!!.copy(identifierSources = mapOf("identifier" to "title")))
+        assertEquals(listOf(IdentifierBinding("identifier", "title")), resolveIdentifierBindings(override, fields))
+        val excluded = metadata.copy(routeConfig = metadata.routeConfig!!.copy(identifierSources = mapOf("identifier" to null)))
+        assertTrue(resolveIdentifierBindings(excluded, fields).isEmpty())
+        val invalid = metadata.copy(routeConfig = metadata.routeConfig!!.copy(identifierSources = mapOf("identifier" to "missing")))
+        assertThrows(IllegalArgumentException::class.java) { resolveIdentifierBindings(invalid, fields) }
+    }
+
+    @Test
     fun `按字段和查询元数据生成确定性页面`() {
         val first = FrontendSourceCompiler.compile(model())
         val second = FrontendSourceCompiler.compile(model())

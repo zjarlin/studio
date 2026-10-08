@@ -12,6 +12,7 @@ internal fun renderForm(
     tree: LsiLowcodeTree? = null,
     embedded: Boolean = false,
 ): String {
+    val identifierBindings = resolveIdentifierBindings(model, fields)
     val mapBinding = resolveMapBinding(fields)
     val jsonBindings = fields.filter { field -> field.serialized && !field.usesJsonEditor() }.map(::JsonControlBinding)
     val jsonEditorBindings = fields.filter(LowcodeFieldMeta::usesJsonEditor).map(::JsonEditorControlBinding)
@@ -47,6 +48,7 @@ internal fun renderForm(
         ?.let { functions -> "import { ${functions.joinToString()} } from '@/utils/dict'\n" }
         .orEmpty()
     val customComponentImports = buildList {
+        if (identifierBindings.isNotEmpty()) add("import { pinyin } from 'pinyin-pro'")
         if (embedded) add("import { useWindowSize } from '@vueuse/core'")
         if (fields.any { field -> field.normalizedFormControl() in setOf("image-upload", "imageupload", "upload-image") }) {
             add("import { UploadImg } from '@/components/UploadFile'")
@@ -214,18 +216,20 @@ internal fun renderForm(
         |${customControlState.takeIf(String::isNotBlank).orEmpty()}
         |${relationState.takeIf(String::isNotBlank).orEmpty()}
         |
+        |${renderIdentifierState(identifierBindings)}
         |$workspaceState
         |$treeState
         |
         |const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial<${model.className}FormData>$parentDefaultArgument$recordArgument) => {
         |${if (embedded) "  formReady.value = false\n  expandedSections.value = []" else ""}
+        |  formLoading.value = true
+        |${if (identifierBindings.isNotEmpty()) "  identifierSuppress.value = true" else ""}
         |  formType.value = type
         |  editingId.value = id
         |${tree?.let { "  parentId.value = defaultParentId\n" }.orEmpty()}
         |  dialogTitle.value = type === 'create' ? '新增${model.displayName.escapeTypescript()}' : '修改${model.displayName.escapeTypescript()}'
         |  formData.value = { ...initialFormData(), ...defaults }
-        |${resetCustomControls}  formLoading.value = true
-        |  dialogVisible.value = true
+        |${resetCustomControls}  dialogVisible.value = true
         |  try {
         |${loadRelations.prependIndent("  ")}
         |${loadParentTree.prependIndent("  ")}
@@ -233,6 +237,7 @@ internal fun renderForm(
         |${loadCustomControls.prependIndent("  ")}
         |${if (embedded) "    formReady.value = true" else ""}
         |  } finally {
+        |${if (identifierBindings.isNotEmpty()) "    resetIdentifiers()\n    identifierSuppress.value = false" else ""}
         |    formLoading.value = false
         |    await nextTick()
         |    formRef.value?.clearValidate()
@@ -266,7 +271,11 @@ internal fun renderForm(
         |}
         |</script>
         |$embeddedStyles
-    """.trimMargin().lines().joinToString("\n") { line -> line.trimEnd() }.trimEnd() + "\n"
+    """.trimMargin().let { source ->
+        identifierBindings.fold(source) { content, binding ->
+            content.replace("v-model=\"formData.${binding.target}\"", "v-model=\"formData.${binding.target}\" @input=\"identifierManual.${binding.target} = true\"")
+        }
+    }.lines().joinToString("\n") { line -> line.trimEnd() }.trimEnd() + "\n"
 }
 
 private fun renderSubmitBranches(

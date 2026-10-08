@@ -295,6 +295,8 @@ data class RouteCommand(
     val detailWorkspace: RouteDetailWorkspaceCommand? = null,
     val formStyle: RouteFormStyle = RouteFormStyle.AUTO,
     val formRequiredFields: List<String> = emptyList(),
+    val autoIdentifier: Boolean = true,
+    val identifierSources: Map<String, String?> = emptyMap(),
     val menu: RouteMenuCommand? = null,
     val excel: RouteExcelCommand? = null,
     val properties: List<RoutePropertyCommand> = emptyList(),

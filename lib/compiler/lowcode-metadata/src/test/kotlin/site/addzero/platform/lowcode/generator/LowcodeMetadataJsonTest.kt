@@ -7,6 +7,16 @@ import site.addzero.dto.compiler.LsiDtoType
 
 class LowcodeMetadataJsonTest {
     @Test
+    fun `读取拼音标识默认值与字段覆盖配置`() {
+        val route = requireNotNull(LowcodeMetadataJson.readRoute("""{"packageName":"example","qualifiedName":"example.Record","className":"Record","path":"/records","enabledOperations":["CREATE"],"autoIdentifier":false,"identifierSources":{"identifier":"title","code":null}}"""))
+        assertEquals(false, route.autoIdentifier)
+        assertEquals(mapOf("identifier" to "title", "code" to null), route.identifierSources)
+        val default = requireNotNull(LowcodeMetadataJson.readRoute("""{"packageName":"example","qualifiedName":"example.Record","className":"Record","path":"/records","enabledOperations":["CREATE"]}"""))
+        assertEquals(true, default.autoIdentifier)
+        assertEquals(emptyMap<String, String?>(), default.identifierSources)
+    }
+
+    @Test
     fun `workspace layout survives metadata parsing`() {
         val route = LowcodeMetadataJson.readRoute(
             """{"packageName":"example","qualifiedName":"example.Record","className":"Record","path":"/records","detailWorkspace":{"imageProperty":"photo","imagePosition":"RIGHT","summaryColumns":2}}""",

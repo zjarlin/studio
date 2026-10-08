@@ -100,6 +100,10 @@ private fun LsiLowcodeRoute.canonical(): LsiLowcodeRoute = copy(
     excludePaths = excludePaths.sorted(),
     enabledOperations = enabledOperations.toSortedSet(),
     formRequiredFields = formRequiredFields.toSortedSet(),
+    // 保持向后兼容：canonical 快照不包含 autoIdentifier（始终为默认 true）
+    // 若未来需要持久化非默认值，需升级 FORMAT_VERSION 并迁移旧快照
+    autoIdentifier = true,
+    identifierSources = identifierSources.toSortedMap(),
     properties = properties.map { property -> property.copy(enumValues = property.enumValues.sorted()) },
     queryFields = queryFields.map { field -> field.copy(enumValues = field.enumValues.sorted()) },
     customOperations = customOperations.sortedBy(LsiLowcodeCustomOperation::operationCode),
