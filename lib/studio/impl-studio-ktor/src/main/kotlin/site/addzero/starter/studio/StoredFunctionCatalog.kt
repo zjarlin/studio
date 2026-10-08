@@ -46,12 +46,7 @@ internal class DatabaseStoredFunctionCatalog(
 
     private fun hasFunctionTable(): Boolean {
         tableAvailable?.let { return it }
-        val available = dataSource.connection.use { connection ->
-            connection.prepareStatement(FUNCTION_TABLE_EXISTS_SQL).use { statement ->
-                statement.setString(1, "$DEFAULT_STUDIO_SCHEMA.lowcode_function")
-                statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
-            }
-        }
+        val available = dataSource.studioTableExists("$DEFAULT_STUDIO_SCHEMA.lowcode_function")
         tableAvailable = available
         return available
     }
@@ -62,7 +57,6 @@ internal class DatabaseStoredFunctionCatalog(
     }
 
     private companion object {
-        const val FUNCTION_TABLE_EXISTS_SQL = "SELECT to_regclass(?) IS NOT NULL"
         val FUNCTIONS_SQL = """
             SELECT function_code, name, language, parameter_names, dependencies, body
             FROM $DEFAULT_STUDIO_SCHEMA.lowcode_function

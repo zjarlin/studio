@@ -53,14 +53,8 @@ internal class DatabaseDynamicOperationResolver(
         }
     }
 
-    private fun hasContractTable(): Boolean {
-        return dataSource.connection.use { connection ->
-            connection.prepareStatement(CONTRACT_TABLE_EXISTS_SQL).use { statement ->
-                statement.setString(1, "$DEFAULT_STUDIO_SCHEMA.lowcode_api_contract")
-                statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
-            }
-        }
-    }
+    private fun hasContractTable(): Boolean =
+        dataSource.studioTableExists("$DEFAULT_STUDIO_SCHEMA.lowcode_api_contract")
 
     private data class OperationCandidate(
         val ownerSchemaName: String,
@@ -68,7 +62,6 @@ internal class DatabaseDynamicOperationResolver(
     )
 
     private companion object {
-        const val CONTRACT_TABLE_EXISTS_SQL = "SELECT to_regclass(?) IS NOT NULL"
         val OPERATIONS_SQL = """
             SELECT (library.spec ->> 'packagePrefix') || '.' || feature.feature_code || '.' || contract.class_name
                        AS owner_qualified_name,
