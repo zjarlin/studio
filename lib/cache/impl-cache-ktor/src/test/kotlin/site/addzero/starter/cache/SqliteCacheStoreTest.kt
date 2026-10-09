@@ -102,6 +102,30 @@ class SqliteCacheStoreTest {
         }
     }
 
+    @Test
+    fun `SQLite 写锁被占时等待锁释放而非立即失败`(@TempDir directory: Path) {
+        val config = config(directory)
+        DatabaseRuntime.createDataSource(config).use { dataSource ->
+            DatabaseRuntime.migrate(dataSource, config)
+            val store = SqliteCacheStore(dataSource)
+            store.set("test", "count", "1", 0)
+            // 另一个连接持有写锁；并发的 increment 应排队等待，锁释放后成功。
+            val blocker = dataSource.connection
+            blocker.createStatement().use { it.execute("BEGIN IMMEDIATE") }
+            blocker.createStatement().use { it.execute("UPDATE platform_cache_entry SET cache_value = cache_value") }
+            val executor = Executors.newSingleThreadExecutor()
+            try {
+                val future = executor.submit(Callable { store.increment("test", "count", 1) })
+                Thread.sleep(200)
+                blocker.createStatement().use { it.execute("COMMIT") }
+                blocker.close()
+                assertEquals(2L, future.get(15, java.util.concurrent.TimeUnit.SECONDS))
+            } finally {
+                executor.shutdownNow()
+            }
+        }
+    }
+
     private fun config(directory: Path) = DatabaseConfig(
         jdbcUrl = "jdbc:sqlite:${directory.resolve("cache.db")}", username = "", password = "",
         driverClassName = "org.sqlite.JDBC", maximumPoolSize = 4, minimumIdle = 0,
