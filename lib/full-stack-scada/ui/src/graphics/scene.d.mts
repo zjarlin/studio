@@ -1,0 +1,70 @@
+import type { SymbolDefinition, SymbolState } from './catalog.mjs'
+export interface DrawingNode {
+  id: string
+  symbol: string
+  x: number
+  y: number
+  scale: number
+  rotation: number
+  label: string
+  state: SymbolState
+}
+export interface DrawingEndpoint {
+  node: string
+  port: string
+}
+export interface DrawingConnection {
+  id: string
+  from: DrawingEndpoint
+  to: DrawingEndpoint
+}
+export interface DrawingScene {
+  version: 1
+  width: number
+  height: number
+  nodes: DrawingNode[]
+  connections: DrawingConnection[]
+}
+export type DrawingCommand =
+  | { op: 'add'; node: Pick<DrawingNode, 'id' | 'symbol' | 'x' | 'y'> & Partial<DrawingNode> }
+  | { op: 'update'; id: string; patch: Partial<Omit<DrawingNode, 'id' | 'symbol'>> }
+  | { op: 'remove'; id: string }
+  | { op: 'connect'; id: string; from: DrawingEndpoint; to: DrawingEndpoint }
+export class DrawingError extends Error {
+  code: string
+  constructor(code: string)
+}
+export function emptyScene(): DrawingScene
+export function validateScene(value: unknown, catalog?: SymbolDefinition[]): DrawingScene
+export function applyDrawingCommands(
+  scene: DrawingScene,
+  commands: unknown,
+  catalog?: SymbolDefinition[]
+): DrawingScene
+export function portPosition(
+  scene: DrawingScene,
+  endpoint: DrawingEndpoint,
+  catalog?: SymbolDefinition[]
+): { x: number; y: number }
+export function connectionPath(
+  scene: DrawingScene,
+  line: DrawingConnection,
+  catalog?: SymbolDefinition[]
+): string
+export function symbolSvgParts(
+  code: string,
+  state?: SymbolState,
+  id?: string,
+  catalog?: SymbolDefinition[]
+): string
+export function exportSymbolSvg(
+  code: string,
+  state?: SymbolState,
+  catalog?: SymbolDefinition[]
+): string
+export function exportSceneSvg(scene: DrawingScene, catalog?: SymbolDefinition[]): string
+export function galleryScene(
+  label: (code: string) => string,
+  catalog?: SymbolDefinition[]
+): DrawingScene
+export function treatmentExample(label: (id: string) => string): DrawingScene

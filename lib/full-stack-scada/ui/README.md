@@ -3,3 +3,5 @@
 通过 `pages.ts` 向宿主注册页面。依赖宿主提供 Vue 3、Element Plus、`@/config/axios`、`ContentWrap` 和 `Pagination`。
 
 页面路径与后端菜单 `component` 一一对应，页面不得自行创建应用壳、路由器、登录态或权限存储。
+
+工业图库与 Leafer 绘图组件见 [graphics/README.md](src/graphics/README.md)，包含 24 个工业矢量图元、工艺示例及可供 Agent 生成的绘图指令协议。宿主从现有组态页面消费组件，浏览器和桌面共用。

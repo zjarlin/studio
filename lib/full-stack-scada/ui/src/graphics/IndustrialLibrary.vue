@@ -1,0 +1,412 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import {
+  INDUSTRIAL_SYMBOLS,
+  SYMBOL_STATES,
+  findSymbol,
+  type SymbolDefinition,
+  type SymbolState
+} from './catalog.mjs'
+import { graphicsMessages } from './messages'
+import { useDrawingWorkspace } from './useDrawingWorkspace'
+import DrawingCanvas from './DrawingCanvas.vue'
+import SymbolPreview from './SymbolPreview.vue'
+
+const props = withDefaults(defineProps<{ catalog?: SymbolDefinition[] }>(), {
+  catalog: () => INDUSTRIAL_SYMBOLS
+})
+const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
+const {
+  scene,
+  canvas,
+  selectedId,
+  selected,
+  editing,
+  error,
+  connecting,
+  sourceId,
+  past,
+  future,
+  dirty,
+  run,
+  add,
+  update,
+  select,
+  toggleConnect,
+  remove,
+  duplicate,
+  undo,
+  redo,
+  load,
+  save,
+  open,
+  exportSvg,
+  exportSymbol
+} = useDrawingWorkspace(t, () => props.catalog)
+const filter = ref('')
+const category = ref('')
+const categories = computed(() => [...new Set(props.catalog.map((entry) => entry.category))])
+const inputFile = ref<HTMLInputElement>()
+const commandDialog = ref<HTMLDialogElement>()
+const commandText = ref('')
+const filtered = computed(() =>
+  props.catalog.filter((entry) => {
+    const query = filter.value.trim().toLowerCase()
+    return (
+      (!category.value || entry.category === category.value) &&
+      (!query || (t('symbols.' + entry.code) + ' ' + entry.code).toLowerCase().includes(query))
+    )
+  })
+)
+const definition = computed(() =>
+  selected.value ? findSymbol(selected.value.symbol, props.catalog) : undefined
+)
+
+function drag(event: DragEvent, code: string) {
+  event.dataTransfer?.setData('application/x-scada-symbol', code)
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'copy'
+  }
+}
+
+function drop(event: DragEvent) {
+  const code = event.dataTransfer?.getData('application/x-scada-symbol')
+  if (!code || !props.catalog.some((entry) => entry.code === code) || !editing.value) {
+    return
+  }
+  const position = canvas.value!.point(event.clientX, event.clientY)
+  add(code, { x: position.x - 64, y: position.y - 64 })
+}
+
+function preview() {
+  editing.value = false
+  connecting.value = false
+  sourceId.value = ''
+}
+
+function showCommands() {
+  error.value = ''
+  commandText.value = JSON.stringify(
+    [
+      {
+        op: 'add',
+        node: {
+          id: 'agent-pump-' + (scene.value.nodes.length + 1),
+          symbol: 'centrifugal-pump',
+          label: t('symbols.centrifugal-pump'),
+          x: 520,
+          y: 140,
+          state: 'running'
+        }
+      }
+    ],
+    null,
+    2
+  )
+  commandDialog.value?.showModal()
+}
+
+function applyCommands() {
+  try {
+    if (run(JSON.parse(commandText.value))) {
+      commandDialog.value?.close()
+    }
+  } catch {
+    error.value = t('errors.invalidJson')
+  }
+}
+
+function keydown(event: KeyboardEvent) {
+  const target = event.target as HTMLElement
+  if (target.closest('input, textarea, select, dialog') || !editing.value) {
+    return
+  }
+  if (event.key === 'Escape') {
+    connecting.value = false
+    sourceId.value = ''
+    selectedId.value = ''
+  }
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    event.preventDefault()
+    remove()
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+    event.preventDefault()
+    if (event.shiftKey) {
+      redo()
+    } else {
+      undo()
+    }
+  }
+}
+
+function openFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  void open(input.files?.[0])
+  input.value = ''
+}
+
+function numeric(event: Event) {
+  return Number((event.target as HTMLInputElement).value)
+}
+</script>
+
+<template>
+  <section class="industrial-library" tabindex="0" :aria-label="t('title')" @keydown="keydown">
+    <header class="library-heading">
+      <div class="library-identity">
+        <svg class="library-mark" viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M8 8h24v24H8zM8 20h24M20 8v24" />
+          <circle cx="20" cy="20" r="6" />
+        </svg>
+        <div
+          ><h1>{{ t('title') }}</h1
+          ><p>{{ t('subtitle') }}</p></div
+        >
+      </div>
+      <div class="heading-actions">
+        <button type="button" @click="inputFile?.click()">{{ t('open') }}</button>
+        <button type="button" @click="exportSvg">{{ t('exportSvg') }}</button>
+        <button type="button" class="primary" @click="save">{{ t('save') }}</button>
+        <input ref="inputFile" type="file" accept=".scada,.json" hidden @change="openFile" />
+      </div>
+    </header>
+    <div v-if="error" class="drawing-error" role="alert"
+      ><span>{{ t('errorTitle') }} · {{ error }}</span
+      ><button type="button" :aria-label="t('close')" @click="error = ''">×</button></div
+    >
+    <div class="drawing-workspace">
+      <aside class="symbol-palette">
+        <div class="palette-heading"
+          ><h2>{{ t('library') }}</h2
+          ><span>{{ catalog.length }}</span></div
+        >
+        <input
+          v-model="filter"
+          class="symbol-search"
+          type="search"
+          :placeholder="t('search')"
+          :aria-label="t('search')"
+        />
+        <div class="category-list">
+          <button
+            type="button"
+            :class="{ active: !category }"
+            :aria-pressed="!category"
+            @click="category = ''"
+            >{{ t('all') }}</button
+          >
+          <button
+            v-for="item in categories"
+            :key="item"
+            type="button"
+            :class="{ active: category === item }"
+            :aria-pressed="category === item"
+            @click="category = item"
+            >{{ t('categories.' + item) }}</button
+          >
+        </div>
+        <div class="symbol-grid">
+          <button
+            v-for="item in filtered"
+            :key="item.code"
+            class="symbol-card"
+            type="button"
+            :draggable="editing"
+            :disabled="!editing"
+            :data-symbol="item.code"
+            :title="t('symbols.' + item.code)"
+            @dragstart="drag($event, item.code)"
+            @click="add(item.code)"
+          >
+            <SymbolPreview :code="item.code" :catalog="catalog" />
+            <span>{{ t('symbols.' + item.code) }}</span>
+          </button>
+          <p v-if="!filtered.length" class="muted">{{ t('noResults') }}</p>
+        </div>
+        <p class="palette-hint">{{ t('addHint') }}</p>
+      </aside>
+      <main class="drawing-main">
+        <div class="drawing-toolbar">
+          <div class="tool-group">
+            <button type="button" :class="{ active: editing }" @click="editing = true">{{
+              t('edit')
+            }}</button>
+            <button type="button" :class="{ active: !editing }" @click="preview">{{
+              t('preview')
+            }}</button>
+          </div>
+          <div class="tool-group">
+            <button
+              type="button"
+              :disabled="!past.length || !editing"
+              :title="t('undo')"
+              :aria-label="t('undo')"
+              @click="undo"
+              >↶</button
+            >
+            <button
+              type="button"
+              :disabled="!future.length || !editing"
+              :title="t('redo')"
+              :aria-label="t('redo')"
+              @click="redo"
+              >↷</button
+            >
+            <button
+              type="button"
+              :disabled="!editing"
+              :class="{ active: connecting }"
+              @click="toggleConnect"
+              >{{ t(connecting ? 'connecting' : 'connect') }}</button
+            >
+          </div>
+          <div class="tool-group drawing-presets">
+            <button type="button" :disabled="!editing" @click="load('example')">{{
+              t('example')
+            }}</button>
+            <button type="button" :disabled="!editing" @click="load('gallery')">{{
+              t('gallery')
+            }}</button>
+            <button type="button" :disabled="!editing" @click="load('empty')">{{
+              t('empty')
+            }}</button>
+          </div>
+        </div>
+        <div class="canvas-stage" @dragover.prevent @drop.prevent="drop">
+          <DrawingCanvas
+            ref="canvas"
+            :scene="scene"
+            :selected-id="selectedId"
+            :editing="editing"
+            :label="t('title')"
+            :catalog="catalog"
+            @select="select"
+            @change="run"
+          />
+          <div v-if="!scene.nodes.length" class="canvas-empty">{{ t('emptyHint') }}</div>
+          <div class="canvas-caption"
+            ><span class="caption-dot" />{{ connecting ? t('connectHint') : t('previewHint') }}</div
+          >
+          <div class="canvas-navigation">
+            <button type="button" :aria-label="t('zoomOut')" @click="canvas?.zoom(0.8)">−</button>
+            <button type="button" @click="canvas?.fit()">{{ t('fit') }}</button>
+            <button type="button" :aria-label="t('zoomIn')" @click="canvas?.zoom(1.25)">＋</button>
+          </div>
+        </div>
+        <footer class="drawing-status"
+          ><span
+            >{{ scene.nodes.length }} {{ t('objects') }} · {{ scene.connections.length }}
+            {{ t('connections') }}</span
+          ><span :class="{ changed: dirty }">{{
+            dirty ? t('unsaved') : `${scene.width} × ${scene.height}`
+          }}</span></footer
+        >
+      </main>
+      <aside class="object-properties">
+        <h2>{{ t('properties') }}</h2>
+        <template v-if="selected && definition">
+          <div class="selected-preview"
+            ><SymbolPreview :code="selected.symbol" :state="selected.state" :catalog="catalog"
+          /></div>
+          <p class="selected-kind">{{ t('symbols.' + selected.symbol) }}</p>
+          <label
+            >{{ t('name')
+            }}<input
+              :value="selected.label"
+              :disabled="!editing"
+              maxlength="100"
+              @change="update({ label: ($event.target as HTMLInputElement).value })"
+          /></label>
+          <div class="position-fields"
+            ><label
+              >X<input
+                type="number"
+                :value="selected.x"
+                :disabled="!editing"
+                @change="update({ x: numeric($event) })" /></label
+            ><label
+              >Y<input
+                type="number"
+                :value="selected.y"
+                :disabled="!editing"
+                @change="update({ y: numeric($event) })" /></label
+          ></div>
+          <div class="position-fields"
+            ><label
+              >{{ t('scale')
+              }}<input
+                type="number"
+                min="0.25"
+                max="8"
+                step="0.1"
+                :value="selected.scale"
+                :disabled="!editing"
+                @change="update({ scale: numeric($event) })" /></label
+            ><label
+              >{{ t('rotation')
+              }}<input
+                type="number"
+                min="-360"
+                max="360"
+                step="15"
+                :value="selected.rotation"
+                :disabled="!editing"
+                @change="update({ rotation: numeric($event) })" /></label
+          ></div>
+          <label
+            >{{ t('state')
+            }}<select
+              :value="selected.state"
+              :aria-label="t('state')"
+              :disabled="!editing"
+              @change="update({ state: ($event.target as HTMLSelectElement).value as SymbolState })"
+              ><option v-for="state in SYMBOL_STATES" :key="state" :value="state">{{
+                t('states.' + state)
+              }}</option></select
+            ></label
+          >
+          <div class="port-summary"
+            ><span>{{ t('ports') }}</span
+            ><b>{{ definition.ports.map((port) => port.id).join(' · ') }}</b></div
+          >
+          <div class="property-actions"
+            ><button type="button" :disabled="!editing" @click="duplicate">{{ t('copy') }}</button
+            ><button type="button" class="danger" :disabled="!editing" @click="remove">{{
+              t('remove')
+            }}</button></div
+          >
+          <button type="button" class="export-symbol" @click="exportSymbol">{{
+            t('exportSymbol')
+          }}</button>
+        </template>
+        <div v-else class="selection-empty"
+          ><span>⌖</span><p>{{ t('noSelection') }}</p></div
+        >
+        <div class="commands-entry"
+          ><button type="button" :disabled="!editing" @click="showCommands"
+            >{{ t('commands') }} <span aria-hidden="true">↗</span></button
+          ></div
+        >
+      </aside>
+    </div>
+    <dialog ref="commandDialog" class="command-dialog" :aria-label="t('commands')">
+      <div class="dialog-heading"
+        ><h2>{{ t('commands') }}</h2
+        ><button type="button" :aria-label="t('close')" @click="commandDialog?.close()"
+          >×</button
+        ></div
+      >
+      <p>{{ t('commandsHint') }}</p>
+      <textarea v-model="commandText" :aria-label="t('commands')" spellcheck="false" />
+      <p v-if="error" class="command-error" role="alert">{{ error }}</p>
+      <div class="dialog-actions"
+        ><button type="button" @click="commandDialog?.close()">{{ t('cancel') }}</button
+        ><button type="button" class="primary" @click="applyCommands">{{ t('apply') }}</button></div
+      >
+    </dialog>
+  </section>
+</template>
+
+<style src="./workbench.css" scoped />
