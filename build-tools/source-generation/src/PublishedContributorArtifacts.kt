@@ -1,15 +1,12 @@
 package site.addzero.toolchain.lowcode
 
 import org.jetbrains.amper.plugins.Classpath
-import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshot
-import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
 import site.addzero.studio.runtime.GENERATION_TARGET_PROFILE_RESOURCE
 import site.addzero.studio.runtime.GenerationTargetProfile
 import site.addzero.studio.runtime.GenerationTargetProfiles
 import site.addzero.studio.runtime.METADATA_CONTRIBUTOR_RESOURCE
 import site.addzero.studio.runtime.MetadataContributor
 import site.addzero.studio.runtime.MetadataContributors
-import site.addzero.studio.runtime.metadataSnapshotResource
 import java.nio.file.Path
 import java.util.jar.JarFile
 import kotlin.io.path.ExperimentalPathApi
@@ -20,7 +17,6 @@ import kotlin.io.path.deleteRecursively
 internal data class PublishedContributorArtifact(
     val archive: Path,
     val contributor: MetadataContributor,
-    val snapshot: LowcodeMetadataSnapshot,
     val targetProfile: GenerationTargetProfile,
 )
 
@@ -85,22 +81,6 @@ private fun readPublishedContributorArtifact(archive: Path): PublishedContributo
         }
         val contributorUrl = jarResourceUrl(archive, METADATA_CONTRIBUTOR_RESOURCE)
         val contributor = MetadataContributors.read(contributorUrl)
-        val snapshotPath = metadataSnapshotResource(contributor.id)
-        val snapshotEntry = requireNotNull(jar.getJarEntry(snapshotPath)) {
-            "中央 contributor 缺少 canonical snapshot: $archive!/$snapshotPath"
-        }
-        val snapshotContent = jar.getInputStream(snapshotEntry).bufferedReader().use { reader -> reader.readText() }
-        val snapshot = LowcodeMetadataSnapshots.decode(snapshotContent)
-        require(snapshot.contributorId == contributor.id) {
-            "中央 snapshot 归属 ${snapshot.contributorId} 与 manifest ${contributor.id} 不一致: $archive"
-        }
-        require(snapshot.contributorIds.containsAll(contributor.requires)) {
-            "中央 snapshot ${contributor.id} 缺少 manifest.requires: " +
-                (contributor.requires - snapshot.contributorIds.toSet()).sorted().joinToString()
-        }
-        require(snapshotContent == LowcodeMetadataSnapshots.encode(snapshot)) {
-            "中央 contributor snapshot 不是 canonical 格式: $archive!/$snapshotPath"
-        }
         val profileEntry = requireNotNull(jar.getJarEntry(GENERATION_TARGET_PROFILE_RESOURCE)) {
             "中央 contributor 缺少 GenerationTargetProfile: $archive!/$GENERATION_TARGET_PROFILE_RESOURCE"
         }
@@ -109,7 +89,7 @@ private fun readPublishedContributorArtifact(archive: Path): PublishedContributo
         require(migrationEntries(jar, contributor).isNotEmpty()) {
             "中央 contributor 缺少元数据迁移: $archive (${contributor.id})"
         }
-        PublishedContributorArtifact(archive, contributor, snapshot, targetProfile)
+        PublishedContributorArtifact(archive, contributor, targetProfile)
     }
 
 private fun extractMigrations(
@@ -164,10 +144,6 @@ private fun validatePublishedContributorClosure(artifacts: Map<String, Published
                 "中央 contributor ${artifact.contributor.id} 缺少依赖制品: $id"
             }
             contributor.requires.forEach(pending::addLast)
-        }
-        require(artifact.snapshot.contributorIds.toSet() == closureIds) {
-            "中央 contributor snapshot 闭包漂移: ${artifact.contributor.id}，" +
-                "期望 ${closureIds.sorted().joinToString()}，实际 ${artifact.snapshot.contributorIds.sorted().joinToString()}"
         }
     }
     MetadataContributors.resolve(artifacts.values.map(PublishedContributorArtifact::contributor))

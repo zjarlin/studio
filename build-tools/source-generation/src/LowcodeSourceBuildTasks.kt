@@ -2,6 +2,7 @@ package site.addzero.toolchain.lowcode
 
 import io.ktor.server.config.yaml.YamlConfig
 import org.jetbrains.amper.plugins.Classpath
+import org.jetbrains.amper.plugins.ExecutionAvoidance
 import org.jetbrains.amper.plugins.Input
 import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
@@ -24,20 +25,15 @@ import site.addzero.ddlgenerator.core.diff.CreateTable
 import site.addzero.platform.lowcode.generator.LowcodeMetadata
 import site.addzero.platform.lowcode.generator.LowcodeMetadataDatabaseConfig
 import site.addzero.platform.lowcode.generator.LowcodeMetadataDatabaseReader
-import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshot
-import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
+import site.addzero.platform.lowcode.generator.LowcodeFeatureControllerSourceGenerator
+import site.addzero.platform.lowcode.generator.LowcodeFeatureServiceSourceGenerator
+import site.addzero.platform.lowcode.generator.ConventionFileSourceGenerator
 import site.addzero.platform.lowcode.generator.LowcodeModuleCompiler
 import site.addzero.platform.lowcode.generator.LowcodeRuntimeContractMigrationGenerator
 import site.addzero.platform.lowcode.generator.LowcodeRuntimeContractDialect
 import site.addzero.platform.lowcode.generator.LowcodeSourceCompiler
 import site.addzero.platform.lowcode.generator.entitySourceContributorId
-import site.addzero.platform.lowcode.generator.LowcodeDtoSourceGenerator
-import site.addzero.platform.lowcode.generator.LowcodeDictionaryEnumSourceGenerator
-import site.addzero.platform.lowcode.generator.LowcodeConstantSourceGenerator
-import site.addzero.platform.lowcode.generator.LowcodeFeatureControllerSourceGenerator
-import site.addzero.platform.lowcode.generator.LowcodeFeatureServiceSourceGenerator
-import site.addzero.platform.lowcode.generator.ConventionFileSourceGenerator
 import site.addzero.platform.lowcode.generator.SourceTemplateCatalog
 import site.addzero.platform.lowcode.generator.SourceTemplateKind
 import site.addzero.platform.lowcode.generator.STUDIO_GENERATED_MARKER
@@ -49,7 +45,6 @@ import site.addzero.studio.runtime.GenerationTargetProfiles
 import site.addzero.studio.runtime.METADATA_CONTRIBUTOR_RESOURCE
 import site.addzero.studio.runtime.MetadataContributor
 import site.addzero.studio.runtime.MetadataContributors
-import site.addzero.studio.runtime.metadataSnapshotResource
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -71,29 +66,55 @@ import kotlin.io.path.walk
 import kotlin.io.path.writeText
 
 /** 合并模块资源与当前 contributor 的运行时契约。 */
-@TaskAction
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 @OptIn(ExperimentalPathApi::class)
 fun packageContributorMetadata(
     @Input contributorMetadataMigrationDirectory: Path,
     @Input contributorIndex: Path,
     @Input generationTargetProfile: Path,
     @Input sourceTemplateDirectory: Path,
-    @Input metadataSnapshot: Path,
     @Input moduleResourcesDirectory: Path,
     @Output generatedResourcesDirectory: Path,
+    @Input developmentDatabaseConfig: Path,
 ) {
     val contributorManifest = moduleResourcesDirectory.resolve(METADATA_CONTRIBUTOR_RESOURCE)
     val contributor = readContributor(contributorManifest)
+    val metadata = LowcodeMetadataDatabaseReader.read(
+        LowcodeMetadataDatabaseConfig.fromConfiguration(developmentDatabaseConfig),
+        (contributor.requires + contributor.id).toSet(),
+    )
+    packageContributorResources(
+        contributorMetadataMigrationDirectory = contributorMetadataMigrationDirectory,
+        contributorIndex = contributorIndex,
+        generationTargetProfile = generationTargetProfile,
+        sourceTemplateDirectory = sourceTemplateDirectory,
+        moduleResourcesDirectory = moduleResourcesDirectory,
+        generatedResourcesDirectory = generatedResourcesDirectory,
+        contributorManifest = contributorManifest,
+        contributor = contributor,
+        metadata = metadata,
+    )
+}
+
+@OptIn(ExperimentalPathApi::class)
+internal fun packageContributorResources(
+    contributorMetadataMigrationDirectory: Path,
+    contributorIndex: Path,
+    generationTargetProfile: Path,
+    sourceTemplateDirectory: Path,
+    moduleResourcesDirectory: Path,
+    generatedResourcesDirectory: Path,
+    contributorManifest: Path,
+    contributor: MetadataContributor,
+    metadata: LowcodeMetadata,
+) {
     generatedResourcesDirectory.deleteRecursively()
     copyModuleResources(moduleResourcesDirectory, generatedResourcesDirectory)
+    generatedResourcesDirectory.resolve("META-INF/code-studio/snapshots").deleteRecursively()
     removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory)
     copyContributorMetadata(contributor, contributorMetadataMigrationDirectory, generatedResourcesDirectory)
-    val snapshot = readMetadataSnapshotValue(metadataSnapshot, contributor)
     val targetModule = resolveTargetModule(contributor.id, contributorManifest, contributorIndex)
-    writeRuntimeContract(snapshot.metadata, contributor.id, targetModule, generatedResourcesDirectory)
-    val snapshotResource = generatedResourcesDirectory.resolve(metadataSnapshotResource(contributor.id))
-    snapshotResource.createParentDirectories()
-    snapshotResource.writeText(LowcodeMetadataSnapshots.encode(snapshot))
+    writeRuntimeContract(metadata, contributor.id, targetModule, generatedResourcesDirectory)
     val profile = readGenerationTargetProfile(generationTargetProfile)
     val profileResource = generatedResourcesDirectory.resolve(GENERATION_TARGET_PROFILE_RESOURCE)
     profileResource.createParentDirectories()
@@ -116,25 +137,28 @@ private fun removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory: Pa
     }
 }
 
-/** 从版本化元数据离线生成首次建库候选；不覆盖已经发布的 Flyway 迁移。 */
-@TaskAction
+/** 从 PostgreSQL 元数据生成 SQLite 首次建库候选；不覆盖已发布迁移。 */
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 fun generateSqliteBaseline(
     @Input contributorManifest: Path,
-    @Input metadataSnapshot: Path,
     @Output generatedMigrationDirectory: Path,
+    @Input developmentDatabaseConfig: Path,
 ) {
     val contributor = readContributor(contributorManifest)
-    val snapshot = readMetadataSnapshotValue(metadataSnapshot, contributor)
-    val schema = DdlCompiler.compile(snapshot.metadata.models.filter { it.contributorId == contributor.id })
+    val metadata = LowcodeMetadataDatabaseReader.read(
+        LowcodeMetadataDatabaseConfig.fromConfiguration(developmentDatabaseConfig),
+        (contributor.requires + contributor.id).toSet(),
+    )
+    val schema = DdlCompiler.compile(metadata.models.filter { it.contributorId == contributor.id })
     val statements = SqliteDdlRenderer.render(schema.tables.map(::CreateTable))
     generatedMigrationDirectory.createDirectories()
     generatedMigrationDirectory.resolve("candidate.sql").writeText(
         generatedByStudio(statements.joinToString("\n\n", postfix = "\n"), extensionName = "sql"),
     )
-    val ownModels = snapshot.metadata.models.filter { it.contributorId == contributor.id }.map { it.modelCode }.toSet()
-    val dictionaries = snapshot.metadata.dictionaries.filter { it.ownerModelCode in ownModels }.sortedBy { it.dictionaryCode }
+    val ownModels = metadata.models.filter { it.contributorId == contributor.id }.map { it.modelCode }.toSet()
+    val dictionaries = metadata.dictionaries.filter { it.ownerModelCode in ownModels }.sortedBy { it.dictionaryCode }
     if (dictionaries.isNotEmpty()) {
-        val availableTables = snapshot.metadata.models.map { it.tableName }.toSet()
+        val availableTables = metadata.models.map { it.tableName }.toSet()
         require("system_dict_type" in availableTables && "system_dict_data" in availableTables) {
             "字典种子要求 contributor 依赖包含运行时字典表"
         }
@@ -176,24 +200,36 @@ fun generateSqliteBaseline(
 
 private fun sqliteString(value: String): String = "'${value.replace("'", "''")}'"
 
-/** 从显式文件快照只读生成增量候选，文件内容变化由 Toolchain 输入指纹追踪。 */
-@TaskAction
+/** 直接读取 PG 目标模型，与独立 SQLite 结构备份只读比对。 */
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 fun generateSqliteMigration(
     @Input contributorManifest: Path,
-    @Input metadataSnapshot: Path,
     @Input databaseSnapshot: Path?,
     @Output generatedMigrationDirectory: Path,
+    @Input developmentDatabaseConfig: Path,
 ) {
     val database = requireNotNull(databaseSnapshot) {
-        "请配置 plugins.source-generation.sqliteSchemaSnapshot 为独立 SQLite 文件快照"
+        "请配置 plugins.source-generation.sqliteSchemaSnapshot 为独立 SQLite 结构备份"
     }.toAbsolutePath()
-    require(Files.isRegularFile(database)) { "SQLite 结构快照不存在: $database" }
+    require(Files.isRegularFile(database)) { "SQLite 结构备份不存在: $database" }
     require(listOf("-wal", "-journal").none { Files.exists(Path.of(database.toString() + it)) }) {
-        "请使用 SQLite backup 或 checkpoint 后的独立快照，不直接读取活动数据库"
+        "请使用 SQLite backup 或 checkpoint 后的独立结构备份，不直接读取活动数据库"
     }
     val contributor = readContributor(contributorManifest)
-    val snapshot = readMetadataSnapshotValue(metadataSnapshot, contributor)
-    val desired = DdlCompiler.compile(snapshot.metadata.models.filter { it.contributorId == contributor.id })
+    val metadata = LowcodeMetadataDatabaseReader.read(
+        LowcodeMetadataDatabaseConfig.fromConfiguration(developmentDatabaseConfig),
+        (contributor.requires + contributor.id).toSet(),
+    )
+    writeSqliteMigration(metadata, contributor.id, database, generatedMigrationDirectory)
+}
+
+internal fun writeSqliteMigration(
+    metadata: LowcodeMetadata,
+    contributorId: String,
+    database: Path,
+    generatedMigrationDirectory: Path,
+) {
+    val desired = DdlCompiler.compile(metadata.models.filter { it.contributorId == contributorId })
     val statements = DriverManager.getConnection("jdbc:sqlite:${database.toUri()}?mode=ro&immutable=1").use { connection ->
         connection.autoCommit = false
         val operations = SqliteSchemaDiff.plan(connection, desired)
@@ -302,7 +338,7 @@ internal fun copyModuleResources(
         }
 }
 
-@TaskAction
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 fun generateLowcodeMigration(
     @Input currentContributorManifest: Path,
     @Input currentContributorMigrationDirectory: Path,
@@ -342,7 +378,7 @@ fun generateLowcodeMigration(
     )
 }
 
-@TaskAction
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 fun verifyLowcodeSchema(
     @Input currentContributorManifest: Path,
     @Input currentContributorMigrationDirectory: Path,
@@ -391,7 +427,7 @@ private fun lowcodeSchemaDiff(
     publishedMigrations: Map<String, Path>,
     developmentDatabaseConfig: Path,
 ): LowcodeSchemaDiff {
-    val metadataDatabaseConfig = databaseConfig(developmentDatabaseConfig = developmentDatabaseConfig)
+    val metadataDatabaseConfig = LowcodeMetadataDatabaseConfig.fromConfiguration(developmentDatabaseConfig)
     val metadataDataSource = metadataDatabaseConfig.toDataSource()
     migrateMetadata(
         metadataDataSource,
@@ -462,18 +498,18 @@ private fun AutoDdlSchema.forDesiredSchema(desired: AutoDdlSchema): AutoDdlSchem
 /**
  * 把当前 contributor 编译为确定性源码和可编辑脚手架期望值。
  */
-@TaskAction
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 @OptIn(ExperimentalPathApi::class)
 fun compileLowcodeSources(
     @Input contributorManifest: Path,
     @Input generationTargetProfile: Path,
     @Input sourceTemplateDirectory: Path,
-    @Input metadataSnapshot: Path,
-    @Input sourceMetadataSnapshots: List<Path>,
+    sourceContributorIds: List<String>,
     @Input contributorIndex: Path,
     @Input contributorClasspath: Classpath,
     @Output compiledSourceDirectory: Path,
     @Output scaffoldSourceDirectory: Path,
+    @Input developmentDatabaseConfig: Path,
 ) {
     val contributor = readContributor(contributorManifest)
     val contributorId = contributor.id
@@ -485,11 +521,22 @@ fun compileLowcodeSources(
     )
     val targetProfile = readGenerationTargetProfile(generationTargetProfile)
     requirePublishedTargetProfile(contributors.publishedArtifacts, targetProfile)
+    val sourceContributors = if (sourceContributorIds.isEmpty()) contributors else contributorClosure(
+        currentContributorManifest = contributorManifest,
+        currentContributorMigrationDirectory = null,
+        contributorIndex = contributorIndex,
+        contributorClasspath = contributorClasspath,
+        additionalContributorIds = sourceContributorIds,
+    )
     val metadata = readCompilationMetadata(
-        metadataSnapshot = metadataSnapshot,
-        sourceMetadataSnapshots = sourceMetadataSnapshots,
+        databaseMetadata = LowcodeMetadataDatabaseReader.read(
+            LowcodeMetadataDatabaseConfig.fromConfiguration(developmentDatabaseConfig),
+            sourceContributors.ids,
+        ),
         contributor = contributor,
-        publishedSnapshots = contributors.publishedArtifacts.map(PublishedContributorArtifact::snapshot),
+        contributorIds = contributors.ids,
+        sourceContributorIds = sourceContributorIds.toSet(),
+        sourceModelContributorIds = sourceContributors.ids,
     )
     val templates = SourceTemplateCatalog.read(sourceTemplateDirectory)
     val files = metadata.generatedFiles(contributorId, targetProfile, templates)
@@ -501,17 +548,16 @@ fun compileLowcodeSources(
         .forEach { file -> file.writeGeneratedSource(scaffoldSourceDirectory) }
 }
 
-/** 显式重放迁移并更新版本化的 canonical metadata snapshot。 */
-@TaskAction
+/** 显式安装 contributor 元数据迁移，不导出元数据文件。 */
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 fun refreshLowcodeMetadata(
     @Input currentContributorManifest: Path,
     @Input currentContributorMigrationDirectory: Path,
     @Input contributorIndex: Path,
     @Input contributorClasspath: Classpath,
     @Input platformMigrationDirectory: Path,
-    @Input developmentDatabaseConfig: Path,
-    @Input metadataSnapshot: Path,
     @Output publishedContributorDirectory: Path,
+    @Input developmentDatabaseConfig: Path,
 ) {
     val contributors = contributorClosure(
         currentContributorManifest,
@@ -523,7 +569,7 @@ fun refreshLowcodeMetadata(
         contributors.publishedArtifacts,
         publishedContributorDirectory,
     )
-    val databaseConfig = databaseConfig(developmentDatabaseConfig = developmentDatabaseConfig)
+    val databaseConfig = LowcodeMetadataDatabaseConfig.fromConfiguration(developmentDatabaseConfig)
     val dataSource = databaseConfig.toDataSource()
     migrateMetadata(
         dataSource,
@@ -532,15 +578,6 @@ fun refreshLowcodeMetadata(
         contributors,
         publishedMigrations,
     )
-    val metadata = dataSource.connection.use(LowcodeMetadataDatabaseReader::read)
-        .restrictToContributors(contributors.ids)
-    val snapshot = LowcodeMetadataSnapshot(
-        contributorId = contributors.current.id,
-        contributorIds = contributors.ordered.map(MetadataContributor::id),
-        metadata = metadata,
-    )
-    metadataSnapshot.createParentDirectories()
-    metadataSnapshot.writeText(LowcodeMetadataSnapshots.encode(snapshot))
 }
 
 /**
@@ -577,17 +614,42 @@ private fun LowcodeMetadata.generatedFiles(
 /**
  * 显式同步当前 contributor 可编辑的 Controller、ServiceImpl 和约定文件。
  */
-@TaskAction
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 fun materializeLowcodeSources(
     @Input contributorManifest: Path,
     @Input generationTargetProfile: Path,
     @Input sourceTemplateDirectory: Path,
-    @Input metadataSnapshot: Path,
+    sourceContributorIds: List<String>,
+    @Input contributorIndex: Path,
+    @Input contributorClasspath: Classpath,
     @Input sourceDirectory: Path,
+    @Input developmentDatabaseConfig: Path,
 ) {
     val contributor = readContributor(contributorManifest)
     val contributorId = contributor.id
-    val metadata = readMetadataSnapshot(metadataSnapshot, contributor)
+    val contributors = contributorClosure(
+        currentContributorManifest = contributorManifest,
+        currentContributorMigrationDirectory = null,
+        contributorIndex = contributorIndex,
+        contributorClasspath = contributorClasspath,
+    )
+    val sourceContributors = if (sourceContributorIds.isEmpty()) contributors else contributorClosure(
+        currentContributorManifest = contributorManifest,
+        currentContributorMigrationDirectory = null,
+        contributorIndex = contributorIndex,
+        contributorClasspath = contributorClasspath,
+        additionalContributorIds = sourceContributorIds,
+    )
+    val metadata = readCompilationMetadata(
+        databaseMetadata = LowcodeMetadataDatabaseReader.read(
+            LowcodeMetadataDatabaseConfig.fromConfiguration(developmentDatabaseConfig),
+            sourceContributors.ids,
+        ),
+        contributor = contributor,
+        contributorIds = contributors.ids,
+        sourceContributorIds = sourceContributorIds.toSet(),
+        sourceModelContributorIds = sourceContributors.ids,
+    )
     val targetProfile = readGenerationTargetProfile(generationTargetProfile)
     val templates = SourceTemplateCatalog.read(sourceTemplateDirectory)
     val files = metadata.generatedFiles(contributorId, targetProfile, templates)
@@ -598,157 +660,27 @@ fun materializeLowcodeSources(
 private fun readGenerationTargetProfile(path: Path): GenerationTargetProfile =
     configurationObjectMapper.readValue(path.toFile(), GenerationTargetProfile::class.java)
 
-private fun readMetadataSnapshot(path: Path, contributor: MetadataContributor): LowcodeMetadata {
-    return readMetadataSnapshotValue(path, contributor).metadata
-}
-
-private fun readMetadataSnapshotValue(
-    path: Path,
+internal fun readCompilationMetadata(
+    databaseMetadata: LowcodeMetadata,
     contributor: MetadataContributor,
-): LowcodeMetadataSnapshot {
-    val snapshot = LowcodeMetadataSnapshots.decode(path.readText())
-    require(snapshot.contributorId == contributor.id) {
-        "元数据快照归属 ${snapshot.contributorId} 与当前 manifest ${contributor.id} 不一致"
-    }
-    require(snapshot.contributorIds.containsAll(contributor.requires)) {
-        "元数据快照 ${contributor.id} 缺少 manifest.requires: " +
-            (contributor.requires - snapshot.contributorIds.toSet()).sorted().joinToString()
-    }
-    return snapshot
-}
-
-private fun readCompilationMetadata(
-    metadataSnapshot: Path,
-    sourceMetadataSnapshots: List<Path>,
-    contributor: MetadataContributor,
-    publishedSnapshots: List<LowcodeMetadataSnapshot>,
+    contributorIds: Set<String>,
+    sourceContributorIds: Set<String>,
+    sourceModelContributorIds: Set<String> = sourceContributorIds,
 ): LowcodeMetadata {
-    val metadataCatalogs = listOf(readMetadataSnapshot(metadataSnapshot, contributor)) +
-        publishedSnapshots.map(LowcodeMetadataSnapshot::metadata)
-    val metadata = mergeCompilationMetadata(metadataCatalogs)
-    if (sourceMetadataSnapshots.isEmpty()) {
+    require(contributor.requires.all(contributorIds::contains)) {
+        "contributor 闭包缺少依赖: ${contributor.requires.filterNot(contributorIds::contains).sorted().joinToString()}"
+    }
+    val metadata = databaseMetadata.restrictToContributors(contributorIds)
+    if (sourceContributorIds.isEmpty()) {
         return metadata
     }
-    val sourceModels = sourceMetadataSnapshots
-        .sortedBy { path -> path.toString() }
-        .flatMap { path -> LowcodeMetadataSnapshots.decode(path.readText()).metadata.models }
-    val ownedSourceModels = sourceModels.filter { model ->
-        model.entitySourceContributorId() == contributor.id
+    val sourceModels = databaseMetadata.models.filter { model -> model.contributorId in sourceModelContributorIds }
+    require(sourceContributorIds.all { id ->
+        sourceModels.any { model -> model.contributorId == id && model.entitySourceContributorId() == contributor.id }
+    }) {
+        "数据库未提供配置的外部 contributor 实体源码: ${sourceContributorIds.sorted().joinToString()}"
     }
-    require(ownedSourceModels.isNotEmpty()) {
-        "外部元数据快照未提供当前 contributor 的实体源码: ${contributor.id}"
-    }
-    return metadata.copy(
-        models = mergeCompilationModelCatalog(listOf(metadata.models, sourceModels)),
-    )
-}
-
-internal fun mergeCompilationMetadata(catalogs: List<LowcodeMetadata>): LowcodeMetadata = LowcodeMetadata(
-    models = mergeCompilationModelCatalog(catalogs.map(LowcodeMetadata::models)),
-    dtoDefinitions = catalogs.flatMap(LowcodeMetadata::dtoDefinitions)
-        .mergeExactBy({ dto -> dto.dtoCode }, "DTO")
-        .sortedBy { dto -> dto.dtoCode },
-    routeBindings = catalogs.flatMap(LowcodeMetadata::routeBindings)
-        .mergeExactBy({ binding -> binding.routeCode }, "路由绑定")
-        .sortedBy { binding -> binding.routeCode },
-    contracts = catalogs.flatMap(LowcodeMetadata::contracts)
-        .mergeExactBy({ contract -> contract.contractCode }, "业务契约")
-        .sortedBy { contract -> contract.contractCode },
-    conventionFiles = catalogs.flatMap(LowcodeMetadata::conventionFiles)
-        .mergeExactBy(
-            { file -> Triple(file.contributorId, file.packageName, file.kind to file.fileCode) },
-            "约定文件",
-        )
-        .sortedWith(
-            compareBy(
-                { file -> file.contributorId },
-                { file -> file.packageName },
-                { file -> file.kind },
-                { file -> file.fileCode },
-            ),
-        ),
-    features = catalogs.flatMap(LowcodeMetadata::features)
-        .mergeExactBy({ feature -> feature.contributorId to feature.featureCode }, "功能")
-        .sortedWith(compareBy({ feature -> feature.contributorId }, { feature -> feature.featureCode })),
-    dictionaries = catalogs.flatMap(LowcodeMetadata::dictionaries)
-        .mergeExactBy({ dictionary -> dictionary.dictionaryCode }, "字典")
-        .sortedBy { dictionary -> dictionary.dictionaryCode },
-    constantGroups = catalogs.flatMap(LowcodeMetadata::constantGroups)
-        .mergeExactBy({ group -> group.groupCode }, "常量组")
-        .sortedBy { group -> group.groupCode },
-    functions = catalogs.flatMap(LowcodeMetadata::functions)
-        .mergeExactBy({ function -> function.functionCode }, "函数")
-        .sortedBy { function -> function.functionCode },
-)
-
-internal fun mergeCompilationModelCatalog(
-    catalogs: List<List<LowcodeModelMeta>>,
-): List<LowcodeModelMeta> = catalogs
-    .flatten()
-    .groupBy { model -> model.modelCode }
-    .map { (modelCode, candidates) ->
-        mergeCompilationModel(modelCode, candidates)
-    }
-    .sortedBy { model -> model.modelCode }
-
-private fun mergeCompilationModel(
-    modelCode: String,
-    candidates: List<LowcodeModelMeta>,
-): LowcodeModelMeta {
-    val shells = candidates.map { model ->
-        model.copy(
-            dtoDefinitions = emptyList(),
-            fields = emptyList(),
-            queries = emptyList(),
-            relations = emptyList(),
-        )
-    }.distinct()
-    require(shells.size == 1) {
-        "模型源快照存在冲突: $modelCode"
-    }
-    val dtoDefinitions = candidates
-        .flatMap { model -> model.dtoDefinitions }
-        .mergeExactBy({ dto -> dto.dtoCode }, "$modelCode DTO")
-    val fields = candidates
-        .flatMap { model -> model.fields }
-        .mergeExactBy({ field -> field.id }, "$modelCode 字段")
-        .sortedWith(compareBy({ field -> field.orderNo }, { field -> field.id }))
-    val queries = candidates
-        .flatMap { model -> model.queries }
-        .groupBy { query -> query.id }
-        .map { (queryId, queryCandidates) ->
-            val queryShells = queryCandidates.map { query -> query.copy(items = emptyList()) }.distinct()
-            require(queryShells.size == 1) {
-                "模型 $modelCode 的查询快照存在冲突: $queryId"
-            }
-            queryShells.single().copy(
-                items = queryCandidates
-                    .flatMap { query -> query.items }
-                    .mergeExactBy({ item -> item.id }, "$modelCode 查询条件")
-                    .sortedWith(compareBy({ item -> item.orderNo }, { item -> item.id })),
-            )
-        }
-        .sortedWith(compareBy({ query -> query.orderNo }, { query -> query.id }))
-    val relations = candidates
-        .flatMap { model -> model.relations }
-        .mergeExactBy({ relation -> relation.id }, "$modelCode 关系")
-        .sortedWith(compareBy({ relation -> relation.orderNo }, { relation -> relation.id }))
-    return shells.single().copy(
-        dtoDefinitions = dtoDefinitions,
-        fields = fields,
-        queries = queries,
-        relations = relations,
-    )
-}
-
-private fun <T, K> List<T>.mergeExactBy(
-    key: (T) -> K,
-    description: String,
-): List<T> = groupBy(key).map { (value, candidates) ->
-    require(candidates.distinct().size == 1) {
-        "$description 快照存在冲突: $value"
-    }
-    candidates.first()
+    return metadata.copy(models = (metadata.models + sourceModels).distinctBy(LowcodeModelMeta::modelCode).sortedBy(LowcodeModelMeta::modelCode))
 }
 
 private fun readContributor(path: Path): MetadataContributor =
@@ -801,6 +733,7 @@ private fun contributorClosure(
     currentContributorMigrationDirectory: Path?,
     contributorIndex: Path,
     contributorClasspath: Classpath,
+    additionalContributorIds: List<String> = emptyList(),
 ): ContributorClosure {
     val manifestPath = currentContributorManifest.toAbsolutePath().normalize()
     val currentRoot = contributorRoot(manifestPath)
@@ -857,6 +790,7 @@ private fun contributorClosure(
         input.manifest.requires.forEach(::visit)
     }
     current.manifest.requires.forEach(::visit)
+    additionalContributorIds.forEach(::visit)
     val ordered = MetadataContributors.resolve(inputsById.values.map(ContributorInput::manifest))
     return ContributorClosure(current.manifest, ordered.map { contributor -> inputsById.getValue(contributor.id) })
 }

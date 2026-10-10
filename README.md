@@ -36,7 +36,7 @@ Creating an application also creates its companion `lib/<name>-lib` module. In `
 
 The Studio library workspace stores models, DTOs, dictionaries, constants, contracts, and composable Groovy functions. Dictionary items can optionally generate typed Kotlin enums. A function declares its parameters and dependencies; the compiler emits a runtime catalog, and generated HTTP operations can execute the stored function without a handwritten Service implementation. Application configuration selects database and object-storage providers such as PostgreSQL and MinIO, then persists environment-aware configuration entries for generated host files.
 
-System modules use the same canonical `src/main/lowcode-metadata/metadata.json` snapshots. CRUD, DTO, route, enum, function, and documentation sources are generated from those snapshots; authentication, storage adapters, and other integration-specific algorithms remain editable code where they need runtime services.
+System modules read PostgreSQL metadata through JDBC on every build. CRUD, DTO, route, enum, function, and documentation sources are generated from those records; authentication, storage adapters, and other integration-specific algorithms remain editable code where they need runtime services.
 
 ## Dev And Prod
 
@@ -53,7 +53,7 @@ There is no separate dev/prod profile yet. Generated applications currently run 
 | `code-studio add app <name>` | Create an application using the persisted infrastructure mode. |
 | `code-studio add library <name>` | Create a library without a main class. |
 | `code-studio dev <module>` | Run the shared development host. |
-| `code-studio refresh <module>` | Refresh the canonical metadata snapshot. |
+| `code-studio refresh <module>` | Explicitly install contributor metadata migrations; no file export. |
 | `code-studio sync <module>` | Materialize editable generated sources. |
 | `code-studio generate pipeline <app>` | Backfill missing TeamCity pipeline scaffold files. |
 | `code-studio doctor` | Validate workspace wiring and contributor resolution. |
@@ -114,12 +114,12 @@ native packages, the full Linux source pipeline, remote CI and macOS
 signing/notarization remain unverified.
 
 This target currently requires source infrastructure. Studio authoring remains
-PostgreSQL-based; desktop consumes compiled metadata snapshots. Existing applications
+PostgreSQL-based; desktop consumes generated Kotlin, SQLite migrations and runtime dictionaries. Existing applications
 must supply SQLite initialization migrations before generation, and optional modules
 need their own compatibility audit. SQLite DDL generation supports initial schemas
-and guarded additive changes. `generateCodeStudioSqliteMigration` compares committed
+and guarded additive changes. `generateCodeStudioSqliteMigration` compares current PostgreSQL
 metadata against an explicit, read-only SQLite file snapshot and emits incremental
-candidates without PostgreSQL. General table-rebuild upgrades and the online Studio
+candidates using PostgreSQL metadata. General table-rebuild upgrades and the online Studio
 control plane are not ported. Builds are paused initially and perform startup smoke checks.
 
 ## Submodule Contract
@@ -143,7 +143,7 @@ apply:
   - //studio/build-config/code-studio.module-template.yaml
 ```
 
-Ordinary compilation and `sync` consume the committed canonical snapshot. Only explicit `code-studio refresh` connects to PostgreSQL and runs Flyway. An unchanged build does not connect to PostgreSQL, run Flyway, delete generated output, or rewrite timestamps. Editable Controller, Service implementations, and convention files are first materialized only by `code-studio sync`.
+Ordinary compilation, packaging and `sync` read PostgreSQL directly in read-only JDBC transactions. No metadata file snapshot is read, exported or packaged. Configure `METADATA_DB_JDBC_URL/USERNAME/PASSWORD/SCHEMA` for build and CI; desktop runtime can independently use SQLite. Only explicit `code-studio refresh` installs metadata migrations. Editable Controllers, Service implementations and convention files are materialized by `code-studio sync`. See [source-generation](build-tools/source-generation/README.md) for caching, configuration and validation boundaries.
 
 ## Repository Development
 

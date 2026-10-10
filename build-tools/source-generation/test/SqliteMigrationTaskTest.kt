@@ -8,8 +8,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.platform.lowcode.generator.LowcodeEntityBaseMode
 import site.addzero.platform.lowcode.generator.LowcodeMetadata
-import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshot
-import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
 import site.addzero.platform.lowcode.generator.LowcodeModelKind
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
 import site.addzero.platform.lowcode.generator.LsiLowcodeEntityConfig
@@ -35,12 +33,9 @@ class SqliteMigrationTaskTest {
                 ),
             ),
         )
-        val snapshot = directory.resolve("metadata.json")
-        Files.writeString(snapshot, LowcodeMetadataSnapshots.encode(LowcodeMetadataSnapshot(
-            contributorId = "example", contributorIds = listOf("example"), metadata = LowcodeMetadata(
-                models = listOf(model), dtoDefinitions = emptyList(), routeBindings = emptyList(), contracts = emptyList(),
-            ),
-        )))
+        val metadata = LowcodeMetadata(
+            models = listOf(model), dtoDefinitions = emptyList(), routeBindings = emptyList(), contracts = emptyList(),
+        )
         val database = directory.resolve("schema.db")
         val url = "jdbc:sqlite:$database"
         DriverManager.getConnection(url).use { connection ->
@@ -48,7 +43,7 @@ class SqliteMigrationTaskTest {
         }
         val original = Files.readAllBytes(database).toList()
         val output = directory.resolve("output")
-        generateSqliteMigration(manifest, snapshot, database, output)
+        writeSqliteMigration(metadata, "example", database, output)
         val sql = Files.readString(output.resolve("candidate.sql"))
         assertTrue(sql.contains("ADD COLUMN"))
         assertFalse(sql.contains("CREATE TABLE"))
@@ -56,7 +51,7 @@ class SqliteMigrationTaskTest {
         DriverManager.getConnection(url).use { connection ->
             connection.createStatement().use { it.execute(sql) }
         }
-        generateSqliteMigration(manifest, snapshot, database, output)
+        writeSqliteMigration(metadata, "example", database, output)
         assertFalse(Files.readString(output.resolve("candidate.sql")).contains("ADD COLUMN"))
     }
 
@@ -65,13 +60,13 @@ class SqliteMigrationTaskTest {
         val nonexistent = directory.resolve("missing.db")
         val manifest = directory.resolve("unused.json")
         val output = directory.resolve("output")
-        assertThrows(IllegalArgumentException::class.java) { generateSqliteMigration(manifest, manifest, null, output) }
-        assertThrows(IllegalArgumentException::class.java) { generateSqliteMigration(manifest, manifest, nonexistent, output) }
+        assertThrows(IllegalArgumentException::class.java) { generateSqliteMigration(manifest, null, output, manifest) }
+        assertThrows(IllegalArgumentException::class.java) { generateSqliteMigration(manifest, nonexistent, output, manifest) }
         assertFalse(Files.exists(nonexistent))
         val database = directory.resolve("schema.db")
         Files.write(database, byteArrayOf())
         Files.write(directory.resolve("schema.db-wal"), byteArrayOf())
-        assertThrows(IllegalArgumentException::class.java) { generateSqliteMigration(manifest, manifest, database, output) }
+        assertThrows(IllegalArgumentException::class.java) { generateSqliteMigration(manifest, database, output, manifest) }
         assertFalse(Files.exists(output))
     }
 }

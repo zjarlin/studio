@@ -1,5 +1,7 @@
 # DTO analysis
 
-Kotlin Toolchain 插件只分析配置中显式声明的当前模块 JVM 编译产物、源码目录和 `src/main/lowcode-metadata/metadata.json` canonical snapshot，不扫描宿主仓库，也不连接数据库或运行 Flyway。
+DTO 与源码归属分析读取当前模块源码/编译产物，并通过 JDBC 从 PostgreSQL 读取元数据，不读取 `metadata.json`，不运行 Flyway。三个任务均关闭执行避让，数据库编辑后下次分析立即生效。
 
-`analyzeDtoModels` 输出 DTO 结构复用候选；`analyzeBusinessSourceOwnership` 输出源码归属报告；`verifyBusinessSourceOwnership` 在当前模块存在未归属源码时失败。所有任务启用执行避让，输入只包含 contributor manifest、canonical snapshot、当前模块源码或编译产物。
+`developmentDatabaseConfig` 可指向本地 YAML；环境变量为 `METADATA_DB_JDBC_URL/USERNAME/PASSWORD/SCHEMA`。数据源解析与 source-generation 共用 `LowcodeMetadataDatabaseConfig.fromConfiguration`。
+
+`analyzeDtoModels` 输出结构复用报告；`analyzeBusinessSourceOwnership` 输出归属报告；`verifyBusinessSourceOwnership` 对未归属源码报错。报告是分析结果，不作为后续编译的元数据来源。

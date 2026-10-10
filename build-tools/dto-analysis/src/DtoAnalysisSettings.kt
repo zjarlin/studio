@@ -12,4 +12,7 @@ interface DtoAnalysisSettings {
      * 当前模块需要分析的 JVM 编译产物目录。
      */
     val compiledArtifactsDirectories: List<Path>
+
+    /** 构建元数据的 PostgreSQL 配置，运行时业务库可独立使用 SQLite。 */
+    val developmentDatabaseConfig: Path?
 }

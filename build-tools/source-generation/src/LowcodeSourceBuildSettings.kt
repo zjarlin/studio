@@ -25,9 +25,9 @@ interface LowcodeSourceBuildSettings {
     val sourceTemplateDirectory: Path
 
     /**
-     * 显式提供由当前 contributor 产出实体源码的外部模型快照。
+     * 显式声明由当前 contributor 产出实体源码的外部 contributor ID。
      */
-    val sourceMetadataSnapshots: List<Path>
+    val sourceContributorIds: List<String>
 
     /**
      * Studio 核心控制面迁移目录。

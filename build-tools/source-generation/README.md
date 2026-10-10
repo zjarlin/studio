@@ -1,41 +1,28 @@
 # Source generation
 
-Kotlin Toolchain 插件从模块内固定的 `META-INF/code-studio/contributor.json` 读取稳定贡献者 ID，并从 `src/main/lowcode-metadata/metadata.json` 离线编译当前应用或库拥有的源码。插件不会扫描宿主仓库寻找其他模块。`generationTargetProfile` 指向 JSON 格式的 `GenerationTargetProfile`；生成结果中的宿主运行时符号必须由它显式覆盖。`sourceTemplateDirectory` 指向 `.code-studio/templates`，作为 Controller、Service 和定时任务可编辑脚手架的确定性构建输入。
+所有元数据构建任务直接通过 JDBC 读取 PostgreSQL。模型、字典、DTO、路由、函数和常量不再以 `src/main/lowcode-metadata/metadata.json` 为来源，也不会写入 JAR 的 `META-INF/code-studio/snapshots/`。旧 JSON 仅保留为历史测试资料，不再刷新或维护。
 
-Profile 的稳定语义键为 `runtime.persistence-model-package`、`runtime.lowcode-package`、`runtime.web-package`、`runtime.core-package`、`runtime.audit-principal` 和 `runtime.dictionary-annotation`。可选 Agent 扩展必须同时声明 `capabilities: ["agent"]`、`extension.agent-package` 和 `runtime.core-package`；未启用时不会生成 Agent 适配源码。
+## 数据源
 
-普通编译通过 `compileCodeStudioSources` 和 `generateCodeStudioSources` 写入任务输出目录，全程不创建数据源也不运行 Flyway。元数据变更后显式运行 `refreshCodeStudioMetadata`，重放核心迁移和当前 contributor 的 `manifest.requires` 传递闭包，再更新提交到 Git 的 canonical snapshot。源码 contributor 只从仓库级 `.code-studio/contributors.json` 读取；中央 contributor 由 Toolchain 独立 `Classpath` 解析并从 `resolvedFiles` 读取，不扫描仓库，也不自行实现 Maven 解析。相同 ID 同时出现在源码索引和中央 JAR 时直接失败。输入未变化时 Kotlin Toolchain 不会删除或重写任何生成输出。
+优先配置 `METADATA_DB_JDBC_URL`、`METADATA_DB_USERNAME`、`METADATA_DB_PASSWORD`、`METADATA_DB_SCHEMA`，或 ignored `.code-studio/local.yaml` 的 `metadataDatabase.url/username/password/schema`。没有独立数据源配置时兼容 `DB_JDBC_URL/USERNAME/PASSWORD` 和 `database.*`；只接受 PG 地址，元数据 schema 默认 `code_studio`，与 Studio 编辑控制面一致。业务 `DB_SCHEMA` 不影响构建元数据。CI 必须注入可读的元数据 PG 连接。凭据不进入任务参数、生成产物或 Git。
 
-若模型的业务 contributor 与实体源码 contributor 不同，模块必须在 `sourceMetadataSnapshots` 中显式列出包含该模型的 snapshot。该列表是 Kotlin Toolchain 任务输入：上游 snapshot 变更会精确使生成失效，但不会引入数据库连接或隐式全仓扫描。
+每个读取任务用 `ExecutionAvoidance.Disabled` 每次执行，在一个只读、可重复读 JDBC 事务内读取所有元数据；不能因源码文件未变化而跳过数据库查询。重复读取依靠 PostgreSQL shared buffers、操作系统页缓存和已有索引加速，不维护 TTL 缓存或文件回退。数据库不可用、缺少 contributor、元数据不完整时构建失败。构建期间跨任务的编辑不共享同一个数据库事务，发版时应暂停该控制面的元数据编辑。
 
-索引格式固定为：
+普通编译、契约打包、`codeStudioSync` 和 SQLite 候选只读 PG，不创建 schema、不自动运行 Flyway。`refreshCodeStudioMetadata` 保留为显式安装历史控制面迁移的命令，不导出文件，也不应作为日常编辑的后置步骤。正常元数据编辑使用 Studio API。
 
-```json
-{
-  "formatVersion": 1,
-  "contributors": {
-    "example.library": "lib/example-library"
-  }
-}
-```
+## Contributor 与生成
 
-`codeStudioSync` 是唯一写入宿主 Kotlin 源码树的入口，只用于首次创建可编辑 Controller、ServiceImpl 和约定文件：
+模块 manifest 位于 `META-INF/code-studio/contributor.json`。源码依赖通过 `.code-studio/contributors.json` 和 `manifest.requires` 解析；中央制品通过 Toolchain Classpath 提供 manifest、目标 profile、模板和历史迁移，不要求元数据快照。重复 contributor、依赖缺失、迁移版本冲突和路径穿越仍会失败。
 
-```shell
-./kotlin task ':module:codeStudioSync'
-```
+`generationTargetProfile` 和 `sourceTemplateDirectory` 保留为宿主符号映射与源码模板输入。源码归属不同于业务归属时使用 `sourceContributorIds: [system-user]` 等显式 ID；外部模型只参与实体目录，不引入其路由或功能反向依赖。
 
-历史元数据 SQL 只从 `src/main/lowcode-metadata/db/studio/migration` 打包到 manifest 声明的 classpath location；原业务 `db/migration` 不会混入。每个 JAR 同时携带 `META-INF/code-studio/snapshots/<id>.json`、canonical `META-INF/code-studio/target-profile.json` 和 `META-INF/code-studio/templates/<id>/*`。Studio 预览按 contributor ID 读取同一模板，避免与构建结果分叉。普通编译直接合并 JAR snapshot；refresh、候选迁移和 schema 校验先把中央迁移按排序后的安全相对路径解压到任务输出，中央 snapshot 始终只读。Studio 元数据与 AutoDDL 统一使用应用数据库配置 `DB_JDBC_URL`、`DB_USERNAME`、`DB_PASSWORD`。
-## SQLite 离线基线
+普通构建将可推导源码放在任务输出。`./kotlin task ':module:codeStudioSync'` 是首次创建或校验可编辑 Controller、ServiceImpl 的源码同步入口；不会覆盖手写实现。
 
-`./kotlin do generateCodeStudioSqliteBaseline -m <module>` 从当前模块版本化的
-`src/main/lowcode-metadata/metadata.json` 生成首次建库候选，不连接 Studio PostgreSQL。
-输出位于 `build/tasks/_<module>_generateCodeStudioSqliteBaseline@source-generation/candidate/`，
-包含 `candidate.sql`，字典表所属模块另有 `dictionary-seed.sql`。
+## SQLite
 
-审核后将候选保存为模块 `src/main/resources/db/migration-sqlite/V<唯一版本>__<说明>.sql`。
-已经发布的基线不可重写；后续结构和种子更新使用新版本迁移。基线命令不能用于升级已有库。
-运行时契约的两种方言资源仍由 `packageCodeStudioContributor` 从同一份元数据生成。
+桌面与浏览器消费同一份编译结果。构建时仍需 PG，安装后只使用本地 SQLite，不需要 PG。`packageCodeStudioContributor` 从同一次 JDBC 读取生成 PG 和 SQLite 两种运行时契约 SQL，并保留模板、manifest 和历史迁移；不携带元数据 JSON。
+
+`./kotlin do generateCodeStudioSqliteBaseline -m <module>` 直接读取 PG，输出 `candidate.sql` 和适用的 `dictionary-seed.sql`。审核后分配新的不可变 SQLite Flyway 版本；不要覆盖已发布迁移。字典枚举和运行时目录亦由同一 PG 元数据编译成 Kotlin。
 
 ## SQLite 增量候选
 
@@ -57,7 +44,7 @@ plugins:
 ```
 
 输出为 `build/tasks/_<module>_generateCodeStudioSqliteMigration@source-generation/candidate/candidate.sql`。
-任务从同一份版本化元数据快照读取目标模型，无需 PostgreSQL 连接或数据库凭据。
+目标模型直接来自 PostgreSQL；SQLite 文件仅提供当前结构，不是元数据来源。
 结构比对覆盖当前模块拥有的表和列；额外的表、列及手工约束保留，不代表整个库没有其他差异。
 结构一致时只输出说明注释。建表和安全加列会生成候选，已有列的类型、默认值、可空性、主键、
 自增或生成列变化会失败；索引/外键、STRICT/WITHOUT ROWID/虚拟表和表重建仍须显式迁移。
@@ -65,3 +52,8 @@ plugins:
 审核后将候选添加为新的 `db/migration-sqlite/V<唯一版本>__<说明>.sql`，通过 Flyway 在实际
 应用升级中执行和验证。该命令不会执行候选，也不会覆盖已发布迁移。原有
 `generateCodeStudioMigration`、`verifyCodeStudioSchema` 和 Studio 编辑控制面仍使用 PostgreSQL。
+
+## 验证
+
+从宿主根执行 `./kotlin test -m source-generation -m lowcode-metadata -m lowcode-contract-migration`。
+`JdbcMetadataBuildTest` 通过 `METADATA_TEST_JDBC_URL/USERNAME/PASSWORD` 连接 PG，只创建随机测试 schema 并在结束时清理。它验证 schema 隔离、缺失 contributor 拒绝、数据库编辑即时生成、旧 JSON 被忽略以及 JAR 资源无快照。生产构建、目标前端与桌面冒烟仍需单独验证。

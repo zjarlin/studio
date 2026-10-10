@@ -9,11 +9,13 @@ import kotlin.io.path.readText
 import kotlin.io.path.relativeTo
 import kotlin.io.path.walk
 import kotlin.io.path.writeText
+import org.jetbrains.amper.plugins.ExecutionAvoidance
 import org.jetbrains.amper.plugins.Input
 import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
 import site.addzero.platform.lowcode.generator.LsiLowcodeFeature
-import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
+import site.addzero.platform.lowcode.generator.LowcodeMetadataDatabaseConfig
+import site.addzero.platform.lowcode.generator.LowcodeMetadataDatabaseReader
 import site.addzero.studio.runtime.MetadataContributor
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.nio.file.Path
@@ -56,10 +58,10 @@ data class BusinessSourceOwnershipReport(
 )
 
 /** 输出业务源码生成所有权清单，不阻断迁移过程。 */
-@TaskAction
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 fun analyzeBusinessSourceOwnership(
     @Input contributorManifest: Path,
-    @Input metadataSnapshot: Path,
+    @Input developmentDatabaseConfig: Path?,
     @Input moduleSourceDirectory: Path,
     @Output reportDirectory: Path,
 ) {
@@ -67,7 +69,7 @@ fun analyzeBusinessSourceOwnership(
     val report = BusinessSourceOwnershipScanner.scan(
         moduleSourceDirectory = moduleSourceDirectory,
         contributorId = contributorId,
-        features = loadBusinessFeatures(metadataSnapshot, contributorId),
+        features = loadBusinessFeatures(developmentDatabaseConfig, contributorId),
     )
     writeBusinessSourceOwnershipReport(reportDirectory, report)
     println(
@@ -77,10 +79,10 @@ fun analyzeBusinessSourceOwnership(
 }
 
 /** 要求生产业务 DTO、实体和 Service 契约全部由元数据生成。 */
-@TaskAction
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 fun verifyBusinessSourceOwnership(
     @Input contributorManifest: Path,
-    @Input metadataSnapshot: Path,
+    @Input developmentDatabaseConfig: Path?,
     @Input moduleSourceDirectory: Path,
     @Output reportDirectory: Path,
 ) {
@@ -88,7 +90,7 @@ fun verifyBusinessSourceOwnership(
     val report = BusinessSourceOwnershipScanner.scan(
         moduleSourceDirectory = moduleSourceDirectory,
         contributorId = contributorId,
-        features = loadBusinessFeatures(metadataSnapshot, contributorId),
+        features = loadBusinessFeatures(developmentDatabaseConfig, contributorId),
     )
     writeBusinessSourceOwnershipReport(reportDirectory, report)
     require(report.violations.isEmpty()) {
@@ -300,14 +302,12 @@ private data class SourceOwnershipScan(
 )
 
 private fun loadBusinessFeatures(
-    metadataSnapshot: Path,
+    developmentDatabaseConfig: Path?,
     contributorId: String,
 ): List<LsiLowcodeFeature> {
-    val snapshot = LowcodeMetadataSnapshots.decode(metadataSnapshot.readText())
-    require(snapshot.contributorId == contributorId) {
-        "元数据快照归属 ${snapshot.contributorId} 与当前 manifest $contributorId 不一致"
-    }
-    return snapshot.metadata.features
+    val config = LowcodeMetadataDatabaseConfig.fromConfiguration(developmentDatabaseConfig)
+    return LowcodeMetadataDatabaseReader.read(config, setOf(contributorId))
+        .features.filter { feature -> feature.contributorId == contributorId }
 }
 
 private fun readContributorId(path: Path): String =

@@ -17,6 +17,7 @@ import kotlin.metadata.isData
 import kotlin.metadata.isNullable
 import kotlin.metadata.isSecondary
 import kotlin.metadata.jvm.KotlinClassMetadata
+import org.jetbrains.amper.plugins.ExecutionAvoidance
 import org.jetbrains.amper.plugins.Input
 import org.jetbrains.amper.plugins.Output
 import org.jetbrains.amper.plugins.TaskAction
@@ -33,16 +34,17 @@ import site.addzero.dto.compiler.LsiDtoProperty
 import site.addzero.dto.compiler.LsiDtoType
 import site.addzero.dto.compiler.dtoStructureFingerprint
 import site.addzero.platform.lowcode.generator.LowcodeDtoSourceGenerator
-import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
+import site.addzero.platform.lowcode.generator.LowcodeMetadataDatabaseConfig
+import site.addzero.platform.lowcode.generator.LowcodeMetadataDatabaseReader
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.nio.file.Path
 
 /** 生成显式编译产物的 DTO 复用候选快照，候选本身永不阻断命令。 */
-@TaskAction
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 @OptIn(ExperimentalPathApi::class)
 fun analyzeDtoModels(
     @Input compiledArtifactsDirectories: List<Path>,
-    @Input metadataSnapshot: Path,
+    @Input developmentDatabaseConfig: Path?,
     @Output reportDirectory: Path,
 ) {
     val missingArtifacts = compiledArtifactsDirectories.filterNot(Path::isDirectory)
@@ -53,7 +55,7 @@ fun analyzeDtoModels(
     require(sourceStructures.isNotEmpty()) {
         "未在显式编译产物目录发现 Kotlin data class。请先构建当前模块"
     }
-    val metadata = LowcodeMetadataSnapshots.decode(metadataSnapshot.toFile().readText()).metadata
+    val metadata = LowcodeMetadataDatabaseReader.read(LowcodeMetadataDatabaseConfig.fromConfiguration(developmentDatabaseConfig))
     val metadataStructures = LowcodeDtoSourceGenerator.toDataStructures(metadata.dtoDefinitions, metadata.models)
     val analysisSnapshot = snapshot(sourceStructures, metadataStructures, generatedAt = 0L)
     writeReports(reportDirectory, analysisSnapshot, compiledArtifactsDirectories)

@@ -11,6 +11,7 @@ dependencies:
   - ../../lib/studio/studio-runtime
   - ../../lib/compiler/dto
   - ../../lib/compiler/lowcode-source
+  - $libs.postgresql
   - $libs.asm
   - $libs.kotlin.metadata.jvm
   - $libs.jackson.module.kotlin

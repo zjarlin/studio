@@ -81,8 +81,6 @@ Additional commands:
 
 ```shell
 npx code-studio add library identity/users
-npx code-studio add model identity/users user --table identity_user --field name:String:required --field status:Int:dict=common_status
-npx code-studio add dto identity/users userQuery --kind INPUT --source-model user --field name:String
 npx code-studio dev identity/users
 npx code-studio refresh identity/users
 npx code-studio sync identity/users
@@ -94,9 +92,7 @@ npx code-studio generate frontend demo --models notice post
 
 `--preset none|iot` (default `none`) applies only to `init --app` and `add app`. The `iot` preset adds the optional IoT assembly to the generated application: `biz-project`, `iot`, `impl-iot-ktor`, the Modbus/S7/Sixin/Xunrao protocol drivers, `protocol-reader`, `device-simulator`, and `system-area` dependencies, plus matching contributor `requires`. Protocol, business rules and Ktor lifecycle stay in the IoT libraries. A default `none` application stays free of IoT dependencies.
 
-`add model <module> <modelCode> --field <name:Type[:option=value]...> [--query <field:Operator[:ValueType]>] [--tree]` appends an entity model to the contributor snapshot and writes a Studio metadata migration (`lowcode_model`, `lowcode_field`, `lowcode_query`, `lowcode_query_condition`, and the owning `library_feature` when new). Supported field types are `String`, `Int`, `Long`, `Boolean`, `Double`, `BigDecimal`, `LocalDate`, `LocalDateTime`, `LocalTime`; options include `required`, `hidden`, `noform`, `nolist`, `key`, `dict=<code>`, `control=<name>`, `label=<text>`, `max=<n>`. `--tree` switches the model to the `NODE` base and enables `TREE`.
-
-`add dto <module> <dtoCode> --kind INPUT|OUTPUT|STRUCTURE|VIEW --field <name:Type[:required]> [--source-model <modelCode>]` appends a DTO to the snapshot and writes a `lowcode_dto` migration. Both commands keep the snapshot (compile-time) and the SQL migration (runtime) in sync, which is required because Studio reads the SQL.
+Model and DTO authoring now uses Studio's PostgreSQL editing API. Legacy `add model` / `add dto` commands fail explicitly and do not write files. New modules contain a manifest and initialization migration, without `metadata.json`. Builds and CI read PostgreSQL through JDBC; configure `METADATA_DB_JDBC_URL/USERNAME/PASSWORD/SCHEMA`. `refresh` only installs explicit metadata migrations; it no longer exports a snapshot.
 
 `generate frontend <app> --models <modelCode...>` calls the running application's Studio API (`--studio-url`, default `http://127.0.0.1:48081`) to materialize Vue pages and the menu Flyway migration into the application's `src/views/generated`; it rejects any application whose configured frontend source directory is not that app's own `src/views`. The application must be running with Studio enabled.
 
@@ -147,7 +143,7 @@ npm run check
 
 ## 当前模块初始化边界
 
-`add library <name>` 创建元数据贡献者骨架：模块配置、manifest、空 snapshot 和占位迁移。它不会自动创建业务实体、数据库表、业务 CRUD 接口或 Vue 页面。
+`add library <name>` 创建元数据贡献者骨架：模块配置、manifest 和占位迁移。它不会自动创建业务实体、数据库表、业务 CRUD 接口或 Vue 页面。
 
 `add app <name>` 创建使用现有数据库、安全和系统用户模块的 Ktor 应用及 Yudao 管理后台壳。`dev <library>` 提供元数据编辑宿主，并未加载该库编译后的业务类；`sync` 物化 Kotlin 可编辑脚手架，不负责前端装配。模板中的两个示例仍为浏览器本地数据。
 

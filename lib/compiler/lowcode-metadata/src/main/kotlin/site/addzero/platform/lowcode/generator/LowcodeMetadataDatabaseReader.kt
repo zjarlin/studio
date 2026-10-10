@@ -1,46 +1,12 @@
 package site.addzero.platform.lowcode.generator
 
 import java.sql.Connection
-import java.sql.DriverManager
 import java.sql.ResultSet
+import org.postgresql.ds.PGSimpleDataSource
 import site.addzero.constant.compiler.LsiConstant
 import site.addzero.constant.compiler.LsiConstantType
 import site.addzero.constant.compiler.KotlinConstantSourceGenerator
 import site.addzero.dto.compiler.LsiDtoVisibility
-
-/**
- * 低代码编译所需的数据库连接配置。
- */
-data class LowcodeMetadataDatabaseConfig(
-    val jdbcUrl: String,
-    val username: String,
-    val password: String,
-    val schema: String? = null,
-) {
-    init {
-        require(jdbcUrl.isNotBlank()) { "低代码元数据 JDBC URL 不能为空" }
-        require(username.isNotBlank()) { "低代码元数据数据库用户名不能为空" }
-        require(schema == null || DATABASE_SCHEMA_PATTERN.matches(schema)) {
-            "低代码元数据数据库 Schema 不合法: $schema"
-        }
-    }
-
-    companion object {
-        fun fromEnvironment(environment: Map<String, String>): LowcodeMetadataDatabaseConfig =
-            LowcodeMetadataDatabaseConfig(
-                jdbcUrl = environment.required("DB_JDBC_URL"),
-                username = environment.required("DB_USERNAME"),
-                password = environment.required("DB_PASSWORD"),
-                schema = environment["DB_SCHEMA"]?.trim()?.takeIf(String::isNotEmpty),
-            )
-
-        private fun Map<String, String>.required(name: String): String =
-            get(name)?.trim()?.takeIf(String::isNotEmpty)
-                ?: error("低代码源码生成需要环境变量 $name")
-    }
-}
-
-private val DATABASE_SCHEMA_PATTERN = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
 /**
  * 从数据库读取后的完整低代码编译输入。
@@ -255,8 +221,21 @@ data class LowcodeRouteBinding(
  * 直接从已执行 Flyway 的数据库加载编译元数据。
  */
 object LowcodeMetadataDatabaseReader {
-    fun read(config: LowcodeMetadataDatabaseConfig): LowcodeMetadata =
-        DriverManager.getConnection(config.jdbcUrl, config.username, config.password).use(::read)
+    fun read(config: LowcodeMetadataDatabaseConfig, requiredContributorIds: Set<String> = emptySet()): LowcodeMetadata {
+        require(config.jdbcUrl.startsWith("jdbc:postgresql:")) {
+            "低代码编译元数据必须从 PostgreSQL 读取"
+        }
+        val dataSource = PGSimpleDataSource().apply {
+            setURL(config.jdbcUrl)
+            user = config.username
+            password = config.password
+            currentSchema = config.schema
+        }
+        return dataSource.connection.use { connection ->
+            config.schema?.let { schema -> connection.schema = schema }
+            read(connection, ignoreMissingMappedSuperclassTargets = false, requiredContributorIds = requiredContributorIds)
+        }
+    }
 
     fun read(connection: Connection): LowcodeMetadata = read(
         connection,
@@ -275,11 +254,22 @@ object LowcodeMetadataDatabaseReader {
     private fun read(
         connection: Connection,
         ignoreMissingMappedSuperclassTargets: Boolean,
+        requiredContributorIds: Set<String> = emptySet(),
     ): LowcodeMetadata {
         connection.isReadOnly = true
         connection.transactionIsolation = Connection.TRANSACTION_REPEATABLE_READ
         connection.autoCommit = false
         return try {
+            if (requiredContributorIds.isNotEmpty()) {
+                val installed = connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT id FROM metadata_contributor").use { rows ->
+                        buildSet { while (rows.next()) { add(rows.getString(1)) } }
+                    }
+                }
+                require(installed.containsAll(requiredContributorIds)) {
+                    "元数据数据库缺少 contributor，请先显式安装元数据: ${(requiredContributorIds - installed).sorted().joinToString()}"
+                }
+            }
             val modelRows = connection.readModels()
             val activeModels = modelRows.filter { model -> model.status == ENABLED_STATUS }
             val modelIds = activeModels.map(ModelRow::id).toSet()

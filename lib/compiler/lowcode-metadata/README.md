@@ -9,3 +9,5 @@
 详情工作台支持 `imageProperty`、`imagePosition=LEFT|RIGHT`、`summaryColumns=1..4`；JSON reader、传输契约、前端生成和 Studio 编辑器需同步维护。
 
 左树右表支持 `treeTable.nodeTypeProperty` 与 `treeTable.nodeTypeDisplayValues`。前者保留节点类型供筛选映射使用；后者非空时只对这些节点类型显示类型标签，未配置时保持原有标签行为。
+
+构建使用 PostgreSQL JDBC，不再维护元数据文件快照。配置、边界和验证见 [AGENTS.md](AGENTS.md)。

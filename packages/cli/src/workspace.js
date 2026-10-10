@@ -18,7 +18,6 @@ export const STUDIO_PLUGINS = [
 const NEW_WORKSPACE_MODULES = ["./apps/*", "./lib/*", "./lib/*/*", ...STUDIO_MODULES];
 const CONTRIBUTOR_FILE = path.join("src", "main", "resources", "META-INF", "code-studio", "contributor.json");
 const CONTRIBUTOR_MIGRATIONS = path.join("src", "main", "lowcode-metadata", "db", "studio", "migration");
-const METADATA_SNAPSHOT = path.join("src", "main", "lowcode-metadata", "metadata.json");
 const APPLICATION_SOURCE_DEPENDENCIES = [
   "//studio/lib/business-controller/impl-business-controller-ktor",
   "//studio/lib/cache/impl-cache-ktor",
@@ -369,23 +368,6 @@ export function renderContributor(id, requires = []) {
   }, null, 2)}\n`;
 }
 
-export function renderEmptyMetadataSnapshot(id, requires = []) {
-  return `${JSON.stringify({
-    formatVersion: 1,
-    contributorId: id,
-    contributorIds: [...new Set([id, ...requires])].sort(),
-    metadata: {
-      models: [],
-      dtoDefinitions: [],
-      routeBindings: [],
-      contracts: [],
-      features: [],
-      dictionaries: [],
-      constantGroups: [],
-    },
-  }, null, 2)}\n`;
-}
-
 function initialMigrationName(id) {
   const stableId = id.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   return `R__${stableId}_contributor.sql`;
@@ -462,7 +444,6 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
     : [
       [path.join(directory, CONTRIBUTOR_FILE), renderContributor(id, options.requires)],
       [path.join(directory, CONTRIBUTOR_MIGRATIONS, initialMigrationName(id)), renderInitialMigration()],
-      [path.join(directory, METADATA_SNAPSHOT), renderEmptyMetadataSnapshot(id, options.requires)],
     ];
   return {
     id,

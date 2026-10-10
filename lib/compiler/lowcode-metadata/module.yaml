@@ -12,3 +12,5 @@ dependencies:
   - ../validation: exported
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin
+  - com.charleskorn.kaml:kaml:0.79.0
+  - $libs.postgresql

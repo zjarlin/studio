@@ -9,8 +9,8 @@ apply:
 
 plugins:
   source-generation:
-    sourceMetadataSnapshots:
-      - ../user/src/main/lowcode-metadata/metadata.json
+    sourceContributorIds:
+      - system-user
 
 dependencies:
   - ../../database/persistence: exported
