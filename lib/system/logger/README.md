@@ -318,9 +318,9 @@ class ApiErrorLogController(
 
 ### 新增可推导字段或查询条件
 
-1. 在 `src/main/lowcode-metadata/db/studio/migration` 追加版本化元数据迁移，不修改旧迁移。
-2. 用元数据表达字段、查询、关联和路由语义。
-3. 显式执行 `code-studio refresh system-logger` 并审查新的 canonical snapshot。
+1. 在 Studio 中编辑 PostgreSQL 元数据；用元数据表达字段、查询、关联和路由语义。
+2. 新环境需要初始化数据时，在 `src/main/lowcode-metadata/db/studio/migration` 追加版本化迁移，不修改旧迁移，再显式执行 `code-studio refresh system-logger`。
+3. 构建直接通过只读 JDBC 读取最新元数据，审查生成的源码与运行时契约，不导出元数据文件快照。
 4. 物理 Schema 有变化时另行追加业务 Flyway 迁移。
 5. 重新构建并更新 `LowcodeLoggerGenerationTest`，验证关键元数据与生成契约。
 

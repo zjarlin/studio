@@ -1,40 +1,28 @@
 package site.addzero.biz.system.foundation
 
-import java.nio.file.Path
-import kotlin.io.path.readText
 import kotlin.test.Test
-import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import site.addzero.biz.system.dict.generated.dictionaries.DictionaryCatalog
+import site.addzero.platform.lowcode.StoredDictionaryLookup
 
 class SystemDictionaryMetadataTest {
     @Test
-    fun `系统运行时字典进入 Studio 快照和迁移`() {
-        val metadata = Path.of(METADATA_PATH).readText()
-        val migration = Path.of(MIGRATION_PATH).readText()
+    fun `系统字典编译为离线可读的运行时目录`() {
+        val expected = mapOf(
+            StoredDictionaryLookup("common_status", "0") to "关闭",
+            StoredDictionaryLookup("system_notice_level", "0") to "普通",
+            StoredDictionaryLookup("system_notice_publish_status", "0") to "未发布",
+            StoredDictionaryLookup("system_notice_type", "notice") to "通知",
+            StoredDictionaryLookup("system_notice_type", "announcement") to "公告",
+            StoredDictionaryLookup("system_sms_receive_status", "0") to "等待结果",
+            StoredDictionaryLookup("system_sms_send_status", "0") to "初始化",
+            StoredDictionaryLookup("system_sms_template_type", "1") to "验证码",
+            StoredDictionaryLookup("system_user_message_read_status", "false") to "未读",
+            StoredDictionaryLookup("system_user_message_read_status", "true") to "已读",
+            StoredDictionaryLookup("system_user_message_type", "notice") to "通知",
+            StoredDictionaryLookup("system_user_sex", "1") to "男",
+        )
 
-        SYSTEM_DICTIONARY_CODES.forEach { code ->
-            assertContains(metadata, "\"dictionaryCode\" : \"$code\"")
-            assertContains(migration, "'$code'")
-        }
-        assertContains(metadata, "\"value\" : \"notice\"")
-        assertContains(metadata, "\"value\" : \"announcement\"")
-        assertContains(metadata, "\"value\" : \"false\"")
-        assertContains(metadata, "\"value\" : \"true\"")
+        assertEquals(expected, DictionaryCatalog().findLabels(expected.keys))
     }
 }
-
-private val SYSTEM_DICTIONARY_CODES = listOf(
-    "common_status",
-    "system_notice_level",
-    "system_notice_publish_status",
-    "system_notice_type",
-    "system_sms_receive_status",
-    "system_sms_send_status",
-    "system_sms_template_type",
-    "system_user_message_read_status",
-    "system_user_message_type",
-    "system_user_sex",
-)
-
-private const val METADATA_PATH = "src/main/lowcode-metadata/metadata.json"
-private const val MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/studio/migration/V20260903_032000__system-foundation_runtime_dictionaries.sql"

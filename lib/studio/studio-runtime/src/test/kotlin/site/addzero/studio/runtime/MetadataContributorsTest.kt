@@ -111,20 +111,13 @@ class MetadataContributorsTest {
 
     @Test
     fun `contributor id 是稳定的小写标识`() {
-        listOf("Example", "example_library", "example/library", "-example").forEach { id ->
+        listOf("Example", "example_library", "example/library", "-example", "../outside").forEach { id ->
             assertThrows(IllegalArgumentException::class.java) {
                 contributor(id)
             }
         }
         contributor("identity.users")
         contributor("example-service")
-        assertEquals(
-            "META-INF/code-studio/snapshots/identity.users.json",
-            metadataSnapshotResource("identity.users"),
-        )
-        assertThrows(IllegalArgumentException::class.java) {
-            metadataSnapshotResource("../outside")
-        }
     }
 
     @Test

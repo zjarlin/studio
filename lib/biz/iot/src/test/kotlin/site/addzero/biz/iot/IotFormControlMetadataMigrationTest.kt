@@ -5,7 +5,6 @@ import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
-import site.addzero.platform.lowcode.generator.LowcodeMetadataSnapshots
 
 class IotFormControlMetadataMigrationTest {
     @Test
@@ -30,24 +29,20 @@ class IotFormControlMetadataMigrationTest {
     }
 
     @Test
-    fun `IoT 快照保留生成表单元数据`() {
-        val snapshot = LowcodeMetadataSnapshots.decode(Path.of(SNAPSHOT_PATH).readText())
-        val models = snapshot.metadata.models.associateBy { model -> model.modelCode }
+    fun `生成的运行时契约保留详情布局和表单必填字段`() {
+        val models = runtimeMetadataSnapshot().routes
         val product = models.getValue("iotProduct")
         val device = models.getValue("iotDevice")
         val category = models.getValue("iotProductCategory")
 
         listOf(product, device).forEach { model ->
-            assertEquals("image", model.routeConfig?.detailWorkspace?.imageProperty)
-            assertEquals("LEFT", model.routeConfig?.detailWorkspace?.imagePosition?.name)
-            assertEquals(3, model.routeConfig?.detailWorkspace?.summaryColumns)
+            assertEquals("image", model.detailWorkspace?.imageProperty)
+            assertEquals("LEFT", model.detailWorkspace?.imagePosition?.name)
+            assertEquals(3, model.detailWorkspace?.summaryColumns)
         }
-        assertEquals(setOf("name", "categoryId"), product.routeConfig?.formRequiredFields)
-        assertEquals(setOf("name", "deviceKey"), device.routeConfig?.formRequiredFields)
-        assertEquals(setOf("name"), category.routeConfig?.formRequiredFields)
-        assertEquals("image-upload", product.fields.single { field -> field.fieldCode == "icon" }.formControl)
-        assertEquals("json-editor", device.fields.single { field -> field.fieldCode == "config" }.formControl)
-        assertEquals("json-editor", device.fields.single { field -> field.fieldCode == "displayConfig" }.formControl)
+        assertEquals(setOf("name", "categoryId"), product.formRequiredFields)
+        assertEquals(setOf("name", "deviceKey"), device.formRequiredFields)
+        assertEquals(setOf("name"), category.formRequiredFields)
     }
 }
 
@@ -55,4 +50,3 @@ private const val MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_102000__configure_product_device_form_controls.sql"
 private const val GENERATED_FORM_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_105000__configure_generated_form_metadata.sql"
-private const val SNAPSHOT_PATH = "src/main/lowcode-metadata/metadata.json"

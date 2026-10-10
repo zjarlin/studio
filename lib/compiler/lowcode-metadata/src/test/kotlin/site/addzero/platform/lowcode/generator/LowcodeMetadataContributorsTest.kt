@@ -1,90 +1,13 @@
 package site.addzero.platform.lowcode.generator
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.Test
 
-class LowcodeMetadataSnapshotTest {
+class LowcodeMetadataContributorsTest {
     @Test
-    fun `snapshot is deterministic and round trips`() {
-        val metadata = LowcodeMetadata(
-            models = emptyList(),
-            dtoDefinitions = emptyList(),
-            routeBindings = emptyList(),
-            contracts = emptyList(),
-        )
-
-        val snapshot = LowcodeMetadataSnapshot(
-            contributorId = "example.library",
-            contributorIds = listOf("example.foundation", "example.library"),
-            metadata = metadata,
-        )
-        val encoded = LowcodeMetadataSnapshots.encode(snapshot)
-
-        assertEquals(encoded, LowcodeMetadataSnapshots.encode(LowcodeMetadataSnapshots.decode(encoded)))
-        assertEquals(snapshot, LowcodeMetadataSnapshots.decode(encoded))
-        assertEquals('\n', encoded.last())
-    }
-
-    @Test
-    fun `snapshot omits empty frontend form required fields`() {
-        val route = LsiLowcodeRoute(
-            packageName = "example.record",
-            qualifiedName = "example.record.Record",
-            className = "Record",
-            description = null,
-            path = "/records",
-            enabledOperations = setOf("PAGE"),
-            properties = emptyList(),
-        )
-        val snapshot = LowcodeMetadataSnapshot(
-            contributorId = "example.library",
-            contributorIds = listOf("example.library"),
-            metadata = LowcodeMetadata(
-                models = emptyList(),
-                dtoDefinitions = emptyList(),
-                routeBindings = listOf(LowcodeRouteBinding("record", "example.library", route)),
-                contracts = emptyList(),
-            ),
-        )
-
-        assertFalse(LowcodeMetadataSnapshots.encode(snapshot).contains("formRequiredFields"))
-    }
-
-    @Test
-    fun `snapshot canonicalizes contributor and feature order`() {
-        val metadata = LowcodeMetadata(
-            models = emptyList(),
-            dtoDefinitions = emptyList(),
-            routeBindings = emptyList(),
-            contracts = emptyList(),
-            conventionFiles = listOf(
-                conventionFile("z", "ZService", "example.z", "example.library"),
-                conventionFile("a", "AService", "example.a", "example.foundation"),
-            ),
-            features = listOf(
-                feature("z", "example.z", "example.library"),
-                feature("a", "example.a", "example.foundation"),
-            ),
-        )
-        val snapshot = LowcodeMetadataSnapshot(
-            contributorId = "example.library",
-            contributorIds = listOf("example.library", "example.foundation"),
-            metadata = metadata,
-        )
-
-        val encoded = LowcodeMetadataSnapshots.encode(snapshot)
-
-        val contributorIds = encoded.substringAfter("\"contributorIds\"").substringBefore("\"metadata\"")
-        assertTrue(contributorIds.indexOf("example.foundation") < contributorIds.indexOf("example.library"))
-        assertTrue(encoded.indexOf("\"featureCode\" : \"a\"") < encoded.indexOf("\"featureCode\" : \"z\""))
-        assertTrue(encoded.indexOf("\"fileCode\" : \"a\"") < encoded.indexOf("\"fileCode\" : \"z\""))
-    }
-
-    @Test
-    fun `snapshot keeps only the requested contributor closure`() {
+    fun `只保留 contributor 及其函数依赖闭包`() {
         val metadata = LowcodeMetadata(
             models = emptyList(),
             dtoDefinitions = emptyList(),
@@ -107,7 +30,7 @@ class LowcodeMetadataSnapshotTest {
         )
 
         val restricted = metadata.restrictToContributors(
-            setOf("example.application", "example.foundation"),
+            setOf("example.application"),
         )
 
         assertEquals(

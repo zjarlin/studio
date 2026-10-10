@@ -1,6 +1,6 @@
 # Source generation
 
-所有元数据构建任务直接通过 JDBC 读取 PostgreSQL。模型、字典、DTO、路由、函数和常量不再以 `src/main/lowcode-metadata/metadata.json` 为来源，也不会写入 JAR 的 `META-INF/code-studio/snapshots/`。旧 JSON 仅保留为历史测试资料，不再刷新或维护。
+所有元数据构建任务直接通过 JDBC 读取 PostgreSQL。模型、字典、DTO、路由、函数和常量不再以 `src/main/lowcode-metadata/metadata.json` 为来源，也不会写入 JAR 的 `META-INF/code-studio/snapshots/`。旧 JSON 和快照读写器已移除；测试验证 JDBC 读取与实际生成的运行时产物。
 
 ## 数据源
 

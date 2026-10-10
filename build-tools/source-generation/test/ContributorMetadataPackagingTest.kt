@@ -8,7 +8,6 @@ import org.junit.jupiter.api.io.TempDir
 import site.addzero.studio.runtime.GENERATION_TARGET_PROFILE_RESOURCE
 import site.addzero.studio.runtime.METADATA_CONTRIBUTOR_RESOURCE
 import site.addzero.studio.runtime.MetadataContributors
-import site.addzero.studio.runtime.metadataSnapshotResource
 import site.addzero.platform.lowcode.generator.LowcodeMetadata
 import site.addzero.platform.lowcode.generator.LowcodeModelKind
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
@@ -131,7 +130,7 @@ class ContributorMetadataPackagingTest {
         assertFalse(runtimeContract.contains("-- stale"))
         assertFalse(Files.exists(output.resolve("db/migration/R__lowcode_runtime_contract_legacy_example.sql")))
         assertEquals(manifestContent, Files.readString(output.resolve(METADATA_CONTRIBUTOR_RESOURCE)))
-        assertFalse(Files.exists(output.resolve(metadataSnapshotResource("example-app"))))
+        assertFalse(Files.exists(output.resolve("META-INF/code-studio/snapshots")))
         val sqlite = Files.readString(output.resolve("db/migration-sqlite/R__lowcode_runtime_contract_apps_example.sql"))
         assertTrue(sqlite.contains("MODEL:category"))
         assertFalse(sqlite.contains("::jsonb"))

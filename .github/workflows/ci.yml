@@ -19,6 +19,24 @@ jobs:
   quality:
     name: Quality (${{ matrix.context }})
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: metadata_ci
+          POSTGRES_USER: metadata_ci
+          POSTGRES_PASSWORD: metadata_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U metadata_ci -d metadata_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      METADATA_DB_JDBC_URL: jdbc:postgresql://localhost:5432/metadata_ci
+      METADATA_DB_USERNAME: metadata_ci
+      METADATA_DB_PASSWORD: metadata_ci
     strategy:
       fail-fast: false
       matrix:
@@ -52,8 +70,10 @@ jobs:
           fixture="$GITHUB_WORKSPACE/.github/fixtures/embedded"
           cp "$fixture/project.yaml" "$host/project.yaml"
           cp -R "$fixture/sample" "$host/sample"
+          cp -R "$fixture/business" "$host/business"
           mkdir -p "$host/.code-studio"
           cp "$fixture/code-studio/"* "$host/.code-studio/"
+          cp -R "$host/studio/.code-studio/templates" "$host/.code-studio/templates"
           echo "source=$host/studio" >> "$GITHUB_OUTPUT"
           echo "project=$host" >> "$GITHUB_OUTPUT"
 
@@ -99,6 +119,7 @@ jobs:
           cd "$host"
           node studio/packages/cli/bin/code-studio.js add app example-app
           test ! -f ".run/Code Studio - Create Application.run.xml"
+          ./kotlin do refreshCodeStudioMetadata --build-dir "$RUNNER_TEMP/code-studio-zero-app-build" -m example-app
           ./kotlin build --build-dir "$RUNNER_TEMP/code-studio-zero-app-build" -m example-app
           jar tf "$RUNNER_TEMP/code-studio-zero-app-build/tasks/_example-app_jarJvm/example-app-jvm.jar" | grep -Fx META-INF/code-studio/contributor.json
 
@@ -106,7 +127,8 @@ jobs:
         if: matrix.context == 'embedded'
         working-directory: ${{ steps.workspace.outputs.project }}
         run: |
-          ./studio/kotlin check --project-dir=.
+          ./studio/kotlin do refreshCodeStudioMetadata --project-dir=. -m business -m sample
+          ./studio/kotlin build --project-dir=. -m sample
           test -f build/tasks/_sample_generateCodeStudioSources@source-generation/example/catalog/generated/entity/ExampleSource.kt
 
       - name: Test TypeScript utilities

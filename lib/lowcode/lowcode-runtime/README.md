@@ -4,7 +4,7 @@
 
 属性元数据中的 `createWritable` 和 `updateWritable` 约束 OpenAPI 新增、修改请求 Schema。普通字段和关联可在 Studio 中分别配置新增、修改权限，Formula 和 Transient 属性固定只读。`upsert` 在 OpenAPI 中表示为新增请求与修改请求的 `oneOf`。运行时直接交给 Jimmer 保存，详情对象回传的审计时间由 DraftInterceptor 按服务端规则覆盖，不再额外执行 loaded 属性白名单校验。
 
-每个应用或库通过 `META-INF/code-studio/contributor.json` 声明稳定贡献者 ID、元数据迁移位置和显式依赖。元数据变更后显式执行 `code-studio refresh <module>`：它只重放当前贡献者的依赖闭包，并将结果更新为模块内提交到 Git 的 `src/main/lowcode-metadata/metadata.json`。普通 Amper 编译只消费该 canonical snapshot，不创建 datasource、不运行 Flyway。
+每个应用或库通过 `META-INF/code-studio/contributor.json` 声明稳定贡献者 ID、元数据迁移位置和显式依赖。模型、字典、DTO 等元数据统一在 PostgreSQL 编辑。构建每次通过只读 JDBC 事务读取贡献者依赖闭包，不读写或打包元数据文件快照，加速依靠 PG 缓冲与索引。`code-studio refresh <module>` 仅显式安装贡献者及依赖闭包的初始化迁移；普通编译不运行 Flyway。桌面构建需要 PG，运行时使用生成代码、字典和 SQLite 迁移，不连接元数据 PG。
 
 普通构建中的 `compileCodeStudioSources` 和 `generateCodeStudioSources` 将确定性产物写入任务输出目录；输入未变时不删除、重写或改变输出时间戳。可编辑 Controller 和 `ServiceImpl` 仅由显式的 `code-studio sync <module>` 首次物化到 `src/main/kotlin/<feature-package>/generated`；后续普通编译只校验签名，不覆盖人工内容。每个实体生成一个 `CrudController<E>`；元数据启用 Excel 时再组合同级的 `ExcelController<E>`。
 

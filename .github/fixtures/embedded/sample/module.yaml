@@ -8,5 +8,5 @@ apply:
 
 plugins:
   source-generation:
-    sourceMetadataSnapshots:
-      - source-metadata.json
+    sourceContributorIds:
+      - example.business
