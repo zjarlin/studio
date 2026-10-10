@@ -16,6 +16,8 @@
 
 ## 公共页面
 
+- `scada/text-to-3d/index` 复用现有 Agent 结构化生成服务；协议、坐标单位、资源释放和 CLI 使用见 [text3d/README.md](ui/src/text3d/README.md)。宿主提供 Three.js 依赖，禁止执行模型返回的代码或创建第二套模型代理。
+
 ```text
 scada/project/index
 scada/screen/index

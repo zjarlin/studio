@@ -1,0 +1,42 @@
+const zh = {
+  title: '文字生成 3D', subtitle: '描述场景，生成可编辑的三维模型',
+  prompt: '场景描述', placeholder: '例如：两个蓝色储罐，一台橙色离心泵，使用管道相连，放在灰色底座上。',
+  generate: '生成 / 修改场景', generating: '正在生成绘图指令…', cancel: '取消',
+  model: '文本模型', modelHint: '使用系统智能体的供应商配置',
+  modelMissing: '请填写可用的文本模型名称', providerMissing: '尚未配置系统智能体供应商，请先在智能体设置中配置。',
+  examples: '加载泵站示例', clear: '新建', fit: '适应视图', undo: '撤销',
+  save: '下载场景 JSON', open: '打开场景', export: '导出 GLB',
+  commands: '绘图指令', apply: '应用指令', hide: '收起指令',
+  objects: '场景对象', empty: '输入描述生成场景，或加载示例开始编辑',
+  label: '名称', tag: '位号标识', color: '颜色', position: '位置 / 米', size: '尺寸 / 米', rotation: '旋转 / 度',
+  remove: '删除对象', preview: '三维场景预览', saved: '导出完成',
+  hint: '拖动旋转 · 滚轮缩放 · 右键平移 · 点击选择对象',
+  boundary: '适用于设备与厂区几何建模；位号仅保存标识，尚未连接实时数据。',
+  local: '当前场景在此浏览器自动保存，可下载 JSON 后在另一端打开。',
+  count: '{count} 个对象', failure: '生成失败，当前场景已保留',
+  json: 'JSON 格式不正确', document: '场景版本不支持', fields: '含未知字段或缺少必填字段',
+  name: '场景名称无效', limit: '场景过大：最多 200 个对象、文件不超过 1 MiB', object: '对象无效',
+  id: '对象标识无效或重复', kind: '不支持的图形类型', geometry: '坐标、旋转或尺寸超出范围',
+  points: '管道至少需要两个不重合的相邻点；其他图形不能包含路径',
+  storage: '自动保存失败，请下载场景文件保留修改', invalidLabel: '名称或位号格式无效', invalidColor: '颜色格式无效'
+}
+const en: typeof zh = {
+  title: 'Text to 3D', subtitle: 'Describe a scene and generate editable 3D geometry',
+  prompt: 'Scene description', placeholder: 'Two blue tanks and an orange pump connected by pipes on a grey base.',
+  generate: 'Generate / edit scene', generating: 'Generating drawing instructions…', cancel: 'Cancel',
+  model: 'Text model', modelHint: 'Uses the system agent provider configuration', modelMissing: 'Enter an available text model ID',
+  providerMissing: 'Configure a provider in system agent settings first.', examples: 'Pump station example',
+  clear: 'New', fit: 'Fit view', undo: 'Undo', save: 'Download scene JSON', open: 'Open scene', export: 'Export GLB',
+  commands: 'Drawing instructions', apply: 'Apply instructions', hide: 'Hide instructions', objects: 'Scene objects',
+  empty: 'Describe a scene or load the example to begin', label: 'Name', tag: 'Tag identifier', color: 'Color',
+  position: 'Position / m', size: 'Size / m', rotation: 'Rotation / deg', remove: 'Remove object', preview: '3D scene preview',
+  saved: 'Export complete', hint: 'Drag to orbit · Scroll to zoom · Right drag to pan · Click to select',
+  boundary: 'For equipment and plant geometry. Tag identifiers are metadata only; live data is not connected.',
+  local: 'Autosaved in this browser. Download JSON to open on another device.', count: '{count} objects',
+  failure: 'Generation failed. The current scene was preserved.', json: 'Invalid JSON', document: 'Unsupported scene version',
+  fields: 'Unknown or missing fields', name: 'Invalid scene name', limit: 'Maximum 200 objects and 1 MiB per document',
+  object: 'Invalid object', id: 'Invalid or duplicate object ID', kind: 'Unsupported shape', geometry: 'Geometry out of range',
+  points: 'Pipes require at least two distinct adjacent points. Other shapes cannot contain paths.',
+  storage: 'Autosave failed. Download the scene to retain changes.', invalidLabel: 'Invalid name or tag', invalidColor: 'Invalid color'
+}
+export const text3dMessages = { 'zh-CN': zh, en, 'en-US': en }
