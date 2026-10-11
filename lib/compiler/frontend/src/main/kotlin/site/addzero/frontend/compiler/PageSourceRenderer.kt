@@ -39,7 +39,8 @@ internal fun renderPage(
         .takeIf(String::isNotEmpty)
         ?.let { controls -> "\n$controls" }
         .orEmpty()
-    val fieldColumns = fields.filter { it.listVisible && it.fieldCode != "id" }.map(LowcodeFieldMeta::renderColumn)
+    val visibleFields = fields.filter { it.listVisible && it.fieldCode != "id" }
+    val fieldColumns = visibleFields.map(LowcodeFieldMeta::renderColumn)
     val relationColumns = relations
         .filter { relation -> relation.relation.listVisible }
         .map(FrontendRelation::renderColumn)
@@ -58,7 +59,7 @@ internal fun renderPage(
         .takeIf(Set<String>::isNotEmpty)
         ?.let { functions -> "import { ${functions.joinToString()} } from '@/utils/dict'\n" }
         .orEmpty()
-    val dateImport = if (fields.any(LowcodeFieldMeta::isTemporal)) {
+    val dateImport = if (visibleFields.any(LowcodeFieldMeta::isTemporal)) {
         "import { dateFormatter } from '@/utils/formatTime'\n"
     } else {
         ""

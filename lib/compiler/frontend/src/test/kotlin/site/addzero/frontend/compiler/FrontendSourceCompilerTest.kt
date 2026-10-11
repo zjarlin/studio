@@ -40,6 +40,21 @@ class FrontendSourceCompilerTest {
     lateinit var temporaryDirectory: Path
 
     @Test
+    fun `隐藏时间列后列表不再导入日期格式化函数`() {
+        val original = model()
+        val hidden = original.copy(fields = original.fields.map { field ->
+            if (field.isTemporal()) field.copy(listVisible = false, formVisible = true) else field
+        })
+        val compilation = FrontendSourceCompiler.compile(hidden)
+        val page = compilation.files.single { it.fileName == "index.vue" }.content
+        val form = compilation.files.single { it.fileName == "CatalogForm.vue" }.content
+
+        assertFalse(page.contains("dateFormatter"))
+        assertTrue(form.contains("el-date-picker"))
+        assertTrue(FrontendSourceCompiler.compile(original).files.single { it.fileName == "index.vue" }.content.contains("dateFormatter"))
+    }
+
+    @Test
     fun `业务标识默认拼音联动且允许元数据禁用和指定来源`() {
         val fields = listOf(field(1, "name", "名称", "String"), field(2, "identifier", "标识", "String"), field(3, "title", "标题", "String"))
         val metadata = model().copy(fields = fields)
