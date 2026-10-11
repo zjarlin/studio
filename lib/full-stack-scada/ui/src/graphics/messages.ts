@@ -1,5 +1,5 @@
 const zh = {
-  title: '工业组态图库',
+  title: '组态图库',
   subtitle: '矢量图元 · 自由组合 · 指令绘图',
   library: '图元库',
   search: '搜索图元',
@@ -21,6 +21,16 @@ const zh = {
   exportSvg: '导出 SVG',
   exportSymbol: '导出选中图元',
   save: '下载图纸',
+  saveProject: '保存到工程',
+  livePoints: '实时点位',
+  savingProject: '正在保存',
+  runtimeHint: '运行模式读取绑定点位；灰色表示未绑定、无数据或采样异常。',
+  runtime: {
+    unbound: '未绑定',
+    missing: '无数据',
+    bad: '质量异常',
+    stale: '数据过期'
+  },
   open: '打开图纸',
   commands: '绘图指令',
   commandsHint: '按公开操作格式填写指令数组；应用前整批校验，失败时保留原图。',
@@ -41,9 +51,9 @@ const zh = {
   objects: '个对象',
   connections: '条连线',
   builtIn: '个内置图元',
-  clearConfirm: '替换当前图纸？请先下载需要保留的修改。',
-  leaveConfirm: '图纸尚未下载，离开会丢失当前修改。是否离开？',
-  unsaved: '有未下载的修改',
+  clearConfirm: '替换当前图纸？请先保存需要保留的修改。',
+  leaveConfirm: '图纸尚未保存，离开会丢失当前修改。是否离开？',
+  unsaved: '有未保存的修改',
   saved: '图纸已下载',
   emptyHint: '从左侧拖入第一个图元',
   noResults: '没有匹配的图元',
@@ -57,7 +67,12 @@ const zh = {
     instruments: '仪表',
     pipes: '管件'
   },
-  states: { idle: '停机 / 默认', running: '运行', alarm: '报警', offline: '离线' },
+  states: {
+    idle: '停机 / 默认',
+    running: '运行',
+    alarm: '报警',
+    offline: '离线'
+  },
   symbols: {
     'centrifugal-pump': '离心泵',
     'gear-pump': '齿轮泵',
@@ -106,12 +121,13 @@ const zh = {
     missingPort: '图元上不存在指定连接端口',
     selfConnection: '请选择另一个设备作为连接终点',
     invalidCommands: '绘图指令格式不正确',
+    invalidBinding: '设备点位绑定或采样有效期不正确',
     invalidJson: 'JSON 格式不正确'
   }
 }
 
 const en = {
-  title: 'Industrial symbol library',
+  title: 'SCADA symbol library',
   subtitle: 'Vector symbols · Composition · Drawing commands',
   library: 'Symbols',
   search: 'Search symbols',
@@ -133,6 +149,16 @@ const en = {
   exportSvg: 'Export SVG',
   exportSymbol: 'Export selected symbol',
   save: 'Download drawing',
+  saveProject: 'Save to project',
+  livePoints: 'Live points',
+  savingProject: 'Saving',
+  runtimeHint: 'Runtime reads bound points. Gray indicates unbound, missing or unhealthy data.',
+  runtime: {
+    unbound: 'Unbound',
+    missing: 'No data',
+    bad: 'Bad quality',
+    stale: 'Stale data'
+  },
   open: 'Open drawing',
   commands: 'Drawing commands',
   commandsHint:
@@ -170,7 +196,12 @@ const en = {
     instruments: 'Instruments',
     pipes: 'Pipe fittings'
   },
-  states: { idle: 'Idle / default', running: 'Running', alarm: 'Alarm', offline: 'Offline' },
+  states: {
+    idle: 'Idle / default',
+    running: 'Running',
+    alarm: 'Alarm',
+    offline: 'Offline'
+  },
   symbols: {
     'centrifugal-pump': 'Centrifugal pump',
     'gear-pump': 'Gear pump',
@@ -219,6 +250,7 @@ const en = {
     missingPort: 'Referenced port does not exist',
     selfConnection: 'Select a different destination',
     invalidCommands: 'Invalid drawing operations',
+    invalidBinding: 'Invalid point binding or freshness interval',
     invalidJson: 'Invalid JSON'
   }
 }

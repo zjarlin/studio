@@ -29,7 +29,11 @@ export interface DrawingCanvasHandle {
   redraw(): void
 }
 
-export function useDrawingWorkspace(t: Translator, catalog: () => SymbolDefinition[]) {
+export function useDrawingWorkspace(
+  t: Translator,
+  catalog: () => SymbolDefinition[],
+  managed = false
+) {
   function example() {
     const drawing = treatmentExample((id) => t('examples.' + id))
     const supported = drawing.nodes.every((node) =>
@@ -37,7 +41,7 @@ export function useDrawingWorkspace(t: Translator, catalog: () => SymbolDefiniti
     )
     return supported ? drawing : galleryScene((code) => t('symbols.' + code), catalog())
   }
-  const scene = ref<DrawingScene>(example())
+  const scene = ref<DrawingScene>(emptyScene())
   const canvas = ref<DrawingCanvasHandle>()
   const selectedId = ref('')
   const selected = computed(() => scene.value.nodes.find((node) => node.id === selectedId.value))
@@ -168,7 +172,12 @@ export function useDrawingWorkspace(t: Translator, catalog: () => SymbolDefiniti
       return
     }
     const id = newId('node')
-    const node = { ...selected.value, id, x: selected.value.x + 32, y: selected.value.y + 32 }
+    const node = {
+      ...selected.value,
+      id,
+      x: selected.value.x + 32,
+      y: selected.value.y + 32
+    }
     if (run([{ op: 'add', node }])) {
       selectedId.value = id
     }
@@ -224,7 +233,9 @@ export function useDrawingWorkspace(t: Translator, catalog: () => SymbolDefiniti
   function save() {
     const content = JSON.stringify(scene.value, null, 2)
     download(content, 'industrial-drawing.scada', 'application/json')
-    saved.value = JSON.stringify(scene.value)
+    if (!managed) {
+      saved.value = JSON.stringify(scene.value)
+    }
   }
 
   function exportSvg() {
@@ -255,7 +266,9 @@ export function useDrawingWorkspace(t: Translator, catalog: () => SymbolDefiniti
         return
       }
       replace(next)
-      saved.value = JSON.stringify(next)
+      if (!managed) {
+        saved.value = JSON.stringify(next)
+      }
       connecting.value = false
       await nextTick()
       canvas.value?.fit()
@@ -272,7 +285,22 @@ export function useDrawingWorkspace(t: Translator, catalog: () => SymbolDefiniti
   }
   onMounted(() => window.addEventListener('beforeunload', beforeUnload))
   onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
-  onBeforeRouteLeave(() => !dirty.value || window.confirm(t('leaveConfirm')))
+  onBeforeRouteLeave(() => managed || !dirty.value || window.confirm(t('leaveConfirm')))
+
+  function resetScene(document: DrawingScene) {
+    scene.value = validateScene(document, catalog())
+    saved.value = JSON.stringify(scene.value)
+    past.value = []
+    future.value = []
+    selectedId.value = ''
+    connecting.value = false
+    error.value = ''
+    void nextTick(() => canvas.value?.fit())
+  }
+
+  function markSaved(document: DrawingScene) {
+    saved.value = JSON.stringify(validateScene(document, catalog()))
+  }
 
   return {
     scene,
@@ -286,6 +314,8 @@ export function useDrawingWorkspace(t: Translator, catalog: () => SymbolDefiniti
     past,
     future,
     dirty,
+    resetScene,
+    markSaved,
     run,
     add,
     update,

@@ -12,7 +12,7 @@
 - HTTP 客户端是 `ui/src/api/scadaApi.ts`。
 - SVG 设计器是 `ui/src/components/SvgCanvasDesigner.vue`，运行态是 `ui/src/components/SvgCanvasRuntime.vue`。
 - 后端入口是 `src/main/kotlin/site/addzero/studio/scada/ScadaFeature.kt`。
-- 工业矢量图库入口是 `ui/src/graphics/IndustrialLibrary.vue`，公开的图元与命令 API、依赖版本、最小示例、生命周期和验证命令见 [图库指南](ui/src/graphics/README.md)。它只编辑和导出用户图纸，不连接设备或替代后端画面持久化。
+- 工业矢量图库入口是 `ui/src/graphics/IndustrialLibrary.vue`，公开的图元与命令 API、依赖版本、最小示例、生命周期和验证命令见 [图库指南](ui/src/graphics/README.md)。支持文件编辑和宿主管理的工程编辑，公开绑定与运行采样协议。宿主注入保存、设备选择和真实采样；不要在组件内建立第二套工程或设备服务。
 
 ## 公共页面
 

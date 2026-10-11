@@ -19,6 +19,12 @@
 .industrial-library * {
   box-sizing: border-box;
 }
+.industrial-library.managed {
+  height: 100%;
+  min-height: 520px;
+  border: 0;
+  border-radius: 0;
+}
 .industrial-library h1,
 .industrial-library h2,
 .industrial-library p {
@@ -553,4 +559,26 @@
     gap: 5px;
     flex-wrap: wrap;
   }
+}
+
+.runtime-mode .drawing-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+.runtime-readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 10px 16px;
+  max-height: 120px;
+  overflow: auto;
+  font-size: 12px;
+  border-top: 1px solid var(--edge);
+  flex-shrink: 0;
+}
+.runtime-readings [data-quality='good'] {
+  color: #34d399;
+}
+.runtime-readings [data-quality='bad'],
+.runtime-readings [data-quality='stale'] {
+  color: #fbbf24;
 }

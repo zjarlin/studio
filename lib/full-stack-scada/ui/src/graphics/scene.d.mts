@@ -1,4 +1,13 @@
 import type { SymbolDefinition, SymbolState } from './catalog.mjs'
+export interface DrawingBinding {
+  deviceId: string
+  key: string
+  unit: string
+  decimals: number
+  maxAgeMillis: number
+  runningValue: string
+  alarmValue: string
+}
 export interface DrawingNode {
   id: string
   symbol: string
@@ -8,6 +17,7 @@ export interface DrawingNode {
   rotation: number
   label: string
   state: SymbolState
+  binding?: DrawingBinding
 }
 export interface DrawingEndpoint {
   node: string
@@ -26,8 +36,15 @@ export interface DrawingScene {
   connections: DrawingConnection[]
 }
 export type DrawingCommand =
-  | { op: 'add'; node: Pick<DrawingNode, 'id' | 'symbol' | 'x' | 'y'> & Partial<DrawingNode> }
-  | { op: 'update'; id: string; patch: Partial<Omit<DrawingNode, 'id' | 'symbol'>> }
+  | {
+      op: 'add'
+      node: Pick<DrawingNode, 'id' | 'symbol' | 'x' | 'y'> & Partial<DrawingNode>
+    }
+  | {
+      op: 'update'
+      id: string
+      patch: Partial<Omit<DrawingNode, 'id' | 'symbol'>>
+    }
   | { op: 'remove'; id: string }
   | { op: 'connect'; id: string; from: DrawingEndpoint; to: DrawingEndpoint }
 export class DrawingError extends Error {
@@ -35,6 +52,7 @@ export class DrawingError extends Error {
   constructor(code: string)
 }
 export function emptyScene(): DrawingScene
+export function validateBinding(value: unknown): DrawingBinding | undefined
 export function validateScene(value: unknown, catalog?: SymbolDefinition[]): DrawingScene
 export function applyDrawingCommands(
   scene: DrawingScene,

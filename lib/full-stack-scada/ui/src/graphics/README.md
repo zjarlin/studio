@@ -1,4 +1,4 @@
-# 工业矢量图库与绘图命令
+# 组态图库与绘图命令
 
 这是可被 Vue 3 宿主加载的组态绘图组件，无独立应用壳。`IndustrialLibrary.vue` 提供中文/英文图库、编辑画布、属性面板、撤销重做、文件导入导出与批量绘图指令。24 个原创图元定义在 `catalog.mjs`，画布、缩略图与 SVG 导出共用同一份路径；没有第三方素材下载或运行时网络依赖。
 
@@ -32,7 +32,7 @@ const svg = exportSceneSvg(scene)
 ```
 
 - `add`：放置一个图元，默认 `scale=1`、`rotation=0`、`state=idle`。
-- `update`：只修改 `x/y/scale/rotation/label/state`。
+- `update`：只修改 `x/y/scale/rotation/label/state/binding`。
 - `connect`：以图元 ID 和端口 ID 连线；节点移动、旋转与缩放后端点随之变化。
 - `remove`：删除节点或连线；删除节点会一并移除其连线。
 
@@ -41,8 +41,11 @@ const svg = exportSceneSvg(scene)
 ## 数据、生命周期与边界
 
 - 场景版本为 `1`，最多 500 个节点、1000 条连线；位置范围 ±8192，等比缩放 0.25～8，旋转 ±360°。导入只接受已知图元和字段，文件上限 2 MB。
-- `.scada` 是用户下载的运行时图纸，包含场景 JSON；它不是编译元数据快照，不进入 Git，也不连接元数据 PostgreSQL。页面不使用 localStorage/浏览器数据库保存业务副本。离开未下载的图纸前提示。
-- 当前没有后端图纸持久化、实时变量绑定、控制设备或状态动画。示例与颜色均明确标注为预设预览。以后接后端时继续使用现有工程/画面权限与 `expectedRevision` 乐观锁，不能另建 sidecar。
+- `.scada` 是用户下载的运行时图纸，包含场景 JSON；它不是编译元数据快照，不进入 Git，也不连接元数据 PostgreSQL。页面不使用 localStorage/浏览器数据库保存业务副本。离开未保存的图纸前提示。
+- 独立消费仅提供文件编辑。工程消费使用 `managed`、`document`、`mode`、`saving`、`readings` 属性；监听 `save(document)`、`change(document)`、`dirty(boolean)`、`mode(edit|run)`。保存成功后调用组件 `markSaved(submittedDocument)`，避免将提交期间的新修改错误标为已保存。导入或下载文件不会清除工程的未保存状态。
+- 宿主通过 `binding` 插槽提供设备与点位选择，`update({ binding })` 消费同一原子指令。绑定包含 `deviceId/key/unit/decimals/maxAgeMillis/runningValue/alarmValue`；清除绑定传 `undefined` 或 `null`。设备身份支持数字字符串、UUID 或中性标识，由宿主解析；点位不包含令牌、服务地址或可执行脚本。
+- `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now)` 解析采样值、质量与时间。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，报警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
+- iot-platform 的 `ProjectDrawing.vue` 通过现有 SCADA 桥 `read-drawing/save-drawing` 读写原生工程画面，携带 `expectedRevision`。服务器使用同一 `scene.mjs/catalog.mjs` 验证并生成 SVG；桌面和浏览器发行构建复制这两份源码资源，不维护副本。原生 SVG 是可移植的设计导出，实时运行使用工作台运行模式。
 - SVG 使用 `data-scada-id` 标记每个对象和零件。`exportSymbolSvg` 导出透明背景图元，`exportSceneSvg` 导出整张工艺图。
 - `DrawingCanvas.vue` 在挂载时创建 Leafer，失活时停止，恢复时重启，卸载时销毁并释放 ResizeObserver。宿主负责路由、认证和本地化提供者。
 
@@ -58,6 +61,10 @@ corepack pnpm build
 corepack pnpm build:official
 ```
 
-纯函数测试也可从 Studio 根执行 `node --test lib/full-stack-scada/ui/src/graphics/scene.test.mjs`。独立类型检查覆盖图库组件、协议类型与宿主入口，不受其他功能页面已有的类型错误影响；不能把该结果描述为全仓类型检查通过。
+纯函数测试也可从 Studio 根执行 `node --test lib/full-stack-scada/ui/src/graphics/scene.test.mjs`。类型检查包含图库及其宿主依赖；整合后的工作台会导入宿主路由与页面注册表，可能暴露其他页面已有的类型错误，必须分别报告，不能描述为全仓类型检查通过。
 
 浏览器验收脚本位于宿主的 `scripts/industrial-graphics.e2e.cjs`，验证实际页面的拖拽、属性、连线、撤销、指令、导出导入和预览。在已启动现有宿主的情况下执行 `IOT_E2E_URL=http://127.0.0.1:5173 node scripts/industrial-graphics.e2e.cjs`。截图与导出文件写入 `IOT_E2E_OUTPUT`，默认 `/tmp/industrial-graphics`；仅使用隔离登录菜单夹具，不写入业务数据。正式运行仍由宿主后端执行认证授权。
+
+## 工程验收
+
+宿主的 `scripts/scada-workbench.e2e.cjs` 验证画面保存、刷新重开、点位绑定、运行状态、工具切换与离开保护。真实环境需通过 `IOT_E2E_AUTH_FILE` 指定现有账号会话，并配置 `IOT_E2E_URL`；使用隔离工程数据目录，不能覆盖用户已有工程。认证夹具用于 UI 和存储回归时必须明确标注，不能作为真实设备或部署验收证据。

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   INDUSTRIAL_SYMBOLS,
@@ -12,10 +12,28 @@ import { graphicsMessages } from './messages'
 import { useDrawingWorkspace } from './useDrawingWorkspace'
 import DrawingCanvas from './DrawingCanvas.vue'
 import SymbolPreview from './SymbolPreview.vue'
+import { validateScene, type DrawingScene } from './scene.mjs'
+import type { DrawingReading } from './runtime.mjs'
 
-const props = withDefaults(defineProps<{ catalog?: SymbolDefinition[] }>(), {
-  catalog: () => INDUSTRIAL_SYMBOLS
-})
+const props = withDefaults(
+  defineProps<{
+    catalog?: SymbolDefinition[]
+    document?: DrawingScene
+    managed?: boolean
+    mode?: 'edit' | 'run'
+    saving?: boolean
+    readings?: Record<string, DrawingReading>
+  }>(),
+  {
+    catalog: () => INDUSTRIAL_SYMBOLS
+  }
+)
+const emit = defineEmits<{
+  save: [document: DrawingScene]
+  dirty: [dirty: boolean]
+  change: [document: DrawingScene]
+  mode: [mode: 'edit' | 'run']
+}>()
 const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 const {
   scene,
@@ -29,6 +47,8 @@ const {
   past,
   future,
   dirty,
+  resetScene,
+  markSaved,
   run,
   add,
   update,
@@ -43,7 +63,59 @@ const {
   open,
   exportSvg,
   exportSymbol
-} = useDrawingWorkspace(t, () => props.catalog)
+} = useDrawingWorkspace(t, () => props.catalog, props.managed)
+watch(
+  () => props.document,
+  (document) => {
+    if (document) {
+      resetScene(document)
+    }
+  },
+  { immediate: true }
+)
+watch(
+  () => props.mode,
+  (mode) => {
+    editing.value = mode !== 'run'
+  },
+  { immediate: true }
+)
+watch(dirty, (value) => emit('dirty', value), { immediate: true })
+watch(scene, (value) => emit('change', value), { immediate: true })
+const displayScene = computed(() =>
+  editing.value || !props.managed
+    ? scene.value
+    : {
+        ...scene.value,
+        nodes: scene.value.nodes.map((node) => {
+          const reading = props.readings?.[node.id]
+          const text =
+            reading?.status === 'good'
+              ? reading.text
+              : t('runtime.' + (reading?.status ?? 'missing'))
+          return {
+            ...node,
+            state: reading?.state ?? 'offline',
+            label: node.label + ' · ' + text
+          }
+        })
+      }
+)
+function saveDocument() {
+  emit('save', validateScene(scene.value, props.catalog))
+}
+function changeMode(mode: 'edit' | 'run') {
+  if (props.managed) {
+    emit('mode', mode)
+    return
+  }
+  editing.value = mode === 'edit'
+}
+defineExpose({
+  markSaved,
+  document: () => validateScene(scene.value, props.catalog),
+  dirty
+})
 const filter = ref('')
 const category = ref('')
 const categories = computed(() => [...new Set(props.catalog.map((entry) => entry.category))])
@@ -80,7 +152,7 @@ function drop(event: DragEvent) {
 }
 
 function preview() {
-  editing.value = false
+  changeMode('run')
   connecting.value = false
   sourceId.value = ''
 }
@@ -153,35 +225,52 @@ function numeric(event: Event) {
 </script>
 
 <template>
-  <section class="industrial-library" tabindex="0" :aria-label="t('title')" @keydown="keydown">
+  <section
+    class="industrial-library"
+    :class="{ managed, 'runtime-mode': managed && !editing }"
+    tabindex="0"
+    :aria-label="t('title')"
+    @keydown="keydown"
+  >
     <header class="library-heading">
       <div class="library-identity">
         <svg class="library-mark" viewBox="0 0 40 40" aria-hidden="true">
           <path d="M8 8h24v24H8zM8 20h24M20 8v24" />
           <circle cx="20" cy="20" r="6" />
         </svg>
-        <div
-          ><h1>{{ t('title') }}</h1
-          ><p>{{ t('subtitle') }}</p></div
-        >
+        <div>
+          <h1>{{ t('title') }}</h1>
+          <p>{{ t('subtitle') }}</p>
+        </div>
       </div>
       <div class="heading-actions">
-        <button type="button" @click="inputFile?.click()">{{ t('open') }}</button>
+        <button type="button" @click="inputFile?.click()">
+          {{ t('open') }}
+        </button>
         <button type="button" @click="exportSvg">{{ t('exportSvg') }}</button>
-        <button type="button" class="primary" @click="save">{{ t('save') }}</button>
+        <button type="button" @click="save">{{ t('save') }}</button>
+        <button
+          v-if="managed"
+          type="button"
+          class="primary"
+          :disabled="saving || !dirty || !editing"
+          @click="saveDocument"
+        >
+          {{ t(saving ? 'savingProject' : 'saveProject') }}
+        </button>
         <input ref="inputFile" type="file" accept=".scada,.json" hidden @change="openFile" />
       </div>
     </header>
-    <div v-if="error" class="drawing-error" role="alert"
-      ><span>{{ t('errorTitle') }} · {{ error }}</span
-      ><button type="button" :aria-label="t('close')" @click="error = ''">×</button></div
-    >
+    <div v-if="error" class="drawing-error" role="alert">
+      <span>{{ t('errorTitle') }} · {{ error }}</span
+      ><button type="button" :aria-label="t('close')" @click="error = ''"> × </button>
+    </div>
     <div class="drawing-workspace">
-      <aside class="symbol-palette">
-        <div class="palette-heading"
-          ><h2>{{ t('library') }}</h2
-          ><span>{{ catalog.length }}</span></div
-        >
+      <aside v-if="editing || !managed" class="symbol-palette">
+        <div class="palette-heading">
+          <h2>{{ t('library') }}</h2>
+          <span>{{ catalog.length }}</span>
+        </div>
         <input
           v-model="filter"
           class="symbol-search"
@@ -195,8 +284,9 @@ function numeric(event: Event) {
             :class="{ active: !category }"
             :aria-pressed="!category"
             @click="category = ''"
-            >{{ t('all') }}</button
           >
+            {{ t('all') }}
+          </button>
           <button
             v-for="item in categories"
             :key="item"
@@ -204,8 +294,9 @@ function numeric(event: Event) {
             :class="{ active: category === item }"
             :aria-pressed="category === item"
             @click="category = item"
-            >{{ t('categories.' + item) }}</button
           >
+            {{ t('categories.' + item) }}
+          </button>
         </div>
         <div class="symbol-grid">
           <button
@@ -230,12 +321,12 @@ function numeric(event: Event) {
       <main class="drawing-main">
         <div class="drawing-toolbar">
           <div class="tool-group">
-            <button type="button" :class="{ active: editing }" @click="editing = true">{{
-              t('edit')
-            }}</button>
-            <button type="button" :class="{ active: !editing }" @click="preview">{{
-              t('preview')
-            }}</button>
+            <button type="button" :class="{ active: editing }" @click="changeMode('edit')">
+              {{ t('edit') }}
+            </button>
+            <button type="button" :class="{ active: !editing }" @click="preview">
+              {{ t('preview') }}
+            </button>
           </div>
           <div class="tool-group">
             <button
@@ -244,40 +335,43 @@ function numeric(event: Event) {
               :title="t('undo')"
               :aria-label="t('undo')"
               @click="undo"
-              >↶</button
             >
+              ↶
+            </button>
             <button
               type="button"
               :disabled="!future.length || !editing"
               :title="t('redo')"
               :aria-label="t('redo')"
               @click="redo"
-              >↷</button
             >
+              ↷
+            </button>
             <button
               type="button"
               :disabled="!editing"
               :class="{ active: connecting }"
               @click="toggleConnect"
-              >{{ t(connecting ? 'connecting' : 'connect') }}</button
             >
+              {{ t(connecting ? 'connecting' : 'connect') }}
+            </button>
           </div>
           <div class="tool-group drawing-presets">
-            <button type="button" :disabled="!editing" @click="load('example')">{{
-              t('example')
-            }}</button>
-            <button type="button" :disabled="!editing" @click="load('gallery')">{{
-              t('gallery')
-            }}</button>
-            <button type="button" :disabled="!editing" @click="load('empty')">{{
-              t('empty')
-            }}</button>
+            <button type="button" :disabled="!editing" @click="load('example')">
+              {{ t('example') }}
+            </button>
+            <button type="button" :disabled="!editing" @click="load('gallery')">
+              {{ t('gallery') }}
+            </button>
+            <button type="button" :disabled="!editing" @click="load('empty')">
+              {{ t('empty') }}
+            </button>
           </div>
         </div>
         <div class="canvas-stage" @dragover.prevent @drop.prevent="drop">
           <DrawingCanvas
             ref="canvas"
-            :scene="scene"
+            :scene="displayScene"
             :selected-id="selectedId"
             :editing="editing"
             :label="t('title')"
@@ -285,31 +379,37 @@ function numeric(event: Event) {
             @select="select"
             @change="run"
           />
-          <div v-if="!scene.nodes.length" class="canvas-empty">{{ t('emptyHint') }}</div>
-          <div class="canvas-caption"
-            ><span class="caption-dot" />{{ connecting ? t('connectHint') : t('previewHint') }}</div
-          >
+          <div v-if="!scene.nodes.length" class="canvas-empty">
+            {{ t('emptyHint') }}
+          </div>
+          <div class="canvas-caption">
+            <span class="caption-dot" />{{
+              connecting ? t('connectHint') : t(managed ? 'runtimeHint' : 'previewHint')
+            }}
+          </div>
           <div class="canvas-navigation">
-            <button type="button" :aria-label="t('zoomOut')" @click="canvas?.zoom(0.8)">−</button>
+            <button type="button" :aria-label="t('zoomOut')" @click="canvas?.zoom(0.8)"> − </button>
             <button type="button" @click="canvas?.fit()">{{ t('fit') }}</button>
-            <button type="button" :aria-label="t('zoomIn')" @click="canvas?.zoom(1.25)">＋</button>
+            <button type="button" :aria-label="t('zoomIn')" @click="canvas?.zoom(1.25)">
+              ＋
+            </button>
           </div>
         </div>
-        <footer class="drawing-status"
-          ><span
+        <footer class="drawing-status">
+          <span
             >{{ scene.nodes.length }} {{ t('objects') }} · {{ scene.connections.length }}
             {{ t('connections') }}</span
           ><span :class="{ changed: dirty }">{{
             dirty ? t('unsaved') : `${scene.width} × ${scene.height}`
-          }}</span></footer
-        >
+          }}</span>
+        </footer>
       </main>
-      <aside class="object-properties">
+      <aside v-if="editing || !managed" class="object-properties">
         <h2>{{ t('properties') }}</h2>
         <template v-if="selected && definition">
-          <div class="selected-preview"
-            ><SymbolPreview :code="selected.symbol" :state="selected.state" :catalog="catalog"
-          /></div>
+          <div class="selected-preview">
+            <SymbolPreview :code="selected.symbol" :state="selected.state" :catalog="catalog" />
+          </div>
           <p class="selected-kind">{{ t('symbols.' + selected.symbol) }}</p>
           <label
             >{{ t('name')
@@ -319,8 +419,8 @@ function numeric(event: Event) {
               maxlength="100"
               @change="update({ label: ($event.target as HTMLInputElement).value })"
           /></label>
-          <div class="position-fields"
-            ><label
+          <div class="position-fields">
+            <label
               >X<input
                 type="number"
                 :value="selected.x"
@@ -331,10 +431,11 @@ function numeric(event: Event) {
                 type="number"
                 :value="selected.y"
                 :disabled="!editing"
-                @change="update({ y: numeric($event) })" /></label
-          ></div>
-          <div class="position-fields"
-            ><label
+                @change="update({ y: numeric($event) })"
+            /></label>
+          </div>
+          <div class="position-fields">
+            <label
               >{{ t('scale')
               }}<input
                 type="number"
@@ -353,58 +454,86 @@ function numeric(event: Event) {
                 step="15"
                 :value="selected.rotation"
                 :disabled="!editing"
-                @change="update({ rotation: numeric($event) })" /></label
-          ></div>
+                @change="update({ rotation: numeric($event) })"
+            /></label>
+          </div>
           <label
             >{{ t('state')
             }}<select
               :value="selected.state"
               :aria-label="t('state')"
               :disabled="!editing"
-              @change="update({ state: ($event.target as HTMLSelectElement).value as SymbolState })"
-              ><option v-for="state in SYMBOL_STATES" :key="state" :value="state">{{
-                t('states.' + state)
-              }}</option></select
-            ></label
+              @change="
+                update({
+                  state: ($event.target as HTMLSelectElement).value as SymbolState
+                })
+              "
+            >
+              <option v-for="state in SYMBOL_STATES" :key="state" :value="state">
+                {{ t('states.' + state) }}
+              </option>
+            </select></label
           >
-          <div class="port-summary"
-            ><span>{{ t('ports') }}</span
-            ><b>{{ definition.ports.map((port) => port.id).join(' · ') }}</b></div
-          >
-          <div class="property-actions"
-            ><button type="button" :disabled="!editing" @click="duplicate">{{ t('copy') }}</button
-            ><button type="button" class="danger" :disabled="!editing" @click="remove">{{
-              t('remove')
-            }}</button></div
-          >
-          <button type="button" class="export-symbol" @click="exportSymbol">{{
-            t('exportSymbol')
-          }}</button>
+          <slot name="binding" :node="selected" :update="update" :editing="editing" />
+          <div class="port-summary">
+            <span>{{ t('ports') }}</span
+            ><b>{{ definition.ports.map((port) => port.id).join(' · ') }}</b>
+          </div>
+          <div class="property-actions">
+            <button type="button" :disabled="!editing" @click="duplicate"> {{ t('copy') }}</button
+            ><button type="button" class="danger" :disabled="!editing" @click="remove">
+              {{ t('remove') }}
+            </button>
+          </div>
+          <button type="button" class="export-symbol" @click="exportSymbol">
+            {{ t('exportSymbol') }}
+          </button>
         </template>
-        <div v-else class="selection-empty"
-          ><span>⌖</span><p>{{ t('noSelection') }}</p></div
-        >
-        <div class="commands-entry"
-          ><button type="button" :disabled="!editing" @click="showCommands"
-            >{{ t('commands') }} <span aria-hidden="true">↗</span></button
-          ></div
-        >
+        <div v-else class="selection-empty">
+          <span>⌖</span>
+          <p>{{ t('noSelection') }}</p>
+        </div>
+        <div class="commands-entry">
+          <button type="button" :disabled="!editing" @click="showCommands">
+            {{ t('commands') }} <span aria-hidden="true">↗</span>
+          </button>
+        </div>
       </aside>
     </div>
-    <dialog ref="commandDialog" class="command-dialog" :aria-label="t('commands')">
-      <div class="dialog-heading"
-        ><h2>{{ t('commands') }}</h2
-        ><button type="button" :aria-label="t('close')" @click="commandDialog?.close()"
-          >×</button
-        ></div
+    <div
+      v-if="managed && !editing"
+      class="runtime-readings"
+      role="status"
+      :aria-label="t('livePoints')"
+    >
+      <span
+        v-for="node in scene.nodes"
+        :key="node.id"
+        :data-point-node="node.id"
+        :data-quality="readings?.[node.id]?.status ?? 'missing'"
       >
+        <b>{{ node.label || node.id }}</b> ·
+        {{
+          readings?.[node.id]?.status === 'good'
+            ? readings?.[node.id]?.text
+            : t('runtime.' + (readings?.[node.id]?.status ?? 'missing'))
+        }}
+      </span>
+    </div>
+    <dialog ref="commandDialog" class="command-dialog" :aria-label="t('commands')">
+      <div class="dialog-heading">
+        <h2>{{ t('commands') }}</h2>
+        <button type="button" :aria-label="t('close')" @click="commandDialog?.close()"> × </button>
+      </div>
       <p>{{ t('commandsHint') }}</p>
       <textarea v-model="commandText" :aria-label="t('commands')" spellcheck="false" />
       <p v-if="error" class="command-error" role="alert">{{ error }}</p>
-      <div class="dialog-actions"
-        ><button type="button" @click="commandDialog?.close()">{{ t('cancel') }}</button
-        ><button type="button" class="primary" @click="applyCommands">{{ t('apply') }}</button></div
-      >
+      <div class="dialog-actions">
+        <button type="button" @click="commandDialog?.close()"> {{ t('cancel') }}</button
+        ><button type="button" class="primary" @click="applyCommands">
+          {{ t('apply') }}
+        </button>
+      </div>
     </dialog>
   </section>
 </template>
