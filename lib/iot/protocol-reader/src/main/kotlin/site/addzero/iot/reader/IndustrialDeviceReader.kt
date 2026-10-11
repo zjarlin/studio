@@ -6,13 +6,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.annotation.Single
 import site.addzero.iot.device.DeviceAddress
 import site.addzero.iot.device.DeviceConnection
+import site.addzero.iot.device.DeviceOperation
 import site.addzero.iot.polling.*
 import java.util.concurrent.TimeoutException
 
 @Single
 internal class IndustrialDeviceReader : DeviceReader {
     private val client = DeviceClients.create()
-    override fun protocols() = client.protocols().distinctBy { it.code }.map {
+    override fun protocols() = client.protocols().filterNot { it.subscriptionBased && DeviceOperation.READ !in it.operations }.distinctBy { it.code }.map {
         ReadProtocol(it.code, it.name, it.connectionExample.orEmpty(), it.addressExample.orEmpty())
     }
     override fun validate(configuration: ReadConfiguration) = client.validate(

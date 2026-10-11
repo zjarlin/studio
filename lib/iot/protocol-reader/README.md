@@ -7,3 +7,5 @@ Depend on this module in a JVM host and inject `DeviceReader` from `spi-iot-driv
 `validate(config)` checks point addresses without connecting. `read(config)` returns one quality-tagged result per point and always releases the connection. The host supplies scheduling, retries and durable storage. Connection strings and address syntax follow the [PLC4X protocol documentation](https://plc4x.apache.org/plc4x/latest/users/protocols/modbus.html).
 
 Driver discovery initializes encoding and byte-order services with this module's class loader before asynchronous reads. This keeps SDK service discovery working inside executable JARs, whose nested libraries are unavailable to the JVM common pool's system class loader.
+
+IEC104 通过 PLC4X 原生订阅接入统一 `DeviceSession.observe`，宿主按目录的 `subscriptionBased` 选择订阅采集。它只提供观察能力，不支持单次读取或写入；连接、地址、质量与释放语义见 [AGENTS.md](AGENTS.md)，真实报文验证见 `IndustrialSubscriptionTest`。

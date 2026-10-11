@@ -1,19 +1,26 @@
 package site.addzero.iot.reader
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apache.plc4x.java.api.PlcConnection
+import org.apache.plc4x.java.api.model.PlcConsumerRegistration
+import org.apache.plc4x.java.api.model.PlcSubscriptionHandle
 import org.apache.plc4x.java.api.types.PlcResponseCode
 import site.addzero.iot.device.*
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.ExecutionException
@@ -23,10 +30,12 @@ internal class IndustrialDeviceSession(
     private val timeoutMillis: Long,
 ) : DeviceSession {
     private val mutex = Mutex()
+    private val observers = ConcurrentHashMap<Any, () -> Unit>()
     @Volatile private var closed = false
     override val capabilities: Set<DeviceOperation> = buildSet {
         if (connection.metadata.isReadSupported) addAll(setOf(DeviceOperation.READ, DeviceOperation.OBSERVE))
         if (connection.metadata.isWriteSupported) add(DeviceOperation.WRITE)
+        if (connection.metadata.isSubscribeSupported) add(DeviceOperation.OBSERVE)
     }
 
     override suspend fun read(addresses: List<DeviceAddress>): List<DeviceReading> = locked(DeviceOperation.READ) {
@@ -68,7 +77,11 @@ internal class IndustrialDeviceSession(
     override suspend fun invoke(action: DeviceInvocation): DeviceInvocationResult =
         throw UnsupportedOperationException("此驱动不提供原生方法调用，可配置显式写入动作")
 
-    override fun observe(addresses: List<DeviceAddress>, intervalMillis: Long): Flow<DeviceObservation> = flow {
+    override fun observe(addresses: List<DeviceAddress>, intervalMillis: Long): Flow<DeviceObservation> =
+        if (!connection.metadata.isReadSupported && connection.metadata.isSubscribeSupported) observeNative(addresses)
+        else observePolling(addresses, intervalMillis)
+
+    private fun observePolling(addresses: List<DeviceAddress>, intervalMillis: Long): Flow<DeviceObservation> = flow {
         require(intervalMillis in 100..86_400_000) { "观察周期不合法" }
         var previous = emptyMap<String, DeviceReading>()
         var initial = true
@@ -82,13 +95,75 @@ internal class IndustrialDeviceSession(
         }
     }
 
+    // 订阅型驱动直接消费 SDK 回调；IEC104 的事件键是协议地址，不能当成平台属性键。
+    private fun observeNative(addresses: List<DeviceAddress>): Flow<DeviceObservation> = callbackFlow {
+        require(addresses.isNotEmpty() && addresses.size <= 500) { "观察点位须为 1 至 500 个" }
+        require(addresses.map { it.key }.distinct().size == addresses.size) { "属性标识不能重复" }
+        val observer = Any()
+        val registrations = mutableListOf<PlcConsumerRegistration>()
+        val handles = mutableListOf<PlcSubscriptionHandle>()
+        val initial = ConcurrentHashMap.newKeySet<String>()
+        var monitor: kotlinx.coroutines.Job? = null
+        try {
+            locked(DeviceOperation.OBSERVE) {
+                observers[observer] = { close(IllegalStateException("设备会话已关闭")) }
+                val builder = connection.subscriptionRequestBuilder()
+                addresses.forEach { builder.addChangeOfStateTagAddress(it.key, it.address) }
+                val response = await(builder.build().execute())
+                addresses.forEach { address ->
+                    val quality = response.getResponseCode(address.key)
+                    require(quality == PlcResponseCode.OK) { "点位 ${address.key} 订阅失败：$quality" }
+                    val handle = requireNotNull(response.getSubscriptionHandle(address.key)) { "驱动未返回订阅句柄" }
+                    handles.add(handle)
+                    registrations.add(handle.register { event ->
+                        try {
+                            event.tagNames.forEach { tag ->
+                                val code = event.getResponseCode(tag)
+                                val native = if (code == PlcResponseCode.OK) event.getPlcValue(tag) else null
+                                val quality = if (code == PlcResponseCode.OK) native?.subscriptionQuality() ?: "INVALID_DATA" else code.name
+                                val value = if (quality == "OK") native?.neutralValue() else null
+                                val observation = DeviceObservation(address.key, value, quality, ObservationSource.NATIVE_CHANGE,
+                                    event.timestamp.toEpochMilli(), initial.add(address.key))
+                                val sent = trySend(observation)
+                                if (sent.isFailure && !sent.isClosed) close(IllegalStateException("设备订阅缓冲已满，请重新连接以恢复采集"))
+                            }
+                        } catch (error: Exception) { close(error) }
+                    })
+                }
+            }
+            monitor = launch {
+                while (isActive) {
+                    delay(250)
+                    if (!connection.isConnected) {
+                        close(IllegalStateException("设备连接已断开，请重新建立会话"))
+                        break
+                    }
+                }
+            }
+            awaitClose { }
+        } finally {
+            observers.remove(observer)
+            monitor?.cancel()
+            withContext(NonCancellable + Dispatchers.IO) {
+                mutex.withLock {
+                    registrations.forEach { it.unregister() }
+                    if (!closed && connection.isConnected && handles.isNotEmpty()) {
+                        await(connection.unsubscriptionRequestBuilder().addHandles(handles).build().execute())
+                    }
+                }
+            }
+        }
+    }
+
     override fun events(subscription: DeviceEventSubscription): Flow<DeviceObservation> =
         throw UnsupportedOperationException("此驱动不提供原生事件订阅")
 
-    override suspend fun close() = withContext(Dispatchers.IO) {
+    override suspend fun close() = withContext(NonCancellable + Dispatchers.IO) {
         mutex.withLock {
             if (!closed) {
                 closed = true
+                observers.values.forEach { it() }
+                observers.clear()
                 connection.close()
             }
         }

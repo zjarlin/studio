@@ -14,3 +14,15 @@ internal fun PlcValue.neutralValue(): Any? = when (plcValueType) {
         else -> value.toString()
     }
 }
+
+// SDK 将 IEC104 的质量位存进值元数据，响应码 OK 不能覆盖无效、陈旧或替代数据。
+internal fun PlcValue.subscriptionQuality(): String = when {
+    metadataFlag("invalid") -> "INVALID_DATA"
+    metadataFlag("notTopical") -> "STALE_DATA"
+    metadataFlag("blocked") -> "BLOCKED"
+    metadataFlag("overflow") -> "OUT_OF_RANGE"
+    metadataFlag("substituted") -> "SUBSTITUTED"
+    else -> "OK"
+}
+
+private fun PlcValue.metadataFlag(name: String): Boolean = hasMetaData(name) && getMetaData(name).boolean

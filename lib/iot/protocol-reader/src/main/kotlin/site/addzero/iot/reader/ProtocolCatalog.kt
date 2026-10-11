@@ -9,10 +9,12 @@ import site.addzero.iot.device.DeviceProtocol
 internal fun PlcDriver.descriptor(): DeviceProtocol {
     val info = metadata
     val examples = protocolExamples[protocolCode]
+    val nativeSubscription = protocolCode == "iec-60870-5-104"
     return DeviceProtocol(
         protocolCode, protocolName, "plc4x:$protocolCode",
         operations = buildSet {
-            if (protocolCode in protocolExamples) addAll(setOf(DeviceOperation.READ, DeviceOperation.WRITE, DeviceOperation.OBSERVE))
+            if (nativeSubscription) add(DeviceOperation.OBSERVE)
+            else if (protocolCode in protocolExamples) addAll(setOf(DeviceOperation.READ, DeviceOperation.WRITE, DeviceOperation.OBSERVE))
             if (info.isDiscoverySupported) add(DeviceOperation.DISCOVER)
         },
         transports = info.supportedTransportCodes.sorted(),
@@ -21,6 +23,7 @@ internal fun PlcDriver.descriptor(): DeviceProtocol {
             info.supportedTransportCodes.flatMap { transport -> info.getTransportConfigurationOptionMetadata(transport).orElse(null).options(transport) },
         connectionExample = examples?.first,
         addressExample = examples?.second,
+        subscriptionBased = nativeSubscription,
     )
 }
 
@@ -38,4 +41,5 @@ internal val protocolExamples = mapOf(
     "modbus-ascii" to ("modbus-ascii:serial:///dev/ttyUSB0?default-unit-identifier=1" to "holding-register:1:INT"),
     "s7" to ("s7:cotp://127.0.0.1:102?cotp.remote-rack=0&cotp.remote-slot=1" to "%DB1.DBW0:INT"),
     "opcua" to ("opcua:tcp://127.0.0.1:4840" to "ns=2;s=Temperature"),
+    "iec-60870-5-104" to ("iec-60870-5-104:tcp://127.0.0.1:2404" to "1/4001"),
 )
