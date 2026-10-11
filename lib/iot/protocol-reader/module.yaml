@@ -12,6 +12,7 @@ dependencies:
   - ../protocol-bacnet
   - ../protocol-fins
   - ../protocol-dlt645
+  - ../protocol-cjt188
   - ../spi-iot-driver: exported
   - $libs.kotlinx.coroutines.core
   - org.apache.plc4x:plc4j-api:1.0.0

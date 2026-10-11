@@ -17,7 +17,7 @@ class IndustrialDeviceReaderTest {
 
     @Test
     fun `discovers installed protocols and validates tags without connecting`() {
-        assertTrue(reader.protocols().map { it.code }.containsAll(listOf("modbus-tcp", "s7", "opcua", "fins", "dlt645")))
+        assertTrue(reader.protocols().map { it.code }.containsAll(listOf("modbus-tcp", "s7", "opcua", "fins", "dlt645", "cjt188")))
         reader.validate(ReadConfiguration("modbus-tcp://127.0.0.1:1", listOf(ReadPoint("temperature", "holding-register:1:INT"))))
         assertThrows(Exception::class.java) {
             reader.validate(ReadConfiguration("modbus-tcp://127.0.0.1:1", listOf(ReadPoint("temperature", "invalid-address"))))
