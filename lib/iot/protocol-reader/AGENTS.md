@@ -75,3 +75,5 @@ HTTP JSON 与 MTConnect current 文档采集由 `../protocol-http` 提供，统�
 CoAP JSON 由 `../protocol-coap` 的 Eclipse Californium 适配提供，driverId=coap；`coap://127.0.0.1:5683` 配 `/sensor/temperature#/value`，支持 UDP READ 与真实 GET 轮询观察。超时取消、质量和许可边界见该模块 AGENTS.md；当前不提供 DTLS、原生 Observe 或写入。
 
 BACnet/IP 由 `../protocol-bacnet` 的 BACnet4J 适配提供，driverId=bacnet；`bacnet:udp://127.0.0.1:47808` 配 `analog-input:1/present-value`，支持 IPv4 UDP 单播 READ 与真实轮询 OBSERVE。点位错误返回坏质量空值，通信超时抛出异常；配置、生命周期和 GPL 许可边界见该模块 AGENTS.md。当前不提供 COV、发现、写入、BBMD 或跨网络路由。
+
+FINS 由 `../protocol-fins` 提供有限原生读取，driverId=fins；`fins:tcp://127.0.0.1:9600` 配 `DM100:FLOAT32`，同时支持单网络 UDP 和位点。READ/轮询 OBSERVE、节点协商、字序和失联关闭语义见该模块 AGENTS.md；这是 Kotlin/JDK 实现，不得声称为第三方完整 SDK，也不声明写入、跨网络路由或硬件合规。
