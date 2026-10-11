@@ -27,8 +27,8 @@ scada/runtime/index
 
 ## 不可破坏的约束
 
-- `ui/src/runtime/script.mjs` 是共享受限解释器，`assets.mjs` 从宿主提供的变量/函数定义与设备采样计算结果。宿主负责项目授权、持久化与调用频率；本包不创建项目或读取设备协议。画面绑定可引用稳定 `variableId`，宿主将 `VariableReading[]` 作为 `drawingReadings` 第四参数传入。
-- 变量运行错误、坏质量与过期状态必须向依赖项传播，不能用零值填充。解释器禁止访问原型成员，限制递归、循环与字符串长度；服务端调用必须保留工作线程的时间和内存限制。共享源码由宿主构建复制到离线资源，禁止另写一份解释器。
+- `src/main/resources/scada-runtime/script.mjs` 是共享受限解释器，`ui/src/runtime/*` 只重导出该源码，`assets.mjs` 从宿主提供的变量/函数定义与设备采样计算结果。宿主负责项目授权、持久化与调用频率；本包不创建项目或读取设备协议。画面绑定可引用稳定 `variableId`，宿主将 `VariableReading[]` 作为 `drawingReadings` 第四参数传入。
+- 变量运行错误、坏质量与过期状态必须向依赖项传播，不能用零值填充。解释器禁止访问原型成员，限制递归、循环与字符串长度；服务端调用必须保留执行时间和内存限制。共享源码由宿主构建复制到离线资源，禁止另写一份解释器。
 
 - SVG 元素身份只认 `data-scada-id`，不得改成 CSS 选择器、元素下标或 DOM 路径。
 - 流程 JSON 不允许执行任意脚本；表达式解析必须留在白名单边界内。
@@ -44,3 +44,9 @@ node --test lib/full-stack-scada/ui/src/runtime/assets.test.mjs
 ```
 
 以上从 Studio 根执行。前端验证在消费方现有 Vue 宿主运行，当前父仓库的入口为 `apps/iot-platform/ui`；不得为验证在本包新增应用壳。
+
+## JVM 后台计算
+
+`site.addzero.studio.scada.runtime.ScadaEvaluator.evaluate(inputJson)` 消费包含 `assets`、`observations`、`now` 的 JSON，返回变量读数数组。`NodeScadaEvaluator` 使用同一份脚本资源，不执行用户输入为 JavaScript，不持有项目身份、会话或数据库。依赖 Node 22+；宿主以 `SCADA_NODE_EXECUTABLE` 指定可执行文件，默认从 PATH 找 `node`。桌面必须传入打包的原生 Node。
+
+解释器随 JAR 的 `scada-runtime/` 资源发布，每次计算使用独立 Node 进程、64 MiB 堆、3 秒超时，取消后回收进程和临时目录。输入/输出均限制 32 MiB，不继承数据库凭据和 NODE_OPTIONS。宿主负责周期、租约、修订校验、坏质量处理及最新值/历史持久化。验证入口是父仓 `ScadaVariableRuntimeTest` 的真实 SQLite 与 Node 测试；共享定义测试仍通过 `ui/src/runtime/assets.test.mjs` 入口运行。

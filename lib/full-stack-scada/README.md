@@ -51,3 +51,5 @@ const values = evaluateAssets([
   { id: '3', code: 'scaled', name: '标定值', kind: 'VARIABLE', content: { type: 'number', source: 'EXPRESSION', expression: 'Scale(temperature)' } }
 ], {}, Date.now())
 ```
+
+JVM 后台复用同一解释器的 Node 进程适配、运行依赖与生命周期见 [维护指南](AGENTS.md#jvm-后台计算)。
