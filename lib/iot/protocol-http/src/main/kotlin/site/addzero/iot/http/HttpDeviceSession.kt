@@ -6,11 +6,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import site.addzero.iot.device.*
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.net.http.HttpTimeoutException
 import java.nio.ByteBuffer
 import java.time.Duration
 import java.util.concurrent.CompletionStage
@@ -23,7 +24,7 @@ internal class HttpDeviceSession(private val settings: HttpSettings) : DeviceSes
     @Volatile private var closed = false
     override val capabilities = setOf(DeviceOperation.READ, DeviceOperation.OBSERVE)
 
-    override suspend fun read(addresses: List<DeviceAddress>): List<DeviceReading> = withTimeout(settings.timeoutMillis) {
+    override suspend fun read(addresses: List<DeviceAddress>): List<DeviceReading> = withTimeoutOrNull(settings.timeoutMillis) {
         check(!closed) { "设备会话已关闭" }
         require(addresses.size <= 500 && addresses.map { it.key }.distinct().size == addresses.size) { "点位最多 500 个且属性标识不能重复" }
         val bindings = addresses.map { it to DocumentAddress.parse(it.address, settings) }
@@ -62,7 +63,7 @@ internal class HttpDeviceSession(private val settings: HttpSettings) : DeviceSes
             }
         }
         addresses.map { readings.getValue(it.key) }
-    }
+    } ?: throw HttpTimeoutException("HTTP 设备读取超时")
 
     override fun observe(addresses: List<DeviceAddress>, intervalMillis: Long): Flow<DeviceObservation> = flow {
         require(intervalMillis in 100..86_400_000) { "观察周期不合法" }

@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import site.addzero.iot.device.*
@@ -84,8 +85,9 @@ class HttpDeviceIntegrationTest {
                 server.delayMillis = 2000
                 var failure: Throwable? = null
                 val elapsed = measureTimeMillis { failure = runCatching { session.read(points) }.exceptionOrNull() }
-                assertTrue(failure is TimeoutCancellationException || failure is HttpTimeoutException, "$failure")
+                assertTrue(failure is HttpTimeoutException, "$failure")
                 assertTrue(elapsed < 1500, "超时未及时取消：$elapsed")
+                assertThrows(TimeoutCancellationException::class.java) { runBlocking { withTimeout(100) { session.read(points) } } }
                 server.delayMillis = 0
                 server.body = """{"value":2}"""
                 assertEquals(2, (session.read(points).single().value as Number).toInt())

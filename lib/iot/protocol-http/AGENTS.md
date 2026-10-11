@@ -18,6 +18,8 @@ try {
 
 ## 生命周期和质量
 
+读取的本地整体超时抛出 `HttpTimeoutException`，不会把协议超时作为采集任务取消；外层调用方取消仍保持协程取消语义。
+
 一次 read 有整体超时；取消会取消 HTTP 请求。每轮同一资源只请求一次，响应体最多 1 MiB。HTTP 错误为 HTTP_ERROR，缺字段、非法 JSON/XML、非法数值为 INVALID_DATA，MTConnect UNAVAILABLE 为 NO_DATA，坏质量的 value 为 null。网络断开或超时抛出异常，由宿主记为连接异常并恢复。HTTP JSON 时间是响应接收时间；MTConnect 使用数据项 timestamp，缺失时为空。条件与服务器事件不作为原生事件能力暴露。
 
 HTTPS 使用 JVM 信任库；不自动跟随重定向。点位只能引用同一设备的资源，连接地址不接受内嵌用户凭据。调用方必须 close 会话以释放 HttpClient；重复 close 安全。不得添加数据库、厂商规则或模拟器专用协议分支。
