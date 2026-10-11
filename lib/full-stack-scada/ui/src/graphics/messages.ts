@@ -21,7 +21,7 @@ const zh = {
   exportSvg: '导出 SVG',
   exportSymbol: '导出选中图元',
   save: '下载图纸',
-  saveProject: '保存到工程',
+  saveProject: '保存画面',
   livePoints: '实时点位',
   savingProject: '正在保存',
   runtimeHint: '运行模式读取绑定点位；灰色表示未绑定、无数据或采样异常。',
