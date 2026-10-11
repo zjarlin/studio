@@ -39,7 +39,8 @@ internal fun renderPage(
         .takeIf(String::isNotEmpty)
         ?.let { controls -> "\n$controls" }
         .orEmpty()
-    val visibleFields = fields.filter { it.listVisible && it.fieldCode != "id" }
+    val hiddenFields = model.routeConfig?.listHiddenFields.orEmpty()
+    val visibleFields = fields.filter { it.listVisible && it.fieldCode != "id" && it.fieldCode !in hiddenFields }
     val fieldColumns = visibleFields.map(LowcodeFieldMeta::renderColumn)
     val relationColumns = relations
         .filter { relation -> relation.relation.listVisible }

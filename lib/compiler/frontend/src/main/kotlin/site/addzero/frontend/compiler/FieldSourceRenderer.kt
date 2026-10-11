@@ -56,6 +56,7 @@ internal fun LowcodeFieldMeta.renderColumn(): String = when {
         |</el-table-column>
     """.trimMargin().prependIndent("      ")
     isTemporal() -> "<el-table-column align=\"center\" :formatter=\"dateFormatter\" label=\"${label.escapeHtml()}\" prop=\"$fieldCode\" width=\"180\" />".prependIndent("      ")
+    fieldCode == "name" -> "<el-table-column label=\"${label.escapeHtml()}\" prop=\"$fieldCode\" min-width=\"240\" show-overflow-tooltip />".prependIndent("      ")
     else -> "<el-table-column label=\"${label.escapeHtml()}\" prop=\"$fieldCode\" min-width=\"120\" show-overflow-tooltip />".prependIndent("      ")
 }
 

@@ -13,6 +13,19 @@ private val FRONTEND_PROPERTY_NAME = Regex("[A-Za-z_$][A-Za-z0-9_$]*")
 private val MODEL_TYPES = setOf("ENTITY", "MAPPED_SUPERCLASS", "EMBEDDABLE")
 private val FORM_STYLES = setOf("AUTO", "FORM", "WORKSPACE")
 
+private fun validateFrontendPropertyList(route: JsonNode, option: String, errors: MutableList<String>) {
+    val fields = route.get(option)?.takeUnless(JsonNode::isNull) ?: return
+    if (!fields.isArray) {
+        errors += "routeConfig.$option 必须是数组"
+        return
+    }
+    fields.forEachIndexed { index, field ->
+        if (!field.isString || !FRONTEND_PROPERTY_NAME.matches(field.asString())) {
+            errors += "routeConfig.$option[$index] 不是合法前端属性名"
+        }
+    }
+}
+
 internal fun MetadataSession.modelPage(request: JsonNode): ObjectNode {
     val pageNumber = request.intOrDefault("pageNumber", 1)
     val pageSize = request.intOrDefault("pageSize", 20)
@@ -151,16 +164,8 @@ internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidatio
                     }
                 }
             }
-            route.get("formRequiredFields")?.takeUnless(JsonNode::isNull)?.let { fields ->
-                if (!fields.isArray) {
-                    errors += "routeConfig.formRequiredFields 必须是数组"
-                } else {
-                    fields.forEachIndexed { index, field ->
-                        if (!field.isString || !FRONTEND_PROPERTY_NAME.matches(field.asString())) {
-                            errors += "routeConfig.formRequiredFields[$index] 不是合法前端属性名"
-                        }
-                    }
-                }
+            listOf("formRequiredFields", "listHiddenFields").forEach { option ->
+                validateFrontendPropertyList(route, option, errors)
             }
             route.get("treeTable")?.takeUnless(JsonNode::isNull)?.let { treeTable ->
                 if (treeTable.isObject) {

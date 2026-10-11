@@ -22,6 +22,9 @@ data class LsiLowcodeRoute(
     val formStyle: LsiLowcodeFormStyle = LsiLowcodeFormStyle.AUTO,
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val formRequiredFields: Set<String> = emptySet(),
+    /** 列表隐藏的标量字段，包括继承字段；表单与详情仍保留。 */
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val listHiddenFields: Set<String> = emptySet(),
     /** 新建表单默认将名称转为拼音业务标识，手动输入后停止联动。 */
     val autoIdentifier: Boolean = true,
     /** 目标字段到名称来源的映射；null 表示关闭该字段的自动生成。 */

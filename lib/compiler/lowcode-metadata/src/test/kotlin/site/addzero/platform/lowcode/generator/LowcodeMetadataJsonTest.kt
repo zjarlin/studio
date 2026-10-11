@@ -7,6 +7,15 @@ import site.addzero.dto.compiler.LsiDtoType
 
 class LowcodeMetadataJsonTest {
     @Test
+    fun `读取列表隐藏字段并保持默认空配置兼容`() {
+        val base = """{"packageName":"example","qualifiedName":"example.Record","className":"Record","path":"/records","enabledOperations":["PAGE"]"""
+        val route = requireNotNull(LowcodeMetadataJson.readRoute(base + ""","listHiddenFields":["description","remark"]}"""))
+        val default = requireNotNull(LowcodeMetadataJson.readRoute(base + "}"))
+        assertEquals(setOf("description", "remark"), route.listHiddenFields)
+        assertEquals(emptySet<String>(), default.listHiddenFields)
+    }
+
+    @Test
     fun `读取拼音标识默认值与字段覆盖配置`() {
         val route = requireNotNull(LowcodeMetadataJson.readRoute("""{"packageName":"example","qualifiedName":"example.Record","className":"Record","path":"/records","enabledOperations":["CREATE"],"autoIdentifier":false,"identifierSources":{"identifier":"title","code":null}}"""))
         assertEquals(false, route.autoIdentifier)

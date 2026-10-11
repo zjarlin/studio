@@ -14,6 +14,8 @@
 
 没有数据库或服务器运行依赖；元数据由调用方提供。从包含 Studio 模块的工作区根目录运行 `./kotlin test -m frontend`。修改契约时同步 `LsiLowcodeDetailTab`、JSON reader、共享传输模型及客户端契约生成。参考 `FrontendSourceCompilerTest` 的自定义详情面板和多来源工作台用例。
 
+`routeConfig.listHiddenFields` 可隐藏标量列表列及树节点附加字段，包含从父模型继承的字段；不改变查询、表单、详情或 API 写入字段。空集合沿用 `listVisible`，不存在的字段拒绝生成。名称列默认最小宽度 240，保留溢出提示。不要为隐藏继承字段去改变实体继承或删除业务字段；通过 PostgreSQL 元数据配置后重新物化。
+
 自定义面板可选暴露 `beforeLeave(): Promise<boolean>`。宿主 `DetailWorkspacePanel` 透传该生命周期钩子；生成工作台在切换页签和关闭对话框前等待它，返回 false 保留当前页面。面板注册可附带固定 props，使多个元数据子页复用同一业务上下文组件。历史列表等只读页面优先配置 `REST_PAGE`，接口遵循已有宿主 `pageNo/pageSize -> list/total` 契约。
 
 生成表单按创建／更新模式选择元数据中可写、持久化的字段及关联 `inputProperty`，提交时只投影这些字段和更新 ID。禁止把详情接口返回的关联对象图整体回传。隐藏或只读关联不得出现在写入白名单中；改变必填规则时同步 `formRequiredFields`，避免要求用户填写无法编辑的字段。

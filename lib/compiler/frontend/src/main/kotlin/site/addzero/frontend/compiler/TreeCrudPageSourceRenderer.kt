@@ -11,7 +11,8 @@ internal fun renderTreePage(
     hasForm: Boolean,
     tree: LsiLowcodeTree,
 ): String {
-    val nodeFields = fields.filter { field -> field.listVisible && field.fieldCode !in setOf("id", tree.keywordProperty) }
+    val hiddenFields = model.routeConfig?.listHiddenFields.orEmpty() + setOf("id", tree.keywordProperty)
+    val nodeFields = fields.filter { field -> field.listVisible && field.fieldCode !in hiddenFields }
     val nodeDetails = nodeFields.joinToString("\n") { field -> field.renderTreeNodeDetail() }
     val formImport = if (hasForm) "import ${model.className}Form from './${model.className}Form.vue'\n" else ""
     val createButton = if ("CREATE" in operations) {

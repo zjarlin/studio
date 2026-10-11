@@ -66,6 +66,10 @@ object FrontendSourceCompiler {
         val fields = model.frontendFields().map { field ->
             field.copy(required = field.required || field.fieldCode in formRequiredFields)
         }
+        val unknownHiddenFields = route.listHiddenFields - fields.mapTo(hashSetOf(), LowcodeFieldMeta::fieldCode)
+        require(unknownHiddenFields.isEmpty()) {
+            "列表隐藏字段不存在：${unknownHiddenFields.sorted().joinToString()}"
+        }
         val relations = resolveFrontendRelations(model, modelsByCode).map { relation ->
             relation.copy(formRequired = relation.formRequired || relation.inputProperty in formRequiredFields)
         }

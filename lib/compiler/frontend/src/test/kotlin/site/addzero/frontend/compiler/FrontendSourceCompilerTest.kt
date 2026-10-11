@@ -40,6 +40,33 @@ class FrontendSourceCompilerTest {
     lateinit var temporaryDirectory: Path
 
     @Test
+    fun `列表可隐藏继承说明和时间但表单详情仍保留`() {
+        val original = model()
+        val inherited = site.addzero.platform.lowcode.generator.LsiLowcodeInheritedProperty(
+            name = "description", kotlinType = "String?", dbColumn = "description", required = false,
+            description = "说明",
+        )
+        val metadata = original.copy(
+            entityConfig = original.entityConfig.copy(inheritedProperties = listOf(inherited)),
+            fields = original.fields.map { it.copy(formVisible = true) } + field(9, "name", "名称", "String"),
+            routeConfig = original.routeConfig!!.copy(listHiddenFields = setOf("description", "createdAt")),
+        )
+        val result = FrontendSourceCompiler.compile(metadata)
+        val page = result.files.single { it.fileName == "index.vue" }.content
+        val form = result.files.single { it.fileName == "CatalogForm.vue" }.content
+        val detail = result.files.single { it.fileName == "CatalogDetail.vue" }.content
+        assertFalse(page.contains("prop=\"description\""))
+        assertFalse(page.contains("dateFormatter"))
+        assertTrue(page.contains("prop=\"name\" min-width=\"240\""))
+        assertTrue(form.contains("formData.description"))
+        assertTrue(form.contains("formData.createdAt"))
+        assertTrue(detail.contains("detail?.description"))
+        assertEquals(result, FrontendSourceCompiler.compile(metadata))
+        val invalid = metadata.copy(routeConfig = metadata.routeConfig!!.copy(listHiddenFields = setOf("missing")))
+        assertThrows(IllegalArgumentException::class.java) { FrontendSourceCompiler.compile(invalid) }
+    }
+
+    @Test
     fun `隐藏时间列后列表不再导入日期格式化函数`() {
         val original = model()
         val hidden = original.copy(fields = original.fields.map { field ->

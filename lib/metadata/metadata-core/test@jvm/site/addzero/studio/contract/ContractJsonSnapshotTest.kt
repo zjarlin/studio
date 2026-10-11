@@ -16,6 +16,14 @@ class ContractJsonSnapshotTest {
     }
 
     @Test
+    fun `列表隐藏字段在模型编辑契约往返中保留且兼容旧配置`() {
+        val route = json.decodeFromString<RouteCommand>("""{"path":"/example","listHiddenFields":["description","remark"]}""")
+        assertEquals(listOf("description", "remark"), route.listHiddenFields)
+        assertEquals(route, json.decodeFromString<RouteCommand>(json.encodeToString(route)))
+        assertEquals(emptyList(), json.decodeFromString<RouteCommand>("""{"path":"/example"}""").listHiddenFields)
+    }
+
+    @Test
     fun `旧模型响应缺省 API body 字段时保持兼容`() {
         val body = json.decodeFromString<ApiBodyCommand>("""{"schema":{}}""")
 

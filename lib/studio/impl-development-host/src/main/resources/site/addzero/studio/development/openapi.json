@@ -8520,6 +8520,24 @@
               "type": "string"
             }
           },
+          "listHiddenFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "autoIdentifier": {
+            "type": "boolean"
+          },
+          "identifierSources": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
           "menu": {
             "$ref": "#/components/schemas/RouteMenuCommand"
           },
