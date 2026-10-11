@@ -25,3 +25,18 @@ export async function saveGenerationModel(settings: GenerationSettings, modelCod
   const { instructions, structuredOutput } = settings
   await service({ method: 'PUT', url: '/agent/definitions/scadaText3d', data: { instructions, structuredOutput, modelCode } })
 }
+
+export interface ProviderSettings { baseUrl: string; apiKeyConfigured: boolean; apiKeyMasked: string | null }
+export interface ProviderModel { id: string }
+
+export async function getProviderSettings(): Promise<ProviderSettings> {
+  return body(await service({ method: 'GET', url: '/agent/settings' }))
+}
+
+export async function saveProviderSettings(baseUrl: string, apiKey: string): Promise<ProviderSettings> {
+  return body(await service({ method: 'PUT', url: '/agent/settings', data: { baseUrl, ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) } }))
+}
+
+export async function getProviderModels(): Promise<ProviderModel[]> {
+  return body(await service({ method: 'GET', url: '/agent/models' }))
+}

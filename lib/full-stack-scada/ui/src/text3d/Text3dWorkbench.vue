@@ -6,7 +6,7 @@ import { useUserStore } from '@/store/modules/user'
 import SceneViewport from './SceneViewport.vue'
 import { text3dMessages } from './messages'
 import { emptyScene, exampleScene, parseScene, validateScene, SceneError, MAX_DOCUMENT_BYTES, type SceneDocument, type SceneObject } from './protocol.mjs'
-import { generateScene, getGenerationSettings, saveGenerationModel, type GenerationSettings } from './generation'
+import { generateScene, getGenerationSettings, saveGenerationModel, type GenerationSettings, getProviderSettings, saveProviderSettings, getProviderModels, type ProviderSettings, type ProviderModel } from './generation'
 
 const { t } = useI18n({ useScope: 'local', messages: text3dMessages })
 const user = useUserStore()
@@ -21,6 +21,35 @@ watch(selected, (node) => {
 }, { immediate: true })
 const prompt = ref('')
 const model = ref('')
+const provider = ref<ProviderSettings>()
+const baseUrl = ref('')
+const apiKey = ref('')
+const providerBusy = ref(false)
+const providerOpen = ref(false)
+const models = ref<ProviderModel[]>([])
+const providerSaved = ref(false)
+
+async function refreshModels() {
+  providerBusy.value = true
+  try { models.value = await getProviderModels() }
+  catch (cause) { models.value = []; showError(cause) }
+  finally { providerBusy.value = false }
+}
+
+async function saveProvider() {
+  providerBusy.value = true
+  providerSaved.value = false
+  try {
+    provider.value = await saveProviderSettings(baseUrl.value.trim(), apiKey.value)
+    baseUrl.value = provider.value.baseUrl
+    apiKey.value = ''
+    providerSaved.value = true
+    error.value = ''
+    models.value = await getProviderModels()
+  } catch (cause) { models.value = []; showError(cause) }
+  finally { providerBusy.value = false }
+}
+
 const settings = ref<GenerationSettings>()
 const viewport = ref<InstanceType<typeof SceneViewport>>()
 const fileInput = ref<HTMLInputElement>()
@@ -149,11 +178,17 @@ onMounted(async () => {
     commands.value = JSON.stringify(scene.value, null, 2)
   } catch (cause) { showError(cause) }
   try {
+    provider.value = await getProviderSettings()
+    baseUrl.value = provider.value.baseUrl
+    if (provider.value.apiKeyConfigured) { await refreshModels() }
+    else { providerOpen.value = true }
+  } catch (cause) { providerOpen.value = true; showError(cause) }
+  try {
     settings.value = await getGenerationSettings()
     model.value = settings.value.modelCode
   } catch (cause) { showError(cause) }
 })
-onBeforeUnmount(cancel)
+onBeforeUnmount(() => { cancel(); apiKey.value = '' })
 </script>
 
 <template>
@@ -174,8 +209,22 @@ onBeforeUnmount(cancel)
         <label for="text3d-prompt">{{ t('prompt') }}</label>
         <el-input id="text3d-prompt" v-model="prompt" type="textarea" :rows="5" :maxlength="4000" :placeholder="t('placeholder')" :disabled="generating" />
         <label for="text3d-model">{{ t('model') }}</label>
-        <el-input id="text3d-model" v-model="model" :disabled="generating" />
+        <el-select id="text3d-model" v-model="model" filterable allow-create default-first-option :disabled="generating || providerBusy" :aria-label="t('model')">
+          <el-option v-for="item in models" :key="item.id" :label="item.id" :value="item.id" />
+        </el-select>
+        <el-button size="small" :loading="providerBusy" :disabled="generating || providerBusy" @click="refreshModels">{{ t('refreshModels') }}</el-button>
         <small>{{ t('modelHint') }}</small>
+        <el-button size="small" :disabled="generating || providerBusy" @click="providerOpen = !providerOpen">{{ t('providerSettings') }}</el-button>
+        <div v-if="providerOpen" class="provider-settings">
+          <small>{{ t('sharedProvider') }}</small>
+          <label for="text3d-base-url">Base URL</label>
+          <el-input id="text3d-base-url" v-model="baseUrl" :disabled="generating || providerBusy" placeholder="https://api.openai.com/v1" />
+          <label for="text3d-api-key">API Key</label>
+          <el-input id="text3d-api-key" v-model="apiKey" type="password" show-password autocomplete="new-password" :disabled="generating || providerBusy" :placeholder="t(provider?.apiKeyConfigured ? 'keyKeep' : 'keyRequired')" />
+          <small v-if="provider?.apiKeyConfigured">{{ t('keyConfigured') }} {{ provider.apiKeyMasked }}</small>
+          <el-button :loading="providerBusy" :disabled="generating || providerBusy || !baseUrl.trim() || (!provider?.apiKeyConfigured && !apiKey.trim())" @click="saveProvider">{{ t('saveProvider') }}</el-button>
+          <small v-if="providerSaved" role="status">{{ t('providerSaved') }}</small>
+        </div>
         <el-button v-if="!generating" type="primary" :disabled="!prompt.trim()" @click="generate">{{ t('generate') }}</el-button>
         <el-button v-else @click="cancel">{{ t('cancel') }}</el-button>
         <p v-if="generating" role="status">{{ t('generating') }}</p>
@@ -232,6 +281,7 @@ onBeforeUnmount(cancel)
 .workspace { display: flex; border: 1px solid var(--el-border-color); border-radius: 8px; overflow: hidden; min-height: 620px; }
 .sidebar, .properties { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--el-bg-color); }
 .sidebar { width: 270px; flex-shrink: 0; border-right: 1px solid var(--el-border-color); }
+.provider-settings { display: flex; flex-direction: column; gap: 8px; }
 .object-heading { justify-content: space-between; margin-top: 10px; font-size: 12px; }
 .object-list { max-height: 230px; overflow: auto; }
 .object-list button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px; border: 1px solid transparent; border-radius: 4px; color: var(--el-text-color-primary); background: transparent; cursor: pointer; text-align: left; }

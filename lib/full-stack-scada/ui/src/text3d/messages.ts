@@ -1,4 +1,7 @@
 const zh = {
+  providerSettings: '供应商设置', sharedProvider: '此设置由系统智能体共用，修改会影响其他智能体。密钥由后端加密保存。',
+  refreshModels: '刷新模型列表', saveProvider: '保存供应商并读取模型', providerSaved: '供应商已保存',
+  keyKeep: '留空保留已有密钥', keyRequired: '请输入 API Key', keyConfigured: '已配置密钥：',
   title: '文字生成 3D', subtitle: '描述场景，生成可编辑的三维模型',
   prompt: '场景描述', placeholder: '例如：两个蓝色储罐，一台橙色离心泵，使用管道相连，放在灰色底座上。',
   generate: '生成 / 修改场景', generating: '正在生成绘图指令…', cancel: '取消',
@@ -21,6 +24,9 @@ const zh = {
   storage: '自动保存失败，请下载场景文件保留修改', invalidLabel: '名称或位号格式无效', invalidColor: '颜色格式无效'
 }
 const en: typeof zh = {
+  providerSettings: 'Provider settings', sharedProvider: 'Shared by system agents. Changes affect other agents. Keys are encrypted on the server.',
+  refreshModels: 'Refresh models', saveProvider: 'Save provider and load models', providerSaved: 'Provider saved',
+  keyKeep: 'Leave blank to keep the existing key', keyRequired: 'Enter an API Key', keyConfigured: 'Configured key:',
   title: 'Text to 3D', subtitle: 'Describe a scene and generate editable 3D geometry',
   prompt: 'Scene description', placeholder: 'Two blue tanks and an orange pump connected by pipes on a grey base.',
   generate: 'Generate / edit scene', generating: 'Generating drawing instructions…', cancel: 'Cancel',
