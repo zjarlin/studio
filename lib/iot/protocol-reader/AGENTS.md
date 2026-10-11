@@ -69,3 +69,5 @@ IEC 60870-5-104 使用已安装 PLC4X 驱动原生订阅，目录返回 `driverI
 `DeviceReaders.protocols()` 是旧单次读取接口的目录，不列出订阅型且没有 READ 能力的驱动。需要 IEC104 时使用统一 `DeviceClient` 和 `DeviceSession.observe`；MQTT 的已有单次读取兼容接口仍保留。
 
 串口总线由 SerialDeviceSession 按真实端口统一互斥；每次读取或写入独占 SDK 连接，完成即关闭，不让持续采集与控制重复占有串口。不同 DeviceClients 实例也共享进程级总线互斥，波特率等参数仍由 PLC4X 设置。串口 observe 为轮询，每轮释放端口；写入失败不自动重试。真实并发回归位于 device-simulator 的 SerialSimulatorTest。
+
+HTTP JSON 与 MTConnect current 文档采集由 `../protocol-http` 提供，统一装配返回 `driverId=http-json/mtconnect`，支持 READ/OBSERVE（真实 GET 轮询）。HTTP 例子 `http-json:http://127.0.0.1:8080`，点位 `/sensor#/temperature`；MTConnect 例子 `mtconnect:http://127.0.0.1:5000`，点位 `/current#demo-machine/position:DOUBLE`。文档、时间、类型、超时及坏质量边界见该模块 AGENTS.md；不使用 PLC4X 的不存在驱动，也不复用平台推送 API 冒充设备轮询。

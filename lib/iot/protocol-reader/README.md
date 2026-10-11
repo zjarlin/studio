@@ -9,3 +9,5 @@ Depend on this module in a JVM host and inject `DeviceReader` from `spi-iot-driv
 Driver discovery initializes encoding and byte-order services with this module's class loader before asynchronous reads. This keeps SDK service discovery working inside executable JARs, whose nested libraries are unavailable to the JVM common pool's system class loader.
 
 IEC104 通过 PLC4X 原生订阅接入统一 `DeviceSession.observe`，宿主按目录的 `subscriptionBased` 选择订阅采集。它只提供观察能力，不支持单次读取或写入；连接、地址、质量与释放语义见 [AGENTS.md](AGENTS.md)，真实报文验证见 `IndustrialSubscriptionTest`。
+
+HTTP JSON 与 MTConnect current 文档由 [protocol-http](../protocol-http/AGENTS.md) 接入统一客户端与单次读取目录，使用标准 HTTP GET、JSON Pointer 与按设备 UUID 区分的 XML 数据项。产品配置、采集调度和历史入库继续由宿主负责。

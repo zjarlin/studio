@@ -12,6 +12,7 @@ import site.addzero.iot.device.DeviceProtocol
 import site.addzero.iot.device.DeviceSession
 import site.addzero.iot.opcua.NodeDeviceClients
 import site.addzero.iot.mqtt.MessageDeviceClients
+import site.addzero.iot.http.HttpDeviceClients
 
 object DeviceClients {
     fun create(): DeviceClient = InstalledDeviceClient()
@@ -22,14 +23,18 @@ internal class InstalledDeviceClient : DeviceClient {
     private val industrial = IndustrialDeviceClient()
     private val nodes = NodeDeviceClients.create()
     private val messages = MessageDeviceClients.create()
-    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
+    private val documents = HttpDeviceClients.create()
+    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
     override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) = client(connection).validate(connection, addresses)
     override suspend fun connect(connection: DeviceConnection) = client(connection).connect(connection)
     private fun client(connection: DeviceConnection): DeviceClient = when {
+        connection.driverId in setOf("http-json", "mtconnect") -> documents
         connection.driverId == "mqtt" -> messages
         connection.driverId == "opcua" -> nodes
         connection.driverId?.startsWith("plc4x:") == true -> industrial
         connection.driverId != null -> throw IllegalArgumentException("设备驱动未安装")
+        connection.connectionString.startsWith("http-json:") || connection.connectionString.startsWith("mtconnect:") ||
+            connection.connectionString.startsWith("http://") || connection.connectionString.startsWith("https://") -> documents
         connection.connectionString.startsWith("mqtt:") -> messages
         connection.connectionString.startsWith("opcua:") || connection.connectionString.startsWith("opc.tcp:") -> nodes
         else -> industrial

@@ -7,6 +7,7 @@ dependencies:
   - ../device-api: exported
   - ../protocol-opcua
   - ../protocol-mqtt
+  - ../protocol-http
   - ../spi-iot-driver: exported
   - $libs.kotlinx.coroutines.core
   - org.apache.plc4x:plc4j-api:1.0.0
