@@ -209,3 +209,13 @@ code-studio init my-workspace --app demo --app-title "应用管理" \
 配置接口不可用时登录显示错误并允许重试。验证码凭证一次性使用，密码错误后必须重新验证。
 
 验证码图片中的水印由服务端绘制，默认使用 `--app-title`（未设置时使用应用 ID）。`init --app` 和 `add app` 可用 `--captcha-watermark "自定义文案"` 覆盖，`--captcha-watermark ""` 隐藏。生成位置是应用的 `src/main/resources/config/common.yaml` → `app.captcha.waterMark`；运行时 `CAPTCHA_WATERMARK` 环境变量优先，空值同样隐藏。更改后重启后端并刷新验证码生效，不依赖浏览器个性化设置。
+
+### 从数据库元数据补齐部署文件
+
+```sh
+code-studio generate pipeline example --studio-url http://127.0.0.1:48081
+```
+
+也可设置 `STUDIO_URL`；需要认证时通过 `STUDIO_TOKEN` 传入令牌。CLI 调用 Studio 的应用列表和预览 API，数据库中的应用代码必须与模块名一致。部署编译由服务端负责，CLI 仅写入 `.teamcity-<app>/` 下缺失的文件，保留已有的 Compose、Nginx、DSL 和人工文件；数据库读取或编译失败时直接报错，不回退到固定模板。未指定 Studio 地址时仍可使用离线初始化模板。
+
+应用元数据配置 `pipeline.frontend` 后，部署编译器同时生成 `nginx.conf` 和 Compose 的 `web` 服务。宿主提供 `APPLICATION_ARTIFACT`、`APPLICATION_FRONTEND_ARTIFACT`、`PORT` 与 `WEB_PORT`；服务默认只监听本机。API 使用元数据的路径前缀；根前缀应用默认通过 `/backend/` 代理，宿主可以首次生成后调整路径映射。生成后应提交文件；再次运行只补缺失项，更新现有部署配置由维护者明确编辑。

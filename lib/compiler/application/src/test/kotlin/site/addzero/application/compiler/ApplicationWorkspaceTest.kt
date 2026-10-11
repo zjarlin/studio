@@ -23,8 +23,32 @@ class ApplicationWorkspaceTest {
         val applicationDirectory = temporaryDirectory.resolve("apps/official")
         val teamcityDirectory = applicationDirectory.resolve(".teamcity-official")
         assertEquals("second", Files.readString(applicationDirectory.resolve("module.yaml")))
-        assertEquals("pipeline-second", Files.readString(teamcityDirectory.resolve("settings.kts")))
+        assertEquals("pipeline-first", Files.readString(teamcityDirectory.resolve("settings.kts")))
         assertTrue(Files.readString(applicationDirectory.resolve(".application-shell")).contains("application-id: official"))
+    }
+
+    @Test
+    fun `部署配置只补缺失文件并保留人工修改和新增文件`() {
+        val workspace = ApplicationWorkspace(temporaryDirectory.resolve("apps"))
+        workspace.publish(compilation("example", "first"))
+        val directory = temporaryDirectory.resolve("apps/example/.teamcity-example")
+        Files.writeString(directory.resolve("settings.kts"), "custom settings")
+        Files.writeString(directory.resolve("README.md"), "custom instructions")
+        val updated = compilation("example", "second").copy(
+            teamcityFiles = listOf(
+                GeneratedApplicationFile("settings.kts", "new settings"),
+                GeneratedApplicationFile("docker-compose.yml", "new compose"),
+            ),
+        )
+        workspace.publish(updated)
+        Files.writeString(directory.resolve("docker-compose.yml"), "custom compose")
+        workspace.publish(updated)
+        assertEquals("custom settings", Files.readString(directory.resolve("settings.kts")))
+        assertEquals("custom compose", Files.readString(directory.resolve("docker-compose.yml")))
+        assertEquals("custom instructions", Files.readString(directory.resolve("README.md")))
+        Files.delete(directory.resolve("docker-compose.yml"))
+        workspace.publish(updated)
+        assertEquals("new compose", Files.readString(directory.resolve("docker-compose.yml")))
     }
 
     @Test

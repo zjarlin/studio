@@ -91,13 +91,44 @@ class ApplicationWorkspace(
     private fun preparePublication(publication: DirectoryPublication) {
         Files.createDirectory(publication.stagingDirectory)
         publication.files.sortedBy(GeneratedApplicationFile::filePath).forEach { file ->
-            writeGeneratedFile(publication.stagingDirectory, file)
+            val relativePath = Path.of(file.filePath).normalize()
+            require(!relativePath.isAbsolute && !relativePath.startsWith("..")) {
+                "生成文件路径必须位于目标目录内: ${file.filePath}"
+            }
+            val existing = publication.targetDirectory.resolve(relativePath)
+            val isDeploymentFile = relativePath.startsWith("$TEAMCITY_DIRECTORY_PREFIX${publication.applicationId}")
+            if (isDeploymentFile && Files.isRegularFile(existing, LinkOption.NOFOLLOW_LINKS)) {
+                val output = publication.stagingDirectory.resolve(relativePath)
+                Files.createDirectories(output.parent)
+                Files.copy(existing, output, StandardCopyOption.COPY_ATTRIBUTES)
+            } else {
+                writeGeneratedFile(publication.stagingDirectory, file)
+            }
         }
+        preserveDeploymentFiles(publication)
         Files.writeString(
             publication.stagingDirectory.resolve(MARKER_FILE_NAME),
             markerContent(publication.applicationId),
             StandardCharsets.UTF_8,
         )
+    }
+
+    private fun preserveDeploymentFiles(publication: DirectoryPublication) {
+        val directory = publication.targetDirectory.resolve("$TEAMCITY_DIRECTORY_PREFIX${publication.applicationId}")
+        require(!Files.isSymbolicLink(directory)) { "部署配置目录不能是符号链接: $directory" }
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return
+        }
+        Files.walk(directory).use { paths ->
+            paths.forEach { existing ->
+                require(!Files.isSymbolicLink(existing)) { "部署配置不能是符号链接: $existing" }
+                val output = publication.stagingDirectory.resolve(publication.targetDirectory.relativize(existing))
+                if (Files.isRegularFile(existing, LinkOption.NOFOLLOW_LINKS) && !Files.exists(output, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.createDirectories(output.parent)
+                    Files.copy(existing, output, StandardCopyOption.COPY_ATTRIBUTES)
+                }
+            }
+        }
     }
 
     private fun writeGeneratedFile(

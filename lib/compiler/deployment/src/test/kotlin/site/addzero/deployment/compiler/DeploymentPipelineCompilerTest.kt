@@ -7,6 +7,25 @@ import org.junit.jupiter.api.Test
 
 class DeploymentPipelineCompilerTest {
     @Test
+    fun `前端流水线生成可配置的代理和静态服务`() {
+        val definition = deploymentDefinition().copy(
+            apiPrefix = "/api",
+            pipeline = LsiDeploymentPipeline(frontend = LsiFrontendPipeline()),
+        )
+        val files = DeploymentPipelineCompiler.compile(definition)
+        val compose = files.single { it.filePath == "docker-compose.yml" }.content
+        val nginx = files.single { it.filePath == "nginx.conf" }.content
+        assertTrue(compose.contains("  web:"))
+        assertTrue(compose.contains("APPLICATION_FRONTEND_ARTIFACT"))
+        assertTrue(compose.contains("NGINX_ENVSUBST_FILTER"))
+        assertTrue(nginx.contains("location /api/"))
+        assertTrue(nginx.contains("try_files ${'$'}uri ${'$'}uri/ /index.html;"))
+        assertTrue(nginx.contains("proxy_set_header Host ${'$'}host;"))
+        val rootFiles = DeploymentPipelineCompiler.compile(definition.copy(apiPrefix = "/"))
+        assertTrue(rootFiles.single { it.filePath == "nginx.conf" }.content.contains("location /backend/"))
+    }
+
+    @Test
     fun `每个环境生成一个完整部署任务`() {
         val definition = deploymentDefinition()
 
@@ -23,7 +42,7 @@ class DeploymentPipelineCompilerTest {
         assertTrue(compose.contains("- DB_JDBC_URL"))
         assertTrue(compose.contains("- JWT_SECRET"))
         assertTrue(compose.contains("- PORT"))
-        assertTrue(compose.contains("- \"${'$'}{PORT:-48080}:${'$'}{PORT:-48080}\""))
+        assertTrue(compose.contains("- \"${'$'}{APPLICATION_BIND_ADDRESS:-127.0.0.1}:${'$'}{PORT:-48080}:${'$'}{PORT:-48080}\""))
         assertFalse(compose.contains("COPY "))
         val settings = first.single { file -> file.filePath == "settings.kts" }.content
         val ktsDollar = "\${'$'}"

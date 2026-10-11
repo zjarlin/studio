@@ -20,13 +20,16 @@ internal fun LsiDeploymentDefinition.renderDockerCompose(): String {
         appendLine("    environment:")
         environmentVariables.distinct().forEach { variable -> appendLine("      - $variable") }
         appendLine("    ports:")
-        appendLine("      - \"${'$'}{PORT:-48080}:${'$'}{PORT:-48080}\"")
+        appendLine("      - \"${'$'}{APPLICATION_BIND_ADDRESS:-127.0.0.1}:${'$'}{PORT:-48080}:${'$'}{PORT:-48080}\"")
         appendLine("    volumes:")
         appendLine("      - type: bind")
         appendLine("        source: \"${'$'}{APPLICATION_ARTIFACT:?APPLICATION_ARTIFACT must be an absolute executable JAR path}\"")
         appendLine("        target: /app/application.jar")
         appendLine("        read_only: true")
         appendLine("    command: [\"java\", \"-jar\", \"/app/application.jar\"]")
+        if (pipeline.frontend != null) {
+            append(renderDeploymentWebCompose())
+        }
     }
 }
 

@@ -20,7 +20,7 @@
 流水线复用 Versioned Settings 的 VCS Root，并生成 `dev` 和 `prod` 两个环境子项目。每个环境只包含一个
 Deploy BuildType；`dev` 默认启用 VCS 自动触发，`prod` 默认暂停且不配置自动触发，只能人工启用和运行。
 环境参数根据 Studio 定义中的 `COMMON`、`DEVELOPMENT` 和 `PRODUCTION` 配置层确定性生成，因此生产配置
-变化会在下次发布应用定义时同步到 `prod` 流水线。单个 Deploy 在同一次源码检出中先构建应用完整依赖闭包，
+变化只影响新生成的部署配置；已有部署文件保留，由宿主维护者明确更新。单个 Deploy 在同一次源码检出中先构建应用完整依赖闭包，
 再完成应用及其所有直接依赖模块的测试、打包可执行 JAR，通过宿主注入的 `APPLICATION_CANDIDATE_CHECK_COMMAND` 在一次性空库和与正式部署
 一致的运行时中启动候选制品、验证 Flyway、最终 Schema 和健康状态，再通过 `APPLICATION_DEPLOY_COMMAND` 部署本次生成的制品。
 每个部署任务同时生成一个 `docker-compose.yml`，使用标准 `eclipse-temurin:21-jre` 运行时、只读挂载 `APPLICATION_ARTIFACT` 指向的 JAR，并透传应用运行环境变量；宿主可直接用该文件启动或更新服务，无需维护应用 Dockerfile。直连健康检查通过后向 Studio 注册上游并回归统一网关入口。
@@ -48,3 +48,5 @@ PostgreSQL provider 的本地 JDBC 默认值由应用标识推导为
 MinIO provider 的默认 bucket 同样由应用标识推导，下划线会转换为符合 bucket 命名习惯的连字符；
 生成应用默认在启动时创建不存在的 bucket。部署环境仍可通过 `MINIO_BUCKET` 和
 `MINIO_CREATE_BUCKET` 覆盖这两个约定。
+
+部署文件首次生成后归宿主维护。`ApplicationWorkspace.publish` 重新发布应用源码时保留现有部署文件，并补齐新增或删除后的缺失项。存在前端流水线元数据时也生成 Nginx 模板与静态服务；端口、制品目录和 API 前缀通过部署模型或运行环境注入。

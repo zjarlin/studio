@@ -55,11 +55,14 @@ object DeploymentPipelineCompiler {
         val errors = validate(definition)
         require(errors.isEmpty()) { errors.joinToString("；") }
 
-        return listOf(
-            GeneratedDeploymentFile("docker-compose.yml", definition.renderDockerCompose()),
-            GeneratedDeploymentFile("pom.xml", renderDslPom(definition.applicationId)),
-            GeneratedDeploymentFile("settings.kts", renderDslSettings(definition)),
-        )
+        return buildList {
+            add(GeneratedDeploymentFile("docker-compose.yml", definition.renderDockerCompose()))
+            add(GeneratedDeploymentFile("pom.xml", renderDslPom(definition.applicationId)))
+            add(GeneratedDeploymentFile("settings.kts", renderDslSettings(definition)))
+            if (definition.pipeline.frontend != null) {
+                add(GeneratedDeploymentFile("nginx.conf", renderDeploymentNginx(definition.apiPrefix)))
+            }
+        }
     }
 
     private fun renderDslSettings(definition: LsiDeploymentDefinition): String {

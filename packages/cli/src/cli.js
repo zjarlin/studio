@@ -52,6 +52,7 @@ import {
 } from "./frontend.js";
 import { resolveLoginAssets } from "./frontend-login.js";
 import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./frontend-generate.js";
+import { metadataPipelineFiles } from "./pipeline-metadata.js";
 import { resolvePipelineTargets, teamcityScaffoldFiles } from "./teamcity-scaffold.js";
 import { desktopModuleFile, validateDesktopInitialization } from "./desktop-scaffold.js";
 
@@ -122,7 +123,7 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app> [--target web|desktop]\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app> [--target web|desktop] [--studio-url <url>]\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
   --studio-url <url>
   --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>
   --target <web|desktop> (generate pipeline; repeatable, default web)\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
@@ -689,7 +690,16 @@ async function generatePipelineModule(positionals, values, context) {
     validateDesktopInitialization(root, relativeModule);
     desktopModule = desktopModuleFile(root, relativeModule);
   }
-  const files = teamcityScaffoldFiles(root, applicationId, { targets, relativeModule });
+  const studioUrl = values["studio-url"] ?? context.env.STUDIO_URL;
+  const files = studioUrl && targets.includes("web")
+    ? await metadataPipelineFiles({
+      root, relativeModule, applicationId, studioUrl,
+      token: context.env.STUDIO_TOKEN,
+    })
+    : teamcityScaffoldFiles(root, applicationId, { targets, relativeModule });
+  if (studioUrl && targets.includes("web") && targets.includes("desktop")) {
+    files.push(...teamcityScaffoldFiles(root, applicationId, { targets: ["desktop"], relativeModule }));
+  }
   if (desktopModule) {
     await writeIfChanged(desktopModule[0], desktopModule[1], values["dry-run"], context.output);
   }
@@ -701,7 +711,21 @@ async function generatePipelineModule(positionals, values, context) {
       kept += 1;
       continue;
     }
-    await writeIfChanged(file, content, values["dry-run"], context.output);
+    if (values["dry-run"]) {
+      context.output(`would write ${file}`);
+      written += 1;
+      continue;
+    }
+    await mkdir(path.dirname(file), { recursive: true });
+    try {
+      await writeFile(file, content, { flag: "wx" });
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      context.output(`kept ${file}`);
+      kept += 1;
+      continue;
+    }
+    context.output(`write ${file}`);
     written += 1;
   }
   context.output(written === 0

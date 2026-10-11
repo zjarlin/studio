@@ -26,3 +26,5 @@ Kotlin CLI 的运行时由仓库启动脚本按工具链版本选择，并缓存
 `vcs.backend.password`、`vcs.frontend.password` 密码参数。前后端参数互不复用；密码只保存在 TeamCity，
 不会写入应用元数据或生成的 Kotlin DSL。后端未显式配置 URL 时继续复用 Versioned Settings VCS Root，
 其认证信息直接在该 VCS Root 的编辑页面维护。
+
+应用配置 `pipeline.frontend` 时另产出 `nginx.conf`，Compose 增加 `web` 服务。静态目录通过 `APPLICATION_FRONTEND_ARTIFACT` 挂载；`WEB_PORT` 默认 8080，后端 `PORT` 默认 48080，监听地址默认 loopback。Nginx 仅替换端口变量，保留 `$uri`、`$host` 等运行变量。根 API 前缀使用 `/backend/` 并去掉该代理前缀，非根 API 前缀保持路径。此编译器只产出确定性文本，首次写入和已有文件保留由应用工作区或 CLI 负责。
