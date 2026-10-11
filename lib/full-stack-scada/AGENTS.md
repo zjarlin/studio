@@ -29,6 +29,7 @@ scada/runtime/index
 
 - `src/main/resources/scada-runtime/script.mjs` 是共享受限解释器，`ui/src/runtime/*` 只重导出该源码，`assets.mjs` 从宿主提供的变量/函数定义与设备采样计算结果。宿主负责项目授权、持久化与调用频率；本包不创建项目或读取设备协议。画面绑定可引用稳定 `variableId`，宿主将 `VariableReading[]` 作为 `drawingReadings` 第四参数传入。
 - 变量运行错误、坏质量与过期状态必须向依赖项传播，不能用零值填充。解释器禁止访问原型成员，限制递归、循环与字符串长度；服务端调用必须保留执行时间和内存限制。共享源码由宿主构建复制到离线资源，禁止另写一份解释器。
+- `analyzeAssetReferences(assets)` 从同一语法树和画面的稳定 `variableId` 推导引用及缺失/语法错误，`traceAssetReferences(analysis, assetId)` 返回直接依赖、直接使用方和间接受影响资产 ID。分析不执行脚本，不持久化关系；传入范围必须已由宿主按项目授权。宿主负责链接、未保存修改保护和重新加载，不能把不完整的静态分析当成服务端删除授权或运行成功证明。
 
 - SVG 元素身份只认 `data-scada-id`，不得改成 CSS 选择器、元素下标或 DOM 路径。
 - 流程 JSON 不允许执行任意脚本；表达式解析必须留在白名单边界内。

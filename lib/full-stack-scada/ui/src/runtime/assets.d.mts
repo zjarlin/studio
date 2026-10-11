@@ -17,3 +17,14 @@ export interface VariableReading {
 }
 export function validateResource(resource: ScadaResource, assets?: ScadaResource[]): boolean
 export function evaluateAssets(assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number): VariableReading[]
+
+export interface AssetReferenceAnalysis {
+  references: { sourceId: string; targetId: string }[]
+  issues: { assetId: string; message: string }[]
+}
+export function analyzeAssetReferences(assets: ScadaResource[]): AssetReferenceAnalysis
+export function traceAssetReferences(analysis: AssetReferenceAnalysis, assetId: string): {
+  dependencies: string[]
+  dependents: string[]
+  indirectDependents: string[]
+}
