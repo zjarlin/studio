@@ -14,6 +14,10 @@ dependencies:
   - org.apache.plc4x:plc4j-driver-modbus:1.0.0: runtime-only
   - org.apache.plc4x:plc4j-driver-s7:1.0.0: runtime-only
   - org.apache.plc4x:plc4j-driver-opcua:1.0.0: runtime-only
+  - org.apache.plc4x:plc4j-driver-slmp:1.0.0: runtime-only
+  - org.apache.plc4x:plc4j-driver-ab-eth:1.0.0: runtime-only
+  - org.apache.plc4x:plc4j-driver-eip:1.0.0: runtime-only
+  - org.apache.plc4x:plc4j-driver-iec-60870:1.0.0: runtime-only
 
 settings:
   kotlin:
