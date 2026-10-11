@@ -55,3 +55,10 @@ node --test lib/full-stack-scada/ui/src/runtime/assets.test.mjs
 ## 草稿试算
 
 `previewResource(resource, arguments, assets, observations, now)` 临时替换目标定义，只计算它及依赖变量，返回 value/quality/sampledAt/message/inputs。参数仅接受有限数值、布尔或最多 16384 字符的文本，按值传递而非拼入脚本；变量不接受参数。`evaluateAssets` 可选第四参数为目标变量代码数组，省略时仍计算所有变量。JVM `ScadaEvaluator` 输入设置 `action="preview"`、`resource`、`arguments`，其余字段不变，返回试算对象。宿主负责草稿身份和修订、项目授权、设备采样与并发限制；试算不得保存资产、运行状态、最新值或历史。
+
+
+## 项目资产复用计划
+
+`scada-runtime/imports.mjs` 的 `planAssetImport(sourceState, targetState, input, targetDeviceIds)` 为宿主已授权的两份资产状态计算只读计划；JVM `ScadaEvaluator` 输入 action="plan-import"，字段为 source/target/request/targetDevices。模块选择 views/variables/functions 自动带入传递依赖，复用同标识兼容资源需明确传入 reuseIds；设备采样和直接画面绑定使用 bindings 显式映射。
+
+返回 assets/items/conflicts/bindings/accepted/layout。assets 暂保留来源身份，宿主必须在原子提交时重新分配身份并映射画面 variableId；本包不创建数据库记录或执行用户函数。宿主必须校验双方权限、映射设备归属、预览及提交修订、容量和请求大小，并且不复制运行配置与历史。存在冲突时不得部分导入。测试从父仓运行 `node --test studio/lib/full-stack-scada/ui/src/runtime/imports.test.mjs`。
