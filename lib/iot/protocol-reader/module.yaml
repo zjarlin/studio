@@ -9,6 +9,7 @@ dependencies:
   - ../protocol-mqtt
   - ../protocol-http
   - ../protocol-coap
+  - ../protocol-bacnet
   - ../spi-iot-driver: exported
   - $libs.kotlinx.coroutines.core
   - org.apache.plc4x:plc4j-api:1.0.0

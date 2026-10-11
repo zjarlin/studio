@@ -73,3 +73,5 @@ IEC 60870-5-104 使用已安装 PLC4X 驱动原生订阅，目录返回 `driverI
 HTTP JSON 与 MTConnect current 文档采集由 `../protocol-http` 提供，统一装配返回 `driverId=http-json/mtconnect`，支持 READ/OBSERVE（真实 GET 轮询）。HTTP 例子 `http-json:http://127.0.0.1:8080`，点位 `/sensor#/temperature`；MTConnect 例子 `mtconnect:http://127.0.0.1:5000`，点位 `/current#demo-machine/position:DOUBLE`。文档、时间、类型、超时及坏质量边界见该模块 AGENTS.md；不使用 PLC4X 的不存在驱动，也不复用平台推送 API 冒充设备轮询。
 
 CoAP JSON 由 `../protocol-coap` 的 Eclipse Californium 适配提供，driverId=coap；`coap://127.0.0.1:5683` 配 `/sensor/temperature#/value`，支持 UDP READ 与真实 GET 轮询观察。超时取消、质量和许可边界见该模块 AGENTS.md；当前不提供 DTLS、原生 Observe 或写入。
+
+BACnet/IP 由 `../protocol-bacnet` 的 BACnet4J 适配提供，driverId=bacnet；`bacnet:udp://127.0.0.1:47808` 配 `analog-input:1/present-value`，支持 IPv4 UDP 单播 READ 与真实轮询 OBSERVE。点位错误返回坏质量空值，通信超时抛出异常；配置、生命周期和 GPL 许可边界见该模块 AGENTS.md。当前不提供 COV、发现、写入、BBMD 或跨网络路由。

@@ -14,6 +14,7 @@ import site.addzero.iot.opcua.NodeDeviceClients
 import site.addzero.iot.mqtt.MessageDeviceClients
 import site.addzero.iot.http.HttpDeviceClients
 import site.addzero.iot.coap.CoapDeviceClients
+import site.addzero.iot.bacnet.BacnetDeviceClients
 
 object DeviceClients {
     fun create(): DeviceClient = InstalledDeviceClient()
@@ -26,16 +27,19 @@ internal class InstalledDeviceClient : DeviceClient {
     private val messages = MessageDeviceClients.create()
     private val documents = HttpDeviceClients.create()
     private val resources = CoapDeviceClients.create()
-    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols() + resources.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
+    private val buildings = BacnetDeviceClients.create()
+    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols() + resources.protocols() + buildings.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
     override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) = client(connection).validate(connection, addresses)
     override suspend fun connect(connection: DeviceConnection) = client(connection).connect(connection)
     private fun client(connection: DeviceConnection): DeviceClient = when {
+        connection.driverId == "bacnet" -> buildings
         connection.driverId == "coap" -> resources
         connection.driverId in setOf("http-json", "mtconnect") -> documents
         connection.driverId == "mqtt" -> messages
         connection.driverId == "opcua" -> nodes
         connection.driverId?.startsWith("plc4x:") == true -> industrial
         connection.driverId != null -> throw IllegalArgumentException("设备驱动未安装")
+        connection.connectionString.startsWith("bacnet:") -> buildings
         connection.connectionString.startsWith("coap://") -> resources
         connection.connectionString.startsWith("http-json:") || connection.connectionString.startsWith("mtconnect:") ||
             connection.connectionString.startsWith("http://") || connection.connectionString.startsWith("https://") -> documents

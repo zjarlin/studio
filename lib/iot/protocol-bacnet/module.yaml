@@ -1,0 +1,13 @@
+product: jvm/lib
+
+apply:
+  - ../../../build-config/common-jvm.module-template.yaml
+
+repositories:
+  - id: bacnet4j-releases
+    url: https://maven.mangoautomation.net/repository/ias-release/
+
+dependencies:
+  - ../device-api: exported
+  - $libs.kotlinx.coroutines.core
+  - com.infiniteautomation:bacnet4j:6.1.1

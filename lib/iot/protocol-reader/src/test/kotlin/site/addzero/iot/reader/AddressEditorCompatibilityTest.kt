@@ -8,6 +8,16 @@ import site.addzero.iot.device.DeviceConnection
 
 class AddressEditorCompatibilityTest {
     @Test
+    fun `BACnet 目录由已安装适配器提供且示例可离线校验`() {
+        val client = DeviceClients.create()
+        val protocol = client.protocols().single { it.driverId == "bacnet" }
+        val address = DeviceAddress("temperature", requireNotNull(protocol.addressExample))
+        client.validate(DeviceConnection(requireNotNull(protocol.connectionExample), protocol.driverId), listOf(address))
+        assertEquals("bacnet", protocol.code)
+        assertEquals(listOf("udp"), protocol.transports)
+    }
+
+    @Test
     fun `界面地址样本由实际安装的驱动离线校验`() {
         val client = DeviceClients.create()
         val resource = requireNotNull(javaClass.getResourceAsStream("/address-editor-cases.tsv"))
