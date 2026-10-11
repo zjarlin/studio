@@ -1,5 +1,6 @@
 import type { DrawingScene } from './scene.mjs'
 import type { SymbolState } from './catalog.mjs'
+import type { VariableReading } from '../runtime/assets.mjs'
 export interface DrawingObservation {
   sampledAt: string
   sample: {
@@ -19,5 +20,6 @@ export interface DrawingReading {
 export function drawingReadings(
   scene: DrawingScene,
   observations: Record<string, DrawingObservation[]>,
-  now?: number
+  now?: number,
+  variables?: VariableReading[]
 ): Record<string, DrawingReading>

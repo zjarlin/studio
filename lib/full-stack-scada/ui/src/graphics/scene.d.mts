@@ -1,7 +1,8 @@
 import type { SymbolDefinition, SymbolState } from './catalog.mjs'
 export interface DrawingBinding {
-  deviceId: string
-  key: string
+  variableId?: string
+  deviceId?: string
+  key?: string
   unit: string
   decimals: number
   maxAgeMillis: number

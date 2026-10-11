@@ -38,3 +38,16 @@ loopback origin，以便 Node-RED 的 `/comms` WebSocket 直连。浏览器或�
 cd apps/iot-app/ui
 corepack pnpm typecheck
 ```
+
+## 项目变量与函数运行
+
+使用边界与验证命令见 [维护指南](AGENTS.md)。宿主传入持久化资产和真实设备采样：
+
+```js
+import { evaluateAssets } from './ui/src/runtime/assets.mjs'
+const values = evaluateAssets([
+  { id: '1', code: 'temperature', name: '温度', kind: 'VARIABLE', content: { type: 'number', source: 'INTERNAL', value: 20 } },
+  { id: '2', code: 'Scale', name: '标定', kind: 'FUNCTION', content: { params: ['x'], body: 'Scale = x * 2', returns: 'number' } },
+  { id: '3', code: 'scaled', name: '标定值', kind: 'VARIABLE', content: { type: 'number', source: 'EXPRESSION', expression: 'Scale(temperature)' } }
+], {}, Date.now())
+```

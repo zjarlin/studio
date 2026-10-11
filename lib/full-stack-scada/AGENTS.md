@@ -27,6 +27,9 @@ scada/runtime/index
 
 ## 不可破坏的约束
 
+- `ui/src/runtime/script.mjs` 是共享受限解释器，`assets.mjs` 从宿主提供的变量/函数定义与设备采样计算结果。宿主负责项目授权、持久化与调用频率；本包不创建项目或读取设备协议。画面绑定可引用稳定 `variableId`，宿主将 `VariableReading[]` 作为 `drawingReadings` 第四参数传入。
+- 变量运行错误、坏质量与过期状态必须向依赖项传播，不能用零值填充。解释器禁止访问原型成员，限制递归、循环与字符串长度；服务端调用必须保留工作线程的时间和内存限制。共享源码由宿主构建复制到离线资源，禁止另写一份解释器。
+
 - SVG 元素身份只认 `data-scada-id`，不得改成 CSS 选择器、元素下标或 DOM 路径。
 - 流程 JSON 不允许执行任意脚本；表达式解析必须留在白名单边界内。
 - 设备不可读、不可写或未配置时不能返回零值或静默成功。
@@ -37,6 +40,7 @@ scada/runtime/index
 ```bash
 ./kotlin build -m full-stack-scada
 node --test lib/full-stack-scada/ui/src/graphics/scene.test.mjs
+node --test lib/full-stack-scada/ui/src/runtime/assets.test.mjs
 ```
 
 以上从 Studio 根执行。前端验证在消费方现有 Vue 宿主运行，当前父仓库的入口为 `apps/iot-platform/ui`；不得为验证在本包新增应用壳。
