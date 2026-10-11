@@ -16,7 +16,16 @@ export interface VariableReading {
   message?: string
 }
 export function validateResource(resource: ScadaResource, assets?: ScadaResource[]): boolean
-export function evaluateAssets(assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number): VariableReading[]
+export function evaluateAssets(assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number, targets?: string[]): VariableReading[]
+
+export interface ResourcePreview {
+  value: number | string | boolean | null
+  quality: string
+  sampledAt: number
+  message?: string
+  inputs: VariableReading[]
+}
+export function previewResource(resource: ScadaResource, args: (number | string | boolean)[], assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number): ResourcePreview
 
 export interface AssetReferenceAnalysis {
   references: { sourceId: string; targetId: string }[]

@@ -55,3 +55,5 @@ const values = evaluateAssets([
 JVM 后台复用同一解释器的 Node 进程适配、运行依赖与生命周期见 [维护指南](AGENTS.md#jvm-后台计算)。
 
 `analyzeAssetReferences(assets)` 与 `traceAssetReferences(analysis, assetId)` 提供同一批项目资产的只读引用分析：画面按变量 ID，表达式与函数按运行时语法解析。返回直接依赖、直接使用方、间接受影响资产及无法解析的项目资产；局部变量、注释、字符串与内置函数不误算为项目引用。它们不执行脚本、不写关系表、不替代服务端的并发和删除校验。宿主按返回 ID 装配自己的路由。
+
+`previewResource(draft, [4], assets, observations, Date.now())` 试算未保存变量或函数，复用同一受限解释器。函数参数以原始基本类型传入，返回值附带质量、时间和依赖变量读数；不执行无关计算变量。JVM 协议及授权边界见 [草稿试算](AGENTS.md#草稿试算)。

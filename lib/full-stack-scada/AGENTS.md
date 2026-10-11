@@ -51,3 +51,7 @@ node --test lib/full-stack-scada/ui/src/runtime/assets.test.mjs
 `site.addzero.studio.scada.runtime.ScadaEvaluator.evaluate(inputJson)` 消费包含 `assets`、`observations`、`now` 的 JSON，返回变量读数数组。`NodeScadaEvaluator` 使用同一份脚本资源，不执行用户输入为 JavaScript，不持有项目身份、会话或数据库。依赖 Node 22+；宿主以 `SCADA_NODE_EXECUTABLE` 指定可执行文件，默认从 PATH 找 `node`。桌面必须传入打包的原生 Node。
 
 解释器随 JAR 的 `scada-runtime/` 资源发布，每次计算使用独立 Node 进程、64 MiB 堆、3 秒超时，取消后回收进程和临时目录。输入/输出均限制 32 MiB，不继承数据库凭据和 NODE_OPTIONS。宿主负责周期、租约、修订校验、坏质量处理及最新值/历史持久化。验证入口是父仓 `ScadaVariableRuntimeTest` 的真实 SQLite 与 Node 测试；共享定义测试仍通过 `ui/src/runtime/assets.test.mjs` 入口运行。
+
+## 草稿试算
+
+`previewResource(resource, arguments, assets, observations, now)` 临时替换目标定义，只计算它及依赖变量，返回 value/quality/sampledAt/message/inputs。参数仅接受有限数值、布尔或最多 16384 字符的文本，按值传递而非拼入脚本；变量不接受参数。`evaluateAssets` 可选第四参数为目标变量代码数组，省略时仍计算所有变量。JVM `ScadaEvaluator` 输入设置 `action="preview"`、`resource`、`arguments`，其余字段不变，返回试算对象。宿主负责草稿身份和修订、项目授权、设备采样与并发限制；试算不得保存资产、运行状态、最新值或历史。
