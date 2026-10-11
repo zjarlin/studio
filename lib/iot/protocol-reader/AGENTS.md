@@ -77,3 +77,5 @@ CoAP JSON 由 `../protocol-coap` 的 Eclipse Californium 适配提供，driverId
 BACnet/IP 由 `../protocol-bacnet` 的 BACnet4J 适配提供，driverId=bacnet；`bacnet:udp://127.0.0.1:47808` 配 `analog-input:1/present-value`，支持 IPv4 UDP 单播 READ 与真实轮询 OBSERVE。点位错误返回坏质量空值，通信超时抛出异常；配置、生命周期和 GPL 许可边界见该模块 AGENTS.md。当前不提供 COV、发现、写入、BBMD 或跨网络路由。
 
 FINS 由 `../protocol-fins` 提供有限原生读取，driverId=fins；`fins:tcp://127.0.0.1:9600` 配 `DM100:FLOAT32`，同时支持单网络 UDP 和位点。READ/轮询 OBSERVE、节点协商、字序和失联关闭语义见该模块 AGENTS.md；这是 Kotlin/JDK 实现，不得声称为第三方完整 SDK，也不声明写入、跨网络路由或硬件合规。
+
+DL/T 645-2007 由 `../protocol-dlt645` 提供有限原生透明 TCP 读取，driverId=dlt645；`dlt645:tcp://127.0.0.1:37120?meter-address=000000000001` 配 `02010100`。READ/真实轮询 OBSERVE，固定 DI 对应标准单位。配置、坏质量空值、取消和失联关闭语义见该模块 AGENTS.md；不支持串口、1997、写入、后续帧或广播发现。
