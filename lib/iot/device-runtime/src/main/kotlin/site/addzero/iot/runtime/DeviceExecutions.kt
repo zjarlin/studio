@@ -16,8 +16,11 @@ class DeviceExecutions(val plan: DevicePlan, private val connections: DeviceConn
         return bindings.groupBy { it.connectionId }.flatMap { (connectionId, points) ->
             val connection = connection(connectionId)
             if (!connection.enabled) return@flatMap points.map { PropertySample(it.id, it.key, null, null, "DISABLED") }
+            // 记录本次用到的会话，失败时据此判断能否安全丢弃。
+            var usedSession: DeviceSession? = null
             try {
                 val session = connections.session(connection.connection)
+                usedSession = session
                 val values = session.read(points.map { DeviceAddress(it.key, requireNotNull(it.readAddress)) }).associateBy { it.key }
                 points.map { point ->
                     val result = values[point.key] ?: DeviceReading(point.key, null, "MISSING_RESULT")
@@ -26,7 +29,10 @@ class DeviceExecutions(val plan: DevicePlan, private val connections: DeviceConn
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                connections.invalidate(connection.connection)
+                // 监听型会话持有设备注册态，丢掉就再也收不到设备的重注册；只让本次读失败。
+                if (usedSession?.reconnectable != false) {
+                    connections.invalidate(connection.connection)
+                }
                 points.map { PropertySample(it.id, it.key, null, null, "CONNECTION_ERROR", error = "设备读取失败（${error.javaClass.simpleName}）") }
             }
         }

@@ -40,6 +40,12 @@ internal class Gb28181DeviceSession(private val settings: Gb28181Settings) : Dev
 
     override val capabilities = setOf(DeviceOperation.READ, DeviceOperation.OBSERVE)
 
+    /**
+     * 监听型会话：平台持有监听套接字与设备注册态，不能像客户端驱动那样在读失败后丢弃重建。
+     * 设备只在注册过期前重发 REGISTER，丢掉会话就会长期读不到值。
+     */
+    override val reconnectable = false
+
     suspend fun initialize() = withContext(Dispatchers.IO) {
         socket.reuseAddress = true
         socket.bind(InetSocketAddress(InetAddress.getByName(settings.bindAddress), settings.port))
