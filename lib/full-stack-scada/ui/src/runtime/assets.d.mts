@@ -14,6 +14,10 @@ export interface VariableReading {
   quality: string
   sampledAt: number
   message?: string
+  // 报警状态由宿主按位号报警限判定：NORMAL 或 HI/HIHI/LO/LOLO；解释器本身不判定报警。
+  alarm?: string
+  alarmLimit?: number | null
+  alarmLevel?: string | null
 }
 export function validateResource(resource: ScadaResource, assets?: ScadaResource[]): boolean
 export function evaluateAssets(assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number, targets?: string[]): VariableReading[]
