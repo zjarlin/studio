@@ -44,7 +44,7 @@ const svg = exportSceneSvg(scene)
 - `.scada` 是用户下载的运行时图纸，包含场景 JSON；它不是编译元数据快照，不进入 Git，也不连接元数据 PostgreSQL。页面不使用 localStorage/浏览器数据库保存业务副本。离开未保存的图纸前提示。
 - 独立消费仅提供文件编辑。工程消费使用 `managed`、`document`、`mode`、`saving`、`readings` 属性；监听 `save(document)`、`change(document)`、`dirty(boolean)`、`mode(edit|run)`。保存成功后调用组件 `markSaved(submittedDocument)`，避免将提交期间的新修改错误标为已保存。导入或下载文件不会清除工程的未保存状态。
 - 宿主通过 `binding` 插槽提供设备与点位选择，`update({ binding })` 消费同一原子指令。绑定包含 `deviceId/key/unit/decimals/maxAgeMillis/runningValue/alarmValue`；清除绑定传 `undefined` 或 `null`。设备身份支持数字字符串、UUID 或中性标识，由宿主解析；点位不包含令牌、服务地址或可执行脚本。
-- `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now)` 解析采样值、质量与时间。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，报警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
+- `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now, variables)` 解析采样值、质量与时间。绑定项目变量时以**位号报警状态**（`VariableReading.alarm`）为准，位号非 NORMAL 即按 alarm 着色并回传 `alarm/alarmLevel/alarmLimit`，画面上的 `alarmValue` 只在不绑定项目变量（直接绑设备点位）时生效。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，报警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
 - iot-platform 的 `ProjectDrawing.vue` 通过现有 SCADA 桥 `read-drawing/save-drawing` 读写原生工程画面，携带 `expectedRevision`。服务器使用同一 `scene.mjs/catalog.mjs` 验证并生成 SVG；桌面和浏览器发行构建复制这两份源码资源，不维护副本。原生 SVG 是可移植的设计导出，实时运行使用工作台运行模式。
 - SVG 使用 `data-scada-id` 标记每个对象和零件。`exportSymbolSvg` 导出透明背景图元，`exportSceneSvg` 导出整张工艺图。
 - `DrawingCanvas.vue` 在挂载时创建 Leafer，失活时停止，恢复时重启，卸载时销毁并释放 ResizeObserver。宿主负责路由、认证和本地化提供者。

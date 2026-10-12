@@ -16,6 +16,10 @@ export interface DrawingReading {
   text?: string
   quality?: string
   sampledAt?: number
+  // 位号报警优先于画面上的 alarmValue：绑定项目变量时以位号定义为准。
+  alarm?: string
+  alarmLevel?: string | null
+  alarmLimit?: number | null
 }
 export function drawingReadings(
   scene: DrawingScene,
