@@ -20,6 +20,7 @@ import site.addzero.iot.dlt645.Dlt645DeviceClients
 import site.addzero.iot.cjt188.Cjt188DeviceClients
 import site.addzero.iot.mewtocol.MewtocolDeviceClients
 import site.addzero.iot.mtsics.MtsicsDeviceClients
+import site.addzero.iot.iec61850.Iec61850DeviceClients
 import site.addzero.iot.custom.CustomDeviceClients
 
 object DeviceClients {
@@ -39,13 +40,15 @@ internal class InstalledDeviceClient : DeviceClient {
     private val consumptionMeters = Cjt188DeviceClients.create()
     private val programmableControllers = MewtocolDeviceClients.create()
     private val weighingTerminals = MtsicsDeviceClients.create()
+    private val substations = Iec61850DeviceClients.create()
     private val customFrames = CustomDeviceClients.create()
-    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols() + resources.protocols() + buildings.protocols() + controllers.protocols() + meters.protocols() + consumptionMeters.protocols() + programmableControllers.protocols() + weighingTerminals.protocols() + customFrames.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
+    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols() + resources.protocols() + buildings.protocols() + controllers.protocols() + meters.protocols() + consumptionMeters.protocols() + programmableControllers.protocols() + weighingTerminals.protocols() + substations.protocols() + customFrames.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
     override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) = client(connection).validate(connection, addresses)
     override suspend fun connect(connection: DeviceConnection) = client(connection).connect(connection)
     private fun client(connection: DeviceConnection): DeviceClient = when {
         connection.driverId in setOf("custom-tcp", "custom-udp") -> customFrames
         connection.driverId == "mtsics" -> weighingTerminals
+        connection.driverId == "iec61850" -> substations
         connection.driverId == "mewtocol" -> programmableControllers
         connection.driverId == "cjt188" -> consumptionMeters
         connection.driverId == "dlt645" -> meters
@@ -59,6 +62,7 @@ internal class InstalledDeviceClient : DeviceClient {
         connection.driverId != null -> throw IllegalArgumentException("设备驱动未安装")
         connection.connectionString.startsWith("custom:") -> customFrames
         connection.connectionString.startsWith("mtsics:") -> weighingTerminals
+        connection.connectionString.startsWith("iec61850:") -> substations
         connection.connectionString.startsWith("mewtocol:") -> programmableControllers
         connection.connectionString.startsWith("cjt188:") -> consumptionMeters
         connection.connectionString.startsWith("dlt645:") -> meters

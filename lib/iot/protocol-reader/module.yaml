@@ -15,6 +15,7 @@ dependencies:
   - ../protocol-cjt188
   - ../protocol-mewtocol
   - ../protocol-mtsics
+  - ../protocol-iec61850
   - ../protocol-custom
   - ../spi-iot-driver: exported
   - $libs.kotlinx.coroutines.core
