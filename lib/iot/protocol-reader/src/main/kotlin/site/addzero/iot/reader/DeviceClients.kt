@@ -19,6 +19,7 @@ import site.addzero.iot.fins.FinsDeviceClients
 import site.addzero.iot.dlt645.Dlt645DeviceClients
 import site.addzero.iot.cjt188.Cjt188DeviceClients
 import site.addzero.iot.mewtocol.MewtocolDeviceClients
+import site.addzero.iot.mtsics.MtsicsDeviceClients
 
 object DeviceClients {
     fun create(): DeviceClient = InstalledDeviceClient()
@@ -36,10 +37,12 @@ internal class InstalledDeviceClient : DeviceClient {
     private val meters = Dlt645DeviceClients.create()
     private val consumptionMeters = Cjt188DeviceClients.create()
     private val programmableControllers = MewtocolDeviceClients.create()
-    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols() + resources.protocols() + buildings.protocols() + controllers.protocols() + meters.protocols() + consumptionMeters.protocols() + programmableControllers.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
+    private val weighingTerminals = MtsicsDeviceClients.create()
+    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols() + resources.protocols() + buildings.protocols() + controllers.protocols() + meters.protocols() + consumptionMeters.protocols() + programmableControllers.protocols() + weighingTerminals.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
     override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) = client(connection).validate(connection, addresses)
     override suspend fun connect(connection: DeviceConnection) = client(connection).connect(connection)
     private fun client(connection: DeviceConnection): DeviceClient = when {
+        connection.driverId == "mtsics" -> weighingTerminals
         connection.driverId == "mewtocol" -> programmableControllers
         connection.driverId == "cjt188" -> consumptionMeters
         connection.driverId == "dlt645" -> meters
@@ -51,6 +54,7 @@ internal class InstalledDeviceClient : DeviceClient {
         connection.driverId == "opcua" -> nodes
         connection.driverId?.startsWith("plc4x:") == true -> industrial
         connection.driverId != null -> throw IllegalArgumentException("设备驱动未安装")
+        connection.connectionString.startsWith("mtsics:") -> weighingTerminals
         connection.connectionString.startsWith("mewtocol:") -> programmableControllers
         connection.connectionString.startsWith("cjt188:") -> consumptionMeters
         connection.connectionString.startsWith("dlt645:") -> meters
