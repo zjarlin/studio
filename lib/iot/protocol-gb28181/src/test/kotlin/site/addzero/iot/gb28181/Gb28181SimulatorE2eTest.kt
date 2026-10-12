@@ -120,6 +120,9 @@ class Gb28181SimulatorE2eTest {
             assertTrue(readings.all { it.quality == "OK" }, readings.toString())
         } finally {
             session.close()
+            // 验收自带清理：临时设备不能留在模拟器清单里，否则清单与已接入集不再一一对应。
+            runCatching { call("/api/v1/devices/$device/stop", "{}", "POST") }
+            runCatching { call("/api/v1/devices/$device", null, "DELETE") }
         }
     }
 
