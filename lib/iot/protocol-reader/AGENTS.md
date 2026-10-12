@@ -80,4 +80,6 @@ FINS 由 `../protocol-fins` 提供有限原生读取，driverId=fins；`fins:tcp
 
 DL/T 645-2007 由 `../protocol-dlt645` 提供有限原生透明 TCP 读取，driverId=dlt645；`dlt645:tcp://127.0.0.1:37120?meter-address=000000000001` 配 `02010100`。READ/真实轮询 OBSERVE，固定 DI 对应标准单位。配置、坏质量空值、取消和失联关闭语义见该模块 AGENTS.md；不支持串口、1997、写入、后续帧或广播发现。
 
+MEWTOCOL 由 `../protocol-mewtocol` 提供有限原生读取，driverId=mewtocol；`mewtocol:tcp://127.0.0.1:2049?station=1` 配 `DT100:FLOAT32`，同时支持 DT/LD/FL 字区与 X/Y/R/T/C/L 触点。READ/轮询 OBSERVE、字序、坏质量空值与失联关闭语义见该模块 AGENTS.md；这是 Kotlin/JDK 实现，不得声称为第三方完整 SDK，也不声明写入、强制置位、串口或硬件合规。WR 区不是 RDD 可读区，配置时必须拒绝。
+
 CJ/T 188 水气表由 `../protocol-cjt188` 适配，复用 Fox-tech 核心帧库；`cjt188:tcp://127.0.0.1:37121?meter-address=00000000000001&meter-type=16` 配 `901F/total-volume`。支持当前数据块单次读取与真实轮询，错误值保持为空；单位、表内时间、状态字及具体边界见该模块 AGENTS.md。
