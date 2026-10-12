@@ -1,0 +1,119 @@
+package site.addzero.iot.gb28181
+
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import site.addzero.iot.device.DeviceAddress
+import site.addzero.iot.device.DeviceConnection
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * 与真实 ProtoForge 模拟器的端到端验收：平台驱动必须能接住模拟器摄像机按 GB/T 28181
+ * 发来的 REGISTER，并用标准 MANSCDP 取回状态。
+ *
+ * 由 `GB28181_SIMULATOR_URL` 门控（缺省跳过），因为需要一台在跑的模拟器与可达的宿主地址：
+ * 模拟器在容器里，平台驱动在宿主上，容器按 `GB28181_SIMULATOR_HOST` 回连宿主。
+ */
+@EnabledIfEnvironmentVariable(named = "GB28181_SIMULATOR_URL", matches = ".+")
+class Gb28181SimulatorE2eTest {
+    private val simulator = System.getenv("GB28181_SIMULATOR_URL")!!
+    private val hostFromContainer = System.getenv("GB28181_SIMULATOR_HOST") ?: "172.17.0.1"
+    private val device = System.getenv("GB28181_SIMULATOR_DEVICE") ?: "pf-e2e-gb28181"
+    private val serverId = "34020000002000000001"
+    private val deviceId = "34020000001320000001"
+    private val password = System.getenv("GB28181_SIMULATOR_PASSWORD") ?: "pf-e2e-2026"
+
+    /** 模拟器把设备运行态序列化成 `"state": "run"`；只做文本包含判断，不用正则。 */
+    private val stateRun = "\"run\""
+
+    // 模拟器的 uvicorn 不接受 HTTP/2 明文升级，必须显式用 HTTP/1.1。
+    private val http: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .version(HttpClient.Version.HTTP_1_1)
+        .build()
+    private val token = AtomicReference<String>()
+
+    private fun call(path: String, body: String? = null, method: String = "GET"): String {
+        val builder = HttpRequest.newBuilder(URI.create(simulator + path))
+            .timeout(Duration.ofSeconds(30))
+            .header("Authorization", "Bearer " + token.get())
+        if (body != null) {
+            builder.header("Content-Type", "application/json")
+            builder.method(method, HttpRequest.BodyPublishers.ofString(body))
+        } else {
+            builder.method(method, HttpRequest.BodyPublishers.noBody())
+        }
+        val response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString())
+        check(response.statusCode() in 200..299) { "$method $path -> ${response.statusCode()} ${response.body().take(300)}" }
+        return response.body()
+    }
+
+    @Test
+    fun `接住模拟器摄像机的注册并读回标准状态字段`() = runBlocking<Unit> {
+        val login = call("/api/v1/auth/login", """{"username":"admin","password":"admin123"}""", "POST")
+        token.set(Regex("\"access_token\"\\s*:\\s*\"([^\"]+)\"").find(login)!!.groupValues[1])
+
+        val port = freePort()
+        // 把模拟器设备指向平台驱动的监听地址，并配上 Digest 口令。
+        val config = call("/api/v1/devices/$device/config")
+        val protocolConfig = Regex("\"protocol_config\"\\s*:\\s*\\{").let {
+            check(it.containsMatchIn(config)) { "模拟器设备缺少 protocol_config" }
+        }
+        val updated = config.replace(
+            Regex("\"sip_server_addr\"\\s*:\\s*\"[^\"]*\""),
+            "\"sip_server_addr\": \"$hostFromContainer\"",
+        ).replace(
+            Regex("\"sip_server_port\"\\s*:\\s*\\d+"),
+            "\"sip_server_port\": $port",
+        ).replace(
+            Regex("\"password\"\\s*:\\s*\"[^\"]*\""),
+            "\"password\": \"$password\"",
+        ).replace(
+            Regex("\"device_id\"\\s*:\\s*\"[^\"]*\""),
+            "\"device_id\": \"$deviceId\"",
+        ).replace(Regex("\"template_id\"\\s*:\\s*\"[^\"]*\"\\s*,?"), "")
+        // 设备只在启动时发一次 REGISTER，因此必须先把平台监听起来，再启动设备。
+        call("/api/v1/devices/$device", updated, "PUT")
+        runCatching { call("/api/v1/devices/$device/stop", "{}", "POST") }
+
+        val connection = DeviceConnection(
+            "gb28181:udp://0.0.0.0:$port?server-id=$serverId&realm=3402000000&password=$password",
+            driverId = "gb28181",
+            timeoutMillis = 30000,
+        )
+        val session = Gb28181DeviceClients.create().connect(connection)
+        try {
+            call("/api/v1/devices/$device/start", "{}", "POST")
+            // 等设备进入 run，注册报文此时才发出。
+            val deadline = System.currentTimeMillis() + 60_000
+            while (System.currentTimeMillis() < deadline) {
+                if (call("/api/v1/devices/$device/state").contains(stateRun)) break
+                Thread.sleep(500)
+            }
+            val readings = session.read(listOf(
+                DeviceAddress("online", "Query:DeviceStatus/Online"),
+                DeviceAddress("encode", "Query:DeviceStatus/Encode"),
+                DeviceAddress("record", "Query:DeviceStatus/Record"),
+                DeviceAddress("model", "Query:DeviceInfo/Model"),
+            ))
+            val byKey = readings.associateBy { it.key }
+            assertEquals(true, byKey.getValue("online").value, readings.toString())
+            assertEquals(true, byKey.getValue("encode").value, readings.toString())
+            assertEquals(false, byKey.getValue("record").value, readings.toString())
+            assertEquals("PF-CAM-100", byKey.getValue("model").value, readings.toString())
+            assertTrue(readings.all { it.quality == "OK" }, readings.toString())
+        } finally {
+            session.close()
+        }
+    }
+
+    private fun freePort(): Int = DatagramSocket(0, InetAddress.getByName("0.0.0.0")).use { it.localPort }
+}
