@@ -26,7 +26,9 @@ import java.util.concurrent.atomic.AtomicReference
 class Gb28181SimulatorE2eTest {
     private val simulator = System.getenv("GB28181_SIMULATOR_URL")!!
     private val hostFromContainer = System.getenv("GB28181_SIMULATOR_HOST") ?: "172.17.0.1"
-    private val device = System.getenv("GB28181_SIMULATOR_DEVICE") ?: "pf-e2e-gb28181"
+    // 用独立设备实例：端到端验收会改 sip_server_addr/port 并把设备指向临时端口，
+    // 不能污染正式接入的那台设备（它的注册地址必须稳定指向平台监听端口）。
+    private val device = System.getenv("GB28181_SIMULATOR_DEVICE") ?: "pf-e2e-gb28181-e2e"
     private val serverId = "34020000002000000001"
     private val deviceId = "34020000001320000001"
     private val password = System.getenv("GB28181_SIMULATOR_PASSWORD") ?: "pf-e2e-2026"
@@ -62,6 +64,12 @@ class Gb28181SimulatorE2eTest {
         token.set(Regex("\"access_token\"\\s*:\\s*\"([^\"]+)\"").find(login)!!.groupValues[1])
 
         val port = freePort()
+        // 设备不存在就按模板建一台，保证验收可重复且不依赖外部预置。
+        runCatching {
+            call("/api/v1/devices/quick-create", """
+                {"template_id":"gb28181_ip_camera","name":"ProtoForge E2E gb28181","id":"$device"}
+            """.trimIndent(), "POST")
+        }
         // 把模拟器设备指向平台驱动的监听地址，并配上 Digest 口令。
         val config = call("/api/v1/devices/$device/config")
         val protocolConfig = Regex("\"protocol_config\"\\s*:\\s*\\{").let {
