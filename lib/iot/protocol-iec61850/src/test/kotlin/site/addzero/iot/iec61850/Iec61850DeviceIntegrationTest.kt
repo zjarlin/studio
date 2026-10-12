@@ -59,9 +59,21 @@ class Iec61850DeviceIntegrationTest {
         assertEquals("MMXU1\$ST\$Vol\$phsA", address.itemName)
         assertEquals("IED1/MMXU1.Vol.phsA", address.path)
         assertEquals(Iec61850ValueType.FLOAT32, address.type)
-        // 缺省类型为 FLOAT32
+        // 缺省 FC 是 ST，缺省类型是 FLOAT32
+        assertEquals(Iec61850FunctionalConstraint.ST, address.functionalConstraint)
         assertEquals(Iec61850ValueType.FLOAT32, Iec61850Address.parse("IED1/MMXU1.A.phsA").type)
         assertEquals(Iec61850ValueType.BOOLEAN, Iec61850Address.parse("IED1/CSWI1.Pos.stVal:BOOLEAN").type)
+        // 五段形式显式声明功能约束，测量量按标准放 MX
+        val measured = Iec61850Address.parse("IED1/MMXU1.MX.Vol.phsA:FLOAT32")
+        assertEquals(Iec61850FunctionalConstraint.MX, measured.functionalConstraint)
+        assertEquals("MMXU1\$MX\$Vol\$phsA", measured.itemName)
+        assertEquals("IED1/MMXU1.Vol.phsA", measured.path)
+        // 标准嵌套 DA：DO 是 Vol，DA 是 phsA.mag.f
+        val nested = Iec61850Address.parse("IED1/MMXU1.MX.Vol.phsA.mag.f:FLOAT32")
+        assertEquals("Vol", nested.dataObject)
+        assertEquals("phsA.mag.f", nested.dataAttribute)
+        assertEquals("MMXU1\$MX\$Vol\$phsA.mag.f", nested.itemName)
+        // XX 不是功能约束，因此被当作数据对象；只有 3 段且末段缺失才非法
         listOf("", "IED1", "IED1/MMXU1.Vol", "IED1/MMXU1.Vol.phsA:NOPE", "IED1/MMXU1.Vol.phsA:X Y").forEach { bad ->
             assertThrows(IllegalArgumentException::class.java) { Iec61850Address.parse(bad) }
         }
