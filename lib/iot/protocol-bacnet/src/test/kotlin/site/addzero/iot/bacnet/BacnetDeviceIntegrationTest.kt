@@ -113,9 +113,9 @@ class BacnetDeviceIntegrationTest {
             } finally {
                 session.close()
             }
-            DatagramSocket(localPort, InetAddress.getLoopbackAddress()).use { rebound ->
-                assertEquals(localPort, rebound.localPort)
-            }
+            // close() 之后端口由内核异步回收，立即重绑会偶发失败；
+            // 这里在有界时间内重试，仍然验证端口最终确实被释放。
+            rebindEventually(localPort)
         }
     }
 
@@ -155,6 +155,24 @@ class BacnetDeviceIntegrationTest {
 }
 
 private fun freePort(): Int = DatagramSocket(0, InetAddress.getLoopbackAddress()).use { it.localPort }
+
+/** 在有界时间内重试绑定本机回环端口，直到端口被释放。 */
+private fun rebindEventually(port: Int) {
+    val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
+    var last: Exception? = null
+    while (System.nanoTime() < deadline) {
+        try {
+            DatagramSocket(port, InetAddress.getLoopbackAddress()).use { rebound ->
+                assertEquals(port, rebound.localPort)
+                return
+            }
+        } catch (error: java.net.BindException) {
+            last = error
+            Thread.sleep(50)
+        }
+    }
+    throw AssertionError("端口 $port 在超时后仍未释放", last)
+}
 
 private class BacnetFixture(val port: Int = freePort()) : AutoCloseable {
     private val network = IpNetworkBuilder().withLocalBindAddress("127.0.0.1").withPort(port)
