@@ -41,3 +41,9 @@ export function traceAssetReferences(analysis: AssetReferenceAnalysis, assetId: 
   dependents: string[]
   indirectDependents: string[]
 }
+
+export interface AssetGraphAnalysis {
+  cycles: string[][]
+  missing: { code: string; name: string; message: string }[]
+}
+export function analyzeAssetGraph(assets: ScadaResource[]): AssetGraphAnalysis
