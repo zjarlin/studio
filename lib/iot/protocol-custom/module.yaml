@@ -1,0 +1,8 @@
+product: jvm/lib
+
+apply:
+  - ../../../build-config/common-jvm.module-template.yaml
+
+dependencies:
+  - ../device-api: exported
+  - $libs.kotlinx.coroutines.core

@@ -15,6 +15,7 @@ dependencies:
   - ../protocol-cjt188
   - ../protocol-mewtocol
   - ../protocol-mtsics
+  - ../protocol-custom
   - ../spi-iot-driver: exported
   - $libs.kotlinx.coroutines.core
   - org.apache.plc4x:plc4j-api:1.0.0
