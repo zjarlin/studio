@@ -57,6 +57,15 @@ node --test lib/full-stack-scada/ui/src/runtime/assets.test.mjs
 `previewResource(resource, arguments, assets, observations, now)` 临时替换目标定义，只计算它及依赖变量，返回 value/quality/sampledAt/message/inputs。参数仅接受有限数值、布尔或最多 16384 字符的文本，按值传递而非拼入脚本；变量不接受参数。`evaluateAssets` 可选第四参数为目标变量代码数组，省略时仍计算所有变量。JVM `ScadaEvaluator` 输入设置 `action="preview"`、`resource`、`arguments`，其余字段不变，返回试算对象。宿主负责草稿身份和修订、项目授权、设备采样与并发限制；试算不得保存资产、运行状态、最新值或历史。
 
 
+## 低代码大屏
+
+大屏是项目内的 `DASHBOARD` 资产，与画面、变量、函数共用项目修订、成员权限和归档语义；内容只保存组件摆放与数据引用，不复制画面或变量定义。schema 与指令的唯一事实源是 `src/main/resources/scada-runtime/dashboard.mjs`（`ui/src/dashboard/dashboard.mjs` 只重导出），随 JAR 发布并被 `ScadaEvaluator` 一并复制；浏览器侧由 `ui/src/dashboard/charts.mjs`、`DashboardStage.vue`、`DashboardEditor.vue` 消费。
+
+- 后端 JVM 侧在 `ScadaAssetValidation.kt` 校验画布、组件、矩形与绑定，`ScadaAssetStore.kt` 单独限制每项目 200 个大屏并校验变量归属与设备归属；`references(asset, target)` 保证仍被大屏引用的变量不能归档。
+- 侧边工作线程在保存前调用同一份 `validateResource`，因此 JS 与 JVM 的校验必须同时更新。
+- `SCREEN_REF` 组件只保存画面 `viewId` 与摆放；运行态由宿主用 `drawingReadings` 解析被引用画面的节点状态。
+- 未绑定、无数据、坏质量、过期一律显示离线，不使用零值或设计色。
+
 ## 项目资产复用计划
 
 `scada-runtime/imports.mjs` 的 `planAssetImport(sourceState, targetState, input, targetDeviceIds)` 为宿主已授权的两份资产状态计算只读计划；JVM `ScadaEvaluator` 输入 action="plan-import"，字段为 source/target/request/targetDevices。模块选择 views/variables/functions 自动带入传递依赖，复用同标识兼容资源需明确传入 reuseIds；设备采样和直接画面绑定使用 bindings 显式映射。

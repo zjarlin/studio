@@ -25,7 +25,7 @@ class NodeScadaEvaluator(private val settings: ScadaNodeSettings) : ScadaEvaluat
         require(input.toByteArray().size <= MAX_BYTES) { "组态计算输入过大" }
         val directory = Files.createTempDirectory("scada-evaluation-")
         try {
-            for (name in listOf("script.mjs", "assets.mjs", "imports.mjs", "runner.mjs")) {
+            for (name in listOf("script.mjs", "assets.mjs", "dashboard.mjs", "imports.mjs", "runner.mjs")) {
                 val source = requireNotNull(javaClass.getResourceAsStream("/scada-runtime/$name")) { "组态解释器资源缺失" }
                 source.use { Files.copy(it, directory.resolve(name)) }
             }

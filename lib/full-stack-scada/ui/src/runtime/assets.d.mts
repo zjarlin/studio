@@ -2,7 +2,7 @@ export interface ScadaResource {
   id: string
   code: string
   name: string
-  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION'
+  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION' | 'DASHBOARD'
   revision: string
   content: Record<string, unknown>
 }
