@@ -70,24 +70,22 @@ class Gb28181SimulatorE2eTest {
                 {"template_id":"gb28181_ip_camera","name":"ProtoForge E2E gb28181","id":"$device"}
             """.trimIndent(), "POST")
         }
-        // 把模拟器设备指向平台驱动的监听地址，并配上 Digest 口令。
+        // 配置用结构化拼接，不做"替换已有键"：模板里可能根本没有 sip_server_addr /
+        // sip_server_port，正则替换会静默失效，设备就会注册到别处（表现为"没人注册"）。
         val config = call("/api/v1/devices/$device/config")
-        val protocolConfig = Regex("\"protocol_config\"\\s*:\\s*\\{").let {
-            check(it.containsMatchIn(config)) { "模拟器设备缺少 protocol_config" }
+        val protocolConfig = """
+            {"sip_server_addr":"$hostFromContainer","sip_server_port":$port,
+             "sip_server_id":"$serverId","server_id":"$serverId","realm":"3402000000",
+             "device_id":"$deviceId","username":"$deviceId","password":"$password",
+             "register_interval":120}
+        """.trimIndent().replace("\n", "")
+        val updated = config.replaceFirst(
+            Regex("\"protocol_config\"\\s*:\\s*\\{[^}]*\\}"),
+            "\"protocol_config\":$protocolConfig",
+        )
+        check(updated != config || config.contains("\"protocol_config\"")) {
+            "无法写入 protocol_config：${config.take(300)}"
         }
-        val updated = config.replace(
-            Regex("\"sip_server_addr\"\\s*:\\s*\"[^\"]*\""),
-            "\"sip_server_addr\": \"$hostFromContainer\"",
-        ).replace(
-            Regex("\"sip_server_port\"\\s*:\\s*\\d+"),
-            "\"sip_server_port\": $port",
-        ).replace(
-            Regex("\"password\"\\s*:\\s*\"[^\"]*\""),
-            "\"password\": \"$password\"",
-        ).replace(
-            Regex("\"device_id\"\\s*:\\s*\"[^\"]*\""),
-            "\"device_id\": \"$deviceId\"",
-        ).replace(Regex("\"template_id\"\\s*:\\s*\"[^\"]*\"\\s*,?"), "")
         // 设备只在启动时发一次 REGISTER，因此必须先把平台监听起来，再启动设备。
         call("/api/v1/devices/$device", updated, "PUT")
         runCatching { call("/api/v1/devices/$device/stop", "{}", "POST") }
@@ -100,6 +98,16 @@ class Gb28181SimulatorE2eTest {
         val session = Gb28181DeviceClients.create().connect(connection)
         try {
             call("/api/v1/devices/$device/start", "{}", "POST")
+            // 鉴权用户名必须等于设备国标编码：平台的 401 挑战按 username==deviceId 校验，
+            // 用平台编码当用户名会被判为未授权，注册永远不完成。
+            val deviceConfig = call("/api/v1/devices/$device/config")
+            check(Regex("\"username\"\\s*:\\s*\"$deviceId\"").containsMatchIn(deviceConfig)) {
+                "设备鉴权用户名不是设备国标编码，平台会拒绝注册：${deviceConfig.take(300)}"
+            }
+            // PUT 必须真的落到设备上：端口没生效时设备会注册到别处，表现为"没人注册"。
+            check(Regex("\"sip_server_port\"\\s*:\\s*$port\\b").containsMatchIn(deviceConfig)) {
+                "设备注册端口未生效，期望 $port：${deviceConfig.take(300)}"
+            }
             // 等设备进入 run，注册报文此时才发出。
             val deadline = System.currentTimeMillis() + 60_000
             while (System.currentTimeMillis() < deadline) {
