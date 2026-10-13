@@ -41,13 +41,30 @@ internal class IndustrialDeviceSession(
     override suspend fun read(addresses: List<DeviceAddress>): List<DeviceReading> = locked(DeviceOperation.READ) {
         require(addresses.isNotEmpty() && addresses.size <= 500) { "读取点位须为 1 至 500 个" }
         require(addresses.map { it.key }.distinct().size == addresses.size) { "属性标识不能重复" }
+        // 寄存器取位（DI 网关常见形态）：PLC4X 不接受 `<区>:<地址>.<位>`，这里改为读整寄存器再取位。
+        val bits = addresses.associateWith { RegisterBitAddress.parse(it.address) }
         val builder = connection.readRequestBuilder()
-        addresses.forEach { builder.addTagAddress(it.key, it.address) }
+        addresses.forEach { address ->
+            val bit = bits.getValue(address)
+            builder.addTagAddress(address.key, bit?.registerAddress ?: address.address)
+        }
         val response = await(builder.build().execute())
         addresses.map { address ->
             val quality = response.getResponseCode(address.key)
-            DeviceReading(address.key, if (quality == PlcResponseCode.OK) response.getPlcValue(address.key)?.neutralValue() else null,
-                quality.name, error = if (quality == PlcResponseCode.OK) null else "设备返回 ${quality.name}")
+            if (quality != PlcResponseCode.OK) {
+                return@map DeviceReading(address.key, null, quality.name, error = "设备返回 ${quality.name}")
+            }
+            val raw = response.getPlcValue(address.key)?.neutralValue()
+            val bit = bits.getValue(address)
+            if (bit == null) {
+                return@map DeviceReading(address.key, raw, quality.name)
+            }
+            // 取位失败要显式报错，不能悄悄返回一个假布尔值。
+            runCatching { bitOf(raw, bit.bit, address.address) }
+                .fold(
+                    onSuccess = { DeviceReading(address.key, it, quality.name) },
+                    onFailure = { DeviceReading(address.key, null, "INVALID_VALUE", sourceTimeMillis = null, error = it.message) },
+                )
         }
     }
 

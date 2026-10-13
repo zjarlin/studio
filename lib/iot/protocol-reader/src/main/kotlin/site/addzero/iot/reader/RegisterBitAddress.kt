@@ -1,0 +1,48 @@
+package site.addzero.iot.reader
+
+/**
+ * 寄存器取位地址：`<存储区>:<寄存器地址>.<位号>`（例如 `holding-register:1.0`、`input-register:3.7`）。
+ *
+ * DI 网关（数字量输入网关）的常见形态是**一个寄存器打包 16 路 DI**：读回 16 位后按位判断。
+ * PLC4X 1.0.0 的 Modbus 驱动没有这种语法（`holding-register:1.0` 会被判为无效地址），
+ * 因此由平台侧解析：先按整寄存器读，再取出指定位。
+ */
+internal data class RegisterBitAddress(
+    val area: String,
+    val register: Int,
+    val bit: Int,
+) {
+    /** 读回整寄存器时使用的地址（PLC4X 能接受的形态）。 */
+    val registerAddress: String get() = "$area:$register:UINT"
+
+    companion object {
+        /** 位打包只对寄存器区有意义；线圈/离散输入本身就是位，不需要取位。 */
+        private val BIT_PACKABLE_AREAS = setOf("holding-register", "input-register")
+
+        fun parse(address: String): RegisterBitAddress? {
+            val match = PATTERN.matchEntire(address.trim()) ?: return null
+            val area = match.groupValues[1].lowercase()
+            if (area !in BIT_PACKABLE_AREAS) return null
+            val register = match.groupValues[2].toIntOrNull() ?: return null
+            val bit = match.groupValues[3].toIntOrNull() ?: return null
+            require(register >= 0) { "寄存器地址不能为负：$address" }
+            require(bit in 0..15) { "位号须在 0 至 15 之间：$address" }
+            return RegisterBitAddress(area, register, bit)
+        }
+
+        /** 只匹配 `<寄存器区>:<地址>.<位>`，不匹配普通地址。 */
+        private val PATTERN = Regex("^(holding-register|input-register):(\\d+)\\.(\\d+)$")
+    }
+}
+
+/** 从整寄存器读数中取出指定位；值必须能解释为 16 位无符号整数。 */
+internal fun bitOf(registerValue: Any?, bit: Int, address: String): Boolean {
+    val number = when (registerValue) {
+        null -> throw IllegalArgumentException("寄存器 $address 返回空值")
+        is Number -> registerValue.toLong()
+        is String -> registerValue.trim().toLongOrNull()
+            ?: throw IllegalArgumentException("寄存器 $address 的取值不是整数：$registerValue")
+        else -> throw IllegalArgumentException("寄存器 $address 的取值无法按位解释：$registerValue")
+    }
+    return (number shr bit) and 1L == 1L
+}

@@ -91,6 +91,10 @@ internal class IndustrialDeviceClient : DeviceClient {
         require(connection.driverId == null || connection.driverId == "plc4x:${driver.protocolCode}") { "驱动与连接协议不匹配" }
         require(addresses.map { it.key }.distinct().size == addresses.size) { "属性标识不能重复" }
         addresses.forEach { address ->
+            // 寄存器取位由平台侧解析（PLC4X 不接受该语法），只校验语法本身。
+            if (RegisterBitAddress.parse(address.address) != null) {
+                return@forEach
+            }
             try {
                 driver.prepareTag(address.address)
             } catch (_: PlcNotImplementedException) {
