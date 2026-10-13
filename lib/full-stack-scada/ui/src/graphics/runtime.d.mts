@@ -37,3 +37,8 @@ export function fillFraction(
   rangeMin?: number | null,
   rangeMax?: number | null
 ): number | null
+
+export function mergeEngineering(
+  readings: VariableReading[] | undefined,
+  assets: readonly { id: string; kind: string; content: Record<string, unknown> }[] | undefined
+): VariableReading[]
