@@ -2,7 +2,7 @@ export interface ScadaResource {
   id: string
   code: string
   name: string
-  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION' | 'DASHBOARD'
+  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION' | 'DASHBOARD' | 'FLOW' | 'SCRIPT'
   revision: string
   content: Record<string, unknown>
 }
@@ -50,3 +50,6 @@ export interface AssetGraphAnalysis {
   missing: { code: string; name: string; message: string }[]
 }
 export function analyzeAssetGraph(assets: ScadaResource[]): AssetGraphAnalysis
+
+/** 脚本引用分析：返回非局部的位号与函数引用；语法错误原样抛出。 */
+export function scriptReferences(asset: ScadaResource): { variables: string[]; functions: string[] }
