@@ -69,6 +69,33 @@ class RegisterBitAddressTest {
     }
 
     @Test
+    fun `取位写入只翻转目标位，保留同寄存器其它位`() {
+        // 0b0000_0101（bit0 与 bit2 置位）：置 bit1 不得清掉 bit0/bit2
+        assertEquals(0x0007L, mergedRegisterValue(0x0005, 1, true, "a"))
+        // 清 bit2 不得影响 bit0
+        assertEquals(0x0001L, mergedRegisterValue(0x0005, 2, false, "a"))
+        // 幂等：已是目标状态时结果不变
+        assertEquals(0x0005L, mergedRegisterValue(0x0005, 0, true, "a"))
+        assertEquals(0x0004L, mergedRegisterValue(0x0005, 0, false, "a"))
+        // 边界：bit15 与全 0 / 全 1
+        assertEquals(0x8000L, mergedRegisterValue(0x0000, 15, true, "a"))
+        assertEquals(0x7FFFL, mergedRegisterValue(0xFFFF, 15, false, "a"))
+        assertEquals(0xFFFFL, mergedRegisterValue(0xFFFF, 0, true, "a"))
+        // 字符串形态的寄存器值同样可写
+        assertEquals(0x0007L, mergedRegisterValue("5", 1, true, "a"))
+    }
+
+    @Test
+    fun `取位写入遇到异常寄存器值时显式报错，不静默截断`() {
+        assertThrows(IllegalArgumentException::class.java) { mergedRegisterValue(null, 0, true, "a") }
+        assertThrows(IllegalArgumentException::class.java) { mergedRegisterValue("abc", 0, true, "a") }
+        assertThrows(IllegalArgumentException::class.java) { mergedRegisterValue(true, 0, true, "a") }
+        // 超出 16 位必须报错：静默截断会破坏同寄存器其它位
+        assertThrows(IllegalArgumentException::class.java) { mergedRegisterValue(0x10000, 0, true, "a") }
+        assertThrows(IllegalArgumentException::class.java) { mergedRegisterValue(-1, 0, true, "a") }
+    }
+
+    @Test
     fun `无法解释为整数时显式报错而不是猜`() {
         assertThrows(IllegalArgumentException::class.java) { bitOf(null, 0, "x") }
         assertThrows(IllegalArgumentException::class.java) { bitOf("abc", 0, "x") }

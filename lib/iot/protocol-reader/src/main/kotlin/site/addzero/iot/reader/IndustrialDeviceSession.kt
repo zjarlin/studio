@@ -71,8 +71,19 @@ internal class IndustrialDeviceSession(
     override suspend fun write(values: List<DeviceWrite>): List<DeviceWriteResult> = locked(DeviceOperation.WRITE) {
         require(values.isNotEmpty() && values.size <= 500) { "写入点位须为 1 至 500 个" }
         require(values.map { it.key }.distinct().size == values.size) { "属性标识不能重复" }
+        // 取位写入单独处理（read-modify-write），其余走普通整值写入。
+        val bitWrites = values.map { it to RegisterBitAddress.parse(it.address) }
+        val plain = bitWrites.filter { it.second == null }.map { it.first }
+        val bits = bitWrites.mapNotNull { (v, b) -> b?.let { v to it } }
+        val results = mutableMapOf<String, DeviceWriteResult>()
+        bits.forEach { (value, bit) ->
+            results[value.key] = writeBit(bit, value.address, value.key, value.value)
+        }
+        if (plain.isEmpty()) {
+            return@locked values.map { requireNotNull(results[it.key]) { "缺少写入结果：${it.key}" } }
+        }
         val builder = connection.writeRequestBuilder()
-        values.forEach { value ->
+        plain.forEach { value ->
             val raw = value.value
             val items = if (raw is List<*>) raw.toTypedArray() else arrayOf(raw)
             builder.addTagAddress(value.key, value.address, *items)
@@ -80,14 +91,74 @@ internal class IndustrialDeviceSession(
         val response = try {
             await(builder.build().execute())
         } catch (error: TimeoutException) {
-            return@locked values.map { DeviceWriteResult(it.key, "UNKNOWN", "写入响应超时，结果不确定，请回读确认；禁止自动重试") }
+            plain.forEach { results[it.key] = DeviceWriteResult(it.key, "UNKNOWN", "写入响应超时，结果不确定，请回读确认；禁止自动重试") }
+            return@locked values.map { results.getValue(it.key) }
         } catch (error: ExecutionException) {
             if (generateSequence<Throwable>(error) { it.cause }.none { it is TimeoutException }) throw error
-            return@locked values.map { DeviceWriteResult(it.key, "UNKNOWN", "驱动未收到写入确认，请回读确认；禁止自动重试") }
+            plain.forEach { results[it.key] = DeviceWriteResult(it.key, "UNKNOWN", "驱动未收到写入确认，请回读确认；禁止自动重试") }
+            return@locked values.map { results.getValue(it.key) }
         }
-        values.map { value ->
+        plain.forEach { value ->
             val quality = response.getResponseCode(value.key)
-            DeviceWriteResult(value.key, quality.name, if (quality == PlcResponseCode.OK) null else "设备返回 ${quality.name}")
+            results[value.key] = DeviceWriteResult(value.key, quality.name, if (quality == PlcResponseCode.OK) null else "设备返回 ${quality.name}")
+        }
+        values.map { results.getValue(it.key) }
+    }
+
+    /**
+     * 取位写入：单个寄存器打包多路 DI 时，直接写整寄存器会覆盖同寄存器其它位。
+     * 必须先读回当前值，只翻转目标位，再整写回去（read-modify-write）。
+     *
+     * 与 [read]/[write] 不同，这里在**同一把锁内**完成读与写：`mutex` 不可重入，
+     * 复用 [read] 会死锁；而且分成两次加锁会让其它协程插入到读写之间，破坏原子性。
+     */
+    private suspend fun writeBit(bit: RegisterBitAddress, address: String, key: String, value: Any): DeviceWriteResult {
+        val desired = value as? Boolean
+            ?: when (value) {
+                is Number -> value.toLong() != 0L
+                is String -> when (value.trim().lowercase()) {
+                    "true", "1", "on" -> true
+                    "false", "0", "off" -> false
+                    else -> null
+                }
+                else -> null
+            }
+            ?: return DeviceWriteResult(key, "INVALID_VALUE", "取位写入只接受布尔值：$value", WriteAcknowledgement.DEVICE)
+
+        // 1) 读回整寄存器
+        val readBuilder = connection.readRequestBuilder()
+        readBuilder.addTagAddress(key, bit.registerAddress)
+        val current = try {
+            await(readBuilder.build().execute())
+        } catch (error: TimeoutException) {
+            return DeviceWriteResult(key, "UNKNOWN", "回读寄存器超时，未做任何写入；请重试", WriteAcknowledgement.DEVICE)
+        }
+        val readQuality = current.getResponseCode(key)
+        if (readQuality != PlcResponseCode.OK) {
+            return DeviceWriteResult(key, readQuality.name, "回读寄存器失败（${readQuality.name}），未做任何写入", WriteAcknowledgement.DEVICE)
+        }
+        val merged = try {
+            mergedRegisterValue(current.getPlcValue(key)?.neutralValue(), bit.bit, desired, address)
+        } catch (error: IllegalArgumentException) {
+            return DeviceWriteResult(key, "INVALID_VALUE", "${error.message}（未做任何写入）", WriteAcknowledgement.DEVICE)
+        }
+
+        // 2) 只把目标位改掉后整写回去
+        val writeBuilder = connection.writeRequestBuilder()
+        writeBuilder.addTagAddress(key, bit.registerAddress, merged)
+        val response = try {
+            await(writeBuilder.build().execute())
+        } catch (error: TimeoutException) {
+            return DeviceWriteResult(key, "UNKNOWN", "写入响应超时，结果不确定，请回读确认；禁止自动重试", WriteAcknowledgement.DEVICE)
+        } catch (error: ExecutionException) {
+            if (generateSequence<Throwable>(error) { it.cause }.none { it is TimeoutException }) throw error
+            return DeviceWriteResult(key, "UNKNOWN", "驱动未收到写入确认，请回读确认；禁止自动重试", WriteAcknowledgement.DEVICE)
+        }
+        val quality = response.getResponseCode(key)
+        return if (quality == PlcResponseCode.OK) {
+            DeviceWriteResult(key, "OK", null, WriteAcknowledgement.DEVICE)
+        } else {
+            DeviceWriteResult(key, quality.name, "设备返回 ${quality.name}", WriteAcknowledgement.DEVICE)
         }
     }
 

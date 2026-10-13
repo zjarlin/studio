@@ -40,6 +40,25 @@ internal data class RegisterBitAddress(
     }
 }
 
+/**
+ * 生成「只翻转指定位」的新寄存器值，用于取位写入的 read-modify-write。
+ *
+ * 直接写整寄存器会覆盖同一寄存器里其它 DI 的状态，因此必须保留其余位。
+ * 结果是 0..65535 的无符号整数；越界显式报错而不是静默截断。
+ */
+internal fun mergedRegisterValue(registerValue: Any?, bit: Int, desired: Boolean, address: String): Long {
+    val number = when (registerValue) {
+        null -> throw IllegalArgumentException("寄存器 $address 返回空值")
+        is Number -> registerValue.toLong()
+        is String -> registerValue.trim().toLongOrNull()
+            ?: throw IllegalArgumentException("寄存器 $address 的取值不是整数：$registerValue")
+        else -> throw IllegalArgumentException("寄存器 $address 的取值无法按位解释：$registerValue")
+    }
+    require(number in 0..0xFFFFL) { "寄存器 $address 的取值超出 16 位范围：$number" }
+    val base = if (desired) number or (1L shl bit) else number and (1L shl bit).inv()
+    return base and 0xFFFFL
+}
+
 /** 从整寄存器读数中取出指定位；值必须能解释为 16 位无符号整数。 */
 internal fun bitOf(registerValue: Any?, bit: Int, address: String): Boolean {
     val number = when (registerValue) {
