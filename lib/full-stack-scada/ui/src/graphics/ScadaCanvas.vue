@@ -1,0 +1,226 @@
+<script setup lang="ts">
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
+import { App, DragEvent, Group, type IUI } from 'leafer-ui'
+import {
+  EditorEvent,
+  EditorMoveEvent,
+  EditorRotateEvent,
+  EditorScaleEvent
+} from '@leafer-in/editor'
+
+// 通用 Leafer 画布底座：只负责 App / world / editor / 缩放 / 坐标 / 生命周期 / ResizeObserver。
+// 它不认识图元、连线、量程等任何业务概念；上层通过 render 回调把自己的元素画进 world，
+// 并自行负责派生图形（如连线）重算与几何提交。
+// 浏览器与 Electron 共用同一份实现，且与 DOM 布局无关（Leafer 只画 canvas）。
+const props = withDefaults(
+  defineProps<{
+    /** 世界坐标系尺寸，用于 fit 居中。 */
+    width: number
+    height: number
+    /** role="application" 的 aria-label。 */
+    label: string
+    /** 是否允许编辑器选中与变换；同时决定 editor.visible 与对象的 editable。 */
+    editing: boolean
+    /** 当前选中的对象 id，供上层与画布同步选中态。 */
+    selectedId?: string
+  }>(),
+  { selectedId: '' }
+)
+
+const emit = defineEmits<{
+  /** 编辑器选中变化；id 为空表示取消选中。 */
+  select: [id: string]
+  /** 编辑器 Move/Scale/Rotate：几何在视觉上变了，提示上层重算派生图形。 */
+  reshape: []
+  /** 一次拖拽结束，提示上层提交几何。 */
+  commit: []
+  /** App 与 world 已就绪，上层应在此渲染自己的元素。 */
+  ready: []
+}>()
+
+/** 底座对上层公开的接口，供宿主用等价类型约束（见 DrawingCanvas.vue 的 handle 声明）。 */
+interface ScadaCanvasHandle {
+  fit(): void
+  zoom(factor: number): void
+  point(clientX: number, clientY: number): { x: number; y: number }
+  world(): Group | undefined
+  render(renderer: (world: Group, objects: Map<string, Group>) => void): void
+  select(id: string): void
+  objects: Map<string, Group>
+  getObject(id: string): Group | undefined
+}
+
+const surface = ref<HTMLDivElement>()
+let app: App | undefined
+let world: Group | undefined
+let observer: ResizeObserver | undefined
+let rebuilding = false
+const objects = new Map<string, Group>()
+
+function worldGroup() {
+  return world
+}
+
+function getObject(id: string) {
+  return objects.get(id)
+}
+
+// 一次受守卫的重建：清空与重画由 renderer 负责，底座负责取消当前编辑器会话、
+// 恢复 editor.visible 与选中态，并在重建期间屏蔽 self-noise 事件。
+function render(renderer: (world: Group, objects: Map<string, Group>) => void) {
+  if (!app || !world) {
+    return
+  }
+  rebuilding = true
+  app.editor.cancel()
+  renderer(world, objects)
+  app.editor.visible = props.editing
+  select(props.selectedId)
+  rebuilding = false
+}
+
+function select(id: string) {
+  if (!app) {
+    return
+  }
+  const target = objects.get(id)
+  if (target && props.editing) {
+    app.editor.select(target)
+  } else {
+    app.editor.cancel()
+  }
+}
+
+function fit() {
+  if (!app?.tree || !surface.value || !surface.value.clientWidth) {
+    return
+  }
+  const { clientWidth: width, clientHeight: height } = surface.value
+  const scale = Math.min((width - 32) / props.width, (height - 32) / props.height)
+  app.tree.zoomLayer.set({
+    scaleX: scale,
+    scaleY: scale,
+    x: (width - props.width * scale) / 2,
+    y: (height - props.height * scale) / 2
+  })
+}
+
+function zoom(factor: number) {
+  const layer = app?.tree?.zoomLayer
+  if (!layer || !surface.value) {
+    return
+  }
+  const scale = Math.max(0.15, Math.min(4, (layer.scaleX ?? 1) * factor))
+  const ratio = scale / (layer.scaleX ?? 1)
+  layer.set({
+    scaleX: scale,
+    scaleY: scale,
+    x: surface.value.clientWidth / 2 + ((layer.x ?? 0) - surface.value.clientWidth / 2) * ratio,
+    y: surface.value.clientHeight / 2 + ((layer.y ?? 0) - surface.value.clientHeight / 2) * ratio
+  })
+}
+
+function point(clientX: number, clientY: number) {
+  const bounds = surface.value!.getBoundingClientRect()
+  return world!.getInnerPoint({ x: clientX - bounds.left, y: clientY - bounds.top })
+}
+
+onMounted(() => {
+  app = new App({
+    view: surface.value!,
+    tree: { type: 'design' },
+    editor: {
+      editSize: 'scale',
+      lockRatio: true,
+      flipable: false,
+      skewable: false,
+      multipleSelect: false,
+      stroke: '#38bdf8',
+      pointSize: 8
+    }
+  })
+  world = new Group()
+  app.tree!.add(world)
+  app.editor.on(EditorEvent.SELECT, () => {
+    if (rebuilding) {
+      return
+    }
+    const selected = app!.editor.list[0] as IUI | undefined
+    emit('select', selected?.id || '')
+  })
+  for (const event of [EditorMoveEvent.MOVE, EditorScaleEvent.SCALE, EditorRotateEvent.ROTATE]) {
+    app.editor.on(event, () => {
+      if (rebuilding) {
+        return
+      }
+      emit('reshape')
+    })
+  }
+  app.on(DragEvent.END, () =>
+    queueMicrotask(() => {
+      if (rebuilding) {
+        return
+      }
+      emit('commit')
+    })
+  )
+  observer = new ResizeObserver(fit)
+  observer.observe(surface.value!)
+  emit('ready')
+  fit()
+})
+onActivated(() => {
+  app?.start()
+  requestAnimationFrame(fit)
+})
+onDeactivated(() => app?.stop())
+watch(
+  () => props.editing,
+  (editing) => {
+    if (!app) {
+      return
+    }
+    app.editor.visible = editing
+    for (const object of objects.values()) {
+      object.editable = editing
+    }
+  }
+)
+watch(
+  () => props.selectedId,
+  (id) => {
+    if (app?.editor.list[0]?.id !== id) {
+      select(id)
+    }
+  }
+)
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  app?.destroy()
+})
+
+const handle = {
+  fit,
+  zoom,
+  point,
+  world: worldGroup,
+  render,
+  select,
+  objects,
+  getObject
+} satisfies ScadaCanvasHandle
+defineExpose(handle)
+</script>
+
+<template>
+  <!-- .drawing-surface 是宿主 E2E 与工作台依赖的稳定锚点（绝对铺满父容器）。 -->
+  <div ref="surface" class="drawing-surface" role="application" :aria-label="label" />
+</template>
+
+<style scoped>
+.drawing-surface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+</style>

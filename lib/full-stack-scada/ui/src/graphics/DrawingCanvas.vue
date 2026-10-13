@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { App, Group, Path, Rect, Text, DragEvent, type IUI } from 'leafer-ui'
-import {
-  EditorEvent,
-  EditorMoveEvent,
-  EditorRotateEvent,
-  EditorScaleEvent
-} from '@leafer-in/editor'
+import { ref, watch } from 'vue'
+import { Group, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
+import ScadaCanvas from './ScadaCanvas.vue'
 import {
   connectionPath,
   type DrawingCommand,
   type DrawingNode,
   type DrawingScene
 } from './scene.mjs'
+
+// 画布底座只提供 App/world/editor/缩放/坐标与生命周期；图元与连线语义全部留在这里。
+// 这是底座的第一个消费者，公开 props/emits/expose 与底座抽取前完全一致。
+type ScadaCanvasHandle = InstanceType<typeof ScadaCanvas>
 
 const props = withDefaults(
   defineProps<{
@@ -33,12 +32,9 @@ const emit = defineEmits<{
   select: [id: string]
   change: [commands: DrawingCommand[]]
 }>()
-const surface = ref<HTMLDivElement>()
-let app: App | undefined
-let world: Group | undefined
-let observer: ResizeObserver | undefined
-let rebuilding = false
-const objects = new Map<string, Group>()
+const canvas = ref<ScadaCanvasHandle>()
+// 底座持有的按 id 索引对象表；render 回调把同一实例交回，供 updateConnections/commitGeometry 读取。
+let objects = new Map<string, Group>()
 const connectors = new Map<string, Path>()
 
 function nodeGeometry(node: DrawingNode, group: Group) {
@@ -52,9 +48,6 @@ function nodeGeometry(node: DrawingNode, group: Group) {
 }
 
 function updateConnections() {
-  if (rebuilding) {
-    return
-  }
   const current = {
     ...props.scene,
     nodes: props.scene.nodes.map((node) => nodeGeometry(node, objects.get(node.id)!))
@@ -65,7 +58,7 @@ function updateConnections() {
 }
 
 function commitGeometry() {
-  if (rebuilding || !props.editing) {
+  if (!props.editing) {
     return
   }
   const commands: DrawingCommand[] = []
@@ -111,235 +104,151 @@ function fillBar(node: { fillFraction?: number }) {
   return group
 }
 
+// 底座负责重建守卫、编辑器取消/可见性与选中恢复；这里只负责图元与连线的实际绘制。
 function draw() {
-  if (!world || !app) {
-    return
-  }
-  rebuilding = true
-  app.editor.cancel()
-  world.clear()
-  objects.clear()
-  connectors.clear()
-  world.add(
-    new Rect({
-      width: props.scene.width,
-      height: props.scene.height,
-      fill: '#0f1b28',
-      hittable: false
-    })
-  )
-  const grid: string[] = []
-  for (let x = 0; x <= props.scene.width; x += 40) {
-    grid.push(`M ${x} 0 L ${x} ${props.scene.height}`)
-  }
-  for (let y = 0; y <= props.scene.height; y += 40) {
-    grid.push(`M 0 ${y} L ${props.scene.width} ${y}`)
-  }
-  world.add(
-    new Path({ path: grid.join(' '), stroke: '#ffffff08', strokeWidth: 1, hittable: false })
-  )
-  for (const line of props.scene.connections) {
-    const connector = new Path({
-      path: connectionPath(props.scene, line, props.catalog),
-      stroke: '#38bdf8',
-      strokeWidth: 5,
-      strokeJoin: 'round',
-      hittable: false
-    })
-    connectors.set(line.id, connector)
-    world.add(connector)
-  }
-  for (const node of props.scene.nodes) {
-    const palette = symbolPalette(node.state)
-    const colors = Object.fromEntries(
-      Object.entries(palette).map(([key, value]) => [key, value === 'none' ? undefined : value])
+  canvas.value?.render((world, registry) => {
+    objects = registry
+    world.clear()
+    objects.clear()
+    connectors.clear()
+    world.add(
+      new Rect({
+        width: props.scene.width,
+        height: props.scene.height,
+        fill: '#0f1b28',
+        hittable: false
+      })
     )
-    const group = new Group({
-      id: node.id,
-      x: node.x,
-      y: node.y,
-      scaleX: node.scale,
-      scaleY: node.scale,
-      rotation: node.rotation,
-      editable: props.editing,
-      hitChildren: false
-    })
-    group.add(new Rect({ width: 128, height: 154, fill: '#00000000' }))
-    for (const part of findSymbol(node.symbol, props.catalog).parts) {
-      if (part.text !== undefined) {
+    const grid: string[] = []
+    for (let x = 0; x <= props.scene.width; x += 40) {
+      grid.push(`M ${x} 0 L ${x} ${props.scene.height}`)
+    }
+    for (let y = 0; y <= props.scene.height; y += 40) {
+      grid.push(`M 0 ${y} L ${props.scene.width} ${y}`)
+    }
+    world.add(
+      new Path({ path: grid.join(' '), stroke: '#ffffff08', strokeWidth: 1, hittable: false })
+    )
+    for (const line of props.scene.connections) {
+      const connector = new Path({
+        path: connectionPath(props.scene, line, props.catalog),
+        stroke: '#38bdf8',
+        strokeWidth: 5,
+        strokeJoin: 'round',
+        hittable: false
+      })
+      connectors.set(line.id, connector)
+      world.add(connector)
+    }
+    for (const node of props.scene.nodes) {
+      const palette = symbolPalette(node.state)
+      const colors = Object.fromEntries(
+        Object.entries(palette).map(([key, value]) => [key, value === 'none' ? undefined : value])
+      )
+      const group = new Group({
+        id: node.id,
+        x: node.x,
+        y: node.y,
+        scaleX: node.scale,
+        scaleY: node.scale,
+        rotation: node.rotation,
+        editable: props.editing,
+        hitChildren: false
+      })
+      group.add(new Rect({ width: 128, height: 154, fill: '#00000000' }))
+      for (const part of findSymbol(node.symbol, props.catalog).parts) {
+        if (part.text !== undefined) {
+          group.add(
+            new Text({
+              text: part.text,
+              x: 0,
+              y: part.y! - part.fontSize!,
+              width: 128,
+              fontSize: part.fontSize,
+              textAlign: 'center',
+              fill: colors[part.fill]
+            })
+          )
+        } else {
+          group.add(
+            new Path({
+              path: part.d,
+              fill: colors[part.fill],
+              stroke: colors[part.stroke!],
+              strokeWidth: part.strokeWidth,
+              strokeCap: 'round',
+              strokeJoin: 'round'
+            })
+          )
+        }
+      }
+      const bar = fillBar(node as { fillFraction?: number })
+      if (bar) {
+        group.add(bar)
+      }
+      group.add(
+        new Text({
+          text: node.label,
+          x: -16,
+          y: 132,
+          width: 160,
+          fontSize: 13,
+          textAlign: 'center',
+          fill: '#d8e7f0'
+        })
+      )
+      // 高亮描边画在图元下方，保证不遮挡图元本身的颜色与刻度。
+      if (props.highlightNode && props.highlightNode === node.id) {
         group.add(
-          new Text({
-            text: part.text,
-            x: 0,
-            y: part.y! - part.fontSize!,
-            width: 128,
-            fontSize: part.fontSize,
-            textAlign: 'center',
-            fill: colors[part.fill]
-          })
-        )
-      } else {
-        group.add(
-          new Path({
-            path: part.d,
-            fill: colors[part.fill],
-            stroke: colors[part.stroke!],
-            strokeWidth: part.strokeWidth,
-            strokeCap: 'round',
-            strokeJoin: 'round'
+          new Rect({
+            x: -6,
+            y: -6,
+            width: 140,
+            height: 140,
+            fill: '#00000000',
+            stroke: '#f59e0b',
+            strokeWidth: 3,
+            cornerRadius: 6,
+            hittable: false
           })
         )
       }
+      objects.set(node.id, group)
+      world.add(group)
     }
-    const bar = fillBar(node as { fillFraction?: number })
-    if (bar) {
-      group.add(bar)
-    }
-    group.add(
-      new Text({
-        text: node.label,
-        x: -16,
-        y: 132,
-        width: 160,
-        fontSize: 13,
-        textAlign: 'center',
-        fill: '#d8e7f0'
-      })
-    )
-    // 高亮描边画在图元下方，保证不遮挡图元本身的颜色与刻度。
-    if (props.highlightNode && props.highlightNode === node.id) {
-      group.add(
-        new Rect({
-          x: -6,
-          y: -6,
-          width: 140,
-          height: 140,
-          fill: '#00000000',
-          stroke: '#f59e0b',
-          strokeWidth: 3,
-          cornerRadius: 6,
-          hittable: false
-        })
-      )
-    }
-    objects.set(node.id, group)
-    world.add(group)
-  }
-  app.editor.visible = props.editing
-  select(props.selectedId)
-  rebuilding = false
-}
-
-function select(id: string) {
-  if (!app) {
-    return
-  }
-  const target = objects.get(id)
-  if (target && props.editing) {
-    app.editor.select(target)
-  } else {
-    app.editor.cancel()
-  }
+  })
 }
 
 function fit() {
-  if (!app?.tree || !surface.value || !surface.value.clientWidth) {
-    return
-  }
-  const { clientWidth: width, clientHeight: height } = surface.value
-  const scale = Math.min((width - 32) / props.scene.width, (height - 32) / props.scene.height)
-  app.tree.zoomLayer.set({
-    scaleX: scale,
-    scaleY: scale,
-    x: (width - props.scene.width * scale) / 2,
-    y: (height - props.scene.height * scale) / 2
-  })
+  canvas.value?.fit()
 }
 
 function zoom(factor: number) {
-  const layer = app?.tree?.zoomLayer
-  if (!layer || !surface.value) {
-    return
-  }
-  const scale = Math.max(0.15, Math.min(4, (layer.scaleX ?? 1) * factor))
-  const ratio = scale / (layer.scaleX ?? 1)
-  layer.set({
-    scaleX: scale,
-    scaleY: scale,
-    x: surface.value.clientWidth / 2 + ((layer.x ?? 0) - surface.value.clientWidth / 2) * ratio,
-    y: surface.value.clientHeight / 2 + ((layer.y ?? 0) - surface.value.clientHeight / 2) * ratio
-  })
+  canvas.value?.zoom(factor)
 }
 
 function point(clientX: number, clientY: number) {
-  const bounds = surface.value!.getBoundingClientRect()
-  return world!.getInnerPoint({ x: clientX - bounds.left, y: clientY - bounds.top })
+  return canvas.value!.point(clientX, clientY)
 }
 
-onMounted(() => {
-  app = new App({
-    view: surface.value!,
-    tree: { type: 'design' },
-    editor: {
-      editSize: 'scale',
-      lockRatio: true,
-      flipable: false,
-      skewable: false,
-      multipleSelect: false,
-      stroke: '#38bdf8',
-      pointSize: 8
-    }
-  })
-  world = new Group()
-  app.tree!.add(world)
-  app.editor.on(EditorEvent.SELECT, () => {
-    if (rebuilding) {
-      return
-    }
-    const selected = app!.editor.list[0] as IUI | undefined
-    emit('select', selected?.id || '')
-  })
-  for (const event of [EditorMoveEvent.MOVE, EditorScaleEvent.SCALE, EditorRotateEvent.ROTATE]) {
-    app.editor.on(event, updateConnections)
-  }
-  app.on(DragEvent.END, () => queueMicrotask(commitGeometry))
-  observer = new ResizeObserver(fit)
-  observer.observe(surface.value!)
-  draw()
-  fit()
-})
-onActivated(() => {
-  app?.start()
-  requestAnimationFrame(fit)
-})
-onDeactivated(() => app?.stop())
 watch(() => props.scene, draw)
 watch(() => props.editing, draw)
-watch(
-  () => props.selectedId,
-  (id) => {
-    if (app?.editor.list[0]?.id !== id) {
-      select(id)
-    }
-  }
-)
-onBeforeUnmount(() => {
-  observer?.disconnect()
-  app?.destroy()
-})
 // 高亮与填充刻度只影响展示，但需要重画才能看到变化。
 watch(() => [props.highlightNode, props.showFill], draw)
 defineExpose({ fit, zoom, point, redraw: draw })
 </script>
 
 <template>
-  <div ref="surface" class="drawing-surface" role="application" :aria-label="label" />
+  <ScadaCanvas
+    ref="canvas"
+    :width="scene.width"
+    :height="scene.height"
+    :editing="editing"
+    :label="label"
+    :selected-id="selectedId"
+    @ready="draw"
+    @select="(id) => emit('select', id)"
+    @reshape="updateConnections"
+    @commit="commitGeometry"
+  />
 </template>
-
-<style scoped>
-.drawing-surface {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-</style>
