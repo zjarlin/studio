@@ -23,9 +23,12 @@ const props = withDefaults(
     mode?: 'edit' | 'run'
     saving?: boolean
     readings?: Record<string, DrawingReading>
+    /** 高亮图元（如报警定位）：只影响展示，不写入文档、不改变编辑状态。 */
+    highlightNode?: string
   }>(),
   {
-    catalog: () => INDUSTRIAL_SYMBOLS
+    catalog: () => INDUSTRIAL_SYMBOLS,
+    highlightNode: ''
   }
 )
 const emit = defineEmits<{
@@ -380,6 +383,7 @@ function numeric(event: Event) {
             :editing="editing"
             :label="t('title')"
             :catalog="catalog"
+            :highlight-node="highlightNode"
             :show-fill="managed && !editing"
             @select="select"
             @change="run"
@@ -516,6 +520,7 @@ function numeric(event: Event) {
         :key="node.id"
         :data-point-node="node.id"
         :data-quality="readings?.[node.id]?.status ?? 'missing'"
+        :data-highlight="highlightNode === node.id ? 'true' : undefined"
       >
         <b>{{ node.label || node.id }}</b> ·
         {{

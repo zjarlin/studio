@@ -24,8 +24,10 @@ const props = withDefaults(
     catalog?: SymbolDefinition[]
     /** 运行态才画位号量程的填充刻度：设计态不画，避免把预览当成真实读数。 */
     showFill?: boolean
+    /** 高亮图元（报警定位）：只画一层描边，不改节点状态也不写文档。 */
+    highlightNode?: string
   }>(),
-  { catalog: () => INDUSTRIAL_SYMBOLS, showFill: false }
+  { catalog: () => INDUSTRIAL_SYMBOLS, showFill: false, highlightNode: '' }
 )
 const emit = defineEmits<{
   select: [id: string]
@@ -204,6 +206,22 @@ function draw() {
         fill: '#d8e7f0'
       })
     )
+    // 高亮描边画在图元下方，保证不遮挡图元本身的颜色与刻度。
+    if (props.highlightNode && props.highlightNode === node.id) {
+      group.add(
+        new Rect({
+          x: -6,
+          y: -6,
+          width: 140,
+          height: 140,
+          fill: '#00000000',
+          stroke: '#f59e0b',
+          strokeWidth: 3,
+          cornerRadius: 6,
+          hittable: false
+        })
+      )
+    }
     objects.set(node.id, group)
     world.add(group)
   }
@@ -309,6 +327,8 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   app?.destroy()
 })
+// 高亮与填充刻度只影响展示，但需要重画才能看到变化。
+watch(() => [props.highlightNode, props.showFill], draw)
 defineExpose({ fit, zoom, point, redraw: draw })
 </script>
 

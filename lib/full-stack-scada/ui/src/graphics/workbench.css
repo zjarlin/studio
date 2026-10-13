@@ -588,3 +588,9 @@
   color: var(--el-text-color-secondary, #909399);
   font-style: normal;
 }
+
+.runtime-readings span[data-highlight='true'] {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
