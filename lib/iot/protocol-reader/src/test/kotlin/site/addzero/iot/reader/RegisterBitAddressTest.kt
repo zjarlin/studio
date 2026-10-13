@@ -6,18 +6,28 @@ import org.junit.jupiter.api.Test
 /** DI 网关的寄存器取位：解析与按位取值必须独立成立。 */
 class RegisterBitAddressTest {
     @Test
-    fun `解析寄存器取位地址`() {
-        val holding = RegisterBitAddress.parse("holding-register:1.0")
+    fun `解析寄存器取位地址并按同一契约直通 PLC4X`() {
+        val holding = RegisterBitAddress.parse("holding-register:101.0")
         assertNotNull(holding)
         assertEquals("holding-register", holding!!.area)
-        assertEquals(1, holding.register)
+        assertEquals(101, holding.register)
         assertEquals(0, holding.bit)
-        // 读回整寄存器时用 PLC4X 能接受的地址
-        assertEquals("holding-register:1:UINT", holding.registerAddress)
+        // 地址不做二次加减：存储里就是 1 基，PLC4X 也按 1 基解释。
+        // 实测错位一次就会整体读偏一个寄存器（写 0 基 100 时读到了 99）。
+        assertEquals("holding-register:101:UINT", holding.registerAddress)
 
         val input = RegisterBitAddress.parse("input-register:300.15")
         assertEquals(15, input!!.bit)
         assertEquals(300, input.register)
+        assertEquals("input-register:300:UINT", input.registerAddress)
+    }
+
+    @Test
+    fun `寄存器为 0 被拒绝（PLC4X 只接受 1 基）`() {
+        // 实测 PLC4X 报 "address must be greater than zero"，这里提前挡住，
+        // 避免到设备侧才失败、且失败信息指向驱动内部。
+        assertThrows(IllegalArgumentException::class.java) { RegisterBitAddress.parse("holding-register:0.0") }
+        assertThrows(IllegalArgumentException::class.java) { RegisterBitAddress.parse("input-register:0.7") }
     }
 
     @Test

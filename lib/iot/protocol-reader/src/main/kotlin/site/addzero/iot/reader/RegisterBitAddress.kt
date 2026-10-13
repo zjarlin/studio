@@ -1,11 +1,15 @@
 package site.addzero.iot.reader
 
 /**
- * 寄存器取位地址：`<存储区>:<寄存器地址>.<位号>`（例如 `holding-register:1.0`、`input-register:3.7`）。
+ * 寄存器取位地址：`<存储区>:<寄存器地址>.<位号>`（例如 `holding-register:101.0`）。
  *
  * DI 网关（数字量输入网关）的常见形态是**一个寄存器打包 16 路 DI**：读回 16 位后按位判断。
  * PLC4X 1.0.0 的 Modbus 驱动没有这种语法（`holding-register:1.0` 会被判为无效地址），
  * 因此由平台侧解析：先按整寄存器读，再取出指定位。
+ *
+ * **地址基准与其它 Modbus 点位完全一致**：界面偏移为 0 基，写入存储时 +1 变成
+ * PLC4X 要求的 1 基地址（实测 PLC4X 报 "address must be greater than zero"）。
+ * 本类直通该契约，不做二次加减——否则会整体错一个寄存器（实测写成 0 基 100 时读到了 99）。
  */
 internal data class RegisterBitAddress(
     val area: String,
@@ -25,7 +29,8 @@ internal data class RegisterBitAddress(
             if (area !in BIT_PACKABLE_AREAS) return null
             val register = match.groupValues[2].toIntOrNull() ?: return null
             val bit = match.groupValues[3].toIntOrNull() ?: return null
-            require(register >= 0) { "寄存器地址不能为负：$address" }
+            // 与 PLC4X 一致：寄存器必须为正（1 基），不接受 0。
+            require(register >= 1) { "寄存器地址须为 1 基正整数（PLC4X 拒绝 0）：$address" }
             require(bit in 0..15) { "位号须在 0 至 15 之间：$address" }
             return RegisterBitAddress(area, register, bit)
         }
