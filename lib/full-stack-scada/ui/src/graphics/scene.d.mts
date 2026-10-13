@@ -19,6 +19,11 @@ export interface DrawingNode {
   label: string
   state: SymbolState
   binding?: DrawingBinding
+  /**
+   * 运行态由位号量程算出的填充比例（0..1），只读视图消费；
+   * 设计态文档不写该字段，保存时也不会带上。
+   */
+  fillFraction?: number
 }
 export interface DrawingEndpoint {
   node: string

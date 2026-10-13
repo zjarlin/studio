@@ -96,7 +96,11 @@ const displayScene = computed(() =>
           return {
             ...node,
             state: reading?.state ?? 'offline',
-            label: node.label + ' · ' + text
+            label: node.label + ' · ' + text,
+            // 位号量程驱动的填充比例：只传比例，画布负责画，缺省时画布不画刻度条。
+            ...(typeof reading?.fillFraction === 'number'
+              ? { fillFraction: reading.fillFraction }
+              : {})
           }
         })
       }
@@ -376,6 +380,7 @@ function numeric(event: Event) {
             :editing="editing"
             :label="t('title')"
             :catalog="catalog"
+            :show-fill="managed && !editing"
             @select="select"
             @change="run"
           />
@@ -518,6 +523,12 @@ function numeric(event: Event) {
             ? readings?.[node.id]?.text
             : t('runtime.' + (readings?.[node.id]?.status ?? 'missing'))
         }}
+        <i
+          v-if="typeof readings?.[node.id]?.fillFraction === 'number'"
+          class="runtime-range"
+          :data-fill="readings?.[node.id]?.fillFraction"
+          >{{ readings?.[node.id]?.rangeMin }}~{{ readings?.[node.id]?.rangeMax }}</i
+        >
       </span>
     </div>
     <dialog ref="commandDialog" class="command-dialog" :aria-label="t('commands')">

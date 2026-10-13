@@ -16,6 +16,10 @@ export interface DrawingReading {
   text?: string
   quality?: string
   sampledAt?: number
+  // 位号量程驱动的填充比例（0..1）与所用量程；无量程或非数值读数时不出现。
+  fillFraction?: number
+  rangeMin?: number
+  rangeMax?: number
   // 位号报警优先于画面上的 alarmValue：绑定项目变量时以位号定义为准。
   alarm?: string
   alarmLevel?: string | null
@@ -27,3 +31,9 @@ export function drawingReadings(
   now?: number,
   variables?: VariableReading[]
 ): Record<string, DrawingReading>
+
+export function fillFraction(
+  value: unknown,
+  rangeMin?: number | null,
+  rangeMax?: number | null
+): number | null

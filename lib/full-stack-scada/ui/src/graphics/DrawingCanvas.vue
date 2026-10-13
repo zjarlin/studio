@@ -22,8 +22,10 @@ const props = withDefaults(
     editing: boolean
     label: string
     catalog?: SymbolDefinition[]
+    /** 运行态才画位号量程的填充刻度：设计态不画，避免把预览当成真实读数。 */
+    showFill?: boolean
   }>(),
-  { catalog: () => INDUSTRIAL_SYMBOLS }
+  { catalog: () => INDUSTRIAL_SYMBOLS, showFill: false }
 )
 const emit = defineEmits<{
   select: [id: string]
@@ -88,6 +90,23 @@ function commitGeometry() {
   if (commands.length) {
     emit('change', commands)
   }
+}
+
+// 位号量程的填充刻度：在图元左侧画一条竖向刻度条，按比例从底部填充。
+// 只画比例，不解释量程来源；无量程的节点没有该字段，因此不会出现假刻度。
+function fillBar(node: { fillFraction?: number }) {
+  const fraction = node.fillFraction
+  if (!props.showFill || typeof fraction !== 'number' || !Number.isFinite(fraction)) {
+    return undefined
+  }
+  const ratio = Math.min(1, Math.max(0, fraction))
+  const height = 96 * ratio
+  const group = new Group({ x: 8, y: 16, hittable: false })
+  group.add(new Rect({ width: 6, height: 96, fill: '#ffffff18' }))
+  if (height > 0) {
+    group.add(new Rect({ width: 6, height, y: 96 - height, fill: '#38bdf8' }))
+  }
+  return group
 }
 
 function draw() {
@@ -169,6 +188,10 @@ function draw() {
           })
         )
       }
+    }
+    const bar = fillBar(node as { fillFraction?: number })
+    if (bar) {
+      group.add(bar)
     }
     group.add(
       new Text({

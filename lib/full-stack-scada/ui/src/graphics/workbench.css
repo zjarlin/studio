@@ -582,3 +582,9 @@
 .runtime-readings [data-quality='stale'] {
   color: #fbbf24;
 }
+
+.runtime-range {
+  margin-left: 6px;
+  color: var(--el-text-color-secondary, #909399);
+  font-style: normal;
+}
