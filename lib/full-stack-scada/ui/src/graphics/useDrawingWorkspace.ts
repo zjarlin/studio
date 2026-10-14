@@ -12,6 +12,8 @@ import {
   validateScene,
   type DrawingCommand,
   type DrawingNode,
+  type DrawingShape,
+  type ShapeKind,
   type DrawingScene
 } from './scene.mjs'
 
@@ -45,6 +47,9 @@ export function useDrawingWorkspace(
   const canvas = ref<DrawingCanvasHandle>()
   const selectedId = ref('')
   const selected = computed(() => scene.value.nodes.find((node) => node.id === selectedId.value))
+  const selectedShape = computed(() =>
+    scene.value.shapes?.find((shape) => shape.id === selectedId.value)
+  )
   const editing = ref(true)
   const error = ref('')
   const connecting = ref(false)
@@ -71,7 +76,7 @@ export function useDrawingWorkspace(
     future.value = []
     scene.value = next
     error.value = ''
-    if (!next.nodes.some((node) => node.id === selectedId.value)) {
+    if (![...next.nodes, ...(next.shapes ?? [])].some((node) => node.id === selectedId.value)) {
       selectedId.value = ''
     }
   }
@@ -107,6 +112,27 @@ export function useDrawingWorkspace(
     }
     if (run([command])) {
       selectedId.value = id
+    }
+  }
+
+  function addShape(kind: ShapeKind, position?: { x: number; y: number }) {
+    const id = newId('shape')
+    const offset = ((scene.value.shapes?.length ?? 0) % 5) * 24
+    const shape = {
+      id,
+      kind,
+      x: Math.round(position?.x ?? 180 + offset),
+      y: Math.round(position?.y ?? 140 + offset),
+      ...(kind === 'text' ? { text: t('shapes.text'), fill: '#d8e7f0', stroke: 'none' } : {})
+    }
+    if (run([{ op: 'addShape', shape }])) {
+      selectedId.value = id
+    }
+  }
+
+  function updateShape(patch: Partial<Omit<DrawingShape, 'id' | 'kind'>>) {
+    if (selectedShape.value) {
+      run([{ op: 'updateShape', id: selectedShape.value.id, patch }])
     }
   }
 
@@ -158,16 +184,31 @@ export function useDrawingWorkspace(
       return
     }
     connecting.value = !connecting.value
-    sourceId.value = connecting.value ? selectedId.value : ''
+    sourceId.value = connecting.value ? (selected.value?.id ?? '') : ''
   }
 
   function remove() {
-    if (selected.value) {
-      run([{ op: 'remove', id: selected.value.id }])
+    if (selectedId.value) {
+      run([{ op: 'remove', id: selectedId.value }])
     }
   }
 
   function duplicate() {
+    if (selectedShape.value) {
+      const shape = selectedShape.value
+      const id = newId('shape')
+      if (
+        run([
+          {
+            op: 'addShape',
+            shape: { ...shape, id, x: shape.x + 32, y: shape.y + 32 }
+          }
+        ])
+      ) {
+        selectedId.value = id
+      }
+      return
+    }
     if (!selected.value) {
       return
     }
@@ -307,6 +348,9 @@ export function useDrawingWorkspace(
     canvas,
     selectedId,
     selected,
+    selectedShape,
+    addShape,
+    updateShape,
     editing,
     error,
     connecting,

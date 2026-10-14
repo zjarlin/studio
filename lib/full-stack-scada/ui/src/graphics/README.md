@@ -23,6 +23,7 @@ import IndustrialLibrary from './graphics/IndustrialLibrary.vue'
 import { emptyScene, applyDrawingCommands, exportSceneSvg } from './scene.mjs'
 
 const scene = applyDrawingCommands(emptyScene(), [
+  { op: 'addShape', shape: { id: 'frame', kind: 'roundedRectangle', x: 80, y: 170, width: 600, height: 230, fill: 'none' } },
   { op: 'add', node: { id: 'pump-a', symbol: 'centrifugal-pump', x: 100, y: 200, label: '输送泵', state: 'running' } },
   { op: 'add', node: { id: 'tank-a', symbol: 'vertical-tank', x: 500, y: 200, label: '储罐' } },
   { op: 'connect', id: 'pipe-a', from: { node: 'pump-a', port: 'out' }, to: { node: 'tank-a', port: 'in' } },
@@ -35,6 +36,10 @@ const svg = exportSceneSvg(scene)
 - `update`：只修改 `x/y/scale/rotation/label/state/binding`。
 - `connect`：以图元 ID 和端口 ID 连线；节点移动、旋转与缩放后端点随之变化。
 - `remove`：删除节点或连线；删除节点会一并移除其连线。
+
+`version: 1` 增加可选 `shapes` 数组；旧图纸读取后规范化为空数组。形状类型为 `rectangle/roundedRectangle/ellipse/line/text`，不占用工业符号或端口。工具栏支持点选创建和拖入定位，选中后可改位置、尺寸、缩放、旋转、填充色、描边和文本，复制、删除、撤销重做沿用同一事务。基本形状绘制在连线上方、工业符号下方。
+
+Agent 可使用 `addShape { shape }` 和 `updateShape { id, patch }`，删除仍用 `remove { id }`。颜色仅接受 `#RRGGBB` 或 `none`；宽高为 1..8192（直线允许单轴为 0）、字号为 8..256、文本最多 2000 字符；形状与工业符号共用总量 500 的限制，ID 在形状、符号、连线间唯一。多边形、扇形、自由曲线及形状动态绑定仍待实现。
 
 指令数组整批校验后返回新场景，不修改输入。失败抛出带 `code` 的 `DrawingError`，UI 本地化显示且保留旧图；没有 `eval`、动态脚本或设备写入。界面中的「绘图指令」消费同一协议，Agent 可生成指令后交由它校验，但尚未接入在线模型或 MCP。
 
@@ -77,3 +82,5 @@ corepack pnpm build:official
 
 
 项目运行态动作在工作台宿主执行。设备写入、内部变量、流程和 HTTP 请求由 JVM 项目动作服务授权；HTTP 是否开放由应用宿主的精确 origin allowlist 决定。导航、提示与延迟是 UI 行为。公共画布内核不执行领域动作。
+
+基本形状浏览器回归在消费宿主运行：`IOT_E2E_URL=http://127.0.0.1:5173 node scripts/scada-shapes.e2e.cjs`（工作目录：父仓 `apps/iot-platform/ui`，需已有 Playwright）。脚本打开现有 `canvas-plugin-fixture.html`，验证五类形状、拖动、属性、复制删除、撤销重做、导入导出和预览；这是页面夹具验收，不代表正式项目授权与持久化已验收。

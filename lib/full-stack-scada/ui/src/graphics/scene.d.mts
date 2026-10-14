@@ -37,14 +37,41 @@ export interface DrawingConnection {
   from: DrawingEndpoint
   to: DrawingEndpoint
 }
+export type ShapeKind = 'rectangle' | 'roundedRectangle' | 'ellipse' | 'line' | 'text'
+export const SHAPE_KINDS: ShapeKind[]
+export interface DrawingShape {
+  id: string
+  kind: ShapeKind
+  x: number
+  y: number
+  width: number
+  height: number
+  scale: number
+  rotation: number
+  fill: string
+  stroke: string
+  strokeWidth: number
+  text: string
+  fontSize: number
+}
 export interface DrawingScene {
   version: 1
   width: number
   height: number
   nodes: DrawingNode[]
+  shapes?: DrawingShape[]
   connections: DrawingConnection[]
 }
 export type DrawingCommand =
+  | {
+      op: 'addShape'
+      shape: Pick<DrawingShape, 'id' | 'kind' | 'x' | 'y'> & Partial<DrawingShape>
+    }
+  | {
+      op: 'updateShape'
+      id: string
+      patch: Partial<Omit<DrawingShape, 'id' | 'kind'>>
+    }
   | {
       op: 'add'
       node: Pick<DrawingNode, 'id' | 'symbol' | 'x' | 'y'> & Partial<DrawingNode>

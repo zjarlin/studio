@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ComponentLayer from '../../../../canvas-kernel/ui/src/core/ComponentLayer.vue'
-import { resolveSymbol, subscribeRegistry } from '../../../../canvas-kernel/ui/src/plugin/registry.mjs'
+import {
+  resolveSymbol,
+  subscribeRegistry
+} from '../../../../canvas-kernel/ui/src/plugin/registry.mjs'
 import { normalizeSymbolConfig } from '../../../../canvas-kernel/ui/src/plugin/config.mjs'
 import type { EventPayload } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
-import { Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
+import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
 import ScadaCanvas from '../../../../canvas-kernel/ui/src/core/ScadaCanvas.vue'
 import {
   connectionPath,
   type DrawingCommand,
   type DrawingNode,
+  type DrawingShape,
   type DrawingScene
 } from './scene.mjs'
 
@@ -46,13 +50,25 @@ const componentNodes = computed(() => {
   if (props.editing) return []
   void geometryVersion.value
   void registryVersion.value
-  return props.scene.nodes.flatMap(node => {
+  return props.scene.nodes.flatMap((node) => {
     const symbol = resolveSymbol(node.symbol)
     if (!symbol?.component) return []
     const group = objects.get(node.id)
-    return [{ node: { ...node, config: normalizeSymbolConfig(node.symbol, node.config) }, component: symbol.component,
-      x: group?.x ?? node.x, y: group?.y ?? node.y, scale: group?.scaleX ?? node.scale,
-      rotation: group?.rotation ?? node.rotation, width: symbol.width, height: symbol.height }]
+    return [
+      {
+        node: {
+          ...node,
+          config: normalizeSymbolConfig(node.symbol, node.config)
+        },
+        component: symbol.component,
+        x: group?.x ?? node.x,
+        y: group?.y ?? node.y,
+        scale: group?.scaleX ?? node.scale,
+        rotation: group?.rotation ?? node.rotation,
+        width: symbol.width,
+        height: symbol.height
+      }
+    ]
   })
 })
 const renderDisposers: Array<() => void> = []
@@ -86,7 +102,7 @@ function dispatch(payload: EventPayload) {
 let objects = new Map<string, Group>()
 const connectors = new Map<string, Path>()
 
-function nodeGeometry(node: DrawingNode, group: Group) {
+function nodeGeometry<T extends DrawingNode | DrawingShape>(node: T, group: Group) {
   return {
     ...node,
     x: group.x ?? node.x,
@@ -112,7 +128,7 @@ function commitGeometry() {
     return
   }
   const commands: DrawingCommand[] = []
-  for (const node of props.scene.nodes) {
+  for (const node of [...props.scene.nodes, ...(props.scene.shapes ?? [])]) {
     const group = objects.get(node.id)
     if (!group) {
       continue
@@ -129,7 +145,11 @@ function commitGeometry() {
         ([key, value]) => Math.abs(node[key as keyof typeof patch] - value) > 0.0001
       )
     ) {
-      commands.push({ op: 'update', id: node.id, patch })
+      commands.push({
+        op: 'kind' in node ? 'updateShape' : 'update',
+        id: node.id,
+        patch
+      })
     }
   }
   if (commands.length) {
@@ -178,7 +198,12 @@ function draw() {
       grid.push(`M 0 ${y} L ${props.scene.width} ${y}`)
     }
     world.add(
-      new Path({ path: grid.join(' '), stroke: '#ffffff08', strokeWidth: 1, hittable: false })
+      new Path({
+        path: grid.join(' '),
+        stroke: '#ffffff08',
+        strokeWidth: 1,
+        hittable: false
+      })
     )
     for (const line of props.scene.connections) {
       const connector = new Path({
@@ -190,6 +215,49 @@ function draw() {
       })
       connectors.set(line.id, connector)
       world.add(connector)
+    }
+    for (const shape of props.scene.shapes ?? []) {
+      const group = new Group({
+        id: shape.id,
+        x: shape.x,
+        y: shape.y,
+        scaleX: shape.scale,
+        scaleY: shape.scale,
+        rotation: shape.rotation,
+        editable: props.editing,
+        hitChildren: false
+      })
+      const style = {
+        width: shape.width,
+        height: shape.height,
+        fill: shape.fill === 'none' ? undefined : shape.fill,
+        stroke: shape.stroke === 'none' ? undefined : shape.stroke,
+        strokeWidth: shape.strokeWidth
+      }
+      const factories = {
+        rectangle: () => new Rect(style),
+        roundedRectangle: () =>
+          new Rect({
+            ...style,
+            cornerRadius: Math.min(16, shape.width / 2, shape.height / 2)
+          }),
+        ellipse: () => new Ellipse(style),
+        line: () =>
+          new Path({
+            path: `M 0 0 L ${shape.width} ${shape.height}`,
+            stroke: style.stroke,
+            strokeWidth: shape.strokeWidth
+          }),
+        text: () =>
+          new Text({
+            text: shape.text,
+            fontSize: shape.fontSize,
+            fill: style.fill
+          })
+      }
+      group.add(factories[shape.kind]())
+      objects.set(shape.id, group)
+      world.add(group)
     }
     for (const node of props.scene.nodes) {
       const palette = symbolPalette(node.state)
@@ -207,10 +275,25 @@ function draw() {
         hitChildren: false
       })
       const symbol = findSymbol(node.symbol, props.catalog)
-      group.add(new Rect({ width: symbol.width, height: symbol.height + 26, fill: '#00000000' }))
+      group.add(
+        new Rect({
+          width: symbol.width,
+          height: symbol.height + 26,
+          fill: '#00000000'
+        })
+      )
       for (const part of symbol.parts) {
         if (part.image !== undefined) {
-          group.add(new LeaferImage({ url: part.image, x: part.x, y: part.y, width: part.width, height: part.height, objectFit: 'contain' }))
+          group.add(
+            new LeaferImage({
+              url: part.image,
+              x: part.x,
+              y: part.y,
+              width: part.width,
+              height: part.height,
+              objectFit: 'contain'
+            })
+          )
         } else if (part.text !== undefined) {
           group.add(
             new Text({
@@ -275,14 +358,19 @@ function draw() {
         const renderedEditing = props.editing
         const dispose = renderer({
           group,
-          node: { ...node, config: normalizeSymbolConfig(node.symbol, node.config) },
+          node: {
+            ...node,
+            config: normalizeSymbolConfig(node.symbol, node.config)
+          },
           palette,
           editing: renderedEditing,
-          dispatch: payload => {
+          dispatch: (payload) => {
             // 重画、退出运行态、切换图纸或注销插件后，异步回调立即失效。
             if (
-              generation !== renderGeneration || renderedScene !== props.scene ||
-              renderedEditing || resolveSymbol(node.symbol) !== pluginSymbol
+              generation !== renderGeneration ||
+              renderedScene !== props.scene ||
+              renderedEditing ||
+              resolveSymbol(node.symbol) !== pluginSymbol
             ) {
               return
             }
@@ -334,5 +422,11 @@ defineExpose({ fit, zoom, point, redraw: draw })
     @reshape="updateConnections"
     @commit="commitGeometry"
   />
-  <ComponentLayer v-if="!editing" :nodes="componentNodes" :viewport="viewport" :editing="editing" @event="dispatch" />
+  <ComponentLayer
+    v-if="!editing"
+    :nodes="componentNodes"
+    :viewport="viewport"
+    :editing="editing"
+    @event="dispatch"
+  />
 </template>

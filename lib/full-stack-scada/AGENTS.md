@@ -36,6 +36,10 @@ scada/runtime/index
 - 设备不可读、不可写或未配置时不能返回零值或静默成功。
 - 画面、流程和项目的更新必须携带 `expectedRevision` 做乐观锁。
 
+## 基本形状
+
+`scene.mjs` 的 `version: 1` 图纸增加可选 `shapes` 集合，旧图纸仍可读取。基本形状用 `addShape/updateShape/remove` 命令，经同一事务、历史和 SVG 导出处理；几何与纯色白名单在文档边界校验，禁止透传渲染参数。详见图库指南。
+
 ## 验证
 
 ```bash

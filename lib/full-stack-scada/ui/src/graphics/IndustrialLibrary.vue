@@ -41,7 +41,14 @@ import { resolveDocumentActions } from './events.mjs'
 import { useDrawingWorkspace } from './useDrawingWorkspace'
 import DrawingCanvas from './DrawingCanvas.vue'
 import SymbolPreview from './SymbolPreview.vue'
-import { validateScene, type DrawingNode, type DrawingScene } from './scene.mjs'
+import ShapeProperties from './ShapeProperties.vue'
+import {
+  SHAPE_KINDS,
+  type ShapeKind,
+  validateScene,
+  type DrawingNode,
+  type DrawingScene
+} from './scene.mjs'
 import type { DrawingReading } from './runtime.mjs'
 
 const props = withDefaults(
@@ -132,6 +139,9 @@ const {
   canvas,
   selectedId,
   selected,
+  selectedShape,
+  addShape,
+  updateShape,
   editing,
   error,
   connecting,
@@ -263,7 +273,10 @@ function setProperty(property: PropertyContribution, event: Event) {
     const patch = property.apply?.(value, selected.value) ?? {
       config: { ...selected.value.config, [property.key]: value }
     }
-    const config = patch.config ?? { ...selected.value.config, [property.key]: value }
+    const config = patch.config ?? {
+      ...selected.value.config,
+      [property.key]: value
+    }
     update({
       ...patch,
       config: normalizeSymbolConfig(selected.value.symbol, config)
@@ -314,6 +327,14 @@ function drag(event: DragEvent, code: string) {
 }
 
 function drop(event: DragEvent) {
+  if (!editing.value) {
+    return
+  }
+  const shape = event.dataTransfer?.getData('application/x-scada-shape') as ShapeKind
+  if (SHAPE_KINDS.includes(shape)) {
+    addShape(shape, canvas.value!.point(event.clientX, event.clientY))
+    return
+  }
   const code = event.dataTransfer?.getData('application/x-scada-symbol')
   if (!code || !catalog.value.some((entry) => entry.code === code) || !editing.value) {
     return
@@ -541,6 +562,19 @@ function numeric(event: Event) {
               {{ t(connecting ? 'connecting' : 'connect') }}
             </button>
           </div>
+          <div class="tool-group" :aria-label="t('shapes.title')">
+            <button
+              v-for="kind in SHAPE_KINDS"
+              :key="kind"
+              type="button"
+              :disabled="!editing"
+              :draggable="editing"
+              @dragstart="$event.dataTransfer?.setData('application/x-scada-shape', kind)"
+              @click="addShape(kind)"
+            >
+              {{ t('shapes.' + kind) }}
+            </button>
+          </div>
           <div class="tool-group drawing-presets">
             <button type="button" :disabled="!editing" @click="load('example')">
               {{ t('example') }}
@@ -567,7 +601,7 @@ function numeric(event: Event) {
             @select="select"
             @change="run"
           />
-          <div v-if="!scene.nodes.length" class="canvas-empty">
+          <div v-if="!scene.nodes.length && !scene.shapes?.length" class="canvas-empty">
             {{ t('emptyHint') }}
           </div>
           <div class="canvas-caption">
@@ -583,8 +617,8 @@ function numeric(event: Event) {
         </div>
         <footer class="drawing-status">
           <span
-            >{{ scene.nodes.length }} {{ t('objects') }} · {{ scene.connections.length }}
-            {{ t('connections') }}</span
+            >{{ scene.nodes.length + (scene.shapes?.length ?? 0) }} {{ t('objects') }} ·
+            {{ scene.connections.length }} {{ t('connections') }}</span
           ><span :class="{ changed: dirty }">{{
             dirty ? t('unsaved') : `${scene.width} × ${scene.height}`
           }}</span>
@@ -708,7 +742,8 @@ function numeric(event: Event) {
             ><b>{{ definition.ports.map((port) => port.id).join(' · ') }}</b>
           </div>
           <div class="property-actions">
-            <button type="button" :disabled="!editing" @click="duplicate"> {{ t('copy') }}</button
+            <button type="button" :disabled="!editing" @click="duplicate">
+              {{ t('copy') }}</button
             ><button type="button" class="danger" :disabled="!editing" @click="remove">
               {{ t('remove') }}
             </button>
@@ -716,6 +751,17 @@ function numeric(event: Event) {
           <button type="button" class="export-symbol" @click="exportSymbol">
             {{ t('exportSymbol') }}
           </button>
+        </template>
+        <template v-else-if="selectedShape">
+          <ShapeProperties :shape="selectedShape" :editing="editing" :t="t" @update="updateShape" />
+          <div class="property-actions">
+            <button type="button" :disabled="!editing" @click="duplicate">
+              {{ t('copy') }}
+            </button>
+            <button type="button" class="danger" :disabled="!editing" @click="remove">
+              {{ t('remove') }}
+            </button>
+          </div>
         </template>
         <div v-else class="selection-empty">
           <span>⌖</span>
@@ -772,7 +818,8 @@ function numeric(event: Event) {
       <textarea v-model="commandText" :aria-label="t('commands')" spellcheck="false" />
       <p v-if="error" class="command-error" role="alert">{{ error }}</p>
       <div class="dialog-actions">
-        <button type="button" @click="commandDialog?.close()"> {{ t('cancel') }}</button
+        <button type="button" @click="commandDialog?.close()">
+          {{ t('cancel') }}</button
         ><button type="button" class="primary" @click="applyCommands">
           {{ t('apply') }}
         </button>
