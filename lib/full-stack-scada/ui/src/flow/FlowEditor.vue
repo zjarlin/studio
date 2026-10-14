@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import FlowCanvas from './FlowCanvas.vue'
 import {
@@ -35,12 +35,27 @@ interface FlowSummary {
   nodeCount: number
 }
 
+interface ArchivedFlow {
+  id: string
+  code: string
+  name: string
+  revision: string
+}
+
+interface FlowAsset {
+  id: string
+  code: string
+  name: string
+  revision: string
+  content: FlowDocument
+}
+
 interface FlowApi {
   list(projectId: string): Promise<FlowSummary[]>
   get(
     projectId: string,
     code: string
-  ): Promise<{ id: string; code: string; name: string; revision: string; content: FlowDocument }>
+  ): Promise<FlowAsset>
   save(payload: {
     projectId: string
     id?: string
@@ -49,6 +64,9 @@ interface FlowApi {
     revision: string
     document: FlowDocument
   }): Promise<{ id: string; revision: string }>
+  archive(projectId: string, id: string, revision: string): Promise<void>
+  archived(projectId: string, page: number): Promise<{ list: ArchivedFlow[]; total: number | string }>
+  restore(projectId: string, id: string, revision: string): Promise<FlowAsset>
   run(
     projectId: string,
     code: string,
@@ -60,6 +78,7 @@ const props = defineProps<{
   projectId: string
   flowApi: FlowApi
 }>()
+const emit = defineEmits<{ dirty: [value: boolean]; saving: [value: boolean] }>()
 
 const flows = ref<FlowSummary[]>([])
 const current = ref<{ id?: string; code: string; name: string; revision: string } | null>(null)
@@ -68,13 +87,27 @@ const selectedId = ref('')
 const pending = ref<{ nodeId: string; port: string; x: number; y: number } | null>(null)
 const saving = ref(false)
 const running = ref(false)
+const recycleVisible = ref(false)
+const archivedFlows = ref<ArchivedFlow[]>([])
+const recycleTotal = ref(0)
+const recyclePage = ref(1)
+const recycleBusy = ref(false)
+const recycleError = ref('')
+const savedDocument = ref('')
+const savedName = ref('')
 const canvas = ref<InstanceType<typeof FlowCanvas>>()
 
 const selectedNode = computed<FlowNode | null>(
   () => document.value.nodes.find((node) => node.nodeId === selectedId.value) ?? null
 )
 const errors = computed(() => validateFlowDocument(document.value))
-const canSave = computed(() => Boolean(current.value) && errors.value.length === 0 && !saving.value)
+const canSave = computed(() => Boolean(current.value) && errors.value.length === 0 && !saving.value && !running.value)
+const dirty = computed(() => Boolean(current.value) && (
+  !current.value?.id || current.value.name !== savedName.value ||
+  JSON.stringify(document.value) !== savedDocument.value
+))
+watch(dirty, (value) => emit('dirty', value), { immediate: true })
+watch(saving, (value) => emit('saving', value), { immediate: true })
 
 /** 调色板按分组展示目录节点，点击即落到画布空白区。 */
 const palette = computed(() =>
@@ -95,14 +128,32 @@ async function loadFlows() {
   flows.value = await props.flowApi.list(props.projectId)
 }
 
-async function openFlow(code: string) {
-  const flow = await props.flowApi.get(props.projectId, code)
+function applyFlow(flow: FlowAsset) {
   current.value = { id: flow.id, code: flow.code, name: flow.name, revision: flow.revision }
   document.value = normalizeFlowDocument(flow.content)
+  savedDocument.value = JSON.stringify(document.value)
+  savedName.value = flow.name
   selectedId.value = ''
 }
 
+async function confirmDiscard() {
+  if (!dirty.value) return true
+  try {
+    await ElMessageBox.confirm('当前流程有未保存修改，确定放弃？', '切换流程', { type: 'warning' })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function openFlow(code: string) {
+  if (saving.value || running.value || !(await confirmDiscard())) return
+  const flow = await props.flowApi.get(props.projectId, code)
+  applyFlow(flow)
+}
+
 async function createFlow() {
+  if (saving.value || running.value || !(await confirmDiscard())) return
   let code: string
   try {
     const result = await ElMessageBox.prompt('流程标识（字母、数字、下划线）', '新建流程', {
@@ -116,6 +167,8 @@ async function createFlow() {
   }
   current.value = { code, name: code, revision: '0' }
   document.value = emptyFlowDocument()
+  savedDocument.value = ''
+  savedName.value = ''
   selectedId.value = ''
 }
 
@@ -188,25 +241,91 @@ function dropConnection(connectionId: string) {
 }
 
 async function save() {
-  if (!current.value) {
+  if (!current.value || saving.value) {
     return false
   }
+  const flow = current.value
+  const submittedDocument = JSON.stringify(document.value)
+  const submittedName = flow.name
   saving.value = true
   try {
     const saved = await props.flowApi.save({
       projectId: props.projectId,
-      id: current.value.id,
-      code: current.value.code,
-      name: current.value.name,
-      revision: current.value.revision,
+      id: flow.id,
+      code: flow.code,
+      name: submittedName,
+      revision: flow.revision,
       document: document.value
     })
-    current.value = { ...current.value, id: saved.id, revision: saved.revision }
+    if (current.value?.code === flow.code) {
+      current.value = { ...current.value, id: saved.id, revision: saved.revision }
+      savedDocument.value = submittedDocument
+      savedName.value = submittedName
+    }
     await loadFlows()
     ElMessage.success('流程已保存')
     return true
   } finally {
     saving.value = false
+  }
+}
+
+async function loadArchived(page = recyclePage.value) {
+  recycleBusy.value = true
+  recycleError.value = ''
+  try {
+    const result = await props.flowApi.archived(props.projectId, page)
+    archivedFlows.value = result.list
+    recycleTotal.value = Number(result.total)
+    recyclePage.value = page
+  } catch (error) {
+    recycleError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    recycleBusy.value = false
+  }
+}
+
+async function archiveFlow() {
+  const flow = current.value
+  if (!flow?.id || dirty.value || saving.value || running.value) return
+  try {
+    await ElMessageBox.confirm(`归档“${flow.name}”？`, '归档流程', { type: 'warning' })
+  } catch {
+    return
+  }
+  saving.value = true
+  try {
+    await props.flowApi.archive(props.projectId, flow.id, flow.revision)
+    current.value = null
+    document.value = emptyFlowDocument()
+    selectedId.value = ''
+    await loadFlows()
+    ElMessage.success('流程已归档')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : String(error))
+  } finally {
+    saving.value = false
+  }
+}
+
+async function restoreFlow(flow: ArchivedFlow) {
+  if (recycleBusy.value || dirty.value) return
+  try {
+    await ElMessageBox.confirm(`恢复“${flow.name}”并沿用原资产身份？`, '恢复流程', { type: 'warning' })
+  } catch {
+    return
+  }
+  recycleBusy.value = true
+  try {
+    const restored = await props.flowApi.restore(props.projectId, flow.id, flow.revision)
+    applyFlow(restored)
+    recycleVisible.value = false
+    await loadFlows()
+    ElMessage.success('流程已恢复')
+  } catch (error) {
+    recycleError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    recycleBusy.value = false
   }
 }
 
@@ -249,7 +368,8 @@ defineExpose({ save, execute, openFlow })
     <aside class="flow-editor__palette" aria-label="节点调色板">
       <header class="flow-editor__head">
         <span>流程</span>
-        <ElButton size="small" type="primary" @click="createFlow">新建</ElButton>
+        <ElButton size="small" type="primary" :disabled="saving || running" @click="createFlow">新建</ElButton>
+        <ElButton size="small" :disabled="dirty || saving || running" @click="recycleVisible = true; loadArchived(1)">回收站</ElButton>
       </header>
       <ul class="flow-editor__flows">
         <li
@@ -284,6 +404,7 @@ defineExpose({ save, execute, openFlow })
           <ElButton size="small" @click="canvas?.fit()">适应画布</ElButton>
           <ElButton size="small" @click="autoLayout">自动布局</ElButton>
           <ElButton size="small" :loading="saving" :disabled="!canSave" @click="save">保存</ElButton>
+          <ElButton size="small" :disabled="!current.id || dirty || saving || running" @click="archiveFlow">归档</ElButton>
           <ElButton size="small" type="primary" :loading="running" :disabled="!canSave" @click="execute">
             运行
           </ElButton>
@@ -364,6 +485,21 @@ defineExpose({ save, execute, openFlow })
         选中节点后编辑属性；从节点右侧端口拖到目标节点左侧端口即可连线。
       </span>
     </aside>
+    <ElDialog v-model="recycleVisible" title="流程回收站" width="min(660px, 96vw)" :close-on-click-modal="!recycleBusy">
+      <ElAlert v-if="recycleError" :title="recycleError" type="error" :closable="false" />
+      <ElTable v-loading="recycleBusy" :data="archivedFlows" size="small" max-height="420">
+        <ElTableColumn prop="name" label="名称" min-width="150" />
+        <ElTableColumn prop="code" label="标识" min-width="130" />
+        <ElTableColumn prop="revision" label="修订" width="90" />
+        <ElTableColumn label="操作" width="100">
+          <template #default="{ row }">
+            <ElButton link type="primary" :disabled="recycleBusy || dirty" @click="restoreFlow(row)">恢复</ElButton>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+      <ElPagination v-if="recycleTotal > 20" :current-page="recyclePage" :page-size="20"
+        :total="recycleTotal" layout="prev, pager, next" @current-change="loadArchived" />
+    </ElDialog>
   </section>
 </template>
 

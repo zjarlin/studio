@@ -17,6 +17,7 @@ scada/runtime/index
 流程编辑器（`FlowEditor.vue` + `FlowCanvas.vue`），纯逻辑内核为 `flow-graph.mjs`。
 宿主按项目注入 `flowApi` 读写流程资产；流程由后端宿主（iot-platform 为 JVM）解释执行，
 不再依赖 sidecar 常驻进程。`get` 返回流程资产 ID 与资产修订，`save` 必须携带已有资产 ID 和预期资产修订，并返回保存后的资产 ID 与资产修订；不能用项目聚合修订替代。
+宿主还提供 `archive`、`archived` 和 `restore` 语义方法：归档走项目资产引用校验，恢复沿用原资产身份，重新校验流程节点、设备归属与脚本依赖；编辑器在未保存草稿存在时拒绝归档和恢复。
 
 ## 核心模型
 
