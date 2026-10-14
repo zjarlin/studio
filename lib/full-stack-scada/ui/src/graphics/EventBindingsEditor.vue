@@ -243,7 +243,7 @@ function number(event: Event) {
           <textarea
             :value="actionValue(action, `${bindingIndex}:${actionIndex}`)"
             :disabled="!editing"
-            :placeholder="t('actionValuePlaceholder')"
+            :placeholder="t('actionValuePlaceholder', { objectExample: JSON.stringify({ key: 'value' }) })"
             :aria-label="t('actionValue')"
             :aria-invalid="valueErrors[`${bindingIndex}:${actionIndex}`] || false"
             @change="updateValue(bindingIndex, actionIndex, $event)"

@@ -101,7 +101,7 @@ const zh = {
   eventInterval: '节点定时周期（毫秒）',
   actionType: '动作类型',
   actionValue: '动作值（JSON）',
-  actionValuePlaceholder: '例如：42、true、"文本"、{"key":"value"}；留空表示不指定值',
+  actionValuePlaceholder: '例如：42、true、"文本"、{objectExample}；留空表示不指定值',
   actionValueInvalid: '请输入有效 JSON，当前输入尚未应用。',
   actionMessage: '提示消息',
   actionFlow: '流程 Key',
@@ -322,7 +322,7 @@ const en = {
   actionType: 'Action type',
   actionValue: 'Action value (JSON)',
   actionValuePlaceholder:
-    'For example: 42, true, "text", {"key":"value"}; leave empty for no explicit value',
+    'For example: 42, true, "text", {objectExample}; leave empty for no explicit value',
   actionValueInvalid: 'Enter valid JSON. This input has not been applied.',
   actionMessage: 'Message',
   actionFlow: 'Flow key',
