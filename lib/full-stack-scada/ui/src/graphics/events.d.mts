@@ -3,6 +3,7 @@ import type { ScadaAction } from '../../../../canvas-kernel/ui/src/plugin/types.
 
 export interface DrawingEventBinding {
   event: ScadaEventType
+  intervalMillis?: number
   actions: ScadaAction[]
 }
 

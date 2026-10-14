@@ -68,3 +68,9 @@ corepack pnpm build:official
 ## 工程验收
 
 宿主的 `scripts/scada-workbench.e2e.cjs` 验证画面保存、刷新重开、点位绑定、运行状态、工具切换与离开保护。真实环境需通过 `IOT_E2E_AUTH_FILE` 指定现有账号会话，并配置 `IOT_E2E_URL`；使用隔离工程数据目录，不能覆盖用户已有工程。认证夹具用于 UI 和存储回归时必须明确标注，不能作为真实设备或部署验收证据。
+
+运行态事件可通过 `useDrawingRuntimeEvents({ active, context, scene, readings, dispatch })` 接入宿主。
+`active` 仅在运行态且画面加载完成时返回 true；`context` 应包含项目与画面身份。
+节点 `TIMER` 绑定支持 `intervalMillis`（100–86400000 毫秒，省略为 1000），同一节点多个周期绑定必须使用相同周期，统一派发一次。
+`CHANGE` 首次建立读数基线，后续仅比较值、状态、质量与报警语义，忽略采样时间刷新；坏质量或过期转换也会派发，但事件值为 undefined。
+计时器在退出运行态、上下文或节点绑定改变及组件释放时清理。宿主负责取消延迟后的动作以及操作权限，不应将 undefined 当作有效设备值。

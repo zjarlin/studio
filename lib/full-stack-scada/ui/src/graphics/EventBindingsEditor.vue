@@ -28,6 +28,12 @@ function addBinding() {
 function updateBinding(index: number, patch: Partial<DrawingEventBinding>) {
   const next = bindings()
   next[index] = { ...next[index], ...patch }
+  if (patch.event === 'TIMER') {
+    next[index].intervalMillis =
+      next.find((item, current) => current !== index && item.event === 'TIMER')?.intervalMillis ??
+      next[index].intervalMillis ??
+      1000
+  }
   commit(next)
 }
 
@@ -117,6 +123,24 @@ function number(event: Event) {
           {{ t('remove') }}
         </button>
       </div>
+      <label v-if="binding.event === 'TIMER'" class="event-binding__row">
+        {{ t('eventInterval') }}
+        <input
+          type="number"
+          min="100"
+          max="86400000"
+          step="100"
+          :value="binding.intervalMillis ?? 1000"
+          :disabled="!editing"
+          @change="
+            commit(
+              bindings().map((item) =>
+                item.event === 'TIMER' ? { ...item, intervalMillis: number($event) } : item
+              )
+            )
+          "
+        />
+      </label>
       <div v-for="(action, actionIndex) in binding.actions" :key="actionIndex" class="event-action">
         <select
           :value="action.type"
