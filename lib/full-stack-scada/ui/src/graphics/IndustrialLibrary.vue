@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onUnmounted, ref, toRaw, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onUnmounted,
+  ref,
+  toRaw,
+  watch,
+  type Component
+} from 'vue'
 import {
   acquirePlugins,
   subscribeRegistry,
@@ -93,6 +102,17 @@ const contributions = computed(() => {
     ])
   )
 })
+const slotComponentKeys = new Map<Component, number>()
+let nextSlotComponentKey = 1
+function slotComponentKey(component: Component) {
+  const existing = slotComponentKeys.get(component)
+  if (existing !== undefined) {
+    return existing
+  }
+  const key = nextSlotComponentKey++
+  slotComponentKeys.set(component, key)
+  return key
+}
 
 const {
   scene,
@@ -455,8 +475,8 @@ function numeric(event: Event) {
           <p v-if="!filtered.length" class="muted">{{ t('noResults') }}</p>
         </div>
         <component
-          v-for="(component, index) in contributions.leftPanel"
-          :key="index"
+          v-for="component in contributions.leftPanel"
+          :key="slotComponentKey(component)"
           :is="component"
           :scene="scene"
           :editing="editing"
@@ -466,8 +486,8 @@ function numeric(event: Event) {
       <main class="drawing-main">
         <div class="drawing-toolbar">
           <component
-            v-for="(component, index) in contributions.toolbar"
-            :key="index"
+            v-for="component in contributions.toolbar"
+            :key="slotComponentKey(component)"
             :is="component"
             :scene="scene"
             :editing="editing"
@@ -661,8 +681,8 @@ function numeric(event: Event) {
             />
           </label>
           <component
-            v-for="(component, index) in contributions.inspector"
-            :key="index"
+            v-for="component in contributions.inspector"
+            :key="slotComponentKey(component)"
             :is="component"
             :node="selected"
             :editing="editing"
@@ -689,8 +709,8 @@ function numeric(event: Event) {
           <p>{{ t('noSelection') }}</p>
         </div>
         <component
-          v-for="(component, index) in contributions.rightPanel"
-          :key="index"
+          v-for="component in contributions.rightPanel"
+          :key="slotComponentKey(component)"
           :is="component"
           :scene="scene"
           :node="selected"
