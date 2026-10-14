@@ -359,6 +359,45 @@
 .position-fields label {
   width: 50%;
 }
+.event-bindings {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #ffffff12;
+}
+.event-bindings__heading,
+.event-binding__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.event-bindings__heading strong {
+  color: #aac6d7;
+  font-size: 11px;
+}
+.event-bindings__empty {
+  margin-top: 8px !important;
+  color: #708ba2;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.event-binding {
+  display: grid;
+  gap: 7px;
+  margin-top: 9px;
+  padding: 8px;
+  border: 1px solid #2c4054;
+  border-radius: 5px;
+  background: #0f1d2b;
+}
+.event-binding__row select { min-width: 0; flex: 1; }
+.event-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 5px;
+}
+.event-action > * { min-width: 0; }
+.event-action__remove { padding-inline: 7px !important; }
 .port-summary {
   display: flex;
   flex-direction: column;

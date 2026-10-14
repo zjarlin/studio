@@ -23,7 +23,7 @@ scada/runtime/index
 
 - SVG 元素使用 `data-scada-id` 稳定标识，禁止依赖 CSS 选择器或 DOM 路径。
 - `dataBindings` 把变量、设备属性或表达式映射到文本、值或可见性。
-- `eventBindings` 把 `CLICK`、`CHANGE`、`POINTER_DOWN` 等事件映射到动作。
+- `eventBindings` 将 `ScadaEventType` 映射到 `ScadaAction`；Leafer 图纸把它保存在每个节点上，并与插件声明的默认事件合并交给宿主。旧 SVG 编辑器仍以 `ScadaSvgElement.eventBindings` 保存，二者协议一致，画布文档结构不同。
 - 流程节点首批覆盖注入、定时、条件、函数、设备读写、延迟、日志、实时输出和画面动作。
 - 实时变量通过 `/scada/ws?projectKey=...` 推送。
 

@@ -70,7 +70,9 @@ export interface EventPayload {
 export interface ScadaAction {
   type: string
   target?: string | null
+  source?: Record<string, unknown> | null
   value?: unknown
+  expression?: string | null
   message?: string | null
   flowKey?: string | null
   screenKey?: string | null

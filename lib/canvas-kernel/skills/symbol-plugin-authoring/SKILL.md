@@ -52,4 +52,4 @@ export const EXAMPLE_PLUGIN = {
 
 属性值存于图纸节点 `config`。默认值和属性类型在保存、导入及命令执行时校验；`apply` 返回 `{ config: { ...node.config, key: value } }`，不可返回组件实例或可执行代码。
 
-`events.onEvent` 返回动作由宿主处理。当前项目图纸宿主支持 `SHOW_MESSAGE`、`RUN_FLOW`，后者走项目 JVM 流程接口；其他动作会显式报错，新增动作要提供宿主处理器。内核不会执行动作。
+`events.onEvent` 返回动作由宿主处理。项目图纸还可在节点 `eventBindings` 中配置用户事件，两者在运行态合并后由宿主执行；当前支持 `SHOW_MESSAGE`、`DELAY` 和走项目 JVM 的 `RUN_FLOW`。`WRITE_DEVICE`、`SET_VARIABLE`、`HTTP_REQUEST` 仍显式报错，须先接入经授权的宿主处理器。内核不会执行动作。

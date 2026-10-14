@@ -14,4 +14,4 @@
 
 ## ScadaAction
 
-宿主现有动作类型为 `WRITE_DEVICE`、`SET_VARIABLE`、`RUN_FLOW`、`OPEN_SCREEN`、`SHOW_MESSAGE`、`HTTP_REQUEST`、`DELAY`。插件只声明动作数据，宿主负责鉴权、校验、执行、失败处理和审计。
+动作类型为 `WRITE_DEVICE`、`SET_VARIABLE`、`RUN_FLOW`、`SHOW_MESSAGE`、`HTTP_REQUEST`、`DELAY`。插件事件由 `events.onEvent` 声明默认动作；项目图纸也可在节点 `eventBindings` 保存用户动作，两者在运行态合并。iot-platform 图纸宿主目前实现 `SHOW_MESSAGE`、`DELAY`、`RUN_FLOW`；设备写入、变量写入、HTTP 请求待经授权的宿主处理器。内核只传递事件，不执行动作。

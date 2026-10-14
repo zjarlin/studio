@@ -26,6 +26,8 @@ import {
   type SymbolState
 } from './catalog.mjs'
 import { graphicsMessages } from './messages'
+import EventBindingsEditor from './EventBindingsEditor.vue'
+import { resolveDocumentActions } from './events.mjs'
 import { useDrawingWorkspace } from './useDrawingWorkspace'
 import DrawingCanvas from './DrawingCanvas.vue'
 import SymbolPreview from './SymbolPreview.vue'
@@ -251,9 +253,12 @@ function dispatchEvent(payload: EventPayload) {
       quality: reading?.quality,
       value: reading?.status === 'good' ? reading.value : undefined
     }
-    const actions = resolveEvents(node.symbol)
-      .filter((event) => event.kind === payload.type)
-      .flatMap((event) => event.onEvent?.(payload, context) ?? [])
+    const actions = [
+      ...resolveEvents(node.symbol)
+        .filter((event) => event.kind === payload.type)
+        .flatMap((event) => event.onEvent?.(payload, context) ?? []),
+      ...resolveDocumentActions(node, payload.type)
+    ]
     if (actions.length) emit('action', actions)
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -663,6 +668,7 @@ function numeric(event: Event) {
             :editing="editing"
             :update="update"
           />
+          <EventBindingsEditor :node="selected" :editing="editing" :update="update" />
           <slot name="binding" :node="selected" :update="update" :editing="editing" />
           <div class="port-summary">
             <span>{{ t('ports') }}</span

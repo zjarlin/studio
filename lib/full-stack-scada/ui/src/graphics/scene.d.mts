@@ -1,4 +1,5 @@
 import type { SymbolDefinition, SymbolState } from './catalog.mjs'
+import type { DrawingEventBinding } from './events.mjs'
 export interface DrawingBinding {
   variableId?: string
   deviceId?: string
@@ -19,6 +20,7 @@ export interface DrawingNode {
   label: string
   state: SymbolState
   config?: Record<string, unknown>
+  eventBindings?: DrawingEventBinding[]
   binding?: DrawingBinding
   /**
    * 运行态由位号量程算出的填充比例（0..1），只读视图消费；

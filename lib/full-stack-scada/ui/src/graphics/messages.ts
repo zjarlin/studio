@@ -45,6 +45,37 @@ const zh = {
   rotation: '旋转角度',
   ports: '连接端口',
   signals: '可绑定语义',
+  eventBindings: '事件绑定',
+  addEvent: '新增事件',
+  addAction: '新增动作',
+  noEventBindings: '未配置节点事件，仍会保留插件提供的默认事件。',
+  eventType: '事件类型',
+  actionType: '动作类型',
+  actionMessage: '提示消息',
+  actionFlow: '流程 Key',
+  actionScreen: '画面 Key',
+  actionDelay: '延迟毫秒数',
+  actionTarget: '动作目标',
+  events: {
+    LOAD: '加载',
+    CLICK: '点击',
+    DOUBLE_CLICK: '双击',
+    POINTER_DOWN: '按下',
+    POINTER_UP: '抬起',
+    CHANGE: '值变化',
+    ENTER: '指针进入',
+    LEAVE: '指针离开',
+    TIMER: '定时触发'
+  },
+  actions: {
+    WRITE_DEVICE: '设备写入',
+    SET_VARIABLE: '设置变量',
+    RUN_FLOW: '运行流程',
+    OPEN_SCREEN: '切换画面',
+    SHOW_MESSAGE: '显示消息',
+    HTTP_REQUEST: 'HTTP 请求',
+    DELAY: '延迟'
+  },
   noSelection: '选择画布中的图元来编辑属性',
   addHint: '点击图元添加，或拖入画布',
   previewHint: '当前仅展示图形和预设状态，尚未连接实时设备',
@@ -122,6 +153,7 @@ const zh = {
     selfConnection: '请选择另一个设备作为连接终点',
     invalidCommands: '绘图指令格式不正确',
     invalidBinding: '设备点位绑定或采样有效期不正确',
+    invalidEventBindings: '事件绑定格式或数量不正确',
     invalidJson: 'JSON 格式不正确'
   }
 }
@@ -174,6 +206,37 @@ const en = {
   rotation: 'Rotation',
   ports: 'Ports',
   signals: 'Binding semantics',
+  eventBindings: 'Event bindings',
+  addEvent: 'Add event',
+  addAction: 'Add action',
+  noEventBindings: 'No node event binding. Plugin defaults remain active.',
+  eventType: 'Event type',
+  actionType: 'Action type',
+  actionMessage: 'Message',
+  actionFlow: 'Flow key',
+  actionScreen: 'Screen key',
+  actionDelay: 'Delay in milliseconds',
+  actionTarget: 'Action target',
+  events: {
+    LOAD: 'Load',
+    CLICK: 'Click',
+    DOUBLE_CLICK: 'Double click',
+    POINTER_DOWN: 'Pointer down',
+    POINTER_UP: 'Pointer up',
+    CHANGE: 'Change',
+    ENTER: 'Pointer enter',
+    LEAVE: 'Pointer leave',
+    TIMER: 'Timer'
+  },
+  actions: {
+    WRITE_DEVICE: 'Write device',
+    SET_VARIABLE: 'Set variable',
+    RUN_FLOW: 'Run flow',
+    OPEN_SCREEN: 'Open screen',
+    SHOW_MESSAGE: 'Show message',
+    HTTP_REQUEST: 'HTTP request',
+    DELAY: 'Delay'
+  },
   noSelection: 'Select a symbol to edit its properties',
   addHint: 'Click to add or drag onto the canvas',
   previewHint: 'Symbols and preset states only; no live devices are connected',
@@ -251,6 +314,7 @@ const en = {
     selfConnection: 'Select a different destination',
     invalidCommands: 'Invalid drawing operations',
     invalidBinding: 'Invalid point binding or freshness interval',
+    invalidEventBindings: 'Invalid event binding format or size',
     invalidJson: 'Invalid JSON'
   }
 }
