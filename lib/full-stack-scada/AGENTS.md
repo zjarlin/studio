@@ -75,3 +75,9 @@ node --test lib/full-stack-scada/ui/src/runtime/assets.test.mjs
 ## 图纸运行态事件
 
 `ui/src/graphics/useDrawingRuntimeEvents.ts` 是运行态周期与读数变化的公共入口；最小配置、周期限制与清理语义见图库 README。宿主传入 `drawingReadings` 已解析的读数、当前项目/画面 context、运行态 active 和 dispatch，禁止直接将原始采样当作有效事件值。加载画面时停用 active；离开画面后宿主的异步动作必须检查上下文再继续执行。
+
+## 控制逻辑点值试算
+
+控制文档的 `fbd.tags` 与 `sfc.tags` 声明可携带 `variableId`，绑定同项目 `VARIABLE` 的稳定身份；`value` 保留为本地试算值，项目试算只有未绑定标签使用它。引用分析、保存、归档保护及跨项目引入都消费该绑定，引入后宿主重映射身份。
+
+`controlInputs(resource, assets, mode)` 返回当前图所需的传递变量依赖；`previewControl(resource, assets, observations, now, mode, state, singleStep)` 复用变量求值、FBD/SFC 内核，返回 value/quality/sampledAt/inputs。JVM 解释器 action `control-devices` 返回需要采样的设备身份，action `control-preview` 返回试算结果。宿主必须校验项目权限、保存资产及预期修订、设备归属，禁止用草稿替代保存定义；state 仅为当前图的临时步状态，不持久化也不触发设备动作。坏质量、缺失或过期返回空结果及实际质量，不能退回常量。验证从父仓运行 `node --test studio/lib/full-stack-scada/ui/src/runtime/control-assets.test.mjs` 与 `./kotlin test -m iot --include-classes='*ScadaAssetPreviewTest'`。

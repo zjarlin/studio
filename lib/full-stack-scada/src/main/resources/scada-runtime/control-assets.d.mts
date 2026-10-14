@@ -13,3 +13,5 @@ export function controlBlockRegistry(definitions?: ControlBlockDeclaration[]): R
   body?: (args: Record<string, unknown>, state: Record<string, unknown>) => Record<string, unknown>
 }>
 export function validateControlDocument(content: unknown): true
+
+export function controlVariableIds(content: { fbd: { tags: { variableId?: string | null }[] }; sfc: { tags: { variableId?: string | null }[] } }, mode?: "fbd" | "sfc"): string[]

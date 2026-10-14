@@ -58,3 +58,13 @@ export function analyzeAssetGraph(assets: ScadaResource[]): AssetGraphAnalysis
 
 /** 脚本引用分析：返回非局部的位号与函数引用；语法错误原样抛出。 */
 export function scriptReferences(asset: ScadaResource): { variables: string[]; functions: string[] }
+
+/** 只返回当前控制图的传递变量依赖，宿主按设备归属读取采样。 */
+export function controlInputs(resource: ScadaResource, assets: ScadaResource[], mode: 'fbd' | 'sfc'): ScadaResource[]
+export function previewControl(resource: ScadaResource, assets: ScadaResource[], observations: Record<string, unknown[]>, now: number, mode: 'fbd' | 'sfc', state?: Record<string, unknown> | null, singleStep?: boolean): {
+  value: Record<string, unknown> | null
+  quality: string
+  sampledAt: number | null
+  message?: string
+  inputs: VariableReading[]
+}
