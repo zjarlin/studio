@@ -612,6 +612,13 @@ class FrontendSourceCompilerTest {
         assertFalse(detail.contains("loadWorkspace()"))
         assertTrue(detail.contains("@refresh=\"refreshPanel\""))
         assertTrue(detail.contains(":record=\"detail\""))
+        // 详情工作区必须是确定高度的纵向 flex 容器，否则内部 AG Grid 的外层 wrapper 会塌缩、
+        // 行被裁掉（属性计数正常但表格空白）。锁定该渲染契约，避免回归。
+        assertTrue(detail.contains("height: calc(100vh - 110px);"))
+        assertTrue(detail.contains("min-height: 0;"))
+        assertTrue(detail.contains(".detail-workspace__tabs :deep(.el-tabs__content)"))
+        assertFalse(detail.contains("min-height: calc(100vh - 150px);"))
+        assertFalse(detail.contains("min-height: 420px;"))
         val refresh = detail.substringAfter("const refreshPanel = async").substringBefore("\n}")
         assertTrue(refresh.contains("emit('success')"))
         assertFalse(refresh.contains("formRef"))

@@ -178,7 +178,8 @@ defineExpose({ open })
 .detail-workspace {
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 150px);
+  height: calc(100vh - 110px);
+  min-height: 0;
   gap: 16px;
 }
 
@@ -207,7 +208,13 @@ defineExpose({ open })
 }
 
 .detail-workspace__tabs {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.detail-workspace__tabs :deep(.el-tabs__content) {
+  flex: 1 1 auto;
   min-height: 0;
 }
 
@@ -220,7 +227,11 @@ defineExpose({ open })
 }
 
 .detail-workspace__tabs :deep(.el-tab-pane) {
-  min-height: 420px;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .detail-workspace-dialog :deep(.el-dialog__body) {
