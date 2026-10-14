@@ -22,7 +22,20 @@ const zh = {
     fontSize: '字号',
     points: '点集',
     startAngle: '起始角度',
-    endAngle: '结束角度'
+    endAngle: '结束角度',
+    appearanceRules: '属性变化',
+    addAppearanceRule: '新增阈值',
+    appearanceHint: '按顺序匹配已绑定变量；仅质量正常且未过期的数值触发。',
+    operator: '比较方式',
+    operator_lt: '小于',
+    operator_lte: '小于等于',
+    operator_eq: '等于',
+    operator_gte: '大于等于',
+    operator_gt: '大于',
+    operator_between: '区间（含边界）',
+    threshold: '阈值',
+    thresholdEnd: '区间上限',
+    hidden: '匹配时隐藏'
   },
   title: '组态图库',
   subtitle: '矢量图元 · 自由组合 · 指令绘图',
@@ -186,6 +199,7 @@ const zh = {
     selfConnection: '请选择另一个设备作为连接终点',
     invalidCommands: '绘图指令格式不正确',
     invalidBinding: '设备点位绑定或采样有效期不正确',
+    invalidAppearanceRules: '属性变化规则格式、阈值或颜色不正确',
     invalidEventBindings: '事件绑定格式或数量不正确',
     invalidJson: 'JSON 格式不正确'
   }
@@ -215,7 +229,21 @@ const en = {
     fontSize: 'Font size',
     points: 'Points',
     startAngle: 'Start angle',
-    endAngle: 'End angle'
+    endAngle: 'End angle',
+    appearanceRules: 'Property changes',
+    addAppearanceRule: 'Add threshold',
+    appearanceHint:
+      'Rules use the bound variable in order and only run for fresh, good numeric values.',
+    operator: 'Comparison',
+    operator_lt: 'Less than',
+    operator_lte: 'Less than or equal',
+    operator_eq: 'Equal',
+    operator_gte: 'Greater than or equal',
+    operator_gt: 'Greater than',
+    operator_between: 'Between (inclusive)',
+    threshold: 'Threshold',
+    thresholdEnd: 'Upper bound',
+    hidden: 'Hide when matched'
   },
   title: 'SCADA symbol library',
   subtitle: 'Vector symbols · Composition · Drawing commands',
@@ -381,6 +409,7 @@ const en = {
     selfConnection: 'Select a different destination',
     invalidCommands: 'Invalid drawing operations',
     invalidBinding: 'Invalid point binding or freshness interval',
+    invalidAppearanceRules: 'Invalid property-change rule, threshold, or color',
     invalidEventBindings: 'Invalid event binding format or size',
     invalidJson: 'Invalid JSON'
   }

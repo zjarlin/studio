@@ -48,12 +48,25 @@ export type ShapeKind =
   | 'bezier'
   | 'text'
 export const SHAPE_KINDS: ShapeKind[]
+export type AppearanceOperator = 'lt' | 'lte' | 'eq' | 'gte' | 'gt' | 'between'
+export const APPEARANCE_OPERATORS: AppearanceOperator[]
+export interface AppearanceRule {
+  operator: AppearanceOperator
+  value: number
+  value2?: number
+  fill?: string
+  stroke?: string
+  hidden?: boolean
+}
 export interface DrawingPoint {
   x: number
   y: number
 }
 export interface DrawingShape {
   binding?: DrawingBinding
+  appearanceRules?: AppearanceRule[]
+  /** 运行态规则求值结果，不进入图纸文档。 */
+  runtimeHidden?: boolean
   id: string
   kind: ShapeKind
   x: number
@@ -106,6 +119,7 @@ export class DrawingError extends Error {
 }
 export function emptyScene(): DrawingScene
 export function validateBinding(value: unknown): DrawingBinding | undefined
+export function validateAppearanceRules(value: unknown): AppearanceRule[]
 export function validateScene(value: unknown, catalog?: SymbolDefinition[]): DrawingScene
 export function applyDrawingCommands(
   scene: DrawingScene,

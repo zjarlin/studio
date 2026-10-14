@@ -194,12 +194,20 @@ const displayScene = computed(() =>
             return shape
           }
           const reading = props.readings?.[shape.id]
+          const appearance = reading?.appearance
           return {
             ...shape,
-            text:
-              reading?.status === 'good'
-                ? reading.text ?? ''
-                : t('runtime.' + (reading?.status ?? 'missing'))
+            ...(appearance?.fill !== undefined ? { fill: appearance.fill } : {}),
+            ...(appearance?.stroke !== undefined ? { stroke: appearance.stroke } : {}),
+            ...(appearance?.hidden !== undefined ? { runtimeHidden: appearance.hidden } : {}),
+            ...(shape.kind === 'text' && shape.binding
+              ? {
+                  text:
+                    reading?.status === 'good'
+                      ? (reading.text ?? '')
+                      : t('runtime.' + (reading?.status ?? 'missing'))
+                }
+              : {})
           }
         }),
         nodes: scene.value.nodes.map((node) => {
@@ -755,8 +763,7 @@ function numeric(event: Event) {
             ><b>{{ definition.ports.map((port) => port.id).join(' · ') }}</b>
           </div>
           <div class="property-actions">
-            <button type="button" :disabled="!editing" @click="duplicate">
-              {{ t('copy') }}</button
+            <button type="button" :disabled="!editing" @click="duplicate"> {{ t('copy') }}</button
             ><button type="button" class="danger" :disabled="!editing" @click="remove">
               {{ t('remove') }}
             </button>
@@ -832,8 +839,7 @@ function numeric(event: Event) {
       <textarea v-model="commandText" :aria-label="t('commands')" spellcheck="false" />
       <p v-if="error" class="command-error" role="alert">{{ error }}</p>
       <div class="dialog-actions">
-        <button type="button" @click="commandDialog?.close()">
-          {{ t('cancel') }}</button
+        <button type="button" @click="commandDialog?.close()"> {{ t('cancel') }}</button
         ><button type="button" class="primary" @click="applyCommands">
           {{ t('apply') }}
         </button>

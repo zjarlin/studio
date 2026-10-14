@@ -90,3 +90,7 @@ corepack pnpm build:official
 `DrawingShape.binding` 与 `DrawingNode.binding` 共用受限协议和宿主 `binding` 插槽，更新形状使用 `updateShape`。`drawingReadings` 同时解析两类对象，沿用质量、新鲜度与变量报警语义。托管运行态的文本形状显示格式化读数或异常状态；原设计文本不变，其他形状读数由运行栏显示。宿主必须同时纳入形状的设备归属、变量引用与导入导出校验。
 
 验证：`node --test lib/full-stack-scada/ui/src/graphics/shape-bindings.test.mjs`（Studio 根目录）。
+
+### 基本形状阈值属性
+
+形状可配置最多 16 条有序 `appearanceRules`，比较器为 `lt/lte/eq/gte/gt/between`，效果为填充色、描边色和隐藏。规则引用同一形状的 `binding`，消费项目变量的质量/新鲜度保护后的数值；首条匹配规则生效。颜色仅接受 `none` 或六位十六进制色，不接受脚本、表达式源码或渲染参数。坏质量、非数值、无数据和过期值均不返回效果。效果只写入运行视图，不污染持久化设计文档，服务端在保存边界再次验证。

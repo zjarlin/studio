@@ -218,6 +218,9 @@ function draw() {
       world.add(connector)
     }
     for (const shape of props.scene.shapes ?? []) {
+      if (shape.runtimeHidden) {
+        continue
+      }
       const group = new Group({
         id: shape.id,
         x: shape.x,

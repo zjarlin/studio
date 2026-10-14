@@ -1,4 +1,4 @@
-import type { DrawingScene } from './scene.mjs'
+import type { DrawingScene, AppearanceRule } from './scene.mjs'
 import type { SymbolState } from './catalog.mjs'
 import type { VariableReading } from '../runtime/assets.mjs'
 export interface DrawingObservation {
@@ -17,6 +17,7 @@ export interface DrawingReading {
   text?: string
   quality?: string
   sampledAt?: number
+  appearance?: { fill?: string; stroke?: string; hidden?: boolean }
   // 位号量程驱动的填充比例（0..1）与所用量程；无量程或非数值读数时不出现。
   fillFraction?: number
   rangeMin?: number
@@ -32,6 +33,10 @@ export function drawingReadings(
   now?: number,
   variables?: VariableReading[]
 ): Record<string, DrawingReading>
+export function evaluateAppearance(
+  value: unknown,
+  rules?: AppearanceRule[]
+): { fill?: string; stroke?: string; hidden?: boolean } | undefined
 
 export function fillFraction(
   value: unknown,
