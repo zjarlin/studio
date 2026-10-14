@@ -12,6 +12,7 @@ import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } 
 import ScadaCanvas from '../../../../canvas-kernel/ui/src/core/ScadaCanvas.vue'
 import {
   connectionPath,
+  shapePath,
   type DrawingCommand,
   type DrawingNode,
   type DrawingShape,
@@ -244,7 +245,21 @@ function draw() {
         ellipse: () => new Ellipse(style),
         line: () =>
           new Path({
-            path: `M 0 0 L ${shape.width} ${shape.height}`,
+            path: shapePath(shape),
+            stroke: style.stroke,
+            strokeWidth: shape.strokeWidth
+          }),
+        sector: () => new Path({ path: shapePath(shape), ...style }),
+        polygon: () => new Path({ path: shapePath(shape), ...style }),
+        polyline: () =>
+          new Path({
+            path: shapePath(shape),
+            stroke: style.stroke,
+            strokeWidth: shape.strokeWidth
+          }),
+        bezier: () =>
+          new Path({
+            path: shapePath(shape),
             stroke: style.stroke,
             strokeWidth: shape.strokeWidth
           }),

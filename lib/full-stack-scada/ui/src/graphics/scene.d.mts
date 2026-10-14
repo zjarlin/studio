@@ -37,8 +37,21 @@ export interface DrawingConnection {
   from: DrawingEndpoint
   to: DrawingEndpoint
 }
-export type ShapeKind = 'rectangle' | 'roundedRectangle' | 'ellipse' | 'line' | 'text'
+export type ShapeKind =
+  | 'rectangle'
+  | 'roundedRectangle'
+  | 'ellipse'
+  | 'sector'
+  | 'line'
+  | 'polyline'
+  | 'polygon'
+  | 'bezier'
+  | 'text'
 export const SHAPE_KINDS: ShapeKind[]
+export interface DrawingPoint {
+  x: number
+  y: number
+}
 export interface DrawingShape {
   id: string
   kind: ShapeKind
@@ -53,6 +66,9 @@ export interface DrawingShape {
   strokeWidth: number
   text: string
   fontSize: number
+  points?: DrawingPoint[]
+  startAngle?: number
+  endAngle?: number
 }
 export interface DrawingScene {
   version: 1
@@ -100,6 +116,7 @@ export function portPosition(
   endpoint: DrawingEndpoint,
   catalog?: SymbolDefinition[]
 ): { x: number; y: number }
+export function shapePath(shape: DrawingShape): string
 export function connectionPath(
   scene: DrawingScene,
   line: DrawingConnection,
