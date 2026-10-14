@@ -67,7 +67,7 @@ function effect(index: number, key: 'fill' | 'stroke', event: Event) {
 
 const animationTargets = ['scale', 'rotation', 'x', 'y'] as const
 const animationDefaults = {
-  scale: { outputMin: 1, outputMax: 2 },
+  scale: { outputMin: 1, outputMax: 2, axis: 'both' as const },
   rotation: { outputMin: 0, outputMax: 90 },
   x: { outputMin: 0, outputMax: 100 },
   y: { outputMin: 0, outputMax: 100 }
@@ -83,7 +83,11 @@ function setAnimation(target: (typeof animationTargets)[number], enabled: boolea
   } else {
     delete animations[target]
   }
-  emit('update', { animations: Object.keys(animations).length ? animations : undefined })
+  const supportsOrigin = Boolean(animations.scale || animations.rotation)
+  emit('update', {
+    animations: Object.keys(animations).length ? animations : undefined,
+    ...(!supportsOrigin && props.shape.animationOrigin ? { animationOrigin: undefined } : {})
+  })
 }
 function updateAnimation(
   target: (typeof animationTargets)[number],
@@ -102,6 +106,28 @@ function updateAnimation(
     next.inputMin = next.inputMax - 1
   }
   emit('update', { animations: { ...props.shape.animations, [target]: next } })
+}
+function updateScaleAxis(event: Event) {
+  const mapping = props.shape.animations?.scale
+  if (!mapping) return
+  const axis = (event.target as HTMLSelectElement).value as 'both' | 'x' | 'y'
+  emit('update', {
+    animations: { ...props.shape.animations, scale: { ...mapping, axis } }
+  })
+}
+function setAnimationOrigin(enabled: boolean) {
+  emit('update', {
+    animationOrigin: enabled ? (props.shape.animationOrigin ?? { x: 0.5, y: 0.5 }) : undefined
+  })
+}
+function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
+  const value = Math.min(100, Math.max(0, Number((event.target as HTMLInputElement).value)))
+  emit('update', {
+    animationOrigin: {
+      ...(props.shape.animationOrigin ?? { x: 0.5, y: 0.5 }),
+      [key]: value / 100
+    }
+  })
 }
 </script>
 
@@ -259,6 +285,18 @@ function updateAnimation(
         </label>
       </legend>
       <template v-if="shape.animations?.[target]">
+        <label v-if="target === 'scale'">
+          {{ t('shapes.scaleAxis') }}
+          <select
+            :value="shape.animations.scale?.axis ?? 'both'"
+            :disabled="!editing"
+            @change="updateScaleAxis"
+          >
+            <option value="both">{{ t('shapes.scaleAxis_both') }}</option>
+            <option value="x">{{ t('shapes.scaleAxis_x') }}</option>
+            <option value="y">{{ t('shapes.scaleAxis_y') }}</option>
+          </select>
+        </label>
         <label>
           {{ t('shapes.inputMin') }}
           <input
@@ -297,6 +335,48 @@ function updateAnimation(
             :value="shape.animations[target]?.outputMax"
             :disabled="!editing"
             @change="updateAnimation(target, 'outputMax', $event)"
+          />
+        </label>
+      </template>
+    </fieldset>
+    <fieldset
+      v-if="shape.animations?.scale || shape.animations?.rotation"
+      class="geometry-animation animation-origin"
+    >
+      <legend>
+        <label>
+          <input
+            type="checkbox"
+            :checked="Boolean(shape.animationOrigin)"
+            :disabled="!editing"
+            @change="setAnimationOrigin(($event.target as HTMLInputElement).checked)"
+          />
+          {{ t('shapes.animationOrigin') }}
+        </label>
+      </legend>
+      <template v-if="shape.animationOrigin">
+        <label>
+          {{ t('shapes.animationOriginX') }}
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            :value="shape.animationOrigin.x * 100"
+            :disabled="!editing"
+            @change="updateAnimationOrigin('x', $event)"
+          />
+        </label>
+        <label>
+          {{ t('shapes.animationOriginY') }}
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            :value="shape.animationOrigin.y * 100"
+            :disabled="!editing"
+            @change="updateAnimationOrigin('y', $event)"
           />
         </label>
       </template>

@@ -203,7 +203,10 @@ const displayScene = computed(() =>
                   x: shape.x + (animation.x ?? 0),
                   y: shape.y + (animation.y ?? 0),
                   scale: shape.scale * (animation.scale ?? 1),
-                  rotation: shape.rotation + (animation.rotation ?? 0)
+                  rotation: shape.rotation + (animation.rotation ?? 0),
+                  runtimeScaleX: shape.scale * (animation.scaleX ?? animation.scale ?? 1),
+                  runtimeScaleY: shape.scale * (animation.scaleY ?? animation.scale ?? 1),
+                  ...(shape.animationOrigin ? { runtimeOrigin: shape.animationOrigin } : {})
                 }
               : {}),
             ...(appearance?.fill !== undefined ? { fill: appearance.fill } : {}),

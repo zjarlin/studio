@@ -18,7 +18,14 @@ export interface DrawingReading {
   quality?: string
   sampledAt?: number
   appearance?: { fill?: string; stroke?: string; hidden?: boolean }
-  animation?: { scale?: number; rotation?: number; x?: number; y?: number }
+  animation?: {
+    scale?: number
+    scaleX?: number
+    scaleY?: number
+    rotation?: number
+    x?: number
+    y?: number
+  }
   // 位号量程驱动的填充比例（0..1）与所用量程；无量程或非数值读数时不出现。
   fillFraction?: number
   rangeMin?: number
@@ -37,7 +44,16 @@ export function drawingReadings(
 export function evaluateShapeAnimations(
   value: unknown,
   animations?: ShapeAnimations
-): { scale?: number; rotation?: number; x?: number; y?: number } | undefined
+):
+  | {
+      scale?: number
+      scaleX?: number
+      scaleY?: number
+      rotation?: number
+      x?: number
+      y?: number
+    }
+  | undefined
 export function evaluateAppearance(
   value: unknown,
   rules?: AppearanceRule[]

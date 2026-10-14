@@ -225,9 +225,12 @@ function draw() {
         id: shape.id,
         x: shape.x,
         y: shape.y,
-        scaleX: shape.scale,
-        scaleY: shape.scale,
+        scaleX: shape.runtimeScaleX ?? shape.scale,
+        scaleY: shape.runtimeScaleY ?? shape.scale,
         rotation: shape.rotation,
+        ...(shape.runtimeOrigin
+          ? { around: { ...shape.runtimeOrigin, type: 'percent' as const } }
+          : {}),
         editable: props.editing,
         hitChildren: false
       })

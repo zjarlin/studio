@@ -56,8 +56,13 @@ export interface LinearShapeAnimation {
   inputMax: number
   outputMin: number
   outputMax: number
+  axis?: 'both' | 'x' | 'y'
 }
 export type ShapeAnimations = Partial<Record<ShapeAnimationTarget, LinearShapeAnimation>>
+export interface ShapeAnimationOrigin {
+  x: number
+  y: number
+}
 export interface AppearanceRule {
   operator: AppearanceOperator
   value: number
@@ -74,8 +79,13 @@ export interface DrawingShape {
   binding?: DrawingBinding
   appearanceRules?: AppearanceRule[]
   animations?: ShapeAnimations
+  animationOrigin?: ShapeAnimationOrigin
   /** 运行态规则求值结果，不进入图纸文档。 */
   runtimeHidden?: boolean
+  /** 运行态几何结果，不进入图纸文档。 */
+  runtimeScaleX?: number
+  runtimeScaleY?: number
+  runtimeOrigin?: ShapeAnimationOrigin
   id: string
   kind: ShapeKind
   x: number
@@ -130,6 +140,7 @@ export function emptyScene(): DrawingScene
 export function validateBinding(value: unknown): DrawingBinding | undefined
 export function validateAppearanceRules(value: unknown): AppearanceRule[]
 export function validateShapeAnimations(value: unknown): ShapeAnimations | undefined
+export function validateAnimationOrigin(value: unknown): ShapeAnimationOrigin | undefined
 export function validateScene(value: unknown, catalog?: SymbolDefinition[]): DrawingScene
 export function applyDrawingCommands(
   scene: DrawingScene,

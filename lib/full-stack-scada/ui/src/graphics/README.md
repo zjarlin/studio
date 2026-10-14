@@ -98,8 +98,8 @@ corepack pnpm build:official
 
 ### 基本形状几何动画
 
-`DrawingShape.animations` 支持 `scale`、`rotation`、`x`、`y` 四个可选目标。每个目标配置 `inputMin/inputMax/outputMin/outputMax`，输入必须严格递增且在 ±1e12 内；输出可递增或递减，缩放倍数限 0.25–8，角度增量限 ±360，位移限 ±8192。输入越界钳位到端点。形状必须有项目变量或设备点位绑定；函数计算结果通过已保存变量参与映射。
+`DrawingShape.animations` 支持 `scale`、`rotation`、`x`、`y` 四个可选目标。每个目标配置 `inputMin/inputMax/outputMin/outputMax`，输入必须严格递增且在 ±1e12 内；输出可递增或递减，缩放倍数限 0.05–8，角度增量限 ±360，位移限 ±8192。缩放的 `axis` 可选 `both/x/y`；`animationOrigin` 用 0–1 的百分比坐标设置缩放与旋转共用中心。输入越界钳位到端点。形状必须有项目变量或设备点位绑定；函数计算结果通过已保存变量参与映射。
 
-`drawingReadings` 只对有效且新鲜的数值返回 `animation`。运行视图将缩放倍数乘到设计缩放，角度与位移加到设计值；异常读数恢复设计几何。设计态、保存、导出和撤销历史继续使用原始文档。映射禁止脚本与未知字段，保存边界重复验证。当前不含动画时长、方向性缩放、旋转中心偏移或定向填充。
+`drawingReadings` 只对有效且新鲜的数值返回 `animation`。运行视图将缩放倍数乘到设计缩放，角度与位移加到设计值；异常读数恢复设计几何。设计态、保存、导出和撤销历史继续使用原始文档。映射禁止脚本与未知字段，保存边界重复验证。当前不含动画时长或定向填充；缩放与旋转暂共用一个变换中心。
 
 验证：`shape-bindings.test.mjs` 覆盖映射端点、越界、反向、异常质量及协议校验；宿主 `scripts/scada-shape-bindings.e2e.cjs` 检查真实 Vue/Leafer 运行图形、坏质量恢复及文档隔离。夹具启动时设置 `IOT_E2E_FIXTURE=canvas-plugin-fixture.html`，以启用相同宿主的共享包别名。
