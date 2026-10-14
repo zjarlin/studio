@@ -68,6 +68,6 @@ node --test lib/full-stack-scada/ui/src/runtime/assets.test.mjs
 
 ## 项目资产复用计划
 
-`scada-runtime/imports.mjs` 的 `planAssetImport(sourceState, targetState, input, targetDeviceIds)` 为宿主已授权的两份资产状态计算只读计划；JVM `ScadaEvaluator` 输入 action="plan-import"，字段为 source/target/request/targetDevices。模块选择 views/variables/functions/scripts/flows 自动带入传递依赖（流程会带入脚本及其位号、函数），复用同标识兼容资源需明确传入 reuseIds；设备变量、直接画面绑定及流程设备读写节点使用 bindings 显式映射。
+`scada-runtime/imports.mjs` 的 `planAssetImport(sourceState, targetState, input, targetDeviceIds)` 为宿主已授权的两份资产状态计算只读计划；JVM `ScadaEvaluator` 输入 action="plan-import"，字段为 source/target/request/targetDevices。模块选择 views/variables/functions/scripts/flows/dashboards 自动带入传递依赖（流程带入脚本及其位号、函数，大屏带入画面与变量），复用同标识兼容资源需明确传入 reuseIds；设备变量、画面与大屏直接设备绑定及流程设备读写节点使用 bindings 显式映射。
 
-返回 assets/items/conflicts/bindings/accepted/layout。assets 暂保留来源身份，宿主必须在原子提交时重新分配身份并映射画面 variableId；本包不创建数据库记录或执行用户函数。宿主必须校验双方权限、映射设备归属、预览及提交修订、容量和请求大小，并且不复制运行配置与历史。存在冲突时不得部分导入。测试从父仓运行 `node --test studio/lib/full-stack-scada/ui/src/runtime/imports.test.mjs`。
+返回 assets/items/conflicts/bindings/accepted/layout。assets 暂保留来源身份，宿主必须在原子提交时重新分配身份并映射画面与大屏的 variableId；大屏 SCREEN_REF 使用画面代码，不需要身份改写。本包不创建数据库记录或执行用户函数。宿主必须校验双方权限、映射设备归属、预览及提交修订、容量和请求大小，并且不复制运行配置与历史。存在冲突时不得部分导入。测试从父仓运行 `node --test studio/lib/full-stack-scada/ui/src/runtime/imports.test.mjs`。
