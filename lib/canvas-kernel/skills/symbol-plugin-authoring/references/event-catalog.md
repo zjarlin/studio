@@ -14,4 +14,4 @@
 
 ## ScadaAction
 
-动作类型为 `WRITE_DEVICE`、`SET_VARIABLE`、`RUN_FLOW`、`SHOW_MESSAGE`、`HTTP_REQUEST`、`DELAY`。插件事件由 `events.onEvent` 声明默认动作；项目图纸也可在节点 `eventBindings` 保存用户动作，两者在运行态合并。iot-platform 图纸宿主目前实现 `SHOW_MESSAGE`、`DELAY`、`RUN_FLOW`；设备写入、变量写入、HTTP 请求待经授权的宿主处理器。内核只传递事件，不执行动作。
+动作类型为 `WRITE_DEVICE`、`SET_VARIABLE`、`RUN_FLOW`、`SHOW_MESSAGE`、`HTTP_REQUEST`、`DELAY`。插件事件由 `events.onEvent` 声明默认动作；项目图纸也可在节点 `eventBindings` 保存用户动作，两者在运行态合并。iot-platform 将设备写入、内部变量写入、流程和 HTTP 请求提交至项目级 JVM 动作服务；要求项目成员与工程写权限，设备必须属于项目。HTTP 仅在 `SCADA_HTTP_ACTION_ALLOWED_ORIGINS` 精确 origin 白名单内可用，默认关闭且不跟随重定向。画面导航、消息和延迟由 UI 宿主处理。内核只传递事件，不执行动作。

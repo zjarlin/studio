@@ -21,6 +21,12 @@ function commit(next: DrawingEventBinding[]) {
   props.update({ eventBindings: next })
 }
 
+function targetPlaceholder(type: string) {
+  if (type === 'WRITE_DEVICE') return t('actionDeviceTarget')
+  if (type === 'SET_VARIABLE') return t('actionVariableTarget')
+  return t('actionHttpTarget')
+}
+
 function addBinding() {
   commit([...bindings(), { event: 'CLICK', actions: [] }])
 }
@@ -191,7 +197,7 @@ function number(event: Event) {
           v-else
           :value="action.target ?? ''"
           :disabled="!editing"
-          :placeholder="t('actionTarget')"
+          :placeholder="targetPlaceholder(action.type)"
           @change="updateAction(bindingIndex, actionIndex, { target: text($event) })"
         />
         <button

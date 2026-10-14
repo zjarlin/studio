@@ -57,6 +57,9 @@ const zh = {
   actionScreen: '画面 Key',
   actionDelay: '延迟毫秒数',
   actionTarget: '动作目标',
+  actionDeviceTarget: '设备ID.属性Key',
+  actionVariableTarget: '内部变量标识',
+  actionHttpTarget: '白名单内的完整 HTTP(S) URL',
   events: {
     LOAD: '加载',
     CLICK: '点击',
@@ -219,6 +222,9 @@ const en = {
   actionScreen: 'Screen key',
   actionDelay: 'Delay in milliseconds',
   actionTarget: 'Action target',
+  actionDeviceTarget: 'deviceId.propertyKey',
+  actionVariableTarget: 'Internal variable code',
+  actionHttpTarget: 'Full HTTP(S) URL on the host allowlist',
   events: {
     LOAD: 'Load',
     CLICK: 'Click',
