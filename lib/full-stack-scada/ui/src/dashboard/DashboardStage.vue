@@ -4,7 +4,7 @@ import { Frame, Group, Image, Path, Rect, Text } from 'leafer-ui'
 import { findSymbol, symbolPalette, type SymbolState } from '../graphics/catalog.mjs'
 import { connectionPath, type DrawingNode, type DrawingScene } from '../graphics/scene.mjs'
 import type { DrawingReading } from '../graphics/runtime.mjs'
-import ScadaCanvas from '../graphics/ScadaCanvas.vue'
+import ScadaCanvas from '../../../../canvas-kernel/ui/src/core/ScadaCanvas.vue'
 import type { DashboardDocument, DashboardRect, DashboardWidget } from './dashboard.mjs'
 import { chartMarkup } from './charts.mjs'
 

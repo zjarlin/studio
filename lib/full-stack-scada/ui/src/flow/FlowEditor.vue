@@ -1,0 +1,456 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import FlowCanvas from './FlowCanvas.vue'
+import {
+  addConnection,
+  applyAutoLayout,
+  createNode,
+  emptyFlowDocument,
+  FLOW_CATEGORIES,
+  FLOW_NODE_CATALOG,
+  moveNode,
+  nearestPort,
+  nodeFields,
+  normalizeFlowDocument,
+  removeConnection,
+  removeNode,
+  renameNode,
+  updateNodeConfig,
+  validateFlowDocument,
+  type FlowDocument,
+  type FlowNode,
+  type FlowNodeType
+} from './flow-graph.mjs'
+
+/**
+ * 流程编辑器：左侧调色板、中间 LeaferJS 画布、右侧属性面板。
+ * 数据访问全部经注入的 flowApi，编辑器本身不关心宿主是桌面还是浏览器。
+ */
+interface FlowSummary {
+  id: string
+  code: string
+  name: string
+  revision: string
+  nodeCount: number
+}
+
+interface FlowApi {
+  list(projectId: string): Promise<FlowSummary[]>
+  get(
+    projectId: string,
+    code: string
+  ): Promise<{ code: string; name: string; revision: string; content: FlowDocument }>
+  save(payload: {
+    projectId: string
+    code: string
+    name: string
+    revision: string
+    document: FlowDocument
+  }): Promise<{ revision: string }>
+  run(
+    projectId: string,
+    code: string,
+    input: Record<string, unknown>
+  ): Promise<{ outputs?: Record<string, unknown> }>
+}
+
+const props = defineProps<{
+  projectId: string
+  flowApi: FlowApi
+}>()
+
+const flows = ref<FlowSummary[]>([])
+const current = ref<{ code: string; name: string; revision: string } | null>(null)
+const document = ref<FlowDocument>(emptyFlowDocument())
+const selectedId = ref('')
+const pending = ref<{ nodeId: string; port: string; x: number; y: number } | null>(null)
+const saving = ref(false)
+const running = ref(false)
+const canvas = ref<InstanceType<typeof FlowCanvas>>()
+
+const selectedNode = computed<FlowNode | null>(
+  () => document.value.nodes.find((node) => node.nodeId === selectedId.value) ?? null
+)
+const errors = computed(() => validateFlowDocument(document.value))
+const canSave = computed(() => Boolean(current.value) && errors.value.length === 0 && !saving.value)
+
+/** 调色板按分组展示目录节点，点击即落到画布空白区。 */
+const palette = computed(() =>
+  FLOW_CATEGORIES.map((category) => ({
+    ...category,
+    nodes: Object.entries(FLOW_NODE_CATALOG)
+      .filter(([, definition]) => definition.category === category.value)
+      .map(([type, definition]) => ({ type: type as FlowNodeType, label: definition.label }))
+  })).filter((group) => group.nodes.length > 0)
+)
+
+const fields = computed(() => (selectedNode.value ? nodeFields(selectedNode.value.type) : []))
+
+async function loadFlows() {
+  if (!props.projectId) {
+    return
+  }
+  flows.value = await props.flowApi.list(props.projectId)
+}
+
+async function openFlow(code: string) {
+  const flow = await props.flowApi.get(props.projectId, code)
+  current.value = { code: flow.code, name: flow.name, revision: flow.revision }
+  document.value = normalizeFlowDocument(flow.content)
+  selectedId.value = ''
+}
+
+async function createFlow() {
+  let code: string
+  try {
+    const result = await ElMessageBox.prompt('流程标识（字母、数字、下划线）', '新建流程', {
+      inputValue: `flow_${Date.now()}`,
+      inputPattern: /^[A-Za-z_][A-Za-z0-9_]{0,79}$/,
+      inputErrorMessage: '标识需以字母或下划线开头'
+    })
+    code = result.value.trim()
+  } catch {
+    return
+  }
+  current.value = { code, name: code, revision: '0' }
+  document.value = emptyFlowDocument()
+  selectedId.value = ''
+}
+
+function addNode(type: FlowNodeType) {
+  const index = document.value.nodes.length
+  const node = createNode(type, {
+    x: 120 + (index % 3) * 220,
+    y: 120 + Math.floor(index / 3) * 140
+  })
+  document.value = { ...document.value, nodes: [...document.value.nodes, node] }
+  selectedId.value = node.nodeId
+}
+
+function selectNode(id: string) {
+  selectedId.value = id
+}
+
+/** 拖拽结束写回几何；内核只改文档，画布重绘由响应式驱动。 */
+function applyMove(payload: { nodeId: string; x: number; y: number }) {
+  document.value = moveNode(document.value, payload.nodeId, payload.x, payload.y)
+}
+
+/** 端口拖拽：起点在输出端口，落点命中输入端口时建立连线。 */
+function startConnect(payload: { nodeId: string; port: string; x: number; y: number }) {
+  pending.value = payload
+}
+
+function finishConnect(payload: { x: number; y: number }) {
+  const start = pending.value
+  pending.value = null
+  if (!start) {
+    return
+  }
+  const hit = nearestPort(document.value, payload.x, payload.y)
+  if (!hit || hit.port === 'out') {
+    return
+  }
+  const result = addConnection(document.value, start.nodeId, start.port, hit.nodeId, hit.port)
+  if (result.error) {
+    ElMessage.warning(result.error)
+    return
+  }
+  document.value = result.document
+}
+
+function updateField(key: string, value: unknown) {
+  if (!selectedNode.value) {
+    return
+  }
+  document.value = updateNodeConfig(document.value, selectedNode.value.nodeId, { [key]: value })
+}
+
+function applyRename(name: string) {
+  if (!selectedNode.value) {
+    return
+  }
+  document.value = renameNode(document.value, selectedNode.value.nodeId, name)
+}
+
+function deleteSelected() {
+  if (!selectedNode.value) {
+    return
+  }
+  document.value = removeNode(document.value, selectedNode.value.nodeId)
+  selectedId.value = ''
+}
+
+function dropConnection(connectionId: string) {
+  document.value = removeConnection(document.value, connectionId)
+}
+
+async function save() {
+  if (!current.value) {
+    return false
+  }
+  saving.value = true
+  try {
+    const saved = await props.flowApi.save({
+      projectId: props.projectId,
+      code: current.value.code,
+      name: current.value.name,
+      revision: current.value.revision,
+      document: document.value
+    })
+    current.value = { ...current.value, revision: saved.revision }
+    await loadFlows()
+    ElMessage.success('流程已保存')
+    return true
+  } finally {
+    saving.value = false
+  }
+}
+
+/** 自动布局：按有向无环图分层重排节点坐标，只改布局不改语义。 */
+function autoLayout() {
+  if (document.value.nodes.length === 0) {
+    return
+  }
+  try {
+    document.value = applyAutoLayout(document.value)
+  } catch (error) {
+    ElMessage.warning(error instanceof Error ? error.message : '自动布局失败')
+  }
+}
+
+async function execute() {
+  if (!current.value) {
+    return
+  }
+  const persisted = await save()
+  if (!persisted || !current.value) {
+    return
+  }
+  running.value = true
+  try {
+    const result = await props.flowApi.run(props.projectId, current.value.code, {})
+    ElMessage.success(`执行完成：${JSON.stringify(result?.outputs ?? {})}`)
+  } finally {
+    running.value = false
+  }
+}
+
+onMounted(loadFlows)
+
+defineExpose({ save, execute, openFlow })
+</script>
+
+<template>
+  <section class="flow-editor">
+    <aside class="flow-editor__palette" aria-label="节点调色板">
+      <header class="flow-editor__head">
+        <span>流程</span>
+        <ElButton size="small" type="primary" @click="createFlow">新建</ElButton>
+      </header>
+      <ul class="flow-editor__flows">
+        <li
+          v-for="flow in flows"
+          :key="flow.code"
+          :class="{ 'is-active': current?.code === flow.code }"
+          @click="openFlow(flow.code)"
+        >
+          {{ flow.name }}（{{ flow.nodeCount }}）
+        </li>
+      </ul>
+      <div v-for="group in palette" :key="group.value" class="flow-editor__group">
+        <div class="flow-editor__group-title">{{ group.label }}</div>
+        <div class="flow-editor__group-nodes">
+          <button
+            v-for="item in group.nodes"
+            :key="item.type"
+            type="button"
+            class="flow-editor__palette-node"
+            @click="addNode(item.type)"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="flow-editor__main">
+      <div class="flow-editor__toolbar">
+        <template v-if="current">
+          <ElInput v-model="current.name" size="small" style="width: 200px" />
+          <ElButton size="small" @click="canvas?.fit()">适应画布</ElButton>
+          <ElButton size="small" @click="autoLayout">自动布局</ElButton>
+          <ElButton size="small" :loading="saving" :disabled="!canSave" @click="save">保存</ElButton>
+          <ElButton size="small" type="primary" :loading="running" :disabled="!canSave" @click="execute">
+            运行
+          </ElButton>
+        </template>
+        <span v-else class="flow-editor__hint">选择或新建流程</span>
+      </div>
+      <ElAlert v-if="errors.length" type="error" :closable="false" show-icon class="flow-editor__errors">
+        <div v-for="error in errors" :key="error">{{ error }}</div>
+      </ElAlert>
+      <div class="flow-editor__canvas">
+        <FlowCanvas
+          ref="canvas"
+          :document="document"
+          :selected-id="selectedId"
+          :editing="true"
+          :pending="pending"
+          label="流程编排画布"
+          @select="selectNode"
+          @move="applyMove"
+          @connect-start="startConnect"
+          @connect-end="finishConnect"
+        />
+      </div>
+    </main>
+
+    <aside class="flow-editor__properties" aria-label="节点属性">
+      <template v-if="selectedNode">
+        <header class="flow-editor__head">
+          <span>节点属性</span>
+          <ElButton link type="danger" @click="deleteSelected">删除</ElButton>
+        </header>
+        <ElForm label-position="top" size="small">
+          <ElFormItem label="名称">
+            <ElInput :model-value="selectedNode.name" @update:model-value="applyRename" />
+          </ElFormItem>
+          <ElFormItem v-for="field in fields" :key="field.key" :label="field.label">
+            <ElSelect
+              v-if="field.kind === 'select'"
+              :model-value="selectedNode.config[field.key]"
+              @update:model-value="(value) => updateField(field.key, value)"
+            >
+              <ElOption v-for="option in field.options ?? []" :key="option" :label="option" :value="option" />
+            </ElSelect>
+            <ElInputNumber
+              v-else-if="field.kind === 'number'"
+              :model-value="Number(selectedNode.config[field.key] ?? 0)"
+              :min="0"
+              @update:model-value="(value) => updateField(field.key, value)"
+            />
+            <ElInput
+              v-else-if="field.kind === 'textarea'"
+              type="textarea"
+              :rows="3"
+              :model-value="String(selectedNode.config[field.key] ?? '')"
+              @update:model-value="(value) => updateField(field.key, value)"
+            />
+            <ElInput
+              v-else
+              :placeholder="field.placeholder"
+              :model-value="String(selectedNode.config[field.key] ?? '')"
+              @update:model-value="(value) => updateField(field.key, value)"
+            />
+          </ElFormItem>
+        </ElForm>
+        <div class="flow-editor__connections">
+          <div class="flow-editor__group-title">连线</div>
+          <div
+            v-for="connection in document.connections.filter((item) => item.fromNodeId === selectedNode!.nodeId)"
+            :key="connection.connectionId"
+            class="flow-editor__connection"
+          >
+            <span>{{ connection.fromPort }} → {{ connection.toNodeId }}</span>
+            <ElButton link type="danger" @click="dropConnection(connection.connectionId)">删除</ElButton>
+          </div>
+        </div>
+      </template>
+      <span v-else class="flow-editor__hint">
+        选中节点后编辑属性；从节点右侧端口拖到目标节点左侧端口即可连线。
+      </span>
+    </aside>
+  </section>
+</template>
+
+<style scoped>
+.flow-editor {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 280px;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+}
+.flow-editor__palette,
+.flow-editor__properties {
+  border: 1px solid var(--el-border-color);
+  border-radius: 6px;
+  padding: 10px;
+  overflow: auto;
+}
+.flow-editor__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.flow-editor__flows {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.flow-editor__flows li {
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.flow-editor__flows li.is-active {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+.flow-editor__group-title {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin: 8px 0 6px;
+}
+.flow-editor__group-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.flow-editor__palette-node {
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: var(--el-bg-color);
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.flow-editor__palette-node:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+.flow-editor__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flow-editor__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.flow-editor__canvas {
+  position: relative;
+  flex: 1;
+  min-height: 460px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.flow-editor__hint {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+.flow-editor__connection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+</style>

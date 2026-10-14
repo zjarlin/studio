@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import { Group, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
-import ScadaCanvas from './ScadaCanvas.vue'
+import ScadaCanvas from '../../../../canvas-kernel/ui/src/core/ScadaCanvas.vue'
 import {
   connectionPath,
   type DrawingCommand,

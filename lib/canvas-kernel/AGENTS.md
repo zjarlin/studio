@@ -1,0 +1,58 @@
+# Canvas Kernel Agent 使用指南
+
+## 职责边界
+
+本模块是 Vue 3 + LeaferJS 的通用画布内核。它负责 App/world/editor 生命周期、坐标与缩放、图元注册、属性/事件/界面贡献、插件生命周期和纯函数自动布局；不认识 SCADA 位号、流程节点、大屏组件、表单字段、项目权限或持久化协议。
+
+业务域应在独立插件或宿主适配层中消费内核。禁止在 `core/`、`layout/`、`plugin/registry.mjs` 中加入行业分支，也禁止执行插件字符串脚本或 `eval`。
+
+## 真实依赖入口
+
+- Vue 3 与 LeaferJS 依赖由消费方前端宿主提供。
+- 公共入口是 `ui/src/index.ts`；仓库内可直接按源码路径导入。
+- `package.json` 仅声明源码 exports，当前没有外部 npm 发布坐标。
+- 工业图元只是 `plugin/industrial-symbols.mjs` 的内置示例，不是内核默认行为。
+
+## 最小使用
+
+```ts
+import {
+  ScadaCanvas,
+  registerPlugins,
+  resolveSymbol,
+  layoutDag
+} from '@studio/canvas-kernel'
+import { INDUSTRIAL_SYMBOLS_PLUGIN } from '@studio/canvas-kernel/plugins/industrial-symbols'
+
+registerPlugins(INDUSTRIAL_SYMBOLS_PLUGIN)
+const pump = resolveSymbol('centrifugal-pump')
+const layout = layoutDag({ nodes: [{ id: 'a' }], edges: [] })
+```
+
+`ScadaCanvas` 的 `editing=true` 是设计态，不派发图元事件；`editing=false` 是运行态，原生点击、双击、按下、抬起、进入和离开统一通过 `event` emit 输出。宿主负责根据节点业务数据和插件事件贡献生成并执行动作。
+
+## 生命周期与错误
+
+- `registerPlugins` 先完成整批校验与冲突检查，再注册并依次调用 `setup`。
+- 任一 `setup` 抛错时回滚本批注册；`unregisterPlugin` 与 `clearRegistry` 调用 `dispose`。
+- 插件 id、图元 id、属性 key、事件 id 冲突均 fail fast；详细问题由 `validateCanvasPlugin` 返回中文列表。
+- 自动布局输入有环时抛错，不返回半成品。
+
+## 新增插件
+
+读取 `skills/symbol-plugin-authoring/SKILL.md`，按契约创建模块后运行：
+
+```bash
+node lib/canvas-kernel/skills/symbol-plugin-authoring/scripts/validate-plugin.mjs <plugin-module.mjs>
+```
+
+## 验证
+
+从父仓 `apps/iot-platform/ui` 执行前端编译：
+
+```bash
+pnpm run typecheck
+pnpm run build:dev
+```
+
+纯函数最终统一验收入口由父仓测试脚本收集；模块维护阶段至少保证消费方编译通过。

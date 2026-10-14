@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { App, DragEvent, Group, type IUI } from 'leafer-ui'
+import { App, DragEvent, Group, PointerEvent, type IUI, type IUIEvent } from 'leafer-ui'
 import {
   EditorEvent,
   EditorMoveEvent,
   EditorRotateEvent,
   EditorScaleEvent
 } from '@leafer-in/editor'
+import { SCADA_EVENT_TYPES, toScadaEvent, type ScadaEventType } from '../events/event-map.mjs'
+
+interface CanvasEventPayload {
+  type: ScadaEventType
+  nodeId: string
+  pointer?: { x: number; y: number }
+  value?: unknown
+}
 
 // 通用 Leafer 画布底座：只负责 App / world / editor / 缩放 / 坐标 / 生命周期 / ResizeObserver。
 // 它不认识图元、连线、量程等任何业务概念；上层通过 render 回调把自己的元素画进 world，
@@ -36,6 +44,8 @@ const emit = defineEmits<{
   commit: []
   /** App 与 world 已就绪，上层应在此渲染自己的元素。 */
   ready: []
+  /** 运行态图元事件；设计态不派发，动作语义由宿主或插件解释。 */
+  event: [payload: CanvasEventPayload]
 }>()
 
 /** 底座对上层公开的接口，供宿主用等价类型约束（见 DrawingCanvas.vue 的 handle 声明）。 */
@@ -45,6 +55,7 @@ interface ScadaCanvasHandle {
   point(clientX: number, clientY: number): { x: number; y: number }
   world(): Group | undefined
   render(renderer: (world: Group, objects: Map<string, Group>) => void): void
+  dispatch(type: ScadaEventType, nodeId: string, value?: unknown): void
   select(id: string): void
   objects: Map<string, Group>
   getObject(id: string): Group | undefined
@@ -63,6 +74,34 @@ function worldGroup() {
 
 function getObject(id: string) {
   return objects.get(id)
+}
+
+function resolveNodeId(target: IUI | undefined) {
+  let current = target
+  while (current && current !== world) {
+    if (current.id && objects.get(current.id) === current) {
+      return current.id
+    }
+    current = current.parent as IUI | undefined
+  }
+  return ''
+}
+
+function dispatch(type: ScadaEventType, nodeId: string, value?: unknown, pointer?: { x: number; y: number }) {
+  if (props.editing || !nodeId || !SCADA_EVENT_TYPES.includes(type)) {
+    return
+  }
+  emit('event', { type, nodeId, value, pointer })
+}
+
+function onNativeEvent(event: IUIEvent) {
+  const type = toScadaEvent(event.type)
+  const nodeId = resolveNodeId(event.target as IUI | undefined)
+  if (!type || !nodeId) {
+    return
+  }
+  const pointer = world ? event.getInnerPoint(world) : undefined
+  dispatch(type, nodeId, undefined, pointer)
 }
 
 // 一次受守卫的重建：清空与重画由 renderer 负责，底座负责取消当前编辑器会话、
@@ -164,6 +203,16 @@ onMounted(() => {
       emit('commit')
     })
   )
+  for (const event of [
+    PointerEvent.TAP,
+    PointerEvent.DOUBLE_TAP,
+    PointerEvent.DOWN,
+    PointerEvent.UP,
+    PointerEvent.ENTER,
+    PointerEvent.LEAVE
+  ]) {
+    app.on(event, onNativeEvent)
+  }
   observer = new ResizeObserver(fit)
   observer.observe(surface.value!)
   emit('ready')
@@ -205,6 +254,7 @@ const handle = {
   point,
   world: worldGroup,
   render,
+  dispatch,
   select,
   objects,
   getObject

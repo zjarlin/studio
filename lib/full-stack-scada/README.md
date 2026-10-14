@@ -11,13 +11,12 @@ scada/project/index
 scada/screen/index
 scada/flow/index
 scada/runtime/index
-scada/node-red/index
 ```
 
-`scada/node-red/index` 只在桌面宿主中可用：页面读取 preload 暴露的
-`window.__codeStudioSidecars`，匹配 `id=node-red` 后直接 iframe 到 sidecar 的
-loopback origin，以便 Node-RED 的 `/comms` WebSocket 直连。浏览器或未启动 sidecar
-时显示空状态，不影响其余 SCADA 页面。
+流程编排不再挂载 Node-RED 或第二套运行时：`ui/src/flow/` 提供基于 LeaferJS 组态画布底座的
+流程编辑器（`FlowEditor.vue` + `FlowCanvas.vue`），纯逻辑内核为 `flow-graph.mjs`。
+宿主按项目注入 `flowApi` 读写流程资产；流程由后端宿主（iot-platform 为 JVM）解释执行，
+不再依赖 sidecar 常驻进程。
 
 ## 核心模型
 

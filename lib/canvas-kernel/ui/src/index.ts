@@ -1,0 +1,23 @@
+// 画布内核公开入口：只导出内核能力与插件契约，不导出任何业务域实现。
+export { default as ScadaCanvas } from './core/ScadaCanvas.vue'
+export {
+  INDUSTRIAL_SYMBOLS,
+  SYMBOL_CATEGORIES,
+  SYMBOL_STATES,
+  findSymbol,
+  symbolPalette
+} from './catalog/catalog.mjs'
+export { layoutDag } from './layout/dag-layout.mjs'
+export { toScadaEvent, SCADA_EVENT_TYPES, NATIVE_EVENT_TYPES } from './events/event-map.mjs'
+export {
+  registerPlugins,
+  unregisterPlugin,
+  resolveSymbol,
+  resolveEvents,
+  resolveProperties,
+  resolveSlots,
+  registeredSymbolCodes,
+  clearRegistry
+} from './plugin/registry.mjs'
+export { validateCanvasPlugin, validateSymbolPlugin } from './plugin/validate.mjs'
+export { INDUSTRIAL_SYMBOLS_PLUGIN } from './plugin/industrial-symbols.mjs'

@@ -1,0 +1,114 @@
+import type { Component } from 'vue'
+import type { ScadaEventType } from '../events/event-map.d.mts'
+
+/** 图元零件：路径或文本，fill/stroke 使用调色板语义键。 */
+export interface SymbolPart {
+  id: string
+  d?: string
+  text?: string
+  x?: number
+  y?: number
+  fontSize?: number
+  fill: string
+  stroke?: string
+  strokeWidth?: number
+}
+
+/** 具名端口，坐标在图元本地坐标系（默认 128×128）。 */
+export interface SymbolPort {
+  id: string
+  x: number
+  y: number
+}
+
+/** 图元定义（与 graphics/catalog 的 SymbolDefinition 兼容）。 */
+export interface SymbolDefinition {
+  code: string
+  category: string
+  width: number
+  height: number
+  parts: SymbolPart[]
+  ports: SymbolPort[]
+  signals: string[]
+}
+
+/** 只读节点视图：事件/属性回调的上下文，禁止回写文档。 */
+export interface SymbolNodeView {
+  id: string
+  symbol: string
+  value?: unknown
+  quality?: string
+  state?: string
+  now?: number
+  config?: Record<string, unknown>
+}
+
+/** 属性贡献：驱动属性面板 schema 化渲染。 */
+export interface PropertyContribution {
+  key: string
+  label: string
+  kind: 'text' | 'number' | 'select' | 'color' | 'boolean' | 'binding'
+  default?: unknown
+  options?: Array<{ label: string; value: string | number }>
+  group?: string
+  apply?: (value: unknown, node: SymbolNodeView) => Record<string, unknown>
+}
+
+/** 事件负载：命中后交给事件贡献。 */
+export interface EventPayload {
+  type: ScadaEventType
+  value?: unknown
+  nodeId?: string
+  pointer?: { x: number; y: number }
+}
+
+/** 动作（与 types/scada.ts 的 ScadaAction 对齐）。 */
+export interface ScadaAction {
+  type: string
+  target?: string | null
+  value?: unknown
+  message?: string | null
+  flowKey?: string | null
+  screenKey?: string | null
+  delayMillis?: number | null
+}
+
+/** 事件贡献：命中后返回待执行动作；内核透传，不解释动作语义。 */
+export interface EventContribution {
+  id: string
+  kind: ScadaEventType
+  label: string
+  payloadSchema?: PropertyContribution[]
+  onEvent?: (payload: EventPayload, ctx: SymbolNodeView) => ScadaAction[] | void
+}
+
+/** 界面贡献：插件向固定插槽注入 Vue 组件。 */
+export interface SlotContribution {
+  leftPanel?: Component[]
+  rightPanel?: Component[]
+  inspector?: Component[]
+  toolbar?: Component[]
+}
+
+/** 单个图元插件：图元 + 属性贡献 + 事件贡献。 */
+export interface SymbolPlugin {
+  id: string
+  name: string
+  category: string
+  i18nKey?: string
+  width: number
+  height: number
+  parts: SymbolPart[]
+  ports: SymbolPort[]
+  properties?: PropertyContribution[]
+  events?: EventContribution[]
+}
+
+/** 插件包：生命周期 + 若干图元 + 界面贡献。 */
+export interface CanvasPlugin {
+  id: string
+  symbols: SymbolPlugin[]
+  slots?: SlotContribution
+  setup?: () => void
+  dispose?: () => void
+}
