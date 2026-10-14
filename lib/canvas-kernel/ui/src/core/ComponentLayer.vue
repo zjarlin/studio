@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { onBeforeUnmount, type Component } from 'vue'
 import type { EventPayload, SymbolNodeView } from '../plugin/types.d.mts'
 
 interface ComponentNode {
@@ -12,14 +12,22 @@ interface ComponentNode {
   width: number
   height: number
 }
-defineProps<{
+const props = defineProps<{
   nodes: ComponentNode[]
   viewport: { x: number; y: number; scale: number }
   editing: boolean
 }>()
 const emit = defineEmits<{ event: [payload: EventPayload] }>()
-function dispatch(payload: EventPayload, nodeId: string) {
-  emit('event', { ...payload, nodeId })
+let unmounted = false
+onBeforeUnmount(() => {
+  unmounted = true
+})
+function dispatch(payload: EventPayload, item: ComponentNode) {
+  // 旧组件卸载时发出的事件不能落到已删除或替换的节点上。
+  if (unmounted || props.editing || !props.nodes.includes(item)) {
+    return
+  }
+  emit('event', { ...payload, nodeId: item.node.id })
 }
 </script>
 
@@ -40,19 +48,19 @@ function dispatch(payload: EventPayload, nodeId: string) {
         pointerEvents: editing ? 'none' : 'auto',
         transform: `translate(${item.x}px, ${item.y}px) rotate(${item.rotation}deg) scale(${item.scale})`
       }"
-      @click="dispatch({ type: 'CLICK' }, item.node.id)"
-      @dblclick="dispatch({ type: 'DOUBLE_CLICK' }, item.node.id)"
-      @pointerdown="dispatch({ type: 'POINTER_DOWN' }, item.node.id)"
-      @pointerup="dispatch({ type: 'POINTER_UP' }, item.node.id)"
-      @pointerenter="dispatch({ type: 'ENTER' }, item.node.id)"
-      @pointerleave="dispatch({ type: 'LEAVE' }, item.node.id)"
+      @click="dispatch({ type: 'CLICK' }, item)"
+      @dblclick="dispatch({ type: 'DOUBLE_CLICK' }, item)"
+      @pointerdown="dispatch({ type: 'POINTER_DOWN' }, item)"
+      @pointerup="dispatch({ type: 'POINTER_UP' }, item)"
+      @pointerenter="dispatch({ type: 'ENTER' }, item)"
+      @pointerleave="dispatch({ type: 'LEAVE' }, item)"
     >
       <component
         :is="item.component"
         :node="item.node"
         :config="item.node.config"
         :editing="editing"
-        @event="dispatch($event, item.node.id)"
+        @event="dispatch($event, item)"
       />
     </div>
   </div>

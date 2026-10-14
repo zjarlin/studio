@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ComponentLayer from '../../../../canvas-kernel/ui/src/core/ComponentLayer.vue'
-import { resolveSymbol } from '../../../../canvas-kernel/ui/src/plugin/registry.mjs'
+import { resolveSymbol, subscribeRegistry } from '../../../../canvas-kernel/ui/src/plugin/registry.mjs'
 import { normalizeSymbolConfig } from '../../../../canvas-kernel/ui/src/plugin/config.mjs'
 import type { EventPayload } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import { Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
@@ -40,9 +40,12 @@ const emit = defineEmits<{
 const canvas = ref<ScadaCanvasHandle>()
 const viewport = ref({ x: 0, y: 0, scale: 1 })
 const geometryVersion = ref(0)
+const registryVersion = ref(0)
+const unsubscribeRegistry = subscribeRegistry(() => registryVersion.value++)
 const componentNodes = computed(() => {
   if (props.editing) return []
   void geometryVersion.value
+  void registryVersion.value
   return props.scene.nodes.flatMap(node => {
     const symbol = resolveSymbol(node.symbol)
     if (!symbol?.component) return []
@@ -53,13 +56,31 @@ const componentNodes = computed(() => {
   })
 })
 const renderDisposers: Array<() => void> = []
+let renderGeneration = 0
+let unmounted = false
 function disposeRenderers() {
-  const disposers = renderDisposers.splice(0)
-  for (const dispose of disposers) dispose()
+  // 先使旧回调失效，即使清理过程中抛错也不能再触发动作。
+  renderGeneration++
+  const errors: unknown[] = []
+  const disposers = renderDisposers.splice(0).reverse()
+  for (const dispose of disposers) {
+    try {
+      dispose()
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+  if (errors.length) {
+    throw new AggregateError(errors, '清理图元渲染资源时发生错误')
+  }
 }
-onBeforeUnmount(disposeRenderers)
+onBeforeUnmount(() => {
+  unmounted = true
+  unsubscribeRegistry()
+  disposeRenderers()
+})
 function dispatch(payload: EventPayload) {
-  if (!props.editing) emit('event', payload)
+  if (!unmounted && !props.editing) emit('event', payload)
 }
 // 底座持有的按 id 索引对象表；render 回调把同一实例交回，供 updateConnections/commitGeometry 读取。
 let objects = new Map<string, Group>()
@@ -246,10 +267,28 @@ function draw() {
           })
         )
       }
-      const renderer = resolveSymbol(node.symbol)?.render
+      const pluginSymbol = resolveSymbol(node.symbol)
+      const renderer = pluginSymbol?.render
       if (renderer) {
-        const dispose = renderer({ group, node: { ...node, config: normalizeSymbolConfig(node.symbol, node.config) },
-          palette, editing: props.editing, dispatch: payload => dispatch({ ...payload, nodeId: node.id }) })
+        const generation = renderGeneration
+        const renderedScene = props.scene
+        const renderedEditing = props.editing
+        const dispose = renderer({
+          group,
+          node: { ...node, config: normalizeSymbolConfig(node.symbol, node.config) },
+          palette,
+          editing: renderedEditing,
+          dispatch: payload => {
+            // 重画、退出运行态、切换图纸或注销插件后，异步回调立即失效。
+            if (
+              generation !== renderGeneration || renderedScene !== props.scene ||
+              renderedEditing || resolveSymbol(node.symbol) !== pluginSymbol
+            ) {
+              return
+            }
+            dispatch({ ...payload, nodeId: node.id })
+          }
+        })
         if (dispose) renderDisposers.push(dispose)
       }
       objects.set(node.id, group)
@@ -274,6 +313,7 @@ function point(clientX: number, clientY: number) {
 watch(() => props.scene, draw)
 watch(() => props.editing, draw)
 watch(() => props.catalog, draw)
+watch(registryVersion, draw)
 // 高亮与填充刻度只影响展示，但需要重画才能看到变化。
 watch(() => [props.highlightNode, props.showFill], draw)
 defineExpose({ fit, zoom, point, redraw: draw })

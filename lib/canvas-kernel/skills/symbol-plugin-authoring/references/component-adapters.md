@@ -23,6 +23,6 @@ const emit = defineEmits<{ event: [payload: EventPayload] }>()
 
 `CLICK`、`DOUBLE_CLICK`、六种原生指针事件由组件层自动派发；适配组件用 `event` 输出 `CHANGE` 等额外语义事件，避免重复输出同一原生点击。宿主 `dispatch({ type, nodeId, value })` 可驱动 `TIMER` 与外部数据 `CHANGE`，进入运行态会派发 `LOAD`。编辑态不派发动作。
 
-选择 `render` 时，用 `render({ group, node, palette, editing, dispatch })` 向 Leafer group 加入自定义对象。返回资源清理函数；重画和卸载都会调用它。不得把运行实例写入 `node.config`。组件层由 Vue 负责卸载；资源生命周期仍应在适配组件中处理。
+选择 `render` 时，用 `render({ group, node, palette, editing, dispatch })` 向 Leafer group 加入自定义对象。返回资源清理函数；重画和卸载都会调用它。清理按创建顺序的逆序执行，单个清理失败仍继续释放其他实例，最后汇总抛出错误。重画、退出运行态、切换图纸、注销插件和卸载后，旧实例持有的 `dispatch` 失效；适配器仍须主动取消定时器和网络订阅。不得把运行实例写入 `node.config`。图库卸载时先释放子画布实例，再释放插件租约与共享资源。组件层由 Vue 负责卸载；资源生命周期仍应在适配组件中处理。
 
 slots 的真实宿主协议：`leftPanel`/`toolbar` 接收 `scene`、`editing`；`rightPanel` 再接收 `node`；`inspector` 接收 `node`、`editing`、`update`。调用 `update({ config })` 走原有图纸命令、撤销与校验链。动态注销插件时订阅更新会卸载其贡献组件。

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, toRaw, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onUnmounted, ref, toRaw, watch } from 'vue'
 import {
   acquirePlugins,
   subscribeRegistry,
@@ -72,10 +72,9 @@ watch(
   },
   { immediate: true }
 )
-onBeforeUnmount(() => {
-  unsubscribe()
-  releasePlugins?.()
-})
+onBeforeUnmount(unsubscribe)
+// 子画布先卸载并释放渲染资源，最后才释放插件自身的共享资源。
+onUnmounted(() => releasePlugins?.())
 const catalog = computed(() => {
   void registryVersion.value
   const entries = new Map(props.catalog.map((symbol) => [symbol.code, symbol]))
