@@ -10,11 +10,13 @@ description: 为 canvas-kernel 新增或迁移图元插件，包括图形、属�
 ## 工作流
 
 1. 找到组件的真实几何、属性和事件来源，保留现有稳定 id 与尺寸，不复制业务运行时。
-2. 创建一个导出 `CanvasPlugin` 的 `.mjs` 模块。插件 id 与所有图元 id 在注册表全局唯一。
+2. 创建导出 `CanvasPlugin` 的模块：纯几何用 `.mjs`，引入 Vue 组件或第三方包时用 `.ts`，插件 id 与所有图元 id 在注册表全局唯一。
 3. 将可编辑配置声明为 `properties`；`apply` 只能是确定性纯函数，返回节点补丁。
 4. 将交互声明为 `events`；`onEvent` 只返回动作数据，不访问 DOM、网络、数据库或全局宿主。
 5. 仅在确有面板组件时贡献 `slots`，组件仍由宿主提供依赖与权限上下文。
-6. 从模块目录或仓库根运行 `scripts/validate-plugin.mjs`。修完全部中文错误后，再接入宿主注册表。
+6. 纯 `.mjs` 插件用 `scripts/validate-plugin.mjs` 校验；包含 Vue/TS 导入的插件通过宿主构建加载后调用 `validateCanvasPlugin`，不要直接交给 Node 导入 `.vue`。
+7. 使用 `<IndustrialLibrary :plugins="[plugin]" />` 接入真实图库、属性面板和画布；或用 `acquirePlugins` 装配共享注册表，卸载时调用返回的释放函数。
+8. 修改后运行宿主前端编译；测试按当前用户约定安排，不能把编译当成运行态验收。
 
 ## 最小插件
 
@@ -43,3 +45,11 @@ export const EXAMPLE_PLUGIN = {
 ```
 
 不要把组件实例、Pinia store、HTTP client、项目身份或数据库对象放进插件声明。宿主通过事件动作和 slots 注入这些能力。
+
+## 接入已有组件
+
+读取 `references/component-adapters.md`，把组件公开 props 映射到图元 `config`，把 emits 映射到 `EventPayload`。注册的是可复用组件类型；每个节点由 Vue 创建独立实例。
+
+属性值存于图纸节点 `config`。默认值和属性类型在保存、导入及命令执行时校验；`apply` 返回 `{ config: { ...node.config, key: value } }`，不可返回组件实例或可执行代码。
+
+`events.onEvent` 返回动作由宿主处理。当前项目图纸宿主支持 `SHOW_MESSAGE`、`RUN_FLOW`，后者走项目 JVM 流程接口；其他动作会显式报错，新增动作要提供宿主处理器。内核不会执行动作。

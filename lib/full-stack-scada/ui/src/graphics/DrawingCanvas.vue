@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { Group, Path, Rect, Text } from 'leafer-ui'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import ComponentLayer from '../../../../canvas-kernel/ui/src/core/ComponentLayer.vue'
+import { resolveSymbol } from '../../../../canvas-kernel/ui/src/plugin/registry.mjs'
+import { normalizeSymbolConfig } from '../../../../canvas-kernel/ui/src/plugin/config.mjs'
+import type { EventPayload } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
+import { Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
 import ScadaCanvas from '../../../../canvas-kernel/ui/src/core/ScadaCanvas.vue'
 import {
@@ -29,10 +33,33 @@ const props = withDefaults(
   { catalog: () => INDUSTRIAL_SYMBOLS, showFill: false, highlightNode: '' }
 )
 const emit = defineEmits<{
+  event: [payload: EventPayload]
   select: [id: string]
   change: [commands: DrawingCommand[]]
 }>()
 const canvas = ref<ScadaCanvasHandle>()
+const viewport = ref({ x: 0, y: 0, scale: 1 })
+const geometryVersion = ref(0)
+const componentNodes = computed(() => {
+  void geometryVersion.value
+  return props.scene.nodes.flatMap(node => {
+    const symbol = resolveSymbol(node.symbol)
+    if (!symbol?.component) return []
+    const group = objects.get(node.id)
+    return [{ node: { ...node, config: normalizeSymbolConfig(node.symbol, node.config) }, component: symbol.component,
+      x: group?.x ?? node.x, y: group?.y ?? node.y, scale: group?.scaleX ?? node.scale,
+      rotation: group?.rotation ?? node.rotation, width: symbol.width, height: symbol.height }]
+  })
+})
+const renderDisposers: Array<() => void> = []
+function disposeRenderers() {
+  const disposers = renderDisposers.splice(0)
+  for (const dispose of disposers) dispose()
+}
+onBeforeUnmount(disposeRenderers)
+function dispatch(payload: EventPayload) {
+  if (!props.editing) emit('event', payload)
+}
 // 底座持有的按 id 索引对象表；render 回调把同一实例交回，供 updateConnections/commitGeometry 读取。
 let objects = new Map<string, Group>()
 const connectors = new Map<string, Path>()
@@ -48,6 +75,7 @@ function nodeGeometry(node: DrawingNode, group: Group) {
 }
 
 function updateConnections() {
+  geometryVersion.value++
   const current = {
     ...props.scene,
     nodes: props.scene.nodes.map((node) => nodeGeometry(node, objects.get(node.id)!))
@@ -107,6 +135,7 @@ function fillBar(node: { fillFraction?: number }) {
 // 底座负责重建守卫、编辑器取消/可见性与选中恢复；这里只负责图元与连线的实际绘制。
 function draw() {
   canvas.value?.render((world, registry) => {
+    disposeRenderers()
     objects = registry
     world.clear()
     objects.clear()
@@ -155,9 +184,12 @@ function draw() {
         editable: props.editing,
         hitChildren: false
       })
-      group.add(new Rect({ width: 128, height: 154, fill: '#00000000' }))
-      for (const part of findSymbol(node.symbol, props.catalog).parts) {
-        if (part.text !== undefined) {
+      const symbol = findSymbol(node.symbol, props.catalog)
+      group.add(new Rect({ width: symbol.width, height: symbol.height + 26, fill: '#00000000' }))
+      for (const part of symbol.parts) {
+        if (part.image !== undefined) {
+          group.add(new LeaferImage({ url: part.image, x: part.x, y: part.y, width: part.width, height: part.height, objectFit: 'contain' }))
+        } else if (part.text !== undefined) {
           group.add(
             new Text({
               text: part.text,
@@ -166,14 +198,14 @@ function draw() {
               width: 128,
               fontSize: part.fontSize,
               textAlign: 'center',
-              fill: colors[part.fill]
+              fill: colors[part.fill ?? 'none']
             })
           )
         } else {
           group.add(
             new Path({
               path: part.d,
-              fill: colors[part.fill],
+              fill: colors[part.fill ?? 'none'],
               stroke: colors[part.stroke!],
               strokeWidth: part.strokeWidth,
               strokeCap: 'round',
@@ -213,9 +245,16 @@ function draw() {
           })
         )
       }
+      const renderer = resolveSymbol(node.symbol)?.render
+      if (renderer) {
+        const dispose = renderer({ group, node: { ...node, config: normalizeSymbolConfig(node.symbol, node.config) },
+          palette, editing: props.editing, dispatch: payload => dispatch({ ...payload, nodeId: node.id }) })
+        if (dispose) renderDisposers.push(dispose)
+      }
       objects.set(node.id, group)
       world.add(group)
     }
+    geometryVersion.value++
   })
 }
 
@@ -233,6 +272,7 @@ function point(clientX: number, clientY: number) {
 
 watch(() => props.scene, draw)
 watch(() => props.editing, draw)
+watch(() => props.catalog, draw)
 // 高亮与填充刻度只影响展示，但需要重画才能看到变化。
 watch(() => [props.highlightNode, props.showFill], draw)
 defineExpose({ fit, zoom, point, redraw: draw })
@@ -247,8 +287,11 @@ defineExpose({ fit, zoom, point, redraw: draw })
     :label="label"
     :selected-id="selectedId"
     @ready="draw"
+    @event="dispatch"
+    @viewport="viewport = $event"
     @select="(id) => emit('select', id)"
     @reshape="updateConnections"
     @commit="commitGeometry"
   />
+  <ComponentLayer :nodes="componentNodes" :viewport="viewport" :editing="editing" @event="dispatch" />
 </template>

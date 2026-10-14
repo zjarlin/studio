@@ -1,11 +1,14 @@
 export interface SymbolPart {
   id: string
+  image?: string
   d?: string
   text?: string
   x?: number
   y?: number
   fontSize?: number
-  fill: string
+  width?: number
+  height?: number
+  fill?: string
   stroke?: string
   strokeWidth?: number
 }
@@ -16,6 +19,7 @@ export interface SymbolPort {
 }
 export interface SymbolDefinition {
   code: string
+  name?: string
   category: string
   width: number
   height: number
@@ -29,3 +33,4 @@ export const SYMBOL_CATEGORIES: string[]
 export const SYMBOL_STATES: SymbolState[]
 export function symbolPalette(state?: SymbolState): Record<string, string>
 export function findSymbol(code: string, catalog?: SymbolDefinition[]): SymbolDefinition
+export function validateSymbolDefinition(value: unknown): SymbolDefinition

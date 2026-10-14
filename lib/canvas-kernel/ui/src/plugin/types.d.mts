@@ -1,15 +1,19 @@
 import type { Component } from 'vue'
+import type { Group } from 'leafer-ui'
 import type { ScadaEventType } from '../events/event-map.d.mts'
 
 /** 图元零件：路径或文本，fill/stroke 使用调色板语义键。 */
 export interface SymbolPart {
   id: string
+  image?: string
   d?: string
   text?: string
   x?: number
   y?: number
   fontSize?: number
-  fill: string
+  width?: number
+  height?: number
+  fill?: string
   stroke?: string
   strokeWidth?: number
 }
@@ -90,6 +94,15 @@ export interface SlotContribution {
   toolbar?: Component[]
 }
 
+/** 已注册代码的渲染上下文；返回清理函数释放图表等外部资源。 */
+export interface SymbolRenderContext {
+  group: Group
+  node: SymbolNodeView
+  palette: Record<string, string>
+  editing: boolean
+  dispatch: (payload: EventPayload) => void
+}
+
 /** 单个图元插件：图元 + 属性贡献 + 事件贡献。 */
 export interface SymbolPlugin {
   id: string
@@ -100,6 +113,9 @@ export interface SymbolPlugin {
   height: number
   parts: SymbolPart[]
   ports: SymbolPort[]
+  /** 静态 parts 用于缩略图与 SVG 导出；运行组件通过适配器接入。 */
+  component?: Component
+  render?: (context: SymbolRenderContext) => void | (() => void)
   properties?: PropertyContribution[]
   events?: EventContribution[]
 }

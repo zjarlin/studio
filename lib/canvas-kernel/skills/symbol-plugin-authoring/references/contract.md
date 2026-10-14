@@ -16,6 +16,9 @@
 - `parts`：路径或文本零件；`id` 在图元内唯一。
 - `ports`：具名端口；坐标必须位于图元尺寸内。
 - `properties`、`events`：可选贡献数组。
+- `component`：可选 Vue 组件类型，接收 `node/config/editing`，通过 `event` 输出语义事件。
+- `render(context)`：可选 Leafer 扩展渲染函数，返回资源清理函数。
+- `parts` 始终用于缩略图与 SVG 降级导出，不含组件运行实例。
 
 ## PropertyContribution
 

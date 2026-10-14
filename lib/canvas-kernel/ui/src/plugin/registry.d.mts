@@ -9,3 +9,6 @@ export function resolveProperties(code: string): PropertyContribution[]
 export function resolveSlots(slot: 'leftPanel' | 'rightPanel' | 'inspector' | 'toolbar'): Component[]
 export function registeredSymbolCodes(): string[]
 export function clearRegistry(): void
+
+export function subscribeRegistry(listener: () => void): () => void
+export function acquirePlugins(list: CanvasPlugin[]): () => void

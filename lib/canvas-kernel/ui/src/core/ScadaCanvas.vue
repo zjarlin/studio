@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { App, DragEvent, Group, PointerEvent, type IUI, type IUIEvent } from 'leafer-ui'
+import {
+  App,
+  DragEvent,
+  Group,
+  MoveEvent,
+  PointerEvent,
+  ZoomEvent,
+  type IUI,
+  type IUIEvent
+} from 'leafer-ui'
 import {
   EditorEvent,
   EditorMoveEvent,
@@ -45,6 +54,7 @@ const emit = defineEmits<{
   /** App 与 world 已就绪，上层应在此渲染自己的元素。 */
   ready: []
   /** 运行态图元事件；设计态不派发，动作语义由宿主或插件解释。 */
+  viewport: [value: { x: number; y: number; scale: number }]
   event: [payload: CanvasEventPayload]
 }>()
 
@@ -66,6 +76,22 @@ let app: App | undefined
 let world: Group | undefined
 let observer: ResizeObserver | undefined
 let rebuilding = false
+let lastViewport = ''
+// 原生缩放、平移和程序化 fit/zoom 共同驱动组件层。
+function emitViewport() {
+  const layer = app?.tree.zoomLayer
+  if (!layer) return
+  const value = {
+    x: layer.x ?? 0,
+    y: layer.y ?? 0,
+    scale: layer.scaleX ?? 1
+  }
+  const key = `${value.x},${value.y},${value.scale}`
+  if (key !== lastViewport) {
+    lastViewport = key
+    emit('viewport', value)
+  }
+}
 const objects = new Map<string, Group>()
 
 function worldGroup() {
@@ -87,7 +113,12 @@ function resolveNodeId(target: IUI | undefined) {
   return ''
 }
 
-function dispatch(type: ScadaEventType, nodeId: string, value?: unknown, pointer?: { x: number; y: number }) {
+function dispatch(
+  type: ScadaEventType,
+  nodeId: string,
+  value?: unknown,
+  pointer?: { x: number; y: number }
+) {
   if (props.editing || !nodeId || !SCADA_EVENT_TYPES.includes(type)) {
     return
   }
@@ -95,12 +126,12 @@ function dispatch(type: ScadaEventType, nodeId: string, value?: unknown, pointer
 }
 
 function onNativeEvent(event: IUIEvent) {
-  const type = toScadaEvent(event.type)
+  const type = toScadaEvent(event.type ?? '')
   const nodeId = resolveNodeId(event.target as IUI | undefined)
   if (!type || !nodeId) {
     return
   }
-  const pointer = world ? event.getInnerPoint(world) : undefined
+  const pointer = world ? event.getInnerPoint?.(world) : undefined
   dispatch(type, nodeId, undefined, pointer)
 }
 
@@ -111,11 +142,14 @@ function render(renderer: (world: Group, objects: Map<string, Group>) => void) {
     return
   }
   rebuilding = true
-  app.editor.cancel()
-  renderer(world, objects)
-  app.editor.visible = props.editing
-  select(props.selectedId)
-  rebuilding = false
+  try {
+    app.editor.cancel()
+    renderer(world, objects)
+    app.editor.visible = props.editing
+    select(props.selectedId)
+  } finally {
+    rebuilding = false
+  }
 }
 
 function select(id: string) {
@@ -142,6 +176,7 @@ function fit() {
     x: (width - props.width * scale) / 2,
     y: (height - props.height * scale) / 2
   })
+  emitViewport()
 }
 
 function zoom(factor: number) {
@@ -157,11 +192,15 @@ function zoom(factor: number) {
     x: surface.value.clientWidth / 2 + ((layer.x ?? 0) - surface.value.clientWidth / 2) * ratio,
     y: surface.value.clientHeight / 2 + ((layer.y ?? 0) - surface.value.clientHeight / 2) * ratio
   })
+  emitViewport()
 }
 
 function point(clientX: number, clientY: number) {
   const bounds = surface.value!.getBoundingClientRect()
-  return world!.getInnerPoint({ x: clientX - bounds.left, y: clientY - bounds.top })
+  return world!.getInnerPoint({
+    x: clientX - bounds.left,
+    y: clientY - bounds.top
+  })
 }
 
 onMounted(() => {
@@ -217,6 +256,9 @@ onMounted(() => {
   observer.observe(surface.value!)
   emit('ready')
   fit()
+  for (const event of [MoveEvent.MOVE, ZoomEvent.ZOOM]) {
+    app.on(event, () => queueMicrotask(emitViewport))
+  }
 })
 onActivated(() => {
   app?.start()

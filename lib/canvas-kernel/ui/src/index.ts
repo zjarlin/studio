@@ -11,6 +11,8 @@ export { layoutDag } from './layout/dag-layout.mjs'
 export { toScadaEvent, SCADA_EVENT_TYPES, NATIVE_EVENT_TYPES } from './events/event-map.mjs'
 export {
   registerPlugins,
+  acquirePlugins,
+  subscribeRegistry,
   unregisterPlugin,
   resolveSymbol,
   resolveEvents,
@@ -19,5 +21,9 @@ export {
   registeredSymbolCodes,
   clearRegistry
 } from './plugin/registry.mjs'
+export { normalizeSymbolConfig } from './plugin/config.mjs'
 export { validateCanvasPlugin, validateSymbolPlugin } from './plugin/validate.mjs'
 export { INDUSTRIAL_SYMBOLS_PLUGIN } from './plugin/industrial-symbols.mjs'
+
+export { default as ComponentLayer } from './core/ComponentLayer.vue'
+export type { CanvasPlugin, SymbolPlugin, SymbolRenderContext, PropertyContribution, EventContribution, EventPayload } from './plugin/types.d.mts'

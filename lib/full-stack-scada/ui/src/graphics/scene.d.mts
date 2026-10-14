@@ -18,6 +18,7 @@ export interface DrawingNode {
   rotation: number
   label: string
   state: SymbolState
+  config?: Record<string, unknown>
   binding?: DrawingBinding
   /**
    * 运行态由位号量程算出的填充比例（0..1），只读视图消费；

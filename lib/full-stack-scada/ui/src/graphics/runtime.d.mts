@@ -13,6 +13,7 @@ export interface DrawingObservation {
 export interface DrawingReading {
   state: SymbolState
   status: 'unbound' | 'missing' | 'bad' | 'stale' | 'good'
+  value?: unknown
   text?: string
   quality?: string
   sampledAt?: number

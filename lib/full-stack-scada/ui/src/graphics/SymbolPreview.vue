@@ -10,12 +10,21 @@ const colors = computed(() => symbolPalette(props.state))
 <template>
   <svg viewBox="0 0 128 128" aria-hidden="true" focusable="false">
     <template v-for="part in symbol.parts" :key="part.id">
+      <image
+        v-if="part.image !== undefined"
+        :href="part.image"
+        :x="part.x"
+        :y="part.y"
+        :width="part.width"
+        :height="part.height"
+        preserveAspectRatio="xMidYMid meet"
+      />
       <text
-        v-if="part.text !== undefined"
+        v-else-if="part.text !== undefined"
         :x="part.x"
         :y="part.y"
         :font-size="part.fontSize"
-        :fill="colors[part.fill]"
+        :fill="colors[part.fill ?? 'none']"
         text-anchor="middle"
         font-family="sans-serif"
       >
@@ -24,7 +33,7 @@ const colors = computed(() => symbolPalette(props.state))
       <path
         v-else
         :d="part.d"
-        :fill="colors[part.fill]"
+        :fill="colors[part.fill ?? 'none']"
         :stroke="colors[part.stroke || 'none']"
         :stroke-width="part.strokeWidth"
         stroke-linecap="round"
