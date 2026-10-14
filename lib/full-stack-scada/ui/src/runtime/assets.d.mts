@@ -24,6 +24,11 @@ export interface VariableReading {
 }
 export function validateResource(resource: ScadaResource, assets?: ScadaResource[]): boolean
 export function evaluateAssets(assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number, targets?: string[]): VariableReading[]
+export function functionDefinitions(assets: ScadaResource[]): Record<string, {
+  params: { name: string; type: string }[]
+  body: string
+  returns: string
+}>
 
 export interface ResourcePreview {
   value: number | string | boolean | null
