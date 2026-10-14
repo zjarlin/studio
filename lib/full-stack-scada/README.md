@@ -16,7 +16,7 @@ scada/runtime/index
 流程编排不再挂载 Node-RED 或第二套运行时：`ui/src/flow/` 提供基于 LeaferJS 组态画布底座的
 流程编辑器（`FlowEditor.vue` + `FlowCanvas.vue`），纯逻辑内核为 `flow-graph.mjs`。
 宿主按项目注入 `flowApi` 读写流程资产；流程由后端宿主（iot-platform 为 JVM）解释执行，
-不再依赖 sidecar 常驻进程。
+不再依赖 sidecar 常驻进程。`get` 返回流程资产 ID 与资产修订，`save` 必须携带已有资产 ID 和预期资产修订，并返回保存后的资产 ID 与资产修订；不能用项目聚合修订替代。
 
 ## 核心模型
 

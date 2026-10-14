@@ -40,14 +40,15 @@ interface FlowApi {
   get(
     projectId: string,
     code: string
-  ): Promise<{ code: string; name: string; revision: string; content: FlowDocument }>
+  ): Promise<{ id: string; code: string; name: string; revision: string; content: FlowDocument }>
   save(payload: {
     projectId: string
+    id?: string
     code: string
     name: string
     revision: string
     document: FlowDocument
-  }): Promise<{ revision: string }>
+  }): Promise<{ id: string; revision: string }>
   run(
     projectId: string,
     code: string,
@@ -61,7 +62,7 @@ const props = defineProps<{
 }>()
 
 const flows = ref<FlowSummary[]>([])
-const current = ref<{ code: string; name: string; revision: string } | null>(null)
+const current = ref<{ id?: string; code: string; name: string; revision: string } | null>(null)
 const document = ref<FlowDocument>(emptyFlowDocument())
 const selectedId = ref('')
 const pending = ref<{ nodeId: string; port: string; x: number; y: number } | null>(null)
@@ -96,7 +97,7 @@ async function loadFlows() {
 
 async function openFlow(code: string) {
   const flow = await props.flowApi.get(props.projectId, code)
-  current.value = { code: flow.code, name: flow.name, revision: flow.revision }
+  current.value = { id: flow.id, code: flow.code, name: flow.name, revision: flow.revision }
   document.value = normalizeFlowDocument(flow.content)
   selectedId.value = ''
 }
@@ -194,12 +195,13 @@ async function save() {
   try {
     const saved = await props.flowApi.save({
       projectId: props.projectId,
+      id: current.value.id,
       code: current.value.code,
       name: current.value.name,
       revision: current.value.revision,
       document: document.value
     })
-    current.value = { ...current.value, revision: saved.revision }
+    current.value = { ...current.value, id: saved.id, revision: saved.revision }
     await loadFlows()
     ElMessage.success('流程已保存')
     return true
