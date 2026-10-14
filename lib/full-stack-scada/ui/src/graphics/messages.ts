@@ -35,7 +35,17 @@ const zh = {
     operator_between: '区间（含边界）',
     threshold: '阈值',
     thresholdEnd: '区间上限',
-    hidden: '匹配时隐藏'
+    hidden: '匹配时隐藏',
+    geometryAnimations: '位置与大小变化',
+    geometryAnimationHint: '按位号值映射到几何变化量；越界值钳位，坏质量时回到设计位置。',
+    animation_scale: '缩放倍数',
+    animation_rotation: '旋转角度',
+    animation_x: '水平位移',
+    animation_y: '垂直位移',
+    inputMin: '位号最小值',
+    inputMax: '位号最大值',
+    outputMin: '变化最小值',
+    outputMax: '变化最大值'
   },
   title: '组态图库',
   subtitle: '矢量图元 · 自由组合 · 指令绘图',
@@ -243,7 +253,18 @@ const en = {
     operator_between: 'Between (inclusive)',
     threshold: 'Threshold',
     thresholdEnd: 'Upper bound',
-    hidden: 'Hide when matched'
+    hidden: 'Hide when matched',
+    geometryAnimations: 'Position and size changes',
+    geometryAnimationHint:
+      'Map the bound variable to geometry changes; clamp out-of-range values and restore the design position on bad quality.',
+    animation_scale: 'Scale factor',
+    animation_rotation: 'Rotation angle',
+    animation_x: 'Horizontal offset',
+    animation_y: 'Vertical offset',
+    inputMin: 'Variable minimum',
+    inputMax: 'Variable maximum',
+    outputMin: 'Change minimum',
+    outputMax: 'Change maximum'
   },
   title: 'SCADA symbol library',
   subtitle: 'Vector symbols · Composition · Drawing commands',

@@ -190,13 +190,22 @@ const displayScene = computed(() =>
     : {
         ...scene.value,
         shapes: (scene.value.shapes ?? []).map((shape) => {
-          if (shape.kind !== 'text' || !shape.binding) {
+          if (!shape.binding) {
             return shape
           }
           const reading = props.readings?.[shape.id]
           const appearance = reading?.appearance
+          const animation = reading?.animation
           return {
             ...shape,
+            ...(animation
+              ? {
+                  x: shape.x + (animation.x ?? 0),
+                  y: shape.y + (animation.y ?? 0),
+                  scale: shape.scale * (animation.scale ?? 1),
+                  rotation: shape.rotation + (animation.rotation ?? 0)
+                }
+              : {}),
             ...(appearance?.fill !== undefined ? { fill: appearance.fill } : {}),
             ...(appearance?.stroke !== undefined ? { stroke: appearance.stroke } : {}),
             ...(appearance?.hidden !== undefined ? { runtimeHidden: appearance.hidden } : {}),

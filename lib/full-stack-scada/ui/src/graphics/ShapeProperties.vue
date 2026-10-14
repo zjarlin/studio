@@ -64,6 +64,45 @@ function effect(index: number, key: 'fill' | 'stroke', event: Event) {
   }
   updateRule(index, rule)
 }
+
+const animationTargets = ['scale', 'rotation', 'x', 'y'] as const
+const animationDefaults = {
+  scale: { outputMin: 1, outputMax: 2 },
+  rotation: { outputMin: 0, outputMax: 90 },
+  x: { outputMin: 0, outputMax: 100 },
+  y: { outputMin: 0, outputMax: 100 }
+}
+function setAnimation(target: (typeof animationTargets)[number], enabled: boolean) {
+  const animations = { ...(props.shape.animations ?? {}) }
+  if (enabled) {
+    animations[target] ??= {
+      inputMin: 0,
+      inputMax: 100,
+      ...animationDefaults[target]
+    }
+  } else {
+    delete animations[target]
+  }
+  emit('update', { animations: Object.keys(animations).length ? animations : undefined })
+}
+function updateAnimation(
+  target: (typeof animationTargets)[number],
+  key: 'inputMin' | 'inputMax' | 'outputMin' | 'outputMax',
+  event: Event
+) {
+  const mapping = props.shape.animations?.[target]
+  if (!mapping) {
+    return
+  }
+  const next = { ...mapping, [key]: Number((event.target as HTMLInputElement).value) }
+  if (key === 'inputMin' && next.inputMin >= next.inputMax) {
+    next.inputMax = next.inputMin + 1
+  }
+  if (key === 'inputMax' && next.inputMax <= next.inputMin) {
+    next.inputMin = next.inputMax - 1
+  }
+  emit('update', { animations: { ...props.shape.animations, [target]: next } })
+}
 </script>
 
 <template>
@@ -204,6 +243,65 @@ function effect(index: number, key: 'fill' | 'stroke', event: Event) {
       </button>
     </div>
   </section>
+  <section class="geometry-animations">
+    <strong>{{ t('shapes.geometryAnimations') }}</strong>
+    <p class="appearance-hint">{{ t('shapes.geometryAnimationHint') }}</p>
+    <fieldset v-for="target in animationTargets" :key="target" class="geometry-animation">
+      <legend>
+        <label>
+          <input
+            type="checkbox"
+            :checked="Boolean(shape.animations?.[target])"
+            :disabled="!editing"
+            @change="setAnimation(target, ($event.target as HTMLInputElement).checked)"
+          />
+          {{ t('shapes.animation_' + target) }}
+        </label>
+      </legend>
+      <template v-if="shape.animations?.[target]">
+        <label>
+          {{ t('shapes.inputMin') }}
+          <input
+            type="number"
+            step="any"
+            :value="shape.animations[target]?.inputMin"
+            :disabled="!editing"
+            @change="updateAnimation(target, 'inputMin', $event)"
+          />
+        </label>
+        <label>
+          {{ t('shapes.inputMax') }}
+          <input
+            type="number"
+            step="any"
+            :value="shape.animations[target]?.inputMax"
+            :disabled="!editing"
+            @change="updateAnimation(target, 'inputMax', $event)"
+          />
+        </label>
+        <label>
+          {{ t('shapes.outputMin') }}
+          <input
+            type="number"
+            step="any"
+            :value="shape.animations[target]?.outputMin"
+            :disabled="!editing"
+            @change="updateAnimation(target, 'outputMin', $event)"
+          />
+        </label>
+        <label>
+          {{ t('shapes.outputMax') }}
+          <input
+            type="number"
+            step="any"
+            :value="shape.animations[target]?.outputMax"
+            :disabled="!editing"
+            @change="updateAnimation(target, 'outputMax', $event)"
+          />
+        </label>
+      </template>
+    </fieldset>
+  </section>
 </template>
 
 <style scoped>
@@ -238,5 +336,32 @@ function effect(index: number, key: 'fill' | 'stroke', event: Event) {
 .appearance-toggle {
   display: flex !important;
   align-items: center;
+}
+
+.geometry-animations {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #ffffff18;
+  padding-top: 10px;
+}
+.geometry-animation {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid #ffffff18;
+}
+.geometry-animation legend {
+  padding: 0 4px;
+}
+.geometry-animation legend label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.geometry-animation > label {
+  display: grid;
+  gap: 4px;
 }
 </style>

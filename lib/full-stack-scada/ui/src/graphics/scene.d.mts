@@ -50,6 +50,14 @@ export type ShapeKind =
 export const SHAPE_KINDS: ShapeKind[]
 export type AppearanceOperator = 'lt' | 'lte' | 'eq' | 'gte' | 'gt' | 'between'
 export const APPEARANCE_OPERATORS: AppearanceOperator[]
+export type ShapeAnimationTarget = 'scale' | 'rotation' | 'x' | 'y'
+export interface LinearShapeAnimation {
+  inputMin: number
+  inputMax: number
+  outputMin: number
+  outputMax: number
+}
+export type ShapeAnimations = Partial<Record<ShapeAnimationTarget, LinearShapeAnimation>>
 export interface AppearanceRule {
   operator: AppearanceOperator
   value: number
@@ -65,6 +73,7 @@ export interface DrawingPoint {
 export interface DrawingShape {
   binding?: DrawingBinding
   appearanceRules?: AppearanceRule[]
+  animations?: ShapeAnimations
   /** 运行态规则求值结果，不进入图纸文档。 */
   runtimeHidden?: boolean
   id: string
@@ -120,6 +129,7 @@ export class DrawingError extends Error {
 export function emptyScene(): DrawingScene
 export function validateBinding(value: unknown): DrawingBinding | undefined
 export function validateAppearanceRules(value: unknown): AppearanceRule[]
+export function validateShapeAnimations(value: unknown): ShapeAnimations | undefined
 export function validateScene(value: unknown, catalog?: SymbolDefinition[]): DrawingScene
 export function applyDrawingCommands(
   scene: DrawingScene,
