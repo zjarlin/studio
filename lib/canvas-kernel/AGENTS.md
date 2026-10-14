@@ -51,16 +51,16 @@ node lib/canvas-kernel/skills/symbol-plugin-authoring/scripts/validate-plugin.mj
 从父仓 `apps/iot-platform/ui` 执行前端编译：
 
 ```bash
-pnpm run typecheck
-pnpm run build:dev
+corepack pnpm exec vue-tsc --noEmit -p tsconfig.canvas-kernel.json
+NODE_OPTIONS=--max-old-space-size=8192 corepack pnpm exec vite build --mode development
 ```
 
-纯函数最终统一验收入口由父仓测试脚本收集；模块维护阶段至少保证消费方编译通过。
+定向类型配置覆盖内核、图形消费者与宿主插件清单，不载入全局组件注册声明；全应用类型检查仍是独立验收项。纯函数最终统一验收入口由父仓测试脚本收集；模块维护阶段至少保证消费方编译通过。
 
 ## 宿主消费与第三方组件
 
 `IndustrialLibrary` 的 `plugins` prop 是现有图库编辑器的装配入口。多个实例共用注册表，`acquirePlugins` 引用计数在最后一个消费者卸载时释放其安装的插件。外部直接注册的插件仍由外部管理；`subscribeRegistry` 订阅必须在卸载时取消。
 
-图元 `component` 由 `ComponentLayer` 按节点创建实例；`render` 扩展 Leafer group，返回清理函数。具体接法见 `skills/symbol-plugin-authoring/references/component-adapters.md`。节点 `config` 只允许有界 JSON 数据。静态 parts 提供缩略图/SVG 导出表示。
+图元 `component` 由 `ComponentLayer` 在运行态按节点创建实例，返回设计态即卸载；`render` 扩展 Leafer group，返回清理函数。具体接法见 `skills/symbol-plugin-authoring/references/component-adapters.md`。节点 `config` 只允许有界 JSON 数据。静态 parts 提供缩略图/SVG 导出表示。
 
 属性与界面贡献已在真实图库消费；运行动作通过 `action` emit 交给宿主。工业插件为图库宿主显式装配，内核仍无行业默认注册。编译通过不代表浏览器交互已验收。

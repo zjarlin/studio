@@ -15,7 +15,7 @@ description: 为 canvas-kernel 新增或迁移图元插件，包括图形、属�
 4. 将交互声明为 `events`；`onEvent` 只返回动作数据，不访问 DOM、网络、数据库或全局宿主。
 5. 仅在确有面板组件时贡献 `slots`，组件仍由宿主提供依赖与权限上下文。
 6. 纯 `.mjs` 插件用 `scripts/validate-plugin.mjs` 校验；包含 Vue/TS 导入的插件通过宿主构建加载后调用 `validateCanvasPlugin`，不要直接交给 Node 导入 `.vue`。
-7. 使用 `<IndustrialLibrary :plugins="[plugin]" />` 接入真实图库、属性面板和画布；或用 `acquirePlugins` 装配共享注册表，卸载时调用返回的释放函数。
+7. 项目工作台插件：将插件加入 `apps/iot-platform/ui/src/features/scada/symbol-plugins.ts` 的 `SCADA_SYMBOL_PLUGINS`，沿 `ProjectWorkspace → ProjectDrawing → IndustrialLibrary` 到真实图库、属性面板和画布；独立宿主可直接使用 `<IndustrialLibrary :plugins="[plugin]" />`，或调用 `acquirePlugins` 并释放租约。
 8. 修改后运行宿主前端编译；测试按当前用户约定安排，不能把编译当成运行态验收。
 
 ## 最小插件

@@ -41,6 +41,7 @@ const canvas = ref<ScadaCanvasHandle>()
 const viewport = ref({ x: 0, y: 0, scale: 1 })
 const geometryVersion = ref(0)
 const componentNodes = computed(() => {
+  if (props.editing) return []
   void geometryVersion.value
   return props.scene.nodes.flatMap(node => {
     const symbol = resolveSymbol(node.symbol)
@@ -293,5 +294,5 @@ defineExpose({ fit, zoom, point, redraw: draw })
     @reshape="updateConnections"
     @commit="commitGeometry"
   />
-  <ComponentLayer :nodes="componentNodes" :viewport="viewport" :editing="editing" @event="dispatch" />
+  <ComponentLayer v-if="!editing" :nodes="componentNodes" :viewport="viewport" :editing="editing" @event="dispatch" />
 </template>
