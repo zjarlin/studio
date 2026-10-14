@@ -81,6 +81,7 @@ fun Application.configurePlatformWeb(
         exposeHeader(UNHANDLED_ERROR_REQUEST_ID_HEADER)
         allowHeader("tenant-id")
         allowHeader("visit-tenant-id")
+        allowHeader("project-id")
         allowHeader("Idempotency-Key")
         allowHeader("Last-Event-ID")
         allowCredentials = true

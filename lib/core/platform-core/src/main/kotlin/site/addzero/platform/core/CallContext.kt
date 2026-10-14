@@ -22,6 +22,13 @@ data class CallContext(
      * 默认与登录主体所属租户一致，只有获得授权的跨租户代访问才可不同。
      */
     val visitTenantId: Long? = principal?.tenantId,
+    /**
+     * 本次调用访问的业务项目。
+     *
+     * 由宿主从受信任的 `project-id` 请求头解析；为空表示未指定项目，此时不做项目级收窄。
+     * 该值只用于收窄数据范围，不构成成员授权；成员校验仍由项目聚合入口负责。
+     */
+    val visitProjectId: Long? = null,
 ) {
     val userId: Long?
         get() = principal?.userId

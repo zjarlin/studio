@@ -15,6 +15,23 @@ internal fun Int.toPropertyNumber(property: ImmutableProp): Any = when (property
 internal fun ImmutableProp.supportsTenantScope(): Boolean =
     !isTransient && !isFormula && !isView && !isAssociation(TargetLevel.ENTITY)
 
+/** 可承载项目归属的持久化属性：标量列（如 projectId）或单值关联（如 project）。 */
+internal fun ImmutableProp.supportsProjectScope(): Boolean =
+    !isTransient && !isFormula && !isView && !category.isList &&
+        (!isAssociation(TargetLevel.ENTITY) || isReference(TargetLevel.ENTITY))
+
+/**
+ * 解析实体的项目维度属性。
+ *
+ * 优先使用既有 `project` 单值关联（低代码关系默认形态），
+ * 回退到标量 `projectId` 列；两者都没有时返回 null，表示实体不参与项目隔离。
+ */
+internal fun ImmutableType.resolveProjectScopeProp(): ImmutableProp? =
+    props.values.firstOrNull { property ->
+        property.name == "project" && property.isReference(TargetLevel.ENTITY)
+    }?.takeIf(ImmutableProp::supportsProjectScope)
+        ?: props["projectId"]?.takeIf(ImmutableProp::supportsProjectScope)
+
 internal fun ImmutableType.resolvePropertyOrIdAlias(name: String): ImmutableProp =
     props[name] ?: associationForIdAlias(name)
     ?: throw IllegalArgumentException("实体字段不存在: ${javaClass.name}.$name")
