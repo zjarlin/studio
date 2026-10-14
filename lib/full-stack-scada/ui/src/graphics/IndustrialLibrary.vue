@@ -11,6 +11,7 @@ import {
 } from '../../../../canvas-kernel/ui/src/plugin/registry.mjs'
 import { INDUSTRIAL_SYMBOLS_PLUGIN } from '../../../../canvas-kernel/ui/src/plugin/industrial-symbols.mjs'
 import { normalizeSymbolConfig } from '../../../../canvas-kernel/ui/src/plugin/config.mjs'
+import { SCADA_EVENT_TYPES } from '../../../../canvas-kernel/ui/src/events/event-map.mjs'
 import type {
   CanvasPlugin,
   EventPayload,
@@ -240,7 +241,7 @@ function setProperty(property: PropertyContribution, event: Event) {
   }
 }
 function dispatchEvent(payload: EventPayload) {
-  if (editing.value) return
+  if (editing.value || !SCADA_EVENT_TYPES.includes(payload.type) || !payload.nodeId) return
   const node = scene.value.nodes.find((item) => item.id === payload.nodeId)
   if (!node) return
   emit('event', payload)
