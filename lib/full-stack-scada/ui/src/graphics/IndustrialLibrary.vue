@@ -73,6 +73,7 @@ const { t, te } = useI18n({ useScope: 'local', messages: graphicsMessages })
 const registryVersion = ref(0)
 const unsubscribe = subscribeRegistry(() => registryVersion.value++)
 let releasePlugins: (() => void) | undefined
+const knownSymbols = new Map<string, SymbolDefinition>()
 watch(
   () => props.plugins,
   (plugins) => {
@@ -87,9 +88,21 @@ onUnmounted(() => releasePlugins?.())
 const catalog = computed(() => {
   void registryVersion.value
   const entries = new Map(props.catalog.map((symbol) => [symbol.code, symbol]))
+  for (const [code, symbol] of entries) {
+    knownSymbols.set(code, symbol)
+  }
   for (const code of registeredSymbolCodes()) {
     const symbol = resolveSymbol(code)!
-    if (!entries.has(code)) entries.set(code, { ...symbol, code, signals: [] })
+    const definition = { ...symbol, code, signals: [] }
+    knownSymbols.set(code, definition)
+    if (!entries.has(code)) entries.set(code, definition)
+  }
+  const referencedCodes = new Set(scene?.value?.nodes.map((node) => node.symbol) ?? [])
+  for (const code of referencedCodes) {
+    const fallback = knownSymbols.get(code)
+    if (fallback && !entries.has(code)) {
+      entries.set(code, fallback)
+    }
   }
   return [...entries.values()]
 })
