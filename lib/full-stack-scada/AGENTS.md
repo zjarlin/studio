@@ -63,7 +63,7 @@ node --test lib/full-stack-scada/ui/src/runtime/assets.test.mjs
 
 - 后端 JVM 侧在 `ScadaAssetValidation.kt` 校验画布、组件、矩形与绑定，`ScadaAssetStore.kt` 单独限制每项目 200 个大屏并校验变量归属与设备归属；`references(asset, target)` 保证仍被大屏引用的变量不能归档。
 - 侧边工作线程在保存前调用同一份 `validateResource`，因此 JS 与 JVM 的校验必须同时更新。
-- `SCREEN_REF` 组件只保存画面 `viewId` 与摆放；运行态由宿主用 `drawingReadings` 解析被引用画面的节点状态。
+- `SCREEN_REF` 组件只保存画面代码 `viewId` 与摆放；保存前必须确认该画面存在，画面被大屏引用时不得删除。运行态由宿主用 `drawingReadings` 解析被引用画面的节点状态。
 - 未绑定、无数据、坏质量、过期一律显示离线，不使用零值或设计色。
 
 ## 项目资产复用计划
