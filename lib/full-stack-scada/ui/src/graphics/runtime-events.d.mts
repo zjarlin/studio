@@ -3,7 +3,11 @@ import type { DrawingReading } from './runtime.mjs'
 import type { DrawingScene } from './scene.mjs'
 
 export interface DrawingRuntimeEvents {
-  configure(active: boolean, scene: DrawingScene | undefined): void
+  configure(
+    active: boolean,
+    scene: DrawingScene | undefined,
+    readings?: Record<string, DrawingReading>
+  ): void
   updateReadings(active: boolean, readings: Record<string, DrawingReading>): void
   dispose(): void
 }

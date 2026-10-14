@@ -28,7 +28,7 @@ export function useDrawingRuntimeEvents(options: {
             (node.eventBindings?.some((binding) => binding.event === 'TIMER') ? 1000 : undefined)
         }))
       }),
-    () => events.configure(options.active(), options.scene()),
+    () => events.configure(options.active(), options.scene(), options.readings()),
     { immediate: true, flush: 'sync' }
   )
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SCADA_EVENT_TYPES } from '../../../../canvas-kernel/ui/src/events/event-map.mjs'
 import type { ScadaAction } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
@@ -12,6 +13,40 @@ const props = defineProps<{
   update: (patch: Partial<DrawingNode>) => void
 }>()
 const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
+
+const valueDrafts = ref<Record<string, string>>({})
+const valueErrors = ref<Record<string, boolean>>({})
+
+function resetValueDrafts() {
+  valueDrafts.value = {}
+  valueErrors.value = {}
+}
+
+watch(() => props.node.id, resetValueDrafts)
+
+function hasValue(type: string) {
+  return ['SET_VARIABLE', 'WRITE_DEVICE', 'RUN_FLOW', 'HTTP_REQUEST'].includes(type)
+}
+
+function actionValue(action: ScadaAction, key: string) {
+  return valueDrafts.value[key] ?? (action.value === undefined ? '' : JSON.stringify(action.value))
+}
+
+function updateValue(bindingIndex: number, actionIndex: number, event: Event) {
+  const key = `${bindingIndex}:${actionIndex}`
+  const draft = text(event)
+  valueDrafts.value[key] = draft
+  let value: unknown
+  try {
+    value = draft.trim() ? JSON.parse(draft) : undefined
+  } catch {
+    valueErrors.value[key] = true
+    return
+  }
+  delete valueErrors.value[key]
+  delete valueDrafts.value[key]
+  updateAction(bindingIndex, actionIndex, { value })
+}
 
 function bindings() {
   return structuredClone(props.node.eventBindings ?? [])
@@ -44,6 +79,7 @@ function updateBinding(index: number, patch: Partial<DrawingEventBinding>) {
 }
 
 function removeBinding(index: number) {
+  resetValueDrafts()
   commit(bindings().filter((_, current) => current !== index))
 }
 
@@ -69,12 +105,14 @@ function updateAction(bindingIndex: number, actionIndex: number, patch: Partial<
 }
 
 function changeActionType(bindingIndex: number, actionIndex: number, type: string) {
+  resetValueDrafts()
   const next = bindings()
   next[bindingIndex].actions[actionIndex] = emptyAction(type)
   commit(next)
 }
 
 function removeAction(bindingIndex: number, actionIndex: number) {
+  resetValueDrafts()
   const next = bindings()
   next[bindingIndex].actions.splice(actionIndex, 1)
   commit(next)
@@ -200,6 +238,20 @@ function number(event: Event) {
           :placeholder="targetPlaceholder(action.type)"
           @change="updateAction(bindingIndex, actionIndex, { target: text($event) })"
         />
+        <label v-if="hasValue(action.type)" class="event-action__value">
+          {{ t('actionValue') }}
+          <textarea
+            :value="actionValue(action, `${bindingIndex}:${actionIndex}`)"
+            :disabled="!editing"
+            :placeholder="t('actionValuePlaceholder')"
+            :aria-label="t('actionValue')"
+            :aria-invalid="valueErrors[`${bindingIndex}:${actionIndex}`] || false"
+            @change="updateValue(bindingIndex, actionIndex, $event)"
+          />
+          <span v-if="valueErrors[`${bindingIndex}:${actionIndex}`]" role="alert">
+            {{ t('actionValueInvalid') }}
+          </span>
+        </label>
         <button
           type="button"
           class="danger event-action__remove"
@@ -215,3 +267,26 @@ function number(event: Event) {
     </article>
   </section>
 </template>
+
+<style scoped>
+.event-action__value {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 4px;
+  min-width: 0;
+}
+.event-action__remove {
+  grid-column: 3;
+  grid-row: 1;
+}
+.event-action__value textarea {
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+}
+.event-action__value [role='alert'] {
+  color: var(--el-color-danger);
+}
+</style>
