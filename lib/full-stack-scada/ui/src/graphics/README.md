@@ -84,3 +84,9 @@ corepack pnpm build:official
 项目运行态动作在工作台宿主执行。设备写入、内部变量、流程和 HTTP 请求由 JVM 项目动作服务授权；HTTP 是否开放由应用宿主的精确 origin allowlist 决定。导航、提示与延迟是 UI 行为。公共画布内核不执行领域动作。
 
 基本形状浏览器回归在消费宿主运行：`IOT_E2E_URL=http://127.0.0.1:5173 node scripts/scada-shapes.e2e.cjs`（工作目录：父仓 `apps/iot-platform/ui`，需已有 Playwright）。脚本打开现有 `canvas-plugin-fixture.html`，验证九类形状、拖动、属性、复制删除、撤销重做、导入导出和预览；这是页面夹具验收，不代表正式项目授权与持久化已验收。
+
+### 基本形状绑定
+
+`DrawingShape.binding` 与 `DrawingNode.binding` 共用受限协议和宿主 `binding` 插槽，更新形状使用 `updateShape`。`drawingReadings` 同时解析两类对象，沿用质量、新鲜度与变量报警语义。托管运行态的文本形状显示格式化读数或异常状态；原设计文本不变，其他形状读数由运行栏显示。宿主必须同时纳入形状的设备归属、变量引用与导入导出校验。
+
+验证：`node --test lib/full-stack-scada/ui/src/graphics/shape-bindings.test.mjs`（Studio 根目录）。

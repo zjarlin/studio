@@ -38,7 +38,7 @@ scada/runtime/index
 
 ## 基本形状
 
-`scene.mjs` 的 `version: 1` 图纸增加可选 `shapes` 集合，旧图纸仍可读取。基本形状用 `addShape/updateShape/remove` 命令，经同一事务、历史和 SVG 导出处理；几何与纯色白名单在文档边界校验，禁止透传渲染参数。详见图库指南。
+`scene.mjs` 的 `version: 1` 图纸增加可选 `shapes` 集合，旧图纸仍可读取。基本形状可通过 `binding` 插槽绑定项目变量或设备点位，`drawingReadings` 同时返回 nodes/shapes 的质量与读数；托管文本形状只在运行视图显示数值，不回写设计文本。宿主必须校验形状的设备归属、变量引用并处理跨项目引用转换。基本形状用 `addShape/updateShape/remove` 命令，经同一事务、历史和 SVG 导出处理；几何与纯色白名单在文档边界校验，禁止透传渲染参数。详见图库指南。
 
 ## 验证
 

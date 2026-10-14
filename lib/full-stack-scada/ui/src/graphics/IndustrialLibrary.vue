@@ -189,6 +189,19 @@ const displayScene = computed(() =>
     ? scene.value
     : {
         ...scene.value,
+        shapes: (scene.value.shapes ?? []).map((shape) => {
+          if (shape.kind !== 'text' || !shape.binding) {
+            return shape
+          }
+          const reading = props.readings?.[shape.id]
+          return {
+            ...shape,
+            text:
+              reading?.status === 'good'
+                ? reading.text ?? ''
+                : t('runtime.' + (reading?.status ?? 'missing'))
+          }
+        }),
         nodes: scene.value.nodes.map((node) => {
           const reading = props.readings?.[node.id]
           const text =
@@ -754,6 +767,7 @@ function numeric(event: Event) {
         </template>
         <template v-else-if="selectedShape">
           <ShapeProperties :shape="selectedShape" :editing="editing" :t="t" @update="updateShape" />
+          <slot name="binding" :node="selectedShape" :update="updateShape" :editing="editing" />
           <div class="property-actions">
             <button type="button" :disabled="!editing" @click="duplicate">
               {{ t('copy') }}
@@ -789,13 +803,13 @@ function numeric(event: Event) {
       :aria-label="t('livePoints')"
     >
       <span
-        v-for="node in scene.nodes"
+        v-for="node in [...scene.nodes, ...(scene.shapes ?? []).filter((shape) => shape.binding)]"
         :key="node.id"
         :data-point-node="node.id"
         :data-quality="readings?.[node.id]?.status ?? 'missing'"
         :data-highlight="highlightNode === node.id ? 'true' : undefined"
       >
-        <b>{{ node.label || node.id }}</b> ·
+        <b>{{ 'label' in node ? node.label || node.id : node.id }}</b> ·
         {{
           readings?.[node.id]?.status === 'good'
             ? readings?.[node.id]?.text

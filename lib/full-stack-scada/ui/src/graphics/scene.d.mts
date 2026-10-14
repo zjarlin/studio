@@ -53,6 +53,7 @@ export interface DrawingPoint {
   y: number
 }
 export interface DrawingShape {
+  binding?: DrawingBinding
   id: string
   kind: ShapeKind
   x: number
