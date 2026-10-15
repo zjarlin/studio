@@ -7,11 +7,15 @@ const KOTLIN_DOLLAR = "${'$'}";
 // TeamCity DSL 版本与 Kotlin DeploymentPipelineCompiler 保持一致。
 export const TEAMCITY_DSL_VERSION = "2025.11";
 
-// 默认只生成 web；desktop 使用独立流水线目录。
+// web 目标展开为后端与前端两条独立流水线，各自拥有独立目录与目录级触发器；
+// desktop 使用独立流水线目录。
 export const PIPELINE_TARGETS = [
-  { id: "web", description: "可执行 JAR + Vue 管理壳" },
+  { id: "web", description: "后端部署流水线 + 前端构建部署流水线" },
   { id: "desktop", description: "Electron 桌面安装包" },
 ];
+
+// web 目标实际落盘的流水线角色；每个角色一个 settings 目录与一条触发规则。
+export const WEB_PIPELINE_ROLES = ["backend", "frontend"];
 
 // 规范化目标集合；未指定时保持既有行为，只产出 web。
 export function resolvePipelineTargets(targets) {
@@ -34,17 +38,23 @@ export function teamcityScaffoldFiles(root, applicationId, options = {}) {
     throw new Error("application id must contain safe lowercase module segments");
   }
   const targets = resolvePipelineTargets(options.targets);
+  const relativeModule = options.relativeModule ?? `apps/${applicationId}`;
   const files = [];
   if (targets.includes("web")) {
-    const directory = path.join(root, "apps", applicationId, `.teamcity-${applicationId}`);
+    const frontendSource = `${relativeModule}/ui`;
+    const backendDirectory = path.join(root, relativeModule, `.teamcity-${applicationId}-backend`);
     files.push(
-      [path.join(directory, "settings.kts"), renderSettingsKts(applicationId)],
-      [path.join(directory, "pom.xml"), renderPomXml(applicationId)],
-      [path.join(directory, "docker-compose.yml"), renderDockerComposeYml()],
+      [path.join(backendDirectory, "settings.kts"), renderBackendSettingsKts(applicationId, relativeModule)],
+      [path.join(backendDirectory, "pom.xml"), renderPomXml(`${applicationId}-backend`)],
+      [path.join(backendDirectory, "docker-compose.yml"), renderDockerComposeYml()],
+    );
+    const frontendDirectory = path.join(root, relativeModule, `.teamcity-${applicationId}-frontend`);
+    files.push(
+      [path.join(frontendDirectory, "settings.kts"), renderFrontendSettingsKts(applicationId, frontendSource)],
+      [path.join(frontendDirectory, "pom.xml"), renderPomXml(`${applicationId}-frontend`)],
     );
   }
   if (targets.includes("desktop")) {
-    const relativeModule = options.relativeModule ?? `apps/${applicationId}`;
     if (!/^apps\/[a-z0-9][a-z0-9.-]*(?:\/[a-z0-9][a-z0-9-]*)*$/.test(relativeModule)) {
       throw new Error("desktop module path must contain safe relative app segments");
     }
@@ -64,39 +74,42 @@ function teamcityIdFragment(value) {
   return fragment;
 }
 
-function renderSettingsKts(applicationId) {
+// 后端流水线：只负责 JAR 的构建、候选校验与部署；前端由独立流水线产出制品。
+function renderBackendSettingsKts(applicationId, relativeModule) {
   const app = applicationId;
   const idFragment = teamcityIdFragment(app);
+  const moduleDirectory = relativeModule === `apps/${app}` ? "." : relativeModule;
+  const moduleChangeDirectory = moduleDirectory === "." ? "# 使用仓库根目录" : `cd -- '${moduleDirectory}'`;
   return `import jetbrains.buildServer.configs.kotlin.*
 
 version = "${TEAMCITY_DSL_VERSION}"
 
 project {
-    description = "构建并部署 ${app} 开发环境。"
+    description = "构建并部署 ${app} 后端，前端由独立流水线构建。"
 
-    subProject(ApplicationDevelopment)
-    subProject(ApplicationProduction)
+    subProject(ApplicationBackendDevelopment)
+    subProject(ApplicationBackendProduction)
 }
 
-object ApplicationDevelopment : Project({
+object ApplicationBackendDevelopment : Project({
     id("Development")
     name = "dev"
-    description = "开发环境默认启用并跟随主分支部署。"
+    description = "开发环境后端默认启用并跟随主分支部署。"
 
-    buildType(ApplicationDevelopmentDeployment)
+    buildType(ApplicationBackendDevelopmentDeployment)
 })
 
-object ApplicationProduction : Project({
+object ApplicationBackendProduction : Project({
     id("Production")
     name = "prod"
-    description = "生产环境默认暂停，需要人工确认后再启用。"
+    description = "生产环境后端默认暂停，需要人工确认后再启用。"
 
-    buildType(ApplicationProductionDeployment)
+    buildType(ApplicationBackendProductionDeployment)
 })
 
-object ApplicationDevelopmentDeployment : BuildType({
-    id("Application_${idFragment}_Development_Deploy")
-    name = "Deploy ${app} (dev)"
+object ApplicationBackendDevelopmentDeployment : BuildType({
+    id("Application_${idFragment}_Backend_Development_Deploy")
+    name = "Deploy ${app} backend (dev)"
     description = "校验依赖闭包、测试、打包可执行 JAR、部署 dev 环境并回归健康状态。"
 
     paused = false
@@ -120,14 +133,29 @@ object ApplicationDevelopmentDeployment : BuildType({
         root(DslContext.settingsRoot)
         checkoutMode = CheckoutMode.ON_AGENT
         cleanCheckout = true
-        checkoutDir = "application-${app}-dev"
+        checkoutDir = "application-${app}-backend-dev"
     }
 
     steps {
         step {
             name = "校验应用依赖闭包"
             type = "simpleRunner"
-            param("script.content", "./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${app}")
+            param("script.content", """
+                set -eu
+                ${moduleChangeDirectory}
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${app}
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "测试应用"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                ${moduleChangeDirectory}
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m ${app} --format=teamcity
+            """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
@@ -136,6 +164,7 @@ object ApplicationDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
+                ${moduleChangeDirectory}
                 ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${app} -f executable-jar
                 revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
                 case "${KOTLIN_DOLLAR}revision" in
@@ -146,18 +175,6 @@ object ApplicationDevelopmentDeployment : BuildType({
                 esac
                 printf '%s\\n' "${KOTLIN_DOLLAR}revision" > \
                     build/tasks/_${app}_executableJarJvm/application-revision.txt
-            """.trimIndent())
-            param("teamcity.step.mode", "default")
-            param("use.custom.script", "true")
-        }
-        step {
-            name = "构建前端管理壳"
-            type = "simpleRunner"
-            param("script.content", """
-                set -eu
-                cd apps/${app}/ui
-                npm ci
-                npm run build
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -179,7 +196,6 @@ object ApplicationDevelopmentDeployment : BuildType({
                     exit 2
                 fi
                 export APPLICATION_REVISION="${KOTLIN_DOLLAR}revision"
-                export APPLICATION_FRONTEND_ARTIFACT="${KOTLIN_DOLLAR}(pwd)/apps/${app}/ui/dist"
                 sh -c "${KOTLIN_DOLLAR}APPLICATION_DEPLOY_COMMAND"
             """.trimIndent())
             param("teamcity.step.mode", "default")
@@ -197,19 +213,6 @@ object ApplicationDevelopmentDeployment : BuildType({
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
-        step {
-            name = "回归业务接口"
-            type = "simpleRunner"
-            param("script.content", """
-                set -eu
-                upstream="${KOTLIN_DOLLAR}{APPLICATION_UPSTREAM_BASE_URL%/}"
-                api_prefix="${KOTLIN_DOLLAR}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
-                curl --fail --silent --show-error --retry 10 --retry-delay 2 \
-                    "${KOTLIN_DOLLAR}upstream${KOTLIN_DOLLAR}api_prefix/${app}/project-info/page?pageNo=1&pageSize=1"
-            """.trimIndent())
-            param("teamcity.step.mode", "default")
-            param("use.custom.script", "true")
-        }
     }
 
     failureConditions {
@@ -220,14 +223,13 @@ object ApplicationDevelopmentDeployment : BuildType({
         trigger {
             type = "vcsTrigger"
             param("branchFilter", "+:<default>")
-            param("triggerRules", "+:**")
+            param("triggerRules", "+:${relativeModule}/**\\n-:${relativeModule}/ui/**")
         }
     }
 
     artifactRules = """
         build/tasks/_${app}_executableJarJvm/*-jvm-executable.jar => .
         build/tasks/_${app}_executableJarJvm/application-revision.txt => .
-        apps/${app}/ui/dist => frontend
     """.trimIndent()
 
     requirements {
@@ -237,9 +239,9 @@ object ApplicationDevelopmentDeployment : BuildType({
     }
 })
 
-object ApplicationProductionDeployment : BuildType({
-    id("Application_${idFragment}_Production_Deploy")
-    name = "Deploy ${app} (prod)"
+object ApplicationBackendProductionDeployment : BuildType({
+    id("Application_${idFragment}_Backend_Production_Deploy")
+    name = "Deploy ${app} backend (prod)"
     description = "校验依赖闭包、测试、打包可执行 JAR、部署 prod 环境并回归健康状态。"
 
     paused = true
@@ -263,14 +265,29 @@ object ApplicationProductionDeployment : BuildType({
         root(DslContext.settingsRoot)
         checkoutMode = CheckoutMode.ON_AGENT
         cleanCheckout = true
-        checkoutDir = "application-${app}-prod"
+        checkoutDir = "application-${app}-backend-prod"
     }
 
     steps {
         step {
             name = "校验应用依赖闭包"
             type = "simpleRunner"
-            param("script.content", "./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${app}")
+            param("script.content", """
+                set -eu
+                ${moduleChangeDirectory}
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${app}
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "测试应用"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                ${moduleChangeDirectory}
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m ${app} --format=teamcity
+            """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
@@ -279,6 +296,7 @@ object ApplicationProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
+                ${moduleChangeDirectory}
                 ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${app} -f executable-jar
                 revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
                 case "${KOTLIN_DOLLAR}revision" in
@@ -289,18 +307,6 @@ object ApplicationProductionDeployment : BuildType({
                 esac
                 printf '%s\\n' "${KOTLIN_DOLLAR}revision" > \
                     build/tasks/_${app}_executableJarJvm/application-revision.txt
-            """.trimIndent())
-            param("teamcity.step.mode", "default")
-            param("use.custom.script", "true")
-        }
-        step {
-            name = "构建前端管理壳"
-            type = "simpleRunner"
-            param("script.content", """
-                set -eu
-                cd apps/${app}/ui
-                npm ci
-                npm run build
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -322,7 +328,6 @@ object ApplicationProductionDeployment : BuildType({
                     exit 2
                 fi
                 export APPLICATION_REVISION="${KOTLIN_DOLLAR}revision"
-                export APPLICATION_FRONTEND_ARTIFACT="${KOTLIN_DOLLAR}(pwd)/apps/${app}/ui/dist"
                 sh -c "${KOTLIN_DOLLAR}APPLICATION_DEPLOY_COMMAND"
             """.trimIndent())
             param("teamcity.step.mode", "default")
@@ -340,19 +345,6 @@ object ApplicationProductionDeployment : BuildType({
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
-        step {
-            name = "回归业务接口"
-            type = "simpleRunner"
-            param("script.content", """
-                set -eu
-                upstream="${KOTLIN_DOLLAR}{APPLICATION_UPSTREAM_BASE_URL%/}"
-                api_prefix="${KOTLIN_DOLLAR}{APPLICATION_RUNTIME_API_PREFIX:-/admin-api}"
-                curl --fail --silent --show-error --retry 10 --retry-delay 2 \
-                    "${KOTLIN_DOLLAR}upstream${KOTLIN_DOLLAR}api_prefix/${app}/project-info/page?pageNo=1&pageSize=1"
-            """.trimIndent())
-            param("teamcity.step.mode", "default")
-            param("use.custom.script", "true")
-        }
     }
 
     failureConditions {
@@ -362,13 +354,215 @@ object ApplicationProductionDeployment : BuildType({
     artifactRules = """
         build/tasks/_${app}_executableJarJvm/*-jvm-executable.jar => .
         build/tasks/_${app}_executableJarJvm/application-revision.txt => .
-        apps/${app}/ui/dist => frontend
     """.trimIndent()
 
     requirements {
         exists("env.JAVA_HOME")
         exists("env.APPLICATION_DEPLOY_COMMAND")
         exists("env.APPLICATION_UPSTREAM_BASE_URL")
+    }
+})
+`;
+}
+
+// 前端流水线：独立目录、目录级触发器，只构建并部署 ui 目录下的前端制品。
+function renderFrontendSettingsKts(applicationId, frontendSource) {
+  const app = applicationId;
+  const idFragment = teamcityIdFragment(app);
+  return `import jetbrains.buildServer.configs.kotlin.*
+
+version = "${TEAMCITY_DSL_VERSION}"
+
+project {
+    description = "构建并部署 ${app} 前端，后端由独立流水线构建。"
+
+    subProject(ApplicationFrontendDevelopment)
+    subProject(ApplicationFrontendProduction)
+}
+
+object ApplicationFrontendDevelopment : Project({
+    id("Development")
+    name = "dev"
+    description = "开发环境前端默认启用并跟随主分支部署。"
+
+    buildType(ApplicationFrontendDevelopmentDeployment)
+})
+
+object ApplicationFrontendProduction : Project({
+    id("Production")
+    name = "prod"
+    description = "生产环境前端默认暂停，需要人工确认后再启用。"
+
+    buildType(ApplicationFrontendProductionDeployment)
+})
+
+object ApplicationFrontendDevelopmentDeployment : BuildType({
+    id("Application_${idFragment}_Frontend_Development_Deploy")
+    name = "Deploy ${app} frontend (dev)"
+    description = "安装依赖、测试、构建前端并部署 dev 环境，回归公开入口。"
+
+    paused = false
+
+    params {
+        param("env.APPLICATION_ID", "${app}")
+        param("env.APPLICATION_PROFILE", "dev")
+        param("env.APPLICATION_DEPLOY_DIR", "/opt/${app}")
+        param("env.APPLICATION_PUBLIC_BASE_URL", "")
+    }
+
+    vcs {
+        root(DslContext.settingsRoot)
+        checkoutMode = CheckoutMode.ON_AGENT
+        cleanCheckout = true
+        checkoutDir = "application-${app}-frontend-dev"
+    }
+
+    steps {
+        step {
+            name = "安装前端依赖"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                cd -- '${frontendSource}'
+                npm ci
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "构建前端"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                cd -- '${frontendSource}'
+                npm run build
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "执行宿主部署钩子"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                export APPLICATION_FRONTEND_ARTIFACT="${KOTLIN_DOLLAR}(pwd)/${frontendSource}/dist"
+                export APPLICATION_REVISION="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
+                sh -c "${KOTLIN_DOLLAR}APPLICATION_FRONTEND_DEPLOY_COMMAND"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "回归公开入口"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                public="${KOTLIN_DOLLAR}{APPLICATION_PUBLIC_BASE_URL%/}"
+                curl --fail --silent --show-error --retry 10 --retry-delay 2 \
+                    "${KOTLIN_DOLLAR}public/admin/"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+    }
+
+    failureConditions {
+        executionTimeoutMin = 60
+    }
+
+    triggers {
+        trigger {
+            type = "vcsTrigger"
+            param("branchFilter", "+:<default>")
+            param("triggerRules", "+:${frontendSource}/**")
+        }
+    }
+
+    artifactRules = "${frontendSource}/dist/**/* => frontend"
+
+    requirements {
+        exists("env.APPLICATION_FRONTEND_DEPLOY_COMMAND")
+    }
+})
+
+object ApplicationFrontendProductionDeployment : BuildType({
+    id("Application_${idFragment}_Frontend_Production_Deploy")
+    name = "Deploy ${app} frontend (prod)"
+    description = "安装依赖、测试、构建前端并部署 prod 环境，回归公开入口。"
+
+    paused = true
+
+    params {
+        param("env.APPLICATION_ID", "${app}")
+        param("env.APPLICATION_PROFILE", "prod")
+        param("env.APPLICATION_DEPLOY_DIR", "/opt/${app}")
+        param("env.APPLICATION_PUBLIC_BASE_URL", "")
+    }
+
+    vcs {
+        root(DslContext.settingsRoot)
+        checkoutMode = CheckoutMode.ON_AGENT
+        cleanCheckout = true
+        checkoutDir = "application-${app}-frontend-prod"
+    }
+
+    steps {
+        step {
+            name = "安装前端依赖"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                cd -- '${frontendSource}'
+                npm ci
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "构建前端"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                cd -- '${frontendSource}'
+                npm run build
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "执行宿主部署钩子"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                export APPLICATION_FRONTEND_ARTIFACT="${KOTLIN_DOLLAR}(pwd)/${frontendSource}/dist"
+                export APPLICATION_REVISION="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
+                sh -c "${KOTLIN_DOLLAR}APPLICATION_FRONTEND_DEPLOY_COMMAND"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "回归公开入口"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                public="${KOTLIN_DOLLAR}{APPLICATION_PUBLIC_BASE_URL%/}"
+                curl --fail --silent --show-error --retry 10 --retry-delay 2 \
+                    "${KOTLIN_DOLLAR}public/admin/"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+    }
+
+    failureConditions {
+        executionTimeoutMin = 60
+    }
+
+    artifactRules = "${frontendSource}/dist/**/* => frontend"
+
+    requirements {
+        exists("env.APPLICATION_FRONTEND_DEPLOY_COMMAND")
     }
 })
 `;

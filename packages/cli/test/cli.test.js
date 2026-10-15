@@ -664,43 +664,57 @@ test("add app writes a deployment compose file and package command validates mod
 });
 
 
-test("add app writes TeamCity pipeline scaffold and generate pipeline backfills missing files", () => {
+test("add app writes split backend and frontend pipelines with directory-scoped triggers", () => {
   const workspace = temporaryDirectory("teamcity");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
   writeSourceRuntimeContributors(workspace);
   assertSuccess(run(workspace, "add", "app", "orders"));
 
-  const teamcityDir = path.join(workspace, "apps", "orders", ".teamcity-orders");
-  const settingsFile = path.join(teamcityDir, "settings.kts");
-  const pomFile = path.join(teamcityDir, "pom.xml");
-  const composeFile = path.join(teamcityDir, "docker-compose.yml");
-  assert.ok(existsSync(settingsFile), "settings.kts should exist");
-  assert.ok(existsSync(pomFile), "pom.xml should exist");
-  assert.ok(existsSync(composeFile), "docker-compose.yml should exist");
+  const backendDir = path.join(workspace, "apps", "orders", ".teamcity-orders-backend");
+  const frontendDir = path.join(workspace, "apps", "orders", ".teamcity-orders-frontend");
+  const backendSettings = path.join(backendDir, "settings.kts");
+  const frontendSettings = path.join(frontendDir, "settings.kts");
+  assert.ok(existsSync(backendSettings), "backend settings.kts should exist");
+  assert.ok(existsSync(path.join(backendDir, "pom.xml")), "backend pom.xml should exist");
+  assert.ok(existsSync(path.join(backendDir, "docker-compose.yml")), "backend docker-compose.yml should exist");
+  assert.ok(existsSync(frontendSettings), "frontend settings.kts should exist");
+  assert.ok(existsSync(path.join(frontendDir, "pom.xml")), "frontend pom.xml should exist");
+  assert.equal(existsSync(path.join(workspace, "apps", "orders", ".teamcity-orders")), false);
 
-  const settings = readFileSync(settingsFile, "utf8");
-  assert.match(settings, /vcsTrigger/);
-  assert.match(settings, /branchFilter.*default/);
-  assert.match(settings, /paused = false/);
-  assert.match(settings, /paused = true/);
-  assert.match(settings, /Deploy orders/);
-  assert.match(settings, /APPLICATION_ID.*orders/);
-  assert.match(settings, /teamcity\.agent\.work\.dir/);
+  const backend = readFileSync(backendSettings, "utf8");
+  assert.match(backend, /Application_orders_Backend_Development_Deploy/);
+  assert.match(backend, /Application_orders_Backend_Production_Deploy/);
+  assert.match(backend, /paused = false/);
+  assert.match(backend, /paused = true/);
+  assert.match(backend, /Deploy orders backend/);
+  assert.match(backend, /APPLICATION_ID.*orders/);
+  assert.match(backend, /teamcity\.agent\.work\.dir/);
+  assert.doesNotMatch(backend, /npm run build/);
+  assert.doesNotMatch(backend, /ui\/dist/);
+  assert.match(backend, /triggerRules", "\+:apps\/orders\/\*\*\\n-:apps\/orders\/ui\/\*\*"/);
 
-  const pom = readFileSync(pomFile, "utf8");
-  assert.match(pom, /teamcity-orders/);
-  assert.match(pom, /configs-dsl-kotlin-latest/);
+  const frontend = readFileSync(frontendSettings, "utf8");
+  assert.match(frontend, /Application_orders_Frontend_Development_Deploy/);
+  assert.match(frontend, /Application_orders_Frontend_Production_Deploy/);
+  assert.match(frontend, /npm ci/);
+  assert.match(frontend, /npm run build/);
+  assert.match(frontend, /APPLICATION_FRONTEND_DEPLOY_COMMAND/);
+  assert.match(frontend, /triggerRules", "\+:apps\/orders\/ui\/\*\*"/);
 
-  const compose = readFileSync(composeFile, "utf8");
+  const backendPom = readFileSync(path.join(backendDir, "pom.xml"), "utf8");
+  assert.match(backendPom, /teamcity-orders-backend/);
+  assert.match(backendPom, /configs-dsl-kotlin-latest/);
+
+  const compose = readFileSync(path.join(backendDir, "docker-compose.yml"), "utf8");
   assert.match(compose, /eclipse-temurin:21-jre/);
   assert.match(compose, /APPLICATION_ARTIFACT/);
 
   // generate pipeline 不覆盖已有文件
-  const customSettings = settings.replace("Deploy orders", "Deploy orders custom");
-  writeFileSync(settingsFile, customSettings);
+  const customSettings = backend.replace("Deploy orders backend", "Deploy orders backend custom");
+  writeFileSync(backendSettings, customSettings);
   const result = run(workspace, "generate", "pipeline", "orders");
   assertSuccess(result);
-  assert.equal(readFileSync(settingsFile, "utf8"), customSettings);
+  assert.equal(readFileSync(backendSettings, "utf8"), customSettings);
 });
 
 test("generate pipeline --target desktop adds Electron packaging without changing web files", () => {
@@ -709,8 +723,7 @@ test("generate pipeline --target desktop adds Electron packaging without changin
   writeSourceRuntimeContributors(workspace);
   assertSuccess(run(workspace, "add", "app", "orders"));
 
-  const teamcityDir = path.join(workspace, "apps", "orders", ".teamcity-orders");
-  const settingsFile = path.join(teamcityDir, "settings.kts");
+  const settingsFile = path.join(workspace, "apps", "orders", ".teamcity-orders-backend", "settings.kts");
   const webSettings = readFileSync(settingsFile, "utf8");
   assert.doesNotMatch(webSettings, /Desktop_Package/);
   const customSettings = webSettings + "\n// user-owned pipeline\n";
