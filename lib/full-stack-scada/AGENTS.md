@@ -40,7 +40,7 @@ scada/runtime/index
 
 `scene.mjs` 的 `version: 1` 图纸增加可选 `shapes` 集合，旧图纸仍可读取。基本形状可通过 `binding` 插槽绑定项目变量或设备点位，`drawingReadings` 同时返回 nodes/shapes 的质量与读数；托管文本形状只在运行视图显示数值，不回写设计文本。`appearanceRules` 可引用绑定变量，以 16 条以内的有序数值比较驱动填充色、描边色或隐藏；只对 GOOD 且新鲜的数值生效，服务端重复做白名单校验。`animations` 使用同一绑定，经有限量程的线性映射计算缩放倍数、旋转增量与 X/Y 位移；缩放可限制到水平或垂直轴，`animationOrigin` 是 0–1 百分比的缩放/旋转共用中心。坏质量、过期和非数值不产生几何效果，运行结果不能回写设计文档。宿主必须校验形状的设备归属、变量引用并处理跨项目引用转换。基本形状用 `addShape/updateShape/remove` 命令，经同一事务、历史和 SVG 导出处理；几何与纯色白名单在文档边界校验，禁止透传渲染参数。详见图库指南。
 
-绑定文本的输出配置与排版 API 见 [图库指南](ui/src/graphics/README.md)。共享 `text-fit.mjs` 的 `fitShapeText` 返回显示文本、运行字号及截断状态；不能将这些运行结果写回设计资产。类型不匹配由 `drawingReadings.outputMismatch` 暴露，宿主按需展示提示。
+绑定文本的输出配置与排版 API 见 [图库指南](ui/src/graphics/README.md)。共享 `text-fit.mjs` 的 `fitShapeText` 返回显示文本、运行字号及截断状态；不能将这些运行结果写回设计资产。类型不匹配由 `drawingReadings.outputMismatch` 暴露，宿主按需展示提示。图形交互输入配置、值归一化及事件边界也见 [图库指南](ui/src/graphics/README.md)；共享组件只发出输入意图，宿主与服务端负责用户确认、项目授权、持久化 binding 解析和设备写入，不可将客户端目标当作权威。
 
 ## 验证
 

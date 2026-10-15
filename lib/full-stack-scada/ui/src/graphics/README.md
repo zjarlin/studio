@@ -111,3 +111,10 @@ corepack pnpm build:official
 
 
 `output.overflow` 可选 `show/hide/ellipsis`，`output.wrap` 可选 `none/normal/break`；默认保留溢出并按词换行。`autoFit` 在设计字号与 `minFontSize` 之间寻找可容纳内容的字号，最小字号保存时限定为 6–256 的整数，开启适配时不得超过设计字号。先拼接单位，再由共享 `text-fit.mjs` 排版，浏览器使用 Canvas 测量，独立测试可注入确定性测量器。运行结果 `textFontSize/textTruncated` 供渲染与提示使用，不回写图纸；`numeric/discrete` 与实际值类型不符时保留标量文本、不附加单位，并返回 `outputMismatch`。独立使用排版可调用 `fitShapeText('液位报警', { width: 120, height: 40, fontSize: 24, overflow: 'ellipsis', autoFit: true, minFontSize: 8 })`；声明入口为 `text-fit.d.mts`。验证入口为 `text-fit.test.mjs` 与 `shape-bindings.test.mjs`。
+
+
+### 图形交互输入
+
+`DrawingShape.input` 只配置值输入或滑动杆控件，不复制目标地址；目标始终取自同一图形已保存的 `binding`。`input.mjs` 的 `validateShapeInput/normalizeShapeInputValue` 负责模式、类型、方向、范围、步长、安全区、滑动距离和优先级字段白名单。运行态点击绑定图形时发出 `input` 事件，宿主负责登录用户确认和实际动作。iot-platform 的动作请求使用 `POINT/write` 作用域，并只携带画面标识、图形标识和值；服务端必须从当前项目持久化画面再次解析 binding 和 input 配置，校验安全区后复用已有装配写入/内部变量事务。不能信任前端目标地址、权限结果或 input 配置，也不要从此共享组件直接发送设备命令。
+
+`priority` 当前用于确认提示并由服务端回读；由于现有设备驱动写接口尚无优先级参数，不代表 PLC 命令仲裁或抢占。验证：`input.test.mjs`、服务端 `ScadaActionServiceTest` 及应用宿主登录验收。

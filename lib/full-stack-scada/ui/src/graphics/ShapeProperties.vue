@@ -5,6 +5,7 @@ import {
   type DrawingPoint,
   type DrawingShape
 } from './scene.mjs'
+import type { ShapeInput } from './input.mjs'
 const props = defineProps<{
   shape: DrawingShape
   editing: boolean
@@ -136,6 +137,33 @@ function setMinFontSize(event: Event) {
   const value = Number((event.target as HTMLInputElement).value)
   // 下限不得高于设计字号：超了就直接钳到字号，界面与服务端校验保持一致。
   updateOutput({ minFontSize: Math.min(Math.max(6, Math.round(value)), props.shape.fontSize) })
+}
+function setInput(enabled: boolean) {
+  emit('update', {
+    input: enabled
+      ? (props.shape.input ?? {
+          mode: 'value', valueType: 'number', direction: 'horizontal', minimum: 0,
+          maximum: 100, step: 1, safeMinimum: 0, safeMaximum: 100,
+          travel: 240, priority: 0, confirm: true
+        })
+      : undefined
+  })
+}
+function updateInput(patch: Partial<ShapeInput>) {
+  if (!props.shape.input) return
+  const next = { ...props.shape.input, ...patch }
+  if (next.valueType !== 'number') {
+    next.mode = 'value'
+    delete next.minimum
+    delete next.maximum
+    delete next.step
+    delete next.safeMinimum
+    delete next.safeMaximum
+  }
+  emit('update', { input: next })
+}
+function inputNumber(key: keyof ShapeInput, event: Event) {
+  updateInput({ [key]: Number((event.target as HTMLInputElement).value) })
 }
 function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
   const value = Math.min(100, Math.max(0, Number((event.target as HTMLInputElement).value)))
@@ -418,6 +446,47 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
         @change="setMinFontSize($event)"
       />
     </label>
+  </section>
+  <section class="geometry-animations">
+    <strong>{{ t('shapes.inputTitle') }}</strong>
+    <label class="appearance-toggle">
+      <input type="checkbox" :checked="Boolean(shape.input)" :disabled="!editing || !shape.binding" @change="setInput(($event.target as HTMLInputElement).checked)" />
+      {{ t('shapes.inputEnabled') }}
+    </label>
+    <p class="appearance-hint">{{ t('shapes.inputHint') }}</p>
+    <template v-if="shape.input">
+      <label>{{ t('shapes.inputMode') }}
+        <select :value="shape.input.mode" :disabled="!editing" @change="updateInput({ mode: ($event.target as HTMLSelectElement).value as ShapeInput['mode'] })">
+          <option value="value">{{ t('shapes.inputMode_value') }}</option>
+          <option value="slider" :disabled="shape.input.valueType !== 'number'">{{ t('shapes.inputMode_slider') }}</option>
+        </select>
+      </label>
+      <label>{{ t('shapes.inputValueType') }}
+        <select :value="shape.input.valueType" :disabled="!editing" @change="updateInput({ valueType: ($event.target as HTMLSelectElement).value as ShapeInput['valueType'] })">
+          <option value="number">{{ t('shapes.inputType_number') }}</option>
+          <option value="boolean">{{ t('shapes.inputType_boolean') }}</option>
+          <option value="string">{{ t('shapes.inputType_string') }}</option>
+        </select>
+      </label>
+      <template v-if="shape.input.valueType === 'number'">
+        <label>{{ t('shapes.inputMinimum') }}<input type="number" :value="shape.input.minimum" :disabled="!editing" @change="inputNumber('minimum', $event)" /></label>
+        <label>{{ t('shapes.inputMaximum') }}<input type="number" :value="shape.input.maximum" :disabled="!editing" @change="inputNumber('maximum', $event)" /></label>
+        <label>{{ t('shapes.inputStep') }}<input type="number" min="0.000001" :value="shape.input.step" :disabled="!editing" @change="inputNumber('step', $event)" /></label>
+        <label>{{ t('shapes.inputSafeMinimum') }}<input type="number" :value="shape.input.safeMinimum" :disabled="!editing" @change="inputNumber('safeMinimum', $event)" /></label>
+        <label>{{ t('shapes.inputSafeMaximum') }}<input type="number" :value="shape.input.safeMaximum" :disabled="!editing" @change="inputNumber('safeMaximum', $event)" /></label>
+      </template>
+      <template v-if="shape.input.mode === 'slider'">
+        <label>{{ t('shapes.inputDirection') }}
+          <select :value="shape.input.direction" :disabled="!editing" @change="updateInput({ direction: ($event.target as HTMLSelectElement).value as ShapeInput['direction'] })">
+            <option value="horizontal">{{ t('shapes.inputDirection_horizontal') }}</option>
+            <option value="vertical">{{ t('shapes.inputDirection_vertical') }}</option>
+          </select>
+        </label>
+        <label>{{ t('shapes.inputTravel') }}<input type="number" min="80" max="1000" :value="shape.input.travel" :disabled="!editing" @change="inputNumber('travel', $event)" /></label>
+      </template>
+      <label>{{ t('shapes.inputPriority') }}<input type="number" min="0" max="255" :value="shape.input.priority" :disabled="!editing" @change="inputNumber('priority', $event)" /></label>
+      <label class="appearance-toggle"><input type="checkbox" :checked="shape.input.confirm" :disabled="!editing" @change="updateInput({ confirm: ($event.target as HTMLInputElement).checked })" />{{ t('shapes.inputConfirm') }}</label>
+    </template>
   </section>
   <section class="geometry-animations">
     <strong>{{ t('shapes.geometryAnimations') }}</strong>

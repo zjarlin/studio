@@ -50,6 +50,7 @@ import {
   type DrawingScene
 } from './scene.mjs'
 import type { DrawingReading } from './runtime.mjs'
+import type { ShapeInput } from './input.mjs'
 
 const props = withDefaults(
   defineProps<{
@@ -70,6 +71,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   action: [actions: ScadaAction[]]
+  input: [request: { shapeId: string; input: ShapeInput; value?: unknown }]
   event: [payload: EventPayload]
   save: [document: DrawingScene]
   dirty: [dirty: boolean]
@@ -324,6 +326,18 @@ function setProperty(property: PropertyContribution, event: Event) {
 function dispatchEvent(payload: EventPayload) {
   if (editing.value || !SCADA_EVENT_TYPES.includes(payload.type) || !payload.nodeId) return
   const node = scene.value.nodes.find((item) => item.id === payload.nodeId)
+  const shape = scene.value.shapes?.find((item) => item.id === payload.nodeId)
+  if (shape) {
+    emit('event', payload)
+    if (payload.type === 'CLICK' && shape.input && shape.binding) {
+      emit('input', {
+        shapeId: shape.id,
+        input: shape.input,
+        value: props.readings?.[shape.id]?.status === 'good' ? props.readings?.[shape.id]?.value : undefined
+      })
+    }
+    return
+  }
   if (!node) return
   emit('event', payload)
   try {

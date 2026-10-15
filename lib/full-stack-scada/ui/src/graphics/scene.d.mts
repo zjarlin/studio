@@ -1,5 +1,6 @@
 import type { SymbolDefinition, SymbolState } from './catalog.mjs'
 import type { DrawingEventBinding } from './events.mjs'
+import type { ShapeInput } from './input.mjs'
 export interface DrawingBinding {
   variableId?: string
   deviceId?: string
@@ -102,6 +103,8 @@ export interface DrawingShape {
   animations?: ShapeAnimations
   animationOrigin?: ShapeAnimationOrigin
   output?: ShapeOutput
+  /** 运行态点击图形时的受控值输入；真实写入目标取自 binding。 */
+  input?: ShapeInput
   /** 运行态规则求值结果，不进入图纸文档。 */
   runtimeHidden?: boolean
   /** 运行态文本排版字号，不进入图纸文档。 */
@@ -170,6 +173,7 @@ export function validateShapeOutput(
   value: unknown,
   fontSize?: number
 ): Required<ShapeOutput> | undefined
+export { validateShapeInput } from './input.mjs'
 export function validateScene(value: unknown, catalog?: SymbolDefinition[]): DrawingScene
 export function applyDrawingCommands(
   scene: DrawingScene,
