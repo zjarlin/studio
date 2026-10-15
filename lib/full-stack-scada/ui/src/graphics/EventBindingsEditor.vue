@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SCADA_EVENT_TYPES } from '../../../../canvas-kernel/ui/src/events/event-map.mjs'
 import type { ScadaAction } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
@@ -49,7 +49,7 @@ function updateValue(bindingIndex: number, actionIndex: number, event: Event) {
 }
 
 function bindings() {
-  return structuredClone(props.node.eventBindings ?? [])
+  return structuredClone(toRaw(props.node.eventBindings ?? []))
 }
 
 function commit(next: DrawingEventBinding[]) {
