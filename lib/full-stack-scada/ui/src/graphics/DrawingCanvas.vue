@@ -272,7 +272,13 @@ function draw() {
         text: () =>
           new Text({
             text: shape.text,
+            x: 0,
+            y: 0,
+            width: shape.width,
+            height: shape.height,
             fontSize: shape.fontSize,
+            textAlign: shape.runtimeTextAlignment ?? 'center',
+            verticalAlign: 'middle',
             fill: style.fill
           })
       }

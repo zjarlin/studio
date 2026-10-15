@@ -1,4 +1,10 @@
-import type { DrawingScene, AppearanceRule, ShapeAnimations } from './scene.mjs'
+import type {
+  DrawingScene,
+  AppearanceRule,
+  ShapeAnimations,
+  ShapeOutput,
+  ShapeTextAlignment
+} from './scene.mjs'
 import type { SymbolState } from './catalog.mjs'
 import type { VariableReading } from '../runtime/assets.mjs'
 export interface DrawingObservation {
@@ -15,6 +21,7 @@ export interface DrawingReading {
   status: 'unbound' | 'missing' | 'bad' | 'stale' | 'good'
   value?: unknown
   text?: string
+  textAlignment?: ShapeTextAlignment
   quality?: string
   sampledAt?: number
   appearance?: { fill?: string; stroke?: string; hidden?: boolean }
@@ -41,6 +48,11 @@ export function drawingReadings(
   now?: number,
   variables?: VariableReading[]
 ): Record<string, DrawingReading>
+export function formatShapeOutput(
+  value: unknown,
+  output?: ShapeOutput,
+  legacyDecimals?: number
+): { text: string; alignment: ShapeTextAlignment; appendUnit: boolean }
 export function evaluateShapeAnimations(
   value: unknown,
   animations?: ShapeAnimations

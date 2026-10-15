@@ -103,3 +103,8 @@ corepack pnpm build:official
 `drawingReadings` 只对有效且新鲜的数值返回 `animation`。运行视图将缩放倍数乘到设计缩放，角度与位移加到设计值；异常读数恢复设计几何。设计态、保存、导出和撤销历史继续使用原始文档。映射禁止脚本与未知字段，保存边界重复验证。当前不含动画时长或定向填充；缩放与旋转暂共用一个变换中心。
 
 验证：`shape-bindings.test.mjs` 覆盖映射端点、越界、反向、异常质量及协议校验；宿主 `scripts/scada-shape-bindings.e2e.cjs` 检查真实 Vue/Leafer 运行图形、坏质量恢复及文档隔离。夹具启动时设置 `IOT_E2E_FIXTURE=canvas-plugin-fixture.html`，以启用相同宿主的共享包别名。
+
+
+### 绑定文本的输出值
+
+仅绑定项目变量或设备点位的 `text` 形状可配置 `output`。模式 `auto` 保持旧版 decimals 行为；`numeric` 支持 0–6 位小数、1–12 位整数宽度、decimal/scientific/hex/octal/binary 格式；进制格式对整数值执行转换，非整数退回十进制显示。`discrete` 对布尔值或 0/1 使用真/假文本；其他类型安全回退为原标量文本。`string` 显示字符串或标量文本。三种输出模式均支持 left/center/right 对齐；数值模式附加绑定单位，离散/字符串模式不附加。格式对象有字段、长度和枚举白名单，服务端保存时重复校验；运行格式结果只进入 `DrawingReading`，不会写回设计文档。`DrawingCanvas` 使用图元自身宽高和垂直居中显示文本。

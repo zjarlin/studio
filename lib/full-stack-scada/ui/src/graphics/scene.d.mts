@@ -59,6 +59,18 @@ export interface LinearShapeAnimation {
   axis?: 'both' | 'x' | 'y'
 }
 export type ShapeAnimations = Partial<Record<ShapeAnimationTarget, LinearShapeAnimation>>
+export type ShapeOutputMode = 'auto' | 'numeric' | 'discrete' | 'string'
+export type ShapeTextAlignment = 'left' | 'center' | 'right'
+export type ShapeNumberFormat = 'decimal' | 'scientific' | 'hex' | 'octal' | 'binary'
+export interface ShapeOutput {
+  mode?: ShapeOutputMode
+  alignment?: ShapeTextAlignment
+  decimals?: number
+  integerDigits?: number
+  numberFormat?: ShapeNumberFormat
+  trueText?: string
+  falseText?: string
+}
 export interface ShapeAnimationOrigin {
   x: number
   y: number
@@ -80,12 +92,14 @@ export interface DrawingShape {
   appearanceRules?: AppearanceRule[]
   animations?: ShapeAnimations
   animationOrigin?: ShapeAnimationOrigin
+  output?: ShapeOutput
   /** 运行态规则求值结果，不进入图纸文档。 */
   runtimeHidden?: boolean
   /** 运行态几何结果，不进入图纸文档。 */
   runtimeScaleX?: number
   runtimeScaleY?: number
   runtimeOrigin?: ShapeAnimationOrigin
+  runtimeTextAlignment?: ShapeTextAlignment
   id: string
   kind: ShapeKind
   x: number
@@ -141,6 +155,7 @@ export function validateBinding(value: unknown): DrawingBinding | undefined
 export function validateAppearanceRules(value: unknown): AppearanceRule[]
 export function validateShapeAnimations(value: unknown): ShapeAnimations | undefined
 export function validateAnimationOrigin(value: unknown): ShapeAnimationOrigin | undefined
+export function validateShapeOutput(value: unknown): Required<ShapeOutput> | undefined
 export function validateScene(value: unknown, catalog?: SymbolDefinition[]): DrawingScene
 export function applyDrawingCommands(
   scene: DrawingScene,

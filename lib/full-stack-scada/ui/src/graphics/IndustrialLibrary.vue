@@ -217,7 +217,8 @@ const displayScene = computed(() =>
                   text:
                     reading?.status === 'good'
                       ? (reading.text ?? '')
-                      : t('runtime.' + (reading?.status ?? 'missing'))
+                      : t('runtime.' + (reading?.status ?? 'missing')),
+                  ...(reading?.textAlignment ? { runtimeTextAlignment: reading.textAlignment } : {})
                 }
               : {})
           }

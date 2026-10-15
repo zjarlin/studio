@@ -120,6 +120,10 @@ function setAnimationOrigin(enabled: boolean) {
     animationOrigin: enabled ? (props.shape.animationOrigin ?? { x: 0.5, y: 0.5 }) : undefined
   })
 }
+function updateOutput(patch: Record<string, unknown>) {
+  const output = { ...(props.shape.output ?? {}), ...patch }
+  emit('update', { output })
+}
 function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
   const value = Math.min(100, Math.max(0, Number((event.target as HTMLInputElement).value)))
   emit('update', {
@@ -268,6 +272,94 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
         {{ t('remove') }}
       </button>
     </div>
+  </section>
+  <section v-if="shape.kind === 'text' && shape.binding" class="shape-output">
+    <strong>{{ t('shapes.outputValue') }}</strong>
+    <label>
+      {{ t('shapes.outputMode') }}
+      <select
+        :value="shape.output?.mode ?? 'auto'"
+        :disabled="!editing"
+        @change="updateOutput({ mode: ($event.target as HTMLSelectElement).value })"
+      >
+        <option value="auto">{{ t('shapes.outputMode_auto') }}</option>
+        <option value="numeric">{{ t('shapes.outputMode_numeric') }}</option>
+        <option value="discrete">{{ t('shapes.outputMode_discrete') }}</option>
+        <option value="string">{{ t('shapes.outputMode_string') }}</option>
+      </select>
+    </label>
+    <label>
+      {{ t('shapes.outputAlignment') }}
+      <select
+        :value="shape.output?.alignment ?? 'center'"
+        :disabled="!editing"
+        @change="updateOutput({ alignment: ($event.target as HTMLSelectElement).value })"
+      >
+        <option value="left">{{ t('shapes.alignment_left') }}</option>
+        <option value="center">{{ t('shapes.alignment_center') }}</option>
+        <option value="right">{{ t('shapes.alignment_right') }}</option>
+      </select>
+    </label>
+    <template v-if="(shape.output?.mode ?? 'auto') === 'numeric'">
+      <label>
+        {{ t('shapes.outputDecimals') }}
+        <input
+          type="number"
+          min="0"
+          max="6"
+          :value="shape.output?.decimals ?? shape.binding.decimals"
+          :disabled="!editing"
+          @change="updateOutput({ decimals: Number(($event.target as HTMLInputElement).value) })"
+        />
+      </label>
+      <label>
+        {{ t('shapes.outputIntegerDigits') }}
+        <input
+          type="number"
+          min="1"
+          max="12"
+          :value="shape.output?.integerDigits ?? 1"
+          :disabled="!editing"
+          @change="
+            updateOutput({ integerDigits: Number(($event.target as HTMLInputElement).value) })
+          "
+        />
+      </label>
+      <label>
+        {{ t('shapes.outputNumberFormat') }}
+        <select
+          :value="shape.output?.numberFormat ?? 'decimal'"
+          :disabled="!editing"
+          @change="updateOutput({ numberFormat: ($event.target as HTMLSelectElement).value })"
+        >
+          <option value="decimal">{{ t('shapes.numberFormat_decimal') }}</option>
+          <option value="scientific">{{ t('shapes.numberFormat_scientific') }}</option>
+          <option value="hex">{{ t('shapes.numberFormat_hex') }}</option>
+          <option value="octal">{{ t('shapes.numberFormat_octal') }}</option>
+          <option value="binary">{{ t('shapes.numberFormat_binary') }}</option>
+        </select>
+      </label>
+    </template>
+    <template v-if="(shape.output?.mode ?? 'auto') === 'discrete'">
+      <label>
+        {{ t('shapes.outputTrueText') }}
+        <input
+          maxlength="80"
+          :value="shape.output?.trueText ?? '1'"
+          :disabled="!editing"
+          @change="updateOutput({ trueText: ($event.target as HTMLInputElement).value })"
+        />
+      </label>
+      <label>
+        {{ t('shapes.outputFalseText') }}
+        <input
+          maxlength="80"
+          :value="shape.output?.falseText ?? '0'"
+          :disabled="!editing"
+          @change="updateOutput({ falseText: ($event.target as HTMLInputElement).value })"
+        />
+      </label>
+    </template>
   </section>
   <section class="geometry-animations">
     <strong>{{ t('shapes.geometryAnimations') }}</strong>
@@ -418,6 +510,16 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
   align-items: center;
 }
 
+.shape-output {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #ffffff18;
+  padding-top: 10px;
+}
+.shape-output > label {
+  display: grid;
+  gap: 4px;
+}
 .geometry-animations {
   display: grid;
   gap: 8px;
