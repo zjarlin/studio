@@ -62,6 +62,8 @@ export type ShapeAnimations = Partial<Record<ShapeAnimationTarget, LinearShapeAn
 export type ShapeOutputMode = 'auto' | 'numeric' | 'discrete' | 'string'
 export type ShapeTextAlignment = 'left' | 'center' | 'right'
 export type ShapeNumberFormat = 'decimal' | 'scientific' | 'hex' | 'octal' | 'binary'
+export type ShapeTextOverflow = 'show' | 'hide' | 'ellipsis'
+export type ShapeTextWrap = 'none' | 'normal' | 'break'
 export interface ShapeOutput {
   mode?: ShapeOutputMode
   alignment?: ShapeTextAlignment
@@ -70,6 +72,13 @@ export interface ShapeOutput {
   numberFormat?: ShapeNumberFormat
   trueText?: string
   falseText?: string
+  /** 超出图元框时的处理：不裁剪、裁剪、加省略号。 */
+  overflow?: ShapeTextOverflow
+  /** 换行策略：不换行、按词换行、任意字符换行。 */
+  wrap?: ShapeTextWrap
+  /** 运行期在 [minFontSize, 字号] 内自动缩小字号以放下全部文字。 */
+  autoFit?: boolean
+  minFontSize?: number
 }
 export interface ShapeAnimationOrigin {
   x: number
@@ -95,6 +104,8 @@ export interface DrawingShape {
   output?: ShapeOutput
   /** 运行态规则求值结果，不进入图纸文档。 */
   runtimeHidden?: boolean
+  /** 运行态文本排版字号，不进入图纸文档。 */
+  runtimeFontSize?: number
   /** 运行态几何结果，不进入图纸文档。 */
   runtimeScaleX?: number
   runtimeScaleY?: number
@@ -155,7 +166,10 @@ export function validateBinding(value: unknown): DrawingBinding | undefined
 export function validateAppearanceRules(value: unknown): AppearanceRule[]
 export function validateShapeAnimations(value: unknown): ShapeAnimations | undefined
 export function validateAnimationOrigin(value: unknown): ShapeAnimationOrigin | undefined
-export function validateShapeOutput(value: unknown): Required<ShapeOutput> | undefined
+export function validateShapeOutput(
+  value: unknown,
+  fontSize?: number
+): Required<ShapeOutput> | undefined
 export function validateScene(value: unknown, catalog?: SymbolDefinition[]): DrawingScene
 export function applyDrawingCommands(
   scene: DrawingScene,

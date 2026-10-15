@@ -218,7 +218,9 @@ const displayScene = computed(() =>
                     reading?.status === 'good'
                       ? (reading.text ?? '')
                       : t('runtime.' + (reading?.status ?? 'missing')),
-                  ...(reading?.textAlignment ? { runtimeTextAlignment: reading.textAlignment } : {})
+                  ...(reading?.textAlignment ? { runtimeTextAlignment: reading.textAlignment } : {}),
+                  // 运行期排版只覆盖渲染字号；换行与溢出裁剪直接读设计配置，不回写文档。
+                  ...(reading?.textFontSize ? { runtimeFontSize: reading.textFontSize } : {})
                 }
               : {})
           }

@@ -124,6 +124,19 @@ function updateOutput(patch: Record<string, unknown>) {
   const output = { ...(props.shape.output ?? {}), ...patch }
   emit('update', { output })
 }
+// 关闭自适应时清掉字号下限，避免残留一个只在下次开启才生效的隐式配置。
+function setAutoFit(enabled: boolean) {
+  updateOutput(
+    enabled
+      ? { autoFit: true, minFontSize: Math.min(props.shape.output?.minFontSize ?? 8, props.shape.fontSize) }
+      : { autoFit: false, minFontSize: undefined }
+  )
+}
+function setMinFontSize(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  // 下限不得高于设计字号：超了就直接钳到字号，界面与服务端校验保持一致。
+  updateOutput({ minFontSize: Math.min(Math.max(6, Math.round(value)), props.shape.fontSize) })
+}
 function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
   const value = Math.min(100, Math.max(0, Number((event.target as HTMLInputElement).value)))
   emit('update', {
@@ -360,6 +373,51 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
         />
       </label>
     </template>
+    <p class="appearance-hint">{{ t('shapes.textFitHint') }}</p>
+    <label>
+      {{ t('shapes.outputOverflow') }}
+      <select
+        :value="shape.output?.overflow ?? 'show'"
+        :disabled="!editing"
+        @change="updateOutput({ overflow: ($event.target as HTMLSelectElement).value })"
+      >
+        <option value="show">{{ t('shapes.overflow_show') }}</option>
+        <option value="hide">{{ t('shapes.overflow_hide') }}</option>
+        <option value="ellipsis">{{ t('shapes.overflow_ellipsis') }}</option>
+      </select>
+    </label>
+    <label>
+      {{ t('shapes.outputWrap') }}
+      <select
+        :value="shape.output?.wrap ?? 'normal'"
+        :disabled="!editing"
+        @change="updateOutput({ wrap: ($event.target as HTMLSelectElement).value })"
+      >
+        <option value="none">{{ t('shapes.wrap_none') }}</option>
+        <option value="normal">{{ t('shapes.wrap_normal') }}</option>
+        <option value="break">{{ t('shapes.wrap_break') }}</option>
+      </select>
+    </label>
+    <label class="appearance-toggle">
+      <input
+        type="checkbox"
+        :checked="shape.output?.autoFit === true"
+        :disabled="!editing"
+        @change="setAutoFit(($event.target as HTMLInputElement).checked)"
+      />
+      {{ t('shapes.outputAutoFit') }}
+    </label>
+    <label v-if="shape.output?.autoFit">
+      {{ t('shapes.outputMinFontSize') }}
+      <input
+        type="number"
+        min="6"
+        :max="shape.fontSize"
+        :value="shape.output?.minFontSize ?? 8"
+        :disabled="!editing"
+        @change="setMinFontSize($event)"
+      />
+    </label>
   </section>
   <section class="geometry-animations">
     <strong>{{ t('shapes.geometryAnimations') }}</strong>

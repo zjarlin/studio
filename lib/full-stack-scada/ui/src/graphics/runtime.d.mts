@@ -3,6 +3,7 @@ import type {
   AppearanceRule,
   ShapeAnimations,
   ShapeOutput,
+  ShapeOutputMode,
   ShapeTextAlignment
 } from './scene.mjs'
 import type { SymbolState } from './catalog.mjs'
@@ -22,6 +23,12 @@ export interface DrawingReading {
   value?: unknown
   text?: string
   textAlignment?: ShapeTextAlignment
+  /** 运行期排版后的字号：仅在开启自动缩放且真的缩小时小于设计字号。 */
+  textFontSize?: number
+  /** 排版后仍有内容被裁掉，宿主可据此提示画面文字过长。 */
+  textTruncated?: boolean
+  /** 值类型与位号实际类型不符时的期望类型（auto/numeric/discrete/string）。 */
+  outputMismatch?: ShapeOutputMode
   quality?: string
   sampledAt?: number
   appearance?: { fill?: string; stroke?: string; hidden?: boolean }
@@ -52,7 +59,7 @@ export function formatShapeOutput(
   value: unknown,
   output?: ShapeOutput,
   legacyDecimals?: number
-): { text: string; alignment: ShapeTextAlignment; appendUnit: boolean }
+): { text: string; alignment: ShapeTextAlignment; appendUnit: boolean; mismatch: boolean }
 export function evaluateShapeAnimations(
   value: unknown,
   animations?: ShapeAnimations

@@ -108,3 +108,6 @@ corepack pnpm build:official
 ### 绑定文本的输出值
 
 仅绑定项目变量或设备点位的 `text` 形状可配置 `output`。模式 `auto` 保持旧版 decimals 行为；`numeric` 支持 0–6 位小数、1–12 位整数宽度、decimal/scientific/hex/octal/binary 格式；进制格式对整数值执行转换，非整数退回十进制显示。`discrete` 对布尔值或 0/1 使用真/假文本；其他类型安全回退为原标量文本。`string` 显示字符串或标量文本。三种输出模式均支持 left/center/right 对齐；数值模式附加绑定单位，离散/字符串模式不附加。格式对象有字段、长度和枚举白名单，服务端保存时重复校验；运行格式结果只进入 `DrawingReading`，不会写回设计文档。`DrawingCanvas` 使用图元自身宽高和垂直居中显示文本。
+
+
+`output.overflow` 可选 `show/hide/ellipsis`，`output.wrap` 可选 `none/normal/break`；默认保留溢出并按词换行。`autoFit` 在设计字号与 `minFontSize` 之间寻找可容纳内容的字号，最小字号保存时限定为 6–256 的整数，开启适配时不得超过设计字号。先拼接单位，再由共享 `text-fit.mjs` 排版，浏览器使用 Canvas 测量，独立测试可注入确定性测量器。运行结果 `textFontSize/textTruncated` 供渲染与提示使用，不回写图纸；`numeric/discrete` 与实际值类型不符时保留标量文本、不附加单位，并返回 `outputMismatch`。独立使用排版可调用 `fitShapeText('液位报警', { width: 120, height: 40, fontSize: 24, overflow: 'ellipsis', autoFit: true, minFontSize: 8 })`；声明入口为 `text-fit.d.mts`。验证入口为 `text-fit.test.mjs` 与 `shape-bindings.test.mjs`。

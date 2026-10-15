@@ -276,9 +276,13 @@ function draw() {
             y: 0,
             width: shape.width,
             height: shape.height,
-            fontSize: shape.fontSize,
+            fontSize: shape.runtimeFontSize ?? shape.fontSize,
             textAlign: shape.runtimeTextAlignment ?? 'center',
             verticalAlign: 'middle',
+            // 换行/裁剪/省略号已由共享排版模块决定并写进 text（含换行符），
+            // 画布不再二次排版，避免两处字体度量不一致；这里只贴运行期算出的字号。
+            textWrap: 'none',
+            textOverflow: 'show',
             fill: style.fill
           })
       }
