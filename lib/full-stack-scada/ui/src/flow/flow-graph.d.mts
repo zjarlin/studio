@@ -45,6 +45,7 @@ export interface FlowConnection {
 }
 
 export interface FlowDocument {
+  version: number
   nodes: FlowNode[]
   connections: FlowConnection[]
   variables: unknown[]
