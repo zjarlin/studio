@@ -74,7 +74,7 @@ corepack pnpm build:official
 
 宿主的 `scripts/scada-workbench.e2e.cjs` 验证画面保存、刷新重开、点位绑定、运行状态、工具切换与离开保护。真实环境需通过 `IOT_E2E_AUTH_FILE` 指定现有账号会话，并配置 `IOT_E2E_URL`；使用隔离工程数据目录，不能覆盖用户已有工程。认证夹具用于 UI 和存储回归时必须明确标注，不能作为真实设备或部署验收证据。
 
-`DrawingNode.eventBindings` 与 `DrawingShape.eventBindings` 共用 `events.mjs` 白名单协议和 `EventBindingsEditor.vue`。形状的 LOAD、点击、双击、按下、弹起、进入、离开与符号事件一样只发出动作意图；`IndustrialLibrary` 在进入运行态和宿主替换图纸时派发 LOAD，设计态不执行动作。形状配置随图纸序列化、复制、撤销与恢复，不能存放任意脚本。按住、反应时间与等价键尚未接入。
+`DrawingNode.eventBindings` 与 `DrawingShape.eventBindings` 共用 `events.mjs` 白名单协议和 `EventBindingsEditor.vue`。形状的 LOAD、点击、双击、按下、弹起、进入、离开与符号事件一样只发出动作意图；`IndustrialLibrary` 在进入运行态和宿主替换图纸时派发 LOAD，设计态不执行动作。形状配置随图纸序列化、复制、撤销与恢复，不能存放任意脚本。`POINTER_HOLD` 通过 `reactionMillis`（0 至 9999 毫秒）延迟派发一次；点击、双击、按下、弹起和按住支持 `equivalentKey`，键位采用 `Ctrl+Alt+Shift+Meta+KeyboardEvent.code` 的规范化组合。设计态、文本输入、自动重复、切图、失焦及卸载不会遗留动作。
 
 运行态事件可通过 `useDrawingRuntimeEvents({ active, context, scene, readings, dispatch })` 接入宿主。
 `active` 仅在运行态且画面加载完成时返回 true；`context` 应包含项目与画面身份。

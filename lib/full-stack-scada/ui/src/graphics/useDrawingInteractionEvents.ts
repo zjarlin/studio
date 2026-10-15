@@ -1,0 +1,54 @@
+import { onMounted, onScopeDispose, watch } from 'vue'
+import type { ScadaEventType } from '../../../../canvas-kernel/ui/src/events/event-map.d.mts'
+import { createDrawingInteractionEvents } from './interaction-events.mjs'
+import type { DrawingScene } from './scene.mjs'
+
+function acceptsText(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  )
+}
+
+/** 等价键只在运行态接管，文本输入控件保留浏览器原生键盘行为。 */
+export function useDrawingInteractionEvents(options: {
+  active: () => boolean
+  scene: () => DrawingScene | undefined
+  dispatch: (type: ScadaEventType, nodeId: string, value?: unknown) => void
+}) {
+  const interactions = createDrawingInteractionEvents({ dispatch: options.dispatch })
+
+  watch(
+    () => JSON.stringify({ active: options.active(), scene: options.scene() }),
+    () => interactions.configure(options.active(), options.scene()),
+    { immediate: true, flush: 'sync' }
+  )
+
+  function keydown(event: KeyboardEvent) {
+    if (acceptsText(event.target)) return
+    if (interactions.keydown(event)) event.preventDefault()
+  }
+
+  function keyup(event: KeyboardEvent) {
+    if (acceptsText(event.target)) return
+    if (interactions.keyup(event)) event.preventDefault()
+  }
+
+  function releaseAll() {
+    interactions.releaseAll()
+  }
+
+  onMounted(() => {
+    window.addEventListener('keydown', keydown)
+    window.addEventListener('keyup', keyup)
+    window.addEventListener('blur', releaseAll)
+  })
+  onScopeDispose(() => {
+    window.removeEventListener('keydown', keydown)
+    window.removeEventListener('keyup', keyup)
+    window.removeEventListener('blur', releaseAll)
+    interactions.dispose()
+  })
+
+  return { pointer: interactions.pointer }
+}

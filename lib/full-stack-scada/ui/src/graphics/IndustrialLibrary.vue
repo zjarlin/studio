@@ -39,6 +39,7 @@ import { graphicsMessages } from './messages'
 import EventBindingsEditor from './EventBindingsEditor.vue'
 import { resolveDocumentActions } from './events.mjs'
 import { useDrawingWorkspace } from './useDrawingWorkspace'
+import { useDrawingInteractionEvents } from './useDrawingInteractionEvents'
 import DrawingCanvas from './DrawingCanvas.vue'
 import SymbolPreview from './SymbolPreview.vue'
 import ShapeProperties from './ShapeProperties.vue'
@@ -168,6 +169,11 @@ const {
   exportSvg,
   exportSymbol
 } = useDrawingWorkspace(t, () => catalog.value, props.managed)
+const interactions = useDrawingInteractionEvents({
+  active: () => !editing.value,
+  scene: () => scene.value,
+  dispatch: (type, nodeId, value) => dispatchEvent({ type, nodeId, value })
+})
 watch(
   () => props.document,
   (document) => {
@@ -220,7 +226,9 @@ const displayScene = computed(() =>
                     reading?.status === 'good'
                       ? (reading.text ?? '')
                       : t('runtime.' + (reading?.status ?? 'missing')),
-                  ...(reading?.textAlignment ? { runtimeTextAlignment: reading.textAlignment } : {}),
+                  ...(reading?.textAlignment
+                    ? { runtimeTextAlignment: reading.textAlignment }
+                    : {}),
                   // 运行期排版只覆盖渲染字号；换行与溢出裁剪直接读设计配置，不回写文档。
                   ...(reading?.textFontSize ? { runtimeFontSize: reading.textFontSize } : {})
                 }
@@ -332,6 +340,13 @@ function setProperty(property: PropertyContribution, event: Event) {
 }
 function dispatchEvent(payload: EventPayload) {
   if (editing.value || !SCADA_EVENT_TYPES.includes(payload.type) || !payload.nodeId) return
+  if (
+    payload.type === 'POINTER_DOWN' ||
+    payload.type === 'POINTER_UP' ||
+    payload.type === 'LEAVE'
+  ) {
+    interactions.pointer(payload)
+  }
   const node = scene.value.nodes.find((item) => item.id === payload.nodeId)
   const shape = scene.value.shapes?.find((item) => item.id === payload.nodeId)
   if (shape) {
@@ -346,7 +361,10 @@ function dispatchEvent(payload: EventPayload) {
       emit('input', {
         shapeId: shape.id,
         input: shape.input,
-        value: props.readings?.[shape.id]?.status === 'good' ? props.readings?.[shape.id]?.value : undefined
+        value:
+          props.readings?.[shape.id]?.status === 'good'
+            ? props.readings?.[shape.id]?.value
+            : undefined
       })
     }
     return

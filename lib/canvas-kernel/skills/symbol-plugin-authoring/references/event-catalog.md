@@ -6,6 +6,7 @@
 - `CLICK`：Leafer `tap`。
 - `DOUBLE_CLICK`：Leafer `double_tap`。
 - `POINTER_DOWN` / `POINTER_UP`：Leafer 指针按下/抬起。
+- `POINTER_HOLD`：宿主在指针或等价键持续按下达到反应时间后派发一次。
 - `CHANGE`：宿主数据变化后主动派发。
 - `ENTER` / `LEAVE`：Leafer 指针进入/离开。
 - `TIMER`：宿主定时器主动派发。

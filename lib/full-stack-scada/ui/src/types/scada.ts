@@ -71,6 +71,7 @@ export type ScadaEventType =
   | 'DOUBLE_CLICK'
   | 'POINTER_DOWN'
   | 'POINTER_UP'
+  | 'POINTER_HOLD'
   | 'CHANGE'
   | 'ENTER'
   | 'LEAVE'

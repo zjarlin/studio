@@ -75,6 +75,8 @@ export interface ScadaAction {
   expression?: string | null
   message?: string | null
   flowKey?: string | null
+  scriptCode?: string | null
+  title?: string | null
   screenKey?: string | null
   delayMillis?: number | null
 }

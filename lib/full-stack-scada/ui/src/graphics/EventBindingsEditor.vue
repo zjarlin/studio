@@ -25,7 +25,7 @@ function resetValueDrafts() {
 watch(() => props.node.id, resetValueDrafts)
 
 function hasValue(type: string) {
-  return ['SET_VARIABLE', 'WRITE_DEVICE', 'RUN_FLOW', 'HTTP_REQUEST'].includes(type)
+  return ['SET_VARIABLE', 'WRITE_DEVICE', 'RUN_FLOW', 'RUN_SCRIPT', 'HTTP_REQUEST'].includes(type)
 }
 
 function actionValue(action: ScadaAction, key: string) {
@@ -69,6 +69,18 @@ function addBinding() {
 function updateBinding(index: number, patch: Partial<DrawingEventBinding>) {
   const next = bindings()
   next[index] = { ...next[index], ...patch }
+  if (patch.event !== 'TIMER') delete next[index].intervalMillis
+  if (patch.event !== 'POINTER_HOLD') delete next[index].reactionMillis
+  if (
+    !['CLICK', 'DOUBLE_CLICK', 'POINTER_DOWN', 'POINTER_UP', 'POINTER_HOLD'].includes(
+      next[index].event
+    )
+  ) {
+    delete next[index].equivalentKey
+  }
+  if (patch.event === 'POINTER_HOLD') {
+    next[index].reactionMillis = next[index].reactionMillis ?? 500
+  }
   if (patch.event === 'TIMER') {
     next[index].intervalMillis =
       next.find((item, current) => current !== index && item.event === 'TIMER')?.intervalMillis ??
@@ -86,6 +98,7 @@ function removeBinding(index: number) {
 function emptyAction(type = 'SHOW_MESSAGE'): ScadaAction {
   if (type === 'DELAY') return { type, delayMillis: 1000 }
   if (type === 'SHOW_MESSAGE') return { type, message: '' }
+  if (type === 'SHOW_DIALOG') return { type, title: '', message: '' }
   return { type }
 }
 
@@ -185,6 +198,34 @@ function number(event: Event) {
           "
         />
       </label>
+      <label v-if="binding.event === 'POINTER_HOLD'" class="event-binding__row">
+        {{ t('reactionMillis') }}
+        <input
+          type="number"
+          min="0"
+          max="9999"
+          step="1"
+          :value="binding.reactionMillis ?? 500"
+          :disabled="!editing"
+          @change="updateBinding(bindingIndex, { reactionMillis: number($event) })"
+        />
+      </label>
+      <label
+        v-if="
+          ['CLICK', 'DOUBLE_CLICK', 'POINTER_DOWN', 'POINTER_UP', 'POINTER_HOLD'].includes(
+            binding.event
+          )
+        "
+        class="event-binding__row"
+      >
+        {{ t('equivalentKey') }}
+        <input
+          :value="binding.equivalentKey ?? ''"
+          :disabled="!editing"
+          :placeholder="t('equivalentKeyPlaceholder')"
+          @change="updateBinding(bindingIndex, { equivalentKey: text($event) || undefined })"
+        />
+      </label>
       <div v-for="(action, actionIndex) in binding.actions" :key="actionIndex" class="event-action">
         <select
           :value="action.type"
@@ -203,12 +244,33 @@ function number(event: Event) {
           :placeholder="t('actionMessage')"
           @change="updateAction(bindingIndex, actionIndex, { message: text($event) })"
         />
+        <div v-else-if="action.type === 'SHOW_DIALOG'" class="event-action__dialog">
+          <input
+            :value="action.title ?? ''"
+            :disabled="!editing"
+            :placeholder="t('actionDialogTitle')"
+            @change="updateAction(bindingIndex, actionIndex, { title: text($event) })"
+          />
+          <textarea
+            :value="action.message ?? ''"
+            :disabled="!editing"
+            :placeholder="t('actionMessage')"
+            @change="updateAction(bindingIndex, actionIndex, { message: text($event) })"
+          />
+        </div>
         <input
           v-else-if="action.type === 'RUN_FLOW'"
           :value="action.flowKey ?? ''"
           :disabled="!editing"
           :placeholder="t('actionFlow')"
           @change="updateAction(bindingIndex, actionIndex, { flowKey: text($event) })"
+        />
+        <input
+          v-else-if="action.type === 'RUN_SCRIPT'"
+          :value="action.scriptCode ?? ''"
+          :disabled="!editing"
+          :placeholder="t('actionScript')"
+          @change="updateAction(bindingIndex, actionIndex, { scriptCode: text($event) })"
         />
         <input
           v-else-if="action.type === 'OPEN_SCREEN'"
@@ -243,7 +305,9 @@ function number(event: Event) {
           <textarea
             :value="actionValue(action, `${bindingIndex}:${actionIndex}`)"
             :disabled="!editing"
-            :placeholder="t('actionValuePlaceholder', { objectExample: JSON.stringify({ key: 'value' }) })"
+            :placeholder="
+              t('actionValuePlaceholder', { objectExample: JSON.stringify({ key: 'value' }) })
+            "
             :aria-label="t('actionValue')"
             :aria-invalid="valueErrors[`${bindingIndex}:${actionIndex}`] || false"
             @change="updateValue(bindingIndex, actionIndex, $event)"
@@ -269,6 +333,7 @@ function number(event: Event) {
 </template>
 
 <style scoped>
+.event-action__dialog,
 .event-action__value {
   display: grid;
   grid-column: 1 / -1;
@@ -279,6 +344,11 @@ function number(event: Event) {
   grid-column: 3;
   grid-row: 1;
 }
+.event-action__dialog {
+  display: grid;
+  gap: 4px;
+}
+.event-action__dialog textarea,
 .event-action__value textarea {
   width: 100%;
   min-height: 64px;
