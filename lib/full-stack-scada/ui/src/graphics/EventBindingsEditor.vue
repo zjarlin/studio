@@ -5,12 +5,12 @@ import { SCADA_EVENT_TYPES } from '../../../../canvas-kernel/ui/src/events/event
 import type { ScadaAction } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import { SCADA_ACTION_TYPES, type DrawingEventBinding } from './events.mjs'
 import { graphicsMessages } from './messages'
-import type { DrawingNode } from './scene.mjs'
+import type { DrawingNode, DrawingShape } from './scene.mjs'
 
 const props = defineProps<{
-  node: DrawingNode
+  node: DrawingNode | DrawingShape
   editing: boolean
-  update: (patch: Partial<DrawingNode>) => void
+  update: (patch: { eventBindings: DrawingEventBinding[] }) => void
 }>()
 const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 
@@ -164,7 +164,7 @@ function number(event: Event) {
           :disabled="!editing"
           @click="removeBinding(bindingIndex)"
         >
-          {{ t('remove') }}
+          {{ t('removeEvent') }}
         </button>
       </div>
       <label v-if="binding.event === 'TIMER'" class="event-binding__row">
@@ -258,7 +258,7 @@ function number(event: Event) {
           :disabled="!editing"
           @click="removeAction(bindingIndex, actionIndex)"
         >
-          {{ t('remove') }}
+          {{ t('removeAction') }}
         </button>
       </div>
       <button type="button" :disabled="!editing" @click="addAction(bindingIndex)">

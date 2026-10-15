@@ -42,6 +42,8 @@ scada/runtime/index
 
 绑定文本的输出配置与排版 API 见 [图库指南](ui/src/graphics/README.md)。共享 `text-fit.mjs` 的 `fitShapeText` 返回显示文本、运行字号及截断状态；不能将这些运行结果写回设计资产。类型不匹配由 `drawingReadings.outputMismatch` 暴露，宿主按需展示提示。图形交互输入配置、值归一化及事件边界也见 [图库指南](ui/src/graphics/README.md)；共享组件只发出输入意图，宿主与服务端负责用户确认、项目授权、持久化 binding 解析和设备写入，不可将客户端目标当作权威。
 
+基本形状事件复用 `DrawingEventBinding`、`EventBindingsEditor.vue` 和 `useDrawingRuntimeEvents`，通过 `action` emit 交给宿主执行。LOAD 随运行态进入或宿主替换图纸触发，节点与形状的 TIMER 共用切图/卸载清理；不要在共享画布执行脚本或直接写设备。按住、反应时间及等价键仍待实现。
+
 ## 验证
 
 ```bash

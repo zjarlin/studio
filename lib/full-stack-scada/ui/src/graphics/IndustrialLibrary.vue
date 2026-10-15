@@ -284,11 +284,18 @@ const definition = computed(() =>
 )
 
 watch(
-  editing,
-  async (value) => {
+  [editing, () => props.document],
+  async ([value], _previous, onCleanup) => {
     if (value) return
+    let cancelled = false
+    onCleanup(() => {
+      cancelled = true
+    })
     await nextTick()
-    for (const node of scene.value.nodes) dispatchEvent({ type: 'LOAD', nodeId: node.id })
+    if (cancelled) return
+    for (const node of [...scene.value.nodes, ...(scene.value.shapes ?? [])]) {
+      dispatchEvent({ type: 'LOAD', nodeId: node.id })
+    }
   },
   { immediate: true }
 )
@@ -329,6 +336,12 @@ function dispatchEvent(payload: EventPayload) {
   const shape = scene.value.shapes?.find((item) => item.id === payload.nodeId)
   if (shape) {
     emit('event', payload)
+    try {
+      const actions = resolveDocumentActions(shape, payload.type)
+      if (actions.length) emit('action', actions)
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
     if (payload.type === 'CLICK' && shape.input && shape.binding) {
       emit('input', {
         shapeId: shape.id,
@@ -802,6 +815,7 @@ function numeric(event: Event) {
           </button>
         </template>
         <template v-else-if="selectedShape">
+          <EventBindingsEditor :node="selectedShape" :editing="editing" :update="updateShape" />
           <ShapeProperties :shape="selectedShape" :editing="editing" :t="t" @update="updateShape" />
           <slot name="binding" :node="selectedShape" :update="updateShape" :editing="editing" />
           <div class="property-actions">

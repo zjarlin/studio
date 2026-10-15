@@ -98,6 +98,7 @@ export interface DrawingPoint {
   y: number
 }
 export interface DrawingShape {
+  eventBindings?: DrawingEventBinding[]
   binding?: DrawingBinding
   appearanceRules?: AppearanceRule[]
   animations?: ShapeAnimations

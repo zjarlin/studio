@@ -20,13 +20,15 @@ export function useDrawingRuntimeEvents(options: {
       JSON.stringify({
         active: options.active(),
         context: options.context(),
-        nodes: options.scene()?.nodes.map((node) => ({
-          id: node.id,
-          binding: node.binding,
-          interval:
-            node.eventBindings?.find((binding) => binding.event === 'TIMER')?.intervalMillis ??
-            (node.eventBindings?.some((binding) => binding.event === 'TIMER') ? 1000 : undefined)
-        }))
+        objects: [...(options.scene()?.nodes ?? []), ...(options.scene()?.shapes ?? [])].map(
+          (node) => ({
+            id: node.id,
+            binding: node.binding,
+            interval:
+              node.eventBindings?.find((binding) => binding.event === 'TIMER')?.intervalMillis ??
+              (node.eventBindings?.some((binding) => binding.event === 'TIMER') ? 1000 : undefined)
+          })
+        )
       }),
     () => events.configure(options.active(), options.scene(), options.readings()),
     { immediate: true, flush: 'sync' }
