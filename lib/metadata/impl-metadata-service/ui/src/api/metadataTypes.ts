@@ -99,6 +99,14 @@ export interface RelationCommand {
   targetModelCode?: string | null
   joinColumn?: string | null
   mappedBy?: string | null
+  /** 多对多中间表及其列，与 LowcodeRelationMeta 一一对应。 */
+  joinTable?: string | null
+  joinTableJoinColumn?: string | null
+  joinTableInverseColumn?: string | null
+  joinTableFilterColumn?: string | null
+  joinTableFilterValues?: unknown[]
+  /** 仅编辑器使用的过滤值文本，提交前转成 joinTableFilterValues。 */
+  joinTableFilterText?: string
   dissociateAction?: string
   required?: boolean
   createWritable?: boolean

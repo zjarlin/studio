@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="dialogVisible" :title="dialogTitle" width="960px">
+  <Dialog v-model="dialogVisible" :title="dialogTitle" width="1180px">
     <el-form
       ref="formRef"
       v-loading="formLoading"
@@ -64,8 +64,159 @@
         <el-input v-model="formData.remark" placeholder="可选，模型用途说明" />
       </el-form-item>
 
+      <template v-if="formData.routeConfig">
+        <el-divider content-position="left">页面与菜单</el-divider>
+        <el-alert
+          class="mb-10px"
+          :closable="false"
+          show-icon
+          type="info"
+          title="该菜单页的元数据都在这里：页面与菜单、字段、查询条件、关联关系。保存即刻写入元数据控制面；页面与接口要看到变化，仍需重新生成并部署。"
+        />
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="菜单显示名">
+              <el-input v-model="menuDisplayName" placeholder="留空回退模型名称" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="页面路径">
+              <el-input v-model="menuPath" placeholder="以 / 开头，例如 /iot/product" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="菜单中显示">
+              <el-switch v-model="menuEnabled" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="菜单排序">
+              <el-input-number v-model="menuSort" :min="0" :step="1" controls-position="right" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item label="启用操作">
+          <el-select v-model="enabledOperations" class="w-full" multiple collapse-tags>
+            <el-option
+              v-for="item in operationOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+          <span class="ml-10px">决定生成页有哪些按钮与接口；工作台形态必须含 GET。</span>
+        </el-form-item>
+        <el-form-item label="表单形态">
+          <el-select v-model="formStyle" class="w-240px">
+            <el-option
+              v-for="item in formStyleOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+          <span class="ml-10px">选「工作台」需要该模型已配置 detailWorkspace，否则保存会被拒绝。</span>
+        </el-form-item>
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="列表隐藏字段">
+              <el-select v-model="listHiddenFields" class="w-full" multiple filterable collapse-tags>
+                <el-option
+                  v-for="field in fieldChoices"
+                  :key="field.value"
+                  :label="field.label"
+                  :value="field.value"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="表单必填字段">
+              <el-select v-model="formRequiredFields" class="w-full" multiple filterable collapse-tags>
+                <el-option
+                  v-for="field in fieldChoices"
+                  :key="field.value"
+                  :label="field.label"
+                  :value="field.value"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </template>
+
       <el-divider content-position="left">字段列表</el-divider>
       <el-table :data="formData.fields" border size="small">
+        <el-table-column type="expand" width="40">
+          <template #default="{ row }">
+            <el-row :gutter="16">
+              <el-col :span="8">
+                <el-form-item label="必填"><el-switch v-model="row.required" /></el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="列表可见"><el-switch v-model="row.listVisible" /></el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="表单可见"><el-switch v-model="row.formVisible" /></el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="16">
+              <el-col :span="8">
+                <el-form-item label="新增可写"><el-switch v-model="row.createWritable" /></el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="更新可写"><el-switch v-model="row.updateWritable" /></el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="序列化 JSON"><el-switch v-model="row.serialized" /></el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="16">
+              <el-col :span="8">
+                <el-form-item label="自然键"><el-switch v-model="row.key" /></el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="表单控件">
+                  <el-select v-model="row.formControl" class="w-full">
+                    <el-option
+                      v-for="item in formControlOptions"
+                      :key="item.value"
+                      :label="item.label"
+                      :value="item.value"
+                    />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="字典编码">
+                  <el-input v-model="row.dictCode" placeholder="填了就渲染成下拉，如 iot_product_status" />
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="16">
+              <el-col :span="8">
+                <el-form-item label="默认值"><el-input v-model="row.defaultValue" /></el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="最大长度">
+                  <el-input-number v-model="row.maxLength" :min="0" controls-position="right" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="枚举存储">
+                  <el-input v-model="row.enumStorage" placeholder="STRING / ORDINAL" />
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="16">
+              <el-col :span="24">
+                <el-form-item label="备注"><el-input v-model="row.remark" /></el-form-item>
+              </el-col>
+            </el-row>
+          </template>
+        </el-table-column>
         <el-table-column label="编码" width="130">
           <template #default="{ row }">
             <el-input v-model="row.fieldCode" placeholder="fieldCode" />
@@ -84,6 +235,18 @@
         <el-table-column label="列名" width="130">
           <template #default="{ row }">
             <el-input v-model="row.dbColumn" placeholder="db_column" />
+          </template>
+        </el-table-column>
+        <el-table-column label="表单控件" width="130">
+          <template #default="{ row }">
+            <el-select v-model="row.formControl">
+              <el-option
+                v-for="item in formControlOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="80">
@@ -227,6 +390,114 @@
         </el-table>
         <el-button text type="primary" @click="identifierRules.push({ target: '', source: '' })">新增覆盖规则</el-button>
       </template>
+
+      <el-divider content-position="left">关联关系</el-divider>
+      <el-table :data="formData.relations" border size="small">
+        <el-table-column type="expand" width="40">
+          <template #default="{ row }">
+            <el-row :gutter="16">
+              <el-col :span="6">
+                <el-form-item label="列表可见"><el-switch v-model="row.listVisible" /></el-form-item>
+              </el-col>
+              <el-col :span="6">
+                <el-form-item label="表单可见"><el-switch v-model="row.formVisible" /></el-form-item>
+              </el-col>
+              <el-col :span="6">
+                <el-form-item label="新增可写"><el-switch v-model="row.createWritable" /></el-form-item>
+              </el-col>
+              <el-col :span="6">
+                <el-form-item label="更新可写"><el-switch v-model="row.updateWritable" /></el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="16">
+              <el-col :span="8">
+                <el-form-item label="连接表"><el-input v-model="row.joinTable" placeholder="多对多中间表" /></el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="连接表当前列"><el-input v-model="row.joinTableJoinColumn" /></el-form-item>
+              </el-col>
+              <el-col :span="8">
+                <el-form-item label="连接表反向列"><el-input v-model="row.joinTableInverseColumn" /></el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="16">
+              <el-col :span="12">
+                <el-form-item label="连接表过滤列"><el-input v-model="row.joinTableFilterColumn" /></el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="过滤值">
+                  <el-input v-model="row.joinTableFilterText" placeholder="多个值用英文逗号分隔" />
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </template>
+        </el-table-column>
+        <el-table-column label="编码" width="140">
+          <template #default="{ row }">
+            <el-input v-model="row.relationCode" placeholder="relationCode" />
+          </template>
+        </el-table-column>
+        <el-table-column label="显示名" width="120">
+          <template #default="{ row }">
+            <el-input v-model="row.label" placeholder="label" />
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" width="150">
+          <template #default="{ row }">
+            <el-select v-model="row.relationType">
+              <el-option
+                v-for="item in relationTypeOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="目标模型" min-width="200">
+          <template #default="{ row }">
+            <el-select v-model="row.targetModelCode" filterable placeholder="选择目标模型">
+              <el-option
+                v-for="model in targetModels"
+                :key="model.id"
+                :label="modelOptionLabel(model)"
+                :value="model.modelCode"
+              />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="关联列" width="130">
+          <template #default="{ row }">
+            <el-input v-model="row.joinColumn" placeholder="join_column" />
+          </template>
+        </el-table-column>
+        <el-table-column label="反向属性" width="130">
+          <template #default="{ row }">
+            <el-input v-model="row.mappedBy" placeholder="mappedBy" />
+          </template>
+        </el-table-column>
+        <el-table-column label="解除动作" width="140">
+          <template #default="{ row }">
+            <el-select v-model="row.dissociateAction">
+              <el-option
+                v-for="item in dissociateActionOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="必填" width="80">
+          <template #default="{ row }"><el-switch v-model="row.required" /></template>
+        </el-table-column>
+        <el-table-column label="操作" width="80">
+          <template #default="{ $index }">
+            <el-button link type="danger" @click="formData.relations.splice($index, 1)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-button class="mt-10px" text type="primary" @click="addRelation">新增关系</el-button>
     </el-form>
 
     <template #footer>
@@ -243,8 +514,10 @@ import {
   type LibraryFeatureView,
   type LibraryView,
   type ModelCommand,
+  type ModelView,
   type QueryCommand,
-  type QueryConditionCommand
+  type QueryConditionCommand,
+  type RelationCommand
 } from '../../../api/studioMetadata'
 
 defineOptions({ name: 'InfraMetadataModelForm' })
@@ -261,6 +534,123 @@ const submitLoading = ref(false)
 const libraries = ref<LibraryView[]>([])
 const features = ref<LibraryFeatureView[]>([])
 const libraryId = ref<number>()
+const targetModels = ref<ModelView[]>([])
+
+/** routeConfig 的读写入口；清空时删除键，避免留下空串。 */
+const routeConfig = () => (formData.routeConfig ?? {}) as Record<string, any>
+
+const routeConfigText = (key: string) => {
+  const value = routeConfig()[key]
+  return typeof value === 'string' ? value : ''
+}
+
+const setRouteConfigText = (key: string, value: string) => {
+  const config = formData.routeConfig as Record<string, any> | null
+  if (!config) {
+    return
+  }
+  const text = value?.trim() ?? ''
+  if (text) {
+    config[key] = text
+  } else {
+    delete config[key]
+  }
+}
+
+const menuDisplayName = computed({
+  get: () => routeConfigText('displayName'),
+  set: (value: string) => setRouteConfigText('displayName', value)
+})
+
+const menuPath = computed({
+  get: () => routeConfigText('path'),
+  set: (value: string) => setRouteConfigText('path', value)
+})
+
+const menuEnabled = computed({
+  get: () => routeConfig().menu?.enabled === true,
+  set: (value: boolean) => {
+    const config = formData.routeConfig as Record<string, any> | null
+    if (!config) {
+      return
+    }
+    const menu = { ...(config.menu ?? {}), enabled: value }
+    if (!value && typeof menu.sort !== 'number') {
+      delete config.menu
+      return
+    }
+    config.menu = menu
+  }
+})
+
+const menuSort = computed({
+  get: () => {
+    const sort = routeConfig().menu?.sort
+    return typeof sort === 'number' ? sort : undefined
+  },
+  set: (value?: number) => {
+    const config = formData.routeConfig as Record<string, any> | null
+    if (!config) {
+      return
+    }
+    const enabled = config.menu?.enabled === true
+    if (typeof value !== 'number') {
+      if (enabled) {
+        config.menu = { ...(config.menu ?? {}), enabled }
+        delete config.menu.sort
+      } else {
+        delete config.menu
+      }
+      return
+    }
+    config.menu = { ...(config.menu ?? {}), enabled, sort: value }
+  }
+})
+
+const formStyle = computed({
+  get: () => routeConfigText('formStyle') || 'AUTO',
+  set: (value: string) => {
+    const config = formData.routeConfig as Record<string, any> | null
+    if (config) {
+      config.formStyle = value
+    }
+  }
+})
+
+const stringList = (key: string) =>
+  computed({
+    get: () => {
+      const value = routeConfig()[key]
+      return Array.isArray(value) ? [...value] : []
+    },
+    set: (value: string[]) => {
+      const config = formData.routeConfig as Record<string, any> | null
+      if (!config) {
+        return
+      }
+      if (value.length) {
+        config[key] = [...value]
+      } else {
+        delete config[key]
+      }
+    }
+  })
+
+const enabledOperations = stringList('enabledOperations')
+const listHiddenFields = stringList('listHiddenFields')
+const formRequiredFields = stringList('formRequiredFields')
+
+/** 字段下拉选项：编码为值，标签带显示名。 */
+const fieldChoices = computed(() =>
+  formData.fields
+    .filter((field) => field.fieldCode?.trim())
+    .map((field) => ({
+      value: field.fieldCode,
+      label: field.label ? `${field.label}（${field.fieldCode}）` : field.fieldCode
+    }))
+)
+
+const modelOptionLabel = (model: ModelView) => `${model.name}（${model.modelCode}）`
 
 /** 查询组逻辑、运算符与值类型；与后端 site.addzero.studio.contract 枚举保持一致。 */
 const queryLogicOptions = [
@@ -292,6 +682,53 @@ const queryValueTypeOptions = [
   { label: '日期区间', value: 'DATE_RANGE' },
   { label: '日期时间区间', value: 'DATETIME_RANGE' },
   { label: '多值', value: 'MULTIPLE' }
+]
+
+/** 页面与菜单：routeConfig 暴露的启用操作。 */
+const operationOptions = [
+  { label: '分页 PAGE', value: 'PAGE' },
+  { label: '按条件列表 LIST_BY_CONDITION', value: 'LIST_BY_CONDITION' },
+  { label: '简单列表 SIMPLE_LIST', value: 'SIMPLE_LIST' },
+  { label: '详情 GET', value: 'GET' },
+  { label: '新增 CREATE', value: 'CREATE' },
+  { label: '更新 UPDATE', value: 'UPDATE' },
+  { label: '删除 DELETE', value: 'DELETE' },
+  { label: '批量删除 DELETE_LIST', value: 'DELETE_LIST' },
+  { label: '存在即更新 UPSERT', value: 'UPSERT' },
+  { label: '树 TREE', value: 'TREE' }
+]
+
+const formStyleOptions = [
+  { label: '自动（有工作台则走工作台）', value: 'AUTO' },
+  { label: '表单', value: 'FORM' },
+  { label: '工作台', value: 'WORKSPACE' }
+]
+
+/** 与 FieldSourceRenderer 支持的控件一致；填了字典编码时按字典渲染成下拉。 */
+const formControlOptions = [
+  { label: '输入框', value: 'INPUT' },
+  { label: '文本域', value: 'TEXTAREA' },
+  { label: '数字', value: 'NUMBER' },
+  { label: '开关', value: 'SWITCH' },
+  { label: '日期', value: 'DATE' },
+  { label: '日期时间', value: 'DATETIME' },
+  { label: '图片上传', value: 'IMAGE_UPLOAD' },
+  { label: '文件上传', value: 'FILE_UPLOAD' }
+]
+
+const relationTypeOptions = [
+  { label: '多对一 MANY_TO_ONE', value: 'MANY_TO_ONE' },
+  { label: '一对一 ONE_TO_ONE', value: 'ONE_TO_ONE' },
+  { label: '一对多 ONE_TO_MANY', value: 'ONE_TO_MANY' },
+  { label: '多对多 MANY_TO_MANY', value: 'MANY_TO_MANY' }
+]
+
+const dissociateActionOptions = [
+  { label: '不处理 NONE', value: 'NONE' },
+  { label: '宽松 LAX', value: 'LAX' },
+  { label: '校验 CHECK', value: 'CHECK' },
+  { label: '置空 SET_NULL', value: 'SET_NULL' },
+  { label: '级联删除 DELETE', value: 'DELETE' }
 ]
 
 const formData = reactive<ModelCommand>({
@@ -357,8 +794,19 @@ const openForm = async (type: 'create' | 'update', id?: number) => {
   dialogVisible.value = true
   resetForm()
   await loadLibraries()
+  await loadTargetModels()
   if (id) {
     await loadDetail(id)
+  }
+}
+
+/** 关系目标模型下拉：全量模型清单，按编码定位。 */
+const loadTargetModels = async () => {
+  try {
+    const page = await ModelApi.page({ pageNumber: 1, pageSize: 500, condition: {} })
+    targetModels.value = page.rows ?? []
+  } catch (error) {
+    useMessage().error((error as Error).message)
   }
 }
 
@@ -386,6 +834,9 @@ const loadDetail = async (id: number) => {
   try {
     const detail = await ModelApi.detail(id)
     Object.assign(formData, detail)
+    formData.relations.forEach((relation: RelationCommand) => {
+      relation.joinTableFilterText = (relation.joinTableFilterValues ?? []).join(',')
+    })
     const sources = (formData.routeConfig?.identifierSources ?? {}) as Record<string, string | null>
     identifierRules.value = Object.entries(sources).map(([target, source]) => ({ target, source: source ?? '' }))
     const owner = libraries.value.find((library) =>
@@ -449,8 +900,38 @@ const addField = () => {
     listVisible: true,
     formVisible: true,
     formControl: 'INPUT',
+    dictCode: null,
+    defaultValue: null,
+    remark: null,
     serialized: false,
+    maxLength: null,
+    enumStorage: null,
     key: false
+  })
+}
+
+const addRelation = () => {
+  formData.relations.push({
+    orderNo: (formData.relations.length + 1) * 10,
+    relationCode: '',
+    label: '',
+    relationType: 'MANY_TO_ONE',
+    targetModelId: null,
+    targetModelCode: '',
+    joinColumn: '',
+    mappedBy: '',
+    joinTable: '',
+    joinTableJoinColumn: '',
+    joinTableInverseColumn: '',
+    joinTableFilterColumn: '',
+    joinTableFilterValues: [],
+    joinTableFilterText: '',
+    dissociateAction: 'NONE',
+    required: false,
+    listVisible: true,
+    formVisible: true,
+    createWritable: true,
+    updateWritable: true
   })
 }
 
@@ -478,6 +959,36 @@ const validateQueries = () => {
   return true
 }
 
+/**
+ * 关系落库前校验：目标模型按编码换成 id（后端优先用 id），过滤值文本转数组，
+ * 避免 UI 与 LowcodeRelationMeta 不一致。
+ */
+const prepareRelations = () => {
+  for (const [index, relation] of formData.relations.entries()) {
+    const position = index + 1
+    if (!relation.relationCode?.trim()) {
+      useMessage().error(`第 ${position} 个关系缺少编码`)
+      return false
+    }
+    if (!relation.label?.trim()) {
+      useMessage().error(`第 ${position} 个关系缺少显示名`)
+      return false
+    }
+    const target = targetModels.value.find((model) => model.modelCode === relation.targetModelCode)
+    if (!target) {
+      useMessage().error(`第 ${position} 个关系未选择目标模型`)
+      return false
+    }
+    relation.targetModelId = target.id
+    relation.targetModelCode = target.modelCode
+    relation.joinTableFilterValues = (relation.joinTableFilterText ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter((value) => value !== '')
+  }
+  return true
+}
+
 const submitForm = async () => {
   await formRef.value.validate()
   if (!validateQueries()) {
@@ -490,6 +1001,9 @@ const submitForm = async () => {
       return
     }
     formData.routeConfig.identifierSources = Object.fromEntries(identifierRules.value.map((rule) => [rule.target, rule.source || null]))
+  }
+  if (!prepareRelations()) {
+    return
   }
   formData.queries.forEach((query) => query.items.forEach(syncParamName))
   submitLoading.value = true
