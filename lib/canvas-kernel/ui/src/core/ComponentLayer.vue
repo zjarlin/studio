@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, type Component } from 'vue'
-import type { EventPayload, SymbolNodeView } from '../plugin/types.d.mts'
+import type { EventPayload, NodeDataRequest, SymbolNodeView } from '../plugin/types.d.mts'
 
 interface ComponentNode {
   node: SymbolNodeView
@@ -11,13 +11,20 @@ interface ComponentNode {
   rotation: number
   width: number
   height: number
+  /** 宿主注入的页面数据；设计态同样可读，便于所见即所得。 */
+  data?: Record<string, unknown>
+  /** 鼠标事件是否交给组件：设计态为 false，组件内部仍可渲染只读预览。 */
+  interactive?: boolean
 }
 const props = defineProps<{
   nodes: ComponentNode[]
   viewport: { x: number; y: number; scale: number }
   editing: boolean
 }>()
-const emit = defineEmits<{ event: [payload: EventPayload] }>()
+const emit = defineEmits<{
+  event: [payload: EventPayload]
+  request: [request: NodeDataRequest]
+}>()
 let unmounted = false
 onBeforeUnmount(() => {
   unmounted = true
@@ -28,6 +35,14 @@ function dispatch(payload: EventPayload, item: ComponentNode) {
     return
   }
   emit('event', { ...payload, nodeId: item.node.id })
+}
+
+// 取数请求只承载参数；鉴权、接口调用和错误提示由宿主完成，组件不直接访问网络。
+function requestData(request: Omit<NodeDataRequest, 'nodeId'>, item: ComponentNode) {
+  if (unmounted || !props.nodes.includes(item)) {
+    return
+  }
+  emit('request', { ...request, nodeId: item.node.id, params: { ...request.params } })
 }
 </script>
 
@@ -42,10 +57,12 @@ function dispatch(payload: EventPayload, item: ComponentNode) {
       v-for="item in nodes"
       :key="item.node.id"
       class="component-node"
+      :data-component-node="item.node.id"
+      :data-component-symbol="item.node.symbol"
       :style="{
         width: item.width + 'px',
         height: item.height + 'px',
-        pointerEvents: editing ? 'none' : 'auto',
+        pointerEvents: editing && item.interactive !== true ? 'none' : 'auto',
         transform: `translate(${item.x}px, ${item.y}px) rotate(${item.rotation}deg) scale(${item.scale})`
       }"
       @click="dispatch({ type: 'CLICK' }, item)"
@@ -59,8 +76,10 @@ function dispatch(payload: EventPayload, item: ComponentNode) {
         :is="item.component"
         :node="item.node"
         :config="item.node.config"
+        :data="item.data"
         :editing="editing"
         @event="dispatch($event, item)"
+        @request="requestData($event, item)"
       />
     </div>
   </div>

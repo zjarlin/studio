@@ -6,7 +6,7 @@ import {
   subscribeRegistry
 } from '../../../../canvas-kernel/ui/src/plugin/registry.mjs'
 import { normalizeSymbolConfig } from '../../../../canvas-kernel/ui/src/plugin/config.mjs'
-import type { EventPayload } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
+import type { EventPayload, NodeDataRequest } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
 import ScadaCanvas from '../../../../canvas-kernel/ui/src/core/ScadaCanvas.vue'
@@ -34,13 +34,21 @@ const props = withDefaults(
     showFill?: boolean
     /** 高亮图元（报警定位）：只画一层描边，不改节点状态也不写文档。 */
     highlightNode?: string
+    /** 宿主注入的页面数据，按节点 ID 提供；页面控件只读消费。 */
+    pageData?: Record<string, Record<string, unknown>>
   }>(),
-  { catalog: () => INDUSTRIAL_SYMBOLS, showFill: false, highlightNode: '' }
+  {
+    catalog: () => INDUSTRIAL_SYMBOLS,
+    showFill: false,
+    highlightNode: '',
+    pageData: () => ({})
+  }
 )
 const emit = defineEmits<{
   event: [payload: EventPayload]
   select: [id: string]
   change: [commands: DrawingCommand[]]
+  request: [request: NodeDataRequest]
 }>()
 const canvas = ref<ScadaCanvasHandle>()
 const viewport = ref({ x: 0, y: 0, scale: 1 })
@@ -48,12 +56,15 @@ const geometryVersion = ref(0)
 const registryVersion = ref(0)
 const unsubscribeRegistry = subscribeRegistry(() => registryVersion.value++)
 const componentNodes = computed(() => {
-  if (props.editing) return []
   void geometryVersion.value
   void registryVersion.value
   return props.scene.nodes.flatMap((node) => {
     const symbol = resolveSymbol(node.symbol)
     if (!symbol?.component) return []
+    // 默认仍是运行态挂载；页面级控件声明 previewComponent 后设计态也预览，
+    // 但设计态不接指针事件，节点的选择与拖拽仍由 Leafer 编辑器负责。
+    const editable = props.editing
+    if (editable && !symbol.previewComponent) return []
     const group = objects.get(node.id)
     return [
       {
@@ -67,7 +78,9 @@ const componentNodes = computed(() => {
         scale: group?.scaleX ?? node.scale,
         rotation: group?.rotation ?? node.rotation,
         width: symbol.width,
-        height: symbol.height
+        height: symbol.height,
+        data: props.pageData?.[node.id],
+        interactive: !editable
       }
     ]
   })
@@ -454,10 +467,11 @@ defineExpose({ fit, zoom, point, redraw: draw })
     @commit="commitGeometry"
   />
   <ComponentLayer
-    v-if="!editing"
+    v-if="componentNodes.length"
     :nodes="componentNodes"
     :viewport="viewport"
     :editing="editing"
     @event="dispatch"
+    @request="emit('request', $event)"
   />
 </template>

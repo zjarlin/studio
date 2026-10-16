@@ -57,6 +57,12 @@ NODE_OPTIONS=--max-old-space-size=8192 corepack pnpm exec vite build --mode deve
 
 定向类型配置覆盖内核、图形消费者与宿主插件清单，不载入全局组件注册声明；全应用类型检查仍是独立验收项。纯函数最终统一验收入口由父仓测试脚本收集；模块维护阶段至少保证消费方编译通过。
 
+## 数据注入与请求上抛
+
+- `SymbolPlugin.component` 默认只在运行态挂载；声明 `previewComponent: true` 后设计态也挂载，用于页面级控件的所见即所得预览（设计态不接指针事件，节点选择与拖拽仍归 Leafer 编辑器）。
+- 宿主通过 `DrawingCanvas`/`IndustrialLibrary` 的 `pageData` 属性按节点 ID 注入数据；`ComponentLayer` 把数据挂到子组件的 `data` 属性上，并给出 `data-component-node`、`data-component-symbol` 定位钩子。
+- 控件子组件抛出 `request` 事件（`NodeDataRequest`：`{ nodeId, kind, params }`）后，`ComponentLayer` → `DrawingCanvas` → `IndustrialLibrary` 逐层上抛给宿主；内核只转发，不访问网络、不执行动作。鉴权、取数、错误提示与变更动作均由宿主负责。
+
 ## 宿主消费与第三方组件
 
 `IndustrialLibrary` 的 `plugins` prop 是现有图库编辑器的装配入口。多个实例共用注册表，`acquirePlugins` 引用计数在最后一个消费者卸载时释放其安装的插件。外部直接注册的插件仍由外部管理；`subscribeRegistry` 订阅必须在卸载时取消。

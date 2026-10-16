@@ -1,0 +1,109 @@
+<script setup lang="ts">
+import { computed, reactive, watch } from 'vue'
+import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
+import { resolvePageSource } from './page-widgets.mjs'
+import PagePanel from './PagePanel.vue'
+
+// 查询栏控件：按数据来源的字段定义渲染输入项，把查询/重置上抛给宿主，不自行取数。
+const props = defineProps<{
+  node: SymbolNodeView
+  config: Record<string, unknown>
+  data?: Record<string, unknown>
+  editing?: boolean
+}>()
+const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
+
+const descriptor = computed(() => resolvePageSource(String(props.config.source ?? '')))
+const items = computed(() => descriptor.value.queryFields.map((field: { key: string; label: string; placeholder?: string }) => ({
+  prop: field.key,
+  label: field.label,
+  placeholder: field.placeholder ?? '请输入'
+})))
+
+const values = reactive<Record<string, string>>({})
+watch(items, (list) => {
+  for (const field of list) {
+    if (values[field.prop] === undefined) values[field.prop] = ''
+  }
+}, { immediate: true })
+watch(() => (props.data?.query as Record<string, unknown>) ?? {}, (injected) => {
+  for (const field of items.value) {
+    const value = injected?.[field.prop]
+    values[field.prop] = value === undefined || value === null ? '' : String(value)
+  }
+}, { deep: true, immediate: true })
+
+function search() {
+  emit('request', {
+    kind: 'query',
+    params: { source: String(props.config.source ?? ''), query: { ...values } }
+  })
+}
+function reset() {
+  for (const field of items.value) values[field.prop] = ''
+  emit('request', { kind: 'reset', params: { source: String(props.config.source ?? '') } })
+}
+</script>
+
+<template>
+  <PagePanel
+    kind="query-bar"
+    :title="String(config.title ?? '查询')"
+    :status="String(data?.status ?? 'idle')"
+    :error="data?.error ? String(data.error) : ''"
+  >
+    <div class="query-grid">
+      <label v-for="item in items" :key="item.prop" class="query-item">
+        <span>{{ item.label }}</span>
+        <input
+          v-model="values[item.prop]"
+          type="text"
+          :placeholder="item.placeholder"
+          :disabled="editing === true"
+        />
+      </label>
+    </div>
+    <div class="query-actions">
+      <button type="button" :disabled="editing === true" @click="search">查询</button>
+      <button type="button" :disabled="editing === true" @click="reset">重置</button>
+    </div>
+  </PagePanel>
+</template>
+
+<style scoped>
+.query-grid {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.query-item {
+  color: #7d95a6;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.query-item input {
+  background: #08131d;
+  border: 1px solid #1d3242;
+  border-radius: 4px;
+  box-sizing: border-box;
+  color: #cfe3f0;
+  min-width: 0;
+  padding: 3px 6px;
+  width: 100%;
+}
+.query-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.query-actions button {
+  background: #16303f;
+  border: 1px solid #24506a;
+  border-radius: 4px;
+  color: #cfe3f0;
+  cursor: pointer;
+  padding: 3px 12px;
+}
+</style>

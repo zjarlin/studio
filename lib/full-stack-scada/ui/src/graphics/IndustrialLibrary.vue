@@ -24,6 +24,7 @@ import { SCADA_EVENT_TYPES } from '../../../../canvas-kernel/ui/src/events/event
 import type {
   CanvasPlugin,
   EventPayload,
+  NodeDataRequest,
   PropertyContribution,
   ScadaAction
 } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
@@ -64,10 +65,13 @@ const props = withDefaults(
     readings?: Record<string, DrawingReading>
     /** 高亮图元（如报警定位）：只影响展示，不写入文档、不改变编辑状态。 */
     highlightNode?: string
+    /** 宿主注入的页面数据，按节点 ID 提供；页面控件只读消费。 */
+    pageData?: Record<string, Record<string, unknown>>
   }>(),
   {
     catalog: () => INDUSTRIAL_SYMBOLS,
-    highlightNode: ''
+    highlightNode: '',
+    pageData: () => ({})
   }
 )
 const emit = defineEmits<{
@@ -78,6 +82,8 @@ const emit = defineEmits<{
   dirty: [dirty: boolean]
   change: [document: DrawingScene]
   mode: [mode: 'edit' | 'run']
+  /** 页面控件取数请求：只上抛参数，由宿主鉴权与调用接口。 */
+  request: [request: NodeDataRequest]
 }>()
 const { t, te } = useI18n({ useScope: 'local', messages: graphicsMessages })
 const registryVersion = ref(0)
@@ -678,9 +684,11 @@ function numeric(event: Event) {
             :catalog="catalog"
             :highlight-node="highlightNode"
             :show-fill="managed && !editing"
+            :page-data="pageData"
             @event="dispatchEvent"
             @select="select"
             @change="run"
+            @request="emit('request', $event)"
           />
           <div v-if="!scene.nodes.length && !scene.shapes?.length" class="canvas-empty">
             {{ t('emptyHint') }}

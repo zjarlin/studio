@@ -45,6 +45,8 @@ export interface SymbolNodeView {
   state?: string
   now?: number
   config?: Record<string, unknown>
+  /** 宿主注入的页面数据（列表行、分类树、分页与错误），组件只读消费。 */
+  data?: Record<string, unknown>
 }
 
 /** 属性贡献：驱动属性面板 schema 化渲染。 */
@@ -56,6 +58,14 @@ export interface PropertyContribution {
   options?: Array<{ label: string; value: string | number }>
   group?: string
   apply?: (value: unknown, node: SymbolNodeView) => Record<string, unknown>
+}
+
+/** 页面控件向宿主请求数据（筛选、翻页、刷新、选中分类）；宿主负责鉴权、取数与错误反馈。 */
+export interface NodeDataRequest {
+  nodeId: string
+  /** 请求种类：列表查询、分类树刷新、选中分类联动、重置条件、配置动作。 */
+  kind: 'query' | 'refresh' | 'select' | 'reset' | 'action'
+  params: Record<string, unknown>
 }
 
 /** 事件负载：命中后交给事件贡献。 */
@@ -119,6 +129,11 @@ export interface SymbolPlugin {
   ports: SymbolPort[]
   /** 静态 parts 用于缩略图与 SVG 导出；运行组件通过适配器接入。 */
   component?: Component
+  /**
+   * 设计态也挂载 Vue 组件，用于页面级控件的所见即所得；
+   * 默认仅运行态挂载，保持既有图元行为不变。
+   */
+  previewComponent?: boolean
   render?: (context: SymbolRenderContext) => void | (() => void)
   properties?: PropertyContribution[]
   events?: EventContribution[]
