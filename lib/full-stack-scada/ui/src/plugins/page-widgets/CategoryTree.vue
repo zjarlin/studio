@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
-import { filterCategoryNodes, normalizeCategoryNodes } from './page-widgets.mjs'
+import { filterCategoryNodes, normalizeCategoryNodes, resolveTreeNodes } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
-// 分类树控件：只渲染宿主给的分类数据，点击节点上抛 select 请求，不自行取数。
+// 分类树控件：左侧树是配置出来的数据——配了 tree 就用配置项（含父子层级），
+// 没配才回落到宿主按数据来源取的分类树。点击节点只上抛 select 请求，不自行取数。
 const props = defineProps<{
   node: SymbolNodeView
   config: Record<string, unknown>
@@ -16,7 +17,11 @@ const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }
 const keyword = ref('')
 const selectedId = ref<string | number>('')
 
-const nodes = computed(() => normalizeCategoryNodes(props.data?.tree ?? []))
+// 配置树优先：配置了静态分类就不再看宿主返回，避免两套数据互相打架。
+const configured = computed(() => resolveTreeNodes(props.config))
+const nodes = computed(() =>
+  configured.value.length ? configured.value : normalizeCategoryNodes(props.data?.tree ?? [])
+)
 const visible = computed(() => filterCategoryNodes(nodes.value, keyword.value))
 const selected = computed(() => props.data?.selectedId ?? '')
 
@@ -58,7 +63,7 @@ function refresh() {
     kind="category-tree"
     :title="String(config.title ?? '分类')"
     :subtitle="String(config.subtitle ?? '')"
-    :status="String(data?.status ?? 'idle')"
+    :status="String(configured.length ? 'ready' : data?.status ?? 'idle')"
     :error="data?.error ? String(data.error) : ''"
   >
     <div class="tree-tools">

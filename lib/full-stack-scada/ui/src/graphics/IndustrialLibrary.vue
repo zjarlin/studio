@@ -43,6 +43,7 @@ import { useDrawingWorkspace } from './useDrawingWorkspace'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents'
 import DrawingCanvas from './DrawingCanvas.vue'
 import SymbolPreview from './SymbolPreview.vue'
+import PropertyListEditor from './PropertyListEditor.vue'
 import ShapeProperties from './ShapeProperties.vue'
 import {
   SHAPE_KINDS,
@@ -67,11 +68,14 @@ const props = withDefaults(
     highlightNode?: string
     /** 宿主注入的页面数据，按节点 ID 提供；页面控件只读消费。 */
     pageData?: Record<string, Record<string, unknown>>
+    /** 调色板初始分类：页面设计器进入时直接落到「页面」分类，省去手工筛选。 */
+    initialCategory?: string
   }>(),
   {
     catalog: () => INDUSTRIAL_SYMBOLS,
     highlightNode: '',
-    pageData: () => ({})
+    pageData: () => ({}),
+    initialCategory: ''
   }
 )
 const emit = defineEmits<{
@@ -278,7 +282,14 @@ defineExpose({
   dirty
 })
 const filter = ref('')
-const category = ref('')
+const category = ref(props.initialCategory ?? '')
+// 设计器可能先挂载再拿到分类，跟着属性变化重置，保证调色板落在目标分类上。
+watch(
+  () => props.initialCategory,
+  (value) => {
+    category.value = value ?? ''
+  }
+)
 const categories = computed(() => [...new Set(catalog.value.map((entry) => entry.category))])
 const inputFile = ref<HTMLInputElement>()
 const commandDialog = ref<HTMLDialogElement>()
@@ -317,6 +328,25 @@ const properties = computed(() => {
   void registryVersion.value
   return selected.value ? resolveProperties(selected.value.symbol) : []
 })
+/**
+ * 列表属性写回：列表编辑器只给新数组，这里按属性定义校验并归一化后再落盘，
+ * 保证图纸里的列表配置始终满足 itemSchema，未知字段不会写进文档。
+ */
+function setListProperty(property: PropertyContribution, value: unknown[]) {
+  if (!selected.value || !editing.value) return
+  try {
+    const next = {
+      ...selected.value.config,
+      [property.key]: value
+    }
+    update({
+      config: normalizeSymbolConfig(selected.value.symbol, next)
+    } as Partial<DrawingNode>)
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
+}
+
 function setProperty(property: PropertyContribution, event: Event) {
   if (!selected.value || !editing.value) return
   const input = event.target as HTMLInputElement
@@ -785,10 +815,17 @@ function numeric(event: Event) {
               </option>
             </select></label
           >
-          <label v-for="property in properties" :key="property.key">
+          <label v-for="property in properties" :key="property.key" class="property-item">
             {{ property.label }}
+            <PropertyListEditor
+              v-if="property.kind === 'list'"
+              :property="property"
+              :value="selected.config?.[property.key] ?? property.default"
+              :disabled="!editing"
+              @change="setListProperty(property, $event)"
+            />
             <select
-              v-if="property.kind === 'select'"
+              v-else-if="property.kind === 'select'"
               :value="selected.config?.[property.key] ?? property.default"
               :disabled="!editing"
               @change="setProperty(property, $event)"
@@ -806,7 +843,7 @@ function numeric(event: Event) {
               :type="
                 property.kind === 'boolean'
                   ? 'checkbox'
-                  : property.kind === 'binding'
+                  : property.kind === 'binding' || property.kind === 'id'
                     ? 'text'
                     : property.kind
               "

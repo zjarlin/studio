@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
-import { normalizeRows, pageSummary, resolvePageSource } from './page-widgets.mjs'
+import { normalizeRows, pageSummary, resolveColumns, resolveRowActions } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
-// 数据表格控件：按数据来源的列定义渲染宿主给的 rows；行内动作上抛给宿主执行。
+// 数据表格控件：列与行内动作都来自节点配置（未配置才回落到来源默认列）；
+// 只渲染宿主给的 rows，动作上抛给宿主执行。
 const props = defineProps<{
   node: SymbolNodeView
   config: Record<string, unknown>
@@ -13,19 +14,19 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
-const descriptor = computed(() => resolvePageSource(String(props.config.source ?? 'product')))
+const source = computed(() => String(props.config.source ?? 'product'))
+// 配置解析出的列既是渲染依据，也是行归一化的依据；展示层再映射成 prop 形式。
+const resolvedColumns = computed(() => resolveColumns(source.value, props.config))
 const columns = computed(() =>
-  descriptor.value.columns.map((column: { key: string; label: string }) => ({
+  resolvedColumns.value.map((column) => ({
     prop: column.key,
-    label: column.label
+    label: column.label,
+    width: column.width
   }))
 )
-const rowActions = computed(() =>
-  Array.isArray(props.config.actions)
-    ? (props.config.actions as Array<{ action: string; label?: string }>)
-    : []
-)
-const rows = computed(() => normalizeRows(String(props.config.source ?? 'product'), props.data?.rows ?? []))
+const rowActions = computed(() => resolveRowActions(props.config))
+// 列由配置决定，行归一化必须跟着同一份列定义走，否则配置出来的列取不到值。
+const rows = computed(() => normalizeRows(source.value, props.data?.rows ?? [], resolvedColumns.value))
 // 分页摘要由共享纯函数计算，越界页码按总数夹取，不在控件里各写一套。
 const summary = computed(() =>
   pageSummary(props.data?.total ?? 0, props.data?.pageNo ?? 1, props.data?.pageSize ?? 10)
@@ -44,7 +45,7 @@ function gotoPage(pageNo: number) {
   emit('request', {
     kind: 'query',
     params: {
-      source: String(props.config.source ?? 'product'),
+      source: source.value,
       pageNo: target,
       pageSize: summary.value.pageSize
     }
@@ -56,7 +57,7 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
   emit('request', {
     kind: 'action',
     params: {
-      source: String(props.config.source ?? 'product'),
+      source: source.value,
       action: action.action,
       payload: { row }
     }
@@ -75,7 +76,13 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
       <thead>
         <tr>
           <th v-if="config.rowIndex !== false">#</th>
-          <th v-for="column in columns" :key="column.prop">{{ column.label }}</th>
+          <th
+            v-for="column in columns"
+            :key="column.prop"
+            :style="column.width ? { width: column.width + 'px' } : undefined"
+          >
+            {{ column.label }}
+          </th>
           <th v-if="rowActions.length">操作</th>
         </tr>
       </thead>

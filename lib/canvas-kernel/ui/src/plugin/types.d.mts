@@ -53,11 +53,25 @@ export interface SymbolNodeView {
 export interface PropertyContribution {
   key: string
   label: string
-  kind: 'text' | 'number' | 'select' | 'color' | 'boolean' | 'binding'
+  /**
+   * `list` 让属性成为可增删排序的配置列表（查询条件、表格列、分类数据、动作），
+   * 每项按 `itemSchema` 递归渲染，做到「一切皆配置」。
+   */
+  kind: 'text' | 'number' | 'select' | 'color' | 'boolean' | 'binding' | 'list' | 'id'
   default?: unknown
   options?: Array<{ label: string; value: string | number }>
   group?: string
   apply?: (value: unknown, node: SymbolNodeView) => Record<string, unknown>
+  /** 列表项的字段定义；仅 kind === 'list' 生效，可逐层嵌套。 */
+  itemSchema?: PropertyContribution[]
+  /**
+   * `id` 用于标识类字段：字符串与数字都合法（接口返回的雪花 id 常常是数字），
+   * 统一按字符串归一化，避免同一份配置因为写入方式不同而校验失败。
+   */
+  /** 列表项的标题字段名；缺省取项内第一个文本字段。 */
+  itemLabelKey?: string
+  /** 列表项上限；缺省 50，避免配置面板写出体量失控的图纸。 */
+  maxItems?: number
 }
 
 /** 页面控件向宿主请求数据（筛选、翻页、刷新、选中分类）；宿主负责鉴权、取数与错误反馈。 */
