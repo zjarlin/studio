@@ -489,6 +489,35 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
+    fun `树模型的多对一关联生成树选择器`() {
+        val category = categoryModel().copy(
+            routeConfig = requireNotNull(categoryModel().routeConfig).copy(
+                enabledOperations = setOf("PAGE", "SIMPLE_LIST", "TREE"),
+            ),
+        )
+        val target = model().copy(
+            relations = listOf(
+                relation(10, "category", "分类", LowcodeRelationKind.MANY_TO_ONE, category),
+            ),
+        )
+
+        val compilation = FrontendSourceCompiler.compile(
+            target,
+            mapOf(target.modelCode to target, category.modelCode to category),
+        )
+        val form = compilation.files.single { file -> file.fileName == "CatalogForm.vue" }.content
+
+        assertTrue(form.contains("v-model=\"formData.categoryId\""))
+        assertTrue(form.contains("<el-tree-select"))
+        assertTrue(form.contains(":data=\"categoryOptions\""))
+        assertTrue(form.contains(":props=\"categoryOptionsProps\""))
+        assertTrue(form.contains(":filter-node-method=\"filterCategoryIdTreeNode\""))
+        assertTrue(form.contains("request.get({ url: '/category/tree' })"))
+        assertTrue(form.contains("filterCategoryIdTreeNode = (value: string, data: RelationTreeNode)"))
+        assertFalse(form.contains("/category/simple-list"))
+    }
+
+    @Test
     fun `区间查询拆分结束参数并按元数据生成导出`() {
         val dateField = field(4, "activeTime", "激活时间", "java.time.LocalDateTime")
         val exportColumn = requireNotNull(model().routeConfig).properties.first()

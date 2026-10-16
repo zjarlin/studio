@@ -3,6 +3,7 @@ package site.addzero.frontend.compiler
 import site.addzero.platform.lowcode.generator.LowcodeModelMeta
 import site.addzero.platform.lowcode.generator.LowcodeRelationKind
 import site.addzero.platform.lowcode.generator.LowcodeRelationMeta
+import site.addzero.platform.lowcode.generator.LsiLowcodeTree
 import site.addzero.platform.lowcode.generator.isReference
 
 internal data class FrontendRelation(
@@ -17,8 +18,10 @@ internal data class FrontendRelation(
     }
     val multiple: Boolean = !relation.relationKind.isReference()
     val optionsProperty: String = "${relation.relationCode}Options"
+    val tree: LsiLowcodeTree? = targetModel.routeConfig
+        ?.let { route -> route.tree?.takeIf { !multiple && "TREE" in route.enabledOperations } }
     val supportsOptions: Boolean = targetModel.routeConfig?.let { route ->
-        "SIMPLE_LIST" in route.enabledOperations
+        "SIMPLE_LIST" in route.enabledOperations || tree != null
     } == true
 
     fun renderFormControl(): String {
@@ -33,6 +36,11 @@ internal data class FrontendRelation(
     }
 
     fun renderFormInput(): String {
+        if (tree != null) {
+            return """
+                |<el-tree-select v-model="formData.$inputProperty" :data="$optionsProperty" :props="${optionsProperty}Props" :filter-node-method="${treeFilterName()}" check-strictly default-expand-all filterable clearable node-key="id" placeholder="请选择${relation.label.escapeHtml()}" />
+            """.trimMargin()
+        }
         val multipleBinding = if (multiple) " multiple" else ""
         return """
             |<el-select v-model="formData.$inputProperty" clearable filterable$multipleBinding placeholder="请选择${relation.label.escapeHtml()}">

@@ -379,31 +379,53 @@ private fun renderParentTreeState(model: LowcodeModelMeta, tree: LsiLowcodeTree)
 
 private fun List<FrontendRelation>.renderRelationState(): String {
     if (isEmpty()) return ""
-    val optionStates = joinToString("\n") { relation ->
-        "const ${relation.optionsProperty} = ref<RelationOption[]>([])"
+    val treeRelations = filter { relation -> relation.tree != null }
+    val lines = mutableListOf<String>()
+    if (treeRelations.isNotEmpty()) {
+        lines += "interface RelationTreeNode {"
+        lines += "  id: EntityId"
+        lines += "  name?: string"
+        lines += "  children?: RelationTreeNode[]"
+        lines += "}"
+        lines += ""
+    }
+    lines += "interface RelationOption {"
+    lines += "  id: EntityId"
+    lines += "  name?: string"
+    lines += "}"
+    lines += ""
+    forEach { relation ->
+        val type = if (relation.tree != null) "RelationTreeNode" else "RelationOption"
+        lines += "const ${relation.optionsProperty} = ref<$type[]>([])"
+    }
+    lines += "const relationOptionLabel = (item: RelationOption) => item.name ?? String(item.id)"
+    treeRelations.forEach { relation ->
+        val tree = requireNotNull(relation.tree)
+        val keywordProperty = tree.keywordProperty.escapeTypescript()
+        lines += ""
+        lines += "const ${relation.optionsProperty}Props = { children: '${tree.childrenProperty.escapeTypescript()}', label: '$keywordProperty' }"
+        lines += "const ${relation.treeFilterName()} = (value: string, data: RelationTreeNode) => {"
+        lines += "  return !value || String(data.$keywordProperty ?? '').includes(value)"
+        lines += "}"
     }
     val requests = joinToString(",\n") { relation ->
         val path = requireNotNull(relation.targetModel.routeConfig).path
-        "    request.get({ url: '${path.escapeTypescript()}/simple-list' })"
+        val suffix = if (relation.tree != null) "tree" else "simple-list"
+        "    request.get({ url: '${path.escapeTypescript()}/$suffix' })"
     }
     val assignments = joinToString("\n") { relation ->
         "  ${relation.optionsProperty}.value = Array.isArray(${relation.optionsProperty}Result) ? ${relation.optionsProperty}Result : []"
     }
     val resultNames = joinToString(", ") { relation -> "${relation.optionsProperty}Result" }
-    return """
-        |interface RelationOption {
-        |  id: EntityId
-        |  name?: string
-        |}
-        |
-        |$optionStates
-        |const relationOptionLabel = (item: RelationOption) => item.name ?? String(item.id)
-        |
-        |const loadRelationOptions = async () => {
-        |  const [$resultNames] = await Promise.all([
-        |$requests
-        |  ])
-        |$assignments
-        |}
-    """.trimMargin()
+    lines += ""
+    lines += "const loadRelationOptions = async () => {"
+    lines += "  const [$resultNames] = await Promise.all(["
+    lines += requests
+    lines += "  ])"
+    lines += assignments
+    lines += "}"
+    return lines.joinToString("\n")
 }
+
+internal fun FrontendRelation.treeFilterName(): String =
+    "filter${inputProperty.replaceFirstChar(Char::uppercaseChar)}TreeNode"
