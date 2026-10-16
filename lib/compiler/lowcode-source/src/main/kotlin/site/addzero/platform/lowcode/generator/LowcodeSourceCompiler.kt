@@ -562,7 +562,8 @@ object LowcodeSourceCompiler {
             if (mappedBy != null) {
                 add("mappedBy = \"${mappedBy.escapeKotlinString()}\"")
             }
-            if (fakeForeignKey && relation.required && relation.relationKind.isReference()) {
+            // inputNotNull 只对可空关联有意义；共列 id 视图必填时关联已非空，Jimmer 会拒绝该参数。
+            if (fakeForeignKey && relation.required && relation.relationKind.isReference() && idViewRequired != true) {
                 add("inputNotNull = true")
             }
             if (orderedProperties.isNotEmpty()) {

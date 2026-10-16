@@ -858,9 +858,12 @@ class LowcodeSourceCompilerTest {
         assertTrue(
             entity.content.contains("@JoinColumn(name = \"protocol_id\", foreignKeyType = ForeignKeyType.FAKE)"),
         )
-        // 必填的 id 视图要求关联同样非空，否则 Jimmer 的 @IdView 校验会失败。
+        // 必填的 id 视图要求关联同样非空，否则 Jimmer 的 @IdView 校验会失败；
+        // 非空关联不能再带 inputNotNull，否则 Jimmer 运行时以 “inputNotNull cannot be specified for non-null property” 拒绝。
         assertTrue(entity.content.contains("val protocol: IotProtocol\n"))
         assertFalse(entity.content.contains("val protocol: IotProtocol?\n"))
+        assertFalse(entity.content.contains("inputNotNull"))
+        assertTrue(entity.content.contains("@ManyToOne\n"))
     }
 
     @Test
