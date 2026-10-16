@@ -13,9 +13,14 @@ const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }
 function fire() {
   const action = String(props.config.action ?? '')
   if (!action || props.editing === true) return
+  // source 让工具按钮能作用于对应数据来源（例如“新增产品”）；留空则交给宿主判断。
   emit('request', {
     kind: 'action',
-    params: { action, payload: props.config.payload ?? {} }
+    params: {
+      source: String(props.config.source ?? ''),
+      action,
+      payload: props.config.payload ?? {}
+    }
   })
 }
 </script>

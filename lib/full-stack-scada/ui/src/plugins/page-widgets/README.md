@@ -1,12 +1,12 @@
 # 页面控件插件（page-widgets）
 
-把设备/产品这类管理页面上的可见元素做成可拖拽的组态图元：分类树、查询栏、按钮、数据表格。控件本身不认识业务接口，只按宿主注入的数据渲染，并把取数/动作请求上抛给宿主执行。
+把设备/产品这类管理页面上的可见元素做成可拖拽的组态图元：分类树、查询栏、按钮、数据表格、资产表单。控件本身不认识业务接口，只按宿主注入的数据渲染，并把取数/动作请求上抛给宿主执行。
 
 ## 文件职责
 
-- `page-widgets.mjs`：**唯一事实源**。页面控件的数据来源目录（产品/设备）、查询字段与列定义、`PAGE_WIDGET_SYMBOLS`、纯函数（查询归一化、分页摘要、分类树归一化与筛选、行归一化、请求协议）以及四个图元的几何定义 `PAGE_WIDGET_DEFINITIONS`。不引用 Vue，不访问网络。
+- `page-widgets.mjs`：**唯一事实源**。页面控件的数据来源目录（产品/设备）、查询字段、列定义与表单字段（含必填与长度约束）、`PAGE_WIDGET_SYMBOLS`、资产动作目录 `PAGE_ASSET_ACTIONS`、纯函数（查询归一化、分页摘要、分类树归一化与筛选、行归一化、表单默认值/按行取值/归一化/校验、请求协议）以及五个图元的几何定义 `PAGE_WIDGET_DEFINITIONS`。不引用 Vue，不访问网络。
 - `index.ts`：在几何定义上挂 Vue 组件与属性面板，导出 `PAGE_WIDGETS_PLUGIN`。
-- `CategoryTree.vue`、`QueryBar.vue`、`ActionButton.vue`、`DataTable.vue`：控件组件；只读消费 `data`，通过 `request` 事件上抛意图。
+- `CategoryTree.vue`、`QueryBar.vue`、`ActionButton.vue`、`DataTable.vue`、`AssetForm.vue`：控件组件；只读消费 `data`，通过 `request` 事件上抛意图。表单控件先在本地校验必填、数字与长度，提交后仍由宿主与服务端复核。
 - `PagePanel.vue`：控件统一外观（深色面板、标题、状态与错误提示），并输出 `data-page-widget`、`data-page-status` 钩子。
 - `page-widgets.test.mjs`：纯函数测试。
 
@@ -30,7 +30,8 @@ iot-platform 的参考实现见 `apps/iot-platform/ui/src/features/scada/project
 - 通用：`source`（`product` / `device`，决定接口、查询字段与列）、`title`。
 - 分类树：`subtitle`。
 - 数据表格：`rowIndex`（显示行号）、`pagination`（显示分页）、`actions`（行内动作，形如 `[{ action, label }]`）。
-- 按钮：`text`、`action`、`payload`。
+- 按钮：`text`、`action`、`payload`、`source`（作用于哪个数据来源，例如“新增产品”）。
+- 资产表单：`source`、`title`；表单打开、字段值与错误由宿主的 `data.form` 提供（`{ visible, mode, id, values, errors, saving, error }`）。
 
 ## 验证
 

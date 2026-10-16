@@ -58,6 +58,7 @@ function reset() {
         <input
           v-model="values[item.prop]"
           type="text"
+          :aria-label="item.label"
           :placeholder="item.placeholder"
           :disabled="editing === true"
         />

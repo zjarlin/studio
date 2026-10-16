@@ -7,6 +7,7 @@ import CategoryTree from './CategoryTree.vue'
 import QueryBar from './QueryBar.vue'
 import ActionButton from './ActionButton.vue'
 import DataTable from './DataTable.vue'
+import AssetForm from './AssetForm.vue'
 import {
   PAGE_WIDGET_DEFINITIONS,
   PAGE_WIDGET_SYMBOLS,
@@ -61,6 +62,7 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
     ]),
     defineSymbol(PAGE_WIDGET_SYMBOLS.actionButton, ActionButton, [
       { key: 'text', label: '文本', kind: 'text', default: '按钮' },
+      sourceProperty,
       { key: 'action', label: '动作', kind: 'text', default: '' },
       { key: 'payload', label: '参数', kind: 'text', default: '{}' }
     ]),
@@ -69,6 +71,10 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
       { key: 'title', label: '标题', kind: 'text', default: '数据列表' },
       { key: 'rowIndex', label: '显示行号', kind: 'boolean', default: true },
       { key: 'pagination', label: '显示分页', kind: 'boolean', default: true }
+    ]),
+    defineSymbol(PAGE_WIDGET_SYMBOLS.assetForm, AssetForm, [
+      sourceProperty,
+      { key: 'title', label: '标题', kind: 'text', default: '资产表单' }
     ])
   ]
 }
