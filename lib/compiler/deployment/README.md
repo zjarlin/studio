@@ -28,3 +28,8 @@ Kotlin CLI 的运行时由仓库启动脚本按工具链版本选择，并缓存
 其认证信息直接在该 VCS Root 的编辑页面维护。
 
 应用配置 `pipeline.frontend` 时另产出 `nginx.conf`，Compose 增加 `web` 服务。静态目录通过 `APPLICATION_FRONTEND_ARTIFACT` 挂载；`WEB_PORT` 默认 8080，后端 `PORT` 默认 48080，监听地址默认 loopback。Nginx 仅替换端口变量，保留 `$uri`、`$host` 等运行变量。根 API 前缀使用 `/backend/` 并去掉该代理前缀，非根 API 前缀保持路径。此编译器只产出确定性文本，首次写入和已有文件保留由应用工作区或 CLI 负责。
+
+TeamCity 环境参数注入。`gatewayApplicationId` 默认等于构建模块标识，宿主迁移模块名时可显式保留既有网关路径。
+`LsiDeploymentEnvironment.parameters` 可提供宿主参数覆盖，凭据必须继续使用 TeamCity 密码参数引用。
+健康检查要求 JSON 中的状态为 `UP`，注册要求返回本次应用标识、上游和版本；业务 `code` 非零会使步骤失败。
+响应校验使用构建代理上的 Node.js（18 或以上）。

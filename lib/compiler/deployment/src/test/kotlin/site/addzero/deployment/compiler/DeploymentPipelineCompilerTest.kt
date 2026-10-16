@@ -23,6 +23,23 @@ class DeploymentPipelineCompilerTest {
         assertTrue(nginx.contains("proxy_set_header Host ${'$'}host;"))
         val rootFiles = DeploymentPipelineCompiler.compile(definition.copy(apiPrefix = "/"))
         assertTrue(rootFiles.single { it.filePath == "nginx.conf" }.content.contains("location /backend/"))
+
+    fun `宿主可独立指定网关应用标识并覆盖环境参数`() {
+        val base = deploymentDefinition()
+        val definition = base.copy(
+            gatewayApplicationId = "legacy",
+            environments = base.environments.map { it.copy(parameters = mapOf("env.APPLICATION_HEALTH_PATH" to "/health", "env.EXAMPLE_VALUE" to "a\"b")) },
+        )
+        val settings = DeploymentPipelineCompiler.compile(definition).single { it.filePath == "settings.kts" }.content
+        assertTrue(settings.contains("./kotlin build -m example-app"))
+        assertTrue(settings.contains("gateway_application=\"legacy\""))
+        assertTrue(settings.contains("gateway/legacy"))
+        assertFalse(settings.contains("gateway/example-app"))
+        assertEquals(2, settings.lineSequence().count { it.contains("param(\"env.APPLICATION_HEALTH_PATH\"") })
+        assertTrue(settings.contains("param(\"env.APPLICATION_HEALTH_PATH\", \"/health\")"))
+        assertTrue(settings.contains("param(\"env.EXAMPLE_VALUE\", \"a\\\"b\")"))
+        assertTrue(DeploymentPipelineCompiler.validate(definition.copy(gatewayApplicationId = "../invalid")).any { it.contains("网关应用标识") })
+        assertTrue(DeploymentPipelineCompiler.validate(base.copy(environments = base.environments.map { it.copy(parameters = mapOf("invalid\"name" to "value")) })).any { it.contains("参数名") })
     }
 
     @Test

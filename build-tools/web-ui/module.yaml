@@ -5,3 +5,8 @@ apply:
 
 dependencies:
   - ../../lib/metadata/metadata-core
+
+test-dependencies:
+  - bom: $libs.junit.bom
+  - $libs.junit.jupiter
+  - $libs.junit.platform.launcher: runtime-only

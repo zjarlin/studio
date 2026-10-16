@@ -5,7 +5,6 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
     val projectObjectName = "Application${environment.objectSuffix}"
     val deploymentObjectName = "${projectObjectName}Deployment"
     val deploymentTypeId = "Application_${normalizedApplicationId}_${environment.objectSuffix}_Deploy"
-    val metadataSchema = "teamcity_${normalizedApplicationId}_${environment.profileName}"
     val scriptDelimiter = "\"\"\""
     val ktsDollar = "\${'$'}"
     val backendRoot = pipeline.backend.url?.let { "ApplicationBackendRepository" } ?: "DslContext.settingsRoot"
@@ -15,15 +14,11 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
         "cd -- ${path.shellSingleQuoted()}"
     }.orEmpty()
     val environmentVariables = environment.requiredEnvironmentVariables.distinct().sorted()
-    val runtimeEnvironmentNames = environmentVariables.joinToString(",")
-    val runtimeParams = environmentVariables.joinToString("\n                ") { variable ->
-        "param(\"env.APPLICATION_RUNTIME_$variable\", \"%env.${environment.parameterPrefix}_$variable%\")"
-    }
     val runtimeExports = environmentVariables.joinToString("\n                        ") { variable ->
         "export $variable=\"${ktsDollar}APPLICATION_RUNTIME_$variable\""
     }
     val publicBaseUrlExport = publicBaseUrlEnvironmentVariable?.let { variable ->
-        "export $variable=\"${ktsDollar}gateway/$applicationId\""
+        "export $variable=\"${ktsDollar}gateway/$gatewayApplicationId\""
     }.orEmpty()
     val description = environment.description.kotlinStringEscaped()
     val escapedTestCommand = listOfNotNull(
@@ -62,6 +57,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
             maxRunningBuilds = 1
 
             params {
+
                 param("env.APPLICATION_ID", "$applicationId")
                 param("env.APPLICATION_PROFILE", "${environment.profileName}")
                 param("env.KOTLIN_CLI_BOOTSTRAP_CACHE_DIR", "%teamcity.agent.work.dir%/.teamcity-kotlin-bootstrap")
@@ -76,6 +72,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                 param("env.APPLICATION_GATEWAY_PUBLIC_BASE_URL", "%env.${environment.parameterPrefix}_APPLICATION_GATEWAY_PUBLIC_BASE_URL%")
                 param("env.APPLICATION_GATEWAY_REGISTRATION_TOKEN", "%env.${environment.parameterPrefix}_APPLICATION_GATEWAY_REGISTRATION_TOKEN%")
                 $runtimeParams
+                ${renderParameterOverrides(environment)}
             }
 
             vcs {
@@ -177,8 +174,9 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     param("script.content", $scriptDelimiter
                         set -eu
                         upstream="${ktsDollar}{APPLICATION_UPSTREAM_BASE_URL%/}"
-                        curl --fail --silent --show-error --retry 30 --retry-delay 2 \
-                            "${ktsDollar}upstream${ktsDollar}APPLICATION_HEALTH_PATH"
+                        response="${ktsDollar}(curl --fail --silent --show-error --retry 30 --retry-delay 2 \
+                            "${ktsDollar}upstream${ktsDollar}APPLICATION_HEALTH_PATH")"
+                        ${responseValidationScript(health = true)}
                     $scriptDelimiter.trimIndent())
                     param("teamcity.step.mode", "default")
                     param("use.custom.script", "true")
@@ -196,12 +194,14 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                             exit 2
                         fi
                         payload="{\"upstreamBaseUrl\":\"${ktsDollar}upstream\",\"revision\":\"${ktsDollar}revision\"}"
-                        curl --fail --silent --show-error \
+                        gateway_application="$gatewayApplicationId"
+                        response="${ktsDollar}(curl --fail --silent --show-error \
                             --request PUT \
                             --header "Authorization: Bearer ${ktsDollar}APPLICATION_GATEWAY_REGISTRATION_TOKEN" \
                             --header "Content-Type: application/json" \
                             --data "${ktsDollar}payload" \
-                            "${ktsDollar}control/internal/application-gateway/upstreams/$applicationId"
+                            "${ktsDollar}control/internal/application-gateway/upstreams/$gatewayApplicationId")"
+                        ${responseValidationScript(health = false)}
                     $scriptDelimiter.trimIndent())
                     param("teamcity.step.mode", "default")
                     param("use.custom.script", "true")
@@ -212,8 +212,9 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     param("script.content", $scriptDelimiter
                         set -eu
                         gateway="${ktsDollar}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
-                        curl --fail --silent --show-error --retry 10 --retry-delay 2 \
-                            "${ktsDollar}gateway/$applicationId${ktsDollar}APPLICATION_HEALTH_PATH"
+                        response="${ktsDollar}(curl --fail --silent --show-error --retry 10 --retry-delay 2 \
+                            "${ktsDollar}gateway/$gatewayApplicationId${ktsDollar}APPLICATION_HEALTH_PATH")"
+                        ${responseValidationScript(health = true)}
                     $scriptDelimiter.trimIndent())
                     param("teamcity.step.mode", "default")
                     param("use.custom.script", "true")
@@ -224,7 +225,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     param("script.content", $scriptDelimiter
                         set -eu
                         gateway="${ktsDollar}{APPLICATION_GATEWAY_PUBLIC_BASE_URL%/}"
-                        application_base="${ktsDollar}gateway/$applicationId"
+                        application_base="${ktsDollar}gateway/$gatewayApplicationId"
                         api_prefix="${ktsDollar}{APPLICATION_RUNTIME_API_PREFIX:-$apiPrefix}"
                         if [ "${ktsDollar}api_prefix" = "/" ]; then
                             api_base="${ktsDollar}application_base"
