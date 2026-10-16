@@ -155,10 +155,27 @@ object LowcodeSourceCompiler {
                 listOf("@Embeddable")
             }
         }
-        if (model.fields.isNotEmpty()) {
+        val fieldCodes = model.fields.map(LowcodeFieldMeta::fieldCode).toSet()
+        // 假外键关联（@JoinColumn(foreignKeyType = FAKE)）与实体里的同名标量共用一列时，该标量是关联的 id 视图：
+        // Jimmer 要求它只标 @IdView（不能再标 @Column，列由关联的 @JoinColumn 声明），
+        // 并且可空性必须与关联一致，否则 KSP 直接拒绝编译。
+        val fakeJoinRelationByColumn = model.relations
+            .filter { relation -> relation.relationKind.isReference() && !relation.joinColumn.isNullOrBlank() }
+            .associateBy(LowcodeRelationMeta::joinColumn)
+        val fieldsByFieldCode = model.fields.associateBy(LowcodeFieldMeta::fieldCode)
+        val idViewFieldByRelationCode = fakeJoinRelationByColumn.asIterable().mapNotNull { (joinColumn, relation) ->
+            fieldsByFieldCode["${relation.relationCode}Id"]
+                ?.takeIf { field -> field.dbColumn == joinColumn }
+                ?.let { field -> relation.relationCode to field }
+        }.toMap()
+        val idViewFieldCodes = idViewFieldByRelationCode.values.mapTo(linkedSetOf(), LowcodeFieldMeta::fieldCode)
+        val idViewRequiredByRelation = idViewFieldByRelationCode.mapValues { (_, field) -> field.required }
+        if (model.fields.any { field -> field.fieldCode !in idViewFieldCodes }) {
             imports += "org.babyfish.jimmer.sql.Column"
         }
-        val fieldCodes = model.fields.map(LowcodeFieldMeta::fieldCode).toSet()
+        if (idViewFieldCodes.isNotEmpty()) {
+            imports += "org.babyfish.jimmer.sql.IdView"
+        }
         val unknownAnnotationFields = model.entityConfig.fieldAnnotations.keys - fieldCodes
         require(unknownAnnotationFields.isEmpty()) {
             "模型 ${model.modelCode} 的字段注解引用了不存在的字段: ${unknownAnnotationFields.sorted().joinToString()}"
@@ -271,6 +288,7 @@ object LowcodeSourceCompiler {
                         annotations = model.entityConfig.fieldAnnotations[field.fieldCode].orEmpty(),
                         packageName = packageName,
                         discriminator = field.fieldCode == inheritanceRoot?.discriminatorField,
+                        idView = field.fieldCode in idViewFieldCodes,
                     )
                 },
             )
@@ -286,6 +304,7 @@ object LowcodeSourceCompiler {
                         buildRelation(
                             relation = relation,
                             orderedProperties = model.entityConfig.relationOrderings[relation.relationCode].orEmpty(),
+                            idViewRequired = idViewRequiredByRelation[relation.relationCode],
                         )
                     },
             )
@@ -373,6 +392,7 @@ object LowcodeSourceCompiler {
         annotations: List<site.addzero.dto.compiler.LsiDtoAnnotation>,
         packageName: String,
         discriminator: Boolean = false,
+        idView: Boolean = false,
     ): String = buildList {
         add("    /**")
         add("     * ${field.label.escapeKDoc()}")
@@ -395,7 +415,12 @@ object LowcodeSourceCompiler {
         annotations.forEach { annotation ->
             add("    ${KotlinAnnotationSourceRenderer.render(annotation, packageName)}")
         }
-        add("    @Column(name = \"${field.dbColumn.escapeKotlinString()}\")")
+        if (idView) {
+            // 与假外键关联共用一列：只标 @IdView，列名由关联的 @JoinColumn 声明。
+            add("    @IdView")
+        } else {
+            add("    @Column(name = \"${field.dbColumn.escapeKotlinString()}\")")
+        }
         val nullableSuffix = if (field.required) "" else "?"
         add("    val ${field.fieldCode.escapeIdentifier()}: ${kotlinType(field.kotlinType).name}$nullableSuffix")
     }.joinToString("\n")
@@ -525,6 +550,7 @@ object LowcodeSourceCompiler {
     private fun buildRelation(
         relation: LowcodeRelationMeta,
         orderedProperties: List<String>,
+        idViewRequired: Boolean? = null,
     ): String = buildList {
         add("    /**")
         add("     * ${relation.label.escapeKDoc()}")
@@ -583,7 +609,12 @@ object LowcodeSourceCompiler {
             -> "List<$targetClass>"
             LowcodeRelationKind.MANY_TO_ONE,
             LowcodeRelationKind.ONE_TO_ONE,
-            -> if (fakeForeignKey || !relation.required) "$targetClass?" else targetClass
+            -> when {
+                // 假外键与共列的 id 视图可空性必须一致；没有 id 视图时保持原有可空行为。
+                fakeForeignKey -> if (idViewRequired == true) targetClass else "$targetClass?"
+                relation.required -> targetClass
+                else -> "$targetClass?"
+            }
         }
         add("    val ${relation.relationCode.escapeIdentifier()}: $targetType")
     }.joinToString("\n")
