@@ -57,22 +57,8 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
             maxRunningBuilds = 1
 
             params {
-
-                param("env.APPLICATION_ID", "$applicationId")
-                param("env.APPLICATION_PROFILE", "${environment.profileName}")
                 param("env.KOTLIN_CLI_BOOTSTRAP_CACHE_DIR", "%teamcity.agent.work.dir%/.teamcity-kotlin-bootstrap")
-                param("env.KTOR_ENV", "${environment.profileName}")
-                param("env.STUDIO_DB_SCHEMA", "$metadataSchema")
-                param("env.APPLICATION_HEALTH_PATH", "/actuator/health")
-                param("env.APPLICATION_RUNTIME_ENVIRONMENT_NAMES", "$runtimeEnvironmentNames")
-                param("env.APPLICATION_CANDIDATE_CHECK_COMMAND", "%env.${environment.parameterPrefix}_APPLICATION_CANDIDATE_CHECK_COMMAND%")
-                param("env.APPLICATION_DEPLOY_COMMAND", "%env.${environment.parameterPrefix}_APPLICATION_DEPLOY_COMMAND%")
-                param("env.APPLICATION_UPSTREAM_BASE_URL", "%env.${environment.parameterPrefix}_APPLICATION_UPSTREAM_BASE_URL%")
-                param("env.APPLICATION_GATEWAY_CONTROL_BASE_URL", "%env.${environment.parameterPrefix}_APPLICATION_GATEWAY_CONTROL_BASE_URL%")
-                param("env.APPLICATION_GATEWAY_PUBLIC_BASE_URL", "%env.${environment.parameterPrefix}_APPLICATION_GATEWAY_PUBLIC_BASE_URL%")
-                param("env.APPLICATION_GATEWAY_REGISTRATION_TOKEN", "%env.${environment.parameterPrefix}_APPLICATION_GATEWAY_REGISTRATION_TOKEN%")
-                $runtimeParams
-                ${renderParameterOverrides(environment)}
+                ${renderParameters(environment)}
             }
 
             vcs {

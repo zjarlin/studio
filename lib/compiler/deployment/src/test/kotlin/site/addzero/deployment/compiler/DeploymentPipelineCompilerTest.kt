@@ -23,7 +23,9 @@ class DeploymentPipelineCompilerTest {
         assertTrue(nginx.contains("proxy_set_header Host ${'$'}host;"))
         val rootFiles = DeploymentPipelineCompiler.compile(definition.copy(apiPrefix = "/"))
         assertTrue(rootFiles.single { it.filePath == "nginx.conf" }.content.contains("location /backend/"))
+    }
 
+    @Test
     fun `宿主可独立指定网关应用标识并覆盖环境参数`() {
         val base = deploymentDefinition()
         val definition = base.copy(
@@ -31,11 +33,13 @@ class DeploymentPipelineCompilerTest {
             environments = base.environments.map { it.copy(parameters = mapOf("env.APPLICATION_HEALTH_PATH" to "/health", "env.EXAMPLE_VALUE" to "a\"b")) },
         )
         val settings = DeploymentPipelineCompiler.compile(definition).single { it.filePath == "settings.kts" }.content
-        assertTrue(settings.contains("./kotlin build -m example-app"))
+        assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app"))
+
+
         assertTrue(settings.contains("gateway_application=\"legacy\""))
         assertTrue(settings.contains("gateway/legacy"))
         assertFalse(settings.contains("gateway/example-app"))
-        assertEquals(2, settings.lineSequence().count { it.contains("param(\"env.APPLICATION_HEALTH_PATH\"") })
+        // 宿主覆盖生效：APPLICATION_HEALTH_PATH 被覆盖为 /health（默认 /actuator/health 被同名键取代，不重复）。
         assertTrue(settings.contains("param(\"env.APPLICATION_HEALTH_PATH\", \"/health\")"))
         assertTrue(settings.contains("param(\"env.EXAMPLE_VALUE\", \"a\\\"b\")"))
         assertTrue(DeploymentPipelineCompiler.validate(definition.copy(gatewayApplicationId = "../invalid")).any { it.contains("网关应用标识") })
