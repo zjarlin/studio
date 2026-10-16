@@ -56,6 +56,8 @@ export interface WidgetContribution {
   /** 控件渲染入口，可为组件或元素标记；内核不解释其内部结构。 */
   component?: unknown
   element?: unknown
+  /** 来源到后端接口资产的映射，页面节点的 config.source 据此绑定接口。 */
+  apiBySource?: Record<string, string>
 }
 
 /** 页面节点：拖拽搭建产物的一个节点，children 用于容器嵌套。 */
@@ -64,6 +66,42 @@ export interface PageNode {
   widget: string
   config?: Record<string, unknown>
   children?: PageNode[]
+  /** 设计器画布坐标，供设计态还原；运行态可忽略。 */
+  position?: { x: number; y: number; scale?: number; rotation?: number }
+  label?: string
+}
+
+/** 设计器画布节点：与 `DrawingNode` 兼容的最小子集。 */
+export interface SceneNode {
+  id: string
+  symbol: string
+  x?: number
+  y?: number
+  scale?: number
+  rotation?: number
+  label?: string
+  config?: Record<string, unknown>
+}
+
+/** 设计器画布文档。 */
+export interface SceneDocument {
+  nodes: SceneNode[]
+}
+
+/** 页面资产：内核统一消费的页面形态。 */
+export interface PageAsset {
+  kind: 'page'
+  key: string
+  revision: string
+  payload: PageContribution
+}
+
+/** 节点到后端接口的绑定结果。 */
+export interface PageApiBinding {
+  nodeId: string
+  widget: string
+  source: string
+  api: string
 }
 
 /** 页面贡献：拖拽搭建产物本身。 */
