@@ -13,6 +13,7 @@ import tools.jackson.databind.PropertyName
 import tools.jackson.databind.SerializationConfig
 import tools.jackson.databind.SerializationContext
 import tools.jackson.databind.ValueDeserializer
+import tools.jackson.databind.ValueSerializer
 import tools.jackson.databind.deser.DeserializationProblemHandler
 import tools.jackson.databind.module.SimpleModule
 import tools.jackson.databind.ser.BeanPropertyWriter
@@ -23,10 +24,50 @@ internal class AssociationJsonCompatibilityModule : SimpleModule(MODULE_NAME) {
         super.setupModule(context)
         context.addHandler(AssociationIdProblemHandler)
         context.addSerializerModifier(AssociationIdSerializerModifier)
+        context.addSerializerModifier(IdOnlySerializerModifier)
     }
 
     private companion object {
         const val MODULE_NAME = "association-json-compatibility"
+    }
+}
+
+/**
+ * id-only 实体直接写主键：与 okm-platform 的 Jimmer Jackson 约定一致。
+ *
+ * 只加载了主键的关联对象（例如按 id 引用的协议）不再写成 {"id": 5}，
+ * 而是写成裸 id，并与平台 Long -> 字符串规则叠加，避免浏览器精度丢失。
+ */
+private object IdOnlySerializerModifier : ValueSerializerModifier() {
+    override fun modifySerializer(
+        config: SerializationConfig,
+        beanDesc: BeanDescription.Supplier,
+        serializer: ValueSerializer<*>,
+    ): ValueSerializer<*> {
+        val immutableType = ImmutableType.tryGet(beanDesc.beanClass) ?: return serializer
+        if (!immutableType.isEntity) {
+            return serializer
+        }
+        return IdOnlyValueSerializer(immutableType, serializer)
+    }
+}
+
+private class IdOnlyValueSerializer(
+    private val immutableType: ImmutableType,
+    private val delegate: ValueSerializer<*>,
+) : ValueSerializer<Any>() {
+    override fun serialize(value: Any, generator: JsonGenerator, context: SerializationContext) {
+        if (value is ImmutableSpi && ImmutableObjects.isIdOnly(value)) {
+            context.writeValue(generator, value.__get(immutableType.idProp.id))
+            return
+        }
+        @Suppress("UNCHECKED_CAST")
+        (delegate as ValueSerializer<Any>).serialize(value, generator, context)
+    }
+
+    override fun isEmpty(context: SerializationContext, value: Any): Boolean {
+        @Suppress("UNCHECKED_CAST")
+        return (delegate as ValueSerializer<Any>).isEmpty(context, value)
     }
 }
 
