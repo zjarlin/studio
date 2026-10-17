@@ -158,7 +158,8 @@ object LowcodeSourceCompiler {
         val fieldCodes = model.fields.map(LowcodeFieldMeta::fieldCode).toSet()
         // 假外键关联（@JoinColumn(foreignKeyType = FAKE)）与实体里的同名标量共用一列时，该标量是关联的 id 视图：
         // Jimmer 要求它只标 @IdView（不能再标 @Column，列由关联的 @JoinColumn 声明），
-        // 并且可空性必须与关联一致，否则 KSP 直接拒绝编译。
+        // 并且可空性必须与关联完全一致；而假外键关联自身必须可空，
+        // 因此 id 视图与关联同时取可空，必填语义统一由关联的 inputNotNull 承担。
         val fakeJoinRelationByColumn = model.relations
             .filter { relation -> relation.relationKind.isReference() && !relation.joinColumn.isNullOrBlank() }
             .associateBy(LowcodeRelationMeta::joinColumn)
@@ -169,7 +170,6 @@ object LowcodeSourceCompiler {
                 ?.let { field -> relation.relationCode to field }
         }.toMap()
         val idViewFieldCodes = idViewFieldByRelationCode.values.mapTo(linkedSetOf(), LowcodeFieldMeta::fieldCode)
-        val idViewRequiredByRelation = idViewFieldByRelationCode.mapValues { (_, field) -> field.required }
         if (model.fields.any { field -> field.fieldCode !in idViewFieldCodes }) {
             imports += "org.babyfish.jimmer.sql.Column"
         }
@@ -304,7 +304,6 @@ object LowcodeSourceCompiler {
                         buildRelation(
                             relation = relation,
                             orderedProperties = model.entityConfig.relationOrderings[relation.relationCode].orEmpty(),
-                            idViewRequired = idViewRequiredByRelation[relation.relationCode],
                         )
                     },
             )
@@ -421,7 +420,9 @@ object LowcodeSourceCompiler {
         } else {
             add("    @Column(name = \"${field.dbColumn.escapeKotlinString()}\")")
         }
-        val nullableSuffix = if (field.required) "" else "?"
+        // 共列 id 视图的可空性必须与所属关联完全一致：假外键关联恒为可空，
+        // 因此 id 视图也恒为可空；列的必填语义由关联的 inputNotNull 承担。
+        val nullableSuffix = if (idView || !field.required) "?" else ""
         add("    val ${field.fieldCode.escapeIdentifier()}: ${kotlinType(field.kotlinType).name}$nullableSuffix")
     }.joinToString("\n")
 
@@ -550,7 +551,6 @@ object LowcodeSourceCompiler {
     private fun buildRelation(
         relation: LowcodeRelationMeta,
         orderedProperties: List<String>,
-        idViewRequired: Boolean? = null,
     ): String = buildList {
         add("    /**")
         add("     * ${relation.label.escapeKDoc()}")
@@ -562,8 +562,8 @@ object LowcodeSourceCompiler {
             if (mappedBy != null) {
                 add("mappedBy = \"${mappedBy.escapeKotlinString()}\"")
             }
-            // inputNotNull 只对可空关联有意义；共列 id 视图必填时关联已非空，Jimmer 会拒绝该参数。
-            if (fakeForeignKey && relation.required && relation.relationKind.isReference() && idViewRequired != true) {
+            // 假外键关联恒为可空，必填语义只能由 inputNotNull 承担；它对非空属性非法，因此这里不再按 id 视图分流。
+            if (fakeForeignKey && relation.required && relation.relationKind.isReference()) {
                 add("inputNotNull = true")
             }
             if (orderedProperties.isNotEmpty()) {
@@ -611,8 +611,9 @@ object LowcodeSourceCompiler {
             LowcodeRelationKind.MANY_TO_ONE,
             LowcodeRelationKind.ONE_TO_ONE,
             -> when {
-                // 假外键与共列的 id 视图可空性必须一致；没有 id 视图时保持原有可空行为。
-                fakeForeignKey -> if (idViewRequired == true) targetClass else "$targetClass?"
+                // 假外键关联恒为可空：Jimmer 在建立运行时模型时拒绝基于假外键的非空关联，
+                // 必填语义改由 @ManyToOne(inputNotNull = true) 表达（见 buildRelation）。
+                fakeForeignKey -> "$targetClass?"
                 relation.required -> targetClass
                 else -> "$targetClass?"
             }
