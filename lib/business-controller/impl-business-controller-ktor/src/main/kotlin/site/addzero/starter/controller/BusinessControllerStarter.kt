@@ -76,8 +76,10 @@ class BusinessControllerStarter(
     override fun install(target: Application) {
         val koin = target.getKoin()
         val controllers = koin.resolveControllers()
+        // 宿主可提供插件准入实现；未提供时全部放行。
+        val routeGate = koin.getAll<site.addzero.platform.web.ApiRouteGate>().singleOrNull()
         target.routing {
-            installApiControllers(apiRoutingConfig.prefix) {
+            installApiControllers(apiRoutingConfig.prefix, routeGate) {
                 controllers
                     .filter { controller ->
                         config.lowcodeStudioEnabled || controller !is DevelopmentController
