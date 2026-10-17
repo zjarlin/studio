@@ -56,8 +56,31 @@ export interface WidgetContribution {
   /** 控件渲染入口，可为组件或元素标记；内核不解释其内部结构。 */
   component?: unknown
   element?: unknown
-  /** 来源到后端接口资产的映射，页面节点的 config.source 据此绑定接口。 */
-  apiBySource?: Record<string, string>
+  /**
+   * 该控件取哪个用途的接口：`list`（列表/表单）或 `tree`（分类树）。
+   *
+   * 缺省表示该控件不参与接口绑定（例如查询条件条），取数由宿主驱动。
+   */
+  sourcePurpose?: 'list' | 'tree'
+}
+
+/**
+ * 接口资产声明的页面来源。
+ *
+ * 同一个人可读的来源名在不同用途下指向不同接口（分类树 vs 列表），
+ * 因此用途必须显式声明；`purpose` 缺省为 `list`。
+ */
+export interface ApiSourceDeclaration {
+  key: string
+  label?: string
+  purpose?: 'list' | 'tree'
+}
+
+/** 接口资产载荷。 */
+export interface ApiAssetPayload {
+  transport?: string
+  /** 本接口服务哪些页面来源；未声明则不参与来源解析。 */
+  sources?: ApiSourceDeclaration[]
 }
 
 /** 页面节点：拖拽搭建产物的一个节点，children 用于容器嵌套。 */
