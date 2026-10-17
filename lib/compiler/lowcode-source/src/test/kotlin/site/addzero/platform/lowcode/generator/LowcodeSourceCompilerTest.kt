@@ -813,6 +813,109 @@ class LowcodeSourceCompilerTest {
     }
 
     @Test
+    fun `fake foreign key shared with required id view field keeps association nullable and inputs non null`() {
+        val relation = LowcodeRelationMeta(
+            id = 1,
+            modelId = 4,
+            orderNo = 1,
+            relationCode = "protocol",
+            label = "所属协议",
+            relationKind = LowcodeRelationKind.MANY_TO_ONE,
+            targetModelId = 5,
+            targetModelCode = "iotProtocol",
+            targetPackageName = "example.protocol",
+            targetClassName = "IotProtocol",
+            joinColumn = "protocol_id",
+            mappedBy = null,
+            joinTable = null,
+            joinTableJoinColumn = null,
+            joinTableInverseColumn = null,
+            required = true,
+            listVisible = true,
+            formVisible = true,
+        )
+        val model = LowcodeModelMeta(
+            id = 4,
+            modelCode = "iotProtocolField",
+            name = "协议术语字段",
+            packageName = "example.protocol",
+            className = "IotProtocolField",
+            tableName = "iot_protocol_field",
+            kind = LowcodeModelKind.ENTITY,
+            status = 1,
+            version = 1,
+            fields = listOf(field(1, "protocolId", "所属协议", "Long", "protocol_id", true)),
+            queries = emptyList(),
+            relations = listOf(relation),
+        )
+
+        val entity = LowcodeSourceCompiler.generateEntities(listOf(model)).single()
+
+        // 与假外键关联共用 protocol_id 的标量是关联的 id 视图：只标 @IdView，不能再标 @Column。
+        assertTrue(entity.content.contains("@IdView"))
+        assertFalse(entity.content.contains("@Column(name = \"protocol_id\")"))
+        assertTrue(
+            entity.content.contains("@JoinColumn(name = \"protocol_id\", foreignKeyType = ForeignKeyType.FAKE)"),
+        )
+        // 假外键关联必须可空，否则 Jimmer 建立运行时模型时报
+        // “it must be nullable because it is based on FAKE foreign key”；
+        // 必填语义改由 inputNotNull 承担。
+        assertTrue(entity.content.contains("@ManyToOne(inputNotNull = true)"))
+        assertTrue(entity.content.contains("val protocol: IotProtocol?\n"))
+        assertFalse(entity.content.contains("val protocol: IotProtocol\n"))
+        // id 视图可空性必须与关联完全一致，因此必填字段也取可空。
+        assertTrue(entity.content.contains("val protocolId: Long?\n"))
+        assertFalse(entity.content.contains("val protocolId: Long\n"))
+    }
+
+    @Test
+    fun `fake foreign key shared with optional id view field keeps association nullable`() {
+        val relation = LowcodeRelationMeta(
+            id = 1,
+            modelId = 4,
+            orderNo = 1,
+            relationCode = "protocol",
+            label = "所属协议",
+            relationKind = LowcodeRelationKind.MANY_TO_ONE,
+            targetModelId = 5,
+            targetModelCode = "iotProtocol",
+            targetPackageName = "example.protocol",
+            targetClassName = "IotProtocol",
+            joinColumn = "protocol_id",
+            mappedBy = null,
+            joinTable = null,
+            joinTableJoinColumn = null,
+            joinTableInverseColumn = null,
+            required = true,
+            listVisible = true,
+            formVisible = true,
+        )
+        val model = LowcodeModelMeta(
+            id = 4,
+            modelCode = "iotProtocolField",
+            name = "协议术语字段",
+            packageName = "example.protocol",
+            className = "IotProtocolField",
+            tableName = "iot_protocol_field",
+            kind = LowcodeModelKind.ENTITY,
+            status = 1,
+            version = 1,
+            fields = listOf(field(1, "protocolId", "所属协议", "Long", "protocol_id", false)),
+            queries = emptyList(),
+            relations = listOf(relation),
+        )
+
+        val entity = LowcodeSourceCompiler.generateEntities(listOf(model)).single()
+
+        assertTrue(entity.content.contains("@IdView"))
+        assertTrue(entity.content.contains("val protocolId: Long?\n"))
+        // 可空的 id 视图只允许可空的关联。
+        assertTrue(entity.content.contains("val protocol: IotProtocol?\n"))
+        // 关联声明必填（required = true）时仍要保留必填语义，由 inputNotNull 承担。
+        assertTrue(entity.content.contains("@ManyToOne(inputNotNull = true)"))
+    }
+
+    @Test
     fun `collection relation generates id view route property and keeps fetch path`() {
         val relation = LowcodeRelationMeta(
             id = 2,
