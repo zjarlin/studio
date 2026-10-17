@@ -15,31 +15,35 @@ const props = defineProps<{
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
 const source = computed(() => String(props.config.source ?? 'product'))
-const descriptor = computed(() => resolvePageSource(source.value))
+const descriptor = computed(() => resolvePageSource(source.value, props.config))
 const form = computed(() => (props.data?.form as Record<string, unknown>) ?? {})
 const visible = computed(() => form.value.visible === true)
 const mode = computed(() => (form.value.mode === 'edit' ? 'edit' : 'create'))
 const errors = computed(() => (Array.isArray(form.value.errors) ? form.value.errors : []) as string[])
 
-const values = reactive<Record<string, unknown>>(formDefaults(source.value))
+const values = reactive<Record<string, unknown>>(formDefaults(source.value, props.config))
 const localErrors = reactive<string[]>([])
 
 watch(source, (next) => {
-  Object.assign(values, formDefaults(next))
+  Object.assign(values, formDefaults(next, props.config))
 }, { immediate: true })
 
 watch(
   () => form.value.values,
   (injected) => {
-    Object.assign(values, formDefaults(source.value), normalizeFormValues(source.value, injected ?? {}))
+    Object.assign(
+      values,
+      formDefaults(source.value, props.config),
+      normalizeFormValues(source.value, injected ?? {}, props.config)
+    )
   },
   { deep: true, immediate: true }
 )
 
 function submit() {
   if (props.editing === true) return
-  const payload = normalizeFormValues(source.value, values)
-  localErrors.splice(0, localErrors.length, ...validateFormValues(source.value, values))
+  const payload = normalizeFormValues(source.value, values, props.config)
+  localErrors.splice(0, localErrors.length, ...validateFormValues(source.value, values, props.config))
   if (localErrors.length) {
     return
   }

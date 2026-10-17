@@ -26,7 +26,7 @@ const columns = computed(() =>
 )
 const rowActions = computed(() => resolveRowActions(props.config))
 // 列由配置决定，行归一化必须跟着同一份列定义走，否则配置出来的列取不到值。
-const rows = computed(() => normalizeRows(source.value, props.data?.rows ?? [], resolvedColumns.value))
+const rows = computed(() => normalizeRows(source.value, props.data?.rows ?? [], resolvedColumns.value, props.config))
 // 分页摘要由共享纯函数计算，越界页码按总数夹取，不在控件里各写一套。
 const summary = computed(() =>
   pageSummary(props.data?.total ?? 0, props.data?.pageNo ?? 1, props.data?.pageSize ?? 10)
