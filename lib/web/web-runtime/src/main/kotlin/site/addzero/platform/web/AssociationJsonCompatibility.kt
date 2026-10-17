@@ -4,6 +4,7 @@ import org.babyfish.jimmer.ImmutableObjects
 import org.babyfish.jimmer.meta.ImmutableProp
 import org.babyfish.jimmer.meta.ImmutableType
 import org.babyfish.jimmer.meta.TargetLevel
+import org.babyfish.jimmer.runtime.ImmutableSpi
 import tools.jackson.core.JsonGenerator
 import tools.jackson.core.JsonParser
 import tools.jackson.databind.BeanDescription
@@ -68,16 +69,15 @@ private object AssociationIdSerializerModifier : ValueSerializerModifier() {
         beanProperties: List<BeanPropertyWriter>,
     ): List<BeanPropertyWriter> {
         val immutableType = ImmutableType.tryGet(beanDesc.beanClass) ?: return beanProperties
-        val existingNames = beanProperties.mapTo(mutableSetOf(), BeanPropertyWriter::getName)
+        // 显式 id 视图是否存在不影响挂载：已加载时由实体属性自身输出，未加载时由派生写出器补齐，
+        // 由写出器在运行时判断，避免同一字段重复出现（对齐 okm-platform 的 shouldWrite 策略）。
         val aliases = immutableType.props.values
             .asSequence()
             .filter { property -> property.isAssociation(TargetLevel.ENTITY) }
-            .filter { property -> property.idViewProp == null }
             .mapNotNull { property ->
                 beanProperties.firstOrNull { writer -> writer.name == property.name }
                     ?.let { writer -> AssociationIdPropertyWriter(property, writer) }
             }
-            .filter { writer -> writer.name !in existingNames }
             .toList()
         return beanProperties + aliases
     }
@@ -87,7 +87,8 @@ private class AssociationIdPropertyWriter(
     private val association: ImmutableProp,
     source: BeanPropertyWriter,
 ) : BeanPropertyWriter(source, PropertyName(association.idAlias())) {
-    private val alias = association.idAlias()
+    private val explicitIdView = association.idViewProp
+    private val alias = explicitIdView?.name ?: association.idAlias()
 
     override fun getName(): String = alias
 
@@ -97,6 +98,14 @@ private class AssociationIdPropertyWriter(
 
     override fun serializeAsProperty(bean: Any, generator: JsonGenerator, context: SerializationContext) {
         if (!ImmutableObjects.isLoaded(bean, association)) {
+            return
+        }
+        // 显式 id 视图已加载且可见时，字段由实体属性自身输出，这里跳过以免重复。
+        if (explicitIdView != null &&
+            bean is ImmutableSpi &&
+            bean.__isLoaded(explicitIdView.id) &&
+            bean.__isVisible(explicitIdView.id)
+        ) {
             return
         }
         val associated = ImmutableObjects.get(bean, association)
@@ -122,13 +131,12 @@ private fun Any.immutableBuilderType(): ImmutableType? {
 }
 
 private fun ImmutableType.associationForIdAlias(alias: String): ImmutableProp? = props.values.firstOrNull { property ->
-    property.isAssociation(TargetLevel.ENTITY) &&
-        property.idViewProp == null &&
-        property.idAlias() == alias
+    property.isAssociation(TargetLevel.ENTITY) && property.idAlias() == alias
 }
 
 private fun ImmutableProp.idAlias(): String = if (isReference(TargetLevel.ENTITY)) {
-    "${name}Id"
+    // 显式 id 视图用它的字段名；没有 id 视图时按约定 name + Id。
+    idViewProp?.name ?: "${name}Id"
 } else {
     when {
         name.endsWith("ies") -> name.dropLast(3) + "yIds"
