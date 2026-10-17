@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
-import { normalizeRows, pageSummary, resolveColumns, resolveRowActions } from './page-widgets.mjs'
+import { columnDisplayValue, normalizeRows, pageSummary, resolveColumns, resolveRowActions } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
 // 数据表格控件：列与行内动作都来自节点配置（未配置才回落到来源默认列）；
@@ -21,7 +21,9 @@ const columns = computed(() =>
   resolvedColumns.value.map((column) => ({
     prop: column.key,
     label: column.label,
-    width: column.width
+    width: column.width,
+    // 取值映射随列一起下发，展示层只按映射渲染标签。
+    options: column.options
   }))
 )
 const rowActions = computed(() => resolveRowActions(props.config))
@@ -33,9 +35,8 @@ const summary = computed(() =>
 )
 const showPagination = computed(() => props.config.pagination !== false)
 
-function cellValue(row: Record<string, unknown>, prop: string) {
-  const value = row?.[prop]
-  return value === null || value === undefined ? '' : String(value)
+function cellValue(row: Record<string, unknown>, column: { prop: string; options?: unknown }) {
+  return columnDisplayValue(column, row?.[column.prop])
 }
 
 function gotoPage(pageNo: number) {
@@ -89,7 +90,7 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
       <tbody>
         <tr v-for="(row, index) in rows" :key="String(row.id ?? index)">
           <td v-if="config.rowIndex !== false">{{ index + 1 }}</td>
-          <td v-for="column in columns" :key="column.prop">{{ cellValue(row, column.prop) }}</td>
+          <td v-for="column in columns" :key="column.prop">{{ cellValue(row, column) }}</td>
           <td v-if="rowActions.length">
             <button
               v-for="action in rowActions"
