@@ -2,7 +2,6 @@ product: jvm/lib
 
 apply:
   - ../../../build-config/persistence.module-template.yaml
-  - ../../../build-config/code-studio.module-template.yaml
   - ../../../build-config/dependency-injection.module-template.yaml
   - ../../../build-config/http-contract.module-template.yaml
 

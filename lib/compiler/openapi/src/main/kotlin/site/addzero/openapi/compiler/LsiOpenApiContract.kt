@@ -7,7 +7,7 @@ import site.addzero.platform.lowcode.generator.LsiLowcodeDiscriminator
 import site.addzero.platform.lowcode.generator.LsiLowcodeProperty
 import site.addzero.platform.lowcode.generator.LsiLowcodeRoute
 import site.addzero.platform.lowcode.generator.LowcodeMetadata
-import site.addzero.platform.lowcode.generator.LowcodeSourceCompiler
+import site.addzero.platform.lowcode.generator.LsiLowcodeResolver
 
 /**
  * OpenAPI 编译器唯一接收的契约中间态。
@@ -120,7 +120,7 @@ fun LsiLowcodeContract.toLsiOpenApiContract(): LsiOpenApiContract = LsiOpenApiCo
  * 将低代码数据库元数据收敛为完整的 OpenAPI 编译输入。
  */
 fun LowcodeMetadata.toLsiOpenApiContracts(): List<LsiOpenApiContract> {
-    val routes = LowcodeSourceCompiler.resolveRouteBindings(
+    val routes = LsiLowcodeResolver.resolveRouteBindings(
         bindings = routeBindings,
         models = models,
         modelsRequiringRoutes = emptyList(),
@@ -128,7 +128,7 @@ fun LowcodeMetadata.toLsiOpenApiContracts(): List<LsiOpenApiContract> {
     )
     return routes.map { binding -> binding.route.toLsiOpenApiContract() } +
         contracts.map { contract ->
-            LowcodeSourceCompiler.resolveContract(contract, models, dtoDefinitions).toLsiOpenApiContract()
+            LsiLowcodeResolver.resolveContract(contract, models, dtoDefinitions).toLsiOpenApiContract()
         }
 }
 

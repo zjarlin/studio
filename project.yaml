@@ -4,6 +4,3 @@ modules:
   - ./lib/*/*
   - ./lib/full-stack-*
 
-plugins:
-  - ./build-tools/source-generation
-  - ./build-tools/dto-analysis

@@ -8,12 +8,9 @@ import org.koin.core.annotation.Single
 import org.slf4j.LoggerFactory
 import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.device.DeviceConnection
-import site.addzero.iot.device.StreamingDeviceSession
 import site.addzero.iot.runtime.DeviceConnections
 import site.addzero.iot.runtime.DeviceCollectionRuntime
 import site.addzero.iot.runtime.DeviceExecutions
-import site.addzero.biz.iot.ingestion.InboundIngestionRequest
-import site.addzero.biz.iot.ingestion.InboundIngestionService
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.persistence.DatabaseLock
 import java.time.Instant
@@ -24,20 +21,16 @@ class AssemblyRuntime(
     private val reader: AssemblyReader,
     private val store: TelemetryStore,
     private val client: DeviceClient,
-    private val ingestion: InboundIngestionService,
     private val context: CallContextProvider,
     private val lock: DatabaseLock,
 ) : DeviceCollectionRuntime {
     private val permits = Semaphore(8)
     private val logger = LoggerFactory.getLogger(javaClass)
     private data class Running(val revision: String, val job: Job, val connections: Set<DeviceConnection>)
-    private data class RunningPush(val fingerprint: String, val job: Job)
 
     override suspend fun run() = withContext(Dispatchers.IO) {
         lock.tryExecute("iot.assembly.runtime") {
             val connections = DeviceConnections(client)
-            val pushConnections = DeviceConnections(client)
-            val pushJobs = mutableMapOf<Long, RunningPush>()
             try {
                 supervisorScope {
                     val jobs = mutableMapOf<String, Running>()
@@ -60,58 +53,14 @@ class AssemblyRuntime(
                             jobs[asset.nodeId.toString()] = Running(asset.revision, job, settings)
                         }
                         connections.retain(jobs.values.flatMap { it.connections }.toSet())
-                        reconcilePushSubscriptions(this, pushConnections, pushJobs, store.pushBindings())
                         delay(1000)
                     }
                 }
             } finally {
-                pushJobs.values.forEach { it.job.cancel() }
-                pushConnections.close()
                 connections.close()
             }
         }
         Unit
-    }
-
-    private suspend fun reconcilePushSubscriptions(
-        scope: CoroutineScope,
-        connections: DeviceConnections,
-        jobs: MutableMap<Long, RunningPush>,
-        bindings: List<PushConnectionBinding>,
-    ) {
-        val wanted = bindings.associateBy(PushConnectionBinding::id)
-        jobs.keys.toList().filter { id -> wanted[id]?.fingerprint != jobs[id]?.fingerprint }
-            .forEach { id -> jobs.remove(id)?.job?.cancelAndJoin() }
-        wanted.values.filter { binding -> binding.id !in jobs }.forEach { binding ->
-            jobs[binding.id] = RunningPush(binding.fingerprint, scope.launch { consumePush(binding, connections) })
-        }
-        connections.retain(wanted.values.map { DeviceConnection(it.connectionString, "mqtt", 15_000) }.toSet())
-    }
-
-    private suspend fun consumePush(binding: PushConnectionBinding, connections: DeviceConnections) {
-        var failures = 0
-        val connection = DeviceConnection(binding.connectionString, "mqtt", 15_000)
-        while (currentCoroutineContext().isActive) {
-            try {
-                val session = connections.session(connection)
-                val streaming = session as? StreamingDeviceSession
-                    ?: throw IllegalStateException("MQTT 会话不支持原始帧订阅")
-                streaming.frames(binding.topics).collect { frame ->
-                    try {
-                        ingestion.ingestConnection(binding.id, frame.channel, frame.payload.decodeToString(), attributes = frame.attributes)
-                    } catch (error: Exception) {
-                        logger.warn("MQTT 报文处理失败，连接 {}，错误类型 {}", binding.id, error.javaClass.simpleName)
-                    }
-                }
-                failures = 0
-            } catch (error: CancellationException) { throw error }
-            catch (error: Exception) {
-                connections.invalidate(connection)
-                failures = (failures + 1).coerceAtMost(6)
-                logger.warn("MQTT 接入订阅中断，连接 {}，错误类型 {}", binding.id, error.javaClass.simpleName)
-            }
-            delay(minOf(60_000L, 1_000L shl failures))
-        }
     }
 
     private suspend fun collect(view: AssemblyView, connections: DeviceConnections): Unit = supervisorScope {

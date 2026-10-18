@@ -27,7 +27,7 @@ class TelemetryStore(private val database: AssemblyDatabase) {
             WHERE b.deleted=0 AND b.status=1 AND d.deleted=0 AND d.status=1
               AND b.configuration->>'transport'='MQTT'
               AND b.configuration->>'endpoint' LIKE 'mqtt:%'
-              AND jsonb_typeof(b.configuration->'subscribeTopics')='array'
+              AND ${connection.jsonArrayPredicate("b.configuration->'subscribeTopics'")}
             ORDER BY b.id
         """.trimIndent()) { row ->
             val configuration = database.mapper.readTree(row.getString("configuration"))

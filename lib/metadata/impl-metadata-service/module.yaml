@@ -8,7 +8,9 @@ apply:
 dependencies:
   - ../metadata-core: exported
   - ../../studio/server: exported
-  - ../../compiler/lowcode
+  - ../../lowcode/lowcode-source
+  - ../../compiler/ddl
+  - ../../lowcode/lowcode-runtime
   - ../../compiler/application
   - ../../compiler/frontend
   - ../../compiler/deployment

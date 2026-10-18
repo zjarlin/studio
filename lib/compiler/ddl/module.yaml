@@ -6,7 +6,7 @@ apply:
   - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - ../lowcode-metadata: exported
+  - ../../lowcode/lowcode-runtime: exported
   - $libs.ddlgenerator.core: exported
   - $libs.sqlite: runtime-only
 

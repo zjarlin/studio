@@ -1,0 +1,14 @@
+product: jvm/lib
+
+description: 从低代码 LSI 确定性生成 Kotlin 实体、DTO、契约、路由与运行时契约迁移源码。
+
+apply:
+  - ../../../build-config/common-jvm.module-template.yaml
+
+dependencies:
+  - ../lowcode-runtime: exported
+  - ../../studio/studio-runtime: exported
+  - $libs.jackson.module.kotlin
+
+test-dependencies:
+  - ../../compiler/ddl

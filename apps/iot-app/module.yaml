@@ -3,7 +3,6 @@ product: jvm/app
 apply:
   - ../../build-config/http-server.module-template.yaml
   - ../../build-config/persistence.module-template.yaml
-  - ../../build-config/code-studio.module-template.yaml
 
 dependencies:
   - ../../lib/biz/biz-project
