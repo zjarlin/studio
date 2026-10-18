@@ -1,7 +1,0 @@
-{
-  "uiHost": "127.0.0.1",
-  "credentialSecret": "code-studio-sidecar",
-  "flowFile": "flows.json",
-  "httpAdminRoot": "/node-red",
-  "httpNodeRoot": "/node-red-api"
-}

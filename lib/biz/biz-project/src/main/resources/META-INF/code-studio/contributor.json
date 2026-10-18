@@ -1,9 +1,0 @@
-{
-  "formatVersion": 1,
-  "id": "biz-project",
-  "migrationLocation": "classpath:db/studio/metadata/biz-project",
-  "requires": [
-    "system-audit-model",
-    "system-user"
-  ]
-}

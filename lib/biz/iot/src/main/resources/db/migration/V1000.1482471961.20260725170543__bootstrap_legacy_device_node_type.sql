@@ -1,2 +1,0 @@
-ALTER TABLE "iot_device"
-  ADD COLUMN IF NOT EXISTS "node_type" VARCHAR(255);

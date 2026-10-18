@@ -1,2 +1,0 @@
-ALTER TABLE iot_interaction_binding
-    ADD COLUMN IF NOT EXISTS quadratic DOUBLE PRECISION NOT NULL DEFAULT 0;
