@@ -91,7 +91,7 @@ function cancel() {
 
 <style scoped>
 .form-hint {
-  color: #7d95a6;
+  color: var(--scada-widget-muted);
   margin: 6px 0 0;
 }
 .form-grid {
@@ -100,28 +100,28 @@ function cancel() {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }
 .form-item {
-  color: #7d95a6;
+  color: var(--scada-widget-muted);
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 .form-item i {
-  color: #fb7185;
+  color: var(--scada-widget-alarm);
   font-style: normal;
   margin-left: 2px;
 }
 .form-item input {
-  background: #08131d;
-  border: 1px solid #1d3242;
+  background: var(--scada-widget-input);
+  border: 1px solid var(--scada-widget-border);
   border-radius: 4px;
   box-sizing: border-box;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   min-width: 0;
   padding: 3px 6px;
   width: 100%;
 }
 .form-errors {
-  color: #fda4af;
+  color: var(--scada-danger);
   margin: 6px 0 0;
   padding-left: 18px;
 }
@@ -132,15 +132,15 @@ function cancel() {
   margin-top: 8px;
 }
 .form-actions button {
-  background: #16303f;
-  border: 1px solid #24506a;
+  background: var(--scada-widget-button);
+  border: 1px solid var(--scada-widget-button-border);
   border-radius: 4px;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   cursor: pointer;
   padding: 3px 12px;
 }
 .form-actions button.primary {
-  background: #1d3d54;
-  color: #7dd3fc;
+  background: var(--scada-widget-active);
+  color: var(--scada-widget-accent);
 }
 </style>

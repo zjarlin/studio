@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ComponentLayer from '../../../../canvas-kernel/ui/src/core/ComponentLayer.vue'
 import {
   resolveSymbol,
@@ -9,6 +9,11 @@ import { normalizeSymbolConfig } from '../../../../canvas-kernel/ui/src/plugin/c
 import type { EventPayload, NodeDataRequest } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
+import {
+  canvasPalette,
+  detectScadaTheme,
+  watchScadaTheme
+} from '../../../../canvas-kernel/ui/src/theme/scada-theme.mjs'
 import ScadaCanvas from '../../../../canvas-kernel/ui/src/core/ScadaCanvas.vue'
 import {
   connectionPath,
@@ -51,6 +56,14 @@ const emit = defineEmits<{
   request: [request: NodeDataRequest]
 }>()
 const canvas = ref<ScadaCanvasHandle>()
+// 画布自己画的底色/网格/标签读不到 CSS 变量，主题在这里跟随宿主（html 上的 light / dark）。
+const theme = ref(detectScadaTheme())
+let stopThemeWatch = () => {}
+onMounted(() => {
+  stopThemeWatch = watchScadaTheme((next) => {
+    theme.value = next
+  })
+})
 const viewport = ref({ x: 0, y: 0, scale: 1 })
 const geometryVersion = ref(0)
 const registryVersion = ref(0)
@@ -106,6 +119,7 @@ function disposeRenderers() {
 }
 onBeforeUnmount(() => {
   unmounted = true
+  stopThemeWatch()
   unsubscribeRegistry()
   disposeRenderers()
 })
@@ -173,7 +187,7 @@ function commitGeometry() {
 
 // 位号量程的填充刻度：在图元左侧画一条竖向刻度条，按比例从底部填充。
 // 只画比例，不解释量程来源；无量程的节点没有该字段，因此不会出现假刻度。
-function fillBar(node: { fillFraction?: number }) {
+function fillBar(node: { fillFraction?: number }, chrome: { track: string; accent: string }) {
   const fraction = node.fillFraction
   if (!props.showFill || typeof fraction !== 'number' || !Number.isFinite(fraction)) {
     return undefined
@@ -181,15 +195,16 @@ function fillBar(node: { fillFraction?: number }) {
   const ratio = Math.min(1, Math.max(0, fraction))
   const height = 96 * ratio
   const group = new Group({ x: 8, y: 16, hittable: false })
-  group.add(new Rect({ width: 6, height: 96, fill: '#ffffff18' }))
+  group.add(new Rect({ width: 6, height: 96, fill: chrome.track }))
   if (height > 0) {
-    group.add(new Rect({ width: 6, height, y: 96 - height, fill: '#38bdf8' }))
+    group.add(new Rect({ width: 6, height, y: 96 - height, fill: chrome.accent }))
   }
   return group
 }
 
 // 底座负责重建守卫、编辑器取消/可见性与选中恢复；这里只负责图元与连线的实际绘制。
 function draw() {
+  const chrome = canvasPalette(theme.value)
   canvas.value?.render((world, registry) => {
     disposeRenderers()
     objects = registry
@@ -200,7 +215,7 @@ function draw() {
       new Rect({
         width: props.scene.width,
         height: props.scene.height,
-        fill: '#0f1b28',
+        fill: chrome.canvasBg,
         hittable: false
       })
     )
@@ -214,7 +229,7 @@ function draw() {
     world.add(
       new Path({
         path: grid.join(' '),
-        stroke: '#ffffff08',
+        stroke: chrome.grid,
         strokeWidth: 1,
         hittable: false
       })
@@ -222,7 +237,7 @@ function draw() {
     for (const line of props.scene.connections) {
       const connector = new Path({
         path: connectionPath(props.scene, line, props.catalog),
-        stroke: '#38bdf8',
+        stroke: chrome.accent,
         strokeWidth: 5,
         strokeJoin: 'round',
         hittable: false
@@ -304,7 +319,7 @@ function draw() {
       world.add(group)
     }
     for (const node of props.scene.nodes) {
-      const palette = symbolPalette(node.state)
+      const palette = symbolPalette(node.state, theme.value)
       const colors = Object.fromEntries(
         Object.entries(palette).map(([key, value]) => [key, value === 'none' ? undefined : value])
       )
@@ -363,7 +378,7 @@ function draw() {
           )
         }
       }
-      const bar = fillBar(node as { fillFraction?: number })
+      const bar = fillBar(node as { fillFraction?: number }, chrome)
       if (bar) {
         group.add(bar)
       }
@@ -375,7 +390,7 @@ function draw() {
           width: 160,
           fontSize: 13,
           textAlign: 'center',
-          fill: '#d8e7f0'
+          fill: chrome.label
         })
       )
       // 高亮描边画在图元下方，保证不遮挡图元本身的颜色与刻度。
@@ -387,7 +402,7 @@ function draw() {
             width: 140,
             height: 140,
             fill: '#00000000',
-            stroke: '#f59e0b',
+            stroke: chrome.highlight,
             strokeWidth: 3,
             cornerRadius: 6,
             hittable: false
@@ -448,6 +463,8 @@ watch(() => props.catalog, draw)
 watch(registryVersion, draw)
 // 高亮与填充刻度只影响展示，但需要重画才能看到变化。
 watch(() => [props.highlightNode, props.showFill], draw)
+// 宿主切主题（html 上的类变化）时重画，画布与 CSS 令牌同帧换色。
+watch(theme, draw)
 defineExpose({ fit, zoom, point, redraw: draw })
 </script>
 

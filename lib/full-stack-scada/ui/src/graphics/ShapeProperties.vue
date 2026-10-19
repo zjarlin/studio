@@ -607,7 +607,7 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
 .appearance-rules {
   display: grid;
   gap: 8px;
-  border-top: 1px solid #ffffff18;
+  border-top: 1px solid var(--scada-track);
   padding-top: 10px;
 }
 .appearance-heading {
@@ -618,7 +618,7 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
 }
 .appearance-hint {
   margin: 0;
-  color: #8ca6b8;
+  color: var(--scada-text-dim);
   font-size: 12px;
 }
 .appearance-rule {
@@ -626,7 +626,7 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
   grid-template-columns: 1fr 1fr;
   gap: 6px;
   padding: 8px;
-  border: 1px solid #ffffff18;
+  border: 1px solid var(--scada-track);
 }
 .appearance-rule > label {
   display: grid;
@@ -640,7 +640,7 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
 .shape-output {
   display: grid;
   gap: 8px;
-  border-top: 1px solid #ffffff18;
+  border-top: 1px solid var(--scada-track);
   padding-top: 10px;
 }
 .shape-output > label {
@@ -650,7 +650,7 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
 .geometry-animations {
   display: grid;
   gap: 8px;
-  border-top: 1px solid #ffffff18;
+  border-top: 1px solid var(--scada-track);
   padding-top: 10px;
 }
 .geometry-animation {
@@ -659,7 +659,7 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
   gap: 6px;
   margin: 0;
   padding: 8px;
-  border: 1px solid #ffffff18;
+  border: 1px solid var(--scada-track);
 }
 .geometry-animation legend {
   padding: 0 4px;

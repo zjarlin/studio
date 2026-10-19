@@ -95,18 +95,18 @@ function reset() {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }
 .query-item {
-  color: #7d95a6;
+  color: var(--scada-widget-muted);
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 .query-item input,
 .query-item select {
-  background: #08131d;
-  border: 1px solid #1d3242;
+  background: var(--scada-widget-input);
+  border: 1px solid var(--scada-widget-border);
   border-radius: 4px;
   box-sizing: border-box;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   min-width: 0;
   padding: 3px 6px;
   width: 100%;
@@ -118,10 +118,10 @@ function reset() {
   margin-top: 6px;
 }
 .query-actions button {
-  background: #16303f;
-  border: 1px solid #24506a;
+  background: var(--scada-widget-button);
+  border: 1px solid var(--scada-widget-button-border);
   border-radius: 4px;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   cursor: pointer;
   padding: 3px 12px;
 }

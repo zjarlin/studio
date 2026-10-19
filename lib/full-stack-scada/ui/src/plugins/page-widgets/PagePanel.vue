@@ -30,11 +30,11 @@ defineProps<{
 
 <style scoped>
 .page-panel {
-  background: #0b1620;
-  border: 1px solid #1d3242;
+  background: var(--scada-widget-bg);
+  border: 1px solid var(--scada-widget-border);
   border-radius: 6px;
   box-sizing: border-box;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   display: flex;
   flex-direction: column;
   font-family: system-ui, sans-serif;
@@ -45,24 +45,24 @@ defineProps<{
 }
 .page-panel__head {
   align-items: center;
-  background: #12212e;
-  border-bottom: 1px solid #1d3242;
+  background: var(--scada-widget-head);
+  border-bottom: 1px solid var(--scada-widget-border);
   display: flex;
   gap: 8px;
   justify-content: space-between;
   padding: 6px 10px;
 }
 .page-panel__head span {
-  color: #7d95a6;
+  color: var(--scada-widget-muted);
 }
 .page-panel__error {
-  background: #3b1420;
-  color: #fda4af;
+  background: var(--scada-widget-danger-bg);
+  color: var(--scada-danger);
   margin: 0;
   padding: 4px 10px;
 }
 .page-panel__hint {
-  color: #7dd3fc;
+  color: var(--scada-widget-accent);
   margin: 0;
   padding: 4px 10px;
 }
@@ -73,3 +73,4 @@ defineProps<{
   padding: 6px;
 }
 </style>
+<style src="../../graphics/scada-theme.css" />

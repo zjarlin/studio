@@ -955,3 +955,5 @@ function numeric(event: Event) {
 </template>
 
 <style src="./workbench.css" scoped />
+<!-- 主题令牌是非 scoped 的全局契约：:root 深色基线 + .light 白天皮肤。 -->
+<style src="./scada-theme.css" />

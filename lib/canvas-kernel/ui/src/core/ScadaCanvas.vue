@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
+import { canvasPalette, detectScadaTheme } from '../theme/scada-theme.mjs'
 import {
   App,
   DragEvent,
@@ -73,6 +74,7 @@ interface ScadaCanvasHandle {
 
 const surface = ref<HTMLDivElement>()
 let app: App | undefined
+const editorStroke = canvasPalette(detectScadaTheme()).accent
 let world: Group | undefined
 let observer: ResizeObserver | undefined
 let rebuilding = false
@@ -213,7 +215,7 @@ onMounted(() => {
       flipable: false,
       skewable: false,
       multipleSelect: false,
-      stroke: '#38bdf8',
+      stroke: editorStroke,
       pointSize: 8
     }
   })

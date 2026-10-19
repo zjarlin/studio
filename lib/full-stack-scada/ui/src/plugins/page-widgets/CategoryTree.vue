@@ -108,19 +108,19 @@ function refresh() {
   margin-bottom: 6px;
 }
 .tree-tools input {
-  background: #08131d;
-  border: 1px solid #1d3242;
+  background: var(--scada-widget-input);
+  border: 1px solid var(--scada-widget-border);
   border-radius: 4px;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   flex: 1;
   min-width: 0;
   padding: 3px 6px;
 }
 .tree-tools button {
-  background: #16303f;
-  border: 1px solid #24506a;
+  background: var(--scada-widget-button);
+  border: 1px solid var(--scada-widget-button-border);
   border-radius: 4px;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   cursor: pointer;
   padding: 3px 8px;
 }
@@ -138,7 +138,7 @@ function refresh() {
   background: transparent;
   border: 0;
   border-radius: 4px;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   cursor: pointer;
   display: block;
   padding: 3px 6px;
@@ -146,15 +146,15 @@ function refresh() {
   width: 100%;
 }
 .tree-list button.active {
-  background: #1d3d54;
-  color: #7dd3fc;
+  background: var(--scada-widget-active);
+  color: var(--scada-widget-accent);
 }
 .tree-list button:disabled {
   cursor: default;
   opacity: 0.85;
 }
 .tree-empty {
-  color: #7d95a6;
+  color: var(--scada-widget-muted);
   margin: 6px 0 0;
   text-align: center;
 }

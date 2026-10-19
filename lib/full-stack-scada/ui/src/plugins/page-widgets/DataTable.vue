@@ -127,22 +127,22 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
 }
 .data-table th,
 .data-table td {
-  border: 1px solid #1d3242;
+  border: 1px solid var(--scada-widget-border);
   padding: 4px 6px;
   text-align: left;
   white-space: nowrap;
 }
 .data-table th {
-  background: #12212e;
-  color: #7dd3fc;
+  background: var(--scada-widget-head);
+  color: var(--scada-widget-accent);
 }
 .data-table td {
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
 }
 .row-action {
   background: transparent;
   border: 0;
-  color: #38bdf8;
+  color: var(--scada-widget-accent);
   cursor: pointer;
   margin-right: 6px;
   padding: 0;
@@ -152,13 +152,13 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
   opacity: 0.85;
 }
 .table-empty {
-  color: #7d95a6;
+  color: var(--scada-widget-muted);
   margin: 8px 0 0;
   text-align: center;
 }
 .table-pager {
   align-items: center;
-  color: #7d95a6;
+  color: var(--scada-widget-muted);
   display: flex;
   gap: 8px;
   justify-content: space-between;
@@ -169,10 +169,10 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
   gap: 4px;
 }
 .table-pager button {
-  background: #16303f;
-  border: 1px solid #24506a;
+  background: var(--scada-widget-button);
+  border: 1px solid var(--scada-widget-button-border);
   border-radius: 4px;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   cursor: pointer;
   padding: 2px 8px;
 }

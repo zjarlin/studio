@@ -39,10 +39,10 @@ function fire() {
 
 <style scoped>
 .action-button {
-  background: #1d3d54;
-  border: 1px solid #24506a;
+  background: var(--scada-widget-active);
+  border: 1px solid var(--scada-widget-button-border);
   border-radius: 4px;
-  color: #cfe3f0;
+  color: var(--scada-widget-text);
   cursor: pointer;
   display: inline-block;
   font-size: 12px;

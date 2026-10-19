@@ -122,3 +122,13 @@ corepack pnpm build:official
 `DrawingShape.input` 只配置值输入或滑动杆控件，不复制目标地址；目标始终取自同一图形已保存的 `binding`。`input.mjs` 的 `validateShapeInput/normalizeShapeInputValue` 负责模式、类型、方向、范围、步长、安全区、滑动距离和优先级字段白名单。运行态点击绑定图形时发出 `input` 事件，宿主负责登录用户确认和实际动作。iot-platform 的动作请求使用 `POINT/write` 作用域，并只携带画面标识、图形标识和值；服务端必须从当前项目持久化画面再次解析 binding 和 input 配置，校验安全区后复用已有装配写入/内部变量事务。不能信任前端目标地址、权限结果或 input 配置，也不要从此共享组件直接发送设备命令。
 
 `priority` 当前用于确认提示并由服务端回读；由于现有设备驱动写接口尚无优先级参数，不代表 PLC 命令仲裁或抢占。验证：`input.test.mjs`、服务端 `ScadaActionServiceTest` 及应用宿主登录验收。
+
+## 外观主题（深色 / 白天）
+
+- 取色唯一事实源：`scada-theme.css`。`:root` 是深色基线，`.light` 是白天皮肤；两者由宿主主题类（应用 `html.light` / `html.dark`）驱动，组件不写死颜色，也不新增第二套主题开关。
+- `workbench.css` 与页面控件组件全部消费 `--scada-*` 令牌；两处各自 `<style src>` 引入同一份非 scoped 主题文件（Vite 去重），因此页面控件在画布外渲染时同样拿得到令牌。
+- 画布上的底色、网格、标签与图元由 Leafer 绘制，读不到 CSS 变量，取值在 `canvas-kernel/ui/src/theme/scada-theme.mjs`（`canvasPalette(theme)`、`symbolPalette(state, theme)`）。`DrawingCanvas.vue` 监听 `html` 上的类变化并重画；`ScadaCanvas.vue` 的编辑态选框在挂载时按主题取一次色。
+- `symbolPalette` 的第二参数缺省为深色，因此既有调用方与 SVG 导出输出不变。
+- 深色/白天两份取值由 `palette-sync.test.mjs` 逐值比对（同时断言两套令牌集合一一对应、不留同值项），改了一边忘了另一边会直接测试失败。
+
+验证（在 Studio 根）：`node --test lib/full-stack-scada/ui/src/graphics/palette-sync.test.mjs`。

@@ -8,7 +8,7 @@
 - `page-widgets.mjs` 的**配置层**：`resolveQueryFields` / `resolveColumns` / `resolveRowActions` / `resolveTreeNodes` 统一「节点配置优先、未配置回落来源默认」；`normalizeQueryFields` / `normalizeColumns` / `normalizeActions` / `normalizeTreeItems` / `buildTreeFromItems` 负责去重、补默认与扁平项组装成树（父缺失、自引用、成环上提为根，不丢配置项）。查询区域与表格列就是按这份配置循环渲染出来的。
 - `index.ts`：在几何定义上挂 Vue 组件与属性面板，导出 `PAGE_WIDGETS_PLUGIN`。
 - `CategoryTree.vue`、`QueryBar.vue`、`ActionButton.vue`、`DataTable.vue`、`AssetForm.vue`：控件组件；只读消费 `data`，通过 `request` 事件上抛意图。表单控件先在本地校验必填、数字与长度，提交后仍由宿主与服务端复核。
-- `PagePanel.vue`：控件统一外观（深色面板、标题、状态与错误提示），并输出 `data-page-widget`、`data-page-status` 钩子。
+- `PagePanel.vue`：控件统一外观（面板、标题、状态与错误提示；取色来自 `graphics/scada-theme.css` 的 `--scada-widget-*` 令牌，深色与白天皮肤共用同一份组件），并输出 `data-page-widget`、`data-page-status` 钩子。
 - `page-widgets.test.mjs`：纯函数测试。
 
 图元几何定义同时被桌面/浏览器 sidecar 读取，用于图纸校验与 SVG 导出；因此**不要**在 `index.ts` 里另写一份几何。

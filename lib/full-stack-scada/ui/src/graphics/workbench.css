@@ -1,20 +1,21 @@
 .industrial-library {
-  --surface: #142334;
-  --edge: #ffffff12;
-  --muted: #90a5b8;
-  --accent: #38bdf8;
+  --surface: var(--scada-bg-raised);
+  --edge: var(--scada-edge);
+  --muted: var(--scada-text-muted);
+  --accent: var(--scada-accent);
   height: calc(100vh - 154px);
   min-height: 650px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #22364a;
+  border: 1px solid var(--scada-border);
   border-radius: 10px;
-  background: #0c1723;
-  color: #dce8f3;
+  background: var(--scada-bg);
+  color: var(--scada-text);
   font-family: inherit;
   outline: none;
-  color-scheme: dark;
+  /* 原生控件配色跟随宿主主题；主题文件缺失时回落深色，与令牌化之前一致 */
+  color-scheme: var(--scada-scheme, dark);
 }
 .industrial-library * {
   box-sizing: border-box;
@@ -40,10 +41,10 @@
   font-weight: 600;
 }
 .industrial-library button {
-  border: 1px solid #ffffff14;
+  border: 1px solid var(--scada-edge-soft);
   border-radius: 5px;
-  background: #1a2d40;
-  color: #c6d7e8;
+  background: var(--scada-button-bg);
+  color: var(--scada-button-text);
   padding: 7px 10px;
   font: inherit;
   font-size: 12px;
@@ -54,9 +55,9 @@
   white-space: nowrap;
 }
 .industrial-library button:hover:not(:disabled) {
-  background: #263e54;
-  border-color: #38bdf866;
-  color: #fff;
+  background: var(--scada-button-hover);
+  border-color: var(--scada-accent-border-strong);
+  color: var(--scada-text);
 }
 .industrial-library button:focus-visible,
 .industrial-library input:focus-visible,
@@ -70,14 +71,14 @@
   cursor: not-allowed;
 }
 .industrial-library button.primary {
-  background: #13779d;
-  border-color: #269abe;
-  color: #f0fbff;
+  background: var(--scada-bg-primary);
+  border-color: var(--scada-primary-border);
+  color: var(--scada-text-on-accent);
 }
 .industrial-library button.active {
-  color: #70d5ff;
-  border-color: #38bdf85c;
-  background: #16405a;
+  color: var(--scada-text-accent);
+  border-color: var(--scada-accent-border);
+  background: var(--scada-bg-accent);
 }
 .library-heading {
   display: flex;
@@ -87,7 +88,7 @@
   min-height: 76px;
   padding: 14px 20px;
   border-bottom: 1px solid var(--edge);
-  background: linear-gradient(120deg, #142c40, #111f2f 65%);
+  background: linear-gradient(120deg, var(--scada-head-from), var(--scada-head-to) 65%);
 }
 .library-identity {
   display: flex;
@@ -104,11 +105,11 @@
   width: 36px;
   height: 36px;
   fill: none;
-  stroke: #54cfff;
+  stroke: var(--scada-accent-strong);
   stroke-width: 1.5;
 }
 .library-mark circle {
-  fill: #132b3b;
+  fill: var(--scada-bg-chip);
 }
 .heading-actions {
   display: flex;
@@ -124,7 +125,7 @@
   display: flex;
   flex-direction: column;
   padding: 15px 12px 10px;
-  background: #132131;
+  background: var(--scada-bg-panel);
   border-right: 1px solid var(--edge);
   min-height: 0;
 }
@@ -135,8 +136,8 @@
   margin-bottom: 12px;
 }
 .palette-heading span {
-  color: #67caee;
-  background: #1d384b;
+  color: var(--scada-text-accent);
+  background: var(--scada-bg-chip);
   border-radius: 4px;
   padding: 2px 6px;
   font: 11px monospace;
@@ -146,16 +147,16 @@
 .industrial-library textarea {
   width: 100%;
   min-width: 0;
-  background: #0d1b29;
-  color: #dce8f3;
-  border: 1px solid #2c4054;
+  background: var(--scada-bg-input);
+  color: var(--scada-text);
+  border: 1px solid var(--scada-border);
   border-radius: 5px;
   padding: 7px 9px;
   font: inherit;
   font-size: 12px;
 }
 .industrial-library input::placeholder {
-  color: #738ca3;
+  color: var(--scada-text-faint);
 }
 .industrial-library .symbol-search {
   height: 33px;
@@ -171,11 +172,11 @@
   padding: 5px 7px;
   background: transparent;
   font-size: 11px;
-  color: #8da3b8;
+  color: var(--scada-text-dim);
 }
 .industrial-library .category-list button.active {
-  background: #1c3b50;
-  color: #75d5ff;
+  background: var(--scada-bg-selected);
+  color: var(--scada-text-accent);
 }
 .symbol-grid {
   display: grid;
@@ -192,8 +193,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 4px;
-  background: #192b3c;
-  border: 1px solid #2a3b4d;
+  background: var(--scada-bg-card);
+  border: 1px solid var(--scada-border);
   min-height: 108px;
   cursor: grab;
 }
@@ -204,14 +205,14 @@
 }
 .symbol-card span {
   font-size: 11px;
-  color: #a6bfd3;
+  color: var(--scada-text-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
 }
 .palette-hint {
   padding-top: 10px;
-  color: #7891a6;
+  color: var(--scada-text-faint);
   font-size: 10px;
   text-align: center;
 }
@@ -228,7 +229,7 @@
   gap: 9px;
   padding: 7px 10px;
   border-bottom: 1px solid var(--edge);
-  background: #152436;
+  background: var(--scada-bg-toolbar);
   flex-wrap: wrap;
 }
 .tool-group {
@@ -237,7 +238,7 @@
   min-width: 0;
   gap: 4px;
   padding-right: 8px;
-  border-right: 1px solid #ffffff12;
+  border-right: 1px solid var(--scada-edge);
 }
 .tool-group:last-child {
   border: 0;
@@ -249,7 +250,7 @@
   background: transparent;
 }
 .industrial-library .tool-group button.active {
-  background: #1d4057;
+  background: var(--scada-bg-active);
 }
 .drawing-presets {
   margin-left: auto;
@@ -259,7 +260,7 @@
   position: relative;
   overflow: hidden;
   min-height: 350px;
-  background: #0b1420;
+  background: var(--scada-bg-canvas);
 }
 .canvas-caption {
   position: absolute;
@@ -270,11 +271,11 @@
   align-items: center;
   gap: 7px;
   font-size: 10px;
-  color: #8199b0;
+  color: var(--scada-text-dim);
   pointer-events: none;
 }
 .caption-dot {
-  background: #d4a553;
+  background: var(--scada-warn-soft);
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -287,10 +288,10 @@
   bottom: 16px;
   right: 16px;
   padding: 3px;
-  background: #152638ed;
-  border: 1px solid #2c455c;
+  background: var(--scada-bg-float);
+  border: 1px solid var(--scada-border);
   border-radius: 7px;
-  box-shadow: 0 4px 20px #0003;
+  box-shadow: 0 4px 20px var(--scada-shadow);
 }
 .industrial-library .canvas-navigation button {
   background: transparent;
@@ -303,24 +304,24 @@
   top: 48%;
   text-align: center;
   pointer-events: none;
-  color: #637e97;
+  color: var(--scada-text-faint);
   font-size: 14px;
 }
 .drawing-status {
   display: flex;
   justify-content: space-between;
   padding: 7px 12px;
-  color: #859aae;
-  background: #112031;
+  color: var(--scada-text-dim);
+  background: var(--scada-bg-status);
   font-size: 10px;
   border-top: 1px solid var(--edge);
 }
 .drawing-status .changed {
-  color: #e0b975;
+  color: var(--scada-warn-soft);
 }
 .object-properties {
   padding: 16px 14px 12px;
-  background: #132131;
+  background: var(--scada-bg-panel);
   border-left: 1px solid var(--edge);
   overflow-y: auto;
   display: flex;
@@ -332,16 +333,16 @@
   align-items: center;
   justify-content: center;
   margin-top: 13px;
-  border: 1px solid #2c4054;
+  border: 1px solid var(--scada-border);
   border-radius: 6px;
-  background: radial-gradient(ellipse, #1d3a4e, #142334);
+  background: radial-gradient(ellipse, var(--scada-preview-from), var(--scada-bg-raised));
 }
 .selected-preview svg {
   width: 96px;
   height: 96px;
 }
 .selected-kind {
-  color: #96b0c6;
+  color: var(--scada-text-muted);
   text-align: center;
   font-size: 11px;
   margin: 9px 0 4px !important;
@@ -352,7 +353,7 @@
   gap: 6px;
   margin-top: 13px;
   font-size: 11px;
-  color: #8da6ba;
+  color: var(--scada-text-dim);
 }
 .position-fields {
   display: flex;
@@ -364,7 +365,7 @@
 .event-bindings {
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid #ffffff12;
+  border-top: 1px solid var(--scada-edge);
 }
 .event-bindings__heading,
 .event-binding__row {
@@ -374,12 +375,12 @@
   gap: 7px;
 }
 .event-bindings__heading strong {
-  color: #aac6d7;
+  color: var(--scada-text-strong);
   font-size: 11px;
 }
 .event-bindings__empty {
   margin-top: 8px !important;
-  color: #708ba2;
+  color: var(--scada-text-faint);
   font-size: 10px;
   line-height: 1.5;
 }
@@ -388,9 +389,9 @@
   gap: 7px;
   margin-top: 9px;
   padding: 8px;
-  border: 1px solid #2c4054;
+  border: 1px solid var(--scada-border);
   border-radius: 5px;
-  background: #0f1d2b;
+  background: var(--scada-bg-inset);
 }
 .event-binding__row select { min-width: 0; flex: 1; }
 .event-action {
@@ -404,14 +405,14 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  color: #809aae;
+  color: var(--scada-text-dim);
   font-size: 10px;
   padding: 15px 0;
 }
 .port-summary b {
   font-weight: 400;
   font-family: monospace;
-  color: #aac6d7;
+  color: var(--scada-text-strong);
 }
 .property-actions {
   display: flex;
@@ -421,14 +422,14 @@
   flex: 1;
 }
 .industrial-library button.danger {
-  color: #fda4af;
+  color: var(--scada-danger);
 }
 .industrial-library .export-symbol {
   margin-top: 8px;
 }
 .selection-empty {
   text-align: center;
-  color: #7f99ae;
+  color: var(--scada-text-faint);
   font-size: 12px;
   line-height: 1.8;
   padding: 42px 8px;
@@ -436,7 +437,7 @@
 .selection-empty > span {
   display: block;
   font-size: 30px;
-  color: #365a75;
+  color: var(--scada-text-faint);
   margin-bottom: 12px;
 }
 .commands-entry {
@@ -449,9 +450,9 @@
   justify-content: space-between;
 }
 .drawing-error {
-  background: #4e2331;
-  color: #fecdd3;
-  border-bottom: 1px solid #873e56;
+  background: var(--scada-bg-danger);
+  color: var(--scada-danger-soft);
+  border-bottom: 1px solid var(--scada-danger-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -463,15 +464,15 @@
 }
 .command-dialog {
   width: min(640px, 90vw);
-  border: 1px solid #37536a;
+  border: 1px solid var(--scada-border-strong);
   border-radius: 10px;
-  color: #dce8f3;
-  background: #142334;
+  color: var(--scada-text);
+  background: var(--scada-bg-raised);
   padding: 20px;
-  box-shadow: 0 20px 100px #0008;
+  box-shadow: 0 20px 100px var(--scada-shadow-strong);
 }
 .command-dialog::backdrop {
-  background: #020b16b3;
+  background: var(--scada-scrim);
 }
 .dialog-heading {
   display: flex;
@@ -479,7 +480,7 @@
   align-items: center;
 }
 .command-dialog p {
-  color: #98aec2;
+  color: var(--scada-text-muted);
   font-size: 12px;
   line-height: 1.7;
   margin: 12px 0;
@@ -497,7 +498,7 @@
   margin-top: 14px;
 }
 .command-dialog .command-error {
-  color: #fda4af;
+  color: var(--scada-danger);
 }
 .muted {
   color: var(--muted);
@@ -617,11 +618,11 @@
   flex-shrink: 0;
 }
 .runtime-readings [data-quality='good'] {
-  color: #34d399;
+  color: var(--scada-ok);
 }
 .runtime-readings [data-quality='bad'],
 .runtime-readings [data-quality='stale'] {
-  color: #fbbf24;
+  color: var(--scada-warn);
 }
 
 .runtime-range {
@@ -631,7 +632,7 @@
 }
 
 .runtime-readings span[data-highlight='true'] {
-  outline: 2px solid #f59e0b;
+  outline: 2px solid var(--scada-highlight);
   outline-offset: 2px;
   border-radius: 4px;
 }
