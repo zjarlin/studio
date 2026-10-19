@@ -33,11 +33,28 @@ iot-platform 的参考实现见 `apps/iot-platform/ui/src/features/scada/project
 - 查询栏：`queryFields`（**查询条件**：`{ key, label, placeholder, type, options[] }` 列表，查询区域按它循环渲染；`type` 为 `select` 时用 `options` 渲染下拉，无选项自动回落文本框；留空沿用来源默认字段）。
 - 数据表格：`rowIndex`（显示行号）、`pagination`（显示分页）、`columns`（表格列：`{ key, label, width }` 列表，`width` 为 0 表示自适应；支持 `product.name` 这类路径字段）、`actions`（行内动作：`{ action, label }` 列表，留空不出操作列）。
 - 按钮：`text`、`action`、`payload`、`source`（作用于哪个数据来源，例如“新增产品”）。
+- 联动：源控件 `binds`（`{ port, to, input, map }`）；表格与查询栏另有 `metaRules`（命中时替换自身渲染的列/查询字段）。见下节「控件间联动」。
 - 资产表单：`source`、`title`；表单打开、字段值与错误由宿主的 `data.form` 提供（`{ visible, mode, id, values, errors, saving, error }`）。
 
 以上列表属性都由 `PropertyContribution.kind === 'list'` 驱动：`canvas-kernel` 的 `config.mjs` 按 `itemSchema` 裁剪每项并补默认值，`graphics/PropertyListEditor.vue` 提供增删、上下移与递归嵌套渲染，因此**改配置不需要改 `page-widgets.mjs`**。标识类字段（分类 `id` / `parentId`）用 `kind: 'id'`：字符串与数字都合法，避免同一份配置因为接口返回数字、面板写入字符串而校验失败。
 
 列定义是唯一事实源：宿主取数（`pageDataProvider`）与表格控件都用 `resolveColumns` 的同一份列定义做行归一化；`normalizeRows` 在列定义归一化后为空时回落来源默认列，不会把整表渲染成空单元格。
+
+## 控件间联动（编排也配置化）
+
+控件的每一项可见内容都能配之后，剩下的是「控件之间怎么连」。这一段同样做成配置，不写进控件代码。
+
+- 输出端口（受限词表）：分类树 `categoryId`、查询栏 `query`、表格 `row`（行选中）。控件只上抛端口值，不做任何跨控件判断。
+- `binds`（配在源控件上）：`{ port, to, input, map }`
+  - `port`：触发端口，取 `row` / `categoryId` / `query`；
+  - `to`：目标控件 ID（画布内节点的 id）；
+  - `input`：目标端口。`params` 合并进目标的取数参数并参与元数据选择，`meta` 只参与元数据选择（例如「点这行 → 那边的列变了」但不想把它当查询条件）；
+  - `map`：目标字段 ← 取值表达式。`row.<路径>` 取选中行字段、`value` 取端口标量、其余按常量文本；取不到值的目标字段整条跳过，不会把空值当成一次「清空条件查询」。
+- `metaRules`（配在目标控件上）：`{ when: [{ field, equals }], columns, queryFields }`。首条命中的规则替换该控件自己渲染的列/查询字段；不配置或没命中就回落节点配置（**不配置等于既有行为**）。
+- 宿主（`apps/iot-platform/ui/src/features/scada/project-assets/pageDataProvider.ts`）：收到行选中后先记选中态（`selectedKey`，控件据此渲染选中行），再按 `binds` 把值写成目标节点的参数/元数据，最后让目标取数（表格与分类树会真的重查）。悬空目标直接忽略，配置错误不升级成运行时异常；「重置」会把绑定写入的条件一起清掉。
+- 数据流向：`DrawingCanvas` 把 `pageData`（含 `meta`、`selectedKey`）注入控件，控件只读消费；取数、绑定与元数据计算全在宿主，控件不访问网络、不认识业务接口。
+- 能力边界：可配的是**编排**（谁触发谁、传什么值、显示什么元数据）；join、聚合、分组统计这类**查询本身**仍由后端接口承担。
+- 尚未实现：目标控件目前要手填节点 ID（没有节点选择器）；只做单跳推送，不做链式传播的显式声明；绑定图尚未在服务端保存边界复验（成环/悬空只在前端忽略）；表单字段暂不随元数据规则变化。
 
 ## 验证
 

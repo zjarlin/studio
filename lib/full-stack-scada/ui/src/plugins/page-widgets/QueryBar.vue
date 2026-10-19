@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
-import { resolveQueryFields } from './page-widgets.mjs'
+import { effectiveQueryFields } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
 // 查询栏控件：查询区域是按配置循环渲染出来的，字段顺序、标签、占位与控件类型都来自节点配置；
@@ -15,8 +15,9 @@ const props = defineProps<{
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
 const source = computed(() => String(props.config.source ?? 'product'))
+// 查询字段同样接受运行期元数据：绑定把值传进来后，筛选条件可以整组替换。
 const items = computed(() =>
-  resolveQueryFields(source.value, props.config).map((field) => ({
+  effectiveQueryFields(source.value, props.config, props.data?.meta).map((field) => ({
     prop: field.key,
     label: field.label,
     placeholder: field.placeholder || '请输入' + field.label,

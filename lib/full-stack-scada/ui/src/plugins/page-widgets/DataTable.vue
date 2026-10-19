@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
-import { normalizeRows, pageSummary, resolveColumns, resolveRowActions } from './page-widgets.mjs'
+import {
+  effectiveColumns,
+  normalizeRows,
+  pageSummary,
+  resolveRowActions
+} from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
 // 数据表格控件：列与行内动作都来自节点配置（未配置才回落到来源默认列）；
@@ -15,8 +20,8 @@ const props = defineProps<{
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
 const source = computed(() => String(props.config.source ?? 'product'))
-// 配置解析出的列既是渲染依据，也是行归一化的依据；展示层再映射成 prop 形式。
-const resolvedColumns = computed(() => resolveColumns(source.value, props.config))
+// 列既是渲染依据也是行归一化依据：宿主下发的运行期元数据优先，未命中回落节点配置。
+const resolvedColumns = computed(() => effectiveColumns(source.value, props.config, props.data?.meta))
 const columns = computed(() =>
   resolvedColumns.value.map((column) => ({
     prop: column.key,
@@ -32,6 +37,23 @@ const summary = computed(() =>
   pageSummary(props.data?.total ?? 0, props.data?.pageNo ?? 1, props.data?.pageSize ?? 10)
 )
 const showPagination = computed(() => props.config.pagination !== false)
+// 行选中：行数据是联动源；选中态由宿主回填的 selectedKey 决定，控件不自己记状态。
+const selectedKey = computed(() => String(props.data?.selectedKey ?? ''))
+
+function rowKey(row: Record<string, unknown>, index: number) {
+  return String(row?.id ?? row?.key ?? index)
+}
+
+/** 行点击只上抛选中意图；没配任何绑定时宿主不会做任何事。 */
+function pickRow(row: Record<string, unknown>, index: number) {
+  if (props.editing === true) {
+    return
+  }
+  emit('request', {
+    kind: 'select',
+    params: { source: source.value, row: { ...row }, rowKey: rowKey(row, index) }
+  })
+}
 
 function cellValue(row: Record<string, unknown>, prop: string) {
   const value = row?.[prop]
@@ -87,7 +109,12 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(row, index) in rows" :key="String(row.id ?? index)">
+        <tr
+          v-for="(row, index) in rows"
+          :key="String(row.id ?? index)"
+          :class="{ selected: selectedKey !== '' && selectedKey === rowKey(row, index) }"
+          @click="pickRow(row, index)"
+        >
           <td v-if="config.rowIndex !== false">{{ index + 1 }}</td>
           <td v-for="column in columns" :key="column.prop">{{ cellValue(row, column.prop) }}</td>
           <td v-if="rowActions.length">
@@ -97,7 +124,7 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
               type="button"
               class="row-action"
               :disabled="editing === true"
-              @click="runAction(action, row)"
+              @click.stop="runAction(action, row)"
             >
               {{ action.label ?? action.action }}
             </button>
@@ -146,6 +173,12 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
   cursor: pointer;
   margin-right: 6px;
   padding: 0;
+}
+.data-table tbody tr.selected {
+  background: var(--scada-widget-active);
+}
+.data-table tbody tr {
+  cursor: pointer;
 }
 .row-action:disabled {
   cursor: default;

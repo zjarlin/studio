@@ -10,6 +10,8 @@ import DataTable from './DataTable.vue'
 import AssetForm from './AssetForm.vue'
 import {
   QUERY_FIELD_TYPES,
+  PAGE_BINDING_INPUTS,
+  PAGE_BINDING_PORTS,
   PAGE_WIDGET_DEFINITIONS,
   PAGE_WIDGET_SYMBOLS,
   pageSourceOptions
@@ -103,6 +105,104 @@ function toOption(value: string): { label: string; value: string } {
   return { label: value === 'select' ? '下拉' : '文本框', value }
 }
 
+/** 绑定词表的中文标签：端口名是协议值，面板里要显示人话。 */
+const BINDING_PORT_LABELS: Record<string, string> = {
+  row: '行选中',
+  categoryId: '分类选中',
+  query: '查询提交'
+}
+const BINDING_INPUT_LABELS: Record<string, string> = {
+  params: '查询参数（提交给接口）',
+  meta: '只参与元数据选择'
+}
+function bindingOption(labels: Record<string, string>, value: string) {
+  return { label: labels[value] ?? value, value }
+}
+
+/**
+ * 控件间绑定（输出侧）：把「哪个端口、推给哪个控件、传什么值」写进配置。
+ *
+ * 目标用控件 ID 指认；取值支持 `row.<路径>`（取选中行字段）、`value`（取端口标量）
+ * 与常量文本，与行内动作的方言一致。目标是 `params` 时值会提交给接口，`meta` 时只参与元数据选择。
+ */
+const bindsProperty: PropertyContribution = {
+  key: 'binds',
+  label: '联动（推给别的控件）',
+  kind: 'list',
+  default: [],
+  itemLabelKey: 'to',
+  itemSchema: [
+    { key: 'port', label: '触发', kind: 'select', default: 'row', options: PAGE_BINDING_PORTS.map((value) => bindingOption(BINDING_PORT_LABELS, value)) },
+    { key: 'to', label: '目标控件 ID', kind: 'text', default: '' },
+    {
+      key: 'input',
+      label: '目标端口',
+      kind: 'select',
+      default: 'params',
+      options: PAGE_BINDING_INPUTS.map((value) => bindingOption(BINDING_INPUT_LABELS, value))
+    },
+    {
+      key: 'map',
+      label: '传值',
+      kind: 'list',
+      default: [],
+      itemLabelKey: 'field',
+      itemSchema: [
+        { key: 'field', label: '目标字段', kind: 'text', default: '' },
+        { key: 'value', label: '取值（row.字段 / value / 常量）', kind: 'text', default: '' }
+      ]
+    }
+  ]
+}
+
+/**
+ * 元数据规则：命中条件时替换这个控件自己渲染的列与查询字段。
+ * 不配置或未命中都回落节点配置，因此不配就等于既有行为。
+ */
+const metaRulesProperty: PropertyContribution = {
+  key: 'metaRules',
+  label: '元数据规则',
+  kind: 'list',
+  default: [],
+  itemSchema: [
+    {
+      key: 'when',
+      label: '条件（全部满足）',
+      kind: 'list',
+      default: [],
+      itemLabelKey: 'field',
+      itemSchema: [
+        { key: 'field', label: '字段', kind: 'text', default: '' },
+        { key: 'equals', label: '等于', kind: 'text', default: '' }
+      ]
+    },
+    {
+      key: 'columns',
+      label: '表格列',
+      kind: 'list',
+      default: [],
+      itemLabelKey: 'label',
+      itemSchema: [
+        { key: 'key', label: '字段', kind: 'text', default: '' },
+        { key: 'label', label: '标题', kind: 'text', default: '' },
+        { key: 'width', label: '宽度', kind: 'number', default: 0 }
+      ]
+    },
+    {
+      key: 'queryFields',
+      label: '查询字段',
+      kind: 'list',
+      default: [],
+      itemLabelKey: 'label',
+      itemSchema: [
+        { key: 'key', label: '字段', kind: 'text', default: '' },
+        { key: 'label', label: '名称', kind: 'text', default: '' },
+        { key: 'placeholder', label: '占位提示', kind: 'text', default: '' }
+      ]
+    }
+  ]
+}
+
 /** 按图元定义取几何，再补充组件、属性与设计态预览开关。 */
 function defineSymbol(
   code: string,
@@ -130,18 +230,22 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
       sourceProperty,
       { key: 'title', label: '标题', kind: 'text', default: '分类' },
       { key: 'subtitle', label: '副标题', kind: 'text', default: '' },
-      treeProperty
+      treeProperty,
+      bindsProperty
     ]),
     defineSymbol(PAGE_WIDGET_SYMBOLS.queryBar, QueryBar, [
       sourceProperty,
       { key: 'title', label: '标题', kind: 'text', default: '查询' },
-      queryFieldsProperty
+      queryFieldsProperty,
+      metaRulesProperty,
+      bindsProperty
     ]),
     defineSymbol(PAGE_WIDGET_SYMBOLS.actionButton, ActionButton, [
       { key: 'text', label: '文本', kind: 'text', default: '按钮' },
       sourceProperty,
       { key: 'action', label: '动作', kind: 'text', default: '' },
-      { key: 'payload', label: '参数', kind: 'text', default: '{}' }
+      { key: 'payload', label: '参数', kind: 'text', default: '{}' },
+      bindsProperty
     ]),
     defineSymbol(PAGE_WIDGET_SYMBOLS.assetTable, DataTable, [
       sourceProperty,
@@ -149,7 +253,9 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
       { key: 'rowIndex', label: '显示行号', kind: 'boolean', default: true },
       { key: 'pagination', label: '显示分页', kind: 'boolean', default: true },
       columnsProperty,
-      rowActionsProperty
+      rowActionsProperty,
+      metaRulesProperty,
+      bindsProperty
     ]),
     defineSymbol(PAGE_WIDGET_SYMBOLS.assetForm, AssetForm, [
       sourceProperty,
