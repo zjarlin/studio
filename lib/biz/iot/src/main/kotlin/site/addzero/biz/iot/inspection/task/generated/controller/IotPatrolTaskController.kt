@@ -13,6 +13,8 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.inspection.task.generated.entity.IotPatrolTask
 import site.addzero.biz.iot.inspection.task.generated.service.IotPatrolTaskApplicationService
 import site.addzero.biz.iot.inspection.task.generated.service.IotPatrolTaskService
+import site.addzero.biz.iot.inspection.task.service.PatrolTaskViews
+import site.addzero.biz.iot.inspection.task.service.PatrolTaskView
 import site.addzero.platform.lowcode.CrudController
 import site.addzero.platform.web.Controller
 import site.addzero.platform.web.queryDateTimeRange
@@ -26,11 +28,13 @@ import site.addzero.platform.web.queryDateTimeRange
 class IotPatrolTaskController(
     override val service: IotPatrolTaskService,
     private val applicationService: IotPatrolTaskApplicationService,
+    private val views: PatrolTaskViews,
 ) : CrudController<IotPatrolTask>, Controller {
     override val routeKey = "/iot/patrol-task"
 
     override fun Route.installEndpoints() {
         installIotPatrolTaskOperations(applicationService)
+        installPatrolTaskDetailOperation(views::detail)
     }
 }
 
@@ -55,6 +59,15 @@ internal fun Route.installIotPatrolTaskOperations(service: IotPatrolTaskApplicat
     put("/complete") {
         val task = call.receive<IotPatrolTask>()
         val response = service.complete(task)
+        call.respond(response)
+    }
+}
+
+/** 独立详情契约不改变通用 CRUD 的读取语义。 */
+internal fun Route.installPatrolTaskDetailOperation(detail: suspend (Long) -> PatrolTaskView) {
+    get("/detail") {
+        val id: Long by call.queryParameters
+        val response = detail(id)
         call.respond(response)
     }
 }

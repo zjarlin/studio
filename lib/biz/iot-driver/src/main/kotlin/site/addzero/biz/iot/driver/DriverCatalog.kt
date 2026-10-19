@@ -42,6 +42,7 @@ class DriverCatalog(
             channel = request.channel,
             payload = request.payload.decode(request.payloadEncoding),
             attributes = request.attributes,
+            context = request.context,
         )
         if (capabilityKey == null) {
             return ingestionRuntime.decode(frame, request.config)

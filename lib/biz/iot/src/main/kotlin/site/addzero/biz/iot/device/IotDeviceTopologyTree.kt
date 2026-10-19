@@ -21,8 +21,9 @@ internal fun DeviceTopologyTreeGraph.toDeviceTreeNodes(
 internal fun DeviceTopologyTreeGraph.toSelectableParentTreeNodes(
     categoryType: PowerTopologyCategoryType?,
     keyword: String?,
+    hierarchyConfig: TopologyHierarchyConfig = TopologyHierarchyConfig.DEFAULT,
 ): List<DeviceTreeNodeOutput> {
-    val selectableParentCategoryTypes = categoryType.toSelectableParentCategoryTypes()
+    val selectableParentCategoryTypes = categoryType.toSelectableParentCategoryTypes(hierarchyConfig)
     if (selectableParentCategoryTypes.isEmpty()) {
         return emptyList()
     }
@@ -212,14 +213,14 @@ private fun IotDevice.matchesTreeFilter(
     ).any { candidate -> candidate.contains(value, ignoreCase = true) }
 }
 
-private fun PowerTopologyCategoryType?.toSelectableParentCategoryTypes(): Set<PowerTopologyCategoryType> = when (this) {
-    null -> POWER_RULE_TARGET_CATEGORY_TYPES
-    PowerTopologyCategoryType.SUBSTATION -> emptySet()
-    PowerTopologyCategoryType.LOW_VOLTAGE -> setOf(PowerTopologyCategoryType.SUBSTATION)
-    PowerTopologyCategoryType.SWITCH,
-    PowerTopologyCategoryType.CABLE,
-    PowerTopologyCategoryType.CABINET,
-    -> setOf(PowerTopologyCategoryType.LOW_VOLTAGE)
+/** 可选上级来自可配置 predicate，不再硬编码上下级关系。 */
+private fun PowerTopologyCategoryType?.toSelectableParentCategoryTypes(
+    hierarchyConfig: TopologyHierarchyConfig,
+): Set<PowerTopologyCategoryType> {
+    val childCode = this?.code ?: return POWER_RULE_TARGET_CATEGORY_TYPES
+    return hierarchyConfig.allowedParentNodeTypes(childCode)
+        .mapNotNull(PowerTopologyCategoryType::fromCode)
+        .toSet()
 }
 
 private fun IotDevice.loadedCategories(): List<IotDeviceCategory> =

@@ -109,13 +109,13 @@ class ThingModelIngestionRuntimeTest {
         application {
             configurePlatformWeb()
             routing {
-                ThingModelIngestionController(catalog, validator).install(this)
+                ThingModelIngestionController(catalog, validator, runtime).install(this)
             }
         }
 
         val response = client.post("/iot/ingestion/config/validate") {
             header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
-            setBody("""{"config":${mapper.writeValueAsString(config)}}""")
+            setBody("""{"config":${mapper.writeValueAsString(config)},"binding":true}""")
         }
         val body = mapper.readTree(response.body<String>())
 

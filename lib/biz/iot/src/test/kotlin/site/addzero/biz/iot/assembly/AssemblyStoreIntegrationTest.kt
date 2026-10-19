@@ -42,10 +42,10 @@ class AssemblyStoreIntegrationTest {
         sql("CREATE TABLE iot_device(id bigint primary key,deleted int default 0,product_id bigint); CREATE TABLE iot_product(id bigint primary key,deleted int default 0)")
         sql("CREATE TABLE iot_device_data(id bigint,device_id bigint,attribute_key text,attribute_value text,upload_time timestamp,create_time timestamp)")
         sql("CREATE TABLE iot_import_note(source_type text,source_id bigint,reason text,document jsonb)")
-        for (file in listOf("V20260915_180000__iot_aggregate_foundation.sql", "V20260915_183000__iot_aggregate_history.sql", "V20260915_186000__iot_product_relation_projection.sql", "V20260917_120000__iot_interaction_binding_quadratic.sql"))
+        for (file in listOf("V20260915_180000__iot_aggregate_foundation.sql", "V20260915_183000__iot_aggregate_history.sql", "V20260915_186000__iot_product_relation_projection.sql", "V20260917_120000__iot_interaction_binding_quadratic.sql", "V20260922_100000__iot_snowflake_graph_unification.sql"))
             sql(requireNotNull(javaClass.getResourceAsStream("/db/migration/$file")).bufferedReader().use { it.readText() })
         sql("""INSERT INTO iot_product(id) VALUES(1); INSERT INTO iot_device(id) VALUES(2),(3);
-            INSERT INTO iot_node(kind,source_type,source_id) VALUES('PRODUCT','iot_product',1),('DEVICE','iot_device',2),('DEVICE','iot_device',3);
+            INSERT INTO iot_node(id,kind,source_type,source_id) VALUES(1001,'PRODUCT','iot_product',1),(1002,'DEVICE','iot_device',2),(1003,'DEVICE','iot_device',3);
             INSERT INTO iot_assembly_state(owner_id,revision) SELECT id,0 FROM iot_node;""")
     }
 
@@ -90,6 +90,35 @@ class AssemblyStoreIntegrationTest {
         assertTrue(first.list.map { it.id }.intersect(last.list.map { it.id }.toSet()).isEmpty())
         assertEquals(0L, queries.historyPage(second, at.minusSeconds(1), at.plusSeconds(1), 1, 2).total)
         assertThrows(IllegalArgumentException::class.java) { queries.historyPage(device, at, at.plusSeconds(1), 0, 2) }
+    }
+
+    @Test
+    fun `history page 的点位筛选同时作用于总数与当前页`() {
+        // 物模型必须显式声明第二个点位，否则装配保存会拒绝未声明的属性。
+        val twoPoints = document.replace(
+            "\"temperature\":{\"type\":\"number\",\"readOnly\":false}",
+            "\"temperature\":{\"type\":\"number\",\"readOnly\":false},\"humidity\":{"
+                + "\"type\":\"number\",\"readOnly\":false}")
+        val model = services.models.publish(ModelPublishInput("meter-two-points", twoPoints))
+        val view = services.writer.save(device, configured("0", model.id).copy(properties = listOf(
+            PropertyConfiguration(key = "temperature", connectionId = "draft:main", readAddress = "temperature", writeAddress = "temperature"),
+            PropertyConfiguration(key = "humidity", connectionId = "draft:main", readAddress = "humidity", writeAddress = "humidity"))))
+        val connectionId = requireNotNull(view.configuration.connections.single().id)
+        val at = Instant.now()
+        view.configuration.properties.forEachIndexed { index, property ->
+            services.telemetry.append(view, connectionId,
+                listOf(PropertySample(requireNotNull(property.id), property.key, index.toLong(), index.toLong(), "OK")),
+                at.plusMillis(index.toLong()), 0)
+        }
+        val queries = TelemetryQueries(services.database)
+        assertEquals(2L, queries.historyPage(device, at.minusSeconds(1), at.plusSeconds(1), 1, 10).total)
+        val filtered = queries.historyPage(device, at.minusSeconds(1), at.plusSeconds(1), 1, 10, "temperature")
+        assertEquals(1L, filtered.total)
+        assertEquals(listOf("temperature"), filtered.list.map { it.sample.key })
+        // 空字符串等价于不筛选：界面清空筛选时不能把结果全部过滤掉。
+        assertEquals(2L, queries.historyPage(device, at.minusSeconds(1), at.plusSeconds(1), 1, 10, " ").total)
+        // 不存在的点位返回空页，而不是退回未筛选的结果。
+        assertEquals(0L, queries.historyPage(device, at.minusSeconds(1), at.plusSeconds(1), 1, 10, "missing").total)
     }
 
     @Test

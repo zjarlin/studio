@@ -28,6 +28,49 @@ data class PropertyConfiguration(
     val scale: Double = 1.0,
     val offset: Double = 0.0,
     val quadratic: Double = 0.0,
+    /** 自定义点类型：白皮书 §5.7.7 支持在预定义点类型之外声明点类型。默认按 NUMERIC 处理。 */
+    val pointType: String = DEFAULT_POINT_TYPE,
+    /** 自定义点参数：白皮书 §5.7.7 支持任意添加参数。键值对，值可为标量或数组。 */
+    val parameters: Map<String, Any?> = emptyMap(),
+    /**
+     * 历史保存精度（百分数，白皮书 §5.2.5）：按变量设置，控制历史数据压缩率。
+     * 为空或非正数表示不压缩，逐点保存。
+     */
+    val historyPrecision: Double? = null,
+)
+
+/** 预定义点类型：模拟量、开关量、累加量（白皮书 §5.7.7 列出的常用类型子集）。 */
+enum class PointType(val code: String) {
+    NUMERIC("NUMERIC"),
+    DIGITAL("DIGITAL"),
+    COUNTER("COUNTER"),
+}
+
+const val DEFAULT_POINT_TYPE = "NUMERIC"
+
+/** 自定义参数的类型：整型、浮点型、字符串型，以及白皮书额外要求的枚举与复选。 */
+enum class ParameterType(val code: String) {
+    INT("INT"),
+    FLOAT("FLOAT"),
+    STRING("STRING"),
+    ENUM("ENUM"),
+    MULTI("MULTI"),
+}
+
+/** 持久化在属性绑定 configuration 中的自定义点类型、参数与历史保存精度载体。 */
+data class PointConfiguration(
+    val pointType: String = DEFAULT_POINT_TYPE,
+    val parameters: Map<String, Any?> = emptyMap(),
+    /** 历史保存精度（百分数，白皮书 §5.2.5）；为空表示不压缩。 */
+    val historyPrecision: Double? = null,
+)
+
+/** 一个自定义参数的声明；用于校验装配提交的参数取值。 */
+data class PointParameterDefinition(
+    val code: String,
+    val type: ParameterType,
+    val required: Boolean = false,
+    val enumValues: List<String> = emptyList(),
 )
 data class AssemblyConfiguration(
     val expectedRevision: String,

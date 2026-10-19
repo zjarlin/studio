@@ -1,6 +1,6 @@
 # IoT 管理
 
-产品、设备聚合的接入和维护见 [AGENTS.md](AGENTS.md)。仓库依赖入口为 `//lib/biz/iot`。
+产品、设备聚合的接入和维护见 [AGENTS.md](AGENTS.md)。仓库依赖入口为 `//backend/biz/iot`。
 
 ## 配置与运行
 

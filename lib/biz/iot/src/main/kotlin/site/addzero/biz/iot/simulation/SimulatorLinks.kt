@@ -12,7 +12,7 @@ class SimulatorLinks(private val database: AssemblyDatabase, private val reader:
         val node = database.owner(connection, owner)
         connection.rows("""SELECT l.connection_id,l.simulator_id,s.name FROM iot_simulator_link l JOIN iot_simulator s ON s.id=l.simulator_id
             WHERE l.owner_id=? AND s.deleted=0 AND s.tenant_id IS NOT DISTINCT FROM ?""", node, database.tenantId) {
-            SimulatorLinkView(it.uuid("connection_id").toString(), it.getLong("simulator_id").toString(), it.getString("name"))
+            SimulatorLinkView(it.getLong("connection_id").toString(), it.getLong("simulator_id").toString(), it.getString("name"))
         }
     }
     fun bind(input: SimulatorLinkInput): List<SimulatorLinkView> {

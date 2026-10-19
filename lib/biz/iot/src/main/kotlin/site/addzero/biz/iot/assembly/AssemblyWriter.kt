@@ -19,7 +19,7 @@ class AssemblyWriter(
 
     fun stop(owner: AssemblyOwner): AssemblyView = database.transaction { connection ->
         val node = database.owner(connection, owner, lock = true)
-        connection.execute("UPDATE iot_assembly_state SET enabled=false,revision=revision+1,updated_at=now() WHERE owner_id=?", node)
+        connection.execute("UPDATE iot_assembly_state SET enabled=false,revision=revision+1,updated_at=${connection.nowSql} WHERE owner_id=?", node)
         reader.view(connection, owner, node)
     }
 
@@ -40,7 +40,7 @@ class AssemblyWriter(
     }
 
     private fun save(connection: Connection, owner: AssemblyOwner, input: AssemblyConfiguration): AssemblyView {
-        connection.rows("SELECT pg_advisory_xact_lock(hashtextextended('iot.assembly.graph',0))") { Unit }
+        connection.lockAggregate("iot.assembly.graph")
         val node = database.owner(connection, owner, lock = true)
         val current = reader.view(connection, owner, node)
         if (current.revision != input.expectedRevision) throw ValidationException("装配已被修改，请刷新后重试")
@@ -60,7 +60,7 @@ class AssemblyWriter(
         val connectionIds = database.saveConnections(connection, node, input.connections)
         database.saveInteractions(connection, node, owners, previous, input, connectionIds)
         connection.execute("""INSERT INTO iot_assembly_state(owner_id,revision,enabled) VALUES (?,1,?)
-            ON CONFLICT(owner_id) DO UPDATE SET revision=iot_assembly_state.revision+1,enabled=EXCLUDED.enabled,updated_at=now()""", node, input.enabled)
+            ON CONFLICT(owner_id) DO UPDATE SET revision=iot_assembly_state.revision+1,enabled=EXCLUDED.enabled,updated_at=${connection.nowSql}""", node, input.enabled)
         val saved = reader.view(connection, owner, node)
         if (owners.isNotEmpty()) {
             val plan = reader.plan(saved)

@@ -1,0 +1,202 @@
+<root CAT="ModBus" FACTORY="ModBus" SUBDIR="ModBus">
+ <ITEM SUBTYPE="0" LABEL="Modbus(TCP\IP)">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+        <INITVALUES PARITY="0" win32="1" DATABIT="3" NETPORT="502" BAUD="9600" STOPBIT="0" LINKTYPE="2" LOCALPORT="0" HELP="IO/MODBUS_TCPIP.html"/>
+  <DEVDEF WITHADDR="1" ADDR="sadas" PACKLEN="1024"/>
+  <DEVBASE BROADCAST="0" VERSION="" WRITEVARIANT="0" win32="0" WRITEFREE="0" PACKFORMAT="1" WITHADDR="1" MULTICHANNEL="1" ADDR="1" PACKLEN="64" DLLTEMPL="ModbusTempl" IGNORETIMEOUT="0"/>
+  <LINKITEMSDEF>
+   <DO MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="0" LOWBYTE="0" TYPE="4" ID="0" DATATYPE="0" DESC="线圈" MIN="0" KEY="addr" WITHLOWBYTE="0" MODE="0" WITHBIT="0" ENUMTABLE="" WITHMODE="1">0</DO>
+   <DI MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="0" LOWBYTE="0" TYPE="4" ID="1" DATATYPE="0" DESC="离散输入寄存器" MIN="0" KEY="addr" WITHLOWBYTE="0" MODE="1" WITHBIT="0" ENUMTABLE="" WITHMODE="0">0</DI>
+   <HR MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="1" LOWBYTE="0" TYPE="4" ID="2" DATATYPE="3" DESC="HR保持寄存器" MIN="0" KEY="addr" WITHLOWBYTE="1" MODE="0" WITHBIT="1" ENUMTABLE="HL" WITHMODE="1">0</HR>
+   <AR MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="1" LOWBYTE="0" TYPE="4" ID="3" DATATYPE="3" DESC="输入寄存器" MIN="0" KEY="addr" WITHLOWBYTE="1" MODE="1" WITHBIT="1" ENUMTABLE="" WITHMODE="0">0</AR>
+  </LINKITEMSDEF>
+  <CUSTOMPARS>
+   <FN16 MAX="100" LABEL="多寄存器写入" TYPE="4" MIN="0" CONDI="" MODE="0" ENUMTABLE="">1</FN16>
+   <FN15 MAX="100" LABEL="线圈功能码15" TYPE="4" MIN="0" CONDI="" MODE="0" ENUMTABLE="">1</FN15>
+   <IntOrder32 MAX="100" LABEL="32整型字节排序" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="IntOrder32">1234</IntOrder32>
+   <FloatOrder32 MAX="100" LABEL="32浮点型字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="FloatOrder32">3412</FloatOrder32>
+   <DoubleOrder MAX="100" LABEL="DOUBLE字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="DoubleOrder">78563412</DoubleOrder>
+   <RegAddrHL MAX="100" LABEL="寄存器地址高低字节选择" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="HLOrder">高字节在前</RegAddrHL>
+   <RegDataHL MAX="100" LABEL="寄存器数据高低字节选择" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="HLOrder">高字节在前</RegDataHL>
+   <RegCountHL MAX="100" LABEL="寄存器个数高低字节选择" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="HLOrder">高字节在前</RegCountHL>
+   <RegDecOrHex MAX="100" LABEL="寄存器地址格式" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="RegDecOrHex">十进制</RegDecOrHex>
+   <BCD MAX="1000" LABEL="BCD类型字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder32">0</BCD>
+   <PacketLen MAX="1000000" LABEL="包长" TYPE="1" MIN="1" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder32">120</PacketLen>
+   <IntOrder64 MAX="1000" LABEL="64整型字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder64">12345678</IntOrder64>
+   <StringOrder MAX="1000" LABEL="字符串字节读顺序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="StringOrder">高字节在前</StringOrder>
+   <StringOrderWrite MAX="1000" LABEL="字符串字节写顺序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="StringOrder">高字节在前</StringOrderWrite>
+   <Separator MAX="1" LABEL="数据块类型分隔符" TYPE="0" MIN="1" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder32">,</Separator>
+  </CUSTOMPARS>
+  <ENUMTABLE>
+   <IntOrder32 NAME="IntOrder32">0<ITEM NAME="1234" ID="0">0</ITEM>
+    <ITEM NAME="3412" ID="1">0</ITEM>
+    <ITEM NAME="4321" ID="2">0</ITEM>
+    <ITEM NAME="2143" ID="3">0</ITEM>
+   </IntOrder32>
+   <FloatOrder32 NAME="FloatOrder32">0<ITEM NAME="1234" ID="0">0</ITEM>
+    <ITEM NAME="3412" ID="1">0</ITEM>
+    <ITEM NAME="4321" ID="2">0</ITEM>
+    <ITEM NAME="2143" ID="3">0</ITEM>
+   </FloatOrder32>
+   <DoubleOrder NAME="DoubleOrder">0<ITEM NAME="78563412" ID="0">0</ITEM>
+    <ITEM NAME="87654321" ID="1">0</ITEM>
+    <ITEM NAME="21436587" ID="2">0</ITEM>
+    <ITEM NAME="12345678" ID="3">0</ITEM>
+   </DoubleOrder>
+   <RegDecOrHex NAME="RegDecOrHex">0<ITEM NAME="十六进制" ID="16">0</ITEM>
+    <ITEM NAME="十进制" ID="10">0</ITEM>
+   </RegDecOrHex>
+   <HLOrder NAME="HLOrder">0<ITEM NAME="高字节在前" ID="0">0</ITEM>
+    <ITEM NAME="低字节在前" ID="1">0</ITEM>
+   </HLOrder>
+   <IntOrder64 NAME="IntOrder64">
+    <ITEM NAME="78563412" ID="0">0</ITEM>
+    <ITEM NAME="87654321" ID="1">0</ITEM>
+    <ITEM NAME="21436587" ID="2">0</ITEM>
+    <ITEM NAME="12345678" ID="3">0</ITEM>
+   </IntOrder64>
+   <StringOrder NAME="StringOrder">
+    <ITEM NAME="高字节在前" ID="0">0</ITEM>
+    <ITEM NAME="低字节在前" ID="1">0</ITEM>
+   </StringOrder>
+  </ENUMTABLE>
+ </ITEM>
+ <ITEM SUBTYPE="1" LABEL="Modbus(RTU)">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+        <INITVALUES PARITY="0" DATABIT="3" NETPORT="0" BAUD="9600" STOPBIT="0" LINKTYPE="1" LOCALPORT="0" HELP="IO/MODBUS_RTU.html"/>
+  <DEVBASE BROADCAST="0" VERSION="" WRITEVARIANT="0" win32="0" WRITEFREE="0" PACKFORMAT="1" WITHADDR="1" MULTICHANNEL="0" ADDR="1" PACKLEN="64" DLLTEMPL="ModbusTempl" IGNORETIMEOUT="0"/>
+  <LINKITEMSDEF>
+   <DO MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="0" LOWBYTE="0" TYPE="4" ID="0" DATATYPE="0" DESC="线圈" MIN="0" KEY="addr" WITHLOWBYTE="0" MODE="0" WITHBIT="0" ENUMTABLE="" WITHMODE="1">0</DO>
+   <DI MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="0" LOWBYTE="0" TYPE="4" ID="1" DATATYPE="0" DESC="离散输入寄存器" MIN="0" KEY="addr" WITHLOWBYTE="0" MODE="1" WITHBIT="0" ENUMTABLE="" WITHMODE="0">0</DI>
+   <HR MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="1" LOWBYTE="0" TYPE="4" ID="2" DATATYPE="3" DESC="HR保持寄存器" MIN="0" KEY="addr" WITHLOWBYTE="1" MODE="0" WITHBIT="1" ENUMTABLE="HL" WITHMODE="1">0</HR>
+   <AR MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="1" LOWBYTE="0" TYPE="4" ID="3" DATATYPE="3" DESC="输入寄存器" MIN="0" KEY="addr" WITHLOWBYTE="1" MODE="1" WITHBIT="1" ENUMTABLE="" WITHMODE="0">0</AR>
+  </LINKITEMSDEF>
+  <CUSTOMPARS>
+   <FN16 MAX="100" LABEL="多寄存器写入" TYPE="4" MIN="0" CONDI="" MODE="0" ENUMTABLE="">1</FN16>
+   <FN15 MAX="100" LABEL="线圈功能码15" TYPE="4" MIN="0" CONDI="" MODE="0" ENUMTABLE="">1</FN15>
+   <IntOrder32 MAX="100" LABEL="32整型字节排序" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="IntOrder32">1234</IntOrder32>
+   <FloatOrder32 MAX="100" LABEL="32浮点型字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="FloatOrder32">3412</FloatOrder32>
+   <DoubleOrder MAX="100" LABEL="DOUBLE字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="DoubleOrder">78563412</DoubleOrder>
+   <RegAddrHL MAX="100" LABEL="寄存器地址高低字节选择" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="HLOrder">高字节在前</RegAddrHL>
+   <RegDataHL MAX="100" LABEL="寄存器数据高低字节选择" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="HLOrder">高字节在前</RegDataHL>
+   <RegCountHL MAX="100" LABEL="寄存器个数高低字节选择" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="HLOrder">高字节在前</RegCountHL>
+   <RegDecOrHex MAX="100" LABEL="寄存器地址格式" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="RegDecOrHex">十进制</RegDecOrHex>
+   <BCD MAX="1000" LABEL="BCD类型字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder32">0</BCD>
+   <CRCHL MAX="100" LABEL="校验" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="CRCHL">高字节</CRCHL>
+   <PacketLen MAX="1000000" LABEL="包长" TYPE="1" MIN="1" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder32">120</PacketLen>
+   <IntOrder64 MAX="1000" LABEL="64整型字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder64">12345678</IntOrder64>
+   <StringOrder MAX="1000" LABEL="字符串字节读顺序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="StringOrder">高字节在前</StringOrder>
+   <StringOrderWrite MAX="1000" LABEL="字符串字节写顺序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="StringOrder">高字节在前</StringOrderWrite>
+   <Separator MAX="1" LABEL="数据块类型分隔符" TYPE="0" MIN="1" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder32">,</Separator>
+  </CUSTOMPARS>
+  <ENUMTABLE>
+   <IntOrder32 NAME="IntOrder32">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="1234" ID="0">0</ITEM>
+    <ITEM NAME="3412" ID="1">0</ITEM>
+    <ITEM NAME="4321" ID="2">0</ITEM>
+    <ITEM NAME="2143" ID="3">0</ITEM>
+   </IntOrder32>
+   <FloatOrder32 NAME="FloatOrder32" ID="-99999">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="1234" ID="0">0</ITEM>
+    <ITEM NAME="3412" ID="1">0</ITEM>
+    <ITEM NAME="4321" ID="2">0</ITEM>
+    <ITEM NAME="2143" ID="3">0</ITEM>
+   </FloatOrder32>
+   <DoubleOrder NAME="DoubleOrder">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="78563412" ID="0">0</ITEM>
+    <ITEM NAME="87654321" ID="1">0</ITEM>
+    <ITEM NAME="21436587" ID="2">0</ITEM>
+    <ITEM NAME="12345678" ID="3">0</ITEM>
+   </DoubleOrder>
+   <RegDecOrHex NAME="RegDecOrHex" ID="-99999">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="十六进制" ID="16">0</ITEM>
+    <ITEM NAME="十进制" ID="10">0</ITEM>
+   </RegDecOrHex>
+   <HLOrder NAME="HLOrder" ID="-99999">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="高字节在前" ID="0">0</ITEM>
+    <ITEM NAME="低字节在前" ID="1">0</ITEM>
+   </HLOrder>
+   <CRCHL NAME="CRCHL">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="高字节" ID="0">0</ITEM>
+    <ITEM NAME="低字节" ID="1">0</ITEM>
+   </CRCHL>
+   <IntOrder64 NAME="IntOrder64">
+    <ITEM NAME="78563412" ID="0">0</ITEM>
+    <ITEM NAME="87654321" ID="1">0</ITEM>
+    <ITEM NAME="21436587" ID="2">0</ITEM>
+    <ITEM NAME="12345678" ID="3">0</ITEM>
+   </IntOrder64>
+   <StringOrder NAME="StringOrder">
+    <ITEM NAME="高字节在前" ID="0">0</ITEM>
+    <ITEM NAME="低字节在前" ID="1">0</ITEM>
+   </StringOrder>
+  </ENUMTABLE>
+ </ITEM>
+ <ITEM SUBTYPE="2" LABEL="Modbus(AscII)">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+        <INITVALUES PARITY="0" DATABIT="3" NETPORT="0" BAUD="9600" STOPBIT="0" LINKTYPE="1" LOCALPORT="0" HELP="IO/MODBUS_ASCII.html"/>
+  <DEVBASE BROADCAST="0" VERSION="" WRITEVARIANT="0" win32="0" WRITEFREE="0" PACKFORMAT="1" WITHADDR="1" MULTICHANNEL="0" ADDR="1" PACKLEN="64" DLLTEMPL="ModbusTempl" IGNORETIMEOUT="0"/>
+  <LINKITEMSDEF>
+   <DO MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="0" LOWBYTE="0" TYPE="4" ID="0" DATATYPE="0" DESC="线圈" MIN="0" KEY="addr" WITHLOWBYTE="0" MODE="0" WITHBIT="0" ENUMTABLE="" WITHMODE="1">0</DO>
+   <DI MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="0" LOWBYTE="0" TYPE="4" ID="1" DATATYPE="0" DESC="离散输入寄存器" MIN="0" KEY="addr" WITHLOWBYTE="0" MODE="1" WITHBIT="0" ENUMTABLE="" WITHMODE="0">0</DI>
+   <HR MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="1" LOWBYTE="0" TYPE="4" ID="2" DATATYPE="3" DESC="HR保持寄存器" MIN="0" KEY="addr" WITHLOWBYTE="1" MODE="0" WITHBIT="1" ENUMTABLE="HL" WITHMODE="1">0</HR>
+   <AR MAX="99999" CUSTOMS="&lt;root>&#xa; &lt;addr desc=&quot;偏移地址&quot; max=&quot;99999.000000&quot; ctrltype=&quot;0&quot; min=&quot;0.000000&quot; val=&quot;&quot; mode=&quot;0&quot; enumtab=&quot;&quot;/>&#xa;&lt;/root>&#xa;" WITHTYPE="1" LOWBYTE="0" TYPE="4" ID="3" DATATYPE="3" DESC="输入寄存器" MIN="0" KEY="addr" WITHLOWBYTE="1" MODE="1" WITHBIT="1" ENUMTABLE="" WITHMODE="0">0</AR>
+  </LINKITEMSDEF>
+  <CUSTOMPARS>
+   <FN16 MAX="100" LABEL="多寄存器写入" TYPE="4" MIN="0" CONDI="" MODE="0" ENUMTABLE="">1</FN16>
+   <FN15 MAX="100" LABEL="线圈功能码15" TYPE="4" MIN="0" CONDI="" MODE="0" ENUMTABLE="">1</FN15>
+   <IntOrder32 MAX="100" LABEL="32整型字节排序" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="IntOrder32">1234</IntOrder32>
+   <FloatOrder32 MAX="100" LABEL="32浮点型字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="FloatOrder32">3412</FloatOrder32>
+   <DoubleOrder MAX="100" LABEL="DOUBLE字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="DoubleOrder">78563412</DoubleOrder>
+   <RegAddrHL MAX="100" LABEL="寄存器地址高低字节选择" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="HLOrder">高字节在前</RegAddrHL>
+   <RegDataHL MAX="100" LABEL="寄存器数据高低字节选择" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="HLOrder">高字节在前</RegDataHL>
+   <RegCountHL MAX="100" LABEL="寄存器个数高低字节选择" TYPE="2" MIN="0" CONDI="" MODE="0" ENUMTABLE="HLOrder">高字节在前</RegCountHL>
+   <RegDecOrHex MAX="100" LABEL="寄存器地址格式" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="RegDecOrHex">十进制</RegDecOrHex>
+   <BCD MAX="1000" LABEL="BCD类型字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder32">0</BCD>
+   <PacketLen MAX="1000000" LABEL="包长" TYPE="1" MIN="1" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder32">120</PacketLen>
+   <IntOrder64 MAX="1000" LABEL="64整型字节排序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder64">12345678</IntOrder64>
+   <StringOrder MAX="1000" LABEL="字符串字节读顺序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="StringOrder">高字节在前</StringOrder>
+   <StringOrderWrite MAX="1000" LABEL="字符串字节写顺序" TYPE="2" MIN="0" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="StringOrder">高字节在前</StringOrderWrite>
+   <Separator MAX="1" LABEL="数据块类型分隔符" TYPE="0" MIN="1" CONDI="&lt;root/>&#xa;" MODE="0" ENUMTABLE="IntOrder32">,</Separator>
+  </CUSTOMPARS>
+  <ENUMTABLE>
+   <IntOrder32 NAME="IntOrder32">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="1234" ID="0">0</ITEM>
+    <ITEM NAME="3412" ID="1">0</ITEM>
+    <ITEM NAME="4321" ID="2">0</ITEM>
+    <ITEM NAME="2143" ID="3">0</ITEM>
+   </IntOrder32>
+   <FloatOrder32 NAME="FloatOrder32" ID="-99999">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="1234" ID="0">0</ITEM>
+    <ITEM NAME="3412" ID="1">0</ITEM>
+    <ITEM NAME="4321" ID="2">0</ITEM>
+    <ITEM NAME="2143" ID="3">0</ITEM>
+   </FloatOrder32>
+   <DoubleOrder NAME="DoubleOrder">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="78563412" ID="0">0</ITEM>
+    <ITEM NAME="87654321" ID="1">0</ITEM>
+    <ITEM NAME="21436587" ID="2">0</ITEM>
+    <ITEM NAME="12345678" ID="3">0</ITEM>
+   </DoubleOrder>
+   <RegDecOrHex NAME="RegDecOrHex" ID="-99999">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="十进制" ID="10">0</ITEM>
+    <ITEM NAME="十六进制" ID="16">0</ITEM>
+   </RegDecOrHex>
+   <HLOrder NAME="HLOrder">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+                <ITEM NAME="高字节在前" ID="0">0</ITEM>
+    <ITEM NAME="低字节在前" ID="1">0</ITEM>
+   </HLOrder>
+   <CRCHL NAME="CRCHL">
+    <ITEM NAME="高字节" ID="0">0</ITEM>
+    <ITEM NAME="低字节" ID="1">0</ITEM>
+   </CRCHL>
+   <IntOrder64 NAME="IntOrder64">
+    <ITEM NAME="78563412" ID="0">0</ITEM>
+    <ITEM NAME="87654321" ID="1">0</ITEM>
+    <ITEM NAME="21436587" ID="2">0</ITEM>
+    <ITEM NAME="12345678" ID="3">0</ITEM>
+   </IntOrder64>
+   <StringOrder NAME="StringOrder">
+    <ITEM NAME="高字节在前" ID="0">0</ITEM>
+    <ITEM NAME="低字节在前" ID="1">0</ITEM>
+   </StringOrder>
+  </ENUMTABLE>
+ </ITEM>
+</root>

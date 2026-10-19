@@ -9,6 +9,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.assembly.*
 import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.simulation.DeviceSimulator
+import site.addzero.biz.iot.project.ProjectAccess
 import java.time.Instant
 
 /** Shared transport installed underneath each existing aggregate Controller. */
@@ -23,8 +24,25 @@ class IotAssemblyController(
     private val operations: DeviceOperations,
     private val records: OperationStore,
     private val descriptions: IotThingDescriptionController,
+    private val projectAccess: ProjectAccess,
 ) {
     fun install(parent: Route, kind: AssemblyKind) {
+        parent.install(ProjectAssetScope) {
+            validate = { call ->
+                val projectId = call.request.headers["project-id"]
+                if (projectId != null) {
+                    projectAccess.requireAccess(projectId)
+                    val requestedProject = call.request.queryParameters["projectId"]
+                    if (requestedProject != null && requestedProject != projectId) {
+                        throw site.addzero.platform.core.AuthorizationException("查询项目与当前项目不一致")
+                    }
+                    val assetId = call.request.queryParameters["id"] ?: call.request.queryParameters["deviceId"]
+                    if (assetId != null) {
+                        reader.requireProject(AssemblyOwner(kind, assetId), projectId)
+                    }
+                }
+            }
+        }
         parent.route("/assembly") {
             install(AssemblyJson)
             descriptions.install(this, kind)
@@ -99,9 +117,32 @@ class IotAssemblyController(
                 val to: String? by call.queryParameters
                 val pageNo: Int? by call.queryParameters
                 val pageSize: Int? by call.queryParameters
+                // 点位筛选（identifier），供历史面板按属性过滤；缺省表示不筛选。
+                val propertyKey: String? by call.queryParameters
                 val end = to?.let(Instant::parse) ?: Instant.now()
                 val start = from?.let(Instant::parse) ?: end.minusSeconds(86400)
-                val response = queries.historyPage(owner, start, end, pageNo ?: 1, pageSize ?: 10)
+                val response = queries.historyPage(owner, start, end, pageNo ?: 1, pageSize ?: 10, propertyKey)
+                call.respond(response)
+            }
+            get("/statistics") {
+                val owner = call.assemblyOwner(kind)
+                val from: String? by call.queryParameters
+                val to: String? by call.queryParameters
+                val end = to?.let(Instant::parse) ?: Instant.now()
+                val start = from?.let(Instant::parse) ?: end.minusSeconds(86400)
+                val response = queries.statistics(owner, start, end)
+                call.respond(response)
+            }
+            get("/statistics/buckets") {
+                val owner = call.assemblyOwner(kind)
+                val propertyId: String? by call.queryParameters
+                val from: String? by call.queryParameters
+                val to: String? by call.queryParameters
+                val bucketMillis: Long? by call.queryParameters
+                val end = to?.let(Instant::parse) ?: Instant.now()
+                val start = from?.let(Instant::parse) ?: end.minusSeconds(86400)
+                val property = propertyId ?: throw IllegalArgumentException("propertyId 不能为空")
+                val response = queries.bucketStatistics(owner, property, start, end, bucketMillis ?: 60_000)
                 call.respond(response)
             }
             get("/events") {

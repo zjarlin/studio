@@ -1,0 +1,474 @@
+package site.addzero.biz.iot.rule.engine
+
+import java.time.Duration
+import java.time.Instant
+
+const val RULE_DSL_VERSION = "1.0"
+
+enum class RuleLifecycleState {
+    DRAFT,
+    VALIDATED,
+    PUBLISHED,
+    DISABLED,
+    ARCHIVED,
+}
+
+enum class RuleTriggerMode {
+    EVENT,
+    SCHEDULE,
+    MANUAL,
+    BACKFILL,
+}
+
+enum class RuleFactDataType {
+    STRING,
+    NUMBER,
+    BOOLEAN,
+    DATETIME,
+    ENUM,
+}
+
+enum class RuleFactSourceType {
+    ENTITY_PROPERTY,
+    RELATION_PROPERTY,
+    TELEMETRY,
+    AGGREGATE_METRIC,
+    EXTERNAL_SERVICE,
+}
+
+enum class RuleCostLevel {
+    LOW,
+    MEDIUM,
+    HIGH,
+}
+
+enum class RuleWindowType {
+    CONTINUOUS,
+    TUMBLING,
+    SLIDING,
+}
+
+enum class RuleAggregateMetric {
+    MATCHED_COUNT,
+    TOTAL_COUNT,
+    MATCH_RATIO,
+    DELTA_ABS,
+    DELTA_RATIO,
+}
+
+enum class RuleBaselineKind {
+    PREVIOUS_PERIOD,
+    SAME_PERIOD_LAST_YEAR,
+    FIXED_PERIOD,
+}
+
+enum class RuleBaselineAggregate {
+    AVG,
+    SUM,
+    MAX,
+    MIN,
+    LAST,
+}
+
+enum class RuleActionType {
+    CREATE_ALARM,
+    SHOW_POPUP,
+    CREATE_WORK_ORDER,
+    SEND_NOTIFICATION,
+    DEVICE_ACTION,
+}
+
+enum class RuleRepeatNext {
+    AFTER_CLOSE,
+}
+
+enum class RuleCounterScope {
+    RECIPIENT,
+    TERMINAL,
+    PAGE,
+}
+
+enum class RuleStopReason {
+    RECOVERED,
+    PROCESSED,
+    RULE_DISABLED,
+    OBJECT_DELETED,
+}
+
+enum class RuleOnExhausted {
+    WAIT_FOR_NEW_EPISODE,
+}
+
+data class RuleScopeDsl(
+    val rootFact: String,
+    val filter: RuleConditionDsl? = null,
+    val filterExpression: RuleExpressionDsl? = null,
+)
+
+data class RuleWhenDsl(
+    val type: RuleWhenType,
+    val source: String,
+    val window: RuleWindowDsl? = null,
+    val predicate: RuleExpressionDsl,
+    val having: RuleHavingDsl? = null,
+    val baseline: RuleBaselineDsl? = null,
+)
+
+data class RuleBaselineDsl(
+    val kind: RuleBaselineKind,
+    val offset: String? = null,
+    val aggregate: RuleBaselineAggregate = RuleBaselineAggregate.AVG,
+    val window: RuleWindowDsl? = null,
+)
+
+enum class RuleWhenType {
+    CONDITION,
+    AGGREGATE,
+}
+
+data class RuleWindowDsl(
+    val type: RuleWindowType,
+    val duration: String,
+    val step: String? = null,
+)
+
+data class RuleHavingDsl(
+    val metric: RuleAggregateMetric,
+    val operator: RuleComparisonOperator,
+    val value: Any,
+) {
+    val requiresBaseline: Boolean get() = metric == RuleAggregateMetric.DELTA_ABS || metric == RuleAggregateMetric.DELTA_RATIO
+}
+
+data class RuleConditionDsl(
+    val left: String,
+    val operator: RuleComparisonOperator,
+    val right: Any? = null,
+    val values: List<Any?> = emptyList(),
+)
+
+enum class RuleComparisonOperator {
+    EQ,
+    NE,
+    GT,
+    GE,
+    LT,
+    LE,
+    IN,
+    NOT_IN,
+    CONTAINS,
+    NOT_CONTAINS,
+    IS_NULL,
+    IS_NOT_NULL,
+}
+
+data class RuleExpressionDsl(
+    val type: RuleExpressionType,
+    val left: String? = null,
+    val operator: RuleComparisonOperator? = null,
+    val right: Any? = null,
+    val values: List<Any?> = emptyList(),
+    val groupOperator: RuleGroupOperator? = null,
+    val children: List<RuleExpressionDsl> = emptyList(),
+)
+
+enum class RuleExpressionType {
+    CONDITION,
+    GROUP,
+}
+
+enum class RuleGroupOperator {
+    AND,
+    OR,
+    NOT,
+}
+
+data class RuleActionDsl(
+    val id: String,
+    val action: RuleActionType,
+    val dependsOn: String? = null,
+    val params: Map<String, Any?> = emptyMap(),
+    val repeat: RuleRepeatDsl? = null,
+)
+
+data class RuleRepeatDsl(
+    val total: Int? = null,
+    val next: RuleRepeatNext = RuleRepeatNext.AFTER_CLOSE,
+    val delay: String,
+    val counterScope: RuleCounterScope,
+    val stopOn: Set<RuleStopReason>,
+    val onExhausted: RuleOnExhausted = RuleOnExhausted.WAIT_FOR_NEW_EPISODE,
+    val recheckBeforeDelivery: Boolean = true,
+) {
+    val totalOrNull: Int? get() = total
+}
+
+data class RuleDsl(
+    val dslVersion: String = RULE_DSL_VERSION,
+    val ruleCode: String,
+    val name: String,
+    val description: String? = null,
+    val scope: RuleScopeDsl,
+    val `when`: RuleWhenDsl,
+    val then: List<RuleActionDsl>,
+    val triggerModes: Set<RuleTriggerMode> = setOf(RuleTriggerMode.SCHEDULE),
+    val testSamples: List<RuleTestSampleDsl> = emptyList(),
+)
+
+data class RuleDslDocument(
+    val dslVersion: String = RULE_DSL_VERSION,
+    val ruleCode: String,
+    val name: String,
+    val description: String? = null,
+    val scope: RuleScopeDsl,
+    val `when`: RuleWhenDsl,
+    val then: List<RuleActionDsl>,
+    val triggerModes: Set<RuleTriggerMode> = setOf(RuleTriggerMode.SCHEDULE),
+    val testSamples: List<RuleTestSampleDsl> = emptyList(),
+)
+
+fun RuleDsl.toDocument(): RuleDslDocument = RuleDslDocument(
+    dslVersion = dslVersion,
+    ruleCode = ruleCode,
+    name = name,
+    description = description,
+    scope = scope,
+    `when` = `when`,
+    then = then,
+    triggerModes = triggerModes,
+    testSamples = testSamples,
+)
+
+fun RuleDslDocument.toDsl(): RuleDsl = RuleDsl(
+    dslVersion = dslVersion,
+    ruleCode = ruleCode,
+    name = name,
+    description = description,
+    scope = scope,
+    `when` = `when`,
+    then = then,
+    triggerModes = triggerModes,
+    testSamples = testSamples,
+)
+
+data class RuleTestSampleDsl(
+    val name: String,
+    val facts: Map<String, Any?> = emptyMap(),
+    val expectedMatched: Boolean? = null,
+)
+
+data class RuleFactDefinition(
+    val code: String,
+    val name: String,
+    val description: String,
+    val dataType: RuleFactDataType,
+    val unit: String? = null,
+    val sourceType: RuleFactSourceType,
+    val rootFact: String,
+    val path: List<String> = emptyList(),
+    val operators: Set<RuleComparisonOperator>,
+    val aggregatable: Boolean = false,
+    val allowedWindows: Set<String> = emptySet(),
+    val nullable: Boolean = true,
+    val sensitive: Boolean = false,
+    val costLevel: RuleCostLevel = RuleCostLevel.LOW,
+    val enumValues: List<String> = emptyList(),
+)
+
+/**
+ * 业务域向通用规则引擎注册事实、来源和动作的扩展点。
+ *
+ * 内核不内置任何行业字段；电力、水电等域各自实现本接口。
+ */
+interface RuleFactProvider {
+    val domain: String
+
+    fun sources(): List<RuleFactSourceDefinition> = emptyList()
+
+    fun facts(): List<RuleFactDefinition> = emptyList()
+
+    fun actions(): List<RuleActionDefinition> = emptyList()
+}
+
+data class RuleFactCatalogView(
+    val facts: List<RuleFactDefinition>,
+    val sources: List<RuleFactSourceDefinition>,
+    val actions: List<RuleActionDefinition>,
+    val dslVersion: String = RULE_DSL_VERSION,
+)
+
+data class RuleFactSourceDefinition(
+    val code: String,
+    val name: String,
+    val description: String,
+    val rootFact: String,
+    val itemFactType: String,
+    val relationPath: List<String> = emptyList(),
+    val aggregateAllowed: Boolean = false,
+)
+
+data class RuleActionDefinition(
+    val type: RuleActionType,
+    val name: String,
+    val description: String,
+    val highRisk: Boolean,
+    val supportsRepeat: Boolean,
+    val parameterSchema: Map<String, String>,
+)
+
+data class RuleCompileIssue(
+    val severity: RuleCompileSeverity,
+    val code: String,
+    val message: String,
+    val path: String? = null,
+)
+
+enum class RuleCompileSeverity {
+    ERROR,
+    WARNING,
+}
+
+data class FactQueryPlan(
+    val rootFact: String,
+    val fields: Set<String>,
+    val relationPaths: List<List<String>>,
+    val telemetryFields: Set<String>,
+    val window: RuleWindowDsl? = null,
+    val aggregate: RuleAggregateMetric? = null,
+    val baseline: RuleBaselineDsl? = null,
+    val estimatedObjects: Int = 1,
+    val estimatedTelemetryPoints: Int = 0,
+    val estimatedCost: RuleCostLevel = RuleCostLevel.LOW,
+)
+
+data class CompiledActionPlan(
+    val id: String,
+    val action: RuleActionType,
+    val dependsOn: String? = null,
+    val params: Map<String, Any?>,
+    val repeat: RuleRepeatDsl? = null,
+    val idempotencyKey: String,
+)
+
+data class CompiledRule(
+    val dsl: RuleDsl,
+    val queryPlan: FactQueryPlan,
+    val actionPlan: List<CompiledActionPlan>,
+    val issues: List<RuleCompileIssue> = emptyList(),
+)
+
+data class RuleCompileResult(
+    val valid: Boolean,
+    val issues: List<RuleCompileIssue>,
+    val queryPlan: FactQueryPlan? = null,
+    val actionPlan: List<CompiledActionPlan> = emptyList(),
+    val canonicalDsl: String? = null,
+)
+
+data class RuleDraftInput(
+    val dsl: RuleDsl,
+    val expectedVersion: Long? = null,
+)
+
+data class RuleDraftView(
+    val id: String,
+    val ruleCode: String,
+    val name: String,
+    val description: String?,
+    val status: RuleLifecycleState,
+    val version: Long,
+    val dsl: RuleDsl,
+    val validation: RuleCompileResult?,
+    val publishedVersion: Long?,
+    val createTime: Instant,
+    val updateTime: Instant,
+)
+
+data class RuleVersionView(
+    val id: String,
+    val ruleId: String,
+    val version: Long,
+    val ruleCode: String,
+    val name: String,
+    val dsl: RuleDsl,
+    val queryPlan: FactQueryPlan,
+    val actionPlan: List<CompiledActionPlan>,
+    val publishedBy: Long?,
+    val publishedAt: Instant,
+)
+
+data class RuleSimulationInput(
+    val dsl: RuleDsl? = null,
+    val ruleId: String? = null,
+    val from: Instant,
+    val to: Instant,
+    val limit: Int = 1000,
+)
+
+data class RuleSimulationView(
+    val evaluatedObjects: Int,
+    val matchedObjects: Int,
+    val matchedNames: List<String>,
+    val evidence: List<RuleEvidenceView>,
+    val estimatedTelemetryPoints: Int,
+    val durationMillis: Long,
+    val queryPlan: FactQueryPlan,
+)
+
+data class RuleEvidenceView(
+    val rootObjectId: String,
+    val rootObjectName: String,
+    val matched: Boolean,
+    val actualValue: Any? = null,
+    val expectedValue: Any? = null,
+    val facts: Map<String, Any?> = emptyMap(),
+    val reason: String? = null,
+)
+
+data class RuleEpisodeView(
+    val id: String,
+    val ruleVersionId: String,
+    val scopeObjectId: String,
+    val scopeObjectName: String,
+    val state: String,
+    val startedAt: Instant,
+    val lastEvaluatedAt: Instant,
+    val endedAt: Instant? = null,
+    val endReason: String? = null,
+    val matchRatio: Double? = null,
+    val matchedCount: Long? = null,
+    val totalCount: Long? = null,
+)
+
+data class RuleExecutionView(
+    val id: String,
+    val ruleVersionId: String,
+    val episodeId: String?,
+    val triggerMode: RuleTriggerMode,
+    val matched: Boolean,
+    val evaluatedAt: Instant,
+    val durationMillis: Long,
+    val rootObjectName: String,
+    val facts: Map<String, Any?>,
+    val evidence: List<RuleEvidenceView>,
+    val actionResults: List<RuleActionResultView>,
+)
+
+data class RuleActionResultView(
+    val actionId: String,
+    val action: RuleActionType,
+    val idempotencyKey: String,
+    val state: String,
+    val message: String? = null,
+)
+
+data class RulePage<T>(
+    val list: List<T>,
+    val total: Long,
+)
+
+internal fun RuleWindowDsl.durationValue(): Duration = try {
+    Duration.parse(duration)
+} catch (_: Exception) {
+    throw IllegalArgumentException("窗口时长必须是 ISO-8601 Duration，例如 PT2H")
+}

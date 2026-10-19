@@ -2,11 +2,14 @@ package site.addzero.biz.iot.ingestion
 
 import com.zaxxer.hikari.HikariDataSource
 import org.koin.core.annotation.Single
+import site.addzero.biz.iot.assembly.sqlite
+import site.addzero.biz.iot.assembly.jsonParameter
 import site.addzero.biz.iot.driver.DriverCatalog
 import site.addzero.iot.driver.DriverDecodeRequest
 import site.addzero.iot.driver.IotEventEnvelope
 import site.addzero.iot.driver.IotEventType
 import site.addzero.iot.driver.PayloadEncoding
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import java.sql.Connection
 import java.time.Instant
@@ -46,9 +49,9 @@ interface InboundIngestionService {
     ): InboundIngestionResult
 }
 
-/** Runtime adapter for push transports such as gateway HTTP callbacks. */
+/** 推送型接入（HTTP 网关回调、MQTT 订阅）进入物模型取数的运行态适配层。 */
 @Single
-class ThingModelIngestionService(
+class InboundThingModelIngestionService(
     private val dataSource: HikariDataSource,
     private val catalog: DriverCatalog,
     private val mapper: ObjectMapper,
@@ -86,6 +89,7 @@ class ThingModelIngestionService(
                     payloadEncoding = payloadEncoding,
                     config = selectDecodeConfiguration(route.capabilityKey, route.bindingConfiguration, route.connectionConfiguration),
                     attributes = attributes,
+                    context = route.bindingConfiguration,
                 ),
             )
             decodedCount += decoded.size
@@ -107,21 +111,21 @@ class ThingModelIngestionService(
     }
 
     private fun findRoutes(sourceNodeKey: String): List<IngestionRoute> = dataSource.connection.use { connection ->
-        val deviceId = connection.prepareStatement("""
-            SELECT id, tenant_id FROM iot_device
-            WHERE (device_key = ? OR CAST(id AS TEXT) = ?) AND deleted = 0 AND status = 1
+        val device = connection.prepareStatement("""
+            SELECT id FROM iot_device
+            WHERE (device_key = ? OR CAST(id AS TEXT) = ?) AND deleted = 0
             ORDER BY id LIMIT 1
         """.trimIndent()).use { statement ->
             statement.setString(1, sourceNodeKey)
             statement.setString(2, sourceNodeKey)
-            statement.executeQuery().use { result -> if (result.next()) result.getLong("id") to (result.getObject("tenant_id") as Long?) else null }
+            statement.executeQuery().use { result -> if (result.next()) result.getLong("id") else null }
         } ?: throw IllegalArgumentException("未找到上报设备: $sourceNodeKey")
-        routesByOwner(connection, deviceId.first, deviceId.second)
+        routesByOwner(connection, device, tenantOf(connection, device))
     }
 
     private fun findRoutesByConnection(connectionBindingId: Long): List<IngestionRoute> = dataSource.connection.use { connection ->
         connection.prepareStatement("""
-            SELECT id, owner_node_id, tenant_id, capability_key, configuration
+            SELECT owner_node_id, tenant_id
             FROM iot_driver_binding
             WHERE id = ? AND deleted = 0 AND status = 1
         """.trimIndent()).use { statement ->
@@ -133,6 +137,12 @@ class ThingModelIngestionService(
         }
     }
 
+    private fun tenantOf(connection: Connection, ownerNodeId: Long): Long? =
+        connection.prepareStatement("SELECT tenant_id FROM iot_node WHERE source_type='iot_device' AND source_id=? AND archived=false ORDER BY id LIMIT 1").use { statement ->
+            statement.setLong(1, ownerNodeId)
+            statement.executeQuery().use { result -> if (result.next()) result.getObject("tenant_id") as Long? else null }
+        }
+
     private fun routesByOwner(connection: Connection, ownerNodeId: Long, tenantId: Long?, connectionBindingId: Long? = null): List<IngestionRoute> =
         connection.prepareStatement("""
             SELECT tb.thing_model_id, tb.capability_key AS binding_capability_key,
@@ -143,7 +153,7 @@ class ThingModelIngestionService(
             JOIN iot_driver_binding db ON db.id = tb.connection_binding_id
             WHERE tb.owner_node_id = ? AND tb.deleted = 0 AND tb.status = 1
               AND db.deleted = 0 AND db.status = 1
-              AND (? IS NULL OR db.id = ?)
+              AND (CAST(? AS BIGINT) IS NULL OR db.id = CAST(? AS BIGINT))
             ORDER BY tb.id
         """.trimIndent()).use { statement ->
             statement.setLong(1, ownerNodeId)
@@ -184,9 +194,11 @@ class ThingModelIngestionService(
             try {
                 events.forEach { event ->
                     val sampledAt = Instant.ofEpochMilli(event.occurredAtEpochMillis.coerceAtLeast(0)).atOffset(ZoneOffset.UTC)
-                    connection.prepareStatement("SELECT iot_ensure_telemetry_partition(?)").use {
-                        it.setObject(1, sampledAt)
-                        it.execute()
+                    if (!connection.sqlite) {
+                        connection.prepareStatement("SELECT iot_ensure_telemetry_partition(?)").use {
+                            it.setObject(1, sampledAt)
+                            it.execute()
+                        }
                     }
                     write(connection, route, event, sampledAt)
                 }
@@ -203,7 +215,7 @@ class ThingModelIngestionService(
         val value = event.value?.let(mapper::writeValueAsString)
         connection.prepareStatement("""
             INSERT INTO iot_telemetry (sampled_at, binding_id, tenant_id, device_id, identifier, value, raw_value, quality, error)
-            VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, 'OK', NULL)
+            VALUES (?, ?, ?, ?, ?, ${connection.jsonParameter}, ${connection.jsonParameter}, 'OK', NULL)
             ON CONFLICT (sampled_at, binding_id, identifier) DO UPDATE SET
                 tenant_id = EXCLUDED.tenant_id, device_id = EXCLUDED.device_id,
                 value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, quality = EXCLUDED.quality, error = EXCLUDED.error
@@ -219,7 +231,7 @@ class ThingModelIngestionService(
         }
         connection.prepareStatement("""
             INSERT INTO iot_telemetry_latest (sampled_at, binding_id, tenant_id, device_id, identifier, value, raw_value, quality, error)
-            VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, 'OK', NULL)
+            VALUES (?, ?, ?, ?, ?, ${connection.jsonParameter}, ${connection.jsonParameter}, 'OK', NULL)
             ON CONFLICT (binding_id, identifier) DO UPDATE SET
                 sampled_at = EXCLUDED.sampled_at, tenant_id = EXCLUDED.tenant_id, device_id = EXCLUDED.device_id,
                 value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, quality = EXCLUDED.quality, error = EXCLUDED.error
@@ -239,13 +251,18 @@ class ThingModelIngestionService(
 
 internal fun selectDecodeConfiguration(
     capabilityKey: String?,
-    bindingConfiguration: tools.jackson.databind.JsonNode,
-    connectionConfiguration: tools.jackson.databind.JsonNode,
-): tools.jackson.databind.JsonNode = if (capabilityKey == null) bindingConfiguration else connectionConfiguration
+    bindingConfiguration: JsonNode,
+    connectionConfiguration: JsonNode,
+): JsonNode = if (capabilityKey == null) bindingConfiguration else connectionConfiguration
 
+/**
+ * 专有编解码能力按绑定上下文过滤事件：`sourceNodeKey` 限定来源设备，`thingIdentifier` 限定属性标识。
+ * 两者都为 null 时不做过滤，兼容连接级整包解码。
+ */
 internal fun acceptsDecodedEvent(route: IngestionRoute, event: IotEventEnvelope): Boolean =
     event.eventType == IotEventType.PROPERTY_REPORTED &&
-        (route.capabilityKey == null || route.sourceNodeKey == null || event.sourceNodeKey == route.sourceNodeKey)
+        (route.sourceNodeKey == null || event.sourceNodeKey == route.sourceNodeKey) &&
+        (route.thingIdentifier == null || event.thingIdentifier == route.thingIdentifier)
 
 internal data class IngestionRoute(
     val deviceId: Long,
@@ -253,7 +270,8 @@ internal data class IngestionRoute(
     val connectionBindingId: Long,
     val thingModelId: Long,
     val capabilityKey: String?,
-    val bindingConfiguration: tools.jackson.databind.JsonNode,
-    val connectionConfiguration: tools.jackson.databind.JsonNode,
+    val bindingConfiguration: JsonNode,
+    val connectionConfiguration: JsonNode,
     val sourceNodeKey: String? = bindingConfiguration["sourceNodeKey"]?.stringValue(),
+    val thingIdentifier: String? = bindingConfiguration["thingIdentifier"]?.stringValue(),
 )

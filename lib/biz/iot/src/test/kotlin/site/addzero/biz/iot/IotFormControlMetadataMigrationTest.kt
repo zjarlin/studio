@@ -5,6 +5,8 @@ import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class IotFormControlMetadataMigrationTest {
     @Test
@@ -24,6 +26,7 @@ class IotFormControlMetadataMigrationTest {
         assertContains(sql, "('iotDevice', 'config', 'json-editor')")
         assertContains(sql, "('iotDevice', 'displayConfig', 'json-editor')")
         assertContains(sql, "('iotProduct', '[\"name\",\"categoryId\"]'::JSONB)")
+        // 所属项目改由右上角项目上下文决定，设备必填项不再包含 projectId。
         assertContains(sql, "('iotDevice', '[\"name\",\"deviceKey\",\"productId\",\"projectId\"]'::JSONB)")
         assertContains(sql, "('iotProductCategory', '[\"name\"]'::JSONB)")
     }
@@ -35,14 +38,29 @@ class IotFormControlMetadataMigrationTest {
         val device = models.getValue("iotDevice")
         val category = models.getValue("iotProductCategory")
 
-        listOf(product, device).forEach { model ->
-            assertEquals("image", model.detailWorkspace?.imageProperty)
-            assertEquals("LEFT", model.detailWorkspace?.imagePosition?.name)
-            assertEquals(3, model.detailWorkspace?.summaryColumns)
-        }
+        // 产品恢复首图到基本资料左上；设备保持折叠态(采集视区聚焦，避免空图占据视区)。
+        assertEquals("image", product.detailWorkspace?.imageProperty)
+        assertEquals("LEFT", product.detailWorkspace?.imagePosition?.name)
+        assertEquals(3, product.detailWorkspace?.summaryColumns)
+        assertNull(device.detailWorkspace?.imageProperty)
+        assertEquals("LEFT", device.detailWorkspace?.imagePosition?.name)
+        assertEquals(4, device.detailWorkspace?.summaryColumns)
         assertEquals(setOf("name", "categoryId"), product.formRequiredFields)
         assertEquals(setOf("name", "deviceKey"), device.formRequiredFields)
         assertEquals(setOf("name"), category.formRequiredFields)
+    }
+
+    @Test
+    fun `产品表单只保留产品图片，不再重复展示产品图标`() {
+        val sql = Path.of(PRODUCT_ICON_FORM_MIGRATION_PATH).readText()
+
+        assertContains(sql, "field_code = 'icon'")
+        assertContains(sql, "form_visible = false")
+
+        val form = Path.of(PRODUCT_FORM_PATH).readText()
+
+        assertEquals(1, Regex("label=\"产品图片\"").findAll(form).count())
+        assertFalse(form.contains("label=\"产品图标\""), "产品表单不应再出现产品图标上传控件")
     }
 }
 
@@ -50,3 +68,8 @@ private const val MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_102000__configure_product_device_form_controls.sql"
 private const val GENERATED_FORM_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_105000__configure_generated_form_metadata.sql"
+
+private const val PRODUCT_ICON_FORM_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20261017_090000__hide_product_icon_form_field.sql"
+private const val PRODUCT_FORM_PATH =
+    "../../../apps/iot-platform/ui/src/views/generated/IotProduct/IotProductForm.vue"

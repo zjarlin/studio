@@ -14,6 +14,7 @@ dependencies:
   - ../../lowcode/lowcode-runtime: exported
 
 test-dependencies:
+  - $libs.sqlite
   - $libs.ktor.serialization.jackson3
   - $libs.ktor.server.content.negotiation
   - $libs.ktor.server.test.host

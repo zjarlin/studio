@@ -6,12 +6,13 @@ import site.addzero.iot.simulation.SimulationConfiguration
 import site.addzero.platform.core.ValidationException
 import java.sql.Connection
 import java.util.UUID
+import java.time.Instant
 
 @Single
 class SimulatorStore(private val database: AssemblyDatabase) {
     private val processId = UUID.randomUUID()
     internal fun authorize(connection: Connection, id: Long, lock: Boolean = false) {
-        val suffix = if (lock) " FOR UPDATE" else ""
+        val suffix = if (lock) connection.updateLock else ""
         val found = connection.rows("SELECT id FROM iot_simulator WHERE id=? AND deleted=0 AND tenant_id IS NOT DISTINCT FROM ?$suffix", id, database.tenantId) { it.getLong(1) }
         if (found.isEmpty()) throw ValidationException("模拟器不存在或无权访问")
     }
@@ -28,8 +29,8 @@ class SimulatorStore(private val database: AssemblyDatabase) {
         authorize(connection, id, true)
         require(configuration(connection, id).revision == input.expectedRevision) { "模拟配置已修改，请重新加载" }
         requireStopped(connection, listOf(id))
-        connection.execute("""INSERT INTO iot_simulator_configuration(simulator_id,revision,configuration) VALUES (?,1,?::jsonb)
-            ON CONFLICT(simulator_id) DO UPDATE SET revision=iot_simulator_configuration.revision+1,configuration=excluded.configuration,updated_at=now()""",
+        connection.execute("""INSERT INTO iot_simulator_configuration(simulator_id,revision,configuration) VALUES (?,1,${connection.jsonParameter})
+            ON CONFLICT(simulator_id) DO UPDATE SET revision=iot_simulator_configuration.revision+1,configuration=excluded.configuration,updated_at=${connection.nowSql}""",
             id, database.mapper.writeValueAsString(input.configuration))
         if (name != null) connection.execute("UPDATE iot_simulator SET name=? WHERE id=?", name, id)
         configuration(connection, id)
@@ -48,14 +49,14 @@ class SimulatorStore(private val database: AssemblyDatabase) {
         authorize(connection, id, true)
         require(configuration(connection, id).revision == revision) { "配置已变化，请重新启动" }
         requireStopped(connection, listOf(id))
-        connection.rows("INSERT INTO iot_simulator_run(simulator_id,configuration,endpoint,process_id) VALUES (?,?::jsonb,?,?) RETURNING id",
-            id, database.mapper.writeValueAsString(config), endpoint, processId) { it.uuid("id").toString() }.single()
+        connection.rows("INSERT INTO iot_simulator_run(id,simulator_id,configuration,endpoint,process_id) VALUES (?,?,${connection.jsonParameter},?,?) RETURNING id",
+            UUID.randomUUID(), id, database.mapper.writeValueAsString(config), endpoint, processId) { it.uuid("id").toString() }.single()
     }
     fun stop(runId: String) = database.transaction { connection ->
-        connection.execute("UPDATE iot_simulator_run SET state='STOPPED',stopped_at=now() WHERE id=? AND process_id=?", runId.nodeId(), processId)
+        connection.execute("UPDATE iot_simulator_run SET state='STOPPED',stopped_at=${connection.nowSql} WHERE id=? AND process_id=?", runId.uuid(), processId)
     }
     fun record(runId: String, kind: String, payload: Any?) = database.transaction { connection ->
-        connection.execute("INSERT INTO iot_simulator_log(run_id,kind,payload) VALUES (?,?,?::jsonb)", runId.nodeId(), kind, database.mapper.writeValueAsString(payload))
+        connection.execute("INSERT INTO iot_simulator_log(run_id,kind,payload) VALUES (?,?,${connection.jsonParameter})", runId.uuid(), kind, database.mapper.writeValueAsString(payload))
     }
     fun history(id: Long): List<SimulatorRecord> = database.read { connection ->
         authorize(connection, id)
@@ -65,8 +66,8 @@ class SimulatorStore(private val database: AssemblyDatabase) {
         }
     }
     fun heartbeat() = database.transaction { connection ->
-        connection.execute("UPDATE iot_simulator_run SET heartbeat_at=now() WHERE state='RUNNING' AND process_id=?", processId)
-        connection.execute("UPDATE iot_simulator_run SET state='EXPIRED',stopped_at=now() WHERE state='RUNNING' AND heartbeat_at<now()-interval '90 seconds'")
+        connection.execute("UPDATE iot_simulator_run SET heartbeat_at=${connection.nowSql} WHERE state='RUNNING' AND process_id=?", processId)
+        connection.execute("UPDATE iot_simulator_run SET state='EXPIRED',stopped_at=${connection.nowSql} WHERE state='RUNNING' AND heartbeat_at<?", Instant.now().minusSeconds(90).utc())
     }
     fun deleted(id: Long): Boolean = database.read { connection ->
         connection.rows("SELECT id FROM iot_simulator WHERE id=? AND deleted=0", id) { it.getLong(1) }.isEmpty()

@@ -52,8 +52,9 @@ internal class AssemblyTestServices(val source: HikariDataSource = HikariDataSou
         override fun protocols(): List<SimulationProtocol> = emptyList()
         override suspend fun start(configuration: SimulationConfiguration): SimulatedDevice = error("Unused")
     }
-    fun controller() = IotAssemblyController(reader, writer, models, client, simulator, queries, operations, records,
-        IotThingDescriptionController(ThingDescriptionService(database, reader), reader, operations, queries, mapper))
+    fun controller(projectContext: CallContextProvider = context) = IotAssemblyController(reader, writer, models, client, simulator, queries, operations, records,
+        IotThingDescriptionController(ThingDescriptionService(database, reader), reader, operations, queries, mapper),
+        site.addzero.biz.iot.project.ProjectAccess(source, projectContext))
 }
 
 internal fun testAssemblyController() = AssemblyTestServices().controller()

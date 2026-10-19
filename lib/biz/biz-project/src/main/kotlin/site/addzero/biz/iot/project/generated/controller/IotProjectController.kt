@@ -2,7 +2,13 @@
 // 低代码 Controller 脚手架签名: 1935101f2e190c052a1f5d5441942928e87e0dc3286d7ba3b3cf0134346898f6
 package site.addzero.biz.iot.project.generated.controller
 
+import io.ktor.server.application.call
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.util.getValue
 import org.koin.core.annotation.Single
+import site.addzero.biz.iot.project.ProjectAccess
 import site.addzero.biz.iot.project.generated.entity.IotProject
 import site.addzero.biz.iot.project.generated.service.IotProjectService
 import site.addzero.platform.lowcode.GraphController
@@ -16,6 +22,19 @@ import site.addzero.platform.web.Controller
 @Single
 class IotProjectController(
     override val service: IotProjectService,
+    private val access: ProjectAccess,
 ) : GraphController<IotProject>, Controller {
     override val routeKey = "/iot/project"
+
+    override fun Route.installEndpoints() {
+        get("/accessible") {
+            val response = access.list()
+            call.respond(response)
+        }
+        get("/access") {
+            val id: String by call.queryParameters
+            val response = access.requireAccess(id)
+            call.respond(response)
+        }
+    }
 }

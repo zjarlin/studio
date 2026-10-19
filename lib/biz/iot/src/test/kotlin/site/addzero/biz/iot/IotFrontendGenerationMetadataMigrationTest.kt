@@ -7,15 +7,42 @@ import kotlin.test.assertContains
 import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class IotFrontendGenerationMetadataMigrationTest {
     @Test
-    fun `模拟器独立生成菜单和共享工作台`() {
+    fun `模拟器保留共享工作台并隐藏独立菜单`() {
         val route = runtimeMetadataSnapshot().routes.getValue("iotSimulator")
         assertEquals("/iot/simulator", route.path)
-        assertEquals(true, route.menu?.enabled)
+        assertEquals(false, route.menu?.enabled)
         assertEquals("iot.simulator.server", route.detailWorkspace?.tabs?.single()?.componentKey)
         assertEquals("设备模拟器", route.displayName)
+    }
+
+    @Test
+    fun `设备列表移除冗余查询条件`() {
+        val parameters = runtimeMetadataSnapshot().routes.getValue("iotDevice")
+            .queryFields.map { field -> field.parameterName }
+        assertFalse(parameters.contains("activeTime"))
+        assertFalse(parameters.contains("address"))
+        assertFalse(parameters.contains("deviceKey"))
+        assertTrue(parameters.contains("deviceName"))
+
+        val sql = Path.of(DEVICE_QUERY_MIGRATION_PATH).readText()
+        assertContains(sql, "'activeTime', 'address', 'deviceKey'")
+        assertContains(sql, "model_code = 'iotDevice'")
+    }
+
+    @Test
+    fun `产品列表保留常用查询条件和当前项目范围`() {
+        val parameters = runtimeMetadataSnapshot().routes.getValue("iotProduct")
+            .queryFields.map { field -> field.parameterName }
+        assertEquals(listOf("name", "categoryId", "manufacturer", "model", "projectId"), parameters)
+
+        val sql = Path.of(PRODUCT_QUERY_MIGRATION_PATH).readText()
+        assertContains(sql, "model_code = 'iotProduct'")
+        assertContains(sql, "'authType', 'config', 'dataFormat', 'description', 'deviceCount', 'driverBindStatus'")
+        assertContains(sql, "'icon', 'image', 'netType', 'productKey', 'protocolId', 'remark', 'state', 'useScenarios'")
     }
 
     @Test
@@ -23,9 +50,10 @@ class IotFrontendGenerationMetadataMigrationTest {
         val routes = runtimeMetadataSnapshot().routes
         val product = assertNotNull(routes.getValue("iotProduct").detailWorkspace)
         val device = assertNotNull(routes.getValue("iotDevice").detailWorkspace)
-        assertEquals(listOf("models", "connections", "behaviors", "simulation"), product.tabs.map { it.tabCode })
-        assertEquals(listOf("models", "connections", "behaviors", "observations", "history", "simulation"), device.tabs.map { it.tabCode })
+        assertEquals(listOf("models", "components", "connections", "points", "actions", "events", "simulation"), product.tabs.map { it.tabCode })
+        assertEquals(listOf("observations", "models", "components", "connections", "points", "actions", "events", "history", "simulation"), device.tabs.map { it.tabCode })
         assertEquals("/iot/device/assembly/history-page", device.tabs.single { it.tabCode == "history" }.path)
+        assertEquals("iot.assembly.history", device.tabs.single { it.tabCode == "history" }.componentKey)
     }
 
     @Test
@@ -76,6 +104,10 @@ private const val LIBRARY_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_104000__restore_iot_library_dependency.sql"
 private const val DETAIL_WORKSPACE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260906_100000__configure_iot_device_detail_workspace.sql"
+private const val DEVICE_QUERY_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20261006_120000__remove_device_redundant_queries.sql"
+private const val PRODUCT_QUERY_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20261006_140000__remove_product_redundant_queries.sql"
 private const val BASE_MODEL_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260906_101000__compose_iot_device_data_base_models.sql"
 private const val FIELD_TYPE_MIGRATION_PATH =

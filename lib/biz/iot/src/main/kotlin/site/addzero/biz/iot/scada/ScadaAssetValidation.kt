@@ -1,0 +1,738 @@
+package site.addzero.biz.iot.scada
+
+import site.addzero.platform.core.ValidationException
+
+internal fun validateHeader(code: String, name: String, kind: String) {
+    val pattern = if (kind == "SCREEN" || kind == "DASHBOARD") Regex("[A-Za-z0-9_-]{1,80}") else Regex("[A-Za-z_][A-Za-z0-9_]{0,79}")
+    if (!pattern.matches(code) || code in setOf("__proto__", "prototype", "constructor")) {
+        throw ValidationException("资产标识需使用字母、数字和下划线，且不能使用保留名称")
+    }
+    if (kind == "SYMBOL" && !code.startsWith("custom_")) {
+        throw ValidationException("项目图元标识必须以 custom_ 开头")
+    }
+    if (name.isBlank() || name.length > 80 || name.any { it.code < 32 }) {
+        throw ValidationException("资产名称需要 1 至 80 个有效字符")
+    }
+}
+
+internal fun validateResource(kind: String, content: Map<String, Any?>) {
+    when (kind) {
+        "VARIABLE" -> {
+            val type = content["type"] as? String
+            if (type !in setOf("number", "string", "boolean")) {
+                throw ValidationException("变量类型应为 number、string 或 boolean")
+            }
+            when (content["source"]) {
+                "INTERNAL" -> {
+                    val value = content["value"]
+                    val valid = when (type) {
+                        "number" -> value is Number && value.toDouble().isFinite()
+                        "string" -> value is String && value.length <= 16384
+                        "boolean" -> value is Boolean
+                        else -> false
+                    }
+                    if (!valid) {
+                        throw ValidationException("内部变量的值与声明类型不一致")
+                    }
+                }
+                "DEVICE" -> {
+                    requireText(content, "deviceId", 19)
+                    requireText(content, "key", 255)
+                    val maxAge = (content["maxAgeMillis"] as? Number)?.toLong() ?: 30000
+                    if (maxAge !in 1000..3600000) {
+                        throw ValidationException("设备变量的有效时间应为 1 秒至 1 小时")
+                    }
+                }
+                "EXPRESSION" -> requireText(content, "expression", 16384)
+                else -> throw ValidationException("请选择内部、设备或计算变量")
+            }
+            validateVariableHistory(content, type)
+            validateVariableEngineering(content, type)
+            validateVariableAlarm(content, type)
+        }
+        "FUNCTION" -> {
+            requireText(content, "body", 16384)
+            val parameters = content["params"] as? List<*> ?: throw ValidationException("函数参数应为列表")
+            if (parameters.size > 16 || parameters.distinct().size != parameters.size) {
+                throw ValidationException("函数最多支持 16 个不重名的参数")
+            }
+            parameters.forEach { parameter ->
+                val name = parameter as? String ?: throw ValidationException("函数参数需为标识符")
+                validateHeader(name, name, "VARIABLE")
+            }
+            validateFunctionParameterTypes(content, parameters.map { it as String })
+            if (content["returns"] !in setOf("number", "string", "boolean")) {
+                throw ValidationException("请指定函数返回类型")
+            }
+        }
+        "CONTROL_LOGIC" -> {
+            if ((content["version"] as? Number)?.toDouble() != 1.0 || content["fbd"] !is Map<*, *> || content["sfc"] !is Map<*, *>) {
+                throw ValidationException("控制逻辑需要版本 1 的 FBD 与 SFC 文档")
+            }
+        }
+        "DASHBOARD" -> validateDashboardContent(content)
+        "FLOW" -> validateFlowContent(content)
+        "SCRIPT" -> validateScriptContent(content)
+        "SYMBOL" -> validateSymbolContent(content)
+        else -> throw ValidationException("该端点只管理画面、变量、函数、大屏、流程、脚本和项目图元")
+    }
+}
+
+private val SYMBOL_ID = Regex("[A-Za-z_][A-Za-z0-9_-]{0,79}")
+private val SYMBOL_IMAGE = Regex("^(data:image/(png|jpeg);base64,|data:image/svg\\+xml;charset=utf-8,).+", RegexOption.IGNORE_CASE)
+private val DANGEROUS_SVG = Regex("<\\s*(script|foreignObject|iframe|object|embed)\\b|\\bon[a-z]+\\s*=|(?:href|src)\\s*=\\s*[\\\"']\\s*(https?:|//|javascript:)|url\\(\\s*[\\\"']?\\s*(https?:|//)", RegexOption.IGNORE_CASE)
+private val SYMBOL_PALETTE = setOf("none", "body", "outline", "muted", "accent", "accentDim", "warm")
+
+/** 项目图库只保存声明式部件，不接受外链、脚本、事件处理器或渲染器参数。 */
+private fun validateSymbolContent(content: Map<String, Any?>) {
+    val category = content["category"] as? String
+    val width = (content["width"] as? Number)?.toDouble()
+    val height = (content["height"] as? Number)?.toDouble()
+    val parts = content["parts"] as? List<*>
+    val ports = content["ports"] as? List<*>
+    val signals = content["signals"] as? List<*>
+    if (category.isNullOrBlank() || category.length > 40 || width == null || width !in 16.0..1024.0 ||
+        height == null || height !in 16.0..1024.0 || parts == null || parts.isEmpty() || parts.size > 128 ||
+        ports == null || ports.size > 32 || signals == null || signals.size > 32) {
+        throw ValidationException("项目图元的分类、尺寸或部件数量无效")
+    }
+    val partIds = mutableSetOf<String>()
+    for (partValue in parts) {
+        val part = partValue as? Map<*, *> ?: throw ValidationException("项目图元部件无效")
+        val id = part["id"] as? String
+        if (id == null || !SYMBOL_ID.matches(id) || !partIds.add(id)) {
+            throw ValidationException("项目图元部件标识无效或重复")
+        }
+        val image = part["image"]
+        val text = part["text"]
+        when {
+            image != null -> {
+                val source = image as? String
+                val svgMarkup = source?.takeIf { it.startsWith("data:image/svg+xml;charset=utf-8,") }
+                    ?.substringAfter(',')?.let { java.net.URLDecoder.decode(it, Charsets.UTF_8) }
+                if (source == null || source.length > 2 * 1024 * 1024 || !SYMBOL_IMAGE.matches(source) ||
+                    (svgMarkup != null && DANGEROUS_SVG.containsMatchIn(svgMarkup)) ||
+                    !symbolNumber(part["x"], 0.0, 1024.0) || !symbolNumber(part["y"], 0.0, 1024.0) ||
+                    !symbolNumber(part["width"], 0.000001, 1024.0) || !symbolNumber(part["height"], 0.000001, 1024.0)) {
+                    throw ValidationException("图片部件只接受内嵌 PNG、JPEG 或 SVG")
+                }
+            }
+            text != null -> {
+                if (text !is String || text.length > 200 || !symbolNumber(part["x"], -1024.0, 1024.0) ||
+                    !symbolNumber(part["y"], -1024.0, 1024.0) || !symbolNumber(part["fontSize"], 1.0, 256.0) ||
+                    part["fill"] !in SYMBOL_PALETTE) {
+                    throw ValidationException("项目图元文本部件无效")
+                }
+            }
+            else -> {
+                val path = part["d"] as? String
+                if (path.isNullOrBlank() || path.length > 65536 || part["fill"] !in SYMBOL_PALETTE ||
+                    part["stroke"] !in SYMBOL_PALETTE || !symbolNumber(part["strokeWidth"], 0.0, 32.0)) {
+                    throw ValidationException("项目图元路径部件无效")
+                }
+            }
+        }
+    }
+    val portIds = mutableSetOf<String>()
+    for (portValue in ports) {
+        val port = portValue as? Map<*, *> ?: throw ValidationException("项目图元端口无效")
+        val id = port["id"] as? String
+        if (id == null || !SYMBOL_ID.matches(id) || !portIds.add(id) || !symbolNumber(port["x"], 0.0, width) ||
+            !symbolNumber(port["y"], 0.0, height)) {
+            throw ValidationException("项目图元端口无效或重复")
+        }
+    }
+    if (signals.any { it !is String || !SYMBOL_ID.matches(it) } || signals.distinct().size != signals.size) {
+        throw ValidationException("项目图元信号无效或重复")
+    }
+}
+
+private fun symbolNumber(value: Any?, minimum: Double, maximum: Double): Boolean {
+    val number = (value as? Number)?.toDouble() ?: return false
+    return number.isFinite() && number in minimum..maximum
+}
+
+/**
+ * 脚本资产内容：源码 + 说明。
+ * 源码的语法与运行语义由共享解释器负责（保存路径会先过引用守卫），这里只做形状与长度约束，
+ * 避免两处各写一份语法规则而漂移。
+ */
+internal const val SCRIPT_MAX_SOURCE = 65536
+
+
+internal fun validateScriptContent(content: Map<String, Any?>) {
+    val source = content["source"]
+    if (source !is String || source.isBlank()) {
+        throw ValidationException("脚本源码不能为空")
+    }
+    // 语法校验放在引用守卫里（那里能用到共享解释器的异步接口），本函数只做形状与长度约束。
+    if (source.length > SCRIPT_MAX_SOURCE) {
+        throw ValidationException("脚本源码不得超过 $SCRIPT_MAX_SOURCE 个字符")
+    }
+    content["description"]?.let {
+        val description = it as? String ?: throw ValidationException("脚本说明应为文本")
+        if (description.length > 200 || description.any { char -> char.code < 32 }) {
+            throw ValidationException("脚本说明不得超过 200 个字符")
+        }
+    }
+}
+
+/**
+ * 函数参数类型契约：`paramTypes` 的键必须是同名参数，值只能是 number/string/boolean。
+ * 不声明（或整块省略）时参数保持不检查，旧函数定义与调用行为不变。
+ */
+private fun validateFunctionParameterTypes(content: Map<String, Any?>, parameters: List<String>) {
+    val declared = content["paramTypes"] ?: return
+    if (declared !is Map<*, *>) {
+        throw ValidationException("函数参数类型应为对象")
+    }
+    val names = parameters.toSet()
+    for ((key, value) in declared) {
+        val name = key as? String ?: throw ValidationException("函数参数类型应为对象")
+        if (name !in names) {
+            throw ValidationException("参数类型 $name 没有同名参数")
+        }
+        if (value !in FUNCTION_PARAMETER_TYPES) {
+            throw ValidationException("函数参数类型只支持 number、string 或 boolean")
+        }
+    }
+}
+
+internal val FUNCTION_PARAMETER_TYPES = setOf("number", "string", "boolean")
+
+/** 大屏组件协议；与组态画面共用变量绑定语义，但只保存引用与摆放。 */
+private val DASHBOARD_WIDGET_TYPES = setOf("SYMBOL", "SCREEN_REF", "CHART", "METRIC", "TEXT", "CLOCK")
+private val DASHBOARD_CHART_KINDS = setOf("LINE", "BAR", "PIE", "GAUGE", "RADAR")
+private val DASHBOARD_WIDGET_ID = Regex("[A-Za-z0-9_-]{1,80}")
+
+internal fun validateDashboardContent(content: Map<String, Any?>) {
+    val version = (content["version"] as? Number)?.toInt()
+    if (version != 1) {
+        throw ValidationException("大屏协议版本应为 1")
+    }
+    val canvas = content["canvas"] as? Map<*, *> ?: throw ValidationException("大屏缺少画布设置")
+    val width = (canvas["width"] as? Number)?.toDouble()
+    val height = (canvas["height"] as? Number)?.toDouble()
+    if (width == null || height == null || width !in 320.0..8192.0 || height !in 320.0..8192.0) {
+        throw ValidationException("大屏画布尺寸应在 320 至 8192 之间")
+    }
+    val widgets = content["widgets"] as? List<*> ?: throw ValidationException("大屏缺少组件列表")
+    if (widgets.size > 300) {
+        throw ValidationException("一个大屏最多放置 300 个组件")
+    }
+    val seen = mutableSetOf<String>()
+    for (widget in widgets) {
+        val item = widget as? Map<*, *> ?: throw ValidationException("大屏组件应为对象")
+        val id = item["id"] as? String ?: throw ValidationException("大屏组件缺少标识")
+        if (!DASHBOARD_WIDGET_ID.matches(id) || !seen.add(id)) {
+            throw ValidationException("大屏组件标识需唯一且使用字母、数字、下划线和连字符")
+        }
+        val type = item["type"] as? String
+        if (type !in DASHBOARD_WIDGET_TYPES) {
+            throw ValidationException("大屏组件类型不在允许范围内")
+        }
+        validateDashboardRect(item["rect"])
+        when (type) {
+            "SYMBOL" -> requireText(item, "symbol", 80)
+            "SCREEN_REF" -> requireText(item, "viewId", 80)
+            "CHART" -> {
+                if (item["chart"] !in DASHBOARD_CHART_KINDS) {
+                    throw ValidationException("图表类型不在允许范围内")
+                }
+                val sources = item["sources"] as? List<*> ?: emptyList<Any?>()
+                if (sources.size > 8) {
+                    throw ValidationException("一个图表最多关联 8 个数据源")
+                }
+                sources.forEach { source ->
+                    val binding = source as? Map<*, *> ?: throw ValidationException("图表数据源应为对象")
+                    requireText(binding, "variableId", 80)
+                }
+            }
+            "TEXT" -> {
+                val text = item["text"] as? String ?: throw ValidationException("文本组件缺少内容")
+                if (text.length > 4000) {
+                    throw ValidationException("文本组件内容不得超过 4000 个字符")
+                }
+            }
+            else -> Unit
+        }
+        validateDashboardBinding(item["binding"])
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun validateDashboardRect(value: Any?) {
+    val rect = value as? List<*> ?: throw ValidationException("大屏组件缺少位置尺寸")
+    if (rect.size != 4) {
+        throw ValidationException("大屏组件位置尺寸应为四个数值")
+    }
+    val numbers = rect.map { (it as? Number)?.toDouble() }
+    if (numbers.any { it == null || !it.isFinite() || it < -8192.0 || it > 8192.0 }) {
+        throw ValidationException("大屏组件位置尺寸超出允许范围")
+    }
+    if (numbers[2]!! <= 0.0 || numbers[3]!! <= 0.0) {
+        throw ValidationException("大屏组件宽高必须为正数")
+    }
+}
+
+private fun validateDashboardBinding(value: Any?) {
+    val binding = value as? Map<*, *> ?: return
+    val variableId = binding["variableId"] as? String
+    val deviceId = binding["deviceId"] as? String
+    if (variableId == null && deviceId == null) {
+        return
+    }
+    if (variableId != null && !DASHBOARD_WIDGET_ID.matches(variableId)) {
+        throw ValidationException("大屏组件绑定的变量标识不合法")
+    }
+    if (variableId == null && !deviceId.isNullOrBlank()) {
+        requireText(binding, "key", 255)
+        val maxAge = (binding["maxAgeMillis"] as? Number)?.toLong() ?: 30000
+        if (maxAge !in 1000..3600000) {
+            throw ValidationException("设备绑定的有效时间应为 1 秒至 1 小时")
+        }
+    }
+}
+
+/** 大屏引用的项目变量：组件绑定与图表数据源。 */
+private fun dashboardVariables(content: Map<String, Any?>): Set<String> {
+    val widgets = content["widgets"] as? List<*> ?: return emptySet()
+    val ids = mutableSetOf<String>()
+    for (widget in widgets) {
+        val item = widget as? Map<*, *> ?: continue
+        (item["binding"] as? Map<*, *>)?.get("variableId")?.let { if (it is String) ids.add(it) }
+        val sources = item["sources"] as? List<*> ?: continue
+        for (source in sources) {
+            ((source as? Map<*, *>)?.get("variableId") as? String)?.let(ids::add)
+        }
+    }
+    return ids
+}
+
+internal fun validateDashboardReferences(content: Map<String, Any?>, assets: List<ScadaAsset>) {
+    val variables = assets.filter { it.kind == "VARIABLE" }.map { it.id }.toSet()
+    if (!variables.containsAll(dashboardVariables(content))) {
+        throw ValidationException("大屏引用了不存在或不属于当前项目的变量")
+    }
+    val screens = assets.filter { it.kind == "SCREEN" }.map { it.code }.toSet()
+    if (!screens.containsAll(dashboardScreens(content))) {
+        throw ValidationException("大屏引用了不存在或不属于当前项目的画面")
+    }
+}
+
+private fun dashboardScreens(content: Map<String, Any?>): Set<String> =
+    (content["widgets"] as? List<*>).orEmpty().mapNotNull { widget ->
+        val item = widget as? Map<*, *>
+        if (item?.get("type") == "SCREEN_REF") item["viewId"] as? String else null
+    }.toSet()
+
+private fun requireText(content: Map<*, *>, key: String, maximum: Int) {
+    val value = content[key] as? String
+    if (value.isNullOrBlank() || value.length > maximum) {
+        throw ValidationException("$key 缺失或超出长度限制")
+    }
+}
+
+private fun drawingVariables(content: Map<String, Any?>): Set<String> {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return emptySet()
+    val objects = (drawing["nodes"] as? List<*>).orEmpty() + (drawing["shapes"] as? List<*>).orEmpty()
+    return objects.mapNotNull { node ->
+        val binding = (node as? Map<*, *>)?.get("binding") as? Map<*, *>
+        binding?.get("variableId") as? String
+    }.toSet()
+}
+
+private fun drawingSymbols(content: Map<String, Any?>): Set<String> {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return emptySet()
+    val nodes = drawing["nodes"] as? List<*> ?: return emptySet()
+    return nodes.mapNotNull { (it as? Map<*, *>)?.get("symbol") as? String }
+        .filter { it.startsWith("custom_") }
+        .toSet()
+}
+
+private val DRAWING_APPEARANCE_OPERATORS = setOf("lt", "lte", "eq", "gte", "gt", "between")
+private val DRAWING_COLOR = Regex("^(none|#[0-9a-fA-F]{6})$")
+
+/** 属性变化规则只接受有限比较与纯色结果，运行时不执行画面内脚本。 */
+private fun validateDrawingAppearanceRules(content: Map<String, Any?>) {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return
+    val shapes = drawing["shapes"] as? List<*> ?: return
+    for (shapeValue in shapes) {
+        val shape = shapeValue as? Map<*, *> ?: throw ValidationException("画面形状格式不正确")
+        val rawRules = shape["appearanceRules"] ?: continue
+        val rules = rawRules as? List<*> ?: throw ValidationException("属性变化规则应为列表")
+        if (rules.size > 16 || shape["binding"] !is Map<*, *>) {
+            throw ValidationException("属性变化规则需要点位绑定且最多 16 条")
+        }
+        for (ruleValue in rules) {
+            val rule = ruleValue as? Map<*, *> ?: throw ValidationException("属性变化规则格式不正确")
+            val operator = rule["operator"] as? String
+            val value = (rule["value"] as? Number)?.toDouble()
+            val value2 = (rule["value2"] as? Number)?.toDouble()
+            val fillValue = rule["fill"]
+            val strokeValue = rule["stroke"]
+            val fill = fillValue as? String
+            val stroke = strokeValue as? String
+            val hidden = rule["hidden"]
+            val invalidRange = operator == "between" && (value2 == null || !value2.isFinite() || value == null || value2 <= value)
+            val invalidNumber = value == null || !value.isFinite() || value !in -1e15..1e15 ||
+                (operator == "between" && value2 != null && value2 !in -1e15..1e15)
+            val invalidOutput = (rule.containsKey("fill") && fill == null) ||
+                (rule.containsKey("stroke") && stroke == null) ||
+                (rule.containsKey("hidden") && hidden !is Boolean)
+            val unknownFields = rule.keys.any { it !in setOf("operator", "value", "value2", "fill", "stroke", "hidden") }
+            if (operator !in DRAWING_APPEARANCE_OPERATORS || invalidNumber || invalidRange || invalidOutput || unknownFields) {
+                throw ValidationException("属性变化规则格式或阈值不正确")
+            }
+            if ((fill != null && !DRAWING_COLOR.matches(fill)) || (stroke != null && !DRAWING_COLOR.matches(stroke))) {
+                throw ValidationException("属性变化规则颜色只支持 none 或六位十六进制")
+            }
+        }
+    }
+}
+
+private val DRAWING_OUTPUT_MODES = setOf("auto", "numeric", "discrete", "string")
+private val DRAWING_TEXT_ALIGNMENTS = setOf("left", "center", "right")
+private val DRAWING_NUMBER_FORMATS = setOf("decimal", "scientific", "hex", "octal", "binary")
+private val DRAWING_TEXT_OVERFLOWS = setOf("show", "hide", "ellipsis")
+private val DRAWING_TEXT_WRAPS = setOf("none", "normal", "break")
+
+/** 文本输出格式只接受有限白名单，避免存入渲染器选项或任意模板。 */
+private fun validateDrawingOutputs(content: Map<String, Any?>) {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return
+    val shapes = drawing["shapes"] as? List<*> ?: return
+    for (shapeValue in shapes) {
+        val shape = shapeValue as? Map<*, *> ?: throw ValidationException("画面形状格式不正确")
+        val raw = shape["output"] ?: continue
+        val output = raw as? Map<*, *> ?: throw ValidationException("形状输出配置应为对象")
+        if (shape["kind"] != "text" || shape["binding"] !is Map<*, *>) {
+            throw ValidationException("输出值配置仅支持已绑定的文本形状")
+        }
+        val allowed = setOf(
+            "mode", "alignment", "decimals", "integerDigits", "numberFormat", "trueText", "falseText",
+            "overflow", "wrap", "autoFit", "minFontSize",
+        )
+        if (output.keys.any { it !in allowed }) throw ValidationException("形状输出配置包含未支持字段")
+        val mode = output["mode"] ?: "auto"
+        val alignment = output["alignment"] ?: "center"
+        val numberFormat = output["numberFormat"] ?: "decimal"
+        if (mode !is String || mode !in DRAWING_OUTPUT_MODES || alignment !is String || alignment !in DRAWING_TEXT_ALIGNMENTS ||
+            numberFormat !is String || numberFormat !in DRAWING_NUMBER_FORMATS
+        ) {
+            throw ValidationException("形状输出格式不正确")
+        }
+        val decimals = output["decimals"] ?: 2
+        val integerDigits = output["integerDigits"] ?: 1
+        if (decimals !is Number || decimals.toDouble() % 1.0 != 0.0 || decimals.toInt() !in 0..6 ||
+            integerDigits !is Number || integerDigits.toDouble() % 1.0 != 0.0 || integerDigits.toInt() !in 1..12
+        ) throw ValidationException("形状数值位数不正确")
+        if (mode != "numeric" && numberFormat != "decimal") throw ValidationException("数值格式仅支持模拟值输出")
+        for (key in listOf("trueText", "falseText")) {
+            val text = output[key] ?: continue
+            if (text !is String || text.length > 80) throw ValidationException("离散值文本不正确")
+        }
+        validateDrawingTextFit(output, shape)
+    }
+}
+
+/** 文本排版：溢出与换行只接受白名单，字号下限必须落在设计字号以内。 */
+private fun validateDrawingTextFit(output: Map<*, *>, shape: Map<*, *>) {
+    val overflow = output["overflow"] ?: "show"
+    if (overflow !is String || overflow !in DRAWING_TEXT_OVERFLOWS) {
+        throw ValidationException("文本溢出方式不正确")
+    }
+    val wrap = output["wrap"] ?: "normal"
+    if (wrap !is String || wrap !in DRAWING_TEXT_WRAPS) {
+        throw ValidationException("文本换行方式不正确")
+    }
+    val autoFit = output["autoFit"] ?: false
+    if (autoFit !is Boolean) throw ValidationException("文本自动缩放标记不正确")
+    val minFontSize = output["minFontSize"] ?: 8
+    if (minFontSize !is Number || minFontSize.toDouble() % 1.0 != 0.0 || minFontSize.toInt() !in 6..256) {
+        throw ValidationException("文本最小字号不正确")
+    }
+    if (autoFit) {
+        val fontSize = (shape["fontSize"] as? Number)?.toDouble() ?: 24.0
+        if (minFontSize.toDouble() > fontSize) {
+            throw ValidationException("文本最小字号不能大于设计字号")
+        }
+    }
+}
+
+private val DRAWING_ANIMATION_RANGES = mapOf(
+    "scale" to (0.05..8.0),
+    "rotation" to (-360.0..360.0),
+    "x" to (-8192.0..8192.0),
+    "y" to (-8192.0..8192.0),
+)
+
+/** 几何动画只允许有限数值映射，限制输出范围避免恶意图纸撑爆画布坐标。 */
+private fun validateDrawingAnimations(content: Map<String, Any?>) {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return
+    val shapes = drawing["shapes"] as? List<*> ?: return
+    for (shapeValue in shapes) {
+        val shape = shapeValue as? Map<*, *> ?: throw ValidationException("画面形状格式不正确")
+        val raw = shape["animations"]
+        val originRaw = shape["animationOrigin"]
+        if (raw == null && originRaw == null) continue
+        val animations = raw as? Map<*, *> ?: throw ValidationException("几何动画配置应为对象")
+        if (shape["binding"] !is Map<*, *> || animations.isEmpty()) {
+            throw ValidationException("几何动画需要点位绑定且至少包含一项")
+        }
+        for ((targetValue, mappingValue) in animations) {
+            val target = targetValue as? String
+                ?: throw ValidationException("几何动画目标不正确")
+            val outputRange = DRAWING_ANIMATION_RANGES[target]
+                ?: throw ValidationException("几何动画目标不支持：$target")
+            val mapping = mappingValue as? Map<*, *>
+                ?: throw ValidationException("几何动画映射应为对象")
+            val allowedFields = mutableSetOf("inputMin", "inputMax", "outputMin", "outputMax")
+            if (target == "scale") allowedFields += "axis"
+            if (mapping.keys.any { it !in allowedFields }) {
+                throw ValidationException("几何动画映射包含未支持字段")
+            }
+            if (target == "scale" && mapping["axis"] != null && mapping["axis"] !in setOf("both", "x", "y")) {
+                throw ValidationException("缩放方向不正确")
+            }
+            val inputMin = (mapping["inputMin"] as? Number)?.toDouble()
+            val inputMax = (mapping["inputMax"] as? Number)?.toDouble()
+            val outputMin = (mapping["outputMin"] as? Number)?.toDouble()
+            val outputMax = (mapping["outputMax"] as? Number)?.toDouble()
+            val invalidInput = inputMin == null || inputMax == null || !inputMin.isFinite() ||
+                !inputMax.isFinite() || inputMin !in -1e12..1e12 || inputMax !in -1e12..1e12 || inputMax <= inputMin
+            val invalidOutput = outputMin == null || outputMax == null || !outputMin.isFinite() ||
+                !outputMax.isFinite() || outputMin !in outputRange || outputMax !in outputRange
+            if (invalidInput || invalidOutput) {
+                throw ValidationException("几何动画输入量程或输出范围不正确")
+            }
+        }
+        if (originRaw != null) {
+            if (animations["scale"] == null && animations["rotation"] == null) {
+                throw ValidationException("变换中心只用于缩放或旋转动画")
+            }
+            val origin = originRaw as? Map<*, *> ?: throw ValidationException("变换中心应为对象")
+            if (origin.keys.any { it !in setOf("x", "y") }) {
+                throw ValidationException("变换中心包含未支持字段")
+            }
+            val originX = (origin["x"] as? Number)?.toDouble()
+            val originY = (origin["y"] as? Number)?.toDouble()
+            if (originX == null || originY == null || !originX.isFinite() || !originY.isFinite() ||
+                originX !in 0.0..1.0 || originY !in 0.0..1.0
+            ) {
+                throw ValidationException("变换中心百分比不正确")
+            }
+        }
+    }
+}
+
+private val DRAWING_INPUT_MODES = setOf("value", "slider")
+private val DRAWING_INPUT_TYPES = setOf("number", "boolean", "string")
+private val DRAWING_INPUT_DIRECTIONS = setOf("horizontal", "vertical")
+
+/** 交互输入的目标只来自绑定；协议仅保存输入控件、安全区和操作优先级。 */
+private fun validateDrawingInputs(content: Map<String, Any?>) {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return
+    val shapes = drawing["shapes"] as? List<*> ?: return
+    for (shapeValue in shapes) {
+        val shape = shapeValue as? Map<*, *> ?: throw ValidationException("画面形状格式不正确")
+        val raw = shape["input"] ?: continue
+        val input = raw as? Map<*, *> ?: throw ValidationException("形状交互输入应为对象")
+        if (shape["binding"] !is Map<*, *>) throw ValidationException("交互输入必须绑定项目变量或设备点位")
+        val allowed = setOf(
+            "mode", "valueType", "direction", "minimum", "maximum", "step",
+            "safeMinimum", "safeMaximum", "travel", "priority", "confirm",
+        )
+        if (input.keys.any { it !in allowed }) throw ValidationException("形状交互输入包含未支持字段")
+        val mode = input["mode"] ?: "value"
+        val valueType = input["valueType"] ?: "number"
+        val direction = input["direction"] ?: "horizontal"
+        val priority = input["priority"] ?: 0
+        val confirm = input["confirm"] ?: true
+        val travel = input["travel"] ?: 240
+        if (mode !in DRAWING_INPUT_MODES || valueType !in DRAWING_INPUT_TYPES ||
+            direction !in DRAWING_INPUT_DIRECTIONS || priority !is Number ||
+            priority.toDouble() % 1.0 != 0.0 || priority.toInt() !in 0..255 || confirm !is Boolean ||
+            travel !is Number || travel.toDouble() % 1.0 != 0.0 || travel.toInt() !in 80..1000
+        ) throw ValidationException("形状交互输入格式不正确")
+        if (mode == "slider" && valueType != "number") throw ValidationException("滑动杆只支持模拟值")
+        val numericKeys = listOf("minimum", "maximum", "step", "safeMinimum", "safeMaximum")
+        if (valueType != "number") {
+            if (numericKeys.any(input::containsKey)) throw ValidationException("离散值或字符串输入不能配置数值范围")
+            continue
+        }
+        val minimum = input.number("minimum", 0.0)
+        val maximum = input.number("maximum", 100.0)
+        val step = input.number("step", 1.0)
+        val safeMinimum = input.number("safeMinimum", minimum)
+        val safeMaximum = input.number("safeMaximum", maximum)
+        if (maximum <= minimum || step <= 0 || step > maximum - minimum ||
+            safeMinimum < minimum || safeMaximum > maximum || safeMaximum < safeMinimum
+        ) throw ValidationException("形状交互输入量程或安全区不正确")
+    }
+}
+
+private fun Map<*, *>.number(key: String, default: Double): Double {
+    val value = this[key] ?: return default
+    val number = (value as? Number)?.toDouble()
+    if (number == null || !number.isFinite() || number !in -1e15..1e15) {
+        throw ValidationException("形状交互输入数值不正确")
+    }
+    return number
+}
+
+internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<ScadaAsset>) {
+    validateDrawingEvents(content, assets)
+    validateDrawingAppearanceRules(content)
+    validateDrawingOutputs(content)
+    validateDrawingAnimations(content)
+    validateDrawingInputs(content)
+    val variables = assets.filter { it.kind == "VARIABLE" }.map { it.id }.toSet()
+    if (!variables.containsAll(drawingVariables(content))) {
+        throw ValidationException("画面引用了不存在或不属于当前项目的变量")
+    }
+    val symbols = assets.filter { it.kind == "SYMBOL" }.map { it.code }.toSet()
+    if (!symbols.containsAll(drawingSymbols(content))) {
+        throw ValidationException("画面引用了不存在或不属于当前项目的图库图元")
+    }
+}
+
+internal fun references(asset: ScadaAsset, target: ScadaAsset): Boolean {
+    if (asset.kind == "FLOW" && target.kind == "SCRIPT") {
+        val nodes = asset.content["nodes"] as? List<*> ?: return false
+        return nodes.any { node ->
+            val item = node as? Map<*, *>
+            item?.get("type") == "SCRIPT" &&
+                (item["config"] as? Map<*, *>)?.get("scriptCode") == target.code
+        }
+    }
+    if (asset.kind == "SCREEN") {
+        if (target.kind == "SYMBOL") {
+            val nodes = (asset.content["scadaDrawing"] as? Map<*, *>)?.get("nodes") as? List<*> ?: return false
+            return nodes.any { (it as? Map<*, *>)?.get("symbol") == target.code }
+        }
+        return target.id in drawingVariables(asset.content) ||
+            DrawingActionReference(target.kind, target.code) in drawingActionReferences(asset.content)
+    }
+    if (asset.kind == "CONTROL_LOGIC") {
+        return target.kind == "VARIABLE" && target.id in controlVariables(asset.content)
+    }
+    if (asset.kind == "DASHBOARD") {
+        return target.id in dashboardVariables(asset.content) ||
+            (target.kind == "SCREEN" && target.code in dashboardScreens(asset.content))
+    }
+    // 脚本引用整段源码：位号与函数都可能出现在任何一行。
+    val expression = when (asset.kind) {
+        "SCRIPT" -> asset.content["source"] as? String ?: return false
+        else -> (asset.content["expression"] ?: asset.content["body"]) as? String ?: return false
+    }
+    // 字符串字面量和行注释不是资产引用；函数局部参数也不引用项目变量。
+    val source = expression.replace(Regex("\"(?:[^\"\\\\]|\\\\.)*\"|'[^\\r\\n]*"), " ")
+    if (target.kind == "VARIABLE" && (asset.content["params"] as? List<*>)?.contains(target.code) == true) {
+        return false
+    }
+    val suffix = if (target.kind == "FUNCTION") "\\s*\\(" else "\\b"
+    return Regex("\\b${Regex.escape(target.code)}$suffix").containsMatchIn(source)
+}
+
+/** 流程节点类型；必须与前端 flow-graph.mjs 和后端解释器 ScadaFlowNodeType 一一对应。 */
+private val FLOW_NODE_TYPES = setOf(
+    "INJECT", "INTERVAL", "CONDITION", "FUNCTION",
+    "DEVICE_READ", "DEVICE_WRITE", "DELAY", "LOG", "WS_OUT", "SCREEN_ACTION",
+    // SCRIPT 节点调用项目里的脚本资产，形成「脚本资产 → 运行」闭环。
+    "SCRIPT",
+)
+private val FLOW_NODE_ID = Regex("[A-Za-z0-9_-]{1,80}")
+
+/**
+ * 流程协议校验：节点标识唯一、类型在白名单内、连线端点存在且图无环。
+ * 只校验结构与引用完整性；设备归属在保存前由 ScadaAssetStore.validateDevice 另行检查。
+ */
+internal fun validateFlowContent(content: Map<String, Any?>) {
+    val version = (content["version"] as? Number)?.toInt()
+    if (version != 1) {
+        throw ValidationException("流程协议版本应为 1")
+    }
+    val nodes = content["nodes"] as? List<*> ?: throw ValidationException("流程缺少节点列表")
+    if (nodes.size > 300) {
+        throw ValidationException("一个流程最多放置 300 个节点")
+    }
+    val connectionItems = content["connections"] as? List<*> ?: throw ValidationException("流程缺少连线列表")
+    if (connectionItems.size > 600) {
+        throw ValidationException("一个流程最多放置 600 条连线")
+    }
+    val nodeIds = mutableSetOf<String>()
+    for (node in nodes) {
+        val item = node as? Map<*, *> ?: throw ValidationException("流程节点应为对象")
+        val nodeId = item["nodeId"] as? String ?: throw ValidationException("流程节点缺少标识")
+        if (!FLOW_NODE_ID.matches(nodeId) || !nodeIds.add(nodeId)) {
+            throw ValidationException("流程节点标识需唯一且使用字母、数字、下划线和连字符")
+        }
+        val type = item["type"] as? String
+        if (type !in FLOW_NODE_TYPES) {
+            throw ValidationException("流程节点类型不在允许范围内：$type")
+        }
+        val config: Any = item["config"] ?: emptyMap<String, Any?>()
+        if (config !is Map<*, *>) {
+            throw ValidationException("流程节点配置应为对象")
+        }
+        if (type == "DEVICE_READ" || type == "DEVICE_WRITE") {
+            val deviceId = config["deviceId"] as? String
+            if (deviceId.isNullOrBlank()) {
+                throw ValidationException("设备节点缺少设备标识")
+            }
+        }
+        if (type == "SCRIPT") {
+            val scriptCode = config["scriptCode"] as? String
+            if (scriptCode.isNullOrBlank()) {
+                throw ValidationException("脚本节点缺少脚本标识")
+            }
+            if (!Regex("[A-Za-z_][A-Za-z0-9_]{0,79}").matches(scriptCode)) {
+                throw ValidationException("脚本节点的脚本标识不合法")
+            }
+        }
+    }
+    val flowConnections = mutableListOf<Pair<String, String>>()
+    for (connection in connectionItems) {
+        val item = connection as? Map<*, *> ?: throw ValidationException("流程连线应为对象")
+        val from = item["fromNodeId"] as? String ?: throw ValidationException("流程连线缺少起点")
+        val to = item["toNodeId"] as? String ?: throw ValidationException("流程连线缺少终点")
+        if (from !in nodeIds || to !in nodeIds) {
+            throw ValidationException("流程连线端点不存在：$from -> $to")
+        }
+        flowConnections += from to to
+    }
+    if (hasFlowCycle(nodeIds, flowConnections)) {
+        throw ValidationException("流程存在环，数据流必须是有向无环图")
+    }
+}
+
+/** 有向环检测：深度优先三色标记。 */
+private fun hasFlowCycle(nodeIds: Set<String>, connections: List<Pair<String, String>>): Boolean {
+    val outgoing = nodeIds.associateWith { mutableListOf<String>() }
+    for ((from, to) in connections) {
+        outgoing.getValue(from) += to
+    }
+    val state = mutableMapOf<String, Int>()
+    fun visit(id: String): Boolean {
+        when (state[id]) {
+            1 -> return true
+            2 -> return false
+        }
+        state[id] = 1
+        for (next in outgoing.getValue(id)) {
+            if (visit(next)) {
+                return true
+            }
+        }
+        state[id] = 2
+        return false
+    }
+    return nodeIds.any { visit(it) }
+}
+
+/** 两种图共用稳定变量身份，供归档保护与工程包导入使用。 */
+internal fun controlVariables(content: Map<String, Any?>): Set<String> =
+    listOf("fbd", "sfc").flatMap { mode ->
+        val tags = (content[mode] as? Map<*, *>)?.get("tags") as? List<*> ?: emptyList<Any>()
+        tags.mapNotNull { (it as? Map<*, *>)?.get("variableId") as? String }
+    }.toSet()

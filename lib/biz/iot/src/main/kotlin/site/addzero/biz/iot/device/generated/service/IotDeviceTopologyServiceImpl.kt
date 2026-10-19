@@ -43,6 +43,7 @@ class IotDeviceTopologyServiceImpl(
     private val sqlClient: KSqlClient,
     private val transaction: Transaction,
     private val rulePlanResolvers: List<DeviceTopologyRulePlanResolver>,
+    private val hierarchyConfig: TopologyHierarchyConfigPort = object : TopologyHierarchyConfigPort {},
 ) : IotDeviceTopologyService {
     override suspend fun findTopology(
         deviceId: Long?,
@@ -79,7 +80,7 @@ class IotDeviceTopologyServiceImpl(
             relation = relation.optionalTrim(),
         )
         if (selectParentMode) {
-            graph.toSelectableParentTreeNodes(normalizedCategoryType, normalizedKeyword)
+            graph.toSelectableParentTreeNodes(normalizedCategoryType, normalizedKeyword, hierarchyConfig.load())
         } else {
             graph.toDeviceTreeNodes(normalizedCategoryType, normalizedKeyword)
         }
@@ -300,16 +301,25 @@ class IotDeviceTopologyServiceImpl(
         deviceId: Long,
         relation: String,
     ) {
-        deleteIncomingTopologyRelation(rulePlanId, deviceId, relation)
-        sqlClient.save(
-            BaseNodeRelation {
-                graphId = rulePlanId
-                fromNodeId = parentDeviceId
-                toNodeId = deviceId
-                this.relation = relation
-            },
-            SaveMode.INSERT_ONLY,
-        )
+        // 网状拓扑允许多父：只保证这条边存在，不删除该节点其它上级连接。
+        val exists = sqlClient.createQuery(BaseNodeRelation::class) {
+            where(table.graphId eq rulePlanId)
+            where(table.fromNodeId eq parentDeviceId)
+            where(table.toNodeId eq deviceId)
+            where(table.relation eq relation)
+            select(table.id)
+        }.limit(1).execute().isNotEmpty()
+        if (!exists) {
+            sqlClient.save(
+                BaseNodeRelation {
+                    graphId = rulePlanId
+                    fromNodeId = parentDeviceId
+                    toNodeId = deviceId
+                    this.relation = relation
+                },
+                SaveMode.INSERT_ONLY,
+            )
+        }
     }
 
     private fun deleteIncomingTopologyRelation(rulePlanId: Long, deviceId: Long, relation: String) {
@@ -353,23 +363,11 @@ class IotDeviceTopologyServiceImpl(
         if (parentDeviceId == deviceId) {
             throw ValidationException("设备不能选择自己作为上级设备")
         }
-        val childDeviceIdsByParent = queryTopologyRelations(rulePlanId, relation)
-            .map { topologyRelation ->
-                topologyRelation.fromNodeId to topologyRelation.toNodeId
-            }
-            .groupBy(keySelector = { it.first }, valueTransform = { it.second })
-        val visitedDeviceIds = mutableSetOf(deviceId)
-        val pendingDeviceIds = ArrayDeque<Long>().apply { addLast(deviceId) }
-        while (pendingDeviceIds.isNotEmpty()) {
-            val currentDeviceId = pendingDeviceIds.removeFirst()
-            childDeviceIdsByParent[currentDeviceId].orEmpty().forEach { childDeviceId ->
-                if (childDeviceId == parentDeviceId) {
-                    throw ValidationException("上级设备不能选择当前节点的下级设备")
-                }
-                if (visitedDeviceIds.add(childDeviceId)) {
-                    pendingDeviceIds.addLast(childDeviceId)
-                }
-            }
+        // 网状拓扑允许成环，这里不做环检测；仅按可配置 predicate 校验上级类型是否允许。
+        val child = requireSupplyTopologyDevice(deviceId).powerTopologyCategoryTypeOrNull()?.code
+        val parent = requireSupplyTopologyDevice(parentDeviceId).powerTopologyCategoryTypeOrNull()?.code
+        if (!hierarchyConfig.load().allowsParent(child, parent)) {
+            throw ValidationException("不允许的上级类型：${child ?: "未知"} 的上级不能是 ${parent ?: "未知"}")
         }
     }
 

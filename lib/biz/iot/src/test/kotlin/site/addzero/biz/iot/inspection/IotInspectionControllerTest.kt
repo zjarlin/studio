@@ -113,7 +113,9 @@ class IotInspectionControllerTest {
             routing {
                 apiSecurityBoundary {
                     IotPatrolPlanController(planCrudService, services).install(this)
-                    IotPatrolTaskController(taskCrudService, services).install(this)
+                    IotPatrolTaskController(taskCrudService, services,
+                        site.addzero.biz.iot.inspection.task.service.PatrolTaskViews(
+                            org.babyfish.jimmer.sql.kt.newKSqlClient { }, callContextProvider)).install(this)
                 }
             }
         }

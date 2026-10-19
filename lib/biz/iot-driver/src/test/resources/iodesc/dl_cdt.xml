@@ -1,0 +1,22 @@
+<root SUBDIR="DL_CDT" FACTORY="CDT" CAT="电力规约">
+ <ITEM SUBTYPE="0" LABEL="CDT规约">0&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;&#xd;
+        <INITVALUES PARITY="0" DATABIT="3" NETPORT="0" BAUD="9600" STOPBIT="0" LINKTYPE="1" LOCALPORT="0" HELP="IO/DLGY_CDT.html"/>
+  <DEVBASE PACKFORMAT="1" PACKLEN="1024" WITHADDR="0" IGNORETIMEOUT="0" ADDR="" BROADCAST="0" WRITEFREE="0"/>
+  <CUSTOMPARS>
+   <SourceAddr MIN="0" TYPE="1" MAX="255" LABEL="源站地址" ENUMTABLE="" MODE="0" CONDI="&lt;root/>&#xa;">0</SourceAddr>
+   <DestinationAddr MIN="0" TYPE="1" MAX="255" LABEL="目的地址" ENUMTABLE="" MODE="0" CONDI="&lt;root/>&#xa;">0</DestinationAddr>
+  </CUSTOMPARS>
+  <LINKITEMSDEF>
+   <TELEMETRY MIN="0" WITHTYPE="0" DATATYPE="0" CUSTOMS="&lt;root>&#xa; &lt;FUNCODE ctrltype=&quot;1&quot; mode=&quot;0&quot; desc=&quot;序号&quot; val=&quot;0&quot; enumtab=&quot;&quot; min=&quot;0.000000&quot; max=&quot;256.000000&quot;/>&#xa;&lt;/root>&#xa;" WITHLOWBYTE="0" TYPE="4" MAX="100000" LOWBYTE="0" WITHMODE="0" WITHBIT="0" ENUMTABLE="" MODE="1" DESC="遥测" KEY="FUNCODE" ID="0">0</TELEMETRY>
+   <TELESIGNALLING MIN="0" WITHTYPE="0" DATATYPE="0" CUSTOMS="&lt;root>&#xa; &lt;FUNCODE ctrltype=&quot;1&quot; mode=&quot;0&quot; desc=&quot;序号&quot; val=&quot;0&quot; enumtab=&quot;&quot; min=&quot;0.000000&quot; max=&quot;512.000000&quot;/>&#xa;&lt;/root>&#xa;" WITHLOWBYTE="0" TYPE="4" MAX="100000" LOWBYTE="0" WITHMODE="0" WITHBIT="0" ENUMTABLE="" MODE="1" DESC="遥信" KEY="FUNCODE" ID="1">0</TELESIGNALLING>
+   <KILOWATT MIN="0" WITHTYPE="0" DATATYPE="0" CUSTOMS="&lt;root>&#xa; &lt;FUNCODE ctrltype=&quot;1&quot; mode=&quot;0&quot; desc=&quot;序号&quot; val=&quot;0&quot; enumtab=&quot;&quot; min=&quot;0.000000&quot; max=&quot;64.000000&quot;/>&#xa;&lt;/root>&#xa;" WITHLOWBYTE="0" TYPE="4" MAX="100000" LOWBYTE="0" WITHMODE="0" WITHBIT="0" ENUMTABLE="" MODE="1" DESC="电度" KEY="FUNCODE" ID="2">0</KILOWATT>
+   <SOE MIN="0" WITHTYPE="0" DATATYPE="0" CUSTOMS="&lt;root>&#xa; &lt;FUNCODE ctrltype=&quot;1&quot; mode=&quot;0&quot; desc=&quot;序号&quot; val=&quot;0&quot; enumtab=&quot;&quot; min=&quot;0.000000&quot; max=&quot;4096.000000&quot;/>&#xa; &lt;IT_OPTIONLIST ctrltype=&quot;2&quot; mode=&quot;0&quot; desc=&quot;选项&quot; val=&quot;0&quot; enumtab=&quot;IT_OPTIONLIST&quot; min=&quot;0.000000&quot; max=&quot;1000.000000&quot;/>&#xa;&lt;/root>&#xa;" WITHLOWBYTE="0" TYPE="4" MAX="100000" LOWBYTE="0" WITHMODE="0" WITHBIT="0" ENUMTABLE="" MODE="1" DESC="事件顺序记录" KEY="FUNCODE" ID="3">0</SOE>
+  </LINKITEMSDEF>
+  <ENUMTABLE>
+   <IT_OPTIONLIST NAME="IT_OPTIONLIST">
+    <ITEM NAME="状态" ID="0">0</ITEM>
+    <ITEM NAME="时间" ID="1">0</ITEM>
+   </IT_OPTIONLIST>
+  </ENUMTABLE>
+ </ITEM>
+</root>

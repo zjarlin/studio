@@ -12,6 +12,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.util.getValue
 import org.koin.core.annotation.Single
+import site.addzero.biz.iot.maintenance.task.service.MaintenanceTaskViews
 import site.addzero.biz.iot.maintenance.generated.service.IotMaintenanceService
 import site.addzero.biz.iot.maintenance.task.generated.dto.IotMaintenanceTaskCompleteInput
 import site.addzero.biz.iot.maintenance.task.generated.dto.IotMaintenanceTaskPageInput
@@ -32,11 +33,13 @@ import site.addzero.platform.web.Controller
 class IotMaintenanceTaskController(
     override val service: IotMaintenanceTaskService,
     private val applicationService: IotMaintenanceService,
+    private val views: MaintenanceTaskViews,
 ) : CrudController<IotMaintenanceTask>, ExcelController<IotMaintenanceTask>, Controller {
     override val routeKey = "/iot/maintenance-task"
 
     override fun Route.installEndpoints() {
         installIotMaintenanceTaskOperations(applicationService)
+        installMaintenanceTaskViewOperations(views)
     }
 }
 
@@ -95,3 +98,27 @@ private fun ApplicationCall.toTaskPageQuery(): IotMaintenanceTaskPageInput {
 }
 
 private const val DEFAULT_PAGE_SIZE = 10
+
+/** 供应用详情页使用的聚合查询，不修改生成 CRUD 的响应契约。 */
+internal fun Route.installMaintenanceTaskViewOperations(views: MaintenanceTaskViews) {
+    get("/detail") {
+        val id: Long by call.queryParameters
+        val response = views.detail(id)
+        call.respond(response)
+    }
+    get("/view-page") {
+        val keyword: String? by call.queryParameters
+        val taskStatus: String? by call.queryParameters
+        val pageNo: Int? by call.queryParameters
+        val pageSize: Int? by call.queryParameters
+        val response = views.page(keyword, taskStatus, pageNo ?: 1, pageSize ?: 10)
+        call.respond(response)
+    }
+    get("/history-page") {
+        val id: Long by call.queryParameters
+        val pageNo: Int? by call.queryParameters
+        val pageSize: Int? by call.queryParameters
+        val response = views.history(id, pageNo ?: 1, pageSize ?: 10)
+        call.respond(response)
+    }
+}

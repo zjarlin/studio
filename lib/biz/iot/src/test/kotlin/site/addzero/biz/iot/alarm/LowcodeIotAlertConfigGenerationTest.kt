@@ -38,9 +38,10 @@ class LowcodeIotAlertConfigGenerationTest {
         val properties = recipient.properties.associateBy { property -> property.name }
 
         assertEquals("/iot/push-recipient", recipient.path)
+        // 手机号/邮箱已放宽为选填，由前端与 PushRecipientMutationImpl 校验「至少一项非空」。
         assertEquals(true, properties.getValue("name").required)
-        assertEquals(true, properties.getValue("email").required)
-        assertEquals(true, properties.getValue("mobile").required)
+        assertEquals(false, properties.getValue("email").required)
+        assertEquals(false, properties.getValue("mobile").required)
         assertEquals(
             setOf("name", "email", "mobile", "status", "createTime"),
             recipient.queryFields.mapTo(linkedSetOf()) { field -> field.parameterName },

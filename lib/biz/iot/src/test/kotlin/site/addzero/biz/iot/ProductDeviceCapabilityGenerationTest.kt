@@ -42,9 +42,14 @@ class ProductDeviceCapabilityGenerationTest {
             setOf("/iot/thing-model", "/iot/protocol", "/iot/driver-binding"),
             contracts.keys,
         )
-        contracts.values.forEach { contract ->
-            assertEquals(setOf("GET", "PAGE", "SIMPLE_LIST", "LIST_BY_CONDITION"), contract.enabledOperations.toSet())
-        }
+        val readOnly = setOf("GET", "PAGE", "SIMPLE_LIST", "LIST_BY_CONDITION")
+        assertEquals(readOnly, contracts.getValue("/iot/thing-model").enabledOperations.toSet())
+        assertEquals(readOnly, contracts.getValue("/iot/protocol").enabledOperations.toSet())
+        // 连接配置由协议接入工作台维护，需保留可写 CRUD。
+        assertEquals(
+            setOf("CREATE", "DELETE", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT"),
+            contracts.getValue("/iot/driver-binding").enabledOperations.toSet(),
+        )
         assertEquals(
             "iot_thing_model_type",
             contracts.getValue("/iot/thing-model").properties.single { it.name == "type" }.dictionaryCode,

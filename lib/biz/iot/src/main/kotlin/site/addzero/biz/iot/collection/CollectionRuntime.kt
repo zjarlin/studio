@@ -12,14 +12,14 @@ import org.koin.core.annotation.Single
 import org.slf4j.LoggerFactory
 import site.addzero.biz.iot.ingestion.PollingConfigurationParser
 import site.addzero.iot.polling.DeviceReader
-import site.addzero.platform.persistence.DatabaseLock
+import site.addzero.platform.persistence.PostgresAdvisoryLock
 import java.time.Instant
 
 @Single
 class CollectionRuntime(
     private val store: CollectionStore,
     private val reader: DeviceReader,
-    private val advisoryLock: DatabaseLock,
+    private val advisoryLock: PostgresAdvisoryLock,
 ) {
     private val permits = Semaphore(4)
     private val logger = LoggerFactory.getLogger(javaClass)

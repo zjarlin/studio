@@ -54,7 +54,7 @@ class IotDeviceTopologyTreeTest {
     }
 
     @Test
-    fun `select parent mode exposes only the valid parent level`() {
+    fun `select parent mode uses configurable parent predicate`() {
         val root = device(1, "总变电站", "substation")
         val branch = device(2, "低压受总", "low_voltage")
         val leaf = device(3, "一号电缆", "cable")
@@ -66,8 +66,33 @@ class IotDeviceTopologyTreeTest {
         val tree = graph.toSelectableParentTreeNodes(PowerTopologyCategoryType.CABLE, null)
         val nodes = tree.flatNodes()
 
-        assertEquals(listOf(1L, 2L), nodes.map(DeviceTreeNodeOutput::deviceId))
+        // 默认规则允许刀闸/电缆/配电柜同级互连，因此同级电缆也可作为可选上级。
+        assertEquals(listOf(1L, 2L, 3L), nodes.map(DeviceTreeNodeOutput::deviceId))
         assertFalse(nodes.first().selectable)
+        assertTrue(nodes[1].selectable)
+        assertTrue(nodes.last().selectable)
+    }
+
+    @Test
+    fun `select parent mode honors a restricted predicate`() {
+        val root = device(1, "总变电站", "substation")
+        val branch = device(2, "低压受总", "low_voltage")
+        val leaf = device(3, "一号电缆", "cable")
+        val graph = DeviceTopologyTreeGraph(
+            devices = listOf(root, branch, leaf),
+            relations = listOf(relation(11, root, branch), relation(12, branch, leaf)),
+        )
+        val restricted = TopologyHierarchyConfig(
+            linkedMapOf(
+                PowerTopologyCategoryType.SUBSTATION.code to emptyList(),
+                PowerTopologyCategoryType.LOW_VOLTAGE.code to listOf(PowerTopologyCategoryType.SUBSTATION.code),
+                PowerTopologyCategoryType.CABLE.code to listOf(PowerTopologyCategoryType.LOW_VOLTAGE.code),
+            ),
+        )
+
+        val nodes = graph.toSelectableParentTreeNodes(PowerTopologyCategoryType.CABLE, null, restricted).flatNodes()
+
+        assertEquals(listOf(1L, 2L), nodes.map(DeviceTreeNodeOutput::deviceId))
         assertTrue(nodes.last().selectable)
     }
 

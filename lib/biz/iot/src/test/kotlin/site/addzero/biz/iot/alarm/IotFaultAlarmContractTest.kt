@@ -15,13 +15,20 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import site.addzero.biz.iot.alarm.generated.controller.IotFaultAlarmOperationController
+import site.addzero.biz.iot.alarm.generated.controller.IotFaultAlarmController
+import site.addzero.biz.iot.alarm.generated.entity.IotFaultAlarm
+import site.addzero.biz.iot.alarm.generated.service.IotFaultAlarmService
 import site.addzero.biz.iot.alarm.generated.service.IotFaultAlarmOperationService
 import site.addzero.biz.iot.alarm.generated.service.ProcessRequest
 import site.addzero.biz.iot.alarm.generated.service.StatisticsResponse
 import site.addzero.biz.iot.runtimeApiContract
+import site.addzero.biz.iot.runtimeModelContract
+import site.addzero.platform.core.PageResult
+import java.lang.reflect.Proxy
 import site.addzero.platform.core.CallContext
 import site.addzero.platform.core.LoginPrincipal
 import site.addzero.platform.lowcode.LowcodeContractResolver
+import site.addzero.platform.lowcode.toCrudExcelSpec
 import site.addzero.platform.lowcode.LowcodeRestContract
 import site.addzero.platform.web.JwtSettings
 import site.addzero.platform.web.JwtTokenService
@@ -32,6 +39,49 @@ import site.addzero.platform.web.apiSecurityBoundary
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 class IotFaultAlarmContractTest {
+    @Test
+    fun `真实告警控制器安装分页并传递筛选条件`() = testApplication {
+        val contexts = RequestCallContextProvider()
+        val tokenService = JwtTokenService(JwtSettings("test-secret-must-have-at-least-32-characters"))
+        val token = tokenService.issue(LoginPrincipal(
+            userId = 7, userType = 1, tenantId = 9,
+            permissions = setOf("GET:/iot/fault-alarm/**"), roles = emptySet(),
+        )).accessToken
+        var pageArguments: List<Any?> = emptyList()
+        val service = Proxy.newProxyInstance(
+            IotFaultAlarmService::class.java.classLoader,
+            arrayOf(IotFaultAlarmService::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "getContract" -> runtimeModelContract("iotFaultAlarm")
+                "getEntityClass" -> IotFaultAlarm::class
+                "getSpec" -> runtimeModelContract("iotFaultAlarm").excel!!.toCrudExcelSpec()
+                "page" -> {
+                    pageArguments = args.take(3)
+                    assertEquals(9L, contexts.current.visitTenantId)
+                    PageResult<IotFaultAlarm>(list = emptyList(), total = 0)
+                }
+                else -> error("分页测试不应调用 ${method.name}")
+            }
+        } as IotFaultAlarmService
+        application {
+            configurePlatformWeb(callContextProvider = contexts)
+            configureJwtAuthentication(tokenService)
+            routing {
+                apiSecurityBoundary { IotFaultAlarmController(service).install(this) }
+            }
+        }
+        val response = client.get("/iot/fault-alarm/page?pageNo=2&pageSize=5&deviceName=pump&processStatus=PENDING") {
+            bearerAuth(token)
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+        val body = jacksonObjectMapper().readTree(response.body<String>())
+        assertEquals(0, body["code"].asInt())
+        assertEquals(0, body["data"]["list"].size())
+        assertEquals(listOf(2, 5), pageArguments.take(2))
+        assertEquals(mapOf("deviceName" to listOf("pump"), "processStatus" to listOf("PENDING")), pageArguments[2])
+    }
+
     @Test
     fun `metadata declares process and statistics operations`() {
         val contract = runtimeApiContract(CONTRACT_CODE)
