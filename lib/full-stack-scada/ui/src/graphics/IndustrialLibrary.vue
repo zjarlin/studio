@@ -668,7 +668,7 @@ function numeric(event: Event) {
         <section class="system-library" :aria-label="t('library')">
           <div class="palette-heading">
             <h2>
-              {{ t('library') }}
+              {{ t('systemLibrary') }}
               <span class="level-tag">{{ t('systemLevel') }}</span>
             </h2>
           </div>

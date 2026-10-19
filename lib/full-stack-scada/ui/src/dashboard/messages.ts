@@ -2,7 +2,7 @@ import { graphicsMessages } from '../graphics/messages'
 
 const zh = {
   title: '可视化驾驶舱',
-  subtitle: '低代码大屏 · 复用组态图元与点位',
+  subtitle: '低代码大屏 · 复用图元与点位',
   dashboards: '大屏',
   emptyDashboards: '当前项目还没有大屏，可从模板新建。',
   newDashboard: '新增大屏',
@@ -37,15 +37,15 @@ const zh = {
   zoom: '缩放',
   fit: '适应',
   groupSymbols: '工业图元',
-  groupScreens: '组态画面',
+  groupScreens: '画面',
   groupCharts: '图表',
   groupBasics: '基础组件',
   groupReference: '外部资源',
-  externalHint: '化工图库为静态 SVG，需在组态图元中绑定后才能参与运行态。',
-  noScreens: '当前项目还没有组态画面。',
+  externalHint: '化工图库为静态 SVG，需在图元中绑定后才能参与运行态。',
+  noScreens: '当前项目还没有画面。',
   legacyScreen: '历史画面（只读）',
   symbol: '图元',
-  screenRef: '组态画面',
+  screenRef: '画面',
   chart: '图表',
   metric: '指标卡',
   text: '文本',
@@ -226,7 +226,7 @@ const en = {
   }
 }
 
-// 图元与分类文案复用组态图库词典，避免同一符号出现两套翻译。
+// 图元与分类文案复用图元库词典，避免同一符号出现两套翻译。
 const merge = (locale: 'zh-CN' | 'en' | 'en-US', messages: typeof zh) => ({
   ...graphicsMessages[locale],
   ...messages

@@ -106,9 +106,10 @@ const zh = {
     animationOriginX: '水平中心（%）',
     animationOriginY: '垂直中心（%）'
   },
-  title: '组态图库',
+  title: '图元库',
   subtitle: '矢量图元 · 自由组合 · 指令绘图',
   library: '图元库',
+  systemLibrary: '系统图元',
   systemLevel: '系统级',
   projectLevel: '项目级',
   total: '总数',
@@ -410,9 +411,10 @@ const en = {
     animationOriginX: 'Horizontal origin (%)',
     animationOriginY: 'Vertical origin (%)'
   },
-  title: 'SCADA symbol library',
+  title: 'Symbol library',
   subtitle: 'Vector symbols · Composition · Drawing commands',
   library: 'Symbols',
+  systemLibrary: 'System symbols',
   systemLevel: 'System',
   projectLevel: 'Project',
   total: 'Total',

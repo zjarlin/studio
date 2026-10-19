@@ -199,7 +199,7 @@ function paintSymbolParts(group: Group, symbol: string, state: SymbolState) {
 }
 
 /**
- * 把组态画面的一个节点画进给定父级——与 DrawingCanvas.vue 相同的图元解释路径
+ * 把画面的一个节点画进给定父级——与 DrawingCanvas.vue 相同的图元解释路径
  * （symbolPalette 取色 + findSymbol(...).parts 循环 + 128 基准 + 标签），不另写一套。
  */
 function addSceneNode(parent: Group, node: DrawingNode, editing: boolean) {
