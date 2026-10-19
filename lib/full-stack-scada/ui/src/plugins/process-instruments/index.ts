@@ -72,7 +72,7 @@ const ProcessToolbarSummary = defineComponent({
     return () => h('output', {
       'data-process-slot': 'toolbar',
       style: panelStyle
-    }, `仪表 ${processNodeCount(props.scene)}`)
+    }, `过程仪表 ${processNodeCount(props.scene)} 个`)
   }
 })
 

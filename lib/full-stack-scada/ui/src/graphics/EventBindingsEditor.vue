@@ -148,8 +148,12 @@ function number(event: Event) {
         {{ t('addEvent') }}
       </button>
     </div>
-    <p v-if="!node.eventBindings?.length" class="event-bindings__empty">
-      {{ t('noEventBindings') }}
+    <p
+      v-if="!node.eventBindings?.length"
+      class="event-bindings__empty"
+      :title="t('noEventBindings')"
+    >
+      {{ t('noEventBindingsShort') }}
     </p>
     <article
       v-for="(binding, bindingIndex) in node.eventBindings ?? []"

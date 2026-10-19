@@ -70,12 +70,18 @@ const props = withDefaults(
     pageData?: Record<string, Record<string, unknown>>
     /** 调色板初始分类：页面设计器进入时直接落到「页面」分类，省去手工筛选。 */
     initialCategory?: string
+    /** 宿主连接状态：只用于状态栏，不参与画布渲染。 */
+    connected?: boolean
+    /** 启动画面名称：状态栏可点击进入启动画面设置。 */
+    startupViewName?: string
   }>(),
   {
     catalog: () => INDUSTRIAL_SYMBOLS,
     highlightNode: '',
     pageData: () => ({}),
-    initialCategory: ''
+    initialCategory: '',
+    connected: true,
+    startupViewName: ''
   }
 )
 const emit = defineEmits<{
@@ -88,6 +94,8 @@ const emit = defineEmits<{
   mode: [mode: 'edit' | 'run']
   /** 页面控件取数请求：只上抛参数，由宿主鉴权与调用接口。 */
   request: [request: NodeDataRequest]
+  /** 状态栏「启动画面」入口：由宿主打开启动画面设置。 */
+  startup: []
 }>()
 const { t, te } = useI18n({ useScope: 'local', messages: graphicsMessages })
 const registryVersion = ref(0)
@@ -279,31 +287,122 @@ defineExpose({
   markSaved,
   dispatch: dispatchEvent,
   document: () => validateScene(scene.value, catalog.value),
-  dirty
+  dirty,
+  // 宿主工具栏沿用同一套文件操作，避免在库标题里再放一排按钮。
+  openDrawing: () => inputFile.value?.click(),
+  downloadDrawing: save,
+  exportDrawingSvg: exportSvg
 })
 const filter = ref('')
-const category = ref(props.initialCategory ?? '')
+const category = ref(props.initialCategory ? categoryLabel(props.initialCategory) : '')
+const firstCategory = props.catalog[0]?.category
+const openCategories = ref<string[]>(
+  props.initialCategory
+    ? [categoryLabel(props.initialCategory)]
+    : firstCategory
+      ? [categoryLabel(firstCategory)]
+      : []
+)
+const hintDismissed = ref(false)
+const inputFile = ref<HTMLInputElement>()
+const commandDialog = ref<HTMLDialogElement>()
+const commandText = ref('')
 // 设计器可能先挂载再拿到分类，跟着属性变化重置，保证调色板落在目标分类上。
 watch(
   () => props.initialCategory,
   (value) => {
-    category.value = value ?? ''
+    const label = value ? categoryLabel(value) : ''
+    category.value = label
+    if (label) {
+      openCategories.value = [label]
+    }
   }
 )
-const categories = computed(() => [...new Set(catalog.value.map((entry) => entry.category))])
-const inputFile = ref<HTMLInputElement>()
-const commandDialog = ref<HTMLDialogElement>()
-const commandText = ref('')
-const filtered = computed(() =>
-  catalog.value.filter((entry) => {
-    const query = filter.value.trim().toLowerCase()
-    return (
-      (!category.value || entry.category === category.value) &&
-      (!query ||
-        ((entry.name ?? symbolLabel(entry.code)) + ' ' + entry.code).toLowerCase().includes(query))
-    )
-  })
+watch(category, (value) => {
+  if (value && !openCategories.value.includes(value)) {
+    openCategories.value = [value]
+  }
+})
+// 分类按显示名合并：工业图元用 categories.* 词典键，插件可能直接给中文分类，
+// 两者显示为同一分类时只保留一棵树节点。
+const categories = computed(() => [
+  ...new Set(catalog.value.map((entry) => categoryLabel(entry.category)))
+])
+// 分类与图元共用一棵单栏树：分类行只负责展开，图元行只负责拖拽/点击新增。
+const categoryGroups = computed(() => {
+  const query = filter.value.trim().toLowerCase()
+  const groups = new Map<string, { name: string; entries: SymbolDefinition[]; total: number }>()
+  for (const entry of catalog.value) {
+    const name = categoryLabel(entry.category)
+    let group = groups.get(name)
+    if (!group) {
+      group = { name, entries: [], total: 0 }
+      groups.set(name, group)
+    }
+    group.total += 1
+    if (category.value && category.value !== name) continue
+    if (
+      query &&
+      !((entry.name ?? symbolLabel(entry.code)) + ' ' + entry.code)
+        .toLowerCase()
+        .includes(query)
+    ) {
+      continue
+    }
+    group.entries.push(entry)
+  }
+  return [...groups.values()].filter((group) => !query || group.entries.length > 0)
+})
+const activeCategoryLabel = computed(() =>
+  category.value ? categoryLabel(category.value) : t('currentCategory')
 )
+const activeCategoryCount = computed(() =>
+  category.value
+    ? catalog.value.filter((entry) => categoryLabel(entry.category) === category.value).length
+    : 0
+)
+const activeCategorySummary = computed(() =>
+  category.value ? `${activeCategoryLabel.value} ${activeCategoryCount.value}` : `${activeCategoryLabel.value} —`
+)
+function categoryOpen(name: string) {
+  return Boolean(filter.value.trim()) || openCategories.value.includes(name)
+}
+function toggleCategory(name: string) {
+  if (category.value !== name) {
+    category.value = name
+    openCategories.value = [name]
+    return
+  }
+  openCategories.value = openCategories.value.includes(name)
+    ? openCategories.value.filter((item) => item !== name)
+    : [...openCategories.value, name]
+}
+function showAll() {
+  category.value = ''
+  openCategories.value = [...categories.value]
+}
+const processCount = computed(
+  () => scene.value.nodes.filter((node) => node.symbol?.startsWith('process-')).length
+)
+const objectCount = computed(() => scene.value.nodes.length + (scene.value.shapes?.length ?? 0))
+const connectionCount = computed(() => scene.value.connections.length)
+const canvasHint = computed(() => {
+  if (connecting.value) return t('connectHint')
+  if (props.managed && !editing.value) return t('runtimeHint')
+  if (!props.managed) return t('previewHint')
+  return ''
+})
+watch([editing, connecting], () => {
+  hintDismissed.value = false
+})
+function saveFromStatus() {
+  if (!editing.value || props.saving || !dirty.value) return
+  if (props.managed) {
+    saveDocument()
+  } else {
+    save()
+  }
+}
 const definition = computed(() =>
   selected.value ? findSymbol(selected.value.symbol, catalog.value) : undefined
 )
@@ -542,33 +641,21 @@ function numeric(event: Event) {
     @keydown="keydown"
   >
     <header class="library-heading">
-      <div class="library-identity">
+      <div class="library-identity" :title="t('subtitle')">
         <svg class="library-mark" viewBox="0 0 40 40" aria-hidden="true">
           <path d="M8 8h24v24H8zM8 20h24M20 8v24" />
           <circle cx="20" cy="20" r="6" />
         </svg>
-        <div>
-          <h1>{{ t('title') }}</h1>
-          <p>{{ t('subtitle') }}</p>
-        </div>
+        <h1>{{ t('title') }}</h1>
       </div>
-      <div class="heading-actions">
+      <div v-if="!managed" class="heading-actions">
         <button type="button" @click="inputFile?.click()">
           {{ t('open') }}
         </button>
         <button type="button" @click="exportSvg">{{ t('exportSvg') }}</button>
         <button type="button" @click="save">{{ t('save') }}</button>
-        <button
-          v-if="managed"
-          type="button"
-          class="primary"
-          :disabled="saving || !dirty || !editing"
-          @click="saveDocument"
-        >
-          {{ t(saving ? 'savingProject' : 'saveProject') }}
-        </button>
-        <input ref="inputFile" type="file" accept=".scada,.json" hidden @change="openFile" />
       </div>
+      <input ref="inputFile" type="file" accept=".scada,.json" hidden @change="openFile" />
     </header>
     <div v-if="error" class="drawing-error" role="alert">
       <span>{{ t('errorTitle') }} · {{ error }}</span
@@ -576,62 +663,107 @@ function numeric(event: Event) {
     </div>
     <div class="drawing-workspace">
       <aside v-if="editing || !managed" class="symbol-palette">
-        <div class="palette-heading">
-          <h2>{{ t('library') }}</h2>
-          <span>{{ catalog.length }}</span>
-        </div>
-        <input
-          v-model="filter"
-          class="symbol-search"
-          type="search"
-          :placeholder="t('search')"
-          :aria-label="t('search')"
-        />
-        <div class="category-list">
+        <!-- 宿主注入项目级图库；项目图库只保留标题行，展开后才显示项目图元。 -->
+        <slot name="project-library" />
+        <section class="system-library" :aria-label="t('library')">
+          <div class="palette-heading">
+            <h2>
+              {{ t('library') }}
+              <span class="level-tag">{{ t('systemLevel') }}</span>
+            </h2>
+          </div>
+          <div class="palette-counts" :title="t('paletteCountsHint')">
+            {{ t('total') }} {{ catalog.length }} |
+            {{ activeCategorySummary }}
+          </div>
+          <input
+            v-model="filter"
+            class="symbol-search"
+            type="search"
+            :placeholder="t('search')"
+            :aria-label="t('search')"
+          />
+          <div class="category-list palette-tree" role="tree" :aria-label="t('library')">
+            <div class="category-row-wrap">
+              <button
+                type="button"
+                class="category-row category-all"
+                :class="{ active: !category }"
+                :aria-pressed="!category"
+                @click="showAll"
+              >
+                <span class="tree-caret" aria-hidden="true">
+                  <svg viewBox="0 0 10 10"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
+                </span>
+                <span class="tree-label">{{ t('all') }}</span>
+              </button>
+              <span class="tree-count" aria-hidden="true">{{ catalog.length }}</span>
+            </div>
+            <div v-for="group in categoryGroups" :key="group.name" class="category-group">
+              <div class="category-row-wrap">
+                <button
+                  type="button"
+                  class="category-row"
+                  :class="{ active: category === group.name }"
+                  :aria-pressed="category === group.name"
+                  :aria-expanded="categoryOpen(group.name)"
+                  @click="toggleCategory(group.name)"
+                >
+                  <span class="tree-caret" :class="{ open: categoryOpen(group.name) }" aria-hidden="true">
+                    <svg viewBox="0 0 10 10"><path d="M3 2 7 5 3 8" /></svg>
+                  </span>
+                  <span class="tree-label">{{ categoryLabel(group.name) }}</span>
+                </button>
+                <span class="tree-count" aria-hidden="true">{{ group.total }}</span>
+              </div>
+              <div
+                v-if="category === '' || category === group.name"
+                v-show="categoryOpen(group.name)"
+                class="symbol-list"
+                role="group"
+                :aria-label="categoryLabel(group.name)"
+              >
+                <button
+                  v-for="item in group.entries"
+                  :key="item.code"
+                  class="symbol-card"
+                  type="button"
+                  :draggable="editing"
+                  :disabled="!editing"
+                  :data-symbol="item.code"
+                  :title="item.name ?? symbolLabel(item.code)"
+                  @dragstart="drag($event, item.code)"
+                  @click="add(item.code)"
+                >
+                  <SymbolPreview :code="item.code" :catalog="catalog" />
+                  <span>{{ item.name ?? symbolLabel(item.code) }}</span>
+                </button>
+                <p v-if="!group.entries.length" class="muted">{{ t('noCategorySymbols') }}</p>
+              </div>
+            </div>
+            <p v-if="!categoryGroups.length" class="muted">{{ t('noResults') }}</p>
+          </div>
+        </section>
+        <section class="device-tools" :aria-label="t('deviceTools')">
+          <h3>{{ t('deviceTools') }}</h3>
           <button
             type="button"
-            :class="{ active: !category }"
-            :aria-pressed="!category"
-            @click="category = ''"
-          >
-            {{ t('all') }}
-          </button>
-          <button
-            v-for="item in categories"
-            :key="item"
-            type="button"
-            :class="{ active: category === item }"
-            :aria-pressed="category === item"
-            @click="category = item"
-          >
-            {{ categoryLabel(item) }}
-          </button>
-        </div>
-        <div class="symbol-grid">
-          <button
-            v-for="item in filtered"
-            :key="item.code"
-            class="symbol-card"
-            type="button"
-            :draggable="editing"
+            class="device-connect"
             :disabled="!editing"
-            :data-symbol="item.code"
-            :title="item.name ?? symbolLabel(item.code)"
-            @dragstart="drag($event, item.code)"
-            @click="add(item.code)"
+            :class="{ active: connecting }"
+            @click="toggleConnect"
           >
-            <SymbolPreview :code="item.code" :catalog="catalog" />
-            <span>{{ item.name ?? symbolLabel(item.code) }}</span>
+            {{ t(connecting ? 'connecting' : 'connect') }}
           </button>
-          <p v-if="!filtered.length" class="muted">{{ t('noResults') }}</p>
-        </div>
-        <component
-          v-for="component in contributions.leftPanel"
-          :key="slotComponentKey(component)"
-          :is="component"
-          :scene="scene"
-          :editing="editing"
-        />
+          <component
+            v-for="component in contributions.leftPanel"
+            :key="slotComponentKey(component)"
+            :is="component"
+            :scene="scene"
+            :editing="editing"
+          />
+          <p v-if="connecting" class="device-hint">{{ t('connectHint') }}</p>
+        </section>
         <p class="palette-hint">{{ t('addHint') }}</p>
       </aside>
       <main class="drawing-main">
@@ -643,7 +775,7 @@ function numeric(event: Event) {
             :scene="scene"
             :editing="editing"
           />
-          <div class="tool-group">
+          <div v-if="!managed" class="tool-group">
             <button type="button" :class="{ active: editing }" @click="changeMode('edit')">
               {{ t('edit') }}
             </button>
@@ -669,14 +801,6 @@ function numeric(event: Event) {
               @click="redo"
             >
               ↷
-            </button>
-            <button
-              type="button"
-              :disabled="!editing"
-              :class="{ active: connecting }"
-              @click="toggleConnect"
-            >
-              {{ t(connecting ? 'connecting' : 'connect') }}
             </button>
           </div>
           <div class="tool-group" :aria-label="t('shapes.title')">
@@ -704,6 +828,18 @@ function numeric(event: Event) {
             </button>
           </div>
         </div>
+        <div v-if="canvasHint && !hintDismissed" class="canvas-hintbar" role="status">
+          <span class="hint-dot" aria-hidden="true" />
+          <span class="hint-text">{{ canvasHint }}</span>
+          <button
+            type="button"
+            class="hint-close"
+            :aria-label="t('close')"
+            @click="hintDismissed = true"
+          >
+            ×
+          </button>
+        </div>
         <div class="canvas-stage" @dragover.prevent @drop.prevent="drop">
           <DrawingCanvas
             ref="canvas"
@@ -723,24 +859,52 @@ function numeric(event: Event) {
           <div v-if="!scene.nodes.length && !scene.shapes?.length" class="canvas-empty">
             {{ t('emptyHint') }}
           </div>
-          <div class="canvas-caption">
-            <span class="caption-dot" />{{
-              connecting ? t('connectHint') : t(managed ? 'runtimeHint' : 'previewHint')
-            }}
-          </div>
           <div class="canvas-navigation">
             <button type="button" :aria-label="t('zoomOut')" @click="canvas?.zoom(0.8)">−</button>
-            <button type="button" @click="canvas?.fit()">{{ t('fit') }}</button>
             <button type="button" :aria-label="t('zoomIn')" @click="canvas?.zoom(1.25)">＋</button>
           </div>
         </div>
-        <footer class="drawing-status">
-          <span
-            >{{ scene.nodes.length + (scene.shapes?.length ?? 0) }} {{ t('objects') }} ·
-            {{ scene.connections.length }} {{ t('connections') }}</span
-          ><span :class="{ changed: dirty }">{{
-            dirty ? t('unsaved') : `${scene.width} × ${scene.height}`
-          }}</span>
+        <footer class="drawing-status" :aria-label="t('status')">
+          <div class="status-group status-left">
+            <span class="status-item">{{ t('processInstruments', { count: processCount }) }}</span>
+            <span class="status-separator" aria-hidden="true">·</span>
+            <span class="status-item"
+              >{{ objectCount }} {{ t('objects') }} /
+              {{ connectionCount }} {{ t('connections') }}</span
+            >
+          </div>
+          <div class="status-group status-center">
+            <span class="status-item" :class="{ online: connected }">{{
+              connected ? t('connected') : t('disconnected')
+            }}</span>
+            <span class="status-separator" aria-hidden="true">·</span>
+            <button
+              type="button"
+              class="status-link"
+              :disabled="!editing"
+              @click="emit('startup')"
+            >
+              {{ t('startupView') }}：{{ startupViewName || t('noStartupView') }}
+            </button>
+          </div>
+          <div class="status-group status-right">
+            <button type="button" class="status-link" @click="canvas?.fit()">
+              {{ t('fit') }}
+            </button>
+            <template v-if="managed">
+              <span class="status-divider" aria-hidden="true" />
+              <button
+                type="button"
+                class="status-save"
+                :class="{ changed: dirty }"
+                :disabled="!editing || saving || !dirty"
+                :aria-label="t('saveProject')"
+                @click="saveFromStatus"
+              >
+                {{ t('saveStatus') }}
+              </button>
+            </template>
+          </div>
         </footer>
       </main>
       <aside v-if="editing || !managed" class="object-properties">
