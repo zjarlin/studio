@@ -3,7 +3,7 @@ package site.addzero.biz.iot.scada
 import site.addzero.platform.core.ValidationException
 
 /**
- * 单个位号的历史归档组态；未配置时与旧行为一致：每轮采样都归档。
+ * 单个位号的历史归档配置；未配置时与旧行为一致：每轮采样都归档。
  * 周期与死区是两道独立的闸门：周期限制归档频率，死区限制变化幅度，两者都配置时同时生效。
  */
 internal data class ScadaArchiveConfig(
@@ -22,7 +22,7 @@ internal val SCADA_ARCHIVE_KEYS = setOf("enabled", "deadband", "intervalSeconds"
 /** 归档死区上限：超过此值多半是填错单位，直接拒绝而不是静默接受。 */
 internal const val SCADA_ARCHIVE_MAX_DEADBAND = 1.0e12
 
-/** 归档周期 1 秒至 1 天；再短没有意义，再长属于保留策略而不是归档组态。 */
+/** 归档周期 1 秒至 1 天；再短没有意义，再长属于保留策略而不是归档配置。 */
 internal const val SCADA_ARCHIVE_MAX_INTERVAL_SECONDS = 86400L
 
 /** 位号保留 1 天至 10 年；超过十年多半是填错单位。 */
@@ -69,7 +69,7 @@ internal fun validateVariableHistory(content: Map<String, Any?>, type: String?) 
     }
 }
 
-/** 读取生效的归档组态；内容已通过校验，这里只做取值与缺省。 */
+/** 读取生效的归档配置；内容已通过校验，这里只做取值与缺省。 */
 internal fun archiveConfig(content: Map<String, Any?>): ScadaArchiveConfig {
     val history = content["history"] as? Map<*, *> ?: return ScadaArchiveConfig(true, 0.0, 0L, 0L)
     val enabled = history["enabled"] as? Boolean ?: true

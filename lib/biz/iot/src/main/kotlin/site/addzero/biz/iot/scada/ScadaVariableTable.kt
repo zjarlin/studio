@@ -4,7 +4,7 @@ import site.addzero.platform.core.ValidationException
 
 internal const val VARIABLE_TABLE_COLUMNS = 24
 
-/** 变量点表列顺序；导出写表头，导入识别同名表头后跳过。末尾是归档组态、位号工程属性、报警限与设备换算。 */
+/** 变量点表列顺序；导出写表头，导入识别同名表头后跳过。末尾是归档配置、位号工程属性、报警限与设备换算。 */
 internal val VARIABLE_TABLE_HEADER = listOf("标识", "名称", "类型", "来源", "值/表达式", "设备", "点位", "有效秒数", "归档", "死区", "归档周期(秒)", "保留天数", "单位", "小数位", "量程下限", "量程上限", "说明", "低低限", "低限", "高限", "高高限", "报警等级", "换算系数", "换算偏移")
 
 internal val VARIABLE_TABLE_TYPE_ALIASES = mapOf(
@@ -25,7 +25,7 @@ internal val VARIABLE_TABLE_ARCHIVE_ALIASES = mapOf(
 )
 
 /**
- * 解析变量点表；类型与来源接受中英文别名，归档组态默认按旧行为取值。
+ * 解析变量点表；类型与来源接受中英文别名，归档配置默认按旧行为取值。
  * `allowEmpty` 只在点表用于“删除缺失项”时打开：空表表示把当前位号全部交给删除计划判断。
  */
 internal fun parseVariableTable(text: String, allowEmpty: Boolean = false): ScadaTableIssues {
@@ -415,7 +415,7 @@ internal fun exportVariableTable(assets: List<ScadaAsset>): String {
 }
 
 /**
- * 变量行与已保存变量的比较：归档组态只比较生效值，显式写出的默认值（归档开、无闸门）与省略等价。
+ * 变量行与已保存变量的比较：归档配置只比较生效值，显式写出的默认值（归档开、无闸门）与省略等价。
  */
 private fun sameVariable(current: ScadaAsset, row: ScadaTableRow): Boolean =
     sameAsset(row.name, current, row, ::effectiveContent)

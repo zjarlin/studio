@@ -22,11 +22,11 @@ class ScadaNodeSettings {
 @Single
 class NodeScadaEvaluator(private val settings: ScadaNodeSettings) : ScadaEvaluator {
     override suspend fun evaluate(input: String): String = runInterruptible(Dispatchers.IO) {
-        require(input.toByteArray().size <= MAX_BYTES) { "组态计算输入过大" }
+        require(input.toByteArray().size <= MAX_BYTES) { "计算输入过大" }
         val directory = Files.createTempDirectory("scada-evaluation-")
         try {
             for (name in listOf("script.mjs", "assets.mjs", "dashboard.mjs", "control-logic.mjs", "control-assets.mjs", "imports.mjs", "runner.mjs")) {
-                val source = requireNotNull(javaClass.getResourceAsStream("/scada-runtime/$name")) { "组态解释器资源缺失" }
+                val source = requireNotNull(javaClass.getResourceAsStream("/scada-runtime/$name")) { "解释器资源缺失" }
                 source.use { Files.copy(it, directory.resolve(name)) }
             }
             val builder = ProcessBuilder(settings.executable, "--max-old-space-size=64", "--stack-size=2048", directory.resolve("runner.mjs").toString())
@@ -42,11 +42,11 @@ class NodeScadaEvaluator(private val settings: ScadaNodeSettings) : ScadaEvaluat
                 val output = executor.submit<ByteArray> { process.inputStream.readNBytes(MAX_BYTES + 1) }
                 val error = executor.submit<ByteArray> { process.errorStream.readNBytes(4096) }
                 val writer = executor.submit { process.outputStream.bufferedWriter().use { it.write(input) } }
-                check(process.waitFor(3, TimeUnit.SECONDS)) { "组态变量计算超时" }
+                check(process.waitFor(3, TimeUnit.SECONDS)) { "变量计算超时" }
                 writer.get()
                 val bytes = output.get()
-                check(process.exitValue() == 0) { "组态变量计算失败：${String(error.get()).take(2000)}" }
-                check(bytes.size <= MAX_BYTES) { "组态计算输出过大" }
+                check(process.exitValue() == 0) { "变量计算失败：${String(error.get()).take(2000)}" }
+                check(bytes.size <= MAX_BYTES) { "计算输出过大" }
                 String(bytes)
             } finally {
                 process.destroyForcibly()

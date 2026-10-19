@@ -91,7 +91,7 @@ class ScadaActionService(
         val screen = state.assets.singleOrNull { it.kind == "SCREEN" && it.code == screenCode }
             ?: throw ValidationException("画面不存在或不属于当前项目")
         val drawing = screen.content["scadaDrawing"] as? Map<*, *>
-            ?: throw ValidationException("画面缺少组态图纸")
+            ?: throw ValidationException("画面缺少图纸")
         val shapes = drawing["shapes"] as? List<*> ?: emptyList<Any?>()
         val shape = shapes.mapNotNull { it as? Map<*, *> }.singleOrNull { it["id"] == shapeId }
             ?: throw ValidationException("交互图形不存在")

@@ -27,7 +27,7 @@ class ScadaVariableRuntime(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                logger.error("组态变量调度失败", error)
+                logger.error("画面变量调度失败", error)
             }
             delay(250)
         }

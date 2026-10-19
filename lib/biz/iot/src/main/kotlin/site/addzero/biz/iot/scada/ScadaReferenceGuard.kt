@@ -41,7 +41,7 @@ class ScadaReferenceGuard(private val evaluator: ScadaEvaluator) {
             return listOf(syntax)
         }
         val analysis = attempt
-            .onFailure { logger.warn("组态引用分析不可用，退化为循环检测：{}", it.message) }
+            .onFailure { logger.warn("画面引用分析不可用，退化为循环检测：{}", it.message) }
             .getOrNull()
         val cycles = analysis?.cycles ?: fallbackCycles(assets)
         val missing = analysis?.missing ?: emptyList()
@@ -57,7 +57,7 @@ class ScadaReferenceGuard(private val evaluator: ScadaEvaluator) {
     suspend fun requireIntact(assets: List<ScadaAsset>, scope: Set<String>? = null) {
         val violations = violations(assets, scope)
         if (violations.isNotEmpty()) {
-            throw ValidationException("组态引用校验未通过：" + violations.take(3).joinToString("；"))
+            throw ValidationException("画面引用校验未通过：" + violations.take(3).joinToString("；"))
         }
     }
 

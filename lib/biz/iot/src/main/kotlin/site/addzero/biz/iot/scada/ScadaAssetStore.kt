@@ -723,7 +723,7 @@ class ScadaAssetStore(
         return database.transaction { connection ->
             val previous = lockedState(connection, projectId)
             val existing = previous.assets.find { it.id == input.id && it.kind != "SCREEN" }
-                ?: throw NotFoundException("组态资产不存在")
+                ?: throw NotFoundException("资产不存在")
             requireRevision(input.expectedRevision, existing.revision)
             val users = previous.assets.filter { it.id != existing.id && references(it, existing) }
             if (users.isNotEmpty()) {
@@ -735,7 +735,7 @@ class ScadaAssetStore(
         }
     }
 
-    /** 项目组态资产回收站按类型分页，归档历史仍沿用原资产身份。 */
+    /** 项目资产回收站按类型分页，归档历史仍沿用原资产身份。 */
     fun archived(projectId: String, kind: String, pageNo: Int, pageSize: Int): ScadaArchivedAssetPage {
         authorize(projectId)
         if (kind !in setOf("SCREEN", "VARIABLE", "FUNCTION", "SCRIPT", "FLOW", "SYMBOL", "CONTROL_LOGIC") || pageNo !in 1..100000 || pageSize !in 1..100) {
@@ -769,7 +769,7 @@ class ScadaAssetStore(
                 """SELECT * FROM iot_scada_asset WHERE id=? AND project_id=? AND tenant_id=?
                    AND deleted=1 AND kind IN ('SCREEN','VARIABLE','FUNCTION','SCRIPT','FLOW','SYMBOL','CONTROL_LOGIC')""",
                 id, projectId.toLong(), tenant(), map = ::asset,
-            ).singleOrNull() ?: throw NotFoundException("已归档的组态资产不存在")
+            ).singleOrNull() ?: throw NotFoundException("已归档的资产不存在")
             requireRevision(input.expectedRevision, archived.revision)
             if (previous.assets.any { (archived.kind == "SCREEN" || it.kind != "SCREEN") && it.code == archived.code }) {
                 throw BusinessException(409, "资产标识已被占用，无法恢复：${archived.code}")
@@ -840,12 +840,12 @@ class ScadaAssetStore(
         }
         val principal = context.current.principal ?: throw AuthorizationException()
         if ("*:*" !in principal.permissions && "scada:engineering:access" !in principal.permissions) {
-            throw AuthorizationException("需要组态工程权限")
+            throw AuthorizationException("需要工程权限")
         }
     }
 
     private fun tenant(): Long = context.current.visitTenantId
-        ?: throw AuthorizationException("组态资产需要明确的租户上下文")
+        ?: throw AuthorizationException("资产需要明确的租户上下文")
 
     private fun lockKey(projectId: String) = "iot.scada:${tenant()}:$projectId"
 
@@ -934,7 +934,7 @@ class ScadaAssetStore(
     /** 包格式与规模的基本约束：计划与导入共用，避免两边判定不一致。 */
     private fun requireBundle(bundle: ScadaBundle) {
         if (bundle.format != SCADA_BUNDLE_FORMAT) {
-            throw ValidationException("不是本平台的组态工程包")
+            throw ValidationException("不是本平台的工程包")
         }
         if (bundle.version != SCADA_BUNDLE_VERSION) {
             throw ValidationException("工程包版本不受支持：${bundle.version}")
@@ -989,7 +989,7 @@ class ScadaAssetStore(
         runCatching { guard.requireIntactBlocking(universe, scope = restored.map { it.code }.toSet()) }
             .onFailure { failure ->
                 // 引用完整性是一次整体判定，归到本次导入的资产上，说明清楚是哪一类问题。
-                val reason = failure.message?.removePrefix("组态引用校验未通过：") ?: "引用完整性不通过"
+                val reason = failure.message?.removePrefix("画面引用校验未通过：") ?: "引用完整性不通过"
                 restored.forEach { asset -> add(asset.code to reason) }
             }
     }
@@ -1013,7 +1013,7 @@ class ScadaAssetStore(
 
     private fun validateSize(value: Map<String, Any?>) {
         if (database.mapper.writeValueAsBytes(value).size > 4 * 1024 * 1024) {
-            throw ValidationException("单项组态资产内容不得超过 4 MiB")
+            throw ValidationException("单项资产内容不得超过 4 MiB")
         }
     }
 
@@ -1040,6 +1040,6 @@ private fun kindLabel(kind: String): String = when (kind) {
 
 private fun requireRevision(expected: String, actual: String) {
     if (expected != actual) {
-        throw BusinessException(409, "组态资产已被其他成员修改，请保留草稿并重新加载")
+        throw BusinessException(409, "资产已被其他成员修改，请保留草稿并重新加载")
     }
 }

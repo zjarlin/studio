@@ -200,7 +200,7 @@ private fun validateFunctionParameterTypes(content: Map<String, Any?>, parameter
 
 internal val FUNCTION_PARAMETER_TYPES = setOf("number", "string", "boolean")
 
-/** 大屏组件协议；与组态画面共用变量绑定语义，但只保存引用与摆放。 */
+/** 大屏组件协议；与画面共用变量绑定语义，但只保存引用与摆放。 */
 private val DASHBOARD_WIDGET_TYPES = setOf("SYMBOL", "SCREEN_REF", "CHART", "METRIC", "TEXT", "CLOCK")
 private val DASHBOARD_CHART_KINDS = setOf("LINE", "BAR", "PIE", "GAUGE", "RADAR")
 private val DASHBOARD_WIDGET_ID = Regex("[A-Za-z0-9_-]{1,80}")

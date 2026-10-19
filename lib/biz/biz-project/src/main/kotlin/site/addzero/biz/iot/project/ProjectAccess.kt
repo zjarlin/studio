@@ -7,7 +7,7 @@ import site.addzero.platform.core.AuthorizationException
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.ValidationException
 
-/** 现有业务项目的可访问投影，不创建独立的组态工程身份。 */
+/** 现有业务项目的可访问投影，不创建独立的工程身份。 */
 data class AccessibleProject(val id: String, val name: String)
 
 @Single

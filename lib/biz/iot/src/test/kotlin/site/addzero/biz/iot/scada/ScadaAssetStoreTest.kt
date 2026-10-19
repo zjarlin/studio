@@ -677,7 +677,7 @@ class ScadaAssetStoreTest {
                     setBody("""{"type":"SET_VARIABLE","target":"temperature","value":84}""")
                 }
                 assertContains(denied.bodyAsText(), "\"code\":403")
-                assertContains(denied.bodyAsText(), "需要组态工程权限")
+                assertContains(denied.bodyAsText(), "需要工程权限")
                 assertEquals(42, store.state("10").assets.single().content["value"])
                 context.permissions = setOf("scada:engineering:access")
             }
