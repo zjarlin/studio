@@ -1,5 +1,11 @@
 package site.addzero.platform.crud.graph.assist
 
+import tools.jackson.core.JsonGenerator
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.SerializationContext
+import tools.jackson.databind.ValueSerializer
+import site.addzero.platform.web.platformObjectMapper
 import site.addzero.platform.persistence.model.BaseNode
 import site.addzero.platform.persistence.model.BaseNodeRelation
 import site.addzero.platform.persistence.model.BaseSort
@@ -16,6 +22,37 @@ fun <N : BaseNode> Graph<N>.toTree(nodeTypeFlow: List<String> = emptyList()): Li
         toCompleteTree()
     } else {
         toTypedTree(normalizedFlow)
+    }
+}
+
+/**
+ * 把树节点写成扁平结构：节点字段直接展开，其余字段为 children。
+ *
+ * 不依赖 Jackson 的 `@JsonUnwrapped`，保证 Jackson 2/3 下形状一致。
+ * 节点先按平台规则序列化成树，再逐个字段写入，因此 Long -> 字符串等规则不会丢失。
+ */
+class GraphTreeNodeSerializer<N : BaseNode> : ValueSerializer<GraphTreeNode<N>>() {
+    override fun serialize(
+        value: GraphTreeNode<N>,
+        generator: JsonGenerator,
+        context: SerializationContext,
+    ) {
+        val nodeFields = PLATFORM_MAPPER.valueToTree<JsonNode>(value.node)
+        generator.writeStartObject()
+        nodeFields.properties().forEach { entry ->
+            generator.writeName(entry.key)
+            context.writeValue(generator, entry.value)
+        }
+        generator.writeName(CHILDREN_PROPERTY)
+        context.writeValue(generator, value.children)
+        generator.writeEndObject()
+    }
+
+    private companion object {
+        const val CHILDREN_PROPERTY = "children"
+
+        /** 节点字段必须与普通响应一致，这里沿用平台的 Jackson 配置。 */
+        val PLATFORM_MAPPER: ObjectMapper = platformObjectMapper()
     }
 }
 
