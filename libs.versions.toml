@@ -60,7 +60,6 @@ koog-prompt-executor-model = { module = "ai.koog:prompt-executor-model", version
 koog-http-client-ktor = { module = "ai.koog:http-client-ktor", version.ref = "koog" }
 koog-agents-core = { module = "ai.koog:agents-core", version.ref = "koog" }
 koog-agents-tools = { module = "ai.koog:agents-tools", version.ref = "koog" }
-koog-serialization-jackson = { module = "ai.koog:serialization-jackson", version.ref = "koog" }
 bcrypt = { module = "at.favre.lib:bcrypt", version.ref = "bcrypt" }
 snowflake-id-core = { module = "io.github.kronst:snowflake-id-core", version.ref = "snowflake-id" }
 krontab = { module = "dev.inmo:krontab", version.ref = "krontab" }

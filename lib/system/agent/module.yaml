@@ -25,7 +25,6 @@ dependencies:
   - $libs.koog.http.client.ktor
   - $libs.koog.agents.core: exported
   - $libs.koog.agents.tools: exported
-  - $libs.koog.serialization.jackson
   - $libs.koin.ktor
   - $libs.nimbus.jose.jwt
 

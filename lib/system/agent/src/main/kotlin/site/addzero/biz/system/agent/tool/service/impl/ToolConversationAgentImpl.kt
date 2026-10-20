@@ -16,9 +16,6 @@ import ai.koog.prompt.message.RequestMetaInfo
 import ai.koog.prompt.message.ResponseMetaInfo
 import ai.koog.prompt.params.LLMParams
 import ai.koog.serialization.JSONObject
-import ai.koog.serialization.jackson.JacksonSerializer
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.module.kotlin.KotlinModule
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -38,6 +35,7 @@ import site.addzero.biz.system.agent.definition.prompt.outputLimit
 import site.addzero.biz.system.agent.definition.prompt.preparePromptHistory
 import site.addzero.biz.system.agent.provider.resolveOpenAIModel
 import site.addzero.biz.system.agent.provider.isEstimatedOpenAIModel
+import site.addzero.platform.web.platformObjectMapper
 import site.addzero.biz.system.agent.response.AgentResponseFunctionTool
 import site.addzero.biz.system.agent.response.AgentResponseProtocolException
 import site.addzero.biz.system.agent.response.toTextSchema
@@ -478,6 +476,4 @@ private operator fun AgentContextUsage.plus(other: AgentContextUsage): AgentCont
 )
 
 private const val MAX_TOOL_ITERATIONS = 32
-private val koogToolSerializer = JacksonSerializer(
-    ObjectMapper().registerModule(KotlinModule.Builder().build()),
-)
+private val koogToolSerializer = PlatformJsonSerializer(platformObjectMapper())
