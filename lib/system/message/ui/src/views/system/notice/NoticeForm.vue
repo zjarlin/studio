@@ -21,11 +21,12 @@
               clearable
               placeholder="请选择公告类型"
             >
+              <!-- why 用字符串字典：后端 type/messageType 取值为 notice / announcement，parseInt 会得到 NaN key 导致下拉无限重渲染 -->
               <el-option
-                v-for="dict in getIntDictOptions(DICT_TYPE.SYSTEM_NOTICE_TYPE)"
-                :key="parseInt(dict.value as any)"
+                v-for="dict in getStrDictOptions(DICT_TYPE.SYSTEM_NOTICE_TYPE)"
+                :key="dict.value"
                 :label="dict.label"
-                :value="parseInt(dict.value as any)"
+                :value="dict.value"
               />
             </el-select>
           </el-form-item>
@@ -55,9 +56,9 @@
             >
               <el-option
                 v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-                :key="parseInt(dict.value as any)"
+                :key="dict.value"
                 :label="dict.label"
-                :value="parseInt(dict.value as any)"
+                :value="dict.value"
               />
             </el-select>
           </el-form-item>
@@ -130,7 +131,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from "@/utils/dict";
+import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from "@/utils/dict";
 import { CommonStatusEnum } from "@/utils/constants";
 import * as NoticeApi from "@/api/system/notice";
 import * as RoleApi from "@/api/system/role";
@@ -153,7 +154,7 @@ const formType = ref(""); // 表单的类型：create - 新增；update - 修改
 const formData = ref<NoticeFormData>({
   id: undefined,
   title: "",
-  type: 2,
+  type: "announcement",
   content: "",
   status: CommonStatusEnum.ENABLE,
   publisherDept: "",
@@ -226,7 +227,7 @@ const resetForm = () => {
   formData.value = {
     id: undefined,
     title: "",
-    type: 2,
+    type: "announcement",
     content: "",
     status: CommonStatusEnum.ENABLE,
     publisherDept: "",
@@ -250,7 +251,7 @@ const normalizeNoticeFormData = (
   return {
     id: notice.id,
     title: notice.title ?? "",
-    type: notice?.type ?? 2,
+    type: notice?.type ?? "announcement",
     content: notice.content ?? "",
     status: notice.status ?? CommonStatusEnum.ENABLE,
     level: notice?.level ?? 0,
