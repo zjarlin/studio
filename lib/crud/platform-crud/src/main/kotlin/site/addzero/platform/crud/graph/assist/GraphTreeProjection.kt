@@ -28,7 +28,7 @@ fun <N : BaseNode> Graph<N>.toTree(nodeTypeFlow: List<String> = emptyList()): Li
 /**
  * 把树节点写成扁平结构：节点字段直接展开，其余字段为 children。
  *
- * 不依赖 Jackson 的 `@JsonUnwrapped`，保证 Jackson 2/3 下形状一致。
+ * 只用平台 Jackson 3 的序列化能力，不依赖注解展开，节点字段始终平铺。
  * 节点先按平台规则序列化成树，再逐个字段写入，因此 Long -> 字符串等规则不会丢失。
  */
 class GraphTreeNodeSerializer<N : BaseNode> : ValueSerializer<GraphTreeNode<N>>() {
