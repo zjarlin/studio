@@ -6,7 +6,6 @@ apply:
 
 dependencies:
   - ../device-runtime
-  - ../device-simulator
   - ../../core/impl-application-ktor: exported
   - ../../database/impl-database-ktor
   - $libs.kotlinx.coroutines.core

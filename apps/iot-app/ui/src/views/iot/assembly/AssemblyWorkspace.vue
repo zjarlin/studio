@@ -37,9 +37,8 @@ import AssemblyModels from './AssemblyModels.vue'
 import AssemblyConnections from './AssemblyConnections.vue'
 import AssemblyBehaviors from './AssemblyBehaviors.vue'
 import AssemblyObservations from './AssemblyObservations.vue'
-import AssemblySimulation from './AssemblySimulation.vue'
 import AssemblyAgentDrawer from './AssemblyAgentDrawer.vue'
-const panels = { models: AssemblyModels, connections: AssemblyConnections, behaviors: AssemblyBehaviors, observations: AssemblyObservations, simulation: AssemblySimulation }
+const panels = { models: AssemblyModels, connections: AssemblyConnections, behaviors: AssemblyBehaviors, observations: AssemblyObservations }
 const props = defineProps<{ owner: WorkspaceOwner; section: keyof typeof panels }>()
 const emit = defineEmits<{ refresh: [] }>()
 const context = useAssembly(props.owner)

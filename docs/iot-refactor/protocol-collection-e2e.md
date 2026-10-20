@@ -40,15 +40,9 @@ RTU/ASCII 本次使用 TCP 承载相应帧，未覆盖实体串口。此报告�
 
 ## 重复执行
 
-仓库入口见 [示例 README](../../examples/tianjin-assembly/README.md) 与 [Agent 指南](../../examples/tianjin-assembly/AGENTS.md)。账号密码仅从环境变量读取。
+> 2026-10-20：天津示例脚本与内置模拟器已移除，模拟器统一由独立部署的 [ProtoForge](../../apps/iot-platform/deployment/protoforge/README.md) 承担。
 
-```sh
-IOT_API_URL=http://127.0.0.1:48161/admin-api \
-  python3 examples/tianjin-assembly/protocol_acceptance.py
-python3 -m unittest discover -s examples/tianjin-assembly -p 'test_*.py'
-IOT_SIMULATOR_PYTHON="$PWD/studio/lib/iot/device-simulator/build/runtime/bin/python" \
-  ./kotlin test -m protocol-reader -m device-simulator
-```
+原复跑流程为：在隔离宿主上对 `examples/tianjin-assembly/protocol_acceptance.py` 传入 `IOT_API_URL`，再用 `./kotlin test -m protocol-reader -m device-simulator` 跑库内协议测试；该示例脚本与内置模拟器模块均已移除，现行模拟器见 ProtoForge。
 
 本轮原始结果：`/tmp/iot-protocol-collection-e2e.json`、`/tmp/iot-protocol-collection-e2e-delivery.log`、`/tmp/iot-protocol-e2e-persistence.log`、`/tmp/iot-tianjin-e2e-acceptance-delivery.log`、`/tmp/iot-protocol-recovery-tests.log`。
 

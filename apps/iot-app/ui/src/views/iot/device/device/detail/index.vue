@@ -19,13 +19,6 @@
       <el-tab-pane label="设备日志" name="log">
         <DeviceDetailsLog v-if="activeTab === 'log'" :device-key="device.deviceKey" />
       </el-tab-pane>
-      <el-tab-pane label="模拟设备" name="simulator">
-        <DeviceDetailsSimulator
-          v-if="activeTab === 'simulator'"
-          :product="product"
-          :device="device"
-        />
-      </el-tab-pane>
       <el-tab-pane label="设备配置" name="config">
         <DeviceDetailConfig
           v-if="activeTab === 'config'"
@@ -44,7 +37,6 @@ import DeviceDetailsHeader from './DeviceDetailsHeader.vue'
 import DeviceDetailsInfo from './DeviceDetailsInfo.vue'
 import DeviceDetailsModel from './DeviceDetailsModel.vue'
 import DeviceDetailsLog from './DeviceDetailsLog.vue'
-import DeviceDetailsSimulator from './DeviceDetailsSimulator.vue'
 import DeviceDetailConfig from './DeviceDetailConfig.vue'
 
 defineOptions({ name: 'IoTDeviceDetail' })

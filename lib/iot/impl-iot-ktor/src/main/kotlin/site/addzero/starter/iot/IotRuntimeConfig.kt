@@ -10,9 +10,6 @@ interface IotRuntimeConfigSpi {
     /** 推送/订阅型接入总开关；独立于 [collectionEnabled]，默认与数据库可用性一致。 */
     val pushIngestionEnabled: Boolean
     val collectionRetryDelayMillis: Long
-    val simulatorEnabled: Boolean
-    val simulatorReapIntervalMillis: Long
-    val simulatorSerialBridgeExecutable: String
 }
 
 /** 模块专属环境变量入口，使扩展无需修改宿主配置模板。 */
@@ -51,23 +48,6 @@ class ApplicationConfigIotRuntimeConfigSpi(
             environmentName = "IOT_COLLECTION_RETRY_DELAY_MILLIS",
             defaultValue = 1_000,
         )
-
-    override val simulatorEnabled: Boolean
-        get() = databaseConfig.enabled && boolean(
-            path = "app.simulator.enabled",
-            environmentName = "IOT_SIMULATOR_ENABLED",
-            defaultValue = true,
-        )
-
-    override val simulatorReapIntervalMillis: Long
-        get() = positiveLong(
-            path = "app.simulator.reapIntervalMillis",
-            environmentName = "IOT_SIMULATOR_REAP_INTERVAL_MILLIS",
-            defaultValue = 5_000,
-        )
-
-    override val simulatorSerialBridgeExecutable: String
-        get() = valueOrNull("app.simulator.serialBridge", "IOT_SIMULATOR_SERIAL_BRIDGE") ?: "socat"
 
     private fun valueOrNull(path: String, environmentName: String): String? =
         environment.value(environmentName)?.trim()?.takeIf(String::isNotEmpty)

@@ -11,12 +11,12 @@ import kotlin.test.assertTrue
 
 class IotFrontendGenerationMetadataMigrationTest {
     @Test
-    fun `模拟器保留共享工作台并隐藏独立菜单`() {
-        val route = runtimeMetadataSnapshot().routes.getValue("iotSimulator")
-        assertEquals("/iot/simulator", route.path)
-        assertEquals(false, route.menu?.enabled)
-        assertEquals("iot.simulator.server", route.detailWorkspace?.tabs?.single()?.componentKey)
-        assertEquals("设备模拟器", route.displayName)
+    fun `内置设备模拟器已移除`() {
+        assertFalse(runtimeMetadataSnapshot().routes.containsKey("iotSimulator"))
+        val model = runtimeMetadataSnapshot().routes.getValue("iotDevice")
+        assertFalse(model.detailWorkspace?.tabs.orEmpty().any { it.tabCode == "simulation" })
+        val product = runtimeMetadataSnapshot().routes.getValue("iotProduct")
+        assertFalse(product.detailWorkspace?.tabs.orEmpty().any { it.tabCode == "simulation" })
     }
 
     @Test

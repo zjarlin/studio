@@ -4,7 +4,7 @@
 
 ## 边界与依赖
 
-宿主依赖 `//backend/biz/iot`，同时选择 `//studio/lib/iot/protocol-reader` 和 `//studio/lib/iot/device-simulator` 的实现。业务模块负责资产授权、装配事务、运行调度和 PostgreSQL / SQLite 持久化；协议、模型解析和动作执行复用 `device-api`、`thing-model`、`device-runtime`，禁止在 Controller 中重新实现协议。
+宿主依赖 `//backend/biz/iot`，同时选择 `//studio/lib/iot/protocol-reader` 的实现。设备模拟器统一使用独立部署的 ProtoForge，不再内置模拟协议服务器。业务模块负责资产授权、装配事务、运行调度和 PostgreSQL / SQLite 持久化；协议、模型解析和动作执行复用 `device-api`、`thing-model`、`device-runtime`，禁止在 Controller 中重新实现协议。
 
 不在本模块新增规则方案命名空间、拓扑发布版本或自动拓扑切换。`iot_assembly_state.revision` 仅是配置乐观锁与在途结果隔离标记；模型版本是不可变的 WoT TM 发布版本。
 
@@ -26,8 +26,6 @@
 
 `DeviceOperations.execute(owner, "WRITE" / "INVOKE", input)` 要求请求标识和配置修订，重复请求返回原记录。`UNKNOWN` 和中断后的 `PENDING` 不代表失败且不能自动重放。多步骤动作不提供事务回滚。
 
-`SimulatorService` 管理独立 `iotSimulator` 聚合，协议配置、运行快照、日志保存在 `iot_simulator_*`。`SimulatorLinks` 提供产品/设备可选关联，不要求模拟器归属于业务设备。模拟器页面的客户端读写只写模拟日志；设备显式使用模拟地址并启用采集后，才走正常遥测入库。关闭页面不会停止服务，宿主调用 `reap()` 回收退出或已删除的实例，关闭时调用 `shutdown()`。
-
 ## 配置与验证
 
 运行前通过宿主 Flyway 安装模块资源中的迁移。迁移必须先在原库备份恢复的克隆库中执行；不能把手工执行迁移的设计库直接当 Flyway 验收库。原资产缺少租户信息时不能猜测归属。
@@ -40,11 +38,11 @@ IOT_TEST_JDBC_URL=jdbc:postgresql://localhost:5432/test IOT_TEST_DB_USER=test ./
 ./kotlin package -m iot-platform -f executable-jar
 ```
 
-集成测试在指定测试库中创建、删除独立 schema。参考 `AssemblyStoreIntegrationTest`，不要针对生产库运行。模拟器运行依赖及安装入口见 `studio/lib/iot/device-simulator/AGENTS.md`。
+集成测试在指定测试库中创建、删除独立 schema。参考 `AssemblyStoreIntegrationTest`，不要针对生产库运行。
 
-SQLite 桌面使用独立 `db/migration-sqlite` 迁移、单实例和单连接池（`maximumPoolSize=1`）。采集注入 `DatabaseLock`，SQLite 使用进程内锁，PostgreSQL 保留跨进程 advisory lock。手写聚合 SQL 的 JSON、时间、UUID 参数和行锁由 `AssemblySqlDialect.kt` 适配；不要在公共查询中增加 PostgreSQL 专用表达式。`SqliteAssemblyIntegrationTest` 不需要外部数据库，覆盖真实迁移、装配、遥测、幂等操作、模拟器存储和重启读取。此基线面向新建本地库，不迁移生产历史数据。
+SQLite 桌面使用独立 `db/migration-sqlite` 迁移、单实例和单连接池（`maximumPoolSize=1`）。采集注入 `DatabaseLock`，SQLite 使用进程内锁，PostgreSQL 保留跨进程 advisory lock。手写聚合 SQL 的 JSON、时间、UUID 参数和行锁由 `AssemblySqlDialect.kt` 适配；不要在公共查询中增加 PostgreSQL 专用表达式。`SqliteAssemblyIntegrationTest` 不需要外部数据库，覆盖真实迁移、装配、遥测、幂等操作和重启读取。此基线面向新建本地库，不迁移生产历史数据。
 
-前端工作台由 PostgreSQL 元数据的 `CUSTOM_PANEL` 和 `REST_PAGE` 生成，宿主注册本文末尾的分区面板。产品/设备详情页的装配区按单一职责拆分为模型、装配、连接、点位、动作、事件、实时数据、采集历史和模拟；禁止再使用“连接与点位”或“动作与事件”这种复合页签。模型编辑必须在主工作区内完成，模型较大时不得用弹窗表单承载完整编辑器。先在 Studio 编辑 PG 元数据并修改必要的编译器，再物化前端；新环境通过显式 refresh 安装初始化迁移，不导出元数据快照，禁止手改带生成标记的文件。
+前端工作台由 PostgreSQL 元数据的 `CUSTOM_PANEL` 和 `REST_PAGE` 生成，宿主注册本文末尾的分区面板。产品/设备详情页的装配区按单一职责拆分为模型、装配、连接、点位、动作、事件、实时数据和采集历史；禁止再使用“连接与点位”或“动作与事件”这种复合页签。模型编辑必须在主工作区内完成，模型较大时不得用弹窗表单承载完整编辑器。先在 Studio 编辑 PG 元数据并修改必要的编译器，再物化前端；新环境通过显式 refresh 安装初始化迁移，不导出元数据快照，禁止手改带生成标记的文件。
 
 ## 传输与旧资产映射
 
@@ -56,13 +54,11 @@ SQLite 桌面使用独立 `db/migration-sqlite` 迁移、单实例和单连接�
 
 移除属性或组件时必须在同一事务中归档属性身份并清除 `iot_aggregate_latest`，保留 `iot_aggregate_telemetry` 历史；最新值查询只返回未归档属性，避免重新应用产品后显示重复点位。点位标定存在 `iot_interaction_binding.quadratic/scale/offset_value`，工程值公式为 `y = a*x^2 + k*x + b`；旧数据 `a=0` 保持线性兼容，可写点不得配置非零二次项。
 
-新资产第一次保存装配时按当前上下文确定租户；已有资产的空租户不推断或批量改写。模拟实例每 5 秒心跳，失去进程超过 90 秒标记 EXPIRED；这不表示设备写入失败，操作 PENDING/UNKNOWN 仍禁止自动重放。
+新资产第一次保存装配时按当前上下文确定租户；已有资产的空租户不推断或批量改写。操作 PENDING/UNKNOWN 不表示设备写入失败，禁止自动重放。
 
 资产全图读取 `iot_asset_relation`：设备/产品装配关系直接来自唯一写入表；已有分类、项目和包含关系从所属目录实时投影。`iot_group` 同样是实时读模型，不得写入或消费 `*_import` 快照。这样分类改名、关联变化与新建分类不会让图漂移。不同类型使用类型加原 ID 的映射，不能仅按数值 ID 猜端点。
 
-设备详情的采集历史使用 `/assembly/history-page?id=...&pageNo=1&pageSize=10`，返回 `list/total`，默认最近 24 小时，可指定 ISO `from/to`，最大 31 天、每页最大 100。沿用当前宿主生成器分页契约；翻页要求稳定结果时固定 `to`。面板分别注册为 `iot.assembly.models/components/connections/points/actions/events/observations/history/simulation`，不再注册单一嵌套工作台。历史由元数据注册的 CUSTOM_PANEL 消费原分页接口，与实时页共用点位标题、质量和时间显示；固定查询时间上界后翻页，刷新再推进时间范围。天津配置及完整模拟验收见仓库 `examples/tianjin-assembly/README.md`。
-
-独立设备模拟器菜单和列表由 `iotSimulator` PostgreSQL 元数据生成；宿主注册 `iot.simulator.server` 面板。配置保存必须携带 expectedRevision，运行中禁止改配/删除。复用 `DeviceSimulator.prepare/protocols`，不在 Controller 解析 S7/Modbus 地址。修改后运行 simulator 的真实协议测试及 iot 的隔离 schema 集成测试，并重新生成前端。
+设备详情的采集历史使用 `/assembly/history-page?id=...&pageNo=1&pageSize=10`，返回 `list/total`，默认最近 24 小时，可指定 ISO `from/to`，最大 31 天、每页最大 100。沿用当前宿主生成器分页契约；翻页要求稳定结果时固定 `to`。面板分别注册为 `iot.assembly.models/components/connections/points/actions/events/observations/history`，不再注册单一嵌套工作台。历史由元数据注册的 CUSTOM_PANEL 消费原分页接口，与实时页共用点位标题、质量和时间显示；固定查询时间上界后翻页，刷新再推进时间范围。设备模拟与协议联调使用独立部署的 ProtoForge，见 `apps/iot-platform/deployment/protoforge/README.md`。
 
 MQTT 驱动目录来自 protocol-mqtt，AssemblyRuntime 按 subscriptionBased 原生订阅入库，重连带退避；连接状态综合所有点位质量，不能被单个活跃主题覆盖。坏质量仍存 null。发布指令在操作审计中记 PUBLISHED；UNKNOWN 保持未知，不可当作失败自动重试。
 

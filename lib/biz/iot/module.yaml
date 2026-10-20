@@ -10,7 +10,6 @@ apply:
 dependencies:
   - ../../full-stack-scada
   - ../../iot/device-runtime
-  - ../../iot/device-simulator-api
   - ../iot-driver: exported
   - ../../text/text-core
   - ../../system/audit-model: exported
@@ -26,7 +25,6 @@ dependencies:
 
 test-dependencies:
   - ../../openapi/impl-openapi-ktor
-  - ../../iot/device-simulator
   - ../../iot/protocol-reader
   - $libs.ktor.server.test.host
 

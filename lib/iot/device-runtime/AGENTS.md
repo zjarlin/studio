@@ -26,7 +26,7 @@ Ktor 启动器只依赖对应接口并负责启动、重试和取消。实现使
 
 ## 验证
 
-宿主根目录执行 `./kotlin test -m device-runtime`。真实 SDK 通信和模拟服务器在 device-simulator 模块验证；本库不承诺自身测试证明数据库或前端闭环。
+宿主根目录执行 `./kotlin test -m device-runtime`。真实 SDK 通信由独立部署的 ProtoForge 及协议驱动测试验证；本库不承诺自身测试证明数据库或前端闭环。
 
 - 配置切换须先取消旧执行协程，再调用 `connections.retain(liveConnections)` 释放不再引用的会话；相同设置的共享连接保持打开。
 

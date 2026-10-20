@@ -20,7 +20,7 @@ try {
 } finally { session.close() }
 ```
 
-示例所需 Broker 可用 `device-simulator` 的 MQTT 模板启动；此客户端模块自身不启动 Broker。`mqtt:ssl://host:8883` 使用 JVM 默认信任库进行 TLS 验证，不提供跳过证书验证选项。用户名、密码使用 URL 编码查询参数 username/password，禁止写入日志；密码在目录元数据中标记为 secret。
+示例所需 Broker 使用独立部署的 ProtoForge MQTT 模拟；此客户端模块自身不启动 Broker。`mqtt:ssl://host:8883` 使用 JVM 默认信任库进行 TLS 验证，不提供跳过证书验证选项。用户名、密码使用 URL 编码查询参数 username/password，禁止写入日志；密码在目录元数据中标记为 secret。
 
 ## 地址与运行语义
 
@@ -39,7 +39,7 @@ try {
 在包含 studio 和 ./kotlin 的宿主根目录：
 
 ```sh
-./kotlin test -m protocol-mqtt -m protocol-reader -m device-simulator -m device-runtime
+./kotlin test -m protocol-mqtt -m protocol-reader -m device-runtime
 ```
 
-真实 Broker 验证见 `../device-simulator/src/test/kotlin/site/addzero/iot/simulation/MessageSimulatorTest.kt`。PostgreSQL 闭环见宿主 `examples/tianjin-assembly/protocol_acceptance.py --protocol mqtt`；必须显式指定隔离测试库的宿主 API，不能把库测试当作入库证明。
+真实 Broker 验证针对独立部署的 ProtoForge MQTT 模拟，再由实际采集调度入库核对；必须显式指定隔离测试库的宿主 API，不能把库测试当作入库证明。

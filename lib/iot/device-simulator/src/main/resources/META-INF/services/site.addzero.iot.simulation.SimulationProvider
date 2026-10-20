@@ -1,4 +1,0 @@
-site.addzero.iot.simulation.RegisterSimulationProvider
-site.addzero.iot.simulation.MessageSimulationProvider
-site.addzero.iot.simulation.MemorySimulationProvider
-site.addzero.iot.simulation.NodeSimulationProvider

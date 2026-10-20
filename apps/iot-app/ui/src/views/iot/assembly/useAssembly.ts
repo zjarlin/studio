@@ -1,4 +1,3 @@
-import type { SimulatorProtocol } from '../simulator/types'
 import { computed, ref, toRaw } from 'vue'
 import request from '@/config/axios'
 import type { WorkspaceOwner } from '@/components/DetailWorkspacePanel/registry'
@@ -13,7 +12,6 @@ export function useAssembly(owner: WorkspaceOwner) {
   const configuration = ref<AssemblyConfiguration>()
   const models = ref<ModelDocument[]>([])
   const drivers = ref<DriverDescriptor[]>([])
-  const simulators = ref<SimulatorProtocol[]>([])
   const get = <T>(path: string, query = {}) => request.get<T>({ url: prefix + path, params: { ...params, ...query } })
   const post = <T>(path: string, data?: unknown) => request.post<T>({ url: prefix + path, params, data })
   const describe = () => request.download<Blob>({ url: prefix + '/description', params })
@@ -34,11 +32,10 @@ export function useAssembly(owner: WorkspaceOwner) {
     try {
       const [assembly, documents, capabilities] = await Promise.all([
         get<AssemblyView>(''), get<ModelDocument[]>('/models'),
-        get<{ drivers: DriverDescriptor[]; simulators: typeof simulators.value }>('/capabilities')
+        get<{ drivers: DriverDescriptor[] }>('/capabilities')
       ])
       models.value = documents
       drivers.value = capabilities.drivers
-      simulators.value = capabilities.simulators
       accept(assembly)
     } finally { busy.value = false }
   }
@@ -79,7 +76,7 @@ export function useAssembly(owner: WorkspaceOwner) {
     })
   })
   const dirty = computed(() => JSON.stringify(configuration.value) !== JSON.stringify(view.value?.configuration))
-  return { kind, busy, view, configuration, models, drivers, simulators, affordances, dirty, load, save, stop, applyProduct, publish, get, post, describe }
+  return { kind, busy, view, configuration, models, drivers, affordances, dirty, load, save, stop, applyProduct, publish, get, post, describe }
 }
 
 export type AssemblyContext = ReturnType<typeof useAssembly>

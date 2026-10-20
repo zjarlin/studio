@@ -4,10 +4,6 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.iot.runtime.PropertySample
-import site.addzero.biz.iot.simulation.SimulatorStore
-import site.addzero.biz.iot.simulation.SimulatorConfigurationInput
-import site.addzero.iot.simulation.SimulationConfiguration
-import site.addzero.iot.simulation.SimulationPoint
 import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.platform.persistence.DatabaseRuntime
 import java.nio.file.Path
@@ -17,31 +13,6 @@ import site.addzero.biz.iot.product.generated.entity.*
 import site.addzero.biz.iot.device.generated.entity.*
 
 class SqliteAssemblyIntegrationTest {
-    @Test
-    fun `桌面模拟器持久化运行日志并拒绝并发启动`(@TempDir directory: Path) {
-        val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("simulator.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
-        DatabaseRuntime.createDataSource(config).use { source ->
-            DatabaseRuntime.migrate(source, config)
-            val services = AssemblyTestServices(source)
-            services.context.tenant = 1
-            services.database.transaction { connection ->
-                connection.execute("INSERT INTO iot_simulator(id,name,tenant_id,deleted,create_time) VALUES(1,'Example',1,0,?)", Instant.now().utc())
-            }
-            val store = SimulatorStore(services.database)
-            val simulation = SimulationConfiguration("s7", listOf(SimulationPoint("red", "%Q0.1:BOOL", false)))
-            assertEquals("1", store.save(1, SimulatorConfigurationInput("0", simulation)).revision)
-            val run = store.start(1, "1", simulation, "s7:cotp://127.0.0.1:1234")
-            assertThrows(IllegalArgumentException::class.java) { store.start(1, "1", simulation, "example") }
-            assertThrows(IllegalArgumentException::class.java) { store.save(1, SimulatorConfigurationInput("1", simulation)) }
-            store.record(run, "CLIENT_WRITE", mapOf("value" to 42))
-            assertEquals(42, (store.history(1).single().payload as Map<*, *>)["value"])
-            store.heartbeat()
-            store.stop(run)
-            store.requireStopped(listOf(1))
-            assertEquals("2", store.save(1, SimulatorConfigurationInput("1", simulation)).revision)
-        }
-    }
-
     @Test
     fun `桌面迁移支持物模型装配遥测幂等操作和重启读取`(@TempDir directory: Path) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("application.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)

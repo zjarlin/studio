@@ -8,7 +8,6 @@ import io.ktor.server.routing.*
 import org.koin.core.annotation.Single
 import site.addzero.biz.iot.assembly.*
 import site.addzero.iot.device.DeviceClient
-import site.addzero.iot.simulation.DeviceSimulator
 import site.addzero.biz.iot.project.ProjectAccess
 import java.time.Instant
 
@@ -19,7 +18,6 @@ class IotAssemblyController(
     private val writer: AssemblyWriter,
     private val models: ModelDocumentStore,
     private val client: DeviceClient,
-    private val simulator: DeviceSimulator,
     private val queries: TelemetryQueries,
     private val operations: DeviceOperations,
     private val records: OperationStore,
@@ -62,7 +60,7 @@ class IotAssemblyController(
                 call.respond(response)
             }
             get("/capabilities") {
-                val response = mapOf("drivers" to client.protocols(), "simulators" to simulator.protocols())
+                val response = mapOf("drivers" to client.protocols())
                 call.respond(response)
             }
             get("/models") {

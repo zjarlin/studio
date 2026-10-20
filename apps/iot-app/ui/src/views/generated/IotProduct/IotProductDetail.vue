@@ -58,18 +58,6 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="设备模拟器" name="simulation">
-          <template v-if="activeTab === 'simulation'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'simulation'"
-            panel-key="iot.assembly.simulation"
-            :owner="{ modelCode: 'iotProduct', id: detail.id }"
-            :record="detail"
-            @refresh="loadDetail(detail.id)"
-          />
-          </template>
-        </el-tab-pane>
       </el-tabs>
       <el-empty v-else description="保存基本信息后可维护子对象" />
     </div>

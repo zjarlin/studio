@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import site.addzero.iot.runtime.DeviceCollectionRuntime
 import site.addzero.iot.runtime.DevicePushRuntime
-import site.addzero.iot.simulation.SimulationRuntimeMaintenance
 import java.util.concurrent.atomic.AtomicInteger
 
 class IotLifecycleTest {
@@ -59,44 +58,16 @@ class IotLifecycleTest {
         }
         withTimeout(5000) { cancelled.await() }
     }
-
-    @Test
-    fun `模拟器维护接口执行回收并在停机清理实例`() = runBlocking {
-        val reaped = CompletableDeferred<Unit>()
-        val shutdowns = AtomicInteger()
-        val maintenance = object : SimulationRuntimeMaintenance {
-            override suspend fun reap(): Int {
-                reaped.complete(Unit)
-                return 0
-            }
-
-            override suspend fun shutdown() {
-                shutdowns.incrementAndGet()
-            }
-        }
-        testApplication {
-            application { SimulationStarter(maintenance, TestRuntimeConfig).install(this) }
-            startApplication()
-            withTimeout(5000) { reaped.await() }
-        }
-        assertEquals(1, shutdowns.get())
-    }
 }
 
 private object PollingDisabledConfig : IotRuntimeConfigSpi {
     override val collectionEnabled = false
     override val pushIngestionEnabled = true
     override val collectionRetryDelayMillis = 10L
-    override val simulatorEnabled = false
-    override val simulatorReapIntervalMillis = 10L
-    override val simulatorSerialBridgeExecutable = "unused"
 }
 
 private object TestRuntimeConfig : IotRuntimeConfigSpi {
     override val collectionEnabled = true
     override val pushIngestionEnabled = true
     override val collectionRetryDelayMillis = 10L
-    override val simulatorEnabled = true
-    override val simulatorReapIntervalMillis = 10L
-    override val simulatorSerialBridgeExecutable = "unused"
 }

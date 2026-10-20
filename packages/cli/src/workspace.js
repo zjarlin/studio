@@ -42,7 +42,6 @@ export const APPLICATION_PRESETS = Object.freeze(["none", "iot"]);
 const IOT_PRESET_DEPENDENCIES = [
   "//studio/lib/biz/biz-project",
   "//studio/lib/biz/iot",
-  "//studio/lib/iot/device-simulator",
   "//studio/lib/iot/impl-iot-modbus",
   "//studio/lib/iot/impl-iot-s7",
   "//studio/lib/iot/impl-iot-sixin",

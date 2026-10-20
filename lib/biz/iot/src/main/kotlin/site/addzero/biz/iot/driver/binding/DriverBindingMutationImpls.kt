@@ -8,14 +8,12 @@ import site.addzero.biz.iot.driver.binding.generated.entity.IotDriverBinding
 import site.addzero.biz.iot.driver.binding.generated.entity.IotThingBinding
 import site.addzero.platform.crud.entity.service.CrudMutationSpi
 import site.addzero.biz.iot.collection.PollingBindingValidator
-import site.addzero.biz.iot.simulation.SimulationConfigurationParser
 import site.addzero.platform.core.ValidationException
 
 @Single
 class IotDriverBindingMutationImpl(
     private val bindingValidator: DriverBindingValidator,
     private val pollingValidator: PollingBindingValidator,
-    private val simulationParser: SimulationConfigurationParser,
 ) : CrudMutationSpi<IotDriverBinding> {
     override val entityClass = IotDriverBinding::class
 
@@ -26,9 +24,6 @@ class IotDriverBindingMutationImpl(
     private fun validate(entity: IotDriverBinding) {
         bindingValidator.validate(entity.capabilityKey, entity.capabilityVersion, entity.configuration, binding = false)
         pollingValidator.validate(entity)
-        if (entity.status == 1 && entity.configuration["transport"]?.stringValue() == "SIMULATOR") {
-            simulationParser.parse(entity.configuration)
-        }
     }
 }
 

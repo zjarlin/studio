@@ -7,7 +7,7 @@
 - `connect(DeviceConnection(...))` 返回可读取、写入、调用和观察的会话，必须在 `finally` 中 `close()`。界面目录来自 SDK，连接建立后用会话 capabilities 判断真实操作能力。
 - `ProtocolCatalog.kt` 仅补充示例，不能用示例表决定已安装协议。元数据参数、传输方式及秘密字段标记来自 SDK。
 - 传输元数据的局部键必须归一化为 URL 的完整键（如 `serial.baud-rate`、`cotp.remote-rack`），协议参数保留原名；避免前端写入驱动不会读取的局部键或让不同配置层的同名参数互相覆盖。回归见 `AddressEditorCompatibilityTest`。
-- 真实读写、方法及订阅验收见 device-simulator 的 `NativeCapabilitiesTest` 和 `DeviceSimulatorIntegrationTest`。
+- 真实读写、方法及订阅验收以独立部署的 ProtoForge 模拟服务配合正式驱动完成；库内单测不代替真实协议联调。
 
 ## 选择依赖与入口
 
@@ -35,7 +35,7 @@ suspend fun readTemperature(connectionString: String): List<PointReading> {
 }
 ```
 
-本例用于 Modbus 地址。完整离线联调使用 [设备模拟器](../device-simulator/AGENTS.md) 启动设备，传入其返回地址并匹配点位协议；不要把示例地址直接用于真实设备。
+本例用于 Modbus 地址。完整离线联调使用独立部署的 ProtoForge 模拟设备，传入其返回地址并匹配点位协议；不要把示例地址直接用于真实设备。
 
 ## 调用语义
 
@@ -48,7 +48,7 @@ suspend fun readTemperature(connectionString: String): List<PointReading> {
 
 ## 修改与验证
 
-- SDK 与驱动版本见 [module.yaml](module.yaml)，实际协议能力来自运行时依赖。升级或扩展驱动应同步检查模拟器覆盖。
+- SDK 与驱动版本见 [module.yaml](module.yaml)，实际协议能力来自运行时依赖。升级或扩展驱动应同步核对 ProtoForge 的协议覆盖。
 - 保留 [DriverDiscovery.kt](src/main/kotlin/site/addzero/iot/reader/DriverDiscovery.kt) 对编码及字节序服务的类加载器初始化；可执行 JAR 的异步读取依赖它。
 - 在包含 `studio/`、`project.yaml` 和 `./kotlin` 的宿主仓库根目录使用 JDK 21 执行：
 
@@ -56,11 +56,11 @@ suspend fun readTemperature(connectionString: String): List<PointReading> {
 ./kotlin test -m protocol-reader
 ```
 
-真实协议联通按模拟器指南配置运行环境，再执行 `./kotlin test -m device-simulator`。修改驱动发现或打包方式还需验证宿主可执行 JAR；不要把地址校验、库测试或读取成功当作设备数据已入库的证据。
+真实协议联通执行 `./kotlin test -m protocol-reader`，协议服务器由独立部署的 ProtoForge 提供。修改驱动发现或打包方式还需验证宿主可执行 JAR；不要把地址校验、库测试或读取成功当作设备数据已入库的证据。
 
 客户端写入响应超时返回 `DeviceWriteResult.quality=UNKNOWN`，错误说明要求回读确认，禁止自动重试；超时不能推断为写入未执行。RTU/ASCII 的异常响应可能由 PLC4X 表现为超时，正常读写仍通过相应驱动。
 
-每次操作前检查 SDK 连接状态。已断开的会话必须抛出异常，让 DeviceConnections 失效并由后续采集周期重新连接；不能不断复用失效 S7 会话并只返回 INTERNAL_ERROR。重连只恢复后续读取，不自动重放写入。真实回归见 device-simulator 的 SimulatorRecoveryTest。
+每次操作前检查 SDK 连接状态。已断开的会话必须抛出异常，让 DeviceConnections 失效并由后续采集周期重新连接；不能不断复用失效 S7 会话并只返回 INTERNAL_ERROR。重连只恢复后续读取，不自动重放写入。断线与恢复须由真实模拟器和采集调度共同验收。
 
 MQTT 通过独立 protocol-mqtt（Eclipse Paho）适配器接入统一 DeviceClients 与 DeviceReaders；协议目录返回 driverId=mqtt、subscriptionBased=true。没有 PLC4X MQTT 驱动。DeviceReaders 复用统一会话而不再维护第二套 SDK 读写。原生消息采集消费 DeviceSession.observe，具体时间、质量与指令确认语义见 ../protocol-mqtt/AGENTS.md。
 
@@ -68,7 +68,7 @@ IEC 60870-5-104 使用已安装 PLC4X 驱动原生订阅，目录返回 `driverI
 
 `DeviceReaders.protocols()` 是旧单次读取接口的目录，不列出订阅型且没有 READ 能力的驱动。需要 IEC104 时使用统一 `DeviceClient` 和 `DeviceSession.observe`；MQTT 的已有单次读取兼容接口仍保留。
 
-串口总线由 SerialDeviceSession 按真实端口统一互斥；每次读取或写入独占 SDK 连接，完成即关闭，不让持续采集与控制重复占有串口。不同 DeviceClients 实例也共享进程级总线互斥，波特率等参数仍由 PLC4X 设置。串口 observe 为轮询，每轮释放端口；写入失败不自动重试。真实并发回归位于 device-simulator 的 SerialSimulatorTest。
+串口总线由 SerialDeviceSession 按真实端口统一互斥；每次读取或写入独占 SDK 连接，完成即关闭，不让持续采集与控制重复占有串口。不同 DeviceClients 实例也共享进程级总线互斥，波特率等参数仍由 PLC4X 设置。串口 observe 为轮询，每轮释放端口；写入失败不自动重试。串口并发需在同一主机的真实或虚拟串口上验收。
 
 HTTP JSON 与 MTConnect current 文档采集由 `../protocol-http` 提供，统一装配返回 `driverId=http-json/mtconnect`，支持 READ/OBSERVE（真实 GET 轮询）。HTTP 例子 `http-json:http://127.0.0.1:8080`，点位 `/sensor#/temperature`；MTConnect 例子 `mtconnect:http://127.0.0.1:5000`，点位 `/current#demo-machine/position:DOUBLE`。文档、时间、类型、超时及坏质量边界见该模块 AGENTS.md；不使用 PLC4X 的不存在驱动，也不复用平台推送 API 冒充设备轮询。
 

@@ -26,7 +26,6 @@ dependencies:
   - ../../lib/iot/impl-iot-sixin
   - ../../lib/iot/impl-iot-xunrao
   - ../../lib/iot/protocol-reader
-  - ../../lib/iot/device-simulator
   - ../../lib/iot/device-runtime
   - ../../lib/iot/impl-iot-ktor
   - ../../lib/object-storage/impl-object-storage-postgresql

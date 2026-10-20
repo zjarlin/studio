@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import site.addzero.biz.iot.assembly.generated.controller.IotAssemblyController
 import site.addzero.biz.iot.assembly.generated.controller.IotThingDescriptionController
 import site.addzero.iot.device.*
-import site.addzero.iot.simulation.*
 import site.addzero.platform.core.*
 import site.addzero.platform.web.platformObjectMapper
 
@@ -48,11 +47,7 @@ internal class AssemblyTestServices(val source: HikariDataSource = HikariDataSou
     val queries = TelemetryQueries(database)
     val records = OperationStore(database)
     val operations = DeviceOperations(database, reader, records, client)
-    private val simulator = object : DeviceSimulator {
-        override fun protocols(): List<SimulationProtocol> = emptyList()
-        override suspend fun start(configuration: SimulationConfiguration): SimulatedDevice = error("Unused")
-    }
-    fun controller(projectContext: CallContextProvider = context) = IotAssemblyController(reader, writer, models, client, simulator, queries, operations, records,
+    fun controller(projectContext: CallContextProvider = context) = IotAssemblyController(reader, writer, models, client, queries, operations, records,
         IotThingDescriptionController(ThingDescriptionService(database, reader), reader, operations, queries, mapper),
         site.addzero.biz.iot.project.ProjectAccess(source, projectContext))
 }

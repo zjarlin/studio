@@ -1,7 +1,5 @@
 import { registerWorkspacePanel } from '@/components/DetailWorkspacePanel/registry'
 
-for (const section of ['models', 'connections', 'behaviors', 'observations', 'simulation']) {
+for (const section of ['models', 'connections', 'behaviors', 'observations']) {
   registerWorkspacePanel(`iot.assembly.${section}`, () => import('./AssemblyWorkspace.vue'), { section })
 }
-
-registerWorkspacePanel('iot.simulator.server', () => import('../simulator/SimulatorWorkbench.vue'))

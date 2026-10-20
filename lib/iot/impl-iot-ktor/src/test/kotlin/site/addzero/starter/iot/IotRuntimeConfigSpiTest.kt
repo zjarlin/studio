@@ -18,9 +18,6 @@ class IotRuntimeConfigSpiTest {
         assertEquals(true, config.collectionEnabled)
         assertEquals(true, config.pushIngestionEnabled)
         assertEquals(1_000, config.collectionRetryDelayMillis)
-        assertEquals(true, config.simulatorEnabled)
-        assertEquals(5_000, config.simulatorReapIntervalMillis)
-        assertEquals("socat", config.simulatorSerialBridgeExecutable)
     }
 
     @Test
@@ -28,9 +25,6 @@ class IotRuntimeConfigSpiTest {
         val applicationConfig = MapApplicationConfig(
             "app.collection.enabled" to "false",
             "app.collection.retryDelayMillis" to "2500",
-            "app.simulator.enabled" to "false",
-            "app.simulator.reapIntervalMillis" to "7500",
-            "app.simulator.serialBridge" to "/opt/serial-bridge",
         )
         val config = ApplicationConfigIotRuntimeConfigSpi(
             applicationConfig,
@@ -40,9 +34,6 @@ class IotRuntimeConfigSpiTest {
 
         assertEquals(false, config.collectionEnabled)
         assertEquals(2_500, config.collectionRetryDelayMillis)
-        assertEquals(false, config.simulatorEnabled)
-        assertEquals(7_500, config.simulatorReapIntervalMillis)
-        assertEquals("/opt/serial-bridge", config.simulatorSerialBridgeExecutable)
     }
 
     @Test
@@ -78,7 +69,6 @@ class IotRuntimeConfigSpiTest {
 
         assertEquals(false, config.collectionEnabled)
         assertEquals(false, config.pushIngestionEnabled)
-        assertEquals(false, config.simulatorEnabled)
     }
 
     @Test
@@ -89,17 +79,11 @@ class IotRuntimeConfigSpiTest {
             FakeIotRuntimeEnvironment(mapOf(
                 "IOT_COLLECTION_ENABLED" to "false",
                 "IOT_COLLECTION_RETRY_DELAY_MILLIS" to "3000",
-                "IOT_SIMULATOR_ENABLED" to "false",
-                "IOT_SIMULATOR_REAP_INTERVAL_MILLIS" to "9000",
-                "IOT_SIMULATOR_SERIAL_BRIDGE" to "/usr/local/bin/socat",
             )),
         )
 
         assertEquals(false, config.collectionEnabled)
         assertEquals(3_000, config.collectionRetryDelayMillis)
-        assertEquals(false, config.simulatorEnabled)
-        assertEquals(9_000, config.simulatorReapIntervalMillis)
-        assertEquals("/usr/local/bin/socat", config.simulatorSerialBridgeExecutable)
     }
 
     @Test
