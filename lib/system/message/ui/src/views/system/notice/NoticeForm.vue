@@ -213,7 +213,7 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true;
   try {
-    const data = normalizeNoticeFormData(formData.value);
+    const data = toSubmitPayload(normalizeNoticeFormData(formData.value));
     if (formType.value === "create") {
       await NoticeApi.createNotice(data);
       message.success(t("common.createSuccess"));
@@ -261,6 +261,22 @@ const normalizeNoticeFormData = (
     deptIds: Array.isArray(notice.deptIds) ? notice.deptIds : [],
     userIds: Array.isArray(notice.userIds) ? notice.userIds : [],
   };
+};
+
+/**
+ * 提交前裁剪空值：后端把 publishedTime/startTime/endTime 反序列化为 LocalDateTime，
+ * 空字符串会直接 400（Cannot deserialize value of type `java.time.LocalDateTime` from String ""）。
+ * 只保留有值的字段，让后端按默认值处理。
+ */
+const toSubmitPayload = (data: NoticeFormData): NoticeFormData => {
+  const payload: NoticeFormData = { ...data };
+  for (const key of ["publishedTime", "startTime", "endTime"] as const) {
+    const value = payload[key];
+    if (value === "" || value === undefined || value === null) {
+      delete payload[key];
+    }
+  }
+  return payload;
 };
 
 const normalizePublishStatus = (value?: string | number | null): string => {
