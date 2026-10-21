@@ -17,18 +17,18 @@
           class="!w-240px"
         />
       </el-form-item>
-      <el-form-item label="公告状态" prop="status">
+      <el-form-item label="发布状态" prop="publishStatus">
         <el-select
-          v-model="queryParams.status"
-          placeholder="请选择公告状态"
+          v-model="queryParams.publishStatus"
+          placeholder="请选择发布状态"
           clearable
           class="!w-240px"
         >
           <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
+            v-for="item in NoticeApi.NOTICE_PUBLISH_STATUS_OPTIONS"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
           />
         </el-select>
       </el-form-item>
@@ -60,12 +60,6 @@
           end-placeholder="结束时间"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item label="置顶" prop="topFlag">
-        <el-select v-model="queryParams.topFlag" placeholder="请选择置顶状态" clearable class="!w-160px">
-          <el-option label="置顶中" :value="true" />
-          <el-option label="未置顶" :value="false" />
-        </el-select>
       </el-form-item>
       <el-form-item>
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
@@ -103,9 +97,9 @@
           </el-badge>
         </template>
       </el-table-column>
-      <el-table-column label="公告类型" align="center" prop="type" width="110">
+      <el-table-column label="公告类型" align="center" prop="messageType" width="110">
         <template #default="scope">
-          <dict-tag :type="DICT_TYPE.SYSTEM_NOTICE_TYPE" :value="scope.row.type" />
+          <dict-tag :type="DICT_TYPE.SYSTEM_NOTICE_TYPE" :value="scope.row.messageType" />
         </template>
       </el-table-column>
       <el-table-column label="级别" align="center" prop="level" width="90">
@@ -116,15 +110,14 @@
         </template>
       </el-table-column>
       <el-table-column label="发布部门" align="center" prop="publisherDept" min-width="130" show-overflow-tooltip />
-      <el-table-column label="置顶" align="center" prop="topFlag" width="90">
+      <el-table-column label="发布状态" align="center" prop="publishStatus" width="100">
         <template #default="scope">
-          <el-tag v-if="scope.row.topFlag" type="success" effect="light">置顶中</el-tag>
-          <span v-else class="text-gray-400">否</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="状态" align="center" prop="status" width="90">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
+          <el-tag
+            :type="scope.row.publishStatus === '1' ? 'success' : 'info'"
+            effect="light"
+          >
+            {{ scope.row.publishStatus === '1' ? '已发布' : '未发布' }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column
@@ -158,7 +151,7 @@
           <el-button
             link
             type="warning"
-            :disabled="scope.row.level === 0"
+            :disabled="!scope.row.level || scope.row.level === '0'"
             @click="handleRemind(scope.row)"
             v-hasPermi="['system:notice:update']"
           >
@@ -206,7 +199,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import { DICT_TYPE } from '@/utils/dict'
 import { dateFormatter } from '@/utils/formatTime'
 import * as NoticeApi from '@/api/system/notice'
 import NoticeForm from './NoticeForm.vue'
@@ -217,18 +210,17 @@ const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 
 const loading = ref(true) // 列表的加载中
-const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const total = ref<number | string>(0) // 列表的总条数（后端可能返回字符串）
+const list = ref<NoticeApi.NoticeRowVO[]>([]) // 列表的数据
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
   title: '',
-  type: undefined,
-  status: undefined,
+  messageType: undefined,
+  publishStatus: undefined,
   publisherDept: '',
   level: undefined,
-  publishedTime: [],
-  topFlag: undefined
+  publishedTime: [] as string[]
 })
 const queryFormRef = ref() // 搜索的表单
 
@@ -237,8 +229,8 @@ const getList = async () => {
   loading.value = true
   try {
     const data = await NoticeApi.getNoticePage(queryParams)
-    list.value = data.list
-    total.value = data.total
+    list.value = data.list ?? []
+    total.value = Number(data.total ?? 0)
   } finally {
     loading.value = false
   }
@@ -272,7 +264,12 @@ const handleDelete = async (id: number) => {
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
-  } catch {}
+  } catch (error: any) {
+    // 用户取消二次确认时不提示；真实失败才提示
+    if (error !== 'cancel' && error?.message && !/取消/.test(error.message)) {
+      message.error(error.message)
+    }
+  }
 }
 
 /** 批量删除按钮操作 */

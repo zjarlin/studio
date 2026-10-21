@@ -60,6 +60,8 @@ class NoticePublishingServiceImpl(
             Notice {
                 this.id = id
                 this.publishedTime = publishedTime
+                // 发布动作必须同时推进发布状态，否则列表与筛选仍显示「未发布」
+                this.publishStatus = PUBLISHED_STATUS
                 updater = context.userId?.let { userId -> SystemUser { this.id = userId } }
             },
         ) {
@@ -218,3 +220,6 @@ private fun Notice.toMessageParams(publishedTime: LocalDateTime, messageType: St
     }
 
 private val NOTICE_MESSAGE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+/** 与 system_notice_publish_status 字典一致：1 为已发布。 */
+private const val PUBLISHED_STATUS: String = "1"
