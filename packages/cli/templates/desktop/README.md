@@ -24,12 +24,12 @@ backend and renderer; a preload bridge exposes running sidecar origins so pages 
 need WebSockets can connect to the loopback origin directly.
 
 The host renderer keeps `script-src 'self' 'unsafe-inline'` without `unsafe-eval`.
-Sidecar UI that needs eval (Node-RED does) should be loaded from its own loopback
+Sidecar UI that needs eval should be loaded from its own loopback
 origin, not proxied through `app://desktop`, so the relaxation never applies to the
 application's own document.
 
 If `apps/<app>/sidecars/package.json` exists, `build.cjs` runs `npm ci --omit=dev`
-before staging it. This keeps Node-RED or other ecosystem runtimes out of the
+before staging it. This keeps optional ecosystem runtimes out of the
 Electron host's own dependency graph while still packaging a reproducible runtime.
 
 ## 用户目录与升级

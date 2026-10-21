@@ -35,14 +35,14 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.clos
 test("sidecar manifest requires stable identity and safe routes", async (t) => {
   const directory = await fixture(t);
   const manifest = path.join(directory, "resources", "sidecars.json");
-  const valid = { id: "node-red", command: "node", args: ["app.js"], route: "/node-red", healthPath: "/health" };
+  const valid = { id: "worker", command: "node", args: ["app.js"], route: "/worker", healthPath: "/health" };
   await writeFile(manifest, JSON.stringify({ sidecars: [valid] }));
   assert.equal((await sidecars.readSidecarManifest(path.join(directory, "resources"))).length, 1);
   for (const invalid of [
-    { ...valid, id: "NodeRed" },
+    { ...valid, id: "Worker" },
     { ...valid, id: "node_red" },
     { ...valid, route: "//evil" },
-    { ...valid, route: "node-red" },
+    { ...valid, route: "worker" },
     { ...valid, healthPath: "health" },
     { ...valid, command: "" },
   ]) {

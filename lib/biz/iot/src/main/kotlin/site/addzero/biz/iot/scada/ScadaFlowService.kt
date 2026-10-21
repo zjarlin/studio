@@ -15,7 +15,7 @@ import site.addzero.studio.scada.runtime.ScadaEvaluator
 
 /**
  * 流程编排的项目内执行器：读取当前业务项目已保存的 FLOW 资产，在 JVM 内解释执行。
- * 不新建独立流程工程，也不依赖 Node-RED sidecar；设备读写沿用设备装配页已保存的连接与绑定。
+ * 流程使用现有业务项目与 JVM 执行器；设备读写沿用设备装配页已保存的连接与绑定。
  * 表达式中只允许白名单引用与四则比较，禁止在流程内容中执行任意脚本。
  */
 @Single

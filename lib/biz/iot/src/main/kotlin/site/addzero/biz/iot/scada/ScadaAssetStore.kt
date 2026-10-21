@@ -812,7 +812,7 @@ class ScadaAssetStore(
                 val views = (layout["views"] as? List<*>).orEmpty()
                 if (views.none { (it as? Map<*, *>)?.get("id") == archived.code }) {
                     layout["views"] = views + mapOf("id" to archived.code, "name" to archived.name,
-                        "editor" to if (archived.content.containsKey("scadaDrawing")) "drawing" else "fuxa")
+                        "editor" to if (archived.content.containsKey("scadaDrawing")) "drawing" else "unsupported")
                 }
                 val navigation = (layout["navigation"] as? Map<*, *>)?.entries
                     ?.associate { (key, value) -> key as String to value }.orEmpty().toMutableMap()
