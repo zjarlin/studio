@@ -7,6 +7,28 @@ import site.addzero.dto.compiler.LsiDtoType
 
 class LowcodeMetadataJsonTest {
     @Test
+    fun `展示契约保留字段标签控件与查询标签且兼容旧属性`() {
+        val route = requireNotNull(LowcodeMetadataJson.readRoute(
+            """{
+              "packageName":"example","qualifiedName":"example.Record","className":"Record","path":"/records",
+              "properties":[
+                {"name":"title","type":"string","required":false,"label":"标题","orderNo":4,"listVisible":true,"formVisible":true,"formControl":"input"},
+                {"name":"legacy","type":"string","required":false}
+              ],
+              "queryFields":[{"propertyName":"title","parameterName":"keyword","operator":"LIKE","type":"string","label":"关键词"}]
+            }""",
+        ))
+        val field = route.properties.first()
+        assertEquals("标题", field.label)
+        assertEquals(4, field.orderNo)
+        assertEquals(true, field.listVisible)
+        assertEquals(true, field.formVisible)
+        assertEquals("input", field.formControl)
+        assertEquals(false, route.properties.last().listVisible)
+        assertEquals("关键词", route.queryFields.single().label)
+    }
+
+    @Test
     fun `读取列表隐藏字段并保持默认空配置兼容`() {
         val base = """{"packageName":"example","qualifiedName":"example.Record","className":"Record","path":"/records","enabledOperations":["PAGE"]"""
         val route = requireNotNull(LowcodeMetadataJson.readRoute(base + ""","listHiddenFields":["description","remark"]}"""))

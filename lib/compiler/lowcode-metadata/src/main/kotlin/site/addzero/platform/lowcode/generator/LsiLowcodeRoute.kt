@@ -340,6 +340,11 @@ data class LsiLowcodeProperty(
     val identifier: Boolean = false,
     val createWritable: Boolean = true,
     val updateWritable: Boolean = true,
+    val label: String? = null,
+    val orderNo: Int = 0,
+    val listVisible: Boolean = false,
+    val formVisible: Boolean = false,
+    val formControl: String? = null,
 )
 
 data class LsiLowcodeQueryField(
@@ -353,6 +358,7 @@ data class LsiLowcodeQueryField(
     val stateCases: List<LsiLowcodeStateCase> = emptyList(),
     val description: String? = null,
     val enumValues: List<String> = emptyList(),
+    val label: String? = null,
 )
 
 data class LsiLowcodeStateCase(

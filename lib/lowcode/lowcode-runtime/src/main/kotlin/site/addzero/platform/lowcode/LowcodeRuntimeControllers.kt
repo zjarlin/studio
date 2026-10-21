@@ -2,13 +2,13 @@ package site.addzero.platform.lowcode
 
 import tools.jackson.databind.ObjectMapper
 import io.ktor.http.content.NullBody
+import io.ktor.server.routing.route
 import io.ktor.server.routing.Route
 import io.ktor.http.HttpMethod
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.response.respond
 import io.ktor.server.routing.method
-import io.ktor.server.routing.route
 import io.ktor.server.sse.ServerSSESession
 import io.ktor.server.sse.sse
 import io.ktor.server.websocket.DefaultWebSocketServerSession
@@ -152,6 +152,11 @@ class ConfiguredLowcodeRuntimeController(
                 ),
             )
         }
+        contract.paths.forEach { path ->
+            route.route(path) {
+                installPageMetadata { contract }
+            }
+        }
         route.installCustomOperations(contract, runtime)
     }
 }
@@ -294,6 +299,11 @@ data class LowcodeSchemaProperty(
     val identifier: Boolean = false,
     val createWritable: Boolean = true,
     val updateWritable: Boolean = true,
+    val label: String? = null,
+    val orderNo: Int = 0,
+    val listVisible: Boolean = false,
+    val formVisible: Boolean = false,
+    val formControl: String? = null,
 )
 
 data class LowcodeQueryField(
@@ -307,6 +317,7 @@ data class LowcodeQueryField(
     val stateCases: List<LowcodeQueryStateCase> = emptyList(),
     val description: String? = null,
     val enumValues: List<String> = emptyList(),
+    val label: String? = null,
 )
 
 data class LowcodeQueryStateCase(

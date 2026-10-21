@@ -563,6 +563,11 @@ object LowcodeRouteSourceGenerator {
             """
             LowcodeSchemaProperty(
                 name = "${property.name.escapeKotlin()}",
+                label = ${property.label.toNullableStringSource()},
+                orderNo = ${property.orderNo},
+                listVisible = ${property.listVisible},
+                formVisible = ${property.formVisible},
+                formControl = ${property.formControl.toNullableStringSource()},
                 type = "${property.type.escapeKotlin()}",
                 format = ${property.format?.let { format -> "\"${format.escapeKotlin()}\"" } ?: "null"},
                 required = ${property.required},$inputMetadataSource
@@ -590,6 +595,7 @@ object LowcodeRouteSourceGenerator {
             """
             LowcodeQueryField(
                 propertyName = "${field.propertyName.escapeKotlin()}",
+                label = ${field.label.toNullableStringSource()},
                 parameterName = "${field.parameterName.escapeKotlin()}",
                 operator = "${field.operator.escapeKotlin()}",
                 type = "${field.type.escapeKotlin()}",

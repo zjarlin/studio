@@ -59,6 +59,7 @@ fun LowcodeRuntimeController.toLsiLowcodeRoute(): LsiLowcodeRoute {
         queryFields = contract.queryFields.map { field ->
             LsiLowcodeQueryField(
                 propertyName = field.propertyName,
+                label = field.label,
                 parameterName = field.parameterName,
                 operator = field.operator,
                 type = field.type,
@@ -112,6 +113,7 @@ fun LsiLowcodeRoute.toLowcodeRestContract(): LowcodeRestContract = LowcodeRestCo
     queryFields = queryFields.map { field ->
         LowcodeQueryField(
             propertyName = field.propertyName,
+            label = field.label,
             parameterName = field.parameterName,
             operator = field.operator,
             type = field.type,
@@ -175,6 +177,11 @@ fun LsiLowcodeContract.toLowcodeRestContract(): LowcodeRestContract = LowcodeRes
 private fun site.addzero.platform.lowcode.LowcodeSchemaProperty.toLsiProperty(): LsiLowcodeProperty =
     LsiLowcodeProperty(
         name = name,
+        label = label,
+        orderNo = orderNo,
+        listVisible = listVisible,
+        formVisible = formVisible,
+        formControl = formControl,
         type = type,
         format = format,
         required = required,
@@ -192,6 +199,11 @@ private fun site.addzero.platform.lowcode.LowcodeSchemaProperty.toLsiProperty():
 
 private fun LsiLowcodeProperty.toRuntimeProperty(): LowcodeSchemaProperty = LowcodeSchemaProperty(
     name = name,
+    label = label,
+    orderNo = orderNo,
+    listVisible = listVisible,
+    formVisible = formVisible,
+    formControl = formControl,
     type = type,
     format = format,
     required = required,

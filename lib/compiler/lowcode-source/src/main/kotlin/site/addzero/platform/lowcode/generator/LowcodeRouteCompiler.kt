@@ -160,7 +160,9 @@ object LowcodeRouteCompiler {
             displayName = route.resolvedDisplayName(model.name),
             fetchPaths = route.fetchPaths.filter { path -> path.substringBefore('.') in availablePaths }.distinct(),
             excludePaths = route.excludePaths.filter { path -> path.substringBefore('.') in availablePaths }.distinct(),
-            properties = properties,
+            properties = properties.map { property ->
+                property.copy(listVisible = property.listVisible && property.name !in route.listHiddenFields)
+            },
             queryFields = if (model.queries.isEmpty()) {
                 route.queryFields
             } else {
@@ -198,6 +200,9 @@ object LowcodeRouteCompiler {
                 includeConventionDefault = entityConfig.inheritanceSubtype == null,
             ).forEach { property ->
                 val schema = property.kotlinType.toOpenApiType()
+                val pageVisible = !property.id &&
+                    property.name !in INTERNAL_PAGE_PROPERTIES &&
+                    (property.createWritable || property.updateWritable)
                 add(
                     LsiLowcodeProperty(
                         name = property.name,
@@ -209,6 +214,9 @@ object LowcodeRouteCompiler {
                         updateWritable = property.updateWritable,
                         arrayItemType = schema.arrayItemType,
                         description = property.description,
+                        label = property.description ?: property.name,
+                        listVisible = pageVisible,
+                        formVisible = pageVisible,
                         dictionaryCode = property.dictionaryCode,
                         maxLength = property.maxLength,
                     ),
@@ -228,6 +236,11 @@ object LowcodeRouteCompiler {
                     required = field.required,
                     arrayItemType = schema.arrayItemType,
                     description = field.remark ?: field.label,
+                    label = field.label,
+                    orderNo = field.orderNo,
+                    listVisible = field.listVisible,
+                    formVisible = field.formVisible,
+                    formControl = field.formControl,
                     dictionaryCode = field.dictCode,
                     enumValues = schema.enumValues,
                     maxLength = field.maxLength,
@@ -339,3 +352,5 @@ internal fun String.toCollectionIdViewCode(): String = when {
     endsWith("s") -> dropLast(1) + "Ids"
     else -> this + "Ids"
 }
+
+private val INTERNAL_PAGE_PROPERTIES = setOf("tenantId", "creator", "updater", "createTime", "updateTime", "deleted")

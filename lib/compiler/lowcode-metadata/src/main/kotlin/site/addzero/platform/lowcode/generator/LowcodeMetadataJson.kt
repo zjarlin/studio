@@ -442,6 +442,11 @@ internal object LowcodeMetadataJson {
 
     private fun readProperty(node: JsonNode): LsiLowcodeProperty = LsiLowcodeProperty(
         name = node.requiredText("name"),
+        label = node.optionalText("label"),
+        orderNo = node.get("orderNo")?.asInt() ?: 0,
+        listVisible = node.booleanOrDefault("listVisible", false),
+        formVisible = node.booleanOrDefault("formVisible", false),
+        formControl = node.optionalText("formControl"),
         type = node.requiredText("type"),
         format = node.optionalText("format"),
         required = node.requiredBoolean("required"),
@@ -459,6 +464,7 @@ internal object LowcodeMetadataJson {
 
     private fun readQueryField(node: JsonNode): LsiLowcodeQueryField = LsiLowcodeQueryField(
         propertyName = node.requiredText("propertyName"),
+        label = node.optionalText("label"),
         parameterName = node.requiredText("parameterName"),
         operator = node.requiredText("operator"),
         type = node.requiredText("type"),

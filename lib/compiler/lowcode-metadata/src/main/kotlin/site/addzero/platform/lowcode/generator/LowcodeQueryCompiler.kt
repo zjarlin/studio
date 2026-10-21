@@ -23,6 +23,7 @@ object LowcodeQueryCompiler {
                 val schema = property.kotlinType.toOpenApiType(property.enumStorage, property.enumValues)
                 LsiLowcodeQueryField(
                     propertyName = condition.fieldCode,
+                    label = query.label,
                     parameterName = parameterName,
                     operator = operator,
                     type = schema.type,

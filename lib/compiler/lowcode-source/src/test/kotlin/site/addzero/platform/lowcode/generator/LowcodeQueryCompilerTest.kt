@@ -90,6 +90,15 @@ class LowcodeQueryCompilerTest {
         val compiledRoute = LowcodeSourceCompiler.run { model.toLsiRoute(staleRoute) }
 
         assertEquals(fields.values.toList(), compiledRoute.queryFields)
+        assertEquals("namePrefix", compiledRoute.queryFields.first().label)
+        val name = compiledRoute.properties.single { it.name == "name" }
+        assertEquals("name", name.label)
+        assertEquals(1, name.orderNo)
+        assertEquals(true, name.listVisible)
+        assertEquals(true, name.formVisible)
+        assertEquals("input", name.formControl)
+        val hidden = LowcodeRouteCompiler.compile(model, staleRoute.copy(listHiddenFields = setOf("name")))
+        assertEquals(false, hidden.properties.single { it.name == "name" }.listVisible)
     }
 
     @Test
