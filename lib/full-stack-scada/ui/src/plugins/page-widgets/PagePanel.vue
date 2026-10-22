@@ -29,6 +29,11 @@ defineProps<{
 </template>
 
 <style scoped>
+/* 布局图元内部复用同一批控件：子控件不再画一层边框，避免出现「面板套面板」的双层框。 */
+.page-panel {
+  border: 0;
+  border-radius: 0;
+}
 .page-panel {
   background: var(--scada-widget-bg);
   border: 1px solid var(--scada-widget-border);

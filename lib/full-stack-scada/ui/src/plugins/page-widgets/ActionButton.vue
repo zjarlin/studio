@@ -10,6 +10,18 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
+/** 参数既可以是图纸里的对象，也可以是属性面板里手写的 JSON 文本；非法 JSON 按空参数处理。 */
+function parsePayload(value: unknown): unknown {
+  if (typeof value !== 'string') return value ?? {}
+  const text = value.trim()
+  if (!text) return {}
+  try {
+    return JSON.parse(text)
+  } catch {
+    return {}
+  }
+}
+
 function fire() {
   const action = String(props.config.action ?? '')
   if (!action || props.editing === true) return
@@ -19,7 +31,7 @@ function fire() {
     params: {
       source: String(props.config.source ?? ''),
       action,
-      payload: props.config.payload ?? {}
+      payload: parsePayload(props.config.payload)
     }
   })
 }

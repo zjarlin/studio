@@ -8,6 +8,8 @@ import QueryBar from './QueryBar.vue'
 import ActionButton from './ActionButton.vue'
 import DataTable from './DataTable.vue'
 import AssetForm from './AssetForm.vue'
+import PageCrudLayout from './PageCrudLayout.vue'
+import PageSplitLayout from './PageSplitLayout.vue'
 import {
   QUERY_FIELD_TYPES,
   PAGE_BINDING_INPUTS,
@@ -31,6 +33,14 @@ const sourceProperty: PropertyContribution = {
   kind: 'select',
   default: 'product',
   options: sourceOptions
+}
+
+/** 树选中后要过滤哪张列表：布局里填表格图元 ID，平铺场景可留空（退回同来源联动）。 */
+const linkSourceProperty: PropertyContribution = {
+  key: 'linkSource',
+  label: '联动列表节点 ID',
+  kind: 'text',
+  default: ''
 }
 
 /** 查询条件：查询区域按这份配置循环渲染，空配置代表沿用来源默认字段。 */
@@ -86,7 +96,7 @@ const rowActionsProperty: PropertyContribution = {
   ]
 }
 
-/** 左侧树数据：配了静态分类就不再取接口分类树，parentId 留空表示根节点。 */
+/** 左侧树数据：配了静态数据就不再请求产品接口，parentId 留空表示根节点。 */
 const treeProperty: PropertyContribution = {
   key: 'tree',
   label: '树数据',
@@ -142,13 +152,14 @@ const bindsProperty: PropertyContribution = {
       options: PAGE_BINDING_INPUTS.map((value) => bindingOption(BINDING_INPUT_LABELS, value))
     },
     {
+      // 映射写成键值对列表：canvas-kernel 的 list 属性统一按 itemSchema 的 `key` 取标题。
       key: 'map',
       label: '传值',
       kind: 'list',
       default: [],
-      itemLabelKey: 'field',
+      itemLabelKey: 'key',
       itemSchema: [
-        { key: 'field', label: '目标字段', kind: 'text', default: '' },
+        { key: 'key', label: '目标字段', kind: 'text', default: '' },
         { key: 'value', label: '取值（row.字段 / value / 常量）', kind: 'text', default: '' }
       ]
     }
@@ -203,6 +214,55 @@ const metaRulesProperty: PropertyContribution = {
   ]
 }
 
+/** 页面标题：布局里统一显示，子控件不再各写一层标题。 */
+const pageTitleProperty: PropertyContribution = {
+  key: 'title',
+  label: '页面标题',
+  kind: 'text',
+  default: '设备管理'
+}
+
+/** 左栏宽度：左右布局的最小可用单位为像素，越界由控件夹取。 */
+const leftWidthProperty: PropertyContribution = {
+  key: 'leftWidth',
+  label: '左栏宽度（px）',
+  kind: 'number',
+  default: 280
+}
+
+const showCreateProperty: PropertyContribution = {
+  key: 'showCreate',
+  label: '显示新增按钮',
+  kind: 'boolean',
+  default: true
+}
+
+const paginationProperty: PropertyContribution = {
+  key: 'pagination',
+  label: '显示分页',
+  kind: 'boolean',
+  default: true
+}
+
+const rowIndexProperty: PropertyContribution = {
+  key: 'rowIndex',
+  label: '显示行号',
+  kind: 'boolean',
+  default: true
+}
+
+/** 查询分页表格：查询在上、表格与分页在下的常见增删改查布局。 */
+const CRUD_LAYOUT_PROPERTIES: PropertyContribution[] = [
+  pageTitleProperty,
+  sourceProperty,
+  showCreateProperty,
+  queryFieldsProperty,
+  columnsProperty,
+  rowActionsProperty,
+  paginationProperty,
+  rowIndexProperty
+]
+
 /** 按图元定义取几何，再补充组件、属性与设计态预览开关。 */
 function defineSymbol(
   code: string,
@@ -228,7 +288,8 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
   symbols: [
     defineSymbol(PAGE_WIDGET_SYMBOLS.categoryTree, CategoryTree, [
       sourceProperty,
-      { key: 'title', label: '标题', kind: 'text', default: '分类' },
+      linkSourceProperty,
+      { key: 'title', label: '标题', kind: 'text', default: '产品' },
       { key: 'subtitle', label: '副标题', kind: 'text', default: '' },
       treeProperty,
       bindsProperty
@@ -260,6 +321,21 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
     defineSymbol(PAGE_WIDGET_SYMBOLS.assetForm, AssetForm, [
       sourceProperty,
       { key: 'title', label: '标题', kind: 'text', default: '资产表单' }
+    ]),
+    defineSymbol(PAGE_WIDGET_SYMBOLS.crudLayout, PageCrudLayout, CRUD_LAYOUT_PROPERTIES),
+    defineSymbol(PAGE_WIDGET_SYMBOLS.splitLayout, PageSplitLayout, [
+      pageTitleProperty,
+      { key: 'mainTitle', label: '右侧标题', kind: 'text', default: '设备列表' },
+      { key: 'leftTitle', label: '左栏标题', kind: 'text', default: '产品' },
+      leftWidthProperty,
+      treeProperty,
+      sourceProperty,
+      showCreateProperty,
+      queryFieldsProperty,
+      columnsProperty,
+      rowActionsProperty,
+      paginationProperty,
+      rowIndexProperty
     ])
   ]
 }
