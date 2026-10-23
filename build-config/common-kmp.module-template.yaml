@@ -4,6 +4,10 @@ repositories:
     resolve: true
   - id: maven-central
     url: https://repo.maven.apache.org/maven2
+  # 关闭 Amper 隐式追加的 Google Maven：本网络不可达，逐项连接超时会把打包拖到 25 分钟。
+  - id: mavenGoogle
+    url: https://maven.google.com
+    resolve: false
 
 settings:
   kotlin:

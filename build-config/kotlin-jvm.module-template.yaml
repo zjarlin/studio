@@ -5,3 +5,10 @@ settings:
     jdk:
       version: 21
     release: 21
+
+# 关闭 Amper 隐式追加的 Google Maven：本网络不可达，逐项连接超时会把打包拖到 25 分钟。
+# 未在此声明时 Amper 恒定前置 [mavenCentral, mavenGoogle]；用默认 id 声明并 resolve: false 才是官方关闭方式。
+repositories:
+  - id: mavenGoogle
+    url: https://maven.google.com
+    resolve: false
