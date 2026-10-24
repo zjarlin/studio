@@ -72,6 +72,11 @@ export interface PropertyContribution {
   itemLabelKey?: string
   /** 列表项上限；缺省 50，避免配置面板写出体量失控的图纸。 */
   maxItems?: number
+  /**
+   * 对象写法兼容：配置里给 `{ 键: 值 }` 时，按 `[键字段, 值字段]` 收敛成列表项。
+   * 只对显式声明的属性生效，其余列表属性仍只接受数组，避免隐式猜测语义。
+   */
+  objectEntry?: [string, string]
 }
 
 /** 页面控件向宿主请求数据（筛选、翻页、刷新、选中分类）；宿主负责鉴权、取数与错误反馈。 */

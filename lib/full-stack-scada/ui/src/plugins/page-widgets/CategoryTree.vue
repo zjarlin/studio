@@ -24,6 +24,8 @@ const nodes = computed(() =>
 )
 const visible = computed(() => filterCategoryNodes(nodes.value, keyword.value))
 const selected = computed(() => props.data?.selectedId ?? '')
+// 计数值来自产品接口的全局统计，和当前项目/筛选下的列表可能不一致；关掉时只显示名称。
+const showCount = computed(() => props.config.showCount !== false)
 
 watch(
   selected,
@@ -89,7 +91,7 @@ function refresh() {
           @click="pick(item)"
         >
           <span class="tree-label">{{ item.label }}</span>
-          <span v-if="item.count" class="tree-count">{{ item.count }}</span>
+          <span v-if="showCount && item.count" class="tree-count">{{ item.count }}</span>
         </button>
         <ul v-if="item.children?.length">
           <li v-for="child in item.children" :key="child.id">
@@ -102,7 +104,7 @@ function refresh() {
               @click="pick(child)"
             >
               <span class="tree-label">{{ child.label }}</span>
-              <span v-if="child.count" class="tree-count">{{ child.count }}</span>
+              <span v-if="showCount && child.count" class="tree-count">{{ child.count }}</span>
             </button>
           </li>
         </ul>

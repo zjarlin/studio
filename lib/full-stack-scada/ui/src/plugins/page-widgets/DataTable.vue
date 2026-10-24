@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import {
   effectiveColumns,
+  formatColumnValue,
   normalizeRows,
   pageSummary,
   resolveRowActions
@@ -26,7 +27,9 @@ const columns = computed(() =>
   resolvedColumns.value.map((column) => ({
     prop: column.key,
     label: column.label,
-    width: column.width
+    width: column.width,
+    options: column.options ?? [],
+    emptyText: column.emptyText ?? '—'
   }))
 )
 const rowActions = computed(() => resolveRowActions(props.config))
@@ -55,9 +58,9 @@ function pickRow(row: Record<string, unknown>, index: number) {
   })
 }
 
-function cellValue(row: Record<string, unknown>, prop: string) {
-  const value = row?.[prop]
-  return value === null || value === undefined ? '' : String(value)
+// 单元格按列声明翻译：枚举值显示标签，空值显示占位符，脏值原样展示。
+function cellValue(row: Record<string, unknown>, column: { prop: string; options: unknown[]; emptyText: string }) {
+  return formatColumnValue(row?.[column.prop], column.options, column.emptyText)
 }
 
 function gotoPage(pageNo: number) {
@@ -116,7 +119,7 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
           @click="pickRow(row, index)"
         >
           <td v-if="config.rowIndex !== false">{{ index + 1 }}</td>
-          <td v-for="column in columns" :key="column.prop">{{ cellValue(row, column.prop) }}</td>
+          <td v-for="column in columns" :key="column.prop">{{ cellValue(row, column) }}</td>
           <td v-if="rowActions.length">
             <button
               v-for="action in rowActions"

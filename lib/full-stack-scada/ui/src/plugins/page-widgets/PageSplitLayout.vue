@@ -53,7 +53,8 @@ const treeConfig = {
   // 树只上报选中项；真正被过滤的是右侧表格子控件。
   linkSource: nodeId + '::table',
   title: String(props.config.leftTitle ?? '产品'),
-  subtitle: String(props.config.leftSubtitle ?? '')
+  subtitle: String(props.config.leftSubtitle ?? ''),
+  showCount: props.config.showCount !== false
 }
 const pageTitle = String(props.config.mainTitle ?? props.config.title ?? '设备列表')
 

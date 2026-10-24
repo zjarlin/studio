@@ -69,7 +69,11 @@ const queryFieldsProperty: PropertyContribution = {
   ]
 }
 
-/** 表格列：列顺序、标题与宽度都来自配置，空配置代表沿用来源默认列。 */
+/**
+ * 表格列：列顺序、标题与宽度都来自配置，空配置代表沿用来源默认列。
+ * 枚举列还必须带 options，否则保存一次图纸就会把「在线/离线」翻译表裁掉，
+ * 表格只能显示机器值（这是图元设备页 E2E 抓到的真实回归）。
+ */
 const columnsProperty: PropertyContribution = {
   key: 'columns',
   label: '表格列',
@@ -79,7 +83,19 @@ const columnsProperty: PropertyContribution = {
   itemSchema: [
     { key: 'key', label: '字段', kind: 'text', default: '' },
     { key: 'label', label: '标题', kind: 'text', default: '' },
-    { key: 'width', label: '宽度', kind: 'number', default: 0 }
+    { key: 'width', label: '宽度', kind: 'number', default: 0 },
+    { key: 'emptyText', label: '空值文案', kind: 'text', default: '' },
+    {
+      key: 'options',
+      label: '枚举选项',
+      kind: 'list',
+      default: [],
+      itemLabelKey: 'label',
+      itemSchema: [
+        { key: 'value', label: '值', kind: 'text', default: '' },
+        { key: 'label', label: '显示文本', kind: 'text', default: '' }
+      ]
+    }
   ]
 }
 
@@ -153,11 +169,13 @@ const bindsProperty: PropertyContribution = {
     },
     {
       // 映射写成键值对列表：canvas-kernel 的 list 属性统一按 itemSchema 的 `key` 取标题。
+      // 图纸上手写 `{ 字段: 表达式 }` 也合法，内核按 objectEntry 收敛成同一份列表。
       key: 'map',
       label: '传值',
       kind: 'list',
       default: [],
       itemLabelKey: 'key',
+      objectEntry: ['key', 'value'],
       itemSchema: [
         { key: 'key', label: '目标字段', kind: 'text', default: '' },
         { key: 'value', label: '取值（row.字段 / value / 常量）', kind: 'text', default: '' }

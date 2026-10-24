@@ -386,6 +386,12 @@ const processCount = computed(
 )
 const objectCount = computed(() => scene.value.nodes.length + (scene.value.shapes?.length ?? 0))
 const connectionCount = computed(() => scene.value.connections.length)
+// 运行态位号条只在该画面真的绑了位号时出现：没有位号时留一条空栏只是白白占画布高度。
+const runtimePoints = computed(() =>
+  [...scene.value.nodes, ...(scene.value.shapes ?? []).filter((shape) => shape.binding)].filter(
+    (node) => Boolean(props.readings?.[node.id])
+  )
+)
 const canvasHint = computed(() => {
   if (connecting.value) return t('connectHint')
   if (props.managed && !editing.value) return t('runtimeHint')
@@ -640,7 +646,9 @@ function numeric(event: Event) {
     :aria-label="t('title')"
     @keydown="keydown"
   >
-    <header class="library-heading">
+    <!-- 运行态只留画面本身：图元库标题、绘图工具、提示条与状态栏都属于设计器外壳，
+         放进运行页面会让业务页看起来像编辑器，也会挤掉画布高度。 -->
+    <header v-if="!managed || editing" class="library-heading">
       <div class="library-identity" :title="t('subtitle')">
         <svg class="library-mark" viewBox="0 0 40 40" aria-hidden="true">
           <path d="M8 8h24v24H8zM8 20h24M20 8v24" />
@@ -744,6 +752,8 @@ function numeric(event: Event) {
             <p v-if="!categoryGroups.length" class="muted">{{ t('noResults') }}</p>
           </div>
         </section>
+        <!-- 窗口模板由宿主注入：放在图元库左栏底部，不再占用画面侧栏的纵向空间。 -->
+        <slot name="project-templates" />
         <section class="device-tools" :aria-label="t('deviceTools')">
           <h3>{{ t('deviceTools') }}</h3>
           <button
@@ -767,7 +777,7 @@ function numeric(event: Event) {
         <p class="palette-hint">{{ t('addHint') }}</p>
       </aside>
       <main class="drawing-main">
-        <div class="drawing-toolbar">
+        <div v-if="!managed || editing" class="drawing-toolbar">
           <component
             v-for="component in contributions.toolbar"
             :key="slotComponentKey(component)"
@@ -828,7 +838,11 @@ function numeric(event: Event) {
             </button>
           </div>
         </div>
-        <div v-if="canvasHint && !hintDismissed" class="canvas-hintbar" role="status">
+        <div
+          v-if="(!managed || editing) && canvasHint && !hintDismissed"
+          class="canvas-hintbar"
+          role="status"
+        >
           <span class="hint-dot" aria-hidden="true" />
           <span class="hint-text">{{ canvasHint }}</span>
           <button
@@ -862,9 +876,12 @@ function numeric(event: Event) {
           <div class="canvas-navigation">
             <button type="button" :aria-label="t('zoomOut')" @click="canvas?.zoom(0.8)">−</button>
             <button type="button" :aria-label="t('zoomIn')" @click="canvas?.zoom(1.25)">＋</button>
+            <!-- 运行态隐藏了状态栏，但「适应画布」仍是常用视图操作：保留浮层入口，
+                 否则画面超出视口时只能手工缩放。 -->
+            <button v-if="managed && !editing" type="button" :aria-label="t('fit')" @click="canvas?.fit()">⤢</button>
           </div>
         </div>
-        <footer class="drawing-status" :aria-label="t('status')">
+        <footer v-if="!managed || editing" class="drawing-status" :aria-label="t('status')">
           <div class="status-group status-left">
             <span class="status-item">{{ t('processInstruments', { count: processCount }) }}</span>
             <span class="status-separator" aria-hidden="true">·</span>
@@ -1074,13 +1091,13 @@ function numeric(event: Event) {
       </aside>
     </div>
     <div
-      v-if="managed && !editing"
+      v-if="managed && !editing && runtimePoints.length"
       class="runtime-readings"
       role="status"
       :aria-label="t('livePoints')"
     >
       <span
-        v-for="node in [...scene.nodes, ...(scene.shapes ?? []).filter((shape) => shape.binding)]"
+        v-for="node in runtimePoints"
         :key="node.id"
         :data-point-node="node.id"
         :data-quality="readings?.[node.id]?.status ?? 'missing'"
