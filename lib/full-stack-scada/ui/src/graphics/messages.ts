@@ -432,6 +432,8 @@ const en = {
   search: 'Search symbols',
   all: 'All',
   properties: 'Properties',
+  collapseProperties: 'Collapse properties',
+  expandProperties: 'Expand properties',
   example: 'Water treatment',
   gallery: 'All symbols',
   empty: 'New drawing',

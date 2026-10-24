@@ -304,6 +304,19 @@ const openCategories = ref<string[]>(
       : []
 )
 const hintDismissed = ref(false)
+// 设计器右侧属性栏：没有选中对象时收起成一条窄工具轨，把宽度让给画布；
+// 选中对象后自动展开，用户也可手动收起/展开。
+const propertiesOpen = ref(true)
+const propertiesVisible = computed(() => propertiesOpen.value)
+// 选中/取消选中时自动展开/收起；展开按钮始终有效，
+// 保证用户在没有选中对象时也能手动打开面板看提示或绘图指令入口。
+watch(
+  () => Boolean(selected.value || selectedShape.value),
+  (hasSelection) => {
+    propertiesOpen.value = hasSelection
+  },
+  { immediate: true }
+)
 const inputFile = ref<HTMLInputElement>()
 const commandDialog = ref<HTMLDialogElement>()
 const commandText = ref('')
@@ -669,7 +682,7 @@ function numeric(event: Event) {
       <span>{{ t('errorTitle') }} · {{ error }}</span
       ><button type="button" :aria-label="t('close')" @click="error = ''">×</button>
     </div>
-    <div class="drawing-workspace">
+    <div class="drawing-workspace" :class="{ 'properties-collapsed': !propertiesVisible }">
       <aside v-if="editing || !managed" class="symbol-palette">
         <!-- 宿主注入项目级图库；项目图库只保留标题行，展开后才显示项目图元。 -->
         <slot name="project-library" />
@@ -924,9 +937,36 @@ function numeric(event: Event) {
           </div>
         </footer>
       </main>
-      <aside v-if="editing || !managed" class="object-properties">
+      <aside
+        v-if="editing || !managed"
+        class="object-properties"
+        :class="{ 'is-collapsed': !propertiesVisible }"
+        :aria-label="t('properties')"
+        :aria-expanded="propertiesVisible"
+      >
+        <button
+          type="button"
+          class="properties-toggle"
+          :aria-label="propertiesVisible ? t('collapseProperties') : t('expandProperties')"
+          :title="propertiesVisible ? t('collapseProperties') : t('expandProperties')"
+          @click="propertiesOpen = !propertiesOpen"
+        >
+          {{ propertiesVisible ? '›' : '‹' }}
+        </button>
         <h2>{{ t('properties') }}</h2>
-        <template v-if="selected && definition">
+        <div v-if="!propertiesVisible" class="properties-rail">
+          <button
+            type="button"
+            class="rail-action"
+            :aria-label="t('commands')"
+            :title="t('commands')"
+            :disabled="!editing"
+            @click="showCommands"
+          >
+            ⌘
+          </button>
+        </div>
+        <template v-if="propertiesVisible && selected && definition">
           <div class="selected-preview">
             <SymbolPreview :code="selected.symbol" :state="selected.state" :catalog="catalog" />
           </div>
@@ -1058,7 +1098,7 @@ function numeric(event: Event) {
             {{ t('exportSymbol') }}
           </button>
         </template>
-        <template v-else-if="selectedShape">
+        <template v-else-if="propertiesVisible && selectedShape">
           <EventBindingsEditor :node="selectedShape" :editing="editing" :update="updateShape" />
           <ShapeProperties :shape="selectedShape" :editing="editing" :t="t" @update="updateShape" />
           <slot name="binding" :node="selectedShape" :update="updateShape" :editing="editing" />
@@ -1071,19 +1111,19 @@ function numeric(event: Event) {
             </button>
           </div>
         </template>
-        <div v-else class="selection-empty">
+        <div v-else-if="propertiesVisible" class="selection-empty">
           <span>⌖</span>
           <p>{{ t('noSelection') }}</p>
         </div>
         <component
-          v-for="component in contributions.rightPanel"
+          v-for="component in propertiesVisible ? contributions.rightPanel : []"
           :key="slotComponentKey(component)"
           :is="component"
           :scene="scene"
           :node="selected"
           :editing="editing"
         />
-        <div class="commands-entry">
+        <div v-if="propertiesVisible" class="commands-entry">
           <button type="button" :disabled="!editing" @click="showCommands">
             {{ t('commands') }} <span aria-hidden="true">↗</span>
           </button>

@@ -132,6 +132,14 @@
     minmax(0, 1fr)
     clamp(172px, 21%, 232px);
 }
+/* 未选中对象时右栏只剩一条窄工具轨：画布必须吃掉这部分宽度，
+   否则设计器右侧长期挂一块空白，做页面时有效画布明显变窄。 */
+.drawing-workspace.properties-collapsed {
+  grid-template-columns:
+    clamp(156px, 24%, 240px)
+    minmax(0, 1fr)
+    44px;
+}
 .symbol-palette {
   display: flex;
   flex-direction: column;
@@ -515,12 +523,56 @@
   cursor: default;
 }
 .object-properties {
+  position: relative;
   padding: 16px 14px 12px;
   background: var(--scada-bg-panel);
   border-left: 1px solid var(--edge);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+}
+.object-properties.is-collapsed {
+  padding: 6px 4px;
+  align-items: center;
+  overflow: hidden;
+}
+.object-properties.is-collapsed h2 {
+  display: none;
+}
+.properties-toggle {
+  position: absolute;
+  top: 8px;
+  left: -11px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--scada-border);
+  background: var(--scada-bg-raised);
+  color: var(--scada-text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.object-properties.is-collapsed .properties-toggle {
+  position: static;
+  flex: 0 0 auto;
+  margin: 0 0 6px;
+}
+.properties-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  align-items: center;
+  margin-top: 4px;
+}
+.rail-action {
+  width: 30px;
+  padding: 5px 0 !important;
+  text-align: center;
+  font-size: 14px !important;
 }
 .selected-preview {
   height: 104px;
@@ -747,6 +799,23 @@
     align-items: center;
     gap: 10px;
     border-top: 1px solid var(--edge);
+  }
+  /* 窄屏两栏时右栏本来就在下一行，收窄没有意义：保留可折叠但按整行计算。 */
+  .drawing-workspace.properties-collapsed {
+    grid-template-columns: clamp(156px, 24%, 220px) minmax(0, 1fr);
+  }
+  .object-properties.is-collapsed {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 6px 10px;
+  }
+  .object-properties.is-collapsed .properties-toggle {
+    position: static;
+    margin: 0;
+  }
+  .properties-rail {
+    flex-direction: row;
+    margin: 0;
   }
   .object-properties h2 {
     width: 100%;
