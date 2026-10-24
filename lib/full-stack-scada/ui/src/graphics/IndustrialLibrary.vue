@@ -52,6 +52,7 @@ import {
   type DrawingNode,
   type DrawingScene
 } from './scene.mjs'
+import { boundRuntimePoints } from './runtime.mjs'
 import type { DrawingReading } from './runtime.mjs'
 import type { ShapeInput } from './input.mjs'
 
@@ -400,11 +401,8 @@ const processCount = computed(
 const objectCount = computed(() => scene.value.nodes.length + (scene.value.shapes?.length ?? 0))
 const connectionCount = computed(() => scene.value.connections.length)
 // 运行态位号条只在该画面真的绑了位号时出现：没有位号时留一条空栏只是白白占画布高度。
-const runtimePoints = computed(() =>
-  [...scene.value.nodes, ...(scene.value.shapes ?? []).filter((shape) => shape.binding)].filter(
-    (node) => Boolean(props.readings?.[node.id])
-  )
-)
+// 判据同时要求「有 binding」和「有读数」——布局容器也会拿到 unbound 读数，不能列进来。
+const runtimePoints = computed(() => boundRuntimePoints(scene.value, props.readings))
 const canvasHint = computed(() => {
   if (connecting.value) return t('connectHint')
   if (props.managed && !editing.value) return t('runtimeHint')

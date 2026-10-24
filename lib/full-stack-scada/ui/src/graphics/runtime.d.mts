@@ -1,4 +1,5 @@
 import type {
+  DrawingNode,
   DrawingScene,
   AppearanceRule,
   ShapeAnimations,
@@ -49,6 +50,11 @@ export interface DrawingReading {
   alarmLevel?: string | null
   alarmLimit?: number | null
 }
+export function boundRuntimePoints(
+  scene: DrawingScene,
+  readings: Record<string, DrawingReading> | undefined
+): DrawingNode[]
+
 export function drawingReadings(
   scene: DrawingScene,
   observations: Record<string, DrawingObservation[]>,
