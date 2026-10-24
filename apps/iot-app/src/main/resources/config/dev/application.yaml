@@ -8,7 +8,8 @@ app:
     # 应用业务数据 schema；开发默认保持原库，部署时使用应用名。
     schema: "$DB_SCHEMA:public"
     # PostgreSQL JDBC 连接地址
-    jdbcUrl: "$DB_JDBC_URL:jdbc:postgresql://192.168.31.133:5432/iot-app"
+    # 默认值只指向本机回环：具体数据库地址由 DB_JDBC_URL 提供，不在这里写死任何内网主机。
+    jdbcUrl: "$DB_JDBC_URL:jdbc:postgresql://127.0.0.1:5432/iot-app"
     # 数据库登录密码
     password: "$DB_PASSWORD:okmy"
     # 数据库登录用户名
