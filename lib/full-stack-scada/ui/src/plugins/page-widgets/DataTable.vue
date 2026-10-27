@@ -126,8 +126,6 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
     <ElTable
       :data="rows"
       class="data-table"
-      size="small"
-      border
       highlight-current-row
       :row-class-name="rowClassName"
       @row-click="onRowClick"
@@ -176,13 +174,12 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
       :data-pages="summary.pages"
     >
       <ElPagination
-        small
         background
         layout="total, sizes, prev, pager, next, jumper"
         :total="summary.total"
         :current-page="summary.pageNo"
         :page-size="summary.pageSize"
-        :page-sizes="[10, 20, 50, 100]"
+        :page-sizes="[10, 20, 30, 50, 100]"
         :disabled="editing === true"
         @current-change="gotoPage"
         @size-change="changePageSize"
@@ -193,7 +190,6 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
 
 <style scoped>
 .data-table {
-  font-size: 12px;
   width: 100%;
 }
 .table-empty {

@@ -71,10 +71,10 @@ function refresh() {
     <header class="crud-toolbar">
       <strong class="crud-title">{{ title }}</strong>
       <span class="crud-spacer" />
-      <ElButton v-if="config.showCreate !== false" type="primary" size="small" :disabled="editing === true" @click="create">
+      <ElButton v-if="config.showCreate !== false" type="primary" :disabled="editing === true" @click="create">
         新增
       </ElButton>
-      <ElButton size="small" :disabled="editing === true" @click="refresh">刷新</ElButton>
+      <ElButton :disabled="editing === true" @click="refresh">刷新</ElButton>
     </header>
     <div class="crud-query">
       <QueryBar
@@ -107,17 +107,15 @@ function refresh() {
 .crud-layout {
   background: var(--scada-widget-bg);
   border: 1px solid var(--scada-widget-border);
-  border-radius: 6px;
+  border-radius: 4px;
   box-sizing: border-box;
   color: var(--scada-widget-text);
   display: flex;
   flex-direction: column;
-  font-family: system-ui, sans-serif;
-  font-size: 12px;
-  gap: 8px;
+  gap: 10px;
   height: 100%;
   overflow: hidden;
-  padding: 8px;
+  padding: 10px;
   position: relative;
   width: 100%;
 }
@@ -128,27 +126,10 @@ function refresh() {
   min-height: 28px;
 }
 .crud-title {
-  font-size: 14px;
+  font-size: 16px;
 }
 .crud-spacer {
   flex: 1;
-}
-.crud-toolbar button {
-  background: var(--scada-widget-button);
-  border: 1px solid var(--scada-widget-button-border);
-  border-radius: 4px;
-  color: var(--scada-widget-text);
-  cursor: pointer;
-  padding: 4px 10px;
-}
-.crud-toolbar button.primary {
-  background: var(--scada-widget-accent);
-  border-color: var(--scada-widget-accent);
-  color: #ffffff;
-}
-.crud-toolbar button:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 .crud-query {
   flex: none;

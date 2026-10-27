@@ -62,7 +62,7 @@ function reset() {
     :error="data?.error ? String(data.error) : ''"
   >
     <!-- form 只是布局壳：绝不能让回车/点击触发浏览器原生提交。 -->
-    <ElForm class="query-grid" size="small" label-width="auto" @submit.prevent>
+    <ElForm class="query-grid" label-width="auto" @submit.prevent>
       <ElFormItem v-for="item in items" :key="item.prop" :label="item.label">
         <ElSelect
           v-if="item.type === 'select'"

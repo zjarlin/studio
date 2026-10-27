@@ -84,16 +84,15 @@ function refresh() {
     <div class="tree-tools">
       <ElInput
         v-model="keyword"
-        size="small"
-        clearable
+                clearable
         class="tree-search"
         placeholder="请输入关键词"
         aria-label="产品关键词"
       />
-      <ElButton size="small" title="刷新产品" :disabled="editing === true" @click="refresh">
+      <ElButton title="刷新产品" :disabled="editing === true" @click="refresh">
         刷新
       </ElButton>
-      <ElButton size="small" title="清除选择" :disabled="editing === true" @click="clear">
+      <ElButton title="清除选择" :disabled="editing === true" @click="clear">
         全部
       </ElButton>
     </div>

@@ -129,13 +129,12 @@ function refresh() {
           <ElButton
             v-if="config.showCreate !== false"
             type="primary"
-            size="small"
-            :disabled="editing === true"
+                        :disabled="editing === true"
             @click="create"
           >
             新增
           </ElButton>
-          <ElButton size="small" :disabled="editing === true" @click="refresh">刷新</ElButton>
+          <ElButton :disabled="editing === true" @click="refresh">刷新</ElButton>
         </header>
         <div class="split-main__query">
           <QueryBar
@@ -206,14 +205,14 @@ function refresh() {
 .split-main {
   background: var(--scada-widget-bg);
   border: 1px solid var(--scada-widget-border);
-  border-radius: 6px;
+  border-radius: 4px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   height: 100%;
   overflow: hidden;
-  padding: 8px;
+  padding: 10px;
   position: relative;
 }
 .split-main__toolbar {
@@ -223,27 +222,10 @@ function refresh() {
   min-height: 28px;
 }
 .split-main__title {
-  font-size: 14px;
+  font-size: 16px;
 }
 .split-main__spacer {
   flex: 1;
-}
-.split-main__toolbar button {
-  background: var(--scada-widget-button);
-  border: 1px solid var(--scada-widget-button-border);
-  border-radius: 4px;
-  color: var(--scada-widget-text);
-  cursor: pointer;
-  padding: 4px 10px;
-}
-.split-main__toolbar button.primary {
-  background: var(--scada-widget-accent);
-  border-color: var(--scada-widget-accent);
-  color: #ffffff;
-}
-.split-main__toolbar button:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 .split-main__query {
   flex: none;

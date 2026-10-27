@@ -34,28 +34,31 @@ defineProps<{
   border: 0;
   border-radius: 0;
 }
+/* 外壳对齐生成页的 ContentWrap（ElCard shadow=never，body padding 10px）：
+ * 同一圈边框、同一个圆角、同一档标题字号，图元页与生成页看起来才是同一个产品。
+ * 颜色仍走 --scada-widget-*，深色组态皮肤下由 scada-theme.css 的 --el-* 令牌接管。 */
 .page-panel {
   background: var(--scada-widget-bg);
   border: 1px solid var(--scada-widget-border);
-  border-radius: 6px;
+  border-radius: 4px;
   box-sizing: border-box;
   color: var(--scada-widget-text);
   display: flex;
   flex-direction: column;
-  font-family: system-ui, sans-serif;
-  font-size: 12px;
   height: 100%;
   overflow: hidden;
   width: 100%;
 }
 .page-panel__head {
   align-items: center;
-  background: var(--scada-widget-head);
-  border-bottom: 1px solid var(--scada-widget-border);
   display: flex;
   gap: 8px;
   justify-content: space-between;
-  padding: 6px 10px;
+  padding: 10px 10px 0;
+}
+.page-panel__head strong {
+  font-size: 16px;
+  font-weight: 700;
 }
 .page-panel__head span {
   color: var(--scada-widget-muted);
@@ -75,7 +78,7 @@ defineProps<{
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 6px;
+  padding: 10px;
 }
 </style>
 <style src="../../graphics/scada-theme.css" />
