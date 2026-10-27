@@ -9,6 +9,7 @@ import { normalizeSymbolConfig } from '../../../../canvas-kernel/ui/src/plugin/c
 import type { EventPayload, NodeDataRequest } from '../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
+import { PAGE_LAYOUT_CODES } from '../plugins/page-widgets/page-widgets.mjs'
 import {
   canvasPalette,
   detectScadaTheme,
@@ -68,7 +69,10 @@ const viewport = ref({ x: 0, y: 0, scale: 1 })
 const geometryVersion = ref(0)
 const registryVersion = ref(0)
 const unsubscribeRegistry = subscribeRegistry(() => registryVersion.value++)
-const componentNodes = computed(() => {
+const layoutCodes = new Set<string>(PAGE_LAYOUT_CODES)
+// 全量可挂载组件节点：先算全量再分成「画布层」与「业务页层」两路，
+// 否则先过滤会让 runtimeLayoutNodes 也拿到空集（两边都不渲染）。
+const mountedNodes = computed(() => {
   void geometryVersion.value
   void registryVersion.value
   return props.scene.nodes.flatMap((node) => {
@@ -98,6 +102,17 @@ const componentNodes = computed(() => {
     ]
   })
 })
+const componentNodes = computed(() =>
+  props.editing
+    ? mountedNodes.value
+    : mountedNodes.value.filter((item) => !layoutCodes.has(String(item.node.symbol)))
+)
+/** 运行态铺满容器的布局图元：与画布层同源，只是不走画布缩放。 */
+const runtimeLayoutNodes = computed(() =>
+  props.editing
+    ? []
+    : mountedNodes.value.filter((item) => layoutCodes.has(String(item.node.symbol)))
+)
 const renderDisposers: Array<() => void> = []
 let renderGeneration = 0
 let unmounted = false
@@ -445,6 +460,15 @@ function draw() {
   })
 }
 
+/** 与 ComponentLayer.listeners 同理：布局图元的事件必须按组件 emit 声明，否则被原生 DOM 事件吞掉。 */
+function runtimeListeners(item: (typeof componentNodes.value)[number]) {
+  return {
+    onEvent: (payload: EventPayload) => dispatch({ ...payload, nodeId: item.node.id }),
+    onRequest: (request: NodeDataRequest) =>
+      emit('request', { ...request, nodeId: item.node.id, params: { ...request.params } })
+  }
+}
+
 function fit() {
   canvas.value?.fit()
 }
@@ -491,4 +515,45 @@ defineExpose({ fit, zoom, point, redraw: draw })
     @event="dispatch"
     @request="emit('request', $event)"
   />
+  <!--
+    运行态的页面布局图元是「业务页」而不是画布预览：跟着 zoomLayer 走会被 fit 缩放，
+    同一套 Element Plus 组件放在这里就比生成页小一圈（实测行高 36px vs 41px）。
+    这里把它们从缩放里摘出来，按容器实际像素铺满——控件本身、配置、取数请求都不变，
+    变化只有「谁来给这块区域定位」。
+  -->
+  <div v-if="runtimeLayoutNodes.length" class="runtime-page-layer">
+    <div
+      v-for="item in runtimeLayoutNodes"
+      :key="item.node.id"
+      class="runtime-page-node"
+      :data-component-node="item.node.id"
+      :data-component-symbol="item.node.symbol"
+    >
+      <component
+        :is="item.component"
+        :node="item.node"
+        :config="item.node.config"
+        :data="item.data"
+        :editing="editing"
+        v-bind="runtimeListeners(item)"
+      />
+    </div>
+  </div>
 </template>
+
+<style scoped>
+/* 运行态的页面布局图元：按容器像素铺满，不参与画布缩放与网格。 */
+.runtime-page-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  overflow: auto;
+}
+.runtime-page-node {
+  flex: 1;
+  min-height: 0;
+}
+</style>
