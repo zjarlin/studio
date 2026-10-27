@@ -83,3 +83,17 @@ DL/T 645-2007 由 `../protocol-dlt645` 提供有限原生透明 TCP 读取，dri
 MEWTOCOL 由 `../protocol-mewtocol` 提供有限原生读取，driverId=mewtocol；`mewtocol:tcp://127.0.0.1:2049?station=1` 配 `DT100:FLOAT32`，同时支持 DT/LD/FL 字区与 X/Y/R/T/C/L 触点。READ/轮询 OBSERVE、字序、坏质量空值与失联关闭语义见该模块 AGENTS.md；这是 Kotlin/JDK 实现，不得声称为第三方完整 SDK，也不声明写入、强制置位、串口或硬件合规。WR 区不是 RDD 可读区，配置时必须拒绝。
 
 CJ/T 188 水气表由 `../protocol-cjt188` 适配，复用 Fox-tech 核心帧库；`cjt188:tcp://127.0.0.1:37121?meter-address=00000000000001&meter-type=16` 配 `901F/total-volume`。支持当前数据块单次读取与真实轮询，错误值保持为空；单位、表内时间、状态字及具体边界见该模块 AGENTS.md。
+
+## 多端读数一致性比对
+
+- `ConsistencyProbe.compare(ProbeSpec, dicsBaseUrl?)` 对同一批 Modbus 点位做逐点多端比对，读端为：
+  `modbus-raw`（本模块直接收发 MBAP 帧，不经平台代码）、`iot-platform`（PLC4X 协议栈）、以及可选的
+  `dics`（DICS 后台 `/api/v1/net-tools` 的 HTTP + WebSocket 通道，走 DICS 自己的传输层）。
+- 点位用 `ProbePoint(identifier, functionCode, address)` 描述，`address` 是 **0 基 PDU 偏移**；
+  平台读端会根据 `registerBase`（默认 1）换算成 PLC4X 的 1 基显示编号。真实设备地址请对照
+  `../impl-iot-modbus` 与 okmy_dics 的寄存器说明文档，不要按 40001 显示值直接填。
+- 报告的每一行代表「同一设备点位的多端读数」，只有全部读端 `OK` 且数值相同才算 `一致`；
+  任何一端缺失都记为 `缺读数`，禁止用单端读数冒充一致。
+- 命令行入口：`site.addzero.iot.reader.ConsistencyCli <host> <port> <unitId> <fc:addr,...> [dicsBaseUrl]`。
+- 测试：`./kotlin test -m protocol-reader`。`ConsistencyDicsLiveTest` 只在探测到本机 DICS 后台时才执行，
+  没有 DICS 时自动跳过，不能因为跳过就宣称三方联调完成。
