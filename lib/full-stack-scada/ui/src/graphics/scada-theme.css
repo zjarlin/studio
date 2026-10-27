@@ -178,3 +178,52 @@
   --scada-widget-danger-bg: #fef2f2;
   --scada-widget-alarm: #e11d48;
 }
+
+/* 页面控件里的 Element Plus 组件跟随组态皮肤。
+ *
+ * 控件开始用 el-table / el-tree / el-form / el-pagination 之后，「同一个组件库」只解决了外观；
+ * 深浅两套皮肤仍要靠令牌对接，否则深色画布上会出现一整块 Element Plus 默认浅色。
+ * 作用域只到 .page-panel：画布外的管理后台继续用 element-plus 自己的默认皮肤，不受影响。
+ * 映射只做表面/文字/边框这一层，主色留给 element-plus 默认值，避免深色下主按钮对比度掉下来。
+ */
+.page-panel {
+  --el-bg-color: var(--scada-widget-bg);
+  --el-bg-color-page: var(--scada-widget-bg);
+  --el-bg-color-overlay: var(--scada-widget-head);
+  --el-text-color-primary: var(--scada-widget-text);
+  --el-text-color-regular: var(--scada-widget-text);
+  --el-text-color-secondary: var(--scada-widget-muted);
+  --el-text-color-placeholder: var(--scada-widget-muted);
+  --el-text-color-disabled: var(--scada-widget-muted);
+  --el-border-color: var(--scada-widget-border);
+  --el-border-color-light: var(--scada-widget-border);
+  --el-border-color-lighter: var(--scada-widget-border);
+  --el-border-color-extra-light: var(--scada-widget-border);
+  --el-fill-color: var(--scada-widget-head);
+  --el-fill-color-light: var(--scada-widget-head);
+  --el-fill-color-lighter: var(--scada-widget-head);
+  --el-fill-color-blank: var(--scada-widget-bg);
+
+  --el-input-bg-color: var(--scada-widget-input);
+  --el-input-border-color: var(--scada-widget-border);
+  --el-input-text-color: var(--scada-widget-text);
+  --el-input-placeholder-color: var(--scada-widget-muted);
+
+  --el-table-bg-color: var(--scada-widget-bg);
+  --el-table-tr-bg-color: var(--scada-widget-bg);
+  --el-table-header-bg-color: var(--scada-widget-head);
+  --el-table-header-text-color: var(--scada-widget-text);
+  --el-table-text-color: var(--scada-widget-text);
+  --el-table-border-color: var(--scada-widget-border);
+  --el-table-row-hover-bg-color: var(--scada-widget-active);
+  --el-table-expanded-cell-bg-color: var(--scada-widget-bg);
+
+  --el-tree-node-hover-bg-color: var(--scada-widget-active);
+  --el-tree-text-color: var(--scada-widget-text);
+
+  --el-pagination-bg-color: transparent;
+  --el-pagination-button-bg-color: var(--scada-widget-button);
+  --el-pagination-text-color: var(--scada-widget-text);
+  --el-pagination-button-color: var(--scada-widget-text);
+  --el-pagination-hover-color: var(--scada-widget-accent);
+}

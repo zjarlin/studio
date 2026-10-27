@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ElButton } from 'element-plus'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import CategoryTree from './CategoryTree.vue'
 import QueryBar from './QueryBar.vue'
@@ -125,16 +126,16 @@ function refresh() {
         <header class="split-main__toolbar">
           <strong class="split-main__title">{{ pageTitle }}</strong>
           <span class="split-main__spacer" />
-          <button
+          <ElButton
             v-if="config.showCreate !== false"
-            type="button"
-            class="primary"
+            type="primary"
+            size="small"
             :disabled="editing === true"
             @click="create"
           >
             新增
-          </button>
-          <button type="button" :disabled="editing === true" @click="refresh">刷新</button>
+          </ElButton>
+          <ElButton size="small" :disabled="editing === true" @click="refresh">刷新</ElButton>
         </header>
         <div class="split-main__query">
           <QueryBar

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { ElButton, ElInput, ElTree } from 'element-plus'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import { filterCategoryNodes, normalizeCategoryNodes, resolveTreeNodes } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
 // 树控件：左侧树默认是业务产品本身（不引入分类概念）——配了 tree 就用配置项，
 // 没配才回落到宿主按数据来源取的产品列表。点击节点只上抛 select 请求，不自行取数。
+// 用 Element Plus 的 el-tree 渲染（层级、缩进、展开与生成页一致）；
+// 节点内容仍由自己渲染，保住 data-tree-id / data-category-id / active 这些既有钩子。
 const props = defineProps<{
   node: SymbolNodeView
   config: Record<string, unknown>
@@ -22,10 +25,12 @@ const configured = computed(() => resolveTreeNodes(props.config))
 const nodes = computed(() =>
   configured.value.length ? configured.value : normalizeCategoryNodes(props.data?.tree ?? [])
 )
+// 过滤走共享纯函数（保留命中项的所有上级），不用 el-tree 自带 filter，避免两套筛选规则漂移。
 const visible = computed(() => filterCategoryNodes(nodes.value, keyword.value))
 const selected = computed(() => props.data?.selectedId ?? '')
 // 计数值来自产品接口的全局统计，和当前项目/筛选下的列表可能不一致；关掉时只显示名称。
 const showCount = computed(() => props.config.showCount !== false)
+const treeProps = { label: 'label', children: 'children' }
 
 watch(
   selected,
@@ -36,6 +41,7 @@ watch(
   },
   { immediate: true }
 )
+
 function pick(node: { id: string | number }) {
   selectedId.value = node.id
   emit('request', {
@@ -76,40 +82,48 @@ function refresh() {
     :error="data?.error ? String(data.error) : ''"
   >
     <div class="tree-tools">
-      <input v-model="keyword" type="search" placeholder="请输入关键词" aria-label="产品关键词" />
-      <button type="button" title="刷新产品" :disabled="editing === true" @click="refresh">刷新</button>
-      <button type="button" title="清除选择" :disabled="editing === true" @click="clear">全部</button>
+      <ElInput
+        v-model="keyword"
+        size="small"
+        clearable
+        class="tree-search"
+        placeholder="请输入关键词"
+        aria-label="产品关键词"
+      />
+      <ElButton size="small" title="刷新产品" :disabled="editing === true" @click="refresh">
+        刷新
+      </ElButton>
+      <ElButton size="small" title="清除选择" :disabled="editing === true" @click="clear">
+        全部
+      </ElButton>
     </div>
-    <ul class="tree-list">
-      <li v-for="item in visible" :key="item.id">
+    <ElTree
+      class="tree-list"
+      :data="visible"
+      node-key="id"
+      :props="treeProps"
+      :current-node-key="selectedId === '' ? undefined : selectedId"
+      :expand-on-click-node="false"
+      :default-expand-all="true"
+      highlight-current
+      @node-click="pick"
+    >
+      <template #default="{ data }">
+        <!-- 节点仍是一个 button：既有宿主/E2E 按 role=button 取节点，键盘也能操作。
+             class 只放 active（宿主与 E2E 用它判断选中），定位一律走 data-tree-id。 -->
         <button
           type="button"
-          :class="{ active: String(item.id) === String(selectedId) }"
-          :data-category-id="item.id"
-          :data-tree-id="item.id"
+          :class="{ active: String(data.id) === String(selectedId) }"
+          :data-tree-id="data.id"
+          :data-category-id="data.id"
           :disabled="editing === true"
-          @click="pick(item)"
+          @click.stop="pick(data)"
         >
-          <span class="tree-label">{{ item.label }}</span>
-          <span v-if="showCount && item.count" class="tree-count">{{ item.count }}</span>
+          <span class="tree-label">{{ data.label }}</span>
+          <span v-if="showCount && data.count" class="tree-count">{{ data.count }}</span>
         </button>
-        <ul v-if="item.children?.length">
-          <li v-for="child in item.children" :key="child.id">
-            <button
-              type="button"
-              :class="{ active: String(child.id) === String(selectedId) }"
-              :data-category-id="child.id"
-              :data-tree-id="child.id"
-              :disabled="editing === true"
-              @click="pick(child)"
-            >
-              <span class="tree-label">{{ child.label }}</span>
-              <span v-if="showCount && child.count" class="tree-count">{{ child.count }}</span>
-            </button>
-          </li>
-        </ul>
-      </li>
-    </ul>
+      </template>
+    </ElTree>
     <p v-if="!visible.length" class="tree-empty">暂无产品</p>
   </PagePanel>
 </template>
@@ -120,46 +134,30 @@ function refresh() {
   gap: 6px;
   margin-bottom: 6px;
 }
-.tree-tools input {
-  background: var(--scada-widget-input);
-  border: 1px solid var(--scada-widget-border);
-  border-radius: 4px;
-  color: var(--scada-widget-text);
+.tree-search {
   flex: 1;
   min-width: 0;
-  padding: 3px 6px;
 }
-.tree-tools button {
-  background: var(--scada-widget-button);
-  border: 1px solid var(--scada-widget-button-border);
-  border-radius: 4px;
-  color: var(--scada-widget-text);
-  cursor: pointer;
-  padding: 3px 8px;
-}
-.tree-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.tree-list ul {
-  list-style: none;
-  margin: 0;
-  padding-left: 12px;
-}
-.tree-list button {
+.tree-list :deep([data-tree-id]) {
+  align-items: center;
   background: transparent;
   border: 0;
-  border-radius: 4px;
   color: var(--scada-widget-text);
   cursor: pointer;
-  display: block;
-  padding: 3px 6px;
-  text-align: left;
-  width: 100%;
   display: flex;
+  flex: 1;
+  font: inherit;
   gap: 8px;
   justify-content: space-between;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+.tree-list :deep([data-tree-id].active) {
+  color: var(--scada-widget-accent);
+}
+.tree-list :deep([data-tree-id]:disabled) {
+  cursor: default;
 }
 .tree-label {
   overflow: hidden;
@@ -169,14 +167,6 @@ function refresh() {
 .tree-count {
   color: var(--scada-widget-muted);
   font-variant-numeric: tabular-nums;
-}
-.tree-list button.active {
-  background: var(--scada-widget-active);
-  color: var(--scada-widget-accent);
-}
-.tree-list button:disabled {
-  cursor: default;
-  opacity: 0.85;
 }
 .tree-empty {
   color: var(--scada-widget-muted);

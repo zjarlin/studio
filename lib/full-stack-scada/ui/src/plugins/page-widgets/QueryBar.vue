@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
+import { ElButton, ElForm, ElFormItem, ElInput, ElOption, ElSelect } from 'element-plus'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import { effectiveQueryFields } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
 // 查询栏控件：查询区域是按配置循环渲染出来的，字段顺序、标签、占位与控件类型都来自节点配置；
 // 未配置时回落到数据来源的默认字段。查询/重置只上抛给宿主，不自行取数。
+// 控件用 Element Plus 的表单/输入组件，和生成页同一套外观；弹层不 teleport 到 body，
+// 因为整个控件层被画布 `scale()` 过，弹到外面的下拉会错位。
 const props = defineProps<{
   node: SymbolNodeView
   config: Record<string, unknown>
@@ -22,7 +25,7 @@ const items = computed(() =>
     label: field.label,
     placeholder: field.placeholder || '请输入' + field.label,
     type: field.type,
-    options: field.options
+    options: field.options ?? []
   }))
 )
 
@@ -58,72 +61,62 @@ function reset() {
     :status="String(data?.status ?? 'idle')"
     :error="data?.error ? String(data.error) : ''"
   >
-    <div class="query-grid">
-      <label v-for="item in items" :key="item.prop" class="query-item">
-        <span>{{ item.label }}</span>
-        <select
+    <!-- form 只是布局壳：绝不能让回车/点击触发浏览器原生提交。 -->
+    <ElForm class="query-grid" size="small" label-width="auto" @submit.prevent>
+      <ElFormItem v-for="item in items" :key="item.prop" :label="item.label">
+        <ElSelect
           v-if="item.type === 'select'"
-          v-model="values[item.prop]"
-          :aria-label="item.label"
+          :model-value="values[item.prop]"
+          class="query-field"
+          clearable
+          placeholder="全部"
+          :teleported="false"
           :disabled="editing === true"
-        >
-          <option value="">全部</option>
-          <option v-for="option in item.options" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
-        <input
-          v-else
-          v-model="values[item.prop]"
-          type="text"
           :aria-label="item.label"
+          @update:model-value="(value: string) => (values[item.prop] = value ?? '')"
+        >
+          <ElOption
+            v-for="option in item.options"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </ElSelect>
+        <ElInput
+          v-else
+          :model-value="values[item.prop]"
+          class="query-field"
+          clearable
           :placeholder="item.placeholder"
           :disabled="editing === true"
+          :aria-label="item.label"
+          @update:model-value="(value: string) => (values[item.prop] = value ?? '')"
+          @keyup.enter="search"
         />
-      </label>
-    </div>
-    <div class="query-actions">
-      <button type="button" :disabled="editing === true" @click="search">查询</button>
-      <button type="button" :disabled="editing === true" @click="reset">重置</button>
-    </div>
+      </ElFormItem>
+      <ElFormItem class="query-actions">
+        <ElButton type="primary" :disabled="editing === true" @click="search">查询</ElButton>
+        <ElButton :disabled="editing === true" @click="reset">重置</ElButton>
+      </ElFormItem>
+    </ElForm>
   </PagePanel>
 </template>
 
 <style scoped>
 .query-grid {
-  display: grid;
-  gap: 6px;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-}
-.query-item {
-  color: var(--scada-widget-muted);
+  align-items: flex-end;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
-.query-item input,
-.query-item select {
-  background: var(--scada-widget-input);
-  border: 1px solid var(--scada-widget-border);
-  border-radius: 4px;
-  box-sizing: border-box;
-  color: var(--scada-widget-text);
-  min-width: 0;
-  padding: 3px 6px;
-  width: 100%;
+.query-grid :deep(.el-form-item) {
+  margin-bottom: 4px;
+  margin-right: 0;
 }
-.query-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-  margin-top: 6px;
+.query-field {
+  width: 160px;
 }
-.query-actions button {
-  background: var(--scada-widget-button);
-  border: 1px solid var(--scada-widget-button-border);
-  border-radius: 4px;
-  color: var(--scada-widget-text);
-  cursor: pointer;
-  padding: 3px 12px;
+.query-actions :deep(.el-form-item__content) {
+  gap: 8px;
 }
 </style>

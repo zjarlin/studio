@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ElButton } from 'element-plus'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import QueryBar from './QueryBar.vue'
 import DataTable from './DataTable.vue'
@@ -70,10 +71,10 @@ function refresh() {
     <header class="crud-toolbar">
       <strong class="crud-title">{{ title }}</strong>
       <span class="crud-spacer" />
-      <button v-if="config.showCreate !== false" type="button" class="primary" :disabled="editing === true" @click="create">
+      <ElButton v-if="config.showCreate !== false" type="primary" size="small" :disabled="editing === true" @click="create">
         新增
-      </button>
-      <button type="button" :disabled="editing === true" @click="refresh">刷新</button>
+      </ElButton>
+      <ElButton size="small" :disabled="editing === true" @click="refresh">刷新</ElButton>
     </header>
     <div class="crud-query">
       <QueryBar

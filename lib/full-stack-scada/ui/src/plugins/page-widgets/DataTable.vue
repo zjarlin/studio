@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ElButton, ElPagination, ElTable, ElTableColumn } from 'element-plus'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../canvas-kernel/ui/src/plugin/types.d.mts'
 import {
   effectiveColumns,
@@ -12,6 +13,7 @@ import PagePanel from './PagePanel.vue'
 
 // 数据表格控件：列与行内动作都来自节点配置（未配置才回落到来源默认列）；
 // 只渲染宿主给的 rows，动作上抛给宿主执行。
+// 组件统一用 Element Plus，与生成页同一套表格/分页外观；数据与事件契约不变。
 const props = defineProps<{
   node: SymbolNodeView
   config: Record<string, unknown>
@@ -58,6 +60,20 @@ function pickRow(row: Record<string, unknown>, index: number) {
   })
 }
 
+/** el-table 的 row-click 签名是 (row, column, event)：行序号要回查一次，保证 rowKey 与旧实现一致。 */
+function onRowClick(row: unknown) {
+  const record = (row ?? {}) as Record<string, unknown>
+  // normalizeRows 给每行挂了内部索引字段，这里只按对象身份找位置，不需要那份内部类型。
+  const list = rows.value as unknown as Record<string, unknown>[]
+  pickRow(record, list.indexOf(record))
+}
+
+// 选中态沿用既有的 `selected` 类名：宿主/E2E 都按它判断，不因为换了组件库就改名。
+function rowClassName({ row, rowIndex }: { row: Record<string, unknown>; rowIndex: number }) {
+  if (selectedKey.value === '') return ''
+  return selectedKey.value === rowKey(row, rowIndex) ? 'selected' : ''
+}
+
 // 单元格按列声明翻译：枚举值显示标签，空值显示占位符，脏值原样展示。
 function cellValue(row: Record<string, unknown>, column: { prop: string; options: unknown[]; emptyText: string }) {
   return formatColumnValue(row?.[column.prop], column.options, column.emptyText)
@@ -74,6 +90,16 @@ function gotoPage(pageNo: number) {
       pageNo: target,
       pageSize: summary.value.pageSize
     }
+  })
+}
+
+/** 改每页条数回到第 1 页，避免停在越界页码上显示空表。 */
+function changePageSize(pageSize: number) {
+  if (props.editing === true) return
+  if (pageSize === summary.value.pageSize) return
+  emit('request', {
+    kind: 'query',
+    params: { source: source.value, pageNo: 1, pageSize }
   })
 }
 
@@ -97,95 +123,78 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
     :status="String(data?.status ?? 'idle')"
     :error="data?.error ? String(data.error) : ''"
   >
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th v-if="config.rowIndex !== false">#</th>
-          <th
-            v-for="column in columns"
-            :key="column.prop"
-            :style="column.width ? { width: column.width + 'px' } : undefined"
+    <ElTable
+      :data="rows"
+      class="data-table"
+      size="small"
+      border
+      highlight-current-row
+      :row-class-name="rowClassName"
+      @row-click="onRowClick"
+    >
+      <ElTableColumn
+        v-if="config.rowIndex !== false"
+        type="index"
+        label="#"
+        width="56"
+        align="center"
+      />
+      <ElTableColumn
+        v-for="column in columns"
+        :key="column.prop"
+        :prop="column.prop"
+        :label="column.label"
+        :width="column.width || undefined"
+        :min-width="column.width ? undefined : 120"
+        show-overflow-tooltip
+      >
+        <template #default="{ row }">{{ cellValue(row, column) }}</template>
+      </ElTableColumn>
+      <ElTableColumn v-if="rowActions.length" label="操作" width="150" fixed="right">
+        <template #default="{ row }">
+          <ElButton
+            v-for="action in rowActions"
+            :key="action.action"
+            link
+            type="primary"
+            :disabled="editing === true"
+            @click.stop="runAction(action, row)"
           >
-            {{ column.label }}
-          </th>
-          <th v-if="rowActions.length">操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="(row, index) in rows"
-          :key="String(row.id ?? index)"
-          :class="{ selected: selectedKey !== '' && selectedKey === rowKey(row, index) }"
-          @click="pickRow(row, index)"
-        >
-          <td v-if="config.rowIndex !== false">{{ index + 1 }}</td>
-          <td v-for="column in columns" :key="column.prop">{{ cellValue(row, column) }}</td>
-          <td v-if="rowActions.length">
-            <button
-              v-for="action in rowActions"
-              :key="action.action"
-              type="button"
-              class="row-action"
-              :disabled="editing === true"
-              @click.stop="runAction(action, row)"
-            >
-              {{ action.label ?? action.action }}
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <p v-if="!rows.length" class="table-empty">暂无数据</p>
-    <footer v-if="showPagination" class="table-pager">
-      <span>共 {{ summary.total }} 条 · 第 {{ summary.pageNo }}/{{ summary.pages }} 页</span>
-      <span class="table-pager__actions">
-        <button type="button" :disabled="editing === true || summary.pageNo <= 1" @click="gotoPage(1)">首页</button>
-        <button type="button" :disabled="editing === true || summary.pageNo <= 1" @click="gotoPage(summary.pageNo - 1)">上一页</button>
-        <button type="button" :disabled="editing === true || summary.pageNo >= summary.pages" @click="gotoPage(summary.pageNo + 1)">下一页</button>
-        <button type="button" :disabled="editing === true || summary.pageNo >= summary.pages" @click="gotoPage(summary.pages)">末页</button>
-      </span>
+            {{ action.label ?? action.action }}
+          </ElButton>
+        </template>
+      </ElTableColumn>
+      <template #empty>
+        <p class="table-empty">暂无数据</p>
+      </template>
+    </ElTable>
+    <footer
+      v-if="showPagination"
+      class="table-pager"
+      :data-total="summary.total"
+      :data-page-no="summary.pageNo"
+      :data-pages="summary.pages"
+    >
+      <ElPagination
+        small
+        background
+        layout="total, sizes, prev, pager, next, jumper"
+        :total="summary.total"
+        :current-page="summary.pageNo"
+        :page-size="summary.pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :disabled="editing === true"
+        @current-change="gotoPage"
+        @size-change="changePageSize"
+      />
     </footer>
   </PagePanel>
 </template>
 
 <style scoped>
 .data-table {
-  border-collapse: collapse;
   font-size: 12px;
-  min-width: 100%;
   width: 100%;
-}
-.data-table th,
-.data-table td {
-  border: 1px solid var(--scada-widget-border);
-  padding: 4px 6px;
-  text-align: left;
-  white-space: nowrap;
-}
-.data-table th {
-  background: var(--scada-widget-head);
-  color: var(--scada-widget-accent);
-}
-.data-table td {
-  color: var(--scada-widget-text);
-}
-.row-action {
-  background: transparent;
-  border: 0;
-  color: var(--scada-widget-accent);
-  cursor: pointer;
-  margin-right: 6px;
-  padding: 0;
-}
-.data-table tbody tr.selected {
-  background: var(--scada-widget-active);
-}
-.data-table tbody tr {
-  cursor: pointer;
-}
-.row-action:disabled {
-  cursor: default;
-  opacity: 0.85;
 }
 .table-empty {
   color: var(--scada-widget-muted);
@@ -196,24 +205,14 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
   align-items: center;
   color: var(--scada-widget-muted);
   display: flex;
-  gap: 8px;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-top: 6px;
 }
-.table-pager__actions {
-  display: flex;
-  gap: 4px;
+/* 选中行跟随组态皮肤：Element Plus 只给了 current-row 的默认色，深色皮肤下要可读。 */
+.data-table :deep(.el-table__row.selected > td) {
+  background: var(--scada-widget-active);
 }
-.table-pager button {
-  background: var(--scada-widget-button);
-  border: 1px solid var(--scada-widget-button-border);
-  border-radius: 4px;
-  color: var(--scada-widget-text);
+.data-table :deep(.el-table__row) {
   cursor: pointer;
-  padding: 2px 8px;
-}
-.table-pager button:disabled {
-  cursor: default;
-  opacity: 0.5;
 }
 </style>
