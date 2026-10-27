@@ -70,4 +70,15 @@ class ConsistencyProbeTest {
         assertNull(DicsNetToolsProbe.parseResponse("00 01 00 00 00 03 01 04 02"))
         assertNull(DicsNetToolsProbe.parseResponse("00 01 00 01 00 05 01 04 02 41 49"))
     }
+
+    @Test
+    fun `命令行报告按列输出，不出现 list 的默认格式`() {
+        val report = ConsistencyReport.build(
+            "t",
+            listOf(ProbeReading("r4_2", 4, 2, 16713, "OK", "modbus-raw"), ProbeReading("r4_2", 4, 2, 16713, "OK", "iot-platform")),
+        )
+        val text = ConsistencyFormat.render(report)
+        assertTrue(text.contains("r4_2\t4\t2\t16713\t16713\t一致"), text)
+        assertFalse(text.contains("[r4_2"), text)
+    }
 }

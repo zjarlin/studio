@@ -29,7 +29,8 @@ object ConsistencyFormat {
                 val value = row.values[source]
                 if (value == null) row.errors[source] ?: row.quality[source] else value.toString()
             }
-            appendLine(listOf(row.identifier, row.functionCode.toString(), row.address.toString()) + cells + row.status)
+            // 逐列拼接，别把 list 的 toString 写进报告
+            appendLine((listOf(row.identifier, row.functionCode.toString(), row.address.toString()) + cells + row.status).joinToString("\t"))
         }
     }
 }
