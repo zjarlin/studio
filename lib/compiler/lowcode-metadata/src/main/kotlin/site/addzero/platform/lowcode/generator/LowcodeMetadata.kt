@@ -821,3 +821,9 @@ enum class LowcodeGeneratedFileKind {
     DOCUMENTATION,
     RUNTIME_METADATA,
 }
+
+/**
+ * 解析数据库中的 entity_config；Studio 编辑器等外部模块据此列出继承字段的显示名。
+ */
+fun readLowcodeEntityConfig(value: String?): LsiLowcodeEntityConfig =
+    LowcodeMetadataJson.readEntityConfig(value)

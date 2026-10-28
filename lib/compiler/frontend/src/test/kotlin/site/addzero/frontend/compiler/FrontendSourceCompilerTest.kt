@@ -194,7 +194,7 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
-    fun `带生成标记的目录按最新元数据重建`() {
+    fun `带生成标记的已有目录同样保留，生成器不再覆盖源码`() {
         val compilation = FrontendSourceCompiler.compile(model())
         val target = temporaryDirectory.resolve("generated/Catalog")
         Files.createDirectories(target)
@@ -203,14 +203,14 @@ class FrontendSourceCompilerTest {
 
         val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
 
-        assertEquals(compilation.files.size, result.createdFiles.size)
-        assertTrue(result.skippedDirectories.isEmpty())
-        assertEquals(compilation.files.single { it.fileName == "index.vue" }.content, Files.readString(target.resolve("index.vue")))
-        assertFalse(Files.exists(target.resolve("obsolete.vue")))
+        assertTrue(result.createdFiles.isEmpty())
+        assertEquals(listOf("generated/Catalog"), result.skippedDirectories)
+        assertTrue(Files.readString(target.resolve("index.vue")).contains("old"))
+        assertTrue(Files.exists(target.resolve("obsolete.vue")))
     }
 
     @Test
-    fun `带旧版生成标记的目录按最新元数据重建`() {
+    fun `带旧版生成标记的已有目录同样保留`() {
         val compilation = FrontendSourceCompiler.compile(model())
         val target = temporaryDirectory.resolve("generated/Catalog")
         Files.createDirectories(target)
@@ -219,9 +219,9 @@ class FrontendSourceCompilerTest {
 
         val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
 
-        assertEquals(compilation.files.size, result.createdFiles.size)
-        assertTrue(result.skippedDirectories.isEmpty())
-        assertEquals(compilation.files.single { it.fileName == "index.vue" }.content, Files.readString(target.resolve("index.vue")))
+        assertTrue(result.createdFiles.isEmpty())
+        assertEquals(listOf("generated/Catalog"), result.skippedDirectories)
+        assertTrue(Files.readString(target.resolve("index.vue")).contains("old"))
     }
 
     @Test

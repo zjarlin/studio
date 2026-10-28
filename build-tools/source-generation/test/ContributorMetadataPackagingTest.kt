@@ -155,4 +155,71 @@ class ContributorMetadataPackagingTest {
             )
         }
     }
+
+    @Test
+    fun `父仓与 studio 根构建得到同一模块身份`(@TempDir workspace: Path) {
+        // 父仓把 studio 当子仓时，contributor index 写的是 studio/lib/biz/iot；
+        // 直接构建 studio 时写 lib/biz/iot。模块身份必须一致，否则生成两套运行时合同文件名。
+        val parentRoot = workspace.resolve("parent")
+        val studioRoot = parentRoot.resolve("studio")
+        val module = studioRoot.resolve("lib/biz/iot")
+        val manifest = module.resolve("src/main/resources/$METADATA_CONTRIBUTOR_RESOURCE")
+        Files.createDirectories(manifest.parent)
+        Files.writeString(
+            manifest,
+            """
+            {
+              "formatVersion": 1,
+              "id": "iot",
+              "migrationLocation": "classpath:db/studio/metadata/iot",
+              "requires": []
+            }
+            """.trimIndent() + "\n",
+        )
+        val parentIndex = writeContributorIndex(parentRoot, "iot", "studio/lib/biz/iot")
+        val studioIndex = writeContributorIndex(studioRoot, "iot", "lib/biz/iot")
+
+        assertEquals(":lib:biz:iot", resolveTargetModule("iot", manifest, parentIndex))
+        assertEquals(":lib:biz:iot", resolveTargetModule("iot", manifest, studioIndex))
+    }
+
+    @Test
+    fun `studio 根下的应用模块保留自身的 apps 段`(@TempDir workspace: Path) {
+        val studioRoot = workspace.resolve("studio")
+        val module = studioRoot.resolve("apps/iot-app")
+        val manifest = module.resolve("src/main/resources/$METADATA_CONTRIBUTOR_RESOURCE")
+        Files.createDirectories(manifest.parent)
+        Files.writeString(
+            manifest,
+            """
+            {
+              "formatVersion": 1,
+              "id": "iot-app",
+              "migrationLocation": "classpath:db/studio/metadata/iot-app",
+              "requires": []
+            }
+            """.trimIndent() + "\n",
+        )
+        val index = writeContributorIndex(studioRoot, "iot-app", "apps/iot-app")
+
+        assertEquals(":apps:iot-app", resolveTargetModule("iot-app", manifest, index))
+    }
+
+    /** 写一份只含单个 contributor 的索引，返回索引文件路径。 */
+    private fun writeContributorIndex(repositoryRoot: Path, id: String, relativePath: String): Path {
+        val index = repositoryRoot.resolve(".code-studio/contributors.json")
+        Files.createDirectories(index.parent)
+        Files.writeString(
+            index,
+            """
+            {
+              "formatVersion": 1,
+              "contributors": {
+                "$id": "$relativePath"
+              }
+            }
+            """.trimIndent() + "\n",
+        )
+        return index
+    }
 }

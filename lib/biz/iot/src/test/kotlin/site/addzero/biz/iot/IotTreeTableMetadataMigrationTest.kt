@@ -4,6 +4,7 @@ import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertFalse
 
 class IotTreeTableMetadataMigrationTest {
     @Test
@@ -76,6 +77,20 @@ class IotTreeTableMetadataMigrationTest {
     }
 
     @Test
+    fun `设备列表补回所属产品过滤条件`() {
+        val sql = Path.of(DEVICE_PRODUCT_QUERY_MIGRATION_PATH).readText()
+
+        assertContains(sql, "'productId', '所属产品编号'")
+        assertContains(sql, "'productId',\n       'EQ', 'SINGLE', 'productId'")
+        assertContains(sql, "ON CONFLICT (model_id, query_code) DO UPDATE")
+        assertContains(sql, "ON CONFLICT (query_id, order_no) DO UPDATE")
+        // 只追加产品条件，不能改动既有名称/序列号/分类查询的展示顺序。
+        assertFalse(sql.contains("'deviceName'"))
+        assertFalse(sql.contains("'serialNumber'"))
+        assertFalse(sql.contains("DELETE FROM"))
+    }
+
+    @Test
     fun `Excel 字典项类型迁移到功能包`() {
         val applicationSql = Path.of(EXCEL_TYPE_MIGRATION_PATH).readText()
         val studioSql = Path.of(EXCEL_TYPE_STUDIO_MIGRATION_PATH).readText()
@@ -103,6 +118,8 @@ private const val PRODUCT_CATEGORY_SORT_RUNTIME_MIGRATION_PATH =
     "src/main/resources/db/migration/V20260905_092000__restore_product_category_sort.sql"
 private const val DEVICE_CATEGORY_TREE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260907_090000__configure_device_category_tree_crud.sql"
+private const val DEVICE_PRODUCT_QUERY_MIGRATION_PATH =
+    "src/main/lowcode-metadata/db/studio/migration/V20261023_120000__restore_device_product_query.sql"
 private const val EXCEL_TYPE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/migration/V20260903_170020__move_crud_excel_dictionary_option.sql"
 private const val EXCEL_TYPE_STUDIO_MIGRATION_PATH =

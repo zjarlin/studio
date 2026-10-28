@@ -266,7 +266,9 @@ private fun writeRuntimeContract(
     }
 }
 
-private fun resolveTargetModule(
+// 模块身份以 studio 子仓相对路径为准：父仓只是构建顶点，不能把 studio/ 前缀带进 Koin 模块名。
+// 否则同一 contributor 会因构建根不同生成两套运行时合同文件名，后执行的一份会覆盖前一份。
+internal fun resolveTargetModule(
     contributorId: String,
     contributorManifest: Path,
     contributorIndex: Path,
@@ -282,7 +284,14 @@ private fun resolveTargetModule(
     require(indexedRoot == contributorRoot(contributorManifest.toAbsolutePath().normalize())) {
         "contributor index 中 $contributorId 指向 $indexedRoot，与当前模块不一致"
     }
-    return ":" + Paths.get(relativePath).joinToString(":")
+    val modulePath = Paths.get(relativePath)
+    val canonicalPath =
+        if (modulePath.nameCount > 1 && modulePath.getName(0).toString() == STUDIO_MODULE_ROOT) {
+            modulePath.subpath(1, modulePath.nameCount)
+        } else {
+            modulePath
+        }
+    return ":" + canonicalPath.joinToString(":")
 }
 
 private fun copySourceTemplates(
@@ -1378,6 +1387,8 @@ private const val CONTRIBUTOR_INDEX_DIRECTORY = ".code-studio"
 private const val CONTRIBUTOR_INDEX_FILE_NAME = "contributors.json"
 private const val CONTRIBUTOR_INDEX_FORMAT_VERSION = 1
 private const val RUNTIME_CONTRACT_MIGRATION_PREFIX = "R__lowcode_runtime_contract_"
+// 父仓工作区的 studio 子仓目录名；模块身份必须相对 studio 根计算，不能受父仓路径影响。
+private const val STUDIO_MODULE_ROOT = "studio"
 private val DATABASE_SCHEMA_PATTERN = Regex("[A-Za-z_][A-Za-z0-9_]*")
 private val PACKAGE_DECLARATION = Regex("(?m)^package\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*$")
 private val configurationObjectMapper = jacksonObjectMapper()
