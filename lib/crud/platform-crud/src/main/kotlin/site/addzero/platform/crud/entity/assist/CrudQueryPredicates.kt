@@ -135,11 +135,25 @@ internal fun <E : Any> KNonNullTable<E>.buildParameterCondition(
 private fun ImmutableProp.supportsEntityCondition(): Boolean =
     !isTransient && !isFormula && !isView && !category.isList && !isAssociation(TargetLevel.ENTITY)
 
+/**
+ * 解析查询条件字段。
+ *
+ * 解析失败必须抛 [ValidationException]：调用方是查询构造，失败时若只抛
+ * `IllegalStateException`，Jimmer 会在建表达式时把它包成 500，而更糟的是
+ * 部分路径会整条丢掉过滤条件，让分页静默返回全表。
+ */
 private fun ImmutableType.resolveQueryProperty(name: String): ResolvedQueryProperty {
     associationForIdAlias(name)?.let { association ->
         return ResolvedQueryProperty(association.targetType.idProp, association)
     }
-    props[name]?.let { property -> return ResolvedQueryProperty(property) }
+    props[name]?.let { property ->
+        if (property.isTransient) {
+            throw ValidationException(
+                "查询条件 ${name} 指向瞬态属性，无法下推到数据库；请在元数据里改用关联编号（如 categoryIds）",
+            )
+        }
+        return ResolvedQueryProperty(property)
+    }
     val parts = name.split('.')
     if (parts.size == 2) {
         val reference = props[parts[0]]?.takeIf { it.isReference(TargetLevel.PERSISTENT) }
@@ -149,7 +163,9 @@ private fun ImmutableType.resolveQueryProperty(name: String): ResolvedQueryPrope
             return ResolvedQueryProperty(property, referenceProp = reference)
         }
     }
-    throw IllegalStateException("低代码查询字段不存在: ${javaClass.name}.$name")
+    throw ValidationException(
+        "查询条件字段 ${name} 不存在于 ${javaClass.simpleName}；字段名必须与实体属性或关联编号别名一致",
+    )
 }
 
 private fun <E : Any> ResolvedQueryProperty.collectionAssociationPredicate(

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import site.addzero.platform.core.CallContext
+import site.addzero.platform.core.ValidationException
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.LoginPrincipal
 import site.addzero.platform.crud.entity.enums.CrudQueryOperator
@@ -46,9 +47,44 @@ class AssociationIdQueryTest {
             AssociationQueryRecordingExecutor(),
             listOf(CrudQueryField("categories.name", "name", CrudQueryOperator.LIKE)),
         )
-        assertThrows(IllegalStateException::class.java) {
+        assertThrows(ValidationException::class.java) {
             runBlocking { operations.simpleList(mapOf("name" to listOf("pump"))) }
         }
+    }
+
+    @Test
+    fun `瞬态属性与不存在的字段必须显式报错而不是静默丢弃过滤条件`() {
+        val transientOperations = operations(
+            AssociationQueryRecordingExecutor(),
+            listOf(CrudQueryField("displayLabel", "displayLabel", CrudQueryOperator.EQ)),
+        )
+        val transientError = assertThrows(ValidationException::class.java) {
+            runBlocking { transientOperations.simpleList(mapOf("displayLabel" to listOf("record-1"))) }
+        }
+        assertTrue(transientError.message.contains("瞬态属性"), transientError.message)
+
+        val missingOperations = operations(
+            AssociationQueryRecordingExecutor(),
+            listOf(CrudQueryField("noSuchField", "noSuchField", CrudQueryOperator.EQ)),
+        )
+        val missingError = assertThrows(ValidationException::class.java) {
+            runBlocking { missingOperations.simpleList(mapOf("noSuchField" to listOf("1"))) }
+        }
+        assertTrue(missingError.message.contains("不存在"), missingError.message)
+    }
+
+    @Test
+    fun `关联编号别名可作为等值条件下推`() = runBlocking {
+        val executor = AssociationQueryRecordingExecutor()
+        val operations = operations(
+            executor,
+            listOf(CrudQueryField("primaryCategoryId", "categoryId", CrudQueryOperator.EQ)),
+        )
+
+        operations.simpleList(mapOf("categoryId" to listOf("9")))
+
+        val sql = executor.sql.single().lowercase()
+        assertTrue(sql.contains("record.primary_category_id = ?") || sql.contains("= ?"), sql)
     }
 
     @Test
