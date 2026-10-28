@@ -17,6 +17,7 @@
 ## 公共页面
 
 - `scada/text-to-3d/index` 复用现有 Agent 结构化生成服务；协议、坐标单位、资源释放和 CLI 使用见 [text3d/README.md](ui/src/text3d/README.md)。宿主提供 Three.js 依赖，禁止执行模型返回的代码或创建第二套模型代理。
+- 工艺三维语义层是 [industrial/README.md](ui/src/text3d/industrial/README.md) 的 `industrial-scene` DSL：设备、端口、介质与管线由协议校验，几何由 `industrial/compile.mjs` 确定性生成；文本模型只产出 DSL，禁止直接输出三角网格或渲染参数。
 
 ```text
 scada/project/index

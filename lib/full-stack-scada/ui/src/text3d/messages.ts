@@ -21,7 +21,16 @@ const zh = {
   name: '场景名称无效', limit: '场景过大：最多 200 个对象、文件不超过 1 MiB', object: '对象无效',
   id: '对象标识无效或重复', kind: '不支持的图形类型', geometry: '坐标、旋转或尺寸超出范围',
   points: '管道至少需要两个不重合的相邻点；其他图形不能包含路径',
-  storage: '自动保存失败，请下载场景文件保留修改', invalidLabel: '名称或位号格式无效', invalidColor: '颜色格式无效'
+  storage: '自动保存失败，请下载场景文件保留修改', invalidLabel: '名称或位号格式无效', invalidColor: '颜色格式无效',
+  industrialTitle: '工艺 3D 组态', industrialSubtitle: '按设备、端口、介质与管线生成水处理/化工厂区，几何由确定性编译器生成',
+  industrialPlaceholder: '例如：污水处理厂，调节池、水解酸化池、缺氧池、好氧池、二沉池依次串联，含加药罐和污泥回流泵',
+  industrialExample: '加载水处理厂示例', industrialModelHint: '使用 scadaText3dIndustrial 智能体；模型只生成 DSL',
+  industrialEquipment: '设备', industrialPipelines: '管线', industrialMedium: '介质', industrialDiameter: '管径 / 米',
+  industrialCount: '{equipment} 台设备 · {pipelines} 条管线',
+  industrialBoundary: '位号与 binding 只是标识，运行态数据由宿主接入，不由模型虚构。',
+  dsl: '不是工业场景 DSL', version: 'DSL 版本不支持', site: '设备超出厂区地面',
+  media: '介质定义无效', levels: '标高定义无效', equipment: '设备定义无效或标识重复', params: '设备参数超出白名单或范围',
+  port: '端口定义无效', pipeline: '管线连接无效：检查设备、端口、介质与方向',
 }
 const en: typeof zh = {
   providerSettings: 'Provider settings', sharedProvider: 'Shared by system agents. Changes affect other agents. Keys are encrypted on the server.',
@@ -43,6 +52,15 @@ const en: typeof zh = {
   fields: 'Unknown or missing fields', name: 'Invalid scene name', limit: 'Maximum 200 objects and 1 MiB per document',
   object: 'Invalid object', id: 'Invalid or duplicate object ID', kind: 'Unsupported shape', geometry: 'Geometry out of range',
   points: 'Pipes require at least two distinct adjacent points. Other shapes cannot contain paths.',
-  storage: 'Autosave failed. Download the scene to retain changes.', invalidLabel: 'Invalid name or tag', invalidColor: 'Invalid color'
+  storage: 'Autosave failed. Download the scene to retain changes.', invalidLabel: 'Invalid name or tag', invalidColor: 'Invalid color',
+  industrialTitle: 'Process 3D', industrialSubtitle: 'Generate a water/chemical plant from equipment, ports, media and pipelines; geometry is compiled deterministically',
+  industrialPlaceholder: 'e.g. wastewater plant: equalization, hydrolysis, anoxic, aerobic, secondary clarifier in series, with dosing tanks and sludge return pumps',
+  industrialExample: 'Load wastewater plant example', industrialModelHint: 'Uses the scadaText3dIndustrial agent; the model only emits DSL',
+  industrialEquipment: 'Equipment', industrialPipelines: 'Pipelines', industrialMedium: 'Medium', industrialDiameter: 'Diameter / m',
+  industrialCount: '{equipment} equipment · {pipelines} pipelines',
+  industrialBoundary: 'Tags and bindings are identifiers only. Live data is provided by the host, never invented by the model.',
+  dsl: 'Not an industrial scene DSL', version: 'Unsupported DSL version', site: 'Equipment exceeds the site footprint',
+  media: 'Invalid media definition', levels: 'Invalid level definition', equipment: 'Invalid or duplicate equipment', params: 'Unknown or out-of-range equipment parameter',
+  port: 'Invalid port definition', pipeline: 'Invalid pipeline: check equipment, port, medium and direction',
 }
 export const text3dMessages = { 'zh-CN': zh, en, 'en-US': en }

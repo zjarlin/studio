@@ -8,22 +8,33 @@ function body<T>(value: any): T {
   return value && typeof value.code === 'number' && 'data' in value ? value.data : value
 }
 
-export async function getGenerationSettings(): Promise<GenerationSettings> {
-  const response = await service({ method: 'GET', url: '/agent/definitions/scadaText3d' })
+// 工业工艺 DSL 与基础几何共用同一套智能体传输，只切换 agentCode 与校验函数。
+export interface GenerationOptions<T> {
+  agentCode?: string
+  validate?: (value: unknown) => T
+}
+
+const BASE_AGENT = 'scadaText3d'
+const BASE_OPTIONS: GenerationOptions<SceneDocument> = { agentCode: BASE_AGENT, validate: validateScene }
+
+export async function getGenerationSettings(agentCode = BASE_AGENT): Promise<GenerationSettings> {
+  const response = await service({ method: 'GET', url: `/agent/definitions/${agentCode}` })
   return body<GenerationSettings>(response)
 }
 
-export async function generateScene(prompt: string, currentScene: SceneDocument, signal: AbortSignal): Promise<SceneDocument> {
+export async function generateScene(prompt: string, currentScene: unknown, signal: AbortSignal, options: GenerationOptions<unknown> = {}): Promise<unknown> {
+  const agentCode = options.agentCode ?? BASE_AGENT
+  const validate = options.validate ?? BASE_OPTIONS.validate!
   const response = await service({
     method: 'POST', url: '/agent/structured-output', timeout: 180000, signal,
-    data: { agentCode: 'scadaText3d', input: { request: prompt, currentScene } }
+    data: { agentCode, input: { request: prompt, currentScene } }
   })
-  return validateScene(body(response))
+  return validate(body(response))
 }
 
-export async function saveGenerationModel(settings: GenerationSettings, modelCode: string) {
+export async function saveGenerationModel(settings: GenerationSettings, modelCode: string, agentCode = BASE_AGENT) {
   const { instructions, structuredOutput } = settings
-  await service({ method: 'PUT', url: '/agent/definitions/scadaText3d', data: { instructions, structuredOutput, modelCode } })
+  await service({ method: 'PUT', url: `/agent/definitions/${agentCode}`, data: { instructions, structuredOutput, modelCode } })
 }
 
 export interface ProviderSettings { baseUrl: string; apiKeyConfigured: boolean; apiKeyMasked: string | null }
