@@ -23,9 +23,16 @@ import site.addzero.iot.mtsics.MtsicsDeviceClients
 import site.addzero.iot.iec61850.Iec61850DeviceClients
 import site.addzero.iot.gb28181.Gb28181DeviceClients
 import site.addzero.iot.custom.CustomDeviceClients
+import site.addzero.iot.tunnel.TunneledDeviceClient
 
 object DeviceClients {
-    fun create(): DeviceClient = InstalledDeviceClient()
+    /**
+     * 本进程共享的驱动入口。
+     *
+     * 外层固定包一层 SSH 隧道：`ssh.*` 参数只在这层被解释，任何驱动都不必知道隧道存在。
+     * 隧道池按进程复用 SSH 会话，因此这里必须是单例而不是每次 create 一条新池子。
+     */
+    fun create(): DeviceClient = TunneledDeviceClient(InstalledDeviceClient())
 }
 
 @Single
