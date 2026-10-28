@@ -20,7 +20,7 @@ internal fun renderReadOnlyWorkspaceOpen(model: LowcodeModelMeta): String = """
 internal fun renderWorkspaceEditorState(model: LowcodeModelMeta): String = """
     |type WorkspaceMode = 'view' | 'create' | 'update'
     |
-    |const emit = defineEmits<{ success: [] }>()
+    |const emit = defineEmits<{ success: [id?: EntityId] }>()
     |const mode = ref<WorkspaceMode>('view')
     |const formRef = ref()
     |
@@ -34,7 +34,8 @@ internal fun renderWorkspaceEditorState(model: LowcodeModelMeta): String = """
     |}
     |
     |const handleFormSuccess = async (savedId?: EntityId) => {
-    |  emit('success')
+    |  // 把新记录 id 交给父级：设备归属产品只能通过装配接口写入，父级需要这个 id。
+    |  emit('success', savedId)
     |  if (savedId === undefined) {
     |    dialogVisible.value = false
     |    return
