@@ -1,5 +1,8 @@
 package site.addzero.studio.metadata
 
+import site.addzero.platform.lowcode.generator.LsiLowcodeInheritedProperty
+import site.addzero.platform.lowcode.generator.readLowcodeEntityConfig
+import site.addzero.platform.lowcode.generator.resolvedInheritedProperties
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
@@ -70,7 +73,39 @@ internal fun MetadataSession.modelDetail(id: Long): ObjectNode {
     }
     model.applyComputedRouteFields()
     attachModelChildren(listOf(model))
+    attachInheritedFields(model)
     return model
+}
+
+/**
+ * 基模型字段（id/name/description/remark 等）不在 lowcode_field 里，
+ * 但列表隐藏与表单必填可以引用它们；补一份带显示名的目录给编辑器。
+ */
+private fun MetadataSession.attachInheritedFields(model: ObjectNode) {
+    val entityConfig = model.get("entityConfig")?.takeUnless(JsonNode::isNull)?.toString()
+    if (entityConfig == null) {
+        return
+    }
+    val inherited = runCatching {
+        readLowcodeEntityConfig(entityConfig).resolvedInheritedProperties()
+    }.getOrNull() ?: return
+    val ownCodes = model.get("fields")
+        ?.mapNotNull { field -> field.get("fieldCode")?.asString() }
+        ?.toSet()
+        .orEmpty()
+    val list = mapper.createArrayNode()
+    inherited
+        .filterNot { property: LsiLowcodeInheritedProperty -> property.name in ownCodes }
+        .distinctBy { property -> property.name }
+        .forEach { property ->
+            val node = mapper.createObjectNode()
+            node.put("fieldCode", property.name)
+            node.put("label", (property.description ?: property.name).trim().removeSuffix("。"))
+            node.put("kotlinType", property.kotlinType)
+            node.put("required", property.required)
+            list.add(node)
+        }
+    model.putNode("inheritedFields", list)
 }
 
 internal fun MetadataSession.validateModel(command: JsonNode): MetadataValidationResult {

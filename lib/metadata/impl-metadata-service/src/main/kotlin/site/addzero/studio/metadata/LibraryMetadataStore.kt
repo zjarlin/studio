@@ -231,9 +231,15 @@ internal fun MetadataSession.libraryFeaturePage(
             }
         }
     }
+    // 与其他分页接口保持同一响应形状（rows/totalRowCount/totalPageCount）；
+    // 旧前端读 list/total，因此两者都返回。
+    val pages = if (total == 0L) 0L else (total + pageSize - 1) / pageSize
     return mapper.createObjectNode().apply {
         putNode("list", list)
         put("total", total)
+        putNode("rows", list.deepCopy())
+        put("totalRowCount", total)
+        put("totalPageCount", pages)
     }
 }
 

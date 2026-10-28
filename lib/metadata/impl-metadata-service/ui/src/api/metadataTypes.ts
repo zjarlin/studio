@@ -132,8 +132,17 @@ export interface ModelView {
   fields: FieldCommand[]
   queries: QueryCommand[]
   relations: RelationCommand[]
+  /** 基模型字段：可被列表隐藏/表单必填引用，但不写回 lowcode_field。 */
+  inheritedFields?: InheritedFieldView[]
   routeConfig?: Record<string, unknown> | null
   entityConfig?: Record<string, unknown>
+}
+
+export interface InheritedFieldView {
+  fieldCode: string
+  label: string
+  kotlinType?: string
+  required?: boolean
 }
 
 export interface ModelCommand {
@@ -151,6 +160,8 @@ export interface ModelCommand {
   fields: FieldCommand[]
   queries: QueryCommand[]
   relations: RelationCommand[]
+  /** 只读：后端按 entityConfig 解析的基模型字段，不参与保存。 */
+  inheritedFields?: InheritedFieldView[]
   routeConfig?: Record<string, unknown> | null
   entityConfig?: Record<string, unknown>
 }

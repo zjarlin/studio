@@ -49,11 +49,41 @@
 
           <el-row :gutter="16">
             <el-col :span="12">
+              <el-form-item prop="libraryId">
+                <template #label>
+                  写入模块
+                  <el-tooltip
+                    placement="top"
+                    content="写入模块就是模型的归属库：决定包名前缀、可编辑的 contributor 与功能目录候选项。"
+                  >
+                    <el-icon class="metadata-label-help"
+                      ><Icon icon="ep:question-filled"
+                    /></el-icon>
+                  </el-tooltip>
+                </template>
+                <el-select
+                  v-model="libraryField"
+                  class="w-full"
+                  placeholder="选择写入模块"
+                >
+                  <el-option
+                    v-for="library in libraryChoices"
+                    :key="library.id"
+                    :label="library.displayName"
+                    :value="library.id"
+                  />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
               <el-form-item label="功能目录" prop="featureId">
                 <el-select
                   v-model="formData.featureId"
                   class="w-full"
-                  placeholder="选择所属功能目录"
+                  :placeholder="
+                    libraryId ? '选择该模块下的功能目录' : '请先选择写入模块'
+                  "
+                  :disabled="!libraryId"
                 >
                   <el-option
                     v-for="feature in features"
@@ -62,22 +92,9 @@
                     :value="feature.id"
                   />
                 </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="选库" prop="libraryId">
-                <el-select
-                  v-model="libraryId"
-                  class="w-full"
-                  placeholder="选择所属库"
-                >
-                  <el-option
-                    v-for="library in libraries"
-                    :key="library.id"
-                    :label="library.displayName"
-                    :value="library.id"
-                  />
-                </el-select>
+                <div v-if="libraryId && !features.length" class="metadata-field-hint--muted">
+                  该写入模块下还没有功能目录，请先在模块管理里创建。
+                </div>
               </el-form-item>
             </el-col>
           </el-row>
@@ -96,7 +113,7 @@
             :closable="false"
             show-icon
             type="info"
-            title="该菜单页的元数据都在这里：页面与菜单、字段、查询条件、关联关系。保存即刻写入元数据控制面；页面与接口要看到变化，仍需重新生成并部署。"
+            title="该菜单页的元数据都在这里：页面与菜单、字段、查询条件、关联关系。保存写入元数据控制面；页面源码已固化为手写代码，生成器默认不再覆盖，字段改动请直接改源码。"
           />
           <el-row :gutter="16">
             <el-col :span="12">
@@ -147,12 +164,20 @@
                 :value="item.value"
               />
             </el-select>
-            <span class="ml-10px"
-              >决定生成页有哪些按钮与接口；工作台形态必须含 GET。</span
-            >
+            <div class="metadata-field-hint--muted">
+              勾选哪些按钮与接口就生成哪些；分页 PAGE 是列表页的前提，工作台形态必须含 GET。
+            </div>
           </el-form-item>
-          <el-form-item label="表单形态">
-            <el-select v-model="formStyle" class="w-240px">
+          <el-form-item>
+            <template #label>
+              表单形态
+              <el-tooltip placement="top" :content="formStyleHelp">
+                <el-icon class="metadata-label-help"
+                  ><Icon icon="ep:question-filled"
+                /></el-icon>
+              </el-tooltip>
+            </template>
+            <el-select v-model="formStyle" class="w-260px">
               <el-option
                 v-for="item in formStyleOptions"
                 :key="item.value"
@@ -160,46 +185,45 @@
                 :value="item.value"
               />
             </el-select>
-            <span class="ml-10px"
-              >选「工作台」需要该模型已配置
-              detailWorkspace，否则保存会被拒绝。</span
-            >
+            <div class="metadata-field-hint--muted">
+              {{ formStyleHelp }}
+            </div>
           </el-form-item>
           <el-row :gutter="16">
-            <el-col :span="12">
-              <el-form-item label="列表隐藏字段">
+            <el-col v-for="picker in fieldPickers" :key="picker.key" :span="12">
+              <el-form-item :label="picker.label">
                 <el-select
-                  v-model="listHiddenFields"
+                  v-model="picker.model.value"
                   class="w-full"
                   multiple
                   filterable
+                  allow-create
+                  default-first-option
                   collapse-tags
+                  :placeholder="picker.placeholder"
                 >
                   <el-option
-                    v-for="field in fieldChoices"
+                    v-for="field in picker.options"
                     :key="field.value"
                     :label="field.label"
                     :value="field.value"
                   />
                 </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="表单必填字段">
-                <el-select
-                  v-model="formRequiredFields"
-                  class="w-full"
-                  multiple
-                  filterable
-                  collapse-tags
-                >
-                  <el-option
-                    v-for="field in fieldChoices"
-                    :key="field.value"
-                    :label="field.label"
-                    :value="field.value"
-                  />
-                </el-select>
+                <div class="metadata-field-hint--muted">
+                  {{ picker.hint }}
+                </div>
+                <div v-if="picker.invalid.length" class="metadata-field-hint">
+                  <el-tag
+                    v-for="code in picker.invalid"
+                    :key="code"
+                    class="mr-5px"
+                    size="small"
+                    type="danger"
+                  >
+                    {{ code }} 不在字段目录
+                  </el-tag>
+                  已保留；生成前端时会报错，请确认后再删。
+                </div>
               </el-form-item>
             </el-col>
           </el-row>
@@ -710,6 +734,7 @@ import {
   type QueryConditionCommand,
   type RelationCommand,
 } from "../../../api/studioMetadata";
+import { Icon } from "@/components/Icon";
 
 defineOptions({ name: "InfraMetadataModelForm" });
 
@@ -727,6 +752,8 @@ const activeTab = ref("basic");
 const libraries = ref<LibraryView[]>([]);
 const features = ref<LibraryFeatureView[]>([]);
 const libraryId = ref<number>();
+/** 编辑态下模型原本所属的功能目录，用于回填写入模块。 */
+const ownerFeature = ref<LibraryFeatureView>();
 const targetModels = ref<ModelView[]>([]);
 
 /** routeConfig 的读写入口；清空时删除键，避免留下空串。 */
@@ -837,12 +864,54 @@ const formRequiredFields = stringList("formRequiredFields");
 const fieldLabel = (field: { label?: string | null; fieldCode: string }) =>
   field.label ? `${field.label}（${field.fieldCode}）` : field.fieldCode;
 
-/** 字段下拉选项：编码为值，标签带显示名。 */
-const fieldChoices = computed(() =>
-  formData.fields
+/**
+ * 字段下拉选项：本模型字段 + 基模型继承字段。
+ * 列表隐藏/表单必填可以引用 name、description 这类继承字段，
+ * 若只列 lowcode_field，已选项会退化成裸编码。
+ */
+const fieldChoices = computed(() => {
+  const own = formData.fields
     .filter((field) => field.fieldCode?.trim())
-    .map((field) => ({ value: field.fieldCode, label: fieldLabel(field) })),
-);
+    .map((field) => ({
+      value: field.fieldCode,
+      label: fieldLabel(field),
+    }));
+  const ownCodes = new Set(own.map((field) => field.value));
+  const inherited = (formData.inheritedFields ?? [])
+    .filter((field) => field.fieldCode && !ownCodes.has(field.fieldCode))
+    .map((field) => ({
+      value: field.fieldCode,
+      label: `${field.label}（${field.fieldCode}）`,
+      inherited: true,
+    }));
+  return [...own, ...inherited];
+});
+
+/** 多选字段选择器：选项来自当前字段，已存但字段清单里没有的编码单独提示。 */
+const fieldPickers = computed(() => {
+  const codes = new Set(fieldChoices.value.map((field) => field.value));
+  return [
+    {
+      key: 'listHiddenFields',
+      label: '列表隐藏字段',
+      placeholder: '列表里不展示的字段',
+      hint: '只影响列表列的显示，字段照常读写；通常是描述、备注这类长文本。',
+      model: listHiddenFields,
+    },
+    {
+      key: 'formRequiredFields',
+      label: '表单必填字段',
+      placeholder: '新增/编辑表单必填的字段',
+      hint: '在字段自身必填之外追加的表单校验；可填本模型字段或基模型字段编码。',
+      model: formRequiredFields,
+    },
+  ].map((picker) => ({
+    ...picker,
+    options: fieldChoices.value,
+    // 生成器对不存在的编码直接报错，这里先把脏值暴露出来。
+    invalid: (picker.model.value as string[]).filter((code) => !codes.has(code)),
+  }));
+});
 
 const modelOptionLabel = (model: ModelView) =>
   `${model.name}（${model.modelCode}）`;
@@ -894,10 +963,22 @@ const operationOptions = [
 ];
 
 const formStyleOptions = [
-  { label: "自动（有工作台则走工作台）", value: "AUTO" },
-  { label: "表单", value: "FORM" },
-  { label: "工作台", value: "WORKSPACE" },
+  { label: "自动：有工作台走工作台，否则弹窗表单", value: "AUTO" },
+  { label: "表单：始终弹窗新增/编辑", value: "FORM" },
+  { label: "工作台：始终进独立编辑页", value: "WORKSPACE" },
 ];
+
+/** 三种形态只决定“在哪里编辑”，不改变字段、校验或接口。 */
+const formStyleHelp = computed(() => {
+  const current = formStyle.value;
+  if (current === "WORKSPACE") {
+    return "点新增/编辑打开独立工作台页面；需要该模型已配置 detailWorkspace，且启用操作里含 GET。";
+  }
+  if (current === "FORM") {
+    return "点新增/编辑始终在当前页弹窗里完成，不看是否配置了工作台。";
+  }
+  return "默认自动：模型配置了 detailWorkspace 就进工作台，否则用弹窗表单；只影响交互位置，接口与字段不变。";
+});
 
 /** 与 FieldSourceRenderer 支持的控件一致；填了字典编码时按字典渲染成下拉。 */
 const formControlOptions = [
@@ -957,14 +1038,29 @@ const formRules = computed(() => ({
   modelCode: [{ required: true, message: "请输入模型编码", trigger: "blur" }],
   tableName: [{ required: true, message: "请输入数据表", trigger: "blur" }],
   className: [{ required: true, message: "请输入类名", trigger: "blur" }],
-  featureId: [{ required: true, message: "请选择功能目录", trigger: "change" }],
+  featureId: [{ required: true, message: "请选择功能目录（先选择写入模块）", trigger: "change" }],
 }));
 
-/** 加载库与功能目录，模型必须归属于某个功能目录。 */
+/** 候选写入模块：当前模型已有功能目录时，允许保留它所在的模块。 */
+const libraryChoices = computed(() => {
+  const ownerId = ownerFeature.value?.libraryId;
+  return libraries.value.filter(
+    (library) => library.status === 1 || library.id === ownerId,
+  );
+});
+
+/** 库接口返回 list，而分页组件约定 rows；两种都容忍，避免下拉空掉。 */
+const pageRows = <T>(page: any): T[] =>
+  Array.isArray(page?.rows)
+    ? page.rows
+    : Array.isArray(page?.list)
+      ? page.list
+      : [];
+
+/** 加载写入模块（库）与功能目录，模型必须归属于某个功能目录。 */
 const loadLibraries = async () => {
   try {
-    const page = await LibraryApi.page();
-    libraries.value = page.list;
+    libraries.value = pageRows(await LibraryApi.page());
   } catch (error) {
     useMessage().error((error as Error).message);
   }
@@ -976,18 +1072,36 @@ const loadFeatures = async () => {
     return;
   }
   try {
-    const page = await LibraryFeatureApi.page(libraryId.value);
-    features.value = page.rows;
+    features.value = pageRows<LibraryFeatureView>(
+      await LibraryFeatureApi.page(libraryId.value),
+    );
   } catch (error) {
     useMessage().error((error as Error).message);
   }
 };
 
-watch(libraryId, () => {
-  if (formType.value === "create") {
-    formData.featureId = 0;
-  }
+/** 只有用户主动改写入模块才重置功能目录，编辑回填不受影响。 */
+const handleLibraryChange = () => {
+  formData.featureId = 0;
+  features.value = [];
   loadFeatures();
+};
+
+/** 用户切换写入模块时，未提交的依赖 ID 一并清掉。 */
+const libraryField = computed({
+  get: () => libraryId.value,
+  set: (value?: number) => {
+    libraryId.value = value;
+    if (value !== undefined) {
+      handleLibraryChange();
+    }
+  },
+});
+
+watch(libraryId, () => {
+  if (formType.value === "update" && !ownerFeature.value) {
+    loadFeatures();
+  }
 });
 
 const openForm = async (type: "create" | "update", id?: number) => {
@@ -1018,6 +1132,7 @@ const loadTargetModels = async () => {
 };
 
 const resetForm = () => {
+  ownerFeature.value = undefined;
   formData.id = null;
   formData.featureId = 0;
   formData.modelCode = "";
@@ -1054,12 +1169,30 @@ const loadDetail = async (id: number) => {
       target,
       source: source ?? "",
     }));
+    // 列表接口不带 features，按功能目录反查写入模块，避免下拉显示原始 ID。
     const owner = libraries.value.find((library) =>
       library.features?.some((feature) => feature.id === detail.featureId),
     );
     if (owner) {
       libraryId.value = owner.id;
-      features.value = owner.features;
+      features.value = owner.features as LibraryFeatureView[];
+      ownerFeature.value = features.value.find(
+        (feature) => feature.id === detail.featureId,
+      );
+    } else {
+      ownerFeature.value = undefined;
+      for (const library of libraries.value) {
+        const page = await LibraryFeatureApi.page(library.id, 1, 500);
+        const matched = pageRows<LibraryFeatureView>(page).find(
+          (feature) => feature.id === detail.featureId,
+        );
+        if (matched) {
+          libraryId.value = library.id;
+          features.value = pageRows<LibraryFeatureView>(page);
+          ownerFeature.value = matched;
+          break;
+        }
+      }
     }
   } catch (error) {
     useMessage().error((error as Error).message);
@@ -1208,6 +1341,12 @@ const prepareRelations = () => {
 
 const submitForm = async () => {
   await formRef.value.validate();
+  // featureId 为 0 时 form 的 required 规则不拦截，这里显式兜底。
+  if (!formData.featureId) {
+    useMessage().error("请先选择写入模块，再选择它下面的功能目录");
+    activeTab.value = "basic";
+    return;
+  }
   if (!validateQueries()) {
     return;
   }
@@ -1228,12 +1367,15 @@ const submitForm = async () => {
     return;
   }
   formData.queries.forEach((query) => query.items.forEach(syncParamName));
+  // inheritedFields 是后端派生的只读目录，不参与保存。
+  const payload = { ...formData } as ModelCommand;
+  delete payload.inheritedFields;
   submitLoading.value = true;
   try {
     const saved =
       formType.value === "create"
-        ? await ModelApi.add(formData)
-        : await ModelApi.update(formData);
+        ? await ModelApi.add(payload)
+        : await ModelApi.update(payload);
     useMessage().success("保存成功");
     dialogVisible.value = false;
     emit("success", saved);
@@ -1248,6 +1390,26 @@ defineExpose({ open: openForm });
 </script>
 
 <style scoped>
+.metadata-label-help {
+  margin-left: 2px;
+  color: var(--el-text-color-placeholder);
+  vertical-align: -1px;
+}
+
+.metadata-field-hint--muted {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--el-text-color-secondary);
+}
+
+.metadata-field-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--el-color-danger);
+}
+
 .metadata-query__items {
   margin: 0 12px;
 }

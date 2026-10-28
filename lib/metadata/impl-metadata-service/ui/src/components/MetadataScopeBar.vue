@@ -1,11 +1,11 @@
 <template>
   <el-form class="-mb-15px" :inline="true">
-    <el-form-item label="所属库">
+    <el-form-item label="写入模块">
       <el-select
         :model-value="libraryId"
         class="!w-220px"
         clearable
-        placeholder="选择库"
+        placeholder="选择写入模块"
         @update:model-value="emit('update:libraryId', $event)"
       >
         <el-option
@@ -21,7 +21,7 @@
         :model-value="featureId"
         class="!w-220px"
         clearable
-        placeholder="选择功能目录"
+        placeholder="选择该模块下的功能目录"
         @update:model-value="emit('update:featureId', $event)"
       >
         <el-option

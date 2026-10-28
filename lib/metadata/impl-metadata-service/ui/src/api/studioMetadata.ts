@@ -125,6 +125,8 @@ export const LibraryApi = {
 }
 
 export const LibraryFeatureApi = {
+  detail: (id: number) =>
+    api.get<LibraryFeatureView>('/library-feature/detail', { id }),
   page: (libraryId?: number, pageNo = 1, pageSize = 100) =>
     api.get<StudioPage<LibraryFeatureView>>('/library-feature/page', {
       libraryId,

@@ -63,6 +63,7 @@ class StudioMetadataControllerTest {
                 val libraries = client.get("/studio/api/lowcode/library/page?pageNo=1&pageSize=1000").result()
                 assertEquals(2, libraries["data"]["list"].size())
 
+
                 val libraryValidation = client.postJson(
                     "/studio/api/lowcode/library/validate",
                     libraryCommand(fixture.editableLibraryId),
@@ -89,6 +90,13 @@ class StudioMetadataControllerTest {
                     "/studio/api/lowcode/library-feature/create",
                     featureCommand,
                 ).result()["data"]["id"].asLong()
+                // 功能目录分页：前端按 rows 读取，旧调用方读 list，两者必须同时存在。
+                val featurePage = client.get(
+                    "/studio/api/lowcode/library-feature/page?libraryId=${fixture.editableLibraryId}&pageNo=1&pageSize=1000",
+                ).result()["data"]
+                assertEquals(featurePage["list"].size(), featurePage["rows"].size())
+                assertEquals(featurePage["total"].asLong(), featurePage["totalRowCount"].asLong())
+                assertTrue(featurePage["rows"].size() > 0)
                 val featureDetail = client.get("/studio/api/lowcode/library-feature/detail?id=$featureId").result()
                 assertEquals("catalog", featureDetail["data"]["featureCode"].asString())
 
@@ -500,12 +508,14 @@ class StudioMetadataControllerTest {
                 val menuMigration = generated["menuMigration"].asString()
                 assertTrue(menuMigration.endsWith(".sql"))
                 assertTrue(Files.exists(backendMigrationDirectory.resolve(Path.of(menuMigration).fileName)))
+                // 生成器已停用：已有目录一律保留，不再覆盖手写源码。
                 val regenerated = client.postJson(
                     "/studio/api/lowcode/application/generate-frontend",
                     generationCommand,
                 ).result()["data"]
-                assertEquals(5, regenerated["createdFiles"].size())
-                assertTrue(regenerated["skippedDirectories"].isEmpty)
+                assertEquals(0, regenerated["createdFiles"].size())
+                assertEquals(1, regenerated["skippedDirectories"].size())
+                assertEquals("generated/CatalogRecord", regenerated["skippedDirectories"][0].asString())
 
                 val preview = client.get("/studio/api/lowcode/application/preview?id=$applicationId").result()["data"]
                 assertTrue(preview["files"].any { file -> file["filePath"].asString() == "module.yaml" })
