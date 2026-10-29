@@ -18,18 +18,26 @@ internal fun renderForm(
     val jsonEditorBindings = fields.filter(LowcodeFieldMeta::usesJsonEditor).map(::JsonEditorControlBinding)
     val workspace = model.routeConfig?.detailWorkspace?.takeIf { embedded }
     val layout = workspace?.let { WorkspaceFormLayout(it, fields, relations, mapBinding?.fieldCodes.orEmpty()) }
-    val scalarControls = fields
-        .filterNot { field -> field.serialized || field.fieldCode in mapBinding?.fieldCodes.orEmpty() || field.fieldCode in layout?.primaryFields.orEmpty() }
-        .map { field -> field.renderFormControl(tree) }
-    val relationControls = relations.filterNot { it.inputProperty in layout?.primaryRelations.orEmpty() }.map(FrontendRelation::renderFormControl)
     val jsonControls = fields.filter(LowcodeFieldMeta::serialized).map { field ->
         if (field.usesJsonEditor()) {
             JsonEditorControlBinding(field).renderControl()
         } else {
             JsonControlBinding(field).renderControl()
         }
+    }.joinToString("\n")
+    // 工作台把普通字段收进同一张栅格，只有 JSON 编辑器这类整块控件走独立行；
+    // 普通弹窗表单仍按两列 el-col 排布。
+    val controls = if (layout != null) {
+        jsonControls
+    } else {
+        val scalarControls = fields
+            .filterNot { field -> field.serialized || field.fieldCode in mapBinding?.fieldCodes.orEmpty() }
+            .map { field -> field.renderFormControl(tree) }
+        val relationControls = relations.map(FrontendRelation::renderFormControl)
+        (scalarControls + relationControls + listOf(jsonControls))
+            .filter(String::isNotBlank)
+            .joinToString("\n")
     }
-    val controls = (scalarControls + relationControls + jsonControls).joinToString("\n")
     val treeParentProperty = tree?.parentIdProperty
     val persistedFields = fields.filter { field -> field.fieldCode != treeParentProperty }
     val fieldDefaults = persistedFields.map { field -> "  ${field.fieldCode}: ${field.formInitialValue()}" }
@@ -100,7 +108,8 @@ internal fun renderForm(
         "Parameters<typeof ${model.className}Api.update${model.className}>[0]"
     }
     val formDataType = if (relations.isEmpty()) apiFormDataType else "$apiFormDataType & RelationFormValues"
-    val mapControl = mapBinding?.renderControl(if (layout != null) "expandedSections.includes('more')" else null).orEmpty()
+    // 工作台是整页表单，地图直接摆在字段栅格下方并立即生效；折叠表单仍由弹窗自身控制。
+    val mapControl = mapBinding?.renderControl().orEmpty()
     val customControlState = listOfNotNull(
         mapBinding?.renderState(),
         jsonBindings.joinToString("\n", transform = JsonControlBinding::renderState).takeIf(String::isNotBlank),
@@ -133,7 +142,11 @@ internal fun renderForm(
         addAll(jsonBindings.map { "${it.field.fieldCode}Json.value" })
         if (mapBinding != null) add("addressMapRef.value?.form")
     }
-    val workspaceState = if (embedded) workspaceFormState(workspace?.summaryColumns ?: 3, draftValues, layout?.hasReadOnlySummary == true) else ""
+    val workspaceState = if (embedded) {
+        workspaceFormState(workspace?.summaryColumns ?: 3, draftValues, layout?.hasReadOnlySummary == true, layout?.hasWideFields == true)
+    } else {
+        ""
+    }
     val recordArgument = if (embedded) ", record?: Awaited<ReturnType<typeof ${model.className}Api.get${model.className}>>" else ""
     val containerStart = if (embedded) {
         """
@@ -221,7 +234,7 @@ internal fun renderForm(
         |$treeState
         |
         |const open = async (type: 'create' | 'update', id?: EntityId, defaults?: Partial<${model.className}FormData>$parentDefaultArgument$recordArgument) => {
-        |${if (embedded) "  formReady.value = false\n  expandedSections.value = []" else ""}
+        |${if (embedded) "  formReady.value = false" else ""}
         |  formLoading.value = true
         |${if (identifierBindings.isNotEmpty()) "  identifierSuppress.value = true" else ""}
         |  formType.value = type
@@ -254,7 +267,7 @@ internal fun renderForm(
         |$validateCustomControls
         |  const valid = await formRef.value?.validate().catch(() => false)
         |  if (!valid) {
-        |${if (embedded) "    expandedSections.value = ['more']\n    await nextTick()\n    formRef.value?.scrollToField(Object.keys(formRules).find((key) => formRef.value?.getField?.(key)?.validateState === 'error'))" else ""}
+        |${if (embedded) "    await nextTick()\n    formRef.value?.scrollToField(Object.keys(formRules).find((key) => formRef.value?.getField?.(key)?.validateState === 'error'))" else ""}
         |    return
         |  }
         |  const inputFields = $inputFields

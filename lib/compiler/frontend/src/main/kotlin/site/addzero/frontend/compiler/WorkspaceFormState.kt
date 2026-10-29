@@ -1,12 +1,13 @@
 package site.addzero.frontend.compiler
 
-internal fun workspaceFormState(columns: Int, extraDraftValues: List<String>, readOnlySummary: Boolean): String {
+internal fun workspaceFormState(columns: Int, extraDraftValues: List<String>, readOnlySummary: Boolean, wideFields: Boolean): String {
     val draftValues = (listOf("formData.value") + extraDraftValues).joinToString()
     return """
         |const props = withDefaults(defineProps<{ readonly?: boolean; record?: object }>(), { readonly: false })
         |const { width } = useWindowSize()
-        |const summaryColumns = computed(() => width.value < 760 ? 1 : width.value < 1200 ? Math.min(2, $columns) : $columns)
-        |const expandedSections = ref<string[]>([])
+        |// 屏幕越宽列数越多：基本资料与其余字段共用同一张栅格，宽屏不浪费横向空间。
+        |const summaryColumns = computed(() => width.value < 720 ? 1 : width.value < 1100 ? Math.min(2, $columns) : $columns)
+        |${if (wideFields) "// 长文本占两列：既不会挤成窄列，也不在栅格中间留空格。\nconst wideSpan = computed(() => Math.min(2, summaryColumns.value))" else ""}
         |const savedDraft = ref('')
         |const formReady = ref(false)
         |const captureDraft = () => JSON.stringify([$draftValues])

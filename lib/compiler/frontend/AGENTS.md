@@ -30,7 +30,7 @@
 
 `detailWorkspace.imageProperty` 指向可编辑的图片上传字段，`imagePosition` 支持 `LEFT`（默认）和 `RIGHT`，`summaryColumns` 为 1–4，默认 3。Studio 的 Controller 路由 → 工作台资料布局提供对应配置；例如 `{ "imageProperty": "photo", "imagePosition": "LEFT", "summaryColumns": 3 }`。首图没有配置时使用普通字段位置。字段和列数无效必须拒绝生成，不能静默丢字段。
 
-AUTO/WORKSPACE 的可更新模型仅生成“编辑”行操作。详情工作台始终复用同一 Form 组件和状态：摘要字段直接编辑，必填字段补入摘要，其余字段折叠在“更多信息”。只读入口也复用该资料区并禁止写入；GET-only 模型仍可查看。新增后保存更新已有身份，不能再次 CREATE；保存基本信息后保留当前子页签。关闭先检查资料草稿，再调用子面板 beforeLeave；子面板刷新不得重载覆盖资料草稿。字段控件继续复用通用渲染和写入白名单。
+AUTO/WORKSPACE 的可更新模型仅生成“编辑”行操作。详情工作台始终复用同一 Form 组件和状态：摘要字段直接编辑，必填字段补入摘要，其余字段并入同一张基本信息栅格（长文本独占整行，不再折叠为“更多信息”）。只读入口也复用该资料区并禁止写入；GET-only 模型仍可查看。新增后保存更新已有身份，不能再次 CREATE；保存基本信息后保留当前子页签。关闭先检查资料草稿，再调用子面板 beforeLeave；子面板刷新不得重载覆盖资料草稿。字段控件继续复用通用渲染和写入白名单。
 
 修改此能力运行 `./kotlin test -m frontend -m lowcode-metadata`，再重新生成宿主 Vue 页面，并实测打开、校验、保存、关闭提醒及图片位置。
 

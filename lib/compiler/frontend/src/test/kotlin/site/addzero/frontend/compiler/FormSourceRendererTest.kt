@@ -207,7 +207,7 @@ class FormSourceRendererTest {
     }
 
     @Test
-    fun `首图位置由元数据控制且摘要和更多信息不重复字段`() {
+    fun `首图位置由元数据控制且字段在基本资料栅格内不重复`() {
         val fields = listOf(field("name", "名称", "input", required = true), field("image", "图片", "image-upload"), field("remark", "备注", "textarea"))
         fun source(position: LsiLowcodeWorkspaceImagePosition) = renderForm(
             model = model().copy(routeConfig = LsiLowcodeRoute(
@@ -220,12 +220,40 @@ class FormSourceRendererTest {
         val right = source(LsiLowcodeWorkspaceImagePosition.RIGHT)
         assertTrue(left.indexOf("<UploadImg") < left.indexOf("<el-descriptions"))
         assertTrue(right.indexOf("<UploadImg") > right.indexOf("<el-descriptions"))
-        assertTrue(left.indexOf("formData.remark") > left.indexOf("title=\"更多信息\""))
+        // 其余字段并入同一张栅格：不再有「更多信息」折叠区，且字段只渲染一次。
+        assertFalse(left.contains("更多信息"))
+        assertFalse(left.contains("el-collapse"))
+        assertTrue(left.indexOf("formData.remark") < left.indexOf("</el-descriptions>"))
+        assertTrue(left.contains("<el-descriptions-item label=\"备注\" :span=\"wideSpan\""))
+        assertTrue(left.contains("const wideSpan = computed(() => Math.min(2, summaryColumns.value))"))
         org.junit.jupiter.api.Assertions.assertEquals(1, Regex("v-model=\"formData.image\"").findAll(left).count())
         org.junit.jupiter.api.Assertions.assertEquals(1, Regex("v-model=\"formData.name\"").findAll(left).count())
         assertTrue(left.contains("prop=\"name\""))
         assertTrue(left.contains("formData.value.id = savedId"))
         assertTrue(left.contains("await rememberDraft()"))
+    }
+
+    @Test
+    fun `工作台摘要标签为必填字段显示必填标识`() {
+        val fields = listOf(
+            field("name", "名称", "input", required = true),
+            field("remark", "备注", "textarea"),
+        )
+        val source = renderForm(
+            model = model().copy(routeConfig = LsiLowcodeRoute(
+                className = "Catalog", path = "/catalog", description = "目录", enabledOperations = setOf("GET", "UPDATE"), properties = emptyList(),
+                detailWorkspace = LsiLowcodeDetailWorkspace(
+                    summary = listOf(
+                        LsiLowcodeDetailSummaryItem("name", "名称"),
+                        LsiLowcodeDetailSummaryItem("remark", "备注"),
+                    ),
+                ),
+            )), fields = fields, operations = setOf("GET", "UPDATE"), embedded = true,
+        )
+
+        assertTrue(source.contains("label=\"名称\" label-class-name=\"workspace-form__label--required\""))
+        assertFalse(source.contains("label=\"备注\" label-class-name=\"workspace-form__label--required\""))
+        assertTrue(source.contains(".workspace-form__label--required)::before"))
     }
 
     @Test
