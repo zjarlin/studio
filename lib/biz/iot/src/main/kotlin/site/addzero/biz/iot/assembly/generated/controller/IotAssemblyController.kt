@@ -64,7 +64,12 @@ class IotAssemblyController(
                 call.respond(response)
             }
             get("/models") {
-                val response = models.list()
+                // 模型库是租户级共享库：选择器按关键词远程检索，避免把全部版本塞进下拉。
+                // 默认参数保持原行为（全部版本、最多 1000 条），旧调用方无需改动。
+                val keyword: String? by call.queryParameters
+                val latestOnly: String? by call.queryParameters
+                val limit: Int? by call.queryParameters
+                val response = models.list(keyword, latestOnly.toFlag(), limit ?: 1000)
                 call.respond(response)
             }
             post("/models") {
@@ -169,4 +174,10 @@ class IotAssemblyController(
 internal fun RoutingCall.assemblyOwner(kind: AssemblyKind): AssemblyOwner {
     val id: String by queryParameters
     return AssemblyOwner(kind, id)
+}
+
+/** 查询串里的布尔开关：接受 true/1/yes（大小写不敏感），其余视为 false。 */
+private fun String?.toFlag(): Boolean = when (this?.trim()?.lowercase()) {
+    "true", "1", "yes", "on" -> true
+    else -> false
 }

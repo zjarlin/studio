@@ -1,11 +1,16 @@
 package site.addzero.biz.iot.assembly
 
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.iot.runtime.PropertySample
 import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.platform.persistence.DatabaseRuntime
+import site.addzero.platform.web.configurePlatformWeb
 import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDateTime
@@ -57,6 +62,83 @@ class SqliteAssemblyIntegrationTest {
             services.context.tenant = 1
             assertEquals("2", services.reader.get(AssemblyOwner(AssemblyKind.DEVICE, "2")).revision)
             assertEquals(1, services.models.list().size)
+        }
+    }
+
+    @Test
+    fun `模型库跨产品共享且支持关键词检索与只看最新版`(@TempDir directory: Path) {
+        val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("library.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
+        DatabaseRuntime.createDataSource(config).use { source ->
+            DatabaseRuntime.migrate(source, config)
+            val services = AssemblyTestServices(source)
+            services.context.tenant = 1
+            val client = DatabaseRuntime.createSqlClient(DatabaseRuntime.createConnectionManager(source), config,
+                services.context, draftInterceptors = listOf(IotNodeDraftInterceptor()))
+            // 两个产品各自发布模型：模型库是租户级共享库，不挂在产品下面。
+            client.save(IotProduct { id = 21; name = "产品甲"; createTime = LocalDateTime.now() })
+            client.save(IotProduct { id = 22; name = "产品乙"; createTime = LocalDateTime.now() })
+            val meterDocument = """{"@context":"https://www.w3.org/2022/wot/td/v1.1","@type":"tm:ThingModel","title":"三相电表","properties":{"current":{"type":"number"}}}"""
+            val gatewayDocument = """{"@context":"https://www.w3.org/2022/wot/td/v1.1","@type":"tm:ThingModel","title":"采集网关","properties":{"online":{"type":"boolean"}}}"""
+            val meter1 = services.models.publish(ModelPublishInput("shared-meter", meterDocument))
+            val meter2 = services.models.publish(ModelPublishInput("shared-meter", meterDocument))
+            val gateway = services.models.publish(ModelPublishInput("shared-gateway", gatewayDocument))
+
+            // 产品甲引用电表 v1、产品乙引用网关；两条装配互不干扰，模型库对两者是同一份。
+            val first = services.writer.save(AssemblyOwner(AssemblyKind.PRODUCT, "21"),
+                AssemblyConfiguration("0", meter1.id, null, enabled = false))
+            val second = services.writer.save(AssemblyOwner(AssemblyKind.PRODUCT, "22"),
+                AssemblyConfiguration("0", gateway.id, null, enabled = false))
+            // 装配视图只带自身引用的模型版本；模型库列表则是全租户共享的 3 个版本。
+            assertEquals(listOf(meter1.id), services.reader.get(AssemblyOwner(AssemblyKind.PRODUCT, "21")).models.map { it.id })
+            assertEquals(3, services.models.list().size)
+            assertEquals(meter1.id, first.configuration.modelId)
+            assertEquals(gateway.id, second.configuration.modelId)
+
+            // 关键词按模型键或标题模糊匹配，大小写不敏感。
+            assertEquals(listOf("shared-meter"), services.models.list("METER").map { it.key }.distinct())
+            assertEquals(listOf("shared-gateway"), services.models.list("网关").map { it.key })
+            assertTrue(services.models.list("不存在的模型").isEmpty())
+
+            // 只看最新版：同一模型键的历史版本不进入选择器。
+            val latest = services.models.list(latestOnly = true)
+            assertEquals(setOf(meter2.id, gateway.id), latest.map { it.id }.toSet())
+
+            // limit 收敛返回条数，避免把整个库灌进下拉。
+            assertEquals(1, services.models.list(limit = 1).size)
+        }
+    }
+
+    @Test
+    fun `模型库检索参数在真实路由上生效`(@TempDir directory: Path) = testApplication {
+        val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("models-route.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
+        DatabaseRuntime.createDataSource(config).use { source ->
+            DatabaseRuntime.migrate(source, config)
+            val services = AssemblyTestServices(source)
+            services.models.publish(ModelPublishInput("route-meter", """{"@context":"https://www.w3.org/2022/wot/td/v1.1","@type":"tm:ThingModel","title":"路由电表","properties":{"current":{"type":"number"}}}"""))
+            val meterV2 = services.models.publish(ModelPublishInput("route-meter", """{"@context":"https://www.w3.org/2022/wot/td/v1.1","@type":"tm:ThingModel","title":"路由电表","properties":{"current":{"type":"number"},"voltage":{"type":"number"}}}"""))
+            val gateway = services.models.publish(ModelPublishInput("route-gateway", """{"@context":"https://www.w3.org/2022/wot/td/v1.1","@type":"tm:ThingModel","title":"路由网关","properties":{"online":{"type":"boolean"}}}"""))
+            application {
+                configurePlatformWeb()
+                routing { services.controller().install(this, AssemblyKind.PRODUCT) }
+            }
+            // 直接读 JSON 数组的下标，避免 Jackson 树节点与 Kotlin 集合重载混淆。
+            suspend fun field(query: String, name: String): List<String> {
+                val body = services.mapper.readTree(client.get("/assembly/models$query").bodyAsText())
+                assertEquals(0, body["code"].asInt(), "查询 $query 应成功")
+                val data = body["data"]
+                return (0 until data.size()).map { index -> data[index][name].asString() }
+            }
+            // 不带参数时保持原行为：整个租户模型库都在。
+            assertEquals(3, field("", "id").size)
+            // keyword 在真实路由上按模型键或标题过滤，大小写不敏感。
+            assertEquals(listOf("route-gateway"), field("?keyword=网关", "key"))
+            assertEquals(setOf("route-meter"), field("?keyword=ROUTE-METER", "key").toSet())
+            assertEquals(0, field("?keyword=不存在的模型", "id").size)
+            // latestOnly 只保留每个模型键的最新版本，limit 收敛条数。
+            assertEquals(setOf(meterV2.id, gateway.id), field("?latestOnly=true", "id").toSet())
+            assertEquals(1, field("?limit=1", "id").size)
+            // 非布尔开关按 false 处理，超范围的 limit 收敛到上限内，二者都不应让路由 500。
+            assertEquals(3, field("?latestOnly=maybe&limit=5000", "id").size)
         }
     }
 

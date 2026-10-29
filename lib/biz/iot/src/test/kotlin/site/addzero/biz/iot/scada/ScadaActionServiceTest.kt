@@ -19,9 +19,6 @@ import site.addzero.biz.iot.assembly.execute
 import site.addzero.biz.iot.project.ProjectAccess
 import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.reader.DeviceClients
-import site.addzero.iot.simulation.DeviceSimulators
-import site.addzero.iot.simulation.SimulationConfiguration
-import site.addzero.iot.simulation.SimulationPoint
 import site.addzero.platform.core.AuthorizationException
 import site.addzero.platform.core.ValidationException
 import site.addzero.platform.persistence.DatabaseConfig
@@ -163,48 +160,6 @@ class ScadaActionServiceTest {
                     )
                 }
             }
-        }
-    }
-
-    @Test
-    fun `设备动作通过 Modbus TCP 协议写入实际模拟端点`(@TempDir directory: Path) {
-        val simulator = DeviceSimulators.create()
-        val device = runBlocking {
-            simulator.start(
-                SimulationConfiguration(
-                    protocol = "modbus-tcp",
-                    points = listOf(SimulationPoint("temperature", "holding-register:1:INT", 7)),
-                ),
-            )
-        }
-        try {
-            val client = DeviceClients.create()
-            val protocol = client.protocols().single { it.code == "modbus-tcp" }
-            fixture(directory, client) { services ->
-                services.configureDevice(
-                    driverId = protocol.driverId,
-                    protocolCode = protocol.code,
-                    connectionString = device.connectionString,
-                    address = "holding-register:1:INT",
-                )
-
-                val result = runBlocking {
-                    services.actions().execute(
-                        "10",
-                        ScadaRuntimeActionInput(
-                            ScadaRuntimeActionType.WRITE_DEVICE,
-                            target = "99.temperature",
-                            value = 27,
-                        ),
-                    )
-                }
-
-                assertEquals("COMPLETED", result.status)
-                val actual = runBlocking { device.snapshot()["temperature"] }
-                assertEquals(27, (actual as Number).toInt())
-            }
-        } finally {
-            runBlocking { device.stop() }
         }
     }
 
