@@ -266,13 +266,14 @@ wait_for() {
 
 # 应用运行态：compose 重建容器，systemd 重启宿主单元。
 # RUNTIME_RESTART_COMMAND 供既不是容器也不是 systemd 的宿主（或沙箱验证）覆盖。
+# 子进程必须关闭发布锁的 fd 9：否则长期存活的进程会继承锁，下一次发布被判「已有发布正在进行」。
 restart_runtime() {
     if [[ -n "${RUNTIME_RESTART_COMMAND:-}" ]]; then
-        sh -c "$RUNTIME_RESTART_COMMAND"
+        sh -c "$RUNTIME_RESTART_COMMAND" 9>&-
     elif [[ "$runtime_mode" = systemd ]]; then
-        systemctl restart "$APP_SERVICE"
+        systemctl restart "$APP_SERVICE" 9>&-
     else
-        docker compose -f "$compose_file" up -d --remove-orphans
+        docker compose -f "$compose_file" up -d --remove-orphans 9>&-
     fi
 }
 
