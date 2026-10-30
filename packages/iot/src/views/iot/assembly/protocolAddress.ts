@@ -1,0 +1,266 @@
+export const numericTypes = ['BOOL', 'BYTE', 'WORD', 'DWORD', 'LWORD', 'SINT', 'USINT', 'INT', 'UINT', 'DINT', 'UDINT', 'LINT', 'ULINT', 'REAL', 'LREAL']
+export const byteOrders = ['BIG_ENDIAN', 'LITTLE_ENDIAN', 'BIG_ENDIAN_BYTE_SWAP', 'LITTLE_ENDIAN_BYTE_SWAP']
+export const modbusAreas = [
+  { value: 'coil', label: '线圈（01 / 05 / 15）' },
+  { value: 'discrete-input', label: '离散输入（02）' },
+  { value: 'holding-register', label: '保持寄存器（03 / 06 / 16）' },
+  { value: 'input-register', label: '输入寄存器（04）' }
+]
+export const s7Areas = [{ value: 'DB', label: '数据块 DB' }, { value: 'M', label: '标志区 M' }, { value: 'I', label: '输入区 I' }, { value: 'Q', label: '输出区 Q' }]
+export interface ArrayAddress { dataType: string; count: number; array: boolean }
+export interface ModbusAddress extends ArrayAddress {
+  kind: 'modbus'; area: string; offset: number; stringLength: number; unitId?: number; byteOrder?: string
+  /**
+   * 寄存器取位（DI 网关常见形态：一个寄存器打包多路数字量）。
+   * 置位后渲染为 `<区>:<地址>.<bit>`，由平台侧读整寄存器再按位取。
+   * 只对 holding-register / input-register 有意义；线圈与离散输入本身就是位。
+   */
+  bitPacked?: boolean
+  bit?: number
+}
+export interface S7Address extends ArrayAddress { kind: 's7'; area: string; block: number; offset: number; bit: number }
+export interface OpcuaAddress { kind: 'opcua'; namespace: number; identifierType: string; identifier: string; attribute: string; dataType: string }
+export interface MqttAddress { kind: 'mqtt'; topic: string; pointer: string }
+export type ProtocolAddress = ModbusAddress | S7Address | OpcuaAddress | MqttAddress
+
+export function defaultAddress(protocol: string, schema?: string): ProtocolAddress | undefined {
+  const schemaType = schema?.split(';')[0]
+  const dataType = schemaType === 'boolean' ? 'BOOL' : schemaType === 'integer' ? 'DINT' : schemaType === 'number' ? 'REAL' : 'INT'
+  if (protocol.startsWith('modbus-')) {
+    return { kind: 'modbus', area: 'holding-register', offset: 0, dataType: schemaType === 'string' ? 'STRING' : dataType, stringLength: 20, count: 1, array: false }
+  }
+  if (protocol === 's7') {
+    return { kind: 's7', area: 'DB', block: 1, offset: 0, bit: 0, dataType, count: 1, array: false }
+  }
+  if (protocol === 'opcua') {
+    return { kind: 'opcua', namespace: 2, identifierType: 's', identifier: '', attribute: '', dataType: '' }
+  }
+  if (protocol === 'mqtt') {
+    return { kind: 'mqtt', topic: '', pointer: '' }
+  }
+  return undefined
+}
+
+// 这里只逆向映射表单能完整表达的语法；复杂选择、扩展区或未知选项保留原始地址。
+export function parseProtocolAddress(protocol: string, driver: string, text: string): ProtocolAddress | undefined {
+  if (protocol.startsWith('modbus-')) {
+    return parseModbus(text)
+  }
+  if (protocol === 's7') {
+    return parseS7(text)
+  }
+  if (protocol === 'opcua') {
+    return parseOpcua(text, driver)
+  }
+  if (protocol === 'mqtt') {
+    return parseMqtt(text)
+  }
+  return undefined
+}
+
+function parseModbus(text: string): ModbusAddress | undefined {
+  // 取位写法 `<区>:<地址>.<位>`（如 holding-register:101.8）先单独识别：
+  // 它没有数据类型与选项，位号 0..15。
+  const packed = /^(holding-register|input-register):(\d+)\.(\d+)$/.exec(text.trim())
+  if (packed) {
+    const register = Number(packed[2])
+    const bit = Number(packed[3])
+    if (register < 1 || bit < 0 || bit > 15) {
+      return undefined
+    }
+    return { kind: 'modbus', area: packed[1], offset: register - 1, bitPacked: true, bit,
+      dataType: 'BOOL', stringLength: 20, count: 1, array: false }
+  }
+  const address = /^(coil|discrete-input|holding-register|input-register):(\d+)(\[0\.\.(\d+)\])?(?::([A-Z_]+)(?:\((\d+)\))?)?(?:\{([^{}]*)\})?$/.exec(text)
+  const alias = /^([0134])x?(\d{4,5})(\[0\.\.(\d+)\])?(?::([A-Z_]+)(?:\((\d+)\))?)?(?:\{([^{}]*)\})?$/.exec(text)
+  const match = address || alias
+  if (!match) {
+    return undefined
+  }
+  const areas: Record<string, string> = { '0': 'coil', '1': 'discrete-input', '3': 'input-register', '4': 'holding-register' }
+  const area = address ? match[1] : areas[match[1]]
+  const bitArea = ['coil', 'discrete-input'].includes(area)
+  const dataType = match[5] || (bitArea ? 'BOOL' : 'INT')
+  if (![...numericTypes, 'STRING', 'WSTRING'].includes(dataType)) {
+    return undefined
+  }
+  const result: ModbusAddress = {
+    kind: 'modbus', area, offset: Number(match[2]) - 1, array: !!match[3], count: match[3] ? Number(match[4]) + 1 : 1,
+    dataType, stringLength: Number(match[6] || 20)
+  }
+  const seen = new Set<string>()
+  for (const option of (match[7] || '').split(',').map((value) => value.trim()).filter(Boolean)) {
+    const pair = /^(unit-id|byte-order):\s*(\d+|'[A-Z_]+'|"[A-Z_]+")$/.exec(option)
+    if (!pair || seen.has(pair[1])) {
+      return undefined
+    }
+    seen.add(pair[1])
+    if (pair[1] === 'unit-id') {
+      if (!/^\d+$/.test(pair[2])) {
+        return undefined
+      }
+      result.unitId = Number(pair[2])
+    } else {
+      const order = pair[2].slice(1, -1)
+      if (!byteOrders.includes(order)) {
+        return undefined
+      }
+      result.byteOrder = order
+    }
+  }
+  return result
+}
+
+function parseS7(text: string): S7Address | undefined {
+  const db = /^%DB(\d+)(?:\.DB[XBWD]?|:)(\d+)(?:\.([0-7]))?(\[0\.\.(\d+)\])?:([A-Z]+)$/.exec(text)
+  const other = /^%([MIQ])[XBWD]?(\d+)(?:\.([0-7]))?(\[0\.\.(\d+)\])?:([A-Z]+)$/.exec(text)
+  const match = db || other
+  if (!match || !numericTypes.includes(match[6])) {
+    return undefined
+  }
+  // 非 BOOL 的位偏移不能无损转换成字节地址。
+  if (match[6] !== 'BOOL' && match[3] !== undefined) {
+    return undefined
+  }
+  return { kind: 's7', area: db ? 'DB' : match[1], block: db ? Number(match[1]) : 1, offset: Number(match[2]),
+    bit: Number(match[3] || 0), array: !!match[4], count: match[4] ? Number(match[5]) + 1 : 1, dataType: match[6] }
+}
+
+function parseOpcua(text: string, driver: string): OpcuaAddress | undefined {
+  const native = driver === 'opcua'
+  const match = (native ? /^ns=(\d+);([isgb])=(.+)$/ : /^ns=(\d+);([isgb])=([^;|]+)(?:;a=([^;]+))?(?:;([A-Z_]+))?$/).exec(text)
+  if (!match || (!native && /\[.*\]$/.test(match[3]))) {
+    return undefined
+  }
+  return { kind: 'opcua', namespace: Number(match[1]), identifierType: match[2], identifier: match[3], attribute: match[4] || '', dataType: match[5] || '' }
+}
+
+function parseMqtt(text: string): MqttAddress | undefined {
+  const separator = text.indexOf('#')
+  const topic = separator < 0 ? text : text.slice(0, separator)
+  const pointer = separator < 0 ? '' : text.slice(separator + 1)
+  try {
+    validateMqtt(topic, pointer)
+    return { kind: 'mqtt', topic, pointer }
+  } catch {
+    return undefined
+  }
+}
+
+function validateMqtt(topic: string, pointer: string) {
+  if (!topic || topic.length > 1000 || topic.includes('\u0000') || /[+#]/.test(topic)) {
+    throw new Error('MQTT 主题不能为空、不能包含 +、# 或空字符')
+  }
+  if (pointer && !pointer.startsWith('/')) {
+    throw new Error('JSON Pointer 须以 / 开头')
+  }
+  if (!pointer) {
+    return
+  }
+  for (const part of pointer.slice(1).split('/')) {
+    if (/~(?:[^01]|$)/.test(part)) {
+      throw new Error('JSON Pointer 的 ~ 只能写作 ~0 或 ~1')
+    }
+  }
+}
+
+function integer(value: number, min: number, max: number, label: string) {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${label}须为 ${min} 至 ${max} 的整数`)
+  }
+}
+function selection(address: ArrayAddress) {
+  integer(address.count, 1, 65535, '元素数量')
+  return address.array ? `[0..${address.count - 1}]` : ''
+}
+
+export function renderProtocolAddress(address: ProtocolAddress, driver: string, writable = false): string {
+  if (address.kind === 'modbus') {
+    return renderModbus(address, writable, driver.endsWith('modbus-tcp'))
+  }
+  if (address.kind === 's7') {
+    integer(address.offset, 0, 2097151, '字节偏移')
+    integer(address.block, 1, 64000, '数据块编号')
+    integer(address.bit, 0, 7, '位偏移')
+    if (!s7Areas.some((area) => area.value === address.area) || !numericTypes.includes(address.dataType)) {
+      throw new Error('S7 存储区或数据类型不合法')
+    }
+    const area = address.area === 'DB' ? `DB${address.block}:` : address.area
+    const bit = address.dataType === 'BOOL' ? `.${address.bit}` : ''
+    return `%${area}${address.offset}${bit}${selection(address)}:${address.dataType}`
+  }
+  if (address.kind === 'mqtt') {
+    validateMqtt(address.topic, address.pointer)
+    return `${address.topic}${address.pointer ? `#${address.pointer}` : ''}`
+  }
+  integer(address.namespace, 0, 65535, '命名空间')
+  if (!address.identifier || !['s', 'i', 'g', 'b'].includes(address.identifierType)) {
+    throw new Error('节点标识不能为空')
+  }
+  if (address.identifierType === 'i' && (!/^\d+$/.test(address.identifier) || Number(address.identifier) > 4294967295)) {
+    throw new Error('数字节点标识须为 0 至 4294967295 的整数')
+  }
+  if (address.identifierType === 'g' && !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(address.identifier)) {
+    throw new Error('GUID 节点标识不合法')
+  }
+  if (address.identifierType === 'b' && !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(address.identifier)) {
+    throw new Error('二进制节点标识须为 Base64')
+  }
+  const node = `ns=${address.namespace};${address.identifierType}=${address.identifier}`
+  if (driver === 'opcua') {
+    if (address.attribute || address.dataType) {
+      throw new Error('原生 OPC UA 驱动使用 NodeId，不支持 PLC4X 属性或类型后缀')
+    }
+    return node
+  }
+  if (/[;|]/.test(address.identifier) || (address.attribute && !/^[A-Za-z0-9_]+$/.test(address.attribute)) || (address.dataType && !numericTypes.includes(address.dataType))) {
+    throw new Error('PLC4X OPC UA 节点属性或数据类型不合法')
+  }
+  return `${node}${address.attribute ? `;a=${address.attribute}` : ''}${address.dataType ? `;${address.dataType}` : ''}`
+}
+
+function renderModbus(address: ModbusAddress, writable: boolean, tcp: boolean): string {
+  integer(address.offset, 0, 65534, '协议偏移')
+  if (!modbusAreas.some((area) => area.value === address.area)) {
+    throw new Error('Modbus 存储区不合法')
+  }
+  if (writable && ['discrete-input', 'input-register'].includes(address.area)) {
+    throw new Error('离散输入和输入寄存器不支持写入')
+  }
+  const bitArea = ['coil', 'discrete-input'].includes(address.area)
+  if ((bitArea && address.dataType !== 'BOOL') || ![...numericTypes, 'STRING', 'WSTRING'].includes(address.dataType)) {
+    throw new Error('线圈和离散输入仅支持 BOOL；寄存器需选择有效数据类型')
+  }
+  const string = ['STRING', 'WSTRING'].includes(address.dataType)
+  if (string) {
+    integer(address.stringLength, 1, 250, '字符串长度')
+  }
+  const width: Record<string, number> = { BOOL: 1, BYTE: 1, SINT: 1, USINT: 1, WORD: 2, INT: 2, UINT: 2, DWORD: 4, DINT: 4, UDINT: 4, REAL: 4, LWORD: 8, LINT: 8, ULINT: 8, LREAL: 8, STRING: address.stringLength, WSTRING: address.stringLength * 2 }
+  const array = selection(address)
+  const count = address.array ? address.count : 1
+  const size = bitArea ? count : Math.ceil(count * width[address.dataType] / 2)
+  if (size > (bitArea ? 2000 : 125) || address.offset + size > 65535) {
+    throw new Error('点位范围超出驱动的单请求容量或地址空间')
+  }
+  const context: string[] = []
+  if (address.unitId !== undefined) {
+    integer(address.unitId, tcp ? 0 : 1, tcp ? 255 : 247, '从站地址')
+    context.push(`unit-id: ${address.unitId}`)
+  }
+  if (address.byteOrder) {
+    if (!byteOrders.includes(address.byteOrder)) {
+      throw new Error('字节序不合法')
+    }
+    context.push(`byte-order: '${address.byteOrder}'`)
+  }
+  const type = `${address.dataType}${string ? `(${address.stringLength})` : ''}`
+  // 取位写法不带数据类型与选项：位打包点位没有「整寄存器类型」可言。
+  if (address.bitPacked) {
+    const bit = address.bit ?? 0
+    if (!Number.isInteger(bit) || bit < 0 || bit > 15) {
+      throw new Error('位号须在 0 至 15 之间')
+    }
+    return `${address.area}:${address.offset + 1}.${bit}`
+  }
+  return `${address.area}:${address.offset + 1}${array}:${type}${context.length ? `{${context.join(', ')}}` : ''}`
+}

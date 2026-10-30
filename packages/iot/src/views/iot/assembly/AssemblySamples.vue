@@ -1,0 +1,106 @@
+<template>
+  <el-table :data="rows" border :empty-text="emptyText || t('iotAssembly.noSamples')">
+    <el-table-column
+      v-if="firstRow !== undefined"
+      :label="t('iotAssembly.rowNumber')"
+      width="85"
+      align="center"
+    >
+      <template #default="scope">#{{ (firstRow ?? 1) + scope.$index }}</template>
+    </el-table-column>
+    <el-table-column :label="t('iotAssembly.property')" min-width="210">
+      <template #default="{ row }">
+        <strong>{{ affordance(row.sample.key)?.title || row.sample.key }}</strong>
+        <div
+          v-if="
+            affordance(row.sample.key)?.title &&
+            affordance(row.sample.key)?.title !== row.sample.key
+          "
+          class="sample-key"
+        >
+          {{ row.sample.key }}
+        </div>
+      </template>
+    </el-table-column>
+    <el-table-column :label="t('iotAssembly.value')" min-width="130">
+      <template #default="{ row }">
+        <span class="sample-value">{{ valueText(row.sample) }}</span>
+        <el-tooltip v-if="dictionaryLabel(row.sample)" :content="t('iotAssembly.valueFromDictionary')">
+          <el-tag class="sample-dict-tag" size="small" type="info" effect="plain">
+            {{ t('iotAssembly.dictionary') }}
+          </el-tag>
+        </el-tooltip>
+        <span v-if="row.sample.value != null" class="sample-unit">
+          {{ affordance(row.sample.key)?.schema.unit }}
+        </span>
+      </template>
+    </el-table-column>
+    <el-table-column :label="t('iotAssembly.rawValue')" min-width="120">
+      <template #default="{ row }">{{ formatSampleValue(row.sample.rawValue) }}</template>
+    </el-table-column>
+    <el-table-column :label="t('iotAssembly.quality')" width="140">
+      <template #default="{ row }">
+        <el-tag :type="row.sample.quality === 'OK' ? 'success' : 'danger'" size="small">
+          {{ qualityLabel(row.sample.quality) }}
+        </el-tag>
+      </template>
+    </el-table-column>
+    <el-table-column :label="t('iotAssembly.sampledAt')" min-width="190">
+      <template #default="{ row }">{{ formatSampleTime(row.sampledAt, locale) }}</template>
+    </el-table-column>
+    <el-table-column
+      prop="sample.error"
+      :label="t('iotAssembly.error')"
+      min-width="160"
+      show-overflow-tooltip
+    />
+  </el-table>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import type { AssemblyContext } from './useAssembly'
+import type { Observation } from './types'
+import { formatSampleTime, formatSampleValue } from './samplePresentation'
+import { dictionaryOf, displaySampleValue } from './valueDictionary.mjs'
+import { getDictLabel } from '@/utils/dict'
+
+const props = defineProps<{
+  context: AssemblyContext
+  rows: Observation[]
+  firstRow?: number
+  emptyText?: string
+}>()
+const { t, te, locale } = useI18n()
+const affordance = (key: string) =>
+  props.context.affordances.value.find((item) => item.kind === 'PROPERTY' && item.key === key)
+const qualityLabel = (quality: string) =>
+  te(`iotAssembly.qualities.${quality}`) ? t(`iotAssembly.qualities.${quality}`) : quality
+// 点位绑定里声明的字典（内联 valueMap 或引用系统 dictType）。
+const dictionaryFor = (key: string) =>
+  dictionaryOf(props.context.configuration.value?.properties.find((p) => p.key === key))
+const lookupDictType = (dictType: string, value: unknown) => getDictLabel(dictType, value)
+/** 命中字典就显示标签（附原始值便于现场核对寄存器读数），否则回退原值展示。 */
+const dictionaryLabel = (sample: Observation['sample']) =>
+  displaySampleValue(sample.value, dictionaryFor(sample.key), lookupDictType, true)
+const valueText = (sample: Observation['sample']) =>
+  dictionaryLabel(sample) ?? formatSampleValue(sample.value)
+</script>
+
+<style scoped>
+.sample-key,
+.sample-unit {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.sample-unit {
+  margin-left: 6px;
+}
+.sample-dict-tag {
+  margin-left: 6px;
+}
+.sample-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+</style>

@@ -1,0 +1,16 @@
+{
+  "name": "@platform/iot-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "IoT 产品、设备、告警、规则、装配、工单与接入页面包（浏览器与桌面共用）",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./src/*": "./src/*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0"
+  }
+}

@@ -1,0 +1,149 @@
+<template>
+  <div v-if="config" class="events-panel">
+    <div class="heading"
+      ><strong>事件绑定</strong
+      ><el-select placeholder="添加模型事件" @change="addEvent"
+        ><el-option
+          v-for="e in availableEvents"
+          :key="e.key"
+          :value="e.key"
+          :label="`${e.title} (${e.key})`" /></el-select
+    ></div>
+    <el-collapse>
+      <el-collapse-item
+        v-for="(event, index) in config.events"
+        :key="event.key"
+        :title="event.key"
+        :name="event.key"
+      >
+        <el-form label-width="100px">
+          <el-form-item label="事件来源"
+            ><el-radio-group
+              :model-value="event.subscription ? 'native' : 'condition'"
+              @update:model-value="setEventMode(event, $event)"
+              ><el-radio value="condition">条件边沿</el-radio
+              ><el-radio value="native">原生事件</el-radio></el-radio-group
+            ></el-form-item
+          >
+          <template v-if="event.subscription">
+            <el-form-item label="连接"
+              ><el-select v-model="event.connectionId"
+                ><el-option
+                  v-for="c in nativeConnections('EVENTS')"
+                  :key="c.id"
+                  :value="c.id!"
+                  :label="c.name" /></el-select
+            ></el-form-item>
+            <el-form-item label="事件源地址"
+              ><el-input v-model="event.subscription.address" placeholder="i=2253"
+            /></el-form-item>
+            <el-form-item label="字段"
+              ><el-select
+                v-model="event.subscription.fields"
+                multiple
+                allow-create
+                filterable
+                default-first-option
+                placeholder="留空使用标准事件字段"
+            /></el-form-item>
+          </template>
+          <template v-else-if="event.condition">
+            <el-form-item label="观察属性"
+              ><el-select v-model="event.condition.propertyKey"
+                ><el-option
+                  v-for="p in properties"
+                  :key="p.key"
+                  :value="p.key"
+                  :label="p.key" /></el-select
+            ></el-form-item>
+            <el-form-item label="比较条件"
+              ><el-select v-model="event.condition.operator"
+                ><el-option
+                  v-for="(label, key) in operators"
+                  :key="key"
+                  :value="key"
+                  :label="label" /></el-select
+            ></el-form-item>
+            <el-form-item label="条件值"
+              ><ValueEditor
+                v-model="event.condition.value"
+                :schema="properties.find((p) => p.key === event.condition?.propertyKey)?.schema"
+            /></el-form-item>
+            <el-form-item label="检查周期"
+              ><el-input-number v-model="event.intervalMillis" :min="1000" :max="86400000" />
+              毫秒</el-form-item
+            >
+            <p class="hint">仅在条件从不满足变为满足时产生事件；首次读取和断线恢复只建立基准。</p>
+          </template>
+          <el-button type="danger" plain @click="config.events.splice(index, 1)"
+            >移除事件绑定</el-button
+          >
+        </el-form>
+      </el-collapse-item>
+    </el-collapse>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { AssemblyContext } from './useAssembly'
+import type { EventBinding } from './types'
+import ValueEditor from './ValueEditor.vue'
+const props = defineProps<{ context: AssemblyContext }>()
+const config = computed(() => props.context.configuration.value!)
+const properties = computed(() =>
+  props.context.affordances.value.filter((p) => p.kind === 'PROPERTY')
+)
+const availableEvents = computed(() =>
+  props.context.affordances.value.filter(
+    (a) => a.kind === 'EVENT' && !config.value.events.some((b) => b.key === a.key)
+  )
+)
+const nativeConnections = (capability: string) =>
+  config.value.connections.filter((c) =>
+    props.context.drivers.value
+      .find((d) => d.driverId === c.driverId)
+      ?.operations.includes(capability)
+  )
+const operators = {
+  EQUAL: '等于',
+  NOT_EQUAL: '不等于',
+  GREATER: '大于',
+  GREATER_EQUAL: '大于等于',
+  LESS: '小于',
+  LESS_EQUAL: '小于等于'
+}
+function addEvent(key: string) {
+  config.value.events.push({
+    key,
+    condition: { propertyKey: '', operator: 'EQUAL', value: true },
+    intervalMillis: 1000
+  })
+}
+function setEventMode(event: EventBinding, mode: unknown) {
+  event.connectionId = undefined
+  event.subscription = mode === 'native' ? { address: 'i=2253', fields: [] } : undefined
+  event.condition =
+    mode === 'condition' ? { propertyKey: '', operator: 'EQUAL', value: true } : undefined
+}
+</script>
+<style scoped>
+.events-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.heading .el-select {
+  width: 330px;
+  max-width: 100%;
+}
+.hint {
+  color: var(--el-text-color-secondary);
+}
+</style>

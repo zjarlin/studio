@@ -1,0 +1,245 @@
+<template>
+  <ContentWrap>
+    <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
+      <el-form-item label="规则名称" prop="keyword">
+        <el-input
+          v-model="queryParams.keyword"
+          class="!w-240px"
+          clearable
+          placeholder="请输入规则名称或编码"
+          @keyup.enter="handleQuery"
+        />
+      </el-form-item>
+      <el-form-item label="规则状态" prop="status">
+        <el-select v-model="queryParams.status" class="!w-180px" clearable placeholder="请选择状态">
+          <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" @click="handleQuery">
+          <Icon class="mr-5px" icon="ep:search" />查询
+        </el-button>
+        <el-button @click="resetQuery"><Icon class="mr-5px" icon="ep:refresh" />重置</el-button>
+        <el-button type="primary" @click="openForm('create')">
+          <Icon class="mr-5px" icon="ep:plus" />新增规则
+        </el-button>
+      </el-form-item>
+    </el-form>
+  </ContentWrap>
+
+  <ContentWrap>
+    <el-table v-loading="loading" :data="list" row-key="id" stripe>
+      <el-table-column label="规则" min-width="260">
+        <template #default="{ row }">
+          <div class="font-500">{{ row.name }}</div>
+          <div class="mt-4px text-12px text-gray-500">{{ row.ruleCode }}</div>
+          <div v-if="row.description" class="mt-3px text-12px text-gray-500">{{ row.description }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" width="110">
+        <template #default="{ row }">
+          <el-tag :type="statusMeta(row.status).type" effect="plain">{{ statusMeta(row.status).label }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="触发条件" min-width="300">
+        <template #default="{ row }">
+          <div class="font-500">{{ conditionSummary(row.dsl) }}</div>
+          <div class="mt-4px text-12px text-gray-500">{{ actionSummary(row.dsl) }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="版本" width="90">
+        <template #default="{ row }">
+          <div>草稿 v{{ row.version }}</div>
+          <div v-if="row.publishedVersion" class="text-12px text-gray-500">发布 v{{ row.publishedVersion }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="更新时间" prop="updateTime" width="180">
+        <template #default="{ row }">{{ formatTime(row.updateTime, 'yyyy-MM-dd HH:mm:ss') }}</template>
+      </el-table-column>
+      <el-table-column fixed="right" label="操作" width="310">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openForm('update', row.id)">编辑</el-button>
+          <el-button link type="primary" @click="handleValidate(row)">校验</el-button>
+          <el-button
+            v-if="row.status === 'DRAFT' || row.status === 'VALIDATED'"
+            link
+            type="success"
+            @click="handlePublish(row)"
+          >
+            发布
+          </el-button>
+          <el-button
+            v-if="row.status === 'PUBLISHED'"
+            link
+            type="warning"
+            @click="handleToggle(row, false)"
+          >
+            停用
+          </el-button>
+          <el-button
+            v-if="row.status === 'DISABLED'"
+            link
+            type="success"
+            @click="handleToggle(row, true)"
+          >
+            启用
+          </el-button>
+          <el-button link type="info" @click="openEvidence(row)">运行证据</el-button>
+          <el-button link type="danger" @click="handleDelete(row.id)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <Pagination
+      v-model:limit="queryParams.pageSize"
+      v-model:page="queryParams.pageNo"
+      :total="total"
+      @pagination="getList"
+    />
+  </ContentWrap>
+
+  <RuleEngineForm ref="formRef" @success="getList" />
+
+  <Drawer v-model="evidenceVisible" title="规则运行证据" size="72%">
+    <el-table v-loading="evidenceLoading" :data="executions" row-key="id">
+      <el-table-column label="评估时间" width="180">
+        <template #default="{ row }">{{ formatTime(row.evaluatedAt, 'yyyy-MM-dd HH:mm:ss') }}</template>
+      </el-table-column>
+      <el-table-column prop="rootObjectName" label="业务对象" min-width="180" />
+      <el-table-column label="结果" width="90">
+        <template #default="{ row }">
+          <el-tag :type="row.matched ? 'success' : 'info'">{{ row.matched ? '命中' : '未命中' }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="判断依据" min-width="300">
+        <template #default="{ row }">{{ row.evidence?.[0]?.reason ?? '-' }}</template>
+      </el-table-column>
+      <el-table-column label="动作" min-width="220">
+        <template #default="{ row }">
+          <div v-for="action in row.actionResults" :key="action.actionId" class="mb-3px">
+            {{ action.action }} · {{ action.state }}
+          </div>
+          <span v-if="!row.actionResults.length" class="text-gray-500">无</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="耗时" width="100">
+        <template #default="{ row }">{{ row.durationMillis }} ms</template>
+      </el-table-column>
+    </el-table>
+  </Drawer>
+</template>
+
+<script setup lang="ts">
+import { RuleEngineApi, type RuleDraft, type RuleExecution, type RuleLifecycleState } from '@iot/api/iot/rule/engine'
+import { formatTime } from '@/utils'
+import RuleEngineForm from './RuleEngineForm.vue'
+
+defineOptions({ name: 'IoTGeneralRuleEngine' })
+
+const message = useMessage()
+const loading = ref(false)
+const list = ref<RuleDraft[]>([])
+const total = ref(0)
+const queryFormRef = ref()
+const formRef = ref()
+const evidenceVisible = ref(false)
+const evidenceLoading = ref(false)
+const executions = ref<RuleExecution[]>([])
+const queryParams = reactive({
+  pageNo: 1,
+  pageSize: 10,
+  keyword: undefined as string | undefined,
+  status: undefined as RuleLifecycleState | undefined
+})
+
+const statusOptions = [
+  { label: '草稿', value: 'DRAFT' },
+  { label: '已校验', value: 'VALIDATED' },
+  { label: '已发布', value: 'PUBLISHED' },
+  { label: '已停用', value: 'DISABLED' }
+]
+
+const statusMeta = (status: RuleLifecycleState): { label: string; type: 'primary' | 'success' | 'warning' | 'info' | 'danger' } =>
+  ({
+    DRAFT: { label: '草稿', type: 'info' },
+    VALIDATED: { label: '已校验', type: 'primary' },
+    PUBLISHED: { label: '已发布', type: 'success' },
+    DISABLED: { label: '已停用', type: 'warning' },
+    ARCHIVED: { label: '已归档', type: 'info' as const }
+  })[status] ?? { label: status, type: 'info' as const }
+
+const conditionSummary = (dsl: RuleDraft['dsl']) => {
+  if (dsl.when.type === 'AGGREGATE') {
+    return `${dsl.when.source} · ${dsl.when.window?.duration ?? '-'} · ${dsl.when.having?.metric ?? '-'} ${dsl.when.having?.operator ?? ''} ${dsl.when.having?.value ?? ''}`
+  }
+  return `${dsl.when.source} · ${dsl.when.predicate.children?.length ?? 1} 个条件`
+}
+
+const actionSummary = (dsl: RuleDraft['dsl']) => dsl.then.map((item) => item.action).join(' → ')
+
+const getList = async () => {
+  loading.value = true
+  try {
+    const page = await RuleEngineApi.page(queryParams)
+    list.value = page.list
+    total.value = page.total
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleQuery = () => {
+  queryParams.pageNo = 1
+  getList()
+}
+
+const resetQuery = () => {
+  queryFormRef.value?.resetFields()
+  handleQuery()
+}
+
+const openForm = (type: 'create' | 'update', id?: string) => formRef.value?.open(type, id)
+
+const handleValidate = async (row: RuleDraft) => {
+  const result = await RuleEngineApi.validate(row.id)
+  if (result.valid) message.success('DSL 校验通过')
+  else message.error(result.issues[0]?.message ?? 'DSL 校验失败')
+  await getList()
+}
+
+const handlePublish = async (row: RuleDraft) => {
+  try {
+    await message.confirm('发布后将生成不可变版本并开始周期评估，是否继续？')
+    const version = await RuleEngineApi.publish(row.id, row.version)
+    message.success(`已发布 v${version.version}`)
+    await getList()
+  } catch {}
+}
+
+const handleToggle = async (row: RuleDraft, enable: boolean) => {
+  if (enable) await RuleEngineApi.enable(row.id)
+  else await RuleEngineApi.disable(row.id)
+  message.success(enable ? '规则已启用' : '规则已停用')
+  await getList()
+}
+
+const openEvidence = async (row: RuleDraft) => {
+  evidenceVisible.value = true
+  evidenceLoading.value = true
+  try {
+    executions.value = await RuleEngineApi.executions(row.id, 100)
+  } finally {
+    evidenceLoading.value = false
+  }
+}
+
+const handleDelete = async (id: string) => {
+  try {
+    await message.delConfirm()
+    await RuleEngineApi.delete(id)
+    message.success('删除成功')
+    await getList()
+  } catch {}
+}
+
+onMounted(getList)
+</script>
