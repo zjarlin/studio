@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isSeq, parseDocument } from "yaml";
+import { SCRIPTS_README } from "./deployment-scaffold.js";
 import {
   PLATFORM_ARTIFACTS,
   catalogReference,
@@ -55,14 +56,7 @@ export function resolveWorkspaceLayout(root, environment = process.env) {
 }
 
 // flat 布局在仓库根补齐 scripts/ 与 docs/；legacy 布局仍把应用专属脚本放 apps/<app>/scripts。
-const SCRIPT_README = `# scripts
-
-应用专属脚本放这里：启动、停止、备份、数据迁移、一次性运维。
-
-发布链路不要在本目录重写：编排（compose/nginx）、发行切换、健康验收与回滚只有一份实现，
-在 \`studio/scripts/deploy\`（随 studio 子模块发布）。本目录的 \`deploy.sh\` / \`bootstrap.sh\`
-是 init 生成的薄封装，只负责把应用参数传给平台套件。
-`;
+// scripts/README.md 只有一份来源：deployment-scaffold 里带发布套件说明的版本。
 
 const DOCS_README = `# docs
 
@@ -74,7 +68,7 @@ const DOCS_README = `# docs
 export function flatWorkspaceDirectories(root) {
   const files = [];
   for (const [directory, content] of [
-    [path.join(root, "scripts"), SCRIPT_README],
+    [path.join(root, "scripts"), SCRIPTS_README],
     [path.join(root, "docs"), DOCS_README],
   ]) {
     if (!existsSync(directory)) {

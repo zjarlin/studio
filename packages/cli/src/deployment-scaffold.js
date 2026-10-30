@@ -44,7 +44,7 @@ function template(name, values) {
   });
 }
 
-const SCRIPTS_README = `# scripts
+export const SCRIPTS_README = `# scripts
 
 应用专属脚本：发布、宿主初始化、一次性运维。
 

@@ -459,7 +459,8 @@ async function initialize(positionals, values, context, version) {
   await writeIfChanged(layoutFile, renderLayout(layout), values["dry-run"], context.output);
   if (layout !== "legacy") {
     for (const [file, content] of flatWorkspaceDirectories(root)) {
-      await writeIfChanged(file, content, values["dry-run"], context.output);
+      // 文档是给人读的：不受调用方 umask 影响，固定 0644。
+      await writeIfChanged(file, content, values["dry-run"], context.output, 0o644);
     }
   }
   if (!existsSync(localFile) || databaseOptions.some((value) => value !== undefined)) {
