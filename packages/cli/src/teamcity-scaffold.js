@@ -96,8 +96,13 @@ function teamcityIdFragment(value) {
 function renderBackendSettingsKts(applicationId, relativeModule, moduleName = path.basename(relativeModule), triggerRules) {
   const app = applicationId;
   const idFragment = teamcityIdFragment(app);
-  const moduleDirectory = relativeModule === `apps/${app}` ? "." : relativeModule;
-  const moduleChangeDirectory = moduleDirectory === "." ? "# 使用仓库根目录" : `cd -- '${moduleDirectory}'`;
+  // flat 布局的 kotlin wrapper 在仓库根（backend 只是 Kotlin 模块目录），
+  // 只有 legacy 布局才需要先 cd 到 apps/<app>。写错会让流水线在 backend 里找不到 ./kotlin。
+  const moduleChangeDirectory = relativeModule === FLAT_APPLICATION_DIRECTORY
+    ? "# 使用仓库根目录（flat 布局的 kotlin wrapper 在根）"
+    : relativeModule === `apps/${app}`
+      ? "cd -- '.'"
+      : `cd -- '${relativeModule}'`;
   const backendTriggerRules = triggerRules ?? `+:${relativeModule}/**\\n-:${relativeModule}/ui/**`;
   return `import jetbrains.buildServer.configs.kotlin.*
 
