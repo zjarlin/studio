@@ -22,3 +22,21 @@
 | `HEALTH_ATTEMPTS` / `RELEASE_KEEP` | 验收窗口与保留的发行数量 |
 
 回归测试：`bash scripts/deploy/deploy.test.sh`（纯文件系统，不碰 systemd/docker）。
+
+## 宿主安装（每台部署机只做一次）
+
+```bash
+# 1) 宿主 sudo 包装：把「校验参数 + 以 root 执行仓库脚本」收敛到一个文件
+install -m 755 <repo>/scripts/host-deploy.sh /usr/local/sbin/<app>-deploy
+echo 'teamcity-agent ALL=(root) NOPASSWD: /usr/local/sbin/<app>-deploy *' \
+  > /etc/sudoers.d/<app>-deploy && chmod 440 /etc/sudoers.d/<app>-deploy
+
+# 2) 运行目录的部署参数（0600）；compose 运行态还需要 .app.env
+sudo bash <repo>/scripts/bootstrap.sh
+```
+
+## 换实现时必须同步宿主
+
+`/usr/local/sbin/<app>-deploy` 是**安装出来的副本**，不随仓库自动更新。改了
+`host-deploy.sh.tpl` 或变量名（例如 `WATER_REVISION` → `REVISION`）后，
+记得重新 `install` 一次，否则流水线会在部署步骤报「缺少发行 revision」。
