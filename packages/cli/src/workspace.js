@@ -339,8 +339,9 @@ export function isPluginRegistered(projectSource, pluginPath) {
 }
 
 // 新项目首次 `git add` 之前就必须存在的忽略规则：构建产物、依赖目录与本地凭据不能进仓库。
+// studio 是 git submodule（由 init 登记 .gitmodules + gitlink），不能再忽略：
+// 忽略它就等于流水线 checkout 后没有 studio，构建/页面同步全部落空。
 const BASELINE_GITIGNORE = [
-  "/studio/",
   ".code-studio/local.yaml",
   ".gradle/",
   ".idea/",
@@ -364,7 +365,12 @@ export function renderGitignore(source) {
 
 export function renderLocalConfig({ url, username, password } = {}) {
   const scalar = (value, environmentName) => JSON.stringify(value ?? `\${${environmentName}}`);
-  return `database:\n  url: ${scalar(url, "DB_JDBC_URL")}\n  username: ${scalar(username, "DB_USERNAME")}\n  password: ${scalar(password, "DB_PASSWORD")}\n`;
+  // metadataDatabase 与 database 同实例、独立 schema：元数据构建（生成源码、刷新 contributor）
+  // 只读这一段，缺了它新工作区第一次 `./kotlin build` 直接失败，不能让人再手写一遍。
+  const target = scalar(url, "DB_JDBC_URL").replace(/\$\{DB_JDBC_URL\}/, "${METADATA_DB_JDBC_URL}");
+  return `database:\n  url: ${scalar(url, "DB_JDBC_URL")}\n  username: ${scalar(username, "DB_USERNAME")}\n  password: ${scalar(password, "DB_PASSWORD")}\n`
+    + `metadataDatabase:\n  url: ${target}\n  username: ${scalar(username, "METADATA_DB_USERNAME")}\n`
+    + `  password: ${scalar(password, "METADATA_DB_PASSWORD")}\n  schema: "code_studio"\n`;
 }
 
 export function renderTargetProfile(existingSource) {

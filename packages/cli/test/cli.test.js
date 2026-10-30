@@ -404,7 +404,7 @@ test("init preserves existing YAML and is idempotent", () => {
   // 构建产物与依赖目录必须在首次 `git add` 前就被忽略，否则新仓库会把 build/ 与 node_modules 装进去。
   assert.equal(
     firstIgnore,
-    "build/\n/studio/\n.code-studio/local.yaml\n.gradle/\n.idea/\n*.iml\n**/build/\n**/node_modules/\n**/dist/\n*.log\n",
+    "build/\n.code-studio/local.yaml\n.gradle/\n.idea/\n*.iml\n**/build/\n**/node_modules/\n**/dist/\n*.log\n",
   );
   assert.equal(readFileSync(path.join(workspace, "libs.versions.toml"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "libs.versions.toml"), "utf8"));
   assert.equal(readFileSync(path.join(workspace, "kotlin"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8"));
@@ -413,8 +413,12 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/studio\/packages\/cli\/bin\/code-studio\.js/), null);
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/\$Prompt:应用模块名:my-app\$/), null);
   assert.equal(git(path.join(workspace, "studio"), "remote", "get-url", "origin"), repository);
-  assert.doesNotMatch(git(workspace, "ls-files", "--stage", "--", "studio"), /^160000 /);
-  assert.equal(existsSync(path.join(workspace, ".gitmodules")), false);
+  // studio 必须是 git submodule：只写进 .gitignore 的话，流水线 checkout 后根本没有 studio/。
+  assert.match(git(workspace, "ls-files", "--stage", "--", "studio"), /^160000 /);
+  assert.equal(
+    readFileSync(path.join(workspace, ".gitmodules"), "utf8"),
+    `[submodule "studio"]\n\tpath = studio\n\turl = ${repository}\n`,
+  );
   const studioCliModules = path.join(workspace, "studio", "packages", "cli", "node_modules");
   assert.equal(existsSync(path.join(studioCliModules, "yaml", "package.json")), false);
   const lazyBootstrap = spawnSync(
@@ -498,6 +502,13 @@ test("init persists the shared application database", () => {
       url: "jdbc:postgresql://localhost:5432/app",
       username: "app_user",
       password: "app_password",
+    },
+    // 元数据构建只读 metadataDatabase：init 必须一起写出来，否则新工作区第一次构建就失败。
+    metadataDatabase: {
+      url: "jdbc:postgresql://localhost:5432/app",
+      username: "app_user",
+      password: "app_password",
+      schema: "code_studio",
     },
   });
 });

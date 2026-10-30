@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -194,6 +194,42 @@ function existingFrontendDirectories(root, layout) {
   return candidates.filter((directory) => existsSync(path.join(directory, "package.json")));
 }
 
+// studio 必须是 git submodule：只用 .gitignore 忽略一个普通 clone 会让 CI/流水线 checkout 后
+// 根本没有 studio/（构建、页面同步、元数据全部落空），两个开发者也可能锁到不同 revision。
+// 已经是 submodule（存在 .gitmodules 条目或 gitlink）时不重复登记。
+function ensureStudioSubmodule(root, repository, dryRun, output) {
+  const modulePath = "studio";
+  const gitmodules = path.join(root, ".gitmodules");
+  const link = runCommand("git", ["ls-files", "-s", modulePath], { cwd: root, capture: true, allowFailure: true });
+  const registered = Boolean(link && link.startsWith("160000"));
+  if (registered) {
+    output(`studio 已是 git submodule（${link.split(/\s+/)[2] ?? "unknown revision"}）`);
+    return;
+  }
+  output(`${dryRun ? "would register" : "register"} Studio as git submodule at ${modulePath}`);
+  if (dryRun) {
+    return;
+  }
+  const existing = existsSync(gitmodules) ? readFileSync(gitmodules, "utf8") : "";
+  if (!/^\[submodule "studio"\]/m.test(existing)) {
+    const prefix = existing.length === 0 || existing.endsWith("\n") ? existing : `${existing}\n`;
+    writeFileSync(gitmodules, `${prefix}[submodule "studio"]\n\tpath = studio\n\turl = ${repository}\n`);
+  }
+  runCommand("git", ["add", "--force", "--", modulePath], { cwd: root, capture: true });
+  // 历史工作区把 studio 当普通 clone 忽略过，那行必须去掉，否则 gitlink 永远进不了提交。
+  const ignoreFile = path.join(root, ".gitignore");
+  if (existsSync(ignoreFile)) {
+    const source = readFileSync(ignoreFile, "utf8");
+    const cleaned = source
+      .split("\n")
+      .filter((line) => !["/studio/", "studio/", "studio"].includes(line.trim()))
+      .join("\n");
+    if (cleaned !== source) {
+      writeFileSync(ignoreFile, cleaned);
+    }
+  }
+}
+
 function ensureStudioCheckout(root, repository, dryRun, output) {
   const studio = path.join(root, "studio");
   if (!existsSync(studio)) {
@@ -296,6 +332,7 @@ async function initialize(positionals, values, context, version) {
   if (!skipStudio) {
     ensureGitRepository(root, values["dry-run"], context.output);
     ensureStudioCheckout(root, repository, values["dry-run"], context.output);
+    ensureStudioSubmodule(root, repository, values["dry-run"], context.output);
   }
   if (applicationSegments) {
     const scaffolds = moduleScaffolds(root, "app", applicationSegments, infrastructure, applicationOptions);
