@@ -35,6 +35,19 @@ app:
     verifyMinuteLimit: "$CAPTCHA_VERIFY_MINUTE_LIMIT:60"
     # 验证码图片水印，默认使用应用名称
     waterMark: "$CAPTCHA_WATER_MARK:物联网"
+  scada:
+    # 画面变量后台计算的运行开关；数据库未启用时强制关闭（无持久化不空转）。
+    variableRuntime:
+      enabled: "$SCADA_VARIABLE_RUNTIME_ENABLED:true"
+    node:
+      # 变量计算的 Node 可执行文件；服务端默认取 PATH 中的 node，桌面由打包运行时注入绝对路径。
+      executable: "$SCADA_NODE_EXECUTABLE:node"
+    httpAction:
+      # HTTP_REQUEST 动作的精确 origin 白名单（逗号分隔，可写成 YAML 列表）。
+      # 留空表示拒绝全部地址；只允许无凭据、无路径、无查询的 HTTP(S) origin。
+      allowedOrigins: "$SCADA_HTTP_ACTION_ALLOWED_ORIGINS:"
+      # 单次 HTTP 动作的请求超时（毫秒）
+      timeoutMillis: "$SCADA_HTTP_ACTION_TIMEOUT_MILLIS:10000"
   objectStorage:
     # 对象存储实现类型
     type: "pg"
