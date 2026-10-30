@@ -221,9 +221,17 @@ function isLocalRepositoryUrl(repository) {
     || /^[A-Za-z]:[\\/]/.test(repository);
 }
 
+// 按行取 studio 这一段：正则里 `(?=\n\[|$)` 带 m 标志时 `$` 在每个行尾都命中，
+// 会把整段截成标题一行，url 永远读不到（写完也毫无变化）。
 function studioSubmoduleBlock(source) {
-  const match = source.match(/^\[submodule "studio"\][\s\S]*?(?=\n\[|$)/m);
-  return match ? match[0] : undefined;
+  const lines = source.split("\n");
+  const start = lines.findIndex((line) => line.trim() === '[submodule "studio"]');
+  if (start === -1) {
+    return undefined;
+  }
+  const rest = lines.slice(start + 1);
+  const next = rest.findIndex((line) => line.startsWith("["));
+  return [lines[start], ...(next === -1 ? rest : rest.slice(0, next))].join("\n").replace(/\n+$/, "");
 }
 
 function gitmodulesUrl(block) {
@@ -262,14 +270,13 @@ function ensureStudioSubmodule(root, repository, dryRun, output) {
     output(`studio 已是 git submodule（${revision}）`);
   } else {
     output(`${dryRun ? "would register" : "register"} Studio as git submodule at ${modulePath}`);
-    if (dryRun) {
-      return;
-    }
-    runCommand("git", ["add", "--force", "--", modulePath], { cwd: root, capture: true });
   }
   if (dryRun) {
     return;
   }
+  // 每次 init/upgrade 都刷新 gitlink：子模块 checkout 已经 fast-forward，
+  // gitlink 却停在旧 revision 的话，别人 clone 到的 studio 与本地不一致。
+  runCommand("git", ["add", "--force", "--", modulePath], { cwd: root, capture: true });
 
   // 已登记也要校正 url：从本机工作区 clone 出来的子模块 origin 是文件路径，
   // 照抄进 .gitmodules 会让流水线 checkout 直接失败。
@@ -277,6 +284,8 @@ function ensureStudioSubmodule(root, repository, dryRun, output) {
   if (writeGitmodulesUrl(gitmodules, existing, publicUrl)) {
     output(`写入 .gitmodules 中 studio 的地址：${publicUrl}`);
   }
+  // .gitmodules 必须一起进提交，否则 clone 出来的仓库不知道 studio 是子模块。
+  runCommand("git", ["add", "--force", "--", ".gitmodules"], { cwd: root, capture: true, allowFailure: true });
   // 历史工作区把 studio 当普通 clone 忽略过，那行必须去掉，否则 gitlink 永远进不了提交。
   // 已登记 submodule 的仓库也要清：忽略规则会让子模块 checkout 后的内容不参与 gitlink 提交。
   const ignoreFile = path.join(root, ".gitignore");
