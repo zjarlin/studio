@@ -24,11 +24,19 @@ case "${role}" in backend|frontend) ;; *) echo "unknown role: ${role}" >&2; exit
 case "${profile}" in dev|prod) ;; *) echo "unknown profile: ${profile}" >&2; exit 2 ;; esac
 
 # 只接受该仓库自己的检出目录，避免任意路径被 root 执行。
-case "${repo}" in
-  */application-{{APPLICATION_ID}}-*) ;;
-  *) echo "unexpected repo path: ${repo}" >&2; exit 2 ;;
-esac
+# 判据是仓库内容而不是目录名：本地工作区、不同 agent 的检出目录名都不一样，
+# 用 `application-<app>-*` 匹配会把合法调用挡掉（2026-10-30 实际踩到）。
+[ -d "${repo}" ] || { echo "repo checkout dir not found: ${repo}" >&2; exit 2; }
 [ -f "${repo}/scripts/deploy.sh" ] || { echo "missing ${repo}/scripts/deploy.sh" >&2; exit 2; }
+[ -f "${repo}/project.yaml" ] || { echo "not a code-studio workspace: ${repo}" >&2; exit 2; }
+token="{{APPLICATION_ID}}"
+if [ -f "${repo}/scripts/host-deploy.sh" ]; then
+  token="$(sed -n 's/^export APP_ID="\(.*\)"/\1/p' "${repo}/scripts/host-deploy.sh" | head -n 1)"
+fi
+[ "${token}" = "{{APPLICATION_ID}}" ] || {
+  echo "repo belongs to another application (${token:-unknown}): ${repo}" >&2
+  exit 2
+}
 
 runtime="/root/DockerCompose/{{APPLICATION_ID}}"
 if [ "${profile}" = prod ]; then
