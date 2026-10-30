@@ -101,6 +101,11 @@ function copyEntries() {
 }
 
 // 页面仅从功能包复制；宿主模板不再维护第二份系统页面源码。
+// 宿主实际能打开的页面路由：页面包 views 是唯一来源，派生时不再手写第二份清单。
+export function shippedViewPrefixes() {
+  return [...new Set(PAGE_PACKAGES.flatMap(({ views }) => views))].sort();
+}
+
 export function frontendPagePackageFiles(directory) {
   validateSources();
   const files = new Map();

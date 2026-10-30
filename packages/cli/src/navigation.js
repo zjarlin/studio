@@ -1,10 +1,17 @@
 import path from "node:path";
 import { createDefaultMenus } from "../templates/admin-shell/src/features/navigation/catalog.mjs";
+import { shippedViewPrefixes } from "./frontend-page-packages.js";
 
 export const APPLICATION_NAVIGATION_FILE =
   "src/main/resources/db/migration/V20260920_020000__initialize_application_navigation.sql";
 export const SQLITE_APPLICATION_NAVIGATION_FILE =
   "src/main/resources/db/migration-sqlite/V20260926_130100__initialize_application_navigation.sql";
+// 引导菜单（系统/基础设施/演示模块）是平台种子，比应用真正下发的页面多得多；
+// 初始化后立刻按页面包收敛一次，避免新应用左侧出现点不开的「产品 / 库存 / CRM」。
+export const UNSUPPORTED_MENU_CLEANUP_FILE =
+  "src/main/resources/db/migration/V20260920_030000__disable_unsupported_menus.sql";
+export const SQLITE_UNSUPPORTED_MENU_CLEANUP_FILE =
+  "src/main/resources/db/migration-sqlite/V20260926_130200__disable_unsupported_menus.sql";
 const MENU_ID_BASE = 9000000000000;
 
 function sqlString(value) {
@@ -134,7 +141,110 @@ export function applicationNavigationFiles(applicationDirectory) {
   return new Map([
     [path.join(applicationDirectory, APPLICATION_NAVIGATION_FILE), renderApplicationNavigation()],
     [path.join(applicationDirectory, SQLITE_APPLICATION_NAVIGATION_FILE), renderSqliteNavigation()],
+    [path.join(applicationDirectory, UNSUPPORTED_MENU_CLEANUP_FILE), renderUnsupportedMenuCleanup()],
+    [
+      path.join(applicationDirectory, SQLITE_UNSUPPORTED_MENU_CLEANUP_FILE),
+      renderSqliteUnsupportedMenuCleanup(),
+    ],
   ]);
+}
+
+// 宿主页面只有三类真正存在：页面包下发的 views、应用自有页面、元数据生成页。
+// 其余种子菜单（yudao 演示模块与尚未下发的系统页）点进去没有页面，统一停用。
+function shippedPagePrefixes() {
+  return [
+    ...shippedViewPrefixes().map((prefix) => `${prefix}/`),
+    // 应用自有页面与元数据生成页；两者都不由页面包提供，但一定存在。
+    "home/",
+    "examples/",
+    "generated/",
+    "iot/",
+  ];
+}
+
+function renderUnsupportedMenuCleanup() {
+  const allowClause = shippedPagePrefixes()
+    .map((prefix) => `"component" LIKE ${sqlString(`${prefix}%`)}`)
+    .join("\n      OR ");
+  return `-- 应用壳只保留真正下发页面的菜单：studio/packages 页面包 + 应用自有页面 + 元数据生成页。
+-- 平台种子另外带了一批 yudao 演示模块（crm / erp / mall / bpm / pay / ai / member / mp / report / oa）
+-- 和尚未下发的系统页（mail / sms / tenant / oauth2 / social / notice / area / job ...）。
+-- 它们在新应用里没有对应页面，点进去是空的，还会让人误以为「产品 / 设备 / 告警」另有第二套实现。
+-- 这里只停用（status/visible），数据保留可回滚；应用需要时用自己的迁移重新启用。
+UPDATE "system_menu"
+SET "status" = 0,
+    "visible" = FALSE,
+    "update_time" = CURRENT_TIMESTAMP
+WHERE "type" = 2
+  AND "status" = 1
+  AND NOT (
+${allowClause}
+  );
+
+-- 目录（type=1）与空组件的分组菜单自己不带页面：可见子项被清空后一并隐藏，
+-- 自底向上直到没有变化。
+DO $unsupported_menu_directories$
+DECLARE
+    hidden INTEGER;
+BEGIN
+    LOOP
+        UPDATE "system_menu" parent
+        SET "status" = 0,
+            "visible" = FALSE,
+            "update_time" = CURRENT_TIMESTAMP
+        WHERE (parent."type" = 1 OR COALESCE(BTRIM(parent."component"), '') = '')
+          AND parent."status" = 1
+          AND NOT EXISTS (
+              SELECT 1
+              FROM "system_menu" child
+              WHERE child."parent_id" = parent."id"
+                AND child."status" = 1
+                AND child."visible" = TRUE
+          );
+        GET DIAGNOSTICS hidden = ROW_COUNT;
+        EXIT WHEN hidden = 0;
+    END LOOP;
+END;
+$unsupported_menu_directories$;
+`;
+}
+
+// 桌面端（SQLite）用同一份规则；SQLite 没有 DO 块，目录逐层隐藏写死三层。
+function renderSqliteUnsupportedMenuCleanup() {
+  const allowClause = shippedPagePrefixes()
+    .map((prefix) => `"component" LIKE ${sqlString(`${prefix}%`)}`)
+    .join("\n      OR ");
+  const hideEmptyDirectories = `UPDATE "system_menu" AS parent
+SET "status" = 0,
+    "visible" = 0,
+    "update_time" = CURRENT_TIMESTAMP
+WHERE (parent."type" = 1 OR COALESCE(TRIM(parent."component"), '') = '')
+  AND parent."status" = 1
+  AND NOT EXISTS (
+      SELECT 1
+      FROM "system_menu" AS child
+      WHERE child."parent_id" = parent."id"
+        AND child."status" = 1
+        AND child."visible" = 1
+  );`;
+  return `-- 与 PostgreSQL 迁移同一条规则：只保留真正下发页面的菜单（页面包 + 应用自有 + 生成页），
+-- 其余平台种子菜单（crm / erp / mall / bpm / pay / ai / member / mp / report 等）停用保留。
+UPDATE "system_menu"
+SET "status" = 0,
+    "visible" = 0,
+    "update_time" = CURRENT_TIMESTAMP
+WHERE "type" = 2
+  AND "status" = 1
+  AND NOT (
+${allowClause}
+  );
+
+${hideEmptyDirectories}
+
+${hideEmptyDirectories}
+
+${hideEmptyDirectories}
+`;
 }
 
 function renderSqliteNavigation() {
