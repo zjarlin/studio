@@ -160,6 +160,7 @@ const IOT_PRESET_DEPENDENCIES = [
   "//studio/lib/iot/impl-iot-sixin",
   "//studio/lib/iot/impl-iot-xunrao",
   "//studio/lib/iot/impl-iot-ktor",
+  "//studio/lib/iot/impl-iot-scada-ktor",
   "//studio/lib/iot/protocol-reader",
   "//studio/lib/system/agent",
   "//studio/lib/system/area",
@@ -876,8 +877,17 @@ export function resolveModule(root, input) {
     throw new Error(`module ${input} is ambiguous: ${relativeCandidates.join(", ")}`);
   }
 
+  // studio 子模块里的平台库也要能按裸模块名解析（例如 sync iot / dev system-user），
+  // 否则 flat 布局下根目录只有 backend 与伴生库，平台模块永远查不到。
   const candidates = [];
   for (const category of ["apps", "lib"]) {
+    const directory = path.join(root, category);
+    if (!existsSync(directory)) {
+      continue;
+    }
+    findModulesNamed(directory, input, root, candidates);
+  }
+  for (const category of [path.join("studio", "apps"), path.join("studio", "lib")]) {
     const directory = path.join(root, category);
     if (!existsSync(directory)) {
       continue;
