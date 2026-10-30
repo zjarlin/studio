@@ -1,4 +1,6 @@
 name: CI
+# 说明：本工作流的 postgres 服务容器仅用于 CI 一次性测试（CI-only，不用于任何部署环境）；
+# 正式部署一律连接 182 上的统一 postgres 实例，禁止在此工作流之外复用该编排。
 
 on:
   workflow_dispatch:
