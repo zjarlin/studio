@@ -5,7 +5,34 @@ import { readFileSync } from "node:fs";
 const KIT = "studio/scripts/deploy";
 const TEMPLATE_ROOT = new URL("../templates/deployment/", import.meta.url);
 
+// 默认端口与已上线应用一致，只是起点：同一宿主上第二个应用必须换端口，
+// 否则 compose 发布时 48088 已被占用，容器起不来。CLI 允许 --app-port/--web-port 覆盖。
 export const DEPLOYMENT_PORTS = Object.freeze({app: 48088, web: 48220});
+
+function parsePort(label, value, fallback) {
+  if (value === undefined) {
+    return fallback;
+  }
+  const text = String(value).trim();
+  if (!/^[0-9]+$/.test(text)) {
+    throw new Error(`--${label} must be an integer port: ${value}`);
+  }
+  const port = Number(text);
+  if (port < 1024 || port > 65535) {
+    throw new Error(`--${label} must be between 1024 and 65535: ${value}`);
+  }
+  return port;
+}
+
+// 应用端口与站点端口必须不同：两者共用宿主回环地址。
+export function resolveDeploymentPorts(values = {}) {
+  const app = parsePort("app-port", values["app-port"], DEPLOYMENT_PORTS.app);
+  const web = parsePort("web-port", values["web-port"], DEPLOYMENT_PORTS.web);
+  if (app === web) {
+    throw new Error(`--app-port and --web-port must differ: both ${app}`);
+  }
+  return {app, web};
+}
 
 function template(name, values) {
   const source = readFileSync(new URL(name, TEMPLATE_ROOT), "utf8");

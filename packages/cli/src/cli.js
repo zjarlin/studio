@@ -63,7 +63,7 @@ import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./
 import { metadataPipelineFiles } from "./pipeline-metadata.js";
 import { resolvePipelineTargets, teamcityScaffoldFiles } from "./teamcity-scaffold.js";
 import { desktopModuleFile, validateDesktopInitialization } from "./desktop-scaffold.js";
-import { deploymentScaffoldFiles } from "./deployment-scaffold.js";
+import { deploymentScaffoldFiles, resolveDeploymentPorts } from "./deployment-scaffold.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CREATE_APPLICATION_RUN_FILE = path.join(".run", "Code Studio - Create Application.run.xml");
@@ -97,6 +97,8 @@ function parseOptions(args) {
       app: { type: "string" },
       preset: { type: "string" },
       "captcha-watermark": { type: "string" },
+      "app-port": { type: "string" },
+      "web-port": { type: "string" },
       "studio-url": { type: "string" },
       models: { type: "string", multiple: true },
       table: { type: "string" },
@@ -133,7 +135,9 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--layout flat|legacy] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app> [--target web|desktop] [--studio-url <url>]\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--layout flat|legacy] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app> [--target web|desktop] [--studio-url <url>]\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)
+  --app-port <port> (default: 48088; must be free on the deploy host)
+  --web-port <port> (default: 48220; must be free on the deploy host)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
   --studio-url <url>
   --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>
   --target <web|desktop> (generate pipeline; repeatable, default web)\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
@@ -618,6 +622,8 @@ async function addModule(positionals, values, context, initialized = {}) {
     preset: resolveApplicationPreset(values.preset),
   };
   const scaffolds = moduleScaffolds(root, kind, segments, infrastructure, applicationOptions);
+  // 端口是宿主事实：不同应用不能各自默认同一个端口，否则第二个应用一发布就撞端口。
+  const ports = kind === "app" ? resolveDeploymentPorts(values) : undefined;
   if (kind === "app") {
     const loginAssets = initialized.loginAssets ?? resolveLoginAssets(frontend, root);
     const logo = initialized.logo ?? (frontend.template === "yudao"
@@ -634,6 +640,7 @@ async function addModule(positionals, values, context, initialized = {}) {
       relativeModule: application.relativeDirectory,
       applicationName: segments.at(-1),
       layout,
+      ports,
     })) {
       application.files.set(file, content);
     }
@@ -670,7 +677,7 @@ async function addModule(positionals, values, context, initialized = {}) {
   if (kind === "app" && layout !== "legacy") {
     // 发布链路只保留薄封装：真正实现在 studio/scripts/deploy（compose/nginx/发行切换/回滚都在那儿）。
     // 幂等：脚本每次按当前应用名重写；README 只在缺失时生成，不覆盖用户改动。
-    for (const [relativeFile, content, mode, overwrite] of deploymentScaffoldFiles(scaffolds[0].id)) {
+    for (const [relativeFile, content, mode, overwrite] of deploymentScaffoldFiles(scaffolds[0].id, { ports })) {
       const target = path.join(root, relativeFile);
       if (!overwrite && existsSync(target)) {
         continue;
@@ -1184,6 +1191,14 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   }
   if (values.layout !== undefined && command !== "init") {
     throw new Error("--layout is only valid for init");
+  }
+  const hasPortOption = values["app-port"] !== undefined || values["web-port"] !== undefined;
+  if (hasPortOption && !((command === "init" && values.app) || (command === "add" && positionals[1] === "app"))) {
+    throw new Error("--app-port and --web-port are only valid for init --app and add app");
+  }
+  if (hasPortOption) {
+    // 只校验取值；真正的端口占用只有部署宿主知道，CLI 不探测本机。
+    resolveDeploymentPorts(values);
   }
   if (command === "init") {
     await initialize(positionals, values, context, version);

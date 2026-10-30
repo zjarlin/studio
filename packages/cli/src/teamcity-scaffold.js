@@ -541,9 +541,11 @@ object ApplicationFrontendDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                public="${KOTLIN_DOLLAR}{APPLICATION_PUBLIC_BASE_URL%/}"
+                # 未登记对外域名时回归本机站点端口：否则 public 为空，curl 直接失败，
+                # 新应用第一次发布必然报红。
+                public="${KOTLIN_DOLLAR}{APPLICATION_PUBLIC_BASE_URL:-http://127.0.0.1:${ports.web}}"
                 curl --fail --silent --show-error --retry 10 --retry-delay 2 \\
-                    "${KOTLIN_DOLLAR}public/index"
+                    "${KOTLIN_DOLLAR}{public%/}/index"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -633,9 +635,11 @@ object ApplicationFrontendProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                public="${KOTLIN_DOLLAR}{APPLICATION_PUBLIC_BASE_URL%/}"
+                # 未登记对外域名时回归本机站点端口：否则 public 为空，curl 直接失败，
+                # 新应用第一次发布必然报红。
+                public="${KOTLIN_DOLLAR}{APPLICATION_PUBLIC_BASE_URL:-http://127.0.0.1:${ports.web}}"
                 curl --fail --silent --show-error --retry 10 --retry-delay 2 \\
-                    "${KOTLIN_DOLLAR}public/index"
+                    "${KOTLIN_DOLLAR}{public%/}/index"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")

@@ -59,6 +59,6 @@
 
 已完成：
 
-- 应用脚手架生成 `docker-compose.yml`：使用 `eclipse-temurin:21-jre`，通过 `APPLICATION_ARTIFACT` 挂载可执行 JAR，暴露 `PORT`，环境变量与真实 IoT 部署一致。
+- 发布链路不按应用复制：`flat` 布局只生成 `scripts/` 薄封装，编排/发行/验收/回滚由 `studio/scripts/deploy` 唯一提供；`legacy` 布局保留应用自带 `docker-compose.yml` 以兼容旧工作区。
 - 新增 `code-studio package <app>`：调用 `kotlin package -f executable-jar` 打包，校验目标必须是 `jvm/app`，并把产物绝对路径写入 `.run/<app>-artifact.path` 供 compose 挂载。
 - 验证：对 demo 应用执行 `package demo` 产出 `demo-jvm-executable.jar`（约 101 MB）并记录路径；用 `KTOR_ENV=prod`、`STUDIO_ENABLED=false` 直接运行该 JAR，`/admin-api/actuator/health` 返回 200。CLI 测试新增 compose 内容与 `package` 模块类型校验用例。

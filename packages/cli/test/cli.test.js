@@ -1195,3 +1195,28 @@ test("flat layout scaffolds the studio deployment kit wrappers instead of per-ap
   assert.match(frontend, /sudo -n \/usr\/local\/sbin\/orders-deploy frontend/);
   assert.doesNotMatch(frontend, /exists\("env\.APPLICATION_FRONTEND_DEPLOY_COMMAND"\)/);
 });
+
+test("add app threads --app-port/--web-port into the pipelines and rejects collisions", () => {
+  const workspace = temporaryDirectory("flat-ports");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--layout", "flat"));
+  writeSourceRuntimeContributors(workspace);
+  assertSuccess(run(workspace, "add", "app", "orders", "--app-port", "48100", "--web-port", "48240"));
+
+  const backend = readFileSync(path.join(workspace, ".teamcity-orders-backend", "settings.kts"), "utf8");
+  assert.match(backend, /env\.APPLICATION_UPSTREAM_BASE_URL", "http:\/\/127\.0\.0\.1:48100"/);
+  // 未登记对外域名时前端回归本机站点端口，避免 public 为空直接 curl 失败。
+  const frontend = readFileSync(path.join(workspace, ".teamcity-orders-frontend", "settings.kts"), "utf8");
+  assert.match(frontend, /APPLICATION_PUBLIC_BASE_URL:-http:\/\/127\.0\.0\.1:48240/);
+
+  // 同一宿主不能有两套端口：应用端口与站点端口相同即拒绝，且只接受 1024-65535。
+  const collision = run(workspace, "add", "app", "second", "--app-port", "48240", "--web-port", "48240");
+  assert.notEqual(collision.status, 0);
+  assert.match(collision.stderr, /must differ/);
+  const outOfRange = run(workspace, "add", "app", "third", "--app-port", "80");
+  assert.notEqual(outOfRange.status, 0);
+  assert.match(outOfRange.stderr, /between 1024 and 65535/);
+  // 端口只在建应用时有意义。
+  const wrongCommand = run(workspace, "package", "orders", "--web-port", "48241");
+  assert.notEqual(wrongCommand.status, 0);
+  assert.match(wrongCommand.stderr, /only valid for init --app and add app/);
+});

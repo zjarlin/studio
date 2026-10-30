@@ -96,7 +96,9 @@ Model and DTO authoring now uses Studio's PostgreSQL editing API. Legacy `add mo
 
 `generate frontend <app> --models <modelCode...>` calls the running application's Studio API (`--studio-url`, default `http://127.0.0.1:48081`) to materialize Vue pages and the menu Flyway migration into the application's `src/views/generated`; it rejects any application whose configured frontend source directory is not that app's own `src/views`. The application must be running with Studio enabled.
 
-`package <app>` runs `kotlin package -f executable-jar`, verifies the module is `jvm/app`, and writes the artifact's absolute path to `.run/<app>-artifact.path`. Every generated application also ships a `docker-compose.yml` that mounts that artifact (`APPLICATION_ARTIFACT`) into an `eclipse-temurin:21-jre` image, so packaging plus compose is the supported deployment path.
+`package <app>` runs `kotlin package -f executable-jar`, verifies the module is `jvm/app`, and writes the artifact's absolute path to `.run/<app>-artifact.path`.
+
+Deployment is not per-application: `add app` writes thin wrappers `scripts/deploy.sh`, `scripts/bootstrap.sh` and `scripts/host-deploy.sh` that call the platform kit `studio/scripts/deploy` (release engine, compose, site template, env templates). Flat workspaces no longer get a second `docker-compose.yml` inside `backend/` or the pipeline directory; `legacy` workspaces keep their application-local compose for compatibility. `APP_RUNTIME` in the runtime `.env` selects `compose` (kit owns the containers) or `systemd` (a host unit owns the app); `NGINX_MODE` selects `managed` (kit renders the site) or `external` (the application owns its site config).
 
 ## Yudao 管理后台初始化
 
