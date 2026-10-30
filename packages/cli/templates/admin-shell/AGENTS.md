@@ -47,7 +47,7 @@ npm run dev
 
 ## 公共系统页面接入
 
-- 真实复制入口是 CLI 的 `src/frontend-page-packages.js`，固定消费 `lib/system/{user,foundation,file,logger}/ui/src/views` 的常用页面；只按 `index.vue` 注册路由。通过 CLI 生成到新目录后验收系统页面，模板目录本身不保存页面包副本。
+- 真实复制入口是 CLI 的 `src/frontend-page-packages.js`，固定消费 `packages/system-{user,foundation,file,logger}/src/views` 的常用页面；只按 `index.vue` 注册路由。通过 CLI 生成到新目录后验收系统页面，模板目录本身不保存页面包副本。
 - `src/page-packages/manifest.json` 在初始化时生成来源和校验和。修改这些页面要回到清单指向的公共库源码，再生成新工程；禁止修改模板外的生成副本掩盖原页面问题。
 - 复制的 API 以 `src/config/axios` 为请求边界。`app.config.json` 的 `dataMode` 明确区分 demo/api，API 模式严禁失败后静默回退演示数据。
 - 页面使用的宿主契约归 `src/compat`、`src/components`、`src/hooks`、`src/utils` 和 `src/types`。复用页面沿用上游 TypeScript 的两项兼容配置；宿主严格检查与页面检查都由 typecheck 脚本执行。

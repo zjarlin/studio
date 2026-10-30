@@ -3,7 +3,7 @@ modules:
   - ./sample
   - ./studio/build-tools/*
   - ./studio/lib/*/*
-  - ./studio/lib/full-stack-*
+  - ./studio/lib/*
 
 plugins:
   - ./studio/build-tools/source-generation

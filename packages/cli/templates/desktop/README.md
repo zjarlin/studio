@@ -28,9 +28,11 @@ Sidecar UI that needs eval should be loaded from its own loopback
 origin, not proxied through `app://desktop`, so the relaxation never applies to the
 application's own document.
 
-If `apps/<app>/sidecars/package.json` exists, `build.cjs` runs `npm ci --omit=dev`
-before staging it. This keeps optional ecosystem runtimes out of the
-Electron host's own dependency graph while still packaging a reproducible runtime.
+A `sidecars/` directory next to the desktop host is staged into the package as
+source and resources only; `build.cjs` never installs npm dependencies there,
+because optional ecosystem runtimes are injected by the host at runtime. Keeping
+them out of the Electron host's dependency graph is what makes the package
+reproducible.
 
 ## 用户目录与升级
 
@@ -126,16 +128,16 @@ forward CLI arguments to EngineMain and consume database migrationLocations.
 
 ## Build
 
-Run node apps/<app>/desktop/build.cjs at the workspace root. Requires Node 22.13+,
+Run `node backend/desktop/build.cjs` (flat layout) or `node apps/<app>/desktop/build.cjs`
+(legacy layout) at the workspace root. Requires Node 22.13+,
 npm on PATH, a native JDK 21+ in JAVA_HOME, and the normal host build prerequisites.
 Hosts with a pnpm packageManager or pnpm-lock.yaml also require Corepack. Their
 renderer uses `corepack pnpm install --frozen-lockfile` and `corepack pnpm run build`;
 npm hosts and the Electron shell continue to use `npm ci`.
 The build checks the JVM specification version and CPU architecture before compiling
 or staging resources; a JDK 17 or a JDK for a different Node architecture fails early.
-For nested modules, use their actual path, such as
-`node apps/sales/orders/desktop/build.cjs`. The generated pipeline preserves that
-path and the script locates the owning `project.yaml` from its application directory.
+The generated pipeline preserves that path and the script locates the owning
+`project.yaml` from the desktop host's parent directory.
 Run each target on its matching OS and CPU architecture. Linux agents need a
 display (for example Xvfb); Windows agents need an interactive desktop session.
 Linux agents also need Electron's system libraries and working unprivileged user
