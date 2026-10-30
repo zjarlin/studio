@@ -55,6 +55,12 @@ internal fun <E : Any> KNonNullTable<E>.buildParameterCondition(
         if (field.required && !conditions.hasValue(field)) {
             throw ValidationException("请求参数 ${field.parameterName} 不能为空")
         }
+        // 没有传值的条件不参与查询，也不解析属性：元数据里残留的瞬态/已下线字段
+        // 不该让每一次列表请求都报错。传了值仍必须显式报错（见 AssociationIdQueryTest），
+        // 否则过滤条件会被静默丢弃、分页返回全表。
+        if (!conditions.hasValue(field)) {
+            return@mapNotNull null
+        }
         val resolved = immutableType.resolveQueryProperty(field.propertyName)
         val prop = resolved.valueProp
         if (resolved.isCollectionAssociation) {

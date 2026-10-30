@@ -34,6 +34,21 @@ class IotFrontendGenerationMetadataMigrationTest {
     }
 
     @Test
+    fun `设备筛选收敛为产品与设备页真正会发的四条`() {
+        // 瞬时属性（deviceThreeColor/deviceWorkStatus 等）映射不到数据库列，留在
+        // queryFields 里会被下推成 SQL 而整条列表请求报错；筛选契约只保留
+        // studio/packages/iot 实际会发的那几条，两个应用因此行为一致。
+        val parameters = runtimeMetadataSnapshot().routes.getValue("iotDevice")
+            .queryFields.map { field -> field.parameterName }
+        assertEquals(listOf("deviceName", "serialNumber", "categoryId", "productId"), parameters.sortedBy { it })
+        assertFalse(parameters.contains("deviceThreeColor"))
+
+        val sql = Path.of(DEVICE_FILTER_CONVERGE_MIGRATION_PATH).readText()
+        assertContains(sql, "model_code = 'iotDevice'")
+        assertContains(sql, "'deviceName', 'serialNumber', 'categoryId', 'productId'")
+    }
+
+    @Test
     fun `产品列表保留常用查询条件和当前项目范围`() {
         val parameters = runtimeMetadataSnapshot().routes.getValue("iotProduct")
             .queryFields.map { field -> field.parameterName }
@@ -104,6 +119,8 @@ private const val LIBRARY_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260904_104000__restore_iot_library_dependency.sql"
 private const val DETAIL_WORKSPACE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260906_100000__configure_iot_device_detail_workspace.sql"
+private const val DEVICE_FILTER_CONVERGE_MIGRATION_PATH =
+    "lib/biz/iot/src/main/resources/db/migration/V20261031_160000__iot_device_filter_set_converge.sql"
 private const val DEVICE_QUERY_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20261006_120000__remove_device_redundant_queries.sql"
 private const val PRODUCT_QUERY_MIGRATION_PATH =
