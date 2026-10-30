@@ -100,6 +100,14 @@ export function renderFrontendConfig(config) {
   return `${JSON.stringify(config, null, 2)}\n`;
 }
 
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function templateFiles(directory = TEMPLATE_DIRECTORY) {
   return readdirSync(directory, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name)).flatMap((entry) => {
     if (["node_modules", "dist", ".git"].includes(entry.name)) {
@@ -164,5 +172,14 @@ export function frontendFiles(uiRoot, appId, config, logo, loginAssets = [], bac
     files.set(path.join(directory, "public", logo.fileName), logo.content);
   }
   files.set(path.join(directory, "app.config.json"), renderFrontendConfig(appConfig));
+  // 模板 index.html 的 <title> 是空的：静态首帧（JS 未执行）也不会出现无名标签页。
+  const indexFile = path.join(directory, "index.html");
+  const indexSource = files.get(indexFile);
+  if (indexSource) {
+    files.set(indexFile, Buffer.from(
+      indexSource.toString("utf8").replace("<title></title>", `<title>${escapeHtml(appConfig.title)}</title>`),
+      "utf8",
+    ));
+  }
   return files;
 }
