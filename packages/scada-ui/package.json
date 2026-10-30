@@ -1,0 +1,16 @@
+{
+  "name": "@platform/scada-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SCADA 画面、大屏、流程画布与运行态前端实现（浏览器与 Electron 共用）",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./src/*": "./src/*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0"
+  }
+}

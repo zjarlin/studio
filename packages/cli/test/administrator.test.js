@@ -23,7 +23,7 @@ async function run(root, args, env = {}) {
   // 本组只验证凭据生成，不克隆平台源码；发布模式提供真实的外部贡献者契约。
   const command =
     args[0] === "init" && !args.includes("--infra") ? [...args, "--infra", "published"] : args;
-  await main(command, { cwd: root, env, output: (line) => lines.push(line) });
+  await main(command, { cwd: root, env: { CODE_STUDIO_LAYOUT: "legacy", ...env }, output: (line) => lines.push(line) });
   return lines.join("\n");
 }
 function files(directory) {

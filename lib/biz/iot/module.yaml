@@ -8,7 +8,7 @@ apply:
 
 
 dependencies:
-  - ../../full-stack-scada
+  - ../../scada
   - ../../iot/device-runtime
   - ../iot-driver: exported
   - ../../text/text-core

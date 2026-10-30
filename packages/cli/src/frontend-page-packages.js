@@ -4,22 +4,23 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+// 前端复用统一放在 studio/packages：页面包（pages.ts + src/views），后端 Kotlin 库不再携带 UI。
 const PAGE_PACKAGES = [
-  { feature: "file", source: "lib/system/file/ui", views: ["infra/file", "infra/fileConfig"] },
-  { feature: "foundation", source: "lib/system/foundation/ui", views: ["infra/config", "system/dict", "system/post"] },
-  { feature: "logger", source: "lib/system/logger/ui", views: ["infra/apiAccessLog", "infra/apiErrorLog", "system/loginlog", "system/operatelog"] },
-  { feature: "user", source: "lib/system/user/ui", views: ["system/dept", "system/menu", "system/role", "system/user"] },
-  // 低代码元数据管理页面由平台元数据服务模块拥有，随 CLI 初始化一并下发。
+  { feature: "file", source: "packages/system-file", views: ["infra/file", "infra/fileConfig"] },
+  { feature: "foundation", source: "packages/system-foundation", views: ["infra/config", "system/dict", "system/post"] },
+  { feature: "logger", source: "packages/system-logger", views: ["infra/apiAccessLog", "infra/apiErrorLog", "system/loginlog", "system/operatelog"] },
+  { feature: "user", source: "packages/system-user", views: ["system/dept", "system/menu", "system/role", "system/user"] },
+  // 低代码元数据管理页面由平台元数据服务页面包拥有，随 CLI 初始化一并下发。
   {
     feature: "lowcode",
-    source: "lib/metadata/impl-metadata-service/ui",
+    source: "packages/metadata-service",
     // sourceFiles 递归复制，列出父目录即可覆盖全部子页。
     views: ["infra/metadata"],
     supportDirectories: ["src/api", "src/components", "src/composables"],
   },
 ];
 const PAGE_COMPONENTS = [
-  { feature: "user", source: "lib/system/user/ui", file: "src/views/Profile/PersonalCenter.vue" },
+  { feature: "user", source: "packages/system-user", file: "src/views/Profile/PersonalCenter.vue" },
 ];
 const API_FILES = [
   "infra/apiAccessLog/index.ts",
@@ -38,7 +39,8 @@ const API_FILES = [
   "system/role/index.ts",
   "system/user/index.ts",
 ];
-const API_SOURCE = "apps/iot-app/ui/src/api";
+// API 客户端以真实应用 ui/src/api 为唯一事实源，模板不再保留第二份静态快照。
+const API_SOURCE = "packages/system-api/src";
 
 function validateSources() {
   const pageEntries = PAGE_PACKAGES.flatMap(({ source, views }) =>
@@ -49,7 +51,7 @@ function validateSources() {
     ...pageEntries,
     ...supportEntries,
     ...PAGE_COMPONENTS.map(({ source, file }) => `${source}/${file}`),
-    "lib/system/foundation/ui/src/views/system/dict/data/index.vue",
+    "packages/system-foundation/src/views/system/dict/data/index.vue",
     ...API_FILES.map((file) => `${API_SOURCE}/${file}`),
   ];
   const missingFiles = requiredFiles.sort().filter((file) => {

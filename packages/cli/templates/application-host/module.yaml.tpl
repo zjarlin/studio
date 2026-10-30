@@ -20,4 +20,4 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: "{{MAIN_CLASS}}"
+          moduleId: "{{MODULE_ID}}"

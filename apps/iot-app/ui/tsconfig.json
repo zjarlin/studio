@@ -22,7 +22,7 @@
     "skipLibCheck": true,
     "paths": {
       "@/*": ["src/*"],
-      "@system-user-ui/*": ["../../../lib/system/user/ui/src/views/*"]
+      "@system-user-ui/*": ["../../../packages/system-user/src/views/*"]
     },
     "types": [
       // "@intlify/unplugin-vue-i18n/types",

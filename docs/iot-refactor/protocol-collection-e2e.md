@@ -40,7 +40,7 @@ RTU/ASCII 本次使用 TCP 承载相应帧，未覆盖实体串口。此报告�
 
 ## 重复执行
 
-> 2026-10-20：天津示例脚本与内置模拟器已移除，模拟器统一由独立部署的 [ProtoForge](../../apps/iot-platform/deployment/protoforge/README.md) 承担。
+> 2026-10-20：天津示例脚本与内置模拟器已移除，模拟器统一由独立部署的 [ProtoForge](../../backend/deployment/protoforge/README.md) 承担。
 
 原复跑流程为：在隔离宿主上对 `examples/tianjin-assembly/protocol_acceptance.py` 传入 `IOT_API_URL`，再用 `./kotlin test -m protocol-reader -m device-simulator` 跑库内协议测试；该示例脚本与内置模拟器模块均已移除，现行模拟器见 ProtoForge。
 

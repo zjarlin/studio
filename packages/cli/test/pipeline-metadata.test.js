@@ -69,7 +69,7 @@ test("CLI fills missing metadata files and preserves custom deployment files on 
     await writeFile(path.join(root, "apps/demo/module.yaml"), "product: jvm/app\n");
     await writeFile(path.join(directory, "settings.kts"), "custom settings");
     const args = ["generate", "pipeline", "demo", "--studio-url", `http://127.0.0.1:${server.address().port}`];
-    const context = { cwd: root, env: {}, output: () => {} };
+    const context = { cwd: root, env: { CODE_STUDIO_LAYOUT: "legacy" }, output: () => {} };
     await main([...args, "--dry-run"], context);
     await assert.rejects(access(path.join(directory, "docker-compose.yml")));
     await main(args, context);

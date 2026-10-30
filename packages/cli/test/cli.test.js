@@ -16,6 +16,7 @@ const CLI = path.join(PACKAGE_ROOT, "bin", "code-studio.js");
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 const GIT_ENV = {
   ...process.env,
+  CODE_STUDIO_LAYOUT: "legacy",
   GIT_AUTHOR_NAME: "Code Studio Test",
   GIT_AUTHOR_EMAIL: "code-studio@example.invalid",
   GIT_COMMITTER_NAME: "Code Studio Test",
@@ -79,7 +80,7 @@ const EXPECTED_CONTRIBUTOR_IDS = [
   "system-tenant",
   "system-user",
 ];
-const EXPECTED_SOURCE_RUNTIME_CONTRIBUTOR_IDS = ["system-file", "system-logger", "system-message", "system-tenant", "system-user"];
+const EXPECTED_SOURCE_RUNTIME_CONTRIBUTOR_IDS = ["system-file", "system-foundation", "system-logger", "system-message", "system-tenant", "system-user"];
 
 test("Kotlin wrapper retries downloads with legacy curl", () => {
   const wrapper = readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8");
@@ -456,7 +457,7 @@ test("upgrade follows the current origin and reloads the initializer from a deta
   git(studio, "remote", "set-url", "origin", movedRepository);
   const workspaceSource = path.join(movedRepository, "packages", "cli", "src", "workspace.js");
   writeFileSync(workspaceSource, readFileSync(workspaceSource, "utf8")
-    .replace('"./studio/apps/client-contract"]', '"./studio/apps/client-contract", "./studio/new-modules/*"]'));
+    .replace('  "./studio/apps/client-contract",', '  "./studio/apps/client-contract",\n  "./studio/new-modules/*",'));
   git(movedRepository, "add", ".");
   git(movedRepository, "commit", "-m", "new repository integration");
   const currentHead = git(studio, "rev-parse", "HEAD");
@@ -571,9 +572,9 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.match(companionLibraryModule, /\/\/studio\/lib\/crud\/platform-crud/);
   assert.match(companionLibraryModule, /\/\/studio\/lib\/lowcode\/lowcode-runtime: exported/);
   assert.match(companionLibraryModule, /\/\/studio\/lib\/dictionary\/translation/);
-  assert.match(companionLibraryModule, /moduleId: ":orders-lib"/);
+  assert.match(companionLibraryModule, /moduleId: ":lib:orders-lib"/);
   assert.match(libraryModule, /\/\/studio\/lib\/crud\/platform-crud/);
-  assert.match(libraryModule, /moduleId: ":users"/);
+  assert.match(libraryModule, /moduleId: ":lib:identity:users"/);
   const applicationSource = readFileSync(path.join(workspace, "apps", "orders", "src", "main", "kotlin", "application", "orders", "Application.kt"), "utf8");
   assert.match(applicationSource, /^package application\.orders\n/);
   assert.match(applicationSource, /EngineMain\.main\(configArguments \+ args\)/);
@@ -609,7 +610,9 @@ test("add app creates a companion library and autonomous contributors", () => {
     "./lib/*/*",
     "./studio/build-tools/*",
     "./studio/lib/*/*",
-    "./studio/lib/full-stack-*",
+    "./studio/lib/report",
+    "./studio/lib/scada",
+    "./studio/lib/site",
     "./studio/apps/client-contract",
   ]);
   assert.deepEqual(project.plugins, [

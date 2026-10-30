@@ -21,7 +21,7 @@
 
 浏览器和桌面共用 `desktop/project-assets.cjs`。历史项目 `drawing.json` 在首次读取时迁入数据库，原文件保留；已有数据库状态后不会回退读取或写入原文件。项目资产引入通过下述聚合端点分配目标身份并重建画面引用，不能直接沿用其他项目的变量 ID。
 
-变量支持内部保存值、现有设备采样、计算表达式。函数保存在同一项目，可被多个计算变量调用。共享受限解释器位于 `studio/lib/full-stack-scada/src/main/resources/scada-runtime`，UI 仅重导出，浏览器网关与桌面工作线程复用它校验保存内容。项目显式启用后由 Kotlin 后台 `ScadaVariableRuntime` 按周期调用同一解释器，关闭页面后继续计算，宿主重启恢复配置；读取最新值不会触发计算。运行时不使用浏览器 JWT，不写入真实设备。
+变量支持内部保存值、现有设备采样、计算表达式。函数保存在同一项目，可被多个计算变量调用。共享受限解释器位于 `studio/lib/scada/src/main/resources/scada-runtime`，UI 仅重导出，浏览器网关与桌面工作线程复用它校验保存内容。项目显式启用后由 Kotlin 后台 `ScadaVariableRuntime` 按周期调用同一解释器，关闭页面后继续计算，宿主重启恢复配置；读取最新值不会触发计算。运行时不使用浏览器 JWT，不写入真实设备。
 
 在仓库根执行 `./kotlin test -m iot`。PostgreSQL 集成测试需要 `IOT_TEST_JDBC_URL`、`IOT_TEST_DB_USER`、`IOT_TEST_DB_PASSWORD`，并创建独立 schema；禁止指向生产。业务迁移先在原库备份恢复的克隆库通过 Flyway 验证。前端、业务桥和 Mac 桌面冒烟均使用唯一应用壳。
 

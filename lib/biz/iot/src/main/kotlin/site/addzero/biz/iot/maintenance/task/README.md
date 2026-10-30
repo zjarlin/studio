@@ -30,7 +30,7 @@
 
 ## 管理后台任务详情
 
-应用入口为 `apps/iot-platform/ui/src/views/Maintenance/taskList/index.vue`。列表行的“查看”进入
+应用入口为 `ui/src/views/Maintenance/taskList/index.vue`。列表行的“查看”进入
 `/maintenance/tasks/detail?id=<任务ID>`，历史页码使用 `page` 查询参数，支持分享、刷新及浏览器前进后退。
 详情页面使用以下聚合查询（由 `IotMaintenanceTaskController` 注册）：
 

@@ -1,0 +1,16 @@
+{
+  "name": "@platform/system-logger-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "系统日志页面包",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./src/*": "./src/*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0"
+  }
+}

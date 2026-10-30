@@ -6,7 +6,8 @@ const { releaseOptions, verifyRelease, writeChecksums } = require("./release.cjs
 
 const directory = __dirname;
 const appDirectory = path.dirname(directory);
-const applicationId = path.basename(appDirectory);
+// Kotlin 模块名就是宿主目录名：legacy 布局是 apps/<app>，flat 布局固定是 backend。
+const moduleName = path.basename(appDirectory);
 const staged = path.join(directory, "staged");
 const javaHome = process.env.JAVA_HOME;
 const extension = process.platform === "win32" ? ".exe" : "";
@@ -42,24 +43,22 @@ function buildRenderer(cwd) {
   npm(["run", "build"], cwd);
 }
 
-function installSidecarDependencies(directory) {
-  if (!fs.existsSync(path.join(directory, "package.json"))) return;
-  if (!fs.existsSync(path.join(directory, "package-lock.json"))) {
-    throw new Error("Sidecar dependencies require package-lock.json in " + directory);
-  }
-  npm(["ci", "--omit=dev"], directory);
-}
-
 async function main() {
   const release = releaseOptions(process.platform);
-  if (!applicationId.split(".").every((segment) => /^[a-z0-9][a-z0-9-]*$/.test(segment))) {
-    throw new Error("Invalid application id");
-  }
   let root = appDirectory;
   while (!fs.existsSync(path.join(root, "project.yaml"))) {
     const parent = path.dirname(root);
     if (parent === root) throw new Error("Cannot find workspace project.yaml");
     root = parent;
+  }
+  // legacy：apps/<app>/{ui,desktop}；flat：仓库根 ui/ + backend/desktop。
+  const uiDirectory = fs.existsSync(path.join(appDirectory, "ui"))
+    ? path.join(appDirectory, "ui")
+    : path.join(root, "ui");
+  const appConfiguration = JSON.parse(fs.readFileSync(path.join(uiDirectory, "app.config.json"), "utf8"));
+  const applicationId = appConfiguration.appId ?? moduleName;
+  if (!applicationId.split(".").every((segment) => /^[a-z0-9][a-z0-9-]*$/.test(segment))) {
+    throw new Error("Invalid application id");
   }
   if (!javaHome || !fs.existsSync(path.join(javaHome, "jmods"))) {
     throw new Error("JAVA_HOME must point to a native JDK 21+ with jlink and jmods");
@@ -75,30 +74,27 @@ async function main() {
   if (!Number.isInteger(major) || major < 21 || nativeArchitecture !== process.arch) {
     throw new Error("JAVA_HOME must provide JDK 21+ matching the Node architecture (" + process.arch + ")");
   }
-  const configuration = JSON.parse(fs.readFileSync(path.join(appDirectory, "ui/app.config.json"), "utf8"));
-  require("./runtime.cjs").createProtocolHandler(".", "http://127.0.0.1", configuration);
-  const kotlinArgs = ["package", "-m", applicationId, "-f", "executable-jar"];
+  require("./runtime.cjs").createProtocolHandler(".", "http://127.0.0.1", appConfiguration);
+  const kotlinArgs = ["package", "-m", moduleName, "-f", "executable-jar"];
   if (process.platform === "win32") {
     run(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "kotlin.bat " + kotlinArgs.join(" ")], root);
   } else run("./kotlin", kotlinArgs, root);
-  buildRenderer(path.join(appDirectory, "ui"));
+  buildRenderer(uiDirectory);
   npm(["ci"]);
 
-  const jarDirectory = path.join(root, "build/tasks/_" + applicationId + "_executableJarJvm");
+  const jarDirectory = path.join(root, "build/tasks/_" + moduleName + "_executableJarJvm");
   const jars = fs.readdirSync(jarDirectory).filter((name) => name.endsWith("-jvm-executable.jar"));
   if (jars.length !== 1) throw new Error("Expected exactly one executable JAR in " + jarDirectory);
   fs.rmSync(staged, { recursive: true, force: true });
   fs.mkdirSync(path.join(staged, "backend"), { recursive: true });
   fs.copyFileSync(path.join(jarDirectory, jars[0]), path.join(staged, "backend/application.jar"));
-  fs.cpSync(path.join(appDirectory, "ui/dist"), path.join(staged, "renderer"), { recursive: true });
-  fs.copyFileSync(path.join(appDirectory, "ui/app.config.json"), path.join(staged, "app.config.json"));
+  fs.cpSync(path.join(uiDirectory, "dist"), path.join(staged, "renderer"), { recursive: true });
+  fs.copyFileSync(path.join(uiDirectory, "app.config.json"), path.join(staged, "app.config.json"));
   fs.copyFileSync(path.join(directory, "desktop.yaml"), path.join(staged, "desktop.yaml"));
-  const sidecarManifest = path.join(appDirectory, "sidecars.json");
-  if (fs.existsSync(sidecarManifest)) fs.copyFileSync(sidecarManifest, path.join(staged, "sidecars.json"));
-  const sidecarResources = path.join(appDirectory, "sidecars");
+  const sidecarResources = path.join(directory, "sidecars");
   if (fs.existsSync(sidecarResources)) {
-    installSidecarDependencies(sidecarResources);
-    fs.cpSync(sidecarResources, path.join(staged, "sidecars"), { recursive: true });
+    // 依赖在运行期由宿主注入；sidecar 目录只随包携带源码与资源，不在打包阶段装 npm。
+    fs.cpSync(sidecarResources, path.join(staged, "sidecars"), { recursive: true, filter: source => path.basename(source) !== "node_modules" });
   }
   run(path.join(javaHome, "bin/jlink" + extension), [
     "--module-path", path.join(javaHome, "jmods"), "--add-modules", "ALL-MODULE-PATH",

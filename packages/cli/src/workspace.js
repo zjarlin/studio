@@ -10,48 +10,165 @@ import {
   publishedDependencies,
 } from "./infrastructure.js";
 
-export const STUDIO_MODULES = ["./studio/build-tools/*", "./studio/lib/*/*", "./studio/lib/full-stack-*", "./studio/apps/client-contract"];
+// 平铺在 studio/lib/<name> 的复用后端库（不与 studio/lib/*/* 的二级布局重复）；
+// studio/packages/* 是前端复用包，由 Vite/pnpm 消费，不登记为 Kotlin 模块。
+export const STUDIO_FLAT_LIBRARIES = ["./studio/lib/report", "./studio/lib/scada", "./studio/lib/site"];
+export const STUDIO_MODULES = [
+  "./studio/build-tools/*",
+  "./studio/lib/*/*",
+  ...STUDIO_FLAT_LIBRARIES,
+  "./studio/apps/client-contract",
+];
 export const STUDIO_PLUGINS = [
   "./studio/build-tools/source-generation",
   "./studio/build-tools/dto-analysis",
 ];
-const NEW_WORKSPACE_MODULES = ["./apps/*", "./lib/*", "./lib/*/*", ...STUDIO_MODULES];
+// 目录布局：flat 是新默认（backend/lib/ui/scripts 直接在仓库根），legacy 保留 apps/<app>/ui。
+// flat 布局下一个仓库只有一个应用：backend 是 JVM 宿主，ui 是唯一管理端，lib/<name> 与 studio/lib 同构。
+export const WORKSPACE_LAYOUTS = Object.freeze(["flat", "legacy"]);
+const LAYOUT_MARKER = path.join(".code-studio", "layout");
+export const FLAT_APPLICATION_DIRECTORY = "backend";
+export const FLAT_FRONTEND_DIRECTORY = "ui";
+
+export function resolveWorkspaceLayout(root, environment = process.env) {
+  const marker = path.join(root, LAYOUT_MARKER);
+  // 环境变量 CODE_STUDIO_LAYOUT 只影响「还没有布局标记且没有 apps 目录」的新工作区；
+  // 已有工作区一律以 .code-studio/layout 或磁盘现状为准。
+  const environmentLayout = (environment?.CODE_STUDIO_LAYOUT ?? process.env.CODE_STUDIO_LAYOUT ?? "").trim();
+  if (environmentLayout && !WORKSPACE_LAYOUTS.includes(environmentLayout)) {
+    throw new Error(`CODE_STUDIO_LAYOUT must be one of ${WORKSPACE_LAYOUTS.join(", ")}`);
+  }
+  const fallback = existsSync(path.join(root, "apps"))
+    ? "legacy"
+    : environmentLayout || "flat";
+  if (!existsSync(marker)) {
+    return fallback;
+  }
+  const value = readFileSync(marker, "utf8").trim();
+  if (!value) {
+    return fallback;
+  }
+  if (!WORKSPACE_LAYOUTS.includes(value)) {
+    throw new Error(`${marker} must be one of ${WORKSPACE_LAYOUTS.join(", ")}`);
+  }
+  return value;
+}
+
+// flat 布局在仓库根补齐 scripts/ 与 docs/；legacy 布局仍把应用专属脚本放 apps/<app>/scripts。
+const SCRIPT_README = `# scripts
+
+应用专属脚本放这里：启动、停止、备份、数据迁移、一次性运维。
+
+通用脚本不要留在本目录——能复用的下沉到 \`studio/\`（平台侧脚本随 studio 子模块发布），避免第二套副本。
+`;
+
+const DOCS_README = `# docs
+
+应用交付文档：需求、架构、验收与运维记录。
+
+通用平台能力文档在 \`studio/docs\`；这里只放本应用特有的内容。
+`;
+
+export function flatWorkspaceDirectories(root) {
+  const files = [];
+  for (const [directory, content] of [
+    [path.join(root, "scripts"), SCRIPT_README],
+    [path.join(root, "docs"), DOCS_README],
+  ]) {
+    if (!existsSync(directory)) {
+      files.push([path.join(directory, "README.md"), content]);
+      continue;
+    }
+    const readme = path.join(directory, "README.md");
+    if (readdirSync(directory).length === 0) {
+      files.push([readme, content]);
+    }
+  }
+  return files;
+}
+
+export function renderLayout(layout) {
+  if (!WORKSPACE_LAYOUTS.includes(layout)) {
+    throw new Error(`layout must be one of ${WORKSPACE_LAYOUTS.join(", ")}`);
+  }
+  return `${layout}\n`;
+}
+
+export function newWorkspaceModules(layout, infrastructureMode = "source") {
+  // published 模式的伴生库只有一层（lib/<name>），不再登记嵌套通配。
+  const base = layout === "legacy"
+    ? ["./apps/*", "./lib/*"]
+    : ["./backend", "./lib/*"];
+  return infrastructureMode === "published"
+    ? [...base, ...STUDIO_MODULES]
+    : [...base, "./lib/*/*", ...STUDIO_MODULES];
+}
+
+// 应用判据：legacy 是仓库根的 apps/*，flat 是仓库根的 backend（单一应用）。
+export function isApplicationModulePath(relativeDirectory) {
+  const segments = relativeDirectory.split("/");
+  return segments[0] === "apps" || segments[0] === FLAT_APPLICATION_DIRECTORY;
+}
+
+export function frontendDirectory(root, relativeModule, layout = resolveWorkspaceLayout(root)) {
+  return layout === "legacy" ? path.posix.join(relativeModule, "ui") : FLAT_FRONTEND_DIRECTORY;
+}
 const CONTRIBUTOR_FILE = path.join("src", "main", "resources", "META-INF", "code-studio", "contributor.json");
 const CONTRIBUTOR_MIGRATIONS = path.join("src", "main", "lowcode-metadata", "db", "studio", "migration");
 const APPLICATION_SOURCE_DEPENDENCIES = [
+  "//studio/lib/banner/impl-banner-ktor",
   "//studio/lib/business-controller/impl-business-controller-ktor",
   "//studio/lib/cache/impl-cache-ktor",
   "//studio/lib/captcha/impl-captcha-ktor",
   "//studio/lib/core/impl-application-ktor",
+  "//studio/lib/core/platform-core",
   "//studio/lib/database/impl-database-ktor",
+  "//studio/lib/dictionary/translation",
+  "//studio/lib/logging/impl-logging-ktor",
   "//studio/lib/object-storage/impl-object-storage-local",
   "//studio/lib/object-storage/impl-object-storage-postgresql",
   "//studio/lib/openapi/impl-openapi-ktor",
+  "//studio/lib/scheduling/impl-scheduling-ktor",
   "//studio/lib/security/impl-security-ktor",
   "//studio/lib/studio/impl-studio-ktor",
   "//studio/lib/system/file",
+  "//studio/lib/system/foundation",
   "//studio/lib/system/logger",
   "//studio/lib/system/message",
   "//studio/lib/system/tenant",
   "//studio/lib/system/user",
   "//studio/lib/web/impl-web-ktor",
 ];
-const APPLICATION_SOURCE_CONTRIBUTORS = ["system-file", "system-logger", "system-message", "system-tenant", "system-user"];
+const APPLICATION_SOURCE_CONTRIBUTORS = [
+  "system-file",
+  "system-foundation",
+  "system-logger",
+  "system-message",
+  "system-tenant",
+  "system-user",
+];
 // 可选领域预设：只装配通用脚手架之外的能力，宿主与业务库职责边界保持不变。
 export const APPLICATION_PRESETS = Object.freeze(["none", "iot"]);
 const IOT_PRESET_DEPENDENCIES = [
   "//studio/lib/biz/biz-project",
   "//studio/lib/biz/iot",
+  "//studio/lib/report",
+  "//studio/lib/scada",
+  "//studio/lib/iot/device-runtime",
   "//studio/lib/iot/impl-iot-modbus",
   "//studio/lib/iot/impl-iot-s7",
   "//studio/lib/iot/impl-iot-sixin",
   "//studio/lib/iot/impl-iot-xunrao",
-  "//studio/lib/iot/protocol-reader",
   "//studio/lib/iot/impl-iot-ktor",
+  "//studio/lib/iot/protocol-reader",
+  "//studio/lib/system/agent",
   "//studio/lib/system/area",
+  "//studio/lib/system/mail",
+  "//studio/lib/system/oauth2",
+  "//studio/lib/system/sms",
 ];
 // iot 预设新增的可选运行时贡献者；这些不在默认脚手架里。
-const IOT_PRESET_CONTRIBUTORS = ["biz-project", "iot", "system-area"];
+const IOT_PRESET_CONTRIBUTORS = ["biz-project", "iot", "system-agent", "system-area", "system-mail", "system-oauth2", "system-sms"];
 
 export function resolveApplicationPreset(preset) {
   const value = (preset ?? "none").trim();
@@ -93,7 +210,8 @@ const LIBRARY_PUBLISHED_ARTIFACTS = [
   "web",
 ];
 
-export function renderLibraryModule(mainClass, infrastructure = { mode: "source" }) {
+export function renderLibraryModule(mainClass, infrastructure = { mode: "source" }, moduleId) {
+  const pluginModuleId = moduleId ?? `:lib:${mainClass}`;
   const applySource = LIBRARY_SOURCE_APPLY.map((template) => `  - ${template}`).join("\n");
   // published 模式不能引用 //studio/lib 源码模块，否则工作区会被判定为混合模式。
   const dependencies = infrastructure.mode === "published"
@@ -126,7 +244,7 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":${mainClass}"
+          moduleId: "${pluginModuleId}"
           logSeverity: info
           versionCheckSeverity: info
 ${kspSection}`;
@@ -181,11 +299,11 @@ export function renderProjectYaml(
   requestedModules,
   fileExists,
   requestedPlugins = [],
-  newWorkspaceModules = NEW_WORKSPACE_MODULES,
+  workspaceModules = newWorkspaceModules("flat"),
 ) {
   const document = parseYamlDocument(source, "project.yaml");
   const modules = stringSequence(document, "modules");
-  const moduleDefaults = fileExists ? requestedModules : newWorkspaceModules;
+  const moduleDefaults = fileExists ? requestedModules : workspaceModules;
   appendMissing(modules, moduleDefaults);
   if (!fileExists || requestedPlugins.length > 0) {
     const plugins = stringSequence(document, "plugins");
@@ -325,6 +443,7 @@ export function renderModule(
   dependencies = [],
   contributorClasspath = [],
   contributesMetadata = true,
+  moduleId,
 ) {
   const product = kind === "app" ? "jvm/app" : "jvm/lib";
   const template = contributesMetadata
@@ -353,6 +472,7 @@ export function renderModule(
       DEPENDENCIES: dependencySource,
       CONTRIBUTOR_CONFIGURATION: pluginSettings.trimEnd(),
       MAIN_CLASS: mainClass,
+      MODULE_ID: moduleId ?? mainClass,
     });
   }
   return `${base}\ndependencies:\n${dependencySource}\n${pluginSettings}`;
@@ -403,16 +523,25 @@ export function renderDevelopmentLogging() {
 }
 
 export function scaffoldFiles(root, kind, segments, options = {}) {
-  const category = kind === "app" ? "apps" : "lib";
-  const directory = path.join(root, category, ...segments);
+  const layout = options.layout ?? resolveWorkspaceLayout(root);
+  // flat 布局：应用就是仓库根的 backend，业务库在 lib/<name>；legacy 布局保持 apps/<app> + lib/<app>/<app>-lib。
+  const relativeDirectory = kind !== "app"
+    ? path.posix.join("lib", ...segments)
+    : layout === "legacy"
+      ? path.posix.join("apps", ...segments)
+      : FLAT_APPLICATION_DIRECTORY;
+  const directory = path.join(root, relativeDirectory);
   const id = options.id ?? contributorId(segments);
   const packageName = ["application", ...segments.map(kotlinPackageSegment)].join(".");
   const packageDirectory = path.join(directory, "src", "main", "kotlin", ...packageName.split("."));
+  const moduleName = kind === "app" && layout !== "legacy" ? FLAT_APPLICATION_DIRECTORY : segments.at(-1);
   const hostValues = {
     PACKAGE_NAME: packageName,
     APPLICATION_ID: id,
-    MODULE_NAME: segments.at(-1),
-    CAPTCHA_WATERMARK: JSON.stringify(`$CAPTCHA_WATERMARK:${options.captchaWatermark ?? id}`),
+    MODULE_NAME: moduleName,
+    MODULE_ID: `:${relativeDirectory.split("/").join(":")}`,
+    APPLICATION_LIBRARY_ID: options.applicationLibraryId ?? `${segments.at(-1)}-lib`,
+    CAPTCHA_WATERMARK: JSON.stringify(`$CAPTCHA_WATER_MARK:${options.captchaWatermark ?? id}`),
   };
   const applicationFiles = kind === "app"
     ? [
@@ -421,8 +550,8 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
       [path.join(directory, "README.md"), applicationHostTemplate("README.md.tpl", hostValues)],
       [path.join(directory, "src", "main", "resources", "application.yaml"), applicationHostTemplate("application.yaml.tpl", hostValues)],
       [path.join(directory, "src", "main", "resources", "config", "common.yaml"), applicationHostTemplate("common.yaml.tpl", hostValues)],
-      [path.join(directory, "src", "main", "resources", "config", "dev", "application.yaml"), applicationHostTemplate("dev.yaml.tpl")],
-      [path.join(directory, "src", "main", "resources", "config", "prod", "application.yaml"), applicationHostTemplate("prod.yaml.tpl")],
+      [path.join(directory, "src", "main", "resources", "config", "dev", "application.yaml"), applicationHostTemplate("dev.yaml.tpl", hostValues)],
+      [path.join(directory, "src", "main", "resources", "config", "prod", "application.yaml"), applicationHostTemplate("prod.yaml.tpl", hostValues)],
       [path.join(directory, "src", "main", "resources", "logback.xml"), renderDevelopmentLogging()],
       [path.join(directory, "docker-compose.yml"), applicationHostTemplate("docker-compose.yml.tpl")],
     ]
@@ -434,10 +563,11 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
       options.dependencies,
       options.contributorClasspath,
       options.contributesMetadata !== false,
+      hostValues.MODULE_ID,
     )
     : options.contributesMetadata === false
       ? renderModule(kind, undefined, options.dependencies, options.contributorClasspath, false)
-      : renderLibraryModule(segments.at(-1), options.infrastructure);
+      : renderLibraryModule(segments.at(-1), options.infrastructure, `:${relativeDirectory.split("/").join(":")}`);
   const contributorFiles = options.contributesMetadata === false
     ? []
     : [
@@ -448,7 +578,8 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
     id,
     contributesMetadata: options.contributesMetadata !== false,
     shared: options.shared ?? false,
-    relativeDirectory: path.posix.join(category, ...segments),
+    layout,
+    relativeDirectory,
     directory,
     moduleFile: path.join(directory, "module.yaml"),
     contributorFile: path.join(directory, CONTRIBUTOR_FILE),
@@ -462,13 +593,15 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
 }
 
 export function moduleScaffolds(root, kind, segments, infrastructure = { mode: "source" }, applicationOptions = {}) {
+  const layout = applicationOptions.layout ?? resolveWorkspaceLayout(root);
   if (kind === "library") {
-    return [scaffoldFiles(root, kind, segments, { infrastructure })];
+    return [scaffoldFiles(root, kind, segments, { infrastructure, layout })];
   }
   const librarySegments = [...segments.slice(0, -1), `${segments.at(-1)}-lib`];
-  const applicationLibrary = scaffoldFiles(root, "library", librarySegments, { infrastructure });
+  const applicationLibrary = scaffoldFiles(root, "library", librarySegments, { infrastructure, layout });
   if (infrastructure.mode === "published") {
     const application = scaffoldFiles(root, kind, segments, {
+      layout,
       captchaWatermark: applicationOptions.captchaWatermark,
       dependencies: [`//${applicationLibrary.relativeDirectory}`, ...publishedDependencies()],
       requires: [applicationLibrary.id, ...publishedContributorIds()],
@@ -477,6 +610,7 @@ export function moduleScaffolds(root, kind, segments, infrastructure = { mode: "
     return [application, applicationLibrary];
   }
   const application = scaffoldFiles(root, kind, segments, {
+    layout,
     captchaWatermark: applicationOptions.captchaWatermark,
     preset: applicationOptions.preset,
     dependencies: [
@@ -543,6 +677,7 @@ function findContributorFiles(directory, result) {
 
 export function readContributors(root, externalContributors = []) {
   const files = [];
+  findContributorFiles(path.join(root, FLAT_APPLICATION_DIRECTORY), files);
   findContributorFiles(path.join(root, "apps"), files);
   findContributorFiles(path.join(root, "lib"), files);
   findContributorFiles(path.join(root, "studio", "lib"), files);
@@ -591,8 +726,9 @@ export function assertUniqueApplicationRoots(root, contributors, externalContrib
   const contributorsById = new Map(
     [...externalContributors, ...contributors].map((contributor) => [contributor.id, contributor]),
   );
-  const applications = contributors.filter((contributor) =>
-    path.relative(root, contributorModuleDirectory(contributor.file)).split(path.sep)[0] === "apps");
+  const applications = contributors.filter((contributor) => isApplicationModulePath(
+    path.relative(root, contributorModuleDirectory(contributor.file)).split(path.sep).join("/"),
+  ));
   for (const application of applications) {
     const closure = new Map();
     const pending = [application.id];
@@ -702,6 +838,18 @@ export function resolveModule(root, input) {
   const direct = path.join(root, normalized);
   if (existsSync(path.join(direct, "module.yaml"))) {
     return normalized;
+  }
+
+  // flat 布局的应用目录固定叫 backend，允许用应用名（contributor id）或 "backend" 解析到它。
+  const backendModuleFile = path.join(root, FLAT_APPLICATION_DIRECTORY, "module.yaml");
+  if (existsSync(backendModuleFile)) {
+    const contributorFile = path.join(root, FLAT_APPLICATION_DIRECTORY, CONTRIBUTOR_FILE);
+    const applicationId = existsSync(contributorFile)
+      ? JSON.parse(readFileSync(contributorFile, "utf8")).id
+      : undefined;
+    if (normalized === FLAT_APPLICATION_DIRECTORY || normalized === applicationId) {
+      return FLAT_APPLICATION_DIRECTORY;
+    }
   }
 
   const relativeCandidates = ["apps", "lib"]

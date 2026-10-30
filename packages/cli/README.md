@@ -63,7 +63,7 @@ mkdir -p "$WORKSPACE_DIR"
 cd "$WORKSPACE_DIR"
 npx --yes code-studio@latest init . --yes --studio-repo "$STUDIO_GIT_URL"
 npx --yes code-studio@latest add app "$APP_NAME"
-./kotlin run -m "$APP_NAME"
+./kotlin run -m backend
 ```
 
 Set `APP_NAME`, `STUDIO_GIT_URL`, and the connection settings before running the block. The repository URL can point to GitLab, GitHub, or any other Git host over HTTPS or SSH; the CLI uses your existing Git credentials. Create a PostgreSQL database with the same name as `APP_NAME`; the workspace directory and application module also use that name. Open `WORKSPACE_DIR`, not `studio/`, in IntelliJ IDEA with the Kotlin Toolchain plugin enabled. If IDEA reports that modules have no SDK, configure the Project SDK with a locally installed JDK 21 and reload the project.
@@ -100,7 +100,16 @@ Model and DTO authoring now uses Studio's PostgreSQL editing API. Legacy `add mo
 
 ## Yudao 管理后台初始化
 
-`add app <name>` 默认同时生成 `apps/<name>/ui`：从已有 Yudao Vue 3 / Element Plus 管理壳提取的独立宿主工程，包含左上角图标和应用名称、侧栏、面包屑、页签、首页、设置抽屉，以及普通增删改查和左树右表两个示例。模板保留原 MIT 许可。
+`add app <name>` 默认生成**仓库根**的 `backend/`（JVM 宿主）与 `ui/`（Yudao Vue 3 / Element Plus 管理壳）：`ui` 是唯一管理端，包含左上角图标和应用名称、侧栏、面包屑、页签、首页、设置抽屉，以及普通增删改查和左树右表两个示例。模板保留原 MIT 许可。
+
+布局由 `.code-studio/layout` 决定：
+
+| 布局 | 应用模块 | 前端 | 流水线目录 |
+| --- | --- | --- | --- |
+| `flat`（新工作区默认） | `backend/` | `ui/` | 仓库根 `.teamcity-<app>-backend` / `-frontend` |
+| `legacy`（旧工作区） | `apps/<app>/` | `apps/<app>/ui/` | `apps/<app>/.teamcity-<app>/` |
+
+`init --layout flat|legacy` 只在创建时生效；已有工作区以磁盘上的 `.code-studio/layout`、或存在 `apps/` 目录为准。平铺布局下伴生业务库放 `lib/<name>`（与 `studio/lib` 同构，便于以后下沉），可复用的前端放 `studio/packages/`、后端放 `studio/lib/`。
 
 可以一步初始化工作区与应用：
 
@@ -114,7 +123,7 @@ npx code-studio@latest init example-workspace \
   --ui-base / \
   --api-base /admin-api
 
-cd example-workspace/apps/example/ui
+cd example-workspace/ui
 npm ci
 npm run dev
 ```
@@ -124,7 +133,7 @@ npm run dev
 配置分两层：
 
 - `.code-studio/frontend.json` 保存 `init` 指定的默认值，后续应用继承；`add app` 的选项只影响本次应用。
-- `apps/<name>/ui/app.config.json` 是宿主品牌与界面默认配置，包含 `title`、`logo`、`themeColor`、`basePath`、`apiBase`、`showTagsView`、`showFooter` 和 `footer`。设置抽屉支持浏览器个性化覆盖与恢复默认。
+- `ui/app.config.json` 是宿主品牌与界面默认配置，包含 `title`、`logo`、`themeColor`、`basePath`、`apiBase`、`showTagsView`、`showFooter` 和 `footer`。设置抽屉支持浏览器个性化覆盖与恢复默认。
 
 `--app-logo` 接受本地图标文件或 HTTP(S) / 站点绝对路径。本地文件会复制到宿主 `public/`；`init` 还保存到 `.code-studio/assets/`，后续创建不依赖原文件。图标、浏览器标题与侧栏名称使用同一份配置，非根路径部署也会应用 `basePath`。
 
@@ -136,7 +145,7 @@ npm run dev
 
 ```shell
 npm --prefix packages/cli test
-# 在生成的 apps/<name>/ui 中执行
+# 在生成的 ui/ 中执行
 npm ci
 npm run check
 ```
@@ -145,11 +154,11 @@ npm run check
 
 `add library <name>` 创建元数据贡献者骨架：模块配置、manifest 和占位迁移。它不会自动创建业务实体、数据库表、业务 CRUD 接口或 Vue 页面。
 
-`add app <name>` 创建使用现有数据库、安全和系统用户模块的 Ktor 应用及 Yudao 管理后台壳。`dev <library>` 提供元数据编辑宿主，并未加载该库编译后的业务类；`sync` 物化 Kotlin 可编辑脚手架，不负责前端装配。模板中的两个示例仍为浏览器本地数据。
+`add app <name>` 创建使用现有数据库、安全和系统用户模块的 Ktor 应用（`backend/`）及 Yudao 管理后台壳（`ui/`）。`dev <library>` 提供元数据编辑宿主，并未加载该库编译后的业务类；`sync` 物化 Kotlin 可编辑脚手架，不负责前端装配。模板中的两个示例仍为浏览器本地数据。
 
 因此，创建成功、CLI 参数转发测试通过或前端构建成功，均不等于完整业务模块的端到端验收。完整验收必须从独立工作区和数据库开始，实际完成元数据定义、迁移、源码与客户端生成、宿主接入、后端启动，再在页面执行 CRUD 并核对数据库数据。
 
-Yudao 前端还会初始化“系统管理”和“基础设施”菜单及公共页面：用户、角色、菜单、部门、岗位、字典、登录/操作日志、参数配置、文件/文件配置、API 访问/错误日志。页面原文件来自 `lib/system/*/ui`，生成到 `apps/<app>/ui/src/page-packages/`，来源清单随工程保存。默认 `app.config.json` 中 `dataMode: "api"`，请求配置的 `apiBase`，使用真实登录与后端服务。
+Yudao 前端还会初始化“系统管理”和“基础设施”菜单及公共页面：用户、角色、菜单、部门、岗位、字典、登录/操作日志、参数配置、文件/文件配置、API 访问/错误日志。页面原文件来自 `packages/system-*`，生成到 `ui/src/page-packages/`，来源清单随工程保存。默认 `app.config.json` 中 `dataMode: "api"`，请求配置的 `apiBase`，使用真实登录与后端服务。
 
 
 ### 初始管理员登录

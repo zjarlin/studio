@@ -3,7 +3,7 @@ Feature: 应用插件体系
   需求来源：用户会话需求（2026-10-15 起）。一个功能插件 = 后端 + 前端 + 清单，
   按功能切分，而不是按技术层切分。
 
-  适用范围：studio/lib/plugin/*（宿主无关契约）与 apps/iot-platform（唯一宿主的装配与消费）。
+  适用范围：studio/lib/plugin/*（宿主无关契约）与 backend（唯一宿主的装配与消费）。
 
   参照物：DSH 的宿主/客户端双半与 slots；Grafana 的前后端双半插件；hashicorp go-plugin 的进程握手图案；
   Extism + Chicory 的纯 JVM Wasm 边界。
@@ -11,7 +11,7 @@ Feature: 应用插件体系
   明确不借鉴：把 Java/Kotlin 编译为 Wasm；服务网格网关；第二套应用壳。
 
   Background:
-    Given 平台唯一宿主是 apps/iot-platform
+    Given 平台唯一宿主是 backend
     And 宿主持有唯一用户会话、唯一权限判定与唯一数据范围计算
     And 禁止新建第二套 Vue 壳、Electron 宿主、sidecar 桥或 JVM 入口
     And 桌面 JRE 由 jlink 精简产出并打进 Electron 包

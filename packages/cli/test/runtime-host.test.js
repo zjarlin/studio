@@ -93,16 +93,25 @@ test("generated runtime configuration requires external secrets and enables the 
   assert.equal(common.app.database.migrationsEnabled, true);
   assert.equal(common.app.database.migrationValidateOnMigrate, true);
   assert.equal(common.app.database.migrationOutOfOrder, false);
-  assert.deepEqual(common.app.security, { tokenValidation: true, restPermissionValidation: true });
+  // 安全开关按环境分流：开发默认关闭，生产默认开启（与平台宿主一致）。
+  assert.deepEqual(development.app.security, {
+    tokenValidation: "$TOKEN_VALIDATION:false",
+    restPermissionValidation: "$REST_PERMISSION_VALIDATION:false",
+  });
+  assert.deepEqual(production.app.security, {
+    tokenValidation: "$TOKEN_VALIDATION:true",
+    restPermissionValidation: "$REST_PERMISSION_VALIDATION:true",
+  });
   assert.equal(common.app.captcha.enabled, "$CAPTCHA_ENABLED:true");
   assert.equal(common.app.captcha.type, "$CAPTCHA_TYPE:blockPuzzle");
-  assert.equal(common.app.captcha.waterMark, "$CAPTCHA_WATERMARK:example");
-  assert.deepEqual(common.app.admin, { userId: 1, tenantId: 1 });
+  assert.equal(common.app.captcha.waterMark, "$CAPTCHA_WATER_MARK:example");
+  assert.deepEqual(common.app.admin, { userId: 1, tenantId: 1, passwordHash: "$ADMIN_PASSWORD_HASH" });
   assert.equal(common.app.objectStorage.type, "pg");
   assert.equal(development.app.profile.active, "dev");
   assert.equal(development.app.studio.enabled, "$STUDIO_ENABLED:true");
   assert.equal(production.app.profile.active, "prod");
-  assert.equal(production.app.studio.enabled, "$STUDIO_ENABLED:false");
+  assert.equal(production.app.studio.enabled, "$STUDIO_ENABLED:true");
+  assert.equal(production.app.studio.loginOnly, "$STUDIO_LOGIN_ONLY:true");
   assert.ok(!renderGitignore("").includes("admin.json"));
 });
 

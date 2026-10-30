@@ -58,7 +58,7 @@ SQLite 桌面使用独立 `db/migration-sqlite` 迁移、单实例和单连接�
 
 资产全图读取 `iot_asset_relation`：设备/产品装配关系直接来自唯一写入表；已有分类、项目和包含关系从所属目录实时投影。`iot_group` 同样是实时读模型，不得写入或消费 `*_import` 快照。这样分类改名、关联变化与新建分类不会让图漂移。不同类型使用类型加原 ID 的映射，不能仅按数值 ID 猜端点。
 
-设备详情的采集历史使用 `/assembly/history-page?id=...&pageNo=1&pageSize=10`，返回 `list/total`，默认最近 24 小时，可指定 ISO `from/to`，最大 31 天、每页最大 100。沿用当前宿主生成器分页契约；翻页要求稳定结果时固定 `to`。面板分别注册为 `iot.assembly.models/components/connections/points/actions/events/observations/history`，不再注册单一嵌套工作台。历史由元数据注册的 CUSTOM_PANEL 消费原分页接口，与实时页共用点位标题、质量和时间显示；固定查询时间上界后翻页，刷新再推进时间范围。设备模拟与协议联调使用独立部署的 ProtoForge，见 `apps/iot-platform/deployment/protoforge/README.md`。
+设备详情的采集历史使用 `/assembly/history-page?id=...&pageNo=1&pageSize=10`，返回 `list/total`，默认最近 24 小时，可指定 ISO `from/to`，最大 31 天、每页最大 100。沿用当前宿主生成器分页契约；翻页要求稳定结果时固定 `to`。面板分别注册为 `iot.assembly.models/components/connections/points/actions/events/observations/history`，不再注册单一嵌套工作台。历史由元数据注册的 CUSTOM_PANEL 消费原分页接口，与实时页共用点位标题、质量和时间显示；固定查询时间上界后翻页，刷新再推进时间范围。设备模拟与协议联调使用独立部署的 ProtoForge，见 `backend/deployment/protoforge/README.md`。
 
 MQTT 驱动目录来自 protocol-mqtt，AssemblyRuntime 按 subscriptionBased 原生订阅入库，重连带退避；连接状态综合所有点位质量，不能被单个活跃主题覆盖。坏质量仍存 null。发布指令在操作审计中记 PUBLISHED；UNKNOWN 保持未知，不可当作失败自动重试。
 

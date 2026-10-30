@@ -35,7 +35,7 @@ test("nested desktop build resolves the workspace before invoking the toolchain"
   await writeFile(path.join(root, "kotlin"), '#!/usr/bin/env node\nconsole.log("WORKSPACE=" + process.cwd()); process.exit(79);\n', { mode: 0o700 });
   const result = spawnSync(process.execPath, [path.join(root, relativeModule, "desktop/build.cjs")], {
     cwd: tmpdir(), encoding: "utf8",
-    env: { ...process.env, JAVA_HOME: path.join(root, "jdk"), DESKTOP_BUILD_MODE: "development" },
+    env: { ...process.env, CODE_STUDIO_LAYOUT: "legacy", JAVA_HOME: path.join(root, "jdk"), DESKTOP_BUILD_MODE: "development" },
   });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /kotlin failed: 79/);
@@ -51,7 +51,7 @@ test("nested desktop build resolves the workspace before invoking the toolchain"
     assert.doesNotMatch(rejected.stdout, /WORKSPACE=/);
   }
   for (const unsafe of ["../orders", "apps/../orders", "apps/sales;orders", "apps/sales/$orders"]) {
-    assert.throws(() => teamcityScaffoldFiles(root, "orders", { targets: ["desktop"], relativeModule: unsafe }), /safe relative app/);
+    assert.throws(() => teamcityScaffoldFiles(root, "orders", { targets: ["desktop"], relativeModule: unsafe }), /safe relative directory/);
   }
   await writeFile(java, javaProperties(21, nativeJavaArchitecture));
   await writeFile(path.join(root, "kotlin"), '#!/usr/bin/env node\nprocess.exit(0);\n', { mode: 0o700 });

@@ -7,7 +7,7 @@ apply:
 
 dependencies:
   - ../../metadata/impl-metadata-service
-  - ../../full-stack-report
+  - ../../report
   - ../server
   - $libs.hikari
   - $libs.ktor.serialization.jackson3

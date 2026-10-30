@@ -57,7 +57,7 @@ npm run dev
 
 - `src/features/navigation/catalog.mjs` 是默认菜单和路由显示信息的共同来源。侧栏读取菜单记录，demo 模式变更后通知刷新；API 模式读取当前用户的权限菜单。组件仍由页面文件树解析，不根据菜单字符串动态导入任意文件。
 - 老版演示菜单升级由 `migrateMenuCatalog` 一次性补充，保留原有编辑；不要清空本地存储或每次启动重新种植已删除记录。
-- 登录与会话归宿主 `src/features/account`，个人中心表单源于 `lib/system/user/ui/src/views/Profile/PersonalCenter.vue`，通过清单按字节复制。`utils/auth.ts` 是会话存储的唯一入口。
+- 登录与会话归宿主 `src/features/account`，个人中心表单源于 `packages/system-user/src/views/Profile/PersonalCenter.vue`，通过清单按字节复制。`utils/auth.ts` 是会话存储的唯一入口。
 - 退出清除身份及页签，不清空偏好和业务数据。登录统一使用原 Yudao 后端接口与数据库账号；API 失败不得模拟成功。路由守卫只负责前端体验，不替代服务端授权。
 
 - 管理员参数由 CLI 生成应用 `src/main/resources/db/migration` 下的 Flyway 初始化脚本，密码使用 BCrypt 摘要；前端不得存放密码或摘要。新库管理员写入 `system_users` 并关联超级管理员角色，已有账号不得被覆盖。

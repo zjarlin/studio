@@ -1,5 +1,13 @@
 import path from "node:path";
 import { desktopScaffoldFiles, renderDesktopSettings } from "./desktop-scaffold.js";
+import { FLAT_APPLICATION_DIRECTORY, resolveWorkspaceLayout } from "./workspace.js";
+
+// 目录路径里允许的片段：只接受相对路径，禁止绝对路径、盘符与 ".." 跳转。
+function assertSafeRelativeDirectory(directory, label) {
+  if (!/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(directory) || directory.split("/").includes("..")) {
+    throw new Error(`${label} must be a safe relative directory, got ${directory}`);
+  }
+}
 
 // Shell dollars must survive the enclosing Kotlin raw string.
 const KOTLIN_DOLLAR = "${'$'}";
@@ -38,27 +46,37 @@ export function teamcityScaffoldFiles(root, applicationId, options = {}) {
     throw new Error("application id must contain safe lowercase module segments");
   }
   const targets = resolvePipelineTargets(options.targets);
-  const relativeModule = options.relativeModule ?? `apps/${applicationId}`;
+  const layout = options.layout ?? resolveWorkspaceLayout(root);
+  const relativeModule = options.relativeModule
+    ?? (layout === "legacy" ? `apps/${applicationId}` : FLAT_APPLICATION_DIRECTORY);
+  assertSafeRelativeDirectory(relativeModule, "application module");
+  // flat 布局下模块目录固定是 backend，Kotlin 模块名取目录名；legacy 布局沿用应用名。
+  const moduleName = options.moduleName ?? path.basename(relativeModule);
+  const frontendSource = layout === "legacy" ? `${relativeModule}/ui` : "ui";
+  // flat 布局的流水线目录放仓库根：backend 目录本身是 Kotlin 模块，不塞 CI 配置。
+  const pipelineRoot = layout === "legacy" ? path.join(root, relativeModule) : root;
+  const backendTriggerRules = layout === "legacy"
+    ? `+:${relativeModule}/**\\n-:${relativeModule}/ui/**`
+    : `+:${relativeModule}/**\\n+:lib/**\\n+:studio/**\\n+:project.yaml\\n+:libs.versions.toml\\n-:ui/**`;
+  const frontendTriggerRules = layout === "legacy"
+    ? `+:${frontendSource}/**`
+    : `+:ui/**\\n+:studio/packages/**`;
   const files = [];
   if (targets.includes("web")) {
-    const frontendSource = `${relativeModule}/ui`;
-    const backendDirectory = path.join(root, relativeModule, `.teamcity-${applicationId}-backend`);
+    const backendDirectory = path.join(pipelineRoot, `.teamcity-${applicationId}-backend`);
     files.push(
-      [path.join(backendDirectory, "settings.kts"), renderBackendSettingsKts(applicationId, relativeModule)],
+      [path.join(backendDirectory, "settings.kts"), renderBackendSettingsKts(applicationId, relativeModule, moduleName, backendTriggerRules)],
       [path.join(backendDirectory, "pom.xml"), renderPomXml(`${applicationId}-backend`)],
       [path.join(backendDirectory, "docker-compose.yml"), renderDockerComposeYml()],
     );
-    const frontendDirectory = path.join(root, relativeModule, `.teamcity-${applicationId}-frontend`);
+    const frontendDirectory = path.join(pipelineRoot, `.teamcity-${applicationId}-frontend`);
     files.push(
-      [path.join(frontendDirectory, "settings.kts"), renderFrontendSettingsKts(applicationId, frontendSource)],
+      [path.join(frontendDirectory, "settings.kts"), renderFrontendSettingsKts(applicationId, frontendSource, frontendTriggerRules)],
       [path.join(frontendDirectory, "pom.xml"), renderPomXml(`${applicationId}-frontend`)],
     );
   }
   if (targets.includes("desktop")) {
-    if (!/^apps\/[a-z0-9][a-z0-9.-]*(?:\/[a-z0-9][a-z0-9-]*)*$/.test(relativeModule)) {
-      throw new Error("desktop module path must contain safe relative app segments");
-    }
-    const directory = path.join(root, relativeModule, `.teamcity-${applicationId}-desktop`);
+    const directory = path.join(pipelineRoot, `.teamcity-${applicationId}-desktop`);
     files.push(
       [path.join(directory, "settings.kts"), renderDesktopSettings(applicationId, teamcityIdFragment(applicationId), TEAMCITY_DSL_VERSION, relativeModule)],
       [path.join(directory, "pom.xml"), renderPomXml(`${applicationId}-desktop`)],
@@ -75,11 +93,12 @@ function teamcityIdFragment(value) {
 }
 
 // 后端流水线：只负责 JAR 的构建、候选校验与部署；前端由独立流水线产出制品。
-function renderBackendSettingsKts(applicationId, relativeModule) {
+function renderBackendSettingsKts(applicationId, relativeModule, moduleName = path.basename(relativeModule), triggerRules) {
   const app = applicationId;
   const idFragment = teamcityIdFragment(app);
   const moduleDirectory = relativeModule === `apps/${app}` ? "." : relativeModule;
   const moduleChangeDirectory = moduleDirectory === "." ? "# 使用仓库根目录" : `cd -- '${moduleDirectory}'`;
+  const backendTriggerRules = triggerRules ?? `+:${relativeModule}/**\\n-:${relativeModule}/ui/**`;
   return `import jetbrains.buildServer.configs.kotlin.*
 
 version = "${TEAMCITY_DSL_VERSION}"
@@ -143,7 +162,7 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${app}
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${moduleName}
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -154,7 +173,7 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m ${app} --format=teamcity
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m ${moduleName} --format=teamcity
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -165,7 +184,7 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${app} -f executable-jar
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${moduleName} -f executable-jar
                 revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
                 case "${KOTLIN_DOLLAR}revision" in
                     "" | *[!A-Za-z0-9._-]*)
@@ -174,7 +193,7 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
                         ;;
                 esac
                 printf '%s\\n' "${KOTLIN_DOLLAR}revision" > \
-                    build/tasks/_${app}_executableJarJvm/application-revision.txt
+                    build/tasks/_${moduleName}_executableJarJvm/application-revision.txt
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -184,13 +203,13 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                artifact="${KOTLIN_DOLLAR}(find build/tasks/_${app}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                artifact="${KOTLIN_DOLLAR}(find build/tasks/_${moduleName}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
                 if [ -z "${KOTLIN_DOLLAR}artifact" ]; then
                     echo "未找到应用可执行 JAR 制品。" >&2
                     exit 2
                 fi
                 export APPLICATION_ARTIFACT="${KOTLIN_DOLLAR}artifact"
-                revision="${KOTLIN_DOLLAR}(sed -n '1p' build/tasks/_${app}_executableJarJvm/application-revision.txt)"
+                revision="${KOTLIN_DOLLAR}(sed -n '1p' build/tasks/_${moduleName}_executableJarJvm/application-revision.txt)"
                 if [ -z "${KOTLIN_DOLLAR}revision" ]; then
                     echo "未取得应用制品对应的 VCS revision。" >&2
                     exit 2
@@ -223,13 +242,13 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
         trigger {
             type = "vcsTrigger"
             param("branchFilter", "+:<default>")
-            param("triggerRules", "+:${relativeModule}/**\\n-:${relativeModule}/ui/**")
+            param("triggerRules", "${backendTriggerRules}")
         }
     }
 
     artifactRules = """
-        build/tasks/_${app}_executableJarJvm/*-jvm-executable.jar => .
-        build/tasks/_${app}_executableJarJvm/application-revision.txt => .
+        build/tasks/_${moduleName}_executableJarJvm/*-jvm-executable.jar => .
+        build/tasks/_${moduleName}_executableJarJvm/application-revision.txt => .
     """.trimIndent()
 
     requirements {
@@ -275,7 +294,7 @@ object ApplicationBackendProductionDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${app}
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${moduleName}
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -286,7 +305,7 @@ object ApplicationBackendProductionDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m ${app} --format=teamcity
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m ${moduleName} --format=teamcity
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -297,7 +316,7 @@ object ApplicationBackendProductionDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${app} -f executable-jar
+                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${moduleName} -f executable-jar
                 revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
                 case "${KOTLIN_DOLLAR}revision" in
                     "" | *[!A-Za-z0-9._-]*)
@@ -306,7 +325,7 @@ object ApplicationBackendProductionDeployment : BuildType({
                         ;;
                 esac
                 printf '%s\\n' "${KOTLIN_DOLLAR}revision" > \
-                    build/tasks/_${app}_executableJarJvm/application-revision.txt
+                    build/tasks/_${moduleName}_executableJarJvm/application-revision.txt
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -316,13 +335,13 @@ object ApplicationBackendProductionDeployment : BuildType({
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                artifact="${KOTLIN_DOLLAR}(find build/tasks/_${app}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
+                artifact="${KOTLIN_DOLLAR}(find build/tasks/_${moduleName}_executableJarJvm -type f -name '*-jvm-executable.jar' | head -n 1)"
                 if [ -z "${KOTLIN_DOLLAR}artifact" ]; then
                     echo "未找到应用可执行 JAR 制品。" >&2
                     exit 2
                 fi
                 export APPLICATION_ARTIFACT="${KOTLIN_DOLLAR}artifact"
-                revision="${KOTLIN_DOLLAR}(sed -n '1p' build/tasks/_${app}_executableJarJvm/application-revision.txt)"
+                revision="${KOTLIN_DOLLAR}(sed -n '1p' build/tasks/_${moduleName}_executableJarJvm/application-revision.txt)"
                 if [ -z "${KOTLIN_DOLLAR}revision" ]; then
                     echo "未取得应用制品对应的 VCS revision。" >&2
                     exit 2
@@ -352,8 +371,8 @@ object ApplicationBackendProductionDeployment : BuildType({
     }
 
     artifactRules = """
-        build/tasks/_${app}_executableJarJvm/*-jvm-executable.jar => .
-        build/tasks/_${app}_executableJarJvm/application-revision.txt => .
+        build/tasks/_${moduleName}_executableJarJvm/*-jvm-executable.jar => .
+        build/tasks/_${moduleName}_executableJarJvm/application-revision.txt => .
     """.trimIndent()
 
     requirements {
@@ -366,9 +385,10 @@ object ApplicationBackendProductionDeployment : BuildType({
 }
 
 // 前端流水线：独立目录、目录级触发器，只构建并部署 ui 目录下的前端制品。
-function renderFrontendSettingsKts(applicationId, frontendSource) {
+function renderFrontendSettingsKts(applicationId, frontendSource, triggerRules) {
   const app = applicationId;
   const idFragment = teamcityIdFragment(app);
+  const frontendTriggerRules = triggerRules ?? `+:${frontendSource}/**`;
   return `import jetbrains.buildServer.configs.kotlin.*
 
 version = "${TEAMCITY_DSL_VERSION}"
@@ -474,7 +494,7 @@ object ApplicationFrontendDevelopmentDeployment : BuildType({
         trigger {
             type = "vcsTrigger"
             param("branchFilter", "+:<default>")
-            param("triggerRules", "+:${frontendSource}/**")
+            param("triggerRules", "${frontendTriggerRules}")
         }
     }
 

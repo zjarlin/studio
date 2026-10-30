@@ -128,13 +128,17 @@ export function resolveFrontendLogo(config, cwd) {
   return undefined;
 }
 
-export function frontendFiles(applicationDirectory, appId, config, logo, loginAssets = []) {
+/**
+ * 生成前端宿主文件。`uiRoot` 是前端目录的父目录（legacy 布局是 apps/<app>，flat 布局是仓库根），
+ * `backendDirectory` 是导航种子迁移的落点：UI 与后端宿主在 flat 布局下不再同属一个目录。
+ */
+export function frontendFiles(uiRoot, appId, config, logo, loginAssets = [], backendDirectory = uiRoot) {
   if (config.template === "none") {
     return new Map();
   }
-  const directory = path.join(applicationDirectory, "ui");
+  const directory = path.join(uiRoot, "ui");
   const pageFiles = frontendPagePackageFiles(directory);
-  const navigationFiles = applicationNavigationFiles(applicationDirectory);
+  const navigationFiles = applicationNavigationFiles(backendDirectory);
   const files = new Map(templateFiles().map((file) => [path.join(directory, path.relative(TEMPLATE_DIRECTORY, file)), readFileSync(file)]));
   for (const [file, content] of pageFiles) {
     files.set(file, content);

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { FLAT_APPLICATION_DIRECTORY, resolveWorkspaceLayout } from "./workspace.js";
 import { isSeq, parseDocument } from "yaml";
 
 const templateDirectory = new URL("../templates/desktop/", import.meta.url);
@@ -39,7 +40,8 @@ export function desktopModuleFile(root, relativeModule) {
   return [file, document.toString()];
 }
 
-export function desktopScaffoldFiles(root, applicationId, relativeModule = `apps/${applicationId}`) {
+export function desktopScaffoldFiles(root, applicationId, relativeModule) {
+  relativeModule ??= resolveWorkspaceLayout(root) === "legacy" ? `apps/${applicationId}` : FLAT_APPLICATION_DIRECTORY;
   const directory = path.join(root, relativeModule, "desktop");
   const manifest = JSON.parse(readFileSync(new URL("package.json", templateDirectory), "utf8"));
   manifest.name = `${applicationId}-desktop`;
@@ -59,7 +61,8 @@ export function desktopScaffoldFiles(root, applicationId, relativeModule = `apps
   return files;
 }
 
-export function renderDesktopSettings(app, id, version, relativeModule = `apps/${app}`) {
+export function renderDesktopSettings(app, id, version, relativeModule) {
+  relativeModule ??= FLAT_APPLICATION_DIRECTORY;
   const platforms = [
     { id: "Mac", os: "Mac OS X", label: "macOS" },
     { id: "Windows", os: "Windows", label: "Windows" },

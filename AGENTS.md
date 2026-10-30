@@ -61,7 +61,9 @@
 ## 前端页面来源
 
 - Studio 仓库只提供后端 API、OpenAPI 契约、元数据编译器和可复用功能包，不维护、构建或托管独立的 Web 工作台。
-- 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主 `apps/<application>/ui`；可复用系统页面归 `lib/system/<feature>/ui`，完整全栈功能页面归 `lib/full-stack-<feature>/ui`，均由宿主注册表消费。
+- 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`（flat 布局；legacy 才是 `apps/<application>/ui`）。
+- 前端复用一律放 `packages/<name>`（`package.json` + `pages.ts` + `src/`）：系统页面是 `packages/system-<feature>`，组态是 `packages/scada-ui`，站点内容是 `packages/site-ui`，元数据页面是 `packages/metadata-service`。宿主用 `packages/*/pages.ts` 注册表统一消费，不复制页面。
+- 后端复用一律放 `lib/<name>`；不再有「全栈库」：`lib/full-stack-{scada,report,site}` 已拆成 `lib/{scada,report,site}` + `packages/{scada-ui,site-ui}`。
 - 功能包内的 `ui` 只存放可被宿主 Vue 工程消费的页面、API 和注册元数据，不得自行引入第二套应用壳或静态资源服务器。
 - 修改后端传输模型或端点时同步生成并校验 OpenAPI；具体客户端生成和页面构建由宿主 Vue 工程负责，Studio 构建链不得恢复前端打包插件。
 

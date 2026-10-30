@@ -2,7 +2,9 @@ modules:
   - ./apps/*
   - ./build-tools/*
   - ./lib/*/*
-  - ./lib/full-stack-*
+  - ./lib/report
+  - ./lib/scada
+  - ./lib/site
 
 plugins:
   - ./build-tools/source-generation

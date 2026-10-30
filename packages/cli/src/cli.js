@@ -23,6 +23,10 @@ import {
   assertSharedLibraryCompatible,
   contributorModuleDirectory,
   findWorkspace,
+  FLAT_APPLICATION_DIRECTORY,
+  flatWorkspaceDirectories,
+  frontendDirectory,
+  isApplicationModulePath,
   isDirectoryNonEmpty,
   isModuleRegistered,
   isPluginRegistered,
@@ -36,8 +40,11 @@ import {
   renderLocalConfig,
   renderProjectYaml,
   renderTargetProfile,
+  renderLayout,
   resolveApplicationPreset,
   resolveModule,
+  resolveWorkspaceLayout,
+  newWorkspaceModules,
   writeIfChanged,
 } from "./workspace.js";
 import { runCommand } from "./command.js";
@@ -116,6 +123,7 @@ function parseOptions(args) {
       "database-password": { type: "string" },
       "skip-studio": { type: "boolean", default: false },
       "skip-submodule": { type: "boolean", default: false },
+      layout: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "v", default: false },
     },
@@ -123,7 +131,7 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app> [--target web|desktop] [--studio-url <url>]\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
+  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--layout flat|legacy] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app> [--target web|desktop] [--studio-url <url>]\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
   --studio-url <url>
   --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>
   --target <web|desktop> (generate pipeline; repeatable, default web)\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
@@ -225,7 +233,9 @@ async function initialize(positionals, values, context, version) {
     ? resolveFrontendLogo(frontend, values["app-logo"] ? context.cwd : root)
     : undefined;
   const applicationSegments = values.app ? normalizeModuleName(values.app) : undefined;
+  const layout = values.layout ? renderLayout(values.layout).trim() : resolveWorkspaceLayout(root, context.env);
   const applicationOptions = {
+    layout,
     captchaWatermark: values["captcha-watermark"] ?? frontend.defaults.title,
     preset: resolveApplicationPreset(values.preset),
   };
@@ -241,21 +251,20 @@ async function initialize(positionals, values, context, version) {
     const external = infrastructure.mode === "published" ? publishedContributors() : [];
     validateNewScaffolds(root, scaffolds, readContributors(root, external));
     const application = scaffolds[0];
-    frontendFiles(application.directory, application.id, frontend, logo, loginAssets);
+    const frontendRoot = layout === "legacy" ? application.directory : root;
+    frontendFiles(frontendRoot, application.id, frontend, logo, loginAssets, application.directory);
   }
   if (!values["dry-run"]) {
     await mkdir(root, { recursive: true });
   }
   const projectSource = projectExists ? await readFile(projectFile, "utf8") : "";
-  const newWorkspaceModules = infrastructure.mode === "source"
-    ? undefined
-    : ["./apps/*", "./lib/*", ...STUDIO_MODULES];
+  const workspaceModules = newWorkspaceModules(layout, infrastructure.mode);
   const renderedProject = renderProjectYaml(
     projectSource,
     STUDIO_MODULES,
     projectExists,
     STUDIO_PLUGINS,
-    newWorkspaceModules,
+    workspaceModules,
   );
   const gitignoreFile = path.join(root, ".gitignore");
   const gitignoreSource = existsSync(gitignoreFile) ? await readFile(gitignoreFile, "utf8") : "";
@@ -300,6 +309,13 @@ async function initialize(positionals, values, context, version) {
 
   await writeIfChanged(projectFile, renderedProject, values["dry-run"], context.output);
   await writeIfChanged(gitignoreFile, renderGitignore(gitignoreSource), values["dry-run"], context.output);
+  const layoutFile = path.join(root, ".code-studio", "layout");
+  await writeIfChanged(layoutFile, renderLayout(layout), values["dry-run"], context.output);
+  if (layout !== "legacy") {
+    for (const [file, content] of flatWorkspaceDirectories(root)) {
+      await writeIfChanged(file, content, values["dry-run"], context.output);
+    }
+  }
   if (!existsSync(localFile) || databaseOptions.some((value) => value !== undefined)) {
     await writeIfChanged(
       localFile,
@@ -353,8 +369,9 @@ async function initialize(positionals, values, context, version) {
     values["dry-run"],
     context.output,
   );
-  const applicationCount = contributors.filter((contributor) =>
-    path.relative(root, contributorModuleDirectory(contributor.file)).split(path.sep)[0] === "apps").length;
+  const applicationCount = contributors.filter((contributor) => isApplicationModulePath(
+    path.relative(root, contributorModuleDirectory(contributor.file)).split(path.sep).join("/"),
+  )).length;
   const runFile = path.join(root, CREATE_APPLICATION_RUN_FILE);
   if (applicationCount === 0) {
     await writeIfChanged(
@@ -432,7 +449,7 @@ async function addModule(positionals, values, context, initialized = {}) {
     return addDto(positionals, values, context);
   }
   if (!["app", "library"].includes(kind) || !name || positionals.length !== 3) {
-    throw new Error("usage: code-studio add <app|library|model|dto> <name>");
+    throw new Error("usage: code-studio add <app|library> <name>");
   }
   const root = initialized.root ?? findWorkspace(context.cwd);
   if (kind === "library" && (values.infra || values["platform-version"])) {
@@ -452,7 +469,9 @@ async function addModule(positionals, values, context, initialized = {}) {
   const frontend = kind === "app"
     ? initialized.frontend ?? resolveFrontendConfig(root, values, context.cwd)
     : undefined;
+  const layout = resolveWorkspaceLayout(root, context.env);
   const applicationOptions = {
+    layout,
     captchaWatermark: values["captcha-watermark"] ?? frontend?.defaults.title,
     preset: resolveApplicationPreset(values.preset),
   };
@@ -463,12 +482,17 @@ async function addModule(positionals, values, context, initialized = {}) {
       ? resolveFrontendLogo(frontend, values["app-logo"] ? context.cwd : root)
       : undefined);
     const application = scaffolds[0];
-    const uiFiles = frontendFiles(application.directory, application.id, frontend, logo, loginAssets);
+    const frontendRoot = layout === "legacy" ? application.directory : root;
+    const uiFiles = frontendFiles(frontendRoot, application.id, frontend, logo, loginAssets, application.directory);
     for (const [file, content] of uiFiles) {
       application.files.set(file, content);
     }
     // TeamCity 流水线本身就是配置文件，直接落盘到 .teamcity-<app>/ 目录，不引入中间抽象。
-    for (const [file, content] of teamcityScaffoldFiles(root, application.id)) {
+    for (const [file, content] of teamcityScaffoldFiles(root, application.id, {
+      relativeModule: application.relativeDirectory,
+      applicationName: segments.at(-1),
+      layout,
+    })) {
       application.files.set(file, content);
     }
   }
@@ -652,11 +676,14 @@ async function generateFrontendModule(positionals, values, context) {
       : [values.models];
   const parsed = parseGenerateArguments(["--application", application, ...modelCodes]);
   const studioUrl = (values["studio-url"] ?? context.env.STUDIO_URL ?? DEFAULT_STUDIO_URL).replace(/\/$/, "");
-  const applicationDirectory = path.join(findWorkspace(context.cwd), "apps", application);
+  const root = findWorkspace(context.cwd);
+  const layout = resolveWorkspaceLayout(root, context.env);
+  const relativeModule = resolveModule(root, application);
+  const applicationUi = path.join(root, frontendDirectory(root, relativeModule, layout));
   const result = await generateFrontend({
     application: parsed.applicationCode,
     modelCodes: parsed.modelCodes,
-    cwd: path.join(applicationDirectory, "ui"),
+    cwd: applicationUi,
     studioUrl,
   });
   if (result.createdFiles.length) context.output(`created ${result.createdFiles.join(", ")}`);
@@ -675,10 +702,12 @@ async function generatePipelineModule(positionals, values, context) {
   }
   const root = findWorkspace(context.cwd);
   const relativeModule = resolveModule(root, application);
-  if (!relativeModule.startsWith("apps/")) {
+  if (!isApplicationModulePath(relativeModule)) {
     throw new Error(`pipeline generation requires an app module, got ${relativeModule}`);
   }
-  const applicationId = path.basename(relativeModule);
+  const applicationId = resolveWorkspaceLayout(root, context.env) === "legacy"
+    ? path.basename(relativeModule)
+    : moduleContributor(root, relativeModule).id;
   const requested = values.target ?? [];
   const targets = resolvePipelineTargets(requested);
   let desktopModule;
@@ -750,8 +779,9 @@ function moduleTask(positionals, context, command, taskName) {
 function assertPublishedApplicationDependencies(root, contributors, platformVersion) {
   const expectedDependencies = publishedDependencies();
   const expectedContributorClasspath = publishedContributorCoordinates(platformVersion);
-  const applications = contributors.filter((contributor) =>
-    path.relative(root, contributorModuleDirectory(contributor.file)).split(path.sep)[0] === "apps");
+  const applications = contributors.filter((contributor) => isApplicationModulePath(
+    path.relative(root, contributorModuleDirectory(contributor.file)).split(path.sep).join("/"),
+  ));
   for (const application of applications) {
     const moduleFile = path.join(contributorModuleDirectory(application.file), "module.yaml");
     const source = readFileSyncUtf8(moduleFile);
@@ -780,12 +810,46 @@ function assertSourceInfrastructureBoundary(root, contributors) {
     throw new Error("lib/infra/cache must be an ordinary library, not a metadata contributor");
   }
   const invalidApplication = contributors.find((contributor) => {
-    const category = path.relative(root, contributorModuleDirectory(contributor.file)).split(path.sep)[0];
-    return category === "apps" && contributor.requires.includes("cache");
+    const relativeDirectory = path.relative(root, contributorModuleDirectory(contributor.file)).split(path.sep).join("/");
+    return isApplicationModulePath(relativeDirectory) && contributor.requires.includes("cache");
   });
   if (invalidApplication) {
     throw new Error(`${invalidApplication.id} must not require cache as a metadata contributor`);
   }
+}
+
+// studio/apps 下的内部示例应用（iot-app、dev-host）只在 studio 自己的 project.yaml 里编译；
+// 应用工作区只登记应用壳确实引用的 client-contract。
+const STUDIO_CLIENT_CONTRACT = "studio/apps/client-contract";
+
+// 递归收集 studio 下真实存在的 Kotlin 模块目录，供 doctor 逐个核对 project.yaml 登记情况。
+function studioModuleDirectories(root) {
+  const found = [];
+  const walk = (relative) => {
+    const directory = path.join(root, relative);
+    if (!existsSync(directory)) {
+      return;
+    }
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory() || ["build", "generated", "node_modules"].includes(entry.name)) {
+        continue;
+      }
+      const child = `${relative}/${entry.name}`;
+      if (existsSync(path.join(root, child, "module.yaml"))) {
+        found.push(child);
+      }
+      walk(child);
+    }
+  };
+  // 只核对应用工作区必然消费的两类目录；studio/apps 下的内部示例应用（iot-app、dev-host）
+  // 归 studio 自己的 project.yaml，应用工作区不登记它们。
+  for (const category of ["studio/build-tools", "studio/lib"]) {
+    walk(category);
+  }
+  if (existsSync(path.join(root, STUDIO_CLIENT_CONTRACT))) {
+    found.push(STUDIO_CLIENT_CONTRACT);
+  }
+  return found.sort();
 }
 
 function doctor(context, version) {
@@ -793,9 +857,10 @@ function doctor(context, version) {
   const infrastructure = resolveInfrastructureConfig(root).config;
   const externalContributors = infrastructure.mode === "published" ? publishedContributors() : [];
   const projectSource = readFileSyncUtf8(path.join(root, "project.yaml"));
-  for (const required of STUDIO_MODULES) {
-    if (!isModuleRegistered(projectSource, required.replace("/*", "/example"))) {
-      throw new Error(`project.yaml does not register ${required}`);
+  // 校验口径按磁盘上的真实 contributor 模块：project.yaml 用通配或显式清单登记都允许，只要每个模块都被覆盖。
+  for (const relativeModule of studioModuleDirectories(root)) {
+    if (!isModuleRegistered(projectSource, relativeModule)) {
+      throw new Error(`project.yaml does not register ${relativeModule}`);
     }
   }
   for (const required of STUDIO_PLUGINS) {
@@ -963,6 +1028,9 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   }
   if (values.preset !== undefined && !((command === "init" && values.app) || (command === "add" && positionals[1] === "app"))) {
     throw new Error("--preset is only valid for init --app and add app");
+  }
+  if (values.layout !== undefined && command !== "init") {
+    throw new Error("--layout is only valid for init");
   }
   if (command === "init") {
     await initialize(positionals, values, context, version);

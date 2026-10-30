@@ -59,7 +59,7 @@ export default ({ mode }: ConfigEnv): UserConfig => {
                 },
                 {
                     find: '@system-user-ui',
-                    replacement: `${pathResolve('../../../lib/system/user/ui/src/views')}`
+                    replacement: `${pathResolve('../../../packages/system-user/src/views')}`
                 },
                 {
                     find: 'vue-i18n',

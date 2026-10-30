@@ -24,7 +24,7 @@ function run(root, ...args) {
   const command = args[0] === "init" && !args.includes("--infra")
     ? [...args, "--infra", "published"]
     : args;
-  return main(command, { cwd: root, env: {}, output: (line) => output.push(line) }).then(() => output.join("\n"));
+  return main(command, { cwd: root, env: { CODE_STUDIO_LAYOUT: "legacy" }, output: (line) => output.push(line) }).then(() => output.join("\n"));
 }
 
 function readConfig(root, app = "example") {
@@ -190,11 +190,11 @@ test("system page packages and their APIs preserve canonical source bytes with d
   const manifest = JSON.parse(manifestSource);
   assert.equal(manifest.formatVersion, 1);
   assert.deepEqual(manifest.packages, [
-    { feature: "file", source: "lib/system/file/ui" },
-    { feature: "foundation", source: "lib/system/foundation/ui" },
-    { feature: "logger", source: "lib/system/logger/ui" },
-    { feature: "user", source: "lib/system/user/ui" },
-    { feature: "lowcode", source: "lib/metadata/impl-metadata-service/ui" },
+    { feature: "file", source: "packages/system-file" },
+    { feature: "foundation", source: "packages/system-foundation" },
+    { feature: "logger", source: "packages/system-logger" },
+    { feature: "user", source: "packages/system-user" },
+    { feature: "lowcode", source: "packages/metadata-service" },
   ]);
   const targets = manifest.files.map((file) => file.target);
   assert.deepEqual(targets, [...targets].sort((left, right) => left.localeCompare(right)));
@@ -253,8 +253,8 @@ test("missing canonical page sources fail init before any workspace files are wr
       assert.match(error.message, /Frontend page package sources are missing from the CLI checkout/);
       const missing = error.message.split("\n").slice(1);
       assert.deepEqual(missing, [...missing].sort());
-      assert.ok(missing.includes("lib/system/user/ui/src/views/system/user/index.vue"));
-      assert.ok(missing.includes("apps/iot-app/ui/src/api/system/user/index.ts"));
+      assert.ok(missing.includes("packages/system-user/src/views/system/user/index.vue"));
+      assert.ok(missing.includes("packages/system-api/src/system/user/index.ts"));
       return true;
     },
   );

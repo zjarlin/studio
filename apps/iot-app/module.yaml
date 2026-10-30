@@ -41,8 +41,8 @@ dependencies:
   - ../../lib/security/impl-security-ktor
   - ../../lib/studio/impl-studio-ktor
   - ../../lib/web/impl-web-ktor
-  - ../../lib/full-stack-report
-  - ../../lib/full-stack-scada
+  - ../../lib/report
+  - ../../lib/scada
 
 settings:
   jvm:

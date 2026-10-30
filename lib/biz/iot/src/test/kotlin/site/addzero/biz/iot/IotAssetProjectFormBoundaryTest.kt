@@ -50,4 +50,4 @@ class IotAssetProjectFormBoundaryTest {
 private const val MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20261014_100000__hide_project_in_asset_forms.sql"
 private const val INTERCEPTOR_PATH =
-    "../../../apps/iot-platform/ui/src/config/axios/service.ts"
+    "../../../ui/src/config/axios/service.ts"
