@@ -401,7 +401,11 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.equal(project.modules.filter((entry) => entry === "./studio/lib/*/*").length, 1);
   assert.equal(project.modules.filter((entry) => entry === "./studio/build-tools/*").length, 1);
   assert.equal(project.modules.includes("./lib/*"), false);
-  assert.equal(firstIgnore, "build/\n/studio/\n.code-studio/local.yaml\n");
+  // 构建产物与依赖目录必须在首次 `git add` 前就被忽略，否则新仓库会把 build/ 与 node_modules 装进去。
+  assert.equal(
+    firstIgnore,
+    "build/\n/studio/\n.code-studio/local.yaml\n.gradle/\n.idea/\n*.iml\n**/build/\n**/node_modules/\n**/dist/\n*.log\n",
+  );
   assert.equal(readFileSync(path.join(workspace, "libs.versions.toml"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "libs.versions.toml"), "utf8"));
   assert.equal(readFileSync(path.join(workspace, "kotlin"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8"));
   assert.equal(readFileSync(path.join(workspace, "kotlin.bat"), "utf8").replaceAll("\r\n", "\n"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin.bat"), "utf8").replaceAll("\r\n", "\n"));

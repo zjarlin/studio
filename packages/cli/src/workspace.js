@@ -337,9 +337,23 @@ export function isPluginRegistered(projectSource, pluginPath) {
   return sequenceValues(plugins).includes(pluginPath);
 }
 
+// 新项目首次 `git add` 之前就必须存在的忽略规则：构建产物、依赖目录与本地凭据不能进仓库。
+const BASELINE_GITIGNORE = [
+  "/studio/",
+  ".code-studio/local.yaml",
+  ".gradle/",
+  ".idea/",
+  "*.iml",
+  "build/",
+  "**/build/",
+  "**/node_modules/",
+  "**/dist/",
+  "*.log",
+];
+
 export function renderGitignore(source) {
   const lines = source.split(/\r?\n/);
-  const missing = ["/studio/", ".code-studio/local.yaml"].filter((entry) => !lines.includes(entry));
+  const missing = BASELINE_GITIGNORE.filter((entry) => !lines.includes(entry));
   if (missing.length === 0) {
     return source;
   }
