@@ -6,7 +6,7 @@
 `WRITE_DEVICE`、`SET_VARIABLE`、`RUN_FLOW`、`RUN_SCRIPT` 与 `HTTP_REQUEST`。调用者必须是当前项目成员并具有
 `scada:engineering:access`（或全局）权限；设备写入还会校验设备装配属于当前项目，内部变量写入走资产修订事务。
 `HTTP_REQUEST` 固定发送 JSON POST，应用宿主必须通过 `ScadaHttpActionGateway` 实施网络策略；
-`iot-platform` 默认拒绝全部地址，只允许 `SCADA_HTTP_ACTION_ALLOWED_ORIGINS` 中逗号分隔的精确 HTTP(S) origin，
+`iot-platform` 默认拒绝全部地址，只允许 `app.scada.httpAction.allowedOrigins`（环境变量 `SCADA_HTTP_ACTION_ALLOWED_ORIGINS`）中逗号分隔的精确 HTTP(S) origin，
 禁止重定向，请求和响应体上限均为 64 KiB。`OPEN_SCREEN`、`SHOW_MESSAGE`、`SHOW_DIALOG` 与 `DELAY` 是宿主 UI 行为，不经后端执行。`RUN_SCRIPT` 从当前项目已保存脚本资产读取源码，并复用受限解释器；脚本不接受客户端源码或任意代码。画面事件引用的流程、脚本和目标画面在保存时校验项目内存在，并参与依赖保护与删除阻止。
 
 `POST /iot/scada-asset/flows/{code}/run?projectId=...` 与画面 `RUN_FLOW` 动作共用 `ScadaFlowService.run`。服务入口在读取流程与创建设备连接之前校验项目成员、租户上下文和工程权限；直接调用流程接口不能绕过画面动作的授权边界。缺少工程权限时沿用平台授权异常响应，任何节点均不会执行。

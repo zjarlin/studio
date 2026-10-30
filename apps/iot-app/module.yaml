@@ -28,6 +28,7 @@ dependencies:
   - ../../lib/iot/protocol-reader
   - ../../lib/iot/device-runtime
   - ../../lib/iot/impl-iot-ktor
+  - ../../lib/iot/impl-iot-scada-ktor
   - ../../lib/object-storage/impl-object-storage-postgresql
   - ../../lib/banner/impl-banner-ktor
   - ../../lib/business-controller/impl-business-controller-ktor

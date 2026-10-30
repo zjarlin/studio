@@ -12,11 +12,16 @@ interface ScadaEvaluator {
     suspend fun evaluate(input: String): String
 }
 
-/** Node 路径由桌面或服务器宿主注入；代码随 JAR 发布，不依赖源码目录。 */
-@Single
-class ScadaNodeSettings {
-    val executable: String = System.getenv("SCADA_NODE_EXECUTABLE")?.takeIf { it.isNotBlank() } ?: "node"
-}
+/**
+ * 计算进程的 Node 可执行文件。
+ *
+ * 本包不读宿主配置：路径由宿主通过 `ScadaHostConfigSpi` 注入（见 `lib/iot/impl-iot-scada-ktor`）。
+ * 无参构造只为无宿主的测试与独立调用保留，值取自 `SCADA_NODE_EXECUTABLE`。
+ */
+open class ScadaNodeSettings(val executable: String = defaultExecutable())
+
+private fun defaultExecutable(): String =
+    System.getenv("SCADA_NODE_EXECUTABLE")?.takeIf { it.isNotBlank() } ?: "node"
 
 /** 单次计算拥有独立进程、受限堆和超时，取消或异常后回收进程与临时资源。 */
 @Single

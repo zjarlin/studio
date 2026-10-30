@@ -1,9 +1,16 @@
-package site.addzero.application.iot_app.scada
+package site.addzero.starter.scada
 
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import org.koin.core.annotation.Single
 import site.addzero.biz.iot.assembly.AssemblyKind
 import site.addzero.biz.iot.assembly.AssemblyOwner
@@ -12,13 +19,6 @@ import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.runtime.DeviceConnections
 import site.addzero.iot.runtime.DeviceExecutions
 import site.addzero.studio.scada.internal.ScadaDeviceGateway
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 
 /**
  * 把 SCADA 流程的设备读写节点接到 IoT 设备装配配置。
