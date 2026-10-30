@@ -1220,3 +1220,16 @@ test("add app threads --app-port/--web-port into the pipelines and rejects colli
   assert.notEqual(wrongCommand.status, 0);
   assert.match(wrongCommand.stderr, /only valid for init --app and add app/);
 });
+
+test("app-title reaches the static index.html so the browser tab is named", () => {
+  const workspace = temporaryDirectory("flat-title");
+  // 用例环境把 CODE_STUDIO_LAYOUT 固定成 legacy，标题回归只针对根目录 ui/ 的新布局，必须显式指定。
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--layout", "flat", "--app", "orders", "--app-title", "猛矿业氨氮废水处理"));
+  // 模板 index.html 的 <title> 为空：生成时必须写入标题，否则静态首帧是无名标签页。
+  const html = readFileSync(path.join(workspace, "ui", "index.html"), "utf8");
+  assert.match(html, /<title>猛矿业氨氮废水处理<\/title>/);
+  const config = JSON.parse(readFileSync(path.join(workspace, "ui", "app.config.json"), "utf8"));
+  assert.equal(config.title, "猛矿业氨氮废水处理");
+  // 运行时也要设 document.title（layout 里按页面名拼接时以它为基名）。
+  assert.match(readFileSync(path.join(workspace, "ui", "src", "main.ts"), "utf8"), /document\.title = appConfig\.title/);
+});
