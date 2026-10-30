@@ -209,6 +209,11 @@ function canonicalRepositoryUrl(repository) {
     .replace(/\.git$/, "");
 }
 
+// .gitmodules 会进仓库并跟随 clone：凭据只能留在本地 origin，绝不能写进去。
+function publicRepositoryUrl(repository) {
+  return repository.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, "$1");
+}
+
 function isLocalRepositoryUrl(repository) {
   return repository.startsWith("/")
     || repository.startsWith("./")
@@ -244,36 +249,46 @@ function writeGitmodulesUrl(gitmodules, source, repository) {
 function ensureStudioSubmodule(root, repository, dryRun, output) {
   const modulePath = "studio";
   const gitmodules = path.join(root, ".gitmodules");
-  const link = runCommand("git", ["ls-files", "-s", modulePath], { cwd: root, capture: true, allowFailure: true });
-  const revision = link && link.startsWith("160000") ? link.split(/\s+/)[2] : undefined;
-  const existing = existsSync(gitmodules) ? readFileSync(gitmodules, "utf8") : "";
+  // ls-files -s 的字段是 <mode> <sha> <stage>\t<path>，revision 是第二列。
+  const link = runCommand("git", ["ls-files", "-s", "--", modulePath], { cwd: root, capture: true, allowFailure: true });
+  const revision = link && link.startsWith("160000") ? link.split(/\s+/)[1] : undefined;
+  const publicUrl = publicRepositoryUrl(repository);
   if (isLocalRepositoryUrl(repository)) {
-    output(`警告：studio 子模块地址是本机路径 ${repository}，CI 与其他开发者无法 checkout；`
+    output(`警告：studio 地址是本机路径 ${repository}，CI 与其他开发者无法 checkout；`
       + "请用 --studio-repo 或 CODE_STUDIO_STUDIO_REPOSITORY_URL 指定仓库 URL 后重跑");
   }
+
   if (revision) {
     output(`studio 已是 git submodule（${revision}）`);
-    if (!dryRun && writeGitmodulesUrl(gitmodules, existing, repository)) {
-      output(`更正 .gitmodules 中 studio 的地址为 ${repository}`);
+  } else {
+    output(`${dryRun ? "would register" : "register"} Studio as git submodule at ${modulePath}`);
+    if (dryRun) {
+      return;
     }
-    return;
+    runCommand("git", ["add", "--force", "--", modulePath], { cwd: root, capture: true });
   }
-  output(`${dryRun ? "would register" : "register"} Studio as git submodule at ${modulePath}`);
   if (dryRun) {
     return;
   }
-  writeGitmodulesUrl(gitmodules, existing, repository);
-  runCommand("git", ["add", "--force", "--", modulePath], { cwd: root, capture: true });
+
+  // 已登记也要校正 url：从本机工作区 clone 出来的子模块 origin 是文件路径，
+  // 照抄进 .gitmodules 会让流水线 checkout 直接失败。
+  const existing = existsSync(gitmodules) ? readFileSync(gitmodules, "utf8") : "";
+  if (writeGitmodulesUrl(gitmodules, existing, publicUrl)) {
+    output(`写入 .gitmodules 中 studio 的地址：${publicUrl}`);
+  }
   // 历史工作区把 studio 当普通 clone 忽略过，那行必须去掉，否则 gitlink 永远进不了提交。
+  // 已登记 submodule 的仓库也要清：忽略规则会让子模块 checkout 后的内容不参与 gitlink 提交。
   const ignoreFile = path.join(root, ".gitignore");
   if (existsSync(ignoreFile)) {
     const source = readFileSync(ignoreFile, "utf8");
     const cleaned = source
       .split("\n")
-      .filter((line) => !["/studio/", "studio/", "studio"].includes(line.trim()))
+      .filter((line) => !["/studio/", "studio/", "studio", "/studio"].includes(line.trim()))
       .join("\n");
     if (cleaned !== source) {
       writeFileSync(ignoreFile, cleaned);
+      output("从 .gitignore 移除 studio 忽略规则（studio 是 git submodule）");
     }
   }
 }
