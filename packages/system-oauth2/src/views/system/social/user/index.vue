@@ -126,7 +126,7 @@ import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { dateFormatter } from '@/utils/formatTime'
 import * as SocialUserApi from '@/api/system/social/user'
 import SocialUserDetail from './SocialUserDetail.vue'
-import { createImageViewer } from '@/components/ImageViewer'
+import { createImageViewer } from '@ui-kit/components/ImageViewer'
 
 defineOptions({ name: 'SocialUser' })
 

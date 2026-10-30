@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -6,6 +8,21 @@ import AutoImport from 'unplugin-auto-import/vite'
 import UnoCSS from 'unocss/vite'
 import { presetWind3 } from 'unocss'
 import appConfig from './app.config.json'
+
+/** 向上找到含 studio/packages 的仓库根：flat（ui/ 在根）与 legacy（apps/<app>/ui）都能解析。 */
+const resolveStudioPackages = () => {
+  let directory = fileURLToPath(new URL('.', import.meta.url))
+  for (let depth = 0; depth < 6; depth += 1) {
+    const candidate = path.join(directory, 'studio', 'packages')
+    if (existsSync(path.join(candidate, 'iot', 'pages.ts'))) {
+      return candidate
+    }
+    const parent = path.dirname(directory)
+    if (parent === directory) break
+    directory = parent
+  }
+  throw new Error('未找到 studio/packages：应用必须检出 studio 子模块')
+}
 
 export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'API_PROXY_')
@@ -35,7 +52,35 @@ export default defineConfig(({ mode }) => {
       UnoCSS({ presets: [presetWind3()] })
     ],
     resolve: {
-      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+        // 前端复用的唯一实现在 studio/packages：页面包与基础 UI 都从这里引用，
+        // 不再复制副本，改一遍 studio 所有应用同时生效。
+        // 页面包入口单列一个别名：@iot 指向包内 src，@iot-pages 指向 pages.ts 入口。
+        '@iot-pages': path.join(resolveStudioPackages(), 'iot', 'pages.ts'),
+        '@iot': path.join(resolveStudioPackages(), 'iot', 'src'),
+        '@ui-kit': path.join(resolveStudioPackages(), 'ui-kit', 'src'),
+        '@metadata-ui': path.join(resolveStudioPackages(), 'metadata-ui', 'src', 'index.ts')
+      },
+      // 包内裸依赖不在本应用 node_modules 下，必须 dedupe 回应用根依赖。
+      dedupe: [
+        'vue',
+        'vue-router',
+        'vue-i18n',
+        'element-plus',
+        '@element-plus/icons-vue',
+        'echarts',
+        'axios',
+        'lodash-es',
+        'dayjs',
+        'pinia',
+        'pinyin-pro',
+        '@vueuse/core',
+        '@amap/amap-jsapi-loader',
+        'ag-grid-community',
+        'ag-grid-vue3',
+        'vue-types'
+      ]
     },
     server: { port: 5173, proxy },
     preview: { proxy },

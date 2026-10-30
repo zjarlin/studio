@@ -8,6 +8,7 @@ import {
 } from 'vue'
 import ContentWrap from '@/components/ContentWrap.vue'
 import Dialog from '@/components/Dialog.vue'
+import Drawer from '@ui-kit/components/Drawer/index.vue'
 import DictTag from '@/components/DictTag/src/DictTag.vue'
 import { Icon } from '@/components/Icon'
 import IconSelect from '@/components/IconSelect.vue'
@@ -30,7 +31,7 @@ const updatePermission = (
 }
 
 export const installPageHost = (app: App) => {
-  const components = { ContentWrap, Dialog, DictTag, Icon, IconSelect, Pagination, Tooltip }
+  const components = { ContentWrap, Dialog, Drawer, DictTag, Icon, IconSelect, Pagination, Tooltip }
   for (const [name, component] of Object.entries(components)) {
     app.component(name, component)
   }

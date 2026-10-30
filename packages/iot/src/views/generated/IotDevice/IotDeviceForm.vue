@@ -47,8 +47,8 @@
 import { getIntDictOptions } from '@/utils/dict'
 import { pinyin } from 'pinyin-pro'
 import { useWindowSize } from '@vueuse/core'
-import { UploadImg } from '@/components/UploadFile'
-import AMap from '@/components/Map/index.vue'
+import { UploadImg } from '@ui-kit/components/UploadFile'
+import AMap from '@ui-kit/components/Map/index.vue'
 import request from '@/config/axios'
 import * as IotDeviceApi from './IotDeviceApi'
 

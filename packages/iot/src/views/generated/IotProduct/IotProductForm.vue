@@ -51,7 +51,7 @@
 import { getIntDictOptions } from '@/utils/dict'
 import { pinyin } from 'pinyin-pro'
 import { useWindowSize } from '@vueuse/core'
-import { UploadImg } from '@/components/UploadFile'
+import { UploadImg } from '@ui-kit/components/UploadFile'
 import request from '@/config/axios'
 import * as IotProductApi from './IotProductApi'
 

@@ -4,22 +4,28 @@ import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-rou
 import { pageMetadata } from '@/features/navigation/catalog.mjs'
 import { isPathAccessible } from '@/features/navigation/access'
 import { hasSession, safeRedirect } from '@/utils/auth'
+import { pages as studioIotPages } from '@iot-pages'
 
-const pages = {
+// 三种来源的 loader 形状不同（单文件 glob 给 modules，页面包给 pages.ts 的 loader），
+// 这里统一成 vue-router 可接受的组件/懒加载入口。
+const pages: Record<string, Component | (() => Promise<{ default: Component }>)> = {
   ...import.meta.glob<{ default: Component }>('/src/pages/**/*.vue'),
   // 元数据生成页面物化在 src/views/generated，页面仍由同一套文件路由与权限守卫消费。
   ...import.meta.glob<{ default: Component }>('/src/views/generated/**/*.vue'),
-  ...import.meta.glob<{ default: Component }>('/src/page-packages/*/src/views/**/index.vue')
+  ...import.meta.glob<{ default: Component }>('/src/page-packages/*/src/views/**/index.vue'),
+  // 能力页面（IoT 产品与设备、告警、规则、装配、工单等）的唯一实现在 studio/packages/iot：
+  // 直接消费页面包入口，不复制副本，改一遍 studio 所有应用同时生效。
+  ...studioIotPages
 }
 const routes: RouteRecordRaw[] = Object.entries(pages)
   .filter(([file]) => !file.includes('/components/'))
   .sort(([left], [right]) => left.localeCompare(right))
   .map(([file, component]) => {
+    // 三种来源（自建页面、元数据生成页、复用包）统一按 /views 之后的部分推导路径。
     const path =
-      file
-        .replace(/^\/src\/page-packages\/[^/]+\/src\/views/, '')
-        .replace('/src/views', '')
-        .replace('/src/pages', '')
+      (file.includes('/views')
+        ? file.slice(file.lastIndexOf('/views') + '/views'.length)
+        : file.replace('/src/pages', ''))
         .replace(/\.vue$/, '')
         .replace(/\/index$/, '') || '/'
     if (path === '/[...path]') {

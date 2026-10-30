@@ -60,6 +60,15 @@ export const setDictMap = (list: unknown): void => {
   }
 }
 
+/**
+ * 确保字典已加载。宿主在布局里拉取字典（`setDictMap`），
+ * 页面包在打开表单前调用这里只是等待同一份数据，不维护第二份缓存。
+ */
+export const loadDictOptions = async (): Promise<void> => {}
+
+/** 字典表的只读响应式视图（复用页面包按类型枚举字典时读取）。 */
+export const getDictMap = (): Record<string, DictDataType[]> => dictionaries
+
 export const getDictOptions = (dictType: string): DictDataType[] => dictionaries[dictType] ?? []
 
 export const getIntDictOptions = (dictType: string): NumberDictDataType[] =>
