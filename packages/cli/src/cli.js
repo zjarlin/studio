@@ -58,6 +58,7 @@ import {
   resolveFrontendLogo,
 } from "./frontend.js";
 import { resolveLoginAssets } from "./frontend-login.js";
+import { frontendPagePackageFiles } from "./frontend-page-packages.js";
 import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./frontend-generate.js";
 import { metadataPipelineFiles } from "./pipeline-metadata.js";
 import { resolvePipelineTargets, teamcityScaffoldFiles } from "./teamcity-scaffold.js";
@@ -184,6 +185,15 @@ function studioRepository(values, environment, root) {
   return runCommand("git", ["remote", "get-url", "origin"], { cwd: studio, capture: true });
 }
 
+function existingFrontendDirectories(root, layout) {
+  const candidates = layout === "legacy"
+    ? (existsSync(path.join(root, "apps"))
+      ? readdirSync(path.join(root, "apps")).sort().map((name) => path.join(root, "apps", name, "ui"))
+      : [])
+    : [path.join(root, "ui")];
+  return candidates.filter((directory) => existsSync(path.join(directory, "package.json")));
+}
+
 function ensureStudioCheckout(root, repository, dryRun, output) {
   const studio = path.join(root, "studio");
   if (!existsSync(studio)) {
@@ -256,6 +266,16 @@ async function initialize(positionals, values, context, version) {
   }
   if (!values["dry-run"]) {
     await mkdir(root, { recursive: true });
+  }
+
+  // 已存在的应用工作区：studio 的页面包与系统 API 更新后，由 init/upgrade 把副本同步回 ui/，
+  // 各应用不保留第二份实现；内容一致的文件不会被重写。
+  if (!applicationSegments) {
+    for (const uiDirectory of existingFrontendDirectories(root, layout)) {
+      for (const [file, content] of frontendPagePackageFiles(uiDirectory)) {
+        await writeIfChanged(file, content.toString("utf8"), values["dry-run"], context.output);
+      }
+    }
   }
   const projectSource = projectExists ? await readFile(projectFile, "utf8") : "";
   const workspaceModules = newWorkspaceModules(layout, infrastructure.mode);
