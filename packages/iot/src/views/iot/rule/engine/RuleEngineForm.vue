@@ -346,12 +346,9 @@ import {
   type RuleActionDsl,
   type RuleComparisonOperator,
   type RuleCompileResult,
-  type RuleDraft,
   type RuleDsl,
-  type RuleExpressionDsl,
   type RuleFactCatalog,
   type RuleFactDefinition,
-  type RuleFactSourceDefinition,
   type RuleSimulation
 } from '@iot/api/iot/rule/engine'
 

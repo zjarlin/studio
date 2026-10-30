@@ -158,14 +158,19 @@ const statusOptions = [
   { label: '已停用', value: 'DISABLED' }
 ]
 
-const statusMeta = (status: RuleLifecycleState): { label: string; type: 'primary' | 'success' | 'warning' | 'info' | 'danger' } =>
+type StatusTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
+
+const statusMeta = (status: RuleLifecycleState): { label: string; type: StatusTagType } =>
   ({
     DRAFT: { label: '草稿', type: 'info' },
     VALIDATED: { label: '已校验', type: 'primary' },
     PUBLISHED: { label: '已发布', type: 'success' },
     DISABLED: { label: '已停用', type: 'warning' },
-    ARCHIVED: { label: '已归档', type: 'info' as const }
-  })[status] ?? { label: status, type: 'info' as const }
+    ARCHIVED: { label: '已归档', type: 'info' }
+  } as Record<RuleLifecycleState, { label: string; type: StatusTagType }>)[status] ?? {
+    label: status,
+    type: 'info'
+  }
 
 const conditionSummary = (dsl: RuleDraft['dsl']) => {
   if (dsl.when.type === 'AGGREGATE') {

@@ -172,8 +172,8 @@ const queryParams = reactive({
 })
 
 const receiverNames = (config: AlertConfig) =>
-  config.pushRecipients
-    .map((user) => r.name)
+  (config.pushRecipients ?? [])
+    .map((user) => user.name)
     .filter(Boolean)
     .join('、')
 
