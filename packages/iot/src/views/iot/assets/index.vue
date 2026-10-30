@@ -32,6 +32,10 @@
           />
         </el-select>
         <el-input v-model="productKeyword" clearable placeholder="搜索产品名称" />
+        <!-- 分类是产品的筛选字段，不是独立菜单：维护入口就放在筛选器旁边（唯一入口）。 -->
+        <el-button link type="primary" class="assets-pane__filter-link" @click="openCategory('product')">
+          管理分类
+        </el-button>
       </div>
       <el-scrollbar v-loading="productLoading" class="assets-pane__body">
         <!-- 与右栏一致：筛掉的和本来就没有是两件事，给的下一步也不同。 -->
@@ -128,6 +132,9 @@
           @keyup.enter="reloadDevices"
           @clear="reloadDevices"
         />
+        <el-button link type="primary" class="assets-pane__filter-link" @click="openCategory('device')">
+          管理分类
+        </el-button>
       </div>
       <el-empty
         v-if="!productId"
@@ -299,6 +306,22 @@
 
     <IotProductDetail ref="productDetailRef" @success="loadProducts" />
     <IotDeviceDetail ref="deviceDetailRef" @success="handleDeviceSaved" />
+
+    <!--
+      产品分类 / 设备分类是筛选维度，不是独立菜单：维护入口只在筛选器旁边这一处。
+      抽屉直接复用生成页组件，分类维护与生成页保持同一份实现。
+    -->
+    <el-drawer
+      v-model="category.visible"
+      :title="category.title"
+      size="720px"
+      destroy-on-close
+      append-to-body
+      @closed="reloadCategories"
+    >
+      <IotProductCategoryPage v-if="category.visible && category.kind === 'product'" />
+      <IotDeviceCategoryPage v-else-if="category.visible" />
+    </el-drawer>
   </div>
 </template>
 
@@ -311,6 +334,8 @@ import * as IotProductCategoryApi from '@iot/views/generated/IotProductCategory/
 import * as IotDeviceApi from '@iot/views/generated/IotDevice/IotDeviceApi'
 import * as IotDeviceCategoryApi from '@iot/views/generated/IotDeviceCategory/IotDeviceCategoryApi'
 import IotProductDetail from '@iot/views/generated/IotProduct/IotProductDetail.vue'
+import IotProductCategoryPage from '@iot/views/generated/IotProductCategory/index.vue'
+import IotDeviceCategoryPage from '@iot/views/generated/IotDeviceCategory/index.vue'
 import IotDeviceDetail from '@iot/views/generated/IotDevice/IotDeviceDetail.vue'
 import AssemblyWorkspace from '@iot/views/iot/assembly/AssemblyWorkspace.vue'
 import {
@@ -843,17 +868,33 @@ async function removeDevice(row: Record<string, any>) {
   await loadDevices()
 }
 
-function openProduct(mode: 'create' | 'update', id?: EntityId) {
-  productDetailRef.value?.open(mode, id)
+const category = reactive({
+  visible: false,
+  kind: 'product' as 'product' | 'device',
+  title: '管理产品分类'
+})
+
+function openCategory(kind: 'product' | 'device') {
+  category.kind = kind
+  category.title = kind === 'product' ? '管理产品分类' : '管理设备分类'
+  category.visible = true
 }
 
-async function bootstrap() {
+async function reloadCategories() {
   const [productTree, deviceTree] = await Promise.all([
     IotProductCategoryApi.getIotProductCategoryTree(),
     IotDeviceCategoryApi.getIotDeviceCategoryTree()
   ])
   productCategories.value = productTree ?? []
   deviceCategories.value = deviceTree ?? []
+}
+
+function openProduct(mode: 'create' | 'update', id?: EntityId) {
+  productDetailRef.value?.open(mode, id)
+}
+
+async function bootstrap() {
+  await reloadCategories()
   await loadProducts()
   // 首个产品自动选中，用户打开页面即看到可操作的设备列表。
   if (!productId.value && productRows.value.length) {
@@ -1031,6 +1072,10 @@ onMounted(bootstrap)
   display: block;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+.assets-pane__filter-link {
+  flex: 0 0 auto;
+  font-size: 13px;
 }
 .assets-menu {
   position: fixed;
