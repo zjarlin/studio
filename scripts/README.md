@@ -35,6 +35,22 @@ echo 'teamcity-agent ALL=(root) NOPASSWD: /usr/local/sbin/<app>-deploy *' \
 sudo bash <repo>/scripts/bootstrap.sh
 ```
 
+## 为什么 compose 运行态的「发行身份」要进服务定义
+
+绑定挂载源写的是 `<运行目录>/backend/current/application.jar`。Docker 在**创建容器时**
+就把 `current` 这个符号链接解析成具体 inode，之后切链接不影响已存在容器；而发行目录里的
+文件是 `install` 原地重写（inode 不变）。渲染出的 `docker-compose.yml` 各次发布若完全相同，
+`docker compose up -d` 会判定 no-op，**新 JAR 永远不生效**，而健康/登录/首页三段验收在旧进程上
+照样通过 —— 发布报成功但运行态没换（2026-10-30 实际踩到，water-treatment 后端三次发布全属此例）。
+
+因此 `deploy.sh` 渲染 compose 时，把**现役后端发行号**（`code-studio.backend-release`）与
+**渲染后站点配置的哈希**（`code-studio.web-config`）写进服务定义：任一变化即触发真正的容器重建。
+身份取自现役链接而非本次 `release_id`，所以正向发布与回滚都取到正确值。
+
+发布收尾另有**端上实测**：核对容器 label 是否等于本次发行号，不等即判失败并回滚。
+只信任 HTTP 200 会漏掉「旧进程仍在服务」这一类假阳性。systemd 运行态不受此缺陷影响
+（链接切换后由 `systemctl restart` 重新 exec），其断言核对 JAR 链接指向。
+
 ## 换实现时必须同步宿主
 
 `/usr/local/sbin/<app>-deploy` 是**安装出来的副本**，不随仓库自动更新。改了
