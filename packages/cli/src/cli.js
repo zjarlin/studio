@@ -63,6 +63,7 @@ import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./
 import { metadataPipelineFiles } from "./pipeline-metadata.js";
 import { resolvePipelineTargets, teamcityScaffoldFiles } from "./teamcity-scaffold.js";
 import { desktopModuleFile, validateDesktopInitialization } from "./desktop-scaffold.js";
+import { deploymentScaffoldFiles } from "./deployment-scaffold.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CREATE_APPLICATION_RUN_FILE = path.join(".run", "Code Studio - Create Application.run.xml");
@@ -664,6 +665,17 @@ async function addModule(positionals, values, context, initialized = {}) {
   for (const scaffold of newScaffolds) {
     for (const [file, content] of scaffold.files) {
       await writeIfChanged(file, content, values["dry-run"], context.output);
+    }
+  }
+  if (kind === "app" && layout !== "legacy") {
+    // 发布链路只保留薄封装：真正实现在 studio/scripts/deploy（compose/nginx/发行切换/回滚都在那儿）。
+    // 幂等：脚本每次按当前应用名重写；README 只在缺失时生成，不覆盖用户改动。
+    for (const [relativeFile, content, mode, overwrite] of deploymentScaffoldFiles(scaffolds[0].id)) {
+      const target = path.join(root, relativeFile);
+      if (!overwrite && existsSync(target)) {
+        continue;
+      }
+      await writeIfChanged(target, content, values["dry-run"], context.output, mode);
     }
   }
   if (administrator) {

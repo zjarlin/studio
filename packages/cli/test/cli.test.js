@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -694,7 +694,8 @@ test("add app writes split backend and frontend pipelines with directory-scoped 
   const frontendSettings = path.join(frontendDir, "settings.kts");
   assert.ok(existsSync(backendSettings), "backend settings.kts should exist");
   assert.ok(existsSync(path.join(backendDir, "pom.xml")), "backend pom.xml should exist");
-  assert.ok(existsSync(path.join(backendDir, "docker-compose.yml")), "backend docker-compose.yml should exist");
+  // 编排只有 studio/scripts/deploy 一份，流水线目录不再放第二套 compose。
+  assert.equal(existsSync(path.join(backendDir, "docker-compose.yml")), false);
   assert.ok(existsSync(frontendSettings), "frontend settings.kts should exist");
   assert.ok(existsSync(path.join(frontendDir, "pom.xml")), "frontend pom.xml should exist");
   assert.equal(existsSync(path.join(workspace, "apps", "orders", ".teamcity-orders")), false);
@@ -723,7 +724,8 @@ test("add app writes split backend and frontend pipelines with directory-scoped 
   assert.match(backendPom, /teamcity-orders-backend/);
   assert.match(backendPom, /configs-dsl-kotlin-latest/);
 
-  const compose = readFileSync(path.join(backendDir, "docker-compose.yml"), "utf8");
+  // legacy 布局的应用自带编排仍在应用目录；flat 布局由平台套件提供，见 deployment 用例。
+  const compose = readFileSync(path.join(workspace, "apps", "orders", "docker-compose.yml"), "utf8");
   assert.match(compose, /eclipse-temurin:21-jre/);
   assert.match(compose, /APPLICATION_ARTIFACT/);
 
@@ -1157,4 +1159,39 @@ test("doctor validates published mode and resolves the generated workspace", () 
     readFileSync(path.join(workspace, ".doctor-build"), "utf8"),
     "task :orders:compileCodeStudioSources@source-generation",
   );
+});
+
+test("flat layout scaffolds the studio deployment kit wrappers instead of per-app compose", () => {
+  const workspace = temporaryDirectory("flat-deploy");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--layout", "flat"));
+  writeSourceRuntimeContributors(workspace);
+  assertSuccess(run(workspace, "add", "app", "orders"));
+
+  // 部署逻辑只有一份：应用侧是薄封装，真值在 studio/scripts/deploy。
+  for (const file of ["deploy.sh", "bootstrap.sh", "host-deploy.sh"]) {
+    const target = path.join(workspace, "scripts", file);
+    assert.ok(existsSync(target), `${file} should exist`);
+    assert.equal((statSync(target).mode & 0o111) !== 0, true, `${file} must be executable`);
+  }
+  // 薄封装转调平台套件；宿主 sudo 入口直接转调应用脚本，不重复实现发布逻辑。
+  for (const file of ["deploy.sh", "bootstrap.sh"]) {
+    assert.match(readFileSync(path.join(workspace, "scripts", file), "utf8"), /studio\/scripts\/deploy/);
+  }
+  // 应用目录与流水线目录都不再各放一份 compose/nginx。
+  assert.equal(existsSync(path.join(workspace, "backend", "docker-compose.yml")), false);
+  assert.equal(existsSync(path.join(workspace, ".teamcity-orders-backend", "docker-compose.yml")), false);
+
+  const backend = readFileSync(path.join(workspace, ".teamcity-orders-backend", "settings.kts"), "utf8");
+  assert.doesNotMatch(backend, /测试应用/);
+  assert.doesNotMatch(backend, /\/opt\//);
+  assert.match(backend, /env\.APPLICATION_DEPLOY_DIR", "\/root\/DockerCompose\/orders"/);
+  assert.match(backend, /sudo -n \/usr\/local\/sbin\/orders-deploy backend/);
+  assert.match(backend, /equals\("teamcity\.agent\.name", "okm182_1"\)/);
+  // exists() 不能用来查构建自身参数，否则构建会永远等不到可用 agent。
+  assert.doesNotMatch(backend, /exists\("env\.APPLICATION_DEPLOY_COMMAND"\)/);
+
+  const frontend = readFileSync(path.join(workspace, ".teamcity-orders-frontend", "settings.kts"), "utf8");
+  assert.doesNotMatch(frontend, /name = "测试/);
+  assert.match(frontend, /sudo -n \/usr\/local\/sbin\/orders-deploy frontend/);
+  assert.doesNotMatch(frontend, /exists\("env\.APPLICATION_FRONTEND_DEPLOY_COMMAND"\)/);
 });

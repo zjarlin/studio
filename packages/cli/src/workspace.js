@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isSeq, parseDocument } from "yaml";
 import {
@@ -59,7 +59,9 @@ const SCRIPT_README = `# scripts
 
 应用专属脚本放这里：启动、停止、备份、数据迁移、一次性运维。
 
-通用脚本不要留在本目录——能复用的下沉到 \`studio/\`（平台侧脚本随 studio 子模块发布），避免第二套副本。
+发布链路不要在本目录重写：编排（compose/nginx）、发行切换、健康验收与回滚只有一份实现，
+在 \`studio/scripts/deploy\`（随 studio 子模块发布）。本目录的 \`deploy.sh\` / \`bootstrap.sh\`
+是 init 生成的薄封装，只负责把应用参数传给平台套件。
 `;
 
 const DOCS_README = `# docs
@@ -417,15 +419,22 @@ export function renderContributorIndex(root, contributors = readContributors(roo
   }, null, 2)}\n`;
 }
 
-export async function writeIfChanged(file, content, dryRun, output) {
+export async function writeIfChanged(file, content, dryRun, output, mode) {
   const current = existsSync(file) ? await readFile(file, "utf8") : undefined;
   if (current === content) {
+    // 内容一致也要校正权限：可执行脚本被复制/检出时可能丢了 +x。
+    if (!dryRun && mode !== undefined) {
+      await chmod(file, mode);
+    }
     return false;
   }
   output(`${dryRun ? "would write" : "write"} ${file}`);
   if (!dryRun) {
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, content);
+    if (mode !== undefined) {
+      await chmod(file, mode);
+    }
   }
   return true;
 }
@@ -574,7 +583,11 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
       [path.join(directory, "src", "main", "resources", "config", "dev", "application.yaml"), applicationHostTemplate("dev.yaml.tpl", hostValues)],
       [path.join(directory, "src", "main", "resources", "config", "prod", "application.yaml"), applicationHostTemplate("prod.yaml.tpl", hostValues)],
       [path.join(directory, "src", "main", "resources", "logback.xml"), renderDevelopmentLogging()],
-      [path.join(directory, "docker-compose.yml"), applicationHostTemplate("docker-compose.yml.tpl")],
+      // legacy 应用没有 scripts/ 发布套件，保留一份自带编排；flat 布局由 studio/scripts/deploy 统一提供，
+      // 不在应用目录里再放第二套 compose。
+      ...(layout === "legacy"
+        ? [[path.join(directory, "docker-compose.yml"), applicationHostTemplate("docker-compose.yml.tpl")]]
+        : []),
     ]
     : [];
   const moduleContent = kind === "app"
