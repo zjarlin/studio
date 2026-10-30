@@ -137,9 +137,11 @@ web_release="${web_state_root}/releases/${release_id}"
 mkdir -p "${backend_root}/releases" "${web_state_root}/releases"
 
 # 运行编排与站点配置随平台套件发布：内容变化才覆盖，配置的唯一事实源是 studio/scripts/deploy。
-if [[ "$runtime_mode" = compose ]]; then
-    install -m 644 "$engine_dir/docker-compose.yml" "$compose_file"
-fi
+# 渲染而不是原样拷贝：把「现役发行身份」写进服务定义。
+# 绑定挂载源是 backend/current 符号链接，Docker 在创建容器时就把它解析成具体 inode，
+# 之后切链接不影响已存在的容器；而发行目录文件是原地重写（inode 不变）。
+# 因此服务定义不变时 `docker compose up -d` 判定 no-op，新 JAR 永远不生效。
+# 后端的发行号、站点的渲染配置哈希都是服务定义的一部分，一变就真正重建容器。
 if [[ "$nginx_mode" = managed ]]; then
     rendered_nginx="${runtime_root}/nginx.conf"
     python3 - "$engine_dir/nginx.conf" "$rendered_nginx" "$web_root" "$WEB_LISTEN" "$BACKEND_UPSTREAM" "$api_prefix" <<'PY'
@@ -153,6 +155,27 @@ open(target, "w", encoding="utf-8").write(text)
 PY
     chmod 644 "$rendered_nginx"
 fi
+
+# 渲染 compose：身份取自「现役链接」，因此正向发布与回滚都能得到正确取值。
+# 不要把身份写死成 release_id：回滚时链接已指回上一发行，写死会让回滚变成空操作。
+render_compose() {
+    local backend_identity='unreleased' web_identity='unmanaged'
+    if [[ -L "${backend_root}/current" ]]; then
+        backend_identity="$(basename -- "$(readlink -f -- "${backend_root}/current")")"
+    fi
+    if [[ "$nginx_mode" = managed && -f "$rendered_nginx" ]]; then
+        web_identity="$(sha256sum "$rendered_nginx" | cut -d' ' -f1)"
+    fi
+    python3 - "$engine_dir/docker-compose.yml" "$compose_file" "$backend_identity" "$web_identity" <<'PY'
+import sys
+source, target, backend_release, web_config = sys.argv[1:5]
+text = open(source, encoding="utf-8").read()
+text = text.replace("${BACKEND_RELEASE:?BACKEND_RELEASE is required}", backend_release)
+text = text.replace("${WEB_CONFIG_HASH:-unmanaged}", web_config)
+open(target, "w", encoding="utf-8").write(text)
+PY
+    chmod 644 "$compose_file"
+}
 
 # —— 组装本次发行 ——
 # 同一 release id 重跑必须安全：
@@ -264,6 +287,31 @@ wait_for() {
     return 1
 }
 
+# —— 端上实测：运行态真的切到本次发行了吗 ——
+# 健康/首页三段验收只看接口能否通过，旧进程同样能让它们通过（2026-10-30 实际踩到：
+# compose 绑定挂载源是 current 符号链接，切链接不重建容器，新 JAR 永远不生效但发布报成功）。
+# 因此发布结束前必须直接核对运行态身份，而不是只信任 HTTP 200。
+runtime_active_release() {
+    local container="${APP_CONTAINER_NAME:-}"
+    [[ -n "$container" ]] || return 1
+    docker inspect --format '{{index .Config.Labels "code-studio.backend-release"}}' "$container" 2>/dev/null
+}
+verify_runtime_release() {
+    local active
+    case "$role" in
+        backend|both) ;;
+        *) return 0 ;;
+    esac
+    if [[ "$runtime_mode" = systemd ]]; then
+        # systemd 由单元重新 exec：核对现役 JAR 链接指向本次发行即可。
+        [[ "$(basename -- "$(readlink -f -- "$jar_link" 2>/dev/null)")" = application.jar ]] || return 1
+        [[ "$(basename -- "$(dirname -- "$(readlink -f -- "$jar_link" 2>/dev/null)")")" = "$release_id" ]]
+        return
+    fi
+    active="$(runtime_active_release)" || return 1
+    [[ "$active" = "$release_id" ]]
+}
+
 # 应用运行态：compose 重建容器，systemd 重启宿主单元。
 # RUNTIME_RESTART_COMMAND 供既不是容器也不是 systemd 的宿主（或沙箱验证）覆盖。
 # 子进程必须关闭发布锁的 fd 9：否则长期存活的进程会继承锁，下一次发布被判「已有发布正在进行」。
@@ -292,6 +340,8 @@ rollback() {
                 switch_link "releases/$(basename -- "$previous_backend")/application.jar" "$jar_link"
             fi
         fi
+        # 回滚同样要重渲染：身份写回上一发行，否则 compose 判 no-op，回滚不生效。
+        [[ "$runtime_mode" = compose ]] && render_compose
         restart_runtime >/dev/null 2>&1 || true
         wait_for 30 || log '回滚后健康未通过，请检查运行日志'
     fi
@@ -312,8 +362,12 @@ if [[ "$role" = backend || "$role" = both ]]; then
     fi
 fi
 
+# 链接切完之后再渲染身份并重建运行态：compose 只有在服务定义（含发行身份）变化时才重建容器。
+[[ "$runtime_mode" = compose ]] && render_compose
+
 restart_runtime
 wait_for || fail '候选发行未通过健康、登录配置或前端首页验收'
+verify_runtime_release || fail "运行态没有切到本次发行：容器仍是 $(runtime_active_release 2>/dev/null || echo unknown)"
 
 log "发布完成：${APP_ID} ${release_id}（${role}，${runtime_mode}/${nginx_mode}）"
 

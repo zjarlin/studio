@@ -8,6 +8,11 @@ services:
     image: ${APP_IMAGE:?APP_IMAGE is required}
     container_name: ${APP_CONTAINER_NAME:?APP_CONTAINER_NAME is required}
     restart: unless-stopped
+    # 发行身份必须进服务定义：绑定挂载源是 backend/current 符号链接，Docker 在建容器时
+    # 就把它解析成具体 inode，之后切 current 不影响已存在容器。label 一变才重建容器，
+    # 否则 docker compose up -d 判定 no-op，新 JAR 永远不生效（2026-10-30 实际踩到）。
+    labels:
+      code-studio.backend-release: ${BACKEND_RELEASE:?BACKEND_RELEASE is required}
     env_file: ${APP_ENV_FILE:?APP_ENV_FILE is required}
     # 镜像默认 CMD 是 jshell，必须显式给 JAR 启动命令。
     command: ["java", "-jar", "/app/application.jar"]
@@ -33,6 +38,9 @@ services:
     restart: unless-stopped
     # nginx.conf 的上游是 127.0.0.1:${APP_PORT}，因此共用宿主网络，避免再发布一次端口。
     network_mode: host
+    # 站点配置以文件方式挂载，内容变化不会自动生效，用渲染结果的哈希作为身份触发重建。
+    labels:
+      code-studio.web-config: ${WEB_CONFIG_HASH:-unmanaged}
     volumes:
       - ${DEPLOY_DIR:?DEPLOY_DIR is required}/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ${DEPLOY_DIR}/web:/srv/${APP_ID}:ro

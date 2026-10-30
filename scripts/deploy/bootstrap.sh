@@ -65,7 +65,17 @@ if [[ "$runtime_mode" = compose ]]; then
     else
         log "保留既有 ${runtime_root}/.app.env"
     fi
-    install -m 644 "${engine_dir}/docker-compose.yml" "${runtime_root}/docker-compose.yml"
+    # 初始身份用占位值：首次发布时 deploy.sh 会按现役链接重渲染。
+    # 直接装引擎原文会让未解析的 ${BACKEND_RELEASE:?...} 留在运行目录，`docker compose config` 立刻报错。
+    python3 - "${engine_dir}/docker-compose.yml" "${runtime_root}/docker-compose.yml" <<'PY'
+import sys
+source, target = sys.argv[1:3]
+text = open(source, encoding="utf-8").read()
+text = text.replace("${BACKEND_RELEASE:?BACKEND_RELEASE is required}", "unreleased")
+text = text.replace("${WEB_CONFIG_HASH:-unmanaged}", "unmanaged")
+open(target, "w", encoding="utf-8").write(text)
+PY
+    chmod 644 "${runtime_root}/docker-compose.yml"
 fi
 
 log "运行目录就绪：${runtime_root}（${runtime_mode}）"

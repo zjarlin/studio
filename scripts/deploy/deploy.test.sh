@@ -66,4 +66,44 @@ prune_releases "$case_two" "releases/rev25"
 [[ "$(ls -1 "${case_two}/releases" | wc -l)" -eq 20 ]] || fail 'release_keep=0 时不应清理'
 pass '发行保留：保留最新 N 个，现役与本次发行不动，0 表示不清理'
 
+# —— 回归：compose 服务定义必须携带「现役发行身份」——
+# 绑定挂载源是 backend/current 符号链接，Docker 建容器时即解析成 inode；切链接不重建容器，
+# 发行目录文件又是原地重写（inode 不变）。服务定义不变 => `docker compose up -d` 判 no-op，
+# 新 JAR 永远不生效（2026-10-30 实际踩到：三次发布全报成功、运行态一直是最初的容器）。
+case_three="${sandbox}/identity"
+mkdir -p "${case_three}/backend/releases/aaaa" "${case_three}/runtime"
+engine_compose="$(dirname -- "$deploy_script")/docker-compose.yml"
+grep -q 'code-studio.backend-release' "$engine_compose" || fail '引擎 compose 缺少发行身份 label'
+grep -q 'BACKEND_RELEASE' "$engine_compose" || fail '引擎 compose 未参数化发行身份'
+
+render_block="$(awk '/^render_compose\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")"
+[[ -n "$render_block" ]] || fail '无法从 deploy.sh 抽取 render_compose'
+
+backend_root="${case_three}/backend"
+compose_file="${case_three}/runtime/docker-compose.yml"
+engine_dir="$(dirname -- "$deploy_script")"
+nginx_mode=unmanaged
+rendered_nginx="${case_three}/runtime/nginx.conf"
+runtime_mode=compose
+ln -s releases/aaaa "${backend_root}/current"
+set +u
+eval "$render_block"
+set -u
+render_compose
+grep -q 'code-studio.backend-release: aaaa' "$compose_file" || fail '发行身份没有写进服务定义'
+grep -qF '${BACKEND_RELEASE' "$compose_file" && fail '占位符未被替换'
+# 身份随现役链接变化而变化，否则重建触发器还是死的。
+mkdir -p "${backend_root}/releases/bbbb"
+ln -sfn releases/bbbb "${backend_root}/current"
+render_compose
+grep -q 'code-studio.backend-release: bbbb' "$compose_file" || fail '切链接后发行身份未刷新'
+pass 'compose 服务定义携带现役发行身份，且随链接变化刷新'
+
+# 发布结束后必须核对运行态身份，不能只信任 HTTP 200（旧进程同样能让健康检查通过）。
+grep -q 'verify_runtime_release || fail' "$deploy_script" || fail '发布流程缺少运行态身份断言'
+grep -q 'runtime_active_release' "$deploy_script" || fail '缺少运行态身份读取'
+grep -q 'render_compose' <<<"$(awk '/^rollback\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")" \
+    || fail '回滚路径没有重渲染身份（回滚会是空操作）'
+pass '发布/回滚两侧都有运行态身份断言与重渲染'
+
 pass '全部用例通过'
