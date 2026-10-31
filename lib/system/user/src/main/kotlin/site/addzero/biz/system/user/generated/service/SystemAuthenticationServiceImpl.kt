@@ -5,6 +5,7 @@ import site.addzero.biz.system.user.*
 import site.addzero.biz.system.user.generated.constants.UserConstants.ADMIN_USER_TYPE
 import site.addzero.biz.system.user.generated.constants.UserConstants.AUTH_LOGIN_USER_DISABLED
 import site.addzero.biz.system.user.generated.constants.UserConstants.ENABLED_STATUS
+import site.addzero.biz.system.user.generated.constants.UserConstants.MENU_TYPE_BUTTON
 import site.addzero.biz.system.user.generated.constants.UserConstants.SUPER_ADMIN_ROLE
 import site.addzero.biz.system.user.generated.constants.UserConstants.WILDCARD_PERMISSION
 import site.addzero.biz.system.user.generated.entity.*
@@ -18,7 +19,7 @@ import org.babyfish.jimmer.sql.fetcher.Fetcher
 import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.kt.ast.expression.asc
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
-import org.babyfish.jimmer.sql.kt.ast.expression.or
+import org.babyfish.jimmer.sql.kt.ast.expression.ne
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
 import org.koin.core.annotation.Single
 import site.addzero.platform.core.BusinessException
@@ -102,7 +103,7 @@ class SystemAuthenticationServiceImpl(
         roleCodes: Set<String>,
     ): List<SystemMenu> {
         val allRouteMenus = sqlClient.createQuery(SystemMenu::class) {
-            where(table.type eq 1 or (table.type eq 2))
+            where(table.type ne MENU_TYPE_BUTTON)
             orderBy(table.sort.asc(), table.id.asc())
             select(table.fetch(AUTH_MENU_FETCHER))
         }.execute()
@@ -112,7 +113,7 @@ class SystemAuthenticationServiceImpl(
         } else {
             user.roles.asSequence()
                 .flatMap { role -> role.menus.asSequence() }
-                .filter { menu -> menu.type == 1 || menu.type == 2 }
+                .filter { menu -> menu.type != MENU_TYPE_BUTTON }
                 .mapTo(hashSetOf(), SystemMenu::id)
         }
         return buildAuthorizedMenuTree(allRouteMenus, allowedIds, enabledIds)
