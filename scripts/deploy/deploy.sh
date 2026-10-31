@@ -112,6 +112,9 @@ login_config_url="${LOGIN_CONFIG_URL:-http://127.0.0.1:${APP_PORT}${api_prefix}/
 frontend_url="${FRONTEND_URL:-http://127.0.0.1:${WEB_PORT:-80}/index}"
 health_attempts="${HEALTH_ATTEMPTS:-150}"
 health_interval="${HEALTH_INTERVAL_SECONDS:-2}"
+# 回滚同样要等应用冷启动（宿主繁忙时 JVM + Flyway 实测可到 2~4 分钟）；
+# 原来固定 30 次（60s）必然误报「回滚后健康未通过」，2026-10-31 构建 #22 实际踩到。
+rollback_attempts="${ROLLBACK_HEALTH_ATTEMPTS:-150}"
 release_keep="${RELEASE_KEEP:-3}"
 compose_file="${runtime_root}/docker-compose.yml"
 
@@ -287,6 +290,15 @@ wait_for() {
     return 1
 }
 
+# 候选发行起不来时把容器日志带进构建输出：容器会被回滚重建，日志不留就再也没法定位。
+dump_runtime_logs() {
+    local container="${APP_CONTAINER_NAME:-}"
+    [[ -n "$container" ]] || return 0
+    log "候选发行健康检查未通过，打印 ${container} 最近日志："
+    docker logs --tail "${RUNTIME_LOG_TAIL:-200}" "$container" 2>&1 |
+        sed 's/^/[runtime] /' || true
+}
+
 # —— 端上实测：运行态真的切到本次发行了吗 ——
 # 健康/首页三段验收只看接口能否通过，旧进程同样能让它们通过（2026-10-30 实际踩到：
 # compose 绑定挂载源是 current 符号链接，切链接不重建容器，新 JAR 永远不生效但发布报成功）。
@@ -343,7 +355,7 @@ rollback() {
         # 回滚同样要重渲染：身份写回上一发行，否则 compose 判 no-op，回滚不生效。
         [[ "$runtime_mode" = compose ]] && render_compose
         restart_runtime >/dev/null 2>&1 || true
-        wait_for 30 || log '回滚后健康未通过，请检查运行日志'
+        wait_for "$rollback_attempts" || log '回滚后健康未通过，请检查运行日志'
     fi
     exit "$status"
 }
@@ -366,7 +378,10 @@ fi
 [[ "$runtime_mode" = compose ]] && render_compose
 
 restart_runtime
-wait_for || fail '候选发行未通过健康、登录配置或前端首页验收'
+if ! wait_for; then
+    dump_runtime_logs
+    fail '候选发行未通过健康、登录配置或前端首页验收'
+fi
 verify_runtime_release || fail "运行态没有切到本次发行：容器仍是 $(runtime_active_release 2>/dev/null || echo unknown)"
 
 log "发布完成：${APP_ID} ${release_id}（${role}，${runtime_mode}/${nginx_mode}）"
