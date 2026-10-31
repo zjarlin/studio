@@ -68,7 +68,7 @@ corepack pnpm build:official
 
 纯函数测试也可从 Studio 根执行 `node --test packages/scada-ui/src/graphics/scene.test.mjs`。类型检查包含图库及其宿主依赖；整合后的工作台会导入宿主路由与页面注册表，可能暴露其他页面已有的类型错误，必须分别报告，不能描述为全仓类型检查通过。
 
-浏览器验收脚本位于宿主的 `scripts/industrial-graphics.e2e.cjs`，验证实际页面的拖拽、属性、连线、撤销、指令、导出导入和预览。在已启动现有宿主的情况下执行 `IOT_E2E_URL=http://127.0.0.1:5173 node scripts/industrial-graphics.e2e.cjs`。截图与导出文件写入 `IOT_E2E_OUTPUT`，默认 `/tmp/industrial-graphics`；仅使用隔离登录菜单夹具，不写入业务数据。正式运行仍由宿主后端执行认证授权。
+浏览器验收脚本原位于宿主的 `scripts/industrial-graphics.e2e.cjs`（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除），验证实际页面的拖拽、属性、连线、撤销、指令、导出导入和预览，仅使用隔离登录菜单夹具、不写入业务数据。正式运行仍由宿主后端执行认证授权。
 
 ## 工程验收
 
@@ -87,7 +87,7 @@ corepack pnpm build:official
 
 项目运行态动作在工作台宿主执行。设备写入、内部变量、流程和 HTTP 请求由 JVM 项目动作服务授权；HTTP 是否开放由应用宿主的精确 origin allowlist 决定。导航、提示与延迟是 UI 行为。公共画布内核不执行领域动作。
 
-基本形状浏览器回归在消费宿主运行：`IOT_E2E_URL=http://127.0.0.1:5173 node scripts/scada-shapes.e2e.cjs`（工作目录：父仓 `ui`，需已有 Playwright）。脚本打开现有 `canvas-plugin-fixture.html`，验证九类形状、拖动、属性、复制删除、撤销重做、导入导出和预览；这是页面夹具验收，不代表正式项目授权与持久化已验收。
+基本形状浏览器回归原在消费宿主运行：`scripts/scada-shapes.e2e.cjs` 与夹具 `canvas-plugin-fixture.html`（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除），验证九类形状、拖动、属性、复制删除、撤销重做、导入导出和预览；这是页面夹具验收，不代表正式项目授权与持久化已验收。
 
 ### 基本形状绑定
 
@@ -106,7 +106,7 @@ corepack pnpm build:official
 
 `drawingReadings` 只对有效且新鲜的数值返回 `animation`。运行视图将缩放倍数乘到设计缩放，角度与位移加到设计值；异常读数恢复设计几何。设计态、保存、导出和撤销历史继续使用原始文档。映射禁止脚本与未知字段，保存边界重复验证。当前不含动画时长或定向填充；缩放与旋转暂共用一个变换中心。
 
-验证：`shape-bindings.test.mjs` 覆盖映射端点、越界、反向、异常质量及协议校验；宿主 `scripts/scada-shape-bindings.e2e.cjs` 检查真实 Vue/Leafer 运行图形、坏质量恢复及文档隔离。夹具启动时设置 `IOT_E2E_FIXTURE=canvas-plugin-fixture.html`，以启用相同宿主的共享包别名。
+验证：`shape-bindings.test.mjs` 覆盖映射端点、越界、反向、异常质量及协议校验；宿主 `scripts/scada-shape-bindings.e2e.cjs`（及其夹具 `canvas-plugin-fixture.html`）（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除），原用于检查真实 Vue/Leafer 运行图形、坏质量恢复及文档隔离。
 
 
 ### 绑定文本的输出值

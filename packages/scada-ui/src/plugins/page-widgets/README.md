@@ -65,11 +65,7 @@ corepack pnpm test                     # 含 page-widgets.test.mjs
 corepack pnpm exec vue-tsc --noEmit -p tsconfig.canvas-kernel.json
 ```
 
-浏览器验收（Playwright Noble，需先启动宿主或 dev server）：
-
-```bash
-IOT_E2E_URL=http://127.0.0.1:5331 node scripts/scada-page-widgets.e2e.cjs
-```
+浏览器验收原用宿主 `scripts/scada-page-widgets.e2e.cjs`（Playwright Noble，需先启动宿主或 dev server）（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除）。
 
 桌面 sidecar 的图纸保存与导出回归在父仓 `backend/desktop` 执行 `node --test test/scada-views.test.cjs`。
 
