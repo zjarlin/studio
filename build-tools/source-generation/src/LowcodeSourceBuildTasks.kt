@@ -108,17 +108,16 @@ internal fun packageContributorResources(
     contributor: MetadataContributor,
     metadata: LowcodeMetadata,
 ) {
-    generatedResourcesDirectory.deleteRecursively()
-    copyModuleResources(moduleResourcesDirectory, generatedResourcesDirectory)
-    generatedResourcesDirectory.resolve("META-INF/code-studio/snapshots").deleteRecursively()
+    // 不要 deleteRecursively 整个目录：内容未变的产物必须保留原 mtime，否则消费方每次都会重编。
+    // 旧快照目录是已退役产物，只在确实存在时清理。
+    generatedResourcesDirectory.resolve("META-INF/code-studio/snapshots").takeIf(Path::exists)?.deleteRecursively()
     removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory)
+    copyModuleResources(moduleResourcesDirectory, generatedResourcesDirectory)
     copyContributorMetadata(contributor, contributorMetadataMigrationDirectory, generatedResourcesDirectory)
     val targetModule = resolveTargetModule(contributor.id, contributorManifest, contributorIndex)
     writeRuntimeContract(metadata, contributor.id, targetModule, generatedResourcesDirectory)
     val profile = readGenerationTargetProfile(generationTargetProfile)
-    val profileResource = generatedResourcesDirectory.resolve(GENERATION_TARGET_PROFILE_RESOURCE)
-    profileResource.createParentDirectories()
-    profileResource.writeText(GenerationTargetProfiles.encode(profile))
+    writeTextIfChanged(generatedResourcesDirectory.resolve(GENERATION_TARGET_PROFILE_RESOURCE), GenerationTargetProfiles.encode(profile))
     copySourceTemplates(contributor.id, sourceTemplateDirectory, generatedResourcesDirectory)
 }
 
@@ -260,9 +259,7 @@ private fun writeRuntimeContract(
     for (dialect in LowcodeRuntimeContractDialect.entries) {
         val migration = LowcodeRuntimeContractMigrationGenerator.generate(targetModule, routes, contracts, dialect)
         val relativePath = migration.relativePath.removePrefix("src/main/resources/")
-        val target = generatedResourcesDirectory.resolve(relativePath)
-        target.createParentDirectories()
-        target.writeText(migration.content)
+        writeTextIfChanged(generatedResourcesDirectory.resolve(relativePath), migration.content)
     }
 }
 
@@ -301,9 +298,7 @@ private fun copySourceTemplates(
 ) {
     val templates = SourceTemplateCatalog.read(sourceDirectory)
     SourceTemplateKind.entries.forEach { kind ->
-        val target = generatedResourcesDirectory.resolve(kind.resourcePath(contributorId))
-        target.createParentDirectories()
-        target.writeText(templates.source(kind))
+        writeTextIfChanged(generatedResourcesDirectory.resolve(kind.resourcePath(contributorId)), templates.source(kind))
     }
 }
 
@@ -322,11 +317,7 @@ internal fun copyContributorMetadata(
     sourceDirectory.walk()
         .filter { path -> path.toFile().isFile && path.fileName.toString().endsWith(".sql") }
         .sortedBy { path -> path.relativeTo(sourceDirectory).toString() }
-        .forEach { source ->
-            val target = targetDirectory.resolve(source.relativeTo(sourceDirectory))
-            target.createParentDirectories()
-            source.toFile().copyTo(target.toFile(), overwrite = true)
-        }
+        .forEach { source -> copyIfChanged(source, targetDirectory.resolve(source.relativeTo(sourceDirectory))) }
 }
 
 @OptIn(ExperimentalPathApi::class)
@@ -340,11 +331,7 @@ internal fun copyModuleResources(
     sourceDirectory.walk()
         .filter { path -> path.toFile().isFile }
         .sortedBy { path -> path.relativeTo(sourceDirectory).toString() }
-        .forEach { source ->
-            val target = generatedResourcesDirectory.resolve(source.relativeTo(sourceDirectory))
-            target.createParentDirectories()
-            source.copyTo(target, overwrite = true)
-        }
+        .forEach { source -> copyIfChanged(source, generatedResourcesDirectory.resolve(source.relativeTo(sourceDirectory))) }
 }
 
 @TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
@@ -1038,14 +1025,44 @@ private fun LowcodeMetadataDatabaseConfig.createMetadataSchema(schema: String) {
     }
 }
 
-private fun LowcodeGeneratedFile.writeGeneratedSource(sourceRoot: Path) {
+/**
+ * 内容不变时不写盘。
+ *
+ * 构建任务必须幂等：Amper 用 (size, mtime, mode, owner) 判定输入是否变化，只要时间戳变了，
+ * 消费该输出的模块就会被判成「Input files don't match recorded state」而整条链重编
+ * （实测每次构建白白重编 16 个模块及其 jar）。元数据任务每次都会执行
+ * （ExecutionAvoidance.Disabled），因此只能靠内容比对而不是跳过任务来保持稳定。
+ */
+@OptIn(ExperimentalPathApi::class)
+internal fun writeTextIfChanged(target: Path, content: String) {
+    if (target.exists() && target.readText() == content) {
+        return
+    }
+    target.createParentDirectories()
+    target.writeText(content)
+}
+
+/**
+ * 内容不变时不复制，保持目标 mtime 稳定；理由同 [writeTextIfChanged]。
+ *
+ * 走字节比对（[Files.mismatch]），因为模块资源里可能有图片等二进制文件，用文本读取会解码失败。
+ */
+@OptIn(ExperimentalPathApi::class)
+internal fun copyIfChanged(source: Path, target: Path) {
+    if (target.exists() && target.toFile().isFile && Files.mismatch(source, target) == -1L) {
+        return
+    }
+    target.createParentDirectories()
+    source.copyTo(target, overwrite = true)
+}
+
+@OptIn(ExperimentalPathApi::class)
+internal fun LowcodeGeneratedFile.writeGeneratedSource(sourceRoot: Path) {
     require(extensionName == "kt") {
         "生成源码任务不支持文件类型: $relativePath"
     }
     val packagePath = packageName.replace('.', '/')
-    val outputFile = sourceRoot.resolve(packagePath).resolve("$fileName.$extensionName")
-    outputFile.createParentDirectories()
-    outputFile.writeText(content)
+    writeTextIfChanged(sourceRoot.resolve(packagePath).resolve("$fileName.$extensionName"), content)
 }
 
 @OptIn(ExperimentalPathApi::class)
@@ -1082,18 +1099,23 @@ private fun readEditableScaffolds(sourceRoot: Path): List<LowcodeGeneratedFile> 
 
 @OptIn(ExperimentalPathApi::class)
 private fun copyGeneratedSources(sourceDirectory: Path, targetDirectory: Path) {
-    targetDirectory.deleteRecursively()
     if (!sourceDirectory.exists()) {
+        targetDirectory.deleteRecursively()
         return
     }
-    sourceDirectory.walk()
+    val expected = sourceDirectory.walk()
         .filter { path -> path.toFile().isFile }
         .sortedBy { path -> path.relativeTo(sourceDirectory).toString() }
-        .forEach { source ->
-            val target = targetDirectory.resolve(source.relativeTo(sourceDirectory))
-            target.createParentDirectories()
-            source.toFile().copyTo(target.toFile())
-        }
+        .toList()
+    if (targetDirectory.exists()) {
+        // 只删多余产物：内容未变的文件保留原 mtime，避免下游被判为输入变化而重编。
+        val expectedTargets = expected.mapTo(mutableSetOf()) { targetDirectory.resolve(it.relativeTo(sourceDirectory)) }
+        targetDirectory.walk()
+            .filter { path -> path.toFile().isFile && path !in expectedTargets }
+            .sortedBy { path -> path.relativeTo(targetDirectory).toString() }
+            .forEach(Path::deleteExisting)
+    }
+    expected.forEach { source -> copyIfChanged(source, targetDirectory.resolve(source.relativeTo(sourceDirectory))) }
 }
 
 private fun validateMaterializedSources(
