@@ -111,23 +111,37 @@ internal fun packageContributorResources(
     // 不要 deleteRecursively 整个目录：内容未变的产物必须保留原 mtime，否则消费方每次都会重编。
     // 旧快照目录是已退役产物，只在确实存在时清理。
     generatedResourcesDirectory.resolve("META-INF/code-studio/snapshots").takeIf(Path::exists)?.deleteRecursively()
-    removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory)
     copyModuleResources(moduleResourcesDirectory, generatedResourcesDirectory)
     copyContributorMetadata(contributor, contributorMetadataMigrationDirectory, generatedResourcesDirectory)
     val targetModule = resolveTargetModule(contributor.id, contributorManifest, contributorIndex)
-    writeRuntimeContract(metadata, contributor.id, targetModule, generatedResourcesDirectory)
+    // 先写新的运行时合同，再只清理「本轮没有重新生成」的旧合同。
+    // 顺序反过来会先删掉全部 R__ 文件、再原样写回，mtime 每次都变（原来的 16 模块重编就是这么来的）。
+    val expectedContracts = writeRuntimeContract(metadata, contributor.id, targetModule, generatedResourcesDirectory)
+    removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory, expectedContracts)
     val profile = readGenerationTargetProfile(generationTargetProfile)
     writeTextIfChanged(generatedResourcesDirectory.resolve(GENERATION_TARGET_PROFILE_RESOURCE), GenerationTargetProfiles.encode(profile))
     copySourceTemplates(contributor.id, sourceTemplateDirectory, generatedResourcesDirectory)
 }
 
-private fun removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory: Path) {
+/**
+ * 只删除本轮没有重新生成的旧运行时合同。
+ *
+ * 全部删掉再写回会让这些文件每次构建都换 mtime，Amper 因此判成输入变化而重编整个依赖闭包；
+ * 传进来的 [expected] 是本轮真实产出的路径，保留它们才能让增量编译生效。
+ */
+/** 是否是「运行时合同」这条生成产物的路径（两个方言目录下的 R__ 前缀文件）。 */
+private fun isGeneratedRuntimeContract(relativePath: Path): Boolean =
+    relativePath.fileName.toString().startsWith(RUNTIME_CONTRACT_MIGRATION_PREFIX)
+
+private fun removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory: Path, expected: Set<Path>) {
+    val normalizedExpected = expected.mapTo(mutableSetOf()) { it.toAbsolutePath().normalize() }
     for (dialect in LowcodeRuntimeContractDialect.entries) {
         val migrationDirectory = generatedResourcesDirectory.resolve(dialect.migrationDirectory)
         if (!migrationDirectory.isDirectory()) {
             continue
         }
         migrationDirectory.listDirectoryEntries("$RUNTIME_CONTRACT_MIGRATION_PREFIX*.sql")
+            .filter { path -> path.toAbsolutePath().normalize() !in normalizedExpected }
             .filter { path ->
                 path.readText().lineSequence().firstOrNull() == LowcodeRuntimeContractMigrationGenerator.GENERATED_MARKER
             }
@@ -240,12 +254,13 @@ internal fun writeSqliteMigration(
     generatedMigrationDirectory.resolve("candidate.sql").writeText(content)
 }
 
+/** 写入运行时合同，返回本轮真实写到的文件路径（供 [removeStaleGeneratedRuntimeContracts] 判断淘汰）。 */
 private fun writeRuntimeContract(
     metadata: LowcodeMetadata,
     contributorId: String,
     targetModule: String,
     generatedResourcesDirectory: Path,
-) {
+): Set<Path> {
     val models = metadata.models.filter { model -> model.contributorId == contributorId }
     val routes = LowcodeSourceCompiler.resolveRouteBindings(
         bindings = metadata.routeBindings.filter { binding -> binding.contributorId == contributorId },
@@ -256,11 +271,15 @@ private fun writeRuntimeContract(
     val contracts = metadata.contracts
         .filter { contract -> contract.contributorId == contributorId }
         .map { contract -> LowcodeSourceCompiler.resolveContract(contract, metadata.models, metadata.dtoDefinitions) }
+    val written = mutableSetOf<Path>()
     for (dialect in LowcodeRuntimeContractDialect.entries) {
         val migration = LowcodeRuntimeContractMigrationGenerator.generate(targetModule, routes, contracts, dialect)
         val relativePath = migration.relativePath.removePrefix("src/main/resources/")
-        writeTextIfChanged(generatedResourcesDirectory.resolve(relativePath), migration.content)
+        val target = generatedResourcesDirectory.resolve(relativePath)
+        writeTextIfChanged(target, migration.content)
+        written.add(target)
     }
+    return written
 }
 
 // 模块身份以 studio 子仓相对路径为准：父仓只是构建顶点，不能把 studio/ 前缀带进 Koin 模块名。
@@ -330,6 +349,10 @@ internal fun copyModuleResources(
     }
     sourceDirectory.walk()
         .filter { path -> path.toFile().isFile }
+        // 运行时合同（R__lowcode_runtime_contract_*）由 writeRuntimeContract 独占生成；
+        // 源码目录里若还留着手写副本，会先被拷进来再被覆盖，目标文件每次构建都换 mtime，
+        // 下游模块随即被判成输入变化而重编。这里显式跳过，避免第二份副本。
+        .filterNot { path -> isGeneratedRuntimeContract(path.relativeTo(sourceDirectory)) }
         .sortedBy { path -> path.relativeTo(sourceDirectory).toString() }
         .forEach { source -> copyIfChanged(source, generatedResourcesDirectory.resolve(source.relativeTo(sourceDirectory))) }
 }
