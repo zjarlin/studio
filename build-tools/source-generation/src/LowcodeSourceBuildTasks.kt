@@ -111,43 +111,18 @@ internal fun packageContributorResources(
     // 不要 deleteRecursively 整个目录：内容未变的产物必须保留原 mtime，否则消费方每次都会重编。
     // 旧快照目录是已退役产物，只在确实存在时清理。
     generatedResourcesDirectory.resolve("META-INF/code-studio/snapshots").takeIf(Path::exists)?.deleteRecursively()
-    copyModuleResources(moduleResourcesDirectory, generatedResourcesDirectory)
-    copyContributorMetadata(contributor, contributorMetadataMigrationDirectory, generatedResourcesDirectory)
     val targetModule = resolveTargetModule(contributor.id, contributorManifest, contributorIndex)
-    // 先写新的运行时合同，再只清理「本轮没有重新生成」的旧合同。
-    // 顺序反过来会先删掉全部 R__ 文件、再原样写回，mtime 每次都变（原来的 16 模块重编就是这么来的）。
+    // 先写运行时合同，再拷模块资源，且拷的时候跳过本轮生成的那些路径：
+    // 少数模块（如 lib/biz/iot）源码目录里还留着同名历史副本，先拷再覆盖会让目标文件每轮换两次
+    // mtime（Amper 判定输入变化 → 整个依赖闭包重编）；而直接不拷又会让 Flyway 校验不到
+    // 已经在线应用过的 repeatable 迁移。跳过同名路径同时满足两者。
     val expectedContracts = writeRuntimeContract(metadata, contributor.id, targetModule, generatedResourcesDirectory)
-    removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory, expectedContracts)
+    val generatedContractPaths = expectedContracts.mapTo(mutableSetOf()) { it.toAbsolutePath().normalize() }
+    copyModuleResources(moduleResourcesDirectory, generatedResourcesDirectory, generatedContractPaths)
+    copyContributorMetadata(contributor, contributorMetadataMigrationDirectory, generatedResourcesDirectory)
     val profile = readGenerationTargetProfile(generationTargetProfile)
     writeTextIfChanged(generatedResourcesDirectory.resolve(GENERATION_TARGET_PROFILE_RESOURCE), GenerationTargetProfiles.encode(profile))
     copySourceTemplates(contributor.id, sourceTemplateDirectory, generatedResourcesDirectory)
-}
-
-/**
- * 只删除本轮没有重新生成的旧运行时合同。
- *
- * 全部删掉再写回会让这些文件每次构建都换 mtime，Amper 因此判成输入变化而重编整个依赖闭包；
- * 传进来的 [expected] 是本轮真实产出的路径，保留它们才能让增量编译生效。
- */
-/** 是否是「运行时合同」这条生成产物的路径（两个方言目录下的 R__ 前缀文件）。 */
-private fun isGeneratedRuntimeContract(relativePath: Path): Boolean =
-    relativePath.fileName.toString().startsWith(RUNTIME_CONTRACT_MIGRATION_PREFIX)
-
-private fun removeStaleGeneratedRuntimeContracts(generatedResourcesDirectory: Path, expected: Set<Path>) {
-    val normalizedExpected = expected.mapTo(mutableSetOf()) { it.toAbsolutePath().normalize() }
-    for (dialect in LowcodeRuntimeContractDialect.entries) {
-        val migrationDirectory = generatedResourcesDirectory.resolve(dialect.migrationDirectory)
-        if (!migrationDirectory.isDirectory()) {
-            continue
-        }
-        migrationDirectory.listDirectoryEntries("$RUNTIME_CONTRACT_MIGRATION_PREFIX*.sql")
-            .filter { path -> path.toAbsolutePath().normalize() !in normalizedExpected }
-            .filter { path ->
-                path.readText().lineSequence().firstOrNull() == LowcodeRuntimeContractMigrationGenerator.GENERATED_MARKER
-            }
-            .sorted()
-            .forEach(Path::deleteExisting)
-    }
 }
 
 /** 从 PostgreSQL 元数据生成 SQLite 首次建库候选；不覆盖已发布迁移。 */
@@ -254,7 +229,7 @@ internal fun writeSqliteMigration(
     generatedMigrationDirectory.resolve("candidate.sql").writeText(content)
 }
 
-/** 写入运行时合同，返回本轮真实写到的文件路径（供 [removeStaleGeneratedRuntimeContracts] 判断淘汰）。 */
+/** 写入运行时合同，返回本轮真实写到的文件路径（模块资源拷贝按这份清单避免重复写同一路径）。 */
 private fun writeRuntimeContract(
     metadata: LowcodeMetadata,
     contributorId: String,
@@ -343,16 +318,16 @@ internal fun copyContributorMetadata(
 internal fun copyModuleResources(
     sourceDirectory: Path,
     generatedResourcesDirectory: Path,
+    generatedContractPaths: Set<Path> = emptySet(),
 ) {
     if (!sourceDirectory.exists()) {
         return
     }
     sourceDirectory.walk()
         .filter { path -> path.toFile().isFile }
-        // 运行时合同（R__lowcode_runtime_contract_*）由 writeRuntimeContract 独占生成；
-        // 源码目录里若还留着手写副本，会先被拷进来再被覆盖，目标文件每次构建都换 mtime，
-        // 下游模块随即被判成输入变化而重编。这里显式跳过，避免第二份副本。
-        .filterNot { path -> isGeneratedRuntimeContract(path.relativeTo(sourceDirectory)) }
+        // 本轮生成过的运行时合同路径不能再被源码副本覆盖，否则同一个文件一轮内先拷后写，
+        // 目标 mtime 每次都变，下游会把它当输入变化而重编。
+        .filterNot { path -> generatedResourcesDirectory.resolve(path.relativeTo(sourceDirectory)).toAbsolutePath().normalize() in generatedContractPaths }
         .sortedBy { path -> path.relativeTo(sourceDirectory).toString() }
         .forEach { source -> copyIfChanged(source, generatedResourcesDirectory.resolve(source.relativeTo(sourceDirectory))) }
 }
