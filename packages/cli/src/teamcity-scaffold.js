@@ -235,28 +235,40 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
         checkoutMode = CheckoutMode.ON_AGENT
         // studio 是 git submodule：必须检出子模块，否则检出后没有 studio/，
         // 构建、页面同步与元数据全部落空。
-        cleanCheckout = true
+        // 不要开 cleanCheckout：Amper 的增量产物（build/ic-cache、build/tasks）就在检出目录内，
+        // 每次清空会让清单里全部模块全量重编（实测 90 个模块 32.5 分钟）。改由第一个构建步骤
+        // 显式同步 submodule 与源码，同时保留 build/。
+        cleanCheckout = false
         checkoutDir = "application-${app}-backend-dev"
     }
 
     steps {
         step {
-            name = "校验应用依赖闭包"
+            name = "同步源码与 submodule（保留 build/ 增量缓存）"
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                ${moduleChangeDirectory}
-                ${kotlinCommand} build -m ${moduleName}
+                # cleanCheckout=false 时 TeamCity 只更新主仓库；studio 是 submodule，必须自己同步，
+                # 否则会拿上一轮的 studio 源码编译新 backend。
+                git submodule sync --recursive
+                git submodule update --init --recursive --force
+                git submodule foreach --recursive 'git reset --hard --quiet && git clean -dff --quiet'
+                # 只清理未跟踪、未被忽略的源码；build/ 在 .gitignore 里，
+                # 不带 -x 的 git clean 不会碰它，Amper 的增量缓存因此得以保留。
+                git reset --hard --quiet
+                git clean -dff --quiet
+                echo "源码同步完成，保留 build/ 增量缓存"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
         step {
-            name = "打包可执行 JAR"
+            name = "打包可执行 JAR（含依赖闭包校验）"
             type = "simpleRunner"
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
+                # package 自带编译，原来的「先 build 再 package」是两次完整编译 + 两次项目评估。
                 ${kotlinCommand} package -m ${moduleName} -f executable-jar
                 revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
                 case "${KOTLIN_DOLLAR}revision" in
@@ -358,28 +370,38 @@ object ApplicationBackendProductionDeployment : BuildType({
     vcs {
         root(DslContext.settingsRoot)
         checkoutMode = CheckoutMode.ON_AGENT
-        cleanCheckout = true
+        // 与 dev 一致：保留检出目录里的 build/ 增量产物，submodule 由构建步骤显式同步。
+        cleanCheckout = false
         checkoutDir = "application-${app}-backend-prod"
     }
 
     steps {
         step {
-            name = "校验应用依赖闭包"
+            name = "同步源码与 submodule（保留 build/ 增量缓存）"
             type = "simpleRunner"
             param("script.content", """
                 set -eu
-                ${moduleChangeDirectory}
-                ${kotlinCommand} build -m ${moduleName}
+                # cleanCheckout=false 时 TeamCity 只更新主仓库；studio 是 submodule，必须自己同步，
+                # 否则会拿上一轮的 studio 源码编译新 backend。
+                git submodule sync --recursive
+                git submodule update --init --recursive --force
+                git submodule foreach --recursive 'git reset --hard --quiet && git clean -dff --quiet'
+                # 只清理未跟踪、未被忽略的源码；build/ 在 .gitignore 里，
+                # 不带 -x 的 git clean 不会碰它，Amper 的增量缓存因此得以保留。
+                git reset --hard --quiet
+                git clean -dff --quiet
+                echo "源码同步完成，保留 build/ 增量缓存"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
         }
         step {
-            name = "打包可执行 JAR"
+            name = "打包可执行 JAR（含依赖闭包校验）"
             type = "simpleRunner"
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
+                # package 自带编译，原来的「先 build 再 package」是两次完整编译 + 两次项目评估。
                 ${kotlinCommand} package -m ${moduleName} -f executable-jar
                 revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
                 case "${KOTLIN_DOLLAR}revision" in
