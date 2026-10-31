@@ -120,7 +120,7 @@ private const val LIBRARY_MIGRATION_PATH =
 private const val DETAIL_WORKSPACE_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20260906_100000__configure_iot_device_detail_workspace.sql"
 private const val DEVICE_FILTER_CONVERGE_MIGRATION_PATH =
-    "lib/biz/iot/src/main/resources/db/migration/V20261031_160000__iot_device_filter_set_converge.sql"
+    "src/main/lowcode-metadata/db/studio/migration/V20261031_160000__iot_device_filter_set_converge.sql"
 private const val DEVICE_QUERY_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20261006_120000__remove_device_redundant_queries.sql"
 private const val PRODUCT_QUERY_MIGRATION_PATH =
