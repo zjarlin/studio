@@ -1146,7 +1146,8 @@ test("doctor validates published mode and resolves the generated workspace", () 
   const repository = createStudioRepository();
   assertSuccess(run(workspace, "init", "--yes", "--repo", repository, "--infra", "published"));
   assertSuccess(run(workspace, "add", "app", "orders"));
-  const executable = path.join(workspace, "kotlin");
+  // 工具链入口只有 studio/kotlin 一处：桩替换它也验证 CLI 确实走这条路。
+  const executable = path.join(workspace, "studio", "kotlin");
   writeFileSync(
     executable,
     "#!/usr/bin/env node\nrequire('node:fs').writeFileSync('.doctor-build', process.argv.slice(2).join(' '));\n",
