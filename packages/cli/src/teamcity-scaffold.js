@@ -62,10 +62,13 @@ export function teamcityScaffoldFiles(root, applicationId, options = {}) {
   const pipelineRoot = layout === "legacy" ? path.join(root, relativeModule) : root;
   const backendTriggerRules = layout === "legacy"
     ? `+:${relativeModule}/**\\n-:${relativeModule}/ui/**`
-    : `+:${relativeModule}/**\\n+:lib/**\\n+:scripts/**\\n+:studio/**\\n+:project.yaml\\n+:libs.versions.toml\\n-:ui/**`;
+    // studio 是 git submodule：变更只体现为路径 "studio" 上的 gitlink，`studio/**` 永远匹配不到，
+    // 页面包/后端库升级不会触发重建。必须显式匹配 gitlink 路径。
+    : `+:${relativeModule}/**\\n+:lib/**\\n+:scripts/**\\n+:studio\\n+:.teamcity-${applicationId}-backend/**\\n+:project.yaml\\n+:libs.versions.toml\\n-:ui/**`;
   const frontendTriggerRules = layout === "legacy"
     ? `+:${frontendSource}/**`
-    : `+:ui/**\\n+:scripts/**\\n+:studio/packages/**`;
+    // 同理：前端页面包在 submodule 内，必须匹配 gitlink 路径 `studio` 而不是 `studio/packages/**`。
+    : `+:ui/**\\n+:scripts/**\\n+:studio\\n+:.teamcity-${applicationId}-frontend/**`;
   const agent = options.deployAgent ?? DEFAULT_DEPLOY_AGENT;
   const ports = {...DEPLOYMENT_PORTS, ...options.ports};
   const files = [];
@@ -525,18 +528,46 @@ object ApplicationFrontendDevelopmentDeployment : BuildType({
         root(DslContext.settingsRoot)
         checkoutMode = CheckoutMode.ON_AGENT
         // studio 是 git submodule：必须检出，否则 studio/packages 的页面包缺失，构建直接失败。
-        cleanCheckout = true
+        // 不要开 cleanCheckout：ui/node_modules 就在检出目录内，每次清空都会整目录重装依赖
+        // （实测 1m24s）。改由第一个步骤显式同步 submodule 与源码，同时保留 node_modules。
+        cleanCheckout = false
         checkoutDir = "application-${app}-frontend-dev"
     }
 
     steps {
+        step {
+            name = "同步源码与 submodule（保留 node_modules）"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                # cleanCheckout=false 时 TeamCity 只做增量更新主仓库，不会动 submodule：
+                # studio 是 submodule，不显式同步就会拿着上一轮的 studio/packages 页面包构建。
+                git submodule sync --recursive
+                git submodule update --init --recursive --force
+                git submodule foreach --recursive 'git reset --hard --quiet && git clean -dff --quiet'
+                # 不带 -x：node_modules 在 .gitignore 里，可以跨构建保留。
+                git reset --hard --quiet
+                git clean -dff --quiet
+                echo "源码同步完成，保留 node_modules"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
         step {
             name = "安装前端依赖"
             type = "simpleRunner"
             param("script.content", """
                 set -eu
                 cd -- '${frontendSource}'
-                npm ci
+                # lockfile 未变且上次安装留下了戳记时不重装；变了才走精确同步的 npm ci。
+                stamp=node_modules/.lockfile.sha256
+                want="${KOTLIN_DOLLAR}(sha256sum package-lock.json | cut -d' ' -f1)"
+                if [ -f "${KOTLIN_DOLLAR}stamp" ] && [ "${KOTLIN_DOLLAR}want" = "${KOTLIN_DOLLAR}(cat ${KOTLIN_DOLLAR}stamp)" ]; then
+                    echo "package-lock.json 未变化，复用检出目录里的 node_modules"
+                else
+                    npm ci
+                    printf '%s\n' "${KOTLIN_DOLLAR}want" > "${KOTLIN_DOLLAR}stamp"
+                fi
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -619,18 +650,44 @@ object ApplicationFrontendProductionDeployment : BuildType({
     vcs {
         root(DslContext.settingsRoot)
         checkoutMode = CheckoutMode.ON_AGENT
-        cleanCheckout = true
+        // 与 dev 一致：保留 ui/node_modules，submodule 由构建步骤显式同步。
+        cleanCheckout = false
         checkoutDir = "application-${app}-frontend-prod"
     }
 
     steps {
+        step {
+            name = "同步源码与 submodule（保留 node_modules）"
+            type = "simpleRunner"
+            param("script.content", """
+                set -eu
+                # cleanCheckout=false 时 TeamCity 只做增量更新主仓库，不会动 submodule：
+                # studio 是 submodule，不显式同步就会拿着上一轮的 studio/packages 页面包构建。
+                git submodule sync --recursive
+                git submodule update --init --recursive --force
+                git submodule foreach --recursive 'git reset --hard --quiet && git clean -dff --quiet'
+                # 不带 -x：node_modules 在 .gitignore 里，可以跨构建保留。
+                git reset --hard --quiet
+                git clean -dff --quiet
+                echo "源码同步完成，保留 node_modules"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
         step {
             name = "安装前端依赖"
             type = "simpleRunner"
             param("script.content", """
                 set -eu
                 cd -- '${frontendSource}'
-                npm ci
+                stamp=node_modules/.lockfile.sha256
+                want="${KOTLIN_DOLLAR}(sha256sum package-lock.json | cut -d' ' -f1)"
+                if [ -f "${KOTLIN_DOLLAR}stamp" ] && [ "${KOTLIN_DOLLAR}want" = "${KOTLIN_DOLLAR}(cat ${KOTLIN_DOLLAR}stamp)" ]; then
+                    echo "package-lock.json 未变化，复用检出目录里的 node_modules"
+                else
+                    npm ci
+                    printf '%s\n' "${KOTLIN_DOLLAR}want" > "${KOTLIN_DOLLAR}stamp"
+                fi
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
