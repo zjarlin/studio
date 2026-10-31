@@ -236,7 +236,8 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
         // studio 是 git submodule：必须检出子模块，否则检出后没有 studio/，
         // 构建、页面同步与元数据全部落空。
         // 不要开 cleanCheckout：Amper 的增量产物（build/ic-cache、build/tasks）就在检出目录内，
-        // 每次清空会让清单里全部模块全量重编（实测 90 个模块 32.5 分钟）。改由第一个构建步骤
+        // 每次清空都会丢掉全部增量，应用模块的整条依赖闭包只能全量重编
+        // （water-treatment 实测 90 个模块 32.5 分钟）。改由第一个构建步骤
         // 显式同步 submodule 与源码，同时保留 build/。
         cleanCheckout = false
         checkoutDir = "application-${app}-backend-dev"
