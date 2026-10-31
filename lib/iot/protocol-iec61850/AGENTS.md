@@ -58,7 +58,7 @@ READ 与 OBSERVE 共用同一条 Read 链路，OBSERVE 是轮询，`subscription
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主根目录执行：
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主根目录执行：
 
 ```
 ./kotlin test -m protocol-iec61850 -m protocol-reader

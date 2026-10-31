@@ -76,9 +76,13 @@ async function main() {
   }
   require("./runtime.cjs").createProtocolHandler(".", "http://127.0.0.1", appConfiguration);
   const kotlinArgs = ["package", "-m", moduleName, "-f", "executable-jar"];
+  // 工具链入口唯一来源是 studio/kotlin；仓库根不再放副本，只在历史工作区里回退到根。
+  const studioKotlin = path.join(root, "studio", process.platform === "win32" ? "kotlin.bat" : "kotlin");
+  const rootKotlin = path.join(root, process.platform === "win32" ? "kotlin.bat" : "kotlin");
+  const kotlinWrapper = fs.existsSync(studioKotlin) ? studioKotlin : rootKotlin;
   if (process.platform === "win32") {
-    run(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "kotlin.bat " + kotlinArgs.join(" ")], root);
-  } else run("./kotlin", kotlinArgs, root);
+    run(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", '"' + kotlinWrapper + '" ' + kotlinArgs.join(" ")], root);
+  } else run(kotlinWrapper, kotlinArgs, root);
   buildRenderer(uiDirectory);
   npm(["ci"]);
 

@@ -10,4 +10,4 @@ Reader 使用 JDBC、只读可重复读事务和显式 schema，确认指定 con
 
 路由 `listHiddenFields` 默认为空集合，只影响生成列表的标量字段展示（包括继承字段）；不修改表单可写性、详情或数据库字段。JSON reader 与 `LsiLowcodeRoute` 共用该属性，具体字段存在性由前端编译器验证。
 
-从宿主根运行 `./kotlin test -m lowcode-metadata -m source-generation -m lowcode-contract-migration`。PG 端到端测试入口为 `build-tools/source-generation/test/JdbcMetadataBuildTest.kt`，使用随机 schema 与 `METADATA_TEST_*` 连接；不要在共享生产 schema 安装测试数据。
+从宿主根运行 `./studio/kotlin test -m lowcode-metadata -m source-generation -m lowcode-contract-migration`。PG 端到端测试入口为 `build-tools/source-generation/test/JdbcMetadataBuildTest.kt`，使用随机 schema 与 `METADATA_TEST_*` 连接；不要在共享生产 schema 安装测试数据。

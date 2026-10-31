@@ -24,7 +24,7 @@ try {
 
 ## 验证
 
-宿主根目录执行 `./kotlin build -m protocol-opcua`；真实协议验收使用独立部署的 ProtoForge 模拟服务，不需要 Python 协议 SDK；虚拟串口在其他串口验收中按需安装 socat。
+宿主根目录执行 `./studio/kotlin build -m protocol-opcua`；真实协议验收使用独立部署的 ProtoForge 模拟服务，不需要 Python 协议 SDK；虚拟串口在其他串口验收中按需安装 socat。
 
 - `validate()` 同时拒绝非 None 安全策略和模式，不会自动降级。目录公开用户名、密码和安全参数；密码属于敏感选项。关闭会话会完成观察流；整数写入拒绝小数和溢出，数组保留服务器节点的元素类型。
 

@@ -36,7 +36,7 @@ app:
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主根目录执行：
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主根目录执行：
 
 ```sh
 ./kotlin test -m impl-object-storage-local

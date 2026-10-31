@@ -407,8 +407,10 @@ test("init preserves existing YAML and is idempotent", () => {
     "build/\n.code-studio/local.yaml\n.gradle/\n.idea/\n*.iml\n**/build/\n**/node_modules/\n**/dist/\n*.log\n",
   );
   assert.equal(readFileSync(path.join(workspace, "libs.versions.toml"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "libs.versions.toml"), "utf8"));
-  assert.equal(readFileSync(path.join(workspace, "kotlin"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8"));
-  assert.equal(readFileSync(path.join(workspace, "kotlin.bat"), "utf8").replaceAll("\r\n", "\n"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin.bat"), "utf8").replaceAll("\r\n", "\n"));
+  // 工具链入口只保留 studio/kotlin 一份：仓库根不再复制 kotlin/kotlin.bat。
+  assert.equal(existsSync(path.join(workspace, "kotlin")), false);
+  assert.equal(existsSync(path.join(workspace, "kotlin.bat")), false);
+  assert.equal(readFileSync(path.join(workspace, "studio", "kotlin"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8"));
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/NodeJSConfigurationType/), null);
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/studio\/packages\/cli\/bin\/code-studio\.js/), null);
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/\$Prompt:应用模块名:my-app\$/), null);

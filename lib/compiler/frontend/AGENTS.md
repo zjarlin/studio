@@ -12,7 +12,7 @@
 
 展示文案统一读取 `routeConfig.displayName`，空值或纯空白回退到模型 `name`。Studio 的模型 → Controller 路由 → 显示名称可配置它；菜单、列表标题、分类树、表单与详情标题以及继承字段标签共用该规则。不要在生成器硬编码裁掉某个业务前缀。配置变化后重新生成页面与应用菜单迁移；模型编码、类名和 API 路径不随显示名称改变。
 
-没有数据库或服务器运行依赖；元数据由调用方提供。从包含 Studio 模块的工作区根目录运行 `./kotlin test -m frontend`。修改契约时同步 `LsiLowcodeDetailTab`、JSON reader、共享传输模型及客户端契约生成。参考 `FrontendSourceCompilerTest` 的自定义详情面板和多来源工作台用例。
+没有数据库或服务器运行依赖；元数据由调用方提供。从包含 Studio 模块的工作区根目录运行 `./studio/kotlin test -m frontend`。修改契约时同步 `LsiLowcodeDetailTab`、JSON reader、共享传输模型及客户端契约生成。参考 `FrontendSourceCompilerTest` 的自定义详情面板和多来源工作台用例。
 
 `routeConfig.listHiddenFields` 可隐藏标量列表列及树节点附加字段，包含从父模型继承的字段；不改变查询、表单、详情或 API 写入字段。空集合沿用 `listVisible`，不存在的字段拒绝生成。名称列默认最小宽度 240，保留溢出提示。不要为隐藏继承字段去改变实体继承或删除业务字段；通过 PostgreSQL 元数据配置后重新物化。
 
@@ -32,7 +32,7 @@
 
 AUTO/WORKSPACE 的可更新模型仅生成“编辑”行操作。详情工作台始终复用同一 Form 组件和状态：摘要字段直接编辑，必填字段补入摘要，其余字段并入同一张基本信息栅格（长文本独占整行，不再折叠为“更多信息”）。只读入口也复用该资料区并禁止写入；GET-only 模型仍可查看。新增后保存更新已有身份，不能再次 CREATE；保存基本信息后保留当前子页签。关闭先检查资料草稿，再调用子面板 beforeLeave；子面板刷新不得重载覆盖资料草稿。字段控件继续复用通用渲染和写入白名单。
 
-修改此能力运行 `./kotlin test -m frontend -m lowcode-metadata`，再重新生成宿主 Vue 页面，并实测打开、校验、保存、关闭提醒及图片位置。
+修改此能力运行 `./studio/kotlin test -m frontend -m lowcode-metadata`，再重新生成宿主 Vue 页面，并实测打开、校验、保存、关闭提醒及图片位置。
 
 工作台地图向宿主 `AMap` 组件传入 `active`：折叠时仅保留 `form` 草稿，不初始化零尺寸地图；展开再初始化/调整尺寸。日期字段默认不使用空字符串，提交时空值归一为 null，日期时间归一为 ISO，避免新建资产被后端日期解析拒绝。
 

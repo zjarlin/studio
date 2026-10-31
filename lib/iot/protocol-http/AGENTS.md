@@ -26,4 +26,4 @@ HTTPS 使用 JVM 信任库；不自动跟随重定向。点位只能引用同一
 
 ## 验证
 
-在含 `studio/`、`project.yaml`、`./kotlin` 的宿主根目录运行 `./kotlin test -m protocol-http -m protocol-reader`。`HttpDeviceIntegrationTest` 使用真实本地 HTTP 服务验证 JSON 多点、值变化、错误、MTConnect 命名空间/设备映射/时间/不可用、外部实体拒绝、超时恢复及响应体上限。宿主还需重新打包与验证产品配置、最新值、历史入库和目标端启动；库测试不代表网络设备已经接入。
+在含 `studio/`、`project.yaml`（入口 `./studio/kotlin`）的宿主根目录运行 `./studio/kotlin test -m protocol-http -m protocol-reader`。`HttpDeviceIntegrationTest` 使用真实本地 HTTP 服务验证 JSON 多点、值变化、错误、MTConnect 命名空间/设备映射/时间/不可用、外部实体拒绝、超时恢复及响应体上限。宿主还需重新打包与验证产品配置、最新值、历史入库和目标端启动；库测试不代表网络设备已经接入。

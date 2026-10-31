@@ -6,4 +6,4 @@
 - 宿主必须在调用前校验管理员身份。数据库实现应原子更新账号；配置实现应使用成熟 BCrypt 库生成摘要，说明环境变量优先和重启生效边界。
 - 账号视图禁止包含密码或摘要。不要为修改命令生成包含密码的 `toString`、日志或持久化明文。
 - 数据库实现位于 `../../system/user/src/main/kotlin/site/addzero/biz/system/user/administrator/`；配置实现位于 `../../studio/impl-studio-ktor/src/main/kotlin/site/addzero/starter/studio/administrator/`。
-- 在包含 `studio/` 和 `./kotlin` 的宿主仓库根目录执行 `./kotlin test -m security-api` 验证模型边界；修改实现时另执行对应模块测试及真实登录验证。需要 JDK 21，无额外运行依赖。
+- 在包含 `studio/`（入口 `./studio/kotlin`）的宿主仓库根目录执行 `./studio/kotlin test -m security-api` 验证模型边界；修改实现时另执行对应模块测试及真实登录验证。需要 JDK 21，无额外运行依赖。

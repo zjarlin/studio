@@ -23,7 +23,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
     val description = environment.description.kotlinStringEscaped()
     val escapedTestCommand = listOfNotNull(
         backendDirectoryCommand.takeIf(String::isNotBlank),
-        testCommand.withTeamCityKotlinCache(),
+        testCommand.withTeamCityKotlinCache(backendContextPath),
     )
         .joinToString("\n")
         .kotlinStringEscaped()
@@ -72,7 +72,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                 step {
                     name = "校验应用依赖闭包"
                     type = "simpleRunner"
-                    param("script.content", "${listOfNotNull(backendDirectoryCommand.takeIf(String::isNotBlank), "$TEAMCITY_KOTLIN_COMMAND build -m $applicationId").joinToString("\n").kotlinStringEscaped()}")
+                    param("script.content", "${listOfNotNull(backendDirectoryCommand.takeIf(String::isNotBlank), "${kotlinCommand(backendContextPath)} build -m $applicationId").joinToString("\n").kotlinStringEscaped()}")
                     param("teamcity.step.mode", "default")
                     param("use.custom.script", "true")
                 }
@@ -89,7 +89,7 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
                     param("script.content", $scriptDelimiter
                         set -eu
                         ${backendDirectoryCommand.ifBlank { "# 使用仓库根目录" }}
-                        $TEAMCITY_KOTLIN_COMMAND package -m $applicationId -f executable-jar
+                        ${kotlinCommand(backendContextPath)} package -m $applicationId -f executable-jar
                         revision="${ktsDollar}(git rev-parse HEAD)"
                         case "${ktsDollar}revision" in
                             "" | *[!A-Za-z0-9._-]*)
@@ -250,8 +250,14 @@ internal fun LsiDeploymentDefinition.renderEnvironment(environment: LsiDeploymen
     """.trimIndent().lineSequence().joinToString("\n", transform = String::trimEnd)
 }
 
-private const val TEAMCITY_KOTLIN_COMMAND =
-    "./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache"
+// 工具链入口只有 studio/kotlin 一处（仓库根不再放 kotlin/kotlin.bat 副本，
+// 避免两份 wrapper 各自升版本）。命令按「相对仓库根」写，因此先在
+// backend 目录（legacy 的 apps/<app>、自定义 contextPath）里 cd 也能找到。
+private fun kotlinCommand(backendContextPath: String): String {
+    val depth = backendContextPath.trim().split('/').count { it.isNotBlank() && it != "." }
+    val prefix = if (depth == 0) "./" else "../".repeat(depth)
+    return prefix + "studio/kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache"
+}
 
-private fun String.withTeamCityKotlinCache(): String =
-    replaceFirst("./kotlin ", "$TEAMCITY_KOTLIN_COMMAND ")
+private fun String.withTeamCityKotlinCache(backendContextPath: String): String =
+    replaceFirst("./kotlin ", "${kotlinCommand(backendContextPath)} ")

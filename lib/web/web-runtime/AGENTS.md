@@ -8,4 +8,4 @@
 - 使用 Ktor 类型化参数委托，例如 `val id: Long by call.queryParameters`，并导入 `io.ktor.server.util.getValue`。
 - `require` 参数错误对应业务码 400；平台异常保留业务码；其他异常包含请求标识。HTTP 200 不等于业务成功。
 
-在含 `studio/` 的宿主根目录执行 `./kotlin test -m web-runtime`。修改响应拦截顺序必须验证 CommonResult、裸 JSON、数字、错误、文件和鉴权；不要只凭编译确认协议成立。IoT 的 `AssemblyStoreIntegrationTest` 包含功能级 JSON 策略的真实路由验证。
+在含 `studio/` 的宿主根目录执行 `./studio/kotlin test -m web-runtime`。修改响应拦截顺序必须验证 CommonResult、裸 JSON、数字、错误、文件和鉴权；不要只凭编译确认协议成立。IoT 的 `AssemblyStoreIntegrationTest` 包含功能级 JSON 策略的真实路由验证。

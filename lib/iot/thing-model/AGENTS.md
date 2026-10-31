@@ -29,6 +29,6 @@ check(effective.properties.single().key == "temperature")
 
 ## 验证
 
-宿主根目录执行 `./kotlin test -m thing-model`。schema 资源来自 W3C REC1.1，来源和许可位于资源 README；升级时重新运行标准文档、非法定义、组合冲突、引用和导出测试。
+宿主根目录执行 `./studio/kotlin test -m thing-model`。schema 资源来自 W3C REC1.1，来源和许可位于资源 README；升级时重新运行标准文档、非法定义、组合冲突、引用和导出测试。
 
 - `ThingEndpoint` 可指定 `contentType` 与 `subprotocol`；例如事件端点使用 `text/event-stream` 和 `sse`。宿主必须实现所声明的端点，TD 导出本身不会启动 HTTP 服务。

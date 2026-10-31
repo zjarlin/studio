@@ -18,5 +18,5 @@
 复用 `source-generation` 的 `generateCodeStudioSqliteMigration` 接入构建任务；输入应是
 SQLite backup 输出的独立文件，不能裸拷贝仍含 WAL 的活动数据库。
 
-在宿主根目录执行 `./kotlin test -m ddl`。测试使用真实 SQLite，覆盖生成后无差异、
+在宿主根目录执行 `./studio/kotlin test -m ddl`。测试使用真实 SQLite，覆盖生成后无差异、
 只读快照不变、保留已有数据的加列以及结构冲突拒绝。应用升级还需运行真实 Flyway 与业务验收。

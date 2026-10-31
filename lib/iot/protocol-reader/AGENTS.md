@@ -50,13 +50,13 @@ suspend fun readTemperature(connectionString: String): List<PointReading> {
 
 - SDK 与驱动版本见 [module.yaml](module.yaml)，实际协议能力来自运行时依赖。升级或扩展驱动应同步核对 ProtoForge 的协议覆盖。
 - 保留 [DriverDiscovery.kt](src/main/kotlin/site/addzero/iot/reader/DriverDiscovery.kt) 对编码及字节序服务的类加载器初始化；可执行 JAR 的异步读取依赖它。
-- 在包含 `studio/`、`project.yaml` 和 `./kotlin` 的宿主仓库根目录使用 JDK 21 执行：
+- 在包含 `studio/`、`project.yaml`（入口 `./studio/kotlin`）的宿主仓库根目录使用 JDK 21 执行：
 
 ```sh
 ./kotlin test -m protocol-reader
 ```
 
-真实协议联通执行 `./kotlin test -m protocol-reader`，协议服务器由独立部署的 ProtoForge 提供。修改驱动发现或打包方式还需验证宿主可执行 JAR；不要把地址校验、库测试或读取成功当作设备数据已入库的证据。
+真实协议联通执行 `./studio/kotlin test -m protocol-reader`，协议服务器由独立部署的 ProtoForge 提供。修改驱动发现或打包方式还需验证宿主可执行 JAR；不要把地址校验、库测试或读取成功当作设备数据已入库的证据。
 
 客户端写入响应超时返回 `DeviceWriteResult.quality=UNKNOWN`，错误说明要求回读确认，禁止自动重试；超时不能推断为写入未执行。RTU/ASCII 的异常响应可能由 PLC4X 表现为超时，正常读写仍通过相应驱动。
 

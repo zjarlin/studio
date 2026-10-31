@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -338,6 +338,16 @@ function ensureStudioCheckout(root, repository, dryRun, output) {
   }
 }
 
+// 工具链入口唯一来源是 studio/kotlin；仓库根副本只作为历史工作区的兼容回退。
+function kotlinExecutable(root) {
+  const studioWrapper = path.join(root, "studio", "kotlin");
+  if (existsSync(studioWrapper)) {
+    return studioWrapper;
+  }
+  const rootWrapper = path.join(root, "kotlin");
+  return existsSync(rootWrapper) ? rootWrapper : "kotlin";
+}
+
 async function initialize(positionals, values, context, version) {
   const targetArgument = positionals[1] ?? ".";
   const root = path.resolve(context.cwd, targetArgument);
@@ -438,16 +448,24 @@ async function initialize(positionals, values, context, version) {
     catalog = renderPublishedCatalog(catalog, infrastructure.platformVersion);
   }
   await writeIfChanged(rootCatalog, catalog, values["dry-run"], context.output);
+  // 工具链入口只保留 studio/kotlin 一份：仓库根不再复制 kotlin/kotlin.bat，
+  // 否则两份 wrapper 各自升版本，Amper 又只认仓库根那份（project.yaml 在根）。
   for (const name of ["kotlin", "kotlin.bat"]) {
     const studioWrapper = path.join(root, "studio", name);
     const rootWrapper = path.join(root, name);
-    if (!existsSync(rootWrapper) && existsSync(studioWrapper)) {
-      const wrapper = await readFile(studioWrapper, "utf8");
-      const written = await writeIfChanged(rootWrapper, wrapper, values["dry-run"], context.output);
-      if (written && !values["dry-run"] && name === "kotlin") {
-        await chmod(rootWrapper, 0o755);
-      }
+    if (!existsSync(rootWrapper) || !existsSync(studioWrapper)) {
+      continue;
     }
+    const [studioSource, rootSource] = await Promise.all([readFile(studioWrapper, "utf8"), readFile(rootWrapper, "utf8")]);
+    if (studioSource !== rootSource) {
+      // 与 studio 不一致说明有人手改过，交给使用方处理，不静默删除。
+      context.output(`warn ${path.relative(root, rootWrapper)} 与 studio/${name} 不一致，保留原文件`);
+      continue;
+    }
+    if (!values["dry-run"]) {
+      await rm(rootWrapper);
+    }
+    context.output(`removed ${path.relative(root, rootWrapper)}（工具链入口统一为 studio/${name}）`);
   }
 
   await writeIfChanged(projectFile, renderedProject, values["dry-run"], context.output);
@@ -754,7 +772,7 @@ function devModule(positionals, context) {
   const contributor = moduleContributor(root, relativeModule);
   const moduleSource = readFileSyncUtf8(path.join(root, relativeModule, "module.yaml"));
   if (/^product:\s+jvm\/app\s*$/m.test(moduleSource)) {
-    const executable = existsSync(path.join(root, "kotlin")) ? path.join(root, "kotlin") : "kotlin";
+    const executable = kotlinExecutable(root);
     runCommand(executable, ["run", "-m", path.basename(relativeModule), "-p", "jvm"], {
       cwd: root,
       env: context.env,
@@ -799,7 +817,7 @@ async function packageModule(positionals, values, context) {
     throw new Error(`code-studio package requires a jvm/app module: ${relativeModule}`);
   }
   const moduleName = path.basename(relativeModule);
-  const executable = existsSync(path.join(root, "kotlin")) ? path.join(root, "kotlin") : "kotlin";
+  const executable = kotlinExecutable(root);
   runCommand(executable, ["package", "-m", moduleName, "-f", "executable-jar"], { cwd: root, env: context.env });
   if (values["dry-run"]) {
     return;
@@ -933,7 +951,7 @@ function moduleTask(positionals, context, command, taskName) {
   const root = findWorkspace(context.cwd);
   const relativeModule = resolveModule(root, positionals[1]);
   const task = `:${path.basename(relativeModule)}:${taskName}@source-generation`;
-  const executable = existsSync(path.join(root, "kotlin")) ? path.join(root, "kotlin") : "kotlin";
+  const executable = kotlinExecutable(root);
   runCommand(executable, ["task", task], { cwd: root, env: context.env });
 }
 
@@ -1067,7 +1085,7 @@ function doctor(context, version) {
       contributors,
       infrastructure.platformVersion,
     );
-    const executable = existsSync(path.join(root, "kotlin")) ? path.join(root, "kotlin") : "kotlin";
+    const executable = kotlinExecutable(root);
     for (const application of applications) {
       const moduleName = path.basename(contributorModuleDirectory(application.file));
       const task = `:${moduleName}:compileCodeStudioSources@source-generation`;

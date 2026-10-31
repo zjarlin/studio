@@ -40,7 +40,7 @@ READ 与 OBSERVE 共用同一套真实命令，OBSERVE 是轮询，`subscription
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主根目录执行：
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主根目录执行：
 
 ```
 ./kotlin test -m protocol-mtsics -m protocol-reader -m device-runtime

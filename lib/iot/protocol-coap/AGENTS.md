@@ -15,4 +15,4 @@ try {
 
 读取的本地超时抛出 `java.util.concurrent.TimeoutException`，不能向宿主泄漏本地 `TimeoutCancellationException` 而终止采集任务；外层调用方取消仍保持协程取消语义。必须直接声明同版本 `element-connector`，确保 SDK 运行时配置与 UDP 连接类可用。
 
-在宿主根目录运行 `./kotlin test -m protocol-coap -m protocol-reader`。CoapDeviceIntegrationTest 启动真实 Californium UDP 服务验证读取、多属性映射、变化、错误、本地超时、调用方取消与恢复。产品配置、网络仿真器及历史入库仍需宿主验证。不能把仿真 UDP 成功等同于 DTLS 安全或全部 CoAP 功能兼容。
+在宿主根目录运行 `./studio/kotlin test -m protocol-coap -m protocol-reader`。CoapDeviceIntegrationTest 启动真实 Californium UDP 服务验证读取、多属性映射、变化、错误、本地超时、调用方取消与恢复。产品配置、网络仿真器及历史入库仍需宿主验证。不能把仿真 UDP 成功等同于 DTLS 安全或全部 CoAP 功能兼容。

@@ -163,13 +163,18 @@ function renderBackendSettingsKts(applicationId, options) {
   const app = applicationId;
   const {relativeModule, moduleName, triggerRules, agent, ports} = options;
   const idFragment = teamcityIdFragment(app);
-  // flat 布局的 kotlin wrapper 在仓库根（backend 只是 Kotlin 模块目录），
-  // 只有 legacy 布局才需要先 cd 到 apps/<app>。写错会让流水线在 backend 里找不到 ./kotlin。
+  // 工具链入口只有 studio/kotlin 一处，仓库根不再放 kotlin/kotlin.bat 副本。
+  // 命令按「相对仓库根」计算，所以先 cd 进 backend（legacy 是 apps/<app>）也能找到 wrapper。
   const moduleChangeDirectory = relativeModule === FLAT_APPLICATION_DIRECTORY
-    ? "# 使用仓库根目录（flat 布局的 kotlin wrapper 在根）"
+    ? "# 使用仓库根目录（工具链入口在 studio/kotlin）"
     : relativeModule === `apps/${app}`
       ? "cd -- '.'"
       : `cd -- '${relativeModule}'`;
+  // flat 与 `apps/<app>` 都留在仓库根执行，只有自定义模块目录（如 server）才需要回退层级。
+  const kotlinDirectoryDepth = relativeModule === FLAT_APPLICATION_DIRECTORY || relativeModule === `apps/${app}`
+    ? 0
+    : relativeModule.split("/").filter(Boolean).length;
+  const kotlinCommand = `${"../".repeat(kotlinDirectoryDepth) || "./"}studio/kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache`;
   const deployCommand = `sudo -n /usr/local/sbin/${app}-deploy backend "${KOTLIN_DOLLAR}(pwd)" "${KOTLIN_DOLLAR}APPLICATION_ARTIFACT" "${KOTLIN_DOLLAR}APPLICATION_REVISION"`;
   const deployCommandProd = `${deployCommand} prod`;
 
@@ -241,7 +246,7 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${moduleName}
+                ${kotlinCommand} build -m ${moduleName}
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -252,7 +257,7 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${moduleName} -f executable-jar
+                ${kotlinCommand} package -m ${moduleName} -f executable-jar
                 revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
                 case "${KOTLIN_DOLLAR}revision" in
                     "" | *[!A-Za-z0-9._-]*)
@@ -364,7 +369,7 @@ object ApplicationBackendProductionDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m ${moduleName}
+                ${kotlinCommand} build -m ${moduleName}
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
@@ -375,7 +380,7 @@ object ApplicationBackendProductionDeployment : BuildType({
             param("script.content", """
                 set -eu
                 ${moduleChangeDirectory}
-                ./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m ${moduleName} -f executable-jar
+                ${kotlinCommand} package -m ${moduleName} -f executable-jar
                 revision="${KOTLIN_DOLLAR}(git rev-parse HEAD)"
                 case "${KOTLIN_DOLLAR}revision" in
                     "" | *[!A-Za-z0-9._-]*)

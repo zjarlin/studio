@@ -43,7 +43,7 @@ PLC 的 `!` 错误响应抛出异常并关闭会话，由宿主重连；短响�
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主根目录执行：
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主根目录执行：
 
 ```
 ./kotlin test -m protocol-mewtocol -m protocol-reader -m device-runtime

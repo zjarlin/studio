@@ -34,6 +34,6 @@ SQLite 由 `jdbc:sqlite:` 识别，驱动类为 `org.sqlite.JDBC`，不支持用
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主根目录执行 `./kotlin test -m impl-database-ktor`。
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主根目录执行 `./studio/kotlin test -m impl-database-ktor`。
 `DatabaseConfigSpiTest` 覆盖默认配置、显式 schema 和自定义配置根路径。
 真实 PostgreSQL schema 隔离验证复用 [persistence/AGENTS.md](../persistence/AGENTS.md) 的测试入口。

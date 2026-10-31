@@ -36,7 +36,7 @@ try {
 
 文件职责：BrokerSettings 解析连接选项；TopicAddress 映射 JSON；MessageDeviceSession 管会话；MessageInbox 管消息与有界观察者。不要在库内加入 HTTP、数据库、调度或厂商业务规则。
 
-在包含 studio 和 ./kotlin 的宿主根目录：
+在包含 studio（入口 ./studio/kotlin） 的宿主根目录：
 
 ```sh
 ./kotlin test -m protocol-mqtt -m protocol-reader -m device-runtime

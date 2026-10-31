@@ -39,6 +39,6 @@ try {
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主根目录执行 `./kotlin test -m protocol-fins -m protocol-reader -m device-runtime`。`FinsDeviceIntegrationTest` 用独立固定帧向量和真实 TCP/UDP 套接字验证数值、字序、错误、旧事务、超时、取消、变化、并发与原端口恢复。
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主根目录执行 `./studio/kotlin test -m protocol-fins -m protocol-reader -m device-runtime`。`FinsDeviceIntegrationTest` 用独立固定帧向量和真实 TCP/UDP 套接字验证数值、字序、错误、旧事务、超时、取消、变化、并发与原端口恢复。
 
 固定帧测试不能单独证明真实设备兼容。发布前仍需用独立 SDK 和目标模拟器验证实际报文，并验收平台可执行 JAR、真实采集、变化、失联空值、恢复与数据库历史；桌面使用同一模块，不复制实现。

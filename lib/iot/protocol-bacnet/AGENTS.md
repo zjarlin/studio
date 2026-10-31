@@ -33,4 +33,4 @@ try {
 
 ## 验证
 
-在包含 studio/ 与 ./kotlin 的宿主根目录执行 `./kotlin test -m protocol-bacnet -m protocol-reader`。BacnetDeviceIntegrationTest 通过真实 BACnet4J UDP 服务验证值、错误、变化、超时、取消、恢复与端口释放。库测试不代替平台可执行 JAR、实际模拟器、最新数据和数据库历史验收。
+在包含 studio/（入口 ./studio/kotlin） 的宿主根目录执行 `./studio/kotlin test -m protocol-bacnet -m protocol-reader`。BacnetDeviceIntegrationTest 通过真实 BACnet4J UDP 服务验证值、错误、变化、超时、取消、恢复与端口释放。库测试不代替平台可执行 JAR、实际模拟器、最新数据和数据库历史验收。

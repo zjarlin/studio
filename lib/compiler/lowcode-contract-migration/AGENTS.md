@@ -24,6 +24,6 @@ SQLite JSON 使用转义后的文本字面量，不使用 PostgreSQL DO 块、do
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主根执行 `./kotlin test -m lowcode-contract-migration`。
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主根执行 `./studio/kotlin test -m lowcode-contract-migration`。
 SQLite 用真实文件库和 Flyway 验证首次写入、更新、删除、模块隔离及 SQL/JSON 字符转义；
 这不代替实体 schema、Jimmer 查询或完整业务应用的集成验证。

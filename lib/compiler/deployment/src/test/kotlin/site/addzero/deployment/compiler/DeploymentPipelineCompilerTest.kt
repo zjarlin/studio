@@ -33,7 +33,7 @@ class DeploymentPipelineCompilerTest {
             environments = base.environments.map { it.copy(parameters = mapOf("env.APPLICATION_HEALTH_PATH" to "/health", "env.EXAMPLE_VALUE" to "a\"b")) },
         )
         val settings = DeploymentPipelineCompiler.compile(definition).single { it.filePath == "settings.kts" }.content
-        assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app"))
+        assertTrue(settings.contains("./studio/kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app"))
 
 
         assertTrue(settings.contains("gateway_application=\"legacy\""))
@@ -98,9 +98,9 @@ class DeploymentPipelineCompilerTest {
             },
         )
         assertFalse(settings.contains("param(\"env.KOTLIN_CLI_JAVA_HOME\""))
-        assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app"))
-        assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m example-app --format=teamcity"))
-        assertTrue(settings.contains("./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m example-app -f executable-jar"))
+        assertTrue(settings.contains("./studio/kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app"))
+        assertTrue(settings.contains("./studio/kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m example-app --format=teamcity"))
+        assertTrue(settings.contains("./studio/kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache package -m example-app -f executable-jar"))
         assertTrue(settings.contains("name = \"验证候选运行时与空库 Schema\""))
         assertTrue(settings.contains("APPLICATION_CANDIDATE_CHECK_COMMAND"))
         assertFalse(settings.contains("APPLICATION_SCHEMA_CHECK_COMMAND"))
@@ -217,8 +217,8 @@ class DeploymentPipelineCompilerTest {
         assertTrue(settings.contains("name = \"构建前端\""))
         assertTrue(settings.contains("cd -- 'web'\\npnpm build"))
         assertTrue(settings.contains("artifactRules = \"web/build/**/* => frontend\""))
-        assertTrue(settings.contains("param(\"script.content\", \"cd -- 'server'\\n./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app\")"))
-        assertTrue(settings.contains("cd -- 'server'\\n./kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m example-app --format=teamcity"))
+        assertTrue(settings.contains("param(\"script.content\", \"cd -- 'server'\\n../studio/kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache build -m example-app\")"))
+        assertTrue(settings.contains("cd -- 'server'\\n../studio/kotlin --shared-cache-dir %teamcity.agent.work.dir%/.teamcity-kotlin-cache test -m example-app --format=teamcity"))
     }
 
     @Test

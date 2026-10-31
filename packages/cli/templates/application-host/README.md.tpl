@@ -11,7 +11,7 @@
 
 ## 运行时环境变量
 
-运行前设置 `DB_JDBC_URL`、`DB_USERNAME`、`DB_PASSWORD` 和至少 32 字符的 `JWT_SECRET`，然后从工作区根目录执行 `./kotlin run -m {{MODULE_NAME}}`。
+运行前设置 `DB_JDBC_URL`、`DB_USERNAME`、`DB_PASSWORD` 和至少 32 字符的 `JWT_SECRET`，然后从工作区根目录执行 `./studio/kotlin run -m {{MODULE_NAME}}`。
 
 默认监听 `127.0.0.1:48080`；可通过 `HOST`、`PORT`、`PUBLIC_BASE_URL` 和 `API_PREFIX` 调整。`KTOR_ENV` 支持 `dev`、`prod`：开发默认关闭令牌与 REST 权限校验，生产默认开启。
 

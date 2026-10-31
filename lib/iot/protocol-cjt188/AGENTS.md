@@ -42,7 +42,7 @@ READ 与 OBSERVE 共用真正的 0x01 读表请求，每轮只读取一次 901F 
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主根目录执行：
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主根目录执行：
 
 ```
 ./kotlin test -m protocol-cjt188 -m protocol-reader -m device-runtime

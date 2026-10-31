@@ -37,7 +37,7 @@ SQLite 默认迁移目录为 `classpath:db/migration-sqlite`，缺失时报错�
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主仓库根执行 `./kotlin test -m persistence`。
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主仓库根执行 `./studio/kotlin test -m persistence`。
 `SQLiteRuntimeTest` 使用临时文件库自包含运行，无需外部数据库。
 包含保留已有行的版本化加列升级，以及后续 SQL 失败时同一迁移内 DDL 的事务回滚；
 该测试不代表任意表重建或历史生产库升级已经验证。

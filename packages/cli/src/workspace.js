@@ -362,7 +362,7 @@ export function renderGitignore(source) {
 export function renderLocalConfig({ url, username, password } = {}) {
   const scalar = (value, environmentName) => JSON.stringify(value ?? `\${${environmentName}}`);
   // metadataDatabase 与 database 同实例、独立 schema：元数据构建（生成源码、刷新 contributor）
-  // 只读这一段，缺了它新工作区第一次 `./kotlin build` 直接失败，不能让人再手写一遍。
+  // 只读这一段，缺了它新工作区第一次 `./studio/kotlin build` 直接失败，不能让人再手写一遍。
   const target = scalar(url, "DB_JDBC_URL").replace(/\$\{DB_JDBC_URL\}/, "${METADATA_DB_JDBC_URL}");
   return `database:\n  url: ${scalar(url, "DB_JDBC_URL")}\n  username: ${scalar(username, "DB_USERNAME")}\n  password: ${scalar(password, "DB_PASSWORD")}\n`
     + `metadataDatabase:\n  url: ${target}\n  username: ${scalar(username, "METADATA_DB_USERNAME")}\n`

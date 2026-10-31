@@ -42,7 +42,7 @@ try {
 
 ## 验证
 
-在包含 `studio/` 和 `./kotlin` 的宿主根目录：
+在包含 `studio/`（入口 `./studio/kotlin`）的宿主根目录：
 
 ```
 ./kotlin test -m protocol-dlt645 -m protocol-reader -m device-runtime

@@ -22,6 +22,6 @@
 
 设备模拟器不再随 JVM 应用部署，统一使用独立部署的 ProtoForge；本应用只负责协议驱动、采集入库和业务装配。
 
-宿主根目录执行 `./kotlin test -m iot`。数据库集成测试设置 `IOT_TEST_JDBC_URL`、`IOT_TEST_DB_USER` 和可选密码，测试创建并清理独立 schema。迁移先在备份克隆验证；库测试、完整入库、前端验证和实际生效状态分别记录在 [执行记录](../../../docs/iot-refactor/README.md)。
+宿主根目录执行 `./studio/kotlin test -m iot`。数据库集成测试设置 `IOT_TEST_JDBC_URL`、`IOT_TEST_DB_USER` 和可选密码，测试创建并清理独立 schema。迁移先在备份克隆验证；库测试、完整入库、前端验证和实际生效状态分别记录在 [执行记录](../../../docs/iot-refactor/README.md)。
 
 故障上报、维修任务创建和状态流转仍在同一事务内发布相关站内消息。
