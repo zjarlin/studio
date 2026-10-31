@@ -151,7 +151,7 @@ internal class WorkspaceFormLayout(
 internal fun workspaceFormStyles(): String = """
     |<style scoped>
     |.generated-form__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-    |.generated-form__actions { display: flex; gap: 8px; }
+    |.generated-form__actions { display: flex; gap: 8px; margin-left: auto; }
     |.workspace-form__overview { display: flex; align-items: flex-start; gap: 12px; }
     |.workspace-form__image { flex: 0 0 112px; }
     |.workspace-form__summary { flex: 1; min-width: 0; }

@@ -3,7 +3,8 @@ package site.addzero.frontend.compiler
 internal fun workspaceFormState(columns: Int, extraDraftValues: List<String>, readOnlySummary: Boolean, wideFields: Boolean): String {
     val draftValues = (listOf("formData.value") + extraDraftValues).joinToString()
     return """
-        |const props = withDefaults(defineProps<{ readonly?: boolean; record?: object }>(), { readonly: false })
+        |// showTitle=false 时只保留保存/重置操作条：基本信息已由详情页签给出标题。
+        |const props = withDefaults(defineProps<{ readonly?: boolean; record?: object; showTitle?: boolean }>(), { readonly: false, showTitle: true })
         |const { width } = useWindowSize()
         |// 屏幕越宽列数越多：基本资料与其余字段共用同一张栅格，宽屏不浪费横向空间。
         |const summaryColumns = computed(() => width.value < 720 ? 1 : width.value < 1100 ? Math.min(2, $columns) : $columns)

@@ -151,9 +151,9 @@ internal fun renderForm(
     val containerStart = if (embedded) {
         """
             |  <section v-if="dialogVisible" class="generated-form--embedded">
-            |    <header class="generated-form__header">
-            |      <strong>基本信息</strong>
-            |      <div v-if="!readonly" class="generated-form__actions">
+            |    <header v-if="!readonly" class="generated-form__header">
+            |      <strong v-if="showTitle">基本信息</strong>
+            |      <div class="generated-form__actions">
             |        <el-button :disabled="!formReady" :loading="formLoading" type="primary" @click="submitForm">保存基本信息</el-button>
             |        <el-button :disabled="formLoading || !formReady" @click="resetForm">重置修改</el-button>
             |      </div>

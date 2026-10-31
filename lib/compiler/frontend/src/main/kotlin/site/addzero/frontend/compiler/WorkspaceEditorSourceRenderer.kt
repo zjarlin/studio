@@ -46,7 +46,7 @@ internal fun renderWorkspaceEditorState(model: LowcodeModelMeta): String = """
     |}
     |
     |const open = async (nextMode: WorkspaceMode, id?: EntityId, defaults?: Record<string, unknown>) => {
-    |  activeTab.value = '${model.routeConfig?.detailWorkspace?.tabs?.firstOrNull()?.tabCode?.escapeTypescript().orEmpty()}'
+    |  activeTab.value = '$BASIC_INFO_TAB_CODE'
     |  mode.value = nextMode
     |  detail.value = undefined
     |  dialogVisible.value = true

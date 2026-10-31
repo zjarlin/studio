@@ -19,10 +19,19 @@
     </template>
 
     <div class="detail-workspace">
-<IotDeviceForm ref="formRef" :readonly="mode === 'view'" :record="detail" @success="handleFormSuccess" />
-
-      <el-tabs v-if="detail?.id != null" v-model="activeTab" class="detail-workspace__tabs" :before-leave="leavePanel" @tab-change="loadActiveTab">
-        <el-tab-pane label="实时数据" name="observations">
+      <el-tabs v-model="activeTab" class="detail-workspace__tabs" :before-leave="leavePanel" @tab-change="loadActiveTab">
+        <el-tab-pane label="基本信息" name="basic">
+          <div class="detail-workspace__pane-scroll">
+            <IotDeviceForm
+              ref="formRef"
+              :readonly="mode === 'view'"
+              :record="detail"
+              :show-title="false"
+              @success="handleFormSuccess"
+            />
+          </div>
+        </el-tab-pane>
+        <el-tab-pane label="实时数据" name="observations" :disabled="detail?.id == null">
           <template v-if="activeTab === 'observations'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -34,7 +43,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="模型" name="models">
+        <el-tab-pane label="模型" name="models" :disabled="detail?.id == null">
           <template v-if="activeTab === 'models'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -46,7 +55,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="装配" name="components">
+        <el-tab-pane label="装配" name="components" :disabled="detail?.id == null">
           <template v-if="activeTab === 'components'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -58,7 +67,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="连接" name="connections">
+        <el-tab-pane label="连接" name="connections" :disabled="detail?.id == null">
           <template v-if="activeTab === 'connections'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -70,7 +79,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="点位" name="points">
+        <el-tab-pane label="点位" name="points" :disabled="detail?.id == null">
           <template v-if="activeTab === 'points'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -82,7 +91,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="动作" name="actions">
+        <el-tab-pane label="动作" name="actions" :disabled="detail?.id == null">
           <template v-if="activeTab === 'actions'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -94,7 +103,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="事件" name="events">
+        <el-tab-pane label="事件" name="events" :disabled="detail?.id == null">
           <template v-if="activeTab === 'events'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -106,7 +115,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="采集历史" name="history">
+        <el-tab-pane label="采集历史" name="history" :disabled="detail?.id == null">
           <template v-if="activeTab === 'history'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -119,7 +128,6 @@
           </template>
         </el-tab-pane>
       </el-tabs>
-      <el-empty v-else description="保存基本信息后可维护子对象" />
     </div>
   </el-dialog>
 </template>
@@ -139,7 +147,7 @@ defineOptions({ name: 'IotDeviceDetailWorkspace' })
 const dialogVisible = ref(false)
 const loading = ref(false)
 const detail = ref<IotDeviceDetail>()
-const activeTab = ref('observations')
+const activeTab = ref('basic')
 type WorkspaceMode = 'view' | 'create' | 'update'
 
 const emit = defineEmits<{ success: [id?: EntityId] }>()
@@ -168,7 +176,7 @@ const handleFormSuccess = async (savedId?: EntityId) => {
 }
 
 const open = async (nextMode: WorkspaceMode, id?: EntityId, defaults?: Record<string, unknown>) => {
-  activeTab.value = 'observations'
+  activeTab.value = 'basic'
   mode.value = nextMode
   detail.value = undefined
   dialogVisible.value = true
@@ -180,9 +188,12 @@ const open = async (nextMode: WorkspaceMode, id?: EntityId, defaults?: Record<st
   await formRef.value?.open(nextMode === 'view' ? 'update' : nextMode, id, defaults, detail.value)
 }
 const activePanel = ref<{ beforeLeave?: () => Promise<boolean> }>()
-const leavePanel = async () => (await activePanel.value?.beforeLeave?.()) !== false
+const leavePanel = async () => {
+  if ((await formRef.value?.beforeLeave?.()) === false) return false
+  return (await activePanel.value?.beforeLeave?.()) !== false
+}
+// leavePanel 已经覆盖基本信息表单和子页签，关闭时不要重复询问。
 const closeWorkspace = async (done: () => void) => {
-  if ((await formRef.value?.beforeLeave?.()) === false) return
   if (!(await leavePanel())) return
   done()
 }
@@ -267,6 +278,20 @@ defineExpose({ open })
   display: flex;
   flex-direction: column;
 }
+.detail-workspace__pane-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 基本信息较长（含地图），保存/重置操作条吸顶，滚动时仍可提交。 */
+.detail-workspace__pane-scroll :deep(.generated-form__header) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--el-bg-color);
+}
+
 .detail-workspace__tabs :deep(.el-tabs__content) {
   flex: 1 1 auto;
   min-height: 0;

@@ -1,9 +1,9 @@
 <!-- 已固化为源码：由 Studio 生成后转为人工维护，生成器默认不再覆盖。 -->
 <template>
   <section v-if="dialogVisible" class="generated-form--embedded">
-    <header class="generated-form__header">
-      <strong>基本信息</strong>
-      <div v-if="!readonly" class="generated-form__actions">
+    <header v-if="!readonly" class="generated-form__header">
+      <strong v-if="showTitle">基本信息</strong>
+      <div class="generated-form__actions">
         <el-button :disabled="!formReady" :loading="formLoading" type="primary" @click="submitForm">保存基本信息</el-button>
         <el-button :disabled="formLoading || !formReady" @click="resetForm">重置修改</el-button>
       </div>
@@ -129,7 +129,7 @@ const resetIdentifiers = () => {
     formData.value.deviceKey = toPinyinIdentifier(formData.value.name)
   }
 }
-const props = withDefaults(defineProps<{ readonly?: boolean; record?: object }>(), { readonly: false })
+const props = withDefaults(defineProps<{ readonly?: boolean; record?: object; showTitle?: boolean }>(), { readonly: false, showTitle: true })
 const { width } = useWindowSize()
 // 基本资料与其余字段合并成一张栅格：屏幕越宽列数越多。
 const summaryColumns = computed(() => width.value < 720 ? 1 : width.value < 1100 ? Math.min(2, 4) : 4)
@@ -243,7 +243,7 @@ const submitForm = async () => {
 </script>
 <style scoped>
 .generated-form__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.generated-form__actions { display: flex; gap: 8px; }
+.generated-form__actions { display: flex; gap: 8px; margin-left: auto; }
 .workspace-form__overview { display: flex; align-items: flex-start; gap: 12px; }
 .workspace-form__image { flex: 0 0 112px; }
 .workspace-form__summary { flex: 1; min-width: 0; }

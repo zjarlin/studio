@@ -719,7 +719,26 @@ class FrontendSourceCompilerTest {
         val detail = compilation.files.single { file -> file.fileName == "CatalogDetail.vue" }.content
 
         assertTrue(detail.contains("fullscreen"))
-        assertTrue(detail.contains("<CatalogForm ref=\"formRef\" :readonly=\"mode === 'view'\""))
+        // 基本信息是工作台的第一个页签，新建时也能直接填写；子对象页签依赖已保存记录才可用。
+        assertTrue(detail.contains("<el-tab-pane label=\"基本信息\" name=\"basic\">"))
+        assertTrue(detail.contains("ref=\"formRef\""))
+        assertTrue(detail.contains(":show-title=\"false\""))
+        assertTrue(detail.contains("const activeTab = ref('basic')"))
+        assertTrue(detail.contains("<el-tab-pane label=\"关联数据\" name=\"relation\" :disabled=\"detail?.id == null\">"))
+        assertTrue(detail.contains("activeTab.value = 'basic'"))
+        // 基本信息较长（含地图），操作条吸顶，滚动时仍可保存/重置。
+        assertTrue(detail.contains(".detail-workspace__pane-scroll :deep(.generated-form__header)"))
+        assertFalse(detail.contains("保存基本信息后可维护子对象"))
+        assertFalse(detail.contains("el-empty v-else"))
+        // 元数据不得占用基本信息页签编码，否则会与生成的基本信息页重名。
+        val conflicting = target.copy(routeConfig = target.routeConfig!!.copy(
+            detailWorkspace = target.routeConfig!!.detailWorkspace!!.copy(
+                tabs = listOf(
+                    LsiLowcodeDetailTab("basic", "基本信息", LsiLowcodeDetailTabSource.CUSTOM_PANEL, componentKey = "example.assembly"),
+                ),
+            ),
+        ))
+        kotlin.test.assertFailsWith<IllegalArgumentException> { FrontendSourceCompiler.compile(conflicting) }
         assertFalse(detail.contains("<el-descriptions"))
         assertTrue(detail.contains("type WorkspaceMode = 'view' | 'create' | 'update'"))
         assertTrue(detail.contains("defaults?: Record<string, unknown>"))
