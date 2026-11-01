@@ -122,7 +122,7 @@ import {
   type WorkOrderVO,
   getStatusLabel,
   getStatusTagType
-} from '@iot/api/iot/workorder'
+} from '@iot-workorder/api/iot/workorder'
 import { formatDate } from '@/utils/formatTime'
 
 defineOptions({ name: 'PatrolRecordDrawer' })

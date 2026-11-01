@@ -27,8 +27,8 @@
 <script setup lang="ts">
 import type { PropType } from 'vue'
 import type { UploadRequestOptions, UploadUserFile, UploadFile } from 'element-plus'
-import { uploadWorkOrderFile } from '@iot/api/iot/workorder/file'
-import type { WorkOrderFileVO } from '@iot/api/iot/workorder'
+import { uploadWorkOrderFile } from '@iot-workorder/api/iot/workorder/file'
+import type { WorkOrderFileVO } from '@iot-workorder/api/iot/workorder'
 
 defineOptions({ name: 'WorkOrderFileUpload' })
 

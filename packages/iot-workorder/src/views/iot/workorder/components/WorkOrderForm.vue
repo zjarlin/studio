@@ -138,7 +138,7 @@ import {
   type WorkOrderCreateReqVO,
   type WorkOrderFileVO,
   getTypeLabel
-} from '@iot/api/iot/workorder'
+} from '@iot-workorder/api/iot/workorder'
 
 defineOptions({ name: 'WorkOrderForm' })
 

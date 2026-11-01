@@ -1,5 +1,5 @@
 import request from '@/config/axios'
-import type { WorkOrderHandleReqVO, WorkOrderVO } from '@iot/api/iot/workorder'
+import type { WorkOrderHandleReqVO, WorkOrderVO } from '@iot-workorder/api/iot/workorder'
 
 export interface FaultReportCreateReqVO {
   deviceId?: number

@@ -14,6 +14,24 @@ declare module '@ui-kit/components/*.vue' {
   export default component
 }
 
+declare module '@iot-workorder/api/*' {
+  const api: Record<string, (...args: never[]) => unknown>
+  export default api
+  export const WorkOrderApi: Record<string, (...args: never[]) => unknown>
+  export const FaultReportApi: Record<string, (...args: never[]) => unknown>
+  export enum WorkOrderTypeEnum { MAINTENANCE = 1, REPAIR = 2, PATROL = 3, FAULT_REPORT = 4 }
+  export enum WorkOrderStatusEnum { PENDING = 0, PROCESSING = 1, COMPLETED = 2, OVERDUE = 3, CANCELLED = 4 }
+  export type WorkOrderVO = Record<string, unknown>
+  export type WorkOrderFileVO = Record<string, unknown>
+  export type WorkOrderHandleReqVO = Record<string, unknown>
+}
+
+declare module '@iot-workorder/**/*.vue' {
+  import type { DefineComponent } from 'vue'
+  const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>
+  export default component
+}
+
 declare module '@iot/**/*.vue' {
   import type { DefineComponent } from 'vue'
   const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>

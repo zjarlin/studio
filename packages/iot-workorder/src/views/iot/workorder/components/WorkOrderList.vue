@@ -196,8 +196,8 @@ import {
   type WorkOrderVO,
   getStatusLabel,
   getStatusTagType
-} from '@iot/api/iot/workorder'
-import { FaultReportApi } from '@iot/api/iot/faultReport'
+} from '@iot-workorder/api/iot/workorder'
+import { FaultReportApi } from '@iot-workorder/api/iot/faultReport'
 import WorkOrderForm from './WorkOrderForm.vue'
 import WorkOrderHandleForm from './WorkOrderHandleForm.vue'
 import WorkOrderDetailDrawer from './WorkOrderDetailDrawer.vue'

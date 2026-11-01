@@ -81,8 +81,8 @@
 </template>
 
 <script setup lang="ts">
-import { FaultReportApi, type FaultReportCreateReqVO } from '@iot/api/iot/faultReport'
-import type { WorkOrderFileVO } from '@iot/api/iot/workorder'
+import { FaultReportApi, type FaultReportCreateReqVO } from '@iot-workorder/api/iot/faultReport'
+import type { WorkOrderFileVO } from '@iot-workorder/api/iot/workorder'
 import WorkOrderFileUpload from './WorkOrderFileUpload.vue'
 
 defineOptions({ name: 'FaultReportForm' })

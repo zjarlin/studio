@@ -4,7 +4,7 @@
 
 <script setup lang="ts">
 import WorkOrderList from '../components/WorkOrderList.vue'
-import { WorkOrderTypeEnum } from '@iot/api/iot/workorder'
+import { WorkOrderTypeEnum } from '@iot-workorder/api/iot/workorder'
 
 defineOptions({ name: 'IotWorkOrderRepair' })
 </script>

@@ -52,8 +52,8 @@
 
 <script setup lang="ts">
 import WorkOrderFileUpload from './WorkOrderFileUpload.vue'
-import { WorkOrderApi, type WorkOrderFileVO, type WorkOrderHandleReqVO, type WorkOrderVO } from '@iot/api/iot/workorder'
-import { FaultReportApi } from '@iot/api/iot/faultReport'
+import { WorkOrderApi, type WorkOrderFileVO, type WorkOrderHandleReqVO, type WorkOrderVO } from '@iot-workorder/api/iot/workorder'
+import { FaultReportApi } from '@iot-workorder/api/iot/faultReport'
 
 defineOptions({ name: 'WorkOrderHandleForm' })
 

@@ -58,6 +58,9 @@ export default defineConfig(({ mode }) => {
         // 不再复制副本，改一遍 studio 所有应用同时生效。
         // 页面包入口单列一个别名：@iot 指向包内 src，@iot-pages 指向 pages.ts 入口。
         '@iot-pages': path.join(resolveStudioPackages(), 'iot', 'pages.ts'),
+        // 运维工单页面包（保养/维修/巡检/故障上报）单独成包：只需要 IoT 主体的应用不引用它。
+        // 必须排在 @iot 之前，避免被 `@iot` 前缀别名抢先匹配。
+        '@iot-workorder': path.join(resolveStudioPackages(), 'iot-workorder', 'src'),
         '@iot': path.join(resolveStudioPackages(), 'iot', 'src'),
         '@ui-kit': path.join(resolveStudioPackages(), 'ui-kit', 'src'),
         '@metadata-ui': path.join(resolveStudioPackages(), 'metadata-ui', 'src', 'index.ts')
