@@ -5,6 +5,10 @@ import { pageMetadata } from '@/features/navigation/catalog.mjs'
 import { isPathAccessible } from '@/features/navigation/access'
 import { hasSession, safeRedirect } from '@/utils/auth'
 import { pages as studioIotPages } from '@iot-pages'
+// 运维工单（保养/维修/巡检/故障上报）是独立页面包，默认不引入：
+// 需要工单的应用取消下面一行注释、并在 vite.config.ts 打开 @iot-workorder 别名与 modules 声明；
+// 后端同时依赖 studio/lib/biz/iot-workorder（`code-studio add library` 之外要人工加模块）。
+// import { pages as studioWorkorderPages } from '@iot-workorder/pages'
 
 // 三种来源的 loader 形状不同（单文件 glob 给 modules，页面包给 pages.ts 的 loader），
 // 这里统一成 vue-router 可接受的组件/懒加载入口。
@@ -13,9 +17,10 @@ const pages: Record<string, Component | (() => Promise<{ default: Component }>)>
   // 元数据生成页面物化在 src/views/generated，页面仍由同一套文件路由与权限守卫消费。
   ...import.meta.glob<{ default: Component }>('/src/views/generated/**/*.vue'),
   ...import.meta.glob<{ default: Component }>('/src/page-packages/*/src/views/**/index.vue'),
-  // 能力页面（IoT 产品与设备、告警、规则、装配、工单等）的唯一实现在 studio/packages/iot：
+  // 能力页面（IoT 产品与设备、告警、规则、装配等）的唯一实现在 studio/packages/iot：
   // 直接消费页面包入口，不复制副本，改一遍 studio 所有应用同时生效。
-  ...studioIotPages
+  ...studioIotPages,
+  // ...studioWorkorderPages
 }
 const routes: RouteRecordRaw[] = Object.entries(pages)
   .filter(([file]) => !file.includes('/components/'))
