@@ -11,14 +11,6 @@ import site.addzero.biz.iot.device.generated.entity.IotDeviceCategory
 import site.addzero.biz.iot.device.generated.service.IotDeviceCategoryService
 import site.addzero.biz.iot.device.generated.service.IotDeviceService
 import site.addzero.biz.iot.device.generated.service.IotDeviceTopologyService
-import site.addzero.biz.iot.inspection.plan.generated.entity.IotPatrolPlan
-import site.addzero.biz.iot.inspection.plan.generated.service.IotPatrolPlanService
-import site.addzero.biz.iot.inspection.task.generated.entity.IotPatrolTask
-import site.addzero.biz.iot.inspection.task.generated.service.IotPatrolTaskService
-import site.addzero.biz.iot.maintenance.generated.entity.IotMaintenancePlan
-import site.addzero.biz.iot.maintenance.generated.service.IotMaintenancePlanService
-import site.addzero.biz.iot.maintenance.task.generated.entity.IotMaintenanceTask
-import site.addzero.biz.iot.maintenance.task.generated.service.IotMaintenanceTaskService
 import site.addzero.biz.iot.product.generated.entity.IotProduct
 import site.addzero.biz.iot.product.generated.entity.IotProductCategory
 import site.addzero.biz.iot.product.generated.service.IotCatalogQueryService
@@ -46,26 +38,6 @@ internal class TestIotProductCrudService : TestIotExcelCrudService<IotProduct>(
     entityClass = IotProduct::class,
     modelCode = "iotProduct",
 ), IotProductService
-
-internal class TestIotPatrolPlanCrudService : TestIotExcelCrudService<IotPatrolPlan>(
-    entityClass = IotPatrolPlan::class,
-    modelCode = "iotPatrolPlan",
-), IotPatrolPlanService
-
-internal class TestIotPatrolTaskCrudService : TestIotCrudService<IotPatrolTask>(
-    entityClass = IotPatrolTask::class,
-    modelCode = "iotPatrolTask",
-), IotPatrolTaskService
-
-internal class TestIotMaintenancePlanCrudService : TestIotCrudService<IotMaintenancePlan>(
-    entityClass = IotMaintenancePlan::class,
-    modelCode = "iotMaintenancePlan",
-), IotMaintenancePlanService
-
-internal class TestIotMaintenanceTaskCrudService : TestIotExcelCrudService<IotMaintenanceTask>(
-    entityClass = IotMaintenanceTask::class,
-    modelCode = "iotMaintenanceTask",
-), IotMaintenanceTaskService
 
 internal abstract class TestIotCrudService<E : Any>(
     override val entityClass: KClass<E>,
