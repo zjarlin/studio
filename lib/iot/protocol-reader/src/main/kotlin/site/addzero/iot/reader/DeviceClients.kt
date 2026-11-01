@@ -23,6 +23,7 @@ import site.addzero.iot.mtsics.MtsicsDeviceClients
 import site.addzero.iot.iec61850.Iec61850DeviceClients
 import site.addzero.iot.gb28181.Gb28181DeviceClients
 import site.addzero.iot.custom.CustomDeviceClients
+import site.addzero.iot.modbusstrict.StrictModbusDeviceClients
 import site.addzero.iot.tunnel.TunneledDeviceClient
 
 object DeviceClients {
@@ -51,11 +52,13 @@ internal class InstalledDeviceClient : DeviceClient {
     private val substations = Iec61850DeviceClients.create()
     private val videoSignaling = Gb28181DeviceClients.create()
     private val customFrames = CustomDeviceClients.create()
-    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols() + resources.protocols() + buildings.protocols() + controllers.protocols() + meters.protocols() + consumptionMeters.protocols() + programmableControllers.protocols() + weighingTerminals.protocols() + substations.protocols() + videoSignaling.protocols() + customFrames.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
+    private val strictModbus = StrictModbusDeviceClients.create()
+    override fun protocols() = (industrial.protocols() + nodes.protocols() + messages.protocols() + documents.protocols() + resources.protocols() + buildings.protocols() + controllers.protocols() + meters.protocols() + consumptionMeters.protocols() + programmableControllers.protocols() + weighingTerminals.protocols() + substations.protocols() + videoSignaling.protocols() + customFrames.protocols() + strictModbus.protocols()).sortedWith(compareBy({ it.code }, { it.driverId }))
     override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) = client(connection).validate(connection, addresses)
     override suspend fun connect(connection: DeviceConnection) = client(connection).connect(connection)
     private fun client(connection: DeviceConnection): DeviceClient = when {
         connection.driverId in setOf("custom-tcp", "custom-udp") -> customFrames
+        connection.driverId == "modbus-strict" -> strictModbus
         connection.driverId == "mtsics" -> weighingTerminals
         connection.driverId == "iec61850" -> substations
         connection.driverId == "gb28181" -> videoSignaling
