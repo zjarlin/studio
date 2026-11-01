@@ -507,11 +507,13 @@ private fun renderWorkspaceStyles(): String = """
     |  font-size: 13px;
     |}
     |
+    |/* 页签栏固定在顶部：Element Plus 的 .el-tabs--top 用 column-reverse（DOM 里内容在前、页签头在后），
+    |   宿主 scoped 规则特异性更高，必须与它同向；写成 column 会把页签头排到内容下方（2026-11-01 实测回归）。 */
     |.detail-workspace__tabs {
     |  flex: 1 1 auto;
     |  min-height: 0;
     |  display: flex;
-    |  flex-direction: column;
+    |  flex-direction: column-reverse;
     |}
     |.detail-workspace__pane-scroll {
     |  flex: 1 1 auto;
