@@ -1,0 +1,47 @@
+product: jvm/lib
+
+description: "运维工单：保养、维修、巡检与故障上报。iot-platform 依赖，水处理等不需要运维的应用不依赖。"
+
+apply:
+  - ../../../build-config/persistence.module-template.yaml
+  - ../../../build-config/code-studio.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../build-config/http-contract.module-template.yaml
+
+dependencies:
+  - ../iot: exported
+  - ../biz-project: exported
+  - ../../iot/spi-iot-driver
+  - ../../system/user
+  - ../../system/message
+  - ../../system/foundation
+  - ../../dictionary/translation
+  - ../../lowcode/lowcode-runtime: exported
+  - ../../crud/platform-crud
+  - ../../web/web-runtime
+  - ../../core/platform-core
+  - ../../text/text-core
+  - $libs.kotlinx.serialization.json
+
+test-dependencies:
+  - ../../iot/protocol-reader
+  - $libs.ktor.server.test.host
+
+settings:
+  kotlin:
+    serialization:
+      enabled: true
+      version: 1.11.0
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":lib:biz:iot-workorder"
+          logSeverity: info
+          versionCheckSeverity: info
+    ksp:
+      processors:
+        - ../../dictionary/translation
