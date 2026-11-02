@@ -65,8 +65,9 @@ class IotFrontendGenerationMetadataMigrationTest {
         val routes = runtimeMetadataSnapshot().routes
         val product = assertNotNull(routes.getValue("iotProduct").detailWorkspace)
         val device = assertNotNull(routes.getValue("iotDevice").detailWorkspace)
-        assertEquals(listOf("models", "components", "connections", "points", "actions", "events", "simulation"), product.tabs.map { it.tabCode })
-        assertEquals(listOf("observations", "models", "components", "connections", "points", "actions", "events", "history", "simulation"), device.tabs.map { it.tabCode })
+        // 产品的「实时数据」（试读）与设备同一页签：行内只留编辑/删除后，它是唯一可见入口。
+        assertEquals(listOf("observations", "models", "components", "connections", "points", "actions", "events"), product.tabs.map { it.tabCode })
+        assertEquals(listOf("observations", "models", "components", "connections", "points", "actions", "events", "history"), device.tabs.map { it.tabCode })
         assertEquals("/iot/device/assembly/history-page", device.tabs.single { it.tabCode == "history" }.path)
         assertEquals("iot.assembly.history", device.tabs.single { it.tabCode == "history" }.componentKey)
     }

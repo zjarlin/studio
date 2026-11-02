@@ -31,6 +31,22 @@
             />
           </div>
         </el-tab-pane>
+        <!--
+          实时数据是产品级试读的归属页：连接与点位配好之后，在同一工作台里直接读取，
+          不必退回列表页再点一次「试读」。产品与设备读取同一套装配接口，只是主体不同。
+        -->
+        <el-tab-pane label="实时数据" name="observations" :disabled="detail?.id == null">
+          <template v-if="activeTab === 'observations'">
+          <DetailWorkspacePanel
+            ref="activePanel"
+            v-if="activeTab === 'observations'"
+            panel-key="iot.assembly.observations"
+            :owner="{ modelCode: 'iotProduct', id: detail.id }"
+            :record="detail"
+            @refresh="refreshPanel"
+          />
+          </template>
+        </el-tab-pane>
         <el-tab-pane label="模型" name="models" :disabled="detail?.id == null">
           <template v-if="activeTab === 'models'">
           <DetailWorkspacePanel
