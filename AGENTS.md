@@ -71,6 +71,7 @@
 - 依赖方向单向：`biz → system | common`；`system`、`common` 反向依赖 `biz` 属缺陷。
 - `lib/biz/iot` 是 IoT 的业务聚合，`lib/common/iot/*` 是它的通用实现。产品、设备、装配、采集、告警、工单归 `lib/biz/iot`；设备 SPI、驱动与协议（`device-api`、`device-runtime`、`thing-model`、`spi-iot-driver`、`protocol-*`）归 `lib/common/iot`。`biz/iot` 单向依赖后者，不得在 `biz` 下再留第二份协议或驱动。
 - 迁移前顶层 `lib/<name>`、`packages/<name>`、`packages/system-<feature>` 仍保留历史库；新增一律按三桶归位，存量在下次改动该库时搬迁，不得再往顶层或旧命名添新库。
+- 搬迁一个库是改一组登记面，不是只挪目录：宿主 `project.yaml` 的模块通配、各 `module.yaml` 的相对依赖、`.code-studio/contributors.json`、宿主 `ui/vite.config.ts` 的 alias 与 `ui/src/utils/routerHelper.ts` 的 `pages.ts` 通配都要同时改；只动一处会静默漏掉模块或页面。
 
 ## 前端页面来源
 
