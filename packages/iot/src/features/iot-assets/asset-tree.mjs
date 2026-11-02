@@ -115,82 +115,6 @@ export function resolveTargetProduct(explicit, currentProductId) {
 }
 
 /**
- * 产品节点的「更多」菜单：只放装配类能力。
- *
- * 编辑、删除不在这里：它们是每个产品都会用到的基础动作，已经常驻在节点上。
- * 折叠进「更多」等于把常用操作降级成隐藏项，用户每次都要多点一层才能找到。
- * 「新增设备」也不在这里：它属于设备栏，常驻入口是设备栏头部的按钮。
- * 同一个动作两处可点会让人猜哪个才是正路，也容易在改文案时只改一处。
- */
-export function productMenu() {
-  return [
-    { command: 'thing-model', label: '物模型' },
-    { command: 'assembly', label: '连接与点位' },
-    { command: 'read', label: '试读' }
-  ]
-}
-
-/**
- * 右键菜单的落点。
- *
- * 鼠标坐标是「点击位置」，不是「菜单位置」：靠近视口右下角打开时必须回收到可见范围，
- * 否则菜单会溢出屏幕外点不到最后几项（尤其位置最低的「试读」）。margin 是离边缘的安全距离。
- */
-export function clampMenuPosition({
-  x,
-  y,
-  width,
-  height,
-  viewportWidth,
-  viewportHeight,
-  margin = 8
-} = {}) {
-  const maxLeft = Math.max(margin, Number(viewportWidth) - Number(width) - margin)
-  const maxTop = Math.max(margin, Number(viewportHeight) - Number(height) - margin)
-  return {
-    left: Math.min(Math.max(margin, Number(x)), maxLeft),
-    top: Math.min(Math.max(margin, Number(y)), maxTop)
-  }
-}
-
-/**
- * 菜单跟着锚点元素走。
- *
- * 右键坐标只在「点下的那一刻」是对的：产品树滚一下，同一个坐标就指向别的产品，
- * 菜单要么浮在错误位置，要么被粗暴收起（实测点击按钮后 el-tree 会滚动一次，
- * 于是菜单刚出现就消失）。这里按「元素矩形 + 点击点相对元素左上角的偏移」重算落点，
- * 元素滚出可见区域（clip）时才返回 null 表示收起。
- */
-export function anchorMenuPosition({
-  rect,
-  offset,
-  size,
-  clip,
-  viewportWidth,
-  viewportHeight,
-  margin = 8
-} = {}) {
-  if (!rect || !size || !clip) return null
-  const anchor = {
-    x: Number(rect.left) + Number(offset?.x ?? 0),
-    y: Number(rect.top) + Number(offset?.y ?? 0)
-  }
-  const inside =
-    anchor.x >= clip.left && anchor.x <= clip.right && anchor.y >= clip.top && anchor.y <= clip.bottom
-  if (!inside) return null
-  // 只按可见区域判断「锚点还在」；菜单本身仍允许铺到可见区域之外，用视口边界收敛。
-  return clampMenuPosition({
-    x: anchor.x,
-    y: anchor.y,
-    width: size.width,
-    height: size.height,
-    viewportWidth,
-    viewportHeight,
-    margin
-  })
-}
-
-/**
  * 产品树被筛选时如何处置当前选中。
  *
  * 关键词/分类只是「哪些产品显示在树里」的筛选条件，不该顺手把右侧设备列表清空；
@@ -216,54 +140,24 @@ export function deviceCountLabel(total) {
   return all > 0 ? `共 ${all} 台` : ''
 }
 
-/** 试读结果的一句话结论：全部正常时不制造噪音，异常时必须点名。 */
-export function sampleSummary(rows) {
-  if (!Array.isArray(rows) || !rows.length) return { type: 'info', text: '' }
-  const failed = rows.filter((row) => !row || !row.ok)
-  if (!failed.length) {
-    return { type: 'success', text: `${rows.length} 个点位全部正常` }
-  }
-  const keys = failed.slice(0, 3).map((row) => row?.key || '未知点位')
-  const more = failed.length > keys.length ? ` 等 ${failed.length} 个` : ''
-  return { type: 'error', text: `${keys.join('、')}${more} 读数异常` }
-}
-
-/** 试读结果规整为表格行；质量不是 OK 或带错误时必须显式展示。 */
-export function sampleRows(samples) {
-  if (!Array.isArray(samples)) return []
-  return samples.map((sample) => {
-    const row = sample && typeof sample === 'object' ? sample : {}
-    const quality = String(row.quality ?? '')
-    return {
-      key: String(row.key ?? row.propertyId ?? ''),
-      value: formatSampleValue(row.value),
-      raw: row.value,
-      quality,
-      error: row.error === undefined || row.error === null ? '' : String(row.error),
-      ok: quality === 'OK' && !row.error
-    }
-  })
-}
-
-/** 展示用值：布尔/数字原样，对象转 JSON，空值显示为「-」。 */
-export function formatSampleValue(value) {
-  if (value === undefined || value === null || value === '') return '-'
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
-}
-
 /**
- * 分类下拉选项：分类本身只作为筛选字段，因此这里摊平成「缩进标签」而不是树控件。
- * 选项编号一律转成字符串，避免 bigint 在 JS 里丢精度。
+ * 分类级联选项：保留层级，交给级联选择器逐级展开。
+ *
+ * 分类本身有父子关系，摊平成「缩进标签」后「远程IO / DI」和「DI」看起来一样，
+ * 选完也只回显一个末级名字。这里保留嵌套结构，选中后由级联器回显完整路径（面包屑），
+ * 用户一眼能看出筛的是哪一支。
+ *
+ * 编号统一转成字符串，避免 bigint 在 JS 里丢精度；没有子节点时不带 children，
+ * 级联器据此把该节点判为末级。
  */
-export function categoryOptions(categories, depth = 0, output = []) {
-  for (const node of Array.isArray(categories) ? categories : []) {
-    if (!node || node.id === undefined || node.id === null) continue
-    const name = String(node.name ?? node.id)
-    output.push({ value: String(node.id), label: `${'　'.repeat(depth)}${name}`, name })
-    categoryOptions(node.children, depth + 1, output)
-  }
-  return output
+export function categoryTreeOptions(categories) {
+  return (Array.isArray(categories) ? categories : [])
+    .filter((node) => node && node.id !== undefined && node.id !== null)
+    .map((node) => {
+      const option = { value: String(node.id), label: String(node.name ?? node.id) }
+      const children = categoryTreeOptions(node.children)
+      return children.length ? { ...option, children } : option
+    })
 }
 
 /**

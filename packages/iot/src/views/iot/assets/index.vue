@@ -1,10 +1,11 @@
 <!--
   产品/设备一页化：左产品树、右设备列表。
-  产品分类只是产品树的筛选字段，设备分类只是设备列表的筛选字段，两者都不是树层级；
-  产品行的编辑/删除常驻在行上，「⋯」只收纳物模型、连接与点位、试读这类装配能力
-  （右键只是同一份菜单的快捷键）；设备行的操作维护该设备自身。
-  编辑与删除是基础动作，任何行都不折叠进「更多」；同一动作不在两处重复给按钮。
+  产品分类只是产品树的筛选字段，设备分类只是设备列表的筛选字段，两者都不是树层级。
+
+  行内只常驻「编辑」「删除」两个基础动作；物模型、连接、点位、试读都在「编辑」工作台里，
+  行上不再放第二份入口。产品树也一样：右键与「⋯」菜单已移除，同一个动作只在一个地方可点。
 -->
+
 <template>
   <div class="assets-layout">
     <section class="assets-pane assets-pane--products">
@@ -18,25 +19,21 @@
         </el-button>
       </header>
       <div class="assets-pane__filters">
-        <el-select
+        <!-- 产品与设备共用同一个分类级联器：分类有层级，控件只维护一份。 -->
+        <CategoryCascader
           v-model="productCategoryId"
-          clearable
-          filterable
-          placeholder="全部分类"
-          class="assets-pane__filter"
-        >
-          <el-option
-            v-for="option in productCategoryOptions"
-            :key="option.value"
-            :label="option.label"
-            :value="option.value"
-          />
-        </el-select>
+          :options="productCategoryTree"
+          aria-label="按产品分类筛选"
+        />
         <el-input v-model="productKeyword" clearable placeholder="搜索产品名称" />
-        <!-- 分类是产品的筛选字段，不是独立菜单：维护入口就放在筛选器旁边（唯一入口）。 -->
-        <el-button link type="primary" class="assets-pane__filter-link" @click="openCategory('product')">
-          管理分类
-        </el-button>
+        <!-- 分类是产品的筛选字段，不是独立菜单：维护入口与筛选器同一行，不进第二行。 -->
+        <el-button
+          class="assets-pane__filter-link"
+          text
+          :icon="Setting"
+          aria-label="管理产品分类"
+          @click="openCategory('product')"
+        />
       </div>
       <el-scrollbar v-loading="productLoading" class="assets-pane__body">
         <!-- 与右栏一致：筛掉的和本来就没有是两件事，给的下一步也不同。 -->
@@ -60,16 +57,14 @@
           node-key="id"
           :props="{ label: 'name', children: 'children' }"
           @node-click="selectProduct"
-          @node-contextmenu="openMenuAt"
         >
           <template #default="{ data }">
             <span class="product-node" :class="{ 'product-node--active': data.id === productId }">
               <span class="product-node__name" :title="data.name">{{ data.name }}</span>
               <span class="product-node__badge">{{ deviceCountOf(data) }}</span>
               <!--
-                编辑、删除常驻在节点上，不要折叠进「更多」：这两个是每个产品都会用到的
-                基础动作，藏两层的代价是每次都要多点一次。「更多」只留装配类能力。
-                悬停/聚焦才显形，避免一排图标把产品名挤没。
+                产品行只有编辑与删除：物模型、连接、点位、试读都收在「编辑」工作台里，
+                行上再给一份就是同一动作两处可点。悬停/聚焦才显形，避免挤掉产品名。
               -->
               <span class="product-node__actions" @click.stop>
                 <button
@@ -88,31 +83,11 @@
                 >
                   <Icon icon="ep:delete" />
                 </button>
-                <!--
-                  右键不是唯一入口：悬停/聚焦时给出「更多」，否则用户无法发现
-                  物模型、连接与点位、试读这些能力。菜单落点按按钮位置计算。
-                -->
-                <button
-                  type="button"
-                  class="product-node__action"
-                  :aria-label="`${data.name} 的物模型与连接`"
-                  @click.stop="openMenuAt($event, data)"
-                  @keydown.enter.stop.prevent="openMenuAt($event, data)"
-                >
-                  <Icon icon="ep:more-filled" />
-                </button>
               </span>
             </span>
           </template>
         </el-tree>
       </el-scrollbar>
-      <!--
-        只宣传一个入口：行尾的「⋯」。右键仍然可用，但那是快捷键，不再作为并列入口写出来，
-        否则同一份菜单被描述成两件事，用户还要判断该用哪个。
-      -->
-      <p v-if="productRows.length" class="assets-pane__hint-line">
-        点 <Icon class="assets-pane__hint-icon" icon="ep:more-filled" /> 管理物模型、连接与点位、试读
-      </p>
     </section>
 
     <section class="assets-pane assets-pane--devices">
@@ -134,20 +109,12 @@
         </el-button>
       </header>
       <div class="assets-pane__filters">
-        <el-select
+        <!-- 与产品栏同一个级联器：换的只是数据源与筛选归属，控件实现不复制。 -->
+        <CategoryCascader
           v-model="deviceCategoryId"
-          clearable
-          filterable
-          placeholder="全部分类"
-          class="assets-pane__filter"
-        >
-          <el-option
-            v-for="option in deviceCategoryOptions"
-            :key="option.value"
-            :label="option.label"
-            :value="option.value"
-          />
-        </el-select>
+          :options="deviceCategoryTree"
+          aria-label="按设备分类筛选"
+        />
         <el-input
           v-model="deviceKeyword"
           clearable
@@ -156,9 +123,13 @@
           @keyup.enter="reloadDevices"
           @clear="reloadDevices"
         />
-        <el-button link type="primary" class="assets-pane__filter-link" @click="openCategory('device')">
-          管理分类
-        </el-button>
+        <el-button
+          class="assets-pane__filter-link"
+          text
+          :icon="Setting"
+          aria-label="管理设备分类"
+          @click="openCategory('device')"
+        />
       </div>
       <el-empty
         v-if="!productId"
@@ -231,98 +202,6 @@
       />
     </section>
 
-    <!--
-      菜单是自定义浮层，必须自己补齐键盘能力：否则用 Tab 打开后没有任何办法选中。
-      ↑↓/Home/End 移动、Enter/空格执行、Esc 收起并把焦点还给触发按钮。
-    -->
-    <ul
-      v-if="menu.visible"
-      ref="menuRef"
-      class="assets-menu"
-      role="menu"
-      :aria-label="`${menu.subjectName} 的操作`"
-      :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
-      @keydown="onMenuKeydown"
-    >
-      <li
-        v-for="(item, index) in menuItems"
-        :key="item.command"
-        role="menuitem"
-        tabindex="-1"
-        :data-index="index"
-        :class="{
-          'assets-menu__item--danger': item.danger,
-          'assets-menu__item--active': index === menu.active
-        }"
-        @click="run(item.command)"
-        @mouseenter="menu.active = index"
-      >
-        {{ item.label }}
-      </li>
-    </ul>
-
-    <!--
-      物模型、连接、点位是同一份装配的三个视图：右键产品树打开同一个工作台，
-      在这里切页而不是跳去另一个页面。物模型定义属性，点位把它们绑到真实地址。
-    -->
-    <el-dialog
-      v-model="workspace.visible"
-      :title="`${workspace.name} · 物模型与采集`"
-      fullscreen
-      destroy-on-close
-      :before-close="closeWorkspace"
-    >
-      <template #header>
-        <div class="workspace-head">
-          <strong>{{ workspace.name }}</strong>
-          <el-segmented
-            :model-value="workspace.section"
-            :options="workspaceTabs"
-            @change="switchSection"
-          />
-        </div>
-      </template>
-      <AssemblyWorkspace
-        v-if="workspace.visible"
-        ref="workspaceRef"
-        :owner="workspace.owner"
-        :section="workspace.section"
-      />
-    </el-dialog>
-
-    <el-dialog v-model="samples.visible" :title="`试读 · ${samples.name}`" width="820px" destroy-on-close>
-      <el-alert
-        v-if="samples.error"
-        :title="samples.error"
-        type="error"
-        :closable="false"
-        show-icon
-      />
-      <el-alert
-        v-else-if="samples.summary.text"
-        class="samples__summary"
-        :title="samples.summary.text"
-        :type="samples.summary.type"
-        :closable="false"
-        show-icon
-      />
-      <el-table v-if="!samples.error" v-loading="samples.loading" :data="samples.rows" border empty-text="没有可读点位">
-        <el-table-column prop="key" label="点位" min-width="180" />
-        <el-table-column prop="value" label="值" min-width="140" />
-        <el-table-column label="质量" width="140">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.ok ? 'success' : 'danger'">{{ row.quality || '-' }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="error" label="错误" min-width="200" show-overflow-tooltip />
-      </el-table>
-      <!-- 试读失败时别只报错：直接给出「去配点位」和「只重读一次」两个下一步。 -->
-      <template #footer>
-        <el-button @click="samples.visible = false">关闭</el-button>
-        <el-button v-if="!samples.rows.length" @click="configFromSamples">去配置连接与点位</el-button>
-        <el-button type="primary" :loading="samples.loading" @click="rereadSamples">重新读取</el-button>
-      </template>
-    </el-dialog>
 
     <IotProductDetail ref="productDetailRef" @success="loadProducts" />
     <IotDeviceDetail ref="deviceDetailRef" @success="handleDeviceSaved" />
@@ -357,25 +236,21 @@ import IotProductDetail from '@iot/views/generated/IotProduct/IotProductDetail.v
 import IotProductCategoryPage from '@iot/views/generated/IotProductCategory/index.vue'
 import IotDeviceCategoryPage from '@iot/views/generated/IotDeviceCategory/index.vue'
 import IotDeviceDetail from '@iot/views/generated/IotDevice/IotDeviceDetail.vue'
-import AssemblyWorkspace from '@iot/views/iot/assembly/AssemblyWorkspace.vue'
+import CategoryCascader from '@iot/views/iot/assets/CategoryCascader.vue'
+import { Setting } from '@element-plus/icons-vue'
 import {
   categoryIdsOf,
-  categoryOptions,
+  categoryTreeOptions,
   categoryScope,
-  anchorMenuPosition,
   deviceCountLabel,
   deviceQuery as buildDeviceQuery,
   deviceStatusTag,
   nextProductSelection,
   productCountLabel,
-  productMenu,
   resolveTargetProduct,
-  sampleRows,
-  sampleSummary,
   selectionWhenFiltered,
   toRows
 } from '@iot/features/iot-assets/asset-tree.mjs'
-import type { PropertySample } from '@iot/views/iot/assembly/types'
 
 defineOptions({ name: 'IotAssets' })
 
@@ -399,8 +274,9 @@ const productTreeRef = ref()
 const productDetailRef = ref()
 const deviceDetailRef = ref()
 
-const productCategoryOptions = computed(() => categoryOptions(productCategories.value))
-const deviceCategoryOptions = computed(() => categoryOptions(deviceCategories.value))
+// 级联器要带层级的选项：父分类也能选（筛整支），选完回显完整路径。
+const productCategoryTree = computed(() => categoryTreeOptions(productCategories.value))
+const deviceCategoryTree = computed(() => categoryTreeOptions(deviceCategories.value))
 
 const productRows = computed<TreeRow[]>(() => {
   const scope = categoryScope(productCategories.value, productCategoryId.value)
@@ -415,7 +291,6 @@ const selectedProduct = computed(() =>
   products.value.find((row) => String(row.id) === productId.value)
 )
 const deviceRows = computed(() => toRows(devices.value))
-const menuItems = computed(() => productMenu())
 const productCountText = computed(() => productCountLabel(productRows.value.length, products.value.length))
 const deviceCountText = computed(() => deviceCountLabel(deviceTotal.value))
 /** 两栏各自的「是否带筛选」：决定空态给「清空筛选」还是「新增」。 */
@@ -493,182 +368,10 @@ function selectProduct(row: TreeRow) {
   productId.value = state.productId
   deviceKeyword.value = state.deviceKeyword
   deviceCategoryId.value = state.deviceCategoryId
-  // 选中可能来自菜单命令或代码，树的高亮只跟点击走，这里显式同步一次。
+  // 选中也可能来自代码，树的高亮只跟点击走，这里显式同步一次。
   productTreeRef.value?.setCurrentKey?.(state.productId)
   if (changed) reloadDevices()
 }
-
-// ---- 右键菜单 -------------------------------------------------------------
-const menu = reactive({ visible: false, x: 0, y: 0, productId: '', active: 0, subjectName: '' })
-const menuRef = ref<HTMLElement>()
-// 菜单锚在「被点的元素」上，不是固定在鼠标坐标：树滚动后坐标会指向别的产品。
-let menuAnchor: { el: HTMLElement; dx: number; dy: number } | null = null
-let menuTrigger: HTMLElement | null = null
-let menuFrame = 0
-
-/** 锚点所在的滚动容器（产品树内部滚动），锚点滚出去时菜单要跟着收起。 */
-function clipOf(el: HTMLElement) {
-  let node = el.parentElement
-  while (node) {
-    const style = getComputedStyle(node)
-    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) {
-      return node.getBoundingClientRect()
-    }
-    node = node.parentElement
-  }
-  return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
-}
-
-/**
- * 打开产品菜单。右键与「更多」按钮共用，都需要先把该产品设为当前上下文，
- * 菜单动作才有明确目标；落点按锚点元素实时计算，随后每次滚动都重新贴一次。
- */
-function openMenuAt(event: MouseEvent | KeyboardEvent, data: TreeRow) {
-  event.preventDefault()
-  event.stopPropagation()
-  const fromMouse = event instanceof MouseEvent && event.type === 'contextmenu'
-  // 「更多」按钮再点一次是收起；右键仍然重开，右键同一处是「我想看菜单」的意图。
-  if (!fromMouse && menu.visible && menu.productId === data.id) {
-    closeMenu()
-    return
-  }
-  if (data.id !== productId.value) selectProduct(data)
-  menu.productId = data.id
-  const target = event.currentTarget as HTMLElement | null
-  const anchorEl = fromMouse
-    ? ((event.target as HTMLElement | null)?.closest('.el-tree-node__content') as HTMLElement | null) ?? target
-    : target
-  const rect = anchorEl?.getBoundingClientRect()
-  menuAnchor = anchorEl && rect
-    ? {
-        el: anchorEl,
-        dx: fromMouse ? event.clientX - rect.left : rect.width,
-        dy: fromMouse ? event.clientY - rect.top : rect.height
-      }
-    : null
-  menu.x = fromMouse ? event.clientX : (rect?.right ?? 0)
-  menu.y = fromMouse ? event.clientY : (rect?.bottom ?? 0)
-  menu.subjectName = data.name
-  menu.active = 0
-  menuTrigger = anchorEl ?? null
-  menu.visible = true
-  nextTick(() => {
-    placeMenu()
-    // 键盘打开（回车/空格）时把焦点送进菜单，否则用户打开后无处可去；
-    // 鼠标打开不动焦点，避免点击后立刻出现焦点环。
-    if (event instanceof KeyboardEvent) focusMenu(0)
-  })
-}
-
-/** 菜单项不在 tab 序列里，靠 ↑↓ 移动，所以焦点要显式接过来。 */
-function focusMenu(index?: number) {
-  if (index !== undefined) menu.active = Math.max(0, Math.min(index, menuItems.value.length - 1))
-  const items = menuRef.value?.querySelectorAll('[role="menuitem"]')
-  ;(items?.[menu.active] as HTMLElement | undefined)?.focus()
-}
-
-/** 菜单键盘：方向键/首尾键移动，Enter 或空格执行，Esc 收起。 */
-function onMenuKeydown(event: KeyboardEvent) {
-  const last = menuItems.value.length - 1
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    focusMenu((menu.active + (event.key === 'ArrowDown' ? 1 : -1) + last + 1) % (last + 1))
-    return
-  }
-  if (event.key === 'Home' || event.key === 'End') {
-    event.preventDefault()
-    focusMenu(event.key === 'Home' ? 0 : last)
-    return
-  }
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    event.stopPropagation()
-    run(menuItems.value[menu.active]?.command)
-    return
-  }
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    event.stopPropagation()
-    closeMenu()
-  }
-}
-
-/** 按菜单实测尺寸与锚点实时位置收进视口，保证每一项都点得到。 */
-function placeMenu() {
-  const anchor = menuAnchor
-  if (!menu.visible) return
-  if (!anchor || !anchor.el.isConnected) {
-    closeMenu()
-    return
-  }
-  const box = menuRef.value?.getBoundingClientRect()
-  if (!box) return
-  const position = anchorMenuPosition({
-    rect: anchor.el.getBoundingClientRect(),
-    offset: { x: anchor.dx, y: anchor.dy },
-    size: { width: box.width, height: box.height },
-    clip: clipOf(anchor.el),
-    viewportWidth: window.innerWidth,
-    viewportHeight: window.innerHeight
-  })
-  if (!position) {
-    closeMenu()
-    return
-  }
-  menu.x = position.left
-  menu.y = position.top
-}
-
-/** 滚动/缩放用一帧合并，避免滚动时每像素都改一次样式。 */
-function schedulePlaceMenu() {
-  if (!menu.visible || menuFrame) return
-  menuFrame = requestAnimationFrame(() => {
-    menuFrame = 0
-    placeMenu()
-  })
-}
-
-/** 收起菜单；键盘打开过的话把焦点还给触发按钮，避免焦点掉到 body。 */
-function closeMenu() {
-  const inside = !!menuRef.value && menuRef.value.contains(document.activeElement)
-  const back = menuTrigger
-  menu.visible = false
-  menuAnchor = null
-  menuTrigger = null
-  if (inside && back) back.focus()
-}
-
-function onDocumentKeydown(event: KeyboardEvent) {
-  if (!menu.visible) return
-  if (event.key === 'Escape') {
-    event.stopPropagation()
-    closeMenu()
-    return
-  }
-  // 鼠标打开菜单后焦点还在触发按钮上：方向键应当直接接管菜单，
-  // 不需要用户先 Tab 进去（菜单项本身不在 tab 序列里）。
-  if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-    if (menuRef.value?.contains(document.activeElement)) return
-    event.preventDefault()
-    focusMenu(event.key === 'End' ? menuItems.value.length - 1 : 0)
-  }
-}
-
-// 点击别处、按 Esc 要收起；滚动与缩放不再粗暴关闭——菜单跟着锚点重新贴边，
-// 锚点滚出可见区域才收起（见 placeMenu）。
-onMounted(() => {
-  document.addEventListener('click', closeMenu)
-  document.addEventListener('keydown', onDocumentKeydown, true)
-  window.addEventListener('resize', schedulePlaceMenu)
-  window.addEventListener('scroll', schedulePlaceMenu, true)
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('click', closeMenu)
-  document.removeEventListener('keydown', onDocumentKeydown, true)
-  window.removeEventListener('resize', schedulePlaceMenu)
-  window.removeEventListener('scroll', schedulePlaceMenu, true)
-  if (menuFrame) cancelAnimationFrame(menuFrame)
-})
 
 // 产品筛选只改变「树里显示哪些产品」。当前选中的产品即使被筛掉也保留上下文，
 // 否则用户一敲关键词，右侧设备就被清空，看起来像数据丢了。
@@ -689,47 +392,11 @@ function clearDeviceFilters() {
   reloadDevices()
 }
 
-// ---- 弹窗状态 -------------------------------------------------------------
-type WorkspaceSection = 'models' | 'connections' | 'points'
-const workspaceTabs = [
-  { label: '物模型', value: 'models' },
-  { label: '连接', value: 'connections' },
-  { label: '点位', value: 'points' }
-]
-const workspace = reactive({
-  visible: false,
-  name: '',
-  section: 'models' as WorkspaceSection,
-  owner: { modelCode: 'iotProduct', id: '' }
-})
-const workspaceRef = ref<{ beforeLeave?: () => Promise<boolean> }>()
-const samples = reactive({
-  visible: false,
-  loading: false,
-  name: '',
-  error: '',
-  // 记住这次读的是谁：重新读取要打在同一个主体上，不能靠当前选中去猜。
-  kind: 'product' as 'product' | 'device',
-  subjectId: '',
-  rows: [] as ReturnType<typeof sampleRows>,
-  summary: { type: 'info' as 'success' | 'error' | 'info', text: '' }
-})
-
-function productSubject(id?: string) {
-  const target = id ?? menu.productId ?? productId.value
-  const row = products.value.find((item) => String(item.id) === String(target))
-  return { id: String(target), name: row?.name ?? '产品' }
-}
-
-function deviceSubject(row: Record<string, any>) {
-  return { id: String(row.id), name: row.name }
-}
-
 /**
- * 节点上的编辑/删除直接作用于该行，不经过「更多」菜单。
+ * 节点上的编辑/删除直接作用于该行，不经过任何浮层菜单。
  *
- * 这两个按钮就在产品行上，行本身就指明了目标；走菜单上下文反而要求用户先
- * 把产品切成当前选中（会连带清空右栏的设备筛选），副作用比动作本身还大。
+ * 这两个按钮就在产品行上，行本身就指明了目标；不需要先把产品切成当前选中
+ * （那会连带清空右栏的设备筛选），副作用比动作本身还大。
  */
 function editProductNode(row: TreeRow) {
   productDetailRef.value?.open('update', row.id)
@@ -739,106 +406,16 @@ function removeProductNode(row: TreeRow) {
   removeProduct({ id: String(row.id), name: row.name })
 }
 
-async function run(command: string, deviceRow?: Record<string, any>) {
-  closeMenu()
-  // 设备行的动作只作用于该设备；产品命令走 productId 上下文。
-  if (deviceRow) {
-    if (command === 'assembly') {
-      openAssembly(deviceSubject(deviceRow), 'connections', 'iotDevice')
-      return
-    }
-    if (command === 'read') {
-      await readSamples('device', deviceSubject(deviceRow))
-      return
-    }
-    if (command === 'edit') {
-      deviceDetailRef.value?.open('update', deviceRow.id)
-      return
-    }
-    if (command === 'delete') {
-      await removeDevice(deviceRow)
-    }
+/**
+ * 设备行的两个行内动作。物模型、连接、点位、试读都在「编辑」工作台里，
+ * 这里不再分派它们，避免同一动作出现第二个入口。
+ */
+async function run(command: 'edit' | 'delete', deviceRow: Record<string, any>) {
+  if (command === 'edit') {
+    deviceDetailRef.value?.open('update', deviceRow.id)
     return
   }
-  const subject = productSubject()
-  if (command === 'thing-model') {
-    openAssembly(subject, 'models', 'iotProduct')
-    return
-  }
-  if (command === 'assembly') {
-    openAssembly(subject, 'connections', 'iotProduct')
-    return
-  }
-  if (command === 'read') {
-    await readSamples('product', subject)
-  }
-}
-
-function openAssembly(
-  subject: { id: string; name: string },
-  section: WorkspaceSection,
-  modelCode: 'iotProduct' | 'iotDevice'
-) {
-  workspace.owner = { modelCode, id: subject.id }
-  workspace.section = section
-  workspace.name = subject.name
-  workspace.visible = true
-}
-
-/** 切页前先让工作台确认未保存的修改，避免静默丢弃已填的连接或点位。 */
-async function switchSection(section: string | number | boolean | undefined) {
-  const target = section as WorkspaceSection
-  if (!target || target === workspace.section) return
-  if ((await workspaceRef.value?.beforeLeave?.()) === false) return
-  workspace.section = target
-}
-
-async function closeWorkspace(done: () => void) {
-  if ((await workspaceRef.value?.beforeLeave?.()) === false) return
-  done()
-  // 关闭后刷新设备数等派生信息，装配里可能刚新增过设备。
-  await loadProducts()
-  if (productId.value) await loadDevices()
-}
-
-/** 试读：产品和设备走同一套装配读取接口，只是主体不同。 */
-async function readSamples(kind: 'product' | 'device', subject: { id: string; name: string }) {
-  samples.visible = true
-  samples.kind = kind
-  samples.subjectId = subject.id
-  samples.name = subject.name
-  samples.error = ''
-  samples.rows = []
-  samples.summary = { type: 'info', text: '' }
-  samples.loading = true
-  try {
-    const list = await request.post<PropertySample[]>({
-      url: `/iot/${kind}/assembly/read`,
-      params: { id: subject.id }
-    })
-    samples.rows = sampleRows(list)
-    samples.summary = sampleSummary(samples.rows)
-    if (!list?.length) {
-      samples.error = '还没有可读点位：请先在「连接与点位」里配置连接与属性地址'
-    }
-  } catch (error: any) {
-    samples.error = error?.message || '试读失败'
-  } finally {
-    samples.loading = false
-  }
-}
-
-/** 重新读取当前弹窗里的主体，不重新打开弹窗。 */
-async function rereadSamples() {
-  if (samples.loading || !samples.subjectId) return
-  await readSamples(samples.kind, { id: samples.subjectId, name: samples.name })
-}
-
-/** 试读发现没配点位时，直接带着主体跳到同一工作台的「连接」页。 */
-function configFromSamples() {
-  const subject = { id: samples.subjectId, name: samples.name }
-  samples.visible = false
-  openAssembly(subject, 'connections', samples.kind === 'device' ? 'iotDevice' : 'iotProduct')
+  await removeDevice(deviceRow)
 }
 
 // 新增设备后把归属产品落到装配上：设备所属产品只能通过装配接口修改。
@@ -1014,39 +591,36 @@ onMounted(bootstrap)
   color: var(--el-text-color-secondary);
   font-size: 12px;
 }
-/* 产品栏底部的一行入口提示：常驻但不抢注意力，说明「更多」按钮与右键同源。 */
-.assets-pane__hint-line {
-  flex: 0 0 auto;
-  margin: 8px 0 0;
-  color: var(--el-text-color-placeholder);
-  font-size: 12px;
-  line-height: 18px;
-}
-.assets-pane__hint-icon {
-  vertical-align: -1px;
-}
+/*
+ * 一行三件：分类级联器 + 搜索框 + 管理分类图标按钮。
+ * 不换行是硬要求：筛完分类还要滑到第二行找维护入口，等于把同一个筛选区拆成两层。
+ * 空间不够时先收窄级联器和搜索框，图标按钮保持完整可点。
+ */
 .assets-pane__filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-bottom: 12px;
 }
+/*
+ * 分类级联器是这一行的第一件：可压缩到 110px，再窄连面包屑都读不全。
+ * 选中的路径已在控件内整段省略，宽度不够时优先让搜索框让位。
+ */
 .assets-pane__filter {
+  flex: 0 1 150px;
+  min-width: 110px;
   width: 150px;
-  flex: 0 0 auto;
 }
-.assets-pane__filters :deep(.el-input) {
-  flex: 1 1 120px;
-  min-width: 120px;
+/*
+ * 只管本行的搜索框：直接子级是搜索框，级联器内部的 el-input 不该被当成同级的弹性项。
+ */
+.assets-pane__filters > .el-input {
+  flex: 1 1 100px;
+  min-width: 0;
 }
 .assets-pane__body {
   flex: 1 1 auto;
   min-height: 0;
-}
-.workspace-head {
-  display: flex;
-  align-items: center;
-  gap: 16px;
 }
 /* min-width:0 是省略号生效的前提：flex 子项默认不会收缩到内容宽度以下。 */
 .product-node {
@@ -1071,7 +645,7 @@ onMounted(bootstrap)
   font-variant-numeric: tabular-nums;
 }
 /*
- * 行级动作（编辑/删除/更多）：常驻可见，但用次级颜色压住存在感，悬停该行或
+ * 行级动作（编辑/删除）：常驻可见，但用次级颜色压住存在感，悬停该行或
  * 聚焦时再提亮。不做「默认透明、悬停才出现」——隐形但可点的区域会截走本该
  * 选中该行的点击，键盘用户也看不到这里到底有几个动作。
  */
@@ -1117,39 +691,18 @@ onMounted(bootstrap)
   color: var(--el-text-color-secondary);
   font-size: 12px;
 }
+/*
+ * 「管理分类」是筛选器行尾的图标按钮，不是另一个动作区：必须跟筛选器同一行，
+ * 不许换行掉到第二行。按压区按 24px 给足可点面积。
+ */
 .assets-pane__filter-link {
   flex: 0 0 auto;
-  font-size: 13px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--el-text-color-secondary);
 }
-.assets-menu {
-  position: fixed;
-  z-index: 3000;
-  margin: 0;
-  padding: 6px 0;
-  list-style: none;
-  min-width: 140px;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 4px;
-  box-shadow: var(--el-box-shadow-light);
-}
-.assets-menu li {
-  padding: 7px 16px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.assets-menu li:hover,
-.assets-menu li.assets-menu__item--active {
-  background: var(--el-fill-color-light);
-}
-.assets-menu li:focus-visible {
-  outline: 2px solid var(--el-color-primary);
-  outline-offset: -2px;
-}
-.samples__summary {
-  margin-bottom: 12px;
-}
-.assets-menu__item--danger {
-  color: var(--el-color-danger);
+.assets-pane__filter-link:hover {
+  color: var(--el-color-primary);
 }
 </style>
