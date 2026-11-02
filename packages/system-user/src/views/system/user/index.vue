@@ -153,7 +153,12 @@
             :formatter="dateFormatter"
             width="180"
           />
-          <el-table-column label="操作" align="center" width="160">
+          <!--
+            修改与删除常驻可见：这两个是每行都会用到的基础动作，折叠进「更多」等于
+            每次多点一层才能完成最常见的操作。「更多」只留重置密码、分配角色这类
+            低频动作，没有权限时整个下拉不出现。
+          -->
+          <el-table-column label="操作" align="center" width="220">
             <template #default="scope">
               <div class="flex items-center justify-center">
                 <el-button
@@ -164,10 +169,17 @@
                 >
                   <Icon icon="ep:edit" />修改
                 </el-button>
+                <el-button
+                  type="danger"
+                  link
+                  @click="handleDelete(scope.row.id)"
+                  v-hasPermi="['system:user:delete']"
+                >
+                  <Icon icon="ep:delete" />删除
+                </el-button>
                 <el-dropdown
                   @command="(command) => handleCommand(command, scope.row)"
                   v-hasPermi="[
-                    'system:user:delete',
                     'system:user:update-password',
                     'system:permission:assign-user-role',
                   ]"
@@ -177,12 +189,6 @@
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                      <el-dropdown-item
-                        command="handleDelete"
-                        v-if="checkPermi(['system:user:delete'])"
-                      >
-                        <Icon icon="ep:delete" />删除
-                      </el-dropdown-item>
                       <el-dropdown-item
                         command="handleResetPwd"
                         v-if="checkPermi(['system:user:update-password'])"
@@ -337,9 +343,6 @@ const handleExport = async () => {
 /** 操作分发 */
 const handleCommand = (command: string, row: UserApi.UserVO) => {
   switch (command) {
-    case "handleDelete":
-      handleDelete(row.id);
-      break;
     case "handleResetPwd":
       handleResetPwd(row);
       break;

@@ -104,10 +104,13 @@ test('nextProductSelection 只在产品真正切换时清空右栏筛选', () =>
   })
 })
 
-test('产品右键菜单只包含产品自身能力，不含项目等额外概念', () => {
+test('产品菜单只包含装配能力，编辑与删除常驻在节点上', () => {
   const commands = productMenu().map((item) => item.command)
-  assert.deepEqual(commands, ['thing-model', 'assembly', 'read', 'edit', 'delete'])
+  assert.deepEqual(commands, ['thing-model', 'assembly', 'read'])
   assert.ok(!commands.some((command) => command.includes('project')))
+  // 编辑、删除是每个产品都会用到的基础动作：折叠进「更多」等于一天多点一层。
+  assert.ok(!commands.includes('edit'), '编辑不该藏进「更多」')
+  assert.ok(!commands.includes('delete'), '删除不该藏进「更多」')
 })
 
 test('新增设备的归属产品：显式编号优先，异常传参退回当前选中', () => {

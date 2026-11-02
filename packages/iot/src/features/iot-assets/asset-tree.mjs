@@ -115,18 +115,18 @@ export function resolveTargetProduct(explicit, currentProductId) {
 }
 
 /**
- * 产品节点的右键菜单：只放产品自身的能力。
+ * 产品节点的「更多」菜单：只放装配类能力。
  *
- * 「新增设备」不在这里：它属于设备栏，常驻入口是设备栏头部的按钮。
+ * 编辑、删除不在这里：它们是每个产品都会用到的基础动作，已经常驻在节点上。
+ * 折叠进「更多」等于把常用操作降级成隐藏项，用户每次都要多点一层才能找到。
+ * 「新增设备」也不在这里：它属于设备栏，常驻入口是设备栏头部的按钮。
  * 同一个动作两处可点会让人猜哪个才是正路，也容易在改文案时只改一处。
  */
 export function productMenu() {
   return [
     { command: 'thing-model', label: '物模型' },
     { command: 'assembly', label: '连接与点位' },
-    { command: 'read', label: '试读' },
-    { command: 'edit', label: '编辑产品' },
-    { command: 'delete', label: '删除产品', danger: true }
+    { command: 'read', label: '试读' }
   ]
 }
 
@@ -134,7 +134,7 @@ export function productMenu() {
  * 右键菜单的落点。
  *
  * 鼠标坐标是「点击位置」，不是「菜单位置」：靠近视口右下角打开时必须回收到可见范围，
- * 否则菜单会溢出屏幕外点不到最后几项（尤其「删除产品」）。margin 是离边缘的安全距离。
+ * 否则菜单会溢出屏幕外点不到最后几项（尤其位置最低的「试读」）。margin 是离边缘的安全距离。
  */
 export function clampMenuPosition({
   x,

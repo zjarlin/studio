@@ -1,8 +1,9 @@
 <!--
   产品/设备一页化：左产品树、右设备列表。
   产品分类只是产品树的筛选字段，设备分类只是设备列表的筛选字段，两者都不是树层级；
-  产品行的「⋯」是物模型、连接与点位的唯一可见入口（右键只是同一份菜单的快捷键），
-  设备行的操作维护该设备自身。同一动作不在两处重复给按钮。
+  产品行的编辑/删除常驻在行上，「⋯」只收纳物模型、连接与点位、试读这类装配能力
+  （右键只是同一份菜单的快捷键）；设备行的操作维护该设备自身。
+  编辑与删除是基础动作，任何行都不折叠进「更多」；同一动作不在两处重复给按钮。
 -->
 <template>
   <div class="assets-layout">
@@ -66,18 +67,41 @@
               <span class="product-node__name" :title="data.name">{{ data.name }}</span>
               <span class="product-node__badge">{{ deviceCountOf(data) }}</span>
               <!--
-                右键不是唯一入口：悬停/聚焦时给出「更多」，否则用户无法发现
-                物模型、连接与点位、试读这些能力。菜单落点按按钮位置计算。
+                编辑、删除常驻在节点上，不要折叠进「更多」：这两个是每个产品都会用到的
+                基础动作，藏两层的代价是每次都要多点一次。「更多」只留装配类能力。
+                悬停/聚焦才显形，避免一排图标把产品名挤没。
               -->
-              <button
-                type="button"
-                class="product-node__more"
-                :aria-label="`${data.name} 的操作`"
-                @click.stop="openMenuAt($event, data)"
-                @keydown.enter.stop.prevent="openMenuAt($event, data)"
-              >
-                <Icon icon="ep:more-filled" />
-              </button>
+              <span class="product-node__actions" @click.stop>
+                <button
+                  type="button"
+                  class="product-node__action"
+                  :aria-label="`编辑产品 ${data.name}`"
+                  @click.stop="editProductNode(data)"
+                >
+                  <Icon icon="ep:edit" />
+                </button>
+                <button
+                  type="button"
+                  class="product-node__action product-node__action--danger"
+                  :aria-label="`删除产品 ${data.name}`"
+                  @click.stop="removeProductNode(data)"
+                >
+                  <Icon icon="ep:delete" />
+                </button>
+                <!--
+                  右键不是唯一入口：悬停/聚焦时给出「更多」，否则用户无法发现
+                  物模型、连接与点位、试读这些能力。菜单落点按按钮位置计算。
+                -->
+                <button
+                  type="button"
+                  class="product-node__action"
+                  :aria-label="`${data.name} 的物模型与连接`"
+                  @click.stop="openMenuAt($event, data)"
+                  @keydown.enter.stop.prevent="openMenuAt($event, data)"
+                >
+                  <Icon icon="ep:more-filled" />
+                </button>
+              </span>
             </span>
           </template>
         </el-tree>
@@ -87,7 +111,7 @@
         否则同一份菜单被描述成两件事，用户还要判断该用哪个。
       -->
       <p v-if="productRows.length" class="assets-pane__hint-line">
-        点 <Icon class="assets-pane__hint-icon" icon="ep:more-filled" /> 管理物模型、连接与点位
+        点 <Icon class="assets-pane__hint-icon" icon="ep:more-filled" /> 管理物模型、连接与点位、试读
       </p>
     </section>
 
@@ -185,19 +209,15 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="190" align="right">
+        <!--
+          行内只常驻「编辑」「删除」这两个基础动作。
+          物模型、连接、点位、试读都已经在「编辑」工作台里：行上再放一份就是重复入口，
+          两个地方都能点，用户还要判断哪个才是正路。
+        -->
+        <el-table-column label="操作" width="130" align="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="run('assembly', row)">连接与点位</el-button>
-            <el-button link type="primary" @click="run('read', row)">试读</el-button>
-            <el-dropdown trigger="click" @command="(command: string) => run(command, row)">
-              <el-button link type="primary">更多</el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="edit">编辑设备</el-dropdown-item>
-                  <el-dropdown-item command="delete" divided>删除设备</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <el-button link type="primary" @click="run('edit', row)">编辑</el-button>
+            <el-button link type="danger" @click="run('delete', row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -705,6 +725,20 @@ function deviceSubject(row: Record<string, any>) {
   return { id: String(row.id), name: row.name }
 }
 
+/**
+ * 节点上的编辑/删除直接作用于该行，不经过「更多」菜单。
+ *
+ * 这两个按钮就在产品行上，行本身就指明了目标；走菜单上下文反而要求用户先
+ * 把产品切成当前选中（会连带清空右栏的设备筛选），副作用比动作本身还大。
+ */
+function editProductNode(row: TreeRow) {
+  productDetailRef.value?.open('update', row.id)
+}
+
+function removeProductNode(row: TreeRow) {
+  removeProduct({ id: String(row.id), name: row.name })
+}
+
 async function run(command: string, deviceRow?: Record<string, any>) {
   closeMenu()
   // 设备行的动作只作用于该设备；产品命令走 productId 上下文。
@@ -737,14 +771,6 @@ async function run(command: string, deviceRow?: Record<string, any>) {
   }
   if (command === 'read') {
     await readSamples('product', subject)
-    return
-  }
-  if (command === 'edit') {
-    productDetailRef.value?.open('update', subject.id)
-    return
-  }
-  if (command === 'delete') {
-    await removeProduct(subject)
   }
 }
 
@@ -855,14 +881,23 @@ async function handleDeviceSaved(savedId?: EntityId) {
 }
 
 async function removeProduct(subject: { id: string; name: string }) {
-  await ElMessageBox.confirm(`删除产品“${subject.name}”？其下的设备会保留。`, '删除产品')
+  // 取消确认不是失败：吞掉 MessageBox 的 reject，避免按钮直连时抛未处理异常。
+  const confirmed = await ElMessageBox.confirm(
+    `删除产品“${subject.name}”？其下的设备会保留。`,
+    '删除产品'
+  ).then(() => true, () => false)
+  if (!confirmed) return
   await IotProductApi.deleteIotProduct(subject.id)
   ElMessage.success('产品已删除')
   await loadProducts()
 }
 
 async function removeDevice(row: Record<string, any>) {
-  await ElMessageBox.confirm(`删除设备“${row.name}”？历史数据保留。`, '删除设备')
+  const confirmed = await ElMessageBox.confirm(
+    `删除设备“${row.name}”？历史数据保留。`,
+    '删除设备'
+  ).then(() => true, () => false)
+  if (!confirmed) return
   await IotDeviceApi.deleteIotDevice(row.id)
   ElMessage.success('设备已删除')
   await loadDevices()
@@ -1036,11 +1071,24 @@ onMounted(bootstrap)
   font-variant-numeric: tabular-nums;
 }
 /*
- * 「更多」入口：默认隐形但占位，避免悬停时节点文字左右跳动；
- * 悬停、键盘聚焦、已选中时显形，键盘用户也能 Tab 到。
+ * 行级动作（编辑/删除/更多）：常驻可见，但用次级颜色压住存在感，悬停该行或
+ * 聚焦时再提亮。不做「默认透明、悬停才出现」——隐形但可点的区域会截走本该
+ * 选中该行的点击，键盘用户也看不到这里到底有几个动作。
  */
-.product-node__more {
+.product-node__actions {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+.el-tree-node__content:hover .product-node__actions,
+.product-node__actions:focus-within,
+.product-node--active .product-node__actions {
+  opacity: 1;
+}
+.product-node__action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1052,19 +1100,15 @@ onMounted(bootstrap)
   background: transparent;
   color: var(--el-text-color-secondary);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s ease;
 }
-.el-tree-node__content:hover .product-node__more,
-.product-node__more:focus-visible,
-.product-node--active .product-node__more {
-  opacity: 1;
-}
-.product-node__more:hover {
+.product-node__action:hover {
   background: var(--el-fill-color);
   color: var(--el-color-primary);
 }
-.product-node__more:focus-visible {
+.product-node__action--danger:hover {
+  color: var(--el-color-danger);
+}
+.product-node__action:focus-visible {
   outline: 2px solid var(--el-color-primary);
   outline-offset: 1px;
 }
