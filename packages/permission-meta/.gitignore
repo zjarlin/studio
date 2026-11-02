@@ -6,3 +6,6 @@ examples/dist/
 examples/node_modules/
 examples/pnpm-lock.yaml
 *.tsbuildinfo
+
+# 编译产物：只出现在 git 依赖快照分支（scripts/snapshot-branch.mjs 生成）
+dist/

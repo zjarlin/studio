@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "declarationMap": false,
+    "sourceMap": false,
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.permission-meta.build.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts"]
+}
