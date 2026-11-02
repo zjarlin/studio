@@ -63,8 +63,8 @@
 业务放 `biz`、系统放 `system`、通用放 `common`：后端在 `lib/{biz,system,common}/<name>`，前端在 `packages/{biz,system,common}/<name>`。一个功能只落一处，两个目录树用同一套 `<name>` 归属。
 
 - **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换项目即无意义。后端 `lib/biz/{biz-project,iot,iot-driver,iot-workorder,report,scada,site}`；前端 `packages/biz/{iot,iot-workorder,scada-ui,site-ui}`。
-- **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,...,system-agent}`。
-- **通用 `common`**：与具体业务无关的技术能力，以及某领域内的可复用实现。后端 `lib/common/{cache,crypto,text,database,web,logging,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,compiler,studio,banner,business-controller,core,crud,dependency-injection,dictionary}`，领域实现按二级分组（如 `lib/common/iot/{device-api,device-runtime,thing-model,spi-iot-driver,protocol-modbus,impl-iot-ktor,...}`）；前端 `packages/common/{ui-kit,canvas-kernel,metadata-ui,openapi-workbench,permission-meta,cli}`。
+- **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-mail,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-api}`。
+- **通用 `common`**：与具体业务无关的技术能力，以及某领域内的可复用实现。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,compiler,studio,banner,business-controller,core,crud,dependency-injection,dictionary}`，领域实现按二级分组（如 `lib/common/iot/{device-api,device-runtime,thing-model,spi-iot-driver,protocol-modbus,impl-iot-ktor,...}`）；前端 `packages/common/{ui-kit,canvas-kernel,metadata-ui,openapi-workbench,permission-meta,cli}`。
 
 判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是技术能力或领域内的可复用实现（协议驱动、编解码、存储适配、UI 基础件）→ `common`。
 
