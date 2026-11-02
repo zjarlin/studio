@@ -171,3 +171,4 @@ An npm trusted publisher can only be configured after the package exists. Bootst
 - `apps/dev-host`: thin standalone launcher for the reusable library development host.
 - `packages/cli`: public `code-studio` npm package.
 - `packages/openapi-workbench`: framework-neutral OpenAPI inspection and TypeScript generation utilities.
+- `packages/permission-meta`: Vue 3 build-time `v-meta` collector that emits a tree-shaped permission metadata file and injects stable ids into the runtime `v-permission-meta` directive.

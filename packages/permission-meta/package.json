@@ -1,0 +1,42 @@
+{
+  "name": "@addzero/permission-meta",
+  "version": "0.1.0",
+  "description": "编译期把 Vue3 template 的 v-meta 采集成树形权限元数据（meta-tree.json），并把 metaId 静态注入运行期 v-permission-meta 指令；业务组件按黑盒处理，运行时零开销",
+  "type": "module",
+  "sideEffects": false,
+  "license": "Apache-2.0",
+  "files": [
+    "src",
+    "volar.d.ts",
+    "README.md",
+    "AGENTS.md"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./vite": "./src/vite.ts",
+    "./meta": "./src/meta.ts",
+    "./runtime": "./src/runtime.ts",
+    "./volar": {
+      "types": "./volar.d.ts"
+    }
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "vite": "^7.0.0 || ^8.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "demo:install": "pnpm --dir examples install --ignore-workspace",
+    "demo": "pnpm --dir examples dev",
+    "demo:build": "pnpm --dir examples build"
+  },
+  "devDependencies": {
+    "@types/node": "24.1.0",
+    "jsdom": "27.4.0",
+    "typescript": "5.8.3",
+    "vite": "8.2.2",
+    "vitest": "4.1.0",
+    "vue": "3.5.44"
+  }
+}

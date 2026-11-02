@@ -1,0 +1,8 @@
+# 编译期产物：每个宿主工程自己生成，不进仓库
+meta-tree.json
+examples/dist/
+
+# 示例是独立小工程：用自己的 lockfile 装依赖，不参与宿主 workspace 解析
+examples/node_modules/
+examples/pnpm-lock.yaml
+*.tsbuildinfo
