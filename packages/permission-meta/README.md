@@ -1,5 +1,9 @@
 # @addzero/permission-meta
 
+> 位置：`studio/packages/permission-meta`（本仓库是唯一源码来源）。跨仓库安装用 git 依赖的
+> 快照分支 `github:zjarlin/code-studio#<commit>&path:/packages/permission-meta`，
+> 生成方式见 [AGENTS.md](AGENTS.md#跨仓库接入当前唯一方式)。
+
 编译期把 Vue 3 `<script setup>` 项目里所有 `.vue` 的 template AST 扫一遍，产出**树形权限元数据**
 `meta-tree.json`，供后台配置「组件 / 区块可见性」；配套一个运行期指令 `v-permission-meta` 按元数据 id
 控制节点显隐。**不再手写权限编码**，元数据由模板自己长出来。

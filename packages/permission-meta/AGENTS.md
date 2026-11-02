@@ -54,16 +54,26 @@ installPermissionMeta(app, { granted: () => session.permissions })
 在本包目录执行（`pnpm install` 之后）：
 
 ```bash
-pnpm typecheck                       # tsc --noEmit
-pnpm build                           # 产出 dist/ 与 d.ts
-pnpm --dir examples install && pnpm --dir examples build   # 示例：产物在 examples/dist 与 examples/meta-tree.json
+pnpm typecheck     # tsc --noEmit
+pnpm test          # 22 条回归：采集规则、黑盒不外泄、运行期判定
+pnpm build         # 产出 dist/ 与 d.ts
+pnpm demo:install  # 示例是独立小工程，自带 lockfile
+pnpm demo:build    # 产物在 examples/dist 与 examples/meta-tree.json
 ```
 
 示例的 `meta-tree.json` 是编译期采集结果，用来人工核对两种标记场景、黑盒组件与兜底 id。
 
-## 跨仓库接入
+## 跨仓库接入（当前唯一方式）
 
-- 仓库内（宿主 `ui` 或 studio 其他包）：按源码路径导入，或在本 workspace 内以 `workspace:*` 依赖。
-- 跨仓库：发布 npm 制品后按版本号依赖，不要复制源码副本；`vite`/`vue` 是 peer，由宿主提供。
-- 升级 `@vitejs/plugin-vue` 或 Vite 大版本时，回看 `vite.ts` 里对 `api.options.template.compilerOptions`
-  的读取——这是与 plugin-vue 唯一的耦合点。
+仓库内以 `workspace:*` 依赖即可。**跨仓库必须用 git 依赖的快照分支**，不要复制源码副本：
+
+```json
+"@addzero/permission-meta": "github:zjarlin/code-studio#<快照commit>&path:/packages/permission-meta"
+```
+
+- 快照分支 `packages/permission-meta` 只含本包（带 `dist/`），由本目录的 `pnpm snapshot --push <remote>` 生成；
+  每次改完源码重跑一次并更新宿主的 sha，`Source:` 行记录了它对应的私有仓库 commit。
+- 为什么必须带 `dist`：包是从 `node_modules` 里被加载的，Node 的类型剥离不支持 `node_modules` 下的 `.ts`，
+  源码 exports 只在 workspace 内有效。
+- `vite` / `vue` 是 peer，由宿主提供；升级 `@vitejs/plugin-vue` 或 Vite 大版本时，回看 `vite.ts` 里对
+  `api.options.template.compilerOptions` 的读取——这是与 plugin-vue 唯一的耦合点。
