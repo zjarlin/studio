@@ -1,12 +1,12 @@
 # IoT 管理
 
-产品、设备聚合的接入和维护见 [AGENTS.md](AGENTS.md)。仓库依赖入口为 `//backend/biz/iot`。
+产品、设备聚合的接入和维护见 [AGENTS.md](AGENTS.md)。仓库依赖入口为 `//studio/lib/biz/iot`；设备 SPI、协议与驱动实现同在 `lib/biz/iot/<name>`。
 
 ## 配置与运行
 
 从产品或设备详情进入“装配与运行”：发布 WoT Thing Model，选择本体模型和组件实例，添加连接，绑定属性点位、动作与事件，再保存。产品提供模板；设备应用模板后保留自己的配置和模型版本。设备明确启用后由宿主采集。
 
-物模型属性定义含义，点位绑定实际协议地址，不维护资产标签模型。协议与驱动目录来自运行时 SDK/SPI，不维护数据库协议字典。底层统一使用 DeviceClient、DevicePlans 和 DeviceExecutions；协议适配、标准模型、模拟引擎分别在独立 lib 中。
+物模型属性定义含义，点位绑定实际协议地址，不维护资产标签模型。协议与驱动目录来自运行时 SDK/SPI，不维护数据库协议字典。底层统一使用 DeviceClient、DevicePlans 和 DeviceExecutions；协议适配、标准模型、采集运行时分别是同目录下的独立模块（`protocol-*`、`thing-model`、`device-runtime`），与业务聚合一起引入。
 
 “模拟调试”创建隔离会话，模拟样本与操作写入 `iot_simulation_*`；真实采集保存至 PostgreSQL 按月分区的 `iot_aggregate_telemetry`，同时维护最新值和连接检查点。写入和动作有幂等请求标识及操作记录，UNKNOWN 结果不能自动重放。历史不自动删除。
 

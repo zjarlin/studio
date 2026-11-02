@@ -64,14 +64,15 @@
 
 - **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换项目即无意义。后端 `lib/biz/{biz-project,iot,iot-driver,iot-workorder,report,scada,site}`；前端 `packages/biz/{iot,iot-workorder,scada-ui,site-ui}`。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-mail,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-api}`。
-- **通用 `common`**：与具体业务无关的技术能力，以及某领域内的可复用实现。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,compiler,studio,banner,business-controller,core,crud,dependency-injection,dictionary}`，领域实现按二级分组（如 `lib/common/iot/{device-api,device-runtime,thing-model,spi-iot-driver,protocol-modbus,impl-iot-ktor,...}`）；前端 `packages/common/{ui-kit,canvas-kernel,metadata-ui,openapi-workbench,permission-meta,cli}`。
+- **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,compiler,studio,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,metadata-ui,openapi-workbench,permission-meta,cli}`。
 
-判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是技术能力或领域内的可复用实现（协议驱动、编解码、存储适配、UI 基础件）→ `common`。
+判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是与领域无关的技术能力（缓存、加密、文本、存储、UI 基础件）→ `common`。
 
 - 依赖方向单向：`biz → system | common`；`system`、`common` 反向依赖 `biz` 属缺陷。
-- `lib/biz/iot` 是 IoT 的业务聚合，`lib/common/iot/*` 是它的通用实现。产品、设备、装配、采集、告警、工单归 `lib/biz/iot`；设备 SPI、驱动与协议（`device-api`、`device-runtime`、`thing-model`、`spi-iot-driver`、`protocol-*`）归 `lib/common/iot`。`biz/iot` 单向依赖后者，不得在 `biz` 下再留第二份协议或驱动。
+- **IoT 只有一个家：`lib/biz/iot/`。** 业务聚合（`lib/biz/iot` 本体：产品、设备、装配、采集、告警、组态资产）与协议驱动（`device-api`、`device-runtime`、`thing-model`、`spi-iot-driver`、`protocol-*`、`impl-iot-*`）在这个目录下平级共存，模块名不变（仍是 `-m iot`、`-m protocol-reader`）。两者本来就由同一个宿主一起引入，拆成 `biz/iot` + `common/iot` 只会让人以为可以单独使用；不要为了「分层好看」把它们再拆开，也不要在别处留第二份协议或驱动。
+- 判断一个模块该不该进 `biz/iot`：它是否只对 IoT 领域有意义。协议编解码、驱动 SPI、物模型映射都只服务设备采集，跟具体租户无关但也没有通用价值，因此就近放在 `biz/iot`，不再单开 `common/iot`。
 - 迁移前顶层 `lib/<name>`、`packages/<name>`、`packages/system-<feature>` 仍保留历史库；新增一律按三桶归位，存量在下次改动该库时搬迁，不得再往顶层或旧命名添新库。
-- 搬迁一个库是改一组登记面，不是只挪目录：宿主 `project.yaml` 的模块通配、各 `module.yaml` 的相对依赖、`.code-studio/contributors.json`、宿主 `ui/vite.config.ts` 的 alias 与 `ui/src/utils/routerHelper.ts` 的 `pages.ts` 通配都要同时改；只动一处会静默漏掉模块或页面。
+- 搬迁一个库是改一组登记面，不是只挪目录：宿主 `project.yaml` 的模块通配（`lib/biz/iot` 这类「既自身是模块又含子模块」的目录要额外写一条 `lib/biz/iot/*`）、各 `module.yaml` 的相对依赖与 `moduleId`、`.code-studio/contributors.json`、宿主 `ui/vite.config.ts` 的 alias 与 `ui/src/utils/routerHelper.ts` 的 `pages.ts` 通配都要同时改；只动一处会静默漏掉模块或页面。
 
 ## 前端页面来源
 

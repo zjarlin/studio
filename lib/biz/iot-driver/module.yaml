@@ -5,7 +5,7 @@ apply:
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - ../../iot/spi-iot-driver: exported
+  - ../iot/spi-iot-driver: exported
   - ../../plugin/plugin-core: exported
   - ../../web/web-runtime: exported
 

@@ -13,10 +13,14 @@ import {
 
 // 平铺在 studio/lib/<name> 的复用后端库（不与 studio/lib/*/* 的二级布局重复）；
 // studio/packages/* 是前端复用包，由 Vite/pnpm 消费，不登记为 Kotlin 模块。
+// IoT 的业务聚合与协议驱动融合在 studio/lib/biz/iot/ 下（module.yaml 与子模块同级），
+// 因此 biz/iot 需要额外一层通配。
 export const STUDIO_FLAT_LIBRARIES = ["./studio/lib/report", "./studio/lib/scada", "./studio/lib/site"];
+export const STUDIO_NESTED_LIBRARIES = ["./studio/lib/biz/iot/*"];
 export const STUDIO_MODULES = [
   "./studio/build-tools/*",
   "./studio/lib/*/*",
+  ...STUDIO_NESTED_LIBRARIES,
   ...STUDIO_FLAT_LIBRARIES,
   "./studio/apps/client-contract",
 ];
@@ -150,14 +154,14 @@ const IOT_PRESET_DEPENDENCIES = [
   "//studio/lib/biz/iot",
   "//studio/lib/report",
   "//studio/lib/scada",
-  "//studio/lib/iot/device-runtime",
-  "//studio/lib/iot/impl-iot-modbus",
-  "//studio/lib/iot/impl-iot-s7",
-  "//studio/lib/iot/impl-iot-sixin",
-  "//studio/lib/iot/impl-iot-xunrao",
-  "//studio/lib/iot/impl-iot-ktor",
-  "//studio/lib/iot/impl-iot-scada-ktor",
-  "//studio/lib/iot/protocol-reader",
+  "//studio/lib/biz/iot/device-runtime",
+  "//studio/lib/biz/iot/impl-iot-modbus",
+  "//studio/lib/biz/iot/impl-iot-s7",
+  "//studio/lib/biz/iot/impl-iot-sixin",
+  "//studio/lib/biz/iot/impl-iot-xunrao",
+  "//studio/lib/biz/iot/impl-iot-ktor",
+  "//studio/lib/biz/iot/impl-iot-scada-ktor",
+  "//studio/lib/biz/iot/protocol-reader",
   "//studio/lib/system/agent",
   "//studio/lib/system/area",
   "//studio/lib/system/mail",

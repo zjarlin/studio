@@ -21,14 +21,14 @@ dependencies:
   - ../../lib/system/user
   - ../../lib/core/platform-core
   - ../../lib/dictionary/translation
-  - ../../lib/iot/impl-iot-modbus
-  - ../../lib/iot/impl-iot-s7
-  - ../../lib/iot/impl-iot-sixin
-  - ../../lib/iot/impl-iot-xunrao
-  - ../../lib/iot/protocol-reader
-  - ../../lib/iot/device-runtime
-  - ../../lib/iot/impl-iot-ktor
-  - ../../lib/iot/impl-iot-scada-ktor
+  - ../../lib/biz/iot/impl-iot-modbus
+  - ../../lib/biz/iot/impl-iot-s7
+  - ../../lib/biz/iot/impl-iot-sixin
+  - ../../lib/biz/iot/impl-iot-xunrao
+  - ../../lib/biz/iot/protocol-reader
+  - ../../lib/biz/iot/device-runtime
+  - ../../lib/biz/iot/impl-iot-ktor
+  - ../../lib/biz/iot/impl-iot-scada-ktor
   - ../../lib/object-storage/impl-object-storage-postgresql
   - ../../lib/banner/impl-banner-ktor
   - ../../lib/business-controller/impl-business-controller-ktor

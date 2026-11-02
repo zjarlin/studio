@@ -2,6 +2,7 @@ modules:
   - ./apps/*
   - ./build-tools/*
   - ./lib/*/*
+  - ./lib/biz/iot/*
   - ./lib/report
   - ./lib/scada
   - ./lib/site

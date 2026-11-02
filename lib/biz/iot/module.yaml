@@ -9,7 +9,7 @@ apply:
 
 dependencies:
   - ../../scada
-  - ../../iot/device-runtime
+  - ./device-runtime
   - ../iot-driver: exported
   - ../../text/text-core
   - ../../system/audit-model: exported
@@ -25,7 +25,7 @@ dependencies:
 
 test-dependencies:
   - ../../openapi/impl-openapi-ktor
-  - ../../iot/protocol-reader
+  - ./protocol-reader
   - $libs.ktor.server.test.host
 
 settings:

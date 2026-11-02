@@ -15,7 +15,7 @@ interface ScadaEvaluator {
 /**
  * 计算进程的 Node 可执行文件。
  *
- * 本包不读宿主配置：路径由宿主通过 `ScadaHostConfigSpi` 注入（见 `lib/iot/impl-iot-scada-ktor`）。
+ * 本包不读宿主配置：路径由宿主通过 `ScadaHostConfigSpi` 注入（见 `lib/biz/iot/impl-iot-scada-ktor`）。
  * 无参构造只为无宿主的测试与独立调用保留，值取自 `SCADA_NODE_EXECUTABLE`。
  */
 open class ScadaNodeSettings(val executable: String = defaultExecutable())

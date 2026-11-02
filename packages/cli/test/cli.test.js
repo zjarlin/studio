@@ -399,6 +399,7 @@ test("init preserves existing YAML and is idempotent", () => {
     { formatVersion: 1, contributors: {} },
   );
   assert.equal(project.modules.filter((entry) => entry === "./studio/lib/*/*").length, 1);
+  assert.equal(project.modules.filter((entry) => entry === "./studio/lib/biz/iot/*").length, 1);
   assert.equal(project.modules.filter((entry) => entry === "./studio/build-tools/*").length, 1);
   assert.equal(project.modules.includes("./lib/*"), false);
   // 构建产物与依赖目录必须在首次 `git add` 前就被忽略，否则新仓库会把 build/ 与 node_modules 装进去。
@@ -627,6 +628,7 @@ test("add app creates a companion library and autonomous contributors", () => {
     "./lib/*/*",
     "./studio/build-tools/*",
     "./studio/lib/*/*",
+    "./studio/lib/biz/iot/*",
     "./studio/lib/report",
     "./studio/lib/scada",
     "./studio/lib/site",

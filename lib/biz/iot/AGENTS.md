@@ -4,7 +4,7 @@
 
 ## 边界与依赖
 
-宿主依赖 `//backend/biz/iot`，同时选择 `//studio/lib/iot/protocol-reader` 的实现。设备模拟器统一使用独立部署的 ProtoForge，不再内置模拟协议服务器。业务模块负责资产授权、装配事务、运行调度和 PostgreSQL / SQLite 持久化；协议、模型解析和动作执行复用 `device-api`、`thing-model`、`device-runtime`，禁止在 Controller 中重新实现协议。
+宿主依赖 `//studio/lib/biz/iot`，同时选择 `//studio/lib/biz/iot/protocol-reader` 的实现。设备模拟器统一使用独立部署的 ProtoForge，不再内置模拟协议服务器。业务模块负责资产授权、装配事务、运行调度和 PostgreSQL / SQLite 持久化；协议、模型解析和动作执行复用 `device-api`、`thing-model`、`device-runtime`，禁止在 Controller 中重新实现协议。
 
 不在本模块新增规则方案命名空间、拓扑发布版本或自动拓扑切换。`iot_assembly_state.revision` 仅是配置乐观锁与在途结果隔离标记；模型版本是不可变的 WoT TM 发布版本。
 

@@ -1,0 +1,10 @@
+product: jvm/lib
+
+description: 定义物联网驱动的中性编解码、连接帧和健康检查扩展契约。
+
+apply:
+  - ../../../../build-config/common-jvm.module-template.yaml
+
+dependencies:
+  - ../../../plugin/plugin-core: exported
+  - $libs.jackson.databind: exported

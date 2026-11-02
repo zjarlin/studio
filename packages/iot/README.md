@@ -8,7 +8,7 @@
 - 包内引用统一走 `@iot/*` 别名（指向本包 `src`），宿主服务（`@/config/axios`、`@/utils/*`、`@/store/*`）仍用 `@/`；
 - 只被 IoT 使用的宿主件（`DetailWorkspacePanel`、`asset-tree`、`iotDriverHealth`）已随包下沉，避免第二份副本。
 
-业务后端在 `studio/lib/biz/iot`，驱动 SPI 与协议实现在 `studio/lib/iot/*`；前端不再维护第二套实现。
+业务后端在 `studio/lib/biz/iot`，驱动 SPI 与协议实现在 `studio/lib/biz/iot/*`；前端不再维护第二套实现。
 
 ## 行内操作约定
 

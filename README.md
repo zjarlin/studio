@@ -130,6 +130,8 @@ The consuming workspace registers only reusable modules and build tools, never `
 modules:
   - ./studio/build-tools/*
   - ./studio/lib/*/*
+  # lib/biz/iot 既是模块又是协议/驱动的容器，需要额外一层通配
+  - ./studio/lib/biz/iot/*
 
 plugins:
   - ./studio/build-tools/source-generation

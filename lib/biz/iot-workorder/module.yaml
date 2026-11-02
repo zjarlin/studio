@@ -11,7 +11,7 @@ apply:
 dependencies:
   - ../iot: exported
   - ../biz-project: exported
-  - ../../iot/spi-iot-driver
+  - ../iot/spi-iot-driver
   - ../../system/user
   - ../../system/message
   - ../../system/foundation
@@ -24,7 +24,7 @@ dependencies:
   - $libs.kotlinx.serialization.json
 
 test-dependencies:
-  - ../../iot/protocol-reader
+  - ../iot/protocol-reader
   - $libs.ktor.server.test.host
 
 settings:
