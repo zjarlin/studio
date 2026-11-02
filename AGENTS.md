@@ -58,18 +58,32 @@
 - `call.respond*` 只传入已经准备好的值或响应元数据，禁止在参数中直接调用 `call.receive*`、Service、构造器或转换函数；流式响应 API 要求的 writer lambda 除外。
 - 生成路由必须由生成器直接产出上述形态，不得修改生成产物补救。
 
+## 模块归属（后端 lib / 前端 packages）
+
+业务放 `biz`、系统放 `system`、通用放 `common`：后端在 `lib/{biz,system,common}/<name>`，前端在 `packages/{biz,system,common}/<name>`。一个功能只落一处，两个目录树用同一套 `<name>` 归属。
+
+- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换项目即无意义。后端 `lib/biz/{biz-project,iot,iot-driver,iot-workorder,report,scada,site}`；前端 `packages/biz/{iot,iot-workorder,scada-ui,site-ui}`。
+- **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,...,system-agent}`。
+- **通用 `common`**：与具体业务无关的技术能力，以及某领域内的可复用实现。后端 `lib/common/{cache,crypto,text,database,web,logging,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,compiler,studio,banner,business-controller,core,crud,dependency-injection,dictionary}`，领域实现按二级分组（如 `lib/common/iot/{device-api,device-runtime,thing-model,spi-iot-driver,protocol-modbus,impl-iot-ktor,...}`）；前端 `packages/common/{ui-kit,canvas-kernel,metadata-ui,openapi-workbench,permission-meta,cli}`。
+
+判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是技术能力或领域内的可复用实现（协议驱动、编解码、存储适配、UI 基础件）→ `common`。
+
+- 依赖方向单向：`biz → system | common`；`system`、`common` 反向依赖 `biz` 属缺陷。
+- `lib/biz/iot` 是 IoT 的业务聚合，`lib/common/iot/*` 是它的通用实现。产品、设备、装配、采集、告警、工单归 `lib/biz/iot`；设备 SPI、驱动与协议（`device-api`、`device-runtime`、`thing-model`、`spi-iot-driver`、`protocol-*`）归 `lib/common/iot`。`biz/iot` 单向依赖后者，不得在 `biz` 下再留第二份协议或驱动。
+- 迁移前顶层 `lib/<name>`、`packages/<name>`、`packages/system-<feature>` 仍保留历史库；新增一律按三桶归位，存量在下次改动该库时搬迁，不得再往顶层或旧命名添新库。
+
 ## 前端页面来源
 
 - Studio 仓库只提供后端 API、OpenAPI 契约、元数据编译器和可复用功能包，不维护、构建或托管独立的 Web 工作台。
 - 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`（flat 布局；legacy 才是 `apps/<application>/ui`）。
-- 前端复用一律放 `packages/<name>`（`package.json` + `pages.ts` + `src/`）：系统页面是 `packages/system-<feature>`，组态是 `packages/scada-ui`，站点内容是 `packages/site-ui`，元数据页面是 `packages/metadata-service`。宿主用 `packages/*/pages.ts` 注册表统一消费，不复制页面。
-- 后端复用一律放 `lib/<name>`；不再有「全栈库」：`lib/full-stack-{scada,report,site}` 已拆成 `lib/{scada,report,site}` + `packages/{scada-ui,site-ui}`。
+- 前端复用一律放 `packages/{biz,system,common}/<name>`（`package.json` + `pages.ts` + `src/`，归属见「模块归属」），宿主用 `packages/*/*/pages.ts` 注册表统一消费，不复制页面。
+- 后端复用一律放 `lib/{biz,system,common}/<name>`（归属见「模块归属」）；不再有「全栈库」：`lib/full-stack-{scada,report,site}` 已拆成 `lib/{scada,report,site}` + `packages/{scada-ui,site-ui}`。
 - 功能包内的 `ui` 只存放可被宿主 Vue 工程消费的页面、API 和注册元数据，不得自行引入第二套应用壳或静态资源服务器。
 - 修改后端传输模型或端点时同步生成并校验 OpenAPI；具体客户端生成和页面构建由宿主 Vue 工程负责，Studio 构建链不得恢复前端打包插件。
 
 ## 交付检查
 
-- 新增能力前先判断其应属于通用库、宿主适配层还是业务应用，禁止把业务实现下沉到通用模块。
+- 新增能力前按「模块归属」判断它属 `biz`、`system` 还是 `common`，以及属通用库、宿主适配层还是业务应用；禁止把业务实现下沉到 `system`/`common`。
 - 修改公共契约时检查兼容性、可配置性、错误语义和跨宿主复用能力，并提供相应测试。
 - 新增常规业务代码时，确认已优先采用元数据和编译器，且所有手写部分都属于明确的领域逻辑或适配边界。
 - 检查所有 `call.respond*` 都是独立响应语句，且没有内联请求解析、Service 调用、响应构造或转换逻辑。
