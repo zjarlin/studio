@@ -57,6 +57,7 @@ installPermissionMeta(app, { granted: () => session.permissions })
 pnpm typecheck     # tsc --noEmit
 pnpm test          # 22 条回归：采集规则、黑盒不外泄、运行期判定
 pnpm build         # 产出 dist/ 与 d.ts
+pnpm pack          # build + 打成宿主可直接 file: 依赖的 tgz
 pnpm demo:install  # 示例是独立小工程，自带 lockfile
 pnpm demo:build    # 产物在 examples/dist 与 examples/meta-tree.json
 ```
@@ -65,15 +66,19 @@ pnpm demo:build    # 产物在 examples/dist 与 examples/meta-tree.json
 
 ## 跨仓库接入（当前唯一方式）
 
-仓库内以 `workspace:*` 依赖即可。**跨仓库必须用 git 依赖的快照分支**，不要复制源码副本：
+仓库内以 `workspace:*` 依赖即可。**跨仓库不要复制源码副本**，用本包 `pnpm pack` 出的 tgz：
 
-```json
-"@addzero/permission-meta": "github:zjarlin/code-studio#<快照commit>&path:/packages/permission-meta"
+```bash
+cd studio/packages/permission-meta && pnpm pack     # → addzero-permission-meta-<version>.tgz
 ```
 
-- 快照分支 `packages/permission-meta` 只含本包（带 `dist/`），由本目录的 `pnpm snapshot --push <remote>` 生成；
-  每次改完源码重跑一次并更新宿主的 sha，`Source:` 行记录了它对应的私有仓库 commit。
-- 为什么必须带 `dist`：包是从 `node_modules` 里被加载的，Node 的类型剥离不支持 `node_modules` 下的 `.ts`，
-  源码 exports 只在 workspace 内有效。
+宿主把 tgz 放进自己的 `vendor/` 并以 `file:vendor/...tgz` 依赖（microkernel-admin 就是这么做的，
+见该仓库 `vendor/README.md`）。理由与约束：
+
+- 公司项目在稳定前只在内部 GitLab 开发，不推 GitHub，也不用外网 git 依赖；
+- npm 上没有该包，tgz 是唯一「不引入第二份源码、不需要凭证」的接法；
+- tgz 里是编译好的 `dist/`：包从 `node_modules` 加载，Node 的类型剥离不支持 `node_modules` 下的 `.ts`，
+  源码 exports 只在 workspace 内有效；
+- 改了源码就重跑 `pnpm pack` 并覆盖宿主的 tgz（版本号不变时会因 integrity 变化需要 `pnpm install` 重装）；
 - `vite` / `vue` 是 peer，由宿主提供；升级 `@vitejs/plugin-vue` 或 Vite 大版本时，回看 `vite.ts` 里对
   `api.options.template.compilerOptions` 的读取——这是与 plugin-vue 唯一的耦合点。

@@ -6,16 +6,28 @@
   "sideEffects": false,
   "license": "Apache-2.0",
   "files": [
-    "src",
+    "dist",
     "volar.d.ts",
     "README.md",
     "AGENTS.md"
   ],
   "exports": {
-    ".": "./src/index.ts",
-    "./vite": "./src/vite.ts",
-    "./meta": "./src/meta.ts",
-    "./runtime": "./src/runtime.ts",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
+    },
+    "./meta": {
+      "types": "./dist/meta.d.ts",
+      "import": "./dist/meta.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime.d.ts",
+      "import": "./dist/runtime.js"
+    },
     "./volar": {
       "types": "./volar.d.ts"
     }
@@ -28,10 +40,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json",
-    "snapshot": "node scripts/snapshot-branch.mjs",
-    "demo:install": "pnpm --dir examples install --ignore-workspace",
+    "pack": "pnpm build && npm pack",
     "demo": "pnpm --dir examples dev",
-    "demo:build": "pnpm --dir examples build"
+    "demo:install": "pnpm --dir examples install --ignore-workspace",
+    "demo:build": "pnpm build && pnpm --dir examples build"
   },
   "devDependencies": {
     "@types/node": "24.1.0",
