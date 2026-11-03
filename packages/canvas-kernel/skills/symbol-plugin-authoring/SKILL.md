@@ -15,7 +15,7 @@ description: 为 canvas-kernel 新增或迁移图元插件，包括图形、属�
 4. 将交互声明为 `events`；`onEvent` 只返回动作数据，不访问 DOM、网络、数据库或全局宿主。
 5. 仅在确有面板组件时贡献 `slots`，组件仍由宿主提供依赖与权限上下文。
 6. 纯 `.mjs` 插件用 `scripts/validate-plugin.mjs` 校验；包含 Vue/TS 导入的插件通过宿主构建加载后调用 `validateCanvasPlugin`，不要直接交给 Node 导入 `.vue`。
-7. 项目工作台插件：将插件加入 `ui/src/features/scada/symbol-plugins.ts` 的 `SCADA_SYMBOL_PLUGINS`，沿 `ProjectWorkspace → ProjectDrawing → IndustrialLibrary` 到真实图库、属性面板和画布；独立宿主可直接使用 `<IndustrialLibrary :plugins="[plugin]" />`，或调用 `acquirePlugins` 并释放租约。
+7. 由消费端将插件装配到图库、属性面板和画布；内核不假设工作台结构，宿主负责业务数据、权限与持久化。
 8. 修改后运行宿主前端编译；测试按当前用户约定安排，不能把编译当成运行态验收。
 
 ## 最小插件
@@ -37,7 +37,7 @@ export const EXAMPLE_PLUGIN = {
       kind: 'CLICK',
       label: '显示状态',
       onEvent(_payload, node) {
-        return [{ type: 'SHOW_MESSAGE', message: `${node.id}：${node.state ?? 'idle'}` }]
+        return [{ type: 'example-event', data: { nodeId: node.id, state: node.state ?? 'idle' } }]
       }
     }]
   }]
@@ -52,4 +52,4 @@ export const EXAMPLE_PLUGIN = {
 
 属性值存于图纸节点 `config`。默认值和属性类型在保存、导入及命令执行时校验；`apply` 返回 `{ config: { ...node.config, key: value } }`，不可返回组件实例或可执行代码。
 
-`events.onEvent` 返回动作由宿主处理。项目图纸还可在节点 `eventBindings` 中配置用户事件，两者在运行态合并后由宿主执行；iot-platform 的 `WRITE_DEVICE`、`SET_VARIABLE`、`RUN_FLOW` 与 `HTTP_REQUEST` 经项目级 JVM 动作端点校验工程权限，设备还需验证项目归属。HTTP 默认拒绝，只有应用宿主显式配置精确 origin 白名单后可执行。`OPEN_SCREEN`、`SHOW_MESSAGE`、`DELAY` 留在运行态 UI 宿主。内核不会执行动作。
+`events.onEvent` 返回的数据由宿主解释。内核负责派发事件，不定义业务动作、权限或执行策略。

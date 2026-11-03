@@ -20,14 +20,14 @@ import {
 } from '../../../canvas-kernel/src/plugin/registry.mjs'
 import { INDUSTRIAL_SYMBOLS_PLUGIN } from '../../../canvas-kernel/src/plugin/industrial-symbols.mjs'
 import { normalizeSymbolConfig } from '../../../canvas-kernel/src/plugin/config.mjs'
-import { SCADA_EVENT_TYPES } from '../../../canvas-kernel/src/events/event-map.mjs'
+import { CANVAS_EVENT_TYPES } from '../../../canvas-kernel/src/events/event-map.mjs'
 import type {
   CanvasPlugin,
   EventPayload,
   NodeDataRequest,
-  PropertyContribution,
-  ScadaAction
+  PropertyContribution
 } from '../../../canvas-kernel/src/plugin/types.d.mts'
+import type { ScadaAction } from '../types/scada'
 import { useI18n } from 'vue-i18n'
 import {
   INDUSTRIAL_SYMBOLS,
@@ -491,7 +491,7 @@ function setProperty(property: PropertyContribution, event: Event) {
   }
 }
 function dispatchEvent(payload: EventPayload) {
-  if (editing.value || !SCADA_EVENT_TYPES.includes(payload.type) || !payload.nodeId) return
+  if (editing.value || !CANVAS_EVENT_TYPES.includes(payload.type) || !payload.nodeId) return
   if (
     payload.type === 'POINTER_DOWN' ||
     payload.type === 'POINTER_UP' ||

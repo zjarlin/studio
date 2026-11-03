@@ -1,9 +1,9 @@
-import type { ScadaEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
+import type { CanvasEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
 import type { EventPayload } from '../../../canvas-kernel/src/plugin/types.d.mts'
 import type { DrawingScene } from './scene.mjs'
 
 export function createDrawingInteractionEvents(options: {
-  dispatch(type: ScadaEventType, nodeId: string, value?: unknown): void
+  dispatch(type: CanvasEventType, nodeId: string, value?: unknown): void
   schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>
   cancel?: (timer: ReturnType<typeof setTimeout>) => void
 }): {

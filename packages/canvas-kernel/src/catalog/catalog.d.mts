@@ -31,6 +31,6 @@ export type SymbolState = 'idle' | 'running' | 'alarm' | 'offline'
 export const INDUSTRIAL_SYMBOLS: SymbolDefinition[]
 export const SYMBOL_CATEGORIES: string[]
 export const SYMBOL_STATES: SymbolState[]
-export function symbolPalette(state?: SymbolState, theme?: import("../theme/scada-theme.d.mts").ScadaTheme): Record<string, string>
+export function symbolPalette(state?: SymbolState, theme?: import("../theme/canvas-theme.d.mts").CanvasTheme): Record<string, string>
 export function findSymbol(code: string, catalog?: SymbolDefinition[]): SymbolDefinition
 export function validateSymbolDefinition(value: unknown): SymbolDefinition

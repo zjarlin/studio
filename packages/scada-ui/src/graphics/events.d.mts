@@ -1,5 +1,4 @@
-import type { ScadaEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
-import type { ScadaAction } from '../../../canvas-kernel/src/plugin/types.d.mts'
+import type { ScadaEventType, ScadaAction } from '../types/scada'
 
 export interface DrawingEventBinding {
   event: ScadaEventType

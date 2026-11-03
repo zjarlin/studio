@@ -1,5 +1,5 @@
 // 工业图元采用 128 × 128 的统一坐标；路径同时供画布、缩略图和 SVG 导出消费。
-// 图元取色随主题（深色 / 白天）变化，取值与说明在 ../theme/scada-theme.mjs。
+// 图元取色随主题（深色 / 白天）变化，取值与说明在 ../theme/canvas-theme.mjs。
 const path = (id, d, fill = 'none', stroke = 'outline', strokeWidth = 2) => ({
   id,
   d,
@@ -410,7 +410,7 @@ export function validateSymbolDefinition(value) {
   return { code: value.code, ...(value.name ? { name: value.name } : {}), category: value.category, width: value.width, height: value.height, parts, ports, signals: [...value.signals] }
 }
 
-export { symbolPalette } from '../theme/scada-theme.mjs'
+export { symbolPalette } from '../theme/canvas-theme.mjs'
 
 export function findSymbol(code, catalog = INDUSTRIAL_SYMBOLS) {
   const entry = catalog.find((item) => item.code === code)

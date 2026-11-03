@@ -127,7 +127,7 @@ corepack pnpm build:official
 
 - 取色唯一事实源：`scada-theme.css`。`:root` 是深色基线，`.light` 是白天皮肤；两者由宿主主题类（应用 `html.light` / `html.dark`）驱动，组件不写死颜色，也不新增第二套主题开关。
 - `workbench.css` 与页面控件组件全部消费 `--scada-*` 令牌；两处各自 `<style src>` 引入同一份非 scoped 主题文件（Vite 去重），因此页面控件在画布外渲染时同样拿得到令牌。
-- 画布上的底色、网格、标签与图元由 Leafer 绘制，读不到 CSS 变量，取值在 `canvas-kernel/src/theme/scada-theme.mjs`（`canvasPalette(theme)`、`symbolPalette(state, theme)`）。`DrawingCanvas.vue` 监听 `html` 上的类变化并重画；`ScadaCanvas.vue` 的编辑态选框在挂载时按主题取一次色。
+- 画布上的底色、网格、标签与图元由 Leafer 绘制，读不到 CSS 变量，取值在 `canvas-kernel/src/theme/canvas-theme.mjs`（`canvasPalette(theme)`、`symbolPalette(state, theme)`）。`DrawingCanvas.vue` 监听 `html` 上的类变化并重画；`CanvasSurface.vue` 的编辑态选框在挂载时按主题取一次色。
 - `symbolPalette` 的第二参数缺省为深色，因此既有调用方与 SVG 导出输出不变。
 - 深色/白天两份取值由 `palette-sync.test.mjs` 逐值比对（同时断言两套令牌集合一一对应、不留同值项），改了一边忘了另一边会直接测试失败。
 

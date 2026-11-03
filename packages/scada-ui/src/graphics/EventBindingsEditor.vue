@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { SCADA_EVENT_TYPES } from '../../../canvas-kernel/src/events/event-map.mjs'
-import type { ScadaAction } from '../../../canvas-kernel/src/plugin/types.d.mts'
+import { CANVAS_EVENT_TYPES } from '../../../canvas-kernel/src/events/event-map.mjs'
+import type { ScadaAction } from '../types/scada'
 import { SCADA_ACTION_TYPES, type DrawingEventBinding } from './events.mjs'
 import { graphicsMessages } from './messages'
 import type { DrawingNode, DrawingShape } from './scene.mjs'
@@ -171,7 +171,7 @@ function number(event: Event) {
             })
           "
         >
-          <option v-for="eventType in SCADA_EVENT_TYPES" :key="eventType" :value="eventType">
+          <option v-for="eventType in CANVAS_EVENT_TYPES" :key="eventType" :value="eventType">
             {{ t('events.' + eventType) }}
           </option>
         </select>

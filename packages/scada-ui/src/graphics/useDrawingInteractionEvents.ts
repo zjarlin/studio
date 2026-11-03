@@ -1,5 +1,5 @@
 import { onMounted, onScopeDispose, watch } from 'vue'
-import type { ScadaEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
+import type { CanvasEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
 import { createDrawingInteractionEvents } from './interaction-events.mjs'
 import type { DrawingScene } from './scene.mjs'
 
@@ -14,7 +14,7 @@ function acceptsText(target: EventTarget | null) {
 export function useDrawingInteractionEvents(options: {
   active: () => boolean
   scene: () => DrawingScene | undefined
-  dispatch: (type: ScadaEventType, nodeId: string, value?: unknown) => void
+  dispatch: (type: CanvasEventType, nodeId: string, value?: unknown) => void
 }) {
   const interactions = createDrawingInteractionEvents({ dispatch: options.dispatch })
 

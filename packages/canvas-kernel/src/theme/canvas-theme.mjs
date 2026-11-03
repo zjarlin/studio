@@ -1,16 +1,13 @@
-// 组态主题：深色 / 白天两套取色，以及宿主主题（html 上的 dark / light 类）的识别。
+// 画布主题：深色 / 白天两套取色，以及宿主主题（html 上的 dark / light 类）的识别。
 //
 // Leafer 画布上的底色、网格与图元是画上去的，读不到 CSS 变量，所以画布这份取值是独立数据源；
-// 它必须与 `scada-ui/src/graphics/scada-theme.css` 的重叠令牌保持一致，
-// 由 `palette-sync.test.mjs` 逐值比对，改了一边忘了另一边会直接测试失败。
-//
-// 纯函数在前，宿主观察在后：主题只由 html 上的类决定，不新增第二套开关。
+// 主题只由 html 上的类决定，不新增第二套开关。
 
-export const SCADA_THEMES = ['dark', 'light']
+export const CANVAS_THEMES = ['dark', 'light']
 
 /** 未识别值一律回落深色，避免宿主写错主题名导致画布没有颜色。 */
-export function normalizeScadaTheme(value, fallback = 'dark') {
-  return SCADA_THEMES.includes(value) ? value : fallback
+export function normalizeCanvasTheme(value, fallback = 'dark') {
+  return CANVAS_THEMES.includes(value) ? value : fallback
 }
 
 const SYMBOL_SURFACES = {
@@ -47,7 +44,7 @@ const CANVAS_CHROME = {
 
 /** 画布自身的取色；返回值是副本，调用方改它不会污染主题表。 */
 export function canvasPalette(theme = 'dark') {
-  return { ...CANVAS_CHROME[normalizeScadaTheme(theme)] }
+  return { ...CANVAS_CHROME[normalizeCanvasTheme(theme)] }
 }
 
 /**
@@ -56,7 +53,7 @@ export function canvasPalette(theme = 'dark') {
  * 第二个参数缺省为深色，因此既有调用（含 SVG 导出）保持原有输出不变。
  */
 export function symbolPalette(state = 'idle', theme = 'dark') {
-  const key = normalizeScadaTheme(theme)
+  const key = normalizeCanvasTheme(theme)
   const accent = SYMBOL_ACCENTS[key][state]
   if (!accent) {
     throw new Error('Unknown symbol state: ' + state)
@@ -74,7 +71,7 @@ export function symbolPalette(state = 'idle', theme = 'dark') {
 }
 
 /** 宿主主题识别：只认 html 上的 light / dark 类，两者都没有时按深色处理。 */
-export function detectScadaTheme(root) {
+export function detectCanvasTheme(root) {
   const element = root ?? (typeof document === 'undefined' ? undefined : document.documentElement)
   if (!element?.classList) {
     return 'dark'
@@ -89,14 +86,14 @@ export function detectScadaTheme(root) {
 }
 
 /** 监听宿主主题变化；返回取消订阅函数，环境不支持时返回空函数。 */
-export function watchScadaTheme(listener, root) {
+export function watchCanvasTheme(listener, root) {
   const element = root ?? (typeof document === 'undefined' ? undefined : document.documentElement)
   if (!element || typeof MutationObserver === 'undefined') {
     return () => {}
   }
-  let current = detectScadaTheme(element)
+  let current = detectCanvasTheme(element)
   const observer = new MutationObserver(() => {
-    const next = detectScadaTheme(element)
+    const next = detectCanvasTheme(element)
     if (next === current) {
       return
     }

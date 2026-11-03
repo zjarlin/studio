@@ -1,4 +1,4 @@
-import { SCADA_EVENT_TYPES } from '../../../canvas-kernel/src/events/event-map.mjs'
+import { CANVAS_EVENT_TYPES } from '../../../canvas-kernel/src/events/event-map.mjs'
 import { normalizeEquivalentKey } from './keyboard.mjs'
 
 export const SCADA_ACTION_TYPES = [
@@ -73,7 +73,7 @@ export function validateEventBindings(value) {
     if (
       !binding ||
       typeof binding !== 'object' ||
-      !SCADA_EVENT_TYPES.includes(binding.event) ||
+      !CANVAS_EVENT_TYPES.includes(binding.event) ||
       !Array.isArray(binding.actions) ||
       binding.actions.length > 20
     )

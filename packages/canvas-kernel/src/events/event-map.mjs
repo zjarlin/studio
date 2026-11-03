@@ -1,8 +1,7 @@
-// Leafer 原生事件 → 统一事件枚举 的单一映射。纯函数，不接触 DOM 或 Leafer 实例。
-// 统一枚举与 types/scada.ts 的 ScadaEventType 保持一致，禁止另立一套。
+// Leafer 原生事件到画布事件的单一映射。纯函数，不接触 DOM 或 Leafer 实例。
 
-/** 与 ScadaEventType 对齐的事件集合。 */
-export const SCADA_EVENT_TYPES = [
+/** 画布可派发的事件集合。 */
+export const CANVAS_EVENT_TYPES = [
   'LOAD',
   'CLICK',
   'DOUBLE_CLICK',
@@ -16,10 +15,10 @@ export const SCADA_EVENT_TYPES = [
 ]
 
 /**
- * Leafer 原生事件名 → ScadaEventType。
+ * Leafer 原生事件名 → CanvasEventType。
  * CHANGE / LOAD / TIMER / POINTER_HOLD 由宿主主动派发，不在原生映射内，返回 null。
  */
-export function toScadaEvent(nativeType) {
+export function toCanvasEvent(nativeType) {
   return (
     {
       tap: 'CLICK',
@@ -40,7 +39,7 @@ export function toScadaEvent(nativeType) {
   )
 }
 
-/** 需要在内核挂载的原生事件名（与 toScadaEvent 的键保持一致）。 */
+/** 需要在内核挂载的原生事件名（与 toCanvasEvent 的键保持一致）。 */
 export const NATIVE_EVENT_TYPES = [
   'tap',
   'double_tap',

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { Group, Line, Path, Rect, Text } from 'leafer-ui'
-import ScadaCanvas from '../../../canvas-kernel/src/core/ScadaCanvas.vue'
+import CanvasSurface from '../../../canvas-kernel/src/core/CanvasSurface.vue'
 import {
   FLOW_NODE_CATALOG,
   FLOW_NODE_SIZE,
@@ -13,7 +13,7 @@ import {
 
 // 流程画布：复用组态画布底座（App/world/editor/缩放/坐标/生命周期），
 // 只在这里绘制流程节点与连线。底座不认识流程语义，与画面/大屏共用同一份实现。
-type ScadaCanvasHandle = InstanceType<typeof ScadaCanvas>
+type CanvasSurfaceHandle = InstanceType<typeof CanvasSurface>
 
 const props = withDefaults(
   defineProps<{
@@ -37,7 +37,7 @@ const emit = defineEmits<{
   connectEnd: [payload: { x: number; y: number }]
 }>()
 
-const canvas = ref<ScadaCanvasHandle>()
+const canvas = ref<CanvasSurfaceHandle>()
 let objects = new Map<string, Group>()
 
 // 世界尺寸由节点范围推导，保证内容始终可见且留出边距。
@@ -228,7 +228,7 @@ defineExpose({ fit, zoom, redraw: draw })
 </script>
 
 <template>
-  <ScadaCanvas
+  <CanvasSurface
     ref="canvas"
     :width="worldSize().width"
     :height="worldSize().height"

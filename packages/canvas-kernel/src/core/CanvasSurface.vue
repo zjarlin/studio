@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { canvasPalette, detectScadaTheme } from '../theme/scada-theme.mjs'
+import { canvasPalette, detectCanvasTheme } from '../theme/canvas-theme.mjs'
 import {
   App,
   DragEvent,
@@ -17,10 +17,10 @@ import {
   EditorRotateEvent,
   EditorScaleEvent
 } from '@leafer-in/editor'
-import { SCADA_EVENT_TYPES, toScadaEvent, type ScadaEventType } from '../events/event-map.mjs'
+import { CANVAS_EVENT_TYPES, toCanvasEvent, type CanvasEventType } from '../events/event-map.mjs'
 
 interface CanvasEventPayload {
-  type: ScadaEventType
+  type: CanvasEventType
   nodeId: string
   pointer?: { x: number; y: number }
   value?: unknown
@@ -60,13 +60,13 @@ const emit = defineEmits<{
 }>()
 
 /** 底座对上层公开的接口，供宿主用等价类型约束（见 DrawingCanvas.vue 的 handle 声明）。 */
-interface ScadaCanvasHandle {
+interface CanvasSurfaceHandle {
   fit(): void
   zoom(factor: number): void
   point(clientX: number, clientY: number): { x: number; y: number }
   world(): Group | undefined
   render(renderer: (world: Group, objects: Map<string, Group>) => void): void
-  dispatch(type: ScadaEventType, nodeId: string, value?: unknown): void
+  dispatch(type: CanvasEventType, nodeId: string, value?: unknown): void
   select(id: string): void
   objects: Map<string, Group>
   getObject(id: string): Group | undefined
@@ -74,7 +74,7 @@ interface ScadaCanvasHandle {
 
 const surface = ref<HTMLDivElement>()
 let app: App | undefined
-const editorStroke = canvasPalette(detectScadaTheme()).accent
+const editorStroke = canvasPalette(detectCanvasTheme()).accent
 let world: Group | undefined
 let observer: ResizeObserver | undefined
 let rebuilding = false
@@ -116,19 +116,19 @@ function resolveNodeId(target: IUI | undefined) {
 }
 
 function dispatch(
-  type: ScadaEventType,
+  type: CanvasEventType,
   nodeId: string,
   value?: unknown,
   pointer?: { x: number; y: number }
 ) {
-  if (props.editing || !nodeId || !SCADA_EVENT_TYPES.includes(type)) {
+  if (props.editing || !nodeId || !CANVAS_EVENT_TYPES.includes(type)) {
     return
   }
   emit('event', { type, nodeId, value, pointer })
 }
 
 function onNativeEvent(event: IUIEvent) {
-  const type = toScadaEvent(event.type ?? '')
+  const type = toCanvasEvent(event.type ?? '')
   const nodeId = resolveNodeId(event.target as IUI | undefined)
   if (!type || !nodeId) {
     return
@@ -302,7 +302,7 @@ const handle = {
   select,
   objects,
   getObject
-} satisfies ScadaCanvasHandle
+} satisfies CanvasSurfaceHandle
 defineExpose(handle)
 </script>
 

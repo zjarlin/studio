@@ -1,5 +1,5 @@
 // 画布内核公开入口：只导出内核能力与插件契约，不导出任何业务域实现。
-export { default as ScadaCanvas } from './core/ScadaCanvas.vue'
+export { default as CanvasSurface } from './core/CanvasSurface.vue'
 export {
   INDUSTRIAL_SYMBOLS,
   SYMBOL_CATEGORIES,
@@ -8,7 +8,7 @@ export {
   symbolPalette
 } from './catalog/catalog.mjs'
 export { layoutDag } from './layout/dag-layout.mjs'
-export { toScadaEvent, SCADA_EVENT_TYPES, NATIVE_EVENT_TYPES } from './events/event-map.mjs'
+export { toCanvasEvent, CANVAS_EVENT_TYPES, NATIVE_EVENT_TYPES } from './events/event-map.mjs'
 export {
   registerPlugins,
   acquirePlugins,

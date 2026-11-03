@@ -1,6 +1,6 @@
 # 已有组件适配
 
-权威类型：`ui/src/plugin/types.d.mts`。消费示例：`scada-ui/src/graphics/IndustrialLibrary.vue`。
+权威类型：`src/plugin/types.d.mts`。具体图库和宿主适配由消费端实现。
 
 选择 `component` 时，用一个薄 Vue 适配组件将第三方 props/emits 收口：
 

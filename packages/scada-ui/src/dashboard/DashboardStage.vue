@@ -4,7 +4,7 @@ import { Frame, Group, Image, Path, Rect, Text } from 'leafer-ui'
 import { findSymbol, symbolPalette, type SymbolState } from '../graphics/catalog.mjs'
 import { connectionPath, type DrawingNode, type DrawingScene } from '../graphics/scene.mjs'
 import type { DrawingReading } from '../graphics/runtime.mjs'
-import ScadaCanvas from '../../../canvas-kernel/src/core/ScadaCanvas.vue'
+import CanvasSurface from '../../../canvas-kernel/src/core/CanvasSurface.vue'
 import type { DashboardDocument, DashboardRect, DashboardWidget } from './dashboard.mjs'
 import { chartMarkup } from './charts.mjs'
 
@@ -14,7 +14,7 @@ import { chartMarkup } from './charts.mjs'
 //   3) 编辑叠加线：选中边框与四角手柄的命中区（DOM），驱动 Leafer 编辑器与几何提交。
 // 为什么文本走 overlay：Leafer 文本会随 world 缩放重新做字体度量，字号/换行会变；
 // overlay 用与旧实现完全相同的 canvasStyle transform，字体渲染与缩放行为逐像素保持一致。
-type ScadaCanvasHandle = InstanceType<typeof ScadaCanvas>
+type CanvasSurfaceHandle = InstanceType<typeof CanvasSurface>
 
 const props = withDefaults(
   defineProps<{
@@ -49,7 +49,7 @@ const emit = defineEmits<{
 }>()
 
 const host = ref<HTMLElement>()
-const canvas = ref<ScadaCanvasHandle>()
+const canvas = ref<CanvasSurfaceHandle>()
 const scale = ref(1)
 let observer: ResizeObserver | undefined
 let redraw = 0
@@ -502,7 +502,7 @@ defineExpose({ draw, fit: () => canvas.value?.fit() })
   >
     <!-- 1) Leafer 世界：SYMBOL / SCREEN_REF / CHART；底座负责 App、缩放与编辑器。 -->
     <!-- selectedId 只透传图形组件的选中：文本组件不在 world 里，交给 overlay 自己渲染选中框。 -->
-    <ScadaCanvas
+    <CanvasSurface
       ref="canvas"
       :width="dashboard.canvas.width"
       :height="dashboard.canvas.height"

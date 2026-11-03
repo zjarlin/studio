@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path'
 import {
   canvasPalette,
   symbolPalette,
-  normalizeScadaTheme,
-  detectScadaTheme
-} from '../../../canvas-kernel/src/theme/scada-theme.mjs'
+  normalizeCanvasTheme,
+  detectCanvasTheme
+} from '../../../canvas-kernel/src/theme/canvas-theme.mjs'
 
 // 画布由 Leafer 绘制，取色在 JS 里；DOM 由 CSS 令牌取色。两者是同一套皮肤的两半，
 // 这个测试把它们逐值钉住：任何一边改了值而另一边没跟上，都会在这里失败。
@@ -130,19 +130,19 @@ test('组件引用的 --scada-* 令牌都必须在主题文件里定义（防拼
 })
 
 test('未识别主题回落深色', () => {
-  assert.equal(normalizeScadaTheme('sunset'), 'dark')
-  assert.equal(normalizeScadaTheme(undefined), 'dark')
-  assert.equal(normalizeScadaTheme('light'), 'light')
+  assert.equal(normalizeCanvasTheme('sunset'), 'dark')
+  assert.equal(normalizeCanvasTheme(undefined), 'dark')
+  assert.equal(normalizeCanvasTheme('light'), 'light')
   assert.deepEqual(canvasPalette('sunset'), canvasPalette('dark'))
 })
 
 test('主题识别只认 html 上的 light / dark 类', () => {
   const root = (classes) => ({ classList: { contains: (value) => classes.includes(value) } })
-  assert.equal(detectScadaTheme(root(['light'])), 'light')
-  assert.equal(detectScadaTheme(root(['dark'])), 'dark')
-  assert.equal(detectScadaTheme(root([])), 'dark')
-  assert.equal(detectScadaTheme(root(['light', 'dark'])), 'light')
-  assert.equal(detectScadaTheme(undefined), 'dark')
+  assert.equal(detectCanvasTheme(root(['light'])), 'light')
+  assert.equal(detectCanvasTheme(root(['dark'])), 'dark')
+  assert.equal(detectCanvasTheme(root([])), 'dark')
+  assert.equal(detectCanvasTheme(root(['light', 'dark'])), 'light')
+  assert.equal(detectCanvasTheme(undefined), 'dark')
 })
 
 test('既有调用（只给状态）保持深色输出', () => {

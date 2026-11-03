@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
 import type { Group } from 'leafer-ui'
-import type { ScadaEventType } from '../events/event-map.d.mts'
+import type { CanvasEventType } from '../events/event-map.d.mts'
 
 /** 图元零件：路径或文本，fill/stroke 使用调色板语义键。 */
 export interface SymbolPart {
@@ -89,34 +89,19 @@ export interface NodeDataRequest {
 
 /** 事件负载：命中后交给事件贡献。 */
 export interface EventPayload {
-  type: ScadaEventType
+  type: CanvasEventType
   value?: unknown
   nodeId?: string
   pointer?: { x: number; y: number }
 }
 
-/** 动作（与 types/scada.ts 的 ScadaAction 对齐）。 */
-export interface ScadaAction {
-  type: string
-  target?: string | null
-  source?: Record<string, unknown> | null
-  value?: unknown
-  expression?: string | null
-  message?: string | null
-  flowKey?: string | null
-  scriptCode?: string | null
-  title?: string | null
-  screenKey?: string | null
-  delayMillis?: number | null
-}
-
-/** 事件贡献：命中后返回待执行动作；内核透传，不解释动作语义。 */
+/** 事件贡献：命中后返回宿主解释的数据；内核不定义动作语义。 */
 export interface EventContribution {
   id: string
-  kind: ScadaEventType
+  kind: CanvasEventType
   label: string
   payloadSchema?: PropertyContribution[]
-  onEvent?: (payload: EventPayload, ctx: SymbolNodeView) => ScadaAction[] | void
+  onEvent?: (payload: EventPayload, ctx: SymbolNodeView) => unknown[] | void
 }
 
 /** 界面贡献：插件向固定插槽注入 Vue 组件。 */

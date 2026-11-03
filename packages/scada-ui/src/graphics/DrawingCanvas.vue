@@ -12,10 +12,10 @@ import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } 
 import { PAGE_LAYOUT_CODES } from '../plugins/page-widgets/page-widgets.mjs'
 import {
   canvasPalette,
-  detectScadaTheme,
-  watchScadaTheme
-} from '../../../canvas-kernel/src/theme/scada-theme.mjs'
-import ScadaCanvas from '../../../canvas-kernel/src/core/ScadaCanvas.vue'
+  detectCanvasTheme,
+  watchCanvasTheme
+} from '../../../canvas-kernel/src/theme/canvas-theme.mjs'
+import CanvasSurface from '../../../canvas-kernel/src/core/CanvasSurface.vue'
 import {
   connectionPath,
   shapePath,
@@ -27,7 +27,7 @@ import {
 
 // 画布底座只提供 App/world/editor/缩放/坐标与生命周期；图元与连线语义全部留在这里。
 // 这是底座的第一个消费者，公开 props/emits/expose 与底座抽取前完全一致。
-type ScadaCanvasHandle = InstanceType<typeof ScadaCanvas>
+type CanvasSurfaceHandle = InstanceType<typeof CanvasSurface>
 
 const props = withDefaults(
   defineProps<{
@@ -56,12 +56,12 @@ const emit = defineEmits<{
   change: [commands: DrawingCommand[]]
   request: [request: NodeDataRequest]
 }>()
-const canvas = ref<ScadaCanvasHandle>()
+const canvas = ref<CanvasSurfaceHandle>()
 // 画布自己画的底色/网格/标签读不到 CSS 变量，主题在这里跟随宿主（html 上的 light / dark）。
-const theme = ref(detectScadaTheme())
+const theme = ref(detectCanvasTheme())
 let stopThemeWatch = () => {}
 onMounted(() => {
-  stopThemeWatch = watchScadaTheme((next) => {
+  stopThemeWatch = watchCanvasTheme((next) => {
     theme.value = next
   })
 })
@@ -493,7 +493,7 @@ defineExpose({ fit, zoom, point, redraw: draw })
 </script>
 
 <template>
-  <ScadaCanvas
+  <CanvasSurface
     ref="canvas"
     :width="scene.width"
     :height="scene.height"

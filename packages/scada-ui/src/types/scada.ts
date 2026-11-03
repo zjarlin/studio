@@ -1,3 +1,5 @@
+import type { CanvasEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
+
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 
 export interface ScadaProject {
@@ -65,17 +67,7 @@ export interface ScadaAction {
   delayMillis?: number | null
 }
 
-export type ScadaEventType =
-  | 'LOAD'
-  | 'CLICK'
-  | 'DOUBLE_CLICK'
-  | 'POINTER_DOWN'
-  | 'POINTER_UP'
-  | 'POINTER_HOLD'
-  | 'CHANGE'
-  | 'ENTER'
-  | 'LEAVE'
-  | 'TIMER'
+export type ScadaEventType = CanvasEventType
 
 export interface ScadaEventBinding {
   event: ScadaEventType

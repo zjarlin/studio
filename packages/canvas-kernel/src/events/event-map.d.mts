@@ -1,4 +1,4 @@
-export type ScadaEventType =
+export type CanvasEventType =
   | 'LOAD'
   | 'CLICK'
   | 'DOUBLE_CLICK'
@@ -10,6 +10,6 @@ export type ScadaEventType =
   | 'LEAVE'
   | 'TIMER'
 
-export const SCADA_EVENT_TYPES: ScadaEventType[]
+export const CANVAS_EVENT_TYPES: CanvasEventType[]
 export const NATIVE_EVENT_TYPES: string[]
-export function toScadaEvent(nativeType: string): ScadaEventType | null
+export function toCanvasEvent(nativeType: string): CanvasEventType | null

@@ -1,6 +1,6 @@
 // 插件校验：返回中文错误列表（空数组表示合法）。纯函数，不执行任意脚本。
 
-import { SCADA_EVENT_TYPES } from '../events/event-map.mjs'
+import { CANVAS_EVENT_TYPES } from '../events/event-map.mjs'
 
 const PROPERTY_KINDS = ['text', 'number', 'select', 'color', 'boolean', 'binding', 'list', 'id']
 const PART_ID = /^[A-Za-z0-9_-]{1,80}$/
@@ -133,7 +133,7 @@ export function validateSymbolPlugin(symbol) {
           errors.push(`图元 ${symbol.id} 的事件 id 重复：${event.id}`)
         }
         seen.add(event.id)
-        if (!SCADA_EVENT_TYPES.includes(event.kind)) {
+        if (!CANVAS_EVENT_TYPES.includes(event.kind)) {
           errors.push(`图元 ${symbol.id} 的事件 ${event.id} 类型不在允许范围：${event.kind}`)
         }
         if (event.onEvent !== undefined && typeof event.onEvent !== 'function') {

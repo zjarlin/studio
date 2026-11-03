@@ -1,5 +1,5 @@
 import { onScopeDispose, watch } from 'vue'
-import type { ScadaEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
+import type { CanvasEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
 import { createDrawingRuntimeEvents } from './runtime-events.mjs'
 import type { DrawingReading } from './runtime.mjs'
 import type { DrawingScene } from './scene.mjs'
@@ -10,7 +10,7 @@ export function useDrawingRuntimeEvents(options: {
   context: () => string
   scene: () => DrawingScene | undefined
   readings: () => Record<string, DrawingReading>
-  dispatch: (type: ScadaEventType, nodeId: string, value?: unknown) => void
+  dispatch: (type: CanvasEventType, nodeId: string, value?: unknown) => void
 }) {
   const events = createDrawingRuntimeEvents({ dispatch: options.dispatch })
 
