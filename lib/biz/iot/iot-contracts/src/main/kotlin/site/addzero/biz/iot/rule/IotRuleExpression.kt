@@ -1,5 +1,4 @@
 package site.addzero.biz.iot.rule
-import site.addzero.iot.driver.*
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
