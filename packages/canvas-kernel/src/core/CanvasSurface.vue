@@ -63,6 +63,8 @@ const emit = defineEmits<{
 interface CanvasSurfaceHandle {
   fit(): void
   zoom(factor: number): void
+  /** 以屏幕坐标（clientX/clientY）为锚点缩放；不改变世界坐标与文档。 */
+  zoomAt(factor: number, clientX: number, clientY: number): void
   /** 按屏幕像素平移视口；不改变世界坐标与文档。 */
   panBy(dx: number, dy: number): void
   point(clientX: number, clientY: number): { x: number; y: number }
@@ -183,20 +185,38 @@ function fit() {
   emitViewport()
 }
 
-function zoom(factor: number) {
+const MIN_SCALE = 0.15
+const MAX_SCALE = 4
+
+function zoomAt(factor: number, clientX: number, clientY: number) {
   const layer = app?.tree?.zoomLayer
   if (!layer || !surface.value) {
     return
   }
-  const scale = Math.max(0.15, Math.min(4, (layer.scaleX ?? 1) * factor))
-  const ratio = scale / (layer.scaleX ?? 1)
+  const previous = layer.scaleX ?? 1
+  const scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, previous * factor))
+  if (scale === previous) {
+    return
+  }
+  const bounds = surface.value.getBoundingClientRect()
+  const anchorX = clientX - bounds.left
+  const anchorY = clientY - bounds.top
+  const ratio = scale / previous
   layer.set({
     scaleX: scale,
     scaleY: scale,
-    x: surface.value.clientWidth / 2 + ((layer.x ?? 0) - surface.value.clientWidth / 2) * ratio,
-    y: surface.value.clientHeight / 2 + ((layer.y ?? 0) - surface.value.clientHeight / 2) * ratio
+    x: anchorX + ((layer.x ?? 0) - anchorX) * ratio,
+    y: anchorY + ((layer.y ?? 0) - anchorY) * ratio
   })
   emitViewport()
+}
+
+function zoom(factor: number) {
+  if (!surface.value) {
+    return
+  }
+  const bounds = surface.value.getBoundingClientRect()
+  zoomAt(factor, bounds.left + surface.value.clientWidth / 2, bounds.top + surface.value.clientHeight / 2)
 }
 
 function panBy(dx: number, dy: number) {
@@ -309,6 +329,7 @@ onBeforeUnmount(() => {
 const handle = {
   fit,
   zoom,
+  zoomAt,
   panBy,
   point,
   world: worldGroup,
