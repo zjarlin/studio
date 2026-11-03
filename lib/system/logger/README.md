@@ -89,7 +89,7 @@ Ktor 改变的主要是 HTTP 接入和框架装配方式，**不会改变核心�
 
 本模块没有 `main` 函数。实际启动链路如下：
 
-1. 应用模块（当前为 `apps/iot-app`）声明依赖 `//studio/lib/system/logger`。
+1. 应用模块（当前为仓库根的 `backend/`）声明依赖 `//studio/lib/system/logger`。
 2. `Application.configureDependencyInjection` 安装 Koin。
 3. Koin 编译器发现本模块所有 `@Single` 类型。
 4. `starter-business-controller` 从 Koin 获取全部 `Controller`。
@@ -347,8 +347,8 @@ class ApiErrorLogController(
 如需验证宿主中的完整路由装配，再测试并启动引用本模块的应用：
 
 ```powershell
-.\kotlin.bat test -m starter-studio -m iot-app
-.\kotlin.bat run -m iot-app
+.\kotlin.bat test -m backend
+.\kotlin.bat run -m backend
 ```
 
 服务端默认监听 `http://localhost:48080`。调用业务接口前需先取得 JWT，并具有对应权限。

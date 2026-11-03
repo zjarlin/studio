@@ -61,11 +61,11 @@ npm run preview
 
 布局提取自本仓库现有 Yudao Vue 管理后台，保留经典布局的侧栏 / Logo / 工具条 / 多页签 / 内容结构及语义主题变量。来源文件相对于 Studio 仓库：
 
-- `studio/apps/iot-app/ui/src/layout/components/useRenderLayout.tsx` 的 `renderClassic`
-- `studio/apps/iot-app/ui/src/layout/components/Logo/src/Logo.vue`
-- `studio/apps/iot-app/ui/src/layout/components/Setting/src/Setting.vue`
-- `studio/apps/iot-app/ui/src/styles/var.css`
-- `studio/apps/iot-app/ui/LICENSE`
+- `<宿主>/ui/src/layout/components/useRenderLayout.tsx` 的 `renderClassic`
+- `<宿主>/ui/src/layout/components/Logo/src/Logo.vue`
+- `<宿主>/ui/src/layout/components/Setting/src/Setting.vue`
+- `<宿主>/ui/src/styles/var.css`
+- `<宿主>/ui/LICENSE`
 
 提取版本移除了原宿主的业务菜单、后端权限与账户状态、IoT 注册、外部页面包和统计脚本依赖；改为文件式路由和应用配置。首页中性图形为本模板新增的 CSS / SVG 资源。
 

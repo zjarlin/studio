@@ -1,5 +1,5 @@
 modules:
-  - ./apps/*
+  - ./tools/*
   - ./build-tools/*
   - ./lib/*/*
   - ./lib/biz/iot/*

@@ -16,11 +16,11 @@ import java.nio.file.Path
 class DevelopmentHostConfigTest {
     @Test
     fun `从 CLI 应用壳读取 workspace applicationId`(@TempDir workspace: Path) {
-        val marker = workspace.resolve("apps/iot-app/.application-shell")
+        val marker = workspace.resolve("apps/example-app/.application-shell")
         Files.createDirectories(marker.parent)
-        Files.writeString(marker, "generated-by: application-compiler\napplication-id: iot-app\n")
+        Files.writeString(marker, "generated-by: application-compiler\napplication-id: example-app\n")
 
-        assertEquals("iot-app", workspaceApplicationId(workspace))
+        assertEquals("example-app", workspaceApplicationId(workspace))
     }
 
     @Test

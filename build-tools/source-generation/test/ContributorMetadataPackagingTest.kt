@@ -184,9 +184,9 @@ class ContributorMetadataPackagingTest {
     }
 
     @Test
-    fun `studio 根下的应用模块保留自身的 apps 段`(@TempDir workspace: Path) {
+    fun `studio 根下的工具模块保留自身的 tools 段`(@TempDir workspace: Path) {
         val studioRoot = workspace.resolve("studio")
-        val module = studioRoot.resolve("apps/iot-app")
+        val module = studioRoot.resolve("tools/dev-host")
         val manifest = module.resolve("src/main/resources/$METADATA_CONTRIBUTOR_RESOURCE")
         Files.createDirectories(manifest.parent)
         Files.writeString(
@@ -194,15 +194,15 @@ class ContributorMetadataPackagingTest {
             """
             {
               "formatVersion": 1,
-              "id": "iot-app",
-              "migrationLocation": "classpath:db/studio/metadata/iot-app",
+              "id": "dev-host",
+              "migrationLocation": "classpath:db/studio/metadata/dev-host",
               "requires": []
             }
             """.trimIndent() + "\n",
         )
-        val index = writeContributorIndex(studioRoot, "iot-app", "apps/iot-app")
+        val index = writeContributorIndex(studioRoot, "dev-host", "tools/dev-host")
 
-        assertEquals(":apps:iot-app", resolveTargetModule("iot-app", manifest, index))
+        assertEquals(":tools:dev-host", resolveTargetModule("dev-host", manifest, index))
     }
 
     /** 写一份只含单个 contributor 的索引，返回索引文件路径。 */

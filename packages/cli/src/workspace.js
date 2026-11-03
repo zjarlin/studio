@@ -22,12 +22,19 @@ export const STUDIO_MODULES = [
   "./studio/lib/*/*",
   ...STUDIO_NESTED_LIBRARIES,
   ...STUDIO_FLAT_LIBRARIES,
-  "./studio/apps/client-contract",
+  "./studio/tools/client-contract",
 ];
 export const STUDIO_PLUGINS = [
   "./studio/build-tools/source-generation",
   "./studio/build-tools/dto-analysis",
 ];
+// studio/apps 曾把「应用壳」和「构建/开发工具」放在同一个目录下，与消费仓库自己的 apps/<app> 语义冲突。
+// studio 只提供可复用库、前端包和构建工具，因此该目录已整体取消：client-contract、dev-host 迁到
+// studio/tools/，studio 自带的示例应用壳已删除。旧工作区在执行 init/upgrade 时自动换成新路径。
+export const RETIRED_STUDIO_MODULE_PATHS = Object.freeze({
+  "./studio/apps/client-contract": "./studio/tools/client-contract",
+  "./studio/apps/dev-host": "./studio/tools/dev-host",
+});
 // 目录布局：flat 是新默认（backend/lib/ui/scripts 直接在仓库根），legacy 保留 apps/<app>/ui。
 // flat 布局下一个仓库只有一个应用：backend 是 JVM 宿主，ui 是唯一管理端，lib/<name> 与 studio/lib 同构。
 export const WORKSPACE_LAYOUTS = Object.freeze(["flat", "legacy"]);
@@ -281,8 +288,9 @@ function stringSequence(document, key) {
   return sequence;
 }
 
+// seq.add(value) 写入的是原始字符串，读回时可能拿到 Scalar 节点，也可能是字符串本身，两者都要能读。
 function sequenceValues(sequence) {
-  return sequence.items.map((item) => String(item.toJSON()));
+  return sequence.items.map((item) => String(item && typeof item.toJSON === "function" ? item.toJSON() : item));
 }
 
 function appendMissing(sequence, requested) {
@@ -304,6 +312,7 @@ export function renderProjectYaml(
 ) {
   const document = parseYamlDocument(source, "project.yaml");
   const modules = stringSequence(document, "modules");
+  migrateRetiredModules(modules);
   const moduleDefaults = fileExists ? requestedModules : workspaceModules;
   appendMissing(modules, moduleDefaults);
   if (!fileExists || requestedPlugins.length > 0) {
@@ -312,6 +321,17 @@ export function renderProjectYaml(
     appendMissing(plugins, pluginDefaults);
   }
   return document.toString({ lineWidth: 0 });
+}
+
+function migrateRetiredModules(sequence) {
+  const values = sequenceValues(sequence);
+  if (!values.some((value) => Object.hasOwn(RETIRED_STUDIO_MODULE_PATHS, value))) {
+    return;
+  }
+  const migrated = values
+    .map((value) => RETIRED_STUDIO_MODULE_PATHS[value] ?? value)
+    .filter((value, index, all) => all.indexOf(value) === index);
+  sequence.items = migrated;
 }
 
 function globPattern(pattern) {
@@ -904,7 +924,7 @@ export function resolveModule(root, input) {
     }
     findModulesNamed(directory, input, root, candidates);
   }
-  for (const category of [path.join("studio", "apps"), path.join("studio", "lib")]) {
+  for (const category of [path.join("studio", "tools"), path.join("studio", "lib")]) {
     const directory = path.join(root, category);
     if (!existsSync(directory)) {
       continue;

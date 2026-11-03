@@ -3,10 +3,8 @@
   "contributors": {
     "biz-project": "lib/biz/biz-project",
     "iot": "lib/biz/iot",
-    "iot-app": "apps/iot-app",
     "iot-workorder": "lib/biz/iot-workorder",
     "offcial": "lib/site",
-    "offcial-app": "apps/offcial-app",
     "system-agent": "lib/system/agent",
     "system-area": "lib/system/area",
     "system-audit-model": "lib/system/audit-model",

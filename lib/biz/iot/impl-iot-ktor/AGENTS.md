@@ -33,5 +33,5 @@
 
 ```shell
 ./kotlin test -m impl-iot-ktor
-./kotlin build -m iot-app
+./kotlin build -m backend
 ```
