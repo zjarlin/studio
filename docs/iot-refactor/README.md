@@ -53,7 +53,7 @@
 
 ## 隔离迁移环境
 
-- 原库当前连接地址仍由 `backend/src/main/resources/config/dev/application.yaml` 提供；配置占位符是 `$ENV:default` 格式，不是 `${ENV:default}`。不得打印密码。
+- 原库连接地址由仓库根的 `backend/src/main/resources/config/dev/application.yaml` 提供；配置占位符是 `$ENV:default` 格式，不是 `${ENV:default}`。不得打印密码。
 - 本轮新备份：`/tmp/iot-refactor-20260915-s0zkau_d/original.dump`，9030206 字节，权限 0600。
 - 克隆 PostgreSQL：127.0.0.1:55447，数据库／角色 `iot_refactor`，数据目录 `/tmp/iot-refactor-20260915-s0zkau_d/pg`；初始化、启动、建库、恢复均 exit 0。
 - `/tmp/iot-refactor-current.json` 记录可恢复的环境路径，无密码。

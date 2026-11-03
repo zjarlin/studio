@@ -32,4 +32,4 @@ corepack pnpm build
 corepack pnpm dev
 ```
 
-在仓库根目录同时执行 `./kotlin run -m iot-app`，通过真实登录菜单打开本次修改的页面。新增页面还应确认菜单 `component` 与 `ui/src/views` 下的相对路径一致。
+在仓库根目录同时执行 `./kotlin run -m backend`，通过真实登录菜单打开本次修改的页面。新增页面还应确认菜单 `component` 与 `ui/src/views` 下的相对路径一致。

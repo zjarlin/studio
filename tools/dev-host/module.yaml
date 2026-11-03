@@ -3,10 +3,10 @@ product: jvm/app
 description: 为没有启动类的库提供通用 Studio 开发宿主。
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - ../../../lib/studio/impl-development-host
+  - ../../lib/studio/impl-development-host
 
 settings:
   jvm:

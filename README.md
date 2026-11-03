@@ -166,11 +166,13 @@ An npm trusted publisher can only be configured after the package exists. Bootst
 
 ## Layout
 
-- `build-tools/client-contract`: emits the OpenAPI contract consumed by host Vue applications.
+- `lib`: reusable backend libraries (systems, IoT business, protocol drivers, compilers, runtime).
+- `packages`: reusable frontend packages (Vue pages, components, Vue build-time tooling).
+- `tools/client-contract`: emits the OpenAPI contract consumed by host Vue applications.
 - `lib/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
 - `lib/compiler` and feature directories: LSI compilers, runtime contracts, embedded server, and reusable development host.
 - `build-tools`: incremental Amper plugins.
-- `build-tools/internal/dev-host`: thin standalone launcher for the reusable library development host.
+- `tools/dev-host`: thin standalone launcher for the reusable library development host.
 - `packages/cli`: public `code-studio` npm package.
 - `packages/openapi-workbench`: framework-neutral OpenAPI inspection and TypeScript generation utilities.
 - `packages/permission-meta`: Vue 3 build-time `v-meta` collector that emits a tree-shaped permission metadata file and injects stable ids into the runtime `v-permission-meta` directive.
