@@ -36,7 +36,7 @@
 
         <p class="protocol-desc">{{ protocol.description }}</p>
 
-        <div class="card-foot">
+        <!-- <div class="card-foot">
           <span class="address">
             <template v-if="protocol.address">
               <span class="address-label">端口</span>
@@ -62,7 +62,7 @@
               详情
             </el-button>
           </span>
-        </div>
+        </div> -->
       </el-card>
     </div>
   </div>
