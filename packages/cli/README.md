@@ -94,7 +94,7 @@ npx code-studio generate frontend demo --models notice post
 
 Model and DTO authoring now uses Studio's PostgreSQL editing API. Legacy `add model` / `add dto` commands fail explicitly and do not write files. New modules contain a manifest and initialization migration, without `metadata.json`. Builds and CI read PostgreSQL through JDBC; configure `METADATA_DB_JDBC_URL/USERNAME/PASSWORD/SCHEMA`. `refresh` only installs explicit metadata migrations; it no longer exports a snapshot.
 
-`generate frontend <app> --models <modelCode...>` calls the running application's Studio API (`--studio-url`, default `http://127.0.0.1:48081`) to materialize Vue pages and the menu Flyway migration into the application's `src/views/generated`; it rejects any application whose configured frontend source directory is not that app's own `src/views`. The application must be running with Studio enabled.
+`generate frontend <app> --models <modelCode...>` calls the running application's Studio API (`--studio-url`, default `http://127.0.0.1:48081`) to materialize Vue pages under the application's `src/views/<ClassName>` and the menu Flyway migration; it rejects any application whose configured frontend source directory is not that app's own `src/views`. The application must be running with Studio enabled.
 
 `package <app>` runs `kotlin package -f executable-jar`, verifies the module is `jvm/app`, and writes the artifact's absolute path to `.run/<app>-artifact.path`.
 

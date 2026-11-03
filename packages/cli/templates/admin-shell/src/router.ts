@@ -14,8 +14,8 @@ import { pages as studioIotPages } from '@iot-pages'
 // 这里统一成 vue-router 可接受的组件/懒加载入口。
 const pages: Record<string, Component | (() => Promise<{ default: Component }>)> = {
   ...import.meta.glob<{ default: Component }>('/src/pages/**/*.vue'),
-  // 元数据生成页面物化在 src/views/generated，页面仍由同一套文件路由与权限守卫消费。
-  ...import.meta.glob<{ default: Component }>('/src/views/generated/**/*.vue'),
+  // 元数据生成页面物化在 src/views/<类名>，页面仍由同一套文件路由与权限守卫消费。
+  ...import.meta.glob<{ default: Component }>('/src/views/**/*.vue'),
   ...import.meta.glob<{ default: Component }>('/src/page-packages/*/src/views/**/index.vue'),
   // 能力页面（IoT 产品与设备、告警、规则、装配等）的唯一实现在 studio/packages/iot：
   // 直接消费页面包入口，不复制副本，改一遍 studio 所有应用同时生效。

@@ -155,7 +155,7 @@ class FrontendSourceCompilerTest {
         val menu = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(target))).content
         assertTrue(menu.contains("'设备'"))
         assertFalse(menu.contains("Internal Catalog"))
-        assertTrue(menu.contains("generated/Catalog/index"))
+        assertTrue(menu.contains("Catalog/index"))
         assertTrue(compilation.files.single { it.fileName == "CatalogApi.ts" }.content.contains("/catalog/page"))
         val fallback = target.copy(routeConfig = requireNotNull(target.routeConfig).copy(displayName = "  "))
         assertEquals("Internal Catalog", fallback.displayName)
@@ -181,14 +181,14 @@ class FrontendSourceCompilerTest {
     @Test
     fun `生成目录存在时整组跳过`() {
         val compilation = FrontendSourceCompiler.compile(model())
-        val target = temporaryDirectory.resolve("generated/Catalog")
+        val target = temporaryDirectory.resolve("Catalog")
         Files.createDirectories(target)
         Files.writeString(target.resolve("index.vue"), "handwritten")
 
         val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
 
         assertTrue(result.createdFiles.isEmpty())
-        assertEquals(listOf("generated/Catalog"), result.skippedDirectories)
+        assertEquals(listOf("Catalog"), result.skippedDirectories)
         assertEquals("handwritten", Files.readString(target.resolve("index.vue")))
         assertFalse(Files.exists(target.resolve("api.ts")))
     }
@@ -196,7 +196,7 @@ class FrontendSourceCompilerTest {
     @Test
     fun `带生成标记的已有目录同样保留，生成器不再覆盖源码`() {
         val compilation = FrontendSourceCompiler.compile(model())
-        val target = temporaryDirectory.resolve("generated/Catalog")
+        val target = temporaryDirectory.resolve("Catalog")
         Files.createDirectories(target)
         Files.writeString(target.resolve("index.vue"), "<!-- $FRONTEND_GENERATED_NOTICE -->\nold\n")
         Files.writeString(target.resolve("obsolete.vue"), "<!-- $FRONTEND_GENERATED_NOTICE -->\n")
@@ -204,7 +204,7 @@ class FrontendSourceCompilerTest {
         val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
 
         assertTrue(result.createdFiles.isEmpty())
-        assertEquals(listOf("generated/Catalog"), result.skippedDirectories)
+        assertEquals(listOf("Catalog"), result.skippedDirectories)
         assertTrue(Files.readString(target.resolve("index.vue")).contains("old"))
         assertTrue(Files.exists(target.resolve("obsolete.vue")))
     }
@@ -212,7 +212,7 @@ class FrontendSourceCompilerTest {
     @Test
     fun `带旧版生成标记的已有目录同样保留`() {
         val compilation = FrontendSourceCompiler.compile(model())
-        val target = temporaryDirectory.resolve("generated/Catalog")
+        val target = temporaryDirectory.resolve("Catalog")
         Files.createDirectories(target)
         Files.writeString(target.resolve("index.vue"), "<!-- $LEGACY_FRONTEND_GENERATED_NOTICE -->\nold\n")
         Files.writeString(target.resolve("README.md"), "$LEGACY_FRONTEND_GENERATED_NOTICE\n")
@@ -220,7 +220,7 @@ class FrontendSourceCompilerTest {
         val result = FrontendSourceWorkspace(temporaryDirectory).materialize(listOf(compilation))
 
         assertTrue(result.createdFiles.isEmpty())
-        assertEquals(listOf("generated/Catalog"), result.skippedDirectories)
+        assertEquals(listOf("Catalog"), result.skippedDirectories)
         assertTrue(Files.readString(target.resolve("index.vue")).contains("old"))
     }
 
@@ -232,11 +232,11 @@ class FrontendSourceCompilerTest {
 
         assertEquals(
             listOf(
-                "generated/Catalog/CatalogApi.ts",
-                "generated/Catalog/CatalogDetail.vue",
-                "generated/Catalog/CatalogForm.vue",
-                "generated/Catalog/README.md",
-                "generated/Catalog/index.vue",
+                "Catalog/CatalogApi.ts",
+                "Catalog/CatalogDetail.vue",
+                "Catalog/CatalogForm.vue",
+                "Catalog/README.md",
+                "Catalog/index.vue",
             ),
             result.createdFiles,
         )
@@ -260,9 +260,9 @@ class FrontendSourceCompilerTest {
             menuModel("simulator", "Simulator", null, enabled = false),
         )
         val content = requireNotNull(FrontendMenuMigrationCompiler.compile(models)).content
-        assertTrue(content.indexOf("'generated/Product/index', 'ProductGenerated'") <
-            content.indexOf("'generated/Device/index', 'DeviceGenerated'"))
-        assertTrue(content.contains("AND \"component\" NOT IN ('generated/Product/index', 'generated/Device/index')"))
+        assertTrue(content.indexOf("'Product/index', 'ProductGenerated'") <
+            content.indexOf("'Device/index', 'DeviceGenerated'"))
+        assertTrue(content.contains("AND \"component\" NOT IN ('Product/index', 'Device/index')"))
         assertEquals(content, requireNotNull(FrontendMenuMigrationCompiler.compile(models.reversed())).content)
     }
 
@@ -271,12 +271,12 @@ class FrontendSourceCompilerTest {
         val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(model())))
         assertEquals("R__generated_frontend_menus.sql", migration.fileName)
         assertTrue(migration.content.startsWith("-- $FRONTEND_GENERATED_NOTICE"))
-        assertTrue(migration.content.contains("generated/Catalog/index"))
+        assertTrue(migration.content.contains("Catalog/index"))
         assertTrue(migration.content.contains("role_menu_mapping"))
         assertTrue(migration.content.contains("NOT EXISTS"))
         assertTrue(migration.content.contains("WHERE existing.\"component\" = menu.component"))
         assertTrue(migration.content.contains("\"path\" = menu.path"))
-        assertTrue(migration.content.contains("WHERE \"component\" IN ('generated/Catalog/index')"))
+        assertTrue(migration.content.contains("WHERE \"component\" IN ('Catalog/index')"))
         assertTrue(migration.content.contains("JOIN menu_seed menu ON existing.\"component\" = menu.component"))
         assertTrue(migration.content.contains("ORDER BY COUNT(*) DESC, existing.\"parent_id\""))
 
@@ -299,7 +299,7 @@ class FrontendSourceCompilerTest {
         val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(modelWithoutMenu)))
 
         assertTrue(migration.content.contains("SET \"status\" = 0"))
-        assertTrue(migration.content.contains("WHERE \"component\" IN ('generated/Catalog/index')"))
+        assertTrue(migration.content.contains("WHERE \"component\" IN ('Catalog/index')"))
         assertFalse(migration.content.contains("SET \"component_name\""))
     }
 

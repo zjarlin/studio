@@ -475,7 +475,7 @@ defineExpose({
   flex: 1;
   min-height: 0;
   display: flex;
-  flex-direction: column;
+  /* flex-direction: column; */
 }
 .section-tabs :deep(.el-tabs__header) {
   margin-bottom: 8px;

@@ -72,4 +72,4 @@ private const val GENERATED_FORM_MIGRATION_PATH =
 private const val PRODUCT_ICON_FORM_MIGRATION_PATH =
     "src/main/lowcode-metadata/db/studio/migration/V20261017_090000__hide_product_icon_form_field.sql"
 private const val PRODUCT_FORM_PATH =
-    "../../../ui/src/views/generated/IotProduct/IotProductForm.vue"
+    "../../../packages/iot/src/views/IotProduct/IotProductForm.vue"

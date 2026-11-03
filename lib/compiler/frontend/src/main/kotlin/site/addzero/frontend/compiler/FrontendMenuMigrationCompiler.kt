@@ -36,7 +36,7 @@ object FrontendMenuMigrationCompiler {
                 .joinToString(",\n")
                 .prependIndent("        ")
         } ?: "SELECT NULL::bigint, NULL::text, NULL::integer, NULL::text, NULL::text, NULL::text WHERE FALSE"
-        val components = enabledModels.joinToString(", ") { model -> "'generated/${model.className}/index'" }
+        val components = enabledModels.joinToString(", ") { model -> "'${model.className}/index'" }
         val existingUpdate = enabledModels.takeIf(List<LowcodeModelMeta>::isNotEmpty)?.let {
             """
             |WITH menu_seed(id, name, sort, path, component, component_name) AS (
@@ -149,7 +149,7 @@ private fun LowcodeModelMeta.renderMenuSeed(sort: Int): String {
         "'${component()}', '${className}Generated')"
 }
 
-private fun LowcodeModelMeta.component(): String = "generated/${className}/index"
+private fun LowcodeModelMeta.component(): String = "${className}/index"
 
 private fun LowcodeModelMeta.menuId(): Long = "frontend-menu:$modelCode".stableMenuId()
 

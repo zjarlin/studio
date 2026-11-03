@@ -154,7 +154,7 @@ export function applicationNavigationFiles(applicationDirectory) {
 function shippedPagePrefixes() {
   return [
     ...shippedViewPrefixes().map((prefix) => `${prefix}/`),
-    // 应用自有页面与元数据生成页；两者都不由页面包提供，但一定存在。
+    // 应用自有页面；历史生成目录 generated/ 保留，兼容旧版生成器产出。
     "home/",
     "examples/",
     "generated/",
@@ -162,9 +162,16 @@ function shippedPagePrefixes() {
   ];
 }
 
+// 元数据生成页的 component 是 `<类名>/index`，类名任取、无法用路径前缀判别；
+// 菜单种子固定写 component_name = `<类名>Generated`，用它判定这条菜单指向生成页。
+function generatedMenuClause() {
+  return `"component_name" LIKE ${sqlString("%Generated")}`;
+}
+
 function renderUnsupportedMenuCleanup() {
   const allowClause = shippedPagePrefixes()
     .map((prefix) => `"component" LIKE ${sqlString(`${prefix}%`)}`)
+    .concat(generatedMenuClause())
     .join("\n      OR ");
   return `-- 应用壳只保留真正下发页面的菜单：studio/packages 页面包 + 应用自有页面 + 元数据生成页。
 -- 平台种子另外带了一批 yudao 演示模块（crm / erp / mall / bpm / pay / ai / member / mp / report / oa）
@@ -213,6 +220,7 @@ $unsupported_menu_directories$;
 function renderSqliteUnsupportedMenuCleanup() {
   const allowClause = shippedPagePrefixes()
     .map((prefix) => `"component" LIKE ${sqlString(`${prefix}%`)}`)
+    .concat(generatedMenuClause())
     .join("\n      OR ");
   const hideEmptyDirectories = `UPDATE "system_menu" AS parent
 SET "status" = 0,

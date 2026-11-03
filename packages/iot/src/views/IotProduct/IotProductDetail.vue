@@ -95,7 +95,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="动作" name="actions" :disabled="detail?.id == null">
+        <!-- <el-tab-pane label="动作" name="actions" :disabled="detail?.id == null">
           <template v-if="activeTab === 'actions'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -106,8 +106,8 @@
             @refresh="refreshPanel"
           />
           </template>
-        </el-tab-pane>
-        <el-tab-pane label="事件" name="events" :disabled="detail?.id == null">
+        </el-tab-pane> -->
+        <!-- <el-tab-pane label="事件" name="events" :disabled="detail?.id == null">
           <template v-if="activeTab === 'events'">
           <DetailWorkspacePanel
             ref="activePanel"
@@ -118,7 +118,7 @@
             @refresh="refreshPanel"
           />
           </template>
-        </el-tab-pane>
+        </el-tab-pane> -->
       </el-tabs>
     </div>
   </el-dialog>

@@ -4,7 +4,7 @@
 插件/驱动、装配与运行、接入映射、工单（故障/维修/保养/巡检）与 IoT 首页的唯一实现。
 
 - 页面通过 [pages.ts](pages.ts) 注册，由应用壳和后端菜单 `component` 装配；
-- 组件路径与后端菜单保持一致：`iot/...`、`generated/IotProduct/index`、`generated/IotDevice/index`；
+- 组件路径与后端菜单保持一致：`iot/...`、`IotProduct/index`、`IotDevice/index`；
 - 包内引用统一走 `@iot/*` 别名（指向本包 `src`），宿主服务（`@/config/axios`、`@/utils/*`、`@/store/*`）仍用 `@/`；
 - 只被 IoT 使用的宿主件（`DetailWorkspacePanel`、`asset-tree`、`iotDriverHealth`）已随包下沉，避免第二份副本。
 
@@ -21,7 +21,7 @@
 
 - 产品分类与设备分类是同一件事（按名字分组的一棵可拖拽的树），实现只有一份： `views/iot/category/CategoryManager.vue`（树 + 行内编辑/删除 + 批量删除 + 拖拽换父级）与 `views/iot/category/CategoryForm.vue`（新增/修改 + 上级分类）。
 - 两者的差异收在 `views/iot/category/category-source.ts` 的 `CategorySource` 描述里：接口前缀、文案、以及产品分类独有的排序值（设备分类的元数据 `sortProperty` 为空）。
-- `generated/IotProductCategory/index.vue` 与 `generated/IotDeviceCategory/index.vue` 只是一层薄封装（保留是因为菜单 `component` 按这个路径解析），只声明 `kind`；不得再往回长出第二套页面、表单或详情实现。
+- `IotProductCategory/index.vue` 与 `IotDeviceCategory/index.vue` 只是一层薄封装（保留是因为菜单 `component` 按这个路径解析），只声明 `kind`；不得再往回长出第二套页面、表单或详情实现。
 - 行级动作与产品树一致：编辑、删除是常驻可见的图标按钮，不折叠进「更多」。
 
 ## 分类筛选约定

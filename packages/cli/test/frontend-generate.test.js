@@ -29,7 +29,7 @@ test("generate frontend 通过 Studio API 解析应用并回传生成结果", as
     if (url.endsWith("/application/list")) {
       return Response.json({ code: 0, data: [{ id: 7, applicationCode: "demo", frontendSourceDirectory: "/w/apps/demo/ui/src/views" }] });
     }
-    return Response.json({ code: 0, data: { createdFiles: ["generated/Notice/index.vue"], skippedDirectories: [], menuMigration: "/w/menu.sql" } });
+    return Response.json({ code: 0, data: { createdFiles: ["Notice/index.vue"], skippedDirectories: [], menuMigration: "/w/menu.sql" } });
   };
   const result = await generateFrontend({
     application: "demo",
@@ -38,7 +38,7 @@ test("generate frontend 通过 Studio API 解析应用并回传生成结果", as
     studioUrl: "http://127.0.0.1:48087/",
     fetcher,
   });
-  assert.deepEqual(result.createdFiles, ["generated/Notice/index.vue"]);
+  assert.deepEqual(result.createdFiles, ["Notice/index.vue"]);
   assert.equal(calls[1].url, "http://127.0.0.1:48087/studio/api/lowcode/application/generate-frontend");
   assert.match(calls[1].method, /POST/);
 });

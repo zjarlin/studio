@@ -10,6 +10,8 @@
     "./src/*": "./src/*"
   },
   "peerDependencies": {
+    "ag-grid-community": "32.3.9",
+    "ag-grid-vue3": "32.3.9",
     "vue": "^3.5.0",
     "element-plus": "^2.9.0"
   }

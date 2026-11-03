@@ -2,7 +2,7 @@
 
 通过 `register.ts` 注册 `iot.assembly.*`，由元数据生成详情页加载。`useAssembly.ts` 管理共享草稿和修订；模型、装配、连接、点位、动作、事件、实时数据和采集历史分别由单一职责面板维护；设备模拟不在应用内，统一使用独立部署的 ProtoForge。所有根对象 ID 用字符串传输。
 
-菜单实际入口为 `generated/IotDevice` 和 `generated/IotProduct`；不可手改生成页。新面板复用 `/iot/{device|product}/assembly` 聚合接口，协议与驱动来自 `/capabilities`，不使用协议数据库字典。
+菜单实际入口为 `IotDevice/index` 和 `IotProduct/index`；不可手改生成页。新面板复用 `/iot/{device|product}/assembly` 聚合接口，协议与驱动来自 `/capabilities`，不使用协议数据库字典。
 
 设备详情默认进入实时采集页，列表只展示常用识别字段与产品归属；列可见性、筛选顺序和默认页签由 PG 元数据维护。实时页显示连接状态、点位标题/单位、采集质量与本地时间，可暂停自动刷新或手动读取。刷新失败保留最后成功数据并显示错误、暂停轮询；离开页面后不再调度刷新。只读设备不展示空的写入控制区，操作请求标识继续按原规则复用。
 

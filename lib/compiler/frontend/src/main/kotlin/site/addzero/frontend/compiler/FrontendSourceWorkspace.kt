@@ -11,33 +11,34 @@ data class FrontendMaterializationResult(
 )
 
 class FrontendSourceWorkspace(sourceDirectory: Path) {
-    private val generatedDirectory = sourceDirectory.toAbsolutePath().normalize().resolve("generated")
+    // 页面目录直接放在 views 下（不再套一层 generated），与菜单 component `<类名>/index` 一致。
+    private val pagesDirectory = sourceDirectory.toAbsolutePath().normalize()
 
     fun materialize(compilations: List<FrontendCompilation>): FrontendMaterializationResult {
-        Files.createDirectories(generatedDirectory)
+        Files.createDirectories(pagesDirectory)
         val createdFiles = mutableListOf<String>()
         val skippedDirectories = mutableListOf<String>()
         compilations.sortedBy(FrontendCompilation::directoryName).forEach { compilation ->
-            val target = generatedDirectory.resolve(compilation.directoryName).normalize()
-            require(target.parent == generatedDirectory) {
-                "生成目录超出前端生成目录: ${compilation.directoryName}"
+            val target = pagesDirectory.resolve(compilation.directoryName).normalize()
+            require(target.parent == pagesDirectory) {
+                "生成目录超出前端页面目录: ${compilation.directoryName}"
             }
             // 生成器已停用：已存在的目录一律按手写源码对待，绝不覆盖或删除。
             if (Files.exists(target)) {
-                skippedDirectories += "generated/${compilation.directoryName}"
+                skippedDirectories += compilation.directoryName
                 return@forEach
             }
-            val temporary = Files.createTempDirectory(generatedDirectory, ".${compilation.directoryName}-")
+            val temporary = Files.createTempDirectory(pagesDirectory, ".${compilation.directoryName}-")
             try {
                 compilation.files.sortedBy(FrontendGeneratedFile::fileName).forEach { file ->
                     Files.writeString(temporary.resolve(file.fileName), file.content, StandardCharsets.UTF_8)
                 }
                 Files.move(temporary, target)
                 createdFiles += compilation.files
-                    .map { file -> "generated/${compilation.directoryName}/${file.fileName}" }
+                    .map { file -> "${compilation.directoryName}/${file.fileName}" }
                     .sorted()
             } catch (_: FileAlreadyExistsException) {
-                skippedDirectories += "generated/${compilation.directoryName}"
+                skippedDirectories += compilation.directoryName
             } finally {
                 temporary.toFile().deleteRecursively()
             }
