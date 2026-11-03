@@ -63,6 +63,8 @@ const emit = defineEmits<{
 interface CanvasSurfaceHandle {
   fit(): void
   zoom(factor: number): void
+  /** 按屏幕像素平移视口；不改变世界坐标与文档。 */
+  panBy(dx: number, dy: number): void
   point(clientX: number, clientY: number): { x: number; y: number }
   world(): Group | undefined
   render(renderer: (world: Group, objects: Map<string, Group>) => void): void
@@ -197,6 +199,18 @@ function zoom(factor: number) {
   emitViewport()
 }
 
+function panBy(dx: number, dy: number) {
+  const layer = app?.tree?.zoomLayer
+  if (!layer) {
+    return
+  }
+  layer.set({
+    x: (layer.x ?? 0) + dx,
+    y: (layer.y ?? 0) + dy
+  })
+  emitViewport()
+}
+
 function point(clientX: number, clientY: number) {
   const bounds = surface.value!.getBoundingClientRect()
   return world!.getInnerPoint({
@@ -295,6 +309,7 @@ onBeforeUnmount(() => {
 const handle = {
   fit,
   zoom,
+  panBy,
   point,
   world: worldGroup,
   render,
