@@ -28,6 +28,7 @@ tasks:
       scaffoldSourceDirectory: ${tasks.compileCodeStudioSources.action.scaffoldSourceDirectory}
       sourceDirectory: "${module.rootDir}/src/main/kotlin"
       generatedSourceDirectory: ${taskOutputDir}
+      sourceLayout: ${pluginSettings.sourceLayout}
   packageCodeStudioContributor:
     action: !site.addzero.toolchain.lowcode.packageContributorMetadata
       contributorMetadataMigrationDirectory: "${module.rootDir}/src/main/lowcode-metadata/db/studio/migration"
@@ -36,6 +37,7 @@ tasks:
       sourceTemplateDirectory: ${pluginSettings.sourceTemplateDirectory}
       developmentDatabaseConfig: ${pluginSettings.developmentDatabaseConfig}
       moduleResourcesDirectory: "${module.rootDir}/src/main/resources"
+      runtimeContractModule: ${pluginSettings.runtimeContractModule}
       generatedResourcesDirectory: ${taskOutputDir}
   refreshCodeStudioMetadata:
     action: !site.addzero.toolchain.lowcode.refreshLowcodeMetadata
@@ -66,6 +68,7 @@ tasks:
       contributorIndex: ${pluginSettings.contributorIndex}
       contributorClasspath: ${pluginSettings.contributorClasspath}
       sourceDirectory: "${module.rootDir}/src/main/kotlin"
+      sourceLayout: ${pluginSettings.sourceLayout}
   verifyCodeStudioSchema:
     action: !site.addzero.toolchain.lowcode.verifyLowcodeSchema
       currentContributorManifest: "${module.rootDir}/src/main/resources/META-INF/code-studio/contributor.json"

@@ -1,6 +1,8 @@
 # IoT 聚合使用指南
 
-画面事件需要执行设备、变量、流程或 HTTP 动作时，统一调用 `ScadaActionService`，禁止在 Controller、前端或 desktop sidecar 复制设备执行逻辑。HTTP 必须由宿主实现 `ScadaHttpActionGateway` 并默认拒绝；UI 导航、消息与延迟不进入 JVM 动作服务。具体协议见 `src/main/kotlin/site/addzero/biz/iot/scada/README.md`。
+本目录不再承载源码。功能实现、测试和依赖分别维护在 `iot-<feature>/`，完整职责表见 README.md。元数据 contributor 索引指向 `iot-contracts`；生成脚手架按该模块 source-layout.properties 分配，未登记功能必须显式新增归属。不得在此恢复 `src/`，不得让子模块反向依赖本聚合模块。测试夹具只进入 test-dependencies。
+
+画面事件需要执行设备、变量、流程或 HTTP 动作时，统一调用 `ScadaActionService`，禁止在 Controller、前端或 desktop sidecar 复制设备执行逻辑。HTTP 必须由宿主实现 `ScadaHttpActionGateway` 并默认拒绝；UI 导航、消息与延迟不进入 JVM 动作服务。具体协议见 `iot-scada/src/main/kotlin/site/addzero/biz/iot/scada/README.md`。
 
 ## 边界与依赖
 
@@ -33,9 +35,9 @@
 从工作区根目录运行：
 
 ```sh
-./kotlin build -m iot
-IOT_TEST_JDBC_URL=jdbc:postgresql://localhost:5432/test IOT_TEST_DB_USER=test ./kotlin test -m iot
-./kotlin package -m iot-platform -f executable-jar
+./studio/kotlin build -m iot
+IOT_TEST_JDBC_URL=jdbc:postgresql://localhost:5432/test IOT_TEST_DB_USER=test ./studio/kotlin test -m iot-assembly -m iot-scada -m iot-rule -m iot-tests
+./studio/kotlin package -m backend -f executable-jar
 ```
 
 集成测试在指定测试库中创建、删除独立 schema。参考 `AssemblyStoreIntegrationTest`，不要针对生产库运行。

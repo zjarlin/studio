@@ -17,6 +17,19 @@ const compiled = ts.transpileModule(source, {
 const output = { exports: {} }
 new Function('require', 'exports', compiled)(hostRequire, output.exports)
 const { useMetadataPage } = output.exports
+const querySource = readFileSync(
+  resolve(__dirname, '../src/metadata-query.ts'),
+  'utf8'
+)
+const queryCompiled = ts.transpileModule(querySource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS }
+}).outputText
+const queryOutput = { exports: {} }
+new Function('require', 'exports', queryCompiled)(
+  hostRequire,
+  queryOutput.exports
+)
+const { metadataQueryRules, metadataQueryOption } = queryOutput.exports
 const metadata = () => ({
   version: 1,
   columns: [{ name: 'name', label: '名称', type: 'string' }],
@@ -87,41 +100,45 @@ test('失败透传且释放加载状态，不兼容版本不发起数据请求',
   assert.match(page.error.value.message, /version: 9/)
 })
 
-test('查询栏按描述渲染，删除字段后不再输出旧控件', async () => {
-  const { parse, compileScript } = hostRequire('@vue/compiler-sfc')
-  const { createSSRApp, h } = hostRequire('vue')
-  const { renderToString } = hostRequire('@vue/server-renderer')
-  const filename = resolve(__dirname, '../src/MetadataQueryBar.vue')
-  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
-  const script = compileScript(descriptor, {
-    id: 'metadata-query-test',
-    inlineTemplate: true
-  })
-  const js = ts.transpileModule(script.content, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS }
-  }).outputText
-  const component = { exports: {} }
-  new Function('require', 'exports', js)(hostRequire, component.exports)
-  const { ID_INJECTION_KEY } = hostRequire('element-plus')
-  const render = (fields) => {
-    const app = createSSRApp({
-      render: () =>
-        h(component.exports.default, {
-          fields,
-          modelValue: {},
-          searchLabel: '查询',
-          resetLabel: '重置'
-        })
-    })
-    app.provide(ID_INJECTION_KEY, { prefix: 1, current: 0 })
-    return renderToString(app)
-  }
-  const first = await render([{ name: 'keyword', label: '设备名称' }])
-  assert.match(first, /设备名称/)
-  assert.match(first, /el-input/)
-  const second = await render([])
-  assert.doesNotMatch(second, /设备名称|el-input/)
-  assert.match(second, /查询/)
+test('查询字段映射为 form-create rule，结束参数单独成规则', () => {
+  const rules = metadataQueryRules([
+    { name: 'keyword', label: '设备名称' },
+    { name: 'enabled', label: '启用', control: 'boolean' },
+    {
+      name: 'count',
+      label: '数量',
+      control: 'number'
+    },
+    {
+      name: 'createdAt',
+      label: '创建时间',
+      control: 'datetime',
+      endParameterName: 'createdAtEnd'
+    }
+  ])
+  assert.deepEqual(
+    rules.map((rule) => [rule.field, rule.type]),
+    [
+      ['keyword', 'input'],
+      ['enabled', 'select'],
+      ['count', 'inputNumber'],
+      ['createdAt', 'datePicker'],
+      ['createdAtEnd', 'datePicker']
+    ]
+  )
+  assert.equal(rules[1].options[0].value, true)
+  assert.equal(rules[3].props.type, 'datetime')
+  assert.equal(rules[3].props.valueFormat, 'YYYY-MM-DD HH:mm:ss')
+  assert.equal(rules[4].title, '创建时间（结束）')
+})
+
+test('form-create 选项接管查询、重置按钮与加载态', () => {
+  const option = metadataQueryOption('查询', '重置', true)
+  assert.equal(option.form.inline, true)
+  assert.equal(option.submitBtn.innerText, '查询')
+  assert.equal(option.submitBtn.loading, true)
+  assert.equal(option.resetBtn.innerText, '重置')
+  assert.equal(option.resetBtn.show, true)
 })
 
 test('布尔条件可选，长整型参数使用文本以避免编号精度丢失', async () => {

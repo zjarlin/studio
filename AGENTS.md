@@ -3,6 +3,7 @@
 ## 角色定位
 
 - 始终以可复用库和平台能力的作者身份设计、实现和审查代码，不以单一业务项目开发者的方式写代码。
+- Studio 只承载前端复用包、后端库、构建工具与契约生成器；不得出现 `apps/` 或任何应用壳，应用入口归消费仓库的宿主。
 - 公共 API、模块边界、配置模型和默认行为必须适用于多个宿主、多个行业和多个部署环境。
 - 优先提供语义清晰的 API、SPI、依赖注入和配置扩展点，不在库内堆叠业务条件分支或宿主专用适配。
 
@@ -77,7 +78,7 @@
 ## 前端页面来源
 
 - Studio 仓库只提供后端 API、OpenAPI 契约、元数据编译器和可复用功能包，不维护、构建或托管独立的 Web 工作台。
-- 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`（flat 布局；legacy 才是 `apps/<application>/ui`）。
+- 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`；legacy 的 `apps/<application>/ui` 只属于历史消费仓库布局，不是 Studio 自身的目录。
 - 前端复用一律放 `packages/{biz,system,common}/<name>`（`package.json` + `pages.ts` + `src/`，归属见「模块归属」），宿主用 `packages/*/*/pages.ts` 注册表统一消费，不复制页面。
 - 后端复用一律放 `lib/{biz,system,common}/<name>`（归属见「模块归属」）；不再有「全栈库」：`lib/full-stack-{scada,report,site}` 已拆成 `lib/{scada,report,site}` + `packages/{scada-ui,site-ui}`。
 - 功能包内的 `ui` 只存放可被宿主 Vue 工程消费的页面、API 和注册元数据，不得自行引入第二套应用壳或静态资源服务器。

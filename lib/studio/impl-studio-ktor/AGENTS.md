@@ -6,4 +6,4 @@
 - 环境 provider 使用 `administrator/ConfigurationAdministratorAccount` 复用 BCrypt 写摘要；只能修改当前环境的源码配置，环境变量优先且重启生效。不要通过普通 `application-config` 端点传管理员键。
 - `GET /console/api/administrator` 读取安全视图，`PUT` 使用 `{ "username": "operator", "password": "新的密码" }`；省略密码保持原值。身份授权使用 `StudioHostAccessPolicy`，遵守开发和生产环境的已有边界。
 - 在包含 `studio/`（入口 `./studio/kotlin`）的宿主仓库根目录执行 `./studio/kotlin test -m impl-studio-ktor`。需要 JDK 21；数据库集成测试另需 `CODE_STUDIO_TEST_DB_JDBC_URL/USERNAME/PASSWORD` 指向隔离测试库。
-- 修改共享传输模型或端点后，通过 `client-contract` 生成 OpenAPI，再由宿主 Vue 工程生成或校验类型化客户端；禁止手改 OpenAPI 或客户端生成物。实际命令见 `studio/apps/client-contract/AGENTS.md`。
+- 修改共享传输模型或端点后，通过 `client-contract` 生成 OpenAPI，再由宿主 Vue 工程生成或校验类型化客户端；禁止手改 OpenAPI 或客户端生成物。实际命令见 `studio/build-tools/client-contract/AGENTS.md`。

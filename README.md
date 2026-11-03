@@ -99,7 +99,7 @@ The application datasource contains the `code_studio` control schema. Core migra
 ### Experimental desktop target
 
 `code-studio generate pipeline <app> --target desktop` creates an Electron host in
-`apps/<app>/desktop` and a separate `.teamcity-<app>-desktop` settings directory.
+the consuming workspace's application module (legacy layouts use `apps/<app>/desktop`) and a separate `.teamcity-<app>-desktop` settings directory.
 Existing Web pipelines and customized files are preserved. The native builds
 bundle a Java runtime and target macOS DMG, Windows NSIS and Linux AppImage.
 See the [desktop host contract](packages/cli/templates/desktop/README.md).
@@ -124,7 +124,7 @@ control plane are not ported. Builds are paused initially and perform startup sm
 
 ## Submodule Contract
 
-The consuming workspace registers only reusable modules and build tools, never `studio/apps/dev-host`:
+The consuming workspace registers only reusable modules and build tools; Studio itself has no `apps/` directory:
 
 ```yaml
 modules:
@@ -166,11 +166,11 @@ An npm trusted publisher can only be configured after the package exists. Bootst
 
 ## Layout
 
-- `apps/client-contract`: emits the OpenAPI contract consumed by host Vue applications.
+- `build-tools/client-contract`: emits the OpenAPI contract consumed by host Vue applications.
 - `lib/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
 - `lib/compiler` and feature directories: LSI compilers, runtime contracts, embedded server, and reusable development host.
 - `build-tools`: incremental Amper plugins.
-- `apps/dev-host`: thin standalone launcher for the reusable library development host.
+- `build-tools/internal/dev-host`: thin standalone launcher for the reusable library development host.
 - `packages/cli`: public `code-studio` npm package.
 - `packages/openapi-workbench`: framework-neutral OpenAPI inspection and TypeScript generation utilities.
 - `packages/permission-meta`: Vue 3 build-time `v-meta` collector that emits a tree-shaped permission metadata file and injects stable ids into the runtime `v-permission-meta` directive.

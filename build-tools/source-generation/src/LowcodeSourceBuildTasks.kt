@@ -76,6 +76,7 @@ fun packageContributorMetadata(
     @Input moduleResourcesDirectory: Path,
     @Output generatedResourcesDirectory: Path,
     @Input developmentDatabaseConfig: Path,
+    runtimeContractModule: String? = null,
 ) {
     val contributorManifest = moduleResourcesDirectory.resolve(METADATA_CONTRIBUTOR_RESOURCE)
     val contributor = readContributor(contributorManifest)
@@ -93,6 +94,7 @@ fun packageContributorMetadata(
         contributorManifest = contributorManifest,
         contributor = contributor,
         metadata = metadata,
+        runtimeContractModule = runtimeContractModule,
     )
 }
 
@@ -107,11 +109,16 @@ internal fun packageContributorResources(
     contributorManifest: Path,
     contributor: MetadataContributor,
     metadata: LowcodeMetadata,
+    runtimeContractModule: String? = null,
 ) {
     // 不要 deleteRecursively 整个目录：内容未变的产物必须保留原 mtime，否则消费方每次都会重编。
     // 旧快照目录是已退役产物，只在确实存在时清理。
     generatedResourcesDirectory.resolve("META-INF/code-studio/snapshots").takeIf(Path::exists)?.deleteRecursively()
-    val targetModule = resolveTargetModule(contributor.id, contributorManifest, contributorIndex)
+    val indexedModule = resolveTargetModule(contributor.id, contributorManifest, contributorIndex)
+    val targetModule = runtimeContractModule ?: indexedModule
+    require(targetModule.matches(Regex(":[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)*"))) {
+        "运行时契约模块身份无效: $targetModule"
+    }
     // 先写运行时合同，再拷模块资源，且拷的时候跳过本轮生成的那些路径：
     // 少数模块（如 lib/biz/iot）源码目录里还留着同名历史副本，先拷再覆盖会让目标文件每轮换两次
     // mtime（Amper 判定输入变化 → 整个依赖闭包重编）；而直接不拷又会让 Flyway 校验不到
@@ -577,18 +584,17 @@ fun refreshLowcodeMetadata(
 /**
  * 只读宿主源码校验脚手架签名；这一段不连接数据库，也不运行 Flyway。
  */
-@TaskAction
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 @OptIn(ExperimentalPathApi::class)
 fun validateLowcodeSources(
     @Input compiledSourceDirectory: Path,
     @Input scaffoldSourceDirectory: Path,
     @Input sourceDirectory: Path,
     @Output generatedSourceDirectory: Path,
+    @Input sourceLayout: Path? = null,
 ) {
-    validateMaterializedSources(
-        sourceRoot = sourceDirectory,
-        expected = readEditableScaffolds(scaffoldSourceDirectory),
-    )
+    partitionEditableSources(sourceDirectory, readEditableScaffolds(scaffoldSourceDirectory), sourceLayout)
+        .forEach { (root, sources) -> validateMaterializedSources(root, sources) }
     copyGeneratedSources(compiledSourceDirectory, generatedSourceDirectory)
 }
 
@@ -617,6 +623,7 @@ fun materializeLowcodeSources(
     @Input contributorIndex: Path,
     @Input contributorClasspath: Classpath,
     @Input sourceDirectory: Path,
+    @Input sourceLayout: Path? = null,
     @Input developmentDatabaseConfig: Path,
 ) {
     val contributor = readContributor(contributorManifest)
@@ -648,7 +655,8 @@ fun materializeLowcodeSources(
     val templates = SourceTemplateCatalog.read(sourceTemplateDirectory)
     val files = metadata.generatedFiles(contributorId, targetProfile, templates)
     val sources = files.filter(LowcodeGeneratedFile::isEditableScaffold)
-    synchronizeMaterializedSources(sourceDirectory, sources)
+    partitionEditableSources(sourceDirectory, sources, sourceLayout)
+        .forEach { (root, partition) -> synchronizeMaterializedSources(root, partition) }
 }
 
 private fun readGenerationTargetProfile(path: Path): GenerationTargetProfile =

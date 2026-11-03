@@ -1,10 +1,16 @@
 <script setup lang="ts">
+import FormCreate from '@form-create/element-ui'
 import { computed, reactive, watch } from 'vue'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../canvas-kernel/src/plugin/types.d.mts'
-import { formDefaults, normalizeFormValues, resolvePageSource, validateFormValues } from './page-widgets.mjs'
+import {
+  formCreateRules,
+  formDefaults,
+  normalizeFormValues,
+  validateFormValues
+} from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
-// 资产表单控件：按数据来源的字段定义渲染新增/编辑表单。
+// 资产表单控件：来源字段映射为 form-create rule，渲染成画布里的动态表单。
 // 校验在控件层先给出即时反馈，提交后仍由宿主与服务端复核。
 const props = defineProps<{
   node: SymbolNodeView
@@ -15,11 +21,12 @@ const props = defineProps<{
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
 const source = computed(() => String(props.config.source ?? 'product'))
-const descriptor = computed(() => resolvePageSource(source.value))
 const form = computed(() => (props.data?.form as Record<string, unknown>) ?? {})
 const visible = computed(() => form.value.visible === true)
 const mode = computed(() => (form.value.mode === 'edit' ? 'edit' : 'create'))
 const errors = computed(() => (Array.isArray(form.value.errors) ? form.value.errors : []) as string[])
+const saving = computed(() => form.value.saving === true)
+const rules = computed(() => formCreateRules(source.value))
 
 const values = reactive<Record<string, unknown>>(formDefaults(source.value))
 const localErrors = reactive<string[]>([])
@@ -36,8 +43,38 @@ watch(
   { deep: true, immediate: true }
 )
 
-function submit() {
+const option = computed(() => ({
+  form: {
+    className: 'asset-form-create',
+    labelPosition: 'top',
+    labelWidth: 'auto'
+  },
+  row: { gutter: 12 },
+  col: { span: 12 },
+  submitBtn: {
+    innerText: '保存',
+    type: 'primary',
+    loading: saving.value,
+    disabled: props.editing === true
+  },
+  // 「取消」不是清空表单：保留宿主的 cancel 动作，避免 resetFields 悄悄改掉表单值。
+  resetBtn: {
+    show: true,
+    innerText: '取消',
+    disabled: props.editing === true,
+    click: () => cancel()
+  }
+}))
+
+function updateValues(value: Record<string, unknown>) {
+  Object.assign(values, value)
+}
+
+function submit(formData?: Record<string, unknown>) {
   if (props.editing === true) return
+  if (formData) {
+    Object.assign(values, formData)
+  }
   const payload = normalizeFormValues(source.value, values)
   localErrors.splice(0, localErrors.length, ...validateFormValues(source.value, values))
   if (localErrors.length) {
@@ -67,25 +104,18 @@ function cancel() {
     :error="data?.error ? String(data.error) : ''"
   >
     <p v-if="!visible" class="form-hint">从列表选择「新增」或「编辑」后在此填写。</p>
-    <div v-else class="form-grid">
-      <label v-for="field in descriptor.fields" :key="field.key" class="form-item">
-        <span>{{ field.label }}<i v-if="field.required">*</i></span>
-        <input
-          v-model="values[field.key]"
-          :type="field.type === 'number' ? 'number' : 'text'"
-          :aria-label="field.label"
-          :disabled="editing === true"
-          :placeholder="'请输入' + field.label"
-        />
-      </label>
-    </div>
+    <FormCreate
+      v-else
+      :model-value="values"
+      :rule="rules"
+      :option="option"
+      :disabled="editing === true"
+      @update:model-value="updateValues"
+      @submit="submit"
+    />
     <ul v-if="visible && (localErrors.length || errors.length)" class="form-errors" role="alert">
       <li v-for="item in (localErrors.length ? localErrors : errors)" :key="item">{{ item }}</li>
     </ul>
-    <div v-if="visible" class="form-actions">
-      <button type="button" class="primary" :disabled="editing === true" @click="submit">保存</button>
-      <button type="button" :disabled="editing === true" @click="cancel">取消</button>
-    </div>
   </PagePanel>
 </template>
 
@@ -94,53 +124,20 @@ function cancel() {
   color: var(--scada-widget-muted);
   margin: 6px 0 0;
 }
-.form-grid {
-  display: grid;
-  gap: 6px;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+.asset-form-create :deep(.el-form-item) {
+  margin-bottom: 10px;
 }
-.form-item {
+.asset-form-create :deep(.el-form-item__label) {
   color: var(--scada-widget-muted);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  line-height: 20px;
+  padding-bottom: 2px;
 }
-.form-item i {
-  color: var(--scada-widget-alarm);
-  font-style: normal;
-  margin-left: 2px;
-}
-.form-item input {
-  background: var(--scada-widget-input);
-  border: 1px solid var(--scada-widget-border);
-  border-radius: 4px;
-  box-sizing: border-box;
-  color: var(--scada-widget-text);
-  min-width: 0;
-  padding: 3px 6px;
-  width: 100%;
+.asset-form-create :deep(.fc-form-footer) {
+  margin-top: 2px;
 }
 .form-errors {
   color: var(--scada-danger);
   margin: 6px 0 0;
   padding-left: 18px;
-}
-.form-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-  margin-top: 8px;
-}
-.form-actions button {
-  background: var(--scada-widget-button);
-  border: 1px solid var(--scada-widget-button-border);
-  border-radius: 4px;
-  color: var(--scada-widget-text);
-  cursor: pointer;
-  padding: 3px 12px;
-}
-.form-actions button.primary {
-  background: var(--scada-widget-active);
-  color: var(--scada-widget-accent);
 }
 </style>

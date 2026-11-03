@@ -132,3 +132,12 @@ corepack pnpm build:official
 - 深色/白天两份取值由 `palette-sync.test.mjs` 逐值比对（同时断言两套令牌集合一一对应、不留同值项），改了一边忘了另一边会直接测试失败。
 
 验证（在 Studio 根）：`node --test packages/scada-ui/src/graphics/palette-sync.test.mjs`。
+
+## 页面设计器工作区（IDE/CAD 布局）
+
+`IndustrialLibrary` 在传入 `initialCategory` 时进入页面设计器模式，合入 micro-admin 的画布体验但复用同一套画布与图元协议：
+
+- 外壳只保留工作台顶栏，工具切换与标题行不再挤占画布；
+- 图元栏可收成 40px 轨道，模板与图元仍留在同一栏；属性面板改为覆盖式浮层，未选中时收成窄轨。目录、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SystemSymbolLibrary.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
+- 设计态双击图元打开属性浮层；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
+- 缩放计算在 `canvas-kernel/src/core/viewport.mjs`，纯函数由 `viewport.test.mjs` 覆盖；不引入第二套画布或第二份图纸数据。

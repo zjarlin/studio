@@ -29,6 +29,10 @@ interface LowcodeSourceBuildSettings {
      */
     val sourceContributorIds: List<String>
 
+    val sourceLayout: Path?
+
+    val runtimeContractModule: String?
+
     /**
      * Studio 核心控制面迁移目录。
      */

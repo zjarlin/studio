@@ -43,6 +43,12 @@ import { useDrawingWorkspace } from './useDrawingWorkspace'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents'
 import DrawingCanvas from './DrawingCanvas.vue'
 import SymbolPreview from './SymbolPreview.vue'
+import SystemSymbolLibrary from './SystemSymbolLibrary.vue'
+import PanelRail from './PanelRail.vue'
+import CanvasNavigation from './CanvasNavigation.vue'
+import DrawingStatusBar from './DrawingStatusBar.vue'
+import RuntimeReadings from './RuntimeReadings.vue'
+import DrawingToolbar from './DrawingToolbar.vue'
 import PropertyListEditor from './PropertyListEditor.vue'
 import ShapeProperties from './ShapeProperties.vue'
 import {
@@ -55,6 +61,7 @@ import {
 import { boundRuntimePoints } from './runtime.mjs'
 import type { DrawingReading } from './runtime.mjs'
 import type { ShapeInput } from './input.mjs'
+import type { PaletteEntry, PaletteGroup } from './palette.d.mts'
 
 const props = withDefaults(
   defineProps<{
@@ -305,6 +312,10 @@ const openCategories = ref<string[]>(
       : []
 )
 const hintDismissed = ref(false)
+// micro-admin 的 IDE/CAD 工作区：页面设计器把图元栏变成可收起轨道、属性变成浮层，
+// 画布始终吃满剩余空间；组态工作台保持原有三栏布局。
+const cadLayout = computed(() => Boolean(props.initialCategory))
+const paletteOpen = ref(true)
 // 设计器右侧属性栏：没有选中对象时收起成一条窄工具轨，把宽度让给画布；
 // 选中对象后自动展开，用户也可手动收起/展开。
 const propertiesOpen = ref(true)
@@ -318,6 +329,12 @@ watch(
   },
   { immediate: true }
 )
+/** 双击图元：先落选中，再展开属性浮层。 */
+function openNode(id: string) {
+  if (!id) return
+  select(id)
+  propertiesOpen.value = true
+}
 const inputFile = ref<HTMLInputElement>()
 const commandDialog = ref<HTMLDialogElement>()
 const commandText = ref('')
@@ -345,7 +362,7 @@ const categories = computed(() => [
 // 分类与图元共用一棵单栏树：分类行只负责展开，图元行只负责拖拽/点击新增。
 const categoryGroups = computed(() => {
   const query = filter.value.trim().toLowerCase()
-  const groups = new Map<string, { name: string; entries: SymbolDefinition[]; total: number }>()
+  const groups = new Map<string, PaletteGroup>()
   for (const entry of catalog.value) {
     const name = categoryLabel(entry.category)
     let group = groups.get(name)
@@ -357,13 +374,15 @@ const categoryGroups = computed(() => {
     if (category.value && category.value !== name) continue
     if (
       query &&
-      !((entry.name ?? symbolLabel(entry.code)) + ' ' + entry.code)
-        .toLowerCase()
-        .includes(query)
+      !((entry.name ?? symbolLabel(entry.code)) + ' ' + entry.code).toLowerCase().includes(query)
     ) {
       continue
     }
-    group.entries.push(entry)
+    const item: PaletteEntry = {
+      code: entry.code,
+      label: entry.name ?? symbolLabel(entry.code)
+    }
+    group.entries.push(item)
   }
   return [...groups.values()].filter((group) => !query || group.entries.length > 0)
 })
@@ -376,11 +395,10 @@ const activeCategoryCount = computed(() =>
     : 0
 )
 const activeCategorySummary = computed(() =>
-  category.value ? `${activeCategoryLabel.value} ${activeCategoryCount.value}` : `${activeCategoryLabel.value} —`
+  category.value
+    ? `${activeCategoryLabel.value} ${activeCategoryCount.value}`
+    : `${activeCategoryLabel.value} —`
 )
-function categoryOpen(name: string) {
-  return Boolean(filter.value.trim()) || openCategories.value.includes(name)
-}
 function toggleCategory(name: string) {
   if (category.value !== name) {
     category.value = name
@@ -390,6 +408,14 @@ function toggleCategory(name: string) {
   openCategories.value = openCategories.value.includes(name)
     ? openCategories.value.filter((item) => item !== name)
     : [...openCategories.value, name]
+}
+function selectCategory(name: string) {
+  if (!name) {
+    showAll()
+    return
+  }
+  category.value = name
+  openCategories.value = [name]
 }
 function showAll() {
   category.value = ''
@@ -680,175 +706,87 @@ function numeric(event: Event) {
       <span>{{ t('errorTitle') }} · {{ error }}</span
       ><button type="button" :aria-label="t('close')" @click="error = ''">×</button>
     </div>
-    <div class="drawing-workspace" :class="{ 'properties-collapsed': !propertiesVisible }">
-      <aside v-if="editing || !managed" class="symbol-palette">
-        <!-- 宿主注入项目级图库；项目图库只保留标题行，展开后才显示项目图元。 -->
-        <slot name="project-library" />
-        <section class="system-library" :aria-label="t('library')">
-          <div class="palette-heading">
-            <h2>
-              {{ t('systemLibrary') }}
-              <span class="level-tag">{{ t('systemLevel') }}</span>
-            </h2>
-          </div>
-          <div class="palette-counts" :title="t('paletteCountsHint')">
-            {{ t('total') }} {{ catalog.length }} |
-            {{ activeCategorySummary }}
-          </div>
-          <input
-            v-model="filter"
-            class="symbol-search"
-            type="search"
-            :placeholder="t('search')"
-            :aria-label="t('search')"
-          />
-          <div class="category-list palette-tree" role="tree" :aria-label="t('library')">
-            <div class="category-row-wrap">
-              <button
-                type="button"
-                class="category-row category-all"
-                :class="{ active: !category }"
-                :aria-pressed="!category"
-                @click="showAll"
-              >
-                <span class="tree-caret" aria-hidden="true">
-                  <svg viewBox="0 0 10 10"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
-                </span>
-                <span class="tree-label">{{ t('all') }}</span>
-              </button>
-              <span class="tree-count" aria-hidden="true">{{ catalog.length }}</span>
-            </div>
-            <div v-for="group in categoryGroups" :key="group.name" class="category-group">
-              <div class="category-row-wrap">
-                <button
-                  type="button"
-                  class="category-row"
-                  :class="{ active: category === group.name }"
-                  :aria-pressed="category === group.name"
-                  :aria-expanded="categoryOpen(group.name)"
-                  @click="toggleCategory(group.name)"
-                >
-                  <span class="tree-caret" :class="{ open: categoryOpen(group.name) }" aria-hidden="true">
-                    <svg viewBox="0 0 10 10"><path d="M3 2 7 5 3 8" /></svg>
-                  </span>
-                  <span class="tree-label">{{ categoryLabel(group.name) }}</span>
-                </button>
-                <span class="tree-count" aria-hidden="true">{{ group.total }}</span>
-              </div>
-              <div
-                v-if="category === '' || category === group.name"
-                v-show="categoryOpen(group.name)"
-                class="symbol-list"
-                role="group"
-                :aria-label="categoryLabel(group.name)"
-              >
-                <button
-                  v-for="item in group.entries"
-                  :key="item.code"
-                  class="symbol-card"
-                  type="button"
-                  :draggable="editing"
-                  :disabled="!editing"
-                  :data-symbol="item.code"
-                  :title="item.name ?? symbolLabel(item.code)"
-                  @dragstart="drag($event, item.code)"
-                  @click="add(item.code)"
-                >
-                  <SymbolPreview :code="item.code" :catalog="catalog" />
-                  <span>{{ item.name ?? symbolLabel(item.code) }}</span>
-                </button>
-                <p v-if="!group.entries.length" class="muted">{{ t('noCategorySymbols') }}</p>
-              </div>
-            </div>
-            <p v-if="!categoryGroups.length" class="muted">{{ t('noResults') }}</p>
-          </div>
-        </section>
-        <!-- 窗口模板由宿主注入：放在图元库左栏底部，不再占用画面侧栏的纵向空间。 -->
-        <slot name="project-templates" />
-        <section class="device-tools" :aria-label="t('deviceTools')">
-          <h3>{{ t('deviceTools') }}</h3>
-          <button
-            type="button"
-            class="device-connect"
-            :disabled="!editing"
-            :class="{ active: connecting }"
-            @click="toggleConnect"
-          >
-            {{ t(connecting ? 'connecting' : 'connect') }}
-          </button>
-          <component
-            v-for="component in contributions.leftPanel"
-            :key="slotComponentKey(component)"
-            :is="component"
-            :scene="scene"
+    <div
+      class="drawing-workspace"
+      :class="{
+        'properties-collapsed': !propertiesVisible,
+        'palette-collapsed': cadLayout && !paletteOpen,
+        'cad-layout': cadLayout
+      }"
+    >
+      <aside
+        v-if="editing || !managed"
+        class="symbol-palette"
+        :class="{ 'is-collapsed': cadLayout && !paletteOpen }"
+      >
+        <template v-if="paletteOpen || !cadLayout">
+          <!-- 宿主注入项目级图库；项目图库只保留标题行，展开后才显示项目图元。 -->
+          <slot name="project-library" />
+          <SystemSymbolLibrary
+            :groups="categoryGroups"
+            :catalog="catalog"
+            :total="catalog.length"
+            :active-category="category"
+            :filter="filter"
+            :expanded-categories="openCategories"
+            :summary="activeCategorySummary"
             :editing="editing"
+            :collapsible="cadLayout"
+            @update:filter="filter = $event"
+            @select="selectCategory"
+            @toggle="toggleCategory"
+            @add="add"
+            @drag="drag"
+            @collapse="paletteOpen = false"
           />
-          <p v-if="connecting" class="device-hint">{{ t('connectHint') }}</p>
-        </section>
-        <p class="palette-hint">{{ t('addHint') }}</p>
+          <!-- 窗口模板由宿主注入：放在图元库左栏底部，不再占用画面侧栏的纵向空间。 -->
+          <slot name="project-templates" />
+          <section class="device-tools" :aria-label="t('deviceTools')">
+            <h3>{{ t('deviceTools') }}</h3>
+            <button
+              type="button"
+              class="device-connect"
+              :disabled="!editing"
+              :class="{ active: connecting }"
+              @click="toggleConnect"
+            >
+              {{ t(connecting ? 'connecting' : 'connect') }}
+            </button>
+            <component
+              v-for="component in contributions.leftPanel"
+              :key="slotComponentKey(component)"
+              :is="component"
+              :scene="scene"
+              :editing="editing"
+            />
+            <p v-if="connecting" class="device-hint">{{ t('connectHint') }}</p>
+          </section>
+          <p class="palette-hint">{{ t('addHint') }}</p>
+        </template>
+        <PanelRail
+          v-else-if="cadLayout"
+          class="palette-rail"
+          :expand-label="t('expandPalette')"
+          :summary="activeCategorySummary"
+          @expand="paletteOpen = true"
+        />
       </aside>
       <main class="drawing-main">
-        <div v-if="!managed || editing" class="drawing-toolbar">
-          <component
-            v-for="component in contributions.toolbar"
-            :key="slotComponentKey(component)"
-            :is="component"
-            :scene="scene"
-            :editing="editing"
-          />
-          <div v-if="!managed" class="tool-group">
-            <button type="button" :class="{ active: editing }" @click="changeMode('edit')">
-              {{ t('edit') }}
-            </button>
-            <button type="button" :class="{ active: !editing }" @click="preview">
-              {{ t('preview') }}
-            </button>
-          </div>
-          <div class="tool-group">
-            <button
-              type="button"
-              :disabled="!past.length || !editing"
-              :title="t('undo')"
-              :aria-label="t('undo')"
-              @click="undo"
-            >
-              ↶
-            </button>
-            <button
-              type="button"
-              :disabled="!future.length || !editing"
-              :title="t('redo')"
-              :aria-label="t('redo')"
-              @click="redo"
-            >
-              ↷
-            </button>
-          </div>
-          <div class="tool-group" :aria-label="t('shapes.title')">
-            <button
-              v-for="kind in SHAPE_KINDS"
-              :key="kind"
-              type="button"
-              :disabled="!editing"
-              :draggable="editing"
-              @dragstart="$event.dataTransfer?.setData('application/x-scada-shape', kind)"
-              @click="addShape(kind)"
-            >
-              {{ t('shapes.' + kind) }}
-            </button>
-          </div>
-          <div class="tool-group drawing-presets">
-            <button type="button" :disabled="!editing" @click="load('example')">
-              {{ t('example') }}
-            </button>
-            <button type="button" :disabled="!editing" @click="load('gallery')">
-              {{ t('gallery') }}
-            </button>
-            <button type="button" :disabled="!editing" @click="load('empty')">
-              {{ t('empty') }}
-            </button>
-          </div>
-        </div>
+        <DrawingToolbar
+          v-if="!managed || editing"
+          :managed="Boolean(managed)"
+          :editing="editing"
+          :can-undo="Boolean(past.length)"
+          :can-redo="Boolean(future.length)"
+          :scene="scene"
+          :contributions="contributions.toolbar"
+          @edit="changeMode('edit')"
+          @preview="preview"
+          @undo="undo"
+          @redo="redo"
+          @add-shape="addShape"
+          @load="load"
+        />
         <div
           v-if="(!managed || editing) && canvasHint && !hintDismissed"
           class="canvas-hintbar"
@@ -878,62 +816,38 @@ function numeric(event: Event) {
             :page-data="pageData"
             @event="dispatchEvent"
             @select="select"
+            @open="openNode"
             @change="run"
             @request="emit('request', $event)"
           />
           <div v-if="!scene.nodes.length && !scene.shapes?.length" class="canvas-empty">
             {{ t('emptyHint') }}
           </div>
-          <div class="canvas-navigation">
-            <button type="button" :aria-label="t('zoomOut')" @click="canvas?.zoom(0.8)">−</button>
-            <button type="button" :aria-label="t('zoomIn')" @click="canvas?.zoom(1.25)">＋</button>
-            <!-- 运行态隐藏了状态栏，但「适应画布」仍是常用视图操作：保留浮层入口，
-                 否则画面超出视口时只能手工缩放。 -->
-            <button v-if="managed && !editing" type="button" :aria-label="t('fit')" @click="canvas?.fit()">⤢</button>
-          </div>
+          <CanvasNavigation
+            :zoom-out-label="t('zoomOut')"
+            :zoom-in-label="t('zoomIn')"
+            :fit-label="t('fit')"
+            :show-fit="Boolean(managed) && !editing"
+            @zoom-out="canvas?.zoom(0.8)"
+            @zoom-in="canvas?.zoom(1.25)"
+            @fit="canvas?.fit()"
+          />
         </div>
-        <footer v-if="!managed || editing" class="drawing-status" :aria-label="t('status')">
-          <div class="status-group status-left">
-            <span class="status-item">{{ t('processInstruments', { count: processCount }) }}</span>
-            <span class="status-separator" aria-hidden="true">·</span>
-            <span class="status-item"
-              >{{ objectCount }} {{ t('objects') }} /
-              {{ connectionCount }} {{ t('connections') }}</span
-            >
-          </div>
-          <div class="status-group status-center">
-            <span class="status-item" :class="{ online: connected }">{{
-              connected ? t('connected') : t('disconnected')
-            }}</span>
-            <span class="status-separator" aria-hidden="true">·</span>
-            <button
-              type="button"
-              class="status-link"
-              :disabled="!editing"
-              @click="emit('startup')"
-            >
-              {{ t('startupView') }}：{{ startupViewName || t('noStartupView') }}
-            </button>
-          </div>
-          <div class="status-group status-right">
-            <button type="button" class="status-link" @click="canvas?.fit()">
-              {{ t('fit') }}
-            </button>
-            <template v-if="managed">
-              <span class="status-divider" aria-hidden="true" />
-              <button
-                type="button"
-                class="status-save"
-                :class="{ changed: dirty }"
-                :disabled="!editing || saving || !dirty"
-                :aria-label="t('saveProject')"
-                @click="saveFromStatus"
-              >
-                {{ t('saveStatus') }}
-              </button>
-            </template>
-          </div>
-        </footer>
+        <DrawingStatusBar
+          v-if="!managed || editing"
+          :process-count="processCount"
+          :object-count="objectCount"
+          :connection-count="connectionCount"
+          :connected="connected"
+          :editing="editing"
+          :startup-view-name="startupViewName"
+          :managed="Boolean(managed)"
+          :dirty="dirty"
+          :saving="Boolean(saving)"
+          @startup="emit('startup')"
+          @fit="canvas?.fit()"
+          @save="saveFromStatus"
+        />
       </main>
       <aside
         v-if="editing || !managed"
@@ -952,18 +866,18 @@ function numeric(event: Event) {
           {{ propertiesVisible ? '›' : '‹' }}
         </button>
         <h2>{{ t('properties') }}</h2>
-        <div v-if="!propertiesVisible" class="properties-rail">
-          <button
-            type="button"
-            class="rail-action"
-            :aria-label="t('commands')"
-            :title="t('commands')"
-            :disabled="!editing"
-            @click="showCommands"
-          >
-            ⌘
-          </button>
-        </div>
+        <PanelRail
+          v-if="!propertiesVisible"
+          class="properties-rail"
+          :expand-label="t('expandProperties')"
+          :show-expand="false"
+          :action-label="t('commands')"
+          action-glyph="⌘"
+          action-class="rail-action"
+          :action-disabled="!editing"
+          @expand="propertiesOpen = true"
+          @action="showCommands"
+        />
         <template v-if="propertiesVisible && selected && definition">
           <div class="selected-preview">
             <SymbolPreview :code="selected.symbol" :state="selected.state" :catalog="catalog" />
@@ -1128,33 +1042,12 @@ function numeric(event: Event) {
         </div>
       </aside>
     </div>
-    <div
+    <RuntimeReadings
       v-if="managed && !editing && runtimePoints.length"
-      class="runtime-readings"
-      role="status"
-      :aria-label="t('livePoints')"
-    >
-      <span
-        v-for="node in runtimePoints"
-        :key="node.id"
-        :data-point-node="node.id"
-        :data-quality="readings?.[node.id]?.status ?? 'missing'"
-        :data-highlight="highlightNode === node.id ? 'true' : undefined"
-      >
-        <b>{{ 'label' in node ? node.label || node.id : node.id }}</b> ·
-        {{
-          readings?.[node.id]?.status === 'good'
-            ? readings?.[node.id]?.text
-            : t('runtime.' + (readings?.[node.id]?.status ?? 'missing'))
-        }}
-        <i
-          v-if="typeof readings?.[node.id]?.fillFraction === 'number'"
-          class="runtime-range"
-          :data-fill="readings?.[node.id]?.fillFraction"
-          >{{ readings?.[node.id]?.rangeMin }}~{{ readings?.[node.id]?.rangeMax }}</i
-        >
-      </span>
-    </div>
+      :points="runtimePoints"
+      :readings="readings"
+      :highlight-node="highlightNode"
+    />
     <dialog ref="commandDialog" class="command-dialog" :aria-label="t('commands')">
       <div class="dialog-heading">
         <h2>{{ t('commands') }}</h2>

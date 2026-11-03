@@ -1,14 +1,7 @@
 <script setup lang="ts">
-import {
-  ElButton,
-  ElDatePicker,
-  ElForm,
-  ElFormItem,
-  ElInput,
-  ElInputNumber,
-  ElOption,
-  ElSelect
-} from 'element-plus'
+import FormCreate from '@form-create/element-ui'
+import { computed } from 'vue'
+import { metadataQueryOption, metadataQueryRules } from './metadata-query'
 import type { MetadataField, MetadataValue } from './types'
 
 const props = defineProps<{
@@ -23,72 +16,26 @@ const emit = defineEmits<{
   search: []
   reset: []
 }>()
-const update = (name: string, value: MetadataValue) => {
-  emit('update:modelValue', { ...props.modelValue, [name]: value })
+const rules = computed(() => metadataQueryRules(props.fields))
+const option = computed(() =>
+  metadataQueryOption(props.searchLabel, props.resetLabel, props.loading)
+)
+const update = (value: Record<string, unknown>) => {
+  emit('update:modelValue', value as Record<string, MetadataValue>)
 }
 </script>
 
 <template>
-  <ElForm inline @submit.prevent="emit('search')">
-    <ElFormItem v-for="field in fields" :key="field.name" :label="field.label">
-      <slot
-        :name="`field-${field.name}`"
-        :field="field"
-        :value="modelValue[field.name]"
-        :update="(value: MetadataValue) => update(field.name, value)"
-      >
-        <ElSelect
-          v-if="
-            field.options ||
-            field.control === 'select' ||
-            field.control === 'boolean'
-          "
-          :model-value="modelValue[field.name] ?? undefined"
-          clearable
-          @update:model-value="update(field.name, $event)"
-        >
-          <ElOption
-            v-for="option in field.options || []"
-            :key="String(option.value)"
-            :label="option.label"
-            :value="option.value"
-          />
-        </ElSelect>
-        <ElInputNumber
-          v-else-if="field.control === 'number'"
-          :model-value="modelValue[field.name] as number | undefined"
-          @update:model-value="update(field.name, $event)"
-        />
-        <ElDatePicker
-          v-else-if="field.control === 'date' || field.control === 'datetime'"
-          :model-value="modelValue[field.name] as string | undefined"
-          :type="field.control"
-          :value-format="
-            field.control === 'date' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm:ss'
-          "
-          @update:model-value="update(field.name, $event)"
-        />
-        <ElInput
-          v-else
-          :model-value="modelValue[field.name] as string | undefined"
-          clearable
-          @update:model-value="update(field.name, $event)"
-        />
-        <ElInput
-          v-if="field.endParameterName"
-          :model-value="
-            modelValue[field.endParameterName] as string | undefined
-          "
-          clearable
-          @update:model-value="update(field.endParameterName!, $event)"
-        />
-      </slot>
-    </ElFormItem>
-    <ElFormItem>
-      <ElButton :loading="loading" native-type="submit">{{
-        searchLabel
-      }}</ElButton>
-      <ElButton @click="emit('reset')">{{ resetLabel }}</ElButton>
-    </ElFormItem>
-  </ElForm>
+  <FormCreate
+    :model-value="modelValue"
+    :rule="rules"
+    :option="option"
+    @update:model-value="update"
+    @submit="emit('search')"
+    @reset="emit('reset')"
+  >
+    <template v-for="(_, name) in $slots" #[name]="scope">
+      <slot :name="name" v-bind="scope" />
+    </template>
+  </FormCreate>
 </template>

@@ -53,6 +53,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   event: [payload: EventPayload]
   select: [id: string]
+  open: [id: string]
   change: [commands: DrawingCommand[]]
   request: [request: NodeDataRequest]
 }>()
@@ -504,6 +505,7 @@ defineExpose({ fit, zoom, point, redraw: draw })
     @event="dispatch"
     @viewport="viewport = $event"
     @select="(id) => emit('select', id)"
+    @open="(id) => emit('open', id)"
     @reshape="updateConnections"
     @commit="commitGeometry"
   />

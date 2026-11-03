@@ -2,7 +2,7 @@
 
 ## 职责边界
 
-- 只负责把 `studio/lib/scada` 与 `studio/lib/biz/iot` 的运行态接到 Ktor 宿主：设备读写、HTTP 动作策略、变量调度。
+- 只负责把 `studio/lib/scada` 与 `studio/lib/biz/iot/iot-scada` 的运行态接到 Ktor 宿主：设备读写、HTTP 动作策略、变量调度；装配能力由 iot-scada 的 iot-assembly 依赖提供。
 - 不实现协议、不解析画面、不做项目授权；那些留在 `lib/scada` 与 `lib/biz/iot`。
 - 宿主应用（`backend`）只保留启动类与 `ApplicationGraph`，不再拥有自己的 `scada` 包。
 

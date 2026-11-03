@@ -5,6 +5,7 @@ import {
   PAGE_WIDGET_DEFINITIONS,
   formDefaults,
   formValuesFromRow,
+  formCreateRules,
   normalizeFormValues,
   validateFormValues,
   normalizeQuery,
@@ -154,6 +155,23 @@ test('表单默认值与按行取值只包含声明字段', () => {
     status: '',
     remark: ''
   })
+})
+
+test('画布资产表单映射为 form-create rule', () => {
+  const rules = formCreateRules('device')
+  assert.deepEqual(
+    rules.map((rule) => [rule.field, rule.type]),
+    [
+      ['name', 'input'],
+      ['deviceKey', 'input'],
+      ['status', 'inputNumber'],
+      ['remark', 'input']
+    ]
+  )
+  assert.equal(rules[0].title, '设备名称')
+  assert.equal(rules[0].props.maxlength, 64)
+  assert.equal(rules[0].validate[0].required, true)
+  assert.equal(rules[2].props.controlsPosition, 'right')
 })
 
 test('页面控件定义与图元编码保持一致', () => {

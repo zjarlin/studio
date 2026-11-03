@@ -1,49 +1,24 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/persistence.module-template.yaml
-  - ../../../build-config/code-studio.module-template.yaml
-  - ../../../build-config/dependency-injection.module-template.yaml
-  - ../../../build-config/http-contract.module-template.yaml
-
+  - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - ../../scada
-  - ./device-runtime
-  - ../iot-driver: exported
-  - ../../text/text-core
-  - ../../system/audit-model: exported
-  - ../biz-project: exported
-  - ../../system/area: exported
-  - ../../dictionary/translation
-  - ../../lowcode/lowcode-runtime: exported
-  - ../../system/foundation
-  - ../../system/message
-  - ../../web/web-runtime
-  - ../../system/agent
-  - $libs.kotlinx.serialization.json
-
-test-dependencies:
-  - ../../openapi/impl-openapi-ktor
-  - ./protocol-reader
-  - $libs.ktor.server.test.host
-
-settings:
-  kotlin:
-    # Agent 工具参数使用 kotlinx.serialization 生成 schema；缺少该开关会让 @Serializable 不生效。
-    serialization:
-      enabled: true
-      version: 1.11.0
-    compilerPlugins:
-      - id: io.insert-koin.compiler.plugin
-        dependency: $libs.koin.compiler.plugin
-        options:
-          compileSafety: "true"
-          unsafeDslChecks: "true"
-          skipDefaultValues: "true"
-          moduleId: ":lib:biz:iot"
-          logSeverity: info
-          versionCheckSeverity: info
-    ksp:
-      processors:
-        - ../../dictionary/translation
+  - ./iot-contracts: exported
+  - ./iot-agent: exported
+  - ./iot-alarm: exported
+  - ./iot-assembly: exported
+  - ./iot-collection: exported
+  - ./iot-command: exported
+  - ./iot-device: exported
+  - ./iot-driver-binding: exported
+  - ./iot-event: exported
+  - ./iot-ingestion: exported
+  - ./iot-prediction: exported
+  - ./iot-product: exported
+  - ./iot-protocol: exported
+  - ./iot-rule: exported
+  - ./iot-scada: exported
+  - ./iot-stats: exported
+  - ./iot-thing: exported
+  - ./iot-threshold: exported

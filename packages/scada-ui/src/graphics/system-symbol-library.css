@@ -1,0 +1,209 @@
+.system-library,
+.system-library * {
+  box-sizing: border-box;
+}
+.system-library {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.system-library h2 {
+  margin: 0;
+  font-weight: 600;
+}
+.system-library button {
+  border: 1px solid var(--scada-edge-soft);
+  border-radius: 5px;
+  background: var(--scada-button-bg);
+  color: var(--scada-button-text);
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+  white-space: nowrap;
+}
+.system-library button:hover:not(:disabled) {
+  background: var(--scada-button-hover);
+  border-color: var(--scada-accent-border-strong);
+  color: var(--scada-text);
+}
+.system-library button:focus-visible,
+.system-library input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.system-library button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.palette-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 22px;
+}
+.palette-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  min-width: 0;
+}
+.level-tag {
+  color: var(--scada-text-faint);
+  background: var(--scada-bg-chip);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: 9px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.palette-counts {
+  color: var(--scada-text-dim);
+  font-size: 9px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.system-library .palette-collapse {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  font-size: 12px;
+  color: var(--scada-text-faint);
+  background: transparent;
+  border-color: transparent;
+}
+.system-library .palette-collapse:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--scada-text);
+}
+.system-library .symbol-search {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin-top: 2px;
+  background: var(--scada-bg-input);
+  color: var(--scada-text);
+  border: 1px solid var(--scada-border);
+  border-radius: 5px;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 12px;
+}
+.system-library .symbol-search::placeholder {
+  color: var(--scada-text-faint);
+}
+.palette-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+.category-row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.system-library .category-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  padding: 3px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--scada-text-dim);
+  font-size: 11px;
+  text-align: left;
+}
+.system-library .category-row.active {
+  background: var(--scada-bg-selected);
+  color: var(--scada-text-accent);
+}
+.tree-caret {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tree-caret svg {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  transition: transform 0.15s;
+}
+.tree-caret.open svg {
+  transform: rotate(90deg);
+}
+.tree-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-count {
+  flex: 0 0 auto;
+  min-width: 18px;
+  text-align: right;
+  color: var(--scada-text-faint);
+  font: 9px monospace;
+}
+.symbol-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 1px 0 2px 13px;
+}
+.system-library .symbol-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 3px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--scada-text-strong);
+  cursor: grab;
+}
+.system-library .symbol-card:hover:not(:disabled) {
+  background: var(--scada-button-hover);
+  border-color: var(--scada-border);
+}
+.symbol-card svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  pointer-events: none;
+}
+.symbol-card span {
+  min-width: 0;
+  flex: 1;
+  font-size: 11px;
+  color: var(--scada-text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.muted {
+  color: var(--muted);
+  padding: 12px;
+}

@@ -6,7 +6,7 @@ apply:
 
 dependencies:
   - ../../../scada
-  - ..
+  - ../iot-scada
   - ../device-runtime
   - ../../../core/impl-application-ktor: exported
   - ../../../database/impl-database-ktor

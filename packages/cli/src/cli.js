@@ -997,9 +997,7 @@ function assertSourceInfrastructureBoundary(root, contributors) {
   }
 }
 
-// studio/apps 下的内部示例应用（iot-app、dev-host）只在 studio 自己的 project.yaml 里编译；
-// 应用工作区只登记应用壳确实引用的 client-contract。
-const STUDIO_CLIENT_CONTRACT = "studio/apps/client-contract";
+const INTERNAL_STUDIO_BUILD_TOOLS = "studio/build-tools/internal";
 
 // 递归收集 studio 下真实存在的 Kotlin 模块目录，供 doctor 逐个核对 project.yaml 登记情况。
 function studioModuleDirectories(root) {
@@ -1014,19 +1012,18 @@ function studioModuleDirectories(root) {
         continue;
       }
       const child = `${relative}/${entry.name}`;
+      if (child === INTERNAL_STUDIO_BUILD_TOOLS) {
+        continue;
+      }
       if (existsSync(path.join(root, child, "module.yaml"))) {
         found.push(child);
       }
       walk(child);
     }
   };
-  // 只核对应用工作区必然消费的两类目录；studio/apps 下的内部示例应用（iot-app、dev-host）
-  // 归 studio 自己的 project.yaml，应用工作区不登记它们。
+  // 只核对应用工作区必然消费的两类目录；Studio 自身不承载 apps/ 应用壳。
   for (const category of ["studio/build-tools", "studio/lib"]) {
     walk(category);
-  }
-  if (existsSync(path.join(root, STUDIO_CLIENT_CONTRACT))) {
-    found.push(STUDIO_CLIENT_CONTRACT);
   }
   return found.sort();
 }

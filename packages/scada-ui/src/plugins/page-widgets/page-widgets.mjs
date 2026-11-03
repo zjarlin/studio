@@ -559,6 +559,74 @@ export function formValuesFromRow(source, row = {}) {
   )
 }
 
+/**
+ * 画布表单控件使用 form-create 渲染。
+ * 字段取来源契约，校验与提交仍由页面控件和宿主完成。
+ */
+export function formCreateRules(source) {
+  return resolvePageSource(source).fields.map((field) => {
+    const type = field.type === 'number'
+      ? 'inputNumber'
+      : field.type === 'select' || Array.isArray(field.options)
+        ? 'select'
+        : field.type === 'boolean'
+          ? 'switch'
+          : field.type === 'date' || field.type === 'datetime'
+            ? 'datePicker'
+            : 'input'
+    const rule = {
+      type,
+      field: field.key,
+      title: field.label,
+      props: {
+        placeholder:
+          type === 'select'
+            ? '请选择' + field.label
+            : type === 'datePicker'
+              ? '请选择' + field.label
+              : '请输入' + field.label
+      }
+    }
+    if (type === 'input') {
+      rule.props.clearable = true
+      if (field.maxLength) {
+        rule.props.maxlength = field.maxLength
+        rule.props.showWordLimit = true
+      }
+    }
+    if (type === 'inputNumber') {
+      rule.props.controlsPosition = 'right'
+    }
+    if (type === 'select') {
+      rule.props.clearable = true
+      rule.options = (field.options ?? []).map((option) => ({
+        label: option.label,
+        value: option.value
+      }))
+    }
+    if (type === 'datePicker') {
+      rule.props.type = field.type
+      rule.props.valueFormat = field.type === 'date' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm:ss'
+      rule.props.clearable = true
+    }
+    const validate = []
+    if (field.required && type !== 'switch') {
+      validate.push({ required: true, message: field.label + '不能为空', trigger: ['blur', 'change'] })
+    }
+    if (field.maxLength) {
+      validate.push({
+        max: field.maxLength,
+        message: field.label + '长度不能超过 ' + field.maxLength,
+        trigger: ['blur', 'change']
+      })
+    }
+    if (validate.length) {
+      rule.validate = validate
+    }
+    return rule
+  })
+}
+
 /* ---------- 控件间绑定：把「谁触发谁、传什么值」做成配置 ---------- */
 
 /**

@@ -89,7 +89,7 @@ Ktor 改变的主要是 HTTP 接入和框架装配方式，**不会改变核心�
 
 本模块没有 `main` 函数。实际启动链路如下：
 
-1. 应用模块（当前为 `apps/iot-app`）声明依赖 `//studio/lib/system/logger`。
+1. 宿主应用模块（`backend/`）声明依赖 `//studio/lib/system/logger`。
 2. `Application.configureDependencyInjection` 安装 Koin。
 3. Koin 编译器发现本模块所有 `@Single` 类型。
 4. `starter-business-controller` 从 Koin 获取全部 `Controller`。

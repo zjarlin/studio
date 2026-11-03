@@ -1,5 +1,26 @@
 # IoT 管理
 
+## 模块边界
+
+本目录只做依赖聚合，不再包含 `src/`。宿主继续依赖 `//studio/lib/biz/iot`，按需消费时可直接选择下列子模块。
+
+| 模块 | 职责 |
+| --- | --- |
+| iot-contracts | 元数据、生成实体/DTO/接口、共享历史迁移 |
+| iot-product / iot-device | 产品模板与设备管理 |
+| iot-assembly | 装配事务、设备操作、遥测与共享数据库方言 |
+| iot-ingestion / iot-collection / iot-driver-binding | 推送接入、轮询采集、驱动绑定 |
+| iot-protocol / iot-thing | 协议配置与物模型业务 |
+| iot-scada | 项目画面资产、变量、脚本和流程 |
+| iot-rule / iot-alarm / iot-threshold | 规则、告警报告与阈值 |
+| iot-command / iot-event | 命令与事件记录 |
+| iot-prediction / iot-stats / iot-agent | 预测、统计、Agent 工具 |
+| iot-test-support / iot-tests | 共享测试夹具、跨功能集成测试；不进入生产依赖 |
+
+各业务模块只依赖契约及所需功能，不反向依赖本聚合模块。`PushIngestionRuntime` 随推送接入放在 iot-ingestion，保持原包名兼容。生成器通过 `iot-contracts/source-layout.properties` 维护脚手架归属，实体与接口仍只生成一份。contributor ID、迁移文件名与内容保持兼容，不变更设计库归属。
+
+在宿主根目录执行 `./studio/kotlin build -m iot`；测试必须选择功能模块，例如 `./studio/kotlin test -m iot-assembly -m iot-scada -m iot-rule -m iot-tests`，不能再以空聚合模块的测试结果代表全部功能通过。
+
 产品、设备聚合的接入和维护见 [AGENTS.md](AGENTS.md)。仓库依赖入口为 `//studio/lib/biz/iot`；设备 SPI、协议与驱动实现同在 `lib/biz/iot/<name>`。
 
 ## 配置与运行
@@ -22,6 +43,6 @@
 
 设备模拟器不再随 JVM 应用部署，统一使用独立部署的 ProtoForge；本应用只负责协议驱动、采集入库和业务装配。
 
-宿主根目录执行 `./studio/kotlin test -m iot`。数据库集成测试设置 `IOT_TEST_JDBC_URL`、`IOT_TEST_DB_USER` 和可选密码，测试创建并清理独立 schema。迁移先在备份克隆验证；库测试、完整入库、前端验证和实际生效状态分别记录在 [执行记录](../../../docs/iot-refactor/README.md)。
+宿主根目录执行上面的功能模块测试。数据库集成测试设置 `IOT_TEST_JDBC_URL`、`IOT_TEST_DB_USER` 和可选密码，测试创建并清理独立 schema。迁移先在备份克隆验证；库测试、完整入库、前端验证和实际生效状态分别记录在 [执行记录](../../../../docs/iot-refactor/README.md)。
 
 故障上报、维修任务创建和状态流转仍在同一事务内发布相关站内消息。

@@ -4,5 +4,9 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
-  "peerDependencies": { "vue": "^3.5.0", "element-plus": "^2.9.0" }
+  "peerDependencies": {
+    "@form-create/element-ui": "^3.2.14",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  }
 }

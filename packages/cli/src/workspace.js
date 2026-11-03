@@ -22,7 +22,6 @@ export const STUDIO_MODULES = [
   "./studio/lib/*/*",
   ...STUDIO_NESTED_LIBRARIES,
   ...STUDIO_FLAT_LIBRARIES,
-  "./studio/apps/client-contract",
 ];
 export const STUDIO_PLUGINS = [
   "./studio/build-tools/source-generation",

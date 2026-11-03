@@ -468,7 +468,7 @@ test("upgrade follows the current origin and reloads the initializer from a deta
   git(studio, "remote", "set-url", "origin", movedRepository);
   const workspaceSource = path.join(movedRepository, "packages", "cli", "src", "workspace.js");
   writeFileSync(workspaceSource, readFileSync(workspaceSource, "utf8")
-    .replace('  "./studio/apps/client-contract",', '  "./studio/apps/client-contract",\n  "./studio/new-modules/*",'));
+    .replace('  "./studio/build-tools/*",', '  "./studio/build-tools/*",\n  "./studio/new-modules/*",'));
   git(movedRepository, "add", ".");
   git(movedRepository, "commit", "-m", "new repository integration");
   const currentHead = git(studio, "rev-parse", "HEAD");
@@ -632,7 +632,6 @@ test("add app creates a companion library and autonomous contributors", () => {
     "./studio/lib/report",
     "./studio/lib/scada",
     "./studio/lib/site",
-    "./studio/apps/client-contract",
   ]);
   assert.deepEqual(project.plugins, [
     "./studio/build-tools/source-generation",

@@ -72,6 +72,7 @@ export default defineConfig(({ mode }) => {
         'vue-i18n',
         'element-plus',
         '@element-plus/icons-vue',
+        '@form-create/element-ui',
         'echarts',
         'axios',
         'lodash-es',

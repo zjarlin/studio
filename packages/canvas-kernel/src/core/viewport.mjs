@@ -1,0 +1,34 @@
+// 画布视图的纯函数：缩放边界、锚点缩放与滚轮增量换算。
+// 与 DOM/Leafer 无关，宿主只负责把结果写回 zoomLayer，测试可直接校验。
+
+export const CANVAS_ZOOM_MIN = 0.15
+export const CANVAS_ZOOM_MAX = 4
+
+export function clampCanvasZoom(value) {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return 1
+  return Math.min(CANVAS_ZOOM_MAX, Math.max(CANVAS_ZOOM_MIN, numeric))
+}
+
+/**
+ * 以画布内某一点为锚点缩放：锚点下的世界坐标保持不动。
+ * `view` 与返回值都是 zoomLayer 的 `{ x, y, scale }`。
+ */
+export function zoomCanvasAt(view, factor, anchor) {
+  const scale = clampCanvasZoom((view?.scale ?? 1) * (Number(factor) || 1))
+  const ratio = scale / (view?.scale ?? 1)
+  const x = anchor?.x ?? 0
+  const y = anchor?.y ?? 0
+  return {
+    x: x - (x - (view?.x ?? 0)) * ratio,
+    y: y - (y - (view?.y ?? 0)) * ratio,
+    scale
+  }
+}
+
+/** Ctrl/⌘ + 滚轮：向上放大、向下缩小，指数变化让高分辨率触控板也顺滑。 */
+export function wheelCanvasZoomFactor(deltaY) {
+  const value = Number(deltaY)
+  if (!Number.isFinite(value) || value === 0) return 1
+  return Math.exp(-value * 0.0015)
+}

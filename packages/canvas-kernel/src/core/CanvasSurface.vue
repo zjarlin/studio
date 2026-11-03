@@ -6,7 +6,7 @@ import {
   DragEvent,
   Group,
   MoveEvent,
-  PointerEvent,
+  PointerEvent as LeaferPointerEvent,
   ZoomEvent,
   type IUI,
   type IUIEvent
@@ -18,6 +18,7 @@ import {
   EditorScaleEvent
 } from '@leafer-in/editor'
 import { CANVAS_EVENT_TYPES, toCanvasEvent, type CanvasEventType } from '../events/event-map.mjs'
+import { useCanvasViewport, type CanvasViewportLayer } from './useCanvasViewport'
 
 interface CanvasEventPayload {
   type: CanvasEventType
@@ -57,6 +58,8 @@ const emit = defineEmits<{
   /** 运行态图元事件；设计态不派发，动作语义由宿主或插件解释。 */
   viewport: [value: { x: number; y: number; scale: number }]
   event: [payload: CanvasEventPayload]
+  /** 设计态双击图元：宿主打开属性面板，不把双击当成运行期动作。 */
+  open: [nodeId: string]
 }>()
 
 /** 底座对上层公开的接口，供宿主用等价类型约束（见 DrawingCanvas.vue 的 handle 声明）。 */
@@ -133,6 +136,13 @@ function onNativeEvent(event: IUIEvent) {
   if (!type || !nodeId) {
     return
   }
+  if (props.editing) {
+    // 设计态双击只负责「打开属性」，不派发业务事件，也不改变编辑器选择。
+    if (type === 'DOUBLE_CLICK') {
+      emit('open', nodeId)
+    }
+    return
+  }
   const pointer = world ? event.getInnerPoint?.(world) : undefined
   dispatch(type, nodeId, undefined, pointer)
 }
@@ -181,21 +191,17 @@ function fit() {
   emitViewport()
 }
 
-function zoom(factor: number) {
-  const layer = app?.tree?.zoomLayer
-  if (!layer || !surface.value) {
-    return
-  }
-  const scale = Math.max(0.15, Math.min(4, (layer.scaleX ?? 1) * factor))
-  const ratio = scale / (layer.scaleX ?? 1)
-  layer.set({
-    scaleX: scale,
-    scaleY: scale,
-    x: surface.value.clientWidth / 2 + ((layer.x ?? 0) - surface.value.clientWidth / 2) * ratio,
-    y: surface.value.clientHeight / 2 + ((layer.y ?? 0) - surface.value.clientHeight / 2) * ratio
-  })
-  emitViewport()
-}
+const {
+  panning,
+  zoom,
+  onWheel,
+  onPointerDown,
+  stop: stopViewport
+} = useCanvasViewport({
+  layer: () => app?.tree?.zoomLayer as CanvasViewportLayer | undefined,
+  surface: () => surface.value,
+  onViewport: emitViewport
+})
 
 function point(clientX: number, clientY: number) {
   const bounds = surface.value!.getBoundingClientRect()
@@ -245,12 +251,12 @@ onMounted(() => {
     })
   )
   for (const event of [
-    PointerEvent.TAP,
-    PointerEvent.DOUBLE_TAP,
-    PointerEvent.DOWN,
-    PointerEvent.UP,
-    PointerEvent.ENTER,
-    PointerEvent.LEAVE
+    LeaferPointerEvent.TAP,
+    LeaferPointerEvent.DOUBLE_TAP,
+    LeaferPointerEvent.DOWN,
+    LeaferPointerEvent.UP,
+    LeaferPointerEvent.ENTER,
+    LeaferPointerEvent.LEAVE
   ]) {
     app.on(event, onNativeEvent)
   }
@@ -288,6 +294,7 @@ watch(
   }
 )
 onBeforeUnmount(() => {
+  stopViewport()
   observer?.disconnect()
   app?.destroy()
 })
@@ -308,7 +315,15 @@ defineExpose(handle)
 
 <template>
   <!-- .drawing-surface 是宿主 E2E 与工作台依赖的稳定锚点（绝对铺满父容器）。 -->
-  <div ref="surface" class="drawing-surface" role="application" :aria-label="label" />
+  <div
+    ref="surface"
+    class="drawing-surface"
+    :class="{ 'is-panning': panning }"
+    role="application"
+    :aria-label="label"
+    @wheel="onWheel"
+    @pointerdown.capture="onPointerDown"
+  />
 </template>
 
 <style scoped>
@@ -316,5 +331,8 @@ defineExpose(handle)
   position: absolute;
   inset: 0;
   overflow: hidden;
+}
+.drawing-surface.is-panning {
+  cursor: grabbing;
 }
 </style>

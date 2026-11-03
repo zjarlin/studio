@@ -7,7 +7,7 @@
 - `page-widgets.mjs`：**唯一事实源**。页面控件的数据来源目录（产品/设备）、查询字段、列定义与表单字段（含必填与长度约束）、`PAGE_WIDGET_SYMBOLS`、资产动作目录 `PAGE_ASSET_ACTIONS`、纯函数（查询归一化、分页摘要、分类树归一化与筛选、行归一化、表单默认值/按行取值/归一化/校验、请求协议）以及五个图元的几何定义 `PAGE_WIDGET_DEFINITIONS`。不引用 Vue，不访问网络。
 - `page-widgets.mjs` 的**配置层**：`resolveQueryFields` / `resolveColumns` / `resolveRowActions` / `resolveTreeNodes` 统一「节点配置优先、未配置回落来源默认」；`normalizeQueryFields` / `normalizeColumns` / `normalizeActions` / `normalizeTreeItems` / `buildTreeFromItems` 负责去重、补默认与扁平项组装成树（父缺失、自引用、成环上提为根，不丢配置项）。查询区域与表格列就是按这份配置循环渲染出来的。
 - `index.ts`：在几何定义上挂 Vue 组件与属性面板，导出 `PAGE_WIDGETS_PLUGIN`。
-- `CategoryTree.vue`、`QueryBar.vue`、`ActionButton.vue`、`DataTable.vue`、`AssetForm.vue`：控件组件；只读消费 `data`，通过 `request` 事件上抛意图。表单控件先在本地校验必填、数字与长度，提交后仍由宿主与服务端复核。
+- `CategoryTree.vue`、`QueryBar.vue`、`ActionButton.vue`、`DataTable.vue`、`AssetForm.vue`：控件组件；只读消费 `data`，通过 `request` 事件上抛意图。`AssetForm` 用 form-create 按来源字段渲染，先在本地校验必填、数字与长度，提交后仍由宿主与服务端复核。
 - `PagePanel.vue`：控件统一外观（面板、标题、状态与错误提示；取色来自 `graphics/scada-theme.css` 的 `--scada-widget-*` 令牌，深色与白天皮肤共用同一份组件），并输出 `data-page-widget`、`data-page-status` 钩子。
 - `page-widgets.test.mjs`：纯函数测试。
 
@@ -34,7 +34,7 @@ iot-platform 的参考实现见 `ui/src/features/scada/project-assets/pageDataPr
 - 数据表格：`rowIndex`（显示行号）、`pagination`（显示分页）、`columns`（表格列：`{ key, label, width }` 列表，`width` 为 0 表示自适应；支持 `product.name` 这类路径字段）、`actions`（行内动作：`{ action, label }` 列表，留空不出操作列）。
 - 按钮：`text`、`action`、`payload`、`source`（作用于哪个数据来源，例如“新增产品”）。
 - 联动：源控件 `binds`（`{ port, to, input, map }`）；表格与查询栏另有 `metaRules`（命中时替换自身渲染的列/查询字段）。见下节「控件间联动」。
-- 资产表单：`source`、`title`；表单打开、字段值与错误由宿主的 `data.form` 提供（`{ visible, mode, id, values, errors, saving, error }`）。
+- 资产表单：`source`、`title`；表单 rule 由来源字段生成并经 form-create 渲染，打开状态、字段值与错误由宿主的 `data.form` 提供（`{ visible, mode, id, values, errors, saving, error }`）。
 
 以上列表属性都由 `PropertyContribution.kind === 'list'` 驱动：`canvas-kernel` 的 `config.mjs` 按 `itemSchema` 裁剪每项并补默认值，`graphics/PropertyListEditor.vue` 提供增删、上下移与递归嵌套渲染，因此**改配置不需要改 `page-widgets.mjs`**。标识类字段（分类 `id` / `parentId`）用 `kind: 'id'`：字符串与数字都合法，避免同一份配置因为接口返回数字、面板写入字符串而校验失败。
 

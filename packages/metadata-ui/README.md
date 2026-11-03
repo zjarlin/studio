@@ -1,9 +1,11 @@
 # 元数据页面组件
 
-Vue 3 与 Element Plus 的纯渲染组件；不导入宿主请求、权限、字典或业务 API。
+Vue 3、Element Plus 与 form-create 的纯渲染组件；不导入宿主请求、权限、字典或业务 API。
 通过 `src/index.ts` 消费源码，宿主负责取得页面契约并解析字典选项。
-查询区接收字段描述与受控值，发出 search/reset 意图；表格接收列和数据。
-字段、单元格与操作列允许通过插槽扩展。
+查询区把字段描述映射为 form-create rule，接收受控值并发出 search/reset 意图；
+表格接收列和数据。字段槽沿用 form-create 的 `field-<name>`，单元格与操作列允许通过插槽扩展。
+
+宿主须先按现有 `ui/src/plugins/formCreate` 安装 form-create 与 Element Plus 组件。
 
 维护与验证入口见 [AGENTS.md](AGENTS.md)。
 

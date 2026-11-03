@@ -18,7 +18,15 @@
 
 普通构建将可推导源码放在任务输出。`./kotlin task ':module:codeStudioSync'` 是首次创建或校验可编辑 Controller、ServiceImpl 的源码同步入口；不会覆盖手写实现。
 
-## SQLite
+## 一个 contributor 拆为多个实现模块
+
+`sourceLayout` 可指向 properties 文件，键为 Kotlin 包名前缀，值为相对该文件的源码根目录，例如 `example.device=../device/src/main/kotlin`。最长包前缀优先；不存在归属时立即失败。构建校验与 `codeStudioSync` 使用同一分区规则，空分区仍检查过期脚手架。跨模块源码校验每次执行，不因 contributor 自身源码未变而跳过。
+
+生成实体、DTO、Service 接口保留在 contributor 所在契约模块；各功能模块只消费它，契约模块不依赖实现。历史模块迁移时可用 `runtimeContractModule: ":lib:biz:iot"` 显式保留运行时契约 SQL 的身份，避免改名后重复安装契约。此设置不改变 contributor ID、索引校验或 Kotlin 实现模块的依赖关系。
+
+验证：在 Studio 根运行 `./kotlin test -m source-generation`，分区行为见 `test/EditableSourceLayoutTest.kt`。
+
+## SQLite 运行
 
 桌面与浏览器消费同一份编译结果。构建时仍需 PG，安装后只使用本地 SQLite，不需要 PG。`packageCodeStudioContributor` 从同一次 JDBC 读取生成 PG 和 SQLite 两种运行时契约 SQL，并保留模板、manifest 和历史迁移；不携带元数据 JSON。
 

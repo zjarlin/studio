@@ -1,6 +1,6 @@
 modules:
-  - ./apps/*
   - ./build-tools/*
+  - ./build-tools/internal/dev-host
   - ./lib/*/*
   - ./lib/biz/iot/*
   - ./lib/report
