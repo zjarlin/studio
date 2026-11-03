@@ -28,4 +28,6 @@ settings:
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
           moduleId: ":lib:biz:iot:iot-scada"
+          logSeverity: info
+          versionCheckSeverity: info
 

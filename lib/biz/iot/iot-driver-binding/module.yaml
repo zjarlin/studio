@@ -28,3 +28,5 @@ settings:
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
           moduleId: ":lib:biz:iot:iot-driver-binding"
+          logSeverity: info
+          versionCheckSeverity: info

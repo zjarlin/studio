@@ -1,5 +1,4 @@
 package site.addzero.biz.iot.device
-import site.addzero.iot.driver.*
 
 import site.addzero.biz.iot.device.generated.dto.IotDeviceDisplay2DConfig
 import site.addzero.biz.iot.device.generated.dto.IotDeviceDisplay3DConfig

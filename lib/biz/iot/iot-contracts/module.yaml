@@ -22,6 +22,7 @@ dependencies:
   - ../../../web/web-runtime: exported
   - ../../../system/agent: exported
   - $libs.kotlinx.serialization.json: exported
+  - $libs.jackson.databind
 
 settings:
   kotlin:
