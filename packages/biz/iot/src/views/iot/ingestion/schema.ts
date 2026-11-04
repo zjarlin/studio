@@ -41,8 +41,9 @@ export function schemaDefaults(schema?: JsonSchema, value: SchemaValue = {}): Sc
     if (result[key] === undefined && child.default !== undefined) {
       result[key] = JSON.parse(JSON.stringify(child.default))
     }
-    if (child.type === 'object' && (result[key] === undefined || isRecord(result[key]))) {
-      const nested = schemaDefaults(child, isRecord(result[key]) ? result[key] : {})
+    const current = result[key]
+    if (child.type === 'object' && (current === undefined || isRecord(current))) {
+      const nested = schemaDefaults(child, isRecord(current) ? current : {})
       if (Object.keys(nested).length) result[key] = nested
     }
   }
