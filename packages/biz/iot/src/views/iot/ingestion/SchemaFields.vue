@@ -41,6 +41,7 @@
         </template>
         <SchemaInput
           :schema="field"
+          :required="schema.required?.includes(String(key))"
           :field-key="String(key)"
           :model-value="modelValue[key]"
           :label="label(String(key), field)"

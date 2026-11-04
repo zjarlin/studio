@@ -5,7 +5,7 @@
       :model-value="scalar"
       clearable
       :aria-label="label"
-      :placeholder="t('iotIngestion.optional')"
+      :placeholder="t(required ? 'iotIngestion.required' : 'iotIngestion.optional')"
       @update:model-value="update($event === '' ? undefined : $event)"
     >
       <el-option
@@ -29,7 +29,7 @@
       :max="schema.maximum"
       :controls="false"
       :aria-label="label"
-      :placeholder="t('iotIngestion.optional')"
+      :placeholder="t(required ? 'iotIngestion.required' : 'iotIngestion.optional')"
       @update:model-value="update"
     />
     <div v-else-if="schema.type === 'array'" class="schema-list">
@@ -83,7 +83,7 @@
       :type="secret ? 'password' : 'text'"
       :show-password="secret"
       :aria-label="label"
-      :placeholder="t('iotIngestion.optional')"
+      :placeholder="t(required ? 'iotIngestion.required' : 'iotIngestion.optional')"
       :maxlength="schema.maxLength"
       clearable
       @update:model-value="update"
@@ -105,6 +105,7 @@ const props = defineProps<{
   label: string
   fieldKey?: string
   showErrors?: boolean
+  required?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: unknown]

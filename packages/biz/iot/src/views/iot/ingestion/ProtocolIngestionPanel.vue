@@ -37,11 +37,11 @@
         <div class="context-bar">
           <span>{{ t('iotIngestion.context') }}</span>
           <el-select
-            :model-value="active.capabilityKey || ''"
+            :model-value="active.capabilityKey || genericKey"
             :aria-label="t('iotIngestion.codec')"
-            @update:model-value="state.changeProtocol(active!, $event || null)"
+            @update:model-value="state.changeProtocol(active!, $event === genericKey ? null : $event)"
           >
-            <el-option :label="t('iotIngestion.generic')" value="" />
+            <el-option :label="t('iotIngestion.generic')" :value="genericKey" />
             <el-option
               v-for="item in state.capabilities.value"
               :key="item.capabilityKey"
@@ -149,7 +149,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import type { WorkspaceOwner } from '@iot/components/DetailWorkspacePanel/registry'
@@ -161,6 +161,7 @@ const props = defineProps<{
   record?: Record<string, unknown>
 }>()
 const { t } = useI18n()
+const genericKey = '__generic_mapping__'
 const state = useIngestionConfiguration(props.owner)
 const active = state.active
 const renderRevision = ref(0)
@@ -173,6 +174,7 @@ const transport = computed(
     state.capability(active.value?.capabilityKey)?.transport ||
     active.value?.configuration.transport
 )
+watch(() => [active.value?.key, active.value?.capabilityKey], () => { showErrors.value = false })
 function selectConnection(key: string) {
   if (
     draftEdited.value &&
