@@ -1,0 +1,51 @@
+{
+  // 本地开发映射（方案 C，仅本机使用，勿提交远端）：
+  // studio 是独立库仓库、不自带 node_modules，裸模块按 Node 规则只向上查找，
+  // 永远找不到旁系的 ui/node_modules；本文件把编辑器/ts-plugin 的裸模块
+  // 解析指到宿主 ui 的安装目录，消除「找不到模块 vue / vue-i18n」。
+  // 正式方案（方案 A）是给包补 devDependencies 后 pnpm -C studio install。
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "node",
+    "lib": ["esnext", "dom"],
+    "jsx": "preserve",
+    "allowJs": true,
+    "checkJs": false,
+    "strict": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "types": [],
+    "baseUrl": ".",
+    "paths": {
+      // scada-ui 的 api 层（scadaApi.ts、text3d/generation.ts）按宿主约定用 @/ 引用宿主实现。
+      "@/*": ["../ui/src/*"],
+      "vue": ["../ui/node_modules/vue"],
+      "vue-i18n": ["../ui/node_modules/vue-i18n"],
+      "vue-router": ["../ui/node_modules/vue-router"],
+      "element-plus": ["../ui/node_modules/element-plus"],
+      "element-plus/*": ["../ui/node_modules/element-plus/*"],
+      "@element-plus/icons-vue": ["../ui/node_modules/@element-plus/icons-vue"],
+      "leafer-ui": ["../ui/node_modules/leafer-ui"],
+      "three": ["../ui/node_modules/three"],
+      "three/*": ["../ui/node_modules/three/*"],
+      "@form-create/element-ui": ["../ui/node_modules/@form-create/element-ui"]
+    }
+  },
+  // 注：packages/biz/iot、iot-workorder 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
+  // 本地 tsconfig 不检查它们（由各自宿主的 typecheck 负责）。
+  "include": [
+    "packages/**/*.ts",
+    "packages/**/*.tsx",
+    "packages/**/*.vue",
+    "packages/**/*.mts",
+    "packages/**/*.d.mts",
+    "packages/**/*.mjs",
+    // 借宿主的全局声明：*.vue 组件 shim、import.meta.glob/env（pages.ts 路由发现用到）。
+    "../ui/types/env.d.ts"
+  ],
+  "exclude": ["**/node_modules", "packages/cli", "packages/biz/iot", "packages/biz/iot-workorder"]
+}

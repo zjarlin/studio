@@ -52,6 +52,7 @@ import DrawingToolbar from './DrawingToolbar.vue'
 import PropertyListEditor from './PropertyListEditor.vue'
 import ShapeProperties from './ShapeProperties.vue'
 import {
+  DrawingError,
   SHAPE_KINDS,
   type ShapeKind,
   validateScene,
@@ -121,20 +122,30 @@ watch(
 onBeforeUnmount(unsubscribe)
 // 子画布先卸载并释放渲染资源，最后才释放插件自身的共享资源。
 onUnmounted(() => releasePlugins?.())
+// 只跟踪画面引用的图元 code 集合：拖动画布仅改几何，不该重建整份调色板。
+// 用稳定的 JSON 字符串做依赖键，避免每次场景变化都产生新 Set 使 catalog 失效。
+const referencedSymbolKey = computed(() =>
+  JSON.stringify([...new Set(scene.value.nodes.map((node) => node.symbol))].sort())
+)
 const catalog = computed(() => {
   void registryVersion.value
-  const entries = new Map(props.catalog.map((symbol) => [symbol.code, symbol]))
+  // 显式声明键类型：数组推导出的 Map 会把 code 退化成 unknown，
+  // 导致 knownSymbols（Map<string, SymbolDefinition>）拒绝写入。
+  const entries = new Map<string, SymbolDefinition>(
+    props.catalog.map((symbol): [string, SymbolDefinition] => [symbol.code, symbol])
+  )
   for (const [code, symbol] of entries) {
     knownSymbols.set(code, symbol)
   }
   for (const code of registeredSymbolCodes()) {
-    const symbol = resolveSymbol(code)!
+    const symbol = resolveSymbol(code)
+    // 注册表可能在通知期间被释放，跳过已失效的 code，避免写入缺端口/尺寸的坏定义。
+    if (!symbol) continue
     const definition = { ...symbol, code, signals: [] }
     knownSymbols.set(code, definition)
     if (!entries.has(code)) entries.set(code, definition)
   }
-  const referencedCodes = new Set(scene?.value?.nodes.map((node) => node.symbol) ?? [])
-  for (const code of referencedCodes) {
+  for (const code of JSON.parse(referencedSymbolKey.value) as string[]) {
     const fallback = knownSymbols.get(code)
     if (fallback && !entries.has(code)) {
       entries.set(code, fallback)
@@ -202,8 +213,12 @@ const interactions = useDrawingInteractionEvents({
 watch(
   () => props.document,
   (document) => {
-    if (document) {
+    if (!document) return
+    try {
       resetScene(document)
+    } catch (cause) {
+      // 宿主传入的图纸可能不合法；立即执行的 watch 抛错会让整个编辑器挂载失败。
+      error.value = cause instanceof DrawingError ? t('errors.' + cause.code) : String(cause)
     }
   },
   { immediate: true }
@@ -262,16 +277,17 @@ const displayScene = computed(() =>
         }),
         nodes: scene.value.nodes.map((node) => {
           const reading = props.readings?.[node.id]
+          // 读数可能只有状态没有文本（未格式化或取值失败），缺文本时不要拼出 "undefined"。
           const text =
             reading?.status === 'good'
-              ? reading.text
+              ? (reading.text ?? '')
               : t('runtime.' + (reading?.status ?? 'missing'))
           return {
             ...node,
             state: reading?.state ?? 'offline',
             value: reading?.status === 'good' ? reading.value : undefined,
             quality: reading?.quality,
-            label: node.label + ' · ' + text,
+            label: text ? node.label + ' · ' + text : node.label,
             // 位号量程驱动的填充比例：只传比例，画布负责画，缺省时画布不画刻度条。
             ...(typeof reading?.fillFraction === 'number'
               ? { fillFraction: reading.fillFraction }
@@ -299,13 +315,19 @@ defineExpose({
 })
 const filter = ref('')
 const category = ref(props.initialCategory ? categoryLabel(props.initialCategory) : '')
-const firstCategory = props.catalog[0]?.category
 const openCategories = ref<string[]>(
-  props.initialCategory
-    ? [categoryLabel(props.initialCategory)]
-    : firstCategory
-      ? [categoryLabel(firstCategory)]
-      : []
+  props.initialCategory ? [categoryLabel(props.initialCategory)] : []
+)
+// 调色板默认展开第一个分类；目录可能晚于挂载到达（插件异步注册、宿主异步传目录），
+// 这里跟着目录变化补展开，避免整棵树停留在全收起状态。
+watch(
+  () => catalog.value[0]?.category,
+  (value) => {
+    if (!openCategories.value.length && value) {
+      openCategories.value = [categoryLabel(value)]
+    }
+  },
+  { immediate: true }
 )
 const hintDismissed = ref(false)
 // micro-admin 的 IDE/CAD 工作区：页面设计器把图元栏变成可收起轨道、属性变成浮层，
@@ -477,6 +499,13 @@ function setListProperty(property: PropertyContribution, value: unknown[]) {
 function setProperty(property: PropertyContribution, event: Event) {
   if (!selected.value || !editing.value) return
   const input = event.target as HTMLInputElement
+  // 数字属性的空串/非法字符经 Number 会变 NaN，写进配置后校验通不过，直接忽略这次输入。
+  if (
+    property.kind === 'number' &&
+    (input.value.trim() === '' || !Number.isFinite(Number(input.value)))
+  ) {
+    return
+  }
   const value =
     property.kind === 'boolean'
       ? input.checked
@@ -571,20 +600,23 @@ function drag(event: DragEvent, code: string) {
 }
 
 function drop(event: DragEvent) {
-  if (!editing.value) {
+  // 画布组件尚未挂载时直接丢弃拖放，避免 point() 在空句柄上抛错。
+  if (!editing.value || !canvas.value) {
     return
   }
   const shape = event.dataTransfer?.getData('application/x-scada-shape') as ShapeKind
   if (SHAPE_KINDS.includes(shape)) {
-    addShape(shape, canvas.value!.point(event.clientX, event.clientY))
+    addShape(shape, canvas.value.point(event.clientX, event.clientY))
     return
   }
   const code = event.dataTransfer?.getData('application/x-scada-symbol')
-  if (!code || !catalog.value.some((entry) => entry.code === code) || !editing.value) {
+  if (!code || !catalog.value.some((entry) => entry.code === code)) {
     return
   }
-  const position = canvas.value!.point(event.clientX, event.clientY)
-  add(code, { x: position.x - 64, y: position.y - 64 })
+  const position = canvas.value.point(event.clientX, event.clientY)
+  // 按图元实际尺寸居中落点：页面控件等非 128×128 图元不再偏向拖放位置左上角。
+  const { width, height } = findSymbol(code, catalog.value)
+  add(code, { x: position.x - width / 2, y: position.y - height / 2 })
 }
 
 function preview() {
@@ -595,23 +627,26 @@ function preview() {
 
 function showCommands() {
   error.value = ''
-  commandText.value = JSON.stringify(
-    [
-      {
-        op: 'add',
-        node: {
-          id: 'agent-pump-' + (scene.value.nodes.length + 1),
-          symbol: 'centrifugal-pump',
-          label: t('symbols.centrifugal-pump'),
-          x: 520,
-          y: 140,
-          state: 'running'
+  // 指令框留有未提交的草稿时不覆盖；仅在首次打开时预填一份可运行的示例。
+  if (!commandText.value) {
+    commandText.value = JSON.stringify(
+      [
+        {
+          op: 'add',
+          node: {
+            id: 'agent-pump-' + (scene.value.nodes.length + 1),
+            symbol: 'centrifugal-pump',
+            label: t('symbols.centrifugal-pump'),
+            x: 520,
+            y: 140,
+            state: 'running'
+          }
         }
-      }
-    ],
-    null,
-    2
-  )
+      ],
+      null,
+      2
+    )
+  }
   commandDialog.value?.showModal()
 }
 
@@ -627,7 +662,11 @@ function applyCommands() {
 
 function keydown(event: KeyboardEvent) {
   const target = event.target as HTMLElement
-  if (target.closest('input, textarea, select, dialog') || !editing.value) {
+  // 焦点在按钮或可编辑控件上时，Delete/Backspace 属于控件交互，不能删掉画布选中对象。
+  if (
+    target.closest('input, textarea, select, dialog, button, [contenteditable]') ||
+    !editing.value
+  ) {
     return
   }
   if (event.key === 'Escape') {
@@ -655,8 +694,19 @@ function openFile(event: Event) {
   input.value = ''
 }
 
+/**
+ * 数字字段写回前按表单声明的 min/max 钳制；未声明时用场景几何上限。
+ * 空串/非法字符经 Number 会变 NaN，越界值会被 validateScene 拒绝，
+ * 两种情况都会在编辑栏留下看似生效的坏值，这里统一收敛成有限合法值。
+ */
 function numeric(event: Event) {
-  return Number((event.target as HTMLInputElement).value)
+  const input = event.target as HTMLInputElement
+  const min = Number(input.min)
+  const max = Number(input.max)
+  const lower = input.min !== '' && Number.isFinite(min) ? min : -8192
+  const upper = input.max !== '' && Number.isFinite(max) ? max : 8192
+  const value = Number(input.value)
+  return Math.min(upper, Math.max(lower, Number.isFinite(value) ? value : 0))
 }
 </script>
 
@@ -830,11 +880,11 @@ function numeric(event: Event) {
         class="object-properties"
         :class="{ 'is-collapsed': !propertiesVisible }"
         :aria-label="t('properties')"
-        :aria-expanded="propertiesVisible"
       >
         <button
           type="button"
           class="properties-toggle"
+          :aria-expanded="propertiesVisible"
           :aria-label="propertiesVisible ? t('collapseProperties') : t('expandProperties')"
           :title="propertiesVisible ? t('collapseProperties') : t('expandProperties')"
           @click="propertiesOpen = !propertiesOpen"
@@ -907,7 +957,13 @@ function numeric(event: Event) {
                 })
               "
             >
-              <option v-for="state in SYMBOL_STATES" :key="state" :value="state">
+              <!-- select 的 value 在 options 挂载前就会被赋值，只绑 :value 会停留在首项，故同时标 selected。 -->
+              <option
+                v-for="state in SYMBOL_STATES"
+                :key="state"
+                :value="state"
+                :selected="state === selected.state"
+              >
                 {{ t('states.' + state) }}
               </option>
             </select></label
@@ -931,6 +987,10 @@ function numeric(event: Event) {
                 v-for="option in property.options"
                 :key="String(option.value)"
                 :value="option.value"
+                :selected="
+                  String(option.value) ===
+                  String(selected.config?.[property.key] ?? property.default)
+                "
               >
                 {{ option.label }}
               </option>
