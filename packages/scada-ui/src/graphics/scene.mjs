@@ -90,6 +90,74 @@ export function validateBinding(value) {
   }
 }
 
+const CONNECTION_ROUTINGS = ['auto', 'straight', 'orthogonal', 'rounded']
+
+function optionalString(value, max) {
+  fail(value !== undefined && (typeof value !== 'string' || value.length > max), 'invalidDocument')
+  return value
+}
+
+function validateCanvasSettings(value) {
+  if (value == null) {
+    return undefined
+  }
+  fail(typeof value !== 'object' || Array.isArray(value), 'invalidDocument')
+  const background = optionalString(value.background, 64)
+  const showGrid = value.showGrid
+  fail(showGrid !== undefined && typeof showGrid !== 'boolean', 'invalidDocument')
+  const grid = value.grid
+  fail(grid !== undefined && !finite(grid, 0, 200), 'invalidDocument')
+  return {
+    ...(background !== undefined ? { background } : {}),
+    ...(grid !== undefined ? { grid } : {}),
+    ...(showGrid !== undefined ? { showGrid } : {})
+  }
+}
+
+function validateNodeExtras(node) {
+  const width = node.width
+  const height = node.height
+  fail(width !== undefined && !finite(width, 1, 8192), 'invalidGeometry')
+  fail(height !== undefined && !finite(height, 1, 8192), 'invalidGeometry')
+  fail(node.locked !== undefined && typeof node.locked !== 'boolean', 'invalidDocument')
+  fail(node.visible !== undefined && typeof node.visible !== 'boolean', 'invalidDocument')
+  fail(
+    node.groupId !== undefined &&
+      node.groupId !== null &&
+      (typeof node.groupId !== 'string' || node.groupId.length > 80),
+    'invalidDocument'
+  )
+  fail(node.zIndex !== undefined && (!Number.isInteger(node.zIndex) || !finite(node.zIndex, -10000, 10000)), 'invalidDocument')
+  return {
+    ...(width !== undefined ? { width } : {}),
+    ...(height !== undefined ? { height } : {}),
+    ...(node.locked !== undefined ? { locked: node.locked } : {}),
+    ...(node.visible !== undefined ? { visible: node.visible } : {}),
+    ...(node.groupId !== undefined ? { groupId: node.groupId } : {}),
+    ...(node.zIndex !== undefined ? { zIndex: node.zIndex } : {})
+  }
+}
+
+function validateConnectionExtras(line) {
+  const color = line.color
+  fail(color !== undefined && !/^(none|#[0-9a-fA-F]{6})$/.test(color), 'invalidDocument')
+  fail(line.width !== undefined && !finite(line.width, 0.5, 20), 'invalidDocument')
+  fail(line.dashed !== undefined && typeof line.dashed !== 'boolean', 'invalidDocument')
+  fail(line.arrow !== undefined && typeof line.arrow !== 'boolean', 'invalidDocument')
+  fail(line.routing !== undefined && !CONNECTION_ROUTINGS.includes(line.routing), 'invalidDocument')
+  fail(line.label !== undefined && line.label !== null && (typeof line.label !== 'string' || line.label.length > 200), 'invalidDocument')
+  fail(line.zIndex !== undefined && (!Number.isInteger(line.zIndex) || !finite(line.zIndex, -10000, 10000)), 'invalidDocument')
+  return {
+    ...(color !== undefined ? { color } : {}),
+    ...(line.width !== undefined ? { width: line.width } : {}),
+    ...(line.dashed !== undefined ? { dashed: line.dashed } : {}),
+    ...(line.arrow !== undefined ? { arrow: line.arrow } : {}),
+    ...(line.routing !== undefined ? { routing: line.routing } : {}),
+    ...(line.label !== undefined ? { label: line.label } : {}),
+    ...(line.zIndex !== undefined ? { zIndex: line.zIndex } : {})
+  }
+}
+
 function drawingEventBindings(value) {
   try {
     return validateEventBindings(value)
@@ -393,6 +461,7 @@ function validateShape(shape) {
 export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
   fail(!value || value.version !== 1, 'invalidDocument')
   fail(!finite(value.width, 320, 8192) || !finite(value.height, 240, 8192), 'invalidDocument')
+  const canvasSettings = validateCanvasSettings(value.canvas)
   fail(!Array.isArray(value.nodes) || !Array.isArray(value.connections), 'invalidDocument')
   fail(value.nodes.length > 500 || value.connections.length > 1000, 'tooManyObjects')
   fail(value.shapes !== undefined && !Array.isArray(value.shapes), 'invalidDocument')
@@ -411,6 +480,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
     )
     ids.add(node.id)
     validateBinding(node.binding)
+    validateNodeExtras(node)
     drawingEventBindings(node.eventBindings)
   }
   for (const line of value.connections) {
@@ -424,6 +494,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
       )
     }
     fail(line.from.node === line.to.node, 'selfConnection')
+    validateConnectionExtras(line)
     ids.add(line.id)
   }
   const shapes = (value.shapes ?? []).map((shape) => {
@@ -437,9 +508,10 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
     version: 1,
     width: value.width,
     height: value.height,
+    ...(canvasSettings ? { canvas: canvasSettings } : {}),
     shapes,
     nodes: value.nodes.map(
-      ({ id, symbol, x, y, scale, rotation, label, state, binding, config, eventBindings }) => ({
+      ({ id, symbol, x, y, scale, rotation, label, state, binding, config, eventBindings, width, height, locked, visible, groupId, zIndex }) => ({
         id,
         symbol,
         x,
@@ -449,16 +521,29 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
         label,
         state,
         ...(binding ? { binding: validateBinding(binding) } : {}),
+        ...(width !== undefined ? { width } : {}),
+        ...(height !== undefined ? { height } : {}),
+        ...(locked !== undefined ? { locked } : {}),
+        ...(visible !== undefined ? { visible } : {}),
+        ...(groupId !== undefined ? { groupId } : {}),
+        ...(zIndex !== undefined ? { zIndex } : {}),
         ...(eventBindings?.length ? { eventBindings: drawingEventBindings(eventBindings) } : {}),
         ...(config !== undefined || Object.keys(normalizeSymbolConfig(symbol)).length
           ? { config: normalizeSymbolConfig(symbol, config) }
           : {})
       })
     ),
-    connections: value.connections.map(({ id, from, to }) => ({
+    connections: value.connections.map(({ id, from, to, color, width, dashed, arrow, routing, label, zIndex }) => ({
       id,
       from: { node: from.node, port: from.port },
-      to: { node: to.node, port: to.port }
+      to: { node: to.node, port: to.port },
+      ...(color !== undefined ? { color } : {}),
+      ...(width !== undefined ? { width } : {}),
+      ...(dashed !== undefined ? { dashed } : {}),
+      ...(arrow !== undefined ? { arrow } : {}),
+      ...(routing !== undefined ? { routing } : {}),
+      ...(label !== undefined ? { label } : {}),
+      ...(zIndex !== undefined ? { zIndex } : {})
     }))
   }
 }
@@ -548,7 +633,13 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
                   'state',
                   'binding',
                   'config',
-                  'eventBindings'
+                  'eventBindings',
+                  'width',
+                  'height',
+                  'locked',
+                  'visible',
+                  'groupId',
+                  'zIndex'
                 ].includes(key)
             ),
           'invalidCommands'
@@ -575,7 +666,14 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
         next.connections.push({
           id: command.id,
           from: command.from,
-          to: command.to
+          to: command.to,
+          ...(command.color !== undefined ? { color: command.color } : {}),
+          ...(command.width !== undefined ? { width: command.width } : {}),
+          ...(command.dashed !== undefined ? { dashed: command.dashed } : {}),
+          ...(command.arrow !== undefined ? { arrow: command.arrow } : {}),
+          ...(command.routing !== undefined ? { routing: command.routing } : {}),
+          ...(command.label !== undefined ? { label: command.label } : {}),
+          ...(command.zIndex !== undefined ? { zIndex: command.zIndex } : {})
         })
         break
       }
@@ -589,12 +687,17 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
 export function portPosition(scene, endpoint, catalog = INDUSTRIAL_SYMBOLS) {
   const node = scene.nodes.find((item) => item.id === endpoint.node)
   fail(!node, 'missingNode')
-  const port = findSymbol(node.symbol, catalog).ports.find((item) => item.id === endpoint.port)
+  const symbol = findSymbol(node.symbol, catalog)
+  const port = symbol.ports.find((item) => item.id === endpoint.port)
   fail(!port, 'missingPort')
   const angle = (node.rotation * Math.PI) / 180
+  const scaleX = (node.width ?? symbol.width) / symbol.width
+  const scaleY = (node.height ?? symbol.height) / symbol.height
+  const localX = port.x * scaleX
+  const localY = port.y * scaleY
   return {
-    x: node.x + node.scale * (port.x * Math.cos(angle) - port.y * Math.sin(angle)),
-    y: node.y + node.scale * (port.x * Math.sin(angle) + port.y * Math.cos(angle))
+    x: node.x + node.scale * (localX * Math.cos(angle) - localY * Math.sin(angle)),
+    y: node.y + node.scale * (localX * Math.sin(angle) + localY * Math.cos(angle))
   }
 }
 

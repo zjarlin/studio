@@ -41,13 +41,19 @@ const props = withDefaults(
     editing: boolean
     /** 当前选中的对象 id，供上层与画布同步选中态。 */
     selectedId?: string
+    /** 多选集合；优先于 selectedId。 */
+    selectedIds?: string[]
+    /** 是否允许 Leafer 编辑器多选。 */
+    multipleSelect?: boolean
   }>(),
-  { selectedId: '' }
+  { selectedId: '', selectedIds: () => [], multipleSelect: false }
 )
 
 const emit = defineEmits<{
   /** 编辑器选中变化；id 为空表示取消选中。 */
   select: [id: string]
+  /** 编辑器选中集合变化；多选时按画布顺序返回。 */
+  selection: [ids: string[]]
   /** 编辑器 Move/Scale/Rotate：几何在视觉上变了，提示上层重算派生图形。 */
   reshape: []
   /** 一次拖拽结束，提示上层提交几何。 */
@@ -71,7 +77,7 @@ interface CanvasSurfaceHandle {
   world(): Group | undefined
   render(renderer: (world: Group, objects: Map<string, Group>) => void): void
   dispatch(type: CanvasEventType, nodeId: string, value?: unknown): void
-  select(id: string): void
+  select(id: string | string[]): void
   objects: Map<string, Group>
   getObject(id: string): Group | undefined
 }
@@ -152,19 +158,20 @@ function render(renderer: (world: Group, objects: Map<string, Group>) => void) {
     app.editor.cancel()
     renderer(world, objects)
     app.editor.visible = props.editing
-    select(props.selectedId)
+    select(props.selectedIds?.length ? props.selectedIds : props.selectedId)
   } finally {
     rebuilding = false
   }
 }
 
-function select(id: string) {
+function select(id: string | string[]) {
   if (!app) {
     return
   }
-  const target = objects.get(id)
-  if (target && props.editing) {
-    app.editor.select(target)
+  const ids = Array.isArray(id) ? id : id ? [id] : []
+  const targets = ids.map((item) => objects.get(item)).filter((item): item is Group => Boolean(item))
+  if (targets.length && props.editing) {
+    app.editor.select(targets.length === 1 ? targets[0]! : targets)
   } else {
     app.editor.cancel()
   }
@@ -248,7 +255,7 @@ onMounted(() => {
       lockRatio: true,
       flipable: false,
       skewable: false,
-      multipleSelect: false,
+      multipleSelect: props.multipleSelect,
       stroke: editorStroke,
       pointSize: 8
     }
@@ -259,8 +266,11 @@ onMounted(() => {
     if (rebuilding) {
       return
     }
-    const selected = app!.editor.list[0] as IUI | undefined
-    emit('select', selected?.id || '')
+    const ids = (app!.editor.list as IUI[])
+      .map((item) => item.id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    emit('select', ids[0] || '')
+    emit('selection', ids)
   })
   for (const event of [EditorMoveEvent.MOVE, EditorScaleEvent.SCALE, EditorRotateEvent.ROTATE]) {
     app.editor.on(event, () => {
@@ -314,10 +324,12 @@ watch(
   }
 )
 watch(
-  () => props.selectedId,
-  (id) => {
-    if (app?.editor.list[0]?.id !== id) {
-      select(id)
+  () => [props.selectedId, props.selectedIds?.join('|') ?? ''] as const,
+  () => {
+    const ids = props.selectedIds?.length ? props.selectedIds : props.selectedId ? [props.selectedId] : []
+    const current = (app?.editor.list as IUI[] | undefined)?.map((item) => item.id) ?? []
+    if (current.length !== ids.length || current.some((id, index) => id !== ids[index])) {
+      select(ids)
     }
   }
 )

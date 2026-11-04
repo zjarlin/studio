@@ -18,6 +18,7 @@ import {
 import CanvasSurface from '../../../canvas-kernel/src/core/CanvasSurface.vue'
 import {
   connectionPath,
+  portPosition,
   shapePath,
   type DrawingCommand,
   type DrawingNode,
@@ -33,6 +34,9 @@ const props = withDefaults(
   defineProps<{
     scene: DrawingScene
     selectedId: string
+    /** 多选集合；与 selectedId 同时存在时优先。 */
+    selectedIds?: string[]
+    multipleSelect?: boolean
     editing: boolean
     label: string
     catalog?: SymbolDefinition[]
@@ -47,12 +51,15 @@ const props = withDefaults(
     catalog: () => INDUSTRIAL_SYMBOLS,
     showFill: false,
     highlightNode: '',
-    pageData: () => ({})
+    pageData: () => ({}),
+    selectedIds: () => [],
+    multipleSelect: false
   }
 )
 const emit = defineEmits<{
   event: [payload: EventPayload]
   select: [id: string]
+  selection: [ids: string[]]
   change: [commands: DrawingCommand[]]
   request: [request: NodeDataRequest]
 }>()
@@ -94,8 +101,8 @@ const mountedNodes = computed(() => {
         y: group?.y ?? node.y,
         scale: group?.scaleX ?? node.scale,
         rotation: group?.rotation ?? node.rotation,
-        width: symbol.width,
-        height: symbol.height,
+        width: node.width ?? symbol.width,
+        height: node.height ?? symbol.height,
         data: props.pageData?.[node.id],
         interactive: !editable
       }
@@ -252,15 +259,49 @@ function draw() {
     for (const line of props.scene.connections) {
       const connector = new Path({
         path: connectionPath(props.scene, line, props.catalog),
-        stroke: chrome.accent,
-        strokeWidth: 5,
+        stroke: line.color ?? chrome.accent,
+        strokeWidth: line.width ?? 5,
+        ...(line.dashed ? { dashPattern: [8, 4] } : {}),
         strokeJoin: 'round',
         hittable: false
       })
       connectors.set(line.id, connector)
       world.add(connector)
+      const label = line.label?.trim()
+      if (label) {
+        const from = portPosition(props.scene, line.from, props.catalog)
+        const to = portPosition(props.scene, line.to, props.catalog)
+        const labelWidth = Math.max(28, label.length * 7 + 12)
+        const x = (from.x + to.x) / 2
+        const y = (from.y + to.y) / 2
+        world.add(
+          new Rect({
+            x: x - labelWidth / 2,
+            y: y - 9,
+            width: labelWidth,
+            height: 18,
+            fill: chrome.scrim,
+            cornerRadius: 4,
+            hittable: false
+          })
+        )
+        world.add(
+          new Text({
+            x: x - labelWidth / 2,
+            y: y - 9,
+            width: labelWidth,
+            text: label,
+            fontSize: 12,
+            fill: line.color ?? chrome.accent,
+            textAlign: 'center',
+            hittable: false
+          })
+        )
+      }
     }
-    for (const shape of props.scene.shapes ?? []) {
+    for (const shape of [...(props.scene.shapes ?? [])].sort(
+      (left, right) => (left.zIndex ?? 0) - (right.zIndex ?? 0)
+    )) {
       if (shape.runtimeHidden) {
         continue
       }
@@ -274,7 +315,7 @@ function draw() {
         ...(shape.runtimeOrigin
           ? { around: { ...shape.runtimeOrigin, type: 'percent' as const } }
           : {}),
-        editable: props.editing,
+        editable: props.editing && shape.locked !== true,
         hitChildren: false
       })
       const style = {
@@ -333,7 +374,12 @@ function draw() {
       objects.set(shape.id, group)
       world.add(group)
     }
-    for (const node of props.scene.nodes) {
+    for (const node of [...props.scene.nodes].sort(
+      (left, right) => (left.zIndex ?? 0) - (right.zIndex ?? 0)
+    )) {
+      if (node.visible === false) {
+        continue
+      }
       const palette = symbolPalette(node.state, theme.value)
       const colors = Object.fromEntries(
         Object.entries(palette).map(([key, value]) => [key, value === 'none' ? undefined : value])
@@ -345,14 +391,16 @@ function draw() {
         scaleX: node.scale,
         scaleY: node.scale,
         rotation: node.rotation,
-        editable: props.editing,
+        editable: props.editing && node.locked !== true,
         hitChildren: false
       })
       const symbol = findSymbol(node.symbol, props.catalog)
+      const width = node.width ?? symbol.width
+      const height = node.height ?? symbol.height
       group.add(
         new Rect({
-          width: symbol.width,
-          height: symbol.height + 26,
+          width,
+          height: height + 26,
           fill: '#00000000'
         })
       )
@@ -374,7 +422,7 @@ function draw() {
               text: part.text,
               x: 0,
               y: part.y! - part.fontSize!,
-              width: 128,
+              width: symbol.width,
               fontSize: part.fontSize,
               textAlign: 'center',
               fill: colors[part.fill ?? 'none']
@@ -400,9 +448,9 @@ function draw() {
       group.add(
         new Text({
           text: node.label,
-          x: -16,
-          y: 132,
-          width: 160,
+          x: -width / 2,
+          y: height + 4,
+          width,
           fontSize: 13,
           textAlign: 'center',
           fill: chrome.label
@@ -414,8 +462,8 @@ function draw() {
           new Rect({
             x: -6,
             y: -6,
-            width: 140,
-            height: 140,
+            width: width + 12,
+            height: height + 12,
             fill: '#00000000',
             stroke: chrome.highlight,
             strokeWidth: 3,
@@ -500,10 +548,13 @@ defineExpose({ fit, zoom, point, redraw: draw })
     :editing="editing"
     :label="label"
     :selected-id="selectedId"
+    :selected-ids="selectedIds"
+    :multiple-select="multipleSelect"
     @ready="draw"
     @event="dispatch"
     @viewport="viewport = $event"
     @select="(id) => emit('select', id)"
+    @selection="(ids) => emit('selection', ids)"
     @reshape="updateConnections"
     @commit="commitGeometry"
   />

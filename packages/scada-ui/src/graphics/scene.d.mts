@@ -11,6 +11,11 @@ export interface DrawingBinding {
   runningValue: string
   alarmValue: string
 }
+export interface DrawingCanvasSettings {
+  background?: string
+  grid?: number
+  showGrid?: boolean
+}
 export interface DrawingNode {
   id: string
   symbol: string
@@ -28,6 +33,15 @@ export interface DrawingNode {
    * 设计态文档不写该字段，保存时也不会带上。
    */
   fillFraction?: number
+  /** 实例尺寸覆盖；缺省使用图元定义的 128 × 128 本地坐标。 */
+  width?: number
+  height?: number
+  locked?: boolean
+  visible?: boolean
+  /** 同组图元一起选中/移动；只影响宿主交互，不参与渲染。 */
+  groupId?: string | null
+  /** 画面层叠顺序；缺省按数组顺序。 */
+  zIndex?: number
 }
 export interface DrawingEndpoint {
   node: string
@@ -37,6 +51,14 @@ export interface DrawingConnection {
   id: string
   from: DrawingEndpoint
   to: DrawingEndpoint
+  /** 连线样式；缺省使用画布主题强调色。 */
+  color?: string
+  width?: number
+  dashed?: boolean
+  arrow?: boolean
+  routing?: 'auto' | 'straight' | 'orthogonal' | 'rounded'
+  label?: string | null
+  zIndex?: number
 }
 export type ShapeKind =
   | 'rectangle'
@@ -131,6 +153,10 @@ export interface DrawingShape {
   points?: DrawingPoint[]
   startAngle?: number
   endAngle?: number
+  locked?: boolean
+  visible?: boolean
+  groupId?: string | null
+  zIndex?: number
 }
 export interface DrawingScene {
   version: 1
@@ -139,6 +165,8 @@ export interface DrawingScene {
   nodes: DrawingNode[]
   shapes?: DrawingShape[]
   connections: DrawingConnection[]
+  /** 画布底色/栅格；缺省由宿主主题决定。 */
+  canvas?: DrawingCanvasSettings
 }
 export type DrawingCommand =
   | {
@@ -160,7 +188,19 @@ export type DrawingCommand =
       patch: Partial<Omit<DrawingNode, 'id' | 'symbol'>>
     }
   | { op: 'remove'; id: string }
-  | { op: 'connect'; id: string; from: DrawingEndpoint; to: DrawingEndpoint }
+  | {
+      op: 'connect'
+      id: string
+      from: DrawingEndpoint
+      to: DrawingEndpoint
+      color?: string
+      width?: number
+      dashed?: boolean
+      arrow?: boolean
+      routing?: 'auto' | 'straight' | 'orthogonal' | 'rounded'
+      label?: string | null
+      zIndex?: number
+    }
 export class DrawingError extends Error {
   code: string
   constructor(code: string)

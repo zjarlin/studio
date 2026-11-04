@@ -12,7 +12,10 @@ export interface CanvasPalette {
 export function normalizeCanvasTheme(value: unknown, fallback?: CanvasTheme): CanvasTheme
 export function canvasPalette(theme?: CanvasTheme): CanvasPalette
 export function symbolPalette(state?: string, theme?: CanvasTheme): Record<string, string>
-export function detectCanvasTheme(root?: { classList?: { contains(value: string): boolean } }): CanvasTheme
+export function detectCanvasTheme(root?: {
+  classList?: { contains(value: string): boolean }
+  dataset?: { theme?: string }
+}): CanvasTheme
 export function watchCanvasTheme(
   listener: (theme: CanvasTheme) => void,
   root?: unknown

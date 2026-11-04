@@ -70,16 +70,26 @@ export function symbolPalette(state = 'idle', theme = 'dark') {
   }
 }
 
-/** 宿主主题识别：只认 html 上的 light / dark 类，两者都没有时按深色处理。 */
+/**
+ * 宿主主题识别：优先读 `data-theme`，再读 `light` / `dark` 类。
+ *
+ * DICS 用 `data-theme`（`:root[data-theme='light']`），IoT 等宿主用 `html.light` /
+ * `html.dark`。两套信号都只是宿主主题的入口，画布取值仍只来自本模块，避免
+ * 每个消费方各写一份主题判断。
+ */
 export function detectCanvasTheme(root) {
   const element = root ?? (typeof document === 'undefined' ? undefined : document.documentElement)
-  if (!element?.classList) {
+  if (!element) {
     return 'dark'
   }
-  if (element.classList.contains('light')) {
+  const declared = element.dataset?.theme
+  if (declared === 'light' || declared === 'dark') {
+    return declared
+  }
+  if (element.classList?.contains('light')) {
     return 'light'
   }
-  if (element.classList.contains('dark')) {
+  if (element.classList?.contains('dark')) {
     return 'dark'
   }
   return 'dark'
@@ -100,6 +110,6 @@ export function watchCanvasTheme(listener, root) {
     current = next
     listener(next, current)
   })
-  observer.observe(element, { attributes: true, attributeFilter: ['class'] })
+  observer.observe(element, { attributes: true, attributeFilter: ['class', 'data-theme'] })
   return () => observer.disconnect()
 }
