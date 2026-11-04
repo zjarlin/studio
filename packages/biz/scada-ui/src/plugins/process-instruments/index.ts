@@ -3,11 +3,7 @@ import { defineComponent, h, type PropType } from 'vue'
 import type {
   CanvasPlugin,
   SymbolNodeView
-} from '../../../../canvas-kernel/src/plugin/types.d.mts'
-
-type DrawingSceneView = {
-  nodes?: Array<{ symbol?: string }>
-}
+} from '../../../../../common/canvas-kernel/src/plugin/types.d.mts'
 
 const panelStyle = {
   color: '#9fb8c9',
@@ -47,32 +43,6 @@ const ProcessValueDisplay = defineComponent({
         h('strong', { style: { fontSize: '28px', fontVariantNumeric: 'tabular-nums' } }, `${value} ${String(props.config.unit ?? '')}`.trim())
       ])
     }
-  }
-})
-
-function processNodeCount(scene?: DrawingSceneView) {
-  return scene?.nodes?.filter((node) => node.symbol?.startsWith('process-')).length ?? 0
-}
-
-const ProcessPaletteSummary = defineComponent({
-  name: 'ProcessPaletteSummary',
-  props: { scene: Object as PropType<DrawingSceneView> },
-  setup(props) {
-    return () => h('output', {
-      'data-process-slot': 'leftPanel',
-      style: panelStyle
-    }, `过程仪表 ${processNodeCount(props.scene)} 个`)
-  }
-})
-
-const ProcessToolbarSummary = defineComponent({
-  name: 'ProcessToolbarSummary',
-  props: { scene: Object as PropType<DrawingSceneView> },
-  setup(props) {
-    return () => h('output', {
-      'data-process-slot': 'toolbar',
-      style: panelStyle
-    }, `过程仪表 ${processNodeCount(props.scene)} 个`)
   }
 })
 
@@ -163,8 +133,6 @@ export const PROCESS_INSTRUMENTS_PLUGIN: CanvasPlugin = {
     }
   ],
   slots: {
-    leftPanel: [ProcessPaletteSummary],
-    toolbar: [ProcessToolbarSummary],
     inspector: [ProcessInspector],
     rightPanel: [ProcessRuntimeSummary]
   }

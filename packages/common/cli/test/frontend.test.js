@@ -10,7 +10,7 @@ import { resolveFrontendConfig } from "../src/frontend.js";
 import { APPLICATION_NAVIGATION_FILE, applicationNavigationFiles } from "../src/navigation.js";
 import { createDefaultMenus } from "../templates/admin-shell/src/features/navigation/catalog.mjs";
 
-const SOURCE_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const SOURCE_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 function workspace(t) {
   const root = mkdtempSync(path.join(tmpdir(), "admin-scaffold-"));
@@ -190,11 +190,11 @@ test("system page packages and their APIs preserve canonical source bytes with d
   const manifest = JSON.parse(manifestSource);
   assert.equal(manifest.formatVersion, 1);
   assert.deepEqual(manifest.packages, [
-    { feature: "file", source: "packages/system-file" },
-    { feature: "foundation", source: "packages/system-foundation" },
-    { feature: "logger", source: "packages/system-logger" },
-    { feature: "user", source: "packages/system-user" },
-    { feature: "lowcode", source: "packages/metadata-service" },
+    { feature: "file", source: "packages/system/system-file" },
+    { feature: "foundation", source: "packages/system/system-foundation" },
+    { feature: "logger", source: "packages/system/system-logger" },
+    { feature: "user", source: "packages/system/system-user" },
+    { feature: "lowcode", source: "packages/common/metadata-service" },
   ]);
   const targets = manifest.files.map((file) => file.target);
   assert.deepEqual(targets, [...targets].sort((left, right) => left.localeCompare(right)));
@@ -230,8 +230,8 @@ test("system page packages and their APIs preserve canonical source bytes with d
 test("missing canonical page sources fail init before any workspace files are written", async (t) => {
   const root = workspace(t);
   const checkout = workspace(t);
-  const packageDirectory = path.join(checkout, "packages/cli");
-  const sourcePackage = path.join(SOURCE_ROOT, "packages/cli");
+  const packageDirectory = path.join(checkout, "packages/common/cli");
+  const sourcePackage = path.join(SOURCE_ROOT, "packages/common/cli");
   mkdirSync(packageDirectory, { recursive: true });
   cpSync(path.join(sourcePackage, "src"), path.join(packageDirectory, "src"), { recursive: true });
   cpSync(path.join(sourcePackage, "package.json"), path.join(packageDirectory, "package.json"));
@@ -253,8 +253,8 @@ test("missing canonical page sources fail init before any workspace files are wr
       assert.match(error.message, /Frontend page package sources are missing from the CLI checkout/);
       const missing = error.message.split("\n").slice(1);
       assert.deepEqual(missing, [...missing].sort());
-      assert.ok(missing.includes("packages/system-user/src/views/system/user/index.vue"));
-      assert.ok(missing.includes("packages/system-api/src/system/user/index.ts"));
+      assert.ok(missing.includes("packages/system/system-user/src/views/system/user/index.vue"));
+      assert.ok(missing.includes("packages/system/system-api/src/system/user/index.ts"));
       return true;
     },
   );

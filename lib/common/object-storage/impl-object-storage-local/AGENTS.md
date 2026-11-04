@@ -1,7 +1,7 @@
 # 本地对象存储
 
 本模块为桌面单机和有持久化磁盘的 JVM 宿主提供 `local` 对象存储 provider。
-仓库依赖入口是 `lib/object-storage/impl-object-storage-local/module.yaml`，尚未发布 Maven 制品。
+仓库依赖入口是 `lib/common/object-storage/impl-object-storage-local/module.yaml`，尚未发布 Maven 制品。
 复用 `spi-object-storage` 的 ObjectStorage、ObjectStorageProviderSpi 和
 `impl-object-storage-ktor` 的 provider 选择与 Koin 装配，不定义另一套文件上传 API。
 

@@ -14,7 +14,7 @@ const resolveStudioPackages = () => {
   let directory = fileURLToPath(new URL('.', import.meta.url))
   for (let depth = 0; depth < 6; depth += 1) {
     const candidate = path.join(directory, 'studio', 'packages')
-    if (existsSync(path.join(candidate, 'iot', 'pages.ts'))) {
+    if (existsSync(path.join(candidate, 'biz', 'iot', 'pages.ts'))) {
       return candidate
     }
     const parent = path.dirname(directory)
@@ -57,13 +57,13 @@ export default defineConfig(({ mode }) => {
         // 前端复用的唯一实现在 studio/packages：页面包与基础 UI 都从这里引用，
         // 不再复制副本，改一遍 studio 所有应用同时生效。
         // 页面包入口单列一个别名：@iot 指向包内 src，@iot-pages 指向 pages.ts 入口。
-        '@iot-pages': path.join(resolveStudioPackages(), 'iot', 'pages.ts'),
+        '@iot-pages': path.join(resolveStudioPackages(), 'biz', 'iot', 'pages.ts'),
         // 运维工单页面包（保养/维修/巡检/故障上报）单独成包：只需要 IoT 主体的应用不引用它。
         // 必须排在 @iot 之前，避免被 `@iot` 前缀别名抢先匹配。
-        '@iot-workorder': path.join(resolveStudioPackages(), 'iot-workorder', 'src'),
-        '@iot': path.join(resolveStudioPackages(), 'iot', 'src'),
-        '@ui-kit': path.join(resolveStudioPackages(), 'ui-kit', 'src'),
-        '@metadata-ui': path.join(resolveStudioPackages(), 'metadata-ui', 'src', 'index.ts')
+        '@iot-workorder': path.join(resolveStudioPackages(), 'biz', 'iot-workorder', 'src'),
+        '@iot': path.join(resolveStudioPackages(), 'biz', 'iot', 'src'),
+        '@ui-kit': path.join(resolveStudioPackages(), 'common', 'ui-kit', 'src'),
+        '@metadata-ui': path.join(resolveStudioPackages(), 'common', 'metadata-ui', 'src', 'index.ts')
       },
       // 包内裸依赖不在本应用 node_modules 下，必须 dedupe 回应用根依赖。
       dedupe: [

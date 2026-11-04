@@ -11,17 +11,16 @@ import {
   publishedDependencies,
 } from "./infrastructure.js";
 
-// 平铺在 studio/lib/<name> 的复用后端库（不与 studio/lib/*/* 的二级布局重复）；
-// studio/packages/* 是前端复用包，由 Vite/pnpm 消费，不登记为 Kotlin 模块。
+// 复用后端库统一在 studio/lib/{biz,system,common}/<name>；
+// studio/packages/{biz,system,common}/<name> 是前端复用包，由 Vite/pnpm 消费，不登记为 Kotlin 模块。
 // IoT 的业务聚合与协议驱动融合在 studio/lib/biz/iot/ 下（module.yaml 与子模块同级），
 // 因此 biz/iot 需要额外一层通配。
-export const STUDIO_FLAT_LIBRARIES = ["./studio/lib/report", "./studio/lib/scada", "./studio/lib/site"];
-export const STUDIO_NESTED_LIBRARIES = ["./studio/lib/biz/iot/*"];
+export const STUDIO_NESTED_LIBRARIES = ["./studio/lib/biz/iot/*", "./studio/lib/common/*/*"];
 export const STUDIO_MODULES = [
   "./studio/build-tools/*",
-  "./studio/lib/*/*",
+  "./studio/lib/biz/*",
   ...STUDIO_NESTED_LIBRARIES,
-  ...STUDIO_FLAT_LIBRARIES,
+  "./studio/lib/system/*",
   "./studio/tools/client-contract",
 ];
 export const STUDIO_PLUGINS = [
@@ -123,28 +122,28 @@ export function frontendDirectory(root, relativeModule, layout = resolveWorkspac
 const CONTRIBUTOR_FILE = path.join("src", "main", "resources", "META-INF", "code-studio", "contributor.json");
 const CONTRIBUTOR_MIGRATIONS = path.join("src", "main", "lowcode-metadata", "db", "studio", "migration");
 const APPLICATION_SOURCE_DEPENDENCIES = [
-  "//studio/lib/banner/impl-banner-ktor",
-  "//studio/lib/business-controller/impl-business-controller-ktor",
-  "//studio/lib/cache/impl-cache-ktor",
-  "//studio/lib/captcha/impl-captcha-ktor",
-  "//studio/lib/core/impl-application-ktor",
-  "//studio/lib/core/platform-core",
-  "//studio/lib/database/impl-database-ktor",
-  "//studio/lib/dictionary/translation",
-  "//studio/lib/logging/impl-logging-ktor",
-  "//studio/lib/object-storage/impl-object-storage-local",
-  "//studio/lib/object-storage/impl-object-storage-postgresql",
-  "//studio/lib/openapi/impl-openapi-ktor",
-  "//studio/lib/scheduling/impl-scheduling-ktor",
-  "//studio/lib/security/impl-security-ktor",
-  "//studio/lib/studio/impl-studio-ktor",
+  "//studio/lib/common/banner/impl-banner-ktor",
+  "//studio/lib/common/business-controller/impl-business-controller-ktor",
+  "//studio/lib/common/cache/impl-cache-ktor",
+  "//studio/lib/common/captcha/impl-captcha-ktor",
+  "//studio/lib/common/core/impl-application-ktor",
+  "//studio/lib/common/core/platform-core",
+  "//studio/lib/common/database/impl-database-ktor",
+  "//studio/lib/common/dictionary/translation",
+  "//studio/lib/common/logging/impl-logging-ktor",
+  "//studio/lib/common/object-storage/impl-object-storage-local",
+  "//studio/lib/common/object-storage/impl-object-storage-postgresql",
+  "//studio/lib/common/openapi/impl-openapi-ktor",
+  "//studio/lib/common/scheduling/impl-scheduling-ktor",
+  "//studio/lib/common/security/impl-security-ktor",
+  "//studio/lib/common/studio/impl-studio-ktor",
   "//studio/lib/system/file",
   "//studio/lib/system/foundation",
   "//studio/lib/system/logger",
   "//studio/lib/system/message",
   "//studio/lib/system/tenant",
   "//studio/lib/system/user",
-  "//studio/lib/web/impl-web-ktor",
+  "//studio/lib/common/web/impl-web-ktor",
 ];
 const APPLICATION_SOURCE_CONTRIBUTORS = [
   "system-file",
@@ -159,8 +158,8 @@ export const APPLICATION_PRESETS = Object.freeze(["none", "iot"]);
 const IOT_PRESET_DEPENDENCIES = [
   "//studio/lib/biz/biz-project",
   "//studio/lib/biz/iot",
-  "//studio/lib/report",
-  "//studio/lib/scada",
+  "//studio/lib/biz/report",
+  "//studio/lib/biz/scada",
   "//studio/lib/biz/iot/device-runtime",
   "//studio/lib/biz/iot/impl-iot-modbus",
   "//studio/lib/biz/iot/impl-iot-s7",
@@ -202,13 +201,13 @@ const LIBRARY_SOURCE_APPLY = [
   "//studio/build-config/http-contract.module-template.yaml",
 ];
 const LIBRARY_SOURCE_DEPENDENCIES = [
-  "//studio/lib/crud/platform-crud",
-  "//studio/lib/dictionary/translation",
-  "//studio/lib/lowcode/lowcode-runtime: exported",
+  "//studio/lib/common/crud/platform-crud",
+  "//studio/lib/common/dictionary/translation",
+  "//studio/lib/common/lowcode/lowcode-runtime: exported",
   "//studio/lib/system/audit-model: exported",
-  "//studio/lib/web/web-runtime",
+  "//studio/lib/common/web/web-runtime",
 ];
-const LIBRARY_SOURCE_PROCESSORS = ["//studio/lib/dictionary/translation"];
+const LIBRARY_SOURCE_PROCESSORS = ["//studio/lib/common/dictionary/translation"];
 const LIBRARY_PUBLISHED_ARTIFACTS = [
   "crud",
   "dictionary-translation",
@@ -408,12 +407,12 @@ export function renderTargetProfile(existingSource) {
       return existingSource;
     }
   }
-  return readFileSync(new URL("../../../.code-studio/target-profile.json", import.meta.url), "utf8");
+  return readFileSync(new URL("../../../../.code-studio/target-profile.json", import.meta.url), "utf8");
 }
 
 export function renderCreateApplicationRunConfiguration() {
   return `<component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Code Studio - 创建应用" type="NodeJSConfigurationType" application-parameters="add app &quot;$Prompt:应用模块名:my-app$&quot;" path-to-js-file="$PROJECT_DIR$/studio/packages/cli/bin/code-studio.js" working-dir="$PROJECT_DIR$">
+  <configuration default="false" name="Code Studio - 创建应用" type="NodeJSConfigurationType" application-parameters="add app &quot;$Prompt:应用模块名:my-app$&quot;" path-to-js-file="$PROJECT_DIR$/studio/packages/common/cli/bin/code-studio.js" working-dir="$PROJECT_DIR$">
     <method v="2" />
   </configuration>
 </component>

@@ -1,8 +1,8 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/persistence.module-template.yaml
-  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../../build-config/persistence.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
   - ../impl-object-storage-ktor: exported
@@ -17,6 +17,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:object-storage:impl-object-storage-postgresql"
+          moduleId: ":lib:common:object-storage:impl-object-storage-postgresql"
           logSeverity: info
           versionCheckSeverity: info

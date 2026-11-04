@@ -3,7 +3,7 @@ product: jvm/lib
 description: 提供按具体泛型签名解析依赖实例的通用能力。
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
   - $libs.koin.core

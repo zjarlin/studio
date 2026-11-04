@@ -1,8 +1,8 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/persistence.module-template.yaml
-  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../../build-config/persistence.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
   - ../../compiler/lowcode-metadata: exported
@@ -25,6 +25,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:lowcode:lowcode-runtime"
+          moduleId: ":lib:common:lowcode:lowcode-runtime"
           logSeverity: info
           versionCheckSeverity: info

@@ -1147,7 +1147,7 @@ async function upgrade(values, context) {
   runCommand("git", ["pull", "--ff-only", "origin", "HEAD"], { cwd: path.join(root, "studio") });
   // Reload after pulling so initialization uses the updated repository implementation.
   runCommand(process.execPath, [
-    path.join(root, "studio", "packages", "cli", "bin", "code-studio.js"),
+    path.join(root, "studio", "packages", "common", "cli", "bin", "code-studio.js"),
     "init", root, "--yes", "--studio-repo", repository,
   ], { cwd: root, env: context.env });
   context.output("studio checkout updated");

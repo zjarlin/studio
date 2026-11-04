@@ -3,11 +3,11 @@ product: jvm/lib
 description: 为应用初始壳和无启动类的 library 提供通用开发宿主。
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
   - ../../metadata/impl-metadata-service
-  - ../../report
+  - ../../../biz/report
   - ../server
   - $libs.hikari
   - $libs.ktor.serialization.jackson3
@@ -32,6 +32,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:studio:impl-development-host"
+          moduleId: ":lib:common:studio:impl-development-host"
           logSeverity: info
           versionCheckSeverity: info

@@ -3,7 +3,7 @@ product: jvm/lib
 description: 聚合低代码元数据及各独立产物编译器。
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
   - ../../studio/studio-runtime: exported

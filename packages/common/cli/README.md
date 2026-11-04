@@ -28,7 +28,7 @@ to verify migration and data preservation between two built application versions
 ## Repository launcher
 
 The npm package is a repository launcher. It clones your selected Git remote's default
-branch and invokes `studio/packages/cli/bin/code-studio.js`. It does not contain
+branch and invokes `studio/packages/common/cli/bin/code-studio.js`. It does not contain
 the scaffolding implementation, templates, module paths, or frontend assets.
 Those stay in their owning repositories and change independently. Host Vue
 pages do not require publishing the launcher again.
@@ -146,7 +146,7 @@ npm run dev
 验证模板与生成器：
 
 ```shell
-npm --prefix packages/cli test
+npm --prefix packages/common/cli test
 # 在生成的 ui/ 中执行
 npm ci
 npm run check
@@ -160,7 +160,7 @@ npm run check
 
 因此，创建成功、CLI 参数转发测试通过或前端构建成功，均不等于完整业务模块的端到端验收。完整验收必须从独立工作区和数据库开始，实际完成元数据定义、迁移、源码与客户端生成、宿主接入、后端启动，再在页面执行 CRUD 并核对数据库数据。
 
-Yudao 前端还会初始化“系统管理”和“基础设施”菜单及公共页面：用户、角色、菜单、部门、岗位、字典、登录/操作日志、参数配置、文件/文件配置、API 访问/错误日志。页面原文件来自 `packages/system-*`，生成到 `ui/src/page-packages/`，来源清单随工程保存。默认 `app.config.json` 中 `dataMode: "api"`，请求配置的 `apiBase`，使用真实登录与后端服务。
+Yudao 前端还会初始化“系统管理”和“基础设施”菜单及公共页面：用户、角色、菜单、部门、岗位、字典、登录/操作日志、参数配置、文件/文件配置、API 访问/错误日志。页面原文件来自 `packages/system/system-*`，生成到 `ui/src/page-packages/`，来源清单随工程保存。默认 `app.config.json` 中 `dataMode: "api"`，请求配置的 `apiBase`，使用真实登录与后端服务。
 
 
 ### 初始管理员登录

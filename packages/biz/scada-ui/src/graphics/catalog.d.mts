@@ -1,1 +1,1 @@
-export * from '../../../canvas-kernel/src/catalog/catalog.mjs'
+export * from '../../../../common/canvas-kernel/src/catalog/catalog.mjs'

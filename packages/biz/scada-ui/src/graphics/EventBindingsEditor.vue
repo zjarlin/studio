@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CANVAS_EVENT_TYPES } from '../../../canvas-kernel/src/events/event-map.mjs'
+import { CANVAS_EVENT_TYPES } from '../../../../common/canvas-kernel/src/events/event-map.mjs'
 import type { ScadaAction } from '../types/scada'
 import { SCADA_ACTION_TYPES, type DrawingEventBinding } from './events.mjs'
 import { graphicsMessages } from './messages'

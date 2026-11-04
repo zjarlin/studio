@@ -1,6 +1,6 @@
 # 账号会话与个人中心
 
-宿主负责登录页、会话持久化、权限加载和 API 生命周期。个人中心界面来自 `packages/system-user/src/views/Profile/PersonalCenter.vue`，通过属性注入资料、翻译和保存操作，不依赖旧宿主的 Form、Cropper 或用户 Store。
+宿主负责登录页、会话持久化、权限加载和 API 生命周期。个人中心界面来自 `packages/system/system-user/src/views/Profile/PersonalCenter.vue`，通过属性注入资料、翻译和保存操作，不依赖旧宿主的 Form、Cropper 或用户 Store。
 
 `utils/auth.ts` 是请求客户端与路由共用的低层会话入口。所有数据模式都通过现有后端 `/system/auth/login` 使用账号密码登录，只接受真实访问令牌，不提供免密入口或独立本地认证。旧版空会话、演示标记与本地认证标记均失效；旧版未声明模式的后端令牌保持兼容。密码仅用于本次登录请求，不进入浏览器存储。
 

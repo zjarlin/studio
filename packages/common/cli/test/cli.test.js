@@ -11,7 +11,7 @@ import { readContributors } from "../src/workspace.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PACKAGE_VERSION = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, "package.json"), "utf8")).version;
-const REPOSITORY_ROOT = path.resolve(PACKAGE_ROOT, "../..");
+const REPOSITORY_ROOT = path.resolve(PACKAGE_ROOT, "../../..");
 const CLI = path.join(PACKAGE_ROOT, "bin", "code-studio.js");
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 const GIT_ENV = {
@@ -107,7 +107,7 @@ function createStudioRepository() {
   writeFileSync(path.join(repository, "README.md"), "# code-studio fixture\n");
   mkdirSync(path.join(repository, "modules"));
   mkdirSync(path.join(repository, "build-tools"));
-  cpSync(PACKAGE_ROOT, path.join(repository, "packages", "cli"), {
+  cpSync(PACKAGE_ROOT, path.join(repository, "packages", "common", "cli"), {
     recursive: true,
     filter: (source) => path.basename(source) !== "node_modules",
   });
@@ -222,7 +222,7 @@ test("source contributors include Studio-internal libraries", () => {
 
 test("npm tarball preserves the executable and root Apache license", () => {
   const packageLicense = readFileSync(path.join(PACKAGE_ROOT, "LICENSE"), "utf8");
-  const rootLicense = readFileSync(path.resolve(PACKAGE_ROOT, "../..", "LICENSE"), "utf8");
+  const rootLicense = readFileSync(path.resolve(PACKAGE_ROOT, "../../..", "LICENSE"), "utf8");
   assert.equal(packageLicense, rootLicense);
   const packageManifest = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, "package.json"), "utf8"));
   assert.deepEqual(packageManifest.bin, { "code-studio": "bin/code-studio.js" });
@@ -377,7 +377,7 @@ test("init preserves existing YAML and is idempotent", () => {
   for (const fileName of ["service-implementation.kt.tpl", "service.kt.tpl", "scheduled-job.kt.tpl"]) {
     assert.equal(
       readFileSync(path.join(workspace, ".code-studio", "templates", fileName), "utf8"),
-      readFileSync(path.join(workspace, "studio", "packages", "cli", "templates", fileName), "utf8"),
+      readFileSync(path.join(workspace, "studio", "packages", "common", "cli", "templates", fileName), "utf8"),
     );
   }
   assert.equal(readFileSync(createApplicationRunFile, "utf8"), createApplicationRun);
@@ -398,7 +398,9 @@ test("init preserves existing YAML and is idempotent", () => {
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),
     { formatVersion: 1, contributors: {} },
   );
-  assert.equal(project.modules.filter((entry) => entry === "./studio/lib/*/*").length, 1);
+  assert.equal(project.modules.filter((entry) => entry === "./studio/lib/biz/*").length, 1);
+  assert.equal(project.modules.filter((entry) => entry === "./studio/lib/common/*/*").length, 1);
+  assert.equal(project.modules.filter((entry) => entry === "./studio/lib/system/*").length, 1);
   assert.equal(project.modules.filter((entry) => entry === "./studio/lib/biz/iot/*").length, 1);
   assert.equal(project.modules.filter((entry) => entry === "./studio/build-tools/*").length, 1);
   assert.equal(project.modules.includes("./lib/*"), false);
@@ -413,7 +415,7 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.equal(existsSync(path.join(workspace, "kotlin.bat")), false);
   assert.equal(readFileSync(path.join(workspace, "studio", "kotlin"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "kotlin"), "utf8"));
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/NodeJSConfigurationType/), null);
-  assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/studio\/packages\/cli\/bin\/code-studio\.js/), null);
+  assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/studio\/packages\/common\/cli\/bin\/code-studio\.js/), null);
   assert.notEqual(readFileSync(createApplicationRunFile, "utf8").match(/\$Prompt:应用模块名:my-app\$/), null);
   assert.equal(git(path.join(workspace, "studio"), "remote", "get-url", "origin"), repository);
   // studio 必须是 git submodule：只写进 .gitignore 的话，流水线 checkout 后根本没有 studio/。
@@ -422,11 +424,11 @@ test("init preserves existing YAML and is idempotent", () => {
     readFileSync(path.join(workspace, ".gitmodules"), "utf8"),
     `[submodule "studio"]\n\tpath = studio\n\turl = ${repository}\n`,
   );
-  const studioCliModules = path.join(workspace, "studio", "packages", "cli", "node_modules");
+  const studioCliModules = path.join(workspace, "studio", "packages", "common", "cli", "node_modules");
   assert.equal(existsSync(path.join(studioCliModules, "yaml", "package.json")), false);
   const lazyBootstrap = spawnSync(
     process.execPath,
-    [path.join(workspace, "studio", "packages", "cli", "bin", "code-studio.js"), "--version"],
+    [path.join(workspace, "studio", "packages", "common", "cli", "bin", "code-studio.js"), "--version"],
     { cwd: workspace, env: GIT_ENV, encoding: "utf8" },
   );
   assertSuccess(lazyBootstrap);
@@ -466,7 +468,7 @@ test("upgrade follows the current origin and reloads the initializer from a deta
   const movedRepository = temporaryDirectory("moved-upstream");
   git(workspace, "clone", repository, movedRepository);
   git(studio, "remote", "set-url", "origin", movedRepository);
-  const workspaceSource = path.join(movedRepository, "packages", "cli", "src", "workspace.js");
+  const workspaceSource = path.join(movedRepository, "packages", "common", "cli", "src", "workspace.js");
   writeFileSync(workspaceSource, readFileSync(workspaceSource, "utf8")
     .replace('  "./studio/tools/client-contract",', '  "./studio/tools/client-contract",\n  "./studio/new-modules/*",'));
   git(movedRepository, "add", ".");
@@ -580,18 +582,18 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.match(appModule, /\/\/studio\/build-config\/code-studio\.module-template\.yaml/);
   assert.doesNotMatch(appModule, /\/\/lib\/infra\//);
   assert.match(appModule, /\/\/lib\/orders-lib/);
-  assert.match(appModule, /\/\/studio\/lib\/studio\/impl-studio-ktor/);
+  assert.match(appModule, /\/\/studio\/lib\/common\/studio\/impl-studio-ktor/);
   assert.match(appModule, /\/\/studio\/lib\/system\/user/);
-  assert.match(appModule, /\/\/studio\/lib\/database\/impl-database-ktor/);
+  assert.match(appModule, /\/\/studio\/lib\/common\/database\/impl-database-ktor/);
   assert.match(appModule, /mainClass: application\.orders\.ApplicationKt/);
   // 业务库承载元数据生成的实体、Service 与 Controller，必须带持久化与 CRUD 依赖。
   assert.match(companionLibraryModule, /\/\/studio\/build-config\/persistence\.module-template\.yaml/);
   assert.match(companionLibraryModule, /\/\/studio\/build-config\/dependency-injection\.module-template\.yaml/);
-  assert.match(companionLibraryModule, /\/\/studio\/lib\/crud\/platform-crud/);
-  assert.match(companionLibraryModule, /\/\/studio\/lib\/lowcode\/lowcode-runtime: exported/);
-  assert.match(companionLibraryModule, /\/\/studio\/lib\/dictionary\/translation/);
+  assert.match(companionLibraryModule, /\/\/studio\/lib\/common\/crud\/platform-crud/);
+  assert.match(companionLibraryModule, /\/\/studio\/lib\/common\/lowcode\/lowcode-runtime: exported/);
+  assert.match(companionLibraryModule, /\/\/studio\/lib\/common\/dictionary\/translation/);
   assert.match(companionLibraryModule, /moduleId: ":lib:orders-lib"/);
-  assert.match(libraryModule, /\/\/studio\/lib\/crud\/platform-crud/);
+  assert.match(libraryModule, /\/\/studio\/lib\/common\/crud\/platform-crud/);
   assert.match(libraryModule, /moduleId: ":lib:identity:users"/);
   const applicationSource = readFileSync(path.join(workspace, "apps", "orders", "src", "main", "kotlin", "application", "orders", "Application.kt"), "utf8");
   assert.match(applicationSource, /^package application\.orders\n/);
@@ -627,11 +629,10 @@ test("add app creates a companion library and autonomous contributors", () => {
     "./lib/*",
     "./lib/*/*",
     "./studio/build-tools/*",
-    "./studio/lib/*/*",
+    "./studio/lib/biz/*",
     "./studio/lib/biz/iot/*",
-    "./studio/lib/report",
-    "./studio/lib/scada",
-    "./studio/lib/site",
+    "./studio/lib/common/*/*",
+    "./studio/lib/system/*",
     "./studio/tools/client-contract",
   ]);
   assert.deepEqual(project.plugins, [
@@ -754,7 +755,7 @@ test("generate pipeline --target desktop adds Electron packaging without changin
   writeFileSync(settingsFile, customSettings);
 
   const moduleFile = path.join(workspace, "apps/orders/module.yaml");
-  const oldModule = readFileSync(moduleFile, "utf8").replace("  - //studio/lib/object-storage/impl-object-storage-local\n", "");
+  const oldModule = readFileSync(moduleFile, "utf8").replace("  - //studio/lib/common/object-storage/impl-object-storage-local\n", "");
   writeFileSync(moduleFile, oldModule);
   assertSuccess(run(workspace, "generate", "pipeline", "orders", "--target", "desktop", "--dry-run"));
   assert.equal(readFileSync(moduleFile, "utf8"), oldModule);
@@ -764,7 +765,7 @@ test("generate pipeline --target desktop adds Electron packaging without changin
   assertSuccess(result);
 
   assert.equal(readFileSync(settingsFile, "utf8"), customSettings);
-  assert.match(readFileSync(moduleFile, "utf8"), /\/\/studio\/lib\/object-storage\/impl-object-storage-local/);
+  assert.match(readFileSync(moduleFile, "utf8"), /\/\/studio\/lib\/common\/object-storage\/impl-object-storage-local/);
   const desktopSettings = readFileSync(path.join(workspace, "apps/orders/.teamcity-orders-desktop/settings.kts"), "utf8");
   assert.match(desktopSettings, /Application_orders_Desktop_Mac/);
   assert.match(desktopSettings, /Application_orders_Desktop_Windows/);
@@ -847,8 +848,8 @@ test("iot preset adds IoT dependencies and contributors", () => {
 
   const module = readFileSync(path.join(workspace, "apps", "iotdemo", "module.yaml"), "utf8");
   assert.match(module, /\/\/studio\/lib\/biz\/iot/);
-  assert.match(module, /\/\/studio\/lib\/iot\/impl-iot-ktor/);
-  assert.match(module, /\/\/studio\/lib\/iot\/protocol-reader/);
+  assert.match(module, /\/\/studio\/lib\/biz\/iot\/impl-iot-ktor/);
+  assert.match(module, /\/\/studio\/lib\/biz\/iot\/protocol-reader/);
   assert.match(module, /\/\/studio\/lib\/system\/area/);
 
   const commonConfig = readFileSync(path.join(workspace, "apps", "iotdemo", "src", "main", "resources", "config", "common.yaml"), "utf8");
@@ -869,7 +870,7 @@ test("iot preset adds IoT dependencies and contributors", () => {
   assertSuccess(run(plain, "init", "--yes", "--skip-submodule", "--app", "plain"));
   const plainModule = readFileSync(path.join(plain, "apps", "plain", "module.yaml"), "utf8");
   assert.doesNotMatch(plainModule, /\/\/studio\/lib\/biz\/iot/);
-  assert.doesNotMatch(plainModule, /\/\/studio\/lib\/iot\/impl-iot-ktor/);
+  assert.doesNotMatch(plainModule, /\/\/studio\/lib\/biz\/iot\/impl-iot-ktor/);
 
   // 非法预设与位置错误都要拒绝。
   const invalid = run(plain, "add", "app", "bad", "--preset", "unknown");
@@ -911,7 +912,7 @@ test("additional applications use repository infrastructure without copying it",
   assertSuccess(run(workspace, "add", "app", "billing"));
 
   const billingModule = readFileSync(path.join(workspace, "apps", "billing", "module.yaml"), "utf8");
-  assert.match(billingModule, /\/\/studio\/lib\/studio\/impl-studio-ktor/);
+  assert.match(billingModule, /\/\/studio\/lib\/common\/studio\/impl-studio-ktor/);
   assert.match(billingModule, /\/\/lib\/billing-lib/);
   const contributors = JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8"));
   assert.equal(existsSync(path.join(workspace, "lib", "infra")), false);

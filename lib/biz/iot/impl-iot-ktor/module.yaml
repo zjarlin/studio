@@ -6,8 +6,8 @@ apply:
 
 dependencies:
   - ../device-runtime
-  - ../../../core/impl-application-ktor: exported
-  - ../../../database/impl-database-ktor
+  - ../../../common/core/impl-application-ktor: exported
+  - ../../../common/database/impl-database-ktor
   - $libs.kotlinx.coroutines.core
   - $libs.koin.ktor
 

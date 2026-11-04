@@ -10,9 +10,9 @@
     "check": "pnpm run check:kotlin && pnpm run test && pnpm run typecheck",
     "check:kotlin": "./kotlin check",
     "test": "pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:cli",
-    "test:cli": "npm --prefix packages/cli test",
-    "test:openapi-workbench": "pnpm --dir packages/openapi-workbench test",
-    "typecheck": "pnpm --dir packages/openapi-workbench typecheck && pnpm --dir packages/permission-meta typecheck",
-    "test:permission-meta": "pnpm --dir packages/permission-meta test"
+    "test:cli": "npm --prefix packages/common/cli test",
+    "test:openapi-workbench": "pnpm --dir packages/common/openapi-workbench test",
+    "typecheck": "pnpm --dir packages/common/openapi-workbench typecheck && pnpm --dir packages/common/permission-meta typecheck",
+    "test:permission-meta": "pnpm --dir packages/common/permission-meta test"
   }
 }

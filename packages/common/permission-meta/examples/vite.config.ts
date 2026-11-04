@@ -2,7 +2,7 @@
 import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
-import { permissionMeta } from '@addzero/permission-meta/vite'
+import { permissionMeta } from '@zjarlin/permission-meta/vite'
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),

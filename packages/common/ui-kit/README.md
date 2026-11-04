@@ -1,6 +1,6 @@
 # ui-kit
 
-跨应用复用的基础 UI 与类型工具，**唯一实现**在 `studio/packages/ui-kit`：
+跨应用复用的基础 UI 与类型工具，**唯一实现**在 `studio/packages/common/ui-kit`：
 
 - `components/UploadFile`（`UploadFile`/`UploadImg`/`UploadImgs` + `useUpload`）
 - `components/ImageViewer`（`createImageViewer`）

@@ -3,7 +3,7 @@ import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
 import App from './App.vue'
 // 运行期指令：编译期已经把 metaId 写进指令参数，这里只提供「当前用户授权列表」。
-import { installPermissionMeta } from '@addzero/permission-meta/runtime'
+import { installPermissionMeta } from '@zjarlin/permission-meta/runtime'
 
 // 演示用授权：查询区的列表行放行，管理员区块故意不放行，用来观察被移除的节点。
 const GRANTED = [

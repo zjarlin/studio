@@ -21,7 +21,7 @@ Vue 3 `<script setup>` 工程的**编译期权限元数据采集器**：扫模�
 ```ts
 // vite.config.ts —— permissionMeta() 必须在 vue() 之前：它要改写 vue 的 compilerOptions
 import vue from '@vitejs/plugin-vue'
-import { permissionMeta } from '@addzero/permission-meta/vite'
+import { permissionMeta } from '@zjarlin/permission-meta/vite'
 
 export default defineConfig({
   plugins: [permissionMeta(), vue()],
@@ -30,7 +30,7 @@ export default defineConfig({
 
 ```ts
 // main.ts —— 运行期只提供当前会话的授权 id 列表
-import { installPermissionMeta } from '@addzero/permission-meta/runtime'
+import { installPermissionMeta } from '@zjarlin/permission-meta/runtime'
 
 installPermissionMeta(app, { granted: () => session.permissions })
 ```
@@ -69,7 +69,7 @@ pnpm demo:build    # 产物在 examples/dist 与 examples/meta-tree.json
 仓库内以 `workspace:*` 依赖即可。**跨仓库不要复制源码副本**，用本包 `pnpm pack` 出的 tgz：
 
 ```bash
-cd studio/packages/permission-meta && pnpm pack     # → addzero-permission-meta-<version>.tgz
+cd studio/packages/common/permission-meta && pnpm pack     # → zjarlin-permission-meta-<version>.tgz
 ```
 
 宿主把 tgz 放进自己的 `vendor/` 并以 `file:vendor/...tgz` 依赖（microkernel-admin 就是这么做的，

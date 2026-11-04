@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ElButton } from 'element-plus'
-import type { NodeDataRequest, SymbolNodeView } from '../../../../canvas-kernel/src/plugin/types.d.mts'
+import type { NodeDataRequest, SymbolNodeView } from '../../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import CategoryTree from './CategoryTree.vue'
 import QueryBar from './QueryBar.vue'
 import DataTable from './DataTable.vue'

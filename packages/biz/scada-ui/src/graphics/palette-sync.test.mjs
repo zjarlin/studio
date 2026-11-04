@@ -8,7 +8,7 @@ import {
   symbolPalette,
   normalizeCanvasTheme,
   detectCanvasTheme
-} from '../../../canvas-kernel/src/theme/canvas-theme.mjs'
+} from '../../../../common/canvas-kernel/src/theme/canvas-theme.mjs'
 
 // 画布由 Leafer 绘制，取色在 JS 里；DOM 由 CSS 令牌取色。两者是同一套皮肤的两半，
 // 这个测试把它们逐值钉住：任何一边改了值而另一边没跟上，都会在这里失败。

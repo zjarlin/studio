@@ -2,7 +2,7 @@
 
 ## 公共入口与边界
 
-仓库依赖 `//studio/lib/compiler/frontend`。`FrontendSourceCompiler.compile(model, modelsByCode)` 消费 `lowcode-metadata` LSI，返回确定性的源码文件；`FrontendSourceWorkspace(path).materialize(compilations)` 只替换生成标记覆盖的目录，保护手写代码。不得把具体业务 HTTP 调用塞进编译器。
+仓库依赖 `//studio/lib/common/compiler/frontend`。`FrontendSourceCompiler.compile(model, modelsByCode)` 消费 `lowcode-metadata` LSI，返回确定性的源码文件；`FrontendSourceWorkspace(path).materialize(compilations)` 只替换生成标记覆盖的目录，保护手写代码。不得把具体业务 HTTP 调用塞进编译器。
 
 ## 详情面板
 

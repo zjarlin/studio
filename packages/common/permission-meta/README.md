@@ -1,6 +1,6 @@
-# @addzero/permission-meta
+# @zjarlin/permission-meta
 
-> 位置：`studio/packages/permission-meta`（本仓库是唯一源码来源）。跨仓库接入用本包 `pnpm pack`
+> 位置：`studio/packages/common/permission-meta`（本仓库是唯一源码来源）。跨仓库接入用本包 `pnpm pack`
 > 出的 tgz（宿主以 `file:vendor/<tgz>` 依赖），不复制源码、不走外网 git；详见
 > [AGENTS.md](AGENTS.md#跨仓库接入当前唯一方式)。
 
@@ -16,9 +16,9 @@
 
 | 入口 | 职责 | 依赖 |
 | --- | --- | --- |
-| `@addzero/permission-meta/vite` | 编译器 transform：采 `v-meta` → 元树；把 `metaId` 静态注入 `v-permission-meta` | vite, vue/compiler-sfc |
-| `@addzero/permission-meta/meta` | 纯函数：模板 AST → 元树。无 vite、无 Vue 运行时，可整体搬走 | 无 |
-| `@addzero/permission-meta/runtime` | `v-permission-meta` 指令：拿编译期写死的 `metaId` 查授权集合 | vue |
+| `@zjarlin/permission-meta/vite` | 编译器 transform：采 `v-meta` → 元树；把 `metaId` 静态注入 `v-permission-meta` | vite, vue/compiler-sfc |
+| `@zjarlin/permission-meta/meta` | 纯函数：模板 AST → 元树。无 vite、无 Vue 运行时，可整体搬走 | 无 |
+| `@zjarlin/permission-meta/runtime` | `v-permission-meta` 指令：拿编译期写死的 `metaId` 查授权集合 | vue |
 
 ## 标记方案
 
@@ -139,7 +139,7 @@
 // vite.config.ts
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
-import { permissionMeta } from '@addzero/permission-meta/vite'
+import { permissionMeta } from '@zjarlin/permission-meta/vite'
 
 export default defineConfig({
   plugins: [
@@ -153,7 +153,7 @@ export default defineConfig({
 ```ts
 // main.ts —— 运行期只提供「当前用户授权 id 列表」
 import { createApp } from 'vue'
-import { installPermissionMeta } from '@addzero/permission-meta/runtime'
+import { installPermissionMeta } from '@zjarlin/permission-meta/runtime'
 import App from './App.vue'
 
 createApp(App)
@@ -212,8 +212,8 @@ createApp(App)
 以及运行期指令一次演完：
 
 ```bash
-pnpm --filter @addzero/permission-meta-demo dev     # 或
-node node_modules/vite/bin/vite.js --config packages/permission-meta/examples/vite.config.ts
+pnpm --filter @zjarlin/permission-meta-demo dev     # 或
+node node_modules/vite/bin/vite.js --config packages/common/permission-meta/examples/vite.config.ts
 ```
 
 构建一次看产物（会在示例目录生成 `meta-tree.json`）：
@@ -225,7 +225,7 @@ pnpm demo:meta
 ## 目录
 
 ```
-packages/permission-meta/
+packages/common/permission-meta/
   src/meta.ts      # 纯逻辑：AST → 元树，字面量解析，黑名单判据
   src/vite.ts      # 编译器 transform + 宿主插件（采集、注入、写文件、HMR）
   src/runtime.ts   # v-permission-meta 指令

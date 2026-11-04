@@ -2,7 +2,7 @@ import type {
   CanvasPlugin,
   PropertyContribution,
   SymbolPlugin
-} from '../../../../canvas-kernel/src/plugin/types.d.mts'
+} from '../../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import CategoryTree from './CategoryTree.vue'
 import QueryBar from './QueryBar.vue'
 import ActionButton from './ActionButton.vue'

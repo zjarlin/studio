@@ -1,5 +1,5 @@
-import type { CanvasEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
-import type { EventPayload } from '../../../canvas-kernel/src/plugin/types.d.mts'
+import type { CanvasEventType } from '../../../../common/canvas-kernel/src/events/event-map.d.mts'
+import type { EventPayload } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import type { DrawingScene } from './scene.mjs'
 
 export function createDrawingInteractionEvents(options: {

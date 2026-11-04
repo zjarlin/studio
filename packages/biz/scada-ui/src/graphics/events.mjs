@@ -1,4 +1,4 @@
-import { CANVAS_EVENT_TYPES } from '../../../canvas-kernel/src/events/event-map.mjs'
+import { CANVAS_EVENT_TYPES } from '../../../../common/canvas-kernel/src/events/event-map.mjs'
 import { normalizeEquivalentKey } from './keyboard.mjs'
 
 export const SCADA_ACTION_TYPES = [

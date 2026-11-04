@@ -6,8 +6,8 @@ apply:
 
 dependencies:
   - ../iot/spi-iot-driver: exported
-  - ../../plugin/plugin-core: exported
-  - ../../web/web-runtime: exported
+  - ../../common/plugin/plugin-core: exported
+  - ../../common/web/web-runtime: exported
 
 test-dependencies:
   - $libs.ktor.server.test.host

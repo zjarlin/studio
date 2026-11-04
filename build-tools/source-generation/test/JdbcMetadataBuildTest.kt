@@ -31,8 +31,8 @@ class JdbcMetadataBuildTest {
         val schema = "metadata_build_test_" + UUID.randomUUID().toString().replace("-", "")
         val config = LowcodeMetadataDatabaseConfig(jdbcUrl!!, username, password, schema)
         val repository = generateSequence(Path.of("").toAbsolutePath()) { it.parent }
-            .first { Files.exists(it.resolve("studio/lib/studio/server/src/main/resources/db/studio/core")) }
-        val core = repository.resolve("studio/lib/studio/server/src/main/resources/db/studio/core")
+            .first { Files.exists(it.resolve("studio/lib/common/studio/server/src/main/resources/db/studio/core")) }
+        val core = repository.resolve("studio/lib/common/studio/server/src/main/resources/db/studio/core")
         try {
             Flyway.configure().dataSource(jdbcUrl, username, password)
                 .schemas(schema).defaultSchema(schema).placeholders(mapOf("studioSchema" to schema))

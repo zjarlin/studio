@@ -7,7 +7,7 @@ dependencies:
   - ../spi-iot-driver: exported
 
 test-dependencies:
-  - ../../../web/web-runtime
+  - ../../../common/web/web-runtime
   - $libs.kotlinx.coroutines.core
 
 settings:

@@ -1,6 +1,6 @@
 // 流程编排的纯逻辑内核：节点目录、图校验、连线几何与不可变编辑操作。
 // 不接触 DOM、Leafer 或后端；画布组件只消费这里的结构，便于独立测试。
-import { layoutDag } from '../../../canvas-kernel/src/layout/dag-layout.mjs'
+import { layoutDag } from '../../../../common/canvas-kernel/src/layout/dag-layout.mjs'
 
 /** 与后端 ScadaFlowNodeType 对齐的节点类型；新增类型必须同时更新后端枚举与画布渲染。 */
 export const FLOW_NODE_TYPES = {

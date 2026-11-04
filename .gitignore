@@ -6,6 +6,8 @@
 build/
 **/build/
 **/dist/
+!packages/common/element-picker/dist/
+!packages/common/element-picker/dist/**
 **/node_modules/
 *.iml
 *.log

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { moduleScaffolds, renderApplication, renderGitignore } from "../src/workspace.js";
 
-const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const WORKSPACE_ROOT = path.resolve("/example-workspace");
 
 function application(mode = "source", segments = ["example"]) {
@@ -32,12 +32,12 @@ test("source applications use existing database authentication and starter modul
     "//lib/example-lib",
     "//studio/lib/system/user",
     "//studio/lib/system/message",
-    "//studio/lib/security/impl-security-ktor",
-    "//studio/lib/database/impl-database-ktor",
-    "//studio/lib/cache/impl-cache-ktor",
-    "//studio/lib/web/impl-web-ktor",
-    "//studio/lib/business-controller/impl-business-controller-ktor",
-    "//studio/lib/studio/impl-studio-ktor",
+    "//studio/lib/common/security/impl-security-ktor",
+    "//studio/lib/common/database/impl-database-ktor",
+    "//studio/lib/common/cache/impl-cache-ktor",
+    "//studio/lib/common/web/impl-web-ktor",
+    "//studio/lib/common/business-controller/impl-business-controller-ktor",
+    "//studio/lib/common/studio/impl-studio-ktor",
   ]) {
     assert.ok(manifest.dependencies.includes(dependency), dependency);
   }
@@ -119,7 +119,7 @@ test("runtime template follows the canonical Koin host and renders stable nested
   const app = application("source", ["operations", "my-app"]);
   const source = content(app, "src/main/kotlin/application/operations/my_app/Application.kt");
   assert.match(source, /^package application\.operations\.my_app\n/);
-  const compiler = readFileSync(path.join(REPOSITORY_ROOT, "lib/compiler/application/src/main/kotlin/site/addzero/application/compiler/ApplicationCompiler.kt"), "utf8");
+  const compiler = readFileSync(path.join(REPOSITORY_ROOT, "lib/common/compiler/application/src/main/kotlin/site/addzero/application/compiler/ApplicationCompiler.kt"), "utf8");
   for (const statement of [
     "EngineMain.main(configArguments + args)",
     "properties(mapOf(APPLICATION_CONFIG_PROPERTY to config))",

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { parse as parseToml } from "smol-toml";
 
-const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const catalog = parseToml(readFileSync(path.join(repository, "libs.versions.toml"), "utf8"));
 
 function* strings(value) {
@@ -61,7 +61,7 @@ test("source generation uses host configuration in standalone and nested workspa
     }
     assert.equal(
       resolveSetting(settings.platformMigrationDirectory),
-      path.join(platform, "lib/studio/server/src/main/resources/db/studio/core"),
+      path.join(platform, "lib/common/studio/server/src/main/resources/db/studio/core"),
     );
   }
 });

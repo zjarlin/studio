@@ -3,11 +3,11 @@ product: jvm/lib
 description: 提供 SCADA 画面、SVG 元素绑定、流程编排与实时运行 API。
 
 apply:
-  - ../../build-config/common-jvm.module-template.yaml
+  - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - ../metadata/metadata-core: exported
-  - ../studio/server: exported
+  - ../../common/metadata/metadata-core: exported
+  - ../../common/studio/server: exported
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin
   - $libs.flyway.core
@@ -37,6 +37,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:scada"
+          moduleId: ":lib:biz:scada"
           logSeverity: info
           versionCheckSeverity: info

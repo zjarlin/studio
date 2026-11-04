@@ -57,5 +57,5 @@ corepack pnpm test:page-packages
 在 Studio 仓库执行新增文件检查：
 
 ```bash
-git diff --check -- lib/site
+git diff --check -- lib/biz/site
 ```

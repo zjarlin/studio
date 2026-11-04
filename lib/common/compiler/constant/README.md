@@ -8,11 +8,11 @@
 
 ```yaml
 dependencies:
-  - //studio/lib/compiler/constant-compiler
+  - //studio/lib/common/compiler/constant-compiler
 
 settings:
   kotlin:
     ksp:
       processors:
-        - //studio/lib/compiler/constant-compiler
+        - //studio/lib/common/compiler/constant-compiler
 ```

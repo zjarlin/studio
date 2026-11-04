@@ -5,7 +5,7 @@
 
 ```sh
 kotlinc -classpath build/tasks/_deployment_jarJvm/deployment-jvm.jar -script \
-  studio/lib/compiler/deployment/scripts/generate.main.kts -- deployment.properties output-directory
+  studio/lib/common/compiler/deployment/scripts/generate.main.kts -- deployment.properties output-directory
 ```
 
 应用与环境字段对应 `LsiDeploymentDefinition` 和 `LsiDeploymentEnvironment`。

@@ -2,7 +2,7 @@
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { validateCanvasPlugin } from '../../../ui/src/plugin/validate.mjs'
+import { validateCanvasPlugin } from '../../../src/plugin/validate.mjs'
 
 const input = process.argv[2]
 if (!input) {

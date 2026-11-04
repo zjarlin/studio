@@ -1,6 +1,6 @@
 # DDL 编译与 SQLite 候选迁移
 
-仓库依赖入口为 `//studio/lib/compiler/ddl`。`DdlCompiler.compile(models)` 将低代码 LSI
+仓库依赖入口为 `//studio/lib/common/compiler/ddl`。`DdlCompiler.compile(models)` 将低代码 LSI
 编译为 `AutoDdlSchema`；复用 `ddlgenerator-core` 的模型、操作和结构规划器，不重新建立模型中间层。
 `DdlMigrationCompiler` 保留 PostgreSQL Studio 预览契约。SQLite JDBC 由模块以 runtime-only 提供。
 

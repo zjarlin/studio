@@ -232,38 +232,6 @@
 .industrial-library input::placeholder {
   color: var(--scada-text-faint);
 }
-.device-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-  padding-top: 5px;
-  border-top: 1px solid var(--edge);
-}
-.device-tools h3 {
-  width: 100%;
-  margin: 0;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-}
-.industrial-library .device-connect {
-  padding: 3px 6px;
-  font-size: 10px;
-}
-.industrial-library .device-connect.active {
-  color: var(--scada-text-accent);
-  border-color: var(--scada-accent-border);
-  background: var(--scada-bg-accent);
-}
-.device-hint {
-  width: 100%;
-  margin: 0;
-  color: var(--muted);
-  font-size: 9px;
-  line-height: 1.4;
-}
 .palette-hint {
   padding-top: 4px;
   color: var(--scada-text-faint);
@@ -479,13 +447,6 @@
   font-family: monospace;
   color: var(--scada-text-strong);
 }
-.property-actions {
-  display: flex;
-  gap: 7px;
-}
-.property-actions button {
-  flex: 1;
-}
 .industrial-library button.danger {
   color: var(--scada-danger);
 }
@@ -504,15 +465,6 @@
   font-size: 30px;
   color: var(--scada-text-faint);
   margin-bottom: 12px;
-}
-.commands-entry {
-  margin-top: auto;
-  padding-top: 22px;
-}
-.commands-entry button {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
 }
 .drawing-error {
   background: var(--scada-bg-danger);
@@ -622,10 +574,6 @@
   }
   .port-summary {
     padding: 0;
-  }
-  .commands-entry {
-    padding: 0;
-    margin: 0;
   }
   .selection-empty {
     padding: 4px;

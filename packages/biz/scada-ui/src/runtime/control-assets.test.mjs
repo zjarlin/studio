@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validateControlDocument, controlBlockRegistry } from '../../../../lib/scada/src/main/resources/scada-runtime/control-assets.mjs'
-import { evaluateFbd } from '../../../../lib/scada/src/main/resources/scada-runtime/control-logic.mjs'
+import { validateControlDocument, controlBlockRegistry } from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/control-assets.mjs'
+import { evaluateFbd } from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/control-logic.mjs'
 import { analyzeAssetGraph } from './assets.mjs'
-import { planAssetImport } from '../../../../lib/scada/src/main/resources/scada-runtime/imports.mjs'
+import { planAssetImport } from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/imports.mjs'
 
 const document = () => ({ version: 1, fbd: { tags: [{ key: 'level', value: '80' }], blocks: [
   { id: 'high', type: 'GT', inputs: { a: '#level', b: '=60' } }

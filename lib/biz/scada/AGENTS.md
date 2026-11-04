@@ -49,8 +49,8 @@ scada/runtime/index
 
 ```bash
 ./kotlin build -m scada
-node --test packages/scada-ui/src/graphics/scene.test.mjs
-node --test packages/scada-ui/src/runtime/assets.test.mjs
+node --test packages/biz/scada-ui/src/graphics/scene.test.mjs
+node --test packages/biz/scada-ui/src/runtime/assets.test.mjs
 ```
 
 以上从 Studio 根执行。前端验证在消费方现有 Vue 宿主运行，当前父仓库的入口为 `ui`；不得为验证在本包新增应用壳。
@@ -79,7 +79,7 @@ node --test packages/scada-ui/src/runtime/assets.test.mjs
 
 `scada-runtime/imports.mjs` 的 `planAssetImport(sourceState, targetState, input, targetDeviceIds)` 为宿主已授权的两份资产状态计算只读计划；JVM `ScadaEvaluator` 输入 action="plan-import"，字段为 source/target/request/targetDevices。模块选择 views/variables/functions/scripts/flows/dashboards 自动带入传递依赖（流程带入脚本及其位号、函数，大屏带入画面与变量），复用同标识兼容资源需明确传入 reuseIds；设备变量、画面与大屏直接设备绑定及流程设备读写节点使用 bindings 显式映射。
 
-返回 assets/items/conflicts/bindings/accepted/layout。assets 暂保留来源身份，宿主必须在原子提交时重新分配身份并映射画面与大屏的 variableId；大屏 SCREEN_REF 使用画面代码，不需要身份改写。本包不创建数据库记录或执行用户函数。宿主必须校验双方权限、映射设备归属、预览及提交修订、容量和请求大小，并且不复制运行配置与历史。存在冲突时不得部分导入。测试从父仓运行 `node --test studio/packages/scada-ui/src/runtime/imports.test.mjs`。
+返回 assets/items/conflicts/bindings/accepted/layout。assets 暂保留来源身份，宿主必须在原子提交时重新分配身份并映射画面与大屏的 variableId；大屏 SCREEN_REF 使用画面代码，不需要身份改写。本包不创建数据库记录或执行用户函数。宿主必须校验双方权限、映射设备归属、预览及提交修订、容量和请求大小，并且不复制运行配置与历史。存在冲突时不得部分导入。测试从父仓运行 `node --test studio/packages/biz/scada-ui/src/runtime/imports.test.mjs`。
 
 ## 图纸运行态事件
 
@@ -89,4 +89,4 @@ node --test packages/scada-ui/src/runtime/assets.test.mjs
 
 控制文档的 `fbd.tags` 与 `sfc.tags` 声明可携带 `variableId`，绑定同项目 `VARIABLE` 的稳定身份；`value` 保留为本地试算值，项目试算只有未绑定标签使用它。引用分析、保存、归档保护及跨项目引入都消费该绑定，引入后宿主重映射身份。
 
-`controlInputs(resource, assets, mode)` 返回当前图所需的传递变量依赖；`previewControl(resource, assets, observations, now, mode, state, singleStep)` 复用变量求值、FBD/SFC 内核，返回 value/quality/sampledAt/inputs。JVM 解释器 action `control-devices` 返回需要采样的设备身份，action `control-preview` 返回试算结果。宿主必须校验项目权限、保存资产及预期修订、设备归属，禁止用草稿替代保存定义；state 仅为当前图的临时步状态，不持久化也不触发设备动作。坏质量、缺失或过期返回空结果及实际质量，不能退回常量。验证从父仓运行 `node --test studio/packages/scada-ui/src/runtime/control-assets.test.mjs` 与 `./studio/kotlin test -m iot --include-classes='*ScadaAssetPreviewTest'`。
+`controlInputs(resource, assets, mode)` 返回当前图所需的传递变量依赖；`previewControl(resource, assets, observations, now, mode, state, singleStep)` 复用变量求值、FBD/SFC 内核，返回 value/quality/sampledAt/inputs。JVM 解释器 action `control-devices` 返回需要采样的设备身份，action `control-preview` 返回试算结果。宿主必须校验项目权限、保存资产及预期修订、设备归属，禁止用草稿替代保存定义；state 仅为当前图的临时步状态，不持久化也不触发设备动作。坏质量、缺失或过期返回空结果及实际质量，不能退回常量。验证从父仓运行 `node --test studio/packages/biz/scada-ui/src/runtime/control-assets.test.mjs` 与 `./studio/kotlin test -m iot --include-classes='*ScadaAssetPreviewTest'`。

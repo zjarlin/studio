@@ -1,8 +1,8 @@
 # Ktor 数据库启动模块
 
 本模块把宿主 Ktor `ApplicationConfig` 映射为 `DatabaseConfig`，使用 Koin 注册 HikariCP、Flyway、
-Jimmer SQL Client、事务和单实例任务锁。仓库依赖入口为 `lib/database/impl-database-ktor/module.yaml`，
-真实依赖是相邻 `persistence`、`lib/core/impl-application-ktor`、`lib/web/web-runtime` 与 Koin Ktor。
+Jimmer SQL Client、事务和单实例任务锁。仓库依赖入口为 `lib/common/database/impl-database-ktor/module.yaml`，
+真实依赖是相邻 `persistence`、`lib/common/core/impl-application-ktor`、`lib/common/web/web-runtime` 与 Koin Ktor。
 
 ## 配置与公共 API
 

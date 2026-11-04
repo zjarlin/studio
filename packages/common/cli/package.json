@@ -22,7 +22,7 @@
   "repository": {
     "type": "git",
     "url": "git+http://192.168.31.250:8000/zjarlin/code-studio.git",
-    "directory": "packages/cli"
+    "directory": "packages/common/cli"
   },
   "publishConfig": {
     "access": "public"

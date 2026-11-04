@@ -36,5 +36,5 @@ class TypedRouteParameterConventionTest {
     }
 
     private fun repositoryRoot(): Path = generateSequence(Path.of("").toAbsolutePath()) { path -> path.parent }
-        .first { path -> path.resolve("studio/lib/web/web-runtime/module.yaml").exists() }
+        .first { path -> path.resolve("studio/lib/common/web/web-runtime/module.yaml").exists() }
 }

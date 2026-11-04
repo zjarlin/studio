@@ -15,12 +15,12 @@ dependencies:
   - ../../system/user
   - ../../system/message
   - ../../system/foundation
-  - ../../dictionary/translation
-  - ../../lowcode/lowcode-runtime: exported
-  - ../../crud/platform-crud
-  - ../../web/web-runtime
-  - ../../core/platform-core
-  - ../../text/text-core
+  - ../../common/dictionary/translation
+  - ../../common/lowcode/lowcode-runtime: exported
+  - ../../common/crud/platform-crud
+  - ../../common/web/web-runtime
+  - ../../common/core/platform-core
+  - ../../common/text/text-core
   - $libs.kotlinx.serialization.json
 
 test-dependencies:
@@ -44,4 +44,4 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - ../../dictionary/translation
+        - ../../common/dictionary/translation

@@ -7,7 +7,7 @@ test-dependencies:
   - ..
   - ../iot-test-support
   - ../protocol-reader
-  - ../../../compiler/lowcode-contract-migration
-  - ../../../openapi/impl-openapi-ktor
+  - ../../../common/compiler/lowcode-contract-migration
+  - ../../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 

@@ -71,7 +71,7 @@ Linux 的 `basic_text` 不视为加密；没有可靠后端时使用私有权限
 和 package.json 的打包文件清单。普通重新生成继续保留已有文件，不覆盖宿主自定义。
 `--desktop-smoke-data` 把所有分类目录限制在指定测试根下，测试不迁移真实用户资料。
 
-验证：在工作区根执行 `node --test studio/packages/cli/test/desktop-paths.test.js studio/packages/cli/test/desktop.test.js`，
+验证：在工作区根执行 `node --test studio/packages/common/cli/test/desktop-paths.test.js studio/packages/common/cli/test/desktop.test.js`，
 再运行真实宿主的打包启动与旧资料升级验收。原生 Windows/Linux 凭据库和升级仍需在对应系统验证。
 
 ## Required application compatibility
@@ -201,7 +201,7 @@ that a failing migration rolls back earlier DDL in the same migration transactio
 From the workspace root, validate real packaged backend resources with:
 
 ```sh
-node studio/packages/cli/scripts/verify-generated-backend.mjs \
+node studio/packages/common/cli/scripts/verify-generated-backend.mjs \
   --resources /path/to/Application.app/Contents/Resources \
   --credentials /private/path/administrator.json
 ```

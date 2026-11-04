@@ -154,7 +154,7 @@ object DefaultApplicationCatalog {
                 "postgresql",
                 "PostgreSQL",
                 "Jimmer、Flyway 和 PostgreSQL 数据源",
-                "//studio/lib/database/impl-database-ktor",
+                "//studio/lib/common/database/impl-database-ktor",
                 true,
                 builtInConfiguration = listOf(
                     environmentConfiguration(
@@ -272,7 +272,7 @@ object DefaultApplicationCatalog {
                 "postgresql",
                 "PostgreSQL 对象存储",
                 "使用 BYTEA 保存对象内容",
-                "//studio/lib/object-storage/impl-object-storage-postgresql",
+                "//studio/lib/common/object-storage/impl-object-storage-postgresql",
                 true,
                 builtInConfiguration = listOf(
                     literalConfiguration("app.objectStorage.type", "pg", "对象存储实现类型"),
@@ -283,7 +283,7 @@ object DefaultApplicationCatalog {
                 "local",
                 "本地文件对象存储",
                 "使用宿主持久化目录保存对象内容",
-                "//studio/lib/object-storage/impl-object-storage-local",
+                "//studio/lib/common/object-storage/impl-object-storage-local",
                 true,
                 builtInConfiguration = listOf(
                     literalConfiguration("app.objectStorage.type", "local", "对象存储实现类型"),
@@ -299,7 +299,7 @@ object DefaultApplicationCatalog {
                 "minio",
                 "MinIO",
                 "兼容 S3 的独立对象存储",
-                "//studio/lib/object-storage/impl-object-storage-minio",
+                "//studio/lib/common/object-storage/impl-object-storage-minio",
                 true,
                 builtInConfiguration = listOf(
                     literalConfiguration("app.objectStorage.type", "minio", "对象存储实现类型"),
@@ -336,7 +336,7 @@ object DefaultApplicationCatalog {
                     ),
                 ),
             ),
-            provider("cache", "postgresql", "PostgreSQL 缓存", "基于 PostgreSQL 的共享键值缓存", "//studio/lib/cache/impl-cache-ktor", true),
+            provider("cache", "postgresql", "PostgreSQL 缓存", "基于 PostgreSQL 的共享键值缓存", "//studio/lib/common/cache/impl-cache-ktor", true),
         ),
         builtInConfiguration = listOf(
             environmentConfiguration(

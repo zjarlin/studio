@@ -1,9 +1,9 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
-  - ../../../build-config/dependency-injection.module-template.yaml
-  - ../../../build-config/http-contract.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
+  - ../../../../build-config/http-contract.module-template.yaml
 
 dependencies:
   - ../../core/impl-application-ktor: exported
@@ -23,7 +23,7 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:business-controller:impl-business-controller-ktor"
+          moduleId: ":lib:common:business-controller:impl-business-controller-ktor"
           logSeverity: info
           versionCheckSeverity: info
 

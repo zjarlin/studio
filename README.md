@@ -102,7 +102,7 @@ The application datasource contains the `code_studio` control schema. Core migra
 the consuming workspace's application module (legacy layouts use `apps/<app>/desktop`) and a separate `.teamcity-<app>-desktop` settings directory.
 Existing Web pipelines and customized files are preserved. The native builds
 bundle a Java runtime and target macOS DMG, Windows NSIS and Linux AppImage.
-See the [desktop host contract](packages/cli/templates/desktop/README.md).
+See the [desktop host contract](packages/common/cli/templates/desktop/README.md).
 
 The default generated application includes SQLite business schemas, tenant and
 role seeds, dictionaries, administrator/navigation initialization, runtime contracts
@@ -153,11 +153,11 @@ Requirements are JDK 21, Node.js 22 or newer, and pnpm 10.
 
 ```shell
 pnpm install --frozen-lockfile
-npm --prefix packages/cli ci
+npm --prefix packages/common/cli ci
 ./kotlin check
 pnpm run test:openapi-workbench
 pnpm run typecheck
-npm --prefix packages/cli test
+npm --prefix packages/common/cli test
 ```
 
 CI runs Kotlin, TypeScript utility, and CLI checks both as a standalone checkout and as a `studio/` submodule in a minimal host. Tagged `v*` releases publish the `code-studio` npm package with provenance.
@@ -166,13 +166,13 @@ An npm trusted publisher can only be configured after the package exists. Bootst
 
 ## Layout
 
-- `lib`: reusable backend libraries (systems, IoT business, protocol drivers, compilers, runtime).
-- `packages`: reusable frontend packages (Vue pages, components, Vue build-time tooling).
+- `lib/{biz,system,common}`: reusable backend libraries, split into business, system, and common buckets.
+- `packages/{biz,system,common}`: reusable frontend packages, split into business, system, and common buckets.
 - `tools/client-contract`: emits the OpenAPI contract consumed by host Vue applications.
-- `lib/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
-- `lib/compiler` and feature directories: LSI compilers, runtime contracts, embedded server, and reusable development host.
+- `lib/common/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
+- `lib/common/compiler` and feature directories: LSI compilers, runtime contracts, embedded server, and reusable development host.
 - `build-tools`: incremental Amper plugins.
 - `tools/dev-host`: thin standalone launcher for the reusable library development host.
-- `packages/cli`: public `code-studio` npm package.
-- `packages/openapi-workbench`: framework-neutral OpenAPI inspection and TypeScript generation utilities.
-- `packages/permission-meta`: Vue 3 build-time `v-meta` collector that emits a tree-shaped permission metadata file and injects stable ids into the runtime `v-permission-meta` directive.
+- `packages/common/cli`: public `code-studio` npm package.
+- `packages/common/openapi-workbench`: framework-neutral OpenAPI inspection and TypeScript generation utilities.
+- `packages/common/permission-meta`: Vue 3 build-time `v-meta` collector that emits a tree-shaped permission metadata file and injects stable ids into the runtime `v-permission-meta` directive.

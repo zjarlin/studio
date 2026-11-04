@@ -10,7 +10,7 @@ export const SQLITE_ADMINISTRATOR_FILE =
   "src/main/resources/db/migration-sqlite/V20260926_130000__initialize_administrator.sql";
 
 const USER_SEED = new URL(
-  "../../../lib/system/user/src/main/resources/db/migration/V20260702_170700__system_user_initial_data.sql",
+  "../../../../lib/system/user/src/main/resources/db/migration/V20260702_170700__system_user_initial_data.sql",
   import.meta.url,
 );
 let preinstalledUsernames;

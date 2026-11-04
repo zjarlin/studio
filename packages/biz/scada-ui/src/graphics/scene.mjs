@@ -1,4 +1,4 @@
-import { normalizeSymbolConfig } from '../../../canvas-kernel/src/plugin/config.mjs'
+import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
 import { INDUSTRIAL_SYMBOLS, SYMBOL_STATES, findSymbol, symbolPalette } from './catalog.mjs'
 import { validateEventBindings } from './events.mjs'
 import { validateShapeInput } from './input.mjs'

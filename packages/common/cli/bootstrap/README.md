@@ -1,7 +1,7 @@
 # Repository Launcher
 
 The npm package only locates or clones the selected Studio repository and invokes
-its stable `packages/cli/bin/code-studio.js` entrypoint. Templates, module paths,
+its stable `packages/common/cli/bin/code-studio.js` entrypoint. Templates, module paths,
 frontend selection, validation and upgrade behavior belong to the checkout.
 
 New checkouts require `--studio-repo <url>` or

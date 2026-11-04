@@ -6,5 +6,5 @@ apply:
 dependencies:
   - ../iot-contracts: exported
   - ../iot-assembly: exported
-  - ../../../compiler/lowcode-contract-migration: exported
+  - ../../../common/compiler/lowcode-contract-migration: exported
   - $libs.ktor.server.test.host: exported

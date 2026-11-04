@@ -1,7 +1,7 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
   - ../../cache/platform-cache: exported
@@ -36,6 +36,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:web:web-runtime"
+          moduleId: ":lib:common:web:web-runtime"
           logSeverity: info
           versionCheckSeverity: info

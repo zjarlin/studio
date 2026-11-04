@@ -5,11 +5,11 @@ apply:
   - ../../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - ../../../scada
+  - ../../scada
   - ../iot-scada
   - ../device-runtime
-  - ../../../core/impl-application-ktor: exported
-  - ../../../database/impl-database-ktor
+  - ../../../common/core/impl-application-ktor: exported
+  - ../../../common/database/impl-database-ktor
   - $libs.kotlinx.coroutines.core
 
 test-dependencies:

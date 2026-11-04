@@ -1,9 +1,9 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
-  - ../../../build-config/dependency-injection.module-template.yaml
-  - ../../../build-config/http-contract.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
+  - ../../../../build-config/http-contract.module-template.yaml
 
 dependencies:
   - ../../compiler/openapi
@@ -26,6 +26,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:openapi:impl-openapi-ktor"
+          moduleId: ":lib:common:openapi:impl-openapi-ktor"
           logSeverity: info
           versionCheckSeverity: info

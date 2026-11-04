@@ -15,5 +15,5 @@ Vue 3、Element Plus 与 form-create 的纯渲染组件；不导入宿主请求�
 不会调用 Studio 编辑接口。修改元数据后需按既有流程发布运行时契约并重启后端，
 无需重新生成业务 Vue 页面。详情、权限按钮和树选择由业务页组合。
 
-验证：在消费宿主 UI 目录运行 `node --test ../../../studio/packages/metadata-ui/test/page.test.cjs`。
+验证：在消费宿主 UI 目录运行 `node --test ../../../studio/packages/common/metadata-ui/test/page.test.cjs`。
 类型检查：同一目录运行 `pnpm run typecheck:metadata-ui`。

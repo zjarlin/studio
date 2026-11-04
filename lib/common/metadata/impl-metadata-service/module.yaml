@@ -3,7 +3,7 @@ product: jvm/lib
 description: 提供 contributor 隔离的 Studio 元数据 JDBC 存储与 HTTP API。
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
   - ../metadata-core: exported

@@ -230,8 +230,8 @@ function hasSourceInfrastructure(root) {
   const indicators = [
     "//lib/infra/",
     "//studio/lib/system/",
-    "//lib/cache/impl-cache-ktor",
-    "//lib/object-storage/impl-object-storage-postgresql",
+    "//lib/common/cache/impl-cache-ktor",
+    "//lib/common/object-storage/impl-object-storage-postgresql",
   ];
   return moduleSources(root).some((source) => indicators.some((indicator) => source.includes(indicator)));
 }

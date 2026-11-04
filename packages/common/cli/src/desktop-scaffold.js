@@ -4,7 +4,7 @@ import { FLAT_APPLICATION_DIRECTORY, resolveWorkspaceLayout } from "./workspace.
 import { isSeq, parseDocument } from "yaml";
 
 const templateDirectory = new URL("../templates/desktop/", import.meta.url);
-const localProvider = "//studio/lib/object-storage/impl-object-storage-local";
+const localProvider = "//studio/lib/common/object-storage/impl-object-storage-local";
 
 export function validateDesktopInitialization(root, relativeModule) {
   const directory = path.join(root, relativeModule, "src/main/resources/db/migration-sqlite");

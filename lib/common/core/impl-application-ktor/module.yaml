@@ -1,7 +1,7 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
   - ../platform-core: exported

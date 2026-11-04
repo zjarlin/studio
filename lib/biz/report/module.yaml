@@ -3,11 +3,11 @@ product: jvm/lib
 description: 提供报表与电子表格模板的存储、编译、填充和 HTTP API。
 
 apply:
-  - ../../build-config/common-jvm.module-template.yaml
+  - ../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - ../metadata/metadata-core: exported
-  - ../studio/server: exported
+  - ../../common/metadata/metadata-core: exported
+  - ../../common/studio/server: exported
   - $libs.jackson.databind
   - $libs.jackson.module.kotlin
   - $libs.flyway.core
@@ -34,6 +34,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:report"
+          moduleId: ":lib:biz:report"
           logSeverity: info
           versionCheckSeverity: info

@@ -63,7 +63,7 @@ test("seed account reader follows columns and handles quoted commas and escaped 
 test("conflicting seeded usernames are rejected before any workspace writes", async (t) => {
   const source = readFileSync(
     new URL(
-      "../../../lib/system/user/src/main/resources/db/migration/V20260702_170700__system_user_initial_data.sql",
+      "../../../../lib/system/user/src/main/resources/db/migration/V20260702_170700__system_user_initial_data.sql",
       import.meta.url,
     ),
     "utf8",
@@ -119,7 +119,7 @@ test("administrator migration occupies the reserved Flyway slot and grants only 
   assert.doesNotMatch(result.content, /\bUPDATE\b|\bDELETE\b|\bTRUNCATE\b/);
   assert.equal(result.content.includes("example-password"), false);
   const source = fileURLToPath(
-    new URL("../../../lib/system/user/src/main/resources/db/migration/", import.meta.url),
+    new URL("../../../../lib/system/user/src/main/resources/db/migration/", import.meta.url),
   );
   const versions = [
     "V1000.911571664__model_jimmer_generated.sql",

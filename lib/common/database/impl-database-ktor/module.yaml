@@ -1,8 +1,8 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/persistence.module-template.yaml
-  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../../build-config/persistence.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
   - ../../core/impl-application-ktor: exported
@@ -19,6 +19,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:database:impl-database-ktor"
+          moduleId: ":lib:common:database:impl-database-ktor"
           logSeverity: info
           versionCheckSeverity: info

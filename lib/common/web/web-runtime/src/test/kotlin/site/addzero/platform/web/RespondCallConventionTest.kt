@@ -18,7 +18,7 @@ class RespondCallConventionTest {
                 path.isRegularFile() &&
                     path.toString().endsWith(".kt") &&
                     path.toString().contains("/src/main/kotlin/") &&
-                    !path.toString().contains("/lib/compiler/")
+                    !path.toString().contains("/lib/common/compiler/")
             }.forEach { path ->
                 Files.readAllLines(path).forEachIndexed { index, line ->
                     val match = RESPONSE_CALL.find(line) ?: return@forEachIndexed
@@ -48,7 +48,7 @@ class RespondCallConventionTest {
     ): String = "${repositoryRoot.relativize(path)}:${index + 1}: ${line.trim()}"
 
     private fun repositoryRoot(): Path = generateSequence(Path.of("").toAbsolutePath()) { path -> path.parent }
-        .first { path -> path.resolve("studio/lib/web/web-runtime/module.yaml").exists() }
+        .first { path -> path.resolve("studio/lib/common/web/web-runtime/module.yaml").exists() }
 
     private companion object {
         val RESPONSE_CALL = Regex("""call\.respond(?:[A-Z][A-Za-z0-9_]*)?(?:<[^>]+>)?\s*\(""")

@@ -8,8 +8,8 @@ apply:
 
 dependencies:
   - ../audit-model: exported
-  - ../../lowcode/lowcode-runtime: exported
-  - ../../web/web-runtime
+  - ../../common/lowcode/lowcode-runtime: exported
+  - ../../common/web/web-runtime
 
 test-dependencies:
   - $libs.ktor.server.test.host

@@ -13,13 +13,13 @@ KSP 在编译期扫描 `@Dict` 字段，为响应类型生成无反射的字典�
 
 ```yaml
 dependencies:
-  - //studio/lib/dictionary/translation
+  - //studio/lib/common/dictionary/translation
 
 settings:
   kotlin:
     ksp:
       processors:
-        - //studio/lib/dictionary/translation
+        - //studio/lib/common/dictionary/translation
 ```
 
 宿主实现 `DictionaryLabelProvider` 以提供字典数据，并在 Ktor 应用启动时传入

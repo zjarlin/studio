@@ -9,8 +9,8 @@ apply:
 dependencies:
   - ../audit-model: exported
   - ../user: exported
-  - ../../dictionary/translation
-  - ../../lowcode/lowcode-runtime: exported
+  - ../../common/dictionary/translation
+  - ../../common/lowcode/lowcode-runtime: exported
 
 test-dependencies:
   - $libs.ktor.server.test.host
@@ -29,4 +29,4 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - ../../dictionary/translation
+        - ../../common/dictionary/translation

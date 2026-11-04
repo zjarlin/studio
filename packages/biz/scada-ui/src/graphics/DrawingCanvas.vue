@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import ComponentLayer from '../../../canvas-kernel/src/core/ComponentLayer.vue'
+import ComponentLayer from '../../../../common/canvas-kernel/src/core/ComponentLayer.vue'
 import {
   resolveSymbol,
   subscribeRegistry
-} from '../../../canvas-kernel/src/plugin/registry.mjs'
-import { normalizeSymbolConfig } from '../../../canvas-kernel/src/plugin/config.mjs'
-import type { EventPayload, NodeDataRequest } from '../../../canvas-kernel/src/plugin/types.d.mts'
+} from '../../../../common/canvas-kernel/src/plugin/registry.mjs'
+import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
+import type { EventPayload, NodeDataRequest } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
 import { PAGE_LAYOUT_CODES } from '../plugins/page-widgets/page-widgets.mjs'
@@ -14,8 +14,8 @@ import {
   canvasPalette,
   detectCanvasTheme,
   watchCanvasTheme
-} from '../../../canvas-kernel/src/theme/canvas-theme.mjs'
-import CanvasSurface from '../../../canvas-kernel/src/core/CanvasSurface.vue'
+} from '../../../../common/canvas-kernel/src/theme/canvas-theme.mjs'
+import CanvasSurface from '../../../../common/canvas-kernel/src/core/CanvasSurface.vue'
 import {
   connectionPath,
   shapePath,

@@ -1,8 +1,8 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/persistence.module-template.yaml
-  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../../build-config/persistence.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
   - ../../dictionary/translation:
@@ -26,6 +26,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:database:persistence"
+          moduleId: ":lib:common:database:persistence"
           logSeverity: info
           versionCheckSeverity: info

@@ -8,13 +8,13 @@ apply:
 
 dependencies:
   - ../audit-model: exported
-  - ../../cache/platform-cache
-  - ../../lowcode/lowcode-runtime: exported
-  - ../../object-storage/spi-object-storage
-  - ../../web/web-runtime
+  - ../../common/cache/platform-cache
+  - ../../common/lowcode/lowcode-runtime: exported
+  - ../../common/object-storage/spi-object-storage
+  - ../../common/web/web-runtime
 
 test-dependencies:
-  - ../../openapi/impl-openapi-ktor
+  - ../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

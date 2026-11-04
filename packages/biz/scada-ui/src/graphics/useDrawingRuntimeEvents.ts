@@ -1,5 +1,5 @@
 import { onScopeDispose, watch } from 'vue'
-import type { CanvasEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
+import type { CanvasEventType } from '../../../../common/canvas-kernel/src/events/event-map.d.mts'
 import { createDrawingRuntimeEvents } from './runtime-events.mjs'
 import type { DrawingReading } from './runtime.mjs'
 import type { DrawingScene } from './scene.mjs'

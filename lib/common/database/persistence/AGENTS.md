@@ -1,9 +1,9 @@
 # 数据持久化模块
 
 本模块提供通用数据库配置、HikariCP 连接池、Flyway 迁移、Jimmer SQL Client、事务和单实例任务锁（`DatabaseLock`，PostgreSQL 用 advisory lock，SQLite 单实例用进程内锁）；
-不包含宿主业务表或具体连接地址。仓库依赖入口为 `lib/database/persistence/module.yaml`。
+不包含宿主业务表或具体连接地址。仓库依赖入口为 `lib/common/database/persistence/module.yaml`。
 
-真实依赖由模块声明的 HikariCP、Flyway、PostgreSQL/MySQL/SQLite 驱动和 `lib/core/platform-core` 提供；
+真实依赖由模块声明的 HikariCP、Flyway、PostgreSQL/MySQL/SQLite 驱动和 `lib/common/core/platform-core` 提供；
 Jimmer 与 Kotlin 测试配置来自 `build-config/persistence.module-template.yaml`。
 
 ## 公共 API

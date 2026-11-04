@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ElButton, ElInput, ElTree } from 'element-plus'
-import type { NodeDataRequest, SymbolNodeView } from '../../../../canvas-kernel/src/plugin/types.d.mts'
+import type { NodeDataRequest, SymbolNodeView } from '../../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import { filterCategoryNodes, normalizeCategoryNodes, resolveTreeNodes } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 

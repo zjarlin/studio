@@ -1,6 +1,6 @@
 # Ktor 宿主生命周期
 
-仓库依赖入口为 `//studio/lib/core/impl-application-ktor`；共享依赖由 `module.yaml`
+仓库依赖入口为 `//studio/lib/common/core/impl-application-ktor`；共享依赖由 `module.yaml`
 声明的 `platform-core`、`plugin-core` 和 Ktor core 提供。宿主复用
 `Application.installStarters(getKoin().getAll<AppStarter>())`，不复制插件排序或生命周期实现。
 
@@ -25,5 +25,5 @@ Ktor `ServerReady` 后才读取 `engine.resolvedConnectors()`，只允许单个�
 在 Studio 根目录执行 `./kotlin test -m impl-application-ktor`。
 `SidecarHandshakeTest` 启动真实 Netty 随机端口，验证并行运行、PID、HTTP 可达与停止清理；
 `DevelopmentPortTest` 覆盖开发端口策略。桌面 Node 父进程契约由
-`packages/cli/test/desktop.test.js` 覆盖，真实应用集成入口为
-`packages/cli/scripts/verify-generated-backend.mjs`。
+`packages/common/cli/test/desktop.test.js` 覆盖，真实应用集成入口为
+`packages/common/cli/scripts/verify-generated-backend.mjs`。

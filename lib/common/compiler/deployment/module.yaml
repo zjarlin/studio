@@ -3,4 +3,4 @@ product: jvm/lib
 description: 从部署 LSI 确定性生成 TeamCity Kotlin DSL 流水线。
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml

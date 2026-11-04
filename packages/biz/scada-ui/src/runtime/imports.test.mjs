@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planAssetImport } from '../../../../lib/scada/src/main/resources/scada-runtime/imports.mjs'
+import { planAssetImport } from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/imports.mjs'
 import { evaluateAssets } from './assets.mjs'
 
 const asset = (id, kind, code, content) => ({ id, kind, code, name: code, revision: '1', content })

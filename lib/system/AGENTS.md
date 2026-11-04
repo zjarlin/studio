@@ -15,7 +15,7 @@
 export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 ```
 
-当前宿主入口是应用仓库的 `ui/src/utils/routerHelper.ts`。它发现所有 `packages/system-*/pages.ts`（同一份注册表也覆盖 `packages/*/pages.ts`），合并页面注册表，再按后端菜单路径精确解析。页面路径缺失时进入 404，路径重复时启动失败并报告冲突。
+当前宿主入口是应用仓库的 `ui/src/utils/routerHelper.ts`。它发现所有 `packages/system/*/pages.ts`（同一份注册表也覆盖 `packages/{biz,common}/*/pages.ts`），合并页面注册表，再按后端菜单路径精确解析。页面路径缺失时进入 404，路径重复时启动失败并报告冲突。
 
 ## 依赖与配置
 

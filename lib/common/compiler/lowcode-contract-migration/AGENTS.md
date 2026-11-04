@@ -1,6 +1,6 @@
 # 运行时契约迁移编译器
 
-仓库依赖入口为 `lib/compiler/lowcode-contract-migration/module.yaml`。
+仓库依赖入口为 `lib/common/compiler/lowcode-contract-migration/module.yaml`。
 本模块消费 `LsiLowcodeRoute`、`LsiLowcodeContract`，负责确定性序列化、SQL 转义及 Flyway
 Repeatable 迁移渲染，不读取业务数据库、不负责实体建表或 Studio 控制面的元数据迁移。
 

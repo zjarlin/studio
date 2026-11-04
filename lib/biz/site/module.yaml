@@ -3,23 +3,23 @@ product: jvm/lib
 description: 提供官网内容、客户线索、公开查询与后台维护 API。
 
 apply:
-  - ../../build-config/persistence.module-template.yaml
-  - ../../build-config/code-studio.module-template.yaml
-  - ../../build-config/dependency-injection.module-template.yaml
-  - ../../build-config/http-contract.module-template.yaml
+  - ../../../build-config/persistence.module-template.yaml
+  - ../../../build-config/code-studio.module-template.yaml
+  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - ../system/audit-model: exported
-  - ../system/file
-  - ../core/platform-core
-  - ../lowcode/lowcode-runtime
-  - ../database/persistence
-  - ../web/web-runtime
+  - ../../system/audit-model: exported
+  - ../../system/file
+  - ../../common/core/platform-core
+  - ../../common/lowcode/lowcode-runtime
+  - ../../common/database/persistence
+  - ../../common/web/web-runtime
   - $libs.jsoup
 
 test-dependencies:
-  - ../compiler/lowcode-source
-  - ../openapi/impl-openapi-ktor
+  - ../../common/compiler/lowcode-source
+  - ../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:
@@ -31,6 +31,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:site"
+          moduleId: ":lib:biz:site"
           logSeverity: info
           versionCheckSeverity: info

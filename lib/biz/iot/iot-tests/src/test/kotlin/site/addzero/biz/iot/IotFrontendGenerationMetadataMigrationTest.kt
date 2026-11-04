@@ -37,7 +37,7 @@ class IotFrontendGenerationMetadataMigrationTest {
     fun `设备筛选收敛为产品与设备页真正会发的四条`() {
         // 瞬时属性（deviceThreeColor/deviceWorkStatus 等）映射不到数据库列，留在
         // queryFields 里会被下推成 SQL 而整条列表请求报错；筛选契约只保留
-        // studio/packages/iot 实际会发的那几条，两个应用因此行为一致。
+        // studio/packages/biz/iot 实际会发的那几条，两个应用因此行为一致。
         val parameters = runtimeMetadataSnapshot().routes.getValue("iotDevice")
             .queryFields.map { field -> field.parameterName }
         assertEquals(listOf("deviceName", "serialNumber", "categoryId", "productId"), parameters.sortedBy { it })

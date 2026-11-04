@@ -124,7 +124,7 @@ import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { formatTime } from '@/utils'
 import DrawerForm from './RecipientForm.vue'
 
-// 告警接收人是 IoT 域能力，不是某个应用的私有页面：studio/packages/iot 是唯一实现，
+// 告警接收人是 IoT 域能力，不是某个应用的私有页面：studio/packages/biz/iot 是唯一实现，
 // 各应用只保留一个薄壳转调本页，避免同一张表在两个仓库各写一遍。
 defineOptions({ name: 'IotAlertRecipient' })
 

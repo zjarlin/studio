@@ -3,7 +3,7 @@ Feature: 应用插件体系
   需求来源：用户会话需求（2026-10-15 起）。一个功能插件 = 后端 + 前端 + 清单，
   按功能切分，而不是按技术层切分。
 
-  适用范围：studio/lib/plugin/*（宿主无关契约）与 backend（唯一宿主的装配与消费）。
+  适用范围：studio/lib/common/plugin/*（宿主无关契约）与 backend（唯一宿主的装配与消费）。
 
   参照物：DSH 的宿主/客户端双半与 slots；Grafana 的前后端双半插件；hashicorp go-plugin 的进程握手图案；
   Extism + Chicory 的纯 JVM Wasm 边界。
@@ -42,8 +42,8 @@ Feature: 应用插件体系
       And 错误信息为中文且不吞掉首个错误之后的冲突
 
     @contract @phase-1
-    Scenario: T1.4 lib/plugin 具备 Agent 接入入口
-      Given 一个新的维护者或 Agent 进入 lib/plugin
+    Scenario: T1.4 lib/common/plugin 具备 Agent 接入入口
+      Given 一个新的维护者或 Agent 进入 lib/common/plugin
       Then 存在模块根 AGENTS.md，说明职责边界、公共 API、最小示例与验证命令
       And README.md 指向该 AGENTS.md，不复制易失效的大段内容
 

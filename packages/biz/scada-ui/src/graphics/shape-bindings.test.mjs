@@ -12,7 +12,7 @@ import {
   analyzeAssetReferences,
   traceAssetReferences
 } from '../runtime/assets.mjs'
-import { planAssetImport } from '../../../../lib/scada/src/main/resources/scada-runtime/imports.mjs'
+import { planAssetImport } from '../../../../../lib/biz/scada/src/main/resources/scada-runtime/imports.mjs'
 
 const binding = {
   variableId: '1',

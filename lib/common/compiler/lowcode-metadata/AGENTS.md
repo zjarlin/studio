@@ -1,6 +1,6 @@
 # 低代码元数据读取与校验
 
-本模块入口为 `lib/compiler/lowcode-metadata/module.yaml`，对外提供 `LowcodeMetadata`、`LowcodeMetadataDatabaseConfig.fromConfiguration(path, environment)` 和 `LowcodeMetadataDatabaseReader.read(config, requiredContributorIds)`。消费方仍使用仓库依赖，不虚构已发布制品版本。
+本模块入口为 `lib/common/compiler/lowcode-metadata/module.yaml`，对外提供 `LowcodeMetadata`、`LowcodeMetadataDatabaseConfig.fromConfiguration(path, environment)` 和 `LowcodeMetadataDatabaseReader.read(config, requiredContributorIds)`。消费方仍使用仓库依赖，不虚构已发布制品版本。
 
 元数据唯一来源是 PostgreSQL；构建不得读取、输出或打包元数据 JSON 文件快照。配置用 `METADATA_DB_*` 或本地 `metadataDatabase.*`，无独立配置时兼容 `DB_*` 和 `database.*`，schema 默认 `code_studio`，与 Studio 编辑控制面一致。SQLite 是桌面运行时业务库，不能作为构建元数据源。
 

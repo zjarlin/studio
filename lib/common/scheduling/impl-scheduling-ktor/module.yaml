@@ -1,8 +1,8 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
-  - ../../../build-config/dependency-injection.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
   - ../../core/impl-application-ktor: exported
@@ -21,6 +21,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:scheduling:impl-scheduling-ktor"
+          moduleId: ":lib:common:scheduling:impl-scheduling-ktor"
           logSeverity: info
           versionCheckSeverity: info

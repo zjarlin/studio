@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { PropertyContribution } from '../../../canvas-kernel/src/plugin/types.d.mts'
+import type { PropertyContribution } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 
 // 列表配置编辑器：把 kind === 'list' 的属性渲染成可增删、可上下移的配置项，
 // 每项按 itemSchema 递归渲染（列表字段可继续嵌套列表），让控件做到「一切皆配置」。

@@ -39,4 +39,4 @@
 
 ## 源码维护
 
-源头为 `packages/cli/templates/admin-shell`。请在模板中修改，再通过 CLI 重新生成应用，不直接补丁生成目录。验证包括模板 ESLint/Prettier、生成应用的完整类型检查，以及登录页和设置预览的浏览器工作流。
+源头为 `packages/common/cli/templates/admin-shell`。请在模板中修改，再通过 CLI 重新生成应用，不直接补丁生成目录。验证包括模板 ESLint/Prettier、生成应用的完整类型检查，以及登录页和设置预览的浏览器工作流。

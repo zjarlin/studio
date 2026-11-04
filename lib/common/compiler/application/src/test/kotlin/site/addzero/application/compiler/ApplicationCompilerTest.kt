@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 class ApplicationCompilerTest {
     @Test
     fun `本地对象存储由能力目录生成依赖与目录配置`() {
-        val dependency = "//studio/lib/object-storage/impl-object-storage-local"
+        val dependency = "//studio/lib/common/object-storage/impl-object-storage-local"
         val infrastructure = listOf(LsiInfrastructureSelection("object-storage", "local", dependency))
         val catalog = DefaultApplicationCatalog.value
         val descriptors = catalog.resolveBuiltInConfiguration(infrastructure)
@@ -301,7 +301,7 @@ class ApplicationCompilerTest {
                 catalog.libraries.single { library -> library.code == moduleId }.toSelection()
             },
             infrastructure = listOf(
-                LsiInfrastructureSelection("database", "postgresql", "//studio/lib/database/impl-database-ktor"),
+                LsiInfrastructureSelection("database", "postgresql", "//studio/lib/common/database/impl-database-ktor"),
             ),
             configuration = listOf(
                 LsiApplicationConfigEntry(
@@ -340,11 +340,11 @@ class ApplicationCompilerTest {
         assertFalse(module.contains("//studio/lib/starter/starter-file-content"))
         assertEquals(
             1,
-            module.lineSequence().count { line -> line.trim() == "- //studio/lib/security/impl-security-ktor" },
+            module.lineSequence().count { line -> line.trim() == "- //studio/lib/common/security/impl-security-ktor" },
         )
         assertEquals(
             1,
-            module.lineSequence().count { line -> line.trim() == "- //studio/lib/captcha/impl-captcha-ktor" },
+            module.lineSequence().count { line -> line.trim() == "- //studio/lib/common/captcha/impl-captcha-ktor" },
         )
         assertFalse(module.contains("starter-authentication"))
         assertFalse(module.contains("starter-authorization"))
@@ -586,7 +586,7 @@ class ApplicationCompilerTest {
             applicationId = "example-app",
             displayName = "示例应用",
             infrastructure = listOf(
-                LsiInfrastructureSelection("database", "postgresql", "//studio/lib/database/impl-database-ktor"),
+                LsiInfrastructureSelection("database", "postgresql", "//studio/lib/common/database/impl-database-ktor"),
             ),
             configuration = listOf(
                 LsiApplicationConfigEntry(
@@ -673,7 +673,7 @@ class ApplicationCompilerTest {
     @Test
     fun `MinIO 默认桶名遵循应用标识并自动创建`() {
         val infrastructure = listOf(
-            LsiInfrastructureSelection("object-storage", "minio", "//studio/lib/object-storage/impl-object-storage-minio"),
+            LsiInfrastructureSelection("object-storage", "minio", "//studio/lib/common/object-storage/impl-object-storage-minio"),
         )
         val descriptors = DefaultApplicationCatalog.value.resolveBuiltInConfiguration(infrastructure)
         val definition = LsiApplicationDefinition(
@@ -854,8 +854,8 @@ class ApplicationCompilerTest {
         val catalog = repositoryCatalog()
         val systemAgent = catalog.libraries.single { library -> library.code == "system-agent" }
         val infrastructure = listOf(
-            LsiInfrastructureSelection("database", "postgresql", "//studio/lib/database/impl-database-ktor"),
-            LsiInfrastructureSelection("object-storage", "minio", "//studio/lib/object-storage/impl-object-storage-minio"),
+            LsiInfrastructureSelection("database", "postgresql", "//studio/lib/common/database/impl-database-ktor"),
+            LsiInfrastructureSelection("object-storage", "minio", "//studio/lib/common/object-storage/impl-object-storage-minio"),
         )
         val descriptors = catalog.resolveBuiltInConfiguration(infrastructure)
         val port = descriptors.single { descriptor -> descriptor.path == "ktor.deployment.port" }

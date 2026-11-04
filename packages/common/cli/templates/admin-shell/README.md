@@ -73,7 +73,7 @@ npm run preview
 
 ## 系统管理与基础设施
 
-CLI 会从平台的 `packages/system-{user,foundation,file,logger}` 复制系统页面包到 `src/page-packages/`，从平台当前 API 入口复制对应客户端到 `src/api/`。初始化清单 `src/page-packages/manifest.json` 记录每个文件的原始路径和 SHA-256；模板不维护另一份系统页面。生成后的工程可独立安装和构建，无需引用平台的 node_modules。
+CLI 会从平台的 `packages/system/system-{user,foundation,file,logger}` 复制系统页面包到 `src/page-packages/`，从平台当前 API 入口复制对应客户端到 `src/api/`。初始化清单 `src/page-packages/manifest.json` 记录每个文件的原始路径和 SHA-256；模板不维护另一份系统页面。生成后的工程可独立安装和构建，无需引用平台的 node_modules。
 
 首页、功能示例与所有系统页面均初始化为菜单管理记录。已有演示数据会一次性补充缺失的内置菜单，不重置用户修改；以后删除或隐藏的菜单不会在刷新时恢复。
 

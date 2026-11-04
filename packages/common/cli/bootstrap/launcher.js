@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-const ENTRYPOINT = path.join("packages", "cli", "bin", "code-studio.js");
+const ENTRYPOINT = path.join("packages", "common", "cli", "bin", "code-studio.js");
 const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 function run(command, args, cwd, capture = false) {

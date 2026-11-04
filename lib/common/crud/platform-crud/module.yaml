@@ -1,7 +1,7 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/persistence.module-template.yaml
+  - ../../../../build-config/persistence.module-template.yaml
 
 dependencies:
   - ../../core/platform-core: exported

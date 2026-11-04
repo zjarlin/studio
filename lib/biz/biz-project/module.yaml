@@ -10,8 +10,8 @@ apply:
 dependencies:
   - ../../system/audit-model: exported
   - ../../system/user: exported
-  - ../../dictionary/translation
-  - ../../lowcode/lowcode-runtime: exported
+  - ../../common/dictionary/translation
+  - ../../common/lowcode/lowcode-runtime: exported
 
 test-dependencies:
   - $libs.sqlite
@@ -33,4 +33,4 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - ../../dictionary/translation
+        - ../../common/dictionary/translation

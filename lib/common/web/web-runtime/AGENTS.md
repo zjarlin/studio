@@ -1,6 +1,6 @@
 # Web 运行时接入
 
-依赖仓库模块 `//studio/lib/web/web-runtime`。宿主安装 `configurePlatformWeb()`，负责启用 JWT、权限与租户上下文；业务 Controller 不重复实现这些拦截器。
+依赖仓库模块 `//studio/lib/common/web/web-runtime`。宿主安装 `configurePlatformWeb()`，负责启用 JWT、权限与租户上下文；业务 Controller 不重复实现这些拦截器。
 
 - 普通对象用独立的 `call.respond(response)`，由 `CommonResultResponse` 包装。先准备响应值，再发送。
 - 标准协议裸对象用 `call.respondRaw(response)`；文本与流可先 `markRawResponse()`。文件、流、状态和重定向不作为 JSON 对象处理。

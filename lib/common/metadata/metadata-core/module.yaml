@@ -5,7 +5,7 @@ product:
 description: Studio JVM/Wasm 共用 API 契约与纯 LSI 元数据。
 
 apply:
-  - ../../../build-config/common-kmp.module-template.yaml
+  - ../../../../build-config/common-kmp.module-template.yaml
 
 dependencies:
   - $libs.kotlinx.serialization.json

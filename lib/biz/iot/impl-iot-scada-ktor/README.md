@@ -29,7 +29,7 @@ app:
 | `app.scada.httpAction.timeoutMillis` | `SCADA_HTTP_ACTION_TIMEOUT_MILLIS` | `10000` |
 
 宿主在 `module.yaml` 依赖 `//studio/lib/biz/iot/impl-iot-scada-ktor` 即完成装配，不需要自己的 `scada` 包。
-`NodeScadaEvaluator` 的 Node 路径由 `app.scada.node.executable`（`SCADA_NODE_EXECUTABLE`）提供，`lib/scada` 自己不读宿主配置。
+`NodeScadaEvaluator` 的 Node 路径由 `app.scada.node.executable`（`SCADA_NODE_EXECUTABLE`）提供，`lib/biz/scada` 自己不读宿主配置。
 
 验证：
 

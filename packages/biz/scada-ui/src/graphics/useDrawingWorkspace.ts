@@ -7,8 +7,6 @@ import {
   emptyScene,
   exportSceneSvg,
   exportSymbolSvg,
-  galleryScene,
-  treatmentExample,
   validateScene,
   type DrawingCommand,
   type DrawingNode,
@@ -36,13 +34,6 @@ export function useDrawingWorkspace(
   catalog: () => SymbolDefinition[],
   managed = false
 ) {
-  function example() {
-    const drawing = treatmentExample((id) => t('examples.' + id))
-    const supported = drawing.nodes.every((node) =>
-      catalog().some((entry) => entry.code === node.symbol)
-    )
-    return supported ? drawing : galleryScene((code) => t('symbols.' + code), catalog())
-  }
   const scene = ref<DrawingScene>(emptyScene())
   const canvas = ref<DrawingCanvasHandle>()
   const selectedId = ref('')
@@ -248,20 +239,6 @@ export function useDrawingWorkspace(
     connecting.value = false
   }
 
-  function load(kind: 'empty' | 'gallery' | 'example') {
-    if (dirty.value && !window.confirm(t('clearConfirm'))) {
-      return
-    }
-    const factories = {
-      empty: emptyScene,
-      gallery: () => galleryScene((code) => t('symbols.' + code), catalog()),
-      example
-    }
-    replace(factories[kind]())
-    connecting.value = false
-    void nextTick(() => canvas.value?.fit())
-  }
-
   function download(content: string, filename: string, type: string) {
     const url = URL.createObjectURL(new Blob([content], { type }))
     const link = document.createElement('a')
@@ -369,7 +346,6 @@ export function useDrawingWorkspace(
     duplicate,
     undo,
     redo,
-    load,
     save,
     open,
     exportSvg,

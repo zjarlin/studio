@@ -17,16 +17,16 @@ import {
   resolveProperties,
   resolveEvents,
   resolveSlots
-} from '../../../canvas-kernel/src/plugin/registry.mjs'
-import { INDUSTRIAL_SYMBOLS_PLUGIN } from '../../../canvas-kernel/src/plugin/industrial-symbols.mjs'
-import { normalizeSymbolConfig } from '../../../canvas-kernel/src/plugin/config.mjs'
-import { CANVAS_EVENT_TYPES } from '../../../canvas-kernel/src/events/event-map.mjs'
+} from '../../../../common/canvas-kernel/src/plugin/registry.mjs'
+import { INDUSTRIAL_SYMBOLS_PLUGIN } from '../../../../common/canvas-kernel/src/plugin/industrial-symbols.mjs'
+import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
+import { CANVAS_EVENT_TYPES } from '../../../../common/canvas-kernel/src/events/event-map.mjs'
 import type {
   CanvasPlugin,
   EventPayload,
   NodeDataRequest,
   PropertyContribution
-} from '../../../canvas-kernel/src/plugin/types.d.mts'
+} from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import type { ScadaAction } from '../types/scada'
 import { useI18n } from 'vue-i18n'
 import {
@@ -189,7 +189,6 @@ const {
   duplicate,
   undo,
   redo,
-  load,
   save,
   open,
   exportSvg,
@@ -281,9 +280,6 @@ const displayScene = computed(() =>
         })
       }
 )
-function saveDocument() {
-  emit('save', validateScene(scene.value, catalog.value))
-}
 function changeMode(mode: 'edit' | 'run') {
   if (props.managed) {
     emit('mode', mode)
@@ -421,9 +417,6 @@ function showAll() {
   category.value = ''
   openCategories.value = [...categories.value]
 }
-const processCount = computed(
-  () => scene.value.nodes.filter((node) => node.symbol?.startsWith('process-')).length
-)
 const objectCount = computed(() => scene.value.nodes.length + (scene.value.shapes?.length ?? 0))
 const connectionCount = computed(() => scene.value.connections.length)
 // 运行态位号条只在该画面真的绑了位号时出现：没有位号时留一条空栏只是白白占画布高度。
@@ -438,14 +431,6 @@ const canvasHint = computed(() => {
 watch([editing, connecting], () => {
   hintDismissed.value = false
 })
-function saveFromStatus() {
-  if (!editing.value || props.saving || !dirty.value) return
-  if (props.managed) {
-    saveDocument()
-  } else {
-    save()
-  }
-}
 const definition = computed(() =>
   selected.value ? findSymbol(selected.value.symbol, catalog.value) : undefined
 )
@@ -685,7 +670,10 @@ function numeric(event: Event) {
   >
     <!-- 运行态只留画面本身：图元库标题、绘图工具、提示条与状态栏都属于设计器外壳，
          放进运行页面会让业务页看起来像编辑器，也会挤掉画布高度。 -->
-    <header v-if="!managed || editing" class="library-heading">
+    <!-- 宿主工作台不再保留独立标题条：左栏已有「系统图元」，这条 32px 横条只占高度。
+         文件输入留在标题栏外，宿主工具栏的「打开图纸」仍要能触发它。 -->
+    <input ref="inputFile" type="file" accept=".scada,.json" hidden @change="openFile" />
+    <header v-if="!managed" class="library-heading">
       <div class="library-identity" :title="t('subtitle')">
         <svg class="library-mark" viewBox="0 0 40 40" aria-hidden="true">
           <path d="M8 8h24v24H8zM8 20h24M20 8v24" />
@@ -700,7 +688,6 @@ function numeric(event: Event) {
         <button type="button" @click="exportSvg">{{ t('exportSvg') }}</button>
         <button type="button" @click="save">{{ t('save') }}</button>
       </div>
-      <input ref="inputFile" type="file" accept=".scada,.json" hidden @change="openFile" />
     </header>
     <div v-if="error" class="drawing-error" role="alert">
       <span>{{ t('errorTitle') }} · {{ error }}</span
@@ -739,28 +726,13 @@ function numeric(event: Event) {
             @drag="drag"
             @collapse="paletteOpen = false"
           />
-          <!-- 窗口模板由宿主注入：放在图元库左栏底部，不再占用画面侧栏的纵向空间。 -->
-          <slot name="project-templates" />
-          <section class="device-tools" :aria-label="t('deviceTools')">
-            <h3>{{ t('deviceTools') }}</h3>
-            <button
-              type="button"
-              class="device-connect"
-              :disabled="!editing"
-              :class="{ active: connecting }"
-              @click="toggleConnect"
-            >
-              {{ t(connecting ? 'connecting' : 'connect') }}
-            </button>
-            <component
-              v-for="component in contributions.leftPanel"
-              :key="slotComponentKey(component)"
-              :is="component"
-              :scene="scene"
-              :editing="editing"
-            />
-            <p v-if="connecting" class="device-hint">{{ t('connectHint') }}</p>
-          </section>
+          <component
+            v-for="component in contributions.leftPanel"
+            :key="slotComponentKey(component)"
+            :is="component"
+            :scene="scene"
+            :editing="editing"
+          />
           <p class="palette-hint">{{ t('addHint') }}</p>
         </template>
         <PanelRail
@@ -778,14 +750,23 @@ function numeric(event: Event) {
           :editing="editing"
           :can-undo="Boolean(past.length)"
           :can-redo="Boolean(future.length)"
+          :connecting="connecting"
+          :can-copy="Boolean(selected || selectedShape)"
+          :can-remove="Boolean(selected || selectedShape)"
           :scene="scene"
           :contributions="contributions.toolbar"
           @edit="changeMode('edit')"
           @preview="preview"
           @undo="undo"
           @redo="redo"
+          @connect="toggleConnect"
+          @duplicate="duplicate"
+          @remove="remove"
+          @fit="canvas?.fit()"
+          @zoom-in="canvas?.zoom(1.25)"
+          @zoom-out="canvas?.zoom(0.8)"
+          @commands="showCommands"
           @add-shape="addShape"
-          @load="load"
         />
         <div
           v-if="(!managed || editing) && canvasHint && !hintDismissed"
@@ -824,6 +805,7 @@ function numeric(event: Event) {
             {{ t('emptyHint') }}
           </div>
           <CanvasNavigation
+            v-if="managed && !editing"
             :zoom-out-label="t('zoomOut')"
             :zoom-in-label="t('zoomIn')"
             :fit-label="t('fit')"
@@ -835,18 +817,12 @@ function numeric(event: Event) {
         </div>
         <DrawingStatusBar
           v-if="!managed || editing"
-          :process-count="processCount"
           :object-count="objectCount"
           :connection-count="connectionCount"
           :connected="connected"
           :editing="editing"
           :startup-view-name="startupViewName"
-          :managed="Boolean(managed)"
-          :dirty="dirty"
-          :saving="Boolean(saving)"
           @startup="emit('startup')"
-          @fit="canvas?.fit()"
-          @save="saveFromStatus"
         />
       </main>
       <aside
@@ -866,18 +842,6 @@ function numeric(event: Event) {
           {{ propertiesVisible ? '›' : '‹' }}
         </button>
         <h2>{{ t('properties') }}</h2>
-        <PanelRail
-          v-if="!propertiesVisible"
-          class="properties-rail"
-          :expand-label="t('expandProperties')"
-          :show-expand="false"
-          :action-label="t('commands')"
-          action-glyph="⌘"
-          action-class="rail-action"
-          :action-disabled="!editing"
-          @expand="propertiesOpen = true"
-          @action="showCommands"
-        />
         <template v-if="propertiesVisible && selected && definition">
           <div class="selected-preview">
             <SymbolPreview :code="selected.symbol" :state="selected.state" :catalog="catalog" />
@@ -1000,12 +964,6 @@ function numeric(event: Event) {
             <span>{{ t('ports') }}</span
             ><b>{{ definition.ports.map((port) => port.id).join(' · ') }}</b>
           </div>
-          <div class="property-actions">
-            <button type="button" :disabled="!editing" @click="duplicate"> {{ t('copy') }}</button
-            ><button type="button" class="danger" :disabled="!editing" @click="remove">
-              {{ t('remove') }}
-            </button>
-          </div>
           <button type="button" class="export-symbol" @click="exportSymbol">
             {{ t('exportSymbol') }}
           </button>
@@ -1014,14 +972,6 @@ function numeric(event: Event) {
           <EventBindingsEditor :node="selectedShape" :editing="editing" :update="updateShape" />
           <ShapeProperties :shape="selectedShape" :editing="editing" :t="t" @update="updateShape" />
           <slot name="binding" :node="selectedShape" :update="updateShape" :editing="editing" />
-          <div class="property-actions">
-            <button type="button" :disabled="!editing" @click="duplicate">
-              {{ t('copy') }}
-            </button>
-            <button type="button" class="danger" :disabled="!editing" @click="remove">
-              {{ t('remove') }}
-            </button>
-          </div>
         </template>
         <div v-else-if="propertiesVisible" class="selection-empty">
           <span>⌖</span>
@@ -1035,11 +985,6 @@ function numeric(event: Event) {
           :node="selected"
           :editing="editing"
         />
-        <div v-if="propertiesVisible" class="commands-entry">
-          <button type="button" :disabled="!editing" @click="showCommands">
-            {{ t('commands') }} <span aria-hidden="true">↗</span>
-          </button>
-        </div>
       </aside>
     </div>
     <RuntimeReadings

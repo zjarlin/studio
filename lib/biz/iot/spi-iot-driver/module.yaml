@@ -6,5 +6,5 @@ apply:
   - ../../../../build-config/common-jvm.module-template.yaml
 
 dependencies:
-  - ../../../plugin/plugin-core: exported
+  - ../../../common/plugin/plugin-core: exported
   - $libs.jackson.databind: exported

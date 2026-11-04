@@ -9,4 +9,4 @@
 - 生命周期、分页、权限、错误与取消请求由宿主编排，组件不持有数据缓存。
 - 当前为仓库源码包，未发布 Maven 制品。集成验证在消费宿主 UI 目录执行 `pnpm typecheck` 与 `pnpm build`。
 - `useMetadataPage` 接收 `metadata()`、`page(params)` 与可选的 `options(property)`；首次 `load()` 由宿主生命周期调用。`search()` 和 `reset()` 会刷新契约。错误保存到 `error` 并继续向调用方抛出，不静默吞错。
-- 状态回归验证：消费宿主 UI 目录运行 `node --test ../../../studio/packages/metadata-ui/test/page.test.cjs`；宿主须已安装 Vue、TypeScript。
+- 状态回归验证：消费宿主 UI 目录运行 `node --test ../../../studio/packages/common/metadata-ui/test/page.test.cjs`；宿主须已安装 Vue、TypeScript。

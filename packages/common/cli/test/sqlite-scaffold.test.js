@@ -13,7 +13,7 @@ function database(t) {
   t.after(() => db.close());
   const migrations = [];
   for (const name of ["area", "file", "foundation", "logger", "message", "sms", "tenant", "user"]) {
-    const directory = new URL(`../../../lib/system/${name}/src/main/resources/db/migration-sqlite/`, import.meta.url);
+    const directory = new URL(`../../../../lib/system/${name}/src/main/resources/db/migration-sqlite/`, import.meta.url);
     for (const file of readdirSync(directory)) migrations.push([file, readFileSync(new URL(file, directory), "utf8")]);
   }
   for (const [, sql] of migrations.sort(([left], [right]) => left.localeCompare(right))) migrate(db, sql);

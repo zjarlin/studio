@@ -1,9 +1,9 @@
 product: jvm/lib
 
 apply:
-  - ../../../build-config/common-jvm.module-template.yaml
-  - ../../../build-config/dependency-injection.module-template.yaml
-  - ../../../build-config/http-contract.module-template.yaml
+  - ../../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
+  - ../../../../build-config/http-contract.module-template.yaml
 
 dependencies:
   - ../security-api: exported
@@ -27,6 +27,6 @@ settings:
           compileSafety: "true"
           unsafeDslChecks: "true"
           skipDefaultValues: "true"
-          moduleId: ":lib:security:impl-security-ktor"
+          moduleId: ":lib:common:security:impl-security-ktor"
           logSeverity: info
           versionCheckSeverity: info

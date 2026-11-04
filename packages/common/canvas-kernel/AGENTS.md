@@ -43,7 +43,7 @@ const layout = layoutDag({ nodes: [{ id: 'a' }], edges: [] })
 读取 `skills/symbol-plugin-authoring/SKILL.md`，按契约创建模块后运行：
 
 ```bash
-node packages/canvas-kernel/skills/symbol-plugin-authoring/scripts/validate-plugin.mjs <plugin-module.mjs>
+node packages/common/canvas-kernel/skills/symbol-plugin-authoring/scripts/validate-plugin.mjs <plugin-module.mjs>
 ```
 
 ## 验证

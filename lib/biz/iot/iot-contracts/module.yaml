@@ -8,18 +8,18 @@ apply:
 
 
 dependencies:
-  - ../../../scada: exported
+  - ../../scada: exported
   - ../device-runtime: exported
   - ../../iot-driver: exported
-  - ../../../text/text-core: exported
+  - ../../../common/text/text-core: exported
   - ../../../system/audit-model: exported
   - ../../biz-project: exported
   - ../../../system/area: exported
-  - ../../../dictionary/translation: exported
-  - ../../../lowcode/lowcode-runtime: exported
+  - ../../../common/dictionary/translation: exported
+  - ../../../common/lowcode/lowcode-runtime: exported
   - ../../../system/foundation: exported
   - ../../../system/message: exported
-  - ../../../web/web-runtime: exported
+  - ../../../common/web/web-runtime: exported
   - ../../../system/agent: exported
   - $libs.kotlinx.serialization.json: exported
   - $libs.jackson.databind
@@ -42,7 +42,7 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - ../../../dictionary/translation
+        - ../../../common/dictionary/translation
 
 plugins:
   source-generation:

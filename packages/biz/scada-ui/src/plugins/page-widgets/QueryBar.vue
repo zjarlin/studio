@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
 import { ElButton, ElForm, ElFormItem, ElInput, ElOption, ElSelect } from 'element-plus'
-import type { NodeDataRequest, SymbolNodeView } from '../../../../canvas-kernel/src/plugin/types.d.mts'
+import type { NodeDataRequest, SymbolNodeView } from '../../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import { effectiveQueryFields } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 

@@ -1,5 +1,5 @@
 {
-  "name": "@addzero/permission-meta",
+  "name": "@zjarlin/permission-meta",
   "version": "0.1.0",
   "description": "编译期把 Vue3 template 的 v-meta 采集成树形权限元数据（meta-tree.json），并把 metaId 静态注入运行期 v-permission-meta 指令；业务组件按黑盒处理，运行时零开销",
   "type": "module",

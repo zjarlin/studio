@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { Group, Line, Path, Rect, Text } from 'leafer-ui'
-import CanvasSurface from '../../../canvas-kernel/src/core/CanvasSurface.vue'
+import CanvasSurface from '../../../../common/canvas-kernel/src/core/CanvasSurface.vue'
 import {
   FLOW_NODE_CATALOG,
   FLOW_NODE_SIZE,

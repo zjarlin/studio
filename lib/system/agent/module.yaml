@@ -9,16 +9,16 @@ apply:
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - ../../core/platform-core
+  - ../../common/core/platform-core
   - ../audit-model: exported
-  - ../../lowcode/lowcode-runtime: exported
-  - ../../database/persistence
-  - ../../plugin/plugin-core: exported
-  - ../../crypto/crypto-core
-  - ../../core/impl-application-ktor: exported
-  - ../../database/impl-database-ktor
-  - ../../security/impl-security-ktor
-  - ../../web/impl-web-ktor
+  - ../../common/lowcode/lowcode-runtime: exported
+  - ../../common/database/persistence
+  - ../../common/plugin/plugin-core: exported
+  - ../../common/crypto/crypto-core
+  - ../../common/core/impl-application-ktor: exported
+  - ../../common/database/impl-database-ktor
+  - ../../common/security/impl-security-ktor
+  - ../../common/web/impl-web-ktor
   - $libs.jackson.module.kotlin
   - $libs.json.schema.validator
   - $libs.koog.prompt.executor.model

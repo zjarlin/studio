@@ -9,8 +9,8 @@ pluginInfo:
   settingsClass: site.addzero.toolchain.lowcode.LowcodeSourceBuildSettings
 
 dependencies:
-  - ../../lib/studio/studio-runtime
-  - ../../lib/compiler/lowcode
+  - ../../lib/common/studio/studio-runtime
+  - ../../lib/common/compiler/lowcode
   - $libs.flyway.core
   - $libs.flyway.postgresql
   - $libs.ktor.server.config.yaml

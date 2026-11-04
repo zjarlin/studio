@@ -7,13 +7,13 @@ apply:
   - ../../../build-config/http-contract.module-template.yaml
 
 dependencies:
-  - ../../text/text-core
+  - ../../common/text/text-core
   - ../audit-model: exported
-  - ../../dictionary/translation
-  - ../../lowcode/lowcode-runtime: exported
-  - ../../web/web-runtime
-  - ../../core/impl-application-ktor
-  - ../../web/impl-web-ktor
+  - ../../common/dictionary/translation
+  - ../../common/lowcode/lowcode-runtime: exported
+  - ../../common/web/web-runtime
+  - ../../common/core/impl-application-ktor
+  - ../../common/web/impl-web-ktor
 
 test-dependencies:
   - $libs.ktor.server.test.host
@@ -32,4 +32,4 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - ../../dictionary/translation
+        - ../../common/dictionary/translation

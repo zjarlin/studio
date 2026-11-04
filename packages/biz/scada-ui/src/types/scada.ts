@@ -1,4 +1,4 @@
-import type { CanvasEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
+import type { CanvasEventType } from '../../../../common/canvas-kernel/src/events/event-map.d.mts'
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 

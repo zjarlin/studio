@@ -11,7 +11,7 @@ dependencies:
 test-dependencies:
   - ../iot-test-support
   - ../protocol-reader
-  - ../../../../lib/openapi/impl-openapi-ktor
+  - ../../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

@@ -13,8 +13,8 @@ plugins:
       - system-user
 
 dependencies:
-  - ../../database/persistence: exported
-  - ../../dictionary/translation
+  - ../../common/database/persistence: exported
+  - ../../common/dictionary/translation
 
 settings:
   kotlin:
@@ -30,4 +30,4 @@ settings:
           versionCheckSeverity: info
     ksp:
       processors:
-        - ../../dictionary/translation
+        - ../../common/dictionary/translation

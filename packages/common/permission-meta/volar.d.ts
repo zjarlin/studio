@@ -7,7 +7,7 @@
 // 两种解法，按项目取舍：
 // 1）写带引号的字符串：`v-meta:id="'user_query_area'"`——类型安全，推荐给 TS 项目。
 // 2）引入本文件放行裸标识符：在项目的 .d.ts 里加
-//    `/// <reference types="@addzero/permission-meta/volar" />`。
+//    `/// <reference types="@zjarlin/permission-meta/volar" />`。
 //    代价：组件实例上的任意未知属性都变成 unknown，会掩盖其它笔误，慎用。
 import 'vue'
 

@@ -4,7 +4,7 @@ apply:
   - ../../build-config/kotlin-jvm.module-template.yaml
 
 dependencies:
-  - ../../lib/metadata/metadata-core
+  - ../../lib/common/metadata/metadata-core
 
 test-dependencies:
   - bom: $libs.junit.bom

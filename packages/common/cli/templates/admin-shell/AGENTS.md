@@ -47,7 +47,7 @@ npm run dev
 
 ## 公共系统页面接入
 
-- 真实复制入口是 CLI 的 `src/frontend-page-packages.js`，固定消费 `packages/system-{user,foundation,file,logger}/src/views` 的常用页面；只按 `index.vue` 注册路由。通过 CLI 生成到新目录后验收系统页面，模板目录本身不保存页面包副本。
+- 真实复制入口是 CLI 的 `src/frontend-page-packages.js`，固定消费 `packages/system/system-{user,foundation,file,logger}/src/views` 的常用页面；只按 `index.vue` 注册路由。通过 CLI 生成到新目录后验收系统页面，模板目录本身不保存页面包副本。
 - `src/page-packages/manifest.json` 在初始化时生成来源和校验和。修改这些页面要回到清单指向的公共库源码，再生成新工程；禁止修改模板外的生成副本掩盖原页面问题。
 - 复制的 API 以 `src/config/axios` 为请求边界。`app.config.json` 的 `dataMode` 明确区分 demo/api，API 模式严禁失败后静默回退演示数据。
 - 页面使用的宿主契约归 `src/compat`、`src/components`、`src/hooks`、`src/utils` 和 `src/types`。复用页面沿用上游 TypeScript 的两项兼容配置；宿主严格检查与页面检查都由 typecheck 脚本执行。
@@ -57,7 +57,7 @@ npm run dev
 
 - `src/features/navigation/catalog.mjs` 是默认菜单和路由显示信息的共同来源。侧栏读取菜单记录，demo 模式变更后通知刷新；API 模式读取当前用户的权限菜单。组件仍由页面文件树解析，不根据菜单字符串动态导入任意文件。
 - 老版演示菜单升级由 `migrateMenuCatalog` 一次性补充，保留原有编辑；不要清空本地存储或每次启动重新种植已删除记录。
-- 登录与会话归宿主 `src/features/account`，个人中心表单源于 `packages/system-user/src/views/Profile/PersonalCenter.vue`，通过清单按字节复制。`utils/auth.ts` 是会话存储的唯一入口。
+- 登录与会话归宿主 `src/features/account`，个人中心表单源于 `packages/system/system-user/src/views/Profile/PersonalCenter.vue`，通过清单按字节复制。`utils/auth.ts` 是会话存储的唯一入口。
 - 退出清除身份及页签，不清空偏好和业务数据。登录统一使用原 Yudao 后端接口与数据库账号；API 失败不得模拟成功。路由守卫只负责前端体验，不替代服务端授权。
 
 - 管理员参数由 CLI 生成应用 `src/main/resources/db/migration` 下的 Flyway 初始化脚本，密码使用 BCrypt 摘要；前端不得存放密码或摘要。新库管理员写入 `system_users` 并关联超级管理员角色，已有账号不得被覆盖。

@@ -39,7 +39,7 @@ function success(result) {
 }
 
 function writeRuntime(repository, marker) {
-  const entry = path.join(repository, "packages", "cli", "bin", "code-studio.js");
+  const entry = path.join(repository, "packages", "common", "cli", "bin", "code-studio.js");
   mkdirSync(path.dirname(entry), { recursive: true });
   writeFileSync(entry, `
 const fs = require("node:fs");

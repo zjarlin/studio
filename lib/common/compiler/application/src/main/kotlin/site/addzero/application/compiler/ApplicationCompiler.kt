@@ -544,15 +544,15 @@ internal fun LsiApplicationDefinition.applicationDependencies(): List<String> =
         .sorted()
 
 private val APPLICATION_BASE_DEPENDENCIES = listOf(
-    "//studio/lib/core/platform-core",
-    "//studio/lib/dictionary/translation",
-    "//studio/lib/security/impl-security-ktor",
-    "//studio/lib/banner/impl-banner-ktor",
-    "//studio/lib/business-controller/impl-business-controller-ktor",
-    "//studio/lib/captcha/impl-captcha-ktor",
-    "//studio/lib/core/impl-application-ktor",
-    "//studio/lib/logging/impl-logging-ktor",
-    "//studio/lib/openapi/impl-openapi-ktor",
-    "//studio/lib/scheduling/impl-scheduling-ktor",
-    "//studio/lib/web/impl-web-ktor",
+    "//studio/lib/common/core/platform-core",
+    "//studio/lib/common/dictionary/translation",
+    "//studio/lib/common/security/impl-security-ktor",
+    "//studio/lib/common/banner/impl-banner-ktor",
+    "//studio/lib/common/business-controller/impl-business-controller-ktor",
+    "//studio/lib/common/captcha/impl-captcha-ktor",
+    "//studio/lib/common/core/impl-application-ktor",
+    "//studio/lib/common/logging/impl-logging-ktor",
+    "//studio/lib/common/openapi/impl-openapi-ktor",
+    "//studio/lib/common/scheduling/impl-scheduling-ktor",
+    "//studio/lib/common/web/impl-web-ktor",
 )

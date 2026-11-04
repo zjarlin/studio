@@ -17,6 +17,10 @@ import IndustrialLibrary from './graphics/IndustrialLibrary.vue'
 
 ## 绘图指令
 
+编辑动作的唯一可见入口是 `DrawingToolbar.vue`：连线、复制/删除对象、撤销重做、适应画布、缩放、绘图指令和基本形状。连线依次选择带端口的起点和终点图元，Escape 或「取消连线」退出。编辑态不再在属性栏、状态栏或浮动缩放控件重复提供这些动作。运行态才显示浮动缩放控件。`DrawingStatusBar.vue` 只显示对象/连线数量、连接状态和启动画面设置；工程保存由宿主工具栏读取公开的 `document()` 后提交。
+
+工具栏和侧栏不再演示过程仪表计数，也不提供水处理示例、图库总览或整图模板入口；插件的通用 `leftPanel` / `toolbar` 插槽仍可供实际业务能力使用。
+
 `scene.mjs` 是与 Vue、DOM 无关的公开 API。类型在 `scene.d.mts`，图元类型在 `catalog.d.mts`。
 
 ```js
@@ -47,7 +51,7 @@ Agent 可使用 `addShape { shape }` 和 `updateShape { id, patch }`，删除仍
 
 - 场景版本为 `1`，最多 500 个节点、1000 条连线；位置范围 ±8192，等比缩放 0.25～8，旋转 ±360°。导入只接受已知图元和字段，文件上限 2 MB。
 - `.scada` 是用户下载的运行时图纸，包含场景 JSON；它不是编译元数据快照，不进入 Git，也不连接元数据 PostgreSQL。页面不使用 localStorage/浏览器数据库保存业务副本。离开未保存的图纸前提示。
-- 独立消费仅提供文件编辑。工程消费使用 `managed`、`document`、`mode`、`saving`、`readings` 属性；监听 `save(document)`、`change(document)`、`dirty(boolean)`、`mode(edit|run)`。保存成功后调用组件 `markSaved(submittedDocument)`，避免将提交期间的新修改错误标为已保存。导入或下载文件不会清除工程的未保存状态。
+- 独立消费仅提供文件编辑。工程消费使用 `managed`、`document`、`mode`、`saving`、`readings` 属性；监听 `change(document)`、`dirty(boolean)`、`mode(edit|run)`。宿主通过 `document()` 获取待保存的校验后文档，保存成功后调用组件 `markSaved(submittedDocument)`，避免将提交期间的新修改错误标为已保存。导入或下载文件不会清除工程的未保存状态。
 - 宿主通过 `binding` 插槽提供设备与点位选择，`update({ binding })` 消费同一原子指令。绑定包含 `deviceId/key/unit/decimals/maxAgeMillis/runningValue/alarmValue`；清除绑定传 `undefined` 或 `null`。设备身份支持数字字符串、UUID 或中性标识，由宿主解析；点位不包含令牌、服务地址或可执行脚本。
 - `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now, variables)` 解析采样值、质量与时间。**位号量程驱动图元填充比例**：位号工程属性声明了有效量程（上下限都是有限数且上限大于下限）且读数是数值、质量正常时，读数回传 `fillFraction`（0..1，超量程夹取）与 `rangeMin/rangeMax`；运行态画布据此在图元上画竖向刻度条并在读数区标出量程。量程缺一边、上下限相等、非数值读数或坏质量时**不给比例**，图元退回纯状态着色，不伪造刻度。`fillFraction` 是只读视图字段：`validateScene` 在保存时剥离它，设计态文档永远不会带上运行态数据。绑定项目变量时以**位号报警状态**（`VariableReading.alarm`）为准，位号非 NORMAL 即按 alarm 着色并回传 `alarm/alarmLevel/alarmLimit`，画面上的 `alarmValue` 只在不绑定项目变量（直接绑设备点位）时生效。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，报警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
 - iot-platform 的 `ProjectDrawing.vue` 通过现有 SCADA 桥 `read-drawing/save-drawing` 读写原生工程画面，携带 `expectedRevision`。服务器使用同一 `scene.mjs/catalog.mjs` 验证并生成 SVG；桌面和浏览器发行构建复制这两份源码资源，不维护副本。原生 SVG 是可移植的设计导出，实时运行使用工作台运行模式。
@@ -66,7 +70,7 @@ corepack pnpm build
 corepack pnpm build:official
 ```
 
-纯函数测试也可从 Studio 根执行 `node --test packages/scada-ui/src/graphics/scene.test.mjs`。类型检查包含图库及其宿主依赖；整合后的工作台会导入宿主路由与页面注册表，可能暴露其他页面已有的类型错误，必须分别报告，不能描述为全仓类型检查通过。
+纯函数测试也可从 Studio 根执行 `node --test packages/biz/scada-ui/src/graphics/scene.test.mjs`。类型检查包含图库及其宿主依赖；整合后的工作台会导入宿主路由与页面注册表，可能暴露其他页面已有的类型错误，必须分别报告，不能描述为全仓类型检查通过。
 
 浏览器验收脚本原位于宿主的 `scripts/industrial-graphics.e2e.cjs`（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除），验证实际页面的拖拽、属性、连线、撤销、指令、导出导入和预览，仅使用隔离登录菜单夹具、不写入业务数据。正式运行仍由宿主后端执行认证授权。
 
@@ -93,7 +97,7 @@ corepack pnpm build:official
 
 `DrawingShape.binding` 与 `DrawingNode.binding` 共用受限协议和宿主 `binding` 插槽，更新形状使用 `updateShape`。`drawingReadings` 同时解析两类对象，沿用质量、新鲜度与变量报警语义。托管运行态的文本形状显示格式化读数或异常状态；原设计文本不变，其他形状读数由运行栏显示。宿主必须同时纳入形状的设备归属、变量引用与导入导出校验。
 
-验证：`node --test packages/scada-ui/src/graphics/shape-bindings.test.mjs`（Studio 根目录）。
+验证：`node --test packages/biz/scada-ui/src/graphics/shape-bindings.test.mjs`（Studio 根目录）。
 
 ### 基本形状阈值属性
 
@@ -131,7 +135,7 @@ corepack pnpm build:official
 - `symbolPalette` 的第二参数缺省为深色，因此既有调用方与 SVG 导出输出不变。
 - 深色/白天两份取值由 `palette-sync.test.mjs` 逐值比对（同时断言两套令牌集合一一对应、不留同值项），改了一边忘了另一边会直接测试失败。
 
-验证（在 Studio 根）：`node --test packages/scada-ui/src/graphics/palette-sync.test.mjs`。
+验证（在 Studio 根）：`node --test packages/biz/scada-ui/src/graphics/palette-sync.test.mjs`。
 
 ## 页面设计器工作区（IDE/CAD 布局）
 

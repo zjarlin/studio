@@ -1,5 +1,5 @@
 import { onMounted, onScopeDispose, watch } from 'vue'
-import type { CanvasEventType } from '../../../canvas-kernel/src/events/event-map.d.mts'
+import type { CanvasEventType } from '../../../../common/canvas-kernel/src/events/event-map.d.mts'
 import { createDrawingInteractionEvents } from './interaction-events.mjs'
 import type { DrawingScene } from './scene.mjs'
 
