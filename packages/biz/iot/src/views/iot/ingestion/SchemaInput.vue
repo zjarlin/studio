@@ -1,24 +1,93 @@
 <template>
   <div class="schema-input">
-    <el-select v-if="schema.enum" :model-value="scalar" clearable :aria-label="label" :placeholder="t('iotIngestion.optional')" @update:model-value="update($event === '' ? undefined : $event)">
-      <el-option v-for="option in enumOptions" :key="String(option)" :label="String(option)" :value="option" />
+    <el-select
+      v-if="schema.enum"
+      :model-value="scalar"
+      clearable
+      :aria-label="label"
+      :placeholder="t('iotIngestion.optional')"
+      @update:model-value="update($event === '' ? undefined : $event)"
+    >
+      <el-option
+        v-for="option in enumOptions"
+        :key="String(option)"
+        :label="String(option)"
+        :value="option"
+      />
     </el-select>
-    <el-switch v-else-if="schema.type === 'boolean'" :model-value="modelValue === true" :aria-label="label" @update:model-value="update" />
-    <el-input-number v-else-if="['integer', 'number'].includes(schema.type || '')" :model-value="numeric" :precision="schema.type === 'integer' ? 0 : undefined"
-      :min="schema.minimum" :max="schema.maximum" :controls="false" :aria-label="label" :placeholder="t('iotIngestion.optional')" @update:model-value="update" />
+    <el-switch
+      v-else-if="schema.type === 'boolean'"
+      :model-value="modelValue === true"
+      :aria-label="label"
+      @update:model-value="update"
+    />
+    <el-input-number
+      v-else-if="['integer', 'number'].includes(schema.type || '')"
+      :model-value="numeric"
+      :precision="schema.type === 'integer' ? 0 : undefined"
+      :min="schema.minimum"
+      :max="schema.maximum"
+      :controls="false"
+      :aria-label="label"
+      :placeholder="t('iotIngestion.optional')"
+      @update:model-value="update"
+    />
     <div v-else-if="schema.type === 'array'" class="schema-list">
       <div v-for="(value, index) in rows" :key="rowKeys[index]" class="schema-row">
         <span class="row-number">{{ index + 1 }}</span>
-        <SchemaInput :schema="itemSchema" :model-value="value" :label="`${label} ${index + 1}`" :show-errors="showErrors"
-          @update:model-value="setRow(index, $event)" @validity="rowInvalid[index] = !$event" @draft="emit('draft')" />
-        <el-button type="danger" text :aria-label="t('iotIngestion.removeRow', { number: index + 1 })" @click="removeRow(index)">{{ t('iotIngestion.remove') }}</el-button>
+        <SchemaInput
+          :schema="itemSchema"
+          :model-value="value"
+          :label="`${label} ${index + 1}`"
+          :show-errors="showErrors"
+          @update:model-value="setRow(index, $event)"
+          @validity="rowInvalid[index] = !$event"
+          @draft="emit('draft')"
+        />
+        <el-button
+          type="danger"
+          text
+          :aria-label="t('iotIngestion.removeRow', { number: index + 1 })"
+          @click="removeRow(index)"
+          >{{ t('iotIngestion.remove') }}</el-button
+        >
       </div>
-      <el-button size="small" plain :disabled="schema.maxItems !== undefined && rows.length >= schema.maxItems" @click="addRow">{{ t('iotIngestion.addRow') }}</el-button>
+      <el-button
+        size="small"
+        plain
+        :disabled="schema.maxItems !== undefined && rows.length >= schema.maxItems"
+        @click="addRow"
+        >{{ t('iotIngestion.addRow') }}</el-button
+      >
     </div>
-    <SchemaFields v-else-if="schema.type === 'object' && schema.properties" :schema="schema" :model-value="objectValue" :show-errors="showErrors" @update:model-value="update" @validity="nestedValid = $event" @draft="emit('draft')" />
-    <JsonFieldInput v-else-if="schema.type === 'object'" :model-value="modelValue" :label="label" @update:model-value="update" @validity="nestedValid = $event" @draft="emit('draft')" />
-    <el-input v-else :model-value="String(modelValue ?? '')" :type="secret ? 'password' : 'text'" :show-password="secret" :aria-label="label"
-      :placeholder="t('iotIngestion.optional')" :maxlength="schema.maxLength" clearable @update:model-value="update" />
+    <SchemaFields
+      v-else-if="schema.type === 'object' && schema.properties"
+      :schema="schema"
+      :model-value="objectValue"
+      :show-errors="showErrors"
+      @update:model-value="update"
+      @validity="nestedValid = $event"
+      @draft="emit('draft')"
+    />
+    <JsonFieldInput
+      v-else-if="schema.type === 'object'"
+      :model-value="modelValue"
+      :label="label"
+      @update:model-value="update"
+      @validity="nestedValid = $event"
+      @draft="emit('draft')"
+    />
+    <el-input
+      v-else
+      :model-value="String(modelValue ?? '')"
+      :type="secret ? 'password' : 'text'"
+      :show-password="secret"
+      :aria-label="label"
+      :placeholder="t('iotIngestion.optional')"
+      :maxlength="schema.maxLength"
+      clearable
+      @update:model-value="update"
+    />
     <span v-if="showErrors && scalarError" class="field-error" role="alert">{{ scalarError }}</span>
   </div>
 </template>
@@ -30,25 +99,54 @@ import type { JsonSchema } from './types'
 import { inferredSchema, isRecord, schemaDefaults, schemaIssues } from './schema'
 import SchemaFields from './SchemaFields.vue'
 import JsonFieldInput from './JsonFieldInput.vue'
-const props = defineProps<{ schema: JsonSchema; modelValue?: unknown; label: string; fieldKey?: string; showErrors?: boolean }>()
-const emit = defineEmits<{ 'update:modelValue': [value: unknown]; validity: [valid: boolean]; draft: [] }>()
+const props = defineProps<{
+  schema: JsonSchema
+  modelValue?: unknown
+  label: string
+  fieldKey?: string
+  showErrors?: boolean
+}>()
+const emit = defineEmits<{
+  'update:modelValue': [value: unknown]
+  validity: [valid: boolean]
+  draft: []
+}>()
 const { t } = useI18n()
 const nestedValid = ref(true)
 const rowInvalid = ref<boolean[]>([])
 const rowKeys = ref<string[]>([])
-const rows = computed(() => Array.isArray(props.modelValue) ? props.modelValue : [])
-const itemSchema = computed(() => props.schema.items || (rows.value.length ? inferredSchema(rows.value[0]) : { type: 'string' }))
-const objectValue = computed(() => isRecord(props.modelValue) ? props.modelValue : {})
-const scalar = computed(() => ['string', 'number', 'boolean'].includes(typeof props.modelValue) ? props.modelValue as string | number | boolean : undefined)
-const enumOptions = computed(() => (props.schema.enum || []).filter((value): value is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof value)))
-const numeric = computed(() => typeof props.modelValue === 'number' ? props.modelValue : undefined)
-const secret = computed(() => props.schema.writeOnly || props.schema.format === 'password' || /password|secret|token/i.test(props.fieldKey || ''))
+const rows = computed(() => (Array.isArray(props.modelValue) ? props.modelValue : []))
+const inferredItem = ref<JsonSchema>(rows.value.length ? inferredSchema(rows.value[0]) : { type: 'string' })
+const itemSchema = computed(() => props.schema.items || inferredItem.value)
+const objectValue = computed(() => (isRecord(props.modelValue) ? props.modelValue : {}))
+const scalar = computed(() =>
+  ['string', 'number', 'boolean'].includes(typeof props.modelValue)
+    ? (props.modelValue as string | number | boolean)
+    : undefined
+)
+const enumOptions = computed(() =>
+  (props.schema.enum || []).filter((value): value is string | number | boolean =>
+    ['string', 'number', 'boolean'].includes(typeof value)
+  )
+)
+const numeric = computed(() =>
+  typeof props.modelValue === 'number' ? props.modelValue : undefined
+)
+const secret = computed(
+  () =>
+    props.schema.writeOnly ||
+    props.schema.format === 'password' ||
+    /password|secret|token/i.test(props.fieldKey || '')
+)
 const issues = computed(() => schemaIssues(props.schema, props.modelValue))
 const scalarError = computed(() => {
   const issue = issues.value.find((item) => !item.path)
   return issue ? t(`iotIngestion.errors.${issue.code}`, { limit: issue.limit ?? '' }) : ''
 })
-function update(value: unknown) { emit('draft'); emit('update:modelValue', value) }
+function update(value: unknown) {
+  emit('draft')
+  emit('update:modelValue', value)
+}
 function setRow(index: number, value: unknown) {
   const next = [...rows.value]
   next[index] = value
@@ -56,31 +154,87 @@ function setRow(index: number, value: unknown) {
 }
 function addRow() {
   const item = itemSchema.value
-  const value = item.default ?? (item.type === 'object' ? schemaDefaults(item) : item.type === 'boolean' ? false : item.type === 'array' ? [] : item.type === 'string' ? '' : undefined)
+  const value =
+    item.default ??
+    (item.type === 'object'
+      ? schemaDefaults(item)
+      : item.type === 'boolean'
+        ? false
+        : item.type === 'array'
+          ? []
+          : item.type === 'string'
+            ? ''
+            : undefined)
   rowKeys.value.push(crypto.randomUUID())
   update([...rows.value, value])
 }
 async function removeRow(index: number) {
-  try { await ElMessageBox.confirm(t('iotIngestion.removeConfirm'), t('iotIngestion.removeTitle')) }
-  catch { return }
+  try {
+    await ElMessageBox.confirm(t('iotIngestion.removeConfirm'), t('iotIngestion.removeTitle'))
+  } catch {
+    return
+  }
   rowKeys.value.splice(index, 1)
   rowInvalid.value.splice(index, 1)
   update(rows.value.filter((_, row) => row !== index))
 }
-watch(() => rows.value.length, (length) => {
-  while (rowKeys.value.length < length) rowKeys.value.push(crypto.randomUUID())
-  rowKeys.value.length = length
-  rowInvalid.value.length = length
-}, { immediate: true })
-watch(() => props.schema, () => { nestedValid.value = true; rowInvalid.value = [] })
-watch(() => !issues.value.length && nestedValid.value && !rowInvalid.value.some(Boolean), (valid) => emit('validity', valid), { immediate: true })
+watch(
+  () => rows.value.length,
+  (length) => {
+    while (rowKeys.value.length < length) rowKeys.value.push(crypto.randomUUID())
+    rowKeys.value.length = length
+    rowInvalid.value.length = length
+  },
+  { immediate: true }
+)
+watch(
+  () => props.schema,
+  () => {
+    nestedValid.value = true
+    rowInvalid.value = []
+    inferredItem.value = rows.value.length ? inferredSchema(rows.value[0]) : { type: 'string' }
+  }
+)
+watch(
+  () =>
+    !issues.value.length &&
+    ((props.schema.properties && props.modelValue === undefined) || nestedValid.value) &&
+    !rowInvalid.value.some(Boolean),
+  (valid) => emit('validity', valid),
+  { immediate: true }
+)
 </script>
 <style scoped>
-.schema-input { width: 100%; min-width: 0; }
-.schema-input :deep(.el-select), .schema-input :deep(.el-input-number) { width: 100%; }
-.schema-list { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--el-border-color-lighter); border-radius: 6px; }
-.schema-list > .el-button { justify-self: start; }
-.schema-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
-.row-number { padding-top: 4px; color: var(--el-text-color-secondary); }
-.field-error { color: var(--el-color-danger); font-size: 12px; }
+.schema-input {
+  width: 100%;
+  min-width: 0;
+}
+.schema-input :deep(.el-select),
+.schema-input :deep(.el-input-number) {
+  width: 100%;
+}
+.schema-list {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+.schema-list > .el-button {
+  justify-self: start;
+}
+.schema-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+.row-number {
+  padding-top: 4px;
+  color: var(--el-text-color-secondary);
+}
+.field-error {
+  color: var(--el-color-danger);
+  font-size: 12px;
+}
 </style>
