@@ -1,6 +1,6 @@
 <template>
   <div v-if="config" class="connections-panel">
-    <ProtocolIngestionPanel :owner="context.owner" />
+    <ProtocolIngestionPanel ref="ingestionRef" :owner="context.owner" />
     <div class="heading"
       ><strong>设备连接</strong
       ><div
@@ -132,6 +132,13 @@ import SshTunnelPanel from './SshTunnelPanel.vue'
 import ProtocolIngestionPanel from '../ingestion/ProtocolIngestionPanel.vue'
 const props = defineProps<{ context: AssemblyContext }>()
 const config = computed(() => props.context.configuration.value!)
+const ingestionRef = ref<{ dirty: boolean; validate: () => boolean; save: () => Promise<boolean>; load: () => Promise<void> }>()
+defineExpose({
+  dirty: computed(() => ingestionRef.value?.dirty || false),
+  validate: () => ingestionRef.value?.validate() ?? false,
+  save: () => ingestionRef.value?.save(),
+  load: () => ingestionRef.value?.load()
+})
 const opened = ref<string[]>([]),
   showShared = ref(false),
   shared = ref<ConnectionConfiguration[]>([])

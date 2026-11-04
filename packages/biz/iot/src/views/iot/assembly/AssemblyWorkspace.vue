@@ -1,5 +1,5 @@
 <template>
-  <section v-loading="context.busy.value" class="assembly-workspace">
+  <section v-loading="context.busy.value || saving" class="assembly-workspace">
     <div v-if="section !== 'history'" class="assembly-toolbar">
       <div>
         <el-tag :type="config?.enabled ? 'success' : 'info'">{{
@@ -9,7 +9,7 @@
               ? '产品模板'
               : '设备草稿 / 已停用'
         }}</el-tag>
-        <span v-if="context.dirty.value" class="unsaved">有未保存的修改</span>
+        <span v-if="dirty" class="unsaved">有未保存的修改</span>
       </div>
       <div class="assembly-actions">
         <el-button v-if="section !== 'observations'" @click="reload">重新加载</el-button>
@@ -53,16 +53,31 @@ const panels = {
 const props = defineProps<{ owner: WorkspaceOwner; section: keyof typeof panels }>()
 const emit = defineEmits<{ refresh: [] }>()
 const context = useAssembly(props.owner)
-const panelRef = ref<{ beforeLeave?: () => Promise<boolean> }>()
+const panelRef = ref<{
+  beforeLeave?: () => Promise<boolean>
+  dirty?: boolean
+  validate?: () => boolean
+  save?: () => Promise<boolean | undefined>
+  load?: () => Promise<void | undefined>
+}>()
+const saving = ref(false)
+const dirty = computed(() => context.dirty.value || panelRef.value?.dirty || false)
 const config = computed(() => context.configuration.value)
 watch(
   () => context.view.value?.revision,
   () => emit('refresh')
 )
 async function save(enable: boolean) {
-  // 保存已启用设备时保留采集状态，停用由独立操作完成。
-  await context.save(enable || !!config.value?.enabled)
-  ElMessage.success('配置已保存')
+  if (saving.value || context.busy.value || panelRef.value?.validate?.() === false) return
+  saving.value = true
+  try {
+    // 同一入口先校验，再保存装配与接入；旧接口尚不提供跨聚合事务。
+    await context.save(enable || !!config.value?.enabled)
+    if ((await panelRef.value?.save?.()) === false) return
+    ElMessage.success('配置已保存')
+  } finally {
+    saving.value = false
+  }
 }
 async function stop() {
   await context.stop()
@@ -70,12 +85,16 @@ async function stop() {
 }
 async function reload() {
   if ((await panelRef.value?.beforeLeave?.()) === false) return
-  if (context.dirty.value) await ElMessageBox.confirm('重新加载会放弃未保存的修改。', '重新加载')
+  if (dirty.value) {
+    try { await ElMessageBox.confirm('重新加载会放弃未保存的修改。', '重新加载') }
+    catch { return }
+  }
   await context.load()
+  await panelRef.value?.load?.()
 }
 async function beforeLeave() {
   if ((await panelRef.value?.beforeLeave?.()) === false) return false
-  if (!context.dirty.value) return true
+  if (!dirty.value) return true
   try {
     await ElMessageBox.confirm('此页有未保存的配置，离开会放弃修改。', '未保存的配置', {
       confirmButtonText: '放弃并离开',

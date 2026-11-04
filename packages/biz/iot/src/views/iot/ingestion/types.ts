@@ -18,6 +18,15 @@ export interface JsonSchema {
   enum?: unknown[]
   properties?: Record<string, JsonSchema>
   items?: JsonSchema
+  default?: unknown
+  minimum?: number
+  maximum?: number
+  minLength?: number
+  maxLength?: number
+  minItems?: number
+  maxItems?: number
+  format?: string
+  writeOnly?: boolean
 }
 
 export interface ConnectionBinding {
@@ -62,3 +71,6 @@ export interface OutboundPreview {
   payloadEncoding: string
   attributes: Record<string, string>
 }
+
+export type ConnectionDraft = ConnectionBinding & { key: string }
+export type ThingDraft = ThingBinding & { key: string }
