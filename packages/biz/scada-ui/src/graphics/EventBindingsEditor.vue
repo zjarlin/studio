@@ -2,7 +2,7 @@
 import { ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CANVAS_EVENT_TYPES } from '../../../../common/canvas-kernel/src/events/event-map.mjs'
-import type { ScadaAction } from '../types/scada'
+import type { JsonValue, ScadaAction, ScadaActionType } from '../types/scada'
 import { SCADA_ACTION_TYPES, type DrawingEventBinding } from './events.mjs'
 import { graphicsMessages } from './messages'
 import type { DrawingNode, DrawingShape } from './scene.mjs'
@@ -36,9 +36,10 @@ function updateValue(bindingIndex: number, actionIndex: number, event: Event) {
   const key = `${bindingIndex}:${actionIndex}`
   const draft = text(event)
   valueDrafts.value[key] = draft
-  let value: unknown
+  // JSON.parse 的结果一定是 JSON 值；声明成 JsonValue 让动作协议保持类型一致。
+  let value: JsonValue | undefined
   try {
-    value = draft.trim() ? JSON.parse(draft) : undefined
+    value = draft.trim() ? (JSON.parse(draft) as JsonValue) : undefined
   } catch {
     valueErrors.value[key] = true
     return
@@ -95,7 +96,7 @@ function removeBinding(index: number) {
   commit(bindings().filter((_, current) => current !== index))
 }
 
-function emptyAction(type = 'SHOW_MESSAGE'): ScadaAction {
+function emptyAction(type: ScadaActionType = 'SHOW_MESSAGE'): ScadaAction {
   if (type === 'DELAY') return { type, delayMillis: 1000 }
   if (type === 'SHOW_MESSAGE') return { type, message: '' }
   if (type === 'SHOW_DIALOG') return { type, title: '', message: '' }
@@ -120,7 +121,7 @@ function updateAction(bindingIndex: number, actionIndex: number, patch: Partial<
 function changeActionType(bindingIndex: number, actionIndex: number, type: string) {
   resetValueDrafts()
   const next = bindings()
-  next[bindingIndex].actions[actionIndex] = emptyAction(type)
+  next[bindingIndex].actions[actionIndex] = emptyAction(type as ScadaActionType)
   commit(next)
 }
 

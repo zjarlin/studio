@@ -61,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import DetailWorkspacePanel from '@/components/DetailWorkspacePanel/index.vue'
+import DetailWorkspacePanel from '@iot/components/DetailWorkspacePanel/index.vue'
 import * as IotProductApi from './IotProductApi'
 import IotProductForm from './IotProductForm.vue'
 

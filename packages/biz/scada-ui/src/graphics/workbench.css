@@ -26,6 +26,13 @@
   border: 0;
   border-radius: 0;
 }
+/* 宿主已给出确定高度（页面内嵌工作台）时，面板不再按视口计算，也不保留最小高度。 */
+.industrial-library.is-fill {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
 .industrial-library h1,
 .industrial-library h2,
 .industrial-library p {
@@ -183,6 +190,14 @@
   min-height: 40px;
   padding: 3px 8px;
   gap: 6px;
+  /* CAD 工作台只保留一行工具：窄屏横向滚动，而不是换行挤掉画布高度。 */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.cad-layout .drawing-toolbar .tool-group {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
 }
 .cad-layout .drawing-status {
   min-height: 24px;
@@ -334,6 +349,20 @@
   position: static;
   flex: 0 0 auto;
   margin: 0 0 6px;
+}
+.properties-rail-label {
+  margin: 0 0 6px;
+  color: var(--scada-text-faint);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+}
+.properties-rail-action {
+  width: 28px;
+  padding: 4px 0;
+  text-align: center;
+  font-size: 13px;
 }
 .selected-preview {
   height: 104px;

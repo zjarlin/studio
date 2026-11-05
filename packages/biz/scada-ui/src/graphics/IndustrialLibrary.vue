@@ -77,8 +77,15 @@ const props = withDefaults(
     highlightNode?: string
     /** 宿主注入的页面数据，按节点 ID 提供；页面控件只读消费。 */
     pageData?: Record<string, Record<string, unknown>>
-    /** 调色板初始分类：页面设计器进入时直接落到「页面」分类，省去手工筛选。 */
+    /** 调色板初始分类：进入时直接落到指定分类，省去手工筛选。 */
     initialCategory?: string
+    /**
+     * 工作区布局。auto（默认）沿用 initialCategory 推断，保持既有调用方行为；
+     * cad 强制 IDE/CAD 布局（画布吃满、属性浮层），standard 保持三栏。
+     */
+    layout?: 'auto' | 'standard' | 'cad'
+    /** 宿主已给面板确定高度时置为 true：不再用 100vh 计算，避免在后台布局里溢出。 */
+    fill?: boolean
     /** 宿主连接状态：只用于状态栏，不参与画布渲染。 */
     connected?: boolean
     /** 启动画面名称：状态栏可点击进入启动画面设置。 */
@@ -89,6 +96,8 @@ const props = withDefaults(
     highlightNode: '',
     pageData: () => ({}),
     initialCategory: '',
+    layout: 'auto',
+    fill: false,
     connected: true,
     startupViewName: ''
   }
@@ -332,7 +341,9 @@ watch(
 const hintDismissed = ref(false)
 // micro-admin 的 IDE/CAD 工作区：页面设计器把图元栏变成可收起轨道、属性变成浮层，
 // 画布始终吃满剩余空间；组态工作台保持原有三栏布局。
-const cadLayout = computed(() => Boolean(props.initialCategory))
+const cadLayout = computed(
+  () => props.layout === 'cad' || (props.layout !== 'standard' && Boolean(props.initialCategory))
+)
 const paletteOpen = ref(true)
 // 设计器右侧属性栏：没有选中对象时收起成一条窄工具轨，把宽度让给画布；
 // 选中对象后自动展开，用户也可手动收起/展开。
@@ -575,7 +586,9 @@ function dispatchEvent(payload: EventPayload) {
     const actions = [
       ...resolveEvents(node.symbol)
         .filter((event) => event.kind === payload.type)
-        .flatMap((event) => event.onEvent?.(payload, context) ?? []),
+        // 插件贡献的 onEvent 在 kernel 里是 unknown[]；组态动作协议由本包定义，
+        // 这里显式收敛成 ScadaAction[]，让 emit('action') 的类型契约可检查。
+        .flatMap((event) => (event.onEvent?.(payload, context) ?? []) as ScadaAction[]),
       ...resolveDocumentActions(node, payload.type)
     ]
     if (actions.length) emit('action', actions)
@@ -713,7 +726,7 @@ function numeric(event: Event) {
 <template>
   <section
     class="industrial-library"
-    :class="{ managed, 'runtime-mode': managed && !editing }"
+    :class="{ managed, 'runtime-mode': managed && !editing, 'is-fill': fill }"
     tabindex="0"
     :aria-label="t('title')"
     @keydown="keydown"
@@ -892,6 +905,19 @@ function numeric(event: Event) {
           {{ propertiesVisible ? '›' : '‹' }}
         </button>
         <h2>{{ t('properties') }}</h2>
+        <!-- 收起态不是空白：保留「属性」竖排标识与适配画布入口，避免 44px 窄轨只剩一个箭头。 -->
+        <template v-if="!propertiesVisible">
+          <span class="properties-rail-label">{{ t('properties') }}</span>
+          <button
+            type="button"
+            class="properties-rail-action"
+            :title="t('fit')"
+            :aria-label="t('fit')"
+            @click="canvas?.fit()"
+          >
+            ⤢
+          </button>
+        </template>
         <template v-if="propertiesVisible && selected && definition">
           <div class="selected-preview">
             <SymbolPreview :code="selected.symbol" :state="selected.state" :catalog="catalog" />

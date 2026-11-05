@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { findSymbol, type SymbolDefinition } from './catalog.mjs'
 import {
@@ -34,7 +34,9 @@ export function useDrawingWorkspace(
   catalog: () => SymbolDefinition[],
   managed = false
 ) {
-  const scene = ref<DrawingScene>(emptyScene())
+  // 图纸文档只做整体替换（每次编辑都生成新对象），用 shallowRef 避免对递归的
+  // JsonValue 配置做深度解包：UnwrapRef 在递归类型上会触发 TS2589。
+  const scene = shallowRef<DrawingScene>(emptyScene())
   const canvas = ref<DrawingCanvasHandle>()
   const selectedId = ref('')
   const selected = computed(() => scene.value.nodes.find((node) => node.id === selectedId.value))
@@ -45,8 +47,9 @@ export function useDrawingWorkspace(
   const error = ref('')
   const connecting = ref(false)
   const sourceId = ref('')
-  const past = ref<DrawingScene[]>([])
-  const future = ref<DrawingScene[]>([])
+  // 撤销栈同样只保存整份快照并整体替换，浅引用即可避开递归类型的深度解包。
+  const past = shallowRef<DrawingScene[]>([])
+  const future = shallowRef<DrawingScene[]>([])
   const saved = ref(JSON.stringify(scene.value))
   const dirty = computed(() => JSON.stringify(scene.value) !== saved.value)
 
