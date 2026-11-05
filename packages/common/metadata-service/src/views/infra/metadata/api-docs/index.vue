@@ -938,7 +938,7 @@ const buildSchemaSections = (
     const budget: FieldBudget = { count: 0, truncated: false }
     const fields = collectFields(target, budget)
     qualifyFieldKeys(fields, key)
-    const variant = variants ? variantLabel(target, index, targets.length) : ''
+    const variant = variants && target ? variantLabel(target, index, targets.length) : ''
     return {
       key,
       title,
@@ -1034,7 +1034,7 @@ const operations = computed<OperationRow[]>(() => {
   const rows: OperationRow[] = []
   for (const [path, pathItem] of Object.entries(paths)) {
     const pathParameters = pathItem.parameters ?? []
-    for (const [method, operation] of Object.entries(pathItem)) {
+    for (const [method, operation] of Object.entries(pathItem) as Array<[string, OpenApiOperation]>) {
       if (!HTTP_METHODS.includes(method.toLowerCase())) {
         continue
       }
