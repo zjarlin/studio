@@ -13,14 +13,11 @@
       <div class="toolbar">
         <div class="selection"
           ><strong>{{ t('iotModels.library') }}</strong
-          ><span
+          ><span :title="selected ? t('iotModels.unselectHint') : undefined"
             >{{ t('iotModels.current') }}：{{
               selected ? `${selected.title} · v${selected.version}` : t('iotModels.none')
             }}</span
           >
-          <el-button v-if="selected" @click="selectModel('')">{{
-            t('iotModels.unselect')
-          }}</el-button>
         </div>
         <div class="actions"
           ><el-button :disabled="!selected" @click="exportModel">{{

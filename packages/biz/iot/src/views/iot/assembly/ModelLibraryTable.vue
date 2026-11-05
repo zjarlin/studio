@@ -15,12 +15,18 @@
     <el-table v-loading="loading" :data="pageRows" :empty-text="t('iotModels.empty')" row-key="id">
       <el-table-column width="58">
         <template #default="{ row }"
-          ><el-radio
-            :model-value="selectedId"
-            :value="row.id"
-            :aria-label="t('iotModels.choose', { name: row.title, version: row.version })"
-            @change="emit('select', row.id)"
-            ><span class="sr-only">{{ t('iotModels.selected') }}</span></el-radio
+          ><span
+            class="choice"
+            @click.capture="toggle($event, row)"
+            @keydown.capture="(event) => toggle(event, row)"
+            ><el-radio
+              :model-value="selectedId"
+              :value="row.id"
+              :aria-label="choiceLabel(row)"
+              :title="choiceLabel(row)"
+              @change="emit('select', row.id)"
+              ><span class="sr-only">{{ t('iotModels.selected') }}</span></el-radio
+            ></span
           ></template
         >
       </el-table-column>
@@ -99,6 +105,22 @@ const emit = defineEmits<{
   'update:showOld': [value: boolean]
 }>()
 const { t } = useI18n()
+function choiceLabel(row: ModelDocument) {
+  return t(props.selectedId === row.id ? 'iotModels.unselectChoice' : 'iotModels.choose', {
+    name: row.title,
+    version: row.version
+  })
+}
+// 单选按钮既是选用入口也是解除入口：再次点击当前选用项即解除，避免工具栏再放一个按钮。
+// 捕获阶段拦住这次点击，阻止它继续走到单选控件上被重新选中。
+function toggle(event: MouseEvent | KeyboardEvent, row: ModelDocument) {
+  if (props.selectedId !== row.id) return
+  // 鼠标点击和键盘激活（空格/回车）都会重新选中，统一在捕获阶段拦下。
+  if (event instanceof KeyboardEvent && event.key !== ' ' && event.key !== 'Enter') return
+  event.preventDefault()
+  event.stopPropagation()
+  emit('select', '')
+}
 const page = ref(1)
 const latest = computed(() => latestVersions(props.models))
 const pageRows = computed(() => props.models.slice((page.value - 1) * 10, page.value * 10))
