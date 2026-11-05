@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import type { Component } from "vue";
 import { useI18n } from "vue-i18n";
 import { SHAPE_KINDS, type DrawingScene, type ShapeKind } from "./scene.mjs";
@@ -14,6 +15,8 @@ defineProps<{
   canRemove: boolean;
   scene: DrawingScene;
   contributions: Component[];
+  /** 嵌入式宿主（IDE/CAD 布局）：全部工具压成一行，窄屏横向滚动而不是换行吃画布高度。 */
+  compact?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -32,10 +35,22 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n({ useScope: "local", messages: graphicsMessages });
+
+// 紧凑布局里形状工具收进一个下拉：8 个独立按钮在嵌入式后台里会占掉半行宽度，
+// 而插入形状本质是一次性动作，不需要常驻按钮。非紧凑布局保持原有按钮组。
+const shape = ref<ShapeKind | "">("");
+
+const insertShape = () => {
+  if (!shape.value) {
+    return;
+  }
+  emit("addShape", shape.value);
+  shape.value = "";
+};
 </script>
 
 <template>
-  <div class="drawing-toolbar">
+  <div class="drawing-toolbar" :class="{ compact }">
     <component
       v-for="(component, index) in contributions"
       :key="index"
@@ -110,7 +125,7 @@ const { t } = useI18n({ useScope: "local", messages: graphicsMessages });
         {{ t("commands") }}
       </button>
     </div>
-    <div class="tool-group" :aria-label="t('shapes.title')">
+    <div v-if="!compact" class="tool-group" :aria-label="t('shapes.title')">
       <button
         v-for="kind in SHAPE_KINDS"
         :key="kind"
@@ -124,6 +139,21 @@ const { t } = useI18n({ useScope: "local", messages: graphicsMessages });
       >
         {{ t("shapes." + kind) }}
       </button>
+    </div>
+    <div v-else class="tool-group" :aria-label="t('shapes.title')">
+      <select
+        v-model="shape"
+        class="shape-select"
+        :aria-label="t('shapes.title')"
+        :title="t('shapes.title')"
+        :disabled="!editing"
+        @change="insertShape"
+      >
+        <option value="">{{ t("shapes.title") }}</option>
+        <option v-for="kind in SHAPE_KINDS" :key="kind" :value="kind">
+          {{ t("shapes." + kind) }}
+        </option>
+      </select>
     </div>
   </div>
 </template>
@@ -192,5 +222,45 @@ const { t } = useI18n({ useScope: "local", messages: graphicsMessages });
 }
 .drawing-toolbar button.danger {
   color: var(--scada-danger);
+}
+/* 紧凑（嵌入式 CAD）布局：一行工具 + 横向滚动，把高度还给画布。 */
+.drawing-toolbar.compact {
+  min-height: 36px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  gap: 4px;
+  padding: 3px 8px;
+}
+.drawing-toolbar.compact .tool-group {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+.drawing-toolbar.compact .tool-group:last-child {
+  padding-right: 2px;
+}
+/* 窄屏横向滚动条默认是 15px 高的系统滚动条，会白吃掉一行按钮的视觉高度；
+   这里压成 4px 半透明细条，滚动能力保留但不抢注意力。 */
+.drawing-toolbar.compact::-webkit-scrollbar {
+  height: 4px;
+}
+.drawing-toolbar.compact::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: var(--scada-edge, #ffffff18);
+}
+.drawing-toolbar.compact::-webkit-scrollbar-track {
+  background: transparent;
+}
+.shape-select {
+  border: 1px solid var(--scada-edge-soft);
+  border-radius: 5px;
+  background: var(--scada-button-bg);
+  color: var(--scada-button-text);
+  padding: 5px 7px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 110px;
 }
 </style>

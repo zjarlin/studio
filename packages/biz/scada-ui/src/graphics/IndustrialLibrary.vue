@@ -818,6 +818,7 @@ function numeric(event: Event) {
           :can-remove="Boolean(selected || selectedShape)"
           :scene="scene"
           :contributions="contributions.toolbar"
+          :compact="cadLayout"
           @edit="changeMode('edit')"
           @preview="preview"
           @undo="undo"

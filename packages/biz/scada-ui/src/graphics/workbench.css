@@ -160,10 +160,13 @@
 .drawing-workspace.cad-layout .object-properties {
   position: absolute;
   z-index: 8;
-  top: 8px;
+  /* 浮层从绘图层上方开始：起点压在工具条上会把「基本图形」「绘图指令」挡掉。
+     40px 工具条 + 8px 间距之后才是画布可视区。 */
+  top: 52px;
   right: 8px;
   bottom: 8px;
-  width: clamp(240px, 26vw, 340px);
+  /* 宽度按工作区而非视口算：视口 26vw 在窄后台里会吃掉画布近三分之一。 */
+  width: clamp(216px, 24%, 320px);
   border: 1px solid var(--scada-border);
   border-radius: 10px;
   box-shadow: 0 18px 48px var(--scada-shadow);
@@ -186,20 +189,21 @@
   height: 36px;
   min-height: 36px;
 }
-.cad-layout .drawing-toolbar {
+.cad-layout .drawing-main :deep(.drawing-toolbar) {
   min-height: 40px;
   padding: 3px 8px;
   gap: 6px;
   /* CAD 工作台只保留一行工具：窄屏横向滚动，而不是换行挤掉画布高度。 */
   flex-wrap: nowrap;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
-.cad-layout .drawing-toolbar .tool-group {
+.cad-layout .drawing-main :deep(.drawing-toolbar) .tool-group {
   flex: 0 0 auto;
   flex-wrap: nowrap;
 }
-.cad-layout .drawing-status {
+.cad-layout .drawing-main :deep(.drawing-status) {
   min-height: 24px;
   padding: 2px 8px;
 }
@@ -246,6 +250,69 @@
 }
 .industrial-library input::placeholder {
   color: var(--scada-text-faint);
+}
+/* 属性面板里的控件由子组件渲染（ShapeProperties / EventBindingsEditor / PropertyListEditor），
+   它们带的是各自的 scope id，上面的规则匹配不到，会退回浏览器原生灰色 outset 按钮与 inset 输入框。
+   这里用 :deep() 把同一套令牌补到子组件上；只限 .object-properties，避免波及工具条等自有控件。 */
+.object-properties :deep(button) {
+  border: 1px solid var(--scada-edge-soft);
+  border-radius: 5px;
+  background: var(--scada-button-bg);
+  color: var(--scada-button-text);
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.object-properties :deep(button:hover:not(:disabled)) {
+  background: var(--scada-button-hover);
+  border-color: var(--scada-accent-border-strong);
+  color: var(--scada-text);
+}
+.object-properties :deep(button:disabled) {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.object-properties :deep(button.primary) {
+  background: var(--scada-bg-primary);
+  border-color: var(--scada-primary-border);
+  color: var(--scada-text-on-accent);
+}
+.object-properties :deep(button.danger) {
+  color: var(--scada-danger);
+}
+.object-properties :deep(input),
+.object-properties :deep(select),
+.object-properties :deep(textarea) {
+  width: 100%;
+  min-width: 0;
+  background: var(--scada-bg-input);
+  color: var(--scada-text);
+  border: 1px solid var(--scada-border);
+  border-radius: 5px;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 12px;
+}
+.object-properties :deep(input::placeholder) {
+  color: var(--scada-text-faint);
+}
+/* 复选框/单选框不能吃上一条的 width:100% 与内边距，否则被拉成一条占满整行的横条。 */
+.object-properties :deep(input[type='checkbox']),
+.object-properties :deep(input[type='radio']) {
+  width: auto;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--scada-accent);
+}
+.object-properties :deep(button:focus-visible),
+.object-properties :deep(input:focus-visible),
+.object-properties :deep(select:focus-visible),
+.object-properties :deep(textarea:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .palette-hint {
   padding-top: 4px;
@@ -384,7 +451,7 @@
   font-size: 11px;
   margin: 9px 0 4px !important;
 }
-.object-properties label {
+.object-properties :deep(label) {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -392,15 +459,15 @@
   font-size: 11px;
   color: var(--scada-text-dim);
 }
-.geometry-control {
+.object-properties :deep(.geometry-control) {
   position: relative;
   display: flex;
   align-items: center;
 }
-.geometry-control input {
+.object-properties :deep(.geometry-control input) {
   padding-right: 26px;
 }
-.geometry-unit {
+.object-properties :deep(.geometry-unit) {
   position: absolute;
   right: 8px;
   color: var(--scada-text-faint);
@@ -414,23 +481,23 @@
 .position-fields label {
   width: 50%;
 }
-.event-bindings {
+.object-properties :deep(.event-bindings) {
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--scada-edge);
 }
-.event-bindings__heading,
-.event-binding__row {
+.object-properties :deep(.event-bindings__heading),
+.object-properties :deep(.event-binding__row) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 7px;
 }
-.event-bindings__heading strong {
+.object-properties :deep(.event-bindings__heading strong) {
   color: var(--scada-text-strong);
   font-size: 11px;
 }
-.event-bindings__empty {
+.object-properties :deep(.event-bindings__empty) {
   margin-top: 8px !important;
   color: var(--scada-text-faint);
   font-size: 10px;
@@ -439,7 +506,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.event-binding {
+.object-properties :deep(.event-binding) {
   display: grid;
   gap: 7px;
   margin-top: 9px;
@@ -448,22 +515,22 @@
   border-radius: 5px;
   background: var(--scada-bg-inset);
 }
-.event-binding__row select {
+.object-properties :deep(.event-binding__row select) {
   min-width: 0;
   flex: 1;
 }
-.event-action {
+.object-properties :deep(.event-action) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 5px;
 }
-.event-action > * {
+.object-properties :deep(.event-action > *) {
   min-width: 0;
 }
-.event-action__remove {
+.object-properties :deep(.event-action__remove) {
   padding-inline: 7px !important;
 }
-.port-summary {
+.object-properties :deep(.port-summary) {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -471,7 +538,7 @@
   font-size: 10px;
   padding: 15px 0;
 }
-.port-summary b {
+.object-properties :deep(.port-summary b) {
   font-weight: 400;
   font-family: monospace;
   color: var(--scada-text-strong);
@@ -631,7 +698,7 @@
   .library-heading {
     padding: 0 8px;
   }
-  .status-center {
+  .drawing-status :deep(.status-center) {
     display: none;
   }
   .heading-actions {
