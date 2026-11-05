@@ -1,242 +1,184 @@
 <template>
   <div v-if="config" class="connections-panel">
-    <ProtocolIngestionPanel ref="ingestionRef" :owner="context.owner" />
-    <div class="heading"
-      ><strong>设备连接</strong
-      ><div
-        ><el-button @click="showShared = true; loadShared()"
-          >复用已有连接</el-button
-        ><el-button type="primary" plain @click="addConnection">添加连接</el-button></div
-      ></div
+    <div v-if="!setup.visible.value" class="heading">
+      <strong>{{ t('iotAssembly.deviceConnections') }}</strong>
+      <div>
+        <el-button
+          type="primary"
+          plain
+          :disabled="!context.drivers.value.length"
+          @click="setup.open"
+          >{{ t('iotAssembly.addConnection') }}</el-button
+        >
+      </div>
+    </div>
+    <p v-if="!setup.visible.value && !config.connections.length" class="empty-state">
+      {{ t('iotAssembly.connectionEmpty') }}
+    </p>
+    <ConnectionWizard
+      v-if="setup.visible.value"
+      :components="setup.components.value"
+      :drivers="context.drivers.value"
+      :existing="setup.existing.value"
+      :stage="setup.stage.value"
+      @configure="setup.configure"
+      @cancel="setup.close"
     >
-    <el-empty v-if="!config.connections.length" description="先添加连接，再为属性绑定协议地址" />
-    <el-collapse v-model="opened">
+      <template #verification="{ driver, componentKey }"
+        ><ConnectionVerification
+          :driver="driver"
+          :dirty="context.dirty.value"
+          :busy="setup.reading.value"
+          :samples="setup.samples.value"
+          :error="setup.error.value"
+          @read="setup.read(componentKey)"
+      /></template>
+    </ConnectionWizard>
+    <el-collapse v-else v-model="opened">
       <el-collapse-item
         v-for="(connection, index) in config.connections"
         :key="connection.id"
         :name="connection.id"
       >
         <template #title
-          ><strong>{{ connection.name || '未命名连接' }}</strong
-          ><el-tag size="small" class="protocol-tag">{{
-            connection.protocolCode
-          }}</el-tag></template
+          ><strong>{{ connection.name }}</strong
+          ><el-tag size="small">{{ connection.protocolCode }}</el-tag
+          ><span class="endpoint">{{
+            tcpEndpoint(connection.connectionString)?.host
+          }}</span></template
         >
-        <el-form label-width="100px">
-          <el-row :gutter="20">
-            <el-col :xs="24" :sm="12" :lg="8"
-              ><el-form-item label="连接名称"><el-input v-model="connection.name" /></el-form-item
-            ></el-col>
-            <el-col :xs="24" :sm="12" :lg="8"
-              ><el-form-item label="协议"
-                ><el-select v-model="connection.protocolCode" @change="selectProtocol(connection)"
-                  ><el-option
-                    v-for="p in protocols"
-                    :key="p.code"
-                    :value="p.code"
-                    :label="p.name" /></el-select></el-form-item
-            ></el-col>
-            <el-col :xs="24" :sm="12" :lg="8"
-              ><el-form-item label="驱动"
-                ><el-select v-model="connection.driverId" @change="selectDriver(connection)"
-                  ><el-option
-                    v-for="d in context.drivers.value.filter(
-                      (d) => d.code === connection.protocolCode
-                    )"
-                    :key="d.driverId"
-                    :value="d.driverId"
-                    :label="`${d.name} (${d.driverId})`" /></el-select></el-form-item
-            ></el-col>
-          </el-row>
-          <el-form-item label="连接地址"
-            ><el-input
-              v-model="connection.connectionString"
-              :placeholder="driver(connection)?.connectionExample"
-          /></el-form-item>
-          <ModbusConnectionParameters
-            v-if="['modbus-rtu', 'modbus-ascii'].includes(connection.protocolCode)"
-            v-model="connection.connectionString"
-            :protocol-code="connection.protocolCode"
-          />
-          <el-row :gutter="20">
-            <el-col :xs="24" :sm="12" :lg="8"
-              ><el-form-item label="采集周期"
-                ><el-input-number
-                  v-model="connection.intervalMillis"
-                  :min="1000"
-                  :max="86400000"
-                  :step="1000"
-                /><span class="unit">毫秒</span></el-form-item
-              ></el-col
-            >
-            <el-col :xs="24" :sm="12" :lg="8"
-              ><el-form-item label="通信超时"
-                ><el-input-number
-                  v-model="connection.timeoutMillis"
-                  :min="500"
-                  :max="60000"
-                  :step="500"
-                /><span class="unit">毫秒</span></el-form-item
-              ></el-col
-            >
-            <el-col :xs="24" :sm="12" :lg="8"
-              ><el-form-item label="参与采集"
-                ><el-switch v-model="connection.enabled" /></el-form-item
-            ></el-col>
-          </el-row>
-          <el-form-item label="支持能力"
-            ><el-tag
-              v-for="operation in driver(connection)?.operations"
-              :key="operation"
-              class="capability"
-              >{{ operation }}</el-tag
-            ></el-form-item
-          >
-          <ConnectionOptions
-            v-model="connection.connectionString"
-            :driver="driver(connection)"
-            :protocol-code="connection.protocolCode"
-          />
-          <SshTunnelPanel v-model="connection.connectionString" />
-          <el-button type="danger" plain @click="removeConnection(index)"
-            >移除此连接及其点位绑定</el-button
-          >
-        </el-form>
+        <ConnectionEditor
+          v-model="config.connections[index]"
+          :drivers="context.drivers.value"
+          :protocol-mode="
+            config.components.some((item) => item.connectionId === connection.id)
+              ? 'fixed'
+              : 'selectable'
+          "
+          @remove="removeConnection(index)"
+        />
       </el-collapse-item>
     </el-collapse>
-    <el-dialog v-model="showShared" title="复用连接" width="650px" append-to-body>
-      <el-alert
-        title="复用后修改连接地址或周期，会影响所有使用它的设备。"
-        type="info"
-        :closable="false"
-      />
-      <el-table :data="shared" @row-click="attach"
-        ><el-table-column prop="name" label="名称" /><el-table-column
-          prop="protocolCode"
-          label="协议"
-        /><el-table-column prop="driverId" label="驱动" /><el-table-column label="操作"
-          ><template #default>选择</template></el-table-column
-        ></el-table
-      >
-    </el-dialog>
+    <details v-show="!setup.visible.value" class="reporting">
+      <summary>{{ t('iotAssembly.reportingConnections') }}</summary>
+      <ProtocolIngestionPanel ref="ingestionRef" :owner="context.owner" />
+    </details>
   </div>
 </template>
 <script setup lang="ts">
-import { computed, ref, toRaw } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { computed, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useI18n } from 'vue-i18n'
 import type { AssemblyContext } from './useAssembly'
-import type { ConnectionConfiguration } from './types'
-import ModbusConnectionParameters from './ModbusConnectionParameters.vue'
-import ConnectionOptions from './ConnectionOptions.vue'
-import SshTunnelPanel from './SshTunnelPanel.vue'
+import { tcpEndpoint, validTcpEndpoint } from './connectionParameters'
+import ConnectionEditor from './ConnectionEditor.vue'
+import ConnectionWizard from './ConnectionWizard.vue'
+import ConnectionVerification from './ConnectionVerification.vue'
+import { useConnectionSetup } from './useConnectionSetup'
 import ProtocolIngestionPanel from '../ingestion/ProtocolIngestionPanel.vue'
 const props = defineProps<{ context: AssemblyContext }>()
+const { t } = useI18n()
+const setup = useConnectionSetup(props.context)
 const config = computed(() => props.context.configuration.value!)
-const ingestionRef = ref<{ dirty: boolean; validate: () => boolean; save: () => Promise<boolean>; load: () => Promise<void> }>()
+const ingestionRef = ref<{
+  dirty: boolean
+  validate: () => boolean
+  save: () => Promise<boolean>
+  load: () => Promise<void>
+}>()
+const opened = ref<string[]>([])
+watch(
+  () => config.value,
+  (value) => {
+    opened.value = value.connections[0]?.id ? [value.connections[0].id] : []
+  },
+  { immediate: true }
+)
+function validate() {
+  if (setup.visible.value && setup.stage.value === 'configure') {
+    ElMessage.error(t('iotAssembly.invalidEndpoint'))
+    return false
+  }
+  const invalid = config.value.connections.find(
+    (c) =>
+      !c.name.trim() ||
+      !c.connectionString.trim() ||
+      (['modbus-tcp', 'modbus-strict'].includes(c.protocolCode) &&
+        !validTcpEndpoint(c.connectionString))
+  )
+  if (invalid) {
+    opened.value = invalid.id ? [invalid.id] : []
+    ElMessage.error(t('iotAssembly.invalidEndpoint'))
+    return false
+  }
+  return ingestionRef.value?.dirty ? ingestionRef.value.validate() : true
+}
 defineExpose({
-  dirty: computed(() => ingestionRef.value?.dirty || false),
-  validate: () => ingestionRef.value?.validate() ?? false,
-  save: () => ingestionRef.value?.save(),
-  load: () => ingestionRef.value?.load()
+  dirty: computed(() => setup.dirty.value || ingestionRef.value?.dirty || false),
+  validate,
+  save: async () => {
+    if (ingestionRef.value?.dirty && !(await ingestionRef.value.save())) return false
+    setup.saved()
+    return true
+  },
+  load: async () => {
+    setup.reset()
+    await ingestionRef.value?.load()
+  }
 })
-const opened = ref<string[]>([]),
-  showShared = ref(false),
-  shared = ref<ConnectionConfiguration[]>([])
-const protocols = computed(() => [
-  ...new Map(
-    props.context.drivers.value.map((d) => [d.code, { code: d.code, name: d.name }])
-  ).values()
-])
-const driver = (connection: ConnectionConfiguration) =>
-  props.context.drivers.value.find((d) => d.driverId === connection.driverId)
-function addConnection() {
-  const candidate =
-    props.context.drivers.value.find((d) => d.code === 'modbus-tcp') ||
-    props.context.drivers.value[0]
-  if (!candidate) return
-  const id = `draft:${crypto.randomUUID()}`
-  config.value.connections.push({
-    id,
-    name: `连接 ${config.value.connections.length + 1}`,
-    driverId: candidate.driverId,
-    protocolCode: candidate.code,
-    connectionString: candidate.connectionExample || '',
-    timeoutMillis: 5000,
-    intervalMillis: 5000,
-    enabled: true
-  })
-  opened.value = [id]
-}
-function selectProtocol(connection: ConnectionConfiguration) {
-  connection.driverId = props.context.drivers.value.find(
-    (d) => d.code === connection.protocolCode
-  )!.driverId
-  selectDriver(connection)
-}
-function selectDriver(connection: ConnectionConfiguration) {
-  connection.connectionString = driver(connection)?.connectionExample || ''
-}
 async function removeConnection(index: number) {
   const target = config.value.connections[index]
-  await ElMessageBox.confirm(
-    `移除“${target.name}”的引用及点位绑定，历史数据保留。动作、事件页中的引用也需调整。`,
-    '移除连接'
-  )
+  try {
+    await ElMessageBox.confirm(
+      t('iotAssembly.removeConnectionConfirm', { name: target.name }),
+      t('iotAssembly.removeConnection')
+    )
+  } catch {
+    return
+  }
+  config.value.components.forEach((component) => {
+    if (component.connectionId === target.id) component.connectionId = null
+  })
   config.value.connections.splice(index, 1)
   config.value.properties = config.value.properties.filter((p) => p.connectionId !== target.id)
   config.value.actions = config.value.actions.filter((a) => a.connectionId !== target.id)
   config.value.events = config.value.events.filter((e) => e.connectionId !== target.id)
 }
-async function loadShared() {
-  shared.value = await props.context.get<ConnectionConfiguration[]>('/connections')
-}
-function attach(connection: ConnectionConfiguration) {
-  if (!config.value.connections.some((c) => c.id === connection.id))
-    config.value.connections.push(structuredClone(toRaw(connection)))
-  showShared.value = false
-}
 </script>
 <style scoped>
 .connections-panel {
   display: grid;
-  gap: 20px;
+  gap: 16px;
 }
-.heading {
+.heading,
+.heading > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 15px;
-}
-.hint,
-small {
-  color: var(--el-text-color-secondary);
-}
-.protocol-tag,
-.unit {
-  margin-left: 10px;
-}
-.capability {
-  margin-right: 8px;
-}
-.heading {
-  flex-wrap: wrap;
-}
-.heading strong,
-.unit {
-  white-space: nowrap;
-}
-.heading > div {
-  display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .heading :deep(.el-button + .el-button) {
   margin-left: 0;
 }
-.el-form .el-select {
-  width: 100%;
+.el-tag,
+.endpoint {
+  margin-left: 12px;
 }
-.el-form .el-input-number {
-  max-width: calc(100% - 44px);
+.endpoint,
+.empty-state {
+  color: var(--el-text-color-secondary);
+}
+.empty-state {
+  margin: 0;
+  font-size: 13px;
+}
+.reporting {
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding-top: 12px;
+}
+summary {
+  cursor: pointer;
+  margin-bottom: 16px;
 }
 </style>

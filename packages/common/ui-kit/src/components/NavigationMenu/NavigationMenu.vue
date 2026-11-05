@@ -1,0 +1,44 @@
+<script lang="tsx">
+import { defineComponent, type PropType } from 'vue'
+import { ElMenu, ElScrollbar } from 'element-plus'
+import { useRenderMenuItem } from './useRenderMenuItem'
+import type { NavigationItem } from './types'
+import './menu.css'
+
+export default defineComponent({
+  name: 'NavigationMenu',
+  props: {
+    items: { type: Array as PropType<NavigationItem[]>, required: true },
+    activeId: { type: String, default: '' },
+    mode: {
+      type: String as PropType<'vertical' | 'horizontal'>,
+      default: 'vertical'
+    },
+    collapsed: { type: Boolean, default: false },
+    uniqueOpened: { type: Boolean, default: true }
+  },
+  emits: { select: (_id: string) => true },
+  setup(props, { emit, slots }) {
+    const { renderMenuItem } = useRenderMenuItem((item) => slots.icon?.({ item }))
+    const renderMenu = () => (
+      <ElMenu
+        class="navigation-menu__tree"
+        defaultActive={props.activeId}
+        mode={props.mode}
+        collapse={props.mode === 'vertical' && props.collapsed}
+        uniqueOpened={props.mode === 'vertical' && props.uniqueOpened}
+        popperClass="navigation-menu-popper"
+        onSelect={(id: string) => emit('select', id)}
+      >
+        {{ default: () => renderMenuItem(props.items) }}
+      </ElMenu>
+    )
+
+    return () => (
+      <div class={['navigation-menu', `navigation-menu--${props.mode}`]}>
+        {props.mode === 'horizontal' ? renderMenu() : <ElScrollbar>{renderMenu()}</ElScrollbar>}
+      </div>
+    )
+  }
+})
+</script>

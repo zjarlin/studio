@@ -26,7 +26,7 @@ internal fun renderDetailWorkspace(
     val panes = workspace.tabs.joinToString("\n") { tab ->
         renderTab(tab, model.modelCode, detailReady = editable)
     }
-    val basicPane = if (editable) renderBasicInfoPane(model.className, BASIC_INFO_TAB_CODE) else ""
+    val basicPane = if (editable) renderBasicInfoPane("${model.className}Form", BASIC_INFO_TAB_CODE) else ""
     val state = renderWorkspaceState(workspace, modelsByCode)
     val styles = renderWorkspaceStyles()
     val overview = if (editable) {

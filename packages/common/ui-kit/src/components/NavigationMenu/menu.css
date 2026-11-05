@@ -1,0 +1,53 @@
+.navigation-menu {
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--left-menu-bg-color, var(--el-bg-color));
+}
+
+.navigation-menu .navigation-menu__tree {
+  width: 100%;
+  border: none;
+}
+
+.navigation-menu__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.navigation-menu, .navigation-menu-popper) .is-active > .el-sub-menu__title {
+  color: var(--left-menu-text-active-color, var(--el-color-primary));
+}
+
+:is(.navigation-menu, .navigation-menu-popper) :is(.el-sub-menu__title, .el-menu-item):hover {
+  color: var(--left-menu-text-active-color, var(--el-color-primary));
+  background: var(--left-menu-bg-color, var(--el-fill-color-light));
+}
+
+:is(.navigation-menu, .navigation-menu-popper) .el-menu-item.is-active {
+  color: var(--left-menu-text-active-color, var(--el-color-primary));
+  background: var(--left-menu-bg-active-color, var(--el-fill-color));
+}
+
+.navigation-menu .el-menu .el-menu :is(.el-sub-menu__title, .el-menu-item:not(.is-active)) {
+  background: var(--left-menu-bg-light-color, var(--el-bg-color));
+}
+
+.navigation-menu .el-menu--collapse > .is-active,
+.navigation-menu .el-menu--collapse > .is-active > .el-sub-menu__title {
+  background: var(--left-menu-collapse-bg-active-color, var(--el-fill-color));
+}
+
+.navigation-menu .horizontal-collapse-transition .navigation-menu__title {
+  display: none;
+}
+
+.navigation-menu--horizontal,
+.navigation-menu--horizontal .el-menu--horizontal {
+  height: var(--top-tool-height, 60px);
+}
+
+.navigation-menu--horizontal .el-menu--horizontal > .el-sub-menu.is-active .el-sub-menu__title {
+  border-bottom-color: var(--el-color-primary);
+}

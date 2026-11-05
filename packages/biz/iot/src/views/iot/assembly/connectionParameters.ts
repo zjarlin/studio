@@ -82,3 +82,23 @@ export function updateSerialPort(address: string, port: string) {
   const encodedPort = encodeURI(port).replaceAll('?', '%3F').replaceAll('#', '%23')
   return `${base.slice(0, start + marker.length)}${encodedPort}${address.slice(base.length)}`
 }
+
+export function tcpEndpoint(address: string) {
+  const { base } = splitAddress(address)
+  const match = /^(.*:tcp:\/\/)(\[[^\]]*\]|[^:/?#]*)(?::(\d*))?$/.exec(base)
+  if (!match) return undefined
+  return { prefix: match[1], host: match[2], port: Number(match[3] || 502) }
+}
+
+export function updateTcpEndpoint(address: string, host: string, port: number) {
+  const endpoint = tcpEndpoint(address)
+  if (!endpoint) return address
+  const { base } = splitAddress(address)
+  return `${endpoint.prefix}${host.trim()}:${port}${address.slice(base.length)}`
+}
+
+export function validTcpEndpoint(address: string) {
+  const endpoint = tcpEndpoint(address)
+  return !!endpoint && !!endpoint.host && !/[\s/?#@]/.test(endpoint.host) &&
+    Number.isInteger(endpoint.port) && endpoint.port > 0 && endpoint.port <= 65535
+}

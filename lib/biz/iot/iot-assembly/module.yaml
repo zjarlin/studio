@@ -10,6 +10,7 @@ dependencies:
 
 test-dependencies:
   - ../iot-test-support
+  - ../iot-alarm
   - ../protocol-reader
   - ../../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
@@ -29,4 +30,3 @@ settings:
           moduleId: ":lib:biz:iot:iot-assembly"
           logSeverity: info
           versionCheckSeverity: info
-

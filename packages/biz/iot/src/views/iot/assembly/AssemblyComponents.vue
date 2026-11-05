@@ -30,62 +30,38 @@
       <span class="toolbar-label">组件实例</span>
       <el-button size="small" :icon="Plus" @click="addComponent">添加组件实例</el-button>
     </div>
-    <el-table
-      :data="config.components"
-      border
-      :empty-text="'暂无组件实例，点击「添加组件实例」开始装配'"
-    >
-      <el-table-column label="组件键" min-width="130">
-        <template #default="{ row }"
-          ><el-input v-model="row.key" placeholder="powerMeter"
-        /></template>
-      </el-table-column>
-      <el-table-column label="实例键" min-width="110">
-        <template #default="{ row }"
-          ><el-input v-model="row.instanceKey" placeholder="main"
-        /></template>
-      </el-table-column>
-      <el-table-column label="显示名称" min-width="130">
-        <template #default="{ row }"><el-input v-model="row.title" /></template>
-      </el-table-column>
-      <el-table-column label="模型版本" min-width="250">
-        <template #default="{ row }">
-          <el-select
-            v-model="row.modelId"
-            filterable
-            remote
-            :remote-method="searchModels"
-            :loading="searching"
-            placeholder="输入模型键或标题搜索"
-            @focus="searchModels('')"
-          >
-            <el-option
-              v-for="m in componentOptions"
-              :key="m.id"
-              :value="m.id"
-              :label="modelOptionLabel(m, latest)"
-            >
-              <span class="model-option__title">{{ m.title }}</span>
-              <span class="model-option__meta"
-                >{{ m.key }} · v{{ m.version
-                }}<template v-if="isOutdated(m, latest)"> · 旧版</template></span
-              >
-            </el-option>
-          </el-select>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="90">
-        <template #default="{ $index }">
-          <el-button link type="danger" @click="config.components.splice($index, 1)"
-            >移除</el-button
-          >
-        </template>
-      </el-table-column>
-    </el-table>
-    <p class="hint"
-      >同一设备可挂多个相同组件，例如 powerMeter.main 与
-      powerMeter.aux。已发布模型不可改写；发布新版本后由装配明确选用。</p
-    >
+    <LegacyProductSetup
+      v-if="
+        context.kind === 'product' &&
+        (config.connections.length ||
+          config.properties.length ||
+          config.actions.length ||
+          config.events.length)
+      "
+      :model-value="config"
+      @update:model-value="applyTemplate"
+    />
+    <ComponentList
+      :components="config.components"
+      :models="context.models.value"
+      :drivers="context.drivers.value"
+      @edit="editComponent"
+      @remove="removeComponent"
+    />
+    <ComponentEditor
+      v-if="editing"
+      :component="editing"
+      :models="componentOptions"
+      :drivers="context.drivers.value"
+      :existing-keys="
+        config.components
+          .filter((_, index) => index !== editingIndex)
+          .map((item) => `${item.key}.${item.instanceKey}`)
+      "
+      @search="searchModels"
+      @apply="applyComponent"
+      @cancel="editing = undefined"
+    />
 
     <div class="components-toolbar">
       <span class="toolbar-label">能力一览</span>
@@ -118,15 +94,28 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Download, MagicStick } from '@element-plus/icons-vue'
 import request from '@/config/axios'
 import type { AssemblyContext } from './useAssembly'
-import { isOutdated, latestVersions, modelOptionLabel } from './modelLibrary.mjs'
+import { useI18n } from 'vue-i18n'
+import type { AssemblyConfiguration, ComponentInstance } from './types'
+import ComponentList from './ComponentList.vue'
+import ComponentEditor from './ComponentEditor.vue'
+import LegacyProductSetup from './LegacyProductSetup.vue'
 
 const props = defineProps<{ context: AssemblyContext }>()
+const configuration = props.context.configuration
+function applyTemplate(value: AssemblyConfiguration) {
+  configuration.value = value
+}
+const { t } = useI18n()
+const editing = ref<ComponentInstance>()
+const editingIndex = ref(-1)
 const config = computed(() => props.context.configuration.value)
 const products = ref<{ id: string; name: string }[]>([])
 const applying = ref(false)
+defineExpose({
+  dirty: computed(() => !!editing.value),
+  validate: () => !editing.value
+})
 
-/** 每个模型键的最新版本号：选项上标出「旧版」，避免装配时误用历史版本。 */
-const latest = computed(() => latestVersions(props.context.models.value))
 const searching = ref(false)
 
 /**
@@ -146,20 +135,49 @@ async function searchModels(keyword: string) {
 }
 
 function addComponent() {
-  config.value?.components.push({
+  editingIndex.value = -1
+  editing.value = {
     key: 'component',
     instanceKey: `instance${(config.value?.components.length || 0) + 1}`,
     title: '',
     modelId: ''
-  })
+  }
+}
+function editComponent(index: number) {
+  editingIndex.value = index
+  editing.value = config.value?.components[index]
+}
+function applyComponent(component: ComponentInstance) {
+  if (!config.value) return
+  if (editingIndex.value < 0) config.value.components.push(component)
+  else config.value.components[editingIndex.value] = component
+  editing.value = undefined
+}
+async function removeComponent(index: number) {
+  if (!config.value) return
+  try {
+    await ElMessageBox.confirm(t('iotSetup.removeComponent'), t('iotSetup.remove'))
+  } catch {
+    return
+  }
+  const component = config.value.components[index]
+  const prefix = `${component.key}.${component.instanceKey}.`
+  config.value.components.splice(index, 1)
+  config.value.properties = config.value.properties.filter((point) => !point.key.startsWith(prefix))
+  config.value.actions = config.value.actions.filter((action) => !action.key.startsWith(prefix))
+  config.value.events = config.value.events.filter((event) => !event.key.startsWith(prefix))
 }
 
 async function applyProduct() {
   if (!config.value?.productId) return
-  await ElMessageBox.confirm(
-    '将用产品模板替换当前装配并停止采集，既有历史数据仍保留。',
-    '应用产品模板'
-  )
+  try {
+    await ElMessageBox.confirm(
+      '将用产品模板替换当前装配并停止采集，既有历史数据仍保留。',
+      '应用产品模板'
+    )
+  } catch {
+    return
+  }
   applying.value = true
   try {
     await props.context.applyProduct(config.value.productId)

@@ -18,7 +18,7 @@ import { computed, useId } from 'vue'
 import type { DriverDescriptor } from './types'
 import { connectionOption, connectionTransport, isSerialConnection, serialDefaults, updateConnectionOption } from './connectionParameters'
 
-const props = defineProps<{ driver?: DriverDescriptor; protocolCode: string }>()
+const props = defineProps<{ driver?: DriverDescriptor; protocolCode: string; exclude?: string[] }>()
 const model = defineModel<string>({ required: true })
 const id = useId()
 const integerTypes = ['INT', 'INTEGER', 'LONG', 'SHORT']
@@ -29,6 +29,7 @@ const options = computed(() => {
   const hasSerialForm = ['modbus-rtu', 'modbus-ascii'].includes(props.protocolCode) && isSerialConnection(model.value)
   return props.driver?.options.filter((option) =>
     !runtimeOptions.has(option.name) &&
+    !props.exclude?.includes(option.name) &&
     (!option.transport || option.transport === transport) &&
     !(hasSerialForm && option.name in serialDefaults)
   ) || []

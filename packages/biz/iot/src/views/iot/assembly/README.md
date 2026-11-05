@@ -12,7 +12,9 @@ Modbus RTU/ASCII 串口连接在连接面板直接编辑串口、波特率、数
 
 “连接”和“点位”分别承载接入配置与物模型地址映射：PLC4X/MQTT 的点位采集继续使用连接地址与读写地址；通用 JSON、MQTT、HTTP 及四信/讯饶等专有驱动使用 `iot_driver_binding` 和 `iot_thing_binding` 配置连接及物模型映射。连接页负责传输、驱动和连接参数；点位页负责属性地址、读写方向、标定和映射关系。连接草稿保存时会先落库，再把真实连接 ID 回填给物模型映射。
 
-标准物模型用主工作区渲染与编辑：`AssemblyModels.vue` 的编辑状态直接占据页内主要空间，紧凑元数据栏承载模型键，AG Grid（`ag-grid-vue3`，quartz 主题）占据主要编辑区域，另提供 JSON 源码视图。表格按属性、动作、事件分行编辑平台实际消费的字段（类型、单位、只读/只写、枚举、默认值、范围、动作输入/输出、事件数据）。`thingModelDocument.ts` 负责 Thing Model 文档与表格行的双向映射，未建模字段保留在 extra 中无损回写，发布前用 `validateThingModelRows` 做本地校验；纯逻辑由 `scripts/thing-model-document.test.mjs` 覆盖。
+标准物模型用主工作区渲染与管理。模型库默认只列每个模型键的最新版本，可按需显示旧版本，支持按名称或标识搜索；每行常驻“编辑 / 删除”，并显示被产品、设备或组件引用的次数。最后一条未引用版本删除后归档，不物理清除版本历史，后续发布仍分配递增版本号；后端与装配保存共用锁，并在删除时再次检查引用，已引用版本必须先从产品、设备或组件解除引用并保存。当前装配草稿仍在选用的版本不会被清理。`AssemblyModels.vue` 只负责检索、选用、删除和发布编排，`ModelLibraryTable.vue` 负责列表，`ModelDocumentEditor.vue` 负责编辑状态。
+
+编辑状态直接占据页内主要空间，紧凑元数据栏承载模型键，AG Grid（`ag-grid-vue3`，quartz 主题）占据主要编辑区域，另提供 JSON 源码视图。表格按属性、动作、事件分行编辑平台实际消费的字段（类型、单位、只读/只写、枚举、默认值、范围、动作输入/输出、事件数据）。`thingModelDocument.ts` 负责 Thing Model 文档与表格行的双向映射，未建模字段保留在 extra 中无损回写，发布前用 `validateThingModelRows` 做本地校验；纯逻辑由 `scripts/thing-model-document.test.mjs` 覆盖。
 
 AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预览` 等派生展示必须在 `commit()` 里显式刷新，不能依赖 computed；`rowData` 按引用比较，增删与上移/下移必须整体替换数组；替换 `rowData` 会清空选中，需在 `@row-data-updated` 时按行对象恢复选择；不要设置 `getRowId`（配合 `resetRowDataOnUpdate` 会清空选中，单独使用则重排不生效）。
 
@@ -20,4 +22,27 @@ AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预�
 
 设备控制使用 `/write`、`/invoke`。网络错误后保留操作请求标识，禁止自动重发为新请求。模型按 WoT TM 导入、发布新版本和导出。
 
-产品/设备的子页结构由低代码元数据生成，分别注册 `iot.assembly.models`、`components`、`connections`、`points`、`actions`、`events`、`observations`、`history`。`AssemblyWorkspace` 按注册时传入的 section 展示对应面板；离开未保存配置时提示。设备采集历史由元数据注册 `iot.assembly.history` 面板，仍使用 `/history-page` 服务端分页。`AssemblySamples` 统一实时与历史的模型标题、单位、质量和本地时间，找不到当前模型的旧属性保留原标识。历史默认最近 24 小时；同一轮翻页固定时间上界，刷新重置到最新第一页。请求失败保留已有数据和页码，旧请求与离开后的响应不覆盖当前视图。模型页只负责模型版本与发布；装配页只负责组件实例；连接页只负责协议连接；点位页只负责属性地址；动作页只负责服务调用；事件页只负责事件配置与触发。
+产品/设备的子页结构由低代码元数据生成，分别注册 `iot.assembly.models`、`components`、`connections`、`points`、`actions`、`events`、`observations`、`history`。`AssemblyWorkspace` 按注册时传入的 section 展示对应面板；离开未保存配置时提示。设备采集历史由元数据注册 `iot.assembly.history` 面板，仍使用 `/history-page` 服务端分页。`AssemblySamples` 统一实时与历史的模型标题、单位、质量和本地时间，找不到当前模型的旧属性保留原标识。历史默认最近 24 小时；同一轮翻页固定时间上界，刷新重置到最新第一页。请求失败保留已有数据和页码，旧请求与离开后的响应不覆盖当前视图。模型页只负责模型版本与发布；装配页负责组件实例及其协议模板；设备连接页负责现场连接；点位页只负责属性地址；动作页只负责服务调用；事件页只负责事件配置与触发。
+
+## Modbus 配置顺序
+
+设备「编辑 → 连接」优先展开第一个实际连接，直接填写 IP / 主机名、端口、从站地址、采集周期和超时。`ConnectionEditor` 负责单个连接，`ModbusTcpParameters` 只编辑 TCP 端点；连接 URI 仍是唯一持久化来源。高级参数保留重试、响应字节数规避及 SSH 隧道；上报接入折叠在后面，与轮询连接共用工作台唯一的保存入口。
+
+「点位」在全 Modbus 连接场景下使用 `ModbusMappingTable`：物模型字段逐行绑定连接，直接编辑寄存器区、地址、协议类型、读写方向、数量及备注。`ModbusAddressColumns` 承载协议列，`useModbusMapping` 管理可校验草稿；`PropertyConversionColumns` 与其他协议编辑器共享工程换算、历史精度和字典字段。混合或其他协议仍使用 `GenericPoints`。
+
+地址口径可切换 PDU 0 基、1 基编号、传统引用号。切换只重绘显示，不修改持久化的地址；传统引用号不推测厂商的六位扩展。严格校验驱动只允许单点 BOOL / INT / UINT 读取，从站地址只在连接中配置；不展示可写能力，不生成该驱动不支持的数组、浮点和点级字节序。复杂或独立读写地址保留原编辑器，已有自定义参数不会被表格编辑覆盖。
+
+验证（仓库根）：`node --test ui/scripts/protocol-address.test.mjs ui/scripts/connection-parameters.test.mjs ui/scripts/modbus-mapping.test.mjs ui/scripts/assembly-i18n.test.mjs`、`node ui/scripts/modbus-configuration.e2e.mjs`、`node ui/scripts/ingestion-fields.e2e.mjs`。浏览器测试使用隔离接口数据，覆盖保存重载、参数保留、地址口径切换和清空后恢复原地址；真实设备试读需要单独通过宿主 API 验证，不能用浏览器样本冒充现场结果。
+
+
+## 协议配置入口
+
+协议目录不再作为独立菜单。产品「编辑 → 装配 → 添加/编辑组件」依次选择物模型版本、内置协议、型号点位映射；产品详情由 PostgreSQL 元数据生成，仅保留基本信息、模型和装配。旧协议地址兼容进入产品与设备页。
+
+设备套用模板后，在「编辑 → 连接 → 添加连接」按组件接入：确认模板协议 → 填写现场参数或复用兼容连接 → 顶部保存配置 → 验证数据。已有连接仍直接编辑；向导不另设保存入口。现场端点、密码及 ClientId 不从协议示例或产品模板复制。READ 协议保存后可以试读，OBSERVE 协议提示启用采集并查看实时数据。试读不表示采集已启用。
+
+`ComponentEditor`、`ComponentPointTemplate`、`ProtocolPicker` 只编辑模板；`ConnectionWizard` 负责步骤展示，`useConnectionSetup` 管理草稿和请求。`ComponentProtocolConfiguration` 随组件保存，设备绑定后将模板属性实例化到唯一运行时点位列表，重复保存保留设备覆盖与点位身份。
+
+旧产品由 `LegacyProductSetup` 显式转换：归属和协议唯一的基础属性映射可以保留；高级换算、动作、事件或歧义映射计入确认框的重配数量，禁止静默猜测。转换只修改草稿，顶部保存才落库；已有设备及历史不受影响。未转换的旧产品不能继续复制现场连接。
+
+验证入口：`node ui/scripts/protocol-setup.e2e.mjs`、`node --test ui/scripts/connection-endpoint.test.mjs ui/scripts/product-template.test.mjs`、`./studio/kotlin test -m iot-assembly`。浏览器用例使用真实组件和隔离 API 替身；后端集成测试实际执行迁移和保存，不等于真实设备通信验收。

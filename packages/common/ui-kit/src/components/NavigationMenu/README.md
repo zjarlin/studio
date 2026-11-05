@@ -1,0 +1,24 @@
+# 导航组件
+
+`NavigationMenu` 和 `MenuSearch` 是纯展示组件，消费同一份 `NavigationItem[]`，通过 `select(id)` 交给宿主导航。它们不读取权限 store、不导入宿主别名、不注册路由，也不创建应用壳。
+
+```vue
+<NavigationMenu :items="items" :active-id="activePath" @select="navigate">
+  <template #icon="{ item }"><Icon v-if="item.icon" :icon="item.icon" /></template>
+</NavigationMenu>
+<MenuSearch
+  :items="items"
+  title="菜单搜索"
+  placeholder="搜索菜单名称、路径或上级目录"
+  empty-text="没有匹配的菜单"
+  @select="navigate"
+/>
+```
+
+从 `@ui-kit/components/NavigationMenu` 引用；依赖已有的 Vue、Element Plus 与 Element Plus 图标。`id` 是稳定且唯一的选择标识，宿主可使用解析好的完整路由或外链；`label` 是宿主翻译后的名称，`children` 非空表示目录。宿主应先过滤隐藏或无权限节点，并决定单子项提升等路由策略。搜索和侧栏使用相同数据源，搜索只返回叶子项，目录名称参与匹配。
+
+菜单支持 `mode="vertical|horizontal"`、`collapsed`、`uniqueOpened` 和 `activeId`。图标使用 `icon` 插槽。样式沿用 `--left-menu-*`、`--top-tool-height` 令牌，缺失时回落到 Element Plus 主题；不需要宿主 Sass 变量或原子 CSS 插件。
+
+每个应用布局只挂载一个 `MenuSearch`，它同时提供常驻按钮与 `Ctrl/Cmd+K` 快捷键。弹窗支持输入过滤、方向键、Enter、Esc 和无结果提示，卸载时移除快捷键监听。关键词属于临时找菜单状态，不写进业务页面 URL；实际导航和浏览器历史由宿主处理。
+
+在消费仓库 `ui/` 执行 `pnpm test:navigation`、`pnpm typecheck:navigation`；浏览器回归运行 `MENU_E2E_URL=http://127.0.0.1:<端口> pnpm test:navigation:browser`，使用隔离权限与接口夹具，不需要真实账号。

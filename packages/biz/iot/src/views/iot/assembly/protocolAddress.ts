@@ -176,6 +176,18 @@ function selection(address: ArrayAddress) {
 
 export function renderProtocolAddress(address: ProtocolAddress, driver: string, writable = false): string {
   if (address.kind === 'modbus') {
+    if (driver === 'modbus-strict') {
+      integer(address.offset, 0, 65535, '协议偏移')
+      if (!modbusAreas.some((area) => area.value === address.area)) throw new Error('Modbus 存储区不合法')
+      if (writable || address.array || address.bitPacked || address.unitId !== undefined || address.byteOrder) {
+        throw new Error('严格校验驱动仅支持单点读取，从站地址在连接中配置')
+      }
+      const bitArea = ['coil', 'discrete-input'].includes(address.area)
+      if (!(bitArea ? ['BOOL'] : ['INT', 'UINT']).includes(address.dataType)) {
+        throw new Error('严格校验驱动仅支持 BOOL 位或 16 位无符号寄存器')
+      }
+      return `${address.area}:${address.offset + 1}${bitArea ? '' : `:${address.dataType}`}`
+    }
     return renderModbus(address, writable, driver.endsWith('modbus-tcp'))
   }
   if (address.kind === 's7') {
@@ -217,6 +229,20 @@ export function renderProtocolAddress(address: ProtocolAddress, driver: string, 
     throw new Error('PLC4X OPC UA 节点属性或数据类型不合法')
   }
   return `${node}${address.attribute ? `;a=${address.attribute}` : ''}${address.dataType ? `;${address.dataType}` : ''}`
+}
+
+export type ModbusDialect = 'pdu0' | 'pdu1' | 'modicon'
+const referencePrefixes: Record<string, number> = { coil: 0, 'discrete-input': 10000, 'input-register': 30000, 'holding-register': 40000 }
+export function displayModbusOffset(offset: number, area: string, dialect: ModbusDialect) {
+  if (dialect === 'pdu0') return offset
+  if (dialect === 'pdu1') return offset + 1
+  if (!(area in referencePrefixes) || offset > 9998) throw new Error('传统引用号仅支持区内偏移 0 至 9998，请切换 PDU 地址口径')
+  return referencePrefixes[area] + offset + 1
+}
+export function parseModbusOffset(value: number, area: string, dialect: ModbusDialect) {
+  const offset = dialect === 'pdu0' ? value : dialect === 'pdu1' ? value - 1 : value - referencePrefixes[area] - 1
+  integer(offset, 0, dialect === 'modicon' ? 9998 : 65535, '协议偏移')
+  return offset
 }
 
 function renderModbus(address: ModbusAddress, writable: boolean, tcp: boolean): string {

@@ -13,6 +13,7 @@ import site.addzero.iot.runtime.DeviceExecutions
 class DeviceOperations(private val database: AssemblyDatabase, private val reader: AssemblyReader,
     private val store: OperationStore, private val client: DeviceClient) {
     suspend fun preview(owner: AssemblyOwner, keys: Set<String>? = null) = withContext(Dispatchers.IO) {
+        require(owner.kind == AssemblyKind.DEVICE) { "真实试读仅适用于设备，产品模板请使用离线校验" }
         val view = reader.get(owner)
         val connections = DeviceConnections(client)
         try { DeviceExecutions(reader.plan(view), connections).read(keys) }

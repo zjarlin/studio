@@ -27,23 +27,23 @@ class AssemblyWriter(
         require(owner.kind == AssemblyKind.DEVICE) { "产品模板只能应用到设备" }
         val source = reader.view(connection, AssemblyOwner(AssemblyKind.PRODUCT, input.productId),
             database.owner(connection, AssemblyOwner(AssemblyKind.PRODUCT, input.productId)))
-        val ids = source.configuration.connections.mapIndexed { index, value -> requireNotNull(value.id) to "draft:connection:$index" }.toMap()
+        require(source.configuration.connections.isEmpty()) { "该产品仍有旧现场连接，请先完成组件模板迁移，不能复制端点或凭据" }
         val configuration = source.configuration.copy(
             expectedRevision = input.expectedRevision, productId = input.productId, enabled = false,
-            components = source.configuration.components.map { it.copy(id = null) },
-            connections = source.configuration.connections.map { it.copy(id = ids.getValue(requireNotNull(it.id))) },
-            properties = source.configuration.properties.map { it.copy(id = null, connectionId = ids.getValue(it.connectionId)) },
-            actions = source.configuration.actions.map { it.copy(connectionId = it.connectionId?.let(ids::getValue)) },
-            events = source.configuration.events.map { it.copy(connectionId = it.connectionId?.let(ids::getValue)) },
+            components = source.configuration.components.map { it.copy(id = null, connectionId = null) },
+            connections = emptyList(), properties = emptyList(), actions = emptyList(), events = emptyList(),
         )
         save(connection, owner, configuration)
     }
 
-    private fun save(connection: Connection, owner: AssemblyOwner, input: AssemblyConfiguration): AssemblyView {
+    private fun save(connection: Connection, owner: AssemblyOwner, requested: AssemblyConfiguration): AssemblyView {
         connection.lockAggregate("iot.assembly.graph")
         val node = database.owner(connection, owner, lock = true)
         val current = reader.view(connection, owner, node)
-        if (current.revision != input.expectedRevision) throw ValidationException("装配已被修改，请刷新后重试")
+        if (current.revision != requested.expectedRevision) throw ValidationException("装配已被修改，请刷新后重试")
+        val input = componentProtocols(owner.kind, requested, client.protocols()) { id ->
+            models.get(connection, id.nodeId()).document
+        }
         if (current.revision == "0") connection.execute("UPDATE iot_node SET tenant_id=? WHERE id=? AND tenant_id IS NULL", database.tenantId, node)
         val model = input.modelId?.let { models.get(connection, it.nodeId()) }
         val product = input.productId?.let {
@@ -58,6 +58,7 @@ class AssemblyWriter(
         val components = database.saveComponents(connection, node, input.components, models)
         val owners = listOfNotNull(model?.let { AssemblyModelOwner(node, "", ThingModels.parse(it.document)) }) + components
         val connectionIds = database.saveConnections(connection, node, input.connections)
+        bindComponentConnections(connection, components, input.components, connectionIds)
         database.saveInteractions(connection, node, owners, previous, input, connectionIds)
         connection.execute("""INSERT INTO iot_assembly_state(owner_id,revision,enabled) VALUES (?,1,?)
             ON CONFLICT(owner_id) DO UPDATE SET revision=iot_assembly_state.revision+1,enabled=EXCLUDED.enabled,updated_at=${connection.nowSql}""", node, input.enabled)

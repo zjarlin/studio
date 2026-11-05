@@ -13,10 +13,10 @@
 验证在宿主 `ui/`：
 
 ```sh
-node --test scripts/ingestion-schema.test.mjs
+node --test scripts/ingestion-schema.test.mjs scripts/assembly-i18n.test.mjs
 node scripts/ingestion-fields.e2e.mjs
 ```
 
-浏览器测试挂载真实工作台、连接面板和字段组件，API 在测试边界替身中提供；覆盖单入口保存、协议字段切换、主题列表、凭据掩码、ID 精度、非法 JSON、取消重载、保存失败重试、删除持久化和窄屏。它不代表真实网关或生产后端验证。可用 `IOT_FIELDS_SCREENSHOT=/绝对路径.png` 保存浏览器截图。
+浏览器测试挂载真实工作台、连接面板和字段组件，API 在测试边界替身中提供；覆盖单入口保存、协议字段切换、主题列表、凭据掩码、ID 精度、非法 JSON、新增连接时的草稿保护、取消及确认重载、保存失败重试、删除持久化和窄屏。它不代表真实网关或生产后端验证。可用 `IOT_FIELDS_SCREENSHOT=/绝对路径.png` 保存浏览器截图。
 
-本轮验证：字段与装配文案单测共 10 项通过；接入组件 ESLint、定向 vue-tsc、Chromium 工作台交互回归通过。浏览器覆盖 API 替身边界，不代表物理设备实测。
+本轮验证：字段与装配文案单测共 10 项通过；接入组件 ESLint、定向 vue-tsc、Chromium 工作台交互回归通过；宿主完整 Vite production 构建退出码 0。浏览器覆盖 API 替身边界，本轮未部署或进行物理设备实测。

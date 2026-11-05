@@ -25,9 +25,11 @@ internal fun AssemblyDatabase.saveComponents(
         require(existing == null || existing in previous) { "组件不属于当前产品或设备" }
         val id = existing ?: node(connection, "COMPONENT", owner)
         require(ids.add(id)) { "组件身份不能重复" }
-        connection.execute("""INSERT INTO iot_component_instance(id,component_key,instance_key,title) VALUES (?,?,?,?)
-            ON CONFLICT(id) DO UPDATE SET component_key=EXCLUDED.component_key,instance_key=EXCLUDED.instance_key,title=EXCLUDED.title""",
-            id, value.key, value.instanceKey, value.title)
+        val protocol = value.protocol?.let(mapper::writeValueAsString)
+        connection.execute("""INSERT INTO iot_component_instance(id,component_key,instance_key,title,protocol_configuration) VALUES (?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET component_key=EXCLUDED.component_key,instance_key=EXCLUDED.instance_key,
+                title=EXCLUDED.title,protocol_configuration=EXCLUDED.protocol_configuration""",
+            id, value.key, value.instanceKey, value.title, protocol)
         connection.singleLink(id, value.modelId.nodeId(), "MODEL")
         AssemblyModelOwner(id, component.prefix + ".", definition)
     }

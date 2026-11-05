@@ -44,7 +44,7 @@ IOT_TEST_JDBC_URL=jdbc:postgresql://localhost:5432/test IOT_TEST_DB_USER=test ./
 
 SQLite 桌面使用独立 `db/migration-sqlite` 迁移、单实例和单连接池（`maximumPoolSize=1`）。采集注入 `DatabaseLock`，SQLite 使用进程内锁，PostgreSQL 保留跨进程 advisory lock。手写聚合 SQL 的 JSON、时间、UUID 参数和行锁由 `AssemblySqlDialect.kt` 适配；不要在公共查询中增加 PostgreSQL 专用表达式。`SqliteAssemblyIntegrationTest` 不需要外部数据库，覆盖真实迁移、装配、遥测、幂等操作和重启读取。此基线面向新建本地库，不迁移生产历史数据。
 
-前端工作台由 PostgreSQL 元数据的 `CUSTOM_PANEL` 和 `REST_PAGE` 生成，宿主注册本文末尾的分区面板。产品/设备详情页的装配区按单一职责拆分为模型、装配、连接、点位、动作、事件、实时数据和采集历史；禁止再使用“连接与点位”或“动作与事件”这种复合页签。模型编辑必须在主工作区内完成，模型较大时不得用弹窗表单承载完整编辑器。先在 Studio 编辑 PG 元数据并修改必要的编译器，再物化前端；新环境通过显式 refresh 安装初始化迁移，不导出元数据快照，禁止手改带生成标记的文件。
+前端工作台由 PostgreSQL 元数据的 `CUSTOM_PANEL` 和 `REST_PAGE` 生成，宿主注册本文末尾的分区面板。产品详情保留模型与装配（组件协议模板）；设备详情按单一职责拆分为模型、装配、连接、点位、动作、事件、实时数据和采集历史；禁止再使用“连接与点位”或“动作与事件”这种复合页签。模型编辑必须在主工作区内完成，模型较大时不得用弹窗表单承载完整编辑器。先在 Studio 编辑 PG 元数据并修改必要的编译器，再物化前端；新环境通过显式 refresh 安装初始化迁移，不导出元数据快照，禁止手改带生成标记的文件。
 
 ## 传输与旧资产映射
 

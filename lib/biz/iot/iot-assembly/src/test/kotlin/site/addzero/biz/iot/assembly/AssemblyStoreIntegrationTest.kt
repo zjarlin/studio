@@ -42,7 +42,7 @@ class AssemblyStoreIntegrationTest {
         sql("CREATE TABLE iot_device(id bigint primary key,deleted int default 0,product_id bigint); CREATE TABLE iot_product(id bigint primary key,deleted int default 0)")
         sql("CREATE TABLE iot_device_data(id bigint,device_id bigint,attribute_key text,attribute_value text,upload_time timestamp,create_time timestamp)")
         sql("CREATE TABLE iot_import_note(source_type text,source_id bigint,reason text,document jsonb)")
-        for (file in listOf("V20260915_180000__iot_aggregate_foundation.sql", "V20260915_183000__iot_aggregate_history.sql", "V20260915_186000__iot_product_relation_projection.sql", "V20260917_120000__iot_interaction_binding_quadratic.sql", "V20260922_100000__iot_snowflake_graph_unification.sql"))
+        for (file in listOf("V20260915_180000__iot_aggregate_foundation.sql", "V20260915_183000__iot_aggregate_history.sql", "V20260915_186000__iot_product_relation_projection.sql", "V20260917_120000__iot_interaction_binding_quadratic.sql", "V20260922_100000__iot_snowflake_graph_unification.sql", "V20261104_160000__component_protocol_template.sql"))
             sql(requireNotNull(javaClass.getResourceAsStream("/db/migration/$file")).bufferedReader().use { it.readText() })
         sql("""INSERT INTO iot_product(id) VALUES(1); INSERT INTO iot_device(id) VALUES(2),(3);
             INSERT INTO iot_node(id,kind,source_type,source_id) VALUES(1001,'PRODUCT','iot_product',1),(1002,'DEVICE','iot_device',2),(1003,'DEVICE','iot_device',3);
@@ -160,14 +160,14 @@ class AssemblyStoreIntegrationTest {
     @Test
     fun `product defaults copy identities and remain pinned after product edits`() {
         val model = services.models.publish(ModelPublishInput("meter", document))
-        val template = services.writer.save(product, configured("0", model.id).copy(productId = null, enabled = false,
+        val template = services.writer.save(product, AssemblyConfiguration("0", model.id,
             components = listOf(ComponentConfiguration(key = "meter", instanceKey = "main", title = "Main", modelId = model.id),
                 ComponentConfiguration(key = "meter", instanceKey = "aux", title = "Aux", modelId = model.id))))
         val copied = services.writer.applyProduct(device, ProductAssemblyInput("1", "0"))
         assertEquals(3, copied.interactions.size)
         assertNotEquals(template.configuration.components.first().id, copied.configuration.components.first().id)
-        assertNotEquals(template.configuration.connections.single().id, copied.configuration.connections.single().id)
-        assertNotEquals(template.configuration.properties.single().id, copied.configuration.properties.single().id)
+        assertTrue(copied.configuration.connections.isEmpty())
+        assertTrue(copied.configuration.properties.isEmpty())
         services.writer.save(product, template.configuration.copy(components = emptyList()))
         assertEquals(2, services.reader.get(device).configuration.components.size)
         assertFalse(copied.configuration.enabled)
@@ -270,7 +270,7 @@ class AssemblyStoreIntegrationTest {
         sql("UPDATE iot_node SET tenant_id=7 WHERE source_type='iot_device'")
         services.context.tenant = 8
         assertTrue(services.models.list().isEmpty())
-        assertThrows(ValidationException::class.java) { services.writer.save(product, configured("0", model.id).copy(enabled = false, productId = null)) }
+        assertThrows(ValidationException::class.java) { services.writer.save(product, AssemblyConfiguration("0", modelId = model.id)) }
         assertThrows(ValidationException::class.java) { services.reader.get(device) }
     }
 

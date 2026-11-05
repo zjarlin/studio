@@ -77,6 +77,12 @@ class IotAssemblyController(
                 val response = models.publish(input)
                 call.respond(response)
             }
+            delete("/models/{modelId}") {
+                val modelId = requireNotNull(call.parameters["modelId"])
+                models.delete(modelId)
+                val response = mapOf("deleted" to true)
+                call.respond(response)
+            }
             post("/stop") {
                 val owner = call.assemblyOwner(kind)
                 val response = writer.stop(owner)
@@ -90,7 +96,15 @@ class IotAssemblyController(
             }
             post("/read") {
                 val owner = call.assemblyOwner(kind)
-                val response = operations.preview(owner)
+                val component: String? by call.queryParameters
+                val keys = component?.let { slot ->
+                    val view = reader.get(owner)
+                    require(view.configuration.components.any { "${it.key}.${it.instanceKey}" == slot }) { "组件不属于当前设备" }
+                    val points = view.configuration.properties.filter { it.key.startsWith("$slot.") && it.readAddress != null }
+                    require(points.isNotEmpty()) { "组件尚未配置可读点位" }
+                    points.map { it.key }.toSet()
+                }
+                val response = operations.preview(owner, keys)
                 call.respond(response)
             }
             get("/latest") {

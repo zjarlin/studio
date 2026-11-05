@@ -31,22 +31,6 @@
             />
           </div>
         </el-tab-pane>
-        <!--
-          实时数据是产品级试读的归属页：连接与点位配好之后，在同一工作台里直接读取，
-          不必退回列表页再点一次「试读」。产品与设备读取同一套装配接口，只是主体不同。
-        -->
-        <el-tab-pane label="实时数据" name="observations" :disabled="detail?.id == null">
-          <template v-if="activeTab === 'observations'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'observations'"
-            panel-key="iot.assembly.observations"
-            :owner="{ modelCode: 'iotProduct', id: detail.id }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
-          </template>
-        </el-tab-pane>
         <el-tab-pane label="模型" name="models" :disabled="detail?.id == null">
           <template v-if="activeTab === 'models'">
           <DetailWorkspacePanel
@@ -71,61 +55,13 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="连接" name="connections" :disabled="detail?.id == null">
-          <template v-if="activeTab === 'connections'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'connections'"
-            panel-key="iot.assembly.connections"
-            :owner="{ modelCode: 'iotProduct', id: detail.id }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
-          </template>
-        </el-tab-pane>
-        <el-tab-pane label="点位" name="points" :disabled="detail?.id == null">
-          <template v-if="activeTab === 'points'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'points'"
-            panel-key="iot.assembly.points"
-            :owner="{ modelCode: 'iotProduct', id: detail.id }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
-          </template>
-        </el-tab-pane>
-        <!-- <el-tab-pane label="动作" name="actions" :disabled="detail?.id == null">
-          <template v-if="activeTab === 'actions'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'actions'"
-            panel-key="iot.assembly.actions"
-            :owner="{ modelCode: 'iotProduct', id: detail.id }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
-          </template>
-        </el-tab-pane> -->
-        <!-- <el-tab-pane label="事件" name="events" :disabled="detail?.id == null">
-          <template v-if="activeTab === 'events'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'events'"
-            panel-key="iot.assembly.events"
-            :owner="{ modelCode: 'iotProduct', id: detail.id }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
-          </template>
-        </el-tab-pane> -->
       </el-tabs>
     </div>
   </el-dialog>
 </template>
 
 <script setup lang="ts">
-import DetailWorkspacePanel from '@iot/components/DetailWorkspacePanel/index.vue'
+import DetailWorkspacePanel from '@/components/DetailWorkspacePanel/index.vue'
 import * as IotProductApi from './IotProductApi'
 import IotProductForm from './IotProductForm.vue'
 

@@ -39,11 +39,16 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
         val state = connection.rows("SELECT revision,enabled FROM iot_assembly_state WHERE owner_id=?", node) { it.getLong(1) to it.getBoolean(2) }.singleOrNull()
         val core = connection.target(node, "MODEL")
         val product = connection.target(node, "PRODUCT")?.let { id -> connection.rows("SELECT source_id FROM iot_node WHERE id=?", id) { it.getLong(1).toString() }.singleOrNull() }
-        val components = connection.rows("""SELECT c.*,m.to_node_id AS model_id FROM iot_component_instance c
+        val components = connection.rows("""SELECT c.*,m.to_node_id AS model_id,b.to_node_id AS connection_id FROM iot_component_instance c
             JOIN base_node_relation o ON o.to_node_id=c.id AND o.relation='COMPONENT'
             JOIN base_node_relation m ON m.from_node_id=c.id AND m.relation='MODEL'
+            LEFT JOIN base_node_relation b ON b.from_node_id=c.id AND b.relation='COMPONENT_CONNECTION'
             WHERE o.from_node_id=? ORDER BY o.sort,c.component_key,c.instance_key""", node) {
-            ComponentConfiguration(it.getLong("id").toString(), it.getString("component_key"), it.getString("instance_key"), it.getString("title"), it.getLong("model_id").toString())
+            val protocol = it.getString("protocol_configuration")?.let { json ->
+                database.mapper.readValue(json, ComponentProtocolConfiguration::class.java)
+            }
+            ComponentConfiguration(it.getLong("id").toString(), it.getString("component_key"), it.getString("instance_key"),
+                it.getString("title"), it.getLong("model_id").toString(), protocol, it.nullableLong("connection_id")?.toString())
         }
         val connections = connection.rows("""SELECT c.* FROM iot_connection c JOIN base_node_relation o ON o.to_node_id=c.id
             WHERE o.from_node_id=? AND o.relation='USES_CONNECTION' ORDER BY o.sort,c.name""", node) {

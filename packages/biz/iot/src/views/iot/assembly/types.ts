@@ -1,5 +1,14 @@
-export interface ModelDocument { id: string; key: string; version: number; title: string; document: string }
-export interface ComponentInstance { id?: string; key: string; instanceKey: string; title: string; modelId: string }
+export interface ModelDocument { id: string; key: string; version: number; title: string; document: string; referenceCount?: number }
+export interface ComponentInstance {
+  id?: string; key: string; instanceKey: string; title: string; modelId: string
+  protocol?: ComponentProtocol | null; connectionId?: string | null
+}
+export interface ComponentProtocol {
+  driverId: string; protocolCode: string; properties: ComponentProperty[]
+}
+export interface ComponentProperty {
+  key: string; readAddress?: string; writeAddress?: string; scale: number; offset: number
+}
 export interface ConnectionConfiguration {
   id?: string; name: string; protocolCode: string; driverId: string; connectionString: string
   timeoutMillis: number; intervalMillis: number; enabled: boolean
@@ -31,6 +40,7 @@ export interface AssemblyView {
 export interface DriverDescriptor {
   code: string; name: string; driverId: string; operations: string[]; connectionExample?: string; addressExample?: string
   transports?: string[]; defaultTransport?: string
+  subscriptionBased?: boolean
   options: { name: string; type: string; required: boolean; defaultValue?: string; description?: string; secret: boolean; transport?: string }[]
 }
 export interface Affordance { key: string; title: string; kind: 'PROPERTY' | 'ACTION' | 'EVENT'; schema: Record<string, any> }

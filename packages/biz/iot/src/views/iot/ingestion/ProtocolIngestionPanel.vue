@@ -6,7 +6,7 @@
   >
     <header class="section-heading">
       <strong>{{ t('iotIngestion.title') }}</strong>
-      <el-button plain :disabled="!state.ready.value" @click="state.addConnection">{{
+      <el-button plain :disabled="!state.ready.value" @click="addConnection">{{
         t('iotIngestion.addConnection')
       }}</el-button>
     </header>
@@ -175,7 +175,7 @@ const transport = computed(
     active.value?.configuration.transport
 )
 watch(() => [active.value?.key, active.value?.capabilityKey], () => { showErrors.value = false })
-function selectConnection(key: string) {
+function canSwitchConnection() {
   if (
     draftEdited.value &&
     active.value &&
@@ -185,9 +185,19 @@ function selectConnection(key: string) {
   ) {
     showErrors.value = true
     ElMessage.error(t('iotIngestion.validationFailed'))
-    return
+    return false
   }
-  state.selected.value = key
+  return true
+}
+function selectConnection(key: string) {
+  if (canSwitchConnection()) {
+    state.selected.value = key
+  }
+}
+function addConnection() {
+  if (canSwitchConnection()) {
+    state.addConnection()
+  }
 }
 function validate() {
   showErrors.value = true

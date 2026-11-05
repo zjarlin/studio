@@ -17,13 +17,24 @@
           >保存配置</el-button
         >
         <template v-if="context.kind === 'device'">
-          <el-button v-if="!config?.enabled" type="success" @click="save(true)"
-            >保存并启用采集</el-button
+          <el-button
+            v-if="!config?.enabled"
+            type="success"
+            :disabled="dirty || saving"
+            @click="save(true)"
+            >启用采集</el-button
           >
           <el-button v-else type="danger" plain @click="stop">停止采集</el-button>
         </template>
       </div>
     </div>
+    <el-alert
+      v-if="saveError"
+      :title="saveError"
+      type="error"
+      :closable="false"
+      class="save-error"
+    />
     <component v-if="config" :is="panels[section]" ref="panelRef" :context="context" />
   </section>
 </template>
@@ -61,6 +72,7 @@ const panelRef = ref<{
   load?: () => Promise<void | undefined>
 }>()
 const saving = ref(false)
+const saveError = ref('')
 const dirty = computed(() => context.dirty.value || panelRef.value?.dirty || false)
 const config = computed(() => context.configuration.value)
 watch(
@@ -70,11 +82,14 @@ watch(
 async function save(enable: boolean) {
   if (saving.value || context.busy.value || panelRef.value?.validate?.() === false) return
   saving.value = true
+  saveError.value = ''
   try {
     // 同一入口先校验，再保存装配与接入；旧接口尚不提供跨聚合事务。
     await context.save(enable || !!config.value?.enabled)
     if ((await panelRef.value?.save?.()) === false) return
     ElMessage.success('配置已保存')
+  } catch (cause) {
+    saveError.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
     saving.value = false
   }
@@ -86,8 +101,11 @@ async function stop() {
 async function reload() {
   if ((await panelRef.value?.beforeLeave?.()) === false) return
   if (dirty.value) {
-    try { await ElMessageBox.confirm('重新加载会放弃未保存的修改。', '重新加载') }
-    catch { return }
+    try {
+      await ElMessageBox.confirm('重新加载会放弃未保存的修改。', '重新加载')
+    } catch {
+      return
+    }
   }
   await context.load()
   await panelRef.value?.load?.()
@@ -127,5 +145,8 @@ onMounted(context.load)
 .unsaved {
   margin-left: 12px;
   color: var(--el-color-warning);
+}
+.save-error {
+  margin-bottom: 16px;
 }
 </style>

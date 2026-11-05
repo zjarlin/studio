@@ -721,6 +721,8 @@ class FrontendSourceCompilerTest {
         assertTrue(detail.contains("fullscreen"))
         // 基本信息是工作台的第一个页签，新建时也能直接填写；子对象页签依赖已保存记录才可用。
         assertTrue(detail.contains("<el-tab-pane label=\"基本信息\" name=\"basic\">"))
+        assertTrue(detail.contains("<CatalogForm\n"))
+        assertFalse(detail.contains("<Catalog\n"))
         assertTrue(detail.contains("ref=\"formRef\""))
         assertTrue(detail.contains(":show-title=\"false\""))
         assertTrue(detail.contains("const activeTab = ref('basic')"))

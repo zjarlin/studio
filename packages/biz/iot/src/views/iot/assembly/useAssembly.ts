@@ -94,6 +94,11 @@ export function useAssembly(owner: WorkspaceOwner) {
     modelOptions.value = [...modelOptions.value, result]
     return result
   }
+  async function removeModel(id: string) {
+    await request.delete({ url: `${prefix}/models/${encodeURIComponent(id)}`, params })
+    models.value = models.value.filter(model => model.id !== id)
+    modelOptions.value = modelOptions.value.filter(model => model.id !== id)
+  }
   const affordances = computed<Affordance[]>(() => {
     const config = configuration.value
     if (!config) return []
@@ -110,7 +115,7 @@ export function useAssembly(owner: WorkspaceOwner) {
     })
   })
   const dirty = computed(() => JSON.stringify(configuration.value) !== JSON.stringify(view.value?.configuration))
-  return { kind, owner, busy, view, configuration, models, modelOptions, drivers, affordances, dirty, load, save, stop, applyProduct, publish, searchModels, get, post, describe }
+  return { kind, owner, busy, view, configuration, models, modelOptions, drivers, affordances, dirty, load, save, stop, applyProduct, publish, removeModel, searchModels, get, post, describe }
 }
 
 export type AssemblyContext = ReturnType<typeof useAssembly>

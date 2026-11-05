@@ -13,3 +13,14 @@
 ## 验证
 
 在 iot-platform 根目录执行 `./studio/kotlin test -m iot-assembly`；独立 Studio 仓库使用 `./kotlin test -m iot-assembly`。跨域集成验证另执行 `./studio/kotlin test -m iot-tests`。测试辅助库 iot-test-support 只作 test-dependency。
+
+
+## 组件协议模板
+
+`ComponentConfiguration.protocol` 保存驱动、协议与基础属性地址映射；`connectionId` 仅用于设备绑定。`AssemblyWriter.save` 在事务中校验物模型属性、协议兼容和修订，绑定后补齐模板点位，保留已有设备点位 ID 与覆盖。产品拒绝现场连接及顶层运行时绑定；`applyProduct` 只复制模型与组件模板，不能复制端点或凭据。旧产品须显式转换后再套用。
+
+持久化依赖 PostgreSQL/SQLite 的 `V20261104_160000__component_protocol_template.sql`，宿主必须同步包含迁移。`/assembly/read?component=组件键.实例键` 只验证该设备组件的已保存可读点位；仅设备支持真实试读。回归入口为 `ComponentProtocolTest`、`ComponentProtocolIntegrationTest` 和使用隔离 schema 的 `AssemblyStoreIntegrationTest`。
+
+## 物模型版本删除
+
+`ModelDocumentStore.list` 和装配读取返回 `referenceCount`，统计有效产品、设备及组件的 MODEL 引用。`DELETE /assembly/models/{modelId}` 调用 `ModelDocumentStore.delete`：只允许所属租户删除未引用版本，和装配保存共用图锁并在同一事务内再次校验。删除归档节点，不清除不可变文档，后续发布版本号仍递增。共享可读不代表可删除；当前草稿解除引用后须先保存，再删除版本。真实路由、归档、重复删除、跨租户与解除引用场景由 `ModelDeletionTest` 覆盖。

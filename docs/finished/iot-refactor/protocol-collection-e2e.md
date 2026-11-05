@@ -1,6 +1,8 @@
 # 全协议模拟与采集 E2E
 
-> 历史验收记录：模拟器已迁移到 JVM，当前部署和复现方式见 [JVM 模拟器验收](jvm-simulator-acceptance.md)。本文中的 Python SDK 部署步骤已失效。
+> 已归档：2026-11-04。保留 2026-09 的完成与验收记录，默认不再跟进；其中版本、部署方式和现场数量只描述验收当时，不能作为当前环境状态。
+
+> 历史验收记录：模拟器已迁移到 JVM，当前部署和复现方式见 JVM 模拟器验收（历史路径 `jvm-simulator-acceptance.md`，当前仓库已无此文件）。本文中的 Python SDK 部署步骤已失效。
 
 验收日期：2026-09-16。上轮五种协议的模拟读写已验证，但定时采集入库只覆盖天津 S7 与 Modbus TCP；本轮补齐五种协议的完整 API 级 E2E。
 
@@ -40,12 +42,12 @@ RTU/ASCII 本次使用 TCP 承载相应帧，未覆盖实体串口。此报告�
 
 ## 重复执行
 
-> 2026-10-20：天津示例脚本与内置模拟器已移除，模拟器统一由独立部署的 [ProtoForge](../../backend/deployment/protoforge/README.md) 承担。
+> 2026-10-20：天津示例脚本与内置模拟器已移除，模拟器统一由独立部署的 ProtoForge（历史路径 `../../backend/deployment/protoforge/README.md`，当前仓库已无此文件） 承担。
 
 原复跑流程为：在隔离宿主上对 `examples/tianjin-assembly/protocol_acceptance.py` 传入 `IOT_API_URL`，再用 `./studio/kotlin test -m protocol-reader -m device-simulator` 跑库内协议测试；该示例脚本与内置模拟器模块均已移除，现行模拟器见 ProtoForge。
 
 本轮原始结果：`/tmp/iot-protocol-collection-e2e.json`、`/tmp/iot-protocol-collection-e2e-delivery.log`、`/tmp/iot-protocol-e2e-persistence.log`、`/tmp/iot-tianjin-e2e-acceptance-delivery.log`、`/tmp/iot-protocol-recovery-tests.log`。
 
-后续 MQTT 及六协议验收见 [MQTT 模拟器与消息采集验收](mqtt-simulator-acceptance.md)。
+后续 MQTT 及六协议验收见 MQTT 模拟器与消息采集验收（历史路径 `mqtt-simulator-acceptance.md`，当前仓库已无此文件）。
 
-后续真实串口及 9 个协议/传输/客户端组合验收见 [串口与全协议采集](serial-simulator-acceptance.md)。此处早期 TCP 帧传输报告保留为历史记录。
+后续真实串口及 9 个协议/传输/客户端组合验收见 串口与全协议采集（历史路径 `serial-simulator-acceptance.md`，当前仓库已无此文件）。此处早期 TCP 帧传输报告保留为历史记录。

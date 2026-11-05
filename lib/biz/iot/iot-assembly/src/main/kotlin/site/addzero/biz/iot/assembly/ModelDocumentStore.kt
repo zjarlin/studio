@@ -35,16 +35,17 @@ class ModelDocumentStore(private val database: AssemblyDatabase) {
                 values += database.tenantId
             }
             values += limit.coerceIn(1, MAX_LIST_LIMIT)
-            connection.rows("""SELECT m.* FROM iot_model_document m JOIN iot_node n ON n.id=m.id
+            connection.rows("""SELECT m.*, $MODEL_REFERENCES AS reference_count FROM iot_model_document m JOIN iot_node n ON n.id=m.id
                 WHERE ${conditions.joinToString(" AND ")}
                 ORDER BY m.title,m.model_key,m.version DESC LIMIT ?""", *values.toTypedArray(), map = ::modelRow)
         }
 
     fun publish(input: ModelPublishInput): ModelDocumentView = database.transaction { connection ->
+        connection.lockAggregate("iot.assembly.graph")
         require(input.key.matches(Regex("[A-Za-z_][A-Za-z0-9_.-]{0,127}"))) { "模型键格式不合法" }
         val definition = ThingReferences.resolve(input.document) { uri ->
             connection.rows("""SELECT CAST(m.document AS TEXT) FROM iot_model_document m JOIN iot_node n ON n.id=m.id
-                WHERE m.document->>'id'=? AND (n.tenant_id IS NULL OR n.tenant_id IS NOT DISTINCT FROM ?)""", uri, database.tenantId) { it.getString(1) }.singleOrNull()
+                WHERE m.document->>'id'=? AND n.archived=false AND (n.tenant_id IS NULL OR n.tenant_id IS NOT DISTINCT FROM ?)""", uri, database.tenantId) { it.getString(1) }.singleOrNull()
         }
         require(definition.kind == ThingDocumentKind.MODEL) { "模型库接收 Thing Model，设备 TD 由装配导出" }
         connection.lockAggregate("iot.model:${database.tenantId}:${input.key}")
@@ -61,12 +62,28 @@ class ModelDocumentStore(private val database: AssemblyDatabase) {
 
     internal fun get(connection: Connection, id: Long, authorize: Boolean = true): ModelDocumentView {
         if (authorize) database.authorize(connection, id, "MODEL")
-        return connection.rows("SELECT * FROM iot_model_document WHERE id=?", id, map = ::modelRow).singleOrNull()
+        return connection.rows("SELECT m.*, $MODEL_REFERENCES AS reference_count FROM iot_model_document m WHERE id=?", id, map = ::modelRow).singleOrNull()
             ?: throw ValidationException("物模型版本不存在")
+    }
+
+    /** 归档未被引用的模型版本；与装配保存共用锁，避免校验后被并发绑定。 */
+    fun delete(id: String) = database.transaction { connection ->
+        connection.lockAggregate("iot.assembly.graph")
+        val node = id.nodeId()
+        database.authorize(connection, node, "MODEL")
+        val owned = connection.rows("SELECT id FROM iot_node WHERE id=? AND tenant_id IS NOT DISTINCT FROM ?",
+            node, database.tenantId) { it.getLong(1) }.isNotEmpty()
+        if (!owned) throw ValidationException("共享模型只能由所属租户删除")
+        val model = get(connection, node)
+        if (model.referenceCount > 0) throw ValidationException("该模型版本仍被 ${model.referenceCount} 个产品、设备或组件引用，请先解除引用并保存配置")
+        connection.execute("UPDATE iot_node SET archived=true WHERE id=?", node)
+        Unit
     }
 }
 
-private fun modelRow(row: java.sql.ResultSet) = ModelDocumentView(row.getLong("id").toString(), row.getString("model_key"), row.getInt("version"), row.getString("title"), row.getString("document"))
+private fun modelRow(row: java.sql.ResultSet) = ModelDocumentView(row.getLong("id").toString(), row.getString("model_key"), row.getInt("version"), row.getString("title"), row.getString("document"), row.getInt("reference_count"))
 fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 
 private const val MAX_LIST_LIMIT = 1000
+private const val MODEL_REFERENCES = """(SELECT COUNT(*) FROM base_node_relation r JOIN iot_node owner ON owner.id=r.from_node_id
+    WHERE r.to_node_id=m.id AND r.relation='MODEL' AND owner.archived=false)"""
