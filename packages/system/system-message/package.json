@@ -1,5 +1,5 @@
 {
-  "name": "@platform/system-message-ui",
+  "name": "@zjarlin/system-message-ui",
   "version": "0.1.0",
   "private": true,
   "type": "module",

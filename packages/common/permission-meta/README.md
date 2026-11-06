@@ -232,3 +232,19 @@ packages/common/permission-meta/
   src/index.ts     # 统一出口
   examples/        # 最小可运行示例
 ```
+
+## 按依赖装配页面与菜单
+
+`./page-catalog-plugin` 的 `pageCatalog()` 将菜单采集和页面发现一起接入 Vite，放在 `vue()` 前。ESM 配置可直接 import；CommonJS 配置用 `await import('@zjarlin/permission-meta/page-catalog-plugin')`。
+
+宿主运行时 `dependencies` 中导出 `./pages` 的包才会贡献页面；包的 `pages.ts` 与 `src/views` 同级。`virtual:page-catalog` 导出合并后的 `pages` 和 `catalog`，构建同时输出 `menu-catalog.json`。不会扫描仓库里其他包或传递依赖。
+
+```vue
+<template>
+  <Workspace v-meta:id="items" v-meta="{ page: true, name: '设备', path: '/assets/items', parent: '/assets', group: '资产', order: 1 }" />
+</template>
+```
+
+`name` 与绝对 `path` 必填；`parent` 和 `group` 声明一级目录。身份由包名与 `v-meta:id` 组成，未填 id 才退回组件路径。支持 `icon/order/hidden/disabled/keepAlive/permission` 静态字段；重复身份、目录冲突及非法路径使构建失败。菜单权限仍由宿主后端校验，元数据不是授权结果。
+
+`./page-packages` 提供依赖发现，`./menu-catalog` 提供纯构建采集，`./installed-menus` 裁剪未安装组件与空目录。包发布时须携带 pages 入口和 Vue 源文件；`pageCatalog()` 同样处理 node_modules 中显式选装的包。

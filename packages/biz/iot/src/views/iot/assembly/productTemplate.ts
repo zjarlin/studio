@@ -1,3 +1,4 @@
+import { nextInstanceKey } from './componentKeys.mjs'
 import type { AssemblyConfiguration, ComponentInstance, ComponentProperty } from './types'
 
 /** 只转换归属和协议唯一的旧属性；现场地址、凭据以及不支持的映射不进入模板。 */
@@ -12,16 +13,12 @@ export function productTemplate(source: AssemblyConfiguration) {
   )
   let root: ComponentInstance | undefined
   if (source.modelId && rootPoints.length) {
-    let index = 1
-    while (
-      components.some(
-        (component) => component.key === 'base' && component.instanceKey === `instance${index}`
-      )
-    )
-      index++
     root = {
       key: 'base',
-      instanceKey: `instance${index}`,
+      instanceKey: nextInstanceKey(
+        'base',
+        components.map((component) => `${component.key}.${component.instanceKey}`)
+      ),
       title: 'Base',
       modelId: source.modelId
     }

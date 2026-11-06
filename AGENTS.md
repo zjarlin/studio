@@ -79,13 +79,13 @@
 - **IoT 只有一个家：`lib/biz/iot/`。** 业务聚合（`lib/biz/iot` 本体：产品、设备、装配、采集、告警、组态资产）与协议驱动（`device-api`、`device-runtime`、`thing-model`、`spi-iot-driver`、`protocol-*`、`impl-iot-*`）在这个目录下平级共存，模块名不变（仍是 `-m iot`、`-m protocol-reader`）。两者本来就由同一个宿主一起引入，拆成 `biz/iot` + `common/iot` 只会让人以为可以单独使用；不要为了「分层好看」把它们再拆开，也不要在别处留第二份协议或驱动。
 - 判断一个模块该不该进 `biz/iot`：它是否只对 IoT 领域有意义。协议编解码、驱动 SPI、物模型映射都只服务设备采集，跟具体租户无关但也没有通用价值，因此就近放在 `biz/iot`，不再单开 `common/iot`。
 - 顶层 `lib/<name>`、`packages/<name>`、`packages/system-<feature>` 已全部迁入三桶；新增一律按三桶归位，不得再往顶层或旧命名添新库。
-- 搬迁一个库是改一组登记面，不是只挪目录：宿主 `project.yaml` 的模块通配（`lib/biz/iot` 这类「既自身是模块又含子模块」的目录要额外写一条 `lib/biz/iot/*`）、各 `module.yaml` 的相对依赖与 `moduleId`、`.code-studio/contributors.json`、宿主 `ui/vite.config.ts` 的 alias 与 `ui/src/utils/routerHelper.ts` 的 `pages.ts` 通配都要同时改；只动一处会静默漏掉模块或页面。
+- 搬迁一个库是改一组登记面，不是只挪目录：宿主 `project.yaml` 的模块通配（`lib/biz/iot` 这类「既自身是模块又含子模块」的目录要额外写一条 `lib/biz/iot/*`）、各 `module.yaml` 的相对依赖与 `moduleId`、`.code-studio/contributors.json`、宿主 `ui/vite.config.ts` 的 alias 与 `ui/package.json` 的显式页面包依赖都要同时改；只动一处会静默漏掉模块或页面。
 
 ## 前端页面来源
 
 - Studio 仓库只提供后端 API、OpenAPI 契约、元数据编译器和可复用功能包，不维护、构建或托管独立的 Web 工作台。
 - 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`；legacy 的 `apps/<application>/ui` 只属于历史消费仓库布局，不是 Studio 自身的目录。
-- 前端复用一律放 `packages/{biz,system,common}/<name>`（`package.json` + `pages.ts` + `src/`，归属见「模块归属」），宿主用 `packages/*/*/pages.ts` 注册表统一消费，不复制页面。
+- 前端复用一律放 `packages/{biz,system,common}/<name>`（`package.json` + `pages.ts` + `src/`，归属见「模块归属」），宿主按 `package.json.dependencies` 消费包的 `/pages` 导出，由 `pageCatalog()` 统一装配，不复制页面。
 - 后端复用一律放 `lib/{biz,system,common}/<name>`（归属见「模块归属」）；不再有「全栈库」：`lib/full-stack-{scada,report,site}` 已拆成 `lib/biz/{scada,report,site}` + `packages/biz/{scada-ui,site-ui}`。
 - 功能包内的 `ui` 只存放可被宿主 Vue 工程消费的页面、API 和注册元数据，不得自行引入第二套应用壳或静态资源服务器。
 - 修改后端传输模型或端点时同步生成并校验 OpenAPI；具体客户端生成和页面构建由宿主 Vue 工程负责，Studio 构建链不得恢复前端打包插件。

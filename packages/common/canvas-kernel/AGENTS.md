@@ -21,8 +21,8 @@ import {
   registerPlugins,
   resolveSymbol,
   layoutDag
-} from '@studio/canvas-kernel'
-import { INDUSTRIAL_SYMBOLS_PLUGIN } from '@studio/canvas-kernel/plugins/industrial-symbols'
+} from '@zjarlin/canvas-kernel'
+import { INDUSTRIAL_SYMBOLS_PLUGIN } from '@zjarlin/canvas-kernel/plugins/industrial-symbols'
 
 registerPlugins(INDUSTRIAL_SYMBOLS_PLUGIN)
 const pump = resolveSymbol('centrifugal-pump')

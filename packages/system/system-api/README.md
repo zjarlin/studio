@@ -1,4 +1,4 @@
-# @platform/system-api
+# @zjarlin/system-api
 
 系统管理 REST 客户端的唯一事实源：用户、角色、菜单、部门、岗位、字典、日志、文件、参数配置。
 

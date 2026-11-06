@@ -8,6 +8,12 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.put
+import io.ktor.server.routing.post
+import site.addzero.biz.system.user.menu.MenuCatalog
+import site.addzero.biz.system.user.menu.MenuCatalogOperations
+import site.addzero.biz.system.user.generated.constants.UserConstants.SUPER_ADMIN_ROLE
+import site.addzero.platform.web.callContext
+import site.addzero.platform.core.AuthorizationException
 import io.ktor.server.util.getValue
 import org.koin.core.annotation.Single
 import site.addzero.biz.system.user.generated.dto.MenuChangeParentCommand
@@ -28,11 +34,30 @@ import site.addzero.platform.web.Controller
 class SystemMenuController(
     override val service: SystemMenuService,
     private val menuService: MenuService,
+    private val catalog: MenuCatalogOperations,
 ) : CrudController<SystemMenu>, Controller {
     override val routeKey = "/system/menu"
 
     override fun Route.installEndpoints() {
         installMenuEndpoints(menuService)
+        post("/metadata/sync") {
+            if (call.callContext().principal?.roles?.contains(SUPER_ADMIN_ROLE) != true) {
+                throw AuthorizationException("只有平台管理员可以安装菜单声明")
+            }
+            val manifest = call.receive<MenuCatalog>()
+            val response = catalog.synchronize(manifest)
+            call.respond(response)
+        }
+        get("/metadata/exists") {
+            val id: Long by call.queryParameters
+            val response = catalog.hasDefaults(id)
+            call.respond(response)
+        }
+        put("/metadata/reset") {
+            val id: Long by call.queryParameters
+            val response = catalog.reset(id)
+            call.respond(response)
+        }
     }
 }
 

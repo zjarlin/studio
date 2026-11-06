@@ -1,0 +1,63 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it } from 'vitest'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { discoverPagePackages } from '../src/page-packages.ts'
+import { collectMenuCatalog } from '../src/menu-catalog.ts'
+import { filterInstalledMenus } from '../src/installed-menus.ts'
+
+const roots: string[] = []
+function fixture() {
+  const root = mkdtempSync(path.join(tmpdir(), 'page-catalog-'))
+  roots.push(root)
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: { 'chosen': '1' } }))
+  for (const name of ['chosen', 'unused']) {
+    const pkg = path.join(root, 'node_modules', name)
+    mkdirSync(path.join(pkg, 'src/views'), { recursive: true })
+    writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name, exports: { './pages': './pages.ts' } }))
+    writeFileSync(path.join(pkg, 'pages.ts'), "export const pages = import.meta.glob('./src/views/**/*.vue')")
+    writeFileSync(path.join(pkg, 'src/views/index.vue'), `<template><div v-meta:id="stable" v-meta="{ page: true, name: '${name}', path: '/items/${name}', parent: '/items', group: 'Items', order: 2 }" /></template>`)
+  }
+  return root
+}
+afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
+
+describe('依赖与菜单声明', () => {
+  it('只扫描显式依赖，不因 node_modules 中存在另一个包就安装它', () => {
+    const root = fixture()
+    const packages = discoverPagePackages(root)
+    expect(packages.map((pkg) => pkg.name)).toEqual(['chosen'])
+    const catalog = collectMenuCatalog(root, packages)
+    expect(catalog.menus.map((menu) => menu.name)).toEqual(['chosen', 'Items'])
+    expect(catalog.menus[0]).toMatchObject({ metaId: 'chosen:stable', component: 'index', path: 'chosen' })
+    expect(collectMenuCatalog(root, packages)).toEqual(catalog)
+  })
+  it('删除依赖后，目录和页面声明一起退出', () => {
+    const root = fixture()
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: {} }))
+    expect(collectMenuCatalog(root, discoverPagePackages(root)).menus).toEqual([])
+  })
+  it('不同包不能给同一目录声明不同默认名称', () => {
+    const root = fixture()
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: { chosen: '1', unused: '1' } }))
+    const file = path.join(root, 'node_modules/unused/src/views/index.vue')
+    writeFileSync(file, `<template><div v-meta="{ page: true, name: 'Other', path: '/items/other', parent: '/items', group: 'Conflict' }" /></template>`)
+    expect(() => collectMenuCatalog(root, discoverPagePackages(root))).toThrow('目录声明冲突')
+  })
+  it('静态元数据不执行表达式，也不默默接受无效声明', () => {
+    const root = fixture()
+    const file = path.join(root, 'node_modules/chosen/src/views/index.vue')
+    writeFileSync(file, `<template><div v-meta="{ page: true, name: 'Broken', path: 'relative' }" /></template>`)
+    expect(() => collectMenuCatalog(root, discoverPagePackages(root))).toThrow('绝对 path')
+  })
+  it('菜单过滤保留隐藏页面，裁剪未安装页面及空目录，不改原树', () => {
+    const menus = [
+      { path: '/items', children: [{ path: 'chosen', component: 'index', visible: false }, { path: 'unused', component: 'unused' }] },
+      { path: '/empty', children: [{ path: 'missing', component: 'missing' }] },
+    ]
+    const result = filterInstalledMenus(menus, new Set(['index']))
+    expect(result).toEqual([{ path: '/items', children: [{ path: 'chosen', component: 'index', visible: false }] }])
+    expect(menus[0]!.children).toHaveLength(2)
+  })
+})

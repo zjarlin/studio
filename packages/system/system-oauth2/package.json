@@ -1,5 +1,5 @@
 {
-  "name": "@platform/system-oauth2-ui",
+  "name": "@zjarlin/system-oauth2-ui",
   "version": "0.1.0",
   "private": true,
   "type": "module",

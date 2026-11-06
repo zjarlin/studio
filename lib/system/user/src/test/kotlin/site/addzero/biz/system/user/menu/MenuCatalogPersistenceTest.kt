@@ -1,0 +1,103 @@
+package site.addzero.biz.system.user.menu
+
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import site.addzero.biz.system.user.generated.entity.*
+import site.addzero.platform.persistence.DatabaseConfig
+import site.addzero.platform.persistence.DatabaseRuntime
+import site.addzero.platform.persistence.InProcessDatabaseLock
+import site.addzero.platform.persistence.Transaction
+import site.addzero.platform.persistence.model.BaseCreateTimeDraftInterceptor
+import site.addzero.platform.persistence.model.BaseUpdateTimeDraftInterceptor
+import site.addzero.platform.web.RequestCallContextProvider
+import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.nio.file.Path
+
+class MenuCatalogPersistenceTest {
+    @Test
+    fun `物化菜单保留旧 ID 与授权且覆盖在重同步移除重装后仍生效`(@TempDir directory: Path) = runBlocking {
+        val config = DatabaseConfig(
+            jdbcUrl = "jdbc:sqlite:${directory.resolve("menus.db")}", username = "", password = "",
+            driverClassName = "org.sqlite.JDBC", migrationsEnabled = false,
+        )
+        DatabaseRuntime.createDataSource(config).use { source ->
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("""
+                        CREATE TABLE system_menu (
+                            id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+                            creator BIGINT, updater BIGINT, name TEXT NOT NULL, permission TEXT,
+                            type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id BIGINT, path TEXT,
+                            icon TEXT, component TEXT, component_name TEXT, status INTEGER NOT NULL,
+                            visible BOOLEAN, keep_alive BOOLEAN, always_show BOOLEAN
+                        )
+                    """.trimIndent())
+                    val migration = requireNotNull(javaClass.getResourceAsStream(
+                        "/db/migration-sqlite/V20261106_180000__menu_metadata_overrides.sql",
+                    )).bufferedReader().use { it.readText() }
+                    statement.execute(migration)
+                    statement.execute("CREATE TABLE role_menu_mapping (role_id BIGINT, menu_id BIGINT REFERENCES system_menu(id))")
+                    statement.execute("""
+                        INSERT INTO system_menu (id, create_time, name, type, sort, path, component, status, visible)
+                        VALUES (17, CURRENT_TIMESTAMP, '现有名称', 2, 7, '/items', 'items/index', 1, 1)
+                    """.trimIndent())
+                    statement.execute("INSERT INTO role_menu_mapping VALUES (3, 17)")
+                }
+            }
+            val manager = DatabaseRuntime.createConnectionManager(source)
+            val client = DatabaseRuntime.createSqlClient(
+                manager, config, RequestCallContextProvider(),
+                draftInterceptors = listOf(BaseCreateTimeDraftInterceptor(), BaseUpdateTimeDraftInterceptor()),
+            )
+            val service = MenuCatalogService(client, Transaction(manager), InProcessDatabaseLock(), jacksonObjectMapper())
+            val manifest = MenuCatalog(1, "host", listOf("@example/items"), listOf(declaration()))
+            assertEquals(1, service.synchronize(manifest))
+            assertEquals(1, service.synchronize(manifest))
+            assertTrue(service.hasDefaults(17))
+            assertEquals("现有名称", client.findById(SystemMenu::class, 17L)?.name)
+            val changed = SystemMenu {
+                id = 17
+                name = "人工覆盖"
+                visible = false
+            }
+            client.save(changed)
+            service.synchronize(manifest.copy(menus = listOf(declaration().copy(name = "新默认", icon = "new"))))
+            val saved = requireNotNull(client.findById(SystemMenu::class, 17L))
+            assertEquals("人工覆盖", saved.name)
+            assertEquals("new", saved.icon)
+            assertEquals(false, saved.visible)
+            service.synchronize(manifest.copy(packages = emptyList(), menus = emptyList()))
+            assertEquals(0, client.findById(SystemMenu::class, 17L)?.status)
+            service.synchronize(manifest)
+            assertEquals(1, client.findById(SystemMenu::class, 17L)?.status)
+            assertEquals("人工覆盖", client.findById(SystemMenu::class, 17L)?.name)
+            assertTrue(service.reset(17))
+            assertEquals("设备", client.findById(SystemMenu::class, 17L)?.name)
+            assertFalse(service.reset(99))
+            val fresh = declaration().copy(metaId = "@example/items:new", component = "new/index", path = "/new")
+            val expanded = manifest.copy(menus = manifest.menus + fresh)
+            service.synchronize(expanded)
+            val freshId = stableMenuId("host:${fresh.metaId}")
+            assertEquals("设备", client.findById(SystemMenu::class, freshId)?.name)
+            client.deleteById(SystemMenu::class, freshId)
+            service.synchronize(expanded)
+            assertEquals(0, client.findById(SystemMenu::class, freshId)?.status)
+            assertTrue(service.reset(freshId))
+            assertEquals(1, client.findById(SystemMenu::class, freshId)?.status)
+
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT menu_id FROM role_menu_mapping WHERE role_id = 3").use { rows ->
+                        assertTrue(rows.next())
+                        assertEquals(17L, rows.getLong(1))
+                        assertFalse(rows.next())
+                    }
+                }
+            }
+        }
+    }
+}

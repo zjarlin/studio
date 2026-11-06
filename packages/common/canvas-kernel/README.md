@@ -2,7 +2,7 @@
 
 通用 LeaferJS 画布内核，提供画布生命周期、坐标与缩放、图元插件契约、属性/事件/界面贡献、注册表校验和 DAG 自动布局。模块不包含行业业务语义。
 
-仓库内通过 `@studio/canvas-kernel` 或 `packages/common/canvas-kernel/src/index.ts` 消费。当前未发布为独立 npm 制品。
+仓库内通过 `@zjarlin/canvas-kernel` 或 `packages/common/canvas-kernel/src/index.ts` 消费。当前未发布为独立 npm 制品。
 
 - 公共入口：`ui/src/index.ts`
 - 插件契约：`ui/src/plugin/types.d.mts`

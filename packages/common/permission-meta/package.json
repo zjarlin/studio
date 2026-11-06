@@ -30,6 +30,22 @@
     },
     "./volar": {
       "types": "./volar.d.ts"
+    },
+    "./page-catalog-plugin": {
+      "types": "./dist/page-catalog-plugin.d.ts",
+      "import": "./dist/page-catalog-plugin.js"
+    },
+    "./page-packages": {
+      "types": "./dist/page-packages.d.ts",
+      "import": "./dist/page-packages.js"
+    },
+    "./menu-catalog": {
+      "types": "./dist/menu-catalog.d.ts",
+      "import": "./dist/menu-catalog.js"
+    },
+    "./installed-menus": {
+      "types": "./dist/installed-menus.d.ts",
+      "import": "./dist/installed-menus.js"
     }
   },
   "peerDependencies": {
@@ -52,5 +68,12 @@
     "vite": "8.2.2",
     "vitest": "4.1.0",
     "vue": "3.5.44"
+  },
+  "typesVersions": {
+    "*": {
+      "*": [
+        "dist/*"
+      ]
+    }
   }
 }

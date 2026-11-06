@@ -1,5 +1,5 @@
 {
-  "name": "@platform/system-api",
+  "name": "@zjarlin/system-api",
   "version": "0.1.0",
   "private": true,
   "type": "module",

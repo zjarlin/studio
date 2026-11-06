@@ -107,12 +107,18 @@
       </el-form-item>
     </el-form>
     <template #footer>
+      <ResetMenuDefaults
+        v-if="formType === 'update' && formData.id && hasSourceDefaults"
+        :menu-id="formData.id"
+        @restored="handleRestored"
+      />
       <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
       <el-button @click="dialogVisible = false">取 消</el-button>
     </template>
   </Dialog>
 </template>
 <script lang="ts" setup>
+import ResetMenuDefaults from './ResetMenuDefaults.vue'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import * as MenuApi from '@/api/system/menu'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
@@ -125,6 +131,7 @@ const { wsCache } = useCache()
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
 
+const hasSourceDefaults = ref(false)
 const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
@@ -160,6 +167,7 @@ const open = async (type: string, id?: number, parentId?: number) => {
   dialogTitle.value = t('action.' + type)
   formType.value = type
   resetForm()
+  hasSourceDefaults.value = false
   if (parentId) {
     formData.value.parentId = parentId
   }
@@ -168,6 +176,7 @@ const open = async (type: string, id?: number, parentId?: number) => {
     formLoading.value = true
     try {
       formData.value = await MenuApi.getMenu(id)
+      hasSourceDefaults.value = await MenuApi.hasMenuDefaults(id)
     } finally {
       formLoading.value = false
     }
@@ -176,6 +185,12 @@ const open = async (type: string, id?: number, parentId?: number) => {
   await getTree()
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
+
+const handleRestored = async () => {
+  wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
+  emit('success')
+  await open('update', formData.value.id)
+}
 
 /** 提交表单 */
 const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调

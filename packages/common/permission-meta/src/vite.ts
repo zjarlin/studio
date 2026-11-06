@@ -208,7 +208,10 @@ export function permissionMeta(options: PermissionMetaOptions = {}): Plugin {
   /** 采集一个文件；同一 sourceFile 只建一次树，重复编译直接命中缓存。 */
   const produce = (ast: AstNode, filename: string): MetaEntry | null => {
     if (!filename.endsWith('.vue')) return null
-    if (filename.split(path.sep).includes('node_modules')) return null
+    if (filename.split(path.sep).includes('node_modules') && !directories.some((directory) => {
+      const relative = path.relative(path.resolve(resolvedRoot, directory), filename)
+      return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+    })) return null
     if (options.exclude?.test(filename)) return null
     const sourceFile = keyOf(filename)
     const cached = entries.get(sourceFile)

@@ -1,0 +1,74 @@
+// 宿主仅依赖这一插件；页面包通过公开 pages 入口反向贡献页面和模板菜单声明。
+import path from 'node:path'
+import type { Plugin } from 'vite'
+import { discoverPagePackages, type PagePackage } from './page-packages.ts'
+import { collectMenuCatalog } from './menu-catalog.ts'
+import { permissionMeta } from './vite.ts'
+
+const publicId = 'virtual:page-catalog'
+const resolvedId = '\0virtual:page-catalog'
+
+export function pageCatalog(): Plugin[] {
+  let root = process.cwd()
+  let packages: PagePackage[] = []
+  const directories: string[] = ['src']
+  const markers = permissionMeta({ directories, output: 'node_modules/.cache/permission-meta/meta-tree.json', log: false })
+  return [
+    markers,
+    {
+      name: 'page-catalog',
+      enforce: 'pre',
+      configResolved(config) {
+        root = config.root
+        packages = discoverPagePackages(root)
+        directories.splice(0, directories.length, 'src', ...packages.map((pkg) => path.relative(root, pkg.views)))
+      },
+      resolveId(id) {
+        return id === publicId ? resolvedId : undefined
+      },
+      load(id) {
+        if (id !== resolvedId) {
+          return undefined
+        }
+        const imports = packages.map((pkg, index) =>
+          `import { pages as package${index} } from ${JSON.stringify(pkg.entry.replaceAll('\\', '/'))}`,
+        ).join('\n')
+        const registries = packages.map((pkg, index) =>
+          `[${JSON.stringify(pkg.name)}, package${index}]`,
+        ).join(',\n  ')
+        return `${imports}
+const registries = [
+  ['application', import.meta.glob(${JSON.stringify(path.join(root, 'src/views/**/*.{vue,tsx}').replaceAll('\\', '/'))})],
+  ${registries}
+]
+export const pages = {}
+for (const [owner, entries] of registries) {
+  for (const [file, loader] of Object.entries(entries)) {
+    const component = file.split('/views/')[1].replace(/\\.(vue|tsx)$/, '')
+    if (pages[component]) throw new Error('页面路径重复: ' + component + ' (' + owner + ')')
+    pages[component] = loader
+  }
+}
+export const catalog = ${JSON.stringify(collectMenuCatalog(root, packages))}
+`
+      },
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'menu-catalog.json', source: JSON.stringify(collectMenuCatalog(root, packages), null, 2) + '\n' })
+      },
+      configureServer(server) {
+        server.watcher.add([path.join(root, 'package.json'), ...packages.map((pkg) => pkg.views)])
+        server.watcher.on('all', (event, file) => {
+          if (file === path.join(root, 'package.json')) {
+            void server.restart()
+          } else if (file.endsWith('.vue') && ['add', 'unlink', 'change'].includes(event)) {
+            const module = server.moduleGraph.getModuleById(resolvedId)
+            if (module) {
+              server.moduleGraph.invalidateModule(module)
+              server.ws.send({ type: 'full-reload' })
+            }
+          }
+        })
+      },
+    },
+  ]
+}

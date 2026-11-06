@@ -1,5 +1,5 @@
 {
-  "name": "@platform/iot-workorder-ui",
+  "name": "@zjarlin/iot-workorder-ui",
   "version": "0.1.0",
   "private": true,
   "type": "module",

@@ -45,6 +45,11 @@ class AccessControlControllerTest {
         val menuController = SystemMenuController(
             service = TestSystemMenuCrudService(),
             menuService = menuService,
+            catalog = object : site.addzero.biz.system.user.menu.MenuCatalogOperations {
+                override suspend fun synchronize(catalog: site.addzero.biz.system.user.menu.MenuCatalog) = catalog.menus.size
+                override suspend fun hasDefaults(menuId: Long) = false
+                override suspend fun reset(menuId: Long) = false
+            },
         )
         val permissionController = PermissionController(permissionService)
         val tokenService = JwtTokenService(JwtSettings("test-secret-must-have-at-least-32-characters"))
@@ -56,6 +61,7 @@ class AccessControlControllerTest {
                 permissions = setOf(
                     "GET:/system/role/**",
                     "GET:/system/menu/**",
+                    "POST:/system/menu/**",
                     "GET:/system/permission/**",
                     "POST:/system/permission/**",
                 ),
@@ -88,7 +94,26 @@ class AccessControlControllerTest {
             contentType(ContentType.Application.Json)
             setBody("""{"userId":7,"roleIds":[3,4]}""")
         }
+        val manifest = """{"schemaVersion":1,"application":"fixture","packages":[],"menus":[]}"""
+        val rejected = client.post("/system/menu/metadata/sync") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(manifest)
+        }
+        val administrator = tokenService.issue(LoginPrincipal(
+            userId = 1, userType = 1, tenantId = 9,
+            permissions = setOf("POST:/system/menu/**"), roles = setOf("super_admin"),
+        )).accessToken
+        val synchronized = client.post("/system/menu/metadata/sync") {
+            bearerAuth(administrator)
+            contentType(ContentType.Application.Json)
+            setBody(manifest)
+        }
         val mapper = jacksonObjectMapper()
+        assertEquals(403, mapper.readTree(rejected.body<String>())["code"].asInt())
+        assertEquals(0, mapper.readTree(synchronized.body<String>())["code"].asInt())
+        assertEquals(0, mapper.readTree(synchronized.body<String>())["data"].asInt())
+
 
         assertEquals(0, mapper.readTree(rolePage.body<String>())["code"].asInt())
         assertEquals(2, roleService.query?.pageNo)

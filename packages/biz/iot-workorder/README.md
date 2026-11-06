@@ -1,4 +1,4 @@
-# @platform/iot-workorder-ui
+# @zjarlin/iot-workorder-ui
 
 IoT 运维工单的前端唯一实现：保养、维修、巡检、故障上报，以及共享的工单列表 / 表单 / 详情 / 附件组件。
 

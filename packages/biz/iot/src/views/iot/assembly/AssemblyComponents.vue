@@ -58,6 +58,7 @@
           .filter((_, index) => index !== editingIndex)
           .map((item) => `${item.key}.${item.instanceKey}`)
       "
+      :auto-keys="editingIndex < 0"
       @search="searchModels"
       @apply="applyComponent"
       @cancel="editing = undefined"
@@ -134,14 +135,10 @@ async function searchModels(keyword: string) {
   }
 }
 
+// 组件键/实例键由所选模型推导，新组件先留空，避免默认值被当成真实身份。
 function addComponent() {
   editingIndex.value = -1
-  editing.value = {
-    key: 'component',
-    instanceKey: `instance${(config.value?.components.length || 0) + 1}`,
-    title: '',
-    modelId: ''
-  }
+  editing.value = { key: '', instanceKey: '', title: '', modelId: '' }
 }
 function editComponent(index: number) {
   editingIndex.value = index
