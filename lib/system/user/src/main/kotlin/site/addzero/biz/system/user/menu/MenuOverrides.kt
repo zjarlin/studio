@@ -1,6 +1,7 @@
 package site.addzero.biz.system.user.menu
 
 import org.babyfish.jimmer.ImmutableObjects
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherImpl
 import org.babyfish.jimmer.sql.kt.KSqlClient
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
@@ -44,7 +45,9 @@ class MenuOverrides(
                 this.overrides = mapper.writeValueAsString(overrides)
                 applied = mapper.writeValueAsString(current.values())
             }
-            sqlClient.save(updated)
+            sqlClient.save(updated) {
+                setMode(SaveMode.UPDATE_ONLY)
+            }
         }
     }
 }
