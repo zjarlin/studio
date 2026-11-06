@@ -7,13 +7,13 @@ internal fun String.withPageAnchor(model: LowcodeModelMeta): String {
     val route = requireNotNull(model.routeConfig)
     val fields = listOf(
         "page: true",
-        "name: '${model.displayName.escapeTypescript()}'",
-        "path: '/${route.path.trim('/').escapeTypescript()}'",
-        "componentName: '${model.className.escapeTypescript()}Generated'",
+        "name: '${model.displayName.escapeAnchorString()}'",
+        "path: '/${route.path.trim('/').escapeAnchorString()}'",
+        "componentName: '${model.className.escapeAnchorString()}Generated'",
         "order: ${route.menu?.sort ?: 0}",
         "hidden: ${route.menu?.enabled != true}",
     ).joinToString(", ")
-    val anchor = "'${model.modelCode.escapeTypescript()}'".escapeHtml()
+    val anchor = "'${model.modelCode.escapeAnchorString()}'".escapeHtml()
     val metadata = "{ $fields }".escapeHtml()
     val template = indexOf("<template>")
     require(template >= 0) { "页面缺少 template: ${model.modelCode}" }
@@ -22,3 +22,7 @@ internal fun String.withPageAnchor(model: LowcodeModelMeta): String {
     val attributes = " v-meta:id=\"$anchor\" v-meta=\"$metadata\""
     return replaceRange(element.range.last + 1, element.range.last + 1, attributes)
 }
+
+private fun String.escapeAnchorString(): String = escapeTypescript()
+    .replace("\r", "\\r")
+    .replace("\n", "\\n")

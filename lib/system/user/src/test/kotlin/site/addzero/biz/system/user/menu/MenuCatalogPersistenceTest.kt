@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.biz.system.user.generated.entity.*
+import site.addzero.platform.crud.entity.service.impl.PersistentCrudOperations
 import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.platform.persistence.DatabaseRuntime
 import site.addzero.platform.persistence.InProcessDatabaseLock
@@ -82,10 +83,14 @@ class MenuCatalogPersistenceTest {
             assertFalse(service.reset(99))
             // 保存与默认值相同的值也表示人工意图，源码更新不得覆盖。
             val pinned = SystemMenu { id = 17; name = "设备"; path = "/custom-items" }
-            client.save(pinned)
-            MenuOverrides(client, jacksonObjectMapper()).record(pinned)
-            service.synchronize(manifest.copy(menus = listOf(declaration().copy(name = "源码新名", path = "/source-items"))))
+            val operations = PersistentCrudOperations(
+                SystemMenu::class, client, Transaction(manager), RequestCallContextProvider(),
+                mutationSpi = MenuOverrides(client, jacksonObjectMapper()),
+            )
+            operations.update(pinned)
+            service.synchronize(manifest.copy(menus = listOf(declaration().copy(name = "源码新名", path = "/source-items", component = "moved/index"))))
             assertEquals("设备", client.findById(SystemMenu::class, 17L)?.name)
+            assertEquals("moved/index", client.findById(SystemMenu::class, 17L)?.component)
             assertEquals("/custom-items", client.findById(SystemMenu::class, 17L)?.path)
             assertTrue(service.reset(17))
             assertEquals("源码新名", client.findById(SystemMenu::class, 17L)?.name)
