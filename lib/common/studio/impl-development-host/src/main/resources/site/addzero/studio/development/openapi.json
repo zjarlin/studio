@@ -10296,12 +10296,6 @@
               "null"
             ]
           },
-          "backendMigrationDirectory": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "status": {
             "type": "integer"
           },
@@ -10398,12 +10392,6 @@
               "null"
             ]
           },
-          "backendMigrationDirectory": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "status": {
             "type": "integer"
           }
@@ -10479,12 +10467,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "menuMigration": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       }
