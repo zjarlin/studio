@@ -47,8 +47,8 @@ export function pageCatalog(options: PageCatalogOptions = {}): Plugin[] {
         return `${imports}
 const registries = [
   ${hostViews.map((views) => {
-    const directory = path.resolve(root, views).replaceAll('\\', '/') + '/'
-    return `['application', import.meta.glob(${JSON.stringify(directory + '**/*.{vue,tsx}')}), ${JSON.stringify("/" + path.relative(root, directory).replaceAll("\\", "/") + "/")}]`
+    const directory = '/' + path.relative(root, path.resolve(root, views)).replaceAll('\\', '/') + '/'
+    return `['application', import.meta.glob(${JSON.stringify(directory + '**/*.{vue,tsx}')}), ${JSON.stringify(directory)}]`
   }).join(',\n  ')},
   ${registries}
 ]
