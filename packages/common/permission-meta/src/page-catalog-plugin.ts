@@ -11,6 +11,8 @@ const resolvedId = '\0virtual:page-catalog'
 export interface PageCatalogOptions {
   // 宿主页面目录，相对 Vite root；复用包仍遵守 src/views 契约。
   hostViews?: readonly string[]
+  // 宿主显式替换同路径的包页面，其他重复组件仍视为装配错误。
+  hostOverrides?: readonly string[]
 }
 
 export function pageCatalog(options: PageCatalogOptions = {}): Plugin[] {
@@ -51,10 +53,16 @@ const registries = [
   ${registries}
 ]
 export const pages = {}
+const owners = new Map()
+const hostOverrides = new Set(${JSON.stringify(options.hostOverrides ?? [])})
 for (const [owner, entries, prefix] of registries) {
   for (const [file, loader] of Object.entries(entries)) {
     const component = file.slice(file.lastIndexOf(prefix) + prefix.length).replace(/\\.(vue|tsx)$/, '')
-    if (pages[component]) throw new Error('页面路径重复: ' + component + ' (' + owner + ')')
+    if (pages[component]) {
+      if (owner !== 'application' && owners.get(component) === 'application' && hostOverrides.has(component)) continue
+      throw new Error('页面路径重复: ' + component + ' (' + owner + ')')
+    }
+    owners.set(component, owner)
     pages[component] = loader
   }
 }
