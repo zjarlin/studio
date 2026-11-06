@@ -77,20 +77,26 @@
             v-if="row.type.includes('image')"
             class="h-80px w-80px"
             lazy
-            :src="row.url"
-            :preview-src-list="[row.url]"
+            :src="contentUrl(row.url)"
+            :preview-src-list="[contentUrl(row.url)]"
             preview-teleported
             fit="cover"
           />
           <el-link
             v-else-if="row.type.includes('pdf')"
             type="primary"
-            :href="row.url"
+            :href="contentUrl(row.url)"
             :underline="false"
             target="_blank"
             >预览</el-link
           >
-          <el-link v-else type="primary" download :href="row.url" :underline="false" target="_blank"
+          <el-link
+            v-else
+            type="primary"
+            download
+            :href="contentUrl(row.url)"
+            :underline="false"
+            target="_blank"
             >下载</el-link
           >
         </template>
@@ -104,7 +110,7 @@
       />
       <el-table-column label="操作" align="center">
         <template #default="scope">
-          <el-button link type="primary" @click="copyToClipboard(scope.row.url)">
+          <el-button link type="primary" @click="copyToClipboard(contentUrl(scope.row.url))">
             复制链接
           </el-button>
           <el-button
@@ -133,10 +139,14 @@
 <script lang="ts" setup>
 import { fileSizeFormatter } from '@/utils'
 import { dateFormatter } from '@/utils/formatTime'
+import { resolveApiFileUrl } from '@/utils/filePath'
 import * as FileApi from '@/api/infra/file'
 import FileForm from './FileForm.vue'
 
 defineOptions({ name: 'InfraFile' })
+
+/** 后端返回的是 /infra/file/content/{id} 相对路径，需补 apiBase 前缀才能经代理访问后端。 */
+const contentUrl = (url?: string | null): string => resolveApiFileUrl(url)
 
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化

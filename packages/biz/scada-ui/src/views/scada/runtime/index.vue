@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import { ElMessage } from 'element-plus'
-import { getScreen, getVariables, runFlow, writeVariable } from '../../api/scadaApi'
-import type { JsonValue, ScadaAction, ScadaRealtimeMessage, ScadaScreen } from '../../types/scada'
-import SvgCanvasRuntime from '../../components/SvgCanvasRuntime.vue'
+import { getScreen, getVariables, runFlow, writeVariable } from '../../../api/scadaApi'
+import type { JsonValue, ScadaAction, ScadaRealtimeMessage, ScadaScreen } from '../../../types/scada'
+import SvgCanvasRuntime from '../../../components/SvgCanvasRuntime.vue'
 
 defineOptions({ name: 'ScadaRuntimeIndex' })
 

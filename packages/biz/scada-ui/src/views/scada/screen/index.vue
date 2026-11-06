@@ -1,9 +1,9 @@
 <script lang="ts" setup>
 import { ElMessage } from 'element-plus'
-import { getScreen, getScreenPage, saveScreen } from '../../api/scadaApi'
-import type { ScadaScreen, ScadaScreenDocument, ScadaScreenListItem } from '../../types/scada'
-import SvgCanvasDesigner from '../../components/SvgCanvasDesigner.vue'
-import { createEmptySvg } from '../../composables/useSvgDocument'
+import { getScreen, getScreenPage, saveScreen } from '../../../api/scadaApi'
+import type { ScadaScreen, ScadaScreenDocument, ScadaScreenListItem } from '../../../types/scada'
+import SvgCanvasDesigner from '../../../components/SvgCanvasDesigner.vue'
+import { createEmptySvg } from '../../../composables/useSvgDocument'
 
 defineOptions({ name: 'ScadaScreenIndex' })
 

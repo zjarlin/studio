@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { ElMessage } from 'element-plus'
-import { getFlow, getFlowPage, saveFlow, runFlow } from '../../api/scadaApi'
-import type { ScadaFlow, ScadaFlowDocument, ScadaFlowListItem, ScadaFlowNode, ScadaFlowNodeType } from '../../types/scada'
+import { getFlow, getFlowPage, saveFlow, runFlow } from '../../../api/scadaApi'
+import type { ScadaFlow, ScadaFlowDocument, ScadaFlowListItem, ScadaFlowNode, ScadaFlowNodeType } from '../../../types/scada'
 
 defineOptions({ name: 'ScadaFlowIndex' })
 

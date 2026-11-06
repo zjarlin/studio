@@ -5,8 +5,8 @@ import {
   deleteProject,
   getProjectPage,
   updateProject
-} from '../../api/scadaApi'
-import type { ScadaProjectListItem } from '../../types/scada'
+} from '../../../api/scadaApi'
+import type { ScadaProjectListItem } from '../../../types/scada'
 
 defineOptions({ name: 'ScadaProjectIndex' })
 
