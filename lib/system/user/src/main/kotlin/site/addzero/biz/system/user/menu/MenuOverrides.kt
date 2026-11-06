@@ -35,7 +35,7 @@ class MenuOverrides(
         ) ?: return
         val submitted = current.values().filterKeys { key ->
             val property = if (key == "parentId") "parent" else key
-            key != "component" && ImmutableObjects.isLoaded(entity, property)
+            key !in setOf("component", "componentName") && ImmutableObjects.isLoaded(entity, property)
         }
         for (state in states) {
             val previous = mapper.readValue(state.overrides, STRING_MAP)

@@ -12,7 +12,7 @@ const baseRoutes: RouteRecordRaw[] = [
   { path: '/user/profile', name: 'profile', component: () => import('@/pages/user/profile.vue'), meta: { hidden: true, titleKey: 'account.personalCenter' } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/pages/[...path].vue'), meta: { hidden: true, titleKey: 'error.title' } }
 ]
-const declared = new Set(catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.component))
+const declarations = new Map(catalog.menus.filter((menu) => menu.type === 2).map((menu) => [menu.component, menu]))
 let removeRoutes: (() => void)[] = []
 export const availablePagePaths: string[] = []
 export const router = createRouter({
@@ -43,12 +43,12 @@ export function installMenuRoutes(menus: readonly MenuRecord[]): void {
   const routes: RouteRecordRaw[] = []
   const paths = new Set(baseRoutes.map((route) => route.path))
   for (const row of rows.values()) {
-    if (row.type !== 2 || !row.component || !declared.has(row.component)) continue
+    if (row.type !== 2 || !row.component || !declarations.has(row.component)) continue
     const path = resolvePath(row)
     if (!path) continue
     if (paths.has(path)) throw new Error(`菜单路径重复或占用系统入口：${path}`)
     paths.add(path)
-    routes.push({ path, name: `menu:${row.id}`, component: pages[row.component], meta: {
+    routes.push({ path, name: declarations.get(row.component)?.componentName || `menu:${row.id}`, component: pages[row.component], meta: {
       titleKey: row.name, icon: row.icon, hidden: row.visible === false, noCache: row.keepAlive === false
     } } as RouteRecordRaw)
   }

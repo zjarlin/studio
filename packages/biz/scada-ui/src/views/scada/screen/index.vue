@@ -71,7 +71,7 @@ const save = async () => {
 
 const openRuntime = () => {
   if (!current.value) return
-  push({ path: '/scada/runtime', query: { projectKey: projectKey.value, screenKey: current.value.screenKey } })
+  push({ name: 'ScadaRuntimeIndex', query: { projectKey: projectKey.value, screenKey: current.value.screenKey } })
 }
 
 onMounted(loadScreens)

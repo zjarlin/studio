@@ -71,11 +71,11 @@ const remove = async (row: ScadaProjectListItem) => {
 }
 
 const openScreen = (row: ScadaProjectListItem) => {
-  push({ path: '/scada/screen', query: { projectKey: row.projectKey } })
+  push({ name: 'ScadaScreenIndex', query: { projectKey: row.projectKey } })
 }
 
 const openFlow = (row: ScadaProjectListItem) => {
-  push({ path: '/scada/flow', query: { projectKey: row.projectKey } })
+  push({ name: 'ScadaFlowIndex', query: { projectKey: row.projectKey } })
 }
 
 onMounted(load)

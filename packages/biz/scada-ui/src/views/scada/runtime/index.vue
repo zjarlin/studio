@@ -49,7 +49,7 @@ const executeActions = async (actions: ScadaAction[]) => {
     } else if (action.type === 'RUN_FLOW' && action.flowKey) {
       await runFlow(action.flowKey, values.value)
     } else if (action.type === 'OPEN_SCREEN' && action.screenKey) {
-      push({ path: '/scada/runtime', query: { projectKey: projectKey.value, screenKey: action.screenKey } })
+      push({ name: 'ScadaRuntimeIndex', query: { projectKey: projectKey.value, screenKey: action.screenKey } })
       return
     } else if (action.type === 'WRITE_DEVICE' && action.target) {
       ElMessage.warning('设备写入请放入流程节点执行')

@@ -74,7 +74,7 @@ class MenuCatalogService(
                 current != null -> current.filter { (key, value) -> defaults[key] != value }
                 else -> emptyMap()
             }
-            val effective = defaults + overrides + mapOf("component" to declaration.component)
+            val effective = defaults + overrides + mapOf("component" to declaration.component, "componentName" to declaration.componentName)
             val unchanged = state != null && state.active && current == effective &&
                 decode(state.defaults) == defaults && decode(state.overrides) == overrides
             if (!unchanged) {

@@ -47,7 +47,7 @@
         <el-input v-model="formData.component" :disabled="hasSourceDefaults" clearable placeholder="例如说：system/user/index" />
       </el-form-item>
       <el-form-item v-if="formData.type === 2" label="组件名字" prop="componentName">
-        <el-input v-model="formData.componentName" clearable placeholder="例如说：SystemUser" />
+        <el-input v-model="formData.componentName" :disabled="hasSourceDefaults" clearable placeholder="例如说：SystemUser" />
       </el-form-item>
       <el-form-item v-if="formData.type !== 1" label="权限标识" prop="permission">
         <template #label>

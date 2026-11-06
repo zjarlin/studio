@@ -141,7 +141,7 @@
           >
             修改
           </el-button>
-          <router-link :to="'/dict/type/data/' + scope.row.type">
+          <router-link :to="{ name: 'SystemDictData', params: { dictType: scope.row.type } }">
             <el-button link type="primary">数据</el-button>
           </router-link>
           <el-button
