@@ -16,7 +16,7 @@ try {
     writeFileSync(file, content)
   }
   const options = { cwd: path.join(root, 'ui'), stdio: 'inherit', env: { ...process.env, CI: 'true' } }
-  execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'], options)
+  execFileSync('npm', ['install', '--prefer-offline', '--ignore-scripts', '--no-audit', '--no-fund'], options)
   execFileSync('npm', ['run', 'build'], options)
 } finally {
   rmSync(root, { recursive: true, force: true })
