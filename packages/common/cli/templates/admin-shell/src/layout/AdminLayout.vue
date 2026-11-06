@@ -4,16 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
 import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
-import { availablePagePaths, installMenuRoutes } from '@/router'
-import request from '@/config/axios'
-import { accountState, loadProfile } from '@/features/account/account'
-import { setDictMap } from '@/utils/dict'
-import {
-  buildNavigation,
-  type MenuRecord,
-  type NavigationItem
-} from '@/features/navigation/catalog.mjs'
-import { applyMenuAccess, getNoCachePaths, resetMenuAccess } from '@/features/navigation/access'
+import { useMenuNavigation } from '@/features/navigation/useMenuNavigation'
+import { getNoCachePaths } from '@/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
 import UserMenu from './UserMenu.vue'
 import NavigationMenu from './NavigationMenu.vue'
@@ -28,41 +20,7 @@ interface PageTab {
   icon: string
 }
 
-const navigation = ref<NavigationItem[]>([])
-const navigationError = ref('')
-// 真实字典只加载一次；演示模式仍使用本地枚举，不请求后端。
-let dictLoaded = false
-const loadDictionaries = async () => {
-  if (dictLoaded || appConfig.dataMode === 'demo') {
-    return
-  }
-  try {
-    const list = await request.get<unknown[]>({ url: '/system/dict-data/simple-list' })
-    setDictMap(list)
-    dictLoaded = true
-  } catch (error) {
-    // 字典失败不应阻断路由；保留枚举默认值，下次进入布局时重试。
-    console.error('字典加载失败，保留默认枚举。', error)
-  }
-}
-const refreshNavigation = async () => {
-  try {
-    await loadProfile()
-    await loadDictionaries()
-    const menus =
-      appConfig.dataMode === 'demo'
-        ? await request.get<MenuRecord[]>({ url: '/system/menu/list' })
-        : accountState.permissionInfo?.menus ?? []
-    installMenuRoutes(menus)
-    applyMenuAccess(menus, availablePagePaths)
-    await router.replace(router.currentRoute.value.fullPath)
-    navigation.value = buildNavigation(menus, availablePagePaths)
-    navigationError.value = ''
-  } catch (error) {
-    resetMenuAccess()
-    navigationError.value = error instanceof Error ? error.message : t('app.navigationFailed')
-  }
-}
+const { navigation, navigationError, refreshNavigation } = useMenuNavigation()
 const refreshNavigationInBackground = () => {
   void refreshNavigation()
 }
