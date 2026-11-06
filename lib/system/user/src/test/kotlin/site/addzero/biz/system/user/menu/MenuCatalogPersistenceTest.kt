@@ -80,6 +80,17 @@ class MenuCatalogPersistenceTest {
             assertTrue(service.reset(17))
             assertEquals("设备", client.findById(SystemMenu::class, 17L)?.name)
             assertFalse(service.reset(99))
+            // 保存与默认值相同的值也表示人工意图，源码更新不得覆盖。
+            val pinned = SystemMenu { id = 17; name = "设备"; path = "/custom-items" }
+            client.save(pinned)
+            MenuOverrides(client, jacksonObjectMapper()).record(pinned)
+            service.synchronize(manifest.copy(menus = listOf(declaration().copy(name = "源码新名", path = "/source-items"))))
+            assertEquals("设备", client.findById(SystemMenu::class, 17L)?.name)
+            assertEquals("/custom-items", client.findById(SystemMenu::class, 17L)?.path)
+            assertTrue(service.reset(17))
+            assertEquals("源码新名", client.findById(SystemMenu::class, 17L)?.name)
+            assertEquals("/source-items", client.findById(SystemMenu::class, 17L)?.path)
+
             val fresh = declaration().copy(metaId = "@example/items:new", component = "new/index", path = "/new")
             val expanded = manifest.copy(menus = manifest.menus + fresh)
             service.synchronize(expanded)

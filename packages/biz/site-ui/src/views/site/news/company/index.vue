@@ -1,5 +1,7 @@
 <template>
-  <SiteCrudWorkspace :resource="companyNewsResource" />
+  <SiteCrudWorkspace
+    v-meta:id="'site-news-company'"
+    v-meta="{ page: true, name: '公司新闻', path: '/site/news/company', parent: '/site', group: '站点管理', componentName: 'SiteCompanyNewsManagement' }" :resource="companyNewsResource" />
 </template>
 
 <script lang="ts" setup>

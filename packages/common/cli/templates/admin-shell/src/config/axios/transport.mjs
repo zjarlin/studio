@@ -35,6 +35,7 @@ export function createRequestClient({
     const requiresApi =
       options.mode === 'api' ||
       accountPath.startsWith('system/auth/') ||
+      accountPath.startsWith('system/menu/metadata/') ||
       accountPath.startsWith('system/captcha/') ||
       accountPath.startsWith('system/user/profile/')
     if (mode === 'demo' && !requiresApi) {

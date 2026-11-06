@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'iot-rule-databridge'"
+    v-meta="{ page: true, name: '数据桥接', path: '/iot/rule/databridge', parent: '/iot', group: '物联网', componentName: 'IotDataBridge' }">
     <!-- 搜索工作栏 -->
     <el-form
       ref="queryFormRef"

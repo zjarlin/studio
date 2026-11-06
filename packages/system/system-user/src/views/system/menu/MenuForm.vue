@@ -44,7 +44,7 @@
         <el-input v-model="formData.path" clearable placeholder="请输入路由地址" />
       </el-form-item>
       <el-form-item v-if="formData.type === 2" label="组件地址" prop="component">
-        <el-input v-model="formData.component" clearable placeholder="例如说：system/user/index" />
+        <el-input v-model="formData.component" :disabled="hasSourceDefaults" clearable placeholder="例如说：system/user/index" />
       </el-form-item>
       <el-form-item v-if="formData.type === 2" label="组件名字" prop="componentName">
         <el-input v-model="formData.componentName" clearable placeholder="例如说：SystemUser" />

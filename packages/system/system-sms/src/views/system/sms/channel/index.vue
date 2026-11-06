@@ -1,6 +1,8 @@
 <template>
 
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'system-sms-channel'"
+    v-meta="{ page: true, name: '短信渠道', path: '/system/sms/channel', parent: '/system', group: '系统管理', componentName: 'SystemSmsChannel' }">
     <el-form
       class="-mb-15px"
       :model="queryParams"

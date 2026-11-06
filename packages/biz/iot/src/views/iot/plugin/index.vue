@@ -1,6 +1,8 @@
 <!-- TODO @haohao：搞到 config 目录，会不会更好哈 -->
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'iot-plugin'"
+    v-meta="{ page: true, name: '驱动插件', path: '/iot/plugin', parent: '/iot', group: '物联网', componentName: 'IoTPlugin' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'iot-alert-config'"
+    v-meta="{ page: true, name: '告警配置', path: '/iot/alert/config', parent: '/iot', group: '物联网', componentName: 'IotAlertConfig' }">
     <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
       <el-form-item label="配置名称" prop="name">
         <el-input

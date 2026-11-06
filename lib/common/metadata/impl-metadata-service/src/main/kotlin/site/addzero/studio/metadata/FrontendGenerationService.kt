@@ -2,8 +2,6 @@ package site.addzero.studio.metadata
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import site.addzero.frontend.compiler.FrontendMenuMigrationCompiler
-import site.addzero.frontend.compiler.FrontendMenuMigrationWorkspace
 import site.addzero.frontend.compiler.FrontendSourceCompiler
 import site.addzero.frontend.compiler.FrontendSourceWorkspace
 import site.addzero.studio.contract.FrontendGenerationCommand
@@ -23,7 +21,7 @@ internal class FrontendGenerationService(
         val libraryIds = application
             ?.arrayOrEmpty("libraryIds", store.mapper)
             ?.longItemsForGeneration()
-        val (models, modelsByCode, applicationModels) = store.compile { metadata ->
+        val (models, modelsByCode) = store.compile { metadata ->
             val allowedFeatureIds = libraryIds?.let { selectedLibraryIds ->
                 metadata.features
                     .filter { feature -> feature.libraryId in selectedLibraryIds }
@@ -46,10 +44,7 @@ internal class FrontendGenerationService(
                 model
             }
             val selectedModels = requestedModels.withGenerationDependencies(modelsByCode)
-            val applicationModels = metadata.models.filter { model ->
-                allowedModelCodes == null || model.modelCode in allowedModelCodes
-            }
-            Triple(selectedModels, modelsByCode, applicationModels)
+            selectedModels to modelsByCode
         }
         val treeSourceModelCodes = models.mapNotNullTo(hashSetOf()) { model ->
             model.routeConfig?.treeTable?.treeModelCode
@@ -64,8 +59,7 @@ internal class FrontendGenerationService(
         val result = withContext(Dispatchers.IO) {
             FrontendSourceWorkspace(sourceDirectory).materialize(compilations)
         }
-        val menuMigration = materializeMenuMigration(application, applicationModels)
-        return FrontendGenerationResult(result.createdFiles, result.skippedDirectories, menuMigration)
+        return FrontendGenerationResult(result.createdFiles, result.skippedDirectories)
     }
 }
 
@@ -87,24 +81,6 @@ private fun List<site.addzero.platform.lowcode.generator.LowcodeModelMeta>.withG
             .forEach { sourceModel -> result.putIfAbsent(sourceModel.modelCode, sourceModel) }
     }
     return result.values.toList()
-}
-
-private suspend fun materializeMenuMigration(
-    application: JsonNode?,
-    applicationModels: List<site.addzero.platform.lowcode.generator.LowcodeModelMeta>,
-): String? {
-    if (application == null || applicationModels.isEmpty()) return null
-    val hasEnabledMenu = applicationModels.any { model ->
-        model.status == 1 && model.routeConfig?.menu?.enabled == true
-    }
-    val directory = application.optionalText("backendMigrationDirectory") ?: run {
-        if (hasEnabledMenu) badRequest("应用未配置后端 Flyway 迁移目录")
-        return null
-    }
-    val migration = FrontendMenuMigrationCompiler.compile(applicationModels) ?: return null
-    return withContext(Dispatchers.IO) {
-        FrontendMenuMigrationWorkspace(Path.of(directory)).materialize(migration)
-    }
 }
 
 private fun resolveSourceDirectory(command: FrontendGenerationCommand, application: JsonNode?): Path {

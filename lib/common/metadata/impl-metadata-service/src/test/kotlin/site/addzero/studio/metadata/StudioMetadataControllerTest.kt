@@ -18,6 +18,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -505,9 +506,8 @@ class StudioMetadataControllerTest {
                 assertTrue(Files.exists(resources.resolve("frontend/CatalogRecord/index.vue")))
                 assertTrue(Files.exists(resources.resolve("frontend/CatalogRecord/CatalogRecordDetail.vue")))
                 assertTrue(Files.exists(resources.resolve("frontend/CatalogRecord/CatalogRecordApi.ts")))
-                val menuMigration = generated["menuMigration"].asString()
-                assertTrue(menuMigration.endsWith(".sql"))
-                assertTrue(Files.exists(backendMigrationDirectory.resolve(Path.of(menuMigration).fileName)))
+                assertTrue(Files.readString(resources.resolve("frontend/CatalogRecord/index.vue")).contains("v-meta:id"))
+                assertFalse(Files.exists(backendMigrationDirectory.resolve("R__generated_frontend_menus.sql")))
                 // 生成器已停用：已有目录一律保留，不再覆盖手写源码。
                 val regenerated = client.postJson(
                     "/studio/api/lowcode/application/generate-frontend",

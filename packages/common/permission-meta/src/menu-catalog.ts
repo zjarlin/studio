@@ -62,6 +62,9 @@ export function collectMenuCatalog(root: string, packages: readonly PagePackage[
         if (!fields.name || !fields.path?.startsWith('/')) {
           throw new Error(`${file}: 页面 v-meta 必须声明 name 和绝对 path`)
         }
+        if (!hit.explicitId) {
+          throw new Error(`${file}: 页面必须声明稳定的 v-meta:id 锚点`)
+        }
         const parent = fields.parent
         if (parent && (!parent.startsWith('/') || !fields.group || !fields.path.startsWith(`${parent}/`))) {
           throw new Error(`${file}: parent 必须是 path 的父路径，且声明 group 作为目录名称`)
@@ -78,7 +81,7 @@ export function collectMenuCatalog(root: string, packages: readonly PagePackage[
           throw new Error(`${file}: order 必须是整数`)
         }
         addDeclaration(declarations, {
-          ...defaults(), metaId: `${source.name}:${hit.explicitId ?? component}`,
+          ...defaults(), metaId: `${source.name}:${hit.explicitId}`,
           packageName: source.name, name: fields.name, component,
           path: parent ? fields.path.slice(parent.length + 1) : fields.path,
           parentMetaId, icon: fields.icon ?? '', sort,

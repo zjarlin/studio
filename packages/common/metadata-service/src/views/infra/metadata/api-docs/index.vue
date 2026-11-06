@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap :body-style="{ padding: '0px' }" class="!mb-0">
+  <ContentWrap
+    v-meta:id="'infra-metadata-api-docs'"
+    v-meta="{ page: true, name: 'API 文档', path: '/infra/metadata/api-docs', parent: '/infra', group: '基础设施', componentName: 'InfraMetadataApiDocs' }" :body-style="{ padding: '0px' }" class="!mb-0">
     <div class="api-docs-toolbar">
       <div class="api-docs-toolbar-left">
         <el-input

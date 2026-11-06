@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'infra-metadata-dictionary'"
+    v-meta="{ page: true, name: '字典元数据', path: '/infra/metadata/dictionary', parent: '/infra', group: '基础设施', componentName: 'InfraMetadataDictionary' }">
     <MetadataScopeBar
       :feature-id="featureId"
       :features="features"

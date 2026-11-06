@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'infra-metadata-application'"
+    v-meta="{ page: true, name: '应用元数据', path: '/infra/metadata/application', parent: '/infra', group: '基础设施', componentName: 'InfraMetadataApplication' }">
     <el-form class="-mb-15px" :inline="true">
       <el-form-item label="关键词">
         <el-input

@@ -82,7 +82,9 @@ onMounted(load)
 </script>
 
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'scada-project'"
+    v-meta="{ page: true, name: '项目组态', path: '/scada/project', parent: '/scada', group: '组态', componentName: 'ScadaProjectIndex' }">
     <div class="scada-toolbar">
       <el-button type="primary" @click="openCreate">新建项目</el-button>
     </div>

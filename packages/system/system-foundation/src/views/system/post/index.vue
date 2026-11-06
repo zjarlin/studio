@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'system-post'"
+    v-meta="{ page: true, name: '岗位管理', path: '/system/post', parent: '/system', group: '系统管理', componentName: 'SystemPost' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

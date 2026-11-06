@@ -252,3 +252,7 @@ packages/common/permission-meta/
 宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和 `src/views` 约定发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。
 
 宿主已有专用工作台时，可通过 `hostOverrides: ['scada/project/index']` 显式替换包的同路径页面。未声明的重复键仍报错，不允许两个包悄悄相互覆盖。
+
+## 页面菜单锚点
+
+页面必须声明稳定的 `v-meta:id`，`page: true` 入口才注册为业务页面。代码提供身份、组件定位与初始默认值；界面保存的元数据优先，保存与默认值相同的字段也固定为人工覆盖。宿主按后端生效路径装配路由，不用组件路径回退。CLI 和前端生成器只输出依赖/模板锚点，不生成菜单 SQL 或复制页面。

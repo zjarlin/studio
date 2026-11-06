@@ -27,6 +27,7 @@ import site.addzero.platform.persistence.Transaction
 class MenuServiceImpl(
     private val sqlClient: KSqlClient,
     private val transaction: Transaction,
+    private val overrides: site.addzero.biz.system.user.menu.MenuOverrides,
 ) : MenuService {
     override suspend fun findList(query: MenuQuery): List<SystemMenu> = withContext(Dispatchers.IO) {
         query.status?.validateStatus()
@@ -61,9 +62,11 @@ class MenuServiceImpl(
         transaction {
             val menus = findAllBlocking()
             validateMenuParentChange(menus, command.nodeId, command.parentId)
-            sqlClient.save(menuParentDraft(command.nodeId, command.parentId)) {
+            val update = menuParentDraft(command.nodeId, command.parentId)
+            sqlClient.save(update) {
                 setMode(SaveMode.UPDATE_ONLY)
             }
+            overrides.record(update)
             true
         }
 
@@ -78,9 +81,11 @@ class MenuServiceImpl(
             ?: throw ValidationException("树节点不存在: ${command.targetId}")
         if (command.dropType == "inner") {
             validateMenuParentChange(menus, source.id, target.id)
-            sqlClient.save(menuParentDraft(source.id, target.id)) {
+            val update = menuParentDraft(source.id, target.id)
+            sqlClient.save(update) {
                 setMode(SaveMode.UPDATE_ONLY)
             }
+            overrides.record(update)
             return@transaction true
         }
         if (source.parent?.id != target.parent?.id) {
@@ -125,6 +130,7 @@ class MenuServiceImpl(
         sqlClient.saveEntities(updates) {
             setMode(SaveMode.UPDATE_ONLY)
         }
+        updates.forEach(overrides::record)
     }
 }
 

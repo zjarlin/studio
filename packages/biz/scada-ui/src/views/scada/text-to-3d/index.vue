@@ -9,7 +9,9 @@ const mode = ref<'industrial' | 'primitive'>('industrial')
 </script>
 
 <template>
-  <section class="text-to-3d-page">
+  <section
+    v-meta:id="'scada-text-to-3d'"
+    v-meta="{ page: true, name: '文字生成 3D', path: '/scada/text-to-3d', parent: '/scada', group: '组态', componentName: 'ScadaTextTo3dIndex' }" class="text-to-3d-page">
     <el-radio-group v-model="mode" size="small" class="mode-switch" aria-label="文字生成 3D 模式">
       <el-radio-button value="industrial">工艺 3D</el-radio-button>
       <el-radio-button value="primitive">基础几何</el-radio-button>

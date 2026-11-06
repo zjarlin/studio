@@ -1,11 +1,3 @@
-export interface PageMetadata {
-  titleKey: string
-  icon: string
-  order: number
-  group?: string
-  hidden?: boolean
-}
-
 export interface MenuRecord {
   id: number | string
   name: string
@@ -31,9 +23,6 @@ export interface NavigationItem {
   children?: NavigationItem[]
 }
 
-export const MENU_CATALOG_VERSION: number
-export const pageMetadata: Readonly<Record<string, Readonly<PageMetadata>>>
-export function createDefaultMenus(): MenuRecord[]
 export function buildNavigation(
   menus: readonly MenuRecord[],
   availablePaths: Iterable<string>

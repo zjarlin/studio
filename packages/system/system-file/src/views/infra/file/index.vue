@@ -1,6 +1,8 @@
 <template>
   <!-- 搜索 -->
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'infra-file'"
+    v-meta="{ page: true, name: '文件管理', path: '/infra/file', parent: '/infra', group: '基础设施', componentName: 'InfraFile' }">
     <el-form
       class="-mb-15px"
       :model="queryParams"

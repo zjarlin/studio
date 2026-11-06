@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import PersonalCenter from '@/page-packages/user/src/views/Profile/PersonalCenter.vue'
+import PersonalCenter from '@zjarlin/system-user-ui/src/views/Profile/PersonalCenter.vue'
 import { t } from '@/locales'
 import {
   accountState,

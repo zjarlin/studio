@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'system-dict-data'"
+    v-meta="{ page: true, name: '字典数据', path: '/dict/type/data/:dictType', componentName: 'SystemDictData', hidden: true }">
     <el-form
       class="-mb-15px"
       :model="queryParams"

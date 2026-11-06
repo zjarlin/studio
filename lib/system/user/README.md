@@ -9,3 +9,7 @@
 `administrator` 功能提供中立 `AdministratorAccountManager`，供宿主配置中心修改现有超级管理员。目标由 `app.admin.userId`（默认 1）指定；用户名和显式新密码在同一事务更新，保留其他资料及授权，后续登录立即使用新值。环境管理员配置不会覆盖数据库账号。
 
 Maven 坐标：`site.addzero:system-user`
+
+## 菜单元数据写入
+
+`MenuOverrides` 通过 `CrudMutationSpi<SystemMenu>` 在写事务内记录人工提交字段，目录移动与排序复用同一记录器。源码组件定位为只读锚点，其他提交字段覆盖源码默认值（包括等于默认值的显式保存）；`MenuCatalogService.reset` 清除覆盖。首次接管保留旧 ID 与角色授权，卸载仅停用。

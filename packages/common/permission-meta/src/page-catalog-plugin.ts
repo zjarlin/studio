@@ -45,6 +45,8 @@ export function pageCatalog(options: PageCatalogOptions = {}): Plugin[] {
           `[${JSON.stringify(pkg.name)}, package${index}, "/src/views/"]`,
         ).join(',\n  ')
         return `${imports}
+export const catalog = ${JSON.stringify(collectMenuCatalog(root, packages, hostViews))}
+const declared = new Set(catalog.menus.filter(menu => menu.type === 2).map(menu => menu.component))
 const registries = [
   ${hostViews.map((views) => {
     const directory = '/' + path.relative(root, path.resolve(root, views)).replaceAll('\\', '/') + '/'
@@ -58,6 +60,7 @@ const hostOverrides = new Set(${JSON.stringify(options.hostOverrides ?? [])})
 for (const [owner, entries, prefix] of registries) {
   for (const [file, loader] of Object.entries(entries)) {
     const component = file.slice(file.lastIndexOf(prefix) + prefix.length).replace(/\\.(vue|tsx)$/, '')
+    if (!declared.has(component)) continue
     if (pages[component]) {
       if (owner !== 'application' && owners.get(component) === 'application' && hostOverrides.has(component)) continue
       throw new Error('页面路径重复: ' + component + ' (' + owner + ')')
@@ -66,7 +69,9 @@ for (const [owner, entries, prefix] of registries) {
     pages[component] = loader
   }
 }
-export const catalog = ${JSON.stringify(collectMenuCatalog(root, packages, hostViews))}
+for (const component of declared) {
+  if (!pages[component]) throw new Error("页面锚点没有通过 /pages 导出: " + component)
+}
 `
       },
       generateBundle() {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDemoTransport, migrateMenuCatalog } from './model.mjs'
+import { createDemoTransport } from './model.mjs'
 import { createSeedState } from './seeds.mjs'
 
 const fixture = (initialState) => {
@@ -12,105 +12,9 @@ const fixture = (initialState) => {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value)
   }
-  const open = () => createDemoTransport({ storage, storageKey: 'demo-test' })
+  const open = () => createDemoTransport({ storage, storageKey: 'demo-test', menus: [1, 2, 3].map((id) => ({ id, name: `测试 ${id}`, path: `/test-${id}`, type: 2, parentId: 0 })) })
   return { open, values, storage }
 }
-
-const legacyState = () => {
-  const state = createSeedState()
-  delete state.menuCatalogVersion
-  state.menus = state.menus.filter((menu) => menu.id <= 4)
-  state.roleMenus = { 1: [1, 2, 3, 4], 2: [1, 2, 4] }
-  return state
-}
-
-test('旧版菜单补齐并持久化，保留用户编辑与原有权限', async () => {
-  const state = legacyState()
-  Object.assign(
-    state.menus.find((menu) => menu.id === 2),
-    {
-      name: '已有成员',
-      path: 'members',
-      visible: false,
-      sort: 42,
-      icon: 'ep:key'
-    }
-  )
-  const original = structuredClone(state.menus)
-  const { open, values } = fixture(state)
-  const menus = await open().request('GET', { url: '/system/menu/list' })
-  assert.equal(menus.length, 19)
-  assert.deepEqual(
-    menus.filter((menu) => menu.id <= 4),
-    original
-  )
-  const persisted = JSON.parse(values.get('demo-test'))
-  assert.equal(persisted.menuCatalogVersion, 1)
-  assert.deepEqual(persisted.roleMenus[2], [1, 2, 4])
-  assert.deepEqual(new Set(persisted.roleMenus[1]), new Set(menus.map((menu) => menu.id)))
-  assert.equal(migrateMenuCatalog(persisted), false)
-  assert.deepEqual(await open().request('GET', { url: '/system/menu/list' }), menus)
-})
-
-test('迁移避让自定义 ID，新增子菜单关联实际目录 ID，后续新建继续使用空闲 ID', async () => {
-  const state = legacyState()
-  const custom = [
-    { id: 5, name: '自定义页面', path: '/custom', parentId: 0, type: 2 },
-    { id: 17, name: '自定义目录', path: '/custom-group', parentId: 0, type: 1 },
-    { id: 1005, name: '已有条目', path: '/custom-second', parentId: 0, type: 2 }
-  ]
-  state.menus.push(...custom)
-  const { open } = fixture(state)
-  const menus = await open().request('GET', { url: '/system/menu/list' })
-  assert.equal(menus.length, 22)
-  assert.equal(new Set(menus.map((menu) => menu.id)).size, menus.length)
-  assert.deepEqual(
-    menus.filter((menu) => custom.some((row) => row.id === menu.id)),
-    custom
-  )
-  const examples = menus.find((menu) => menu.path === '/examples')
-  assert.notEqual(examples.id, 17)
-  assert.equal(menus.find((menu) => menu.path === 'crud').parentId, examples.id)
-  const id = await open().request('POST', {
-    url: '/system/menu/create',
-    data: { name: '迁移后新建', path: '/new', parentId: 0, type: 2 }
-  })
-  assert.ok(id > Math.max(...menus.map((menu) => menu.id)))
-})
-
-test('已有默认菜单使用自定义 ID 时不重复添加，新增菜单复用其目录', () => {
-  const state = legacyState()
-  state.menus = state.menus.map((menu) => ({
-    ...menu,
-    id: menu.id + 80,
-    parentId: menu.parentId ? menu.parentId + 80 : 0
-  }))
-  state.roleMenus[1] = [81, 82, 83, 84]
-  migrateMenuCatalog(state)
-  assert.equal(state.menus.length, 19)
-  assert.equal(state.menus.find((menu) => menu.path === 'menu').parentId, 81)
-  assert.equal(state.menus.find((menu) => menu.path === 'config').parentId, 84)
-  assert.ok(!state.menus.some((menu) => menu.id <= 4))
-})
-
-test('迁移后主动删除的默认菜单刷新不会复活，迁移写入失败明确报错', async () => {
-  const { open } = fixture(legacyState())
-  const menus = await open().request('GET', { url: '/system/menu/list' })
-  const home = menus.find((menu) => menu.path === '/home')
-  await open().request('DELETE', { url: `/system/menu/delete?id=${home.id}` })
-  const refreshed = await open().request('GET', { url: '/system/menu/list' })
-  assert.ok(!refreshed.some((menu) => menu.path === '/home'))
-  const failing = createDemoTransport({
-    storage: {
-      getItem: () => JSON.stringify(legacyState()),
-      setItem: () => {
-        throw new Error('QuotaExceeded')
-      }
-    },
-    storageKey: 'legacy'
-  })
-  await assert.rejects(failing.request('GET', { url: '/system/menu/list' }), /QuotaExceeded/)
-})
 
 test('用户 CRUD 持久化，关系、筛选与分页可用，密码不落盘', async () => {
   const { open, values } = fixture()

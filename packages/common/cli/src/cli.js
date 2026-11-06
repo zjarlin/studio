@@ -58,7 +58,7 @@ import {
   resolveFrontendLogo,
 } from "./frontend.js";
 import { resolveLoginAssets } from "./frontend-login.js";
-import { frontendPagePackageFiles } from "./frontend-page-packages.js";
+import { frontendApiFiles } from "./frontend-api.js";
 import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./frontend-generate.js";
 import { metadataPipelineFiles } from "./pipeline-metadata.js";
 import { resolvePipelineTargets, teamcityScaffoldFiles } from "./teamcity-scaffold.js";
@@ -395,17 +395,16 @@ async function initialize(positionals, values, context, version) {
     validateNewScaffolds(root, scaffolds, readContributors(root, external));
     const application = scaffolds[0];
     const frontendRoot = layout === "legacy" ? application.directory : root;
-    frontendFiles(frontendRoot, application.id, frontend, logo, loginAssets, application.directory);
+    frontendFiles(frontendRoot, application.id, frontend, logo, loginAssets, root);
   }
   if (!values["dry-run"]) {
     await mkdir(root, { recursive: true });
   }
 
-  // 已存在的应用工作区：studio 的页面包与系统 API 更新后，由 init/upgrade 把副本同步回 ui/，
-  // 各应用不保留第二份实现；内容一致的文件不会被重写。
+  // 已存在应用只更新 API 适配契约；页面直接来自显式依赖。
   if (!applicationSegments) {
     for (const uiDirectory of existingFrontendDirectories(root, layout)) {
-      for (const [file, content] of frontendPagePackageFiles(uiDirectory)) {
+      for (const [file, content] of frontendApiFiles(uiDirectory)) {
         await writeIfChanged(file, content.toString("utf8"), values["dry-run"], context.output);
       }
     }
@@ -650,7 +649,7 @@ async function addModule(positionals, values, context, initialized = {}) {
       : undefined);
     const application = scaffolds[0];
     const frontendRoot = layout === "legacy" ? application.directory : root;
-    const uiFiles = frontendFiles(frontendRoot, application.id, frontend, logo, loginAssets, application.directory);
+    const uiFiles = frontendFiles(frontendRoot, application.id, frontend, logo, loginAssets, root);
     for (const [file, content] of uiFiles) {
       application.files.set(file, content);
     }
@@ -867,7 +866,6 @@ async function generateFrontendModule(positionals, values, context) {
   });
   if (result.createdFiles.length) context.output(`created ${result.createdFiles.join(", ")}`);
   if (result.skippedDirectories.length) context.output(`skipped ${result.skippedDirectories.join(", ")}`);
-  if (result.menuMigration) context.output(`menu migration ${result.menuMigration}`);
 }
 
 // 为已有应用补齐 TeamCity 流水线配置文件；已存在的文件不覆盖（流水线属于用户可编辑的配置）。

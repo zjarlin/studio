@@ -75,7 +75,9 @@ onBeforeUnmount(() => socket?.close())
 </script>
 
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'scada-runtime'"
+    v-meta="{ page: true, name: '运行预览', path: '/scada/runtime', parent: '/scada', group: '组态', componentName: 'ScadaRuntimeIndex', hidden: true }">
     <div class="scada-runtime-page">
       <div class="scada-runtime-page__toolbar">
         <span>{{ screen?.name || '运行画面' }}</span>

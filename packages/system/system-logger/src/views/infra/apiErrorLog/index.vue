@@ -1,6 +1,8 @@
 <template>
 
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'infra-apiErrorLog'"
+    v-meta="{ page: true, name: 'API 错误日志', path: '/infra/apiErrorLog', parent: '/infra', group: '基础设施', componentName: 'InfraApiErrorLog' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

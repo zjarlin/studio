@@ -16,7 +16,10 @@
     "lint": "eslint . --ext .ts,.vue --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm test && npm run lint && npm run format:check && npm run build"
+    "check": "npm run typecheck && npm test && npm run lint && npm run format:check && npm run build",
+    "prepare:page-catalog": "cd ../studio && corepack pnpm --filter @zjarlin/permission-meta install --frozen-lockfile --ignore-scripts && corepack pnpm --dir packages/common/permission-meta build",
+    "pretypecheck": "npm run prepare:page-catalog",
+    "predev": "npm run prepare:page-catalog"
   },
   "dependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",
@@ -35,7 +38,15 @@
     "vue": "3.5.12",
     "vue-i18n": "9.10.2",
     "vue-router": "4.4.5",
-    "vue-types": "^5.1.1"
+    "vue-types": "^5.1.1",
+    "@zjarlin/system-user-ui": "file:../studio/packages/system/system-user",
+    "@zjarlin/system-foundation-ui": "file:../studio/packages/system/system-foundation",
+    "@zjarlin/system-file-ui": "file:../studio/packages/system/system-file",
+    "@zjarlin/system-logger-ui": "file:../studio/packages/system/system-logger",
+    "@zjarlin/metadata-service-ui": "file:../studio/packages/common/metadata-service",
+    "@zjarlin/metadata-ui": "file:../studio/packages/common/metadata-ui",
+    "@zjarlin/ui-kit": "file:../studio/packages/common/ui-kit",
+    "@zjarlin/permission-meta": "file:../studio/packages/common/permission-meta"
   },
   "devDependencies": {
     "@types/lodash-es": "^4.17.12",

@@ -1,5 +1,4 @@
 import { createSeedState } from './seeds.mjs'
-import { createDefaultMenus, MENU_CATALOG_VERSION } from '../navigation/catalog.mjs'
 
 export const DEMO_NOTICE =
   '当前为浏览器本地演示：数据仅保存在当前浏览器，角色、权限和密码操作不代表服务端鉴权；请勿输入真实密码、密钥或敏感数据。'
@@ -205,62 +204,13 @@ function blobFromUrl(url) {
   return new Blob([content], { type: header.slice(5).split(';')[0] || 'application/octet-stream' })
 }
 
-export function migrateMenuCatalog(state) {
-  if (Number(state.menuCatalogVersion ?? 0) >= MENU_CATALOG_VERSION) {
-    return false
-  }
-  const defaults = createDefaultMenus()
-  const defaultPaths = new Map()
-  const actualIds = new Map()
-  const matched = new Set()
-  const usedIds = new Set(state.menus.map((row) => Number(row.id)))
-  let nextId = Math.max(1000, Number(state.nextId) || 0, ...usedIds) + 1
-  const added = []
-  for (const menu of defaults) {
-    const parentPath = defaultPaths.get(menu.parentId) ?? ''
-    const path = menu.path.startsWith('/') ? menu.path : `${parentPath}/${menu.path}`
-    defaultPaths.set(menu.id, path)
-    const parentId = actualIds.get(menu.parentId) ?? 0
-    const available = state.menus.filter((row) => !matched.has(row.id))
-    const existing =
-      available.find(
-        (row) =>
-          Number(row.type) === menu.type &&
-          (row.path === path ||
-            (row.path === menu.path && Number(row.parentId) === parentId) ||
-            (menu.component && row.component === menu.component))
-      ) ?? available.find((row) => menu.id <= 4 && row.id === menu.id)
-    if (existing) {
-      actualIds.set(menu.id, existing.id)
-      matched.add(existing.id)
-      continue
-    }
-    const id = usedIds.has(menu.id) ? nextId++ : menu.id
-    const addedMenu = { ...menu, id, parentId }
-    state.menus.push(addedMenu)
-    usedIds.add(id)
-    matched.add(id)
-    actualIds.set(menu.id, id)
-    added.push(id)
-  }
-  const admin =
-    state.roles.find((role) => role.code === 'admin') ?? state.roles.find((role) => role.id === 1)
-  if (admin) {
-    state.roleMenus ??= {}
-    state.roleMenus[admin.id] = [...new Set([...(state.roleMenus[admin.id] ?? []), ...added])]
-  }
-  state.nextId = Math.max(Number(state.nextId) || 0, nextId)
-  state.menuCatalogVersion = MENU_CATALOG_VERSION
-  return true
-}
-
-export function createDemoTransport({ storage, storageKey }) {
+export function createDemoTransport({ storage, storageKey, menus = [] }) {
   const fileUrls = new Map()
   let queue = Promise.resolve()
   const read = () => {
     const saved = storage.getItem(storageKey)
     if (!saved) {
-      return createSeedState()
+      return createSeedState(menus)
     }
     const state = JSON.parse(saved)
     if (
@@ -268,9 +218,6 @@ export function createDemoTransport({ storage, storageKey }) {
       !Object.values(collections).every((key) => Array.isArray(state[key]))
     ) {
       throw new Error('本地演示数据格式不兼容，请清除本应用的演示存储后重试。')
-    }
-    if (migrateMenuCatalog(state)) {
-      storage.setItem(storageKey, JSON.stringify(state))
     }
     return state
   }

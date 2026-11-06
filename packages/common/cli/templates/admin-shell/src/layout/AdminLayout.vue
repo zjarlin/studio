@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
 import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
-import { availablePagePaths } from '@/router'
+import { availablePagePaths, installMenuRoutes } from '@/router'
 import request from '@/config/axios'
 import { accountState, loadProfile } from '@/features/account/account'
 import { setDictMap } from '@/utils/dict'
@@ -53,7 +53,9 @@ const refreshNavigation = async () => {
       appConfig.dataMode === 'demo'
         ? await request.get<MenuRecord[]>({ url: '/system/menu/list' })
         : accountState.permissionInfo?.menus ?? []
+    installMenuRoutes(menus)
     applyMenuAccess(menus, availablePagePaths)
+    await router.replace(router.currentRoute.value.fullPath)
     navigation.value = buildNavigation(menus, availablePagePaths)
     navigationError.value = ''
   } catch (error) {

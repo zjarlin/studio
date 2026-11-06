@@ -1,6 +1,8 @@
 <!-- 已固化为源码：由 Studio 生成后转为人工维护，生成器默认不再覆盖。 -->
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'IotProject'"
+    v-meta="{ page: true, name: '项目管理', path: '/iot/project', parent: '/iot', group: '物联网', componentName: 'IotProject' }">
     <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
         <el-form-item label="项目描述" prop="description">
           <el-input v-model="queryParams.description" clearable placeholder="请输入项目描述" @keyup.enter="handleQuery" />

@@ -1,8 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { frontendPagePackageFiles } from "./frontend-page-packages.js";
-import { applicationNavigationFiles } from "./navigation.js";
+import { frontendApiFiles } from "./frontend-api.js";
 import { LOGIN_OPTIONS, resolveLoginDefaults } from "./frontend-login.js";
 import { validateLoginConfiguration } from "../templates/admin-shell/src/features/login/config.mjs";
 
@@ -138,22 +137,27 @@ export function resolveFrontendLogo(config, cwd) {
 
 /**
  * 生成前端宿主文件。`uiRoot` 是前端目录的父目录（legacy 布局是 apps/<app>，flat 布局是仓库根），
- * `backendDirectory` 是导航种子迁移的落点：UI 与后端宿主在 flat 布局下不再同属一个目录。
+ * `workspaceRoot` 用于计算页面包依赖的相对路径。
  */
-export function frontendFiles(uiRoot, appId, config, logo, loginAssets = [], backendDirectory = uiRoot) {
+export function frontendFiles(uiRoot, appId, config, logo, loginAssets = [], workspaceRoot = uiRoot) {
   if (config.template === "none") {
     return new Map();
   }
   const directory = path.join(uiRoot, "ui");
-  const pageFiles = frontendPagePackageFiles(directory);
-  const navigationFiles = applicationNavigationFiles(backendDirectory);
+  const pageFiles = frontendApiFiles(directory);
   const files = new Map(templateFiles().map((file) => [path.join(directory, path.relative(TEMPLATE_DIRECTORY, file)), readFileSync(file)]));
   for (const [file, content] of pageFiles) {
     files.set(file, content);
   }
-  for (const [file, content] of navigationFiles) {
-    files.set(file, content);
+  const packageFile = path.join(directory, "package.json");
+  const manifest = JSON.parse(files.get(packageFile).toString("utf8"));
+  const studioPath = path.relative(directory, path.join(workspaceRoot, "studio")).split(path.sep).join("/");
+  for (const [name, version] of Object.entries(manifest.dependencies)) {
+    if (version.startsWith("file:../studio/")) manifest.dependencies[name] = version.replace("file:../studio/", `file:${studioPath}/`);
   }
+  manifest.name = `${appId}-ui`;
+  manifest.scripts["prepare:page-catalog"] = manifest.scripts["prepare:page-catalog"].replace("../studio", studioPath);
+  files.set(packageFile, `${JSON.stringify(manifest, null, 2)}\n`);
   const appConfig = {
     formatVersion: 1,
     template: "yudao",

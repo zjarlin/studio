@@ -1,5 +1,7 @@
 <template>
-  <SiteCrudWorkspace :resource="productResource" />
+  <SiteCrudWorkspace
+    v-meta:id="'site-product'"
+    v-meta="{ page: true, name: '产品管理', path: '/site/product', parent: '/site', group: '站点管理', componentName: 'SiteProductManagement' }" :resource="productResource" />
 </template>
 
 <script lang="ts" setup>

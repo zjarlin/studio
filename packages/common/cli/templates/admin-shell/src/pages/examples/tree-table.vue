@@ -9,7 +9,7 @@ const selectedCategoryId = ref<string | null>(null)
 </script>
 
 <template>
-  <div>
+  <div v-meta:id="'examples-tree-table'" v-meta="{ page: true, name: '左树右表', path: '/examples/tree-table' }">
     <header class="page-header">
       <div>
         <h1>{{ t('examples.treeTable.title') }}</h1>

@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'infra-metadata-constant'"
+    v-meta="{ page: true, name: '常量管理', path: '/infra/metadata/constant', parent: '/infra', group: '基础设施', componentName: 'InfraMetadataConstant' }">
     <MetadataScopeBar
       :feature-id="featureId"
       :features="features"

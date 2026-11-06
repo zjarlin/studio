@@ -5,7 +5,7 @@ import RecordsTable from '@/features/examples/RecordsTable.vue'
 </script>
 
 <template>
-  <div>
+  <div v-meta:id="'examples-crud'" v-meta="{ page: true, name: '普通 CRUD', path: '/examples/crud' }">
     <header class="page-header">
       <div>
         <h1>{{ t('examples.crud.title') }}</h1>

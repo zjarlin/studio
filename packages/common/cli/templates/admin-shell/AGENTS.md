@@ -22,7 +22,7 @@ resetSettings()
 ## 配置、生命周期与错误
 
 - `app.config.json` 必须保留版本和模板标识；`appId` 不得在初始化后随意改变，否则用户将进入新的浏览器存储空间。
-- 页面由文件树自动生成并懒加载，导航元信息不是第二套路由事实源。页面文件名 `index.vue` 对应目录根，`[...path].vue` 是 404。
+- 业务页面由依赖包与稳定锚点声明并懒加载，生效菜单配置决定路径；登录、个人中心和 404 是壳的固定入口。
 - UI 偏好通过 Vue 响应式对象自动持久化，恢复默认只覆盖本应用的偏好。存储失败明确记录到控制台并保留当前内存状态。
 - 主题变量作用于 document 根节点，让 body 中的弹窗、抽屉、下拉框、加载遮罩与空态继承深色模式。禁止向具体业务页面散落全局白底补丁。
 - 本地示例数据不代表服务端认证或持久化。真实业务的鉴权、API 错误与数据生命周期由宿主负责。
@@ -47,19 +47,8 @@ npm run dev
 
 ## 公共系统页面接入
 
-- 真实复制入口是 CLI 的 `src/frontend-page-packages.js`，固定消费 `packages/system/system-{user,foundation,file,logger}/src/views` 的常用页面；只按 `index.vue` 注册路由。通过 CLI 生成到新目录后验收系统页面，模板目录本身不保存页面包副本。
-- `src/page-packages/manifest.json` 在初始化时生成来源和校验和。修改这些页面要回到清单指向的公共库源码，再生成新工程；禁止修改模板外的生成副本掩盖原页面问题。
-- 复制的 API 以 `src/config/axios` 为请求边界。`app.config.json` 的 `dataMode` 明确区分 demo/api，API 模式严禁失败后静默回退演示数据。
-- 页面使用的宿主契约归 `src/compat`、`src/components`、`src/hooks`、`src/utils` 和 `src/types`。复用页面沿用上游 TypeScript 的两项兼容配置；宿主严格检查与页面检查都由 typecheck 脚本执行。
-- 模板的经典布局尺寸、菜单和页签样式参考原宿主，业务名称、登录状态、远端地址不得随壳复制。应用名称和图片仍走 app.config.json 与可预览的本机图片选择。
-
-## 菜单与账号
-
-- `src/features/navigation/catalog.mjs` 是默认菜单和路由显示信息的共同来源。侧栏读取菜单记录，demo 模式变更后通知刷新；API 模式读取当前用户的权限菜单。组件仍由页面文件树解析，不根据菜单字符串动态导入任意文件。
-- 老版演示菜单升级由 `migrateMenuCatalog` 一次性补充，保留原有编辑；不要清空本地存储或每次启动重新种植已删除记录。
-- 登录与会话归宿主 `src/features/account`，个人中心表单源于 `packages/system/system-user/src/views/Profile/PersonalCenter.vue`，通过清单按字节复制。`utils/auth.ts` 是会话存储的唯一入口。
-- 退出清除身份及页签，不清空偏好和业务数据。登录统一使用原 Yudao 后端接口与数据库账号；API 失败不得模拟成功。路由守卫只负责前端体验，不替代服务端授权。
-
-- 管理员参数由 CLI 生成应用 `src/main/resources/db/migration` 下的 Flyway 初始化脚本，密码使用 BCrypt 摘要；前端不得存放密码或摘要。新库管理员写入 `system_users` 并关联超级管理员角色，已有账号不得被覆盖。
-- 登录和个人资料始终走已有后端 API，即使业务页面显式选择演示数据也不能模拟认证。空会话或旧版免密标记不得进入后台。
-- `src/config/axios/transport.mjs` 统一保证 `/system/auth/*`、`/system/user/profile/*` 和显式 `mode: 'api'` 请求直达后端；头像上传必须显式使用该模式，禁止在演示模式把个人头像写入本地文件集合。
+- `package.json.dependencies` 显式安装页面包，`/pages` 与 `v-meta:id` 是唯一业务入口来源，不复制页面。
+- CLI 的 `frontend-api.js` 只同步 API 适配契约及 `src/api/provenance.json`，不生成菜单 SQL。
+- `router.ts` 用后端生效路径装配已安装页面，UI 元数据优先；代码是稳定锚点与默认值。
+- 演示模式从同一编译契约初始化菜单，不维护静态菜单表或旧目录升级器。
+- 个人中心直接导入用户包并通过 props 传入状态；认证、后端授权和会话刷新保持原边界。

@@ -5,8 +5,6 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { compare } from "bcryptjs";
 import { administratorFiles } from "../src/administrator.js";
-import { applicationNavigationFiles, SQLITE_APPLICATION_NAVIGATION_FILE } from "../src/navigation.js";
-import { createDefaultMenus } from "../templates/admin-shell/src/features/navigation/catalog.mjs";
 
 function database(t) {
   const db = new DatabaseSync(":memory:");
@@ -40,12 +38,6 @@ test("SQLite default schemas, administrator and navigation form one working init
   assert.equal(await compare("desktop-test-password", user.password), true);
   assert.ok(admin.content.includes(user.password));
   assert.equal(db.prepare("SELECT role_id FROM system_user_role WHERE user_id = ?").get(user.id).role_id, 1);
-  const menus = applicationNavigationFiles("/app").get(path.join("/app", SQLITE_APPLICATION_NAVIGATION_FILE));
-  migrate(db, menus);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM system_menu").get().n, createDefaultMenus().length);
-  db.exec("UPDATE system_menu SET name = 'custom', visible = 0 WHERE path = '/home'");
-  migrate(db, menus);
-  assert.deepEqual({ ...db.prepare("SELECT name, visible FROM system_menu WHERE path = '/home'").get() }, { name: "custom", visible: 0 });
   migrate(db, admin.sqliteContent);
   assert.equal(db.prepare("SELECT count(*) AS n FROM system_users").get().n, 1);
   assert.equal(db.prepare("SELECT count(*) AS n FROM system_user_role").get().n, 1);
@@ -58,12 +50,4 @@ test("SQLite initialization never grants an existing user administrator privileg
   migrate(db, admin.sqliteContent);
   assert.equal(db.prepare("SELECT count(*) AS n FROM system_user_role").get().n, 0);
   assert.equal(db.prepare("SELECT username FROM system_users").get().username, "existing");
-});
-
-test("SQLite navigation rejects reserved ID collisions transactionally", (t) => {
-  const db = database(t);
-  db.exec("INSERT INTO system_menu(id, name, path, type, status, sort, create_time) VALUES (9000000000001, 'custom', '/custom', 1, 1, 1, CURRENT_TIMESTAMP)");
-  const menus = applicationNavigationFiles("/app").get(path.join("/app", SQLITE_APPLICATION_NAVIGATION_FILE));
-  assert.throws(() => migrate(db, menus), /CHECK constraint failed/);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM system_menu").get().n, 1);
 });

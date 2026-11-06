@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'infra-metadata-dto'"
+    v-meta="{ page: true, name: 'DTO 管理', path: '/infra/metadata/dto', parent: '/infra', group: '基础设施', componentName: 'InfraMetadataDto' }">
     <MetadataScopeBar
       :feature-id="featureId"
       :features="features"

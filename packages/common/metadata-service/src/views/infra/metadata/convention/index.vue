@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'infra-metadata-convention'"
+    v-meta="{ page: true, name: '约定管理', path: '/infra/metadata/convention', parent: '/infra', group: '基础设施', componentName: 'InfraMetadataConvention' }">
     <MetadataScopeBar
       :feature-id="featureId"
       :features="features"

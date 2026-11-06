@@ -163,7 +163,7 @@ object FrontendSourceCompiler {
                         route.tree,
                         relations,
                         route.excel,
-                    ),
+                    ).withPageAnchor(model),
                 ),
             )
             if (hasForm) {

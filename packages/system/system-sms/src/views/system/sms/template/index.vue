@@ -1,6 +1,8 @@
 <template>
 
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'system-sms-template'"
+    v-meta="{ page: true, name: '短信模板', path: '/system/sms/template', parent: '/system', group: '系统管理', componentName: 'SystemSmsTemplate' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

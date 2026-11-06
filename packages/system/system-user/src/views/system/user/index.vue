@@ -1,5 +1,7 @@
 <template>
-  <el-row :gutter="7">
+  <el-row
+    v-meta:id="'system-user'"
+    v-meta="{ page: true, name: '用户管理', path: '/system/user', parent: '/system', group: '系统管理', componentName: 'SystemUser' }" :gutter="7">
     <!-- 左侧部门树 -->
     <el-col :span="4" :xs="24" class="h-1/1">
       <ContentWrap class="h-85vh">

@@ -1,6 +1,8 @@
 <template>
 
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'system-social-client'"
+    v-meta="{ page: true, name: '社交客户端', path: '/system/social/client', parent: '/system', group: '系统管理', componentName: 'SocialClient' }">
     <!-- 搜索工作栏 -->
     <el-form
       ref="queryFormRef"

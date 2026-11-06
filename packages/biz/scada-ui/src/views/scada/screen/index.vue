@@ -78,7 +78,9 @@ onMounted(loadScreens)
 </script>
 
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'scada-screen'"
+    v-meta="{ page: true, name: '画面工作台', path: '/scada/screen', parent: '/scada', group: '组态', componentName: 'ScadaScreenIndex' }">
     <div class="scada-screen-layout">
       <aside class="scada-screen-layout__aside">
         <div class="scada-screen-layout__head">

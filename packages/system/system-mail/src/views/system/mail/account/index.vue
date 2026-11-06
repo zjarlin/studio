@@ -1,7 +1,9 @@
 <template>
 
   <!-- 搜索工作栏 -->
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'system-mail-account'"
+    v-meta="{ page: true, name: '邮件账号', path: '/system/mail/account', parent: '/system', group: '系统管理', componentName: 'SystemMailAccount' }">
     <Search :schema="allSchemas.searchSchema" @search="setSearchParams" @reset="setSearchParams">
       <!-- 新增等操作按钮 -->
       <template #actionMore>

@@ -92,7 +92,6 @@ data class FrontendGenerationCommand(
 data class FrontendGenerationResult(
     val createdFiles: List<String>,
     val skippedDirectories: List<String>,
-    val menuMigration: String? = null,
 )
 
 @Serializable

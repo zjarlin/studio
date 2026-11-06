@@ -7,7 +7,7 @@ export interface InstalledMenu {
 
 export function filterInstalledMenus<T extends InstalledMenu>(menus: readonly T[], pages: ReadonlySet<string>): T[] {
   return menus.flatMap((menu) => {
-    const component = (menu.component || menu.path).split('?')[0]!.replace(/^\/+/, '').replace(/^views\//, '').replace(/\.(vue|tsx)$/, '')
+    const component = menu.component ?? ''
     const children = menu.children ? filterInstalledMenus(menu.children, pages) : []
     const external = /^https?:\/\//.test(menu.path)
     const installed = pages.has(component) || external

@@ -40,15 +40,15 @@ class MenuCatalogService(
     }
 
     private fun synchronizeBlocking(catalog: MenuCatalog, lockRows: Boolean): Int {
-        val states = sqlClient.createQuery(MenuMetadata::class) {
-            where(table.application eq catalog.application)
-            select(table.fetch(METADATA_FETCHER))
-        }.execute().associateBy(MenuMetadata::id)
         val menuQuery = sqlClient.createQuery(SystemMenu::class) {
             select(table.fetch(MENU_FETCHER))
         }
         // 支持行锁的数据库在读取时锁住菜单，防止同步覆盖并发的人工编辑；SQLite 写冲突由事务回滚。
         val existing = (if (lockRows) menuQuery.forUpdate() else menuQuery).execute().associateBy(SystemMenu::id)
+        val states = sqlClient.createQuery(MenuMetadata::class) {
+            where(table.application eq catalog.application)
+            select(table.fetch(METADATA_FETCHER))
+        }.execute().associateBy(MenuMetadata::id)
         val identities = catalog.menus.associate { declaration ->
             val identity = "${catalog.application}:${declaration.metaId}"
             val state = states[identity]
@@ -74,7 +74,7 @@ class MenuCatalogService(
                 current != null -> current.filter { (key, value) -> defaults[key] != value }
                 else -> emptyMap()
             }
-            val effective = defaults + overrides
+            val effective = defaults + overrides + mapOf("component" to declaration.component)
             val unchanged = state != null && state.active && current == effective &&
                 decode(state.defaults) == defaults && decode(state.overrides) == overrides
             if (!unchanged) {
@@ -139,8 +139,8 @@ class MenuCatalogService(
 }
 
 private fun matchesLegacy(declaration: MenuDeclaration, menu: SystemMenu): Boolean = when (declaration.type) {
-    1 -> menu.type == 1 && menu.path == declaration.path && menu.parent?.id in setOf(null, 0L)
-    else -> menu.type == 2 && menu.component?.substringBefore('?')?.removeSuffix(".vue")?.trimStart('/') == declaration.component
+    1 -> menu.type == 1 && menu.path?.trim('/') == declaration.path.trim('/') && menu.parent?.id in setOf(null, 0L)
+    else -> menu.type == 2 && menu.component?.substringBefore('?')?.removeSuffix(".vue")?.trimStart('/')?.removePrefix("views/") == declaration.component
 }
 
 private val STRING_MAP = object : TypeReference<Map<String, String>>() {}

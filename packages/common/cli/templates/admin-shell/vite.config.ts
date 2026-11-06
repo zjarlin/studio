@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { pageCatalog } from '@zjarlin/permission-meta/page-catalog-plugin'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import AutoImport from 'unplugin-auto-import/vite'
 import UnoCSS from 'unocss/vite'
@@ -39,6 +40,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: appConfig.basePath,
     plugins: [
+      ...pageCatalog({ hostViews: ['src/pages', 'src/views'] }),
       vue(),
       vueJsx(),
       AutoImport({
@@ -56,8 +58,6 @@ export default defineConfig(({ mode }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
         // 前端复用的唯一实现在 studio/packages：页面包与基础 UI 都从这里引用，
         // 不再复制副本，改一遍 studio 所有应用同时生效。
-        // 页面包入口单列一个别名：@iot 指向包内 src，@iot-pages 指向 pages.ts 入口。
-        '@iot-pages': path.join(resolveStudioPackages(), 'biz', 'iot', 'pages.ts'),
         // 运维工单页面包（保养/维修/巡检/故障上报）单独成包：只需要 IoT 主体的应用不引用它。
         // 必须排在 @iot 之前，避免被 `@iot` 前缀别名抢先匹配。
         '@iot-workorder': path.join(resolveStudioPackages(), 'biz', 'iot-workorder', 'src'),

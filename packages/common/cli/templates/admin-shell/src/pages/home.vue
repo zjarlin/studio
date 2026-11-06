@@ -39,7 +39,7 @@ const entries = [
 </script>
 
 <template>
-  <div class="home-page">
+  <div v-meta:id="'home'" v-meta="{ page: true, name: '首页', path: '/home' }" class="home-page">
     <section class="welcome-panel">
       <div>
         <p class="welcome-eyebrow">{{ t('home.eyebrow') }} / {{ appTitle }}</p>

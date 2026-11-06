@@ -1,3 +1,5 @@
+import { catalog } from 'virtual:page-catalog'
+import { createDefaultMenus } from '@/features/navigation/defaults.mjs'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // 兼容被直接提取的上游请求方法；调用方可显式提供返回类型。
 import { ElMessage } from 'element-plus'
@@ -27,6 +29,7 @@ const client = createRequestClient({
     onRefreshed: (accessToken, refreshToken) => updateSessionTokens(accessToken, refreshToken)
   }),
   demo: createDemoTransport({
+    menus: createDefaultMenus(catalog),
     storage: localStorage,
     storageKey: `${appConfig.appId}:system-demo:v1`
   })
@@ -36,7 +39,7 @@ const invoke = async <T>(method: keyof typeof client, options: RequestOptions): 
   const requestSession = sessionRevision.value
   try {
     const result = (await client[method](options)) as T
-    if (['post', 'put', 'delete'].includes(method) && options.url.startsWith('/system/menu/')) {
+    if (['post', 'put', 'delete'].includes(method) && options.url.startsWith('/system/menu/') && options.url !== '/system/menu/metadata/sync') {
       window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))
     }
     return result

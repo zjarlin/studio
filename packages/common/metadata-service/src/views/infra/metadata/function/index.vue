@@ -1,5 +1,7 @@
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'infra-metadata-function'"
+    v-meta="{ page: true, name: '函数管理', path: '/infra/metadata/function', parent: '/infra', group: '基础设施', componentName: 'InfraMetadataFunction' }">
     <MetadataScopeBar
       :feature-id="featureId"
       :features="features"

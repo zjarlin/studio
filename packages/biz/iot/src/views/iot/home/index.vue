@@ -1,6 +1,8 @@
 <template>
   <!-- 第一行：统计卡片行 -->
-  <el-row :gutter="16" class="mb-4">
+  <el-row
+    v-meta:id="'iot-home'"
+    v-meta="{ page: true, name: '物联网概览', path: '/iot/home', parent: '/iot', group: '物联网', componentName: 'IoTHome' }" :gutter="16" class="mb-4">
     <el-col :span="6">
       <el-card class="stat-card" shadow="never">
         <div class="flex flex-col">

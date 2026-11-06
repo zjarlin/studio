@@ -73,7 +73,6 @@ npm run preview
 
 ## 系统管理与基础设施
 
-CLI 会从平台的 `packages/system/system-{user,foundation,file,logger}` 复制系统页面包到 `src/page-packages/`，从平台当前 API 入口复制对应客户端到 `src/api/`。初始化清单 `src/page-packages/manifest.json` 记录每个文件的原始路径和 SHA-256；模板不维护另一份系统页面。生成后的工程可独立安装和构建，无需引用平台的 node_modules。
 
 首页、功能示例与所有系统页面均初始化为菜单管理记录。已有演示数据会一次性补充缺失的内置菜单，不重置用户修改；以后删除或隐藏的菜单不会在刷新时恢复。
 
@@ -90,3 +89,5 @@ CLI 的 `--admin-username` 与 `--admin-password`（或 `--admin-password-env`�
 脚本位于应用的 `src/main/resources/db/migration/V20260702_170699__initialize_administrator.sql`，仅写 BCrypt cost=12 摘要。它在系统用户历史种子之前向空用户表插入管理员，并建立超级管理员角色关联；初始化后通过系统用户库认证。脚本不更新已有用户，不把明文密码或摘要放进前端资源。
 
 前端登录、权限、个人资料、退出和改密使用现有 `/system/auth/*`、`/system/user/profile/*` API。首次访问与退出后显示标准账号密码表单，后台未连接时显示请求错误。设置 `apiBase` 指向真实后台或配置反向代理；不存在独立预览认证服务。
+
+页面通过显式依赖包的 `/pages` 与 `v-meta:id` 装配，不复制源码、不生成菜单 SQL。菜单管理中的元数据优先，源码提供锚点与默认值。

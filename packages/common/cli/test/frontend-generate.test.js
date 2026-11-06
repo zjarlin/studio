@@ -29,7 +29,7 @@ test("generate frontend 通过 Studio API 解析应用并回传生成结果", as
     if (url.endsWith("/application/list")) {
       return Response.json({ code: 0, data: [{ id: 7, applicationCode: "demo", frontendSourceDirectory: "/w/apps/demo/ui/src/views" }] });
     }
-    return Response.json({ code: 0, data: { createdFiles: ["Notice/index.vue"], skippedDirectories: [], menuMigration: "/w/menu.sql" } });
+    return Response.json({ code: 0, data: { createdFiles: ["Notice/index.vue"], skippedDirectories: [] } });
   };
   const result = await generateFrontend({
     application: "demo",

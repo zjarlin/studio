@@ -1,4 +1,3 @@
-import { createDefaultMenus, MENU_CATALOG_VERSION } from '../navigation/catalog.mjs'
 
 const created = '2026-01-15 09:30:00'
 
@@ -93,9 +92,8 @@ const dictionaryRows = Object.entries(DICTIONARIES).flatMap(([dictType, items], 
   }))
 )
 
-export const createSeedState = () => ({
+export const createSeedState = (menus = []) => ({
   version: 1,
-  menuCatalogVersion: MENU_CATALOG_VERSION,
   nextId: 100,
   users: [
     {
@@ -158,8 +156,8 @@ export const createSeedState = () => ({
     }
   ],
   userRoles: { 1: [1], 2: [2] },
-  roleMenus: { 1: createDefaultMenus().map((menu) => menu.id), 2: [1, 2, 4] },
-  menus: createDefaultMenus(),
+  roleMenus: { 1: menus.map((menu) => menu.id), 2: [1, 2, 4] },
+  menus: structuredClone(menus),
   depts: [
     {
       id: 1,

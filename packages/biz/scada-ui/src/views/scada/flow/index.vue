@@ -146,7 +146,9 @@ onMounted(loadFlows)
 </script>
 
 <template>
-  <ContentWrap>
+  <ContentWrap
+    v-meta:id="'scada-flow'"
+    v-meta="{ page: true, name: '流程编排', path: '/scada/flow', parent: '/scada', group: '组态', componentName: 'ScadaFlowIndex' }">
     <div class="scada-flow-layout">
       <aside class="scada-flow-layout__aside">
         <div class="scada-flow-layout__head">

@@ -152,10 +152,8 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("<strong>设备分类</strong>"))
         assertTrue(form.contains("'新增设备' : '修改设备'"))
         assertTrue(compilation.files.single { it.fileName == "CatalogDetail.vue" }.content.contains("title=\"查看设备\""))
-        val menu = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(target))).content
-        assertTrue(menu.contains("'设备'"))
-        assertFalse(menu.contains("Internal Catalog"))
-        assertTrue(menu.contains("Catalog/index"))
+        assertTrue(page.contains("v-meta:id=\"'catalog'\""))
+        assertTrue(page.contains("name: '设备'"))
         assertTrue(compilation.files.single { it.fileName == "CatalogApi.ts" }.content.contains("/catalog/page"))
         val fallback = target.copy(routeConfig = requireNotNull(target.routeConfig).copy(displayName = "  "))
         assertEquals("Internal Catalog", fallback.displayName)
@@ -244,63 +242,16 @@ class FrontendSourceCompilerTest {
     }
 
     @Test
-    fun `显式菜单排序优先并排除隐藏菜单`() {
+    fun `页面锚点稳定且菜单默认值由模板声明`() {
         val base = model()
-        fun menuModel(code: String, className: String, sort: Int?, enabled: Boolean = true) = base.copy(
-            modelCode = code,
-            className = className,
-            routeConfig = requireNotNull(base.routeConfig).copy(
-                className = className,
-                menu = LsiLowcodeMenu(enabled = enabled, sort = sort),
-            ),
-        )
-        val models = listOf(
-            menuModel("device", "Device", 2),
-            menuModel("product", "Product", 1),
-            menuModel("simulator", "Simulator", null, enabled = false),
-        )
-        val content = requireNotNull(FrontendMenuMigrationCompiler.compile(models)).content
-        assertTrue(content.indexOf("'Product/index', 'ProductGenerated'") <
-            content.indexOf("'Device/index', 'DeviceGenerated'"))
-        assertTrue(content.contains("AND \"component\" NOT IN ('Product/index', 'Device/index')"))
-        assertEquals(content, requireNotNull(FrontendMenuMigrationCompiler.compile(models.reversed())).content)
-    }
-
-    @Test
-    fun `菜单迁移指向生成页面并可重复写入`() {
-        val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(model())))
-        assertEquals("R__generated_frontend_menus.sql", migration.fileName)
-        assertTrue(migration.content.startsWith("-- $FRONTEND_GENERATED_NOTICE"))
-        assertTrue(migration.content.contains("Catalog/index"))
-        assertTrue(migration.content.contains("role_menu_mapping"))
-        assertTrue(migration.content.contains("NOT EXISTS"))
-        assertTrue(migration.content.contains("WHERE existing.\"component\" = menu.component"))
-        assertTrue(migration.content.contains("\"path\" = menu.path"))
-        assertTrue(migration.content.contains("WHERE \"component\" IN ('Catalog/index')"))
-        assertTrue(migration.content.contains("JOIN menu_seed menu ON existing.\"component\" = menu.component"))
-        assertTrue(migration.content.contains("ORDER BY COUNT(*) DESC, existing.\"parent_id\""))
-
-        val target = FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration)
-
-        assertEquals(temporaryDirectory.resolve(migration.fileName).toString(), target)
-        assertEquals(migration.content, Files.readString(Path.of(target)))
-        Files.writeString(Path.of(target), "-- $FRONTEND_GENERATED_NOTICE\nstale")
-        assertEquals(target, FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration))
-        assertEquals(migration.content, Files.readString(Path.of(target)))
-        Files.writeString(Path.of(target), "handwritten")
-        assertThrows(IllegalArgumentException::class.java) {
-            FrontendMenuMigrationWorkspace(temporaryDirectory).materialize(migration)
-        }
-    }
-
-    @Test
-    fun `未显式开启菜单时生成停用迁移`() {
-        val modelWithoutMenu = model().copy(routeConfig = requireNotNull(model().routeConfig).copy(menu = null))
-        val migration = requireNotNull(FrontendMenuMigrationCompiler.compile(listOf(modelWithoutMenu)))
-
-        assertTrue(migration.content.contains("SET \"status\" = 0"))
-        assertTrue(migration.content.contains("WHERE \"component\" IN ('Catalog/index')"))
-        assertFalse(migration.content.contains("SET \"component_name\""))
+        val target = base.copy(routeConfig = requireNotNull(base.routeConfig).copy(
+            menu = LsiLowcodeMenu(enabled = true, sort = 7),
+        ))
+        val page = FrontendSourceCompiler.compile(target).files.single { it.fileName == "index.vue" }.content
+        assertTrue(page.contains("v-meta:id=\"'catalog'\""))
+        assertTrue(page.contains("order: 7"))
+        assertTrue(page.contains("hidden: false"))
+        assertEquals(page, FrontendSourceCompiler.compile(target).files.single { it.fileName == "index.vue" }.content)
     }
 
     @Test

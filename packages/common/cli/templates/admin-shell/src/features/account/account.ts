@@ -1,4 +1,5 @@
 import { reactive, watch } from 'vue'
+import { catalog } from 'virtual:page-catalog'
 import request from '@/config/axios'
 import { appConfig } from '@/config'
 import {
@@ -73,12 +74,19 @@ export const loadProfile = (): Promise<AccountProfile | null> => {
   const revision = sessionRevision.value
   accountState.loading = true
   const pending = (async () => {
-    const [profile, permissionInfo] = await Promise.all([
+    const [profile, initialPermissionInfo] = await Promise.all([
       request.get<AccountProfile>({ url: '/system/user/profile/get' }),
       request.get<PermissionInfo>({ url: '/system/auth/get-permission-info' })
     ])
     if (revision !== sessionRevision.value || !hasSession()) {
       return null
+    }
+    let permissionInfo = initialPermissionInfo
+    if (appConfig.dataMode === 'api' && initialPermissionInfo.roles?.includes('super_admin')) {
+      await request.post({ url: '/system/menu/metadata/sync', data: catalog, mode: 'api' })
+      if (revision !== sessionRevision.value || !hasSession()) return null
+      permissionInfo = await request.get<PermissionInfo>({ url: '/system/auth/get-permission-info' })
+      if (revision !== sessionRevision.value || !hasSession()) return null
     }
     const permissions = Array.isArray(permissionInfo.permissions) ? permissionInfo.permissions : []
     const roles = Array.isArray(permissionInfo.roles) ? permissionInfo.roles : []
