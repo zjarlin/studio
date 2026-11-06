@@ -27,6 +27,9 @@ export default defineComponent({
         mode={props.mode}
         collapse={props.mode === 'vertical' && props.collapsed}
         uniqueOpened={props.mode === 'vertical' && props.uniqueOpened}
+        backgroundColor="var(--left-menu-bg-color, var(--el-bg-color))"
+        textColor="var(--left-menu-text-color, var(--el-text-color-primary))"
+        activeTextColor="var(--left-menu-text-active-color, var(--el-color-primary))"
         popperClass="navigation-menu-popper"
         onSelect={(id: string) => emit('select', id)}
       >
