@@ -440,7 +440,6 @@ export interface StudioApplicationView {
   configuration: StudioApplicationConfigEntry[]
   pipeline: StudioApplicationPipeline
   frontendSourceDirectory?: string | null
-  backendMigrationDirectory?: string | null
   status: number
   contributorId: string
 }
@@ -455,7 +454,6 @@ export interface StudioApplicationCommand {
   configuration?: StudioApplicationConfigEntry[]
   pipeline?: StudioApplicationPipeline
   frontendSourceDirectory?: string | null
-  backendMigrationDirectory?: string | null
   status?: number
 }
 

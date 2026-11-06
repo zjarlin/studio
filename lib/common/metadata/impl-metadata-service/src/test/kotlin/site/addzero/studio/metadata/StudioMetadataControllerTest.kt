@@ -482,7 +482,6 @@ class StudioMetadataControllerTest {
                     resources.resolve("frontend").toAbsolutePath().toString(),
                 )
                 val backendMigrationDirectory = resources.resolve("backend-migrations").toAbsolutePath()
-                command.put("backendMigrationDirectory", backendMigrationDirectory.toString())
                 assertValid(client, "/studio/api/lowcode/application/validate", command)
                 val applicationId = client.postJson("/studio/api/lowcode/application/save", command).result()["data"]["id"].asLong()
                 val detail = client.get("/studio/api/lowcode/application/detail?id=$applicationId").result()["data"]
@@ -493,7 +492,6 @@ class StudioMetadataControllerTest {
                     resources.resolve("frontend").toAbsolutePath().toString(),
                     detail["frontendSourceDirectory"].asString(),
                 )
-                assertEquals(backendMigrationDirectory.toString(), detail["backendMigrationDirectory"].asString())
 
                 val generationCommand = mapper.readTree(
                     """{"applicationId":$applicationId,"modelCodes":["catalogRecord"]}""",

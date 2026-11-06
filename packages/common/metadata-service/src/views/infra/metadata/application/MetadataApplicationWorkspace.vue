@@ -40,12 +40,6 @@
             </el-col>
           </el-row>
 
-          <el-form-item label="后端迁移目录" prop="backendMigrationDirectory">
-            <el-input
-              v-model="formData.backendMigrationDirectory"
-              placeholder="例如 <应用>/src/main/resources/db/migration"
-            />
-          </el-form-item>
         </el-form>
       </el-tab-pane>
 
@@ -77,50 +71,7 @@
       </el-tab-pane>
 
       <el-tab-pane label="应用配置" name="configuration">
-        <el-button class="mb-10px" text type="primary" @click="addConfigEntry">
-          <Icon class="mr-5px" icon="ep:plus" />新增配置项
-        </el-button>
-        <el-table :data="formData.configuration" border size="small">
-          <el-table-column label="配置路径" min-width="210">
-            <template #default="{ row }">
-              <el-input v-model="row.path" placeholder="app.database.jdbcUrl" />
-            </template>
-          </el-table-column>
-          <el-table-column label="环境" width="140">
-            <template #default="{ row }">
-              <el-select v-model="row.profile">
-                <el-option label="通用" value="COMMON" />
-                <el-option label="开发" value="DEVELOPMENT" />
-                <el-option label="生产" value="PRODUCTION" />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column label="来源" width="140">
-            <template #default="{ row }">
-              <el-select v-model="row.source">
-                <el-option label="环境变量" value="ENVIRONMENT" />
-                <el-option label="字面量" value="LITERAL" />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column label="值" min-width="170">
-            <template #default="{ row }">
-              <el-input v-model="row.value" :disabled="row.source === 'ENVIRONMENT'" />
-            </template>
-          </el-table-column>
-          <el-table-column label="敏感" width="80" align="center">
-            <template #default="{ row }">
-              <el-switch v-model="row.sensitive" />
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="80">
-            <template #default="{ $index }">
-              <el-button link type="danger" @click="formData.configuration.splice($index, 1)">
-                删除
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <ApplicationConfigurationTable v-model="formData.configuration" />
       </el-tab-pane>
 
       <el-tab-pane label="流水线配置" name="pipeline">
@@ -189,6 +140,7 @@
 </template>
 <script lang="ts" setup>
 import { computed, reactive, ref } from 'vue'
+import ApplicationConfigurationTable from './components/ApplicationConfigurationTable.vue'
 import {
   ApplicationApi,
   type StudioApplicationCatalogItem,
@@ -282,18 +234,7 @@ const mergeProviderConfiguration = (provider: StudioApplicationCatalogItem) => {
   }
 }
 
-const addConfigEntry = () => {
-  formData.configuration = [
-    ...(formData.configuration ?? []),
-    {
-      path: '',
-      profile: 'COMMON',
-      source: 'ENVIRONMENT',
-      value: '',
-      sensitive: false
-    }
-  ]
-}
+
 
 const open = async (type: 'create' | 'update', id?: number) => {
   formType.value = type
