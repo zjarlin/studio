@@ -70,6 +70,10 @@ private fun SystemMenu.toAuthMenu(root: Boolean = false): AuthMenu = AuthMenu(
     keepAlive = keepAlive ?: true,
     alwaysShow = alwaysShow ?: false,
     parentId = parent?.id?.toString() ?: "0",
+    // 客户端要靠 type 区分目录/页面/按钮（权限树的 children 不携带层级语义时尤其关键）。
+    type = type,
+    status = status,
+    sort = sort,
     children = children.map { child -> child.toAuthMenu() },
 )
 

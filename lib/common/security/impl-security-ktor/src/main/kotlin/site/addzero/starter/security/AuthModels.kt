@@ -86,5 +86,9 @@ data class AuthMenu(
     val keepAlive: Boolean = true,
     val alwaysShow: Boolean = false,
     val parentId: String = "0",
+    /** 1=目录 2=页面 3=按钮；客户端据此区分可挂载页面与纯分组，缺失会被当成「有 component 即页面」。 */
+    val type: Int = 2,
+    val status: Int = 1,
+    val sort: Int = 0,
     val children: List<AuthMenu> = emptyList(),
 )

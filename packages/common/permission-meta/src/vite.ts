@@ -9,7 +9,7 @@
 // 1. 只对「写了 v-meta / v-permission-meta 的标签」动手，不改业务组件渲染逻辑。
 // 2. 业务组件一律黑盒：从不打开它的 .vue，也不展开它内部的结构。
 // 3. 不写 DOM 属性：metaId 直接进指令参数（编译期常量），运行期不解析属性。
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse as parseSfc } from 'vue/compiler-sfc'
 import type { CompilerOptions } from 'vue/compiler-sfc'
@@ -420,14 +420,28 @@ function countNodes(nodes: readonly MetaNode[]): number {
   return nodes.reduce((total, node) => total + 1 + countNodes(node.children), 0)
 }
 
-/** 扫描时默认跳过的目录：产物、依赖、以及仓库里的示例工程（示例自带 v-meta，不该混进项目元数据）。 */
+/** 扫描时无条件跳过的目录：产物、依赖与测试目录。 */
 export const SKIP_DIRECTORIES: readonly string[] = [
-  'node_modules', 'dist', '.git', '.run', '.data', 'coverage', 'examples', 'demo', '__tests__', 'tests',
+  'node_modules', 'dist', '.git', '.run', '.data', 'coverage', '__tests__', 'tests',
 ]
 
-/** 目录扫描：只认源码目录，不碰 node_modules 与产物目录。 */
+/**
+ * 只有「本身是独立工程」时才跳过的目录名。
+ *
+ * `examples` / `demo` 是常见业务页面目录（宿主就有 `src/pages/examples`），不能按名字一律跳过；
+ * 而包内自带的示例工程（如 `packages/common/permission-meta/examples`）有自己的 package.json，
+ * 自带 v-meta，混进宿主元数据会造成重复锚点，所以按「目录内有 package.json」精确排除。
+ */
+const STANDALONE_PROJECT_DIRECTORIES: ReadonlySet<string> = new Set(['examples', 'demo'])
+
+function shouldSkipDirectory(directory: string, name: string): boolean {
+  if (SKIP_DIRECTORIES.includes(name)) return true
+  if (!STANDALONE_PROJECT_DIRECTORIES.has(name)) return false
+  return existsSync(path.join(directory, 'package.json'))
+}
+
+/** 目录扫描：只认源码目录，不碰 node_modules、产物目录与独立示例工程。 */
 export function collectVueFiles(root: string, directories: readonly string[]): string[] {
-  const skip = new Set(SKIP_DIRECTORIES)
   const files: string[] = []
   const visit = (dir: string): void => {
     let dirents
@@ -439,7 +453,7 @@ export function collectVueFiles(root: string, directories: readonly string[]): s
     for (const entry of dirents) {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory()) {
-        if (!skip.has(entry.name)) visit(full)
+        if (!shouldSkipDirectory(full, entry.name)) visit(full)
         continue
       }
       if (entry.name.endsWith('.vue')) files.push(normalize(path.relative(root, full)))
