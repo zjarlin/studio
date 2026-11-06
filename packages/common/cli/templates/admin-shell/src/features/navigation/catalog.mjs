@@ -1,127 +1,67 @@
-function flattenMenus(menus, parentId = 0, visited = new Set()) {
-  const rows = []
-  for (const menu of menus) {
-    const id = String(menu.id)
-    if (visited.has(id)) {
-      continue
-    }
-    visited.add(id)
-    rows.push({ ...menu, parentId: menu.parentId ?? parentId })
-    rows.push(...flattenMenus(menu.children ?? [], menu.id, visited))
-  }
-  return rows
-}
-
 function resolvePath(parentPath, path) {
   const value = String(path ?? '').trim()
-  if (
-    !value ||
-    value.includes('://') ||
-    value.split('/').some((part) => ['.', '..'].includes(part))
-  ) {
-    return ''
-  }
+  if (!value || value.includes('://') || value.startsWith('//') || value.split('/').some((part) => ['.', '..'].includes(part))) return ''
   const absolute = value.startsWith('/') ? value : `${parentPath}/${value}`
   return absolute.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/'
 }
 
-export function buildNavigation(menus, availablePaths) {
-  const available = new Set(availablePaths)
-  const children = new Map()
-  for (const row of flattenMenus(menus)) {
-    const parentId = String(row.parentId)
-    const siblings = children.get(parentId) ?? []
-    siblings.push(row)
-    children.set(parentId, siblings)
+// 权限接口的树和菜单管理的扁平记录共用同一层级解析，停用父级不会放行子级。
+function menuTree(menus) {
+  const records = new Map()
+  const collect = (items, parentId = 0) => {
+    for (const row of items ?? []) {
+      const id = String(row.id)
+      if (records.has(id)) continue
+      records.set(id, { ...row, parentId: row.parentId ?? parentId })
+      collect(row.children, row.id)
+    }
   }
-  const branch = (parentId, parentPath, ancestors) => {
-    const siblings = [...(children.get(parentId) ?? [])]
-    siblings.sort((left, right) => Number(left.sort ?? 0) - Number(right.sort ?? 0))
+  collect(menus)
+  const children = new Map()
+  for (const row of records.values()) {
+    const key = String(row.parentId)
+    const siblings = children.get(key) ?? []
+    siblings.push(row)
+    children.set(key, siblings)
+  }
+  const branch = (parentId, parentPath, visited) => {
+    const siblings = [...(children.get(parentId) ?? [])].sort((a, b) => Number(a.sort ?? 0) - Number(b.sort ?? 0))
     return siblings.flatMap((row) => {
       const id = String(row.id)
-      const enabled = row.status == null || Number(row.status) === 1
-      const visible = ![false, 0, 'false', '0'].includes(row.visible)
-      const type = Number(row.type ?? 2)
-      if (!enabled || !visible || ![1, 2].includes(type) || ancestors.has(id)) {
-        return []
-      }
       const path = resolvePath(parentPath, row.path)
-      if (!path) {
-        return []
-      }
-      const nested = branch(id, path, new Set([...ancestors, id]))
-      const navigationPath = path
-      if (!nested.length && (type === 1 || !available.has(navigationPath))) {
-        return []
-      }
-      const item = { path: navigationPath, title: row.name, icon: row.icon || 'ep:document' }
-      if (nested.length) {
-        item.children = nested
-      }
-      return [item]
+      if (visited.has(id) || !path || Number(row.status ?? 1) !== 1 || Number(row.type ?? 2) === 3) return []
+      return [{ row, path, children: branch(id, path, new Set([...visited, id])) }]
     })
   }
   return branch('0', '', new Set())
 }
 
-// 计算当前账号可访问的路由集合。目录菜单只贡献子级；叶子只使用生效菜单路径登记。
-// 未加载菜单时返回 null；已加载的空列表表示没有页面授权。
-export function collectAccessiblePaths(menus, availablePaths) {
-  if (!Array.isArray(menus)) {
-    return null
-  }
+export function buildNavigation(menus, availablePaths) {
   const available = new Set(availablePaths)
-  const accessible = new Set()
-  const walk = (rows, parentPath, ancestors) => {
-    for (const row of rows ?? []) {
-      const id = String(row.id)
-      if (ancestors.has(id)) {
-        continue
-      }
-      const enabled = row.status == null || Number(row.status) === 1
-      if (!enabled || Number(row.type) === 3) {
-        continue
-      }
-      const path = resolvePath(parentPath, row.path)
-      const children = row.children ?? []
-      const nextAncestors = new Set([...ancestors, id])
-      if (children.length) {
-        walk(children, path, nextAncestors)
-        continue
-      }
-      for (const candidate of [path]) {
-        if (candidate && available.has(candidate)) {
-          accessible.add(candidate)
-        }
-      }
-    }
-  }
-  walk(menus, '', new Set())
-  return accessible
+  const branch = (entries) => entries.flatMap(({ row, path, children }) => {
+    if ([false, 0, 'false', '0'].includes(row.visible)) return []
+    const nested = branch(children)
+    if (!nested.length && (Number(row.type) === 1 || !available.has(path))) return []
+    return [{ path, title: row.name, icon: row.icon || 'ep:document', ...(nested.length ? { children: nested } : {}) }]
+  })
+  return branch(menuTree(menus))
 }
 
-// 菜单 keepAlive 默认为 true；返回 keepAlive 显式为 false 的叶子路径，需要禁用缓存。
+function pageEntries(menus) {
+  const flatten = (entries) => entries.flatMap((entry) => [entry, ...flatten(entry.children)])
+  return flatten(menuTree(menus)).filter(({ row }) => Number(row.type ?? 2) !== 1)
+}
+
+// 未加载是 null，空授权是空集合；不按组件文件名猜测可访问路径。
+export function collectAccessiblePaths(menus, availablePaths) {
+  if (!Array.isArray(menus)) return null
+  const available = new Set(availablePaths)
+  return new Set(pageEntries(menus).filter(({ path }) => available.has(path)).map(({ path }) => path))
+}
+
 export function collectNoCachePaths(menus, availablePaths) {
   const available = new Set(availablePaths ?? [])
-  const result = new Set()
-  const walk = (rows, parentPath) => {
-    for (const row of rows ?? []) {
-      const type = Number(row.type ?? 2)
-      const path = resolvePath(parentPath, row.path)
-      const children = row.children ?? []
-      if (children.length) {
-        walk(children, path)
-        continue
-      }
-      if (type !== 1 && row.keepAlive === false) {
-        for (const candidate of [path]) {
-          if (candidate && (available.size === 0 || available.has(candidate))) {
-            result.add(candidate)
-          }
-        }
-      }
-    }
-  }
-  walk(menus, '')
-  return result
+  return new Set(pageEntries(menus).filter(({ row, path }) =>
+    row.keepAlive === false && (available.size === 0 || available.has(path))
+  ).map(({ path }) => path))
 }

@@ -34,3 +34,11 @@ test('目录停用、环路与非法路径不会放行', () => {
   assert.deepEqual(buildNavigation([{ id: 1, parentId: 1, path: '/loop', name: '环路' }], ['/loop']), [])
   assert.deepEqual(buildNavigation([{ id: 1, type: 2, path: '/a/../b', name: '非法' }], ['/a/../b']), [])
 })
+
+test('扁平记录与权限树的路径授权及缓存结果一致', () => {
+  const flat = [{ ...menus[0], children: undefined }, ...menus[0].children.map((row) => ({ ...row, parentId: 1 }))]
+  assert.deepEqual(buildNavigation(flat, paths), buildNavigation(menus, paths))
+  assert.deepEqual(collectAccessiblePaths(flat, paths), collectAccessiblePaths(menus, paths))
+  assert.deepEqual(collectNoCachePaths(flat, paths), collectNoCachePaths(menus, paths))
+  assert.deepEqual([...collectAccessiblePaths([{ ...menus[0], status: 0 }], paths)], [])
+})
