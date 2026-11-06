@@ -48,7 +48,7 @@ const cacheablePage = computed(() => {
   if (route.path === '/user/profile') {
     return true
   }
-  return !getNoCachePaths().has(route.path)
+  return !getNoCachePaths().has(route.matched.at(-1)?.path ?? route.path)
 })
 
 provide('openSettings', () => {
@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
           </button>
           <ElBreadcrumb v-if="settings.showBreadcrumb" separator="/" class="app-breadcrumb">
             <ElBreadcrumbItem :to="{ path: homePage?.path ?? '/' }"
-              ><ElIcon class="breadcrumb-icon"><component :is="iconFor('home')" /></ElIcon
+              ><ElIcon class="breadcrumb-icon"><component :is="iconFor(homePage?.icon || 'home')" /></ElIcon
               >{{ t(homePage?.title || 'app.home') }}</ElBreadcrumbItem
             >
             <ElBreadcrumbItem v-if="pageGroup">{{ pageGroup }}</ElBreadcrumbItem>
@@ -256,13 +256,13 @@ onBeforeUnmount(() => {
             <component
               :is="Component"
               v-if="cacheablePage"
-              :key="`${route.fullPath}:${refreshVersion}`"
+              :key="`${String(route.name)}:${route.fullPath}:${refreshVersion}`"
             />
           </KeepAlive>
           <component
             :is="Component"
             v-if="!cacheablePage"
-            :key="`${route.fullPath}:${refreshVersion}`"
+            :key="`${String(route.name)}:${route.fullPath}:${refreshVersion}`"
           />
         </RouterView>
       </main>
