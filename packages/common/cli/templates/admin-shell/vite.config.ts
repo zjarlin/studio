@@ -89,9 +89,11 @@ export default defineConfig(({ mode }) => {
     server: { port: 5173, proxy },
     preview: { proxy },
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks: { 'element-plus': ['element-plus'] }
+          codeSplitting: {
+            groups: [{ name: 'element-plus', test: /[\\/]node_modules[\\/]element-plus[\\/]/ }]
+          }
         }
       }
     }
