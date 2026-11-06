@@ -88,3 +88,5 @@ cd studio/packages/common/permission-meta && pnpm pack     # → zjarlin-permiss
 页面装配使用 `./page-catalog-plugin` 的 `pageCatalog()`（已包含 `permissionMeta()`，不要重复安装）。只发现宿主运行时 `dependencies` 中的 `/pages` 导出。诊断工具共用 `./page-packages` 和 `./menu-catalog`，不得恢复全仓扫描或另写正则解析菜单。
 
 `v-meta` 中 `page: true` 声明页面默认菜单；`v-meta:id` 与包名决定身份。宿主后端负责人工覆盖和角色授权，插件只生成契约。测试包含依赖卸载、确定性、冲突和无效声明；消费宿主另有实际 Vite 构建回归。
+
+宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和 `src/views` 约定发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。

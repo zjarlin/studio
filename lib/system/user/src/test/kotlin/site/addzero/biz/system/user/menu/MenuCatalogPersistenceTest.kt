@@ -56,7 +56,9 @@ class MenuCatalogPersistenceTest {
             val service = MenuCatalogService(client, Transaction(manager), InProcessDatabaseLock(), jacksonObjectMapper())
             val manifest = MenuCatalog(1, "host", listOf("@example/items"), listOf(declaration()))
             assertEquals(1, service.synchronize(manifest))
+            val firstUpdateTime = client.findById(SystemMenu::class, 17L)?.updateTime
             assertEquals(1, service.synchronize(manifest))
+            assertEquals(firstUpdateTime, client.findById(SystemMenu::class, 17L)?.updateTime)
             assertTrue(service.hasDefaults(17))
             assertEquals("现有名称", client.findById(SystemMenu::class, 17L)?.name)
             val changed = SystemMenu {
@@ -89,6 +91,20 @@ class MenuCatalogPersistenceTest {
             assertTrue(service.reset(freshId))
             assertEquals(1, client.findById(SystemMenu::class, freshId)?.status)
 
+            val group = declaration().copy(
+                metaId = "directory:/group", packageName = "", type = 1, component = "", path = "/group",
+            )
+            val groupedPage = declaration().copy(
+                metaId = "@example/items:grouped", component = "grouped/index", path = "grouped", parentMetaId = group.metaId,
+            )
+            service.synchronize(manifest.copy(menus = manifest.menus + group + groupedPage))
+            val groupId = stableMenuId("host:${group.metaId}")
+            val legacyChild = menuDraft(18L, declaration().copy(component = "legacy/index").values(groupId))
+            client.save(legacyChild)
+            service.synchronize(manifest)
+            assertEquals(1, client.findById(SystemMenu::class, groupId)?.status)
+            assertEquals(1, client.findById(SystemMenu::class, 18L)?.status)
+            assertEquals(0, client.findById(SystemMenu::class, stableMenuId("host:${groupedPage.metaId}"))?.status)
             source.connection.use { connection ->
                 connection.createStatement().use { statement ->
                     statement.executeQuery("SELECT menu_id FROM role_menu_mapping WHERE role_id = 3").use { rows ->

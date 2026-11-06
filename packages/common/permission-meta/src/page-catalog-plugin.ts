@@ -8,7 +8,13 @@ import { permissionMeta } from './vite.ts'
 const publicId = 'virtual:page-catalog'
 const resolvedId = '\0virtual:page-catalog'
 
-export function pageCatalog(): Plugin[] {
+export interface PageCatalogOptions {
+  // 宿主页面目录，相对 Vite root；复用包仍遵守 src/views 契约。
+  hostViews?: readonly string[]
+}
+
+export function pageCatalog(options: PageCatalogOptions = {}): Plugin[] {
+  const hostViews = options.hostViews ?? ['src/views']
   let root = process.cwd()
   let packages: PagePackage[] = []
   const directories: string[] = ['src']
@@ -34,29 +40,32 @@ export function pageCatalog(): Plugin[] {
           `import { pages as package${index} } from ${JSON.stringify(pkg.entry.replaceAll('\\', '/'))}`,
         ).join('\n')
         const registries = packages.map((pkg, index) =>
-          `[${JSON.stringify(pkg.name)}, package${index}]`,
+          `[${JSON.stringify(pkg.name)}, package${index}, "/src/views/"]`,
         ).join(',\n  ')
         return `${imports}
 const registries = [
-  ['application', import.meta.glob(${JSON.stringify(path.join(root, 'src/views/**/*.{vue,tsx}').replaceAll('\\', '/'))})],
+  ${hostViews.map((views) => {
+    const directory = path.resolve(root, views).replaceAll('\\', '/') + '/'
+    return `['application', import.meta.glob(${JSON.stringify(directory + '**/*.{vue,tsx}')}), ${JSON.stringify("/" + path.relative(root, directory).replaceAll("\\", "/") + "/")}]`
+  }).join(',\n  ')},
   ${registries}
 ]
 export const pages = {}
-for (const [owner, entries] of registries) {
+for (const [owner, entries, prefix] of registries) {
   for (const [file, loader] of Object.entries(entries)) {
-    const component = file.split('/views/')[1].replace(/\\.(vue|tsx)$/, '')
+    const component = file.slice(file.lastIndexOf(prefix) + prefix.length).replace(/\\.(vue|tsx)$/, '')
     if (pages[component]) throw new Error('页面路径重复: ' + component + ' (' + owner + ')')
     pages[component] = loader
   }
 }
-export const catalog = ${JSON.stringify(collectMenuCatalog(root, packages))}
+export const catalog = ${JSON.stringify(collectMenuCatalog(root, packages, hostViews))}
 `
       },
       generateBundle() {
-        this.emitFile({ type: 'asset', fileName: 'menu-catalog.json', source: JSON.stringify(collectMenuCatalog(root, packages), null, 2) + '\n' })
+        this.emitFile({ type: 'asset', fileName: 'menu-catalog.json', source: JSON.stringify(collectMenuCatalog(root, packages, hostViews), null, 2) + '\n' })
       },
       configureServer(server) {
-        server.watcher.add([path.join(root, 'package.json'), ...packages.map((pkg) => pkg.views)])
+        server.watcher.add([path.join(root, 'package.json'), ...hostViews.map((views) => path.resolve(root, views)), ...packages.map((pkg) => pkg.views)])
         server.watcher.on('all', (event, file) => {
           if (file === path.join(root, 'package.json')) {
             void server.restart()

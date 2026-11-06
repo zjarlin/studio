@@ -248,3 +248,5 @@ packages/common/permission-meta/
 `name` 与绝对 `path` 必填；`parent` 和 `group` 声明一级目录。身份由包名与 `v-meta:id` 组成，未填 id 才退回组件路径。支持 `icon/order/hidden/disabled/keepAlive/permission` 静态字段；重复身份、目录冲突及非法路径使构建失败。菜单权限仍由宿主后端校验，元数据不是授权结果。
 
 `./page-packages` 提供依赖发现，`./menu-catalog` 提供纯构建采集，`./installed-menus` 裁剪未安装组件与空目录。包发布时须携带 pages 入口和 Vue 源文件；`pageCatalog()` 同样处理 node_modules 中显式选装的包。
+
+宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和 `src/views` 约定发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。

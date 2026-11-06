@@ -28,12 +28,15 @@ class MenuCatalogService(
     override suspend fun synchronize(catalog: MenuCatalog): Int {
         try {
             validateCatalog(catalog)
+            val result = lock.tryExecute("system-menu-catalog") {
+                transaction { connection ->
+                    synchronizeBlocking(catalog, connection.metaData.supportsSelectForUpdate())
+                }
+            }
+            return result ?: throw ValidationException("菜单目录正在同步，请重试")
         } catch (cause: IllegalArgumentException) {
             throw ValidationException(cause.message ?: "菜单目录无效")
         }
-        return lock.tryExecute("system-menu-catalog") {
-            transaction { connection -> synchronizeBlocking(catalog, connection.metaData.supportsSelectForUpdate()) }
-        } ?: error("菜单目录正在同步，请重试")
     }
 
     private fun synchronizeBlocking(catalog: MenuCatalog, lockRows: Boolean): Int {
@@ -51,7 +54,7 @@ class MenuCatalogService(
             val state = states[identity]
             val legacy = existing.values.filter { menu -> matchesLegacy(declaration, menu) }
             require(state != null || legacy.size <= 1) { "菜单声明匹配到多个旧菜单：${declaration.metaId}" }
-            val menuId = state?.menu?.id ?: legacy.singleOrNull()?.id ?: stableMenuId(identity)
+            val menuId = state?.menuId ?: legacy.singleOrNull()?.id ?: stableMenuId(identity)
             require(state != null || legacy.isNotEmpty() || menuId !in existing) { "菜单 ID 冲突：$identity" }
             declaration.metaId to menuId
         }
@@ -72,19 +75,23 @@ class MenuCatalogService(
                 else -> emptyMap()
             }
             val effective = defaults + overrides
-            persist(identity, catalog.application, menuId, defaults, overrides, effective, true)
+            val unchanged = state != null && state.active && current == effective &&
+                decode(state.defaults) == defaults && decode(state.overrides) == overrides
+            if (!unchanged) {
+                persist(identity, catalog.application, menuId, defaults, overrides, effective, true)
+            }
         }
         val removed = states.values.filter { it.id !in present && it.active }
-        val removedIds = removed.map { it.menu.id }.toSet()
+        val removedIds = removed.map { it.menuId }.toSet()
         removed.forEach { state ->
-            val current = existing[state.menu.id]?.values() ?: decode(state.applied)
+            val current = existing[state.menuId]?.values() ?: decode(state.applied)
             val overrides = captureOverrides(decode(state.overrides), decode(state.applied), current)
             // 过渡期目录可能还被未声明的旧菜单使用；不能因一个包卸载而隐藏其他包的页面。
             val hasRemainingChildren = current["type"] == "1" && existing.values.any { menu ->
-                menu.parent?.id == state.menu.id && menu.id !in removedIds && menu.status == 1
+                menu.parent?.id == state.menuId && menu.id !in removedIds && menu.status == 1
             }
             val effective = if (hasRemainingChildren) current else current + mapOf("status" to "0", "visible" to "false")
-            persist(state.id, state.application, state.menu.id, decode(state.defaults), overrides, effective, false)
+            persist(state.id, state.application, state.menuId, decode(state.defaults), overrides, effective, false)
         }
         return present.size
     }
@@ -108,7 +115,7 @@ class MenuCatalogService(
             persist(state.id, state.application, menuId, defaults, emptyMap(), effective, state.active)
             true
         }
-    } ?: error("菜单目录正在同步，请重试")
+    } ?: throw ValidationException("菜单目录正在同步，请重试")
 
     private fun persist(
         identity: String, application: String, menuId: Long,
@@ -119,7 +126,7 @@ class MenuCatalogService(
         val state = MenuMetadata {
             id = identity
             this.application = application
-            this.menu = SystemMenu { id = menuId }
+            this.menuId = menuId
             this.defaults = mapper.writeValueAsString(defaults)
             this.overrides = mapper.writeValueAsString(overrides)
             applied = mapper.writeValueAsString(effective)
@@ -138,4 +145,4 @@ private fun matchesLegacy(declaration: MenuDeclaration, menu: SystemMenu): Boole
 
 private val STRING_MAP = object : TypeReference<Map<String, String>>() {}
 private val MENU_FETCHER = FetcherImpl(SystemMenu::class.java).allScalarFields().add("parent")
-private val METADATA_FETCHER = FetcherImpl(MenuMetadata::class.java).allScalarFields().add("menu")
+private val METADATA_FETCHER = FetcherImpl(MenuMetadata::class.java).allScalarFields()

@@ -31,9 +31,9 @@ export interface MenuCatalog {
   menus: MenuDeclaration[]
 }
 
-export function collectMenuCatalog(root: string, packages: readonly PagePackage[]): MenuCatalog {
+export function collectMenuCatalog(root: string, packages: readonly PagePackage[], hostViews: readonly string[] = ['src/views']): MenuCatalog {
   const host = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { name: string }
-  const sources = [{ name: host.name, views: path.join(root, 'src/views') }, ...packages]
+  const sources = [...hostViews.map((views) => ({ name: host.name, views: path.resolve(root, views) })), ...packages]
   const declarations = new Map<string, MenuDeclaration>()
   for (const source of sources) {
     for (const relative of collectVueFiles(source.views, ['.'])) {
@@ -91,7 +91,7 @@ export function collectMenuCatalog(root: string, packages: readonly PagePackage[
   }
   return {
     schemaVersion: 1, application: host.name,
-    packages: sources.map((source) => source.name).sort(),
+    packages: [...new Set(sources.map((source) => source.name))].sort(),
     menus: [...declarations.values()].sort((left, right) => left.metaId.localeCompare(right.metaId)),
   }
 }

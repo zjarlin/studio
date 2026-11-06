@@ -33,6 +33,17 @@ describe('依赖与菜单声明', () => {
     expect(catalog.menus[0]).toMatchObject({ metaId: 'chosen:stable', component: 'index', path: 'chosen' })
     expect(collectMenuCatalog(root, packages)).toEqual(catalog)
   })
+  it('宿主可组合 pages 与生成 views，身份保持同一个应用', () => {
+    const root = fixture()
+    for (const directory of ['src/pages/water', 'src/views/generated']) {
+      mkdirSync(path.join(root, directory), { recursive: true })
+      const name = path.basename(directory)
+      writeFileSync(path.join(root, directory, 'index.vue'), `<template><div v-meta:id="${name}" v-meta="{ page: true, name: '${name}', path: '/${name}' }" /></template>`)
+    }
+    const catalog = collectMenuCatalog(root, discoverPagePackages(root), ['src/pages', 'src/views'])
+    expect(catalog.packages).toEqual(['chosen', 'test-host'])
+    expect(catalog.menus.filter((menu) => menu.packageName === 'test-host').map((menu) => menu.component).sort()).toEqual(['generated/index', 'water/index'])
+  })
   it('删除依赖后，目录和页面声明一起退出', () => {
     const root = fixture()
     writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: {} }))
@@ -53,11 +64,11 @@ describe('依赖与菜单声明', () => {
   })
   it('菜单过滤保留隐藏页面，裁剪未安装页面及空目录，不改原树', () => {
     const menus = [
-      { path: '/items', children: [{ path: 'chosen', component: 'index', visible: false }, { path: 'unused', component: 'unused' }] },
+      { path: '/items', children: [{ path: 'chosen', component: '/views/index.vue?mode=edit', visible: false }, { path: 'unused', component: 'unused' }] },
       { path: '/empty', children: [{ path: 'missing', component: 'missing' }] },
     ]
     const result = filterInstalledMenus(menus, new Set(['index']))
-    expect(result).toEqual([{ path: '/items', children: [{ path: 'chosen', component: 'index', visible: false }] }])
+    expect(result).toEqual([{ path: '/items', children: [{ path: 'chosen', component: '/views/index.vue?mode=edit', visible: false }] }])
     expect(menus[0]!.children).toHaveLength(2)
   })
 })
