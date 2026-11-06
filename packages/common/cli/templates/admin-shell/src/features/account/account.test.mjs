@@ -39,6 +39,6 @@ test('登录回跳仅接受应用内路径并防止登录循环', () => {
     null,
     ['/home']
   ]) {
-    assert.equal(safeRedirect(value), '/home', String(value))
+    assert.equal(safeRedirect(value), '/', String(value))
   }
 })

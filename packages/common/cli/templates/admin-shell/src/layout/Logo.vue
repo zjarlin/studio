@@ -8,7 +8,7 @@ const title = computed(() => settings.title.trim() || appConfig.title)
 </script>
 
 <template>
-  <RouterLink class="app-logo" to="/home" :title="title" :aria-label="title">
+  <RouterLink class="app-logo" to="/" :title="title" :aria-label="title">
     <AppIcon class="app-logo-image" />
     <span v-if="!collapsed" class="app-logo-title">{{ title }}</span>
   </RouterLink>

@@ -7,7 +7,7 @@ import { t } from '@/locales'
     <span class="error-number">404</span>
     <h1>{{ t('error.title') }}</h1>
     <p>{{ t('error.description') }}</p>
-    <RouterLink to="/home"
+    <RouterLink to="/"
       ><ElButton type="primary">{{ t('error.backHome') }}</ElButton></RouterLink
     >
   </section>

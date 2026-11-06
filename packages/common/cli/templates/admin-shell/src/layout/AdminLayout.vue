@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
 import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
+import { homePage } from '@/router'
 import { useMenuNavigation } from '@/features/navigation/useMenuNavigation'
 import { getNoCachePaths } from '@/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
@@ -35,12 +36,16 @@ const isMobile = ref(false)
 const fullscreen = ref(false)
 const refreshVersion = ref(0)
 const collapsed = computed(() => settings.collapsed && !isMobile.value)
-const tabs = ref<PageTab[]>([{ path: '/home', title: t('app.home'), icon: 'home' }])
+const tabs = ref<PageTab[]>([])
+watch(homePage, (home, previous) => {
+  tabs.value = tabs.value.filter((tab) => tab.path !== previous?.path && tab.path !== home?.path)
+  if (home) tabs.value.unshift({ ...home, title: t(home.title) })
+}, { immediate: true })
 const pageGroup = computed(() => (route.meta.group ? t(`app.${route.meta.group}`) : ''))
 const isSystemPage = computed(() => ['system', 'infra'].includes(String(route.meta.group)))
-// 菜单 keepAlive:false 的页面禁用缓存；首页与个人中心始终缓存。
+// 菜单缓存遵循界面配置，个人中心作为壳入口保留缓存。
 const cacheablePage = computed(() => {
-  if (route.path === '/home' || route.path === '/user/profile') {
+  if (route.path === '/user/profile') {
     return true
   }
   return !getNoCachePaths().has(route.path)
@@ -91,7 +96,7 @@ const closeTab = (path: string) => {
   tabs.value = tabs.value.filter((tab) => tab.path !== path)
   if (route.fullPath === path) {
     const nextTab = tabs.value[Math.max(index - 1, 0)]
-    void router.push(nextTab?.path || '/home')
+    void router.push(nextTab?.path || '/')
   }
 }
 
@@ -107,14 +112,14 @@ const handleTabAction = (command: string, path: string) => {
   }
   const selected = tabs.value.findIndex((tab) => tab.path === path)
   tabs.value = tabs.value.filter((tab, index) => {
-    if (tab.path === '/home') return true
+    if (tab.path === homePage.value?.path) return true
     if (command === 'closeOther') return tab.path === path
     if (command === 'closeLeft') return index >= selected
     if (command === 'closeRight') return index <= selected
     return command !== 'closeAll'
   })
   if (!tabs.value.some((tab) => tab.path === route.fullPath)) {
-    void router.push(tabs.value.at(-1)?.path || '/home')
+    void router.push(tabs.value.at(-1)?.path || '/')
   }
 }
 
@@ -186,12 +191,12 @@ onBeforeUnmount(() => {
             <ElIcon><Expand v-if="collapsed" /><Fold v-else /></ElIcon>
           </button>
           <ElBreadcrumb v-if="settings.showBreadcrumb" separator="/" class="app-breadcrumb">
-            <ElBreadcrumbItem :to="{ path: '/home' }"
+            <ElBreadcrumbItem :to="{ path: homePage?.path ?? '/' }"
               ><ElIcon class="breadcrumb-icon"><component :is="iconFor('home')" /></ElIcon
-              >{{ t('app.home') }}</ElBreadcrumbItem
+              >{{ t(homePage?.title || 'app.home') }}</ElBreadcrumbItem
             >
             <ElBreadcrumbItem v-if="pageGroup">{{ pageGroup }}</ElBreadcrumbItem>
-            <ElBreadcrumbItem v-if="route.path !== '/home'">{{ pageTitle }}</ElBreadcrumbItem>
+            <ElBreadcrumbItem v-if="route.path !== homePage?.path">{{ pageTitle }}</ElBreadcrumbItem>
           </ElBreadcrumb>
         </div>
         <div class="header-actions">
@@ -227,6 +232,7 @@ onBeforeUnmount(() => {
       <TagsView
         v-if="settings.showTagsView"
         :tabs="tabs"
+        :pinned-path="homePage?.path"
         :show-icons="settings.showTagsIcon"
         :active-path="route.fullPath"
         @close="closeTab"

@@ -37,7 +37,8 @@ export function useMenuNavigation() {
           : accountState.permissionInfo?.menus ?? []
       installMenuRoutes(menus)
       applyMenuAccess(menus, availablePagePaths)
-      await router.replace(router.currentRoute.value.fullPath)
+      const current = router.currentRoute.value
+      await router.replace(current.redirectedFrom?.path === '/' ? '/' : current.fullPath)
       navigation.value = buildNavigation(menus, availablePagePaths)
       navigationError.value = ''
     } catch (error) {

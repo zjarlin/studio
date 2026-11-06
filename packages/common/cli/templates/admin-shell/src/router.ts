@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue'
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 
 import { isPathAccessible } from '@/features/navigation/access'
@@ -6,8 +7,10 @@ import { pages, catalog } from 'virtual:page-catalog'
 
 import type { MenuRecord } from '@/features/navigation/catalog.mjs'
 
+export const homePage = shallowRef<{ path: string; title: string; icon: string } | null>(null)
+
 const baseRoutes: RouteRecordRaw[] = [
-  { path: '/', redirect: '/home' },
+  { path: '/', redirect: () => homePage.value?.path ?? '/user/profile' },
   { path: '/login', name: 'login', component: () => import('@/pages/login.vue'), meta: { public: true, hidden: true, titleKey: 'account.login' } },
   { path: '/user/profile', name: 'profile', component: () => import('@/pages/user/profile.vue'), meta: { hidden: true, titleKey: 'account.personalCenter' } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/pages/[...path].vue'), meta: { hidden: true, titleKey: 'error.title' } }
@@ -52,6 +55,8 @@ export function installMenuRoutes(menus: readonly MenuRecord[]): void {
       titleKey: row.name, icon: row.icon, hidden: row.visible === false, noCache: row.keepAlive === false
     } } as RouteRecordRaw)
   }
+  const home = routes.find((route) => route.name === 'ApplicationHome')
+  homePage.value = home ? { path: home.path, title: String(home.meta?.titleKey ?? ''), icon: String(home.meta?.icon ?? 'home') } : null
   removeRoutes.forEach((remove) => remove())
   removeRoutes = routes.map((route) => router.addRoute(route))
   availablePagePaths.splice(0, availablePagePaths.length, ...routes.map((route) => route.path))
@@ -70,6 +75,6 @@ router.beforeEach((to) => {
     !to.meta.public &&
     !isPathAccessible(to.matched.at(-1)?.path ?? to.path)
   ) {
-    return { path: '/home', replace: true }
+    return { path: '/', replace: true }
   }
 })

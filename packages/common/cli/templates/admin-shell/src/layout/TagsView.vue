@@ -7,6 +7,7 @@ import { iconFor } from './menuIcons'
 defineOptions({ name: 'TagsView' })
 const props = defineProps<{
   tabs: { path: string; title: string; icon: string }[]
+  pinnedPath?: string
   activePath: string
   showIcons: boolean
 }>()
@@ -54,7 +55,7 @@ const actions = ['refresh', 'closeCurrent', 'closeOther', 'closeLeft', 'closeRig
             >{{ tab.title }}
           </RouterLink>
           <button
-            v-if="tab.path !== '/home'"
+            v-if="tab.path !== pinnedPath"
             :aria-label="`${t('app.closeTab')} ${tab.title}`"
             @click="emit('close', tab.path)"
           >
@@ -67,7 +68,7 @@ const actions = ['refresh', 'closeCurrent', 'closeOther', 'closeLeft', 'closeRig
               v-for="command in actions"
               :key="command"
               :command="command"
-              :disabled="command === 'closeCurrent' && tab.path === '/home'"
+              :disabled="command === 'closeCurrent' && tab.path === pinnedPath"
             >
               {{ t(`tabs.${command}`) }}
             </ElDropdownItem>
@@ -95,7 +96,7 @@ const actions = ['refresh', 'closeCurrent', 'closeOther', 'closeLeft', 'closeRig
             v-for="command in actions"
             :key="command"
             :command="command"
-            :disabled="command === 'closeCurrent' && activePath === '/home'"
+            :disabled="command === 'closeCurrent' && activePath === pinnedPath"
           >
             {{ t(`tabs.${command}`) }}
           </ElDropdownItem>

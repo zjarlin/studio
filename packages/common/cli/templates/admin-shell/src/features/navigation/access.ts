@@ -22,8 +22,8 @@ export const resetMenuAccess = (): void => {
   noCachePaths.value = new Set()
 }
 
-// 登录页、首页、个人中心和 404 兜底不依赖菜单授权。
-const ALWAYS_ALLOWED = new Set(['/login', '/home', '/user/profile'])
+// 登录页、壳入口、个人中心和 404 兜底不依赖菜单授权。
+const ALWAYS_ALLOWED = new Set(['/login', '/', '/user/profile'])
 
 export const isPathAccessible = (path: string): boolean => {
   if (ALWAYS_ALLOWED.has(path) || path === '/:pathMatch(.*)*') return true

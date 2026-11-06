@@ -1,5 +1,5 @@
 // 只允许应用内的绝对路径，防止登录回跳成为开放重定向。
-export function safeRedirect(value, fallback = '/home') {
+export function safeRedirect(value, fallback = '/') {
   if (typeof value !== 'string' || !value.startsWith('/') || /[\\\u0000-\u0020]/.test(value)) {
     return fallback
   }
