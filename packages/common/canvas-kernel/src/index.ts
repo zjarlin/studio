@@ -25,5 +25,15 @@ export { normalizeSymbolConfig } from './plugin/config.mjs'
 export { validateCanvasPlugin, validateSymbolPlugin } from './plugin/validate.mjs'
 export { INDUSTRIAL_SYMBOLS_PLUGIN } from './plugin/industrial-symbols.mjs'
 
+export {
+  SymbolTemplateError,
+  compileSymbolTemplate,
+  renderSymbolParts,
+  renderSymbolTemplate,
+  symbolTemplateSvg,
+  symbolTemplateVariables,
+  symbolFromTemplate
+} from './template/symbol-template.mjs'
+
 export { default as ComponentLayer } from './core/ComponentLayer.vue'
 export type { CanvasPlugin, SymbolPlugin, SymbolRenderContext, PropertyContribution, EventContribution, EventPayload } from './plugin/types.d.mts'

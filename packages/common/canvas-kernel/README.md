@@ -9,3 +9,23 @@
 - 内置工业插件：`ui/src/plugin/industrial-symbols.mjs`
 - 插件开发 Skill：`skills/symbol-plugin-authoring/SKILL.md`
 - Agent 使用与验证边界：[`AGENTS.md`](./AGENTS.md)
+
+## 图元模板
+
+`src/template/symbol-template.mjs` 让图元用 Vue 模板语法书写，编译成 catalog 的 `parts`：画布、SVG 导出与缩略图共用同一份产物，不引入第二套图形协议，也不执行 `eval`。
+
+```js
+import { renderSymbolTemplate, symbolTemplateSvg } from './src/template/symbol-template.mjs'
+
+const template = `
+  <rect x="8" y="8" width="112" height="112" rx="12" :fill="state === 'alarm' ? hot : cold"/>
+  <text x="64" y="120" font-size="14" fill="#e2f2ff">{{ label }}</text>`
+
+const parts = renderSymbolTemplate(template, { state: 'alarm', hot: '#ef4444', cold: '#12314d', label: '1# 泵' })
+const svg = symbolTemplateSvg(parts)
+```
+
+- 标签白名单：`g rect circle ellipse line path polygon polyline text image`；坐标固定 128×128，`<g>` 只做分组与条件，不支持 `transform`。
+- 指令：`v-if / v-else-if / v-else / v-for`；绑定：`:attr="表达式"`；文本：`{{ 表达式 }}`。
+- 表达式是白名单求值器（字面量、成员访问、算术/比较/逻辑/三元），不支持函数调用，拒绝 `constructor/__proto__/prototype`。
+- 编译按源码缓存；失败抛 `SymbolTemplateError`，带 `line/column/detail`。

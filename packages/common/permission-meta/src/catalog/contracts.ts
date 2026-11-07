@@ -1,0 +1,106 @@
+// 资源目录的公共契约：菜单只是其中一个消费者，动作、接口和后续资源类型都通过扩展点接入。
+// 这里只定义「生命周期 + 增量声明」，不包含任何菜单专用逻辑。
+import type { AstNode } from '../meta.ts'
+import type { PagePackage } from '../page-packages.ts'
+
+/** 一条菜单/目录声明；字段与后端 MenuCatalog 契约保持一致。 */
+export interface MenuDeclaration {
+  metaId: string
+  packageName: string
+  name: string
+  component: string
+  componentName: string
+  path: string
+  parentMetaId: string | null
+  icon: string
+  sort: number
+  type: number
+  visible: boolean
+  status: number
+  keepAlive: boolean
+  alwaysShow: boolean
+  permission: string
+}
+
+/** 宿主后端消费的菜单目录载荷；扩展数据不进入这个对象。 */
+export interface MenuCatalog {
+  schemaVersion: 1
+  application: string
+  packages: string[]
+  menus: MenuDeclaration[]
+}
+
+/** 构建期完整快照：菜单 + 扩展产出的附加元数据。 */
+export interface CatalogSnapshot extends MenuCatalog {
+  metadata: Record<string, unknown>
+}
+
+/** 扩展拿到的只读构建上下文。 */
+export interface CatalogContext {
+  root: string
+  application: string
+  packages: readonly PagePackage[]
+  hostViews: readonly string[]
+  log(message: string): void
+}
+
+/** 一个待采集的源码文件。 */
+export interface CatalogSourceFile {
+  /** 绝对路径。 */
+  path: string
+  /** 相对所属 views 根目录的路径，例如 `system/menu/index.vue`。 */
+  relativePath: string
+  /** 宿主应用名或页面包名。 */
+  packageName: string
+  /** 文件原文。 */
+  content: string
+  /** 模板 AST；文件没有可采集标记时为 undefined。 */
+  ast: AstNode | undefined
+}
+
+/** 单个扩展对一个文件（或一次生命周期）产出的增量。 */
+export interface CatalogContribution {
+  menus?: readonly MenuDeclaration[]
+  packages?: readonly string[]
+  metadata?: Readonly<Record<string, unknown>>
+}
+
+/** 扩展写入目录的唯一入口；冲突在 addMenu 内统一处理。 */
+export interface CatalogDraft {
+  addMenu(menu: MenuDeclaration): void
+  addPackage(name: string): void
+  addMetadata(key: string, value: unknown): void
+  readonly menus: readonly MenuDeclaration[]
+  readonly packages: readonly string[]
+  readonly metadata: Readonly<Record<string, unknown>>
+}
+
+/**
+ * 一个资源贡献者，等价于 Spring 里的一个 bean + 若干生命周期回调。
+ *
+ * 消费方（菜单、动作、接口、字典……）只实现这个接口，不需要改 permission-meta 的采集实现。
+ * 同一实例会在一次构建里被复用；需要跨文件状态时在 beforeScan 里重置。
+ */
+export interface CatalogExtension {
+  /** 唯一名字，用于日志与错误定位（等价 Spring bean name）。 */
+  name: string
+  /** 执行顺序，小的先执行（等价 @Order），默认 0。 */
+  order?: number
+  /**
+   * 声明本扩展提供的能力（等价 Spring 的 @Qualifier / 自动配置条件）。
+   * 内置菜单扩展声明 `menu`；消费方注册自己的 `menu` 扩展即可替换默认菜单来源。
+   */
+  provides?: readonly string[]
+  /** 扫描前：准备目录、拉取远端契约、重置内部状态。 */
+  beforeScan?(context: CatalogContext): void
+  /** 每个源码文件：返回本文件贡献（等价 postProcessAfterInitialization）。 */
+  scanFile?(file: CatalogSourceFile, context: CatalogContext): CatalogContribution | void
+  /** 全部文件扫描完：跨文件合并、冲突校验。 */
+  afterScan?(draft: CatalogDraft, context: CatalogContext): void
+  /** 生成最终快照前：裁剪、补全或改写（等价 postProcessBeforeInitialization）。 */
+  transform?(draft: CatalogDraft, context: CatalogContext): void
+  /** 写盘/生成虚拟模块前。 */
+  beforeEmit?(snapshot: CatalogSnapshot, context: CatalogContext): void
+  /** 写盘完成后。 */
+  afterEmit?(snapshot: CatalogSnapshot, context: CatalogContext): void
+}

@@ -256,3 +256,69 @@ packages/common/permission-meta/
 ## 页面菜单锚点
 
 页面必须声明稳定的 `v-meta:id`，`page: true` 入口才注册为业务页面。代码提供身份、组件定位与初始默认值；界面保存的元数据优先，保存与默认值相同的字段也固定为人工覆盖。宿主按后端生效路径装配路由，不用组件路径回退。CLI 和前端生成器只输出依赖/模板锚点，不生成菜单 SQL 或复制页面。
+
+## 扩展点：资源贡献者（Spring 风格生命周期）
+
+`pageCatalog()` 不再把「菜单」写死在采集器里。任何资源类型（动作、接口、字典……）实现
+`CatalogExtension`，通过 `pageCatalog({ extensions })` 注册即可；内置菜单扩展始终先执行。
+
+| 回调 | 时机 | Spring 类比 |
+| --- | --- | --- |
+| `beforeScan(ctx)` | 扫描任何文件前，适合拉远端契约/重置状态 | `ApplicationStartedEvent` |
+| `scanFile(file, ctx)` | 每个 `.vue` 解析后返回增量 | `BeanPostProcessor.postProcessAfterInitialization` |
+| `afterScan(draft, ctx)` | 全部文件扫描完，适合跨文件合并/校验 | `ContextRefreshedEvent` |
+| `transform(draft, ctx)` | 生成快照前，可裁剪或补声明 | `BeanPostProcessor.postProcessBeforeInitialization` |
+| `beforeEmit(snapshot, ctx)` | 写盘/上报前 | `ApplicationReadyEvent` 前 |
+| `afterEmit(snapshot, ctx)` | 写盘/上报后 | `ApplicationReadyEvent` |
+
+- `order` 等价 `@Order`，小的先执行；同一实例在一次构建里复用，跨文件状态在 `beforeScan` 自行重置。
+- `beforeScan/scanFile/afterScan/transform` 在 Vite 的 `load` 与 `generateBundle` 中各跑一次，必须幂等；真正的副作用（上报/写额外文件）放在 `emit`（仅 `generateBundle` 执行一次）。
+- `CatalogDraft.addMenu` 是唯一写入口：同一 `metaId` 内容不同立即失败，后写不能覆盖。
+- 扩展附加数据用 `addMetadata(key, value)`；只出现在 `virtual:page-catalog` 的 `metadata`，
+  不进入后端菜单载荷（`CatalogSnapshot` 与 `MenuCatalog` 分离）。
+
+```ts
+// 消费方只实现接口，不修改本包的采集实现
+import type { CatalogExtension } from '@zjarlin/permission-meta/catalog'
+
+const actions: CatalogExtension = {
+  name: 'actions',
+  order: 100,
+  scanFile(file) {
+    if (file.ast === undefined) return
+    return { menus: collectActions(file) }
+  },
+  afterScan(draft) {
+    // 跨文件校验：例如动作必须指向已声明的页面
+  },
+}
+
+// vite.config.ts
+pageCatalog({ extensions: [actions] })
+```
+
+## 同步端口：交调接口由宿主实现
+
+包不绑定 `/system/menu/metadata/sync`，也不依赖 axios。宿主实现 `CatalogSink`，用
+`createCatalogSync` 挂生命周期：
+
+```ts
+import { createCatalogSync } from '@zjarlin/permission-meta/sync'
+
+const sync = createCatalogSync({
+  catalog,
+  sink: {
+    save: (payload) => request.post({ url: '/system/menu/metadata/sync', data: payload }),
+  },
+  hooks: {
+    beforeSync: (payload) => payload,       // 补构建号、裁剪字段
+    afterSync: (result) => { /* 刷新缓存 */ },
+    onError: (error) => { /* 上报；仍会抛出 */ },
+  },
+  shouldSync: () => session.roles.includes('super_admin'),
+})
+
+await sync.run()
+```
+
+`run()` 并发共享同一次提交；`shouldSync=false` 直接返回 `false`。失败先执行 `onError`，再把异常抛给调用方。

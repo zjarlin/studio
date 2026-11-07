@@ -46,6 +46,14 @@
     "./installed-menus": {
       "types": "./dist/installed-menus.d.ts",
       "import": "./dist/installed-menus.js"
+    },
+    "./catalog": {
+      "types": "./dist/catalog/index.d.ts",
+      "import": "./dist/catalog/index.js"
+    },
+    "./sync": {
+      "types": "./dist/sync.d.ts",
+      "import": "./dist/sync.js"
     }
   },
   "peerDependencies": {

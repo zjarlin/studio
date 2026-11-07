@@ -83,9 +83,34 @@ cd studio/packages/common/permission-meta && pnpm pack     # → zjarlin-permiss
 - `vite` / `vue` 是 peer，由宿主提供；升级 `@vitejs/plugin-vue` 或 Vite 大版本时，回看 `vite.ts` 里对
   `api.options.template.compilerOptions` 的读取——这是与 plugin-vue 唯一的耦合点。
 
-## 菜单目录扩展
+## 资源扩展与同步端口
 
 页面装配使用 `./page-catalog-plugin` 的 `pageCatalog()`（已包含 `permissionMeta()`，不要重复安装）。只发现宿主运行时 `dependencies` 中的 `/pages` 导出。诊断工具共用 `./page-packages` 和 `./menu-catalog`，不得恢复全仓扫描或另写正则解析菜单。
+
+### 扩展点（不要改采集器）
+
+菜单只是内置的 `CatalogExtension`（`name: 'menu'`, `provides: ['menu']`）。动作、接口、字典等资源一律实现 `CatalogExtension`，通过 `pageCatalog({ extensions })` 注册；不要在 `menu-catalog.ts` 里继续加资源类型分支。
+
+| 回调 | 时机 |
+| --- | --- |
+| `beforeScan(ctx)` | 扫描前；拉远端契约、重置跨文件状态 |
+| `scanFile(file, ctx)` | 每个 `.vue` 解析后返回增量 |
+| `afterScan(draft, ctx)` | 全部文件扫描完；跨文件合并/冲突校验 |
+| `transform(draft, ctx)` | 生成快照前；裁剪或补声明 |
+| `beforeEmit(snapshot, ctx)` | 写盘/上报前（仅在提供 emit 时执行） |
+| `afterEmit(snapshot, ctx)` | 写盘/上报后（仅在提供 emit 时执行） |
+
+- 执行顺序按 `order`（等价 `@Order`）升序；同一实例一次构建内复用。
+- `beforeScan/scanFile/afterScan/transform` 在 `load` 与 `generateBundle` 各执行一次，必须幂等；副作用放 `emit`。
+- 消费方注册 `provides: ['menu']` 的扩展即可替换内置菜单来源，不再强制叠加。
+- `CatalogDraft.addMenu` 是唯一写入口：同一 `metaId` 内容不同立即失败，后写不能覆盖。
+- 扩展附加数据用 `addMetadata(key, value)`；只进 `virtual:page-catalog` 的 `metadata`，不进入后端菜单载荷。
+
+### 同步端口
+
+包不绑定 `/system/menu/metadata/sync`，也不依赖 axios。宿主实现 `CatalogSink.save(payload)`，用 `createCatalogSync({ catalog, sink, hooks, shouldSync })` 接入；`beforeSync/afterSync/onError` 是同步生命周期，`run()` 并发共享同一次提交。
+
+### 页面装配规则
 
 `v-meta` 中 `page: true` 声明页面默认菜单；`v-meta:id` 与包名决定身份。宿主后端负责人工覆盖和角色授权，插件只生成契约。测试包含依赖卸载、确定性、冲突和无效声明；消费宿主另有实际 Vite 构建回归。
 

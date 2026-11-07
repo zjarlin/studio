@@ -10,6 +10,7 @@
     "./catalog": "./src/catalog/catalog.mjs",
     "./plugins/industrial-symbols": "./src/plugin/industrial-symbols.mjs",
     "./layout": "./src/layout/dag-layout.mjs",
-    "./events": "./src/events/event-map.mjs"
+    "./events": "./src/events/event-map.mjs",
+    "./template": "./src/template/symbol-template.mjs"
   }
 }

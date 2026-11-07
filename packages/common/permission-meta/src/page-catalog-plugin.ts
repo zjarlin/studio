@@ -1,8 +1,11 @@
 // 宿主仅依赖这一插件；页面包通过公开 pages 入口反向贡献页面和模板菜单声明。
+// 扩展点：options.extensions 里的 CatalogExtension 会参与同一套构建生命周期。
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import { discoverPagePackages, type PagePackage } from './page-packages.ts'
-import { collectMenuCatalog } from './menu-catalog.ts'
+import { collectCatalogSnapshot } from './menu-catalog.ts'
+import { toMenuCatalog } from './catalog/lifecycle.ts'
+import type { CatalogExtension } from './catalog/contracts.ts'
 import { permissionMeta } from './vite.ts'
 
 const publicId = 'virtual:page-catalog'
@@ -13,6 +16,8 @@ export interface PageCatalogOptions {
   hostViews?: readonly string[]
   // 宿主显式替换同路径的包页面，其他重复组件仍视为装配错误。
   hostOverrides?: readonly string[]
+  // 追加的资源贡献者（动作、接口、字典……）；菜单扩展已内置，不要重复添加。
+  extensions?: readonly CatalogExtension[]
 }
 
 export function pageCatalog(options: PageCatalogOptions = {}): Plugin[] {
@@ -38,6 +43,8 @@ export function pageCatalog(options: PageCatalogOptions = {}): Plugin[] {
         if (id !== resolvedId) {
           return undefined
         }
+        const snapshot = collectCatalogSnapshot(root, packages, hostViews, catalogOptions(options))
+        const catalog = toMenuCatalog(snapshot)
         const imports = packages.map((pkg, index) =>
           `import { pages as package${index} } from ${JSON.stringify(pkg.entry.replaceAll('\\', '/'))}`,
         ).join('\n')
@@ -45,7 +52,8 @@ export function pageCatalog(options: PageCatalogOptions = {}): Plugin[] {
           `[${JSON.stringify(pkg.name)}, package${index}, "/src/views/"]`,
         ).join(',\n  ')
         return `${imports}
-export const catalog = ${JSON.stringify(collectMenuCatalog(root, packages, hostViews))}
+export const catalog = ${JSON.stringify(catalog)}
+export const metadata = ${JSON.stringify(snapshot.metadata)}
 const declared = new Set(catalog.menus.filter(menu => menu.type === 2).map(menu => menu.component))
 const registries = [
   ${hostViews.map((views) => {
@@ -75,7 +83,14 @@ for (const component of declared) {
 `
       },
       generateBundle() {
-        this.emitFile({ type: 'asset', fileName: 'menu-catalog.json', source: JSON.stringify(collectMenuCatalog(root, packages, hostViews), null, 2) + '\n' })
+        collectCatalogSnapshot(root, packages, hostViews, {
+          ...catalogOptions(options),
+          emit: (snapshot) => this.emitFile({
+            type: 'asset',
+            fileName: 'menu-catalog.json',
+            source: JSON.stringify(toMenuCatalog(snapshot), null, 2) + '\n',
+          }),
+        })
       },
       configureServer(server) {
         server.watcher.add([path.join(root, 'package.json'), ...hostViews.map((views) => path.resolve(root, views)), ...packages.map((pkg) => pkg.views)])
@@ -93,4 +108,8 @@ for (const component of declared) {
       },
     },
   ]
+}
+
+function catalogOptions(options: PageCatalogOptions): { extensions?: readonly CatalogExtension[] } {
+  return options.extensions === undefined ? {} : { extensions: options.extensions }
 }

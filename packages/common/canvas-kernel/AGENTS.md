@@ -55,7 +55,7 @@ corepack pnpm exec vue-tsc --noEmit -p tsconfig.canvas-kernel.json
 NODE_OPTIONS=--max-old-space-size=8192 corepack pnpm exec vite build --mode development
 ```
 
-定向类型配置覆盖内核、图形消费者与宿主插件清单，不载入全局组件注册声明；全应用类型检查仍是独立验收项。纯函数最终统一验收入口由父仓测试脚本收集；模块维护阶段至少保证消费方编译通过。
+定向类型配置覆盖内核、图形消费者与宿主插件清单，不载入全局组件注册声明；全应用类型检查仍是独立验收项。纯函数最终统一验收入口由父仓测试脚本收集；模块维护阶段至少保证消费方编译通过。图元模板（`src/template/`）与其余纯函数一样禁止引入 DOM/Leafer/`eval`，只为 catalog 生成 `parts`。
 
 ## 数据注入与请求上抛
 
