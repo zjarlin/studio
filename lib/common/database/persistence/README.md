@@ -11,6 +11,11 @@ PostgreSQL 由 `DatabaseConfig.schema` 同时指定连接默认 schema 和 Flywa
 引号。连接归还后会恢复这一 schema。MySQL 继续由 JDBC URL 选择数据库，不应用此 schema 配置；
 SQLite 使用 `jdbc:sqlite:` 与 `SQLiteDialect`，同样不应用 schema，用户名/密码留空。
 
+`migrationIgnoreMissing` 用于「模块拆分后，数据库里已应用但当前制品不再携带」的迁移历史。开启后传入
+`*:future` 与 `*:missing` 两条忽略规则：Flyway 的 `ignoreMigrationPatterns` 是覆盖语义，默认值只有
+`*:future`，只配 `*:missing` 会把默认容忍度丢掉，反而让「数据库比制品更新」变成启动失败。已应用迁移的
+checksum 冲突不在忽略范围内，仍会拦截。
+
 SQL Client 注册统一的租户过滤器。继承 `BaseTenant` 的实体会按当前 `CallContext.visitTenantId` 自动隔离；调用上下文未指定访问租户时不附加租户条件。
 
 `loaded(propertyName) { property }` 仅在不可变对象属性已加载时执行读取，避免业务模块重复调用底层加载状态 API。

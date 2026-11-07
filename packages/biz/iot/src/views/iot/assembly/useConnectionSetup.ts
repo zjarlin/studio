@@ -2,16 +2,28 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import type { AssemblyContext } from './useAssembly'
 import type {
   AssemblyConfiguration,
-  ComponentInstance,
+  ComponentProtocol,
   ConnectionConfiguration,
   PropertySample
 } from './types'
+
+/**
+ * 待接入对象：本体（slot 为空时用 `core`）或某个部件（`部件键.实例键`）。
+ * 本体与部件共用同一套连接向导，避免为单体资产再造一路“虚拟组件”。
+ */
+export interface ConnectionSlot {
+  slot: string
+  title: string
+  protocol: ComponentProtocol
+  connectionId?: string | null
+  core: boolean
+}
 
 /** 向导和普通连接编辑共用装配草稿、保存入口及修订。 */
 export function useConnectionSetup(context: AssemblyContext) {
   const stage = ref<'configure' | 'review' | 'saved'>('configure')
   const visible = ref(false)
-  const components = ref<ComponentInstance[]>([])
+  const slots = ref<ConnectionSlot[]>([])
   const existing = ref<ConnectionConfiguration[]>([])
   const samples = ref<PropertySample[]>([])
   const error = ref('')
@@ -28,7 +40,28 @@ export function useConnectionSetup(context: AssemblyContext) {
     if (!config) return
     original = JSON.parse(JSON.stringify(config))
     revision = context.view.value?.revision || ''
-    components.value = config.components.filter((component) => !component.connectionId)
+    const pending: ConnectionSlot[] = []
+    if (config.protocol) {
+      pending.push({
+        slot: 'core',
+        title: '本体',
+        protocol: config.protocol,
+        connectionId: config.connectionId,
+        core: true
+      })
+    }
+    config.components
+      .filter((component) => component.protocol)
+      .forEach((component) => {
+        pending.push({
+          slot: `${component.key}.${component.instanceKey}`,
+          title: component.title || `${component.key}.${component.instanceKey}`,
+          protocol: component.protocol!,
+          connectionId: component.connectionId,
+          core: false
+        })
+      })
+    slots.value = pending.filter((slot) => !slot.connectionId)
     stage.value = 'configure'
     samples.value = []
     error.value = ''
@@ -42,11 +75,16 @@ export function useConnectionSetup(context: AssemblyContext) {
   }
   function configure(slot: string, connection: ConnectionConfiguration) {
     const config = context.configuration.value
-    const component = config?.components.find((item) => `${item.key}.${item.instanceKey}` === slot)
-    if (!config || !component?.protocol) return
+    if (!config) return
     if (!config.connections.some((item) => item.id === connection.id))
       config.connections.push(connection)
-    component.connectionId = connection.id
+    if (slot === 'core') {
+      config.connectionId = connection.id
+    } else {
+      const component = config.components.find((item) => `${item.key}.${item.instanceKey}` === slot)
+      if (!component) return
+      component.connectionId = connection.id
+    }
     stage.value = 'review'
   }
   function saved() {
@@ -87,7 +125,7 @@ export function useConnectionSetup(context: AssemblyContext) {
   return {
     stage,
     visible,
-    components,
+    slots,
     existing,
     samples,
     error,

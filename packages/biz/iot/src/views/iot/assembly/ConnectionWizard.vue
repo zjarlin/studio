@@ -16,31 +16,31 @@
             @change="connection = undefined"
           >
             <el-option
-              v-for="item in components"
-              :key="componentSlot(item)"
-              :value="componentSlot(item)"
-              :label="item.title || componentSlot(item)"
+              v-for="item in slots"
+              :key="item.slot"
+              :value="item.slot"
+              :label="item.title || item.slot"
             />
           </el-select> </el-form-item
       ></el-form>
       <el-alert
-        v-if="component && !driver"
+        v-if="target && !driver"
         :title="t('iotSetup.missingDriver')"
         type="error"
         :closable="false"
       />
       <el-alert
-        v-else-if="!components.length"
+        v-else-if="!slots.length"
         :title="t('iotSetup.componentRequired')"
         type="warning"
         :closable="false"
       />
-      <el-descriptions v-if="component && driver" :column="1" border>
+      <el-descriptions v-if="target && driver" :column="1" border>
         <el-descriptions-item :label="t('iotSetup.protocolFromComponent')">{{
           driver.name
         }}</el-descriptions-item>
         <el-descriptions-item :label="t('iotSetup.mapping')">{{
-          component.protocol?.properties.length ?? 0
+          target.protocol.properties.length
         }}</el-descriptions-item>
       </el-descriptions>
     </template>
@@ -76,7 +76,7 @@
     <template v-else-if="stage === 'review'">
       <el-descriptions :column="1" border>
         <el-descriptions-item :label="t('iotSetup.component')">{{
-          component?.title
+          target?.title
         }}</el-descriptions-item>
         <el-descriptions-item :label="t('iotAssembly.protocol')">{{
           driver?.name
@@ -87,7 +87,7 @@
       </el-descriptions>
       <el-alert :title="t('iotSetup.pendingSave')" type="info" :closable="false" />
     </template>
-    <slot v-else name="verification" :driver="driver" :component-key="slot" />
+    <slot v-else name="verification" :driver="driver" :slot="slot" />
     <footer>
       <el-button @click="emit('cancel')">{{
         t(stage === 'saved' ? 'iotSetup.done' : 'iotSetup.cancel')
@@ -104,11 +104,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { ComponentInstance, ConnectionConfiguration, DriverDescriptor } from './types'
+import type { ConnectionConfiguration, DriverDescriptor } from './types'
+import type { ConnectionSlot } from './useConnectionSetup'
 import { connectionDraft, validConnectionAddress } from './connectionEndpoint'
 import ConnectionEditor from './ConnectionEditor.vue'
 const props = defineProps<{
-  components: ComponentInstance[]
+  slots: ConnectionSlot[]
   drivers: DriverDescriptor[]
   existing: ConnectionConfiguration[]
   stage: 'configure' | 'review' | 'saved'
@@ -124,12 +125,9 @@ const mode = ref<'new' | 'existing'>('new')
 const sharedId = ref('')
 const connection = ref<ConnectionConfiguration>()
 const failure = ref('')
-const componentSlot = (item: ComponentInstance) => `${item.key}.${item.instanceKey}`
-const component = computed(() =>
-  props.components.find((item) => componentSlot(item) === slot.value)
-)
+const target = computed(() => props.slots.find((item) => item.slot === slot.value))
 const driver = computed(() =>
-  props.drivers.find((item) => item.driverId === component.value?.protocol?.driverId)
+  props.drivers.find((item) => item.driverId === target.value?.protocol?.driverId)
 )
 const compatible = computed(() =>
   props.existing.filter(
@@ -143,11 +141,11 @@ const selectedConnection = computed(() =>
 )
 function next() {
   failure.value = ''
-  if (!component.value || !driver.value) return
+  if (!target.value || !driver.value) return
   if (step.value === 0) {
     connection.value ||= {
       id: `draft:${crypto.randomUUID()}`,
-      name: component.value.title || slot.value,
+      name: target.value.title || slot.value,
       driverId: driver.value.driverId,
       protocolCode: driver.value.code,
       connectionString: connectionDraft(driver.value),

@@ -43,7 +43,7 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane label="装配" name="components" :disabled="detail?.id == null">
+        <el-tab-pane label="部件" name="components" :disabled="detail?.id == null">
           <template v-if="activeTab === 'components'">
           <DetailWorkspacePanel
             ref="activePanel"

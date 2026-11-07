@@ -14,7 +14,9 @@ Modbus RTU/ASCII 串口连接在连接面板直接编辑串口、波特率、数
 
 标准物模型用主工作区渲染与管理。模型库默认只列每个模型键的最新版本，可按需显示旧版本，支持按名称或标识搜索；每行常驻“编辑 / 删除”，并显示被产品、设备或组件引用的次数。行首单选按钮是唯一的选用入口：点选未选中的行即选用，再次点击已选用的行即解除选用。最后一条未引用版本删除后归档，不物理清除版本历史，后续发布仍分配递增版本号；后端与装配保存共用锁，并在删除时再次检查引用，已引用版本必须先从产品、设备或组件解除引用并保存。当前装配草稿仍在选用的版本不会被清理。
 
-组件键与实例键不再手填：选定物模型后，组件键由模型键清洗得到（非法字符转下划线、数字开头补 `_`），实例键在同一组件键下取最小空闲序号（`instance1`、`instance2`）。完整点位键是 `组件键.实例键.属性键`，编辑已有组件时保留原键，避免改动前缀让绑定与历史对不上。规则在 `componentKeys.mjs`，单测为 `componentKeys.test.mjs`。
+「部件」只在资产确实由多个可独立寻址的部件组成时才用（例如钢化炉 = 本体 + 三色灯 + 三路电表）。单体资产不在 `components` 里虚构一项，协议与点位地址直接写在「模型」页的「本体协议」：点位键不带前缀，设备在本体协议上绑定现场连接。部件才是「装配」概念成立的地方。
+
+部件键与实例键不再手填：选定物模型后，部件键由模型键清洗得到（非法字符转下划线、数字开头补 `_`），实例键在同一部件键下取最小空闲序号（`instance1`、`instance2`）。完整点位键是 `部件键.实例键.属性键`，编辑已有部件时保留原键，避免改动前缀让绑定与历史对不上。规则在 `componentKeys.mjs`，单测为 `componentKeys.test.mjs`。
 
 `AssemblyModels.vue` 只负责检索、选用、删除和发布编排，`ModelLibraryTable.vue` 负责列表，`ModelDocumentEditor.vue` 负责编辑状态。
 
@@ -26,7 +28,7 @@ AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预�
 
 设备控制使用 `/write`、`/invoke`。网络错误后保留操作请求标识，禁止自动重发为新请求。模型按 WoT TM 导入、发布新版本和导出。
 
-产品/设备的子页结构由低代码元数据生成，分别注册 `iot.assembly.models`、`components`、`connections`、`points`、`actions`、`events`、`observations`、`history`。`AssemblyWorkspace` 按注册时传入的 section 展示对应面板；离开未保存配置时提示。设备采集历史由元数据注册 `iot.assembly.history` 面板，仍使用 `/history-page` 服务端分页。`AssemblySamples` 统一实时与历史的模型标题、单位、质量和本地时间，找不到当前模型的旧属性保留原标识。历史默认最近 24 小时；同一轮翻页固定时间上界，刷新重置到最新第一页。请求失败保留已有数据和页码，旧请求与离开后的响应不覆盖当前视图。模型页只负责模型版本与发布；装配页负责组件实例及其协议模板；设备连接页负责现场连接；点位页只负责属性地址；动作页只负责服务调用；事件页只负责事件配置与触发。
+产品/设备的子页结构由低代码元数据生成，分别注册 `iot.assembly.models`、`components`、`connections`、`points`、`actions`、`events`、`observations`、`history`。`AssemblyWorkspace` 按注册时传入的 section 展示对应面板；离开未保存配置时提示。设备采集历史由元数据注册 `iot.assembly.history` 面板，仍使用 `/history-page` 服务端分页。`AssemblySamples` 统一实时与历史的模型标题、单位、质量和本地时间，找不到当前模型的旧属性保留原标识。历史默认最近 24 小时；同一轮翻页固定时间上界，刷新重置到最新第一页。请求失败保留已有数据和页码，旧请求与离开后的响应不覆盖当前视图。模型页负责模型版本与发布，并承载本体协议模板（`CoreProtocolPanel`）；「部件」页只负责部件实例及其协议模板；设备连接页负责现场连接；点位页只负责属性地址；动作页只负责服务调用；事件页只负责事件配置与触发。
 
 ## Modbus 配置顺序
 
@@ -39,13 +41,17 @@ AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预�
 验证（仓库根）：`node --test ui/scripts/protocol-address.test.mjs ui/scripts/connection-parameters.test.mjs ui/scripts/modbus-mapping.test.mjs ui/scripts/assembly-i18n.test.mjs`、`node ui/scripts/modbus-configuration.e2e.mjs`、`node ui/scripts/ingestion-fields.e2e.mjs`。浏览器测试使用隔离接口数据，覆盖保存重载、参数保留、地址口径切换和清空后恢复原地址；真实设备试读需要单独通过宿主 API 验证，不能用浏览器样本冒充现场结果。
 
 
+## 变更所属项目
+
+设备与产品的表单页（仅编辑态）挂 `AssetProjectField`，提供唯一入口「变更所属项目」，调用 `POST /iot/{device|product}/change-project`。变更只改资产表的 `project_id` 并递增装配修订，装配、连接与历史数据不变；迁入迁出都校验成员关系。列表页不另设入口。
+
 ## 协议配置入口
 
-协议目录不再作为独立菜单。产品「编辑 → 装配 → 添加/编辑组件」依次选择物模型版本、内置协议、型号点位映射；产品详情由 PostgreSQL 元数据生成，仅保留基本信息、模型和装配。旧协议地址兼容进入产品与设备页。
+协议目录不再作为独立菜单。产品「编辑 → 模型」选本体物模型与本体协议（内置驱动 + 型号点位映射）；只有多部件产品再去「部件」页「添加部件」，依次选择物模型版本、内置协议、型号点位映射。产品详情由 PostgreSQL 元数据生成，仅保留基本信息、模型和部件。旧协议地址兼容进入产品与设备页。
 
-设备套用模板后，在「编辑 → 连接 → 添加连接」按组件接入：确认模板协议 → 填写现场参数或复用兼容连接 → 顶部保存配置 → 验证数据。已有连接仍直接编辑；向导不另设保存入口。现场端点、密码及 ClientId 不从协议示例或产品模板复制。READ 协议保存后可以试读，OBSERVE 协议提示启用采集并查看实时数据。试读不表示采集已启用。
+设备套用模板后，在「编辑 → 连接 → 添加连接」按「本体 + 各部件」接入（`useConnectionSetup` 的 `slots` 统一表示本体与部件，本体 slot 为 `core`）：确认模板协议 → 填写现场参数或复用兼容连接 → 顶部保存配置 → 验证数据。已有连接仍直接编辑；向导不另设保存入口。现场端点、密码及 ClientId 不从协议示例或产品模板复制。READ 协议保存后可以试读，OBSERVE 协议提示启用采集并查看实时数据。试读不表示采集已启用。
 
-`ComponentEditor`、`ComponentPointTemplate`、`ProtocolPicker` 只编辑模板；`ConnectionWizard` 负责步骤展示，`useConnectionSetup` 管理草稿和请求。`ComponentProtocolConfiguration` 随组件保存，设备绑定后将模板属性实例化到唯一运行时点位列表，重复保存保留设备覆盖与点位身份。
+`ComponentEditor`、`ComponentPointTemplate`、`ProtocolPicker` 只编辑模板；`ConnectionWizard` 负责步骤展示，`useConnectionSetup` 管理草稿和请求。`AssemblyProtocolConfiguration` 随本体或部件保存（`AssemblyConfiguration.protocol` 为设备/产品的本体协议），设备绑定后将模板属性实例化到唯一运行时点位列表，重复保存保留设备覆盖与点位身份。试读接口 `component=` 接受空串/`core`（只读本体）或 `部件键.实例键`。
 
 旧产品由 `LegacyProductSetup` 显式转换：归属和协议唯一的基础属性映射可以保留；高级换算、动作、事件或歧义映射计入确认框的重配数量，禁止静默猜测。转换只修改草稿，顶部保存才落库；已有设备及历史不受影响。未转换的旧产品不能继续复制现场连接。
 

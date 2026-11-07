@@ -1,34 +1,12 @@
-<!-- 组件页：设备所属产品与模板套用、组件实例装配与扁平化能力一览。 -->
+<!-- 部件页：只有由多个可独立寻址的部件组成的产品/设备才需要在这里添加部件。 -->
 <template>
   <div v-if="config" class="components-page">
-    <div v-if="context.kind === 'device'" class="components-toolbar">
-      <span class="toolbar-label">所属产品</span>
-      <el-select
-        v-model="config.productId"
-        filterable
-        clearable
-        placeholder="草稿可不选；启用前必须选择"
-        class="product-select"
-      >
-        <el-option
-          v-for="product in products"
-          :key="product.id"
-          :value="String(product.id)"
-          :label="product.name"
-        />
-      </el-select>
-      <el-button
-        :disabled="!config.productId"
-        :loading="applying"
-        :icon="MagicStick"
-        @click="applyProduct"
-        >应用产品模板</el-button
-      >
-    </div>
-
     <div class="components-toolbar components-toolbar--instances">
-      <span class="toolbar-label">组件实例</span>
-      <el-button size="small" :icon="Plus" @click="addComponent">添加组件实例</el-button>
+      <div class="heading">
+        <span class="toolbar-label">部件</span>
+        <span class="hint">本体之外的独立部件（如钢化炉的电表、三色灯）。</span>
+      </div>
+      <el-button type="primary" :icon="Plus" @click="addComponent">添加部件</el-button>
     </div>
     <LegacyProductSetup
       v-if="
@@ -41,13 +19,19 @@
       :model-value="config"
       @update:model-value="applyTemplate"
     />
-    <ComponentList
-      :components="config.components"
-      :models="context.models.value"
-      :drivers="context.drivers.value"
-      @edit="editComponent"
-      @remove="removeComponent"
+    <el-empty
+      v-if="!config.components.length"
+      description="这个产品/设备就是它自己，没有部件。本体协议请在「模型」页配置。"
     />
+    <template v-else>
+      <ComponentList
+        :components="config.components"
+        :models="context.models.value"
+        :drivers="context.drivers.value"
+        @edit="editComponent"
+        @remove="removeComponent"
+      />
+    </template>
     <ComponentEditor
       v-if="editing"
       :component="editing"
@@ -77,7 +61,7 @@
     <el-table
       :data="context.affordances.value"
       max-height="400"
-      :empty-text="'暂无可用的属性、动作或事件，请先选择模型或添加组件'"
+      :empty-text="'暂无可用的属性、动作或事件，请先选择模型或添加部件'"
     >
       <el-table-column prop="key" label="完整标识" min-width="240" />
       <el-table-column prop="title" label="名称" />
@@ -90,10 +74,9 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Download, MagicStick } from '@element-plus/icons-vue'
-import request from '@/config/axios'
+import { computed, ref } from 'vue'
+import { ElMessageBox } from 'element-plus'
+import { Plus, Download } from '@element-plus/icons-vue'
 import type { AssemblyContext } from './useAssembly'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyConfiguration, ComponentInstance } from './types'
@@ -110,32 +93,23 @@ const { t } = useI18n()
 const editing = ref<ComponentInstance>()
 const editingIndex = ref(-1)
 const config = computed(() => props.context.configuration.value)
-const products = ref<{ id: string; name: string }[]>([])
-const applying = ref(false)
 defineExpose({
   dirty: computed(() => !!editing.value),
   validate: () => !editing.value
 })
 
-const searching = ref(false)
-
 /**
- * 组件行的选项直接取共享选项池：搜索后是「搜索结果 + 当前装配已选模型」，
- * 组件行已选的版本一定在里面，不会退化成裸 id。
+ * 部件行的选项直接取共享选项池：搜索后是「搜索结果 + 当前装配已选模型」，
+ * 已选版本一定在里面，不会退化成裸 id。
  */
 const componentOptions = computed(() => props.context.modelOptions.value)
 
 /** 远程搜索：模型库跨产品共享，按关键词向服务端要，空关键词拉默认列表。 */
 async function searchModels(keyword: string) {
-  searching.value = true
-  try {
-    await props.context.searchModels(keyword)
-  } finally {
-    searching.value = false
-  }
+  await props.context.searchModels(keyword)
 }
 
-// 组件键/实例键由所选模型推导，新组件先留空，避免默认值被当成真实身份。
+// 部件键/实例键由所选模型推导，新部件先留空，避免默认值被当成真实身份。
 function addComponent() {
   editingIndex.value = -1
   editing.value = { key: '', instanceKey: '', title: '', modelId: '' }
@@ -165,25 +139,6 @@ async function removeComponent(index: number) {
   config.value.events = config.value.events.filter((event) => !event.key.startsWith(prefix))
 }
 
-async function applyProduct() {
-  if (!config.value?.productId) return
-  try {
-    await ElMessageBox.confirm(
-      '将用产品模板替换当前装配并停止采集，既有历史数据仍保留。',
-      '应用产品模板'
-    )
-  } catch {
-    return
-  }
-  applying.value = true
-  try {
-    await props.context.applyProduct(config.value.productId)
-    ElMessage.success('已复制产品模板，可按实际设备调整')
-  } finally {
-    applying.value = false
-  }
-}
-
 async function exportDescription() {
   const document = await props.context.describe()
   const url = URL.createObjectURL(document)
@@ -193,16 +148,6 @@ async function exportDescription() {
   link.click()
   URL.revokeObjectURL(url)
 }
-
-onMounted(async () => {
-  if (props.context.kind === 'device') {
-    const response = await request.get<{ list: typeof products.value }>({
-      url: '/iot/product/page',
-      params: { pageNo: 1, pageSize: 100 }
-    })
-    products.value = response.list
-  }
-})
 </script>
 <style scoped>
 .components-page {
@@ -219,22 +164,17 @@ onMounted(async () => {
 .components-toolbar--instances {
   justify-content: space-between;
 }
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 .toolbar-label {
   font-size: 13px;
   font-weight: 600;
   color: var(--el-text-color-primary);
   white-space: nowrap;
-}
-.product-select {
-  width: 320px;
-  max-width: 100%;
-}
-.model-option__title {
-  margin-right: 8px;
-}
-.model-option__meta {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 }
 .hint {
   margin: 0;

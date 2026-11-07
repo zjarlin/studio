@@ -1,4 +1,8 @@
 export interface ModelDocument { id: string; key: string; version: number; title: string; document: string; referenceCount?: number }
+/**
+ * 部件实例：产品/设备由多个可独立寻址的部件组成时才使用（如钢化炉的电表、三色灯）。
+ * 单体资产只用本体，不在 components 里虚构一项。
+ */
 export interface ComponentInstance {
   id?: string; key: string; instanceKey: string; title: string; modelId: string
   protocol?: ComponentProtocol | null; connectionId?: string | null
@@ -31,6 +35,10 @@ export interface EventBinding { key: string; connectionId?: string; subscription
 export interface AssemblyConfiguration {
   expectedRevision: string; modelId?: string; productId?: string; components: ComponentInstance[]
   connections: ConnectionConfiguration[]; properties: PropertyConfiguration[]; actions: ActionBinding[]; events: EventBinding[]; enabled: boolean
+  /** 本体协议：装配自身的协议与型号点位模板；点位键不带部件前缀。 */
+  protocol?: ComponentProtocol | null
+  /** 设备本体绑定的现场连接；产品模板为空。 */
+  connectionId?: string | null
 }
 export interface AssemblyView {
   owner: { kind: 'DEVICE' | 'PRODUCT'; id: string }

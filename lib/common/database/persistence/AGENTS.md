@@ -29,6 +29,11 @@ SQLite 用 `SQLiteDialect`，schema 分支按 `jdbc:postgresql:` 判定，避免
 SQLite 默认迁移目录为 `classpath:db/migration-sqlite`，缺失时报错；不要复用 PostgreSQL 迁移或关闭迁移绕过失败。
 每个连接启用外键约束和 5000ms 忙等待。进程内任务锁不提供文件级或跨进程互斥，宿主负责限制单实例。
 
+`migrationIgnoreMissing = true` 只在需要兼容「已应用但当前制品不再携带」的历史时开启；实现会同时下发
+`*:future` 与 `*:missing`。Flyway 13 的 `ignoreMigrationPatterns` 覆盖默认值（默认仅 `*:future`），
+只传 `*:missing` 会使数据库领先于制品时校验失败，这正是 2026-11-07 线上 502 的成因。不要放宽到 `*:*`，
+那会连已被改动迁移的 checksum 冲突一起放过。
+
 ## 生命周期与错误
 
 宿主负责配置 JDBC URL、凭据、schema 权限、迁移资源和连接池生命周期；连接池结束使用后必须关闭。

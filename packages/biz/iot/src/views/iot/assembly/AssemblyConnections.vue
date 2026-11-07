@@ -17,21 +17,21 @@
     </p>
     <ConnectionWizard
       v-if="setup.visible.value"
-      :components="setup.components.value"
+      :slots="setup.slots.value"
       :drivers="context.drivers.value"
       :existing="setup.existing.value"
       :stage="setup.stage.value"
       @configure="setup.configure"
       @cancel="setup.close"
     >
-      <template #verification="{ driver, componentKey }"
+      <template #verification="{ driver, slot }"
         ><ConnectionVerification
           :driver="driver"
           :dirty="context.dirty.value"
           :busy="setup.reading.value"
           :samples="setup.samples.value"
           :error="setup.error.value"
-          @read="setup.read(componentKey)"
+          @read="setup.read(slot)"
       /></template>
     </ConnectionWizard>
     <el-collapse v-else v-model="opened">
@@ -51,6 +51,7 @@
           v-model="config.connections[index]"
           :drivers="context.drivers.value"
           :protocol-mode="
+            config.connectionId === connection.id ||
             config.components.some((item) => item.connectionId === connection.id)
               ? 'fixed'
               : 'selectable'
@@ -136,6 +137,7 @@ async function removeConnection(index: number) {
   } catch {
     return
   }
+  if (config.value.connectionId === target.id) config.value.connectionId = null
   config.value.components.forEach((component) => {
     if (component.connectionId === target.id) component.connectionId = null
   })

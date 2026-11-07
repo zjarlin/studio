@@ -15,6 +15,12 @@ import org.flywaydb.core.Flyway
 import site.addzero.platform.core.CallContextProvider
 
 object DatabaseRuntime {
+    /**
+     * 兼容「已应用但当前制品不再携带」的迁移时使用的忽略规则。
+     * 必须包含 Flyway 13 的默认 `*:future`，否则显式配置会覆盖默认值并让更新版本的历史行变成校验错误。
+     */
+    internal val IGNORE_MISSING_MIGRATION_PATTERNS = arrayOf("*:future", "*:missing")
+
     fun createDataSource(config: DatabaseConfig): HikariDataSource {
         val hikariConfig = HikariConfig()
         hikariConfig.jdbcUrl = config.jdbcUrl
@@ -48,7 +54,10 @@ object DatabaseRuntime {
             configuration.failOnMissingLocations(true)
         }
         if (config.migrationIgnoreMissing) {
-            configuration.ignoreMigrationPatterns("*:missing")
+            // Flyway 13 用 ignoreMigrationPatterns 覆盖默认值（默认仅 [*:future]），显式只传 "*:missing"
+            // 会把默认的 future 容忍度丢掉：数据库比本地制品更新时反而校验失败。
+            // 因此开启该开关时同时保留 future，两类历史都容忍，checksum 冲突仍然拦截。
+            configuration.ignoreMigrationPatterns(*IGNORE_MISSING_MIGRATION_PATTERNS)
         }
         val flyway = configuration.load()
         flyway.migrate()

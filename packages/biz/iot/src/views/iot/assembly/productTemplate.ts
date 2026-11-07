@@ -1,38 +1,25 @@
-import { nextInstanceKey } from './componentKeys.mjs'
-import type { AssemblyConfiguration, ComponentInstance, ComponentProperty } from './types'
+import type {
+  AssemblyConfiguration,
+  ComponentProtocol,
+  ComponentProperty,
+  PropertyConfiguration
+} from './types'
 
-/** 只转换归属和协议唯一的旧属性；现场地址、凭据以及不支持的映射不进入模板。 */
+/**
+ * 把旧的现场映射收敛成协议模板：
+ * - 本体点位（不带部件前缀）归本体协议；
+ * - 部件点位归对应部件协议。
+ *
+ * 只转换归属和协议唯一的属性；现场地址、凭据以及不支持的映射不进入模板。
+ * 不会为了「有协议可配」虚构一个 base 部件 —— 单体资产的本体就是它自己。
+ */
 export function productTemplate(source: AssemblyConfiguration) {
   const configuration: AssemblyConfiguration = JSON.parse(JSON.stringify(source))
   const components = configuration.components
-  const rootPoints = source.properties.filter(
-    (point) =>
-      !components.some((component) =>
-        point.key.startsWith(`${component.key}.${component.instanceKey}.`)
-      )
-  )
-  let root: ComponentInstance | undefined
-  if (source.modelId && rootPoints.length) {
-    root = {
-      key: 'base',
-      instanceKey: nextInstanceKey(
-        'base',
-        components.map((component) => `${component.key}.${component.instanceKey}`)
-      ),
-      title: 'Base',
-      modelId: source.modelId
-    }
-    components.push(root)
-  }
   let mapped = 0
-  for (const component of components) {
-    component.connectionId = null
-    const prefix = `${component.key}.${component.instanceKey}.`
-    const points =
-      component === root
-        ? rootPoints
-        : source.properties.filter((point) => point.key.startsWith(prefix))
-    if (!points.length || component.protocol) continue
+
+  /** 同一批点位必须来自同一条连接，且驱动与协议一致，才可能收敛成一个模板。 */
+  function template(points: PropertyConfiguration[], prefix: string): ComponentProtocol | undefined {
     const connections = points.map((point) =>
       source.connections.find((connection) => connection.id === point.connectionId)
     )
@@ -44,7 +31,7 @@ export function productTemplate(source: AssemblyConfiguration) {
           connection?.driverId !== first.driverId || connection?.protocolCode !== first.protocolCode
       )
     )
-      continue
+      return undefined
     const properties: ComponentProperty[] = []
     for (const point of points) {
       if (
@@ -55,22 +42,42 @@ export function productTemplate(source: AssemblyConfiguration) {
       )
         continue
       properties.push({
-        key: component === root ? point.key : point.key.slice(prefix.length),
+        key: prefix ? point.key.slice(prefix.length) : point.key,
         readAddress: point.readAddress,
         writeAddress: point.writeAddress,
         scale: point.scale,
         offset: point.offset
       })
     }
-    component.protocol = {
-      driverId: first.driverId,
-      protocolCode: first.protocolCode,
-      properties
-    }
-    mapped += properties.length
+    return { driverId: first.driverId, protocolCode: first.protocolCode, properties }
   }
-  if (root?.protocol && mapped === rootPoints.length && components.length === 1)
-    configuration.modelId = undefined
+
+  for (const component of components) {
+    component.connectionId = null
+    if (component.protocol) continue
+    const prefix = `${component.key}.${component.instanceKey}.`
+    const profile = template(
+      source.properties.filter((point) => point.key.startsWith(prefix)),
+      prefix
+    )
+    if (!profile) continue
+    component.protocol = profile
+    mapped += profile.properties.length
+  }
+
+  const prefixes = components.map((component) => `${component.key}.${component.instanceKey}.`)
+  const rootPoints = source.properties.filter((point) =>
+    prefixes.every((prefix) => !point.key.startsWith(prefix))
+  )
+  if (!configuration.protocol && source.modelId && rootPoints.length) {
+    const profile = template(rootPoints, '')
+    if (profile) {
+      configuration.protocol = profile
+      mapped += profile.properties.length
+    }
+  }
+
+  configuration.connectionId = null
   configuration.connections = []
   configuration.properties = []
   configuration.actions = []

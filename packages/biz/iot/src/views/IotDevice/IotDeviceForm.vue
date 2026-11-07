@@ -39,6 +39,15 @@
 </div>
     </el-form>
 
+    <AssetProjectField
+      v-if="formType === 'update' && editingId != null"
+      model-code="iotDevice"
+      :asset-id="editingId"
+      :project-id="(formData as any).projectId"
+      :readonly="readonly"
+      @changed="emit('success', editingId)"
+    />
+
 
   </section>
 </template>
@@ -51,6 +60,7 @@ import { UploadImg } from '@ui-kit/components/UploadFile'
 import AMap from '@ui-kit/components/Map/index.vue'
 import request from '@/config/axios'
 import * as IotDeviceApi from './IotDeviceApi'
+import AssetProjectField from '@iot/components/AssetProjectField.vue'
 
 type IotDeviceFormData = Parameters<typeof IotDeviceApi.createIotDevice>[0] & RelationFormValues
 type EntityId = string | number

@@ -40,6 +40,8 @@
         @edit="editModel"
         @remove="removeModel"
       />
+      <ProductTemplatePicker :context="context" />
+      <CoreProtocolPanel :context="context" />
     </template>
   </div>
 </template>
@@ -51,6 +53,8 @@ import type { AssemblyContext } from './useAssembly'
 import type { ModelDocument } from './types'
 import ModelLibraryTable from './ModelLibraryTable.vue'
 import ModelDocumentEditor from './ModelDocumentEditor.vue'
+import ProductTemplatePicker from './ProductTemplatePicker.vue'
+import CoreProtocolPanel from './CoreProtocolPanel.vue'
 import { mergeModels } from './modelLibrary.mjs'
 const props = defineProps<{ context: AssemblyContext }>()
 const { t } = useI18n()
@@ -142,6 +146,9 @@ async function selectModel(id: string) {
     config.value.properties = config.value.properties.filter((point) => componentPoint(point.key))
     config.value.actions = config.value.actions.filter((action) => componentPoint(action.key))
     config.value.events = config.value.events.filter((event) => componentPoint(event.key))
+    // 本体协议指向旧物模型的属性；换模型后必须重新配置。
+    config.value.protocol = null
+    config.value.connectionId = null
     config.value.enabled = false
   }
   config.value.modelId = id || undefined
@@ -211,6 +218,8 @@ defineExpose({
   gap: 20px;
   height: 100%;
   min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 .toolbar,
 .selection,

@@ -144,6 +144,43 @@ class SQLiteRuntimeTest {
         }
     }
 
+    /**
+     * 回归：Flyway 13 的 ignoreMigrationPatterns 是「覆盖」而不是「追加」。
+     * 只传 "*:missing" 会丢掉默认的 "*:future"，于是「数据库已应用、当前制品不再携带」的迁移
+     * 会被报成校验失败，导致后端启动即退出（线上 2026-11-07 502 事故）。
+     */
+    @Test
+    fun `开启忽略缺失迁移后仍兼容数据库中更新的历史`(@TempDir directory: Path) {
+        val migrations = Files.createDirectory(directory.resolve("migrations"))
+        Files.writeString(migrations.resolve("V1__baseline.sql"), "CREATE TABLE probe_ignore (id INTEGER PRIMARY KEY);")
+        val config = sqliteMigrationConfig(directory).copy(
+            migrationLocations = listOf("filesystem:$migrations"),
+            migrationIgnoreMissing = true,
+        )
+        // 先应用两条迁移，模拟「本地构建产物比线上制品多一版」。
+        Files.writeString(migrations.resolve("V2__newer.sql"), "CREATE TABLE probe_newer (id INTEGER PRIMARY KEY);")
+        DatabaseRuntime.createDataSource(config).use { DatabaseRuntime.migrate(it, config) }
+        // 再退回到只携带 V1 的制品：V2 在库中已应用但本地缺失，开启忽略后必须能启动。
+        Files.delete(migrations.resolve("V2__newer.sql"))
+        DatabaseRuntime.createDataSource(config).use { dataSource -> DatabaseRuntime.migrate(dataSource, config) }
+    }
+
+    @Test
+    fun `开启忽略缺失迁移后仍拦截已应用迁移的内容改动`(@TempDir directory: Path) {
+        val migrations = Files.createDirectory(directory.resolve("migrations"))
+        val migration = migrations.resolve("V1__baseline.sql")
+        Files.writeString(migration, "CREATE TABLE probe_checksum (id INTEGER PRIMARY KEY);")
+        val config = sqliteMigrationConfig(directory).copy(
+            migrationLocations = listOf("filesystem:$migrations"),
+            migrationIgnoreMissing = true,
+        )
+        DatabaseRuntime.createDataSource(config).use { DatabaseRuntime.migrate(it, config) }
+        Files.writeString(migration, "CREATE TABLE probe_checksum (id INTEGER PRIMARY KEY, extra TEXT);")
+        DatabaseRuntime.createDataSource(config).use { dataSource ->
+            assertThrows(FlywayException::class.java) { DatabaseRuntime.migrate(dataSource, config) }
+        }
+    }
+
     @Test
     fun `SQLite JDBC URL 解析为 SQLite 方言且保留默认 schema 配置`() {
         val config = sqliteConfig(Path.of(System.getProperty("java.io.tmpdir")))
