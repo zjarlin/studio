@@ -28,6 +28,7 @@
               :record="detail"
               :show-title="false"
               @success="handleFormSuccess"
+              @project-changed="handleProjectChanged"
             />
           </div>
         </el-tab-pane>
@@ -173,6 +174,16 @@ const handleFormSuccess = async (savedId?: EntityId) => {
   await loadDetail(savedId)
   mode.value = 'update'
   await loadActiveTab()
+}
+
+/**
+ * 变更所属项目成功后，资产已经不属于当前项目：
+ * 再用旧项目上下文请求详情只会得到 403，所以这里直接关闭工作台并让列表刷新。
+ */
+const handleProjectChanged = async () => {
+  // 成功提示由 AssetProjectField 统一给出，这里只负责收起工作台并刷新列表。
+  emit('success', detail.value?.id)
+  dialogVisible.value = false
 }
 
 const open = async (nextMode: WorkspaceMode, id?: EntityId, defaults?: Record<string, unknown>) => {

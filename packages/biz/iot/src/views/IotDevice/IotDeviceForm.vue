@@ -45,7 +45,7 @@
       :asset-id="editingId"
       :project-id="(formData as any).projectId"
       :readonly="readonly"
-      @changed="emit('success', editingId)"
+      @changed="(projectId: string) => emit('project-changed', projectId)"
     />
 
 
@@ -71,7 +71,12 @@ interface RelationFormValues {
 
 defineOptions({ name: 'IotDeviceForm' })
 
-const emit = defineEmits<{ success: [id: EntityId | undefined] }>()
+// 变更项目后资产立刻离开当前项目上下文，不能按旧项目再拉一次详情；
+// 单独的 project-changed 让详情工作台关闭并让列表刷新，而不是走保存成功分支。
+const emit = defineEmits<{
+  success: [id: EntityId | undefined]
+  'project-changed': [projectId: string]
+}>()
 const message = useMessage()
 const { t } = useI18n()
 const dialogVisible = ref(false)
