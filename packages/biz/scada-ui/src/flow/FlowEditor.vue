@@ -444,7 +444,7 @@ defineExpose({ save, execute, openFlow })
             <ElSelect
               v-if="field.kind === 'select'"
               :model-value="selectedNode.config[field.key]"
-              @update:model-value="(value) => updateField(field.key, value)"
+              @update:model-value="(value: string | number | boolean | undefined) => updateField(field.key, value)"
             >
               <ElOption v-for="option in field.options ?? []" :key="option" :label="option" :value="option" />
             </ElSelect>
@@ -452,20 +452,20 @@ defineExpose({ save, execute, openFlow })
               v-else-if="field.kind === 'number'"
               :model-value="Number(selectedNode.config[field.key] ?? 0)"
               :min="0"
-              @update:model-value="(value) => updateField(field.key, value)"
+              @update:model-value="(value: string | number | boolean | undefined) => updateField(field.key, value)"
             />
             <ElInput
               v-else-if="field.kind === 'textarea'"
               type="textarea"
               :rows="3"
               :model-value="String(selectedNode.config[field.key] ?? '')"
-              @update:model-value="(value) => updateField(field.key, value)"
+              @update:model-value="(value: string | number | boolean | undefined) => updateField(field.key, value)"
             />
             <ElInput
               v-else
               :placeholder="field.placeholder"
               :model-value="String(selectedNode.config[field.key] ?? '')"
-              @update:model-value="(value) => updateField(field.key, value)"
+              @update:model-value="(value: string | number | boolean | undefined) => updateField(field.key, value)"
             />
           </ElFormItem>
         </ElForm>

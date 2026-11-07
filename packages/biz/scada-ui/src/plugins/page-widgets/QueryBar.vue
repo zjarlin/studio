@@ -17,10 +17,18 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
+interface QueryFieldMeta {
+  key: string
+  label: string
+  placeholder?: string
+  type?: string
+  options?: Array<{ label: string; value: string }>
+}
+
 const source = computed(() => String(props.config.source ?? 'product'))
 // 查询字段同样接受运行期元数据：绑定把值传进来后，筛选条件可以整组替换。
 const items = computed(() =>
-  effectiveQueryFields(source.value, props.config, props.data?.meta).map((field) => ({
+  (effectiveQueryFields(source.value, props.config, props.data?.meta) as QueryFieldMeta[]).map((field) => ({
     prop: field.key,
     label: field.label,
     placeholder: field.placeholder || '请输入' + field.label,

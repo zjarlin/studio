@@ -22,11 +22,19 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
+interface ColumnMeta {
+  key: string
+  label: string
+  width?: number
+  options?: string[]
+  emptyText?: string
+}
+
 const source = computed(() => String(props.config.source ?? 'product'))
 // 列既是渲染依据也是行归一化依据：宿主下发的运行期元数据优先，未命中回落节点配置。
 const resolvedColumns = computed(() => effectiveColumns(source.value, props.config, props.data?.meta))
 const columns = computed(() =>
-  resolvedColumns.value.map((column) => ({
+  (resolvedColumns.value as ColumnMeta[]).map((column) => ({
     prop: column.key,
     label: column.label,
     width: column.width,
