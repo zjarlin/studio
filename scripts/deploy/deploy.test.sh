@@ -25,6 +25,9 @@ grep -q 'cp -an' <<<"$inherit_block" || fail '回退分支未使用 no-clobber �
 prune_block="$(awk '/^prune_releases\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")"
 [[ -n "$prune_block" ]] || fail '无法从 deploy.sh 抽取 prune_releases'
 
+assets_block="$(awk '/^prune_stale_assets\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")"
+[[ -n "$assets_block" ]] || fail '无法从 deploy.sh 抽取 prune_stale_assets'
+
 case_one="${sandbox}/inherit"
 mkdir -p "${case_one}/web/releases/old/assets" "${case_one}/web/releases/new/assets"
 for index in $(seq 1 200); do : >"${case_one}/web/releases/old/assets/chunk-${index}.js"; done
@@ -65,6 +68,30 @@ release_keep=0
 prune_releases "$case_two" "releases/rev25"
 [[ "$(ls -1 "${case_two}/releases" | wc -l)" -eq 20 ]] || fail 'release_keep=0 时不应清理'
 pass '发行保留：保留最新 N 个，现役与本次发行不动，0 表示不清理'
+
+# —— 回归：内容寻址资源按天老化 ——
+# 继承只增不减，若没有老化，一次发布的硬链接与旧发行清理成本会随发布次数线性增长
+# （2026-11-07 线上实测 current/assets 已达 28.5 万文件 / 3.8G，清理旧发行耗时 37 秒）。
+case_four="${sandbox}/assets-retention"
+mkdir -p "${case_four}/web/current/assets"
+for index in $(seq 1 40); do : >"${case_four}/web/current/assets/chunk-${index}.js"; done
+touch -d "$(date -d '-40 days' +%Y-%m-%d) 00:00:00" "${case_four}/web/current/assets/chunk-1.js" \
+    "${case_four}/web/current/assets/chunk-2.js"
+web_state_root="${case_four}/web"
+set +u
+eval "$assets_block"
+set -u
+asset_retention_days=14
+prune_stale_assets "${web_state_root}/current/assets"
+[[ ! -e "${case_four}/web/current/assets/chunk-1.js" ]] || fail '超过保留期的资源未被老化'
+[[ -e "${case_four}/web/current/assets/chunk-40.js" ]] || fail '未超期的资源被误删'
+[[ "$(ls -1 "${case_four}/web/current/assets" | wc -l)" -eq 38 ]] || fail '老化后保留数量错误'
+asset_retention_days=0
+: >"${case_four}/web/current/assets/chunk-old.js"
+touch -d "$(date -d '-90 days' +%Y-%m-%d) 00:00:00" "${case_four}/web/current/assets/chunk-old.js"
+prune_stale_assets "${web_state_root}/current/assets"
+[[ -e "${case_four}/web/current/assets/chunk-old.js" ]] || fail 'asset_retention_days=0 时不应老化'
+pass '资源老化：按天清理过期 chunk，0 表示不清理'
 
 # —— 回归：compose 服务定义必须携带「现役发行身份」——
 # 绑定挂载源是 backend/current 符号链接，Docker 建容器时即解析成 inode；切链接不重建容器，

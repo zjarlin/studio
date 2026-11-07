@@ -116,6 +116,11 @@ health_interval="${HEALTH_INTERVAL_SECONDS:-2}"
 # 原来固定 30 次（60s）必然误报「回滚后健康未通过」，2026-10-31 构建 #22 实际踩到。
 rollback_attempts="${ROLLBACK_HEALTH_ATTEMPTS:-150}"
 release_keep="${RELEASE_KEEP:-3}"
+# 内容寻址资源（assets/*）只增不减：每个发行都从上一发行硬链接继承全部历史 chunk，
+# 于是「保留 3 个发行」限制不住它们——实测线上 current/assets 已累积到 28.5 万个文件 / 3.8G，
+# 每次发布既要把它们逐个硬链接一遍，清理旧发行时还要 rm 掉几十秒。
+# 旧 chunk 只对「已经打开、尚未刷新的页面」有用，按天老化即可；0 表示不清理。
+asset_retention_days="${ASSET_RETENTION_DAYS:-14}"
 compose_file="${runtime_root}/docker-compose.yml"
 
 # 发布前强制：源码 revision 必须已在远端主分支，否则回滚找不到对应源码。
@@ -405,9 +410,30 @@ prune_releases() {
     done < <(ls -1t -- "${root}/releases" 2>/dev/null)
 }
 
+# 老化内容寻址资源：现役发行里超过保留期的 chunk 对已打开页面已无意义，
+# 留着只会让下一次发布多继承、多清理一遍。只动 current 下的 assets，
+# 不动任何 releases/<id> 目录，历史发行自身的文件保持完整（硬链接计数各自持有）。
+# 独立成函数便于回归测试直接抽取。
+prune_stale_assets() {
+    local assets_dir="$1"
+    [[ -d "$assets_dir" ]] || return 0
+    [[ "$asset_retention_days" =~ ^[0-9]+$ ]] || { log "资源保留天数不是非负整数，跳过老化：${asset_retention_days}"; return 0; }
+    (( asset_retention_days > 0 )) || return 0
+    local removed
+    # 先 print 再 delete：顺序反过来时 find 在已删除的路径上打印会依赖实现的容错行为。
+    removed="$(find "$assets_dir" -type f -mtime "+${asset_retention_days}" -print -delete 2>/dev/null | wc -l)" || removed=0
+    (( removed > 0 )) && log "老化内容寻址资源：删除 ${removed} 个超过 ${asset_retention_days} 天的文件（${assets_dir}）"
+    return 0
+}
+
 if [[ -L "${backend_root}/current" ]]; then
     prune_releases "$backend_root" "$(readlink -- "${backend_root}/current")"
 fi
 if [[ -L "${web_state_root}/current" ]]; then
     prune_releases "$web_state_root" "$(readlink -- "${web_state_root}/current")"
+fi
+
+# 老化放在两条 prune 之后：先按发行数清理，再按天清理，避免刚被 rm 的发行里的 inode 计数干扰。
+if [[ -L "${web_state_root}/current" ]]; then
+    prune_stale_assets "${web_state_root}/current/assets"
 fi
