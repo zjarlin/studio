@@ -5,14 +5,18 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.annotation.Single
 import site.addzero.iot.device.DeviceAddress
+import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.device.DeviceConnection
 import site.addzero.iot.device.DeviceOperation
 import site.addzero.iot.polling.*
 import java.util.concurrent.TimeoutException
 
+/**
+ * 客户端只由构造参数注入：DI 宿主拿到的是进程级单例，无框架调用由 [DeviceReaders] 显式传入。
+ * 不在类内自建客户端，避免每个 reader 各起一份 SSH 隧道池。
+ */
 @Single
-internal class IndustrialDeviceReader : DeviceReader {
-    private val client = DeviceClients.create()
+internal class IndustrialDeviceReader(private val client: DeviceClient) : DeviceReader {
     override fun protocols() = client.protocols().filterNot { it.subscriptionBased && DeviceOperation.READ !in it.operations }.distinctBy { it.code }.map {
         ReadProtocol(it.code, it.name, it.connectionExample.orEmpty(), it.addressExample.orEmpty())
     }

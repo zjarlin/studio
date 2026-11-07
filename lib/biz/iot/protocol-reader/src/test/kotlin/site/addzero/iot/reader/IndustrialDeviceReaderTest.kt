@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 class IndustrialDeviceReaderTest {
-    private val reader = IndustrialDeviceReader()
+    private val reader = IndustrialDeviceReader(DeviceClients.create())
 
     @Test
     fun `discovers installed protocols and validates tags without connecting`() {

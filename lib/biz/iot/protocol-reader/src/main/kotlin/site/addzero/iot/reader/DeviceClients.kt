@@ -36,7 +36,22 @@ object DeviceClients {
     fun create(): DeviceClient = TunneledDeviceClient(InstalledDeviceClient())
 }
 
+/**
+ * DI 注入的 `DeviceClient` 必须与 [DeviceClients.create] 是同一条装配链。
+ *
+ * 曾经把 [InstalledDeviceClient] 直接标成 `@Single`：Koin 按它实现的类型注册，
+ * 宿主注入 `DeviceClient` 时拿到的是裸驱动，连接地址里的 `ssh.*` 被 PLC4X 当成未知参数
+ * 忽略（生产日志可见 "parameter 'ssh.host' is not known to driver 's7' and is ignored"），
+ * 隧道能力因此整体失效且没有报错。用委托把隧道层固定在最外层，并保持进程级单例。
+ */
 @Single
+internal class DefaultDeviceClient : DeviceClient {
+    internal val delegate: DeviceClient = DeviceClients.create()
+    override fun protocols() = delegate.protocols()
+    override fun validate(connection: DeviceConnection, addresses: List<DeviceAddress>) = delegate.validate(connection, addresses)
+    override suspend fun connect(connection: DeviceConnection) = delegate.connect(connection)
+}
+
 internal class InstalledDeviceClient : DeviceClient {
     private val industrial = IndustrialDeviceClient()
     private val nodes = NodeDeviceClients.create()
