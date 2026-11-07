@@ -6,6 +6,7 @@ import path from 'node:path'
 import { discoverPagePackages } from '../src/page-packages.ts'
 import { collectMenuCatalog } from '../src/menu-catalog.ts'
 import { filterInstalledMenus } from '../src/installed-menus.ts'
+import { collectVueFiles } from '../src/vite.ts'
 
 const roots: string[] = []
 function fixture() {
@@ -66,6 +67,29 @@ describe('依赖与菜单声明', () => {
     const file = path.join(root, 'node_modules/chosen/src/views/index.vue')
     writeFileSync(file, `<template><div v-meta="{ page: true, name: 'Broken', path: 'relative' }" /></template>`)
     expect(() => collectMenuCatalog(root, discoverPagePackages(root))).toThrow('绝对 path')
+  })
+  it('宿主 src/pages/examples 照常采集，独立示例工程按 package.json 排除', () => {
+    const root = fixture()
+    // 宿主的业务页面目录恰好叫 examples：不能因为名字被整目录跳过。
+    mkdirSync(path.join(root, 'src/pages/examples'), { recursive: true })
+    writeFileSync(
+      path.join(root, 'src/pages/examples/crud.vue'),
+      `<template><div v-meta:id="examples-crud" v-meta="{ page: true, name: '普通 CRUD', path: '/examples/crud' }" /></template>`,
+    )
+    // 独立示例工程：有自己的 package.json 与 v-meta，混进宿主会制造重复锚点。
+    mkdirSync(path.join(root, 'examples/src'), { recursive: true })
+    writeFileSync(path.join(root, 'examples/package.json'), JSON.stringify({ name: 'standalone-demo' }))
+    writeFileSync(
+      path.join(root, 'examples/src/App.vue'),
+      `<template><div v-meta:id="standalone" v-meta="{ page: true, name: '示例', path: '/standalone' }" /></template>`,
+    )
+
+    const files = collectVueFiles(root, ['.'])
+    expect(files).toContain('src/pages/examples/crud.vue')
+    expect(files).not.toContain('examples/src/App.vue')
+
+    const catalog = collectMenuCatalog(root, discoverPagePackages(root), ['src/pages'])
+    expect(catalog.menus.filter((menu) => menu.packageName === 'test-host').map((menu) => menu.component)).toEqual(['examples/crud'])
   })
   it('菜单过滤保留隐藏页面，裁剪未安装页面及空目录，不改原树', () => {
     const menus = [
