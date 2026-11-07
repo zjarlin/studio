@@ -1,4 +1,3 @@
-import { getAccessToken } from '@/utils/auth'
 import type {
   ConstantCommand,
   MetadataEditorGrantView,
@@ -38,6 +37,20 @@ export * from './metadataTypes'
 export const STUDIO_PROTOCOL_BASE = `${import.meta.env.VITE_BASE_URL || ''}/studio`
 export const STUDIO_METADATA_BASE = `${STUDIO_PROTOCOL_BASE}/api/lowcode`
 
+/**
+ * 访问令牌由宿主注入：页面包不 import 宿主的鉴权实现，避免 studio → ui 的反向依赖。
+ * 宿主启动时调用 `configureMetadataAccessToken(() => getAccessToken())`。
+ */
+type AccessTokenProvider = () => string | undefined
+let accessTokenProvider: AccessTokenProvider | undefined
+
+export const configureMetadataAccessToken = (provider: AccessTokenProvider) => {
+  accessTokenProvider = provider
+}
+
+/** 读取宿主注入的访问令牌；未注入时返回空串，由服务端决定是否放行匿名请求。 */
+export const getMetadataAccessToken = (): string => accessTokenProvider?.() || ''
+
 interface StudioProtocolResult<T> {
   code: number
   msg: string
@@ -67,7 +80,7 @@ const request = async <T>(
   options: { params?: Record<string, QueryValue>; data?: unknown } = {}
 ): Promise<T> => {
   const headers = new Headers()
-  const token = getAccessToken()
+  const token = getMetadataAccessToken()
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)
   }
@@ -93,8 +106,6 @@ const request = async <T>(
   return result.data
 }
 
-const url = (path: string) => `${STUDIO_METADATA_BASE}${path}`
-
 const api = {
   get: <T>(path: string, params?: Record<string, QueryValue>) =>
     request<T>('GET', path, { params }),
@@ -103,7 +114,7 @@ const api = {
   remove: <T>(path: string, data?: unknown) => request<T>('DELETE', path, { data }),
   download: async (path: string, params?: Record<string, QueryValue>) => {
     const headers = new Headers()
-    const token = getAccessToken()
+    const token = getMetadataAccessToken()
     if (token) {
       headers.set('Authorization', `Bearer ${token}`)
     }

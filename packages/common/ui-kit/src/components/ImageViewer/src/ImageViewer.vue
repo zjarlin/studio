@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { PropType } from 'vue'
+import { computed, ref, type PropType } from 'vue'
 import { propTypes } from '@ui-kit/utils/propTypes'
 
 defineOptions({ name: 'ImageViewer' })
@@ -18,7 +18,7 @@ const props = defineProps({
 })
 
 const getBindValue = computed(() => {
-  const propsData: Recordable = { ...props }
+  const propsData: Record<string, unknown> = { ...props }
   delete propsData.show
   return propsData
 })

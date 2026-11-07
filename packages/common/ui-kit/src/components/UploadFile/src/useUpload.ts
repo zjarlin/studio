@@ -1,7 +1,52 @@
-import * as FileApi from '@/api/infra/file'
-// import CryptoJS from 'crypto-js'
-import { UploadRawFile, UploadRequestOptions } from 'element-plus/es/components/upload/src/upload'
 import axios from 'axios'
+import { inject, type InjectionKey } from 'vue'
+import type {
+  UploadRawFile,
+  UploadRequestOptions
+} from 'element-plus/es/components/upload/src/upload'
+
+/**
+ * 文件预签名结果：字段与后端 `/infra/file/presigned-url` 契约一致。
+ */
+export interface FilePresignedUrlResult {
+  configId: number
+  uploadUrl: string
+  url: string
+  path: string
+}
+
+/**
+ * 上传接口返回：`code === 0` 表示成功，`data` 为文件地址。
+ */
+export interface UploadResponse {
+  code?: number
+  data?: string
+}
+
+/**
+ * 上传组件需要的文件接口。
+ *
+ * ui-kit 只声明契约，不 import 任何应用壳的 API 模块；
+ * 由宿主在创建应用时通过 `UPLOAD_FILE_API` 注入自己的实现。
+ */
+export interface UploadFileApi {
+  getFilePresignedUrl(
+    name: string,
+    directory?: string,
+    keepOriginalName?: boolean
+  ): Promise<FilePresignedUrlResult>
+  updateFile(data: {
+    file: UploadRawFile
+    directory?: string
+    keepOriginalName?: boolean
+  }): Promise<UploadResponse>
+  createFile?(data: Record<string, unknown>): unknown
+}
+
+/** 宿主注入上传接口的键：`app.provide(UPLOAD_FILE_API, fileApi)`。 */
+export const UPLOAD_FILE_API: InjectionKey<UploadFileApi> = Symbol(
+  'ui-kit:upload-file-api'
+)
 
 /**
  * 获得上传 URL
@@ -10,7 +55,17 @@ export const getUploadUrl = (): string => {
   return import.meta.env.VITE_BASE_URL + import.meta.env.VITE_API_URL + '/infra/file/upload'
 }
 
-export const useUpload = (directory?: string, keepOriginalName: boolean | (() => boolean) = false) => {
+export const useUpload = (
+  directory?: string,
+  keepOriginalName: boolean | (() => boolean) = false
+) => {
+  const fileApi = inject(UPLOAD_FILE_API)
+  if (!fileApi) {
+    throw new Error(
+      '[ui-kit] 上传组件缺少文件接口：请在宿主创建应用时执行 app.provide(UPLOAD_FILE_API, 文件 API)'
+    )
+  }
+
   // 后端上传地址
   const uploadUrl = getUploadUrl()
   // 是否使用前端直连上传
@@ -23,7 +78,11 @@ export const useUpload = (directory?: string, keepOriginalName: boolean | (() =>
       // 1.1 生成文件名称
       const fileName = await generateFileName(options.file)
       // 1.2 获取文件预签名地址
-      const presignedInfo = await FileApi.getFilePresignedUrl(fileName, directory, keepOriginalFileName)
+      const presignedInfo = await fileApi.getFilePresignedUrl(
+        fileName,
+        directory,
+        keepOriginalFileName
+      )
       // 1.3 上传文件（不能使用 ElUpload 的 ajaxUpload 方法的原因：其使用的是 FormData 上传，Minio 不支持）
       return axios
         .put(presignedInfo.uploadUrl, options.file, {
@@ -33,7 +92,7 @@ export const useUpload = (directory?: string, keepOriginalName: boolean | (() =>
         })
         .then(() => {
           // 1.4. 记录文件信息到后端（异步）
-          createFile(presignedInfo, options.file)
+          createFile(fileApi, presignedInfo, options.file)
           // 通知成功，数据格式保持与后端上传的返回结果一致
           return { data: presignedInfo.url }
         })
@@ -41,7 +100,8 @@ export const useUpload = (directory?: string, keepOriginalName: boolean | (() =>
       // 模式二：后端上传
       // 重写 el-upload httpRequest 文件上传成功会走成功的钩子，失败走失败的钩子
       return new Promise((resolve, reject) => {
-        FileApi.updateFile({ file: options.file, directory, keepOriginalName: keepOriginalFileName })
+        fileApi
+          .updateFile({ file: options.file, directory, keepOriginalName: keepOriginalFileName })
           .then((res) => {
             if (res.code === 0) {
               resolve(res)
@@ -68,11 +128,11 @@ const resolveKeepOriginalName = (keepOriginalName: boolean | (() => boolean)) =>
 
 /**
  * 创建文件信息
+ * @param fileApi 宿主注入的文件接口
  * @param vo 文件预签名信息
- * @param name 文件名称
  * @param file 文件
  */
-function createFile(vo: FileApi.FilePresignedUrlRespVO, file: UploadRawFile) {
+function createFile(fileApi: UploadFileApi, vo: FilePresignedUrlResult, file: UploadRawFile) {
   const fileVo = {
     configId: vo.configId,
     url: vo.url,
@@ -81,7 +141,7 @@ function createFile(vo: FileApi.FilePresignedUrlRespVO, file: UploadRawFile) {
     type: file.type,
     size: file.size
   }
-  FileApi.createFile(fileVo)
+  fileApi.createFile?.(fileVo)
   return fileVo
 }
 

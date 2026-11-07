@@ -145,3 +145,27 @@ corepack pnpm build:official
 - 图元栏可收成 40px 轨道，模板与图元仍留在同一栏；属性面板改为覆盖式浮层，未选中时收成窄轨。目录、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SystemSymbolLibrary.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
 - 设计态双击图元打开属性浮层；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
 - 缩放计算在 `canvas-kernel/src/core/viewport.mjs`，纯函数由 `viewport.test.mjs` 覆盖；不引入第二套画布或第二份图纸数据。
+
+## 图元编辑器（`symbol-editor/`）
+
+项目图元的唯一编辑实现，宿主只负责资产读写、权限与保存：
+
+- 两种模式：**部件**（直接改路径/文本）与 **模板**（Vue 模板语法的 SVG 子集）。模板由 `canvas-kernel/src/template/` 编译成图元 `parts`，画布、图库缩略图与 SVG 导出消费同一份产物。
+- 模板里的自由变量自动成为参数（`symbolTemplateVariables`），编辑器据此生成参数表；参数只影响设计期的部件生成，不是运行期绑定。
+- 渲染统一走 `SymbolParts.vue`；编辑预览、图库缩略图与运行态不再各写一份 SVG 模板。
+- 模板源码与参数随资产 `content.template` 保存；手工改过部件后不再保留旧模板，避免配方与图形对不上。
+- 颜色沿用项目图元的调色板 token（`none/body/outline/muted/accent/accentDim/warm`），不接受任意色值，落库前由共享校验复核。
+
+验证（Studio 根）：`node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs`。
+
+## 项目图元库（`symbol-library/`）
+
+项目级图元库的唯一实现，宿主（本包 `src/project-assets/ProjectDrawing.vue`）只传入项目、资产数组与禁用态：
+
+- `ProjectSymbolLibrary.vue` 只做布局与事件转发；`use-symbol-library.ts` 负责导入、在线绘制、保存、历史恢复、归档、回收站分页与切换项目时的旧响应丢弃。
+- `SymbolLibraryList.vue` 只展示图元缩略图与「编辑 / 绘制 / 归档」，缩略图走 `SymbolPreview.vue` → `SymbolParts.vue`，不复制 SVG 渲染。
+- `SymbolEditDialog.vue` 承载元数据表单、引用关系与变更历史；`SymbolDrawDialog.vue` 复用 `symbol-editor/SymbolDraftEditor.vue`；`SymbolRecycleDialog.vue` 只做分页列表与恢复事件。
+- HTTP 统一走 `src/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。
+- 变更历史与引用关系是共享展示件（`asset-history/`），画面/变量/函数资源面板也消费同一份，不再在宿主复制。
+
+验证（Studio 根）：`node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs`；宿主行为测试在 `ui` 根执行 `node --test src/features/canvas-module/project-symbol-library.test.cjs`（编译真实共享 SFC）。

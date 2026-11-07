@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getTenantId } from '@/utils/auth'
-import { useUserStore } from '@/store/modules/user'
+import { canvasIdentity } from '../host/identity'
 import SceneViewport from './SceneViewport.vue'
 import { text3dMessages } from './messages'
 import { emptyScene, exampleScene, parseScene, validateScene, SceneError, MAX_DOCUMENT_BYTES, type SceneDocument, type SceneObject } from './protocol.mjs'
 import { generateScene, getGenerationSettings, saveGenerationModel, type GenerationSettings, getProviderSettings, saveProviderSettings, getProviderModels, type ProviderSettings, type ProviderModel } from './generation'
 
 const { t } = useI18n({ useScope: 'local', messages: text3dMessages })
-const user = useUserStore()
-const storageKey = `scada.text3d.v1.${getTenantId() || 'default'}.${user.getUser.id}`
+const storageKey = `scada.text3d.v1.${canvasIdentity().tenantId || 'default'}.${canvasIdentity().userId || 'anonymous'}`
 const scene = ref<SceneDocument>(emptyScene())
 const selectedId = ref('')
 const selected = computed(() => scene.value.objects.find((node) => node.id === selectedId.value))

@@ -57,7 +57,7 @@
                     content="写入模块就是模型的归属库：决定包名前缀、可编辑的 contributor 与功能目录候选项。"
                   >
                     <el-icon class="metadata-label-help"
-                      ><Icon icon="ep:question-filled"
+                      ><QuestionFilled
                     /></el-icon>
                   </el-tooltip>
                 </template>
@@ -173,7 +173,7 @@
               表单形态
               <el-tooltip placement="top" :content="formStyleHelp">
                 <el-icon class="metadata-label-help"
-                  ><Icon icon="ep:question-filled"
+                  ><QuestionFilled
                 /></el-icon>
               </el-tooltip>
             </template>
@@ -734,7 +734,7 @@ import {
   type QueryConditionCommand,
   type RelationCommand,
 } from "../../../api/studioMetadata";
-import { Icon } from "@/components/Icon";
+import { QuestionFilled } from "@element-plus/icons-vue";
 
 defineOptions({ name: "InfraMetadataModelForm" });
 
@@ -1235,53 +1235,6 @@ const syncParamName = (item: QueryConditionCommand) => {
   autoParamNames.set(item, item.fieldCode);
 };
 
-const addField = () => {
-  formData.fields.push({
-    orderNo: (formData.fields.length + 1) * 10,
-    fieldCode: "",
-    label: "",
-    kotlinType: "String",
-    dbColumn: "",
-    required: false,
-    createWritable: true,
-    updateWritable: true,
-    listVisible: true,
-    formVisible: true,
-    formControl: "INPUT",
-    dictCode: null,
-    defaultValue: null,
-    remark: null,
-    serialized: false,
-    maxLength: null,
-    enumStorage: null,
-    key: false,
-  });
-};
-
-const addRelation = () => {
-  formData.relations.push({
-    orderNo: (formData.relations.length + 1) * 10,
-    relationCode: "",
-    label: "",
-    relationType: "MANY_TO_ONE",
-    targetModelId: null,
-    targetModelCode: "",
-    joinColumn: "",
-    mappedBy: "",
-    joinTable: "",
-    joinTableJoinColumn: "",
-    joinTableInverseColumn: "",
-    joinTableFilterColumn: "",
-    joinTableFilterValues: [],
-    joinTableFilterText: "",
-    dissociateAction: "NONE",
-    required: false,
-    listVisible: true,
-    formVisible: true,
-    createWritable: true,
-    updateWritable: true,
-  });
-};
 
 /** 空参数名、空标签或空字段条件会被后端拒绝，先给出可读提示，避免整份模型保存失败。 */
 const validateQueries = () => {

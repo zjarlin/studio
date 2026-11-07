@@ -1,13 +1,160 @@
-# SCADA 页面包
+# @zjarlin/scada-ui：可安装的组态画布模块
 
-文字生成三维场景位于 `scada/text-to-3d/index`。共用的绘图协议、CLI 和模型导出见 [text3d/README.md](src/text3d/README.md)。
+一个包就是一套画布：页面（`v-meta`）、工作台、图元编辑器、脚本/趋势/报警等能力、
+HTTP 契约与数据库资产模型都在这里。应用壳只负责注入请求、身份与项目上下文，不再复制画布实现。
 
-通过 `pages.ts` 向宿主注册页面。依赖宿主提供 Vue 3、Element Plus、`@/config/axios`、`ContentWrap` 和 `Pagination`。
+```
+canvas-kernel   通用画布引擎（Leafer、视口、插件注册表、模板编译器；零业务认知）
+scada-ui        组态画布模块（本包；页面 + 图元 + 能力 + 后端契约）
+应用壳           只注入 request / identity / projectContext / 菜单注册
+```
 
-页面路径与后端菜单 `component` 一一对应，页面不得自行创建应用壳、路由器、登录态或权限存储。
+## 1. 安装（Vue 3 宿主）
 
-工业图库与 Leafer 绘图组件见 [graphics/README.md](src/graphics/README.md)，包含 24 个工业矢量图元、工艺示例及可供 Agent 生成的绘图指令协议。宿主从现有组态页面消费组件，浏览器和桌面共用。
+```ts
+// main.ts
+import request from '@/config/axios'
+import { createCanvasModule } from '@zjarlin/scada-ui/module'
 
-低代码大屏见 `src/dashboard/`：`dashboard.mjs` 是文档 schema 与指令的唯一事实源（同时随 JAR 发布），`charts.mjs` 输出 SVG 图表片段，`DashboardStage.vue` 负责编辑与运行态的同一套渲染，`DashboardEditor.vue` 提供组件面板、属性与数据绑定。宿主通过 `#binding` 插槽注入设备点位选择，不复制图元与协议。
+createCanvasModule({
+  request,                          // 任意实现 get/post/put/delete 的客户端
+  identity: () => ({
+    tenantId: getTenantId(),
+    userId: userStore.getUser?.id,
+    accessToken: getAccessToken()
+  }),
+  identityRevision: authRevision,   // 登录/租户切换时递增的 Ref
+  projectContext,                   // 宿主的响应式业务项目上下文（模块只读）
+  apiBase: import.meta.env.VITE_API_URL || '/admin-api',
+  dashboard: defineAsyncComponent(() => import('@/views/Home/Dashboard.vue'))
+})
+```
 
-页面入口统一位于 `src/views/scada/`，公开 `/pages` 的组件键直接对应 `scada/<feature>/index`，宿主无需补前缀或手动映射。
+- `request`、`identity`、`projectContext` 是**唯一注入点**；包内没有第二套 axios、token store 或项目选择状态。
+- 不传 `host` 时只取清单：`createCanvasModule().plugins`、`pagesEntry: './pages.ts'`。
+- 参考实现：`@zjarlin/ui-kit/http` 提供管理端 axios 门面（`configureHttp` + `request`）；宿主 `ui/src/config/axios` 只做一次绑定。
+
+## 2. 页面与 `v-meta` 菜单
+
+`pages.ts` 使用 `import.meta.glob('./src/views/**/*.{vue,tsx}')` 导出全部页面：
+
+```ts
+export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+```
+
+每个页面在模板根节点声明 `v-meta`：
+
+```vue
+<ProjectWorkspace
+  v-meta:id="'scada-screen'"
+  v-meta="{ page: true, name: '画面工作台', path: '/scada/screen',
+            parent: '/scada', group: '组态', componentName: 'ScadaScreenIndex' }" />
+```
+
+- `iot-platform` 由 `virtual:page-catalog` + `ui/src/utils/routerHelper.ts` 自动合并菜单与路由；
+- 其他 Vue 框架只要把 `pages` 映射成自己的路由表即可；
+- 非 Vue 框架可直接按 `v-meta` 的 `path` 挂载同名页面组件，或把整个画布作为 Web Component 壳嵌入。
+- **画面/项目/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
+
+页面清单（`src/views/scada/`）：
+
+| path | 说明 |
+| --- | --- |
+| `/scada/screen` | 画面工作台（默认画布） |
+| `/scada/project` | 项目组态（同一工作台） |
+| `/scada/flow` | 流程编排（同一工作台，`initial-tool="flows"`） |
+| `/scada/runtime` | 运行预览（同一画布切运行态，隐藏页） |
+| `/scada/script` | 脚本管理（在线写代码 + 沙箱试算） |
+| `/scada/trend`、`/scada/control` 等 | 能力页，全部在本包 `capabilities/` |
+
+## 3. 数据与 SQL（图元必须落库）
+
+图元、画面、变量、函数、脚本、流程、大屏、控制逻辑都在**同一张资产表**：
+
+| 表 | 作用 |
+| --- | --- |
+| `iot_scada_asset` | `kind` 区分 `SYMBOL` / `SCREEN` / `DASHBOARD` / `VARIABLE` / `FUNCTION` / `SCRIPT` / `FLOW` / `CONTROL_LOGIC`；`content` 存 JSON，`revision` 做乐观锁，`deleted` 做归档 |
+| `iot_scada_state` | 项目级修订与布局快照 |
+| `iot_scada_asset_change` | 资产变更历史与恢复 |
+| `iot_scada_variable_runtime` / `_history` | 变量运行读数与历史 |
+
+迁移**只维护一份**，位于后端契约模块，不在前端包内复制 SQL：
+
+```
+studio/lib/biz/iot/iot-contracts/src/main/resources/db/migration/
+  V20261011_230000__scada_project_assets.sql
+  V20261015_090000__scada_symbol_asset.sql
+studio/lib/biz/iot/iot-contracts/src/main/resources/db/migration-sqlite/
+  （同版本 SQLite 方言）
+```
+
+图元读取/保存/归档/恢复/历史全部走后台接口，前端不把图元写进 localStorage：
+
+```
+GET  /iot/scada-asset/state?projectId=
+GET  /iot/scada-asset/runtime?projectId=
+PUT  /iot/scada-asset/resource
+POST /iot/scada-asset/delete-resource
+POST /iot/scada-asset/restore-resource
+GET  /iot/scada-asset/archived
+GET  /iot/scada-asset/changes
+GET  /iot/scada-asset/changes/{changeId}
+POST /iot/scada-asset/preview | /runtime | /bundle
+```
+
+画面/项目/流程的读写在 `src/api/scadaApi.ts`；文本转 3D 的智能体接口在 `src/text3d/generation.ts`。
+所有请求统一经 `configureCanvasModule({ request })` 注入的客户端。
+
+## 4. 插件机制
+
+`canvas-kernel` 定义 `CanvasPlugin` / `SymbolPlugin`，`scada-ui` 只装配默认工业图元：
+
+```ts
+import { createCanvasModule } from '@zjarlin/scada-ui/module'
+import type { CanvasPlugin } from '@zjarlin/canvas-kernel/plugin'
+
+const myPlugin: CanvasPlugin = {
+  id: 'my-industry',
+  symbols: [{ code: 'custom_valve', category: '阀门', parts: [...], properties: [...] }],
+  slots: { leftPanel: MyPanel }   // 可选：工具栏、左右面板、属性页
+}
+
+createCanvasModule({ request })
+// 宿主把插件继续传给 IndustrialLibrary / ProjectDrawing：
+// <IndustrialLibrary :plugins="[...base, myPlugin]" />
+```
+
+- 图元定义 `parts` 与运行态共用同一份 `SymbolParts.vue`；
+- `properties/events` 由插件声明，属性面板与事件映射按注册表解析；
+- 冲突符号 `fail fast`，不会静默覆盖；
+- 页面控件（查询栏、表格、左树右表）本身就是插件：`src/plugins/page-widgets/`。
+
+## 5. 在线写代码 / preview.js 的原理
+
+图元模板编辑器 = `preview.js` 的落地版本，位置在 `src/graphics/symbol-editor/`：
+
+1. Monaco 里写 Vue 模板语法的 SVG 子集（`<path>`、`<text>`、`<image>`、`v-if`、`v-for`、插值）；
+2. `canvas-kernel/src/template/symbol-template.mjs` 手写解析/求值，**不使用 `@vue/compiler-*`、不使用 `eval`、不建 iframe**；
+3. 表达式只允许白名单成员访问，阻止原型链与函数调用穿透；
+4. 编译产物是图元 `parts`，编辑器用 `SymbolParts.vue` 实时预览；
+5. 模板里的自由变量自动成为参数（`symbolTemplateVariables`），参数面板直接生成；
+6. 保存时写入 `iot_scada_asset(kind='SYMBOL')` 的 `content.template = { source, parameters }`，JVM 侧 `ScadaAssetValidation` 再校验一次；
+7. 颜色只接受调色板 token（`none/body/outline/muted/accent/accentDim/warm`），`#RRGGBB` 仅预览可用。
+
+脚本能力在 `src/capabilities/scada-script/`：编辑与沙箱试算在前端（纯函数、无 DOM/网络），
+保存走资产接口，真正的执行仍由 JVM `RUN_SCRIPT` 读取已保存脚本完成——前端不成为第二个执行引擎。
+
+## 6. 验证
+
+```bash
+# 纯逻辑与模板/图元编辑器
+node --test studio/packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs \
+           studio/packages/common/canvas-kernel/src/template/symbol-template.test.mjs
+
+# 宿主行为（编译真实 SFC）
+cd ui && node --test src/features/canvas-module/project-symbol-library.test.cjs
+
+# 全量前端测试 + 构建
+cd ui && npm test
+cd ui && NODE_OPTIONS=--max-old-space-size=8192 ./node_modules/.bin/vite build --mode development
+```

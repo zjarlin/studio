@@ -18,23 +18,23 @@
         <img :src="modelValue" class="upload-image" />
         <div class="upload-handle" @click.stop>
           <div v-if="!disabled" class="handle-icon" @click="editImg">
-            <Icon icon="ep:edit" />
-            <span v-if="showBtnText">{{ t('action.edit') }}</span>
+            <Edit />
+            <span v-if="showBtnText">{{ t('action.edit', '编辑') }}</span>
           </div>
           <div class="handle-icon" @click="imagePreview(modelValue)">
-            <Icon icon="ep:zoom-in" />
-            <span v-if="showBtnText">{{ t('action.detail') }}</span>
+            <ZoomIn />
+            <span v-if="showBtnText">{{ t('action.detail', '查看') }}</span>
           </div>
           <div v-if="showDelete && !disabled" class="handle-icon" @click="deleteImg">
-            <Icon icon="ep:delete" />
-            <span v-if="showBtnText">{{ t('action.del') }}</span>
+            <Delete />
+            <span v-if="showBtnText">{{ t('action.del', '删除') }}</span>
           </div>
         </div>
       </template>
       <template v-else>
         <div class="upload-empty">
           <slot name="empty">
-            <Icon icon="ep:plus" />
+            <Plus />
             <!-- <span>请上传图片</span> -->
           </slot>
         </div>
@@ -48,7 +48,11 @@
 
 <script lang="ts" setup>
 import type { UploadProps } from 'element-plus'
+import { ElMessage, ElNotification } from 'element-plus'
+import { Delete, Edit, Plus, ZoomIn } from '@element-plus/icons-vue'
+import { ref } from 'vue'
 
+import { createTranslator } from '@ui-kit/utils/i18n'
 import { generateUUID } from '@ui-kit/utils/id'
 import { propTypes } from '@ui-kit/utils/propTypes'
 import { createImageViewer } from '@ui-kit/components/ImageViewer'
@@ -82,8 +86,7 @@ const props = defineProps({
   showBtnText: propTypes.bool.def(true), // 是否显示按钮文字
   directory: propTypes.string.def(undefined) // 上传目录 ==> 非必传（默认为 undefined）
 })
-const { t } = useI18n() // 国际化
-const message = useMessage() // 消息弹窗
+const t = createTranslator() // 国际化：宿主词条优先，缺省用组件内置文案
 // 生成组件唯一id
 const uuid = ref('id-' + generateUUID())
 // 查看图片
@@ -111,20 +114,20 @@ const beforeUpload: UploadProps['beforeUpload'] = (rawFile) => {
   const imgSize = rawFile.size / 1024 / 1024 < props.fileSize
   const imgType = props.fileType
   if (!imgType.includes(rawFile.type as FileTypes))
-    message.notifyWarning('上传图片不符合所需的格式！')
-  if (!imgSize) message.notifyWarning(`上传图片大小不能超过 ${props.fileSize}M！`)
+    ElNotification.warning('上传图片不符合所需的格式！')
+  if (!imgSize) ElNotification.warning(`上传图片大小不能超过 ${props.fileSize}M！`)
   return imgType.includes(rawFile.type as FileTypes) && imgSize
 }
 
 // 图片上传成功提示
 const uploadSuccess: UploadProps['onSuccess'] = (res: any): void => {
-  message.success('上传成功')
+  ElMessage.success('上传成功')
   emit('update:modelValue', res.data)
 }
 
 // 图片上传错误提示
 const uploadError = () => {
-  message.notifyError('图片上传失败，请您重新上传！')
+  ElNotification.error('图片上传失败，请您重新上传！')
 }
 </script>
 <style lang="scss" scoped>

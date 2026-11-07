@@ -1,9 +1,9 @@
 import ImageViewer from './src/ImageViewer.vue'
 import { isClient } from '@ui-kit/utils/is'
-import { createVNode, render, VNode } from 'vue'
+import { createVNode, render, type VNode } from 'vue'
 import { ImageViewerProps } from './src/types'
 
-let instance: Nullable<VNode> = null
+let instance: VNode | null = null
 
 export function createImageViewer(options: ImageViewerProps) {
   if (!isClient) return

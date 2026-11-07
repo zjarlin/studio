@@ -1,5 +1,5 @@
 <template>
-    <ContentWrap>
+    <el-card shadow="never" :body-style="{ padding: '10px' }">
         <el-form :model="form" :rules="formRules" style="display: flex;justify-content: space-between;flex-wrap: wrap;">
             <el-form-item label="省" prop="provinces" style="flex: 1;">
                 <el-select v-model="form.provinces" @change="state.loadCities" placeholder="请选择">
@@ -30,13 +30,15 @@
         </el-form>
 
         <div class="map" ref="container"></div>
-    </ContentWrap>
+    </el-card>
 </template>
 
 <!-- 墨！草木有本心、何须美人折 -->
 
 <script setup lang='ts'>
 import AMapLoader from '@amap/amap-jsapi-loader';
+import { ElMessage } from 'element-plus';
+import { nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
 
 const props = defineProps({
@@ -50,7 +52,6 @@ const props = defineProps({
     },
 })
 
-const message = useMessage()
 
 const form = reactive({
     provinces: '',
@@ -161,7 +162,7 @@ const initMap = async () => {
                 // 更新省市区选择器
                 state.map.panTo([lng, lat]);
             } else {
-                message.info(`未找到地址信息-${status}！`,);
+                ElMessage.info(`未找到地址信息-${status}！`,);
             }
         });
     };

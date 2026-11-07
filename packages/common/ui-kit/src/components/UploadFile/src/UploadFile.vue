@@ -21,7 +21,7 @@
       name="file"
     >
       <el-button type="primary">
-        <Icon icon="ep:upload-filled" />
+        <UploadFilled />
         选取文件
       </el-button>
       <template v-if="isShowTip" #tip>
@@ -68,14 +68,16 @@
 </template>
 <script lang="ts" setup>
 import { propTypes } from '@ui-kit/utils/propTypes'
+import { ElMessage } from 'element-plus'
 import type { UploadInstance, UploadProps, UploadRawFile, UploadUserFile } from 'element-plus'
+import { UploadFilled } from '@element-plus/icons-vue'
+import { ref, watch } from 'vue'
 import { isString } from '@ui-kit/utils/is'
 import { useUpload } from '@ui-kit/components/UploadFile/src/useUpload'
 import { UploadFile } from 'element-plus/es/components/upload/src/upload'
 
 defineOptions({ name: 'UploadFile' })
 
-const message = useMessage() // 消息弹窗
 const emit = defineEmits(['update:modelValue'])
 
 const props = defineProps({
@@ -101,7 +103,7 @@ const { uploadUrl, httpRequest } = useUpload(props.directory)
 // 文件上传之前判断
 const beforeUpload: UploadProps['beforeUpload'] = (file: UploadRawFile) => {
   if (fileList.value.length >= props.limit) {
-    message.error(`上传文件数量不能超过${props.limit}个!`)
+    ElMessage.error(`上传文件数量不能超过${props.limit}个!`)
     return false
   }
   let fileExtension = ''
@@ -114,14 +116,14 @@ const beforeUpload: UploadProps['beforeUpload'] = (file: UploadRawFile) => {
   })
   const isLimit = file.size < props.fileSize * 1024 * 1024
   if (!isImg) {
-    message.error(`文件格式不正确, 请上传${props.fileType.join('/')}格式!`)
+    ElMessage.error(`文件格式不正确, 请上传${props.fileType.join('/')}格式!`)
     return false
   }
   if (!isLimit) {
-    message.error(`上传文件大小不能超过${props.fileSize}MB!`)
+    ElMessage.error(`上传文件大小不能超过${props.fileSize}MB!`)
     return false
   }
-  message.success('正在上传文件，请稍候...')
+  ElMessage.success('正在上传文件，请稍候...')
   uploadNumber.value++
 }
 // 处理上传的文件发生变化
@@ -130,7 +132,7 @@ const beforeUpload: UploadProps['beforeUpload'] = (file: UploadRawFile) => {
 // }
 // 文件上传成功
 const handleFileSuccess: UploadProps['onSuccess'] = (res: any): void => {
-  message.success('上传成功')
+  ElMessage.success('上传成功')
   // 删除自身
   const body = res as { data: string }
   const index = fileList.value.findIndex(
@@ -147,11 +149,11 @@ const handleFileSuccess: UploadProps['onSuccess'] = (res: any): void => {
 }
 // 文件数超出提示
 const handleExceed: UploadProps['onExceed'] = (): void => {
-  message.error(`上传文件数量不能超过${props.limit}个!`)
+  ElMessage.error(`上传文件数量不能超过${props.limit}个!`)
 }
 // 上传错误提示
 const excelUploadError: UploadProps['onError'] = (): void => {
-  message.error('导入数据失败，请您重新上传！')
+  ElMessage.error('导入数据失败，请您重新上传！')
 }
 // 删除上传文件
 const handleRemove = (file: UploadFile) => {

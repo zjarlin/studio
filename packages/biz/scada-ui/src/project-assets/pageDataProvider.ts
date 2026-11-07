@@ -1,0 +1,651 @@
+import { reactive } from 'vue'
+import request from '../host/request'
+import { canvasProjectContext } from '../host/project-context'
+import type { NodeDataRequest } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
+import {
+  PAGE_WIDGET_CODES,
+  PAGE_LAYOUT_CODES,
+  PAGE_ASSET_ACTIONS,
+  PAGE_WIDGET_SYMBOLS,
+  formDefaults,
+  formValuesFromRow,
+  normalizeProductNodes,
+  normalizeFormValues,
+  normalizePagePayload,
+  resolveBindPatches,
+  resolveColumns,
+  resolveEffectiveMeta,
+  resolveTreeNodes,
+  validateFormValues
+} from '../plugins/page-widgets/page-widgets.mjs'
+
+// 页面控件数据提供者：把画布控件上抛的取数/动作请求转成真实接口调用。
+// 控件不直接访问网络，鉴权、取数与错误提示都收敛在这里。
+
+/** 资产表单状态：按数据来源共享，表单控件只读渲染。 */
+export interface PageFormState {
+  visible: boolean
+  mode: 'create' | 'edit'
+  id: string | number | null
+  values: Record<string, unknown>
+  errors: string[]
+  saving: boolean
+  error: string
+}
+
+export interface PageWidgetState {
+  /** 控件只读消费：分类树、表格行、分页与错误都来自这里。 */
+  tree: unknown[]
+  rows: unknown[]
+  total: number
+  pageNo: number
+  pageSize: number
+  query: Record<string, unknown>
+  /** 运行期元数据：命中元数据规则时覆盖节点配置的列/查询字段；空对象表示回落配置。 */
+  meta: Record<string, unknown>
+  /** 行选中键：由宿主回填，控件据此渲染选中态。 */
+  selectedKey: string
+  /** 树选中标识：与行选中分开，树节点高亮只认这一项。 */
+  selectedId: string
+  form: PageFormState
+  status: 'idle' | 'loading' | 'ready' | 'error'
+  error: string
+}
+
+export interface PageWidgetNode {
+  id: string
+  symbol: string
+  config?: Record<string, unknown>
+}
+
+function emptyForm(): PageFormState {
+  return {
+    visible: false,
+    mode: 'create',
+    id: null,
+    values: {},
+    errors: [],
+    saving: false,
+    error: ''
+  }
+}
+
+function emptyState(): PageWidgetState {
+  return {
+    tree: [],
+    rows: [],
+    total: 0,
+    pageNo: 1,
+    pageSize: 10,
+    query: {},
+    meta: {},
+    selectedKey: '',
+    selectedId: '',
+    form: emptyForm(),
+    status: 'idle',
+    error: ''
+  }
+}
+
+function message(cause: unknown) {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+/**
+ * 一张画面内的页面控件状态机。
+ * 分类选中按数据来源共享（同来源的表格一起联动），查询条件与分页按节点独立。
+ */
+export function createPageDataStore() {
+  const byNode = reactive<Record<string, PageWidgetState>>({})
+  const nodes = new Map<string, PageWidgetNode>()
+  const categoryBySource = new Map<string, unknown>()
+  // 查询条件按数据来源共享：查询栏与同一来源的表格联动，与分类选中同一套规则。
+  const queryBySource = new Map<string, Record<string, unknown>>()
+  // 绑定按目标节点记录：params 提交给接口并参与元数据选择，meta 只参与元数据选择。
+  const boundByNode = new Map<string, { params: Record<string, unknown>; meta: Record<string, unknown> }>()
+  // 已取过数的控件：布局重渲染/多个视图共享同一状态时，不重复打接口。
+  const loaded = new Set<string>()
+
+  function boundOf(nodeId: string) {
+    const existing = boundByNode.get(nodeId)
+    if (existing) {
+      return existing
+    }
+    const created = { params: {}, meta: {} }
+    boundByNode.set(nodeId, created)
+    return created
+  }
+
+  /** 元数据规则看得到当前所有生效值：来源分类、查询条件与绑定写入的值。 */
+  function valuesOf(nodeId: string) {
+    const categoryId = String(categoryBySource.get(sourceOf(nodeId)) ?? '')
+    return {
+      ...(categoryId ? { categoryId } : {}),
+      ...(queryBySource.get(sourceOf(nodeId)) ?? {}),
+      ...boundOf(nodeId).meta
+    }
+  }
+
+  /**
+   * 重算某个节点的运行期元数据。
+   * 没配元数据规则时结果是空对象，控件回落节点配置——不配置就等于今天的行为。
+   */
+  function applyMeta(nodeId: string) {
+    state(nodeId).meta = resolveEffectiveMeta(nodes.get(nodeId)?.config ?? {}, valuesOf(nodeId)) ?? {}
+  }
+
+  /**
+   * 按绑定表把源控件的端口值推给目标控件：先记录参数与元数据，再让目标取数。
+   * 悬空目标（节点已删）直接忽略，不把配置错误升级成运行时异常。
+   */
+  async function applyBindings(nodeId: string, port: string, payload: Record<string, unknown>) {
+    const patches = resolveBindPatches(nodes.get(nodeId)?.config?.binds, port, payload)
+    const targets = new Set<string>()
+    for (const patch of patches) {
+      if (!nodes.has(patch.nodeId)) {
+        continue
+      }
+      const bound = boundOf(patch.nodeId)
+      bound.meta = { ...bound.meta, ...patch.params }
+      if (patch.input === 'params') {
+        bound.params = { ...bound.params, ...patch.params }
+      }
+      targets.add(patch.nodeId)
+    }
+    for (const target of targets) {
+      applyMeta(target)
+      await load(target)
+    }
+  }
+
+  function state(nodeId: string): PageWidgetState {
+    byNode[nodeId] ||= emptyState()
+    return byNode[nodeId]
+  }
+
+  /** 按请求里声明的联动目标找节点；找不到（节点已删/未配置）时返回 undefined 走同来源。 */
+  function linkedNodeOf(value: unknown) {
+    const id = typeof value === 'string' ? value.trim() : ''
+    return id ? nodes.get(id) : undefined
+  }
+
+  function sourceOf(nodeId: string) {
+    return String(nodes.get(nodeId)?.config?.source ?? 'product')
+  }
+
+  async function fetchTree(_nodeId: string, current: PageWidgetState) {
+    // 左侧树只列业务产品本身，不再引入产品/设备分类。
+    // 配了静态树数据就不再请求接口：配置是唯一数据源。
+    const configured = resolveTreeNodes(nodes.get(_nodeId)?.config ?? {})
+    if (configured.length) {
+      current.tree = configured
+      return
+    }
+    const payload = await request.get({
+      url: '/iot/product/page',
+      params: { pageNo: 1, pageSize: 200 }
+    })
+    current.tree = normalizeProductNodes(payload)
+  }
+
+  async function fetchList(
+    _nodeId: string,
+    current: PageWidgetState,
+    overrides: Record<string, unknown> = {}
+  ) {
+    applyMeta(_nodeId)
+    const source = String(nodes.get(_nodeId)?.config?.source ?? 'product')
+    const pageNo = Number(overrides.pageNo) || current.pageNo || 1
+    const pageSize = Number(overrides.pageSize) || current.pageSize || 10
+    // 左侧树选中的是产品：设备列表按 productId 收窄，不再走分类参数。
+    const selectedProductId = String(categoryBySource.get(source) ?? '')
+    // 绑定参数最后合并：它来自控件间联动，比来源级条件更具体。
+    const params: Record<string, unknown> = {
+      pageNo,
+      pageSize,
+      ...(queryBySource.get(source) ?? {}),
+      ...overrides,
+      ...(source === 'device' && selectedProductId ? { productId: selectedProductId } : {}),
+      ...boundOf(_nodeId).params
+    }
+    delete params.source
+    const payload =
+      source === 'device'
+        ? await request.get({ url: '/iot/device/page', params })
+        : await request.get({ url: '/iot/product/page', params })
+    // 列由节点配置决定，行归一化跟着同一份列定义走，配置出来的列才能取到值。
+    const nodeConfig = nodes.get(_nodeId)?.config ?? {}
+    const normalized = normalizePagePayload(source, payload, resolveColumns(source, nodeConfig))
+    current.rows = normalized.rows
+    current.total = normalized.total
+    current.pageNo = pageNo
+    current.pageSize = pageSize
+  }
+
+  /** 把来源级查询条件同步到该来源的每个控件节点，保证各控件显示一致。 */
+  function applyQueryToSource(source: string, query: Record<string, unknown>) {
+    for (const node of nodes.values()) {
+      if (String(node.config?.source ?? 'product') !== source) continue
+      state(node.id).query = { ...query }
+    }
+  }
+
+  /** 把来源级表单状态同步到该来源的每个控件节点，表单控件与列表看到同一份状态。 */
+  function applyFormToSource(source: string, form: PageFormState) {
+    for (const node of nodes.values()) {
+      if (String(node.config?.source ?? 'product') !== source) continue
+      state(node.id).form = { ...form, values: { ...form.values } }
+    }
+  }
+
+  /**
+   * 同来源的所有表格节点一起取数，保证分类/查询变化时列表同步。
+   * 条件变化必须回到第 1 页：否则在第 3 页选产品会看到空列表，
+   * 用户会误判成「这个产品没有设备」，而实际只是页码越界。
+   */
+  async function refreshTablesOfSource(source: string, resetPage = false) {
+    const tables = [...nodes.values()].filter(
+      (node) => node.symbol === PAGE_WIDGET_SYMBOLS.assetTable && String(node.config?.source ?? 'product') === source
+    )
+    for (const node of tables) {
+      if (resetPage) state(node.id).pageNo = 1
+      await load(node.id)
+    }
+  }
+
+  /** 首次出现时取一次数；repeat 为 false 时重复调用直接返回。 */
+  async function ensure(nodeId: string) {
+    if (!nodes.has(nodeId) || loaded.has(nodeId)) return
+    loaded.add(nodeId)
+    await load(nodeId)
+  }
+
+  async function load(nodeId: string) {
+    const current = state(nodeId)
+    const node = nodes.get(nodeId)
+    if (!node) {
+      return
+    }
+    try {
+      current.status = 'loading'
+      current.error = ''
+      applyMeta(nodeId)
+      if (node.symbol === PAGE_WIDGET_SYMBOLS.categoryTree) {
+        await fetchTree(nodeId, current)
+      } else if (node.symbol === PAGE_WIDGET_SYMBOLS.assetTable) {
+        await fetchList(nodeId, current)
+      }
+      current.status = 'ready'
+    } catch (cause) {
+      current.status = 'error'
+      current.error = message(cause)
+    }
+  }
+
+  async function page(nodeId: string, pageNo: number, pageSize: number) {
+    const current = state(nodeId)
+    try {
+      current.status = 'loading'
+      current.error = ''
+      await fetchList(nodeId, current, { pageNo, pageSize })
+      current.status = 'ready'
+    } catch (cause) {
+      current.status = 'error'
+      current.error = message(cause)
+    }
+    return byNode
+  }
+
+  async function refreshSource(source: string) {
+    const trees = [...nodes.values()].filter(
+      (node) =>
+        node.symbol === PAGE_WIDGET_SYMBOLS.categoryTree &&
+        String(node.config?.source ?? 'product') === source
+    )
+    for (const node of trees) {
+      await load(node.id)
+    }
+  }
+
+  /** 画面加载或进入运行态时登记节点，供共享状态与联动使用。 */
+  /**
+   * 登记本画面的页面控件。
+   * `layoutChildren` 是布局图元内部子控件（树/查询/表格/表单）：它们不在节点表里，
+   * 但走同一套状态与取数逻辑——布局只负责分栏，不另立一套实现。
+   */
+  function register(list: PageWidgetNode[], layoutChildren: PageWidgetNode[] = []) {
+    nodes.clear()
+    boundByNode.clear()
+    loaded.clear()
+    // 节点状态挂在响应式对象上：重新登记时先清空，避免上一张画面的旧状态混进来。
+    for (const key of Object.keys(byNode)) {
+      delete byNode[key]
+    }
+    for (const node of list) {
+      if (!PAGE_WIDGET_CODES.includes(node.symbol)) continue
+      // 布局图元本身由 layoutDataProvider 维护区域，避免两套状态互相覆盖。
+      if (PAGE_LAYOUT_CODES.includes(node.symbol)) continue
+      nodes.set(node.id, node)
+      state(node.id)
+    }
+    for (const child of layoutChildren) {
+      nodes.set(child.id, child)
+      state(child.id)
+    }
+  }
+
+  /**
+   * 处理控件请求：查询/重置/翻页取列表，刷新取树，选中分类联动同来源表格。
+   * 变更类动作交给宿主，控件层不自动取数。
+   */
+  async function handle(payload: NodeDataRequest) {
+    const nodeId = payload.nodeId
+    // 控件可以不带 source（例如未配置来源的按钮）：回落到节点自身配置。
+    // 请求里显式带来源就优先用它；空串/缺省才回落到节点配置。
+    const payloadSource =
+      typeof payload.params?.source === 'string' ? payload.params.source.trim() : ''
+    const source = payloadSource || sourceOf(nodeId) || 'product'
+    const current = state(nodeId)
+    if (payload.kind === 'select') {
+      const row = payload.params?.row as Record<string, unknown> | undefined
+      if (row) {
+        // 行选中：先记选中态，再按绑定表把行值推给目标控件。
+        current.selectedKey = String(payload.params?.rowKey ?? row.id ?? '')
+        applyMeta(nodeId)
+        await applyBindings(nodeId, 'row', { row })
+        return byNode
+      }
+      // 布局里的树与表同属一份来源：用「来源 + 区域」认出来，选中产品后只刷新同来源的表格。
+      const rawCategory = payload.params?.categoryId
+      const categoryId =
+        typeof rawCategory === 'string' || typeof rawCategory === 'number'
+          ? String(rawCategory).trim()
+          : ''
+      // 选中项落到「列表」的来源上：布局树用 linkedTo 指明要刷新哪张表；
+      // 没配联动（平铺树）时沿用同来源，行为与之前一致。
+      const linkedNode = linkedNodeOf(payload.params?.linkedTo)
+      const targetSource = linkedNode
+        ? String(linkedNode.config?.source ?? source)
+        : source
+      if (categoryId) categoryBySource.set(targetSource, categoryId)
+      else categoryBySource.delete(targetSource)
+      current.selectedKey = categoryId
+      current.selectedId = categoryId
+      await refreshTablesOfSource(targetSource, true)
+      await applyBindings(nodeId, 'categoryId', { value: categoryId ?? '' })
+      return byNode
+    }
+    if (payload.kind === 'query') {
+      const query = payload.params?.query as Record<string, unknown> | undefined
+      if (query) {
+        // 查询栏提交：条件写进来源并刷新同来源表格，避免只更新没有列表的查询栏节点。
+        queryBySource.set(source, { ...query })
+        applyQueryToSource(source, query)
+        await refreshTablesOfSource(source, true)
+        await applyBindings(nodeId, 'query', { value: query })
+        return byNode
+      }
+      // 只带页码的查询来自分页控件，复用同一取数路径。
+      const pageNo = Number(payload.params?.pageNo) || current.pageNo
+      const pageSize = Number(payload.params?.pageSize) || current.pageSize
+      await page(nodeId, pageNo, pageSize)
+      return byNode
+    }
+    if (payload.kind === 'reset') {
+      queryBySource.delete(source)
+      applyQueryToSource(source, {})
+      categoryBySource.delete(source)
+      // 重置同时清空树高亮：选中态是条件的一部分，不能留下与列表不一致的高亮。
+      // 树节点自身的来源是 product，它通过 linkSource 指向被过滤的表格，必须按目标来源判断。
+      for (const node of nodes.values()) {
+        if (node.symbol !== PAGE_WIDGET_SYMBOLS.categoryTree) {
+          continue
+        }
+        const target = linkedNodeOf(node.config?.linkSource)
+        const targetSource = String(target?.config?.source ?? node.config?.source ?? 'product')
+        if (targetSource === source) {
+          state(node.id).selectedId = ''
+        }
+      }
+      // 重置是「清空全部条件」，绑定写入的参数同样属于条件，一起清掉。
+      for (const node of nodes.values()) {
+        if (String(node.config?.source ?? 'product') === source) {
+          boundByNode.delete(node.id)
+        }
+      }
+      await refreshTablesOfSource(source, true)
+      return byNode
+    }
+    if (payload.kind === 'refresh') {
+      // 刷新不是「只刷新被点的那个控件」：左树右表是一对，
+      // 只刷表格会出现「产品新增了但树里没有」的错觉，反之表格也看不到新归属。
+      // 因此按 linkSource 把关联的树一起刷新，其余场景仍只刷当前节点。
+      await load(nodeId)
+      for (const node of nodes.values()) {
+        if (node.symbol !== PAGE_WIDGET_SYMBOLS.categoryTree) continue
+        if (String(node.config?.linkSource ?? '') !== nodeId) continue
+        await load(node.id)
+      }
+      // 反过来：点树上的刷新时，也带着它指向的表格一起取数。
+      const target = linkedNodeOf(nodes.get(nodeId)?.config?.linkSource)
+      if (target && target.symbol === PAGE_WIDGET_SYMBOLS.assetTable) {
+        await load(target.id)
+      }
+      return byNode
+    }
+    return byNode
+  }
+
+  /**
+   * 新增/编辑提交：设备必须带上业务项目与所属产品。
+   * 这两个值是上下文而不是用户输入，缺一个都不该静默提交，否则会产生无归属的脏设备。
+   */
+  async function saveAsset(source: string, mode: 'create' | 'edit', id: string | number | null, values: Record<string, unknown>) {
+    if (source === 'device') {
+      const projectId = canvasProjectContext().id
+      if (!projectId) {
+        throw new Error('缺少当前业务项目，请先在右上角选择项目')
+      }
+      // 左侧产品树选中的就是所属产品：新增时必填，编辑时不覆盖已有归属。
+      const productId = String(categoryBySource.get('device') ?? '')
+      if (mode === 'create' && !productId) {
+        throw new Error('请先在左侧选择所属产品')
+      }
+      const context: Record<string, unknown> = { projectId }
+      if (mode === 'create') {
+        context.productId = productId
+      } else {
+        // 编辑只回填未变更的归属：已选产品时以当前选择为准，避免保存后跳出左侧筛选。
+        if (productId) context.productId = productId
+      }
+      if (mode === 'edit' && id !== null) {
+        await request.put({ url: '/iot/device/update', data: { ...values, ...context, id } })
+      } else {
+        await request.post({ url: '/iot/device/create', data: { ...values, ...context } })
+      }
+      return
+    }
+    if (mode === 'edit' && id !== null) {
+      await request.put({ url: '/iot/product/update', data: { ...values, id } })
+    } else {
+      await request.post({ url: '/iot/product/create', data: values })
+    }
+  }
+
+  async function removeAsset(source: string, id: string | number | null) {
+    if (id === null || id === '') {
+      throw new Error('删除缺少资产标识')
+    }
+    const url = source === 'device' ? '/iot/device/delete' : '/iot/product/delete'
+    await request.delete({ url, params: { id } })
+  }
+
+  /**
+   * 变更类动作：新增/编辑打开表单，提交调用真实新增或更新接口，删除直接按标识删除。
+   * 提交与删除成功后刷新同来源列表；失败把错误留在表单上，不静默忽略。
+   */
+  async function runAction(payload: NodeDataRequest) {
+    const nodeId = payload.nodeId
+    // 请求里显式带来源就优先用它；空串/缺省才回落到节点配置。
+    const payloadSource =
+      typeof payload.params?.source === 'string' ? payload.params.source.trim() : ''
+    const source = payloadSource || sourceOf(nodeId) || 'product'
+    const action = String(payload.params?.action ?? '')
+    const detail = (payload.params?.payload as Record<string, unknown>) ?? {}
+    const current = state(nodeId)
+    if (!PAGE_ASSET_ACTIONS.includes(action)) {
+      await actionHandler(payload)
+      return byNode
+    }
+    if (action === 'create') {
+      applyFormToSource(source, {
+        visible: true,
+        mode: 'create',
+        id: null,
+        values: formDefaults(source),
+        errors: [],
+        saving: false,
+        error: ''
+      })
+      return byNode
+    }
+    if (action === 'edit') {
+      const row = (detail.row as Record<string, unknown>) ?? {}
+      applyFormToSource(source, {
+        visible: true,
+        mode: 'edit',
+        id: (row.id as string | number) ?? null,
+        values: formValuesFromRow(source, row),
+        errors: [],
+        saving: false,
+        error: ''
+      })
+      return byNode
+    }
+    if (action === 'cancel') {
+      applyFormToSource(source, emptyForm())
+      return byNode
+    }
+    const form = current.form
+    if (action === 'submit') {
+      const values = normalizeFormValues(
+        source,
+        (detail.values as Record<string, unknown>) ?? form.values
+      ) as Record<string, unknown>
+      const mode = detail.mode === 'edit' ? 'edit' : 'create'
+      const id = (detail.id as string | number) ?? form.id
+      const errors = validateFormValues(source, values) as string[]
+      if (errors.length) {
+        applyFormToSource(source, { ...form, errors, values, error: '' })
+        return byNode
+      }
+      try {
+        applyFormToSource(source, {
+          ...form,
+          values: { ...(values as Record<string, unknown>) },
+          errors: [],
+          saving: true,
+          error: ''
+        })
+        await saveAsset(source, mode, id, values)
+        applyFormToSource(source, emptyForm())
+        // 新增/编辑后回到第 1 页：数据总量可能已变化，停在旧页码同样会误导。
+        await refreshTablesOfSource(source, true)
+      } catch (cause) {
+        applyFormToSource(source, {
+          ...state(nodeId).form,
+          values: { ...(values as Record<string, unknown>) },
+          saving: false,
+          errors: [],
+          error: message(cause)
+        })
+      }
+      return byNode
+    }
+    if (action === 'delete') {
+      const row = (detail.row as Record<string, unknown>) ?? {}
+      try {
+        current.error = ''
+        await removeAsset(source, (row.id as string | number) ?? null)
+        await refreshTablesOfSource(source, true)
+      } catch (cause) {
+        current.status = 'error'
+        current.error = message(cause)
+      }
+      return byNode
+    }
+    return byNode
+  }
+
+  /** 宿主自定义动作处理器：不在资产动作目录里的请求交给它。 */
+  let actionHandler: (payload: NodeDataRequest) => void | Promise<void> = () => {}
+  function onAction(handler: (payload: NodeDataRequest) => void | Promise<void>) {
+    actionHandler = handler
+  }
+
+  return {
+    state: byNode,
+    register,
+    ensure,
+    getState: state,
+    handle,
+    page,
+    refreshSource,
+    onAction,
+    runAction
+  }
+}
+
+export type PageDataStore = ReturnType<typeof createPageDataStore>
+
+/** 画面进入运行态时登记节点并首次取数。 */
+export async function seedPageWidgets(
+  store: PageDataStore,
+  list: PageWidgetNode[],
+  layoutChildren: PageWidgetNode[] = []
+) {
+  store.register(list, layoutChildren)
+  const targets = [...list, ...layoutChildren].filter(
+    (node) => PAGE_WIDGET_CODES.includes(node.symbol) && !PAGE_LAYOUT_CODES.includes(node.symbol)
+  )
+  if (!targets.length) {
+    return
+  }
+  const sources = [...new Set(targets.map((node) => String(node.config?.source ?? 'product')))]
+  for (const source of sources) {
+    await store.refreshSource(source)
+    await store.handle({
+      nodeId: targets[0].id,
+      kind: 'select',
+      params: { source, categoryId: '' }
+    })
+  }
+}
+
+/** 把 store 状态转成画布 pageData 契约（按节点 ID）。 */
+export function toCanvasPageData(store: PageDataStore): Record<string, Record<string, unknown>> {
+  const result: Record<string, Record<string, unknown>> = {}
+  // 依赖必须显式建立：这是普通函数，读 store.state 不会自动被 computed 追踪。
+  void Object.keys(store.state).length
+  for (const [nodeId, current] of Object.entries(store.state)) {
+    void current.rows.length
+    void current.total
+    void current.status
+    const snapshot = {
+      tree: current.tree,
+      rows: current.rows,
+      total: current.total,
+      pageNo: current.pageNo,
+      pageSize: current.pageSize,
+      query: current.query,
+      meta: current.meta,
+      selectedKey: current.selectedKey,
+      selectedId: current.selectedId,
+      form: current.form,
+      status: current.status,
+      error: current.error
+    }
+    result[nodeId] = snapshot
+  }
+  return result
+}

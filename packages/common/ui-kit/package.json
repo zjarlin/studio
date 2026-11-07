@@ -7,13 +7,17 @@
   "exports": {
     "./components/NavigationMenu": "./src/components/NavigationMenu/index.ts",
     "./components/*": "./src/components/*",
-    "./utils/*": "./src/utils/*"
+    "./utils/*": "./src/utils/*",
+    "./http": "./src/http/index.ts",
+    "./http/*": "./src/http/*"
   },
   "peerDependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",
     "@element-plus/icons-vue": "^2.3.1",
     "element-plus": "^2.9.0",
     "vue": "^3.5.0",
-    "vue-types": "^5.1.1"
+    "vue-types": "^5.1.1",
+    "axios": "^1.9.0",
+    "qs": "^6.13.0"
   }
 }

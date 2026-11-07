@@ -18,7 +18,7 @@
     >
       <div class="upload-empty">
         <slot name="empty">
-          <Icon icon="ep:plus" />
+          <Plus />
           <!-- <span>请上传图片</span> -->
         </slot>
       </div>
@@ -26,11 +26,11 @@
         <img :src="file.url" class="upload-image" />
         <div class="upload-handle" @click.stop>
           <div class="handle-icon" @click="imagePreview(file.url!)">
-            <Icon icon="ep:zoom-in" />
+            <ZoomIn />
             <span>查看</span>
           </div>
           <div v-if="!disabled" class="handle-icon" @click="handleRemove(file)">
-            <Icon icon="ep:delete" />
+            <Delete />
             <span>删除</span>
           </div>
         </div>
@@ -43,7 +43,9 @@
 </template>
 <script lang="ts" setup>
 import type { UploadFile, UploadProps, UploadUserFile } from 'element-plus'
-import { ElNotification } from 'element-plus'
+import { ElMessage, ElNotification } from 'element-plus'
+import { Delete, Plus, ZoomIn } from '@element-plus/icons-vue'
+import { ref, watch } from 'vue'
 import { createImageViewer } from '@ui-kit/components/ImageViewer'
 
 import { propTypes } from '@ui-kit/utils/propTypes'
@@ -51,7 +53,6 @@ import { useUpload } from '@ui-kit/components/UploadFile/src/useUpload'
 
 defineOptions({ name: 'UploadImgs' })
 
-const message = useMessage() // 消息弹窗
 // 查看图片
 const imagePreview = (imgUrl: string) => {
   createImageViewer({
@@ -120,7 +121,7 @@ interface UploadEmits {
 
 const emit = defineEmits<UploadEmits>()
 const uploadSuccess: UploadProps['onSuccess'] = (res: any): void => {
-  message.success('上传成功')
+  ElMessage.success('上传成功')
   // 删除自身
   const body = res as { data: string }
   const index = fileList.value.findIndex(

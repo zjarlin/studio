@@ -25,6 +25,7 @@
 
 <script setup lang='ts'>
 import { CloseBold } from '@element-plus/icons-vue'
+import { computed } from 'vue'
 
 
 const props = defineProps({

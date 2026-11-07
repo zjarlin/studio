@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getTenantId } from '@/utils/auth'
-import { useUserStore } from '@/store/modules/user'
+import { canvasIdentity } from '../../host/identity'
 import IndustrialViewport from './IndustrialViewport.vue'
 import { text3dMessages } from '../messages'
 import {
@@ -19,8 +18,7 @@ import { generateScene, getGenerationSettings, saveGenerationModel, type Generat
 
 const AGENT = 'scadaText3dIndustrial'
 const { t } = useI18n({ useScope: 'local', messages: text3dMessages })
-const user = useUserStore()
-const storageKey = `scada.text3d.industrial.v1.${getTenantId() || 'default'}.${user.getUser.id}`
+const storageKey = `scada.text3d.industrial.v1.${canvasIdentity().tenantId || 'default'}.${canvasIdentity().userId || 'anonymous'}`
 const scene = ref<IndustrialScene>(emptyIndustrialScene())
 const selectedId = ref('')
 const selected = computed(() => scene.value.equipment.find((item) => item.id === selectedId.value))

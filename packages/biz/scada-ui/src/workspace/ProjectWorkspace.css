@@ -1,0 +1,461 @@
+/* 普通路由内容块不是定高弹性容器，百分比高度会随内容塌缩。
+   这里扣除外壳和内容区留白，将其余可见区域全部交给工作台。 */
+.project-workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: max(
+    360px,
+    calc(
+      100dvh - var(--top-tool-height) - var(--tags-view-height) - var(--app-content-padding) -
+        var(--app-content-padding)
+    )
+  );
+  min-height: 0;
+  overflow: hidden;
+  color: var(--el-text-color-primary);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color);
+}
+.project-workspace:fullscreen {
+  height: 100dvh;
+  min-height: 0;
+  border: 0;
+}
+
+/* 独立运行态（mode=run）：隐藏工作台与外壳，只留运行画面铺满视口。
+   选择器写到两级类名，避免被下方窄屏媒体查询里的单类名高度覆盖。 */
+.project-workspace.project-workspace--runtime {
+  height: 100dvh;
+  min-height: 0;
+  border: 0;
+}
+.project-workspace--runtime .workspace-toolbar,
+.project-workspace--runtime .workspace-navigation,
+.project-workspace--runtime .editor-heading,
+.project-workspace--runtime .editor-status,
+.project-workspace--runtime .sidebar-backdrop {
+  display: none;
+}
+/* 运行画面按视口自适应，独立运行态下不再出现工作台级滚动条。 */
+.project-workspace--runtime .editor-content {
+  overflow: hidden;
+}
+/* 页面设计器只保留一条工作台顶栏：工具切换与标题行在这里只是重复入口，
+   全部收掉后画布才能像 IDE/CAD 一样吃满视口。 */
+.project-workspace--designer .editor-heading {
+  display: none;
+}
+.project-workspace--designer .workspace-toolbar {
+  min-height: 36px;
+  padding: 2px 8px;
+}
+.unsaved-indicator {
+  color: var(--el-color-warning);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.workspace-tool-content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.workspace-tool-content :deep(.editor-workspace) {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+}
+/* 流程编排：编辑器占满工作区，画布高度由编辑器内部网格决定。 */
+.workspace-tool-content--flows :deep(.flow-editor) {
+  flex: 1;
+  min-height: 0;
+}
+.editor-content {
+  overflow: auto;
+}
+.editor-content :deep(.device-console) {
+  height: 100%;
+  min-height: 520px;
+}
+/* 顶栏与标题行必须是单行弹性容器：早前与提示文案共用一条规则，
+   只设了 margin/行高却没设 display:flex，子元素各自换行，
+   把 40px 的顶栏撑到 88px、36px 的标题行撑到 79px，画布被白白挤掉约 90px 高度。 */
+.workspace-toolbar,
+.project-tools,
+.editor-tools,
+.editor-heading {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.startup-dialog-hint {
+  margin: 0 0 12px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.editor-status {
+  display: flex;
+  align-items: center;
+}
+.workspace-toolbar {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-height: 40px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--el-border-color);
+}
+.project-tools,
+.editor-tools {
+  min-width: 0;
+  gap: 6px;
+}
+.project-tools {
+  flex: 1;
+}
+.project-icon {
+  color: var(--el-color-primary);
+  font-size: 18px;
+  flex-shrink: 0;
+}
+h1 {
+  margin: 0 6px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.project-select {
+  width: 224px;
+  min-width: 100px;
+  max-width: 100%;
+}
+.project-count {
+  color: var(--el-text-color-secondary);
+  margin-right: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.current-project {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.file-pick {
+  flex: 0 0 auto;
+}
+.file-pick-hint {
+  min-width: 0;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+}
+.file-pick-hint.invalid {
+  color: var(--el-color-danger);
+}
+.bundle-input {
+  display: none;
+}
+.tool-button {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+}
+.workspace-body {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.workspace-body.sidebar-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.startup-icon {
+  color: var(--el-color-success);
+}
+.editor-surface {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.editor-heading {
+  flex-shrink: 0;
+  min-height: 36px;
+  gap: 10px;
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--el-border-color);
+}
+.editor-path {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.editor-path span,
+.editor-path strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-path span {
+  flex-shrink: 2;
+  color: var(--el-text-color-secondary);
+}
+.editor-path > .el-icon {
+  flex-shrink: 0;
+  color: var(--el-text-color-placeholder);
+}
+.editor-path strong {
+  font-weight: 500;
+}
+.view-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.view-dimensions {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.editor-content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.editor-content > .project-drawing,
+.editor-content > .workspace-tool-content {
+  flex: 1;
+  min-width: 0;
+}
+.editor-content > .el-empty {
+  flex: 1;
+  min-width: 0;
+}
+iframe {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  background: var(--el-bg-color);
+}
+.workspace-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 24px;
+}
+.workspace-connection-hint {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--el-color-warning-light-5);
+  border-radius: 12px;
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
+  font-size: 12px;
+}
+.workspace-state p {
+  max-width: 560px;
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.state-icon {
+  font-size: 28px;
+  color: var(--el-text-color-secondary);
+}
+.error-icon {
+  color: var(--el-color-danger);
+}
+.editor-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-bg-color);
+  font-size: 13px;
+}
+.editor-status {
+  min-height: 27px;
+  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--el-border-color);
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+.editor-status span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 0;
+  background: rgb(0 0 0 / 35%);
+}
+@media (max-width: 1100px) {
+  .project-count {
+    display: none;
+  }
+  .project-select {
+    width: 180px;
+  }
+  .workspace-body {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .project-workspace {
+    /* 窄屏仍吃满容器高度；最小高度只兜底状态页，不影响画布。 */
+    min-height: 360px;
+  }
+  .workspace-toolbar {
+    gap: 8px;
+    padding: 8px;
+  }
+  .project-tools {
+    flex-basis: 100%;
+  }
+  .project-icon,
+  h1 {
+    display: none;
+  }
+  .project-select {
+    flex: 1;
+    width: auto;
+  }
+  .editor-tools {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .workspace-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace-navigation {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 3;
+    width: min(260px, 85%);
+    background: var(--el-bg-color);
+  }
+  .view-dimensions {
+    display: none;
+  }
+  .editor-heading {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .editor-status {
+    padding: 4px 8px;
+  }
+  .import-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 工程引入（白皮书 §5.7.6 并行开发）：来源模块与冲突项预览。 */
+.import-select {
+  width: 100%;
+}
+
+.import-preview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.import-block {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  background: var(--el-fill-color-lighter);
+  font-size: 12px;
+}
+
+.import-block ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-block li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--el-text-color-regular);
+}
+
+.import-conflict {
+  flex-wrap: wrap;
+  color: var(--el-color-warning);
+}
+
+.import-empty {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+}
+
+.import-block .mono {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+
+.bundle-plan-hint {
+  margin: 0 0 10px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.bundle-plan-summary {
+  margin: 10px 0;
+  font-weight: 600;
+}

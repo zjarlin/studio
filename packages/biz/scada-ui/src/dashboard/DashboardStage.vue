@@ -180,15 +180,15 @@ function paintSymbolParts(group: Group, symbol: string, state: SymbolState) {
           width: 128,
           fontSize: part.fontSize,
           textAlign: 'center',
-          fill: colors[part.fill]
+          fill: colors[part.fill ?? 'none']
         })
       )
     } else {
       group.add(
         new Path({
           path: part.d,
-          fill: colors[part.fill],
-          stroke: colors[part.stroke!],
+          fill: colors[part.fill ?? 'none'],
+          stroke: colors[part.stroke ?? 'none'],
           strokeWidth: part.strokeWidth,
           strokeCap: 'round',
           strokeJoin: 'round'

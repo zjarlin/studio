@@ -218,8 +218,10 @@
 </template>
 <script lang="ts" setup>
 import { computed, onMounted, ref, shallowRef } from 'vue'
-import { STUDIO_OPENAPI_PATH } from '../../../../api/studioMetadata'
-import { getAccessToken } from '@/utils/auth'
+import {
+  getMetadataAccessToken,
+  STUDIO_OPENAPI_PATH
+} from '../../../../api/studioMetadata'
 
 defineOptions({ name: 'InfraMetadataApiDocs' })
 
@@ -1151,7 +1153,7 @@ const documentUrl = () => STUDIO_OPENAPI_PATH
  */
 const documentHeaders = (): Headers => {
   const headers = new Headers()
-  const token = getAccessToken()
+  const token = getMetadataAccessToken()
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)
   }
