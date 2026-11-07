@@ -86,6 +86,7 @@ const {
   busy,
   operationError,
   generation,
+  capabilities,
   narrowViewport,
   sidebarOpen,
   fullscreen,
@@ -329,7 +330,7 @@ async function importBundle(event: Event) {
         <ElIcon class="project-icon"><Folder /></ElIcon>
         <strong class="current-project">{{ activeProject?.name ?? t('scada.project') }}</strong>
         <!-- 页面设计器只需要图元画布：工程包导入属于工程维护，放在工作台里，不占设计器这一行。 -->
-        <template v-if="!designerMode">
+        <template v-if="!designerMode && capabilities.bundles">
         <ElButton
           class="file-pick"
           :disabled="controlsDisabled || !activeProject || bundleBusy"
@@ -353,6 +354,7 @@ async function importBundle(event: Event) {
         </template>
       </div>
       <div class="editor-tools">
+        <slot name="toolbar-extra" />
         <span v-if="editorDirty" class="unsaved-indicator">{{ t('scada.unsavedDrawing') }}</span>
         <ElButton
           v-if="tool === 'drawing'"
@@ -385,11 +387,13 @@ async function importBundle(event: Event) {
           <template #dropdown>
             <ElDropdownMenu>
               <ElDropdownItem
+                v-if="capabilities.bundles"
                 command="export-bundle"
                 :icon="Download"
                 :disabled="!activeProject || bundleBusy"
               >{{ t('scada.bundleExport') }}</ElDropdownItem>
               <ElDropdownItem
+                v-if="capabilities.projectImport"
                 command="project-import"
                 :icon="Upload"
                 :disabled="!activeProject"
@@ -439,6 +443,7 @@ async function importBundle(event: Event) {
         :tool="tool"
         :disabled="controlsDisabled"
         :can-manage="Boolean(activeProject)"
+        :can-recycle="capabilities.archivedViews"
         @select-view="changeEditor"
         @select-tool="changeTool"
         @create="openDialog('viewCreate')"
@@ -547,6 +552,9 @@ async function importBundle(event: Event) {
             :project-id="activeProjectId"
             :view-id="selectedViewId"
             :plugins="SCADA_SYMBOL_PLUGINS"
+            :symbol-library="capabilities.symbolLibrary"
+            :asset-history="capabilities.assetHistory"
+            :device-binding="capabilities.deviceBindings"
             :initial-category="props.initialCategory ?? ''"
             :highlight-node="highlightNode"
             :mode="mode"

@@ -113,6 +113,12 @@ const props = defineProps<{
   connected?: boolean
   /** 启动画面名称：状态栏可点击进入启动画面设置。 */
   startupViewName?: string
+  /** 宿主是否提供项目图元库（在线编写图元模板）；没有时隐藏入口。 */
+  symbolLibrary?: boolean
+  /** 宿主是否提供画面资产变更历史；没有时隐藏引用/版本入口。 */
+  assetHistory?: boolean
+  /** 是否支持按「设备 + 点位」绑定。 */
+  deviceBinding?: boolean
 }>()
 // 页面控件数据提供者：把画布控件上抛的取数/动作请求转成真实接口调用。
 const pageDataStore = createPageDataStore()
@@ -694,7 +700,7 @@ onBeforeUnmount(() => {
     >
       <template #project-library>
         <ProjectSymbolLibrary
-          v-if="mode === 'edit'"
+          v-if="mode === 'edit' && props.symbolLibrary !== false"
           :project-id="projectId"
           :assets="resources"
           :disabled="loading || saving || symbolSaving"
@@ -702,7 +708,7 @@ onBeforeUnmount(() => {
           @dirty="symbolDirty = $event"
           @saving="symbolSaving = $event"
         >
-          <template v-if="screenAsset" #summary-actions>
+          <template v-if="screenAsset && props.assetHistory !== false" #summary-actions>
             <ElButton
               link
               size="small"
@@ -722,6 +728,7 @@ onBeforeUnmount(() => {
           :update="update"
           :editing="editing"
           :variables="resources.filter((asset) => asset.kind === 'VARIABLE')"
+          :device-binding="props.deviceBinding"
           @device="emit('device', $event)"
         />
       </template>
@@ -780,6 +787,7 @@ onBeforeUnmount(() => {
       </template>
     </ElDialog>
     <ElDialog
+      v-if="props.assetHistory !== false"
       v-model="referencesVisible"
       :title="t('scada.assetReferences')"
       width="min(720px, 94vw)"

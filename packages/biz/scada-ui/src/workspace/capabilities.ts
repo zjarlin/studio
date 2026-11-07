@@ -1,0 +1,55 @@
+// 宿主能力声明：不同宿主提供的后端能力不一样，页面只显示当前宿主真的能用的入口。
+//
+// - iot-platform（JVM + 资产库）默认全开；
+// - 只有画面存储的宿主（例如 Rust/Tauri 的 DICS）用 `configureCanvasWorkspace`
+//   把工具、工程包、回收站、跨工程引入与图元库收敛到实际实现过的范围，
+//   避免页面出现点了必失败的按钮，也避免宿主再写第二份页面。
+import type { WorkspaceTool } from './useProjectWorkspace'
+
+export interface CanvasWorkspaceCapabilities {
+  /** 工作台可见工具；第一个作为默认工具。 */
+  tools?: WorkspaceTool[]
+  /** 工程包导入 / 导出。 */
+  bundles?: boolean
+  /** 画面回收站。 */
+  archivedViews?: boolean
+  /** 跨工程引入。 */
+  projectImport?: boolean
+  /** 画面模板。 */
+  templates?: boolean
+  /** 运行态入口（生成运行链接）。 */
+  runtimeEntry?: boolean
+  /** 项目图元库（在线编写图元模板）。 */
+  symbolLibrary?: boolean
+  /** 画面资产变更历史。 */
+  assetHistory?: boolean
+  /** 按「设备 + 点位」绑定（没有设备模型的宿主关掉）。 */
+  deviceBindings?: boolean
+}
+
+const defaults: Required<CanvasWorkspaceCapabilities> = {
+  tools: ['drawing', 'dashboards', 'variables', 'functions', 'devices', 'flows', 'run-link'],
+  bundles: true,
+  archivedViews: true,
+  projectImport: true,
+  templates: true,
+  runtimeEntry: true,
+  symbolLibrary: true,
+  assetHistory: true,
+  deviceBindings: true
+}
+
+let configured: CanvasWorkspaceCapabilities = {}
+
+/** 宿主启动时调用；未声明的能力保持默认（全开）。 */
+export function configureCanvasWorkspace(capabilities: CanvasWorkspaceCapabilities): void {
+  configured = { ...capabilities }
+}
+
+export function canvasWorkspaceCapabilities(): Required<CanvasWorkspaceCapabilities> {
+  const tools =
+    Array.isArray(configured.tools) && configured.tools.length
+      ? configured.tools
+      : defaults.tools
+  return { ...defaults, ...configured, tools }
+}

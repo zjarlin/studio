@@ -13,6 +13,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from '../host/i18n'
 import { canvasProjectContext } from '../host/project-context'
+import { canvasWorkspaceCapabilities } from './capabilities'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
 import request from '../host/request'
 import type { DrawingScene } from '../graphics/scene.mjs'
@@ -40,7 +41,7 @@ export type WorkspaceTool =
   | 'devices'
   | 'flows'
   | 'run-link'
-const tools: WorkspaceTool[] = [
+const allTools: WorkspaceTool[] = [
   'drawing',
   'dashboards',
   'variables',
@@ -65,6 +66,9 @@ export function useProjectWorkspace(
   initialDeviceTab = 'live'
 ) {
   const { t } = useI18n()
+  const capabilities = canvasWorkspaceCapabilities()
+  const tools = capabilities.tools.length ? capabilities.tools : allTools
+  const defaultTool = tools.includes(initialTool) ? initialTool : tools[0]
   const route = useRoute()
   const router = useRouter()
   const queryString = (key: string) =>
@@ -92,7 +96,7 @@ export function useProjectWorkspace(
   const tool = ref<WorkspaceTool>(
     tools.includes(queryString('tool') as WorkspaceTool)
       ? (queryString('tool') as WorkspaceTool)
-      : initialTool
+      : defaultTool
   )
   const deviceId = ref(queryString('device'))
   const deviceTab = ref(queryString('deviceTab') || initialDeviceTab)
@@ -254,6 +258,7 @@ export function useProjectWorkspace(
   }
 
   async function openArchivedViews() {
+    if (!capabilities.archivedViews) return
     if (controlsDisabled.value || !activeProjectId.value) return
     archivedViewsVisible.value = true
     await loadArchivedViews(1)
@@ -493,6 +498,7 @@ export function useProjectWorkspace(
 
   // 预览只更新弹窗状态，不卸载编辑器或丢弃当前资产草稿。
   async function openImportDialog() {
+    if (!capabilities.projectImport) return
     if (controlsDisabled.value) return
     openDialog('projectImport')
     importBusy.value = true
@@ -684,6 +690,7 @@ export function useProjectWorkspace(
   }
 
   function openSaveTemplate() {
+    if (!capabilities.templates) return
     if (!selectedViewId.value || selectedView.value?.editor !== 'drawing') return
     form.action = 'viewSaveTemplate'
     form.id = selectedViewId.value
@@ -807,6 +814,7 @@ export function useProjectWorkspace(
    * 复用 changeTool/changeEditor 的未保存确认与 URL 同步，不另写一套页签切换。
    */
   async function enterRuntime() {
+    if (!capabilities.runtimeEntry) return
     await changeTool('drawing')
     if (tool.value !== 'drawing') {
       return
@@ -992,6 +1000,7 @@ export function useProjectWorkspace(
   })
 
   return {
+    capabilities,
     workspace,
     projects,
     views,

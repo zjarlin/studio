@@ -9,6 +9,8 @@ import { configureCanvasProjectContext } from '../host/project-context'
 import { configureCanvasDashboard } from '../host/dashboard'
 import type { CanvasViewStore } from '../workspace/view-store'
 import { configureScadaViewStore } from '../workspace/view-store'
+import type { CanvasWorkspaceCapabilities } from '../workspace/capabilities'
+import { configureCanvasWorkspace } from '../workspace/capabilities'
 
 export interface CanvasRequestOptions {
   url: string
@@ -43,6 +45,8 @@ export interface CanvasModuleHost {
   apiBase?: string
   /** 宿主的驾驶舱页面；不传时显示占位。 */
   dashboard?: Component
+  /** 宿主实际具备的工作台能力；只传差异项，未声明的保持全开。 */
+  workspace?: CanvasWorkspaceCapabilities
 }
 
 let client: CanvasRequest | undefined
@@ -68,6 +72,9 @@ export function configureCanvasModule(options: CanvasModuleHost): void {
   }
   if (options.dashboard) {
     configureCanvasDashboard(options.dashboard)
+  }
+  if (options.workspace) {
+    configureCanvasWorkspace(options.workspace)
   }
 }
 

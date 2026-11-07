@@ -35,6 +35,8 @@ export const canvasModule = createCanvasModule()
 
 export { configureCanvasModule, canvasRequest, canvasApiBase } from './api/http'
 export { createAssetViewStore } from './workspace/asset-client'
+export { configureCanvasWorkspace } from './workspace/capabilities'
+export type { CanvasWorkspaceCapabilities } from './workspace/capabilities'
 export type { CanvasRequest, CanvasRequestOptions, CanvasModuleHost } from './api/http'
 export type { CanvasIdentity } from './host/identity'
 export type { CanvasProjectContext } from './host/project-context'

@@ -25,6 +25,8 @@ const props = defineProps<{
   tool: WorkspaceTool
   disabled: boolean
   canManage: boolean
+  /** 宿主有没有画面回收站；没有时不显示入口。 */
+  canRecycle?: boolean
 }>()
 const emit = defineEmits<{
   selectView: [id: string]
@@ -74,11 +76,15 @@ const menuItems = computed<ContextMenuItem[]>(() => {
         label: t('scada.viewCreate'),
         disabled: props.disabled || !props.canManage
       },
-      {
-        command: 'recycle',
-        label: t('scada.viewRecycleShort'),
-        disabled: props.disabled || !props.canManage
-      }
+      ...(props.canRecycle === false
+        ? []
+        : [
+            {
+              command: 'recycle' as const,
+              label: t('scada.viewRecycleShort'),
+              disabled: props.disabled || !props.canManage
+            }
+          ])
     ]
   }
   const view = menu.value.view

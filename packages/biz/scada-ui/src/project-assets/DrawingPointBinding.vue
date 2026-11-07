@@ -16,6 +16,8 @@ const props = defineProps<{
   editing: boolean
   update: (patch: { binding?: DrawingBinding }) => void
   variables: ScadaResource[]
+  /** 是否展示「设备 + 点位」绑定；没有设备模型的宿主只保留变量绑定。 */
+  deviceBinding?: boolean
 }>()
 const emit = defineEmits<{ device: [id: string] }>()
 const { t } = useI18n()
@@ -134,7 +136,7 @@ function change(patch: Partial<DrawingBinding>) {
     props.update({ binding: { ...props.node.binding, ...patch } })
   }
 }
-void searchDevices()
+if (props.deviceBinding !== false) searchDevices()
 onBeforeUnmount(() => {
   disposed = true
   sequence++
@@ -172,6 +174,7 @@ onBeforeUnmount(() => {
       >{{ t('scada.inspectBoundVariable') }} · {{ boundVariable.code }}</RouterLink
     >
     <ElSelect
+      v-if="deviceBinding !== false"
       :model-value="deviceId"
       :aria-label="t('scada.bindingDevice')"
       :placeholder="t('scada.bindingDevice')"
@@ -194,6 +197,7 @@ onBeforeUnmount(() => {
       />
     </ElSelect>
     <ElSelect
+      v-if="deviceBinding !== false"
       :model-value="node.binding?.key ?? ''"
       :aria-label="t('scada.bindingPoint')"
       :placeholder="t('scada.bindingPoint')"
