@@ -96,6 +96,29 @@ class MenuCatalogPersistenceTest {
             assertEquals("源码新名", client.findById(SystemMenu::class, 17L)?.name)
             assertEquals("/source-items", client.findById(SystemMenu::class, 17L)?.path)
 
+            // 页面包改名（metaId 换前缀）后仍是同一条菜单：必须接管原元数据行，
+            // 不能按新 identity 再插一行——system_menu_metadata.menu_id 上有唯一约束。
+            // 换包只改 metaId/packageName；名称、component、path 与当前源码默认值保持一致。
+            val renamed = declaration().copy(
+                name = "源码新名", component = "moved/index", path = "/source-items",
+                metaId = "@example/items-v2:items", packageName = "@example/items-v2",
+            )
+            assertEquals(1, service.synchronize(manifest.copy(packages = listOf("@example/items-v2"), menus = listOf(renamed))))
+            // 换包只改身份，不改已经生效的菜单名称。
+            assertEquals("源码新名", client.findById(SystemMenu::class, 17L)?.name)
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT id, menu_id FROM system_menu_metadata ORDER BY menu_id").use { rows ->
+                        assertTrue(rows.next())
+                        assertEquals("host:${renamed.metaId}", rows.getString(1))
+                        assertEquals(17L, rows.getLong(2))
+                        assertFalse(rows.next())
+                    }
+                }
+            }
+            assertTrue(service.hasDefaults(17))
+            service.synchronize(manifest)
+
             val fresh = declaration().copy(metaId = "@example/items:new", component = "new/index", path = "/new")
             val expanded = manifest.copy(menus = manifest.menus + fresh)
             service.synchronize(expanded)
