@@ -14,18 +14,24 @@ data class ComponentConfiguration(
     val instanceKey: String,
     val title: String,
     val modelId: String,
-    val protocol: ComponentProtocolConfiguration? = null,
+    val protocol: AssemblyProtocolConfiguration? = null,
     val connectionId: String? = null,
 )
 
-/** 组件模板只保存型号固有的协议和点位，不保存现场端点或凭据。 */
-data class ComponentProtocolConfiguration(
+/**
+ * 协议模板：只保存型号固有的协议与点位映射，不保存现场端点或凭据。
+ *
+ * 同一个结构既用于「本体」（点位键不带前缀，对应 [AssemblyConfiguration.protocol]），
+ * 也用于「部件」（点位键带 `组件键.实例键.` 前缀）。单体资产只需要本体，不必虚构组件。
+ */
+data class AssemblyProtocolConfiguration(
     val driverId: String,
     val protocolCode: String,
-    val properties: List<ComponentPropertyConfiguration> = emptyList(),
+    val properties: List<ProtocolPointConfiguration> = emptyList(),
 )
 
-data class ComponentPropertyConfiguration(
+/** 协议模板中的一个点位映射；key 是物模型里的属性键，不含组件前缀。 */
+data class ProtocolPointConfiguration(
     val key: String,
     val readAddress: String? = null,
     val writeAddress: String? = null,
@@ -105,6 +111,10 @@ data class AssemblyConfiguration(
     val actions: List<ActionBinding> = emptyList(),
     val events: List<EventBinding> = emptyList(),
     val enabled: Boolean = false,
+    /** 本体协议：装配自身（不含部件）的协议与型号点位模板。 */
+    val protocol: AssemblyProtocolConfiguration? = null,
+    /** 设备本体绑定的现场连接；产品模板必须为空。 */
+    val connectionId: String? = null,
 )
 data class AssemblyView(
     val nodeId: String,

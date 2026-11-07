@@ -15,11 +15,23 @@
 在 iot-platform 根目录执行 `./studio/kotlin test -m iot-assembly`；独立 Studio 仓库使用 `./kotlin test -m iot-assembly`。跨域集成验证另执行 `./studio/kotlin test -m iot-tests`。测试辅助库 iot-test-support 只作 test-dependency。
 
 
-## 组件协议模板
+## 本体协议与部件协议
 
-`ComponentConfiguration.protocol` 保存驱动、协议与基础属性地址映射；`connectionId` 仅用于设备绑定。`AssemblyWriter.save` 在事务中校验物模型属性、协议兼容和修订，绑定后补齐模板点位，保留已有设备点位 ID 与覆盖。产品拒绝现场连接及顶层运行时绑定；`applyProduct` 只复制模型与组件模板，不能复制端点或凭据。旧产品须显式转换后再套用。
+单体资产（产品/设备就是它自己）只在 `AssemblyConfiguration.protocol` + `connectionId` 配置协议与点位地址，点位键不带前缀；`components` 留空，不虚构 `base.instance1` 之类的部件。
 
-持久化依赖 PostgreSQL/SQLite 的 `V20261104_160000__component_protocol_template.sql`，宿主必须同步包含迁移。`/assembly/read?component=组件键.实例键` 只验证该设备组件的已保存可读点位；仅设备支持真实试读。回归入口为 `ComponentProtocolTest`、`ComponentProtocolIntegrationTest` 和使用隔离 schema 的 `AssemblyStoreIntegrationTest`。
+由多个可独立寻址的部件组成时才使用部件：`ComponentConfiguration.protocol` 保存该部件的驱动、协议与基础属性地址映射，`connectionId` 仅用于设备绑定，点位键为 `部件键.实例键.属性键`。部件语义对应现场的组合关系（例如钢化炉的「三色灯 + 三路电表」），不是单体资产的必经步骤。
+
+`AssemblyWriter.save` 在事务中校验物模型属性、协议兼容和修订，绑定连接后补齐模板点位，保留已有设备点位 ID 与覆盖。产品拒绝现场连接及顶层运行时绑定；`applyProduct` 只复制模型、本体协议与部件模板，不能复制端点或凭据。旧产品须显式转换后再套用。
+
+`/assembly/read?component=` 接受空串或 `core` 表示只试读本体点位，`部件键.实例键` 表示只读该部件；仅设备支持真实试读。
+
+持久化依赖 PostgreSQL/SQLite 的 `V20261107_180000__assembly_core_protocol.sql`（`iot_assembly_state` 增加 `protocol_configuration` 与 `connection_id`）与 `V20261104_160000__component_protocol_template.sql`，宿主必须同步包含迁移。回归入口为 `ComponentProtocolTest`、`CoreProtocolIntegrationTest`、`ComponentProtocolIntegrationTest` 和使用隔离 schema 的 `AssemblyStoreIntegrationTest`。
+
+## 变更所属项目
+
+`POST /iot/{device|product}/change-project`（挂在 `IotAssemblyController.parent`，与装配路由同源）接收 `{id, projectId}`，只改 `iot_device.project_id` / `iot_product.project_id` 并递增装配修订号。归属的唯一事实来源是资产表的 `project_id`；PROJECT 关系由 `iot_asset_relation` 视图派生，因此不写 `base_node_relation`。迁入与迁出都校验当前用户的成员关系，未归属资产可直接迁入。回归入口 `CoreProtocolIntegrationTest` 的变更项目用例。
+
+> 维护注意：直接对 `iot-app.iot_device` 执行 UPDATE 会让 `iot_register_asset_node()` 触发器按连接的 `search_path`（psql 默认 `public`）去找 `iot_node`，可能写进 `public.iot_node` 而不是 `iot-app.iot_node`。手工修数据必须先 `SET LOCAL search_path TO "iot-app", public;`，并同步修正 `iot-app.iot_node.archived`。
 
 ## 物模型版本删除
 

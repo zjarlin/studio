@@ -36,7 +36,9 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
     internal fun runtimeView(asset: ActiveAssembly): AssemblyView = database.read { view(it, asset.owner, asset.nodeId, authorizeModels = false) }
 
     internal fun view(connection: Connection, owner: AssemblyOwner, node: Long, authorizeModels: Boolean = true): AssemblyView {
-        val state = connection.rows("SELECT revision,enabled FROM iot_assembly_state WHERE owner_id=?", node) { it.getLong(1) to it.getBoolean(2) }.singleOrNull()
+        val state = connection.rows("SELECT revision,enabled,protocol_configuration,connection_id FROM iot_assembly_state WHERE owner_id=?", node) {
+            StoredState(it.getLong("revision"), it.getBoolean("enabled"), it.getString("protocol_configuration"), it.nullableLong("connection_id"))
+        }.singleOrNull()
         val core = connection.target(node, "MODEL")
         val product = connection.target(node, "PRODUCT")?.let { id -> connection.rows("SELECT source_id FROM iot_node WHERE id=?", id) { it.getLong(1).toString() }.singleOrNull() }
         val components = connection.rows("""SELECT c.*,m.to_node_id AS model_id,b.to_node_id AS connection_id FROM iot_component_instance c
@@ -45,7 +47,7 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
             LEFT JOIN base_node_relation b ON b.from_node_id=c.id AND b.relation='COMPONENT_CONNECTION'
             WHERE o.from_node_id=? ORDER BY o.sort,c.component_key,c.instance_key""", node) {
             val protocol = it.getString("protocol_configuration")?.let { json ->
-                database.mapper.readValue(json, ComponentProtocolConfiguration::class.java)
+                database.mapper.readValue(json, AssemblyProtocolConfiguration::class.java)
             }
             ComponentConfiguration(it.getLong("id").toString(), it.getString("component_key"), it.getString("instance_key"),
                 it.getString("title"), it.getLong("model_id").toString(), protocol, it.nullableLong("connection_id")?.toString())
@@ -77,7 +79,10 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
                 database.mapper.readValue(binding.configuration, EventBinding::class.java).copy(key = interaction.key, connectionId = binding.connectionId?.toString())
             }
         }
-        val configuration = AssemblyConfiguration((state?.first ?: 0).toString(), core?.toString(), product, components, connections, properties, actions, events, state?.second ?: false)
+        val configuration = AssemblyConfiguration(
+            (state?.revision ?: 0).toString(), core?.toString(), product, components, connections, properties, actions, events,
+            state?.enabled ?: false, database.readProtocol(state?.protocolConfiguration), state?.connectionId?.toString(),
+        )
         val documents = (listOfNotNull(core) + components.map { it.modelId.nodeId() }).distinct().map { models.get(connection, it, authorizeModels) }
         return AssemblyView(node.toString(), owner, configuration.expectedRevision, configuration, documents,
             interactions.map { InteractionIdentity(it.id.toString(), it.key, it.kind) })
@@ -96,6 +101,8 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
         ))
     }
 }
+
+internal data class StoredState(val revision: Long, val enabled: Boolean, val protocolConfiguration: String?, val connectionId: Long?)
 
 internal data class StoredInteraction(val id: Long, val owner: Long, val key: String, val kind: String, val identifier: String)
 internal fun interactions(connection: Connection, owner: Long): List<StoredInteraction> = connection.rows("""
@@ -121,6 +128,13 @@ private fun bindings(connection: Connection, interactions: List<Long>): Map<Long
     LEFT JOIN base_node_relation c ON c.from_node_id=b.id AND c.relation='CONNECTION'
     WHERE i.to_node_id IN ($placeholders) AND i.relation='INTERACTION'
 """, *interactions.toTypedArray()) { it.getLong("interaction_id") to StoredBinding(it.nullableLong("connection_id"), it.getString("read_address"), it.getString("write_address"), it.getDouble("scale"), it.getDouble("offset_value"), it.getDouble("quadratic"), it.getString("configuration")) }.toMap()
+}
+
+/** 从装配状态还原本体协议模板；空值或解析失败视为未配置。 */
+private fun AssemblyDatabase.readProtocol(configuration: String?): AssemblyProtocolConfiguration? {
+    val text = configuration?.trim().orEmpty()
+    if (text.isEmpty() || text == "{}" || text == "null") return null
+    return runCatching { mapper.readValue(text, AssemblyProtocolConfiguration::class.java) }.getOrNull()
 }
 
 /** 从属性绑定的 configuration 还原自定义点类型与参数；空对象或解析失败按默认处理。 */

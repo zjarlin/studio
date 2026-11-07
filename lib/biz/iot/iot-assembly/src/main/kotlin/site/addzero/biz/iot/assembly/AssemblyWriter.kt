@@ -32,6 +32,8 @@ class AssemblyWriter(
             expectedRevision = input.expectedRevision, productId = input.productId, enabled = false,
             components = source.configuration.components.map { it.copy(id = null, connectionId = null) },
             connections = emptyList(), properties = emptyList(), actions = emptyList(), events = emptyList(),
+            // 本体协议随模板复制，现场连接由设备自己绑定。
+            connectionId = null,
         )
         save(connection, owner, configuration)
     }
@@ -41,7 +43,7 @@ class AssemblyWriter(
         val node = database.owner(connection, owner, lock = true)
         val current = reader.view(connection, owner, node)
         if (current.revision != requested.expectedRevision) throw ValidationException("装配已被修改，请刷新后重试")
-        val input = componentProtocols(owner.kind, requested, client.protocols()) { id ->
+        val input = assemblyProtocols(owner.kind, requested, client.protocols()) { id ->
             models.get(connection, id.nodeId()).document
         }
         if (current.revision == "0") connection.execute("UPDATE iot_node SET tenant_id=? WHERE id=? AND tenant_id IS NULL", database.tenantId, node)
@@ -60,8 +62,11 @@ class AssemblyWriter(
         val connectionIds = database.saveConnections(connection, node, input.connections)
         bindComponentConnections(connection, components, input.components, connectionIds)
         database.saveInteractions(connection, node, owners, previous, input, connectionIds)
-        connection.execute("""INSERT INTO iot_assembly_state(owner_id,revision,enabled) VALUES (?,1,?)
-            ON CONFLICT(owner_id) DO UPDATE SET revision=iot_assembly_state.revision+1,enabled=EXCLUDED.enabled,updated_at=${connection.nowSql}""", node, input.enabled)
+        val coreConnection = input.connectionId?.let { requireNotNull(connectionIds[it]) { "本体连接不在当前装配中" } }
+        connection.execute("""INSERT INTO iot_assembly_state(owner_id,revision,enabled,protocol_configuration,connection_id) VALUES (?,1,?,?,?)
+            ON CONFLICT(owner_id) DO UPDATE SET revision=iot_assembly_state.revision+1,enabled=EXCLUDED.enabled,
+            protocol_configuration=EXCLUDED.protocol_configuration,connection_id=EXCLUDED.connection_id,updated_at=${connection.nowSql}""",
+            node, input.enabled, input.protocol?.let { database.mapper.writeValueAsString(it) }, coreConnection)
         val saved = reader.view(connection, owner, node)
         if (owners.isNotEmpty()) {
             val plan = reader.plan(saved)

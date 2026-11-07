@@ -26,7 +26,7 @@ class ComponentProtocolIntegrationTest {
             client.save(IotDevice { id = 2; name = "Example device"; status = 1; createTime = LocalDateTime.now() })
             val model = services.models.publish(ModelPublishInput("meter",
                 """{"@context":"https://www.w3.org/2022/wot/td/v1.1","@type":"tm:ThingModel","title":"Meter","properties":{"temperature":{"type":"number","readOnly":true}}}"""))
-            val profile = ComponentProtocolConfiguration("example", "example", listOf(ComponentPropertyConfiguration("temperature", "temperature")))
+            val profile = AssemblyProtocolConfiguration("example", "example", listOf(ProtocolPointConfiguration("temperature", "temperature")))
             val template = services.writer.save(product, AssemblyConfiguration("0", components = listOf(
                 ComponentConfiguration(key = "meter", instanceKey = "main", title = "Meter", modelId = model.id, protocol = profile))))
             val draft = services.writer.applyProduct(device, ProductAssemblyInput("1", "0"))

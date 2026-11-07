@@ -23,6 +23,7 @@ class IotAssemblyController(
     private val records: OperationStore,
     private val descriptions: IotThingDescriptionController,
     private val projectAccess: ProjectAccess,
+    private val projectMover: AssetProjectMover,
 ) {
     fun install(parent: Route, kind: AssemblyKind) {
         parent.install(ProjectAssetScope) {
@@ -40,6 +41,11 @@ class IotAssemblyController(
                     }
                 }
             }
+        }
+        // 变更所属项目：唯一入口挂在资产路由上，产品与设备各一份实现。
+        parent.post("/change-project") {
+            val input = call.receive<AssetProjectChangeInput>()
+            call.respond(projectMover.move(kind, input))
         }
         parent.route("/assembly") {
             install(AssemblyJson)
@@ -97,12 +103,26 @@ class IotAssemblyController(
             post("/read") {
                 val owner = call.assemblyOwner(kind)
                 val component: String? by call.queryParameters
-                val keys = component?.let { slot ->
-                    val view = reader.get(owner)
-                    require(view.configuration.components.any { "${it.key}.${it.instanceKey}" == slot }) { "组件不属于当前设备" }
-                    val points = view.configuration.properties.filter { it.key.startsWith("$slot.") && it.readAddress != null }
-                    require(points.isNotEmpty()) { "组件尚未配置可读点位" }
-                    points.map { it.key }.toSet()
+                val slot = component
+                // component 为空或缺省表示整个装配；显式传 core/空串表示只试读本体点位。
+                val keys = when {
+                    slot == null -> null
+                    slot.isBlank() || slot == "core" -> {
+                        val view = reader.get(owner)
+                        val prefixes = view.configuration.components.map { "${it.key}.${it.instanceKey}." }
+                        val points = view.configuration.properties.filter {
+                            it.readAddress != null && prefixes.none { prefix -> it.key.startsWith(prefix) }
+                        }
+                        require(points.isNotEmpty()) { "本体尚未配置可读点位" }
+                        points.map { it.key }.toSet()
+                    }
+                    else -> {
+                        val view = reader.get(owner)
+                        require(view.configuration.components.any { "${it.key}.${it.instanceKey}" == slot }) { "组件不属于当前设备" }
+                        val points = view.configuration.properties.filter { it.key.startsWith("$slot.") && it.readAddress != null }
+                        require(points.isNotEmpty()) { "组件尚未配置可读点位" }
+                        points.map { it.key }.toSet()
+                    }
                 }
                 val response = operations.preview(owner, keys)
                 call.respond(response)
