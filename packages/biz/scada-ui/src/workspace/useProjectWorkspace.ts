@@ -210,8 +210,10 @@ export function useProjectWorkspace(
   }
 
   async function fetchWorkspace() {
-    const requestedProject = queryString('project')
-    if (!requestedProject || requestedProject !== canvasProjectContext().id) {
+    // 单项目宿主可以不把 project 写进 URL：上下文就是唯一真相源。
+    const contextProject = canvasProjectContext().id
+    const requestedProject = queryString('project') || contextProject
+    if (!requestedProject || requestedProject !== contextProject) {
       throw new Error(t('scada.projectUnavailable'))
     }
     const projectState = await desktop!.scadaProjects({ action: 'list', id: requestedProject })
