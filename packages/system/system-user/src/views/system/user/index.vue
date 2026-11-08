@@ -230,12 +230,12 @@
   <UserAssignRoleForm ref="assignRoleFormRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from "@/utils/dict";
-import { checkPermi } from "@/utils/permission";
-import { dateFormatter } from "@/utils/formatTime";
-import download from "@/utils/download";
-import { CommonStatusEnum } from "@/utils/constants";
-import * as UserApi from "@/api/system/user";
+import { DICT_TYPE, getIntDictOptions } from "@ui-kit/host";
+import { checkPermi } from "@ui-kit/host";
+import { dateFormatter } from "@ui-kit/utils/format-time";
+import download from "@ui-kit/utils/download";
+import { CommonStatusEnum } from "@ui-kit/utils/constants";
+import * as UserApi from "@zjarlin/system-api/system/user";
 import UserForm from "./UserForm.vue";
 import UserImportForm from "./UserImportForm.vue";
 import UserAssignRoleForm from "./UserAssignRoleForm.vue";

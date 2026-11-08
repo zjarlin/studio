@@ -1,5 +1,5 @@
-import request from "@/config/axios";
-import { config } from "@/config/axios/config";
+import request from "@ui-kit/http";
+import { config } from "@ui-kit/http/config";
 import type { EntityId, PageResult, SiteRecord } from "../types/site";
 
 export type SiteEntityInput = Record<string, unknown>;

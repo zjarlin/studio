@@ -132,9 +132,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getStrDictOptions, loadDictOptions } from "@/utils/dict";
-import * as NoticeApi from "@/api/system/notice";
-import * as RoleApi from "@/api/system/role";
+import { DICT_TYPE, getStrDictOptions, loadDictOptions } from "@ui-kit/host";
+import * as NoticeApi from "@zjarlin/system-api/system/notice";
+import * as RoleApi from "@zjarlin/system-api/system/role";
 
 defineOptions({ name: "SystemNoticeForm" });
 
