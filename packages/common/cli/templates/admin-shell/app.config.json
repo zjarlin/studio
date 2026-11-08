@@ -11,5 +11,9 @@
   "showTagsView": true,
   "showFooter": false,
   "footer": "管理后台",
-  "dataMode": "api"
+  "dataMode": "api",
+  "devtools": {
+    "enabled": true,
+    "roles": ["super_admin"]
+  }
 }

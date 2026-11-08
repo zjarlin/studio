@@ -25,6 +25,15 @@
     "@amap/amap-jsapi-loader": "^1.0.1",
     "@element-plus/icons-vue": "2.3.1",
     "@vueuse/core": "^10.9.0",
+    "@zjarlin/devtools": "file:../studio/packages/common/devtools",
+    "@zjarlin/metadata-service-ui": "file:../studio/packages/common/metadata-service",
+    "@zjarlin/metadata-ui": "file:../studio/packages/common/metadata-ui",
+    "@zjarlin/permission-meta": "file:../studio/packages/common/permission-meta",
+    "@zjarlin/system-file-ui": "file:../studio/packages/system/system-file",
+    "@zjarlin/system-foundation-ui": "file:../studio/packages/system/system-foundation",
+    "@zjarlin/system-logger-ui": "file:../studio/packages/system/system-logger",
+    "@zjarlin/system-user-ui": "file:../studio/packages/system/system-user",
+    "@zjarlin/ui-kit": "file:../studio/packages/common/ui-kit",
     "ag-grid-community": "32.3.9",
     "ag-grid-vue3": "32.3.9",
     "axios": "1.9.0",
@@ -38,15 +47,7 @@
     "vue": "3.5.12",
     "vue-i18n": "9.10.2",
     "vue-router": "4.4.5",
-    "vue-types": "^5.1.1",
-    "@zjarlin/system-user-ui": "file:../studio/packages/system/system-user",
-    "@zjarlin/system-foundation-ui": "file:../studio/packages/system/system-foundation",
-    "@zjarlin/system-file-ui": "file:../studio/packages/system/system-file",
-    "@zjarlin/system-logger-ui": "file:../studio/packages/system/system-logger",
-    "@zjarlin/metadata-service-ui": "file:../studio/packages/common/metadata-service",
-    "@zjarlin/metadata-ui": "file:../studio/packages/common/metadata-ui",
-    "@zjarlin/ui-kit": "file:../studio/packages/common/ui-kit",
-    "@zjarlin/permission-meta": "file:../studio/packages/common/permission-meta"
+    "vue-types": "^5.1.1"
   },
   "devDependencies": {
     "@types/lodash-es": "^4.17.12",
@@ -64,6 +65,7 @@
     "unocss": "66.10.5",
     "unplugin-auto-import": "21.1.0",
     "vite": "8.3.6",
-    "vue-tsc": "3.3.11"
+    "vue-tsc": "3.3.11",
+    "vite-plugin-vue-devtools": "8.2.1"
   }
 }

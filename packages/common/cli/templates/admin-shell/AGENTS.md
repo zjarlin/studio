@@ -25,6 +25,7 @@ resetSettings()
 - 业务页面由依赖包与稳定锚点声明并懒加载，生效菜单配置决定路径；登录、个人中心和 404 是壳的固定入口。
 - UI 偏好通过 Vue 响应式对象自动持久化，恢复默认只覆盖本应用的偏好。存储失败明确记录到控制台并保留当前内存状态。
 - 主题变量作用于 document 根节点，让 body 中的弹窗、抽屉、下拉框、加载遮罩与空态继承深色模式。禁止向具体业务页面散落全局白底补丁。
+- 线上排查入口（Vue DevTools）由 `packages/common/devtools` 提供，模板只负责三处接线：`vite.config.ts` 的 `vue({features:{prodDevtools:true}})` + `studioDevTools()`、`src/main.ts` 在 `createApp()` 之前 `await installDevTools()`、`app.config.json` 的 `devtools` 门控（默认仅 `super_admin`）。不得在本模板另复制客户端或手写 hook。
 - 本地示例数据不代表服务端认证或持久化。真实业务的鉴权、API 错误与数据生命周期由宿主负责。
 - Vite 开发与预览将相对 `apiBase` 原样代理到应用宿主默认 `http://127.0.0.1:48080`，可用 `API_PROXY_TARGET` 调整；后端 `API_PREFIX` 与前端 `apiBase` 必须一致。生产静态部署由宿主配置反向代理。
 - 新功能优先从元数据与已有生成链路产出；不得手工修改可重复生成的业务页面来掩盖生成器缺陷。
