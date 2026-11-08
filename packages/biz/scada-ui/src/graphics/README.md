@@ -152,6 +152,7 @@ corepack pnpm build:official
 
 - 两种模式：**部件**（直接改路径/文本）与 **模板**（Vue 模板语法的 SVG 子集）。模板由 `canvas-kernel/src/template/` 编译成图元 `parts`，画布、图库缩略图与 SVG 导出消费同一份产物。
 - 模板里的自由变量自动成为参数（`symbolTemplateVariables`），编辑器据此生成参数表；参数只影响设计期的部件生成，不是运行期绑定。
+- 模板模式固定「左代码右预览」分屏（`SymbolTemplateEditor.vue`）：左侧 Monaco、右侧放大预览与参数表，窄屏（<900px）退化为上下堆叠；两种布局都复用同一个 `SymbolParts.vue`，不另写渲染。
 - 渲染统一走 `SymbolParts.vue`；编辑预览、图库缩略图与运行态不再各写一份 SVG 模板。
 - 模板源码与参数随资产 `content.template` 保存；手工改过部件后不再保留旧模板，避免配方与图形对不上。
 - 颜色沿用项目图元的调色板 token（`none/body/outline/muted/accent/accentDim/warm`），不接受任意色值，落库前由共享校验复核。

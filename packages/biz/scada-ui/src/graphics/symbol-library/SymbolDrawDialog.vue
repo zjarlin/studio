@@ -3,6 +3,7 @@ import SymbolDraftEditor from '../symbol-editor/SymbolDraftEditor.vue'
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
 
 // 在线绘制/新建项目图元。模板与部件两种模式共用 SymbolDraftEditor，不另开入口。
+// 宽版对话框是为了让模板模式有真正的「左代码右预览」分屏空间。
 defineProps<{
   modelValue: boolean
   draft: SymbolDraft | null
@@ -21,12 +22,14 @@ const emit = defineEmits<{
     :show-close="!saving"
     :close-on-press-escape="!saving"
     :title="existing ? '绘制项目图元' : '新建项目图元'"
-    width="min(720px, 96vw)"
+    width="min(1180px, 96vw)"
     :close-on-click-modal="!saving"
+    class="symbol-draw-dialog"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <template v-if="draft">
-      <ElForm label-position="top" :disabled="saving">
+      <!-- 三项元数据同排，把纵向空间留给代码与预览。 -->
+      <ElForm label-position="top" :disabled="saving" class="symbol-draw-dialog__meta">
         <ElFormItem label="标识">
           <ElInput v-model="draft.code" :disabled="existing" maxlength="80" />
         </ElFormItem>
@@ -37,3 +40,24 @@ const emit = defineEmits<{
     </template>
   </ElDialog>
 </template>
+
+<style scoped>
+.symbol-draw-dialog__meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 0 12px;
+}
+@media (max-width: 720px) {
+  .symbol-draw-dialog__meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>
+
+<style>
+/* 内容永远不超过视口：超高时只滚对话框主体，标题与关闭按钮保持可见。 */
+.symbol-draw-dialog .el-dialog__body {
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+}
+</style>

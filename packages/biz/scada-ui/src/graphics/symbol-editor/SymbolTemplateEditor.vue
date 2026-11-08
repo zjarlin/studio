@@ -86,38 +86,62 @@ function submit() {
 
 <template>
   <div class="symbol-template">
-    <div class="symbol-template__body">
-      <MonacoTemplateEditor v-model="source" :height="320" :readonly="disabled" />
+    <ElAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
+
+    <!-- 左代码右预览：两侧等高，预览复用 SymbolParts 这一份唯一渲染实现。 -->
+    <div class="symbol-template__split">
+      <section class="symbol-template__code">
+        <header class="symbol-template__head">
+          <span>模板</span>
+          <span class="symbol-template__meta">
+            {{ parts.length }} 部件 · {{ parameters.length }} 参数
+          </span>
+        </header>
+        <MonacoTemplateEditor
+          v-model="source"
+          height="100%"
+          :readonly="disabled"
+          class="symbol-template__monaco"
+        />
+      </section>
+
       <aside class="symbol-template__side">
+        <header class="symbol-template__head">
+          <span>预览</span>
+          <ElSelect v-model="previewState" size="small" :disabled="disabled">
+            <ElOption label="静止" value="idle" />
+            <ElOption label="运行" value="running" />
+            <ElOption label="报警" value="alarm" />
+            <ElOption label="离线" value="offline" />
+          </ElSelect>
+        </header>
         <div class="symbol-template__preview">
           <SymbolParts :parts="parts" :state="previewState" />
         </div>
-        <ElSelect v-model="previewState" size="small" :disabled="disabled">
-          <ElOption label="静止" value="idle" />
-          <ElOption label="运行" value="running" />
-          <ElOption label="报警" value="alarm" />
-          <ElOption label="离线" value="offline" />
-        </ElSelect>
-        <p class="symbol-template__meta">{{ parts.length }} 部件 · {{ parameters.length }} 参数</p>
+
+        <section class="symbol-template__params">
+          <header class="symbol-template__head">
+            <span>参数</span>
+            <span class="symbol-template__meta">模板变量自动生成</span>
+          </header>
+          <SymbolTemplateParameters
+            :parameters="parameters"
+            :disabled="disabled"
+            @change="parameters = $event"
+          />
+        </section>
       </aside>
     </div>
 
-    <ElAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
-
-    <section class="symbol-template__params">
-      <header>参数</header>
-      <SymbolTemplateParameters
-        :parameters="parameters"
-        :disabled="disabled"
-        @change="parameters = $event"
-      />
-    </section>
-
-    <p class="symbol-template__hint">
-      变量来自模板本身；颜色用调色板 none / body / outline / muted / accent / accentDim / warm。
-      应用后按当前参数生成部件，同时保留模板供下次编辑。
-    </p>
-    <ElButton type="primary" size="small" :disabled="disabled" @click="submit">应用到图元</ElButton>
+    <footer class="symbol-template__footer">
+      <p class="symbol-template__hint">
+        变量来自模板本身；颜色用调色板 none / body / outline / muted / accent / accentDim / warm。
+        应用后按当前参数生成部件，同时保留模板供下次编辑。
+      </p>
+      <ElButton type="primary" size="small" :disabled="disabled" @click="submit">
+        应用到图元
+      </ElButton>
+    </footer>
   </div>
 </template>
 
@@ -127,45 +151,95 @@ function submit() {
   flex-direction: column;
   gap: 8px;
 }
-.symbol-template__body {
+.symbol-template__split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 168px;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 44%);
+  gap: 12px;
+  /* 分屏高度只跟视口走；两侧各自滚动，避免对话框被内容顶出屏幕。 */
+  height: clamp(300px, 46vh, 520px);
 }
+.symbol-template__code,
 .symbol-template__side {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.symbol-template__monaco {
+  flex: 1;
+  min-height: 0;
+}
+.symbol-template__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.symbol-template__head > span {
+  flex: 0 0 auto;
+}
+.symbol-template__head :deep(.el-select) {
+  width: 108px;
+  flex: 0 0 auto;
+}
+.symbol-template__meta {
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  font-weight: 400;
 }
 .symbol-template__preview {
   display: grid;
   place-items: center;
-  height: 150px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px;
+  overflow: hidden;
   border: 1px solid var(--el-border-color);
   border-radius: 4px;
   background: #0b1218;
 }
 .symbol-template__preview :deep(svg) {
-  width: 128px;
-  height: 128px;
-}
-.symbol-template__meta {
-  margin: 0;
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
+  width: 100%;
+  height: 100%;
 }
 .symbol-template__params {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex: 0 0 auto;
+  max-height: 46%;
+  min-height: 0;
+  overflow: auto;
 }
-.symbol-template__params > header {
-  font-size: 12px;
-  font-weight: 600;
+.symbol-template__footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
 }
 .symbol-template__hint {
   margin: 0;
   color: var(--el-text-color-secondary);
   font-size: 11px;
+  line-height: 1.6;
+}
+@media (max-width: 900px) {
+  .symbol-template__split {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+  .symbol-template__code {
+    height: 260px;
+    flex: none;
+  }
+  .symbol-template__side {
+    height: 300px;
+  }
 }
 </style>

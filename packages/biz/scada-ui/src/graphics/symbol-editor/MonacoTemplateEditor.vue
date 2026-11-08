@@ -2,8 +2,9 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 // 只做 Monaco 的挂载与双向同步；语法校验归图元模板模型，不在这里复制规则。
+// height 允许数字（px）或 CSS 尺寸串，分屏布局下由外层决定高度。
 const props = withDefaults(
-  defineProps<{ modelValue: string; height?: number; readonly?: boolean }>(),
+  defineProps<{ modelValue: string; height?: number | string; readonly?: boolean }>(),
   { height: 300, readonly: false }
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -59,7 +60,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="monaco-template" :style="{ height: `${height}px` }">
+  <div
+    class="monaco-template"
+    :style="{ height: typeof height === 'number' ? `${height}px` : height }"
+  >
     <div v-if="failure" class="monaco-template__error">编辑器加载失败：{{ failure }}</div>
     <div v-show="!failure" ref="host" class="monaco-template__host" />
   </div>
@@ -67,6 +71,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .monaco-template {
+  min-height: 0;
   border: 1px solid var(--el-border-color);
   border-radius: 4px;
   overflow: hidden;
