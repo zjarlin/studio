@@ -47,8 +47,12 @@ export interface DevToolsEditorLink {
 export interface InstallDevToolsOptions {
   /** 宿主按角色/开关算出的结果；false 时不加载任何依赖。 */
   enabled?: boolean
-  /** 拾取卡片上的「在编辑器打开」深链；不给就不显示该按钮。 */
-  editorLink?: DevToolsEditorLink
+  /**
+   * 拾取卡片上的「在编辑器打开」深链；不给就不显示该按钮。
+   *
+   * 可给多个目标（本机 checkout / Remote-SSH 的远程目录各有自己的 root）。
+   */
+  editorLink?: DevToolsEditorLink | DevToolsEditorLink[]
 }
 
 export interface DevToolsClientOptions {
@@ -64,7 +68,7 @@ export interface DevToolsPanelOptions extends DevToolsClientOptions {
 let installPromise: Promise<boolean> | undefined
 
 /** 宿主传入的编辑器深链；拾取器懒加载时才用到，因此挂在模块作用域而不是 DOM 上。 */
-let editorLink: DevToolsEditorLink | undefined
+let editorLink: DevToolsEditorLink | DevToolsEditorLink[] | undefined
 
 /** 只用来读写 window 上的标记；不参与业务逻辑。 */
 const flags = (): Record<string, unknown> | undefined =>

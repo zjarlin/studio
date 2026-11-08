@@ -37,6 +37,8 @@ const STYLE = `
 .actions button:hover { background: #1d2f4a; border-color: #2f4767; }
 .actions button.primary { background: linear-gradient(135deg, #2563eb, #06b6d4); border-color: transparent; color: #06121f; font-weight: 700; }
 .actions a { text-decoration: none; }
+.actions a.btn { cursor: pointer; padding: 5px 10px; border-radius: 8px; background: #17253c; color: #cfe3ff; font-size: 11.5px; border: 1px solid #24344f; }
+.actions a.btn:hover { background: #1d2f4a; border-color: #2f4767; }
 .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 10px 0 0; padding: 7px 9px; border-radius: 9px; background: rgba(37, 99, 235, .12); border: 1px solid rgba(37, 99, 235, .3); font-size: 11.5px; }
 .origin-label { color: #93a4bb; flex: none; }
 .origin-value { color: #cfe3ff; font-weight: 600; }
@@ -113,6 +115,13 @@ export function createSourcePicker(options = {}) {
     const labels = { ...DEFAULT_LABELS, ...options.labels };
     const hotkey = options.hotkey === undefined ? 'mod+shift+e' : options.hotkey;
     const editorEndpoint = options.editorEndpoint ?? '/__open-in-editor';
+    // 一个仓库常有多种打开方式（本机 checkout、okm182 上的远程目录、另一台机器），
+    // 各自的 root 不同，无法互推，因此按数组逐个出按钮；单值当作只有一个目标。
+    const editorLinks = options.editorLink
+        ? Array.isArray(options.editorLink)
+            ? options.editorLink
+            : [options.editorLink]
+        : [];
     const files = options.files ?? (() => readManifest());
     // `/__open-in-editor` 只有 Vite dev server 提供；生产站点上点了只会 404。
     // 因此先探测一次，不可用就不显示按钮，而不是给一个点了没反应的入口。
@@ -331,18 +340,20 @@ export function createSourcePicker(options = {}) {
             actions.append(copy);
             // 生产站点上「打开本机 VS Code」走编辑器协议深链：浏览器拿不到本地文件系统，
             // 只能把绝对路径交给操作系统的协议处理器（Remote-SSH 会自动连远程目录）。
-            if (options.editorLink) {
-                const jump = document.createElement('button');
-                jump.type = 'button';
-                jump.textContent = options.editorLink.label ?? labels.openInEditor;
-                jump.title = editorLinkUrl(options.editorLink, detail.location);
-                jump.addEventListener('click', () => {
-                    window.location.href = editorLinkUrl(options.editorLink, detail.location);
-                });
-                actions.append(jump);
-            }
+            //
+            // 必须是真实 `<a href>`，不能用 `window.location.href`：Chrome 把「跳外部协议」
+            // 当作用户手势驱动的导航，由链接默认行为发起时才算数，脚本赋值会被静默丢弃
+            // （表现：点了没反应）；反过来 `<a>` 第一次允许后同源不再弹确认框。
+            editorLinks.forEach((link, index) => {
+                const anchor = document.createElement('a');
+                anchor.className = 'btn';
+                anchor.href = editorLinkUrl(link, detail.location);
+                anchor.textContent = link.label ?? (index === 0 ? labels.openInEditor : `${labels.openInEditor} ${index + 1}`);
+                anchor.title = anchor.href;
+                actions.append(anchor);
+            });
             // dev server 有 `/__open-in-editor`，它比协议跳转更稳（不会被浏览器拦）。
-            if (!options.editorLink && editorReady !== false) {
+            if (!editorLinks.length && editorReady !== false) {
                 const open = document.createElement('button');
                 open.type = 'button';
                 open.textContent = labels.open;
@@ -450,14 +461,30 @@ export function createSourcePicker(options = {}) {
      * 优先级：编辑器协议深链（生产唯一可行）→ Vite 的 `/__open-in-editor`（仅 dev）。
      */
     function jumpTo(location) {
-        if (options.editorLink) {
-            return () => {
-                window.location.href = editorLinkUrl(options.editorLink, location);
-            };
+        if (editorLinks.length) {
+            const primary = editorLinks[0];
+            return () => launchEditor(primary, location);
         }
         if (editorReady === false)
             return null;
         return () => void openInEditor(location);
+    }
+    /**
+     * 以「链接默认行为」发起到编辑器协议的跳转。
+     *
+     * 临时挂一个隐藏 `<a>` 再 `click()`：这是一次真实激活行为，浏览器不会像
+     * `location.href = 'vscode://…'` 那样把它当成脚本导航丢弃。节点挂在拾取器自己的
+     * 层里（Shadow DOM），这次合成点击的 composedPath 会带回宿主，`targetOf()` 因此
+     * 直接跳过，不会再被当成「拾取了一个元素」。
+     */
+    function launchEditor(link, location) {
+        const anchor = document.createElement('a');
+        anchor.href = editorLinkUrl(link, location);
+        anchor.rel = 'noreferrer';
+        anchor.style.display = 'none';
+        (layer ?? document.body).append(anchor);
+        anchor.click();
+        anchor.remove();
     }
     async function copyText(text) {
         try {

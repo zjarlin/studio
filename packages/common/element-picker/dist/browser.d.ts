@@ -50,7 +50,7 @@ export interface EditorLink {
     base: string;
     /** 代码在编辑器一侧的仓库根绝对路径。 */
     root: string;
-    /** 按钮文案；默认「在 VS Code 打开」。 */
+    /** 按钮文案；默认「在 VS Code 打开」。多目标时必须写清楚是哪一个（本机 / okm182）。 */
     label?: string;
 }
 export interface SourcePickerOptions {
@@ -70,8 +70,11 @@ export interface SourcePickerOptions {
      *
      * 生产站点没有 dev server 的 `/__open-in-editor`，但编辑器协议是浏览器内置能力：
      * 点一下由操作系统拉起本机 VS Code，并（Remote-SSH 时）自动连到对应远程目录。
+     *
+     * 给数组时每个目标各出一颗按钮：同一个仓库常常有多个打开方式（本机 checkout、
+     * okm182 上的远程目录、另一台机器上的镜像），它们的 `root` 各自不同，无法互推。
      */
-    editorLink?: EditorLink;
+    editorLink?: EditorLink | EditorLink[];
     /** 选中回调；插件用它联动宿主（例如把结果推进右栏）。 */
     onPick?: (picked: PickedDetail) => void;
     /** 激活状态变化回调。 */

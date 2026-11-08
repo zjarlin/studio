@@ -106,7 +106,30 @@ const app = createApp(App)
 | 组件树、组件 props / setup 状态 | 点击组件跳转源码（`openInEditor`） |
 | Router、Pinia 状态 | Vite Inspect 标签 |
 | 组件事件、性能时间线 | dev server 的 HMR 热更新链路 |
-| 十字准星元素拾取 → 源码位置 + 复制（`element-picker`） | 「在编辑器打开」按钮（`editorEndpoint: false`） |
+| 十字准星元素拾取 → 源码位置 + 复制（`element-picker`） | Vite dev server 的 `/__open-in-editor`（`editorEndpoint: false`） |
+| 拾取卡片「在 VS Code 打开」= 编辑器协议深链（`editorLink`，见下） | — |
+
+## 生产「在 VS Code 打开」：编辑器协议深链（`editorLink`）
+
+生产站点跑在服务器上，浏览器拿不到本机文件系统，也没有 `/__open-in-editor`。唯一可行通道是编辑器协议，
+由宿主通过 `installDevTools({ editorLink })` 传进来（拾取器懒加载时才用到）：
+
+```ts
+// 宿主：本机 checkout 与 Remote-SSH 的远程目录是两个不同的 root，必须各写一条
+await installDevTools({
+  editorLink: [
+    { label: '在 VS Code 打开（本机）', base: 'vscode://file', root: '/Users/me/proj' },
+    { label: '在 VS Code 打开（okm182）', base: 'vscode://vscode-remote/ssh-remote+okm182', root: '/opt/.../proj' }
+  ]
+})
+```
+
+- `root` 是**编辑器那一侧**的仓库绝对路径，与 CI 构建目录无关；数组第一项是点组件链时的默认目标。
+- 按钮必须是真实 `<a href>`：Chrome 只承认用户手势驱动的外部协议导航，`window.location.href = 'vscode://…'`
+  会被静默丢弃（表现：点了没反应）。组件链里的「点一下跳过去」也用临时 `<a>` + `click()`。
+- 第一次点会弹「是否允许打开 Visual Studio Code」，允许后同源不再询问。
+- 这一条**不是** Vite 的 `openInEditor`：没有 HMR、没有 Vite Inspect，只负责拉起编辑器并在 `行:列` 定位。
+  要配路径必须由宿主显式给（浏览器侧猜不出「哪台机器、哪个目录」）。
 
 ## 验证
 
