@@ -134,8 +134,9 @@ class DeviceConnections internal constructor(private val registry: DeviceSession
                 error("连接管理器已关闭")
             }
             if (existing != null) {
-                // 登记表按连接共享，并发首次取会话时可能同时拿到同一条引用。
-                registry.release(fresh, this)
+                // 登记表按连接共享且租约内按连接分锁，正常不会走到这里；
+                // 若真拿到另一条引用，归还本次多取的引用以免泄漏。
+                if (existing !== fresh) registry.release(fresh, this)
                 existing.session
             } else fresh.session
         }
