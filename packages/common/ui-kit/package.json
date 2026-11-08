@@ -5,15 +5,15 @@
   "type": "module",
   "description": "跨应用复用的基础 UI 与类型工具（导航与搜索、上传、图片预览、地图选点、抽屉、is/propTypes）",
   "exports": {
-    "./components/NavigationMenu": "./src/components/NavigationMenu/index.ts",
     "./components/*": "./src/components/*",
-    "./utils/*": "./src/utils/*",
+    "./components/NavigationMenu": "./src/components/NavigationMenu/index.ts",
     "./host": "./src/host/index.ts",
     "./http": "./src/http/index.ts",
     "./http/*": "./src/http/*",
-    "./types": "./src/types/schema.ts",
+    "./types": "./src/types/index.ts",
     "./types/*": "./src/types/*",
-    "./types/crud": "./src/types/crud.ts"
+    "./types/crud": "./src/types/crud.ts",
+    "./utils/*": "./src/utils/*"
   },
   "peerDependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",

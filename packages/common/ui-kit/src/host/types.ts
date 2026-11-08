@@ -8,7 +8,8 @@ export interface AppConfigLike {
   locale: string
   basePath: string
   apiBase: string
-  dataMode?: 'demo' | 'api'
+  /** 数据来源；宿主可扩展其它模式，页面包只把 'demo' 当演示态。 */
+  dataMode?: 'demo' | 'api' | (string & {})
   login?: Record<string, unknown>
   showTagsView: boolean
   showFooter: boolean
