@@ -33,7 +33,7 @@ class ProductDeviceCapabilityGenerationTest {
     }
 
     @Test
-    fun `imported protocol and binding catalogs remain read only after tag removal`() {
+    fun `catalog operations follow the current model protocol and binding contracts`() {
         val contracts = listOf("iotThingModel", "iotProtocol", "iotDriverBinding")
             .map(::runtimeModelContract)
             .associateBy { it.path }
@@ -44,7 +44,11 @@ class ProductDeviceCapabilityGenerationTest {
         )
         val readOnly = setOf("GET", "PAGE", "SIMPLE_LIST", "LIST_BY_CONDITION")
         assertEquals(readOnly, contracts.getValue("/iot/thing-model").enabledOperations.toSet())
-        assertEquals(readOnly, contracts.getValue("/iot/protocol").enabledOperations.toSet())
+        // 协议术语目录迁移显式开放七项操作，物模型目录仍保持只读。
+        assertEquals(
+            setOf("CREATE", "DELETE", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE"),
+            contracts.getValue("/iot/protocol").enabledOperations.toSet(),
+        )
         // 连接配置由协议接入工作台维护，需保留可写 CRUD。
         assertEquals(
             setOf("CREATE", "DELETE", "GET", "LIST_BY_CONDITION", "PAGE", "SIMPLE_LIST", "UPDATE", "UPSERT"),

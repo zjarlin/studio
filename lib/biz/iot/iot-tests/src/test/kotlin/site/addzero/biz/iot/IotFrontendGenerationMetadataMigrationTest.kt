@@ -40,7 +40,7 @@ class IotFrontendGenerationMetadataMigrationTest {
         // studio/packages/biz/iot 实际会发的那几条，两个应用因此行为一致。
         val parameters = runtimeMetadataSnapshot().routes.getValue("iotDevice")
             .queryFields.map { field -> field.parameterName }
-        assertEquals(listOf("deviceName", "serialNumber", "categoryId", "productId"), parameters.sortedBy { it })
+        assertEquals(listOf("categoryId", "deviceName", "productId", "serialNumber"), parameters.sorted())
         assertFalse(parameters.contains("deviceThreeColor"))
 
         val sql = Path.of(DEVICE_FILTER_CONVERGE_MIGRATION_PATH).readText()
@@ -65,8 +65,8 @@ class IotFrontendGenerationMetadataMigrationTest {
         val routes = runtimeMetadataSnapshot().routes
         val product = assertNotNull(routes.getValue("iotProduct").detailWorkspace)
         val device = assertNotNull(routes.getValue("iotDevice").detailWorkspace)
-        // 产品的「实时数据」（试读）与设备同一页签：行内只留编辑/删除后，它是唯一可见入口。
-        assertEquals(listOf("observations", "models", "components", "connections", "points", "actions", "events"), product.tabs.map { it.tabCode })
+        // 产品维护模型与组件模板；真实连接、数据和控制只属于设备。
+        assertEquals(listOf("models", "components"), product.tabs.map { it.tabCode })
         assertEquals(listOf("observations", "models", "components", "connections", "points", "actions", "events", "history"), device.tabs.map { it.tabCode })
         assertEquals("/iot/device/assembly/history-page", device.tabs.single { it.tabCode == "history" }.path)
         assertEquals("iot.assembly.history", device.tabs.single { it.tabCode == "history" }.componentKey)

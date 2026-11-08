@@ -43,11 +43,11 @@ class IotAssetProjectFormBoundaryTest {
             interceptor.contains("查询项目与当前项目不一致"),
             "拦截器不应再因为查询参数与上下文不一致而拦截请求",
         )
-        assertContains(interceptor, "config.headers['project-id'] = projectContext.id")
+        assertContains(interceptor, "request.headers['project-id'] = projectId")
     }
 }
 
 private const val MIGRATION_PATH =
     "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20261014_100000__hide_project_in_asset_forms.sql"
 private const val INTERCEPTOR_PATH =
-    "../../../../../ui/src/config/axios/service.ts"
+    "../../../../packages/common/ui-kit/src/http/service.ts"
