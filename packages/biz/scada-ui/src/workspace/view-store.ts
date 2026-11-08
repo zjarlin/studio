@@ -96,7 +96,7 @@ export interface ScadaImportItem {
   id: string
   code: string
   name: string
-  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION' | 'SCRIPT' | 'FLOW' | 'DASHBOARD' | 'SYMBOL'
+  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION' | 'SCRIPT' | 'FLOW' | 'DASHBOARD' | 'SYMBOL' | 'CONTROL_LOGIC' | 'API'
   dependency: boolean
   action: 'CREATE' | 'REUSE'
   reusable: boolean

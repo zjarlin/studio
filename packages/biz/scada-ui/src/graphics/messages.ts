@@ -190,6 +190,20 @@ const zh = {
   actionDeviceTarget: '设备ID.属性Key',
   actionVariableTarget: '内部变量标识',
   actionHttpTarget: '白名单内的完整 HTTP(S) URL',
+  actionApiAsset: '接口资产',
+  actionApiDirect: '直接填写 URL',
+  actionApiPick: '选择项目接口资产，运行时由后端按配方发送',
+  actionStateKey: '状态键',
+  actionStateKeyPlaceholder: '例如 dialogVisible、alarmPanel',
+  actionStateOperator: '状态操作',
+  actionStateSet: '赋值',
+  actionStateToggle: '取反',
+  visibility: '显示条件',
+  visibilityHint: '由画面运行态状态驱动；留空表示始终显示。',
+  visibilityKey: '状态键',
+  visibilityOperator: '比较方式',
+  visibilityValue: '比较值',
+  visibilityClear: '清除条件',
   events: {
     LOAD: '加载',
     CLICK: '点击',
@@ -205,6 +219,7 @@ const zh = {
   actions: {
     WRITE_DEVICE: '设备写入',
     SET_VARIABLE: '设置变量',
+    SET_STATE: '设置状态',
     RUN_FLOW: '运行流程',
     RUN_SCRIPT: '运行脚本',
     OPEN_SCREEN: '切换画面',
@@ -280,6 +295,7 @@ const zh = {
     invalidCommands: '绘图指令格式不正确',
     invalidBinding: '设备点位绑定或采样有效期不正确',
     invalidAppearanceRules: '属性变化规则格式、阈值或颜色不正确',
+    invalidVisibleWhen: '显示条件的状态键、比较方式或比较值不正确',
     invalidEventBindings: '事件绑定格式或数量不正确',
     invalidJson: 'JSON 格式不正确'
   }
@@ -482,6 +498,20 @@ const en = {
   actionDeviceTarget: 'deviceId.propertyKey',
   actionVariableTarget: 'Internal variable code',
   actionHttpTarget: 'Full HTTP(S) URL on the host allowlist',
+  actionApiAsset: 'API asset',
+  actionApiDirect: 'Direct URL',
+  actionApiPick: 'Pick a project API asset; the host sends it with the stored recipe',
+  actionStateKey: 'State key',
+  actionStateKeyPlaceholder: 'e.g. dialogVisible, alarmPanel',
+  actionStateOperator: 'State operation',
+  actionStateSet: 'Set',
+  actionStateToggle: 'Toggle',
+  visibility: 'Visibility condition',
+  visibilityHint: 'Driven by the runtime state table; leave empty to always show.',
+  visibilityKey: 'State key',
+  visibilityOperator: 'Operator',
+  visibilityValue: 'Compare value',
+  visibilityClear: 'Clear condition',
   events: {
     LOAD: 'Load',
     CLICK: 'Click',
@@ -497,6 +527,7 @@ const en = {
   actions: {
     WRITE_DEVICE: 'Write device',
     SET_VARIABLE: 'Set variable',
+    SET_STATE: 'Set state',
     RUN_FLOW: 'Run flow',
     RUN_SCRIPT: 'Run script',
     OPEN_SCREEN: 'Open screen',
@@ -572,6 +603,7 @@ const en = {
     invalidCommands: 'Invalid drawing operations',
     invalidBinding: 'Invalid point binding or freshness interval',
     invalidAppearanceRules: 'Invalid property-change rule, threshold, or color',
+    invalidVisibleWhen: 'Invalid visibility condition key, operator, or value',
     invalidEventBindings: 'Invalid event binding format or size',
     invalidJson: 'Invalid JSON'
   }

@@ -50,8 +50,16 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
   })
   const symbols = computed(() => io.assets().filter((asset) => asset.kind === 'SYMBOL'))
   const catalog = computed(() => symbols.value.map((asset) => definition(asset)))
+  // runtime 标记 = 该图元存了模板配方，画布上可按节点参数覆盖后实时求值。
   const items = computed(() =>
-    symbols.value.map((asset) => ({ asset, category: definition(asset).category }))
+    symbols.value.map((asset) => {
+      const symbol = definition(asset)
+      return {
+        asset,
+        category: symbol.category,
+        runtime: Boolean(symbol.template?.source)
+      }
+    })
   )
 
   // 在线绘制：新建走空白草稿，已有图元按当前内容回编；提交后仍走同一条资产保存链路。

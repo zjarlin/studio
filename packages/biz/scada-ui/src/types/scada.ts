@@ -51,6 +51,7 @@ export interface ScadaStyleBinding {
 export type ScadaActionType =
   | 'WRITE_DEVICE'
   | 'SET_VARIABLE'
+  | 'SET_STATE'
   | 'RUN_FLOW'
   | 'RUN_SCRIPT'
   | 'OPEN_SCREEN'
@@ -71,6 +72,12 @@ export interface ScadaAction {
   screenKey?: string | null
   message?: string | null
   delayMillis?: number | null
+  /** SET_STATE：画面级状态键（控制其他图元显示/隐藏、弹窗开关）。 */
+  stateKey?: string | null
+  /** SET_STATE：set 赋值，toggle 取反。 */
+  operator?: 'set' | 'toggle' | null
+  /** HTTP_REQUEST：项目接口资产标识；与 target 二选一。 */
+  apiKey?: string | null
 }
 
 export type ScadaEventType = CanvasEventType

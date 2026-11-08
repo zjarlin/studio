@@ -36,6 +36,8 @@ type EditorMode = 'edit' | 'run'
 export type WorkspaceTool =
   | 'drawing'
   | 'dashboards'
+  | 'symbols'
+  | 'apis'
   | 'variables'
   | 'functions'
   | 'devices'
@@ -44,6 +46,8 @@ export type WorkspaceTool =
 const allTools: WorkspaceTool[] = [
   'drawing',
   'dashboards',
+  'symbols',
+  'apis',
   'variables',
   'functions',
   'devices',

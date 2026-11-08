@@ -2,6 +2,7 @@ import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plug
 import { INDUSTRIAL_SYMBOLS, SYMBOL_STATES, findSymbol, symbolPalette } from './catalog.mjs'
 import { validateEventBindings } from './events.mjs'
 import { validateShapeInput } from './input.mjs'
+import { normalizeVisibleWhen } from './runtime-state.mjs'
 import { TEXT_OVERFLOWS, TEXT_WRAPS } from './text-fit.mjs'
 
 export class DrawingError extends Error {
@@ -276,6 +277,15 @@ export function validateAnimationOrigin(value) {
   return { x: value.x, y: value.y }
 }
 
+/** 显示条件：由画面运行态状态驱动，与属性变化规则互不替代。 */
+export function visibleWhen(value) {
+  try {
+    return normalizeVisibleWhen(value)
+  } catch {
+    throw new DrawingError('invalidVisibleWhen')
+  }
+}
+
 export function validateAppearanceRules(value) {
   if (value == null) {
     return []
@@ -339,6 +349,7 @@ function validateShape(shape) {
     geometry = { points: validatePoints(shape.points, 4, 4) }
   }
   const eventBindings = drawingEventBindings(shape.eventBindings)
+  const visible = visibleWhen(shape.visibleWhen)
   fail(shape.appearanceRules?.length && !shape.binding, 'invalidAppearanceRules')
   fail(shape.animations && !shape.binding, 'invalidShapeAnimations')
   fail(shape.output && (shape.kind !== 'text' || !shape.binding), 'invalidShapeOutput')
@@ -379,6 +390,7 @@ function validateShape(shape) {
     ...(shape.output ? { output: validateShapeOutput(shape.output, shape.fontSize) } : {}),
     ...(shape.input ? { input: validateShapeInput(shape.input) } : {}),
     ...(eventBindings.length ? { eventBindings } : {}),
+    ...(visible ? { visibleWhen: visible } : {}),
     ...(shape.animations ? { animations: validateShapeAnimations(shape.animations) } : {}),
     ...(shape.animationOrigin
       ? { animationOrigin: validateAnimationOrigin(shape.animationOrigin) }
@@ -412,6 +424,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
     ids.add(node.id)
     validateBinding(node.binding)
     drawingEventBindings(node.eventBindings)
+    visibleWhen(node.visibleWhen)
   }
   for (const line of value.connections) {
     fail(!line || !identifier(line.id) || ids.has(line.id), 'invalidId')
@@ -439,7 +452,20 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
     height: value.height,
     shapes,
     nodes: value.nodes.map(
-      ({ id, symbol, x, y, scale, rotation, label, state, binding, config, eventBindings }) => ({
+      ({
+        id,
+        symbol,
+        x,
+        y,
+        scale,
+        rotation,
+        label,
+        state,
+        binding,
+        config,
+        eventBindings,
+        visibleWhen: visibleWhenValue
+      }) => ({
         id,
         symbol,
         x,
@@ -450,6 +476,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
         state,
         ...(binding ? { binding: validateBinding(binding) } : {}),
         ...(eventBindings?.length ? { eventBindings: drawingEventBindings(eventBindings) } : {}),
+        ...(visibleWhen(visibleWhenValue) ? { visibleWhen: visibleWhen(visibleWhenValue) } : {}),
         ...(config !== undefined || Object.keys(normalizeSymbolConfig(symbol)).length
           ? { config: normalizeSymbolConfig(symbol, config) }
           : {})
@@ -509,6 +536,7 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
                   'startAngle',
                   'endAngle',
                   'binding',
+                  'visibleWhen',
                   'appearanceRules',
                   'animations',
                   'animationOrigin',
@@ -548,7 +576,8 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
                   'state',
                   'binding',
                   'config',
-                  'eventBindings'
+                  'eventBindings',
+                  'visibleWhen'
                 ].includes(key)
             ),
           'invalidCommands'

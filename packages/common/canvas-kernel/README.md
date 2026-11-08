@@ -28,6 +28,10 @@ const svg = symbolTemplateSvg(parts)
 
 - 标签白名单：`template g rect circle ellipse line path polygon polyline text image`；坐标按图元尺寸（默认 128×128），`<g>` 只做分组与条件，不支持 `transform`。
 - `<template>` 是可选的 SFC 风格外壳，纯透明容器（不吃任何属性）；写不写结果完全一致，只为让模板读起来像 Vue。
+
+### 模板变量与运行态
+
+`src/template/symbol-runtime.mjs` 是模板变量到画布参数的唯一求值入口：`templateScope(symbol, config)` 合并参数默认值与节点 `config`，`resolveSymbolParts(symbol, config, runtime)` 再把 `value`、`quality`、`state`、`label`、`fillFraction` 注入模板。图元工坊保存的 `template.parameters` 会自动出现在属性面板里，按节点覆盖；失败时回退到静态 `parts`，不会让整张画面渲染失败。
 - 指令：`v-if / v-else-if / v-else / v-for`；绑定：`:attr="表达式"`；文本：`{{ 表达式 }}`。
 - 表达式是白名单求值器（字面量、成员访问、算术/比较/逻辑/三元），不支持函数调用，拒绝 `constructor/__proto__/prototype`。
 

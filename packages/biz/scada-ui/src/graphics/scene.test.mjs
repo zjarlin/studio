@@ -784,3 +784,49 @@ test('基本形状事件随新增、更新、JSON 往返与复制保留，非法
   ])
   assert.equal(cleared.shapes[0].eventBindings, undefined)
 })
+
+test('显示条件随节点与形状保存、更新，非法条件保持原图', () => {
+  const first = applyDrawingCommands(emptyScene(), [
+    {
+      op: 'add',
+      node: { id: 'dialog', symbol: 'centrifugal-pump', x: 10, y: 10, visibleWhen: { key: 'popup', operator: 'truthy' } }
+    },
+    {
+      op: 'addShape',
+      shape: {
+        id: 'panel',
+        kind: 'rectangle',
+        x: 0,
+        y: 0,
+        visibleWhen: { key: 'panelVisible', value: true }
+      }
+    }
+  ])
+  assert.deepEqual(first.nodes[0].visibleWhen, { key: 'popup', operator: 'truthy' })
+  assert.deepEqual(first.shapes[0].visibleWhen, { key: 'panelVisible', operator: 'eq', value: true })
+  // JSON 往返后仍是同一条条件。
+  assert.deepEqual(validateScene(JSON.parse(JSON.stringify(first))).nodes[0].visibleWhen, {
+    key: 'popup',
+    operator: 'truthy'
+  })
+  const changed = applyDrawingCommands(first, [
+    { op: 'update', id: 'dialog', patch: { visibleWhen: { key: 'level', operator: 'gte', value: 5 } } },
+    { op: 'updateShape', id: 'panel', patch: { visibleWhen: undefined } }
+  ])
+  assert.deepEqual(changed.nodes[0].visibleWhen, { key: 'level', operator: 'gte', value: 5 })
+  assert.equal(changed.shapes[0].visibleWhen, undefined)
+  assert.deepEqual(first.nodes[0].visibleWhen, { key: 'popup', operator: 'truthy' })
+  for (const visibleWhen of [
+    'popup',
+    [],
+    { key: '1bad' },
+    { key: 'ok', operator: 'between', value: 1 },
+    { key: 'ok', operator: 'truthy', value: true }
+  ]) {
+    assert.throws(
+      () => applyDrawingCommands(first, [{ op: 'update', id: 'dialog', patch: { visibleWhen } }]),
+      errorCode('invalidVisibleWhen')
+    )
+  }
+  assert.deepEqual(first.nodes[0].visibleWhen, { key: 'popup', operator: 'truthy' })
+})

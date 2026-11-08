@@ -28,7 +28,7 @@ export interface CanvasWorkspaceCapabilities {
 }
 
 const defaults: Required<CanvasWorkspaceCapabilities> = {
-  tools: ['drawing', 'dashboards', 'variables', 'functions', 'devices', 'flows', 'run-link'],
+  tools: ['drawing', 'dashboards', 'symbols', 'apis', 'variables', 'functions', 'devices', 'flows', 'run-link'],
   bundles: true,
   archivedViews: true,
   projectImport: true,

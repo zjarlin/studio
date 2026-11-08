@@ -7,9 +7,13 @@ private val DRAWING_EVENT_TYPES = setOf(
     "CHANGE", "ENTER", "LEAVE", "TIMER",
 )
 private val DRAWING_ACTION_TYPES = setOf(
-    "WRITE_DEVICE", "SET_VARIABLE", "RUN_FLOW", "RUN_SCRIPT", "OPEN_SCREEN",
+    "WRITE_DEVICE", "SET_VARIABLE", "SET_STATE", "RUN_FLOW", "RUN_SCRIPT", "OPEN_SCREEN",
     "SHOW_MESSAGE", "SHOW_DIALOG", "HTTP_REQUEST", "DELAY",
 )
+/** 画面级状态键：与前端 runtime-state 共用同一条命名规则，避免两套校验。 */
+private val DRAWING_STATE_KEY = Regex("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$")
+private val DRAWING_STATE_OPERATORS = setOf("set", "toggle")
+private val DRAWING_API_KEY = Regex("^[A-Za-z_][A-Za-z0-9_]{0,79}$")
 private val DRAWING_EQUIVALENT_KEY = Regex(
     "^(?:Ctrl\\+)?(?:Alt\\+)?(?:Shift\\+)?(?:Meta\\+)?(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-9]|2[0-4])|" +
         "Arrow(?:Up|Down|Left|Right)|Enter|Escape|Space|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Insert|" +
@@ -64,14 +68,19 @@ internal fun validateDrawingEvents(content: Map<String, Any?>, assets: List<Scad
                 val action = actionValue as? Map<*, *> ?: throw ValidationException("事件动作格式不正确")
                 val allowed = setOf(
                     "type", "target", "source", "value", "expression", "flowKey", "scriptCode",
-                    "title", "screenKey", "message", "delayMillis",
+                    "title", "screenKey", "message", "delayMillis", "stateKey", "operator", "apiKey",
                 )
                 if (action.keys.any { it !in allowed }) throw ValidationException("事件动作包含未知字段")
                 val type = action["type"] as? String
                 if (type !in DRAWING_ACTION_TYPES) throw ValidationException("事件动作类型不在允许范围内")
-                for (key in listOf("target", "expression", "flowKey", "scriptCode", "title", "screenKey", "message")) {
+                for (key in listOf("target", "expression", "flowKey", "scriptCode", "title", "screenKey", "message", "stateKey", "apiKey")) {
                     val value = action[key]
-                    if (value != null && (value !is String || value.length > if (key == "target") 500 else 2000)) {
+                    val limit = when (key) {
+                        "target" -> 500
+                        "apiKey" -> 80
+                        else -> 2000
+                    }
+                    if (value != null && (value !is String || value.length > limit)) {
                         throw ValidationException("事件动作字段 $key 格式不正确")
                     }
                 }
@@ -82,10 +91,39 @@ internal fun validateDrawingEvents(content: Map<String, Any?>, assets: List<Scad
                         throw ValidationException("事件延迟不在允许范围内")
                     }
                 }
+                if (type == "SET_STATE") {
+                    val stateKey = action["stateKey"] as? String
+                    val operator = action["operator"] as? String ?: "set"
+                    if (stateKey == null || !DRAWING_STATE_KEY.matches(stateKey)) {
+                        throw ValidationException("画面状态键格式不正确")
+                    }
+                    if (operator !in DRAWING_STATE_OPERATORS) throw ValidationException("画面状态写入方式不支持")
+                    if (operator == "set" && !action.containsKey("value")) {
+                        throw ValidationException("写入画面状态需要提供值")
+                    }
+                    if (operator == "toggle" && action.containsKey("value")) {
+                        throw ValidationException("取反画面状态不能同时提供值")
+                    }
+                } else if (action.containsKey("stateKey") || action.containsKey("operator")) {
+                    throw ValidationException("只有写入画面状态的动作可以配置状态字段")
+                }
+                val apiKey = action["apiKey"] as? String
+                if (type == "HTTP_REQUEST") {
+                    // 接口资产与直接 URL 二选一：同一个动作不允许两份地址来源。
+                    if ((apiKey == null) == (action["target"] == null)) {
+                        throw ValidationException("HTTP 动作需要且只能选择接口资产或填写地址")
+                    }
+                    if (apiKey != null && !DRAWING_API_KEY.matches(apiKey)) {
+                        throw ValidationException("HTTP 动作的接口资产标识不合法")
+                    }
+                } else if (apiKey != null) {
+                    throw ValidationException("只有 HTTP 动作可以引用接口资产")
+                }
                 when (type) {
                     "RUN_FLOW" -> references += DrawingActionReference("FLOW", requireActionCode(action, "flowKey"))
                     "RUN_SCRIPT" -> references += DrawingActionReference("SCRIPT", requireActionCode(action, "scriptCode"))
                     "OPEN_SCREEN" -> references += DrawingActionReference("SCREEN", requireActionCode(action, "screenKey"))
+                    "HTTP_REQUEST" -> apiKey?.let { references += DrawingActionReference("API", it) }
                 }
             }
         }
@@ -116,6 +154,7 @@ internal fun drawingActionReferences(content: Map<String, Any?>): Set<DrawingAct
                     "RUN_FLOW" -> (action["flowKey"] as? String)?.let { DrawingActionReference("FLOW", it) }
                     "RUN_SCRIPT" -> (action["scriptCode"] as? String)?.let { DrawingActionReference("SCRIPT", it) }
                     "OPEN_SCREEN" -> (action["screenKey"] as? String)?.let { DrawingActionReference("SCREEN", it) }
+                    "HTTP_REQUEST" -> (action["apiKey"] as? String)?.let { DrawingActionReference("API", it) }
                     else -> null
                 }
             }

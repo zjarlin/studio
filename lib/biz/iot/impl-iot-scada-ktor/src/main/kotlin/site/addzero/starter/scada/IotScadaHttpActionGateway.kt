@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Single
 import site.addzero.biz.iot.scada.ScadaHttpActionGateway
 import site.addzero.biz.iot.scada.ScadaHttpActionResponse
+import site.addzero.biz.iot.scada.ScadaHttpRequest
 import site.addzero.platform.core.ValidationException
 import java.net.URI
 import java.net.http.HttpClient
@@ -26,22 +27,40 @@ class IotScadaHttpActionGateway(
     private val timeout = Duration.ofMillis(config.httpActionTimeoutMillis)
     private val client = actionClient()
 
-    override suspend fun post(url: String, body: String): ScadaHttpActionResponse = withContext(Dispatchers.IO) {
-        if (body.toByteArray().size > MAX_REQUEST_BYTES) {
+    override suspend fun send(request: ScadaHttpRequest): ScadaHttpActionResponse = withContext(Dispatchers.IO) {
+        val method = request.method.uppercase(Locale.ROOT)
+        if (method !in ALLOWED_METHODS) {
+            throw ValidationException("HTTP 动作方法不支持：${request.method}")
+        }
+        val body = request.body
+        if (body != null && body.toByteArray().size > MAX_REQUEST_BYTES) {
             throw ValidationException("HTTP 动作请求体不能超过 64 KiB")
         }
-        val uri = parse(url)
+        val uri = parse(request.url)
         if (origin(uri) !in allowedOrigins) {
             throw ValidationException(
                 "HTTP 动作地址未在 app.scada.httpAction.allowedOrigins（SCADA_HTTP_ACTION_ALLOWED_ORIGINS）白名单中",
             )
         }
-        val request = HttpRequest.newBuilder(uri)
-            .timeout(timeout)
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(body))
-            .build()
-        val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
+        val builder = HttpRequest.newBuilder(uri).timeout(timeout)
+        val headers = request.headers.toMutableMap()
+        if (body != null && headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+            headers["Content-Type"] = "application/json"
+        }
+        for ((name, value) in headers) {
+            if (FORBIDDEN_HEADERS.contains(name.lowercase(Locale.ROOT))) {
+                throw ValidationException("HTTP 动作不允许设置请求头：$name")
+            }
+            builder.header(name, value)
+        }
+        val publisher = if (body == null) HttpRequest.BodyPublishers.noBody()
+        else HttpRequest.BodyPublishers.ofString(body)
+        when (method) {
+            "GET" -> builder.GET()
+            "DELETE" -> builder.DELETE()
+            else -> builder.method(method, publisher)
+        }
+        val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
         val responseBody = response.body().use { stream ->
             val bytes = stream.readNBytes(MAX_RESPONSE_BYTES + 1)
             if (bytes.size > MAX_RESPONSE_BYTES) {
@@ -82,6 +101,10 @@ class IotScadaHttpActionGateway(
     private companion object {
         private const val MAX_REQUEST_BYTES = 65536
         private const val MAX_RESPONSE_BYTES = 65536
+        private val ALLOWED_METHODS = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
+        private val FORBIDDEN_HEADERS = setOf(
+            "host", "content-length", "connection", "upgrade", "transfer-encoding", "expect",
+        )
 
         private fun actionClient(): HttpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))

@@ -79,6 +79,67 @@ class ScadaAssetStoreTest {
     }
 
     @Test
+    fun `接口资产保存 Postman 配方并被画面 HTTP 动作引用`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            val saved = store.saveResource("10", ScadaResourceSave(
+                expectedRevision = "0", code = "alarm_hook", name = "报警回调", kind = "API",
+                content = mapOf(
+                    "method" to "POST",
+                    "url" to "https://example.test/hook/{{deviceId}}",
+                    "headers" to mapOf("X-Trace" to "{{trace}}"),
+                    "body" to "{\"active\":true}",
+                ),
+            )).assets.single()
+            assertEquals("API", saved.kind)
+            for (content in listOf(
+                mapOf("method" to "FTP", "url" to "https://example.test"),
+                mapOf("method" to "GET", "url" to "ftp://example.test"),
+                mapOf("method" to "POST", "url" to "https://user@example.test"),
+                mapOf("method" to "GET", "url" to "https://example.test", "body" to "{}"),
+                mapOf("method" to "POST", "url" to "https://example.test", "headers" to mapOf("Host" to "x")),
+            )) {
+                assertFailsWith<ValidationException> {
+                    store.saveResource("10", ScadaResourceSave(
+                        expectedRevision = store.state("10").revision, code = "bad_api", name = "坏接口", kind = "API", content = content,
+                    ))
+                }
+            }
+            store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, listOf(
+                mapOf("id" to "screen_api", "name" to "接口画面", "scadaDrawing" to mapOf(
+                    "nodes" to emptyList<Any>(),
+                    "shapes" to listOf(mapOf(
+                        "id" to "hook", "kind" to "rectangle", "eventBindings" to listOf(
+                            mapOf("event" to "CLICK", "actions" to listOf(
+                                mapOf("type" to "HTTP_REQUEST", "apiKey" to "alarm_hook", "value" to mapOf("deviceId" to "99")),
+                            )),
+                        ),
+                    )),
+                )),
+            ), emptyMap()))
+            val screen = store.state("10").assets.single { it.kind == "SCREEN" && it.code == "screen_api" }
+            assertTrue(references(screen, saved))
+            assertFailsWith<BusinessException> {
+                store.deleteResource("10", ScadaResourceDelete(saved.id, saved.revision))
+            }
+            // 直接地址与接口资产二选一：两个都填的画面事件不能保存。
+            assertFailsWith<ValidationException> {
+                store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, listOf(
+                    mapOf("id" to "screen_bad", "name" to "坏画面", "scadaDrawing" to mapOf(
+                        "nodes" to emptyList<Any>(),
+                        "shapes" to listOf(mapOf(
+                            "id" to "hook", "kind" to "rectangle", "eventBindings" to listOf(
+                                mapOf("event" to "CLICK", "actions" to listOf(
+                                    mapOf("type" to "HTTP_REQUEST", "apiKey" to "alarm_hook", "target" to "https://example.test"),
+                                )),
+                            ),
+                        )),
+                    )),
+                ), emptyMap()))
+            }
+        }
+    }
+
+    @Test
     fun `FBD 与 SFC 控制逻辑按项目保存修订导出并恢复`(@TempDir directory: Path) {
         fixture(directory) { database, _, store ->
             val content = mapOf(

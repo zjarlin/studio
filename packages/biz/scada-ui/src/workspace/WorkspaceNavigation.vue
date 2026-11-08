@@ -4,11 +4,13 @@ import {
   ArrowRight,
   FolderOpened,
   Monitor,
+  Grid,
   DataAnalysis,
   Connection,
   SetUp,
   Operation,
   Share,
+  Link,
   StarFilled,
   WarningFilled
 } from '@element-plus/icons-vue'
@@ -45,6 +47,8 @@ const { t } = useI18n()
 const drawingExpanded = ref(true)
 const entries = [
   { tool: 'dashboards', label: 'scada.toolDashboards', icon: DataAnalysis },
+  { tool: 'symbols', label: 'scada.toolSymbols', icon: Grid },
+  { tool: 'apis', label: 'scada.toolApis', icon: Link },
   { tool: 'variables', label: 'scada.variables', icon: Operation },
   { tool: 'functions', label: 'scada.functions', icon: SetUp },
   { tool: 'devices', label: 'scada.toolDevices', icon: Connection },

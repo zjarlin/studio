@@ -4,6 +4,7 @@ import { normalizeEquivalentKey } from './keyboard.mjs'
 export const SCADA_ACTION_TYPES = [
   'WRITE_DEVICE',
   'SET_VARIABLE',
+  'SET_STATE',
   'RUN_FLOW',
   'RUN_SCRIPT',
   'OPEN_SCREEN',
@@ -12,6 +13,9 @@ export const SCADA_ACTION_TYPES = [
   'HTTP_REQUEST',
   'DELAY'
 ]
+
+/** SET_STATE 的两种写法：直接赋值，或取反（弹窗/切换类最常用）。 */
+const STATE_OPERATORS = ['set', 'toggle']
 
 const stringField = (value, limit = 2000) =>
   value == null ? undefined : typeof value === 'string' && value.length <= limit ? value : null
@@ -40,16 +44,22 @@ function validateAction(value) {
   const action = { type: value.type }
   for (const [key, limit] of [
     ['target', 500],
+    ['stateKey', 64],
     ['expression', 2000],
     ['flowKey', 160],
     ['scriptCode', 160],
     ['title', 200],
     ['screenKey', 160],
-    ['message', 2000]
+    ['message', 2000],
+    ['apiKey', 80]
   ]) {
     const field = stringField(value[key], limit)
     if (field === null) throw new Error('invalidEventBindings')
     if (field !== undefined) action[key] = field
+  }
+  if (value.operator != null) {
+    if (!STATE_OPERATORS.includes(value.operator)) throw new Error('invalidEventBindings')
+    action.operator = value.operator
   }
   if (value.source != null) action.source = jsonValue(value.source)
   if (value.value !== undefined) action.value = jsonValue(value.value)
@@ -61,6 +71,33 @@ function validateAction(value) {
     )
       throw new Error('invalidEventBindings')
     action.delayMillis = value.delayMillis
+  }
+  if (action.type === 'SET_STATE') {
+    // 省略 operator 等价于 set；落盘时补全，避免同一语义有两种文档写法。
+    action.operator = action.operator ?? 'set'
+    const key = action.stateKey
+    if (!key || !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(key)) {
+      throw new Error('invalidEventBindings')
+    }
+    if (action.operator === 'set' && action.value === undefined) {
+      throw new Error('invalidEventBindings')
+    }
+    if (action.operator === 'toggle' && action.value !== undefined) {
+      throw new Error('invalidEventBindings')
+    }
+  } else if (action.stateKey !== undefined || action.operator !== undefined) {
+    throw new Error('invalidEventBindings')
+  }
+  if (action.type === 'HTTP_REQUEST') {
+    // 接口资产与直接地址二选一：同一个动作不允许出现两份地址来源。
+    if ((action.apiKey === undefined) === (action.target === undefined)) {
+      throw new Error('invalidEventBindings')
+    }
+    if (action.apiKey !== undefined && !/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(action.apiKey)) {
+      throw new Error('invalidEventBindings')
+    }
+  } else if (action.apiKey !== undefined) {
+    throw new Error('invalidEventBindings')
   }
   return action
 }
