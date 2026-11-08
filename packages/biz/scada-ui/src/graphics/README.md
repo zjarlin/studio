@@ -150,7 +150,7 @@ corepack pnpm build:official
 
 项目图元的唯一编辑实现，宿主只负责资产读写、权限与保存：
 
-- 两种模式：**部件**（直接改路径/文本）与 **模板**（Vue 模板语法的 SVG 子集）。模板由 `canvas-kernel/src/template/` 编译成图元 `parts`，画布、图库缩略图与 SVG 导出消费同一份产物。
+- 两种模式：**部件**（直接改路径/文本）与 **模板**（Vue 模板语法的 SVG 子集，外层可写 `<template>` 外壳）。模板由 `canvas-kernel/src/template/` 编译成图元 `parts`，画布、图库缩略图与 SVG 导出消费同一份产物。
 - 模板里的自由变量自动成为参数（`symbolTemplateVariables`），编辑器据此生成参数表；参数只影响设计期的部件生成，不是运行期绑定。
 - 模板模式固定「左代码右预览」分屏（`SymbolTemplateEditor.vue`）：左侧 Monaco、右侧放大预览与参数表，窄屏（<900px）退化为上下堆叠；两种布局都复用同一个 `SymbolParts.vue`，不另写渲染。
 - 渲染统一走 `SymbolParts.vue`；编辑预览、图库缩略图与运行态不再各写一份 SVG 模板。

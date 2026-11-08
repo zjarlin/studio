@@ -9,12 +9,18 @@ import {
 /** 与 JVM 的 SYMBOL_PALETTE 保持一致；项目图元只存调色板 token，不存任意色值。 */
 export const PALETTE_TOKENS = ['none', 'body', 'outline', 'muted', 'accent', 'accentDim', 'warm']
 
-/** 新图元的起步模板：一个面板 + 一条随 level 变化的进度条 + 标题。 */
-export const STARTER_TEMPLATE = `<rect x="8" y="8" width="112" height="112" rx="12" fill="body" stroke="outline" stroke-width="2"/>
-<rect x="24" y="88" width="80" height="10" rx="5" fill="none" stroke="outline" stroke-width="1"/>
-<rect x="24" y="88" :width="80 * level / 100" height="10" rx="5" fill="accent" v-if="level < 80"/>
-<rect x="24" y="88" :width="80 * level / 100" height="10" rx="5" fill="warm" v-else/>
-<text x="64" y="70" font-size="14" fill="outline">{{ label }}</text>`
+/**
+ * 新图元的起步模板：一个面板 + 一条随 level 变化的进度条 + 标题。
+ * 外层 <template> 只是 SFC 风格的透明容器（坐标仍按图元 128×128），
+ * 让写惯了 Vue 的人一眼看出这是模板而不是裸 SVG。
+ */
+export const STARTER_TEMPLATE = `<template>
+  <rect x="8" y="8" width="112" height="112" rx="12" fill="body" stroke="outline" stroke-width="2"/>
+  <rect x="24" y="88" width="80" height="10" rx="5" fill="none" stroke="outline" stroke-width="1"/>
+  <rect x="24" y="88" :width="80 * level / 100" height="10" rx="5" fill="accent" v-if="level < 80"/>
+  <rect x="24" y="88" :width="80 * level / 100" height="10" rx="5" fill="warm" v-else/>
+  <text x="64" y="70" font-size="14" fill="outline">{{ label }}</text>
+</template>`
 
 const TEXT_NAMES = /label|text|name|unit|caption|title/i
 const FLAG_NAMES = /^(is|has|show|enable|visible|alarm|active|running|online|on)/i

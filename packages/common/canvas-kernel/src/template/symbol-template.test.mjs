@@ -43,6 +43,25 @@ test('绑定、插值与三元表达式', () => {
   )
 })
 
+test('<template> 外壳是透明容器，变量照常收集', () => {
+  const wrapped = render(`<template>
+    <rect :width="size" height="8" fill="accent"/>
+    <text>{{ label }}</text>
+  </template>`, { size: 40, label: '泵' })
+  const bare = render(`<rect :width="size" height="8" fill="accent"/>
+    <text>{{ label }}</text>`, { size: 40, label: '泵' })
+  assert.deepEqual(wrapped.map(({ id, ...rest }) => rest), bare.map(({ id, ...rest }) => rest))
+  assert.deepEqual(
+    symbolTemplateVariables(compileSymbolTemplate('<template><text>{{ label }}</text></template>'))
+      .map((entry) => entry.name),
+    ['label']
+  )
+  assert.throws(
+    () => render('<template viewBox="0 0 64 64"><rect width="8" height="8"/></template>'),
+    /<template> 不支持属性 viewBox/
+  )
+})
+
 test('v-if / v-else-if / v-else 只渲染一个分支', () => {
   const source = `
     <circle v-if="state === 'alarm'" cx="10" cy="10" r="1" fill="#f00"/>

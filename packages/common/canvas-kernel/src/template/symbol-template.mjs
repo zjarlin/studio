@@ -4,15 +4,30 @@
 //
 // 支持：<g> <rect> <circle> <ellipse> <line> <path> <polygon> <polyline> <text> <image>
 //       v-if / v-else-if / v-else / v-for、:attr="表达式"、静态 attr、{{ 表达式 }}
-// 不支持：组件、插槽、事件、style 对象、函数调用、<g transform>。
+//       <template> 外壳（透明的 SFC 风格容器，可选，不改变坐标）
+// 不支持：组件、插槽、事件、style 对象、函数调用、<script>、<g transform>。
 // 关闭标签可省略（模板不是 XML），但同名标签必须按顺序闭合。
 
 import { evaluate, identifiers } from './expression.mjs'
 import { symbolPalette } from '../theme/canvas-theme.mjs'
 
-const TAGS = new Set(['g', 'rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'text', 'image'])
+const TAGS = new Set([
+  'template',
+  'g',
+  'rect',
+  'circle',
+  'ellipse',
+  'line',
+  'path',
+  'polygon',
+  'polyline',
+  'text',
+  'image'
+])
 
 const ATTRS = {
+  // <template> 只是外壳：不吃属性，避免有人以为写了 viewBox 就会改尺寸。
+  template: [],
   g: [],
   rect: ['x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width'],
   circle: ['cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width'],
@@ -289,8 +304,9 @@ function renderElement(node, ctx) {
 }
 
 function emit(node, ctx) {
-  if (node.tag === 'g') {
-    readAttrs(node, ctx) // <g> 只接受指令；写属性会在这里报错
+  // <g> 与 <template> 都是透明容器：只接受指令，写属性会在这里报错。
+  if (node.tag === 'g' || node.tag === 'template') {
+    readAttrs(node, ctx)
     renderChildren(node.children, ctx)
     return
   }
