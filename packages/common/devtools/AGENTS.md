@@ -84,6 +84,12 @@ const app = createApp(App)
 
 样式跑在 Shadow DOM 里：宿主的 Element Plus reset / 暗色变量影响不到它，它也不污染页面。层级取 `2147483000` 段：低于浏览器原生选择器浮层，高于业务弹窗。
 
+**坑：Shadow DOM 里的卡片不能被自己当成页面元素拾取。** 结果卡片挂在拾取器自己的 Shadow DOM 里，
+而 `Node.contains()` 只沿光 DOM 子树走、穿不过 Shadow 边界：只判 `host.contains(path[0])` 时，
+点卡片上的「复制位置」会被重新拾取一遍，并 `stopPropagation()` 吞掉这次点击
+（表现：卡片内容变成「该元素没有源码标记」，复制不生效）。判定必须遍历整条 `composedPath()`，
+逐层看是否落在自己的宿主节点上。
+
 ## 配置与降级
 
 - `installDevTools({ enabled: false })` 时**不加载**任何依赖（`@vue/devtools-kit` + core + shared 合计约 50 KB gzip，必须懒加载）。
