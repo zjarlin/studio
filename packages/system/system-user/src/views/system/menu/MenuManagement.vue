@@ -155,7 +155,7 @@ const columns = [
       // 如果有权限，渲染 ElSwitch
       return (
         <ElSwitch
-          v-model={rowData.status}
+          model-value={rowData.status}
           active-value={CommonStatusEnum.ENABLE}
           inactive-value={CommonStatusEnum.DISABLE}
           loading={menuStatusUpdating[rowData.id]}
@@ -180,7 +180,7 @@ const columns = [
       // 隐藏的菜单不在侧栏展示，但地址、授权与状态保留，便于兼容旧链接。
       return (
         <ElSwitch
-          v-model={rowData.visible}
+          model-value={rowData.visible}
           loading={menuVisibleUpdating[rowData.id]}
           class="ml-4px"
           onChange={(val) => handleVisibleChanged(rowData, Boolean(val))}
@@ -326,8 +326,9 @@ const handleVisibleChanged = async (menu: MenuVO, val: boolean) => {
   menuVisibleUpdating.value[menu.id] = true
   try {
     // 2. 发起更新显示状态
+    await MenuApi.updateMenu({ id: menu.id, visible: val })
     menu.visible = val
-    await MenuApi.updateMenu(menu)
+    wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
   } finally {
     // 3. 标记 menu.id 更新完成
     menuVisibleUpdating.value[menu.id] = false
@@ -339,8 +340,9 @@ const handleStatusChanged = async (menu: MenuVO, val: number) => {
   menuStatusUpdating.value[menu.id] = true
   try {
     // 2. 发起更新状态
+    await MenuApi.updateMenu({ id: menu.id, status: val })
     menu.status = val
-    await MenuApi.updateMenu(menu)
+    wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
   } finally {
     // 3. 标记 menu.id 更新完成
     menuStatusUpdating.value[menu.id] = false
