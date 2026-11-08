@@ -89,7 +89,11 @@ class AssemblyRuntime(
                     delay((next.toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(0))
                     try {
                         val samples = permits.withPermit { execution.read(keys) }
-                        failures = if (samples.all { it.quality == "OK" }) 0 else (failures + 1).coerceAtMost(20)
+                        // 部分成功按「本轮成功」处理：现场网关会稳定地丢某一块（短连接、单客户端槽位），
+                        // 若把坏块当成整轮失败，指数退避会让正常点位也一起变慢，最后越退越糟。
+                        // 只有「一个点都没读到」才累计失败并退避。
+                        val healthy = samples.count { it.quality == "OK" }
+                        failures = if (healthy > 0) 0 else (failures + 1).coerceAtMost(20)
                         val interval = if (failures == 0) target.intervalMillis else maxOf(target.intervalMillis, minOf(60_000, 1000L shl failures.coerceAtMost(6)))
                         next = Instant.now().plusMillis(interval)
                         store.append(view, requireNotNull(target.id), samples, next, failures)

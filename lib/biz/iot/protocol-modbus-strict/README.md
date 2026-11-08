@@ -6,5 +6,8 @@
 - 入口：`site.addzero.iot.modbusstrict.StrictModbusDeviceClients.create()`，`driverId = "modbus-strict"`
 - 连接：`modbus-strict:tcp://192.168.14.20:502?unit-id=1&retries=5&avoid-byte-counts=3,24`
 - 点位：`input-register:101:INT`、`discrete-input:1`、`holding-register:3:INT`
+- 容错：对端断连（`Broken pipe`/`EOF`）自动重连重试同一块；重试耗尽只把该块点位标坏，
+  其余块照常返回 `OK`。现场「每条 TCP 只服务 2–3 次交换」的网关无需改设备即可接入。
+- 只读：只有 `READ`/`OBSERVE`，不提供写入。
 
 使用与维护说明见 [AGENTS.md](AGENTS.md)。

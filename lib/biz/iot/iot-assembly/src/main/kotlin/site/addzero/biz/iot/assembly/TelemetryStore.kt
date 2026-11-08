@@ -66,13 +66,25 @@ class TelemetryStore(private val database: AssemblyDatabase) {
                     quality=EXCLUDED.quality,source_time=EXCLUDED.source_time,error=EXCLUDED.error
                     WHERE iot_aggregate_latest.sampled_at<=EXCLUDED.sampled_at""", *values)
             }
-            val error = connectionError ?: samples.firstOrNull { it.quality != "OK" }?.let { it.error ?: it.quality }
+            // 状态按「有没有读到东西」分三档，而不是「有没有坏点」：
+            // 现场网关会稳定丢某一两个块（短连接、单客户端槽位），若把部分成功也标成 ERROR，
+            // 运维看到的就是满屏红色，真正离线反而淹没在里面。坏点自身的质量字段仍然是坏的。
+            val healthy = samples.count { it.quality == "OK" }
+            val firstBad = samples.firstOrNull { it.quality != "OK" }?.let { it.error ?: it.quality }
+            val error = connectionError ?: firstBad
+            val state = when {
+                connectionError != null -> "ERROR"
+                samples.isEmpty() -> "ERROR"
+                healthy == samples.size -> "RUNNING"
+                healthy > 0 -> "DEGRADED"
+                else -> "ERROR"
+            }
             connection.execute("""INSERT INTO iot_connection_collection_state(device_node_id,connection_id,configuration_revision,last_attempt_at,last_success_at,next_poll_at,failures,state,error)
                 VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(device_node_id,connection_id) DO UPDATE SET configuration_revision=EXCLUDED.configuration_revision,
                 last_attempt_at=EXCLUDED.last_attempt_at,last_success_at=COALESCE(EXCLUDED.last_success_at,iot_connection_collection_state.last_success_at),
                 next_poll_at=EXCLUDED.next_poll_at,failures=EXCLUDED.failures,state=EXCLUDED.state,error=EXCLUDED.error""",
-                view.nodeId.nodeId(), connectionId.nodeId(), view.revision, now.utc(), now.takeIf { error == null }?.utc(), nextPollAt.utc(), failures,
-                if (error == null) "RUNNING" else "ERROR", error?.take(1000))
+                view.nodeId.nodeId(), connectionId.nodeId(), view.revision, now.utc(), now.takeIf { healthy > 0 }?.utc(), nextPollAt.utc(), failures,
+                state, error?.take(1000))
         }
     }
 

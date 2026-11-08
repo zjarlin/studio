@@ -135,6 +135,7 @@ export const zhCN = {
   error: '错误详情',
   states: {
     RUNNING: '采集正常',
+    DEGRADED: '部分点位异常',
     DISABLED: '已停用',
     WAITING: '等待采集',
     STALE: '采集超时',
@@ -155,6 +156,8 @@ export const zhCN = {
     BAD_ADDRESS: '地址错误',
     NOT_FOUND: '点位不存在',
     CONNECTION_ERROR: '连接异常',
+    NO_RESPONSE: '设备无响应',
+    INVALID_ADDRESS: '地址被拒绝',
     BACNET_ERROR: '设备拒绝读取',
     FINS_ERROR: '设备拒绝读取',
     DLT645_ERROR: '电表拒绝读取',
@@ -304,6 +307,7 @@ export const en = {
   error: 'Error details',
   states: {
     RUNNING: 'Healthy',
+    DEGRADED: 'Partial data',
     DISABLED: 'Disabled',
     WAITING: 'Waiting for samples',
     STALE: 'Collection overdue',
@@ -324,6 +328,8 @@ export const en = {
     BAD_ADDRESS: 'Invalid address',
     NOT_FOUND: 'Point not found',
     CONNECTION_ERROR: 'Connection error',
+    NO_RESPONSE: 'No response from device',
+    INVALID_ADDRESS: 'Address rejected',
     BACNET_ERROR: 'Read rejected by device',
     FINS_ERROR: 'Read rejected by device',
     DLT645_ERROR: 'Read rejected by meter',

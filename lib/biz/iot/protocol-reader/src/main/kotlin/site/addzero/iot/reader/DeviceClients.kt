@@ -148,11 +148,25 @@ internal class IndustrialDeviceClient : DeviceClient {
     }
 }
 
+/**
+ * 把平台的通信超时下发给 PLC4X。
+ *
+ * 参数名必须按驱动区分：S7 走 COTP 传输，只认 `cotp.connect-timeout-ms`；写成
+ * `tcp.connect-timeout-ms` 会被 PLC4X 当成未知参数**静默忽略**，配置的超时实际不生效 ——
+ * 现场表现就是连接一直按驱动默认值死等，采集间隔与退避全部失真。
+ */
 internal fun String.withTimeoutOptions(timeoutMillis: Long): String {
     val base = substringBefore('?')
     val options = substringAfter('?', "").split('&').filter(String::isNotBlank)
         .associate { it.substringBefore('=') to it.substringAfter('=', "") }.toMutableMap()
-    options["request-timeout-ms"] = timeoutMillis.toString()
-    options["tcp.connect-timeout-ms"] = timeoutMillis.toString()
+    if (plc4xProtocol() == "s7") {
+        options["cotp.connect-timeout-ms"] = timeoutMillis.toString()
+    } else {
+        options["request-timeout-ms"] = timeoutMillis.toString()
+        options["tcp.connect-timeout-ms"] = timeoutMillis.toString()
+    }
     return base + "?" + options.entries.joinToString("&") { "${it.key}=${it.value}" }
 }
+
+/** `plc4x:s7:cotp://...` 与 `s7:cotp://...` 都得到 `s7`。 */
+internal fun String.plc4xProtocol(): String = removePrefix("plc4x:").substringBefore(':')

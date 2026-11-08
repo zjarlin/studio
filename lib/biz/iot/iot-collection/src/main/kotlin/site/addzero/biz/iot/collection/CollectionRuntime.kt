@@ -50,8 +50,12 @@ class CollectionRuntime(
             val config = PollingConfigurationParser.parse(binding.configuration)
             val readings = reader.read(config)
             val now = Instant.now()
+            // 坏点逐点如实记录；只有「一个点都没读到」才算本轮失败并加重退避，
+            // 否则现场网关稳定丢一块就会让整轮越退越慢。
             val error = readings.firstOrNull { it.quality != "OK" }?.error
-            CollectionBatch(now, readings, now.plusMillis(if (error == null) config.intervalMillis else retryDelay(binding.failures, config.intervalMillis)), error)
+            val healthy = readings.count { it.quality == "OK" }
+            val interval = if (healthy > 0) config.intervalMillis else retryDelay(binding.failures, config.intervalMillis)
+            CollectionBatch(now, readings, now.plusMillis(interval), error)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {

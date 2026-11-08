@@ -37,5 +37,14 @@ internal data class CollectionBatch(
     val nextPollAt: Instant,
     val error: String? = null,
 ) {
-    val successful: Boolean get() = error == null && readings.isNotEmpty() && readings.all { it.quality == "OK" }
+    /** 至少一个点位读到值就算本轮可用：现场网关会稳定丢某一块，不能把部分成功当整轮失败。 */
+    val healthy: Int get() = readings.count { it.quality == "OK" }
+
+    val successful: Boolean get() = error == null && healthy > 0
+
+    val state: String get() = when {
+        !successful -> "ERROR"
+        healthy == readings.size -> "RUNNING"
+        else -> "DEGRADED"
+    }
 }

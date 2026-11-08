@@ -84,9 +84,9 @@ class CollectionStore(
         """.trimIndent()).use { statement ->
             statement.setLong(1, binding.id)
             statement.setString(2, mapper.writeValueAsString(binding.configuration))
-            statement.setString(3, if (batch.successful) "RUNNING" else "ERROR")
+            statement.setString(3, batch.state)
             statement.setObject(4, batch.sampledAt.atOffset(ZoneOffset.UTC))
-            statement.setObject(5, batch.sampledAt.takeIf { batch.successful }?.atOffset(ZoneOffset.UTC))
+            statement.setObject(5, batch.sampledAt.takeIf { batch.healthy > 0 }?.atOffset(ZoneOffset.UTC))
             statement.setObject(6, batch.nextPollAt.atOffset(ZoneOffset.UTC))
             statement.setInt(7, if (batch.successful) 0 else (binding.failures + 1).coerceAtMost(1_000_000))
             statement.setString(8, batch.error?.take(1000))

@@ -12,7 +12,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import site.addzero.iot.device.*
+import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.channels.SocketChannel
 import java.util.concurrent.TimeoutException
@@ -32,13 +34,20 @@ import java.util.concurrent.atomic.AtomicInteger
  * 不可能混淆。宁可报坏质量，也不返回一个可能是别人的值。
  */
 internal class StrictModbusSession(private val settings: StrictModbusSettings) : DeviceSession {
-    private val socket = SocketChannel.open().socket()
+    /**
+     * 当前传输。可空且可替换：现场网关会在 2–3 次交换或空闲约 1 秒后主动断开，
+     * 丢掉一条连接只是常态，不能把它当成会话终结（见 [readBlock] 的重连重试）。
+     */
+    private var socket: Socket? = null
     private val closed = AtomicBoolean(false)
     private val mutex = Mutex()
     private val transactionIds = AtomicInteger(1)
 
     /** 已收到但尚未成帧的字节。透明网桥可能把多帧粘在一起，也可能把一帧拆开送。 */
     private var pending = ByteArray(0)
+
+    /** 本次尝试是否收到过任何字节，用来区分「设备慢」与「连接已被对端半关闭」。 */
+    private var receivedBytes = false
 
     /**
      * 单次尝试的等待时间。
@@ -51,33 +60,73 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
     override val capabilities = setOf(DeviceOperation.READ, DeviceOperation.OBSERVE)
 
     suspend fun initialize() {
-        socket.connect(InetSocketAddress(settings.host, settings.port), settings.timeoutMillis.toInt())
-        socket.tcpNoDelay = true
-        socket.soTimeout = attemptMillis.toInt()
+        openTransport()
     }
+
+    /**
+     * 建立一条新的传输；调用方负责在此之前丢弃旧连接。
+     *
+     * [connectTimeoutMillis] 在块内重连时按剩余预算收窄：一次慢握手不能吃掉整块的等待时间。
+     */
+    private fun openTransport(connectTimeoutMillis: Int = settings.timeoutMillis.toInt()) {
+        val opening = SocketChannel.open().socket()
+        try {
+            opening.connect(InetSocketAddress(settings.host, settings.port), connectTimeoutMillis.coerceAtLeast(1))
+            opening.tcpNoDelay = true
+            opening.soTimeout = attemptMillis.toInt()
+        } catch (error: Throwable) {
+            runCatching { opening.close() }
+            throw error
+        }
+        // 新连接上不可能有半帧残留，缓冲必须一起清空，否则会把上一条连接的尾巴拼进新响应。
+        // 重复建连（例如 initialize 被再次调用）时先回收旧连接，避免泄漏 fd。
+        val previous = socket
+        pending = ByteArray(0)
+        socket = opening
+        if (previous != null) runCatching { previous.close() }
+        // 建连期间会话可能已被关闭（close 与采集并发）：装好就先按关闭语义回收，
+        // 避免留下一条没人负责的连接。
+        if (closed.get()) {
+            dropTransport()
+            throw IOException("设备会话已关闭")
+        }
+    }
+
+    /** 丢弃当前传输但保留会话，下一次读取时按需重连。 */
+    private fun dropTransport() {
+        val dropped = socket
+        socket = null
+        pending = ByteArray(0)
+        if (dropped != null) runCatching { dropped.close() }
+    }
+
+    private fun transport(): Socket = socket ?: throw IOException("设备连接尚未建立")
 
     override suspend fun read(addresses: List<DeviceAddress>): List<DeviceReading> {
         require(addresses.size <= 500) { "读取点位最多 500 个" }
         require(addresses.map { it.key }.distinct().size == addresses.size) { "属性标识不能重复" }
         if (addresses.isEmpty()) return emptyList()
         val bindings = addresses.map { it to StrictModbusAddress.parse(it.address) }
-        val byArea = bindings.groupBy { it.second.area }
-        return exchange(budgetMillis(byArea)) {
-            byArea.flatMap { (area, group) -> readArea(area, group) }
+        val plan = bindings.groupBy { it.second.area }.map { (area, group) -> area to planArea(area, group) }
+        val blocks = plan.sumOf { (_, chunks) -> chunks.size }
+        return exchange(budgetMillis(blocks)) {
+            plan.flatMap { (area, chunks) -> chunks.flatMap { chunk -> readChunk(area, chunk) } }
         }
     }
 
-    /** 一次 read 的总预算：每个请求最多一个连接超时，另加一次余量。 */
-    private fun budgetMillis(byArea: Map<StrictModbusAddress.Area, List<Pair<DeviceAddress, StrictModbusAddress>>>): Long {
-        val requests = byArea.values.sumOf { group -> group.size }
-        return settings.timeoutMillis * (requests + 1L)
-    }
+    /**
+     * 一次 read 的总预算。
+     *
+     * 单块最坏情况是「重试耗尽 + 中途重连一次」，因此按块数乘连接超时再留两次余量。
+     * 预算是上界不是延迟：正常块在百毫秒级返回，不会把预算吃满。
+     */
+    private fun budgetMillis(blocks: Int): Long = settings.timeoutMillis * (blocks + 2L)
 
     /** 按寄存器区把连续地址合并成尽可能少的请求，减少对下游总线的占用。 */
-    private fun readArea(
+    private fun planArea(
         area: StrictModbusAddress.Area,
         group: List<Pair<DeviceAddress, StrictModbusAddress>>,
-    ): List<DeviceReading> {
+    ): List<List<Pair<DeviceAddress, StrictModbusAddress>>> {
         val sorted = group.sortedBy { it.second.pduOffset }
         val runs = mutableListOf<MutableList<Pair<DeviceAddress, StrictModbusAddress>>>()
         sorted.forEach { entry ->
@@ -88,7 +137,7 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
                 current.add(entry)
             }
         }
-        return runs.flatMap { run -> splitByShape(area, run).flatMap { chunk -> readChunk(area, chunk) } }
+        return runs.flatMap { run -> splitByShape(area, run) }
     }
 
     /**
@@ -124,6 +173,10 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
     private fun byteCount(area: StrictModbusAddress.Area, quantity: Int): Int =
         if (area.isBit) (quantity + 7) / 8 else quantity * 2
 
+    /**
+     * 单块读取。**任何失败都只影响这一块**：其它块仍照常返回，宿主的采集状态与历史曲线
+     * 由好点位的成功来维持，而不是因为一个块坏掉就整轮作废。
+     */
     private fun readChunk(
         area: StrictModbusAddress.Area,
         chunk: List<Pair<DeviceAddress, StrictModbusAddress>>,
@@ -133,6 +186,9 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
         }
         is Block.Rejected -> chunk.map { (address, _) ->
             DeviceReading(address.key, null, "INVALID_ADDRESS", error = "设备拒绝读取，异常码 0x%02x".format(block.code))
+        }
+        is Block.Unreachable -> chunk.map { (address, _) ->
+            DeviceReading(address.key, null, "NO_RESPONSE", error = "设备连接中断，重连后仍无法读取：${block.reason}")
         }
         Block.NoResponse -> chunk.map { (address, _) ->
             DeviceReading(address.key, null, "NO_RESPONSE", error = "设备未在超时内返回可校验的响应")
@@ -146,21 +202,67 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
             ((payload[index * 2].toInt() and 0xff) shl 8) or (payload[index * 2 + 1].toInt() and 0xff)
         }
 
+    /**
+     * 读一个块，带两层容错：
+     *
+     * 1. **对端关闭连接就重连重试同一块**。现场电表网关对每条 TCP 只服务 2–3 次交换，
+     *    空闲约 1 秒也会断开；`Broken pipe`/`EOF` 是它的正常作息，不是设备故障。每次
+     *    传输错误都丢掉连接、清空半帧缓冲，下一次尝试用新连接重发同一块。
+     * 2. **重试耗尽只把这一个块判坏**。返回 [Block.Unreachable]，由 [readChunk] 把该块
+     *    点位标成坏质量；同轮其它块继续读，部分成功不会因为一块失败而丢光。
+     *
+     * 重连不额外增加尝试预算：整个过程仍受 `retries` 约束，避免设备真的离线时无穷重连。
+     */
     private fun readBlock(area: StrictModbusAddress.Area, offset: Int, quantity: Int): Block {
         val expected = byteCount(area, quantity)
+        // 单块预算：每次尝试最多等 attemptMillis（含建连），重试次数用完就收手。
+        // 这样最坏一块只花 timeoutMillis 左右，整轮耗时由块数线性可预期。
+        val deadline = System.nanoTime() + (attemptMillis * settings.retries) * 1_000_000
         var rejection: Int? = null
-        repeat(settings.retries) {
-            val transactionId = transactionIds.getAndUpdate { current -> if (current >= 0xFFFE) 1 else current + 1 } and 0xFFFF
-            send(transactionId, area, offset, quantity)
-            when (val answer = await(transactionId, area, expected)) {
-                is Answer.Payload -> return Block.Ok(answer.payload)
-                is Answer.Exception -> rejection = answer.code
-                Answer.Interference -> Unit
+        var transportError: String? = null
+        for (attempt in 1..settings.retries) {
+            if (System.nanoTime() >= deadline) break
+            if (socket == null) {
+                if (closed.get()) throw IOException("设备会话已关闭")
+                try {
+                    // 剩余预算同时是本次建连的上限，避免离线设备把每一块都拖满整个超时。
+                    val remaining = ((deadline - System.nanoTime()) / 1_000_000).coerceAtLeast(1).toInt()
+                    openTransport(minOf(settings.timeoutMillis.toInt(), remaining))
+                } catch (error: IOException) {
+                    // 协程超时/取消会以线程中断的形式打断阻塞 IO，必须让它照常向上传播，
+                    // 否则这里会把「被取消」误当成设备断开，继续重连拖过整个时间预算。
+                    if (Thread.currentThread().isInterrupted) throw error
+                    transportError = describe(error)
+                    continue
+                }
+            }
+            try {
+                val transactionId = transactionIds.getAndUpdate { current -> if (current >= 0xFFFE) 1 else current + 1 } and 0xFFFF
+                receivedBytes = false
+                send(transactionId, area, offset, quantity)
+                when (val answer = await(transactionId, area, expected)) {
+                    is Answer.Payload -> return Block.Ok(answer.payload)
+                    is Answer.Exception -> rejection = answer.code
+                    Answer.Interference -> Unit
+                    // 一个字节都没等到：既可能是设备慢，也可能是连接已被对端半关闭。
+                    // 第一次仍留在原连接上重试（迟到的帧不会跨事务号误配），
+                    // 连续两次无响应才判定连接不可用并换新连接。
+                    Answer.Silent -> if (attempt > 1) dropTransport()
+                }
+            } catch (error: IOException) {
+                if (Thread.currentThread().isInterrupted) throw error
+                // 对端主动断开：这条连接已经不能再用，下一次尝试必须从新连接开始。
+                transportError = describe(error)
+                dropTransport()
             }
         }
         // 只收到过与本请求同功能码的异常：这是设备真正拒绝，不是邻居污染。
-        return rejection?.let { Block.Rejected(it) } ?: Block.NoResponse
+        return rejection?.let { Block.Rejected(it) }
+            ?: transportError?.let { Block.Unreachable(it) }
+            ?: Block.NoResponse
     }
+
+    private fun describe(error: IOException): String = error.message?.takeIf(String::isNotBlank) ?: error.javaClass.simpleName
 
     private fun send(transactionId: Int, area: StrictModbusAddress.Area, offset: Int, quantity: Int) {
         val pdu = byteArrayOf(
@@ -174,15 +276,18 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
             0, (pdu.size + 1).toByte(),
             settings.unitId.toByte(),
         ) + pdu
-        socket.getOutputStream().write(frame)
-        socket.getOutputStream().flush()
+        val stream = transport().getOutputStream()
+        stream.write(frame)
+        stream.flush()
     }
 
     /** 只接受事务号、功能码、字节数同时匹配的响应；其余帧是广播污染，直接丢弃。 */
     private fun await(transactionId: Int, area: StrictModbusAddress.Area, expectedBytes: Int): Answer {
         val deadline = System.nanoTime() + attemptMillis * 1_000_000
+        var sawFrame = false
         while (System.nanoTime() < deadline) {
-            val frame = nextFrame(deadline) ?: return Answer.Interference
+            val frame = nextFrame(deadline) ?: return if (sawFrame || receivedBytes) Answer.Interference else Answer.Silent
+            sawFrame = true
             if (frame.transactionId != transactionId) continue
             if (settings.unitId != 0 && frame.unitId != settings.unitId) continue
             val body = frame.body
@@ -201,7 +306,7 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
             if (declared != expectedBytes || body.size - 2 != declared) continue
             return Answer.Payload(body.copyOfRange(2, body.size))
         }
-        return Answer.Interference
+        return if (sawFrame || receivedBytes) Answer.Interference else Answer.Silent
     }
 
     /** 从缓冲里取下一整帧；到截止时间还凑不齐就返回 null。 */
@@ -242,14 +347,16 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
     /** 收一次数据；超时返回 false，连接断开直接抛出。 */
     private fun pump(deadline: Long): Boolean {
         val remaining = ((deadline - System.nanoTime()) / 1_000_000).coerceAtLeast(1)
-        socket.soTimeout = remaining.coerceAtMost(attemptMillis).toInt()
+        val stream = transport()
+        stream.soTimeout = remaining.coerceAtMost(attemptMillis).toInt()
         val buffer = ByteArray(4096)
         val read = try {
-            socket.getInputStream().read(buffer)
+            stream.getInputStream().read(buffer)
         } catch (_: SocketTimeoutException) {
             return false
         }
         if (read <= 0) throw java.io.IOException("设备连接已关闭")
+        receivedBytes = true
         pending += buffer.copyOf(read)
         return true
     }
@@ -286,7 +393,11 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
                 throw error
             }
         }
-        result ?: throw TimeoutException("严格 Modbus 设备通信超时")
+        result ?: run {
+            // 被整体超时打断时线程里可能留下半帧和未读完的响应；这条连接不能再复用。
+            dropTransport()
+            throw TimeoutException("严格 Modbus 设备通信超时")
+        }
     }
 
     override suspend fun write(values: List<DeviceWrite>): List<DeviceWriteResult> =
@@ -302,7 +413,7 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
 
     private fun closeTransport() {
         if (closed.compareAndSet(false, true)) {
-            runCatching { socket.close() }
+            dropTransport()
         }
     }
 
@@ -311,13 +422,17 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
     private sealed interface Answer {
         class Payload(val payload: ByteArray) : Answer
         class Exception(val code: Int) : Answer
-        /** 本次尝试没拿到可用帧（超时或全是污染）。 */
+        /** 收到了帧，但没有一帧同时满足事务号、功能码与字节数（广播污染）。 */
         data object Interference : Answer
+        /** 一个字节都没收到，可能是超时，也可能是连接已被对端半关闭。 */
+        data object Silent : Answer
     }
 
     private sealed interface Block {
         class Ok(val payload: ByteArray) : Block
         class Rejected(val code: Int) : Block
+        /** 连接级失败且重连重试后仍不可用：只影响本块点位。 */
+        class Unreachable(val reason: String) : Block
         data object NoResponse : Block
     }
 

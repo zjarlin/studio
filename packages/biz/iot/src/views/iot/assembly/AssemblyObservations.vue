@@ -216,7 +216,8 @@ const connections = computed(() =>
   }))
 )
 const runningCount = computed(
-  () => connections.value.filter((row) => row.state === 'RUNNING').length
+  () =>
+    connections.value.filter((row) => row.state === 'RUNNING' || row.state === 'DEGRADED').length
 )
 const badCount = computed(() => latest.value.filter((row) => row.sample.quality !== 'OK').length)
 const stateLabel = (state: string) =>
@@ -225,6 +226,8 @@ const operationState = (state: string) =>
   te(`iotAssembly.operationStates.${state}`) ? t(`iotAssembly.operationStates.${state}`) : state
 const stateTypes: Record<string, 'success' | 'info' | 'warning'> = {
   RUNNING: 'success',
+  // 部分点位坏、其余仍在刷新：这是降级不是断线，用 warning 与真正离线的 danger 区分开。
+  DEGRADED: 'warning',
   DISABLED: 'info',
   WAITING: 'warning',
   STALE: 'warning'
