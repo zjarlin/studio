@@ -19,8 +19,6 @@ import site.addzero.biz.iot.rule.engine.RuleExpressionType
 import site.addzero.biz.iot.rule.engine.RuleBaselineAggregate
 import site.addzero.biz.iot.rule.engine.RuleBaselineDsl
 import site.addzero.biz.iot.rule.engine.RuleBaselineKind
-import site.addzero.biz.iot.rule.engine.MeteringRuleFactProvider
-import site.addzero.biz.iot.rule.engine.PowerRuleFactProvider
 import site.addzero.biz.iot.rule.engine.RuleFactCatalog
 import site.addzero.biz.iot.rule.engine.RuleHavingDsl
 import site.addzero.biz.iot.rule.engine.RuleRepeatDsl
@@ -37,8 +35,15 @@ import site.addzero.platform.web.platformObjectMapper
 import java.time.Instant
 
 class RuleCompilerTest {
-    private val catalog = RuleFactCatalog(listOf(PowerRuleFactProvider(), MeteringRuleFactProvider()))
+    private val catalog = RuleFactCatalog(listOf(ExampleFactProvider()))
     private val compiler = RuleCompiler(catalog, platformObjectMapper())
+
+    @Test
+    fun `default catalog contains only device facts`() {
+        val snapshot = RuleFactCatalog().snapshot
+        assertEquals(listOf("device"), snapshot.sources.map { it.code })
+        assertTrue(snapshot.facts.all { it.rootFact == "device" })
+    }
 
     @Test
     fun `compiles aggregate DSL and estimates telemetry cost`() {
@@ -46,23 +51,23 @@ class RuleCompilerTest {
 
         assertTrue(result.valid, result.issues.joinToString { it.message })
         assertEquals(10_000, result.queryPlan?.estimatedObjects)
-        assertTrue(requireNotNull(result.queryPlan).telemetryFields.contains("device.currentAmpere"))
+        assertTrue(requireNotNull(result.queryPlan).telemetryFields.contains("example.value"))
         assertEquals(2, result.actionPlan.size)
         assertTrue(result.actionPlan.first().idempotencyKey.contains("episode"))
     }
 
     @Test
     fun `registers domain facts and rejects duplicate codes`() {
-        val catalog = RuleFactCatalog(listOf(PowerRuleFactProvider(), MeteringRuleFactProvider()))
+        val catalog = RuleFactCatalog(listOf(ExampleFactProvider()))
         val snapshot = catalog.snapshot
 
-        assertTrue(snapshot.facts.any { it.code == "meter.electricityUsage" })
-        assertTrue(snapshot.facts.any { it.code == "account.balance" })
-        assertTrue(snapshot.sources.any { it.code == "room" })
-        assertTrue(catalog.requireFact("meter.waterUsage").unit == "m³")
+        assertTrue(snapshot.facts.any { it.code == "example.value" })
+        assertTrue(snapshot.facts.any { it.code == "example.limit" })
+        assertTrue(snapshot.sources.any { it.code == "example" })
+        assertTrue(catalog.requireFact("example.value").unit == "unit")
 
-        val duplicate = DuplicateBalanceFactProvider(catalog.requireFact("account.balance"))
-        val failure = runCatching { RuleFactCatalog(listOf(MeteringRuleFactProvider(), duplicate)) }
+        val duplicate = DuplicateFactProvider(catalog.requireFact("example.limit"))
+        val failure = runCatching { RuleFactCatalog(listOf(ExampleFactProvider(), duplicate)) }
         assertTrue(failure.isFailure)
         assertTrue(failure.exceptionOrNull()!!.message!!.contains("事实字段编码重复"))
     }
@@ -70,7 +75,7 @@ class RuleCompilerTest {
     @Test
     fun `requires baseline for delta metrics and forbids it otherwise`() {
         val missing = compiler.validate(
-            meterRule(
+            ratioRule(
                 RuleHavingDsl(RuleAggregateMetric.DELTA_RATIO, RuleComparisonOperator.GT, 0.2),
                 baseline = null,
             ),
@@ -79,7 +84,7 @@ class RuleCompilerTest {
         assertTrue(missing.issues.any { it.code == "BASELINE_REQUIRED" })
 
         val notAllowed = compiler.validate(
-            meterRule(
+            ratioRule(
                 RuleHavingDsl(RuleAggregateMetric.MATCH_RATIO, RuleComparisonOperator.GE, 0.5),
                 baseline = RuleBaselineDsl(RuleBaselineKind.PREVIOUS_PERIOD),
             ),
@@ -88,7 +93,7 @@ class RuleCompilerTest {
         assertTrue(notAllowed.issues.any { it.code == "BASELINE_NOT_ALLOWED" })
 
         val valid = compiler.validate(
-            meterRule(
+            ratioRule(
                 RuleHavingDsl(RuleAggregateMetric.DELTA_RATIO, RuleComparisonOperator.GT, 0.2),
                 baseline = RuleBaselineDsl(RuleBaselineKind.PREVIOUS_PERIOD, aggregate = RuleBaselineAggregate.AVG),
             ),
@@ -101,27 +106,27 @@ class RuleCompilerTest {
     @Test
     fun `evaluates month over month ratio against baseline window`() {
         val compiled = compiler.compile(
-            meterRule(
+            ratioRule(
                 RuleHavingDsl(RuleAggregateMetric.DELTA_RATIO, RuleComparisonOperator.GT, 0.2),
                 baseline = RuleBaselineDsl(RuleBaselineKind.PREVIOUS_PERIOD),
             ),
         )
         val current = listOf(
-            meterItem("1", usage = 130.0),
-            meterItem("2", usage = 130.0),
-            meterItem("3", usage = 130.0),
-            meterItem("4", usage = 130.0),
+            exampleItem("1", usage = 130.0),
+            exampleItem("2", usage = 130.0),
+            exampleItem("3", usage = 130.0),
+            exampleItem("4", usage = 130.0),
         )
         val baseline = listOf(
-            meterItem("1", usage = 100.0),
-            meterItem("2", usage = 100.0),
-            meterItem("3", usage = 0.0),
-            meterItem("4", usage = 0.0),
+            exampleItem("1", usage = 100.0),
+            exampleItem("2", usage = 100.0),
+            exampleItem("3", usage = 0.0),
+            exampleItem("4", usage = 0.0),
         )
         val context = RuleEvaluationContext(
             rootObjectId = "10",
-            rootObjectName = "101室",
-            facts = mapOf("room.name" to "101室"),
+            rootObjectName = "示例对象",
+            facts = mapOf("example.name" to "示例对象"),
             items = current,
             baselineItems = baseline,
             baselineAvailable = true,
@@ -141,16 +146,16 @@ class RuleCompilerTest {
     @Test
     fun `does not trigger when baseline window is missing`() {
         val compiled = compiler.compile(
-            meterRule(
+            ratioRule(
                 RuleHavingDsl(RuleAggregateMetric.DELTA_RATIO, RuleComparisonOperator.GT, 0.2),
                 baseline = RuleBaselineDsl(RuleBaselineKind.SAME_PERIOD_LAST_YEAR),
             ),
         )
         val context = RuleEvaluationContext(
             rootObjectId = "10",
-            rootObjectName = "101室",
+            rootObjectName = "示例对象",
             facts = emptyMap(),
-            items = listOf(meterItem("1", usage = 130.0)),
+            items = listOf(exampleItem("1", usage = 130.0)),
             baselineItems = emptyList(),
             baselineAvailable = false,
         )
@@ -161,17 +166,17 @@ class RuleCompilerTest {
         assertTrue(result.evidence.reason!!.contains("基线"))
     }
 
-    private fun meterRule(having: RuleHavingDsl, baseline: RuleBaselineDsl?) = RuleDsl(
-        ruleCode = "meter_mom",
-        name = "房屋用电环比预警",
-        scope = RuleScopeDsl(rootFact = "room"),
+    private fun ratioRule(having: RuleHavingDsl, baseline: RuleBaselineDsl?) = RuleDsl(
+        ruleCode = "example_delta",
+        name = "示例集合比例变化",
+        scope = RuleScopeDsl(rootFact = "example"),
         `when` = RuleWhenDsl(
             type = RuleWhenType.AGGREGATE,
-            source = "room.meterDevices",
+            source = "example.items",
             window = RuleWindowDsl(RuleWindowType.TUMBLING, "P1D"),
             predicate = RuleExpressionDsl(
                 type = RuleExpressionType.CONDITION,
-                left = "meter.electricityUsage",
+                left = "example.value",
                 operator = RuleComparisonOperator.GT,
                 right = 0,
             ),
@@ -180,22 +185,22 @@ class RuleCompilerTest {
         ),
         then = listOf(
             site.addzero.biz.iot.rule.engine.RuleActionDsl(
-                id = "meter_alarm",
+                id = "example_alarm",
                 action = site.addzero.biz.iot.rule.engine.RuleActionType.CREATE_ALARM,
                 params = mapOf("level" to "NORMAL", "messageTemplate" to "环比超限"),
             ),
         ),
     )
 
-    private fun meterItem(id: String, usage: Double): RuleEvaluationItem {
+    private fun exampleItem(id: String, usage: Double): RuleEvaluationItem {
         val end = Instant.parse("2026-10-01T00:00:00Z")
         val samples = (0..96).map { step ->
-            sample("electricityUsage", usage, end.minusSeconds((96 - step) * 900L))
+            sample("value", usage, end.minusSeconds((96 - step) * 900L))
         }
         return RuleEvaluationItem(
             id = id,
-            name = "电表$id",
-            facts = mapOf("meter.electricityUsage" to usage),
+            name = "示例项$id",
+            facts = mapOf("example.value" to usage),
             samples = samples,
         )
     }
@@ -225,10 +230,10 @@ class RuleCompilerTest {
         val compiled: CompiledRule = compiler.compile(ruleDsl())
         val context = RuleEvaluationContext(
             rootObjectId = "100",
-            rootObjectName = "1#低压受总",
+            rootObjectName = "示例对象",
             facts = mapOf(
-                "power.lowVoltageNode.name" to "1#低压受总",
-                "power.lowVoltageNode.enabled" to true,
+                "example.name" to "示例对象",
+                "example.enabled" to true,
             ),
             items = listOf(
                 item("1", 10.0, 20.0),
@@ -246,14 +251,14 @@ class RuleCompilerTest {
     private fun item(id: String, current: Double, base: Double): RuleEvaluationItem {
         val end = Instant.parse("2026-09-30T02:00:00Z")
         val samples = (0..240).map { step ->
-            sample("currentAmpere", current, end.minusSeconds((240 - step) * 30L))
+            sample("value", current, end.minusSeconds((240 - step) * 30L))
         }
         return RuleEvaluationItem(
             id = id,
             name = "设备$id",
             facts = mapOf(
-                "device.currentAmpere" to current,
-                "device.currentPlanBaseCurrentAmpere" to base,
+                "example.value" to current,
+                "example.limit" to base,
             ),
             samples = samples,
         )
@@ -272,21 +277,21 @@ class RuleCompilerTest {
     )
 
     private fun ruleDsl() = RuleDsl(
-        ruleCode = "low_voltage_idle",
-        name = "低压受总疑似未生产提醒",
+        ruleCode = "example_ratio",
+        name = "示例集合阈值",
         scope = RuleScopeDsl(
-            rootFact = RuleFactCatalog.POWER_NODE,
-            filter = RuleConditionDsl("power.lowVoltageNode.enabled", RuleComparisonOperator.EQ, true),
+            rootFact = "example",
+            filter = RuleConditionDsl("example.enabled", RuleComparisonOperator.EQ, true),
         ),
         `when` = RuleWhenDsl(
             type = RuleWhenType.AGGREGATE,
-            source = RuleFactCatalog.PRODUCTION_DEVICES,
+            source = "example.items",
             window = RuleWindowDsl(RuleWindowType.CONTINUOUS, "PT2H"),
             predicate = RuleExpressionDsl(
                 type = RuleExpressionType.CONDITION,
-                left = "device.currentAmpere",
+                left = "example.value",
                 operator = RuleComparisonOperator.LT,
-                right = "device.currentPlanBaseCurrentAmpere",
+                right = "example.limit",
             ),
             having = RuleHavingDsl(RuleAggregateMetric.MATCH_RATIO, RuleComparisonOperator.GE, 0.5),
         ),
@@ -312,10 +317,34 @@ class RuleCompilerTest {
     )
 }
 
-private class DuplicateBalanceFactProvider(
+private class DuplicateFactProvider(
     private val balance: site.addzero.biz.iot.rule.engine.RuleFactDefinition,
 ) : site.addzero.biz.iot.rule.engine.RuleFactProvider {
     override val domain: String = "duplicate"
 
     override fun facts() = listOf(balance)
+}
+
+/** 测试夹具只提供方程中的符号，不进入生产目录或设备查询。 */
+private class ExampleFactProvider : site.addzero.biz.iot.rule.engine.RuleFactProvider {
+    override val domain = "example"
+
+    override fun sources() = listOf(
+        site.addzero.biz.iot.rule.engine.RuleFactSourceDefinition("example", "示例对象", "测试对象", "example", "example"),
+        site.addzero.biz.iot.rule.engine.RuleFactSourceDefinition("example.items", "示例集合", "测试集合", "example", "example", aggregateAllowed = true),
+    )
+
+    override fun facts() = listOf(
+        fact("example.name", site.addzero.biz.iot.rule.engine.RuleFactDataType.STRING),
+        fact("example.enabled", site.addzero.biz.iot.rule.engine.RuleFactDataType.BOOLEAN),
+        fact("example.value", site.addzero.biz.iot.rule.engine.RuleFactDataType.NUMBER),
+        fact("example.limit", site.addzero.biz.iot.rule.engine.RuleFactDataType.NUMBER),
+    )
+
+    private fun fact(code: String, type: site.addzero.biz.iot.rule.engine.RuleFactDataType) =
+        site.addzero.biz.iot.rule.engine.RuleFactCatalogSupport.fact(
+            code, code, "测试变量", type,
+            site.addzero.biz.iot.rule.engine.RuleFactSourceType.TELEMETRY, "example", listOf(code),
+            site.addzero.biz.iot.rule.engine.RuleFactCatalogSupport.ALL_COMPARISONS, unit = "unit",
+        )
 }

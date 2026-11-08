@@ -1,0 +1,90 @@
+<template>
+  <div class="rule-condition-editor">
+    <div class="rule-condition-editor__header">
+      <el-select :model-value="expression.type" aria-label="表达式类型" @change="changeType">
+        <el-option label="字段比较" value="CONDITION" />
+        <el-option label="条件组合" value="GROUP" />
+      </el-select>
+      <template v-if="expression.type === 'GROUP'">
+        <el-select v-model="expression.groupOperator" aria-label="组合方式" @change="changeOperator">
+          <el-option label="全部满足（与）" value="AND" />
+          <el-option label="任一满足（或）" value="OR" />
+          <el-option label="不满足（非）" value="NOT" />
+        </el-select>
+        <el-button :disabled="expression.groupOperator === 'NOT'" @click="addChild">添加条件</el-button>
+      </template>
+    </div>
+    <template v-if="expression.type === 'GROUP'">
+      <div v-for="(_, index) in expression.children" :key="index" class="mb-8px">
+        <RulePredicateEditor v-model="expression.children![index]" :facts="facts" />
+        <el-button text type="danger" :disabled="(expression.children?.length ?? 0) <= 1"
+          @click="expression.children?.splice(index, 1)">删除此条件</el-button>
+      </div>
+    </template>
+    <div v-else class="rule-condition-row">
+      <el-select v-model="expression.left" filterable placeholder="选择事实字段" aria-label="事实字段" @change="changeFact">
+        <el-option v-for="fact in facts" :key="fact.code" :value="fact.code" :label="fact.name" />
+      </el-select>
+      <el-select v-model="expression.operator" placeholder="操作符" aria-label="比较运算" @change="changeComparison">
+        <el-option v-for="operator in selectedFact?.operators ?? ['EQ']" :key="operator" :value="operator"
+          :label="operatorLabels[operator]" />
+      </el-select>
+      <el-input v-if="!unary" :model-value="displayValue" :placeholder="setOperator ? '用逗号分隔多个值' : '比较值'"
+        aria-label="比较值" @update:model-value="updateValue" />
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { RuleComparisonOperator, RuleExpressionDsl, RuleFactDefinition } from '@iot/api/iot/rule/engine'
+const expression = defineModel<RuleExpressionDsl>({ required: true })
+const props = defineProps<{ facts: RuleFactDefinition[] }>()
+const selectedFact = computed(() => props.facts.find((fact) => fact.code === expression.value.left))
+const unary = computed(() => ['IS_NULL', 'IS_NOT_NULL'].includes(expression.value.operator ?? ''))
+const setOperator = computed(() => ['IN', 'NOT_IN'].includes(expression.value.operator ?? ''))
+const displayValue = computed(() => setOperator.value
+  ? (expression.value.values ?? []).join(', ')
+  : String(expression.value.right ?? ''))
+const operatorLabels: Record<RuleComparisonOperator, string> = {
+  EQ: '等于', NE: '不等于', GT: '大于', GE: '大于等于', LT: '小于', LE: '小于等于',
+  IN: '属于集合', NOT_IN: '不属于集合', CONTAINS: '包含', NOT_CONTAINS: '不包含',
+  IS_NULL: '为空', IS_NOT_NULL: '非空'
+}
+const leaf = (): RuleExpressionDsl => ({ type: 'CONDITION', left: '', operator: 'EQ', right: '' })
+const changeType = (type: RuleExpressionDsl['type']) => {
+  expression.value = type === 'GROUP' ? { type, groupOperator: 'AND', children: [leaf()] } : leaf()
+}
+const addChild = () => { (expression.value.children ??= []).push(leaf()) }
+const changeOperator = () => {
+  if (expression.value.groupOperator === 'NOT') {
+    expression.value.children = [expression.value.children?.[0] ?? leaf()]
+  }
+}
+const changeFact = () => {
+  expression.value.operator = selectedFact.value?.operators[0] ?? 'EQ'
+  expression.value.right = ''
+  expression.value.values = []
+}
+const changeComparison = () => {
+  delete expression.value.right
+  expression.value.values = []
+}
+const parseValue = (value: string): unknown => {
+  const text = value.trim()
+  if (selectedFact.value?.dataType === 'NUMBER' && text !== '' && Number.isFinite(Number(text))) {
+    return Number(text)
+  }
+  if (selectedFact.value?.dataType === 'BOOLEAN' && ['true', 'false'].includes(text)) {
+    return text === 'true'
+  }
+  return text
+}
+const updateValue = (value: string) => {
+  if (setOperator.value) {
+    expression.value.values = value.split(',').map(parseValue)
+  } else {
+    expression.value.right = parseValue(value)
+  }
+}
+</script>
+<style scoped src="./rule-form.css"></style>

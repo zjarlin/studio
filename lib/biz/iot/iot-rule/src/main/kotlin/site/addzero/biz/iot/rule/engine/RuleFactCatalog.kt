@@ -3,9 +3,9 @@ package site.addzero.biz.iot.rule.engine
 import org.koin.core.annotation.Single
 
 /**
- * 合并各业务域注册的事实、来源和动作，不通过反射扫描数据库实体。
+ * 合并事实来源适配器提供的目录，不通过反射扫描数据库实体。
  *
- * 内核提供通用来源和通用动作；行业字段由 [RuleFactProvider] 提供，
+ * 内核只提供设备基础事实；扩展目录由 [RuleFactProvider] 提供，
  * 编码冲突时直接报错，不允许后注册者静默覆盖。
  */
 @Single
@@ -37,8 +37,6 @@ class RuleFactCatalog(
     companion object {
         const val DEVICE = "device"
         const val PRODUCT = "product"
-        const val POWER_NODE = "power.lowVoltageNode"
-        const val PRODUCTION_DEVICES = "lowVoltage.productionDevices"
 
         private val COMMON_SOURCES = listOf(
             RuleFactSourceDefinition(

@@ -65,7 +65,14 @@ class RuleEngineService(
 
     fun disable(id: String): RuleDraftView = store.disable(id.toLongId())
 
-    fun enable(id: String): RuleDraftView = store.enable(id.toLongId())
+    fun enable(id: String): RuleDraftView {
+        val ruleId = id.toLongId()
+        val draft = store.definition(ruleId)
+        val published = store.versions(ruleId).firstOrNull { it.version == draft.publishedVersion }
+            ?: throw ValidationException("规则尚未发布")
+        compiler.compile(published.dsl)
+        return store.enable(ruleId)
+    }
 
     fun versions(id: String): List<RuleVersionView> = store.versions(id.toLongId())
 
@@ -73,7 +80,7 @@ class RuleEngineService(
 
     fun run(versionId: String, from: Instant? = null, to: Instant? = null, triggerMode: RuleTriggerMode = RuleTriggerMode.MANUAL): List<RuleExecutionView> {
         val version = store.version(versionId.toLongId())
-        val compiled = CompiledRule(version.dsl, version.queryPlan, version.actionPlan)
+        val compiled = compiler.compile(version.dsl)
         val end = to ?: Instant.now()
         val start = from ?: end.minusSeconds(60)
         val batch = queries.load(compiled, start, end, 10_000)
@@ -83,7 +90,7 @@ class RuleEngineService(
     }
 
     internal fun runPublished(version: RuleVersionView, evaluatedAt: Instant): List<RuleExecutionView> {
-        val compiled = CompiledRule(version.dsl, version.queryPlan, version.actionPlan)
+        val compiled = compiler.compile(version.dsl)
         val lookback = version.queryPlan.window?.duration?.let { java.time.Duration.parse(it) } ?: java.time.Duration.ofMinutes(5)
         val batch = queries.load(compiled, evaluatedAt.minus(lookback), evaluatedAt, 10_000)
         return batch.contexts.map { context -> evaluateAndRecord(version, compiled, context, RuleTriggerMode.SCHEDULE, evaluatedAt) }

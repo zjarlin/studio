@@ -276,9 +276,9 @@ data class RuleFactDefinition(
 )
 
 /**
- * 业务域向通用规则引擎注册事实、来源和动作的扩展点。
+ * 事实来源适配器注册事实目录与动作的扩展点。
  *
- * 内核不内置任何行业字段；电力、水电等域各自实现本接口。
+ * 目录声明不等于运行时取数；扩展来源必须配套取数实现，不能依赖设备查询兜底。
  */
 interface RuleFactProvider {
     val domain: String

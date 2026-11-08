@@ -62,6 +62,9 @@ class RuleCompiler(
                 }
             }
             RuleWhenType.AGGREGATE -> {
+                if (source != null && !source.aggregateAllowed) {
+                    error(issues, "AGGREGATE_SOURCE_UNSUPPORTED", "该事实来源不支持集合聚合", "when.source")
+                }
                 val window = dsl.`when`.window
                 if (window == null) {
                     error(issues, "WINDOW_REQUIRED", "聚合事实必须配置时间窗口", "when.window")
@@ -431,7 +434,7 @@ class RuleCompiler(
     private fun compatibleFact(fact: RuleFactDefinition, source: RuleFactSourceDefinition): Boolean {
         if (fact.rootFact == source.code) return true
         if (fact.rootFact == source.itemFactType) return true
-        return fact.code == "power.lowVoltageNode.name" && source.code == RuleFactCatalog.PRODUCTION_DEVICES
+        return false
     }
 
     private fun error(issues: MutableList<RuleCompileIssue>, code: String, message: String, path: String? = null) {

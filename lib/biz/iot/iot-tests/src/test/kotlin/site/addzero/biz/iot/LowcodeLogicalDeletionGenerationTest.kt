@@ -11,7 +11,6 @@ import site.addzero.biz.iot.prediction.generated.entity.PowerFaultPrediction
 import site.addzero.biz.iot.protocol.generated.entity.IotProtocol
 import site.addzero.biz.iot.rule.generated.entity.IotRule
 import site.addzero.biz.iot.thing.generated.entity.IotThingModel
-import site.addzero.biz.iot.threshold.generated.entity.IotThresholdConfig
 import site.addzero.platform.persistence.model.BaseDeleted
 
 class LowcodeLogicalDeletionGenerationTest {
@@ -24,7 +23,6 @@ class LowcodeLogicalDeletionGenerationTest {
             IotProtocol::class.java,
             IotRule::class.java,
             IotThingModel::class.java,
-            IotThresholdConfig::class.java,
             PowerFaultPrediction::class.java,
         )
 

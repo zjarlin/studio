@@ -12,7 +12,6 @@
 | iot-ingestion / iot-collection / iot-driver-binding | 推送接入、轮询采集、驱动绑定 |
 | iot-protocol / iot-thing | 协议配置与物模型业务 |
 | iot-scada | 项目画面资产、变量、脚本和流程 |
-| iot-rule / iot-alarm / iot-threshold | 规则、告警报告与阈值 |
 | iot-command / iot-event | 命令与事件记录 |
 | iot-prediction / iot-stats / iot-agent | 预测、统计、Agent 工具 |
 | iot-test-support / iot-tests | 共享测试夹具、跨功能集成测试；不进入生产依赖 |
