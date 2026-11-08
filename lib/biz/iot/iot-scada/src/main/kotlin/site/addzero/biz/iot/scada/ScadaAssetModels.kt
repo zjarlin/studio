@@ -75,6 +75,8 @@ data class ScadaSecurityRequest(
 data class ScadaRuntimeActionInput(
     val type: ScadaRuntimeActionType,
     val target: String? = null,
+    /** HTTP_REQUEST 引用项目接口资产；与 target 二选一。 */
+    val apiKey: String? = null,
     val value: Any? = null,
     val flowKey: String? = null,
     val scriptCode: String? = null,

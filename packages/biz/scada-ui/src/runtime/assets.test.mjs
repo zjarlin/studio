@@ -146,6 +146,19 @@ test('大屏画面引用必须存在且画面删除前可追踪使用方', () =>
     [{ sourceId: '2', targetId: '1' }])
 })
 
+test('画面事件按 apiKey 引用接口资产，缺失接口在导入前报出', () => {
+  const api = { id: '1', code: 'report_alarm', name: '报警回调', kind: 'API', revision: '1',
+    content: { method: 'POST', url: 'https://example.com/hook' } }
+  const screen = { id: '2', code: 'process', name: '工艺画面', kind: 'SCREEN', revision: '1',
+    content: { scadaDrawing: { shapes: [{ id: 'pump', eventBindings: [
+      { event: 'CLICK', actions: [{ type: 'HTTP_REQUEST', apiKey: 'report_alarm' }] }
+    ] }] } } }
+  // 事件里只保存接口代码，导入计划按引用图把接口资产一并带入。
+  assert.deepEqual(analyzeAssetReferences([screen, api]).references, [{ sourceId: '2', targetId: '1' }])
+  assert.deepEqual(analyzeAssetReferences([screen]).issues,
+    [{ assetId: '2', message: '接口资产不存在：report_alarm' }])
+})
+
 test('引用完整性一次性给出悬空引用与循环依赖', () => {
   const fn = { id: '9', code: 'Scale', name: '标定', kind: 'FUNCTION', revision: '1', content: { params: ['x'], body: 'Scale = x * 2', returns: 'number' } }
   const clean = [variable('1', 'temperature', { source: 'INTERNAL', value: 10 }), fn,
@@ -366,4 +379,26 @@ test('草稿语法错误、循环、递归及无穷循环有界返回错误并�
   assert.match(previewResource(cycle[0], [], cycle).message, /循环依赖/)
   const wrongType = { ...fn, content: { ...fn.content, returns: 'boolean' } }
   assert.equal(previewResource(wrongType, [1], []).quality, 'BAD')
+})
+
+test('接口资产只接受无凭据 HTTP(S)、合法头与 GET/HEAD 无体', () => {
+  const api = (content) => ({ id: '9', code: 'alarm_hook', name: '报警回调', revision: '1', kind: 'API', content })
+  assert.equal(validateResource(api({
+    method: 'POST',
+    url: 'https://example.test/hook/{{deviceId}}',
+    headers: { 'X-Trace': '{{trace}}' },
+    body: '{"active":true}'
+  })), true)
+  assert.equal(validateResource(api({ method: 'GET', url: 'https://example.test/list?q={{q}}' })), true)
+  for (const content of [
+    { method: 'FTP', url: 'https://example.test' },
+    { method: 'GET', url: 'ftp://example.test' },
+    { method: 'POST', url: 'https://user@example.test' },
+    { method: 'POST', url: 'https://example.test/#fragment' },
+    { method: 'GET', url: 'https://example.test', body: '{}' },
+    { method: 'POST', url: 'https://example.test', headers: { Host: 'x' } },
+    { method: 'POST', url: 'https://example.test', headers: { 'X-Test': 'a\nb' } }
+  ]) {
+    assert.throws(() => validateResource(api(content)))
+  }
 })

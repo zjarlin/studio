@@ -135,6 +135,8 @@ export const messages = {
   'scada.workspaceTools': '项目工具',
   'scada.toolDrawing': '画面',
   'scada.toolDashboards': '可视化大屏',
+  'scada.toolSymbols': '图元工坊',
+  'scada.toolApis': '接口库',
   'scada.toolDevices': '设备、趋势与报警',
   'scada.toolFlows': '流程编排',
   'scada.toolRunLink': '运行入口',

@@ -107,17 +107,20 @@ class ScadaAssetStore(
             val dashboard = input.kind == "DASHBOARD"
             val symbol = input.kind == "SYMBOL"
             val control = input.kind == "CONTROL_LOGIC"
+            val api = input.kind == "API"
             if (existing == null) {
                 val counted = when {
                     dashboard -> setOf("DASHBOARD")
                     symbol -> setOf("SYMBOL")
                     control -> setOf("CONTROL_LOGIC")
+                    api -> setOf("API")
                     else -> setOf("VARIABLE", "FUNCTION")
                 }
                 val maximum = when {
                     dashboard -> 200
                     symbol -> 500
                     control -> 200
+                    api -> 500
                     else -> 1000
                 }
                 if (previous.assets.count { it.kind in counted } >= maximum) {
@@ -126,6 +129,7 @@ class ScadaAssetStore(
                             dashboard -> "一个项目最多保存 200 个大屏"
                             symbol -> "一个项目最多保存 500 个图库图元"
                             control -> "一个项目最多保存 200 个控制逻辑"
+                            api -> "一个项目最多保存 500 个接口资产"
                             else -> "一个项目最多保存 1000 个变量与函数"
                         },
                     )
@@ -341,6 +345,9 @@ class ScadaAssetStore(
             if (universe.count { it.kind == "CONTROL_LOGIC" } > 200) {
                 conflicts += ScadaBundleConflict("controls", "控制逻辑", "一个项目最多保存 200 个控制逻辑")
             }
+            if (universe.count { it.kind == "API" } > 500) {
+                conflicts += ScadaBundleConflict("apis", "接口资产", "一个项目最多保存 500 个接口资产")
+            }
             conflictCodes(connection, projectId, restored, universe).forEach { (code, reason) ->
                 val asset = restored.first { it.code == code }
                 conflicts += ScadaBundleConflict(code, asset.name, reason)
@@ -396,6 +403,9 @@ class ScadaAssetStore(
             val universe = previous.assets.filter { it.code !in restored.map { item -> item.code } } + restored
             if (universe.count { it.kind == "CONTROL_LOGIC" } > 200) {
                 throw ValidationException("一个项目最多保存 200 个控制逻辑")
+            }
+            if (universe.count { it.kind == "API" } > 500) {
+                throw ValidationException("一个项目最多保存 500 个接口资产")
             }
             for (asset in restored) {
                 validateHeader(asset.code, asset.name, asset.kind)
@@ -738,7 +748,7 @@ class ScadaAssetStore(
     /** 项目资产回收站按类型分页，归档历史仍沿用原资产身份。 */
     fun archived(projectId: String, kind: String, pageNo: Int, pageSize: Int): ScadaArchivedAssetPage {
         authorize(projectId)
-        if (kind !in setOf("SCREEN", "VARIABLE", "FUNCTION", "SCRIPT", "FLOW", "SYMBOL", "CONTROL_LOGIC") || pageNo !in 1..100000 || pageSize !in 1..100) {
+        if (kind !in setOf("SCREEN", "VARIABLE", "FUNCTION", "SCRIPT", "FLOW", "SYMBOL", "CONTROL_LOGIC", "API") || pageNo !in 1..100000 || pageSize !in 1..100) {
             throw ValidationException("回收站类型或分页参数无效")
         }
         return database.read { connection ->
@@ -767,7 +777,7 @@ class ScadaAssetStore(
             val previous = lockedState(connection, projectId)
             val archived = connection.rows(
                 """SELECT * FROM iot_scada_asset WHERE id=? AND project_id=? AND tenant_id=?
-                   AND deleted=1 AND kind IN ('SCREEN','VARIABLE','FUNCTION','SCRIPT','FLOW','SYMBOL','CONTROL_LOGIC')""",
+                   AND deleted=1 AND kind IN ('SCREEN','VARIABLE','FUNCTION','SCRIPT','FLOW','SYMBOL','CONTROL_LOGIC','API')""",
                 id, projectId.toLong(), tenant(), map = ::asset,
             ).singleOrNull() ?: throw NotFoundException("已归档的资产不存在")
             requireRevision(input.expectedRevision, archived.revision)
@@ -790,6 +800,9 @@ class ScadaAssetStore(
                 }
                 if (archived.kind == "CONTROL_LOGIC" && previous.assets.count { it.kind == "CONTROL_LOGIC" } >= 200) {
                     throw ValidationException("一个项目最多保存 200 个控制逻辑")
+                }
+                if (archived.kind == "API" && previous.assets.count { it.kind == "API" } >= 500) {
+                    throw ValidationException("一个项目最多保存 500 个接口资产")
                 }
                 validateResource(archived.kind, archived.content)
                 if (archived.kind == "FLOW") {
@@ -1035,6 +1048,7 @@ private fun kindLabel(kind: String): String = when (kind) {
     "SCRIPT" -> "脚本"
     "SYMBOL" -> "图元"
     "CONTROL_LOGIC" -> "控制逻辑"
+    "API" -> "接口"
     else -> kind
 }
 

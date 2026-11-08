@@ -10,6 +10,7 @@ import site.addzero.biz.iot.assembly.AssemblyOwner
 import site.addzero.biz.iot.assembly.AssemblyReader
 import site.addzero.biz.iot.assembly.AssemblyTestClient
 import site.addzero.biz.iot.assembly.AssemblyWriter
+import site.addzero.biz.iot.assembly.ComponentCatalog
 import site.addzero.biz.iot.assembly.ConnectionConfiguration
 import site.addzero.biz.iot.assembly.ModelDocumentStore
 import site.addzero.biz.iot.assembly.ModelPublishInput
@@ -241,10 +242,10 @@ class ScadaActionServiceTest {
             }
         }
 
-        var request: Pair<String, String>? = null
+        var captured: ScadaHttpRequest? = null
         val http = object : ScadaHttpActionGateway {
-            override suspend fun post(url: String, body: String): ScadaHttpActionResponse {
-                request = url to body
+            override suspend fun send(request: ScadaHttpRequest): ScadaHttpActionResponse {
+                captured = request
                 return ScadaHttpActionResponse(204, "")
             }
         }
@@ -259,8 +260,65 @@ class ScadaActionServiceTest {
             )
         }
         assertEquals(204, (response.output as ScadaHttpActionResponse).status)
-        assertEquals("https://example.invalid/hook", request?.first)
-        assertEquals("{\"alarm\":true}", request?.second)
+        assertEquals("POST", captured?.method)
+        assertEquals("https://example.invalid/hook", captured?.url)
+        assertEquals("{\"alarm\":true}", captured?.body)
+    }
+
+    @Test
+    fun `HTTP_REQUEST 可引用接口资产并替换 URL 头与体变量`(@TempDir directory: Path) {
+        fixture(directory) { services ->
+            services.store.saveResource(
+                "10",
+                ScadaResourceSave(
+                    expectedRevision = "0",
+                    code = "alarm_hook",
+                    name = "报警回调",
+                    kind = "API",
+                    content = mapOf(
+                        "method" to "POST",
+                        "url" to "https://example.test/hook/{{deviceId}}",
+                        "headers" to mapOf("X-Trace" to "{{trace}}"),
+                        "body" to "{\"active\":{{active}}}",
+                    ),
+                ),
+            )
+            var captured: ScadaHttpRequest? = null
+            val http = object : ScadaHttpActionGateway {
+                override suspend fun send(request: ScadaHttpRequest): ScadaHttpActionResponse {
+                    captured = request
+                    return ScadaHttpActionResponse(200, "{\"ok\":true}")
+                }
+            }
+            val result = runBlocking {
+                services.actions(http).execute(
+                    "10",
+                    ScadaRuntimeActionInput(
+                        ScadaRuntimeActionType.HTTP_REQUEST,
+                        apiKey = "alarm_hook",
+                        value = mapOf("deviceId" to "d 1", "trace" to "t1", "active" to true),
+                    ),
+                )
+            }
+            assertEquals(200, (result.output as ScadaHttpActionResponse).status)
+            assertEquals("POST", captured?.method)
+            assertEquals("https://example.test/hook/d+1", captured?.url)
+            assertEquals("t1", captured?.headers?.get("X-Trace"))
+            assertEquals("{\"active\":true}", captured?.body)
+
+            assertFailsWith<ValidationException> {
+                runBlocking {
+                    services.actions(http).execute(
+                        "10",
+                        ScadaRuntimeActionInput(
+                            ScadaRuntimeActionType.HTTP_REQUEST,
+                            apiKey = "alarm_hook",
+                            value = mapOf("active" to true),
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     private fun fixture(
@@ -328,7 +386,7 @@ private data class ActionServices(
                 """{"@context":"https://www.w3.org/2022/wot/td/v1.1","@type":"tm:ThingModel","title":"Action meter","properties":{"temperature":{"type":"number","readOnly":false}}}""",
             ),
         )
-        AssemblyWriter(database, models, reader, client).save(
+        AssemblyWriter(database, models, reader, client, ComponentCatalog(database, models)).save(
             AssemblyOwner(AssemblyKind.DEVICE, "99"),
             AssemblyConfiguration(
                 expectedRevision = "0",

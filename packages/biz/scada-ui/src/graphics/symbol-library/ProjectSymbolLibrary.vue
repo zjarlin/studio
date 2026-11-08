@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { ScadaResource } from '../../runtime/assets.mjs'
 import SymbolLibraryList from './SymbolLibraryList.vue'
 import SymbolEditDialog from './SymbolEditDialog.vue'
@@ -9,7 +9,16 @@ import { useSymbolLibrary } from './use-symbol-library'
 
 // 项目图元的唯一入口：列表、导入、在线绘制、编辑和回收站。
 // 宿主只提供项目、资产数组与权限禁用态，不再复制保存/校验逻辑。
-const props = defineProps<{ projectId: string; assets: ScadaResource[]; disabled?: boolean }>()
+const props = withDefaults(
+  defineProps<{
+    projectId: string
+    assets: ScadaResource[]
+    disabled?: boolean
+    /** inline：画布侧栏可折叠块；page：工作台「图元工坊」整页。 */
+    variant?: 'inline' | 'page'
+  }>(),
+  { variant: 'inline' }
+)
 const emit = defineEmits<{
   assets: [assets: ScadaResource[]]
   dirty: [value: boolean]
@@ -17,6 +26,10 @@ const emit = defineEmits<{
 }>()
 
 const fileInput = ref<HTMLInputElement>()
+// 模板图元在工坊里要能一眼辨认：它们有 template 配方，参数可按节点覆盖。
+const templateCount = computed(
+  () => catalog.value.filter((symbol) => Boolean(symbol.template?.source)).length
+)
 const editDialog = ref<InstanceType<typeof SymbolEditDialog>>()
 const {
   form,
@@ -56,7 +69,50 @@ const {
 </script>
 
 <template>
-  <details class="project-symbols">
+  <!-- 同一份列表、导入、绘制与回收站逻辑：侧栏是折叠块，工坊是整页，不复制第二套保存链路。 -->
+  <section v-if="variant === 'page'" class="symbol-workshop">
+    <header class="symbol-workshop__header">
+      <div>
+        <h2>图元工坊</h2>
+        <p>
+          图元保存在当前项目资产库，画面引用同一份定义。模板变量会成为画布上的属性参数；
+          点击、定时等事件在画布选中图元后配置。
+        </p>
+      </div>
+      <div class="symbol-workshop__actions">
+        <ElButton type="primary" :disabled="disabled || saving" @click="openDraw()"
+          >新建模板图元</ElButton
+        >
+        <ElButton :disabled="disabled || saving" @click="fileInput?.click()">导入图标</ElButton>
+        <ElButton :disabled="disabled || saving" @click="openRecycle">回收站</ElButton>
+        <slot name="summary-actions" />
+      </div>
+    </header>
+    <div class="symbol-workshop__summary">
+      <span>共 {{ symbols.length }} 个项目图元</span>
+      <span>{{ templateCount }} 个模板图元（参数可在画布按节点覆盖）</span>
+    </div>
+    <input
+      ref="fileInput"
+      hidden
+      type="file"
+      accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
+      @change="chooseFile"
+    />
+    <SymbolLibraryList
+      class="symbol-workshop__list"
+      variant="page"
+      :items="items"
+      :catalog="catalog"
+      :disabled="disabled"
+      :busy="saving"
+      @edit="edit"
+      @draw="openDraw"
+      @archive="archive"
+    />
+  </section>
+
+  <details v-else class="project-symbols">
     <summary>
       <span class="project-symbols__title">项目图库</span>
       <span class="project-symbols__level">项目级</span>
@@ -123,6 +179,50 @@ const {
 </template>
 
 <style scoped>
+.symbol-workshop {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow: auto;
+}
+.symbol-workshop__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  justify-content: space-between;
+}
+.symbol-workshop__header h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.symbol-workshop__header p {
+  margin: 0;
+  max-width: 720px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.symbol-workshop__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.symbol-workshop__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+}
+.symbol-workshop__list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
 .project-symbols {
   flex: 0 0 auto;
   border: 0;

@@ -20,6 +20,8 @@ import {
 } from '../../../../common/canvas-kernel/src/plugin/registry.mjs'
 import { INDUSTRIAL_SYMBOLS_PLUGIN } from '../../../../common/canvas-kernel/src/plugin/industrial-symbols.mjs'
 import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
+import { templateProperties } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
+import { matchesVisibleWhen } from './runtime-state.mjs'
 import { CANVAS_EVENT_TYPES } from '../../../../common/canvas-kernel/src/events/event-map.mjs'
 import type {
   CanvasPlugin,
@@ -38,6 +40,7 @@ import {
 } from './catalog.mjs'
 import { graphicsMessages } from './messages'
 import EventBindingsEditor from './EventBindingsEditor.vue'
+import VisibilityConditionEditor from './VisibilityConditionEditor.vue'
 import { resolveDocumentActions } from './events.mjs'
 import { useDrawingWorkspace } from './useDrawingWorkspace'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents'
@@ -86,10 +89,14 @@ const props = withDefaults(
     layout?: 'auto' | 'standard' | 'cad'
     /** 宿主已给面板确定高度时置为 true：不再用 100vh 计算，避免在后台布局里溢出。 */
     fill?: boolean
+    /** 画面运行态状态表：事件 SET_STATE 写入，图元的显示条件读它。 */
+    runtimeState?: Record<string, boolean | number | string | null>
     /** 宿主连接状态：只用于状态栏，不参与画布渲染。 */
     connected?: boolean
     /** 启动画面名称：状态栏可点击进入启动画面设置。 */
     startupViewName?: string
+    /** 项目接口资产：事件 HTTP 动作可从 Postman 式配方里选择。 */
+    apiAssets?: { code: string; name: string }[]
   }>(),
   {
     catalog: () => INDUSTRIAL_SYMBOLS,
@@ -98,8 +105,10 @@ const props = withDefaults(
     initialCategory: '',
     layout: 'auto',
     fill: false,
+    runtimeState: () => ({}),
     connected: true,
-    startupViewName: ''
+    startupViewName: '',
+    apiAssets: () => []
   }
 )
 const emit = defineEmits<{
@@ -241,20 +250,29 @@ watch(
 )
 watch(dirty, (value) => emit('dirty', value), { immediate: true })
 watch(scene, (value) => emit('change', value), { immediate: true })
+/** 模板图元的 {{ value }} 只接受布尔/数值/文本，其余读数按未提供处理。 */
+function scalarReading(value: unknown): number | string | boolean | undefined {
+  if (typeof value === 'boolean' || typeof value === 'string') return value
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
 const displayScene = computed(() =>
   editing.value || !props.managed
     ? scene.value
     : {
         ...scene.value,
         shapes: (scene.value.shapes ?? []).map((shape) => {
+          // 显示条件与点位绑定无关：事件写入状态就能隐藏任意图元/形状。
+          const conditionHidden = !matchesVisibleWhen(shape.visibleWhen, props.runtimeState)
           if (!shape.binding) {
-            return shape
+            return conditionHidden ? { ...shape, runtimeHidden: true } : shape
           }
           const reading = props.readings?.[shape.id]
           const appearance = reading?.appearance
           const animation = reading?.animation
           return {
             ...shape,
+            ...(conditionHidden ? { runtimeHidden: true } : {}),
             ...(animation
               ? {
                   x: shape.x + (animation.x ?? 0),
@@ -293,9 +311,15 @@ const displayScene = computed(() =>
               : t('runtime.' + (reading?.status ?? 'missing'))
           return {
             ...node,
+            ...(matchesVisibleWhen(node.visibleWhen, props.runtimeState)
+              ? {}
+              : { runtimeHidden: true }),
             state: reading?.state ?? 'offline',
-            value: reading?.status === 'good' ? reading.value : undefined,
-            quality: reading?.quality,
+            // 模板运行态只接受 JSON 标量；对象/数组读数不灌进图元，避免出现 [object Object]。
+            ...(scalarReading(reading?.status === 'good' ? reading?.value : undefined) !== undefined
+              ? { value: scalarReading(reading?.value) as number | string | boolean }
+              : {}),
+            ...(reading?.quality ? { quality: reading.quality } : {}),
             label: text ? node.label + ' · ' + text : node.label,
             // 位号量程驱动的填充比例：只传比例，画布负责画，缺省时画布不画刻度条。
             ...(typeof reading?.fillFraction === 'number'
@@ -486,7 +510,13 @@ watch(
 )
 const properties = computed(() => {
   void registryVersion.value
-  return selected.value ? resolveProperties(selected.value.symbol) : []
+  if (!selected.value) return []
+  const declared = resolveProperties(selected.value.symbol)
+  // 模板变量自动成为属性项：插件已声明同名属性时以插件为准，避免一份参数两套输入。
+  const template = templateProperties(definition.value).filter(
+    (property) => !declared.some((item) => item.key === property.key)
+  )
+  return [...declared, ...template]
 })
 /**
  * 列表属性写回：列表编辑器只给新数组，这里按属性定义校验并归一化后再落盘，
@@ -1045,7 +1075,13 @@ function numeric(event: Event) {
             :editing="editing"
             :update="update"
           />
-          <EventBindingsEditor :node="selected" :editing="editing" :update="update" />
+          <VisibilityConditionEditor :node="selected" :editing="editing" :update="update" />
+          <EventBindingsEditor
+            :node="selected"
+            :editing="editing"
+            :update="update"
+            :api-assets="apiAssets"
+          />
           <slot name="binding" :node="selected" :update="update" :editing="editing" />
           <div class="port-summary">
             <span>{{ t('ports') }}</span
@@ -1056,7 +1092,17 @@ function numeric(event: Event) {
           </button>
         </template>
         <template v-else-if="propertiesVisible && selectedShape">
-          <EventBindingsEditor :node="selectedShape" :editing="editing" :update="updateShape" />
+          <VisibilityConditionEditor
+            :node="selectedShape"
+            :editing="editing"
+            :update="updateShape"
+          />
+          <EventBindingsEditor
+            :node="selectedShape"
+            :editing="editing"
+            :update="updateShape"
+            :api-assets="apiAssets"
+          />
           <ShapeProperties :shape="selectedShape" :editing="editing" :t="t" @update="updateShape" />
           <slot name="binding" :node="selectedShape" :update="updateShape" :editing="editing" />
         </template>

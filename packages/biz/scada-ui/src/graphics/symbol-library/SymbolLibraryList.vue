@@ -4,12 +4,17 @@ import type { SymbolDefinition } from '../catalog.mjs'
 import SymbolPreview from '../SymbolPreview.vue'
 
 // 只展示与发事件：排序、分类和保存规则都在 use-symbol-library 里。
-defineProps<{
-  items: { asset: ScadaResource; category: string }[]
-  catalog: SymbolDefinition[]
-  disabled?: boolean
-  busy?: boolean
-}>()
+withDefaults(
+  defineProps<{
+    items: { asset: ScadaResource; category: string; runtime?: boolean }[]
+    catalog: SymbolDefinition[]
+    disabled?: boolean
+    busy?: boolean
+    /** inline：画布侧栏的紧凑行；page：图元工坊的卡片网格。 */
+    variant?: 'inline' | 'page'
+  }>(),
+  { variant: 'inline' }
+)
 const emit = defineEmits<{
   edit: [asset: ScadaResource]
   draw: [asset: ScadaResource]
@@ -18,12 +23,15 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div v-if="items.length" class="symbol-list">
+  <div v-if="items.length" class="symbol-list" :class="`symbol-list--${variant}`">
     <article v-for="item in items" :key="item.asset.id">
       <SymbolPreview :code="item.asset.code" :catalog="catalog" />
       <div>
         <strong>{{ item.asset.name }}</strong>
-        <small>{{ item.category }}</small>
+        <small>
+          {{ item.category }}
+          <span v-if="item.runtime" class="symbol-badge">模板</span>
+        </small>
       </div>
       <ElButton link :disabled="disabled || busy" @click="emit('edit', item.asset)">编辑</ElButton>
       <ElButton link :disabled="disabled || busy" @click="emit('draw', item.asset)">绘制</ElButton>
@@ -79,5 +87,45 @@ small {
 article .el-button {
   padding: 2px;
   font-size: 10px;
+}
+.symbol-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-size: 9px;
+}
+/* 工坊：卡片网格，预览放大到 56px，参数与模板标记一眼可见。 */
+.symbol-list--page {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 8px;
+}
+.symbol-list--page article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 8px;
+  padding: 8px;
+  border-color: var(--el-border-color-lighter);
+  background: var(--el-fill-color-blank);
+}
+.symbol-list--page article :deep(svg) {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+}
+.symbol-list--page article div {
+  flex: 1 1 96px;
+  gap: 2px;
+  padding-top: 2px;
+}
+.symbol-list--page article .el-button {
+  font-size: 11px;
+}
+.symbol-list--page article .el-button:nth-of-type(1) {
+  margin-left: auto;
 }
 </style>

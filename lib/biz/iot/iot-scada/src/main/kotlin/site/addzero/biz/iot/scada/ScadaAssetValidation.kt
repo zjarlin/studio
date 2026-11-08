@@ -1,6 +1,8 @@
 package site.addzero.biz.iot.scada
 
 import site.addzero.platform.core.ValidationException
+import java.net.URI
+import java.util.Locale
 
 internal fun validateHeader(code: String, name: String, kind: String) {
     val pattern = if (kind == "SCREEN" || kind == "DASHBOARD") Regex("[A-Za-z0-9_-]{1,80}") else Regex("[A-Za-z_][A-Za-z0-9_]{0,79}")
@@ -74,7 +76,8 @@ internal fun validateResource(kind: String, content: Map<String, Any?>) {
         "FLOW" -> validateFlowContent(content)
         "SCRIPT" -> validateScriptContent(content)
         "SYMBOL" -> validateSymbolContent(content)
-        else -> throw ValidationException("该端点只管理画面、变量、函数、大屏、流程、脚本和项目图元")
+        "API" -> validateApiContent(content)
+        else -> throw ValidationException("该端点只管理画面、变量、函数、大屏、流程、脚本、项目图元与接口资产")
     }
 }
 
@@ -145,11 +148,113 @@ private fun validateSymbolContent(content: Map<String, Any?>) {
     if (signals.any { it !is String || !SYMBOL_ID.matches(it) } || signals.distinct().size != signals.size) {
         throw ValidationException("项目图元信号无效或重复")
     }
+    validateSymbolTemplate(content["template"])
+}
+
+private val SYMBOL_TEMPLATE_TYPES = setOf("number", "string", "boolean")
+
+/**
+ * 模板图元：模板源码 + 参数默认值。语法求值仍由画布内核负责，
+ * 这里只校验形状，避免前后端各写一份语法规则后漂移。
+ */
+private fun validateSymbolTemplate(value: Any?) {
+    if (value == null) return
+    val template = value as? Map<*, *> ?: throw ValidationException("项目图元模板无效")
+    if (template.keys.any { it !in setOf("source", "parameters") }) {
+        throw ValidationException("项目图元模板包含未支持字段")
+    }
+    val source = template["source"] as? String
+    if (source == null || source.isBlank() || source.length > 65536) {
+        throw ValidationException("项目图元模板源码无效")
+    }
+    val rawParameters = template["parameters"] ?: emptyList<Any?>()
+    val parameters = rawParameters as? List<*> ?: throw ValidationException("项目图元模板参数无效")
+    if (parameters.size > 32) throw ValidationException("项目图元模板最多支持 32 个参数")
+    val names = mutableSetOf<String>()
+    for (parameterValue in parameters) {
+        val parameter = parameterValue as? Map<*, *> ?: throw ValidationException("项目图元模板参数无效")
+        if (parameter.keys.any { it !in setOf("name", "type", "value") }) {
+            throw ValidationException("项目图元模板参数包含未支持字段")
+        }
+        val name = parameter["name"] as? String
+        if (name == null || !SYMBOL_ID.matches(name) || !names.add(name)) {
+            throw ValidationException("项目图元模板参数名无效或重复")
+        }
+        val type = parameter["type"] as? String
+        if (type !in SYMBOL_TEMPLATE_TYPES) throw ValidationException("项目图元模板参数类型无效")
+        val defaultValue = parameter["value"]
+        val valid = when (type) {
+            "number" -> (defaultValue as? Number)?.toDouble()?.isFinite() == true
+            "boolean" -> defaultValue is Boolean
+            else -> defaultValue is String && defaultValue.length <= 2000
+        }
+        if (!valid) throw ValidationException("项目图元模板参数默认值与类型不一致")
+    }
 }
 
 private fun symbolNumber(value: Any?, minimum: Double, maximum: Double): Boolean {
     val number = (value as? Number)?.toDouble() ?: return false
     return number.isFinite() && number in minimum..maximum
+}
+
+/** 接口资产：Postman 式的「方法 + URL + 头 + 体」配方；只存声明，不含凭据。 */
+private val API_METHODS = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
+private val API_HEADER_NAME = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}")
+private val API_PLACEHOLDER = Regex("\\{\\{\\s*[A-Za-z_][A-Za-z0-9_.-]{0,63}\\s*\\}\\}")
+private val API_FORBIDDEN_HEADERS = setOf(
+    "host", "content-length", "connection", "upgrade", "transfer-encoding", "expect",
+)
+
+internal fun validateApiContent(content: Map<String, Any?>) {
+    if (content.keys.any { it !in setOf("method", "url", "headers", "body", "description") }) {
+        throw ValidationException("接口内容包含未支持字段")
+    }
+    val method = content["method"] as? String
+    if (method !in API_METHODS) {
+        throw ValidationException("接口方法只支持 GET、POST、PUT、PATCH、DELETE 或 HEAD")
+    }
+    val url = content["url"] as? String
+    if (url == null || url.isBlank() || url.length > 2048) {
+        throw ValidationException("接口地址需要 1 至 2048 个字符")
+    }
+    // {{name}} 是运行态变量占位符；保存时先替换成安全字符再校验 URL 结构。
+    val sample = API_PLACEHOLDER.replace(url, "x")
+    val uri = try {
+        URI(sample)
+    } catch (error: Exception) {
+        throw ValidationException("接口地址格式不正确：${error.message.orEmpty()}")
+    }
+    if (uri.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https") ||
+        uri.host.isNullOrBlank() || uri.userInfo != null || uri.fragment != null
+    ) {
+        throw ValidationException("接口地址必须是无凭据、无片段的 HTTP(S) URL")
+    }
+    val headers = content["headers"]
+    if (headers != null) {
+        val values = headers as? Map<*, *> ?: throw ValidationException("接口请求头应为对象")
+        if (values.size > 32) throw ValidationException("接口请求头最多 32 项")
+        for ((nameValue, headerValue) in values) {
+            val name = nameValue as? String ?: throw ValidationException("接口请求头名称不合法")
+            if (!API_HEADER_NAME.matches(name) || name.lowercase(Locale.ROOT) in API_FORBIDDEN_HEADERS) {
+                throw ValidationException("接口请求头名称不合法：$name")
+            }
+            val text = headerValue as? String ?: throw ValidationException("接口请求头 $name 的值不合法")
+            if (text.length > 2000 || text.any { it == '\r' || it == '\n' }) {
+                throw ValidationException("接口请求头 $name 的值不合法")
+            }
+        }
+    }
+    val body = content["body"]
+    if (body != null) {
+        if (body !is String || body.length > 65536) throw ValidationException("接口请求体不能超过 64 KiB")
+        if (method in setOf("GET", "HEAD") && body.isNotBlank()) {
+            throw ValidationException("GET/HEAD 接口不能配置请求体")
+        }
+    }
+    val description = content["description"]
+    if (description != null && (description !is String || description.length > 200)) {
+        throw ValidationException("接口说明不能超过 200 个字符")
+    }
 }
 
 /**
@@ -580,8 +685,44 @@ private fun Map<*, *>.number(key: String, default: Double): Double {
     return number
 }
 
+private val DRAWING_VISIBILITY_OPERATORS = setOf("eq", "ne", "gt", "gte", "lt", "lte", "truthy", "falsy")
+private val DRAWING_VISIBILITY_KEY = Regex("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$")
+
+/**
+ * 显示条件：图元按画面级运行态决定是否参与渲染（弹窗、联动隐藏都走这里）。
+ * 与 appearanceRules 的数值比较是两套语义，不共用算子集合。
+ */
+private fun validateDrawingVisibility(content: Map<String, Any?>) {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return
+    val objects = (drawing["nodes"] as? List<*>).orEmpty() + (drawing["shapes"] as? List<*>).orEmpty()
+    for (objectValue in objects) {
+        val item = objectValue as? Map<*, *> ?: throw ValidationException("画面对象格式不正确")
+        val raw = item["visibleWhen"] ?: continue
+        val condition = raw as? Map<*, *> ?: throw ValidationException("显示条件应为对象")
+        if (condition.keys.any { it !in setOf("key", "operator", "value") }) {
+            throw ValidationException("显示条件包含未支持字段")
+        }
+        val key = condition["key"] as? String
+        if (key == null || !DRAWING_VISIBILITY_KEY.matches(key)) {
+            throw ValidationException("显示条件的状态键格式不正确")
+        }
+        val operator = condition["operator"] as? String ?: "eq"
+        if (operator !in DRAWING_VISIBILITY_OPERATORS) throw ValidationException("显示条件的比较方式不支持")
+        if (operator == "truthy" || operator == "falsy") {
+            if (condition.containsKey("value")) throw ValidationException("真值判断不接受比较值")
+            continue
+        }
+        if (!condition.containsKey("value")) throw ValidationException("显示条件缺少比较值")
+        val value = condition["value"]
+        val valid = value == null || value is Boolean ||
+            (value as? Number)?.toDouble()?.isFinite() == true || (value is String && value.length <= 2000)
+        if (!valid) throw ValidationException("显示条件的比较值只接受布尔、数值、文本或空")
+    }
+}
+
 internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<ScadaAsset>) {
     validateDrawingEvents(content, assets)
+    validateDrawingVisibility(content)
     validateDrawingAppearanceRules(content)
     validateDrawingOutputs(content)
     validateDrawingAnimations(content)

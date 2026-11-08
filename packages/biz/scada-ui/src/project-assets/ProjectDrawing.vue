@@ -21,6 +21,7 @@ import {
   type DrawingReading
 } from '../graphics/runtime.mjs'
 import { useDrawingRuntimeEvents } from '../graphics/useDrawingRuntimeEvents'
+import { createRuntimeState } from '../graphics/runtime-state.mjs'
 import type { DrawingScene } from '../graphics/scene.mjs'
 import {
   normalizeShapeInputValue,
@@ -56,7 +57,11 @@ async function executePluginActions(actions: ScadaAction[]) {
         pollSequence !== context.poll
       )
         return
-      if (action.type === 'SHOW_MESSAGE') {
+      if (action.type === 'SET_STATE' && action.stateKey) {
+        // 画面级状态：控制其他图元的显示条件与弹窗开关，不写回图纸文档。
+        if (action.operator === 'toggle') runtimeState.toggle(action.stateKey)
+        else runtimeState.set(action.stateKey, (action.value ?? null) as never)
+      } else if (action.type === 'SHOW_MESSAGE') {
         ElMessage.info(action.message ?? '')
       } else if (action.type === 'SHOW_DIALOG') {
         await ElMessageBox.alert(
@@ -81,7 +86,17 @@ async function executePluginActions(actions: ScadaAction[]) {
       } else if (action.type === 'OPEN_SCREEN' && action.screenKey) {
         emit('screen', action.screenKey)
         return
-      } else if (['WRITE_DEVICE', 'SET_VARIABLE', 'HTTP_REQUEST'].includes(action.type)) {
+      } else if (action.type === 'HTTP_REQUEST') {
+        await request.post({
+          url: '/iot/scada-asset/actions',
+          params: { projectId: props.projectId },
+          data: {
+            type: action.type,
+            ...(action.apiKey ? { apiKey: action.apiKey } : { target: action.target }),
+            value: action.value ?? null
+          }
+        })
+      } else if (['WRITE_DEVICE', 'SET_VARIABLE'].includes(action.type)) {
         await request.post({
           url: '/iot/scada-asset/actions',
           params: { projectId: props.projectId },
@@ -216,6 +231,14 @@ const symbolSaving = ref(false)
 const drawingDirty = ref(false)
 const symbolDirty = ref(false)
 const error = ref('')
+// 画面级运行态：事件 SET_STATE 写入，图元显示条件读取。切画面/重载时清空，
+// 否则上一张画面的弹窗状态会带到新画面。
+const runtimeState = createRuntimeState()
+const drawingState = ref<Record<string, boolean | number | string | null>>({})
+const stopState = runtimeState.subscribe((values) => {
+  drawingState.value = values
+})
+onBeforeUnmount(stopState)
 const runtimeErrors = ref<string[]>([])
 const inputVisible = ref(false)
 const inputSubmitting = ref(false)
@@ -361,6 +384,12 @@ async function submitShapeInput() {
   }
 }
 const resources = ref<ScadaResource[]>([])
+// 事件检查器只拿接口摘要；完整配方留在资产库，运行态由后端按修订读取。
+const apiAssets = computed(() =>
+  resources.value
+    .filter((asset) => asset.kind === 'API')
+    .map((asset) => ({ code: asset.code, name: asset.name }))
+)
 const catalog = computed(() => [
   ...INDUSTRIAL_SYMBOLS,
   ...resources.value
@@ -684,6 +713,8 @@ onBeforeUnmount(() => {
       :mode="mode"
       :saving="saving"
       :readings="readings"
+      :runtime-state="drawingState"
+      :api-assets="apiAssets"
       :highlight-node="props.highlightNode"
       :initial-category="props.initialCategory ?? ''"
       :connected="connected"

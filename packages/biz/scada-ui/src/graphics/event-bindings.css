@@ -1,0 +1,20 @@
+.event-action__value {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 4px;
+  min-width: 0;
+}
+.event-action__remove {
+  grid-column: 3;
+  grid-row: 1;
+}
+.event-action__value textarea {
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+}
+.event-action__value [role='alert'] {
+  color: var(--el-color-danger);
+}

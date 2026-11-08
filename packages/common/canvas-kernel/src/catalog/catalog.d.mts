@@ -17,6 +17,18 @@ export interface SymbolPort {
   x: number
   y: number
 }
+export interface SymbolTemplateParameter {
+  name: string
+  type: 'number' | 'string' | 'boolean'
+  value: number | string | boolean
+}
+
+/** 图元模板：源码 + 参数默认值。画布按节点 config 覆盖参数后重新求值。 */
+export interface SymbolTemplate {
+  source: string
+  parameters: SymbolTemplateParameter[]
+}
+
 export interface SymbolDefinition {
   code: string
   name?: string
@@ -26,6 +38,7 @@ export interface SymbolDefinition {
   parts: SymbolPart[]
   ports: SymbolPort[]
   signals: string[]
+  template?: SymbolTemplate
 }
 export type SymbolState = 'idle' | 'running' | 'alarm' | 'offline'
 export const INDUSTRIAL_SYMBOLS: SymbolDefinition[]

@@ -407,7 +407,56 @@ export function validateSymbolDefinition(value) {
   if (new Set(ports.map((port) => port.id)).size !== ports.length || !value.signals.every(identifier) || new Set(value.signals).size !== value.signals.length) {
     throw new Error('图元端口或信号重复')
   }
-  return { code: value.code, ...(value.name ? { name: value.name } : {}), category: value.category, width: value.width, height: value.height, parts, ports, signals: [...value.signals] }
+  return {
+    code: value.code,
+    ...(value.name ? { name: value.name } : {}),
+    category: value.category,
+    width: value.width,
+    height: value.height,
+    parts,
+    ports,
+    signals: [...value.signals],
+    ...(value.template !== undefined ? { template: validateSymbolTemplate(value.template) } : {}),
+  }
+}
+
+const TEMPLATE_PARAMETER_TYPES = new Set(['number', 'string', 'boolean'])
+
+/**
+ * 图元的模板声明：源码 + 参数默认值。这里只校验形状，语法与求值仍由
+ * template/symbol-template.mjs 负责；两边不各写一份语法规则。
+ */
+function validateSymbolTemplate(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('图元模板无效')
+  }
+  const source = value.source
+  if (typeof source !== 'string' || !source.trim() || source.length > 65536) {
+    throw new Error('图元模板源码无效')
+  }
+  const parameters = value.parameters ?? []
+  if (!Array.isArray(parameters) || parameters.length > 32) {
+    throw new Error('图元模板参数无效')
+  }
+  const names = new Set()
+  const normalized = parameters.map((parameter) => {
+    if (!parameter || !identifier(parameter.name) || names.has(parameter.name)) {
+      throw new Error('图元模板参数名无效或重复')
+    }
+    names.add(parameter.name)
+    if (!TEMPLATE_PARAMETER_TYPES.has(parameter.type)) {
+      throw new Error('图元模板参数类型无效')
+    }
+    const valid =
+      parameter.type === 'number'
+        ? typeof parameter.value === 'number' && Number.isFinite(parameter.value)
+        : parameter.type === 'boolean'
+          ? typeof parameter.value === 'boolean'
+          : typeof parameter.value === 'string' && parameter.value.length <= 2000
+    if (!valid) throw new Error('图元模板参数默认值与类型不一致')
+    return { name: parameter.name, type: parameter.type, value: parameter.value }
+  })
+  return { source, parameters: normalized }
 }
 
 export { symbolPalette } from '../theme/canvas-theme.mjs'

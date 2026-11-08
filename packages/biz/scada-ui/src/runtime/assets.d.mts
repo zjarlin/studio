@@ -2,7 +2,7 @@ export interface ScadaResource {
   id: string
   code: string
   name: string
-  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION' | 'DASHBOARD' | 'FLOW' | 'SCRIPT' | 'SYMBOL' | 'CONTROL_LOGIC'
+  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION' | 'DASHBOARD' | 'FLOW' | 'SCRIPT' | 'SYMBOL' | 'CONTROL_LOGIC' | 'API'
   revision: string
   content: Record<string, unknown>
 }
@@ -22,6 +22,7 @@ export interface VariableReading {
   alarmLimit?: number | null
   alarmLevel?: string | null
 }
+export function validateApiContent(content: Record<string, unknown>): boolean
 export function validateResource(resource: ScadaResource, assets?: ScadaResource[]): boolean
 export function evaluateAssets(assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number, targets?: string[]): VariableReading[]
 export function functionDefinitions(assets: ScadaResource[]): Record<string, {

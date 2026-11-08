@@ -30,6 +30,8 @@ import { openDrawingScreen as navigateDrawingScreen } from './screen-navigation.
 import RuntimeEntryPanel from './RuntimeEntryPanel.vue'
 import RuntimeControls from './RuntimeControls.vue'
 import ProjectResources from '../project-assets/ProjectResources.vue'
+import SymbolWorkshop from './SymbolWorkshop.vue'
+import ApiWorkshop from './ApiWorkshop.vue'
 import ImportBindings from './ImportBindings.vue'
 import { canvasDashboard } from '../host/dashboard'
 
@@ -40,6 +42,8 @@ const designerMode = computed(() => Boolean(props.initialCategory))
 const toolLabels = {
   drawing: 'scada.toolDrawing',
   dashboards: 'scada.toolDashboards',
+  symbols: 'scada.toolSymbols',
+  apis: 'scada.toolApis',
   variables: 'scada.variables',
   functions: 'scada.functions',
   devices: 'scada.toolDevices',
@@ -531,10 +535,29 @@ async function importBundle(event: Event) {
             <p>{{ t('scada.legacyViewHint') }}</p>
             <p>{{ t('scada.createViewHint') }}</p>
           </div>
-          <component :is="DashboardWorkbench"
+          <component
+            :is="DashboardWorkbench"
             v-else-if="tool === 'dashboards'"
             :key="activeProjectId + ':dashboards'"
             @dirty="editorDirty = $event"
+          />
+          <SymbolWorkshop
+            v-else-if="tool === 'symbols'"
+            :key="activeProjectId + ':symbols:' + generation"
+            :project-id="activeProjectId"
+            :disabled="controlsDisabled"
+            :symbol-library="capabilities.symbolLibrary"
+            @dirty="editorDirty = $event"
+            @saving="drawingSaving = $event"
+          />
+          <ApiWorkshop
+            v-else-if="tool === 'apis'"
+            :key="activeProjectId + ':apis:' + generation"
+            :project-id="activeProjectId"
+            :disabled="controlsDisabled"
+            :api-library="capabilities.symbolLibrary"
+            @dirty="editorDirty = $event"
+            @saving="drawingSaving = $event"
           />
           <RuntimeEntryPanel
             v-else-if="tool === 'run-link'"

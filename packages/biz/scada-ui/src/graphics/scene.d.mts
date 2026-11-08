@@ -1,5 +1,6 @@
 import type { SymbolDefinition, SymbolState } from './catalog.mjs'
 import type { DrawingEventBinding } from './events.mjs'
+import type { VisibleWhen } from './runtime-state.d.mts'
 import type { ShapeInput } from './input.mjs'
 export interface DrawingBinding {
   variableId?: string
@@ -28,6 +29,13 @@ export interface DrawingNode {
    * 设计态文档不写该字段，保存时也不会带上。
    */
   fillFraction?: number
+  /** 运行态读数：模板图元可直接用 {{ value }} / {{ quality }}，设计态文档不保存。 */
+  value?: number | string | boolean
+  quality?: string
+  /** 显示条件：由画面运行态状态表驱动，设计态文档保存但只影响渲染。 */
+  visibleWhen?: VisibleWhen
+  /** 运行期计算出的隐藏标记：只读视图消费，不写回文档。 */
+  runtimeHidden?: boolean
 }
 export interface DrawingEndpoint {
   node: string
@@ -99,6 +107,8 @@ export interface DrawingPoint {
 }
 export interface DrawingShape {
   eventBindings?: DrawingEventBinding[]
+  /** 显示条件：由画面运行态状态表驱动。 */
+  visibleWhen?: VisibleWhen
   binding?: DrawingBinding
   appearanceRules?: AppearanceRule[]
   animations?: ShapeAnimations

@@ -1,0 +1,165 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { ApiForm } from './use-api-library'
+
+// 接口资产编辑器：方法、URL、请求头、请求体与测试变量。
+// 保存/测试由 use-api-library 统一处理，对话框只收集字段。
+const props = defineProps<{
+  modelValue: boolean
+  form: ApiForm
+  methods: string[]
+  saving: boolean
+  testing: boolean
+  testResult: string
+  testError: string
+  existing: boolean
+}>()
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  save: []
+  test: []
+}>()
+const visible = computed({
+  get: () => props.modelValue,
+  set: (value: boolean) => emit('update:modelValue', value)
+})
+
+function addHeader() {
+  props.form.headers.push({ name: '', value: '' })
+}
+
+function removeHeader(index: number) {
+  props.form.headers.splice(index, 1)
+}
+</script>
+
+<template>
+  <ElDialog v-model="visible" :title="existing ? '编辑接口资产' : '新建接口资产'" width="min(760px, 96vw)">
+    <div class="api-form">
+      <label>
+        名称
+        <input v-model="form.name" :disabled="saving" placeholder="例如：报警回调" />
+      </label>
+      <label>
+        标识
+        <input v-model="form.code" :disabled="saving || existing" placeholder="api_alarm_hook" />
+      </label>
+      <label>
+        方法
+        <select v-model="form.method" :disabled="saving">
+          <option v-for="method in methods" :key="method" :value="method">{{ method }}</option>
+        </select>
+      </label>
+      <label class="api-form__wide">
+        URL
+        <input
+          v-model="form.url"
+          :disabled="saving"
+          placeholder="https://example.com/hook/{{deviceId}}"
+        />
+      </label>
+      <label class="api-form__wide">
+        说明
+        <input v-model="form.description" :disabled="saving" placeholder="可选，最多 200 字" />
+      </label>
+
+      <div class="api-form__wide api-form__headers">
+        <div class="api-form__heading">
+          <strong>请求头</strong>
+          <button type="button" :disabled="saving" @click="addHeader">添加</button>
+        </div>
+        <div v-for="(header, index) in form.headers" :key="index" class="api-form__header">
+          <input v-model="header.name" :disabled="saving" placeholder="Header" />
+          <input v-model="header.value" :disabled="saving" placeholder="Value" />
+          <button type="button" :disabled="saving" @click="removeHeader(index)">删除</button>
+        </div>
+        <p v-if="!form.headers.length" class="api-form__hint">没有自定义请求头；JSON 请求体会自动带 Content-Type。</p>
+      </div>
+
+      <label class="api-form__wide">
+        请求体
+        <textarea
+          v-model="form.body"
+          :disabled="saving || ['GET', 'HEAD'].includes(form.method)"
+          rows="5"
+          placeholder='{"deviceId":"{{deviceId}}","active":true}'
+        />
+        <span v-pre class="api-form__hint">URL、请求头和请求体里的 {{name}} 会从动作 value 对象取值。</span>
+      </label>
+
+      <label class="api-form__wide">
+        测试变量（JSON）
+        <textarea v-model="form.testVariables" :disabled="testing" rows="3" />
+      </label>
+      <div v-if="testResult || testError" class="api-form__wide api-form__result">
+        <strong>{{ testError ? '测试失败' : '测试响应' }}</strong>
+        <pre>{{ testError || testResult }}</pre>
+      </div>
+    </div>
+    <template #footer>
+      <ElButton @click="visible = false">取消</ElButton>
+      <ElButton :disabled="saving || testing" @click="emit('test')">
+        {{ testing ? '测试中…' : '保存并测试' }}
+      </ElButton>
+      <ElButton type="primary" :disabled="saving || testing" @click="emit('save')">
+        {{ saving ? '保存中…' : '保存' }}
+      </ElButton>
+    </template>
+  </ElDialog>
+</template>
+
+<style scoped>
+.api-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.api-form label,
+.api-form__headers {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.api-form label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.api-form input,
+.api-form select,
+.api-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--el-text-color-primary);
+}
+.api-form textarea {
+  resize: vertical;
+}
+.api-form__wide {
+  grid-column: 1 / -1;
+}
+.api-form__heading,
+.api-form__header {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.api-form__header input:first-child {
+  flex: 0 0 30%;
+}
+.api-form__hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+.api-form__result pre {
+  max-height: 180px;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 8px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--el-fill-color-light);
+}
+</style>
