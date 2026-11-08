@@ -238,8 +238,16 @@ function createSourcePicker(options = {}) {
         const node = path[0];
         if (!(node instanceof Element))
             return null;
-        if (host && (node === host || host.contains(node)))
-            return null;
+        // 结果卡片与覆盖层都在自己的 Shadow DOM 里：host.contains() 穿不过 Shadow 边界，
+        // 只判 path[0] 会把卡片上的按钮当成页面元素再拾取一次并吞掉点击。
+        if (host) {
+            for (const item of path) {
+                if (item === host)
+                    return null;
+                if (item instanceof Element && host.contains(item))
+                    return null;
+            }
+        }
         return node;
     }
     function setHovered(element) {

@@ -328,7 +328,16 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
     }
     const node = path[0]
     if (!(node instanceof Element)) return null
-    if (host && (node === host || host.contains(node))) return null
+    // 拾取器自己的结果卡片也挂在 Shadow DOM 里：`host.contains()` 只沿光 DOM 子树判，
+    // 穿不过 Shadow 边界，所以点卡片上的「复制位置」会被当成页面元素再拾取一次，
+    // 顺便吞掉这次点击（表现：卡片内容变成「没有源码标记」）。
+    // 事件路径里只要出现自己的宿主（含光 DOM 子节点）就不算拾取。
+    if (host) {
+      for (const item of path) {
+        if (item === host) return null
+        if (item instanceof Element && host.contains(item)) return null
+      }
+    }
     return node
   }
 
