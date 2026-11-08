@@ -62,6 +62,17 @@ test('<template> 外壳是透明容器，变量照常收集', () => {
   )
 })
 
+test('组件侧语法给出可执行的替代路径，不静默忽略', () => {
+  const event = /事件属于画布上的图元实例/
+  assert.throws(() => render('<rect @click="run" width="8" height="8"/>'), event)
+  assert.throws(() => render('<rect v-on:click="run" width="8" height="8"/>'), event)
+  assert.throws(() => render('<rect v-model="level" width="8" height="8"/>'), /只支持 v-if/)
+  assert.throws(() => render('<rect v-show="show" width="8" height="8"/>'), /只支持 v-if/)
+  assert.throws(() => render('<script>alert(1)</script>'), /不执行脚本/)
+  // 模板支持的四类指令仍照常工作。
+  assert.equal(render('<template><rect v-if="a" width="8" height="8"/></template>', { a: 1 }).length, 1)
+})
+
 test('v-if / v-else-if / v-else 只渲染一个分支', () => {
   const source = `
     <circle v-if="state === 'alarm'" cx="10" cy="10" r="1" fill="#f00"/>

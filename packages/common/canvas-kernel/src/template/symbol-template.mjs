@@ -42,6 +42,32 @@ const ATTRS = {
 
 const VOID = new Set(['rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'image'])
 
+/** 模板只认这四个指令；其余 v-* 都是 Vue 组件语义，模板不执行。 */
+const TEMPLATE_DIRECTIVES = new Set(['v-if', 'v-else-if', 'v-else', 'v-for'])
+
+/** 事件不属于图元定义，属于放置后的节点实例；错误里直接给出正确的入口。 */
+const EVENT_HINT = '图元模板不支持事件绑定：事件属于画布上的图元实例，选中图元后在「事件绑定」里配置'
+const SCRIPT_HINT = '图元模板不执行脚本：模板只描述几何，交互请走「事件绑定」或插件'
+
+/**
+ * 把 Vue 的组件侧语法挡在模板外，并给出可执行的替代路径。
+ * 静默忽略比报错更危险：用户会以为 @click 生效了。
+ */
+function assertTemplateSyntax(attr, source) {
+  const name = attr.name
+  if (TEMPLATE_DIRECTIVES.has(name)) return
+  if (name.startsWith('@') || name.startsWith('v-on')) {
+    throw new SymbolTemplateError(`${EVENT_HINT}（当前写法 ${name}）`, source, attr.offset)
+  }
+  if (name.startsWith('v-')) {
+    throw new SymbolTemplateError(
+      `图元模板不支持指令 ${name}：只支持 v-if / v-else-if / v-else / v-for，动态属性用 :attr="表达式"，文本用 {{ 表达式 }}`,
+      source,
+      attr.offset
+    )
+  }
+}
+
 /** 编译失败时带行列，编辑器可以直接跳转。 */
 export class SymbolTemplateError extends Error {
   constructor(message, source, offset) {
@@ -213,6 +239,7 @@ function readOpenTag(source, start) {
   const match = /^<\s*([A-Za-z][\w-]*)/.exec(source.slice(start))
   if (!match) throw new SymbolTemplateError('无法识别的标签', source, start)
   const tag = match[1].toLowerCase()
+  if (tag === 'script' || tag === 'style') throw new SymbolTemplateError(`${SCRIPT_HINT}（<${tag}>）`, source, start)
   if (!TAGS.has(tag)) throw new SymbolTemplateError(`图元不支持 <${tag}>`, source, start)
   const attrs = []
   let i = start + match[0].length
@@ -343,6 +370,7 @@ function readAttrs(node, ctx) {
   const allowed = ATTRS[node.tag]
   const attrs = {}
   for (const attr of node.attrs) {
+    assertTemplateSyntax(attr, ctx.source)
     if (attr.name.startsWith('v-')) continue
     const bound = attr.name.startsWith(':')
     const name = bound ? attr.name.slice(1) : attr.name

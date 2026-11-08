@@ -136,7 +136,7 @@ function submit() {
     <footer class="symbol-template__footer">
       <p class="symbol-template__hint">
         变量来自模板本身；颜色用调色板 none / body / outline / muted / accent / accentDim / warm。
-        应用后按当前参数生成部件，同时保留模板供下次编辑。
+        模板只描述几何：点击、定时等事件在画布上选中图元后于「事件绑定」配置。
       </p>
       <ElButton type="primary" size="small" :disabled="disabled" @click="submit">
         应用到图元
