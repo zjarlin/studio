@@ -12,8 +12,8 @@ export interface AppConfigLike {
   dataMode?: 'demo' | 'api' | (string & {})
   login?: object
   showTagsView: boolean
-  showFooter: boolean
-  footer: string
+  showFooter?: boolean
+  footer?: string
   [key: string]: unknown
 }
 

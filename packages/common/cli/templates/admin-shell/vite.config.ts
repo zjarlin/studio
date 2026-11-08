@@ -58,11 +58,10 @@ export default defineConfig(({ mode }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
         // 前端复用的唯一实现在 studio/packages：页面包与基础 UI 都从这里引用，
         // 不再复制副本，改一遍 studio 所有应用同时生效。
-        // 运维工单页面包（保养/维修/巡检/故障上报）单独成包：只需要 IoT 主体的应用不引用它。
-        // 必须排在 @iot 之前，避免被 `@iot` 前缀别名抢先匹配。
-        '@iot-workorder': path.join(resolveStudioPackages(), 'biz', 'iot-workorder', 'src'),
         '@iot': path.join(resolveStudioPackages(), 'biz', 'iot', 'src'),
         '@ui-kit': path.join(resolveStudioPackages(), 'common', 'ui-kit', 'src'),
+        // 系统管理 REST 的唯一实现在 @zjarlin/system-api；src/api/** 只是转发别名。
+        '@zjarlin/system-api': path.join(resolveStudioPackages(), 'system', 'system-api', 'src'),
         '@metadata-ui': path.join(resolveStudioPackages(), 'common', 'metadata-ui', 'src', 'index.ts')
       },
       // 包内裸依赖不在本应用 node_modules 下，必须 dedupe 回应用根依赖。

@@ -8,7 +8,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { main } from "../src/cli.js";
 import { resolveFrontendConfig } from "../src/frontend.js";
 
-const SOURCE_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 function workspace(t) {
   const root = mkdtempSync(path.join(tmpdir(), "admin-scaffold-"));
@@ -154,10 +153,13 @@ test("页面来自依赖，初始化不复制页面或生成菜单 SQL", async (
   assert.equal(existsSync(path.join(directory, "src/page-packages")), false);
   assert.equal(existsSync(path.join(root, "apps/example/src/main/resources/db/migration/V20260920_020000__initialize_application_navigation.sql")), false);
   const provenance = JSON.parse(readFileSync(path.join(directory, "src/api/provenance.json"), "utf8"));
-  for (const { source, target, sha256 } of provenance.files) {
-    const canonical = readFileSync(path.join(SOURCE_ROOT, source));
-    assert.deepEqual(readFileSync(path.join(directory, target)), canonical);
-    assert.equal(sha256, createHash("sha256").update(canonical).digest("hex"));
+  assert.equal(provenance.formatVersion, 2);
+  for (const { target, specifier, sha256 } of provenance.files) {
+    const content = readFileSync(path.join(directory, target), "utf8");
+    // 生成物只转发 @zjarlin/system-api，不再复制宿主 API 实现。
+    assert.match(content, new RegExp(`export \\* from '${specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}'`));
+    assert.doesNotMatch(content, /from '@\/config\/axios'/);
+    assert.equal(sha256, createHash("sha256").update(content).digest("hex"));
   }
 });
 

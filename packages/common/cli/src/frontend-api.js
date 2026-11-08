@@ -1,9 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const SOURCE_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const API_FILES = [
   "infra/apiAccessLog/index.ts",
   "infra/apiErrorLog/index.ts",
@@ -22,16 +19,37 @@ const API_FILES = [
   "system/user/index.ts",
 ];
 
-// 仅同步宿主 API 适配契约；页面通过依赖引用原包，禁止复制。
+// 宿主 API 只做转发：实现放在 @zjarlin/system-api（studio 子模块），
+// 生成的应用不再复制一份源码，改一次所有应用同时生效。
+const PROVENANCE_VERSION = 2;
+
+function reExportSpecifier(file) {
+  return `@zjarlin/system-api/${file.replace(/\.ts$/, "")}`;
+}
+
+function reExportSource(file) {
+  const specifier = reExportSpecifier(file);
+  return `// 由 ${specifier} 提供唯一实现；本文件只是宿主别名，不再复制源码。\n` +
+    `export * from '${specifier}'\n`;
+}
+
 export function frontendApiFiles(directory) {
   const files = new Map();
   const entries = API_FILES.map((file) => {
     const source = `packages/system/system-api/src/${file}`;
     const target = `src/api/${file}`;
-    const content = readFileSync(path.join(SOURCE_ROOT, source));
+    const content = Buffer.from(reExportSource(file), "utf8");
     files.set(path.join(directory, target), content);
-    return { source, target, sha256: createHash("sha256").update(content).digest("hex") };
+    return {
+      source,
+      target,
+      specifier: reExportSpecifier(file),
+      sha256: createHash("sha256").update(content).digest("hex"),
+    };
   });
-  files.set(path.join(directory, "src/api/provenance.json"), `${JSON.stringify({ formatVersion: 1, files: entries }, null, 2)}\n`);
+  files.set(
+    path.join(directory, "src/api/provenance.json"),
+    `${JSON.stringify({ formatVersion: PROVENANCE_VERSION, files: entries }, null, 2)}\n`,
+  );
   return files;
 }
