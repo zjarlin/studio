@@ -35,7 +35,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 
 interface ProjectSummary {
   id: string

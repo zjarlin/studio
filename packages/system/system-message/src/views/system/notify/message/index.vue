@@ -158,9 +158,9 @@
   <NotifyMessageDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getBoolDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as NotifyMessageApi from '@/api/system/notify/message'
+import { DICT_TYPE, getBoolDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as NotifyMessageApi from '@zjarlin/system-api/system/notify/message'
 import NotifyMessageDetail from './NotifyMessageDetail.vue'
 
 defineOptions({ name: 'SystemNotifyMessage' })

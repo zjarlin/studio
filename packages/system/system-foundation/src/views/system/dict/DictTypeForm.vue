@@ -46,9 +46,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import * as DictTypeApi from '@/api/system/dict/dict.type'
-import { CommonStatusEnum } from '@/utils/constants'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import * as DictTypeApi from '@zjarlin/system-api/system/dict/dict.type'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
 
 defineOptions({ name: 'SystemDictTypeForm' })
 

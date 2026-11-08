@@ -1,0 +1,70 @@
+export {
+  appConfig,
+  settings,
+  settingsSaveState,
+  resetSettings,
+  resolveAssetUrl,
+  configureHostConfig,
+  DEFAULT_APP_CONFIG,
+  DEFAULT_SETTINGS,
+  type HostConfigPort
+} from './config'
+export type { AppConfigLike, AppSettings } from './types'
+export {
+  configureHostAuth,
+  getAccessToken,
+  getTenantId,
+  getVisitTenantId,
+  hasSession,
+  isHostAuthConfigured,
+  sessionRevision,
+  type HostAuthPort
+} from './auth'
+export {
+  configureHostDict,
+  getDictLabel,
+  getDictMap,
+  getDictTypes,
+  getDictObj,
+  getDictOptions,
+  getBoolDictOptions,
+  getIntDictOptions,
+  getStrDictOptions,
+  loadDictOptions,
+  resetDict,
+  useDictStore,
+  DICT_TYPE,
+  type DictDataType,
+  type NumberDictDataType,
+  type StringDictDataType,
+  type HostDictStoreLike
+} from './dict'
+export { configureHostI18n, useI18n, t, createTranslator } from './i18n'
+export { configureHostPermission, checkPermi, checkRole } from './permission'
+export {
+  configureHostMessage,
+  message,
+  useMessage,
+  type HostMessagePort,
+  type ConfirmOptions
+} from './message'
+export {
+  configureHostUser,
+  useUserStore,
+  type HostUserPort,
+  type HostUserStoreLike,
+  type HostUserProfile
+} from './user'
+export {
+  configureHostComponents,
+  hostComponent,
+  type HostComponentMap,
+  type HostComponentName
+} from './components'
+export {
+  configureHostStorage,
+  useCache,
+  CACHE_KEY,
+  type HostStoragePort,
+  type HostWsCache
+} from './storage'

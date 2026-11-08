@@ -1,4 +1,4 @@
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 
 // IoT 数据桥梁 VO
 export interface DataBridgeVO {

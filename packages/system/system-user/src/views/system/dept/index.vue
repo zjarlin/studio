@@ -118,12 +118,12 @@
   <DeptForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import { handleTree } from '@/utils/tree'
-import * as DeptApi from '@/api/system/dept'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import { handleTree } from '@ui-kit/utils/tree'
+import * as DeptApi from '@zjarlin/system-api/system/dept'
 import DeptForm from './DeptForm.vue'
-import * as UserApi from '@/api/system/user'
+import * as UserApi from '@zjarlin/system-api/system/user'
 
 defineOptions({ name: 'SystemDept' })
 

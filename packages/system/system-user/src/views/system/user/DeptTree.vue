@@ -23,8 +23,8 @@
 
 <script lang="ts" setup>
 import { ElTree } from 'element-plus'
-import * as DeptApi from '@/api/system/dept'
-import { defaultProps, handleTree } from '@/utils/tree'
+import * as DeptApi from '@zjarlin/system-api/system/dept'
+import { defaultProps, handleTree } from '@ui-kit/utils/tree'
 
 defineOptions({ name: 'SystemUserDeptTree' })
 

@@ -41,8 +41,8 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getBoolDictOptions } from '@/utils/dict'
-import * as ConfigApi from '@/api/infra/config'
+import { DICT_TYPE, getBoolDictOptions } from '@ui-kit/host'
+import * as ConfigApi from '@zjarlin/system-api/infra/config'
 
 defineOptions({ name: 'InfraConfigForm' })
 

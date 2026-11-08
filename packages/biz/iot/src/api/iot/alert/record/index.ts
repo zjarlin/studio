@@ -1,4 +1,4 @@
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import type { EntityId, PageResult } from '@iot/api/iot/rule/scene'
 
 export type FaultAlarmLevel = 'SERIOUS' | 'NORMAL'

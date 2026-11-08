@@ -1,4 +1,4 @@
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 
 // 文件预签名地址 Response VO
 export interface FilePresignedUrlRespVO {

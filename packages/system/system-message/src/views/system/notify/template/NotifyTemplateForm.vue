@@ -51,9 +51,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import * as NotifyTemplateApi from '@/api/system/notify/template'
-import { CommonStatusEnum } from '@/utils/constants'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import * as NotifyTemplateApi from '@zjarlin/system-api/system/notify/template'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
 const message = useMessage() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示

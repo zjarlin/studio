@@ -85,19 +85,20 @@
 </template>
 <script lang="tsx" setup>
 import type { VNode } from 'vue'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { handleTree } from '@/utils/tree'
-import * as MenuApi from '@/api/system/menu'
-import { MenuVO } from '@/api/system/menu'
+import { DICT_TYPE, checkPermi, getIntDictOptions, hostComponent } from '@ui-kit/host'
+import { handleTree } from '@ui-kit/utils/tree'
+import * as MenuApi from '@zjarlin/system-api/system/menu'
+import { MenuVO } from '@zjarlin/system-api/system/menu'
 import MenuForm from './MenuForm.vue'
-import DictTag from '@/components/DictTag/src/DictTag.vue'
-import { Icon } from '@/components/Icon'
 import { ElButton, ElSwitch, TableV2FixedDir } from 'element-plus'
-import { checkPermi } from '@/utils/permission'
-import { CommonStatusEnum } from '@/utils/constants'
-import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { CACHE_KEY, useCache } from '@ui-kit/host'
 
 defineOptions({ name: 'SystemMenu' })
+
+// 图标与字典标签由宿主注册（见 @ui-kit/host 的 components 端口）。
+const Icon = hostComponent('Icon')
+const DictTag = hostComponent('DictTag')
 
 // 虚拟列表表格
 const columns = [

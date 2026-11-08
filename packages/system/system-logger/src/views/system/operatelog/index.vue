@@ -132,11 +132,11 @@
   <OperateLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
-import { dateFormatter } from '@/utils/formatTime'
-import download from '@/utils/download'
-import * as OperateLogApi from '@/api/system/operatelog'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import download from '@ui-kit/utils/download'
+import * as OperateLogApi from '@zjarlin/system-api/system/operatelog'
 import OperateLogDetail from './OperateLogDetail.vue'
-import * as UserApi from '@/api/system/user'
+import * as UserApi from '@zjarlin/system-api/system/user'
 const userList = ref<UserApi.UserVO[]>([]) // 用户列表
 
 defineOptions({ name: 'SystemOperateLog' })

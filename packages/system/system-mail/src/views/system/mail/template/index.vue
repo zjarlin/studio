@@ -78,7 +78,7 @@
 </template>
 <script lang="ts" setup>
 import { allSchemas } from './template.data'
-import * as MailTemplateApi from '@/api/system/mail/template'
+import * as MailTemplateApi from '@zjarlin/system-api/system/mail/template'
 import MailTemplateForm from './MailTemplateForm.vue'
 import MailTemplateSendForm from './MailTemplateSendForm.vue'
 

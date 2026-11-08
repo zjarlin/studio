@@ -58,7 +58,7 @@
 </template>
 
 <script setup lang="ts">
-import { getIntDictOptions } from '@/utils/dict'
+import { getIntDictOptions } from '@ui-kit/host'
 import * as IotProjectApi from './IotProjectApi'
 import IotProjectForm from './IotProjectForm.vue'
 import IotProjectDetail from './IotProjectDetail.vue'

@@ -41,8 +41,8 @@
 </template>
 <script lang="ts" setup>
 import type { UploadRequestOptions } from 'element-plus'
-import * as UserApi from '@/api/system/user'
-import download from '@/utils/download'
+import * as UserApi from '@zjarlin/system-api/system/user'
+import download from '@ui-kit/utils/download'
 
 defineOptions({ name: 'SystemUserImportForm' })
 

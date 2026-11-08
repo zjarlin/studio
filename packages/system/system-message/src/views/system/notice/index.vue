@@ -201,9 +201,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as NoticeApi from '@/api/system/notice'
+import { DICT_TYPE } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as NoticeApi from '@zjarlin/system-api/system/notice'
 import NoticeForm from './NoticeForm.vue'
 
 defineOptions({ name: 'SystemNotice' })

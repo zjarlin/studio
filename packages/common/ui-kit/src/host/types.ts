@@ -1,0 +1,35 @@
+/** 应用配置的最小形状：页面包只依赖这些字段，宿主可提供更多。 */
+export interface AppConfigLike {
+  appId: string
+  title: string
+  logo: string
+  favicon?: string
+  themeColor: string
+  locale: string
+  basePath: string
+  apiBase: string
+  dataMode?: 'demo' | 'api'
+  login?: Record<string, unknown>
+  showTagsView: boolean
+  showFooter: boolean
+  footer: string
+  [key: string]: unknown
+}
+
+/** 应用设置的最小形状；宿主实现可扩展。 */
+export interface AppSettings {
+  title: string
+  logo: string
+  themeColor: string
+  dark: boolean
+  collapsed: boolean
+  showTagsView: boolean
+  showTagsIcon: boolean
+  showLogo: boolean
+  showBreadcrumb: boolean
+  uniqueOpened: boolean
+  showFooter: boolean
+  footer: string
+  login?: Record<string, unknown>
+  [key: string]: unknown
+}

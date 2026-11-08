@@ -37,7 +37,7 @@
 </template>
 <script lang="ts" setup>
 import { allSchemas } from './log.data'
-import * as MailLogApi from '@/api/system/mail/log'
+import * as MailLogApi from '@zjarlin/system-api/system/mail/log'
 import MailLogDetail from './MailLogDetail.vue'
 
 defineOptions({ name: 'SystemMailLog' })

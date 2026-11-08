@@ -9,7 +9,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as MailLogApi from '@/api/system/mail/log'
+import * as MailLogApi from '@zjarlin/system-api/system/mail/log'
 import { allSchemas } from './log.data'
 
 defineOptions({ name: 'SystemMailLogDetail' })

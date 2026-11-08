@@ -309,10 +309,10 @@
 </template>
 
 <script setup lang="ts">
-import { CommonStatusEnum } from '@/utils/constants'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { LlmConfigApi, LlmPromptApi } from '@/api/system/llm'
-import type { LlmConfigVO, LlmPromptVO } from '@/api/system/llm'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { LlmConfigApi, LlmPromptApi } from '@zjarlin/system-api/system/llm'
+import type { LlmConfigVO, LlmPromptVO } from '@zjarlin/system-api/system/llm'
 
 defineOptions({ name: 'SystemLlmConfig' })
 

@@ -167,9 +167,9 @@
   <NotifyTemplateSendForm ref="sendFormRef" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as NotifyTemplateApi from '@/api/system/notify/template'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as NotifyTemplateApi from '@zjarlin/system-api/system/notify/template'
 import NotifyTemplateForm from './NotifyTemplateForm.vue'
 import NotifyTemplateSendForm from './NotifyTemplateSendForm.vue'
 

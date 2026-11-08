@@ -134,8 +134,8 @@ import { onMounted, ref } from 'vue'
 import PluginImportForm from './PluginImportForm.vue'
 import DriverTestCurlDialog from '../DriverTestCurlDialog.vue'
 import { getLoadedDriverTestCurls } from '../driverTestCurl'
-import { formatDate } from '@/utils/formatTime'
-import { formatStorageObjectPath } from '@/utils/filePath'
+import { formatDate } from '@ui-kit/utils/format-time'
+import { formatStorageObjectPath } from '@ui-kit/utils/file-path'
 import {
   driverHealthStatusLabel,
   driverHealthTagType,

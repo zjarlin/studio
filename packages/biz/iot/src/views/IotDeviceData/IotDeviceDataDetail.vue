@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatDate } from '@/utils/formatTime'
+import { formatDate } from '@ui-kit/utils/format-time'
 import * as IotDeviceDataApi from './IotDeviceDataApi'
 
 type IotDeviceDataDetail = Awaited<ReturnType<typeof IotDeviceDataApi.getIotDeviceData>>

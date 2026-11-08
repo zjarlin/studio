@@ -21,7 +21,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as AreaApi from '@/api/system/area'
+import * as AreaApi from '@zjarlin/system-api/system/area'
 
 defineOptions({ name: 'SystemAreaForm' })
 

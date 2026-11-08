@@ -124,9 +124,9 @@
 </template>
 
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as SocialUserApi from '@/api/system/social/user'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as SocialUserApi from '@zjarlin/system-api/system/social/user'
 import SocialUserDetail from './SocialUserDetail.vue'
 import { createImageViewer } from '@ui-kit/components/ImageViewer'
 

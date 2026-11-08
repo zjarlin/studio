@@ -41,9 +41,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE } from '@/utils/dict'
-import { formatDate } from '@/utils/formatTime'
-import * as NotifyMessageApi from '@/api/system/notify/message'
+import { DICT_TYPE } from '@ui-kit/host'
+import { formatDate } from '@ui-kit/utils/format-time'
+import * as NotifyMessageApi from '@zjarlin/system-api/system/notify/message'
 
 defineOptions({ name: 'SystemNotifyMessageDetail' })
 

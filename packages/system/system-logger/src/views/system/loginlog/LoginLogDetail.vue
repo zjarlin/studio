@@ -26,9 +26,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE } from '@/utils/dict'
-import { formatDate } from '@/utils/formatTime'
-import * as LoginLogApi from '@/api/system/loginLog'
+import { DICT_TYPE } from '@ui-kit/host'
+import { formatDate } from '@ui-kit/utils/format-time'
+import * as LoginLogApi from '@zjarlin/system-api/system/loginLog'
 
 defineOptions({ name: 'SystemLoginLogDetail' })
 

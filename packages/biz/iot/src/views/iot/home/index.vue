@@ -166,7 +166,7 @@ import {
   IotStatisticsSummaryRespVO,
   ProductCategoryApi
 } from '@iot/api/iot/statistics'
-import { formatDate } from '@/utils/formatTime'
+import { formatDate } from '@ui-kit/utils/format-time'
 
 /** IoT 首页 */
 defineOptions({ name: 'IoTHome' })

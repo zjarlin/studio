@@ -46,10 +46,10 @@
 </template>
 <script lang="ts" setup>
 import type { ElTree, FormInstance } from 'element-plus'
-import { defaultProps, handleTree } from '@/utils/tree'
-import * as RoleApi from '@/api/system/role'
-import * as MenuApi from '@/api/system/menu'
-import * as PermissionApi from '@/api/system/permission'
+import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import * as RoleApi from '@zjarlin/system-api/system/role'
+import * as MenuApi from '@zjarlin/system-api/system/menu'
+import * as PermissionApi from '@zjarlin/system-api/system/permission'
 
 defineOptions({ name: 'SystemRoleAssignMenuForm' })
 

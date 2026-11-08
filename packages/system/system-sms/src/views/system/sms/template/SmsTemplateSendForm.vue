@@ -37,7 +37,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as SmsTemplateApi from '@/api/system/sms/smsTemplate'
+import * as SmsTemplateApi from '@zjarlin/system-api/system/sms/smsTemplate'
 
 defineOptions({ name: 'SystemSmsTemplateSendForm' })
 

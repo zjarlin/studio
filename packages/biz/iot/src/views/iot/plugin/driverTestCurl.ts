@@ -3,7 +3,7 @@ import {
   type IotDriverVO,
   type IotDriverTestCurlVO
 } from '@iot/api/iot/driver'
-import { getAccessToken } from '@/utils/auth'
+import { getAccessToken } from '@ui-kit/host'
 
 const apiBaseUrl = () => {
   const baseUrl = import.meta.env.VITE_BASE_URL || ''

@@ -1,4 +1,4 @@
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 
 export interface UserVO {
   id: number

@@ -44,8 +44,8 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { formatDate } from '@/utils/formatTime'
-import * as OperateLogApi from '@/api/system/operatelog'
+import { formatDate } from '@ui-kit/utils/format-time'
+import * as OperateLogApi from '@zjarlin/system-api/system/operatelog'
 
 defineOptions({ name: 'SystemOperateLogDetail' })
 

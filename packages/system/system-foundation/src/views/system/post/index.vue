@@ -125,10 +125,10 @@
   <PostForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import download from '@/utils/download'
-import * as PostApi from '@/api/system/post'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import download from '@ui-kit/utils/download'
+import * as PostApi from '@zjarlin/system-api/system/post'
 import PostForm from './PostForm.vue'
 
 defineOptions({ name: 'SystemPost' })

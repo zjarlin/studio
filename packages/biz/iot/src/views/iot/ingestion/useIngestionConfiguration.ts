@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import type { WorkspaceOwner } from '@iot/components/DetailWorkspacePanel/registry'
 import type {
   Capability,

@@ -109,8 +109,8 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getDictOptions } from '@/utils/dict'
-import * as FileConfigApi from '@/api/infra/fileConfig'
+import { DICT_TYPE, getDictOptions } from '@ui-kit/host'
+import * as FileConfigApi from '@zjarlin/system-api/infra/fileConfig'
 import { FormRules } from 'element-plus'
 
 defineOptions({ name: 'InfraFileConfigForm' })

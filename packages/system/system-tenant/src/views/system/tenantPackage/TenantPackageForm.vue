@@ -62,11 +62,11 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { CommonStatusEnum } from '@/utils/constants'
-import { defaultProps, handleTree } from '@/utils/tree'
-import * as TenantPackageApi from '@/api/system/tenantPackage'
-import * as MenuApi from '@/api/system/menu'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import * as TenantPackageApi from '@zjarlin/system-api/system/tenantPackage'
+import * as MenuApi from '@zjarlin/system-api/system/menu'
 import { ElTree } from 'element-plus'
 
 defineOptions({ name: 'SystemTenantPackageForm' })

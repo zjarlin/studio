@@ -169,11 +169,11 @@
 </template>
 
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as DictTypeApi from '@/api/system/dict/dict.type'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as DictTypeApi from '@zjarlin/system-api/system/dict/dict.type'
 import DictTypeForm from './DictTypeForm.vue'
-import download from '@/utils/download'
+import download from '@ui-kit/utils/download'
 
 defineOptions({ name: 'SystemDictType' })
 

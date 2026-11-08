@@ -1,4 +1,4 @@
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 
 /** IoT 统计数据类型 */
 export interface IotStatisticsSummaryRespVO {

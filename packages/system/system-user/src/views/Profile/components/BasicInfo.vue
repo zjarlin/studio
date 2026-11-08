@@ -14,14 +14,14 @@
 </template>
 <script lang="ts" setup>
 import type { FormRules } from 'element-plus'
-import { FormSchema } from '@/types/form'
-import type { FormExpose } from '@/components/Form'
+import { FormSchema } from '@ui-kit/types'
+import type { FormExpose } from '@ui-kit/types'
 import {
   getUserProfile,
   updateUserProfile,
   UserProfileUpdateReqVO
-} from '@/api/system/user/profile'
-import { useUserStore } from '@/store/modules/user'
+} from '@zjarlin/system-api/system/user/profile'
+import { useUserStore } from '@ui-kit/host'
 
 defineOptions({ name: 'BasicInfo' })
 

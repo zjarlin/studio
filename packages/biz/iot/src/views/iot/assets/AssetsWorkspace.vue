@@ -227,7 +227,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import * as IotProductApi from '@iot/views/IotProduct/IotProductApi'
 import * as IotProductCategoryApi from '@iot/views/IotProductCategory/IotProductCategoryApi'
 import * as IotDeviceApi from '@iot/views/IotDevice/IotDeviceApi'

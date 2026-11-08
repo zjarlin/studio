@@ -127,11 +127,11 @@
   <DictDataForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { getIntDictOptions, DICT_TYPE } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import download from '@/utils/download'
-import * as DictDataApi from '@/api/system/dict/dict.data'
-import * as DictTypeApi from '@/api/system/dict/dict.type'
+import { getIntDictOptions, DICT_TYPE } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import download from '@ui-kit/utils/download'
+import * as DictDataApi from '@zjarlin/system-api/system/dict/dict.data'
+import * as DictTypeApi from '@zjarlin/system-api/system/dict/dict.type'
 import DictDataForm from './DictDataForm.vue'
 
 defineOptions({ name: 'SystemDictData' })

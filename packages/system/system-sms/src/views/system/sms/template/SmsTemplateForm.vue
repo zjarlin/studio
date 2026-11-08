@@ -64,10 +64,10 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getDictLabel, getIntDictOptions } from '@/utils/dict'
-import * as SmsTemplateApi from '@/api/system/sms/smsTemplate'
-import * as SmsChannelApi from '@/api/system/sms/smsChannel'
-import { CommonStatusEnum } from '@/utils/constants'
+import { DICT_TYPE, getDictLabel, getIntDictOptions } from '@ui-kit/host'
+import * as SmsTemplateApi from '@zjarlin/system-api/system/sms/smsTemplate'
+import * as SmsChannelApi from '@zjarlin/system-api/system/sms/smsChannel'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
 
 defineOptions({ name: 'SystemSmsTemplateForm' })
 

@@ -32,7 +32,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as MailTemplateApi from '@/api/system/mail/template'
+import * as MailTemplateApi from '@zjarlin/system-api/system/mail/template'
 
 defineOptions({ name: 'SystemMailTemplateSendForm' })
 

@@ -35,7 +35,7 @@
 <script setup lang="tsx">
 import { Column } from 'element-plus'
 import AreaForm from './AreaForm.vue'
-import * as AreaApi from '@/api/system/area'
+import * as AreaApi from '@zjarlin/system-api/system/area'
 
 defineOptions({ name: 'SystemArea' })
 

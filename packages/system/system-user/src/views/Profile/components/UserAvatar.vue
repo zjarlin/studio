@@ -11,16 +11,18 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { propTypes } from '@/utils/propTypes'
-import { updateUserProfile } from '@/api/system/user/profile'
-import { CropperAvatar } from '@/components/Cropper'
-import { useUserStore } from '@/store/modules/user'
+import { propTypes } from '@ui-kit/utils/propTypes'
+import { updateUserProfile } from '@zjarlin/system-api/system/user/profile'
+import { hostComponent, useUserStore } from '@ui-kit/host'
 import { useUpload } from '@ui-kit/components/UploadFile/src/useUpload'
 import { UploadRequestOptions } from 'element-plus/es/components/upload/src/upload'
-import { resolveApiFileUrl } from '@/utils/filePath'
+import { resolveApiFileUrl } from '@ui-kit/utils/file-path'
 
 // TODO 合并到 ProfileUser 组件，减少个人资料页的重复状态。
 defineOptions({ name: 'UserAvatar' })
+
+// 头像裁剪弹窗由宿主注册（实现含各应用的裁剪/上传细节）。
+const CropperAvatar = hostComponent('CropperAvatar')
 
 const props = defineProps({
   img: propTypes.string.def('')

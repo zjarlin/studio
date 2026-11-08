@@ -152,8 +152,8 @@
 import { AlertConfigApi } from '@iot/api/iot/alert/config'
 import type { AlertConfig } from '@iot/api/iot/alert/config'
 import type { EntityId } from '@iot/api/iot/rule/scene'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { formatTime } from '@/utils'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { formatTime } from '@ui-kit/utils/format-time'
 import AlertConfigForm from './AlertConfigForm.vue'
 
 defineOptions({ name: 'IotAlertConfig' })

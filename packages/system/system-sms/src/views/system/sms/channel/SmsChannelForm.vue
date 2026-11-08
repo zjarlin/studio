@@ -51,9 +51,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@/utils/dict'
-import * as SmsChannelApi from '@/api/system/sms/smsChannel'
-import { CommonStatusEnum } from '@/utils/constants'
+import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@ui-kit/host'
+import * as SmsChannelApi from '@zjarlin/system-api/system/sms/smsChannel'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
 
 defineOptions({ name: 'SystemSmsChannelForm' })
 

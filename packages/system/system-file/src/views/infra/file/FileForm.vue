@@ -37,7 +37,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as FileApi from '@/api/infra/file'
+import * as FileApi from '@zjarlin/system-api/infra/file'
 import type { UploadFile, UploadInstance, UploadRawFile, UploadUserFile } from 'element-plus'
 
 defineOptions({ name: 'InfraFileForm' })

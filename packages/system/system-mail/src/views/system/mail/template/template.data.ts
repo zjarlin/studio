@@ -1,7 +1,7 @@
-import type { CrudSchema } from '@/hooks/web/useCrudSchemas'
-import { dateFormatter } from '@/utils/formatTime'
-import { TableColumn } from '@/types/table'
-import * as MailAccountApi from '@/api/system/mail/account'
+import type { CrudSchema } from '@ui-kit/types/crud'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import { TableColumn } from '@ui-kit/types'
+import * as MailAccountApi from '@zjarlin/system-api/system/mail/account'
 
 // 邮箱账号的列表
 const accountList = await MailAccountApi.getSimpleMailAccountList()

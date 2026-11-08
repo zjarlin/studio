@@ -58,11 +58,11 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { defaultProps, handleTree } from '@/utils/tree'
-import * as DeptApi from '@/api/system/dept'
-import * as UserApi from '@/api/system/user'
-import { CommonStatusEnum } from '@/utils/constants'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import * as DeptApi from '@zjarlin/system-api/system/dept'
+import * as UserApi from '@zjarlin/system-api/system/user'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import { FormRules } from 'element-plus'
 
 defineOptions({ name: 'SystemDeptForm' })

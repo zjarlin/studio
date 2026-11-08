@@ -52,7 +52,7 @@ import { ElMessage, ElNotification } from 'element-plus'
 import { Delete, Edit, Plus, ZoomIn } from '@element-plus/icons-vue'
 import { ref } from 'vue'
 
-import { createTranslator } from '@ui-kit/utils/i18n'
+import { createTranslator } from '@ui-kit/host'
 import { generateUUID } from '@ui-kit/utils/id'
 import { propTypes } from '@ui-kit/utils/propTypes'
 import { createImageViewer } from '@ui-kit/components/ImageViewer'

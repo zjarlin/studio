@@ -76,10 +76,10 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import * as TenantApi from '@/api/system/tenant'
-import { CommonStatusEnum } from '@/utils/constants'
-import * as TenantPackageApi from '@/api/system/tenantPackage'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import * as TenantApi from '@zjarlin/system-api/system/tenant'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import * as TenantPackageApi from '@zjarlin/system-api/system/tenantPackage'
 
 defineOptions({ name: 'SystemTenantForm' })
 

@@ -37,9 +37,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { CommonStatusEnum } from '@/utils/constants'
-import * as PostApi from '@/api/system/post'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import * as PostApi from '@zjarlin/system-api/system/post'
 
 defineOptions({ name: 'SystemPostForm' })
 

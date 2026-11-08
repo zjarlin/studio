@@ -122,8 +122,8 @@
 import { PushRecipientApi } from '@iot/api/iot/push-recipient'
 import type { PushRecipient } from '@iot/api/iot/push-recipient'
 import type { EntityId } from '@iot/api/iot/rule/scene'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { formatTime } from '@/utils'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { formatTime } from '@ui-kit/utils/format-time'
 import DrawerForm from './RecipientForm.vue'
 
 // 告警接收人是 IoT 域能力，不是某个应用的私有页面：studio/packages/biz/iot 是唯一实现，

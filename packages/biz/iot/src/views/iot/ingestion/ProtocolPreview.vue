@@ -38,7 +38,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import type { ConnectionDraft } from './types'
 import { parseJsonObject } from './schema'
 const props = defineProps<{

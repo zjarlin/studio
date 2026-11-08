@@ -1,5 +1,5 @@
 // 已固化为源码：由 Studio 生成后转为人工维护，生成器默认不再覆盖。
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 
 export type EntityId = string | number
 export type EntityInput = Record<string, any>

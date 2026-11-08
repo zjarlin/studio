@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import * as MenuApi from '@/api/system/menu'
-import { useMessage } from '@/hooks/web/useMessage'
-import { useI18n } from '@/hooks/web/useI18n'
+import * as MenuApi from '@zjarlin/system-api/system/menu'
+import { useI18n, useMessage } from '@ui-kit/host'
 
 const props = defineProps<{ menuId: number }>()
 const emit = defineEmits<{ restored: [] }>()

@@ -105,10 +105,10 @@
   <LoginLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import download from '@/utils/download'
-import * as LoginLogApi from '@/api/system/loginLog'
+import { DICT_TYPE } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import download from '@ui-kit/utils/download'
+import * as LoginLogApi from '@zjarlin/system-api/system/loginLog'
 import LoginLogDetail from './LoginLogDetail.vue'
 
 defineOptions({ name: 'SystemLoginLog' })

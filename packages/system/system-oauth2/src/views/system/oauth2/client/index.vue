@@ -133,9 +133,9 @@
   <ClientForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as ClientApi from '@/api/system/oauth2/client'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as ClientApi from '@zjarlin/system-api/system/oauth2/client'
 import ClientForm from './ClientForm.vue'
 
 defineOptions({ name: 'SystemOAuth2Client' })

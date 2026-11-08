@@ -140,7 +140,7 @@ import type {
   FaultAlarmProcessStatus,
   FaultAlarmRecord
 } from '@iot/api/iot/alert/record'
-import { formatTime } from '@/utils'
+import { formatTime } from '@ui-kit/utils/format-time'
 
 defineOptions({ name: 'IotAlertRecord' })
 

@@ -53,12 +53,12 @@
 </template>
 
 <script setup lang="ts">
-import { getIntDictOptions } from '@/utils/dict'
+import { getIntDictOptions } from '@ui-kit/host'
 import { pinyin } from 'pinyin-pro'
 import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/UploadFile'
 import AMap from '@ui-kit/components/Map/index.vue'
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import * as IotDeviceApi from './IotDeviceApi'
 import AssetProjectField from '@iot/components/AssetProjectField.vue'
 

@@ -159,12 +159,12 @@
 </template>
 
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import download from '@/utils/download'
-import * as ApiErrorLogApi from '@/api/infra/apiErrorLog'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import download from '@ui-kit/utils/download'
+import * as ApiErrorLogApi from '@zjarlin/system-api/infra/apiErrorLog'
 import ApiErrorLogDetail from './ApiErrorLogDetail.vue'
-import { InfraApiErrorLogProcessStatusEnum } from '@/utils/constants'
+import { InfraApiErrorLogProcessStatusEnum } from '@ui-kit/utils/constants'
 
 defineOptions({ name: 'InfraApiErrorLog' })
 

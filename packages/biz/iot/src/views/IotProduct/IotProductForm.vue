@@ -45,11 +45,11 @@
 </template>
 
 <script setup lang="ts">
-import { getIntDictOptions } from '@/utils/dict'
+import { getIntDictOptions } from '@ui-kit/host'
 import { pinyin } from 'pinyin-pro'
 import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/UploadFile'
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import * as IotProductApi from './IotProductApi'
 import AssetProjectField from '@iot/components/AssetProjectField.vue'
 

@@ -148,9 +148,9 @@
   <SmsChannelForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as SmsChannelApi from '@/api/system/sms/smsChannel'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as SmsChannelApi from '@zjarlin/system-api/system/sms/smsChannel'
 import SmsChannelForm from './SmsChannelForm.vue'
 
 defineOptions({ name: 'SystemSmsChannel' })

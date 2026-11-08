@@ -57,10 +57,10 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE } from '@/utils/dict'
-import { formatDate } from '@/utils/formatTime'
-import * as SmsLogApi from '@/api/system/sms/smsLog'
-import * as SmsChannelApi from '@/api/system/sms/smsChannel'
+import { DICT_TYPE } from '@ui-kit/host'
+import { formatDate } from '@ui-kit/utils/format-time'
+import * as SmsLogApi from '@zjarlin/system-api/system/sms/smsLog'
+import * as SmsChannelApi from '@zjarlin/system-api/system/sms/smsChannel'
 
 defineOptions({ name: 'SystemSmsLogDetail' })
 

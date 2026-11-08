@@ -47,10 +47,10 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { formatDate } from '@/utils/formatTime'
+import { formatDate } from '@ui-kit/utils/format-time'
 import UserAvatar from './UserAvatar.vue'
 
-import { getUserProfile, ProfileVO } from '@/api/system/user/profile'
+import { getUserProfile, ProfileVO } from '@zjarlin/system-api/system/user/profile'
 
 defineOptions({ name: 'ProfileUser' })
 

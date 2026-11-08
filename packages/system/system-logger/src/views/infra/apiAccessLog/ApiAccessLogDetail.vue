@@ -53,9 +53,9 @@
 </template>
 
 <script lang="ts" setup>
-import { DICT_TYPE } from '@/utils/dict'
-import { formatDate } from '@/utils/formatTime'
-import * as ApiAccessLog from '@/api/infra/apiAccessLog'
+import { DICT_TYPE } from '@ui-kit/host'
+import { formatDate } from '@ui-kit/utils/format-time'
+import * as ApiAccessLog from '@zjarlin/system-api/infra/apiAccessLog'
 
 defineOptions({ name: 'ApiAccessLogDetail' })
 

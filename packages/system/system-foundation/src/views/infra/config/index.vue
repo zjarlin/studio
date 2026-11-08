@@ -148,10 +148,10 @@
   <ConfigForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import download from '@/utils/download'
-import * as ConfigApi from '@/api/infra/config'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import download from '@ui-kit/utils/download'
+import * as ConfigApi from '@zjarlin/system-api/infra/config'
 import ConfigForm from './ConfigForm.vue'
 
 defineOptions({ name: 'InfraConfig' })

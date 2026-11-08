@@ -24,7 +24,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { getAccessToken, getTenantId } from '@/utils/auth'
+import { getAccessToken, getTenantId } from '@ui-kit/host'
 
 defineOptions({ name: 'PluginImportForm' })
 

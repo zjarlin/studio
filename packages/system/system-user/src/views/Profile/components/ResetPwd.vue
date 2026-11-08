@@ -18,10 +18,13 @@
 <script lang="ts" setup>
 import type { FormInstance, FormRules } from 'element-plus'
 
-import { InputPassword } from '@/components/InputPassword'
-import { updateUserPassword } from '@/api/system/user/profile'
+import { hostComponent } from '@ui-kit/host'
+import { updateUserPassword } from '@zjarlin/system-api/system/user/profile'
 
 defineOptions({ name: 'ResetPwd' })
+
+// 密码强度输入框由宿主注册（强度评估依赖各宿主的安全库）。
+const InputPassword = hostComponent('InputPassword')
 
 const { t } = useI18n()
 const message = useMessage()

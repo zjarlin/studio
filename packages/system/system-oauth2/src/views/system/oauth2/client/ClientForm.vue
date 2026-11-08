@@ -144,9 +144,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getDictOptions, getIntDictOptions } from '@/utils/dict'
-import { CommonStatusEnum } from '@/utils/constants'
-import * as ClientApi from '@/api/system/oauth2/client'
+import { DICT_TYPE, getDictOptions, getIntDictOptions } from '@ui-kit/host'
+import { CommonStatusEnum } from '@ui-kit/utils/constants'
+import * as ClientApi from '@zjarlin/system-api/system/oauth2/client'
 
 defineOptions({ name: 'SystemOAuth2ClientForm' })
 

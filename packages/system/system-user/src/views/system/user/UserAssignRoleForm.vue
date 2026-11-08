@@ -20,9 +20,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as PermissionApi from '@/api/system/permission'
-import * as UserApi from '@/api/system/user'
-import * as RoleApi from '@/api/system/role'
+import * as PermissionApi from '@zjarlin/system-api/system/permission'
+import * as UserApi from '@zjarlin/system-api/system/user'
+import * as RoleApi from '@zjarlin/system-api/system/role'
 
 defineOptions({ name: 'SystemUserAssignRoleForm' })
 

@@ -154,9 +154,9 @@
 </template>
 
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as SocialClientApi from '@/api/system/social/client'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as SocialClientApi from '@zjarlin/system-api/system/social/client'
 import SocialClientForm from './SocialClientForm.vue'
 
 defineOptions({ name: 'SocialClient' })

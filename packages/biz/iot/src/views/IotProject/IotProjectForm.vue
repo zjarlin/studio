@@ -38,7 +38,7 @@
 </template>
 
 <script setup lang="ts">
-import { getIntDictOptions } from '@/utils/dict'
+import { getIntDictOptions } from '@ui-kit/host'
 import * as IotProjectApi from './IotProjectApi'
 
 type IotProjectFormData = Parameters<typeof IotProjectApi.createIotProject>[0]

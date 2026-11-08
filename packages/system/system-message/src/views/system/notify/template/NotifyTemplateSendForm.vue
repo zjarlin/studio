@@ -58,9 +58,9 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as UserApi from '@/api/system/user'
-import * as NotifyTemplateApi from '@/api/system/notify/template'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import * as UserApi from '@zjarlin/system-api/system/user'
+import * as NotifyTemplateApi from '@zjarlin/system-api/system/notify/template'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 
 defineOptions({ name: 'SystemNotifyTemplateSendForm' })
 

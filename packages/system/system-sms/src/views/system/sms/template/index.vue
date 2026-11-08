@@ -223,11 +223,11 @@
   <SmsTemplateSendForm ref="sendFormRef" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as SmsTemplateApi from '@/api/system/sms/smsTemplate'
-import * as SmsChannelApi from '@/api/system/sms/smsChannel'
-import download from '@/utils/download'
+import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as SmsTemplateApi from '@zjarlin/system-api/system/sms/smsTemplate'
+import * as SmsChannelApi from '@zjarlin/system-api/system/sms/smsChannel'
+import download from '@ui-kit/utils/download'
 import SmsTemplateForm from './SmsTemplateForm.vue'
 import SmsTemplateSendForm from './SmsTemplateSendForm.vue'
 

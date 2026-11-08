@@ -1,4 +1,4 @@
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import type { EntityId, PageResult } from '@iot/api/iot/rule/scene'
 
 /** 推送人（告警接收人），不要求是系统用户。 */

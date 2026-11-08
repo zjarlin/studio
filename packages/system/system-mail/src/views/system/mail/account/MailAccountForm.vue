@@ -8,7 +8,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import * as MailAccountApi from '@/api/system/mail/account'
+import * as MailAccountApi from '@zjarlin/system-api/system/mail/account'
 import { allSchemas, rules } from './account.data'
 
 defineOptions({ name: 'SystemMailAccountForm' })

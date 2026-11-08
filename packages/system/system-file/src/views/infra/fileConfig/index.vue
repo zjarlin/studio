@@ -137,10 +137,10 @@
   <FileConfigForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import * as FileConfigApi from '@/api/infra/fileConfig'
+import * as FileConfigApi from '@zjarlin/system-api/infra/fileConfig'
 import FileConfigForm from './FileConfigForm.vue'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
 
 defineOptions({ name: 'InfraFileConfig' })
 

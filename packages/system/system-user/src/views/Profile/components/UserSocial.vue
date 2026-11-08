@@ -22,9 +22,9 @@
   </el-table>
 </template>
 <script lang="ts" setup>
-import { SystemUserSocialTypeEnum } from '@/utils/constants'
-import { getUserProfile, ProfileVO } from '@/api/system/user/profile'
-import { socialAuthRedirect, socialBind, socialUnbind } from '@/api/system/user/socialUser'
+import { SystemUserSocialTypeEnum } from '@ui-kit/utils/constants'
+import { getUserProfile, ProfileVO } from '@zjarlin/system-api/system/user/profile'
+import { socialAuthRedirect, socialBind, socialUnbind } from '@zjarlin/system-api/system/user/socialUser'
 
 defineOptions({ name: 'UserSocial' })
 defineProps<{

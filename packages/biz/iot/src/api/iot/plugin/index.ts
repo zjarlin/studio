@@ -1,4 +1,4 @@
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import type { IotDriverHealthVO } from '@iot/api/iot/driver'
 
 // IoT 驱动包配置 VO

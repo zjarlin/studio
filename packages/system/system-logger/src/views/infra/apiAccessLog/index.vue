@@ -147,10 +147,10 @@
   <ApiAccessLogDetail ref="detailRef" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import download from '@/utils/download'
-import { formatDate } from '@/utils/formatTime'
-import * as ApiAccessLogApi from '@/api/infra/apiAccessLog'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import download from '@ui-kit/utils/download'
+import { formatDate } from '@ui-kit/utils/format-time'
+import * as ApiAccessLogApi from '@zjarlin/system-api/infra/apiAccessLog'
 import ApiAccessLogDetail from './ApiAccessLogDetail.vue'
 
 defineOptions({ name: 'InfraApiAccessLog' })

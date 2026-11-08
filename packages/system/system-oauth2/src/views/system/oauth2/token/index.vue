@@ -100,9 +100,9 @@
 </template>
 
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as OAuth2AccessTokenApi from '@/api/system/oauth2/token'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as OAuth2AccessTokenApi from '@zjarlin/system-api/system/oauth2/token'
 
 defineOptions({ name: 'SystemTokenClient' })
 

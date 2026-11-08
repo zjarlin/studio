@@ -139,10 +139,10 @@
   <FileForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { fileSizeFormatter } from '@/utils'
-import { dateFormatter } from '@/utils/formatTime'
-import { resolveApiFileUrl } from '@/utils/filePath'
-import * as FileApi from '@/api/infra/file'
+import { fileSizeFormatter } from '@ui-kit/utils/format-time'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import { resolveApiFileUrl } from '@ui-kit/utils/file-path'
+import * as FileApi from '@zjarlin/system-api/infra/file'
 import FileForm from './FileForm.vue'
 
 defineOptions({ name: 'InfraFile' })

@@ -119,9 +119,9 @@
   <TenantPackageForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as TenantPackageApi from '@/api/system/tenantPackage'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
+import * as TenantPackageApi from '@zjarlin/system-api/system/tenantPackage'
 import TenantPackageForm from './TenantPackageForm.vue'
 
 defineOptions({ name: 'SystemTenantPackage' })

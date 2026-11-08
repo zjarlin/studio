@@ -64,12 +64,12 @@
 </template>
 <script lang="ts" setup>
 import type { ElTree, FormInstance } from 'element-plus'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { defaultProps, handleTree } from '@/utils/tree'
-import { SystemDataScopeEnum } from '@/utils/constants'
-import * as RoleApi from '@/api/system/role'
-import * as DeptApi from '@/api/system/dept'
-import * as PermissionApi from '@/api/system/permission'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import { SystemDataScopeEnum } from '@ui-kit/utils/constants'
+import * as RoleApi from '@zjarlin/system-api/system/role'
+import * as DeptApi from '@zjarlin/system-api/system/dept'
+import * as PermissionApi from '@zjarlin/system-api/system/permission'
 
 defineOptions({ name: 'SystemRoleDataPermissionForm' })
 

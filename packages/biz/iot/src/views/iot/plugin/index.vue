@@ -350,8 +350,8 @@
 </template>
 
 <script setup lang="ts">
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { dateFormatter } from '@ui-kit/utils/format-time'
 import { IotDriverApi } from '@iot/api/iot/driver'
 import { PluginConfigApi, PluginConfigVO } from '@iot/api/iot/plugin'
 import PluginConfigForm from './PluginConfigForm.vue'

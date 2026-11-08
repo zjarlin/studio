@@ -63,8 +63,8 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import * as SocialClientApi from '@/api/system/social/client'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import * as SocialClientApi from '@zjarlin/system-api/system/social/client'
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗

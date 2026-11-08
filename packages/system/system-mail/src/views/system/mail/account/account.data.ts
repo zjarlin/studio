@@ -1,5 +1,5 @@
-import type { CrudSchema } from '@/hooks/web/useCrudSchemas'
-import { dateFormatter } from '@/utils/formatTime'
+import type { CrudSchema } from '@ui-kit/types/crud'
+import { dateFormatter } from '@ui-kit/utils/format-time'
 const { t } = useI18n() // 国际化
 
 // 表单校验

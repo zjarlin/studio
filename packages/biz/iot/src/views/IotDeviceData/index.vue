@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { dateFormatter } from '@/utils/formatTime'
+import { dateFormatter } from '@ui-kit/utils/format-time'
 import * as IotDeviceDataApi from './IotDeviceDataApi'
 import IotDeviceDataDetail from './IotDeviceDataDetail.vue'
 
