@@ -43,4 +43,41 @@ const svg = symbolTemplateSvg(parts)
 | `<script>` | 拒绝 | `RUN_SCRIPT` 动作调用项目里已保存的脚本资产（JVM 执行） |
 
 原因：事件属于**图元实例**（画布上的一个节点），不属于图元**定义**。同一份图元被拖到两张画面上，每个节点可以有不同的事件与目标，这些差异存在 `scene.nodes[].eventBindings`，由 `events.mjs` 的白名单协议校验、后端 `ScadaDrawingEvents.kt` 复核。把 `@click` 写进模板会把「定义」和「实例」混成一份真相源。
+
+
+### TSX 写图元插件组件
+
+模板负责「定义持久化」，复杂交互和任意结构交给 `SymbolPlugin.component`。组件可以是 `.vue`，也可以直接写 `.tsx`：两个仓的 Vite 都已挂 `@vitejs/plugin-vue-jsx`，`tsconfig.json` 用 `"jsx": "preserve"` 交给插件编译，无需额外配置。
+
+```tsx
+// Gauge.tsx —— 图元插件的运行态组件
+import { defineComponent, ref, type PropType } from 'vue'
+import type { SymbolNodeView } from '@zjarlin/canvas-kernel/plugin'
+
+export default defineComponent({
+  name: 'Gauge',
+  props: {
+    node: { type: Object as PropType<SymbolNodeView>, required: true },
+    config: { type: Object as PropType<Record<string, unknown>>, required: true }
+  },
+  setup(props) {
+    const unit = ref(String(props.config.unit ?? 'm'))
+    return () => (
+      <div class="gauge">
+        <span>{String(props.config.title ?? '')}</span>
+        <strong>{Number(props.node.value ?? 0).toFixed(1)} {unit.value}</strong>
+        <input v-model={unit.value} />
+      </div>
+    )
+  }
+})
+```
+
+挂到插件上：`symbols: [{ id, width, height, parts: [...], ports: [], component: Gauge, properties: [...] }]`。
+
+- `h()` / JSX / `v-model` / 第三方库都能用，因为运行的是真正的 Vue 组件实例。
+- 入参固定为 `node`（含 `value`、`quality`、`state`、`config`）、`config`、`data`（宿主注入的页面数据）、`editing`，外加 `onEvent` / `onRequest` 两个监听；组件 `emit('event', payload)` 由画布转成节点事件，`emit('request', …)` 上抛给宿主取数。
+- 设计态默认不挂载组件；页面级控件需要所见即所得时声明 `previewComponent: true`，此时不接指针事件，选择与拖拽仍归 Leafer。
+- **必须是真实 `.tsx` 文件**：虚拟模块（`load()` 返回 JSX 字符串、无扩展名）会让 esbuild 按 `ts` 解析，`jsx: preserve` 原样透传 JSX，Vite `import-analysis` 随后报 `Failed to parse source`。写到磁盘上的 `.tsx` 正常。
+- 跨仓加载（studio 组件被 `ui` 的 Vite 直接引用）时，`resolve.dedupe` 需要包含 `vue`、`vue-router`、`vue-i18n` 与 Leafer 相关包，否则会出现两份 Vue。
 - 编译按源码缓存；失败抛 `SymbolTemplateError`，带 `line/column/detail`。
