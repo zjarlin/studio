@@ -72,15 +72,6 @@
           </el-radio>
         </el-radio-group>
       </el-form-item>
-      <el-form-item v-if="formData.type !== 3" label="显示状态" prop="visible">
-        <template #label>
-          <Tooltip message="选择隐藏时，路由将不会出现在侧边栏，但仍然可以访问" title="显示状态" />
-        </template>
-        <el-radio-group v-model="formData.visible">
-          <el-radio key="true" :value="true" border>显示</el-radio>
-          <el-radio key="false" :value="false" border>隐藏</el-radio>
-        </el-radio-group>
-      </el-form-item>
       <el-form-item v-if="formData.type !== 3" label="总是显示" prop="alwaysShow">
         <template #label>
           <Tooltip
@@ -136,7 +127,9 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
-const formData = ref({
+// 侧栏可见性由页面 v-meta 的 hidden 声明维护，表单模型里刻意不含 visible。
+type MenuFormModel = Omit<Partial<MenuApi.MenuVO>, 'visible' | 'createTime'>
+const formData = ref<MenuFormModel>({
   id: undefined,
   name: '',
   permission: '',
@@ -148,7 +141,6 @@ const formData = ref({
   component: '',
   componentName: '',
   status: CommonStatusEnum.ENABLE,
-  visible: true,
   keepAlive: true,
   alwaysShow: true
 })
@@ -175,7 +167,11 @@ const open = async (type: string, id?: number, parentId?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      formData.value = await MenuApi.getMenu(id)
+      // 侧栏可见性由页面 v-meta 的 hidden 声明决定：编辑器既不回填也不提交，
+      // 否则保存一次就会给隐藏页钉上一条原文里没有的人工覆盖。
+      const detail: Omit<Partial<MenuApi.MenuVO>, 'visible' | 'createTime'> =
+        await MenuApi.getMenu(id)
+      formData.value = detail
       hasSourceDefaults.value = await MenuApi.hasMenuDefaults(id)
     } finally {
       formLoading.value = false
@@ -258,7 +254,6 @@ const resetForm = () => {
     component: '',
     componentName: '',
     status: CommonStatusEnum.ENABLE,
-    visible: true,
     keepAlive: true,
     alwaysShow: true
   }
