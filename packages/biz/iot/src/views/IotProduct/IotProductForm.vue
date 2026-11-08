@@ -19,7 +19,7 @@
 <el-descriptions class="workspace-form__summary" :column="summaryColumns" border>
 <el-descriptions-item label="产品名称" label-class-name="workspace-form__label--required"><el-form-item prop="name"><el-input aria-label="产品名称" v-model="formData.name" placeholder="请输入产品名称" /></el-form-item></el-descriptions-item>
 <el-descriptions-item label="产品标识"><el-form-item prop="productKey"><el-input aria-label="产品标识" v-model="formData.productKey" @input="identifierManual.productKey = true" placeholder="请输入产品标识" /></el-form-item></el-descriptions-item>
-<el-descriptions-item label="产品分类" label-class-name="workspace-form__label--required"><el-form-item prop="categoryId"><el-tree-select aria-label="产品分类" v-model="formData.categoryId" :data="categoryOptions" :props="categoryOptionsProps" :filter-node-method="filterCategoryIdTreeNode" check-strictly default-expand-all filterable clearable node-key="id" placeholder="请选择产品分类" /></el-form-item></el-descriptions-item>
+<el-descriptions-item label="产品分类"><el-form-item prop="categoryId"><el-tree-select aria-label="产品分类" v-model="formData.categoryId" :data="categoryOptions" :props="categoryOptionsProps" :filter-node-method="filterCategoryIdTreeNode" check-strictly default-expand-all filterable clearable node-key="id" placeholder="不分类（可选）" /></el-form-item></el-descriptions-item>
 <el-descriptions-item label="产品型号"><el-form-item prop="model"><el-input aria-label="产品型号" v-model="formData.model" placeholder="请输入产品型号" /></el-form-item></el-descriptions-item>
 <el-descriptions-item label="描述" :span="wideSpan"><el-form-item prop="description"><el-input v-model="formData.description" :rows="3" placeholder="请输入描述" type="textarea" /></el-form-item></el-descriptions-item>
 <el-descriptions-item label="备注" :span="wideSpan"><el-form-item prop="remark"><el-input v-model="formData.remark" :rows="3" placeholder="请输入备注" type="textarea" /></el-form-item></el-descriptions-item>
@@ -107,8 +107,7 @@ const initialFormData = () => ({
 }) as IotProductFormData
 const formData = ref(initialFormData())
 const formRules = reactive({
-  name: [{ required: true, message: '产品名称不能为空', trigger: 'blur' }],
-  categoryId: [{ required: true, message: '产品分类不能为空', trigger: 'change' }]
+  name: [{ required: true, message: '产品名称不能为空', trigger: 'blur' }]
 })
 
 interface RelationTreeNode {

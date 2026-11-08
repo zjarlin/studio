@@ -45,9 +45,24 @@ class IotFormControlMetadataMigrationTest {
         assertNull(device.detailWorkspace?.imageProperty)
         assertEquals("LEFT", device.detailWorkspace?.imagePosition?.name)
         assertEquals(4, device.detailWorkspace?.summaryColumns)
-        assertEquals(setOf("name", "categoryId"), product.formRequiredFields)
+        assertEquals(setOf("name"), product.formRequiredFields)
         assertEquals(setOf("name", "deviceKey"), device.formRequiredFields)
         assertEquals(setOf("name"), category.formRequiredFields)
+    }
+
+    @Test
+    fun `产品分类允许留空`() {
+        val form = Path.of(PRODUCT_FORM_PATH).readText()
+        val categoryLine = form.lineSequence().first { it.contains("aria-label=\"产品分类\"") }
+
+        assertFalse(categoryLine.contains("workspace-form__label--required"), "产品分类不应显示必填星号")
+        assertFalse(form.contains("categoryId: [{ required: true"), "产品分类不应参与前端必填校验")
+        assertContains(form, "placeholder=\"不分类（可选）\"")
+
+        val sql = Path.of(PRODUCT_CATEGORY_OPTIONAL_MIGRATION_PATH).readText()
+
+        assertContains(sql, "[\"name\"]")
+        assertContains(sql, "model_code = 'iotProduct'")
     }
 
     @Test
@@ -71,5 +86,7 @@ private const val GENERATED_FORM_MIGRATION_PATH =
 
 private const val PRODUCT_ICON_FORM_MIGRATION_PATH =
     "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20261017_090000__hide_product_icon_form_field.sql"
+private const val PRODUCT_CATEGORY_OPTIONAL_MIGRATION_PATH =
+    "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20261108_100000__iot_product_category_optional.sql"
 private const val PRODUCT_FORM_PATH =
     "../../../../packages/biz/iot/src/views/IotProduct/IotProductForm.vue"
