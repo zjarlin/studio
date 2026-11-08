@@ -3,6 +3,8 @@ import path from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import vueDevTools from 'vite-plugin-vue-devtools'
+import { vueDevTools as studioDevTools } from '@zjarlin/devtools/vite'
 import { pageCatalog } from '@zjarlin/permission-meta/page-catalog-plugin'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import AutoImport from 'unplugin-auto-import/vite'
@@ -25,7 +27,7 @@ const resolveStudioPackages = () => {
   throw new Error('未找到 studio/packages：应用必须检出 studio 子模块')
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode, isPreview }) => {
   const environment = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'API_PROXY_')
   const proxy =
     appConfig.apiBase.startsWith('/') && !appConfig.apiBase.startsWith('//')
@@ -41,8 +43,12 @@ export default defineConfig(({ mode }) => {
     base: appConfig.basePath,
     plugins: [
       ...pageCatalog({ hostViews: ['src/pages', 'src/views'] }),
-      vue(),
+      // 生产构建也要能打开 DevTools：features.prodDevtools 关掉会让组件树变空。
+      // dev server 用官方插件；生产由 studio 插件把客户端拷进 dist/devtools/。
+      vue({ features: { prodDevtools: true } }),
       vueJsx(),
+      command === 'serve' && !isPreview && vueDevTools(),
+      studioDevTools(),
       AutoImport({
         imports: [
           'vue',
@@ -62,7 +68,13 @@ export default defineConfig(({ mode }) => {
         '@ui-kit': path.join(resolveStudioPackages(), 'common', 'ui-kit', 'src'),
         // 系统管理 REST 的唯一实现在 @zjarlin/system-api；src/api/** 只是转发别名。
         '@zjarlin/system-api': path.join(resolveStudioPackages(), 'system', 'system-api', 'src'),
-        '@metadata-ui': path.join(resolveStudioPackages(), 'common', 'metadata-ui', 'src', 'index.ts')
+        '@metadata-ui': path.join(
+          resolveStudioPackages(),
+          'common',
+          'metadata-ui',
+          'src',
+          'index.ts'
+        )
       },
       // 包内裸依赖不在本应用 node_modules 下，必须 dedupe 回应用根依赖。
       dedupe: [
@@ -82,10 +94,21 @@ export default defineConfig(({ mode }) => {
         '@amap/amap-jsapi-loader',
         'ag-grid-community',
         'ag-grid-vue3',
-        'vue-types'
+        'vue-types',
+        // DevTools 运行期依赖在 studio 包内 import，必须与应用共用同一份实例。
+        '@vue/devtools-kit',
+        '@vue/devtools-core',
+        '@vue/devtools-shared'
       ]
     },
-    server: { port: 5173, proxy },
+    server: {
+      port: 5173,
+      proxy,
+      // studio 是仓库内的相邻子模块，dev server 需要读到 packages 源码（含 @zjarlin/devtools 等 file: 依赖）。
+      fs: {
+        allow: [fileURLToPath(new URL('.', import.meta.url)), path.dirname(resolveStudioPackages())]
+      }
+    },
     preview: { proxy },
     build: {
       rolldownOptions: {

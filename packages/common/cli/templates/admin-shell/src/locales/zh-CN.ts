@@ -90,6 +90,14 @@ export const messages: Record<string, string> = {
   'settings.footerText': '页脚文字',
   'settings.reset': '恢复默认',
   'settings.done': '完成',
+  // 线上排查入口（studio/packages/common/devtools）；DevTools 客户端文案保持英文原名。
+  'settings.devtools': '开发者工具',
+  'settings.devtoolsHint':
+    '在新窗口打开 Vue DevTools，可查看组件树、组件状态、路由与 Pinia。仅用于排查问题。',
+  'settings.devtoolsOpen': '打开 Vue DevTools',
+  'settings.devtoolsBlocked': '浏览器拦截了新窗口，请允许本站点弹出窗口后重试。',
+  'settings.devtoolsNotReady': '本页加载时还没有你的身份信息（或未启用），刷新页面后即可打开。',
+  'settings.devtoolsReload': '刷新页面后打开',
   'settings.saved': '偏好已自动保存在当前浏览器',
   'settings.saveFailed':
     '无法保存到当前浏览器，设置仅在当前页面生效。请检查浏览器存储空间或隐私设置。',

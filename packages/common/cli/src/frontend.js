@@ -17,6 +17,8 @@ const DEFAULTS = {
   showTagsView: true,
   showFooter: false,
   footer: "管理后台",
+  // 生成的管理后台默认带线上排查入口：只有超级管理员可见，可在 app.config.json 关闭。
+  devtools: { enabled: true, roles: ["super_admin"] },
 };
 const OPTION_FIELDS = {
   "app-title": "title",
@@ -79,13 +81,34 @@ function validateConfig(config) {
   if (defaults.locale !== "zh-CN" || typeof defaults.showTagsView !== "boolean" || typeof defaults.showFooter !== "boolean") {
     throw new Error("frontend locale must be zh-CN; showTagsView and showFooter must be booleans");
   }
+  if (defaults.devtools !== undefined) {
+    const devtools = defaults.devtools;
+    if (!devtools || typeof devtools !== "object" || Array.isArray(devtools)) {
+      throw new Error("frontend devtools must be an object");
+    }
+    if (typeof devtools.enabled !== "boolean") {
+      throw new Error("frontend devtools.enabled must be a boolean");
+    }
+    if (!Array.isArray(devtools.roles) || devtools.roles.length === 0 || devtools.roles.some((role) => typeof role !== "string" || !role.trim())) {
+      throw new Error("frontend devtools.roles must be a non-empty array of non-empty strings");
+    }
+  }
   return config;
+}
+
+// 默认值里的对象必须逐应用复制：共享同一份 devtools 会让后续修改串到别的应用。
+function cloneDevtools(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  return { ...value, roles: Array.isArray(value.roles) ? [...value.roles] : value.roles };
 }
 
 export function resolveFrontendConfig(root, values = {}, cwd = root) {
   const file = path.join(root, FRONTEND_FILE);
   const existing = existsSync(file) ? validateConfig(JSON.parse(readFileSync(file, "utf8"))) : undefined;
   const defaults = { ...DEFAULTS, ...existing?.defaults };
+  defaults.devtools = cloneDevtools(defaults.devtools);
   defaults.login = resolveLoginDefaults(defaults.login, values, cwd);
   for (const [option, field] of Object.entries(OPTION_FIELDS)) {
     if (values[option] !== undefined) {

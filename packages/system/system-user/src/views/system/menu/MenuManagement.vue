@@ -156,35 +156,12 @@ const columns = [
       // 如果有权限，渲染 ElSwitch
       return (
         <ElSwitch
-          v-model={rowData.status}
+          model-value={rowData.status}
           active-value={CommonStatusEnum.ENABLE}
           inactive-value={CommonStatusEnum.DISABLE}
           loading={menuStatusUpdating[rowData.id]}
           class="ml-4px"
           onChange={(val) => handleStatusChanged(rowData, Number(val))}
-        />
-      )
-    }
-  },
-  {
-    key: 'visible',
-    title: '显示状态',
-    dataKey: 'visible',
-    width: 90,
-    fixed: TableV2FixedDir.RIGHT,
-    cellRenderer: ({ rowData }) => {
-      // 检查权限
-      if (!checkPermi(['system:menu:update'])) {
-        return <DictTag type={DICT_TYPE.COMMON_STATUS} value={rowData.visible ? 1 : 0} />
-      }
-
-      // 隐藏的菜单不在侧栏展示，但地址、授权与状态保留，便于兼容旧链接。
-      return (
-        <ElSwitch
-          v-model={rowData.visible}
-          loading={menuVisibleUpdating[rowData.id]}
-          class="ml-4px"
-          onChange={(val) => handleVisibleChanged(rowData, Boolean(val))}
         />
       )
     }
@@ -320,28 +297,14 @@ const handleDelete = async (id: number) => {
 
 /** 开启/关闭菜单的状态 */
 const menuStatusUpdating = ref({}) // 菜单状态更新中的 menu 映射。key：菜单编号，value：是否更新中
-const menuVisibleUpdating = ref({}) // 菜单显示状态更新中的 menu 映射。key：菜单编号，value：是否更新中
-// 切换侧栏显示状态：只影响侧栏可见性，不改变地址、授权与启用状态。
-const handleVisibleChanged = async (menu: MenuVO, val: boolean) => {
-  // 1. 标记 menu.id 更新中
-  menuVisibleUpdating.value[menu.id] = true
-  try {
-    // 2. 发起更新显示状态
-    menu.visible = val
-    await MenuApi.updateMenu(menu)
-  } finally {
-    // 3. 标记 menu.id 更新完成
-    menuVisibleUpdating.value[menu.id] = false
-  }
-}
-
 const handleStatusChanged = async (menu: MenuVO, val: number) => {
   // 1. 标记 menu.id 更新中
   menuStatusUpdating.value[menu.id] = true
   try {
     // 2. 发起更新状态
+    await MenuApi.updateMenu({ id: menu.id, status: val })
     menu.status = val
-    await MenuApi.updateMenu(menu)
+    wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
   } finally {
     // 3. 标记 menu.id 更新完成
     menuStatusUpdating.value[menu.id] = false

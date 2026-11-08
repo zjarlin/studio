@@ -42,6 +42,9 @@ npm run preview
 | `basePath`                               | 静态部署前缀，如 `/` 或 `/admin/`      |
 | `apiBase`                                | 认证与业务 API 基址，默认 `/admin-api` |
 | `showTagsView` / `showFooter` / `footer` | 页签、页脚开关与页脚文字               |
+| `devtools`                                | 线上排查入口开关与可见角色，默认仅超管 |
+
+`devtools` 对应「个性化设置 → 开发者工具 → 打开 Vue DevTools」：生产构建也能打开组件树/状态/路由/Pinia，逻辑在 Studio 的 `packages/common/devtools`（`@zjarlin/devtools`）。默认 `{ "enabled": true, "roles": ["super_admin"] }`；该入口能看到全部组件状态，不要对普通登录用户开放。生产没有 Vite 服务端，「点击组件跳转源码」不可用。
 
 默认图标为 `public/logo.svg`。本地资源路径自动跟随 `basePath`；也支持 HTTPS 图片地址。改动部署前缀后重新构建。配置中不得写入密钥或账号；此文件会进入浏览器资源。
 

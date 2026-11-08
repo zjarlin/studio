@@ -135,7 +135,8 @@ npm run dev
 配置分两层：
 
 - `.code-studio/frontend.json` 保存 `init` 指定的默认值，后续应用继承；`add app` 的选项只影响本次应用。
-- `ui/app.config.json` 是宿主品牌与界面默认配置，包含 `title`、`logo`、`themeColor`、`basePath`、`apiBase`、`showTagsView`、`showFooter` 和 `footer`。设置抽屉支持浏览器个性化覆盖与恢复默认。
+- `ui/app.config.json` 是宿主品牌与界面默认配置，包含 `title`、`logo`、`themeColor`、`basePath`、`apiBase`、`showTagsView`、`showFooter`、`footer` 和 `devtools`。设置抽屉支持浏览器个性化覆盖与恢复默认。
+- `devtools` 控制「个性化设置 → 开发者工具」入口：生产构建也能打开 Vue DevTools 排查线上问题，默认 `{"enabled": true, "roles": ["super_admin"]}`，实现见 `packages/common/devtools`；`enabled: false` 可整段关闭。
 
 `--app-logo` 接受本地图标文件或 HTTP(S) / 站点绝对路径。本地文件会复制到宿主 `public/`；`init` 还保存到 `.code-studio/assets/`，后续创建不依赖原文件。图标、浏览器标题与侧栏名称使用同一份配置，非根路径部署也会应用 `basePath`。
 

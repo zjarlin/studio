@@ -21,6 +21,12 @@ declare module '@iot/**/*.vue' {
   export default component
 }
 
+declare module '@zjarlin/devtools/DevToolsSection.vue' {
+  import type { DefineComponent } from 'vue'
+  const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>
+  export default component
+}
+
 declare module '@zjarlin/system-user-ui/src/views/Profile/PersonalCenter.vue' {
   import type { DefineComponent } from 'vue'
   const component: DefineComponent

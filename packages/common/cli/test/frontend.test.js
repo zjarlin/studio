@@ -180,6 +180,25 @@ test("data mode defaults remain backward compatible and validate stored values",
   assert.throws(() => resolveFrontendConfig(root), /dataMode must be demo or api/);
 });
 
+test("devtools defaults stay backward compatible and validate stored values", async (t) => {
+  const root = workspace(t);
+  await run(root, "init", "--skip-studio");
+  const file = path.join(root, ".code-studio/frontend.json");
+  const config = JSON.parse(readFileSync(file, "utf8"));
+  delete config.defaults.devtools;
+  writeFileSync(file, JSON.stringify(config));
+  assert.deepEqual(resolveFrontendConfig(root).defaults.devtools, { enabled: true, roles: ["super_admin"] });
+  config.defaults.devtools = { enabled: true, roles: ["super_admin"] };
+  writeFileSync(file, JSON.stringify(config));
+  await run(root, "add", "app", "example");
+  assert.deepEqual(readConfig(root).devtools, { enabled: true, roles: ["super_admin"] });
+  for (const devtools of [null, [], { enabled: "true", roles: ["super_admin"] }, { enabled: true, roles: [] }, { enabled: true, roles: [""] }, { enabled: true, roles: "super_admin" }]) {
+    config.defaults.devtools = devtools;
+    writeFileSync(file, JSON.stringify(config));
+    assert.throws(() => resolveFrontendConfig(root), /devtools/, JSON.stringify(devtools));
+  }
+});
+
 
 test("login assets and exported configuration survive later application generation", async (t) => {
   const root = workspace(t);

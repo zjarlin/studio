@@ -5,6 +5,8 @@ import { t } from '@/locales'
 import LogoPicker from './LogoPicker.vue'
 import LoginSettings from '@/features/login/LoginSettings.vue'
 import LoginPresentation from '@/features/login/LoginPresentation.vue'
+import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
+import { devtoolsVisible } from '@/utils/devtools'
 
 const props = withDefaults(
   defineProps<{ initialSection?: 'appearance' | 'login'; loginPage?: boolean }>(),
@@ -91,6 +93,8 @@ const updateThemeColor = (color: string | null) => {
             <ElFormItem v-if="settings.showFooter" :label="t('settings.footerText')">
               <ElInput v-model="settings.footer" maxlength="100" />
             </ElFormItem>
+            <!-- 线上排查入口：默认只对超级管理员可见，逻辑在 studio/packages/common/devtools。 -->
+            <DevToolsSection v-if="devtoolsVisible()" />
           </ElForm>
         </template>
       </ElTabPane>

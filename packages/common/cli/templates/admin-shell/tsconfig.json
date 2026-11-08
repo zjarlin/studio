@@ -17,7 +17,10 @@
     "paths": {
       // studio/packages 的别名只在 vite 里解析（仓库根随布局不同）；
       // 应用侧对包的引用统一走 src/types/vue-shims.d.ts 的模块声明。
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      // file: 依赖的源码在 studio 子模块里，它自身的裸依赖（element-plus、@vue/devtools-* 等）
+      // 要回落到本应用 node_modules，否则 vue-tsc 会对包内源码报 TS2307。
+      "*": ["node_modules/*"]
     },
     "types": ["vite/client", "node"],
     "jsx": "preserve",
