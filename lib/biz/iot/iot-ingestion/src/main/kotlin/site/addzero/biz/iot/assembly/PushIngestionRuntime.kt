@@ -14,11 +14,11 @@ import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Single
 import org.slf4j.LoggerFactory
 import site.addzero.biz.iot.ingestion.InboundIngestionService
-import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.device.DeviceConnection
 import site.addzero.iot.device.StreamingDeviceSession
 import site.addzero.iot.runtime.DeviceConnections
 import site.addzero.iot.runtime.DevicePushRuntime
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import site.addzero.platform.persistence.DatabaseLock
 
 /**
@@ -30,7 +30,7 @@ import site.addzero.platform.persistence.DatabaseLock
 @Single
 class PushIngestionRuntime(
     private val database: AssemblyDatabase,
-    private val client: DeviceClient,
+    private val sessions: DeviceSessionRegistry,
     private val ingestion: InboundIngestionService,
     private val lock: DatabaseLock,
 ) : DevicePushRuntime {
@@ -39,7 +39,7 @@ class PushIngestionRuntime(
 
     override suspend fun run() = withContext(Dispatchers.IO) {
         lock.tryExecute("iot.push-ingestion.runtime") {
-            val connections = DeviceConnections(client)
+            val connections = sessions.lease()
             val jobs = mutableMapOf<Long, RunningPush>()
             try {
                 supervisorScope {

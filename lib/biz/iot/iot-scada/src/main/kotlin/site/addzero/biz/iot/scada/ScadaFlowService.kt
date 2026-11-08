@@ -7,9 +7,9 @@ import site.addzero.biz.iot.assembly.AssemblyOwner
 import site.addzero.biz.iot.assembly.AssemblyReader
 import site.addzero.biz.iot.assembly.TelemetryQueries
 import site.addzero.biz.iot.assembly.assemblyMapper
-import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.runtime.DeviceConnections
 import site.addzero.iot.runtime.DeviceExecutions
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import site.addzero.platform.core.ValidationException
 import site.addzero.studio.scada.runtime.ScadaEvaluator
 
@@ -22,7 +22,7 @@ import site.addzero.studio.scada.runtime.ScadaEvaluator
 class ScadaFlowService(
     private val assets: ScadaAssetStore,
     private val reader: AssemblyReader,
-    private val client: DeviceClient,
+    private val sessions: DeviceSessionRegistry,
     private val evaluator: ScadaEvaluator,
     private val telemetry: TelemetryQueries,
 ) {
@@ -41,7 +41,7 @@ class ScadaFlowService(
         val outputs = linkedMapOf<String, Any?>()
         val logs = mutableListOf<ScadaFlowRunLog>()
         val executions = mutableMapOf<String, DeviceExecutions>()
-        val exchanges = DeviceConnections(client)
+        val exchanges = sessions.lease()
         val visited = linkedSetOf<String>()
 
         suspend fun log(nodeId: String, level: String, message: String) {

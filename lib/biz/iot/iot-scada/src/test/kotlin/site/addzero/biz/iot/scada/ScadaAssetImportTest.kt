@@ -15,6 +15,7 @@ import site.addzero.platform.persistence.DatabaseRuntime
 import site.addzero.studio.scada.runtime.NodeScadaEvaluator
 import site.addzero.studio.scada.runtime.ScadaEvaluator
 import site.addzero.studio.scada.runtime.ScadaNodeSettings
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import java.nio.file.Path
 import kotlin.test.*
 
@@ -114,7 +115,7 @@ class ScadaAssetImportTest {
             assertEquals("88", config["deviceId"])
             assertEquals("sensor.power", config["propertyKey"])
             val service = ScadaFlowService(store, AssemblyReader(database, ModelDocumentStore(database)),
-                AssemblyTestClient(), evaluator, TelemetryQueries(database))
+                DeviceSessionRegistry(AssemblyTestClient()), evaluator, TelemetryQueries(database))
             val run = service.run("20", "run_calculate", emptyMap())
             assertEquals(20, (run.outputs["answer"] as Number).toInt())
         }

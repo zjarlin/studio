@@ -18,6 +18,7 @@ import site.addzero.platform.persistence.DatabaseRuntime
 import site.addzero.platform.web.configurePlatformWeb
 import site.addzero.studio.scada.runtime.NodeScadaEvaluator
 import site.addzero.studio.scada.runtime.ScadaNodeSettings
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import java.nio.file.Path
 import java.util.concurrent.Executors
 import kotlin.test.*
@@ -609,8 +610,9 @@ class ScadaAssetStoreTest {
                     val telemetry = TelemetryQueries(database)
                     val reader = AssemblyReader(database, ModelDocumentStore(database))
                     val client = AssemblyTestClient()
-                    val flows = ScadaFlowService(store, reader, client, evaluator, telemetry)
-                    val actions = ScadaActionService(store, reader, client, flows)
+                    val sessions = DeviceSessionRegistry(client)
+                    val flows = ScadaFlowService(store, reader, sessions, evaluator, telemetry)
+                    val actions = ScadaActionService(store, reader, sessions, flows)
                     val controller = IotScadaAssetController(
                         store,
                         ScadaRuntimeStore(database, store, context),

@@ -5,9 +5,8 @@ import site.addzero.biz.iot.assembly.AssemblyKind
 import site.addzero.biz.iot.assembly.AssemblyOwner
 import site.addzero.biz.iot.assembly.AssemblyReader
 import site.addzero.biz.iot.assembly.assemblyMapper
-import site.addzero.iot.device.DeviceClient
-import site.addzero.iot.runtime.DeviceConnections
 import site.addzero.iot.runtime.DeviceExecutions
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import site.addzero.platform.core.ValidationException
 import java.math.BigDecimal
 import kotlin.math.floor
@@ -27,7 +26,7 @@ interface ScadaHttpActionGateway {
 class ScadaActionService(
     private val assets: ScadaAssetStore,
     private val reader: AssemblyReader,
-    private val client: DeviceClient,
+    private val sessions: DeviceSessionRegistry,
     private val flows: ScadaFlowService,
     private val http: ScadaHttpActionGateway? = null,
 ) {
@@ -147,7 +146,7 @@ class ScadaActionService(
         val propertyKey = target.substring(separator + 1)
         val owner = AssemblyOwner(AssemblyKind.DEVICE, deviceId)
         reader.requireProject(owner, projectId)
-        val connections = DeviceConnections(client)
+        val connections = sessions.lease()
         return try {
             val execution = DeviceExecutions(reader.plan(reader.get(owner)), connections)
             val result = execution.write(propertyKey, value)

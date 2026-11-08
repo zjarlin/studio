@@ -12,6 +12,7 @@ import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.platform.persistence.DatabaseRuntime
 import site.addzero.studio.scada.runtime.NodeScadaEvaluator
 import site.addzero.studio.scada.runtime.ScadaNodeSettings
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import java.nio.file.Path
 import kotlin.test.*
 
@@ -29,7 +30,7 @@ class ScadaFlowScriptNodeTest {
             val service = ScadaFlowService(
                 store,
                 AssemblyReader(database, ModelDocumentStore(database)),
-                AssemblyTestClient(),
+                DeviceSessionRegistry(AssemblyTestClient()),
                 NodeScadaEvaluator(ScadaNodeSettings()),
                 TelemetryQueries(database),
             )
@@ -48,7 +49,7 @@ class ScadaFlowScriptNodeTest {
                 node("call", "SCRIPT", mapOf("scriptCode" to "scale", "output" to "result")),
             ), listOf("start" to "call")))
 
-            val service = ScadaFlowService(store, AssemblyReader(database, ModelDocumentStore(database)), AssemblyTestClient(), NodeScadaEvaluator(ScadaNodeSettings()), TelemetryQueries(database))
+            val service = ScadaFlowService(store, AssemblyReader(database, ModelDocumentStore(database)), DeviceSessionRegistry(AssemblyTestClient()), NodeScadaEvaluator(ScadaNodeSettings()), TelemetryQueries(database))
             val view = service.run("10", "run_scale", emptyMap())
             assertEquals("COMPLETED", view.state)
             assertEquals(42, (view.outputs["result"] as Number).toInt())
@@ -104,7 +105,7 @@ class ScadaFlowScriptNodeTest {
                 node("call", "SCRIPT", mapOf("scriptCode" to "calc", "output" to "totalOut")),
             ), listOf("a" to "call")))
 
-            val service = ScadaFlowService(store, AssemblyReader(database, ModelDocumentStore(database)), AssemblyTestClient(), NodeScadaEvaluator(ScadaNodeSettings()), TelemetryQueries(database))
+            val service = ScadaFlowService(store, AssemblyReader(database, ModelDocumentStore(database)), DeviceSessionRegistry(AssemblyTestClient()), NodeScadaEvaluator(ScadaNodeSettings()), TelemetryQueries(database))
             val view = service.run("10", "run_calc", emptyMap())
             assertEquals(7, (view.outputs["totalOut"] as Number).toInt())
         }
@@ -125,7 +126,7 @@ class ScadaFlowScriptNodeTest {
                 node("call", "SCRIPT", mapOf("scriptCode" to "calculate", "output" to "answer")),
             ), emptyList()))
 
-            val service = ScadaFlowService(store, AssemblyReader(database, ModelDocumentStore(database)), AssemblyTestClient(), NodeScadaEvaluator(ScadaNodeSettings()), TelemetryQueries(database))
+            val service = ScadaFlowService(store, AssemblyReader(database, ModelDocumentStore(database)), DeviceSessionRegistry(AssemblyTestClient()), NodeScadaEvaluator(ScadaNodeSettings()), TelemetryQueries(database))
             val view = service.run("10", "run_calculate", emptyMap())
             assertEquals(42, (view.outputs["answer"] as Number).toInt())
         }

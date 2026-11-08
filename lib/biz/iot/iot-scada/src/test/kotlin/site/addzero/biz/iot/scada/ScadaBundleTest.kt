@@ -12,6 +12,7 @@ import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.platform.persistence.DatabaseRuntime
 import site.addzero.studio.scada.runtime.NodeScadaEvaluator
 import site.addzero.studio.scada.runtime.ScadaNodeSettings
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import java.nio.file.Path
 import kotlin.test.*
 
@@ -41,7 +42,7 @@ class ScadaBundleTest {
             val imported = store.importBundle("20", bundle)
             assertEquals(4, imported.created)
             val service = ScadaFlowService(store, AssemblyReader(database, ModelDocumentStore(database)),
-                AssemblyTestClient(), NodeScadaEvaluator(ScadaNodeSettings()), TelemetryQueries(database))
+                DeviceSessionRegistry(AssemblyTestClient()), NodeScadaEvaluator(ScadaNodeSettings()), TelemetryQueries(database))
             val run = runBlocking { service.run("20", "run_calculate", emptyMap()) }
             assertEquals(20, (run.outputs["answer"] as Number).toInt())
             assertEquals(4, store.importBundle("20", bundle).skipped)

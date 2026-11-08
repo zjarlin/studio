@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import site.addzero.biz.iot.assembly.generated.controller.IotAssemblyController
 import site.addzero.biz.iot.assembly.generated.controller.IotThingDescriptionController
 import site.addzero.iot.device.*
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import site.addzero.platform.core.*
 import site.addzero.platform.web.platformObjectMapper
 
@@ -46,7 +47,8 @@ class AssemblyTestServices(val source: HikariDataSource = HikariDataSource()) {
     val telemetry = TelemetryStore(database)
     val queries = TelemetryQueries(database)
     val records = OperationStore(database)
-    val operations = DeviceOperations(database, reader, records, client)
+    val sessions = DeviceSessionRegistry(client)
+    val operations = DeviceOperations(database, reader, records, sessions)
     val projects = site.addzero.biz.iot.project.ProjectAccess(source, context)
     val mover = AssetProjectMover(database, projects, context)
     fun controller(projectContext: CallContextProvider = context) = IotAssemblyController(reader, writer, models, client, queries, operations, records,

@@ -6,9 +6,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.koin.core.annotation.Single
 import org.slf4j.LoggerFactory
-import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.device.DeviceConnection
 import site.addzero.iot.runtime.DeviceConnections
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import site.addzero.iot.runtime.DeviceCollectionRuntime
 import site.addzero.iot.runtime.DeviceExecutions
 import site.addzero.platform.core.CallContextProvider
@@ -20,7 +20,7 @@ import java.time.Instant
 class AssemblyRuntime(
     private val reader: AssemblyReader,
     private val store: TelemetryStore,
-    private val client: DeviceClient,
+    private val sessions: DeviceSessionRegistry,
     private val context: CallContextProvider,
     private val lock: DatabaseLock,
 ) : DeviceCollectionRuntime {
@@ -30,7 +30,7 @@ class AssemblyRuntime(
 
     override suspend fun run() = withContext(Dispatchers.IO) {
         lock.tryExecute("iot.assembly.runtime") {
-            val connections = DeviceConnections(client)
+            val connections = sessions.lease()
             try {
                 supervisorScope {
                     val jobs = mutableMapOf<String, Running>()
@@ -78,7 +78,7 @@ class AssemblyRuntime(
             val keys = view.configuration.properties.filter { it.connectionId == target.id && it.readAddress != null }.map { it.key }.toSet()
             if (keys.isEmpty()) return@forEach
             launch {
-                val descriptor = client.protocols().firstOrNull { it.driverId == target.driverId }
+                val descriptor = sessions.protocols().firstOrNull { it.driverId == target.driverId }
                 if (descriptor?.subscriptionBased == true) {
                     collectMessages(view, execution, requireNotNull(target.id))
                     return@launch

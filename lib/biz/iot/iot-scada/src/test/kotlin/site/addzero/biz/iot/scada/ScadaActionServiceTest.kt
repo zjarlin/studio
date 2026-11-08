@@ -25,6 +25,7 @@ import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.platform.persistence.DatabaseRuntime
 import site.addzero.studio.scada.runtime.NodeScadaEvaluator
 import site.addzero.studio.scada.runtime.ScadaNodeSettings
+import site.addzero.iot.runtime.DeviceSessionRegistry
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -295,7 +296,7 @@ class ScadaActionServiceTest {
             val flows = ScadaFlowService(
                 store,
                 reader,
-                client,
+                DeviceSessionRegistry(client),
                 NodeScadaEvaluator(ScadaNodeSettings()),
                 TelemetryQueries(database),
             )
@@ -312,7 +313,7 @@ private data class ActionServices(
     val store: ScadaAssetStore,
     val flows: ScadaFlowService,
 ) {
-    fun actions(http: ScadaHttpActionGateway? = null) = ScadaActionService(store, reader, client, flows, http)
+    fun actions(http: ScadaHttpActionGateway? = null) = ScadaActionService(store, reader, DeviceSessionRegistry(client), flows, http)
 
     fun configureDevice(
         driverId: String = "example",
