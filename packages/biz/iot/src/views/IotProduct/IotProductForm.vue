@@ -26,18 +26,6 @@
 <el-descriptions-item label="设备认证方式"><el-form-item prop="authType"><el-select v-model="formData.authType" clearable placeholder="请选择设备认证方式">
   <el-option v-for="option in getIntDictOptions('iot_validate_type')" :key="option.value" :label="option.label" :value="option.value" />
 </el-select></el-form-item></el-descriptions-item>
-<el-descriptions-item label="数据格式"><el-form-item prop="dataFormat"><el-select v-model="formData.dataFormat" clearable placeholder="请选择数据格式">
-  <el-option v-for="option in getIntDictOptions('iot_data_format')" :key="option.value" :label="option.label" :value="option.value" />
-</el-select></el-form-item></el-descriptions-item>
-<el-descriptions-item label="联网方式"><el-form-item prop="netType"><el-select v-model="formData.netType" clearable placeholder="请选择联网方式">
-  <el-option v-for="option in getIntDictOptions('iot_net_type')" :key="option.value" :label="option.label" :value="option.value" />
-</el-select></el-form-item></el-descriptions-item>
-<el-descriptions-item label="使用场景"><el-form-item prop="useScenarios"><el-input v-model="formData.useScenarios" placeholder="请输入使用场景" /></el-form-item></el-descriptions-item>
-<el-descriptions-item label="产品配置"><el-form-item prop="config"><el-input v-model="formData.config" placeholder="请输入产品配置" /></el-form-item></el-descriptions-item>
-<el-descriptions-item label="生产厂家"><el-form-item prop="manufacturer"><el-input v-model="formData.manufacturer" placeholder="请输入生产厂家" /></el-form-item></el-descriptions-item>
-<el-descriptions-item label="产品状态"><el-form-item prop="state"><el-select v-model="formData.state" clearable placeholder="请选择产品状态">
-  <el-option v-for="option in getIntDictOptions('iot_product_status')" :key="option.value" :label="option.label" :value="option.value" />
-</el-select></el-form-item></el-descriptions-item>
 </el-descriptions>
   </div>
 </div>
@@ -93,16 +81,10 @@ const initialFormData = () => ({
   description: '',
   remark: '',
   authType: undefined,
-  config: '',
-  dataFormat: undefined,
   icon: '',
   image: '',
-  manufacturer: '',
   model: '',
-  netType: undefined,
   productKey: '',
-  state: undefined,
-  useScenarios: '',
   categoryId: undefined
 }) as IotProductFormData
 const formData = ref(initialFormData())
@@ -231,7 +213,9 @@ const submitForm = async () => {
     formRef.value?.scrollToField(Object.keys(formRules).find((key) => formRef.value?.getField?.(key)?.validateState === 'error'))
     return
   }
-  const inputFields = formType.value === 'create' ? ['name', 'description', 'remark', 'authType', 'config', 'dataFormat', 'icon', 'image', 'manufacturer', 'model', 'netType', 'productKey', 'state', 'useScenarios', 'categoryId'] : ['id', 'name', 'description', 'remark', 'authType', 'config', 'dataFormat', 'icon', 'image', 'manufacturer', 'model', 'netType', 'productKey', 'state', 'useScenarios', 'categoryId']
+  const inputFields = formType.value === 'create'
+    ? ['name', 'description', 'remark', 'authType', 'icon', 'image', 'model', 'productKey', 'categoryId']
+    : ['id', 'name', 'description', 'remark', 'authType', 'icon', 'image', 'model', 'productKey', 'categoryId']
   const input = Object.fromEntries(inputFields.map((key) => [key, formData.value[key]]))
 
   formLoading.value = true
