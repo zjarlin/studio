@@ -15,6 +15,8 @@ export interface PickerLabels {
     copy: string;
     copied: string;
     open: string;
+    /** 深链按钮文案；配置了 `editorLink` 才出现。 */
+    openInEditor: string;
     ambiguous: string;
     repo: string;
     page: string;
@@ -31,6 +33,26 @@ export interface PickedDetail {
     /** 同一 basename 对应多个源码文件时的候选（生产构建会压成 basename）。 */
     candidates: string[];
 }
+/**
+ * 用编辑器协议深链打开源码。
+ *
+ * 生产站点跑在服务器上，而开发者用的是本机 VS Code（多半还是 Remote-SSH）：
+ * 浏览器拿不到本地文件系统，只能交给编辑器自己的协议处理器。
+ *
+ * - 本机打开：`{ base: 'vscode://file', root: '/Users/me/proj' }`
+ * - Remote-SSH：`{ base: 'vscode://vscode-remote/ssh-remote+okm182', root: '/opt/.../water-treatment' }`
+ *
+ * `root` 是**编辑器那一侧**的仓库绝对路径，与构建机的路径无关（线上产物由 CI 构建，
+ * 两者常常不在同一目录），因此必须由宿主显式配置，不能靠运行时猜。
+ */
+export interface EditorLink {
+    /** 深链前缀：`vscode://file` / `vscode://vscode-remote/ssh-remote+<主机别名>`。 */
+    base: string;
+    /** 代码在编辑器一侧的仓库根绝对路径。 */
+    root: string;
+    /** 按钮文案；默认「在 VS Code 打开」。 */
+    label?: string;
+}
 export interface SourcePickerOptions {
     /** 切换快捷键；默认 `mod+shift+e`（macOS ⌘⇧E）。传 `null` 关闭。 */
     hotkey?: string | null;
@@ -43,6 +65,13 @@ export interface SourcePickerOptions {
     };
     /** 打开编辑器的端点；默认 Vite 的 `/__open-in-editor`，传 `false` 关闭。 */
     editorEndpoint?: string | false;
+    /**
+     * 编辑器协议深链（生产环境唯一可用的「打开本机文件」方式）。
+     *
+     * 生产站点没有 dev server 的 `/__open-in-editor`，但编辑器协议是浏览器内置能力：
+     * 点一下由操作系统拉起本机 VS Code，并（Remote-SSH 时）自动连到对应远程目录。
+     */
+    editorLink?: EditorLink;
     /** 选中回调；插件用它联动宿主（例如把结果推进右栏）。 */
     onPick?: (picked: PickedDetail) => void;
     /** 激活状态变化回调。 */
@@ -93,3 +122,10 @@ export declare function repoUrl(repo: {
     baseUrl: string;
     branch?: string;
 }, location: SourceLocation): string;
+/**
+ * 编辑器深链：`<base><仓库根>/<相对路径>:行:列`。
+ *
+ * 路径整体逐段编码（保留 `/`），中文目录、空格都能被编辑器正确解析；
+ * `:行:列` 放在末尾，与编辑器 CLI 的 `file:line:column` 一致。
+ */
+export declare function editorLinkUrl(link: EditorLink, location: SourceLocation): string;

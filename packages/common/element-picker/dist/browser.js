@@ -3,7 +3,7 @@
 // 只在需要时创建（`createSourcePicker()`），关掉后不残留监听。
 // 视觉层跑在 Shadow DOM 里：业务页面的通配样式与 Element Plus 的 reset 都影响不到它，
 // 它自己也不会覆盖页面任何样式；覆盖框与提示都用 `pointer-events: none`。
-import { SOURCE_ATTRIBUTE, componentChain, createFileResolver, filesNamed, formatLocation, instanceProps, locateElement, normalizeFile, } from "./location.js";
+import { SOURCE_ATTRIBUTE, componentChain, createFileResolver, filesNamed, formatLocation, instanceProps, locateElement, normalizeFile, } from './location.js';
 const DEFAULT_LABELS = {
     title: '元素定位',
     hint: '点击元素查看源码位置；Esc 退出，⌘/Ctrl+⇧+E 切换',
@@ -11,6 +11,7 @@ const DEFAULT_LABELS = {
     copy: '复制位置',
     copied: '已复制',
     open: '在编辑器打开',
+    openInEditor: '在 VS Code 打开',
     ambiguous: '同名文件，需确认目录',
     repo: '在仓库查看',
     page: '这一页来自',
@@ -232,8 +233,10 @@ export function createSourcePicker(options = {}) {
         const node = path[0];
         if (!(node instanceof Element))
             return null;
-        // 结果卡片与覆盖层都在自己的 Shadow DOM 里：host.contains() 穿不过 Shadow 边界，
-        // 只判 path[0] 会把卡片上的按钮当成页面元素再拾取一次并吞掉点击。
+        // 拾取器自己的结果卡片也挂在 Shadow DOM 里：`host.contains()` 只沿光 DOM 子树判，
+        // 穿不过 Shadow 边界，所以点卡片上的「复制位置」会被当成页面元素再拾取一次，
+        // 顺便吞掉这次点击（表现：卡片内容变成「没有源码标记」）。
+        // 事件路径里只要出现自己的宿主（含光 DOM 子节点）就不算拾取。
         if (host) {
             for (const item of path) {
                 if (item === host)
@@ -326,7 +329,20 @@ export function createSourcePicker(options = {}) {
                 });
             });
             actions.append(copy);
-            if (editorReady !== false) {
+            // 生产站点上「打开本机 VS Code」走编辑器协议深链：浏览器拿不到本地文件系统，
+            // 只能把绝对路径交给操作系统的协议处理器（Remote-SSH 会自动连远程目录）。
+            if (options.editorLink) {
+                const jump = document.createElement('button');
+                jump.type = 'button';
+                jump.textContent = options.editorLink.label ?? labels.openInEditor;
+                jump.title = editorLinkUrl(options.editorLink, detail.location);
+                jump.addEventListener('click', () => {
+                    window.location.href = editorLinkUrl(options.editorLink, detail.location);
+                });
+                actions.append(jump);
+            }
+            // dev server 有 `/__open-in-editor`，它比协议跳转更稳（不会被浏览器拦）。
+            if (!options.editorLink && editorReady !== false) {
                 const open = document.createElement('button');
                 open.type = 'button';
                 open.textContent = labels.open;
@@ -376,7 +392,8 @@ export function createSourcePicker(options = {}) {
                 block.append(extra);
             }
             for (const file of origin.files ?? []) {
-                if (editorReady === false) {
+                const jump = jumpTo({ file, line: 1, column: 1 });
+                if (!jump) {
                     const plain = document.createElement('div');
                     plain.className = 'origin-detail';
                     plain.textContent = file;
@@ -387,7 +404,7 @@ export function createSourcePicker(options = {}) {
                 link.type = 'button';
                 link.className = 'origin-file';
                 link.textContent = file;
-                link.addEventListener('click', () => void openInEditor({ file, line: 1, column: 1 }));
+                link.addEventListener('click', jump);
                 block.append(link);
             }
             panel.append(block);
@@ -399,7 +416,8 @@ export function createSourcePicker(options = {}) {
                 const item = document.createElement('li');
                 if (index === 0)
                     item.classList.add('current');
-                if (frame.file && editorReady !== false)
+                const jump = frame.file ? jumpTo({ file: frame.file, line: 1, column: 1 }) : null;
+                if (jump)
                     item.classList.add('local');
                 const name = document.createElement('span');
                 name.className = 'name';
@@ -408,10 +426,8 @@ export function createSourcePicker(options = {}) {
                 file.className = 'file';
                 file.textContent = frame.file ?? '—';
                 item.append(name, file);
-                const target = frame.file;
-                if (target && editorReady !== false) {
-                    item.addEventListener('click', () => void openInEditor({ file: target, line: 1, column: 1 }));
-                }
+                if (jump)
+                    item.addEventListener('click', jump);
                 list.append(item);
             });
             panel.append(list);
@@ -427,6 +443,21 @@ export function createSourcePicker(options = {}) {
         layer?.append(panel);
         card = panel;
         options.onPick?.(detail);
+    }
+    /**
+     * 「跳到这个文件」的动作；无可用通道时返回 null（调用方据此渲染成不可点的纯文本）。
+     *
+     * 优先级：编辑器协议深链（生产唯一可行）→ Vite 的 `/__open-in-editor`（仅 dev）。
+     */
+    function jumpTo(location) {
+        if (options.editorLink) {
+            return () => {
+                window.location.href = editorLinkUrl(options.editorLink, location);
+            };
+        }
+        if (editorReady === false)
+            return null;
+        return () => void openInEditor(location);
     }
     async function copyText(text) {
         try {
@@ -535,4 +566,17 @@ export function repoUrl(repo, location) {
     const branch = repo.branch ?? 'main';
     const file = normalizeFile(location.file) ?? location.file;
     return `${base}/blob/${encodeURIComponent(branch).replace(/%2F/g, '/')}/${file}#L${location.line}`;
+}
+/**
+ * 编辑器深链：`<base><仓库根>/<相对路径>:行:列`。
+ *
+ * 路径整体逐段编码（保留 `/`），中文目录、空格都能被编辑器正确解析；
+ * `:行:列` 放在末尾，与编辑器 CLI 的 `file:line:column` 一致。
+ */
+export function editorLinkUrl(link, location) {
+    const base = link.base.replace(/\/+$/, '');
+    const root = link.root.replace(/\\/g, '/').replace(/\/+$/, '');
+    const file = normalizeFile(location.file) ?? location.file;
+    const absolute = `${root}/${file}`;
+    return `${base}${encodeURI(absolute).replace(/#/g, '%23').replace(/\?/g, '%3F')}:${location.line}:${location.column}`;
 }

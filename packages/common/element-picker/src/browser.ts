@@ -34,6 +34,8 @@ export interface PickerLabels {
   copy: string
   copied: string
   open: string
+  /** 深链按钮文案；配置了 `editorLink` 才出现。 */
+  openInEditor: string
   ambiguous: string
   repo: string
   page: string
@@ -52,6 +54,27 @@ export interface PickedDetail {
   candidates: string[]
 }
 
+/**
+ * 用编辑器协议深链打开源码。
+ *
+ * 生产站点跑在服务器上，而开发者用的是本机 VS Code（多半还是 Remote-SSH）：
+ * 浏览器拿不到本地文件系统，只能交给编辑器自己的协议处理器。
+ *
+ * - 本机打开：`{ base: 'vscode://file', root: '/Users/me/proj' }`
+ * - Remote-SSH：`{ base: 'vscode://vscode-remote/ssh-remote+okm182', root: '/opt/.../water-treatment' }`
+ *
+ * `root` 是**编辑器那一侧**的仓库绝对路径，与构建机的路径无关（线上产物由 CI 构建，
+ * 两者常常不在同一目录），因此必须由宿主显式配置，不能靠运行时猜。
+ */
+export interface EditorLink {
+  /** 深链前缀：`vscode://file` / `vscode://vscode-remote/ssh-remote+<主机别名>`。 */
+  base: string
+  /** 代码在编辑器一侧的仓库根绝对路径。 */
+  root: string
+  /** 按钮文案；默认「在 VS Code 打开」。 */
+  label?: string
+}
+
 export interface SourcePickerOptions {
   /** 切换快捷键；默认 `mod+shift+e`（macOS ⌘⇧E）。传 `null` 关闭。 */
   hotkey?: string | null
@@ -61,6 +84,13 @@ export interface SourcePickerOptions {
   repo?: { baseUrl: string; branch?: string }
   /** 打开编辑器的端点；默认 Vite 的 `/__open-in-editor`，传 `false` 关闭。 */
   editorEndpoint?: string | false
+  /**
+   * 编辑器协议深链（生产环境唯一可用的「打开本机文件」方式）。
+   *
+   * 生产站点没有 dev server 的 `/__open-in-editor`，但编辑器协议是浏览器内置能力：
+   * 点一下由操作系统拉起本机 VS Code，并（Remote-SSH 时）自动连到对应远程目录。
+   */
+  editorLink?: EditorLink
   /** 选中回调；插件用它联动宿主（例如把结果推进右栏）。 */
   onPick?: (picked: PickedDetail) => void
   /** 激活状态变化回调。 */
@@ -96,6 +126,7 @@ const DEFAULT_LABELS: PickerLabels = {
   copy: '复制位置',
   copied: '已复制',
   open: '在编辑器打开',
+  openInEditor: '在 VS Code 打开',
   ambiguous: '同名文件，需确认目录',
   repo: '在仓库查看',
   page: '这一页来自',
@@ -428,7 +459,21 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
       })
       actions.append(copy)
 
-      if (editorReady !== false) {
+      // 生产站点上「打开本机 VS Code」走编辑器协议深链：浏览器拿不到本地文件系统，
+      // 只能把绝对路径交给操作系统的协议处理器（Remote-SSH 会自动连远程目录）。
+      if (options.editorLink) {
+        const jump = document.createElement('button')
+        jump.type = 'button'
+        jump.textContent = options.editorLink.label ?? labels.openInEditor
+        jump.title = editorLinkUrl(options.editorLink, detail.location)
+        jump.addEventListener('click', () => {
+          window.location.href = editorLinkUrl(options.editorLink as EditorLink, detail.location as SourceLocation)
+        })
+        actions.append(jump)
+      }
+
+      // dev server 有 `/__open-in-editor`，它比协议跳转更稳（不会被浏览器拦）。
+      if (!options.editorLink && editorReady !== false) {
         const open = document.createElement('button')
         open.type = 'button'
         open.textContent = labels.open
@@ -480,7 +525,8 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         block.append(extra)
       }
       for (const file of origin.files ?? []) {
-        if (editorReady === false) {
+        const jump = jumpTo({ file, line: 1, column: 1 })
+        if (!jump) {
           const plain = document.createElement('div')
           plain.className = 'origin-detail'
           plain.textContent = file
@@ -491,7 +537,7 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         link.type = 'button'
         link.className = 'origin-file'
         link.textContent = file
-        link.addEventListener('click', () => void openInEditor({ file, line: 1, column: 1 }))
+        link.addEventListener('click', jump)
         block.append(link)
       }
       panel.append(block)
@@ -503,7 +549,8 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
       detail.chain.forEach((frame, index) => {
         const item = document.createElement('li')
         if (index === 0) item.classList.add('current')
-        if (frame.file && editorReady !== false) item.classList.add('local')
+        const jump = frame.file ? jumpTo({ file: frame.file, line: 1, column: 1 }) : null
+        if (jump) item.classList.add('local')
         const name = document.createElement('span')
         name.className = 'name'
         name.textContent = `${index === 0 ? '▸ ' : ''}${frame.name}`
@@ -511,10 +558,7 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         file.className = 'file'
         file.textContent = frame.file ?? '—'
         item.append(name, file)
-        const target = frame.file
-        if (target && editorReady !== false) {
-          item.addEventListener('click', () => void openInEditor({ file: target, line: 1, column: 1 }))
-        }
+        if (jump) item.addEventListener('click', jump)
         list.append(item)
       })
       panel.append(list)
@@ -533,6 +577,21 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
     layer?.append(panel)
     card = panel
     options.onPick?.(detail)
+  }
+
+  /**
+   * 「跳到这个文件」的动作；无可用通道时返回 null（调用方据此渲染成不可点的纯文本）。
+   *
+   * 优先级：编辑器协议深链（生产唯一可行）→ Vite 的 `/__open-in-editor`（仅 dev）。
+   */
+  function jumpTo(location: SourceLocation): (() => void) | null {
+    if (options.editorLink) {
+      return () => {
+        window.location.href = editorLinkUrl(options.editorLink as EditorLink, location)
+      }
+    }
+    if (editorReady === false) return null
+    return () => void openInEditor(location)
   }
 
   async function copyText(text: string): Promise<void> {
@@ -635,4 +694,18 @@ export function repoUrl(repo: { baseUrl: string; branch?: string }, location: So
   const branch = repo.branch ?? 'main'
   const file = normalizeFile(location.file) ?? location.file
   return `${base}/blob/${encodeURIComponent(branch).replace(/%2F/g, '/')}/${file}#L${location.line}`
+}
+
+/**
+ * 编辑器深链：`<base><仓库根>/<相对路径>:行:列`。
+ *
+ * 路径整体逐段编码（保留 `/`），中文目录、空格都能被编辑器正确解析；
+ * `:行:列` 放在末尾，与编辑器 CLI 的 `file:line:column` 一致。
+ */
+export function editorLinkUrl(link: EditorLink, location: SourceLocation): string {
+  const base = link.base.replace(/\/+$/, '')
+  const root = link.root.replace(/\\/g, '/').replace(/\/+$/, '')
+  const file = normalizeFile(location.file) ?? location.file
+  const absolute = `${root}/${file}`
+  return `${base}${encodeURI(absolute).replace(/#/g, '%23').replace(/\?/g, '%3F')}:${location.line}:${location.column}`
 }

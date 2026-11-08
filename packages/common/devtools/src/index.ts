@@ -13,6 +13,7 @@ export {
   openDevToolsPanel,
   toggleDevToolsPanel,
   type DevToolsClientOptions,
+  type DevToolsEditorLink,
   type DevToolsPanelOptions,
   type InstallDevToolsOptions
 } from './runtime'
