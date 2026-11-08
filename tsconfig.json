@@ -35,7 +35,7 @@
       "@form-create/element-ui": ["../ui/node_modules/@form-create/element-ui"]
     }
   },
-  // 注：packages/biz/iot、iot-workorder 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
+  // 注：packages/biz/iot 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
   // 本地 tsconfig 不检查它们（由各自宿主的 typecheck 负责）。
   "include": [
     "packages/**/*.ts",
@@ -47,5 +47,5 @@
     // 借宿主的全局声明：*.vue 组件 shim、import.meta.glob/env（pages.ts 路由发现用到）。
     "../ui/types/env.d.ts"
   ],
-  "exclude": ["**/node_modules", "packages/cli", "packages/biz/iot", "packages/biz/iot-workorder"]
+  "exclude": ["**/node_modules", "packages/cli", "packages/biz/iot"]
 }

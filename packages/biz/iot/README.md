@@ -1,7 +1,9 @@
 # IoT 页面包
 
 产品与设备（单入口「左产品、右设备」）、告警配置与记录、规则引擎与数据流转、场景联动、
-插件/驱动、装配与运行、接入映射、工单（故障/维修/保养/巡检）与 IoT 首页的唯一实现。
+插件/驱动、装配与运行、接入映射与 IoT 首页的唯一实现。
+工单类页面（故障/维修/保养/巡检）已从 studio 前端壳退役；巡检管理使用宿主
+`ui/src/views/Inspection` 的既有页面，工单业务 API 仍在 `studio/lib/biz/iot-workorder`。
 
 - 页面通过 [pages.ts](pages.ts) 注册，由应用壳和后端菜单 `component` 装配；
 - 组件路径与后端菜单保持一致：`iot/...`、`IotProduct/index`、`IotDevice/index`；

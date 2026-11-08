@@ -76,36 +76,66 @@
       </el-form-item>
       <el-form-item
         v-if="formData.receiveTypes.includes(1)"
-        label="短信模板编码"
+        label="短信模板"
         prop="smsTemplateCode"
       >
-        <el-input
+        <el-select
           v-model="formData.smsTemplateCode"
-          maxlength="100"
-          placeholder="请输入短信模板编码"
-        />
+          class="w-100%"
+          clearable
+          filterable
+          no-data-text="暂无启用的短信模板"
+          placeholder="请选择短信模板"
+        >
+          <el-option
+            v-for="template in smsTemplates"
+            :key="template.code"
+            :label="formatTemplateLabel(template)"
+            :value="template.code"
+          />
+        </el-select>
       </el-form-item>
       <el-form-item
         v-if="formData.receiveTypes.includes(2)"
-        label="邮件模板编码"
+        label="邮件模板"
         prop="mailTemplateCode"
       >
-        <el-input
+        <el-select
           v-model="formData.mailTemplateCode"
-          maxlength="100"
-          placeholder="请输入邮件模板编码"
-        />
+          class="w-100%"
+          clearable
+          filterable
+          no-data-text="暂无启用的邮件模板"
+          placeholder="请选择邮件模板"
+        >
+          <el-option
+            v-for="template in mailTemplates"
+            :key="template.code"
+            :label="formatTemplateLabel(template)"
+            :value="template.code"
+          />
+        </el-select>
       </el-form-item>
       <el-form-item
         v-if="formData.receiveTypes.includes(3)"
-        label="站内信模板编码"
+        label="站内信模板"
         prop="notifyTemplateCode"
       >
-        <el-input
+        <el-select
           v-model="formData.notifyTemplateCode"
-          maxlength="100"
-          placeholder="请输入站内信模板编码"
-        />
+          class="w-100%"
+          clearable
+          filterable
+          no-data-text="暂无启用的站内信模板"
+          placeholder="请选择站内信模板"
+        >
+          <el-option
+            v-for="template in notifyTemplates"
+            :key="template.code"
+            :label="formatTemplateLabel(template)"
+            :value="template.code"
+          />
+        </el-select>
       </el-form-item>
       <el-form-item label="配置描述" prop="description">
         <el-input
@@ -132,7 +162,10 @@ import { PushRecipientApi } from '@iot/api/iot/push-recipient'
 import type { PushRecipient } from '@iot/api/iot/push-recipient'
 import { SceneRuleApi } from '@iot/api/iot/rule/scene'
 import type { EntityId, SceneRule } from '@iot/api/iot/rule/scene'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
+import { getMailTemplatePage, type MailTemplateVO } from '@zjarlin/system-api/system/mail/template'
+import { getNotifyTemplatePage, type NotifyTemplateVO } from '@zjarlin/system-api/system/notify/template'
+import { getSmsTemplatePage, type SmsTemplateVO } from '@zjarlin/system-api/system/sms/smsTemplate'
 import type { FormRules } from 'element-plus'
 
 interface AlertConfigFormData {
@@ -157,6 +190,9 @@ const type = ref<'create' | 'update'>('create')
 const formRef = ref()
 const sceneRules = ref<Array<SceneRule & { id: EntityId }>>([])
 const recipients = ref<PushRecipient[]>([])
+const smsTemplates = ref<SmsTemplateVO[]>([])
+const mailTemplates = ref<MailTemplateVO[]>([])
+const notifyTemplates = ref<NotifyTemplateVO[]>([])
 const title = computed(() => (type.value === 'create' ? '新增告警配置' : '编辑告警配置'))
 const emptyForm = (): AlertConfigFormData => ({
   name: '',
@@ -187,6 +223,28 @@ const formatRecipientLabel = (r: PushRecipient): string => {
   return contact ? `${r.name}（${contact}）` : r.name
 }
 
+interface TemplateOption {
+  code: string
+  name?: string
+}
+
+const formatTemplateLabel = (template: TemplateOption): string =>
+  template.name && template.name !== template.code
+    ? `${template.name}（${template.code}）`
+    : template.code
+
+const loadTemplateOptions = async () => {
+  const query = { pageNo: 1, pageSize: -1, status: 1 }
+  const [sms, mail, notify] = await Promise.allSettled([
+    getSmsTemplatePage(query),
+    getMailTemplatePage(query),
+    getNotifyTemplatePage(query)
+  ])
+  smsTemplates.value = sms.status === 'fulfilled' ? (sms.value?.list ?? []) : []
+  mailTemplates.value = mail.status === 'fulfilled' ? (mail.value?.list ?? []) : []
+  notifyTemplates.value = notify.status === 'fulfilled' ? (notify.value?.list ?? []) : []
+}
+
 const open = async (formType: 'create' | 'update', id?: EntityId) => {
   visible.value = true
   type.value = formType
@@ -202,6 +260,7 @@ const open = async (formType: 'create' | 'update', id?: EntityId) => {
       Boolean(rule.id)
     )
     recipients.value = recipientList
+    await loadTemplateOptions()
     if (id) {
       const config = await AlertConfigApi.get(id)
       formData.value = {
