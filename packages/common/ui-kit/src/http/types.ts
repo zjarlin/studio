@@ -3,7 +3,8 @@ export interface RequestOptions {
   url: string
   params?: Record<string, unknown> | object
   data?: unknown
-  headers?: Record<string, unknown>
+  /** 与 fetch 的 HeadersInit 对齐，宿主 axios / fetch 两种传输都能直接接收。 */
+  headers?: HeadersInit
   headersType?: string
   responseType?: string
   method?: string

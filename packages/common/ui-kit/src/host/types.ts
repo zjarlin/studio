@@ -10,7 +10,7 @@ export interface AppConfigLike {
   apiBase: string
   /** 数据来源；宿主可扩展其它模式，页面包只把 'demo' 当演示态。 */
   dataMode?: 'demo' | 'api' | (string & {})
-  login?: Record<string, unknown>
+  login?: object
   showTagsView: boolean
   showFooter: boolean
   footer: string
@@ -31,6 +31,6 @@ export interface AppSettings {
   uniqueOpened: boolean
   showFooter: boolean
   footer: string
-  login?: Record<string, unknown>
+  login?: object
   [key: string]: unknown
 }
