@@ -87,6 +87,8 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 ## API
 
 - `/vite`：`markSourceElements(options)`（交给 `@vitejs/plugin-vue` 的 `nodeTransforms`）、`sourceLocatorPlugin(options)`（Vite 插件，注入 `.vue` 清单）。
+后者返回结构化的 `SourceLocatorVitePlugin`（`name` + `configResolved` + `transformIndexHtml`），**不 `import type { Plugin } from 'vite'`**：
+宿主常常直接引用 `src/vite.ts` 源码，而 `studio/` 树下没有 `node_modules/vite`，一 import 就会在宿主的 `vue-tsc` 里报 TS2307。
 - `/location`：`parseLocation`、`formatLocation`、`locateElement`、`normalizeFile`、`componentChain`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `ComponentFrame` / `PickedElement` 等类型。
 - `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl` 也被导出。
 
@@ -101,6 +103,8 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 | `onPick` / `onChange` | — | 选中 / 激活状态回调 |
 | `describePage` | — | 宿主补一句「这一页来自哪份 schema」 |
 | `labels` | 中文 | 覆盖卡片文案（便于 i18n） |
+| `cardPosition` | `'bottom-right'` | 结果卡片位置；`'bottom-center'` 落在屏幕中央底部，与底部居中悬浮入口同轴 |
+| `ignore` | — | CSS 选择器：命中这些元素（含事件路径上的祖先）的指针事件一律忽略。宿主自己的悬浮条靠它不被误当作「拾取了一个元素」 |
 
 ## 约定
 

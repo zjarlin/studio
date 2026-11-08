@@ -4,21 +4,25 @@
 
 本模块是「生产站点也能打开 Vue DevTools」的唯一实现，供所有 Vue 3 + Vite 管理后台宿主复用。
 
-它只做三件事：
+它只做四件事：
 
 1. `vueDevTools()`：构建期把 `vite-plugin-vue-devtools` 自带的客户端页面拷进 `dist/devtools/`（可选 gzip 预压缩），并校验 `@vitejs/plugin-vue` 的 `features.prodDevtools` 是否开启。
-2. `installDevTools()`：运行期注册 `__VUE_DEVTOOLS_GLOBAL_HOOK__` 与 broadcast RPC 服务，让客户端能读到组件树。
-3. `DevToolsSection.vue`：管理后台里的一段入口 UI（说明 + 打开按钮）。
+2. `installDevTools()`：运行期注册 `__VUE_DEVTOOLS_GLOBAL_HOOK__` 与 `iframe` / `broadcast` 两条 RPC 通道，**并立刻挂出页面底部居中的悬浮胶囊**（面板默认收起）。
+3. 底部悬浮层本身：胶囊 → 页内 `iframe` 面板；十字准星 → 元素拾取（源码位置卡片落在屏幕中央底部）。
+4. `DevToolsSection.vue`：管理后台「个性化设置」里的一段说明 + 开合按钮（不是唯一入口，只是个可发现的说明位）。
 
 **不做**：不判断「谁能看」（角色/开关由宿主决定并通过参数传入），不提供登录态、不注入路由或 Pinia，不改宿主的 `base`、构建产物结构，不注册任何 Vite 专属能力（打开源码、Vite Inspect 在生产环境不存在）。
 
-禁止在宿主仓库再复制一份 DevTools 客户端、再手写一遍 hook 注册或另起一套入口；有问题改这里。
+**禁止 `window.open`**：面板必须是**页内**结构。独立窗口既会丢「用户当前看到的页面状态」，又容易被浏览器拦截；官方 dev overlay 也是「页内浮条 + 页内 iframe」。历史版本用 `window.open` 弹出过独立窗口，已删除，不要加回来。
+
+禁止在宿主仓库再复制一份 DevTools 客户端、再手写一遍 hook 注册或另起一套悬浮层/拾取器；有问题改这里。
 
 ## 真实依赖入口
 
-- 运行期：`@zjarlin/devtools`、`@zjarlin/devtools/runtime`（`packages/common/devtools/src/runtime.ts`）。
+- 运行期：`@zjarlin/devtools/runtime`（`src/runtime.ts`）。
 - 构建期：`@zjarlin/devtools/vite`（`src/vite.ts`，Node 侧，含 `node:fs`，**不要**从浏览器入口导入）。
 - UI：`@zjarlin/devtools/DevToolsSection.vue`。
+- 元素拾取：`@zjarlin/element-picker/browser`（运行期懒加载）与 `/vite`（编译期标记）。本包不复制拾取器实现。
 - 裸依赖（`@vue/devtools-kit`、`@vue/devtools-core`、`vite-plugin-vue-devtools`、`element-plus`、`vue`、`vue-i18n`）全部由宿主提供：本包 `package.json` 不声明任何依赖（与 `packages/common/canvas-kernel` 一致），不装依赖、不产出 `dist/`（源码直出）。宿主缺 `vite-plugin-vue-devtools` 时构建期只 warning 并跳过客户端拷贝。
 
 ## 最小使用
@@ -26,45 +30,68 @@
 ```ts
 // vite.config.ts（宿主）
 import vue from '@vitejs/plugin-vue'
-import { vueDevTools } from '@zjarlin/devtools/vite'
+import { vueDevTools as studioDevTools } from '@zjarlin/devtools/vite'
+import { markSourceElements, sourceLocatorPlugin } from '@zjarlin/element-picker/vite'
+
+// 位置属性是「仓库内相对路径」，基准必须是仓库根（不是 ui/），否则跨包时指错目录。
+const repoRoot = resolve(repoDir, '.')
 
 export default defineConfig({
   plugins: [
     // 必须开启：生产构建默认裁掉 __file / __vueParentComponent，组件树会空。
-    vue({ features: { prodDevtools: true } }),
-    vueDevTools()
+    vue({
+      features: { prodDevtools: true },
+      template: { compilerOptions: { nodeTransforms: [markSourceElements({ root: repoRoot })] } }
+    }),
+    sourceLocatorPlugin({ root: repoRoot, directories: ['ui/src', 'studio/packages'] }),
+    studioDevTools()
   ],
   resolve: { dedupe: ['vue', '@vue/devtools-kit', '@vue/devtools-core', '@vue/devtools-shared'] }
 })
 ```
 
 ```ts
-// src/main.ts（宿主）：必须在 app.mount() 之前完成，且要在页面启动 3 秒内
+// src/main.ts（宿主）：必须在 createApp()/mount() 之前完成，且要在页面启动 3 秒内
 import { installDevTools } from '@zjarlin/devtools/runtime'
 
-await installDevTools({ enabled: devtoolsAllowed() })
+if (devtoolsAllowed()) await installDevTools()
 const app = createApp(App)
 // …use / mount
 ```
 
 ```vue
-<!-- 管理后台入口，放在「个性化设置」里即可 -->
-<DevToolsSection v-if="showDevTools" :installed="true" />
+<!-- 管理后台「个性化设置」里：只提供说明与开合，胶囊本身已经在页面底部 -->
+<DevToolsSection v-if="devtoolsAllowed()" />
 ```
 
 ## 为什么必须这么接
 
 - Vue 3 的 renderer 在**模块求值**时就调用 `setDevtoolsHook()`；钩子不存在时事件先压进 `window.__VUE_DEVTOOLS_HOOK_REPLAY__`，**3 秒后清空**。`app:init` 在 `app.mount()` 时发出，晚了就只剩空组件树。
 - `__VUE_PROD_DEVTOOLS__` 必须走 `@vitejs/plugin-vue` 的 `features.prodDevtools`。该插件在 `config` 钩子里用 `features?.prodDevtools || parseDefine(define.…) ?? false` 覆盖，手写 `define` 会被它自己的默认值顶掉（同一个坑已记录在 `packages/common/element-picker/README.md`）。
-- 传输只走同源 `BroadcastChannel`（`preset: 'broadcast'`）。客户端是同一 origin 的静态页，跨 origin 的窗口连不上，所以 `devToolsClientUrl()` 一律按 `window.location.origin` 拼绝对地址。
+- 传输同时注册两条通道：`iframe`（页内面板，`postMessage`）+ `broadcast`（同源独立窗口，历史用法）。官方客户端自己在 iframe 里选 `preset: 'iframe'`、在顶层窗口选 `preset: 'broadcast'`，页面侧两条都注册就不用猜。
+- **顺序硬约束**：`setIframeServerContext(iframe)` 必须在赋 `iframe.src` **之前**。客户端加载后第一件事就是握手，context 为空则消息被静默丢弃（表现：面板打开但组件树空白）。
+- `resolve.alias` / `dedupe` 必须把 `@vue/devtools-kit|core|shared` 收口到宿主同一份实例，否则两端各持一套状态，客户端连不上页面。
 - 客户端页面全部使用相对路径且用 memory history，部署在任意 `base` 子路径下都能直接打开，不需要服务器 rewrite。
+
+## 悬浮层结构
+
+| 节点 | 位置 | 说明 |
+| --- | --- | --- |
+| `#zjarlin-devtools-overlay` | `position: fixed` | Shadow DOM 宿主；带 `data-v-inspector-ignore`，官方检查器与自家拾取器都会跳过它 |
+| `.bar` | `left: 50%; bottom: 16px; translateX(-50%)` | 胶囊：Vue 图标按钮 + 分隔线 + 十字准星；拾取激活时多一段状态文字 |
+| `.panel` | `left: 50%; bottom: 58px` | 页内 `iframe#zjarlin-devtools-iframe`，默认 `display: none` |
+| 拾取结果卡片 | 屏幕中央底部 | 由拾取器渲染，`cardPosition: 'bottom-center'`，`bottom: 76px` 让开胶囊 |
+
+样式跑在 Shadow DOM 里：宿主的 Element Plus reset / 暗色变量影响不到它，它也不污染页面。层级取 `2147483000` 段：低于浏览器原生选择器浮层，高于业务弹窗。
 
 ## 配置与降级
 
 - `installDevTools({ enabled: false })` 时**不加载**任何依赖（`@vue/devtools-kit` + core + shared 合计约 50 KB gzip，必须懒加载）。
-- 未启动钩子时（例如启动瞬间没有权限、后来才切换角色），按钮给出「刷新页面后再打开」的提示，不抛错。
+- 面板 iframe 与拾取器都是**按需懒加载**：不点胶囊不下载客户端，不点十字准星不下载拾取器。
+- 未启动钩子时（例如启动瞬间没有权限、后来才切换角色），入口按钮给出「刷新页面后打开」，不抛错。
 - 客户端目录找不到（宿主没装 `vite-plugin-vue-devtools`）只 warning 并跳过拷贝，构建不失败。
 - 初始化异常一律 `console.warn` 吞掉：排查工具不能拖垮业务页面。
+- `import.meta.env.DEV` 下直接返回 `true`：dev server 由 `vite-plugin-vue-devtools` 提供同款底部浮条，本包不叠第二套。
 
 ## 生产可用 / 不可用
 
@@ -73,8 +100,7 @@ const app = createApp(App)
 | 组件树、组件 props / setup 状态 | 点击组件跳转源码（`openInEditor`） |
 | Router、Pinia 状态 | Vite Inspect 标签 |
 | 组件事件、性能时间线 | dev server 的 HMR 热更新链路 |
-
-宿主不要在 UI 上承诺「源码定位」；需要源码定位时用 `packages/common/element-picker` 的 `/browser` + `/location`。
+| 十字准星元素拾取 → 源码位置 + 复制（`element-picker`） | 「在编辑器打开」按钮（`editorEndpoint: false`） |
 
 ## 验证
 
@@ -90,13 +116,22 @@ npm run build
 ```bash
 ls dist/devtools/index.html dist/devtools/version.json
 grep -rl "__VUE_PROD_DEVTOOLS__" dist/assets >/dev/null && echo 'prod devtools flag 仍在'
+grep -rl "data-source-loc" dist/assets >/dev/null && echo '元素源码标记仍在'
 ```
 
-真实验收：部署后打开管理后台 → 个性化设置 → 打开 Vue DevTools，新窗口里能看到当前页面的组件树，并且选中节点能看到 props/state。没有这条证据不得宣称「生产可用」。
+真实验收（部署后、公网域名、超管登录），四条都要有证据：
+
+1. 页面**底部居中**出现胶囊，**没有**新窗口 / 新标签页；
+2. 点胶囊 → **页内**面板出现当前页组件树，选中节点能看到 props/state；
+3. 点十字准星 → 点页面元素 → **屏幕中央底部**出现源码位置卡片（`ui/src/…:行:列` 或 `studio/packages/…`），点「复制位置」得到同一串；
+4. `Esc` 退出拾取。
+
+没有这四条证据不得宣称「生产可用」。
 
 ## 宿主负责的事项
 
 - 角色/开关判定（默认建议仅 `super_admin`，演示模式放行）。
-- 在用户手势里触发打开（弹窗拦截）。
-- nginx/网关把 `/devtools/` 当静态资源直接服务，**不要**回落到 SPA 的 `index.html`。
-- 站点对外暴露面：DevTools 能看到全部组件状态，入口必须有权限门控。
+- `resolve.dedupe` 收口 `@vue/devtools-*`；编译期接上 `markSourceElements` / `sourceLocatorPlugin`。
+- nginx/网关把 `/devtools/` 当**静态目录**直接服务（正则 `^/(?:.*/)?devtools/` + `try_files $uri =404`），**不要**回落到 SPA 的 `index.html`：回退出的 `index.html` 会让客户端报 `Unexpected token '<'`。
+- 站点**不要**给 `/devtools/` 加 `X-Frame-Options` / `frame-ancestors`，否则页内 iframe 打不开。
+- 站点对外暴露面：DevTools 能看到全部组件状态，入口必须有权限门控（浮条 / 面板 / 拾取器三者同源，未授权时一个都不挂）。

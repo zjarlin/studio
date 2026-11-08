@@ -93,9 +93,11 @@ export const messages: Record<string, string> = {
   // 线上排查入口（studio/packages/common/devtools）；DevTools 客户端文案保持英文原名。
   'settings.devtools': '开发者工具',
   'settings.devtoolsHint':
-    '在新窗口打开 Vue DevTools，可查看组件树、组件状态、路由与 Pinia。仅用于排查问题。',
-  'settings.devtoolsOpen': '打开 Vue DevTools',
-  'settings.devtoolsBlocked': '浏览器拦截了新窗口，请允许本站点弹出窗口后重试。',
+    '在页面底部打开 Vue DevTools 面板，可查看组件树、组件状态、路由与 Pinia；旁边的十字准星可点选页面元素并显示源码位置。仅用于排查问题。',
+  'settings.devtoolsOpen': '在页面底部打开',
+  'settings.devtoolsClose': '收起底部面板',
+  'settings.devtoolsDevHint':
+    '开发环境由 vite-plugin-vue-devtools 提供底部浮条：⌥⇧D 切换面板，面板自带元素检查。',
   'settings.devtoolsNotReady': '本页加载时还没有你的身份信息（或未启用），刷新页面后即可打开。',
   'settings.devtoolsReload': '刷新页面后打开',
   'settings.saved': '偏好已自动保存在当前浏览器',

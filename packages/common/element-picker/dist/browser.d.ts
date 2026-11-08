@@ -48,6 +48,20 @@ export interface SourcePickerOptions {
     /** 激活状态变化回调。 */
     onChange?: (active: boolean) => void;
     /**
+     * 结果卡片位置。
+     *
+     * 默认右下角；`bottom-center` 用于和「屏幕底部居中的悬浮入口」配合，
+     * 卡片与入口同轴向上让开，不会被入口盖住。
+     */
+    cardPosition?: 'bottom-right' | 'bottom-center';
+    /**
+     * 命中这些元素的指针事件一律忽略（CSS 选择器）。
+     *
+     * 拾取器和宿主自己的悬浮入口同屏时，点入口按钮不应该被当成「拾取了一个元素」；
+     * 选择器会在事件冒泡路径上逐层匹配，所以能穿透 Shadow DOM 找到宿主容器。
+     */
+    ignore?: string;
+    /**
      * 当前页面的来源说明（宿主提供）。
      *
      * 配置驱动的页面根本没有 `.vue`，光靠元素标记只能回答「渲染在哪个壳里」；

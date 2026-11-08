@@ -26,6 +26,7 @@
     "@element-plus/icons-vue": "2.3.1",
     "@vueuse/core": "^10.9.0",
     "@zjarlin/devtools": "file:../studio/packages/common/devtools",
+    "@zjarlin/element-picker": "file:../studio/packages/common/element-picker",
     "@zjarlin/metadata-service-ui": "file:../studio/packages/common/metadata-service",
     "@zjarlin/metadata-ui": "file:../studio/packages/common/metadata-ui",
     "@zjarlin/permission-meta": "file:../studio/packages/common/permission-meta",

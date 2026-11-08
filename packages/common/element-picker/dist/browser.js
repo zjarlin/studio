@@ -24,6 +24,7 @@ const STYLE = `
 .chip b { color: #67e8f9; font-weight: 600; }
 .chip small { display: block; color: #93a4bb; font-family: inherit; font-size: 10.5px; }
 .card { position: fixed; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; pointer-events: auto; background: #0b1220; color: #e6f6ff; border: 1px solid #22304a; border-radius: 14px; box-shadow: 0 24px 60px rgba(2, 10, 25, .55); padding: 14px 14px 12px; }
+.card.bottom-center { left: 50%; right: auto; transform: translateX(-50%); bottom: 76px; width: min(560px, calc(100vw - 32px)); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .head strong { font-size: 12.5px; letter-spacing: .02em; }
 .head button { all: unset; cursor: pointer; color: #93a4bb; font-size: 15px; line-height: 1; padding: 2px 5px; border-radius: 5px; }
@@ -220,7 +221,15 @@ export function createSourcePicker(options = {}) {
         chip.style.top = `${top}px`;
     }
     function targetOf(event) {
-        const node = event.composedPath()[0];
+        const path = event.composedPath();
+        // 宿主的悬浮入口（Shadow DOM 里）也要能点：沿事件路径逐层匹配，而不是只看最内层节点。
+        if (options.ignore) {
+            for (const node of path) {
+                if (node instanceof Element && node.matches(options.ignore))
+                    return null;
+            }
+        }
+        const node = path[0];
         if (!(node instanceof Element))
             return null;
         if (host && (node === host || host.contains(node)))
@@ -274,7 +283,7 @@ export function createSourcePicker(options = {}) {
         ensureLayer();
         card?.remove();
         const panel = document.createElement('div');
-        panel.className = 'card';
+        panel.className = options.cardPosition === 'bottom-center' ? 'card bottom-center' : 'card';
         const head = document.createElement('div');
         head.className = 'head';
         const title = document.createElement('strong');

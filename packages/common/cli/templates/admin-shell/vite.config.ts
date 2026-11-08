@@ -5,6 +5,9 @@ import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import { vueDevTools as studioDevTools } from '@zjarlin/devtools/vite'
+// 元素拾取：编译期把「这段 DOM 写在哪个文件第几行」写进元素属性，
+// 生产站点上也能回答「这块界面来自哪个 .vue」。与 DevTools 面板的十字准星配套。
+import { markSourceElements, sourceLocatorPlugin } from '@zjarlin/element-picker/vite'
 import { pageCatalog } from '@zjarlin/permission-meta/page-catalog-plugin'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import AutoImport from 'unplugin-auto-import/vite'
@@ -27,6 +30,21 @@ const resolveStudioPackages = () => {
   throw new Error('未找到 studio/packages：应用必须检出 studio 子模块')
 }
 
+/** 本应用前端目录（flat 布局是 <repo>/ui，legacy 布局是 <repo>/apps/<app>/ui）。 */
+const uiRoot = fileURLToPath(new URL('.', import.meta.url))
+
+/**
+ * 源码位置的基准要取**仓库根**：位置属性是仓库内相对路径，
+ * 跨 ui/src 与 studio/packages 时必须指到同一层，否则卡片给出的是错目录。
+ */
+const repoRoot = path.dirname(path.dirname(resolveStudioPackages()))
+
+/** 清单要扫的目录：相对仓库根，随布局（flat / legacy）自动算，不写死 `ui/src`。 */
+const sourceDirectories = [
+  path.relative(repoRoot, path.join(uiRoot, 'src')),
+  path.relative(repoRoot, resolveStudioPackages())
+].map((directory) => directory.split(path.sep).join('/'))
+
 export default defineConfig(({ command, mode, isPreview }) => {
   const environment = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'API_PROXY_')
   const proxy =
@@ -43,9 +61,16 @@ export default defineConfig(({ command, mode, isPreview }) => {
     base: appConfig.basePath,
     plugins: [
       ...pageCatalog({ hostViews: ['src/pages', 'src/views'] }),
-      // 生产构建也要能打开 DevTools：features.prodDevtools 关掉会让组件树变空。
-      // dev server 用官方插件；生产由 studio 插件把客户端拷进 dist/devtools/。
-      vue({ features: { prodDevtools: true } }),
+      // 生产构建也要能打开 DevTools：features.prodDevtools 关掉会让组件树变空
+      // （组件树一空，元素拾取也拿不到组件链）。dev server 用官方插件；
+      // 生产由 studio 插件把客户端拷进 dist/devtools/。
+      vue({
+        features: { prodDevtools: true },
+        // 在编译器里写属性（不是在源码字符串上插字符），sourcemap 不受影响。
+        template: { compilerOptions: { nodeTransforms: [markSourceElements({ root: repoRoot })] } }
+      }),
+      // 生产构建的 __file 只剩 basename，靠这份本地 .vue 清单还原目录。
+      sourceLocatorPlugin({ root: repoRoot, directories: sourceDirectories }),
       vueJsx(),
       command === 'serve' && !isPreview && vueDevTools(),
       studioDevTools(),

@@ -2,11 +2,17 @@
 // 不要从这里再导出，否则浏览器包会跟着拖进 Node 内置模块。
 export {
   DEVTOOLS_CLIENT_PATH,
+  closeDevToolsPanel,
+  destroyDevToolsPanel,
   devToolsClientUrl,
   installDevTools,
   isDevToolsInstalled,
-  openDevTools,
+  isDevToolsPanelOpen,
+  isServerDevToolsActive,
+  onDevToolsPanelChange,
+  openDevToolsPanel,
+  toggleDevToolsPanel,
   type DevToolsClientOptions,
-  type InstallDevToolsOptions,
-  type OpenDevToolsOptions
+  type DevToolsPanelOptions,
+  type InstallDevToolsOptions
 } from './runtime'

@@ -1,21 +1,28 @@
-// 运行期：让生产包也带得动 Vue DevTools。
+// 运行期：让生产包也带得动 Vue DevTools，并提供「页面底部居中的悬浮条 + 页内面板」。
 //
 // Vue 3 的 renderer 在模块求值时就调用 setDevtoolsHook()，此时钩子还不存在，
 // 于是事件先进 buffer，钩子 3 秒内不出现就丢弃。app:init 在 mount 时发出，
 // 因此 installDevTools() 必须在 createApp()/mount() 之前完成。
 //
-// 传输只走同源 BroadcastChannel（preset: 'broadcast'）：DevTools 客户端是同一
-// origin 下的静态页面，不需要 iframe，也不需要给 Vite 开任何接口。
-// 生产环境没有 dev server，Vite 专属能力（打开源码、Vite Inspect）一律不注册。
+// 面板形态与官方 dev overlay 一致：页面底部居中的胶囊按钮，点开是**页内 iframe**，
+// 不是 window.open 的独立窗口。客户端在同一 origin 的 iframe 里会自己选 preset:'iframe'，
+// 页面侧只要同时注册 broadcast 与 iframe 两条通道即可。生产环境没有 dev server，
+// Vite 专属能力（打开源码、Vite Inspect）一律不注册。
 
 /**
  * 开发服务已经由 vite-plugin-vue-devtools 提供整套 DevTools（浮按钮 + `__devtools__/`），
- * 这里不再二次注册钩子：同一页面两套 hook / 两套 broadcast 通道会互相打架。
+ * 这里不再二次注册钩子：同一页面两套 hook / 两套通道会互相打架。
  */
 const DEV_SERVER_DEVTOOLS = import.meta.env.DEV
 
 /** 运行期是否已初始化；宿主的入口按钮据此判断。「已就绪」标记挂在 window 上，便于热重载复用。 */
 const GLOBAL_FLAG = '__ZJARLIN_DEVTOOLS__'
+
+/** 悬浮层的 DOM id：重复打开时复用它，不叠加第二份。 */
+const OVERLAY_ID = 'zjarlin-devtools-overlay'
+
+/** 宿主用来同步按钮文案的自定义事件；只带一个布尔，不承载任何业务语义。 */
+const PANEL_EVENT = 'zjarlin:devtools-panel'
 
 /** 静态客户端在 dist 下的相对位置，与 vite 插件的 outputDir 默认值一致。 */
 export const DEVTOOLS_CLIENT_PATH = 'devtools/index.html'
@@ -30,11 +37,9 @@ export interface DevToolsClientOptions {
   clientPath?: string
 }
 
-export interface OpenDevToolsOptions extends DevToolsClientOptions {
-  /** 窗口名；同名窗口复用，避免每点一次多开一个标签。 */
-  windowName?: string
-  /** window.open 的 features 串。 */
-  features?: string
+export interface DevToolsPanelOptions extends DevToolsClientOptions {
+  /** 面板初始是否展开；默认 false（先只露出底部胶囊）。 */
+  open?: boolean
 }
 
 let installPromise: Promise<boolean> | undefined
@@ -60,24 +65,48 @@ export const installDevTools = (options: InstallDevToolsOptions = {}): Promise<b
   return installPromise
 }
 
+/** 浏览器侧通道依赖：钩子套件本身（与宿主共用同一份实例）。 */
+type DevToolsKit = typeof import('@vue/devtools-kit')
+
 const bootDevTools = async (): Promise<boolean> => {
   try {
-    const [{ devtools, createRpcServer, setDevToolsEnv }, { functions }] = await Promise.all([
-      import('@vue/devtools-kit'),
-      import('@vue/devtools-core')
-    ])
-    // vitePluginDetected=false：没有 Vite 服务端，客户端不用去找 __devtools__ 接口。
-    setDevToolsEnv({ vitePluginDetected: false })
-    devtools.init()
-    createRpcServer(functions, { preset: 'broadcast' })
+    const [kit, core] = await Promise.all([import('@vue/devtools-kit'), import('@vue/devtools-core')])
+    registerChannels(kit, core.functions)
     const target = flags()
     if (target) target[GLOBAL_FLAG] = true
+    // 钩子就绪后立刻把底部居中胶囊挂出来（面板默认收起）：
+    // 排障入口要「一眼可见」，藏在设置抽屉里的话用户根本找不到元素拾取器。
+    mountOverlay()
     return true
   } catch (error) {
     console.warn('[devtools] Vue DevTools 初始化失败，已跳过（不影响页面运行）。', error)
     return false
   }
 }
+
+/**
+ * 注册两条 RPC 通道。
+ *
+ * - `broadcast`：同源独立窗口（历史用法）走 BroadcastChannel；
+ * - `iframe`：页内面板走 postMessage（必须先 `setIframeServerContext(iframe)` 再收发）。
+ *
+ * 两条通道共用一个 function 表：客户端在 iframe 里自己选 preset:'iframe'，
+ * 在顶层窗口里选 preset:'broadcast'，页面侧不必猜。
+ */
+const registerChannels = (kit: DevToolsKit, functions: object): void => {
+  // vitePluginDetected=false：没有 Vite 服务端，客户端不用去找 __devtools__ 接口。
+  kit.setDevToolsEnv({ vitePluginDetected: false })
+  kit.devtools.init()
+  kit.createRpcServer(functions, { preset: 'broadcast' })
+  // iframe 通道的收发都按需读 context；此时 iframe 还没建也没关系，建好后 set 一次即可。
+  kit.createRpcServer(functions, { preset: 'iframe' })
+}
+
+/**
+ * 开发环境是否由官方插件接管（dev 下已有同款底部浮条，这里不再叠一套）。
+ * 入口 UI 据此显示说明而不是按钮。
+ */
+export const isServerDevToolsActive = (): boolean => DEV_SERVER_DEVTOOLS
 
 /** 钩子是否已就绪；未就绪时入口提示用户刷新页面。 */
 export const isDevToolsInstalled = (): boolean =>
@@ -88,7 +117,7 @@ export const isDevToolsInstalled = (): boolean =>
  *
  * 生产：`<base>/devtools/index.html`，由构建期插件从官方包里拷进 dist。
  * 开发：vite-plugin-vue-devtools 自己提供 `__devtools__/`，直接复用。
- * 一律按当前 origin 拼绝对地址——BroadcastChannel 按 origin 隔离，跨域窗口连不上。
+ * 一律按当前 origin 拼绝对地址——iframe 与 broadcast 都按 origin 隔离，跨域连不上。
  */
 export const devToolsClientUrl = (options: DevToolsClientOptions = {}): string => {
   const base = import.meta.env.BASE_URL || '/'
@@ -100,17 +129,270 @@ export const devToolsClientUrl = (options: DevToolsClientOptions = {}): string =
   return new URL(`${prefix}${relative}`, origin).toString()
 }
 
+/* -------------------------------------------------------------------------- */
+/* 悬浮层：底部居中的胶囊 + 页内 iframe 面板                                    */
+/* -------------------------------------------------------------------------- */
+
+/** 悬浮层里需要反复访问的节点；建一次，之后只改状态。 */
+interface Overlay {
+  readonly host: HTMLElement
+  readonly pill: HTMLElement
+  readonly panelButton: HTMLButtonElement
+  readonly pickButton: HTMLButtonElement
+  /** 拾取激活时在胶囊里显示的说明；不用单独的浮层，避免和底部面板/结果卡片抢位。 */
+  readonly status: HTMLElement
+  readonly panel: HTMLElement
+  readonly slot: HTMLElement
+  iframe?: HTMLIFrameElement
+  open: boolean
+}
+
+/** 拾取器的公开形状：只用到 toggle / active / destroy。 */
+interface SourcePickerLike {
+  readonly active: boolean
+  toggle(): void
+  destroy(): void
+}
+
+let overlay: Overlay | null = null
+let picker: SourcePickerLike | null = null
+
 /**
- * 打开 DevTools 客户端窗口（必须在用户手势里调用，否则会被拦截）。
- * 返回新窗口；被浏览器拦截时返回 null，由宿主提示用户允许弹窗。
+ * 悬浮层样式。
+ *
+ * 跑在 Shadow DOM 里：宿主的全局样式（Element Plus 的 reset、暗色变量）都影响不到它，
+ * 它也不会污染页面。层级取 2147483000 段，低于浏览器自带选择器浮层，高于业务弹窗。
  */
-export const openDevTools = (options: OpenDevToolsOptions = {}): Window | null => {
+const OVERLAY_STYLE = `
+:host { all: initial; }
+.bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 9999px; background: rgba(17, 24, 39, .92); color: #e6f6ff; box-shadow: 0 10px 30px rgba(2, 10, 25, .45); border: 1px solid rgba(148, 163, 184, .35); backdrop-filter: blur(10px); font: 500 12px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; z-index: 2147483001; user-select: none; }
+.bar button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-width: 30px; padding: 0 8px; border-radius: 9999px; cursor: pointer; color: inherit; transition: background .15s ease, color .15s ease; }
+.bar button:hover { background: rgba(255, 255, 255, .12); }
+.bar button:focus-visible { outline: 2px solid #22d3ee; outline-offset: 1px; }
+.bar button.active { background: rgba(0, 220, 130, .22); color: #7dffc0; }
+.bar button[data-role="panel"] { padding: 0 10px; }
+.bar svg { width: 16px; height: 16px; display: block; }
+.bar .label { font-size: 12px; letter-spacing: .01em; white-space: nowrap; }
+.bar .divider { width: 1px; height: 14px; background: rgba(148, 163, 184, .35); margin: 0 2px; }
+.panel { position: fixed; left: 50%; bottom: 58px; transform: translateX(-50%); width: min(1280px, calc(100vw - 24px)); height: min(70vh, 900px); border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 24px 60px rgba(2, 10, 25, .45); border: 1px solid rgba(148, 163, 184, .35); z-index: 2147483000; display: none; }
+.panel.open { display: block; }
+.panel .slot { width: 100%; height: 100%; }
+.bar .status { display: none; padding: 0 8px 0 4px; color: #7dffc0; font-size: 11.5px; white-space: nowrap; }
+.bar.picking .status { display: inline; }
+`
+
+const VUE_ICON = `<svg viewBox="0 0 256 198" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#41B883" d="M204.8 0H256L128 220.8L0 0h97.92L128 51.2L157.44 0h47.36Z"/><path fill="#41B883" d="m0 0l128 220.8L256 0h-51.2L128 132.48L50.56 0H0Z"/><path fill="#35495E" d="M50.56 0L128 133.12L204.8 0h-47.36L128 51.2L97.92 0H50.56Z"/></svg>`
+
+/** 十字准星：与 Chrome / 官方 overlay 的「检查元素」同一个语义。 */
+const PICK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r=".5" fill="currentColor"/><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0m7-9v2m-9 7h2m7 7v2m7-9h2"/></svg>`
+
+const buildOverlay = (): Overlay => {
+  const host = document.createElement('div')
+  host.id = OVERLAY_ID
+  // 官方 DevTools 自己的检查器会跳过带这个属性的节点；拾取器也按它忽略点击。
+  host.setAttribute('data-v-inspector-ignore', 'true')
+  host.setAttribute('data-zjarlin-devtools-overlay', '')
+  const shadow = host.attachShadow({ mode: 'open' })
+
+  const style = document.createElement('style')
+  style.textContent = OVERLAY_STYLE
+
+  const bar = document.createElement('div')
+  bar.className = 'bar'
+
+  const panelButton = document.createElement('button')
+  panelButton.type = 'button'
+  panelButton.dataset.role = 'panel'
+  panelButton.title = '打开 / 收起 Vue DevTools 面板'
+  panelButton.innerHTML = `${VUE_ICON}<span class="label">Vue DevTools</span>`
+
+  const divider = document.createElement('span')
+  divider.className = 'divider'
+
+  const pickButton = document.createElement('button')
+  pickButton.type = 'button'
+  pickButton.dataset.role = 'pick'
+  pickButton.title = '元素拾取：点页面元素查看源码位置（Esc 退出）'
+  pickButton.setAttribute('aria-label', '元素拾取')
+  pickButton.innerHTML = PICK_ICON
+
+  bar.append(panelButton, divider, pickButton)
+
+  const panel = document.createElement('div')
+  panel.className = 'panel'
+  const slot = document.createElement('div')
+  slot.className = 'slot'
+  panel.append(slot)
+
+  // 拾取提示放在胶囊内部：底部只有一条居中的悬浮条，不再额外浮一层说明。
+  const status = document.createElement('span')
+  status.className = 'status'
+  status.textContent = '点击元素查看源码位置，Esc 退出'
+  bar.append(status)
+
+  shadow.append(style, panel, bar)
+  // 入口在 createApp() 之前安装，模块脚本执行时 body 一般已存在；
+  // 极端情况（head 内联调用）下等 DOM 就绪再挂，避免直接抛错打断业务。
+  const attach = (): void => {
+    if (!host.isConnected) document.body.append(host)
+  }
+  if (document.body) attach()
+  else document.addEventListener('DOMContentLoaded', attach, { once: true })
+
+  return {
+    host,
+    pill: bar,
+    panelButton,
+    pickButton,
+    status,
+    panel,
+    slot,
+    open: false
+  }
+}
+
+/** 面板开关同步给宿主（入口按钮文案要用），不承载任何业务数据。 */
+const emitPanelState = (open: boolean): void => {
+  window.dispatchEvent(new CustomEvent(PANEL_EVENT, { detail: { open } }))
+}
+
+/** 订阅面板开关；返回取消订阅函数。 */
+export const onDevToolsPanelChange = (listener: (open: boolean) => void): (() => void) => {
+  const handler = (event: Event): void => {
+    listener(Boolean((event as CustomEvent<{ open?: boolean }>).detail?.open))
+  }
+  window.addEventListener(PANEL_EVENT, handler)
+  return () => window.removeEventListener(PANEL_EVENT, handler)
+}
+
+/**
+ * 建 iframe 并把页面侧通道指向它。
+ *
+ * 顺序不能反：`setIframeServerContext()` 之后通道才知道往哪个窗口 post；
+ * 客户端在 iframe 里加载时第一件事就是握手，context 为空会静默丢消息。
+ */
+const ensureIframe = async (state: Overlay, options: DevToolsClientOptions): Promise<void> => {
+  if (state.iframe) return
+  await installDevTools()
+  const iframe = document.createElement('iframe')
+  iframe.id = 'zjarlin-devtools-iframe'
+  iframe.title = 'Vue DevTools'
+  iframe.setAttribute('data-v-inspector-ignore', 'true')
+  // 不设 sandbox：同源面板要读页面侧的 RPC，跨文档限制会让组件树永远空着。
+  iframe.style.cssText = 'width:100%;height:100%;border:0;display:block;background:#fff'
+  state.slot.append(iframe)
+  state.iframe = iframe
+  try {
+    const kit = await import('@vue/devtools-kit')
+    // 先登记 context 再赋 src：客户端一加载就会握手，context 为空会静默丢消息。
+    kit.setIframeServerContext(iframe)
+  } catch (error) {
+    console.warn('[devtools] 页内面板通道建立失败，面板仍可打开但读不到组件树。', error)
+  }
+  iframe.src = devToolsClientUrl(options)
+}
+
+/** 拾取器：懒加载，只有真的点了十字准星才下载这一小块。 */
+const ensurePicker = async (state: Overlay): Promise<SourcePickerLike> => {
+  if (picker) return picker
+  const { createSourcePicker } = await import('../../element-picker/src/browser.ts')
+  picker = createSourcePicker({
+    // 结果卡片与胶囊同轴，落在「屏幕中央底部」而不是右下角。
+    cardPosition: 'bottom-center',
+    // 点悬浮条自己不算拾取元素。
+    ignore: '[data-zjarlin-devtools-overlay]',
+    // 生产站点没有 Vite 的 /__open-in-editor，别给一个点了没反应的按钮。
+    editorEndpoint: false,
+    labels: {
+      title: '元素定位',
+      hint: '点击元素查看源码位置；Esc 退出',
+      empty: '该元素没有源码标记：宿主未开启元素标记，或这块 DOM 由第三方组件/JS 动态创建',
+      copy: '复制位置',
+      copied: '已复制',
+      ambiguous: '同名文件，需确认目录'
+    },
+    onChange: (active) => {
+      state.pickButton.classList.toggle('active', active)
+      // 拾取提示就挂在胶囊里：底部只有一条居中悬浮条，不再额外浮一层说明。
+      state.pill.classList.toggle('picking', active)
+    }
+  }) as SourcePickerLike
+  return picker
+}
+
+const togglePicking = async (state: Overlay): Promise<void> => {
+  const instance = await ensurePicker(state)
+  instance.toggle()
+}
+
+/** 面板当前是否展开；未挂载时为 false。 */
+export const isDevToolsPanelOpen = (): boolean => Boolean(overlay?.open)
+
+const setOpen = (state: Overlay, open: boolean, options: DevToolsClientOptions): void => {
+  state.open = open
+  state.panel.classList.toggle('open', open)
+  state.panelButton.classList.toggle('active', open)
+  if (open) {
+    void ensureIframe(state, options)
+    // 展开面板时收起拾取器：两者的点击语义冲突（点页面 vs 点面板）。
+    if (picker?.active) picker.toggle()
+  }
+  emitPanelState(open)
+}
+
+/** 最近一次显式传入的客户端路径；悬浮条上的按钮复用它，不必重复传参。 */
+let clientOptions: DevToolsClientOptions = {}
+
+/**
+ * 建立（或复用）底部悬浮条；只建 DOM，不改开合状态。
+ *
+ * 用函数声明而不是 const：bootDevTools 里要先挂条再返回，函数声明的提升让
+ * 调用点与定义点的顺序不影响正确性。
+ */
+function mountOverlay(): Overlay | null {
   if (typeof window === 'undefined') return null
-  const popup = window.open(
-    devToolsClientUrl(options),
-    options.windowName ?? '__zjarlin_devtools_client__',
-    options.features ?? 'popup,width=1440,height=920'
-  )
-  popup?.focus()
-  return popup
+  if (!overlay) {
+    const state = buildOverlay()
+    state.panelButton.addEventListener('click', () => setOpen(state, !state.open, clientOptions))
+    state.pickButton.addEventListener('click', () => void togglePicking(state))
+    overlay = state
+  }
+  return overlay
+}
+
+/**
+ * 打开页面底部的 DevTools 面板。
+ *
+ * 幂等：重复调用只会展开同一个面板，不会叠加第二份 DOM。胶囊本身在钩子就绪时
+ * 就已经挂好（见 bootDevTools），所以这里只负责展开。
+ */
+export const openDevToolsPanel = (options: DevToolsPanelOptions = {}): void => {
+  const state = mountOverlay()
+  if (!state) return
+  clientOptions = { clientPath: options.clientPath }
+  setOpen(state, options.open ?? true, clientOptions)
+}
+
+/** 收起面板，保留底部胶囊（随时能再打开）。 */
+export const closeDevToolsPanel = (): void => {
+  if (!overlay) return
+  setOpen(overlay, false, {})
+}
+
+/** 入口按钮用：展开/收起一步切换。 */
+export const toggleDevToolsPanel = (options: DevToolsPanelOptions = {}): void => {
+  if (!overlay) {
+    openDevToolsPanel({ ...options, open: options.open ?? true })
+    return
+  }
+  setOpen(overlay, !overlay.open, options)
+}
+
+/** 彻底卸载悬浮层（一般只在宿主切换身份时用）。 */
+export const destroyDevToolsPanel = (): void => {
+  picker?.destroy()
+  picker = null
+  overlay?.host.remove()
+  overlay = null
+  clientOptions = {}
 }
