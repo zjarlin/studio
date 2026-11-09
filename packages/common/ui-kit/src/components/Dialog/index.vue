@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElButton, ElDialog, ElScrollbar } from 'element-plus'
-import { Icon } from './Icon'
-import { useI18n } from '@/hooks/web/useI18n'
+import { Icon } from '../Icon'
+// 文案走宿主端口：包内不 import 应用壳的 `@/hooks/web/useI18n`。
+import { useI18n } from '@ui-kit/host'
 
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(

@@ -52,7 +52,11 @@ export const UPLOAD_FILE_API: InjectionKey<UploadFileApi> = Symbol(
  * 获得上传 URL
  */
 export const getUploadUrl = (): string => {
-  return import.meta.env.VITE_BASE_URL + import.meta.env.VITE_API_URL + '/infra/file/upload'
+  // 只在未注入 httpRequest 时作为 el-upload 的 action 展示用；
+  // 真正的上传由宿主注入的 FileApi 完成。两个变量缺失时不要拼出 "undefined"。
+  const base = (import.meta.env.VITE_BASE_URL as string | undefined) ?? ''
+  const api = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
+  return `${base}${api}/infra/file/upload`
 }
 
 export const useUpload = (

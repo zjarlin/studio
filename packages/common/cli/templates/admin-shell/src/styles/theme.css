@@ -134,8 +134,8 @@ p {
   scrollbar-color: var(--left-menu-text-color) transparent;
 }
 .app-navigation .el-menu,
-.app-menu-popper .el-menu,
-.app-menu-popper {
+.navigation-menu-popper .el-menu,
+.navigation-menu-popper {
   --el-menu-text-color: var(--left-menu-text-color);
   --el-menu-hover-bg-color: var(--left-menu-bg-color);
   --el-menu-bg-color: var(--left-menu-bg-color);
@@ -153,13 +153,13 @@ p {
   min-width: 0;
 }
 .app-navigation .el-sub-menu.is-active > .el-sub-menu__title,
-.app-menu-popper .el-sub-menu.is-active > .el-sub-menu__title {
+.navigation-menu-popper .el-sub-menu.is-active > .el-sub-menu__title {
   color: var(--left-menu-text-active-color);
 }
 .app-navigation .el-menu-item:hover,
 .app-navigation .el-sub-menu__title:hover,
-.app-menu-popper .el-menu-item:hover,
-.app-menu-popper .el-sub-menu__title:hover {
+.navigation-menu-popper .el-menu-item:hover,
+.navigation-menu-popper .el-sub-menu__title:hover {
   color: var(--left-menu-text-active-color);
   background: var(--left-menu-bg-color);
 }
@@ -168,11 +168,11 @@ p {
   background: var(--left-menu-bg-light-color);
 }
 .app-navigation .el-menu-item.is-active,
-.app-menu-popper .el-menu-item.is-active {
+.navigation-menu-popper .el-menu-item.is-active {
   background: var(--left-menu-bg-active-color);
   color: var(--left-menu-text-active-color);
 }
-.app-menu-title {
+.navigation-menu__title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -184,11 +184,11 @@ p {
 .app-navigation .el-menu--collapse > .is-active > .el-sub-menu__title {
   background: var(--left-menu-collapse-bg-active-color);
 }
-.app-menu-popper.el-popper {
+.navigation-menu-popper.el-popper {
   background: var(--left-menu-bg-color);
   border-color: var(--left-menu-bg-light-color);
 }
-.app-menu-popper .el-popper__arrow::before {
+.navigation-menu-popper .el-popper__arrow::before {
   background: var(--left-menu-bg-color);
   border-color: var(--left-menu-bg-light-color);
 }

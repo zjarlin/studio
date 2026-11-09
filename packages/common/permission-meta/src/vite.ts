@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import path from 'node:path'
 import { parse as parseSfc } from 'vue/compiler-sfc'
 import type { CompilerOptions } from 'vue/compiler-sfc'
+import type { TemplateNodeTransform } from './directive.ts'
 import type { Plugin, ResolvedConfig } from 'vite'
 import {
   META_DIRECTIVE,
@@ -28,8 +29,11 @@ import {
   type MetaNode,
 } from './meta.ts'
 
-/** 交给 plugin-vue 的 `template.compilerOptions.nodeTransforms`。 */
-export type TemplateNodeTransform = NonNullable<CompilerOptions['nodeTransforms']>[number]
+export { demotePermissionDirectives } from './directive.ts'
+export type {
+  DemotePermissionDirectivesOptions,
+  TemplateNodeTransform,
+} from './directive.ts'
 
 /** 指令参数用的静态字符串表达式：编译期常量，运行期不进取值逻辑。 */
 interface StaticExpression {

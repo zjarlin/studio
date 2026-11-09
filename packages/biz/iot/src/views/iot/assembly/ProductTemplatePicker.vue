@@ -34,7 +34,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { MagicStick } from '@element-plus/icons-vue'
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import type { AssemblyContext } from './useAssembly'
 const props = defineProps<{ context: AssemblyContext }>()
 const config = computed(() => props.context.configuration.value)

@@ -58,10 +58,10 @@ internal fun renderPage(
     val dictionaryFunctions = dictionaryFunctions(visibleQueryFields.map(FrontendQueryField::field))
     val dictionaryImport = dictionaryFunctions
         .takeIf(Set<String>::isNotEmpty)
-        ?.let { functions -> "import { ${functions.joinToString()} } from '@/utils/dict'\n" }
+        ?.let { functions -> "import { ${functions.joinToString()} } from '@ui-kit/host'\n" }
         .orEmpty()
     val dateImport = if (visibleFields.any(LowcodeFieldMeta::isTemporal)) {
-        "import { dateFormatter } from '@/utils/formatTime'\n"
+        "import { dateFormatter } from '@ui-kit/utils/format-time'\n"
     } else {
         ""
     }
@@ -203,7 +203,7 @@ internal fun renderPage(
     }
     val selectionListener = if ("DELETE_LIST" in operations) " @selection-change=\"handleSelectionChange\"" else ""
     val exportImports = if (excel?.exportEnabled == true) {
-        "import request from '@/config/axios'\nimport download from '@/utils/download'\n"
+        "import request from '@ui-kit/http'\nimport download from '@ui-kit/utils/download'\n"
     } else {
         ""
     }

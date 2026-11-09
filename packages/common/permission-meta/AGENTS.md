@@ -49,6 +49,27 @@ installPermissionMeta(app, { granted: () => session.permissions })
 - `v-meta` 编译后必须删净，产物里不得残留指令或对应的 `resolveDirective('meta')`。
 - 不要为了「少写 id」引入运行期推导：`metaId` 必须是编译期常量。
 
+## 权限指令降级（`./directive`）
+
+`v-hasPermi` / `v-hasRole` 是**已弃用**写法，但存量调用点仍要能工作，且不得再出现
+「元素隐藏了、子组件照样挂载、`onMounted` 照样发请求」。
+
+- 运行期指令**物理上无法**阻止创建：`mountElement` 先 `mountChildren()` 后 `beforeMount`，
+  `mountComponent` 先 `setupComponent()` 后跑 vnode 指令钩子。不要试图在运行期「修好它」。
+- 唯一解是编译期降级：`demotePermissionDirectives()` 把指令改写成 `v-if`，
+  条件表达式是 `$hasPermi([...])` / `$hasRole([...])`，由宿主挂在 `app.config.globalProperties`。
+- 实现必须在**根节点**一次遍历整棵树：本包 transform 排在结构化指令 transform 之后，
+  只有 ROOT 时 `v-if` / `v-else` 还是模板原样，子节点的分支早已被 `transformIf` 拆走。
+- 合并规则：无 `v-if` → 新增；有 `v-if` / `v-else-if` → 相与；有 `v-else` → 升级为 `v-else-if`；
+  同元素多指令按 `&&` 合并。改 `exp.content` 会生成 `_ctx.(...)` 坏代码，必须新建表达式节点。
+- 裸 `<template v-hasPermi>` 补了 `v-if` 后要同步 `tagType = 3`，否则产物是真实 `<template>` 元素、内容不渲染。
+- 与 `v-for` 同元素只能引用常量：`v-if` 优先级更高，条件在循环作用域之外求值；需要按行判断时把门提到外层 `<template>`。
+- 新代码不再写指令：用 `<Auth permi>` / `<Auth role>`（`@zjarlin/ui-kit/components/Auth`）或 `v-if="$hasPermi([...])"`。
+  宿主对残留指令只在 dev 打一次弃用提示，运行期直接隐藏保留为兜底。
+
+改动这段逻辑必须同时跑 `pnpm test`（含 `test/directive.test.ts`）与宿主真机模板编译，
+不要只看单元测试：结构化指令的 transform 顺序是最容易回归的地方。
+
 ## 验证
 
 在本包目录执行（`pnpm install` 之后）：

@@ -25,7 +25,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { ICellRendererParams } from 'ag-grid-community'
-import { useDictStore } from '@/store/modules/dict'
+import { useDictStore } from '@ui-kit/host'
 import type { ThingPropertyRow } from './thingModelDocument'
 
 interface DictOption {

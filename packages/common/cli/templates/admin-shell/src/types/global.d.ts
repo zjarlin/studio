@@ -19,13 +19,21 @@ declare global {
 
 declare module 'vue' {
   export interface GlobalComponents {
-    ContentWrap: (typeof import('../components/ContentWrap.vue'))['default']
-    Dialog: (typeof import('../components/Dialog.vue'))['default']
-    DictTag: (typeof import('../components/DictTag/src/DictTag.vue'))['default']
-    Icon: (typeof import('../components/Icon/Icon.vue'))['default']
-    IconSelect: (typeof import('../components/IconSelect.vue'))['default']
-    Pagination: (typeof import('../components/Pagination.vue'))['default']
-    Tooltip: (typeof import('../components/Tooltip.vue'))['default']
+    // 模板全局组件的唯一实现在 studio/packages/common/ui-kit（compat 只做注册）。
+    Auth: (typeof import('@ui-kit/components/Auth'))['Auth']
+    ContentWrap: (typeof import('@ui-kit/components/ContentWrap'))['ContentWrap']
+    Dialog: (typeof import('@ui-kit/components/Dialog'))['Dialog']
+    DictTag: (typeof import('@ui-kit/components/DictTag'))['DictTag']
+    Icon: (typeof import('@ui-kit/components/Icon'))['Icon']
+    IconSelect: (typeof import('@ui-kit/components/IconSelect'))['IconSelect']
+    Pagination: (typeof import('@ui-kit/components/Pagination'))['Pagination']
+    Tooltip: (typeof import('@ui-kit/components/Tooltip'))['Tooltip']
+  }
+
+  // 编译期把 v-hasPermi / v-hasRole 降级成 v-if 后，模板表达式里用到这两个全局方法。
+  export interface ComponentCustomProperties {
+    $hasPermi: (values: string[]) => boolean
+    $hasRole: (values: string[]) => boolean
   }
 }
 

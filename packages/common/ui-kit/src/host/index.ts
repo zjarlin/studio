@@ -40,7 +40,17 @@ export {
   type HostDictStoreLike
 } from './dict'
 export { configureHostI18n, useI18n, t, createTranslator } from './i18n'
-export { configureHostPermission, checkPermi, checkRole } from './permission'
+export {
+  configureHostPermission,
+  checkPermi,
+  checkRole,
+  allows,
+  usePermission,
+  useRole,
+  type PermissionGate,
+  type PermissionHooks,
+  type PermissionValues
+} from './permission'
 export {
   configureHostMessage,
   message,

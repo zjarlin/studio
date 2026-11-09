@@ -8,6 +8,10 @@ import { vueDevTools as studioDevTools } from '@zjarlin/devtools/vite'
 // 元素拾取：编译期把「这段 DOM 写在哪个文件第几行」写进元素属性，
 // 生产站点上也能回答「这块界面来自哪个 .vue」。与 DevTools 面板的十字准星配套。
 import { markSourceElements, sourceLocatorPlugin } from '@zjarlin/element-picker/vite'
+// 权限指令降级：v-hasPermi / v-hasRole 在编译期改写成 v-if。
+// 运行期指令只能 display:none（子组件已经挂载、onMounted 已经发请求），
+// 只有 v-if 才能保证「没权限 = 组件不存在 = 接口不调用」。
+import { demotePermissionDirectives } from '@zjarlin/permission-meta/directive'
 import { pageCatalog } from '@zjarlin/permission-meta/page-catalog-plugin'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import AutoImport from 'unplugin-auto-import/vite'
@@ -67,7 +71,15 @@ export default defineConfig(({ command, mode, isPreview }) => {
       vue({
         features: { prodDevtools: true },
         // 在编译器里写属性（不是在源码字符串上插字符），sourcemap 不受影响。
-        template: { compilerOptions: { nodeTransforms: [markSourceElements({ root: repoRoot })] } }
+        template: {
+          compilerOptions: {
+            nodeTransforms: [
+              markSourceElements({ root: repoRoot }),
+              // dev server 打印存量调用点（文件:行:列），构建时不刷屏。
+              demotePermissionDirectives({ warn: command === 'serve' })
+            ]
+          }
+        }
       }),
       // 生产构建的 __file 只剩 basename，靠这份本地 .vue 清单还原目录。
       sourceLocatorPlugin({ root: repoRoot, directories: sourceDirectories }),
@@ -78,7 +90,9 @@ export default defineConfig(({ command, mode, isPreview }) => {
         imports: [
           'vue',
           'vue-router',
-          { '@/hooks/web/useMessage': ['useMessage'], '@/hooks/web/useI18n': ['useI18n'] }
+          // 页面包唯一使用的消息/词条门面来自 @ui-kit/host（宿主端口注入），
+          // 不再 auto-import 应用壳的 hooks —— 那会让包绑定壳的 i18n 与路由。
+          { '@ui-kit/host': ['useMessage', 'useI18n'] }
         ],
         dts: false
       }),

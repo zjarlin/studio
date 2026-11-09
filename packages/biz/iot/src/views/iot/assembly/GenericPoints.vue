@@ -85,7 +85,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useDictStore } from '@/store/modules/dict'
+import { useDictStore } from '@ui-kit/host'
 import type { AssemblyContext } from './useAssembly'
 import type { ConnectionConfiguration } from './types'
 import ProtocolAddressInput from './ProtocolAddressInput.vue'

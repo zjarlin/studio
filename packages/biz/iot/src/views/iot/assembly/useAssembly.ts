@@ -1,5 +1,5 @@
 import { computed, ref, toRaw } from 'vue'
-import request from '@/config/axios'
+import request from '@ui-kit/http'
 import type { WorkspaceOwner } from '@iot/components/DetailWorkspacePanel/registry'
 import type { AssemblyConfiguration, AssemblyView, ModelDocument, DriverDescriptor, Affordance } from './types'
 import { mergeModels, modelOptionsAfterSearch, modelSearchParams } from './modelLibrary.mjs'

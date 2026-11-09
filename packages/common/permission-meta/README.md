@@ -20,6 +20,54 @@
 | `@zjarlin/permission-meta/meta` | 纯函数：模板 AST → 元树。无 vite、无 Vue 运行时，可整体搬走 | 无 |
 | `@zjarlin/permission-meta/runtime` | `v-permission-meta` 指令：拿编译期写死的 `metaId` 查授权集合 | vue |
 
+## 权限指令降级：`v-hasPermi` / `v-hasRole` → `v-if`
+
+**运行期指令不可能阻止组件创建**：`mountElement` 先 `mountChildren()` 再跑 `beforeMount`，
+`mountComponent` 先 `setupComponent()` 再跑 vnode 指令钩子。所以指令最多只能 `display: none`，
+被隐藏的组件照样 `setup()`、照样在 `onMounted` 里发接口请求 —— 这正是「按钮看不见但接口还在调」的成因。
+
+`demotePermissionDirectives()` 在**编译期**把这两个指令改写成 `v-if`，条件为假时组件根本不会被创建：
+
+```ts
+// vite.config.ts
+import vue from '@vitejs/plugin-vue'
+import { demotePermissionDirectives } from '@zjarlin/permission-meta/directive'
+
+export default defineConfig({
+  plugins: [
+    vue({
+      template: {
+        compilerOptions: { nodeTransforms: [demotePermissionDirectives()] },
+      },
+    }),
+  ],
+})
+```
+
+```ts
+// main.ts —— 改写后的模板读这两个全局方法（判定函数由宿主提供）
+app.config.globalProperties.$hasPermi = checkPermi
+app.config.globalProperties.$hasRole = checkRole
+```
+
+改写规则：
+
+| 原写法 | 产物 |
+| --- | --- |
+| 只有 `v-hasPermi` | 新增 `v-if="$hasPermi([...])"` |
+| 已有 `v-if` / `v-else-if` | 条件相与，保持原分支关系 |
+| 已有 `v-else` | 升级为 `v-else-if="$hasPermi([...])"` |
+| 同元素多个权限指令 | 按 `&&` 合并 |
+
+- 表达式缺省（`v-hasPermi` 不带值）按 `[]` 处理并告警。
+- 与 `v-for` 写在同一元素时，`v-if` 优先级更高、条件在循环作用域外求值，只能引用常量字面量；
+  需要按行判断时把权限门提到外层 `<template>`。
+- 选项：`directives`（指令名 → 全局方法名，默认 `{ hasPermi: '$hasPermi', hasRole: '$hasRole' }`）、
+  `warn`（逐条打印调用点，默认关闭；dev server 建议 `warn: command === 'serve'`）、`onWarn`。
+
+新代码优先用组件门 `<Auth permi="...">`（见 `@zjarlin/ui-kit/components/Auth`）或 `v-if="$hasPermi([...])"`：
+它们在语义上与降级后的产物一致，模板里不必再依赖这条编译器规则。
+
 ## 标记方案
 
 ### 两种写法
@@ -228,6 +276,7 @@ pnpm demo:meta
 packages/common/permission-meta/
   src/meta.ts      # 纯逻辑：AST → 元树，字面量解析，黑名单判据
   src/vite.ts      # 编译器 transform + 宿主插件（采集、注入、写文件、HMR）
+  src/directive.ts # v-hasPermi / v-hasRole 编译期降级为 v-if
   src/runtime.ts   # v-permission-meta 指令
   src/index.ts     # 统一出口
   examples/        # 最小可运行示例

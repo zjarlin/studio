@@ -15,6 +15,6 @@ declare global {
   const useSlots: (typeof import('vue'))['useSlots']
   const useRoute: (typeof import('vue-router'))['useRoute']
   const useRouter: (typeof import('vue-router'))['useRouter']
-  const useMessage: (typeof import('../hooks/web/useMessage'))['useMessage']
-  const useI18n: (typeof import('../hooks/web/useI18n'))['useI18n']
+  const useMessage: (typeof import('@ui-kit/host'))['useMessage']
+  const useI18n: (typeof import('@ui-kit/host'))['useI18n']
 }

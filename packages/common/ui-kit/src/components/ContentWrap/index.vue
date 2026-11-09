@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
 import { ElCard, ElTooltip } from 'element-plus'
-import { Icon } from './Icon'
+import { Icon } from '../Icon'
 
 withDefaults(defineProps<{ title?: string; message?: string; bodyStyle?: CSSProperties }>(), {
   title: '',

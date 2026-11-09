@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统管理 REST 客户端（按 @/config/axios 约定，由宿主提供 axios 实例）",
+  "description": "系统管理 REST 客户端（按 @ui-kit/http 约定，由宿主注入请求实现）",
   "exports": {
     "./infra/*": "./src/infra/*",
     "./system/*": "./src/system/*"

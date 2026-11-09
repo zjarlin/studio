@@ -15,13 +15,13 @@
 export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 ```
 
-当前宿主入口是应用仓库的 `ui/src/utils/routerHelper.ts`。它消费 `pageCatalog()` 的虚拟注册表，只合并宿主 `package.json.dependencies` 显式依赖包的 `/pages` 导出。页面 `v-meta` 提供默认菜单，菜单管理的字段覆盖优先。页面路径缺失时进入 404，路径重复时启动失败并报告冲突。
+当前宿主入口是应用壳 `ui/src/router.ts`，路由表来自 `vite.config.ts` 里 `pageCatalog({ hostViews })` 生成的 `virtual:page-catalog`；它只合并宿主 `package.json.dependencies` 显式依赖包的 `/pages` 导出（iot-platform 用 `ui/src/utils/routerHelper.ts` 到达同一虚拟模块）。页面 `v-meta` 提供默认菜单，菜单管理的字段覆盖优先。页面路径缺失时进入 404，路径重复时启动失败并报告冲突。
 
 ## 依赖与配置
 
-- 系统页面复用宿主的 `@/api`、组件、hooks、状态和样式，不独立启动。
+- 系统页面只消费 `@ui-kit/host`（配置/会话/字典/词条/权限/缓存/账号等宿主端口）、`@ui-kit/http`（请求门面，宿主注入传输层）、`@ui-kit/components`（组件）与 `@zjarlin/system-api`（REST 契约）。**包内不得出现 `@/`**——那是应用壳自身源码的别名，`ui/src/api/**` 只是 system-api 的转发别名。
 - 地址、账号、密码和部署路径只由宿主环境变量提供，系统页面不得硬编码。
-- 宿主负责 Vue、Element Plus、路由、Pinia、国际化、鉴权和 HTTP 请求生命周期。
+- 宿主负责 Vue、Element Plus、路由、Pinia、国际化、鉴权和 HTTP 请求生命周期；包内拿不到的能力一律先加端口，不要在包里另写一份实现或直接 import 宿主模块。
 
 ## 验证
 

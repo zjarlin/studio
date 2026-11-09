@@ -1,9 +1,29 @@
 import { reactive } from 'vue'
+// 字典类型编码与派生读模型（int/str/bool/label/obj）的唯一实现在 ui-kit：
+// 宿主只维护「当前字典数据」，不再各写一份推导函数。
+export {
+  DICT_TYPE,
+  getBoolDictOptions,
+  getDictLabel,
+  getDictObj,
+  getDictTypes,
+  getIntDictOptions,
+  getStrDictOptions
+} from '@ui-kit/host'
+export type {
+  DictDataType as HostDictDataType,
+  NumberDictDataType as HostNumberDictDataType,
+  StringDictDataType as HostStringDictDataType
+} from '@ui-kit/host'
 import { DICTIONARIES } from '@/features/system-demo/seeds.mjs'
 import { parseDictDataList } from '@/features/account/dict.mjs'
 
 export type DictColor = '' | 'primary' | 'success' | 'warning' | 'info' | 'danger'
 
+/**
+ * 宿主字典项：`colorType` 收窄成本应用的 Element Plus 色调集合，
+ * 与 ui-kit 端口的 `DictDataType` 结构一致（宿主写入时只会是这几个值）。
+ */
 export interface DictDataType {
   dictType: string
   label: string
@@ -18,22 +38,6 @@ export interface NumberDictDataType extends DictDataType {
 
 export interface StringDictDataType extends DictDataType {
   value: string
-}
-
-export enum DICT_TYPE {
-  COMMON_STATUS = 'common_status',
-  USER_TYPE = 'user_type',
-  SYSTEM_USER_SEX = 'system_user_sex',
-  SYSTEM_MENU_TYPE = 'system_menu_type',
-  SYSTEM_ROLE_TYPE = 'system_role_type',
-  SYSTEM_DATA_SCOPE = 'system_data_scope',
-  SYSTEM_LOGIN_TYPE = 'system_login_type',
-  SYSTEM_LOGIN_RESULT = 'system_login_result',
-  INFRA_BOOLEAN_STRING = 'infra_boolean_string',
-  INFRA_CONFIG_TYPE = 'infra_config_type',
-  INFRA_FILE_STORAGE = 'infra_file_storage',
-  INFRA_OPERATE_TYPE = 'infra_operate_type',
-  INFRA_API_ERROR_LOG_PROCESS_STATUS = 'infra_api_error_log_process_status'
 }
 
 const dictionaries = reactive<Record<string, DictDataType[]>>({})
@@ -66,22 +70,12 @@ export const setDictMap = (list: unknown): void => {
  */
 export const loadDictOptions = async (): Promise<void> => {}
 
-/** 字典表的只读响应式视图（复用页面包按类型枚举字典时读取）。 */
+// 未加载的类型返回同一个空数组引用：ui-kit 的派生选项按「options 身份」缓存，
+// 每次新建 [] 会让缓存永远命中不了，也会让依赖它的 computed 反复失效。
+const EMPTY_DICT_OPTIONS: DictDataType[] = []
+
+export const getDictOptions = (dictType: string): DictDataType[] =>
+  dictionaries[dictType] ?? EMPTY_DICT_OPTIONS
+
+/** 字典类型的只读响应式视图（页面包按类型枚举字典时读取，不复制字典数据）。 */
 export const getDictMap = (): Record<string, DictDataType[]> => dictionaries
-
-export const getDictOptions = (dictType: string): DictDataType[] => dictionaries[dictType] ?? []
-
-export const getIntDictOptions = (dictType: string): NumberDictDataType[] =>
-  getDictOptions(dictType).map((option) => ({ ...option, value: Number(option.value) }))
-
-export const getStrDictOptions = (dictType: string): StringDictDataType[] =>
-  getDictOptions(dictType).map((option) => ({ ...option, value: String(option.value) }))
-
-export const getBoolDictOptions = (dictType: string) =>
-  getDictOptions(dictType).map((option) => ({ ...option, value: String(option.value) === 'true' }))
-
-export const getDictObj = (dictType: string, value: unknown): DictDataType | undefined =>
-  getDictOptions(dictType).find((option) => String(option.value) === String(value))
-
-export const getDictLabel = (dictType: string, value: unknown): string =>
-  getDictObj(dictType, value)?.label ?? String(value ?? '')

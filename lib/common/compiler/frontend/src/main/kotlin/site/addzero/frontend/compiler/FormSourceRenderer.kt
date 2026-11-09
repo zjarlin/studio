@@ -53,25 +53,25 @@ internal fun renderForm(
     val rules = (fieldRules + relationRules).joinToString(",\n")
     val dictionaryImport = dictionaryFunctions(fields)
         .takeIf(Set<String>::isNotEmpty)
-        ?.let { functions -> "import { ${functions.joinToString()} } from '@/utils/dict'\n" }
+        ?.let { functions -> "import { ${functions.joinToString()} } from '@ui-kit/host'\n" }
         .orEmpty()
     val customComponentImports = buildList {
         if (identifierBindings.isNotEmpty()) add("import { pinyin } from 'pinyin-pro'")
         if (embedded) add("import { useWindowSize } from '@vueuse/core'")
         if (fields.any { field -> field.normalizedFormControl() in setOf("image-upload", "imageupload", "upload-image") }) {
-            add("import { UploadImg } from '@/components/UploadFile'")
+            add("import { UploadImg } from '@ui-kit/components/UploadFile'")
         }
         if (fields.any { field -> field.normalizedFormControl() in setOf("file-upload", "fileupload", "upload-file") }) {
-            add("import { UploadFile } from '@/components/UploadFile'")
+            add("import { UploadFile } from '@ui-kit/components/UploadFile'")
         }
         if (mapBinding != null) {
-            add("import AMap from '@/components/Map/index.vue'")
+            add("import AMap from '@ui-kit/components/Map/index.vue'")
         }
         if (jsonEditorBindings.isNotEmpty()) {
             add("import Vue3Jsoneditor from 'v3-jsoneditor/src/Vue3Jsoneditor.vue'")
         }
         if (relations.isNotEmpty()) {
-            add("import request from '@/config/axios'")
+            add("import request from '@ui-kit/http'")
         }
     }.joinToString("\n")
     val loadDetail = if ("GET" in operations) {

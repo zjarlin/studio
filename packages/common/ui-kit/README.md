@@ -1,32 +1,114 @@
 # ui-kit
 
-跨应用复用的基础 UI 与类型工具，**唯一实现**在 `studio/packages/common/ui-kit`：
+跨应用复用的基础 UI、类型与宿主端口层，**唯一实现**在 `studio/packages/common/ui-kit`。
+应用壳与 CLI 模板都只消费本包，不再各自维护 `src/components/` 副本。
 
-- `components/UploadFile`（`UploadFile`/`UploadImg`/`UploadImgs` + `useUpload`）
-- `components/ImageViewer`（`createImageViewer`）
-- `components/Map`（高德选点）
-- `components/Drawer`
-- `components/NavigationMenu`（菜单树、菜单项与搜索，见[使用说明](src/components/NavigationMenu/README.md)）
-- `utils/is`、`utils/propTypes`、`utils/id`、`utils/i18n`（宿主词条优先、内置中文兜底）
+## 组件
+
+| 组件 | 入口 | 说明 |
+|---|---|---|
+| `Auth` | `@ui-kit/components/Auth` | 权限门，不满足时**不创建**插槽内容 |
+| `ContentWrap` | `@ui-kit/components/ContentWrap` | 内容卡片 |
+| `Dialog` | `@ui-kit/components/Dialog` | 受控弹窗 |
+| `DictTag` | `@ui-kit/components/DictTag` | 字典标签 |
+| `Drawer` | `@ui-kit/components/Drawer/index.vue` | 抽屉 |
+| `Icon` | `@ui-kit/components/Icon` | 图标组件；图标集与解析在 `@ui-kit/components/Icon/icons` |
+| `IconSelect` | `@ui-kit/components/IconSelect` | 图标选择器 |
+| `ImageViewer` | `@ui-kit/components/ImageViewer` | `createImageViewer` |
+| `Map` | `@ui-kit/components/Map/index.vue` | 高德选点 |
+| `NavigationMenu` | `@ui-kit/components/NavigationMenu` | 菜单树、菜单项与搜索，见[使用说明](src/components/NavigationMenu/README.md) |
+| `Pagination` | `@ui-kit/components/Pagination` | 分页 |
+| `Tooltip` | `@ui-kit/components/Tooltip` | 提示 |
+| `UploadFile` | `@ui-kit/components/UploadFile` | `UploadFile`/`UploadImg`/`UploadImgs` + `useUpload` |
+
+另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`format-time`、`file-path`、`constants`）、
+`types/*`（含 `types/crud` 与 schema）、`http`（可注入门面的请求客户端）与 `host`（宿主端口）。
 
 引用方式（包内统一走 `@ui-kit/*`）：
 
 ```ts
 import { UploadImg } from '@ui-kit/components/UploadFile'
+import { ContentWrap } from '@ui-kit/components/ContentWrap'
+import { Pagination } from '@ui-kit/components/Pagination'
+import { Tooltip } from '@ui-kit/components/Tooltip'
+import { Icon, resolveIcon } from '@ui-kit/components/Icon'
+import { NavigationMenu, type NavigationItem } from '@ui-kit/components/NavigationMenu'
 import AMap from '@ui-kit/components/Map/index.vue'
 import Drawer from '@ui-kit/components/Drawer/index.vue'
 ```
 
-上传组件不 import 宿主模块：文件接口由宿主在创建应用时注入，未注入时组件会给出明确报错。
+## 宿主端口
+
+包内代码**不 import 宿主模块**（没有 `@/config`、`@/store`、`@/utils/*`、`@/hooks/*`）。
+需要应用能力时读 `@ui-kit/host` 的端口，由宿主在创建应用前注入一次（宿主侧实现见
+`ui/src/compat/host.ts`，模板同名文件）：
+
+| 注入函数 | 提供的能力 |
+|---|---|
+| `configureHostConfig` | `appConfig`、`settings`、`settingsSaveState`、`resetSettings`、`resolveAssetUrl` |
+| `configureHostAuth` | `getAccessToken`、`getRefreshToken`、`getTenantId`、`hasSession`、`sessionRevision` |
+| `configureHostDict` | `getDictOptions`、`getDictMap`、`loadDictOptions`、`resetDict` |
+| `configureHostI18n` | `t(key)`：包内 `useI18n()` 的兜底文案来源 |
+| `configureHostPermission` | `checkPermi`、`checkRole` |
+| `configureHostUser` | `useUserStore` |
+| `configureHostStorage` | `useCache`、`CACHE_KEY` |
+| `configureHostComponents` | `Icon`、`DictTag`、`InputPassword`、`CropperAvatar`（页面用 `hostComponent(name)` 取） |
+| `configureHostMessage` | 可选；不注入时 `useMessage()` 直接落到 Element Plus |
+| `configureHttpClient` | `@ui-kit/http` 的传输实现（axios 或宿主自有 fetch 客户端） |
+
+上传组件同理：文件接口由宿主在创建应用时 `app.provide`，未注入时组件会给出明确报错。
 
 ```ts
-import * as FileApi from '@/api/infra/file'
-import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile/src/useUpload'
+import * as FileApi from '@zjarlin/system-api/infra/file/index' // 或宿主的同级转发别名
+import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile'
 
 app.provide(UPLOAD_FILE_API, FileApi)
 ```
 
-提示消息直接使用 `element-plus`，按钮文案优先复用宿主安装的 `vue-i18n` 词条、缺失时用组件内置中文文案；
-`ImageViewer` 依赖的 `@/utils/is` 已随包下沉，不需要宿主再复制。
+提示消息直接使用 `element-plus`，按钮文案优先复用宿主安装的 `vue-i18n` 词条、缺失时用组件内置中文文案。
+`useMessage()` 比 Element Plus 多 `alertSuccess`/`alertError`/`alertWarning` 三个便捷方法。
 
-导航组件独立消费 props/slots 并发出选择事件，不依赖以上宿主接口、store、路由或国际化实例。
+导航组件独立消费 props/slots 并发出 `select(id)`，不依赖以上宿主接口、store、路由或国际化实例：
+
+```vue
+<NavigationMenu
+  :items="items"
+  :active-id="route.path"
+  :collapsed="collapsed"
+  :unique-opened="settings.uniqueOpened"
+  @select="(id: string) => router.push(id)"
+>
+  <template #icon="{ item }"><Icon :icon="item.icon" /></template>
+</NavigationMenu>
+```
+
+宿主负责把路由/菜单模型映射成 `NavigationItem { id, label, icon, children }`（`label` 已翻译），
+并在传入前过滤隐藏与无权限节点。
+
+## 权限门：`<Auth>` 与 `usePermission()`
+
+运行期指令（`v-hasPermi`）只能 `display: none`：Vue 先挂载子组件、后跑指令钩子，
+所以被隐藏的组件照样 `setup()`、照样在 `onMounted` 里发接口。**要真正阻断请求，只有「不创建」。**
+
+```html
+<!-- 全局注册为 <Auth>（宿主 compat 里 app.component('Auth', Auth)） -->
+<Auth permi="system:user:create"><el-button>新增</el-button></Auth>
+<Auth :permi="['a', 'b']">任一命中即显示</Auth>
+<Auth role="super_admin">按角色</Auth>
+<Auth permi="x"><template #fallback>无权限</template></Auth>
+```
+
+- 判定走宿主端口 `checkPermi` / `checkRole`（`configureHostPermission` 注入），读的是响应式会话，权限刷新后自动重算。
+- `permi` 与 `role` 都写时**两者都要满足**；写多个值时**任一命中**即可。
+- 判定为假时默认插槽的函数不会被调用，子组件不会创建 —— 这是它与运行期指令的本质区别。
+
+脚本里需要布尔值时：
+
+```ts
+import { usePermission } from '@ui-kit/host'
+
+const { hasPermi, hasRole, can } = usePermission() // 等价写法：useRole()
+const canEdit = hasPermi('system:user:update') // ComputedRef<boolean>，模板里直接 v-if="canEdit"
+```
+
+`can({ permi: 'a', role: 'admin' })` 与 `<Auth>` 用同一套规则（见 `allows()`）。

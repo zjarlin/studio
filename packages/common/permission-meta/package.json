@@ -20,6 +20,10 @@
       "types": "./dist/vite.d.ts",
       "import": "./dist/vite.js"
     },
+    "./directive": {
+      "types": "./dist/directive.d.ts",
+      "import": "./dist/directive.js"
+    },
     "./meta": {
       "types": "./dist/meta.d.ts",
       "import": "./dist/meta.js"

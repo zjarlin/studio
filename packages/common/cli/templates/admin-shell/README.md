@@ -50,7 +50,7 @@ npm run preview
 
 ## 页面与功能边界
 
-`src/pages/**/*.vue` 自动生成懒加载路由，`home.vue` 对应 `/home`，`[...path].vue` 处理 404。根路径重定向到首页。页面局部组件放入 `components/`，该目录不生成路由。
+`src/pages/**/*.vue` 自动生成懒加载路由，`home.vue` 对应 `/home`，`[...path].vue` 处理 404。根路径重定向到首页。页面局部组件放在页面目录内的 `components/` 下，该目录不生成路由；可跨应用复用的组件放 `studio/packages/common/ui-kit`，不要在模板里另存一份。
 
 `src/features/navigation/catalog.mjs` 统一声明默认菜单及路由显示元信息。页面文件决定路由，菜单管理决定侧栏的名称、排序、图标和显隐；新增页面后在菜单管理中登记对应路由。未注册的地址不会作为可点击菜单展示。页面文案通过 `src/locales/index.ts` 的 `t(key)` 读取。示例文案和数据规则集中于 `src/features/examples/`，接入真实后端时在该功能边界替换数据来源。
 
@@ -83,7 +83,7 @@ npm run preview
 
 `app.config.json` 的 `dataMode` 默认为 `api`。显式设为 `demo` 仅用于业务页面数据演示，不模拟认证。系统页面顶部持续显示演示提示；演示数据保存在当前浏览器，重新打开页面仍保留。`src/features/system-demo/` 负责演示数据，`src/config/axios/` 是可切换的请求适配层。`dataMode: "api"` 时请求 `apiBase`，服务端失败会显示错误，不会回退演示数据。宿主须提供与这些客户端契约匹配的认证和权限后端。
 
-页面包保持上游文件原样，排除宿主格式化与 ESLint 重写；`tsconfig.pages.json` 使用上游的 `noImplicitAny: false` 和 `strictFunctionTypes: false` 检查页面及客户端，宿主本身继续使用严格类型检查。两部分均包含在 `npm run check` 中。兼容组件、自动导入声明和宿主工具分别位于 `src/components/`、`src/types/` 和 `src/utils/`。
+页面包保持上游文件原样，排除宿主格式化与 ESLint 重写；`tsconfig.pages.json` 使用上游的 `noImplicitAny: false` 和 `strictFunctionTypes: false` 检查页面及客户端，宿主本身继续使用严格类型检查。两部分均包含在 `npm run check` 中。组件统一取自 `@ui-kit/components/*`（模板不再保留 `src/components/`）。宿主能力在 `src/compat/host.ts` 的 `installHostPorts()` 注入，上传接口在 `src/main.ts` 用 `app.provide(UPLOAD_FILE_API, FileApi)` 注入；自动导入声明在 `src/types/auto-imports.d.ts`（`useMessage`/`useI18n` 来自 `@ui-kit/host`）；`src/api/**` 是 `@zjarlin/system-api` 的转发别名。
 
 ## 初始化登录账号
 

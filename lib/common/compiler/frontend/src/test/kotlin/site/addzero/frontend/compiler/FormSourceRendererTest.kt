@@ -86,8 +86,8 @@ class FormSourceRendererTest {
             operations = setOf("CREATE"),
         )
 
-        assertTrue(source.contains("import { UploadImg } from '@/components/UploadFile'"))
-        assertTrue(source.contains("import AMap from '@/components/Map/index.vue'"))
+        assertTrue(source.contains("import { UploadImg } from '@ui-kit/components/UploadFile'"))
+        assertTrue(source.contains("import AMap from '@ui-kit/components/Map/index.vue'"))
         assertTrue(source.contains("<UploadImg v-model=\"formData.image\" />"))
         assertFalse(source.contains("is-show-tip"))
         assertTrue(source.contains("class=\"w-100%\""))

@@ -46,10 +46,26 @@ npm run dev
 
 保留 `LICENSE` 与 README 来源说明，修改提取边界时同步更新。不要恢复原宿主的业务品牌、后端菜单依赖或隐式统计脚本。
 
+## 页面权限门（强制）
+
+`v-hasPermi` / `v-hasRole` 已弃用：运行期指令只能 `display: none`，子组件已经 setup/mounted，
+`onMounted` 里的接口照常调用。**要「不显示也不请求」只能靠不创建组件。**
+
+- 新代码写 `<Auth permi="system:user:create">…</Auth>`（角色用 `role`，多个值任一命中，`permi` 与 `role` 同时写要都满足），
+  或 `v-if="$hasPermi(['system:user:create'])"`。脚本里用 `import { usePermission } from '@ui-kit/host'` 的 `hasPermi/hasRole`。
+- 存量 `v-hasPermi` 由 `vite.config.ts` 的 `demotePermissionDirectives()` 在**编译期**改写成 `v-if`，
+  条件为假时组件不会被创建。不要在模板里重新手写 `v-if` + 指令的组合，也不要把指令当成能阻断请求的手段。
+- 两个全局判定方法 `$hasPermi` / `$hasRole` 在 `src/main.ts` 注入（来自 `@/utils/permission`），
+  `<Auth>` 与 `usePermission()` 读 `@ui-kit/host` 的权限端口，在 `src/compat/index.ts` 注入一次。
+- 服务端授权不因前端隐藏而放宽：隐藏只是体验层，接口必须自行鉴权。
+
 ## 公共系统页面接入
 
 - `package.json.dependencies` 显式安装页面包，`/pages` 与 `v-meta:id` 是唯一业务入口来源，不复制页面。
-- CLI 的 `frontend-api.js` 只同步 API 适配契约及 `src/api/provenance.json`，不生成菜单 SQL。
+- `src/api/**` 由 CLI 的 `frontend-api.js` 生成为 `@zjarlin/system-api` 的单行转发（`provenance.json` formatVersion 2），不生成菜单 SQL，也不允许手写第二份实现。
+- 包只消费 `@ui-kit/host` / `@ui-kit/http` / `@ui-kit/components`；`@/` 只给宿主自身源码用，包内出现 `@/` 即缺陷。
+- 宿主能力在 `src/compat/host.ts` 的 `installHostPorts()` 注入（`createApp()` 之前），上传接口用 `app.provide(UPLOAD_FILE_API, FileApi)`；auto-import 的 `useMessage`/`useI18n` 来自 `@ui-kit/host`。
+- 组件与工具一律取 `@ui-kit/*`（含 `NavigationMenu`），模板不保留 `src/components/` 副本。
 - `router.ts` 用后端生效路径装配已安装页面，UI 元数据优先；代码是稳定锚点与默认值。
 - 演示模式从同一编译契约初始化菜单，不维护静态菜单表或旧目录升级器。
 - 个人中心直接导入用户包并通过 props 传入状态；认证、后端授权和会话刷新保持原边界。

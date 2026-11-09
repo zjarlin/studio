@@ -38,7 +38,15 @@ export type {
   MetaNode,
 } from './meta.ts'
 export { collectVueFiles, markPermissionMeta, permissionMeta } from './vite.ts'
-export type { PermissionMetaOptions, TemplateNodeTransform } from './vite.ts'
+export {
+  PERMISSION_DIRECTIVES,
+  demotePermissionDirectives,
+} from './directive.ts'
+export type {
+  DemotePermissionDirectivesOptions,
+  TemplateNodeTransform,
+} from './directive.ts'
+export type { PermissionMetaOptions } from './vite.ts'
 export { createPermissionMetaDirective, decide, installPermissionMeta, peekMetaId } from './runtime.ts'
 export type {
   DirectiveValue,

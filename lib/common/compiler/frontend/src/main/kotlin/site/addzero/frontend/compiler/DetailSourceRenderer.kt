@@ -10,7 +10,7 @@ internal fun renderDetail(
     val visibleFields = fields.filter(LowcodeFieldMeta::listVisible).ifEmpty { fields }
     val items = visibleFields.joinToString("\n") { field -> field.renderDetailItem() }
     val dateImport = if (visibleFields.any(LowcodeFieldMeta::isTemporal)) {
-        "import { formatDate } from '@/utils/formatTime'\n"
+        "import { formatDate } from '@ui-kit/utils/format-time'\n"
     } else {
         ""
     }

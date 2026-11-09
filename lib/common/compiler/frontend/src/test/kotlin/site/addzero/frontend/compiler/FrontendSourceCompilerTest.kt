@@ -296,7 +296,7 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("projectId: undefined as TreeNode['rawId'] | undefined"))
         assertTrue(page.contains("node-key=\"id\" draggable :allow-drag=\"allowTreeDrag\""))
         assertTrue(page.contains("<template #default=\"{ node, data }\">"))
-        assertFalse(page.contains("import { DICT_TYPE } from '@/utils/dict'"))
+        assertFalse(page.contains("from '@/utils/dict'"))
         assertTrue(page.contains("<dict-tag v-if=\"data.nodeType && ['project'].includes(data.nodeType)\" type=\"node_type\" :value=\"data.nodeType\" />"))
         assertFalse(page.contains("{{ data.nodeType }}"))
         assertTrue(page.contains("return node.data.nodeType !== 'project'"))
@@ -513,7 +513,7 @@ class FrontendSourceCompilerTest {
         assertTrue(page.contains("activeTimeEnd: queryParams.activeTime[1]"))
         assertTrue(page.contains("getCatalogPage(normalizedQueryParams())"))
         assertTrue(page.contains("request.download({ url: '/catalog/export-excel'"))
-        assertTrue(page.contains("import download from '@/utils/download'"))
+        assertTrue(page.contains("import download from '@ui-kit/utils/download'"))
         assertTrue(page.contains("download.excel(data, 'catalog.xlsx')"))
     }
 
@@ -583,7 +583,7 @@ class FrontendSourceCompilerTest {
             )),
         ))
         val detail = FrontendSourceCompiler.compile(target).files.single { it.fileName == "CatalogDetail.vue" }.content
-        assertTrue(detail.contains("import DetailWorkspacePanel from '@/components/DetailWorkspacePanel/index.vue'"))
+        assertTrue(detail.contains("import DetailWorkspacePanel from '@iot/components/DetailWorkspacePanel/index.vue'"))
         assertTrue(detail.contains("panel-key=\"example.assembly\""))
         assertTrue(detail.contains(":before-leave=\"leavePanel\""))
         assertTrue(detail.contains(":before-close=\"closeWorkspace\""))

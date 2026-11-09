@@ -227,13 +227,13 @@ private fun renderWorkspaceImports(
 ): String {
     val lines = linkedSetOf<String>()
     if (workspace.tabs.any { it.source == LsiLowcodeDetailTabSource.CUSTOM_PANEL }) {
-        lines += "import DetailWorkspacePanel from '@/components/DetailWorkspacePanel/index.vue'"
+        lines += "import DetailWorkspacePanel from '@iot/components/DetailWorkspacePanel/index.vue'"
     }
     if (!editable && workspace.summary.any { item -> fields.any { field -> field.fieldCode == item.propertyPath && field.isTemporal() } }) {
-        lines += "import { formatDate } from '@/utils/formatTime'"
+        lines += "import { formatDate } from '@ui-kit/utils/format-time'"
     }
     if (workspace.tabs.any { tab -> tab.source == LsiLowcodeDetailTabSource.REST_PAGE }) {
-        lines += "import request from '@/config/axios'"
+        lines += "import request from '@ui-kit/http'"
     }
     lines += "import * as ${model.className}Api from './${model.className}Api'"
     workspace.tabs

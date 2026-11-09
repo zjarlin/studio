@@ -7,8 +7,8 @@
   "compilerOptions": {
     "target": "esnext",
     "module": "esnext",
-    "moduleResolution": "node",
-    "lib": ["esnext", "dom"],
+    "moduleResolution": "bundler",
+    "lib": ["esnext", "dom", "dom.iterable"],
     "jsx": "preserve",
     "allowJs": true,
     "checkJs": false,
@@ -18,7 +18,11 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
-    "types": [],
+    // studio 源码里有 `./x.ts` 显式扩展名（Vite 8 的 configLoader 要求），不加这条会报 TS5097。
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "types": ["node"],
+    "typeRoots": ["../ui/node_modules/@types"],
     "baseUrl": ".",
     "paths": {
       // scada-ui 的 api 层（scadaApi.ts、text3d/generation.ts）按宿主约定用 @/ 引用宿主实现。
@@ -32,7 +36,28 @@
       "leafer-ui": ["../ui/node_modules/leafer-ui"],
       "three": ["../ui/node_modules/three"],
       "three/*": ["../ui/node_modules/three/*"],
-      "@form-create/element-ui": ["../ui/node_modules/@form-create/element-ui"]
+      "@form-create/element-ui": ["../ui/node_modules/@form-create/element-ui"],
+      // 包内裸依赖（qs / axios / echarts / monaco-editor 等）回落到宿主 node_modules。
+      "*": ["../ui/node_modules/*", "../ui/node_modules/@types/*"],
+      // 页面包/基础 UI 在 vite 里靠 alias 解析；编辑器（Volar/ts-plugin）只认 tsconfig paths，
+      // 缺了这三组就会出现「找不到模块 @ui-kit/host」「@zjarlin/system-api/system/llm」。
+      "@ui-kit/*": ["packages/common/ui-kit/src/*"],
+      "@zjarlin/system-api/*": ["packages/system/system-api/src/*"],
+      "@iot/*": ["packages/biz/iot/src/*"],
+      "@scada/*": ["packages/biz/scada-ui/src/*"],
+      "@metadata-ui": ["packages/common/metadata-ui/src/index.ts"],
+      "@studio/*": ["packages/*"],
+      "@zjarlin/canvas-kernel": ["packages/common/canvas-kernel/src/index.ts"],
+      "@zjarlin/canvas-kernel/*": ["packages/common/canvas-kernel/src/*"],
+      "@zjarlin/devtools/*": ["packages/common/devtools/src/*"],
+      "@zjarlin/element-picker/*": ["packages/common/element-picker/src/*"],
+      "@zjarlin/permission-meta/*": ["packages/common/permission-meta/src/*"],
+      "@zjarlin/metadata-ui": ["packages/common/metadata-ui/src/index.ts"],
+      // scada-ui 的入口在 packages/biz/scada-ui/pages.ts，包内源码另有 `src/` 前缀，
+      // 直接写一条通配会把 `@zjarlin/scada-ui/src/...` 解析成 src/src/...，要分开写。
+      "@zjarlin/scada-ui": ["packages/biz/scada-ui/pages.ts"],
+      "@zjarlin/scada-ui/module": ["packages/biz/scada-ui/src/module.ts"],
+      "@zjarlin/scada-ui/src/*": ["packages/biz/scada-ui/src/*"]
     }
   },
   // 注：packages/biz/iot 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
@@ -44,8 +69,20 @@
     "packages/**/*.mts",
     "packages/**/*.d.mts",
     "packages/**/*.mjs",
-    // 借宿主的全局声明：*.vue 组件 shim、import.meta.glob/env（pages.ts 路由发现用到）。
-    "../ui/types/env.d.ts"
+    // 借宿主的全局声明：自动导入的 ref/reactive/useMessage/useI18n、*.vue 组件 shim、
+    // import.meta.glob/env（pages.ts 路由发现用到）。原先写的 ../ui/types/env.d.ts 是死路径
+    // （宿主的类型声明在 ui/src/types/），全局声明一个都没进来，所以要逐条 Cannot find name 'ref'。
+    "../ui/node_modules/vite/client.d.ts",
+    "../ui/src/types/auto-imports.d.ts",
+    "../ui/src/types/global.d.ts",
+    "../ui/src/types/vue-shims.d.ts"
   ],
-  "exclude": ["**/node_modules", "packages/cli", "packages/biz/iot"]
+  "exclude": [
+    "**/node_modules",
+    "packages/biz/iot",
+    // cli/templates 下是「生成给新应用」的独立工程模板：有自己的 tsconfig、依赖与别名，
+    // 被本工程 include 进来只会产生一堆与本仓库无关的 TS2307。
+    "packages/common/cli/templates",
+    "packages/**/examples"
+  ]
 }

@@ -9,7 +9,7 @@ import { useMenuNavigation } from '@/features/navigation/useMenuNavigation'
 import { getNoCachePaths } from '@/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
 import UserMenu from './UserMenu.vue'
-import NavigationMenu from './NavigationMenu.vue'
+import { NavigationMenu, type NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
 import TagsView from './TagsView.vue'
 import { iconFor } from './menuIcons'
 import Logo from './Logo.vue'
@@ -22,6 +22,15 @@ interface PageTab {
 }
 
 const { navigation, navigationError, refreshNavigation } = useMenuNavigation()
+// 侧栏菜单的唯一实现在 @ui-kit/components/NavigationMenu：它只认 { id,label,icon,children }，
+// 图标由宿主的 #icon 插槽提供（不把图标库绑进公共组件）。这里把路由导航树映射成菜单项。
+const toMenuItem = (item: (typeof navigation.value)[number]): MenuItem => ({
+  id: item.path,
+  label: item.title,
+  icon: item.icon,
+  ...(item.children?.length ? { children: item.children.map(toMenuItem) } : {})
+})
+const menuItems = computed<MenuItem[]>(() => navigation.value.map(toMenuItem))
 const refreshNavigationInBackground = () => {
   void refreshNavigation()
 }
@@ -37,10 +46,14 @@ const fullscreen = ref(false)
 const refreshVersion = ref(0)
 const collapsed = computed(() => settings.collapsed && !isMobile.value)
 const tabs = ref<PageTab[]>([])
-watch(homePage, (home, previous) => {
-  tabs.value = tabs.value.filter((tab) => tab.path !== previous?.path && tab.path !== home?.path)
-  if (home) tabs.value.unshift({ ...home, title: t(home.title) })
-}, { immediate: true })
+watch(
+  homePage,
+  (home, previous) => {
+    tabs.value = tabs.value.filter((tab) => tab.path !== previous?.path && tab.path !== home?.path)
+    if (home) tabs.value.unshift({ ...home, title: t(home.title) })
+  },
+  { immediate: true }
+)
 const pageGroup = computed(() => (route.meta.group ? t(`app.${route.meta.group}`) : ''))
 const isSystemPage = computed(() => ['system', 'infra'].includes(String(route.meta.group)))
 // 菜单缓存遵循界面配置，个人中心作为壳入口保留缓存。
@@ -171,16 +184,17 @@ onBeforeUnmount(() => {
     <aside class="app-sidebar" :inert="isMobile && !mobileMenuOpen">
       <Logo v-if="settings.showLogo" :collapsed="collapsed" />
       <nav :aria-label="t('app.navigation')" class="app-navigation">
-        <ElMenu
-          :default-active="route.path"
-          :collapse="collapsed"
-          :collapse-transition="false"
-          :default-openeds="[route.meta.group ? `/${route.meta.group}` : '/system']"
+        <NavigationMenu
+          :items="menuItems"
+          :active-id="route.path"
+          :collapsed="collapsed"
           :unique-opened="settings.uniqueOpened"
-          router
+          @select="(id: string) => router.push(id)"
         >
-          <NavigationMenu :items="navigation" />
-        </ElMenu>
+          <template #icon="{ item }">
+            <ElIcon :size="16"><component :is="iconFor(item.icon)" /></ElIcon>
+          </template>
+        </NavigationMenu>
       </nav>
     </aside>
 
@@ -192,11 +206,14 @@ onBeforeUnmount(() => {
           </button>
           <ElBreadcrumb v-if="settings.showBreadcrumb" separator="/" class="app-breadcrumb">
             <ElBreadcrumbItem :to="{ path: homePage?.path ?? '/' }"
-              ><ElIcon class="breadcrumb-icon"><component :is="iconFor(homePage?.icon || 'home')" /></ElIcon
+              ><ElIcon class="breadcrumb-icon"
+                ><component :is="iconFor(homePage?.icon || 'home')" /></ElIcon
               >{{ t(homePage?.title || 'app.home') }}</ElBreadcrumbItem
             >
             <ElBreadcrumbItem v-if="pageGroup">{{ pageGroup }}</ElBreadcrumbItem>
-            <ElBreadcrumbItem v-if="route.path !== homePage?.path">{{ pageTitle }}</ElBreadcrumbItem>
+            <ElBreadcrumbItem v-if="route.path !== homePage?.path">{{
+              pageTitle
+            }}</ElBreadcrumbItem>
           </ElBreadcrumb>
         </div>
         <div class="header-actions">

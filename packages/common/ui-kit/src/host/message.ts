@@ -1,4 +1,4 @@
-import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
+import { ElMessage, ElMessageBox, ElNotification, type MessageBoxData } from 'element-plus'
 import { t } from './i18n'
 
 /**
@@ -26,10 +26,10 @@ export interface HostMessagePort {
   notifyError: (content: string) => void
   notifySuccess: (content: string) => void
   notifyWarning: (content: string) => void
-  confirm: (content: string, title?: string, options?: ConfirmOptions) => Promise<unknown>
-  delConfirm: (content?: string, title?: string) => Promise<unknown>
-  exportConfirm: (content?: string, title?: string) => Promise<unknown>
-  prompt: (content: string, title: string) => Promise<unknown>
+  confirm: (content: string, title?: string, options?: ConfirmOptions) => Promise<MessageBoxData>
+  delConfirm: (content?: string, title?: string) => Promise<MessageBoxData>
+  exportConfirm: (content?: string, title?: string) => Promise<MessageBoxData>
+  prompt: (content: string, title?: string) => Promise<MessageBoxData>
 }
 
 const buttons = () => ({
@@ -69,7 +69,7 @@ const defaultPort: HostMessagePort = {
       ...buttons(),
       type: 'warning'
     }),
-  prompt: (content, title) =>
+  prompt: (content, title = t('common.reminder')) =>
     ElMessageBox.prompt(content, title, { ...buttons(), type: 'warning' })
 }
 
