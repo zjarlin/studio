@@ -87,6 +87,8 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 ## API
 
 - `/vite`：`markSourceElements(options)`（交给 `@vitejs/plugin-vue` 的 `nodeTransforms`）、`sourceLocatorPlugin(options)`（Vite 插件，注入 `.vue` 清单）。
+后者返回结构化的 `SourceLocatorVitePlugin`（`name` + `configResolved` + `transformIndexHtml`），**不 `import type { Plugin } from 'vite'`**：
+宿主常常直接引用 `src/vite.ts` 源码，而 `studio/` 树下没有 `node_modules/vite`，一 import 就会在宿主的 `vue-tsc` 里报 TS2307。
 - `/location`：`parseLocation`、`formatLocation`、`locateElement`、`normalizeFile`、`componentChain`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `ComponentFrame` / `PickedElement` 等类型。
 - `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl` 也被导出。
 
@@ -98,9 +100,12 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 | `files` | 读注入 HTML 的清单 | 本地 `.vue` 清单来源 |
 | `repo` | — | `{ baseUrl, branch }`，给了就多一个「在仓库查看」 |
 | `editorEndpoint` | `'/__open-in-editor'` | Vite dev server 端点；传 `false` 关闭「在编辑器打开」 |
+| `editorLink` | — | 编辑器协议深链（生产唯一可行的「打开本机文件」方式），单个或数组；数组时每个目标一颗按钮 |
 | `onPick` / `onChange` | — | 选中 / 激活状态回调 |
 | `describePage` | — | 宿主补一句「这一页来自哪份 schema」 |
 | `labels` | 中文 | 覆盖卡片文案（便于 i18n） |
+| `cardPosition` | `'bottom-right'` | 结果卡片位置；`'bottom-center'` 落在屏幕中央底部，与底部居中悬浮入口同轴 |
+| `ignore` | — | CSS 选择器：命中这些元素（含事件路径上的祖先）的指针事件一律忽略。宿主自己的悬浮条靠它不被误当作「拾取了一个元素」 |
 
 ## 约定
 
@@ -110,6 +115,40 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 - 生产构建的 `__file` 只是 basename，`componentChain` 用清单还原目录；同名文件会给出候选而不是猜一个。
 - 生产站点上 `/__open-in-editor` 不存在，拾取器会**先探测再显示**按钮（不可用就只保留「复制位置」）。
 - 动态创建的 DOM（弹窗、`v-html`）没有标记，卡片会明说「没有源码标记」，不瞎猜位置。
+
+## 生产环境「在 VS Code 打开」：编辑器协议深链
+
+线上产物跑在服务器上，浏览器**拿不到本地文件系统**，也没有 Vite 的 `/__open-in-editor`。
+唯一可行的通道是编辑器协议：
+
+```
+vscode://file/Users/me/proj/ui/src/App.vue:12:3
+vscode://vscode-remote/ssh-remote+okm182/opt/.../water-treatment/ui/src/App.vue:12:3
+```
+
+```ts
+createSourcePicker({
+  editorEndpoint: false,
+  editorLink: [
+    { label: '在 VS Code 打开（本机）', base: 'vscode://file', root: '/Users/me/proj' },
+    {
+      label: '在 VS Code 打开（okm182）',
+      base: 'vscode://vscode-remote/ssh-remote+okm182',
+      root: '/opt/.../water-treatment'
+    }
+  ]
+})
+```
+
+要点：
+
+- `root` 必须是**编辑器那一侧**的仓库绝对路径，与构建机（CI 目录）无关。所以本机 checkout 和
+  Remote-SSH 的远程目录要各写一条，不能互推；数组里第一项是「点组件链」时的默认目标。
+- 按钮是真实 `<a href>`，不是 `window.location.href = …`：Chrome 只承认用户手势驱动的外部协议导航，
+  脚本赋值会被静默丢弃（表现：点了没反应）。第一次点会弹「是否允许打开 Visual Studio Code」，
+  允许后同源不再询问。
+- 括号内的中文目录会被 `encodeURI` 编码，VS Code 能正确还原；`#` / `?` 也做了转义。
+- 这套只解决「打开文件并定位行列」，不提供 HMR、Vite Inspect 或 dev server 的 openInEditor。
 
 ## 开发
 

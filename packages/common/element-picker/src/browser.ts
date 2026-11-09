@@ -34,6 +34,8 @@ export interface PickerLabels {
   copy: string
   copied: string
   open: string
+  /** 深链按钮文案；配置了 `editorLink` 才出现。 */
+  openInEditor: string
   ambiguous: string
   repo: string
   page: string
@@ -52,6 +54,27 @@ export interface PickedDetail {
   candidates: string[]
 }
 
+/**
+ * 用编辑器协议深链打开源码。
+ *
+ * 生产站点跑在服务器上，而开发者用的是本机 VS Code（多半还是 Remote-SSH）：
+ * 浏览器拿不到本地文件系统，只能交给编辑器自己的协议处理器。
+ *
+ * - 本机打开：`{ base: 'vscode://file', root: '/Users/me/proj' }`
+ * - Remote-SSH：`{ base: 'vscode://vscode-remote/ssh-remote+okm182', root: '/opt/.../water-treatment' }`
+ *
+ * `root` 是**编辑器那一侧**的仓库绝对路径，与构建机的路径无关（线上产物由 CI 构建，
+ * 两者常常不在同一目录），因此必须由宿主显式配置，不能靠运行时猜。
+ */
+export interface EditorLink {
+  /** 深链前缀：`vscode://file` / `vscode://vscode-remote/ssh-remote+<主机别名>`。 */
+  base: string
+  /** 代码在编辑器一侧的仓库根绝对路径。 */
+  root: string
+  /** 按钮文案；默认「在 VS Code 打开」。多目标时必须写清楚是哪一个（本机 / okm182）。 */
+  label?: string
+}
+
 export interface SourcePickerOptions {
   /** 切换快捷键；默认 `mod+shift+e`（macOS ⌘⇧E）。传 `null` 关闭。 */
   hotkey?: string | null
@@ -61,10 +84,34 @@ export interface SourcePickerOptions {
   repo?: { baseUrl: string; branch?: string }
   /** 打开编辑器的端点；默认 Vite 的 `/__open-in-editor`，传 `false` 关闭。 */
   editorEndpoint?: string | false
+  /**
+   * 编辑器协议深链（生产环境唯一可用的「打开本机文件」方式）。
+   *
+   * 生产站点没有 dev server 的 `/__open-in-editor`，但编辑器协议是浏览器内置能力：
+   * 点一下由操作系统拉起本机 VS Code，并（Remote-SSH 时）自动连到对应远程目录。
+   *
+   * 给数组时每个目标各出一颗按钮：同一个仓库常常有多个打开方式（本机 checkout、
+   * okm182 上的远程目录、另一台机器上的镜像），它们的 `root` 各自不同，无法互推。
+   */
+  editorLink?: EditorLink | EditorLink[]
   /** 选中回调；插件用它联动宿主（例如把结果推进右栏）。 */
   onPick?: (picked: PickedDetail) => void
   /** 激活状态变化回调。 */
   onChange?: (active: boolean) => void
+  /**
+   * 结果卡片位置。
+   *
+   * 默认右下角；`bottom-center` 用于和「屏幕底部居中的悬浮入口」配合，
+   * 卡片与入口同轴向上让开，不会被入口盖住。
+   */
+  cardPosition?: 'bottom-right' | 'bottom-center'
+  /**
+   * 命中这些元素的指针事件一律忽略（CSS 选择器）。
+   *
+   * 拾取器和宿主自己的悬浮入口同屏时，点入口按钮不应该被当成「拾取了一个元素」；
+   * 选择器会在事件冒泡路径上逐层匹配，所以能穿透 Shadow DOM 找到宿主容器。
+   */
+  ignore?: string
   /**
    * 当前页面的来源说明（宿主提供）。
    *
@@ -82,6 +129,7 @@ const DEFAULT_LABELS: PickerLabels = {
   copy: '复制位置',
   copied: '已复制',
   open: '在编辑器打开',
+  openInEditor: '在 VS Code 打开',
   ambiguous: '同名文件，需确认目录',
   repo: '在仓库查看',
   page: '这一页来自',
@@ -97,6 +145,7 @@ const STYLE = `
 .chip b { color: #67e8f9; font-weight: 600; }
 .chip small { display: block; color: #93a4bb; font-family: inherit; font-size: 10.5px; }
 .card { position: fixed; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; pointer-events: auto; background: #0b1220; color: #e6f6ff; border: 1px solid #22304a; border-radius: 14px; box-shadow: 0 24px 60px rgba(2, 10, 25, .55); padding: 14px 14px 12px; }
+.card.bottom-center { left: 50%; right: auto; transform: translateX(-50%); bottom: 76px; width: min(560px, calc(100vw - 32px)); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .head strong { font-size: 12.5px; letter-spacing: .02em; }
 .head button { all: unset; cursor: pointer; color: #93a4bb; font-size: 15px; line-height: 1; padding: 2px 5px; border-radius: 5px; }
@@ -108,6 +157,8 @@ const STYLE = `
 .actions button:hover { background: #1d2f4a; border-color: #2f4767; }
 .actions button.primary { background: linear-gradient(135deg, #2563eb, #06b6d4); border-color: transparent; color: #06121f; font-weight: 700; }
 .actions a { text-decoration: none; }
+.actions a.btn { cursor: pointer; padding: 5px 10px; border-radius: 8px; background: #17253c; color: #cfe3ff; font-size: 11.5px; border: 1px solid #24344f; }
+.actions a.btn:hover { background: #1d2f4a; border-color: #2f4767; }
 .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 10px 0 0; padding: 7px 9px; border-radius: 9px; background: rgba(37, 99, 235, .12); border: 1px solid rgba(37, 99, 235, .3); font-size: 11.5px; }
 .origin-label { color: #93a4bb; flex: none; }
 .origin-value { color: #cfe3ff; font-weight: 600; }
@@ -190,6 +241,13 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
   const labels = { ...DEFAULT_LABELS, ...options.labels }
   const hotkey = options.hotkey === undefined ? 'mod+shift+e' : options.hotkey
   const editorEndpoint = options.editorEndpoint ?? '/__open-in-editor'
+  // 一个仓库常有多种打开方式（本机 checkout、okm182 上的远程目录、另一台机器），
+  // 各自的 root 不同，无法互推，因此按数组逐个出按钮；单值当作只有一个目标。
+  const editorLinks: EditorLink[] = options.editorLink
+    ? Array.isArray(options.editorLink)
+      ? options.editorLink
+      : [options.editorLink]
+    : []
   const files = options.files ?? (() => readManifest())
   // `/__open-in-editor` 只有 Vite dev server 提供；生产站点上点了只会 404。
   // 因此先探测一次，不可用就不显示按钮，而不是给一个点了没反应的入口。
@@ -304,9 +362,25 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
   }
 
   function targetOf(event: Event): Element | null {
-    const node = event.composedPath()[0]
+    const path = event.composedPath()
+    // 宿主的悬浮入口（Shadow DOM 里）也要能点：沿事件路径逐层匹配，而不是只看最内层节点。
+    if (options.ignore) {
+      for (const node of path) {
+        if (node instanceof Element && node.matches(options.ignore)) return null
+      }
+    }
+    const node = path[0]
     if (!(node instanceof Element)) return null
-    if (host && (node === host || host.contains(node))) return null
+    // 拾取器自己的结果卡片也挂在 Shadow DOM 里：`host.contains()` 只沿光 DOM 子树判，
+    // 穿不过 Shadow 边界，所以点卡片上的「复制位置」会被当成页面元素再拾取一次，
+    // 顺便吞掉这次点击（表现：卡片内容变成「没有源码标记」）。
+    // 事件路径里只要出现自己的宿主（含光 DOM 子节点）就不算拾取。
+    if (host) {
+      for (const item of path) {
+        if (item === host) return null
+        if (item instanceof Element && host.contains(item)) return null
+      }
+    }
     return node
   }
 
@@ -358,7 +432,7 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
     ensureLayer()
     card?.remove()
     const panel = document.createElement('div')
-    panel.className = 'card'
+    panel.className = options.cardPosition === 'bottom-center' ? 'card bottom-center' : 'card'
 
     const head = document.createElement('div')
     head.className = 'head'
@@ -397,7 +471,23 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
       })
       actions.append(copy)
 
-      if (editorReady !== false) {
+      // 生产站点上「打开本机 VS Code」走编辑器协议深链：浏览器拿不到本地文件系统，
+      // 只能把绝对路径交给操作系统的协议处理器（Remote-SSH 会自动连远程目录）。
+      //
+      // 必须是真实 `<a href>`，不能用 `window.location.href`：Chrome 把「跳外部协议」
+      // 当作用户手势驱动的导航，由链接默认行为发起时才算数，脚本赋值会被静默丢弃
+      // （表现：点了没反应）；反过来 `<a>` 第一次允许后同源不再弹确认框。
+      editorLinks.forEach((link, index) => {
+        const anchor = document.createElement('a')
+        anchor.className = 'btn'
+        anchor.href = editorLinkUrl(link, detail.location as SourceLocation)
+        anchor.textContent = link.label ?? (index === 0 ? labels.openInEditor : `${labels.openInEditor} ${index + 1}`)
+        anchor.title = anchor.href
+        actions.append(anchor)
+      })
+
+      // dev server 有 `/__open-in-editor`，它比协议跳转更稳（不会被浏览器拦）。
+      if (!editorLinks.length && editorReady !== false) {
         const open = document.createElement('button')
         open.type = 'button'
         open.textContent = labels.open
@@ -449,7 +539,8 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         block.append(extra)
       }
       for (const file of origin.files ?? []) {
-        if (editorReady === false) {
+        const jump = jumpTo({ file, line: 1, column: 1 })
+        if (!jump) {
           const plain = document.createElement('div')
           plain.className = 'origin-detail'
           plain.textContent = file
@@ -460,7 +551,7 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         link.type = 'button'
         link.className = 'origin-file'
         link.textContent = file
-        link.addEventListener('click', () => void openInEditor({ file, line: 1, column: 1 }))
+        link.addEventListener('click', jump)
         block.append(link)
       }
       panel.append(block)
@@ -472,7 +563,8 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
       detail.chain.forEach((frame, index) => {
         const item = document.createElement('li')
         if (index === 0) item.classList.add('current')
-        if (frame.file && editorReady !== false) item.classList.add('local')
+        const jump = frame.file ? jumpTo({ file: frame.file, line: 1, column: 1 }) : null
+        if (jump) item.classList.add('local')
         const name = document.createElement('span')
         name.className = 'name'
         name.textContent = `${index === 0 ? '▸ ' : ''}${frame.name}`
@@ -480,10 +572,7 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         file.className = 'file'
         file.textContent = frame.file ?? '—'
         item.append(name, file)
-        const target = frame.file
-        if (target && editorReady !== false) {
-          item.addEventListener('click', () => void openInEditor({ file: target, line: 1, column: 1 }))
-        }
+        if (jump) item.addEventListener('click', jump)
         list.append(item)
       })
       panel.append(list)
@@ -502,6 +591,38 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
     layer?.append(panel)
     card = panel
     options.onPick?.(detail)
+  }
+
+  /**
+   * 「跳到这个文件」的动作；无可用通道时返回 null（调用方据此渲染成不可点的纯文本）。
+   *
+   * 优先级：编辑器协议深链（生产唯一可行）→ Vite 的 `/__open-in-editor`（仅 dev）。
+   */
+  function jumpTo(location: SourceLocation): (() => void) | null {
+    if (editorLinks.length) {
+      const primary = editorLinks[0]
+      return () => launchEditor(primary, location)
+    }
+    if (editorReady === false) return null
+    return () => void openInEditor(location)
+  }
+
+  /**
+   * 以「链接默认行为」发起到编辑器协议的跳转。
+   *
+   * 临时挂一个隐藏 `<a>` 再 `click()`：这是一次真实激活行为，浏览器不会像
+   * `location.href = 'vscode://…'` 那样把它当成脚本导航丢弃。节点挂在拾取器自己的
+   * 层里（Shadow DOM），这次合成点击的 composedPath 会带回宿主，`targetOf()` 因此
+   * 直接跳过，不会再被当成「拾取了一个元素」。
+   */
+  function launchEditor(link: EditorLink, location: SourceLocation): void {
+    const anchor = document.createElement('a')
+    anchor.href = editorLinkUrl(link, location)
+    anchor.rel = 'noreferrer'
+    anchor.style.display = 'none'
+    ;(layer ?? document.body).append(anchor)
+    anchor.click()
+    anchor.remove()
   }
 
   async function copyText(text: string): Promise<void> {
@@ -604,4 +725,18 @@ export function repoUrl(repo: { baseUrl: string; branch?: string }, location: So
   const branch = repo.branch ?? 'main'
   const file = normalizeFile(location.file) ?? location.file
   return `${base}/blob/${encodeURIComponent(branch).replace(/%2F/g, '/')}/${file}#L${location.line}`
+}
+
+/**
+ * 编辑器深链：`<base><仓库根>/<相对路径>:行:列`。
+ *
+ * 路径整体逐段编码（保留 `/`），中文目录、空格都能被编辑器正确解析；
+ * `:行:列` 放在末尾，与编辑器 CLI 的 `file:line:column` 一致。
+ */
+export function editorLinkUrl(link: EditorLink, location: SourceLocation): string {
+  const base = link.base.replace(/\/+$/, '')
+  const root = link.root.replace(/\\/g, '/').replace(/\/+$/, '')
+  const file = normalizeFile(location.file) ?? location.file
+  const absolute = `${root}/${file}`
+  return `${base}${encodeURI(absolute).replace(/#/g, '%23').replace(/\?/g, '%3F')}:${location.line}:${location.column}`
 }
