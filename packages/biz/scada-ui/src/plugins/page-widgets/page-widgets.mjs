@@ -104,14 +104,118 @@ export const PAGE_ASSET_ACTIONS = ['create', 'edit', 'delete', 'submit', 'cancel
 export const DEFAULT_PAGE_SIZE = 10
 export const MAX_PAGE_SIZE = 200
 
-/** 控件只认识这些来源；未知来源直接报错，避免静默取到错误数据。 */
-export function resolvePageSource(source) {
+/** 资产未声明任何来源描述时的空来源，字段/列/查询都为空的合法起点。 */
+const BLANK_SOURCE = {
+  label: '',
+  categoryTitle: '',
+  listTitle: '',
+  queryFields: [],
+  columns: [],
+  requiredFields: [],
+  fields: []
+}
+
+function normalizeSourceFields(list) {
+  if (!Array.isArray(list)) {
+    return []
+  }
+  const fields = []
+  const seen = new Set()
+  for (const item of list.slice(0, MAX_LIST_ITEMS)) {
+    const key = text(item?.key)
+    if (!key || seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    const type = ['text', 'number', 'boolean', 'select', 'date', 'datetime'].includes(item?.type)
+      ? item.type
+      : 'text'
+    const maxLength = Math.trunc(Number(item?.maxLength))
+    const defaultValue = item?.defaultValue
+    fields.push({
+      key,
+      label: text(item?.label, key),
+      type,
+      required: item?.required === true,
+      maxLength: Number.isFinite(maxLength) && maxLength > 0 ? maxLength : undefined,
+      options: type === 'select' ? normalizeFieldOptions(item?.options) : [],
+      // 默认值只透传显式声明，交给 formDefaults 决定空值回落。
+      ...(defaultValue === undefined ? {} : { defaultValue })
+    })
+  }
+  return fields
+}
+
+/**
+ * 由资产声明的来源描述归一化。
+ *
+ * 页面资产可以在节点 `config.sourceDescriptor` 里自行描述来源（标题、查询字段、列、表单字段），
+ * 这样「页面形态」由资产决定，而不是只能从控件内置的来源里挑。
+ */
+export function normalizeSourceDescriptor(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return undefined
+  }
+  const descriptor = {
+    label: text(raw.label),
+    categoryTitle: text(raw.categoryTitle),
+    listTitle: text(raw.listTitle),
+    queryFields: normalizeQueryFields(raw.queryFields),
+    columns: normalizeColumns(raw.columns),
+    requiredFields: Array.isArray(raw.requiredFields)
+      ? raw.requiredFields.map((item) => text(item)).filter(Boolean)
+      : [],
+    fields: normalizeSourceFields(raw.fields)
+  }
+  const empty =
+    descriptor.label === '' &&
+    descriptor.categoryTitle === '' &&
+    descriptor.listTitle === '' &&
+    descriptor.queryFields.length === 0 &&
+    descriptor.columns.length === 0 &&
+    descriptor.requiredFields.length === 0 &&
+    descriptor.fields.length === 0
+  return empty ? undefined : descriptor
+}
+
+/**
+ * 解析控件来源描述：内置来源与资产声明合并。
+ *
+ * 资产声明优先——同一个来源既可能是控件内置来源，也可能是插件自定义来源。
+ * 两者都没有时直接报错，避免静默取到错误数据。
+ */
+export function resolvePageSource(source, config = {}) {
   const key = String(source ?? '').trim()
-  const descriptor = PAGE_WIDGET_SOURCES[key]
-  if (!descriptor) {
+  const builtin = PAGE_WIDGET_SOURCES[key]
+  // 节点自己的 columns/queryFields 同样是资产声明：没有显式 sourceDescriptor 时把它们提升为
+  // 来源描述，避免「列能用、来源却未声明」的两套口径。显式声明仍然优先。
+  const declared =
+    normalizeSourceDescriptor(config?.sourceDescriptor) ??
+    normalizeSourceDescriptor({
+      label: config?.sourceLabel,
+      listTitle: config?.title,
+      queryFields: config?.queryFields,
+      columns: config?.columns
+    })
+  if (!builtin && !declared) {
     throw new Error('页面控件来源不受支持：' + key)
   }
-  return { key, ...descriptor }
+  const base = builtin ?? BLANK_SOURCE
+  return {
+    // 内置来源的其他字段（树标题、树来源等）原样保留，避免新增来源描述后丢字段。
+    ...base,
+    key,
+    label: declared?.label || base.label || key,
+    categoryTitle: declared?.categoryTitle || base.categoryTitle || '',
+    treeTitle: base.treeTitle || declared?.categoryTitle || declared?.label || base.label || '',
+    treeSource: base.treeSource || key,
+    listTitle: declared?.listTitle || base.listTitle || '',
+    // 资产声明的字段/列/查询一旦给出就整体接管，避免与内置来源混出半套定义。
+    queryFields: declared?.queryFields.length ? declared.queryFields : base.queryFields,
+    columns: declared?.columns.length ? declared.columns : base.columns,
+    requiredFields: declared?.requiredFields.length ? declared.requiredFields : base.requiredFields,
+    fields: declared?.fields.length ? declared.fields : base.fields
+  }
 }
 
 export function pageSourceOptions() {
@@ -188,7 +292,7 @@ export function resolveQueryFields(source, config = {}) {
   if (configured.length) {
     return configured
   }
-  return resolvePageSource(source).queryFields.map((field) => ({
+  return resolvePageSource(source, config).queryFields.map((field) => ({
     key: field.key,
     label: field.label,
     placeholder: field.placeholder ?? '',
@@ -237,13 +341,30 @@ export function formatColumnValue(value, options = [], emptyText = '—') {
   return hit ? String(hit.label) : raw
 }
 
+/**
+ * 列的展示值：直接用归一化后的列声明取标签，未命中或未配置时回落原值。
+ * 空值按列声明决定是否显示占位符；空串保持空，避免把「没填」显示成「—」。
+ */
+export function columnDisplayValue(column, value) {
+  if (value === undefined || value === null || value === '') {
+    return ''
+  }
+  return formatColumnValue(value, column?.options, column?.emptyText ?? String(value))
+}
+
 /** 表格列：配置优先，未配置时按来源默认列渲染。 */
 export function resolveColumns(source, config = {}) {
   const configured = normalizeColumns(config?.columns)
-  return configured.length ? configured : resolvePageSource(source).columns
+  return configured.length ? configured : resolvePageSource(source, config).columns
 }
 
-/** 动作归一化：动作名必填且唯一，标签默认取动作名。 */
+/**
+ * 动作归一化：动作名必填且唯一，标签默认取动作名。
+ *
+ * 动作可以声明 `navigate`：目标路由与查询参数由资产给出，内核只按声明跳转，
+ * 不把「查看详情」这类业务语义写进控件代码。查询参数值支持 `row.<字段路径>`，
+ * 由宿主在动作发生时按行数据取值。
+ */
 export function normalizeActions(list) {
   if (!Array.isArray(list)) {
     return []
@@ -256,9 +377,111 @@ export function normalizeActions(list) {
       continue
     }
     seen.add(action)
-    actions.push({ action, label: text(item?.label, action) })
+    const navigate = normalizeNavigate(item?.navigate)
+    const request = normalizeActionRequest(item?.request)
+    // 只有配置了写操作按钮的动作才带 confirm/request，避免把纯跳转动作变成写操作。
+    const confirm = text(item?.confirm)
+    actions.push({
+      action,
+      label: text(item?.label, action),
+      ...(navigate ? { navigate } : {}),
+      ...(confirm ? { confirm } : {}),
+      ...(request ? { request } : {})
+    })
   }
   return actions
+}
+
+/**
+ * 行内动作的声明式写请求：`{ url, method, data }`。
+ *
+ * `data` 的值支持 `row.<字段路径>` 与 `input`（用户输入）两种来源，由宿主在动作发生时解析；
+ * 控件与内核都不认识业务语义，只按资产声明发起请求。
+ */
+export function normalizeActionRequest(value) {
+  const url = text(value?.url)
+  if (!url) {
+    return undefined
+  }
+  const method = text(value?.method, 'post').toLowerCase()
+  const data = {}
+  for (const [key, raw] of Object.entries(value?.data ?? {})) {
+    const name = text(key)
+    const source = text(raw)
+    if (name && source) {
+      data[name] = source
+    }
+  }
+  return { url, method, data }
+}
+
+/**
+ * 按行数据与用户输入解析写请求的数据体。
+ *
+ * 值形如 `row.id` 从行取值、`input` 取用户输入；取不到的键直接忽略，
+ * 避免把 `undefined` 发给后端。
+ */
+export function resolveActionRequestData(request, row, input) {
+  const result = {}
+  if (!request) {
+    return result
+  }
+  for (const [key, source] of Object.entries(request.data ?? {})) {
+    if (source === 'input') {
+      if (input !== undefined && input !== null && input !== '') {
+        result[key] = input
+      }
+      continue
+    }
+    if (source.startsWith('row.')) {
+      const value = readPath(row, source.slice('row.'.length))
+      if (value !== undefined && value !== null && value !== '') {
+        result[key] = value
+      }
+      continue
+    }
+    result[key] = source
+  }
+  return result
+}
+
+/** 导航声明归一化：`{ path, query }`；path 为空表示不导航。 */
+export function normalizeNavigate(value) {
+  const path = text(value?.path)
+  if (!path) {
+    return undefined
+  }
+  const query = {}
+  for (const [key, raw] of Object.entries(value?.query ?? {})) {
+    const name = text(key)
+    const source = text(raw)
+    if (name && source) {
+      query[name] = source
+    }
+  }
+  return { path, query }
+}
+
+/**
+ * 按行数据解析导航查询参数。
+ *
+ * 值形如 `row.id` / `row.device.id`，从行里按路径取值；取不到时忽略该参数，
+ * 避免把 `undefined` 拼进地址。
+ */
+export function resolveNavigateQuery(navigate, row) {
+  const result = {}
+  if (!navigate?.path) {
+    return result
+  }
+  for (const [key, source] of Object.entries(navigate.query ?? {})) {
+    const path = String(source).replace(/^row\./, '')
+    const value = readPath(row, path)
+    if (value === undefined || value === null || value === '') {
+      continue
+    }
+    result[key] = value
+  }
+  return result
 }
 
 /** 行内动作：未配置动作列表时不给操作列，保持既有画面行为不变。 */
@@ -322,8 +545,8 @@ export function resolveTreeNodes(config = {}) {
 }
 
 /** 查询参数只保留该来源的字段，并归一化分页与空白值。 */
-export function normalizeQuery(source, params = {}, extraFields = []) {
-  const descriptor = resolvePageSource(source)
+export function normalizeQuery(source, params = {}, extraFields = [], config = {}) {
+  const descriptor = resolvePageSource(source, config)
   // 额外字段来自节点配置的查询条件：配置出来的字段同样允许提交给宿主。
   const allowed = new Set([
     ...descriptor.queryFields.map((field) => field.key),
@@ -441,11 +664,11 @@ export function filterCategoryNodes(nodes, keyword) {
 }
 
 /** 表格行归一化：只保留列定义里出现的键，展示层不回写业务对象。 */
-export function normalizeRows(source, rows, columns) {
+export function normalizeRows(source, rows, columns, config = {}) {
   // 传入的列定义可能来自展示层（键名不同或已裁剪），归一化后为空就回落来源默认列，
   // 保证表格不会因为一层壳的字段名差异把整表渲染成空单元格。
   const provided = Array.isArray(columns) && columns.length ? normalizeColumns(columns) : []
-  const effective = provided.length ? provided : resolvePageSource(source).columns
+  const effective = provided.length ? provided : resolvePageSource(source, config).columns
   if (!Array.isArray(rows)) {
     return []
   }
@@ -473,11 +696,11 @@ export function readPath(value, path) {
 }
 
 /** 宿主返回的分页结构兼容 list/records/rows 三种命名。 */
-export function normalizePagePayload(source, payload, columns) {
+export function normalizePagePayload(source, payload, columns, config = {}) {
   const list = payload?.list ?? payload?.records ?? payload?.rows ?? payload?.data ?? []
   const total = payload?.total ?? payload?.totalCount ?? (Array.isArray(list) ? list.length : 0)
   return {
-    rows: normalizeRows(source, Array.isArray(list) ? list : [], columns),
+    rows: normalizeRows(source, Array.isArray(list) ? list : [], columns, config),
     total: Math.max(0, Math.trunc(Number(total) || 0))
   }
 }
@@ -486,8 +709,8 @@ export function normalizePagePayload(source, payload, columns) {
  * 表单值归一化：只保留该来源声明的字段，去空白并对数字字段做类型转换。
  * 未知字段直接丢弃，避免脏数据写进业务接口。
  */
-export function normalizeFormValues(source, values = {}) {
-  const descriptor = resolvePageSource(source)
+export function normalizeFormValues(source, values = {}, config = {}) {
+  const descriptor = resolvePageSource(source, config)
   const normalized = {}
   for (const field of descriptor.fields) {
     const raw = values?.[field.key]
@@ -515,9 +738,9 @@ export function normalizeFormValues(source, values = {}) {
 }
 
 /** 表单校验：必填与长度约束，返回中文错误列表（空数组表示通过）。 */
-export function validateFormValues(source, values = {}) {
-  const descriptor = resolvePageSource(source)
-  const normalized = normalizeFormValues(source, values)
+export function validateFormValues(source, values = {}, config = {}) {
+  const descriptor = resolvePageSource(source, config)
+  const normalized = normalizeFormValues(source, values, config)
   const errors = []
   for (const field of descriptor.fields) {
     const value = normalized[field.key]
@@ -541,16 +764,16 @@ export function validateFormValues(source, values = {}) {
 }
 
 /** 新建表单的初始值：字段默认值优先，其余为空串，保证受控输入不出现 undefined。 */
-export function formDefaults(source) {
-  const descriptor = resolvePageSource(source)
+export function formDefaults(source, config = {}) {
+  const descriptor = resolvePageSource(source, config)
   return Object.fromEntries(
     descriptor.fields.map((field) => [field.key, field.defaultValue ?? ''])
   )
 }
 
 /** 从列表行提取表单值：只取该来源声明的字段。 */
-export function formValuesFromRow(source, row = {}) {
-  const descriptor = resolvePageSource(source)
+export function formValuesFromRow(source, row = {}, config = {}) {
+  const descriptor = resolvePageSource(source, config)
   return Object.fromEntries(
     descriptor.fields.map((field) => {
       const value = row?.[field.key]
@@ -563,8 +786,8 @@ export function formValuesFromRow(source, row = {}) {
  * 画布表单控件使用 form-create 渲染。
  * 字段取来源契约，校验与提交仍由页面控件和宿主完成。
  */
-export function formCreateRules(source) {
-  return resolvePageSource(source).fields.map((field) => {
+export function formCreateRules(source, config = {}) {
+  return resolvePageSource(source, config).fields.map((field) => {
     const type = field.type === 'number'
       ? 'inputNumber'
       : field.type === 'select' || Array.isArray(field.options)
@@ -786,12 +1009,32 @@ export function effectiveQueryFields(source, config = {}, meta) {
   return Array.isArray(declared) && declared.length ? declared : resolveQueryFields(source, config)
 }
 
+/**
+ * 选取表单字段的来源描述。
+ *
+ * 表单字段的归属者是表单控件本身：表格行内按钮或工具按钮只声明「怎么取数/怎么操作」，
+ * 不负责定义表单字段。因此优先取同来源的表单节点声明，找不到时才回落到触发节点，
+ * 兼容只有一个节点声明来源的既有资产。
+ */
+export function resolveFormConfig(nodes, source, triggerNodeId) {
+  const key = String(source ?? '')
+  for (const node of nodes ?? []) {
+    if (node?.symbol !== PAGE_WIDGET_SYMBOLS.assetForm) continue
+    if (String(node.config?.source ?? 'product') !== key) continue
+    if (node.config?.sourceDescriptor) {
+      return node.config
+    }
+  }
+  const trigger = (nodes ?? []).find((node) => node?.id === triggerNodeId)
+  return trigger?.config ?? {}
+}
+
 /** 控件与宿主的请求协议：只传来源、种类与参数。 */
 export function buildPageRequest(nodeId, source, kind, params = {}, config = {}) {
   if (!PAGE_DATA_KINDS.includes(kind)) {
     throw new Error('页面控件请求种类不受支持：' + kind)
   }
-  const descriptor = resolvePageSource(source)
+  const descriptor = resolvePageSource(source, config)
   const fields = resolveQueryFields(descriptor.key, config).map((field) => field.key)
   return {
     nodeId,

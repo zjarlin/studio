@@ -56,6 +56,20 @@ iot-platform 的参考实现见 `src/project-assets/pageDataProvider.ts` 与 `Pr
 - 能力边界：可配的是**编排**（谁触发谁、传什么值、显示什么元数据）；join、聚合、分组统计这类**查询本身**仍由后端接口承担。
 - 尚未实现：目标控件目前要手填节点 ID（没有节点选择器）；只做单跳推送，不做链式传播的显式声明；绑定图尚未在服务端保存边界复验（成环/悬空只在前端忽略）；表单字段暂不随元数据规则变化。
 
+## 声明式动作与来源自描述
+
+- 行内动作可以声明 `navigate`（`{ path, query }`）与 `request`（`{ url, method, data }`）：
+  `query` / `data` 的值支持 `row.<字段路径>` 与 `input`（用户输入），由宿主在动作发生时用
+  `resolveNavigateQuery` / `resolveActionRequestData` 解析。控件不自行跳转或发请求，
+  `params.action` 仍是宿主判断「执行什么」的唯一依据；`confirm` 只描述提示文案。
+- 页面来源可以自描述：节点 `config.sourceDescriptor` 声明
+  `label / treeTitle / listTitle / queryFields / columns / requiredFields / fields`，
+  内置来源不再是唯一选项。`resolvePageSource(source, config)` 优先采用资产声明，
+  未声明的字段/列整体回落到内置来源；两者都没有时报中文错误，不静默取空数据。
+- 表单字段的归属者是表单控件：`resolveFormConfig(nodes, source, triggerNodeId)` 优先返回同来源表单节点的配置，
+  找不到才回落到触发节点。宿主打开表单时用它取配置，不要在表格节点上重复声明字段。
+- 列声明带 `options` 时用 `columnDisplayValue(column, value)` 展示标签；未配置或未命中回落原值。
+
 ## 验证
 
 在父仓 `ui` 执行：

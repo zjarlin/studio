@@ -37,6 +37,11 @@ import {
   effectiveColumns,
   effectiveQueryFields,
   formatColumnValue,
+  columnDisplayValue,
+  normalizeSourceDescriptor,
+  resolveNavigateQuery,
+  resolveActionRequestData,
+  resolveFormConfig,
   DEVICE_CONNECTION_OPTIONS,
   DEVICE_STATUS_OPTIONS
 } from './page-widgets.mjs'
@@ -457,4 +462,159 @@ test('设备默认列声明状态选项，来源默认列表本身可读', () =>
 test('新建设备表单默认启用状态，避免非空约束直接写失败', () => {
   assert.equal(formDefaults('device').status, 1)
   assert.equal(formDefaults('product').name, '')
+})
+
+
+test('行内动作可以声明导航，查询参数按行数据解析', () => {
+  const actions = normalizeActions([
+    { action: 'openDetail', label: '查看', navigate: { path: '/example/detail', query: { id: 'row.id' } } }
+  ])
+  assert.deepEqual(actions[0], {
+    action: 'openDetail',
+    label: '查看',
+    navigate: { path: '/example/detail', query: { id: 'row.id' } }
+  })
+  assert.deepEqual(resolveNavigateQuery(actions[0].navigate, { id: 7 }), { id: 7 })
+  assert.deepEqual(resolveNavigateQuery(actions[0].navigate, {}), {})
+  // 没有 path 的声明不产生 navigate，避免空跳转清掉当前页面。
+  assert.equal(normalizeActions([{ action: 'export', navigate: { query: { id: 'row.id' } } }])[0].navigate, undefined)
+})
+
+test('行内动作可以声明写请求，数据体按行数据与用户输入解析', () => {
+  const actions = normalizeActions([
+    {
+      action: 'process',
+      label: '处理',
+      confirm: '请输入处理说明',
+      request: {
+        url: '/example/resource/process',
+        method: 'post',
+        data: { id: 'row.id', remark: 'input' }
+      }
+    },
+    { action: 'openDetail', label: '查看' }
+  ])
+
+  assert.equal(actions[0].confirm, '请输入处理说明')
+  assert.equal(actions[0].request.url, '/example/resource/process')
+  assert.deepEqual(resolveActionRequestData(actions[0].request, { id: 7 }, '已处理'), {
+    id: 7,
+    remark: '已处理'
+  })
+  // 取不到的键不发给后端；无 request 的动作保持纯跳转。
+  assert.deepEqual(resolveActionRequestData(actions[0].request, {}, ''), {})
+  assert.equal(actions[1].request, undefined)
+  // 缺 url 的 request 视为没有写操作，不能变成空请求。
+  assert.equal(normalizeActions([{ action: 'noop', request: { data: { id: 'row.id' } } }])[0].request, undefined)
+})
+
+test('列声明的取值映射直接决定展示标签', () => {
+  const [column] = normalizeColumns([
+    { key: 'status', label: '状态', options: [{ value: '1', label: '启用' }, { value: '0', label: '停用' }] }
+  ])
+  assert.equal(columnDisplayValue(column, '1'), '启用')
+  assert.equal(columnDisplayValue(column, '2'), '2')
+  assert.equal(columnDisplayValue(column, ''), '')
+  // 空值与未命中都走 formatColumnValue 的同一套语义，不在两处各写一份。
+  assert.equal(formatColumnValue('1', column.options), '启用')
+})
+
+test('资产自描述来源：页面形态由资产决定，不再只认内置来源', () => {
+  const config = {
+    source: 'notice',
+    sourceDescriptor: {
+      label: '公告',
+      listTitle: '通知公告',
+      queryFields: [{ key: 'title', label: '公告标题' }],
+      columns: [
+        { key: 'title', label: '公告标题' },
+        { key: 'createTime', label: '创建时间', width: 200 }
+      ],
+      fields: [
+        { key: 'title', label: '公告标题', required: true, maxLength: 64 },
+        { key: 'pinned', label: '置顶', type: 'boolean', defaultValue: false }
+      ]
+    }
+  }
+
+  assert.deepEqual(resolvePageSource('notice', config).fields.map((field) => field.key), ['title', 'pinned'])
+  assert.deepEqual(resolveQueryFields('notice', config).map((field) => field.key), ['title'])
+  assert.deepEqual(resolveColumns('notice', config).map((column) => column.key), ['title', 'createTime'])
+
+  const rows = normalizeRows('notice', [{ title: '维护通知', createTime: '2026-10-18' }], resolveColumns('notice', config), config)
+  assert.equal(rows[0].title, '维护通知')
+
+  const payload = normalizePagePayload('notice', { list: [{ title: 'A' }], total: 1 }, resolveColumns('notice', config), config)
+  assert.equal(payload.total, 1)
+  assert.equal(payload.rows[0].title, 'A')
+
+  // 表单字段同样来自资产声明：必填校验与默认值都按资产定义执行。
+  assert.deepEqual(formDefaults('notice', config), { title: '', pinned: false })
+  assert.deepEqual(validateFormValues('notice', { title: '' }, config), ['公告标题不能为空'])
+  assert.deepEqual(normalizeQuery('notice', { title: ' A ', unknown: 'x' }, [], config), {
+    title: 'A',
+    pageNo: 1,
+    pageSize: 10
+  })
+})
+
+test('资产未声明的来源仍然报错，避免静默取到错误数据', () => {
+  assert.throws(() => resolvePageSource('unknown-source'))
+  assert.throws(() => resolvePageSource('unknown-source', { sourceDescriptor: {} }))
+  assert.equal(normalizeSourceDescriptor({}), undefined)
+})
+
+test('表单字段取自表单节点声明，而不是触发动作的表格节点', () => {
+  const nodes = [
+    {
+      id: 'table',
+      symbol: 'page-asset-table',
+      config: {
+        source: 'product',
+        // 表格只声明列（怎么展示），不应决定表单字段。
+        columns: [{ key: 'name', label: '产品名称' }]
+      }
+    },
+    {
+      id: 'form',
+      symbol: 'page-asset-form',
+      config: {
+        source: 'product',
+        sourceDescriptor: {
+          label: '产品',
+          fields: [{ key: 'name', label: '产品名称', required: true, maxLength: 64 }]
+        }
+      }
+    }
+  ]
+
+  const config = resolveFormConfig(nodes, 'product', 'table')
+
+  // 返回的是表单节点的原始配置：字段描述在其中，由 resolvePageSource 归一化后消费。
+  assert.deepEqual(resolvePageSource('product', config).fields.map((field) => field.key), ['name'])
+  assert.deepEqual(formDefaults('product', config), { name: '' })
+  assert.deepEqual(validateFormValues('product', { name: '' }, config), ['产品名称不能为空'])
+})
+
+test('没有表单节点声明时回落到触发节点的配置', () => {
+  const nodes = [
+    { id: 'table', symbol: 'page-asset-table', config: { source: 'product', columns: [] } }
+  ]
+  assert.deepEqual(resolveFormConfig(nodes, 'product', 'table'), { source: 'product', columns: [] })
+})
+
+test('表单节点存在但未声明来源描述时回落到触发节点', () => {
+  const nodes = [
+    { id: 'table', symbol: 'page-asset-table', config: { source: 'product', columns: [{ key: 'name', label: 'N' }] } },
+    { id: 'form', symbol: 'page-asset-form', config: { source: 'product' } }
+  ]
+  assert.deepEqual(resolveFormConfig(nodes, 'product', 'table').columns, [{ key: 'name', label: 'N' }])
+})
+
+test('只认同一来源的表单节点', () => {
+  const nodes = [
+    { id: 'deviceForm', symbol: 'page-asset-form', config: { source: 'device', sourceDescriptor: { label: '设备', fields: [] } } },
+    { id: 'table', symbol: 'page-asset-table', config: { source: 'product', columns: [] } }
+  ]
+  assert.deepEqual(resolveFormConfig(nodes, 'product', 'table'), { source: 'product', columns: [] })
 })
