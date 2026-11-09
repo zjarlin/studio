@@ -221,6 +221,8 @@ onMounted(() => {
       flipable: false,
       skewable: false,
       multipleSelect: false,
+      // 图元设置了 dragBounds 时，拖动过程中就限制在页面内，不等松手再回弹。
+      dragLimitAnimate: false,
       stroke: editorStroke,
       pointSize: 8
     }

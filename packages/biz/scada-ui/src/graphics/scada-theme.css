@@ -70,6 +70,7 @@
 
   /* 画布自绘部分（JS 主题表的命名对应物，画布读不到 CSS 变量） */
   --scada-canvas: #0f1b28;
+  --scada-canvas-border: #243b52;
   --scada-grid: #ffffff08;
   --scada-canvas-label: #d8e7f0;
   --scada-symbol-body: #172b3c;
@@ -102,7 +103,7 @@
   --scada-scheme: light;
 
   --scada-bg: #f5f7fa;
-  --scada-bg-canvas: #ffffff;
+  --scada-bg-canvas: #eef2f6;
   --scada-bg-panel: #ffffff;
   --scada-bg-raised: #ffffff;
   --scada-bg-toolbar: #f1f5f9;
@@ -154,6 +155,7 @@
   --scada-scrim: #0f1b2859;
 
   --scada-canvas: #ffffff;
+  --scada-canvas-border: #cbd5e1;
   --scada-grid: #0f1b280f;
   --scada-canvas-label: #1f2a37;
   --scada-symbol-body: #e2e8f0;

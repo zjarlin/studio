@@ -26,10 +26,12 @@ internal fun AssemblyDatabase.saveComponents(
         val id = existing ?: node(connection, "COMPONENT", owner)
         require(ids.add(id)) { "组件身份不能重复" }
         val protocol = value.protocol?.let(mapper::writeValueAsString)
-        connection.execute("""INSERT INTO iot_component_instance(id,component_key,instance_key,title,protocol_configuration) VALUES (?,?,?,?,?)
+        connection.execute("""INSERT INTO iot_component_instance(id,component_key,instance_key,title,protocol_configuration,catalog_id,archived) VALUES (?,?,?,?,?,?,false)
             ON CONFLICT(id) DO UPDATE SET component_key=EXCLUDED.component_key,instance_key=EXCLUDED.instance_key,
-                title=EXCLUDED.title,protocol_configuration=EXCLUDED.protocol_configuration""",
-            id, value.key, value.instanceKey, value.title, protocol)
+                title=EXCLUDED.title,protocol_configuration=EXCLUDED.protocol_configuration,
+                catalog_id=EXCLUDED.catalog_id,archived=false""",
+            id, value.key, value.instanceKey, value.title, protocol,
+            value.catalogId?.takeUnless { it.startsWith("draft:") }?.nodeId())
         connection.singleLink(id, value.modelId.nodeId(), "MODEL")
         AssemblyModelOwner(id, component.prefix + ".", definition)
     }
@@ -38,6 +40,9 @@ internal fun AssemblyDatabase.saveComponents(
         connection.execute("INSERT INTO base_node_relation(from_node_id,to_node_id,relation,slot,sort) VALUES (?,?,'COMPONENT',?,?)",
             owner, component.id, component.prefix.removeSuffix("."), index)
     }
-    (previous - ids).forEach { connection.execute("UPDATE iot_node SET archived=true WHERE id=?", it) }
+    (previous - ids).forEach {
+        connection.execute("UPDATE iot_component_instance SET archived=true WHERE id=?", it)
+        connection.execute("UPDATE iot_node SET archived=true WHERE id=?", it)
+    }
     return result
 }

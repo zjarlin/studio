@@ -101,13 +101,20 @@ class ComponentCatalog(
         Unit
     }
 
-    /** 装配保存时按引用补齐键、标题、物模型与协议模板；返回补齐后的组件列表。 */
+    /**
+     * 装配保存时按引用补齐键、标题、物模型与协议模板。
+     *
+     * 客户端只勾选组件（[ComponentConfiguration.catalogId]）；实例键在组件键下取最小空闲序号，
+     * 已有实例保留原序号，避免点位前缀变化导致历史和绑定对不上。
+     */
     internal fun resolve(connection: Connection, values: List<ComponentConfiguration>): List<ComponentConfiguration> {
         val slots = mutableSetOf<String>()
         return values.map { value ->
             val entry = value.catalogId?.takeUnless { it.startsWith("draft:") }?.let { require(connection, it.nodeId()) }
-            val resolved = if (entry == null) value else value.copy(
-                key = entry.key, title = value.title.ifBlank { entry.title },
+            val key = entry?.key ?: value.key
+            val instanceKey = value.instanceKey.takeIf { it.isNotBlank() } ?: nextInstanceKey(key, slots)
+            val resolved = if (entry == null) value.copy(instanceKey = instanceKey) else value.copy(
+                key = key, instanceKey = instanceKey, title = entry.title,
                 modelId = entry.modelId, protocol = entry.protocol,
             )
             require(slots.add("${resolved.key}.${resolved.instanceKey}")) { "组件实例键不能重复" }
@@ -129,6 +136,13 @@ class ComponentCatalog(
         }.singleOrNull() ?: throw ValidationException("组件不存在")
         return found
     }
+}
+
+/** 同一组件键下最小的空闲序号：已有 `meter.instance1` 时新实例为 `instance2`。 */
+internal fun nextInstanceKey(key: String, used: Set<String>): String {
+    var index = 1
+    while ("$key.instance$index" in used) index++
+    return "instance$index"
 }
 
 /** 组件标识由协议与物模型派生：非法字符转下划线，保证点位前缀 `组件键.实例键.属性键` 可解析。 */

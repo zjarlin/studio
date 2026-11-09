@@ -24,6 +24,7 @@ const SYMBOL_ACCENTS = {
 const CANVAS_CHROME = {
   dark: {
     canvasBg: '#0f1b28',
+    pageBorder: '#243b52',
     grid: '#ffffff08',
     label: '#d8e7f0',
     track: '#ffffff18',
@@ -33,6 +34,7 @@ const CANVAS_CHROME = {
   },
   light: {
     canvasBg: '#ffffff',
+    pageBorder: '#cbd5e1',
     grid: '#0f1b280f',
     label: '#1f2a37',
     track: '#0f1b2818',

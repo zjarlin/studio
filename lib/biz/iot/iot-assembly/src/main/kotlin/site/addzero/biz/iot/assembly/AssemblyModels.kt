@@ -8,8 +8,16 @@ data class AssemblyOwner(val kind: AssemblyKind, val id: String)
 data class ModelDocumentView(val id: String, val key: String, val version: Int, val title: String, val document: String, val referenceCount: Int = 0)
 data class ModelPublishInput(val key: String, val document: String)
 data class ProductAssemblyInput(val productId: String, val expectedRevision: String)
+/**
+ * 装配里的一个组件实例。
+ *
+ * 组件本身是组件库里「一种协议 + 一个物模型」的定义（[catalogId]）；这里只记录
+ * 这台设备装了哪一个、第几个实例（[instanceKey] 自动生成）、接哪条现场连接。
+ * [key]/[title]/[modelId]/[protocol] 由组件库派生后回填，客户端不必也不应手填。
+ */
 data class ComponentConfiguration(
     val id: String? = null,
+    val catalogId: String? = null,
     val key: String,
     val instanceKey: String,
     val title: String,

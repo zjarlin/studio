@@ -1,17 +1,17 @@
-<!-- 本体协议：单体资产只在这里配置协议与点位地址，不再虚构组件。 -->
+<!-- 本体协议：本体（如钢化炉 PLC）自己的协议与点位；独立子设备做成组件，在装配页勾选。 -->
 <template>
   <section v-if="config" class="core-panel">
     <div class="heading">
       <strong>本体协议</strong>
       <span class="hint"
-        >单体资产只需要这里；只有由多个可独立寻址的部件组成时，才去「部件」添加部件。</span
+        >本体自己接什么协议；三色灯、电表这类独立设备做成「组件」，在「{{ assemblyTab }}」里勾选。</span
       >
     </div>
     <p v-if="!config.modelId" class="hint">
       先在下方模型库选择本体物模型，再回来配置协议与点位地址。
     </p>
     <template v-else>
-      <ProtocolPicker
+      <ProtocolSelect
         :drivers="drivers"
         :model-value="config.protocol?.driverId"
         @update:model-value="selectProtocol"
@@ -36,10 +36,11 @@ import { computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { AssemblyContext } from './useAssembly'
 import type { ComponentProtocol } from './types'
-import ProtocolPicker from './ProtocolPicker.vue'
+import ProtocolSelect from './ProtocolSelect.vue'
 import ComponentPointTemplate from './ComponentPointTemplate.vue'
 const props = defineProps<{ context: AssemblyContext }>()
 const config = computed(() => props.context.configuration.value)
+const assemblyTab = computed(() => (props.context.kind === 'product' ? '成套清单' : '装配'))
 const drivers = computed(() => props.context.drivers.value)
 const document = computed(() =>
   props.context.models.value.find((model) => model.id === config.value?.modelId)
@@ -47,7 +48,7 @@ const document = computed(() =>
 const driver = computed(() =>
   drivers.value.find((item) => item.driverId === config.value?.protocol?.driverId)
 )
-/** 本体点位不带部件前缀；换协议时只清本体点位，部件点位原样保留。 */
+/** 本体点位不带组件前缀；换协议时只清本体点位，组件点位原样保留。 */
 function coreOnly(key: string) {
   const prefixes = (config.value?.components || []).map(
     (part) => `${part.key}.${part.instanceKey}.`
@@ -65,7 +66,7 @@ async function selectProtocol(id: string) {
   if (current.protocol?.properties.length) {
     try {
       await ElMessageBox.confirm(
-        '更换协议会清空本体的模板点位地址，部件点位不受影响。是否继续？',
+        '更换协议会清空本体的模板点位地址，组件点位不受影响。是否继续？',
         '更换协议',
         { type: 'warning' }
       )

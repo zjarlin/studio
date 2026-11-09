@@ -1,16 +1,16 @@
-<!-- 所属产品：设备的模板来源；应用模板会用产品当前组装替换本设备装配。 -->
+<!-- 机型与成套清单：设备选一个机型（钢化炉/均质炉/高压釜），把它的成套清单整份套到本设备。 -->
 <template>
   <section v-if="context.kind === 'device' && config" class="product-panel">
     <div class="heading">
-      <strong>所属产品</strong>
-      <span class="hint">产品提供本体与部件的模板；应用后仍可按现场调整，历史数据不变。</span>
+      <strong>{{ t('iotSetup.deviceModel') }}</strong>
+      <span class="hint">{{ t('iotSetup.deviceModelHint') }}</span>
     </div>
     <div class="row">
       <el-select
         v-model="config.productId"
         filterable
         clearable
-        placeholder="草稿可不选；启用采集前必须选择"
+        :placeholder="t('iotSetup.deviceModelPlaceholder')"
         class="product-select"
       >
         <el-option
@@ -25,7 +25,7 @@
         :loading="applying"
         :icon="MagicStick"
         @click="applyProduct"
-        >应用产品模板</el-button
+        >{{ t('iotSetup.applyBillOfMaterials') }}</el-button
       >
     </div>
   </section>
@@ -34,9 +34,11 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { MagicStick } from '@element-plus/icons-vue'
-import request from '@/config/axios'
+import { useI18n } from 'vue-i18n'
+import request from '@ui-kit/http'
 import type { AssemblyContext } from './useAssembly'
 const props = defineProps<{ context: AssemblyContext }>()
+const { t } = useI18n()
 const config = computed(() => props.context.configuration.value)
 const products = ref<{ id: string; name: string }[]>([])
 const applying = ref(false)
@@ -51,8 +53,9 @@ async function applyProduct() {
   if (!config.value?.productId) return
   try {
     await ElMessageBox.confirm(
-      '将用产品模板替换当前装配并停止采集，既有历史数据仍保留。',
-      '应用产品模板'
+      t('iotSetup.applyBillOfMaterialsConfirm'),
+      t('iotSetup.applyBillOfMaterials'),
+      { type: 'warning' }
     )
   } catch {
     return
@@ -60,7 +63,7 @@ async function applyProduct() {
   applying.value = true
   try {
     await props.context.applyProduct(config.value.productId)
-    ElMessage.success('已复制产品模板，可按实际设备调整')
+    ElMessage.success(t('iotSetup.billOfMaterialsApplied'))
   } finally {
     applying.value = false
   }

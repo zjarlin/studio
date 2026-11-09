@@ -830,3 +830,53 @@ test('显示条件随节点与形状保存、更新，非法条件保持原图',
   }
   assert.deepEqual(first.nodes[0].visibleWhen, { key: 'popup', operator: 'truthy' })
 })
+
+test('图元与形状只能落在页面内，导入和命令更新都会收敛越界坐标', () => {
+  const drawing = applyDrawingCommands(emptyScene(), [
+    { op: 'add', node: { id: 'left-top', symbol: 'centrifugal-pump', x: -200, y: -300 } },
+    { op: 'add', node: { id: 'right-bottom', symbol: 'centrifugal-pump', x: 5000, y: 5000 } },
+    {
+      op: 'add',
+      node: { id: 'scaled', symbol: 'centrifugal-pump', x: 1400, y: 900, scale: 2 }
+    },
+    { op: 'addShape', shape: { id: 'shape', kind: 'rectangle', x: -50, y: 2000 } }
+  ])
+  const leftTop = drawing.nodes.find((node) => node.id === 'left-top')
+  const rightBottom = drawing.nodes.find((node) => node.id === 'right-bottom')
+  assert.equal(leftTop.x, 16)
+  assert.equal(leftTop.y, 0)
+  assert.equal(rightBottom.x, 1296)
+  assert.equal(rightBottom.y, 746)
+  const scaled = drawing.nodes.find((node) => node.id === 'scaled')
+  assert.equal(scaled.x, 1152)
+  assert.equal(scaled.y, 592)
+  assert.equal(drawing.shapes[0].x, 0)
+  assert.equal(drawing.shapes[0].y, 820)
+
+  const moved = applyDrawingCommands(drawing, [
+    { op: 'update', id: 'left-top', patch: { x: -100, y: 1000 } }
+  ])
+  assert.equal(moved.nodes.find((node) => node.id === 'left-top').x, 16)
+  assert.equal(moved.nodes.find((node) => node.id === 'left-top').y, 746)
+
+  const imported = validateScene({
+    version: 1,
+    width: 1440,
+    height: 900,
+    nodes: [
+      {
+        id: 'legacy',
+        symbol: 'centrifugal-pump',
+        x: -100,
+        y: 1000,
+        scale: 1,
+        rotation: 0,
+        label: '',
+        state: 'idle'
+      }
+    ],
+    connections: []
+  })
+  assert.equal(imported.nodes[0].x, 16)
+  assert.equal(imported.nodes[0].y, 746)
+})

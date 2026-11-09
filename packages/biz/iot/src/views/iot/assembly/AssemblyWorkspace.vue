@@ -44,7 +44,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { WorkspaceOwner } from '@iot/components/DetailWorkspacePanel/registry'
 import { useAssembly } from './useAssembly'
 import AssemblyModels from './AssemblyModels.vue'
-import AssemblyComponents from './AssemblyComponents.vue'
+import ComponentAssembly from './ComponentAssembly.vue'
 import AssemblyConnections from './AssemblyConnections.vue'
 import AssemblyPoints from './AssemblyPoints.vue'
 import AssemblyActions from './AssemblyActions.vue'
@@ -53,7 +53,7 @@ import AssemblyObservations from './AssemblyObservations.vue'
 import AssemblyHistory from './AssemblyHistory.vue'
 const panels = {
   models: AssemblyModels,
-  components: AssemblyComponents,
+  components: ComponentAssembly,
   connections: AssemblyConnections,
   points: AssemblyPoints,
   actions: AssemblyActions,

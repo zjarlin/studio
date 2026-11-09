@@ -42,6 +42,7 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
         val core = connection.target(node, "MODEL")
         val product = connection.target(node, "PRODUCT")?.let { id -> connection.rows("SELECT source_id FROM iot_node WHERE id=?", id) { it.getLong(1).toString() }.singleOrNull() }
         val components = connection.rows("""SELECT c.*,m.to_node_id AS model_id,b.to_node_id AS connection_id FROM iot_component_instance c
+            JOIN iot_node cn ON cn.id=c.id AND cn.archived=false
             JOIN base_node_relation o ON o.to_node_id=c.id AND o.relation='COMPONENT'
             JOIN base_node_relation m ON m.from_node_id=c.id AND m.relation='MODEL'
             LEFT JOIN base_node_relation b ON b.from_node_id=c.id AND b.relation='COMPONENT_CONNECTION'
@@ -49,7 +50,8 @@ class AssemblyReader(private val database: AssemblyDatabase, private val models:
             val protocol = it.getString("protocol_configuration")?.let { json ->
                 database.mapper.readValue(json, AssemblyProtocolConfiguration::class.java)
             }
-            ComponentConfiguration(it.getLong("id").toString(), it.getString("component_key"), it.getString("instance_key"),
+            ComponentConfiguration(it.getLong("id").toString(), it.nullableLong("catalog_id")?.toString(),
+                it.getString("component_key"), it.getString("instance_key"),
                 it.getString("title"), it.getLong("model_id").toString(), protocol, it.nullableLong("connection_id")?.toString())
         }
         val connections = connection.rows("""SELECT c.* FROM iot_connection c JOIN base_node_relation o ON o.to_node_id=c.id
