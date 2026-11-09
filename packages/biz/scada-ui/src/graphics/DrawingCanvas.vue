@@ -223,6 +223,16 @@ function fillBar(node: { fillFraction?: number }, chrome: { track: string; accen
 // 底座负责重建守卫、编辑器取消/可见性与选中恢复；这里只负责图元与连线的实际绘制。
 function draw() {
   const chrome = canvasPalette(theme.value)
+  // 编辑态把图元移动/缩放限制在页面内；页面外没有网格，也不允许留下无网格的图元。
+  const pageBounds = {
+    x: 0,
+    y: 0,
+    width: props.scene.width,
+    height: props.scene.height
+  }
+  const dragLimit = props.editing
+    ? { dragBounds: pageBounds, dragBoundsType: 'outer' as const }
+    : {}
   canvas.value?.render((world, registry) => {
     disposeRenderers()
     objects = registry
@@ -252,6 +262,18 @@ function draw() {
         hittable: false
       })
     )
+    // 网格只覆盖页面尺寸；工作区留白必须能看出是「页面外」，
+    // 否则同色背景下网格在页面边缘突然消失，会被当成漏画。
+    world.add(
+      new Rect({
+        width: props.scene.width,
+        height: props.scene.height,
+        stroke: chrome.pageBorder,
+        strokeWidth: 1,
+        strokeAlign: 'inside',
+        hittable: false
+      })
+    )
     for (const line of props.scene.connections) {
       const connector = new Path({
         path: connectionPath(props.scene, line, props.catalog),
@@ -277,6 +299,7 @@ function draw() {
         ...(shape.runtimeOrigin
           ? { around: { ...shape.runtimeOrigin, type: 'percent' as const } }
           : {}),
+        ...dragLimit,
         editable: props.editing,
         hitChildren: false
       })
@@ -351,6 +374,7 @@ function draw() {
         scaleX: node.scale,
         scaleY: node.scale,
         rotation: node.rotation,
+        ...dragLimit,
         editable: props.editing,
         hitChildren: false
       })

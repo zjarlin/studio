@@ -54,6 +54,7 @@ test('两套令牌不留相同值（切主题必须真的换色）', () => {
 const CANVAS_TOKEN_MAP = {
   dark: {
     canvasBg: '--scada-canvas',
+    pageBorder: '--scada-canvas-border',
     grid: '--scada-grid',
     label: '--scada-canvas-label',
     track: '--scada-track',

@@ -7,11 +7,11 @@ import type {
 
 /**
  * 把旧的现场映射收敛成协议模板：
- * - 本体点位（不带部件前缀）归本体协议；
- * - 部件点位归对应部件协议。
+ * - 本体点位（不带组件前缀）归本体协议；
+ * - 组件点位归对应组件协议。
  *
  * 只转换归属和协议唯一的属性；现场地址、凭据以及不支持的映射不进入模板。
- * 不会为了「有协议可配」虚构一个 base 部件 —— 单体资产的本体就是它自己。
+ * 不会为了「有协议可配」虚构一个 base 组件 —— 单体资产的本体就是它自己。
  */
 export function productTemplate(source: AssemblyConfiguration) {
   const configuration: AssemblyConfiguration = JSON.parse(JSON.stringify(source))

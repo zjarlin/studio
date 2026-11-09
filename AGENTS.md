@@ -69,7 +69,7 @@
 
 业务放 `biz`、系统放 `system`、通用放 `common`：后端在 `lib/{biz,system,common}/<name>`，前端在 `packages/{biz,system,common}/<name>`。一个功能只落一处，两个目录树用同一套 `<name>` 归属。
 
-- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换项目即无意义。后端 `lib/biz/{biz-project,iot,iot-driver,iot-workorder,report,scada,site}`；前端 `packages/biz/{iot,iot-workorder,scada-ui,site-ui}`。
+- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换项目即无意义。后端 `lib/biz/{biz-project,iot,iot-driver,iot-workorder,report,scada,site}`；前端 `packages/biz/{iot,scada-ui}`。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-mail,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-api}`。
 - **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,compiler,studio,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,metadata-ui,openapi-workbench,permission-meta,cli,element-picker,devtools}`。
 
@@ -86,7 +86,7 @@
 - Studio 仓库只提供后端 API、OpenAPI 契约、元数据编译器和可复用功能包，不维护、构建或托管独立的 Web 工作台。
 - 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`；legacy 的 `apps/<application>/ui` 只属于历史消费仓库布局，不是 Studio 自身的目录。
 - 前端复用一律放 `packages/{biz,system,common}/<name>`（`package.json` + `pages.ts` + `src/`，归属见「模块归属」），宿主按 `package.json.dependencies` 消费包的 `/pages` 导出，由 `pageCatalog()` 统一装配，不复制页面。
-- 后端复用一律放 `lib/{biz,system,common}/<name>`（归属见「模块归属」）；不再有「全栈库」：`lib/full-stack-{scada,report,site}` 已拆成 `lib/biz/{scada,report,site}` + `packages/biz/{scada-ui,site-ui}`。
+- 后端复用一律放 `lib/{biz,system,common}/<name>`（归属见「模块归属」）；不再有「全栈库」：`lib/full-stack-{scada,report,site}` 已拆成 `lib/biz/{scada,report,site}` + `packages/biz/scada-ui`；官网管理页面由 official-app 自有前端承担，不回迁 Studio 包。
 - 功能包内的 `ui` 只存放可被宿主 Vue 工程消费的页面、API 和注册元数据，不得自行引入第二套应用壳或静态资源服务器。
 - 修改后端传输模型或端点时同步生成并校验 OpenAPI；具体客户端生成和页面构建由宿主 Vue 工程负责，Studio 构建链不得恢复前端打包插件。
 

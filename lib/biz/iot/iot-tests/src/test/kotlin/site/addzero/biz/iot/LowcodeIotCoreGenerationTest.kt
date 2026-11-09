@@ -161,23 +161,9 @@ class LowcodeIotCoreGenerationTest {
         assertTrue(productExcel.exportEnabled)
         assertEquals("IotProductDO.xls", productExcel.fileName)
         assertEquals("IotProductDO导入模板.xls", productExcel.templateFileName)
+        // 退役字段（数据格式/联网方式/产品配置/生产厂家/使用场景/产品状态/设备认证方式）不再出现在导入模板。
         assertEquals(
-            listOf(
-                "remark",
-                "name",
-                "productKey",
-                "manufacturer",
-                "model",
-                "icon",
-                "description",
-                "dataFormat",
-                "netType",
-                "authType",
-                "config",
-                "state",
-                "useScenarios",
-                "image",
-            ),
+            listOf("remark", "name", "productKey", "model", "icon", "description", "image"),
             productExcel.importColumns.map { column -> column.name },
         )
         assertEquals(productExcel.importColumns, productExcel.exportColumns)

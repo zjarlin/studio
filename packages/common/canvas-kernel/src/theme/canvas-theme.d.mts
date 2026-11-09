@@ -2,6 +2,7 @@ export type CanvasTheme = 'dark' | 'light'
 export const CANVAS_THEMES: CanvasTheme[]
 export interface CanvasPalette {
   canvasBg: string
+  pageBorder: string
   grid: string
   label: string
   track: string

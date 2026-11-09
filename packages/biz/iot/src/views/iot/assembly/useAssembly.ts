@@ -1,7 +1,7 @@
 import { computed, ref, toRaw } from 'vue'
 import request from '@ui-kit/http'
 import type { WorkspaceOwner } from '@iot/components/DetailWorkspacePanel/registry'
-import type { AssemblyConfiguration, AssemblyView, ModelDocument, DriverDescriptor, Affordance } from './types'
+import type { AssemblyConfiguration, AssemblyView, ModelDocument, DriverDescriptor, Affordance, ComponentDefinition } from './types'
 import { mergeModels, modelOptionsAfterSearch, modelSearchParams } from './modelLibrary.mjs'
 
 export function useAssembly(owner: WorkspaceOwner) {
@@ -114,8 +114,18 @@ export function useAssembly(owner: WorkspaceOwner) {
         })))
     })
   })
+  /**
+   * 组件库是租户级共享的：组件 = 一种协议 + 一个物模型，不挂在当前产品/设备下，
+   * 所以走 `/iot/component` 而不是装配前缀。
+   */
+  const listComponents = (keyword?: string) =>
+    request.get<ComponentDefinition[]>({ url: '/iot/component', params: { keyword } })
+  const saveComponent = (input: Record<string, unknown>) =>
+    request.post<ComponentDefinition>({ url: '/iot/component', data: input })
+  const deleteComponent = (id: string) => request.delete({ url: `/iot/component/${id}` })
+
   const dirty = computed(() => JSON.stringify(configuration.value) !== JSON.stringify(view.value?.configuration))
-  return { kind, owner, busy, view, configuration, models, modelOptions, drivers, affordances, dirty, load, save, stop, applyProduct, publish, removeModel, searchModels, get, post, describe }
+  return { kind, owner, busy, view, configuration, models, modelOptions, drivers, affordances, dirty, load, save, stop, applyProduct, publish, removeModel, searchModels, get, post, describe, listComponents, saveComponent, deleteComponent }
 }
 
 export type AssemblyContext = ReturnType<typeof useAssembly>

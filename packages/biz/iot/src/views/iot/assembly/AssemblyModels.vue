@@ -40,7 +40,7 @@
         @edit="editModel"
         @remove="removeModel"
       />
-      <ProductTemplatePicker :context="context" />
+      <!-- 本体协议：本体自己接什么协议；子设备（三色灯、电表）做成组件，在装配页勾选。 -->
       <CoreProtocolPanel :context="context" />
     </template>
   </div>
@@ -53,7 +53,6 @@ import type { AssemblyContext } from './useAssembly'
 import type { ModelDocument } from './types'
 import ModelLibraryTable from './ModelLibraryTable.vue'
 import ModelDocumentEditor from './ModelDocumentEditor.vue'
-import ProductTemplatePicker from './ProductTemplatePicker.vue'
 import CoreProtocolPanel from './CoreProtocolPanel.vue'
 import { mergeModels } from './modelLibrary.mjs'
 const props = defineProps<{ context: AssemblyContext }>()

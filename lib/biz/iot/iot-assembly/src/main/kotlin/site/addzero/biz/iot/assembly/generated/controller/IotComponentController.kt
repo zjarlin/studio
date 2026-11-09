@@ -1,0 +1,57 @@
+package site.addzero.biz.iot.assembly.generated.controller
+
+import io.ktor.server.application.call
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.ktor.server.util.getValue
+import org.koin.core.annotation.Single
+import site.addzero.biz.iot.assembly.AssemblyJson
+import site.addzero.biz.iot.assembly.ComponentCatalog
+import site.addzero.biz.iot.assembly.ComponentCatalogInput
+import site.addzero.iot.device.DeviceClient
+import site.addzero.platform.web.Controller
+
+/**
+ * 组件库：组件 = 一种协议 + 一个物模型，租户内复用，不绑定现场连接。
+ *
+ * 创建组件的向导只提交协议与物模型（以及模板点位），键与标题由服务端派生；
+ * 产品和设备只在装配里引用组件标识。
+ */
+@Single
+class IotComponentController(
+    private val catalog: ComponentCatalog,
+    private val client: DeviceClient,
+) : Controller {
+    override val routeKey = "/iot/component"
+
+    override fun Route.installEndpoints() {
+        install(AssemblyJson)
+        get {
+            val keyword: String? by call.queryParameters
+            val limit: Int? by call.queryParameters
+            call.respond(catalog.list(keyword, limit ?: 500))
+        }
+        // 协议列表与装配工作台共用同一份驱动能力，避免向导自己再写一份静态协议清单。
+        get("/protocols") {
+            call.respond(mapOf("drivers" to client.protocols()))
+        }
+        post {
+            val input = call.receive<ComponentCatalogInput>()
+            call.respond(catalog.save(input))
+        }
+        put {
+            val input = call.receive<ComponentCatalogInput>()
+            call.respond(catalog.save(input))
+        }
+        delete("/{id}") {
+            val id = requireNotNull(call.parameters["id"])
+            catalog.delete(id)
+            call.respond(mapOf("deleted" to true))
+        }
+    }
+}

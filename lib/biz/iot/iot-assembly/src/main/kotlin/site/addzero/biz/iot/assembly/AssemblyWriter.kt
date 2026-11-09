@@ -14,6 +14,7 @@ class AssemblyWriter(
     private val models: ModelDocumentStore,
     private val reader: AssemblyReader,
     private val client: DeviceClient,
+    private val catalog: ComponentCatalog,
 ) {
     fun save(owner: AssemblyOwner, input: AssemblyConfiguration): AssemblyView = database.transaction { save(it, owner, input) }
 
@@ -43,7 +44,9 @@ class AssemblyWriter(
         val node = database.owner(connection, owner, lock = true)
         val current = reader.view(connection, owner, node)
         if (current.revision != requested.expectedRevision) throw ValidationException("装配已被修改，请刷新后重试")
-        val input = assemblyProtocols(owner.kind, requested, client.protocols()) { id ->
+        // 组件实例由组件库派生键、标题、物模型与协议模板；客户端只提交勾选了哪些组件。
+        val resolved = requested.copy(components = catalog.resolve(connection, requested.components))
+        val input = assemblyProtocols(owner.kind, resolved, client.protocols()) { id ->
             models.get(connection, id.nodeId()).document
         }
         if (current.revision == "0") connection.execute("UPDATE iot_node SET tenant_id=? WHERE id=? AND tenant_id IS NULL", database.tenantId, node)

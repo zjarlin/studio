@@ -31,6 +31,36 @@ const ANIMATION_TARGETS = {
   y: [-8192, 8192]
 }
 
+// 图元组的可视包围盒：标签在 x=-16..144、y=132..145，命中区高度为 symbol.height+26。
+// 编辑态与数据层共用这组边界，图元只能落在页面内，页面外不再出现“无网格的图元”。
+const NODE_BOX_MIN_X = -16
+const NODE_BOX_RIGHT = 144
+const NODE_BOX_LABEL_BOTTOM = 145
+
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
+
+function clampNodePosition(node, symbol, width, height) {
+  const scale = node.scale ?? 1
+  const maxX = Math.max(symbol.width, NODE_BOX_RIGHT) * scale
+  const maxY = Math.max(symbol.height + 26, NODE_BOX_LABEL_BOTTOM) * scale
+  const minX = -NODE_BOX_MIN_X * scale
+  return {
+    ...node,
+    x: clamp(node.x, minX, Math.max(minX, width - maxX)),
+    y: clamp(node.y, 0, Math.max(0, height - maxY))
+  }
+}
+
+function clampShapePosition(shape, width, height) {
+  const visualWidth = shape.width * shape.scale
+  const visualHeight = shape.height * shape.scale
+  return {
+    ...shape,
+    x: clamp(shape.x, 0, Math.max(0, width - visualWidth)),
+    y: clamp(shape.y, 0, Math.max(0, height - visualHeight))
+  }
+}
+
 export function emptyScene() {
   return {
     version: 1,
@@ -440,7 +470,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
     ids.add(line.id)
   }
   const shapes = (value.shapes ?? []).map((shape) => {
-    const next = validateShape(shape)
+    const next = clampShapePosition(validateShape(shape), value.width, value.height)
     fail(ids.has(next.id), 'invalidId')
     ids.add(next.id)
     return next
@@ -465,22 +495,30 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
         config,
         eventBindings,
         visibleWhen: visibleWhenValue
-      }) => ({
-        id,
-        symbol,
-        x,
-        y,
-        scale,
-        rotation,
-        label,
-        state,
-        ...(binding ? { binding: validateBinding(binding) } : {}),
-        ...(eventBindings?.length ? { eventBindings: drawingEventBindings(eventBindings) } : {}),
-        ...(visibleWhen(visibleWhenValue) ? { visibleWhen: visibleWhen(visibleWhenValue) } : {}),
-        ...(config !== undefined || Object.keys(normalizeSymbolConfig(symbol)).length
-          ? { config: normalizeSymbolConfig(symbol, config) }
-          : {})
-      })
+      }) => {
+        const position = clampNodePosition(
+          { x, y, scale },
+          findSymbol(symbol, catalog),
+          value.width,
+          value.height
+        )
+        return {
+          id,
+          symbol,
+          x: position.x,
+          y: position.y,
+          scale,
+          rotation,
+          label,
+          state,
+          ...(binding ? { binding: validateBinding(binding) } : {}),
+          ...(eventBindings?.length ? { eventBindings: drawingEventBindings(eventBindings) } : {}),
+          ...(visibleWhen(visibleWhenValue) ? { visibleWhen: visibleWhen(visibleWhenValue) } : {}),
+          ...(config !== undefined || Object.keys(normalizeSymbolConfig(symbol)).length
+            ? { config: normalizeSymbolConfig(symbol, config) }
+            : {})
+        }
+      }
     ),
     connections: value.connections.map(({ id, from, to }) => ({
       id,

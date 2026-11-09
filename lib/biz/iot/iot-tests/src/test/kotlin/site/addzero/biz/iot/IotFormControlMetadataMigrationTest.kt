@@ -66,6 +66,34 @@ class IotFormControlMetadataMigrationTest {
     }
 
     @Test
+    fun `产品表单不再展示旧模板遗留字段`() {
+        val form = Path.of(PRODUCT_FORM_PATH).readText()
+        for (label in listOf("数据格式", "联网方式", "产品配置", "生产厂家", "使用场景", "产品状态", "设备认证方式")) {
+            assertFalse(form.contains("label=\"$label\""), "产品表单不应再出现「$label」")
+        }
+        for (field in listOf("dataFormat", "netType", "config", "manufacturer", "useScenarios", "state", "authType")) {
+            assertFalse(form.contains("'$field'"), "产品表单不应再提交 $field")
+        }
+
+        val sql = Path.of(PRODUCT_LEGACY_FIELDS_MIGRATION_PATH).readText()
+        assertContains(sql, "'dataFormat', 'netType', 'config', 'manufacturer', 'useScenarios', 'state', 'authType'")
+        assertContains(sql, "form_visible = false")
+        assertContains(sql, "model_code = 'iotProduct'")
+
+        // 字段本身仍是实体属性（历史数据要能读），但不再出现在表单、列表和筛选中。
+        val product = runtimeMetadataSnapshot().routes.getValue("iotProduct")
+        val legacy = product.properties.filter { it.name in setOf("dataFormat", "netType", "config", "manufacturer", "useScenarios", "state", "authType") }
+        assertEquals(7, legacy.size)
+        legacy.forEach { property ->
+            assertFalse(property.formVisible, "${property.name} 不应再出现在表单里")
+            assertFalse(property.listVisible, "${property.name} 不应再出现在列表里")
+            assertFalse(property.createWritable, "${property.name} 不应再允许新建写入")
+            assertFalse(property.updateWritable, "${property.name} 不应再允许更新写入")
+        }
+        assertEquals(setOf("name", "categoryId", "model", "projectId"), product.queryFields.map { it.parameterName }.toSet())
+    }
+
+    @Test
     fun `产品表单只保留产品图片，不再重复展示产品图标`() {
         val sql = Path.of(PRODUCT_ICON_FORM_MIGRATION_PATH).readText()
 
@@ -88,5 +116,7 @@ private const val PRODUCT_ICON_FORM_MIGRATION_PATH =
     "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20261017_090000__hide_product_icon_form_field.sql"
 private const val PRODUCT_CATEGORY_OPTIONAL_MIGRATION_PATH =
     "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20261108_100000__iot_product_category_optional.sql"
+private const val PRODUCT_LEGACY_FIELDS_MIGRATION_PATH =
+    "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20261108_150000__retire_product_legacy_fields.sql"
 private const val PRODUCT_FORM_PATH =
     "../../../../packages/biz/iot/src/views/IotProduct/IotProductForm.vue"

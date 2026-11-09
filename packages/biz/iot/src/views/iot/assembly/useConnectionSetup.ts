@@ -8,8 +8,8 @@ import type {
 } from './types'
 
 /**
- * 待接入对象：本体（slot 为空时用 `core`）或某个部件（`部件键.实例键`）。
- * 本体与部件共用同一套连接向导，避免为单体资产再造一路“虚拟组件”。
+ * 待接入对象：本体（slot 为空时用 `core`）或某个组件实例（`组件键.实例键`）。
+ * 本体与组件实例共用同一套连接向导，避免为单体资产再造一路“虚拟组件”。
  */
 export interface ConnectionSlot {
   slot: string

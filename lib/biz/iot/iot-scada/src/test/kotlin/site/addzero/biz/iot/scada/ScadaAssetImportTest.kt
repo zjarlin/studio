@@ -132,7 +132,7 @@ class ScadaAssetImportTest {
             val input = ScadaImportInput("10", listOf("views"))
             val plan = imports.preview("20", input)
             assertTrue(plan.canImport)
-            assertEquals(mapOf("views" to 1, "variables" to 2, "functions" to 1, "scripts" to 0, "flows" to 0, "dashboards" to 0, "symbols" to 0, "controls" to 0), plan.accepted)
+            assertEquals(mapOf("views" to 1, "variables" to 2, "functions" to 1, "scripts" to 0, "flows" to 0, "dashboards" to 0, "symbols" to 0, "controls" to 0, "apis" to 0), plan.accepted)
             assertEquals(original, persisted(database))
             val result = imports.apply("20", input.copy(expectedRevision = plan.targetRevision, sourceRevision = plan.sourceRevision))
             assertEquals("1", result.state.revision)

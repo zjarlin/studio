@@ -23,9 +23,6 @@
 <el-descriptions-item label="产品型号"><el-form-item prop="model"><el-input aria-label="产品型号" v-model="formData.model" placeholder="请输入产品型号" /></el-form-item></el-descriptions-item>
 <el-descriptions-item label="描述" :span="wideSpan"><el-form-item prop="description"><el-input v-model="formData.description" :rows="3" placeholder="请输入描述" type="textarea" /></el-form-item></el-descriptions-item>
 <el-descriptions-item label="备注" :span="wideSpan"><el-form-item prop="remark"><el-input v-model="formData.remark" :rows="3" placeholder="请输入备注" type="textarea" /></el-form-item></el-descriptions-item>
-<el-descriptions-item label="设备认证方式"><el-form-item prop="authType"><el-select v-model="formData.authType" clearable placeholder="请选择设备认证方式">
-  <el-option v-for="option in getIntDictOptions('iot_validate_type')" :key="option.value" :label="option.label" :value="option.value" />
-</el-select></el-form-item></el-descriptions-item>
 </el-descriptions>
   </div>
 </div>
@@ -45,7 +42,6 @@
 </template>
 
 <script setup lang="ts">
-import { getIntDictOptions } from '@ui-kit/host'
 import { pinyin } from 'pinyin-pro'
 import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/UploadFile'
@@ -80,7 +76,6 @@ const initialFormData = () => ({
   name: '',
   description: '',
   remark: '',
-  authType: undefined,
   icon: '',
   image: '',
   model: '',
@@ -214,8 +209,8 @@ const submitForm = async () => {
     return
   }
   const inputFields = formType.value === 'create'
-    ? ['name', 'description', 'remark', 'authType', 'icon', 'image', 'model', 'productKey', 'categoryId']
-    : ['id', 'name', 'description', 'remark', 'authType', 'icon', 'image', 'model', 'productKey', 'categoryId']
+    ? ['name', 'description', 'remark', 'icon', 'image', 'model', 'productKey', 'categoryId']
+    : ['id', 'name', 'description', 'remark', 'icon', 'image', 'model', 'productKey', 'categoryId']
   const input = Object.fromEntries(inputFields.map((key) => [key, formData.value[key]]))
 
   formLoading.value = true
