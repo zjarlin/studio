@@ -17,6 +17,10 @@ export interface PickerLabels {
     open: string;
     /** 深链按钮文案；配置了 `editorLink` 才出现。 */
     openInEditor: string;
+    /** 「打开整个工程」按钮文案（文件深链只开文件，不会设资源管理器根目录）。 */
+    openFolder: string;
+    /** 「打开工程」那一行的说明。 */
+    folderHint: string;
     ambiguous: string;
     repo: string;
     page: string;
@@ -52,6 +56,8 @@ export interface EditorLink {
     root: string;
     /** 按钮文案；默认「在 VS Code 打开」。多目标时必须写清楚是哪一个（本机 / okm182）。 */
     label?: string;
+    /** 「打开工程」按钮文案；默认从 `label` 的括号后缀推导（如「打开工程（okm182）」）。 */
+    folderLabel?: string;
 }
 export interface SourcePickerOptions {
     /** 切换快捷键；默认 `mod+shift+e`（macOS ⌘⇧E）。传 `null` 关闭。 */
@@ -125,6 +131,13 @@ export declare function repoUrl(repo: {
     baseUrl: string;
     branch?: string;
 }, location: SourceLocation): string;
+/**
+ * 工程深链：`<base><仓库根>`。
+ *
+ * VS Code 的 `vscode://file/<目录>` / `vscode://vscode-remote/<主机>/<目录>` 会把目录
+ * 当作工作区打开（资源管理器根目录就是它）。文件深链不带这层语义，所以两者必须分开。
+ */
+export declare function editorFolderUrl(link: EditorLink): string;
 /**
  * 编辑器深链：`<base><仓库根>/<相对路径>:行:列`。
  *

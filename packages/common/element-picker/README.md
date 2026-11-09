@@ -148,7 +148,11 @@ createSourcePicker({
   脚本赋值会被静默丢弃（表现：点了没反应）。第一次点会弹「是否允许打开 Visual Studio Code」，
   允许后同源不再询问。
 - 括号内的中文目录会被 `encodeURI` 编码，VS Code 能正确还原；`#` / `?` 也做了转义。
-- 这套只解决「打开文件并定位行列」，不提供 HMR、Vite Inspect 或 dev server 的 openInEditor。
+- **文件深链不等于打开工程**：目标远程没有任何「打开了这个仓库」的窗口时，VS Code 会新建一个
+  空白工作区窗口，只把文件塞进编辑器，资源管理器显示「无打开的文件夹」。卡片因此额外给一排
+  「打开工程」按钮，指向同一 `root` 的目录深链（`vscode://vscode-remote/ssh-remote+okm182/<root>`）；
+  先开工程、再点文件，VS Code 会复用同一个窗口并在其中定位。
+- 这套只解决「打开文件/工程并定位行列」，不提供 HMR、Vite Inspect 或 dev server 的 openInEditor。
 
 ## 开发
 

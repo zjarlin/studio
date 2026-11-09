@@ -36,6 +36,10 @@ export interface PickerLabels {
   open: string
   /** 深链按钮文案；配置了 `editorLink` 才出现。 */
   openInEditor: string
+  /** 「打开整个工程」按钮文案（文件深链只开文件，不会设资源管理器根目录）。 */
+  openFolder: string
+  /** 「打开工程」那一行的说明。 */
+  folderHint: string
   ambiguous: string
   repo: string
   page: string
@@ -73,6 +77,8 @@ export interface EditorLink {
   root: string
   /** 按钮文案；默认「在 VS Code 打开」。多目标时必须写清楚是哪一个（本机 / okm182）。 */
   label?: string
+  /** 「打开工程」按钮文案；默认从 `label` 的括号后缀推导（如「打开工程（okm182）」）。 */
+  folderLabel?: string
 }
 
 export interface SourcePickerOptions {
@@ -130,6 +136,8 @@ const DEFAULT_LABELS: PickerLabels = {
   copied: '已复制',
   open: '在编辑器打开',
   openInEditor: '在 VS Code 打开',
+  openFolder: '打开工程',
+  folderHint: '资源管理器显示「无打开的文件夹」时，先打开工程；之后再点文件会复用该窗口',
   ambiguous: '同名文件，需确认目录',
   repo: '在仓库查看',
   page: '这一页来自',
@@ -159,6 +167,10 @@ const STYLE = `
 .actions a { text-decoration: none; }
 .actions a.btn { cursor: pointer; padding: 5px 10px; border-radius: 8px; background: #17253c; color: #cfe3ff; font-size: 11.5px; border: 1px solid #24344f; }
 .actions a.btn:hover { background: #1d2f4a; border-color: #2f4767; }
+.folders { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 4px; }
+.folders-hint { flex-basis: 100%; color: #7f93ad; font-size: 10.5px; line-height: 1.5; }
+.folders a.btn { text-decoration: none; cursor: pointer; padding: 4px 9px; border-radius: 8px; background: transparent; color: #93c5fd; font-size: 11px; border: 1px dashed #2f4767; }
+.folders a.btn:hover { background: rgba(37, 99, 235, .16); border-color: #3b82f6; color: #dbeafe; }
 .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 10px 0 0; padding: 7px 9px; border-radius: 9px; background: rgba(37, 99, 235, .12); border: 1px solid rgba(37, 99, 235, .3); font-size: 11.5px; }
 .origin-label { color: #93a4bb; flex: none; }
 .origin-value { color: #cfe3ff; font-weight: 600; }
@@ -428,6 +440,14 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
     disable()
   }
 
+  /** 「打开工程」按钮文案：显式配置优先；否则沿用文件按钮标签里的括号后缀（本机 / okm182）。 */
+  function folderButtonLabel(link: EditorLink, index: number): string {
+    if (link.folderLabel) return link.folderLabel
+    const label = link.label ?? (index === 0 ? labels.openInEditor : `${labels.openInEditor} ${index + 1}`)
+    const suffix = /[（(]([^）)]+)[）)]/.exec(label)?.[1]
+    return suffix ? `${labels.openFolder}（${suffix}）` : labels.openFolder
+  }
+
   function renderCard(detail: PickedDetail): void {
     ensureLayer()
     card?.remove()
@@ -507,6 +527,28 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         actions.append(link)
       }
       panel.append(actions)
+
+      // 文件深链只能把文件塞进窗口，不会把仓库根设成资源管理器目录：当目标远程
+      // 没有任何「打开了这个工程」的窗口时，VS Code 会新建一个空白工作区窗口，
+      // 表现就是「文件打开了，但左侧无打开的文件夹」。工程深链负责补这一步；
+      // 先开工程后，再点文件，VS Code 会复用同一个窗口。
+      if (editorLinks.length) {
+        const folders = document.createElement('div')
+        folders.className = 'folders'
+        const foldersHint = document.createElement('span')
+        foldersHint.className = 'folders-hint'
+        foldersHint.textContent = labels.folderHint
+        folders.append(foldersHint)
+        editorLinks.forEach((link, index) => {
+          const anchor = document.createElement('a')
+          anchor.className = 'btn'
+          anchor.href = editorFolderUrl(link)
+          anchor.textContent = folderButtonLabel(link, index)
+          anchor.title = anchor.href
+          folders.append(anchor)
+        })
+        panel.append(folders)
+      }
 
       if (detail.candidates.length > 1) {
         const warn = document.createElement('p')
@@ -725,6 +767,18 @@ export function repoUrl(repo: { baseUrl: string; branch?: string }, location: So
   const branch = repo.branch ?? 'main'
   const file = normalizeFile(location.file) ?? location.file
   return `${base}/blob/${encodeURIComponent(branch).replace(/%2F/g, '/')}/${file}#L${location.line}`
+}
+
+/**
+ * 工程深链：`<base><仓库根>`。
+ *
+ * VS Code 的 `vscode://file/<目录>` / `vscode://vscode-remote/<主机>/<目录>` 会把目录
+ * 当作工作区打开（资源管理器根目录就是它）。文件深链不带这层语义，所以两者必须分开。
+ */
+export function editorFolderUrl(link: EditorLink): string {
+  const base = link.base.replace(/\/+$/, '')
+  const root = link.root.replace(/\\/g, '/').replace(/\/+$/, '')
+  return `${base}${encodeURI(root).replace(/#/g, '%23').replace(/\?/g, '%3F')}`
 }
 
 /**
