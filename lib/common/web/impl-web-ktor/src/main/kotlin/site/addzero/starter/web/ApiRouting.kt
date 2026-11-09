@@ -4,7 +4,9 @@ import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.route
 import org.koin.core.annotation.Single
+import site.addzero.platform.web.ApiRouteGate
 import site.addzero.platform.web.apiSecurityBoundary
+import site.addzero.platform.web.installApiRouteGate
 
 /** HTTP API 的规范化挂载前缀。 */
 @ConsistentCopyVisibility
@@ -42,9 +44,19 @@ class ApplicationConfigApiRoutingConfigSpi(
     override val prefix = ApiRoutePrefix.parse(config.propertyOrNull(API_PREFIX_PATH)?.getString())
 }
 
-/** 在配置的公共前缀下安装 HTTP API。 */
-fun Route.installApiControllers(prefix: ApiRoutePrefix, install: Route.() -> Unit) {
+/**
+ * 在配置的公共前缀下安装 HTTP API。
+ *
+ * `gate` 是宿主提供的插件准入实现；未提供时全部放行。准入装在 API 边界上，
+ * 覆盖所有子路由，不逐个 Controller 重复接线。
+ */
+fun Route.installApiControllers(
+    prefix: ApiRoutePrefix,
+    gate: ApiRouteGate? = null,
+    install: Route.() -> Unit,
+) {
     apiSecurityBoundary {
+        installApiRouteGate(gate, prefix.value)
         if (prefix == ApiRoutePrefix.ROOT) {
             install()
         } else {

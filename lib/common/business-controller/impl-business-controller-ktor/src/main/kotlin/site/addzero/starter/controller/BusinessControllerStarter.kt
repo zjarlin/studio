@@ -12,6 +12,7 @@ import org.koin.core.Koin
 import org.koin.ktor.ext.getKoin
 import site.addzero.platform.plugin.resolveEnabledPluginOrder
 import site.addzero.platform.lowcode.installLowcodeControllers
+import site.addzero.platform.web.ApiRouteGate
 import site.addzero.platform.web.Controller
 import site.addzero.platform.web.DevelopmentController
 import site.addzero.starter.AppStarter
@@ -77,7 +78,9 @@ class BusinessControllerStarter(
         val koin = target.getKoin()
         val controllers = koin.resolveControllers()
         target.routing {
-            installApiControllers(apiRoutingConfig.prefix) {
+            // 宿主可提供插件准入实现；未提供时全部放行。
+            val routeGate = koin.getAll<ApiRouteGate>().singleOrNull()
+            installApiControllers(apiRoutingConfig.prefix, routeGate) {
                 controllers
                     .filter { controller ->
                         config.lowcodeStudioEnabled || controller !is DevelopmentController
