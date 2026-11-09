@@ -17,5 +17,9 @@ STUDIO_ENABLED=true
 TOKEN_VALIDATION=true
 REST_PERMISSION_VALIDATION=false
 PUBLIC_BASE_URL=
+# 统一日志采集开关（可选，common.yaml 已给默认值）。生产降采样示例：
+# SYSTEM_LOG_ENABLED=true
+# SYSTEM_LOG_API_LOG_ENABLED=true
+# SYSTEM_LOG_SAMPLE_RATE=0.2
 # 管理员登录密码的 BCrypt 摘要（由 init 生成或运维重设），不是明文。
 ADMIN_PASSWORD_HASH={{ADMIN_PASSWORD_HASH}}

@@ -1,5 +1,6 @@
 package site.addzero.platform.web
 
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -53,7 +54,10 @@ fun Application.configurePlatformWeb(
     install(ConditionalHeaders)
     install(PartialContent)
     install(ContentNegotiation) {
-        jackson { configurePlatformJackson() }
+        // streamBody=false：让 JSON 响应序列化为可重复读取的 TextContent，而非一次性的 OutputStreamContent。
+        // 系统日志插件在 ResponseBodyReadyForSend 阶段读取最终响应文本；流式内容无法回读会导致 response_body 为空。
+        // 平台均为分页/表单类小响应，一次性生成字符串的内存开销可忽略，且更利于 ConditionalHeaders 计算长度。
+        jackson(ContentType.Application.Json, false) { configurePlatformJackson() }
     }
     install(CallLogging)
     install(RequestValidation)

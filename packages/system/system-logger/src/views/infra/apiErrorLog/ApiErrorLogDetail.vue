@@ -7,12 +7,8 @@
       <el-descriptions-item label="链路追踪">
         {{ detailData.traceId }}
       </el-descriptions-item>
-      <el-descriptions-item label="应用名">
-        {{ detailData.applicationName }}
-      </el-descriptions-item>
       <el-descriptions-item label="用户编号">
         {{ detailData.userId }}
-        <dict-tag :type="DICT_TYPE.USER_TYPE" :value="detailData.userType" />
       </el-descriptions-item>
       <el-descriptions-item label="用户 IP">
         {{ detailData.userIp }}
@@ -24,7 +20,9 @@
         {{ detailData.requestMethod }} {{ detailData.requestUrl }}
       </el-descriptions-item>
       <el-descriptions-item label="请求参数">
-        {{ detailData.requestParams }}
+        <div style="white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow: auto">
+          {{ formattedJson(detailData.requestParams) }}
+        </div>
       </el-descriptions-item>
       <el-descriptions-item label="异常时间">
         {{ formatDate(detailData.exceptionTime) }}
@@ -61,6 +59,16 @@ import { formatDate } from '@ui-kit/utils/format-time'
 import * as ApiErrorLog from '@zjarlin/system-api/infra/apiErrorLog'
 
 defineOptions({ name: 'ApiErrorLogDetail' })
+
+/** 请求参数是 JSON 文本，格式化缩进后更易读；非 JSON 原样展示 */
+const formattedJson = (text?: string) => {
+  if (!text) return ''
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    return text
+  }
+}
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const detailLoading = ref(false) // 表单的加载中

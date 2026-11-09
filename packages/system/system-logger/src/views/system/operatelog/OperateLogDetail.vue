@@ -25,11 +25,18 @@
       <el-descriptions-item label="操作名">
         {{ detailData.subType }}
       </el-descriptions-item>
+      <el-descriptions-item label="操作类型">
+        {{ operateTypeDescOf(detailData.extra) }}
+      </el-descriptions-item>
       <el-descriptions-item label="操作内容">
-        {{ detailData.action }}
+        <div style="white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow: auto">
+          {{ formattedJson(detailData.action) }}
+        </div>
       </el-descriptions-item>
       <el-descriptions-item v-if="detailData.extra" label="操作拓展参数">
-        {{ detailData.extra }}
+        <div style="white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto">
+          {{ formattedJson(detailData.extra) }}
+        </div>
       </el-descriptions-item>
       <el-descriptions-item label="请求 URL">
         {{ detailData.requestMethod }} {{ detailData.requestUrl }}
@@ -48,6 +55,26 @@ import { formatDate } from '@ui-kit/utils/format-time'
 import * as OperateLogApi from '@zjarlin/system-api/system/operatelog'
 
 defineOptions({ name: 'SystemOperateLogDetail' })
+
+/** 从 extra(JSON) 里取操作类型中文说明，与访问日志的操作类型字典标签一致 */
+const operateTypeDescOf = (extra?: string) => {
+  if (!extra) return ''
+  try {
+    return JSON.parse(extra).operationTypeDesc ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/** 操作内容与拓展参数是 JSON 文本，格式化缩进后更易读；非 JSON 原样展示 */
+const formattedJson = (text?: string) => {
+  if (!text) return ''
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    return text
+  }
+}
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const detailLoading = ref(false) // 表单的加载中

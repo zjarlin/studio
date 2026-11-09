@@ -12,6 +12,9 @@ dependencies:
   - ../user: exported
   - ../foundation
   - ../../common/web/web-runtime
+  - ../../common/core/impl-application-ktor
+  - $libs.hikari
+  - $libs.koin.ktor
 
 test-dependencies:
   - $libs.ktor.server.test.host

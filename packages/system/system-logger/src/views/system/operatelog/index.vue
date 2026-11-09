@@ -45,15 +45,6 @@
           class="!w-240px"
         />
       </el-form-item>
-      <el-form-item label="操作内容" prop="action">
-        <el-input
-          v-model="queryParams.action"
-          placeholder="请输入操作名"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
       <el-form-item label="操作时间" prop="createTime">
         <el-date-picker
           v-model="queryParams.createTime"
@@ -90,13 +81,21 @@
     </el-form>
   </ContentWrap>
 
-  <!-- 列表 -->
+  <!-- 列表：操作内容是脱敏后的完整请求体(最长 4096 字符)，列表与筛选都不展示，只在详情查看 -->
   <ContentWrap>
     <el-table v-loading="loading" :data="list">
-      <el-table-column label="操作人" align="center" prop="userName" width="120" />
-      <el-table-column label="操作模块" align="center" prop="type" width="120" />
-      <el-table-column label="操作名" align="center" prop="subType" width="160" />
-      <el-table-column label="操作内容" align="center" prop="action" />
+      <el-table-column label="操作人" align="center" prop="userName" width="180">
+        <template #default="scope">{{ usernameOf(scope.row.userId) }}</template>
+      </el-table-column>
+      <el-table-column label="操作模块" align="center" prop="type" width="180" />
+      <el-table-column label="操作名" align="center" prop="subType" width="180" />
+      <el-table-column label="操作类型" align="center" prop="extra" width="180">
+        <template #default="scope">
+          <el-tag v-if="operateTypeDescOf(scope.row.extra)" type="info" size="small">
+            {{ operateTypeDescOf(scope.row.extra) }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column
         label="操作时间"
         align="center"
@@ -104,9 +103,9 @@
         width="180"
         :formatter="dateFormatter"
       />
-      <el-table-column label="业务编号" align="center" prop="bizId" width="120" />
-      <el-table-column label="操作 IP" align="center" prop="userIp" width="120" />
-      <el-table-column label="操作" align="center" fixed="right" width="60">
+      <el-table-column label="业务编号" align="center" prop="bizId" width="min-120" />
+      <el-table-column label="操作 IP" align="center" prop="userIp" width="min-120" />
+      <el-table-column label="操作" align="center" fixed="right" width="min-60">
         <template #default="scope">
           <el-button
             link
@@ -152,12 +151,27 @@ const queryParams = reactive({
   userId: undefined,
   type: undefined,
   subType: undefined,
-  action: undefined,
   createTime: [],
   bizId: undefined
 })
 const queryFormRef = ref() // 搜索的表单
 const exportLoading = ref(false) // 导出的加载中
+
+/** 按用户编号解析操作人名称（后端分页返回里没有 userName，用本地用户列表映射） */
+const usernameOf = (userId?: number) => {
+  if (userId == null) return ''
+  return userList.value.find((user) => user.id === userId)?.nickname ?? `用户 ${userId}`
+}
+
+/** 从 extra(JSON) 里取操作类型中文说明，与访问日志的操作类型字典标签一致 */
+const operateTypeDescOf = (extra?: string) => {
+  if (!extra) return ''
+  try {
+    return JSON.parse(extra).operationTypeDesc ?? ''
+  } catch {
+    return ''
+  }
+}
 
 /** 查询列表 */
 const getList = async () => {
@@ -186,7 +200,7 @@ const resetQuery = () => {
 /** 详情操作 */
 const detailRef = ref()
 const openDetail = (data: OperateLogApi.OperateLogVO) => {
-  detailRef.value.open(data)
+  detailRef.value.open({ ...data, userName: usernameOf(data.userId) })
 }
 
 /** 导出按钮操作 */
@@ -206,8 +220,8 @@ const handleExport = async () => {
 
 /** 初始化 **/
 onMounted(async () => {
-  await getList()
-  // 获得用户列表
+  // 获得用户列表（先加载，保证列表首屏就能显示操作人名称）
   userList.value = await UserApi.getSimpleUserList()
+  await getList()
 })
 </script>

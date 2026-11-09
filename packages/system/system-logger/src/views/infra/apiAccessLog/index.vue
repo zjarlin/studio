@@ -20,30 +20,6 @@
           class="!w-240px"
         />
       </el-form-item>
-      <el-form-item label="用户类型" prop="userType">
-        <el-select
-          v-model="queryParams.userType"
-          placeholder="请选择用户类型"
-          clearable
-          class="!w-240px"
-        >
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.USER_TYPE)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="应用名" prop="applicationName">
-        <el-input
-          v-model="queryParams.applicationName"
-          placeholder="请输入应用名"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
       <el-form-item label="请求时间" prop="beginTime">
         <el-date-picker
           v-model="queryParams.beginTime"
@@ -59,15 +35,6 @@
         <el-input
           v-model="queryParams.duration"
           placeholder="请输入执行时长"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item label="结果码" prop="resultCode">
-        <el-input
-          v-model="queryParams.resultCode"
-          placeholder="请输入结果码"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"
@@ -93,12 +60,6 @@
   <ContentWrap>
     <el-table v-loading="loading" :data="list">
       <el-table-column label="用户编号" align="center" prop="userId" />
-      <el-table-column label="用户类型" align="center" prop="userType">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.USER_TYPE" :value="scope.row.userType" />
-        </template>
-      </el-table-column>
-      <el-table-column label="应用名" align="center" prop="applicationName" width="150" />
       <el-table-column label="请求方法" align="center" prop="requestMethod" width="80" />
       <el-table-column label="请求地址" align="center" prop="requestUrl" width="500" />
       <el-table-column label="请求时间" align="center" prop="beginTime" width="180">
@@ -109,9 +70,19 @@
       <el-table-column label="执行时长" align="center" prop="duration" width="180">
         <template #default="scope"> {{ scope.row.duration }} ms </template>
       </el-table-column>
-      <el-table-column label="操作结果" align="center" prop="status">
+      <el-table-column label="操作结果" align="center" prop="resultCode" width="120">
         <template #default="scope">
-          {{ scope.row.resultCode === 0 ? '成功' : '失败(' + scope.row.resultMsg + ')' }}
+          <el-tooltip
+            v-if="Number(scope.row.resultCode) !== 0 && scope.row.resultMsg"
+            :content="scope.row.resultMsg"
+            placement="top"
+            :show-after="300"
+          >
+            <el-tag type="danger" size="small">失败</el-tag>
+          </el-tooltip>
+          <el-tag v-else :type="Number(scope.row.resultCode) === 0 ? 'success' : 'danger'" size="small">
+            {{ Number(scope.row.resultCode) === 0 ? '成功' : '失败' }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column label="操作模块" align="center" prop="operateModule" width="180" />
@@ -164,11 +135,8 @@ const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
   userId: null,
-  userType: null,
-  applicationName: null,
   requestUrl: null,
   duration: null,
-  resultCode: null,
   beginTime: []
 })
 const queryFormRef = ref() // 搜索的表单
