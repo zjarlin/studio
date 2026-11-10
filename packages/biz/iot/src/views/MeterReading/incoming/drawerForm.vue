@@ -1,5 +1,5 @@
 <template>
-  <Drawer Drawer v-model="drawerVisible" :title="drawerTitle" @close="resetForm">
+  <Drawer v-model="drawerVisible" :title="drawerTitle" @close="resetForm">
     <el-form ref="formRef" v-loading="formLoading" :model="formData"  :rules="formRules" label-position="top"
       label-width="120px">
       <el-form-item label="设备名称" prop="deviceName">
