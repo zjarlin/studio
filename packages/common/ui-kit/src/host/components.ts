@@ -3,9 +3,9 @@ import type { Component } from 'vue'
 /**
  * 宿主基础组件端口。
  *
- * Icon / DictTag 的唯一实现已下沉到本包 `components/`，宿主启动时把同一份实现
- * 注入这里（并全局注册给模板）。InputPassword / CropperAvatar 属于各应用的视觉基元
- * （密码强度条、裁剪弹窗实现不同），由宿主自行实现后注入。
+ * Icon / DictTag / CropperAvatar 的唯一实现已下沉到本包 `components/`，宿主启动时把
+ * 同一份实现注入这里（Icon / DictTag 同时全局注册给模板）。InputPassword 属于各应用的
+ * 视觉基元（密码强度条），由宿主自行实现后注入；CropperAvatar 宿主可覆盖但默认取本包实现。
  *
  * 未注册时返回占位组件（渲染空 span），保证独立预览与单元测试不崩。
  */

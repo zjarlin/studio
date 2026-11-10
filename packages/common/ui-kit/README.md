@@ -9,6 +9,8 @@
 |---|---|---|
 | `Auth` | `@ui-kit/components/Auth` | 权限门，不满足时**不创建**插槽内容 |
 | `ContentWrap` | `@ui-kit/components/ContentWrap` | 内容卡片 |
+| `Cropper` | `@ui-kit/components/Cropper` | `CropperImage`/`CropperAvatar` 头像裁剪与上传 |
+| `Descriptions` | `@ui-kit/components/Descriptions` | 描述列表；按宿主移动端状态切换纵向排版 |
 | `Dialog` | `@ui-kit/components/Dialog` | 受控弹窗 |
 | `DictTag` | `@ui-kit/components/DictTag` | 字典标签 |
 | `Drawer` | `@ui-kit/components/Drawer/index.vue` | 抽屉 |
@@ -21,7 +23,7 @@
 | `Tooltip` | `@ui-kit/components/Tooltip` | 提示 |
 | `UploadFile` | `@ui-kit/components/UploadFile` | `UploadFile`/`UploadImg`/`UploadImgs` + `useUpload` |
 
-另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`format-time`、`file-path`、`constants`）、
+另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`blob`、`design`、`format-time`、`file-path`、`constants`）、
 `types/*`（含 `types/crud` 与 schema）、`http`（可注入门面的请求客户端）与 `host`（宿主端口）。
 
 引用方式（包内统一走 `@ui-kit/*`）：
@@ -52,6 +54,7 @@ import Drawer from '@ui-kit/components/Drawer/index.vue'
 | `configureHostPermission` | `checkPermi`、`checkRole` |
 | `configureHostUser` | `useUserStore` |
 | `configureHostStorage` | `useCache`、`CACHE_KEY` |
+| `configureHostViewport` | `mobile`：宿主移动端状态的响应式引用，供 `Descriptions` 等切换排版 |
 | `configureHostComponents` | `Icon`、`DictTag`、`InputPassword`、`CropperAvatar`（页面用 `hostComponent(name)` 取） |
 | `configureHostMessage` | 可选；不注入时 `useMessage()` 直接落到 Element Plus |
 | `configureHttpClient` | `@ui-kit/http` 的传输实现（axios 或宿主自有 fetch 客户端） |

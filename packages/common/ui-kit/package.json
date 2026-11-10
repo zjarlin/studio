@@ -31,7 +31,9 @@
     "./components/Qrcode": "./src/components/Qrcode/index.ts",
     "./components/InputPassword": "./src/components/InputPassword/index.ts",
     "./components/XButton": "./src/components/XButton/index.ts",
-    "./utils/design": "./src/utils/design.ts"
+    "./utils/design": "./src/utils/design.ts",
+    "./components/Cropper": "./src/components/Cropper/index.ts",
+    "./components/Descriptions": "./src/components/Descriptions/index.ts"
   },
   "peerDependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",
@@ -45,6 +47,8 @@
     "dayjs": "^1.11.10",
     "qrcode": "^1.5.4",
     "lodash-es": "^4.17.21",
-    "@zxcvbn-ts/core": "^3.0.4"
+    "@zxcvbn-ts/core": "^3.0.4",
+    "cropperjs": "^1.6.1",
+    "@vueuse/core": "^10.9.0"
   }
 }

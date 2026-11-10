@@ -72,6 +72,11 @@ export {
   type HostComponentName
 } from './components'
 export {
+  configureHostViewport,
+  mobile,
+  type HostViewportPort
+} from './viewport'
+export {
   configureHostStorage,
   useCache,
   CACHE_KEY,
