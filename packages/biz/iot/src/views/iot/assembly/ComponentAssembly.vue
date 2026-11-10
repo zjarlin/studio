@@ -1,13 +1,8 @@
-<!-- 组件装配：勾选组件库里的条目就是装配。产品上是「成套清单」，设备上是「装配」并逐个实例绑定现场连接。 -->
+<!-- 组件装配：勾选组件库里的条目就是装配。产品上是「成套清单」，设备上是「装配」并逐个实例绑定现场连接。
+     组件本身（协议 + 物模型）在独立的「组件库」入口维护，这里只选择，不提供第二份新建/编辑入口。 -->
 <template>
   <div v-if="config" class="assembly">
-    <ComponentLibraryToolbar
-      v-model:query="query"
-      :title="title"
-      :hint="hint"
-      @reload="load"
-      @create="creating = true"
-    />
+    <ComponentLibraryToolbar v-model:query="query" :title="title" :hint="hint" />
     <!-- 旧产品把连接和点位直接存在产品上，先迁移成协议模板才能勾选组件。 -->
     <LegacyProductSetup
       v-if="
@@ -32,8 +27,6 @@
       :model-title="modelTitle"
       @select="toggle"
       @count="setCount"
-      @edit="edit"
-      @remove="removeDefinition"
     />
     <LegacyComponentsNotice
       v-if="legacyComponents.length"
@@ -47,21 +40,12 @@
       @bind="bind"
       @remove="remove"
     />
-    <ComponentWizard
-      v-if="creating || editingDefinition"
-      ref="wizardRef"
-      :initial="editingDefinition"
-      :drivers="context.drivers.value"
-      :models="context.modelOptions.value"
-      @search="(keyword: string) => context.searchModels(keyword)"
-      @apply="save"
-      @cancel="closeWizard"
-    />
+    <EffectiveModelPanel :context="context" />
   </div>
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyContext } from './useAssembly'
 import type { AssemblyConfiguration, ComponentDefinition, ComponentInstance } from './types'
@@ -69,9 +53,9 @@ import ComponentCatalogTable from './ComponentCatalogTable.vue'
 import ComponentLibraryToolbar from './ComponentLibraryToolbar.vue'
 import ComponentInstances from './ComponentInstances.vue'
 import LegacyComponentsNotice from './LegacyComponentsNotice.vue'
-import ComponentWizard from './ComponentWizard.vue'
 import LegacyProductSetup from './LegacyProductSetup.vue'
 import ProductTemplatePicker from './ProductTemplatePicker.vue'
+import EffectiveModelPanel from './EffectiveModelPanel.vue'
 import { nextInstanceKey } from './componentKeys.mjs'
 const props = defineProps<{ context: AssemblyContext }>()
 const { t } = useI18n()
@@ -86,9 +70,6 @@ const library = ref<ComponentDefinition[]>([])
 const query = ref('')
 const loading = ref(false)
 const error = ref('')
-const creating = ref(false)
-const editingDefinition = ref<ComponentDefinition>()
-const wizardRef = ref<{ fail: (message: string) => void }>()
 const instances = computed(() => config.value?.components ?? [])
 /** 没有组件库 id 的旧条目：仍然有效、仍然采集，只是不在勾选表里。 */
 const legacyComponents = computed(() =>
@@ -188,33 +169,6 @@ function remove(instance: ComponentInstance) {
   value.actions = value.actions.filter((action) => !action.key.startsWith(prefix))
   value.events = value.events.filter((event) => !event.key.startsWith(prefix))
 }
-function edit(entry: ComponentDefinition) {
-  editingDefinition.value = entry
-}
-/** 删除只允许未装配的组件；仍被产品或设备引用时后端会拒绝并给出占用数量。 */
-async function removeDefinition(entry: ComponentDefinition) {
-  try {
-    await ElMessageBox.confirm(
-      t('iotSetup.removeComponentConfirm', { title: entry.title }),
-      t('iotSetup.removeComponent'),
-      { type: 'warning' }
-    )
-  } catch {
-    return
-  }
-  error.value = ''
-  try {
-    await props.context.deleteComponent(entry.id)
-    await load()
-    ElMessage.success(t('iotSetup.componentRemoved'))
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
-  }
-}
-function closeWizard() {
-  creating.value = false
-  editingDefinition.value = undefined
-}
 async function load() {
   loading.value = true
   error.value = ''
@@ -226,28 +180,8 @@ async function load() {
     loading.value = false
   }
 }
-/** 向导只产出协议 + 物模型 + 模板点位；键、标题由服务端派生，保存后就地加入清单。 */
-async function save(definition: ComponentDefinition) {
-  error.value = ''
-  const editingId = editingDefinition.value?.id
-  try {
-    const saved = await props.context.saveComponent({
-      id: editingId,
-      title: definition.title,
-      modelId: definition.modelId,
-      protocol: definition.protocol
-    })
-    closeWizard()
-    await load()
-    ElMessage.success(t('iotSetup.componentSaved'))
-    // 新建后默认装 1 台：用户刚从向导建出来的组件就是要装的那个。
-    if (!editingId) setCount(saved, countOf(saved.id) + 1)
-  } catch (cause) {
-    wizardRef.value?.fail(cause instanceof Error ? cause.message : String(cause))
-  }
-}
 onMounted(load)
-defineExpose({ validate: () => !creating.value && !editingDefinition.value })
+defineExpose({ validate: () => true })
 </script>
 <style scoped>
 .assembly {

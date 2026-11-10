@@ -1,5 +1,6 @@
 // 工业图元采用 128 × 128 的统一坐标；路径同时供画布、缩略图和 SVG 导出消费。
 // 图元取色随主题（深色 / 白天）变化，取值与说明在 ../theme/canvas-theme.mjs。
+import * as htmlSymbolModule from '../template/html-symbol.mjs'
 const path = (id, d, fill = 'none', stroke = 'outline', strokeWidth = 2) => ({
   id,
   d,
@@ -407,6 +408,10 @@ export function validateSymbolDefinition(value) {
   if (new Set(ports.map((port) => port.id)).size !== ports.length || !value.signals.every(identifier) || new Set(value.signals).size !== value.signals.length) {
     throw new Error('图元端口或信号重复')
   }
+  const html = value.html !== undefined ? validateSymbolHtml(value.html) : undefined
+  if (html && value.template !== undefined) {
+    throw new Error('图元模板与 HTML 只能二选一：同一个图元不要同时写 template 与 html')
+  }
   return {
     code: value.code,
     ...(value.name ? { name: value.name } : {}),
@@ -417,6 +422,7 @@ export function validateSymbolDefinition(value) {
     ports,
     signals: [...value.signals],
     ...(value.template !== undefined ? { template: validateSymbolTemplate(value.template) } : {}),
+    ...(html ? { html } : {}),
   }
 }
 
@@ -454,6 +460,56 @@ function validateSymbolTemplate(value) {
           ? typeof parameter.value === 'boolean'
           : typeof parameter.value === 'string' && parameter.value.length <= 2000
     if (!valid) throw new Error('图元模板参数默认值与类型不一致')
+    return { name: parameter.name, type: parameter.type, value: parameter.value }
+  })
+  return { source, parameters: normalized }
+}
+
+/**
+ * HTML 图元：源码 + 参数默认值。安全清洗与求值仍在 template/html-symbol.mjs 里，
+ * 这里只校验形状与「源码清洗后不能为空」，不复制一份 HTML 解析规则。
+ */
+function validateSymbolHtml(value) {
+  const { sanitizeHtmlSymbol, HtmlSymbolError } = htmlSymbolModule
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('图元 HTML 无效')
+  }
+  if (Object.keys(value).some((key) => key !== 'source' && key !== 'parameters')) {
+    throw new Error('图元 HTML 包含未支持字段')
+  }
+  const source = value.source
+  if (typeof source !== 'string' || !source.trim() || source.length > 65536) {
+    throw new Error('图元 HTML 源码无效')
+  }
+  let cleaned
+  try {
+    cleaned = sanitizeHtmlSymbol(source)
+  } catch (cause) {
+    throw new Error(cause instanceof HtmlSymbolError ? cause.detail : cause.message ?? String(cause))
+  }
+  if (!cleaned.replace(/<[^>]*>/g, '').trim() && !/<(?:img|svg|rect|circle|ellipse|line|path|polygon|polyline)\b/i.test(cleaned)) {
+    throw new Error('图元 HTML 清洗后没有可见内容')
+  }
+  const parameters = value.parameters ?? []
+  if (!Array.isArray(parameters) || parameters.length > 32) {
+    throw new Error('图元 HTML 参数无效')
+  }
+  const names = new Set()
+  const normalized = parameters.map((parameter) => {
+    if (!parameter || !identifier(parameter.name) || names.has(parameter.name)) {
+      throw new Error('图元 HTML 参数名无效或重复')
+    }
+    names.add(parameter.name)
+    if (!TEMPLATE_PARAMETER_TYPES.has(parameter.type)) {
+      throw new Error('图元 HTML 参数类型无效')
+    }
+    const valid =
+      parameter.type === 'number'
+        ? typeof parameter.value === 'number' && Number.isFinite(parameter.value)
+        : parameter.type === 'boolean'
+          ? typeof parameter.value === 'boolean'
+          : typeof parameter.value === 'string' && parameter.value.length <= 2000
+    if (!valid) throw new Error('图元 HTML 参数默认值与类型不一致')
     return { name: parameter.name, type: parameter.type, value: parameter.value }
   })
   return { source, parameters: normalized }

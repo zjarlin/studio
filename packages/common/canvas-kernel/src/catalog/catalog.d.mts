@@ -29,6 +29,11 @@ export interface SymbolTemplate {
   parameters: SymbolTemplateParameter[]
 }
 
+export interface SymbolHtml {
+  source: string
+  parameters: SymbolTemplateParameter[]
+}
+
 export interface SymbolDefinition {
   code: string
   name?: string
@@ -38,7 +43,10 @@ export interface SymbolDefinition {
   parts: SymbolPart[]
   ports: SymbolPort[]
   signals: string[]
+  /** SVG 模板：求值成 parts，与 html 二选一。 */
   template?: SymbolTemplate
+  /** HTML 图元：排版后截快照绘制，与 template 二选一。 */
+  html?: SymbolHtml
 }
 export type SymbolState = 'idle' | 'running' | 'alarm' | 'offline'
 export const INDUSTRIAL_SYMBOLS: SymbolDefinition[]

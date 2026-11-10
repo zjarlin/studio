@@ -1,5 +1,7 @@
-// 模板表达式的白名单求值器：字面量、成员访问、算术/比较/逻辑/三元。
-// 不支持函数调用，也不允许穿透 constructor/__proto__/prototype。
+// 模板表达式的白名单求值器：字面量、成员访问、算术/比较/逻辑/三元，
+// 以及一组固定的取值函数（Round/Fixed/FormatTime 等）。
+// 只允许调用下面这张表里的具名函数，不能调用任意函数或成员方法，
+// 也不允许穿透 constructor/__proto__/prototype。
 // 独立成文件：解析器与渲染器只依赖 evaluate(source, scope) 这一件事。
 
 const LITERALS = { true: true, false: false, null: null, undefined }
@@ -12,7 +14,47 @@ const BINARY = {
   '*': 7, '/': 7, '%': 7
 }
 
-/** 列出表达式里引用的自由变量（跳过属性名与字面量），供模板自动生成参数。 */
+/**
+ * 取值逻辑可用的内置函数。只暴露纯函数，避免表达式变成任意代码执行；
+ * 需要新的格式化能力时在这里加，编辑器与文档的提示同步更新。
+ */
+export const EXPRESSION_FUNCTIONS = {
+  Abs: (x) => Math.abs(Number(x)),
+  Round: (x, digits = 0) => {
+    const places = clampDigits(digits)
+    return Number(Number(x).toFixed(places))
+  },
+  Fixed: (x, digits = 2) => Number(x).toFixed(clampDigits(digits)),
+  Int: (x) => Math.trunc(Number(x)),
+  Min: (a, b) => Math.min(Number(a), Number(b)),
+  Max: (a, b) => Math.max(Number(a), Number(b)),
+  Len: (text) => String(text ?? '').length,
+  Upper: (text) => String(text ?? '').toUpperCase(),
+  Lower: (text) => String(text ?? '').toLowerCase(),
+  Trim: (text) => String(text ?? '').trim(),
+  FormatTime: (timestamp, pattern = 'YYYY-MM-DD HH:mm:ss') =>
+    formatTime(Number(timestamp), String(pattern))
+}
+
+function clampDigits(value) {
+  const digits = Number(value)
+  return Number.isFinite(digits) ? Math.max(0, Math.min(10, Math.trunc(digits))) : 0
+}
+
+function formatTime(timestamp, pattern) {
+  const date = new Date(timestamp)
+  if (!Number.isFinite(timestamp)) return ''
+  const pad = (value, width) => String(value).padStart(width, '0')
+  return pattern
+    .replace(/YYYY/g, date.getFullYear())
+    .replace(/MM/g, pad(date.getMonth() + 1, 2))
+    .replace(/DD/g, pad(date.getDate(), 2))
+    .replace(/HH/g, pad(date.getHours(), 2))
+    .replace(/mm/g, pad(date.getMinutes(), 2))
+    .replace(/ss/g, pad(date.getSeconds(), 2))
+}
+
+/** 列出表达式里引用的自由变量（跳过属性名、字面量与函数名），供模板自动生成参数。 */
 export function identifiers(source) {
   const names = []
   let index = 0
@@ -20,6 +62,11 @@ export function identifiers(source) {
   while (index < tokens.length) {
     const token = tokens[index]
     if (typeof token !== 'string' && token.type === 'ident' && tokens[index - 1] !== '.' && !(token.value in LITERALS)) {
+      // 后面紧跟括号的是函数调用名，不是需要用户填值的自由变量。
+      if (tokens[index + 1] === '(') {
+        index++
+        continue
+      }
       names.push(token.value)
     }
     index++
@@ -129,7 +176,24 @@ function primary(state, scope) {
   }
   if (token.type === 'ident') {
     state.index++
-    if (state.tokens[state.index] === '(') throw new Error('图元表达式不支持函数调用')
+    if (state.tokens[state.index] === '(') {
+      const fn = EXPRESSION_FUNCTIONS[token.value]
+      if (!fn) throw new Error(`图元表达式不支持函数：${token.value}`)
+      state.index++
+      const args = []
+      if (peek(state) !== ')') {
+        for (;;) {
+          args.push(ternary(state, scope))
+          if (peek(state) === ',') {
+            state.index++
+            continue
+          }
+          break
+        }
+      }
+      expect(state, ')')
+      return fn(...args)
+    }
     if (token.value in LITERALS) return LITERALS[token.value]
     if (!(token.value in scope)) throw new Error(`未定义的变量：${token.value}`)
     return scope[token.value]

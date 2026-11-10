@@ -1,0 +1,103 @@
+// HTML 图元的草稿模型：把一段 HTML+CSS 变成项目图元 content。
+// 与「模板」模式并列，共用同一份参数表与表达式求值；HTML 求值、清洗与快照都在
+// canvas-kernel 的 template/html-symbol.mjs，这里只做「编辑器状态 ↔ 资产 content」。
+import {
+  HTML_SYMBOL_RUNTIME_VARIABLES,
+  HTML_SYMBOL_SAMPLE_VALUES,
+  htmlSymbolVariables,
+  renderHtmlSymbol,
+  sanitizeHtmlSymbol
+} from '../../../../../common/canvas-kernel/src/template/html-symbol.mjs'
+import { guessParameter } from './symbol-template-model.mjs'
+
+/**
+ * 新 HTML 图元的起步源码：一个卡片 + 随 level 变宽的进度条 + 标题。
+ * 直接用 CSS 变量取色，切主题或节点状态时无需改源码。
+ */
+export const HTML_STARTER_TEMPLATE = `<div style="width:100%;height:100%;border:2px solid var(--sym-outline);
+  border-radius:12px;background:var(--sym-body);color:var(--sym-outline);padding:8px;
+  display:flex;flex-direction:column;justify-content:space-between;font-size:13px">
+  <span>{{ label }}</span>
+  <div style="height:10px;border:1px solid var(--sym-outline);border-radius:5px;overflow:hidden">
+    <div style="height:100%;width:{{ level > 100 ? 100 : level }}%;background:var(--sym-accent)"></div>
+  </div>
+</div>`
+
+/** HTML 图元仍要存一份静态 parts：校验、SVG 导出与老宿主都按它兜底。 */
+export function htmlPlaceholderParts(width = 128, height = 128) {
+  return [
+    {
+      id: 'html_frame',
+      d: `M0 0H${width}V${height}H0Z`,
+      fill: 'none',
+      stroke: 'none',
+      strokeWidth: 0
+    }
+  ]
+}
+
+/**
+ * 源码里的变量 → 参数表；保留同名旧参数的值与类型。
+ * `value / state / label / quality / fillFraction` 由运行期直接注入，
+ * 不生成参数，作者写 `{{ value > 80 }}` 这类自定义取值逻辑即可。
+ */
+export function htmlParameters(source, previous = []) {
+  const runtime = new Set(HTML_SYMBOL_RUNTIME_VARIABLES)
+  const names = htmlSymbolVariables(String(source ?? ''))
+    .map((entry) => entry.name)
+    .filter((name) => !runtime.has(name))
+  const known = new Map((previous ?? []).map((entry) => [entry.name, entry]))
+  return names.map((name) => {
+    const saved = known.get(name)
+    return saved ? { name, type: saved.type ?? 'number', value: saved.value } : { name, ...guessParameter(name) }
+  })
+}
+
+/** 按当前参数与样例运行值渲染一次；语法或表达式错误原样抛出，编辑器显示行列。 */
+export function htmlPreview(source, parameters, runtime = {}) {
+  const scope = {
+    ...HTML_SYMBOL_SAMPLE_VALUES,
+    ...parameterScope(parameters),
+    ...runtime
+  }
+  return sanitizeHtmlSymbol(renderHtmlSymbol(source, scope))
+}
+
+/** 源码 + 参数 → 项目图元 content；parts 只是静态兜底，真实外观由 html 决定。 */
+export function symbolContentFromHtml(input) {
+  const source = String(input?.source ?? '')
+  const runtime = new Set(HTML_SYMBOL_RUNTIME_VARIABLES)
+  const parameters = (input?.parameters ?? [])
+    .filter((entry) => !runtime.has(entry.name))
+    .map(({ name, type, value }) => ({ name, type, value }))
+  const html = sanitizeHtmlSymbol(
+    renderHtmlSymbol(source, { ...HTML_SYMBOL_SAMPLE_VALUES, ...parameterScope(parameters) })
+  )
+  if (!html.trim()) throw new Error('HTML 图元没有可见内容')
+  const width = input?.width ?? 128
+  const height = input?.height ?? 128
+  return {
+    category: input?.category,
+    width,
+    height,
+    parts: htmlPlaceholderParts(width, height),
+    ports: input?.ports ?? [],
+    signals: input?.signals ?? [],
+    html: { source, parameters }
+  }
+}
+
+/** 从已保存 content 还原编辑器状态；非 HTML 图元返回空源码，不伪造。 */
+export function htmlStateFromContent(content) {
+  const html = content?.html
+  return {
+    source: typeof html?.source === 'string' ? html.source : '',
+    parameters: Array.isArray(html?.parameters)
+      ? html.parameters.map(({ name, type, value }) => ({ name, type, value }))
+      : []
+  }
+}
+
+function parameterScope(parameters) {
+  return Object.fromEntries((parameters ?? []).map((entry) => [entry.name, entry.value]))
+}

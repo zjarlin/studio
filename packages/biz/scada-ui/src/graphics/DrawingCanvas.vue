@@ -6,7 +6,12 @@ import {
   subscribeRegistry
 } from '../../../../common/canvas-kernel/src/plugin/registry.mjs'
 import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
-import { resolveSymbolParts } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
+import {
+  isHtmlSymbol,
+  resolveSymbolHtml,
+  resolveSymbolParts
+} from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
+import { htmlSymbolDataUrl } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import type { EventPayload, NodeDataRequest } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
@@ -386,13 +391,41 @@ function draw() {
           fill: '#00000000'
         })
       )
-      // 模板图元按节点参数求值：同一份图元拖两次可以显示不同字号/水位/颜色。
-      const parts = resolveSymbolParts(symbol, node.config, {
+      const runtime = {
         value: node.value,
         state: node.state,
         label: node.label,
         fillFraction: node.fillFraction
-      }).parts
+      }
+      // HTML 图元：排版后截成 SVG 快照，再当一张图绘制——选择、拖拽、缩放、旋转
+      // 与导出都走同一条图元路径，不需要给画布加第二套 DOM 叠层。
+      if (isHtmlSymbol(symbol)) {
+        const { html } = resolveSymbolHtml(symbol, node.config, runtime)
+        const snapshot = html
+          ? htmlSymbolDataUrl({
+              html,
+              width: symbol.width,
+              height: symbol.height,
+              palette: symbolPalette(node.state, theme.value)
+            })
+          : ''
+        group.add(
+          snapshot
+            ? new LeaferImage({
+                url: snapshot,
+                x: 0,
+                y: 0,
+                width: symbol.width,
+                height: symbol.height,
+                objectFit: 'contain'
+              })
+            : new Rect({ width: symbol.width, height: symbol.height, fill: '#00000000' })
+        )
+      }
+      // 模板图元按节点参数求值：同一份图元拖两次可以显示不同字号/水位/颜色。
+      const parts = isHtmlSymbol(symbol)
+        ? []
+        : resolveSymbolParts(symbol, node.config, runtime).parts
       for (const part of parts) {
         if (part.image !== undefined) {
           group.add(

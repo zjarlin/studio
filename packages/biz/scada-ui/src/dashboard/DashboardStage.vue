@@ -2,6 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Frame, Group, Image, Path, Rect, Text } from 'leafer-ui'
 import { findSymbol, symbolPalette, type SymbolState } from '../graphics/catalog.mjs'
+import {
+  isHtmlSymbol,
+  resolveSymbolHtml
+} from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
+import { htmlSymbolDataUrl } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import { connectionPath, type DrawingNode, type DrawingScene } from '../graphics/scene.mjs'
 import type { DrawingReading } from '../graphics/runtime.mjs'
 import CanvasSurface from '../../../../common/canvas-kernel/src/core/CanvasSurface.vue'
@@ -170,7 +175,30 @@ function paletteColors(state: SymbolState) {
  */
 function paintSymbolParts(group: Group, symbol: string, state: SymbolState) {
   const colors = paletteColors(state)
-  for (const part of findSymbol(symbol).parts) {
+  const definition = findSymbol(symbol)
+  // HTML 图元与 DrawingCanvas 同一条路径：排版快照当图片绘制。
+  if (isHtmlSymbol(definition)) {
+    const { html } = resolveSymbolHtml(definition, {})
+    if (html) {
+      group.add(
+        new Image({
+          url: htmlSymbolDataUrl({
+            html,
+            width: definition.width,
+            height: definition.height,
+            palette: symbolPalette(state)
+          }),
+          x: 0,
+          y: 0,
+          width: definition.width,
+          height: definition.height,
+          objectFit: 'contain'
+        })
+      )
+    }
+    return
+  }
+  for (const part of definition.parts) {
     if (part.text !== undefined) {
       group.add(
         new Text({

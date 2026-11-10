@@ -35,6 +35,25 @@ const svg = symbolTemplateSvg(parts)
 - 指令：`v-if / v-else-if / v-else / v-for`；绑定：`:attr="表达式"`；文本：`{{ 表达式 }}`。
 - 表达式是白名单求值器（字面量、成员访问、算术/比较/逻辑/三元），不支持函数调用，拒绝 `constructor/__proto__/prototype`。
 
+## HTML 图元
+
+`src/template/html-symbol.mjs` 是第二种「图元定义」写法：作者写 HTML + CSS，图元按 128×128 排版后截快照绘制。
+
+```js
+import { htmlSymbolDataUrl, renderHtmlSymbol, sanitizeHtmlSymbol } from './src/template/html-symbol.mjs'
+
+const html = sanitizeHtmlSymbol(renderHtmlSymbol('<b style="color:var(--sym-accent)">{{ label }}</b>', { label: '1# 泵' }))
+const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPalette('running') })
+```
+
+- 求值复用模板的表达式白名单（`{{ 表达式 }}`，无函数调用），变量自动成为图元参数；`resolveSymbolHtml()` 与 `resolveSymbolParts()` 并列，同样支持节点 `config` 覆盖与运行期 `value/state/label`。
+- 清洗是硬边界：丢弃 `script/iframe/object/embed/link/meta/base/form/input/button/textarea/select/audio/video/canvas`、`on*` 事件属性、`javascript:`/`vbscript:` 与远程 URL；`@import` 和外链 `url()` 直接报错。图片只允许 `data:image/{png,jpeg,svg+xml}` 与 `#` 锚点。
+- 快照用 `<foreignObject>` 包成 SVG data URL，交给 `Image` 绘制：**不依赖 html-in-canvas 新 API**，Electron 与旧 Chromium 都能显示；同一份产物同时服务画布、缩略图、大屏与 SVG 导出，不产生第二套图形协议。
+- 取色通过 CSS 变量注入（`--sym-body/outline/muted/accent/accent-dim/warm`），随主题与状态变化。
+- `template` 与 `html` 互斥，同时存在会被 `validateSymbolDefinition` 拒绝。
+
+验证：`node --test packages/common/canvas-kernel/src/template/html-symbol.test.mjs`。
+
 ### 为什么模板里没有 `h()`、组件和 `@click`
 
 模板是**保存在数据库里的资产**，由 `compileSymbolTemplate` 在浏览器、桌面、图库缩略图与 JVM 校验四处共用；它不是 `.vue` 文件，也不会交给 Vue 运行时编译器。

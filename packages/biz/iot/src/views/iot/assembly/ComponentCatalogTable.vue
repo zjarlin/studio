@@ -45,17 +45,6 @@
         <span v-else class="key">—</span>
       </template>
     </el-table-column>
-    <!-- 行内常驻「编辑 / 删除」；勾选列负责装不装，两件事不合并。 -->
-    <el-table-column :label="t('iotAssembly.operation')" width="140">
-      <template #default="{ row }">
-        <el-button link type="primary" @click="emit('edit', row)">
-          {{ t('iotSetup.edit') }}
-        </el-button>
-        <el-button link type="danger" @click="emit('remove', row)">
-          {{ t('iotSetup.remove') }}
-        </el-button>
-      </template>
-    </el-table-column>
   </el-table>
 </template>
 <script setup lang="ts">
@@ -76,8 +65,6 @@ defineProps<{
 const emit = defineEmits<{
   select: [entry: ComponentDefinition, checked: boolean]
   count: [entry: ComponentDefinition, count: number]
-  edit: [entry: ComponentDefinition]
-  remove: [entry: ComponentDefinition]
 }>()
 const { t } = useI18n()
 </script>

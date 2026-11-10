@@ -1,4 +1,4 @@
-// 图元草稿的共享类型：部件/模板两个编辑模式与宿主对话框共用一份，避免同名接口各写一份后互不兼容。
+// 图元草稿的共享类型：模板/HTML 两个编辑模式与宿主对话框共用一份，避免同名接口各写一份后互不兼容。
 export interface SymbolDraftPart {
   id: string
   d?: string
@@ -31,5 +31,7 @@ export interface SymbolDraft {
   signals: string[]
   /** 模板源码；空串表示该图元不是模板生成的。 */
   template: string
+  /** HTML 图元源码；与 template 二选一，空串表示不是 HTML 图元。 */
+  html: string
   parameters: SymbolTemplateParameter[]
 }

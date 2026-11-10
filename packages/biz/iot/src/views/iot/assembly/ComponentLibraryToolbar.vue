@@ -1,4 +1,4 @@
-<!-- 组件库工具条：标题/说明在左，搜索、刷新、新建在右；页面只做取数与装配编排。 -->
+<!-- 成套清单 / 装配的工具栏：只负责搜索组件库条目；新建与编辑在独立「组件库」入口，不在这里重复。 -->
 <template>
   <div class="toolbar">
     <div class="heading">
@@ -13,24 +13,14 @@
         class="search"
         @update:model-value="emit('update:query', $event)"
       />
-      <el-button :icon="Refresh" @click="emit('reload')">
-        {{ t('iotSetup.reloadLibrary') }}
-      </el-button>
-      <el-button type="primary" :icon="Plus" @click="emit('create')">
-        {{ t('iotSetup.newComponent') }}
-      </el-button>
+      <span class="pointer">{{ t('iotSetup.componentLibraryPointer') }}</span>
     </div>
   </div>
 </template>
 <script setup lang="ts">
-import { Plus, Refresh } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 defineProps<{ title: string; hint: string; query: string }>()
-const emit = defineEmits<{
-  'update:query': [value: string]
-  reload: []
-  create: []
-}>()
+const emit = defineEmits<{ 'update:query': [value: string] }>()
 const { t } = useI18n()
 </script>
 <style scoped>
@@ -53,7 +43,8 @@ const { t } = useI18n()
   font-size: 13px;
   font-weight: 600;
 }
-.hint {
+.hint,
+.pointer {
   margin: 0;
   font-size: 12px;
   color: var(--el-text-color-secondary);

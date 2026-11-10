@@ -1,5 +1,7 @@
 import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
 import { INDUSTRIAL_SYMBOLS, SYMBOL_STATES, findSymbol, symbolPalette } from './catalog.mjs'
+import { resolveSymbolHtml } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
+import { htmlSymbolDataUrl } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import { validateEventBindings } from './events.mjs'
 import { validateShapeInput } from './input.mjs'
 import { normalizeVisibleWhen } from './runtime-state.mjs'
@@ -719,8 +721,21 @@ const escapeXml = (value) =>
 
 export function symbolSvgParts(code, state = 'idle', id = 'symbol', catalog = INDUSTRIAL_SYMBOLS) {
   const colors = symbolPalette(state)
-  return findSymbol(code, catalog)
-    .parts.map((part) => {
+  const definition = findSymbol(code, catalog)
+  // HTML 图元导出：把同一份 foreignObject 快照内嵌成 <image>，导出图与画布一致。
+  if (definition.html?.source) {
+    const html = resolveSymbolHtml(definition, {}).html
+    if (html) {
+      const href = htmlSymbolDataUrl({
+        html,
+        width: definition.width,
+        height: definition.height,
+        palette: colors
+      })
+      return `<image data-scada-id="${escapeXml(id + '_html')}" href="${escapeXml(href)}" x="0" y="0" width="${definition.width}" height="${definition.height}"/>`
+    }
+  }
+  return definition.parts.map((part) => {
       const identity = `data-scada-id="${escapeXml(id + '_' + part.id)}"`
       if (part.image !== undefined) {
         return `<image ${identity} href="${escapeXml(part.image)}" x="${part.x}" y="${part.y}" width="${part.width}" height="${part.height}" preserveAspectRatio="xMidYMid meet"/>`

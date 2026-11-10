@@ -6,7 +6,7 @@ import SymbolPreview from '../SymbolPreview.vue'
 // 只展示与发事件：排序、分类和保存规则都在 use-symbol-library 里。
 withDefaults(
   defineProps<{
-    items: { asset: ScadaResource; category: string; runtime?: boolean }[]
+    items: { asset: ScadaResource; category: string; runtime?: boolean; html?: boolean }[]
     catalog: SymbolDefinition[]
     disabled?: boolean
     busy?: boolean
@@ -30,7 +30,7 @@ const emit = defineEmits<{
         <strong>{{ item.asset.name }}</strong>
         <small>
           {{ item.category }}
-          <span v-if="item.runtime" class="symbol-badge">模板</span>
+          <span v-if="item.runtime" class="symbol-badge">{{ item.html ? 'HTML' : '模板' }}</span>
         </small>
       </div>
       <ElButton link :disabled="disabled || busy" @click="emit('edit', item.asset)">编辑</ElButton>

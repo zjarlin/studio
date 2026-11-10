@@ -2,7 +2,7 @@
 import SymbolDraftEditor from '../symbol-editor/SymbolDraftEditor.vue'
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
 
-// 在线绘制/新建项目图元。模板与部件两种模式共用 SymbolDraftEditor，不另开入口。
+// 在线绘制/新建项目图元。模板与 HTML 两种模式共用 SymbolDraftEditor，不另开入口。
 // 宽版对话框是为了让模板模式有真正的「左代码右预览」分屏空间。
 defineProps<{
   modelValue: boolean

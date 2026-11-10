@@ -46,6 +46,7 @@ export function emptySymbolDraft(code = 'custom_symbol', name = '新图元') {
     ports: [],
     signals: [],
     template: '',
+    html: '',
     parameters: []
   }
 }
@@ -64,7 +65,8 @@ export function draftFromSymbol(asset) {
     ports: clone(content.ports ?? []),
     signals: [...(content.signals ?? [])],
     template: typeof content.template?.source === 'string' ? content.template.source : '',
-    parameters: clone(content.template?.parameters ?? [])
+    html: typeof content.html?.source === 'string' ? content.html.source : '',
+    parameters: clone(content.template?.parameters ?? content.html?.parameters ?? [])
   }
 }
 
@@ -177,9 +179,11 @@ export function symbolContentFromDraft(draft) {
     parts: clone(draft.parts),
     ports: clone(draft.ports),
     signals: [...draft.signals],
-    // 模板是生成 parts 的配方；手工改过部件时由调用方传空串丢掉它。
-    ...(typeof draft.template === 'string' && draft.template.trim()
-      ? { template: { source: draft.template, parameters: clone(draft.parameters ?? []) } }
-      : {})
+    // 模板 / HTML 都是生成外观的配方，二选一；手工改过部件时由调用方传空串丢掉它们。
+    ...(typeof draft.html === 'string' && draft.html.trim()
+      ? { html: { source: draft.html, parameters: clone(draft.parameters ?? []) } }
+      : typeof draft.template === 'string' && draft.template.trim()
+        ? { template: { source: draft.template, parameters: clone(draft.parameters ?? []) } }
+        : {})
   }
 }

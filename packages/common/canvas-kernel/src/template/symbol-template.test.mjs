@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { evaluate } from './expression.mjs'
 import {
   SymbolTemplateError,
   compileSymbolTemplate,
@@ -99,11 +100,15 @@ test('v-for 展开并与 index 组合，id 不重复', () => {
   assert.equal(parts[3].text, 'b')
 })
 
-test('表达式是白名单求值，不执行函数、不穿透原型', () => {
-  assert.throws(() => render('<rect :x="foo(1)"/>'), /不支持函数调用/)
+test('表达式是白名单求值，只允许内置函数、不穿透原型', () => {
+  assert.throws(() => render('<rect :x="foo(1)"/>'), /不支持函数/)
   assert.throws(() => render('<rect :x="a.constructor"/>', { a: {} }), /禁止访问 constructor/)
   assert.throws(() => render('<rect :x="a[\'__proto__\']"/>', { a: {} }), /禁止访问 __proto__/)
   assert.throws(() => render('<rect :x="nope"/>'), /未定义的变量：nope/)
+  // 自定义取值逻辑：内置函数可用，但只能是固定表里的纯函数。
+  assert.equal(evaluate('Round(1.26, 1)', {}), 1.3)
+  assert.equal(evaluate('Fixed(2, 1)', {}), '2.0')
+  assert.equal(evaluate('FormatTime(0, "YYYY")', {}), '1970')
 })
 
 test('未知标签、未知属性与文本位置都带行列', () => {

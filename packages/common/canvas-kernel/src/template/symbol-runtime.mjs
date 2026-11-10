@@ -1,14 +1,25 @@
 // 模板图元的运行态解析：数据库里的图元保存「模板源码 + 参数默认值」，
 // 画布上的每个节点用节点 config 覆盖参数后再求值，因此同一份图元拖两次可以有不同外观。
 // 纯函数：不读 DOM、不写文档；求值失败时退回已保存的静态 parts，绝不让画布整块报错。
+//
+// 两种定义写法：`template` 求值成 SVG parts（画布直接画），`html` 求值成 HTML 片段
+// （宿主排版后截快照）。二者共用同一份参数与节点覆盖，选择一个即可，不允许同时存在。
 
 import { compileSymbolTemplate, renderSymbolParts } from './symbol-template.mjs'
+import {
+  HTML_SYMBOL_RUNTIME_DEFAULTS,
+  renderHtmlSymbol,
+  sanitizeHtmlSymbol
+} from './html-symbol.mjs'
 
 /** 参数 + 节点配置 → 模板作用域；节点没写的参数用图元默认值。 */
 export function templateScope(symbol, config) {
   const scope = {}
   for (const parameter of symbol?.template?.parameters ?? []) {
     if (parameter?.name) scope[parameter.name] = parameter.value
+  }
+  for (const parameter of symbol?.html?.parameters ?? []) {
+    if (parameter?.name && scope[parameter.name] === undefined) scope[parameter.name] = parameter.value
   }
   for (const [key, value] of Object.entries(config ?? {})) {
     if (value !== undefined) scope[key] = value
@@ -22,6 +33,15 @@ export function templateScope(symbol, config) {
  */
 export const RUNTIME_SCOPE_KEYS = ['value', 'quality', 'state', 'label', 'fillFraction']
 
+function runtimeScope(symbol, config, runtime) {
+  const scope = templateScope(symbol, config)
+  for (const key of RUNTIME_SCOPE_KEYS) {
+    const value = runtime?.[key]
+    if (value !== undefined) scope[key] = value
+  }
+  return scope
+}
+
 /**
  * 模板 → 该节点应显示的 parts。没有模板的图元直接返回静态 parts；
  * 模板求值失败（历史数据、参数类型不对）时同样退回静态 parts，并标记 failed 供宿主提示。
@@ -31,16 +51,35 @@ export function resolveSymbolParts(symbol, config, runtime) {
   if (typeof source !== 'string' || !source.trim()) {
     return { parts: symbol?.parts ?? [], failed: false }
   }
-  const scope = templateScope(symbol, config)
-  for (const key of RUNTIME_SCOPE_KEYS) {
-    const value = runtime?.[key]
-    if (value !== undefined) scope[key] = value
-  }
   try {
-    const parts = renderSymbolParts(compileSymbolTemplate(source), scope)
+    const parts = renderSymbolParts(compileSymbolTemplate(source), runtimeScope(symbol, config, runtime))
     return parts.length ? { parts, failed: false } : { parts: symbol?.parts ?? [], failed: true }
   } catch {
     return { parts: symbol?.parts ?? [], failed: true }
+  }
+}
+
+/** 图元是不是 HTML 图元：有 html.source 才算，空串按没有处理。 */
+export function isHtmlSymbol(symbol) {
+  return typeof symbol?.html?.source === 'string' && Boolean(symbol.html.source.trim())
+}
+
+/**
+ * HTML 图元 → 该节点应渲染的 HTML 片段。失败返回空串并标记 failed，
+ * 宿主据此回退到静态 parts（缩略图/导出仍可用），不让在制画面出现空白。
+ */
+export function resolveSymbolHtml(symbol, config, runtime) {
+  if (!isHtmlSymbol(symbol)) return { html: '', failed: false }
+  try {
+    const scope = runtimeScope(symbol, config, runtime)
+    // 设计态或未绑定节点没有读数：用缺省值补齐运行变量，避免 `{{ value }}` 整块失败。
+    for (const [key, value] of Object.entries(HTML_SYMBOL_RUNTIME_DEFAULTS)) {
+      if (scope[key] === undefined) scope[key] = value
+    }
+    const rendered = renderHtmlSymbol(symbol.html.source, scope)
+    return { html: sanitizeHtmlSymbol(rendered), failed: false }
+  } catch {
+    return { html: '', failed: true }
   }
 }
 
@@ -49,7 +88,13 @@ export function resolveSymbolParts(symbol, config, runtime) {
  * 不需要另写一份 props 声明，也不存在第二套参数定义。
  */
 export function templateProperties(symbol) {
-  return (symbol?.template?.parameters ?? [])
+  const parameters = [
+    ...(symbol?.template?.parameters ?? []),
+    ...(symbol?.html?.parameters ?? []).filter(
+      (parameter) => !(symbol?.template?.parameters ?? []).some((known) => known?.name === parameter?.name)
+    )
+  ]
+  return parameters
     .filter((parameter) => typeof parameter?.name === 'string' && parameter.name)
     .map((parameter) => {
       const kind =

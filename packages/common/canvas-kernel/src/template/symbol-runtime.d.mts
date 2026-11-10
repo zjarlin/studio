@@ -1,12 +1,15 @@
 import type { SymbolPart } from '../plugin/types.d.mts'
 import type { PropertyContribution } from '../plugin/types.d.mts'
 
+interface SymbolParameters {
+  parameters?: Array<{ name: string; type: 'number' | 'string' | 'boolean'; value: unknown }>
+}
+
 export interface TemplateSymbol {
   parts: SymbolPart[]
-  template?: {
-    source: string
-    parameters?: Array<{ name: string; type: 'number' | 'string' | 'boolean'; value: unknown }>
-  }
+  template?: SymbolParameters & { source: string }
+  /** HTML 图元：源码 + 参数默认值；与 template 二选一。 */
+  html?: SymbolParameters & { source: string }
 }
 
 export function templateScope(
@@ -21,5 +24,13 @@ export function resolveSymbolParts(
   config?: Record<string, unknown>,
   runtime?: Record<string, unknown>
 ): { parts: SymbolPart[]; failed: boolean }
+
+export function isHtmlSymbol(symbol: TemplateSymbol | undefined): boolean
+
+export function resolveSymbolHtml(
+  symbol: TemplateSymbol | undefined,
+  config?: Record<string, unknown>,
+  runtime?: Record<string, unknown>
+): { html: string; failed: boolean }
 
 export function templateProperties(symbol: TemplateSymbol | undefined): PropertyContribution[]

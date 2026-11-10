@@ -149,6 +149,7 @@ private fun validateSymbolContent(content: Map<String, Any?>) {
         throw ValidationException("项目图元信号无效或重复")
     }
     validateSymbolTemplate(content["template"])
+    validateSymbolHtml(content["html"], content["template"])
 }
 
 private val SYMBOL_TEMPLATE_TYPES = setOf("number", "string", "boolean")
@@ -189,6 +190,64 @@ private fun validateSymbolTemplate(value: Any?) {
             else -> defaultValue is String && defaultValue.length <= 2000
         }
         if (!valid) throw ValidationException("项目图元模板参数默认值与类型不一致")
+    }
+}
+
+private val HTML_SYMBOL_TAG = Regex("<\\s*([A-Za-z][\\w:-]*)")
+private val HTML_SYMBOL_FORBIDDEN = setOf(
+    "script", "iframe", "frame", "frameset", "object", "embed", "link", "meta", "base",
+    "form", "input", "button", "textarea", "select", "option", "audio", "video", "source",
+    "track", "template", "slot", "canvas"
+)
+private val HTML_SYMBOL_EXTERNAL_URL = Regex("url\\(\\s*[\"']?\\s*(?:https?:)?//|@import", RegexOption.IGNORE_CASE)
+
+/**
+ * HTML 图元：源码 + 参数默认值，与 template 二选一。
+ * 前端模板求值与清洗在 canvas-kernel/template/html-symbol.mjs；这里只校验形状与
+ * 「不能含可执行元素/外链资源」的硬边界，不复制一份 HTML 解析器。
+ */
+private fun validateSymbolHtml(value: Any?, template: Any?) {
+    if (value == null) return
+    if (template != null) throw ValidationException("项目图元的模板与 HTML 只能二选一")
+    val html = value as? Map<*, *> ?: throw ValidationException("项目图元 HTML 无效")
+    if (html.keys.any { it !in setOf("source", "parameters") }) {
+        throw ValidationException("项目图元 HTML 包含未支持字段")
+    }
+    val source = html["source"] as? String
+    if (source == null || source.isBlank() || source.length > 65536) {
+        throw ValidationException("项目图元 HTML 源码无效")
+    }
+    if (HTML_SYMBOL_EXTERNAL_URL.containsMatchIn(source)) {
+        throw ValidationException("项目图元 HTML 不能引用外部样式或资源")
+    }
+    for (match in HTML_SYMBOL_TAG.findAll(source)) {
+        val tag = match.groupValues[1].lowercase(Locale.ROOT)
+        if (tag in HTML_SYMBOL_FORBIDDEN) {
+            throw ValidationException("项目图元 HTML 不允许 <$tag>")
+        }
+    }
+    val rawParameters = html["parameters"] ?: emptyList<Any?>()
+    val parameters = rawParameters as? List<*> ?: throw ValidationException("项目图元 HTML 参数无效")
+    if (parameters.size > 32) throw ValidationException("项目图元 HTML 最多支持 32 个参数")
+    val names = mutableSetOf<String>()
+    for (parameterValue in parameters) {
+        val parameter = parameterValue as? Map<*, *> ?: throw ValidationException("项目图元 HTML 参数无效")
+        if (parameter.keys.any { it !in setOf("name", "type", "value") }) {
+            throw ValidationException("项目图元 HTML 参数包含未支持字段")
+        }
+        val name = parameter["name"] as? String
+        if (name == null || !SYMBOL_ID.matches(name) || !names.add(name)) {
+            throw ValidationException("项目图元 HTML 参数名无效或重复")
+        }
+        val type = parameter["type"] as? String
+        if (type !in SYMBOL_TEMPLATE_TYPES) throw ValidationException("项目图元 HTML 参数类型无效")
+        val defaultValue = parameter["value"]
+        val valid = when (type) {
+            "number" -> (defaultValue as? Number)?.toDouble()?.isFinite() == true
+            "boolean" -> defaultValue is Boolean
+            else -> defaultValue is String && defaultValue.length <= 2000
+        }
+        if (!valid) throw ValidationException("项目图元 HTML 参数默认值与类型不一致")
     }
 }
 

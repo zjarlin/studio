@@ -24,6 +24,7 @@ class IotAssemblyController(
     private val descriptions: IotThingDescriptionController,
     private val projectAccess: ProjectAccess,
     private val projectMover: AssetProjectMover,
+    private val effectiveModels: EffectiveModelService,
 ) {
     fun install(parent: Route, kind: AssemblyKind) {
         parent.install(ProjectAssetScope) {
@@ -68,6 +69,12 @@ class IotAssemblyController(
             get("/capabilities") {
                 val response = mapOf("drivers" to client.protocols())
                 call.respond(response)
+            }
+            // 产品/设备的有效物模型：本体字段 + 各组件实例字段（带 `组件键.实例键.` 前缀）。
+            // 产品本身不再保存第二份字段，物模型直接由成套清单的组件并集返回。
+            get("/effective-model") {
+                val owner = call.assemblyOwner(kind)
+                call.respond(mapOf("document" to effectiveModels.document(owner)))
             }
             get("/models") {
                 // 模型库是租户级共享库：选择器按关键词远程检索，避免把全部版本塞进下拉。

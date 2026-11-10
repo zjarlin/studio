@@ -6,10 +6,10 @@ import site.addzero.iot.model.ThingModels
 import java.sql.Connection
 
 /**
- * 把「本体协议」与「部件协议」实例化为设备上的点位绑定。
+ * 把「本体协议」与「组件协议」实例化为设备上的点位绑定。
  *
  * - 本体指向装配自身：点位键不带前缀，现场连接取 [AssemblyConfiguration.connectionId]；
- * - 部件点位键加 `组件键.实例键.` 前缀。
+ * - 组件点位键加 `组件键.实例键.` 前缀。
  *
  * 产品只保存模板，不能携带现场连接或点位；设备绑定连接后由模板补齐缺失点位，
  * 已有点位保留身份与设备侧覆盖值（地址、倍率、偏移）。
@@ -23,7 +23,7 @@ internal fun assemblyProtocols(
     if (kind == AssemblyKind.PRODUCT) {
         require(input.connections.isEmpty()) { "产品只保存协议模板，请将现场连接配置在设备中" }
         require(input.properties.isEmpty() && input.actions.isEmpty() && input.events.isEmpty()) {
-            "产品的协议映射请配置在本体或部件模板中"
+            "产品的协议映射请配置在本体或组件模板中"
         }
     }
     val properties = input.properties.toMutableList()
@@ -43,8 +43,8 @@ internal fun assemblyProtocols(
 /**
  * 校验一个协议模板，并在已绑定现场连接时把模板点位补进装配点位。
  *
- * @param prefix 点位键前缀；本体为空串，部件为 `组件键.实例键.`。
- * @param owned 判断某个点位是否属于这个模板（本体需要排除所有部件前缀）。
+ * @param prefix 点位键前缀；本体为空串，组件为 `组件键.实例键.`。
+ * @param owned 判断某个点位是否属于这个模板（本体需要排除所有组件前缀）。
  */
 private fun instantiate(
     kind: AssemblyKind,

@@ -34,6 +34,8 @@ export interface SymbolDefinition {
   parts: SymbolPart[]
   ports: SymbolPort[]
   signals: string[]
+  template?: { source: string; parameters?: Array<{ name: string; type: 'number' | 'string' | 'boolean'; value: unknown }> }
+  html?: { source: string; parameters?: Array<{ name: string; type: 'number' | 'string' | 'boolean'; value: unknown }> }
 }
 
 /** 只读节点视图：事件/属性回调的上下文，禁止回写文档。 */

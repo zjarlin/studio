@@ -13,6 +13,7 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.assembly.AssemblyJson
 import site.addzero.biz.iot.assembly.ComponentCatalog
 import site.addzero.biz.iot.assembly.ComponentCatalogInput
+import site.addzero.biz.iot.assembly.ModelDocumentStore
 import site.addzero.iot.device.DeviceClient
 import site.addzero.platform.web.Controller
 
@@ -26,6 +27,7 @@ import site.addzero.platform.web.Controller
 class IotComponentController(
     private val catalog: ComponentCatalog,
     private val client: DeviceClient,
+    private val models: ModelDocumentStore,
 ) : Controller {
     override val routeKey = "/iot/component"
 
@@ -39,6 +41,12 @@ class IotComponentController(
         // 协议列表与装配工作台共用同一份驱动能力，避免向导自己再写一份静态协议清单。
         get("/protocols") {
             call.respond(mapOf("drivers" to client.protocols()))
+        }
+        // 组件库是租户级独立入口：物模型候选也走组件库路由，不依赖某个产品/设备的装配上下文。
+        get("/models") {
+            val keyword: String? by call.queryParameters
+            val latestOnly: String? by call.queryParameters
+            call.respond(models.list(keyword, latestOnly == "true", 1000))
         }
         post {
             val input = call.receive<ComponentCatalogInput>()

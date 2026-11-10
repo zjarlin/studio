@@ -19,6 +19,8 @@ export function useAssembly(owner: WorkspaceOwner) {
   const get = <T>(path: string, query = {}) => request.get<T>({ url: prefix + path, params: { ...params, ...query } })
   const post = <T>(path: string, data?: unknown) => request.post<T>({ url: prefix + path, params, data })
   const describe = () => request.download<Blob>({ url: prefix + '/description', params })
+  /** 有效物模型：本体字段 + 各组件实例字段（`组件键.实例键.` 前缀）的并集文档。 */
+  const effectiveModel = async () => (await get<{ document: string }>('/effective-model')).document
   function accept(value: AssemblyView) {
     // The host serializes Long values as strings to protect IDs. Durations are bounded numbers.
     value.configuration.connections.forEach((c) => { c.timeoutMillis = Number(c.timeoutMillis); c.intervalMillis = Number(c.intervalMillis) })
@@ -120,12 +122,9 @@ export function useAssembly(owner: WorkspaceOwner) {
    */
   const listComponents = (keyword?: string) =>
     request.get<ComponentDefinition[]>({ url: '/iot/component', params: { keyword } })
-  const saveComponent = (input: Record<string, unknown>) =>
-    request.post<ComponentDefinition>({ url: '/iot/component', data: input })
-  const deleteComponent = (id: string) => request.delete({ url: `/iot/component/${id}` })
 
   const dirty = computed(() => JSON.stringify(configuration.value) !== JSON.stringify(view.value?.configuration))
-  return { kind, owner, busy, view, configuration, models, modelOptions, drivers, affordances, dirty, load, save, stop, applyProduct, publish, removeModel, searchModels, get, post, describe, listComponents, saveComponent, deleteComponent }
+  return { kind, owner, busy, view, configuration, models, modelOptions, drivers, affordances, dirty, load, save, stop, applyProduct, publish, removeModel, searchModels, get, post, describe, effectiveModel, listComponents }
 }
 
 export type AssemblyContext = ReturnType<typeof useAssembly>

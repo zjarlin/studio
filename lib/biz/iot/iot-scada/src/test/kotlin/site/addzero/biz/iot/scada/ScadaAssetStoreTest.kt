@@ -253,6 +253,43 @@ class ScadaAssetStoreTest {
     }
 
     @Test
+    fun `HTML 图元保存参数并拒绝脚本与模板并存`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            val content = mapOf(
+                "category" to "项目设备", "width" to 128, "height" to 128,
+                "parts" to listOf(mapOf("id" to "html_frame", "d" to "M0 0H128V128H0Z",
+                    "fill" to "none", "stroke" to "none", "strokeWidth" to 0)),
+                "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
+                "html" to mapOf(
+                    "source" to "<div style=\"color:var(--sym-accent)\">{{ label }}</div>",
+                    "parameters" to listOf(mapOf("name" to "label", "type" to "string", "value" to "1# 泵")),
+                ),
+            )
+            val saved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_card",
+                name = "HTML 卡片", kind = "SYMBOL", content = content)).assets.single()
+            assertEquals(content, saved.content)
+
+            val script = content + ("html" to mapOf(
+                "source" to "<div><script>alert(1)</script></div>", "parameters" to emptyList<Any?>()))
+            assertFailsWith<ValidationException> {
+                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_bad",
+                    name = "脚本", kind = "SYMBOL", content = script))
+            }
+            val external = content + ("html" to mapOf(
+                "source" to "<div style=\"background:url(https://a/b.png)\"></div>", "parameters" to emptyList<Any?>()))
+            assertFailsWith<ValidationException> {
+                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_ext",
+                    name = "外链", kind = "SYMBOL", content = external))
+            }
+            val both = content + ("template" to mapOf("source" to "<rect/>", "parameters" to emptyList<Any?>()))
+            assertFailsWith<ValidationException> {
+                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_both",
+                    name = "并存", kind = "SYMBOL", content = both))
+            }
+        }
+    }
+
+    @Test
     fun `归档流程恢复原身份并保留编辑修订`(@TempDir directory: Path) {
         fixture(directory) { database, _, store ->
             val input = ScadaResourceSave(expectedRevision = "0", code = "process_flow", name = "工艺流程", kind = "FLOW",

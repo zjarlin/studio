@@ -4,6 +4,9 @@
 
   行内只常驻「编辑」「删除」两个基础动作；物模型、连接、点位、试读都在「编辑」工作台里，
   行上不再放第二份入口。产品树也一样：右键与「⋯」菜单已移除，同一个动作只在一个地方可点。
+
+  组件是可复用的单协议定义，不属于任何产品，所以它在产品栏上方单独开一个入口；
+  产品与设备只在「组件」页签里勾选它，不在产品行上再放一份组件管理入口。
 -->
 
 <template>
@@ -14,9 +17,22 @@
           <strong>产品</strong>
           <span v-if="productCountText" class="assets-pane__count">{{ productCountText }}</span>
         </div>
-        <el-button type="primary" plain size="small" @click="openProduct('create')">
-          <Icon class="mr-5px" icon="ep:plus" />新增产品
-        </el-button>
+        <div class="assets-pane__head-actions">
+          <!-- 组件库是租户级复用资产，不挂在产品下：产品栏上方单独一个图标入口。 -->
+          <el-tooltip content="组件库" placement="bottom">
+            <el-button
+              class="assets-pane__library"
+              :icon="Box"
+              circle
+              size="small"
+              aria-label="打开组件库"
+              @click="componentLibraryVisible = true"
+            />
+          </el-tooltip>
+          <el-button type="primary" plain size="small" @click="openProduct('create')">
+            <Icon class="mr-5px" icon="ep:plus" />新增产品
+          </el-button>
+        </div>
       </header>
       <div class="assets-pane__filters">
         <!-- 产品与设备共用同一个分类级联器：分类有层级，控件只维护一份。 -->
@@ -203,6 +219,8 @@
     </section>
 
 
+    <ComponentLibraryDrawer v-model="componentLibraryVisible" />
+
     <IotProductDetail ref="productDetailRef" @success="loadProducts" />
     <IotDeviceDetail ref="deviceDetailRef" @success="handleDeviceSaved" />
 
@@ -236,8 +254,9 @@ import IotProductDetail from '@iot/views/IotProduct/IotProductDetail.vue'
 import IotProductCategoryPage from '@iot/views/IotProductCategory/index.vue'
 import IotDeviceCategoryPage from '@iot/views/IotDeviceCategory/index.vue'
 import IotDeviceDetail from '@iot/views/IotDevice/IotDeviceDetail.vue'
+import ComponentLibraryDrawer from '@iot/views/iot/assembly/ComponentLibraryDrawer.vue'
 import CategoryCascader from '@iot/views/iot/assets/CategoryCascader.vue'
-import { Setting } from '@element-plus/icons-vue'
+import { Box, Setting } from '@element-plus/icons-vue'
 import {
   categoryIdsOf,
   categoryTreeOptions,
@@ -271,6 +290,7 @@ const productId = ref<string>('')
 const deviceTotal = ref(0)
 const deviceQuery = reactive({ pageNo: 1, pageSize: 10 })
 const productTreeRef = ref()
+const componentLibraryVisible = ref(false)
 const productDetailRef = ref()
 const deviceDetailRef = ref()
 
@@ -560,6 +580,11 @@ onMounted(bootstrap)
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+}
+.assets-pane__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .assets-pane__title {
   display: flex;
