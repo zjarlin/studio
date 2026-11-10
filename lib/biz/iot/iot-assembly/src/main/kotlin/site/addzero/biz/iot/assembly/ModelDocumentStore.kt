@@ -60,6 +60,9 @@ class ModelDocumentStore(private val database: AssemblyDatabase) {
         get(connection, id)
     }
 
+    /** 按资源标识读取单个物模型版本；编辑旧组件时用它取回固定版本。 */
+    fun get(id: String): ModelDocumentView = database.read { connection -> get(connection, id.nodeId()) }
+
     internal fun get(connection: Connection, id: Long, authorize: Boolean = true): ModelDocumentView {
         if (authorize) database.authorize(connection, id, "MODEL")
         return connection.rows("SELECT m.*, $MODEL_REFERENCES AS reference_count FROM iot_model_document m WHERE id=?", id, map = ::modelRow).singleOrNull()
