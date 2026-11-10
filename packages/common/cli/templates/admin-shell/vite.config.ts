@@ -100,7 +100,21 @@ export default defineConfig(({ command, mode, isPreview }) => {
         dts: false
       }),
       UnoCSS({ presets: [presetWind3()] }),
-      PurgeIcons()
+      // purge-icons 的「本地图标集」在 ESM 宿主里不可用：@purge-icons/core 用
+      // require('@iconify/json/json/<name>.json') 读包，而生成的宿主是 "type":"module"，
+      // 动态 require 必然抛 Dynamic require ... is not supported，于是回落到
+      // https://raw.githubusercontent.com/iconify/collections-json；182 到 GitHub raw
+      // 不稳（实测 ETIMEDOUT），CI 因此间歇失败。这里显式指定可达镜像，
+      // 并把扫描范围限定在源码，避免把 dist 里的压缩 JS 当图标名解析出无效集合。
+      PurgeIcons({
+        iconSource: 'remote',
+        remoteDataAPI: 'https://registry.npmmirror.com/@iconify/json/latest/files/json',
+        content: [
+          'index.html',
+          'src/**/*.{vue,ts,tsx,js,jsx}',
+          '../studio/packages/**/*.{vue,ts,tsx,js,jsx}'
+        ]
+      })
     ],
     resolve: {
       alias: {
