@@ -13,6 +13,7 @@ export type { AppConfigLike, AppSettings } from './types'
 export {
   configureHostAuth,
   getAccessToken,
+  getRefreshToken,
   getTenantId,
   getVisitTenantId,
   hasSession,
@@ -39,7 +40,7 @@ export {
   type StringDictDataType,
   type HostDictStoreLike
 } from './dict'
-export { configureHostI18n, useI18n, t, createTranslator } from './i18n'
+export { configureHostI18n, configureHostLocale, getLocale, useI18n, t, createTranslator } from './i18n'
 export {
   configureHostPermission,
   checkPermi,

@@ -9,6 +9,20 @@ type Translate = (key: string) => string
 
 let translate: Translate = (key: string) => key
 
+/**
+ * 宿主当前语言（如 `zh-CN` / `en-US`）。
+ *
+ * 富文本编辑器需要在初始化时把语言交给 wangEditor；页面包不能读宿主的 locale store，
+ * 所以由宿主注入一个只读取值函数，未注入时按中文。
+ */
+let readLocale: () => string = () => 'zh-CN'
+
+export function configureHostLocale(read: () => string): void {
+  readLocale = read
+}
+
+export const getLocale = (): string => readLocale() || 'zh-CN'
+
 export function configureHostI18n(next: Translate): void {
   translate = next
 }

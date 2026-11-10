@@ -11,6 +11,11 @@
 | `ContentWrap` | `@ui-kit/components/ContentWrap` | 内容卡片 |
 | `Cropper` | `@ui-kit/components/Cropper` | `CropperImage`/`CropperAvatar` 头像裁剪与上传 |
 | `Descriptions` | `@ui-kit/components/Descriptions` | 描述列表；按宿主移动端状态切换纵向排版 |
+| `Editor` | `@ui-kit/components/Editor` | 富文本编辑器（wangEditor）；语言与上传令牌走宿主端口 |
+| `Error` | `@ui-kit/components/Error` | 403/404/500 错误页视觉 |
+| `Form` | `@ui-kit/components/Form` | 声明式表单容器（schema → Element Plus） |
+| `Search` | `@ui-kit/components/Search` | 基于 Form 的查询表单 |
+| `Table` | `@ui-kit/components/Table` | 声明式表格 + 分页 |
 | `Dialog` | `@ui-kit/components/Dialog` | 受控弹窗 |
 | `DictTag` | `@ui-kit/components/DictTag` | 字典标签 |
 | `Drawer` | `@ui-kit/components/Drawer/index.vue` | 抽屉 |
@@ -23,7 +28,8 @@
 | `Tooltip` | `@ui-kit/components/Tooltip` | 提示 |
 | `UploadFile` | `@ui-kit/components/UploadFile` | `UploadFile`/`UploadImg`/`UploadImgs` + `useUpload` |
 
-另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`blob`、`design`、`format-time`、`file-path`、`constants`）、
+另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`blob`、`design`、`tsxHelper`、`format-time`、`file-path`、`constants`）、
+`hooks/useForm`、`hooks/useTable`（壳只保留同名转发入口）、
 `types/*`（含 `types/crud` 与 schema）、`http`（可注入门面的请求客户端）与 `host`（宿主端口）。
 
 引用方式（包内统一走 `@ui-kit/*`）：
@@ -51,6 +57,7 @@ import Drawer from '@ui-kit/components/Drawer/index.vue'
 | `configureHostAuth` | `getAccessToken`、`getRefreshToken`、`getTenantId`、`hasSession`、`sessionRevision` |
 | `configureHostDict` | `getDictOptions`、`getDictMap`、`loadDictOptions`、`resetDict` |
 | `configureHostI18n` | `t(key)`：包内 `useI18n()` 的兜底文案来源 |
+| `configureHostLocale` | `getLocale()`：宿主当前语言（富文本编辑器初始化用） |
 | `configureHostPermission` | `checkPermi`、`checkRole` |
 | `configureHostUser` | `useUserStore` |
 | `configureHostStorage` | `useCache`、`CACHE_KEY` |
@@ -60,6 +67,7 @@ import Drawer from '@ui-kit/components/Drawer/index.vue'
 | `configureHttpClient` | `@ui-kit/http` 的传输实现（axios 或宿主自有 fetch 客户端） |
 
 上传组件同理：文件接口由宿主在创建应用时 `app.provide`，未注入时组件会给出明确报错。
+`Form` 的 `labelMessage` 使用 `v-dompurify-html`，宿主需安装 `vue-dompurify-html` 插件（iot-platform 在 `main.ts` 已安装）。
 
 ```ts
 import * as FileApi from '@zjarlin/system-api/infra/file/index' // 或宿主的同级转发别名
