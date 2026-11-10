@@ -269,6 +269,24 @@ class ScadaAssetStoreTest {
                 name = "HTML 卡片", kind = "SYMBOL", content = content)).assets.single()
             assertEquals(content, saved.content)
 
+            val withScript = content + ("html" to mapOf(
+                "source" to "<div>{{ statusText }} {{ temp }}</div>",
+                "parameters" to emptyList<Any?>(),
+                "script" to "temp = value\nstatusText = temp > 80 ? \"高温\" : \"正常\"",
+            ))
+            val scriptSaved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_script_value",
+                name = "取值脚本", kind = "SYMBOL", content = withScript)).assets
+                .first { it.code == "custom_script_value" }
+            assertEquals(
+                "temp = value\nstatusText = temp > 80 ? \"高温\" : \"正常\"",
+                (scriptSaved.content["html"] as Map<*, *>)["script"],
+            )
+            val badScript = content + ("html" to mapOf(
+                "source" to "<div></div>", "parameters" to emptyList<Any?>(), "script" to "alert(1)"))
+            assertFailsWith<ValidationException> {
+                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_script_bad",
+                    name = "坏脚本", kind = "SYMBOL", content = badScript))
+            }
             val script = content + ("html" to mapOf(
                 "source" to "<div><script>alert(1)</script></div>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {

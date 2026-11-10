@@ -201,6 +201,8 @@ private val HTML_SYMBOL_FORBIDDEN = setOf(
     "track", "template", "slot", "canvas"
 )
 private val HTML_SYMBOL_EXTERNAL_URL = Regex("url\\(\\s*[\"']?\\s*(?:https?:)?//|@import", RegexOption.IGNORE_CASE)
+private val HTML_SYMBOL_SCRIPT_LINE = Regex("^\\s*(?:(?:let|const|var)\\s+)?[A-Za-z_$][A-Za-z0-9_$]*\\s*=\\s*.+$")
+private const val HTML_SYMBOL_MAX_SCRIPT = 8192
 
 /**
  * HTML 图元：源码 + 参数默认值，与 template 二选一。
@@ -211,7 +213,7 @@ private fun validateSymbolHtml(value: Any?, template: Any?) {
     if (value == null) return
     if (template != null) throw ValidationException("项目图元的模板与 HTML 只能二选一")
     val html = value as? Map<*, *> ?: throw ValidationException("项目图元 HTML 无效")
-    if (html.keys.any { it !in setOf("source", "parameters") }) {
+    if (html.keys.any { it !in setOf("source", "parameters", "script") }) {
         throw ValidationException("项目图元 HTML 包含未支持字段")
     }
     val source = html["source"] as? String
@@ -249,6 +251,20 @@ private fun validateSymbolHtml(value: Any?, template: Any?) {
             else -> defaultValue is String && defaultValue.length <= 2000
         }
         if (!valid) throw ValidationException("项目图元 HTML 参数默认值与类型不一致")
+    }
+    val script = html["script"]
+    if (script != null) {
+        if (script !is String || script.length > HTML_SYMBOL_MAX_SCRIPT) {
+            throw ValidationException("项目图元取值脚本无效")
+        }
+        val scriptLines = script.split('\n')
+        if (scriptLines.size > 200) throw ValidationException("项目图元取值脚本不能超过 200 行")
+        scriptLines.forEachIndexed { index, raw ->
+            val line = raw.trim()
+            if (line.isNotEmpty() && !line.startsWith("//") && !HTML_SYMBOL_SCRIPT_LINE.matches(line)) {
+                throw ValidationException("项目图元取值脚本第 ${index + 1} 行只支持「变量名 = 表达式」")
+            }
+        }
     }
 }
 

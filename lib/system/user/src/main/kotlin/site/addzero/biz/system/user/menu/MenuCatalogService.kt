@@ -10,6 +10,7 @@ import site.addzero.platform.persistence.DatabaseLock
 import site.addzero.platform.persistence.Transaction
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.ObjectMapper
+import java.sql.Connection
 
 interface MenuCatalogOperations {
     suspend fun synchronize(catalog: MenuCatalog): Int
@@ -30,7 +31,7 @@ class MenuCatalogService(
             validateCatalog(catalog)
             val result = lock.tryExecute("system-menu-catalog") {
                 transaction { connection ->
-                    synchronizeBlocking(catalog, connection.metaData.supportsSelectForUpdate())
+                    synchronizeBlocking(catalog, connection, connection.metaData.supportsSelectForUpdate())
                 }
             }
             return result ?: throw ValidationException("菜单目录正在同步，请重试")
@@ -39,12 +40,12 @@ class MenuCatalogService(
         }
     }
 
-    private fun synchronizeBlocking(catalog: MenuCatalog, lockRows: Boolean): Int {
+    private fun synchronizeBlocking(catalog: MenuCatalog, connection: Connection, lockRows: Boolean): Int {
         val menuQuery = sqlClient.createQuery(SystemMenu::class) {
             select(table.fetch(MENU_FETCHER))
         }
         // 支持行锁的数据库在读取时锁住菜单，防止同步覆盖并发的人工编辑；SQLite 写冲突由事务回滚。
-        val existing = (if (lockRows) menuQuery.forUpdate() else menuQuery).execute().associateBy(SystemMenu::id)
+        val existing = (if (lockRows) menuQuery.forUpdate() else menuQuery).execute().associateBy(SystemMenu::id).toMutableMap()
         // menu_id 上有唯一约束：声明换包（metaId 改名）后 identity 变了，但菜单仍是同一条，
         // 必须接管原元数据行，否则会按新 identity 再插一行撞唯一键、整批同步回滚并 500。
         val states = sqlClient.createQuery(MenuMetadata::class) {
@@ -52,6 +53,10 @@ class MenuCatalogService(
             select(table.fetch(METADATA_FETCHER))
         }.execute().associateBy(MenuMetadata::id)
         val statesByMenuId = states.values.associateBy(MenuMetadata::menuId)
+        // 同一菜单可能被其他应用的元数据接管；清理重复行前先排除任何已声明的 menu_id。
+        val claimedMenuIds = sqlClient.createQuery(MenuMetadata::class) {
+            select(table.menuId)
+        }.execute().toSet()
         val identities = catalog.menus.associate { declaration ->
             val identity = "${catalog.application}:${declaration.metaId}"
             val state = states[identity]
@@ -88,6 +93,9 @@ class MenuCatalogService(
                 if (state != null && state.id != identity) takenOver.add(menuId)
                 persist(identity, state?.id, catalog.application, menuId, defaults, overrides, effective, true)
             }
+            // 元数据已接管某行后，同 component/路径/父级的旧行就是种子或外部写入留下的重复；
+            // 不合并的话，同步只维护自己那行，另一行会永久留在侧栏。
+            removeDuplicateMenus(connection, declaration, menuId, parentId, existing, claimedMenuIds)
         }
         val removed = states.values.filter { it.id !in present && it.active && it.menuId !in takenOver }
         val removedIds = removed.map { it.menuId }.toSet()
@@ -102,6 +110,60 @@ class MenuCatalogService(
             persist(state.id, state.id, state.application, state.menuId, decode(state.defaults), overrides, effective, false)
         }
         return present.size
+    }
+
+    /** 只处理与声明完全同构、且没有元数据接管的旧菜单行；合并角色授权后删除。 */
+    private fun removeDuplicateMenus(
+        connection: Connection,
+        declaration: MenuDeclaration,
+        keeperId: Long,
+        parentId: Long,
+        existing: MutableMap<Long, SystemMenu>,
+        claimedMenuIds: Set<Long>,
+    ) {
+        if (declaration.type != 2) return
+        val path = declaration.path.trim('/')
+        val duplicates = existing.values.filter { menu ->
+            menu.id != keeperId && menu.type == 2 && menu.id !in claimedMenuIds &&
+                matchesLegacy(declaration, menu) &&
+                menu.path.orEmpty().trim('/') == path &&
+                (menu.parent?.id ?: 0L) == parentId
+        }
+        duplicates.forEach { duplicate ->
+            // 有子菜单的异常行不动，避免只删授权不删菜单。
+            val hasChildren = connection.prepareStatement("SELECT 1 FROM system_menu WHERE parent_id = ? LIMIT 1").use { statement ->
+                statement.setLong(1, duplicate.id)
+                statement.executeQuery().use { it.next() }
+            }
+            if (hasChildren) return@forEach
+            // 授权先并入保留行；再删重复行的授权与菜单，避免外键顺序问题。
+            connection.prepareStatement(
+                """
+                    INSERT INTO role_menu_mapping (role_id, menu_id)
+                    SELECT mapping.role_id, ?
+                    FROM role_menu_mapping mapping
+                    WHERE mapping.menu_id = ?
+                      AND NOT EXISTS (
+                          SELECT 1 FROM role_menu_mapping kept
+                          WHERE kept.menu_id = ? AND kept.role_id = mapping.role_id
+                      )
+                """.trimIndent(),
+            ).use { statement ->
+                statement.setLong(1, keeperId)
+                statement.setLong(2, duplicate.id)
+                statement.setLong(3, keeperId)
+                statement.executeUpdate()
+            }
+            connection.prepareStatement("DELETE FROM role_menu_mapping WHERE menu_id = ?").use { statement ->
+                statement.setLong(1, duplicate.id)
+                statement.executeUpdate()
+            }
+            connection.prepareStatement("DELETE FROM system_menu WHERE id = ? AND type = 2").use { statement ->
+                statement.setLong(1, duplicate.id)
+                statement.executeUpdate()
+            }
+            existing.remove(duplicate.id)
+        }
     }
 
     override suspend fun hasDefaults(menuId: Long): Boolean = transaction {

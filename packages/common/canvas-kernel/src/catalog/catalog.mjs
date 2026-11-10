@@ -472,11 +472,12 @@ function validateSymbolTemplate(value) {
  * 这里只校验形状与「源码清洗后不能为空」，不复制一份 HTML 解析规则。
  */
 function validateSymbolHtml(value) {
-  const { sanitizeHtmlSymbol, HtmlSymbolError } = htmlSymbolModule
+  const { sanitizeHtmlSymbol, HtmlSymbolError, htmlSymbolScriptVariables, HTML_SYMBOL_MAX_SCRIPT } =
+    htmlSymbolModule
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('图元 HTML 无效')
   }
-  if (Object.keys(value).some((key) => key !== 'source' && key !== 'parameters')) {
+  if (Object.keys(value).some((key) => key !== 'source' && key !== 'parameters' && key !== 'script')) {
     throw new Error('图元 HTML 包含未支持字段')
   }
   const source = value.source
@@ -514,7 +515,22 @@ function validateSymbolHtml(value) {
     if (!valid) throw new Error('图元 HTML 参数默认值与类型不一致')
     return { name: parameter.name, type: parameter.type, value: parameter.value }
   })
-  return { source, parameters: normalized }
+  const script = value.script
+  if (script !== undefined) {
+    if (typeof script !== 'string' || script.length > HTML_SYMBOL_MAX_SCRIPT) {
+      throw new Error('图元取值脚本无效')
+    }
+    try {
+      htmlSymbolScriptVariables(script)
+    } catch (cause) {
+      throw new Error(cause instanceof Error ? cause.detail ?? cause.message : String(cause))
+    }
+  }
+  return {
+    source,
+    parameters: normalized,
+    ...(typeof script === 'string' && script.trim() ? { script } : {})
+  }
 }
 
 /**

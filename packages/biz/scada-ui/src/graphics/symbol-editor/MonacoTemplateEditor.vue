@@ -4,8 +4,14 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 只做 Monaco 的挂载与双向同步；语法校验归图元模板模型，不在这里复制规则。
 // height 允许数字（px）或 CSS 尺寸串，分屏布局下由外层决定高度。
 const props = withDefaults(
-  defineProps<{ modelValue: string; height?: number | string; readonly?: boolean }>(),
-  { height: 300, readonly: false }
+  defineProps<{
+    modelValue: string
+    height?: number | string
+    readonly?: boolean
+    /** Monaco 语法：HTML 用 html，取值脚本用 javascript。 */
+    language?: string
+  }>(),
+  { height: 300, readonly: false, language: 'html' }
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
@@ -21,7 +27,7 @@ onMounted(async () => {
     const light = document.documentElement.classList.contains('light')
     editor = monaco.editor.create(host.value, {
       value: props.modelValue,
-      language: 'html',
+      language: props.language,
       theme: light ? 'vs' : 'vs-dark',
       automaticLayout: true,
       readOnly: props.readonly,

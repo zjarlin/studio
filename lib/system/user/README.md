@@ -12,4 +12,4 @@ Maven 坐标：`site.addzero:system-user`
 
 ## 菜单元数据写入
 
-`MenuOverrides` 通过 `CrudMutationSpi<SystemMenu>` 在写事务内记录人工提交字段，目录移动与排序复用同一记录器。源码组件定位为只读锚点，其他提交字段覆盖源码默认值（包括等于默认值的显式保存）；`MenuCatalogService.reset` 清除覆盖。首次接管保留旧 ID 与角色授权，卸载仅停用。
+`MenuOverrides` 通过 `CrudMutationSpi<SystemMenu>` 在写事务内记录人工提交字段，目录移动与排序复用同一记录器。源码组件定位为只读锚点，其他提交字段覆盖源码默认值（包括等于默认值的显式保存）；`MenuCatalogService.reset` 清除覆盖。首次接管保留旧 ID 与角色授权，卸载仅停用。声明已被元数据接管后，同 component、路径与父级的旧行视为重复：同步会把角色授权并入保留行再删除该行，不再让种子或外部写入的副本永久留在侧栏。

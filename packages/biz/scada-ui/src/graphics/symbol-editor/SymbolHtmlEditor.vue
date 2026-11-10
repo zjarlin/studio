@@ -19,6 +19,8 @@ const props = defineProps<{ draft: Draft; disabled?: boolean }>()
 const emit = defineEmits<{ commit: [content: Record<string, unknown>] }>()
 
 const source = ref('')
+const script = ref('')
+const codeTab = ref<'html' | 'script'>('html')
 const parameters = ref<Draft['parameters']>([])
 const previewState = ref<SymbolState>('idle')
 // 样例值只影响编辑期预览，用来验证 value 相关的自定义取值逻辑。
@@ -30,15 +32,18 @@ let debounce: ReturnType<typeof setTimeout> | undefined
 const HINT =
   '直接粘贴 HTML：{{ value }}、{{ state }}、{{ label }}、{{ quality }}、{{ fillFraction }} 直接读运行值；' +
   '可写三元、比较与 Round / Fixed / FormatTime 等函数，其它变量自动成为参数。' +
-  '取色用 var(--sym-body/outline/muted/accent/accent-dim/warm)，脚本、表单控件与外链资源会被拒绝。'
+  '派生值写进「取值脚本」页签（一行一个 name = 表达式），结果可直接在 HTML 里引用。' +
+  '取色用 var(--sym-body/outline/muted/accent/accent-dim/warm)；HTML 里的 script、表单控件与外链资源会被拒绝。'
 
 // 编译失败保留上一次成功的预览，只把错误显示在下方，避免边写边闪空白。
 function render() {
   try {
-    rendered.value = htmlPreview(source.value, parameters.value, {
-      value: sampleValue.value,
-      state: previewState.value
-    })
+    rendered.value = htmlPreview(
+      source.value,
+      parameters.value,
+      { value: sampleValue.value, state: previewState.value },
+      script.value
+    )
     error.value = ''
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -47,7 +52,7 @@ function render() {
 
 function readParameters(text: string, previous: Draft['parameters']) {
   try {
-    return htmlParameters(text, previous)
+    return htmlParameters(text, previous, script.value)
   } catch {
     return previous
   }
@@ -58,6 +63,7 @@ watch(
   (draft) => {
     // 新图元保持空白：用户要求「粘贴个 HTML」即可，不先塞一份示例内容。
     source.value = draft.html ?? ''
+    script.value = draft.script ?? ''
     parameters.value = draft.html && draft.parameters?.length
       ? draft.parameters.map((item) => ({ ...item }))
       : readParameters(source.value, draft.html ? draft.parameters ?? [] : [])
@@ -66,7 +72,7 @@ watch(
   { immediate: true }
 )
 
-watch(source, () => {
+watch([source, script], () => {
   clearTimeout(debounce)
   debounce = setTimeout(() => {
     parameters.value = readParameters(source.value, parameters.value)
@@ -90,6 +96,7 @@ function submit() {
         height: props.draft.height,
         source: source.value,
         parameters: parameters.value,
+        script: script.value,
         ports: props.draft.ports,
         signals: props.draft.signals
       })
@@ -107,15 +114,35 @@ function submit() {
     <div class="symbol-html__split">
       <section class="symbol-html__code">
         <header class="symbol-html__head">
-          <span>HTML</span>
+          <span>源码</span>
           <span class="symbol-html__meta">{{ parameters.length }} 参数</span>
         </header>
-        <MonacoTemplateEditor
-          v-model="source"
-          height="100%"
-          :readonly="disabled"
-          class="symbol-html__monaco"
-        />
+        <ElTabs v-model="codeTab" class="symbol-html__tabs">
+          <ElTabPane label="HTML" name="html">
+            <div class="symbol-html__pane">
+              <MonacoTemplateEditor
+                v-model="source"
+                height="100%"
+                :readonly="disabled"
+                class="symbol-html__monaco"
+              />
+            </div>
+          </ElTabPane>
+          <ElTabPane label="取值脚本" name="script">
+            <div class="symbol-html__pane">
+              <p class="symbol-html__script-hint">
+                每行一个 <code>name = 表达式</code>；可用运行变量、参数与 Round / Fixed 等函数，结果直接写进 HTML。
+              </p>
+              <MonacoTemplateEditor
+                v-model="script"
+                height="100%"
+                language="javascript"
+                :readonly="disabled"
+                class="symbol-html__monaco"
+              />
+            </div>
+          </ElTabPane>
+        </ElTabs>
       </section>
 
       <aside class="symbol-html__side">
@@ -201,6 +228,35 @@ function submit() {
 .symbol-html__monaco {
   flex: 1;
   min-height: 0;
+}
+.symbol-html__tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.symbol-html__tabs :deep(.el-tabs__header) {
+  margin: 0 0 6px;
+}
+.symbol-html__tabs :deep(.el-tabs__content) {
+  flex: 1;
+  min-height: 0;
+}
+.symbol-html__tabs :deep(.el-tab-pane) {
+  height: 100%;
+}
+.symbol-html__pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+.symbol-html__script-hint {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  line-height: 1.5;
 }
 .symbol-html__head {
   display: flex;

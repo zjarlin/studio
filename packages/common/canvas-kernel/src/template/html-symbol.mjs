@@ -33,6 +33,85 @@ export const HTML_SYMBOL_SAMPLE_VALUES = Object.freeze({
   fillFraction: 0.6
 })
 
+/** 取值脚本上限：按行解释执行，不做任意 JS，超长/超行数直接拒绝。 */
+export const HTML_SYMBOL_MAX_SCRIPT = 8192
+const HTML_SYMBOL_MAX_SCRIPT_LINES = 200
+const SCRIPT_LINE = /^\s*(?:(?:let|const|var)\s+)?([A-Za-z_$][\w$]*)\s*=\s*(.+?)\s*;?\s*$/
+
+export class HtmlSymbolScriptError extends Error {
+  constructor(message, line) {
+    super(`取值脚本第 ${line} 行：${message}`)
+    this.name = 'HtmlSymbolScriptError'
+    this.line = line
+    this.column = 1
+    this.detail = message
+  }
+}
+
+/** 取值脚本里赋值的变量名（按出现顺序去重）；编辑器据此避免把它们误生成参数。 */
+export function htmlSymbolScriptVariables(script) {
+  const names = []
+  for (const { name } of scriptStatements(script)) {
+    if (!names.includes(name)) names.push(name)
+  }
+  return names
+}
+
+/**
+ * 解释「一行一个 name = 表达式」的取值脚本。
+ * 表达式复用模板白名单求值器（不能调用任意 JS），按书写顺序执行，
+ * 后面的行可以引用前面的结果；返回的变量会合并进 HTML 渲染作用域。
+ */
+export function evaluateHtmlSymbolScript(script, scope = {}) {
+  const values = {}
+  for (const { name, expression, line } of scriptStatements(script)) {
+    try {
+      values[name] = evaluate(expression, { ...scope, ...values })
+    } catch (cause) {
+      throw new HtmlSymbolScriptError(cause?.message ?? String(cause), line)
+    }
+  }
+  return values
+}
+
+/** 去掉行尾 `//` 注释，但保留字符串字面量里的 `//`（例如 data: URL）。 */
+function stripScriptComment(line) {
+  let quote = ''
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]
+    if (quote) {
+      if (char === '\\') index += 1
+      else if (char === quote) quote = ''
+      continue
+    }
+    if (char === "'" || char === '"') quote = char
+    else if (char === '/' && line[index + 1] === '/') return line.slice(0, index)
+  }
+  return line
+}
+
+function scriptStatements(script) {
+  const text = String(script ?? '')
+  if (text.length > HTML_SYMBOL_MAX_SCRIPT) {
+    throw new Error(`取值脚本不能超过 ${HTML_SYMBOL_MAX_SCRIPT} 个字符`)
+  }
+  const statements = []
+  const lines = text.split('\n')
+  if (lines.length > HTML_SYMBOL_MAX_SCRIPT_LINES) {
+    throw new Error(`取值脚本不能超过 ${HTML_SYMBOL_MAX_SCRIPT_LINES} 行`)
+  }
+  lines.forEach((raw, index) => {
+    const line = stripScriptComment(raw).trim()
+    if (!line) return
+    const match = SCRIPT_LINE.exec(line)
+    if (!match) {
+      throw new HtmlSymbolScriptError('每行只支持「变量名 = 表达式」', index + 1)
+    }
+    statements.push({ name: match[1], expression: match[2], line: index + 1 })
+  })
+  return statements
+}
+
 const INTERPOLATION = /\{\{([\s\S]*?)\}\}/g
 
 /** 图元标签白名单：够写卡片、仪表、表格与内联 SVG，不含任何可执行或可外链元素。 */

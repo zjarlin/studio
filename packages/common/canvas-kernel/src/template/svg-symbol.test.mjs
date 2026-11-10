@@ -117,3 +117,10 @@ test('部件数量超过协议上限时报错', () => {
   const body = Array.from({ length: 130 }, (_, index) => `<circle cx="${index}" cy="1" r="1"/>`).join('')
   assert.throws(() => svgSymbolParts(`<svg viewBox="0 0 200 200">${body}</svg>`), /上限 128/)
 })
+
+test('模型前后夹带的说明文字会被忽略', () => {
+  const { parts } = svgSymbolParts(
+    '这是泵的图标：<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg> 按需修改颜色即可。'
+  )
+  assert.equal(parts.length, 1)
+})

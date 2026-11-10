@@ -145,15 +145,16 @@ createCanvasModule({ request })
 
 ### HTML 图元（`symbol-editor/SymbolHtmlEditor.vue`）
 
-同一个「编辑图元」工作台的第二个页签（「模板 / HTML」两种定义方式，手工部件页签已移除）：直接写 HTML + CSS，图元工坊里存 `content.html = { source, parameters }`。
+同一个「编辑图元」工作台的 HTML 页签（与「模板」「SVG（AI）」并列，手工部件页签已移除）：直接写 HTML + CSS，图元工坊里存 `content.html = { source, parameters, script }`。
 
 1. 新建图元默认空白，直接粘贴 HTML 即可；
 2. 源码用 `{{ 表达式 }}` 取值，`value / state / label / quality / fillFraction` 由运行期直接注入，不生成参数；可写三元、比较、算术与白名单函数 `Abs/Round/Fixed/Int/Min/Max/Len/Upper/Lower/Trim/FormatTime`，其它自由变量自动成为参数，与模板模式共用同一份参数表控件；
-3. `canvas-kernel/src/template/html-symbol.mjs` 负责求值与白名单清洗：丢弃 `script/iframe/object/form/input/…`、`on*` 事件属性、`javascript:` 与远程 URL，拒绝 `@import` 和外链 `url()`；
-4. 编辑期用无脚本沙箱 iframe（`HtmlSymbolStage.vue`）所见即所得排版，避免图元的全局样式污染工作台；
-5. 画布不引入第二套 DOM 叠层：把排版结果包成 `foreignObject` SVG 快照（`htmlSymbolDataUrl`），交给 Leafer `Image` 绘制，选择/拖拽/缩放/旋转/导出全部沿用现有图元路径；
-6. 取色走 CSS 变量 `--sym-body/outline/muted/accent/accent-dim/warm`，随主题与节点状态换色；
-7. `template` 与 `html` 二选一，同时写会在共享校验与 JVM `validateSymbolHtml` 两处被拒绝。
+3. 「取值脚本」页签一行一个 `name = 表达式`，按顺序执行、可引用前面的结果，结果直接用于 HTML 插值；脚本复用同一套白名单表达式（不执行任意 JS，也不执行 HTML 里的 `<script>`），资产存 `content.html.script`；
+4. `canvas-kernel/src/template/html-symbol.mjs` 负责求值与白名单清洗：丢弃 `script/iframe/object/form/input/…`、`on*` 事件属性、`javascript:` 与远程 URL，拒绝 `@import` 和外链 `url()`；
+5. 编辑期用无脚本沙箱 iframe（`HtmlSymbolStage.vue`）所见即所得排版，避免图元的全局样式污染工作台；
+6. 画布不引入第二套 DOM 叠层：把排版结果包成 `foreignObject` SVG 快照（`htmlSymbolDataUrl`），交给 Leafer `Image` 绘制，选择/拖拽/缩放/旋转/导出全部沿用现有图元路径；
+7. 取色走 CSS 变量 `--sym-body/outline/muted/accent/accent-dim/warm`，随主题与节点状态换色；
+8. `template` 与 `html` 二选一，同时写会在共享校验与 JVM `validateSymbolHtml` 两处被拒绝。
 
 脚本能力在 `src/capabilities/scada-script/`：编辑与沙箱试算在前端（纯函数、无 DOM/网络），
 保存走资产接口，真正的执行仍由 JVM `RUN_SCRIPT` 读取已保存脚本完成——前端不成为第二个执行引擎。

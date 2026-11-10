@@ -19,8 +19,8 @@ export const zhCN = {
   connectionParameters: '连接参数',
   connectionOptionLabels: {
     'pdu-size': 'PDU 大小',
-    'max-amqp-caller': '最大未确认请求数',
-    'max-amqp-callee': '最大未确认响应数',
+    'max-amq-caller': '最大未确认请求数',
+    'max-amq-callee': '最大未确认响应数',
     'controller-type': '控制器型号',
     'read-timeout-ms': '读取超时（毫秒）',
     'ha-heartbeat-interval-ms': '双链路心跳间隔（毫秒）',
@@ -123,8 +123,8 @@ export const zhCN = {
   },
   connectionOptionDescriptions: {
     'pdu-size': '发送到 PLC 及从 PLC 接收的单个 S7 数据包最大字节数。',
-    'max-amqp-caller': 'PLC 可同时接受的未确认请求数上限。',
-    'max-amqp-callee': 'PLC4X 可同时接受的未确认响应或请求数上限。',
+    'max-amq-caller': 'PLC 可同时接受的未确认请求数上限。',
+    'max-amq-callee': 'PLC4X 可同时接受的未确认响应或请求数上限。',
     'controller-type': '跳过控制器型号探测，直接按指定型号通信。',
     'read-timeout-ms': '单次 S7 请求与响应的最长等待时间。',
     'ha-heartbeat-interval-ms': '仅 S7H 双链路：心跳间隔；每次心跳探测两条链路，用于尽快发现备用链路中断。',
@@ -356,8 +356,8 @@ export const en = {
   connectionParameters: 'Connection parameters',
   connectionOptionLabels: {
     'pdu-size': 'PDU size',
-    'max-amqp-caller': 'Max unconfirmed requests',
-    'max-amqp-callee': 'Max unconfirmed responses',
+    'max-amq-caller': 'Max unconfirmed requests',
+    'max-amq-callee': 'Max unconfirmed responses',
     'controller-type': 'Controller type',
     'read-timeout-ms': 'Read timeout (ms)',
     'ha-heartbeat-interval-ms': 'HA heartbeat interval (ms)',
@@ -460,8 +460,8 @@ export const en = {
   },
   connectionOptionDescriptions: {
     'pdu-size': 'Maximum size of an S7 data packet sent to and received from the remote PLC.',
-    'max-amqp-caller': 'Maximum number of unconfirmed requests the PLC accepts in parallel.',
-    'max-amqp-callee': 'Maximum number of unconfirmed responses or requests PLC4X accepts in parallel.',
+    'max-amq-caller': 'Maximum number of unconfirmed requests the PLC accepts in parallel.',
+    'max-amq-callee': 'Maximum number of unconfirmed responses or requests PLC4X accepts in parallel.',
     'controller-type': 'Skip controller-type detection and assume the given type.',
     'read-timeout-ms': 'Maximum wait for a single S7 request/response exchange.',
     'ha-heartbeat-interval-ms': 'S7H dual-path only: interval between heartbeat ticks used to detect a standby disruption.',

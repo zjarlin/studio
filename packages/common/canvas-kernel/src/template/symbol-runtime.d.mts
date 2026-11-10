@@ -9,7 +9,7 @@ export interface TemplateSymbol {
   parts: SymbolPart[]
   template?: SymbolParameters & { source: string }
   /** HTML 图元：源码 + 参数默认值；与 template 二选一。 */
-  html?: SymbolParameters & { source: string }
+  html?: SymbolParameters & { source: string; script?: string }
 }
 
 export function templateScope(

@@ -1,0 +1,152 @@
+import { fetchEventSource } from '@microsoft/fetch-event-source'
+import request from '@ui-kit/http'
+import { appConfig, getAccessToken, getTenantId, getVisitTenantId } from '@ui-kit/host'
+import {
+  normalizeChatOptions,
+  normalizeConversationPage,
+  normalizeHistoryMessages,
+  normalizeModelOptions,
+} from './protocol.mjs'
+import type {
+  ChatOptions,
+  ChatStreamRequest,
+  ConversationPage,
+  ModelOption,
+  WriteOperationReview,
+} from './types'
+
+const joinUrl = (base: string, path: string): string =>
+  `${(base || '').replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
+
+const resolveBasePath = (basePath?: string): string => (basePath || '/ai/agent').replace(/\/+$/, '')
+
+const authHeaders = (): Record<string, string> => {
+  const headers: Record<string, string> = {}
+  const token = getAccessToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  const tenantId = getTenantId()
+  if (tenantId) headers['tenant-id'] = String(tenantId)
+  const visitTenantId = getVisitTenantId()
+  if (visitTenantId) headers['visit-tenant-id'] = String(visitTenantId)
+  return headers
+}
+
+export interface ChatStreamHandlers {
+  body: ChatStreamRequest
+  signal: AbortSignal
+  onMessage: (raw: string) => void
+  onError?: (error: unknown) => void
+  onClose?: () => void
+  basePath?: string
+  apiBase?: string
+}
+
+export const aiAgentApi = {
+  async getConversationPage(
+    params: { pageNo: number; pageSize: number },
+    basePath?: string,
+  ): Promise<ConversationPage> {
+    return normalizeConversationPage(
+      await request.get({ url: `${resolveBasePath(basePath)}/conversations/page`, params }),
+    )
+  },
+
+  async getMessageList(conversationId: string, basePath?: string): Promise<ReturnType<typeof normalizeHistoryMessages>> {
+    return normalizeHistoryMessages(
+      await request.post({
+        url: `${resolveBasePath(basePath)}/memory/list-by-condition`,
+        data: { recordType: 'CHAT', conversationId },
+      }),
+    )
+  },
+
+  async deleteConversation(conversationId: string, basePath?: string): Promise<void> {
+    await request.delete({
+      url: `${resolveBasePath(basePath)}/conversations/${encodeURIComponent(conversationId)}`,
+    })
+  },
+
+  async getModels(basePath?: string): Promise<ModelOption[]> {
+    return normalizeModelOptions(await request.get({ url: `${resolveBasePath(basePath)}/models` }))
+  },
+
+  async getOptions(basePath?: string): Promise<ChatOptions> {
+    return normalizeChatOptions(await request.get({ url: `${resolveBasePath(basePath)}/options` }))
+  },
+
+  async executeWriteOperation(
+    payload: { reviewId: string; operationType: string; tables: Array<{ key: string; rows: Array<Record<string, unknown>> }> },
+    basePath?: string,
+  ): Promise<{ status?: string; message?: string; issues?: WriteOperationReview['issues'] }> {
+    return request.post({ url: `${resolveBasePath(basePath)}/write-operations/execute`, data: payload })
+  },
+
+  async cancelChatStream(runId: string, basePath?: string): Promise<void> {
+    await request.post({ url: `${resolveBasePath(basePath)}/chat-stream/cancel`, data: { runId } })
+  },
+
+  async uploadAttachment(
+    file: File,
+    onProgress?: (progress: number) => void,
+    uploadUrl = '/infra/file/upload',
+  ): Promise<{ id: string; name?: string; type?: string; size?: number }> {
+    const data = new FormData()
+    data.append('file', file)
+    const response = await request.upload({
+      url: uploadUrl,
+      data,
+      onUploadProgress: (event: { loaded: number; total?: number }) => {
+        if (!onProgress) return
+        const total = event.total || file.size
+        onProgress(Math.min(99, Math.round((event.loaded / total) * 100)))
+      },
+    })
+    const payload = (response as { data?: Record<string, unknown> })?.data ?? response
+    const id = payload?.id ?? payload?.fileId
+    if (id === undefined || id === null) throw new Error('上传结果缺少文件 ID')
+    return {
+      id: String(id),
+      name: typeof payload.name === 'string' ? payload.name : file.name,
+      type: typeof payload.type === 'string' ? payload.type : file.type,
+      size: typeof payload.size === 'number' ? payload.size : file.size,
+    }
+  },
+
+  async chatStream({
+    body,
+    signal,
+    onMessage,
+    onError,
+    onClose,
+    basePath,
+    apiBase,
+  }: ChatStreamHandlers): Promise<void> {
+    const url = joinUrl(apiBase ?? appConfig.apiBase ?? '', `${resolveBasePath(basePath)}/chat-stream`)
+    await fetchEventSource(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...authHeaders(),
+      },
+      body: JSON.stringify(body),
+      signal,
+      openWhenHidden: true,
+      async onopen(response) {
+        if (response.ok) return
+        const text = await response.text().catch(() => '')
+        throw new Error(text || `对话请求失败（${response.status}）`)
+      },
+      onmessage(event) {
+        if (event.data) onMessage(event.data)
+      },
+      onclose() {
+        onClose?.()
+      },
+      onerror(error) {
+        onError?.(error)
+        throw error
+      },
+    })
+  },
+}

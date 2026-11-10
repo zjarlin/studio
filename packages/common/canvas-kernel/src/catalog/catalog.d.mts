@@ -32,6 +32,8 @@ export interface SymbolTemplate {
 export interface SymbolHtml {
   source: string
   parameters: SymbolTemplateParameter[]
+  /** 取值脚本：一行一个 `name = 表达式`，结果并入 HTML 渲染作用域。 */
+  script?: string
 }
 
 /** 标准 SVG 图元：只保留源码，绘制仍用解析出的 parts。 */

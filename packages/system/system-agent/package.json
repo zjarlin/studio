@@ -3,14 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统 Agent 页面包",
+  "description": "系统 Agent 页面与可复用 AI 助手聊天组件",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
-    "./src/*": "./src/*"
+    "./src/*": "./src/*",
+    "./components/ai-agent-chat": "./src/components/ai-agent-chat/index.ts"
   },
   "peerDependencies": {
     "vue": "^3.5.0",
-    "element-plus": "^2.9.0"
+    "element-plus": "^2.9.0",
+    "@microsoft/fetch-event-source": "^2.0.1",
+    "markdown-it": "^14.1.0"
   }
 }

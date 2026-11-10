@@ -8,6 +8,7 @@
 import { compileSymbolTemplate, renderSymbolParts } from './symbol-template.mjs'
 import {
   HTML_SYMBOL_RUNTIME_DEFAULTS,
+  evaluateHtmlSymbolScript,
   renderHtmlSymbol,
   sanitizeHtmlSymbol
 } from './html-symbol.mjs'
@@ -75,6 +76,10 @@ export function resolveSymbolHtml(symbol, config, runtime) {
     // 设计态或未绑定节点没有读数：用缺省值补齐运行变量，避免 `{{ value }}` 整块失败。
     for (const [key, value] of Object.entries(HTML_SYMBOL_RUNTIME_DEFAULTS)) {
       if (scope[key] === undefined) scope[key] = value
+    }
+    // 取值脚本先算出派生变量，再交给 HTML 插值；脚本出错按失败回退静态 parts。
+    if (typeof symbol.html.script === 'string' && symbol.html.script.trim()) {
+      Object.assign(scope, evaluateHtmlSymbolScript(symbol.html.script, scope))
     }
     const rendered = renderHtmlSymbol(symbol.html.source, scope)
     return { html: sanitizeHtmlSymbol(rendered), failed: false }

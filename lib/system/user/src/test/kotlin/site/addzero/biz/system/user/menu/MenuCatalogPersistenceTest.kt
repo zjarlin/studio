@@ -155,4 +155,73 @@ class MenuCatalogPersistenceTest {
             }
         }
     }
+
+    @Test
+    fun `已有元数据时同构旧菜单合并授权后删除`(@TempDir directory: Path) = runBlocking {
+        val config = DatabaseConfig(
+            jdbcUrl = "jdbc:sqlite:${directory.resolve("menus.db")}", username = "", password = "",
+            driverClassName = "org.sqlite.JDBC", migrationsEnabled = false,
+        )
+        DatabaseRuntime.createDataSource(config).use { source ->
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("""
+                        CREATE TABLE system_menu (
+                            id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+                            creator BIGINT, updater BIGINT, name TEXT NOT NULL, permission TEXT,
+                            type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id BIGINT, path TEXT,
+                            icon TEXT, component TEXT, component_name TEXT, status INTEGER NOT NULL,
+                            visible BOOLEAN, keep_alive BOOLEAN, always_show BOOLEAN
+                        )
+                    """.trimIndent())
+                    val migration = requireNotNull(javaClass.getResourceAsStream(
+                        "/db/migration-sqlite/V20261106_180000__menu_metadata_overrides.sql",
+                    )).bufferedReader().use { it.readText() }
+                    statement.execute(migration)
+                    statement.execute("CREATE TABLE role_menu_mapping (role_id BIGINT, menu_id BIGINT REFERENCES system_menu(id))")
+                }
+            }
+            val manager = DatabaseRuntime.createConnectionManager(source)
+            val client = DatabaseRuntime.createSqlClient(
+                manager, config, RequestCallContextProvider(),
+                draftInterceptors = listOf(BaseCreateTimeDraftInterceptor(), BaseUpdateTimeDraftInterceptor()),
+            )
+            val service = MenuCatalogService(client, Transaction(manager), InProcessDatabaseLock(), jacksonObjectMapper())
+            val manifest = MenuCatalog(1, "host", listOf("@example/items"), listOf(declaration()))
+            assertEquals(1, service.synchronize(manifest))
+            val keeperId = stableMenuId("host:${declaration().metaId}")
+            assertEquals(1, client.findById(SystemMenu::class, keeperId)?.status)
+
+            // 模拟 Flyway 种子或外部写入在声明行之外又插了一行同构菜单，并带着角色授权。
+            val duplicate = menuDraft(17L, declaration().values(0L))
+            client.save(duplicate)
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("INSERT INTO role_menu_mapping VALUES (3, 17)")
+                    statement.execute("INSERT INTO role_menu_mapping VALUES (4, 17)")
+                }
+            }
+
+            assertEquals(1, service.synchronize(manifest))
+            assertEquals(null, client.findById(SystemMenu::class, 17L))
+            assertEquals(1, client.findById(SystemMenu::class, keeperId)?.status)
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT role_id, menu_id FROM role_menu_mapping ORDER BY role_id").use { rows ->
+                        assertTrue(rows.next())
+                        assertEquals(3L, rows.getLong(1))
+                        assertEquals(keeperId, rows.getLong(2))
+                        assertTrue(rows.next())
+                        assertEquals(4L, rows.getLong(1))
+                        assertEquals(keeperId, rows.getLong(2))
+                        assertFalse(rows.next())
+                    }
+                    statement.executeQuery("SELECT COUNT(*) FROM system_menu_metadata").use { rows ->
+                        assertTrue(rows.next())
+                        assertEquals(1, rows.getInt(1))
+                    }
+                }
+            }
+        }
+    }
 }

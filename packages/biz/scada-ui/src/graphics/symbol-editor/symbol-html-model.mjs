@@ -4,6 +4,8 @@
 import {
   HTML_SYMBOL_RUNTIME_VARIABLES,
   HTML_SYMBOL_SAMPLE_VALUES,
+  evaluateHtmlSymbolScript,
+  htmlSymbolScriptVariables,
   htmlSymbolVariables,
   renderHtmlSymbol,
   sanitizeHtmlSymbol
@@ -41,11 +43,12 @@ export function htmlPlaceholderParts(width = 128, height = 128) {
  * `value / state / label / quality / fillFraction` 由运行期直接注入，
  * 不生成参数，作者写 `{{ value > 80 }}` 这类自定义取值逻辑即可。
  */
-export function htmlParameters(source, previous = []) {
+export function htmlParameters(source, previous = [], script = '') {
   const runtime = new Set(HTML_SYMBOL_RUNTIME_VARIABLES)
+  const derived = new Set(htmlSymbolScriptVariables(script))
   const names = htmlSymbolVariables(String(source ?? ''))
     .map((entry) => entry.name)
-    .filter((name) => !runtime.has(name))
+    .filter((name) => !runtime.has(name) && !derived.has(name))
   const known = new Map((previous ?? []).map((entry) => [entry.name, entry]))
   return names.map((name) => {
     const saved = known.get(name)
@@ -54,13 +57,14 @@ export function htmlParameters(source, previous = []) {
 }
 
 /** 按当前参数与样例运行值渲染一次；语法或表达式错误原样抛出，编辑器显示行列。 */
-export function htmlPreview(source, parameters, runtime = {}) {
+export function htmlPreview(source, parameters, runtime = {}, script = '') {
   const scope = {
     ...HTML_SYMBOL_SAMPLE_VALUES,
     ...parameterScope(parameters),
     ...runtime
   }
-  return sanitizeHtmlSymbol(renderHtmlSymbol(source, scope))
+  const values = evaluateHtmlSymbolScript(script, scope)
+  return sanitizeHtmlSymbol(renderHtmlSymbol(source, { ...scope, ...values }))
 }
 
 /** 源码 + 参数 → 项目图元 content；parts 只是静态兜底，真实外观由 html 决定。 */
@@ -70,8 +74,11 @@ export function symbolContentFromHtml(input) {
   const parameters = (input?.parameters ?? [])
     .filter((entry) => !runtime.has(entry.name))
     .map(({ name, type, value }) => ({ name, type, value }))
+  const script = typeof input?.script === 'string' ? input.script : ''
+  const derived = new Set(htmlSymbolScriptVariables(script))
+  const scope = { ...HTML_SYMBOL_SAMPLE_VALUES, ...parameterScope(parameters) }
   const html = sanitizeHtmlSymbol(
-    renderHtmlSymbol(source, { ...HTML_SYMBOL_SAMPLE_VALUES, ...parameterScope(parameters) })
+    renderHtmlSymbol(source, { ...scope, ...evaluateHtmlSymbolScript(script, scope) })
   )
   if (!html.trim()) throw new Error('HTML 图元没有可见内容')
   const width = input?.width ?? 128
@@ -83,7 +90,11 @@ export function symbolContentFromHtml(input) {
     parts: htmlPlaceholderParts(width, height),
     ports: input?.ports ?? [],
     signals: input?.signals ?? [],
-    html: { source, parameters }
+    html: {
+      source,
+      parameters: parameters.filter((entry) => !derived.has(entry.name)),
+      ...(script.trim() ? { script } : {})
+    }
   }
 }
 
@@ -92,6 +103,7 @@ export function htmlStateFromContent(content) {
   const html = content?.html
   return {
     source: typeof html?.source === 'string' ? html.source : '',
+    script: typeof html?.script === 'string' ? html.script : '',
     parameters: Array.isArray(html?.parameters)
       ? html.parameters.map(({ name, type, value }) => ({ name, type, value }))
       : []

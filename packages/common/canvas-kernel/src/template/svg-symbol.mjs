@@ -13,10 +13,9 @@
 // 颜色一律映射到图元调色板（none/body/outline/muted/accent/accentDim/warm），
 // 因为落库协议只接受 token；映射规则见 mapColor。
 
-import { symbolPalette } from '../theme/canvas-theme.mjs'
+import { mapColor } from './svg-color.mjs'
 
-/** 调色板 token；与 JVM 的 SYMBOL_PALETTE 保持同一份取值。 */
-export const SVG_SYMBOL_PALETTE = ['none', 'body', 'outline', 'muted', 'accent', 'accentDim', 'warm']
+export { SVG_SYMBOL_PALETTE, mapColor } from './svg-color.mjs'
 
 /** 单个图元的部件上限；与前后端校验一致。 */
 export const SVG_SYMBOL_MAX_PARTS = 128
@@ -65,7 +64,7 @@ export class SvgSymbolError extends Error {
  * @returns {{ parts: object[], warnings: string[], viewBox: {x:number,y:number,width:number,height:number}, scale: number }}
  */
 export function svgSymbolParts(source, { width = 128, height = 128 } = {}) {
-  const text = stripFence(String(source ?? ''))
+  const text = normalizeSource(String(source ?? ''))
   if (!text.trim()) throw new SvgSymbolError('SVG 内容为空：请粘贴完整的 <svg> 代码')
   const warnings = []
   const root = parseXml(text)
@@ -101,13 +100,16 @@ export function svgSymbolParts(source, { width = 128, height = 128 } = {}) {
 /** 给 AI 的固定提示词：说清输出格式与限制，模型换哪个都能照着画。 */
 export const SVG_SYMBOL_PROMPT = `你是一名工业 SCADA 图元设计师。请只输出一个完整的标准 SVG，不要解释、不要 Markdown 围栏。
 
-要求：
-1. 根元素写 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">，宽高比不限，导入时会等比缩放到 128×128。
-2. 只用这些元素：g、rect、circle、ellipse、line、path、polygon、polyline、text。不要用 use、symbol、clipPath、mask、filter、pattern、style、image 或任何脚本。
-3. 颜色只写在这些调色板语义上：body（主体填充）、outline（轮廓/线条）、muted（次要细节）、accent（强调）、accentDim（强调的暗部）、warm（警示）。你也可以直接写 #1e293b / #94a3b8 / #38bdf8 / #fbbf24 这类颜色，导入时会自动归到最接近的语义色。
-4. 线条用 stroke + stroke-width 表达，填充写 fill 或 fill="none"；不要在元素里写 style 属性。
-5. 图形要简洁可辨认：主体占画布 80% 左右，线条粗细 2～4，细节不要碎过 1 像素。
-6. 文字用 <text x y font-size>，最多两行，内容短（如设备名、单位）。`
+格式要求：
+1. 根元素写 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">；其它 viewBox 也会被等比缩放到 128×128。
+2. 只用这些元素：g、rect、circle、ellipse、line、path、polygon、polyline、text。
+   不要用 use、symbol、clipPath、mask、filter、pattern、style、image，也不要写脚本、动画、事件属性或 style="" 内联样式。
+3. 颜色直接写十六进制或 none，例如主体 #1e3a8a、描边 #0f172a、次要细节 #94a3b8、强调 #38bdf8、警示 #f59e0b；
+   导入时会按语义映射到深浅两套主题的调色板，所以不要依赖具体色值。
+4. 线条用 stroke + stroke-width（128 画布取 2～4），面用 fill，空心写 fill="none"。
+5. 图形要简洁可辨认：主体占画布 80% 左右，细节不要碎于 1 像素；需要分组变换就用 <g transform="translate/scale/rotate">。
+6. 文字用 <text x y font-size>，最多两行，内容短（设备名、位号或单位）。
+7. 渐变只会取首个色标；不要用位图。`
 
 // ---------- 源码准备 ----------
 
@@ -115,6 +117,15 @@ export const SVG_SYMBOL_PROMPT = `你是一名工业 SCADA 图元设计师。请
 export function stripFence(source) {
   const match = /^\s*```[a-zA-Z]*\s*\n([\s\S]*?)\n?\s*```\s*$/.exec(source)
   return match ? match[1] : source
+}
+
+/** 模型还常写「这是图标：<svg…>…</svg> 说明」；只取 <svg> 本体，前后说明文字自动丢掉。 */
+export function normalizeSource(source) {
+  const text = stripFence(source).trim()
+  const start = text.search(/<svg\b/i)
+  if (start < 0) return text
+  const end = text.lastIndexOf('</svg>')
+  return end > start ? text.slice(start, end + '</svg>'.length) : text.slice(start)
 }
 
 function readViewBox(root) {
@@ -202,6 +213,7 @@ function readOpenTag(source, start) {
     throw new SvgSymbolError(`不支持的标签 <${tag}>：只用 g/rect/circle/ellipse/line/path/polygon/polyline/text`, source, start)
   }
   let i = start + match[0].length
+  /** @type {Record<string, string | boolean>} */
   const attrs = {}
   for (;;) {
     while (i < source.length && /\s/.test(source[i])) i++
@@ -219,6 +231,7 @@ function readOpenTag(source, start) {
     const offset = i
     i += attr[0].length
     while (i < source.length && /\s/.test(source[i])) i++
+    /** @type {string | boolean} */
     let value = true
     if (source[i] === '=') {
       i++
@@ -261,105 +274,6 @@ function decodeEntities(value) {
     .replace(/&amp;/g, '&')
 }
 
-// ---------- 颜色 ----------
-
-const NAMED_COLORS = {
-  black: '#000000', white: '#ffffff', gray: '#808080', grey: '#808080', silver: '#c0c0c0',
-  red: '#ff0000', maroon: '#800000', orange: '#ffa500', yellow: '#ffff00', olive: '#808000',
-  lime: '#00ff00', green: '#008000', teal: '#008080', cyan: '#00ffff', aqua: '#00ffff',
-  blue: '#0000ff', navy: '#000080', purple: '#800080', magenta: '#ff00ff', fuchsia: '#ff00ff',
-  pink: '#ffc0cb', brown: '#a52a2a', gold: '#ffd700', steelblue: '#4682b4', royalblue: '#4169e1',
-  skyblue: '#87ceeb', lightgray: '#d3d3d3', darkgray: '#a9a9a9', dimgray: '#696969'
-}
-
-const colorCache = new Map()
-
-/**
- * 任意 CSS 颜色 → 调色板 token。
- *
- * 规则按「语义」而不是按主题取最近色：主题有深/浅两套，同一 token 在两边取值不同，
- * 所以用 HSV 判定——饱和色按色相归强调色，灰阶按明度归 body/muted/outline。
- */
-export function mapColor(value) {
-  if (value === undefined || value === null || value === '') return undefined
-  const text = String(value).trim()
-  const key = text.toLowerCase()
-  if (colorCache.has(key)) return colorCache.get(key)
-  const token = classifyColor(text)
-  colorCache.set(key, token)
-  return token
-}
-
-function classifyColor(text) {
-  const lower = text.toLowerCase()
-  if (lower === 'none' || lower === 'transparent') return 'none'
-  if (lower === 'currentcolor' || lower === 'inherit') return 'outline'
-  if (SVG_SYMBOL_PALETTE.includes(lower)) return lower
-  const rgb = parseColor(lower)
-  if (!rgb) return 'outline'
-  const { r, g, b, a } = rgb
-  if (a === 0) return 'none'
-  const { h, s, v } = rgbToHsv(r, g, b)
-  // 深色一律当墨色：深蓝 #0f172a 这类「看起来是黑」的颜色应该映射成轮廓而不是强调色。
-  if (v <= 0.3) return 'outline'
-  // 无彩判断用「最大最小通道差」而不是饱和度：slate 色（#64748b）饱和度不低，
-  // 但通道差很小，视觉上仍是灰，应归 body/muted/outline 而不是强调色。
-  const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255
-  if (chroma <= 0.18 || s <= 0.12) {
-    if (v >= 0.88) return 'body'
-    if (v >= 0.45) return 'muted'
-    return 'outline'
-  }
-  if (h < 65 || h >= 300) return 'warm'
-  if (h >= 175 && h < 300) return v >= 0.62 ? 'accent' : 'accentDim'
-  return v >= 0.6 ? 'accent' : 'accentDim'
-}
-
-function parseColor(text) {
-  if (text.startsWith('#')) {
-    const hex = text.slice(1)
-    if (hex.length === 3 || hex.length === 4) {
-      const [r, g, b, a] = [...hex].map((ch) => Number.parseInt(ch + ch, 16))
-      return { r, g, b, a: a === undefined ? 1 : a / 255 }
-    }
-    if (hex.length === 6 || hex.length === 8) {
-      const r = Number.parseInt(hex.slice(0, 2), 16)
-      const g = Number.parseInt(hex.slice(2, 4), 16)
-      const b = Number.parseInt(hex.slice(4, 6), 16)
-      const a = hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) / 255 : 1
-      return Number.isFinite(r + g + b + a) ? { r, g, b, a } : undefined
-    }
-    return undefined
-  }
-  const functional = /^rgba?\(([^)]+)\)$/.exec(text)
-  if (functional) {
-    const parts = functional[1].split(/[\s,/]+/).filter(Boolean).map(Number)
-    if (parts.length >= 3 && parts.slice(0, 3).every(Number.isFinite)) {
-      return { r: parts[0], g: parts[1], b: parts[2], a: parts[3] === undefined ? 1 : parts[3] }
-    }
-    return undefined
-  }
-  const named = NAMED_COLORS[text]
-  return named ? parseColor(named) : undefined
-}
-
-function rgbToHsv(r, g, b) {
-  const red = r / 255
-  const green = g / 255
-  const blue = b / 255
-  const max = Math.max(red, green, blue)
-  const min = Math.min(red, green, blue)
-  const delta = max - min
-  let h = 0
-  if (delta > 0) {
-    if (max === red) h = 60 * (((green - blue) / delta) % 6)
-    else if (max === green) h = 60 * ((blue - red) / delta + 2)
-    else h = 60 * ((red - green) / delta + 4)
-  }
-  if (h < 0) h += 360
-  return { h, s: max === 0 ? 0 : delta / max, v: max }
-}
-
 // ---------- 渲染 ----------
 
 function collectGradients(root) {
@@ -400,10 +314,13 @@ function renderChildren(node, matrix, state, element) {
 function renderElement(node, matrix, state, element) {
   if (node.tag === 'svg' || node.tag === 'g') {
     // 容器的 fill/stroke/stroke-width/font-size 按 SVG 规则被后代继承，这层必须带下去。
+    const inherited = styleOf(node, state.inherited)
+    // 整组透明等于看不见，直接跳过，省得生成一堆不可见部件。
+    if (number(inherited.opacity, 1) === 0) return
     renderChildren(
       node,
       multiply(matrix, readTransform(node.attrs.transform)),
-      { ...state, inherited: styleOf(node, state.inherited) },
+      { ...state, inherited },
       element && node.tag === 'svg'
     )
     return
@@ -457,7 +374,7 @@ function emitText(node, matrix, style, state) {
   let x = point.x
   if (anchor === 'middle') x = point.x
   else {
-    const estimate = estimateTextWidth(text, fontSize, scaleOf(matrix))
+    const estimate = estimateTextWidth(text, fontSize)
     x = anchor === 'end' ? point.x - estimate / 2 : point.x + estimate / 2
   }
   state.parts.push({
@@ -804,10 +721,10 @@ function absolutePoint(point, cx, cy, relative) {
 
 // ---------- 工具 ----------
 
-function estimateTextWidth(text, fontSize, scale) {
+function estimateTextWidth(text, fontSize) {
   let units = 0
   for (const char of text) units += /[\u2e80-\u9fff\uff00-\uff60]/.test(char) ? 1 : 0.56
-  return units * fontSize * scale
+  return units * fontSize
 }
 
 function number(value, fallback) {
@@ -826,6 +743,3 @@ function positionOf(source, offset) {
   const column = offset - before.lastIndexOf('\n')
   return { line, column }
 }
-
-// 调色板只作为默认语义的说明存在；真正取色仍由 symbolPalette 决定。
-export const SVG_SYMBOL_TOKENS = Object.keys(symbolPalette('idle'))

@@ -35,5 +35,13 @@ export {
   symbolFromTemplate
 } from './template/symbol-template.mjs'
 
+export {
+  SVG_SYMBOL_MAX_PARTS,
+  SVG_SYMBOL_PROMPT,
+  SvgSymbolError,
+  mapColor,
+  svgSymbolParts
+} from './template/svg-symbol.mjs'
+
 export { default as ComponentLayer } from './core/ComponentLayer.vue'
 export type { CanvasPlugin, SymbolPlugin, SymbolRenderContext, PropertyContribution, EventContribution, EventPayload } from './plugin/types.d.mts'

@@ -40,7 +40,14 @@ watch(
   (draft) => {
     // 新图元保持空白：AI 生成的内容由用户粘贴，不预填示例冒充用户输入。
     source.value = draft.svg ?? ''
-    render()
+    if (source.value.trim()) {
+      render()
+      return
+    }
+    // 没有 SVG 源码的已有图元（手绘/模板/HTML）先展示当前几何，避免误以为图元是空的。
+    parts.value = (draft.parts ?? []) as SymbolPart[]
+    warnings.value = []
+    error.value = ''
   },
   { immediate: true }
 )
