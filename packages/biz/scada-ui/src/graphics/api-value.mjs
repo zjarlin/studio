@@ -88,3 +88,22 @@ export function apiScriptValue(variables) {
   }
   return undefined
 }
+
+/**
+ * 单条接口取值配置 → 读数主值。与网络无关，轮询侧只负责请求与错误兜底，
+ * 这样「脚本优先 / 路径兜底 / 缺配置报错」三条规则只有一份实现、可以直接跑测试。
+ * @param {{ code: string, path?: string, script?: string }} binding
+ * @param {unknown} data 解析后的响应体
+ * @param {string} text 原始响应文本（脚本里以 body 引用）
+ * @param {(source: string, sandbox?: unknown, options?: unknown) => { variables?: Record<string, unknown> }} run 解释器
+ * @returns {{ value: unknown, variables?: Record<string, unknown> }}
+ */
+export function evaluateApiBinding(binding, data, text, run, options = {}) {
+  const script = typeof binding?.script === 'string' ? binding.script.trim() : ''
+  if (script) {
+    const variables = runApiScript(run, script, data, text, options)
+    return { value: apiScriptValue(variables), variables }
+  }
+  if (!binding?.path) throw new Error('接口取值缺少字段路径或取值脚本')
+  return { value: chartValueFrom(readValuePath(data, binding.path)) }
+}

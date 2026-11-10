@@ -85,7 +85,18 @@ test('指令模板转义读数，列表项变量不进参数表', async () => {
   )
 })
 
-test('事件绑定在模板里被明确拒绝，而不是静默忽略', async () => {
+test('事件绑定与组件指令在模板里被明确拒绝，而不是静默忽略', async () => {
   const { renderHtmlSymbol } = await import('./html-symbol.mjs')
   assert.throws(() => renderHtmlSymbol('<b @click="x">a</b>', { x: 1 }), /不支持事件绑定/)
+  // v-model 之类是组件语义；静默丢掉会让人以为写了就生效。
+  assert.throws(() => renderHtmlSymbol('<input v-model="x">', { x: 1 }), /不支持 v-model/)
+})
+
+test('模板指令可与内联 SVG 混用，并保留大小写敏感属性', async () => {
+  const { renderHtmlSymbol } = await import('./html-symbol.mjs')
+  const html = renderHtmlSymbol(
+    '<svg viewBox="0 0 10 10"><rect v-for="i in 2" :key="i" :width="i * 2" height="2" /></svg>',
+    {}
+  )
+  assert.equal(html, '<svg viewBox="0 0 10 10"><rect width="2" height="2"></rect><rect width="4" height="2"></rect></svg>')
 })

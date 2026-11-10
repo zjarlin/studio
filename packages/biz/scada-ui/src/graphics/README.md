@@ -52,6 +52,7 @@ Agent 可使用 `addShape { shape }` 和 `updateShape { id, patch }`，删除仍
 - 场景版本为 `1`，最多 500 个节点、1000 条连线；位置范围 ±8192，等比缩放 0.25～8，旋转 ±360°。导入只接受已知图元和字段，文件上限 2 MB。
 - `.scada` 是用户下载的运行时图纸，包含场景 JSON；它不是编译元数据快照，不进入 Git，也不连接元数据 PostgreSQL。页面不使用 localStorage/浏览器数据库保存业务副本。离开未保存的图纸前提示。
 - 独立消费仅提供文件编辑。工程消费使用 `managed`、`document`、`mode`、`saving`、`readings` 属性；监听 `change(document)`、`dirty(boolean)`、`mode(edit|run)`。宿主通过 `document()` 获取待保存的校验后文档，保存成功后调用组件 `markSaved(submittedDocument)`，避免将提交期间的新修改错误标为已保存。导入或下载文件不会清除工程的未保存状态。
+- 接口取值：`binding.api = { code, path?, script?, maxAgeMillis }`，与位号/设备点位互斥（二选一数据来源）。`path` 只做点号与下标访问（`data.trend[0].value`）；`script` 由同一份 VB 解释器执行，可 `Count/At/KeyAt/Join/Sum` 遍历聚合，二者至少填一项、脚本优先，上限 8192 字符。运行态把响应体解析一次后按 node 逐个求值，单节点失败只影响该节点；脚本产出的变量通过 `DrawingReading.variables` 交给模板/HTML 图元按名引用。
 - 宿主通过 `binding` 插槽提供设备与点位选择，`update({ binding })` 消费同一原子指令。绑定包含 `deviceId/key/unit/decimals/maxAgeMillis/runningValue/alarmValue`；清除绑定传 `undefined` 或 `null`。设备身份支持数字字符串、UUID 或中性标识，由宿主解析；点位不包含令牌、服务地址或可执行脚本。
 - `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now, variables)` 解析采样值、质量与时间。**位号量程驱动图元填充比例**：位号工程属性声明了有效量程（上下限都是有限数且上限大于下限）且读数是数值、质量正常时，读数回传 `fillFraction`（0..1，超量程夹取）与 `rangeMin/rangeMax`；运行态画布据此在图元上画竖向刻度条并在读数区标出量程。量程缺一边、上下限相等、非数值读数或坏质量时**不给比例**，图元退回纯状态着色，不伪造刻度。`fillFraction` 是只读视图字段：`validateScene` 在保存时剥离它，设计态文档永远不会带上运行态数据。绑定项目变量时以**位号报警状态**（`VariableReading.alarm`）为准，位号非 NORMAL 即按 alarm 着色并回传 `alarm/alarmLevel/alarmLimit`，画面上的 `alarmValue` 只在不绑定项目变量（直接绑设备点位）时生效。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，报警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
 - iot-platform 的 `ProjectDrawing.vue` 通过现有 SCADA 桥 `read-drawing/save-drawing` 读写原生工程画面，携带 `expectedRevision`。服务器使用同一 `scene.mjs/catalog.mjs` 验证并生成 SVG；桌面和浏览器发行构建复制这两份源码资源，不维护副本。原生 SVG 是可移植的设计导出，实时运行使用工作台运行模式。
@@ -153,12 +154,35 @@ corepack pnpm build:official
 
 项目图元的唯一编辑实现，宿主只负责资产读写、权限与保存：
 
-- 三种模式：**SVG**（粘贴标准 SVG，AI 生成入口）、**模板**（Vue 模板语法的 SVG 子集，外层可写 `<template>` 外壳）与 **HTML**（HTML+CSS 排版）。三种都由 `canvas-kernel/src/template/` 编译成图元 `parts`，画布、图库缩略图与 SVG 导出消费同一份产物。
+- 五种模式：**SVG**（粘贴标准 SVG，AI 生成入口）、**模板**（Vue 模板语法的 SVG 子集，外层可写 `<template>` 外壳）、**HTML**（HTML+CSS 排版）、**图表**（类型 + 示例数据）与 **组件**（宿主注册的 Vue 组件键）。前四种由 `canvas-kernel/src/template/` 编译成图元 `parts`，组件模式由应用在构建期注册实现；画布、图库缩略图与 SVG 导出消费同一份产物或同一份 `parts` 兜底。
 - SVG 模式只认标准语法：`<svg viewBox>`、`<g transform>`、基础图形与文本，`fill/stroke` 的十六进制颜色按语义归到调色板；`<use>/<symbol>/<clipPath>/<mask>/<filter>/<pattern>/<style>` 会报错并给出改法，不静默画错。源码随 `content.svg.source` 保存，再次打开仍落在 SVG 页。
 - 模板里的自由变量自动成为参数（`symbolTemplateVariables`），编辑器据此生成参数表；参数只影响设计期的部件生成，不是运行期绑定。
 - 模板模式固定「左代码右预览」分屏（`SymbolTemplateEditor.vue`）：左侧 Monaco、右侧放大预览与参数表，窄屏（<900px）退化为上下堆叠；两种布局都复用同一个 `SymbolParts.vue`，不另写渲染。
 - 渲染统一走 `SymbolParts.vue`；编辑预览、图库缩略图与运行态不再各写一份 SVG 模板。
-- 模板源码与参数随资产 `content.template` 保存；手工改过部件后不再保留旧模板，避免配方与图形对不上。三种配方在 `content` 里互斥（`template` / `html` / `svg` 三选一），落库前由共享校验复核。
+- 模板源码与参数随资产 `content.template` 保存；手工改过部件后不再保留旧模板，避免配方与图形对不上。五种配方在 `content` 里互斥（`template` / `html` / `svg` / `chart` / `component` 五选一），落库前由共享校验复核。
+
+### HTML 图元的 Vue 风格指令（编辑期编译）
+
+`canvas-kernel/template/html-directives.mjs` 把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 在**编辑期**编译成纯 HTML 字符串，再交给既有 `foreignObject` 快照管线。表达式仍走 `expression.mjs` 白名单；`@click` 会明确报错并提示改用组件图元。不做「运行时跑 Vue」是因为 Vue 运行时编译需要 `new Function`，桌面宿主 CSP 为 `script-src 'self'`，放开等于给整站开 `unsafe-eval`，且落库内容会退化成不可移植的渲染函数。
+
+### 图元取值脚本（与项目脚本同一套解释器）
+
+HTML 图元的「取值脚本」页签与项目 SCRIPT 资产、画面接口取值脚本共用 `lib/biz/scada/src/main/resources/scada-runtime/script.mjs`：VB 风格、无 `eval`、有步数上限。可用 `Count/At/KeyAt/Join/Sum` 与数组下标（`data.list[0].v`，越界返回 `null`），因此「从接口取列表再遍历聚合」不需要另写 JS。
+
+`canvas-kernel` 保持零业务依赖：只暴露 `setHtmlScriptEngine(engine)` 注入点（`engine` 需提供 `evaluate(script, scope)` 与 `locals(script)`），由 `scada-ui/src/module.ts` 在模块导入时接线。`symbol-html-model.mjs` 判断「哪些标识符该进参数表」也走引擎的 `locals()`，不在前端另写一套遍历规则。
+
+### 组件图元（`content.component = { key }`）
+
+资产只保存组件键（字母开头、≤64 字符），组件实现属于应用：
+
+```ts
+// 应用侧注册（宿主构建期打进包，不随资产分发）
+registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
+```
+
+- `SymbolComponentEditor.vue` 是工作台第 5 个页签，列出 `listSymbolComponents()` 能解析的键并实时预览真实组件；
+- `DrawingCanvas.vue` 的 `mountedNodes` 有两条来源：插件图元的 `component`（真实组件挂在插件定义上）与资产里的 `component.key`（走 `resolveSymbolComponent`）；两条路径设计态也挂载，只是不接指针事件；
+- 宿主没注册该键时安静回退到 `parts`，不白屏、不报错；`ScadaAssetValidation.kt` 只校验键形状与「不能同时写模板/HTML/SVG/图表」。
 - SVG 页的「复制 AI 提示词」给出固定规格（`SVG_SYMBOL_PROMPT`）：128 见方、只用基础图形、颜色语义、线条粗细。换任何模型都能照着产出可直接导入的图元。
 - 颜色沿用项目图元的调色板 token（`none/body/outline/muted/accent/accentDim/warm`），不接受任意色值，落库前由共享校验复核。
 

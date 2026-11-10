@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import HtmlSymbolStage from '../HtmlSymbolStage.vue'
 import { listSymbolComponents, resolveSymbolComponent } from '../symbol-components.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
@@ -12,6 +12,13 @@ const emit = defineEmits<{ commit: [content: Record<string, unknown>] }>()
 
 const available = computed(() => listSymbolComponents())
 const selected = ref(props.draft.component ?? '')
+// 切换到另一份图元时，选择框要跟随草稿，不能把上一份图元的组件键留在界面上。
+watch(
+  () => props.draft.component,
+  (value) => {
+    selected.value = value ?? ''
+  }
+)
 const component = computed(() => resolveSymbolComponent(selected.value))
 // 预览用真实的节点视图：组件按同一份 props 渲染，画布上看到的就是这里看到的样子。
 const previewNode = computed(() => ({

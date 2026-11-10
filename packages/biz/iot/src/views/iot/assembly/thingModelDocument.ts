@@ -131,6 +131,24 @@ function parseSchemaText(value: string, label: string, errors: string[]): JsonOb
   }
 }
 
+/** 新建物模型的默认文档；标题与示例属性由调用方按语言传入。 */
+export function newThingModelDocument(title: string, propertyTitle: string): string {
+  return JSON.stringify(
+    {
+      '@context': thingModelContext,
+      '@type': thingModelType,
+      title,
+      properties: {
+        temperature: { title: propertyTitle, type: 'number', readOnly: true }
+      },
+      actions: {},
+      events: {}
+    },
+    null,
+    2
+  )
+}
+
 export function emptyThingModelRows(title = '设备模型'): ThingModelRows {
   return { title, description: '', properties: [], actions: [], events: [], extra: {} }
 }

@@ -27,6 +27,7 @@ let debounce: ReturnType<typeof setTimeout> | undefined
 
 const HINT =
   '直接粘贴 HTML（整段网页也可以）：只保留 head 里的样式与 body 内容，html / body 选择器与 vh 会落到图元盒子。' +
+  '需要循环或条件时写 v-for / v-if / v-show / :attr（编辑期编译成静态 HTML，不执行脚本；@click 请改用组件图元）。' +
   '{{ value }}、{{ state }}、{{ label }}、{{ quality }}、{{ fillFraction }} 直接读运行值；' +
   '可写三元、比较与 Round / Fixed / FormatTime 等函数，其它变量自动成为参数。' +
   '派生值写进「取值脚本」页签（一行一个 name = 表达式），结果可直接在 HTML 里引用。' +

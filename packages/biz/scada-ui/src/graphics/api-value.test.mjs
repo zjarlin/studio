@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chartValueFrom, parseValuePath, readValuePath, runApiScript } from './api-value.mjs'
+import { chartValueFrom, evaluateApiBinding, parseValuePath, readValuePath, runApiScript } from './api-value.mjs'
 import { run } from '../runtime/script.mjs'
 import { validateBinding } from './scene.mjs'
 
@@ -123,4 +123,15 @@ test('接口取值脚本的配置通过校验：path 与 script 至少一个', (
       }),
     /invalidBinding/
   )
+})
+
+test('单条取值：脚本优先于路径，缺配置直接报错', () => {
+  const data = { rows: [{ value: 1 }, { value: 2 }], total: 3 }
+  const script = 'value = 0\nfor i = 0 to Count(data.rows) - 1\n  value = value + data.rows[i].value\nnext'
+  // 同时给 path 与 script：脚本结果胜出，path 不参与。
+  assert.deepEqual(evaluateApiBinding({ code: 'a', path: 'total', script }, data, '', run).value, 3)
+  // 只给 path：直接按路径取值（path 是相对响应根的）。
+  assert.equal(evaluateApiBinding({ code: 'a', path: 'total' }, data, '', run).value, 3)
+  // 都缺：报错而不是静默 undefined。
+  assert.throws(() => evaluateApiBinding({ code: 'a' }, data, '', run), /缺少字段路径或取值脚本/)
 })

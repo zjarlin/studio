@@ -1,5 +1,5 @@
 import request from '../host/request'
-import { chartValueFrom, readValuePath, runApiScript } from '../graphics/api-value.mjs'
+import { evaluateApiBinding } from '../graphics/api-value.mjs'
 import { run } from '../runtime/script.mjs'
 
 /** 一个图元按接口取值后的读数：与点位读数同一套新鲜度语义。 */
@@ -71,7 +71,9 @@ export async function fetchApiValues(
     if (!parsed.has(binding.code)) {
       try {
         parsed.set(binding.code, {
-          data: response.body ? JSON.parse(response.body) : undefined,
+          // 同一份响应体会被多个图元的脚本共享：冻结后脚本只能读，
+          // 一个节点的赋值不会悄悄改掉另一个节点的输入。
+          data: response.body ? deepFreeze(JSON.parse(response.body)) : undefined,
           text: response.body
         })
       } catch (cause) {
@@ -99,27 +101,28 @@ export async function fetchApiValues(
   return values
 }
 
-/** 单条取值配置 → 读数；导出供测试直接验证，不必走网络。 */
+/** 递归冻结接口响应：脚本可读不可写，避免节点之间互相污染。 */
+function deepFreeze(value: unknown, seen = new Set<object>()): unknown {
+  if (!value || typeof value !== 'object' || seen.has(value as object)) return value
+  seen.add(value as object)
+  for (const item of Object.values(value as Record<string, unknown>)) deepFreeze(item, seen)
+  return Object.freeze(value)
+}
+
+/**
+ * 单条取值配置 → 读数；导出供测试直接验证，不必走网络。
+ * 「脚本优先 / 路径兜底 / 缺配置报错」的规则在 api-value.mjs 只有一份实现。
+ */
 export function evaluateBinding(
   binding: ApiBinding,
   data: unknown,
   text: string,
   now = Date.now()
 ): ApiNodeValue {
-  const script = typeof binding.script === 'string' ? binding.script.trim() : ''
-  if (script) {
-    const variables = runApiScript(run, script, data, text, { maxSteps: SCRIPT_MAX_STEPS })
-    return { value: pickPrimary(variables), sampledAt: now, variables }
+  const result = evaluateApiBinding(binding, data, text, run, { maxSteps: SCRIPT_MAX_STEPS })
+  return {
+    value: result.value,
+    sampledAt: now,
+    ...(result.variables ? { variables: result.variables } : {})
   }
-  if (!binding.path) throw new Error('接口取值缺少字段路径或取值脚本')
-  return { value: chartValueFrom(readValuePath(data, binding.path)), sampledAt: now }
-}
-
-/** 读数主值：脚本写 `value` 就用它，否则取第一个标量，便于非模板图元（如文本）直接显示。 */
-function pickPrimary(variables: Record<string, unknown>): unknown {
-  if (Object.hasOwn(variables, 'value')) return variables.value
-  for (const value of Object.values(variables)) {
-    if (value === null || ['number', 'string', 'boolean'].includes(typeof value)) return value
-  }
-  return undefined
 }

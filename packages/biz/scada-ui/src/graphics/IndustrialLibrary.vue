@@ -160,7 +160,10 @@ const catalog = computed(() => {
     const symbol = resolveSymbol(code)
     // 注册表可能在通知期间被释放，跳过已失效的 code，避免写入缺端口/尺寸的坏定义。
     if (!symbol) continue
-    const definition = { ...symbol, code, signals: [] }
+    // 插件定义上的 component 是真实 Vue 组件，目录里的 component 是宿主组件键；
+    // 两者语义不同，这里剥掉实现，挂载时仍由 DrawingCanvas 走 resolveSymbol。
+    const { component: _implementation, ...rest } = symbol
+    const definition: SymbolDefinition = { ...rest, code, signals: [] }
     knownSymbols.set(code, definition)
     if (!entries.has(code)) entries.set(code, definition)
   }

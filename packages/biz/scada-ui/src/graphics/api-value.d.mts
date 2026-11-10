@@ -13,3 +13,11 @@ export function runApiScript(
 ): Record<string, unknown>
 /** 脚本产出的展示值：优先 value，其次 text，再次第一个标量。 */
 export function apiScriptValue(variables: Record<string, unknown> | undefined): unknown
+/** 单条接口取值配置 → 读数主值；与网络无关，脚本优先、路径兜底。 */
+export function evaluateApiBinding(
+  binding: { code: string; path?: string; script?: string } | undefined,
+  data: unknown,
+  text: string,
+  run: (source: string, sandbox?: unknown, options?: unknown) => { variables?: Record<string, unknown> },
+  options?: { maxSteps?: number }
+): { value: unknown; variables?: Record<string, unknown> }

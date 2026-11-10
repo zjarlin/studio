@@ -269,6 +269,15 @@ class ScadaAssetStoreTest {
                 name = "HTML 卡片", kind = "SYMBOL", content = content)).assets.single()
             assertEquals(content, saved.content)
 
+            // Vue 风格指令与 <template> 外壳是编辑期编译的写法，存储边界只校验可执行内容。
+            val directives = content + ("html" to mapOf(
+                "source" to "<div><template v-for=\"row in rows\"><b v-if=\"row.on\">{{ row.name }}</b></template></div>",
+                "parameters" to emptyList<Any?>()))
+            val directiveSaved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_directive",
+                name = "指令图元", kind = "SYMBOL", content = directives)).assets
+                .first { it.code == "custom_directive" }
+            assertEquals((directives["html"] as Map<*, *>)["source"], (directiveSaved.content["html"] as Map<*, *>)["source"])
+
             val withScript = content + ("html" to mapOf(
                 "source" to "<div>{{ statusText }} {{ temp }}</div>",
                 "parameters" to emptyList<Any?>(),
@@ -373,6 +382,41 @@ class ScadaAssetStoreTest {
     }
 
     @Test
+    fun `组件图元只保存组件键且不能再写其它配方`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            val base = mapOf(
+                "category" to "项目图库", "width" to 160, "height" to 72,
+                "parts" to listOf(mapOf("id" to "frame", "d" to "M0 0H160V72H0Z",
+                    "fill" to "none", "stroke" to "outline", "strokeWidth" to 0)),
+                "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
+            )
+            val content = base + ("component" to mapOf("key" to "process-value-display"))
+            val saved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_component",
+                name = "过程仪表", kind = "SYMBOL", content = content)).assets.single { it.code == "custom_component" }
+            // 资产只带组件键，不携带任何可执行源码。
+            assertEquals(mapOf("key" to "process-value-display"), saved.content["component"])
+            assertEquals(null, saved.content["html"])
+            assertEquals(null, saved.content["template"])
+
+            // 非法键、未支持字段、与其它配方并存都必须拒绝。
+            for (bad in listOf(
+                base + ("component" to mapOf("key" to "1bad")),
+                base + ("component" to mapOf("key" to "has space")),
+                base + ("component" to mapOf("key" to "ok", "src" to "<div/>")),
+                base + mapOf("component" to mapOf("key" to "ok"),
+                    "html" to mapOf("source" to "<div></div>", "parameters" to emptyList<Any?>())),
+                base + mapOf("component" to mapOf("key" to "ok"),
+                    "chart" to mapOf("kind" to "LINE")),
+            )) {
+                assertFailsWith<ValidationException> {
+                    store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_component_bad",
+                        name = "坏组件", kind = "SYMBOL", content = bad))
+                }
+            }
+        }
+    }
+
+    @Test
     fun `画面图元的接口取值校验路径并与位号点位互斥`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
             store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "trend_api", name = "趋势接口",
@@ -405,6 +449,46 @@ class ScadaAssetStoreTest {
                 binding + ("api" to mapOf("code" to "trend_api", "path" to "data", "maxAgeMillis" to 10)),
                 binding + ("api" to mapOf("code" to "trend_api", "path" to "data", "maxAgeMillis" to 30000, "extra" to 1)),
                 binding + ("variableId" to "1"),
+            )) {
+                assertFailsWith<ValidationException> {
+                    store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, screen(bad), emptyMap()))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `接口取值可以用脚本遍历聚合而与字段路径二选一`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "rows_api", name = "列表接口",
+                kind = "API", content = mapOf("method" to "GET", "url" to "https://example.test/rows")))
+            fun screen(binding: Map<String, Any?>) = listOf(
+                mapOf("id" to "screen_script", "name" to "脚本取值画面", "scadaDrawing" to mapOf(
+                    "nodes" to emptyList<Any>(),
+                    "shapes" to listOf(mapOf(
+                        "id" to "total", "kind" to "rectangle", "binding" to binding,
+                        "width" to 100, "height" to 60,
+                    )),
+                )),
+            )
+            val base = mapOf("unit" to "", "decimals" to 0, "maxAgeMillis" to 30000,
+                "runningValue" to "", "alarmValue" to "")
+            val script = "total = 0\nfor i = 0 to Count(rows) - 1\ntotal = total + rows[i].v\nnext"
+            val binding = base + ("api" to mapOf("code" to "rows_api", "script" to script, "maxAgeMillis" to 30000))
+            val state = store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, screen(binding), emptyMap()))
+            val saved = state.assets.single { it.kind == "SCREEN" && it.code == "screen_script" }
+            val api = ((saved.content["scadaDrawing"] as Map<*, *>)["shapes"] as List<*>)
+                .map { (it as Map<*, *>)["binding"] as Map<*, *> }
+                .single()["api"] as Map<*, *>
+            assertEquals(script, api["script"])
+            assertEquals(null, api["path"])
+
+            // 路径与脚本都为空、脚本超长、以及保留其它未知字段都要拒绝。
+            for (bad in listOf(
+                base + ("api" to mapOf("code" to "rows_api", "maxAgeMillis" to 30000)),
+                base + ("api" to mapOf("code" to "rows_api", "path" to " ", "script" to " \n", "maxAgeMillis" to 30000)),
+                base + ("api" to mapOf("code" to "rows_api", "script" to "x".repeat(8193), "maxAgeMillis" to 30000)),
+                base + ("api" to mapOf("code" to "rows_api", "script" to "a = 1", "maxAgeMillis" to 10)),
             )) {
                 assertFailsWith<ValidationException> {
                     store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, screen(bad), emptyMap()))

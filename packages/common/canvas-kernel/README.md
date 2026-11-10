@@ -52,6 +52,22 @@ const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPa
 - 取色通过 CSS 变量注入（`--sym-body/outline/muted/accent/accent-dim/warm`），随主题与状态变化。
 - `template` 与 `html` 互斥，同时存在会被 `validateSymbolDefinition` 拒绝。
 
+### HTML 里的 Vue 风格指令
+
+`src/template/html-directives.mjs` 在**编辑期**把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 编译成纯 HTML 字符串，再走同一条快照与清洗管线：
+
+```js
+renderHtmlSymbol('<i v-for="r in rows">{{ r }}</i>', { rows: ['A', 'B'] }) // '<i>A</i><i>B</i>'
+```
+
+- 表达式仍是 `expression.mjs` 白名单，`v-for` 的局部变量不进参数表（`htmlTemplateVariables` 与 `htmlSymbolVariables` 同源）；
+- `@click` 与非白名单指令（`v-model`、`v-html`…）**明确报错并给出替代入口**，不静默丢弃；
+- 不做「运行时跑 Vue」：Vue 运行时编译需要 `new Function`，桌面宿主 CSP 为 `script-src 'self'`，放开会波及整个工作台。
+
+### 取值脚本引擎注入
+
+HTML 图元的取值脚本默认是内置行式解释；宿主可通过 `setHtmlScriptEngine({ name, evaluate, locals })` 注入与项目脚本相同的完整解释器（iot-platform 在 `scada-ui/src/module.ts` 导入时接线）。注入后 `evaluateHtmlSymbolScript`、`htmlScriptLocalNames` 都走同一实现，`canvas-kernel` 本身仍不依赖任何业务包。
+
 验证：`node --test packages/common/canvas-kernel/src/template/html-symbol.test.mjs`。
 
 ### 为什么模板里没有 `h()`、组件和 `@click`
@@ -62,11 +78,16 @@ const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPa
 | --- | --- | --- |
 | `h()` 动态创建节点 | 用 `v-if` / `v-for` + 静态标签表达 | 真需要任意 DOM/Vue 结构时写**图元插件**的 `component`（`SymbolPlugin.component`，内部可以 `h()`） |
 | `@click` / `v-on` | 模板不支持，报错会指出正确入口 | 画布上**选中图元节点**，在「事件绑定」里配 `CLICK` / `DOUBLE_CLICK` / `POINTER_*` / `TIMER` + 动作（`SHOW_MESSAGE`、`SET_VARIABLE`、`HTTP_REQUEST`……） |
-| `v-model` / `v-show` / `v-html` | 不支持 | 值来自节点 `config` 与运行期读数，插件用 `component` 承载双向绑定 |
+| `v-show` / `v-if` / `v-for` / `:attr` | 支持，编辑期编译成静态 HTML | — |
+| `v-model` / `v-html` / 其它 `v-*` | 不支持，报错指出可用指令 | 值来自节点 `config` 与运行期读数；双向绑定用组件图元的 `component` |
 | `<script>` | 拒绝 | `RUN_SCRIPT` 动作调用项目里已保存的脚本资产（JVM 执行） |
 
 原因：事件属于**图元实例**（画布上的一个节点），不属于图元**定义**。同一份图元被拖到两张画面上，每个节点可以有不同的事件与目标，这些差异存在 `scene.nodes[].eventBindings`，由 `events.mjs` 的白名单协议校验、后端 `ScadaDrawingEvents.kt` 复核。把 `@click` 写进模板会把「定义」和「实例」混成一份真相源。
 
+
+### 组件图元（资产只存键）
+
+图元资产可以声明 `component: { key: 'process-value-display' }`：外观与交互由应用在构建期注册的 Vue 组件决定，资产本身只含标识符，不含源码。`validateSymbolDefinition` 校验键形状（字母开头、≤64 字符）并保证与 `template/html/svg/chart` 互斥；宿主没有注册该键时调用方回退到静态 `parts`。注册表实现在 `scada-ui/src/graphics/symbol-components.mjs`（`register/resolve/list/unregisterSymbolComponents`），`canvas-kernel` 只定义契约。
 
 ### TSX 写图元插件组件
 

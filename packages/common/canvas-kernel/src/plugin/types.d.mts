@@ -49,6 +49,8 @@ export interface SymbolDefinition {
 export interface SymbolNodeView {
   id: string
   symbol: string
+  /** 画布上该节点的显示名；组件可以拿它做标题，不参与持久化校验。 */
+  label?: string
   value?: unknown
   quality?: string
   state?: string

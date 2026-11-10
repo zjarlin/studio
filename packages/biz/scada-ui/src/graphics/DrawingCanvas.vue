@@ -103,6 +103,7 @@ const mountedNodes = computed(() => {
     const editable = props.editing
     if (editable && !registered && !pluginSymbol?.previewComponent) return []
     const symbol = pluginSymbol?.component ? pluginSymbol : found
+    if (!symbol) return []
     const group = objects.get(node.id)
     return [
       {

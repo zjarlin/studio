@@ -39,7 +39,9 @@ export class HtmlTemplateError extends Error {
 export function hasHtmlDirectives(source) {
   const text = String(source ?? '')
   // 事件绑定也算「用了指令」：要走到模板编译才能给出可执行的报错，而不是当静态属性留着。
-  return /\sv-(?:if|else-if|else|for|show)\b|\s:[\w-]+\s*=|\sv-bind:|\s@[\w-]+\s*=/.test(text)
+  // 任何 v-* 都算「用了指令」：未知指令要走到模板编译才能报出可执行的错误，
+  // 而不是当普通属性留在输出里让人以为生效了。
+  return /\sv-[\w-]+\b|\s:[\w-]+\s*=|\s@[\w-]+\s*=/.test(text)
 }
 
 /**
@@ -279,8 +281,18 @@ function emitElement(node, scope, source, out, offsetBase) {
         attr.offset
       )
     }
-    if (name.startsWith('v-')) continue
     const bound = name.startsWith(':') || name.startsWith('v-bind:')
+    // 其余 v-* 是组件语义（v-model、v-html、v-slot…），图元模板不执行；
+    // 静默丢掉会让人以为写了就生效，这里直接给出可执行改法。
+    if (!bound && name.startsWith('v-') && !DIRECTIVES.has(name)) {
+      throw new HtmlTemplateError(
+        `图元模板不支持 ${name}：只认 v-if / v-else-if / v-else / v-for / v-show / :属性`,
+        source,
+        attr.offset
+      )
+    }
+    // 已识别的指令由 renderChildren / 上面的 v-show 处理，不作为 HTML 属性输出。
+    if (!bound && DIRECTIVES.has(name)) continue
     const target = bound ? name.replace(/^v-bind:/, '').replace(/^:/, '') : name
     if (!bound) {
       if (attr.value !== true) append(target, attr.value)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from '../host/i18n'
 import type { DrawingBinding } from '../graphics/scene.mjs'
 import { parseValuePath } from '../graphics/api-value.mjs'
@@ -65,6 +65,10 @@ function changePath(value: string) {
 
 // 语法用运行期同一份解释器校验：编辑器报的错就是保存后运行会遇到的错，不会两套规则。
 const scriptError = ref('')
+// 切换接口或绑定被外部替换后，旧的语法错误不再对应当前脚本，先清空再按新内容校验。
+watch(code, () => {
+  scriptError.value = ''
+})
 function changeScript(value: string) {
   scriptError.value = ''
   if (value.trim()) {

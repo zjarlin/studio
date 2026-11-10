@@ -14,6 +14,7 @@ import site.addzero.biz.iot.assembly.AssemblyJson
 import site.addzero.biz.iot.assembly.ComponentCatalog
 import site.addzero.biz.iot.assembly.ComponentCatalogInput
 import site.addzero.biz.iot.assembly.ModelDocumentStore
+import site.addzero.biz.iot.assembly.ModelPublishInput
 import site.addzero.iot.device.DeviceClient
 import site.addzero.platform.web.Controller
 
@@ -47,6 +48,11 @@ class IotComponentController(
             val keyword: String? by call.queryParameters
             val latestOnly: String? by call.queryParameters
             call.respond(models.list(keyword, latestOnly == "true", 1000))
+        }
+        // 新建组件时就地定义或导入物模型，不必先进入某个产品/设备；发布后的版本进入租户模型库。
+        post("/models") {
+            val input = call.receive<ModelPublishInput>()
+            call.respond(models.publish(input))
         }
         post {
             val input = call.receive<ComponentCatalogInput>()

@@ -222,10 +222,12 @@ private val HTML_DOCUMENT_TAG = Regex("<\\s*/?\\s*html\\b[^>]*>", RegexOption.IG
 private val HTML_HEAD_BLOCK = Regex("<head\\b[^>]*>([\\s\\S]*?)</\\s*head\\s*>", RegexOption.IGNORE_CASE)
 private val HTML_BODY_BLOCK = Regex("<body\\b[^>]*>([\\s\\S]*?)</\\s*body\\s*>", RegexOption.IGNORE_CASE)
 private val HTML_STYLE_BLOCK = Regex("<style\\b[^>]*>[\\s\\S]*?</\\s*style\\s*>", RegexOption.IGNORE_CASE)
+// `<template>` 是图元模板的条件/循环外壳（编辑期编译成普通标签，浏览器里本身惰性），
+// 因此不在禁用列表；其余可执行、可提交或可外链的元素一律拒绝。
 private val HTML_SYMBOL_FORBIDDEN = setOf(
     "script", "iframe", "frame", "frameset", "object", "embed", "link", "meta", "base",
     "form", "input", "button", "textarea", "select", "option", "audio", "video", "source",
-    "track", "template", "slot", "canvas"
+    "track", "slot", "canvas"
 )
 private val HTML_SYMBOL_EXTERNAL_URL = Regex("url\\(\\s*[\"']?\\s*(?:https?:)?//|@import", RegexOption.IGNORE_CASE)
 private val HTML_SYMBOL_SCRIPT_LINE = Regex("^\\s*(?:(?:let|const|var)\\s+)?[A-Za-z_$][A-Za-z0-9_$]*\\s*=\\s*.+$")

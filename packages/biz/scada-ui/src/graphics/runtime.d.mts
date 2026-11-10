@@ -41,6 +41,8 @@ export interface DrawingReading {
     x?: number
     y?: number
   }
+  /** 接口取值脚本产出的派生变量；模板/HTML 图元按变量名引用。 */
+  variables?: Record<string, unknown>
   // 位号量程驱动的填充比例（0..1）与所用量程；无量程或非数值读数时不出现。
   fillFraction?: number
   rangeMin?: number

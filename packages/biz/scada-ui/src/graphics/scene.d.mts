@@ -202,6 +202,8 @@ export class DrawingError extends Error {
   constructor(code: string)
 }
 export function emptyScene(): DrawingScene
+/** 接口取值脚本长度上限，与 JVM 校验一致。 */
+export const API_SCRIPT_MAX: number
 export function validateApiBinding(value: unknown): DrawingApiBinding | undefined
 export function validateBinding(value: unknown): DrawingBinding | undefined
 export function validateAppearanceRules(value: unknown): AppearanceRule[]
