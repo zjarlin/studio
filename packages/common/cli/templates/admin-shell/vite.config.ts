@@ -17,6 +17,9 @@ import vueJsx from '@vitejs/plugin-vue-jsx'
 import AutoImport from 'unplugin-auto-import/vite'
 import UnoCSS from 'unocss/vite'
 import { presetWind3 } from 'unocss'
+// ui-kit 的 Icon 走与宿主同一套 purge-icons 管线；生成宿主必须带上这个插件，
+// 否则 @purge-icons/generated 在 vue-tsc 阶段解析失败。
+import PurgeIcons from 'vite-plugin-purge-icons'
 import appConfig from './app.config.json'
 
 /** 向上找到含 studio/packages 的仓库根：flat（ui/ 在根）与 legacy（apps/<app>/ui）都能解析。 */
@@ -96,7 +99,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
         ],
         dts: false
       }),
-      UnoCSS({ presets: [presetWind3()] })
+      UnoCSS({ presets: [presetWind3()] }),
+      PurgeIcons()
     ],
     resolve: {
       alias: {
