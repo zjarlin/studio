@@ -4,6 +4,7 @@ import { ElTag } from 'element-plus'
 // 字典读模型走宿主端口：包内不 import 应用壳的 `@/utils/dict`。
 import { getDictOptions } from '@ui-kit/host'
 import { isArray, isBoolean, isNumber, isString } from '../../../utils/is'
+import { isHexColor } from '../../../utils/color'
 
 defineOptions({ name: 'DictTag' })
 
@@ -18,8 +19,6 @@ const props = withDefaults(
   }>(),
   { value: undefined, separator: ',', gutter: '5px' }
 )
-
-const isHexColor = (color: string) => /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(color)
 
 const valueArr = computed<string[]>(() => {
   const value = props.value
