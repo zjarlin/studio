@@ -53,7 +53,7 @@ class IotComponentController(
         // 编辑旧组件时按 id 取回固定版本，避免模型库列表分页/搜索找不到它。
         get("/models/{modelId}") {
             val modelId = requireNotNull(call.parameters["modelId"])
-            call.respond(models.get(modelId.nodeId()))
+            call.respond(models.get(modelId))
         }
         // 新建组件时就地定义或导入物模型，不必先进入某个产品/设备；发布后的版本进入租户模型库。
         post("/models") {
