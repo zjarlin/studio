@@ -4,10 +4,12 @@
       v-if="editing"
       ref="editorRef"
       :model="editingModel"
+      :initial-key="importKey"
+      :initial-document="importDocument"
       :busy="publishing"
       :error="error"
       @publish="publish"
-      @cancel="editing = false"
+      @cancel="closeEditor"
     />
     <template v-else>
       <div class="toolbar">
@@ -23,10 +25,20 @@
           ><el-button :disabled="!selected" @click="exportModel">{{
             t('iotModels.export')
           }}</el-button
+          ><el-button :icon="Upload" @click="importInput?.click()">{{
+            t('iotModels.importModel')
+          }}</el-button
           ><el-button type="primary" @click="editModel()">{{
             t('iotModels.create')
           }}</el-button></div
         >
+        <input
+          ref="importInput"
+          type="file"
+          accept="application/json,.json,.tm.json"
+          hidden
+          @change="importModelFile"
+        />
       </div>
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <ModelLibraryTable
@@ -48,6 +60,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Upload } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyContext } from './useAssembly'
 import type { ModelDocument } from './types'
@@ -55,6 +68,8 @@ import ModelLibraryTable from './ModelLibraryTable.vue'
 import ModelDocumentEditor from './ModelDocumentEditor.vue'
 import CoreProtocolPanel from './CoreProtocolPanel.vue'
 import { mergeModels } from './modelLibrary.mjs'
+import { downloadJsonFile, modelFileName, modelKeyFromFileName } from './modelTransfer.mjs'
+import { parseThingModelRows } from './thingModelDocument'
 const props = defineProps<{ context: AssemblyContext }>()
 const { t } = useI18n()
 const context = props.context
@@ -75,6 +90,9 @@ const loading = ref(false)
 const error = ref('')
 const editing = ref(false)
 const editingModel = ref<ModelDocument>()
+const importKey = ref('')
+const importDocument = ref('')
+const importInput = ref<HTMLInputElement>()
 const publishing = ref(false)
 const editorRef = ref<{ beforeLeave: () => Promise<boolean> }>()
 let token = 0
@@ -115,8 +133,39 @@ onBeforeUnmount(() => {
 })
 function editModel(model?: ModelDocument) {
   editingModel.value = model
+  importKey.value = ''
+  importDocument.value = ''
   error.value = ''
   editing.value = true
+}
+function closeEditor() {
+  editing.value = false
+  editingModel.value = undefined
+  importKey.value = ''
+  importDocument.value = ''
+}
+/** 导入物模型文件：先读入草稿，用户确认模型标识后再发布，不直接落库。 */
+async function importModelFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  try {
+    const text = await file.text()
+    importKey.value = modelKeyFromFileName(file.name)
+    importDocument.value = text
+    editingModel.value = undefined
+    error.value = ''
+    editing.value = true
+    try {
+      parseThingModelRows(text)
+      ElMessage.success(t('iotModels.fileImported'))
+    } catch {
+      ElMessage.warning(t('iotModels.fileNeedsFix'))
+    }
+  } catch (cause) {
+    ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+  } finally {
+    if (importInput.value) importInput.value.value = ''
+  }
 }
 async function selectModel(id: string) {
   if (!config.value) return false
@@ -181,7 +230,7 @@ async function publish(key: string, document: string) {
   try {
     const model = await context.publish(key, document)
     const selected = await selectModel(model.id)
-    editing.value = false
+    closeEditor()
     await load()
     ElMessage.success(t(selected ? 'iotModels.published' : 'iotModels.publishedOnly'))
   } catch (cause) {
@@ -193,12 +242,7 @@ async function publish(key: string, document: string) {
 function exportModel() {
   if (!selected.value) return
   const model = selected.value
-  const url = URL.createObjectURL(new Blob([model.document], { type: 'application/json' }))
-  const link = window.document.createElement('a')
-  link.href = url
-  link.download = `${model.key}.v${model.version}.tm.json`
-  link.click()
-  URL.revokeObjectURL(url)
+  downloadJsonFile(modelFileName(model.key, model.version), model.document)
 }
 defineExpose({
   beforeLeave: () => editorRef.value?.beforeLeave() ?? Promise.resolve(true),

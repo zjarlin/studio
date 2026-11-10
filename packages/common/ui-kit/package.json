@@ -41,7 +41,9 @@
     "./hooks/useForm": "./src/hooks/useForm.ts",
     "./hooks/useTable": "./src/hooks/useTable.ts",
     "./hooks/*": "./src/hooks/*",
-    "./components/Error": "./src/components/Error/index.ts"
+    "./components/Error": "./src/components/Error/index.ts",
+    "./components/FormCreate": "./src/components/FormCreate/index.ts",
+    "./utils/json": "./src/utils/json.ts"
   },
   "peerDependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",

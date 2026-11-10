@@ -4,8 +4,6 @@
       <strong>{{ t('iotModels.editing') }}</strong>
       <el-tag v-if="model" type="info">{{ t('iotModels.newVersion') }}</el-tag>
       <div class="actions">
-        <el-segmented v-model="mode" :options="modes" />
-        <el-button @click="fileInput?.click()">{{ t('iotModels.import') }}</el-button>
         <el-button @click="cancel">{{ t('iotModels.cancel') }}</el-button>
         <el-button type="primary" :loading="busy" @click="publish">{{
           t('iotModels.publish')
@@ -13,70 +11,42 @@
       </div>
     </div>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
-    <label class="key-field"
-      ><span>{{ t('iotModels.modelKey') }}</span
-      ><el-input
-        v-model="key"
-        :aria-label="t('iotModels.modelKey')"
-        :placeholder="t('iotModels.modelKeyHint')"
-        :disabled="!!model"
-    /></label>
-    <ThingModelEditor v-if="mode === 'grid'" ref="editorRef" v-model="document" class="body" />
-    <el-input
-      v-else
-      v-model="document"
-      :aria-label="t('iotModels.json')"
-      class="body source"
-      type="textarea"
-      :rows="20"
-    />
-    <input
-      ref="fileInput"
-      type="file"
-      accept="application/json,.json,.tm.json"
-      hidden
-      @change="importModel"
+    <ThingModelDraft
+      ref="draftRef"
+      v-model:key="key"
+      v-model:document="document"
+      :key-disabled="!!model"
+      :before-import="beforeLeave"
     />
   </section>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import ThingModelEditor from './ThingModelEditor.vue'
+import ThingModelDraft from './ThingModelDraft.vue'
 import type { ModelDocument } from './types'
-import { parseThingModelRows } from './thingModelDocument'
-const props = defineProps<{ model?: ModelDocument; busy: boolean; error: string }>()
+import { newThingModelDocument } from './thingModelDocument'
+const props = defineProps<{
+  model?: ModelDocument
+  busy: boolean
+  error: string
+  /** 从文件导入时预填：模型标识来自文件名，文档来自文件内容。 */
+  initialKey?: string
+  initialDocument?: string
+}>()
 const emit = defineEmits<{ publish: [key: string, document: string]; cancel: [] }>()
 const { t } = useI18n()
-const key = ref(props.model?.key || '')
+const key = ref(props.model?.key || props.initialKey || '')
 const initial =
   props.model?.document ||
-  JSON.stringify(
-    {
-      '@context': 'https://www.w3.org/2022/wot/td/v1.1',
-      '@type': 'tm:ThingModel',
-      title: t('iotModels.defaultTitle'),
-      properties: {
-        temperature: { title: t('iotModels.defaultProperty'), type: 'number', readOnly: true }
-      },
-      actions: {},
-      events: {}
-    },
-    null,
-    2
-  )
+  props.initialDocument ||
+  newThingModelDocument(t('iotModels.defaultTitle'), t('iotModels.defaultProperty'))
 const document = ref(initial)
-const mode = ref<'grid' | 'json'>('grid')
-const modes = computed(() => [
-  { label: t('iotModels.grid'), value: 'grid' },
-  { label: t('iotModels.json'), value: 'json' }
-])
-const fileInput = ref<HTMLInputElement>()
-const editorRef = ref<{ validate: () => string[]; flushEdits: () => void }>()
+const draftRef = ref<{ validate: () => string[]; flushEdits: () => void }>()
 async function beforeLeave() {
-  editorRef.value?.flushEdits()
-  if (document.value === initial && key.value === (props.model?.key || '')) return true
+  draftRef.value?.flushEdits()
+  if (document.value === initial && key.value === (props.model?.key || props.initialKey || '')) return true
   try {
     await ElMessageBox.confirm(t('iotModels.draftConfirm'), t('iotModels.editing'), {
       confirmButtonText: t('iotModels.discard'),
@@ -92,34 +62,12 @@ async function cancel() {
   if (await beforeLeave()) emit('cancel')
 }
 function publish() {
-  editorRef.value?.flushEdits()
-  const errors = mode.value === 'grid' ? editorRef.value?.validate() || [] : []
-  if (errors.length || !key.value.trim()) {
-    ElMessage.error(errors[0] || t('iotModels.keyRequired'))
+  const errors = draftRef.value?.validate() || []
+  if (errors.length) {
+    ElMessage.error(errors[0])
     return
   }
   emit('publish', key.value.trim(), document.value)
-}
-async function importModel(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  try {
-    const text = await file.text()
-    if (!(await beforeLeave())) return
-    document.value = text
-    try {
-      parseThingModelRows(text)
-      mode.value = 'grid'
-      ElMessage.success(t('iotModels.imported'))
-    } catch {
-      mode.value = 'json'
-      ElMessage.warning(t('iotModels.invalidImport'))
-    }
-  } catch (cause) {
-    ElMessage.error(cause instanceof Error ? cause.message : String(cause))
-  } finally {
-    if (fileInput.value) fileInput.value.value = ''
-  }
 }
 defineExpose({ beforeLeave })
 </script>
@@ -132,8 +80,7 @@ defineExpose({ beforeLeave })
   gap: 16px;
 }
 .toolbar,
-.actions,
-.key-field {
+.actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -141,15 +88,5 @@ defineExpose({ beforeLeave })
 }
 .actions {
   margin-left: auto;
-}
-.key-field .el-input {
-  width: min(360px, 100%);
-}
-.body {
-  flex: 1;
-  min-height: 400px;
-}
-.source :deep(textarea) {
-  font-family: monospace;
 }
 </style>

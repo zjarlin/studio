@@ -36,7 +36,7 @@
         <el-table-column :label="t('iotAssembly.protocol')" min-width="140">
           <template #default="{ row }">{{ protocolTitle(row) }}</template>
         </el-table-column>
-        <el-table-column :label="t('iotSetup.model')" min-width="180">
+        <el-table-column :label="t('iotSetup.modelVersion')" min-width="180">
           <template #default="{ row }">{{ modelTitle(row.modelId) }}</template>
         </el-table-column>
         <el-table-column :label="t('iotSetup.mapping')" width="90" align="right">
@@ -55,6 +55,7 @@
         :initial="editing"
         :drivers="drivers"
         :models="models"
+        :publish-model="publishModel"
         @search="searchModels"
         @apply="save"
         @cancel="closeWizard"
@@ -114,6 +115,15 @@ async function load() {
     loading.value = false
   }
 }
+/** 向导里新建/导入的物模型先发布到租户模型库，再回到向导继续填模板点位。 */
+async function publishModel(key: string, document: string) {
+  const model = await request.post<ModelDocument>({
+    url: '/iot/component/models',
+    data: { key, document }
+  })
+  models.value = [model, ...models.value.filter((item) => item.id !== model.id)]
+  return model
+}
 async function loadOptions() {
   const [relation, found] = await Promise.all([
     request.get<{ drivers: DriverDescriptor[] }>({ url: '/iot/component/protocols' }),
@@ -133,8 +143,20 @@ function create() {
   editing.value = undefined
   wizardVisible.value = true
 }
-function edit(entry: ComponentDefinition) {
+async function edit(entry: ComponentDefinition) {
   editing.value = entry
+  error.value = ''
+  // 旧组件可能固定的是历史版本，未被「最新版本」列表带出；按 id 取回后再打开向导。
+  if (!models.value.some((model) => model.id === entry.modelId)) {
+    try {
+      const model = await request.get<ModelDocument>({
+        url: `/iot/component/models/${encodeURIComponent(entry.modelId)}`
+      })
+      models.value = [model, ...models.value]
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
   wizardVisible.value = true
 }
 function closeWizard() {

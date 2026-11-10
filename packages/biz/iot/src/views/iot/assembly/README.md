@@ -21,7 +21,7 @@ Modbus RTU/ASCII 串口连接在连接面板直接编辑串口、波特率、数
 - **成套清单（BOM）= 产品（机型）** 由哪些组件构成，各几个：钢化炉、均质炉、高压釜都可以是「本体 + 三色灯×1 + 电表×N」。产品只描述「这种型号」，不含现场地址与凭据。
 - **装配 = 设备** 实际装了哪几个组件、每个接哪条连接。装配是实例化概念，只放设备。
 
-创建组件是三步向导（选协议 → 选物模型 → 填模板点位），服务端派生出组件标识（`协议-物模型` 小写化）与标题，用户不需要起名，也没有单独填标题的输入框。
+创建组件是三步向导（选协议 → 物模型 → 填模板点位）：物模型这一步默认「新建 / 导入」，可直接定义或导入 `.json` / `.tm.json`，也可切到「选择已有」复用租户模型库版本；点「下一步」时先把草稿发布为模型版本（同内容不重复发布），再填模板点位。物模型库与向导共用 `ThingModelDraft` 的表格/JSON 编辑和导入导出。服务端派生出组件标识（`协议-物模型` 小写化）与标题，用户不需要起名，也没有单独填标题的输入框。
 
 装配交互就是**在组件库表格里打钩**：勾上即装 1 台，数量列改成几就是几台，数量归零等同于取消勾选。产品页是「成套清单」，设备页是「装配」；设备另外用 `ComponentInstances` 逐个实例绑定现场连接，并可用上方「机型与成套清单」把某机型的清单整份套过来。实例键在同一组件键下自动取最小空闲序号（`instance1`、`instance2`），完整点位键仍是 `组件键.实例键.属性键`；增减数量保留前 N 个实例的标识与历史。前端只负责实例序号分配（`componentKeys.mjs`），单测为 `componentKeys.test.mjs`。
 
@@ -60,7 +60,7 @@ AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预�
 
 设备套用模板后，在「编辑 → 连接 → 添加连接」按「本体 + 各组件实例」接入（`useConnectionSetup` 的 `slots` 统一表示本体与组件实例，本体 slot 为 `core`）：确认模板协议 → 填写现场参数或复用兼容连接 → 顶部保存配置 → 验证数据。已有连接仍直接编辑；向导不另设保存入口。现场端点、密码及 ClientId 不从协议示例或产品模板复制。READ 协议保存后可以试读，OBSERVE 协议提示启用采集并查看实时数据。试读不表示采集已启用。
 
-`ComponentWizard`、`ComponentAssembly`、`ComponentLibraryToolbar`、`ComponentCatalogTable`、`ComponentInstances`、`LegacyComponentsNotice`、`ComponentPointTemplate` 负责组件库与勾选装配（`ProtocolSelect` 是唯一协议选择控件，`ComponentCatalogTable` 是唯一勾选入口）；改造前建立的组件没有组件库 id，由 `LegacyComponentsNotice` 单独列出，不会从界面上凭空消失。`ConnectionWizard` 负责步骤展示，`useConnectionSetup` 管理草稿和请求。`AssemblyProtocolConfiguration` 随本体或组件库条目保存（`AssemblyConfiguration.protocol` 为设备/产品的本体协议），设备绑定后将模板属性实例化到唯一运行时点位列表，重复保存保留设备覆盖与点位身份。试读接口 `component=` 接受空串/`core`（只读本体）或 `组件键.实例键`。
+`ComponentWizard`（新建组件时可新建/导入物模型）、`ComponentAssembly`、`ComponentLibraryToolbar`、`ComponentCatalogTable`、`ComponentInstances`、`LegacyComponentsNotice`、`ComponentPointTemplate` 负责组件库与勾选装配（`ProtocolSelect` 是唯一协议选择控件，`ComponentCatalogTable` 是唯一勾选入口）；改造前建立的组件没有组件库 id，由 `LegacyComponentsNotice` 单独列出，不会从界面上凭空消失。`ConnectionWizard` 负责步骤展示，`useConnectionSetup` 管理草稿和请求。`AssemblyProtocolConfiguration` 随本体或组件库条目保存（`AssemblyConfiguration.protocol` 为设备/产品的本体协议），设备绑定后将模板属性实例化到唯一运行时点位列表，重复保存保留设备覆盖与点位身份。试读接口 `component=` 接受空串/`core`（只读本体）或 `组件键.实例键`。
 
 旧产品由 `LegacyProductSetup` 显式转换：归属和协议唯一的基础属性映射可以保留；高级换算、动作、事件或歧义映射计入确认框的重配数量，禁止静默猜测。转换只修改草稿，顶部保存才落库；已有设备及历史不受影响。未转换的旧产品不能继续复制现场连接。
 
