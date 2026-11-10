@@ -167,7 +167,7 @@ node --test studio/packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs \
            studio/packages/common/canvas-kernel/src/template/*.test.mjs
 
 # 宿主行为（编译真实 SFC）
-cd ui && node --test src/features/canvas-module/project-symbol-library.test.cjs
+cd ui && node --test scripts/project-symbol-library.test.cjs   # 宿主行为：编译真实共享 SFC
 
 # 全量前端测试 + 构建
 cd ui && npm test

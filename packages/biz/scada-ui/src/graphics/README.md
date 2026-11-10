@@ -174,4 +174,4 @@ corepack pnpm build:official
 - HTTP 统一走 `src/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。
 - 变更历史与引用关系是共享展示件（`asset-history/`），画面/变量/函数资源面板也消费同一份，不再在宿主复制。
 
-验证（Studio 根）：`node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs`；宿主行为测试在 `ui` 根执行 `node --test src/features/canvas-module/project-symbol-library.test.cjs`（编译真实共享 SFC）。
+验证（Studio 根）：`node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs`；宿主行为测试在 `ui` 根执行 `node --test scripts/project-symbol-library.test.cjs`（编译真实共享 SFC）。
