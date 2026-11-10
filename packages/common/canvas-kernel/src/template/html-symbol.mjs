@@ -6,6 +6,7 @@
 // 只有真正排版（浏览器排版 / canvas）交给宿主，本模块不依赖 window。
 
 import { evaluate, identifiers } from './expression.mjs'
+import { hasHtmlDirectives, htmlTemplateVariables, renderHtmlTemplate } from './html-directives.mjs'
 
 /** 与 JVM、共享校验保持一致的上限；超长源码直接拒绝，避免落库后拖垮排版。 */
 export const HTML_SYMBOL_MAX_SOURCE = 65536
@@ -50,6 +51,8 @@ export class HtmlSymbolScriptError extends Error {
 
 /** 取值脚本里赋值的变量名（按出现顺序去重）；编辑器据此避免把它们误生成参数。 */
 export function htmlSymbolScriptVariables(script) {
+  // 已注入完整引擎时按引擎判定（能识别 for / dim / 标签），否则退回行式写法。
+  if (scriptEngine) return htmlScriptLocalNames(script)
   const names = []
   for (const { name } of scriptStatements(script)) {
     if (!names.includes(name)) names.push(name)
@@ -58,13 +61,56 @@ export function htmlSymbolScriptVariables(script) {
 }
 
 /**
- * 解释「一行一个 name = 表达式」的取值脚本。
- * 表达式复用模板白名单求值器（不能调用任意 JS），按书写顺序执行，
- * 后面的行可以引用前面的结果；返回的变量会合并进 HTML 渲染作用域。
+ * 取值脚本引擎的注入点。
+ *
+ * 内核默认只用「一行一个 name = 表达式」的极简写法（零依赖、可独立测试）；
+ * 宿主（scada-ui）启动时注入项目共用的 VB 风格解释器，图元取值脚本就与
+ * 接口取值脚本、项目脚本资产使用同一套语义、同一套报错与同一套补全。
+ * 注入的是纯函数，内核仍然不 import 任何业务包，依赖方向不变。
+ */
+let scriptEngine = null
+
+/** 注入取值脚本引擎；传 null 恢复内置的行式解释。 */
+export function setHtmlScriptEngine(engine) {
+  scriptEngine = typeof engine?.evaluate === 'function' ? engine : null
+}
+
+/** 当前是否已注入外部引擎；编辑器据此切换提示文案（行式 / 完整语法）。 */
+export function htmlScriptEngineName() {
+  return scriptEngine?.name ?? 'lines'
+}
+
+/** 取出脚本里由引擎判定的局部变量名，供参数表排除「脚本自己算出来的名字」。 */
+export function htmlScriptLocalNames(script) {
+  const text = String(script ?? '')
+  if (!text.trim()) return []
+  if (scriptEngine?.locals) {
+    try {
+      return scriptEngine.locals(text)
+    } catch {
+      return []
+    }
+  }
+  try {
+    return scriptStatements(text).map((statement) => statement.name)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 解释取值脚本，返回要合并进渲染作用域的变量。
+ * 优先走注入的完整解释器（支持 if / for / 数组下标）；没有注入时退回行式写法，
+ * 保证 canvas-kernel 单独使用时行为不变。
  */
 export function evaluateHtmlSymbolScript(script, scope = {}) {
+  const text = String(script ?? '')
+  if (!text.trim()) return {}
+  if (scriptEngine) {
+    return scriptEngine.evaluate(text, scope)
+  }
   const values = {}
-  for (const { name, expression, line } of scriptStatements(script)) {
+  for (const { name, expression, line } of scriptStatements(text)) {
     try {
       values[name] = evaluate(expression, { ...scope, ...values })
     } catch (cause) {
@@ -114,13 +160,111 @@ function scriptStatements(script) {
 
 const INTERPOLATION = /\{\{([\s\S]*?)\}\}/g
 
+const DOCUMENT_DOCTYPE = /<!doctype[^>]*>/gi
+const DOCUMENT_HTML_TAG = /<\s*\/?\s*html\b[^>]*>/gi
+const DOCUMENT_HEAD_BLOCK = /<head\b[^>]*>([\s\S]*?)<\/\s*head\s*>/i
+const DOCUMENT_BODY_BLOCK = /<body\b[^>]*>([\s\S]*?)<\/\s*body\s*>/i
+const DOCUMENT_STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/\s*style\s*>/gi
+
+/**
+ * 整段网页 → 图元片段。作者常直接把一个完整 HTML 文件粘进来，但图元只是画面里的
+ * 一个盒子：`<head>` 里的 title / meta / link 没有意义，`<html>`、`<body>` 外壳也会
+ * 让快照变成非法 XML。这里只保留 head 里的 `<style>` 与 body 内容，
+ * 其余外壳丢掉；已经是片段时按原样返回，不做二次包装。
+ */
+export function htmlSymbolFragment(source) {
+  const text = String(source ?? '')
+  const head = DOCUMENT_HEAD_BLOCK.exec(text)
+  const styles = head ? (head[1].match(DOCUMENT_STYLE_BLOCK) ?? []).join('\n') : ''
+  const body = DOCUMENT_BODY_BLOCK.exec(text)
+  if (body) return scopeDocumentStyles(`${styles}\n${body[1]}`.trim())
+  // 没有 <body> 的「伪文档」：丢掉 head 外壳与 doctype / <html>，head 里的样式仍保留。
+  const rest = head ? text.replace(DOCUMENT_HEAD_BLOCK, '') : text
+  return scopeDocumentStyles(
+    `${styles}\n${rest.replace(DOCUMENT_DOCTYPE, '').replace(DOCUMENT_HTML_TAG, '')}`.trim()
+  )
+}
+
+/**
+ * 整段网页的样式常写给 `html` / `body` / `:root`，而图元只有一个固定尺寸的盒子。
+ * 把这三类选择器改写到图元根元素上，页面级背景、字体与 flex 布局才不会整块丢掉；
+ * 只改选择器位置（`{` 之前），声明值与 `@media` / `@keyframes` 前导原样保留。
+ */
+function scopeDocumentStyles(fragment) {
+  let out = ''
+  let segmentStart = 0
+  let index = 0
+  const text = String(fragment ?? '')
+  for (const match of text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/\s*style\s*>/gi)) {
+    const open = (match.index ?? 0) + match[0].indexOf('>') + 1
+    out += text.slice(segmentStart, open) + scopeCss(match[1])
+    segmentStart = open + match[1].length
+    index = segmentStart
+  }
+  if (index === 0) return text
+  return out + text.slice(segmentStart)
+}
+
+// 图元是一个固定尺寸的盒子，没有视口：vh / vw 换成百分比才有可预期的比例。
+const VIEWPORT_UNIT = /(-?\d*\.?\d+)(vh|vw|vmin|vmax)\b/gi
+
+function scopeCss(css) {
+  const scoped = css.replace(VIEWPORT_UNIT, (_, size) => `${size}%`)
+  let out = ''
+  let start = 0
+  let depth = 0
+  for (let index = 0; index < scoped.length; index += 1) {
+    const char = scoped[index]
+    if (char === '{') {
+      const prelude = scoped.slice(start, index)
+      // @media / @keyframes 等块的前导原样保留，里面的规则会继续按同一循环处理。
+      out += prelude.trimStart().startsWith('@') ? prelude : scopePrelude(prelude)
+      out += '{'
+      depth += 1
+      start = index + 1
+    } else if (char === '}') {
+      out += scoped.slice(start, index) + '}'
+      depth -= 1
+      start = index + 1
+    } else if (char === ';' && depth === 0) {
+      // 顶层 @import 之类已在外层拒绝；其余语句原样带过。
+      out += scoped.slice(start, index + 1)
+      start = index + 1
+    }
+  }
+  return out + scoped.slice(start)
+}
+
+// 只改选择器部分（前导空白与末尾注释不动），`html, body` 改写后去重成一条。
+function scopePrelude(prelude) {
+  const selectors = prelude.replace(
+    /(^|[,>+~(\s])(html|body|:root)(?=$|[\s,>+~.){])/gi,
+    '$1.' + HTML_SYMBOL_ROOT_CLASS
+  )
+  const parts = selectors.split(',')
+  if (parts.length < 2) return selectors
+  const seen = new Set()
+  return parts
+    .filter((part) => {
+      const key = part.trim()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .join(',')
+}
+
+/** 图元的排版容器：快照里的 foreignObject 与预览 iframe 用同一个类名。 */
+export const HTML_SYMBOL_ROOT_CLASS = 'scada-html-symbol'
+
 /** 图元标签白名单：够写卡片、仪表、表格与内联 SVG，不含任何可执行或可外链元素。 */
 const ALLOWED_TAGS = new Set([
   'div', 'span', 'p', 'b', 'i', 'strong', 'em', 'small', 'u', 's', 'br', 'hr', 'code', 'pre',
   'ul', 'ol', 'li', 'dl', 'dt', 'dd',
   'table', 'thead', 'tbody', 'tr', 'th', 'td',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-  'label', 'section', 'header', 'footer', 'figure', 'figcaption', 'img',
+  'label', 'section', 'header', 'footer', 'main', 'article', 'nav', 'aside', 'figure', 'figcaption',
+  'blockquote', 'address', 'time', 'mark', 'abbr', 'sub', 'sup', 'kbd', 'samp', 'var', 'img',
   'svg', 'g', 'rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'text', 'tspan',
   'style'
 ])
@@ -128,6 +272,8 @@ const ALLOWED_TAGS = new Set([
 /** 会连同内容一起丢弃的标签：它们要么能执行脚本，要么会发网络请求。 */
 const DROPPED_WITH_CONTENT = new Set([
   'script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'link', 'meta', 'base',
+  // 文档级外壳：整段网页粘贴进来时 <title>/<head> 的文字不是图元内容。
+  'title', 'head', 'noscript', 'dialog',
   'form', 'input', 'button', 'textarea', 'select', 'option', 'audio', 'video', 'source', 'track',
   'template', 'slot', 'canvas'
 ])
@@ -135,7 +281,7 @@ const DROPPED_WITH_CONTENT = new Set([
 const URL_ATTRIBUTES = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'poster'])
 
 /** 版面默认值：图元坐标固定，排版盒与图元同尺寸，作者只管内容与样式。 */
-export const HTML_SYMBOL_BASE_STYLE = `html,body{margin:0;padding:0;background:transparent}
+export const HTML_SYMBOL_BASE_STYLE = `html,body{margin:0;padding:0;width:100%;height:100%;background:transparent}
 *,*::before,*::after{box-sizing:border-box}
 body,.scada-html-symbol{width:100%;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
 --sym-body:#172b3c;--sym-outline:#b8d2e4;--sym-muted:#526b7e;--sym-accent:#38bdf8;
@@ -155,7 +301,15 @@ export class HtmlSymbolError extends Error {
 /** HTML 图元里的自由变量，按首次出现排序；编辑器据此生成参数表。 */
 export function htmlSymbolVariables(source) {
   const found = new Map()
-  const text = String(source ?? '')
+  const text = htmlSymbolFragment(source)
+  // 用了 Vue 风格指令时按模板解析收集：v-for 的局部变量不能进参数表，
+  // 否则「列表项变量」会被误当成用户要填的参数。
+  if (hasHtmlDirectives(text)) {
+    return htmlTemplateVariables(text).map((name) => {
+      const at = text.indexOf(name)
+      return { name, usages: at === -1 ? [] : [at] }
+    })
+  }
   for (const match of text.matchAll(INTERPOLATION)) {
     for (const name of identifiers(match[1])) {
       const entry = found.get(name) ?? { name, usages: [] }
@@ -171,10 +325,13 @@ export function htmlSymbolVariables(source) {
  * 求值失败带行列，编辑器可以直接定位到出错的那一行。
  */
 export function renderHtmlSymbol(source, scope = {}) {
-  const text = String(source ?? '')
-  if (text.length > HTML_SYMBOL_MAX_SOURCE) {
+  const text = htmlSymbolFragment(source)
+  if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE) {
     throw new Error(`HTML 图元源码不能超过 ${HTML_SYMBOL_MAX_SOURCE} 个字符`)
   }
+  // 用了 v-if / v-for / :attr 时走模板编译：结果同样是 HTML 字符串，
+  // 之后仍然过白名单清洗，不引入第二套渲染器，也不需要运行时 eval。
+  if (hasHtmlDirectives(text)) return renderHtmlTemplate(text, scope)
   return text.replace(INTERPOLATION, (match, expression, offset) => {
     try {
       return escapeHtml(textOf(evaluate(expression, scope)))
@@ -190,18 +347,18 @@ export function renderHtmlSymbol(source, scope = {}) {
  * 会被缩略图、导出与别的宿主消费，安全边界不能只靠某一处渲染环境。
  */
 export function sanitizeHtmlSymbol(source) {
-  const text = String(source ?? '')
-  if (text.length > HTML_SYMBOL_MAX_SOURCE) {
+  const text = htmlSymbolFragment(source)
+  if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE || text.length > HTML_SYMBOL_MAX_SOURCE) {
     throw new Error(`HTML 图元源码不能超过 ${HTML_SYMBOL_MAX_SOURCE} 个字符`)
   }
   if (/@import/i.test(text) || /url\(\s*['"]?\s*(?:https?:)?\/\//i.test(text)) {
     throw new Error('HTML 图元不能引用外部样式或资源；图片请内嵌为 data: URL')
   }
   const withoutBlocks = text.replace(
-    /<\s*(script|iframe|frame|frameset|object|embed|link|meta|base|form|input|button|textarea|select|option|audio|video|source|track|template|slot|canvas)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,
+    /<\s*(script|iframe|frame|frameset|object|embed|link|meta|base|form|input|button|textarea|select|option|audio|video|source|track|template|slot|canvas|title|head|noscript|dialog)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,
     ''
   ).replace(
-    /<\s*(script|iframe|frame|frameset|object|embed|link|meta|base|form|input|button|textarea|select|option|audio|video|source|track|canvas)\b[^>]*\/?>/gi,
+    /<\s*(script|iframe|frame|frameset|object|embed|link|meta|base|form|input|button|textarea|select|option|audio|video|source|track|canvas|title|head|noscript|dialog)\b[^>]*\/?>/gi,
     ''
   )
   return withoutBlocks.replace(/<\s*\/?\s*([A-Za-z][\w:-]*)([^>]*)>/g, (tag, raw, rest) => {
@@ -246,12 +403,12 @@ export function htmlSymbolSvgDocument(input) {
   const width = Number(input?.width) > 0 ? Number(input.width) : 128
   const height = Number(input?.height) > 0 ? Number(input.height) : 128
   const style = `${HTML_SYMBOL_BASE_STYLE}${input?.palette ? paletteStyle(input.palette) : ''}`
-  const html = String(input?.html ?? '')
+  const html = xmlSafeFragment(String(input?.html ?? ''))
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}" height="${round(height)}" ` +
     `viewBox="0 0 ${round(width)} ${round(height)}">` +
     `<foreignObject x="0" y="0" width="${round(width)}" height="${round(height)}">` +
-    `<div xmlns="http://www.w3.org/1999/xhtml" class="scada-html-symbol" style="width:${round(width)}px;height:${round(height)}px">` +
+    `<div xmlns="http://www.w3.org/1999/xhtml" class="${HTML_SYMBOL_ROOT_CLASS}" style="width:${round(width)}px;height:${round(height)}px">` +
     `<style>${escapeXmlText(style)}</style>${html}</div></foreignObject></svg>`
   )
 }
@@ -285,6 +442,52 @@ function round(value) {
 
 function escapeXmlText(value) {
   return String(value).replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[ch])
+}
+
+/**
+ * 快照文档必须是合法 XML，而 HTML 片段允许 `&nbsp;`、裸 `&`、CSS 里的 `>`。
+ * `<style>` 内容按文本转义（CSS 语义不变），其余部分只补裸 `&`，
+ * 已存在的实体保持原样，避免 `&amp;` 被重复转义。
+ */
+function xmlSafeFragment(fragment) {
+  const text = String(fragment ?? '')
+  const parts = []
+  let cursor = 0
+  for (const match of text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/\s*style\s*>/gi)) {
+    const start = match.index ?? 0
+    parts.push(bareAmpersand(text.slice(cursor, start)))
+    parts.push(`<style>${escapeXmlText(match[1])}</style>`)
+    cursor = start + match[0].length
+  }
+  parts.push(bareAmpersand(text.slice(cursor)))
+  return xmlStructuralFixes(parts.join(''))
+}
+
+function bareAmpersand(value) {
+  return value.replace(/&(?!(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, '&amp;')
+}
+
+/** HTML 空元素在 XML 快照里必须自闭合，否则整个文档解析失败、图元整块空白。 */
+const XML_VOID_TAGS = new Set(['br', 'hr', 'img', 'wbr', 'col', 'area'])
+
+/**
+ * 快照是 XML：内联 `<svg>` 不加命名空间会继承外层的 XHTML，浏览器把它当未知元素，
+ * 整块图形画不出来（这正是整段网页粘贴后画布空白的根因）。
+ * 这里补 xmlns 并把 HTML 空元素自闭合，其余内容保持原样。
+ */
+function xmlStructuralFixes(fragment) {
+  return String(fragment ?? '')
+    .replace(/<\s*svg\b([^>]*)>/gi, (tag, rest) =>
+      /\bxmlns\s*=/.test(rest)
+        ? tag
+        : `<svg xmlns="http://www.w3.org/2000/svg"${rest}>`
+    )
+    .replace(/<\s*([A-Za-z][\w:-]*)([^>]*?)\s*\/?>/g, (tag, raw, rest) => {
+      if (tag.startsWith('</')) return tag
+      const name = raw.toLowerCase()
+      if (!XML_VOID_TAGS.has(name) || /\/\s*$/.test(rest)) return tag
+      return `<${raw}${rest} />`
+    })
 }
 
 function escapeHtml(value) {

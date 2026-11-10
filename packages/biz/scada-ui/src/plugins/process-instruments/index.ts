@@ -28,112 +28,65 @@ const ProcessValueDisplay = defineComponent({
         'data-process-component': props.node.id,
         style: {
           alignItems: 'center',
-          background: '#08131d',
-          border: `2px solid ${props.node.state === 'alarm' ? '#fb7185' : '#38bdf8'}`,
-          color: '#e5f5ff',
+          background: 'transparent',
+          color: 'var(--sym-outline, #b8d2e4)',
           display: 'flex',
           flexDirection: 'column',
+          fontFamily: 'var(--font-mono, ui-monospace, monospace)',
           height: '100%',
           justifyContent: 'center',
-          overflow: 'hidden',
           width: '100%'
         }
       }, [
-        h('span', { style: { ...panelStyle, color: '#7dd3fc' } }, String(props.config.title ?? props.node.id)),
-        h('strong', { style: { fontSize: '28px', fontVariantNumeric: 'tabular-nums' } }, `${value} ${String(props.config.unit ?? '')}`.trim())
+        h('span', { style: { fontSize: 'clamp(16px, 22%, 40px)', fontWeight: '700' } }, value),
+        h('span', { style: panelStyle }, props.node.label ?? '')
       ])
     }
   }
 })
 
-const ProcessInspector = defineComponent({
-  name: 'ProcessInspector',
-  props: {
-    node: Object as PropType<SymbolNodeView>,
-    editing: Boolean,
-    update: Function as PropType<(patch: Record<string, unknown>) => void>
-  },
-  setup(props) {
-    return () => {
-      if (!props.node?.symbol.startsWith('process-')) {
-        return null
-      }
-      return h('button', {
-        type: 'button',
-        disabled: !props.editing,
-        'data-process-slot': 'inspector',
-        onClick: () => props.update?.({
-          config: { ...props.node?.config, decimals: 1, unit: '' }
-        })
-      }, '恢复仪表显示格式')
-    }
-  }
-})
+/**
+ * 过程仪表组件图元：演示「组件图元」这条路径——真实 Vue 组件直接挂在画布上，
+ * 拥有响应式与生命周期，而不是被截图成静态位图。
+ * 组件键 `process-value-display` 由资产引用；资产本身只存键，不存源码。
+ */
+export const PROCESS_VALUE_COMPONENT_KEY = 'process-value-display'
 
-const ProcessRuntimeSummary = defineComponent({
-  name: 'ProcessRuntimeSummary',
-  props: { node: Object as PropType<SymbolNodeView> },
-  setup(props) {
-    return () => {
-      if (!props.node?.symbol.startsWith('process-')) {
-        return null
-      }
-      return h('output', {
-        'data-process-slot': 'rightPanel',
-        style: panelStyle
-      }, `状态 ${props.node.quality ?? props.node.state ?? 'idle'}`)
-    }
-  }
-})
+const PROCESS_VALUE_SYMBOL = {
+  id: 'process-value',
+  name: '数值显示（组件）',
+  category: '过程仪表面板',
+  width: 160,
+  height: 72,
+  // parts 是静态兜底：导出、缩略图与没有注册组件的宿主按它绘制。
+  parts: [
+    {
+      id: 'frame',
+      d: 'M0 0H160V72H0Z',
+      fill: 'none',
+      stroke: 'outline',
+      strokeWidth: 0
+    },
+    { id: 'label', text: '--', x: 80, y: 42, fontSize: 20, fill: 'outline' }
+  ],
+  ports: [],
+  signals: [],
+  component: ProcessValueDisplay,
+  previewComponent: true,
+  properties: [
+    { key: 'decimals', label: '小数位数', kind: 'number' as const, default: 1 }
+  ]
+}
 
 export const PROCESS_INSTRUMENTS_PLUGIN: CanvasPlugin = {
   id: 'process-instruments',
-  symbols: [
-    {
-      id: 'process-value-display',
-      name: '数值显示器',
-      category: '仪表',
-      width: 160,
-      height: 88,
-      parts: [
-        { id: 'body', d: 'M 2 2 H 158 V 86 H 2 Z', fill: 'body', stroke: 'outline', strokeWidth: 2 },
-        { id: 'value', text: '00.0', y: 58, fontSize: 28, fill: 'accent' }
-      ],
-      ports: [],
-      component: ProcessValueDisplay,
-      properties: [
-        { key: 'title', label: '标题', kind: 'text', default: '过程值' },
-        { key: 'unit', label: '单位', kind: 'text', default: '' },
-        { key: 'decimals', label: '小数位', kind: 'number', default: 1 }
-      ],
-      events: [
-        {
-          id: 'show-process-value',
-          kind: 'DOUBLE_CLICK',
-          label: '双击显示过程值',
-          onEvent(_payload, node) {
-            return [{ type: 'SHOW_MESSAGE', message: `${node.id}：${node.value ?? '--'}` }]
-          }
-        }
-      ],
-      render({ group, node, palette }) {
-        const label = new Text({
-          text: String(node.config?.title ?? '过程值'),
-          x: 8,
-          y: 6,
-          width: 144,
-          fontSize: 12,
-          textAlign: 'center',
-          fill: palette.accent ?? '#38bdf8',
-          hittable: false
-        })
-        group.add(label)
-        return () => label.remove()
-      }
-    }
-  ],
-  slots: {
-    inspector: [ProcessInspector],
-    rightPanel: [ProcessRuntimeSummary]
-  }
+  symbols: [PROCESS_VALUE_SYMBOL]
 }
+
+/** 组件的渲染实现；注册表用它把资产里的组件键解析成真正的组件。 */
+export const PROCESS_VALUE_COMPONENTS = {
+  [PROCESS_VALUE_COMPONENT_KEY]: ProcessValueDisplay
+}
+
+// 保留旧的导出名，避免宿主侧引用断裂。
+export { ProcessValueDisplay, Text }

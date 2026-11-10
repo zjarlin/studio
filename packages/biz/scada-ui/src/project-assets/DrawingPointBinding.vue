@@ -10,6 +10,7 @@ import type {
   DrawingNode,
   DrawingShape
 } from '../graphics/scene.mjs'
+import DrawingApiBinding from './DrawingApiBinding.vue'
 
 const props = defineProps<{
   node: DrawingNode | DrawingShape
@@ -18,6 +19,8 @@ const props = defineProps<{
   variables: ScadaResource[]
   /** 是否展示「设备 + 点位」绑定；没有设备模型的宿主只保留变量绑定。 */
   deviceBinding?: boolean
+  /** 可绑定的接口资产（接口库）；为空时不显示接口取值。 */
+  apis?: { code: string; name: string }[]
 }>()
 const emit = defineEmits<{ device: [id: string] }>()
 const { t } = useI18n()
@@ -217,6 +220,13 @@ onBeforeUnmount(() => {
     </ElSelect>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="deviceId && !loading && !points.length">{{ t('scada.noConfiguredPoints') }}</p>
+    <DrawingApiBinding
+      v-if="apis && apis.length"
+      :apis="apis"
+      :binding="node.binding"
+      :editing="editing"
+      @update="(binding) => props.update({ binding })"
+    />
     <template v-if="node.binding">
       <label
         >{{ t('scada.bindingUnit')

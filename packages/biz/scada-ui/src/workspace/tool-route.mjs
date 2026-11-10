@@ -1,0 +1,25 @@
+// 「工作台」把图元工坊与接口库合成一个侧栏入口后，旧的深链接与快照仍可能带
+// tool=symbols / tool=apis。这里只做纯映射，页面状态与 URL 同步留在 composable。
+export const WORKSHOP_TABS = ['symbols', 'apis']
+
+/** 旧工具名 → 工作台入口 + 页签。 */
+const LEGACY = {
+  symbols: { tool: 'workshop', tab: 'symbols' },
+  apis: { tool: 'workshop', tab: 'apis' }
+}
+
+export function resolveTool(value) {
+  if (!value) return {}
+  return LEGACY[value] ?? { tool: value }
+}
+
+export function isWorkshopTab(value) {
+  return WORKSHOP_TABS.includes(value)
+}
+
+/** 页签优先级：旧 tool 深链接 > workshopTab 查询参数 > 页面默认页签。 */
+export function resolveWorkshopTab(tool, queryTab, initialTab = 'symbols') {
+  const resolved = resolveTool(tool)
+  if (resolved.tab) return resolved.tab
+  return isWorkshopTab(queryTab) ? queryTab : initialTab
+}

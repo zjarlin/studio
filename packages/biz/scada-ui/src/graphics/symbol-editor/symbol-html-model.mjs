@@ -5,7 +5,7 @@ import {
   HTML_SYMBOL_RUNTIME_VARIABLES,
   HTML_SYMBOL_SAMPLE_VALUES,
   evaluateHtmlSymbolScript,
-  htmlSymbolScriptVariables,
+  htmlScriptLocalNames,
   htmlSymbolVariables,
   renderHtmlSymbol,
   sanitizeHtmlSymbol
@@ -45,7 +45,7 @@ export function htmlPlaceholderParts(width = 128, height = 128) {
  */
 export function htmlParameters(source, previous = [], script = '') {
   const runtime = new Set(HTML_SYMBOL_RUNTIME_VARIABLES)
-  const derived = new Set(htmlSymbolScriptVariables(script))
+  const derived = new Set(htmlScriptLocalNames(script))
   const names = htmlSymbolVariables(String(source ?? ''))
     .map((entry) => entry.name)
     .filter((name) => !runtime.has(name) && !derived.has(name))
@@ -75,7 +75,7 @@ export function symbolContentFromHtml(input) {
     .filter((entry) => !runtime.has(entry.name))
     .map(({ name, type, value }) => ({ name, type, value }))
   const script = typeof input?.script === 'string' ? input.script : ''
-  const derived = new Set(htmlSymbolScriptVariables(script))
+  const derived = new Set(htmlScriptLocalNames(script))
   const scope = { ...HTML_SYMBOL_SAMPLE_VALUES, ...parameterScope(parameters) }
   const html = sanitizeHtmlSymbol(
     renderHtmlSymbol(source, { ...scope, ...evaluateHtmlSymbolScript(script, scope) })

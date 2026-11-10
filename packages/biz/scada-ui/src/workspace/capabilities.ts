@@ -28,7 +28,7 @@ export interface CanvasWorkspaceCapabilities {
 }
 
 const defaults: Required<CanvasWorkspaceCapabilities> = {
-  tools: ['drawing', 'dashboards', 'symbols', 'apis', 'variables', 'functions', 'devices', 'flows', 'run-link'],
+  tools: ['drawing', 'dashboards', 'workshop', 'variables', 'functions', 'devices', 'flows', 'run-link'],
   bundles: true,
   archivedViews: true,
   projectImport: true,
@@ -47,9 +47,12 @@ export function configureCanvasWorkspace(capabilities: CanvasWorkspaceCapabiliti
 }
 
 export function canvasWorkspaceCapabilities(): Required<CanvasWorkspaceCapabilities> {
-  const tools =
+  // 宿主仍可能声明旧工具名（symbols / apis）：统一映射到工作台入口，侧栏不出现第二行。
+  const legacy: Record<string, WorkspaceTool> = { symbols: 'workshop', apis: 'workshop' }
+  const requested =
     Array.isArray(configured.tools) && configured.tools.length
       ? configured.tools
       : defaults.tools
+  const tools = [...new Set(requested.map((tool) => legacy[tool] ?? tool))]
   return { ...defaults, ...configured, tools }
 }

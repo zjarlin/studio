@@ -36,6 +36,13 @@ export interface SymbolDefinition {
   signals: string[]
   template?: { source: string; parameters?: Array<{ name: string; type: 'number' | 'string' | 'boolean'; value: unknown }> }
   html?: { source: string; parameters?: Array<{ name: string; type: 'number' | 'string' | 'boolean'; value: unknown }>; script?: string }
+  /**
+   * 组件图元：声明「用宿主注册的哪个 Vue 组件来画」。
+   * 组件代码由宿主在构建期打进应用（真实 Vue SFC，可用响应式/动画/生命周期），
+   * 资产里只保存组件键，不保存可执行源码——因此不新增「资产能跑任意脚本」的风险。
+   * parts 仍是必需的静态兜底：缩略图、导出与没有该组件的宿主按它绘制。
+   */
+  component?: { key: string }
 }
 
 /** 只读节点视图：事件/属性回调的上下文，禁止回写文档。 */

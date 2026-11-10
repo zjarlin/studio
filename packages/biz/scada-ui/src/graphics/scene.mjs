@@ -74,11 +74,56 @@ export function emptyScene() {
   }
 }
 
+/** 接口取值的字段路径：只接受 a.b[0].c 这种点/下标访问，不执行任何表达式。 */
+const API_VALUE_PATH = /^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*|\[[0-9]{1,4}\])*$/
+
+/** 接口取值脚本上限：与后端校验一致；脚本只做取值，不做请求。 */
+export const API_SCRIPT_MAX = 8192
+
+/**
+ * 接口取值：`code` 指向接口资产；取值方式二选一——
+ * - `path`：`data.trend[0].value` 这种点/下标访问，标量场景最省；
+ * - `script`：需要遍历、求和、拼字符串时写的取值脚本（VB 风格，沙箱解释执行）。
+ * 两者都给时脚本优先，但仍然要求 path 合法，避免配置看起来生效实则被忽略。
+ */
+export function validateApiBinding(value) {
+  if (value == null) return undefined
+  fail(typeof value !== 'object' || Array.isArray(value), 'invalidBinding')
+  fail(
+    typeof value.code !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(value.code),
+    'invalidBinding'
+  )
+  const hasPath = typeof value.path === 'string' && Boolean(value.path.trim())
+  const script = typeof value.script === 'string' ? value.script : ''
+  fail(!hasPath && !script.trim(), 'invalidBinding')
+  if (hasPath) {
+    fail(
+      String(value.path).trim().length > 200 || !API_VALUE_PATH.test(String(value.path).trim()),
+      'invalidBinding'
+    )
+  }
+  fail(script.length > API_SCRIPT_MAX, 'invalidBinding')
+  fail(
+    !Number.isInteger(value.maxAgeMillis) || !finite(value.maxAgeMillis, 1000, 3600000),
+    'invalidBinding'
+  )
+  return {
+    code: value.code,
+    ...(hasPath ? { path: String(value.path).trim() } : {}),
+    ...(script.trim() ? { script } : {}),
+    maxAgeMillis: value.maxAgeMillis
+  }
+}
+
 export function validateBinding(value) {
   if (value == null) {
     return undefined
   }
-  if (value.variableId != null) {
+  const hasApi = value.api != null
+  if (hasApi) {
+    // 接口取值与位号/点位互斥：同一个图元只有一个数据来源，避免两路读数互相覆盖。
+    fail(Boolean(value.variableId || value.deviceId || value.key), 'invalidBinding')
+  } else if (value.variableId != null) {
     fail(
       typeof value.variableId !== 'string' || !/^[1-9][0-9]{0,18}$/.test(value.variableId),
       'invalidBinding'
@@ -112,9 +157,11 @@ export function validateBinding(value) {
     'invalidBinding'
   )
   return {
-    ...(value.variableId
-      ? { variableId: value.variableId }
-      : { deviceId: value.deviceId, key: value.key }),
+    ...(hasApi
+      ? { api: validateApiBinding(value.api) }
+      : value.variableId
+        ? { variableId: value.variableId }
+        : { deviceId: value.deviceId, key: value.key }),
     unit: value.unit,
     decimals: value.decimals,
     maxAgeMillis: value.maxAgeMillis,

@@ -308,6 +308,112 @@ class ScadaAssetStoreTest {
     }
 
     @Test
+    fun `整段 HTML 文档按图元片段校验而不是拒绝 meta`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            val content = mapOf(
+                "category" to "项目图库", "width" to 128, "height" to 128,
+                "parts" to listOf(mapOf("id" to "html_frame", "d" to "M0 0H128V128H0Z",
+                    "fill" to "none", "stroke" to "none", "strokeWidth" to 0)),
+                "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
+                "html" to mapOf(
+                    "source" to "<!doctype html><html><head><meta charset=\"utf-8\">" +
+                        "<title>页面标题</title><style>body{margin:0}</style></head>" +
+                        "<body><main><p>图元内容</p></main></body></html>",
+                    "parameters" to emptyList<Any?>(),
+                ),
+            )
+            val saved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_document",
+                name = "整页粘贴", kind = "SYMBOL", content = content)).assets.single()
+            assertEquals("custom_document", saved.code)
+
+            val nestedScript = content + ("html" to mapOf(
+                "source" to "<html><head><meta charset=\"utf-8\"></head><body>" +
+                    "<div><script>alert(1)</script></div></body></html>",
+                "parameters" to emptyList<Any?>()))
+            assertFailsWith<ValidationException> {
+                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_document_bad",
+                    name = "整页脚本", kind = "SYMBOL", content = nestedScript))
+            }
+        }
+    }
+
+    @Test
+    fun `图表图元保存声明并与模板互斥`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            val content = mapOf(
+                "category" to "项目图表", "width" to 320, "height" to 180,
+                "parts" to listOf(mapOf("id" to "chart_frame", "d" to "M0 0H320V180H0Z",
+                    "fill" to "none", "stroke" to "none", "strokeWidth" to 0)),
+                "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
+                "chart" to mapOf(
+                    "kind" to "LINE", "label" to "出水温度", "unit" to "℃", "decimals" to 1,
+                    "data" to listOf(1, 3, 2, 5), "max" to 100,
+                ),
+            )
+            val saved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_chart_line",
+                name = "折线图元", kind = "SYMBOL", content = content)).assets.single { it.code == "custom_chart_line" }
+            assertEquals("LINE", (saved.content["chart"] as Map<*, *>)["kind"])
+            for (bad in listOf(
+                mapOf("kind" to "SCATTER"),
+                mapOf("kind" to "BAR", "decimals" to 9),
+                mapOf("kind" to "PIE", "data" to List(241) { it }),
+                mapOf("kind" to "RADAR", "extra" to 1),
+            )) {
+                assertFailsWith<ValidationException> {
+                    store.saveResource("10", ScadaResourceSave(expectedRevision = store.state("10").revision,
+                        code = "custom_chart_bad", name = "坏图表", kind = "SYMBOL", content = content + ("chart" to bad)))
+                }
+            }
+            val both = content + ("template" to mapOf("source" to "<rect/>", "parameters" to emptyList<Any?>()))
+            assertFailsWith<ValidationException> {
+                store.saveResource("10", ScadaResourceSave(expectedRevision = store.state("10").revision,
+                    code = "custom_chart_both", name = "模板与图表并存", kind = "SYMBOL", content = both))
+            }
+        }
+    }
+
+    @Test
+    fun `画面图元的接口取值校验路径并与位号点位互斥`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "trend_api", name = "趋势接口",
+                kind = "API", content = mapOf("method" to "GET", "url" to "https://example.test/trend")))
+            fun screen(binding: Map<String, Any?>) = listOf(
+                mapOf("id" to "screen_chart", "name" to "图表画面", "scadaDrawing" to mapOf(
+                    "nodes" to emptyList<Any>(),
+                    "shapes" to listOf(mapOf(
+                        "id" to "trend", "kind" to "rectangle", "binding" to binding,
+                        "width" to 100, "height" to 60,
+                    )),
+                )),
+            )
+            val binding = mapOf(
+                "api" to mapOf("code" to "trend_api", "path" to "data.trend[0].value", "maxAgeMillis" to 30000),
+                "unit" to "", "decimals" to 2, "maxAgeMillis" to 30000, "runningValue" to "", "alarmValue" to "",
+            )
+            val state = store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, screen(binding), emptyMap()))
+            val saved = state.assets.single { it.kind == "SCREEN" && it.code == "screen_chart" }
+            assertTrue(references(saved, state.assets.single { it.kind == "API" && it.code == "trend_api" }))
+            assertFailsWith<BusinessException> {
+                store.deleteResource("10", ScadaResourceDelete(
+                    state.assets.single { it.kind == "API" }.id, state.assets.single { it.kind == "API" }.revision))
+            }
+            // 接口标识、字段路径、有效期、数据来源互斥各自都要拒绝。
+            for (bad in listOf(
+                binding + ("api" to mapOf("code" to "missing_api", "path" to "data", "maxAgeMillis" to 30000)),
+                binding + ("api" to mapOf("code" to "trend_api", "path" to "data..value", "maxAgeMillis" to 30000)),
+                binding + ("api" to mapOf("code" to "trend_api", "path" to "data.bad-path", "maxAgeMillis" to 30000)),
+                binding + ("api" to mapOf("code" to "trend_api", "path" to "data", "maxAgeMillis" to 10)),
+                binding + ("api" to mapOf("code" to "trend_api", "path" to "data", "maxAgeMillis" to 30000, "extra" to 1)),
+                binding + ("variableId" to "1"),
+            )) {
+                assertFailsWith<ValidationException> {
+                    store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, screen(bad), emptyMap()))
+                }
+            }
+        }
+    }
+
+    @Test
     fun `归档流程恢复原身份并保留编辑修订`(@TempDir directory: Path) {
         fixture(directory) { database, _, store ->
             val input = ScadaResourceSave(expectedRevision = "0", code = "process_flow", name = "工艺流程", kind = "FLOW",

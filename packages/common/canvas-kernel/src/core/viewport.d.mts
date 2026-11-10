@@ -19,3 +19,18 @@ export function zoomCanvasAt(
   anchor: CanvasPoint | undefined
 ): CanvasViewport
 export function wheelCanvasZoomFactor(deltaY: number): number
+
+export type CanvasFitMode = 'contain' | 'cover' | 'width'
+
+export interface CanvasFitOptions {
+  viewportWidth: number
+  viewportHeight: number
+  contentWidth: number
+  contentHeight: number
+  mode?: CanvasFitMode
+  /** contain 模式下四周合计留白，默认 32。 */
+  gap?: number
+}
+
+export const CANVAS_FIT_MODES: CanvasFitMode[]
+export function fitCanvasView(options: CanvasFitOptions): CanvasViewport

@@ -41,6 +41,21 @@ export interface SymbolSvg {
   source: string
 }
 
+/**
+ * 图表图元：图表类型 + 展示参数 + 示例数据。
+ * 运行时若有接口/点位数据，按同一份声明重新生成 parts；没有就用示例数据画空态。
+ */
+export interface SymbolChart {
+  kind: 'LINE' | 'BAR' | 'PIE' | 'GAUGE' | 'RADAR'
+  label?: string
+  unit?: string
+  decimals?: number
+  min?: number
+  max?: number
+  data?: unknown[]
+  series?: { label?: string; points?: { x: number; y: number }[] }[]
+}
+
 export interface SymbolDefinition {
   code: string
   name?: string
@@ -54,8 +69,15 @@ export interface SymbolDefinition {
   template?: SymbolTemplate
   /** HTML 图元：排版后截快照绘制，与 template 二选一。 */
   html?: SymbolHtml
-  /** 标准 SVG 来源（AI 生成入口），与 template / html 三选一。 */
+  /** 标准 SVG 来源（AI 生成入口），与 template / html / chart 四选一。 */
   svg?: SymbolSvg
+  /** 图表图元：类型 + 示例数据；运行时按接口数据重新生成 parts。 */
+  chart?: SymbolChart
+  /**
+   * 组件图元：只保存宿主注册的组件键。组件源码属于应用，不属于资产，
+   * 因此资产里不放可执行代码；没有该组件的宿主按 parts 绘制。
+   */
+  component?: { key: string }
 }
 export type SymbolState = 'idle' | 'running' | 'alarm' | 'offline'
 export const INDUSTRIAL_SYMBOLS: SymbolDefinition[]

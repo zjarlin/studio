@@ -3,6 +3,18 @@
 import { configureCanvasModule, type CanvasModuleHost } from './api/http'
 import { INDUSTRIAL_SYMBOLS_PLUGIN } from '../../../common/canvas-kernel/src/plugin/industrial-symbols.mjs'
 import type { CanvasPlugin } from '../../../common/canvas-kernel/src/plugin/types.d.mts'
+import { setHtmlScriptEngine } from '../../../common/canvas-kernel/src/template/html-symbol.mjs'
+import { htmlScriptEngine } from './runtime/html-script-engine.mjs'
+import { registerSymbolComponents } from './graphics/symbol-components.mjs'
+import { PROCESS_VALUE_COMPONENTS } from './plugins/process-instruments'
+
+// 图元取值脚本与项目脚本资产共用同一份解释器：模块被导入即生效，
+// 不需要宿主额外接线，也不给 canvas-kernel 增加业务依赖。
+setHtmlScriptEngine(htmlScriptEngine)
+
+// 组件图元：资产里只存组件键，实现由应用注册在这里。
+// 新增组件图元时把实现加进这张表，编辑器「组件」页签即可自动列出。
+registerSymbolComponents(PROCESS_VALUE_COMPONENTS)
 
 export interface CanvasModuleManifest {
   id: 'scada'

@@ -1,6 +1,7 @@
 // 工业图元采用 128 × 128 的统一坐标；路径同时供画布、缩略图和 SVG 导出消费。
 // 图元取色随主题（深色 / 白天）变化，取值与说明在 ../theme/canvas-theme.mjs。
 import * as htmlSymbolModule from '../template/html-symbol.mjs'
+import { normalizeChartSpec } from '../template/chart-symbol.mjs'
 const path = (id, d, fill = 'none', stroke = 'outline', strokeWidth = 2) => ({
   id,
   d,
@@ -410,8 +411,17 @@ export function validateSymbolDefinition(value) {
   }
   const html = value.html !== undefined ? validateSymbolHtml(value.html) : undefined
   const svg = value.svg !== undefined ? validateSymbolSvg(value.svg) : undefined
-  if ([value.template !== undefined, html !== undefined, svg !== undefined].filter(Boolean).length > 1) {
-    throw new Error('图元模板、HTML 与 SVG 只能三选一：同一个图元不要同时写多种配方')
+  const chart = value.chart !== undefined ? normalizeChartSpec(value.chart) : undefined
+  if (
+    [value.template !== undefined, html !== undefined, svg !== undefined, chart !== undefined].filter(Boolean)
+      .length > 1
+  ) {
+    throw new Error('图元模板、HTML、SVG 与图表只能四选一：同一个图元不要同时写多种配方')
+  }
+  // 组件图元与上面四种互斥：它画的是宿主组件，其余四种画的是资产里的源码。
+  const component = value.component !== undefined ? validateSymbolComponent(value.component) : undefined
+  if (component && [value.template !== undefined, html !== undefined, svg !== undefined, chart !== undefined].some(Boolean)) {
+    throw new Error('组件图元不能再写模板、HTML、SVG 或图表：外观由宿主组件决定')
   }
   return {
     code: value.code,
@@ -425,7 +435,24 @@ export function validateSymbolDefinition(value) {
     ...(value.template !== undefined ? { template: validateSymbolTemplate(value.template) } : {}),
     ...(html ? { html } : {}),
     ...(svg ? { svg } : {}),
+    ...(chart ? { chart } : {}),
+    ...(component ? { component } : {}),
   }
+}
+
+/** 组件键：只允许标识符形状，指向宿主在构建期注册的组件，不承载任何源码。 */
+const COMPONENT_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
+function validateSymbolComponent(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('图元组件声明无效')
+  }
+  if (Object.keys(value).some((key) => key !== 'key')) {
+    throw new Error('图元组件声明包含未支持字段')
+  }
+  if (typeof value.key !== 'string' || !COMPONENT_KEY.test(value.key)) {
+    throw new Error('图元组件键无效：应为字母开头的标识符，指向宿主注册的组件')
+  }
+  return { key: value.key }
 }
 
 const TEMPLATE_PARAMETER_TYPES = new Set(['number', 'string', 'boolean'])

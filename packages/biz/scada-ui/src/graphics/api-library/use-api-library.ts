@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { archiveScadaAsset, saveScadaAsset } from '../../api/scadaApi'
 import { canvasRequest } from '../../api/http'
 import { validateApiContent, type ScadaResource } from '../../runtime/assets.mjs'
+import { openApiContent, openApiOperations, parseOpenApiDocument } from './openapi.mjs'
 
 export interface ApiHeader {
   name: string
@@ -59,6 +60,8 @@ export function useApiLibrary(io: ApiLibraryIo) {
   const testing = ref(false)
   const testResult = ref('')
   const testError = ref('')
+  const importVisible = ref(false)
+  const importBusy = ref(false)
   let context = 0
 
   const apis = computed(() => io.assets().filter((asset) => asset.kind === 'API'))
@@ -73,13 +76,18 @@ export function useApiLibrary(io: ApiLibraryIo) {
   })
 
   watch(dialogVisible, (value) => io.onDirty(value))
-  watch(saving, (value) => io.onSaving(value), { immediate: true })
+  watch(importVisible, (value) => io.onDirty(value))
+  watch([saving, importBusy], ([savingValue, importValue]) => io.onSaving(savingValue || importValue), {
+    immediate: true
+  })
   watch(
     () => io.projectId(),
     () => {
       context++
       dialogVisible.value = false
+      importVisible.value = false
       saving.value = false
+      importBusy.value = false
       testing.value = false
       testResult.value = ''
       testError.value = ''
@@ -219,14 +227,78 @@ export function useApiLibrary(io: ApiLibraryIo) {
     }
   }
 
-  async function archive(asset: ScadaResource) {
+  function openImport() {
+    if (io.disabled() || saving.value) return
+    importVisible.value = true
+  }
+
+  /**
+   * OpenAPI 导入：逐条按同一份协议保存，冲突改名不覆盖。
+   * 失败时报告已成功/失败条数，已经写进去的资产保持原样——批量导入不做静默回滚。
+   */
+  async function importOpenApi(payload: { text: string; baseUrl: string }) {
+    if (importBusy.value || io.disabled()) return
+    const current = context
+    const projectId = io.projectId()
+    importBusy.value = true
+    try {
+      const document = parseOpenApiDocument(payload.text)
+      const drafts = openApiOperations(document, { baseUrl: payload.baseUrl })
+      const taken = new Set(apis.value.map((asset) => asset.code))
+      let created = 0
+      const failures: string[] = []
+      for (const draft of drafts) {
+        if (current !== context) return
+        let code = draft.code
+        let suffix = 2
+        while (taken.has(code)) {
+          const tail = '_' + suffix
+          code = draft.code.slice(0, 80 - tail.length) + tail
+          suffix += 1
+        }
+        taken.add(code)
+        try {
+          const content = openApiContent(draft)
+          validateApiContent(content)
+          const state = await saveScadaAsset(projectId, {
+            expectedRevision: '0',
+            code,
+            name: draft.name,
+            kind: 'API',
+            content
+          })
+          if (current !== context) return
+          io.onAssets(state.assets)
+          created += 1
+        } catch (error) {
+          failures.push(`${draft.code}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      if (current !== context) return
+      importVisible.value = false
+      if (!failures.length) {
+        ElMessage.success(`已导入 ${created} 个接口资产`)
+      } else {
+        ElMessage.warning(
+          `已导入 ${created} 个，失败 ${failures.length} 个：${failures.slice(0, 3).join('；')}`
+        )
+      }
+    } catch (error) {
+      if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      if (current === context) importBusy.value = false
+    }
+  }
+
+  /** 从接口库真正移除资产：仍被画面/事件引用时后端会拒绝并告知引用方。 */
+  async function remove(asset: ScadaResource) {
     if (io.disabled() || saving.value) return
     try {
-      await ElMessageBox.confirm(`归档接口「${asset.name}」？画面里引用它的动作会立即失效。`, '归档接口', {
-        type: 'warning',
-        confirmButtonText: '归档',
-        cancelButtonText: '取消'
-      })
+      await ElMessageBox.confirm(
+        `删除接口「${asset.name}」？仍被画面事件或图元取值引用时不会被删除。`,
+        '删除接口',
+        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+      )
     } catch {
       return
     }
@@ -240,7 +312,7 @@ export function useApiLibrary(io: ApiLibraryIo) {
       if (current !== context) return
       io.onAssets(state.assets)
       if (form.id === asset.id) dialogVisible.value = false
-      ElMessage.success('接口资产已归档')
+      ElMessage.success('接口资产已删除')
     } catch (error) {
       if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
     } finally {
@@ -250,6 +322,11 @@ export function useApiLibrary(io: ApiLibraryIo) {
 
   return {
     METHODS,
+    importVisible,
+    importBusy,
+    openImport,
+    importOpenApi,
+    remove,
     keyword,
     dialogVisible,
     form,
@@ -264,6 +341,5 @@ export function useApiLibrary(io: ApiLibraryIo) {
     close: () => (dialogVisible.value = false),
     save,
     runTest,
-    archive
   }
 }

@@ -14,7 +14,9 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { useI18n } from '../host/i18n'
 import { canvasProjectContext } from '../host/project-context'
 import { canvasWorkspaceCapabilities } from './capabilities'
+import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
+import { useRuntimeFullscreen } from './useRuntimeFullscreen'
 import request from '../host/request'
 import type { DrawingScene } from '../graphics/scene.mjs'
 import {
@@ -36,8 +38,7 @@ type EditorMode = 'edit' | 'run'
 export type WorkspaceTool =
   | 'drawing'
   | 'dashboards'
-  | 'symbols'
-  | 'apis'
+  | 'workshop'
   | 'variables'
   | 'functions'
   | 'devices'
@@ -46,8 +47,7 @@ export type WorkspaceTool =
 const allTools: WorkspaceTool[] = [
   'drawing',
   'dashboards',
-  'symbols',
-  'apis',
+  'workshop',
   'variables',
   'functions',
   'devices',
@@ -56,6 +56,10 @@ const allTools: WorkspaceTool[] = [
 ]
 type DialogAction = 'viewCreate' | 'viewRename' | 'viewSaveTemplate' | 'projectImport'
 export type ViewCommand = 'rename' | 'duplicate' | 'delete' | 'startup'
+
+/** 工作台内的两个页签；图元工坊与接口库不再各占一个侧栏入口。 */
+export type WorkshopTab = 'symbols' | 'apis'
+
 
 interface WorkspaceSnapshot {
   projectState: ScadaProjectState
@@ -67,17 +71,22 @@ interface WorkspaceSnapshot {
 export function useProjectWorkspace(
   initialMode: EditorMode = 'edit',
   initialTool: WorkspaceTool = 'drawing',
-  initialDeviceTab = 'live'
+  initialDeviceTab = 'live',
+  initialWorkshopTab: WorkshopTab = 'symbols'
 ) {
   const { t } = useI18n()
   const capabilities = canvasWorkspaceCapabilities()
   const tools = capabilities.tools.length ? capabilities.tools : allTools
-  const defaultTool = tools.includes(initialTool) ? initialTool : tools[0]
+  // 旧页面的 initialTool 仍可能是 symbols / apis，统一落到工作台入口。
+  const initial = resolveTool(initialTool)
+  const defaultTool = initial.tool && tools.includes(initial.tool) ? initial.tool : tools[0]
   const route = useRoute()
   const router = useRouter()
   const queryString = (key: string) =>
     typeof route.query[key] === 'string' ? (route.query[key] as string) : ''
   const workspace = ref<HTMLElement>()
+  // 运行态全屏的申请/回收；手势判断与浏览器拒绝都收敛在这个 composable 里。
+  const { requestRuntimeFullscreen, leaveRuntimeFullscreen } = useRuntimeFullscreen(workspace)
   const projects = ref<ScadaProject[]>([])
   const views = ref<ScadaView[]>([])
   const archivedViews = ref<{ id: string; code: string; name: string; revision: string }[]>([])
@@ -97,10 +106,14 @@ export function useProjectWorkspace(
       ? (queryString('mode') as EditorMode)
       : initialMode
   )
+  const resolvedTool = resolveTool(queryString('tool'))
   const tool = ref<WorkspaceTool>(
-    tools.includes(queryString('tool') as WorkspaceTool)
-      ? (queryString('tool') as WorkspaceTool)
+    resolvedTool.tool && tools.includes(resolvedTool.tool as WorkspaceTool)
+      ? (resolvedTool.tool as WorkspaceTool)
       : defaultTool
+  )
+  const workshopTab = ref<WorkshopTab>(
+    resolveWorkshopTab(queryString('tool'), queryString('workshopTab'), initialWorkshopTab) as WorkshopTab
   )
   const deviceId = ref(queryString('device'))
   const deviceTab = ref(queryString('deviceTab') || initialDeviceTab)
@@ -318,7 +331,11 @@ export function useProjectWorkspace(
     startViewId.value = snapshot.viewState.startViewId ?? ''
     selectedViewId.value = snapshot.selectedId
     if (snapshot.selectedTool) {
-      tool.value = snapshot.selectedTool
+      const requested = resolveTool(snapshot.selectedTool)
+      if (requested.tool && tools.includes(requested.tool as WorkspaceTool)) {
+        tool.value = requested.tool as WorkspaceTool
+      }
+      if (requested.tab) workshopTab.value = requested.tab
     }
     generation.value++
     editorDirty.value = false
@@ -459,25 +476,13 @@ export function useProjectWorkspace(
     }
   }
 
-  /**
-   * 报警定位：切到引用该位号的画面并高亮图元。
-   * 复用 changeEditor 的未保存确认与 URL 同步，不复制一套切画面逻辑。
-   */
-  async function openAlarmTarget(target: { viewId: string; nodeId: string }) {
-    // 画面标识在资产侧是 code，在工作台侧是 id/assetId；两处都认，兼容两种来源。
-    const view = views.value.find(
-      (item) => item.id === target.viewId || item.assetId === target.viewId
-    )
-    if (!view) {
-      operationError.value = t('scada.alarmTargetMissing')
-      return
-    }
-    await changeEditor(view.id, 'run')
-    highlightNode.value = target.nodeId
-  }
-
   function changeMode(value: string | number | boolean | undefined) {
     if (value === 'edit' || value === 'run') {
+      // 切到运行态通常意味着「现场看画面」：先同步发起全屏请求以保留用户手势，
+      // 有未保存改动时不能抢先全屏，否则确认框会被全屏层挡住。
+      if (value === 'run' && !editorDirty.value && !controlsDisabled.value) {
+        void requestRuntimeFullscreen()
+      }
       void changeEditor(selectedViewId.value, value)
     }
   }
@@ -819,6 +824,10 @@ export function useProjectWorkspace(
    */
   async function enterRuntime() {
     if (!capabilities.runtimeEntry) return
+    // 侧栏「打开运行画面」也是用户手势入口：在没有未保存改动时直接进入浏览器全屏。
+    if (!editorDirty.value && !controlsDisabled.value) {
+      void requestRuntimeFullscreen()
+    }
     await changeTool('drawing')
     if (tool.value !== 'drawing') {
       return
@@ -885,6 +894,7 @@ export function useProjectWorkspace(
       view: selectedViewId.value || undefined,
       mode: mode.value,
       tool: tool.value,
+      workshopTab: tool.value === 'workshop' ? workshopTab.value : undefined,
       asset:
         ['variables', 'functions'].includes(tool.value) && route.query.tool === tool.value
           ? route.query.asset
@@ -936,7 +946,7 @@ export function useProjectWorkspace(
     const resourceChanged =
       to.query.project !== activeProjectId.value ||
       (to.query.view || '') !== selectedViewId.value ||
-      (to.query.tool || initialTool) !== tool.value
+      (resolveTool(to.query.tool as string | undefined).tool ?? initialTool) !== tool.value
     return resourceChanged ? (drawingSaving.value ? false : confirmReload()) : true
   })
   watch(
@@ -945,9 +955,13 @@ export function useProjectWorkspace(
       if (!workspaceActive.value || !desktopState.connected || busy.value) {
         return
       }
-      const requestedTool = queryString('tool')
-      if (tools.includes(requestedTool as WorkspaceTool)) {
-        tool.value = requestedTool as WorkspaceTool
+      const requested = resolveTool(queryString('tool'))
+      if (requested.tool && tools.includes(requested.tool as WorkspaceTool)) {
+        tool.value = requested.tool as WorkspaceTool
+      }
+      if (requested.tab) workshopTab.value = requested.tab
+      else if (isWorkshopTab(queryString('workshopTab'))) {
+        workshopTab.value = queryString('workshopTab') as WorkshopTab
       }
       mode.value = queryString('mode') === 'run' ? 'run' : 'edit'
       deviceId.value = queryString('device')
@@ -961,6 +975,10 @@ export function useProjectWorkspace(
     }
   )
 
+  // 任何离开运行态的路径（退出按钮、浏览器后退、外部跳转）都回收本工作台的全屏。
+  watch(runtimePresentation, (active) => {
+    if (!active) void leaveRuntimeFullscreen()
+  })
   watch(
     () => desktopState.connected,
     (connected) => {
@@ -1003,8 +1021,16 @@ export function useProjectWorkspace(
     document.removeEventListener('fullscreenchange', updateFullscreen)
   })
 
+  function changeWorkshopTab(value: WorkshopTab) {
+    if (workshopTab.value === value) return
+    workshopTab.value = value
+    void syncUrl(false)
+  }
+
   return {
     capabilities,
+    workshopTab,
+    changeWorkshopTab,
     workspace,
     projects,
     views,
@@ -1056,7 +1082,6 @@ export function useProjectWorkspace(
     dialogTitle,
     reloadWorkspace,
     changeEditor,
-    openAlarmTarget,
     highlightNode,
     changeMode,
     openDialog,

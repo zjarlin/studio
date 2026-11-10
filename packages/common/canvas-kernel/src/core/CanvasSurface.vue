@@ -19,6 +19,7 @@ import {
 } from '@leafer-in/editor'
 import { CANVAS_EVENT_TYPES, toCanvasEvent, type CanvasEventType } from '../events/event-map.mjs'
 import { useCanvasViewport, type CanvasViewportLayer } from './useCanvasViewport'
+import { fitCanvasView } from './viewport.mjs'
 
 interface CanvasEventPayload {
   type: CanvasEventType
@@ -42,8 +43,14 @@ const props = withDefaults(
     editing: boolean
     /** 当前选中的对象 id，供上层与画布同步选中态。 */
     selectedId?: string
+    /**
+     * 自动适配策略（挂载与 ResizeObserver 时生效）：
+     * contain 保留整页并留白；cover 铺满视口并从左上对齐（超出部分可平移查看）；
+     * width 只按宽度铺满。显式调用 fit() 始终是 contain，用于「适应画布」。
+     */
+    fitMode?: 'contain' | 'cover' | 'width'
   }>(),
-  { selectedId: '' }
+  { selectedId: '', fitMode: 'contain' }
 )
 
 const emit = defineEmits<{
@@ -176,19 +183,31 @@ function select(id: string) {
   }
 }
 
-function fit() {
+function applyFit(mode: 'contain' | 'cover' | 'width') {
   if (!app?.tree || !surface.value || !surface.value.clientWidth) {
     return
   }
   const { clientWidth: width, clientHeight: height } = surface.value
-  const scale = Math.min((width - 32) / props.width, (height - 32) / props.height)
-  app.tree.zoomLayer.set({
-    scaleX: scale,
-    scaleY: scale,
-    x: (width - props.width * scale) / 2,
-    y: (height - props.height * scale) / 2
+  // 具体的缩放/偏移计算在 viewport.mjs 的纯函数里，测试可直接校验三种模式。
+  const view = fitCanvasView({
+    viewportWidth: width,
+    viewportHeight: height,
+    contentWidth: props.width,
+    contentHeight: props.height,
+    mode
   })
+  app.tree.zoomLayer.set({ scaleX: view.scale, scaleY: view.scale, x: view.x, y: view.y })
   emitViewport()
+}
+
+/** 用户动作「适应画布」：始终回到整页居中，不跟随自动适配策略。 */
+function fit() {
+  applyFit('contain')
+}
+
+/** 挂载与容器尺寸变化时的自动适配；不由用户按钮触发。 */
+function autoFit() {
+  applyFit(props.fitMode)
 }
 
 const {
@@ -262,17 +281,17 @@ onMounted(() => {
   ]) {
     app.on(event, onNativeEvent)
   }
-  observer = new ResizeObserver(fit)
+  observer = new ResizeObserver(autoFit)
   observer.observe(surface.value!)
   emit('ready')
-  fit()
+  autoFit()
   for (const event of [MoveEvent.MOVE, ZoomEvent.ZOOM]) {
     app.on(event, () => queueMicrotask(emitViewport))
   }
 })
 onActivated(() => {
   app?.start()
-  requestAnimationFrame(fit)
+  requestAnimationFrame(autoFit)
 })
 onDeactivated(() => app?.stop())
 watch(
@@ -286,6 +305,10 @@ watch(
       object.editable = editing
     }
   }
+)
+watch(
+  () => props.fitMode,
+  () => autoFit()
 )
 watch(
   () => props.selectedId,

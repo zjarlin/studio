@@ -19,7 +19,7 @@ import request from '../host/request'
 import { useI18n } from '../host/i18n'
 import { desktopState } from './desktop'
 import { useProjectWorkspace } from './useProjectWorkspace'
-import type { WorkspaceTool } from './useProjectWorkspace'
+import type { WorkshopTab, WorkspaceTool } from './useProjectWorkspace'
 import ProjectDrawing from '../project-assets/ProjectDrawing.vue'
 import { SCADA_SYMBOL_PLUGINS } from './symbol-plugins'
 import DeviceWorkspace from './DeviceWorkspace.vue'
@@ -30,8 +30,7 @@ import { openDrawingScreen as navigateDrawingScreen } from './screen-navigation.
 import RuntimeEntryPanel from './RuntimeEntryPanel.vue'
 import RuntimeControls from './RuntimeControls.vue'
 import ProjectResources from '../project-assets/ProjectResources.vue'
-import SymbolWorkshop from './SymbolWorkshop.vue'
-import ApiWorkshop from './ApiWorkshop.vue'
+import WorkshopPanel from './WorkshopPanel.vue'
 import ImportBindings from './ImportBindings.vue'
 import { canvasDashboard } from '../host/dashboard'
 
@@ -42,8 +41,7 @@ const designerMode = computed(() => Boolean(props.initialCategory))
 const toolLabels = {
   drawing: 'scada.toolDrawing',
   dashboards: 'scada.toolDashboards',
-  symbols: 'scada.toolSymbols',
-  apis: 'scada.toolApis',
+  workshop: 'scada.toolWorkshop',
   variables: 'scada.variables',
   functions: 'scada.functions',
   devices: 'scada.toolDevices',
@@ -53,6 +51,8 @@ const toolLabels = {
 const props = defineProps<{
   initialMode?: 'edit' | 'run'
   initialTool?: WorkspaceTool
+  /** 工作台页签：深链接 /scada/symbols、/scada/apis 各自落到对应页签。 */
+  initialWorkshopTab?: WorkshopTab
   initialDeviceTab?: string
   /** 调色板初始分类：页面设计器进入时直接聚焦「页面」控件。 */
   initialCategory?: string
@@ -78,12 +78,13 @@ const {
   selectedView,
   mode,
   tool,
+  workshopTab,
+  changeWorkshopTab,
   deviceId,
   deviceTab,
   drawingSaving,
   editorDirty,
   changeTool,
-  openAlarmTarget,
   highlightNode,
   inspectDevice,
   updateDeviceContext,
@@ -124,7 +125,12 @@ const {
   importAccepted,
   openImportDialog,
   previewImport
-} = useProjectWorkspace(props.initialMode, props.initialTool, props.initialDeviceTab)
+} = useProjectWorkspace(
+  props.initialMode,
+  props.initialTool,
+  props.initialDeviceTab,
+  props.initialWorkshopTab
+)
 
 // 设计器默认收起画面侧栏：画布是主角，画面列表可用标题栏按钮随时展开。
 // 普通组态工作台保持侧栏打开，行为不变。
@@ -512,7 +518,6 @@ async function importBundle(event: Event) {
             :initial-device-id="deviceId"
             :initial-tab="deviceTab"
             @context="updateDeviceContext"
-            @view="openAlarmTarget"
           />
           <div v-else-if="tool === 'flows'" class="workspace-tool-content workspace-tool-content--flows">
             <ElAlert :title="t('scada.flowScope')" type="info" :closable="false" />
@@ -541,21 +546,15 @@ async function importBundle(event: Event) {
             :key="activeProjectId + ':dashboards'"
             @dirty="editorDirty = $event"
           />
-          <SymbolWorkshop
-            v-else-if="tool === 'symbols'"
-            :key="activeProjectId + ':symbols:' + generation"
+          <WorkshopPanel
+            v-else-if="tool === 'workshop'"
+            :key="activeProjectId + ':workshop:' + generation"
             :project-id="activeProjectId"
+            :tab="workshopTab"
             :disabled="controlsDisabled"
             :symbol-library="capabilities.symbolLibrary"
-            @dirty="editorDirty = $event"
-            @saving="drawingSaving = $event"
-          />
-          <ApiWorkshop
-            v-else-if="tool === 'apis'"
-            :key="activeProjectId + ':apis:' + generation"
-            :project-id="activeProjectId"
-            :disabled="controlsDisabled"
             :api-library="capabilities.symbolLibrary"
+            @update:tab="changeWorkshopTab"
             @dirty="editorDirty = $event"
             @saving="drawingSaving = $event"
           />

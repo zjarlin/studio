@@ -12,9 +12,6 @@ import {
 } from '@element-plus/icons-vue'
 import request from '../host/request'
 import { useI18n } from '../host/i18n'
-import TrendPanel from '../capabilities/trend/TrendPanel.vue'
-import type { ScadaResource } from './desktop'
-import AlarmPanel from '../capabilities/alarm-charts/AlarmPanel.vue'
 import QueryGuidePanel from '../capabilities/query-guide/QueryGuidePanel.vue'
 
 const { t } = useI18n()
@@ -26,15 +23,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   context: [context: { deviceId: string; tab: string; replace?: boolean }]
-  /** 报警定位到画面图元：由工作台切换到对应画面。 */
-  view: [target: { viewId: string; nodeId: string }]
 }>()
-
-// 报警 → 画面：只转发给宿主，不在这里复制切画面逻辑。
-function openAlarmTarget(target: { viewId: string; nodeId: string }) {
-  emit('view', target)
-}
-const tabs = ['live', 'history', 'trend', 'alarms', 'query', 'operations']
+const tabs = ['live', 'history', 'query', 'operations']
 
 interface Asset {
   id: string | number
@@ -81,26 +71,6 @@ interface CollectionState {
 const devices = ref<Asset[]>([])
 const selected = ref(props.initialDeviceId ?? '')
 
-// 项目位号投影：趋势面板据此把位号量程与报警限贴到对应点位的曲线上。
-// 独立于趋势面板加载，切换设备不需要重新请求项目资产。
-const assets = ref<ScadaResource[]>([])
-async function loadProjectAssets() {
-  if (!props.projectId) {
-    assets.value = []
-    return
-  }
-  try {
-    const state = await request.get<{ assets: ScadaResource[] }>({
-      url: '/iot/scada-asset/state',
-      params: { projectId: props.projectId }
-    })
-    assets.value = state.assets ?? []
-  } catch {
-    // 项目资产加载失败不影响设备点位本身，趋势退回设备原始语义。
-    assets.value = []
-  }
-}
-watch(() => props.projectId, loadProjectAssets, { immediate: true })
 const total = ref(0)
 const page = ref(1)
 const deviceKeyword = ref('')
@@ -712,35 +682,6 @@ onBeforeUnmount(() => {
                     @current-change="run(refresh)"
                   />
                 </div>
-              </div>
-            </ElTabPane>
-
-            <ElTabPane name="trend">
-              <template #label>
-                <span class="tab-label">{{ t('scada.trend') }}</span>
-              </template>
-              <div class="tab-view">
-                <TrendPanel
-                  v-if="tab === 'trend'"
-                  :device-id="selected"
-                  :refresh-token="assembly?.revision ?? 0"
-                  :assets="assets"
-                />
-              </div>
-            </ElTabPane>
-
-            <ElTabPane name="alarms">
-              <template #label>
-                <span class="tab-label">{{ t('scada.alarms') }}</span>
-              </template>
-              <div class="tab-view">
-                <AlarmPanel
-                  v-if="tab === 'alarms'"
-                  :device-id="selected"
-                  :project-id="props.projectId"
-                  :refresh-token="assembly?.revision ?? 0"
-                  @locate="openAlarmTarget"
-                />
               </div>
             </ElTabPane>
 

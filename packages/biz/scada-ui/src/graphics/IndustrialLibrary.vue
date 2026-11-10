@@ -42,6 +42,7 @@ import { graphicsMessages } from './messages'
 import EventBindingsEditor from './EventBindingsEditor.vue'
 import VisibilityConditionEditor from './VisibilityConditionEditor.vue'
 import { resolveDocumentActions } from './events.mjs'
+import { defaultSymbolLabel } from './symbol-label.mjs'
 import { useDrawingWorkspace } from './useDrawingWorkspace'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents'
 import DrawingCanvas from './DrawingCanvas.vue'
@@ -222,7 +223,7 @@ const {
   open,
   exportSvg,
   exportSymbol
-} = useDrawingWorkspace(t, () => catalog.value, props.managed)
+} = useDrawingWorkspace(t, () => catalog.value, props.managed, te)
 const interactions = useDrawingInteractionEvents({
   active: () => !editing.value,
   scene: () => scene.value,
@@ -250,13 +251,19 @@ watch(
 )
 watch(dirty, (value) => emit('dirty', value), { immediate: true })
 watch(scene, (value) => emit('change', value), { immediate: true })
+/** 图表图元要吃整段数组/对象（接口返回的序列），与模板图元的标量规则不同。 */
+function chartReading(value: unknown): Record<string, unknown> | unknown[] | undefined {
+  if (Array.isArray(value)) return value
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
+}
+
 /** 模板图元的 {{ value }} 只接受布尔/数值/文本，其余读数按未提供处理。 */
 function scalarReading(value: unknown): number | string | boolean | undefined {
   if (typeof value === 'boolean' || typeof value === 'string') return value
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
-const displayScene = computed(() =>
+const displayScene = computed<DrawingScene>(() =>
   editing.value || !props.managed
     ? scene.value
     : {
@@ -315,10 +322,16 @@ const displayScene = computed(() =>
               ? {}
               : { runtimeHidden: true }),
             state: reading?.state ?? 'offline',
-            // 模板运行态只接受 JSON 标量；对象/数组读数不灌进图元，避免出现 [object Object]。
-            ...(scalarReading(reading?.status === 'good' ? reading?.value : undefined) !== undefined
-              ? { value: scalarReading(reading?.value) as number | string | boolean }
-              : {}),
+            // 接口取值脚本产出的派生变量：随节点一起交给模板/HTML 求值。
+            ...(reading?.variables ? { variables: reading.variables } : {}),
+            // 图表图元要整段数据；模板图元只接受 JSON 标量，避免出现 [object Object]。
+            ...(findSymbol(node.symbol, catalog.value).chart
+              ? reading?.status === 'good' && chartReading(reading?.value) !== undefined
+                ? { value: chartReading(reading?.value) }
+                : {}
+              : scalarReading(reading?.status === 'good' ? reading?.value : undefined) !== undefined
+                ? { value: scalarReading(reading?.value) as number | string | boolean }
+                : {}),
             ...(reading?.quality ? { quality: reading.quality } : {}),
             label: text ? node.label + ' · ' + text : node.label,
             // 位号量程驱动的填充比例：只传比例，画布负责画，缺省时画布不画刻度条。
@@ -369,6 +382,9 @@ const cadLayout = computed(
   () => props.layout === 'cad' || (props.layout !== 'standard' && Boolean(props.initialCategory))
 )
 const paletteOpen = ref(true)
+// 工作台（managed）的画布铺满可视区：页面 1440×900 在宽屏/长屏里留出的上下或左右留白
+// 不再当作「页面外」浪费，而是放大页面、从左上对齐；需要整页检查时仍可点「适应画布」回到 contain。
+const canvasFitMode = computed<'cover' | 'contain'>(() => (props.managed ? 'cover' : 'contain'))
 // 设计器右侧属性栏：没有选中对象时收起成一条窄工具轨，把宽度让给画布；
 // 选中对象后自动展开，用户也可手动收起/展开。
 const propertiesOpen = ref(true)
@@ -628,7 +644,13 @@ function dispatchEvent(payload: EventPayload) {
 }
 
 function symbolLabel(code: string) {
-  return te('symbols.' + code) ? t('symbols.' + code) : (resolveSymbol(code)?.name ?? code)
+  // 词条 → 图元声明名称（项目图元的唯一名称来源）→ 插件注册名称 → 标识。
+  return defaultSymbolLabel(
+    code,
+    catalog.value.find((entry) => entry.code === code) ?? resolveSymbol(code),
+    t,
+    te
+  )
 }
 
 function categoryLabel(value: string) {
@@ -800,8 +822,6 @@ function numeric(event: Event) {
         :class="{ 'is-collapsed': cadLayout && !paletteOpen }"
       >
         <template v-if="paletteOpen || !cadLayout">
-          <!-- 宿主注入项目级图库；项目图库只保留标题行，展开后才显示项目图元。 -->
-          <slot name="project-library" />
           <SystemSymbolLibrary
             :groups="categoryGroups"
             :catalog="catalog"
@@ -889,6 +909,7 @@ function numeric(event: Event) {
             :highlight-node="highlightNode"
             :show-fill="managed && !editing"
             :page-data="pageData"
+            :fit-mode="canvasFitMode"
             @event="dispatchEvent"
             @select="select"
             @open="openNode"
@@ -954,15 +975,23 @@ function numeric(event: Event) {
             <SymbolPreview :code="selected.symbol" :state="selected.state" :catalog="catalog" />
           </div>
           <p class="selected-kind">
-            {{ definition.name ?? t('symbols.' + selected.symbol) }}
+            {{ symbolLabel(selected.symbol) }}
           </p>
+          <!-- 名称边输入边落图：失焦才提交会让画布看起来「改不动」。同一对象的
+               连续输入在 workspace 里合并成一次撤销记录。 -->
           <label
             >{{ t('name')
             }}<input
               :value="selected.label"
               :disabled="!editing"
               maxlength="100"
-              @change="update({ label: ($event.target as HTMLInputElement).value })"
+              @focus="($event.target as HTMLInputElement).select()"
+              @input="
+                update(
+                  { label: ($event.target as HTMLInputElement).value },
+                  'label:' + selected.id
+                )
+              "
           /></label>
           <div class="position-fields">
             <label

@@ -179,12 +179,78 @@ export function boundRuntimePoints(scene, readings) {
 }
 
 // 运行状态只来自宿主的真实采样；设计态颜色、缺失值和过期数据不能伪装成运行中。
-export function drawingReadings(scene, observations, now = Date.now(), variables = []) {
+export function drawingReadings(
+  scene,
+  observations,
+  now = Date.now(),
+  variables = [],
+  apiValues = {}
+) {
   return Object.fromEntries(
     [...scene.nodes, ...(scene.shapes ?? [])].map((node) => {
       const binding = node.binding
       if (!binding) {
         return [node.id, { state: 'offline', status: 'unbound' }]
+      }
+      // 接口取值：宿主按 API 资产轮询后把结果按节点 ID 传进来，
+      // 质量与新鲜度判据和点位读数保持同一套，不另写一份「接口值怎么算过期」。
+      if (binding.api) {
+        const entry = apiValues[node.id]
+        if (!entry) {
+          return [node.id, { state: 'offline', status: 'missing' }]
+        }
+        if (entry.error) {
+          return [node.id, { state: 'offline', status: 'bad', quality: String(entry.error) }]
+        }
+        const sampledAt = Number(entry.sampledAt)
+        if (!Number.isFinite(sampledAt) || now - sampledAt > (binding.api.maxAgeMillis ?? binding.maxAgeMillis)) {
+          return [node.id, { state: 'offline', status: 'stale', sampledAt }]
+        }
+        if (entry.value == null) {
+          return [node.id, { state: 'offline', status: 'missing' }]
+        }
+        const value = entry.value
+        // 取值脚本产出的派生变量：与读数一起交给图元，模板/HTML 可直接引用。
+        const variables = entry.variables && typeof entry.variables === 'object' ? entry.variables : undefined
+        const output = formatShapeOutput(value, node.output, binding.decimals)
+        const display =
+          (output?.text ?? scalarText(value)) +
+          (output?.appendUnit !== false && binding.unit ? ' ' + binding.unit : '')
+        const fit =
+          node.kind === 'text'
+            ? fitShapeText(display, {
+                ...(node.output ?? {}),
+                width: node.width,
+                height: node.height,
+                fontSize: node.fontSize
+              })
+            : undefined
+        const state =
+          binding.alarmValue && String(value) === binding.alarmValue
+            ? 'alarm'
+            : binding.runningValue && String(value) === binding.runningValue
+              ? 'running'
+              : 'idle'
+        const appearance = evaluateAppearance(value, node.appearanceRules)
+        return [
+          node.id,
+          {
+            state,
+            status: 'good',
+            value,
+            text: fit?.text ?? display,
+            ...(node.kind === 'text'
+              ? {
+                  textAlignment: output.alignment,
+                  ...(fit ? { textFontSize: fit.fontSize, textTruncated: fit.truncated } : {})
+                }
+              : {}),
+            ...(output?.mismatch ? { outputMismatch: node.output?.mode ?? 'auto' } : {}),
+            sampledAt,
+            ...(variables ? { variables } : {}),
+            ...(appearance ? { appearance } : {})
+          }
+        ]
       }
       const variable = binding.variableId
         ? variables.find((item) => item.id === binding.variableId)

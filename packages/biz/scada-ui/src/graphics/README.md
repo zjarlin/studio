@@ -133,6 +133,7 @@ corepack pnpm build:official
 - `workbench.css` 与页面控件组件全部消费 `--scada-*` 令牌；两处各自 `<style src>` 引入同一份非 scoped 主题文件（Vite 去重），因此页面控件在画布外渲染时同样拿得到令牌。
 - 画布上的底色、网格、标签与图元由 Leafer 绘制，读不到 CSS 变量，取值在 `canvas-kernel/src/theme/canvas-theme.mjs`（`canvasPalette(theme)`、`symbolPalette(state, theme)`）。`DrawingCanvas.vue` 监听 `html` 上的类变化并重画；`CanvasSurface.vue` 的编辑态选框在挂载时按主题取一次色。
 - 网格只画在页面尺寸（默认 1440×900）内；页面外的舞台留白用 `--scada-bg-canvas`，页面底色用 `--scada-canvas`，两者必须不同色，并由 `pageBorder` 画出页面边框。否则同色背景下网格会在页面边缘突然消失，看起来像漏画。
+- 工作台的自动适配默认用 `cover`（从左上对齐铺满可视区），避免页面四周出现大片舞台留白；用户点「适应画布」时仍按 `contain` 展示整页。网格与页面边框始终只画在页面尺寸内，不因为铺满而扩到舞台。
 - 编辑态图元与形状的 `dragBounds` 固定为页面，拖动/缩放时不会进入页面外的留白；数据层 `validateScene` 同样把导入和命令更新产生的越界坐标收敛回页面，页面外不允许留下无网格的图元。
 - `symbolPalette` 的第二参数缺省为深色，因此既有调用方与 SVG 导出输出不变。
 - 深色/白天两份取值由 `palette-sync.test.mjs` 逐值比对（同时断言两套令牌集合一一对应、不留同值项），改了一边忘了另一边会直接测试失败。

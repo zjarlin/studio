@@ -38,7 +38,7 @@ test('模板、HTML 与 SVG 三选一由共享校验拦住', () => {
   }
   assert.throws(
     () => validateSymbolDefinition({ ...base, template: { source: '<rect/>', parameters: [] } }),
-    /三选一/
+    /四选一/
   )
 })
 

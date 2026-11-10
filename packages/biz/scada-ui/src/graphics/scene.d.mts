@@ -2,10 +2,28 @@ import type { SymbolDefinition, SymbolState } from './catalog.mjs'
 import type { DrawingEventBinding } from './events.mjs'
 import type { VisibleWhen } from './runtime-state.d.mts'
 import type { ShapeInput } from './input.mjs'
+/** 接口取值：调用接口资产，再取出一段数据给图元用。 */
+export interface DrawingApiBinding {
+  code: string
+  /**
+   * 响应 JSON 的字段路径，例如 data.trend[0].value；只做点号与下标访问。
+   * 与 `script` 二选一，至少给一个。
+   */
+  path?: string
+  /**
+   * 取值脚本：需要遍历/求和/拼字符串时写一段 VB 风格脚本，
+   * 运行在沙箱解释器里（无 DOM、无网络、无定时器），产出变量供模板/HTML 引用。
+   * 与 `path` 二选一；两者都给时脚本优先。
+   */
+  script?: string
+  maxAgeMillis: number
+}
 export interface DrawingBinding {
   variableId?: string
   deviceId?: string
   key?: string
+  /** 与前三种互斥：图元的唯一数据来源是接口资产。 */
+  api?: DrawingApiBinding
   unit: string
   decimals: number
   maxAgeMillis: number
@@ -29,9 +47,17 @@ export interface DrawingNode {
    * 设计态文档不写该字段，保存时也不会带上。
    */
   fillFraction?: number
-  /** 运行态读数：模板图元可直接用 {{ value }} / {{ quality }}，设计态文档不保存。 */
-  value?: number | string | boolean
+  /**
+   * 运行态读数：模板图元可直接用 {{ value }} / {{ quality }}；图表图元用整段数组/对象。
+   * 设计态文档不保存。
+   */
+  value?: number | string | boolean | unknown[] | Record<string, unknown>
   quality?: string
+  /**
+   * 接口取值脚本产出的派生变量。运行态由宿主按节点算好后注入，
+   * 模板/HTML 图元用 {{ 变量名 }} 引用；设计态文档不保存。
+   */
+  variables?: Record<string, unknown>
   /** 显示条件：由画面运行态状态表驱动，设计态文档保存但只影响渲染。 */
   visibleWhen?: VisibleWhen
   /** 运行期计算出的隐藏标记：只读视图消费，不写回文档。 */
@@ -176,6 +202,7 @@ export class DrawingError extends Error {
   constructor(code: string)
 }
 export function emptyScene(): DrawingScene
+export function validateApiBinding(value: unknown): DrawingApiBinding | undefined
 export function validateBinding(value: unknown): DrawingBinding | undefined
 export function validateAppearanceRules(value: unknown): AppearanceRule[]
 export function validateShapeAnimations(value: unknown): ShapeAnimations | undefined

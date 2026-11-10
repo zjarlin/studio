@@ -6,6 +6,7 @@
 // （宿主排版后截快照）。二者共用同一份参数与节点覆盖，选择一个即可，不允许同时存在。
 
 import { compileSymbolTemplate, renderSymbolParts } from './symbol-template.mjs'
+import { chartSymbolParts } from './chart-symbol.mjs'
 import {
   HTML_SYMBOL_RUNTIME_DEFAULTS,
   evaluateHtmlSymbolScript,
@@ -40,6 +41,13 @@ function runtimeScope(symbol, config, runtime) {
     const value = runtime?.[key]
     if (value !== undefined) scope[key] = value
   }
+  // 接口取值脚本产出的派生变量：宿主按节点算好后随运行值一起传进来，
+  // 模板/HTML 里直接写 {{ 变量名 }} 就能用，不需要再声明参数。
+  if (runtime?.variables && typeof runtime.variables === 'object') {
+    for (const [key, value] of Object.entries(runtime.variables)) {
+      if (key && !(key in scope)) scope[key] = value
+    }
+  }
   return scope
 }
 
@@ -48,6 +56,16 @@ function runtimeScope(symbol, config, runtime) {
  * 模板求值失败（历史数据、参数类型不对）时同样退回静态 parts，并标记 failed 供宿主提示。
  */
 export function resolveSymbolParts(symbol, config, runtime) {
+  // 图表图元：数据来自接口/点位读数（runtime.value），设计态退回图元自带的示例数据。
+  // 与模板、HTML 一样只走一条求值入口，画布/缩略图/导出不会各画一套。
+  if (symbol?.chart) {
+    const data = runtime?.value
+    try {
+      return { parts: chartSymbolParts(symbol.chart, symbol.width, symbol.height, data), failed: false }
+    } catch {
+      return { parts: symbol?.parts ?? [], failed: true }
+    }
+  }
   const source = symbol?.template?.source
   if (typeof source !== 'string' || !source.trim()) {
     return { parts: symbol?.parts ?? [], failed: false }

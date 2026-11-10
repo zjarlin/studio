@@ -31,7 +31,8 @@ const emit = defineEmits<{
       <!-- 三项元数据同排，把纵向空间留给代码与预览。 -->
       <ElForm label-position="top" :disabled="saving" class="symbol-draw-dialog__meta">
         <ElFormItem label="标识">
-          <ElInput v-model="draft.code" :disabled="existing" maxlength="80" />
+          <!-- 新建时自动取下一个 custom_N，已有图元沿用原标识；两者都不允许手输。 -->
+          <ElInput v-model="draft.code" disabled maxlength="80" />
         </ElFormItem>
         <ElFormItem label="名称"><ElInput v-model="draft.name" maxlength="80" /></ElFormItem>
         <ElFormItem label="分类"><ElInput v-model="draft.category" maxlength="40" /></ElFormItem>

@@ -151,6 +151,28 @@ private fun validateSymbolContent(content: Map<String, Any?>) {
     validateSymbolTemplate(content["template"])
     validateSymbolHtml(content["html"], content["template"])
     validateSymbolSvg(content["svg"], content["template"], content["html"])
+    validateSymbolChart(content["chart"], content["template"], content["html"], content["svg"])
+    validateSymbolComponent(content["component"], content["template"], content["html"], content["svg"], content["chart"])
+}
+
+private val SYMBOL_COMPONENT_KEY = Regex("^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+
+/**
+ * 组件图元：只保存「宿主注册的组件键」，不保存任何源码。
+ * 组件实现属于应用而不是资产，因此这里只校验键的形状与互斥关系；
+ * 找不到该组件的宿主会回退到 parts，不会因为缺组件而白屏。
+ */
+private fun validateSymbolComponent(value: Any?, template: Any?, html: Any?, svg: Any?, chart: Any?) {
+    if (value == null) return
+    if (template != null || html != null || svg != null || chart != null) {
+        throw ValidationException("组件图元不能再写模板、HTML、SVG 或图表：外观由宿主组件决定")
+    }
+    val component = value as? Map<*, *> ?: throw ValidationException("图元组件声明无效")
+    if (component.keys.any { it != "key" }) throw ValidationException("图元组件声明包含未支持字段")
+    val key = component["key"] as? String
+    if (key == null || !SYMBOL_COMPONENT_KEY.matches(key)) {
+        throw ValidationException("图元组件键无效：应为字母开头的标识符")
+    }
 }
 
 private val SYMBOL_TEMPLATE_TYPES = setOf("number", "string", "boolean")
@@ -195,6 +217,11 @@ private fun validateSymbolTemplate(value: Any?) {
 }
 
 private val HTML_SYMBOL_TAG = Regex("<\\s*([A-Za-z][\\w:-]*)")
+private val HTML_DOCTYPE = Regex("<!doctype[^>]*>", RegexOption.IGNORE_CASE)
+private val HTML_DOCUMENT_TAG = Regex("<\\s*/?\\s*html\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val HTML_HEAD_BLOCK = Regex("<head\\b[^>]*>([\\s\\S]*?)</\\s*head\\s*>", RegexOption.IGNORE_CASE)
+private val HTML_BODY_BLOCK = Regex("<body\\b[^>]*>([\\s\\S]*?)</\\s*body\\s*>", RegexOption.IGNORE_CASE)
+private val HTML_STYLE_BLOCK = Regex("<style\\b[^>]*>[\\s\\S]*?</\\s*style\\s*>", RegexOption.IGNORE_CASE)
 private val HTML_SYMBOL_FORBIDDEN = setOf(
     "script", "iframe", "frame", "frameset", "object", "embed", "link", "meta", "base",
     "form", "input", "button", "textarea", "select", "option", "audio", "video", "source",
@@ -203,6 +230,22 @@ private val HTML_SYMBOL_FORBIDDEN = setOf(
 private val HTML_SYMBOL_EXTERNAL_URL = Regex("url\\(\\s*[\"']?\\s*(?:https?:)?//|@import", RegexOption.IGNORE_CASE)
 private val HTML_SYMBOL_SCRIPT_LINE = Regex("^\\s*(?:(?:let|const|var)\\s+)?[A-Za-z_$][A-Za-z0-9_$]*\\s*=\\s*.+$")
 private const val HTML_SYMBOL_MAX_SCRIPT = 8192
+
+/**
+ * 整段网页 → 图元片段：保留 head 的 <style> 与 body 内容，丢掉 doctype / html / head 外壳。
+ * 图元只是画面里的一个固定盒子，页面级 title、meta 与 body 标签本身没有意义。
+ * 前端 canvas-kernel/template/html-symbol.mjs 的 htmlSymbolFragment 是同一条规则。
+ */
+internal fun htmlSymbolFragment(source: String): String {
+    val head = HTML_HEAD_BLOCK.find(source)
+    val styles = head?.groupValues?.get(1)?.let { content ->
+        HTML_STYLE_BLOCK.findAll(content).joinToString("\n") { it.value }
+    } ?: ""
+    val body = HTML_BODY_BLOCK.find(source)
+    if (body != null) return (styles + "\n" + body.groupValues[1]).trim()
+    val rest = if (head != null) source.removeRange(head.range) else source
+    return (styles + "\n" + rest.replace(HTML_DOCTYPE, "").replace(HTML_DOCUMENT_TAG, "")).trim()
+}
 
 /**
  * HTML 图元：源码 + 参数默认值，与 template 二选一。
@@ -220,10 +263,13 @@ private fun validateSymbolHtml(value: Any?, template: Any?) {
     if (source == null || source.isBlank() || source.length > 65536) {
         throw ValidationException("项目图元 HTML 源码无效")
     }
-    if (HTML_SYMBOL_EXTERNAL_URL.containsMatchIn(source)) {
+    // 作者常直接粘整段网页：只保留 head 里的样式与 body 内容，
+    // 与前端 htmlSymbolFragment 保持同一条「文档 → 图元片段」规则。
+    val fragment = htmlSymbolFragment(source)
+    if (HTML_SYMBOL_EXTERNAL_URL.containsMatchIn(fragment)) {
         throw ValidationException("项目图元 HTML 不能引用外部样式或资源")
     }
-    for (match in HTML_SYMBOL_TAG.findAll(source)) {
+    for (match in HTML_SYMBOL_TAG.findAll(fragment)) {
         val tag = match.groupValues[1].lowercase(Locale.ROOT)
         if (tag in HTML_SYMBOL_FORBIDDEN) {
             throw ValidationException("项目图元 HTML 不允许 <$tag>")
@@ -288,6 +334,41 @@ private fun validateSymbolSvg(value: Any?, template: Any?, html: Any?) {
     }
     if (DANGEROUS_SVG.containsMatchIn(source)) {
         throw ValidationException("项目图元 SVG 不能包含脚本、事件或外链资源")
+    }
+}
+
+/**
+ * 图表图元：只保存「类型 + 展示参数 + 示例数据」，绘制几何在画布内核
+ * template/chart-symbol.mjs，运行时按接口数据重新生成 parts。
+ */
+private val CHART_KINDS = setOf("LINE", "BAR", "PIE", "GAUGE", "RADAR")
+private val CHART_FIELDS = setOf("kind", "label", "unit", "decimals", "min", "max", "data", "series")
+
+private fun validateSymbolChart(value: Any?, template: Any?, html: Any?, svg: Any?) {
+    if (value == null) return
+    if (template != null || html != null || svg != null) {
+        throw ValidationException("图元的模板、HTML、SVG 与图表只能四选一")
+    }
+    val chart = value as? Map<*, *> ?: throw ValidationException("图表图元无效")
+    if (chart.keys.any { it !in CHART_FIELDS }) throw ValidationException("图表图元包含未支持字段")
+    if (chart["kind"] !in CHART_KINDS) throw ValidationException("图表类型只支持 LINE、BAR、PIE、GAUGE、RADAR")
+    for (key in listOf("label", "unit")) {
+        val text = chart[key] ?: continue
+        if (text !is String || text.length > 80) throw ValidationException("图表文本字段无效")
+    }
+    val decimals = chart["decimals"] ?: 1
+    if (decimals !is Number || decimals.toDouble() % 1.0 != 0.0 || decimals.toInt() !in 0..6) {
+        throw ValidationException("图表小数位应为 0 至 6 的整数")
+    }
+    for (key in listOf("min", "max")) {
+        val number = chart[key] ?: continue
+        if ((number as? Number)?.toDouble()?.isFinite() != true) throw ValidationException("图表量程应为有限数值")
+    }
+    (chart["data"] as? List<*>)?.let { data ->
+        if (data.size > 240) throw ValidationException("图表示例数据不超过 240 项")
+    }
+    (chart["series"] as? List<*>)?.let { series ->
+        if (series.size > 6) throw ValidationException("图表最多 6 个序列")
     }
 }
 
@@ -819,8 +900,58 @@ private fun validateDrawingVisibility(content: Map<String, Any?>) {
     }
 }
 
+/** 图元的接口取值：code 指向接口资产，path 只做点/下标访问，不执行表达式。 */
+private val DRAWING_API_CODE = Regex("^[A-Za-z_][A-Za-z0-9_]{0,79}$")
+private val DRAWING_API_PATH = Regex("^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*|\\[[0-9]{1,4}])*$")
+
+/** 接口取值脚本上限，与前端 scene.mjs 的 API_SCRIPT_MAX 一致。 */
+private const val DRAWING_API_SCRIPT_MAX = 8192
+
+/** 画面里绑定接口取值的图元 → 引用的接口资产标识。 */
+private fun drawingApis(content: Map<String, Any?>): Set<String> {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return emptySet()
+    val objects = (drawing["nodes"] as? List<*>).orEmpty() + (drawing["shapes"] as? List<*>).orEmpty()
+    return objects.mapNotNull { node ->
+        val binding = (node as? Map<*, *>)?.get("binding") as? Map<*, *> ?: return@mapNotNull null
+        val api = binding["api"] as? Map<*, *> ?: return@mapNotNull null
+        api["code"] as? String
+    }.toSet()
+}
+
+private fun validateDrawingApiBindings(content: Map<String, Any?>) {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return
+    val objects = (drawing["nodes"] as? List<*>).orEmpty() + (drawing["shapes"] as? List<*>).orEmpty()
+    for (objectValue in objects) {
+        val item = objectValue as? Map<*, *> ?: throw ValidationException("画面对象格式不正确")
+        val binding = item["binding"] as? Map<*, *> ?: continue
+        val raw = binding["api"] ?: continue
+        val api = raw as? Map<*, *> ?: throw ValidationException("接口取值应为对象")
+        if (api.keys.any { it !in setOf("code", "path", "script", "maxAgeMillis") }) {
+            throw ValidationException("接口取值包含未支持字段")
+        }
+        val code = api["code"] as? String
+        val path = (api["path"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        val script = (api["script"] as? String)?.takeIf { it.isNotBlank() }
+        val maxAge = (api["maxAgeMillis"] as? Number)?.toLong()
+        // 取值方式二选一：字段路径（标量）或取值脚本（遍历/聚合），至少给一个。
+        if (code == null || !DRAWING_API_CODE.matches(code) || (path == null && script == null) ||
+            (path != null && (path.length > 200 || !DRAWING_API_PATH.matches(path))) ||
+            (script != null && script.length > DRAWING_API_SCRIPT_MAX) ||
+            maxAge == null || maxAge !in 1000..3600000) {
+            throw ValidationException("接口取值的接口标识、取值方式或有效期不正确")
+        }
+        // 语法校验与 SCRIPT 资产同一条路径：解释器只有 Node 一份，Kotlin 侧不重复实现解析器。
+        // 编辑器在失焦时用同一份解释器 parse() 即时提示，保存侧只做形状与长度约束。
+        // 接口取值是图元唯一数据来源：同时写位号/点位会让两路读数互相覆盖。
+        if (binding["variableId"] != null || binding["deviceId"] != null || binding["key"] != null) {
+            throw ValidationException("图元绑定接口取值时不能再绑定位号或设备点位")
+        }
+    }
+}
+
 internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<ScadaAsset>) {
     validateDrawingEvents(content, assets)
+    validateDrawingApiBindings(content)
     validateDrawingVisibility(content)
     validateDrawingAppearanceRules(content)
     validateDrawingOutputs(content)
@@ -833,6 +964,11 @@ internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<
     val symbols = assets.filter { it.kind == "SYMBOL" }.map { it.code }.toSet()
     if (!symbols.containsAll(drawingSymbols(content))) {
         throw ValidationException("画面引用了不存在或不属于当前项目的图库图元")
+    }
+    val apis = assets.filter { it.kind == "API" }.map { it.code }.toSet()
+    val missingApis = drawingApis(content) - apis
+    if (missingApis.isNotEmpty()) {
+        throw ValidationException("画面图元引用了不存在或不属于当前项目的接口：${missingApis.joinToString()}")
     }
 }
 
@@ -851,7 +987,8 @@ internal fun references(asset: ScadaAsset, target: ScadaAsset): Boolean {
             return nodes.any { (it as? Map<*, *>)?.get("symbol") == target.code }
         }
         return target.id in drawingVariables(asset.content) ||
-            DrawingActionReference(target.kind, target.code) in drawingActionReferences(asset.content)
+            DrawingActionReference(target.kind, target.code) in drawingActionReferences(asset.content) ||
+            (target.kind == "API" && target.code in drawingApis(asset.content))
     }
     if (asset.kind == "CONTROL_LOGIC") {
         return target.kind == "VARIABLE" && target.id in controlVariables(asset.content)

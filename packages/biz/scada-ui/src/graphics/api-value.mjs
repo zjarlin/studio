@@ -1,0 +1,90 @@
+// 接口取值的字段读取：只用点号与下标访问（data.trend[0].value），不执行任何表达式。
+// 与 scene.mjs 的校验正则同一套语法，前端取值与后端保存校验不会互相放过对方拒绝的路径。
+
+const SEGMENT = /([A-Za-z_$][A-Za-z0-9_$]*)|\[([0-9]{1,4})\]/g
+
+/** 路径 → 段列表；非法路径返回 null，调用方据此提示配置错误。 */
+export function parseValuePath(path) {
+  if (typeof path !== 'string') return null
+  const text = path.trim()
+  if (!text || text.length > 200) return null
+  const segments = []
+  let index = 0
+  while (index < text.length) {
+    SEGMENT.lastIndex = index
+    const match = SEGMENT.exec(text)
+    if (!match || match.index !== index) return null
+    segments.push(match[1] !== undefined ? match[1] : Number(match[2]))
+    index += match[0].length
+    if (index < text.length) {
+      if (text[index] !== '.' && text[index] !== '[') return null
+      if (text[index] === '.') index += 1
+    }
+  }
+  return segments.length ? segments : null
+}
+
+/** 按路径读取；任何一段不存在都返回 undefined，不抛错也不伪造 0。 */
+export function readValuePath(value, path) {
+  const segments = parseValuePath(path)
+  if (!segments) return undefined
+  let current = value
+  for (const segment of segments) {
+    if (current === null || current === undefined) return undefined
+    if (typeof segment === 'number') {
+      if (!Array.isArray(current) || segment >= current.length) return undefined
+    } else if (typeof current !== 'object' || Array.isArray(current) || !(segment in current)) {
+      return undefined
+    }
+    current = current[segment]
+  }
+  return current
+}
+
+/** 图表数据归一：接口返回的 {label,value} 列表或数组直接交给图表图元。 */
+export function chartValueFrom(value) {
+  if (Array.isArray(value)) return value
+  if (value && typeof value === 'object') {
+    for (const key of ['data', 'list', 'series', 'points', 'rows']) {
+      if (Array.isArray(value[key])) return value[key]
+    }
+  }
+  return value
+}
+
+/* --------------------------- 接口取值脚本 --------------------------- */
+
+/**
+ * 接口返回体 → 脚本作用域。`data` 是解析后的 JSON，`body` 是原始文本，
+ * 两者都只读；脚本只产出变量，不做任何请求、DOM 或定时器操作。
+ */
+export function apiScriptScope(data, text) {
+  return {
+    data: data === undefined ? null : data,
+    body: typeof text === 'string' ? text : ''
+  }
+}
+
+/**
+ * 跑一次接口取值脚本。返回扁平变量表，调用方把它并进图元读数。
+ * 语法/运行错误原样抛出，由轮询侧记成该节点的错误，不静默变成空值。
+ */
+export function runApiScript(run, script, data, text, options = {}) {
+  const source = typeof script === 'string' ? script.trim() : ''
+  if (!source) return {}
+  const output = run(source, { variables: {}, objects: apiScriptScope(data, text) }, options)
+  const variables = output?.variables ?? {}
+  // 保留标识符不得覆盖读数语义：脚本写 value 可以，写 __proto__ 之类早已被引擎挡掉。
+  return { ...variables }
+}
+
+/** 脚本产出的展示值：优先 `value`，其次 `text`，再次第一项标量。 */
+export function apiScriptValue(variables) {
+  if (!variables || typeof variables !== 'object') return undefined
+  if (Object.hasOwn(variables, 'value')) return variables.value
+  if (Object.hasOwn(variables, 'text')) return variables.text
+  for (const value of Object.values(variables)) {
+    if (value === null || ['number', 'string', 'boolean'].includes(typeof value)) return value
+  }
+  return undefined
+}

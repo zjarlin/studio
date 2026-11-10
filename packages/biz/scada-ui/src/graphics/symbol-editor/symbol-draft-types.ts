@@ -37,5 +37,12 @@ export interface SymbolDraft {
   script: string
   /** 标准 SVG 源码（AI 生成入口）；只用于再次编辑，绘制仍走 parts。 */
   svg: string
+  /** 图表声明；非图表图元为 undefined。运行时按接口数据重新生成 parts。 */
+  chart?: Record<string, unknown>
+  /**
+   * 组件图元的组件键：指向宿主在构建期注册的 Vue 组件。
+   * 资产里只存键、不存源码，组件缺失时自动回退 parts。
+   */
+  component?: string
   parameters: SymbolTemplateParameter[]
 }

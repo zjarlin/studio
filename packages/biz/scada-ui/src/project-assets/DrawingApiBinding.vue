@@ -1,0 +1,186 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useI18n } from '../host/i18n'
+import type { DrawingBinding } from '../graphics/scene.mjs'
+import { parseValuePath } from '../graphics/api-value.mjs'
+import { API_SCRIPT_MAX } from '../graphics/scene.mjs'
+import { parse } from '../runtime/script.mjs'
+
+// 接口取值配置：接口资产 + 取值方式（字段路径 / 取值脚本）+ 有效期。
+// 只负责这一段的表单与校验提示；绑定整体（单位、小数位、报警值）仍由容器渲染。
+const props = defineProps<{
+  apis: { code: string; name: string }[]
+  binding?: DrawingBinding
+  editing: boolean
+}>()
+const emit = defineEmits<{ update: [binding: DrawingBinding] }>()
+const { t } = useI18n()
+
+const api = computed(() => props.binding?.api)
+const code = computed(() => api.value?.code ?? '')
+const mode = computed<'path' | 'script'>(() => (api.value?.script ? 'script' : 'path'))
+const path = computed(() => api.value?.path ?? '')
+const script = computed(() => api.value?.script ?? '')
+const pathInvalid = computed(() => Boolean(path.value) && parseValuePath(path.value) === null)
+// 至少一种取值方式：清空路径且没写脚本时给出提示，不让保存后变成「配了却不生效」。
+const incomplete = computed(() => Boolean(api.value) && !path.value.trim() && !script.value.trim())
+
+function patch(next: { path?: string; script?: string; maxAgeMillis?: number }) {
+  if (!props.binding?.api) return
+  emit('update', { ...props.binding, api: { ...props.binding.api, ...next } })
+}
+
+function chooseCode(value: string) {
+  const current = props.binding
+  if (!value) {
+    emit('update', {
+      unit: current?.unit ?? '',
+      decimals: current?.decimals ?? 2,
+      maxAgeMillis: current?.maxAgeMillis ?? 15000,
+      runningValue: '',
+      alarmValue: ''
+    } as DrawingBinding)
+    return
+  }
+  emit('update', {
+    api: { code: value, path: 'data', maxAgeMillis: 30000 },
+    unit: current?.unit ?? '',
+    decimals: current?.decimals ?? 2,
+    maxAgeMillis: current?.maxAgeMillis ?? 15000,
+    runningValue: '',
+    alarmValue: ''
+  })
+}
+
+function chooseMode(value: 'path' | 'script') {
+  if (value === 'script') patch({ path: path.value || 'data' })
+  else patch({ script: '' })
+}
+
+function changePath(value: string) {
+  const text = value.trim()
+  if (text && !parseValuePath(text)) return
+  patch({ path: text })
+}
+
+// 语法用运行期同一份解释器校验：编辑器报的错就是保存后运行会遇到的错，不会两套规则。
+const scriptError = ref('')
+function changeScript(value: string) {
+  scriptError.value = ''
+  if (value.trim()) {
+    try {
+      parse(value)
+    } catch (cause) {
+      scriptError.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+  patch({ script: value })
+}
+</script>
+
+<template>
+  <template v-if="apis.length">
+    <label>
+      {{ t('scada.bindingApi') }}
+      <ElSelect
+        :model-value="code"
+        :placeholder="t('scada.bindingApi')"
+        clearable
+        filterable
+        :disabled="!editing"
+        @change="chooseCode"
+      >
+        <ElOption
+          v-for="item in apis"
+          :key="item.code"
+          :value="item.code"
+          :label="item.name + ' · ' + item.code"
+        />
+      </ElSelect>
+    </label>
+    <template v-if="api">
+      <label>
+        {{ t('scada.bindingApiMode') }}
+        <ElSelect
+          :model-value="mode"
+          :disabled="!editing"
+          @change="chooseMode"
+        >
+          <ElOption :label="t('scada.bindingApiModePath')" value="path" />
+          <ElOption :label="t('scada.bindingApiModeScript')" value="script" />
+        </ElSelect>
+      </label>
+      <label v-if="mode === 'path'">
+        {{ t('scada.bindingApiPath') }}
+        <input
+          :value="path"
+          :disabled="!editing"
+          maxlength="200"
+          placeholder="data.trend[0].value"
+          @change="changePath(($event.target as HTMLInputElement).value)"
+        />
+        <small v-if="pathInvalid">{{ t('scada.bindingApiPathInvalid') }}</small>
+      </label>
+      <label v-else>
+        {{ t('scada.bindingApiScript') }}
+        <textarea
+          :value="script"
+          :disabled="!editing"
+          :maxlength="API_SCRIPT_MAX"
+          rows="6"
+          spellcheck="false"
+          placeholder="total = 0&#10;for i = 0 to Count(data.rows) - 1&#10;  total = total + data.rows[i].value&#10;next&#10;value = total"
+          @change="changeScript(($event.target as HTMLTextAreaElement).value)"
+        />
+        <small>{{ t('scada.bindingApiScriptHint') }}</small>
+      </label>
+      <label>
+        {{ t('scada.bindingApiFreshness') }}
+        <input
+          type="number"
+          min="1000"
+          max="3600000"
+          :value="api.maxAgeMillis"
+          :disabled="!editing"
+          @change="patch({ maxAgeMillis: Number(($event.target as HTMLInputElement).value) })"
+        />
+      </label>
+      <p v-if="scriptError" role="alert">{{ t('scada.bindingApiScriptFailed') }}：{{ scriptError }}</p>
+      <p v-else-if="incomplete" role="alert">{{ t('scada.bindingApiPathOrScript') }}</p>
+    </template>
+  </template>
+</template>
+
+<style scoped>
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+input,
+textarea {
+  padding: 6px;
+  border: 1px solid #ffffff22;
+  border-radius: 4px;
+  background: #142334;
+  color: #dce8f3;
+  font-family: inherit;
+}
+textarea {
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+small {
+  color: #9fb4c7;
+  font-size: 11px;
+  line-height: 1.5;
+}
+p {
+  margin: 0;
+  color: #fbbf24;
+  font-size: 12px;
+}
+</style>

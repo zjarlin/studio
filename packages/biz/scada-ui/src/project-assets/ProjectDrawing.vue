@@ -28,11 +28,11 @@ import {
   type ShapeInput
 } from '../graphics/input.mjs'
 import DrawingPointBinding from './DrawingPointBinding.vue'
+import { fetchApiValues, type ApiBindings, type ApiNodeValue } from './api-polling'
 import { createPageDataStore, seedPageWidgets, toCanvasPageData } from './pageDataProvider'
 import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
 import AssetReferences from '../graphics/asset-history/AssetReferences.vue'
 import AssetChanges from '../graphics/asset-history/AssetChanges.vue'
-import ProjectSymbolLibrary from '../graphics/symbol-library/ProjectSymbolLibrary.vue'
 import { scadaClient, type ScadaResource, type VariableReading } from '../workspace/desktop'
 import { SECURITY_SCOPES } from '../capabilities/security-scope/security-scope.mjs'
 
@@ -128,8 +128,6 @@ const props = defineProps<{
   connected?: boolean
   /** 启动画面名称：状态栏可点击进入启动画面设置。 */
   startupViewName?: string
-  /** 宿主是否提供项目图元库（在线编写图元模板）；没有时隐藏入口。 */
-  symbolLibrary?: boolean
   /** 宿主是否提供画面资产变更历史；没有时隐藏引用/版本入口。 */
   assetHistory?: boolean
   /** 是否支持按「设备 + 点位」绑定。 */
@@ -227,9 +225,7 @@ const draft = ref<DrawingScene>()
 const revision = ref('')
 const loading = ref(false)
 const saving = ref(false)
-const symbolSaving = ref(false)
 const drawingDirty = ref(false)
-const symbolDirty = ref(false)
 const error = ref('')
 // 画面级运行态：事件 SET_STATE 写入，图元显示条件读取。切画面/重载时清空，
 // 否则上一张画面的弹窗状态会带到新画面。
@@ -398,12 +394,8 @@ const catalog = computed(() => [
       validateSymbolDefinition({ code: asset.code, name: asset.name, ...asset.content })
     )
 ])
-watch([drawingDirty, symbolDirty], ([drawing, symbol]) => emit('dirty', drawing || symbol), {
-  immediate: true
-})
-watch([saving, symbolSaving], ([drawing, symbol]) => emit('saving', drawing || symbol), {
-  immediate: true
-})
+watch(drawingDirty, (value) => emit('dirty', value), { immediate: true })
+watch(saving, (value) => emit('saving', value), { immediate: true })
 const screenAsset = computed(() =>
   resources.value.find((asset) => asset.kind === 'SCREEN' && asset.code === props.viewId)
 )
@@ -421,7 +413,7 @@ const readings = computed<Record<string, DrawingReading>>(() => {
   if (!scene) {
     return {}
   }
-  return drawingReadings(scene, observations.value, now.value, mergedValues.value)
+  return drawingReadings(scene, observations.value, now.value, mergedValues.value, apiValues.value)
 })
 useDrawingRuntimeEvents({
   active: () => props.mode === 'run' && !loading.value && !!document.value,
@@ -436,6 +428,18 @@ const alarmed = computed(() =>
     .filter(([, reading]) => reading.alarm)
     .map(([id, reading]) => ({ id, state: reading.alarm as string }))
 )
+// 图元的接口取值：按节点收集（接口标识 + 字段路径 + 有效期），运行态统一轮询。
+const apiBindings = computed(() => {
+  const scene = draft.value ?? document.value
+  const result: ApiBindings = {}
+  for (const node of [...(scene?.nodes ?? []), ...(scene?.shapes ?? [])]) {
+    const api = node.binding?.api
+    // 只把取值方式传下去：有效期由读数侧判，请求侧不关心。
+    if (api) result[node.id] = { code: api.code, path: api.path, script: api.script }
+  }
+  return result
+})
+const apiValues = ref<Record<string, ApiNodeValue>>({})
 const deviceIds = computed(() =>
   [
     ...new Set(
@@ -531,9 +535,7 @@ async function restoreVersion(changeId: string) {
     !current ||
     loading.value ||
     saving.value ||
-    drawingDirty.value ||
-    symbolDirty.value ||
-    symbolSaving.value
+    drawingDirty.value
   )
     return
   try {
@@ -548,8 +550,6 @@ async function restoreVersion(changeId: string) {
     viewId !== props.viewId ||
     current.id !== screenAsset.value?.id ||
     drawingDirty.value ||
-    symbolDirty.value ||
-    symbolSaving.value ||
     saving.value
   )
     return
@@ -578,9 +578,7 @@ async function restoreVersion(changeId: string) {
       projectId !== props.projectId ||
       viewId !== props.viewId ||
       current.id !== screenAsset.value?.id ||
-      drawingDirty.value ||
-      symbolDirty.value ||
-      symbolSaving.value
+      drawingDirty.value
     )
       return
     const state = await scadaClient.scadaViews({
@@ -613,7 +611,8 @@ async function poll(current: number) {
     return
   }
   const ids = deviceIds.value
-  const [results, runtime] = await Promise.all([
+  const apis = apiBindings.value
+  const [results, runtime, apiEntries] = await Promise.all([
     Promise.allSettled(
       ids.map((id) =>
         request.get<DrawingObservation[]>({
@@ -629,7 +628,8 @@ async function poll(current: number) {
       .catch((cause) => ({
         values: [] as VariableReading[],
         errors: [String(cause.message ?? cause)]
-      }))
+      })),
+    fetchApiValues(props.projectId, apis)
   ])
   if (disposed || current !== pollSequence) {
     return
@@ -637,6 +637,7 @@ async function poll(current: number) {
   observations.value = Object.fromEntries(
     results.map((result, index) => [ids[index], result.status === 'fulfilled' ? result.value : []])
   )
+  apiValues.value = apiEntries
   variableValues.value = runtime.values
   runtimeErrors.value = runtime.errors.concat(
     results.flatMap((result, index) =>
@@ -658,10 +659,11 @@ watch(
   { immediate: true }
 )
 watch(
-  [() => props.mode, deviceIds],
+  [() => props.mode, deviceIds, apiBindings],
   () => {
     clearTimeout(timer)
     observations.value = {}
+    apiValues.value = {}
     variableValues.value = []
     runtimeErrors.value = []
     const current = ++pollSequence
@@ -729,29 +731,6 @@ onBeforeUnmount(() => {
       @request="handlePageRequest"
       @startup="emit('startup')"
     >
-      <template #project-library>
-        <ProjectSymbolLibrary
-          v-if="mode === 'edit' && props.symbolLibrary !== false"
-          :project-id="projectId"
-          :assets="resources"
-          :disabled="loading || saving || symbolSaving"
-          @assets="resources = $event"
-          @dirty="symbolDirty = $event"
-          @saving="symbolSaving = $event"
-        >
-          <template v-if="screenAsset && props.assetHistory !== false" #summary-actions>
-            <ElButton
-              link
-              size="small"
-              :disabled="loading || saving"
-              :title="t('scada.assetReferences')"
-              @click.stop.prevent="referencesVisible = true"
-            >
-              引用
-            </ElButton>
-          </template>
-        </ProjectSymbolLibrary>
-      </template>
       <template #binding="{ node, update, editing }">
         <DrawingPointBinding
           :key="node.id"
@@ -759,6 +738,7 @@ onBeforeUnmount(() => {
           :update="update"
           :editing="editing"
           :variables="resources.filter((asset) => asset.kind === 'VARIABLE')"
+          :apis="apiAssets"
           :device-binding="props.deviceBinding"
           @device="emit('device', $event)"
         />
@@ -834,7 +814,7 @@ onBeforeUnmount(() => {
           :project-id="projectId"
           :asset-id="screenAsset.id"
           :current-revision="screenAsset.revision"
-          :disabled="loading || saving || drawingDirty || symbolDirty || symbolSaving"
+          :disabled="loading || saving || drawingDirty"
           @restore="restoreVersion"
         />
       </template>

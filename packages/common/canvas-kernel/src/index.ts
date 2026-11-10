@@ -43,5 +43,15 @@ export {
   svgSymbolParts
 } from './template/svg-symbol.mjs'
 
+export {
+  CHART_COLORS,
+  CHART_KINDS,
+  chartSymbolParts,
+  chartSymbolSvg,
+  normalizeChartSpec,
+  normalizeSeries,
+  normalizeCategories
+} from './template/chart-symbol.mjs'
+
 export { default as ComponentLayer } from './core/ComponentLayer.vue'
 export type { CanvasPlugin, SymbolPlugin, SymbolRenderContext, PropertyContribution, EventContribution, EventPayload } from './plugin/types.d.mts'

@@ -15,6 +15,7 @@ import { htmlSymbolDataUrl } from '../../../../common/canvas-kernel/src/template
 import type { EventPayload, NodeDataRequest } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
+import { resolveSymbolComponent } from './symbol-components.mjs'
 import { PAGE_LAYOUT_CODES } from '../plugins/page-widgets/page-widgets.mjs'
 import {
   canvasPalette,
@@ -48,12 +49,15 @@ const props = withDefaults(
     highlightNode?: string
     /** 宿主注入的页面数据，按节点 ID 提供；页面控件只读消费。 */
     pageData?: Record<string, Record<string, unknown>>
+    /** 自动适配策略：工作台铺满视口用 cover；显式「适应画布」仍回到 contain。 */
+    fitMode?: 'contain' | 'cover' | 'width'
   }>(),
   {
     catalog: () => INDUSTRIAL_SYMBOLS,
     showFill: false,
     highlightNode: '',
-    pageData: () => ({})
+    pageData: () => ({}),
+    fitMode: 'contain'
   }
 )
 const emit = defineEmits<{
@@ -84,12 +88,21 @@ const mountedNodes = computed(() => {
   void registryVersion.value
   return props.scene.nodes.flatMap((node) => {
     if (node.runtimeHidden) return []
-    const symbol = resolveSymbol(node.symbol)
-    if (!symbol?.component) return []
-    // 默认仍是运行态挂载；页面级控件声明 previewComponent 后设计态也预览，
+    // 两条来源共用一次挂载：
+    // - 插件图元直接把 Vue 组件挂在插件定义上；
+    // - 项目里的「组件图元」只存组件键，先查目录拿到定义，再解析宿主注册的实现。
+    const pluginSymbol = resolveSymbol(node.symbol)
+    // 目录查不到时 findSymbol 会抛错，而这里要「安静地不挂载」，所以先自己找一遍。
+    const found = props.catalog?.find((item) => item.code === node.symbol)
+    const registered = pluginSymbol?.component ? undefined : resolveSymbolComponent(found?.component?.key)
+    const component = pluginSymbol?.component ?? registered
+    if (!component) return []
+    // 插件图元默认只在运行态挂载（设计态只用静态 parts，避免每拖一次就起一套业务组件）；
+    // 页面级控件声明 previewComponent，组件图元本身就是所见即所得，两者设计态也预览，
     // 但设计态不接指针事件，节点的选择与拖拽仍由 Leafer 编辑器负责。
     const editable = props.editing
-    if (editable && !symbol.previewComponent) return []
+    if (editable && !registered && !pluginSymbol?.previewComponent) return []
+    const symbol = pluginSymbol?.component ? pluginSymbol : found
     const group = objects.get(node.id)
     return [
       {
@@ -97,7 +110,7 @@ const mountedNodes = computed(() => {
           ...node,
           config: normalizeSymbolConfig(node.symbol, node.config)
         },
-        component: symbol.component,
+        component,
         x: group?.x ?? node.x,
         y: group?.y ?? node.y,
         scale: group?.scaleX ?? node.scale,
@@ -395,7 +408,9 @@ function draw() {
         value: node.value,
         state: node.state,
         label: node.label,
-        fillFraction: node.fillFraction
+        fillFraction: node.fillFraction,
+        // 接口取值脚本的派生变量：模板/HTML 里按变量名直接引用。
+        variables: node.variables
       }
       // HTML 图元：排版后截成 SVG 快照，再当一张图绘制——选择、拖拽、缩放、旋转
       // 与导出都走同一条图元路径，不需要给画布加第二套 DOM 叠层。
@@ -570,6 +585,7 @@ defineExpose({ fit, zoom, point, redraw: draw })
     :editing="editing"
     :label="label"
     :selected-id="selectedId"
+    :fit-mode="fitMode"
     @ready="draw"
     @event="dispatch"
     @viewport="viewport = $event"

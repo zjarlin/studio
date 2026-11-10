@@ -13,7 +13,11 @@ import {
   saveScadaAsset,
   type ScadaArchivedAsset
 } from '../../api/scadaApi'
-import { draftFromSymbol, emptySymbolDraft } from '../symbol-editor/symbol-draft.mjs'
+import {
+  draftFromSymbol,
+  emptySymbolDraft,
+  nextCustomSymbolCode
+} from '../symbol-editor/symbol-draft.mjs'
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
 
 export interface SymbolLibraryIo {
@@ -112,14 +116,6 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     })
   }
 
-  function safeCode(name: string) {
-    const normalized = name
-      .replace(/\.[^.]+$/, '')
-      .replace(/[^A-Za-z0-9_]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-    return `custom_${normalized || Date.now()}`.slice(0, 80)
-  }
-
   function sanitizeSvg(source: string) {
     const document = new DOMParser().parseFromString(source, 'image/svg+xml')
     if (document.querySelector('parsererror')) throw new Error('SVG 文件格式无效')
@@ -165,7 +161,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
       const image = svg ? sanitizeSvg(await file.text()) : await readDataUrl(file)
       if (current !== context || io.disabled() || saving.value) return
       resetForm()
-      form.code = safeCode(file.name)
+      form.code = nextCustomCode()
       form.name = file.name.replace(/\.[^.]+$/, '') || '项目图元'
       form.image = image
       dialogVisible.value = true
@@ -204,10 +200,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
   }
 
   function nextCustomCode() {
-    const taken = new Set(symbols.value.map((asset) => asset.code))
-    let index = symbols.value.length + 1
-    while (taken.has('custom_' + index)) index += 1
-    return 'custom_' + index
+    return nextCustomSymbolCode(symbols.value.map((asset) => asset.code))
   }
 
   /** 草稿提交：只保存一次，写入后关闭绘制对话框。 */

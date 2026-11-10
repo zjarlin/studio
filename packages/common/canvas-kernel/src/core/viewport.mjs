@@ -32,3 +32,41 @@ export function wheelCanvasZoomFactor(deltaY) {
   if (!Number.isFinite(value) || value === 0) return 1
   return Math.exp(-value * 0.0015)
 }
+
+/** 自动适配模式：contain 整页居中；cover 铺满并左上对齐；width 只按宽度铺满。 */
+export const CANVAS_FIT_MODES = ['contain', 'cover', 'width']
+
+/**
+ * 把 contentWidth×contentHeight 的页面适配到视口，返回 zoomLayer 的 `{ x, y, scale }`。
+ * - contain：整页可见，`gap` 是四周合计留白（保持原有 32px 行为），结果居中；
+ * - cover：取长短边较大的一档铺满两个方向，从左上对齐，超出部分由宿主平移查看；
+ * - width：只按宽度铺满，从左上对齐。
+ * 纯函数，与 DOM/Leafer 无关；CanvasSurface 只负责把结果写回 zoomLayer。
+ */
+export function fitCanvasView(options) {
+  const viewportWidth = Number(options?.viewportWidth)
+  const viewportHeight = Number(options?.viewportHeight)
+  const contentWidth = Number(options?.contentWidth)
+  const contentHeight = Number(options?.contentHeight)
+  if (!(viewportWidth > 0) || !(viewportHeight > 0) || !(contentWidth > 0) || !(contentHeight > 0)) {
+    return { x: 0, y: 0, scale: 1 }
+  }
+  const mode = CANVAS_FIT_MODES.includes(options?.mode) ? options.mode : 'contain'
+  if (mode !== 'contain') {
+    const scale =
+      mode === 'cover'
+        ? Math.max(viewportWidth / contentWidth, viewportHeight / contentHeight)
+        : viewportWidth / contentWidth
+    return { x: 0, y: 0, scale }
+  }
+  const gap = Number.isFinite(Number(options?.gap)) ? Number(options.gap) : 32
+  const scale = Math.min(
+    (viewportWidth - gap) / contentWidth,
+    (viewportHeight - gap) / contentHeight
+  )
+  return {
+    x: (viewportWidth - contentWidth * scale) / 2,
+    y: (viewportHeight - contentHeight * scale) / 2,
+    scale
+  }
+}

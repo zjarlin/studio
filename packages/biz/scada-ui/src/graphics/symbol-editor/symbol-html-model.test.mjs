@@ -40,3 +40,23 @@ test('保存的 HTML 图元带 script，并能被运行期与共享校验接受'
     failed: false
   })
 })
+
+test('注入引擎后图元取值脚本与项目脚本同一套语法（可 for 遍历）', async () => {
+  const { setHtmlScriptEngine } = await import(
+    '../../../../../common/canvas-kernel/src/template/html-symbol.mjs'
+  )
+  const { htmlScriptEngine } = await import('../../runtime/html-script-engine.mjs')
+  setHtmlScriptEngine(htmlScriptEngine)
+  try {
+    const html = htmlPreview(
+      '<b>{{ total }} / {{ names }}</b>',
+      [],
+      { rows: [{ v: 1 }, { v: 2 }], tags: ['A', 'B'] },
+      'total = 0\nfor i = 0 to Count(rows) - 1\ntotal = total + rows[i].v\nnext\nnames = Join(tags, "、")'
+    )
+    assert.ok(html.includes('3'))
+    assert.ok(html.includes('A、B'))
+  } finally {
+    setHtmlScriptEngine(null)
+  }
+})

@@ -147,7 +147,7 @@ createCanvasModule({ request })
 
 同一个「编辑图元」工作台的 HTML 页签（与「模板」「SVG（AI）」并列，手工部件页签已移除）：直接写 HTML + CSS，图元工坊里存 `content.html = { source, parameters, script }`。
 
-1. 新建图元默认空白，直接粘贴 HTML 即可；
+1. 新建图元默认空白，直接粘贴 HTML 即可；整段网页也可以：只保留 head 里的 `<style>` 与 `<body>` 内容，`html`/`body`/`:root` 选择器与 `vh/vw` 会改写到图元盒子（`htmlSymbolFragment`），`<meta>`/`<title>` 等文档外壳不会落进片段。
 2. 源码用 `{{ 表达式 }}` 取值，`value / state / label / quality / fillFraction` 由运行期直接注入，不生成参数；可写三元、比较、算术与白名单函数 `Abs/Round/Fixed/Int/Min/Max/Len/Upper/Lower/Trim/FormatTime`，其它自由变量自动成为参数，与模板模式共用同一份参数表控件；
 3. 「取值脚本」页签一行一个 `name = 表达式`，按顺序执行、可引用前面的结果，结果直接用于 HTML 插值；脚本复用同一套白名单表达式（不执行任意 JS，也不执行 HTML 里的 `<script>`），资产存 `content.html.script`；
 4. `canvas-kernel/src/template/html-symbol.mjs` 负责求值与白名单清洗：丢弃 `script/iframe/object/form/input/…`、`on*` 事件属性、`javascript:` 与远程 URL，拒绝 `@import` 和外链 `url()`；

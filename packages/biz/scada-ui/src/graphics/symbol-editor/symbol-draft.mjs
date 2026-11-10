@@ -30,6 +30,24 @@ function text(value) {
 }
 
 /**
+ * 下一个项目图元标识：取已有 custom_N 的最大序号 +1，已占用的序号继续跳过。
+ * 标识由界面自动生成，用户只填名称与分类，避免手输后才发现前缀或唯一性不合法。
+ */
+export function nextCustomSymbolCode(codes) {
+  const taken = new Set(codes)
+  let max = 0
+  for (const code of taken) {
+    const match = /^custom_(\d+)$/.exec(code)
+    if (!match) continue
+    const index = Number(match[1])
+    if (Number.isSafeInteger(index)) max = Math.max(max, index)
+  }
+  let index = max + 1
+  while (taken.has('custom_' + index)) index += 1
+  return 'custom_' + index
+}
+
+/**
  * 空白图元：带一个矩形路径部件，打开编辑器就能看到可操作对象。
  * 标识必须是 custom_ 前缀，与 JVM 端 SYMBOL 命名约束一致。
  */
@@ -49,6 +67,7 @@ export function emptySymbolDraft(code = 'custom_symbol', name = '新图元') {
     html: '',
     script: '',
     svg: '',
+    component: '',
     parameters: []
   }
 }
@@ -70,7 +89,9 @@ export function draftFromSymbol(asset) {
     html: typeof content.html?.source === 'string' ? content.html.source : '',
     script: typeof content.html?.script === 'string' ? content.html.script : '',
     svg: typeof content.svg?.source === 'string' ? content.svg.source : '',
-    parameters: clone(content.template?.parameters ?? content.html?.parameters ?? [])
+    parameters: clone(content.template?.parameters ?? content.html?.parameters ?? []),
+    component: typeof content.component?.key === 'string' ? content.component.key : '',
+    ...(content.chart && typeof content.chart === 'object' ? { chart: clone(content.chart) } : {})
   }
 }
 
@@ -183,17 +204,24 @@ export function symbolContentFromDraft(draft) {
     parts: clone(draft.parts),
     ports: clone(draft.ports),
     signals: [...draft.signals],
-    // 模板 / HTML 都是生成外观的配方，二选一；手工改过部件时由调用方传空串丢掉它们。
-    ...(typeof draft.html === 'string' && draft.html.trim()
-      ? {
-          html: {
-            source: draft.html,
-            parameters: clone(draft.parameters ?? []),
-            ...(typeof draft.script === 'string' && draft.script.trim() ? { script: draft.script } : {})
-          }
-        }
-      : typeof draft.template === 'string' && draft.template.trim()
-        ? { template: { source: draft.template, parameters: clone(draft.parameters ?? []) } }
-        : {})
+    // 配方互斥：组件图元只存组件键；其次是图表 / HTML / 模板。
+    // 手工改过部件时由调用方传空串丢掉它们。
+    ...(typeof draft.component === 'string' && draft.component.trim()
+      ? { component: { key: draft.component.trim() } }
+      : draft.chart && typeof draft.chart === 'object'
+        ? { chart: clone(draft.chart) }
+          : typeof draft.html === 'string' && draft.html.trim()
+          ? {
+              html: {
+                source: draft.html,
+                parameters: clone(draft.parameters ?? []),
+                ...(typeof draft.script === 'string' && draft.script.trim()
+                  ? { script: draft.script }
+                  : {})
+              }
+            }
+          : typeof draft.template === 'string' && draft.template.trim()
+            ? { template: { source: draft.template, parameters: clone(draft.parameters ?? []) } }
+            : {})
   }
 }

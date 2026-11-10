@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import HtmlSymbolStage from '../HtmlSymbolStage.vue'
-import type { SymbolState } from '../catalog.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import SymbolTemplateParameters from './SymbolTemplateParameters.vue'
@@ -22,15 +21,13 @@ const source = ref('')
 const script = ref('')
 const codeTab = ref<'html' | 'script'>('html')
 const parameters = ref<Draft['parameters']>([])
-const previewState = ref<SymbolState>('idle')
-// 样例值只影响编辑期预览，用来验证 value 相关的自定义取值逻辑。
-const sampleValue = ref(42)
 const rendered = ref('')
 const error = ref('')
 let debounce: ReturnType<typeof setTimeout> | undefined
 
 const HINT =
-  '直接粘贴 HTML：{{ value }}、{{ state }}、{{ label }}、{{ quality }}、{{ fillFraction }} 直接读运行值；' +
+  '直接粘贴 HTML（整段网页也可以）：只保留 head 里的样式与 body 内容，html / body 选择器与 vh 会落到图元盒子。' +
+  '{{ value }}、{{ state }}、{{ label }}、{{ quality }}、{{ fillFraction }} 直接读运行值；' +
   '可写三元、比较与 Round / Fixed / FormatTime 等函数，其它变量自动成为参数。' +
   '派生值写进「取值脚本」页签（一行一个 name = 表达式），结果可直接在 HTML 里引用。' +
   '取色用 var(--sym-body/outline/muted/accent/accent-dim/warm)；HTML 里的 script、表单控件与外链资源会被拒绝。'
@@ -38,12 +35,7 @@ const HINT =
 // 编译失败保留上一次成功的预览，只把错误显示在下方，避免边写边闪空白。
 function render() {
   try {
-    rendered.value = htmlPreview(
-      source.value,
-      parameters.value,
-      { value: sampleValue.value, state: previewState.value },
-      script.value
-    )
+    rendered.value = htmlPreview(source.value, parameters.value, {}, script.value)
     error.value = ''
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -81,7 +73,6 @@ watch([source, script], () => {
 })
 
 watch(parameters, render, { deep: true })
-watch([sampleValue, previewState], render)
 
 const placeholder = computed(() => !rendered.value && !error.value)
 
@@ -131,7 +122,9 @@ function submit() {
           <ElTabPane label="取值脚本" name="script">
             <div class="symbol-html__pane">
               <p class="symbol-html__script-hint">
-                每行一个 <code>name = 表达式</code>；可用运行变量、参数与 Round / Fixed 等函数，结果直接写进 HTML。
+                与项目脚本同一套语法：可写 <code>if</code> / <code>for</code> / <code>select</code> 与数组下标
+                <code>data.rows[i]</code>，用 <code>Count</code> / <code>Sum</code> / <code>Join</code> 遍历。
+                可读运行变量与参数，结果直接写进 HTML。
               </p>
               <MonacoTemplateEditor
                 v-model="script"
@@ -148,21 +141,6 @@ function submit() {
       <aside class="symbol-html__side">
         <header class="symbol-html__head">
           <span>预览</span>
-          <div class="symbol-html__sample">
-            <span>样例值</span>
-            <ElInputNumber
-              v-model="sampleValue"
-              size="small"
-              :controls="false"
-              :disabled="disabled"
-            />
-            <ElSelect v-model="previewState" size="small" :disabled="disabled">
-              <ElOption label="静止" value="idle" />
-              <ElOption label="运行" value="running" />
-              <ElOption label="报警" value="alarm" />
-              <ElOption label="离线" value="offline" />
-            </ElSelect>
-          </div>
         </header>
         <div class="symbol-html__preview">
           <HtmlSymbolStage
@@ -170,7 +148,6 @@ function submit() {
             :html="rendered"
             :width="draft.width"
             :height="draft.height"
-            :state="previewState"
           />
           <p v-if="placeholder" class="symbol-html__empty">
             直接粘贴 HTML，右侧立即显示外观
@@ -268,26 +245,6 @@ function submit() {
   font-weight: 600;
   white-space: nowrap;
 }
-.symbol-html__head :deep(.el-select) {
-  width: 108px;
-  flex: 0 0 auto;
-}
-.symbol-html__sample {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.symbol-html__sample span {
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-  font-weight: 400;
-  white-space: nowrap;
-}
-.symbol-html__sample :deep(.el-input-number) {
-  width: 76px;
-  flex: 0 0 auto;
-}
 .symbol-html__meta {
   color: var(--el-text-color-secondary);
   font-size: 11px;
@@ -302,7 +259,7 @@ function submit() {
   overflow: hidden;
   border: 1px solid var(--el-border-color);
   border-radius: 4px;
-  background: #0b1218;
+  background: var(--el-fill-color-lighter, #f4ecdf);
 }
 .symbol-html__empty {
   margin: 0;

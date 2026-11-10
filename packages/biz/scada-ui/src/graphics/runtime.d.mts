@@ -55,11 +55,20 @@ export function boundRuntimePoints(
   readings: Record<string, DrawingReading> | undefined
 ): DrawingNode[]
 
+/** 接口取值轮询结果：宿主按节点 ID 回填，质量与过期判据和点位读数一致。 */
+export interface DrawingApiValue {
+  value: unknown
+  sampledAt: number
+  error?: string
+  /** 取值脚本产出的派生变量；模板/HTML 图元直接以变量名引用。 */
+  variables?: Record<string, unknown>
+}
 export function drawingReadings(
   scene: DrawingScene,
   observations: Record<string, DrawingObservation[]>,
   now?: number,
-  variables?: VariableReading[]
+  variables?: VariableReading[],
+  apiValues?: Record<string, DrawingApiValue>
 ): Record<string, DrawingReading>
 export function formatShapeOutput(
   value: unknown,

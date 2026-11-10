@@ -1,6 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { findSymbol, type SymbolDefinition } from './catalog.mjs'
+import { defaultSymbolLabel, repairSymbolLabel } from './symbol-label.mjs'
 import {
   DrawingError,
   applyDrawingCommands,
@@ -32,7 +33,9 @@ export interface DrawingCanvasHandle {
 export function useDrawingWorkspace(
   t: Translator,
   catalog: () => SymbolDefinition[],
-  managed = false
+  managed = false,
+  /** i18n 的 te：判断词条是否存在，避免缺词条时把 key 当成名称并打印警告。 */
+  hasKey?: (key: string) => boolean
 ) {
   // 图纸文档只做整体替换（每次编辑都生成新对象），用 shallowRef 避免对递归的
   // JsonValue 配置做深度解包：UnwrapRef 在递归类型上会触发 TS2589。
@@ -75,12 +78,33 @@ export function useDrawingWorkspace(
     }
   }
 
-  function run(commands: unknown) {
+  // 连续输入同一个字段（例如对象名称）只压一次撤销栈：否则「改名成功」四个字
+  // 会占四步撤销，用户按一次撤销只退一个字。
+  const COALESCE_MILLIS = 1000
+  let coalescing: { key: string; at: number } | undefined
+
+  /**
+   * @param coalesceKey 连续编辑同一字段时传入相同 key；1 秒内合并为一次历史记录。
+   */
+  function run(commands: unknown, coalesceKey?: string) {
     if (!editing.value) {
       return false
     }
     try {
-      replace(applyDrawingCommands(scene.value, commands, catalog()))
+      const next = applyDrawingCommands(scene.value, commands, catalog())
+      const now = Date.now()
+      if (
+        coalesceKey &&
+        coalescing?.key === coalesceKey &&
+        now - coalescing.at < COALESCE_MILLIS
+      ) {
+        coalescing.at = now
+        scene.value = next
+        error.value = ''
+        return true
+      }
+      coalescing = coalesceKey ? { key: coalesceKey, at: now } : undefined
+      replace(next)
       return true
     } catch (cause) {
       showError(cause)
@@ -99,7 +123,8 @@ export function useDrawingWorkspace(
       node: {
         id,
         symbol: code,
-        label: t('symbols.' + code),
+        // 项目图元没有 symbols.<code> 词条，默认名称取图元自己的名称。
+        label: defaultSymbolLabel(code, findSymbol(code, catalog()), t, hasKey),
         x: Math.round(position?.x ?? 180 + offset),
         y: Math.round(position?.y ?? 140 + offset)
       }
@@ -130,9 +155,9 @@ export function useDrawingWorkspace(
     }
   }
 
-  function update(patch: Partial<DrawingNode>) {
+  function update(patch: Partial<DrawingNode>, coalesceKey?: string) {
     if (selected.value) {
-      run([{ op: 'update', id: selected.value.id, patch }])
+      run([{ op: 'update', id: selected.value.id, patch }], coalesceKey)
     }
   }
 
@@ -282,7 +307,7 @@ export function useDrawingWorkspace(
       if (file.size > 2 * 1024 * 1024) {
         throw new Error(t('fileTooLarge'))
       }
-      const next = validateScene(JSON.parse(await file.text()), catalog())
+      const next = validateScene(repairedLabels(JSON.parse(await file.text())), catalog())
       if (dirty.value && !window.confirm(t('clearConfirm'))) {
         return
       }
@@ -308,8 +333,26 @@ export function useDrawingWorkspace(
   onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   onBeforeRouteLeave(() => managed || !dirty.value || window.confirm(t('leaveConfirm')))
 
+  /** 修掉历史图纸里把 i18n key 当名称存下来的 label；用户改过的名称不动。 */
+  function repairedLabels(document: DrawingScene) {
+    const catalogValue = catalog()
+    return {
+      ...document,
+      nodes: document.nodes.map((node) => ({
+        ...node,
+        label: repairSymbolLabel(
+          node.label,
+          node.symbol,
+          catalogValue.find((entry) => entry.code === node.symbol),
+          t,
+          hasKey
+        )
+      }))
+    }
+  }
+
   function resetScene(document: DrawingScene) {
-    scene.value = validateScene(document, catalog())
+    scene.value = validateScene(repairedLabels(document), catalog())
     saved.value = JSON.stringify(scene.value)
     past.value = []
     future.value = []

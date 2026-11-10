@@ -2,9 +2,10 @@
 import { computed } from 'vue'
 import type { ScadaResource } from '../../runtime/assets.mjs'
 import ApiEditDialog from './ApiEditDialog.vue'
+import ApiImportDialog from './ApiImportDialog.vue'
 import { useApiLibrary } from './use-api-library'
 
-// 接口资产库整页：列表、搜索、新建、编辑、测试与归档共用一份资产保存链路。
+// 接口资产库整页：列表、搜索、新建、编辑、测试、OpenAPI 导入与删除共用一份资产保存链路。
 const props = defineProps<{
   projectId: string
   assets: ScadaResource[]
@@ -17,6 +18,11 @@ const emit = defineEmits<{
 }>()
 const {
   METHODS,
+  importVisible,
+  importBusy,
+  openImport,
+  importOpenApi,
+  remove,
   keyword,
   dialogVisible,
   form,
@@ -28,8 +34,7 @@ const {
   filtered,
   openCreate,
   openEdit,
-  save,
-  archive
+  save
 } = useApiLibrary({
   projectId: () => props.projectId,
   assets: () => props.assets,
@@ -39,6 +44,7 @@ const {
   onSaving: (value) => emit('saving', value)
 })
 const existing = computed(() => Boolean(form.id))
+const existingCodes = computed(() => apis.value.map((asset) => asset.code))
 </script>
 
 <template>
@@ -47,18 +53,21 @@ const existing = computed(() => Boolean(form.id))
       <div>
         <h2>接口库</h2>
         <p>
-          像 Postman 一样保存「方法 + URL + 请求头 + 请求体」。画面事件可以选择接口资产，
-          运行时由后端按白名单发送；URL 与请求体里的 <code v-pre>{{name}}</code> 从动作 value 取值。
+          像 Postman 一样保存「方法 + URL + 请求头 + 请求体」，可以直接导入 OpenAPI。
+          画面事件与图元的接口取值都引用这里的资产，URL 与请求体里的
+          <code v-pre>{{name}}</code> 从动作 value 取值。
         </p>
       </div>
       <div class="api-library__actions">
         <ElInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
+        <ElButton :disabled="disabled || saving" @click="openImport">导入 OpenAPI</ElButton>
         <ElButton type="primary" :disabled="disabled || saving" @click="openCreate">新建接口</ElButton>
       </div>
     </header>
     <div class="api-library__summary">
       <span>共 {{ apis.length }} 个接口资产</span>
       <span v-if="testError || testResult">最近一次测试结果会保留在编辑对话框里</span>
+      <span>图元与画面事件用同一份标识引用，删除被引用的接口会被后端拒绝</span>
     </div>
     <ElTable :data="filtered" class="api-library__table" empty-text="还没有接口资产">
       <ElTableColumn label="方法" width="86">
@@ -80,13 +89,19 @@ const existing = computed(() => Boolean(form.id))
       <ElTableColumn label="说明" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">{{ row.content.description || '—' }}</template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="130" align="right">
+      <ElTableColumn label="操作" width="140" align="right">
         <template #default="{ row }">
           <ElButton link type="primary" :disabled="disabled || saving" @click="openEdit(row)">编辑</ElButton>
-          <ElButton link type="danger" :disabled="disabled || saving" @click="archive(row)">归档</ElButton>
+          <ElButton link type="danger" :disabled="disabled || saving" @click="remove(row)">删除</ElButton>
         </template>
       </ElTableColumn>
     </ElTable>
+    <ApiImportDialog
+      v-model="importVisible"
+      :busy="importBusy"
+      :existing="existingCodes"
+      @commit="importOpenApi"
+    />
     <ApiEditDialog
       v-model="dialogVisible"
       :form="form"

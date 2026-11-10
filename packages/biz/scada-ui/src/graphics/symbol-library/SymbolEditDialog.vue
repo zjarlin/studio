@@ -40,7 +40,8 @@ defineExpose({
   >
     <ElForm label-position="top" :disabled="disabled || saving">
       <ElFormItem label="标识">
-        <ElInput v-model="symbol.code" :disabled="Boolean(symbol.id)" maxlength="80" />
+        <!-- 标识由项目图库自动分配并保持唯一，导入与编辑都不再接受手输。 -->
+        <ElInput v-model="symbol.code" disabled maxlength="80" />
       </ElFormItem>
       <ElFormItem label="名称"><ElInput v-model="symbol.name" maxlength="80" /></ElFormItem>
       <ElFormItem label="分类"><ElInput v-model="symbol.category" maxlength="40" /></ElFormItem>
