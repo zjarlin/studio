@@ -375,3 +375,23 @@ export const fileSizeFormatter = (
   const index = Math.min(Math.floor(Math.log(srcSize) / Math.log(1024)), unitArr.length - 1)
   return `${(srcSize / Math.pow(1024, index)).toFixed(2)} ${unitArr[index]}`
 }
+
+/**
+ * 独立的日期工具：与 dayjs 同形的入口，便于后续整体替换实现。
+ * `useNow` 这类壳内 hook 通过它取当前时间，不必再维护一份 dayjs 包装。
+ */
+const DATE_TIME_FORMAT = 'YYYY-MM-DD HH:mm:ss'
+const DATE_FORMAT = 'YYYY-MM-DD'
+
+export function formatToDateTime(date?: dayjs.ConfigType, format = DATE_TIME_FORMAT): string {
+  if (!date) {
+    return ''
+  }
+  return dayjs(date).format(format)
+}
+
+export function formatToDate(date?: dayjs.ConfigType, format = DATE_FORMAT): string {
+  return dayjs(date).format(format)
+}
+
+export const dateUtil = dayjs
