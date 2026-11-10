@@ -95,7 +95,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
           'vue-router',
           // 页面包唯一使用的消息/词条门面来自 @ui-kit/host（宿主端口注入），
           // 不再 auto-import 应用壳的 hooks —— 那会让包绑定壳的 i18n 与路由。
-          { '@ui-kit/host': ['useMessage', 'useI18n'] }
+          { '@ui-kit/host': ['useMessage', 'useI18n'], '@ui-kit/utils/formRules': ['required'] }
         ],
         dts: false
       }),
