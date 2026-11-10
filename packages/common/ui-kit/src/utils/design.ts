@@ -6,10 +6,21 @@ export interface DesignVariables {
   elNamespace: string
 }
 
-const variables: DesignVariables = {
+/** 运行时生效的命名空间；宿主可在启动时用 `configureDesignVariables()` 覆盖。 */
+export const designVariables: DesignVariables = {
   namespace: 'v',
   elNamespace: 'el'
 }
+
+/**
+ * 由宿主注入自己的设计令牌（例如从 SCSS 变量读出来的 namespace），
+ * 让包内组件与宿主样式继续共用同一套前缀，而不是各写死一份。
+ */
+export const configureDesignVariables = (next: Partial<DesignVariables>): void => {
+  Object.assign(designVariables, next)
+}
+
+const variables = designVariables
 
 export const getPrefixCls = (scope: string): string => `${variables.namespace}-${scope}`
 
