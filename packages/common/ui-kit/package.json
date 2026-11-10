@@ -38,6 +38,7 @@
     "./components/Form": "./src/components/Form/index.ts",
     "./components/Search": "./src/components/Search/index.ts",
     "./components/Table": "./src/components/Table/index.ts",
+    "./hooks/useCrudSchemas": "./src/hooks/useCrudSchemas.ts",
     "./hooks/useForm": "./src/hooks/useForm.ts",
     "./hooks/useTable": "./src/hooks/useTable.ts",
     "./hooks/*": "./src/hooks/*",
