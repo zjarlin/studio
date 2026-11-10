@@ -17,9 +17,16 @@ export default defineComponent({
     collapsed: { type: Boolean, default: false },
     uniqueOpened: { type: Boolean, default: true }
   },
-  emits: { select: (_id: string) => true },
+  emits: {
+    select: (_id: string) => true,
+    // 第二个参数是命中节点透传的宿主数据，公共菜单不解释它。
+    contextmenu: (_item: NavigationItem, _event: MouseEvent) => true
+  },
   setup(props, { emit, slots }) {
-    const { renderMenuItem } = useRenderMenuItem((item) => slots.icon?.({ item }))
+    const { renderMenuItem } = useRenderMenuItem(
+      (item) => slots.icon?.({ item }),
+      (item, event) => emit('contextmenu', item, event)
+    )
     const renderMenu = () => (
       <ElMenu
         class="navigation-menu__tree"

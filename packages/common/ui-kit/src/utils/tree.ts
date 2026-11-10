@@ -217,6 +217,27 @@ export const eachTree = (treeDatas: any[], callBack: Fn, parentNode = {}) => {
 }
 
 /**
+ * 从树里移除指定节点及其整棵子树（按 id 匹配，id 可以混用数字与字符串）。
+ * 编辑树节点时用它把「自己」从候选上级里排掉，避免提交后才被后端判定成环。
+ */
+export const withoutSubtree = <T = any>(
+  tree: T[],
+  id: number | string | null | undefined,
+  config: Partial<TreeHelperConfig> = {}
+): T[] => {
+  if (id === null || id === undefined) return tree
+  const { id: idKey, children } = getConfig(config)
+  const target = String(id)
+  const walk = (nodes: T[]): T[] =>
+    nodes
+      .filter((node: any) => String(node[idKey]) !== target)
+      .map((node: any) =>
+        Array.isArray(node[children]) ? { ...node, [children]: walk(node[children]) } : node
+      )
+  return walk(tree)
+}
+
+/**
  * 构造树型结构数据
  * @param {*} data 数据源
  * @param {*} id id字段 默认 'id'
