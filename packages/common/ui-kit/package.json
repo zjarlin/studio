@@ -45,7 +45,8 @@
     "./components/Error": "./src/components/Error/index.ts",
     "./components/FormCreate": "./src/components/FormCreate/index.ts",
     "./utils/json": "./src/utils/json.ts",
-    "./utils/logoFile": "./src/utils/logoFile.ts"
+    "./utils/logoFile": "./src/utils/logoFile.ts",
+    "./components/Verify": "./src/components/Verify/Verify.vue"
   },
   "peerDependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",
@@ -57,6 +58,7 @@
     "@zxcvbn-ts/core": "^3.0.4",
     "axios": "^1.9.0",
     "cropperjs": "^1.6.1",
+    "crypto-js": "^4.2.0",
     "dayjs": "^1.11.10",
     "element-plus": "^2.9.0",
     "lodash-es": "^4.17.21",

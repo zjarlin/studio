@@ -78,6 +78,15 @@ export {
   type HostViewportPort
 } from './viewport'
 export {
+  configureHostCaptcha,
+  captcha,
+  type HostCaptchaPort,
+  type CaptchaCodeRequest,
+  type CaptchaCodeResponse,
+  type CaptchaCheckRequest,
+  type CaptchaCheckResponse
+} from './captcha'
+export {
   configureHostStorage,
   useCache,
   CACHE_KEY,
