@@ -3,8 +3,16 @@ import { onBeforeUnmount, ref } from 'vue'
 import { Upload } from '@element-plus/icons-vue'
 import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
+import {
+  LogoFileError,
+  configureLogoFileMessages,
+  logoFileAccept,
+  readLogoFile
+} from '@ui-kit/utils/logoFile'
 import AppIcon from './AppIcon.vue'
-import { LogoFileError, logoFileAccept, readLogoFile } from './logoFile'
+
+// 本宿主的个性化词条表用 `settings.*` 前缀（壳用 `setting.*`），在这里声明一次。
+configureLogoFileMessages('settings')
 
 const emit = defineEmits<{ loading: [value: boolean] }>()
 const fileInput = ref<HTMLInputElement>()

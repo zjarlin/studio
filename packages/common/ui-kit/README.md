@@ -3,6 +3,12 @@
 跨应用复用的基础 UI、类型与宿主端口层，**唯一实现**在 `studio/packages/common/ui-kit`。
 应用壳与 CLI 模板都只消费本包，不再各自维护 `src/components/` 副本。
 
+## 命名与二次封装
+
+本包只放与业务数据源无关的通用组件。组件名描述能力，不描述数据来源：`OptionSelect`（选项下拉）、`TagList` / `EnumTag`（标签列表），而不是 `DictSelect`、`DictTag`。业务特化接口（字典、用户、部门、租户等）必须放在 `system` / `biz` / 功能包，以薄包装复用本包组件，并按 [`vue-component-convention.md`](../../vue-component-convention.md) 的 `h(Generic, mergeProps(useAttrs(), derived), useSlots())` 格式透传 attrs 与 slots。
+
+存量 `DictSelect`、`DictTag` 是历史特化名，当前保留兼容导出；新增代码不得再在 `common` 层引入业务名，触碰这两个组件时按规范拆为 `OptionSelect` / `TagList` + 业务层包装，不保留第二套实现。
+
 ## 组件
 
 | 组件 | 入口 | 说明 |
@@ -14,11 +20,11 @@
 | `Editor` | `@ui-kit/components/Editor` | 富文本编辑器（wangEditor）；语言与上传令牌走宿主端口 |
 | `Error` | `@ui-kit/components/Error` | 403/404/500 错误页视觉 |
 | `Form` | `@ui-kit/components/Form` | 声明式表单容器（schema → Element Plus） |
-| `FormCreate` | `@ui-kit/components/FormCreate` | form-create 自定义字段：`useApiSelect`（接口下拉工厂）与 `DictSelect`（字典选择器） |
+| `FormCreate` | `@ui-kit/components/FormCreate` | form-create 自定义字段：`useApiSelect`（接口下拉工厂）与 `DictSelect`（字典选择器，历史特化名，迁移中） |
 | `Search` | `@ui-kit/components/Search` | 基于 Form 的查询表单 |
 | `Table` | `@ui-kit/components/Table` | 声明式表格 + 分页 |
 | `Dialog` | `@ui-kit/components/Dialog` | 受控弹窗 |
-| `DictTag` | `@ui-kit/components/DictTag` | 字典标签 |
+| `DictTag` | `@ui-kit/components/DictTag` | 字典标签（历史特化名，迁移中；通用目标 `TagList` / `EnumTag`） |
 | `Drawer` | `@ui-kit/components/Drawer/index.vue` | 抽屉 |
 | `Icon` | `@ui-kit/components/Icon` | 图标组件；图标集与解析在 `@ui-kit/components/Icon/icons` |
 | `IconSelect` | `@ui-kit/components/IconSelect` | 图标选择器 |
@@ -96,6 +102,18 @@ app.provide(UPLOAD_FILE_API, FileApi)
 
 宿主负责把路由/菜单模型映射成 `NavigationItem { id, label, icon, children }`（`label` 已翻译），
 并在传入前过滤隐藏与无权限节点。
+
+## 工具：`@ui-kit/utils/*`
+
+| 入口 | 作用 |
+| --- | --- |
+| `utils/json` | `jsonParse`：字符串不是 JSON 时原样返回，避免表单配置缺省抛错 |
+| `utils/logoFile` | 应用/头像图标选择的格式与体积校验（≤1 MB）＋解码；错误以 i18n key 返回，前缀由宿主用 `configureLogoFileMessages('setting' \| 'settings')` 指定 |
+| `utils/design` | `getPrefixCls`：与宿主 SCSS `$namespace` / `$elNamespace` 对齐的类名前缀 |
+| `utils/blob` | `dataURLtoBlob` |
+
+`utils/logoFile` 是应用壳 `ui/src/features/settings` 与脚手架生成的宿主 `admin-shell` 共用的唯一实现，
+两边都只保留选择界面（`LogoPicker.vue`），不再各存一份规则代码。
 
 ## 权限门：`<Auth>` 与 `usePermission()`
 

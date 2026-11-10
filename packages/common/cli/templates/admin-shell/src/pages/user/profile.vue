@@ -8,7 +8,7 @@ import {
   updatePassword,
   updateProfile
 } from '@/features/account/account'
-import { LogoFileError, readLogoFile } from '@/layout/logoFile'
+import { LogoFileError, readLogoFile } from '@ui-kit/utils/logoFile'
 
 const errorMessage = ref('')
 const refresh = async () => {

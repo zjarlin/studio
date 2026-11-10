@@ -2,7 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { Picture, Upload } from '@element-plus/icons-vue'
 import { resolveAssetUrl } from '@/config'
-import { LogoFileError, logoFileAccept, readLogoFile } from '@/layout/logoFile'
+import { LogoFileError, logoFileAccept, readLogoFile } from '@ui-kit/utils/logoFile'
 import { t } from '@/locales'
 
 const value = defineModel<string>({ default: '' })
