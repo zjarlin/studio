@@ -14,6 +14,7 @@
 | `Editor` | `@ui-kit/components/Editor` | 富文本编辑器（wangEditor）；语言与上传令牌走宿主端口 |
 | `Error` | `@ui-kit/components/Error` | 403/404/500 错误页视觉 |
 | `Form` | `@ui-kit/components/Form` | 声明式表单容器（schema → Element Plus） |
+| `FormCreate` | `@ui-kit/components/FormCreate` | form-create 自定义字段：`useApiSelect`（接口下拉工厂）与 `DictSelect`（字典选择器） |
 | `Search` | `@ui-kit/components/Search` | 基于 Form 的查询表单 |
 | `Table` | `@ui-kit/components/Table` | 声明式表格 + 分页 |
 | `Dialog` | `@ui-kit/components/Dialog` | 受控弹窗 |
@@ -28,7 +29,7 @@
 | `Tooltip` | `@ui-kit/components/Tooltip` | 提示 |
 | `UploadFile` | `@ui-kit/components/UploadFile` | `UploadFile`/`UploadImg`/`UploadImgs` + `useUpload` |
 
-另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`blob`、`design`、`tsxHelper`、`format-time`、`file-path`、`constants`）、
+另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`blob`、`design`、`tsxHelper`、`format-time`、`file-path`、`constants`、`json`）、
 `hooks/useForm`、`hooks/useTable`（壳只保留同名转发入口）、
 `types/*`（含 `types/crud` 与 schema）、`http`（可注入门面的请求客户端）与 `host`（宿主端口）。
 
