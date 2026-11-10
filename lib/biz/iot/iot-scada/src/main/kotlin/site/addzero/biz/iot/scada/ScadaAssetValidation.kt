@@ -150,6 +150,7 @@ private fun validateSymbolContent(content: Map<String, Any?>) {
     }
     validateSymbolTemplate(content["template"])
     validateSymbolHtml(content["html"], content["template"])
+    validateSymbolSvg(content["svg"], content["template"], content["html"])
 }
 
 private val SYMBOL_TEMPLATE_TYPES = setOf("number", "string", "boolean")
@@ -248,6 +249,29 @@ private fun validateSymbolHtml(value: Any?, template: Any?) {
             else -> defaultValue is String && defaultValue.length <= 2000
         }
         if (!valid) throw ValidationException("项目图元 HTML 参数默认值与类型不一致")
+    }
+}
+
+/**
+ * 标准 SVG 图元：只保存「AI / 设计工具产出的原始 SVG」。
+ * 解析与取色映射在画布内核 template/svg-symbol.mjs，落库后的绘制仍走 parts；
+ * 这里只校验形状与「不能含可执行内容/外链」的硬边界，不复制一份 XML 解析器。
+ */
+private fun validateSymbolSvg(value: Any?, template: Any?, html: Any?) {
+    if (value == null) return
+    if (template != null || html != null) {
+        throw ValidationException("项目图元的模板、HTML 与 SVG 只能三选一")
+    }
+    val svg = value as? Map<*, *> ?: throw ValidationException("项目图元 SVG 无效")
+    if (svg.keys.any { it != "source" }) {
+        throw ValidationException("项目图元 SVG 包含未支持字段")
+    }
+    val source = svg["source"] as? String
+    if (source.isNullOrBlank() || source.length > 65536) {
+        throw ValidationException("项目图元 SVG 源码无效")
+    }
+    if (DANGEROUS_SVG.containsMatchIn(source)) {
+        throw ValidationException("项目图元 SVG 不能包含脚本、事件或外链资源")
     }
 }
 

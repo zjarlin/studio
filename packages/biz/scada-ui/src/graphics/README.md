@@ -152,11 +152,13 @@ corepack pnpm build:official
 
 项目图元的唯一编辑实现，宿主只负责资产读写、权限与保存：
 
-- 两种模式：**部件**（直接改路径/文本）与 **模板**（Vue 模板语法的 SVG 子集，外层可写 `<template>` 外壳）。模板由 `canvas-kernel/src/template/` 编译成图元 `parts`，画布、图库缩略图与 SVG 导出消费同一份产物。
+- 三种模式：**SVG**（粘贴标准 SVG，AI 生成入口）、**模板**（Vue 模板语法的 SVG 子集，外层可写 `<template>` 外壳）与 **HTML**（HTML+CSS 排版）。三种都由 `canvas-kernel/src/template/` 编译成图元 `parts`，画布、图库缩略图与 SVG 导出消费同一份产物。
+- SVG 模式只认标准语法：`<svg viewBox>`、`<g transform>`、基础图形与文本，`fill/stroke` 的十六进制颜色按语义归到调色板；`<use>/<symbol>/<clipPath>/<mask>/<filter>/<pattern>/<style>` 会报错并给出改法，不静默画错。源码随 `content.svg.source` 保存，再次打开仍落在 SVG 页。
 - 模板里的自由变量自动成为参数（`symbolTemplateVariables`），编辑器据此生成参数表；参数只影响设计期的部件生成，不是运行期绑定。
 - 模板模式固定「左代码右预览」分屏（`SymbolTemplateEditor.vue`）：左侧 Monaco、右侧放大预览与参数表，窄屏（<900px）退化为上下堆叠；两种布局都复用同一个 `SymbolParts.vue`，不另写渲染。
 - 渲染统一走 `SymbolParts.vue`；编辑预览、图库缩略图与运行态不再各写一份 SVG 模板。
-- 模板源码与参数随资产 `content.template` 保存；手工改过部件后不再保留旧模板，避免配方与图形对不上。
+- 模板源码与参数随资产 `content.template` 保存；手工改过部件后不再保留旧模板，避免配方与图形对不上。三种配方在 `content` 里互斥（`template` / `html` / `svg` 三选一），落库前由共享校验复核。
+- SVG 页的「复制 AI 提示词」给出固定规格（`SVG_SYMBOL_PROMPT`）：128 见方、只用基础图形、颜色语义、线条粗细。换任何模型都能照着产出可直接导入的图元。
 - 颜色沿用项目图元的调色板 token（`none/body/outline/muted/accent/accentDim/warm`），不接受任意色值，落库前由共享校验复核。
 
 验证（Studio 根）：`node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs`。

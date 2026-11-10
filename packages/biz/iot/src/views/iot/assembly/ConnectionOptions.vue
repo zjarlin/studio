@@ -1,13 +1,13 @@
 <template>
-  <el-form-item v-if="options.length" label="连接参数">
+  <el-form-item v-if="options.length" :label="t('iotAssembly.connectionParameters')">
     <div class="options-grid">
       <div v-for="option in options" :key="option.name" class="option-field">
-        <el-tooltip :content="option.description || option.name" placement="top">
-          <label :for="`${id}-${option.name}`">{{ labels[option.name] || option.name }}<span v-if="option.required" class="required"> *</span></label>
+        <el-tooltip :content="optionDescription(option)" placement="top">
+          <label :for="`${id}-${option.name}`">{{ optionLabel(option.name) }}<span v-if="option.required" class="required"> *</span></label>
         </el-tooltip>
         <el-switch v-if="option.type === 'BOOLEAN'" :id="`${id}-${option.name}`" :model-value="value(option) === 'true'" @update:model-value="set(option.name, $event)" />
         <el-input-number v-else-if="integerTypes.includes(option.type)" :id="`${id}-${option.name}`" :model-value="numericValue(option)" :min="option.name === 'default-unit-identifier' ? (protocolCode === 'modbus-tcp' ? 0 : 1) : undefined" :max="option.name === 'default-unit-identifier' ? (protocolCode === 'modbus-tcp' ? 255 : 247) : undefined" :precision="0" :controls="false" :placeholder="option.defaultValue" @update:model-value="set(option.name, $event)" />
-        <el-select v-else-if="choices[option.name]" :id="`${id}-${option.name}`" :model-value="value(option)" clearable @update:model-value="set(option.name, $event)"><el-option v-for="choice in choices[option.name]" :key="choice" :label="choice" :value="choice" /></el-select>
+        <el-select v-else-if="choices[option.name]" :id="`${id}-${option.name}`" :model-value="value(option)" clearable @update:model-value="set(option.name, $event)"><el-option v-for="choice in choices[option.name]" :key="choice" :label="choiceLabel(choice)" :value="choice" /></el-select>
         <el-input v-else :id="`${id}-${option.name}`" :model-value="connectionOption(model, option.name) || ''" :type="option.secret ? 'password' : 'text'" :show-password="option.secret" :placeholder="option.defaultValue" clearable @update:model-value="set(option.name, $event)" />
       </div>
     </div>
@@ -15,12 +15,14 @@
 </template>
 <script setup lang="ts">
 import { computed, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { DriverDescriptor } from './types'
 import { connectionOption, connectionTransport, isSerialConnection, serialDefaults, updateConnectionOption } from './connectionParameters'
 
 const props = defineProps<{ driver?: DriverDescriptor; protocolCode: string; exclude?: string[] }>()
 const model = defineModel<string>({ required: true })
 const id = useId()
+const { t, tm } = useI18n()
 const integerTypes = ['INT', 'INTEGER', 'LONG', 'SHORT']
 // 超时由运行时统一写入，串口常用字段由专属表单编辑，避免重复配置。
 const runtimeOptions = new Set(['request-timeout-ms', 'tcp.connect-timeout-ms'])
@@ -34,13 +36,17 @@ const options = computed(() => {
     !(hasSerialForm && option.name in serialDefaults)
   ) || []
 })
-const labels: Record<string, string> = {
-  'default-unit-identifier': '默认从站地址', 'default-payload-byte-order': '默认字节序', 'ping-address': '探测地址',
-  'cotp.remote-rack': '远端机架', 'cotp.remote-slot': '远端插槽', 'cotp.local-rack': '本地机架', 'cotp.local-slot': '本地插槽',
-  'controller-type': '控制器型号', 'security-policy': '安全策略', 'security-mode': '安全模式', username: '用户名', password: '密码',
-  'serial.flow-control': '流控', 'serial.read-timeout-ms': '串口读取超时（毫秒）', 'serial.write-timeout-ms': '串口写入超时（毫秒）',
-  qos: 'QoS', 'max-age-ms': '数据有效期（毫秒）', 'keep-alive': '心跳（秒）'
-}
+// 驱动选项元数据来自 PLC4X，键名是连接 URL 参数；界面文案统一走 i18n，未知键才回退到原始键名。
+const labels = computed(
+  () => (tm('iotAssembly.connectionOptionLabels') ?? {}) as unknown as Record<string, string>
+)
+const descriptions = computed(
+  () => (tm('iotAssembly.connectionOptionDescriptions') ?? {}) as unknown as Record<string, string>
+)
+const optionLabel = (name: string) => labels.value[name] || name
+const optionDescription = (option: Option) =>
+  descriptions.value[option.name] || option.description || optionLabel(option.name)
+const choiceLabel = (choice: string) => t(`iotAssembly.connectionOptionChoices.${choice}`)
 const choices: Record<string, string[]> = {
   'default-payload-byte-order': ['BIG_ENDIAN', 'LITTLE_ENDIAN', 'BIG_ENDIAN_BYTE_SWAP', 'LITTLE_ENDIAN_BYTE_SWAP'],
   'serial.flow-control': ['none', 'rts-cts', 'xon-xoff']

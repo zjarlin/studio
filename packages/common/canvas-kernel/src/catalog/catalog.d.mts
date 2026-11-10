@@ -34,6 +34,11 @@ export interface SymbolHtml {
   parameters: SymbolTemplateParameter[]
 }
 
+/** 标准 SVG 图元：只保留源码，绘制仍用解析出的 parts。 */
+export interface SymbolSvg {
+  source: string
+}
+
 export interface SymbolDefinition {
   code: string
   name?: string
@@ -47,6 +52,8 @@ export interface SymbolDefinition {
   template?: SymbolTemplate
   /** HTML 图元：排版后截快照绘制，与 template 二选一。 */
   html?: SymbolHtml
+  /** 标准 SVG 来源（AI 生成入口），与 template / html 三选一。 */
+  svg?: SymbolSvg
 }
 export type SymbolState = 'idle' | 'running' | 'alarm' | 'offline'
 export const INDUSTRIAL_SYMBOLS: SymbolDefinition[]

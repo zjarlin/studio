@@ -47,6 +47,7 @@ export function emptySymbolDraft(code = 'custom_symbol', name = '新图元') {
     signals: [],
     template: '',
     html: '',
+    svg: '',
     parameters: []
   }
 }
@@ -66,6 +67,7 @@ export function draftFromSymbol(asset) {
     signals: [...(content.signals ?? [])],
     template: typeof content.template?.source === 'string' ? content.template.source : '',
     html: typeof content.html?.source === 'string' ? content.html.source : '',
+    svg: typeof content.svg?.source === 'string' ? content.svg.source : '',
     parameters: clone(content.template?.parameters ?? content.html?.parameters ?? [])
   }
 }

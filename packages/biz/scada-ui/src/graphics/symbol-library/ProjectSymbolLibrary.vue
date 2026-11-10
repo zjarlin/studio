@@ -75,13 +75,13 @@ const {
       <div>
         <h2>图元工坊</h2>
         <p>
-          图元保存在当前项目资产库，画面引用同一份定义。模板变量会成为画布上的属性参数；
-          点击、定时等事件在画布选中图元后配置。
+          图元保存在当前项目资产库，画面引用同一份定义。新建时可直接粘贴 AI 画的标准 SVG，
+          也可以写模板或 HTML；模板变量会成为画布上的属性参数，事件在画布选中图元后配置。
         </p>
       </div>
       <div class="symbol-workshop__actions">
         <ElButton type="primary" :disabled="disabled || saving" @click="openDraw()"
-          >新建模板图元</ElButton
+          >新建图元</ElButton
         >
         <ElButton :disabled="disabled || saving" @click="fileInput?.click()">导入图标</ElButton>
         <ElButton :disabled="disabled || saving" @click="openRecycle">回收站</ElButton>

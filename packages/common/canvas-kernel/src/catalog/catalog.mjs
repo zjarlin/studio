@@ -409,8 +409,9 @@ export function validateSymbolDefinition(value) {
     throw new Error('图元端口或信号重复')
   }
   const html = value.html !== undefined ? validateSymbolHtml(value.html) : undefined
-  if (html && value.template !== undefined) {
-    throw new Error('图元模板与 HTML 只能二选一：同一个图元不要同时写 template 与 html')
+  const svg = value.svg !== undefined ? validateSymbolSvg(value.svg) : undefined
+  if ([value.template !== undefined, html !== undefined, svg !== undefined].filter(Boolean).length > 1) {
+    throw new Error('图元模板、HTML 与 SVG 只能三选一：同一个图元不要同时写多种配方')
   }
   return {
     code: value.code,
@@ -423,6 +424,7 @@ export function validateSymbolDefinition(value) {
     signals: [...value.signals],
     ...(value.template !== undefined ? { template: validateSymbolTemplate(value.template) } : {}),
     ...(html ? { html } : {}),
+    ...(svg ? { svg } : {}),
   }
 }
 
@@ -513,6 +515,27 @@ function validateSymbolHtml(value) {
     return { name: parameter.name, type: parameter.type, value: parameter.value }
   })
   return { source, parameters: normalized }
+}
+
+/**
+ * SVG 图元：只保存「标准 SVG 源码」。真正的解析与取色映射在
+ * template/svg-symbol.mjs；这里校验形状与不可执行内容，落库后仍以 parts 绘制。
+ */
+function validateSymbolSvg(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('图元 SVG 无效')
+  }
+  if (Object.keys(value).some((key) => key !== 'source')) {
+    throw new Error('图元 SVG 包含未支持字段')
+  }
+  const source = value.source
+  if (typeof source !== 'string' || !source.trim() || source.length > 65536) {
+    throw new Error('图元 SVG 源码无效')
+  }
+  if (/<\s*(?:script|foreignObject|iframe|object|embed)\b|\bon[a-z]+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:)|url\(\s*["']?\s*(?:https?:|\/\/)/i.test(source)) {
+    throw new Error('图元 SVG 不能包含脚本、事件、外链资源，也不接受外链图片')
+  }
+  return { source }
 }
 
 export { symbolPalette } from '../theme/canvas-theme.mjs'

@@ -33,5 +33,7 @@ export interface SymbolDraft {
   template: string
   /** HTML 图元源码；与 template 二选一，空串表示不是 HTML 图元。 */
   html: string
+  /** 标准 SVG 源码（AI 生成入口）；只用于再次编辑，绘制仍走 parts。 */
+  svg: string
   parameters: SymbolTemplateParameter[]
 }
