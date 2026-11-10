@@ -14,6 +14,8 @@ export interface HostComponentMap {
   DictTag: Component
   InputPassword: Component
   CropperAvatar: Component
+  /** 访问租户切换器：绑定宿主路由/标签页行为，由宿主注入，包内只读渲染。 */
+  TenantVisit: Component
 }
 
 export type HostComponentName = keyof HostComponentMap
