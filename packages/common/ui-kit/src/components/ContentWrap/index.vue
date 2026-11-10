@@ -3,10 +3,12 @@ import type { CSSProperties } from 'vue'
 import { ElCard, ElTooltip } from 'element-plus'
 import { Icon } from '../Icon'
 
+defineOptions({ name: 'ContentWrap' })
+
 withDefaults(defineProps<{ title?: string; message?: string; bodyStyle?: CSSProperties }>(), {
   title: '',
   message: '',
-  bodyStyle: () => ({ padding: '16px' })
+  bodyStyle: () => ({ padding: '10px' })
 })
 </script>
 
@@ -14,11 +16,14 @@ withDefaults(defineProps<{ title?: string; message?: string; bodyStyle?: CSSProp
   <ElCard class="page-content-wrap" shadow="never" :body-style="bodyStyle">
     <template v-if="title || $slots.header" #header>
       <div class="page-content-header">
-        <span v-if="title">{{ title }}</span>
-        <ElTooltip v-if="message" :content="message">
-          <Icon icon="ep:question-filled" />
+        <span v-if="title" class="page-content-title">{{ title }}</span>
+        <ElTooltip v-if="message" effect="dark" placement="right">
+          <template #content>
+            <div class="page-content-message">{{ message }}</div>
+          </template>
+          <Icon :size="14" class="page-content-icon" icon="ep:question-filled" />
         </ElTooltip>
-        <slot name="header" />
+        <div class="page-content-extra"><slot name="header" /></div>
       </div>
     </template>
     <slot />
@@ -27,17 +32,30 @@ withDefaults(defineProps<{ title?: string; message?: string; bodyStyle?: CSSProp
 
 <style scoped>
 .page-content-wrap {
-  margin-bottom: 16px;
-  overflow: visible;
-  color: var(--el-text-color-primary);
-  background: var(--el-bg-color);
-  border-color: var(--el-border-color-light);
+  margin-bottom: 15px;
 }
 
 .page-content-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 600;
+}
+
+.page-content-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.page-content-icon {
+  margin-left: 5px;
+}
+
+.page-content-message {
+  max-width: 200px;
+}
+
+.page-content-extra {
+  display: flex;
+  flex-grow: 1;
+  padding-left: 20px;
 }
 </style>

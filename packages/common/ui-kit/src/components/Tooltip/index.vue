@@ -2,14 +2,20 @@
 import { ElTooltip } from 'element-plus'
 import { Icon } from '../Icon'
 
-defineProps<{ title?: string; message: string }>()
+defineOptions({ name: 'Tooltip' })
+
+withDefaults(defineProps<{ title?: string; message?: string; icon?: string }>(), {
+  title: '',
+  message: '',
+  icon: 'ep:question-filled'
+})
 </script>
 
 <template>
   <span class="page-label-tooltip">
-    {{ title }}
-    <ElTooltip :content="message" placement="top" effect="dark">
-      <span tabindex="0" :aria-label="message"><Icon icon="ep:question-filled" /></span>
+    <span>{{ title }}</span>
+    <ElTooltip :content="message" placement="top">
+      <Icon :icon="icon" class="page-label-tooltip-icon" />
     </ElTooltip>
   </span>
 </template>
@@ -18,6 +24,11 @@ defineProps<{ title?: string; message: string }>()
 .page-label-tooltip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+}
+
+.page-label-tooltip-icon {
+  position: relative;
+  top: 1px;
+  margin-left: 1px;
 }
 </style>

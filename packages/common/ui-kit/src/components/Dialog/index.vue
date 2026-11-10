@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ElButton, ElDialog, ElScrollbar } from 'element-plus'
+import { computed, nextTick, ref, unref, useAttrs, useSlots, watch } from 'vue'
+import { ElDialog, ElScrollbar } from 'element-plus'
 import { Icon } from '../Icon'
-// 文案走宿主端口：包内不 import 应用壳的 `@/hooks/web/useI18n`。
-import { useI18n } from '@ui-kit/host'
 
-defineOptions({ inheritAttrs: false })
+defineOptions({ name: 'Dialog' })
+
+const slots = useSlots()
+const attrs = useAttrs()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+
 const props = withDefaults(
   defineProps<{
     modelValue?: boolean
@@ -13,83 +16,179 @@ const props = withDefaults(
     fullscreen?: boolean
     width?: string | number
     closeOnClickModal?: boolean
+    /** 是否开启滚动条。如果是的话，按照 maxHeight 设置最大高度 */
     scroll?: boolean
     maxHeight?: string | number
   }>(),
   {
     modelValue: false,
-    title: '',
+    title: 'Dialog',
     fullscreen: true,
-    width: 680,
+    width: '40%',
     closeOnClickModal: false,
     scroll: false,
-    maxHeight: 500
+    maxHeight: '400px'
   }
 )
-const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
-const { t } = useI18n()
-const isFullscreen = ref(false)
-const widthStyle = computed(() => {
-  const width = String(props.width)
-  return /^\d+$/.test(width) ? `${width}px` : width
+
+const isNumber = (value: unknown): value is number => typeof value === 'number'
+
+const getBindValue = computed(() => {
+  const delArr: string[] = ['fullscreen', 'title', 'maxHeight', 'appendToBody', 'closeOnClickModal']
+  const obj: Record<string, any> = { ...attrs, ...props }
+  for (const key in obj) {
+    if (delArr.indexOf(key) !== -1) {
+      delete obj[key]
+    }
+  }
+  return obj
 })
-const contentHeight = computed(() => (isFullscreen.value ? 'calc(100vh - 160px)' : props.maxHeight))
+
+const isFullscreen = ref(false)
+
+const toggleFull = () => {
+  isFullscreen.value = !unref(isFullscreen)
+}
+
+const dialogHeight = ref(isNumber(props.maxHeight) ? `${props.maxHeight}px` : props.maxHeight)
+
+watch(
+  () => isFullscreen.value,
+  async (val: boolean) => {
+    await nextTick()
+    if (val) {
+      const windowHeight = document.documentElement.offsetHeight
+      dialogHeight.value = `${windowHeight - 55 - 60 - (slots.footer ? 63 : 0)}px`
+    } else {
+      dialogHeight.value = isNumber(props.maxHeight) ? `${props.maxHeight}px` : props.maxHeight
+    }
+  },
+  { immediate: true }
+)
+
+const dialogStyle = computed(() => ({ height: unref(dialogHeight) }))
+
+const closing = ref(false)
+
+function closeHandler() {
+  emit('update:modelValue', false)
+  closing.value = true
+}
+
+function closedHandler() {
+  closing.value = false
+}
 </script>
 
 <template>
   <ElDialog
-    v-bind="$attrs"
-    :model-value="modelValue"
-    :title="title"
-    :width="widthStyle"
-    :fullscreen="isFullscreen"
+    v-bind="getBindValue"
     :close-on-click-modal="closeOnClickModal"
-    class="page-host-dialog"
-    append-to-body
+    :fullscreen="isFullscreen"
+    :width="width"
     destroy-on-close
     draggable
-    @update:model-value="emit('update:modelValue', $event)"
+    class="com-dialog"
+    :show-close="false"
+    lock-scroll
+    @close="closeHandler"
+    @closed="closedHandler"
   >
-    <template #header>
-      <div class="page-dialog-header">
-        <slot name="title">{{ title }}</slot>
-        <ElButton
-          v-if="fullscreen"
-          text
-          :aria-label="t('pageHost.fullscreen')"
-          @click="isFullscreen = !isFullscreen"
-        >
-          <Icon icon="ep:full-screen" />
-        </ElButton>
+    <template #header="{ close }">
+      <div class="com-dialog__header-inner">
+        <slot name="title">
+          {{ title }}
+        </slot>
+        <div class="com-dialog__actions">
+          <Icon
+            v-if="fullscreen"
+            class="com-dialog__action com-dialog__action--gap"
+            :icon="isFullscreen ? 'radix-icons:exit-full-screen' : 'radix-icons:enter-full-screen'"
+            color="var(--el-color-info)"
+            @click="toggleFull"
+          />
+          <Icon
+            class="com-dialog__action"
+            icon="ep:close"
+            color="var(--el-color-info)"
+            @click.stop="close"
+          />
+        </div>
       </div>
     </template>
-    <ElScrollbar v-if="scroll" :max-height="contentHeight">
-      <slot />
+
+    <ElScrollbar v-if="scroll" :style="dialogStyle">
+      <slot></slot>
     </ElScrollbar>
-    <slot v-else />
-    <template v-if="$slots.footer" #footer>
-      <slot name="footer" />
+    <slot v-else></slot>
+    <template v-if="slots.footer" #footer>
+      <div :style="{ 'pointer-events': closing ? 'none' : 'auto' }">
+        <slot name="footer"></slot>
+      </div>
     </template>
   </ElDialog>
 </template>
 
 <style>
-.page-host-dialog {
-  max-width: calc(100vw - 24px);
-  color: var(--el-text-color-primary);
-  background: var(--el-bg-color-overlay);
+.com-dialog .el-overlay-dialog {
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
-.page-host-dialog.is-fullscreen {
-  max-width: 100vw;
+.com-dialog .el-dialog {
+  margin: 0 !important;
 }
 
-.page-dialog-header {
+.com-dialog .el-dialog__header {
+  height: 54px;
+  padding: 0;
+  margin-right: 0 !important;
+  border-bottom: 1px solid var(--el-border-color);
+}
+
+.com-dialog .el-dialog__body {
+  padding: 15px !important;
+}
+
+.com-dialog .el-dialog__footer {
+  border-top: 1px solid var(--el-border-color);
+}
+
+.com-dialog .el-dialog__headerbtn {
+  top: 0;
+}
+
+.com-dialog__header-inner {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 24px;
-  padding-right: 24px;
-  font-size: 18px;
+  height: 54px;
+  padding-left: 15px;
+  padding-right: 15px;
+}
+
+.com-dialog__actions {
+  position: absolute;
+  top: 50%;
+  right: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 54px;
+  transform: translateY(-50%);
+}
+
+.com-dialog__action {
+  cursor: pointer;
+}
+
+.com-dialog__action--gap {
+  margin-right: 10px;
+}
+
+.com-dialog__action:hover {
+  color: var(--el-color-primary);
 }
 </style>
