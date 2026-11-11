@@ -6,7 +6,7 @@
 // `src/views/iot/alert/**` + `src/features/alarm/**` 拼出一个告警。装 `@zjarlin/iot-ui`
 // 并不等于装上告警，因为告警的 API 在别的目录、样式在别的地方，换一个宿主就得再拼一遍。
 //
-// 所以把「完备」定义成可机械判定的六条，逐条必须为 0：
+// 所以把「完备」定义成可机械判定的七条，逐条必须为 0：
 //
 //   1. 包清单契约：导出 `./pages` → 包根 `pages.ts`，页面落在 `<包>/src/views`。
 //      这是 page-packages.ts 的发现契约；破了它，装上了也静默不注册。
@@ -19,6 +19,8 @@
 //      该实现要搬进切片内。被 ≥2 个切片用、或被包外真实调用方用，才算模块级共享。
 //   5. 跨切片直连：`views/<A>` 只能经 `views/<B>/public.ts` 依赖 B，不能伸手进 B 的内部文件。
 //   6. 悬空引用：包内相对路径 / 别名路径解析不到文件 = 搬家没改完的残留。
+//   7. 宿主菜单可达（`checkInstalledMenus`）：后端下发的菜单页面，必须由宿主真的装了的
+//      页面包提供。前六条只保证「包是完整的」，保证不了「宿主装上了它」。
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
@@ -304,4 +306,206 @@ export function summarize(appRoot) {
       const manifest = readManifest(dir)
       return { key, name: manifest?.name ?? '(无 package.json)', pages: manifest?.['exports']?.['./pages'] ?? null }
     })
+}
+
+// —— 宿主菜单可达：后端下发的菜单，其页面必须来自「宿主真的装了」的功能包 ——
+//
+// 这是「装一个依赖就完备组装」的另一半：前六条只保证「包本身是完整的」，
+// 保证不了「宿主把它装上了」。功能被拆成独立包之后，最隐蔽的坏法是**包里什么都有、
+// 宿主 ui/package.json 却没加那条依赖**：磁盘上页面齐全、构建绿、CI 绿，
+// 只有线上点菜单时才是空页。water-treatment 就是这样丢了 5 个页面
+// （iot/alert/{config,record,recipient}、iot/rule/{engine,databridge}）。
+//
+// 为什么不能只按「菜单前缀」判定：`iot/` 这种宽前缀会被 `@zjarlin/iot-ui` 覆盖，
+// 告警/规则整个包都没装，前缀判定照样绿——它对本次事故完全失效。
+//
+// 所以按 component 判定。component 的「现行」状态由仓库里写下的两种事实合成：
+//
+//   A. 显式状态改写（iot-platform 的写法）。按版本顺序重放迁移，只认真的动了状态的语句：
+//      `SET ... "status" = 0 / "visible" = FALSE` 停用，`= 1 / TRUE` 启用；语句里
+//      `SET "component" = 'x'` 的 x 是新锚点（随该语句的显隐状态），同语句 `WHERE`
+//      里的旧路径被改写走、记停用；只按列表启停（没有 `SET "component"`）的语句
+//      让这批路径直接取语句状态。只改排序/名称/图标的语句不动状态。
+//   B. 白名单放行（water-treatment 的写法）。`NOT (... "component" LIKE 'x/%' ...)` 里
+//      列出的前缀表示「这批菜单继续下发」，其余整批停用。只认白名单上下文：停用清单也写
+//      `LIKE 'x/%'`（例如 V20261108_140100 的 `"component" LIKE 'iot/workorder/%'`），
+//      一并收进来会把「刻意停用」误判成「承诺下发」。
+//
+// 两条都不需要知道数据库最终长什么样，也都不展开 `LIKE` 通配：宁可漏掉一个已经死掉的
+// 历史路径，也不误报活页面。提供方不存在的 component（例如由本地代码生成的
+// `generated/Xxx/index`）一律跳过，门禁不替它决定归属。
+
+const HOST_VIEW_DIRS = ['ui/src/pages', 'ui/src/views']
+// 菜单锚点一定是页面文件本身，且以 index 收尾（`iot/alert/config/index`）。
+// 同一目录下的子组件（AlertConfigForm、ConnectionWizard…）不是菜单锚点，不参与判定。
+const MENU_ANCHOR = /(^|\/)index$/
+
+/** 迁移文件名 → 版本键，保证重放顺序与 Flyway 一致（V 前缀按时间，R 放最后）。 */
+function migrationOrder(file) {
+  const base = toPosix(file).slice(toPosix(file).lastIndexOf('/') + 1)
+  const versioned = /^V(\d{8})_(\d{6})/.exec(base) ?? /_V(\d{8})_(\d{6})/.exec(base)
+  if (versioned) return { rank: 0, date: versioned[1], time: versioned[2] }
+  return { rank: 1, date: '', time: '' }
+}
+
+export function listMigrationSql(appRoot) {
+  const roots = [join(appRoot, 'backend/src/main/resources/db/migration'), join(appRoot, 'studio/lib')]
+  const out = []
+  for (const root of roots) {
+    for (const file of walk(root)) {
+      if (!file.endsWith('.sql')) continue
+      if (!/\/db\/migration(-sqlite)?\//.test(toPosix(file))) continue
+      out.push(file)
+    }
+  }
+  return out.sort((a, b) => {
+    const x = migrationOrder(a)
+    const y = migrationOrder(b)
+    if (x.rank !== y.rank) return x.rank - y.rank
+    if (x.date !== y.date) return x.date < y.date ? -1 : 1
+    if (x.time !== y.time) return x.time < y.time ? -1 : 1
+    return toPosix(a) < toPosix(b) ? -1 : 1
+  })
+}
+
+// 一个 SQL 语句里出现的 component 字面量。只认「至少两段、以字母开头」的路径，
+// 这条正则同时排掉了单位（`L/min`）、时区（`Asia/Shanghai`）一类噪声。
+const COMPONENT_LITERAL = /'([A-Za-z][A-Za-z0-9_$-]*(?:\/[A-Za-z0-9_.-]+)+)'/g
+
+/**
+ * 重放迁移，返回「显式被启用、且之后没被停用」的 component 集合（事实 A）。
+ */
+export function readLiveMenuComponents(appRoot) {
+  const live = new Map()
+  for (const file of listMigrationSql(appRoot)) {
+    const text = readFileSync(file, 'utf8')
+    for (const statement of text.split(';')) {
+      if (!/"component"/.test(statement)) continue
+      const assigned = [...statement.matchAll(/"component"\s*=\s*'([^']+)'/g)].map((m) => m[1])
+      const literals = [...statement.matchAll(COMPONENT_LITERAL)].map((m) => m[1])
+      const targeted = [...new Set([...assigned, ...literals])].filter((c) => c.includes('/'))
+      if (!targeted.length) continue
+      const disabling = /"status"\s*=\s*0|"visible"\s*=\s*(FALSE|false)/.test(statement)
+      const enabling = /"status"\s*=\s*1|"visible"\s*=\s*(TRUE|true)/.test(statement)
+      // 没有显隐标记的语句（只改排序/名称/图标）不改变现状。
+      if (!disabling && !enabling) continue
+      if (assigned.length) {
+        // 改写了锚点：`WHERE "component" IN (...)` 里的旧路径从此不再下发，
+        // 只有 `SET "component" = 'x'` 的新锚点继承本条语句的显隐状态。
+        // 顺序不能反：同一语句里既 `= 'x'` 又 `IN ('x', ...)` 的收敛写法要求
+        // 先把新锚点记成停用，再按本条语句的状态改回启用。
+        for (const component of targeted) live.set(component, false)
+        for (const component of assigned) live.set(component, !disabling)
+      } else {
+        // 没有改写锚点（直接按 component 列表启停）：这批路径取本条语句的状态。
+        for (const component of targeted) live.set(component, enabling && !disabling)
+      }
+    }
+  }
+  return new Set([...live].filter(([, on]) => on).map(([component]) => component))
+}
+
+/** 读出白名单放行的 component 前缀（事实 B）。 */
+export function readAllowedMenuPrefixes(appRoot) {
+  const prefixes = new Set()
+  for (const file of listMigrationSql(appRoot)) {
+    const text = readFileSync(file, 'utf8')
+    for (const m of text.matchAll(/NOT\s*\(([\s\S]*?)\)\s*;/g)) {
+      for (const hit of m[1].matchAll(/"component"\s+LIKE\s+'([^']+)%'/g)) prefixes.add(hit[1])
+    }
+  }
+  return prefixes
+}
+
+function componentOfViewsFile(viewsDir, file) {
+  return toPosix(relative(viewsDir, file)).replace(/\.(vue|tsx)$/, '')
+}
+
+/** 宿主显式声明的运行时依赖；没有 ui/package.json 时返回 null（无法判定）。 */
+function readInstalledPackages(appRoot) {
+  const file = join(appRoot, 'ui/package.json')
+  if (!existsSync(file)) return null
+  try {
+    return new Set(Object.keys(JSON.parse(readFileSync(file, 'utf8')).dependencies ?? {}))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * component → 提供方清单。
+ * 宿主页面（ui/src/pages、ui/src/views）永远算已安装：它们就在应用壳里。
+ */
+function collectComponentProviders(appRoot) {
+  const providers = new Map()
+  const add = (component, owner, installed) => {
+    const owners = providers.get(component) ?? []
+    owners.push({ owner, installed })
+    providers.set(component, owners)
+  }
+  for (const views of HOST_VIEW_DIRS) {
+    const dir = join(appRoot, views)
+    if (!existsSync(dir)) continue
+    for (const file of walk(dir)) {
+      if (!PAGE_RE.test(file)) continue
+      add(componentOfViewsFile(dir, file), 'application', true)
+    }
+  }
+  const packagesRoot = join(appRoot, 'studio/packages')
+  if (!existsSync(packagesRoot)) return { providers, installed: readInstalledPackages(appRoot) }
+  const installed = readInstalledPackages(appRoot)
+  for (const { dir } of collectPackageDirs(packagesRoot)) {
+    const manifest = readManifest(dir)
+    if (!manifest?.name || manifest.exports?.['./pages'] !== CONTRACT.pagesExport) continue
+    const viewsDir = join(dir, CONTRACT.viewsDirective)
+    if (!existsSync(viewsDir)) continue
+    const isInstalled = installed === null || installed.has(manifest.name)
+    for (const file of walk(viewsDir)) {
+      if (!PAGE_RE.test(file)) continue
+      add(componentOfViewsFile(viewsDir, file), manifest.name, isInstalled)
+    }
+  }
+  return { providers, installed }
+}
+
+export function checkInstalledMenus(appRoot) {
+  const problems = []
+  const { providers } = collectComponentProviders(appRoot)
+  const live = new Set(readLiveMenuComponents(appRoot))
+  // 事实 B：宿主若用白名单放行，那么前缀下的 index 页同样算下发。
+  // 只认已存在的页面锚点，不展开 LIKE 通配，也不把同目录的子组件当菜单。
+  const prefixes = [...readAllowedMenuPrefixes(appRoot)]
+  if (prefixes.length) {
+    for (const component of providers.keys()) {
+      if (!MENU_ANCHOR.test(component)) continue
+      if (!prefixes.some((prefix) => component.startsWith(prefix))) continue
+      live.add(component)
+    }
+  }
+  if (!live.size) return { problems, components: 0 }
+
+  // 同一个「没装的包」会在几十个页面上重复命中，按包聚合报一次。
+  const missing = new Map()
+  for (const component of [...live].sort()) {
+    const owners = providers.get(component)
+    if (!owners) continue // 没有提供方 = 门禁不猜归属，跳过
+    if (owners.some((owner) => owner.installed)) continue
+    for (const { owner } of owners) {
+      const entry = missing.get(owner) ?? []
+      entry.push(component)
+      missing.set(owner, entry)
+    }
+  }
+
+  for (const [name, components] of [...missing].sort()) {
+    const sorted = [...new Set(components)].sort()
+    const sample = sorted.slice(0, 4).map((c) => `\`${c}\``).join('、')
+    const more = sorted.length > 4 ? ` 等 ${sorted.length} 个页面` : ''
+    problems.push(
+      `后端下发的菜单指向 ${sample}${more}，这些页面由 \`${name}\` 提供，` +
+        `但宿主 ui/package.json 没有安装它：后端会下发菜单，前端点进去是空页。` +
+        `在宿主依赖里加上 \`${name}\`，或在迁移里停用这批菜单。`
+    )
+  }
+  return { problems, components: live.size }
 }

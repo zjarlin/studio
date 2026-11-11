@@ -8,7 +8,7 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
-import { checkFeaturePackages, summarize, CONTRACT } from './index.mjs'
+import { checkFeaturePackages, checkInstalledMenus, summarize, CONTRACT } from './index.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // 默认把「本脚本所在仓库」当作应用根：studio/scripts/<x> -> 上溯三级。
@@ -31,6 +31,11 @@ for (const item of coverage) {
   problems.push(`${item.key}：有 ${CONTRACT.viewsDirective}/ 但${reason}`)
 }
 
+// 第七条：后端下发的菜单页面必须来自「宿主真的装了」的功能包，否则点进去是空页
+// （water-treatment 的告警/规则就是这样丢的：包拆出来了，宿主没加依赖）。
+const menuCheck = checkInstalledMenus(appRoot)
+problems.push(...menuCheck.problems)
+
 if (problems.length) {
   console.error(`[feature-package-check] 不合格 ${problems.length} 项：`)
   for (const p of problems) console.error(`  - ${p}`)
@@ -39,5 +44,6 @@ if (problems.length) {
 
 console.log(
   `[feature-package-check] 通过：${coverage.length} 个页面包都是「一个功能一个包 + 装一个依赖就完备组装」` +
-    `（入口契约、依赖声明、平行目录、跨切片引用、悬空引用 均为 0）。`
+    `（包清单契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用 均为 0）；` +
+    `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供。`
 )
