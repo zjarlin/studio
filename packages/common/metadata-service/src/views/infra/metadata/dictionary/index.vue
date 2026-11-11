@@ -57,8 +57,8 @@
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue'
 import { DictionaryApi, ModelApi, type DictionaryView, type ModelView } from '../../../../api/studioMetadata'
-import { useMetadataContext } from '../../../../composables/useMetadataContext'
-import MetadataScopeBar from '../../../../components/MetadataScopeBar.vue'
+import { useMetadataContext } from '../composables/useMetadataContext'
+import MetadataScopeBar from '../components/MetadataScopeBar.vue'
 import DictionaryForm from './MetadataDictionaryForm.vue'
 
 defineOptions({ name: 'InfraMetadataDictionary' })

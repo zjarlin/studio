@@ -36,7 +36,7 @@
   </el-form>
 </template>
 <script lang="ts" setup>
-import type { LibraryFeatureView, LibraryView } from '../api/studioMetadata'
+import type { LibraryFeatureView, LibraryView } from '../../../../api/studioMetadata'
 
 defineOptions({ name: 'MetadataScopeBar' })
 

@@ -75,8 +75,8 @@
 <script lang="ts" setup>
 import { computed, onMounted, ref } from 'vue'
 import { DtoApi, ModelApi, type DtoView, type ModelView, type PreviewFile } from '../../../../api/studioMetadata'
-import { useMetadataContext } from '../../../../composables/useMetadataContext'
-import MetadataScopeBar from '../../../../components/MetadataScopeBar.vue'
+import { useMetadataContext } from '../composables/useMetadataContext'
+import MetadataScopeBar from '../components/MetadataScopeBar.vue'
 import DtoForm from './MetadataDtoForm.vue'
 
 defineOptions({ name: 'InfraMetadataDto' })

@@ -4,7 +4,7 @@ import {
   LibraryFeatureApi,
   type LibraryFeatureView,
   type LibraryView
-} from '../api/studioMetadata'
+} from '../../../../api/studioMetadata'
 
 /**
  * 元数据资源都归属于某个 Library 功能目录（featureId）。
