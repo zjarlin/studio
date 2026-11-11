@@ -7,39 +7,18 @@ import site.addzero.biz.iot.assembly.AssemblyReader
 import site.addzero.biz.iot.assembly.assemblyMapper
 import site.addzero.iot.runtime.DeviceExecutions
 import site.addzero.iot.runtime.DeviceSessionRegistry
+import site.addzero.onlineopenapi.OnlineOpenApiCaller
+import site.addzero.onlineopenapi.OnlineOpenApiContent
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.ValidationException
 import java.math.BigDecimal
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
-import java.util.Locale
 import kotlin.math.floor
 
-data class ScadaHttpActionResponse(val status: Int, val body: String)
-
-/** 宿主侧 HTTP 动作请求：方法、地址、头和体在业务层已解析，网关只负责网络策略。 */
-data class ScadaHttpRequest(
-    val method: String,
-    val url: String,
-    val headers: Map<String, String> = emptyMap(),
-    val body: String? = null,
-    /**
-     * 当前调用者的访问令牌。
-     *
-     * 只用于调用本站自身接口：宿主网关仅在目标 origin 等于应用公开地址时注入
-     * `Authorization`，第三方地址拿不到它。接口资产因此不必把令牌写进请求头。
-     */
-    val callerToken: String? = null,
-)
-
-/** HTTP 动作必须由应用宿主提供网络策略；未装配时默认拒绝。 */
-interface ScadaHttpActionGateway {
-    suspend fun send(request: ScadaHttpRequest): ScadaHttpActionResponse
-
-    /** 兼容直接 URL 的 POST 动作；新代码应使用 [send]。 */
-    suspend fun post(url: String, body: String): ScadaHttpActionResponse =
-        send(ScadaHttpRequest("POST", url, mapOf("Content-Type" to "application/json"), body))
-}
+// 在线调用能力已抽到 `online-openapi` 包：组态只保留旧名字的别名，
+// 让画面动作、图元取值与既有调用方不必改签名，也不在组态里再放一份 HTTP 策略。
+typealias ScadaHttpActionResponse = site.addzero.onlineopenapi.OnlineOpenApiResponse
+typealias ScadaHttpRequest = site.addzero.onlineopenapi.OnlineOpenApiRequest
+typealias ScadaHttpActionGateway = site.addzero.onlineopenapi.OnlineOpenApiGateway
 
 /**
  * 画面运行态的 JVM 动作边界。租户成员、工程写权限、设备归属与变量类型均在服务端复核，
@@ -206,31 +185,20 @@ class ScadaActionService(
 
     /**
      * 接口资产运行：按已保存的 Postman 式配方发送请求。
-     * URL、头和体里的 `{{name}}` 从动作 value 对象取值；缺失变量直接拒绝而不是静默留空。
+     * 配方解析与 `{{name}}` 插值由 `OnlineOpenApiCaller` 统一实现，
+     * 组态只负责「找到属于本租户的接口资产」与「取当前调用者令牌」。
      */
     private suspend fun requestApi(apiKey: String, value: Any?): ScadaHttpActionResponse {
-        if (!API_KEY.matches(apiKey)) throw ValidationException("接口资产标识不合法")
+        if (!OnlineOpenApiContent.KEY.matches(apiKey)) throw ValidationException("接口资产标识不合法")
         val asset = assets.state().assets
             .singleOrNull { it.kind == "API" && it.code == apiKey }
             ?: throw ValidationException("接口资产不存在或不属于当前租户：$apiKey")
-        val variables = (value as? Map<*, *>)?.entries
-            ?.associate { (key, item) -> key.toString() to item }
-            .orEmpty()
-        val method = asset.content["method"] as String
-        val url = interpolate(asset.content["url"] as String, variables, encode = true)
-        val headers = (asset.content["headers"] as? Map<*, *>).orEmpty()
-            .entries
-            .associate { (key, item) -> key.toString() to interpolate(item.toString(), variables, encode = false) }
-        val template = (asset.content["body"] as? String)?.takeIf(String::isNotBlank)
-        val body = when {
-            template != null -> interpolate(template, variables, encode = false)
-            method in setOf("GET", "HEAD", "DELETE") -> null
-            value != null -> assemblyMapper.writeValueAsString(value)
-            else -> null
-        }
         val gateway = http ?: throw ValidationException("当前宿主未配置 HTTP 动作网关")
-        return gateway.send(
-            ScadaHttpRequest(method.uppercase(Locale.ROOT), url, headers, body, principalToken()),
+        return OnlineOpenApiCaller(gateway, assemblyMapper).call(
+            apiKey = apiKey,
+            content = asset.content,
+            value = value,
+            callerToken = principalToken(),
         )
     }
 
@@ -240,18 +208,6 @@ class ScadaActionService(
      */
     private fun principalToken(): String? = callContext?.current?.accessToken
 
-    private fun interpolate(text: String, variables: Map<String, Any?>, encode: Boolean): String =
-        API_VARIABLE.replace(text) { match ->
-            val key = match.groupValues[1]
-            if (!variables.containsKey(key)) throw ValidationException("接口变量缺失：$key")
-            val raw = variables[key]?.toString().orEmpty()
-            if (encode) URLEncoder.encode(raw, StandardCharsets.UTF_8) else raw
-        }
-
-    private companion object {
-        val API_KEY = Regex("^[A-Za-z_][A-Za-z0-9_]{0,79}$")
-        val API_VARIABLE = Regex("\\{\\{\\s*([A-Za-z_][A-Za-z0-9_.-]{0,63})\\s*\\}\\}")
-    }
 
     private fun required(value: String?, name: String): String =
         value?.trim()?.takeIf { it.isNotEmpty() && it.length <= 2048 }

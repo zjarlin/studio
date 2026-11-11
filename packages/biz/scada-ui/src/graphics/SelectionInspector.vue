@@ -6,6 +6,8 @@ import type { SymbolDefinition, SymbolState } from './catalog.mjs'
 import { SYMBOL_STATES } from './catalog.mjs'
 import type { DrawingNode, DrawingShape } from './scene.mjs'
 import type { DrawingDecoration } from './decoration.d.mts'
+import { normalizeInspectorTab, type InspectorTab } from './inspector-tabs.mjs'
+import InspectorTabs from './InspectorTabs.vue'
 import SymbolPreview from './SymbolPreview.vue'
 import PropertyListEditor from './PropertyListEditor.vue'
 import DecorationEditor from './DecorationEditor.vue'
@@ -43,20 +45,18 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 
-const TABS = ['basic', 'decoration', 'motion', 'interaction', 'data'] as const
-type Tab = (typeof TABS)[number]
 const isNode = computed(() => Boolean(props.node))
 const current = computed(() => props.node ?? props.shape)
 const decoration = computed(() => current.value?.decoration)
 const hidden = computed(() => current.value?.hidden === true)
 // 形状的属性变化/输出/输入只在形状上出现，符号图元没有这些字段。
 const hasShapeRuntime = computed(() => Boolean(props.shape))
-const tab = ref<Tab>((props.initialTab as Tab) || 'basic')
+const tab = ref<InspectorTab>(normalizeInspectorTab(props.initialTab))
 // 工具条上的「属性」按动作指定页签：面板已展开时也要切过去，不能只在首次挂载生效。
 watch(
   () => props.initialTab,
   (next) => {
-    if (next && TABS.includes(next as Tab)) tab.value = next as Tab
+    if (next) tab.value = normalizeInspectorTab(next)
   }
 )
 
@@ -82,19 +82,7 @@ function setDecoration(next: DrawingDecoration | undefined) {
     <p class="selected-kind">
       {{ isNode ? symbolLabel(node!.symbol) : t('shapes.' + shape!.kind) }}
     </p>
-    <nav class="inspector-tabs" role="tablist" aria-label="t('properties')">
-      <button
-        v-for="name in TABS"
-        :key="name"
-        type="button"
-        role="tab"
-        :aria-selected="tab === name"
-        :class="{ active: tab === name }"
-        @click="tab = name"
-      >
-        {{ t('tabs.' + name) }}
-      </button>
-    </nav>
+    <InspectorTabs :tab="tab" @select="tab = $event" />
 
     <div v-if="tab === 'basic'" class="inspector-body">
       <label v-if="isNode">
@@ -249,29 +237,6 @@ function setDecoration(next: DrawingDecoration | undefined) {
   color: var(--scada-text-strong);
   font-size: 12px;
   font-weight: 600;
-}
-/* 页签固定在面板顶部，内容在其下方滚动：属性再多也不会把页签挤到看不见的位置。 */
-.inspector-tabs {
-  display: flex;
-  gap: 2px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--scada-track);
-  scrollbar-width: thin;
-}
-.inspector-tabs button {
-  flex: 0 0 auto;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 5px 5px 0 0;
-  background: transparent;
-  color: var(--scada-text-muted);
-  font-size: 12px;
-}
-.inspector-tabs button.active {
-  border-color: var(--scada-track);
-  background: var(--scada-bg-panel);
-  color: var(--scada-text-accent);
 }
 .inspector-body {
   display: grid;

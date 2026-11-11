@@ -9,10 +9,11 @@
   "scripts": {
     "check": "pnpm run check:kotlin && pnpm run test && pnpm run typecheck",
     "check:kotlin": "./kotlin check",
-    "test": "pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:cli",
+    "test": "pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:cli && pnpm run test:feature-package",
     "test:cli": "npm --prefix packages/common/cli test",
     "test:openapi-workbench": "pnpm --dir packages/common/openapi-workbench test",
     "typecheck": "pnpm --dir packages/common/openapi-workbench typecheck && pnpm --dir packages/common/permission-meta typecheck",
-    "test:permission-meta": "pnpm --dir packages/common/permission-meta test"
+    "test:permission-meta": "pnpm --dir packages/common/permission-meta test",
+    "test:feature-package": "node --test scripts/feature-package-check/index.test.mjs"
   }
 }

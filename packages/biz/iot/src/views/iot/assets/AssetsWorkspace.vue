@@ -236,8 +236,7 @@
       append-to-body
       @closed="reloadCategories"
     >
-      <CategoryManager v-if="category.visible && category.kind === 'product'" kind="product" />
-      <CategoryManager v-else-if="category.visible" kind="device" />
+      <CategoryManager v-if="category.visible" :kind="category.kind" />
     </el-drawer>
   </div>
 </template>
@@ -251,10 +250,11 @@ import * as IotProductCategoryApi from './api/product-category'
 import * as IotDeviceApi from './api/device'
 import * as IotDeviceCategoryApi from './api/device-category'
 import IotProductDetail from './product/ProductDetail.vue'
+import CategoryManager from './category/CategoryManager.vue'
+
 import IotDeviceDetail from './device/DeviceDetail.vue'
-import ComponentLibraryDrawer from '@iot/views/iot/assembly/ComponentLibraryDrawer.vue'
-import CategoryCascader from '@iot/views/iot/assets/CategoryCascader.vue'
-import CategoryManager from '@iot/views/iot/assets/category/CategoryManager.vue'
+import { ComponentLibraryDrawer } from '../assembly/public'
+import CategoryCascader from './CategoryCascader.vue'
 import { Box, Setting } from '@element-plus/icons-vue'
 import {
   categoryIdsOf,

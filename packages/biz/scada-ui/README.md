@@ -66,7 +66,7 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 | `/scada/runtime` | 运行预览（同一画布切运行态，隐藏页） |
 | `/scada/script` | 脚本管理（在线写代码 + 沙箱试算） |
 | `/scada/symbols` | 图元工坊（图元资产、模板变量与画布参数） |
-| `/scada/apis` | 接口库（Postman 式接口资产，画面事件直接引用） |
+| `/scada/apis` | 接口库（复用 `@zjarlin/online-openapi-ui` 的编辑器与导入，画面事件直接引用） |
 | `/scada/trend`、`/scada/control` 等 | 能力页，全部在本包 `capabilities/` |
 
 ## 3. 数据与 SQL（图元必须落库）
@@ -106,7 +106,7 @@ POST /iot/scada-asset/preview | /runtime | /bundle
 
 端点里**不再有 `projectId`**：业务「项目」维度已整体退役，隔离只靠请求头 `tenant-id` / `visit-tenant-id`。
 
-画面/组态/流程的读写在 `src/api/scadaApi.ts`；文本转 3D 的智能体接口在 `src/text3d/generation.ts`。
+画面/流程的读写在 `src/api/scadaApi.ts`；文本转 3D 的智能体接口在 `src/views/scada/text-to-3d/generation.ts`（该功能切片与其页面同目录）。
 所有请求统一经 `configureCanvasModule({ request })` 注入的客户端。
 
 ## 4. 插件机制

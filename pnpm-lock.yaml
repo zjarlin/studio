@@ -10,6 +10,12 @@ importers:
 
   packages/biz/iot:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../../system/system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       ag-grid-community:
         specifier: 32.3.9
         version: 32.3.9
@@ -55,6 +61,12 @@ importers:
       '@form-create/element-ui':
         specifier: ^3.2.14
         version: 3.3.6(vue@3.5.44(typescript@5.9.3))
+      '@zjarlin/online-openapi-ui':
+        specifier: workspace:*
+        version: link:../../common/online-openapi
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -90,6 +102,9 @@ importers:
 
   packages/common/demo-screen:
     dependencies:
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -129,6 +144,15 @@ importers:
       '@form-create/element-ui':
         specifier: ^3.2.14
         version: 3.3.6(vue@3.5.44(typescript@5.9.3))
+      element-plus:
+        specifier: ^2.9.0
+        version: 2.14.7(vue@3.5.44(typescript@5.9.3))
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.44(typescript@5.9.3)
+
+  packages/common/online-openapi:
+    dependencies:
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -228,6 +252,12 @@ importers:
       '@microsoft/fetch-event-source':
         specifier: ^2.0.1
         version: 2.0.1
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -246,6 +276,9 @@ importers:
 
   packages/system/system-area:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -255,6 +288,12 @@ importers:
 
   packages/system/system-file:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -264,6 +303,12 @@ importers:
 
   packages/system/system-foundation:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -273,6 +318,12 @@ importers:
 
   packages/system/system-logger:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -282,6 +333,12 @@ importers:
 
   packages/system/system-mail:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -291,6 +348,12 @@ importers:
 
   packages/system/system-message:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -300,6 +363,12 @@ importers:
 
   packages/system/system-oauth2:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -309,6 +378,12 @@ importers:
 
   packages/system/system-sms:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -333,6 +408,12 @@ importers:
 
   packages/system/system-user:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))

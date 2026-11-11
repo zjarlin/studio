@@ -151,7 +151,7 @@
 <script setup lang="ts">
 import { AlertConfigApi } from '../api/alert-config'
 import type { AlertConfig } from '../api/alert-config'
-import type { EntityId } from '../api/scene-rule'
+import type { EntityId } from '@ui-kit/types'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { formatTime } from '@ui-kit/utils/format-time'
 import AlertConfigForm from './AlertConfigForm.vue'

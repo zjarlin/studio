@@ -10,6 +10,8 @@ export const DEFAULT_ALIASES = [
   // 共享层
   ['@ui-kit/', 'studio/packages/common/ui-kit/src/'],
   ['@zjarlin/system-api/', 'studio/packages/system/system-api/src/'],
+  ['@zjarlin/online-openapi-ui/', 'studio/packages/common/online-openapi/src/'],
+  ['@zjarlin/online-openapi-ui', 'studio/packages/common/online-openapi/src/index.ts'],
   ['@metadata-ui', 'studio/packages/common/metadata-ui/src/index.ts'],
   ['@studio/', 'studio/packages/'],
   // 宿主
@@ -20,6 +22,8 @@ export const DEFAULT_ALIASES = [
 export const PACKAGE_PROVIDERS = [
   ['@ui-kit/', '@zjarlin/ui-kit'],
   ['@zjarlin/system-api/', '@zjarlin/system-api'],
+  ['@zjarlin/online-openapi-ui/', '@zjarlin/online-openapi-ui'],
+  ['@zjarlin/online-openapi-ui', '@zjarlin/online-openapi-ui'],
   ['@iot-alert/', '@zjarlin/iot-alert-ui'],
   ['@iot-rule/', '@zjarlin/iot-rule-ui'],
   ['@iot/', '@zjarlin/iot-ui'],

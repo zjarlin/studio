@@ -6,7 +6,7 @@
 | --- | --- |
 | `src/views/demo/screen/index.vue` | 页面锚点：声明 `v-meta:id` 与 `v-meta="{ page: true, ... }"` |
 | `src/views/demo/screen/DemoScreen.vue` | 展示组件：进入页面后调用一次后台接口并渲染结果 |
-| `src/api/demoScreen.ts` | 接口封装：`import request from '@ui-kit/http'`，由宿主注入传输层 |
+| `src/views/demo/screen/api/demoScreen.ts` | 接口封装：`import request from '@ui-kit/http'`，由宿主注入传输层；与该页面同一切片，不放 `src/api/` |
 
 ## 菜单为什么能出现在左侧
 

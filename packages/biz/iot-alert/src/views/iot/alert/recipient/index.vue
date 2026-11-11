@@ -121,7 +121,7 @@
 <script setup lang="ts">
 import { PushRecipientApi } from '../api/push-recipient'
 import type { PushRecipient } from '../api/push-recipient'
-import type { EntityId } from '../api/scene-rule'
+import type { EntityId } from '@ui-kit/types'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { formatTime } from '@ui-kit/utils/format-time'
 import DrawerForm from './RecipientForm.vue'

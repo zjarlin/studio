@@ -1,6 +1,6 @@
 import request from '@ui-kit/http'
+import type { EntityId, PageResult } from '@ui-kit/types'
 
-export type EntityId = string
 
 export interface SceneRuleCondition {
   type: number
@@ -49,11 +49,6 @@ export interface SceneRulePageQuery {
   name?: string
   status?: number
   createTime?: string[]
-}
-
-export interface PageResult<T> {
-  list: T[]
-  total: number
 }
 
 const normalizePage = <T>(page: { list?: T[]; total?: number | string }): PageResult<T> => ({

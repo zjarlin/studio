@@ -29,7 +29,7 @@
 import Drawer from '@ui-kit/components/Drawer/index.vue'
 import { PushRecipientApi } from '../api/push-recipient'
 import type { PushRecipient } from '../api/push-recipient'
-import type { EntityId } from '../api/scene-rule'
+import type { EntityId } from '@ui-kit/types'
 import type { FormInstance, FormRules } from 'element-plus'
 
 const message = useMessage()

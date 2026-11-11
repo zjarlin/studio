@@ -1,0 +1,26 @@
+product: jvm/lib
+
+apply:
+  - ../../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
+
+dependencies:
+  - ../spi-online-openapi: exported
+  - ../../core/impl-application-ktor: exported
+  - $libs.kotlinx.coroutines.core
+
+test-dependencies:
+  - $libs.ktor.server.test.host
+
+settings:
+  kotlin:
+    compilerPlugins:
+      - id: io.insert-koin.compiler.plugin
+        dependency: $libs.koin.compiler.plugin
+        options:
+          compileSafety: "true"
+          unsafeDslChecks: "true"
+          skipDefaultValues: "true"
+          moduleId: ":lib:common:online-openapi:impl-online-openapi-ktor"
+          logSeverity: info
+          versionCheckSeverity: info

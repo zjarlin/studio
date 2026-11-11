@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "IoT 产品、设备、告警、规则、装配、工单与接入页面包（浏览器与桌面共用）",
+  "description": "IoT 页面包：产品与设备、装配、协议接入、插件与工单/巡检页面；告警与规则已拆成独立功能包（@zjarlin/iot-alert-ui、@zjarlin/iot-rule-ui）",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
@@ -13,6 +13,8 @@
     "ag-grid-community": "32.3.9",
     "ag-grid-vue3": "32.3.9",
     "vue": "^3.5.0",
-    "element-plus": "^2.9.0"
+    "element-plus": "^2.9.0",
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*"
   }
 }

@@ -1,10 +1,10 @@
 import request from '@ui-kit/http'
-import type { EntityId, PageResult } from './scene-rule'
+import type { EntityId, PageResult } from '@ui-kit/types'
 
 /**
  * 告警级别：规则引擎写 NORMAL/SERIOUS，告警配置字典写 1/3/5，
  * 画面位号报警写 HI/HIHI/LO/LOLO/ALARM。这里保留字符串，展示统一走
- * `@iot/features/alarm/alarmSocket.mjs` 的 alarmLevelLabel。
+ * `./alarm/alarmSocket.mjs` 的 alarmLevelLabel。
  */
 export type FaultAlarmLevel = string
 export type FaultAlarmProcessStatus = 'PENDING' | 'PROCESSING' | 'PROCESSED'

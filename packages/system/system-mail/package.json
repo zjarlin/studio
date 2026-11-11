@@ -11,6 +11,8 @@
   },
   "peerDependencies": {
     "vue": "^3.5.0",
-    "element-plus": "^2.9.0"
+    "element-plus": "^2.9.0",
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*"
   }
 }

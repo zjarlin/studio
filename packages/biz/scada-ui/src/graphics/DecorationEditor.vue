@@ -242,8 +242,9 @@ function toggleEnabled(on: boolean) {
             />
           </label>
         </template>
+        <!-- 这里删的是装饰段，不是图元：不能复用「删除对象」的文案。 -->
         <button type="button" class="decoration-remove" :disabled="!editing" @click="toggle(section, false)">
-          {{ t('remove') }}
+          {{ t('shapes.removeDecoration') }}
         </button>
       </template>
     </fieldset>
