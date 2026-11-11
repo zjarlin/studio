@@ -149,21 +149,6 @@ h1 {
   font-size: 13px;
   font-weight: 600;
 }
-.file-pick {
-  flex: 0 0 auto;
-}
-.file-pick-hint {
-  min-width: 0;
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-}
-.file-pick-hint.invalid {
-  color: var(--el-color-danger);
-}
 .bundle-input {
   display: none;
 }
@@ -453,6 +438,12 @@ iframe {
   margin: 0 0 10px;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+.bundle-plan-file {
+  margin: 0 0 10px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  word-break: break-all;
 }
 
 .bundle-plan-summary {

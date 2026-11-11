@@ -134,27 +134,6 @@ class MenuServiceImpl(
     }
 }
 
-private fun validateMenuParentChange(menus: List<SystemMenu>, nodeId: Long, parentId: Long?) {
-    val byId = menus.associateBy(SystemMenu::id)
-    if (nodeId !in byId) {
-        throw ValidationException("树节点不存在: $nodeId")
-    }
-    if (parentId == null || parentId == 0L) {
-        return
-    }
-    if (nodeId == parentId) {
-        throw ValidationException("不能设置自己为父节点")
-    }
-    var current = byId[parentId] ?: throw ValidationException("树节点不存在: $parentId")
-    val visited = hashSetOf<Long>()
-    while (visited.add(current.id)) {
-        if (current.id == nodeId) {
-            throw ValidationException("不能设置自己的子节点为父节点")
-        }
-        current = current.parent?.id?.let(byId::get) ?: break
-    }
-}
-
 private fun menuParentDraft(nodeId: Long, parentId: Long?): SystemMenu = SystemMenu {
     id = nodeId
     parent = parentId?.takeIf { id -> id != 0L }?.let { id ->

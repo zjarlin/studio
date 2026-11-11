@@ -5,6 +5,8 @@ import site.addzero.biz.iot.assembly.AssemblyDatabase
 import site.addzero.biz.iot.assembly.execute
 import site.addzero.biz.iot.assembly.rows
 import site.addzero.biz.iot.assembly.utc
+import site.addzero.biz.iot.alarm.IotAlarmEvent
+import site.addzero.biz.iot.alarm.IotAlarmEventPublisher
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.ValidationException
 import site.addzero.platform.persistence.model.SnowflakeIdGenerator
@@ -19,6 +21,8 @@ class RuleEngineService(
     private val store: RuleEngineStore,
     private val database: AssemblyDatabase,
     private val context: CallContextProvider,
+    // 宿主未装配 WebSocket 推送实现时为 null：告警照常落库，只是不发实时事件。
+    private val alarmEvents: IotAlarmEventPublisher? = null,
 ) {
     private val ids = SnowflakeIdGenerator()
 
@@ -207,6 +211,25 @@ class RuleEngineService(
                 "PENDING",
             )
         }
+        // 落库成功后再广播：订阅端收到事件即可按 id 查详情，不会看到半条记录。
+        val alarmTime = Instant.now().utc().toString()
+        alarmEvents?.publish(
+            IotAlarmEvent(
+                id = alarmId,
+                tenantId = database.tenantId,
+                eventType = IotAlarmEvent.CREATED,
+                alarmLevel = level,
+                alarmStatus = "ACTIVE",
+                alarmType = "RULE_ENGINE",
+                triggerSource = "RULE_ENGINE",
+                ruleCode = version.ruleCode,
+                ruleName = version.name,
+                deviceId = evidence.rootObjectId.toLongOrNull(),
+                alarmContent = message,
+                alarmTime = alarmTime,
+                processStatus = "PENDING",
+            ),
+        )
         return RuleActionResultView(action.id, action.action, key, "SUCCEEDED", "已创建告警 $alarmId")
     }
 

@@ -98,7 +98,7 @@ corepack pnpm build:official
 
 `DrawingShape.binding` 与 `DrawingNode.binding` 共用受限协议和宿主 `binding` 插槽，更新形状使用 `updateShape`。`drawingReadings` 同时解析两类对象，沿用质量、新鲜度与变量报警语义。托管运行态的文本形状显示格式化读数或异常状态；原设计文本不变，其他形状读数由运行栏显示。宿主必须同时纳入形状的设备归属、变量引用与导入导出校验。
 
-验证：`node --test packages/biz/scada-ui/src/graphics/shape-bindings.test.mjs`（Studio 根目录）。
+验证：`node --test packages/biz/scada-ui/src/graphics/*.test.mjs`（Studio 根目录；绑定/动画相关的协议用例在 `motion.test.mjs`）。
 
 ### 基本形状阈值属性
 
@@ -111,7 +111,11 @@ corepack pnpm build:official
 
 `drawingReadings` 只对有效且新鲜的数值返回 `animation`。运行视图将缩放倍数乘到设计缩放，角度与位移加到设计值；异常读数恢复设计几何。设计态、保存、导出和撤销历史继续使用原始文档。映射禁止脚本与未知字段，保存边界重复验证。当前不含动画时长或定向填充；缩放与旋转暂共用一个变换中心。
 
-验证：`shape-bindings.test.mjs` 覆盖映射端点、越界、反向、异常质量及协议校验；宿主 `scripts/scada-shape-bindings.e2e.cjs`（及其夹具 `canvas-plugin-fixture.html`）（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除），原用于检查真实 Vue/Leafer 运行图形、坏质量恢复及文档隔离。
+**符号图元共用同一套协议**：`DrawingNode.animations` / `animationOrigin` 与形状字段同名同语义，校验、求值（`evaluateShapeAnimations`）与渲染路径完全一致，只是节点走 `runtimeScaleX/runtimeScaleY/runtimeOrigin`，`DrawingCanvas` 的节点 Group 优先读运行态值。节点动画同样必须绑定位号或接口；接口取值脚本产出的派生变量不参与几何映射（映射只吃有效数值读数）。
+
+**可见入口是画布上方的动画工具条**（`MotionBar.vue`，在绘图工具条下方、仅编辑态且选中对象时出现）：左侧四个开关（缩放倍数 / 旋转角度 / 水平位移 / 垂直位移），选中后右侧展开该目标的「量程 → 变化量」输入与缩放方向、变换中心；符号图元与基本形状共用这条工具条，右侧属性面板不再重复一份几何动画表单。未绑定数据时只提示「先绑定位号或接口」，开关禁用。
+
+验证：`motion.test.mjs` 覆盖映射端点、越界钳位、未知目标、变换中心约束、`update` 命令白名单与符号图元协议校验（形状与节点共用同一套实现）；真实 Vue/Leafer 渲染由宿主 `ui/scripts/scada-toolbar.e2e.mjs` 与临时夹具覆盖，坏质量恢复与文档隔离在 `runtime.mjs` 层面由纯函数保证。
 
 
 ### 绑定文本的输出值
@@ -146,7 +150,7 @@ corepack pnpm build:official
 `IndustrialLibrary` 在传入 `initialCategory` 时进入页面设计器模式，合入 micro-admin 的画布体验但复用同一套画布与图元协议：
 
 - 外壳只保留工作台顶栏，工具切换与标题行不再挤占画布；
-- 图元栏可收成 40px 轨道，模板与图元仍留在同一栏；属性面板改为覆盖式浮层，未选中时收成窄轨。目录、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SystemSymbolLibrary.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
+- 图元库是工作区第一行的横向工具条（分类下拉 + 搜索 + 可横向滚动的图元卡片），画布独占其下整宽；图元条可收成一行摘要。属性面板是覆盖式浮层，未选中时收成窄轨。图元条、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SymbolToolbar.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
 - 设计态双击图元打开属性浮层；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
 - 缩放计算在 `canvas-kernel/src/core/viewport.mjs`，纯函数由 `viewport.test.mjs` 覆盖；不引入第二套画布或第二份图纸数据。
 

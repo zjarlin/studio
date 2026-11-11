@@ -50,6 +50,26 @@ class MenuTreeTest {
         }
         assertFalse(buildMenuTree(menus).single().children.isEmpty())
     }
+
+    @Test
+    fun `parent change rejects self and own descendants`() {
+        val menus = listOf(
+            menu(1, "系统管理"),
+            menu(2, "用户管理", 1),
+            menu(3, "用户查询", 2),
+            menu(4, "角色管理", 1),
+        )
+        // 挂到自己名下直接拒绝。
+        assertThrows(ValidationException::class.java) { validateMenuParentChange(menus, 2, 2) }
+        // 挂到自己的后代名下会成环，同样拒绝。
+        assertThrows(ValidationException::class.java) { validateMenuParentChange(menus, 1, 3) }
+        // 挂到兄弟或顶级是合法的。
+        validateMenuParentChange(menus, 2, 4)
+        validateMenuParentChange(menus, 2, null)
+        validateMenuParentChange(menus, 2, 0)
+        // 不存在的节点不能当上级。
+        assertThrows(ValidationException::class.java) { validateMenuParentChange(menus, 2, 99) }
+    }
 }
 
 private fun menu(

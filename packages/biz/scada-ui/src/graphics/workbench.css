@@ -129,53 +129,65 @@
   padding: 3px 6px;
   font-size: 11px;
 }
+/* 图元库改为横条：图元排在工作区第一行，画布独占整行宽度。
+   1440×900 的页面在宽屏下不再被 200px 的竖向调色板吃掉一列。 */
 .drawing-workspace {
   flex: 1;
   min-height: 0;
   display: grid;
-  /* 左栏不超过工作区宽度 24%；右栏同步收窄，把空间还给画布。 */
-  grid-template-columns:
-    clamp(156px, 24%, 240px)
-    minmax(0, 1fr)
-    clamp(172px, 21%, 232px);
+  grid-template-columns: minmax(0, 1fr) clamp(172px, 21%, 232px);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 /* 未选中对象时右栏只剩一条窄工具轨：画布必须吃掉这部分宽度，
    否则设计器右侧长期挂一块空白，做页面时有效画布明显变窄。 */
 .drawing-workspace.properties-collapsed {
-  grid-template-columns:
-    clamp(156px, 24%, 240px)
-    minmax(0, 1fr)
-    44px;
+  grid-template-columns: minmax(0, 1fr) 44px;
+}
+.drawing-workspace .symbol-palette {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.drawing-workspace .drawing-main {
+  grid-column: 1;
+  grid-row: 2;
+}
+.drawing-workspace .object-properties {
+  grid-column: 2;
+  grid-row: 2;
 }
 
-/* IDE/CAD 工作区：页面设计器不再让左栏和右栏固定吃掉画布宽度。
-   左栏可收成图标轨，右栏是覆盖式属性浮层；画布始终铺满剩余区域。 */
+/* IDE/CAD 工作区：右栏是覆盖式属性浮层，画布铺满整行，
+   图元横条仍占第一行；收起图元条只损失一行高度，不再牺牲一列宽度。 */
 .drawing-workspace.cad-layout {
   position: relative;
-  grid-template-columns: clamp(156px, 22%, 220px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
-.drawing-workspace.cad-layout.palette-collapsed {
-  grid-template-columns: 40px minmax(0, 1fr);
-}
+/* 属性浮层与绘图区共用同一格：贴右缘覆盖画布，不再单独占一列。
+   上方留出 48px 让出工具条，属性面板永远压不到「基本图形 / 绘图指令」。 */
 .drawing-workspace.cad-layout .object-properties {
-  position: absolute;
+  grid-column: 1;
+  grid-row: 2;
   z-index: 8;
-  /* 浮层从绘图层上方开始：起点压在工具条上会把「基本图形」「绘图指令」挡掉。
-     40px 工具条 + 8px 间距之后才是画布可视区。 */
-  top: 52px;
-  right: 8px;
-  bottom: 8px;
+  justify-self: end;
+  align-self: start;
+  max-height: calc(100% - 56px);
+  margin: 48px 8px 8px 0;
   /* 宽度按工作区而非视口算：视口 26vw 在窄后台里会吃掉画布近三分之一。 */
   width: clamp(216px, 24%, 320px);
   border: 1px solid var(--scada-border);
   border-radius: 10px;
   box-shadow: 0 18px 48px var(--scada-shadow);
 }
+/* 选中对象时绘图区多一条动画工具条：属性浮层同步下移，避免压住右侧的映射输入。 */
+.drawing-workspace.cad-layout.motion-open .object-properties {
+  max-height: calc(100% - 90px);
+  margin-top: 82px;
+}
 .drawing-workspace.cad-layout .object-properties.is-collapsed {
-  top: auto;
-  bottom: 52px;
-  width: 44px;
+  align-self: end;
   max-height: 92px;
+  width: 44px;
   padding: 6px 4px;
   align-items: center;
   border-radius: 9px;
@@ -212,28 +224,29 @@
 }
 .symbol-palette {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px 6px 8px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
   background: var(--scada-bg-panel);
-  border-right: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
   min-height: 0;
+  overflow: hidden;
 }
 .symbol-palette.is-collapsed {
-  align-items: center;
-  justify-content: flex-start;
-  padding: 6px 4px;
-  overflow: hidden;
+  padding: 4px 10px;
 }
 .symbol-palette.is-collapsed .palette-rail {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 8px;
-  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  width: auto;
   min-height: 0;
   color: var(--scada-text-faint);
-  font-size: 9px;
+  font-size: 10px;
 }
 .industrial-library input,
 .industrial-library select,
@@ -313,12 +326,6 @@
 .object-properties :deep(textarea:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-.palette-hint {
-  padding-top: 4px;
-  color: var(--scada-text-faint);
-  font-size: 9px;
-  text-align: center;
 }
 .drawing-main {
   display: flex;
@@ -628,20 +635,26 @@
     flex-direction: row;
   }
   .drawing-workspace {
-    grid-template-columns: clamp(156px, 24%, 220px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     min-height: 650px;
   }
   .object-properties {
-    grid-column: 1 / -1;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     border-top: 1px solid var(--edge);
   }
-  /* 窄屏两栏时右栏本来就在下一行，收窄没有意义：保留可折叠但按整行计算。 */
+  /* 窄屏把属性栏放到第三行，收窄没有意义：保留可折叠但按整行计算。 */
   .drawing-workspace.properties-collapsed {
-    grid-template-columns: clamp(156px, 24%, 220px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drawing-workspace .drawing-main,
+  .drawing-workspace .object-properties {
+    grid-column: 1;
+  }
+  .drawing-workspace .object-properties {
+    grid-row: 3;
   }
   .object-properties.is-collapsed {
     flex-direction: row;
@@ -685,8 +698,9 @@
     min-height: 0;
   }
   .symbol-palette {
-    max-height: 310px;
-    border-right: 0;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    max-height: 180px;
     border-bottom: 1px solid var(--edge);
   }
   .drawing-main {
@@ -709,4 +723,8 @@
 
 .runtime-mode .drawing-workspace {
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.runtime-mode .drawing-workspace .drawing-main {
+  grid-row: 1;
 }

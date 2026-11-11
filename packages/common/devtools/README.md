@@ -46,7 +46,13 @@ vueDevTools(),
 
 ```ts
 // 2. src/main.ts：mount 之前
-await installDevTools({ enabled: devtoolsAllowed() })
+await installDevTools({
+  enabled: devtoolsAllowed(),
+  // 「在 VS Code 打开」的目标：第一个是默认动作，选过即记住。
+  editorLink: appConfig.devtools?.editorLinks,
+  // dev 下接管官方检查器的「打开编辑器」：它默认让 dev server 那台机器开，不是浏览器这台。
+  viteBase: 'ui'
+})
 ```
 
 ```vue

@@ -1282,11 +1282,12 @@ h1 {
 
 /* ---- tabs ---- */
 
+/* 与 .el-tabs--top 同向：column-reverse 保证页签头在内容上方，写 column 会掉到底部。 */
 .detail-tabs {
   display: flex;
   min-height: 0;
   flex: 1;
-  flex-direction: column;
+  flex-direction: column-reverse;
 }
 
 .detail-tabs :deep(.el-tabs__header) {

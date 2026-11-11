@@ -1,7 +1,12 @@
 import request from '@ui-kit/http'
 import type { EntityId, PageResult } from '@iot/api/iot/rule/scene'
 
-export type FaultAlarmLevel = 'SERIOUS' | 'NORMAL'
+/**
+ * 告警级别：规则引擎写 NORMAL/SERIOUS，告警配置字典写 1/3/5，
+ * 画面位号报警写 HI/HIHI/LO/LOLO/ALARM。这里保留字符串，展示统一走
+ * `@iot/features/alarm/alarmSocket.mjs` 的 alarmLevelLabel。
+ */
+export type FaultAlarmLevel = string
 export type FaultAlarmProcessStatus = 'PENDING' | 'PROCESSING' | 'PROCESSED'
 
 export interface FaultAlarmRecord {

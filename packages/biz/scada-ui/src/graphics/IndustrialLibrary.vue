@@ -47,7 +47,7 @@ import { useDrawingWorkspace } from './useDrawingWorkspace'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents'
 import DrawingCanvas from './DrawingCanvas.vue'
 import SymbolPreview from './SymbolPreview.vue'
-import SystemSymbolLibrary from './SystemSymbolLibrary.vue'
+import SymbolToolbar from './SymbolToolbar.vue'
 import PanelRail from './PanelRail.vue'
 import CanvasNavigation from './CanvasNavigation.vue'
 import DrawingStatusBar from './DrawingStatusBar.vue'
@@ -55,6 +55,7 @@ import RuntimeReadings from './RuntimeReadings.vue'
 import DrawingToolbar from './DrawingToolbar.vue'
 import PropertyListEditor from './PropertyListEditor.vue'
 import ShapeProperties from './ShapeProperties.vue'
+import MotionBar from './MotionBar.vue'
 import {
   DrawingError,
   SHAPE_KINDS,
@@ -319,8 +320,22 @@ const displayScene = computed<DrawingScene>(() =>
             reading?.status === 'good'
               ? (reading.text ?? '')
               : t('runtime.' + (reading?.status ?? 'missing'))
+          const animation = reading?.animation
           return {
             ...node,
+            // 几何动画与基本形状同一条链路：位移加在原坐标上，缩放/旋转乘加在变换上，
+            // 运行态另存 scaleX/scaleY 以支持单轴缩放，设计文档不被改写。
+            ...(animation
+              ? {
+                  x: node.x + (animation.x ?? 0),
+                  y: node.y + (animation.y ?? 0),
+                  scale: node.scale * (animation.scale ?? 1),
+                  rotation: node.rotation + (animation.rotation ?? 0),
+                  runtimeScaleX: node.scale * (animation.scaleX ?? animation.scale ?? 1),
+                  runtimeScaleY: node.scale * (animation.scaleY ?? animation.scale ?? 1),
+                  ...(node.animationOrigin ? { runtimeOrigin: node.animationOrigin } : {})
+                }
+              : {}),
             ...(matchesVisibleWhen(node.visibleWhen, props.runtimeState)
               ? {}
               : { runtimeHidden: true }),
@@ -364,20 +379,6 @@ defineExpose({
 })
 const filter = ref('')
 const category = ref(props.initialCategory ? categoryLabel(props.initialCategory) : '')
-const openCategories = ref<string[]>(
-  props.initialCategory ? [categoryLabel(props.initialCategory)] : []
-)
-// 调色板默认展开第一个分类；目录可能晚于挂载到达（插件异步注册、宿主异步传目录），
-// 这里跟着目录变化补展开，避免整棵树停留在全收起状态。
-watch(
-  () => catalog.value[0]?.category,
-  (value) => {
-    if (!openCategories.value.length && value) {
-      openCategories.value = [categoryLabel(value)]
-    }
-  },
-  { immediate: true }
-)
 const hintDismissed = ref(false)
 // micro-admin 的 IDE/CAD 工作区：页面设计器把图元栏变成可收起轨道、属性变成浮层，
 // 画布始终吃满剩余空间；组态工作台保持原有三栏布局。
@@ -414,24 +415,14 @@ const commandText = ref('')
 watch(
   () => props.initialCategory,
   (value) => {
-    const label = value ? categoryLabel(value) : ''
-    category.value = label
-    if (label) {
-      openCategories.value = [label]
-    }
+    category.value = value ? categoryLabel(value) : ''
   }
 )
-watch(category, (value) => {
-  if (value && !openCategories.value.includes(value)) {
-    openCategories.value = [value]
-  }
-})
 // 分类按显示名合并：工业图元用 categories.* 词典键，插件可能直接给中文分类，
-// 两者显示为同一分类时只保留一棵树节点。
+// 两者显示为同一分类时只出现一个选项。
 const categories = computed(() => [
   ...new Set(catalog.value.map((entry) => categoryLabel(entry.category)))
 ])
-// 分类与图元共用一棵单栏树：分类行只负责展开，图元行只负责拖拽/点击新增。
 const categoryGroups = computed(() => {
   const query = filter.value.trim().toLowerCase()
   const groups = new Map<string, PaletteGroup>()
@@ -471,27 +462,12 @@ const activeCategorySummary = computed(() =>
     ? `${activeCategoryLabel.value} ${activeCategoryCount.value}`
     : `${activeCategoryLabel.value} —`
 )
-function toggleCategory(name: string) {
-  if (category.value !== name) {
-    category.value = name
-    openCategories.value = [name]
-    return
-  }
-  openCategories.value = openCategories.value.includes(name)
-    ? openCategories.value.filter((item) => item !== name)
-    : [...openCategories.value, name]
-}
+/** 收起态摘要：没有选分类时显示库名，而不是「当前分类 —」。 */
+const collapsedSummary = computed(() =>
+  category.value ? activeCategorySummary.value : `${t('systemLibrary')} ${catalog.value.length}`
+)
 function selectCategory(name: string) {
-  if (!name) {
-    showAll()
-    return
-  }
   category.value = name
-  openCategories.value = [name]
-}
-function showAll() {
-  category.value = ''
-  openCategories.value = [...categories.value]
 }
 const objectCount = computed(() => scene.value.nodes.length + (scene.value.shapes?.length ?? 0))
 const connectionCount = computed(() => scene.value.connections.length)
@@ -646,6 +622,21 @@ function dispatchEvent(payload: EventPayload) {
   }
 }
 
+/** 动画工具条统一入口：当前选中的是符号图元还是基本形状都能落盘。 */
+function applyMotion(patch: {
+  animations?: DrawingNode['animations']
+  animationOrigin?: DrawingNode['animationOrigin']
+}) {
+  if (!editing.value) return
+  if (selectedShape.value) {
+    updateShape(patch)
+    return
+  }
+  if (selected.value) {
+    update(patch)
+  }
+}
+
 function symbolLabel(code: string) {
   // 词条 → 图元声明名称（项目图元的唯一名称来源）→ 插件注册名称 → 标识。
   return defaultSymbolLabel(
@@ -730,17 +721,20 @@ function applyCommands() {
 
 function keydown(event: KeyboardEvent) {
   const target = event.target as HTMLElement
-  // 焦点在按钮或可编辑控件上时，Delete/Backspace 属于控件交互，不能删掉画布选中对象。
-  if (
-    target.closest('input, textarea, select, dialog, button, [contenteditable]') ||
-    !editing.value
-  ) {
+  if (!editing.value) {
     return
   }
-  if (event.key === 'Escape') {
+  // Esc 是全局取消：焦点停在工具条按钮上也要能结束连线，
+  // 否则用键盘点过「连线」后再也退不出来；输入框/弹窗里的 Esc 仍归控件自己。
+  if (event.key === 'Escape' && !target.closest('input, textarea, select, dialog, [contenteditable]')) {
     connecting.value = false
     sourceId.value = ''
     selectedId.value = ''
+    return
+  }
+  // 焦点在按钮或可编辑控件上时，Delete/Backspace 属于控件交互，不能删掉画布选中对象。
+  if (target.closest('input, textarea, select, dialog, button, [contenteditable]')) {
+    return
   }
   if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
@@ -816,7 +810,8 @@ function numeric(event: Event) {
       :class="{
         'properties-collapsed': !propertiesVisible,
         'palette-collapsed': cadLayout && !paletteOpen,
-        'cad-layout': cadLayout
+        'cad-layout': cadLayout,
+        'motion-open': Boolean(editing && (selected || selectedShape))
       }"
     >
       <aside
@@ -825,19 +820,18 @@ function numeric(event: Event) {
         :class="{ 'is-collapsed': cadLayout && !paletteOpen }"
       >
         <template v-if="paletteOpen || !cadLayout">
-          <SystemSymbolLibrary
+          <SymbolToolbar
             :groups="categoryGroups"
             :catalog="catalog"
             :total="catalog.length"
             :active-category="category"
             :filter="filter"
-            :expanded-categories="openCategories"
             :summary="activeCategorySummary"
+            :all-categories="categories"
             :editing="editing"
             :collapsible="cadLayout"
             @update:filter="filter = $event"
             @select="selectCategory"
-            @toggle="toggleCategory"
             @add="add"
             @drag="drag"
             @collapse="paletteOpen = false"
@@ -849,13 +843,13 @@ function numeric(event: Event) {
             :scene="scene"
             :editing="editing"
           />
-          <p class="palette-hint">{{ t('addHint') }}</p>
         </template>
         <PanelRail
           v-else-if="cadLayout"
           class="palette-rail"
+          horizontal
           :expand-label="t('expandPalette')"
-          :summary="activeCategorySummary"
+          :summary="collapsedSummary"
           @expand="paletteOpen = true"
         />
       </aside>
@@ -884,6 +878,15 @@ function numeric(event: Event) {
           @zoom-out="canvas?.zoom(0.8)"
           @commands="showCommands"
           @add-shape="addShape"
+        />
+        <MotionBar
+          v-if="editing && (selected || selectedShape)"
+          :key="(selectedShape?.id ?? selected?.id ?? '') + ':motion'"
+          :animations="selectedShape?.animations ?? selected?.animations"
+          :origin="selectedShape?.animationOrigin ?? selected?.animationOrigin"
+          :binding="selectedShape?.binding ?? selected?.binding"
+          :editing="editing"
+          @update="applyMotion"
         />
         <div
           v-if="(!managed || editing) && canvasHint && !hintDismissed"

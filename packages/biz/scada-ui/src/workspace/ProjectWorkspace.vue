@@ -74,6 +74,7 @@ const {
   selectedViewId,
   startViewId,
   startupView,
+  refreshViewList,
   activeProject,
   selectedView,
   mode,
@@ -140,15 +141,7 @@ const drawingRef = ref<InstanceType<typeof ProjectDrawing>>()
 const startupDialogVisible = ref(false)
 const startupTargetId = ref('')
 const bundleFileName = ref('')
-const bundleFileError = ref('')
 const drawingViews = computed(() => views.value.filter((view) => view.editor === 'drawing'))
-const bundleFileHint = computed(() => {
-  if (bundleFileError.value) return bundleFileError.value
-  if (bundleFileName.value) {
-    return t('scada.bundleFileSelected', { name: bundleFileName.value })
-  }
-  return t('scada.bundleFileEmpty')
-})
 
 function saveDrawing() {
   drawingRef.value?.save()
@@ -157,6 +150,8 @@ function saveDrawing() {
 async function handleToolbarCommand(command: string) {
   if (command === 'export-bundle') {
     await exportBundle()
+  } else if (command === 'bundle-import') {
+    bundleInput.value?.click()
   } else if (command === 'project-import') {
     openImportDialog()
   } else if (command === 'open-drawing') {
@@ -165,8 +160,6 @@ async function handleToolbarCommand(command: string) {
     drawingRef.value?.downloadDrawing()
   } else if (command === 'export-svg') {
     drawingRef.value?.exportDrawingSvg()
-  } else if (command === 'fullscreen') {
-    toggleFullscreen()
   } else if (command === 'reload') {
     await reloadWorkspace()
   }
@@ -258,6 +251,14 @@ async function applyBundle() {
   }
 }
 
+// 关闭导入预览即丢弃临时工程包，下次打开不会残留上个文件名与差异计划。
+function resetBundlePlan() {
+  pendingBundle = null
+  bundlePlan.value = undefined
+  bundleFileName.value = ''
+  bundleOverwrite.value = false
+}
+
 function bundleActionLabel(action: string) {
   return t('scada.bundleAction' + action)
 }
@@ -285,26 +286,23 @@ async function exportBundle() {
   }
 }
 
-// 选择文件后先出计划，不直接写库；文件名与格式在按钮旁就地校验。
+// 选择文件后先出计划，不直接写库；格式错误用消息提示，不占工具栏常驻区域。
 async function importBundle(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
   if (!file || !activeProjectId.value || bundleBusy.value) return
-  bundleFileName.value = file.name
-  bundleFileError.value = ''
   if (!/\.json$/i.test(file.name)) {
-    bundleFileError.value = t('scada.bundleFileInvalid')
-    operationError.value = bundleFileError.value
+    ElMessage.error(t('scada.bundleFileInvalid'))
     return
   }
   try {
     pendingBundle = JSON.parse(await file.text())
-  } catch (cause) {
-    bundleFileError.value = t('scada.bundleFileInvalidContent')
-    operationError.value = String((cause as Error).message ?? cause)
+  } catch {
+    ElMessage.error(t('scada.bundleFileInvalidContent'))
     return
   }
+  bundleFileName.value = file.name
   bundleOverwrite.value = false
   await previewBundle()
 }
@@ -339,21 +337,9 @@ async function importBundle(event: Event) {
         />
         <ElIcon class="project-icon"><Folder /></ElIcon>
         <strong class="current-project">{{ activeProject?.name ?? t('scada.project') }}</strong>
-        <!-- 页面设计器只需要图元画布：工程包导入属于工程维护，放在工作台里，不占设计器这一行。 -->
-        <template v-if="!designerMode && capabilities.bundles">
-        <ElButton
-          class="file-pick"
-          :disabled="controlsDisabled || !activeProject || bundleBusy"
-          @click="bundleInput?.click()"
-        >
-          {{ t('scada.bundleFileChoose') }}
-        </ElButton>
-        <span
-          class="file-pick-hint"
-          :class="{ invalid: bundleFileError }"
-          aria-live="polite"
-        >{{ bundleFileHint }}</span>
+        <!-- 工程包导入属于低频维护动作，和导出成对收在「更多操作」里，不占常驻工具栏。 -->
         <input
+          v-if="!designerMode && capabilities.bundles"
           ref="bundleInput"
           type="file"
           accept="application/json,.json"
@@ -361,7 +347,6 @@ async function importBundle(event: Event) {
           hidden
           @change="importBundle"
         />
-        </template>
       </div>
       <div class="editor-tools">
         <slot name="toolbar-extra" />
@@ -374,7 +359,16 @@ async function importBundle(event: Event) {
           :loading="drawingSaving"
           @click="saveDrawing"
         >{{ t('scada.save') }}</ElButton>
+        <ElButton
+          :icon="FullScreen"
+          :title="t(fullscreen ? 'scada.exitFullscreen' : 'scada.fullscreen')"
+          :aria-label="t(fullscreen ? 'scada.exitFullscreen' : 'scada.fullscreen')"
+          class="tool-button"
+          @click="toggleFullscreen"
+        />
+        <!-- 大屏的编辑/运行切换在它自己的工具栏菜单里，宿主不再放一套并排入口。 -->
         <ElRadioGroup
+          v-if="tool !== 'dashboards'"
           :model-value="mode"
           :aria-label="t('scada.editorMode')"
           :disabled="controlsDisabled || selectedView?.editor !== 'drawing'"
@@ -403,6 +397,13 @@ async function importBundle(event: Event) {
                 :disabled="!activeProject || bundleBusy"
               >{{ t('scada.bundleExport') }}</ElDropdownItem>
               <ElDropdownItem
+                v-if="capabilities.bundles"
+                command="bundle-import"
+                :icon="Upload"
+                :title="t('scada.bundleFileFormat')"
+                :disabled="!activeProject || bundleBusy"
+              >{{ t('scada.bundleImport') }}</ElDropdownItem>
+              <ElDropdownItem
                 v-if="capabilities.projectImport"
                 command="project-import"
                 :icon="Upload"
@@ -423,9 +424,6 @@ async function importBundle(event: Event) {
                 :icon="Download"
                 :disabled="tool !== 'drawing'"
               >{{ t('scada.drawingExportSvg') }}</ElDropdownItem>
-              <ElDropdownItem command="fullscreen" :icon="FullScreen">{{
-                t(fullscreen ? 'scada.exitFullscreen' : 'scada.fullscreen')
-              }}</ElDropdownItem>
               <ElDropdownItem command="reload" :icon="Refresh" :disabled="busy">{{
                 t('scada.reload')
               }}</ElDropdownItem>
@@ -465,11 +463,17 @@ async function importBundle(event: Event) {
         <header class="editor-heading">
           <div class="editor-path">
             <strong class="view-title">{{
-              tool === 'drawing' ? (selectedView?.name ?? t('scada.views')) : t(toolLabels[tool])
+              tool === 'drawing'
+                ? (selectedView?.name ?? t('scada.views'))
+                : tool === 'dashboards'
+                  ? (selectedView?.editor === 'dashboard'
+                    ? selectedView.name
+                    : t(toolLabels[tool]))
+                  : t(toolLabels[tool])
             }}</strong>
           </div>
           <span
-            v-if="selectedView && tool === 'drawing'"
+            v-if="selectedView && (tool === 'drawing' || tool === 'dashboards')"
             class="view-dimensions"
             :title="selectedView.assetId ? t('scada.assetId') + ': ' + selectedView.assetId : ''"
             >{{ selectedView.width }} × {{ selectedView.height }}</span
@@ -531,7 +535,7 @@ async function importBundle(event: Event) {
             />
           </div>
           <div
-            v-else-if="tool === 'drawing' && selectedView && selectedView.editor !== 'drawing'"
+            v-else-if="tool === 'drawing' && selectedView?.editor === 'unsupported'"
             class="workspace-state"
             role="status"
           >
@@ -543,8 +547,11 @@ async function importBundle(event: Event) {
           <component
             :is="DashboardWorkbench"
             v-else-if="tool === 'dashboards'"
-            :key="activeProjectId + ':dashboards'"
+            :key="activeProjectId + ':dashboards:' + selectedViewId"
+            :embedded="true"
+            :dashboard-code="selectedView?.editor === 'dashboard' ? selectedViewId : ''"
             @dirty="editorDirty = $event"
+            @refresh="refreshViewList"
           />
           <WorkshopPanel
             v-else-if="tool === 'workshop'"
@@ -634,8 +641,12 @@ async function importBundle(event: Event) {
       :append-to="workspace ?? 'body'"
       :title="t('scada.bundlePlanTitle')"
       width="640px"
+      @closed="resetBundlePlan"
     >
       <p class="bundle-plan-hint">{{ t('scada.bundlePlanHint') }}</p>
+      <p v-if="bundleFileName" class="bundle-plan-file">{{
+        t('scada.bundleFileSelected', { name: bundleFileName })
+      }}</p>
       <ElCheckbox v-model="bundleOverwrite" @change="previewBundle">
         {{ t('scada.bundleOverwrite') }}
       </ElCheckbox>

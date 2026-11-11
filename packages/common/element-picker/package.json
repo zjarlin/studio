@@ -68,13 +68,18 @@
       "import": "./dist/location.js",
       "require": "./dist/cjs/location.js"
     },
+    "./editor-bridge": {
+      "types": "./dist/editor-bridge.d.ts",
+      "import": "./dist/editor-bridge.js",
+      "require": "./dist/cjs/editor-bridge.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.build.cjs.json && node scripts/finish-cjs.mjs",
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   }
 }

@@ -14,6 +14,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
@@ -62,6 +63,7 @@ class AccessControlControllerTest {
                     "GET:/system/role/**",
                     "GET:/system/menu/**",
                     "POST:/system/menu/**",
+                    "PUT:/system/menu/**",
                     "GET:/system/permission/**",
                     "POST:/system/permission/**",
                 ),
@@ -95,6 +97,12 @@ class AccessControlControllerTest {
             setBody("""{"userId":7,"roleIds":[3,4]}""")
         }
         val manifest = """{"schemaVersion":1,"application":"fixture","packages":[],"menus":[]}"""
+        // change-parent 仍保留（拖拽/外部入口用）：nodeId 必填，parentId 为 null 表示移到顶级。
+        val changeParent = client.put("/system/menu/change-parent") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody("""{"nodeId":12,"parentId":null}""")
+        }
         val rejected = client.post("/system/menu/metadata/sync") {
             bearerAuth(token)
             contentType(ContentType.Application.Json)
@@ -124,6 +132,9 @@ class AccessControlControllerTest {
         assertEquals(9L, permissionService.context?.visitTenantId)
         assertEquals(setOf(3L, 4L), permissionService.userRoleCommand?.roleIds)
         assertEquals(true, mapper.readTree(assignUserRole.body<String>())["data"].asBoolean())
+        assertEquals(0, mapper.readTree(changeParent.body<String>())["code"].asInt())
+        assertEquals(12L, menuService.parentCommand?.nodeId)
+        assertEquals(null, menuService.parentCommand?.parentId)
         assertEquals(0, mapper.readTree(menuList.body<String>())["code"].asInt())
         assertEquals(2, mapper.readTree(roleMenus.body<String>())["data"].size())
     }
@@ -154,6 +165,7 @@ private class RecordingRoleService(
 
 private class RecordingMenuService : MenuService {
     var query: MenuQuery? = null
+    var parentCommand: MenuChangeParentCommand? = null
 
     override suspend fun findList(query: MenuQuery): List<SystemMenu> {
         this.query = query
@@ -166,7 +178,10 @@ private class RecordingMenuService : MenuService {
 
     override suspend fun findBreadcrumb(nodeId: Long): List<SystemMenu> = emptyList()
 
-    override suspend fun changeParent(command: MenuChangeParentCommand): Boolean = true
+    override suspend fun changeParent(command: MenuChangeParentCommand): Boolean {
+        parentCommand = command
+        return true
+    }
 
     override suspend fun move(command: MenuMoveCommand): Boolean = true
 }

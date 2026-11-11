@@ -63,80 +63,15 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="接收方式" prop="receiveTypes">
-        <el-checkbox-group v-model="formData.receiveTypes">
-          <el-checkbox
-            v-for="dict in getIntDictOptions(DICT_TYPE.IOT_ALERT_RECEIVE_TYPE)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-            border
-          />
-        </el-checkbox-group>
-      </el-form-item>
-      <el-form-item
-        v-if="formData.receiveTypes.includes(1)"
-        label="短信模板"
-        prop="smsTemplateCode"
-      >
-        <el-select
-          v-model="formData.smsTemplateCode"
-          class="w-100%"
-          clearable
-          filterable
-          no-data-text="暂无启用的短信模板"
-          placeholder="请选择短信模板"
-        >
-          <el-option
-            v-for="template in smsTemplates"
-            :key="template.code"
-            :label="formatTemplateLabel(template)"
-            :value="template.code"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item
-        v-if="formData.receiveTypes.includes(2)"
-        label="邮件模板"
-        prop="mailTemplateCode"
-      >
-        <el-select
-          v-model="formData.mailTemplateCode"
-          class="w-100%"
-          clearable
-          filterable
-          no-data-text="暂无启用的邮件模板"
-          placeholder="请选择邮件模板"
-        >
-          <el-option
-            v-for="template in mailTemplates"
-            :key="template.code"
-            :label="formatTemplateLabel(template)"
-            :value="template.code"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item
-        v-if="formData.receiveTypes.includes(3)"
-        label="站内信模板"
-        prop="notifyTemplateCode"
-      >
-        <el-select
-          v-model="formData.notifyTemplateCode"
-          class="w-100%"
-          clearable
-          filterable
-          no-data-text="暂无启用的站内信模板"
-          placeholder="请选择站内信模板"
-        >
-          <el-option
-            v-for="template in notifyTemplates"
-            :key="template.code"
-            :label="formatTemplateLabel(template)"
-            :value="template.code"
-          />
-        </el-select>
-      </el-form-item>
+      <AlertReceiveTypes
+        v-model:receive-types="formData.receiveTypes"
+        v-model:sms-template-code="formData.smsTemplateCode"
+        v-model:mail-template-code="formData.mailTemplateCode"
+        v-model:notify-template-code="formData.notifyTemplateCode"
+        :sms-templates="smsTemplates"
+        :mail-templates="mailTemplates"
+        :notify-templates="notifyTemplates"
+      />
       <el-form-item label="配置描述" prop="description">
         <el-input
           v-model="formData.description"
@@ -167,6 +102,7 @@ import { getMailTemplatePage, type MailTemplateVO } from '@zjarlin/system-api/sy
 import { getNotifyTemplatePage, type NotifyTemplateVO } from '@zjarlin/system-api/system/notify/template'
 import { getSmsTemplatePage, type SmsTemplateVO } from '@zjarlin/system-api/system/sms/smsTemplate'
 import type { FormRules } from 'element-plus'
+import AlertReceiveTypes from './AlertReceiveTypes.vue'
 
 interface AlertConfigFormData {
   id?: EntityId
@@ -222,16 +158,6 @@ const formatRecipientLabel = (r: PushRecipient): string => {
   const contact = [r.mobile, r.email].filter(Boolean).join(' / ')
   return contact ? `${r.name}（${contact}）` : r.name
 }
-
-interface TemplateOption {
-  code: string
-  name?: string
-}
-
-const formatTemplateLabel = (template: TemplateOption): string =>
-  template.name && template.name !== template.code
-    ? `${template.name}（${template.code}）`
-    : template.code
 
 const loadTemplateOptions = async () => {
   const query = { pageNo: 1, pageSize: -1, status: 1 }

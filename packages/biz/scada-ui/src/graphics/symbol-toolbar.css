@@ -1,0 +1,120 @@
+.symbol-toolbar,
+.symbol-toolbar * {
+  box-sizing: border-box;
+}
+/* 横条本身不改布局：宽度由宿主分配，图元卡片在剩余空间里横向滚动。 */
+.symbol-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  color: var(--scada-text-dim);
+  font-size: 11px;
+}
+.symbol-toolbar-title {
+  flex: 0 0 auto;
+  color: var(--scada-text-strong);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.symbol-toolbar .symbol-category,
+.symbol-toolbar .symbol-search {
+  flex: 0 0 auto;
+  height: 26px;
+  background: var(--scada-bg-input);
+  color: var(--scada-text);
+  border: 1px solid var(--scada-border);
+  border-radius: 5px;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 11px;
+}
+.symbol-toolbar .symbol-category {
+  max-width: 132px;
+}
+.symbol-toolbar .symbol-search {
+  width: clamp(96px, 12vw, 168px);
+}
+.symbol-toolbar .symbol-search::placeholder {
+  color: var(--scada-text-faint);
+}
+.symbol-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+}
+.symbol-strip::-webkit-scrollbar {
+  height: 4px;
+}
+.symbol-strip::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: var(--scada-edge);
+}
+.symbol-strip::-webkit-scrollbar-track {
+  background: transparent;
+}
+.symbol-toolbar .symbol-card {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 132px;
+  height: 40px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--scada-button-bg);
+  color: var(--scada-text-strong);
+  font: inherit;
+  font-size: 10px;
+  cursor: grab;
+  white-space: nowrap;
+}
+.symbol-toolbar .symbol-card:hover:not(:disabled) {
+  background: var(--scada-button-hover);
+  border-color: var(--scada-border);
+}
+.symbol-toolbar .symbol-card:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.symbol-card svg {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  pointer-events: none;
+}
+.symbol-card span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.symbol-toolbar-summary {
+  flex: 0 0 auto;
+  color: var(--scada-text-faint);
+  font-size: 9px;
+  font-family: monospace;
+  white-space: nowrap;
+}
+.symbol-toolbar .palette-collapse {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  font-size: 12px;
+  color: var(--scada-text-faint);
+  background: transparent;
+  border-color: transparent;
+}
+.muted {
+  color: var(--muted);
+  padding: 0 8px;
+  font-size: 11px;
+}

@@ -9,6 +9,8 @@ withDefaults(
     actionGlyph?: string
     actionClass?: string
     actionDisabled?: boolean
+    /** 横向工具条里的收起态：按钮与摘要排成一行，不再竖排。 */
+    horizontal?: boolean
   }>(),
   {
     summary: '',
@@ -17,7 +19,8 @@ withDefaults(
     actionLabel: '',
     actionGlyph: '',
     actionClass: '',
-    actionDisabled: false
+    actionDisabled: false,
+    horizontal: false
   }
 )
 
@@ -28,7 +31,7 @@ defineEmits<{
 </script>
 
 <template>
-  <div class="panel-rail">
+  <div class="panel-rail" :class="{ 'is-horizontal': horizontal }">
     <button
       v-if="showExpand"
       type="button"
@@ -104,6 +107,15 @@ defineEmits<{
   writing-mode: vertical-rl;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.panel-rail.palette-rail.is-horizontal {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+}
+.panel-rail.palette-rail.is-horizontal span {
+  writing-mode: horizontal-tb;
 }
 .panel-rail.properties-rail .rail-action {
   width: 30px;

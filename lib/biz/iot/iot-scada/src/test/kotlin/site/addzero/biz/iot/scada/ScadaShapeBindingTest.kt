@@ -82,6 +82,26 @@ class ScadaShapeBindingTest {
     }
 
     @Test
+    fun `符号图元的几何动画与形状共用同一套约束`() {
+        fun content(animation: Any?, binding: Boolean = true, origin: Any? = null): Map<String, Any?> = mapOf(
+            "scadaDrawing" to mapOf("shapes" to emptyList<Any>(), "nodes" to listOf(
+                mapOf("id" to "n1", "symbol" to "centrifugal-pump", "binding" to if (binding) mapOf("variableId" to "1") else null,
+                    "animations" to animation, "animationOrigin" to origin)
+            ))
+        )
+        val valid = mapOf("rotation" to mapOf("inputMin" to 0, "inputMax" to 100, "outputMin" to 0, "outputMax" to 180))
+        validateDrawingReferences(content(valid, origin = mapOf("x" to 0.5, "y" to 0.5)), listOf(variable))
+        assertFailsWith<ValidationException> { validateDrawingReferences(content(valid, false), listOf(variable)) }
+        assertFailsWith<ValidationException> { validateDrawingReferences(content(mapOf("skew" to valid.getValue("rotation"))), listOf(variable)) }
+        assertFailsWith<ValidationException> {
+            validateDrawingReferences(content(mapOf("scale" to mapOf("inputMin" to 0, "inputMax" to 10, "outputMin" to 0, "outputMax" to 9))), listOf(variable))
+        }
+        assertFailsWith<ValidationException> {
+            validateDrawingReferences(content(mapOf("x" to mapOf("inputMin" to 0, "inputMax" to 10, "outputMin" to 0, "outputMax" to 20)), origin = mapOf("x" to 0.5, "y" to 0.5)), listOf(variable))
+        }
+    }
+
+    @Test
     fun `文本形状输出格式受类型和白名单约束`() {
         fun content(output: Any?, kind: String = "text"): Map<String, Any?> = mapOf(
             "scadaDrawing" to mapOf("nodes" to emptyList<Any>(), "shapes" to listOf(

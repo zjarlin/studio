@@ -30,6 +30,15 @@ export declare function locateElement(element: Element, attribute?: string): Sou
 /** 路径归一：统一分隔符、去掉 `./`；不做任何「猜目录」的动作。 */
 export declare function normalizeFile(file: string | undefined): string | null;
 /**
+ * 官方 `vite-plugin-vue-inspector` 给出的 `file` 是**相对 dev server 启动目录**的路径：
+ * `src/App.vue`、`../studio/packages/biz/iot/src/x.vue`；跨目录时可能已经是绝对路径。
+ * 编辑器深链要的是**仓库内相对路径**，两边基准不同，必须显式换算。
+ *
+ * `viteBase` 是 dev server 启动目录在仓库内的相对路径（本仓恒为 `ui`）。
+ * 这里只做路径归一（折叠 `.` / `..`），不猜目录，也不读文件系统。
+ */
+export declare function repoRelativeFromInspector(file: string, viteBase?: string, repoRoot?: string): string;
+/**
  * 把 `__file` 还原成仓库内相对路径。
  *
  * Vue 在三处给出的形态不同：

@@ -1,4 +1,4 @@
-import { type ComponentFrame, type SourceLocation } from './location.ts';
+import { type ComponentFrame, type SourceLocation } from './location.js';
 /** 当前页面的来源：谁提供了这一页（插件 / schema / 路由）。 */
 export interface PageOrigin {
     /** 一句话结论，例如「配置驱动页面：schema demo.device」。 */
@@ -17,6 +17,8 @@ export interface PickerLabels {
     open: string;
     /** 深链按钮文案；配置了 `editorLink` 才出现。 */
     openInEditor: string;
+    /** 目标选择器的说明（多目标时才有）。 */
+    targetHint: string;
     /** 「打开整个工程」按钮文案（文件深链只开文件，不会设资源管理器根目录）。 */
     openFolder: string;
     /** 「打开工程」那一行的说明。 */
@@ -50,6 +52,12 @@ export interface PickedDetail {
  * 两者常常不在同一目录），因此必须由宿主显式配置，不能靠运行时猜。
  */
 export interface EditorLink {
+    /**
+     * 稳定标识，用于记住「上次用的哪一个」。
+     *
+     * 文案会改，标识不该改；省略时退回 `label`，再退回 `base+root`。
+     */
+    id?: string;
     /** 深链前缀：`vscode://file` / `vscode://vscode-remote/ssh-remote+<主机别名>`。 */
     base: string;
     /** 代码在编辑器一侧的仓库根绝对路径。 */
@@ -108,6 +116,24 @@ export interface SourcePickerOptions {
     describePage?: (picked: PickedDetail) => PageOrigin | null;
     labels?: Partial<PickerLabels>;
 }
+/** 「上次用哪个目标打开源码」的存储键；按 origin 隔离，一个站点一条。 */
+export declare const EDITOR_TARGET_STORAGE_KEY = "zjarlin:editor-target";
+/** 目标的稳定标识：`id` → `label` → `base+root`。 */
+export declare function editorLinkId(link: EditorLink): string;
+/** 读取记住的目标标识；隐私模式/配额问题一律当作没记住。 */
+export declare function readEditorTarget(): string | null;
+/** 记住目标；写不进去也不影响本次使用。 */
+export declare function rememberEditorTarget(link: EditorLink): void;
+/**
+ * 决定按钮顺序：记住的目标排第一，其余按宿主声明顺序。
+ *
+ * 为什么不用 `location.hostname` 自动判定：它只表示「这个页面从哪台机器发出来」，
+ * 与「浏览器跑在哪台机器上」无关（局域网里两台机器都用 `192.168.31.151:5179` 访问）。
+ * 猜错就会把人送到另一台机器上打开编辑器，因此只认「上一次真的点过哪个」。
+ *
+ * 第一个永远是默认动作（组件链点击、主按钮）用的目标：选一次，之后不必再挑。
+ */
+export declare function orderEditorLinks(links: readonly EditorLink[], remembered?: string | null): EditorLink[];
 /** 读取注入到 HTML 的清单；没有就返回空数组（拾取器依然可用）。 */
 export declare function readManifest(doc?: Document): string[];
 /** 元素在 DOM 里的可读路径：用于人工确认「点的是哪一个」。 */

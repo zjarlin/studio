@@ -90,7 +90,8 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 后者返回结构化的 `SourceLocatorVitePlugin`（`name` + `configResolved` + `transformIndexHtml`），**不 `import type { Plugin } from 'vite'`**：
 宿主常常直接引用 `src/vite.ts` 源码，而 `studio/` 树下没有 `node_modules/vite`，一 import 就会在宿主的 `vue-tsc` 里报 TS2307。
 - `/location`：`parseLocation`、`formatLocation`、`locateElement`、`normalizeFile`、`componentChain`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `ComponentFrame` / `PickedElement` 等类型。
-- `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl` 也被导出。
+- `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl`、`orderEditorLinks` / `rememberEditorTarget`（目标记忆）、`editorLinkUrl` / `editorFolderUrl`（深链构造）也被导出。
+- `/editor-bridge`：`installInspectorEditorBridge({ editorLink, viteBase })` —— 把官方 `vite-plugin-vue-inspector` 的「打开编辑器」从 dev server 侧换到浏览器侧。
 
 `createSourcePicker` 的选项（`SourcePickerOptions`）：
 
@@ -100,7 +101,7 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 | `files` | 读注入 HTML 的清单 | 本地 `.vue` 清单来源 |
 | `repo` | — | `{ baseUrl, branch }`，给了就多一个「在仓库查看」 |
 | `editorEndpoint` | `'/__open-in-editor'` | Vite dev server 端点；传 `false` 关闭「在编辑器打开」 |
-| `editorLink` | — | 编辑器协议深链（生产唯一可行的「打开本机文件」方式），单个或数组；数组时每个目标一颗按钮 |
+| `editorLink` | — | 编辑器协议深链（生产唯一可行的「打开本机文件」方式），单个或数组；数组时只出一个按钮 + 目标选择器 |
 | `onPick` / `onChange` | — | 选中 / 激活状态回调 |
 | `describePage` | — | 宿主补一句「这一页来自哪份 schema」 |
 | `labels` | 中文 | 覆盖卡片文案（便于 i18n） |
@@ -115,6 +116,33 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 - 生产构建的 `__file` 只是 basename，`componentChain` 用清单还原目录；同名文件会给出候选而不是猜一个。
 - 生产站点上 `/__open-in-editor` 不存在，拾取器会**先探测再显示**按钮（不可用就只保留「复制位置」）。
 - 动态创建的 DOM（弹窗、`v-html`）没有标记，卡片会明说「没有源码标记」，不瞎猜位置。
+
+## dev 下也要打开「我这台机器的 VS Code」
+
+官方 `vite-plugin-vue-inspector` / Vue DevTools 的「在编辑器打开」都是
+`fetch('<dev server>/__open-in-editor?file=…')`。**这个请求由跑 dev server 的那台机器处理**，
+于是由它拉起编辑器：浏览器在笔记本上、dev server 在 mac mini 上时，打开的是 mac mini 的 VS Code。
+官方没有开关能改这一点（`launchEditor` 只决定用哪个编辑器命令，不决定在哪台机器）。
+
+`installInspectorEditorBridge()` 把官方检查器的最后一步换掉，其余交互（悬停高亮、点选取位置）
+全部保留：拿到 `file:line:column` 后，改用**浏览器侧**的编辑器协议深链，由浏览器所在的机器接收。
+
+```ts
+import { installInspectorEditorBridge } from '@zjarlin/element-picker/browser'
+
+// 必须在官方 overlay 挂上 __VUE_INSPECTOR__ 之后调用；函数内部会轮询等待，重复调用幂等。
+installInspectorEditorBridge({
+  editorLink: [
+    { id: 'remote-macmini', base: 'vscode://vscode-remote/ssh-remote+macmini', root: '/repo' },
+    { id: 'local', base: 'vscode://file', root: '/repo' },
+  ],
+  // dev server 启动目录在仓库内的相对路径；本仓恒为 ui（`ui/src/x.vue` ↔ `src/x.vue`）
+  viteBase: 'ui',
+})
+```
+
+`@zjarlin/devtools` 的 `installDevTools({ editorLink, viteBase })` 在 dev 下会自动装上它，
+宿主不必单独调用。
 
 ## 生产环境「在 VS Code 打开」：编辑器协议深链
 
@@ -159,7 +187,8 @@ createSourcePicker({
 ```bash
 pnpm install
 pnpm typecheck      # tsc --noEmit
-pnpm build          # 产出 dist/（ESM + CJS）
+pnpm build          # node scripts/build.mjs：产出 dist/（ESM + .d.ts + CJS）
+node --test src/editor-target.test.mjs   # 路径换算与目标选择的纯函数测试
 npm pack            # 检查发布内容：dist + src + README/LICENSE
 ```
 

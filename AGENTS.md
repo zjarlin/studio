@@ -20,6 +20,7 @@
 - 默认值必须是安全、中性且可在本地独立运行的通用值；具体业务值由宿主配置注入。
 - 业务示例只能放在明确的示例或测试边界中，并使用 `Example`、`Demo`、`Application` 等中性名称。
 - 不把当前宿主的接口兼容、数据结构或工作流误认为库的通用领域模型；确需兼容时，通过独立适配层实现。
+- 前端通用组件按泛化功能命名，不按数据源、业务域、页面或宿主命名；`packages/common/*` 不得出现 `DictSelect`、`DictTag`、`UserSelect` 这类业务名，也不得暴露 `dictType`、`userId` 等业务参数；特化接口在 `system` / `biz` / 功能包以薄包装实现。完整规范见 `packages/vue-component-convention.md`。
 
 ## 依赖约束
 
@@ -86,6 +87,7 @@
 - Studio 仓库只提供后端 API、OpenAPI 契约、元数据编译器和可复用功能包，不维护、构建或托管独立的 Web 工作台。
 - 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`；legacy 的 `apps/<application>/ui` 只属于历史消费仓库布局，不是 Studio 自身的目录。
 - 前端复用一律放 `packages/{biz,system,common}/<name>`（`package.json` + `pages.ts` + `src/`，归属见「模块归属」），宿主按 `package.json.dependencies` 消费包的 `/pages` 导出，由 `pageCatalog()` 统一装配，不复制页面。
+- 与业务数据源无关的通用组件必须下沉 `packages/common/*`，不得在宿主 `ui/` 与 Studio 各留一份；业务特化接口不修改通用组件，按 `packages/vue-component-convention.md` 的 `h(Generic, mergeProps(useAttrs(), derived), useSlots())` 格式透传 attrs 与 slots。
 - 后端复用一律放 `lib/{biz,system,common}/<name>`（归属见「模块归属」）；不再有「全栈库」：`lib/full-stack-{scada,report,site}` 已拆成 `lib/biz/{scada,report,site}` + `packages/biz/scada-ui`；官网管理页面由 official-app 自有前端承担，不回迁 Studio 包。
 - 功能包内的 `ui` 只存放可被宿主 Vue 工程消费的页面、API 和注册元数据，不得自行引入第二套应用壳或静态资源服务器。
 - 修改后端传输模型或端点时同步生成并校验 OpenAPI；具体客户端生成和页面构建由宿主 Vue 工程负责，Studio 构建链不得恢复前端打包插件。

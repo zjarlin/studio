@@ -504,6 +504,18 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
     validateBinding(node.binding)
     drawingEventBindings(node.eventBindings)
     visibleWhen(node.visibleWhen)
+    // 符号图元与基本形状共用同一套线性几何动画：没有绑定就没有可映射的工程值。
+    fail(node.animations && !node.binding, 'invalidShapeAnimations')
+    if (node.animations) {
+      validateShapeAnimations(node.animations)
+    }
+    if (node.animationOrigin) {
+      validateAnimationOrigin(node.animationOrigin)
+      fail(
+        !node.animations?.scale && !node.animations?.rotation,
+        'invalidShapeAnimations'
+      )
+    }
   }
   for (const line of value.connections) {
     fail(!line || !identifier(line.id) || ids.has(line.id), 'invalidId')
@@ -543,6 +555,8 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
         binding,
         config,
         eventBindings,
+        animations,
+        animationOrigin,
         visibleWhen: visibleWhenValue
       }) => {
         const position = clampNodePosition(
@@ -563,6 +577,10 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
           ...(binding ? { binding: validateBinding(binding) } : {}),
           ...(eventBindings?.length ? { eventBindings: drawingEventBindings(eventBindings) } : {}),
           ...(visibleWhen(visibleWhenValue) ? { visibleWhen: visibleWhen(visibleWhenValue) } : {}),
+          ...(animations ? { animations: validateShapeAnimations(animations) } : {}),
+          ...(animationOrigin
+            ? { animationOrigin: validateAnimationOrigin(animationOrigin) }
+            : {}),
           ...(config !== undefined || Object.keys(normalizeSymbolConfig(symbol)).length
             ? { config: normalizeSymbolConfig(symbol, config) }
             : {})
@@ -664,7 +682,9 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
                   'binding',
                   'config',
                   'eventBindings',
-                  'visibleWhen'
+                  'visibleWhen',
+                  'animations',
+                  'animationOrigin'
                 ].includes(key)
             ),
           'invalidCommands'

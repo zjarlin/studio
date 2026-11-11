@@ -42,6 +42,13 @@ export interface DrawingNode {
   config?: Record<string, unknown>
   eventBindings?: DrawingEventBinding[]
   binding?: DrawingBinding
+  /** 几何动画：按位号值线性映射到缩放/旋转/位移，和基本形状共用同一套协议。 */
+  animations?: ShapeAnimations
+  animationOrigin?: ShapeAnimationOrigin
+  /** 运行态几何结果，不进入图纸文档。 */
+  runtimeScaleX?: number
+  runtimeScaleY?: number
+  runtimeOrigin?: ShapeAnimationOrigin
   /**
    * 运行态由位号量程算出的填充比例（0..1），只读视图消费；
    * 设计态文档不写该字段，保存时也不会带上。

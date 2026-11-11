@@ -45,7 +45,6 @@ const isViewAction = (command: string): command is ViewAction =>
 const { t } = useI18n()
 const drawingExpanded = ref(true)
 const entries = [
-  { tool: 'dashboards', label: 'scada.toolDashboards', icon: DataAnalysis },
   { tool: 'workshop', label: 'scada.toolWorkshop', icon: Grid },
   { tool: 'variables', label: 'scada.variables', icon: Operation },
   { tool: 'functions', label: 'scada.functions', icon: SetUp },
@@ -190,30 +189,63 @@ watch(
             :key="view.id"
             class="view-row"
             :class="{
-              selected: tool === 'drawing' && view.id === selectedViewId,
+              selected:
+                (view.editor === 'dashboard' ? tool === 'dashboards' : tool === 'drawing') &&
+                view.id === selectedViewId,
               'menu-target': menuOpenFor('view', view)
             }"
-            @contextmenu="openViewMenu($event, view)"
+            @contextmenu="view.editor === 'drawing' && openViewMenu($event, view)"
           >
             <button
               type="button"
               class="tree-entry view-entry"
-              :title="`${view.name} · ${t('scada.viewRowMenuHint')}`"
-              :aria-label="view.name"
-              aria-haspopup="menu"
-              :aria-current="tool === 'drawing' && view.id === selectedViewId ? 'page' : undefined"
+              :title="
+                view.editor === 'dashboard'
+                  ? `${view.name} · ${t('scada.dashboardViewHint')}`
+                  : `${view.name} · ${t('scada.viewRowMenuHint')}`
+              "
+              :aria-label="view.editor === 'dashboard' ? `${view.name} ${t('scada.dashboardView')}` : view.name"
+              :aria-haspopup="view.editor === 'drawing' ? 'menu' : undefined"
+              :aria-current="
+                (view.editor === 'dashboard' ? tool === 'dashboards' : tool === 'drawing') &&
+                view.id === selectedViewId
+                  ? 'page'
+                  : undefined
+              "
               :disabled="disabled"
               @click="$emit('selectView', view.id)"
-              @keydown="openFromKeyboard($event, 'view', view)"
+              @keydown="view.editor === 'drawing' && openFromKeyboard($event, 'view', view)"
             >
-              <Monitor />
+              <DataAnalysis v-if="view.editor === 'dashboard'" />
+              <Monitor v-else />
               <span class="entry-label">{{ view.name }}</span>
-              <WarningFilled v-if="view.editor !== 'drawing'" :aria-label="t('scada.legacyView')" />
+              <span v-if="view.editor === 'dashboard'" class="view-kind">{{
+                t('scada.dashboardView')
+              }}</span>
+              <WarningFilled
+                v-else-if="view.editor !== 'drawing'"
+                :aria-label="t('scada.legacyView')"
+              />
               <StarFilled
                 v-if="view.id === startViewId"
                 class="startup-icon"
                 :aria-label="t('scada.startupView')"
               />
+            </button>
+          </li>
+          <!-- 没有大屏时保留唯一入口：点进大屏编辑器，从它的工具栏菜单新建第一张。 -->
+          <li v-if="!views.some((view) => view.editor === 'dashboard')">
+            <button
+              type="button"
+              class="tree-entry view-entry"
+              :class="{ selected: tool === 'dashboards' }"
+              :title="t('scada.dashboardEmptyHint')"
+              :aria-current="tool === 'dashboards' ? 'page' : undefined"
+              :disabled="disabled"
+              @click="$emit('selectTool', 'dashboards')"
+            >
+              <DataAnalysis />
+              <span class="entry-label">{{ t('scada.dashboardView') }}</span>
             </button>
           </li>
           <li v-if="!views.length" class="empty-views">{{ t('scada.noViewsHint') }}</li>

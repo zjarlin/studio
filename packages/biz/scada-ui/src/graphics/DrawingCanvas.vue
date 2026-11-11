@@ -390,9 +390,12 @@ function draw() {
         id: node.id,
         x: node.x,
         y: node.y,
-        scaleX: node.scale,
-        scaleY: node.scale,
+        scaleX: node.runtimeScaleX ?? node.scale,
+        scaleY: node.runtimeScaleY ?? node.scale,
         rotation: node.rotation,
+        ...(node.runtimeOrigin
+          ? { around: { ...node.runtimeOrigin, type: 'percent' as const } }
+          : {}),
         ...dragLimit,
         editable: props.editing,
         hitChildren: false

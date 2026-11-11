@@ -138,9 +138,11 @@ void load()
   padding: 0 12px 12px;
   overflow: hidden;
 }
+/* 页签头必须留在内容上方：Element Plus 2.9 的 .el-tabs--top 用 column-reverse
+   （DOM 里内容在前、页签头在后），宿主 scoped 规则特异性更高，写 column 会把页签头排到内容下方。 */
 .workshop-panel__tabs {
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   min-height: 0;
   height: 100%;
 }

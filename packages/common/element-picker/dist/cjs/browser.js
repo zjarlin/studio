@@ -1,5 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.EDITOR_TARGET_STORAGE_KEY = void 0;
+exports.editorLinkId = editorLinkId;
+exports.readEditorTarget = readEditorTarget;
+exports.rememberEditorTarget = rememberEditorTarget;
+exports.orderEditorLinks = orderEditorLinks;
 exports.readManifest = readManifest;
 exports.describePath = describePath;
 exports.createSourcePicker = createSourcePicker;
@@ -11,7 +16,46 @@ exports.editorLinkUrl = editorLinkUrl;
 // 只在需要时创建（`createSourcePicker()`），关掉后不残留监听。
 // 视觉层跑在 Shadow DOM 里：业务页面的通配样式与 Element Plus 的 reset 都影响不到它，
 // 它自己也不会覆盖页面任何样式；覆盖框与提示都用 `pointer-events: none`。
-const location_ts_1 = require('./location.js');
+const location_js_1 = require("./location.js");
+/** 「上次用哪个目标打开源码」的存储键；按 origin 隔离，一个站点一条。 */
+exports.EDITOR_TARGET_STORAGE_KEY = 'zjarlin:editor-target';
+/** 目标的稳定标识：`id` → `label` → `base+root`。 */
+function editorLinkId(link) {
+    return link.id ?? link.label ?? `${link.base}|${link.root}`;
+}
+/** 读取记住的目标标识；隐私模式/配额问题一律当作没记住。 */
+function readEditorTarget() {
+    try {
+        return localStorage.getItem(exports.EDITOR_TARGET_STORAGE_KEY) || null;
+    }
+    catch {
+        return null;
+    }
+}
+/** 记住目标；写不进去也不影响本次使用。 */
+function rememberEditorTarget(link) {
+    try {
+        localStorage.setItem(exports.EDITOR_TARGET_STORAGE_KEY, editorLinkId(link));
+    }
+    catch {
+        /* 存储不可用：只是下次不记得，不是错误 */
+    }
+}
+/**
+ * 决定按钮顺序：记住的目标排第一，其余按宿主声明顺序。
+ *
+ * 为什么不用 `location.hostname` 自动判定：它只表示「这个页面从哪台机器发出来」，
+ * 与「浏览器跑在哪台机器上」无关（局域网里两台机器都用 `192.168.31.151:5179` 访问）。
+ * 猜错就会把人送到另一台机器上打开编辑器，因此只认「上一次真的点过哪个」。
+ *
+ * 第一个永远是默认动作（组件链点击、主按钮）用的目标：选一次，之后不必再挑。
+ */
+function orderEditorLinks(links, remembered = readEditorTarget()) {
+    if (!links.length)
+        return [];
+    const primary = (remembered && links.find((link) => editorLinkId(link) === remembered)) || links[0];
+    return [primary, ...links.filter((link) => link !== primary)];
+}
 const DEFAULT_LABELS = {
     title: '元素定位',
     hint: '点击元素查看源码位置；Esc 退出，⌘/Ctrl+⇧+E 切换',
@@ -20,6 +64,7 @@ const DEFAULT_LABELS = {
     copied: '已复制',
     open: '在编辑器打开',
     openInEditor: '在 VS Code 打开',
+    targetHint: '选择在哪台机器上打开（本机 checkout 或 Remote-SSH 远程目录）',
     openFolder: '打开工程',
     folderHint: '资源管理器显示「无打开的文件夹」时，先打开工程；之后再点文件会复用该窗口',
     ambiguous: '同名文件，需确认目录',
@@ -49,6 +94,9 @@ const STYLE = `
 .actions a { text-decoration: none; }
 .actions a.btn { cursor: pointer; padding: 5px 10px; border-radius: 8px; background: #17253c; color: #cfe3ff; font-size: 11.5px; border: 1px solid #24344f; }
 .actions a.btn:hover { background: #1d2f4a; border-color: #2f4767; }
+.actions a.btn.primary { background: linear-gradient(135deg, #2563eb, #06b6d4); border-color: transparent; color: #06121f; font-weight: 700; }
+.actions select.target { all: unset; cursor: pointer; padding: 5px 9px; border-radius: 8px; background: #17253c; color: #9fb6d4; font-size: 11px; border: 1px dashed #2f4767; max-width: 190px; text-overflow: ellipsis; }
+.actions select.target:hover { border-color: #3b82f6; color: #dbeafe; }
 .folders { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 4px; }
 .folders-hint { flex-basis: 100%; color: #7f93ad; font-size: 10.5px; line-height: 1.5; }
 .folders a.btn { text-decoration: none; cursor: pointer; padding: 4px 9px; border-radius: 8px; background: transparent; color: #93c5fd; font-size: 11px; border: 1px dashed #2f4767; }
@@ -131,11 +179,14 @@ function createSourcePicker(options = {}) {
     const editorEndpoint = options.editorEndpoint ?? '/__open-in-editor';
     // 一个仓库常有多种打开方式（本机 checkout、okm182 上的远程目录、另一台机器），
     // 各自的 root 不同，无法互推，因此按数组逐个出按钮；单值当作只有一个目标。
-    const editorLinks = options.editorLink
+    const declaredLinks = options.editorLink
         ? Array.isArray(options.editorLink)
             ? options.editorLink
             : [options.editorLink]
         : [];
+    // 目标顺序 = 上次选过的那一个排第一，其余按声明顺序。
+    // 每次渲染都重算：用户在卡片里换目标后，主按钮要立刻跟着换，不能沿用创建时的快照。
+    let editorLinks = orderEditorLinks(declaredLinks);
     const files = options.files ?? (() => readManifest());
     // `/__open-in-editor` 只有 Vite dev server 提供；生产站点上点了只会 404。
     // 因此先探测一次，不可用就不显示按钮，而不是给一个点了没反应的入口。
@@ -167,19 +218,19 @@ function createSourcePicker(options = {}) {
     let hoverDetail = null;
     let resolveFile = null;
     function resolver() {
-        resolveFile ??= (0, location_ts_1.createFileResolver)(files());
+        resolveFile ??= (0, location_js_1.createFileResolver)(files());
         return resolveFile;
     }
     function pick(element) {
-        const location = (0, location_ts_1.locateElement)(element, location_ts_1.SOURCE_ATTRIBUTE);
-        const chain = (0, location_ts_1.componentChain)(element, { resolve: resolver() });
+        const location = (0, location_js_1.locateElement)(element, location_js_1.SOURCE_ATTRIBUTE);
+        const chain = (0, location_js_1.componentChain)(element, { resolve: resolver() });
         const basename = location ? (location.file.split('/').pop() ?? location.file) : null;
-        const candidates = basename ? (0, location_ts_1.filesNamed)(files(), basename) : [];
+        const candidates = basename ? (0, location_js_1.filesNamed)(files(), basename) : [];
         // 配置驱动的页面（`<SchemaPage page-key="system.user">`）把业务定义写在 props 里，
         // 只报「渲染壳在 CrudPage.vue」等于没说，因此顺手把 key 一起带出去。
         const keys = new Set();
         const names = new Set();
-        for (const props of (0, location_ts_1.instanceProps)(element)) {
+        for (const props of (0, location_js_1.instanceProps)(element)) {
             for (const field of ['pageKey', 'page-key']) {
                 const value = props[field];
                 if (typeof value === 'string' && value)
@@ -228,7 +279,7 @@ function createSourcePicker(options = {}) {
         box.style.width = `${rect.width}px`;
         box.style.height = `${rect.height}px`;
         const detail = hoverDetail;
-        const where = detail.location ? (0, location_ts_1.formatLocation)(detail.location) : labels.empty;
+        const where = detail.location ? (0, location_js_1.formatLocation)(detail.location) : labels.empty;
         // 优先显示「与这段 DOM 同文件」的组件：那才是真正写这行模板的地方；
         // 最外层组件（App/Layout）对定位没有帮助。
         const owner = detail.chain.find((frame) => frame.file && frame.file === detail.location?.file) ?? detail.chain[0];
@@ -323,6 +374,7 @@ function createSourcePicker(options = {}) {
     }
     function renderCard(detail) {
         ensureLayer();
+        editorLinks = orderEditorLinks(declaredLinks);
         card?.remove();
         const panel = document.createElement('div');
         panel.className = options.cardPosition === 'bottom-center' ? 'card bottom-center' : 'card';
@@ -344,7 +396,7 @@ function createSourcePicker(options = {}) {
             const code = document.createElement('div');
             code.className = 'code';
             const text = document.createElement('span');
-            text.textContent = (0, location_ts_1.formatLocation)(detail.location);
+            text.textContent = (0, location_js_1.formatLocation)(detail.location);
             code.append(text);
             panel.append(code);
             const actions = document.createElement('div');
@@ -354,26 +406,49 @@ function createSourcePicker(options = {}) {
             copy.className = 'primary';
             copy.textContent = labels.copy;
             copy.addEventListener('click', () => {
-                void copyText((0, location_ts_1.formatLocation)(detail.location)).then(() => {
+                void copyText((0, location_js_1.formatLocation)(detail.location)).then(() => {
                     copy.textContent = labels.copied;
                     setTimeout(() => (copy.textContent = labels.copy), 1200);
                 });
             });
             actions.append(copy);
-            // 生产站点上「打开本机 VS Code」走编辑器协议深链：浏览器拿不到本地文件系统，
-            // 只能把绝对路径交给操作系统的协议处理器（Remote-SSH 会自动连远程目录）。
+            // 「打开源码」只有一个常驻入口；多目标（本机 / Remote-SSH）收进旁边的目标选择，
+            // 不并排摆 N 颗按钮——同一动作并排摆两个入口，用户还得猜哪个是正路。
             //
             // 必须是真实 `<a href>`，不能用 `window.location.href`：Chrome 把「跳外部协议」
             // 当作用户手势驱动的导航，由链接默认行为发起时才算数，脚本赋值会被静默丢弃
             // （表现：点了没反应）；反过来 `<a>` 第一次允许后同源不再弹确认框。
-            editorLinks.forEach((link, index) => {
-                const anchor = document.createElement('a');
-                anchor.className = 'btn';
-                anchor.href = editorLinkUrl(link, detail.location);
-                anchor.textContent = link.label ?? (index === 0 ? labels.openInEditor : `${labels.openInEditor} ${index + 1}`);
-                anchor.title = anchor.href;
-                actions.append(anchor);
-            });
+            if (editorLinks.length) {
+                const primary = editorLinks[0];
+                const open = document.createElement('a');
+                open.className = 'btn primary';
+                open.href = editorLinkUrl(primary, detail.location);
+                open.textContent = labels.openInEditor;
+                open.title = primary.label ? `${primary.label}\n${open.href}` : open.href;
+                open.addEventListener('click', () => rememberEditorTarget(primary));
+                actions.append(open);
+                if (editorLinks.length > 1) {
+                    const targetSelect = document.createElement('select');
+                    targetSelect.className = 'target';
+                    targetSelect.title = labels.targetHint;
+                    editorLinks.forEach((link, index) => {
+                        const option = document.createElement('option');
+                        option.value = String(index);
+                        option.textContent = link.label ?? `${labels.openInEditor} ${index + 1}`;
+                        targetSelect.append(option);
+                    });
+                    targetSelect.addEventListener('change', () => {
+                        const next = editorLinks[Number(targetSelect.value)];
+                        if (!next)
+                            return;
+                        // 选择即记住：重算顺序并重新渲染，主按钮的 href 立刻换成新目标。
+                        rememberEditorTarget(next);
+                        editorLinks = orderEditorLinks(declaredLinks);
+                        renderCard(detail);
+                    });
+                    actions.append(targetSelect);
+                }
+            }
             // dev server 有 `/__open-in-editor`，它比协议跳转更稳（不会被浏览器拦）。
             if (!editorLinks.length && editorReady !== false) {
                 const open = document.createElement('button');
@@ -398,6 +473,8 @@ function createSourcePicker(options = {}) {
             // 没有任何「打开了这个工程」的窗口时，VS Code 会新建一个空白工作区窗口，
             // 表现就是「文件打开了，但左侧无打开的文件夹」。工程深链负责补这一步；
             // 先开工程后，再点文件，VS Code 会复用同一个窗口。
+            //
+            // 同样只留一个入口：目标跟着上面的选择器走，不再按目标各摆一颗。
             if (editorLinks.length) {
                 const folders = document.createElement('div');
                 folders.className = 'folders';
@@ -405,14 +482,14 @@ function createSourcePicker(options = {}) {
                 foldersHint.className = 'folders-hint';
                 foldersHint.textContent = labels.folderHint;
                 folders.append(foldersHint);
-                editorLinks.forEach((link, index) => {
-                    const anchor = document.createElement('a');
-                    anchor.className = 'btn';
-                    anchor.href = editorFolderUrl(link);
-                    anchor.textContent = folderButtonLabel(link, index);
-                    anchor.title = anchor.href;
-                    folders.append(anchor);
-                });
+                const link = editorLinks[0];
+                const anchor = document.createElement('a');
+                anchor.className = 'btn';
+                anchor.href = editorFolderUrl(link);
+                anchor.textContent = folderButtonLabel(link, 0);
+                anchor.title = anchor.href;
+                anchor.addEventListener('click', () => rememberEditorTarget(link));
+                folders.append(anchor);
                 panel.append(folders);
             }
             if (detail.candidates.length > 1) {
@@ -506,7 +583,10 @@ function createSourcePicker(options = {}) {
     function jumpTo(location) {
         if (editorLinks.length) {
             const primary = editorLinks[0];
-            return () => launchEditor(primary, location);
+            return () => {
+                rememberEditorTarget(primary);
+                launchEditor(primary, location);
+            };
         }
         if (editorReady === false)
             return null;
@@ -548,14 +628,14 @@ function createSourcePicker(options = {}) {
             return;
         // Vite dev server 提供这个端点；生产站点没有它（404），此时退回复制路径。
         try {
-            const response = await fetch(`${editorEndpoint}?file=${encodeURIComponent((0, location_ts_1.formatLocation)(location))}`);
+            const response = await fetch(`${editorEndpoint}?file=${encodeURIComponent((0, location_js_1.formatLocation)(location))}`);
             if (response.ok)
                 return;
         }
         catch {
             /* 落到复制 */
         }
-        await copyText((0, location_ts_1.formatLocation)(location));
+        await copyText((0, location_js_1.formatLocation)(location));
     }
     function enable() {
         if (active)
@@ -634,7 +714,7 @@ function createSourcePicker(options = {}) {
 function repoUrl(repo, location) {
     const base = repo.baseUrl.replace(/\/$/, '');
     const branch = repo.branch ?? 'main';
-    const file = (0, location_ts_1.normalizeFile)(location.file) ?? location.file;
+    const file = (0, location_js_1.normalizeFile)(location.file) ?? location.file;
     return `${base}/blob/${encodeURIComponent(branch).replace(/%2F/g, '/')}/${file}#L${location.line}`;
 }
 /**
@@ -657,7 +737,7 @@ function editorFolderUrl(link) {
 function editorLinkUrl(link, location) {
     const base = link.base.replace(/\/+$/, '');
     const root = link.root.replace(/\\/g, '/').replace(/\/+$/, '');
-    const file = (0, location_ts_1.normalizeFile)(location.file) ?? location.file;
+    const file = (0, location_js_1.normalizeFile)(location.file) ?? location.file;
     const absolute = `${root}/${file}`;
     return `${base}${encodeURI(absolute).replace(/#/g, '%23').replace(/\?/g, '%3F')}:${location.line}:${location.column}`;
 }

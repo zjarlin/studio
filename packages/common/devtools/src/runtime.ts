@@ -36,6 +36,8 @@ export const DEVTOOLS_CLIENT_PATH = 'devtools/index.html'
  * `/opt/cloud-dev/...` 或本机 `~/projects/...` 打开，两者本来就不是一个目录。
  */
 export interface DevToolsEditorLink {
+  /** 稳定标识，用于记住「上次用的是哪一个」；省略时退回 label。 */
+  id?: string
   /** `vscode://file`（本机）或 `vscode://vscode-remote/ssh-remote+<SSH 别名>`（Remote-SSH）。 */
   base: string
   /** 代码在编辑器那一侧的仓库根绝对路径。 */
@@ -48,11 +50,19 @@ export interface InstallDevToolsOptions {
   /** 宿主按角色/开关算出的结果；false 时不加载任何依赖。 */
   enabled?: boolean
   /**
-   * 拾取卡片上的「在编辑器打开」深链；不给就不显示该按钮。
+   * 「在编辑器打开」的深链目标；不给就不显示该按钮。
    *
    * 可给多个目标（本机 checkout / Remote-SSH 的远程目录各有自己的 root）。
+   * 第一个是默认动作；用户在卡片上换过一次后按 origin 记住。
    */
   editorLink?: DevToolsEditorLink | DevToolsEditorLink[]
+  /**
+   * dev server 启动目录在仓库内的相对路径；默认 `ui`。
+   *
+   * 只用于把官方检查器给的「相对 dev server」路径换算成仓库相对路径
+   * （见 `element-picker` 的 `repoRelativeFromInspector`）。
+   */
+  viteBase?: string
 }
 
 export interface DevToolsClientOptions {
@@ -67,6 +77,9 @@ export interface DevToolsPanelOptions extends DevToolsClientOptions {
 
 let installPromise: Promise<boolean> | undefined
 
+/** 浏览器侧「打开编辑器」桥接的卸载句柄（dev 下接管官方检查器时用）。 */
+let detachInspectorBridge: (() => void) | undefined
+
 /** 宿主传入的编辑器深链；拾取器懒加载时才用到，因此挂在模块作用域而不是 DOM 上。 */
 let editorLink: DevToolsEditorLink | DevToolsEditorLink[] | undefined
 
@@ -80,12 +93,29 @@ const flags = (): Record<string, unknown> | undefined =>
  * 幂等：重复调用返回同一个 Promise。任何失败都只 warning，不让排查工具拖垮业务。
  */
 export const installDevTools = (options: InstallDevToolsOptions = {}): Promise<boolean> => {
-  if (options.enabled === false || typeof window === 'undefined') {
-    return Promise.resolve(false)
-  }
-  // dev 交给官方插件，避免重复注册。
+  if (typeof window === 'undefined') return Promise.resolve(false)
+  // dev 交给官方插件，避免重复注册钩子；但「打开编辑器」必须改到浏览器侧：
+  // 官方检查器请求的是 dev server 的 `/__open-in-editor`，会由**跑 vite 的那台机器**
+  // 拉起编辑器——浏览器在另一台机器时，打开的是服务端那台的 VS Code。官方没有开关可换。
+  //
+  // 这段不受 `enabled` 影响：官方检查器在 dev 下本来就对所有人生效（⌥⇧），
+  // 我们只是把它的最后一步换成浏览器协议跳转，与「要不要露出我们的面板」无关。
   if (DEV_SERVER_DEVTOOLS) {
+    if (options.editorLink && !detachInspectorBridge) {
+      void (async () => {
+        const { installInspectorEditorBridge } = await import(
+          '../../element-picker/src/editor-bridge.ts'
+        )
+        detachInspectorBridge = installInspectorEditorBridge({
+          editorLink: options.editorLink,
+          viteBase: options.viteBase ?? 'ui'
+        })
+      })()
+    }
     return Promise.resolve(true)
+  }
+  if (options.enabled === false) {
+    return Promise.resolve(false)
   }
   // 幂等安装，但深链配置可以后到（宿主从 app.config.json 读，时机不受限制）。
   editorLink = options.editorLink ?? editorLink

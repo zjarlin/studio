@@ -184,7 +184,9 @@ export function useProjectWorkspace(
     projects.value.find((project) => project.id === activeProjectId.value)
   )
   const selectedView = computed(() => views.value.find((view) => view.id === selectedViewId.value))
-  const startupView = computed(() => views.value.find((view) => view.id === startViewId.value))
+  const startupView = computed(() =>
+    views.value.find((view) => view.id === startViewId.value && view.editor === 'drawing')
+  )
   const controlsDisabled = computed(
     () =>
       !desktopState.connected ||
@@ -211,12 +213,14 @@ export function useProjectWorkspace(
     const drawingStartup = state.views.find(
       (view) => view.id === state.startViewId && view.editor === 'drawing'
     )
+    // 大屏和组态画面共用同一个列表；默认仍优先落到可编辑的组态画面。
     const candidates = [
       preferredId,
       state.viewId,
       drawingStartup?.id,
       state.views.find((view) => view.editor === 'drawing')?.id,
       state.startViewId,
+      state.views.find((view) => view.editor === 'dashboard')?.id,
       state.views[0]?.id
     ]
     return candidates.find((id) => state.views.some((view) => view.id === id)) ?? ''
@@ -239,8 +243,11 @@ export function useProjectWorkspace(
     }
     const projectState = await desktop!.scadaProjects({ action: 'list', id: requestedProject })
     const requestedView = queryString('view')
+    const requestedDashboard = queryString('dash')
     const preferredId =
-      requestedView || (projectState.activeId === activeProjectId.value ? selectedViewId.value : '')
+      requestedView ||
+      requestedDashboard ||
+      (projectState.activeId === activeProjectId.value ? selectedViewId.value : '')
     const snapshot = await fetchViews(projectState, preferredId)
     if (requestedView && !snapshot.viewState.views.some((view) => view.id === requestedView)) {
       throw new Error(t('scada.viewUnavailable'))
@@ -337,8 +344,53 @@ export function useProjectWorkspace(
       }
       if (requested.tab) workshopTab.value = requested.tab
     }
+    // 链接里可能出现「画面对应大屏」的组合：显式带 view/dash 时以资产编辑器为准，
+    // 避免落到旧画面提示；没有指定资产的 tool=dashboards 仍保留大屏空态入口。
+    const selected = views.value.find((view) => view.id === selectedViewId.value)
+    const explicitAsset = Boolean(queryString('view') || queryString('dash'))
+    if (explicitAsset && selected?.editor === 'dashboard' && tool.value === 'drawing') {
+      tool.value = 'dashboards'
+    } else if (explicitAsset && selected?.editor === 'drawing' && tool.value === 'dashboards') {
+      tool.value = 'drawing'
+    }
     generation.value++
     editorDirty.value = false
+  }
+
+  /** 大屏保存/删除后只刷新导航列表，不重载当前编辑器，避免丢失滚动与选择。 */
+  async function refreshViewList(preferredId = '') {
+    if (!desktopState.connected || !activeProjectId.value) return
+    try {
+      const state = await desktop!.scadaViews({
+        projectId: activeProjectId.value,
+        action: 'list'
+      })
+      views.value = state.views
+      startViewId.value = state.startViewId ?? startViewId.value
+      const preferred = state.views.find((view) => view.id === preferredId)
+      if (preferred) {
+        selectedViewId.value = preferred.id
+        tool.value = preferred.editor === 'dashboard' ? 'dashboards' : 'drawing'
+        await syncUrl(false)
+        return
+      }
+      if (selectedViewId.value && !state.views.some((view) => view.id === selectedViewId.value)) {
+        // 删掉最后一张大屏时留在空态，让「新增大屏」仍可见，不把用户甩回组态画面。
+        if (tool.value === 'dashboards') {
+          const nextDashboard = state.views.find((view) => view.editor === 'dashboard')
+          selectedViewId.value = nextDashboard?.id ?? ''
+        } else {
+          const fallback =
+            state.views.find((view) => view.editor === 'drawing') ??
+            state.views.find((view) => view.editor === 'dashboard')
+          selectedViewId.value = fallback?.id ?? ''
+          if (!fallback) tool.value = 'drawing'
+        }
+        await syncUrl(false)
+      }
+    } catch (error) {
+      operationError.value = error instanceof Error ? error.message : String(error)
+    }
   }
 
   function currentProjectState(): ScadaProjectState {
@@ -438,18 +490,20 @@ export function useProjectWorkspace(
   }
 
   async function changeEditor(viewId: string, nextMode = mode.value) {
+    const target = views.value.find((view) => view.id === viewId)
+    const nextTool: WorkspaceTool = target?.editor === 'dashboard' ? 'dashboards' : 'drawing'
     if (
       controlsDisabled.value ||
-      (tool.value === 'drawing' && viewId === selectedViewId.value && nextMode === mode.value)
+      (tool.value === nextTool && viewId === selectedViewId.value && nextMode === mode.value)
     ) {
       return
     }
     if (
-      tool.value === 'drawing' &&
+      tool.value === nextTool &&
       viewId === selectedViewId.value &&
-      selectedView.value?.editor === 'drawing'
+      selectedView.value?.editor === target?.editor
     ) {
-      mode.value = nextMode
+      mode.value = nextTool === 'dashboards' ? 'edit' : nextMode
       await syncUrl()
       return
     }
@@ -465,9 +519,10 @@ export function useProjectWorkspace(
     editorSuspended.value = true
     await nextTick()
     selectedViewId.value = viewId
-    tool.value = 'drawing'
+    tool.value = nextTool
     editorDirty.value = false
-    mode.value = nextMode
+    // 大屏工具栏自己维护编辑/运行态；进入大屏时统一按设计态展示。
+    mode.value = nextTool === 'dashboards' ? 'edit' : nextMode
     generation.value++
     editorSuspended.value = false
     await syncUrl()
@@ -888,10 +943,12 @@ export function useProjectWorkspace(
     if (!activeProjectId.value) {
       return
     }
+    const dashboard = selectedView.value?.editor === 'dashboard'
     const query = {
       ...route.query,
       project: activeProjectId.value,
-      view: selectedViewId.value || undefined,
+      view: dashboard ? undefined : selectedViewId.value || undefined,
+      dash: dashboard ? selectedViewId.value : undefined,
       mode: mode.value,
       tool: tool.value,
       workshopTab: tool.value === 'workshop' ? workshopTab.value : undefined,
@@ -911,6 +968,17 @@ export function useProjectWorkspace(
     }
     if (!(await confirmReload())) {
       return
+    }
+    // 大屏不再是独立工具入口：从 URL 恢复时若没有选中大屏，落到第一个。
+    if (value === 'dashboards' && selectedView.value?.editor !== 'dashboard') {
+      const first = views.value.find((view) => view.editor === 'dashboard')
+      // 项目还没有大屏时也要能进入大屏工具栏新建第一张。
+      selectedViewId.value = first?.id ?? ''
+    }
+    // 从大屏切回画面工具时，不能让「当前选中大屏」落进组态画布分支。
+    if (value === 'drawing' && selectedView.value?.editor !== 'drawing') {
+      const first = views.value.find((view) => view.editor === 'drawing')
+      selectedViewId.value = first?.id ?? ''
     }
     tool.value = value as WorkspaceTool
     editorDirty.value = false
@@ -943,9 +1011,12 @@ export function useProjectWorkspace(
 
   onBeforeRouteLeave(() => (drawingSaving.value ? false : confirmReload()))
   onBeforeRouteUpdate((to) => {
+    const currentSelection = selectedView.value?.editor === 'dashboard' ? '' : selectedViewId.value
     const resourceChanged =
       to.query.project !== activeProjectId.value ||
-      (to.query.view || '') !== selectedViewId.value ||
+      (to.query.view || '') !== currentSelection ||
+      (to.query.dash || '') !==
+        (selectedView.value?.editor === 'dashboard' ? selectedViewId.value : '') ||
       (resolveTool(to.query.tool as string | undefined).tool ?? initialTool) !== tool.value
     return resourceChanged ? (drawingSaving.value ? false : confirmReload()) : true
   })
@@ -968,7 +1039,8 @@ export function useProjectWorkspace(
       deviceTab.value = queryString('deviceTab') || initialDeviceTab
       if (
         (queryString('project') && queryString('project') !== activeProjectId.value) ||
-        (queryString('view') && queryString('view') !== selectedViewId.value)
+        (queryString('view') && queryString('view') !== selectedViewId.value) ||
+        (queryString('dash') && queryString('dash') !== selectedViewId.value)
       ) {
         await reloadWorkspace(false)
       }
@@ -1047,6 +1119,7 @@ export function useProjectWorkspace(
     selectedViewId,
     startViewId,
     startupView,
+    refreshViewList,
     activeProject,
     selectedView,
     mode,

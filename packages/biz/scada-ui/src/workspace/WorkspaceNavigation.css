@@ -84,6 +84,15 @@ ul {
 .startup-icon {
   color: var(--el-color-success);
 }
+.view-kind {
+  margin-left: auto;
+  padding: 0 4px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 2px;
+  color: var(--el-text-color-secondary);
+  font-size: 10px;
+  line-height: 14px;
+}
 .tool-entry {
   padding-left: 20px;
 }

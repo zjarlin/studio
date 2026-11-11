@@ -118,11 +118,20 @@ const app = createApp(App)
 // 宿主：本机 checkout 与 Remote-SSH 的远程目录是两个不同的 root，必须各写一条
 await installDevTools({
   editorLink: [
-    { label: '在 VS Code 打开（本机）', base: 'vscode://file', root: '/Users/me/proj' },
-    { label: '在 VS Code 打开（okm182）', base: 'vscode://vscode-remote/ssh-remote+okm182', root: '/opt/.../proj' }
-  ]
+    { id: 'remote-macmini', label: 'VS Code Remote-SSH（macmini）',
+      base: 'vscode://vscode-remote/ssh-remote+macmini', root: '/Users/me/proj' },
+    { id: 'local', label: 'VS Code（macmini 本机）', base: 'vscode://file', root: '/Users/me/proj' }
+  ],
+  viteBase: 'ui'
 })
 ```
+
+- **多目标只出一个入口**：卡片上一颗「在 VS Code 打开」+ 一个目标选择器（选择器是
+  `editor-picker` 的 `select.target`）。并排摆 N 颗按钮会让用户猜哪个是正路。
+- 选过即记住（`localStorage` `zjarlin:editor-target`，按 origin 隔离）：下次默认就走那一个。
+  **不要**按 `location.hostname` 猜——那只表示页面从哪台机器发出来，与浏览器跑在哪台机器无关
+  （局域网里 macbook 和 macmini 都用 `192.168.31.151:5179` 访问）。
+- `id` 必须稳定（文案会改）；省略时退回 `label`，再退回 `base+root`。
 
 - `root` 是**编辑器那一侧**的仓库绝对路径，与 CI 构建目录无关；数组第一项是点组件链时的默认目标。
 - 按钮必须是真实 `<a href>`：Chrome 只承认用户手势驱动的外部协议导航，`window.location.href = 'vscode://…'`
@@ -133,6 +142,20 @@ await installDevTools({
   目录深链）；工程窗口存在后，文件深链会复用它。
 - 这一条**不是** Vite 的 `openInEditor`：没有 HMR、没有 Vite Inspect，只负责拉起编辑器并在 `行:列` 定位。
   要配路径必须由宿主显式给（浏览器侧猜不出「哪台机器、哪个目录」）。
+
+## dev 下的「在编辑器打开」：接管官方检查器
+
+dev 由 `vite-plugin-vue-devtools` 提供服务，但它的元素检查器（`__VUE_INSPECTOR__`）请求
+`<dev server>/__open-in-editor`——**由跑 vite 的那台机器**拉起编辑器。浏览器在另一台机器时，
+打开的是服务端那台的 VS Code。官方无配置可换（`launchEditor` 只选编辑器命令）。
+
+`installDevTools({ editorLink, viteBase })` 在 dev 下自动调用
+`element-picker` 的 `installInspectorEditorBridge()`：保留悬停高亮与点选取位置，只把最后一步换成
+浏览器侧的编辑器协议深链。两个注意点：
+
+- 这段**不受 `enabled` 影响**：官方检查器在 dev 本来就对所有人生效，我们只是换掉它的最后一步。
+- `viteBase` 用来把官方的 `src/x.vue`（相对 dev server 启动目录）换算成仓库相对的 `ui/src/x.vue`；
+  换算不靠猜，见 `repoRelativeFromInspector()` 与 `src/editor-target.test.mjs`。
 
 ## 验证
 

@@ -28,8 +28,12 @@
           clearable
           placeholder="请选择级别"
         >
-          <el-option label="严重" value="SERIOUS" />
-          <el-option label="一般" value="NORMAL" />
+          <el-option
+            v-for="option in ALARM_LEVEL_OPTIONS"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
         </el-select>
       </el-form-item>
       <el-form-item label="处理状态" prop="processStatus" v-show="queryExpanded">
@@ -89,9 +93,10 @@
       <el-table-column label="联动规则" min-width="130" prop="ruleName" />
       <el-table-column label="告警级别" width="90">
         <template #default="{ row }">
-          <el-tag :type="row.alarmLevel === 'SERIOUS' ? 'danger' : 'warning'">
-            {{ row.alarmLevel === 'SERIOUS' ? '严重' : row.alarmLevel === 'NORMAL' ? '一般' : '-' }}
+          <el-tag v-if="row.alarmLevel" :type="alarmLevelTagType(row.alarmLevel)">
+            {{ alarmLevelLabel(row.alarmLevel) }}
           </el-tag>
+          <span v-else>-</span>
         </template>
       </el-table-column>
       <el-table-column label="告警内容" min-width="260" prop="alarmContent" show-overflow-tooltip />
@@ -135,11 +140,8 @@
 
 <script setup lang="ts">
 import { FaultAlarmApi } from '@iot/api/iot/alert/record'
-import type {
-  FaultAlarmLevel,
-  FaultAlarmProcessStatus,
-  FaultAlarmRecord
-} from '@iot/api/iot/alert/record'
+import type { FaultAlarmProcessStatus, FaultAlarmRecord } from '@iot/api/iot/alert/record'
+import { ALARM_LEVEL_OPTIONS, alarmLevelLabel, alarmLevelTagType } from '@iot/features/alarm/alarmSocket.mjs'
 import { formatTime } from '@ui-kit/utils/format-time'
 
 defineOptions({ name: 'IotAlertRecord' })
@@ -155,7 +157,7 @@ const queryParams = reactive({
   pageSize: 10,
   deviceName: undefined as string | undefined,
   ruleName: undefined as string | undefined,
-  alarmLevel: undefined as FaultAlarmLevel | undefined,
+  alarmLevel: undefined as string | undefined,
   processStatus: undefined as FaultAlarmProcessStatus | undefined,
   alarmTime: [] as string[]
 })

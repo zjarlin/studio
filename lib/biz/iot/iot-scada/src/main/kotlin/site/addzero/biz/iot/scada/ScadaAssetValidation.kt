@@ -756,7 +756,8 @@ private val DRAWING_ANIMATION_RANGES = mapOf(
 /** 几何动画只允许有限数值映射，限制输出范围避免恶意图纸撑爆画布坐标。 */
 private fun validateDrawingAnimations(content: Map<String, Any?>) {
     val drawing = content["scadaDrawing"] as? Map<*, *> ?: return
-    val shapes = drawing["shapes"] as? List<*> ?: return
+    // 符号图元与基本形状共用同一套线性几何动画约束。
+    val shapes = (drawing["shapes"] as? List<*>).orEmpty() + (drawing["nodes"] as? List<*>).orEmpty()
     for (shapeValue in shapes) {
         val shape = shapeValue as? Map<*, *> ?: throw ValidationException("画面形状格式不正确")
         val raw = shape["animations"]

@@ -232,6 +232,7 @@ export function drawingReadings(
               ? 'running'
               : 'idle'
         const appearance = evaluateAppearance(value, node.appearanceRules)
+        const animation = evaluateShapeAnimations(value, node.animations)
         return [
           node.id,
           {
@@ -248,7 +249,8 @@ export function drawingReadings(
             ...(output?.mismatch ? { outputMismatch: node.output?.mode ?? 'auto' } : {}),
             sampledAt,
             ...(variables ? { variables } : {}),
-            ...(appearance ? { appearance } : {})
+            ...(appearance ? { appearance } : {}),
+            ...(animation ? { animation } : {})
           }
         ]
       }

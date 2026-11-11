@@ -34,6 +34,53 @@ export function normalizeFile(file) {
     const slash = file.replace(/\\/g, '/').replace(/^\.\//, '');
     return slash || null;
 }
+/**
+ * 官方 `vite-plugin-vue-inspector` 给出的 `file` 是**相对 dev server 启动目录**的路径：
+ * `src/App.vue`、`../studio/packages/biz/iot/src/x.vue`；跨目录时可能已经是绝对路径。
+ * 编辑器深链要的是**仓库内相对路径**，两边基准不同，必须显式换算。
+ *
+ * `viteBase` 是 dev server 启动目录在仓库内的相对路径（本仓恒为 `ui`）。
+ * 这里只做路径归一（折叠 `.` / `..`），不猜目录，也不读文件系统。
+ */
+export function repoRelativeFromInspector(file, viteBase = 'ui', repoRoot) {
+    const clean = (file ?? '').replace(/\\/g, '/').replace(/[?#].*$/, '').trim();
+    if (!clean)
+        return '';
+    const base = viteBase.replace(/^\/+|\/+$/g, '').replace(/\/+$/, '');
+    if (!clean.startsWith('/')) {
+        // dev server 相对路径：`src/App.vue`（dev server 根在仓库的 `ui/` 下）、
+        // `../studio/.../x.vue`（跨到仓库其它目录）。`..` 由 collapsePath 折掉。
+        return collapsePath([...base.split('/'), ...clean.split('/')]).join('/');
+    }
+    // 绝对路径：已知仓库根时先剥前缀，这是唯一不会误判的换算。
+    const root = repoRoot?.replace(/\\/g, '/').replace(/\/+$/, '');
+    if (root && (clean === root || clean.startsWith(`${root}/`))) {
+        return clean.slice(root.length + 1);
+    }
+    // 退路：切出 `/<viteBase>/` 之后的部分（取最后一处，避免仓库外同名目录），
+    // 结果仍以 `ui/...` 起头——那正是仓库相对路径的形态。
+    const marker = base ? `/${base}/` : '';
+    const index = marker ? clean.lastIndexOf(marker) : -1;
+    const tail = index >= 0 ? clean.slice(index + marker.length) : clean.replace(/^\/+/, '');
+    return collapsePath([...(index >= 0 ? base.split('/') : []), ...tail.split('/')]).join('/');
+}
+/** 折叠 `.` / `..`；用于把 dev server 相对路径还原成仓库相对路径。 */
+function collapsePath(parts) {
+    const out = [];
+    for (const part of parts) {
+        if (!part || part === '.')
+            continue;
+        if (part === '..') {
+            if (out.length && out[out.length - 1] !== '..')
+                out.pop();
+            else
+                out.push('..');
+            continue;
+        }
+        out.push(part);
+    }
+    return out;
+}
 export function createFileResolver(files) {
     const known = new Set(files);
     const byName = new Map();

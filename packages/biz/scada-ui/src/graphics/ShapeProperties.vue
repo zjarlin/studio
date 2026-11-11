@@ -84,61 +84,6 @@ function effect(index: number, key: 'fill' | 'stroke', event: Event) {
   updateRule(index, rule)
 }
 
-const animationTargets = ['scale', 'rotation', 'x', 'y'] as const
-const animationDefaults = {
-  scale: { outputMin: 1, outputMax: 2, axis: 'both' as const },
-  rotation: { outputMin: 0, outputMax: 90 },
-  x: { outputMin: 0, outputMax: 100 },
-  y: { outputMin: 0, outputMax: 100 }
-}
-function setAnimation(target: (typeof animationTargets)[number], enabled: boolean) {
-  const animations = { ...(props.shape.animations ?? {}) }
-  if (enabled) {
-    animations[target] ??= {
-      inputMin: 0,
-      inputMax: 100,
-      ...animationDefaults[target]
-    }
-  } else {
-    delete animations[target]
-  }
-  const supportsOrigin = Boolean(animations.scale || animations.rotation)
-  emit('update', {
-    animations: Object.keys(animations).length ? animations : undefined,
-    ...(!supportsOrigin && props.shape.animationOrigin ? { animationOrigin: undefined } : {})
-  })
-}
-function updateAnimation(
-  target: (typeof animationTargets)[number],
-  key: 'inputMin' | 'inputMax' | 'outputMin' | 'outputMax',
-  event: Event
-) {
-  const mapping = props.shape.animations?.[target]
-  if (!mapping) {
-    return
-  }
-  const next = { ...mapping, [key]: Number((event.target as HTMLInputElement).value) }
-  if (key === 'inputMin' && next.inputMin >= next.inputMax) {
-    next.inputMax = next.inputMin + 1
-  }
-  if (key === 'inputMax' && next.inputMax <= next.inputMin) {
-    next.inputMin = next.inputMax - 1
-  }
-  emit('update', { animations: { ...props.shape.animations, [target]: next } })
-}
-function updateScaleAxis(event: Event) {
-  const mapping = props.shape.animations?.scale
-  if (!mapping) return
-  const axis = (event.target as HTMLSelectElement).value as 'both' | 'x' | 'y'
-  emit('update', {
-    animations: { ...props.shape.animations, scale: { ...mapping, axis } }
-  })
-}
-function setAnimationOrigin(enabled: boolean) {
-  emit('update', {
-    animationOrigin: enabled ? (props.shape.animationOrigin ?? { x: 0.5, y: 0.5 }) : undefined
-  })
-}
 function updateOutput(patch: Record<string, unknown>) {
   const output = { ...(props.shape.output ?? {}), ...patch }
   emit('update', { output })
@@ -182,15 +127,6 @@ function updateInput(patch: Partial<ShapeInput>) {
 }
 function inputNumber(key: keyof ShapeInput, event: Event) {
   updateInput({ [key]: Number((event.target as HTMLInputElement).value) })
-}
-function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
-  const value = Math.min(100, Math.max(0, Number((event.target as HTMLInputElement).value)))
-  emit('update', {
-    animationOrigin: {
-      ...(props.shape.animationOrigin ?? { x: 0.5, y: 0.5 }),
-      [key]: value / 100
-    }
-  })
 }
 </script>
 
@@ -479,7 +415,7 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
       />
     </label>
   </section>
-  <section class="geometry-animations">
+  <section class="shape-input">
     <strong>{{ t('shapes.inputTitle') }}</strong>
     <label class="appearance-toggle">
       <input type="checkbox" :checked="Boolean(shape.input)" :disabled="!editing || !shape.binding" @change="setInput(($event.target as HTMLInputElement).checked)" />
@@ -520,119 +456,6 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
       <label class="appearance-toggle"><input type="checkbox" :checked="shape.input.confirm" :disabled="!editing" @change="updateInput({ confirm: ($event.target as HTMLInputElement).checked })" />{{ t('shapes.inputConfirm') }}</label>
     </template>
   </section>
-  <section class="geometry-animations">
-    <strong>{{ t('shapes.geometryAnimations') }}</strong>
-    <p class="appearance-hint">{{ t('shapes.geometryAnimationHint') }}</p>
-    <fieldset v-for="target in animationTargets" :key="target" class="geometry-animation">
-      <legend>
-        <label>
-          <input
-            type="checkbox"
-            :checked="Boolean(shape.animations?.[target])"
-            :disabled="!editing"
-            @change="setAnimation(target, ($event.target as HTMLInputElement).checked)"
-          />
-          {{ t('shapes.animation_' + target) }}
-        </label>
-      </legend>
-      <template v-if="shape.animations?.[target]">
-        <label v-if="target === 'scale'">
-          {{ t('shapes.scaleAxis') }}
-          <select
-            :value="shape.animations.scale?.axis ?? 'both'"
-            :disabled="!editing"
-            @change="updateScaleAxis"
-          >
-            <option value="both">{{ t('shapes.scaleAxis_both') }}</option>
-            <option value="x">{{ t('shapes.scaleAxis_x') }}</option>
-            <option value="y">{{ t('shapes.scaleAxis_y') }}</option>
-          </select>
-        </label>
-        <label>
-          {{ t('shapes.inputMin') }}
-          <input
-            type="number"
-            step="any"
-            :value="shape.animations[target]?.inputMin"
-            :disabled="!editing"
-            @change="updateAnimation(target, 'inputMin', $event)"
-          />
-        </label>
-        <label>
-          {{ t('shapes.inputMax') }}
-          <input
-            type="number"
-            step="any"
-            :value="shape.animations[target]?.inputMax"
-            :disabled="!editing"
-            @change="updateAnimation(target, 'inputMax', $event)"
-          />
-        </label>
-        <label>
-          {{ t('shapes.outputMin') }}
-          <input
-            type="number"
-            step="any"
-            :value="shape.animations[target]?.outputMin"
-            :disabled="!editing"
-            @change="updateAnimation(target, 'outputMin', $event)"
-          />
-        </label>
-        <label>
-          {{ t('shapes.outputMax') }}
-          <input
-            type="number"
-            step="any"
-            :value="shape.animations[target]?.outputMax"
-            :disabled="!editing"
-            @change="updateAnimation(target, 'outputMax', $event)"
-          />
-        </label>
-      </template>
-    </fieldset>
-    <fieldset
-      v-if="shape.animations?.scale || shape.animations?.rotation"
-      class="geometry-animation animation-origin"
-    >
-      <legend>
-        <label>
-          <input
-            type="checkbox"
-            :checked="Boolean(shape.animationOrigin)"
-            :disabled="!editing"
-            @change="setAnimationOrigin(($event.target as HTMLInputElement).checked)"
-          />
-          {{ t('shapes.animationOrigin') }}
-        </label>
-      </legend>
-      <template v-if="shape.animationOrigin">
-        <label>
-          {{ t('shapes.animationOriginX') }}
-          <input
-            type="number"
-            min="0"
-            max="100"
-            step="1"
-            :value="shape.animationOrigin.x * 100"
-            :disabled="!editing"
-            @change="updateAnimationOrigin('x', $event)"
-          />
-        </label>
-        <label>
-          {{ t('shapes.animationOriginY') }}
-          <input
-            type="number"
-            min="0"
-            max="100"
-            step="1"
-            :value="shape.animationOrigin.y * 100"
-            :disabled="!editing"
-            @change="updateAnimationOrigin('y', $event)"
-          />
-        </label>
-      </template>
-    </fieldset>
-  </section>
 </template>
 
 <style scoped>
@@ -669,39 +492,14 @@ function updateAnimationOrigin(key: 'x' | 'y', event: Event) {
   align-items: center;
 }
 
-.shape-output {
+.shape-output,
+.shape-input {
   display: grid;
   gap: 8px;
   border-top: 1px solid var(--scada-track);
   padding-top: 10px;
 }
 .shape-output > label {
-  display: grid;
-  gap: 4px;
-}
-.geometry-animations {
-  display: grid;
-  gap: 8px;
-  border-top: 1px solid var(--scada-track);
-  padding-top: 10px;
-}
-.geometry-animation {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin: 0;
-  padding: 8px;
-  border: 1px solid var(--scada-track);
-}
-.geometry-animation legend {
-  padding: 0 4px;
-}
-.geometry-animation legend label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.geometry-animation > label {
   display: grid;
   gap: 4px;
 }

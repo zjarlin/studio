@@ -45,8 +45,27 @@ const drawingOf = (asset: ScadaResource): DrawingScene | undefined => {
   return content?.scadaDrawing
 }
 
+type DashboardContent = Record<string, unknown> & {
+  canvas?: { width?: number; height?: number }
+}
+
+const dashboardOf = (asset: ScadaResource): DashboardContent | undefined =>
+  asset.kind === 'DASHBOARD' ? (asset.content as DashboardContent) : undefined
+
 const toView = (asset: ScadaResource, revision: string): ScadaView => {
   const content = asset.content as ScreenContent
+  const dashboard = dashboardOf(asset)
+  if (dashboard) {
+    return {
+      assetId: asset.id,
+      id: asset.code,
+      name: asset.name,
+      width: Number(dashboard.canvas?.width) || 1920,
+      height: Number(dashboard.canvas?.height) || 1080,
+      editor: 'dashboard',
+      revision: asset.revision || revision
+    }
+  }
   return {
     assetId: asset.id,
     id: asset.code,
@@ -61,8 +80,14 @@ const toView = (asset: ScadaResource, revision: string): ScadaView => {
 const screenAssets = (assets: ScadaResource[]) =>
   assets.filter((asset) => asset.kind === 'SCREEN' && Boolean(drawingOf(asset)))
 
+const contentAssets = (assets: ScadaResource[]) =>
+  assets.filter(
+    (asset) => (asset.kind === 'SCREEN' && Boolean(drawingOf(asset))) || Boolean(dashboardOf(asset))
+  )
+
 function viewState(state: ScadaAssetStateResponse, viewId?: string): ScadaViewState {
-  const views = screenAssets(state.assets).map((asset) => toView(asset, state.revision))
+  // 大屏也是画面：导航树与画面选择共用一份列表，只是编辑器不同。
+  const views = contentAssets(state.assets).map((asset) => toView(asset, state.revision))
   const start = String((state.layout as { start?: unknown })?.start ?? '')
   return {
     assets: state.assets,
@@ -161,12 +186,14 @@ export function createAssetViewStore(): CanvasViewStore {
     layout: Record<string, unknown> = state.layout
   ) => {
     const byCode = new Map(screenAssets(state.assets).map((asset) => [asset.code, asset]))
-    const payload = views.map((view) => {
-      const asset = byCode.get(view.id)
-      return asset
-        ? { ...(clone(asset.content as ScreenContent) as ScreenContent), id: view.id, name: view.name }
-        : blankContent(view.id, view.name)
-    })
+    const payload = views
+      .filter((view) => view.editor === 'drawing' || view.editor === 'unsupported')
+      .map((view) => {
+        const asset = byCode.get(view.id)
+        return asset
+          ? { ...(clone(asset.content as ScreenContent) as ScreenContent), id: view.id, name: view.name }
+          : blankContent(view.id, view.name)
+      })
     return saveDrawings(id, state.revision, payload, layout)
   }
 
@@ -316,7 +343,9 @@ export function createAssetViewStore(): CanvasViewStore {
         return serialize(async () => {
           const state = await readState(id)
           const views = viewState(state).views
-          if (!views.some((view) => view.id === input.id)) throw new Error('画面不存在')
+          if (!views.some((view) => view.id === input.id && view.editor === 'drawing')) {
+            throw new Error('画面不存在')
+          }
           const layout = { ...(state.layout ?? emptyLayout()), start: input.id }
           return viewState(await writeViews(id, state, views, layout), input.id)
         })

@@ -207,10 +207,11 @@ function submit() {
   flex: 1;
   min-height: 0;
 }
+/* 与 .el-tabs--top 同向，页签头固定在编辑区上方。 */
 .symbol-html__tabs {
   display: flex;
   flex: 1;
-  flex-direction: column;
+  flex-direction: column-reverse;
   min-height: 0;
 }
 .symbol-html__tabs :deep(.el-tabs__header) {

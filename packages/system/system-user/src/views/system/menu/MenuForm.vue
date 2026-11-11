@@ -113,7 +113,7 @@ import ResetMenuDefaults from './ResetMenuDefaults.vue'
 import { CACHE_KEY, DICT_TYPE, getIntDictOptions, useCache } from '@ui-kit/host'
 import * as MenuApi from '@zjarlin/system-api/system/menu'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@ui-kit/utils/constants'
-import { defaultProps, handleTree } from '@ui-kit/utils/tree'
+import { defaultProps, handleTree, withoutSubtree } from '@ui-kit/utils/tree'
 
 defineOptions({ name: 'SystemMenuForm' })
 
@@ -176,7 +176,7 @@ const open = async (type: string, id?: number, parentId?: number) => {
       formLoading.value = false
     }
   }
-  // 获得菜单列表
+  // 上级候选依赖当前编辑的节点，必须在回填 id 之后再取。
   await getTree()
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
@@ -201,11 +201,12 @@ const submitForm = async () => {
       formData.value.type === SystemMenuTypeEnum.DIR ||
       formData.value.type === SystemMenuTypeEnum.MENU
     ) {
-      if (!isExternal(formData.value.path)) {
-        if (formData.value.parentId === 0 && formData.value.path.charAt(0) !== '/') {
+      const path = formData.value.path ?? ''
+      if (!isExternal(path)) {
+        if (formData.value.parentId === 0 && path.charAt(0) !== '/') {
           message.error('路径必须以 / 开头')
           return
-        } else if (formData.value.parentId !== 0 && formData.value.path.charAt(0) === '/') {
+        } else if (formData.value.parentId !== 0 && path.charAt(0) === '/') {
           message.error('路径不能以 / 开头')
           return
         }
@@ -234,8 +235,9 @@ const menuTree = ref<Tree[]>([]) // 树形结构
 const getTree = async () => {
   menuTree.value = []
   const res = await MenuApi.getSimpleMenusList()
-  let menu: Tree = { id: 0, name: '主类目', children: [] }
-  menu.children = handleTree(res)
+  // 编辑时把自己及整棵子树从候选里去掉：否则只能靠提交后的后端报错发现「挂到自己下面」。
+  const candidates = withoutSubtree(handleTree(res), formData.value.id)
+  const menu: Tree = { id: 0, name: '主类目', children: candidates }
   menuTree.value.push(menu)
 }
 
