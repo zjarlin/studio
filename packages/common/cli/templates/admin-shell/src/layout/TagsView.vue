@@ -6,21 +6,22 @@ import { iconFor } from './menuIcons'
 
 defineOptions({ name: 'TagsView' })
 const props = defineProps<{
-  tabs: { path: string; title: string; icon: string }[]
-  pinnedPath?: string
-  activePath: string
+  /** key 是页签身份（路由路径），path 是该页签最近一次落点。 */
+  tabs: { key: string; path: string; title: string; icon: string }[]
+  pinnedKey?: string
+  activeKey: string
   showIcons: boolean
 }>()
 const emit = defineEmits<{
-  close: [path: string]
-  action: [command: string, path: string]
+  close: [key: string]
+  action: [command: string, key: string]
 }>()
 const scroller = ref<HTMLElement>()
 const scroll = (direction: number) => {
   scroller.value?.scrollBy({ left: direction * 240, behavior: 'smooth' })
 }
 watch(
-  () => props.activePath,
+  () => props.activeKey,
   async () => {
     await nextTick()
     const active = scroller.value?.querySelector<HTMLElement>('.is-active')
@@ -45,19 +46,19 @@ const actions = ['refresh', 'closeCurrent', 'closeOther', 'closeLeft', 'closeRig
     <div ref="scroller" class="tags-scroll">
       <ElDropdown
         v-for="tab in tabs"
-        :key="tab.path"
+        :key="tab.key"
         trigger="contextmenu"
-        @command="(command: string) => emit('action', command, tab.path)"
+        @command="(command: string) => emit('action', command, tab.key)"
       >
-        <div class="page-tab" :class="{ 'is-active': activePath === tab.path }">
-          <RouterLink :to="tab.path" :aria-current="activePath === tab.path ? 'page' : undefined">
+        <div class="page-tab" :class="{ 'is-active': activeKey === tab.key }">
+          <RouterLink :to="tab.path" :aria-current="activeKey === tab.key ? 'page' : undefined">
             <ElIcon v-if="showIcons" class="tab-icon"><component :is="iconFor(tab.icon)" /></ElIcon
             >{{ tab.title }}
           </RouterLink>
           <button
-            v-if="tab.path !== pinnedPath"
+            v-if="tab.key !== pinnedKey"
             :aria-label="`${t('app.closeTab')} ${tab.title}`"
-            @click="emit('close', tab.path)"
+            @click.stop="emit('close', tab.key)"
           >
             <ElIcon><Close /></ElIcon>
           </button>
@@ -68,7 +69,7 @@ const actions = ['refresh', 'closeCurrent', 'closeOther', 'closeLeft', 'closeRig
               v-for="command in actions"
               :key="command"
               :command="command"
-              :disabled="command === 'closeCurrent' && tab.path === pinnedPath"
+              :disabled="command === 'closeCurrent' && tab.key === pinnedKey"
             >
               {{ t(`tabs.${command}`) }}
             </ElDropdownItem>
@@ -82,11 +83,11 @@ const actions = ['refresh', 'closeCurrent', 'closeOther', 'closeLeft', 'closeRig
     <button
       class="tags-tool-button"
       :aria-label="t('tabs.refresh')"
-      @click="emit('action', 'refresh', activePath)"
+      @click="emit('action', 'refresh', activeKey)"
     >
       <ElIcon><RefreshRight /></ElIcon>
     </button>
-    <ElDropdown @command="(command: string) => emit('action', command, activePath)">
+    <ElDropdown @command="(command: string) => emit('action', command, activeKey)">
       <button class="tags-tool-button" :aria-label="t('tabs.actions')">
         <ElIcon><ArrowDown /></ElIcon>
       </button>
@@ -96,7 +97,7 @@ const actions = ['refresh', 'closeCurrent', 'closeOther', 'closeLeft', 'closeRig
             v-for="command in actions"
             :key="command"
             :command="command"
-            :disabled="command === 'closeCurrent' && activePath === pinnedPath"
+            :disabled="command === 'closeCurrent' && activeKey === pinnedKey"
           >
             {{ t(`tabs.${command}`) }}
           </ElDropdownItem>

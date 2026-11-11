@@ -1,15 +1,17 @@
 # 可视化驾驶舱逻辑
 
-大屏页面（`ui/src/views/Home/Dashboard.vue`，后端菜单 `component='Home/Dashboard'` 要求它留在页面注册表内）的全部可复用实现：schema、指令、图表面板、编辑/运行组件、工具栏与取数组合式函数。
+大屏的可复用实现：schema、指令、图表面板、编辑/运行组件、工具栏与取数组合式函数。
 
-> 2026-11-11 起 `useDashboardWorkspace` / `useDashboardRuntime` / `DashboardToolbar.vue` 已从 `ui/src/features/dashboard/` 整体下沉到这里。搬移时只把宿主专属引用换成端口：`@/config/axios` → `@ui-kit/http`（宿主在 `ui/src/config/axios/index.ts` 里 `configureHttpClient()` 注入），跨包深层路径 → 包内相对路径。宿主侧只剩 `views/Home/Dashboard.vue` 的装配代码。
+宿主**不需要**再提供大屏页面。画面工作台（`/scada/screen`）的「大屏」工具直接复用本包内自带的 `DashboardWorkbench.vue`：`host/dashboard.ts` 的 `canvasDashboard()` 默认返回 `undefined`，`ProjectWorkspace.vue` 以 `canvasDashboard() ?? DashboardWorkbenchDefault` 兜底；宿主若要整体替换实现，调用 `configureCanvasDashboard(component)` 即可。
+
+> 2026-11-11 起 `useDashboardWorkspace` / `useDashboardRuntime` / `DashboardToolbar.vue` 已从 `ui/src/features/dashboard/` 整体下沉到这里。搬移时只把宿主专属引用换成端口：`@/config/axios` → `@ui-kit/http`（宿主在 `ui/src/config/axios/index.ts` 里 `configureHttpClient()` 注入），跨包深层路径 → 包内相对路径。宿主侧不再保留任何大屏页面。
 
 ## 职责边界
 
 - `useDashboardWorkspace.ts`：读取项目 `assets`，按 `kind` 分出大屏、画面、变量；新建、重命名、保存（携带 `expectedRevision`）、归档；409 时保留草稿。
 - `DashboardToolbar.vue`：大屏工具栏只保留选择框与菜单按钮，新建（模板）/重命名/保存/删除/运行切换/全屏/复制链接走右键菜单（共用 `../workspace/WorkspaceContextMenu.vue`），入口事件由页面注入。
 - `useDashboardRuntime.ts`：运行态聚合采样。同一批设备采样与项目变量同时供给全部组件，组件不各自请求设备接口。
-- 能力实现不复制：schema、指令、图表面板、`DashboardStage.vue`、`DashboardEditor.vue` 与本目录的三个文件同处一个包；宿主只做装配，不写第二份。
+- 能力实现不复制：schema、指令、图表面板、`DashboardStage.vue`、`DashboardEditor.vue`、`DashboardWorkbench.vue` 与本目录的三个文件同处一个包；宿主只做装配（或不装配），不写第二份。
 - 工业图元来自 `graphics/catalog.mjs`；画面按 `kind=SCREEN` 资产读取；设备点位绑定复用 `project-assets/DrawingPointBinding.vue`。
 
 ## 运行态语义

@@ -12,10 +12,11 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.pages.json",
+    "test": "node --test src/features/*/*.test.mjs src/config/axios/*.test.mjs src/layout/*.test.mjs",
     "lint": "eslint . --ext .ts,.vue --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run build",
+    "check": "npm run typecheck && npm test && npm run lint && npm run format:check && npm run build",
     "prepare:page-catalog": "cd ../studio && corepack pnpm --filter @zjarlin/permission-meta install --frozen-lockfile --ignore-scripts && corepack pnpm --dir packages/common/permission-meta build",
     "pretypecheck": "npm run prepare:page-catalog",
     "predev": "npm run prepare:page-catalog"

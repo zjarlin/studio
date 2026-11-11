@@ -11,11 +11,23 @@ import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
 import UserMenu from './UserMenu.vue'
 import { NavigationMenu, type NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
 import TagsView from './TagsView.vue'
+import {
+  applyTabCommand,
+  cacheKeyOf,
+  cacheQueryKeysOf,
+  closeTab as closeTabOf,
+  tabKeyOf,
+  upsertTab,
+  withPinnedHome
+} from './pageTabs.mjs'
 import { iconFor } from './menuIcons'
 import Logo from './Logo.vue'
 import SettingsDrawer from './SettingsDrawer.vue'
 
 interface PageTab {
+  /** 页签身份：路由路径。页面内部 query 变化只更新落点，不再新开页签。 */
+  key: string
+  /** 该页签最近一次落点（含 query），点页签回到这里。 */
   path: string
   title: string
   icon: string
@@ -49,15 +61,34 @@ const tabs = ref<PageTab[]>([])
 watch(
   homePage,
   (home, previous) => {
-    tabs.value = tabs.value.filter((tab) => tab.path !== previous?.path && tab.path !== home?.path)
-    if (home) tabs.value.unshift({ ...home, title: t(home.title) })
+    tabs.value = withPinnedHome(
+      tabs.value,
+      home ? { path: home.path, title: t(home.title), icon: home.icon } : null,
+      previous ? { path: previous.path } : null
+    )
   },
   { immediate: true }
 )
 const pageGroup = computed(() => (route.meta.group ? t(`app.${route.meta.group}`) : ''))
 const isSystemPage = computed(() => ['system', 'infra'].includes(String(route.meta.group)))
+// 缓存身份 = 页面身份，不是 fullPath。
+// 用 fullPath 时组态工作台每切一次工具就换一个 key，KeepAlive 里堆出多个同名实例，
+// 每个实例各持一份 tool/selectedView，路由一变全体 onActivated 互相把 URL 改回去
+// （点一下「大屏」会连着走 drawing → dashboards → workshop）。
+// 页面若以 query 区分「另一条记录」（如 ?id= 详情），在组件里
+// defineOptions({ cacheQueryKeys: ['id'] }) 声明即可。
+// 路由名也要参与：菜单路由是异步装配的，首帧可能先命中 /:pathMatch(.*)* 兜底路由，
+// 它和真实页面同 path —— 只按 path 做 key 会让两个不同类型的组件抢同一个缓存位。
+const pageCacheKey = (component: unknown) => {
+  const keys = cacheQueryKeysOf(route.meta, component)
+  return `${String(route.name)}:${cacheKeyOf(route.path, route.query, keys)}:${refreshVersion}`
+}
 // 菜单缓存遵循界面配置，个人中心作为壳入口保留缓存。
 const cacheablePage = computed(() => {
+  // 兜底 404 不缓存：它的 path 与被兜住的真实地址相同，缓存下来会顶掉真实页面。
+  if (route.name === 'not-found' || route.name === 'login') {
+    return false
+  }
   if (route.path === '/user/profile') {
     return true
   }
@@ -72,14 +103,11 @@ watch(
   () => route.fullPath,
   () => {
     mobileMenuOpen.value = false
-    if (
-      !route.name ||
-      (route.meta.hidden && !route.meta.showTab) ||
-      tabs.value.some((tab) => tab.path === route.fullPath)
-    ) {
+    if (!route.name || (route.meta.hidden && !route.meta.showTab)) {
       return
     }
-    tabs.value.push({
+    tabs.value = upsertTab(tabs.value, {
+      key: tabKeyOf(route.path),
       path: route.fullPath,
       title: pageTitle.value,
       icon: String(route.meta.icon || 'page')
@@ -104,34 +132,34 @@ const toggleMenu = () => {
   settings.collapsed = !settings.collapsed
 }
 
-const closeTab = (path: string) => {
-  const index = tabs.value.findIndex((tab) => tab.path === path)
-  tabs.value = tabs.value.filter((tab) => tab.path !== path)
-  if (route.fullPath === path) {
-    const nextTab = tabs.value[Math.max(index - 1, 0)]
-    void router.push(nextTab?.path || '/')
+const closeTab = (key: string) => {
+  const activeKey = tabKeyOf(route.path)
+  const { tabs: next, next: fallback } = closeTabOf(tabs.value, key)
+  tabs.value = next
+  if (activeKey === key) {
+    void router.push(fallback?.path || '/')
   }
 }
 
-const handleTabAction = (command: string, path: string) => {
+const handleTabAction = (command: string, key: string) => {
   if (command === 'refresh') {
     refreshVersion.value += 1
-    void router.push(path)
+    const tab = tabs.value.find((item) => item.key === key)
+    void router.push(tab?.path || route.fullPath)
     return
   }
   if (command === 'closeCurrent') {
-    closeTab(path)
+    closeTab(key)
     return
   }
-  const selected = tabs.value.findIndex((tab) => tab.path === path)
-  tabs.value = tabs.value.filter((tab, index) => {
-    if (tab.path === homePage.value?.path) return true
-    if (command === 'closeOther') return tab.path === path
-    if (command === 'closeLeft') return index >= selected
-    if (command === 'closeRight') return index <= selected
-    return command !== 'closeAll'
-  })
-  if (!tabs.value.some((tab) => tab.path === route.fullPath)) {
+  tabs.value = applyTabCommand(
+    tabs.value,
+    command,
+    key,
+    tabKeyOf(homePage.value?.path)
+  )
+  const activeKey = tabKeyOf(route.path)
+  if (!tabs.value.some((tab) => tab.key === activeKey)) {
     void router.push(tabs.value.at(-1)?.path || '/')
   }
 }
@@ -249,9 +277,9 @@ onBeforeUnmount(() => {
       <TagsView
         v-if="settings.showTagsView"
         :tabs="tabs"
-        :pinned-path="homePage?.path"
+        :pinned-key="tabKeyOf(homePage?.path)"
         :show-icons="settings.showTagsIcon"
-        :active-path="route.fullPath"
+        :active-key="tabKeyOf(route.path)"
         @close="closeTab"
         @action="handleTabAction"
       />
@@ -270,17 +298,9 @@ onBeforeUnmount(() => {
         />
         <RouterView v-slot="{ Component }">
           <KeepAlive :max="12">
-            <component
-              :is="Component"
-              v-if="cacheablePage"
-              :key="`${String(route.name)}:${route.fullPath}:${refreshVersion}`"
-            />
+            <component :is="Component" v-if="cacheablePage" :key="pageCacheKey(Component)" />
           </KeepAlive>
-          <component
-            :is="Component"
-            v-if="!cacheablePage"
-            :key="`${String(route.name)}:${route.fullPath}:${refreshVersion}`"
-          />
+          <component :is="Component" v-if="!cacheablePage" :key="pageCacheKey(Component)" />
         </RouterView>
       </main>
       <footer v-if="settings.showFooter" class="app-footer">
