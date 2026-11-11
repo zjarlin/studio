@@ -184,9 +184,9 @@ class ContributorMetadataPackagingTest {
     }
 
     @Test
-    fun `studio 根下的工具模块保留自身的 tools 段`(@TempDir workspace: Path) {
+    fun `studio 根下的嵌套模块保留自身的路径段`(@TempDir workspace: Path) {
         val studioRoot = workspace.resolve("studio")
-        val module = studioRoot.resolve("tools/dev-host")
+        val module = studioRoot.resolve("extensions/example")
         val manifest = module.resolve("src/main/resources/$METADATA_CONTRIBUTOR_RESOURCE")
         Files.createDirectories(manifest.parent)
         Files.writeString(
@@ -194,15 +194,15 @@ class ContributorMetadataPackagingTest {
             """
             {
               "formatVersion": 1,
-              "id": "dev-host",
-              "migrationLocation": "classpath:db/studio/metadata/dev-host",
+              "id": "example-extension",
+              "migrationLocation": "classpath:db/studio/metadata/example-extension",
               "requires": []
             }
             """.trimIndent() + "\n",
         )
-        val index = writeContributorIndex(studioRoot, "dev-host", "tools/dev-host")
+        val index = writeContributorIndex(studioRoot, "example-extension", "extensions/example")
 
-        assertEquals(":tools:dev-host", resolveTargetModule("dev-host", manifest, index))
+        assertEquals(":extensions:example", resolveTargetModule("example-extension", manifest, index))
     }
 
     /** 写一份只含单个 contributor 的索引，返回索引文件路径。 */

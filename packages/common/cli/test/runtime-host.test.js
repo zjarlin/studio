@@ -45,7 +45,6 @@ test("source applications use existing database authentication and starter modul
     const module = path.join(REPOSITORY_ROOT, dependency.slice("//studio/".length), "module.yaml");
     assert.ok(existsSync(module), `missing source runtime module ${dependency}`);
   }
-  assert.ok(!manifest.dependencies.some((value) => value.includes("impl-development-host")));
   const plugin = manifest.settings.kotlin.compilerPlugins.find((item) => item.id === "io.insert-koin.compiler.plugin");
   assert.equal(plugin.dependency, "$libs.koin.compiler.plugin");
   assert.equal(plugin.options.compileSafety, "true");

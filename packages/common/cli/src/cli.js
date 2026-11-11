@@ -751,24 +751,12 @@ async function addModule(positionals, values, context, initialized = {}) {
   }
 }
 
-function studioCommand(root, args, context, extraEnv = {}) {
-  const executable = path.join(root, "studio", "kotlin");
-  if (!existsSync(executable)) {
-    throw new Error(`${executable} does not exist; run code-studio init`);
-  }
-  runCommand(executable, args, {
-    cwd: root,
-    env: { ...context.env, ...extraEnv },
-  });
-}
-
 function devModule(positionals, context) {
   if (!positionals[1] || positionals.length !== 2) {
     throw new Error("usage: code-studio dev <module>");
   }
   const root = findWorkspace(context.cwd);
   const relativeModule = resolveModule(root, positionals[1]);
-  const contributor = moduleContributor(root, relativeModule);
   const moduleSource = readFileSyncUtf8(path.join(root, relativeModule, "module.yaml"));
   if (/^product:\s+jvm\/app\s*$/m.test(moduleSource)) {
     const executable = kotlinExecutable(root);
@@ -778,20 +766,13 @@ function devModule(positionals, context) {
     });
     return;
   }
-  const schema = `code_studio_dev_${contributor.id.toLowerCase().replace(/[^a-z0-9_]/g, "_")}`;
-  if (schema.length > 63) {
-    throw new Error(`development schema exceeds PostgreSQL's 63-character identifier limit: ${schema}`);
-  }
-  studioCommand(root, [
-    "run",
-    "--project-dir=studio",
-    "--module=dev-host",
-    "--",
-    "--workspace",
-    root,
-    "--module",
-    relativeModule,
-  ], context, { CODE_STUDIO_SCHEMA: schema });
+  // 独立库开发宿主已退役：库元数据改由应用自己的 Studio 承载。
+  // 宿主在 app.studio.editableContributors 里放行该库，界面里直接编辑，不需要第二套运行入口。
+  const contributor = moduleContributor(root, relativeModule);
+  throw new Error(
+    `code-studio dev only runs application modules; ${contributor.id} is a library contributor. ` +
+      `Add it to app.studio.editableContributors and edit it from the application's Studio instead.`,
+  );
 }
 
 // 元数据由 Studio API 写入 PostgreSQL，禁止旧命令恢复文件元数据。
@@ -995,10 +976,6 @@ function assertSourceInfrastructureBoundary(root, contributors) {
   }
 }
 
-// studio/tools 下的工具模块（client-contract、dev-host）只在 studio 自己的 project.yaml 里编译；
-// 应用工作区只登记应用壳确实引用的 client-contract。
-const STUDIO_CLIENT_CONTRACT = "studio/tools/client-contract";
-
 // 递归收集 studio 下真实存在的 Kotlin 模块目录，供 doctor 逐个核对 project.yaml 登记情况。
 function studioModuleDirectories(root) {
   const found = [];
@@ -1018,13 +995,9 @@ function studioModuleDirectories(root) {
       walk(child);
     }
   };
-  // 只核对应用工作区必然消费的两类目录；studio/tools 下的工具模块（client-contract、dev-host）
-  // 归 studio 自己的 project.yaml，应用工作区不登记它们。
+  // Studio 只提供可复用库与构建工具；studio/tools 已退役，不再有需要单独核对的工具模块。
   for (const category of ["studio/build-tools", "studio/lib"]) {
     walk(category);
-  }
-  if (existsSync(path.join(root, STUDIO_CLIENT_CONTRACT))) {
-    found.push(STUDIO_CLIENT_CONTRACT);
   }
   return found.sort();
 }
