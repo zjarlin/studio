@@ -58,7 +58,7 @@ export const zhCN = {
   billOfMaterialsHint: '钢化炉、均质炉、高压釜都可以是「本体 + 三色灯×1 + 电表×N」；这里勾选这种型号固定包含哪些组件，设备再按现场调整。',
   assembly: '装配',
   assemblyDetail: '装配明细',
-  assemblyDetailHint: '每个组件实例单独绑定现场连接；同一型号的两路电表可以接不同网关。',
+  assemblyDetailHint: '这里只看装了哪几台；给某台接现场连接、填点位地址，都到「接入」页按实例完成。',
   deviceModel: '机型与成套清单',
   deviceModelHint: '钢化炉、均质炉、高压釜就是不同的机型；选一个机型，把它的成套清单整份套到这台设备。',
   deviceModelPlaceholder: '草稿可不选；启用采集前必须选机型',
@@ -164,7 +164,7 @@ export const en: Record<keyof typeof zhCN, string> = {
   billOfMaterialsHint: 'A tempering furnace, homogenizing furnace or autoclave can be “body + one stack light + N meters”. Check the model’s fixed components here; devices adjust on site.',
   assembly: 'Assembly',
   assemblyDetail: 'Assembled components',
-  assemblyDetailHint: 'Each component instance binds its own site connection, so two meters may use different gateways.',
+  assemblyDetailHint: 'This table only shows what is assembled; bind a site connection and fill point addresses per instance on the Access tab.',
   deviceModel: 'Model and bill of materials',
   deviceModelHint:
     'A tempering furnace, homogenizing furnace or autoclave is a different model. Pick one to copy its whole bill of materials onto this device.',

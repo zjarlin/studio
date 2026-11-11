@@ -1,4 +1,8 @@
-<!-- 设备装配明细：每个组件实例一行，绑定它自己的现场连接；取消装配由组件表的勾选负责。 -->
+<!--
+  设备装配明细：只看「装了哪几台、各自接没接上」。
+  绑定连接的唯一入口在「接入」页（那里同时是点位所在处），这里不再放第二份下拉；
+  取消装配由组件表的勾选/数量负责，行内只保留删除某台具体实例。
+-->
 <template>
   <section class="instances" :aria-label="t('iotSetup.assembly')">
     <div class="heading">
@@ -14,19 +18,10 @@
       </el-table-column>
       <el-table-column :label="t('iotAssembly.connectionName')" min-width="200">
         <template #default="{ row }">
-          <el-select
-            :model-value="row.connectionId ?? undefined"
-            clearable
-            :placeholder="t('iotAssembly.unbound')"
-            @update:model-value="emit('bind', row, $event)"
-          >
-            <el-option
-              v-for="item in connections"
-              :key="item.id"
-              :value="item.id!"
-              :label="item.name"
-            />
-          </el-select>
+          <span>{{ connectionName(row.connectionId) }}</span>
+          <el-tag v-if="!row.connectionId" size="small" type="warning" effect="plain">
+            {{ t('iotAssembly.unbound') }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column :label="t('iotAssembly.operation')" width="80">
@@ -42,13 +37,16 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import type { ComponentInstance, ConnectionConfiguration } from './types'
-defineProps<{ components: ComponentInstance[]; connections: ConnectionConfiguration[] }>()
-const emit = defineEmits<{
-  // 新勾选的实例还没有数据库 id，绑定按「组件键.实例键」定位。
-  bind: [component: ComponentInstance, connectionId: string | undefined]
-  remove: [component: ComponentInstance]
+const props = defineProps<{
+  components: ComponentInstance[]
+  connections: ConnectionConfiguration[]
 }>()
+const emit = defineEmits<{ remove: [component: ComponentInstance] }>()
 const { t } = useI18n()
+/** 已绑连接的实例直接显示连接名；未绑定的留空由 tag 说明去哪绑。 */
+function connectionName(id: string | null | undefined) {
+  return props.connections.find((item) => item.id === id)?.name ?? ''
+}
 </script>
 <style scoped>
 .instances {
@@ -69,7 +67,7 @@ const { t } = useI18n()
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
-.el-select {
-  width: 100%;
+.el-tag {
+  margin-left: 8px;
 }
 </style>

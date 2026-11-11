@@ -44,8 +44,8 @@
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue'
 import { ConstantApi, type ConstantView } from '../../../../api/studioMetadata'
-import { useMetadataContext } from '../../../../composables/useMetadataContext'
-import MetadataScopeBar from '../../../../components/MetadataScopeBar.vue'
+import { useMetadataContext } from '../composables/useMetadataContext'
+import MetadataScopeBar from '../components/MetadataScopeBar.vue'
 import ConstantForm from './MetadataConstantForm.vue'
 
 defineOptions({ name: 'InfraMetadataConstant' })

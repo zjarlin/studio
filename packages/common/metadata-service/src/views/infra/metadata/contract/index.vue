@@ -54,8 +54,8 @@
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue'
 import { ContractApi, type ContractView } from '../../../../api/studioMetadata'
-import { useMetadataContext } from '../../../../composables/useMetadataContext'
-import MetadataScopeBar from '../../../../components/MetadataScopeBar.vue'
+import { useMetadataContext } from '../composables/useMetadataContext'
+import MetadataScopeBar from '../components/MetadataScopeBar.vue'
 import ContractForm from './MetadataContractForm.vue'
 
 defineOptions({ name: 'InfraMetadataContract' })

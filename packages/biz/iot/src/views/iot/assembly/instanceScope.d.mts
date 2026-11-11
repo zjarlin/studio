@@ -1,5 +1,7 @@
 /** 接入页的实例视角：本体 + 组件实例，按点位键前缀划分归属。 */
 
+import type { ComponentProtocol } from './types'
+
 export interface SlotComponent {
   id?: string | null
   catalogId?: string | null
@@ -8,7 +10,7 @@ export interface SlotComponent {
   title: string
   modelId: string
   connectionId?: string | null
-  protocol?: unknown
+  protocol?: ComponentProtocol | null
 }
 
 export interface AccessSlot {
@@ -17,7 +19,7 @@ export interface AccessSlot {
   title: string
   subtitle: string
   core: boolean
-  protocol: unknown
+  protocol: ComponentProtocol | null
   connectionId: string | null
 }
 
@@ -25,7 +27,7 @@ export function slotKey(component: { key: string; instanceKey: string }): string
 export function slotPrefix(component: { key: string; instanceKey: string }): string
 export function slotScope(prefix: string, components?: SlotComponent[]): (key: string) => boolean
 export function buildSlots(configuration: {
-  protocol?: unknown
+  protocol?: ComponentProtocol | null
   connectionId?: string | null
   components?: SlotComponent[]
 } | null | undefined): AccessSlot[]

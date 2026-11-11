@@ -47,8 +47,8 @@
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue'
 import { ConventionFileApi, type ConventionFileView } from '../../../../api/studioMetadata'
-import { useMetadataContext } from '../../../../composables/useMetadataContext'
-import MetadataScopeBar from '../../../../components/MetadataScopeBar.vue'
+import { useMetadataContext } from '../composables/useMetadataContext'
+import MetadataScopeBar from '../components/MetadataScopeBar.vue'
 import ConventionForm from './MetadataConventionForm.vue'
 
 defineOptions({ name: 'InfraMetadataConvention' })

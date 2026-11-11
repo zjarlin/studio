@@ -470,7 +470,7 @@ test("upgrade follows the current origin and reloads the initializer from a deta
   git(studio, "remote", "set-url", "origin", movedRepository);
   const workspaceSource = path.join(movedRepository, "packages", "common", "cli", "src", "workspace.js");
   writeFileSync(workspaceSource, readFileSync(workspaceSource, "utf8")
-    .replace('  "./studio/tools/client-contract",', '  "./studio/tools/client-contract",\n  "./studio/new-modules/*",'));
+    .replace('  "./studio/lib/system/*",', '  "./studio/lib/system/*",\n  "./studio/new-modules/*",'));
   git(movedRepository, "add", ".");
   git(movedRepository, "commit", "-m", "new repository integration");
   const currentHead = git(studio, "rev-parse", "HEAD");
@@ -633,7 +633,6 @@ test("add app creates a companion library and autonomous contributors", () => {
     "./studio/lib/biz/iot/*",
     "./studio/lib/common/*/*",
     "./studio/lib/system/*",
-    "./studio/tools/client-contract",
   ]);
   assert.deepEqual(project.plugins, [
     "./studio/build-tools/source-generation",
@@ -1110,6 +1109,18 @@ test("dev runs application modules with their dependency classpath", () => {
   assertSuccess(run(workspace, "dev", "orders"));
 
   assert.equal(readFileSync(path.join(workspace, ".task-invocation"), "utf8"), "run -m orders -p jvm");
+});
+
+test("dev refuses library contributors and points at the application Studio", () => {
+  const workspace = temporaryDirectory("dev-library");
+  assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
+  assertSuccess(run(workspace, "add", "library", "identity/users"));
+
+  const rejected = run(workspace, "dev", "identity/users");
+
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr, /only runs application modules/);
+  assert.match(rejected.stderr, /app\.studio\.editableContributors/);
 });
 
 test("doctor validates the cloned checkout and contributor graph", () => {

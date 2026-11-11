@@ -43,7 +43,7 @@ System modules read PostgreSQL metadata through JDBC on every build. CRUD, DTO, 
 - Dev: edit `.code-studio/local.yaml`. `DB_JDBC_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `CODE_STUDIO_PORT` environment variables override it.
 - Prod: set `DB_JDBC_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `CODE_STUDIO_PORT` in the deployment environment. Do not commit production credentials.
 
-There is no separate dev/prod profile yet. Generated applications currently run the development host.
+There is no separate dev/prod profile yet. Generated applications run the Studio installed by the host starter.
 
 ## Commands
 
@@ -52,7 +52,7 @@ There is no separate dev/prod profile yet. Generated applications currently run 
 | `code-studio init [directory] --studio-repo <url> [--infra source\|published]` | Initialize or update the workspace integration. |
 | `code-studio add app <name>` | Create an application using the persisted infrastructure mode. |
 | `code-studio add library <name>` | Create a library without a main class. |
-| `code-studio dev <module>` | Run the shared development host. |
+| `code-studio dev <module>` | Run an application module; libraries are edited from the host's Studio (`app.studio.editableContributors`). |
 | `code-studio refresh <module>` | Explicitly install contributor metadata migrations; no file export. |
 | `code-studio sync <module>` | Materialize editable generated sources. |
 | `code-studio generate pipeline <app>` | Backfill missing TeamCity pipeline scaffold files. |
@@ -81,7 +81,7 @@ npx --yes code-studio@latest doctor
 ./kotlin run -m "$APP_NAME"
 ```
 
-The development host reads `.code-studio/local.yaml`; its values can reference `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD`. Each contributor uses an isolated `code_studio_dev_<normalized_contributor_id>` schema.
+The host Studio reads `.code-studio/local.yaml`; its values can reference `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
 
 Each contributor manifest has one stable ID and an explicit dependency graph:
 
@@ -168,11 +168,9 @@ An npm trusted publisher can only be configured after the package exists. Bootst
 
 - `lib/{biz,system,common}`: reusable backend libraries, split into business, system, and common buckets.
 - `packages/{biz,system,common}`: reusable frontend packages, split into business, system, and common buckets.
-- `tools/client-contract`: emits the OpenAPI contract consumed by host Vue applications.
 - `lib/common/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
-- `lib/common/compiler` and feature directories: LSI compilers, runtime contracts, embedded server, and reusable development host.
+- `lib/common/compiler` and feature directories: LSI compilers, runtime contracts and embedded server. There is no separate development-host module: interfaces are read at runtime from `/v3/api-docs` and imported into the page/interface library, then bound on the canvas.
 - `build-tools`: incremental Amper plugins.
-- `tools/dev-host`: thin standalone launcher for the reusable library development host.
 - `packages/common/cli`: public `code-studio` npm package.
 - `packages/common/openapi-workbench`: framework-neutral OpenAPI inspection and TypeScript generation utilities.
 - `packages/common/permission-meta`: Vue 3 build-time `v-meta` collector that emits a tree-shaped permission metadata file and injects stable ids into the runtime `v-permission-meta` directive.

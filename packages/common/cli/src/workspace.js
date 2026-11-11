@@ -21,18 +21,21 @@ export const STUDIO_MODULES = [
   "./studio/lib/biz/*",
   ...STUDIO_NESTED_LIBRARIES,
   "./studio/lib/system/*",
-  "./studio/tools/client-contract",
 ];
 export const STUDIO_PLUGINS = [
   "./studio/build-tools/source-generation",
   "./studio/build-tools/dto-analysis",
 ];
-// studio/apps 曾把「应用壳」和「构建/开发工具」放在同一个目录下，与消费仓库自己的 apps/<app> 语义冲突。
-// studio 只提供可复用库、前端包和构建工具，因此该目录已整体取消：client-contract、dev-host 迁到
-// studio/tools/，studio 自带的示例应用壳已删除。旧工作区在执行 init/upgrade 时自动换成新路径。
+// studio 只提供可复用库、前端包和构建工具：studio/apps 已取消，studio/tools 也已取消。
+// tools 里的 client-contract、dev-host 分别由运行时 OpenAPI（Studio 协议边界内的 /v3/api-docs）
+// 与宿主自身 Studio（app.studio.editableContributors）取代，不再有第二套入口。
+// 旧工作区在 init/upgrade 时自动把历史登记改成现行清单。
 export const RETIRED_STUDIO_MODULE_PATHS = Object.freeze({
-  "./studio/apps/client-contract": "./studio/tools/client-contract",
-  "./studio/apps/dev-host": "./studio/tools/dev-host",
+  "./studio/apps/client-contract": null,
+  "./studio/apps/dev-host": null,
+  "./studio/tools/client-contract": null,
+  "./studio/tools/dev-host": null,
+  "./studio/tools/*": null,
 });
 // 目录布局：flat 是新默认（backend/lib/ui/scripts 直接在仓库根），legacy 保留 apps/<app>/ui。
 // flat 布局下一个仓库只有一个应用：backend 是 JVM 宿主，ui 是唯一管理端，lib/<name> 与 studio/lib 同构。
@@ -322,13 +325,15 @@ export function renderProjectYaml(
   return document.toString({ lineWidth: 0 });
 }
 
+// 退役路径映射到 null 表示「直接移除」，映射到字符串表示「换到新路径」。
 function migrateRetiredModules(sequence) {
   const values = sequenceValues(sequence);
   if (!values.some((value) => Object.hasOwn(RETIRED_STUDIO_MODULE_PATHS, value))) {
     return;
   }
   const migrated = values
-    .map((value) => RETIRED_STUDIO_MODULE_PATHS[value] ?? value)
+    .map((value) => (Object.hasOwn(RETIRED_STUDIO_MODULE_PATHS, value) ? RETIRED_STUDIO_MODULE_PATHS[value] : value))
+    .filter((value) => value !== null)
     .filter((value, index, all) => all.indexOf(value) === index);
   sequence.items = migrated;
 }

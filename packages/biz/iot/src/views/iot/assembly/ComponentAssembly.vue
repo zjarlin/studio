@@ -37,7 +37,6 @@
       v-if="context.kind === 'device' && boundComponents.length"
       :components="boundComponents"
       :connections="config.connections"
-      @bind="bind"
       @remove="remove"
     />
     <EffectiveModelPanel :context="context" />
@@ -148,13 +147,6 @@ function setCount(entry: ComponentDefinition, count: number) {
     .slice(count)
     .reverse()
     .forEach(remove)
-}
-function bind(target: ComponentInstance, connectionId: string | undefined) {
-  const instance = config.value?.components.find(
-    (component) =>
-      component.key === target.key && component.instanceKey === target.instanceKey
-  )
-  if (instance) instance.connectionId = connectionId ?? null
 }
 function remove(instance: ComponentInstance) {
   const value = config.value
