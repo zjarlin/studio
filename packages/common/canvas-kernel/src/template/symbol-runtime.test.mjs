@@ -28,3 +28,35 @@ test('没有派生变量时不伪造变量；缺变量按失败回退，不输�
 test('模板作用域：参数默认值 → 节点配置，未定义不写入', () => {
   assert.deepEqual(templateScope(symbol, { title: undefined, x: 1 }), { title: '合计', x: 1 })
 })
+
+test('实时路径必须拿到脚本：keepScripts 保留，默认仍然清掉', () => {
+  // 这是实际踩到的坑：运行态复用静态路径的 resolveSymbolHtml，脚本被清洗掉，
+  // 结果 iframe 里是一个「有 canvas 但没有一句 JS」的空壳，动画永远不动。
+  const live = {
+    code: 'live_demo',
+    width: 64,
+    height: 64,
+    html: { source: '<canvas id="c"></canvas><script>draw()</script>' }
+  }
+  const plain = resolveSymbolHtml(live, {}, {})
+  assert.equal(/<script/i.test(plain.html), false, '静态快照路径必须清掉脚本')
+
+  const kept = resolveSymbolHtml(live, {}, {}, { keepScripts: true })
+  assert.equal(kept.failed, false)
+  assert.ok(kept.html.includes('draw()'), '实时路径必须保留脚本')
+  assert.equal(kept.scripts, 1)
+  assert.equal(kept.externalScripts, 0)
+})
+
+test('keepScripts 下外链脚本只计数、不进入文档', () => {
+  const symbolWithExternal = {
+    code: 'ext_demo',
+    width: 64,
+    height: 64,
+    html: { source: '<div>a</div><script src="https://x/a.js"></script><script>x()</script>' }
+  }
+  const kept = resolveSymbolHtml(symbolWithExternal, {}, {}, { keepScripts: true })
+  assert.equal(kept.externalScripts, 1)
+  assert.equal(kept.scripts, 1)
+  assert.equal(kept.html.includes('a.js'), false)
+})

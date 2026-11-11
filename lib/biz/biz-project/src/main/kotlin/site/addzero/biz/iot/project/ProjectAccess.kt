@@ -16,7 +16,15 @@ class ProjectAccess(
     private val context: CallContextProvider,
 ) {
     fun list(): List<AccessibleProject> {
-        val principal = context.current.principal ?: throw AuthenticationException()
+        val call = context.current
+        val principal = call.principal ?: throw AuthenticationException()
+        // `iot_project` 没有 `tenant_id` 列（基模型是 NODE，迁移里显式 DROP 过），
+        // 所以「被访问租户」与「登录租户」一旦不同，就没有任何列能证明这些项目属于哪个租户。
+        // 宁可拒绝，也不返回无法证明归属的项目 —— 否则超管跨租户代访问会看到别家租户的项目名。
+        // 支持多租户的前提是给 iot_project 补 tenant_id 并回填，届时这里换成真实的 SQL 收窄。
+        if (call.visitTenantId != null && call.visitTenantId != principal.tenantId) {
+            throw AuthorizationException("业务项目尚未支持跨租户访问")
+        }
         val administrator = "*:*" in principal.permissions || "super_admin" in principal.roles
         return source.connection.use { connection ->
             connection.prepareStatement(

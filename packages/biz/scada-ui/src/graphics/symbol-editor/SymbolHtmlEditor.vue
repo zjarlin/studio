@@ -31,14 +31,18 @@ let debounce: ReturnType<typeof setTimeout> | undefined
 
 const HINT =
   '直接粘贴 HTML（整段网页也可以）：只保留 head 里的样式与 body 内容，html / body 选择器与 vh 会落到图元盒子。' +
-  '需要循环或条件时写 v-for / v-if / v-show / :attr（编辑期编译成静态 HTML，不执行脚本；@click 请改用组件图元）。' +
+  '需要循环或条件时写 v-for / v-if / v-show / :attr（编辑期编译成静态 HTML）。' +
   '{{ value }}、{{ state }}、{{ label }}、{{ quality }}、{{ fillFraction }} 直接读运行值；' +
   '可写三元、比较与 Round / Fixed / FormatTime 等函数，其它变量自动成为参数。' +
   '派生值写进「取值脚本」页签（一行一个 name = 表达式），结果可直接在 HTML 里引用。' +
   '取色用 var(--sym-body/outline/muted/accent/accent-dim/warm)；' +
+  '写 <script> 会在沙箱里真正执行（可以画 <canvas> 动画）：用 scada.onMessage(fn) 收读数、' +
+  'scada.emit(type, detail) 上报事件；脚本与世界隔离 —— 不能联网、不能读宿主 DOM/Cookie，' +
+  '可用事件为画布支持的那十种（CLICK / DOUBLE_CLICK / POINTER_DOWN / POINTER_UP / ' +
+  'POINTER_HOLD / CHANGE / ENTER / LEAVE / LOAD / TIMER）。' +
   'button / input / select / progress / meter / details 可以画（按 value、checked、selected、open 属性定格），' +
   '但它们只是一张图：点击与输入不会发生，交互请用图元实例的「事件绑定」或组件图元。' +
-  'script、iframe、音视频与外链资源仍会被拒绝。'
+  'iframe、音视频、外链脚本与外链资源仍会被拒绝。'
 
 // 编译失败保留上一次成功的预览，只把错误显示在下方，避免边写边闪空白。
 function render() {

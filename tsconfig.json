@@ -45,6 +45,8 @@
       "@zjarlin/system-api/*": ["packages/system/system-api/src/*"],
       "@iot/*": ["packages/biz/iot/src/*"],
       "@scada/*": ["packages/biz/scada-ui/src/*"],
+      "@zjarlin/project-ui": ["packages/biz/project/src/index.ts"],
+      "@zjarlin/project-ui/*": ["packages/biz/project/*"],
       "@metadata-ui": ["packages/common/metadata-ui/src/index.ts"],
       "@studio/*": ["packages/*"],
       "@zjarlin/canvas-kernel": ["packages/common/canvas-kernel/src/index.ts"],

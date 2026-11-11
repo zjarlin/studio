@@ -8,7 +8,9 @@ import {
   htmlSymbolSvgDocument,
   htmlSymbolWarnings,
   renderHtmlSymbol,
-  sanitizeHtmlSymbol
+  sanitizeHtmlSymbol,
+  sanitizeHtmlSymbolLive,
+  htmlLiveDocument
 } from './html-symbol.mjs'
 
 test('取值脚本按行执行并可引用前面的结果', () => {
@@ -159,4 +161,94 @@ test('指令模板里的表单控件同样保留，并带上求值后的属性',
   const cleaned = sanitizeHtmlSymbol(html)
   assert.ok(cleaned.includes('<input type="text" value="泵1" />'))
   assert.ok(cleaned.includes('<button>确定</button>'))
+})
+
+test('实时文档保留脚本并带上沙箱边界，快照路径仍然删掉脚本', () => {
+  const source =
+    '<div id="t">{{ value }}</div><canvas id="c" width="8" height="8"></canvas>' +
+    '<script>document.getElementById("t").dataset.v = 1</script>'
+  const live = htmlLiveDocument({ html: source, width: 64, height: 64 })
+  // 脚本必须进文档，否则「支持 <script>」是空话。
+  assert.ok(live.document.includes('dataset.v = 1'))
+  assert.equal(live.scripts, 1)
+  // 边界：CSP 关掉一切网络面，只放行内联脚本/样式。
+  assert.ok(live.document.includes("default-src 'none'"))
+  assert.ok(live.document.includes("script-src 'unsafe-inline'"))
+  assert.ok(live.document.includes("connect-src 'none'"))
+  // 桥接脚本要在作者脚本之前，作者才能直接用 scada.onMessage。
+  assert.ok(live.document.indexOf('scada.onMessage') < live.document.indexOf('dataset.v = 1'))
+  // 静态路径不受影响：快照永远是一张没有脚本的图片。
+  assert.equal(sanitizeHtmlSymbol(source).includes('script'), false)
+})
+
+test('实时文档：外链脚本计数但不执行，内联事件处理器仍被清洗', () => {
+  const out = htmlLiveDocument({
+    html: '<div>a</div><script src="https://cdn.example/x.js"></script>',
+    width: 32,
+    height: 32
+  })
+  assert.equal(out.scripts, 0)
+  assert.equal(out.externalScripts, 1)
+  assert.ok(out.externalScript)
+  // CSP 下外链脚本必被拦，与其静默空白，不如提前告诉作者。
+  const inline = htmlLiveDocument({
+    html: '<button onclick="alert(1)">x</button>',
+    width: 32,
+    height: 32
+  })
+  assert.equal(inline.document.includes('onclick'), false)
+})
+
+test('实时文档：外部资源仍在构建期拒绝', () => {
+  // 样式里的远程引用会让图元依赖网络，直接拒绝（与静态路径同一判据）。
+  assert.throws(
+    () => htmlLiveDocument({ html: '<style>@import url(https://x/a.css);</style><div>a</div>', width: 8, height: 8 }),
+    /外部样式或资源/
+  )
+  assert.throws(
+    () => htmlLiveDocument({ html: '<div style="background:url(https://x/a.png)">a</div>', width: 8, height: 8 }),
+    /外部样式或资源/
+  )
+  // 元素属性上的远程地址按「丢弃属性」处理：留下空 <img /> 而不是抛错，
+  // 与静态快照路径完全一致（同一条 sanitizeHtmlSymbol）。
+  const dropped = htmlLiveDocument({ html: '<img src="https://example.com/a.png">', width: 8, height: 8 })
+  assert.equal(/<img[^>]*\ssrc=/.test(dropped.document), false)
+})
+
+test('脚本块不进白名单清洗，所以 `<` 比较与模板字符串不被误伤', () => {
+  // 这正是不复用 sanitizeHtmlSymbol 处理脚本的原因：正则清洗会把这些合法 JS 删坏。
+  const code = 'var ok = 1 < 2; var s = `</div>`;'
+  const out = htmlLiveDocument({ html: `<div>x</div><script>${code}</script>`, width: 8, height: 8 })
+  assert.ok(out.document.includes('1 < 2'))
+  assert.ok(out.document.includes('`</div>`'))
+})
+
+test('有脚本时 canvas 不再被提示为必然空白', () => {
+  assert.ok(htmlSymbolWarnings('<canvas width="8" height="8"></canvas>').length > 0)
+  assert.deepEqual(
+    htmlSymbolWarnings('<canvas width="8" height="8"></canvas><script>draw()</script>'),
+    []
+  )
+})
+
+test('sanitizeHtmlSymbolLive 保留脚本、其余仍按白名单清洗', () => {
+  const out = sanitizeHtmlSymbolLive(
+    '<div onclick="steal()">读数</div><img src="https://x/a.png" onerror="y()">' +
+      '<script>var ok = 1 < 2</script><script src="https://x/a.js"></script>'
+  )
+  // 脚本保留，且 `<` 比较没被正则清洗改坏。
+  assert.ok(out.html.includes('var ok = 1 < 2'))
+  // 内联处理器与远程资源仍然被删（安全边界不因放行脚本而放松）。
+  assert.equal(/onclick|onerror/.test(out.html), false)
+  assert.equal(/<img[^>]*\ssrc=/.test(out.html), false)
+  // 外链脚本被计入但不注入：CSP 下它跑不了，注进去只会静默失败。
+  assert.equal(out.scripts, 1)
+  assert.equal(out.externalScripts, 1)
+  assert.equal(out.html.includes('a.js'), false)
+})
+
+test('sanitizeHtmlSymbol 仍然清掉脚本（静态快照路径的语义不变）', () => {
+  const out = sanitizeHtmlSymbol('<div>a</div><script>alert(1)</script>')
+  assert.equal(/<script/i.test(out), false)
+  assert.ok(out.includes('<div>a</div>'))
 })

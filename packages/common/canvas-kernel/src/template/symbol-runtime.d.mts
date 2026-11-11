@@ -27,10 +27,19 @@ export function resolveSymbolParts(
 
 export function isHtmlSymbol(symbol: TemplateSymbol | undefined): boolean
 
+/** 源码里有没有 <script>：决定运行态走静态快照还是实时沙箱 iframe。 */
+export function hasHtmlScript(symbol: TemplateSymbol | undefined): boolean
+
 export function resolveSymbolHtml(
   symbol: TemplateSymbol | undefined,
   config?: Record<string, unknown>,
-  runtime?: Record<string, unknown>
-): { html: string; failed: boolean }
+  runtime?: Record<string, unknown>,
+  options?: { keepScripts?: boolean }
+): {
+  html: string
+  failed: boolean
+  scripts?: number
+  externalScripts?: number
+}
 
 export function templateProperties(symbol: TemplateSymbol | undefined): PropertyContribution[]

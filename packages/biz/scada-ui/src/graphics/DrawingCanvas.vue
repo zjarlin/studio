@@ -7,11 +7,20 @@ import {
 } from '../../../../common/canvas-kernel/src/plugin/registry.mjs'
 import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
 import {
+  hasHtmlScript,
   isHtmlSymbol,
   resolveSymbolHtml,
   resolveSymbolParts
 } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
-import { htmlSymbolDataUrl } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
+import {
+  htmlLiveDocument,
+  htmlSymbolDataUrl
+} from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
+import HtmlLiveLayer from '../../../../common/canvas-kernel/src/core/HtmlLiveLayer.vue'
+import {
+  CANVAS_EVENT_TYPES,
+  type CanvasEventType
+} from '../../../../common/canvas-kernel/src/events/event-map.mjs'
 import type { EventPayload, NodeDataRequest } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
@@ -132,6 +141,158 @@ const componentNodes = computed(() =>
     ? mountedNodes.value
     : mountedNodes.value.filter((item) => !layoutCodes.has(String(item.node.symbol)))
 )
+
+/**
+ * 实时文档缓存：`srcdoc` 只要字符串变了，浏览器就换一个浏览上下文——作者的
+ * `requestAnimationFrame` / `setInterval` 全部重来，动画看起来「一直在第一帧」。
+ *
+ * 所以文档只在**作者侧改动**时重建：源码、节点配置、状态（决定配色）、主题、尺寸。
+ * 运行值（读数 / 位号 / 派生变量）不进 key——它们走 `postMessage` 推给脚本，
+ * 这也是作者能拿到连续动画的前提。首帧插值仍用当时的运行值，视觉上不缺。
+ */
+const liveDocuments = new Map<string, { key: string; document: string }>()
+/**
+ * 实时文档构建失败的节点：这些要退回静态快照，不能两个都不画。
+ *
+ * 用普通 Set + 版本号而不是 `ref(new Set())`：集合本身要在 computed 里原地增删，
+ * 换成响应式代理会每次求值都触发一遍依赖、自己把自己拖成循环。版本号只在
+ * 「失败集合真的变了」时加一，`draw()` 监听它重画。
+ */
+const liveFailures = new Set<string>()
+const liveFailureVersion = ref(0)
+
+function markLiveFailure(id: string, failed: boolean) {
+  if (failed === liveFailures.has(id)) return
+  if (failed) liveFailures.add(id)
+  else liveFailures.delete(id)
+  liveFailureVersion.value++
+}
+
+function liveDocumentFor(
+  node: DrawingNode,
+  symbol: SymbolDefinition
+): { key: string; document: string } | null {
+  const key = JSON.stringify([
+    symbol.html?.source ?? '',
+    node.config ?? null,
+    node.state ?? '',
+    theme.value,
+    symbol.width,
+    symbol.height
+  ])
+  const cached = liveDocuments.get(node.id)
+  if (cached && cached.key === key) return cached
+  try {
+    // 关键：实时文档必须保留脚本。静态快照那条路径的 `resolveSymbolHtml` 会把
+    // `<script>` 整块清掉（图片里的脚本本来也跑不了），直接复用就是「拿空壳去开 iframe」。
+    const resolved = resolveSymbolHtml(
+      symbol,
+      node.config,
+      {
+        value: node.value,
+        state: node.state,
+        label: node.label,
+        fillFraction: node.fillFraction,
+        variables: node.variables
+      },
+      { keepScripts: true }
+    )
+    if (!resolved.html) throw new Error('HTML 图元求值失败')
+    const { document } = htmlLiveDocument({
+      html: resolved.html,
+      width: symbol.width,
+      height: symbol.height,
+      palette: symbolPalette(node.state, theme.value)
+    })
+    const entry = { key, document }
+    liveDocuments.set(node.id, entry)
+    markLiveFailure(node.id, false)
+    return entry
+  } catch {
+    // 构建失败（外部资源、超长）不应该让图元消失：记下 id 并清掉缓存，
+    // 让 `draw()` 走回静态快照——那条路径能画出至少一个静态外观。
+    liveDocuments.delete(node.id)
+    markLiveFailure(node.id, true)
+    return null
+  }
+}
+
+// 带 `<script>` 的 HTML 图元必须在真正的浏览上下文里跑，快照图元画不出来。
+// 这里只挑出「有脚本」的那些，其余 HTML 图元继续走「排版一帧当图片」的快路径：
+// 绝大多数图元没有脚本，不能让它们为一个可选能力付 iframe 的代价。
+// 设计态不挂：编辑器要能用 Leafer 选中/拖拽，而且不该在编辑时反复执行作者代码。
+const htmlLiveNodes = computed(() => {
+  if (props.editing) return []
+  void geometryVersion.value
+  void registryVersion.value
+  const out: Array<{
+    id: string
+    document: string
+    payload: Record<string, unknown>
+    x: number
+    y: number
+    scale: number
+    rotation: number
+    width: number
+    height: number
+  }> = []
+  for (const node of props.scene.nodes) {
+    if (node.runtimeHidden || node.hidden) continue
+    const symbol = props.catalog?.find((item) => item.code === node.symbol)
+    if (!symbol || !isHtmlSymbol(symbol)) continue
+    if (!hasHtmlScript(symbol)) continue
+    const live = liveDocumentFor(node, symbol)
+    // 构建失败（外部资源、超长）时退回快照路径，让画布上至少有个静态外观。
+    if (!live?.document) continue
+    const group = objects.get(node.id)
+    out.push({
+      id: node.id,
+      document: live.document,
+      // 脚本读的是同一份运行值，不再传 HTML 字符串——更新只发消息、不重载文档。
+      payload: {
+        value: node.value ?? null,
+        state: node.state ?? 'idle',
+        label: node.label ?? '',
+        fillFraction: node.fillFraction ?? 0,
+        variables: node.variables ?? {},
+        theme: theme.value
+      },
+      x: group?.x ?? node.x,
+      y: group?.y ?? node.y,
+      scale: group?.scaleX ?? node.scale,
+      rotation: group?.rotation ?? node.rotation,
+      width: symbol.width,
+      height: symbol.height
+    })
+  }
+  // 节点删了就把缓存一起删：文档字符串几十 KB，长期编辑会一直攒着。
+  const live = new Set(out.map((item) => item.id))
+  for (const id of liveDocuments.keys()) if (!live.has(id)) liveDocuments.delete(id)
+  for (const id of [...liveFailures]) if (!live.has(id)) markLiveFailure(id, false)
+  return out
+})
+/**
+ * 画布级共享状态：每个节点的当前运行值，按节点 id 索引。
+ *
+ * 这是「HTML 图元读别的图元」的唯一通路。只放运行值，不放几何——
+ * 几何从 Leafer 的 `objects` 里取，走另一条路（见 `onLivePointer`）。
+ * 排除自己由接收端处理：脚本读 `scada.latest.peers['x']` 时不需要排除，
+ * 保留自己的值反而让「和邻居比大小」这类写法少一个特例。
+ */
+const sharedPeers = computed(() => {
+  const out: Record<string, unknown> = {}
+  for (const node of props.scene.nodes) {
+    if (node.runtimeHidden || node.hidden) continue
+    out[node.id] = {
+      value: node.value ?? null,
+      state: node.state ?? 'idle',
+      label: node.label ?? '',
+      fillFraction: node.fillFraction ?? 0
+    }
+  }
+  return out
+})
+
 /** 运行态铺满容器的布局图元：与画布层同源，只是不走画布缩放。 */
 const runtimeLayoutNodes = computed(() =>
   props.editing
@@ -469,7 +630,13 @@ function draw() {
       }
       // HTML 图元：排版后截成 SVG 快照，再当一张图绘制——选择、拖拽、缩放、旋转
       // 与导出都走同一条图元路径，不需要给画布加第二套 DOM 叠层。
-      if (isHtmlSymbol(symbol)) {
+      // 有脚本的 HTML 图元由 HtmlLiveLayer 用 iframe 实时渲染（脚本只在浏览上下文里能跑），
+      // 画布这边只留透明的命中区，避免把静态快照同时画上去变成双层。
+      // 有脚本且实时层确实挂上了，才跳过静态快照；构建失败时这里仍要画，
+      // 否则「有脚本但没建成」的图元会两边都不画、直接从画布上消失。
+      const liveRendered =
+        !props.editing && hasHtmlScript(symbol) && !liveFailures.has(node.id)
+      if (isHtmlSymbol(symbol) && !liveRendered) {
         const { html } = resolveSymbolHtml(symbol, node.config, runtime)
         const snapshot = html
           ? htmlSymbolDataUrl({
@@ -600,6 +767,29 @@ function draw() {
   })
 }
 
+/**
+ * iframe 里的指针 → 画布世界坐标。
+ *
+ * iframe 是独立浏览上下文，指针事件永远不会冒泡到画布，Leafer 的命中测试因此完全收不到
+ * 这层图元的点击（实测：点普通图元有 CLICK，点 iframe 图元一个事件都没有）。所以由
+ * 桥接脚本把「相对图元左上角的本地像素」回传，这里再做两段换算：
+ *   本地像素 → 图元缩放后坐标（除 scale）→ 世界坐标（加 group 的 x/y，再除 viewport 缩放）
+ * 只做平移/等比缩放：图元的旋转由 Leafer 在 `group.rotation` 上，旋转过的图元点不准
+ * 是已知限制，比「完全没事件」好，也不会算错成别的位置。
+ */
+function onLivePointer(payload: { id: string; type: string; local: { x: number; y: number } }) {
+  const group = objects.get(payload.id)
+  if (!group) return
+  const node = props.scene.nodes.find((entry) => entry.id === payload.id)
+  if (!node) return
+  const scale = group.scaleX || 1
+  const worldX = (group.x ?? 0) + payload.local.x / scale
+  const worldY = (group.y ?? 0) + payload.local.y / scale
+  const type = payload.type as CanvasEventType
+  if (!CANVAS_EVENT_TYPES.includes(type)) return
+  dispatch({ type, nodeId: payload.id, pointer: { x: worldX, y: worldY } })
+}
+
 /** 与 ComponentLayer.listeners 同理：布局图元的事件必须按组件 emit 声明，否则被原生 DOM 事件吞掉。 */
 function runtimeListeners(item: (typeof componentNodes.value)[number]) {
   return {
@@ -624,6 +814,8 @@ function point(clientX: number, clientY: number) {
 watch(() => props.scene, draw)
 watch(() => props.editing, draw)
 watch(() => props.catalog, draw)
+// 实时文档从「建成」变「建不成」（或反过来）会改变这个图元走哪条渲染路径，必须重画。
+watch(liveFailureVersion, draw)
 watch(registryVersion, draw)
 // 高亮与填充刻度只影响展示，但需要重画才能看到变化。
 watch(() => [props.highlightNode, props.showFill], draw)
@@ -657,6 +849,16 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
     :editing="editing"
     @event="dispatch"
     @request="emit('request', $event)"
+  />
+  <!-- 带脚本的 HTML 图元：脚本只有放进真正的浏览上下文才会执行。 -->
+  <HtmlLiveLayer
+    v-if="htmlLiveNodes.length"
+    :items="htmlLiveNodes"
+    :viewport="viewport"
+    :editing="editing"
+    :peers="sharedPeers"
+    @event="dispatch"
+    @pointer="onLivePointer"
   />
   <!--
     运行态的页面布局图元是「业务页」而不是画布预览：跟着 zoomLayer 走会被 fit 缩放，

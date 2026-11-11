@@ -1,0 +1,224 @@
+<script setup lang="ts">
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { HTML_LIVE_MESSAGE, HTML_LIVE_REPLY } from '../template/html-symbol.mjs'
+import { CANVAS_EVENT_TYPES } from '../events/event-map.mjs'
+import type { CanvasEventType, EventPayload } from '../plugin/types.d.mts'
+
+const KNOWN_EVENTS = new Set<string>(CANVAS_EVENT_TYPES)
+
+// 带 `<script>` 的 HTML 图元的运行态层。
+//
+// 为什么必须是 iframe：SVG 当 `<img>` 载入时浏览器禁用脚本，canvas 只做光栅化；
+// `innerHTML` 注入的 `<script>` 也不执行。要真正跑脚本，只有独立浏览上下文这一条路。
+// 与静态快照的分工是「显示分开、几何共用」：位置/缩放/旋转仍由画布层决定（下面这层
+// 只做同样的 transform），所以选择、拖拽、吸附、导出与其它图元完全一致。
+const props = defineProps<{
+  items: Array<{
+    /** 画布节点 id，用于事件回传与定位。 */
+    id: string
+    /** 完整文档（已带 CSP meta 与桥接脚本），直接进 `srcdoc`。 */
+    document: string
+    /** 推给图元脚本的运行态数据（读数 / 状态 / 主题）。 */
+    payload: Record<string, unknown>
+    x: number
+    y: number
+    scale: number
+    rotation: number
+    width: number
+    height: number
+  }>
+  viewport: { x: number; y: number; scale: number }
+  editing: boolean
+  /**
+   * 画布级共享状态：其它图元的当前值，按节点 id 索引。
+   *
+   * 每个图元脚本都能读到整张画布的运行态，而不只是自己那一个读数——
+   * 这是「一个 HTML 图元要读别的图元」的唯一通路。按 id 索引而不是拍平成字段，
+   * 是因为 id 里可能有连字符/中文，拍平会撞名。
+   */
+  peers?: Record<string, unknown>
+}>()
+const emit = defineEmits<{
+  event: [payload: EventPayload]
+  /**
+   * 指针在 iframe 里发生。坐标是**相对图元左上角**的本地像素，
+   * 画布层负责换算成世界坐标：这里拿不到 Leafer 的 world 节点。
+   */
+  pointer: [payload: { id: string; type: string; local: { x: number; y: number } }]
+}>()
+
+const frames = new Map<string, HTMLIFrameElement>()
+/** 图元脚本报 ready 之前推的消息会丢，先按节点排队，就绪后一次性补发。 */
+const ready = ref(new Set<string>())
+
+function bind(element: HTMLIFrameElement | null, id: string) {
+  if (element) frames.set(id, element)
+  else frames.delete(id)
+}
+
+/**
+ * `postMessage` 走结构化克隆，而 Vue 的响应式对象是 Proxy —— 直接传会抛
+ * `DataCloneError`。所以必须先转成纯数据，再发。
+ *
+ * 同时这里要容忍循环引用与函数：图元作者常把整个 state 对象丢过来，
+ * 里面的 `setInterval` 句柄 / DOM 引用都不能克隆。宁可丢掉这几项，
+ * 也不能让整个推送失败（失败就表现为「读数不动」且只在 console 里有痕迹）。
+ */
+function toCloneable(value: unknown): Record<string, unknown> {
+  try {
+    const data = JSON.parse(JSON.stringify(value ?? {}))
+    return data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function push(item: { id: string; payload: Record<string, unknown> }) {
+  const frame = frames.get(item.id)
+  if (!frame?.contentWindow || !ready.value.has(item.id)) return
+  try {
+    const payload = toCloneable(item.payload)
+    // 共享状态一并推过去：图元脚本读 `scada.latest.peers['别的节点id']`。
+    // 传的是整份快照而不是增量——沙箱里没有可靠的「版本落后」判断，
+    // 少推一次就永久错位，而快照最多也就几十个节点。
+    if (props.peers) payload.peers = toCloneable(props.peers)
+    frame.contentWindow.postMessage({ channel: HTML_LIVE_MESSAGE, payload }, '*')
+  } catch (error) {
+    console.warn(`[canvas] HTML 图元「${item.id}」的数据推送失败：`, error)
+  }
+}
+
+// 数据变化只发消息、不重载文档：重载会把作者的动画与状态清零。
+watch(
+  () => props.items.map((item) => item.payload),
+  () => props.items.forEach(push),
+  { deep: true }
+)
+
+// 别的图元变了也要推给自己：只监听自己的 payload 会让「读邻居」永远是首帧值。
+watch(
+  () => props.peers,
+  () => props.items.forEach(push),
+  { deep: true }
+)
+
+function onMessage(event: MessageEvent) {
+  const data = event.data
+  if (!data || data.channel !== HTML_LIVE_REPLY) return
+  // 只认本层自己的 iframe，避免把页面里其它沙箱（例如图元预览）的消息当成节点事件。
+  const id = [...frames.entries()].find(([, frame]) => frame.contentWindow === event.source)?.[0]
+  if (!id) return
+  if (data.kind === 'ready') {
+    if (!ready.value.has(id)) ready.value = new Set([...ready.value, id])
+    const item = props.items.find((entry) => entry.id === id)
+    if (item) push(item)
+    return
+  }
+  if (data.kind === 'pointer') {
+    // 设计态不转发：那时光标要留给 Leafer 做选择/拖拽（`pointerEvents: none` 只挡父层，
+    // 挡不住已经从 iframe 内部冒上来的这一条）。
+    if (props.editing) return
+    const local = data.local
+    if (!local || !Number.isFinite(local.x) || !Number.isFinite(local.y)) return
+    emit('pointer', {
+      id,
+      type: String(data.type ?? ''),
+      local: { x: Number(local.x), y: Number(local.y) }
+    })
+    return
+  }
+  if (data.kind === 'event' && !props.editing) {
+    // 脚本上报的类型必须是画布认识的十种之一，否则事件绑定表里根本没有对应动作可执行。
+    // 悄悄透传会让作者以为绑好了却没反应，所以不认识就丢弃并给出可执行的提示。
+    const type = String(data.type ?? '')
+    if (!KNOWN_EVENTS.has(type)) {
+      console.warn(
+        `[canvas] HTML 图元「${id}」上报了未知事件「${type}」；` +
+          `可用事件：${CANVAS_EVENT_TYPES.join(' / ')}`
+      )
+      return
+    }
+    emit('event', {
+      type: type as CanvasEventType,
+      nodeId: id,
+      value: data.detail ?? undefined
+    })
+  }
+}
+
+window.addEventListener('message', onMessage)
+onBeforeUnmount(() => window.removeEventListener('message', onMessage))
+
+/**
+ * 文档换了（改源码 / 换主题）等于换了一个浏览上下文，就绪状态要跟着重置。
+ *
+ * 注意不能挂在 `@load` 上：`srcdoc` 首次载入也会触发 `load`，而 iframe 里的脚本
+ * 在解析阶段就发出了 `ready`，两者是竞态的。实测顺序是「ready 到 → push 成功 →
+ * load 到」，在 `load` 里重置会把刚拿到的就绪状态抹掉，表现为首帧有值、之后
+ * 数据变化再也不更新。所以只在文档字符串**真的变了**时重置。
+ */
+const lastDocuments = new Map<string, string>()
+
+watch(
+  () => props.items.map((item) => [item.id, item.document] as const),
+  (entries) => {
+    for (const [id, document] of entries) {
+      if (lastDocuments.get(id) === document) continue
+      lastDocuments.set(id, document)
+      ready.value = new Set([...ready.value].filter((entry) => entry !== id))
+    }
+  },
+  { deep: true }
+)
+</script>
+
+<template>
+  <div
+    class="html-live-layer"
+    :style="{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }"
+  >
+    <div
+      v-for="item in items"
+      :key="item.id"
+      class="html-live-node"
+      :data-html-live-node="item.id"
+      :style="{
+        width: item.width + 'px',
+        height: item.height + 'px',
+        transform: `translate(${item.x}px, ${item.y}px) rotate(${item.rotation}deg) scale(${item.scale})`,
+        // 设计态把指针让给画布：否则点图元只是点进 iframe，选不中也拖不动。
+        pointerEvents: editing ? 'none' : 'auto'
+      }"
+    >
+      <iframe
+        :ref="(element) => bind(element as HTMLIFrameElement | null, item.id)"
+        class="html-live-frame"
+        sandbox="allow-scripts"
+        referrerpolicy="no-referrer"
+        :srcdoc="item.document"
+        :title="`图元 ${item.id}`"
+        @load="push(item)"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.html-live-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.html-live-node {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.html-live-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+</style>

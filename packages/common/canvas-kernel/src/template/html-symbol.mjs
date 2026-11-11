@@ -427,6 +427,30 @@ export function sanitizeHtmlSymbol(source, size) {
   })
 }
 
+/**
+ * 实时文档专用的清洗：与 `sanitizeHtmlSymbol` 的唯一区别是**保留 `<script>`**。
+ *
+ * 脚本块先切出去再处理其余 HTML——正则清洗会破坏合法 JS（`1 < 2`、模板字符串里的
+ * `</div>`、正则字面量），这在实时文档里是致命的；沙箱 + CSP 才是脚本的边界。
+ * 其余标签、属性仍走同一份白名单，所以 `onclick=` 依然被删。
+ *
+ * @returns {{ html: string, scripts: number, externalScripts: number }}
+ */
+export function sanitizeHtmlSymbolLive(source) {
+  if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE) {
+    throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
+  }
+  const { rest, scripts } = splitScriptBlocks(htmlSymbolFragment(String(source ?? '')))
+  const body = sanitizeHtmlSymbol(rest)
+  const inline = scripts.filter((item) => !item.external)
+  const tags = inline.map((item) => `<script>${item.code}</script>`).join('')
+  return {
+    html: body + tags,
+    scripts: inline.length,
+    externalScripts: scripts.length - inline.length
+  }
+}
+
 function sanitizeAttributes(rest, tag) {
   let out = ''
   const pattern = /([:@\w.-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g
@@ -463,8 +487,13 @@ function sanitizeAttributes(rest, tag) {
 export function htmlSymbolWarnings(source) {
   const text = htmlSymbolFragment(source)
   const warnings = []
-  if (/<\s*canvas\b/i.test(text)) {
-    warnings.push('<canvas> 是空画布：像素只能由脚本绘制，快照里必然空白。请改用内联 <svg> 或图表图元。')
+  // 有脚本时 canvas 能画（运行态走沙箱 iframe），只有「没脚本」才是必然空白。
+  // 这条区分很重要：一个能跑的 canvas 被提示成空框，作者会以为功能坏了。
+  if (/<\s*canvas\b/i.test(text) && !/<script\b/i.test(text)) {
+    warnings.push(
+      '<canvas> 是空画布：没有 <script> 时像素无从产生，快照里必然空白。' +
+        '要么补一段脚本（运行态会真正执行），要么改用内联 <svg>。'
+    )
   }
   if (/<\s*(?:form|label)\b[^>]*\bfor\s*=/i.test(text)) {
     warnings.push('<label for> / <form> 的关联与提交在图片里不发生，只保留文字与静态外观。')
@@ -596,4 +625,187 @@ function textOf(value) {
 function positionOf(source, offset) {
   const before = String(source).slice(0, Math.max(0, offset))
   return { line: before.split('\n').length, column: offset - before.lastIndexOf('\n') }
+}
+
+/* --------------------------- 可执行文档（实时图元） --------------------------- */
+
+/**
+ * 「静态快照」与「实时文档」是两条互不替代的路径：
+ *
+ * - `sanitizeHtmlSymbol` → `htmlSymbolDataUrl` → `LeaferImage`：删掉一切可执行内容，
+ *   排版一帧后当图片画。选择/拖拽/缩放/旋转/导出/缩略图都走这条，图上永远没有脚本。
+ * - `htmlLiveDocument` → 宿主 `<iframe sandbox="allow-scripts">`：保留作者的
+ *   `<script>`、`<canvas>` 与内联 SVG 脚本，由浏览器真正执行，能画逐帧动画、能响应
+ *   `postMessage` 推送的读数。这条路径只用于「运行态显示」，不进快照、不进导出。
+ *
+ * 为什么必须用 iframe 而不是把 `<script>` 塞进画布：SVG 作为 `<img>` 载入时脚本被
+ * 浏览器禁用，`drawImage` 只做光栅化；`innerHTML` 注入的 `<script>` 也不执行。
+ * 要真正跑脚本，只有「独立浏览上下文」这一条路。
+ *
+ * 安全边界由三件套保证，缺一不可：
+ * 1. `sandbox="allow-scripts"`（**不带** `allow-same-origin`）→ 文档源是 opaque origin，
+ *    读不到父页面 DOM/Cookie/localStorage，也拿不到 `window.parent` 的任何数据；
+ * 2. 文档内 `<meta http-equiv="Content-Security-Policy">` → `default-src 'none'`，
+ *    只放行内联脚本与内联样式；外链脚本、`fetch`、`XHR`、`sendBeacon`、`<img src=http>`
+ *    全部被浏览器拦下（实测 `LOCKED_net = BLOCKED`）；
+ * 3. 只能通过 `postMessage` 与父页面通信 —— 宿主决定推什么、收什么。
+ *
+ * 因此「放行 `<script>`」不会变成数据外泄通道，也不会污染工作台样式（iframe 有自己的文档）。
+ */
+
+/** 实时图元的 CSP：只允许内联脚本/样式与 data:/blob: 图片，网络面全关。 */
+export const HTML_LIVE_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "img-src data: blob:",
+  "font-src data:",
+  "media-src data: blob:",
+  "connect-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'"
+].join('; ')
+
+/**
+ * 实时图元文档的默认样式。与快照共用同一组 `--sym-*` 变量，
+ * 所以同一份源码在「编辑预览」和「运行态」下颜色一致。
+ */
+export const HTML_LIVE_BASE_STYLE = `${HTML_SYMBOL_BASE_STYLE}
+html,body,.${HTML_SYMBOL_ROOT_CLASS}{width:100%;height:100%;margin:0;padding:0;overflow:hidden;background:transparent}`
+
+/** 宿主推给实时图元的消息类型：读数更新与主题换色共用一条通道。 */
+export const HTML_LIVE_MESSAGE = 'scada:html-symbol'
+/** 图元回给宿主的消息类型：`ready`（脚本已就绪）与 `event`（脚本主动上报）。 */
+export const HTML_LIVE_REPLY = 'scada:html-symbol:reply'
+
+/**
+ * 取出源码里的脚本块与其余内容。
+ * 与快照路径共用 `htmlSymbolFragment`（head 的 `<style>` 保留、文档外壳去掉），
+ * 所以「整段网页粘进来」在两条路径下都得到同一个盒子。
+ */
+function splitScriptBlocks(fragment) {
+  const text = String(fragment ?? '')
+  const scripts = []
+  const rest = text.replace(/<script\b([^>]*)>([\s\S]*?)<\/\s*script\s*>/gi, (_, attrs, body) => {
+    // 外链脚本（src=...）在 CSP 下必被拦，直接丢掉并计数，避免作者以为它在跑。
+    if (/\bsrc\s*=/i.test(attrs)) {
+      scripts.push({ external: true, code: '' })
+      return ''
+    }
+    scripts.push({ external: false, code: body })
+    return ''
+  })
+  return { rest, scripts }
+}
+
+const MAX_LIVE_SCRIPT = 256 * 1024
+const MAX_LIVE_SCRIPTS = 32
+
+/**
+ * 源码 → 可直接塞进 `<iframe srcdoc>` 的完整文档。
+ *
+ * 与 `sanitizeHtmlSymbol` 的区别只在「脚本」一处：这里保留脚本，其余仍按白名单清洗，
+ * 所以 `onclick=` 之类的内联处理器依旧被删（它们会让 CSP 之外的攻击面变大，
+ * 而且作者要写逻辑应该写在 `<script>` 里、由宿主事件桥接）。
+ *
+ * @returns {{ document: string, scripts: number, externalScripts: number,
+ *             externalScript: boolean, truncated: boolean }}
+ */
+export function htmlLiveDocument(input) {
+  const width = Number(input?.width) > 0 ? Number(input.width) : 128
+  const height = Number(input?.height) > 0 ? Number(input.height) : 128
+  const fragment = htmlSymbolFragment(String(input?.html ?? ''), { width, height })
+  if (fragment.length > HTML_SYMBOL_MAX_SOURCE) {
+    throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
+  }
+  const { rest, scripts } = splitScriptBlocks(fragment)
+  // 外链样式与远程资源在 CSP 下同样加载不了，提前拒绝比运行时静默空白更好。
+  if (/@import/i.test(rest) || /url\(\s*['"]?\s*(?:https?:)?\/\//i.test(rest)) {
+    throw new Error('HTML 图元不能引用外部样式或资源；图片请内嵌为 data: URL')
+  }
+  // 脚本不进白名单清洗：沙箱 + CSP 已经是它的边界，正则清洗只会破坏合法 JS
+  // （`<` 比较、模板字符串里的 `</div>`、正则字面量都会被误伤）。
+  const body = sanitizeHtmlSymbol(rest)
+  const inline = scripts.filter((item) => !item.external)
+  const externalScripts = scripts.length - inline.length
+  let total = 0
+  let truncated = false
+  const codes = []
+  for (const item of inline.slice(0, MAX_LIVE_SCRIPTS)) {
+    if (total + item.code.length > MAX_LIVE_SCRIPT) {
+      truncated = true
+      break
+    }
+    total += item.code.length
+    codes.push(item.code)
+  }
+  if (inline.length > MAX_LIVE_SCRIPTS) truncated = true
+  const style = `${HTML_LIVE_BASE_STYLE}${input?.palette ? paletteStyle(input.palette) : ''}`
+  // 桥接脚本必须在作者脚本之前：作者要能直接用 `scada.onMessage`。
+  // 作者脚本放 body 末尾，保证取元素时 DOM 已经存在。
+  const bridge = `<script>${htmlLiveBridgeScript()}</script>`
+  const scriptTags = codes.map((code) => `<script>${code}</script>`).join('')
+  const document =
+    `<!doctype html><html><head><meta charset="utf-8">` +
+    `<meta http-equiv="Content-Security-Policy" content="${HTML_LIVE_CSP}">` +
+    `<style>${style}</style>${bridge}</head>` +
+    `<body class="${HTML_SYMBOL_ROOT_CLASS}">${body}${scriptTags}</body></html>`
+  return { document, scripts: codes.length, externalScripts, externalScript: externalScripts > 0, truncated }
+}
+
+/**
+ * 宿主侧的桥接代码：注入到实时文档开头，给作者脚本一个稳定的收发接口。
+ *
+ * 作者脚本可以用这些（都由宿主提供，不依赖父页面被判同源）：
+ * - `onMessage(fn)`：订阅宿主推送（读数、主题）；
+ * - `emit(type, detail)`：向宿主上报事件（宿主决定是否当作图元事件）；
+ * - `scada.latest`：最近一次推送的载荷，脚本首帧就能读到当前读数；
+ * - `scada.ready()`：显式告诉宿主可以开始推送（宿主也会在 `load` 时兜底触发）。
+ */
+export function htmlLiveBridgeScript() {
+  return (
+    `(function(){` +
+    `var listeners=[];` +
+    `var scada=window.scada=window.scada||{};` +
+    `scada.latest=null;` +
+    `scada.onMessage=function(fn){if(typeof fn==='function')listeners.push(fn)};` +
+    `scada.emit=function(type,detail){` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'event',type:String(type),detail:detail==null?null:detail},'*')}catch(e){}` +
+    `};` +
+    `scada.ready=function(){` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'ready'},'*')}catch(e){}` +
+    `};` +
+    // 指针兜底：iframe 是独立浏览上下文，Leafer 在画布上收不到这里面的点击。
+    //
+    // 挂在**冒泡**阶段的 window 上，而不是捕获阶段：这样作者在元素上
+    // `stopPropagation()` 就彻底关掉了画布事件（事件到不了 window），
+    // `preventDefault()` 也会被 respect。捕获阶段做这件事时 `defaultPrevented`
+    // 恒为 false（此时目标处理器还没跑），作者的按钮点一下会重复触发画布绑定。
+    `function report(type,x,y){` +
+    `var rect=document.documentElement.getBoundingClientRect();` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'pointer',type:type,` +
+    `local:{x:x-rect.left,y:y-rect.top}},'*')}catch(err){}` +
+    `}` +
+    `var ptrMap={pointerdown:'POINTER_DOWN',pointerup:'POINTER_UP',dblclick:'DOUBLE_CLICK',click:'CLICK'};` +
+    `function onPtr(e){` +
+    `if(e.defaultPrevented||!e.isTrusted)return;` +
+    `var type=ptrMap[e.type];if(type)report(type,e.clientX,e.clientY);` +
+    `}` +
+    `for(var k in ptrMap)window.addEventListener(k,onPtr,{passive:true});` +
+    // enter/leave 不冒泡，挂在 documentElement 上：只在进出整块区域时触发一次，
+    // 不随子元素之间移动反复报警（那正是 pointerover/out 的问题）。
+    `function onEdge(e){` +
+    `if(e.defaultPrevented||!e.isTrusted)return;` +
+    `report(e.type==='mouseenter'?'ENTER':'LEAVE',e.clientX,e.clientY);` +
+    `}` +
+    `document.documentElement.addEventListener('mouseenter',onEdge,{passive:true});` +
+    `document.documentElement.addEventListener('mouseleave',onEdge,{passive:true});` +
+    `window.addEventListener('message',function(event){` +
+    `var data=event.data;` +
+    `if(!data||data.channel!==${JSON.stringify(HTML_LIVE_MESSAGE)})return;` +
+    `scada.latest=data.payload==null?null:data.payload;` +
+    `for(var i=0;i<listeners.length;i++){try{listeners[i](scada.latest)}catch(e){}}` +
+    `});` +
+    `})();`
+  )
 }

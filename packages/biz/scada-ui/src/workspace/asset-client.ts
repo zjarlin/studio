@@ -197,9 +197,20 @@ export function createAssetViewStore(): CanvasViewStore {
     return saveDrawings(id, state.revision, payload, layout)
   }
 
-  async function listProjects(inputId?: string): Promise<ScadaProjectState> {
+  /**
+   * 可访问项目列表优先用宿主注入的上下文，避免同一份 `/iot/project/accessible` 被拉三次；
+   * 宿主没注入列表（只注入了 id）时才自己取一次。
+   */
+  async function accessibleProjects(): Promise<ProjectSummary[]> {
+    const injected = canvasProjectContext().projects
+    if (injected?.length) return injected.map((project) => ({ ...project }))
     const projects = await request().get<ProjectSummary[]>({ url: '/iot/project/accessible' })
-    const list: ScadaProject[] = (Array.isArray(projects) ? projects : []).map((project) => ({
+    return Array.isArray(projects) ? projects : []
+  }
+
+  async function listProjects(inputId?: string): Promise<ScadaProjectState> {
+    const projects = await accessibleProjects()
+    const list: ScadaProject[] = projects.map((project) => ({
       id: String(project.id),
       name: project.name
     }))
@@ -408,10 +419,10 @@ export function createAssetViewStore(): CanvasViewStore {
         }
       }
       case 'list-import-sources': {
-        const projects = await request().get<ProjectSummary[]>({ url: '/iot/project/accessible' })
+        const projects = await accessibleProjects()
         return {
           ...viewState(await readState(id)),
-          sources: (Array.isArray(projects) ? projects : [])
+          sources: projects
             .filter((project) => String(project.id) !== String(id))
             .map((project) => ({ id: String(project.id), name: project.name })),
           catalog: [

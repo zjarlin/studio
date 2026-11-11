@@ -7,18 +7,22 @@
 // - 落库的是 HTML 字符串，缩略图、导出、JVM 校验与别的宿主都能直接消费。
 // 因此这里是「编译期方言 → 字符串」的单向转换，不是第二套渲染器：
 // 表达式一律走 template/expression.mjs 的白名单求值器，不执行任意 JS。
+//
+// `<script>` 在这一层是原样保留的（不做插值、不解析），交给下游决定：
+// 静态快照路径（sanitizeHtmlSymbol）会把它删掉；运行态的实时路径
+// （htmlLiveDocument）会把它放进沙箱 iframe 真正执行。两处看到的是同一份源码。
 
 import { evaluate, identifiers } from './expression.mjs'
 
 /** 只认这几个指令；其余 v-* 属于组件语义，图元模板不执行。 */
 const DIRECTIVES = new Set(['v-if', 'v-else-if', 'v-else', 'v-for', 'v-show'])
 
-/** 原样保留、不参与插值的内容：样式是 CSS，脚本类元素整块丢弃。 */
-const RAW_TAGS = new Set(['style'])
-// 只丢「执行/外链/文档外壳」类元素。表单控件与 canvas 属于静态外观，
-// 由同一份白名单清洗决定去留，指令编译阶段不再提前删。
+/** 原样保留、不参与插值的内容：样式是 CSS，脚本是 JS——都不能按 HTML 插值处理。 */
+const RAW_TAGS = new Set(['style', 'script'])
+// 只丢「外链/文档外壳」类元素。表单控件、canvas 与 script 属于静态外观/脚本，
+// 由下游（快照清洗或实时沙箱）决定去留，指令编译阶段不提前删。
 const DROPPED_TAGS = new Set([
-  'script', 'iframe', 'object', 'embed', 'noscript', 'title', 'head', 'template', 'slot'
+  'iframe', 'object', 'embed', 'noscript', 'title', 'head', 'template', 'slot'
 ])
 
 const VOID_TAGS = new Set([
@@ -150,7 +154,10 @@ function parseHtml(source) {
       const end = source.toLowerCase().indexOf(`</${open.tag}`, index)
       const stop = end === -1 ? length : end
       node.raw = source.slice(index, stop)
-      index = stop
+      // 必须把闭合标签一起吃掉：否则下一轮会把它当成「多余的闭合标签」直接报错。
+      // <style> 一直是同样的写法，此前只在纯静态 HTML（不走模板编译）下才安全。
+      const close = end === -1 ? length : (source.indexOf('>', end) + 1 || length)
+      index = close
       continue
     }
     if (!open.selfClosing && !VOID_TAGS.has(open.tag)) stack.push(node)
@@ -245,6 +252,15 @@ function renderElement(node, scope, source, out, offsetBase) {
     return
   }
   if (DROPPED_TAGS.has(tag)) return
+  if (tag === 'script') {
+    // 属性原样保留：`src=` 表示外链脚本，下游据此提示「脚本没跑」而不是静默空白。
+    const attrs = node.attrs
+      .filter((attr) => !attr.name.startsWith('v-') && !attr.name.startsWith(':') && !attr.name.startsWith('@'))
+      .map((attr) => (attr.value === true ? ` ${attr.name}` : ` ${attr.name}="${escapeAttribute(attr.value)}"`))
+      .join('')
+    out.push(`<script${attrs}>${node.raw ?? ''}</script>`)
+    return
+  }
   if (RAW_TAGS.has(tag)) {
     out.push(`<${tag}>${node.raw ?? ''}</${tag}>`)
     return

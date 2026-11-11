@@ -11,7 +11,8 @@ import {
   HTML_SYMBOL_RUNTIME_DEFAULTS,
   evaluateHtmlSymbolScript,
   renderHtmlSymbol,
-  sanitizeHtmlSymbol
+  sanitizeHtmlSymbol,
+  sanitizeHtmlSymbolLive
 } from './html-symbol.mjs'
 
 /** 参数 + 节点配置 → 模板作用域；节点没写的参数用图元默认值。 */
@@ -78,6 +79,17 @@ export function resolveSymbolParts(symbol, config, runtime) {
   }
 }
 
+/**
+ * 图元源码里有没有脚本块。
+ *
+ * 「有脚本」是走实时 iframe 的唯一判据：静态快照路径会把 `<script>` 清掉，
+ * 作者写了脚本却看不到任何效果（而且是静默的），所以这里必须能提前分辨。
+ * 只看源码文本，不求值、不解析 JS——判定应该便宜且不依赖作者的代码能跑通。
+ */
+export function hasHtmlScript(symbol) {
+  return /<script\b/i.test(String(symbol?.html?.source ?? ''))
+}
+
 /** 图元是不是 HTML 图元：有 html.source 才算，空串按没有处理。 */
 export function isHtmlSymbol(symbol) {
   return typeof symbol?.html?.source === 'string' && Boolean(symbol.html.source.trim())
@@ -86,8 +98,12 @@ export function isHtmlSymbol(symbol) {
 /**
  * HTML 图元 → 该节点应渲染的 HTML 片段。失败返回空串并标记 failed，
  * 宿主据此回退到静态 parts（缩略图/导出仍可用），不让在制画面出现空白。
+ *
+ * `options.keepScripts` 是实时文档（沙箱 iframe）用的：静态快照必须把脚本清掉，
+ * 否则「一张图片里的脚本」既跑不了、又会把正文当成可见文字排出来；而实时文档正好相反，
+ * 脚本是它存在的理由。两条路径共用同一份插值与白名单，只有脚本这一处不同。
  */
-export function resolveSymbolHtml(symbol, config, runtime) {
+export function resolveSymbolHtml(symbol, config, runtime, options) {
   if (!isHtmlSymbol(symbol)) return { html: '', failed: false }
   try {
     const scope = runtimeScope(symbol, config, runtime)
@@ -102,6 +118,15 @@ export function resolveSymbolHtml(symbol, config, runtime) {
     // 尺寸只影响「裸 SVG 片段」的兜底 viewBox：算得出包围盒时与尺寸无关。
     const box = { width: symbol.width ?? 128, height: symbol.height ?? 128 }
     const rendered = renderHtmlSymbol(symbol.html.source, scope, box)
+    if (options?.keepScripts) {
+      const live = sanitizeHtmlSymbolLive(rendered)
+      return {
+        html: live.html,
+        failed: false,
+        scripts: live.scripts,
+        externalScripts: live.externalScripts
+      }
+    }
     return { html: sanitizeHtmlSymbol(rendered, box), failed: false }
   } catch {
     return { html: '', failed: true }

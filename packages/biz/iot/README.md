@@ -33,3 +33,37 @@
 - 选中后回显完整路径（`showAllLevels` + `/` 分隔的面包屑），筛选条件与回显是同一条路径。
 - `checkStrictly: true`：父分类本身可选（筛整支），`emitPath: false`：只取末级编号做筛选值。
 - 「管理分类」是同一行的图标按钮（`aria-label` 说明是产品还是设备），不另起一行，也不在控件内重复给入口。
+
+## 本地单组件预览（Preview.js）
+
+本包只声明 `peerDependencies`、不装 `node_modules`，而 Preview.js 判定「工程根」用的是
+**离 .vue 最近的 package.json**（就是本包），并在**读取 `preview.config.ts` 之前**用
+`require.resolve('vue', { paths: [根] })` 判断是否 Vue 3。所以缺了宿主依赖时它只会说
+`No compatible workspace detected`，改配置也救不回来。三件东西一起提供才能预览：
+
+| 文件 | 作用 |
+|---|---|
+| `scripts/link-host-modules.mjs` | 把 `ui/node_modules` 逐条软链进本包 `node_modules`（不安装、不写 lockfile） |
+| `preview.config.ts` | 补齐宿主的 alias / AutoImport / UnoCSS / dedupe / `fs.allow` |
+| `preview-wrapper.vue` | 补 `main.ts` 里只做一次的事：Element Plus、i18n、全局组件、路由、`@ui-kit` 宿主端口 |
+
+使用步骤：
+
+```bash
+# 1) 首次或 ui/node_modules 有增减后跑一次（幂等）
+node studio/packages/biz/iot/scripts/link-host-modules.mjs
+# 2) VS Code 里打开目标 .vue，点 __PREVIEW__ CodeLens，或右键「Preview.js: Preview」
+```
+
+注意事项：
+
+- 软链形态的 `node_modules` 靠 `studio/.gitignore` 的 `**/node_modules`（**不带尾斜杠**）忽略；
+  写成 `**/node_modules/` 匹配不到软链，`git status` 会冒出一条 `?? packages/biz/iot/node_modules`。
+- **不要**把整个 `ui/node_modules` 软链过来：`ui/node_modules/@zjarlin/iot-ui` 指回本包，
+  会形成软链环，Preview.js 的文件观察器报 `ELOOP: too many symbolic links`。
+  脚本对每个条目先 `realpathSync` 解一层，解不开的（宿主里本身是坏自指软链）跳过并告警。
+- 预览没有后端：`preview-wrapper.vue` 注入的请求实现统一返回空分页，页面显示「暂无数据」属正常。
+- Preview.js 面板自身的 monaco 编辑器会报 `Failed to parse URL from /monaco-editor/min/...`，
+  那是扩展 Pro 客户端（外层 shell 页）的噪声，与被预览页面无关。
+- 预览不执行宿主构建插件，所以 `v-hasPermi` / `v-hasRole` 不会降级成 `v-if`（wrapper 里给了空实现），
+  权限相关页面在预览里显示的是「全放行」效果。

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
-import { Icon } from '@ui-kit/components/Icon'
+// 局部词条走 vue-i18n 的 local scope：本包自带的「项目管理」不必再抄进宿主 locales，
+// 缺失的 `scada.*` 键会自动回落到宿主的全局词条。
 import { useI18n } from 'vue-i18n'
+import { Icon } from '@ui-kit/components/Icon'
 import { loadProjects, PROJECT_MANAGEMENT_ROUTE, projectContext, selectProject } from './context'
 import { projectMessages } from './messages'
 
+withDefaults(defineProps<{ disabled?: boolean }>(), { disabled: false })
+
 const router = useRouter()
-// 局部词条只放本功能独有的「项目管理」；scada.* 全局词条由宿主 locales 回落提供。
 const { t } = useI18n({ useScope: 'local', messages: projectMessages })
 </script>
 
@@ -17,6 +20,7 @@ const { t } = useI18n({ useScope: 'local', messages: projectMessages })
       :placeholder="t('scada.selectProject')"
       :aria-label="t('scada.currentProject')"
       :loading="projectContext.loading"
+      :disabled="disabled"
       filterable
       class="platform-project-select"
       @change="selectProject(router, $event)"
@@ -49,17 +53,16 @@ const { t } = useI18n({ useScope: 'local', messages: projectMessages })
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-inline: 12px;
 }
 .platform-project-select {
-  width: 220px;
+  width: 200px;
 }
 .project-management-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 4px;
   color: var(--el-text-color-primary);
 }
@@ -68,11 +71,8 @@ const { t } = useI18n({ useScope: 'local', messages: projectMessages })
   outline-offset: 2px;
 }
 @media (max-width: 680px) {
-  .platform-project-tools {
-    margin-inline: 6px;
-  }
   .platform-project-select {
-    width: 150px;
+    width: 132px;
   }
 }
 </style>

@@ -69,3 +69,34 @@ export function htmlSymbolDataUrl(input: {
   height?: number
   palette?: Record<string, string>
 }): string
+
+/** 静态快照路径保留脚本吗？不——这是实时文档专用的清洗，仅保留内联 <script>。 */
+export function sanitizeHtmlSymbolLive(source: string): {
+  html: string
+  scripts: number
+  externalScripts: number
+}
+
+/** 实时图元文档的 CSP：只放行内联脚本/样式与 data:/blob: 资源。 */
+export const HTML_LIVE_CSP: string
+export const HTML_LIVE_BASE_STYLE: string
+/** 宿主 → 图元的消息通道名。 */
+export const HTML_LIVE_MESSAGE: string
+/** 图元 → 宿主的消息通道名。 */
+export const HTML_LIVE_REPLY: string
+/** 注入到实时文档里的桥接脚本（scada.onMessage / emit / latest / ready）。 */
+export function htmlLiveBridgeScript(): string
+
+/** 源码 → 可直接塞进 <iframe srcdoc> 的完整文档（保留 <script>，其余仍走白名单）。 */
+export function htmlLiveDocument(input: {
+  html: string
+  width?: number
+  height?: number
+  palette?: Record<string, string>
+}): {
+  document: string
+  scripts: number
+  externalScripts: number
+  externalScript: boolean
+  truncated: boolean
+}
