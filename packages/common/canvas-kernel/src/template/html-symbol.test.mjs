@@ -6,6 +6,7 @@ import {
   htmlSymbolFragment,
   htmlSymbolScriptVariables,
   htmlSymbolSvgDocument,
+  htmlSymbolWarnings,
   renderHtmlSymbol,
   sanitizeHtmlSymbol
 } from './html-symbol.mjs'
@@ -99,4 +100,63 @@ test('模板指令可与内联 SVG 混用，并保留大小写敏感属性', asy
     {}
   )
   assert.equal(html, '<svg viewBox="0 0 10 10"><rect width="2" height="2"></rect><rect width="4" height="2"></rect></svg>')
+})
+
+test('表单控件按属性定格成静态外观，不再被丢弃', () => {
+  const cleaned = sanitizeHtmlSymbol(
+    '<div><button>确定</button><input type="text" value="42"><input type="checkbox" checked>' +
+      '<select><option>A</option><option selected>B</option></select>' +
+      '<progress value="0.5" max="1"></progress><meter value="0.3"></meter>' +
+      '<textarea rows="2">备注</textarea><details open><summary>参数</summary>内容</details>' +
+      '<canvas width="8" height="8"></canvas></div>'
+  )
+  for (const tag of ['button', 'input', 'select', 'option', 'progress', 'meter', 'textarea', 'details', 'summary', 'canvas']) {
+    assert.ok(cleaned.includes(`<${tag}`), `应保留 <${tag}>`)
+  }
+  // 布尔属性必须补值，否则整份 XHTML 快照解析失败（图片变坏图）。
+  assert.ok(cleaned.includes('checked="checked"'))
+  assert.ok(cleaned.includes('selected="selected"'))
+  assert.ok(cleaned.includes('open="open"'))
+})
+
+test('空元素与自闭合标签在清洗后仍闭合，快照是合法 XML', () => {
+  const cleaned = sanitizeHtmlSymbol(
+    '<div><input type="text" value="1"><br><img src="data:image/png;base64,iVBORw0KGgo=">' +
+      '<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M0 0L5 5"/></svg></div>'
+  )
+  assert.ok(cleaned.includes('<input type="text" value="1" />'))
+  assert.ok(cleaned.includes('<br />'))
+  assert.ok(cleaned.includes('<rect width="10" height="10" fill="#fff" />'))
+  assert.ok(cleaned.includes('<path d="M0 0L5 5" />'))
+  // 不允许出现「开了没关」的空元素：那正是坏图根因。
+  assert.equal(/<input(?![^>]*\/>)/.test(cleaned), false)
+})
+
+test('可执行元素与内联文档仍被拒绝，事件属性被丢弃', () => {
+  const cleaned = sanitizeHtmlSymbol(
+    '<div><script>alert(1)</script><iframe src="https://a"></iframe><video></video>' +
+      '<button onclick="x()">点</button><object data="x"></object></div>'
+  )
+  for (const tag of ['script', 'iframe', 'video', 'object', 'onclick']) {
+    assert.equal(cleaned.includes(tag), false, `不应包含 ${tag}`)
+  }
+  assert.ok(cleaned.includes('<button>点</button>'))
+})
+
+test('静态排版诊断只报告必然为空或无交互的写法', () => {
+  const canvasWarn = htmlSymbolWarnings('<canvas width="10" height="10"></canvas>')
+  assert.ok(canvasWarn.some((text) => text.includes('<canvas>')))
+  const controlWarn = htmlSymbolWarnings('<input value="1"><button>确定</button>')
+  assert.ok(controlWarn.some((text) => text.includes('点击与输入不会发生')))
+  assert.deepEqual(htmlSymbolWarnings('<div><b>纯文本</b><svg><rect /></svg></div>'), [])
+})
+
+test('指令模板里的表单控件同样保留，并带上求值后的属性', () => {
+  const html = renderHtmlSymbol(
+    '<div v-if="n > 1"><input type="text" :value="label" /><button>确定</button></div>',
+    { n: 2, label: '泵1' }
+  )
+  const cleaned = sanitizeHtmlSymbol(html)
+  assert.ok(cleaned.includes('<input type="text" value="泵1" />'))
+  assert.ok(cleaned.includes('<button>确定</button>'))
 })

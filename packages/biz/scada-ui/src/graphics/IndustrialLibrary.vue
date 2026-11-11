@@ -33,29 +33,24 @@ import type { ScadaAction } from '../types/scada'
 import { useI18n } from 'vue-i18n'
 import {
   INDUSTRIAL_SYMBOLS,
-  SYMBOL_STATES,
   findSymbol,
-  type SymbolDefinition,
-  type SymbolState
+  type SymbolDefinition
 } from './catalog.mjs'
 import { graphicsMessages } from './messages'
-import EventBindingsEditor from './EventBindingsEditor.vue'
-import VisibilityConditionEditor from './VisibilityConditionEditor.vue'
 import { resolveDocumentActions } from './events.mjs'
 import { defaultSymbolLabel } from './symbol-label.mjs'
 import { useDrawingWorkspace } from './useDrawingWorkspace'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents'
 import DrawingCanvas from './DrawingCanvas.vue'
-import SymbolPreview from './SymbolPreview.vue'
 import SymbolToolbar from './SymbolToolbar.vue'
 import PanelRail from './PanelRail.vue'
 import CanvasNavigation from './CanvasNavigation.vue'
 import DrawingStatusBar from './DrawingStatusBar.vue'
 import RuntimeReadings from './RuntimeReadings.vue'
 import DrawingToolbar from './DrawingToolbar.vue'
-import PropertyListEditor from './PropertyListEditor.vue'
-import ShapeProperties from './ShapeProperties.vue'
-import MotionBar from './MotionBar.vue'
+import SelectionToolbar from './SelectionToolbar.vue'
+import SelectionInspector from './SelectionInspector.vue'
+import { anchorFor } from './selection-anchor.mjs'
 import {
   DrawingError,
   SHAPE_KINDS,
@@ -622,11 +617,8 @@ function dispatchEvent(payload: EventPayload) {
   }
 }
 
-/** 动画工具条统一入口：当前选中的是符号图元还是基本形状都能落盘。 */
-function applyMotion(patch: {
-  animations?: DrawingNode['animations']
-  animationOrigin?: DrawingNode['animationOrigin']
-}) {
+/** 当前选中的是符号图元还是基本形状：字段补丁走同一个入口，上层不再分支。 */
+function applyPatch(patch: Record<string, unknown>) {
   if (!editing.value) return
   if (selectedShape.value) {
     updateShape(patch)
@@ -635,6 +627,84 @@ function applyMotion(patch: {
   if (selected.value) {
     update(patch)
   }
+}
+
+/** 装饰同时挂在两类对象上，因此单独一个入口，避免工具条与属性面板各写一遍。 */
+function applyDecoration(decoration: DrawingNode['decoration']) {
+  applyPatch({ decoration })
+}
+
+/**
+ * 浮动工具条锚点：图元世界坐标经 viewport 换算成画布容器像素。
+ * 容器尺寸取 .canvas-stage 的实际盒模型，窄屏时才不会把工具条算到画布外。
+ */
+const stage = ref<HTMLElement>()
+const stageSize = ref({ width: 0, height: 0 })
+const anchor = computed(() => {
+  const target = selectedShape.value ?? selected.value
+  if (!editing.value || !target || !stageSize.value.width) return undefined
+  const box = selectedShape.value
+    ? {
+        x: selectedShape.value.x,
+        y: selectedShape.value.y,
+        width: selectedShape.value.width,
+        height: selectedShape.value.height,
+        scale: selectedShape.value.scale,
+        rotation: selectedShape.value.rotation
+      }
+    : {
+        x: selected.value!.x,
+        y: selected.value!.y,
+        width: findSymbol(selected.value!.symbol, catalog.value).width,
+        height: findSymbol(selected.value!.symbol, catalog.value).height,
+        scale: selected.value!.scale,
+        rotation: selected.value!.rotation
+      }
+  return anchorFor(canvas.value?.viewport, box, stageSize.value)
+})
+
+/** 工具条的选中摘要：只带工具条真正消费的字段，不把整份节点当万能 props。 */
+const selectionSummary = computed(() => {
+  const target = selectedShape.value ?? selected.value
+  if (!target) return undefined
+  const shape = selectedShape.value
+  return {
+    id: target.id,
+    kind: (shape ? 'shape' : 'node') as 'shape' | 'node',
+    label: shape ? t('shapes.' + shape.kind) : selected.value!.label,
+    rotation: target.rotation,
+    scale: target.scale,
+    ...(shape ? { fill: shape.fill } : { state: selected.value!.state }),
+    ...(target.hidden ? { hidden: true } : {}),
+    ...(target.decoration ? { decoration: target.decoration } : {})
+  }
+})
+
+// 画布尺寸随布局变化：ResizeObserver 只更新尺寸，不触发重画。
+const stageObserver =
+  typeof ResizeObserver === 'undefined'
+    ? undefined
+    : new ResizeObserver((entries) => {
+        const rect = entries[0]?.contentRect
+        if (rect) stageSize.value = { width: rect.width, height: rect.height }
+      })
+watch(
+  stage,
+  (element) => {
+    stageObserver?.disconnect()
+    if (!element) return
+    stageSize.value = { width: element.clientWidth, height: element.clientHeight }
+    stageObserver?.observe(element)
+  },
+  { flush: 'post' }
+)
+onBeforeUnmount(() => stageObserver?.disconnect())
+
+/** 工具条上点「属性」：展开右栏并落到指定页签，不再需要二次点击。 */
+const inspectorTab = ref('basic')
+function openProperties(tab: string) {
+  inspectorTab.value = tab
+  propertiesOpen.value = true
 }
 
 function symbolLabel(code: string) {
@@ -755,21 +825,6 @@ function openFile(event: Event) {
   void open(input.files?.[0])
   input.value = ''
 }
-
-/**
- * 数字字段写回前按表单声明的 min/max 钳制；未声明时用场景几何上限。
- * 空串/非法字符经 Number 会变 NaN，越界值会被 validateScene 拒绝，
- * 两种情况都会在编辑栏留下看似生效的坏值，这里统一收敛成有限合法值。
- */
-function numeric(event: Event) {
-  const input = event.target as HTMLInputElement
-  const min = Number(input.min)
-  const max = Number(input.max)
-  const lower = input.min !== '' && Number.isFinite(min) ? min : -8192
-  const upper = input.max !== '' && Number.isFinite(max) ? max : 8192
-  const value = Number(input.value)
-  return Math.min(upper, Math.max(lower, Number.isFinite(value) ? value : 0))
-}
 </script>
 
 <template>
@@ -811,7 +866,7 @@ function numeric(event: Event) {
         'properties-collapsed': !propertiesVisible,
         'palette-collapsed': cadLayout && !paletteOpen,
         'cad-layout': cadLayout,
-        'motion-open': Boolean(editing && (selected || selectedShape))
+        'selection-open': Boolean(editing && (selected || selectedShape))
       }"
     >
       <aside
@@ -879,15 +934,6 @@ function numeric(event: Event) {
           @commands="showCommands"
           @add-shape="addShape"
         />
-        <MotionBar
-          v-if="editing && (selected || selectedShape)"
-          :key="(selectedShape?.id ?? selected?.id ?? '') + ':motion'"
-          :animations="selectedShape?.animations ?? selected?.animations"
-          :origin="selectedShape?.animationOrigin ?? selected?.animationOrigin"
-          :binding="selectedShape?.binding ?? selected?.binding"
-          :editing="editing"
-          @update="applyMotion"
-        />
         <div
           v-if="(!managed || editing) && canvasHint && !hintDismissed"
           class="canvas-hintbar"
@@ -904,7 +950,7 @@ function numeric(event: Event) {
             ×
           </button>
         </div>
-        <div class="canvas-stage" @dragover.prevent @drop.prevent="drop">
+        <div ref="stage" class="canvas-stage" @dragover.prevent @drop.prevent="drop">
           <DrawingCanvas
             ref="canvas"
             :scene="displayScene"
@@ -921,6 +967,18 @@ function numeric(event: Event) {
             @open="openNode"
             @change="run"
             @request="emit('request', $event)"
+          />
+          <!-- 高阶工具条：选中即出，按锚点贴在图元上方（放不下就翻到下方）。
+               它是 DOM 覆盖层，不参与画布缩放，也不新增第二套图元协议。 -->
+          <SelectionToolbar
+            v-if="editing && selectionSummary && anchor"
+            class="canvas-selection-bar"
+            :style="{ left: anchor.x + 'px', top: anchor.y + 'px', maxWidth: stageSize.width + 'px' }"
+            :selection="selectionSummary"
+            :editing="editing"
+            @patch="applyPatch"
+            @decoration="applyDecoration"
+            @open-properties="openProperties"
           />
           <div v-if="!scene.nodes.length && !scene.shapes?.length" class="canvas-empty">
             {{ t('emptyHint') }}
@@ -963,184 +1021,34 @@ function numeric(event: Event) {
           {{ propertiesVisible ? '›' : '‹' }}
         </button>
         <h2>{{ t('properties') }}</h2>
-        <!-- 收起态不是空白：保留「属性」竖排标识与适配画布入口，避免 44px 窄轨只剩一个箭头。 -->
+        <!-- 收起态不是空白：保留「属性」竖排标识，避免 44px 窄轨只剩一个箭头。
+             「适应画布」只留在绘图工具条：同一动作不在这里再给第二个可点入口。 -->
         <template v-if="!propertiesVisible">
           <span class="properties-rail-label">{{ t('properties') }}</span>
-          <button
-            type="button"
-            class="properties-rail-action"
-            :title="t('fit')"
-            :aria-label="t('fit')"
-            @click="canvas?.fit()"
-          >
-            ⤢
-          </button>
         </template>
-        <template v-if="propertiesVisible && selected && definition">
-          <div class="selected-preview">
-            <SymbolPreview :code="selected.symbol" :state="selected.state" :catalog="catalog" />
-          </div>
-          <p class="selected-kind">
-            {{ symbolLabel(selected.symbol) }}
-          </p>
-          <!-- 名称边输入边落图：失焦才提交会让画布看起来「改不动」。同一对象的
-               连续输入在 workspace 里合并成一次撤销记录。 -->
-          <label
-            >{{ t('name')
-            }}<input
-              :value="selected.label"
-              :disabled="!editing"
-              maxlength="100"
-              @focus="($event.target as HTMLInputElement).select()"
-              @input="
-                update(
-                  { label: ($event.target as HTMLInputElement).value },
-                  'label:' + selected.id
-                )
-              "
-          /></label>
-          <div class="position-fields">
-            <label
-              >X<input
-                type="number"
-                :value="selected.x"
-                :disabled="!editing"
-                @change="update({ x: numeric($event) })" /></label
-            ><label
-              >Y<input
-                type="number"
-                :value="selected.y"
-                :disabled="!editing"
-                @change="update({ y: numeric($event) })"
-            /></label>
-          </div>
-          <div class="position-fields">
-            <label
-              >{{ t('scale')
-              }}<input
-                type="number"
-                min="0.25"
-                max="8"
-                step="0.1"
-                :value="selected.scale"
-                :disabled="!editing"
-                @change="update({ scale: numeric($event) })" /></label
-            ><label
-              >{{ t('rotation')
-              }}<input
-                type="number"
-                min="-360"
-                max="360"
-                step="15"
-                :value="selected.rotation"
-                :disabled="!editing"
-                @change="update({ rotation: numeric($event) })"
-            /></label>
-          </div>
-          <label
-            >{{ t('state')
-            }}<select
-              :value="selected.state"
-              :aria-label="t('state')"
-              :disabled="!editing"
-              @change="
-                update({
-                  state: ($event.target as HTMLSelectElement).value as SymbolState
-                })
-              "
-            >
-              <!-- select 的 value 在 options 挂载前就会被赋值，只绑 :value 会停留在首项，故同时标 selected。 -->
-              <option
-                v-for="state in SYMBOL_STATES"
-                :key="state"
-                :value="state"
-                :selected="state === selected.state"
-              >
-                {{ t('states.' + state) }}
-              </option>
-            </select></label
-          >
-          <label v-for="property in properties" :key="property.key" class="property-item">
-            {{ property.label }}
-            <PropertyListEditor
-              v-if="property.kind === 'list'"
-              :property="property"
-              :value="selected.config?.[property.key] ?? property.default"
-              :disabled="!editing"
-              @change="setListProperty(property, $event)"
-            />
-            <select
-              v-else-if="property.kind === 'select'"
-              :value="selected.config?.[property.key] ?? property.default"
-              :disabled="!editing"
-              @change="setProperty(property, $event)"
-            >
-              <option
-                v-for="option in property.options"
-                :key="String(option.value)"
-                :value="option.value"
-                :selected="
-                  String(option.value) ===
-                  String(selected.config?.[property.key] ?? property.default)
-                "
-              >
-                {{ option.label }}
-              </option>
-            </select>
-            <input
-              v-else
-              :type="
-                property.kind === 'boolean'
-                  ? 'checkbox'
-                  : property.kind === 'binding' || property.kind === 'id'
-                    ? 'text'
-                    : property.kind
-              "
-              :value="selected.config?.[property.key] ?? property.default"
-              :checked="Boolean(selected.config?.[property.key] ?? property.default)"
-              :disabled="!editing"
-              @change="setProperty(property, $event)"
-            />
-          </label>
-          <component
-            v-for="component in contributions.inspector"
-            :key="slotComponentKey(component)"
-            :is="component"
-            :node="selected"
-            :editing="editing"
-            :update="update"
-          />
-          <VisibilityConditionEditor :node="selected" :editing="editing" :update="update" />
-          <EventBindingsEditor
-            :node="selected"
-            :editing="editing"
-            :update="update"
-            :api-assets="apiAssets"
-          />
-          <slot name="binding" :node="selected" :update="update" :editing="editing" />
-          <div class="port-summary">
-            <span>{{ t('ports') }}</span
-            ><b>{{ definition.ports.map((port) => port.id).join(' · ') }}</b>
-          </div>
-          <button type="button" class="export-symbol" @click="exportSymbol">
-            {{ t('exportSymbol') }}
-          </button>
-        </template>
-        <template v-else-if="propertiesVisible && selectedShape">
-          <VisibilityConditionEditor
-            :node="selectedShape"
-            :editing="editing"
-            :update="updateShape"
-          />
-          <EventBindingsEditor
-            :node="selectedShape"
-            :editing="editing"
-            :update="updateShape"
-            :api-assets="apiAssets"
-          />
-          <ShapeProperties :shape="selectedShape" :editing="editing" :t="t" @update="updateShape" />
-          <slot name="binding" :node="selectedShape" :update="updateShape" :editing="editing" />
-        </template>
+        <SelectionInspector
+          v-if="propertiesVisible && (selected || selectedShape)"
+          :key="(selectedShape?.id ?? selected?.id ?? '') + ':inspector'"
+          :node="selected"
+          :shape="selectedShape"
+          :definition="definition"
+          :properties="properties"
+          :editing="editing"
+          :api-assets="apiAssets"
+          :inspector-components="contributions.inspector"
+          :symbol-label="symbolLabel"
+          :initial-tab="inspectorTab"
+          @update="update"
+          @update-shape="updateShape"
+          @decoration="applyDecoration"
+          @set-list-property="setListProperty"
+          @set-property="setProperty"
+          @export-symbol="exportSymbol"
+        >
+          <template v-if="$slots.binding" #binding="slotProps">
+            <slot name="binding" v-bind="slotProps" />
+          </template>
+        </SelectionInspector>
         <div v-else-if="propertiesVisible" class="selection-empty">
           <span>⌖</span>
           <p>{{ t('noSelection') }}</p>

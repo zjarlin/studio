@@ -517,7 +517,12 @@ function validateSymbolHtml(value) {
   } catch (cause) {
     throw new Error(cause instanceof HtmlSymbolError ? cause.detail : cause.message ?? String(cause))
   }
-  if (!cleaned.replace(/<[^>]*>/g, '').trim() && !/<(?:img|svg|rect|circle|ellipse|line|path|polygon|polyline)\b/i.test(cleaned)) {
+  // 「有可见内容」不只看文本：图片、内联图形与控件（值来自属性）同样能排版出画面。
+  const visible =
+    cleaned.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() !== '' ||
+    /<(?:img|svg|rect|circle|ellipse|line|path|polygon|polyline|text)\b/i.test(cleaned) ||
+    /<(?:input|select|textarea|progress|meter|canvas|details)\b/i.test(cleaned)
+  if (!visible) {
     throw new Error('图元 HTML 清洗后没有可见内容')
   }
   const parameters = value.parameters ?? []

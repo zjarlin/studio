@@ -6,6 +6,7 @@ import { validateEventBindings } from './events.mjs'
 import { validateShapeInput } from './input.mjs'
 import { normalizeVisibleWhen } from './runtime-state.mjs'
 import { TEXT_OVERFLOWS, TEXT_WRAPS } from './text-fit.mjs'
+import { decorationSvg, normalizeDecoration } from './decoration.mjs'
 
 export class DrawingError extends Error {
   constructor(code) {
@@ -367,6 +368,15 @@ export function visibleWhen(value) {
   }
 }
 
+/** 装饰：任意图元都能挂背景/边框/阴影，因此校验只描述形状，不认识图元类型。 */
+export function decoration(value) {
+  try {
+    return normalizeDecoration(value)
+  } catch {
+    throw new DrawingError('invalidDecoration')
+  }
+}
+
 export function validateAppearanceRules(value) {
   if (value == null) {
     return []
@@ -431,6 +441,8 @@ function validateShape(shape) {
   }
   const eventBindings = drawingEventBindings(shape.eventBindings)
   const visible = visibleWhen(shape.visibleWhen)
+  fail(shape.hidden !== undefined && typeof shape.hidden !== 'boolean', 'invalidDocument')
+  const decorationValue = decoration(shape.decoration)
   fail(shape.appearanceRules?.length && !shape.binding, 'invalidAppearanceRules')
   fail(shape.animations && !shape.binding, 'invalidShapeAnimations')
   fail(shape.output && (shape.kind !== 'text' || !shape.binding), 'invalidShapeOutput')
@@ -472,6 +484,8 @@ function validateShape(shape) {
     ...(shape.input ? { input: validateShapeInput(shape.input) } : {}),
     ...(eventBindings.length ? { eventBindings } : {}),
     ...(visible ? { visibleWhen: visible } : {}),
+    ...(shape.hidden ? { hidden: true } : {}),
+    ...(decorationValue ? { decoration: decorationValue } : {}),
     ...(shape.animations ? { animations: validateShapeAnimations(shape.animations) } : {}),
     ...(shape.animationOrigin
       ? { animationOrigin: validateAnimationOrigin(shape.animationOrigin) }
@@ -511,6 +525,8 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
     if (node.animations) {
       validateShapeAnimations(node.animations)
     }
+    fail(node.hidden !== undefined && typeof node.hidden !== 'boolean', 'invalidDocument')
+    decoration(node.decoration)
     if (node.animationOrigin) {
       validateAnimationOrigin(node.animationOrigin)
       fail(
@@ -559,6 +575,8 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
         eventBindings,
         animations,
         animationOrigin,
+        decoration: decorationValue,
+        hidden,
         visibleWhen: visibleWhenValue
       }) => {
         const position = clampNodePosition(
@@ -579,6 +597,8 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
           ...(binding ? { binding: validateBinding(binding) } : {}),
           ...(eventBindings?.length ? { eventBindings: drawingEventBindings(eventBindings) } : {}),
           ...(visibleWhen(visibleWhenValue) ? { visibleWhen: visibleWhen(visibleWhenValue) } : {}),
+          ...(hidden ? { hidden: true } : {}),
+          ...(decoration(decorationValue) ? { decoration: decoration(decorationValue) } : {}),
           ...(animations ? { animations: validateShapeAnimations(animations) } : {}),
           ...(animationOrigin
             ? { animationOrigin: validateAnimationOrigin(animationOrigin) }
@@ -644,6 +664,8 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
                   'endAngle',
                   'binding',
                   'visibleWhen',
+                  'hidden',
+                  'decoration',
                   'appearanceRules',
                   'animations',
                   'animationOrigin',
@@ -685,6 +707,8 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
                   'config',
                   'eventBindings',
                   'visibleWhen',
+                  'hidden',
+                  'decoration',
                   'animations',
                   'animationOrigin'
                 ].includes(key)
@@ -841,7 +865,10 @@ function shapeSvg(shape) {
     text: () =>
       `<text y="${shape.fontSize}" font-family="sans-serif" font-size="${shape.fontSize}" xml:space="preserve" fill="${shape.fill}">${escapeXml(shape.text)}</text>`
   }
-  return `<g data-scada-id="${shape.id}" transform="translate(${shape.x} ${shape.y}) rotate(${shape.rotation}) scale(${shape.scale})">${parts[shape.kind]()}</g>`
+  // 装饰矩形与画布共用 decorationBox 的几何：导出图的圆角/内边距/阴影与编辑器一致。
+  const decoration = decorationSvg(shape.decoration, shape.width, shape.height)
+  const opacity = decoration.opacity === 1 ? '' : ` opacity="${decoration.opacity}"`
+  return `<g data-scada-id="${shape.id}"${opacity} transform="translate(${shape.x} ${shape.y}) rotate(${shape.rotation}) scale(${shape.scale})">${decoration.markup}${parts[shape.kind]()}</g>`
 }
 
 export function exportSceneSvg(input, catalog = INDUSTRIAL_SYMBOLS) {
@@ -853,12 +880,17 @@ export function exportSceneSvg(input, catalog = INDUSTRIAL_SYMBOLS) {
     )
     .join('')
   const nodes = scene.nodes
-    .map(
-      (node) =>
-        `<g data-scada-id="${node.id}" transform="translate(${node.x} ${node.y}) rotate(${node.rotation}) scale(${node.scale})">${symbolSvgParts(node.symbol, node.state, node.id, catalog)}<text x="64" y="148" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#d8e7f0">${escapeXml(node.label)}</text></g>`
-    )
+    .filter((node) => !node.hidden)
+    .map((node) => {
+      const definition = findSymbol(node.symbol, catalog)
+      // 图元装饰与形状用同一份求值：背景在符号下方，整体透明度写在 <g> 上。
+      const decoration = decorationSvg(node.decoration, definition.width, definition.height)
+      const opacity = decoration.opacity === 1 ? '' : ` opacity="${decoration.opacity}"`
+      return `<g data-scada-id="${node.id}"${opacity} transform="translate(${node.x} ${node.y}) rotate(${node.rotation}) scale(${node.scale})">${decoration.markup}${symbolSvgParts(node.symbol, node.state, node.id, catalog)}<text x="64" y="148" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#d8e7f0">${escapeXml(node.label)}</text></g>`
+    })
     .join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}"><rect width="100%" height="100%" fill="#0f1b28"/>${lines}${scene.shapes.map(shapeSvg).join('')}${nodes}</svg>`
+  const shapes = scene.shapes.filter((shape) => !shape.hidden).map(shapeSvg).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}"><rect width="100%" height="100%" fill="#0f1b28"/>${lines}${shapes}${nodes}</svg>`
 }
 
 export function galleryScene(label, catalog = INDUSTRIAL_SYMBOLS) {

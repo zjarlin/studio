@@ -1,12 +1,11 @@
 import { registerWorkspacePanel } from '@iot/components/DetailWorkspacePanel/registry'
 
 // 每个页签都是同一套装配工作台（取数、保存、启用采集），只是渲染的 section 面板不同。
-// 「components」在产品上是成套清单、在设备上是装配，共用组件勾选面板。
+// 「接入」把连接与点位合到同一个实例视角：组件再多只是实例列表多一行，不新增页签。
 for (const section of [
   'models',
   'components',
-  'connections',
-  'points',
+  'access',
   'actions',
   'events',
   'observations',

@@ -179,11 +179,8 @@
   border-radius: 10px;
   box-shadow: 0 18px 48px var(--scada-shadow);
 }
-/* 选中对象时绘图区多一条动画工具条：属性浮层同步下移，避免压住右侧的映射输入。 */
-.drawing-workspace.cad-layout.motion-open .object-properties {
-  max-height: calc(100% - 90px);
-  margin-top: 82px;
-}
+/* 选中对象时画布上有浮动工具条：它压不到属性浮层（浮层在同层且 z-index 更高），
+   因此浮层不再为它下移，只保留顶部 48px 让出绘图工具条。 */
 .drawing-workspace.cad-layout .object-properties.is-collapsed {
   align-self: end;
   max-height: 92px;
@@ -333,6 +330,11 @@
   min-width: 0;
   min-height: 0;
 }
+/* 浮动画布工具条：绝对定位在画布容器里，按锚点像素摆放。 */
+.canvas-selection-bar {
+  position: absolute;
+  z-index: 6;
+}
 .canvas-stage {
   flex: 1;
   position: relative;
@@ -431,12 +433,6 @@
   letter-spacing: 0.22em;
   writing-mode: vertical-rl;
   white-space: nowrap;
-}
-.properties-rail-action {
-  width: 28px;
-  padding: 4px 0;
-  text-align: center;
-  font-size: 13px;
 }
 .selected-preview {
   height: 104px;

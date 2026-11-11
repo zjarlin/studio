@@ -257,28 +257,73 @@ function scopePrelude(prelude) {
 /** 图元的排版容器：快照里的 foreignObject 与预览 iframe 用同一个类名。 */
 export const HTML_SYMBOL_ROOT_CLASS = 'scada-html-symbol'
 
-/** 图元标签白名单：够写卡片、仪表、表格与内联 SVG，不含任何可执行或可外链元素。 */
+/**
+ * 图元标签白名单：纯展示元素 + 原生表单控件的静态外观 + 内联 SVG。
+ *
+ * 控件（button / input / select / progress / meter / details）在快照里只呈现
+ * 「属性给定的那一帧」：值、勾选、进度都是 HTML 属性算出来的，不依赖脚本。
+ * 点击、输入、提交这类行为不在图片里发生——那是图元实例的事件绑定与组件图元的事。
+ *
+ * `<canvas>` 也放行，但它的像素只能由脚本绘制，快照里必然是空框；
+ * 编辑器会提示改用内联 `<svg>`，而不是在保存时抛「不支持」。
+ */
 const ALLOWED_TAGS = new Set([
   'div', 'span', 'p', 'b', 'i', 'strong', 'em', 'small', 'u', 's', 'br', 'hr', 'code', 'pre',
   'ul', 'ol', 'li', 'dl', 'dt', 'dd',
-  'table', 'thead', 'tbody', 'tr', 'th', 'td',
+  'table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'label', 'section', 'header', 'footer', 'main', 'article', 'nav', 'aside', 'figure', 'figcaption',
-  'blockquote', 'address', 'time', 'mark', 'abbr', 'sub', 'sup', 'kbd', 'samp', 'var', 'img',
+  'blockquote', 'address', 'time', 'mark', 'abbr', 'sub', 'sup', 'kbd', 'samp', 'var', 'a',
+  'img', 'picture',
+  // 表单控件的静态外观：值来自 value / checked / selected / open 等属性。
+  'button', 'input', 'textarea', 'select', 'option', 'optgroup', 'fieldset', 'legend', 'output',
+  'progress', 'meter', 'details', 'summary', 'canvas',
   'svg', 'g', 'rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'text', 'tspan',
   'style'
 ])
 
-/** 会连同内容一起丢弃的标签：它们要么能执行脚本，要么会发网络请求。 */
-const DROPPED_WITH_CONTENT = new Set([
+/**
+ * 会连同内容一起丢弃的标签：能执行脚本、能发网络请求，或依赖媒体管线才能显示。
+ * 表单控件不在此列——它们只在快照里显示静态外观，不提交、不聚焦。
+ */
+const DROPPED_TAG_NAMES = [
   'script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'link', 'meta', 'base',
   // 文档级外壳：整段网页粘贴进来时 <title>/<head> 的文字不是图元内容。
-  'title', 'head', 'noscript', 'dialog',
-  'form', 'input', 'button', 'textarea', 'select', 'option', 'audio', 'video', 'source', 'track',
-  'template', 'slot', 'canvas'
+  'title', 'head', 'noscript', 'template', 'slot',
+  'audio', 'video', 'source', 'track', 'dialog'
+]
+const DROPPED_WITH_CONTENT = new Set(DROPPED_TAG_NAMES)
+const DROPPED_ALTERNATION = DROPPED_TAG_NAMES.join('|')
+/** 成对块：连同内部文本一起删，避免脚本正文被当成可见内容。 */
+const DROP_PAIRED = new RegExp(
+  `<\\s*(${DROPPED_ALTERNATION})\\b[^>]*>[\\s\\S]*?<\\s*\\/\\s*\\1\\s*>`,
+  'gi'
+)
+/** 孤立标签：没有闭合的脚本/外链元素同样删掉。 */
+const DROP_SINGLE = new RegExp(`<\\s*(?:${DROPPED_ALTERNATION})\\b[^>]*\\/?>`, 'gi')
+
+/**
+ * HTML 空元素：没有子节点，XML 快照里必须自闭合，否则整份文档解析失败、图元整块空白。
+ * 这份名单同时供清洗（统一输出 `<input />`）与 XML 修补使用。
+ */
+const VOID_TAGS = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'keygen', 'link',
+  'meta', 'param', 'source', 'track', 'wbr'
+])
+
+/**
+ * 布尔属性：HTML 允许只写名字（`<input checked>`），XML 必须写成 `checked=""`。
+ * 不补值的话整份 XHTML 快照解析失败，浏览器把图片当坏图——这正是「填了属性就白屏」的根因。
+ */
+const BOOLEAN_ATTRIBUTES = new Set([
+  'checked', 'disabled', 'selected', 'multiple', 'readonly', 'required', 'open', 'controls',
+  'autoplay', 'loop', 'muted', 'hidden', 'novalidate', 'formnovalidate', 'reversed',
+  'allowfullscreen', 'default', 'inert', 'itemscope', 'playsinline', 'autofocus'
 ])
 
 const URL_ATTRIBUTES = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'poster'])
+/** 多值 URL 属性：逐项校验成本高且图元不需要，直接丢弃。 */
+const DROPPED_ATTRIBUTES = new Set(['srcset', 'imagesrcset', 'data', 'codebase', 'manifest'])
 
 /** 版面默认值：图元坐标固定，排版盒与图元同尺寸，作者只管内容与样式。 */
 export const HTML_SYMBOL_BASE_STYLE = `html,body{margin:0;padding:0;width:100%;height:100%;background:transparent}
@@ -345,6 +390,9 @@ export function renderHtmlSymbol(source, scope = {}) {
  * HTML 白名单清洗：丢弃可执行/可外链元素，属性只留展示用。
  * 预览额外套了 shadow root、运行态不接指针事件，这里仍做清洗——落库的源码
  * 会被缩略图、导出与别的宿主消费，安全边界不能只靠某一处渲染环境。
+ *
+ * 表单控件保留「静态外观」：`<input value="42">`、`<progress value=".6">`、
+ * `<details open>` 都会正常排版成一帧图片；只是点了没反应（图片本来就没有交互）。
  */
 export function sanitizeHtmlSymbol(source) {
   const text = htmlSymbolFragment(source)
@@ -354,19 +402,16 @@ export function sanitizeHtmlSymbol(source) {
   if (/@import/i.test(text) || /url\(\s*['"]?\s*(?:https?:)?\/\//i.test(text)) {
     throw new Error('HTML 图元不能引用外部样式或资源；图片请内嵌为 data: URL')
   }
-  const withoutBlocks = text.replace(
-    /<\s*(script|iframe|frame|frameset|object|embed|link|meta|base|form|input|button|textarea|select|option|audio|video|source|track|template|slot|canvas|title|head|noscript|dialog)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,
-    ''
-  ).replace(
-    /<\s*(script|iframe|frame|frameset|object|embed|link|meta|base|form|input|button|textarea|select|option|audio|video|source|track|canvas|title|head|noscript|dialog)\b[^>]*\/?>/gi,
-    ''
-  )
+  // 成对的先删（脚本正文不能变成可见文字），再删落单的开/闭标签。
+  const withoutBlocks = text.replace(DROP_PAIRED, '').replace(DROP_SINGLE, '')
   return withoutBlocks.replace(/<\s*\/?\s*([A-Za-z][\w:-]*)([^>]*)>/g, (tag, raw, rest) => {
     const name = raw.toLowerCase()
     if (DROPPED_WITH_CONTENT.has(name)) return ''
     if (!ALLOWED_TAGS.has(name)) return ''
     if (tag.startsWith('</')) return `</${name}>`
-    const selfClosing = /\/\s*$/.test(rest)
+    // 空元素与作者自闭合的标签（内联 SVG 的 <rect/>、<path/>）都必须带 `/`：
+    // XHTML 快照里 `<rect>` 找不到闭合会整份解析失败，图元直接变坏图。
+    const selfClosing = VOID_TAGS.has(name) || /\/\s*$/.test(rest)
     return `<${name}${sanitizeAttributes(rest, name)}${selfClosing ? ' />' : '>'}`
   })
 }
@@ -379,10 +424,16 @@ function sanitizeAttributes(rest, tag) {
     const raw = match[1]
     const name = raw.toLowerCase()
     if (name === '/' || name.endsWith('/')) continue
-    if (/^on/i.test(name) || name === 'srcdoc') continue
+    // 事件处理器、内联文档与多值 URL 全部丢弃：前两者是执行面，后者图元用不到。
+    if (/^on/i.test(name) || name === 'srcdoc' || DROPPED_ATTRIBUTES.has(name)) continue
     const value = match[2] ?? match[3] ?? match[4] ?? ''
     if (/^\s*javascript:/i.test(value) || /^\s*vbscript:/i.test(value) || /expression\s*\(/i.test(value)) continue
     if (URL_ATTRIBUTES.has(name) && !/^\s*(?:data:image\/(?:png|jpeg|svg\+xml)|#)/i.test(value)) continue
+    // 布尔属性在 XHTML 快照里必须有值，否则整份文档解析失败（图片变坏图）。
+    if (!value && BOOLEAN_ATTRIBUTES.has(name)) {
+      out += ` ${raw}="${raw}"`
+      continue
+    }
     // SVG 的命名空间声明与大小写敏感的几何属性要原样保留，否则内联 <svg> 无法解析。
     if (tag === 'svg' && (name === 'xmlns' || name === 'viewbox' || name === 'preserveaspectratio')) {
       out += ` ${raw}="${escapeAttribute(value)}"`
@@ -391,6 +442,32 @@ function sanitizeAttributes(rest, tag) {
     out += value ? ` ${raw}="${escapeAttribute(value)}"` : ` ${raw}`
   }
   return out
+}
+
+/**
+ * 图元的「静态排版」诊断：清洗通过不等于画出来对。
+ * 编辑器用它给出可执行的提示，而不是等用户在画布上看到空白再猜。
+ * 只报告确知其必然为空的写法，不猜测。
+ */
+export function htmlSymbolWarnings(source) {
+  const text = htmlSymbolFragment(source)
+  const warnings = []
+  if (/<\s*canvas\b/i.test(text)) {
+    warnings.push('<canvas> 是空画布：像素只能由脚本绘制，快照里必然空白。请改用内联 <svg> 或图表图元。')
+  }
+  if (/<\s*(?:form|label)\b[^>]*\bfor\s*=/i.test(text)) {
+    warnings.push('<label for> / <form> 的关联与提交在图片里不发生，只保留文字与静态外观。')
+  }
+  if (/<\s*(?:input|button|select|textarea|details)\b/i.test(text)) {
+    warnings.push(
+      '表单控件只显示属性给定的那一帧（value / checked / selected / open），点击与输入不会发生；' +
+        '需要交互请用图元实例的「事件绑定」或组件图元。'
+    )
+  }
+  if (/<\s*slot\b|<\s*template\b(?!.*v-)/i.test(text)) {
+    warnings.push('<slot> / 未带指令的 <template> 不会产出可见内容。')
+  }
+  return warnings
 }
 
 /**
@@ -467,9 +544,6 @@ function bareAmpersand(value) {
   return value.replace(/&(?!(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, '&amp;')
 }
 
-/** HTML 空元素在 XML 快照里必须自闭合，否则整个文档解析失败、图元整块空白。 */
-const XML_VOID_TAGS = new Set(['br', 'hr', 'img', 'wbr', 'col', 'area'])
-
 /**
  * 快照是 XML：内联 `<svg>` 不加命名空间会继承外层的 XHTML，浏览器把它当未知元素，
  * 整块图形画不出来（这正是整段网页粘贴后画布空白的根因）。
@@ -485,7 +559,7 @@ function xmlStructuralFixes(fragment) {
     .replace(/<\s*([A-Za-z][\w:-]*)([^>]*?)\s*\/?>/g, (tag, raw, rest) => {
       if (tag.startsWith('</')) return tag
       const name = raw.toLowerCase()
-      if (!XML_VOID_TAGS.has(name) || /\/\s*$/.test(rest)) return tag
+      if (!VOID_TAGS.has(name) || /\/\s*$/.test(rest)) return tag
       return `<${raw}${rest} />`
     })
 }

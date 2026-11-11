@@ -21,7 +21,9 @@ export interface MappingDraft {
 export function useModbusMapping(
   properties: Ref<Affordance[]>,
   connections: Ref<ConnectionConfiguration[]>,
-  bindings: Ref<PropertyConfiguration[]>
+  bindings: Ref<PropertyConfiguration[]>,
+  /** 实例已绑定唯一连接时，新草稿直接沿用，不再逐行选择。 */
+  fixedConnectionId: Ref<string | undefined> = ref(undefined)
 ) {
   const drafts = reactive<Record<string, MappingDraft>>({})
   const binding = (key: string) => bindings.value.find((item) => item.key === key)
@@ -40,7 +42,7 @@ export function useModbusMapping(
       existing.readAddress !== existing.writeAddress
     return {
       property,
-      connectionId: existing?.connectionId || '',
+      connectionId: existing?.connectionId || fixedConnectionId.value || '',
       address: !separate && parsed?.kind === 'modbus' ? parsed : undefined,
       access: existing?.writeAddress ? (existing.readAddress ? 'readwrite' : 'write') : 'read',
       error: '',
@@ -48,7 +50,7 @@ export function useModbusMapping(
     }
   }
   watch(
-    [properties, connections, bindings],
+    [properties, connections, bindings, fixedConnectionId],
     () => {
       for (const key of Object.keys(drafts)) delete drafts[key]
       for (const property of properties.value) drafts[property.key] = createDraft(property)

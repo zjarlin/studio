@@ -7,6 +7,7 @@ import {
   evaluateHtmlSymbolScript,
   htmlScriptLocalNames,
   htmlSymbolVariables,
+  htmlSymbolWarnings,
   renderHtmlSymbol,
   sanitizeHtmlSymbol
 } from '../../../../../common/canvas-kernel/src/template/html-symbol.mjs'
@@ -65,6 +66,18 @@ export function htmlPreview(source, parameters, runtime = {}, script = '') {
   }
   const values = evaluateHtmlSymbolScript(script, scope)
   return sanitizeHtmlSymbol(renderHtmlSymbol(source, { ...scope, ...values }))
+}
+
+/**
+ * 静态排版的必然空框提示（canvas / 表单控件 / 插槽）：清洗能过，但画出来是空的。
+ * 编辑器据此在源码下方给可执行建议，不阻塞保存——作者可能确实只要静态外观。
+ */
+export function htmlWarnings(source) {
+  try {
+    return htmlSymbolWarnings(source)
+  } catch {
+    return []
+  }
 }
 
 /** 源码 + 参数 → 项目图元 content；parts 只是静态兜底，真实外观由 html 决定。 */

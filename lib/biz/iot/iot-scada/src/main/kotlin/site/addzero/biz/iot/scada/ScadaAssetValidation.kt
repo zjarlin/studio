@@ -222,14 +222,19 @@ private val HTML_DOCUMENT_TAG = Regex("<\\s*/?\\s*html\\b[^>]*>", RegexOption.IG
 private val HTML_HEAD_BLOCK = Regex("<head\\b[^>]*>([\\s\\S]*?)</\\s*head\\s*>", RegexOption.IGNORE_CASE)
 private val HTML_BODY_BLOCK = Regex("<body\\b[^>]*>([\\s\\S]*?)</\\s*body\\s*>", RegexOption.IGNORE_CASE)
 private val HTML_STYLE_BLOCK = Regex("<style\\b[^>]*>[\\s\\S]*?</\\s*style\\s*>", RegexOption.IGNORE_CASE)
-// `<template>` 是图元模板的条件/循环外壳（编辑期编译成普通标签，浏览器里本身惰性），
-// 因此不在禁用列表；其余可执行、可提交或可外链的元素一律拒绝。
+// 图元是一张排版快照，不是活的 DOM：只拒绝「能执行、能外链、依赖媒体管线」的元素。
+// 表单控件（button/input/select/progress/meter/details/canvas）只呈现属性给定的那一帧，
+// 点击与输入不会发生，因此与前端白名单一致地放行——交互走图元实例事件绑定或组件图元。
+// `<template>` 是图元模板的条件/循环外壳（编辑期编译成普通标签，浏览器里本身惰性），同样放行。
 private val HTML_SYMBOL_FORBIDDEN = setOf(
     "script", "iframe", "frame", "frameset", "object", "embed", "link", "meta", "base",
-    "form", "input", "button", "textarea", "select", "option", "audio", "video", "source",
-    "track", "slot", "canvas"
+    "audio", "video", "source", "track", "slot", "dialog"
 )
 private val HTML_SYMBOL_EXTERNAL_URL = Regex("url\\(\\s*[\"']?\\s*(?:https?:)?//|@import", RegexOption.IGNORE_CASE)
+// 事件处理器与内联文档是真正的执行面（前端清洗会静默丢弃，这里显式报错，避免「写了却没用」）。
+private val HTML_SYMBOL_EVENT_ATTRIBUTE = Regex("\\son[a-z]+\\s*=", RegexOption.IGNORE_CASE)
+private val HTML_SYMBOL_INLINE_DOCUMENT = Regex("<\\s*[A-Za-z][\\w:-]*\\b[^>]*\\bsrcdoc\\s*=", RegexOption.IGNORE_CASE)
+private val HTML_SYMBOL_SCRIPT_URL = Regex("(?:href|src|xlink:href|action|formaction|poster)\\s*=\\s*[\"'][^\"']*(?:javascript|vbscript)\\s*:", RegexOption.IGNORE_CASE)
 private val HTML_SYMBOL_SCRIPT_LINE = Regex("^\\s*(?:(?:let|const|var)\\s+)?[A-Za-z_$][A-Za-z0-9_$]*\\s*=\\s*.+$")
 private const val HTML_SYMBOL_MAX_SCRIPT = 8192
 
@@ -274,8 +279,17 @@ private fun validateSymbolHtml(value: Any?, template: Any?) {
     for (match in HTML_SYMBOL_TAG.findAll(fragment)) {
         val tag = match.groupValues[1].lowercase(Locale.ROOT)
         if (tag in HTML_SYMBOL_FORBIDDEN) {
-            throw ValidationException("项目图元 HTML 不允许 <$tag>")
+            throw ValidationException("项目图元 HTML 不允许 <$tag>：图元是静态排版快照，执行/外链元素一律拒绝")
         }
+    }
+    if (HTML_SYMBOL_EVENT_ATTRIBUTE.containsMatchIn(fragment)) {
+        throw ValidationException("项目图元 HTML 不能用事件属性（onclick 之类）：交互请用图元实例的「事件绑定」")
+    }
+    if (HTML_SYMBOL_INLINE_DOCUMENT.containsMatchIn(fragment)) {
+        throw ValidationException("项目图元 HTML 不能用 srcdoc 内联文档")
+    }
+    if (HTML_SYMBOL_SCRIPT_URL.containsMatchIn(fragment)) {
+        throw ValidationException("项目图元 HTML 不能使用 javascript: 链接")
     }
     val rawParameters = html["parameters"] ?: emptyList<Any?>()
     val parameters = rawParameters as? List<*> ?: throw ValidationException("项目图元 HTML 参数无效")
@@ -868,6 +882,89 @@ private fun Map<*, *>.number(key: String, default: Double): Double {
     return number
 }
 
+private val DRAWING_DECORATION_FIELDS = setOf("enabled", "opacity", "background", "border", "shadow")
+private val DRAWING_DECORATION_BACKGROUND_FIELDS = setOf("color", "radius", "padding")
+private val DRAWING_DECORATION_BORDER_FIELDS = setOf("color", "width", "radius", "dash")
+private val DRAWING_DECORATION_SHADOW_FIELDS = setOf("color", "blur", "x", "y", "alpha")
+
+/** 装饰段的未知字段一律拒绝，避免把导入数据里的脚本或渲染器参数透传给画布。 */
+private fun decorationSection(
+    decoration: Map<*, *>,
+    key: String,
+    label: String,
+    fields: Set<String>,
+): Map<*, *>? {
+    val raw = decoration[key] ?: return null
+    val section = raw as? Map<*, *> ?: throw ValidationException("装饰${label}应为对象")
+    if (section.keys.any { it !in fields }) throw ValidationException("装饰${label}包含未支持字段")
+    return section
+}
+
+/** 装饰颜色：背景允许 none 表示透明衬底，边框与阴影只接受六位十六进制。 */
+private fun decorationColor(section: Map<*, *>, key: String, label: String, allowNone: Boolean) {
+    if (!section.containsKey(key)) return
+    val color = section[key] as? String
+    if (color == null || !DRAWING_COLOR.matches(color) || (!allowNone && color == "none")) {
+        throw ValidationException("装饰${label}颜色只支持${if (allowNone) "none 或" else ""}六位十六进制")
+    }
+}
+
+/** 装饰数值只接受范围内的有限值；未给值时由画布补默认，保存侧不强制补齐。 */
+private fun decorationNumber(
+    section: Map<*, *>,
+    key: String,
+    range: ClosedFloatingPointRange<Double>,
+    label: String,
+) {
+    if (!section.containsKey(key)) return
+    val number = (section[key] as? Number)?.toDouble()
+    if (number == null || !number.isFinite() || number !in range) {
+        throw ValidationException("装饰${label}超出范围")
+    }
+}
+
+/**
+ * 图元装饰：背景、边框、阴影与整体透明度只描述外框，不读读数，因此不需要绑定。
+ * 与 appearanceRules / animations 不同，任意图元（nodes 与 shapes）都能挂装饰。
+ */
+private fun validateDrawingDecorations(content: Map<String, Any?>) {
+    val drawing = content["scadaDrawing"] as? Map<*, *> ?: return
+    val objects = (drawing["nodes"] as? List<*>).orEmpty() + (drawing["shapes"] as? List<*>).orEmpty()
+    for (objectValue in objects) {
+        val item = objectValue as? Map<*, *> ?: throw ValidationException("画面对象格式不正确")
+        if (item.containsKey("hidden") && item["hidden"] !is Boolean) {
+            throw ValidationException("图元的隐藏标记应为布尔值")
+        }
+        val raw = item["decoration"] ?: continue
+        val decoration = raw as? Map<*, *> ?: throw ValidationException("装饰配置应为对象")
+        if (decoration.keys.any { it !in DRAWING_DECORATION_FIELDS }) {
+            throw ValidationException("装饰配置包含未支持字段")
+        }
+        if (decoration.containsKey("enabled") && decoration["enabled"] !is Boolean) {
+            throw ValidationException("装饰可见性开关应为布尔值")
+        }
+        decorationNumber(decoration, "opacity", 0.2..1.0, "透明度")
+        decorationSection(decoration, "background", "背景", DRAWING_DECORATION_BACKGROUND_FIELDS)?.let { background ->
+            decorationColor(background, "color", "背景", allowNone = true)
+            decorationNumber(background, "radius", 0.0..64.0, "背景圆角")
+            decorationNumber(background, "padding", 0.0..32.0, "背景内边距")
+        }
+        decorationSection(decoration, "border", "边框", DRAWING_DECORATION_BORDER_FIELDS)?.let { border ->
+            decorationColor(border, "color", "边框", allowNone = false)
+            decorationNumber(border, "width", 0.0..16.0, "边框宽度")
+            decorationNumber(border, "radius", 0.0..64.0, "边框圆角")
+            decorationNumber(border, "dash", 0.0..32.0, "边框虚线段")
+        }
+        decorationSection(decoration, "shadow", "阴影", DRAWING_DECORATION_SHADOW_FIELDS)?.let { shadow ->
+            decorationColor(shadow, "color", "阴影", allowNone = false)
+            decorationNumber(shadow, "blur", 0.0..64.0, "阴影模糊")
+            decorationNumber(shadow, "x", -64.0..64.0, "阴影横向偏移")
+            decorationNumber(shadow, "y", -64.0..64.0, "阴影纵向偏移")
+            decorationNumber(shadow, "alpha", 0.0..1.0, "阴影透明度")
+        }
+    }
+}
+
 private val DRAWING_VISIBILITY_OPERATORS = setOf("eq", "ne", "gt", "gte", "lt", "lte", "truthy", "falsy")
 private val DRAWING_VISIBILITY_KEY = Regex("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$")
 
@@ -963,6 +1060,7 @@ internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<
     validateDrawingOutputs(content)
     validateDrawingAnimations(content)
     validateDrawingInputs(content)
+    validateDrawingDecorations(content)
     val variables = assets.filter { it.kind == "VARIABLE" }.map { it.id }.toSet()
     if (!variables.containsAll(drawingVariables(content))) {
         throw ValidationException("画面引用了不存在或不属于当前项目的变量")

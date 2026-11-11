@@ -1,83 +1,83 @@
 <template>
   <div v-if="config" class="points-panel">
     <div class="heading"
-      ><strong>属性点位</strong
-      ><span class="hint"
-        >物模型定义含义；读写地址按实际设备填写，按 y = a·x² + k·x + b 做工程值换算。</span
-      ></div
+      ><strong>{{ t('iotAssembly.propertyPoints') }}</strong
+      ><span class="hint">{{ t('iotAssembly.propertyPointsHint') }}</span></div
     >
     <template v-if="unmapped.length">
       <el-alert
-        title="模型或组件标识已改变：请把原点位映射到新属性以延续历史，或移除该绑定。"
+        :title="t('iotAssembly.unmappedHint')"
         type="warning"
         :closable="false"
       />
       <el-table :data="unmapped" border>
-        <el-table-column prop="key" label="原属性标识" />
-        <el-table-column label="映射为"
+        <el-table-column prop="key" :label="t('iotAssembly.originalKey')" />
+        <el-table-column :label="t('iotAssembly.mapTo')"
           ><template #default="{ row }"
-            ><el-select :model-value="undefined" filterable @change="row.key = $event"
+            ><el-select
+              :model-value="undefined"
+              filterable
+              :aria-label="t('iotAssembly.mapTo')"
+              @change="remap(row, $event)"
               ><el-option
                 v-for="property in properties.filter((p) => !binding(p.key))"
                 :key="property.key"
                 :value="property.key"
                 :label="property.key" /></el-select></template
         ></el-table-column>
-        <el-table-column label="操作" width="120"
+        <el-table-column :label="t('iotAssembly.operation')" width="120"
           ><template #default="{ row }"
-            ><el-button
-              link
-              type="danger"
-              @click="config.properties = config.properties.filter((p) => p !== row)"
-              >移除绑定</el-button
-            ></template
+            ><el-button link type="danger" @click="removeBinding(row)">{{
+              t('iotAssembly.removeBinding')
+            }}</el-button></template
           ></el-table-column
         >
       </el-table>
     </template>
     <el-table :data="properties" border>
-      <el-table-column label="属性" min-width="180"
+      <el-table-column :label="t('iotAssembly.property')" min-width="180"
         ><template #default="{ row }"
           ><div>{{ row.title }}</div
           ><small>{{ row.key }}</small></template
         ></el-table-column
       >
-      <el-table-column label="连接" min-width="170"
+      <el-table-column v-if="!fixedConnectionId" :label="t('iotAssembly.connection')" min-width="170"
         ><template #default="{ row }"
           ><el-select
             :model-value="binding(row.key)?.connectionId"
             clearable
+            :aria-label="`${row.title} · ${t('iotAssembly.connection')}`"
             @update:model-value="bind(row.key, $event)"
             ><el-option
-              v-for="c in config.connections"
+              v-for="c in connections"
               :key="c.id"
               :label="c.name"
               :value="c.id!" /></el-select></template
       ></el-table-column>
-      <el-table-column label="读地址" min-width="240"
+      <el-table-column :label="t('iotAssembly.readAddress')" min-width="240"
         ><template #default="{ row }"
           ><ProtocolAddressInput
-            v-if="binding(row.key)"
-            v-model="binding(row.key)!.readAddress"
-            :connection="pointConnection(row.key)"
+            :model-value="binding(row.key)?.readAddress"
+            :connection="pointConnection(row.key) || fixedConnection"
             :disabled="row.schema.writeOnly"
             :placeholder="pointExample(row.key)"
             :property-title="row.title"
             :schema="row.schema"
-            label="读地址" /></template
+            :label="t('iotAssembly.readAddress')"
+            @update:model-value="setAddress(row.key, 'read', $event)" /></template
       ></el-table-column>
-      <el-table-column label="写地址" min-width="240"
+      <el-table-column :label="t('iotAssembly.writeAddress')" min-width="240"
         ><template #default="{ row }"
           ><ProtocolAddressInput
-            v-if="binding(row.key)"
-            v-model="binding(row.key)!.writeAddress"
-            :connection="pointConnection(row.key)"
+            :model-value="binding(row.key)?.writeAddress"
+            :connection="pointConnection(row.key) || fixedConnection"
             :disabled="row.schema.readOnly"
-            :placeholder="row.schema.readOnly ? '只读属性' : '留空不开放写入'"
+            :placeholder="row.schema.readOnly ? t('iotAssembly.readOnlyProperty') : t('iotAssembly.writeDisabledHint')"
             :property-title="row.title"
             :schema="row.schema"
-            label="写地址"
-            writable /></template
+            :label="t('iotAssembly.writeAddress')"
+            writable
+            @update:model-value="setAddress(row.key, 'write', $event)" /></template
       ></el-table-column>
       <PropertyConversionColumns :get-binding="binding" :dict-types="dictTypes" />
     </el-table>
@@ -85,18 +85,44 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useDictStore } from '@ui-kit/host'
 import type { AssemblyContext } from './useAssembly'
-import type { ConnectionConfiguration } from './types'
+import type { Affordance, ConnectionConfiguration, PropertyConfiguration } from './types'
 import ProtocolAddressInput from './ProtocolAddressInput.vue'
 import PropertyConversionColumns from './PropertyConversionColumns.vue'
-const props = defineProps<{ context: AssemblyContext }>()
+
+/**
+ * 属性点位表。默认渲染整台设备的点位；接入页按实例传入 `properties` 与
+ * `fixedConnectionId`，此时每个实例只看到自己的属性，也不需要再选连接。
+ */
+const props = defineProps<{
+  context: AssemblyContext
+  /** 只展示这些属性；缺省为整台设备物模型的属性。 */
+  properties?: Affordance[]
+  /** 可选的连接；缺省为装配里的全部连接。 */
+  connections?: ConnectionConfiguration[]
+  /** 归属判定：只有返回 true 的无主点位才算「需要重新映射」。 */
+  owns?: (key: string) => boolean
+  /** 实例已绑定唯一连接时，点位不再单独选连接。 */
+  fixedConnectionId?: string
+}>()
+const { t } = useI18n()
 const config = computed(() => props.context.configuration.value!)
-const properties = computed(() =>
-  props.context.affordances.value.filter((p) => p.kind === 'PROPERTY')
+const properties = computed(
+  () => props.properties ?? props.context.affordances.value.filter((p) => p.kind === 'PROPERTY')
 )
+const connections = computed(() => props.connections ?? config.value.connections)
+const fixedConnection = computed(() =>
+  props.fixedConnectionId
+    ? config.value.connections.find((item) => item.id === props.fixedConnectionId)
+    : undefined
+)
+const owns = (key: string) => (props.owns ? props.owns(key) : true)
 const unmapped = computed(() =>
-  config.value.properties.filter((p) => !properties.value.some((model) => model.key === p.key))
+  config.value.properties.filter(
+    (point) => owns(point.key) && !properties.value.some((model) => model.key === point.key)
+  )
 )
 const driver = (connection: ConnectionConfiguration) =>
   props.context.drivers.value.find((d) => d.driverId === connection.driverId)
@@ -105,27 +131,52 @@ const dictTypes = computed(() => Object.keys(useDictStore().getDictMap || {}).so
 const pointConnection = (key: string) =>
   config.value.connections.find((c) => c.id === binding(key)?.connectionId)
 const pointExample = (key: string) => {
-  const connection = pointConnection(key)
+  const connection = pointConnection(key) || fixedConnection.value
   return connection ? driver(connection)?.addressExample : ''
+}
+
+/** 唯一入口：实例已绑连接时，编辑地址即建立映射。 */
+function setAddress(key: string, kind: 'read' | 'write', value: string | undefined) {
+  const connectionId = props.fixedConnectionId || binding(key)?.connectionId
+  if (!connectionId) return
+  const existing = binding(key)
+  const next = existing || createBinding(key, connectionId)
+  next[kind === 'read' ? 'readAddress' : 'writeAddress'] = value
+  // 两个地址都为空等于没有映射，清掉以免留下空绑定。
+  if (!next.readAddress && !next.writeAddress) removeBinding(next)
+}
+
+function createBinding(key: string, connectionId: string) {
+  const created: PropertyConfiguration = {
+    id: props.context.view.value?.interactions.find(
+      (i) => i.kind === 'PROPERTY' && i.key === key
+    )?.id,
+    key,
+    connectionId,
+    scale: 1,
+    offset: 0,
+    quadratic: 0
+  }
+  config.value.properties.push(created)
+  return created
 }
 
 function bind(key: string, connectionId: string) {
   const existing = binding(key)
   if (!connectionId) {
-    config.value.properties = config.value.properties.filter((p) => p.key !== key)
+    if (existing) removeBinding(existing)
     return
   }
   if (existing) existing.connectionId = connectionId
-  else
-    config.value.properties.push({
-      id: props.context.view.value?.interactions.find((i) => i.kind === 'PROPERTY' && i.key === key)
-        ?.id,
-      key,
-      connectionId,
-      scale: 1,
-      offset: 0,
-      quadratic: 0
-    })
+  else createBinding(key, connectionId)
+}
+
+function removeBinding(point: PropertyConfiguration) {
+  config.value.properties = config.value.properties.filter((p) => p !== point)
+}
+
+function remap(point: PropertyConfiguration, key: string) {
+  point.key = key
 }
 </script>
 <style scoped>

@@ -35,7 +35,8 @@ export function useConnectionSetup(context: AssemblyContext) {
     readToken++
   })
   const dirty = computed(() => visible.value && stage.value !== 'saved')
-  async function open() {
+  /** @param only 只给这些槽位接线（接入页按实例新建连接时使用）。 */
+  async function open(only?: string[]) {
     const config = context.configuration.value
     if (!config) return
     original = JSON.parse(JSON.stringify(config))
@@ -61,7 +62,9 @@ export function useConnectionSetup(context: AssemblyContext) {
           core: false
         })
       })
-    slots.value = pending.filter((slot) => !slot.connectionId)
+    slots.value = pending
+      .filter((slot) => !slot.connectionId)
+      .filter((slot) => !only || only.includes(slot.slot))
     stage.value = 'configure'
     samples.value = []
     error.value = ''

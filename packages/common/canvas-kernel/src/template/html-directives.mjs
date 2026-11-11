@@ -15,8 +15,10 @@ const DIRECTIVES = new Set(['v-if', 'v-else-if', 'v-else', 'v-for', 'v-show'])
 
 /** 原样保留、不参与插值的内容：样式是 CSS，脚本类元素整块丢弃。 */
 const RAW_TAGS = new Set(['style'])
+// 只丢「执行/外链/文档外壳」类元素。表单控件与 canvas 属于静态外观，
+// 由同一份白名单清洗决定去留，指令编译阶段不再提前删。
 const DROPPED_TAGS = new Set([
-  'script', 'iframe', 'object', 'embed', 'noscript', 'title', 'head', 'template', 'slot', 'canvas'
+  'script', 'iframe', 'object', 'embed', 'noscript', 'title', 'head', 'template', 'slot'
 ])
 
 const VOID_TAGS = new Set([

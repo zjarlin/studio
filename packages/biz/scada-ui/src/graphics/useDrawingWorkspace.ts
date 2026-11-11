@@ -28,6 +28,8 @@ export interface DrawingCanvasHandle {
   zoom(factor: number): void
   point(x: number, y: number): { x: number; y: number }
   redraw(): void
+  /** 画布视口（zoomLayer 的平移与缩放）：浮动工具条按它把世界坐标换算成像素。 */
+  viewport?: { x: number; y: number; scale: number }
 }
 
 export function useDrawingWorkspace(

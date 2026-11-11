@@ -16,6 +16,8 @@ import type { EventPayload, NodeDataRequest } from '../../../../common/canvas-ke
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
 import { resolveSymbolComponent } from './symbol-components.mjs'
+import { decorationBox } from './decoration.mjs'
+import type { DrawingDecoration } from './decoration.d.mts'
 import { PAGE_LAYOUT_CODES } from '../plugins/page-widgets/page-widgets.mjs'
 import {
   canvasPalette,
@@ -87,7 +89,8 @@ const mountedNodes = computed(() => {
   void geometryVersion.value
   void registryVersion.value
   return props.scene.nodes.flatMap((node) => {
-    if (node.runtimeHidden) return []
+    // 运行态的隐藏对象连组件都不挂载；设计态挂载是为了能透过幽灵选中。
+    if (node.runtimeHidden || (!props.editing && node.hidden)) return []
     // 两条来源共用一次挂载：
     // - 插件图元直接把 Vue 组件挂在插件定义上；
     // - 项目里的「组件图元」只存组件键，先查目录拿到定义，再解析宿主注册的实现。
@@ -239,6 +242,46 @@ function fillBar(node: { fillFraction?: number }, chrome: { track: string; accen
   return group
 }
 
+// 装饰层：背景/边框/阴影先于图元本体添加，因此永远画在图元下面；
+// 整体透明度写在 Group 上，连标签一起淡出，和导出 SVG 的 <g opacity> 保持一致。
+// 编辑态的半透明倍数：隐藏对象仍要能点中，否则「隐藏」变成不可逆操作。
+const GHOST_OPACITY = 0.25
+
+function applyDecoration(
+  group: Group,
+  decoration: DrawingDecoration | undefined,
+  width: number,
+  height: number,
+  ghost = false
+) {
+  if (!decoration) {
+    if (ghost) group.opacity = GHOST_OPACITY
+    return
+  }
+  const { opacity, rect } = decorationBox(decoration, width, height)
+  if (rect) {
+    group.add(
+      new Rect({
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        fill: rect.fill,
+        stroke: rect.stroke,
+        strokeWidth: rect.strokeWidth,
+        cornerRadius: rect.cornerRadius,
+        ...(rect.dashPattern ? { dashPattern: rect.dashPattern } : {}),
+        ...(rect.shadow ? { shadow: rect.shadow } : {}),
+        hittable: false
+      })
+    )
+  }
+  const effective = (opacity ?? 1) * (ghost ? GHOST_OPACITY : 1)
+  if (effective !== 1) {
+    group.opacity = effective
+  }
+}
+
 // 底座负责重建守卫、编辑器取消/可见性与选中恢复；这里只负责图元与连线的实际绘制。
 function draw() {
   const chrome = canvasPalette(theme.value)
@@ -305,9 +348,12 @@ function draw() {
       world.add(connector)
     }
     for (const shape of props.scene.shapes ?? []) {
-      if (shape.runtimeHidden) {
+      // runtimeHidden 是运行期产物（显示条件不成立），直接不画；
+      // hidden 是设计态开关，编辑时保留半透明幽灵以便重新选中，运行态与导出则完全隐藏。
+      if (shape.runtimeHidden || (!props.editing && shape.hidden)) {
         continue
       }
+      const ghost = props.editing && shape.hidden === true
       const group = new Group({
         id: shape.id,
         x: shape.x,
@@ -322,6 +368,8 @@ function draw() {
         editable: props.editing,
         hitChildren: false
       })
+      // 形状的装饰作用于自身矩形：宽高即 shape.width/height，与导出共用同一份求值。
+      applyDecoration(group, shape.decoration, shape.width, shape.height, ghost)
       const style = {
         width: shape.width,
         height: shape.height,
@@ -379,9 +427,10 @@ function draw() {
       world.add(group)
     }
     for (const node of props.scene.nodes) {
-      if (node.runtimeHidden) {
+      if (node.runtimeHidden || (!props.editing && node.hidden)) {
         continue
       }
+      const ghost = props.editing && node.hidden === true
       const palette = symbolPalette(node.state, theme.value)
       const colors = Object.fromEntries(
         Object.entries(palette).map(([key, value]) => [key, value === 'none' ? undefined : value])
@@ -401,6 +450,8 @@ function draw() {
         hitChildren: false
       })
       const symbol = findSymbol(node.symbol, props.catalog)
+      // 装饰先于命中区与图元本体：背景永远在最下面，命中区仍覆盖整个图元+标签。
+      applyDecoration(group, node.decoration, symbol.width, symbol.height, ghost)
       group.add(
         new Rect({
           width: symbol.width,
@@ -578,7 +629,8 @@ watch(registryVersion, draw)
 watch(() => [props.highlightNode, props.showFill], draw)
 // 宿主切主题（html 上的类变化）时重画，画布与 CSS 令牌同帧换色。
 watch(theme, draw)
-defineExpose({ fit, zoom, point, redraw: draw })
+// 浮动工具条要按视口换算屏幕坐标；把 viewport 暴露出去，父层不必自己监听事件。
+defineExpose({ fit, zoom, point, redraw: draw, viewport })
 </script>
 
 <template>

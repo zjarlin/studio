@@ -60,7 +60,7 @@
           <span v-if="row.error" class="error" role="alert">{{ row.error }}</span></template
         >
       </el-table-column>
-      <el-table-column :label="t('iotAssembly.connection')" min-width="175">
+      <el-table-column v-if="!fixedConnectionId" :label="t('iotAssembly.connection')" min-width="175">
         <template #default="{ row }"
           ><el-select
             :model-value="row.connectionId || undefined"
@@ -123,14 +123,26 @@ const props = defineProps<{
   properties: Affordance[]
   connections: ConnectionConfiguration[]
   drivers: DriverDescriptor[]
+  /** 属性归属判定；缺省整台设备的点位都归本表。 */
+  owns?: (key: string) => boolean
+  /** 实例内已绑定唯一连接时隐藏连接列，点位自动落到这条连接。 */
+  fixedConnectionId?: string
 }>()
 const model = defineModel<PropertyConfiguration[]>({ required: true })
 const { t } = useI18n()
 const dialect = ref<ModbusDialect>('pdu0')
 const advanced = ref(false)
-const state = useModbusMapping(toRef(props, 'properties'), toRef(props, 'connections'), model)
+const state = useModbusMapping(
+  toRef(props, 'properties'),
+  toRef(props, 'connections'),
+  model,
+  computed(() => props.fixedConnectionId)
+)
+const owns = (key: string) => (props.owns ? props.owns(key) : true)
 const unmapped = computed(() =>
-  model.value.filter((point) => !props.properties.some((property) => property.key === point.key))
+  model.value.filter(
+    (point) => owns(point.key) && !props.properties.some((property) => property.key === point.key)
+  )
 )
 const label = (row: MappingDraft, key: string) =>
   `${row.property.title} · ${t(`iotAssembly.${key}`)}`

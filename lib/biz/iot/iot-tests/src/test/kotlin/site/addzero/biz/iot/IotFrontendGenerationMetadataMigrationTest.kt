@@ -68,9 +68,20 @@ class IotFrontendGenerationMetadataMigrationTest {
         val device = assertNotNull(routes.getValue("iotDevice").detailWorkspace)
         // 产品维护模型与组件模板；真实连接、数据和控制只属于设备。
         assertEquals(listOf("models", "components"), product.tabs.map { it.tabCode })
-        assertEquals(listOf("observations", "models", "components", "connections", "points", "actions", "events", "history"), device.tabs.map { it.tabCode })
+        // 连接与点位按实例合并为「接入」：组件再多也不新增页签。
+        assertEquals(
+            listOf("observations", "models", "components", "access", "actions", "events", "history"),
+            device.tabs.map { it.tabCode },
+        )
+        assertEquals("iot.assembly.access", device.tabs.single { it.tabCode == "access" }.componentKey)
+        assertFalse(device.tabs.any { it.tabCode == "connections" || it.tabCode == "points" })
         assertEquals("/iot/device/assembly/history-page", device.tabs.single { it.tabCode == "history" }.path)
         assertEquals("iot.assembly.history", device.tabs.single { it.tabCode == "history" }.componentKey)
+
+        val sql = Path.of(ACCESS_MERGE_MIGRATION_PATH).readText()
+        assertContains(sql, "'access'")
+        assertContains(sql, "iot.assembly.access")
+        assertContains(sql, "model_code = 'iotDevice'")
     }
 
     @Test
@@ -131,3 +142,5 @@ private const val BASE_MODEL_MIGRATION_PATH =
     "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20260906_101000__compose_iot_device_data_base_models.sql"
 private const val FIELD_TYPE_MIGRATION_PATH =
     "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20260906_101500__normalize_iot_device_data_field_types.sql"
+private const val ACCESS_MERGE_MIGRATION_PATH =
+    "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20261111_140000__merge_connection_and_points_into_access.sql"

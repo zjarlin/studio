@@ -2,6 +2,7 @@ import type { SymbolDefinition, SymbolState } from './catalog.mjs'
 import type { DrawingEventBinding } from './events.mjs'
 import type { VisibleWhen } from './runtime-state.d.mts'
 import type { ShapeInput } from './input.mjs'
+import type { DrawingDecoration } from './decoration.d.mts'
 /** 接口取值：调用接口资产，再取出一段数据给图元用。 */
 export interface DrawingApiBinding {
   code: string
@@ -67,6 +68,10 @@ export interface DrawingNode {
   variables?: Record<string, unknown>
   /** 显示条件：由画面运行态状态表驱动，设计态文档保存但只影响渲染。 */
   visibleWhen?: VisibleWhen
+  /** 设计态隐藏：只影响编辑与运行时的绘制，不从文档移除，随时可恢复。 */
+  hidden?: boolean
+  /** 装饰层：背景 / 边框 / 阴影 / 整体透明度，与图元类型无关。 */
+  decoration?: DrawingDecoration
   /** 运行期计算出的隐藏标记：只读视图消费，不写回文档。 */
   runtimeHidden?: boolean
 }
@@ -142,6 +147,10 @@ export interface DrawingShape {
   eventBindings?: DrawingEventBinding[]
   /** 显示条件：由画面运行态状态表驱动。 */
   visibleWhen?: VisibleWhen
+  /** 设计态隐藏：只影响绘制，不从文档移除。 */
+  hidden?: boolean
+  /** 装饰层：背景 / 边框 / 阴影 / 整体透明度。 */
+  decoration?: DrawingDecoration
   binding?: DrawingBinding
   appearanceRules?: AppearanceRule[]
   animations?: ShapeAnimations
