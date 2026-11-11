@@ -15,6 +15,7 @@ import { useI18n } from '../host/i18n'
 import { canvasProjectContext } from '../host/project-context'
 import { canvasWorkspaceCapabilities } from './capabilities'
 import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
+import { assetQuery, compactQuery, sameQuery } from './query-sync.mjs'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
 import { useRuntimeFullscreen } from './useRuntimeFullscreen'
 import request from '../host/request'
@@ -344,14 +345,16 @@ export function useProjectWorkspace(
       }
       if (requested.tab) workshopTab.value = requested.tab
     }
-    // 链接里可能出现「画面对应大屏」的组合：显式带 view/dash 时以资产编辑器为准，
-    // 避免落到旧画面提示；没有指定资产的 tool=dashboards 仍保留大屏空态入口。
+    // 只在链接自相矛盾时才用资产编辑器纠正工具：
+    // view(组态画面) 配 tool=dashboards，或 dash(大屏) 配 tool=drawing/其它工具。
+    // 反过来（大屏工具但没选大屏、组态工具但没选组态画面）是合法空态，不能纠正，
+    // 否则刚点「大屏」就被改回 drawing，链接来回抖动。
     const selected = views.value.find((view) => view.id === selectedViewId.value)
-    const explicitAsset = Boolean(queryString('view') || queryString('dash'))
-    if (explicitAsset && selected?.editor === 'dashboard' && tool.value === 'drawing') {
-      tool.value = 'dashboards'
-    } else if (explicitAsset && selected?.editor === 'drawing' && tool.value === 'dashboards') {
-      tool.value = 'drawing'
+    const conflictsWithTool =
+      (queryString('view') && selected?.editor === 'dashboard' && tool.value === 'drawing') ||
+      (queryString('dash') && selected?.editor === 'drawing' && tool.value === 'dashboards')
+    if (conflictsWithTool) {
+      tool.value = selected?.editor === 'dashboard' ? 'dashboards' : 'drawing'
     }
     generation.value++
     editorDirty.value = false
@@ -943,12 +946,13 @@ export function useProjectWorkspace(
     if (!activeProjectId.value) {
       return
     }
-    const dashboard = selectedView.value?.editor === 'dashboard'
-    const query = {
+    const query = compactQuery({
       ...route.query,
       project: activeProjectId.value,
-      view: dashboard ? undefined : selectedViewId.value || undefined,
-      dash: dashboard ? selectedViewId.value : undefined,
+      // view / dash 由工具决定，绝不能互串：混写会让「显式资产」纠正把工具改回去。
+      view: undefined,
+      dash: undefined,
+      ...assetQuery(tool.value, selectedView.value),
       mode: mode.value,
       tool: tool.value,
       workshopTab: tool.value === 'workshop' ? workshopTab.value : undefined,
@@ -958,6 +962,11 @@ export function useProjectWorkspace(
           : undefined,
       device: deviceId.value || undefined,
       deviceTab: deviceId.value ? deviceTab.value : undefined
+    })
+    // 参数没变就不产生导航：并发调用（UI 点击 + 数据加载回调）会各自触发一次
+    // push/replace，重复项在多页签里就是多出来的同名页签。
+    if (sameQuery(route.query, query)) {
+      return
     }
     await router[push ? 'push' : 'replace']({ query, hash: route.hash })
   }

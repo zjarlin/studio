@@ -33,9 +33,11 @@ import ProjectResources from '../project-assets/ProjectResources.vue'
 import WorkshopPanel from './WorkshopPanel.vue'
 import ImportBindings from './ImportBindings.vue'
 import { canvasDashboard } from '../host/dashboard'
+import DashboardWorkbenchDefault from '../dashboard/DashboardWorkbench.vue'
 
 const { t } = useI18n()
-const DashboardWorkbench = computed(() => canvasDashboard())
+// 宿主可用 configureCanvasDashboard() 整体替换；默认用包内自带的驾驶舱工作台。
+const DashboardWorkbench = computed(() => canvasDashboard() ?? DashboardWorkbenchDefault)
 // 顶栏的工作台切换：与侧栏两个入口共用同一份 workshopTab，文案取自 i18n。
 const workshopOptions = computed(() => [
   { label: t('scada.workshopSymbols'), value: 'symbols' },
@@ -330,7 +332,7 @@ async function importBundle(event: Event) {
     :aria-label="t('scada.engineering')"
   >
     <RuntimeControls
-      v-if="runPresentation && tool === 'drawing'"
+      v-if="runPresentation && (tool === 'drawing' || tool === 'dashboards')"
       :fullscreen="fullscreen"
       @fullscreen="toggleFullscreen"
       @exit="exitRuntime"
