@@ -67,7 +67,10 @@ export function useModbusMapping(
     if (!link) throw new Error('请选择连接')
     const point = binding(row.property.key)
     if (!row.address) {
-      if (!point?.readAddress && !point?.writeAddress) throw new Error('请填写寄存器地址')
+      // 已绑定连接但还没映射过的新点位不拦保存：后端会按组件/本体的协议模板补齐
+      // 缺失点位。只有已存在的映射被清空才算错误。
+      if (!point) return
+      if (!point.readAddress && !point.writeAddress) throw new Error('请填写寄存器地址')
       return
     }
     if (row.access !== 'read' && row.property.schema.readOnly) throw new Error('此物模型字段只读')
