@@ -154,7 +154,7 @@ import DrawerForm from './drawerForm.vue'
 import UserInfoPanel from './components/UserInfoPanel.vue'
 import DeviceCardGrid from './components/DeviceCardGrid.vue';
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import DeviceCategoryTag from '@iot/components/DeviceCategoryTag/index.vue'
+import DeviceCategoryTag from './components/DeviceCategoryTag.vue'
 import { getDeviceSendCommand } from '@iot/api/iot/equipment/device-data';
 import { useFixedDeviceCategory } from '@iot/features/device-category/useFixedDeviceCategory'
 

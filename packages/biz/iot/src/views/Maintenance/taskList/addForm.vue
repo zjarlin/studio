@@ -70,12 +70,12 @@
 <script setup lang="ts">
 import { nextTick, reactive, ref } from 'vue'
 import type { FormInstance, FormRules } from 'element-plus'
-import { createTask, getPlans } from '@iot/api/iot/maintenance/task'
+import { createTask, getPlans } from './api/task'
 import type {
   CreateMaintenanceTask,
   MaintenancePlan,
   MaintenanceTask
-} from '@iot/api/iot/maintenance/task'
+} from './api/task'
 
 const message = useMessage()
 const visible = ref(false)

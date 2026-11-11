@@ -27,7 +27,7 @@
 
 <script lang="ts" setup>
 import type { UploadInstance, UploadUserFile } from 'element-plus'
-import { PluginConfigApi } from '@iot/api/iot/plugin'
+import { PluginConfigApi } from './api'
 
 defineOptions({ name: 'PluginBatchImportForm' })
 

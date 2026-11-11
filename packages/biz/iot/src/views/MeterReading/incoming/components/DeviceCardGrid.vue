@@ -36,7 +36,7 @@
 <script setup lang="ts">
 import { DictTag } from '@ui-kit/components/DictTag'
 import { DICT_TYPE } from '@ui-kit/host'
-import DeviceCategoryTag from '@iot/components/DeviceCategoryTag/index.vue'
+import DeviceCategoryTag from './DeviceCategoryTag.vue'
 import monitorIcon from '@iot/assets/imgs/monitoring/Group 1142813267.png'
 
 defineProps<{ list: Array<Record<string, any>> }>()

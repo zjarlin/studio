@@ -2,7 +2,7 @@ import {
   IotDriverApi,
   type IotDriverVO,
   type IotDriverTestCurlVO
-} from '@iot/api/iot/driver'
+} from './driver-api'
 import { getAccessToken } from '@ui-kit/host'
 
 const apiBaseUrl = () => {

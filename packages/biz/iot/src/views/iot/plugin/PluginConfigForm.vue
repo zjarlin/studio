@@ -29,7 +29,7 @@
 </template>
 <script setup lang="ts">
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
-import { PluginConfigApi, PluginConfigVO } from '@iot/api/iot/plugin'
+import { PluginConfigApi, PluginConfigVO } from './api'
 
 /** IoT 驱动包配置 表单 */
 defineOptions({ name: 'PluginConfigForm' })
