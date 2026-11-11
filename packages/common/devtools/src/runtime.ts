@@ -38,12 +38,23 @@ export const DEVTOOLS_CLIENT_PATH = 'devtools/index.html'
 export interface DevToolsEditorLink {
   /** 稳定标识，用于记住「上次用的是哪一个」；省略时退回 label。 */
   id?: string
-  /** `vscode://file`（本机）或 `vscode://vscode-remote/ssh-remote+<SSH 别名>`（Remote-SSH）。 */
+  /**
+   * 深链前缀：
+   *
+   * - 编辑器自带协议：`vscode://file`（本机）或
+   *   `vscode://vscode-remote/ssh-remote+<SSH 别名>`（Remote-SSH）。
+   * - 扩展 URI handler（生产用这个）：`vscode://zjarlin.zj-opener/open`。
+   *   由 `element-picker/opener/` 的扩展接管，一次点击就能同时把工程设为工作区根
+   *   并定位到行——浏览器一次手势只允许拉起一次外部协议，所以「先开工程再开文件」
+   *   分成两次必然被拦。
+   */
   base: string
   /** 代码在编辑器那一侧的仓库根绝对路径。 */
   root: string
   /** 按钮文案；默认「在 VS Code 打开」。 */
   label?: string
+  /** Remote-SSH 主机别名；扩展处理器据此走 `vscode-remote://ssh-remote+<主机>` 分支。 */
+  remote?: string
 }
 
 export interface InstallDevToolsOptions {

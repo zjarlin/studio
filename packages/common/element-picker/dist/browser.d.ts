@@ -19,10 +19,8 @@ export interface PickerLabels {
     openInEditor: string;
     /** 目标选择器的说明（多目标时才有）。 */
     targetHint: string;
-    /** 「打开整个工程」按钮文案（文件深链只开文件，不会设资源管理器根目录）。 */
-    openFolder: string;
-    /** 「打开工程」那一行的说明。 */
-    folderHint: string;
+    /** 用了自定义协议处理器（需要装扩展）时的说明；编辑器自带协议不显示。 */
+    extensionHint: string;
     ambiguous: string;
     repo: string;
     page: string;
@@ -45,8 +43,12 @@ export interface PickedDetail {
  * 生产站点跑在服务器上，而开发者用的是本机 VS Code（多半还是 Remote-SSH）：
  * 浏览器拿不到本地文件系统，只能交给编辑器自己的协议处理器。
  *
- * - 本机打开：`{ base: 'vscode://file', root: '/Users/me/proj' }`
- * - Remote-SSH：`{ base: 'vscode://vscode-remote/ssh-remote+okm182', root: '/opt/.../water-treatment' }`
+ * 生产用 `zjarlin.zj-opener` 扩展的 URI handler，一次点击同时开工程并定位：
+ * - 本机：`{ base: 'vscode://zjarlin.zj-opener/open', root: '/Users/me/proj' }`
+ * - Remote-SSH：`{ base: 'vscode://zjarlin.zj-opener/open', root: '/opt/.../proj', remote: 'okm182' }`
+ *
+ * 编辑器自带的 `vscode://file` / `vscode://vscode-remote/...` 也仍支持（按路径拼接），
+ * 但它们只开文件、不设工作区根。
  *
  * `root` 是**编辑器那一侧**的仓库绝对路径，与构建机的路径无关（线上产物由 CI 构建，
  * 两者常常不在同一目录），因此必须由宿主显式配置，不能靠运行时猜。
@@ -58,14 +60,23 @@ export interface EditorLink {
      * 文案会改，标识不该改；省略时退回 `label`，再退回 `base+root`。
      */
     id?: string;
-    /** 深链前缀：`vscode://file` / `vscode://vscode-remote/ssh-remote+<主机别名>`。 */
+    /**
+     * 深链前缀，两种形态：
+     *
+     * - 编辑器自带协议：`vscode://file` / `vscode://vscode-remote/ssh-remote+<主机别名>`，
+     *   按「路径」拼接，编辑器自己解析 `:行:列`。
+     * - 扩展 URI handler：任何其它前缀（生产用 `vscode://zjarlin.zj-opener/open`），
+     *   按**查询串**拼 `root` / `file` / `line` / `column` / `remote`。
+     *   这是浏览器侧唯一能做到「一次点击 = 开工程 + 跳到行」的通道：
+     *   浏览器一次用户手势只允许拉起**一次**外部协议，分两步必然被拦。
+     */
     base: string;
     /** 代码在编辑器一侧的仓库根绝对路径。 */
     root: string;
     /** 按钮文案；默认「在 VS Code 打开」。多目标时必须写清楚是哪一个（本机 / okm182）。 */
     label?: string;
-    /** 「打开工程」按钮文案；默认从 `label` 的括号后缀推导（如「打开工程（okm182）」）。 */
-    folderLabel?: string;
+    /** Remote-SSH 主机别名；扩展处理器（`vscode://zjarlin.zj-opener/open`）靠它走远程分支。 */
+    remote?: string;
 }
 export interface SourcePickerOptions {
     /** 切换快捷键；默认 `mod+shift+e`（macOS ⌘⇧E）。传 `null` 关闭。 */
@@ -157,6 +168,15 @@ export declare function repoUrl(repo: {
     baseUrl: string;
     branch?: string;
 }, location: SourceLocation): string;
+/**
+ * `base` 是否指向编辑器自带协议（`vscode://file` / `vscode://vscode-remote/...`）。
+ *
+ * 这两种由编辑器自己按路径解析 `:行:列`；其余一律当成自定义协议处理器，
+ * 改用查询串传参（处理器需要显式的 `root` / `file` / `line` / `column`）。
+ */
+export declare function isEditorProtocolBase(base: string): boolean;
+/** 从 `vscode://vscode-remote/ssh-remote+<主机>/<目录>` 里取出主机别名。 */
+export declare function remoteFromBase(base: string): string | undefined;
 /**
  * 工程深链：`<base><仓库根>`。
  *

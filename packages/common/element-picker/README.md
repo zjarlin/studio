@@ -15,8 +15,10 @@ DOM 元素对应哪段 JS**。要回答「这块 DOM 写在哪」，必须在元
 | `@zjarlin/element-picker/vite` | 编译期把 `data-source-loc="src/x.vue:12:3"` 写进原生元素；把本地 `.vue` 清单注入 HTML | vite, vue/compiler-sfc（peer） |
 | `@zjarlin/element-picker/location` | 纯函数：解析位置、找最近的带标记祖先、从 Vue 实例读组件链 | 无 |
 | `@zjarlin/element-picker/browser` | Shadow DOM 覆盖层：悬停高亮 + 点击出卡片（位置/组件链/复制/跳编辑器） | 无 |
+| `@zjarlin/element-picker/editor-bridge` | 把 dev 下官方 inspector 的「打开编辑器」改走浏览器侧深链 | 无 |
+| `opener/`（VS Code 扩展，不随 npm 发布） | 一条 `vscode://zjarlin.zj-opener/open` 链接 = 开工程 + 定位，见下 | vscode |
 
-三层的实现互不耦合，可以只用其中一层（例如自己已有拾取 UI，只借 `/vite` 的编译期标记）。
+各层实现互不耦合，可以只用其中一层（例如自己已有拾取 UI，只借 `/vite` 的编译期标记）。
 
 ## 接入
 
@@ -90,7 +92,7 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 后者返回结构化的 `SourceLocatorVitePlugin`（`name` + `configResolved` + `transformIndexHtml`），**不 `import type { Plugin } from 'vite'`**：
 宿主常常直接引用 `src/vite.ts` 源码，而 `studio/` 树下没有 `node_modules/vite`，一 import 就会在宿主的 `vue-tsc` 里报 TS2307。
 - `/location`：`parseLocation`、`formatLocation`、`locateElement`、`normalizeFile`、`componentChain`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `ComponentFrame` / `PickedElement` 等类型。
-- `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl`、`orderEditorLinks` / `rememberEditorTarget`（目标记忆）、`editorLinkUrl` / `editorFolderUrl`（深链构造）也被导出。
+- `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl`、`orderEditorLinks` / `rememberEditorTarget`（目标记忆）、`editorLinkUrl` / `editorFolderUrl`（深链构造）、`isEditorProtocolBase` / `remoteFromBase`（区分编辑器自带协议与扩展处理器）也被导出。
 - `/editor-bridge`：`installInspectorEditorBridge({ editorLink, viteBase })` —— 把官方 `vite-plugin-vue-inspector` 的「打开编辑器」从 dev server 侧换到浏览器侧。
 
 `createSourcePicker` 的选项（`SourcePickerOptions`）：
@@ -144,25 +146,34 @@ installInspectorEditorBridge({
 `@zjarlin/devtools` 的 `installDevTools({ editorLink, viteBase })` 在 dev 下会自动装上它，
 宿主不必单独调用。
 
-## 生产环境「在 VS Code 打开」：编辑器协议深链
+## 生产环境「在 VS Code 打开」：扩展 URI handler
 
 线上产物跑在服务器上，浏览器**拿不到本地文件系统**，也没有 Vite 的 `/__open-in-editor`。
-唯一可行的通道是编辑器协议：
+唯一可行的通道是编辑器协议。但 VS Code 自带的两种形态都**不能设工作区根**：
 
 ```
-vscode://file/Users/me/proj/ui/src/App.vue:12:3
-vscode://vscode-remote/ssh-remote+okm182/opt/.../water-treatment/ui/src/App.vue:12:3
+vscode://file/Users/me/proj/ui/src/App.vue:12:3                     # 只开文件，左侧「无打开的文件夹」
+vscode://vscode-remote/ssh-remote+okm182/opt/.../App.vue:12:3       # 同上
+```
+
+而浏览器**一次用户手势只允许拉起一次**外部协议，所以「先开工程、再点文件」两步必然被拦。
+正解是让一个扩展在一次调用里做完两件事 —— `opener/` 目录里的 `zjarlin.zj-opener`：
+
+```
+vscode://zjarlin.zj-opener/open?root=/Users/me/proj&file=ui/src/App.vue&line=12&column=3
+vscode://zjarlin.zj-opener/open?root=/opt/.../water-treatment&file=ui/src/App.vue&line=12&column=3&remote=okm182
 ```
 
 ```ts
 createSourcePicker({
   editorEndpoint: false,
   editorLink: [
-    { label: '在 VS Code 打开（本机）', base: 'vscode://file', root: '/Users/me/proj' },
+    { label: '在 VS Code 打开（本机）', base: 'vscode://zjarlin.zj-opener/open', root: '/Users/me/proj' },
     {
       label: '在 VS Code 打开（okm182）',
-      base: 'vscode://vscode-remote/ssh-remote+okm182',
-      root: '/opt/.../water-treatment'
+      base: 'vscode://zjarlin.zj-opener/open',
+      root: '/opt/.../water-treatment',
+      remote: 'okm182'
     }
   ]
 })
@@ -170,17 +181,23 @@ createSourcePicker({
 
 要点：
 
+- 每台开发机装一次扩展：`studio/packages/common/element-picker/opener/install.sh`（macOS/Linux）
+  或 `code --install-extension zj-opener-<ver>.vsix`（Windows）。全平台同一份扩展，
+  不含任何原生代码。Remote-SSH 在**本地** VS Code 装。
+- 卡片上**只有一颗**「在 VS Code 打开」+ 目标选择器；没有「打开工程」按钮。扩展未安装时
+  卡片会显示安装提示，别把它当成链接坏了。
 - `root` 必须是**编辑器那一侧**的仓库绝对路径，与构建机（CI 目录）无关。所以本机 checkout 和
   Remote-SSH 的远程目录要各写一条，不能互推；数组里第一项是「点组件链」时的默认目标。
+  远程目标必须显式写 `remote`（自定义协议的 `base` 里没有主机信息）。
 - 按钮是真实 `<a href>`，不是 `window.location.href = …`：Chrome 只承认用户手势驱动的外部协议导航，
   脚本赋值会被静默丢弃（表现：点了没反应）。第一次点会弹「是否允许打开 Visual Studio Code」，
   允许后同源不再询问。
-- 括号内的中文目录会被 `encodeURI` 编码，VS Code 能正确还原；`#` / `?` 也做了转义。
-- **文件深链不等于打开工程**：目标远程没有任何「打开了这个仓库」的窗口时，VS Code 会新建一个
-  空白工作区窗口，只把文件塞进编辑器，资源管理器显示「无打开的文件夹」。卡片因此额外给一排
-  「打开工程」按钮，指向同一 `root` 的目录深链（`vscode://vscode-remote/ssh-remote+okm182/<root>`）；
-  先开工程、再点文件，VS Code 会复用同一个窗口并在其中定位。
-- 这套只解决「打开文件/工程并定位行列」，不提供 HMR、Vite Inspect 或 dev server 的 openInEditor。
+- 中文目录、空格、`#` / `?` 都由 `URLSearchParams` 处理，扩展侧还原。
+- 扩展行为：工程已开 → 只定位不动窗口；未开 → `openFolder(forceNewWindow: true)` 开新窗口，
+  新窗口激活后消费 pending 并定位（不能用 `updateWorkspaceFolders()`，那会 reload 窗口）。
+- `base` 写 `vscode://file` / `vscode://vscode-remote/...` 仍然支持（`isEditorProtocolBase()`
+  识别后按路径拼接，`editorLinkUrl` / `editorFolderUrl` 的老行为），但那只开文件不设工程根。
+- 这套只解决「打开工程并定位行列」，不提供 HMR、Vite Inspect 或 dev server 的 openInEditor。
 
 ## 开发
 

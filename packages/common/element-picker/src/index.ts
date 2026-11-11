@@ -16,6 +16,8 @@ export {
   editorLinkId,
   editorFolderUrl,
   editorLinkUrl,
+  isEditorProtocolBase,
+  remoteFromBase,
   orderEditorLinks,
   readEditorTarget,
   rememberEditorTarget,

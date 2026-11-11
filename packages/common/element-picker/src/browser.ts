@@ -38,10 +38,8 @@ export interface PickerLabels {
   openInEditor: string
   /** 目标选择器的说明（多目标时才有）。 */
   targetHint: string
-  /** 「打开整个工程」按钮文案（文件深链只开文件，不会设资源管理器根目录）。 */
-  openFolder: string
-  /** 「打开工程」那一行的说明。 */
-  folderHint: string
+  /** 用了自定义协议处理器（需要装扩展）时的说明；编辑器自带协议不显示。 */
+  extensionHint: string
   ambiguous: string
   repo: string
   page: string
@@ -66,8 +64,12 @@ export interface PickedDetail {
  * 生产站点跑在服务器上，而开发者用的是本机 VS Code（多半还是 Remote-SSH）：
  * 浏览器拿不到本地文件系统，只能交给编辑器自己的协议处理器。
  *
- * - 本机打开：`{ base: 'vscode://file', root: '/Users/me/proj' }`
- * - Remote-SSH：`{ base: 'vscode://vscode-remote/ssh-remote+okm182', root: '/opt/.../water-treatment' }`
+ * 生产用 `zjarlin.zj-opener` 扩展的 URI handler，一次点击同时开工程并定位：
+ * - 本机：`{ base: 'vscode://zjarlin.zj-opener/open', root: '/Users/me/proj' }`
+ * - Remote-SSH：`{ base: 'vscode://zjarlin.zj-opener/open', root: '/opt/.../proj', remote: 'okm182' }`
+ *
+ * 编辑器自带的 `vscode://file` / `vscode://vscode-remote/...` 也仍支持（按路径拼接），
+ * 但它们只开文件、不设工作区根。
  *
  * `root` 是**编辑器那一侧**的仓库绝对路径，与构建机的路径无关（线上产物由 CI 构建，
  * 两者常常不在同一目录），因此必须由宿主显式配置，不能靠运行时猜。
@@ -79,14 +81,23 @@ export interface EditorLink {
    * 文案会改，标识不该改；省略时退回 `label`，再退回 `base+root`。
    */
   id?: string
-  /** 深链前缀：`vscode://file` / `vscode://vscode-remote/ssh-remote+<主机别名>`。 */
+  /**
+   * 深链前缀，两种形态：
+   *
+   * - 编辑器自带协议：`vscode://file` / `vscode://vscode-remote/ssh-remote+<主机别名>`，
+   *   按「路径」拼接，编辑器自己解析 `:行:列`。
+   * - 扩展 URI handler：任何其它前缀（生产用 `vscode://zjarlin.zj-opener/open`），
+   *   按**查询串**拼 `root` / `file` / `line` / `column` / `remote`。
+   *   这是浏览器侧唯一能做到「一次点击 = 开工程 + 跳到行」的通道：
+   *   浏览器一次用户手势只允许拉起**一次**外部协议，分两步必然被拦。
+   */
   base: string
   /** 代码在编辑器一侧的仓库根绝对路径。 */
   root: string
   /** 按钮文案；默认「在 VS Code 打开」。多目标时必须写清楚是哪一个（本机 / okm182）。 */
   label?: string
-  /** 「打开工程」按钮文案；默认从 `label` 的括号后缀推导（如「打开工程（okm182）」）。 */
-  folderLabel?: string
+  /** Remote-SSH 主机别名；扩展处理器（`vscode://zjarlin.zj-opener/open`）靠它走远程分支。 */
+  remote?: string
 }
 
 export interface SourcePickerOptions {
@@ -189,8 +200,7 @@ const DEFAULT_LABELS: PickerLabels = {
   open: '在编辑器打开',
   openInEditor: '在 VS Code 打开',
   targetHint: '选择在哪台机器上打开（本机 checkout 或 Remote-SSH 远程目录）',
-  openFolder: '打开工程',
-  folderHint: '资源管理器显示「无打开的文件夹」时，先打开工程；之后再点文件会复用该窗口',
+  extensionHint: '需要先装一次 ZJ Opener 扩展：点不了说明还没装（见 element-picker/opener/install.sh）',
   ambiguous: '同名文件，需确认目录',
   repo: '在仓库查看',
   page: '这一页来自',
@@ -223,10 +233,6 @@ const STYLE = `
 .actions a.btn.primary { background: linear-gradient(135deg, #2563eb, #06b6d4); border-color: transparent; color: #06121f; font-weight: 700; }
 .actions select.target { all: unset; cursor: pointer; padding: 5px 9px; border-radius: 8px; background: #17253c; color: #9fb6d4; font-size: 11px; border: 1px dashed #2f4767; max-width: 190px; text-overflow: ellipsis; }
 .actions select.target:hover { border-color: #3b82f6; color: #dbeafe; }
-.folders { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 4px; }
-.folders-hint { flex-basis: 100%; color: #7f93ad; font-size: 10.5px; line-height: 1.5; }
-.folders a.btn { text-decoration: none; cursor: pointer; padding: 4px 9px; border-radius: 8px; background: transparent; color: #93c5fd; font-size: 11px; border: 1px dashed #2f4767; }
-.folders a.btn:hover { background: rgba(37, 99, 235, .16); border-color: #3b82f6; color: #dbeafe; }
 .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 10px 0 0; padding: 7px 9px; border-radius: 9px; background: rgba(37, 99, 235, .12); border: 1px solid rgba(37, 99, 235, .3); font-size: 11.5px; }
 .origin-label { color: #93a4bb; flex: none; }
 .origin-value { color: #cfe3ff; font-weight: 600; }
@@ -243,6 +249,7 @@ const STYLE = `
 .tip { color: #7f93ad; font-size: 10.5px; margin: 8px 0 0; line-height: 1.6; }
 .path { color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; margin-top: 8px; word-break: break-all; }
 .warn { color: #fbbf24; font-size: 10.5px; margin: 8px 0 0; }
+.hint { color: #7f93ad; font-size: 10.5px; line-height: 1.55; margin: 8px 0 0; }
 .none { color: #93a4bb; font-size: 11.5px; line-height: 1.7; margin: 0; }
 `
 
@@ -499,14 +506,6 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
     disable()
   }
 
-  /** 「打开工程」按钮文案：显式配置优先；否则沿用文件按钮标签里的括号后缀（本机 / okm182）。 */
-  function folderButtonLabel(link: EditorLink, index: number): string {
-    if (link.folderLabel) return link.folderLabel
-    const label = link.label ?? (index === 0 ? labels.openInEditor : `${labels.openInEditor} ${index + 1}`)
-    const suffix = /[（(]([^）)]+)[）)]/.exec(label)?.[1]
-    return suffix ? `${labels.openFolder}（${suffix}）` : labels.openFolder
-  }
-
   function renderCard(detail: PickedDetail): void {
     ensureLayer()
     editorLinks = orderEditorLinks(declaredLinks)
@@ -611,28 +610,13 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
       }
       panel.append(actions)
 
-      // 文件深链只能把文件塞进窗口，不会把仓库根设成资源管理器目录：当目标远程
-      // 没有任何「打开了这个工程」的窗口时，VS Code 会新建一个空白工作区窗口，
-      // 表现就是「文件打开了，但左侧无打开的文件夹」。工程深链负责补这一步；
-      // 先开工程后，再点文件，VS Code 会复用同一个窗口。
-      //
-      // 同样只留一个入口：目标跟着上面的选择器走，不再按目标各摆一颗。
-      if (editorLinks.length) {
-        const folders = document.createElement('div')
-        folders.className = 'folders'
-        const foldersHint = document.createElement('span')
-        foldersHint.className = 'folders-hint'
-        foldersHint.textContent = labels.folderHint
-        folders.append(foldersHint)
-        const link = editorLinks[0]
-        const anchor = document.createElement('a')
-        anchor.className = 'btn'
-        anchor.href = editorFolderUrl(link)
-        anchor.textContent = folderButtonLabel(link, 0)
-        anchor.title = anchor.href
-        anchor.addEventListener('click', () => rememberEditorTarget(link))
-        folders.append(anchor)
-        panel.append(folders)
+      // 自定义协议处理器（如 `vscode://zjarlin.zj-opener/open`）需要目标机器装过一次扩展；
+      // 没有扩展时浏览器什么都不会发生，所以把话说在前面，而不是让人以为按钮坏了。
+      if (editorLinks.length && !isEditorProtocolBase(editorLinks[0].base)) {
+        const hint = document.createElement('p')
+        hint.className = 'hint'
+        hint.textContent = labels.extensionHint
+        panel.append(hint)
       }
 
       if (detail.candidates.length > 1) {
@@ -858,12 +842,45 @@ export function repoUrl(repo: { baseUrl: string; branch?: string }, location: So
 }
 
 /**
+ * `base` 是否指向编辑器自带协议（`vscode://file` / `vscode://vscode-remote/...`）。
+ *
+ * 这两种由编辑器自己按路径解析 `:行:列`；其余一律当成自定义协议处理器，
+ * 改用查询串传参（处理器需要显式的 `root` / `file` / `line` / `column`）。
+ */
+export function isEditorProtocolBase(base: string): boolean {
+  return /^vscode:\/\/(file|vscode-remote)\b/i.test(base.replace(/\/+$/, ''))
+}
+
+/** 从 `vscode://vscode-remote/ssh-remote+<主机>/<目录>` 里取出主机别名。 */
+export function remoteFromBase(base: string): string | undefined {
+  const match = /^vscode:\/\/vscode-remote\/ssh-remote\+([^/]+)/i.exec(base)
+  return match ? decodeURIComponent(match[1]) : undefined
+}
+
+/** 自定义协议处理器的链接：参数放查询串，处理器自己决定怎么开。 */
+function handlerUrl(link: EditorLink, location: SourceLocation | null): string {
+  const base = link.base.replace(/\/+$/, '')
+  const params = new URLSearchParams()
+  params.set('root', link.root)
+  if (location) {
+    params.set('file', normalizeFile(location.file) ?? location.file)
+    params.set('line', String(location.line))
+    params.set('column', String(location.column))
+  }
+  // 远程目标必须显式给 `remote`：自定义协议的 base 里没有主机信息，
+  // 而编辑器自带协议的那两种形态走的是路径分支，根本到不了这里。
+  if (link.remote) params.set('remote', link.remote)
+  return `${base}?${params.toString()}`
+}
+
+/**
  * 工程深链：`<base><仓库根>`。
  *
  * VS Code 的 `vscode://file/<目录>` / `vscode://vscode-remote/<主机>/<目录>` 会把目录
  * 当作工作区打开（资源管理器根目录就是它）。文件深链不带这层语义，所以两者必须分开。
  */
 export function editorFolderUrl(link: EditorLink): string {
+  if (!isEditorProtocolBase(link.base)) return handlerUrl(link, null)
   const base = link.base.replace(/\/+$/, '')
   const root = link.root.replace(/\\/g, '/').replace(/\/+$/, '')
   return `${base}${encodeURI(root).replace(/#/g, '%23').replace(/\?/g, '%3F')}`
@@ -876,6 +893,7 @@ export function editorFolderUrl(link: EditorLink): string {
  * `:行:列` 放在末尾，与编辑器 CLI 的 `file:line:column` 一致。
  */
 export function editorLinkUrl(link: EditorLink, location: SourceLocation): string {
+  if (!isEditorProtocolBase(link.base)) return handlerUrl(link, location)
   const base = link.base.replace(/\/+$/, '')
   const root = link.root.replace(/\\/g, '/').replace(/\/+$/, '')
   const file = normalizeFile(location.file) ?? location.file

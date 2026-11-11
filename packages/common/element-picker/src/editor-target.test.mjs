@@ -82,3 +82,108 @@ test('稳定标识优先 id，再退回 label，最后退回 base+root', () => {
 test('存储键按站点隔离，读不到时不抛错', () => {
   assert.equal(typeof EDITOR_TARGET_STORAGE_KEY, 'string')
 })
+
+// 深链构造：编辑器自带协议按路径拼；自定义协议处理器按查询串拼。
+// 「一次点击 = 开工程 + 跳到行」只能靠单个通道（浏览器一次手势只允许拉起一次
+// 外部协议），所以处理器链接必须把 root / file / line / column 都带全。
+import {
+  editorLinkUrl,
+  editorFolderUrl,
+  isEditorProtocolBase,
+  remoteFromBase
+} from './browser.ts'
+
+const local = { base: 'vscode://file', root: '/repo' }
+
+test('编辑器自带协议按路径拼接，行列为冒号后缀', () => {
+  assert.equal(
+    editorLinkUrl(local, { file: 'ui/src/A.vue', line: 12, column: 3 }),
+    'vscode://file/repo/ui/src/A.vue:12:3'
+  )
+})
+
+test('Remote-SSH 的 base 能取回主机别名', () => {
+  const remote = { base: 'vscode://vscode-remote/ssh-remote+okm182', root: '/repo' }
+  assert.equal(remoteFromBase(remote.base), 'okm182')
+  assert.equal(
+    editorLinkUrl(remote, { file: 'ui/src/A.vue', line: 1, column: 1 }),
+    'vscode://vscode-remote/ssh-remote+okm182/repo/ui/src/A.vue:1:1'
+  )
+})
+
+test('编辑器协议与自定义处理器可区分', () => {
+  assert.equal(isEditorProtocolBase('vscode://file'), true)
+  assert.equal(isEditorProtocolBase('vscode://vscode-remote/ssh-remote+okm182'), true)
+  assert.equal(isEditorProtocolBase('editor://open'), false)
+})
+
+test('自定义处理器把参数放进查询串，含 remote', () => {
+  const handler = { base: 'editor://open', root: '/repo', remote: 'okm182' }
+  const url = editorLinkUrl(handler, { file: 'ui/src/A.vue', line: 12, column: 3 })
+  const parsed = new URL(url)
+  assert.equal(parsed.protocol, 'editor:')
+  assert.equal(parsed.searchParams.get('root'), '/repo')
+  assert.equal(parsed.searchParams.get('file'), 'ui/src/A.vue')
+  assert.equal(parsed.searchParams.get('line'), '12')
+  assert.equal(parsed.searchParams.get('column'), '3')
+  assert.equal(parsed.searchParams.get('remote'), 'okm182')
+})
+
+test('自定义处理器的工程链接不带 file/line（只开工程）', () => {
+  const handler = { base: 'editor://open', root: '/repo' }
+  const parsed = new URL(editorFolderUrl(handler))
+  assert.equal(parsed.searchParams.get('root'), '/repo')
+  assert.equal(parsed.searchParams.get('file'), null)
+  assert.equal(parsed.searchParams.get('line'), null)
+})
+
+test('中文与空格路径经处理器不丢字符', () => {
+  const handler = { base: 'editor://open', root: '/opt/公司的项目/water treatment' }
+  const parsed = new URL(editorLinkUrl(handler, { file: 'ui/src/甲.vue', line: 5, column: 2 }))
+  assert.equal(parsed.searchParams.get('root'), '/opt/公司的项目/water treatment')
+  assert.equal(parsed.searchParams.get('file'), 'ui/src/甲.vue')
+})
+
+// 正式通道：VS Code 扩展 URI handler。authority 必须是 `<publisher>.<name>`，
+// 否则 VS Code 会去装一个不存在的扩展（「无法安装扩展 …」），什么都不会发生。
+const opener = { base: 'vscode://zjarlin.zj-opener/open', root: '/repo' }
+
+test('扩展处理器链接：vscode:// 前缀 + open 路径 + 查询串', () => {
+  assert.equal(isEditorProtocolBase(opener.base), false)
+  const url = editorLinkUrl(opener, { file: 'ui/src/A.vue', line: 12, column: 3 })
+  assert.ok(url.startsWith('vscode://zjarlin.zj-opener/open?'))
+  const parsed = new URL(url)
+  assert.equal(parsed.protocol, 'vscode:')
+  assert.equal(parsed.host, 'zjarlin.zj-opener')
+  assert.equal(parsed.pathname, '/open')
+  assert.equal(parsed.searchParams.get('root'), '/repo')
+  assert.equal(parsed.searchParams.get('file'), 'ui/src/A.vue')
+  assert.equal(parsed.searchParams.get('line'), '12')
+  assert.equal(parsed.searchParams.get('column'), '3')
+  // 本机目标不该带 remote，否则扩展会走 Remote-SSH 分支。
+  assert.equal(parsed.searchParams.get('remote'), null)
+})
+
+test('扩展处理器 + remote：远程目标带 remote 主机别名', () => {
+  const remoteOpener = {
+    base: 'vscode://zjarlin.zj-opener/open',
+    root: '/opt/公司的项目/water-treatment',
+    remote: 'okm182'
+  }
+  const parsed = new URL(editorLinkUrl(remoteOpener, { file: 'ui/src/A.vue', line: 1, column: 1 }))
+  assert.equal(parsed.searchParams.get('remote'), 'okm182')
+  assert.equal(parsed.searchParams.get('root'), '/opt/公司的项目/water-treatment')
+})
+
+test('远程目标必须显式写 remote：处理器 base 里推不出主机', () => {
+  const inferred = { base: 'vscode://zjarlin.zj-opener/open', root: '/opt/app' }
+  assert.equal(remoteFromBase(inferred.base), undefined)
+  const parsed = new URL(editorLinkUrl(inferred, { file: 'a.ts', line: 1, column: 1 }))
+  assert.equal(parsed.searchParams.get('remote'), null)
+})
+
+test('Windows 绝对路径经扩展处理器原样保留（扩展侧再归一）', () => {
+  const win = { base: 'vscode://zjarlin.zj-opener/open', root: 'C:/Users/me/proj' }
+  const parsed = new URL(editorLinkUrl(win, { file: 'ui/src/A.vue', line: 2, column: 1 }))
+  assert.equal(parsed.searchParams.get('root'), 'C:/Users/me/proj')
+})
