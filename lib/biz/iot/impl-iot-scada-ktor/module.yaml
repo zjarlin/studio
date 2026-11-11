@@ -9,6 +9,8 @@ dependencies:
   - ../iot-scada
   - ../device-runtime
   - ../../../common/core/impl-application-ktor: exported
+  # 在线调用接口能力的 JVM 实现（组态与其它应用共用同一份网络策略）。
+  - ../../../common/online-openapi/impl-online-openapi-ktor: exported
   - ../../../common/database/impl-database-ktor
   - $libs.kotlinx.coroutines.core
 

@@ -7,8 +7,6 @@ import org.koin.core.annotation.Module
 import org.koin.core.annotation.Single
 import site.addzero.starter.database.DatabaseConfigSpi
 import site.addzero.studio.scada.runtime.ScadaNodeSettings
-import java.net.URI
-import java.util.Locale
 
 @Module
 @Configuration
@@ -28,18 +26,8 @@ interface ScadaHostConfigSpi {
     /** 画面变量计算使用的 Node 可执行文件；桌面由打包运行时通过环境变量注入。 */
     val nodeExecutable: String
 
-    /** `HTTP_REQUEST` 动作的精确 origin 白名单；默认空白名单即全部拒绝（本站自身除外）。 */
-    val httpActionAllowedOrigins: Set<String>
-
-    /**
-     * 应用对外公开地址（`app.publicBaseUrl`）。它的 origin 天然可信：
-     * 组态接口资产最常用的就是本站管理接口，要求运维再抄一遍进白名单只会漏配。
-     * 为空表示没有本站地址可信任。
-     */
-    val publicBaseUrl: String?
-
-    /** 单次 HTTP 动作的请求超时。 */
-    val httpActionTimeoutMillis: Long
+    // HTTP 动作的白名单、本站地址与超时已归 `OnlineOpenApiConfigSpi`（`online-openapi` 包）：
+    // 组态与其它应用共用同一份在线调用策略，这里不再重复声明。
 }
 
 /**
@@ -70,26 +58,6 @@ class ApplicationConfigScadaHostConfigSpi(
             defaultValue = "node",
         )
 
-    override val httpActionAllowedOrigins: Set<String>
-        get() = csv(
-            path = "app.scada.httpAction.allowedOrigins",
-            environmentName = "SCADA_HTTP_ACTION_ALLOWED_ORIGINS",
-        ).mapTo(linkedSetOf(), ::origin)
-
-    override val publicBaseUrl: String?
-        get() = text(
-            path = "app.publicBaseUrl",
-            environmentName = "PUBLIC_BASE_URL",
-            defaultValue = "",
-        ).takeIf(String::isNotEmpty)
-
-    override val httpActionTimeoutMillis: Long
-        get() = positiveLong(
-            path = "app.scada.httpAction.timeoutMillis",
-            environmentName = "SCADA_HTTP_ACTION_TIMEOUT_MILLIS",
-            defaultValue = 10_000,
-        )
-
     private fun text(path: String, environmentName: String, defaultValue: String): String =
         raw(path, environmentName) ?: defaultValue
 
@@ -97,19 +65,6 @@ class ApplicationConfigScadaHostConfigSpi(
         val value = raw(path, environmentName) ?: return defaultValue
         return value.toBooleanStrictOrNull()
             ?: throw IllegalStateException("配置 $path 必须是 true 或 false")
-    }
-
-    private fun positiveLong(path: String, environmentName: String, defaultValue: Long): Long {
-        val value = raw(path, environmentName) ?: return defaultValue
-        val parsed = value.toLongOrNull()
-            ?: throw IllegalStateException("配置 $path 必须是整数")
-        require(parsed > 0) { "配置 $path 必须大于 0" }
-        return parsed
-    }
-
-    private fun csv(path: String, environmentName: String): List<String> {
-        val value = raw(path, environmentName) ?: return emptyList()
-        return value.split(',').map(String::trim).filter(String::isNotEmpty)
     }
 
     /**
@@ -123,28 +78,5 @@ class ApplicationConfigScadaHostConfigSpi(
             ?.trim()?.takeIf(String::isNotEmpty)?.let { return it }
         return runCatching { property.getList() }.getOrNull()
             ?.joinToString(",")?.trim()?.takeIf(String::isNotEmpty)
-    }
-
-    /** 只接受无凭据、无路径、无查询的精确 HTTP(S) origin，并归一成 `scheme://host:port`。 */
-    private fun origin(value: String): String {
-        val uri = try {
-            URI(value)
-        } catch (error: Exception) {
-            throw IllegalStateException("SCADA 配置的 HTTP 动作 origin 无法解析：$value（${error.message.orEmpty()}）")
-        }
-        val scheme = uri.scheme?.lowercase(Locale.ROOT)
-        require(
-            scheme in setOf("http", "https") && !uri.host.isNullOrBlank() &&
-                uri.userInfo == null && uri.query == null && uri.fragment == null &&
-                (uri.path.isNullOrEmpty() || uri.path == "/"),
-        ) {
-            "SCADA 配置的 HTTP 动作 origin 只允许精确 origin：$value"
-        }
-        val port = when {
-            uri.port >= 0 -> uri.port
-            scheme == "https" -> 443
-            else -> 80
-        }
-        return "$scheme://${uri.host.lowercase(Locale.ROOT)}:$port"
     }
 }

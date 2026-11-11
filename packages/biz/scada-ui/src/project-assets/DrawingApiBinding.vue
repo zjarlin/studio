@@ -2,10 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from '../host/i18n'
 import type { DrawingBinding } from '../graphics/scene.mjs'
-import { parseValuePath } from '../graphics/api-value.mjs'
+import { parseValuePath } from '@zjarlin/online-openapi-ui/api-value.mjs'
 import { API_SCRIPT_MAX } from '../graphics/scene.mjs'
 import { parse } from '../runtime/script.mjs'
-import ApiFieldProbe from './ApiFieldProbe.vue'
+import { ApiFieldProbe } from '@zjarlin/online-openapi-ui'
+import { invokeProjectApi } from './api-polling'
 
 // 接口取值配置：接口资产 + 取值方式（字段路径 / 取值脚本）+ 有效期。
 //「试读选字段」由 ApiFieldProbe 承担（试读请求、变量 JSON、字段清单都在那里），
@@ -138,8 +139,9 @@ function changeScript(value: string) {
         <!-- 试读不放进 label：点字段按钮不该触发「聚焦路径输入框」的标签语义。 -->
         <ApiFieldProbe
           :code="code"
-          :project-id="projectId"
+          :context-id="projectId"
           :current-path="path"
+          :invoke="({ code: target, variables }) => invokeProjectApi(projectId ?? '', target, variables)"
           @pick="pickField"
         />
       </template>

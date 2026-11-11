@@ -1,0 +1,22 @@
+{
+  "name": "@zjarlin/online-openapi-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "接口资产（方法 + URL + 请求头 + 请求体）的编辑、OpenAPI/curl 导入与在线调用能力，任何应用都可复用",
+  "exports": {
+    ".": "./src/index.ts",
+    "./src/*": "./src/*",
+    "./components/*": "./src/components/*",
+    "./openapi.mjs": "./src/openapi.mjs",
+    "./curl.mjs": "./src/curl.mjs",
+    "./api-value.mjs": "./src/api-value.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  }
+}

@@ -1,0 +1,39 @@
+/** 接口资产的持久化形状：与宿主资产库同一份契约（组态资产库、独立接口库都能实现）。 */
+export interface ApiAsset {
+  id: string
+  revision: string
+  code: string
+  name: string
+  kind: string
+  content: Record<string, unknown>
+}
+
+export interface ApiAssetWrite {
+  id?: string
+  expectedRevision: string
+  code: string
+  name: string
+  kind: 'API'
+  content: Record<string, unknown>
+}
+
+/** 一次在线调用的结果：状态码 + 原始响应体（调用方自行解析 JSON 或按文本处理）。 */
+export interface ApiInvocation {
+  status: number
+  body: string
+}
+
+/**
+ * 宿主端口：包只定义「接口库要做什么」，具体落库、鉴权和网络策略由宿主实现。
+ * 组态宿主用项目资产库实现，独立应用可以换成自己的表或远程服务。
+ */
+export interface ApiLibraryPorts {
+  /** 按接口标识发起一次真实请求；`variables` 供 URL/头/体里的 `{{name}}` 取值。 */
+  invoke(input: { code: string; variables: Record<string, unknown> }): Promise<ApiInvocation | undefined>
+  /** 保存（新建或按 expectedRevision 更新）并返回最新资产清单。 */
+  save(write: ApiAssetWrite): Promise<ApiAsset[]>
+  /** 删除仍未被引用的接口资产并返回最新资产清单。 */
+  archive(input: { id: string; expectedRevision: string }): Promise<ApiAsset[]>
+  /** 可选：把粘贴的 curl 交给宿主的 AI 整理能力；未注入时对话框只保留本地解析。 */
+  refineCurl?(curl: string): Promise<unknown>
+}

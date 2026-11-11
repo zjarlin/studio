@@ -66,7 +66,7 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 | `/scada/runtime` | 运行预览（同一画布切运行态，隐藏页） |
 | `/scada/script` | 脚本管理（在线写代码 + 沙箱试算） |
 | `/scada/symbols` | 图元工坊（项目图元资产、模板变量与画布参数） |
-| `/scada/apis` | 接口库（Postman 式接口资产，画面事件直接引用） |
+| `/scada/apis` | 接口库（复用 `@zjarlin/online-openapi-ui` 的编辑器与导入，画面事件直接引用） |
 | `/scada/trend`、`/scada/control` 等 | 能力页，全部在本包 `capabilities/` |
 
 ## 3. 数据与 SQL（图元必须落库）

@@ -1,0 +1,13 @@
+product: jvm/lib
+
+apply:
+  - ../../../../build-config/common-jvm.module-template.yaml
+  - ../../../../build-config/dependency-injection.module-template.yaml
+
+dependencies:
+  - ../spi-online-openapi: exported
+  - ../../core/impl-application-ktor: exported
+  - $libs.kotlinx.coroutines.core
+
+test-dependencies:
+  - $libs.ktor.server.test.host

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import ProjectSymbolLibrary from '../graphics/symbol-library/ProjectSymbolLibrary.vue'
-import ApiLibraryPanel from '../graphics/api-library/ApiLibraryPanel.vue'
+import { ApiLibraryPanel, type ApiLibraryPorts } from '@zjarlin/online-openapi-ui'
+import { saveScadaAsset, archiveScadaAsset } from '../api/scadaApi'
+import { invokeProjectApi } from '../project-assets/api-polling'
+import request from '../host/request'
 import { scadaClient, type ScadaResource } from './desktop'
 import type { WorkshopTab } from './useProjectWorkspace'
 
@@ -20,7 +23,27 @@ const emit = defineEmits<{
   saving: [value: boolean]
 }>()
 
+/** 接口库端口：项目资产库的保存/删除 + 后端 HTTP_REQUEST 动作 + 宿主的 AI 整理。 */
+const apiPorts: ApiLibraryPorts = {
+  invoke: ({ code, variables }) => invokeProjectApi(props.projectId, code, variables),
+  save: (write) => saveScadaAsset(props.projectId, write).then((state) => state.assets ?? []),
+  archive: (input) => archiveScadaAsset(props.projectId, input).then((state) => state.assets ?? []),
+  refineCurl: async (curl) => {
+    const response = await request.post<Record<string, unknown>>({
+      url: '/agent/structured-output',
+      timeout: 180000,
+      data: { agentCode: 'scadaApiCurl', input: { curl } }
+    })
+    return response
+  }
+}
+
 const assets = ref<ScadaResource[]>([])
+
+/** 接口库回写的资产清单与项目资产同一形状；这里只做类型收敛，不复制一份结构。 */
+function setAssets(next: { id: string; code: string; name: string; kind: string; revision: string; content: Record<string, unknown> }[]) {
+  assets.value = next as ScadaResource[]
+}
 const loaded = ref(false)
 // 两个页签都保持挂载、只切换可见性：切回来时未保存草稿与对话框状态仍在。
 const loading = ref(false)
@@ -86,7 +109,7 @@ void load()
           :project-id="projectId"
           :assets="assets"
           :disabled="disabled || loading"
-          @assets="assets = $event"
+          @assets="setAssets"
           @dirty="setDirty('symbols', $event)"
           @saving="onSaving"
         />
@@ -100,10 +123,12 @@ void load()
         />
         <ApiLibraryPanel
           v-else-if="loaded"
-          :project-id="projectId"
+          :context-id="projectId"
           :assets="assets"
+          :ports="apiPorts"
           :disabled="disabled || loading"
-          @assets="assets = $event"
+          reference-hint="画面事件与图元的接口取值"
+          @assets="setAssets"
           @dirty="setDirty('apis', $event)"
           @saving="onSaving"
         />

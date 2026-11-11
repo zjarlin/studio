@@ -1,7 +1,7 @@
 package site.addzero.biz.iot.scada
 
+import site.addzero.onlineopenapi.OnlineOpenApiContent
 import site.addzero.platform.core.ValidationException
-import java.net.URI
 import java.util.Locale
 
 internal fun validateHeader(code: String, name: String, kind: String) {
@@ -423,65 +423,11 @@ private fun symbolNumber(value: Any?, minimum: Double, maximum: Double): Boolean
     return number.isFinite() && number in minimum..maximum
 }
 
-/** 接口资产：Postman 式的「方法 + URL + 头 + 体」配方；只存声明，不含凭据。 */
-private val API_METHODS = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
-private val API_HEADER_NAME = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}")
-private val API_PLACEHOLDER = Regex("\\{\\{\\s*[A-Za-z_][A-Za-z0-9_.-]{0,63}\\s*\\}\\}")
-private val API_FORBIDDEN_HEADERS = setOf(
-    "host", "content-length", "connection", "upgrade", "transfer-encoding", "expect",
-)
-
-internal fun validateApiContent(content: Map<String, Any?>) {
-    if (content.keys.any { it !in setOf("method", "url", "headers", "body", "description") }) {
-        throw ValidationException("接口内容包含未支持字段")
-    }
-    val method = content["method"] as? String
-    if (method !in API_METHODS) {
-        throw ValidationException("接口方法只支持 GET、POST、PUT、PATCH、DELETE 或 HEAD")
-    }
-    val url = content["url"] as? String
-    if (url == null || url.isBlank() || url.length > 2048) {
-        throw ValidationException("接口地址需要 1 至 2048 个字符")
-    }
-    // {{name}} 是运行态变量占位符；保存时先替换成安全字符再校验 URL 结构。
-    val sample = API_PLACEHOLDER.replace(url, "x")
-    val uri = try {
-        URI(sample)
-    } catch (error: Exception) {
-        throw ValidationException("接口地址格式不正确：${error.message.orEmpty()}")
-    }
-    if (uri.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https") ||
-        uri.host.isNullOrBlank() || uri.userInfo != null || uri.fragment != null
-    ) {
-        throw ValidationException("接口地址必须是无凭据、无片段的 HTTP(S) URL")
-    }
-    val headers = content["headers"]
-    if (headers != null) {
-        val values = headers as? Map<*, *> ?: throw ValidationException("接口请求头应为对象")
-        if (values.size > 32) throw ValidationException("接口请求头最多 32 项")
-        for ((nameValue, headerValue) in values) {
-            val name = nameValue as? String ?: throw ValidationException("接口请求头名称不合法")
-            if (!API_HEADER_NAME.matches(name) || name.lowercase(Locale.ROOT) in API_FORBIDDEN_HEADERS) {
-                throw ValidationException("接口请求头名称不合法：$name")
-            }
-            val text = headerValue as? String ?: throw ValidationException("接口请求头 $name 的值不合法")
-            if (text.length > 2000 || text.any { it == '\r' || it == '\n' }) {
-                throw ValidationException("接口请求头 $name 的值不合法")
-            }
-        }
-    }
-    val body = content["body"]
-    if (body != null) {
-        if (body !is String || body.length > 65536) throw ValidationException("接口请求体不能超过 64 KiB")
-        if (method in setOf("GET", "HEAD") && body.isNotBlank()) {
-            throw ValidationException("GET/HEAD 接口不能配置请求体")
-        }
-    }
-    val description = content["description"]
-    if (description != null && (description !is String || description.length > 200)) {
-        throw ValidationException("接口说明不能超过 200 个字符")
-    }
-}
+/**
+ * 接口资产内容校验只有一份实现：`OnlineOpenApiContent`（`online-openapi` 包）。
+ * 这里保留同名入口，既有调用方（资产保存、导入、脚本沙箱）不受影响。
+ */
+internal fun validateApiContent(content: Map<String, Any?>) = OnlineOpenApiContent.validate(content)
 
 /**
  * 脚本资产内容：源码 + 说明。

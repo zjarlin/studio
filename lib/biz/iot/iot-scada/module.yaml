@@ -8,6 +8,8 @@ apply:
 dependencies:
   - ../iot-contracts: exported
   - ../iot-assembly: exported
+  # 在线调用接口能力的唯一实现；组态只消费，不再自己维护 HTTP 策略。
+  - ../../../common/online-openapi/spi-online-openapi: exported
 
 test-dependencies:
   - ../iot-test-support
