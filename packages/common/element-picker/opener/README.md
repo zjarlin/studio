@@ -84,5 +84,12 @@ ZJ_OPENER_URI="vscode://zjarlin.zj-opener/open?root=/tmp/proj&file=src/a.ts&line
 ## 测试
 
 ```bash
-node --test        # uri-args.test.mjs（纯解析）+ extension.test.mjs（假 vscode 跑状态机）
+node --test        # 20 条：
+                   #  uri-args.test.mjs       纯解析（root/remote/Windows 盘符/中文）
+                   #  extension.test.mjs      假 vscode 跑状态机（未开/已开/remote/过期 pending）
+                   #  link-contract.test.mjs  跨包契约：浏览器侧 editorLinkUrl() 生成的链接
+                   #                          必须被扩展侧 parseQuery() 原样还原
 ```
+
+`link-contract.test.mjs` 直接 import `../src/browser.ts`（Node ≥22 的类型剥离），
+所以「浏览器拼的串」和「扩展解析的串」永远只有一份约定，改参数名会立刻红。
