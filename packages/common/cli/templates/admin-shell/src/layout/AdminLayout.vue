@@ -99,11 +99,14 @@ provide('openSettings', () => {
   settingsVisible.value = true
 })
 
+// 必须同时盯 route.name：菜单路由是异步装配的，直接访问深层地址时首帧先命中兜底路由，
+// 装配完成后 path/fullPath 没变、只有 name 与 meta 变了 —— 只盯 fullPath 会让
+// 「刷新后页签消失，再点一下才出现」。
 watch(
-  () => route.fullPath,
+  [() => route.fullPath, () => route.name],
   () => {
     mobileMenuOpen.value = false
-    if (!route.name || (route.meta.hidden && !route.meta.showTab)) {
+    if (!route.name || route.name === 'not-found' || (route.meta.hidden && !route.meta.showTab)) {
       return
     }
     tabs.value = upsertTab(tabs.value, {
