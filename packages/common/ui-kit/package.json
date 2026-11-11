@@ -28,6 +28,7 @@
     "./types/crud": "./src/types/crud.ts",
     "./utils/*": "./src/utils/*",
     "./components/Backtop": "./src/components/Backtop/index.vue",
+    "./components/BrandIcon": "./src/components/BrandIcon/index.ts",
     "./components/Qrcode": "./src/components/Qrcode/index.ts",
     "./components/InputPassword": "./src/components/InputPassword/index.ts",
     "./components/XButton": "./src/components/XButton/index.ts",
