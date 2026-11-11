@@ -1,11 +1,11 @@
-// 门禁的回归测试：七个坏法各给一个最小夹具，确认都能被抓到；
+// 门禁的回归测试：八个坏法各给一个最小夹具，确认都能被抓到；
 // 再给一个合规夹具，确认不会误报。用 node:test，与应用无关，随 studio 一起发布。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { checkFeaturePackages, checkInstalledMenus, readLiveMenuComponents, summarize } from './index.mjs'
+import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, readLiveMenuComponents, summarize } from './index.mjs'
 
 const roots = []
 function fixture() {
@@ -210,5 +210,41 @@ test('迁移重放只认准动了显隐状态的语句', () => {
   assert.deepEqual([...readLiveMenuComponents(root)], ['iot/b/index'])
 })
 
+// —— 第八条：宿主声明的 studio 依赖必须真实存在 ——
+//
+// water-treatment 的 main 曾引用 @zjarlin/axios-configuration，而 studio 的 pin 停在
+// 那个包被合入之前：干净检出上 npm ci 直接失败，本地因 node_modules 残留而看不出来。
+
+test('宿主依赖指向 studio 里不存在的目录：报出且点明 pin 可能没升', () => {
+  const root = fixture()
+  write(root, 'ui/package.json', JSON.stringify({
+    dependencies: { '@zjarlin/axios-configuration': 'file:../studio/packages/common/axios-configuration' }
+  }))
+  const { problems } = checkHostDependencies(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /@zjarlin\/axios-configuration/)
+  assert.match(problems[0], /没有这个目录/)
+})
+
+test('宿主依赖声明的包名与目录里的 name 不一致：报出', () => {
+  const root = fixture()
+  write(root, 'studio/packages/common/ui-kit/package.json', JSON.stringify({ name: '@zjarlin/other' }))
+  write(root, 'ui/package.json', JSON.stringify({
+    dependencies: { '@zjarlin/ui-kit': 'file:../studio/packages/common/ui-kit' }
+  }))
+  const { problems } = checkHostDependencies(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /name 是 `@zjarlin\/other`/)
+})
+
+test('非 file: 依赖与 studio 外的路径不归本条判定', () => {
+  const root = fixture()
+  write(root, 'ui/package.json', JSON.stringify({
+    dependencies: { vue: '^3.5.0', '@zjarlin/local': 'file:../somewhere-else' }
+  }))
+  assert.deepEqual(checkHostDependencies(root).problems, [])
+})
+
 test.after(() => cleanup())
+
 

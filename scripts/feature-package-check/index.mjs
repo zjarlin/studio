@@ -6,7 +6,7 @@
 // `src/views/iot/alert/**` + `src/features/alarm/**` 拼出一个告警。装 `@zjarlin/iot-ui`
 // 并不等于装上告警，因为告警的 API 在别的目录、样式在别的地方，换一个宿主就得再拼一遍。
 //
-// 所以把「完备」定义成可机械判定的七条，逐条必须为 0：
+// 所以把「完备」定义成可机械判定的八条，逐条必须为 0：
 //
 //   1. 包清单契约：导出 `./pages` → 包根 `pages.ts`，页面落在 `<包>/src/views`。
 //      这是 page-packages.ts 的发现契约；破了它，装上了也静默不注册。
@@ -508,4 +508,57 @@ export function checkInstalledMenus(appRoot) {
     )
   }
   return { problems, components: live.size }
+}
+
+// —— 宿主依赖可解析：`ui/package.json` 指向 studio 的每一条 file: 依赖都要真实存在 ——
+//
+// 「装一个依赖就完备组装」的前提是那个依赖装得上。宿主写
+// `"@zjarlin/xxx": "file:../studio/packages/<桶>/<目录>"`，而 studio 里没有那个目录时，
+// 干净检出上 `npm ci` 直接失败；本地则因为 node_modules 里留着上一轮的软链，看着一切正常。
+// water-treatment 的 main 一度就是这样：`7ca17d7` 加了 `@zjarlin/axios-configuration`，
+// 但 studio 的 pin 还停在那个包被合入之前的提交，该包只在另一条分支上。
+//
+// 只检查 `file:` 且落在 studio 内的依赖；npm 包、workspace:、其它相对路径不归本门禁判定。
+export function checkHostDependencies(appRoot) {
+  const problems = []
+  const manifestFile = join(appRoot, 'ui/package.json')
+  if (!existsSync(manifestFile)) return { problems }
+
+  let manifest
+  try {
+    manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
+  } catch (error) {
+    return { problems: [`ui/package.json 不是合法 JSON：${error.message}`] }
+  }
+
+  const declared = { ...manifest.dependencies, ...manifest.devDependencies }
+  const studioRoot = toPosix(join(appRoot, 'studio'))
+  for (const [name, spec] of Object.entries(declared)) {
+    if (typeof spec !== 'string' || !spec.startsWith('file:')) continue
+    const target = toPosix(resolve(appRoot, 'ui', spec.slice('file:'.length)))
+    if (!target.startsWith(studioRoot + '/')) continue
+
+    const packageFile = join(target, 'package.json')
+    if (!existsSync(packageFile)) {
+      problems.push(
+        `ui/package.json 声明了 \`${name}\` → \`${spec}\`，但 studio 里没有这个目录（缺 package.json）。` +
+          `多半是 studio pin 没跟着升：把子模块更新到包含该包的提交，或去掉这条依赖。`
+      )
+      continue
+    }
+    let nested
+    try {
+      nested = JSON.parse(readFileSync(packageFile, 'utf8'))
+    } catch (error) {
+      problems.push(`\`${name}\` 指向的 studio 包清单不是合法 JSON（${error.message}）`)
+      continue
+    }
+    if (nested.name !== name) {
+      problems.push(
+        `ui/package.json 声明了 \`${name}\` → \`${spec}\`，但那里 package.json 的 name 是 ` +
+          `\`${nested.name ?? '(缺失)'}\`：装上的是一个名字对不上的包。`
+      )
+    }
+  }
+  return { problems }
 }

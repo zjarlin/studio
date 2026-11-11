@@ -8,7 +8,7 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
-import { checkFeaturePackages, checkInstalledMenus, summarize, CONTRACT } from './index.mjs'
+import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, summarize, CONTRACT } from './index.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // 默认把「本脚本所在仓库」当作应用根：studio/scripts/<x> -> 上溯三级。
@@ -36,6 +36,10 @@ for (const item of coverage) {
 const menuCheck = checkInstalledMenus(appRoot)
 problems.push(...menuCheck.problems)
 
+// 第八条：宿主声明的 studio 依赖必须真实存在，否则「装一个依赖」在干净检出上就失败
+// （water-treatment 的 main 曾引用 studio 里不存在的 @zjarlin/axios-configuration）。
+problems.push(...checkHostDependencies(appRoot).problems)
+
 if (problems.length) {
   console.error(`[feature-package-check] 不合格 ${problems.length} 项：`)
   for (const p of problems) console.error(`  - ${p}`)
@@ -45,5 +49,6 @@ if (problems.length) {
 console.log(
   `[feature-package-check] 通过：${coverage.length} 个页面包都是「一个功能一个包 + 装一个依赖就完备组装」` +
     `（包清单契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用 均为 0）；` +
-    `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供。`
+    `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供，` +
+    `宿主声明的 studio 依赖全部可解析。`
 )
