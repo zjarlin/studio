@@ -93,3 +93,8 @@ export {
   type HostStoragePort,
   type HostWsCache
 } from './storage'
+export {
+  configureIconRenderer,
+  iconRenderer,
+  type IconRendererPort
+} from './icon-renderer'

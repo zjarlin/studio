@@ -8,9 +8,11 @@ import {
   configureHostPermission,
   configureHostStorage,
   configureHostUser,
+  configureIconRenderer,
   type HostUserProfile
 } from '@ui-kit/host'
 import { configureHttpClient, type RequestClient } from '@ui-kit/http'
+import Iconify from '@purge-icons/generated'
 import { Icon } from '@ui-kit/components/Icon'
 import { DictTag } from '@ui-kit/components/DictTag'
 import request from '@/config/axios'
@@ -97,6 +99,8 @@ export const installHostPorts = (): void => {
   configureHostStorage({ useCache, CACHE_KEY })
   // Icon / DictTag 的唯一实现在 ui-kit，宿主只做全局注册与端口注册。
   configureHostComponents({ Icon, DictTag })
+  // iconify 集合的渲染来自本宿主的 purge-icons 构建插件；ui-kit 的 Icon 只认端口。
+  configureIconRenderer({ renderSVG: (icon, options) => Iconify.renderSVG(icon, options) })
   // 宿主 axios 门面的方法集与 ui-kit `RequestClient` 同形（download 返回 Blob）。
   configureHttpClient(request as unknown as RequestClient)
 }
