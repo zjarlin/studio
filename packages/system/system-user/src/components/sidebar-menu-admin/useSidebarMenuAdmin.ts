@@ -1,0 +1,103 @@
+import { computed, ref } from 'vue'
+import { checkPermi, createTranslator } from '@ui-kit/host'
+import type { NavigationItem } from '@ui-kit/components/NavigationMenu'
+import type { SidebarContextMenuItem, SidebarMenuRef, SidebarMenuTarget } from './types'
+
+export interface SidebarMenuAdminOptions {
+  /** 编辑与新建都复用菜单管理的同一个表单，宿主只负责打开它。 */
+  onEditMenu?: (menuId: number) => void
+  onCreateMenu?: (parentId: number) => void
+  /**
+   * 新建/编辑成功后刷新宿主侧栏。
+   *
+   * 侧栏数据来源各宿主不同（重新取权限快照并重建动态路由 / 重新拉导航树），
+   * 共享层不猜数据通道，只在这里等宿主刷完再收尾。
+   */
+  onSaved?: () => void | Promise<void>
+}
+
+/**
+ * 侧栏菜单快捷管理：编辑（名称、图标、路由、排序、上级一次改完）、新建同级/子级。
+ *
+ * 不维护第二份菜单编辑器：所有字段都在菜单管理同一张表单里，提交走同一组接口。
+ * 权限判定走 `@ui-kit/host` 的权限端口，数据与路由刷新由宿主回调注入，
+ * 因此 iot-platform、water-treatment 这类不同壳可以共用同一份实现。
+ */
+export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
+  const tr = createTranslator()
+
+  const visible = ref(false)
+  const x = ref(0)
+  const y = ref(0)
+  const target = ref<SidebarMenuTarget>()
+
+  const canUpdate = () => checkPermi(['system:menu:update'])
+  const canCreate = () => checkPermi(['system:menu:create'])
+  // 没有任何菜单编辑权限时右键不弹空菜单。
+  const editable = computed(() => canUpdate() || canCreate())
+
+  const items = computed<SidebarContextMenuItem[]>(() => {
+    const entries: SidebarContextMenuItem[] = []
+    if (canUpdate()) {
+      entries.push({
+        key: 'edit',
+        label: tr('sidebarMenuAdmin.edit', '编辑菜单'),
+        icon: 'ep:edit-pen'
+      })
+    }
+    if (canCreate()) {
+      entries.push({
+        key: 'create-sibling',
+        label: tr('sidebarMenuAdmin.createSibling', '新建同级菜单'),
+        icon: 'ep:plus',
+        divided: entries.length > 0
+      })
+      entries.push({
+        key: 'create-child',
+        label: tr('sidebarMenuAdmin.createChild', '新建子菜单'),
+        icon: 'ep:folder-add'
+      })
+    }
+    return entries
+  })
+
+  const close = () => {
+    visible.value = false
+  }
+
+  /** 右键命中：`item.data` 由宿主导航树塞入菜单身份，静态路由没有身份就不弹。 */
+  const open = (item: NavigationItem, event: MouseEvent) => {
+    const source = item.data as SidebarMenuRef | undefined
+    if (!source?.menuId || !editable.value) return
+    target.value = { ...source, label: item.label }
+    x.value = event.clientX
+    y.value = event.clientY
+    visible.value = true
+  }
+
+  const handleSelect = (key: string) => {
+    const node = target.value
+    close()
+    if (!node?.menuId) return
+    if (key === 'edit') options.onEditMenu?.(node.menuId)
+    else if (key === 'create-sibling') options.onCreateMenu?.(node.menuParentId ?? 0)
+    else if (key === 'create-child') options.onCreateMenu?.(node.menuId)
+  }
+
+  /** 新建/编辑成功后由宿主表单回调；侧栏刷新交给宿主，共享层不碰接口与路由。 */
+  const handleSaved = async () => {
+    await options.onSaved?.()
+  }
+
+  return {
+    visible,
+    x,
+    y,
+    items,
+    target,
+    open,
+    close,
+    handleSelect,
+    handleSaved
+  }
+}
