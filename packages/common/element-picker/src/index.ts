@@ -19,6 +19,10 @@ export {
   isEditorProtocolBase,
   remoteFromBase,
   orderEditorLinks,
+  readEditorProject,
+  rememberEditorProject,
+  EDITOR_PROJECT_STORAGE_KEY,
+  // 兼容别名（0.1.0 已发布的名字），语义同上，读同一个存储键
   readEditorTarget,
   rememberEditorTarget,
   EDITOR_TARGET_STORAGE_KEY

@@ -92,7 +92,7 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 后者返回结构化的 `SourceLocatorVitePlugin`（`name` + `configResolved` + `transformIndexHtml`），**不 `import type { Plugin } from 'vite'`**：
 宿主常常直接引用 `src/vite.ts` 源码，而 `studio/` 树下没有 `node_modules/vite`，一 import 就会在宿主的 `vue-tsc` 里报 TS2307。
 - `/location`：`parseLocation`、`formatLocation`、`locateElement`、`normalizeFile`、`componentChain`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `ComponentFrame` / `PickedElement` 等类型。
-- `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl`、`orderEditorLinks` / `rememberEditorTarget`（目标记忆）、`editorLinkUrl` / `editorFolderUrl`（深链构造）、`isEditorProtocolBase` / `remoteFromBase`（区分编辑器自带协议与扩展处理器）也被导出。
+- `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl`、`orderEditorLinks` / `rememberEditorProject`（记住上次用的工程路径）、`editorLinkUrl` / `editorFolderUrl`（深链构造）、`isEditorProtocolBase` / `remoteFromBase`（区分编辑器自带协议与扩展处理器）也被导出。
 - `/editor-bridge`：`installInspectorEditorBridge({ editorLink, viteBase })` —— 把官方 `vite-plugin-vue-inspector` 的「打开编辑器」从 dev server 侧换到浏览器侧。
 
 `createSourcePicker` 的选项（`SourcePickerOptions`）：
@@ -103,7 +103,7 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 | `files` | 读注入 HTML 的清单 | 本地 `.vue` 清单来源 |
 | `repo` | — | `{ baseUrl, branch }`，给了就多一个「在仓库查看」 |
 | `editorEndpoint` | `'/__open-in-editor'` | Vite dev server 端点；传 `false` 关闭「在编辑器打开」 |
-| `editorLink` | — | 编辑器协议深链（生产唯一可行的「打开本机文件」方式），单个或数组；数组时只出一个按钮 + 目标选择器 |
+| `editorLink` | — | 编辑器协议深链（生产唯一可行的「用本机 VS Code 打开」方式），单个或数组；数组时只出一个按钮 + 工程路径选择器 |
 | `onPick` / `onChange` | — | 选中 / 激活状态回调 |
 | `describePage` | — | 宿主补一句「这一页来自哪份 schema」 |
 | `labels` | 中文 | 覆盖卡片文案（便于 i18n） |
@@ -164,13 +164,16 @@ vscode://zjarlin.zj-opener/open?root=/Users/me/proj&file=ui/src/App.vue&line=12&
 vscode://zjarlin.zj-opener/open?root=/opt/.../water-treatment&file=ui/src/App.vue&line=12&column=3&remote=okm182
 ```
 
+语义：**永远是当前这台电脑的 VS Code 打开**。两条配置不是「两台机器」，而是同一份仓库的
+两处落点 —— 本地 clone 的工程根，和 Remote-SSH 的远程开发目录（文件在服务器上，窗口仍在本机）。
+
 ```ts
 createSourcePicker({
   editorEndpoint: false,
   editorLink: [
-    { label: '在 VS Code 打开（本机）', base: 'vscode://zjarlin.zj-opener/open', root: '/Users/me/proj' },
+    { label: '本地项目路径', base: 'vscode://zjarlin.zj-opener/open', root: '/Users/me/proj' },
     {
-      label: '在 VS Code 打开（okm182）',
+      label: '远程开发项目路径（okm182）',
       base: 'vscode://zjarlin.zj-opener/open',
       root: '/opt/.../water-treatment',
       remote: 'okm182'
@@ -184,11 +187,12 @@ createSourcePicker({
 - 每台开发机装一次扩展：`studio/packages/common/element-picker/opener/install.sh`（macOS/Linux）
   或 `code --install-extension zj-opener-<ver>.vsix`（Windows）。全平台同一份扩展，
   不含任何原生代码。Remote-SSH 在**本地** VS Code 装。
-- 卡片上**只有一颗**「在 VS Code 打开」+ 目标选择器；没有「打开工程」按钮。扩展未安装时
+- 卡片上**只有一颗**「在 VS Code 打开」+ 工程路径选择器；没有「打开工程」按钮。扩展未安装时
   卡片会显示安装提示，别把它当成链接坏了。
-- `root` 必须是**编辑器那一侧**的仓库绝对路径，与构建机（CI 目录）无关。所以本机 checkout 和
-  Remote-SSH 的远程目录要各写一条，不能互推；数组里第一项是「点组件链」时的默认目标。
-  远程目标必须显式写 `remote`（自定义协议的 `base` 里没有主机信息）。
+- 文案写「本地项目路径 / 远程开发项目路径」，不要写「在哪台机器打开」——打开动作始终发生在**这台电脑**。
+- `root` 必须是**编辑器那一侧**的工程根绝对路径，与构建机（CI 目录）无关。所以本地 clone 和
+  Remote-SSH 的远程目录要各写一条，不能互推；数组里第一项是「点组件链」时的默认路径。
+  远程路径必须显式写 `remote`（自定义协议的 `base` 里没有主机信息）。
 - 按钮是真实 `<a href>`，不是 `window.location.href = …`：Chrome 只承认用户手势驱动的外部协议导航，
   脚本赋值会被静默丢弃（表现：点了没反应）。第一次点会弹「是否允许打开 Visual Studio Code」，
   允许后同源不再询问。
@@ -205,7 +209,7 @@ createSourcePicker({
 pnpm install
 pnpm typecheck      # tsc --noEmit
 pnpm build          # node scripts/build.mjs：产出 dist/（ESM + .d.ts + CJS）
-node --test src/editor-target.test.mjs   # 路径换算与目标选择的纯函数测试
+node --test src/editor-target.test.mjs   # 路径换算与默认工程路径选择的纯函数测试
 npm pack            # 检查发布内容：dist + src + README/LICENSE
 ```
 

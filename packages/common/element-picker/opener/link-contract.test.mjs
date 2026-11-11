@@ -10,7 +10,7 @@ const { parseQuery, folderSpec } = require('./uri-args.js')
 
 const BASE = 'vscode://zjarlin.zj-opener/open'
 
-test('本机目标：浏览器生成的链接，扩展能还原出 root/file/line/column', () => {
+test('本地工程路径：浏览器生成的链接，扩展能还原出 root/file/line/column', () => {
   const link = { base: BASE, root: '/Users/me/proj' }
   const url = editorLinkUrl(link, { file: 'ui/src/App.vue', line: 12, column: 3 })
   const parsed = new URL(url)
@@ -26,7 +26,7 @@ test('本机目标：浏览器生成的链接，扩展能还原出 root/file/lin
   assert.deepEqual(folderSpec(args.root, args.remote), { scheme: 'file', path: '/Users/me/proj' })
 })
 
-test('远程目标（含中文目录）：remote 与 root 都完整过河', () => {
+test('远程工程路径（含中文目录）：remote 与 root 都完整过河', () => {
   const link = {
     base: BASE,
     root: '/opt/cloud-dev/zjarlin/aio/workspace/公司的项目/water-treatment',

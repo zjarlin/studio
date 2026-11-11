@@ -1,6 +1,6 @@
 import { type EditorLink } from './browser.js';
 export interface InspectorEditorBridgeOptions {
-    /** 编辑器目标；第一个是默认动作。省略则不接管（保持官方行为）。 */
+    /** 工程路径；第一条是默认动作。省略则不接管（保持官方行为）。 */
     editorLink?: EditorLink | EditorLink[];
     /** dev server 启动目录在仓库内的相对路径；本仓是 `ui`。 */
     viteBase?: string;

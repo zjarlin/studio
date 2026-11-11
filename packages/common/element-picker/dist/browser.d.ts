@@ -17,8 +17,18 @@ export interface PickerLabels {
     open: string;
     /** 深链按钮文案；配置了 `editorLink` 才出现。 */
     openInEditor: string;
-    /** 目标选择器的说明（多目标时才有）。 */
-    targetHint: string;
+    /**
+     * 工程路径选择器的说明（配置了多条 `editorLink` 才有）。
+     *
+     * 注意语义：**永远是本机的 VS Code 打开**，选项只决定用哪一份工程副本的绝对路径
+     * ——本地 clone，还是 Remote-SSH 的远程开发目录。不是「在哪台机器打开」。
+     */
+    pathHint: string;
+    /**
+     * 旧名字，语义与 `pathHint` 完全相同。
+     * @deprecated 用 {@link pathHint}；保留是为了不破坏已发布的 0.1.0 调用方。
+     */
+    targetHint?: string;
     /** 用了自定义协议处理器（需要装扩展）时的说明；编辑器自带协议不显示。 */
     extensionHint: string;
     ambiguous: string;
@@ -73,9 +83,20 @@ export interface EditorLink {
     base: string;
     /** 代码在编辑器一侧的仓库根绝对路径。 */
     root: string;
-    /** 按钮文案；默认「在 VS Code 打开」。多目标时必须写清楚是哪一个（本机 / okm182）。 */
+    /**
+     * 选择器里的文案；默认「工程路径 N」。
+     *
+     * 配置多条时用它说明这条指向哪一份：本地项目路径，还是远程开发项目路径
+     * （例如「okm182 远程目录」）。它描述的始终是路径，不是「在哪台机器上打开」。
+     */
     label?: string;
-    /** Remote-SSH 主机别名；扩展处理器（`vscode://zjarlin.zj-opener/open`）靠它走远程分支。 */
+    /**
+     * Remote-SSH 主机别名；扩展处理器（`vscode://zjarlin.zj-opener/open`）靠它把
+     * `root` 还原成 `vscode-remote://ssh-remote+<别名><root>`。
+     *
+     * 有它只表示**代码放在那台远程机器上**，窗口仍然由这台电脑的 VS Code 打开
+     * （Remote-SSH 的工作方式），不是「让另一台机器去开编辑器」。
+     */
     remote?: string;
 }
 export interface SourcePickerOptions {
@@ -94,10 +115,12 @@ export interface SourcePickerOptions {
      * 编辑器协议深链（生产环境唯一可用的「打开本机文件」方式）。
      *
      * 生产站点没有 dev server 的 `/__open-in-editor`，但编辑器协议是浏览器内置能力：
-     * 点一下由操作系统拉起本机 VS Code，并（Remote-SSH 时）自动连到对应远程目录。
+     * 点一下由这台电脑的操作系统拉起本机 VS Code；`root` 是远程目录时，走 Remote-SSH
+     * 在那个窗口里打开远程文件——窗口仍然在本机。
      *
-     * 给数组时每个目标各出一颗按钮：同一个仓库常常有多个打开方式（本机 checkout、
-     * okm182 上的远程目录、另一台机器上的镜像），它们的 `root` 各自不同，无法互推。
+     * 给数组时出一个工程路径选择器：同一份仓库常常有两份落点（本地项目路径、
+     * Remote-SSH 的远程开发项目路径），它们的 `root` 各自不同、无法互推。
+     * 两条都由**这台电脑的 VS Code** 打开，区别只是 `root` 指向哪个目录。
      */
     editorLink?: EditorLink | EditorLink[];
     /** 选中回调；插件用它联动宿主（例如把结果推进右栏）。 */
@@ -127,22 +150,43 @@ export interface SourcePickerOptions {
     describePage?: (picked: PickedDetail) => PageOrigin | null;
     labels?: Partial<PickerLabels>;
 }
-/** 「上次用哪个目标打开源码」的存储键；按 origin 隔离，一个站点一条。 */
-export declare const EDITOR_TARGET_STORAGE_KEY = "zjarlin:editor-target";
-/** 目标的稳定标识：`id` → `label` → `base+root`。 */
-export declare function editorLinkId(link: EditorLink): string;
-/** 读取记住的目标标识；隐私模式/配额问题一律当作没记住。 */
-export declare function readEditorTarget(): string | null;
-/** 记住目标；写不进去也不影响本次使用。 */
-export declare function rememberEditorTarget(link: EditorLink): void;
 /**
- * 决定按钮顺序：记住的目标排第一，其余按宿主声明顺序。
+ * 「上次用哪条工程路径打开源码」的存储键；按 origin 隔离，一个站点一条。
+ *
+ * 字符串保留 `editor-target`：0.1.0 已经写进用户浏览器了，改名等于让所有人的
+ * 选择突然忘记一次，而这个值本身没有对错，不值得为文案改名付这个代价。
+ */
+export declare const EDITOR_PROJECT_STORAGE_KEY = "zjarlin:editor-target";
+/**
+ * 旧名字，保留导出以兼容已发布的 0.1.0 调用方。
+ * @deprecated 用 {@link EDITOR_PROJECT_STORAGE_KEY}
+ */
+export declare const EDITOR_TARGET_STORAGE_KEY = "zjarlin:editor-target";
+/** 工程路径条目的稳定标识：`id` → `label` → `base+root`。 */
+export declare function editorLinkId(link: EditorLink): string;
+/** 读取记住的工程路径标识；隐私模式/配额问题一律当作没记住。 */
+export declare function readEditorProject(): string | null;
+/** 记住选中的工程路径；写不进去也不影响本次使用。 */
+export declare function rememberEditorProject(link: EditorLink): void;
+/**
+ * @deprecated 用 {@link readEditorProject}。保留是为了不破坏已发布的 0.1.0 调用方。
+ *
+ * 读的是同一个存储键，所以新旧名字互相认得对方写下的值。
+ */
+export declare const readEditorTarget: typeof readEditorProject;
+/**
+ * @deprecated 用 {@link rememberEditorProject}。保留是为了不破坏已发布的 0.1.0 调用方。
+ */
+export declare const rememberEditorTarget: typeof rememberEditorProject;
+/**
+ * 决定顺序：记住的那条工程路径排第一，其余按宿主声明顺序。
  *
  * 为什么不用 `location.hostname` 自动判定：它只表示「这个页面从哪台机器发出来」，
- * 与「浏览器跑在哪台机器上」无关（局域网里两台机器都用 `192.168.31.151:5179` 访问）。
- * 猜错就会把人送到另一台机器上打开编辑器，因此只认「上一次真的点过哪个」。
+ * 与「这份代码在本机还是远程目录里」无必然关系（局域网里两台机器都用
+ * `192.168.31.151:5179` 访问同一个 dev server）。猜错就是拿错的 root 去拼路径、
+ * 打开一个不存在的目录，因此只认「上一次真的点过哪条」。
  *
- * 第一个永远是默认动作（组件链点击、主按钮）用的目标：选一次，之后不必再挑。
+ * 第一个永远是默认动作（组件链点击、主按钮）用的路径：选一次，之后不必再挑。
  */
 export declare function orderEditorLinks(links: readonly EditorLink[], remembered?: string | null): EditorLink[];
 /** 读取注入到 HTML 的清单；没有就返回空数组（拾取器依然可用）。 */

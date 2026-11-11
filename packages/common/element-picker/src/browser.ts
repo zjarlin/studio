@@ -36,8 +36,18 @@ export interface PickerLabels {
   open: string
   /** 深链按钮文案；配置了 `editorLink` 才出现。 */
   openInEditor: string
-  /** 目标选择器的说明（多目标时才有）。 */
-  targetHint: string
+  /**
+   * 工程路径选择器的说明（配置了多条 `editorLink` 才有）。
+   *
+   * 注意语义：**永远是本机的 VS Code 打开**，选项只决定用哪一份工程副本的绝对路径
+   * ——本地 clone，还是 Remote-SSH 的远程开发目录。不是「在哪台机器打开」。
+   */
+  pathHint: string
+  /**
+   * 旧名字，语义与 `pathHint` 完全相同。
+   * @deprecated 用 {@link pathHint}；保留是为了不破坏已发布的 0.1.0 调用方。
+   */
+  targetHint?: string
   /** 用了自定义协议处理器（需要装扩展）时的说明；编辑器自带协议不显示。 */
   extensionHint: string
   ambiguous: string
@@ -94,9 +104,20 @@ export interface EditorLink {
   base: string
   /** 代码在编辑器一侧的仓库根绝对路径。 */
   root: string
-  /** 按钮文案；默认「在 VS Code 打开」。多目标时必须写清楚是哪一个（本机 / okm182）。 */
+  /**
+   * 选择器里的文案；默认「工程路径 N」。
+   *
+   * 配置多条时用它说明这条指向哪一份：本地项目路径，还是远程开发项目路径
+   * （例如「okm182 远程目录」）。它描述的始终是路径，不是「在哪台机器上打开」。
+   */
   label?: string
-  /** Remote-SSH 主机别名；扩展处理器（`vscode://zjarlin.zj-opener/open`）靠它走远程分支。 */
+  /**
+   * Remote-SSH 主机别名；扩展处理器（`vscode://zjarlin.zj-opener/open`）靠它把
+   * `root` 还原成 `vscode-remote://ssh-remote+<别名><root>`。
+   *
+   * 有它只表示**代码放在那台远程机器上**，窗口仍然由这台电脑的 VS Code 打开
+   * （Remote-SSH 的工作方式），不是「让另一台机器去开编辑器」。
+   */
   remote?: string
 }
 
@@ -113,10 +134,12 @@ export interface SourcePickerOptions {
    * 编辑器协议深链（生产环境唯一可用的「打开本机文件」方式）。
    *
    * 生产站点没有 dev server 的 `/__open-in-editor`，但编辑器协议是浏览器内置能力：
-   * 点一下由操作系统拉起本机 VS Code，并（Remote-SSH 时）自动连到对应远程目录。
+   * 点一下由这台电脑的操作系统拉起本机 VS Code；`root` 是远程目录时，走 Remote-SSH
+   * 在那个窗口里打开远程文件——窗口仍然在本机。
    *
-   * 给数组时每个目标各出一颗按钮：同一个仓库常常有多个打开方式（本机 checkout、
-   * okm182 上的远程目录、另一台机器上的镜像），它们的 `root` 各自不同，无法互推。
+   * 给数组时出一个工程路径选择器：同一份仓库常常有两份落点（本地项目路径、
+   * Remote-SSH 的远程开发项目路径），它们的 `root` 各自不同、无法互推。
+   * 两条都由**这台电脑的 VS Code** 打开，区别只是 `root` 指向哪个目录。
    */
   editorLink?: EditorLink | EditorLink[]
   /** 选中回调；插件用它联动宿主（例如把结果推进右栏）。 */
@@ -147,44 +170,68 @@ export interface SourcePickerOptions {
   labels?: Partial<PickerLabels>
 }
 
-/** 「上次用哪个目标打开源码」的存储键；按 origin 隔离，一个站点一条。 */
-export const EDITOR_TARGET_STORAGE_KEY = 'zjarlin:editor-target'
+/**
+ * 「上次用哪条工程路径打开源码」的存储键；按 origin 隔离，一个站点一条。
+ *
+ * 字符串保留 `editor-target`：0.1.0 已经写进用户浏览器了，改名等于让所有人的
+ * 选择突然忘记一次，而这个值本身没有对错，不值得为文案改名付这个代价。
+ */
+export const EDITOR_PROJECT_STORAGE_KEY = 'zjarlin:editor-target'
 
-/** 目标的稳定标识：`id` → `label` → `base+root`。 */
+/**
+ * 旧名字，保留导出以兼容已发布的 0.1.0 调用方。
+ * @deprecated 用 {@link EDITOR_PROJECT_STORAGE_KEY}
+ */
+export const EDITOR_TARGET_STORAGE_KEY = EDITOR_PROJECT_STORAGE_KEY
+
+/** 工程路径条目的稳定标识：`id` → `label` → `base+root`。 */
 export function editorLinkId(link: EditorLink): string {
   return link.id ?? link.label ?? `${link.base}|${link.root}`
 }
 
-/** 读取记住的目标标识；隐私模式/配额问题一律当作没记住。 */
-export function readEditorTarget(): string | null {
+/** 读取记住的工程路径标识；隐私模式/配额问题一律当作没记住。 */
+export function readEditorProject(): string | null {
   try {
-    return localStorage.getItem(EDITOR_TARGET_STORAGE_KEY) || null
+    return localStorage.getItem(EDITOR_PROJECT_STORAGE_KEY) || null
   } catch {
     return null
   }
 }
 
-/** 记住目标；写不进去也不影响本次使用。 */
-export function rememberEditorTarget(link: EditorLink): void {
+/** 记住选中的工程路径；写不进去也不影响本次使用。 */
+export function rememberEditorProject(link: EditorLink): void {
   try {
-    localStorage.setItem(EDITOR_TARGET_STORAGE_KEY, editorLinkId(link))
+    localStorage.setItem(EDITOR_PROJECT_STORAGE_KEY, editorLinkId(link))
   } catch {
     /* 存储不可用：只是下次不记得，不是错误 */
   }
 }
 
 /**
- * 决定按钮顺序：记住的目标排第一，其余按宿主声明顺序。
+ * @deprecated 用 {@link readEditorProject}。保留是为了不破坏已发布的 0.1.0 调用方。
+ *
+ * 读的是同一个存储键，所以新旧名字互相认得对方写下的值。
+ */
+export const readEditorTarget = readEditorProject
+
+/**
+ * @deprecated 用 {@link rememberEditorProject}。保留是为了不破坏已发布的 0.1.0 调用方。
+ */
+export const rememberEditorTarget = rememberEditorProject
+
+/**
+ * 决定顺序：记住的那条工程路径排第一，其余按宿主声明顺序。
  *
  * 为什么不用 `location.hostname` 自动判定：它只表示「这个页面从哪台机器发出来」，
- * 与「浏览器跑在哪台机器上」无关（局域网里两台机器都用 `192.168.31.151:5179` 访问）。
- * 猜错就会把人送到另一台机器上打开编辑器，因此只认「上一次真的点过哪个」。
+ * 与「这份代码在本机还是远程目录里」无必然关系（局域网里两台机器都用
+ * `192.168.31.151:5179` 访问同一个 dev server）。猜错就是拿错的 root 去拼路径、
+ * 打开一个不存在的目录，因此只认「上一次真的点过哪条」。
  *
- * 第一个永远是默认动作（组件链点击、主按钮）用的目标：选一次，之后不必再挑。
+ * 第一个永远是默认动作（组件链点击、主按钮）用的路径：选一次，之后不必再挑。
  */
 export function orderEditorLinks(
   links: readonly EditorLink[],
-  remembered: string | null = readEditorTarget()
+  remembered: string | null = readEditorProject()
 ): EditorLink[] {
   if (!links.length) return []
   const primary = (remembered && links.find((link) => editorLinkId(link) === remembered)) || links[0]
@@ -199,7 +246,7 @@ const DEFAULT_LABELS: PickerLabels = {
   copied: '已复制',
   open: '在编辑器打开',
   openInEditor: '在 VS Code 打开',
-  targetHint: '选择在哪台机器上打开（本机 checkout 或 Remote-SSH 远程目录）',
+  pathHint: '用哪条路径定位：本地项目路径，或远程开发项目路径。两者都由这台电脑的 VS Code 打开',
   extensionHint: '需要先装一次 ZJ Opener 扩展：点不了说明还没装（见 element-picker/opener/install.sh）',
   ambiguous: '同名文件，需确认目录',
   repo: '在仓库查看',
@@ -231,8 +278,8 @@ const STYLE = `
 .actions a.btn { cursor: pointer; padding: 5px 10px; border-radius: 8px; background: #17253c; color: #cfe3ff; font-size: 11.5px; border: 1px solid #24344f; }
 .actions a.btn:hover { background: #1d2f4a; border-color: #2f4767; }
 .actions a.btn.primary { background: linear-gradient(135deg, #2563eb, #06b6d4); border-color: transparent; color: #06121f; font-weight: 700; }
-.actions select.target { all: unset; cursor: pointer; padding: 5px 9px; border-radius: 8px; background: #17253c; color: #9fb6d4; font-size: 11px; border: 1px dashed #2f4767; max-width: 190px; text-overflow: ellipsis; }
-.actions select.target:hover { border-color: #3b82f6; color: #dbeafe; }
+.actions select.project { all: unset; cursor: pointer; padding: 5px 9px; border-radius: 8px; background: #17253c; color: #9fb6d4; font-size: 11px; border: 1px dashed #2f4767; max-width: 190px; text-overflow: ellipsis; }
+.actions select.project:hover { border-color: #3b82f6; color: #dbeafe; }
 .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 10px 0 0; padding: 7px 9px; border-radius: 9px; background: rgba(37, 99, 235, .12); border: 1px solid rgba(37, 99, 235, .3); font-size: 11.5px; }
 .origin-label { color: #93a4bb; flex: none; }
 .origin-value { color: #cfe3ff; font-weight: 600; }
@@ -313,18 +360,24 @@ export interface SourcePicker {
  * 滚动、键盘输入、表单交互都不受影响。
  */
 export function createSourcePicker(options: SourcePickerOptions = {}): SourcePicker {
-  const labels = { ...DEFAULT_LABELS, ...options.labels }
+  // 老调用方可能还在传 `labels.targetHint`（0.1.0 的名字）：认它，新名字优先。
+  const overrides = options.labels ?? {}
+  const labels: PickerLabels = {
+    ...DEFAULT_LABELS,
+    ...overrides,
+    pathHint: overrides.pathHint ?? overrides.targetHint ?? DEFAULT_LABELS.pathHint,
+  }
   const hotkey = options.hotkey === undefined ? 'mod+shift+e' : options.hotkey
   const editorEndpoint = options.editorEndpoint ?? '/__open-in-editor'
-  // 一个仓库常有多种打开方式（本机 checkout、okm182 上的远程目录、另一台机器），
-  // 各自的 root 不同，无法互推，因此按数组逐个出按钮；单值当作只有一个目标。
+  // 同一份仓库常有两处落点（本地项目路径、Remote-SSH 的远程开发项目路径），root 不同、
+  // 无法互推，因此按数组出一个路径选择器；单值当作只有一条。
   const declaredLinks: EditorLink[] = options.editorLink
     ? Array.isArray(options.editorLink)
       ? options.editorLink
       : [options.editorLink]
     : []
-  // 目标顺序 = 上次选过的那一个排第一，其余按声明顺序。
-  // 每次渲染都重算：用户在卡片里换目标后，主按钮要立刻跟着换，不能沿用创建时的快照。
+  // 顺序 = 上次选过的那条排第一，其余按声明顺序。
+  // 每次渲染都重算：用户在卡片里换路径后，主按钮要立刻跟着换，不能沿用创建时的快照。
   let editorLinks = orderEditorLinks(declaredLinks)
   const files = options.files ?? (() => readManifest())
   // `/__open-in-editor` 只有 Vite dev server 提供；生产站点上点了只会 404。
@@ -550,8 +603,9 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
       })
       actions.append(copy)
 
-      // 「打开源码」只有一个常驻入口；多目标（本机 / Remote-SSH）收进旁边的目标选择，
-      // 不并排摆 N 颗按钮——同一动作并排摆两个入口，用户还得猜哪个是正路。
+      // 「打开源码」只有一个常驻入口——永远是**这台电脑的 VS Code**。
+      // 配了两条工程路径（本地 / 远程开发）时，收进旁边的路径选择，
+      // 不并排摆 N 颗按钮：同一动作摆两个入口，用户还得猜哪个是正路。
       //
       // 必须是真实 `<a href>`，不能用 `window.location.href`：Chrome 把「跳外部协议」
       // 当作用户手势驱动的导航，由链接默认行为发起时才算数，脚本赋值会被静默丢弃
@@ -563,28 +617,33 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         open.href = editorLinkUrl(primary, detail.location as SourceLocation)
         open.textContent = labels.openInEditor
         open.title = primary.label ? `${primary.label}\n${open.href}` : open.href
-        open.addEventListener('click', () => rememberEditorTarget(primary))
+        open.addEventListener('click', () => rememberEditorProject(primary))
         actions.append(open)
 
         if (editorLinks.length > 1) {
-          const targetSelect = document.createElement('select')
-          targetSelect.className = 'target'
-          targetSelect.title = labels.targetHint
+          // 只是「用哪一份工程副本的绝对路径」：本地 checkout 与 Remote-SSH 远程目录
+          // 指向同一份代码的两个落点，打开它们的始终是这台电脑的 VS Code。
+          const pathSelect = document.createElement('select')
+          pathSelect.className = 'project'
+          pathSelect.title = labels.pathHint
           editorLinks.forEach((link, index) => {
             const option = document.createElement('option')
             option.value = String(index)
-            option.textContent = link.label ?? `${labels.openInEditor} ${index + 1}`
-            targetSelect.append(option)
+            // 没有 label 就直接显示路径本身：反正选项的含义就是「哪一份工程根」，
+            // 编个「工程路径 1/2」反而要用户点开才知道区别。
+            option.textContent =
+              link.label ?? (link.remote ? `${link.remote}:${link.root}` : link.root)
+            pathSelect.append(option)
           })
-          targetSelect.addEventListener('change', () => {
-            const next = editorLinks[Number(targetSelect.value)]
+          pathSelect.addEventListener('change', () => {
+            const next = editorLinks[Number(pathSelect.value)]
             if (!next) return
-            // 选择即记住：重算顺序并重新渲染，主按钮的 href 立刻换成新目标。
-            rememberEditorTarget(next)
+            // 选择即记住：重算顺序并重新渲染，主按钮的 href 立刻换成选中的路径。
+            rememberEditorProject(next)
             editorLinks = orderEditorLinks(declaredLinks)
             renderCard(detail)
           })
-          actions.append(targetSelect)
+          actions.append(pathSelect)
         }
       }
 
@@ -610,8 +669,8 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
       }
       panel.append(actions)
 
-      // 自定义协议处理器（如 `vscode://zjarlin.zj-opener/open`）需要目标机器装过一次扩展；
-      // 没有扩展时浏览器什么都不会发生，所以把话说在前面，而不是让人以为按钮坏了。
+      // 自定义协议处理器（如 `vscode://zjarlin.zj-opener/open`）需要这台电脑装过一次扩展；
+      // 没装时浏览器什么都不会发生，所以把话说在前面，而不是让人以为按钮坏了。
       if (editorLinks.length && !isEditorProtocolBase(editorLinks[0].base)) {
         const hint = document.createElement('p')
         hint.className = 'hint'
@@ -713,7 +772,7 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
     if (editorLinks.length) {
       const primary = editorLinks[0]
       return () => {
-        rememberEditorTarget(primary)
+        rememberEditorProject(primary)
         launchEditor(primary, location)
       }
     }
@@ -867,7 +926,7 @@ function handlerUrl(link: EditorLink, location: SourceLocation | null): string {
     params.set('line', String(location.line))
     params.set('column', String(location.column))
   }
-  // 远程目标必须显式给 `remote`：自定义协议的 base 里没有主机信息，
+  // 远程工程路径必须显式给 `remote`：自定义协议的 base 里没有主机信息，
   // 而编辑器自带协议的那两种形态走的是路径分支，根本到不了这里。
   if (link.remote) params.set('remote', link.remote)
   return `${base}?${params.toString()}`

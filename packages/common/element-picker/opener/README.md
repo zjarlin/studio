@@ -12,7 +12,7 @@ vscode://zjarlin.zj-opener/open?root=C:/work/proj&file=ui/src/App.vue&line=12&co
 ## 为什么必须是一个扩展
 
 1. VS Code 自带的 `vscode://file/<文件>:行:列` 只会把文件塞进窗口，**不会设工作区根**。
-   目标机器上没有「已打开该工程」的窗口时，VS Code 会开一个空白工作区，
+   这台电脑上没有「已打开该工程」的窗口时，VS Code 会开一个空白工作区，
    资源管理器显示「无打开的文件夹」——就是用户最初报的那个现象。
 2. 浏览器**一次用户手势只允许拉起一次**外部协议。所以「先点开工程、再点开文件」这种
    两步方案在浏览器侧不可能成立（第二次会被静默拦截）。
@@ -39,9 +39,9 @@ Remote-SSH 场景在**本地** VS Code 安装即可（扩展声明 `extensionKin
 
 | 场景 | 结果 |
 |---|---|
-| 目标工程未打开 | `vscode.openFolder(root, { forceNewWindow: true })` 开新窗口，新窗口激活后消费 pending 并定位 |
-| 目标工程已在某个窗口打开 | 不新开、不 reload，直接在该窗口定位 |
-| `remote=okm182` | 打开 `vscode-remote://ssh-remote+okm182<root>`，即 Remote-SSH 窗口 |
+| 该工程未打开 | `vscode.openFolder(root, { forceNewWindow: true })` 开新窗口，新窗口激活后消费 pending 并定位 |
+| 该工程已在某个窗口打开 | 不新开、不 reload，直接在该窗口定位 |
+| `remote=okm182` | 打开 `vscode-remote://ssh-remote+okm182<root>`：Remote-SSH 窗口，**仍在本机**，只是文件在远程机器上 |
 | 只给 `root`、不给 `file` | 只开工程 |
 | pending 超过 2 分钟 | 丢弃，避免下次无关窗口莫名跳转 |
 
@@ -51,7 +51,7 @@ Remote-SSH 场景在**本地** VS Code 安装即可（扩展声明 `extensionKin
 - **不能用 `updateWorkspaceFolders()` 补定位**：那会触发窗口 reload。
 - 扩展声明 `capabilities.untrustedWorkspaces.supported: true`。不声明的话，
   新克隆的目录处于「受限模式」，扩展**不会激活**，点链接毫无反应。
-- 参数：`root` 是编辑器那一侧的仓库绝对路径（Windows 盘符路径直接可用）；
+- 参数：`root` 是工程根的绝对路径（本机目录，或 Remote-SSH 的远程目录；Windows 盘符路径直接可用）；
   `file` 是仓库内相对路径；`line` / `column` 为 1 基。
 
 ## 排障
