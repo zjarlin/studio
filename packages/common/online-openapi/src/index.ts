@@ -6,6 +6,7 @@ export { default as ApiEditDialog } from './components/ApiEditDialog.vue'
 export { default as ApiImportDialog } from './components/ApiImportDialog.vue'
 export { default as CurlImportDialog } from './components/CurlImportDialog.vue'
 export { default as ApiFieldProbe } from './components/ApiFieldProbe.vue'
+export { default as ApiAssetCard } from './components/ApiAssetCard.vue'
 export { useApiLibrary } from './composables/use-api-library'
 export type { ApiLibraryState } from './composables/use-api-library'
 export { fetchApiValues, evaluateBinding } from './runtime/api-polling'
@@ -19,6 +20,7 @@ export type {
   ApiScriptRun
 } from './runtime/api-polling'
 export { validateApiContent } from './api-content.mjs'
+export { API_MATRIX_PAGE_SIZE, API_MATRIX_PAGE_SIZES, matrixPage } from './api-matrix.mjs'
 export {
   OpenApiError,
   openApiBaseUrl,

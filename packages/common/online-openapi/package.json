@@ -10,7 +10,8 @@
     "./components/*": "./src/components/*",
     "./openapi.mjs": "./src/openapi.mjs",
     "./curl.mjs": "./src/curl.mjs",
-    "./api-value.mjs": "./src/api-value.mjs"
+    "./api-value.mjs": "./src/api-value.mjs",
+    "./api-matrix.mjs": "./src/api-matrix.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

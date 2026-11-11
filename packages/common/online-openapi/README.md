@@ -24,7 +24,8 @@ ui (宿主) ──► studio/packages/biz/scada-ui ──► studio/packages/com
 
 | 导出 | 用途 |
 | --- | --- |
-| `ApiLibraryPanel` | 接口库整页：列表、搜索、新建、编辑、测试、导入、删除。props `contextId` / `assets` / `ports` / `disabled` / `referenceHint`，事件 `assets` / `dirty` / `saving`。 |
+| `ApiLibraryPanel` | 接口库整页：卡片矩阵、搜索、分页、新建、编辑、测试、导入、删除。props `contextId` / `assets` / `ports` / `disabled` / `referenceHint`，事件 `assets` / `dirty` / `saving`。 |
+| `ApiAssetCard` | 矩阵里的单张接口卡片（方法、名称/标识、URL、说明、编辑/删除）。 |
 | `ApiEditDialog` / `ApiImportDialog` / `CurlImportDialog` | 单接口编辑器、OpenAPI 3.x / Swagger 2 导入、粘贴 curl 建接口。 |
 | `ApiFieldProbe` | 试读一次真实响应，把字段摊平成可点选的路径（props `code` / `contextId` / `currentPath` / `invoke`，事件 `pick`）。 |
 | `useApiLibrary(io)` | 面板的状态与动作；容器若已有自己的布局，可只用它。 |
@@ -33,6 +34,14 @@ ui (宿主) ──► studio/packages/biz/scada-ui ──► studio/packages/com
 | `parseOpenApiDocument` / `openApiContent` | OpenAPI / Swagger 文档 → 接口草稿。 |
 | `parseCurl` / `curlDraft` | curl 命令 → 接口草稿（纯函数，离线可用）。 |
 | `readValuePath` / `flattenPaths` / `chartValueFrom` / `runApiScript` 等 | 取值路径与脚本的纯函数，配 `test/*.test.mjs`。 |
+| `matrixPage` / `API_MATRIX_PAGE_SIZES` | 矩阵分页切片（越界页码自动收敛，空列表仍是一页），配 `test/api-matrix.test.mjs`。 |
+
+## 为什么是矩阵不是表格
+
+接口资产的识别点是「方法 + 名称 + URL」这组短信息，表格的固定列宽会把长 URL 压成省略号，
+运维要判断「这条是不是我要的接口」得先改窗口宽度。卡片矩阵按内容自适应（宽屏 5 列、1200px 4 列、
+900px 3 列，容器更窄时自动单列），URL 换行展示完整地址，方法用左侧色条 + 标签区分（GET 蓝、
+POST 绿、PUT/PATCH 橙、DELETE 红），一屏 24 张、可分页，309 条也能扫。
 
 ## 宿主需要实现的端口
 
@@ -61,7 +70,7 @@ interface ApiLibraryPorts {
 ## 验证
 
 ```shell
-node --test test/*.test.mjs   # 32 项：取值路径、curl 解析、OpenAPI 导入
+node --test test/*.test.mjs   # 54 项：取值路径、curl 解析、OpenAPI 导入、内容规则一致性、矩阵分页
 ```
 
 类型检查与构建随宿主 `ui` 一起跑（`npx vue-tsc`、`pnpm run build`）。

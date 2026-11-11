@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ApiAsset, ApiLibraryPorts } from '../types'
 import { useApiLibrary } from '../composables/use-api-library'
+import { API_MATRIX_PAGE_SIZES, matrixPage } from '../api-matrix.mjs'
+import ApiAssetCard from './ApiAssetCard.vue'
 import ApiEditDialog from './ApiEditDialog.vue'
 import ApiImportDialog from './ApiImportDialog.vue'
 import CurlImportDialog from './CurlImportDialog.vue'
 
-// 接口库整页：列表、搜索、新建、编辑、测试、OpenAPI / curl 导入与删除共用一份资产保存链路。
+// 接口库整页：矩阵、搜索、新建、编辑、测试、OpenAPI / curl 导入与删除共用一份资产保存链路。
 // 资产从哪来（项目、应用、工作区）由宿主传入，包只按 API 类型过滤并使用注入的端口落库/调用。
+// 展示成卡片矩阵而不是表格：接口资产的识别点是「方法 + 名称 + URL」这一组短信息，
+// 表格的固定列宽会把长 URL 压成省略号，矩阵按内容自适应反而一眼能扫完整地址。
 const props = withDefaults(
   defineProps<{
     /** 调用上下文标识；变化时自动关闭对话框并清空草稿。 */
@@ -59,6 +63,19 @@ const {
 })
 const existing = computed(() => Boolean(form.id))
 const existingCodes = computed(() => apis.value.map((asset) => asset.code))
+
+// 分页只保存「第几页 + 每页几条」两项状态；越界收敛由 matrixPage 负责，
+// 搜索后条目变少时页码会自动落到最后一页，不会留下空矩阵。
+const page = ref(1)
+const pageSize = ref(API_MATRIX_PAGE_SIZES[1])
+const view = computed(() => matrixPage(filtered.value, page.value, pageSize.value))
+watch(view, (next) => {
+  if (next.page !== page.value) page.value = next.page
+})
+// 换关键字是从头找，不该停在上一轮的页码上。
+watch(keyword, () => {
+  page.value = 1
+})
 </script>
 
 <template>
@@ -81,36 +98,34 @@ const existingCodes = computed(() => apis.value.map((asset) => asset.code))
     </header>
     <div class="api-library__summary">
       <span>共 {{ apis.length }} 个接口资产</span>
+      <span v-if="filtered.length !== apis.length">当前筛选命中 {{ filtered.length }} 个</span>
       <span v-if="testError || testResult">最近一次测试结果会保留在编辑对话框里</span>
       <span>删除仍被引用的接口会被宿主拒绝并提示引用方</span>
     </div>
-    <ElTable :data="filtered" class="api-library__table" empty-text="还没有接口资产">
-      <ElTableColumn label="方法" width="86">
-        <template #default="{ row }">
-          <ElTag size="small" effect="plain">{{ row.content.method }}</ElTag>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn label="名称 / 标识" min-width="180">
-        <template #default="{ row }">
-          <div class="api-library__name">{{ row.name }}</div>
-          <code>{{ row.code }}</code>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn label="URL" min-width="260">
-        <template #default="{ row }">
-          <code class="api-library__url">{{ row.content.url }}</code>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn label="说明" min-width="140" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.content.description || '—' }}</template>
-      </ElTableColumn>
-      <ElTableColumn label="操作" width="140" align="right">
-        <template #default="{ row }">
-          <ElButton link type="primary" :disabled="disabled || saving" @click="openEdit(row)">编辑</ElButton>
-          <ElButton link type="danger" :disabled="disabled || saving" @click="remove(row)">删除</ElButton>
-        </template>
-      </ElTableColumn>
-    </ElTable>
+    <div v-if="view.items.length" class="api-library__matrix">
+      <ApiAssetCard
+        v-for="asset in view.items"
+        :key="asset.id"
+        :asset="asset"
+        :disabled="disabled || saving"
+        @edit="openEdit"
+        @remove="remove"
+      />
+    </div>
+    <ElEmpty v-else :description="keyword.trim() ? '没有匹配的接口资产' : '还没有接口资产'" />
+    <div v-if="view.pageCount > 1" class="api-library__pager">
+      <span class="api-library__range">
+        第 {{ view.start }}–{{ view.end }} 条 / 共 {{ view.total }} 条
+      </span>
+      <ElPagination
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="API_MATRIX_PAGE_SIZES"
+        :total="view.total"
+        layout="sizes, prev, pager, next"
+        background
+      />
+    </div>
     <ApiImportDialog
       v-model="importVisible"
       :busy="importBusy"
@@ -174,11 +189,22 @@ const existingCodes = computed(() => apis.value.map((asset) => asset.code))
   color: var(--el-text-color-secondary);
   font-size: 11px;
 }
-.api-library__name {
-  font-weight: 500;
+.api-library__matrix {
+  display: grid;
+  gap: 10px;
+  /* min(260px, 100%)：窄到一列放不下时自动变成单列，不撑出横向滚动条。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  align-content: start;
 }
-.api-library__url {
-  word-break: break-all;
+.api-library__pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  align-items: center;
+}
+.api-library__range {
+  color: var(--el-text-color-secondary);
   font-size: 11px;
 }
 </style>
