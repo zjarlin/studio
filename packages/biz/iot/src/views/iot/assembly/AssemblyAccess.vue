@@ -84,19 +84,7 @@
             {{ t('iotAssembly.instanceEmptyPoints') }}
           </p>
         </template>
-        <details v-if="orphans.length" class="orphans">
-          <summary>{{ t('iotAssembly.orphanPoints', { count: orphans.length }) }}</summary>
-          <el-table :data="orphans" border size="small">
-            <el-table-column prop="key" :label="t('iotAssembly.originalKey')" />
-            <el-table-column :label="t('iotAssembly.operation')" width="110">
-              <template #default="{ row }">
-                <el-button link type="danger" @click="removeOrphan(row)">
-                  {{ t('iotAssembly.removeBinding') }}
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </details>
+        <AccessOrphanPoints v-if="orphans.length" :points="orphans" @remove="removeOrphan" />
       </div>
     </div>
     <!-- 上报接入（MQTT / HTTP / 厂商网关）与轮询连接共用同一套装配保存，不单独占页签。 -->
@@ -107,29 +95,42 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyContext } from './useAssembly'
-import type { ConnectionConfiguration, PropertyConfiguration } from './types'
 import AccessInstanceList from './AccessInstanceList.vue'
 import AccessConnectionCard from './AccessConnectionCard.vue'
+import AccessOrphanPoints from './AccessOrphanPoints.vue'
 import ConnectionWizard from './ConnectionWizard.vue'
 import ConnectionVerification from './ConnectionVerification.vue'
 import ModbusMappingTable from './ModbusMappingTable.vue'
 import GenericPoints from './GenericPoints.vue'
-import ProtocolIngestionPanel from '../ingestion/ProtocolIngestionPanel.vue'
+import { ProtocolIngestionPanel } from '../ingestion/public'
 import { useConnectionSetup } from './useConnectionSetup'
-import { buildSlots, pointKeysOfConnection, slotScope } from './instanceScope.mjs'
+import { useAccessInstances } from './useAccessInstances'
 import { invalidConnection } from './connectionValidation.mjs'
 
 const props = defineProps<{ context: AssemblyContext }>()
 const { t } = useI18n()
-const config = computed(() => props.context.configuration.value!)
+const {
+  config,
+  slots,
+  activeSlot,
+  current,
+  owns,
+  unboundCount,
+  currentConnection,
+  orphans,
+  connectionOf,
+  selectSlot,
+  bindConnection,
+  updateConnection,
+  sharedCount,
+  removeConnectionById,
+  removeOrphan
+} = useAccessInstances(props.context.configuration)
 const setup = useConnectionSetup(props.context)
-const activeSlot = ref('core')
-/** 首次渲染后不再自动切换实例，避免配置途中被抢焦点。 */
-const initialized = ref(false)
 const pointsRef = ref<{ validate: () => boolean; dirty: boolean }>()
 const ingestionRef = ref<{
   dirty: boolean
@@ -137,7 +138,6 @@ const ingestionRef = ref<{
   save: () => Promise<boolean>
   load: () => Promise<void>
 }>()
-const slots = computed(() => buildSlots(config.value))
 /** 实例列表带上已绑连接名，一眼看出哪台还没接入。 */
 const slotViews = computed(() =>
   slots.value.map((item) => ({
@@ -148,80 +148,20 @@ const slotViews = computed(() =>
     connectionName: connectionOf(item.connectionId)?.name
   }))
 )
-/** 还没有连接的实例数：决定「添加连接」是否可点。 */
-const unboundCount = computed(
-  () => slots.value.filter((item) => !item.connectionId).length
-)
-const current = computed(
-  () => slots.value.find((item) => item.slot === activeSlot.value) ?? slots.value[0]
-)
-const owns = computed(() => slotScope(current.value?.prefix ?? '', config.value.components))
 /** 当前实例物模型里的属性（键已带实例前缀）。 */
 const instanceProperties = computed(() =>
   props.context.affordances.value.filter((item) => item.kind === 'PROPERTY' && owns.value(item.key))
 )
-const currentConnection = computed(() => connectionOf(current.value?.connectionId))
 const modbus = computed(
   () =>
     !!currentConnection.value &&
     currentConnection.value.protocolCode.startsWith('modbus-')
 )
-/** 前缀已经对不上任何实例的遗留点位：单独列出，交给用户决定是否移除。 */
-const orphans = computed(() => {
-  const scopes = slots.value.map((item) => slotScope(item.prefix, config.value.components))
-  return config.value.properties.filter((point) => !scopes.some((scope) => scope(point.key)))
-})
 
-function connectionOf(id: string | null | undefined) {
-  return id ? config.value.connections.find((item) => item.id === id) : undefined
-}
-
-function selectSlot(slot: string) {
-  initialized.value = true
-  activeSlot.value = slot
-}
-
-/**
- * 首次进入优先落在已接线的实例上：多数人进来就是改端点或地址。
- * 之后只在当前实例被删除（组件被取消装配）时回落，不主动跳转。
- */
-watch(
-  () => slots.value.map((item) => `${item.slot}:${item.connectionId ?? ''}`).join('|'),
-  () => {
-    const exists = slots.value.some((item) => item.slot === activeSlot.value)
-    if (exists && initialized.value) return
-    const bound = slots.value.find((item) => item.connectionId)
-    activeSlot.value = (bound ?? slots.value[0]).slot
-    initialized.value = true
-  },
-  { immediate: true }
-)
-
-function bindConnection(connectionId: string) {
-  const value = config.value
-  if (current.value.core) value.connectionId = connectionId
-  else {
-    const target = value.components.find(
-      (item) => `${item.key}.${item.instanceKey}` === current.value.slot
-    )
-    if (target) target.connectionId = connectionId
-  }
-}
-
-function updateConnection(next: ConnectionConfiguration) {
-  const index = config.value.connections.findIndex((item) => item.id === next.id)
-  if (index >= 0) config.value.connections[index] = next
-}
-
-function removeConnection() {
+async function removeConnection() {
   const target = currentConnection.value
   if (!target) return
-  removeConnectionById(target)
-}
-
-async function removeConnectionById(target: ConnectionConfiguration) {
-  const shared = config.value.components.filter((item) => item.connectionId === target.id).length +
-    (config.value.connectionId === target.id ? 1 : 0)
+  const shared = sharedCount(target.id)
   try {
     await ElMessageBox.confirm(
       shared > 1
@@ -232,19 +172,7 @@ async function removeConnectionById(target: ConnectionConfiguration) {
   } catch {
     return
   }
-  if (config.value.connectionId === target.id) config.value.connectionId = null
-  config.value.components.forEach((component) => {
-    if (component.connectionId === target.id) component.connectionId = null
-  })
-  const keys = new Set(pointKeysOfConnection(config.value.properties, target.id))
-  config.value.properties = config.value.properties.filter((point) => !keys.has(point.key))
-  config.value.actions = config.value.actions.filter((action) => action.connectionId !== target.id)
-  config.value.events = config.value.events.filter((event) => event.connectionId !== target.id)
-  config.value.connections = config.value.connections.filter((item) => item.id !== target.id)
-}
-
-function removeOrphan(point: PropertyConfiguration) {
-  config.value.properties = config.value.properties.filter((item) => item !== point)
+  removeConnectionById(target)
 }
 
 defineExpose({
@@ -256,8 +184,7 @@ defineExpose({
       ElMessage.error(t('iotAssembly.invalidEndpoint'))
       return false
     }
-    const invalid = invalidConnection(config.value.connections)
-    if (invalid) {
+    if (invalidConnection(config.value.connections)) {
       ElMessage.error(t('iotAssembly.invalidEndpoint'))
       return false
     }
@@ -308,7 +235,6 @@ defineExpose({
   color: var(--el-text-color-secondary);
   font-size: 13px;
 }
-.orphans,
 .reporting {
   border-top: 1px solid var(--el-border-color-lighter);
   padding-top: 12px;
