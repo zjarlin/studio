@@ -127,8 +127,8 @@
 </template>
 
 <script lang="ts" setup>
-import { IotDriverApi, type IotDriverTestCurlVO } from '@iot/api/iot/driver'
-import { PluginConfigApi, PluginConfigVO } from '@iot/api/iot/plugin'
+import { IotDriverApi, type IotDriverTestCurlVO } from '../driver-api'
+import { PluginConfigApi, PluginConfigVO } from '../api'
 import { useRoute } from 'vue-router'
 import { onMounted, ref } from 'vue'
 import PluginImportForm from './PluginImportForm.vue'
@@ -141,7 +141,7 @@ import {
   driverHealthTagType,
   driverRegisteredLabel,
   driverRegisteredTagType
-} from '@iot/features/iotDriverHealth'
+} from '../driver-health'
 
 const message = useMessage()
 const route = useRoute()

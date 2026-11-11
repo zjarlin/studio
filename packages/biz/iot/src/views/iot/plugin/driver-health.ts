@@ -1,4 +1,4 @@
-import type { IotDriverHealthVO } from '@iot/api/iot/driver'
+import type { IotDriverHealthVO } from './driver-api'
 
 type DriverTagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
 

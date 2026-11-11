@@ -1,8 +1,8 @@
 // 产品分类 / 设备分类共用一套维护界面：两者的数据形状、树接口与动作完全对应，
 // 差别只有接口前缀、文案、以及产品分类多一个排序字段。
 // 这里把差异收成一份描述，界面组件按 kind 取用，不再各写一份页面与表单。
-import * as IotProductCategoryApi from '@iot/views/IotProductCategory/IotProductCategoryApi'
-import * as IotDeviceCategoryApi from '@iot/views/IotDeviceCategory/IotDeviceCategoryApi'
+import * as IotProductCategoryApi from '../api/product-category'
+import * as IotDeviceCategoryApi from '../api/device-category'
 
 export type CategoryKind = 'product' | 'device'
 export type EntityId = string | number

@@ -943,7 +943,9 @@ export function useProjectWorkspace(
   }
 
   async function syncUrl(push = true) {
-    if (!activeProjectId.value) {
+    // URL 只由「当前激活的实例」写。被 KeepAlive 停用的实例如果还能 push/replace，
+    // 就会拿它自己那份 tool/selectedView 去覆盖当前链接，两个实例互相改 URL。
+    if (!workspaceActive.value || !activeProjectId.value) {
       return
     }
     const query = compactQuery({

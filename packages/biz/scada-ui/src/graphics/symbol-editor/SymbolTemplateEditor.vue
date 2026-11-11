@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import SymbolParts from '../SymbolParts.vue'
 import type { SymbolPart } from '../catalog.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import SymbolTemplateParameters from './SymbolTemplateParameters.vue'
+import { sourceUsage } from './source-limit.mjs'
 import {
   STARTER_TEMPLATE,
   symbolContentFromTemplate,
@@ -21,6 +22,8 @@ const parameters = ref<Draft['parameters']>([])
 const previewState = ref<'idle' | 'running' | 'alarm' | 'offline'>('idle')
 const error = ref('')
 const parts = ref<SymbolPart[]>([])
+// 模板源码也按同一上限校验：页眉常驻「已用 / 上限」，超长时保存前就看得见。
+const usage = computed(() => sourceUsage(source.value))
 let debounce: ReturnType<typeof setTimeout> | undefined
 
 // 编译失败保留上一次成功的预览，只把错误显示在下方，避免边写边闪空白。
@@ -94,7 +97,10 @@ function submit() {
         <header class="symbol-template__head">
           <span>模板</span>
           <span class="symbol-template__meta">
-            {{ parts.length }} 部件 · {{ parameters.length }} 参数
+            <span :class="{ 'symbol-template__over': usage.over, 'symbol-template__near': usage.near }" :title="usage.title">
+              {{ usage.label }}
+            </span>
+            · {{ parts.length }} 部件 · {{ parameters.length }} 参数
           </span>
         </header>
         <MonacoTemplateEditor
@@ -192,6 +198,14 @@ function submit() {
   color: var(--el-text-color-secondary);
   font-size: 11px;
   font-weight: 400;
+}
+/* 接近上限提醒，超限才变红；两者都不阻塞编辑。 */
+.symbol-template__near {
+  color: var(--el-color-warning);
+}
+.symbol-template__over {
+  color: var(--el-color-danger);
+  font-weight: 600;
 }
 .symbol-template__preview {
   display: grid;

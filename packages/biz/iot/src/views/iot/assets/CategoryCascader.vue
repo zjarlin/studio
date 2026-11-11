@@ -30,7 +30,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import type { CascaderProps } from 'element-plus'
-import type { CategoryTreeOption } from '@iot/features/iot-assets/asset-tree.mjs'
+import type { CategoryTreeOption } from './asset-tree.mjs'
 
 defineOptions({ name: 'CategoryCascader' })
 

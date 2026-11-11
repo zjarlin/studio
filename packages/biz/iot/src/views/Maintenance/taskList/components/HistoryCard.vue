@@ -59,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import type { MaintenanceTask } from '@iot/api/iot/maintenance/task'
+import type { MaintenanceTask } from '../api/task'
 
 defineProps<{
   history: MaintenanceTask[]

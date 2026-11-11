@@ -46,7 +46,7 @@ import { pinyin } from 'pinyin-pro'
 import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/UploadFile'
 import request from '@ui-kit/http'
-import * as IotProductApi from './IotProductApi'
+import * as IotProductApi from '../api/product'
 import AssetProjectField from '@iot/components/AssetProjectField.vue'
 
 type IotProductFormData = Parameters<typeof IotProductApi.createIotProduct>[0] & RelationFormValues

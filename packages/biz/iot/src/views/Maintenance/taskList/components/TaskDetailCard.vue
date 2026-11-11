@@ -42,8 +42,8 @@
 </template>
 
 <script setup lang="ts">
-import { statusType } from '@iot/api/iot/maintenance/task'
-import type { MaintenanceTask } from '@iot/api/iot/maintenance/task'
+import { statusType } from '../api/task'
+import type { MaintenanceTask } from '../api/task'
 
 defineProps<{
   task: MaintenanceTask

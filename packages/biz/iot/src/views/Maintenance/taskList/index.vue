@@ -106,8 +106,8 @@ import {
   statusOptions,
   statusType,
   taskDetailPath
-} from '@iot/api/iot/maintenance/task'
-import type { MaintenanceTask } from '@iot/api/iot/maintenance/task'
+} from './api/task'
+import type { MaintenanceTask } from './api/task'
 
 const route = useRoute()
 const router = useRouter()

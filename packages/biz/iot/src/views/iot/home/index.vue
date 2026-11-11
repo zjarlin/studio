@@ -165,7 +165,7 @@ import {
   IotStatisticsDeviceMessageSummaryRespVO,
   IotStatisticsSummaryRespVO,
   ProductCategoryApi
-} from '@iot/api/iot/statistics'
+} from './api/statistics'
 import { formatDate } from '@ui-kit/utils/format-time'
 
 /** IoT 首页 */

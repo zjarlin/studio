@@ -84,7 +84,7 @@
           </el-button>
 </template>
 <script setup lang="ts">
-import type { RuleActionDsl, RuleActionDefinition } from '@iot/api/iot/rule/engine'
+import type { RuleActionDsl, RuleActionDefinition } from './api'
 import { defaultAction } from './rule-defaults.mjs'
 const actions = defineModel<RuleActionDsl[]>({ required: true })
 const props = defineProps<{ definitions: RuleActionDefinition[] }>()

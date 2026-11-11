@@ -131,7 +131,7 @@
 </template>
 
 <script setup lang="ts">
-import { RuleEngineApi, type RuleDraft, type RuleExecution, type RuleLifecycleState } from '@iot/api/iot/rule/engine'
+import { RuleEngineApi, type RuleDraft, type RuleExecution, type RuleLifecycleState } from './api'
 import { formatTime } from '@ui-kit/utils/format-time'
 import RuleEngineForm from './RuleEngineForm.vue'
 

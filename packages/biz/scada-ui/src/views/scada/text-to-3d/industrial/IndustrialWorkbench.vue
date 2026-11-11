@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { canvasIdentity } from '../../host/identity'
+import { canvasIdentity } from '../../../../host/identity'
 import IndustrialViewport from './IndustrialViewport.vue'
 import { text3dMessages } from '../messages'
 import {

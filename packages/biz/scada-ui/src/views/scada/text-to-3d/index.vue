@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import IndustrialWorkbench from '../../../text3d/industrial/IndustrialWorkbench.vue'
-import Text3dWorkbench from '../../../text3d/Text3dWorkbench.vue'
+import IndustrialWorkbench from './industrial/IndustrialWorkbench.vue'
+import Text3dWorkbench from './Text3dWorkbench.vue'
 
 defineOptions({ name: 'ScadaTextTo3dIndex' })
 // 默认进入工艺 3D；基础几何保留为兼容入口，已有 v1 草稿与 GLB 仍可读写。

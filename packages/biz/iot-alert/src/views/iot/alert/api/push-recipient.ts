@@ -1,5 +1,5 @@
 import request from '@ui-kit/http'
-import type { EntityId, PageResult } from '@iot/api/iot/rule/scene'
+import type { EntityId, PageResult } from './scene-rule'
 
 /** 推送人（告警接收人），不要求是系统用户，有手机号或邮箱即可。 */
 export interface PushRecipient {

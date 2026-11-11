@@ -1,5 +1,5 @@
 import request from '@ui-kit/http'
-import type { EntityId, PageResult } from '@iot/api/iot/rule/scene'
+import type { EntityId, PageResult } from './scene-rule'
 
 /**
  * 告警级别：规则引擎写 NORMAL/SERIOUS，告警配置字典写 1/3/5，

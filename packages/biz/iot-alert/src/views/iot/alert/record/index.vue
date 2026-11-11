@@ -139,9 +139,9 @@
 </template>
 
 <script setup lang="ts">
-import { FaultAlarmApi } from '@iot/api/iot/alert/record'
-import type { FaultAlarmProcessStatus, FaultAlarmRecord } from '@iot/api/iot/alert/record'
-import { ALARM_LEVEL_OPTIONS, alarmLevelLabel, alarmLevelTagType } from '@iot/features/alarm/alarmSocket.mjs'
+import { FaultAlarmApi } from '../api/alert-record'
+import type { FaultAlarmProcessStatus, FaultAlarmRecord } from '../api/alert-record'
+import { ALARM_LEVEL_OPTIONS, alarmLevelLabel, alarmLevelTagType } from '../alarm/alarmSocket.mjs'
 import { formatTime } from '@ui-kit/utils/format-time'
 
 defineOptions({ name: 'IotAlertRecord' })

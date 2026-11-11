@@ -1,5 +1,5 @@
 import request from '@ui-kit/http'
-import type { IotDriverHealthVO } from '@iot/api/iot/driver'
+import type { IotDriverHealthVO } from './driver-api'
 
 // IoT 驱动包配置 VO
 export interface PluginConfigVO {

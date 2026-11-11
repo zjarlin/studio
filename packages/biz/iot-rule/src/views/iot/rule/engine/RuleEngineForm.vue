@@ -84,7 +84,7 @@ import {
   type RuleDsl,
   type RuleFactCatalog,
   type RuleSimulation
-} from '@iot/api/iot/rule/engine'
+} from './api'
 
 import RuleConditionEditor from './RuleConditionEditor.vue'
 import RuleActionsEditor from './RuleActionsEditor.vue'

@@ -63,7 +63,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { RuleWhenDsl, RuleFactDefinition, RuleFactSourceDefinition } from '@iot/api/iot/rule/engine'
+import type { RuleWhenDsl, RuleFactDefinition, RuleFactSourceDefinition } from './api'
 import RulePredicateEditor from './RulePredicateEditor.vue'
 const condition = defineModel<RuleWhenDsl>({ required: true })
 const props = defineProps<{ sources: RuleFactSourceDefinition[]; facts: RuleFactDefinition[]; rootFact: string }>()

@@ -119,9 +119,9 @@
 </template>
 
 <script setup lang="ts">
-import { PushRecipientApi } from '@iot/api/iot/push-recipient'
-import type { PushRecipient } from '@iot/api/iot/push-recipient'
-import type { EntityId } from '@iot/api/iot/rule/scene'
+import { PushRecipientApi } from '../api/push-recipient'
+import type { PushRecipient } from '../api/push-recipient'
+import type { EntityId } from '../api/scene-rule'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { formatTime } from '@ui-kit/utils/format-time'
 import DrawerForm from './RecipientForm.vue'

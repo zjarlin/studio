@@ -27,9 +27,9 @@
 
 <script setup lang="ts">
 import Drawer from '@ui-kit/components/Drawer/index.vue'
-import { PushRecipientApi } from '@iot/api/iot/push-recipient'
-import type { PushRecipient } from '@iot/api/iot/push-recipient'
-import type { EntityId } from '@iot/api/iot/rule/scene'
+import { PushRecipientApi } from '../api/push-recipient'
+import type { PushRecipient } from '../api/push-recipient'
+import type { EntityId } from '../api/scene-rule'
 import type { FormInstance, FormRules } from 'element-plus'
 
 const message = useMessage()

@@ -374,10 +374,11 @@ export function htmlSymbolVariables(source) {
  * 求值失败带行列，编辑器可以直接定位到出错的那一行。
  */
 export function renderHtmlSymbol(source, scope = {}) {
-  const text = htmlSymbolFragment(source)
+  // 先量体积再解析片段：超长输入不该先花时间跑一遍正则才被拒绝。
   if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE) {
     throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
   }
+  const text = htmlSymbolFragment(source)
   // 用了 v-if / v-for / :attr 时走模板编译：结果同样是 HTML 字符串，
   // 之后仍然过白名单清洗，不引入第二套渲染器，也不需要运行时 eval。
   if (hasHtmlDirectives(text)) return renderHtmlTemplate(text, scope)
@@ -399,10 +400,10 @@ export function renderHtmlSymbol(source, scope = {}) {
  * `<details open>` 都会正常排版成一帧图片；只是点了没反应（图片本来就没有交互）。
  */
 export function sanitizeHtmlSymbol(source) {
-  const text = htmlSymbolFragment(source)
-  if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE || text.length > HTML_SYMBOL_MAX_SOURCE) {
+  if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE) {
     throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
   }
+  const text = htmlSymbolFragment(source)
   if (/@import/i.test(text) || /url\(\s*['"]?\s*(?:https?:)?\/\//i.test(text)) {
     throw new Error('HTML 图元不能引用外部样式或资源；图片请内嵌为 data: URL')
   }
