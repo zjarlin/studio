@@ -52,6 +52,16 @@ const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPa
 - 取色通过 CSS 变量注入（`--sym-body/outline/muted/accent/accent-dim/warm`），随主题与状态变化。
 - `template` 与 `html` 互斥，同时存在会被 `validateSymbolDefinition` 拒绝。
 
+### 源码体积上限：1 MiB
+
+`src/template/symbol-limits.mjs` 是唯一的数字来源，`SYMBOL_SOURCE_MAX_LENGTH = 1024 * 1024`：
+
+- 模板 / HTML / 标准 SVG 的 `source`、单个路径部件 `d`、以及 JVM 侧 `ScadaAssetValidation` 的四处校验共用同一个上限；
+- 报错文案由 `symbolLimitLabel()` 生成，例如 `图元 HTML 源码不能超过 1048576 个字符（1 MiB）`，作者不必自己换算；
+- 为什么不是 64 KiB：矢量描摹出来的图标一条 `d` 常有几十万字符，64 KiB 会把「刚生成就能用」的图元挡在门外；单条资产仍有 4 MiB 的落库上限兜底；
+- 改这个数字必须三处同步（本模块、`catalog.mjs` 的 `validateSymbolDefinition`、JVM 的 `ScadaAssetValidation.kt`），两边各写一份就会「前端能存、后端拒绝」；
+- `HTML_SYMBOL_MAX_SCRIPT`（8 KiB，取值脚本）与它无关，不要一起放大。
+
 ### HTML 里的 Vue 风格指令
 
 `src/template/html-directives.mjs` 在**编辑期**把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 编译成纯 HTML 字符串，再走同一条快照与清洗管线：

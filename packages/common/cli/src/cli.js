@@ -58,7 +58,6 @@ import {
   resolveFrontendLogo,
 } from "./frontend.js";
 import { resolveLoginAssets } from "./frontend-login.js";
-import { frontendApiFiles } from "./frontend-api.js";
 import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./frontend-generate.js";
 import { metadataPipelineFiles } from "./pipeline-metadata.js";
 import { resolvePipelineTargets, teamcityScaffoldFiles } from "./teamcity-scaffold.js";
@@ -188,15 +187,6 @@ function studioRepository(values, environment, root) {
     throw new Error(`${studio} is not a Git checkout`);
   }
   return runCommand("git", ["remote", "get-url", "origin"], { cwd: studio, capture: true });
-}
-
-function existingFrontendDirectories(root, layout) {
-  const candidates = layout === "legacy"
-    ? (existsSync(path.join(root, "apps"))
-      ? readdirSync(path.join(root, "apps")).sort().map((name) => path.join(root, "apps", name, "ui"))
-      : [])
-    : [path.join(root, "ui")];
-  return candidates.filter((directory) => existsSync(path.join(directory, "package.json")));
 }
 
 // studio 必须是 git submodule：只用 .gitignore 忽略一个普通 clone 会让 CI/流水线 checkout 后
@@ -401,14 +391,6 @@ async function initialize(positionals, values, context, version) {
     await mkdir(root, { recursive: true });
   }
 
-  // 已存在应用只更新 API 适配契约；页面直接来自显式依赖。
-  if (!applicationSegments) {
-    for (const uiDirectory of existingFrontendDirectories(root, layout)) {
-      for (const [file, content] of frontendApiFiles(uiDirectory)) {
-        await writeIfChanged(file, content.toString("utf8"), values["dry-run"], context.output);
-      }
-    }
-  }
   const projectSource = projectExists ? await readFile(projectFile, "utf8") : "";
   const workspaceModules = newWorkspaceModules(layout, infrastructure.mode);
   const renderedProject = renderProjectYaml(

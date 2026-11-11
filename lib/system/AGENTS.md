@@ -19,7 +19,7 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 
 ## 依赖与配置
 
-- 系统页面只消费 `@ui-kit/host`（配置/会话/字典/词条/权限/缓存/账号等宿主端口）、`@ui-kit/http`（请求门面，宿主注入传输层）、`@ui-kit/components`（组件）与 `@zjarlin/system-api`（REST 契约）。**包内不得出现 `@/`**——那是应用壳自身源码的别名，`ui/src/api/**` 只是 system-api 的转发别名。
+- 系统页面只消费 `@ui-kit/host`（配置/会话/字典/词条/权限/缓存/账号等宿主端口）、`@ui-kit/http`（请求门面，宿主注入传输层）、`@ui-kit/components`（组件）与 `@zjarlin/system-api`（REST 契约）。**包内不得出现 `@/`**——那是应用壳自身源码的别名；宿主也不再保留 `src/api/**` 转发层，应用壳与包一律直接引用本包。
 - 地址、账号、密码和部署路径只由宿主环境变量提供，系统页面不得硬编码。
 - 宿主负责 Vue、Element Plus、路由、Pinia、国际化、鉴权和 HTTP 请求生命周期；包内拿不到的能力一律先加端口，不要在包里另写一份实现或直接 import 宿主模块。
 

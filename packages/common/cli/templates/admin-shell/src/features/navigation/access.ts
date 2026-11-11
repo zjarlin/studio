@@ -5,7 +5,6 @@ import { collectAccessiblePaths, collectNoCachePaths, type MenuRecord } from './
 const accessiblePaths = shallowRef<Set<string> | null>(null)
 const noCachePaths = shallowRef<Set<string>>(new Set())
 
-export const getAccessiblePaths = (): Set<string> | null => accessiblePaths.value
 export const getNoCachePaths = (): Set<string> => noCachePaths.value
 
 export const applyMenuAccess = (

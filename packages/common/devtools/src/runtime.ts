@@ -30,30 +30,49 @@ export const DEVTOOLS_CLIENT_PATH = 'devtools/index.html'
 /**
  * 编辑器深链配置（透传给拾取器）。
  *
- * 线上产物跑在服务器上，浏览器碰不到本机文件系统；要让「点一下就在我的 editor 里打开」
- * 成立，只能把**编辑器一侧**的仓库绝对路径交给编辑器协议。
- * 与构建机路径无关：CI 在 `/opt/teamcity-agents/...` 构建，开发者在
- * `/opt/cloud-dev/...` 或本机 `~/projects/...` 打开，两者本来就不是一个目录。
+ * 语义只有一条：**永远由当前这台电脑的 VS Code 打开**。浏览器碰不到文件系统，
+ * 所以把「工程根的绝对路径」交给编辑器协议，由它拼上仓库内相对路径。
+ *
+ * 需要配置多条，是因为同一份仓库在不同开发方式下落点不同：
+ * 本地 clone 在家目录下，Remote-SSH 的远程开发目录在服务器上（窗口仍在本机）。
+ * 与构建机路径无关：CI 在 `/opt/teamcity-agents/...` 构建，本来就对不上任何一条。
  */
 export interface DevToolsEditorLink {
-  /** 稳定标识，用于记住「上次用的是哪一个」；省略时退回 label。 */
+  /** 稳定标识，用于记住「上次用的是哪一条工程路径」；省略时退回 label。 */
   id?: string
-  /** `vscode://file`（本机）或 `vscode://vscode-remote/ssh-remote+<SSH 别名>`（Remote-SSH）。 */
+  /**
+   * 深链前缀：
+   *
+   * - 编辑器自带协议：`vscode://file`（本机）或
+   *   `vscode://vscode-remote/ssh-remote+<SSH 别名>`（Remote-SSH）。
+   * - 扩展 URI handler（生产用这个）：`vscode://zjarlin.zj-opener/open`。
+   *   由 `element-picker/opener/` 的扩展接管，一次点击就能同时把工程设为工作区根
+   *   并定位到行——浏览器一次手势只允许拉起一次外部协议，所以「先开工程再开文件」
+   *   分成两次必然被拦。
+   */
   base: string
-  /** 代码在编辑器那一侧的仓库根绝对路径。 */
+  /** 代码在编辑器那一侧的工程根绝对路径（本地目录，或 Remote-SSH 的远程目录）。 */
   root: string
-  /** 按钮文案；默认「在 VS Code 打开」。 */
+  /** 路径选择器里的文案；默认「工程路径 N」。说明这条指向哪一份工程副本。 */
   label?: string
+  /**
+   * Remote-SSH 主机别名；扩展处理器据此把 root 还原成
+   * `vscode-remote://ssh-remote+<主机><root>`。
+   *
+   * 它只说明代码放在那台远程机器上，窗口仍由本机 VS Code 打开。
+   */
+  remote?: string
 }
 
 export interface InstallDevToolsOptions {
   /** 宿主按角色/开关算出的结果；false 时不加载任何依赖。 */
   enabled?: boolean
   /**
-   * 「在编辑器打开」的深链目标；不给就不显示该按钮。
+   * 「在编辑器打开」的工程路径；不给就不显示该按钮。
    *
-   * 可给多个目标（本机 checkout / Remote-SSH 的远程目录各有自己的 root）。
-   * 第一个是默认动作；用户在卡片上换过一次后按 origin 记住。
+   * 可给多条（本地项目路径 / Remote-SSH 的远程开发项目路径各有自己的 root），
+   * 打开它们的始终是这台电脑的 VS Code。第一条是默认动作；
+   * 用户在卡片上换过一次后按 origin 记住。
    */
   editorLink?: DevToolsEditorLink | DevToolsEditorLink[]
   /**
@@ -361,7 +380,7 @@ const ensurePicker = async (state: Overlay): Promise<SourcePickerLike> => {
     ignore: '[data-zjarlin-devtools-overlay]',
     // 生产站点没有 Vite 的 /__open-in-editor，别给一个点了没反应的按钮。
     editorEndpoint: false,
-    // 生产「打开本机编辑器」只能靠编辑器协议深链，路径由宿主按自己的开发目录配置。
+    // 生产「用本机 VS Code 打开」只能靠编辑器协议深链，工程根由宿主按自己的落点配置。
     editorLink,
     labels: {
       title: '元素定位',

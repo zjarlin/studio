@@ -12,6 +12,7 @@ import {
   htmlWarnings,
   symbolContentFromHtml
 } from './symbol-html-model.mjs'
+import { sourceUsage } from './source-limit.mjs'
 
 // 「HTML」模式：左代码右实时预览。粘贴 HTML 即可，运行变量直接取值，
 // 自定义取值逻辑写在 {{ }} 里；只有自定义变量才进入参数表。
@@ -83,6 +84,8 @@ watch([source, script], () => {
 watch(parameters, render, { deep: true })
 
 const placeholder = computed(() => !rendered.value && !error.value)
+// 页眉常驻「已用 / 上限」：粘贴大段 HTML 时先看到体积，不用等保存被拒。
+const usage = computed(() => sourceUsage(source.value))
 
 function submit() {
   if (props.disabled) return
@@ -122,7 +125,12 @@ function submit() {
       <section class="symbol-html__code">
         <header class="symbol-html__head">
           <span>源码</span>
-          <span class="symbol-html__meta">{{ parameters.length }} 参数</span>
+          <span class="symbol-html__meta">
+            <span :class="{ 'symbol-html__over': usage.over, 'symbol-html__near': usage.near }" :title="usage.title">
+              {{ usage.label }}
+            </span>
+            · {{ parameters.length }} 参数
+          </span>
         </header>
         <ElTabs v-model="codeTab" class="symbol-html__tabs">
           <ElTabPane label="HTML" name="html">
@@ -266,6 +274,14 @@ function submit() {
   color: var(--el-text-color-secondary);
   font-size: 11px;
   font-weight: 400;
+}
+/* 接近上限提醒，超限才变红；两者都不阻塞编辑，只提前告知保存结果。 */
+.symbol-html__near {
+  color: var(--el-color-warning);
+}
+.symbol-html__over {
+  color: var(--el-color-danger);
+  font-weight: 600;
 }
 .symbol-html__preview {
   display: grid;

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.installInspectorEditorBridge = exports.EDITOR_TARGET_STORAGE_KEY = exports.rememberEditorTarget = exports.readEditorTarget = exports.orderEditorLinks = exports.editorLinkUrl = exports.editorFolderUrl = exports.editorLinkId = exports.repoUrl = exports.describePath = exports.readManifest = exports.createSourcePicker = exports.SOURCE_LOCATOR_MANIFEST_ID = exports.SOURCE_LOCATOR_ATTRIBUTE = exports.sourceLocatorPlugin = exports.markSourceElements = exports.instanceProps = exports.filesNamed = exports.createFileResolver = exports.componentChain = exports.repoRelativeFromInspector = exports.normalizeFile = exports.locateElement = exports.formatLocation = exports.parseLocation = exports.SOURCE_ATTRIBUTE = void 0;
+exports.installInspectorEditorBridge = exports.EDITOR_TARGET_STORAGE_KEY = exports.rememberEditorTarget = exports.readEditorTarget = exports.EDITOR_PROJECT_STORAGE_KEY = exports.rememberEditorProject = exports.readEditorProject = exports.orderEditorLinks = exports.remoteFromBase = exports.isEditorProtocolBase = exports.editorLinkUrl = exports.editorFolderUrl = exports.editorLinkId = exports.repoUrl = exports.describePath = exports.readManifest = exports.createSourcePicker = exports.SOURCE_LOCATOR_MANIFEST_ID = exports.SOURCE_LOCATOR_ATTRIBUTE = exports.sourceLocatorPlugin = exports.markSourceElements = exports.instanceProps = exports.filesNamed = exports.createFileResolver = exports.componentChain = exports.repoRelativeFromInspector = exports.normalizeFile = exports.locateElement = exports.formatLocation = exports.parseLocation = exports.SOURCE_ATTRIBUTE = void 0;
 // 浏览器元素拾取 → 源码位置：编译期标记 + 运行期拾取。
 //
 // 三层各管一件事，互不耦合：
@@ -31,7 +31,13 @@ Object.defineProperty(exports, "repoUrl", { enumerable: true, get: function () {
 Object.defineProperty(exports, "editorLinkId", { enumerable: true, get: function () { return browser_js_1.editorLinkId; } });
 Object.defineProperty(exports, "editorFolderUrl", { enumerable: true, get: function () { return browser_js_1.editorFolderUrl; } });
 Object.defineProperty(exports, "editorLinkUrl", { enumerable: true, get: function () { return browser_js_1.editorLinkUrl; } });
+Object.defineProperty(exports, "isEditorProtocolBase", { enumerable: true, get: function () { return browser_js_1.isEditorProtocolBase; } });
+Object.defineProperty(exports, "remoteFromBase", { enumerable: true, get: function () { return browser_js_1.remoteFromBase; } });
 Object.defineProperty(exports, "orderEditorLinks", { enumerable: true, get: function () { return browser_js_1.orderEditorLinks; } });
+Object.defineProperty(exports, "readEditorProject", { enumerable: true, get: function () { return browser_js_1.readEditorProject; } });
+Object.defineProperty(exports, "rememberEditorProject", { enumerable: true, get: function () { return browser_js_1.rememberEditorProject; } });
+Object.defineProperty(exports, "EDITOR_PROJECT_STORAGE_KEY", { enumerable: true, get: function () { return browser_js_1.EDITOR_PROJECT_STORAGE_KEY; } });
+// 兼容别名（0.1.0 已发布的名字），语义同上，读同一个存储键
 Object.defineProperty(exports, "readEditorTarget", { enumerable: true, get: function () { return browser_js_1.readEditorTarget; } });
 Object.defineProperty(exports, "rememberEditorTarget", { enumerable: true, get: function () { return browser_js_1.rememberEditorTarget; } });
 Object.defineProperty(exports, "EDITOR_TARGET_STORAGE_KEY", { enumerable: true, get: function () { return browser_js_1.EDITOR_TARGET_STORAGE_KEY; } });

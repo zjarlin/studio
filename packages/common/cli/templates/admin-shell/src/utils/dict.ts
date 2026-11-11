@@ -10,11 +10,6 @@ export {
   getIntDictOptions,
   getStrDictOptions
 } from '@ui-kit/host'
-export type {
-  DictDataType as HostDictDataType,
-  NumberDictDataType as HostNumberDictDataType,
-  StringDictDataType as HostStringDictDataType
-} from '@ui-kit/host'
 import { DICTIONARIES } from '@/features/system-demo/seeds.mjs'
 import { parseDictDataList } from '@/features/account/dict.mjs'
 
@@ -32,14 +27,6 @@ export interface DictDataType {
   cssClass: string
 }
 
-export interface NumberDictDataType extends DictDataType {
-  value: number
-}
-
-export interface StringDictDataType extends DictDataType {
-  value: string
-}
-
 const dictionaries = reactive<Record<string, DictDataType[]>>({})
 
 for (const [dictType, options] of Object.entries(DICTIONARIES)) {
@@ -50,11 +37,6 @@ for (const [dictType, options] of Object.entries(DICTIONARIES)) {
     colorType: colorType as DictColor,
     cssClass: ''
   }))
-}
-
-// 宿主加载真实字典后可以覆盖枚举默认文案。
-export const setDictOptions = (dictType: string, options: DictDataType[]) => {
-  dictionaries[dictType] = options
 }
 
 // API 模式用后端字典覆盖演示枚举；同一字典类型整体替换，避免新旧值混用。

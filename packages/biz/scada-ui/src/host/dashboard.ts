@@ -1,15 +1,16 @@
-// 驾驶舱页面属于宿主资产：模块只接收一个组件引用，不反向 import 宿主页面。
-import { defineComponent, h, type Component } from 'vue'
+// 驾驶舱页面的宿主装配点。
+//
+// 包内自带一份完整的大屏工作台（`dashboard/DashboardWorkbench.vue`），宿主不注入也能用；
+// 只有需要整体替换成宿主自己的驾驶舱页面时，才通过 `configureCanvasDashboard()` 覆盖。
+import type { Component } from 'vue'
 
-let dashboard: Component = defineComponent({
-  name: 'CanvasDashboardFallback',
-  setup: () => () => h('div', { class: 'canvas-dashboard-missing' }, '宿主未提供驾驶舱页面')
-})
+let dashboard: Component | undefined
 
 export function configureCanvasDashboard(component: Component | undefined) {
   if (component) dashboard = component
 }
 
-export function canvasDashboard(): Component {
+/** 未配置时返回 undefined，调用方回落到包内默认工作台。 */
+export function canvasDashboard(): Component | undefined {
   return dashboard
 }

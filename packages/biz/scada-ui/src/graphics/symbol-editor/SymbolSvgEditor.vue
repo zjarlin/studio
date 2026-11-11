@@ -6,6 +6,7 @@ import type { SymbolPart, SymbolState } from '../catalog.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import { SVG_SYMBOL_PROMPT, symbolContentFromSvg, svgPreview } from './svg-symbol-model.mjs'
+import { sourceUsage } from './source-limit.mjs'
 
 // 「SVG」模式：粘贴 AI 画的标准 SVG，左边代码右边预览。
 // 这是给模型的通用格式——不需要学本项目的模板方言，任何 SVG 生成结果都能直接导入。
@@ -17,6 +18,8 @@ const previewState = ref<SymbolState>('idle')
 const parts = ref<SymbolPart[]>([])
 const warnings = ref<string[]>([])
 const error = ref('')
+// AI 描摹出来的 SVG 常带几十万字符的路径：页眉先给出体积，别等保存才报错。
+const usage = computed(() => sourceUsage(source.value))
 let debounce: ReturnType<typeof setTimeout> | undefined
 
 const HINT =
@@ -105,7 +108,10 @@ function submit() {
         <header class="symbol-svg__head">
           <span>标准 SVG</span>
           <span class="symbol-svg__meta">
-            {{ count }} 部件
+            <span :class="{ 'symbol-svg__over': usage.over, 'symbol-svg__near': usage.near }" :title="usage.title">
+              {{ usage.label }}
+            </span>
+            · {{ count }} 部件
             <ElButton link type="primary" size="small" :disabled="disabled" @click="copyPrompt">
               复制 AI 提示词
             </ElButton>
@@ -196,6 +202,14 @@ function submit() {
   color: var(--el-text-color-secondary);
   font-size: 11px;
   font-weight: 400;
+}
+/* 接近上限提醒，超限才变红；都不阻塞编辑，只提前告知保存结果。 */
+.symbol-svg__near {
+  color: var(--el-color-warning);
+}
+.symbol-svg__over {
+  color: var(--el-color-danger);
+  font-weight: 600;
 }
 .symbol-svg__preview {
   display: grid;

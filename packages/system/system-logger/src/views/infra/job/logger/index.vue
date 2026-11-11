@@ -130,7 +130,9 @@ import download from '@ui-kit/utils/download'
 import JobLogDetail from './JobLogDetail.vue'
 import * as JobLogApi from '@zjarlin/system-api/infra/jobLog'
 
-defineOptions({ name: 'InfraJobLog' })
+// 同一路径用 ?id= 区分「哪个任务的执行日志」，且 jobId 只在初始化时读一次：
+// 必须让 id 参与 KeepAlive 缓存身份，否则 ?id=1 → ?id=2 会复用旧实例、仍显示上一条。
+defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 
 const message = useMessage() // 消息弹窗
 const { query } = useRoute() // 查询参数

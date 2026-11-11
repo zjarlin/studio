@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -152,15 +151,8 @@ test("页面来自依赖，初始化不复制页面或生成菜单 SQL", async (
   assert.equal(manifest.dependencies["@zjarlin/system-user-ui"], "file:../../../studio/packages/system/system-user");
   assert.equal(existsSync(path.join(directory, "src/page-packages")), false);
   assert.equal(existsSync(path.join(root, "apps/example/src/main/resources/db/migration/V20260920_020000__initialize_application_navigation.sql")), false);
-  const provenance = JSON.parse(readFileSync(path.join(directory, "src/api/provenance.json"), "utf8"));
-  assert.equal(provenance.formatVersion, 2);
-  for (const { target, specifier, sha256 } of provenance.files) {
-    const content = readFileSync(path.join(directory, target), "utf8");
-    // 生成物只转发 @zjarlin/system-api，不再复制宿主 API 实现。
-    assert.match(content, new RegExp(`export \\* from '${specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}'`));
-    assert.doesNotMatch(content, /from '@\/config\/axios'/);
-    assert.equal(sha256, createHash("sha256").update(content).digest("hex"));
-  }
+  // REST 契约直接来自 @zjarlin/system-api：不复制页面，也不再生成 src/api 转发层。
+  assert.equal(existsSync(path.join(directory, "src/api")), false);
 });
 
 test("data mode defaults remain backward compatible and validate stored values", async (t) => {

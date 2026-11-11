@@ -10,7 +10,7 @@
 //   vscode://vscode-remote/ssh-remote+<SSH 别名>/<远程绝对路径>
 // 由浏览器所在机器上的 VS Code 接收，Remote-SSH 时自动连到对应远程目录。
 import { repoRelativeFromInspector } from './location.js';
-import { editorLinkUrl, orderEditorLinks, rememberEditorTarget, } from './browser.js';
+import { editorLinkUrl, orderEditorLinks, rememberEditorProject, } from './browser.js';
 /** 已接管过就跳过，避免 HMR 反复包装同一次调用。 */
 const PATCH_FLAG = '__ZJARLIN_EDITOR_BRIDGE__';
 /** 从 inspector 的两种入参形态里取出 `file:line:column`。 */
@@ -85,7 +85,7 @@ export function installInspectorEditorBridge(options = {}) {
             const primary = links[0];
             if (!primary)
                 return;
-            rememberEditorTarget(primary);
+            rememberEditorProject(primary);
             launch(editorLinkUrl(primary, {
                 file: repoRelativeFromInspector(target.file, viteBase, devServerRoot),
                 line: target.line,

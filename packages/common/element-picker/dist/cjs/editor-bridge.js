@@ -88,7 +88,7 @@ function installInspectorEditorBridge(options = {}) {
             const primary = links[0];
             if (!primary)
                 return;
-            (0, browser_js_1.rememberEditorTarget)(primary);
+            (0, browser_js_1.rememberEditorProject)(primary);
             launch((0, browser_js_1.editorLinkUrl)(primary, {
                 file: (0, location_js_1.repoRelativeFromInspector)(target.file, viteBase, devServerRoot),
                 line: target.line,

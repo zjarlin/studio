@@ -155,6 +155,7 @@ createCanvasModule({ request })
 6. 画布不引入第二套 DOM 叠层：把排版结果包成 `foreignObject` SVG 快照（`htmlSymbolDataUrl`），交给 Leafer `Image` 绘制，选择/拖拽/缩放/旋转/导出全部沿用现有图元路径；
 7. 取色走 CSS 变量 `--sym-body/outline/muted/accent/accent-dim/warm`，随主题与节点状态换色；
 8. `template` 与 `html` 二选一，同时写会在共享校验与 JVM `validateSymbolHtml` 两处被拒绝。
+9. 源码体积上限 1 MiB（`canvas-kernel/src/template/symbol-limits.mjs` 是唯一来源）：模板 / HTML / SVG 源码与单个路径部件 `d` 都按它校验，前端滚动校验与 JVM `ScadaAssetValidation` 使用同一数字。矢量描摹出来的图标一条路径几十万字符是常态，编辑器不再用 64 KiB 拦。
 
 脚本能力在 `src/capabilities/scada-script/`：编辑与沙箱试算在前端（纯函数、无 DOM/网络），
 保存走资产接口，真正的执行仍由 JVM `RUN_SCRIPT` 读取已保存脚本完成——前端不成为第二个执行引擎。

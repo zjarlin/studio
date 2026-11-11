@@ -1,0 +1,39 @@
+{
+  "name": "zj-opener",
+  "displayName": "ZJ Opener",
+  "description": "一条 vscode:// 链接同时把工程设为工作区根并定位到文件的行列（元素拾取卡片用）",
+  "version": "0.1.0",
+  "publisher": "zjarlin",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onUri",
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "open",
+    "uri",
+    "workspace",
+    "goto",
+    "remote-ssh"
+  ],
+  "scripts": {
+    "package": "npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true,
+      "description": "只做 URI handler：打开工作区并在编辑器中定位文件，不执行工作区里的代码。"
+    }
+  }
+}

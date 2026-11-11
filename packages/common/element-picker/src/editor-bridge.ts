@@ -13,12 +13,12 @@ import { repoRelativeFromInspector } from './location.ts'
 import {
   editorLinkUrl,
   orderEditorLinks,
-  rememberEditorTarget,
+  rememberEditorProject,
   type EditorLink,
 } from './browser.ts'
 
 export interface InspectorEditorBridgeOptions {
-  /** 编辑器目标；第一个是默认动作。省略则不接管（保持官方行为）。 */
+  /** 工程路径；第一条是默认动作。省略则不接管（保持官方行为）。 */
   editorLink?: EditorLink | EditorLink[]
   /** dev server 启动目录在仓库内的相对路径；本仓是 `ui`。 */
   viteBase?: string
@@ -105,7 +105,7 @@ export function installInspectorEditorBridge(options: InspectorEditorBridgeOptio
       const links = orderEditorLinks(declared)
       const primary = links[0]
       if (!primary) return
-      rememberEditorTarget(primary)
+      rememberEditorProject(primary)
       launch(
         editorLinkUrl(primary, {
           file: repoRelativeFromInspector(target.file, viteBase, devServerRoot),
