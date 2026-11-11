@@ -170,8 +170,10 @@ test('设备点位接口返回裸标量：$ 直接取回整个响应体', () => 
   assert.equal(evaluateApiBinding({ code: 'a', path: '$' }, 777, '777', run).value, 777)
   // $ 是整个响应体：对象响应原样返回，仍要按字段路径继续下钻才拿得到一段。
   assert.deepEqual(readValuePath({ data: 1 }, '$'), { data: 1 })
-  assert.equal(readValuePath({ data: 1 }, '$.data'), undefined)
   assert.equal(readValuePath({ data: 1 }, 'data'), 1)
+  // `$.` 前缀等价于直接写字段，两种写法不该读出不同层级。
+  assert.equal(readValuePath({ data: 1 }, '$.data'), 1)
+  assert.deepEqual(readValuePath({ data: { trend: [{ value: 5 }] } }, '$.data.trend[0].value'), 5)
 })
 
 test('maxEntries 截断而不抛错，最多只收集到上限', () => {

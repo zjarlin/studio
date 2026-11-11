@@ -21,3 +21,9 @@ export function evaluateApiBinding(
   run: (source: string, sandbox?: unknown, options?: unknown) => { variables?: Record<string, unknown> },
   options?: { maxSteps?: number }
 ): { value: unknown; variables?: Record<string, unknown> }
+
+/** 响应体摊平成可绑定字段路径；根为标量时 path 为空串。 */
+export function flattenPaths(
+  value: unknown,
+  options?: { maxEntries?: number; maxDepth?: number }
+): { path: string; type: string; preview: string }[]

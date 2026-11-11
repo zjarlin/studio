@@ -13,19 +13,22 @@ export function parseValuePath(path) {
   if (typeof path !== 'string') return null
   const text = path.trim()
   if (!text || text.length > 200) return null
-  // 根路径没有段，单独用一个空段列表表示，读值时原样返回响应体。
+  // 根路径没有段，单独用一个空段列表表示，读值时原样返回响应体；
+  // `$.data` 与 `data` 等价，两种写法都能读同一份响应，避免用户在根路径上写错层级。
   if (text === API_ROOT_PATH) return []
+  const body = text.startsWith(API_ROOT_PATH + '.') ? text.slice(API_ROOT_PATH.length + 1) : text
+  if (!body) return null
   const segments = []
   let index = 0
-  while (index < text.length) {
+  while (index < body.length) {
     SEGMENT.lastIndex = index
-    const match = SEGMENT.exec(text)
+    const match = SEGMENT.exec(body)
     if (!match || match.index !== index) return null
     segments.push(match[1] !== undefined ? match[1] : Number(match[2]))
     index += match[0].length
-    if (index < text.length) {
-      if (text[index] !== '.' && text[index] !== '[') return null
-      if (text[index] === '.') index += 1
+    if (index < body.length) {
+      if (body[index] !== '.' && body[index] !== '[') return null
+      if (body[index] === '.') index += 1
     }
   }
   return segments.length ? segments : null

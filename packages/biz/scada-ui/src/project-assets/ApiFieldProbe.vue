@@ -69,9 +69,10 @@ async function probe() {
       error.value = '响应不是 JSON，无法按字段取值；可直接写取值脚本处理文本'
       return
     }
+    // 根是裸标量时 flattenPaths 给 `$`，它本身是合法路径，`$` 表示整个响应体。
     fields.value = flattenPaths(parsed).map((field) => ({
       ...field,
-      bindable: Boolean(field.path) && parseValuePath(field.path) !== null
+      bindable: parseValuePath(field.path) !== null
     }))
     if (!fields.value.length) error.value = '响应里没有叶子字段，可能为空对象'
   } catch (cause) {
@@ -111,8 +112,12 @@ watch(
         :title="field.bindable ? field.preview : '该字段名不能写成路径，请改用取值脚本'"
         @click="emit('pick', field.path)"
       >
-        <code>{{ field.path || '（响应根就是标量，用取值脚本引用 body）' }}</code>
-        <em>{{ field.type }}</em>
+        <template v-if="field.path === '$'">
+          <code>$</code>
+          <em>整个响应体</em>
+        </template>
+        <code v-else>{{ field.path }}</code>
+        <em v-if="field.path !== '$'">{{ field.type }}</em>
         <span>{{ field.preview }}</span>
       </button>
     </div>

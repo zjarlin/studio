@@ -441,6 +441,13 @@ class ScadaAssetStoreTest {
                 store.deleteResource("10", ScadaResourceDelete(
                     state.assets.single { it.kind == "API" }.id, state.assets.single { it.kind == "API" }.revision))
             }
+            // 设备点位接口返回裸标量：`$` 表示整个响应体，必须能保存。
+            val rootState = store.saveDrawings("10", ScadaDrawingSave(
+                store.state("10").revision,
+                screen(binding + ("api" to mapOf("code" to "trend_api", "path" to "$", "maxAgeMillis" to 30000))),
+                emptyMap(),
+            ))
+            assertTrue(rootState.assets.any { it.kind == "SCREEN" })
             // 接口标识、字段路径、有效期、数据来源互斥各自都要拒绝。
             for (bad in listOf(
                 binding + ("api" to mapOf("code" to "missing_api", "path" to "data", "maxAgeMillis" to 30000)),

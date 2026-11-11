@@ -76,8 +76,10 @@ export function emptyScene() {
 
 // 接口取值的字段路径：只接受 a.b[0].c 这种点/下标访问，不执行任何表达式。
 // `$` 单独出现表示整个响应体（设备点位接口返回裸标量 777 / true），其余 `$name` 仍是普通键。
+// 因此正则无需改动：`$` 由 parseValuePath 单独识别，不会与普通键冲突。
 const API_VALUE_PATH = /^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*|\[[0-9]{1,4}\])*$/
 
+/** 接口取值脚本上限：与后端校验一致；脚本只做取值，不做请求。 */
 export const API_SCRIPT_MAX = 8192
 
 /**
