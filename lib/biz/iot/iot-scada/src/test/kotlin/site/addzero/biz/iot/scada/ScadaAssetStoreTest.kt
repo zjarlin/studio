@@ -343,6 +343,53 @@ class ScadaAssetStoreTest {
     }
 
     @Test
+    fun `图元源码上限是 1 MiB，几十万字符的矢量路径与整段 HTML 都能保存`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            // 矢量描摹出来的图标，一条路径几十万字符是常态：64 KiB 会误伤刚生成就能用的图元。
+            val longPath = "M 0 0" + " L 1 1".repeat(40_000)
+            assertTrue(longPath.length > 200_000)
+            val partsContent = mapOf(
+                "category" to "项目图库", "width" to 128, "height" to 128,
+                "parts" to listOf(mapOf("id" to "outline", "d" to longPath,
+                    "fill" to "none", "stroke" to "outline", "strokeWidth" to 2)),
+                "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
+            )
+            val savedParts = store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
+                code = "custom_long_path", name = "长路径", kind = "SYMBOL", content = partsContent)).assets.single()
+            assertEquals(longPath.length, ((savedParts.content["parts"] as List<*>)[0] as Map<*, *>)["d"].toString().length)
+
+            val longHtml = "<b>" + "x".repeat(200_000) + "</b>"
+            val htmlContent = mapOf(
+                "category" to "项目图库", "width" to 128, "height" to 128,
+                "parts" to listOf(mapOf("id" to "html_frame", "d" to "M0 0H128V128H0Z",
+                    "fill" to "none", "stroke" to "none", "strokeWidth" to 0)),
+                "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
+                "html" to mapOf("source" to longHtml, "parameters" to emptyList<Any?>()),
+            )
+            val savedHtml = store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
+                code = "custom_long_html", name = "长 HTML", kind = "SYMBOL", content = htmlContent)).assets.single()
+            assertEquals(longHtml, (savedHtml.content["html"] as Map<*, *>)["source"])
+
+            // 上限仍是硬边界：超过 1 MiB 才拒绝，并且报错说明是「体积」而不是「格式」。
+            val over = "M 0 0" + " L 1 1".repeat(200_000)
+            assertTrue(over.length > 1024 * 1024)
+            val tooLongPath = partsContent + ("parts" to listOf(mapOf("id" to "outline", "d" to over,
+                "fill" to "none", "stroke" to "outline", "strokeWidth" to 2)))
+            val pathError = assertFailsWith<ValidationException> {
+                store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
+                    code = "custom_too_long_path", name = "超长路径", kind = "SYMBOL", content = tooLongPath))
+            }
+            assertContains(pathError.message.orEmpty(), "不能超过 1048576 个字符（1 MiB）")
+            val tooLongHtml = htmlContent + ("html" to mapOf("source" to "<b>$over</b>", "parameters" to emptyList<Any?>()))
+            val htmlError = assertFailsWith<ValidationException> {
+                store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
+                    code = "custom_too_long_html", name = "超长 HTML", kind = "SYMBOL", content = tooLongHtml))
+            }
+            assertContains(htmlError.message.orEmpty(), "不能超过 1048576 个字符（1 MiB）")
+        }
+    }
+
+    @Test
     fun `整段 HTML 文档按图元片段校验而不是拒绝 meta`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
             val content = mapOf(

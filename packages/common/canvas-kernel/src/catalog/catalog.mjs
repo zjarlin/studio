@@ -1,6 +1,11 @@
 // 工业图元采用 128 × 128 的统一坐标；路径同时供画布、缩略图和 SVG 导出消费。
 // 图元取色随主题（深色 / 白天）变化，取值与说明在 ../theme/canvas-theme.mjs。
 import * as htmlSymbolModule from '../template/html-symbol.mjs'
+import {
+  SYMBOL_PATH_MAX_LENGTH,
+  SYMBOL_SOURCE_MAX_LENGTH,
+  symbolLimitLabel
+} from '../template/symbol-limits.mjs'
 import { normalizeChartSpec } from '../template/chart-symbol.mjs'
 const path = (id, d, fill = 'none', stroke = 'outline', strokeWidth = 2) => ({
   id,
@@ -394,8 +399,12 @@ export function validateSymbolDefinition(value) {
       }
       return { id: part.id, text: part.text, x: part.x, y: part.y, fontSize: part.fontSize, fill: part.fill }
     }
-    if (typeof part.d !== 'string' || !part.d.trim() || part.d.length > 65536 || !paletteKeys.has(part.fill) || !paletteKeys.has(part.stroke) || !finite(part.strokeWidth, 0, 32)) {
+    if (typeof part.d !== 'string' || !part.d.trim() || !paletteKeys.has(part.fill) || !paletteKeys.has(part.stroke) || !finite(part.strokeWidth, 0, 32)) {
       throw new Error('路径部件无效')
+    }
+    // 超长单独报错：一条路径几十万字符是矢量描摹的常态，作者需要知道是「太大」而不是「格式不对」。
+    if (part.d.length > SYMBOL_PATH_MAX_LENGTH) {
+      throw new Error(`路径部件的数据不能超过 ${symbolLimitLabel(SYMBOL_PATH_MAX_LENGTH)}`)
     }
     return { id: part.id, d: part.d, fill: part.fill, stroke: part.stroke, strokeWidth: part.strokeWidth }
   })
@@ -466,8 +475,11 @@ function validateSymbolTemplate(value) {
     throw new Error('图元模板无效')
   }
   const source = value.source
-  if (typeof source !== 'string' || !source.trim() || source.length > 65536) {
+  if (typeof source !== 'string' || !source.trim()) {
     throw new Error('图元模板源码无效')
+  }
+  if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
+    throw new Error(`图元模板源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}`)
   }
   const parameters = value.parameters ?? []
   if (!Array.isArray(parameters) || parameters.length > 32) {
@@ -508,8 +520,11 @@ function validateSymbolHtml(value) {
     throw new Error('图元 HTML 包含未支持字段')
   }
   const source = value.source
-  if (typeof source !== 'string' || !source.trim() || source.length > 65536) {
+  if (typeof source !== 'string' || !source.trim()) {
     throw new Error('图元 HTML 源码无效')
+  }
+  if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
+    throw new Error(`图元 HTML 源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}`)
   }
   let cleaned
   try {
@@ -577,8 +592,11 @@ function validateSymbolSvg(value) {
     throw new Error('图元 SVG 包含未支持字段')
   }
   const source = value.source
-  if (typeof source !== 'string' || !source.trim() || source.length > 65536) {
+  if (typeof source !== 'string' || !source.trim()) {
     throw new Error('图元 SVG 源码无效')
+  }
+  if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
+    throw new Error(`图元 SVG 源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}`)
   }
   if (/<\s*(?:script|foreignObject|iframe|object|embed)\b|\bon[a-z]+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:)|url\(\s*["']?\s*(?:https?:|\/\/)/i.test(source)) {
     throw new Error('图元 SVG 不能包含脚本、事件、外链资源，也不接受外链图片')

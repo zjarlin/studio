@@ -86,6 +86,23 @@ private val SYMBOL_IMAGE = Regex("^(data:image/(png|jpeg);base64,|data:image/svg
 private val DANGEROUS_SVG = Regex("<\\s*(script|foreignObject|iframe|object|embed)\\b|\\bon[a-z]+\\s*=|(?:href|src)\\s*=\\s*[\\\"']\\s*(https?:|//|javascript:)|url\\(\\s*[\\\"']?\\s*(https?:|//)", RegexOption.IGNORE_CASE)
 private val SYMBOL_PALETTE = setOf("none", "body", "outline", "muted", "accent", "accentDim", "warm")
 
+/**
+ * 图元源码的体积上限（模板 / HTML / 标准 SVG，按 UTF-16 字符数）。
+ * 与前端 canvas-kernel/template/symbol-limits.mjs 的 SYMBOL_SOURCE_MAX_LENGTH 必须一致：
+ * 矢量描摹出来的图标常有几十万字符的路径数据，64 KiB 会把刚生成的图元挡在门外；
+ * 单条资产仍受 4 MiB 的落库上限约束。
+ */
+private const val SYMBOL_SOURCE_MAX_LENGTH = 1024 * 1024
+
+/** 单个路径部件 `d` 的上限，与源码同源，避免「源码能存、转 parts 被拒」。 */
+private const val SYMBOL_PATH_MAX_LENGTH = SYMBOL_SOURCE_MAX_LENGTH
+
+/** 报错文案带人类可读体量，作者不必自己换算字符数。 */
+private fun symbolLimitLabel(limit: Int): String {
+    val kib = limit / 1024
+    return if (kib >= 1024 && kib % 1024 == 0) "$limit 个字符（${kib / 1024} MiB）" else "$limit 个字符（$kib KiB）"
+}
+
 /** 项目图库只保存声明式部件，不接受外链、脚本、事件处理器或渲染器参数。 */
 private fun validateSymbolContent(content: Map<String, Any?>) {
     val category = content["category"] as? String
@@ -129,9 +146,13 @@ private fun validateSymbolContent(content: Map<String, Any?>) {
             }
             else -> {
                 val path = part["d"] as? String
-                if (path.isNullOrBlank() || path.length > 65536 || part["fill"] !in SYMBOL_PALETTE ||
+                if (path.isNullOrBlank() || part["fill"] !in SYMBOL_PALETTE ||
                     part["stroke"] !in SYMBOL_PALETTE || !symbolNumber(part["strokeWidth"], 0.0, 32.0)) {
                     throw ValidationException("项目图元路径部件无效")
+                }
+                // 超长单独报错：作者需要知道是「数据太大」，不是「格式不对」。
+                if (path.length > SYMBOL_PATH_MAX_LENGTH) {
+                    throw ValidationException("项目图元路径部件的数据不能超过 ${symbolLimitLabel(SYMBOL_PATH_MAX_LENGTH)}")
                 }
             }
         }
@@ -188,8 +209,11 @@ private fun validateSymbolTemplate(value: Any?) {
         throw ValidationException("项目图元模板包含未支持字段")
     }
     val source = template["source"] as? String
-    if (source == null || source.isBlank() || source.length > 65536) {
+    if (source == null || source.isBlank()) {
         throw ValidationException("项目图元模板源码无效")
+    }
+    if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
+        throw ValidationException("项目图元模板源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}")
     }
     val rawParameters = template["parameters"] ?: emptyList<Any?>()
     val parameters = rawParameters as? List<*> ?: throw ValidationException("项目图元模板参数无效")
@@ -267,8 +291,11 @@ private fun validateSymbolHtml(value: Any?, template: Any?) {
         throw ValidationException("项目图元 HTML 包含未支持字段")
     }
     val source = html["source"] as? String
-    if (source == null || source.isBlank() || source.length > 65536) {
+    if (source == null || source.isBlank()) {
         throw ValidationException("项目图元 HTML 源码无效")
+    }
+    if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
+        throw ValidationException("项目图元 HTML 源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}")
     }
     // 作者常直接粘整段网页：只保留 head 里的样式与 body 内容，
     // 与前端 htmlSymbolFragment 保持同一条「文档 → 图元片段」规则。
@@ -345,8 +372,11 @@ private fun validateSymbolSvg(value: Any?, template: Any?, html: Any?) {
         throw ValidationException("项目图元 SVG 包含未支持字段")
     }
     val source = svg["source"] as? String
-    if (source.isNullOrBlank() || source.length > 65536) {
+    if (source.isNullOrBlank()) {
         throw ValidationException("项目图元 SVG 源码无效")
+    }
+    if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
+        throw ValidationException("项目图元 SVG 源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}")
     }
     if (DANGEROUS_SVG.containsMatchIn(source)) {
         throw ValidationException("项目图元 SVG 不能包含脚本、事件或外链资源")
