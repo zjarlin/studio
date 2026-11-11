@@ -22,7 +22,8 @@
 - `HTTP_REQUEST` 只接受无凭据、无路径、无查询的精确 HTTP(S) origin；不跟随重定向，请求/响应体各限 64 KiB。
 - 本站 origin（`app.publicBaseUrl`）始终放行，并在请求未自带 `Authorization` 时注入当前调用者令牌：
   接口资产因此不保存凭据，被调接口仍按调用者权限复核。其它地址必须显式列入
-  `app.scada.httpAction.allowedOrigins`，且永远收不到调用者令牌。
+  `app.onlineOpenApi.allowedOrigins`（`ONLINE_OPENAPI_ALLOWED_ORIGINS`），且永远收不到调用者令牌。
+  实现位于 `studio/lib/common/online-openapi/impl-online-openapi-ktor`，本模块不再自带网关。
 - 设备读写必须走 `AssemblyReader` 的装配配置，不在流程里复制连接参数；坏质量显式抛错，不返回零值。
 - 数据库未启用时变量运行态不启动，避免无持久化的空转。
 
