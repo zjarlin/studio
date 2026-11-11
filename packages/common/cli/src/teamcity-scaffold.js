@@ -573,6 +573,22 @@ object ApplicationFrontendDevelopmentDeployment : BuildType({
             param("use.custom.script", "true")
         }
         step {
+            name = "前端静态门禁（功能包自包含 + submodule pin）"
+            type = "simpleRunner"
+            // 在仓库根跑，两个脚本都在 studio 子模块里，随 studio 一起分发给每个应用。
+            // 第 1 条：一个功能 = 一个包 = 装一个依赖就完整组装；尤其「后端下发的菜单页面必须由
+            // 宿主真的装了的页面包提供」——包拆好了却忘了加依赖时，构建与 CI 全绿、线上点进去是空页。
+            // 第 2 条：studio gitlink 必须已推到共享远端，否则干净 agent 上 submodule update 直接失败。
+            param("script.content", """
+                set -eu
+                node studio/scripts/feature-package-check/cli.mjs
+                bash studio/scripts/verify-submodule-pin.sh
+                echo "前端静态门禁通过"
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
             name = "构建前端"
             type = "simpleRunner"
             param("script.content", """
@@ -688,6 +704,22 @@ object ApplicationFrontendProductionDeployment : BuildType({
                     npm ci
                     printf '%s\n' "${KOTLIN_DOLLAR}want" > "${KOTLIN_DOLLAR}stamp"
                 fi
+            """.trimIndent())
+            param("teamcity.step.mode", "default")
+            param("use.custom.script", "true")
+        }
+        step {
+            name = "前端静态门禁（功能包自包含 + submodule pin）"
+            type = "simpleRunner"
+            // 在仓库根跑，两个脚本都在 studio 子模块里，随 studio 一起分发给每个应用。
+            // 第 1 条：一个功能 = 一个包 = 装一个依赖就完整组装；尤其「后端下发的菜单页面必须由
+            // 宿主真的装了的页面包提供」——包拆好了却忘了加依赖时，构建与 CI 全绿、线上点进去是空页。
+            // 第 2 条：studio gitlink 必须已推到共享远端，否则干净 agent 上 submodule update 直接失败。
+            param("script.content", """
+                set -eu
+                node studio/scripts/feature-package-check/cli.mjs
+                bash studio/scripts/verify-submodule-pin.sh
+                echo "前端静态门禁通过"
             """.trimIndent())
             param("teamcity.step.mode", "default")
             param("use.custom.script", "true")
