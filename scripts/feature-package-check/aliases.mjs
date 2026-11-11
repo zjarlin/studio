@@ -1,0 +1,27 @@
+// 别名来源与各应用的 `vite.config.ts` / `tsconfig.json` 一致；换宿主只需换这张表。
+// 顺序有意义：字符串前缀相同的别名必须长的在前（`@iot-alert/` 先于 `@iot/`），
+// 否则 `@iot-alert/...` 会被 `@iot/` 抢先匹配成 `iot-alert/...` 的相对路径。
+export const DEFAULT_ALIASES = [
+  // 功能包源码别名（一个功能一个包）
+  ['@iot-alert/', 'studio/packages/biz/iot-alert/src/'],
+  ['@iot-rule/', 'studio/packages/biz/iot-rule/src/'],
+  ['@iot/', 'studio/packages/biz/iot/src/'],
+  ['@scada/', 'studio/packages/biz/scada-ui/src/'],
+  // 共享层
+  ['@ui-kit/', 'studio/packages/common/ui-kit/src/'],
+  ['@zjarlin/system-api/', 'studio/packages/system/system-api/src/'],
+  ['@metadata-ui', 'studio/packages/common/metadata-ui/src/index.ts'],
+  ['@studio/', 'studio/packages/'],
+  // 宿主
+  ['@/', 'ui/src/']
+]
+
+/** 包名 -> 源码别名前缀，用于「用了别人的别名却没声明依赖」。 */
+export const PACKAGE_PROVIDERS = [
+  ['@ui-kit/', '@zjarlin/ui-kit'],
+  ['@zjarlin/system-api/', '@zjarlin/system-api'],
+  ['@iot-alert/', '@zjarlin/iot-alert-ui'],
+  ['@iot-rule/', '@zjarlin/iot-rule-ui'],
+  ['@iot/', '@zjarlin/iot-ui'],
+  ['@scada/', '@zjarlin/scada-ui']
+]

@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// 「一个功能 = 一个包 = 装一个依赖就完整组装」的门禁入口。
+//
+// 用法（在应用仓库根）：
+//   node studio/scripts/feature-package-check/cli.mjs [appRoot]
+//
+// 只读，不写任何文件；CI 里作为独立步骤，非 0 即中断构建。
+import { resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { existsSync } from 'node:fs'
+import { checkFeaturePackages, summarize, CONTRACT } from './index.mjs'
+
+const here = dirname(fileURLToPath(import.meta.url))
+// 默认把「本脚本所在仓库」当作应用根：studio/scripts/<x> -> 上溯三级。
+const appRoot = resolve(process.argv[2] ?? resolve(here, '../../..'))
+
+if (!existsSync(resolve(appRoot, 'studio', 'packages'))) {
+  console.error(`[feature-package-check] 不是应用仓库根（缺少 studio/packages）：${appRoot}`)
+  process.exit(2)
+}
+
+const coverage = summarize(appRoot)
+const { problems } = checkFeaturePackages(appRoot)
+
+// `summarize` 覆盖所有带 src/views 的目录，`checkFeaturePackages` 只深入已合规的包；
+// 这里补上「有页面目录但入口不成形」的缺口，避免半成品包静默通过。
+const reported = new Set(problems.map((p) => p.slice(0, p.search(/[：(:]/))))
+for (const item of coverage) {
+  if (item.pages !== null || reported.has(item.key)) continue
+  const reason = item.name === '(无 package.json)' ? '缺少 package.json' : `package.json 未导出 \`${CONTRACT.pagesExport}\``
+  problems.push(`${item.key}：有 ${CONTRACT.viewsDirective}/ 但${reason}`)
+}
+
+if (problems.length) {
+  console.error(`[feature-package-check] 不合格 ${problems.length} 项：`)
+  for (const p of problems) console.error(`  - ${p}`)
+  process.exit(1)
+}
+
+console.log(
+  `[feature-package-check] 通过：${coverage.length} 个页面包都是「一个功能一个包 + 装一个依赖就完备组装」` +
+    `（入口契约、依赖声明、平行目录、跨切片引用、悬空引用 均为 0）。`
+)

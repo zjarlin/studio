@@ -2,9 +2,11 @@
 
 平台侧脚本：应用通过 `studio` 子模块共享，不在各自仓库里复制第二套。
 
-| 目录 | 内容 |
+| 目录 / 文件 | 内容 |
 | --- | --- |
 | `deploy/` | 发布套件的**唯一实现**：发行引擎 `deploy.sh`、宿主初始化 `bootstrap.sh`、运行编排 `docker-compose.yml`、站点模板 `nginx.conf`、`host-deploy.sh.tpl`、`templates/` 两个 env 模板、回归测试 `deploy.test.sh` |
+| `feature-package-check/` | 功能包自包含门禁：一个功能 = 一个包 = 装一个依赖就完整组装（入口契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用），见该目录 README |
+| `verify-submodule-pin.sh` | 父仓 `studio` gitlink 必须已推送到共享远端；否则干净 agent 的 `git submodule update` 直接失败 |
 
 应用仓库的 `scripts/` 只剩薄封装（`deploy.sh` / `bootstrap.sh` / `host-deploy.sh`），由
 `code-studio add app` 生成，转调本目录。改发布行为只改这里。
