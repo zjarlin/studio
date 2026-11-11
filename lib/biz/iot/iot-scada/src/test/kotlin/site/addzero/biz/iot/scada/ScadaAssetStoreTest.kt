@@ -355,7 +355,8 @@ class ScadaAssetStoreTest {
                 "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
             )
             val savedParts = store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
-                code = "custom_long_path", name = "长路径", kind = "SYMBOL", content = partsContent)).assets.single()
+                code = "custom_long_path", name = "长路径", kind = "SYMBOL", content = partsContent)).assets
+                .single { it.code == "custom_long_path" }
             assertEquals(longPath.length, ((savedParts.content["parts"] as List<*>)[0] as Map<*, *>)["d"].toString().length)
 
             val longHtml = "<b>" + "x".repeat(200_000) + "</b>"
@@ -367,7 +368,8 @@ class ScadaAssetStoreTest {
                 "html" to mapOf("source" to longHtml, "parameters" to emptyList<Any?>()),
             )
             val savedHtml = store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
-                code = "custom_long_html", name = "长 HTML", kind = "SYMBOL", content = htmlContent)).assets.single()
+                code = "custom_long_html", name = "长 HTML", kind = "SYMBOL", content = htmlContent)).assets
+                .single { it.code == "custom_long_html" }
             assertEquals(longHtml, (savedHtml.content["html"] as Map<*, *>)["source"])
 
             // 上限仍是硬边界：超过 1 MiB 才拒绝，并且报错说明是「体积」而不是「格式」。
