@@ -21,6 +21,9 @@
 //   6. 悬空引用：包内相对路径 / 别名路径解析不到文件 = 搬家没改完的残留。
 //   7. 宿主菜单可达（`checkInstalledMenus`）：后端下发的菜单页面，必须由宿主真的装了的
 //      页面包提供。前六条只保证「包是完整的」，保证不了「宿主装上了它」。
+//   8. 宿主依赖可解析（`checkHostDependencies`）：宿主 `ui/package.json` 里 `file:` 指向
+//      studio 的每一条依赖，目录必须真实存在且包名一致。这是「装一个依赖」的前提——
+//      引用了 studio 里根本不存在的包（常见于 pin 没跟着升），干净检出必然失败。
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
