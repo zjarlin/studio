@@ -62,7 +62,7 @@ npm run dev
 ## 公共系统页面接入
 
 - `package.json.dependencies` 显式安装页面包，`/pages` 与 `v-meta:id` 是唯一业务入口来源，不复制页面。
-- `src/api/**` 由 CLI 的 `frontend-api.js` 生成为 `@zjarlin/system-api` 的单行转发（`provenance.json` formatVersion 2），不生成菜单 SQL，也不允许手写第二份实现。
+- 宿主不生成 `src/api/**`：`@zjarlin/system-api` 由直接依赖引入，宿主源码与页面包都直接 import 它；不生成菜单 SQL，也不允许手写第二份实现。
 - 包只消费 `@ui-kit/host` / `@ui-kit/http` / `@ui-kit/components`；`@/` 只给宿主自身源码用，包内出现 `@/` 即缺陷。
 - 宿主能力在 `src/compat/host.ts` 的 `installHostPorts()` 注入（`createApp()` 之前），上传接口用 `app.provide(UPLOAD_FILE_API, FileApi)`；auto-import 的 `useMessage`/`useI18n` 来自 `@ui-kit/host`。
 - 组件与工具一律取 `@ui-kit/*`（含 `NavigationMenu`），模板不保留 `src/components/` 副本。

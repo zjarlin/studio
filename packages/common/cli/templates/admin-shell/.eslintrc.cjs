@@ -35,7 +35,6 @@ module.exports = {
     'node_modules',
     'pnpm-lock.yaml',
     'src/page-packages',
-    'src/api',
     'src/views/generated'
   ]
 }

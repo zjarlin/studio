@@ -177,7 +177,6 @@ code-studio add app console --admin-username owner --admin-password-env INITIAL_
 
 前端默认 `dataMode: "api"`，沿用 Yudao 的 `/system/auth/login`、权限、个人资料与退出接口。管理员参数同样适用于 `--frontend none`；账号属于后端用户库。初始化工作区不会修改已有应用迁移，重复创建应用拒绝覆盖；`--dry-run` 不写脚本，也不输出密码。
 
-Yudao 壳还生成 `V20260920_020000__initialize_application_navigation.sql`，从统一菜单目录补入首页和功能示例。菜单会出现在真实菜单管理中；已有同路由菜单保留原设置，编号冲突会明确报错。
 
 初始化会读取平台版本化的 `.code-studio/target-profile.json` 生成默认语义配置；重复 `init` 只升级旧版未修改的空配置，保留自定义宿主配置。
 

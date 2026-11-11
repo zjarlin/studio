@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { frontendApiFiles } from "./frontend-api.js";
 import { LOGIN_OPTIONS, resolveLoginDefaults } from "./frontend-login.js";
 import { validateLoginConfiguration } from "../templates/admin-shell/src/features/login/config.mjs";
 
@@ -167,11 +166,8 @@ export function frontendFiles(uiRoot, appId, config, logo, loginAssets = [], wor
     return new Map();
   }
   const directory = path.join(uiRoot, "ui");
-  const pageFiles = frontendApiFiles(directory);
+  // 页面与 REST 契约都来自显式依赖（studio/packages/**），模板不再复制转发层。
   const files = new Map(templateFiles().map((file) => [path.join(directory, path.relative(TEMPLATE_DIRECTORY, file)), readFileSync(file)]));
-  for (const [file, content] of pageFiles) {
-    files.set(file, content);
-  }
   const packageFile = path.join(directory, "package.json");
   const manifest = JSON.parse(files.get(packageFile).toString("utf8"));
   const studioPath = path.relative(directory, path.join(workspaceRoot, "studio")).split(path.sep).join("/");

@@ -123,15 +123,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
         // 不再复制副本，改一遍 studio 所有应用同时生效。
         '@iot': path.join(resolveStudioPackages(), 'biz', 'iot', 'src'),
         '@ui-kit': path.join(resolveStudioPackages(), 'common', 'ui-kit', 'src'),
-        // 系统管理 REST 的唯一实现在 @zjarlin/system-api；src/api/** 只是转发别名。
-        '@zjarlin/system-api': path.join(resolveStudioPackages(), 'system', 'system-api', 'src'),
-        '@metadata-ui': path.join(
-          resolveStudioPackages(),
-          'common',
-          'metadata-ui',
-          'src',
-          'index.ts'
-        )
+        // 系统管理 REST 的唯一实现在 @zjarlin/system-api，页面包与宿主都直接 import。
+        '@zjarlin/system-api': path.join(resolveStudioPackages(), 'system', 'system-api', 'src')
       },
       // 包内裸依赖不在本应用 node_modules 下，必须 dedupe 回应用根依赖。
       dedupe: [
@@ -145,7 +138,6 @@ export default defineConfig(({ command, mode, isPreview }) => {
         'axios',
         'lodash-es',
         'dayjs',
-        'pinia',
         'pinyin-pro',
         '@vueuse/core',
         '@amap/amap-jsapi-loader',
