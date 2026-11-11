@@ -38,12 +38,23 @@ export class HtmlSymbolError extends Error {
 
 export const HTML_SYMBOL_ROOT_CLASS: string
 
-/** 整段 HTML 文档 → 图元片段（保留 head 里的 style 与 body 内容）。 */
-export function htmlSymbolFragment(source: string): string
+/**
+ * 整段 HTML 文档 → 图元片段（保留 head 里的 style 与 body 内容）。
+ * 片段里只有一组 SVG 图形、却没有 `<svg>` 根元素时，会按包围盒补一个外壳；
+ * `size` 只用于算不出包围盒时的兜底 viewBox。
+ */
+export function htmlSymbolFragment(source: string, size?: { width?: number; height?: number }): string
 
 export function htmlSymbolVariables(source: string): { name: string; usages: number[] }[]
-export function renderHtmlSymbol(source: string, scope?: Record<string, unknown>): string
-export function sanitizeHtmlSymbol(source: string): string
+export function renderHtmlSymbol(
+  source: string,
+  scope?: Record<string, unknown>,
+  size?: { width?: number; height?: number }
+): string
+export function sanitizeHtmlSymbol(
+  source: string,
+  size?: { width?: number; height?: number }
+): string
 
 export function htmlSymbolSvgDocument(input: {
   html: string

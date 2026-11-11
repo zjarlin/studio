@@ -58,14 +58,16 @@ export function htmlParameters(source, previous = [], script = '') {
 }
 
 /** 按当前参数与样例运行值渲染一次；语法或表达式错误原样抛出，编辑器显示行列。 */
-export function htmlPreview(source, parameters, runtime = {}, script = '') {
+export function htmlPreview(source, parameters, runtime = {}, script = '', size = {}) {
   const scope = {
     ...HTML_SYMBOL_SAMPLE_VALUES,
     ...parameterScope(parameters),
     ...runtime
   }
   const values = evaluateHtmlSymbolScript(script, scope)
-  return sanitizeHtmlSymbol(renderHtmlSymbol(source, { ...scope, ...values }))
+  // 尺寸只影响「裸 SVG 片段」的兜底 viewBox，正常 HTML 与之无关。
+  const box = { width: size.width ?? 128, height: size.height ?? 128 }
+  return sanitizeHtmlSymbol(renderHtmlSymbol(source, { ...scope, ...values }, box), box)
 }
 
 /**
@@ -90,12 +92,14 @@ export function symbolContentFromHtml(input) {
   const script = typeof input?.script === 'string' ? input.script : ''
   const derived = new Set(htmlScriptLocalNames(script))
   const scope = { ...HTML_SYMBOL_SAMPLE_VALUES, ...parameterScope(parameters) }
-  const html = sanitizeHtmlSymbol(
-    renderHtmlSymbol(source, { ...scope, ...evaluateHtmlSymbolScript(script, scope) })
-  )
-  if (!html.trim()) throw new Error('HTML 图元没有可见内容')
   const width = input?.width ?? 128
   const height = input?.height ?? 128
+  const box = { width, height }
+  const html = sanitizeHtmlSymbol(
+    renderHtmlSymbol(source, { ...scope, ...evaluateHtmlSymbolScript(script, scope) }, box),
+    box
+  )
+  if (!html.trim()) throw new Error('HTML 图元没有可见内容')
   return {
     category: input?.category,
     width,

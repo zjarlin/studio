@@ -60,3 +60,25 @@ test('注入引擎后图元取值脚本与项目脚本同一套语法（可 for 
     setHtmlScriptEngine(null)
   }
 })
+
+test('截图里的裸 <path> 片段：保存后运行态快照自带 <svg> 外壳', () => {
+  // 用户在「新建项目图元 → HTML」粘的就是这种内容：一串自闭合 path，没有 <svg>。
+  const source =
+    '<path d="M10 20L110 120Z" fill="#d4c4a0" opacity="0.5"/>' +
+    '<path d="M40 30L90 60Z" fill="#fff2d7" opacity="0.4"/>'
+  const content = symbolContentFromHtml({ category: '项目图库', width: 128, height: 128, source })
+  const validated = validateSymbolDefinition({ code: 'custom_bare', name: '裸路径图元', ...content })
+  assert.equal(validated.html.source, source)
+  const resolved = resolveSymbolHtml(validated, {}, {})
+  assert.equal(resolved.failed, false)
+  assert.ok(resolved.html.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="'))
+  assert.ok(resolved.html.includes('<path d="M10 20L110 120Z"'))
+  // 预览与保存走同一条路径，编辑器不会「保存正常、画面空白」。
+  assert.ok(htmlPreview(source, [], {}).startsWith('<svg xmlns="http://www.w3.org/2000/svg"'))
+})
+
+test('混排 HTML 的片段不会被误包成 <svg>', () => {
+  const source = '<div><span>泵 1</span><path d="M0 0L10 10"/></div>'
+  assert.equal(symbolContentFromHtml({ category: '项目图库', source }).html.source, source)
+  assert.ok(htmlPreview(source, [], {}).startsWith('<div>'))
+})

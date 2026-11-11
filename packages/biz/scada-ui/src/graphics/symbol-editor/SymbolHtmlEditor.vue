@@ -44,7 +44,10 @@ const HINT =
 function render() {
   warnings.value = htmlWarnings(source.value)
   try {
-    rendered.value = htmlPreview(source.value, parameters.value, {}, script.value)
+    rendered.value = htmlPreview(source.value, parameters.value, {}, script.value, {
+      width: props.draft.width,
+      height: props.draft.height
+    })
     error.value = ''
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)

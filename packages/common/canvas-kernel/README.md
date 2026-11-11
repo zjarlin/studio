@@ -62,6 +62,20 @@ const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPa
 - 改这个数字必须三处同步（本模块、`catalog.mjs` 的 `validateSymbolDefinition`、JVM 的 `ScadaAssetValidation.kt`），两边各写一份就会「前端能存、后端拒绝」；
 - `HTML_SYMBOL_MAX_SCRIPT`（8 KiB，取值脚本）与它无关，不要一起放大。
 
+### 裸 SVG 片段自动补外壳
+
+矢量描摹（AI 描图、Illustrator 导出后手工删壳）最常见的产物是一串自闭合 `<path>`，
+没有 `<svg>` 根元素。这种片段在 XHTML 里是未知标签，**保存能过、画面全白**。
+
+`src/template/svg-fragment.mjs` 的 `wrapBareSvgFragment()` 在 `htmlSymbolFragment()` 末尾接手：
+
+- 片段里**只有** SVG 图形（path / rect / circle / ellipse / line / polygon / polyline）、没有 `<svg>`、也没有 HTML 块（div / span / table…）时，按图形包围盒补 `<svg viewBox>`，并留 2% 边距；
+- 片段里带 `{{ }}` / `v-*` / `:attr` 时坐标还不是最终值，**不按源码算包围盒**，直接用图元盒子尺寸当 viewBox；
+- `<style>` 留在外壳外面（它是文档级选择器），`<script>` 移到 `</svg>` 之后（实时文档要能执行它）；
+- 已有 `<svg>`、或 HTML 与图形混排（说明本来就不是纯 SVG）、或算不出任何坐标时原样返回，绝不二次包装。
+
+`htmlSymbolFragment(source, size)` / `renderHtmlSymbol(source, scope, size)` / `sanitizeHtmlSymbol(source, size)` 的第三个参数就是这个兜底尺寸，常规 HTML 与它无关。
+
 ### HTML 里的 Vue 风格指令
 
 `src/template/html-directives.mjs` 在**编辑期**把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 编译成纯 HTML 字符串，再走同一条快照与清洗管线：

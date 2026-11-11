@@ -99,8 +99,10 @@ export function resolveSymbolHtml(symbol, config, runtime) {
     if (typeof symbol.html.script === 'string' && symbol.html.script.trim()) {
       Object.assign(scope, evaluateHtmlSymbolScript(symbol.html.script, scope))
     }
-    const rendered = renderHtmlSymbol(symbol.html.source, scope)
-    return { html: sanitizeHtmlSymbol(rendered), failed: false }
+    // 尺寸只影响「裸 SVG 片段」的兜底 viewBox：算得出包围盒时与尺寸无关。
+    const box = { width: symbol.width ?? 128, height: symbol.height ?? 128 }
+    const rendered = renderHtmlSymbol(symbol.html.source, scope, box)
+    return { html: sanitizeHtmlSymbol(rendered, box), failed: false }
   } catch {
     return { html: '', failed: true }
   }

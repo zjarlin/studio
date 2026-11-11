@@ -8,6 +8,7 @@
 import { evaluate, identifiers } from './expression.mjs'
 import { hasHtmlDirectives, htmlTemplateVariables, renderHtmlTemplate } from './html-directives.mjs'
 import { SYMBOL_SOURCE_MAX_LENGTH, symbolLimitLabel } from './symbol-limits.mjs'
+import { wrapBareSvgFragment } from './svg-fragment.mjs'
 
 /**
  * 与 JVM、共享校验共用同一条上限（`symbol-limits.mjs` 是唯一事实源）。
@@ -176,16 +177,21 @@ const DOCUMENT_STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/\s*style\s*>/gi
  * 让快照变成非法 XML。这里只保留 head 里的 `<style>` 与 body 内容，
  * 其余外壳丢掉；已经是片段时按原样返回，不做二次包装。
  */
-export function htmlSymbolFragment(source) {
+export function htmlSymbolFragment(source, size) {
   const text = String(source ?? '')
   const head = DOCUMENT_HEAD_BLOCK.exec(text)
   const styles = head ? (head[1].match(DOCUMENT_STYLE_BLOCK) ?? []).join('\n') : ''
   const body = DOCUMENT_BODY_BLOCK.exec(text)
-  if (body) return scopeDocumentStyles(`${styles}\n${body[1]}`.trim())
+  // 只有一串 `<path>` 的裸片段（矢量描摹的常见输出）补上 <svg viewBox>：
+  // 没有根元素的图形在 XHTML 里是未知标签，保存能过、画面却是空白。
+  if (body) return wrapBareSvgFragment(scopeDocumentStyles(`${styles}\n${body[1]}`.trim()), size)
   // 没有 <body> 的「伪文档」：丢掉 head 外壳与 doctype / <html>，head 里的样式仍保留。
   const rest = head ? text.replace(DOCUMENT_HEAD_BLOCK, '') : text
-  return scopeDocumentStyles(
-    `${styles}\n${rest.replace(DOCUMENT_DOCTYPE, '').replace(DOCUMENT_HTML_TAG, '')}`.trim()
+  return wrapBareSvgFragment(
+    scopeDocumentStyles(
+      `${styles}\n${rest.replace(DOCUMENT_DOCTYPE, '').replace(DOCUMENT_HTML_TAG, '')}`.trim()
+    ),
+    size
   )
 }
 
@@ -373,12 +379,12 @@ export function htmlSymbolVariables(source) {
  * 把 `{{ 表达式 }}` 替换成取值；值统一转义，设备读数不会凭空变成标签或属性。
  * 求值失败带行列，编辑器可以直接定位到出错的那一行。
  */
-export function renderHtmlSymbol(source, scope = {}) {
+export function renderHtmlSymbol(source, scope = {}, size) {
   // 先量体积再解析片段：超长输入不该先花时间跑一遍正则才被拒绝。
   if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE) {
     throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
   }
-  const text = htmlSymbolFragment(source)
+  const text = htmlSymbolFragment(source, size)
   // 用了 v-if / v-for / :attr 时走模板编译：结果同样是 HTML 字符串，
   // 之后仍然过白名单清洗，不引入第二套渲染器，也不需要运行时 eval。
   if (hasHtmlDirectives(text)) return renderHtmlTemplate(text, scope)
@@ -399,11 +405,11 @@ export function renderHtmlSymbol(source, scope = {}) {
  * 表单控件保留「静态外观」：`<input value="42">`、`<progress value=".6">`、
  * `<details open>` 都会正常排版成一帧图片；只是点了没反应（图片本来就没有交互）。
  */
-export function sanitizeHtmlSymbol(source) {
+export function sanitizeHtmlSymbol(source, size) {
   if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE) {
     throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
   }
-  const text = htmlSymbolFragment(source)
+  const text = htmlSymbolFragment(source, size)
   if (/@import/i.test(text) || /url\(\s*['"]?\s*(?:https?:)?\/\//i.test(text)) {
     throw new Error('HTML 图元不能引用外部样式或资源；图片请内嵌为 data: URL')
   }
