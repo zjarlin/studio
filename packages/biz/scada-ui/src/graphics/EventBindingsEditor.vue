@@ -12,7 +12,7 @@ const props = withDefaults(
     node: DrawingNode | DrawingShape
     editing: boolean
     update: (patch: { eventBindings: DrawingEventBinding[] }) => void
-    /** 项目接口资产：HTTP 动作可引用 Postman 式配方，而不是在节点里散落 URL。 */
+    /** 接口资产：HTTP 动作可引用 Postman 式配方，而不是在节点里散落 URL。 */
     apiAssets?: { code: string; name: string }[]
   }>(),
   { apiAssets: () => [] }

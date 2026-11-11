@@ -2,7 +2,7 @@
 //
 // - iot-platform（JVM + 资产库）默认全开；
 // - 只有画面存储的宿主（例如 Rust/Tauri 的 DICS）用 `configureCanvasWorkspace`
-//   把工具、工程包、回收站、跨工程引入与图元库收敛到实际实现过的范围，
+//   把工具、工程包、回收站与图元库收敛到实际实现过的范围，
 //   避免页面出现点了必失败的按钮，也避免宿主再写第二份页面。
 import type { WorkspaceTool } from './useProjectWorkspace'
 
@@ -13,13 +13,11 @@ export interface CanvasWorkspaceCapabilities {
   bundles?: boolean
   /** 画面回收站。 */
   archivedViews?: boolean
-  /** 跨工程引入。 */
-  projectImport?: boolean
   /** 画面模板。 */
   templates?: boolean
   /** 运行态入口（生成运行链接）。 */
   runtimeEntry?: boolean
-  /** 项目图元库（在线编写图元模板）。 */
+  /** 图元库（在线编写图元模板）。 */
   symbolLibrary?: boolean
   /** 画面资产变更历史。 */
   assetHistory?: boolean
@@ -31,7 +29,6 @@ const defaults: Required<CanvasWorkspaceCapabilities> = {
   tools: ['drawing', 'dashboards', 'workshop', 'variables', 'functions', 'devices', 'flows', 'run-link'],
   bundles: true,
   archivedViews: true,
-  projectImport: true,
   templates: true,
   runtimeEntry: true,
   symbolLibrary: true,

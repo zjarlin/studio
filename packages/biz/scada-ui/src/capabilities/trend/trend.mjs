@@ -257,7 +257,7 @@ export function resolveValueDomain(auto, manual, fallback) {
 }
 
 /**
- * 设备点位 → 项目位号：位号用「设备 + 点位」引用采集点，趋势面板据此把工程属性与报警限
+ * 设备点位 → 租户位号：位号用「设备 + 点位」引用采集点，趋势面板据此把工程属性与报警限
  * 贴回对应的曲线。只保留能落在点位上的位号，非设备来源的位号不参与设备趋势。
  */
 export function pointVariables(assets) {
@@ -279,7 +279,7 @@ export function pointVariables(assets) {
   return index
 }
 
-/** 取某个点位对应的位号；没有项目位号引用它时返回 null，此时曲线保持纯设备语义。 */
+/** 取某个点位对应的位号；没有租户位号引用它时返回 null，此时曲线保持纯设备语义。 */
 export function pointVariable(index, deviceId, key) {
   if (!index || !deviceId || !key) return null
   return index[String(deviceId) + '\u0000' + String(key)] ?? null

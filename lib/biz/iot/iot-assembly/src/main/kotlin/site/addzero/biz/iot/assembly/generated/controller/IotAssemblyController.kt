@@ -8,7 +8,6 @@ import io.ktor.server.routing.*
 import org.koin.core.annotation.Single
 import site.addzero.biz.iot.assembly.*
 import site.addzero.iot.device.DeviceClient
-import site.addzero.biz.iot.project.ProjectAccess
 import java.time.Instant
 
 /** Shared transport installed underneath each existing aggregate Controller. */
@@ -22,32 +21,9 @@ class IotAssemblyController(
     private val operations: DeviceOperations,
     private val records: OperationStore,
     private val descriptions: IotThingDescriptionController,
-    private val projectAccess: ProjectAccess,
-    private val projectMover: AssetProjectMover,
     private val effectiveModels: EffectiveModelService,
 ) {
     fun install(parent: Route, kind: AssemblyKind) {
-        parent.install(ProjectAssetScope) {
-            validate = { call ->
-                val projectId = call.request.headers["project-id"]
-                if (projectId != null) {
-                    projectAccess.requireAccess(projectId)
-                    val requestedProject = call.request.queryParameters["projectId"]
-                    if (requestedProject != null && requestedProject != projectId) {
-                        throw site.addzero.platform.core.AuthorizationException("查询项目与当前项目不一致")
-                    }
-                    val assetId = call.request.queryParameters["id"] ?: call.request.queryParameters["deviceId"]
-                    if (assetId != null) {
-                        reader.requireProject(AssemblyOwner(kind, assetId), projectId)
-                    }
-                }
-            }
-        }
-        // 变更所属项目：唯一入口挂在资产路由上，产品与设备各一份实现。
-        parent.post("/change-project") {
-            val input = call.receive<AssetProjectChangeInput>()
-            call.respond(projectMover.move(kind, input))
-        }
         parent.route("/assembly") {
             install(AssemblyJson)
             descriptions.install(this, kind)

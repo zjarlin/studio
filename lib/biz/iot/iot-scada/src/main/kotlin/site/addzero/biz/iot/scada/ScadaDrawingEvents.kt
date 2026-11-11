@@ -130,7 +130,7 @@ internal fun validateDrawingEvents(content: Map<String, Any?>, assets: List<Scad
     }
     for (reference in references) {
         if (assets.none { it.kind == reference.type && it.code == reference.code }) {
-            throw ValidationException("事件引用了不存在或不属于当前项目的${reference.type}资产：${reference.code}")
+            throw ValidationException("事件引用了不存在或不属于当前租户的${reference.type}资产：${reference.code}")
         }
     }
 }

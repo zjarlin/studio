@@ -1,6 +1,7 @@
 // 接口资产库的状态与动作：Postman 式的列表、编辑、保存、测试和归档。
 // 组件只负责布局；协议校验、修订冲突和请求发送都留在这里，避免第二套规则。
 import { computed, reactive, ref, watch } from 'vue'
+import { canvasIdentityRevision } from '../../host/identity'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { archiveScadaAsset, saveScadaAsset } from '../../api/scadaApi'
 import { canvasRequest } from '../../api/http'
@@ -26,7 +27,6 @@ export interface ApiForm {
 }
 
 export interface ApiLibraryIo {
-  projectId: () => string
   assets: () => ScadaResource[]
   disabled: () => boolean
   onAssets: (assets: ScadaResource[]) => void
@@ -84,7 +84,7 @@ export function useApiLibrary(io: ApiLibraryIo) {
     immediate: true
   })
   watch(
-    () => io.projectId(),
+    () => canvasIdentityRevision().value,
     () => {
       context++
       dialogVisible.value = false
@@ -169,13 +169,12 @@ export function useApiLibrary(io: ApiLibraryIo) {
   async function save(test = false) {
     if (saving.value || io.disabled()) return
     const current = context
-    const projectId = io.projectId()
     saving.value = true
     testResult.value = ''
     testError.value = ''
     try {
       const payload = content()
-      const state = await saveScadaAsset(projectId, {
+      const state = await saveScadaAsset({
         ...(form.id ? { id: form.id } : {}),
         expectedRevision: form.id ? form.revision : '0',
         code: form.code.trim(),
@@ -218,7 +217,6 @@ export function useApiLibrary(io: ApiLibraryIo) {
         output?: { status: number; body: string }
       }>({
         url: '/iot/scada-asset/actions',
-        params: { projectId: io.projectId() },
         data: { type: 'HTTP_REQUEST', apiKey: form.code.trim(), value: variables }
       })
       testResult.value = result.output
@@ -268,7 +266,6 @@ export function useApiLibrary(io: ApiLibraryIo) {
   async function importOpenApi(payload: { text: string; baseUrl: string }) {
     if (importBusy.value || io.disabled()) return
     const current = context
-    const projectId = io.projectId()
     importBusy.value = true
     try {
       const document = parseOpenApiDocument(payload.text)
@@ -289,7 +286,7 @@ export function useApiLibrary(io: ApiLibraryIo) {
         try {
           const content = openApiContent(draft)
           validateApiContent(content)
-          const state = await saveScadaAsset(projectId, {
+          const state = await saveScadaAsset({
             expectedRevision: '0',
             code,
             name: draft.name,
@@ -334,7 +331,7 @@ export function useApiLibrary(io: ApiLibraryIo) {
     const current = context
     saving.value = true
     try {
-      const state = await archiveScadaAsset(io.projectId(), {
+      const state = await archiveScadaAsset({
         id: asset.id,
         expectedRevision: asset.revision
       })

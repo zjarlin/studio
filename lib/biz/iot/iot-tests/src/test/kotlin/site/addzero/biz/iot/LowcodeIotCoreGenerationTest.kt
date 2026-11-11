@@ -57,14 +57,15 @@ class LowcodeIotCoreGenerationTest {
     }
 
     @Test
-    fun `products and devices reuse thing models without tenant inheritance`() {
+    fun `products and devices reuse thing models and inherit tenant isolation`() {
         val deviceType = ImmutableType.get(IotDevice::class.java)
         val productType = ImmutableType.get(IotProduct::class.java)
         val thingModelType = ImmutableType.get(IotThingModel::class.java)
         val deviceThingModels = deviceType.props.getValue("thingModels")
         val productThingModels = productType.props.getValue("thingModels")
 
-        assertFalse(BaseTenant::class.java.isAssignableFrom(IotDevice::class.java))
+        assertTrue(BaseTenant::class.java.isAssignableFrom(IotDevice::class.java))
+        assertTrue(BaseTenant::class.java.isAssignableFrom(IotProduct::class.java))
         assertTrue("thingModels" in deviceType.props)
         assertTrue("thingModels" in productType.props)
         assertTrue(deviceType.props.getValue("allThingModels").isFormula)
@@ -185,8 +186,6 @@ class LowcodeIotCoreGenerationTest {
             "productId" to "所属产品编号",
             "area" to "所属地区",
             "areaId" to "所属地区编号",
-            "project" to "所属项目",
-            "projectId" to "所属项目编号",
         )
         assertEquals(
             expectedDeviceDescriptions,

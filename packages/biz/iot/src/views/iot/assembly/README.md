@@ -67,10 +67,6 @@ AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预�
 验证（仓库根）：`node --test ui/scripts/protocol-address.test.mjs ui/scripts/connection-parameters.test.mjs ui/scripts/modbus-mapping.test.mjs ui/scripts/assembly-i18n.test.mjs`、`node ui/scripts/modbus-configuration.e2e.mjs`、`node ui/scripts/ingestion-fields.e2e.mjs`。浏览器测试使用隔离接口数据，覆盖保存重载、参数保留、地址口径切换和清空后恢复原地址；真实设备试读需要单独通过宿主 API 验证，不能用浏览器样本冒充现场结果。
 
 
-## 变更所属项目
-
-设备与产品的表单页（仅编辑态）挂 `AssetProjectField`，提供唯一入口「变更所属项目」，调用 `POST /iot/{device|product}/change-project`。变更只改资产表的 `project_id` 并递增装配修订，装配、连接与历史数据不变；迁入迁出都校验成员关系。列表页不另设入口。
-
 ## 协议配置入口
 
 协议目录不再作为独立菜单。产品「编辑 → 模型」选本体物模型与本体协议（内置驱动 + 型号点位映射）；多组件机型再到「成套清单」勾选组件并填数量，组件本身在向导里创建（选协议 → 选物模型 → 型号点位）。设备在「装配」页勾选实际组件并按实例绑定连接。产品详情由 PostgreSQL 元数据生成，仅保留基本信息、模型和成套清单。旧协议地址兼容进入产品与设备页。

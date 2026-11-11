@@ -21,8 +21,7 @@ const props = defineProps<{
   deviceBinding?: boolean
   /** 可绑定的接口资产（接口库）；为空时不显示接口取值。 */
   apis?: { code: string; name: string }[]
-  /** 当前业务项目；接口试读要用它取资产。 */
-  projectId?: string
+  /** 当前租户标识；接口试读要用它取资产（隔离由请求头承担，这里只做透传）。 */
 }>()
 const emit = defineEmits<{ device: [id: string] }>()
 const { t } = useI18n()
@@ -99,7 +98,7 @@ function chooseDevice(id: string) {
 
 function bindVariable(variableId: string) {
   deviceId.value = ''
-  // 绑定项目变量时默认继承位号的工程属性（单位、小数位），仍可在画面里覆盖。
+  // 绑定租户变量时默认继承位号的工程属性（单位、小数位），仍可在画面里覆盖。
   const variable = props.variables.find((item) => item.id === variableId)
   const engineering = variable?.content.engineering as
     | { unit?: string; decimals?: number }
@@ -225,7 +224,6 @@ onBeforeUnmount(() => {
     <DrawingApiBinding
       v-if="apis && apis.length"
       :apis="apis"
-      :project-id="projectId"
       :binding="node.binding"
       :editing="editing"
       @update="(binding) => props.update({ binding })"

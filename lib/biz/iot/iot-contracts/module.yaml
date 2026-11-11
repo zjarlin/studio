@@ -13,7 +13,6 @@ dependencies:
   - ../../iot-driver: exported
   - ../../../common/text/text-core: exported
   - ../../../system/audit-model: exported
-  - ../../biz-project: exported
   - ../../../system/area: exported
   - ../../../common/dictionary/translation: exported
   - ../../../common/lowcode/lowcode-runtime: exported

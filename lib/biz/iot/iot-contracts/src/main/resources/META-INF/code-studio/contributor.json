@@ -3,7 +3,6 @@
   "id": "iot",
   "migrationLocation": "classpath:db/studio/metadata/iot",
   "requires": [
-    "biz-project",
     "system-area",
     "system-audit-model",
     "system-foundation",

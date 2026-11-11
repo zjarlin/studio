@@ -1,6 +1,7 @@
 // 项目图元库的状态与动作：列表、导入、在线绘制、归档和回收站。
 // 组件只负责布局；保存、校验、分页和防重入都留在这里，避免模板里散落第二套规则。
 import { computed, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
+import { canvasIdentityRevision } from '../../host/identity'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import { validateSymbolDefinition, type SymbolDefinition } from '../catalog.mjs'
@@ -21,7 +22,6 @@ import {
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
 
 export interface SymbolLibraryIo {
-  projectId: () => string
   assets: () => ScadaResource[]
   disabled: () => boolean
   onAssets: (assets: ScadaResource[]) => void
@@ -72,9 +72,9 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
   const drawTarget = ref<ScadaResource | null>(null)
   const drawDraft = ref<SymbolDraft | null>(null)
 
-  // 项目或组件生命周期改变后，旧异步结果不得写入新项目的界面。
+  // 租户或组件生命周期改变后，旧异步结果不得写入新租户的界面。
   watch(
-    () => io.projectId(),
+    () => canvasIdentityRevision().value,
     () => {
       context++
       archiveRequest++
@@ -209,7 +209,6 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     const draft = drawDraft.value
     if (!draft || saving.value || io.disabled()) return
     const current = context
-    const projectId = io.projectId()
     saving.value = true
     try {
       // 落库前仍要过共享严格校验：在线编辑器不能绕过图元协议。
@@ -220,7 +219,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         name: draft.name,
         category: draft.category
       })
-      const state = await saveScadaAsset(projectId, {
+      const state = await saveScadaAsset({
         ...(target ? { id: target.id } : {}),
         expectedRevision: target ? target.revision : '0',
         code: draft.code,
@@ -242,7 +241,6 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
   async function save() {
     if (saving.value || io.disabled()) return
     const current = context
-    const projectId = io.projectId()
     saving.value = true
     try {
       const content = originalContent.value
@@ -259,7 +257,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
             signals: []
           }
       validateSymbolDefinition({ code: form.code.trim(), name: form.name.trim(), ...content })
-      const state = await saveScadaAsset(projectId, {
+      const state = await saveScadaAsset({
         ...(form.id ? { id: form.id } : {}),
         expectedRevision: form.revision,
         code: form.code.trim(),
@@ -281,7 +279,6 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
   async function restoreVersion(changeId: string) {
     if (!form.id || saving.value || io.disabled()) return
     const current = context
-    const projectId = io.projectId()
     const assetId = form.id
     const expectedRevision = form.revision
     try {
@@ -294,12 +291,12 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     if (current !== context || assetId !== form.id || saving.value || io.disabled()) return
     saving.value = true
     try {
-      const version = await getAssetChange(projectId, assetId, changeId)
+      const version = await getAssetChange(assetId, changeId)
       if (current !== context) return
       if (version.assetId !== assetId || version.kind !== 'SYMBOL' || version.code !== form.code) {
         throw new Error(t('scada.assetUnavailable'))
       }
-      const state = await saveScadaAsset(projectId, {
+      const state = await saveScadaAsset({
         id: assetId,
         expectedRevision,
         kind: 'SYMBOL',
@@ -331,7 +328,6 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
   async function archive(asset: ScadaResource) {
     if (io.disabled() || saving.value) return
     const current = context
-    const projectId = io.projectId()
     try {
       await ElMessageBox.confirm(`归档“${asset.name}”？正在使用的图元不能归档。`, '归档项目图元', {
         type: 'warning'
@@ -342,7 +338,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     if (current !== context || io.disabled() || saving.value) return
     saving.value = true
     try {
-      const state = await archiveScadaAsset(projectId, {
+      const state = await archiveScadaAsset({
         id: asset.id,
         expectedRevision: asset.revision
       })
@@ -367,7 +363,6 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     recycleError.value = ''
     try {
       const result = await getArchivedScadaAssets({
-        projectId: io.projectId(),
         kind: 'SYMBOL',
         pageNo: page,
         pageSize: 20
@@ -387,12 +382,11 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
   async function restore(asset: ScadaArchivedAsset) {
     if (io.disabled() || saving.value || recycleBusy.value) return
     const current = context
-    const projectId = io.projectId()
     saving.value = true
     recycleBusy.value = true
     recycleError.value = ''
     try {
-      const state = await restoreScadaAsset(projectId, {
+      const state = await restoreScadaAsset({
         id: asset.id,
         expectedRevision: asset.revision
       })

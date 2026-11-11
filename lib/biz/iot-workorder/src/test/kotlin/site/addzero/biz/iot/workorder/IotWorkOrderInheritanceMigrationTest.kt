@@ -82,22 +82,22 @@ class IotWorkOrderInheritanceMigrationTest {
 }
 
 private const val METADATA_MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/migration/V20260818_210000__iot_work_order_inheritance_metadata.sql"
+    "../iot/iot-contracts/src/main/lowcode-metadata/db/migration/V20260818_210000__iot_work_order_inheritance_metadata.sql"
 private const val RUNTIME_MIGRATION_PATH =
-    "src/main/resources/db/migration/V20260818_210100__iot_work_order_joined_inheritance.sql"
+    "../iot/iot-contracts/src/main/resources/db/migration/V20260818_210100__iot_work_order_joined_inheritance.sql"
 private const val COMMON_FIELDS_METADATA_MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/migration/V20260819_020000__iot_work_order_common_fields.sql"
+    "../iot/iot-contracts/src/main/lowcode-metadata/db/migration/V20260819_020000__iot_work_order_common_fields.sql"
 private const val COMMON_FIELDS_QUERY_REPAIR_MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/migration/V20260819_020010__repair_iot_work_order_keyword_operator.sql"
+    "../iot/iot-contracts/src/main/lowcode-metadata/db/migration/V20260819_020010__repair_iot_work_order_keyword_operator.sql"
 private const val COMMON_FIELDS_FETCH_ALIAS_MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/migration/V20260819_020020__fetch_iot_work_order_legacy_aliases.sql"
+    "../iot/iot-contracts/src/main/lowcode-metadata/db/migration/V20260819_020020__fetch_iot_work_order_legacy_aliases.sql"
 private const val COMMON_FIELDS_NORMALIZED_FETCH_MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/migration/V20260819_020030__normalize_iot_work_order_fetch_paths.sql"
+    "../iot/iot-contracts/src/main/lowcode-metadata/db/migration/V20260819_020030__normalize_iot_work_order_fetch_paths.sql"
 private const val COMMON_FIELDS_READ_ONLY_ROUTE_MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/migration/V20260819_020040__make_iot_work_order_route_read_only.sql"
+    "../iot/iot-contracts/src/main/lowcode-metadata/db/migration/V20260819_020040__make_iot_work_order_route_read_only.sql"
 private const val COMMON_FIELDS_RUNTIME_MIGRATION_PATH =
-    "src/main/resources/db/migration/V20260819_020100__iot_work_order_common_fields.sql"
+    "../iot/iot-contracts/src/main/resources/db/migration/V20260819_020100__iot_work_order_common_fields.sql"
 private const val COMMON_FIELDS_ALIAS_REMOVAL_MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/migration/V20260822_094000__remove_iot_work_order_legacy_aliases.sql"
+    "../iot/iot-contracts/src/main/lowcode-metadata/db/migration/V20260822_094000__remove_iot_work_order_legacy_aliases.sql"
 private const val WORK_ORDER_STATUS_TYPE_MIGRATION_PATH =
-    "src/main/lowcode-metadata/db/migration/V20260822_102000__normalize_work_order_status_type.sql"
+    "../iot/iot-contracts/src/main/lowcode-metadata/db/migration/V20260822_102000__normalize_work_order_status_type.sql"

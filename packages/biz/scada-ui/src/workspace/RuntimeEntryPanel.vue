@@ -5,9 +5,7 @@ import { useI18n } from '../host/i18n'
 import { runtimeLinkQuery } from './runtime-presentation.mjs'
 
 const props = defineProps<{
-  projectId: string
   viewId: string
-  projectName: string
   viewName: string
 }>()
 const emit = defineEmits<{ open: [] }>()
@@ -23,7 +21,6 @@ const url = computed(
       router.resolve({
         path: route.path,
         query: runtimeLinkQuery(route.query, {
-          project: props.projectId,
           view: props.viewId,
           tool: 'drawing'
         })
@@ -45,9 +42,9 @@ async function copy() {
 <template>
   <div class="runtime-entry">
     <h2>{{ t('scada.toolRunLink') }}</h2>
-    <p>{{ projectName }} / {{ viewName || t('scada.noViews') }}</p>
+    <p>{{ viewName || t('scada.noViews') }}</p>
     <p>{{ t('scada.runLinkScope') }}</p>
-    <template v-if="projectId && viewId">
+    <template v-if="viewId">
       <ElInput :model-value="url" readonly :aria-label="t('scada.runLink')" />
       <div class="actions">
         <ElButton type="primary" @click="emit('open')">{{ t('scada.openRuntime') }}</ElButton>

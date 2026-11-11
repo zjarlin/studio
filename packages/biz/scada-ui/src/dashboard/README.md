@@ -8,9 +8,9 @@
 
 ## 职责边界
 
-- `useDashboardWorkspace.ts`：读取项目 `assets`，按 `kind` 分出大屏、画面、变量；新建、重命名、保存（携带 `expectedRevision`）、归档；409 时保留草稿。
+- `useDashboardWorkspace.ts`：读取租户 `assets`，按 `kind` 分出大屏、画面、变量；新建、重命名、保存（携带 `expectedRevision`）、归档；409 时保留草稿。
 - `DashboardToolbar.vue`：大屏工具栏只保留选择框与菜单按钮，新建（模板）/重命名/保存/删除/运行切换/全屏/复制链接走右键菜单（共用 `../workspace/WorkspaceContextMenu.vue`），入口事件由页面注入。
-- `useDashboardRuntime.ts`：运行态聚合采样。同一批设备采样与项目变量同时供给全部组件，组件不各自请求设备接口。
+- `useDashboardRuntime.ts`：运行态聚合采样。同一批设备采样与租户变量同时供给全部组件，组件不各自请求设备接口。
 - 能力实现不复制：schema、指令、图表面板、`DashboardStage.vue`、`DashboardEditor.vue`、`DashboardWorkbench.vue` 与本目录的三个文件同处一个包；宿主只做装配（或不装配），不写第二份。
 - 工业图元来自 `graphics/catalog.mjs`；画面按 `kind=SCREEN` 资产读取；设备点位绑定复用 `project-assets/DrawingPointBinding.vue`。
 
@@ -23,8 +23,8 @@
 
 ## URL 契约
 
-- `project`：业务项目 ID。
-- `dash`：大屏资产 `code`，缺省时使用该项目第一个大屏；「发布」复制的链接会落到当前或第一个大屏，不留空 `dash`。
+- 链接里**不再有** `project`：业务「项目」维度已退役，隔离走请求头 `tenant-id` / `visit-tenant-id`。
+- `dash`：大屏资产 `code`，缺省时使用当前租户第一个大屏；「发布」复制的链接会落到当前或第一个大屏，不留空 `dash`。
 - 作为画面工作台内嵌时，大屏由「画面」树选择并传入 `dashboardCode`，工具栏隐藏重复的选择框；保存/删除后向宿主发 `refresh`，只刷新画面树。
 - `mode`：`edit`（默认）或 `run`。
 - `standalone`：运行标记，`mode=run` 时由路由守卫自动补齐（`1`），不是展示开关——运行态本身即独立全屏展示（隐藏应用外壳与大屏工具栏，只留运行中的大屏与「退出运行／全屏」控制条）。
@@ -41,4 +41,4 @@ pnpm run build
 node scripts/dashboard-toolbar.e2e.mjs
 ```
 
-真实浏览器需登录后打开 `/dashboard?project=<id>`，覆盖新建、编辑、绑定、保存、刷新重开与运行态。
+真实浏览器需登录后打开 `/scada/screen?tool=dashboards`（租户由顶栏切换器决定），覆盖新建、编辑、绑定、保存、刷新重开与运行态。

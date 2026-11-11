@@ -237,7 +237,7 @@ const zh = {
   actionHttpTarget: '白名单内的完整 HTTP(S) URL',
   actionApiAsset: '接口资产',
   actionApiDirect: '直接填写 URL',
-  actionApiPick: '选择项目接口资产，运行时由后端按配方发送',
+  actionApiPick: '选择接口资产，运行时由后端按配方发送',
   actionStateKey: '状态键',
   actionStateKeyPlaceholder: '例如 dialogVisible、alarmPanel',
   actionStateOperator: '状态操作',

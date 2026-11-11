@@ -12,7 +12,6 @@ import {
 } from '../capabilities/trend/trend.mjs'
 
 const props = defineProps<{
-  projectId: string
   assetId: string
   /** 位号工程属性与报警限：量程用作固定 y 轴，报警限画阈值线。 */
   engineering?: { rangeMin?: number; rangeMax?: number } | null
@@ -97,7 +96,6 @@ async function load() {
     const result = await request.get<{ list: VariableHistory[]; total: number }>({
       url: '/iot/scada-asset/history',
       params: {
-        projectId: props.projectId,
         assetId: props.assetId,
         from: until.value - hours.value * 3600000,
         to: until.value,

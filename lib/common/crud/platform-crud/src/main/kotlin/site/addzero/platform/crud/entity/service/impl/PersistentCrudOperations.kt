@@ -26,7 +26,6 @@ import site.addzero.platform.crud.entity.assist.buildCondition
 import site.addzero.platform.crud.entity.assist.buildParameterCondition
 import site.addzero.platform.crud.metadata.assist.buildResponseFetcher
 import site.addzero.platform.crud.metadata.assist.idValue
-import site.addzero.platform.crud.metadata.assist.resolveProjectScopeProp
 import site.addzero.platform.crud.metadata.assist.supportsTenantScope
 import site.addzero.platform.crud.metadata.assist.writeContextProperty
 import site.addzero.platform.crud.entity.enums.CrudOrderDirection
@@ -58,8 +57,6 @@ class PersistentCrudOperations<E : Any>(
     private val immutableType = ImmutableType.get(entityClass.java)
     private val idProp = immutableType.idProp
     private val tenantIdProp = immutableType.props["tenantId"]?.takeIf(ImmutableProp::supportsTenantScope)
-    // 项目隔离与租户隔离同级：实体声明项目维度（标量 projectId 或 project 关联）时才参与收窄。
-    private val projectProp = immutableType.resolveProjectScopeProp()
     private val responseFetcher: Fetcher<E> = buildResponseFetcher(entityClass, fetchPaths, excludePaths)
     private val keyUniqueValidator = KeyUniqueValidator(entityClass, sqlClient)
     private val resolvedDefaultOrders = defaultOrders.map { order ->
@@ -151,7 +148,6 @@ class PersistentCrudOperations<E : Any>(
         sqlClient.createQuery(entityClass) {
             where(table.get<Any>(idProp) eq id)
             where(table.tenantCondition())
-            where(table.projectCondition())
             select(table.fetch(responseFetcher))
         }.execute().firstOrNull()
     }
@@ -164,7 +160,6 @@ class PersistentCrudOperations<E : Any>(
         val query = sqlClient.createQuery(entityClass) {
             where(table.buildParameterCondition(immutableType, conditions, queryFields))
             where(table.tenantCondition())
-            where(table.projectCondition())
             if (resolvedDefaultOrders.isEmpty()) {
                 orderBy(table.get<Any>(idProp).desc())
             } else {
@@ -192,7 +187,6 @@ class PersistentCrudOperations<E : Any>(
         sqlClient.createQuery(entityClass) {
             where(table.buildParameterCondition(immutableType, conditions, queryFields))
             where(table.tenantCondition())
-            where(table.projectCondition())
             select(table.fetch(responseFetcher))
         }.execute()
     }
@@ -201,7 +195,6 @@ class PersistentCrudOperations<E : Any>(
         sqlClient.createQuery(entityClass) {
             where(condition?.let { entity -> table.buildCondition(immutableType, entity) })
             where(table.tenantCondition())
-            where(table.projectCondition())
             orderBy(table.get<Any>(idProp).desc())
             select(table.fetch(responseFetcher))
         }.execute()
@@ -249,8 +242,7 @@ class PersistentCrudOperations<E : Any>(
 
     private fun requireWriteAccess(entity: E) {
         val context = callContextProvider.current
-        val guarded = (tenantIdProp != null && context.visitTenantId != null) ||
-            (projectProp != null && context.visitProjectId != null)
+        val guarded = tenantIdProp != null && context.visitTenantId != null
         if (!guarded || !ImmutableObjects.isLoaded(entity, idProp)) {
             return
         }
@@ -258,7 +250,7 @@ class PersistentCrudOperations<E : Any>(
         val exists = findIds(listOf(id), scoped = false).isNotEmpty()
         val visible = findVisibleIds(listOf(id)).isNotEmpty()
         if (exists && !visible) {
-            throw AuthorizationException("您无权操作其他租户或项目的数据")
+            throw AuthorizationException("您无权操作其他租户的数据")
         }
     }
 
@@ -272,7 +264,6 @@ class PersistentCrudOperations<E : Any>(
             where(table.get<Long>(idProp) valueIn ids)
             if (scoped) {
                 where(table.tenantCondition())
-                where(table.projectCondition())
             }
             select(table)
         }.execute()
@@ -285,7 +276,6 @@ class PersistentCrudOperations<E : Any>(
         val context = callContextProvider.current
         val values = buildMap<ImmutableProp, Long> {
             context.visitTenantId?.let { tenantId -> tenantIdProp?.let { property -> put(property, tenantId) } }
-            context.visitProjectId?.let { projectId -> projectProp?.let { property -> put(property, projectId) } }
             context.userId?.let { userId ->
                 immutableType.writeContextProperty("updater")?.let { property -> put(property, userId) }
                 if (includeCreator) {
@@ -308,16 +298,5 @@ class PersistentCrudOperations<E : Any>(
         val tenantId = callContextProvider.current.visitTenantId ?: return null
         val property = tenantIdProp ?: return null
         return get<Long>(property) eq tenantId
-    }
-
-    /** 当前业务项目统一收窄读取范围；未指定项目或实体无项目维度时不做处理。 */
-    private fun KNonNullTable<E>.projectCondition(): KNonNullExpression<Boolean>? {
-        val projectId = callContextProvider.current.visitProjectId ?: return null
-        val property = projectProp ?: return null
-        return if (property.isReference(TargetLevel.ENTITY)) {
-            getAssociatedId<Long>(property) eq projectId
-        } else {
-            get<Long>(property) eq projectId
-        }
     }
 }

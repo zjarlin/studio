@@ -97,7 +97,7 @@ private fun parseFunctionParameterTypes(
     return declared
 }
 
-/** 生成函数点表计划：校验重名与容量，按当前项目函数判定新增、修改或未变化。 */
+/** 生成函数点表计划：校验重名与容量，按当前租户函数判定新增、修改或未变化。 */
 internal fun planFunctionTable(text: String, existing: List<ScadaAsset>, revision: String, deleteMissing: Boolean = false): ScadaTablePlan {
     val parsed = parseFunctionTable(text, allowEmpty = deleteMissing)
     val issues = parsed.list.toMutableList()
@@ -114,7 +114,7 @@ internal fun planFunctionTable(text: String, existing: List<ScadaAsset>, revisio
         var action = "INVALID"
         when {
             !seen.add(item.code) -> issues += ScadaTableIssue(item.line, item.code, "标识在点表中重复")
-            item.code in others -> issues += ScadaTableIssue(item.line, item.code, "标识与当前项目的变量或大屏重名")
+            item.code in others -> issues += ScadaTableIssue(item.line, item.code, "标识与当前租户的变量或大屏重名")
             else -> {
                 val current = functions[item.code]
                 action = when {
@@ -131,7 +131,7 @@ internal fun planFunctionTable(text: String, existing: List<ScadaAsset>, revisio
     }
     val capacity = existing.count { it.kind == "VARIABLE" || it.kind == "FUNCTION" } + creates
     if (capacity > 1000) {
-        issues += ScadaTableIssue(0, null, "一个项目最多保存 1000 个变量与函数")
+        issues += ScadaTableIssue(0, null, "一个租户最多保存 1000 个变量与函数")
     }
     val deleted = missingFunctionRows(parsed, existing, rows, issues, deleteMissing)
     return ScadaTablePlan(revision, rows, issues, creates, updates, unchanged, deleted, invalid, issues.isEmpty() && rows.isNotEmpty())

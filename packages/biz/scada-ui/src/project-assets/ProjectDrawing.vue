@@ -36,11 +36,10 @@ import AssetChanges from '../graphics/asset-history/AssetChanges.vue'
 import { scadaClient, type ScadaResource, type VariableReading } from '../workspace/desktop'
 import { SECURITY_SCOPES } from '../capabilities/security-scope/security-scope.mjs'
 
-// 图元动作仍由项目宿主执行，JVM 校验流程所属项目和操作权限。
+// 图元动作仍由宿主执行，JVM 校验租户隔离和操作权限。
 async function executePluginActions(actions: ScadaAction[]) {
   if (props.mode !== 'run') return
   const context = {
-    projectId: props.projectId,
     viewId: props.viewId,
     sequence: loadSequence,
     poll: pollSequence
@@ -51,7 +50,6 @@ async function executePluginActions(actions: ScadaAction[]) {
         props.mode !== 'run' ||
         disposed ||
         loading.value ||
-        props.projectId !== context.projectId ||
         props.viewId !== context.viewId ||
         loadSequence !== context.sequence ||
         pollSequence !== context.poll
@@ -74,13 +72,11 @@ async function executePluginActions(actions: ScadaAction[]) {
       } else if (action.type === 'RUN_SCRIPT' && action.scriptCode) {
         await request.post({
           url: '/iot/scada-asset/actions',
-          params: { projectId: props.projectId },
           data: { type: action.type, scriptCode: action.scriptCode, value: action.value ?? null }
         })
       } else if (action.type === 'RUN_FLOW' && action.flowKey) {
         await request.post({
           url: '/iot/scada-asset/actions',
-          params: { projectId: props.projectId },
           data: { type: action.type, flowKey: action.flowKey, value: action.value ?? null }
         })
       } else if (action.type === 'OPEN_SCREEN' && action.screenKey) {
@@ -89,7 +85,6 @@ async function executePluginActions(actions: ScadaAction[]) {
       } else if (action.type === 'HTTP_REQUEST') {
         await request.post({
           url: '/iot/scada-asset/actions',
-          params: { projectId: props.projectId },
           data: {
             type: action.type,
             ...(action.apiKey ? { apiKey: action.apiKey } : { target: action.target }),
@@ -99,7 +94,6 @@ async function executePluginActions(actions: ScadaAction[]) {
       } else if (['WRITE_DEVICE', 'SET_VARIABLE'].includes(action.type)) {
         await request.post({
           url: '/iot/scada-asset/actions',
-          params: { projectId: props.projectId },
           data: {
             type: action.type,
             target: action.target,
@@ -116,7 +110,6 @@ async function executePluginActions(actions: ScadaAction[]) {
 }
 
 const props = defineProps<{
-  projectId: string
   viewId: string
   mode: 'edit' | 'run'
   plugins?: CanvasPlugin[]
@@ -243,7 +236,6 @@ const inputRequest = ref<{
   shapeId: string
   input: ShapeInput
   value?: unknown
-  projectId: string
   viewId: string
   sequence: number
 }>()
@@ -253,7 +245,6 @@ function requestShapeInput(request: { shapeId: string; input: ShapeInput; value?
   if (props.mode !== 'run') return
   inputRequest.value = {
     ...request,
-    projectId: props.projectId,
     viewId: props.viewId,
     sequence: loadSequence
   }
@@ -325,7 +316,6 @@ async function submitShapeInput() {
     !current ||
     inputSubmitting.value ||
     props.mode !== 'run' ||
-    props.projectId !== current.projectId ||
     props.viewId !== current.viewId ||
     loadSequence !== current.sequence
   )
@@ -344,7 +334,6 @@ async function submitShapeInput() {
     }
     if (
       props.mode !== 'run' ||
-      props.projectId !== current.projectId ||
       props.viewId !== current.viewId ||
       loadSequence !== current.sequence
     )
@@ -352,7 +341,6 @@ async function submitShapeInput() {
     inputSubmitting.value = true
     const result = await request.post<{ priority: number }>({
       url: '/iot/scada-asset/actions',
-      params: { projectId: props.projectId },
       data: {
         type: 'WRITE_INPUT',
         screenCode: props.viewId,
@@ -417,7 +405,7 @@ const readings = computed<Record<string, DrawingReading>>(() => {
 })
 useDrawingRuntimeEvents({
   active: () => props.mode === 'run' && !loading.value && !!document.value,
-  context: () => JSON.stringify([props.projectId, props.viewId]),
+  context: () => props.viewId,
   scene: () => draft.value ?? document.value,
   readings: () => (document.value ? readings.value : {}),
   dispatch: dispatchEvent
@@ -451,7 +439,7 @@ const deviceIds = computed(() =>
 )
 let loadSequence = 0
 let pollSequence = 0
-watch([() => props.projectId, () => props.viewId, () => props.mode], () => {
+watch([() => props.viewId, () => props.mode], () => {
   inputVisible.value = false
   inputRequest.value = undefined
 })
@@ -473,11 +461,10 @@ async function load(confirm = true) {
   error.value = ''
   try {
     const state = await scadaClient.scadaViews({
-      projectId: props.projectId,
       id: props.viewId,
       action: 'read-drawing'
     })
-    const assets = await scadaClient.scadaViews({ projectId: props.projectId, action: 'assets' })
+    const assets = await scadaClient.scadaViews({ action: 'assets' })
     if (!state.document || !state.revision) {
       throw new Error(t('scada.drawingUnavailable'))
     }
@@ -507,7 +494,6 @@ async function save(scene: DrawingScene) {
   error.value = ''
   try {
     const state = await scadaClient.scadaViews({
-      projectId: props.projectId,
       id: props.viewId,
       action: 'save-drawing',
       document: scene,
@@ -528,7 +514,6 @@ async function save(scene: DrawingScene) {
 }
 
 async function restoreVersion(changeId: string) {
-  const projectId = props.projectId
   const viewId = props.viewId
   const current = screenAsset.value
   if (
@@ -546,7 +531,6 @@ async function restoreVersion(changeId: string) {
     return
   }
   if (
-    projectId !== props.projectId ||
     viewId !== props.viewId ||
     current.id !== screenAsset.value?.id ||
     drawingDirty.value ||
@@ -564,7 +548,7 @@ async function restoreVersion(changeId: string) {
       content: Record<string, unknown>
     }>({
       url: `/iot/scada-asset/changes/${encodeURIComponent(changeId)}`,
-      params: { projectId, assetId: current.id }
+      params: { assetId: current.id }
     })
     if (
       version.assetId !== current.id ||
@@ -575,7 +559,6 @@ async function restoreVersion(changeId: string) {
       throw new Error(t('scada.assetUnavailable'))
     }
     if (
-      projectId !== props.projectId ||
       viewId !== props.viewId ||
       current.id !== screenAsset.value?.id ||
       drawingDirty.value
@@ -583,12 +566,11 @@ async function restoreVersion(changeId: string) {
       return
     const state = await scadaClient.scadaViews({
       action: 'restore-screen',
-      projectId,
       id: current.code,
       expectedRevision: current.revision,
       content: version.content
     })
-    if (projectId !== props.projectId || viewId !== props.viewId) return
+    if (viewId !== props.viewId) return
     if (!state.assets?.some((asset) => asset.id === current.id && asset.kind === 'SCREEN')) {
       throw new Error(t('scada.assetUnavailable'))
     }
@@ -623,13 +605,13 @@ async function poll(current: number) {
       )
     ),
     scadaClient
-      .scadaViews({ projectId: props.projectId, action: 'runtime' })
+      .scadaViews({ action: 'runtime' })
       .then((value) => ({ values: value.values ?? [], errors: value.errors ?? [] }))
       .catch((cause) => ({
         values: [] as VariableReading[],
         errors: [String(cause.message ?? cause)]
       })),
-    fetchApiValues(props.projectId, apis)
+    fetchApiValues(apis)
   ])
   if (disposed || current !== pollSequence) {
     return
@@ -652,7 +634,7 @@ async function poll(current: number) {
   }, 2000)
 }
 watch(
-  () => [props.projectId, props.viewId],
+  () => props.viewId,
   () => {
     void load(false)
   },
@@ -739,7 +721,6 @@ onBeforeUnmount(() => {
           :editing="editing"
           :variables="resources.filter((asset) => asset.kind === 'VARIABLE')"
           :apis="apiAssets"
-          :project-id="props.projectId"
           :device-binding="props.deviceBinding"
           @device="emit('device', $event)"
         />
@@ -812,7 +793,6 @@ onBeforeUnmount(() => {
         />
         <AssetChanges
           ref="changes"
-          :project-id="projectId"
           :asset-id="screenAsset.id"
           :current-revision="screenAsset.revision"
           :disabled="loading || saving || drawingDirty"

@@ -12,6 +12,11 @@ export interface HostAuthPort {
   getRefreshToken?: () => string | undefined
   getTenantId: () => string | number | undefined
   getVisitTenantId?: () => string | number | undefined
+  /**
+   * 切换被访问租户（仅超管；后端按 `visit-tenant-id` 校验权限）。
+   * 实现必须递增 `sessionRevision`，页面与缓存据此重建。
+   */
+  setVisitTenantId?: (id: string | number) => void
   hasSession: () => boolean
   /** 会话修订号：登录/退出/切租户时变化，组件据此重建。 */
   sessionRevision: { value: number }
@@ -41,6 +46,8 @@ export const getRefreshToken = (): string | undefined => port.getRefreshToken?.(
 export const getTenantId = (): string | number | undefined => port.getTenantId()
 
 export const getVisitTenantId = (): string | number | undefined => port.getVisitTenantId?.()
+
+export const setVisitTenantId = (id: string | number): void => port.setVisitTenantId?.(id)
 
 export const hasSession = (): boolean => port.hasSession()
 

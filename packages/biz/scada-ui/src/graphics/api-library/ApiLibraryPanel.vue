@@ -9,7 +9,6 @@ import { useApiLibrary } from './use-api-library'
 // 接口资产库整页：列表、搜索、新建、编辑、测试、OpenAPI / curl 导入与删除共用一份资产保存链路。
 // 组态图元的「接口取值」直接引用这里的资产标识，运行态由 JVM 代发请求。
 const props = defineProps<{
-  projectId: string
   assets: ScadaResource[]
   disabled?: boolean
 }>()
@@ -41,7 +40,6 @@ const {
   openEdit,
   save
 } = useApiLibrary({
-  projectId: () => props.projectId,
   assets: () => props.assets,
   disabled: () => Boolean(props.disabled),
   onAssets: (assets) => emit('assets', assets),

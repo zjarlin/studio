@@ -1,6 +1,5 @@
 import { reactive, watch } from 'vue'
 import { canvasIdentity, canvasIdentityRevision } from '../host/identity'
-import { canvasProjectContext } from '../host/project-context'
 import type { CanvasViewStore, ScadaEndpoint, ScadaProjectState } from './view-store'
 import { configureScadaViewStore, injectedScadaViewStore } from './view-store'
 
@@ -8,14 +7,6 @@ import { configureScadaViewStore, injectedScadaViewStore } from './view-store'
 export type {
   CanvasViewStore,
   ScadaEndpoint,
-  ScadaImportBinding,
-  ScadaImportBindingView,
-  ScadaImportConflict,
-  ScadaImportItem,
-  ScadaImportModule,
-  ScadaImportSource,
-  ScadaImportState,
-  ScadaProject,
   ScadaProjectState,
   ScadaResource,
   ScadaResourceInput,
@@ -50,8 +41,7 @@ async function webRequest<T>(
       ...(canvasIdentity().accessToken
         ? { Authorization: `Bearer ${canvasIdentity().accessToken}` }
         : {}),
-      'tenant-id': String(canvasIdentity().tenantId || '1'),
-      'project-id': canvasProjectContext().id
+      'tenant-id': String(canvasIdentity().tenantId || '1')
     },
     body: input === undefined ? undefined : JSON.stringify(input),
     signal: AbortSignal.timeout(150000)
@@ -107,11 +97,7 @@ export function ensureScadaConnection(force = false, preserveEditor = false): Pr
   connection = (async () => {
     try {
       const { accessToken, tenantId } = canvasIdentity()
-      const projectId = canvasProjectContext().id
-      const identity =
-        accessToken && projectId
-          ? { accessToken, tenantId: String(tenantId || '1'), projectId }
-          : null
+      const identity = accessToken ? { accessToken, tenantId: String(tenantId || '1') } : null
       const result = await scadaClient.setSession(identity)
       if (current === connectionRevision) desktopState.connected = result.connected
     } catch (error) {
@@ -129,11 +115,11 @@ export function ensureScadaConnection(force = false, preserveEditor = false): Pr
 
 export function connectDesktop() {
   watch(
-    () => [canvasIdentityRevision().value, canvasProjectContext().id],
+    () => canvasIdentityRevision().value,
     async (value, previousValue) => {
       if (!requested) return
-      if (canvasIdentity().accessToken && desktopState.connected && value[1] === previousValue?.[1]) {
-        // 同一项目的令牌续期不卸载编辑器；失败由下一次保存或读取明确反馈。
+      if (canvasIdentity().accessToken && desktopState.connected && value === previousValue) {
+        // 同一租户的令牌续期不卸载编辑器；失败由下一次保存或读取明确反馈。
         try {
           await ensureScadaConnection(true, true)
         } catch (error) {

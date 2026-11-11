@@ -5,7 +5,7 @@ import { useI18n } from '../host/i18n'
 import type { ResourcePreview } from '../runtime/assets.mjs'
 import type { ScadaResourceInput } from '../workspace/desktop'
 
-const props = defineProps<{ projectId: string; resource: ScadaResourceInput; disabled?: boolean }>()
+const props = defineProps<{ resource: ScadaResourceInput; disabled?: boolean }>()
 const { t } = useI18n()
 const argumentsForm = ref<{ name: string; type: 'number' | 'string' | 'boolean'; value: string }[]>(
   []
@@ -21,7 +21,7 @@ const parameterTypes = computed<Record<string, string>>(() =>
 )
 const running = ref(false)
 const error = ref('')
-const result = ref<{ projectRevision: string; evaluatedAt: number; result: ResourcePreview }>()
+const result = ref<{ tenantRevision: string; evaluatedAt: number; result: ResourcePreview }>()
 let generation = 0
 let disposed = false
 
@@ -44,7 +44,7 @@ watch(
   { immediate: true }
 )
 watch(
-  () => JSON.stringify([props.projectId, props.resource, argumentsForm.value]),
+  () => JSON.stringify([props.resource, argumentsForm.value]),
   () => {
     generation++
     result.value = undefined
@@ -67,12 +67,11 @@ async function evaluate() {
       return Number(value)
     })
     const response = await request.post<{
-      projectRevision: string
+      tenantRevision: string
       evaluatedAt: number
       result: ResourcePreview
     }>({
       url: '/iot/scada-asset/preview',
-      params: { projectId: props.projectId },
       data: { resource: props.resource, arguments: args }
     })
     if (!disposed && current === generation) result.value = response
@@ -145,7 +144,7 @@ onBeforeUnmount(() => {
         :description="result.result.message"
       />
       <p class="preview-hint"
-        >{{ t('scada.previewProjectRevision') }} {{ result.projectRevision }} ·
+        >{{ t('scada.previewTenantRevision') }} {{ result.tenantRevision }} ·
         {{ new Date(result.evaluatedAt).toLocaleString() }}</p
       >
       <table v-if="result.result.inputs.length">

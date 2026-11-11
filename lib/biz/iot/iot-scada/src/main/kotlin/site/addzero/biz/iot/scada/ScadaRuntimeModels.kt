@@ -47,7 +47,6 @@ data class ScadaVariableHistory(
 data class ScadaVariableHistoryPage(val list: List<ScadaVariableHistory>, val total: Long)
 
 internal data class ScadaRuntimeClaim(
-    val projectId: String,
     val tenantId: Long,
     val token: String,
     val revision: String,

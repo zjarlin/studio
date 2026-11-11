@@ -1,5 +1,5 @@
-// 图元取值脚本引擎：把项目共用的 VB 风格解释器接到 canvas-kernel 的注入点上。
-// 这样「项目脚本资产」「接口取值脚本」「图元取值脚本」三者只存在一种语法、一套报错，
+// 图元取值脚本引擎：把共用的 VB 风格解释器接到 canvas-kernel 的注入点上。
+// 这样「SCRIPT 资产」「接口取值脚本」「图元取值脚本」三者只存在一种语法、一套报错，
 // 而 canvas-kernel 本身仍然是零业务依赖（它只认 evaluate / locals 两个函数）。
 import { parse, run } from './script.mjs'
 

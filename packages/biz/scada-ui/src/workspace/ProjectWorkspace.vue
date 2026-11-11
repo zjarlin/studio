@@ -31,7 +31,6 @@ import RuntimeEntryPanel from './RuntimeEntryPanel.vue'
 import RuntimeControls from './RuntimeControls.vue'
 import ProjectResources from '../project-assets/ProjectResources.vue'
 import WorkshopPanel from './WorkshopPanel.vue'
-import ImportBindings from './ImportBindings.vue'
 import { canvasDashboard } from '../host/dashboard'
 import DashboardWorkbenchDefault from '../dashboard/DashboardWorkbench.vue'
 
@@ -82,12 +81,10 @@ const {
   openArchivedViews,
   loadArchivedViews,
   restoreArchivedView,
-  activeProjectId,
   selectedViewId,
   startViewId,
   startupView,
   refreshViewList,
-  activeProject,
   selectedView,
   mode,
   tool,
@@ -124,20 +121,7 @@ const {
   confirmDialog,
   viewCommand,
   toggleFullscreen,
-  importSources,
-  availableImportModules,
-  importPlan,
-  importBindings,
-  importReuseIds,
-  importError,
-  canImport,
-  dialogBusy,
-  changeImportSource,
-  changeImportModules,
-  importConflicts,
-  importAccepted,
-  openImportDialog,
-  previewImport
+  dialogBusy
 } = useProjectWorkspace(
   props.initialMode,
   props.initialTool,
@@ -164,8 +148,6 @@ async function handleToolbarCommand(command: string) {
     await exportBundle()
   } else if (command === 'bundle-import') {
     bundleInput.value?.click()
-  } else if (command === 'project-import') {
-    openImportDialog()
   } else if (command === 'open-drawing') {
     drawingRef.value?.openDrawingFile()
   } else if (command === 'download-drawing') {
@@ -227,12 +209,12 @@ const bundleOverwrite = ref(false)
 let pendingBundle: Record<string, unknown> | null = null
 
 async function previewBundle() {
-  if (!pendingBundle || !activeProjectId.value) return
+  if (!pendingBundle) return
   bundleBusy.value = true
   try {
     bundlePlan.value = await request.post({
       url: '/iot/scada-asset/bundle/preview',
-      params: { projectId: activeProjectId.value, overwrite: bundleOverwrite.value },
+      params: {  overwrite: bundleOverwrite.value },
       data: pendingBundle
     })
     bundlePlanVisible.value = true
@@ -244,12 +226,12 @@ async function previewBundle() {
 }
 
 async function applyBundle() {
-  if (!pendingBundle || !activeProjectId.value) return
+  if (!pendingBundle) return
   bundleBusy.value = true
   try {
     const result = await request.post<{ created: number; skipped: number }>({
       url: '/iot/scada-asset/bundle',
-      params: { projectId: activeProjectId.value, overwrite: bundleOverwrite.value },
+      params: {  overwrite: bundleOverwrite.value },
       data: pendingBundle
     })
     ElMessage.success(t('scada.bundleImported', { created: result.created, skipped: result.skipped }))
@@ -276,18 +258,17 @@ function bundleActionLabel(action: string) {
 }
 
 async function exportBundle() {
-  if (!activeProjectId.value || bundleBusy.value) return
+  if (bundleBusy.value) return
   bundleBusy.value = true
   try {
     const bundle = await request.get<Record<string, unknown>>({
-      url: '/iot/scada-asset/bundle',
-      params: { projectId: activeProjectId.value }
+      url: '/iot/scada-asset/bundle'
     })
     const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `${activeProject.value?.name ?? 'scada'}-bundle.json`
+    anchor.download = 'scada-bundle.json'
     anchor.click()
     URL.revokeObjectURL(url)
     ElMessage.success(t('scada.bundleExported'))
@@ -303,7 +284,7 @@ async function importBundle(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file || !activeProjectId.value || bundleBusy.value) return
+  if (!file || bundleBusy.value) return
   if (!/\.json$/i.test(file.name)) {
     ElMessage.error(t('scada.bundleFileInvalid'))
     return
@@ -348,7 +329,7 @@ async function importBundle(event: Event) {
           @click="sidebarOpen = !sidebarOpen"
         />
         <ElIcon class="project-icon"><Folder /></ElIcon>
-        <strong class="current-project">{{ activeProject?.name ?? t('scada.project') }}</strong>
+        <strong class="current-project">{{ t('scada.tenant') }}</strong>
         <!-- 工程包导入属于低频维护动作，和导出成对收在「更多操作」里，不占常驻工具栏。 -->
         <input
           v-if="!designerMode && capabilities.bundles"
@@ -418,21 +399,15 @@ async function importBundle(event: Event) {
                 v-if="capabilities.bundles"
                 command="export-bundle"
                 :icon="Download"
-                :disabled="!activeProject || bundleBusy"
+                :disabled="bundleBusy"
               >{{ t('scada.bundleExport') }}</ElDropdownItem>
               <ElDropdownItem
                 v-if="capabilities.bundles"
                 command="bundle-import"
                 :icon="Upload"
                 :title="t('scada.bundleFileFormat')"
-                :disabled="!activeProject || bundleBusy"
+                :disabled="bundleBusy"
               >{{ t('scada.bundleImport') }}</ElDropdownItem>
-              <ElDropdownItem
-                v-if="capabilities.projectImport"
-                command="project-import"
-                :icon="Upload"
-                :disabled="!activeProject"
-              >{{ t('scada.projectImport') }}</ElDropdownItem>
               <ElDropdownItem
                 command="open-drawing"
                 :icon="Folder"
@@ -476,7 +451,7 @@ async function importBundle(event: Event) {
         :workshop-tab="workshopTab"
         :tools="capabilities.tools"
         :disabled="controlsDisabled"
-        :can-manage="Boolean(activeProject)"
+        can-manage
         :can-recycle="capabilities.archivedViews"
         @select-view="changeEditor"
         @select-tool="changeTool"
@@ -533,19 +508,16 @@ async function importBundle(event: Event) {
               t('scada.retry')
             }}</ElButton>
           </div>
-          <ElEmpty v-else-if="!activeProject" :description="t('scada.noProjects')" />
           <ProjectResources
             v-else-if="tool === 'variables' || tool === 'functions'"
-            :key="activeProjectId + ':' + tool + ':' + generation"
-            :project-id="activeProjectId"
+            :key="tool + ':' + generation"
             :kind="tool === 'variables' ? 'VARIABLE' : 'FUNCTION'"
             @dirty="editorDirty = $event"
             @saving="drawingSaving = $event"
           />
           <DeviceWorkspace
             v-else-if="tool === 'devices'"
-            :key="activeProjectId + ':devices'"
-            :project-id="activeProjectId"
+            :key="'devices:' + generation"
             :initial-device-id="deviceId"
             :initial-tab="deviceTab"
             @context="updateDeviceContext"
@@ -553,9 +525,7 @@ async function importBundle(event: Event) {
           <div v-else-if="tool === 'flows'" class="workspace-tool-content workspace-tool-content--flows">
             <ElAlert :title="t('scada.flowScope')" type="info" :closable="false" />
             <FlowEditor
-              v-if="activeProjectId"
-              :key="activeProjectId + ':flows'"
-              :project-id="activeProjectId"
+              :key="'flows:' + generation"
               :flow-api="flowApi"
               @dirty="editorDirty = $event"
               @saving="drawingSaving = $event"
@@ -574,7 +544,7 @@ async function importBundle(event: Event) {
           <component
             :is="DashboardWorkbench"
             v-else-if="tool === 'dashboards'"
-            :key="activeProjectId + ':dashboards:' + selectedViewId"
+            :key="'dashboards:' + selectedViewId + ':' + generation"
             :embedded="true"
             :dashboard-code="selectedView?.editor === 'dashboard' ? selectedViewId : ''"
             @dirty="editorDirty = $event"
@@ -582,8 +552,7 @@ async function importBundle(event: Event) {
           />
           <WorkshopPanel
             v-else-if="tool === 'workshop'"
-            :key="activeProjectId + ':workshop:' + generation"
-            :project-id="activeProjectId"
+            :key="'workshop:' + generation"
             :tab="workshopTab"
             :disabled="controlsDisabled"
             :symbol-library="capabilities.symbolLibrary"
@@ -593,9 +562,7 @@ async function importBundle(event: Event) {
           />
           <RuntimeEntryPanel
             v-else-if="tool === 'run-link'"
-            :project-id="activeProjectId"
             :view-id="selectedViewId"
-            :project-name="activeProject?.name ?? ''"
             :view-name="selectedView?.name ?? ''"
             @open="enterRuntime"
           />
@@ -603,8 +570,7 @@ async function importBundle(event: Event) {
           <ProjectDrawing
             v-else-if="selectedView.editor === 'drawing' && editorVisible"
             ref="drawingRef"
-            :key="activeProjectId + ':' + selectedViewId + ':' + generation"
-            :project-id="activeProjectId"
+            :key="selectedViewId + ':' + generation"
             :view-id="selectedViewId"
             :plugins="SCADA_SYMBOL_PLUGINS"
             :symbol-library="capabilities.symbolLibrary"
@@ -785,157 +751,33 @@ async function importBundle(event: Event) {
       :append-to="workspace ?? 'body'"
       append-to-body
       :title="dialogTitle"
-      :width="form.action === 'projectImport' ? 'min(880px, 94vw)' : 'min(440px, 94vw)'"
+      :width="'min(440px, 94vw)'"
       :close-on-click-modal="false"
       :close-on-press-escape="!dialogBusy"
       :show-close="!dialogBusy"
     >
-      <ElAlert
-        v-if="importError && form.action === 'projectImport'"
-        :title="importError"
-        type="error"
-        :closable="false"
-      />
-      <ElEmpty
-        v-if="form.action === 'projectImport' && !importSources.length"
-        :image-size="68"
-        :description="t('scada.importNoSources')"
-      />
-      <ElForm v-else label-position="top" @submit.prevent="confirmDialog">
-        <template v-if="form.action === 'projectImport'">
-          <ElFormItem :label="t('scada.importSource')">
-            <ElSelect
-              v-model="form.sourceProjectId"
-              :aria-label="t('scada.importSource')"
-              :disabled="dialogBusy"
-              class="import-select"
-              @change="changeImportSource"
-            >
-              <ElOption
-                v-for="source in importSources"
-                :key="source.id"
-                :label="source.name"
-                :value="source.id"
-              />
-            </ElSelect>
-          </ElFormItem>
-          <ElFormItem :label="t('scada.importModules')">
-            <ElCheckboxGroup
-              v-model="form.modules"
-              :disabled="dialogBusy"
-              @change="changeImportModules"
-            >
-              <ElCheckbox v-for="item in availableImportModules" :key="item.id" :value="item.id">{{
-                item.label
-              }}</ElCheckbox>
-            </ElCheckboxGroup>
-          </ElFormItem>
-          <ElFormItem>
-            <ElButton :loading="dialogBusy" @click="previewImport">{{
-              t('scada.importPreview')
-            }}</ElButton>
-          </ElFormItem>
-          <ElAlert
-            :title="t('scada.importAssetsHint')"
-            type="info"
-            :closable="false"
-          />
-          <ElTable
-            v-if="importPlan?.items?.length"
-            :data="importPlan.items"
-            size="small"
-            max-height="240"
-            :aria-label="t('scada.importAssetList')"
-          >
-            <ElTableColumn prop="name" :label="t('scada.assetName')" min-width="120" />
-            <ElTableColumn prop="code" :label="t('scada.importCode')" min-width="120" />
-            <ElTableColumn :label="t('scada.importDependency')" width="100">
-              <template #default="{ row }">{{
-                t(row.dependency ? 'scada.importDependency' : 'scada.importSelected')
-              }}</template>
-            </ElTableColumn>
-            <ElTableColumn :label="t('scada.importReuse')" min-width="150">
-              <template #default="{ row }">
-                <ElCheckboxGroup
-                  v-if="row.reusable"
-                  v-model="importReuseIds"
-                  :disabled="dialogBusy"
-                  @change="previewImport"
-                >
-                  <ElCheckbox
-                    :value="row.id"
-                    :aria-label="t('scada.importReuseAsset', { name: row.name })"
-                    >{{ t('scada.importReuse') }}</ElCheckbox
-                  >
-                </ElCheckboxGroup>
-                <span v-else>{{ t('scada.importCreate') }}</span>
-              </template>
-            </ElTableColumn>
-          </ElTable>
-          <ImportBindings
-            v-if="importPlan?.bindings?.length"
-            v-model="importBindings"
-            :project-id="activeProjectId"
-            :bindings="importPlan.bindings"
+      <ElForm label-position="top" @submit.prevent="confirmDialog">
+        <ElFormItem :label="t('scada.viewName')" :error="nameError">
+          <ElInput
+            v-model="form.name"
+            :aria-label="t('scada.viewName')"
             :disabled="dialogBusy"
+            maxlength="128"
+            autofocus
+            @input="nameError = ''"
           />
-          <div class="import-preview">
-            <section class="import-block" :aria-label="t('scada.importAccepted')">
-              <strong>{{ t('scada.importAccepted') }}</strong>
-              <ul>
-                <li v-for="item in availableImportModules" :key="item.id">
-                  {{ item.label }}
-                  <span class="mono">{{ importAccepted[item.id] ?? 0 }}</span>
-                </li>
-              </ul>
-            </section>
-            <section class="import-block" :aria-label="t('scada.importConflicts')">
-              <strong>{{ t('scada.importConflicts') }}</strong>
-              <p v-if="!importConflicts.length" class="import-empty">
-                {{ t('scada.importNoConflicts') }}
-              </p>
-              <ul v-else>
-                <li v-for="(item, index) in importConflicts" :key="index" class="import-conflict">
-                  <span>{{
-                    availableImportModules.find((module) => module.id === item.module)?.label ??
-                    t('scada.importProjectAssets')
-                  }}</span>
-                  <span class="mono">{{ item.name || item.key }}</span>
-                  <span>{{ item.reason }}</span>
-                </li>
-              </ul>
-            </section>
-          </div>
-        </template>
-        <template v-else>
-          <ElFormItem :label="t('scada.viewName')" :error="nameError">
-            <ElInput
-              v-model="form.name"
-              :aria-label="t('scada.viewName')"
-              :disabled="dialogBusy"
-              maxlength="128"
-              autofocus
-              @input="nameError = ''"
-            />
-          </ElFormItem>
-          <ElFormItem v-if="form.action === 'viewCreate'" :label="t('scada.viewTemplate')">
-            <span>{{ t('scada.templateDrawing') }}</span>
-          </ElFormItem>
-        </template>
+        </ElFormItem>
+        <ElFormItem v-if="form.action === 'viewCreate'" :label="t('scada.viewTemplate')">
+          <span>{{ t('scada.templateDrawing') }}</span>
+        </ElFormItem>
       </ElForm>
       <template #footer>
         <ElButton :disabled="dialogBusy" @click="dialogVisible = false">{{
           t('scada.cancel')
         }}</ElButton>
-        <ElButton
-          v-if="form.action !== 'projectImport' || importSources.length"
-          type="primary"
-          :loading="dialogBusy"
-          :disabled="form.action === 'projectImport' && !canImport"
-          @click="confirmDialog"
-        >
-          {{ t(form.action === 'projectImport' ? 'scada.importConfirm' : 'scada.save') }}
-        </ElButton>
+        <ElButton type="primary" :loading="dialogBusy" @click="confirmDialog">{{
+          t('scada.save')
+        }}</ElButton>
       </template>
     </ElDialog>
   </section>

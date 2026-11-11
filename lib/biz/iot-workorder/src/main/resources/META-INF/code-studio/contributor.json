@@ -3,7 +3,6 @@
   "id": "iot-workorder",
   "migrationLocation": "classpath:db/studio/metadata/iot-workorder",
   "requires": [
-    "biz-project",
     "iot",
     "system-audit-model",
     "system-foundation",

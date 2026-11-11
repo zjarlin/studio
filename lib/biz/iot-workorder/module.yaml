@@ -10,7 +10,6 @@ apply:
 
 dependencies:
   - ../iot: exported
-  - ../biz-project: exported
   - ../iot/spi-iot-driver
   - ../../system/user
   - ../../system/message
@@ -25,6 +24,10 @@ dependencies:
 
 test-dependencies:
   - ../iot/protocol-reader
+  # 集成测试复用 iot-test-support 的 AssemblyTestContext（租户/登录主体上下文）与 SQLite 迁移运行器。
+  - ../iot/iot-test-support
+  # IotRepairControllerTest 直接装 OpenAPI 控制器校验接口契约。
+  - ../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

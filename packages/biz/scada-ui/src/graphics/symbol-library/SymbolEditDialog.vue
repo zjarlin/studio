@@ -9,7 +9,6 @@ import type { SymbolDraftForm } from './symbol-library-types'
 const props = defineProps<{
   modelValue: boolean
   symbol: SymbolDraftForm
-  projectId: string
   assets: ScadaResource[]
   disabled?: boolean
   saving?: boolean
@@ -50,7 +49,6 @@ defineExpose({
       <AssetReferences :assets="assets" :asset-id="symbol.id" :disabled="true" />
       <AssetChanges
         ref="changes"
-        :project-id="projectId"
         :asset-id="symbol.id"
         :current-revision="symbol.revision"
         :disabled="disabled || saving"

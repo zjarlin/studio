@@ -29,10 +29,6 @@
 
 持久化依赖 PostgreSQL/SQLite 的 `V20261107_180000__assembly_core_protocol.sql`（`iot_assembly_state` 增加 `protocol_configuration` 与 `connection_id`）与 `V20261104_160000__component_protocol_template.sql`，宿主必须同步包含迁移。回归入口为 `ComponentProtocolTest`、`CoreProtocolIntegrationTest`、`ComponentProtocolIntegrationTest` 和使用隔离 schema 的 `AssemblyStoreIntegrationTest`。
 
-## 变更所属项目
-
-`POST /iot/{device|product}/change-project`（挂在 `IotAssemblyController.parent`，与装配路由同源）接收 `{id, projectId}`，只改 `iot_device.project_id` / `iot_product.project_id` 并递增装配修订号。归属的唯一事实来源是资产表的 `project_id`；PROJECT 关系由 `iot_asset_relation` 视图派生，因此不写 `base_node_relation`。迁入与迁出都校验当前用户的成员关系，未归属资产可直接迁入。回归入口 `CoreProtocolIntegrationTest` 的变更项目用例。
-
 > 维护注意：直接对 `iot-app.iot_device` 执行 UPDATE 会让 `iot_register_asset_node()` 触发器按连接的 `search_path`（psql 默认 `public`）去找 `iot_node`，可能写进 `public.iot_node` 而不是 `iot-app.iot_node`。手工修数据必须先 `SET LOCAL search_path TO "iot-app", public;`，并同步修正 `iot-app.iot_node.archived`。
 
 ## 物模型版本删除

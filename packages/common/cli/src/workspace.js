@@ -159,7 +159,6 @@ const APPLICATION_SOURCE_CONTRIBUTORS = [
 // 可选领域预设：只装配通用脚手架之外的能力，宿主与业务库职责边界保持不变。
 export const APPLICATION_PRESETS = Object.freeze(["none", "iot"]);
 const IOT_PRESET_DEPENDENCIES = [
-  "//studio/lib/biz/biz-project",
   "//studio/lib/biz/iot",
   "//studio/lib/biz/report",
   "//studio/lib/biz/scada",
@@ -178,7 +177,7 @@ const IOT_PRESET_DEPENDENCIES = [
   "//studio/lib/system/sms",
 ];
 // iot 预设新增的可选运行时贡献者；这些不在默认脚手架里。
-const IOT_PRESET_CONTRIBUTORS = ["biz-project", "iot", "system-agent", "system-area", "system-mail", "system-oauth2", "system-sms"];
+const IOT_PRESET_CONTRIBUTORS = ["iot", "system-agent", "system-area", "system-mail", "system-oauth2", "system-sms"];
 
 export function resolveApplicationPreset(preset) {
   const value = (preset ?? "none").trim();

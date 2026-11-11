@@ -17,7 +17,6 @@ import site.addzero.biz.iot.assembly.ModelPublishInput
 import site.addzero.biz.iot.assembly.PropertyConfiguration
 import site.addzero.biz.iot.assembly.TelemetryQueries
 import site.addzero.biz.iot.assembly.execute
-import site.addzero.biz.iot.project.ProjectAccess
 import site.addzero.iot.device.DeviceClient
 import site.addzero.iot.reader.DeviceClients
 import site.addzero.platform.core.AuthorizationException
@@ -33,14 +32,13 @@ import kotlin.test.assertFailsWith
 
 class ScadaActionServiceTest {
     @Test
-    fun `设备动作复用装配写入并拒绝其他项目设备`(@TempDir directory: Path) {
+    fun `设备动作复用装配写入并拒绝其他租户设备`(@TempDir directory: Path) {
         val client = AssemblyTestClient()
         fixture(directory, client) { services ->
             services.configureDevice()
 
             val result = runBlocking {
                 services.actions().execute(
-                    "10",
                     ScadaRuntimeActionInput(
                         ScadaRuntimeActionType.WRITE_DEVICE,
                         target = "99.temperature",
@@ -55,7 +53,6 @@ class ScadaActionServiceTest {
             assertFailsWith<AuthorizationException> {
                 runBlocking {
                     services.actions().execute(
-                        "10",
                         ScadaRuntimeActionInput(
                             ScadaRuntimeActionType.WRITE_DEVICE,
                             target = "88.temperature",
@@ -74,7 +71,6 @@ class ScadaActionServiceTest {
         fixture(directory, client) { services ->
             services.configureDevice()
             services.store.saveDrawings(
-                "10",
                 ScadaDrawingSave(
                     expectedRevision = "0",
                     views = listOf(mapOf(
@@ -107,7 +103,6 @@ class ScadaActionServiceTest {
 
             val result = runBlocking {
                 services.actions().execute(
-                    "10",
                     ScadaRuntimeActionInput(
                         ScadaRuntimeActionType.WRITE_INPUT,
                         value = 27.24,
@@ -122,7 +117,6 @@ class ScadaActionServiceTest {
             assertFailsWith<ValidationException> {
                 runBlocking {
                     services.actions().execute(
-                        "10",
                         ScadaRuntimeActionInput(
                             ScadaRuntimeActionType.WRITE_INPUT,
                             value = 9,
@@ -137,7 +131,6 @@ class ScadaActionServiceTest {
             assertFailsWith<ValidationException> {
                 runBlocking {
                     services.actions().execute(
-                        "10",
                         ScadaRuntimeActionInput(
                             ScadaRuntimeActionType.WRITE_INPUT,
                             value = 20,
@@ -151,7 +144,6 @@ class ScadaActionServiceTest {
             assertFailsWith<ValidationException> {
                 runBlocking {
                     services.actions().execute(
-                        "10",
                         ScadaRuntimeActionInput(
                             ScadaRuntimeActionType.WRITE_INPUT,
                             value = 20,
@@ -166,9 +158,8 @@ class ScadaActionServiceTest {
     }
 
     @Test
-    fun `流程与 HTTP 动作统一经过项目动作服务`(@TempDir directory: Path) = fixture(directory) { services ->
+    fun `流程与 HTTP 动作统一经过统一动作服务`(@TempDir directory: Path) = fixture(directory) { services ->
         services.store.saveResource(
-            "10",
             ScadaResourceSave(
                 expectedRevision = "0",
                 code = "event_flow",
@@ -191,14 +182,12 @@ class ScadaActionServiceTest {
 
         val flow = runBlocking {
             services.actions().execute(
-                "10",
                 ScadaRuntimeActionInput(ScadaRuntimeActionType.RUN_FLOW, flowKey = "event_flow"),
             )
         }
         assertEquals(42, (flow.output as ScadaFlowRunView).outputs["result"])
 
         services.store.saveResource(
-            "10",
             ScadaResourceSave(
                 expectedRevision = "0",
                 code = "event_script",
@@ -209,7 +198,6 @@ class ScadaActionServiceTest {
         )
         val script = runBlocking {
             services.actions().execute(
-                "10",
                 ScadaRuntimeActionInput(
                     ScadaRuntimeActionType.RUN_SCRIPT,
                     scriptCode = "event_script",
@@ -217,10 +205,11 @@ class ScadaActionServiceTest {
             )
         }
         assertEquals(42, (script.output as Map<*, *>)["result"])
+        // 每次执行都重新复核工程权限：撤掉权限后同一脚本不能再跑。
+        services.context.permissions = emptySet()
         assertFailsWith<AuthorizationException> {
             runBlocking {
                 services.actions().execute(
-                    "20",
                     ScadaRuntimeActionInput(
                         ScadaRuntimeActionType.RUN_SCRIPT,
                         scriptCode = "event_script",
@@ -228,11 +217,11 @@ class ScadaActionServiceTest {
                 )
             }
         }
+        services.context.permissions = setOf("scada:engineering:access")
 
         assertFailsWith<ValidationException> {
             runBlocking {
                 services.actions().execute(
-                    "10",
                     ScadaRuntimeActionInput(
                         ScadaRuntimeActionType.HTTP_REQUEST,
                         target = "https://example.invalid/hook",
@@ -251,7 +240,6 @@ class ScadaActionServiceTest {
         }
         val response = runBlocking {
             services.actions(http).execute(
-                "10",
                 ScadaRuntimeActionInput(
                     ScadaRuntimeActionType.HTTP_REQUEST,
                     target = "https://example.invalid/hook",
@@ -269,7 +257,6 @@ class ScadaActionServiceTest {
     fun `HTTP_REQUEST 可引用接口资产并替换 URL 头与体变量`(@TempDir directory: Path) {
         fixture(directory) { services ->
             services.store.saveResource(
-                "10",
                 ScadaResourceSave(
                     expectedRevision = "0",
                     code = "alarm_hook",
@@ -292,7 +279,6 @@ class ScadaActionServiceTest {
             }
             val result = runBlocking {
                 services.actions(http).execute(
-                    "10",
                     ScadaRuntimeActionInput(
                         ScadaRuntimeActionType.HTTP_REQUEST,
                         apiKey = "alarm_hook",
@@ -309,7 +295,6 @@ class ScadaActionServiceTest {
             assertFailsWith<ValidationException> {
                 runBlocking {
                     services.actions(http).execute(
-                        "10",
                         ScadaRuntimeActionInput(
                             ScadaRuntimeActionType.HTTP_REQUEST,
                             apiKey = "alarm_hook",
@@ -325,7 +310,6 @@ class ScadaActionServiceTest {
     fun `接口资产把当前调用者令牌交给宿主网关，不在资产里保存凭据`(@TempDir directory: Path) {
         fixture(directory) { services ->
             services.store.saveResource(
-                "10",
                 ScadaResourceSave(
                     expectedRevision = "0",
                     code = "device_latest",
@@ -347,7 +331,6 @@ class ScadaActionServiceTest {
             }
             runBlocking {
                 services.actions(http).execute(
-                    "10",
                     ScadaRuntimeActionInput(
                         ScadaRuntimeActionType.HTTP_REQUEST,
                         apiKey = "device_latest",
@@ -381,18 +364,13 @@ class ScadaActionServiceTest {
             val database = AssemblyDatabase(source, context)
             database.transaction { connection ->
                 connection.execute(
-                    "INSERT INTO iot_project(id,name,node_type,create_time,creator) VALUES " +
-                        "(10,'项目甲','PROJECT',CURRENT_TIMESTAMP,3),(20,'项目乙','PROJECT',CURRENT_TIMESTAMP,3)",
-                )
-                connection.execute("INSERT INTO iot_project_do_user_mapping VALUES(10,1)")
-                connection.execute(
-                    "INSERT INTO iot_device(id,name,node_type,project_id,create_time) VALUES " +
-                        "(99,'本项目设备','DEVICE',10,CURRENT_TIMESTAMP),(88,'其他项目设备','DEVICE',20,CURRENT_TIMESTAMP)",
+                    "INSERT INTO iot_device(id,name,node_type,tenant_id,create_time) VALUES " +
+                        "(99,'本租户设备','DEVICE',1,CURRENT_TIMESTAMP),(88,'其他租户设备','DEVICE',2,CURRENT_TIMESTAMP)",
                 )
             }
             val models = ModelDocumentStore(database)
             val reader = AssemblyReader(database, models)
-            val store = ScadaAssetStore(database, ProjectAccess(source, context), context)
+            val store = ScadaAssetStore(database, context)
             val flows = ScadaFlowService(
                 store,
                 reader,

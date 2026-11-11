@@ -30,7 +30,8 @@ class MaintenanceTaskViewsIntegrationTest {
             DatabaseRuntime.migrate(source, config)
             source.connection.use { connection ->
                 connection.createStatement().use { statement ->
-                    statement.executeUpdate("""INSERT INTO iot_device(id,node_type,name,address,status,create_time,deleted) VALUES(2,'DEVICE','包装机','一号车间三号线',1,'2026-10-01 08:00:00',0)""")
+                    // 设备已由 TENANT 基模型按租户隔离：fixture 必须给出 tenant_id，否则联表取设备名会被租户过滤器挡掉。
+                    statement.executeUpdate("""INSERT INTO iot_device(id,node_type,name,address,status,create_time,deleted,tenant_id) VALUES(2,'DEVICE','包装机','一号车间三号线',1,'2026-10-01 08:00:00',0,1)""")
                     statement.executeUpdate("""INSERT INTO iot_maintenance_plan(id,create_time,maintenance_type,item_checklist,period_days,status,tenant_id,device_id) VALUES(11,'2026-10-01 08:00:00','日常保养','["清洁"]',30,1,1,2)""")
                     for (id in 20..24) {
                         val tenant = if (id == 23) 2 else 1

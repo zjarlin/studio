@@ -3,13 +3,12 @@
 //
 // 这一层以前指望宿主提供（`ui/src/views/Home/Dashboard.vue`）；宿主没传 `dashboard`
 // 组件时，画面工作台只能显示「宿主未提供驾驶舱页面」。可复用的实现本来就全在这个包里，
-// 装配也放进包内：任何宿主接好 HTTP / 身份 / 项目上下文就直接得到可用的大屏，
+// 装配也放进包内：任何宿主接好 HTTP / 身份就直接得到可用的大屏，
 // 仍可用 `configureCanvasDashboard()` 整体替换成宿主自己的驾驶舱页面。
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import { canvasProjectContext } from '../host/project-context'
 import { useDashboardWorkspace } from './useDashboardWorkspace'
 import { useDashboardRuntime } from './useDashboardRuntime'
 import DashboardEditor from './DashboardEditor.vue'
@@ -39,7 +38,6 @@ const router = useRouter()
 
 // 组合式函数返回 reactive 包装：必须整体使用，解构会丢掉响应性。
 const workspace = useDashboardWorkspace()
-const projectId = computed(() => canvasProjectContext().id)
 // 编辑/运行态的唯一真相源是 URL：工具栏只改 query，宿主外壳据此隐藏工具栏。
 const mode = computed<'edit' | 'run'>(() => (route.query.mode === 'run' ? 'run' : 'edit'))
 const templates = computed(() => dashboardTemplates().map((item) => ({ id: item.id, name: item.name })))
@@ -63,25 +61,22 @@ const scenes = computed<Record<string, DrawingScene>>(() => {
   return result
 })
 
-/** 当前项目里可被大屏引用的画面 code（后端按这个集合校验 SCREEN_REF）。 */
+/** 当前租户里可被大屏引用的画面 code（后端按这个集合校验 SCREEN_REF）。 */
 const screenCodes = computed(() => new Set(workspace.assets.filter((item) => item.kind === 'SCREEN').map((item) => item.code)))
 
 const runtime = useDashboardRuntime({
   dashboard: () => workspace.current,
   scenes: () => scenes.value,
-  projectId: () => projectId.value,
   enabled: () => mode.value === 'run' && Boolean(workspace.current),
   assets: () => workspace.assets
 })
 
 async function sync() {
-  if (!projectId.value) return
-  await workspace.load(projectId.value)
+  await workspace.load()
   const code = props.dashboardCode || workspace.dashboards[0]?.code || ''
   if (code) workspace.open(code)
 }
-
-watch(projectId, () => void sync(), { immediate: true })
+void sync()
 watch(
   () => props.dashboardCode,
   (code) => {
@@ -126,8 +121,7 @@ function updateDocument(next: DashboardDocument) {
 }
 
 async function persist() {
-  if (!projectId.value) return false
-  const ok = await workspace.save(projectId.value)
+  const ok = await workspace.save()
   if (ok) {
     ElMessage.success(t('saved'))
     emit('refresh', workspace.currentCode)
@@ -148,8 +142,8 @@ function askName(title: string, initial: string) {
 }
 
 /**
- * 模板里的画面引用只是占位（`viewId: 'screen'`）。项目里没有这个 code 时，
- * 后端会以「大屏引用了不存在或不属于当前项目的画面」拒绝保存 ——
+ * 模板里的画面引用只是占位（`viewId: 'screen'`）。租户里没有这个 code 时，
+ * 后端会以「大屏引用了不存在或不属于当前租户的画面」拒绝保存 ——
  * 新建后先把占位引用改指到真实画面：只有一张画面就直接用它，否则摘掉，留给用户自己加。
  */
 function relinkScreens(document: DashboardDocument): DashboardDocument {
@@ -171,8 +165,8 @@ function relinkScreens(document: DashboardDocument): DashboardDocument {
 /** 新建后立刻落库：只在本地存在的草稿在切换大屏时会丢。 */
 async function create(templateId: string) {
   const name = await askName(t('newFromTemplate'), templateName(templateId))
-  if (!name || !projectId.value) return
-  const draft = workspace.createFromTemplate(projectId.value, templateId, name)
+  if (!name) return
+  const draft = workspace.createFromTemplate(templateId, name)
   const next = relinkScreens(draft)
   if (next !== draft) workspace.change(next)
   await persist()
@@ -186,7 +180,7 @@ async function renameCurrent() {
 }
 
 async function removeCurrent() {
-  if (!workspace.currentId || !projectId.value) return
+  if (!workspace.currentId) return
   const confirmed = await ElMessageBox.confirm(t('removeConfirm'), t('remove'), {
     type: 'warning',
     confirmButtonText: t('remove'),
@@ -195,7 +189,7 @@ async function removeCurrent() {
     .then(() => true)
     .catch(() => false)
   if (!confirmed) return
-  if (await workspace.remove(projectId.value, workspace.currentId)) {
+  if (await workspace.remove(workspace.currentId)) {
     ElMessage.success(t('saved'))
     emit('refresh', workspace.dashboards[0]?.code ?? '')
   }
@@ -314,7 +308,6 @@ defineExpose({ reload: sync })
           :update="update"
           :editing="true"
           :variables="workspace.variables"
-          :project-id="projectId"
         />
       </template>
     </DashboardEditor>
@@ -327,7 +320,6 @@ defineExpose({ reload: sync })
           {{ t('newFromTemplate') }} · {{ item.name }}
         </ElButton>
       </div>
-      <p v-if="!projectId" class="workbench-hint">{{ t('noPermission') }}</p>
     </div>
   </section>
 </template>

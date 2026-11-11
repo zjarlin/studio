@@ -7,9 +7,8 @@ import type { WorkshopTab } from './useProjectWorkspace'
 
 // 「工作台」正文：图元工坊与接口库的页签切换已经上移到宿主顶栏与侧栏入口，
 // 这里只按当前页签展示对应实现，不再自己画一条页签栏（同一动作只留一个可见入口）。
-// 取数与保存回写仍由本容器统一持有，两个页签共用同一份项目资产。
-const props = defineProps<{
-  projectId: string
+// 取数与保存回写仍由本容器统一持有，两个页签共用同一份资产。
+defineProps<{
   tab: WorkshopTab
   disabled?: boolean
   symbolLibrary?: boolean
@@ -41,21 +40,16 @@ function onSaving(value: boolean) {
 }
 
 async function load() {
-  const projectId = props.projectId
-  if (!projectId) return
   loading.value = true
   error.value = ''
   try {
-    const state = await scadaClient.scadaViews({ projectId, action: 'assets' })
-    if (projectId !== props.projectId) return
+    const state = await scadaClient.scadaViews({ action: 'assets' })
     assets.value = state.assets ?? []
     loaded.value = true
   } catch (cause) {
-    if (projectId === props.projectId) {
-      error.value = cause instanceof Error ? cause.message : String(cause)
-    }
+    error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
-    if (projectId === props.projectId) loading.value = false
+    loading.value = false
   }
 }
 
@@ -68,7 +62,7 @@ void load()
       v-if="(symbolLibrary === false && apiLibrary === false) || error"
       type="error"
       :closable="false"
-      :title="error || '当前宿主没有提供项目资产库，工作台不可用。'"
+      :title="error || '当前宿主没有提供租户资产库，工作台不可用。'"
     >
       <ElButton :disabled="loading" @click="load">重试</ElButton>
     </ElAlert>
@@ -78,12 +72,11 @@ void load()
           v-if="symbolLibrary === false"
           type="info"
           :closable="false"
-          title="当前宿主没有提供项目图元资产库，图元工坊不可用。"
+          title="当前宿主没有提供租户图元资产库，图元工坊不可用。"
         />
         <ProjectSymbolLibrary
           v-else-if="loaded"
           variant="page"
-          :project-id="projectId"
           :assets="assets"
           :disabled="disabled || loading"
           @assets="assets = $event"
@@ -96,11 +89,10 @@ void load()
           v-if="apiLibrary === false"
           type="info"
           :closable="false"
-          title="当前宿主没有提供项目资产库，接口库不可用。"
+          title="当前宿主没有提供租户资产库，接口库不可用。"
         />
         <ApiLibraryPanel
           v-else-if="loaded"
-          :project-id="projectId"
           :assets="assets"
           :disabled="disabled || loading"
           @assets="assets = $event"

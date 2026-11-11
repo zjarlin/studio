@@ -1,4 +1,4 @@
-// 图表图元的草稿模型：把「图表类型 + 示例数据」变成项目图元 content。
+// 图表图元的草稿模型：把「图表类型 + 示例数据」变成图元 content。
 // 与模板 / HTML / SVG 并列，共用同一份部件协议；几何在 canvas-kernel 的
 // template/chart-symbol.mjs，这里只做「编辑器状态 ↔ 资产 content」。
 import {
@@ -56,7 +56,7 @@ export function chartPreview(spec, width = 320, height = 180, data) {
   return chartSymbolParts(normalized, width, height, data)
 }
 
-/** 声明 → 项目图元 content；parts 是设计态快照，chart 声明保留给运行态重算。 */
+/** 声明 → 图元 content；parts 是设计态快照，chart 声明保留给运行态重算。 */
 export function symbolContentFromChart(input) {
   const spec = normalizeChartSpec(input?.spec)
   const width = input?.width ?? 320

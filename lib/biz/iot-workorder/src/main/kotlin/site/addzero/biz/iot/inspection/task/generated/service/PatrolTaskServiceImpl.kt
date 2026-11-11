@@ -44,13 +44,11 @@ class PatrolTaskServiceImpl(
         get() = callContextProvider.current
 
     override suspend fun statistics(
-        projectId: Long?,
         deviceId: Long?,
         createTimeStart: LocalDateTime?,
         createTimeEnd: LocalDateTime?,
     ): Map<String, Long> = withContext(Dispatchers.IO) {
         val rows = sqlClient.createQuery(IotPatrolTask::class) {
-            projectId?.let { value -> where(table.projectId eq value) }
             deviceId?.let { value -> where(table.deviceId eq value) }
             createTimeStart?.let { value -> where(table.createTime ge value) }
             createTimeEnd?.let { value -> where(table.createTime le value) }

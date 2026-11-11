@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getAssetChanges, type ScadaAssetChange } from '../../api/scadaApi'
 
-const props = defineProps<{ projectId: string; assetId: string; currentRevision: string; disabled?: boolean }>()
+const props = defineProps<{ assetId: string; currentRevision: string; disabled?: boolean }>()
 const emit = defineEmits<{ restore: [changeId: string] }>()
 const { t } = useI18n({ useScope: 'global' })
 
@@ -14,7 +14,7 @@ const error = ref('')
 let sequence = 0
 
 async function load() {
-  if (!props.projectId || !props.assetId) {
+  if (!props.assetId) {
     rows.value = []
     total.value = 0
     return
@@ -24,7 +24,6 @@ async function load() {
   error.value = ''
   try {
     const page = await getAssetChanges({
-      projectId: props.projectId,
       assetId: props.assetId,
       pageNo: 1,
       pageSize: 20
@@ -43,7 +42,7 @@ async function load() {
 }
 
 // 修订号变化（保存成功）后重新拉取，保证面板与「资产修订」一致。
-watch(() => [props.projectId, props.assetId], load, { immediate: true })
+watch(() => props.assetId, load, { immediate: true })
 defineExpose({ reload: load })
 
 const stamp = (value: string) => (value ? value.replace('T', ' ').slice(0, 19) : '—')

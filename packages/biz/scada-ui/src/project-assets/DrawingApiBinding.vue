@@ -14,8 +14,7 @@ const props = defineProps<{
   apis: { code: string; name: string }[]
   binding?: DrawingBinding
   editing: boolean
-  /** 试读要用当前业务项目；空串表示宿主没传，试读按钮自动禁用。 */
-  projectId?: string
+  /** 试读要用当前租户；空串表示宿主没传，试读按钮自动禁用。 */
 }>()
 const emit = defineEmits<{ update: [binding: DrawingBinding] }>()
 const { t } = useI18n()
@@ -138,7 +137,6 @@ function changeScript(value: string) {
         <!-- 试读不放进 label：点字段按钮不该触发「聚焦路径输入框」的标签语义。 -->
         <ApiFieldProbe
           :code="code"
-          :project-id="projectId"
           :current-path="path"
           @pick="pickField"
         />

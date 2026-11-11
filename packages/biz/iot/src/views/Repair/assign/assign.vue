@@ -23,7 +23,6 @@
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import * as OrderApi from '@iot/api/iot/work-order/index'
 import * as RoleApi from '@zjarlin/system-api/system/role'
-import * as ProjectApi from '@iot/api/iot/equipment/project'
 
 defineOptions({ name: 'SystemNoticeForm' })
 
@@ -42,7 +41,6 @@ const formData = ref({
   content: '',
   status: CommonStatusEnum.ENABLE,
   roleIds: [] as number[],
-  projectIds: [] as number[],
   remark: ''
 })
 const formRules = reactive({
@@ -53,7 +51,6 @@ const formRules = reactive({
 })
 const formRef = ref() // 表单 Ref
 const roleList = ref<RoleApi.RoleVO[]>([]) // 角色列表
-const projectList = ref<any[]>([]) // 项目列表
 
 /** 打开弹窗 */
 const open = async (type: string, id?: number) => {
@@ -77,7 +74,7 @@ const open = async (type: string, id?: number) => {
       formLoading.value = false
     }
   }
-  await loadScopeOptions()
+  await loadRoleOptions()
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
 
@@ -115,26 +112,19 @@ const resetForm = () => {
     content: '',
     status: CommonStatusEnum.ENABLE,
     roleIds: [],
-    projectIds: [],
     remark: ''
   }
   formRef.value?.resetFields()
 }
 
-const loadScopeOptions = async () => {
-  const [roles, projects] = await Promise.all([
-    RoleApi.getSimpleRoleList(),
-    ProjectApi.getProjectSimpleList()
-  ])
-  roleList.value = roles
-  projectList.value = projects
+const loadRoleOptions = async () => {
+  roleList.value = await RoleApi.getSimpleRoleList()
 }
 
 const normalizeNoticeFormData = (notice: any) => {
   return {
     ...notice,
-    roleIds: Array.isArray(notice?.roleIds) ? notice.roleIds : [],
-    projectIds: Array.isArray(notice?.projectIds) ? notice.projectIds : []
+    roleIds: Array.isArray(notice?.roleIds) ? notice.roleIds : []
   }
 }
 </script>

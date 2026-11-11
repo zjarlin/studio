@@ -1,5 +1,5 @@
-// 管理端 axios 实例的唯一实现：认证、租户、项目头与 401 刷新都通过 configureHttp 注入，
-// 不再反向依赖某一个应用壳的 store / router / 项目上下文。
+// 管理端 axios 实例的唯一实现：认证、租户头与 401 刷新都通过 configureHttp 注入，
+// 不再反向依赖某一个应用壳的 store / router / 租户上下文。
 import axios, {
   AxiosError,
   AxiosInstance,
@@ -22,8 +22,6 @@ export interface HttpAuthHost {
 
 export interface HttpHost {
   auth: HttpAuthHost
-  /** 当前业务项目；仅对 /iot/* 请求附加 project-id。 */
-  getProjectId?: () => string | undefined
   /** 文案；不注入时直接返回 key。 */
   translate?: (key: string) => string
   /** 登录失效并确认重登后调用，宿主在这里清路由与用户缓存。 */
@@ -76,13 +74,6 @@ service.interceptors.request.use(
       const visitTenantId = auth?.getVisitTenantId?.()
       if (request.headers.Authorization && visitTenantId) {
         request.headers['visit-tenant-id'] = String(visitTenantId)
-      }
-    }
-    const projectId = host?.getProjectId?.()
-    if (projectId && request.url?.startsWith('/iot/')) {
-      request.headers['project-id'] = projectId
-      if (/^\/iot\/(device|product)\/(page|list|simple-list|list-simple)$/.test(request.url)) {
-        request.params = { ...request.params, projectId }
       }
     }
     const method = request.method?.toUpperCase()

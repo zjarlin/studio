@@ -14,8 +14,8 @@ import site.addzero.platform.core.ValidationException
 import site.addzero.studio.scada.runtime.ScadaEvaluator
 
 /**
- * 流程编排的项目内执行器：读取当前业务项目已保存的 FLOW 资产，在 JVM 内解释执行。
- * 流程使用现有业务项目与 JVM 执行器；设备读写沿用设备装配页已保存的连接与绑定。
+ * 流程编排的租户内执行器：读取当前租户已保存的 FLOW 资产，在 JVM 内解释执行。
+ * 流程使用现有租户与 JVM 执行器；设备读写沿用设备装配页已保存的连接与绑定。
  * 表达式中只允许白名单引用与四则比较，禁止在流程内容中执行任意脚本。
  */
 @Single
@@ -26,10 +26,10 @@ class ScadaFlowService(
     private val evaluator: ScadaEvaluator,
     private val telemetry: TelemetryQueries,
 ) {
-    suspend fun run(projectId: String, flowCode: String, input: Map<String, Any?>): ScadaFlowRunView {
+    suspend fun run(flowCode: String, input: Map<String, Any?>): ScadaFlowRunView {
         // 流程可能写入设备，直接调用与画面动作均须在执行前复核工程权限。
-        assets.authorize(projectId, write = true)
-        val state = assets.state(projectId)
+        assets.authorize(write = true)
+        val state = assets.state()
         val asset = state.assets.find { it.kind == "FLOW" && it.code == flowCode }
             ?: throw ValidationException("流程不存在：$flowCode")
         val nodes = (asset.content["nodes"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
@@ -56,7 +56,7 @@ class ScadaFlowService(
             val type = node["type"] as? String ?: return
             val config: Map<*, *> = node["config"] as? Map<*, *> ?: emptyMap<String, Any?>()
             log(nodeId, "DEBUG", "执行节点 ${node["name"] ?: nodeId}")
-            val nextPort = executeNode(projectId, state.assets, nodeId, type, config, values, outputs, executions, exchanges, ::log)
+            val nextPort = executeNode(state.assets, nodeId, type, config, values, outputs, executions, exchanges, ::log)
             for (connection in connections) {
                 if (connection["fromNodeId"] == nodeId && connection["fromPort"] == nextPort) {
                     (connection["toNodeId"] as? String)?.let { visit(it) }
@@ -75,12 +75,11 @@ class ScadaFlowService(
         } finally {
             exchanges.close()
         }
-        return ScadaFlowRunView(projectId, flowCode, "COMPLETED", outputs, logs)
+        return ScadaFlowRunView(flowCode, "COMPLETED", outputs, logs)
     }
 
     private suspend fun executeNode(
-        projectId: String,
-        projectAssets: List<ScadaAsset>,
+        tenantAssets: List<ScadaAsset>,
         nodeId: String,
         type: String,
         config: Map<*, *>,
@@ -118,7 +117,7 @@ class ScadaFlowService(
             val deviceId = required(config, "deviceId")
             val propertyKey = required(config, "propertyKey")
             val variable = config["output"]?.toString() ?: propertyKey
-            val value = readDevice(projectId, deviceId, propertyKey, executions, exchanges)
+            val value = readDevice(deviceId, propertyKey, executions, exchanges)
             values[variable] = value
             outputs[variable] = value
             "out"
@@ -127,7 +126,7 @@ class ScadaFlowService(
             val deviceId = required(config, "deviceId")
             val propertyKey = required(config, "propertyKey")
             val value = config["value"] ?: values[config["variable"]?.toString()]
-            writeDevice(projectId, deviceId, propertyKey, value, executions, exchanges)
+            writeDevice(deviceId, propertyKey, value, executions, exchanges)
             log(nodeId, "INFO", "写入设备 $deviceId.$propertyKey = $value")
             "out"
         }
@@ -147,10 +146,10 @@ class ScadaFlowService(
         }
         "SCREEN_ACTION" -> "out"
         "SCRIPT" -> {
-            // 调用项目里的脚本资产：脚本内容与沙箱语义由共享解释器负责，流程只负责取值与回写。
+            // 调用租户里的脚本资产：脚本内容与沙箱语义由共享解释器负责，流程只负责取值与回写。
             val scriptCode = required(config, "scriptCode")
             val variable = config["output"]?.toString()
-            val result = executeScript(projectAssets, scriptCode, values)
+            val result = executeScript(tenantAssets, scriptCode, values)
             if (!variable.isNullOrBlank()) {
                 values[variable] = result
                 outputs[variable] = result
@@ -161,27 +160,27 @@ class ScadaFlowService(
     }
 
     /**
-     * 执行一个脚本资产：把流程变量、项目资产与设备采样交给共享解释器，取执行后的变量表作为结果。
+     * 执行一个脚本资产：把流程变量、租户资产与设备采样交给共享解释器，取执行后的变量表作为结果。
      * 复用共享解释器的 `script` 动作（与脚本页同源），因此语法、作用域与安全边界只有一份实现。
      * 返回 `__result`（脚本显式写出的结果变量）或整个变量表，供上层按需回写。
      */
-    suspend fun runScript(projectId: String, scriptCode: String, input: Map<String, Any?>): Any? {
-        assets.authorize(projectId, write = true)
-        val projectAssets = assets.state(projectId).assets
-        return executeScript(projectAssets, scriptCode, input)
+    suspend fun runScript(scriptCode: String, input: Map<String, Any?>): Any? {
+        assets.authorize(write = true)
+        val tenantAssets = assets.state().assets
+        return executeScript(tenantAssets, scriptCode, input)
     }
 
-    private suspend fun executeScript(projectAssets: List<ScadaAsset>, scriptCode: String, values: Map<String, Any?>): Any? {
-        val script = projectAssets.find { it.kind == "SCRIPT" && it.code == scriptCode }
+    private suspend fun executeScript(tenantAssets: List<ScadaAsset>, scriptCode: String, values: Map<String, Any?>): Any? {
+        val script = tenantAssets.find { it.kind == "SCRIPT" && it.code == scriptCode }
             ?: throw ValidationException("脚本不存在：$scriptCode")
         val source = script.content["source"] as? String
             ?: throw ValidationException("脚本缺少源码：$scriptCode")
-        val deviceIds = projectAssets.filter { it.kind == "VARIABLE" && it.content["source"] == "DEVICE" }
+        val deviceIds = tenantAssets.filter { it.kind == "VARIABLE" && it.content["source"] == "DEVICE" }
             .mapNotNull { it.content["deviceId"] as? String }.toSet()
         val observations = deviceIds.associateWith { telemetry.latest(AssemblyOwner(AssemblyKind.DEVICE, it)) }
         val payload = assemblyMapper.writeValueAsString(
             mapOf("action" to "script", "scriptCode" to scriptCode, "source" to source,
-                "variables" to values, "assets" to projectAssets, "observations" to observations,
+                "variables" to values, "assets" to tenantAssets, "observations" to observations,
                 "now" to System.currentTimeMillis()),
         )
         val output = evaluator.evaluate(payload)
@@ -190,13 +189,12 @@ class ScadaFlowService(
     }
 
     private suspend fun readDevice(
-        projectId: String,
         deviceId: String,
         propertyKey: String,
         executions: MutableMap<String, DeviceExecutions>,
         exchanges: DeviceConnections,
     ): Any? {
-        val execution = execution(projectId, deviceId, executions, exchanges)
+        val execution = execution(deviceId, executions, exchanges)
         val sample = execution.read(setOf(propertyKey)).singleOrNull()
             ?: throw ValidationException("读取设备 $deviceId.$propertyKey 无结果")
         if (sample.quality != "OK") {
@@ -206,14 +204,13 @@ class ScadaFlowService(
     }
 
     private suspend fun writeDevice(
-        projectId: String,
         deviceId: String,
         propertyKey: String,
         value: Any?,
         executions: MutableMap<String, DeviceExecutions>,
         exchanges: DeviceConnections,
     ) {
-        val execution = execution(projectId, deviceId, executions, exchanges)
+        val execution = execution(deviceId, executions, exchanges)
         val payload = value ?: throw ValidationException("写入设备 $deviceId.$propertyKey 的值不能为空")
         val result = execution.write(propertyKey, payload)
         if (result.quality != "OK") {
@@ -222,14 +219,13 @@ class ScadaFlowService(
     }
 
     private suspend fun execution(
-        projectId: String,
         deviceId: String,
         executions: MutableMap<String, DeviceExecutions>,
         exchanges: DeviceConnections,
     ): DeviceExecutions {
         executions[deviceId]?.let { return it }
         val owner = AssemblyOwner(AssemblyKind.DEVICE, deviceId)
-        reader.requireProject(owner, projectId)
+        reader.requireOwner(owner)
         val view = reader.get(owner)
         val created = DeviceExecutions(reader.plan(view), exchanges)
         executions[deviceId] = created
@@ -244,7 +240,6 @@ class ScadaFlowService(
 data class ScadaFlowRunLog(val nodeId: String, val level: String, val message: String)
 
 data class ScadaFlowRunView(
-    val projectId: String,
     val flowKey: String,
     val state: String,
     val outputs: Map<String, Any?>,

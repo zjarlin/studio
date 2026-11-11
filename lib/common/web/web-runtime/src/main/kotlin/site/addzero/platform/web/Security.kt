@@ -47,7 +47,6 @@ fun ApplicationCall.callContext(): CallContext {
     val login = authenticated?.login
     val requestedTenantId = request.header(HEADER_TENANT_ID).toLongOrNull(HEADER_TENANT_ID)
     val visitTenantId = request.header(HEADER_VISIT_TENANT_ID).toLongOrNull(HEADER_VISIT_TENANT_ID)
-    val requestedProjectId = request.header(HEADER_PROJECT_ID).toLongOrNull(HEADER_PROJECT_ID)
     if (login != null && requestedTenantId != null && requestedTenantId != login.tenantId) {
         throw AuthorizationException("您无权访问该租户的数据")
     }
@@ -60,7 +59,6 @@ fun ApplicationCall.callContext(): CallContext {
     return CallContext(
         principal = login,
         visitTenantId = visitTenantId ?: requestedTenantId ?: login?.tenantId,
-        visitProjectId = requestedProjectId,
         accessToken = authenticated?.accessToken,
     ).also { context -> attributes.put(CALL_CONTEXT_KEY, context) }
 }
@@ -80,7 +78,6 @@ private fun String?.toLongOrNull(headerName: String): Long? {
 }
 
 private const val HEADER_TENANT_ID = "tenant-id"
-private const val HEADER_PROJECT_ID = "project-id"
 private const val HEADER_VISIT_TENANT_ID = "visit-tenant-id"
 private const val TENANT_VISIT_PERMISSION = "GET:/system/tenant/**"
 private const val WILDCARD_PERMISSION = RestPermission.ALL

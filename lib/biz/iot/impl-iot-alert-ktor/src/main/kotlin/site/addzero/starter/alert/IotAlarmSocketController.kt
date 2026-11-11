@@ -30,7 +30,7 @@ import site.addzero.platform.web.allowAnonymous
  * 告警实时推送 WebSocket。
  *
  * 只做一件事：把 [IotAlarmBroadcaster] 里的告警事件按租户过滤后，以 app-event 帧推给订阅会话。
- * 协议与天津项目的故障告警通道一致，前端不需要另写一套解析：
+ * 协议与天津现场的故障告警通道一致，前端不需要另写一套解析：
  *
  * - 连接：`GET {apiPrefix}/iot/alarm-ws?token=<accessToken>`
  * - 订阅：`{"type":"iot.fault-alarm.subscribe","content":"{\"subscribed\":true}"}`

@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.biz.iot.assembly.*
-import site.addzero.biz.iot.project.ProjectAccess
 import site.addzero.platform.core.ValidationException
 import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.platform.persistence.DatabaseRuntime
@@ -36,7 +35,7 @@ class ScadaReferenceGuardTest {
     }
 
     @Test
-    fun `只拦本次写入引入的违规不阻断项目里的既有脏数据`(): Unit = runBlocking {
+    fun `只拦本次写入引入的违规不阻断租户里的既有脏数据`(): Unit = runBlocking {
         val legacy = variable("legacy", mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "ghost + 1"))
         val incoming = variable("fresh", mapOf("type" to "number", "source" to "INTERNAL", "value" to 2))
         // 未指定范围时全部检查；指定范围后只检查本次写入的标识。
@@ -72,43 +71,39 @@ class ScadaReferenceGuardTest {
             DatabaseRuntime.migrate(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
-            database.transaction { connection ->
-                connection.execute("INSERT INTO iot_project(id,name,node_type,create_time,creator) VALUES (10,'项目甲','PROJECT',CURRENT_TIMESTAMP,3)")
-                connection.execute("INSERT INTO iot_project_do_user_mapping VALUES(10,1)")
-            }
 
-            val store = ScadaAssetStore(database, ProjectAccess(source, context), context, guard)
+            val store = ScadaAssetStore(database, context, guard)
             // 变量点表整批替换：其中一行悬空引用必须让整批拒绝，且两个位号都不落库。
             val table = "标识\t名称\t类型\t来源\t值/表达式\nt1\t位号一\tnumber\t内部\t1\nt2\t位号二\tnumber\t计算\tghost + 1\n"
             val tableFailure = assertFailsWith<ValidationException> {
-                store.saveVariableTable("10", ScadaTableSave(expectedRevision = "0", text = table))
+                store.saveVariableTable(ScadaTableSave(expectedRevision = "0", text = table))
             }
             assertTrue(tableFailure.message.orEmpty().contains("变量不存在：ghost"), tableFailure.message.orEmpty())
-            assertTrue(store.state("10").assets.isEmpty(), store.state("10").assets.map { it.code }.toString())
+            assertTrue(store.state().assets.isEmpty(), store.state().assets.map { it.code }.toString())
 
             // 合法点表照常保存；随后点表里再引入悬空引用同样被拒绝，且不破坏已保存内容。
             val okTable = "标识\t名称\t类型\t来源\t值/表达式\nt1\t位号一\tnumber\t内部\t1\n"
-            val saved = store.saveVariableTable("10", ScadaTableSave(expectedRevision = "0", text = okTable))
+            val saved = store.saveVariableTable(ScadaTableSave(expectedRevision = "0", text = okTable))
             val badUpdate = "标识\t名称\t类型\t来源\t值/表达式\nt1\t位号一\tnumber\t计算\tghost\n"
             assertFailsWith<ValidationException> {
-                store.saveVariableTable("10", ScadaTableSave(expectedRevision = saved.revision, text = badUpdate))
+                store.saveVariableTable(ScadaTableSave(expectedRevision = saved.revision, text = badUpdate))
             }
-            assertEquals(1, store.state("10").assets.single { it.code == "t1" }.content["value"])
-            // 悬空引用被拒绝，且项目里不留任何资产与修订。
+            assertEquals(1, store.state().assets.single { it.code == "t1" }.content["value"])
+            // 悬空引用被拒绝，且租户里不留任何资产与修订。
             val failure = assertFailsWith<ValidationException> {
-                store.saveResource("10", resource("ghostRef", mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "notExist + 1")))
+                store.saveResource(resource("ghostRef", mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "notExist + 1")))
             }
             assertTrue(failure.message.orEmpty().contains("变量不存在：notExist"), failure.message.orEmpty())
-            assertTrue(store.state("10").assets.none { it.code == "ghostRef" }, store.state("10").assets.map { it.code }.toString())
+            assertTrue(store.state().assets.none { it.code == "ghostRef" }, store.state().assets.map { it.code }.toString())
 
             // 先保存 a，再保存引用 a 的 b，再试图把 a 改成引用 b —— 循环依赖被拒绝，a 保持原内容。
-            val a = store.saveResource("10", resource("a", mapOf("type" to "number", "source" to "INTERNAL", "value" to 1))).assets.single { it.code == "a" }
-            store.saveResource("10", resource("b", mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "a + 1")))
+            val a = store.saveResource(resource("a", mapOf("type" to "number", "source" to "INTERNAL", "value" to 1))).assets.single { it.code == "a" }
+            store.saveResource(resource("b", mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "a + 1")))
             val cycle = assertFailsWith<ValidationException> {
-                store.saveResource("10", resource("a", mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "b + 1")).copy(id = a.id, expectedRevision = a.revision))
+                store.saveResource(resource("a", mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "b + 1")).copy(id = a.id, expectedRevision = a.revision))
             }
             assertTrue(cycle.message.orEmpty().contains("循环依赖"), cycle.message.orEmpty())
-            assertEquals(1, store.state("10").assets.single { it.code == "a" }.content["value"])
+            assertEquals(1, store.state().assets.single { it.code == "a" }.content["value"])
         }
     }
 

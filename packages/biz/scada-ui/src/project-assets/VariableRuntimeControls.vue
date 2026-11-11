@@ -4,7 +4,7 @@ import request from '../host/request'
 import { useI18n } from '../host/i18n'
 import type { VariableRuntime } from './variable-runtime'
 
-const props = defineProps<{ projectId: string; state?: VariableRuntime; disabled: boolean }>()
+const props = defineProps<{ state?: VariableRuntime; disabled: boolean }>()
 const emit = defineEmits<{
   updated: [state: VariableRuntime]
   dirty: [value: boolean]
@@ -42,7 +42,6 @@ async function save(enabled: boolean) {
   try {
     const state = await request.put<VariableRuntime>({
       url: '/iot/scada-asset/runtime',
-      params: { projectId: props.projectId },
       data: {
         expectedRevision: revision.value,
         enabled,

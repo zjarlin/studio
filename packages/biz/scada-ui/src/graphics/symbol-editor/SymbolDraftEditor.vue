@@ -9,7 +9,7 @@ import type { SymbolDraft as Draft } from './symbol-draft-types'
 
 // 五种编辑方式是同一个「编辑图元」工作台里的模式切换，不是五个入口：
 // SVG 模式粘贴标准 SVG（AI 生成入口，新建时默认落在这里），
-// 模板模式用本项目模板生成部件，HTML 模式用 HTML+CSS 排版截图元，
+// 模板模式用模板源码生成部件，HTML 模式用 HTML+CSS 排版截图元，
 // 图表模式选类型 + 填示例数据，运行态换成接口取值重画同一张图，
 // 组件模式直接挂宿主注册的 Vue 组件（需要响应式/动画/复杂交互时用）。
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()

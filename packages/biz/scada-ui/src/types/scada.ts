@@ -2,24 +2,6 @@ import type { CanvasEventType } from '../../../../common/canvas-kernel/src/event
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 
-export interface ScadaProject {
-  projectKey: string
-  revision: number
-  name: string
-  description: string
-  settings: JsonValue
-  createdAt: string
-  updatedAt: string
-}
-
-export interface ScadaProjectListItem {
-  projectKey: string
-  revision: number
-  name: string
-  description: string
-  updatedAt: string
-}
-
 export type ScadaValueSourceKind = 'VARIABLE' | 'DEVICE_PROPERTY' | 'EXPRESSION'
 
 export interface ScadaValueSource {
@@ -76,7 +58,7 @@ export interface ScadaAction {
   stateKey?: string | null
   /** SET_STATE：set 赋值，toggle 取反。 */
   operator?: 'set' | 'toggle' | null
-  /** HTTP_REQUEST：项目接口资产标识；与 target 二选一。 */
+  /** HTTP_REQUEST：接口资产标识；与 target 二选一。 */
   apiKey?: string | null
 }
 

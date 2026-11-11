@@ -11,7 +11,7 @@
 | iot-assembly | 装配事务、设备操作、遥测与共享数据库方言 |
 | iot-ingestion / iot-collection / iot-driver-binding | 推送接入、轮询采集、驱动绑定 |
 | iot-protocol / iot-thing | 协议配置与物模型业务 |
-| iot-scada | 项目画面资产、变量、脚本和流程 |
+| iot-scada | 租户画面资产、变量、脚本和流程 |
 | iot-command / iot-event | 命令与事件记录 |
 | iot-prediction / iot-stats / iot-agent | 预测、统计、Agent 工具 |
 | iot-test-support / iot-tests | 共享测试夹具、跨功能集成测试；不进入生产依赖 |
@@ -34,7 +34,7 @@
 
 普通实体、CRUD 和详情入口由 canonical metadata 生成。`CUSTOM_PANEL` 是宿主功能组件的注册点，不手改生成页。装配事务、授权、设备指令和采集调度由本模块负责。
 
-设备仍单归属产品；组件引用独立模型版本。设备产品关联只存于 PRODUCT 图边，生成 CRUD 使用可写投影读取同一事实。分类、项目和包含关系通过 `iot_asset_relation` 实时投影，各自的目录是唯一写入入口；不重复维护第二份关系。
+设备仍单归属产品；组件引用独立模型版本。设备产品关联只存于 PRODUCT 图边，生成 CRUD 使用可写投影读取同一事实。分类和包含关系通过 `iot_asset_relation` 实时投影，各自的目录是唯一写入入口；不重复维护第二份关系。
 
 旧采集配置、旧物模型和历史表保留迁移审计用途，新功能入口统一在聚合详情。未实施拓扑版本、发布/启用历史或业务规则命名空间。
 

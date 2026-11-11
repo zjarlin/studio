@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import request from '../../host/request'
-import { useRoute } from 'vue-router'
 import { useControlLogicAssets } from '../../workspace/useControlLogicAssets'
 import { controlBlockRegistry, validateControlDocument } from '../../../../../../lib/biz/scada/src/main/resources/scada-runtime/control-assets.mjs'
 import { Refresh, VideoPlay } from '@element-plus/icons-vue'
@@ -81,8 +80,6 @@ const error = ref('')
 const custom = ref({ name: 'CLAMP', inputs: 'in,low,high', outputs: 'Q' })
 const customBlocks = ref<{ name: string; inputs: string[]; outputs: string[]; algorithm: string }[]>([])
 const registry = computed(() => controlBlockRegistry(customBlocks.value))
-const route = useRoute()
-const projectId = computed(() => typeof route.query.project === 'string' ? route.query.project : '')
 const document = computed(() => ({
   version: 1,
   fbd: { tags: fbdTags.value, blocks: blocks.value },
@@ -105,7 +102,7 @@ let runGeneration = 0
 const trialSource = ref<'local' | 'project' | null>(null)
 const running = ref(false)
 const inputReadings = ref<{ id: string; code: string; value: unknown; quality: string; sampledAt: number | null }[]>([])
-const persistence = useControlLogicAssets(projectId, document, applyDocument, initialDocument)
+const persistence = useControlLogicAssets(document, applyDocument, initialDocument)
 watch(document, reset, { deep: true })
 const { assets, variables, selectedId, selected, code, name, busy, error: persistenceError, dirty,
   create, select, save, archive, load, archived, recycleVisible, recyclePage, recycleTotal, loadArchived, restore } = persistence
@@ -168,17 +165,16 @@ async function runProject() {
   const token = ++runGeneration
   running.value = true
   error.value = ''
-  const project = projectId.value
   const id = selected.value.id
   const revision = selected.value.revision
   const mode = map.value
   const snapshot = JSON.stringify(document.value)
   try {
     const response = await request.post<{ result: { value: unknown; quality: string; message?: string; inputs: typeof inputReadings.value } }>({
-      url: '/iot/scada-asset/control-preview', params: { projectId: project },
+      url: '/iot/scada-asset/control-preview',
       data: { assetId: id, expectedRevision: revision, mode, state: mode === 'sfc' ? chartState.value : null, singleStep: singleStep.value }
     })
-    if (token !== runGeneration || project !== projectId.value || id !== selectedId.value || revision !== selected.value?.revision || mode !== map.value || snapshot !== JSON.stringify(document.value)) return
+    if (token !== runGeneration || id !== selectedId.value || revision !== selected.value?.revision || mode !== map.value || snapshot !== JSON.stringify(document.value)) return
     inputReadings.value = response.result.inputs
     if (response.result.quality !== 'GOOD') {
       result.value = null
@@ -194,7 +190,7 @@ async function runProject() {
       result.value = null
     }
   } catch (cause) {
-    if (token === runGeneration && project === projectId.value && id === selectedId.value) {
+    if (token === runGeneration && id === selectedId.value) {
       result.value = null
       chartState.value = null
       error.value = String((cause as Error).message ?? cause)
@@ -262,20 +258,19 @@ function reset() {
 <template>
   <div class="control-panel" :aria-busy="busy || running" :inert="busy || running || undefined">
     <div class="control-toolbar">
-      <ElSelect :model-value="selectedId" :placeholder="t('scada.controlAssetSelect')" :disabled="busy || !projectId" @change="select">
+      <ElSelect :model-value="selectedId" :placeholder="t('scada.controlAssetSelect')" :disabled="busy" @change="select">
         <ElOption v-for="asset in assets" :key="asset.id" :label="asset.name" :value="asset.id" />
       </ElSelect>
       <ElInput v-model="code" :placeholder="t('scada.controlAssetCode')" :disabled="busy || !!selected" style="width: 180px" />
       <ElInput v-model="name" :placeholder="t('scada.controlAssetName')" :disabled="busy" style="width: 180px" />
       <ElButton :disabled="busy" @click="create">{{ t('scada.controlAssetNew') }}</ElButton>
-      <ElButton :disabled="busy || !projectId" @click="load">{{ t('scada.controlAssetReload') }}</ElButton>
-      <ElButton type="primary" :loading="busy" :disabled="!projectId || !code.trim() || !name.trim() || fbdErrors.length > 0 || sfcErrors.length > 0" @click="save">{{ t('scada.controlAssetSave') }}</ElButton>
+      <ElButton :disabled="busy" @click="load">{{ t('scada.controlAssetReload') }}</ElButton>
+      <ElButton type="primary" :loading="busy" :disabled="!code.trim() || !name.trim() || fbdErrors.length > 0 || sfcErrors.length > 0" @click="save">{{ t('scada.controlAssetSave') }}</ElButton>
       <ElButton :disabled="busy || !selected" @click="archive">{{ t('scada.controlAssetArchive') }}</ElButton>
-      <ElButton :disabled="busy || !projectId" @click="loadArchived(1)">{{ t('scada.recycleBin') }}</ElButton>
+      <ElButton :disabled="busy" @click="loadArchived(1)">{{ t('scada.recycleBin') }}</ElButton>
       <span v-if="dirty">{{ t('scada.controlAssetUnsaved') }}</span>
       <span v-else-if="selected">{{ t('scada.controlAssetRevision', { revision: selected.revision }) }}</span>
     </div>
-    <ElAlert v-if="!projectId" :title="t('scada.controlAssetProjectRequired')" type="info" :closable="false" />
     <ElAlert v-if="persistenceError" :title="persistenceError" type="error" :closable="false" />
     <ElDialog v-model="recycleVisible" :title="t('scada.controlAssetRecycle')" width="640px">
       <ElTable :data="archived">

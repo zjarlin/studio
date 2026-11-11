@@ -18,8 +18,6 @@ const { t } = useI18n()
 const props = defineProps<{
   initialDeviceId?: string
   initialTab?: string
-  /** 当前项目：用于把位号的工程属性与报警限贴回设备趋势曲线。 */
-  projectId?: string
 }>()
 const emit = defineEmits<{
   context: [context: { deviceId: string; tab: string; replace?: boolean }]

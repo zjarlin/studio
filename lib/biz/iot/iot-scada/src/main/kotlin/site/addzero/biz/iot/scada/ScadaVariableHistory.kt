@@ -10,7 +10,7 @@ internal data class ScadaArchiveConfig(
     val enabled: Boolean,
     val deadband: Double,
     val intervalMillis: Long,
-    /** 0 表示沿用项目保留天数；大于 0 时该位号按自己的天数清理历史。 */
+    /** 0 表示沿用租户保留天数；大于 0 时该位号按自己的天数清理历史。 */
     val retentionDays: Long,
 ) {
     /** 配置了死区或归档周期才需要读上一条归档，默认位号不做额外查询。 */

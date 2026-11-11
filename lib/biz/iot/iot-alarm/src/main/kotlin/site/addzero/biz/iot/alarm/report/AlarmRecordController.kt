@@ -39,9 +39,8 @@ class AlarmRecordController(
             }
             // 报警 → 画面图元定位：SCADA 位号报警可反查到引用它的画面与图元，供界面一键跳转。
             get("/target") {
-                val projectId: String by call.queryParameters
                 val metricCode: String by call.queryParameters
-                call.respond(locator.locate(projectId, metricCode))
+                call.respond(locator.locate(metricCode))
             }
         }
     }

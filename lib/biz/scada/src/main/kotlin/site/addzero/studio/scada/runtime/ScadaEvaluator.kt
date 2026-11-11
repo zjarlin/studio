@@ -7,7 +7,7 @@ import java.nio.file.Files
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 计算只消费调用方提供的定义与采样 JSON，不读取项目、数据库或用户会话。 */
+/** 计算只消费调用方提供的定义与采样 JSON，不读取租户身份、数据库或用户会话。 */
 interface ScadaEvaluator {
     suspend fun evaluate(input: String): String
 }

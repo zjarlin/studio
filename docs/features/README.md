@@ -1,0 +1,53 @@
+# 功能规格索引（按主题分文件夹）
+
+一个主题一个文件夹，一个文件夹一个负责人。**改自己文件夹里的文件不算冲突，不用抢同一个 `.feature`。**
+
+## 为什么这么切
+
+`../app-plugin.feature` 是单文件 321 行。两个人同时改一个文件，Git 必然在同一个 hunk 上打架。
+这里按「可独立验收的主题」切分，每个文件夹自带归属人与验收命令，谁负责谁改自己的目录。
+
+## 目录
+
+| 文件夹 | 主题 | 负责人 | 状态 |
+|---|---|---|---|
+| [`html-in-canvas-platform/`](./html-in-canvas-platform/) | 浏览器 / Electron 版本矩阵与能力探测 | 后端+桌面壳 | 探索完成，待接线 |
+| [`html-in-canvas-leafer/`](./html-in-canvas-leafer/) | 与 Leafer 主画布的共存规则 | 画布 | 探索完成，待接线 |
+| [`html-in-canvas-hittest/`](./html-in-canvas-hittest/) | 命中测试、事件仲裁、可编辑控件 | 画布 | 探索完成，待接线 |
+| [`html-in-canvas-runtime/`](./html-in-canvas-runtime/) | `<script>` / Vue / CSP / Shadow DOM | 画布 + 前端 | 探索完成，待接线 |
+| [`html-in-canvas-embedding/`](./html-in-canvas-embedding/) | iframe / srcdoc / 跨源的安全边界 | 安全 | 探索完成，硬约束已定 |
+| [`html-in-canvas-performance/`](./html-in-canvas-performance/) | 绘制预算与脏区 | 画布 | 探索完成，待压测 |
+| [`canvas-ui-adoption/`](./canvas-ui-adoption/) | 引入 canvas-ui 组件的范围与风险 | 前端 | 待决策 |
+
+## 每个文件夹的固定结构
+
+```
+<topic>/
+  README.md        # 一句话范围、负责人、验收命令、明确不做
+  <name>.feature   # 规格（中文、Gherkin、Rule 分组、场景编号）
+```
+
+## 与既有 `../app-plugin.feature` 的关系
+
+那边是**一个**插件体系总规格，不搬、不拆、不复制状态。这里只放画布/DOM 合成这条线的规格。
+完成并留下证据后，按 `../../AGENTS.md` 的归档规则移到 `../finished/`。
+
+## 三条硬约定（所有文件夹共同遵守）
+
+1. **`@owner-<name>` 标签**：`@owner-zjarlin`、`@owner-canvas`、`@owner-frontend`、`@owner-security`。改本目录之外的文件需要该目录 owner 同意。
+2. **实测与推理分开写**：`Then` 里出现数字、版本号、像素值，必须是**某次真跑**的结果；推理出来的预期写在 `# 推理：` 注释里，不得写成 `Then`。
+3. **证据必须可复现**：每个 `Scenario` 的验收证据要么是一条命令（`node --test …` / `curl …`），要么是 `/tmp` 下的实验目录名。不允许「已验证 OK」这种无证据表述。
+
+## 可执行性（现状：规格文档，不是测试）
+
+仓库当前**没有** cucumber 依赖，`app-plugin.feature` 也只是规格文档。本次不改变这个事实：
+
+- 这些 `.feature` 是**人和 Agent 共享的契约**，不是 `npm test` 的一部分。
+- 要把某个文件夹变成可执行测试时，**在该文件夹内**加 `package.json` + `cucumber.mjs`，与其它文件夹互不干扰；
+  不要改根 `ui/package.json` 的 `test` 脚本——那会让所有人的并行任务抢同一个文件。
+- `ui/` 的 `tsconfig.json` 只 include `src/**`，`eslint` 只扫 `.ts/.vue`；把规格放在 `studio/docs/` 下不会被类型检查和 lint 扫到。
+
+## 交付门禁
+
+同意 `../app-plugin.feature` 的末条：**不得用弱证据宣称完成**。
+本索引下任一 Scenario 标 `@done` 时，必须记录基线提交、执行命令与原始结果。

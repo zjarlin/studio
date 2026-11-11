@@ -35,13 +35,13 @@ const props = defineProps<{
 const emit = defineEmits(['update:modelValue'])
 const items = ref<KeyValueItem[]>([]) // 内部 key-value 项列表
 
-/** 添加项目 */
+/** 添加条目 */
 const addItem = () => {
   items.value.push({ key: '', value: '' })
   updateModelValue()
 }
 
-/** 移除项目 */
+/** 移除条目 */
 const removeItem = (index: number) => {
   items.value.splice(index, 1)
   updateModelValue()
@@ -59,7 +59,7 @@ const updateModelValue = () => {
 }
 
 // TODO @puhui999：有告警的地方，尽量用 cursor 处理下
-/** 监听项目变化 */
+/** 监听条目变化 */
 watch(items, updateModelValue, { deep: true })
 watch(
   () => props.modelValue,

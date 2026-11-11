@@ -19,14 +19,14 @@ class ScadaAssetPreview(
 ) {
     private val permits = Semaphore(2)
 
-    /** 仅试算已保存修订，项目授权与遥测归属由宿主校验。 */
-    suspend fun control(projectId: String, input: ScadaControlPreviewInput): ScadaPreviewView = permits.withPermit {
-        val state = store.controlPreviewState(projectId, input)
+    /** 仅试算已保存修订，租户授权与遥测归属由宿主校验。 */
+    suspend fun control(input: ScadaControlPreviewInput): ScadaPreviewView = permits.withPermit {
+        val state = store.controlPreviewState(input)
         val definition = mapOf("resource" to state.resource, "assets" to state.assets, "mode" to input.mode)
         val planned = evaluator.evaluate(assemblyMapper.writeValueAsString(definition + ("action" to "control-devices")))
         val devices = assemblyMapper.readValue(planned, Array<String>::class.java).toSet()
         if (!state.devices.containsAll(devices)) {
-            throw AuthorizationException("控制逻辑引用了当前项目外的设备")
+            throw AuthorizationException("控制逻辑引用了当前租户外的设备")
         }
         val observations = devices.associateWith { telemetry.latest(AssemblyOwner(AssemblyKind.DEVICE, it)) }
         val now = System.currentTimeMillis()
@@ -37,8 +37,8 @@ class ScadaAssetPreview(
         ScadaPreviewView(state.revision, now, result)
     }
 
-    suspend fun evaluate(projectId: String, input: ScadaPreviewInput): ScadaPreviewView = permits.withPermit {
-        val state = store.previewState(projectId, input)
+    suspend fun evaluate(input: ScadaPreviewInput): ScadaPreviewView = permits.withPermit {
+        val state = store.previewState(input)
         val resources = state.assets.filter { it.id != state.resource.id } + state.resource
         val devices = resources.filter { it.kind == "VARIABLE" && it.content["source"] == "DEVICE" }
             .mapNotNull { it.content["deviceId"] as? String }.filter { it in state.devices }.toSet()
@@ -66,7 +66,7 @@ data class ScadaPreviewResult(
     val inputs: List<ScadaVariableReading> = emptyList(),
 )
 
-data class ScadaPreviewView(val projectRevision: String, val evaluatedAt: Long, val result: ScadaPreviewResult)
+data class ScadaPreviewView(val tenantRevision: String, val evaluatedAt: Long, val result: ScadaPreviewResult)
 
 internal data class ScadaPreviewState(
     val revision: String,

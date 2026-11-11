@@ -1,6 +1,6 @@
 package site.addzero.biz.iot.scada
 
-/** 业务项目内的稳定资产身份；内容由对应的画面、变量或函数协议校验。 */
+/** 租户内的稳定资产身份；内容由对应的画面、变量或函数协议校验。 */
 data class ScadaAsset(
     val id: String,
     val code: String,
@@ -75,7 +75,7 @@ data class ScadaSecurityRequest(
 data class ScadaRuntimeActionInput(
     val type: ScadaRuntimeActionType,
     val target: String? = null,
-    /** HTTP_REQUEST 引用项目接口资产；与 target 二选一。 */
+    /** HTTP_REQUEST 引用租户内的接口资产；与 target 二选一。 */
     val apiKey: String? = null,
     val value: Any? = null,
     val flowKey: String? = null,
@@ -93,7 +93,7 @@ data class ScadaRuntimeActionResult(
 )
 
 /**
- * 资源点表：批量维护的项目变量或函数文本；预览与提交使用同一份解析规则。
+ * 资源点表：批量维护的租户变量或函数文本；预览与提交使用同一份解析规则。
  * `deleteMissing` 为真时，点表中不再出现的现有资产会被归档；默认关闭，避免误删。
  */
 data class ScadaTableInput(val text: String, val deleteMissing: Boolean = false)
@@ -127,8 +127,8 @@ data class ScadaTablePlan(
 
 /**
  * 工程导出包：一份可离线保存、可再导入的工程快照。
- * 引用统一写成位号/函数标识（而不是内部 ID），换项目重建时按标识重新绑定，
- * 因此导出包与内部主键、租户和项目无关，可以直接交付或迁移。
+ * 引用统一写成位号/函数标识（而不是内部 ID），换租户重建时按标识重新绑定，
+ * 因此导出包与内部主键和租户无关，可以直接交付或迁移。
  */
 data class ScadaBundle(
     val format: String,
@@ -176,7 +176,7 @@ data class ScadaBundlePlanItem(
     val reason: String? = null,
 )
 
-/** 冲突会阻止整包导入：类型不一致、标识重复、引用缺失或设备不属于当前项目。 */
+/** 冲突会阻止整包导入：类型不一致、标识重复、引用缺失或设备不属于当前租户。 */
 data class ScadaBundleConflict(val code: String, val name: String, val reason: String)
 
 /**

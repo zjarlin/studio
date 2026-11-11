@@ -123,7 +123,7 @@ class IotInspectionControllerTest {
         val responses = listOf(
             client.post("/iot/patrol-plan/generate-task?id=14") { bearerAuth(token) },
             client.get(
-                "/iot/patrol-task/statistics?projectId=2&deviceId=3&" +
+                "/iot/patrol-task/statistics?deviceId=3&" +
                     "createTime[]=2026-07-01%2000:00:00&createTime[]=2026-07-30%2023:59:59",
             ) { bearerAuth(token) },
             client.put("/iot/patrol-task/start?id=16") { bearerAuth(token) },
@@ -135,7 +135,6 @@ class IotInspectionControllerTest {
         responses.forEach { response -> assertEquals(0, mapper.readTree(response.body<String>())["code"].asInt()) }
         assertEquals(14L, services.planId)
         assertEquals(16L, services.taskId)
-        assertEquals(2L, services.statisticsProjectId)
         assertEquals(3L, services.statisticsDeviceId)
         assertTrue(services.contexts.isNotEmpty())
         assertTrue(services.contexts.all { context -> context.userId == 7L && context.visitTenantId == 9L })
@@ -150,7 +149,6 @@ private class RecordingInspectionServices(
     val contexts = mutableListOf<CallContext>()
     var planId: Long? = null
     var taskId: Long? = null
-    var statisticsProjectId: Long? = null
     var statisticsDeviceId: Long? = null
     override suspend fun generateTask(id: Long): Long {
         planId = id
@@ -159,12 +157,10 @@ private class RecordingInspectionServices(
     }
 
     override suspend fun statistics(
-        projectId: Long?,
         deviceId: Long?,
         createTimeStart: LocalDateTime?,
         createTimeEnd: LocalDateTime?,
     ): Map<String, Long> {
-        statisticsProjectId = projectId
         statisticsDeviceId = deviceId
         contexts += callContextProvider.current
         return linkedMapOf(

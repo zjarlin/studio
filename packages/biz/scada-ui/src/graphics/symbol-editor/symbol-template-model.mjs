@@ -1,4 +1,4 @@
-// 图元模板的草稿模型：把模板源码变成「参数表 + parts」，再组装成项目图元 content。
+// 图元模板的草稿模型：把模板源码变成「参数表 + parts」，再组装成图元 content。
 // 纯数据，不碰 DOM；真正的语法与求值在 canvas-kernel 的 symbol-template 里。
 import {
   compileSymbolTemplate,
@@ -6,7 +6,7 @@ import {
   symbolTemplateVariables
 } from '../../../../../common/canvas-kernel/src/template/symbol-template.mjs'
 
-/** 与 JVM 的 SYMBOL_PALETTE 保持一致；项目图元只存调色板 token，不存任意色值。 */
+/** 与 JVM 的 SYMBOL_PALETTE 保持一致；图元只存调色板 token，不存任意色值。 */
 export const PALETTE_TOKENS = ['none', 'body', 'outline', 'muted', 'accent', 'accentDim', 'warm']
 
 /**
@@ -53,7 +53,7 @@ export function templateParts(source, parameters) {
   return renderSymbolParts(compileSymbolTemplate(source), parameterScope(parameters))
 }
 
-/** 项目图元只接受调色板 token；提前给出可读的提示，而不是等到落库报「路径部件无效」。 */
+/** 图元只接受调色板 token；提前给出可读的提示，而不是等到落库报「路径部件无效」。 */
 export function assertPaletteParts(parts) {
   for (const part of parts) {
     for (const key of ['fill', 'stroke']) {
@@ -65,7 +65,7 @@ export function assertPaletteParts(parts) {
   }
 }
 
-/** 模板 + 参数 → 项目图元 content；parts 是默认参数下的静态表示，供图库与导出使用。 */
+/** 模板 + 参数 → 图元 content；parts 是默认参数下的静态表示，供图库与导出使用。 */
 export function symbolContentFromTemplate(input) {
   const parameters = (input.parameters ?? []).map(({ name, type, value }) => ({ name, type, value }))
   const parts = templateParts(input.source, parameters)

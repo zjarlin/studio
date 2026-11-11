@@ -9,8 +9,6 @@ import { flattenPaths, parseValuePath } from '../graphics/api-value.mjs'
 // 只负责「试读 + 选字段」这一件事，绑定本身仍由 DrawingApiBinding 维护。
 const props = defineProps<{
   code: string
-  /** 当前业务项目；为空表示宿主没传，试读按钮禁用。 */
-  projectId?: string
   /** 已选路径，用于高亮命中的那一行。 */
   currentPath?: string
 }>()
@@ -24,7 +22,7 @@ const raw = ref('')
 // 带 {{name}} 的接口需要示例变量才能试读；空对象等价于「不传变量」。
 const variables = ref('{}')
 
-const canProbe = computed(() => Boolean(props.code && props.projectId) && !probing.value)
+const canProbe = computed(() => Boolean(props.code) && !probing.value)
 
 function reset() {
   error.value = ''
@@ -56,7 +54,6 @@ async function probe() {
     const value = parseVariables()
     const result = await canvasRequest().post<{ output?: { status: number; body: string } }>({
       url: '/iot/scada-asset/actions',
-      params: { projectId: props.projectId },
       data: { type: 'HTTP_REQUEST', apiKey: props.code, value: value ?? {} },
       timeout: 30000
     })

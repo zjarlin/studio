@@ -102,7 +102,7 @@ const mountedNodes = computed(() => {
     if (node.runtimeHidden || (!props.editing && node.hidden)) return []
     // 两条来源共用一次挂载：
     // - 插件图元直接把 Vue 组件挂在插件定义上；
-    // - 项目里的「组件图元」只存组件键，先查目录拿到定义，再解析宿主注册的实现。
+    // - 资产里的「组件图元」只存组件键，先查目录拿到定义，再解析宿主注册的实现。
     const pluginSymbol = resolveSymbol(node.symbol)
     // 目录查不到时 findSymbol 会抛错，而这里要「安静地不挂载」，所以先自己找一遍。
     const found = props.catalog?.find((item) => item.code === node.symbol)

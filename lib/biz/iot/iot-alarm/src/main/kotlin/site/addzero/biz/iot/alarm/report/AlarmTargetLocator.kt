@@ -7,17 +7,17 @@ import site.addzero.biz.iot.scada.ScadaAssetStore
 /**
  * 报警记录 → 画面图元定位：把 SCADA 位号报警落到的位号，反查引用它的画面与图元。
  *
- * 只读：读项目资产、返回可点击的定位信息，不修改任何资产。
+ * 只读：读租户资产、返回可点击的定位信息，不修改任何资产。
  * 一个位号可能被多个画面多个图元引用，全部返回并按画面、图元标识排序，保证结果稳定。
  */
 @Single
 class AlarmTargetLocator(private val store: ScadaAssetStore) {
 
-    fun locate(projectId: String, variableCode: String): List<AlarmTarget> {
+    fun locate(variableCode: String): List<AlarmTarget> {
         if (variableCode.isBlank()) {
             return emptyList()
         }
-        val assets = store.state(projectId).assets
+        val assets = store.state().assets
         val variable = assets.firstOrNull { it.kind == "VARIABLE" && it.code == variableCode } ?: return emptyList()
         return locateTargets(assets, variable.id)
     }

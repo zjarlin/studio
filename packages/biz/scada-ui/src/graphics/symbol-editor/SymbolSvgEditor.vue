@@ -9,7 +9,7 @@ import { SVG_SYMBOL_PROMPT, symbolContentFromSvg, svgPreview } from './svg-symbo
 import { sourceUsage } from './source-limit.mjs'
 
 // 「SVG」模式：粘贴 AI 画的标准 SVG，左边代码右边预览。
-// 这是给模型的通用格式——不需要学本项目的模板方言，任何 SVG 生成结果都能直接导入。
+// 这是给模型的通用格式——不需要学图元模板方言，任何 SVG 生成结果都能直接导入。
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
 const emit = defineEmits<{ commit: [content: Record<string, unknown>] }>()
 

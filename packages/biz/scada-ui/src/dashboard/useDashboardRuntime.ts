@@ -17,9 +17,8 @@ const HISTORY_LIMIT = 240
 export interface DashboardRuntimeOptions {
   dashboard: () => DashboardDocument | undefined
   scenes: () => Record<string, DrawingScene>
-  projectId: () => string
   enabled: () => boolean
-  /** 项目资产：运行期读数不带工程属性，量程从这里补上，供图元填充刻度使用。 */
+  /** 租户资产：运行期读数不带工程属性，量程从这里补上，供图元填充刻度使用。 */
   assets?: () => { id: string; kind: string; content: Record<string, unknown> }[]
 }
 
@@ -147,8 +146,7 @@ export function useDashboardRuntime(options: DashboardRuntimeOptions) {
   async function poll(current: number) {
     if (disposed || current !== sequence || !options.enabled()) return
     const dashboard = options.dashboard()
-    const projectId = options.projectId()
-    if (!dashboard || !projectId) {
+    if (!dashboard) {
       schedule(current)
       return
     }
@@ -161,7 +159,7 @@ export function useDashboardRuntime(options: DashboardRuntimeOptions) {
         )
       ),
       scadaClient
-        .scadaViews({ projectId, action: 'runtime' })
+        .scadaViews({ action: 'runtime' })
         .then((value) => ({ values: value.values ?? [], errors: value.errors ?? [] }))
         .catch((cause) => ({ values: [] as VariableReading[], errors: [String(cause?.message ?? cause)] }))
     ])

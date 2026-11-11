@@ -1,8 +1,8 @@
-// 脚本编辑器的沙箱装配：把项目已保存的位号与函数变成脚本可用的对象与函数定义。
+// 脚本编辑器的沙箱装配：把当前租户已保存的位号与函数变成脚本可用的对象与函数定义。
 // 纯函数，不接触 DOM、网络或解释器内部状态；面板只消费结果。
 
 /**
- * 项目位号 → 脚本对象。位号用标识作为对象名，因此脚本里写 `tank_level.value`
+ * 租户位号 → 脚本对象。位号用标识作为对象名，因此脚本里写 `tank_level.value`
  * 与写 `tank_level` 都能拿到读数；成员按读数字段固定，避免把内部身份暴露给脚本。
  */
 export function assetObjects(assets, readings = []) {
@@ -36,8 +36,8 @@ export function assetObjects(assets, readings = []) {
 }
 
 /**
- * 项目函数 → 脚本函数定义。参数类型来自函数的参数类型契约，未声明时按 any 处理，
- * 因此脚本里调用项目函数时，参数校验与后台运行期完全一致。
+ * 租户函数 → 脚本函数定义。参数类型来自函数的参数类型契约，未声明时按 any 处理，
+ * 因此脚本里调用租户函数时，参数校验与后台运行期完全一致。
  */
 export function assetFunctions(assets) {
   const functions = {}
@@ -55,7 +55,7 @@ export function assetFunctions(assets) {
   return functions
 }
 
-/** 面板直接使用的沙箱：位号读数 + 项目函数 + 权限/用户上下文。 */
+/** 面板直接使用的沙箱：位号读数 + 租户函数 + 权限/用户上下文。 */
 export function buildSandbox(assets, readings, { permissions = [], user = '', now } = {}) {
   return {
     objects: assetObjects(assets, readings),

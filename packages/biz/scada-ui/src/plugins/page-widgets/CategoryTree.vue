@@ -28,7 +28,7 @@ const nodes = computed(() =>
 // 过滤走共享纯函数（保留命中项的所有上级），不用 el-tree 自带 filter，避免两套筛选规则漂移。
 const visible = computed(() => filterCategoryNodes(nodes.value, keyword.value))
 const selected = computed(() => props.data?.selectedId ?? '')
-// 计数值来自产品接口的全局统计，和当前项目/筛选下的列表可能不一致；关掉时只显示名称。
+// 计数值来自产品接口的全局统计，和当前租户/筛选下的列表可能不一致；关掉时只显示名称。
 const showCount = computed(() => props.config.showCount !== false)
 const treeProps = { label: 'label', children: 'children' }
 

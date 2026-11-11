@@ -16,6 +16,7 @@ export {
   getRefreshToken,
   getTenantId,
   getVisitTenantId,
+  setVisitTenantId,
   hasSession,
   isHostAuthConfigured,
   sessionRevision,

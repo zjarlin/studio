@@ -51,31 +51,25 @@ interface FlowAsset {
 }
 
 interface FlowApi {
-  list(projectId: string): Promise<FlowSummary[]>
-  get(
-    projectId: string,
-    code: string
-  ): Promise<FlowAsset>
+  list(): Promise<FlowSummary[]>
+  get(code: string): Promise<FlowAsset>
   save(payload: {
-    projectId: string
     id?: string
     code: string
     name: string
     revision: string
     document: FlowDocument
   }): Promise<{ id: string; revision: string }>
-  archive(projectId: string, id: string, revision: string): Promise<void>
-  archived(projectId: string, page: number): Promise<{ list: ArchivedFlow[]; total: number | string }>
-  restore(projectId: string, id: string, revision: string): Promise<FlowAsset>
+  archive(id: string, revision: string): Promise<void>
+  archived(page: number): Promise<{ list: ArchivedFlow[]; total: number | string }>
+  restore(id: string, revision: string): Promise<FlowAsset>
   run(
-    projectId: string,
     code: string,
     input: Record<string, unknown>
   ): Promise<{ outputs?: Record<string, unknown> }>
 }
 
 const props = defineProps<{
-  projectId: string
   flowApi: FlowApi
 }>()
 const emit = defineEmits<{ dirty: [value: boolean]; saving: [value: boolean] }>()
@@ -122,10 +116,7 @@ const palette = computed(() =>
 const fields = computed(() => (selectedNode.value ? nodeFields(selectedNode.value.type) : []))
 
 async function loadFlows() {
-  if (!props.projectId) {
-    return
-  }
-  flows.value = await props.flowApi.list(props.projectId)
+  flows.value = await props.flowApi.list()
 }
 
 function applyFlow(flow: FlowAsset) {
@@ -148,7 +139,7 @@ async function confirmDiscard() {
 
 async function openFlow(code: string) {
   if (saving.value || running.value || !(await confirmDiscard())) return
-  const flow = await props.flowApi.get(props.projectId, code)
+  const flow = await props.flowApi.get(code)
   applyFlow(flow)
 }
 
@@ -250,7 +241,6 @@ async function save() {
   saving.value = true
   try {
     const saved = await props.flowApi.save({
-      projectId: props.projectId,
       id: flow.id,
       code: flow.code,
       name: submittedName,
@@ -274,7 +264,7 @@ async function loadArchived(page = recyclePage.value) {
   recycleBusy.value = true
   recycleError.value = ''
   try {
-    const result = await props.flowApi.archived(props.projectId, page)
+    const result = await props.flowApi.archived(page)
     archivedFlows.value = result.list
     recycleTotal.value = Number(result.total)
     recyclePage.value = page
@@ -295,7 +285,7 @@ async function archiveFlow() {
   }
   saving.value = true
   try {
-    await props.flowApi.archive(props.projectId, flow.id, flow.revision)
+    await props.flowApi.archive(flow.id, flow.revision)
     current.value = null
     document.value = emptyFlowDocument()
     selectedId.value = ''
@@ -317,7 +307,7 @@ async function restoreFlow(flow: ArchivedFlow) {
   }
   recycleBusy.value = true
   try {
-    const restored = await props.flowApi.restore(props.projectId, flow.id, flow.revision)
+    const restored = await props.flowApi.restore(flow.id, flow.revision)
     applyFlow(restored)
     recycleVisible.value = false
     await loadFlows()
@@ -351,7 +341,7 @@ async function execute() {
   }
   running.value = true
   try {
-    const result = await props.flowApi.run(props.projectId, current.value.code, {})
+    const result = await props.flowApi.run(current.value.code, {})
     ElMessage.success(`执行完成：${JSON.stringify(result?.outputs ?? {})}`)
   } finally {
     running.value = false

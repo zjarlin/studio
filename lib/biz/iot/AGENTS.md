@@ -48,7 +48,7 @@ SQLite 桌面使用独立 `db/migration-sqlite` 迁移、单实例和单连接�
 
 ## 传输与旧资产映射
 
-组态画面、变量和函数由 `scada/ScadaAssetStore.kt` 在既有 `iot_project` 下持久化。模型权威是 PostgreSQL 的 `iotScadaAsset` 元数据，禁用通用 CRUD；`/iot/scada-asset` 聚合端点执行项目成员、租户、工程权限和修订校验。图身份由 `iot_node` 维护，`iot_asset_relation` 实时投影所属项目，不双写 PROJECT 边。字段与基础实体继续通过 JDBC 编译，不增加元数据文件快照。变量仅复用现有设备遥测，不在此模块重写设备协议。`ScadaVariableRuntime` 在宿主生命周期中按项目配置运行，数据库租约和修订防止重复/过期提交；运行启停、最新值、历史分页及 Node 依赖见 `scada/README.md`。验证用 `ScadaAssetStoreTest`、`PostgresScadaAssetTest`，后者只能指向隔离测试库。
+组态画面、变量和函数由 `scada/ScadaAssetStore.kt` 按 `tenant_id` 持久化（业务「项目」维度已退役，租户是唯一隔离维度）。模型权威是 PostgreSQL 的 `iotScadaAsset` 元数据，禁用通用 CRUD；`/iot/scada-asset` 聚合端点执行租户、工程权限和修订校验。图身份由 `iot_node` 维护，`iot_asset_relation` 只投影真实装配关系，不再有 PROJECT 边。字段与基础实体继续通过 JDBC 编译，不增加元数据文件快照。变量仅复用现有设备遥测，不在此模块重写设备协议。`ScadaVariableRuntime` 在宿主生命周期中按租户配置运行，数据库租约和修订防止重复/过期提交；运行启停、最新值、历史分页及 Node 依赖见 `scada/README.md`。验证用 `ScadaAssetStoreTest`、`PostgresScadaAssetTest`，后者只能指向隔离测试库。
 
 聚合契约中的 ID 和配置修订是字符串；点值、动作参数和事件中的整数保持 JSON 数值。`AssemblyJson` 为 HTTP 与持久化提供同一个数值策略，禁止复用会把所有 Long 转成字符串的资产 CRUD mapper。
 
@@ -58,7 +58,7 @@ SQLite 桌面使用独立 `db/migration-sqlite` 迁移、单实例和单连接�
 
 新资产第一次保存装配时按当前上下文确定租户；已有资产的空租户不推断或批量改写。操作 PENDING/UNKNOWN 不表示设备写入失败，禁止自动重放。
 
-资产全图读取 `iot_asset_relation`：设备/产品装配关系直接来自唯一写入表；已有分类、项目和包含关系从所属目录实时投影。`iot_group` 同样是实时读模型，不得写入或消费 `*_import` 快照。这样分类改名、关联变化与新建分类不会让图漂移。不同类型使用类型加原 ID 的映射，不能仅按数值 ID 猜端点。
+资产全图读取 `iot_asset_relation`：设备/产品装配关系直接来自唯一写入表；已有分类和包含关系从所属目录实时投影。`iot_group` 同样是实时读模型，不得写入或消费 `*_import` 快照。这样分类改名、关联变化与新建分类不会让图漂移。不同类型使用类型加原 ID 的映射，不能仅按数值 ID 猜端点。
 
 设备详情的采集历史使用 `/assembly/history-page?id=...&pageNo=1&pageSize=10`，返回 `list/total`，默认最近 24 小时，可指定 ISO `from/to`，最大 31 天、每页最大 100。沿用当前宿主生成器分页契约；翻页要求稳定结果时固定 `to`。面板分别注册为 `iot.assembly.models/components/connections/points/actions/events/observations/history`，不再注册单一嵌套工作台。历史由元数据注册的 CUSTOM_PANEL 消费原分页接口，与实时页共用点位标题、质量和时间显示；固定查询时间上界后翻页，刷新再推进时间范围。设备模拟与协议联调使用独立部署的 ProtoForge，见 `backend/deployment/protoforge/README.md`。
 

@@ -76,7 +76,7 @@ class ScadaVariableTableTest {
         """.trimIndent()
         val denied = planVariableTable(foreign, existing, setOf("99"), "7")
         assertEquals("INVALID", denied.rows.single().action)
-        assertTrue(denied.issues.any { it.message.contains("设备不属于当前项目") })
+        assertTrue(denied.issues.any { it.message.contains("设备不属于当前租户") })
     }
 
     @Test

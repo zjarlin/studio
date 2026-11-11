@@ -42,7 +42,7 @@ interface ScadaHttpActionGateway {
 }
 
 /**
- * 画面运行态的 JVM 动作边界。项目成员、工程写权限、设备归属与变量类型均在服务端复核，
+ * 画面运行态的 JVM 动作边界。租户成员、工程写权限、设备归属与变量类型均在服务端复核，
  * 前端不能通过伪造节点动作绕过现有 IoT 执行与资产事务。
  */
 @Single
@@ -55,11 +55,10 @@ class ScadaActionService(
     /** 当前调用者身份；接口资产调用本站接口时由宿主网关注入，资产里不保存凭据。 */
     private val callContext: CallContextProvider? = null,
 ) {
-    suspend fun execute(projectId: String, input: ScadaRuntimeActionInput): ScadaRuntimeActionResult {
-        assets.authorize(projectId, write = true)
+    suspend fun execute(input: ScadaRuntimeActionInput): ScadaRuntimeActionResult {
+        assets.authorize(write = true)
         val resolved = if (input.type == ScadaRuntimeActionType.WRITE_INPUT) {
             resolveInput(
-                projectId,
                 required(input.screenCode, "画面标识"),
                 required(input.shapeId, "图形标识"),
                 input.value,
@@ -70,26 +69,24 @@ class ScadaActionService(
             ScadaRuntimeActionType.WRITE_INPUT -> {
                 val target = resolved ?: throw ValidationException("交互输入目标未解析")
                 when (target.type) {
-                    ScadaRuntimeActionType.WRITE_DEVICE -> writeDevice(projectId, target.target, target.value)
-                    ScadaRuntimeActionType.SET_VARIABLE -> setVariable(projectId, target.target, target.value)
+                    ScadaRuntimeActionType.WRITE_DEVICE -> writeDevice(target.target, target.value)
+                    ScadaRuntimeActionType.SET_VARIABLE -> setVariable(target.target, target.value)
                     else -> throw ValidationException("交互输入目标类型不正确")
                 }
             }
-            ScadaRuntimeActionType.WRITE_DEVICE -> writeDevice(projectId, required(input.target, "设备动作目标"), input.value)
-            ScadaRuntimeActionType.SET_VARIABLE -> setVariable(projectId, required(input.target, "变量动作目标"), input.value)
+            ScadaRuntimeActionType.WRITE_DEVICE -> writeDevice(required(input.target, "设备动作目标"), input.value)
+            ScadaRuntimeActionType.SET_VARIABLE -> setVariable(required(input.target, "变量动作目标"), input.value)
             ScadaRuntimeActionType.RUN_FLOW -> flows.run(
-                projectId,
                 required(input.flowKey, "流程标识"),
                 mapOf("value" to input.value),
             )
             ScadaRuntimeActionType.RUN_SCRIPT -> flows.runScript(
-                projectId,
                 required(input.scriptCode, "脚本标识"),
                 mapOf("value" to input.value),
             )
             ScadaRuntimeActionType.HTTP_REQUEST -> {
                 val apiKey = input.apiKey?.trim()?.takeIf(String::isNotEmpty)
-                if (apiKey != null) requestApi(projectId, apiKey, input.value)
+                if (apiKey != null) requestApi(apiKey, input.value)
                 else request(required(input.target, "HTTP 动作地址"), input.value)
             }
         }
@@ -105,7 +102,6 @@ class ScadaActionService(
 
     /** 服务端以已保存画面为准解析绑定和安全区，忽略客户端自报目标。 */
     private fun resolveInput(
-        projectId: String,
         screenCode: String,
         shapeId: String,
         rawValue: Any?,
@@ -115,9 +111,9 @@ class ScadaActionService(
         if (security?.scope != "POINT" || security.action != "write" || security.target != expectedTarget) {
             throw ValidationException("交互输入缺少匹配的 POINT/write 安全作用域")
         }
-        val state = assets.state(projectId)
+        val state = assets.state()
         val screen = state.assets.singleOrNull { it.kind == "SCREEN" && it.code == screenCode }
-            ?: throw ValidationException("画面不存在或不属于当前项目")
+            ?: throw ValidationException("画面不存在或不属于当前租户")
         val drawing = screen.content["scadaDrawing"] as? Map<*, *>
             ?: throw ValidationException("画面缺少图纸")
         val shapes = drawing["shapes"] as? List<*> ?: emptyList<Any?>()
@@ -130,7 +126,7 @@ class ScadaActionService(
         val variableId = binding["variableId"] as? String
         if (variableId != null) {
             val variable = state.assets.singleOrNull { it.kind == "VARIABLE" && it.id == variableId }
-                ?: throw ValidationException("交互输入引用的项目变量不存在")
+                ?: throw ValidationException("交互输入引用的租户变量不存在")
             return ResolvedInput(ScadaRuntimeActionType.SET_VARIABLE, variable.code, value, priority)
         }
         val deviceId = binding["deviceId"] as? String ?: throw ValidationException("交互输入缺少设备标识")
@@ -166,7 +162,7 @@ class ScadaActionService(
         }
     }
 
-    private suspend fun writeDevice(projectId: String, target: String, value: Any?): Any? {
+    private suspend fun writeDevice(target: String, value: Any?): Any? {
         val separator = target.indexOf('.')
         if (separator !in 1 until target.lastIndex || value == null) {
             throw ValidationException("设备动作目标应为 deviceId.propertyKey，且写入值不能为空")
@@ -174,7 +170,7 @@ class ScadaActionService(
         val deviceId = target.substring(0, separator)
         val propertyKey = target.substring(separator + 1)
         val owner = AssemblyOwner(AssemblyKind.DEVICE, deviceId)
-        reader.requireProject(owner, projectId)
+        reader.requireOwner(owner)
         val connections = sessions.lease()
         return try {
             val execution = DeviceExecutions(reader.plan(reader.get(owner)), connections)
@@ -195,8 +191,8 @@ class ScadaActionService(
         }
     }
 
-    private fun setVariable(projectId: String, code: String, value: Any?): Any? {
-        assets.setInternalVariable(projectId, code, value)
+    private fun setVariable(code: String, value: Any?): Any? {
+        assets.setInternalVariable(code, value)
         return value
     }
 
@@ -212,11 +208,11 @@ class ScadaActionService(
      * 接口资产运行：按已保存的 Postman 式配方发送请求。
      * URL、头和体里的 `{{name}}` 从动作 value 对象取值；缺失变量直接拒绝而不是静默留空。
      */
-    private suspend fun requestApi(projectId: String, apiKey: String, value: Any?): ScadaHttpActionResponse {
+    private suspend fun requestApi(apiKey: String, value: Any?): ScadaHttpActionResponse {
         if (!API_KEY.matches(apiKey)) throw ValidationException("接口资产标识不合法")
-        val asset = assets.state(projectId).assets
+        val asset = assets.state().assets
             .singleOrNull { it.kind == "API" && it.code == apiKey }
-            ?: throw ValidationException("接口资产不存在或不属于当前项目：$apiKey")
+            ?: throw ValidationException("接口资产不存在或不属于当前租户：$apiKey")
         val variables = (value as? Map<*, *>)?.entries
             ?.associate { (key, item) -> key.toString() to item }
             .orEmpty()

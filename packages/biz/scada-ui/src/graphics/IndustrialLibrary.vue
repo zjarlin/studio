@@ -92,7 +92,7 @@ const props = withDefaults(
     connected?: boolean
     /** 启动画面名称：状态栏可点击进入启动画面设置。 */
     startupViewName?: string
-    /** 项目接口资产：事件 HTTP 动作可从 Postman 式配方里选择。 */
+    /** 接口资产：事件 HTTP 动作可从 Postman 式配方里选择。 */
     apiAssets?: { code: string; name: string }[]
   }>(),
   {

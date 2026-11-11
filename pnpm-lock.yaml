@@ -23,8 +23,26 @@ importers:
         specifier: ^3.5.0
         version: 3.5.44(typescript@5.9.3)
 
-  packages/biz/project:
+  packages/biz/iot-alert:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../../system/system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
+      element-plus:
+        specifier: ^2.9.0
+        version: 2.14.7(vue@3.5.44(typescript@5.9.3))
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.44(typescript@5.9.3)
+
+  packages/biz/iot-rule:
+    dependencies:
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))
@@ -43,6 +61,15 @@ importers:
       monaco-editor:
         specifier: ^0.57.0
         version: 0.57.0
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.44(typescript@5.9.3)
+
+  packages/common/axios-configuration:
+    dependencies:
+      element-plus:
+        specifier: ^2.9.0
+        version: 2.14.7(vue@3.5.44(typescript@5.9.3))
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@5.9.3)
@@ -291,6 +318,12 @@ importers:
 
   packages/system/system-tenant:
     dependencies:
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../system-api
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../../common/ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))

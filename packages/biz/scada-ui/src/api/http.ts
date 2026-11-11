@@ -1,11 +1,9 @@
-// 画布模块的宿主注入点：包本身不依赖宿主 axios / 认证 / 项目上下文，
+// 画布模块的宿主注入点：包本身不依赖宿主 axios / 认证，
 // 任何框架只要能提供 get/post/put/delete 与当前身份即可安装这个模块。
 import type { Ref } from 'vue'
 import type { Component } from 'vue'
 import type { CanvasIdentity } from '../host/identity'
-import type { CanvasProjectContext } from '../host/project-context'
 import { configureCanvasIdentity } from '../host/identity'
-import { configureCanvasProjectContext } from '../host/project-context'
 import { configureCanvasDashboard } from '../host/dashboard'
 import type { CanvasViewStore } from '../workspace/view-store'
 import { configureScadaViewStore } from '../workspace/view-store'
@@ -34,8 +32,6 @@ export interface CanvasModuleHost {
   identity?: () => CanvasIdentity
   /** 宿主登录/租户版本号；变化时重建桌面会话。 */
   identityRevision?: Ref<number>
-  /** 宿主业务项目上下文（响应式对象）；模块只读，保证单一真相源。 */
-  projectContext?: CanvasProjectContext
   /**
    * 画面存储适配器。桌面端/IPC 与浏览器资产网关不注入时自动可用；
    * 只有既没有 sidecar 又需要统一页面的宿主才注入（如 `createAssetViewStore()`）。
@@ -63,9 +59,6 @@ export function configureCanvasModule(options: CanvasModuleHost): void {
   }
   if (options.identityRevision) {
     configureCanvasIdentity({ revision: options.identityRevision })
-  }
-  if (options.projectContext) {
-    configureCanvasProjectContext(options.projectContext)
   }
   if (options.views) {
     configureScadaViewStore(options.views)

@@ -1,4 +1,4 @@
-// 可安装的组态画布模块：页面由 pages.ts + v-meta 提供，宿主只需注入 HTTP、身份与项目上下文。
+// 可安装的组态画布模块：页面由 pages.ts + v-meta 提供，宿主只需注入 HTTP 与身份。
 // 第三方框架（v-meta、pageCatalog 或自建路由）只要把 pages 注册为路由，就能打开同一套画布页面。
 import { configureCanvasModule, type CanvasModuleHost } from './api/http'
 import { INDUSTRIAL_SYMBOLS_PLUGIN } from '../../../common/canvas-kernel/src/plugin/industrial-symbols.mjs'
@@ -8,7 +8,7 @@ import { htmlScriptEngine } from './runtime/html-script-engine.mjs'
 import { registerSymbolComponents } from './graphics/symbol-components.mjs'
 import { PROCESS_VALUE_COMPONENTS } from './plugins/process-instruments'
 
-// 图元取值脚本与项目脚本资产共用同一份解释器：模块被导入即生效，
+// 图元取值脚本与 SCRIPT 资产共用同一份解释器：模块被导入即生效，
 // 不需要宿主额外接线，也不给 canvas-kernel 增加业务依赖。
 setHtmlScriptEngine(htmlScriptEngine)
 
@@ -29,7 +29,7 @@ export interface CanvasModuleManifest {
 /**
  * 创建/配置画布模块。
  * - 不传 host 时只拿清单（例如宿主在构建期生成菜单）；
- * - 传 host 时同时把 HTTP、身份、项目上下文接到模块内，之后页面即可直接使用。
+ * - 传 host 时同时把 HTTP 与身份接到模块内，之后页面即可直接使用。
  */
 export function createCanvasModule(host?: CanvasModuleHost): CanvasModuleManifest {
   if (host) configureCanvasModule(host)
@@ -51,5 +51,4 @@ export { configureCanvasWorkspace } from './workspace/capabilities'
 export type { CanvasWorkspaceCapabilities } from './workspace/capabilities'
 export type { CanvasRequest, CanvasRequestOptions, CanvasModuleHost } from './api/http'
 export type { CanvasIdentity } from './host/identity'
-export type { CanvasProjectContext } from './host/project-context'
 export { messages as scadaMessages } from './i18n/messages'

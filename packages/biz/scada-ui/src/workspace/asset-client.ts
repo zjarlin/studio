@@ -1,17 +1,17 @@
-// 纯 HTTP 的画面存储适配器：只依赖 `/iot/scada-asset/*` 与业务项目接口。
+// 纯 HTTP 的画面存储适配器：只依赖 `/iot/scada-asset/*`。
 //
 // 桌面端用 IPC、iot-platform Web 端用资产网关；两者都不存在的宿主
 // （例如直接部署 JVM 的浏览器管理端）注入这个适配器即可复用同一套画布页面，
 // 不需要再跑一份 Node sidecar，也不需要在前端复制第二份页面。
+//
+// 租户隔离由请求头 `tenant-id` / `visit-tenant-id` 承担，适配器自己不再处理任何
+// 「项目」维度（业务项目已退役，租户是唯一隔离维度）。
 import { canvasRequest } from '../api/http'
-import { canvasProjectContext } from '../host/project-context'
 import { canvasIdentity } from '../host/identity'
 import { emptyScene, type DrawingScene } from '../graphics/scene.mjs'
 import type { ScadaResource } from '../runtime/assets.mjs'
 import type {
   CanvasViewStore,
-  ScadaImportState,
-  ScadaProject,
   ScadaProjectState,
   ScadaSessionIdentity,
   ScadaView,
@@ -24,11 +24,6 @@ interface ScadaAssetStateResponse {
   revision: string
   assets: ScadaResource[]
   layout: Record<string, unknown>
-}
-
-interface ProjectSummary {
-  id: string
-  name: string
 }
 
 type ScreenContent = Record<string, unknown> & {
@@ -146,12 +141,11 @@ function withDrawing(asset: ScadaResource, document: DrawingScene, name?: string
  * 创建画面存储适配器。
  *
  * - 所有请求走宿主注入的 `request`（`createCanvasModule`）；
- * - 画面以 `kind=SCREEN` 的资产落库，每次写入都用项目状态修订做乐观锁；
- * - 模板、导入和运行态直接复用 `/iot/scada-asset/*`，不另开写入通道。
+ * - 画面以 `kind=SCREEN` 的资产落库，每次写入都用租户状态修订做乐观锁；
+ * - 模板与运行态直接复用 `/iot/scada-asset/*`，不另开写入通道。
  */
 export function createAssetViewStore(): CanvasViewStore {
   const request = () => canvasRequest()
-  const projectId = () => canvasProjectContext().id
   let queue: Promise<unknown> = Promise.resolve()
 
   /** 同一浏览器的写操作串行，跨窗口并发仍由服务端修订保护。 */
@@ -161,26 +155,20 @@ export function createAssetViewStore(): CanvasViewStore {
     return next
   }
 
-  const readState = (id = projectId()) =>
-    request().get<ScadaAssetStateResponse>({
-      url: '/iot/scada-asset/state',
-      params: { projectId: id }
-    })
+  const readState = () =>
+    request().get<ScadaAssetStateResponse>({ url: '/iot/scada-asset/state' })
 
   const saveDrawings = (
-    id: string,
     expectedRevision: string,
     views: ScreenContent[],
     layout: Record<string, unknown>
   ) =>
     request().put<ScadaAssetStateResponse>({
       url: '/iot/scada-asset/drawings',
-      params: { projectId: id },
       data: { expectedRevision, views, layout }
     })
 
   const writeViews = async (
-    id: string,
     state: ScadaAssetStateResponse,
     views: ScadaView[],
     layout: Record<string, unknown> = state.layout
@@ -194,33 +182,12 @@ export function createAssetViewStore(): CanvasViewStore {
           ? { ...(clone(asset.content as ScreenContent) as ScreenContent), id: view.id, name: view.name }
           : blankContent(view.id, view.name)
       })
-    return saveDrawings(id, state.revision, payload, layout)
+    return saveDrawings(state.revision, payload, layout)
   }
 
-  /**
-   * 可访问项目列表优先用宿主注入的上下文，避免同一份 `/iot/project/accessible` 被拉三次；
-   * 宿主没注入列表（只注入了 id）时才自己取一次。
-   */
-  async function accessibleProjects(): Promise<ProjectSummary[]> {
-    const injected = canvasProjectContext().projects
-    if (injected?.length) return injected.map((project) => ({ ...project }))
-    const projects = await request().get<ProjectSummary[]>({ url: '/iot/project/accessible' })
-    return Array.isArray(projects) ? projects : []
-  }
-
-  async function listProjects(inputId?: string): Promise<ScadaProjectState> {
-    const projects = await accessibleProjects()
-    const list: ScadaProject[] = projects.map((project) => ({
-      id: String(project.id),
-      name: project.name
-    }))
-    const context = projectId()
-    const activeId =
-      [inputId, context, list[0]?.id].find((id) => id && list.some((item) => item.id === id)) ??
-      String(inputId ?? context ?? '')
+  /** 画面存储不再有「项目」层：端点固定，租户由请求头决定。 */
+  function currentProjectState(): ScadaProjectState {
     return {
-      activeId,
-      projects: list,
       endpoint: {
         id: 'screen',
         origin: globalThis.location?.origin ?? '',
@@ -230,20 +197,20 @@ export function createAssetViewStore(): CanvasViewStore {
     }
   }
 
-  async function operate(input: ScadaViewsInput): Promise<ScadaImportState> {
-    const { projectId: id, action } = input
+  async function operate(input: ScadaViewsInput): Promise<ScadaViewState> {
+    const { action } = input
     switch (action) {
       case 'list': {
-        return viewState(await readState(id))
+        return viewState(await readState())
       }
       case 'list-templates':
       case 'delete-template':
       case 'save-template': {
         // 纯 HTTP 宿主没有按工程隔离的模板目录；页面会隐藏模板入口。
-        return { ...viewState(await readState(id)), templates: [] }
+        return { ...viewState(await readState()), templates: [] }
       }
       case 'read-drawing': {
-        const state = await readState(id)
+        const state = await readState()
         const asset = screenAssets(state.assets).find((item) => item.code === input.id)
         if (!asset) throw new Error('画面不存在')
         const document = drawingOf(asset)
@@ -252,12 +219,11 @@ export function createAssetViewStore(): CanvasViewStore {
       }
       case 'save-drawing': {
         return serialize(async () => {
-          const state = await readState(id)
+          const state = await readState()
           const asset = screenAssets(state.assets).find((item) => item.code === input.id)
           if (!asset) throw new Error('画面不存在')
           if (!input.document) throw new Error('画面缺少图纸文档')
           const next = await saveDrawings(
-            id,
             state.revision,
             screenAssets(state.assets).map((item) =>
               item.code === asset.code
@@ -276,7 +242,7 @@ export function createAssetViewStore(): CanvasViewStore {
       }
       case 'create': {
         return serialize(async () => {
-          const state = await readState(id)
+          const state = await readState()
           const name = (input.name ?? '').trim() || '未命名画面'
           const existing = viewState(state)
           const candidate = existing.views.find(
@@ -285,7 +251,6 @@ export function createAssetViewStore(): CanvasViewStore {
           if (candidate) throw new Error('画面名称已存在')
           const viewId = newViewId()
           const next = await saveDrawings(
-            id,
             state.revision,
             [
               ...screenAssets(state.assets).map(
@@ -300,7 +265,7 @@ export function createAssetViewStore(): CanvasViewStore {
       }
       case 'rename': {
         return serialize(async () => {
-          const state = await readState(id)
+          const state = await readState()
           const asset = screenAssets(state.assets).find((item) => item.code === input.id)
           if (!asset) throw new Error('画面不存在')
           const name = (input.name ?? '').trim()
@@ -311,12 +276,12 @@ export function createAssetViewStore(): CanvasViewStore {
           if (views.some((view) => view.id !== asset.code && view.name === name)) {
             throw new Error('画面名称已存在')
           }
-          return viewState(await writeViews(id, state, views), asset.code)
+          return viewState(await writeViews(state, views), asset.code)
         })
       }
       case 'duplicate': {
         return serialize(async () => {
-          const state = await readState(id)
+          const state = await readState()
           const asset = screenAssets(state.assets).find((item) => item.code === input.id)
           if (!asset) throw new Error('画面不存在')
           const views = viewState(state).views
@@ -324,7 +289,6 @@ export function createAssetViewStore(): CanvasViewStore {
           const name = duplicateName(asset.name, views)
           const content = { ...(clone(asset.content as ScreenContent) as ScreenContent), id: viewId, name }
           const next = await saveDrawings(
-            id,
             state.revision,
             [
               ...screenAssets(state.assets).map(
@@ -339,12 +303,11 @@ export function createAssetViewStore(): CanvasViewStore {
       }
       case 'delete': {
         return serialize(async () => {
-          const state = await readState(id)
+          const state = await readState()
           const asset = screenAssets(state.assets).find((item) => item.code === input.id)
           if (!asset) throw new Error('画面不存在')
           const next = await request().post<ScadaAssetStateResponse>({
             url: '/iot/scada-asset/delete-resource',
-            params: { projectId: id },
             data: { id: asset.id, expectedRevision: asset.revision }
           })
           return viewState(next)
@@ -352,47 +315,44 @@ export function createAssetViewStore(): CanvasViewStore {
       }
       case 'startup': {
         return serialize(async () => {
-          const state = await readState(id)
+          const state = await readState()
           const views = viewState(state).views
           if (!views.some((view) => view.id === input.id && view.editor === 'drawing')) {
             throw new Error('画面不存在')
           }
           const layout = { ...(state.layout ?? emptyLayout()), start: input.id }
-          return viewState(await writeViews(id, state, views, layout), input.id)
+          return viewState(await writeViews(state, views, layout), input.id)
         })
       }
       case 'assets': {
-        return viewState(await readState(id))
+        return viewState(await readState())
       }
       case 'save-asset': {
         if (!input.resource) throw new Error('资产内容不能为空')
         const next = await request().put<ScadaAssetStateResponse>({
           url: '/iot/scada-asset/resource',
-          params: { projectId: id },
           data: input.resource
         })
         return viewState(next, input.resource.code)
       }
       case 'delete-asset': {
-        const state = await readState(id)
+        const state = await readState()
         const asset = state.assets.find(
           (item) => item.id === input.id || item.code === input.id
         )
         if (!asset) throw new Error('资产不存在')
         const next = await request().post<ScadaAssetStateResponse>({
           url: '/iot/scada-asset/delete-resource',
-          params: { projectId: id },
           data: { id: asset.id, expectedRevision: asset.revision }
         })
         return viewState(next)
       }
       case 'restore-screen': {
-        const state = await readState(id)
+        const state = await readState()
         const asset = screenAssets(state.assets).find((item) => item.code === input.id)
         if (!asset || !input.content) throw new Error('画面不存在')
         const next = await request().put<ScadaAssetStateResponse>({
           url: '/iot/scada-asset/drawings',
-          params: { projectId: id },
           data: {
             expectedRevision: state.revision,
             views: [
@@ -410,48 +370,12 @@ export function createAssetViewStore(): CanvasViewStore {
       case 'runtime': {
         const runtime = await request().get<{ values?: unknown[]; errors?: string[] }>({
           url: '/iot/scada-asset/runtime',
-          params: { projectId: id }
         })
         return {
           views: [],
           values: (runtime.values ?? []) as ScadaViewState['values'],
           errors: runtime.errors ?? []
         }
-      }
-      case 'list-import-sources': {
-        const projects = await accessibleProjects()
-        return {
-          ...viewState(await readState(id)),
-          sources: projects
-            .filter((project) => String(project.id) !== String(id))
-            .map((project) => ({ id: String(project.id), name: project.name })),
-          catalog: [
-            { id: 'views', label: '画面' },
-            { id: 'variables', label: '变量' },
-            { id: 'functions', label: '函数' },
-            { id: 'scripts', label: '脚本' },
-            { id: 'flows', label: '流程' },
-            { id: 'dashboards', label: '大屏' },
-            { id: 'symbols', label: '项目图库' },
-            { id: 'controls', label: '控制逻辑' }
-          ]
-        }
-      }
-      case 'preview-import': {
-        const preview = await request().post<Omit<ScadaImportState, 'views'>>({
-          url: '/iot/scada-asset/import-preview',
-          params: { projectId: id },
-          data: importPayload(input)
-        })
-        return { ...preview, views: [] }
-      }
-      case 'import': {
-        const result = await request().post<Omit<ScadaImportState, 'views'>>({
-          url: '/iot/scada-asset/import',
-          params: { projectId: id },
-          data: importPayload(input)
-        })
-        return { ...result, ...viewState(await readState(id)) }
       }
       default:
         throw new Error(`不支持的画面操作：${String(action)}`)
@@ -460,12 +384,11 @@ export function createAssetViewStore(): CanvasViewStore {
 
   return {
     async setSession(identity: ScadaSessionIdentity | null) {
-      const id = identity?.projectId || projectId()
       const token = identity?.accessToken || canvasIdentity().accessToken
-      return { connected: Boolean(id && token) }
+      return { connected: Boolean(token) }
     },
-    scadaProjects(input) {
-      return listProjects(input.id)
+    scadaProjects() {
+      return Promise.resolve(currentProjectState())
     },
     scadaViews(input) {
       return operate(input)
@@ -473,13 +396,3 @@ export function createAssetViewStore(): CanvasViewStore {
   }
 }
 
-function importPayload(input: ScadaViewsInput) {
-  return {
-    sourceProjectId: input.sourceProjectId ?? '',
-    modules: input.modules ?? [],
-    reuseIds: input.reuseIds ?? [],
-    bindings: input.bindings ?? [],
-    sourceRevision: input.sourceRevision,
-    expectedRevision: input.expectedRevision
-  }
-}

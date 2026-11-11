@@ -1,13 +1,12 @@
 import { computed, onBeforeUnmount, ref, toRaw, watch, type ComputedRef } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import request from '../host/request'
 import { useI18n } from '../host/i18n'
+import { canvasIdentityRevision } from '../host/identity'
 import type { ScadaResource } from './desktop'
 
-/** 控制逻辑编辑器沿用项目资产身份、乐观修订与回收站，草稿只属于当前项目。 */
+/** 控制逻辑编辑器沿用租户资产身份、乐观修订与回收站，草稿只属于当前租户。 */
 export function useControlLogicAssets(
-  projectId: ComputedRef<string>,
   content: ComputedRef<Record<string, unknown>>,
   apply: (content: Record<string, unknown>) => void,
   initial: Record<string, unknown>
@@ -66,11 +65,10 @@ export function useControlLogicAssets(
   }
   async function fetchAssets() {
     const token = ++generation
-    const project = projectId.value
     busy.value = true
     error.value = ''
     try {
-      const state = await request.get<{ assets: ScadaResource[] }>({ url: '/iot/scada-asset/state', params: { projectId: project } })
+      const state = await request.get<{ assets: ScadaResource[] }>({ url: '/iot/scada-asset/state' })
       if (token !== generation) return
       variables.value = (state.assets ?? []).filter((asset) => asset.kind === 'VARIABLE')
       assets.value = (state.assets ?? []).filter((asset) => asset.kind === 'CONTROL_LOGIC')
@@ -90,15 +88,14 @@ export function useControlLogicAssets(
     }
   }
   async function save() {
-    if (!projectId.value || busy.value) return
+    if (busy.value) return
     busy.value = true
     error.value = ''
     const token = generation
-    const project = projectId.value
     const submitted = snapshot()
     try {
       const state = await request.put<{ assets: ScadaResource[] }>({
-        url: '/iot/scada-asset/resource', params: { projectId: project },
+        url: '/iot/scada-asset/resource',
         data: { id: selected.value?.id, expectedRevision: selected.value?.revision ?? '0',
           code: code.value.trim(), name: name.value.trim(), kind: 'CONTROL_LOGIC', content: content.value }
       })
@@ -121,7 +118,7 @@ export function useControlLogicAssets(
     busy.value = true
     error.value = ''
     try {
-      await request.post({ url: '/iot/scada-asset/delete-resource', params: { projectId: projectId.value },
+      await request.post({ url: '/iot/scada-asset/delete-resource',
         data: { id: selected.value.id, expectedRevision: selected.value.revision } })
       fresh()
       await fetchAssets()
@@ -129,12 +126,12 @@ export function useControlLogicAssets(
     finally { busy.value = false }
   }
   async function loadArchived(page = 1) {
-    if (!projectId.value || busy.value) return
+    if (busy.value) return
     busy.value = true
     error.value = ''
     try {
       const result = await request.get<{ list: typeof archived.value; total: number }>({
-        url: '/iot/scada-asset/archived', params: { projectId: projectId.value, kind: 'CONTROL_LOGIC', pageNo: page, pageSize: 20 }
+        url: '/iot/scada-asset/archived', params: { kind: 'CONTROL_LOGIC', pageNo: page, pageSize: 20 }
       })
       archived.value = result.list
       recycleTotal.value = result.total
@@ -148,7 +145,7 @@ export function useControlLogicAssets(
     busy.value = true
     error.value = ''
     try {
-      await request.post({ url: '/iot/scada-asset/restore-resource', params: { projectId: projectId.value },
+      await request.post({ url: '/iot/scada-asset/restore-resource',
         data: { id: asset.id, expectedRevision: asset.revision } })
       recycleVisible.value = false
       selectedId.value = asset.id
@@ -156,7 +153,8 @@ export function useControlLogicAssets(
     } catch (cause) { error.value = String((cause as Error).message ?? cause) }
     finally { busy.value = false }
   }
-  watch(projectId, (project) => {
+  // 租户切换（登录身份变化）后资产集合整体变化，旧结果不得写入新租户界面。
+  watch(canvasIdentityRevision(), () => {
     generation++
     assets.value = []
     variables.value = []
@@ -164,10 +162,8 @@ export function useControlLogicAssets(
     recycleVisible.value = false
     busy.value = false
     fresh()
-    if (project) void fetchAssets()
+    void fetchAssets()
   }, { immediate: true })
-  onBeforeRouteLeave(() => busy.value ? false : discard())
-  onBeforeRouteUpdate((to, from) => to.query.project === from.query.project ? true : busy.value ? false : discard())
   const beforeUnload = (event: BeforeUnloadEvent) => {
     if (dirty.value || busy.value) { event.preventDefault(); event.returnValue = '' }
   }

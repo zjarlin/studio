@@ -166,7 +166,7 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
   // 桌面主进程转发同一份 app-event 帧，解析与弹窗逻辑和浏览器完全一致。
   const stopBridge = desktop()?.onEvent(showAlarm)
 
-  // 登录、退出、切租户、切项目都可能换掉令牌或租户；令牌不一致时重建连接。
+  // 登录、退出、切租户都可能换掉令牌或租户；令牌不一致时重建连接。
   watch(
     () => [getAccessToken(), getTenantId(), sessionRevision.value] as const,
     () => connect(),

@@ -22,7 +22,7 @@ class ScadaReferenceGuard(private val evaluator: ScadaEvaluator) {
 
     /**
      * 返回可读的违规说明；空表示候选资产集合引用完整且无环。
-     * `scope` 是本次写入的标识集合：只拦本次引入的违规，不因项目里既有的无关脏数据阻断当前操作
+     * `scope` 是本次写入的标识集合：只拦本次引入的违规，不因租户里既有的无关脏数据阻断当前操作
      * （历史坏数据由「引用关系」面板与变量列表提示，不在这里强制清理）。
      */
     suspend fun violations(assets: List<ScadaAsset>, scope: Set<String>? = null): List<String> {
@@ -53,7 +53,7 @@ class ScadaReferenceGuard(private val evaluator: ScadaEvaluator) {
         }
     }
 
-    /** 任一违规都整批拒绝，不写库、不增加项目修订。 */
+    /** 任一违规都整批拒绝，不写库、不增加租户资产修订。 */
     suspend fun requireIntact(assets: List<ScadaAsset>, scope: Set<String>? = null) {
         val violations = violations(assets, scope)
         if (violations.isNotEmpty()) {

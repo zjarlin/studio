@@ -70,9 +70,9 @@
 
 业务放 `biz`、系统放 `system`、通用放 `common`：后端在 `lib/{biz,system,common}/<name>`，前端在 `packages/{biz,system,common}/<name>`。一个功能只落一处，两个目录树用同一套 `<name>` 归属。
 
-- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换项目即无意义。后端 `lib/biz/{biz-project,iot,iot-driver,iot-workorder,report,scada,site}`；前端 `packages/biz/{project,iot,scada-ui}`。
-- **租户 ≠ 项目**：租户是数据隔离边界（`tenant_id` + `visit-tenant-id`），项目是租户**内部**的子维度（`project_id` + `project-id`，`iot_scada_*` 的主键就是 `(project_id, tenant_id)`）。全局租户切换归 `packages/system/system-tenant`；业务项目上下文（可访问项目、当前项目、顶栏选择器）只有一份，在 `packages/biz/project`，`iot`/`scada-ui`/宿主都依赖它，不得再各自维护副本或直接请求 `/iot/project/accessible`。
-  `iot_project` 目前**没有** `tenant_id`（基模型 `NODE`，`V1000.38035534.20260729140537` 显式 DROP 过），所以 `ProjectAccess` 对「被访问租户 ≠ 登录租户」**fail-closed**（抛 `AuthorizationException`），不做跨租户项目列表；`iot_project_do_user_mapping` 无租户列、`iot_node` 唯一键不含租户。要真做多租户必须先补这三处迁移，见 `lib/biz/biz-project/README.md`。在补完之前，正确部署约束就是单租户。
+- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换租户即无意义。后端 `lib/biz/{iot,iot-driver,iot-workorder,report,scada,site}`；前端 `packages/biz/{iot,scada-ui}`。
+- **租户是唯一隔离维度，没有「业务项目」**：`tenant_id`（后端）+ `visit-tenant-id`（传输）就是全部隔离语义，天津北玻、水处理厂各自是一个租户。此前的 `iot_project` / `project_id` / 顶栏项目下拉 / `lib/biz/biz-project` / `packages/biz/project` 已整体退役，`V20261111_180000`、`V20261111_190000`、`V20261111_193000` 负责数据与元数据侧的清理。全局租户切换归 `packages/system/system-tenant`（`src/components/TenantSelect.vue`），宿主只消费，不再有第二个项目上下文。
+  唯一约束一律「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）；跨租户代访问要求 `GET:/system/tenant/**` 或 `*:*`，其余主体看到的是自己租户的数据。需要在新表上做隔离时补 `tenant_id` 与租户内唯一索引，不要再引入第二层分组维度。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-mail,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-api}`。
 - **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,compiler,studio,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,metadata-ui,openapi-workbench,permission-meta,cli,element-picker,devtools}`。
 

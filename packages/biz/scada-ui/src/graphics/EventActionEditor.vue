@@ -11,7 +11,7 @@ const props = withDefaults(
   defineProps<{
     action: ScadaAction
     editing: boolean
-    /** 项目接口资产：HTTP 动作引用 Postman 式配方，而不是在节点里散落 URL。 */
+    /** 接口资产：HTTP 动作引用 Postman 式配方，而不是在节点里散落 URL。 */
     apiAssets?: { code: string; name: string }[]
   }>(),
   { apiAssets: () => [] }

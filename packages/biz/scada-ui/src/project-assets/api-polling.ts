@@ -37,7 +37,6 @@ const SCRIPT_MAX_STEPS = 20000
  * 两者都给时用脚本，因为脚本能表达 path 的全部能力。
  */
 export async function fetchApiValues(
-  projectId: string,
   bindings: ApiBindings
 ): Promise<Record<string, ApiNodeValue>> {
   const codes = [...new Set(Object.values(bindings).map((item) => item.code))]
@@ -46,7 +45,6 @@ export async function fetchApiValues(
       try {
         const result = await request.post<{ output?: { status: number; body: string } }>({
           url: '/iot/scada-asset/actions',
-          params: { projectId },
           data: { type: 'HTTP_REQUEST', apiKey: code, value: {} },
           timeout: 15000
         })

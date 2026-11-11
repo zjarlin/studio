@@ -625,7 +625,7 @@ private fun validateDashboardBinding(value: Any?) {
     }
 }
 
-/** 大屏引用的项目变量：组件绑定与图表数据源。 */
+/** 大屏引用的租户变量：组件绑定与图表数据源。 */
 private fun dashboardVariables(content: Map<String, Any?>): Set<String> {
     val widgets = content["widgets"] as? List<*> ?: return emptySet()
     val ids = mutableSetOf<String>()
@@ -643,11 +643,11 @@ private fun dashboardVariables(content: Map<String, Any?>): Set<String> {
 internal fun validateDashboardReferences(content: Map<String, Any?>, assets: List<ScadaAsset>) {
     val variables = assets.filter { it.kind == "VARIABLE" }.map { it.id }.toSet()
     if (!variables.containsAll(dashboardVariables(content))) {
-        throw ValidationException("大屏引用了不存在或不属于当前项目的变量")
+        throw ValidationException("大屏引用了不存在或不属于当前租户的变量")
     }
     val screens = assets.filter { it.kind == "SCREEN" }.map { it.code }.toSet()
     if (!screens.containsAll(dashboardScreens(content))) {
-        throw ValidationException("大屏引用了不存在或不属于当前项目的画面")
+        throw ValidationException("大屏引用了不存在或不属于当前租户的画面")
     }
 }
 
@@ -869,7 +869,7 @@ private fun validateDrawingInputs(content: Map<String, Any?>) {
         val shape = shapeValue as? Map<*, *> ?: throw ValidationException("画面形状格式不正确")
         val raw = shape["input"] ?: continue
         val input = raw as? Map<*, *> ?: throw ValidationException("形状交互输入应为对象")
-        if (shape["binding"] !is Map<*, *>) throw ValidationException("交互输入必须绑定项目变量或设备点位")
+        if (shape["binding"] !is Map<*, *>) throw ValidationException("交互输入必须绑定租户变量或设备点位")
         val allowed = setOf(
             "mode", "valueType", "direction", "minimum", "maximum", "step",
             "safeMinimum", "safeMaximum", "travel", "priority", "confirm",
@@ -1093,16 +1093,16 @@ internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<
     validateDrawingDecorations(content)
     val variables = assets.filter { it.kind == "VARIABLE" }.map { it.id }.toSet()
     if (!variables.containsAll(drawingVariables(content))) {
-        throw ValidationException("画面引用了不存在或不属于当前项目的变量")
+        throw ValidationException("画面引用了不存在或不属于当前租户的变量")
     }
     val symbols = assets.filter { it.kind == "SYMBOL" }.map { it.code }.toSet()
     if (!symbols.containsAll(drawingSymbols(content))) {
-        throw ValidationException("画面引用了不存在或不属于当前项目的图库图元")
+        throw ValidationException("画面引用了不存在或不属于当前租户的图库图元")
     }
     val apis = assets.filter { it.kind == "API" }.map { it.code }.toSet()
     val missingApis = drawingApis(content) - apis
     if (missingApis.isNotEmpty()) {
-        throw ValidationException("画面图元引用了不存在或不属于当前项目的接口：${missingApis.joinToString()}")
+        throw ValidationException("画面图元引用了不存在或不属于当前租户的接口：${missingApis.joinToString()}")
     }
 }
 
@@ -1136,7 +1136,7 @@ internal fun references(asset: ScadaAsset, target: ScadaAsset): Boolean {
         "SCRIPT" -> asset.content["source"] as? String ?: return false
         else -> (asset.content["expression"] ?: asset.content["body"]) as? String ?: return false
     }
-    // 字符串字面量和行注释不是资产引用；函数局部参数也不引用项目变量。
+    // 字符串字面量和行注释不是资产引用；函数局部参数也不引用租户变量。
     val source = expression.replace(Regex("\"(?:[^\"\\\\]|\\\\.)*\"|'[^\\r\\n]*"), " ")
     if (target.kind == "VARIABLE" && (asset.content["params"] as? List<*>)?.contains(target.code) == true) {
         return false
@@ -1149,7 +1149,7 @@ internal fun references(asset: ScadaAsset, target: ScadaAsset): Boolean {
 private val FLOW_NODE_TYPES = setOf(
     "INJECT", "INTERVAL", "CONDITION", "FUNCTION",
     "DEVICE_READ", "DEVICE_WRITE", "DELAY", "LOG", "WS_OUT", "SCREEN_ACTION",
-    // SCRIPT 节点调用项目里的脚本资产，形成「脚本资产 → 运行」闭环。
+    // SCRIPT 节点调用租户里的脚本资产，形成「脚本资产 → 运行」闭环。
     "SCRIPT",
 )
 private val FLOW_NODE_ID = Regex("[A-Za-z0-9_-]{1,80}")

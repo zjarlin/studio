@@ -74,28 +74,6 @@ class CoreProtocolIntegrationTest {
         }
     }
 
-    @Test
-    fun `变更所属项目只改资产归属并推进装配修订`(@TempDir directory: Path) {
-        withDatabase(directory) { services, client ->
-            services.context.principal = LoginPrincipal(1, 1, 1, setOf("*:*"), emptySet())
-            client.save(IotProduct { id = 1; name = "钢化炉产品"; createTime = LocalDateTime.now() })
-            client.save(IotDevice { id = 2; name = "22Z钢化炉"; status = 1; createTime = LocalDateTime.now() })
-            val model = services.models.publish(ModelPublishInput("kiln", """
-                {"@context":"https://www.w3.org/2022/wot/td/v1.1","@type":"tm:ThingModel","title":"Kiln",
-                 "properties":{"temperature":{"type":"number","readOnly":true}}}
-            """.trimIndent()))
-            val device = AssemblyOwner(AssemblyKind.DEVICE, "2")
-            val before = services.writer.save(device, AssemblyConfiguration("0", modelId = model.id))
-            createProject(services, 100, "天津北玻")
-            val result = services.mover.move(AssemblyKind.DEVICE, AssetProjectChangeInput("2", "100"))
-            assertEquals("100", result.projectId)
-            assertNull(result.previousProjectId)
-            val after = services.reader.get(device)
-            assertEquals(before.configuration.modelId, after.configuration.modelId)
-            assertTrue(after.revision.toLong() > before.revision.toLong())
-        }
-    }
-
     private fun withDatabase(directory: Path, block: (AssemblyTestServices, KSqlClient) -> Unit) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("core.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
@@ -105,13 +83,6 @@ class CoreProtocolIntegrationTest {
             val client = DatabaseRuntime.createSqlClient(DatabaseRuntime.createConnectionManager(source), config,
                 services.context, draftInterceptors = listOf(IotNodeDraftInterceptor()))
             block(services, client)
-        }
-    }
-
-    private fun createProject(services: AssemblyTestServices, id: Long, name: String) {
-        services.database.transaction { connection ->
-            connection.execute("INSERT INTO iot_project(id,name,node_type,create_time,creator) VALUES (?,?,'PROJECT',${connection.nowSql},1)", id, name)
-            connection.execute("INSERT INTO iot_project_do_user_mapping(iot_project_do_id,user_id) VALUES (?,1)", id)
         }
     }
 }

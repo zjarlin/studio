@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from '../../host/i18n'
+import { canvasIdentityRevision } from '../../host/identity'
 import request from '../../host/request'
 import {
   BUILTIN_FUNCTIONS,
@@ -19,10 +20,9 @@ import {
 import type { ScadaResource, VariableReading } from '../../workspace/desktop'
 
 const { t } = useI18n()
-const props = defineProps<{ projectId?: string }>()
 
-// 脚本沙箱来自项目已保存的资产：位号成为对象（带读数、工程属性与报警限），
-// 项目函数成为可调用函数（参数类型契约与后台运行期一致）。
+// 脚本沙箱来自当前租户已保存的资产：位号成为对象（带读数、工程属性与报警限），
+// 资产里的函数成为可调用函数（参数类型契约与后台运行期一致）。
 const assets = ref<ScadaResource[]>([])
 const readings = ref<VariableReading[]>([])
 const assetsLoading = ref(false)
@@ -35,7 +35,7 @@ const source = ref(newScriptSource)
 const permissions = ref('alarm.raise')
 const userName = ref('operator')
 
-// 项目位号与函数构成脚本可见的对象与函数定义；未选择项目时是空沙箱，脚本仍可运行。
+// 租户位号与函数构成脚本可见的对象与函数定义。
 const objects = computed(() => assetObjects(assets.value, readings.value))
 const projectFunctions = computed(() => assetFunctions(assets.value))
 const sandbox = computed(() =>
@@ -52,27 +52,18 @@ const suggestions = computed(() => completions(filterText.value, sandbox.value))
 
 async function loadAssets() {
   const requestId = ++assetsRequest
-  const projectId = props.projectId
-  if (!projectId) {
-    assets.value = []
-    readings.value = []
-    assetsLoading.value = false
-    return
-  }
   assetsLoading.value = true
   assetsError.value = ''
   try {
     const state = await request.get<{ assets: ScadaResource[] }>({
-      url: '/iot/scada-asset/state',
-      params: { projectId }
+      url: '/iot/scada-asset/state'
     })
-    if (requestId !== assetsRequest || projectId !== props.projectId) return
+    if (requestId !== assetsRequest) return
     assets.value = state.assets ?? []
     const runtime = await request.get<{ values: VariableReading[] }>({
-      url: '/iot/scada-asset/runtime',
-      params: { projectId }
+      url: '/iot/scada-asset/runtime'
     })
-    if (requestId !== assetsRequest || projectId !== props.projectId) return
+    if (requestId !== assetsRequest) return
     readings.value = runtime.values ?? []
   } catch (cause) {
     if (requestId === assetsRequest) assetsError.value = String((cause as Error).message ?? cause)
@@ -81,12 +72,12 @@ async function loadAssets() {
   }
 }
 
-watch(() => props.projectId, loadAssets, { immediate: true })
+watch(canvasIdentityRevision(), loadAssets, { immediate: true })
 
 const result = ref<ReturnType<typeof run> | null>(null)
 const error = ref('')
 
-// 脚本资产：脚本已能保存为项目资产，因此选择、改名与保存都按资产语义走（含修订冲突）。
+// 脚本资产：脚本已能保存为租户资产，因此选择、改名与保存都按资产语义走（含修订冲突）。
 const scripts = computed(() => assets.value.filter((asset) => asset.kind === 'SCRIPT'))
 const selectedCode = ref('')
 const scriptCode = ref('')
@@ -124,7 +115,7 @@ const newScriptDirty = computed(() => !selectedScript.value && (
   source.value !== newScriptSource
 ))
 const unsavedScript = computed(() => scriptDirty.value || newScriptDirty.value)
-watch(() => props.projectId, () => {
+watch(canvasIdentityRevision(), () => {
   recycleRequest++
   recycleVisible.value = false
   archivedScripts.value = []
@@ -160,9 +151,9 @@ function newScript() {
   activeLine.value = 0
 }
 
-/** 保存为项目资产：携带当前修订，并发修改由后端按 409 拒绝。 */
+/** 保存为租户资产：携带当前修订，并发修改由后端按 409 拒绝。 */
 async function saveScript() {
-  if (!props.projectId || saveBusy.value) return
+  if (saveBusy.value) return
   const code = (scriptCode.value || '').trim()
   if (!code) {
     saveError.value = t('scada.scriptCodeRequired')
@@ -173,7 +164,6 @@ async function saveScript() {
   try {
     const state = await request.put<{ assets: ScadaResource[] }>({
       url: '/iot/scada-asset/resource',
-      params: { projectId: props.projectId },
       data: {
         ...(selectedScript.value ? { id: selectedScript.value.id } : {}),
         expectedRevision: selectedScript.value?.revision ?? '0',
@@ -195,22 +185,21 @@ async function saveScript() {
 }
 
 async function loadArchived(page = recyclePage.value) {
-  if (!props.projectId || recycleBusy.value) return
+  if (recycleBusy.value) return
   const requestId = ++recycleRequest
-  const projectId = props.projectId
   recycleBusy.value = true
   recycleError.value = ''
   try {
     const result = await request.get<{ list: ArchivedScript[]; total: number | string }>({
       url: '/iot/scada-asset/archived',
-      params: { projectId, kind: 'SCRIPT', pageNo: page, pageSize: 20 }
+      params: { kind: 'SCRIPT', pageNo: page, pageSize: 20 }
     })
-    if (requestId !== recycleRequest || projectId !== props.projectId) return
+    if (requestId !== recycleRequest) return
     archivedScripts.value = result.list ?? []
     recycleTotal.value = Number(result.total ?? 0)
     recyclePage.value = page
   } catch (cause) {
-    if (requestId === recycleRequest && projectId === props.projectId) {
+    if (requestId === recycleRequest) {
       recycleError.value = String((cause as Error).message ?? cause)
     }
   } finally {
@@ -220,8 +209,7 @@ async function loadArchived(page = recyclePage.value) {
 
 async function archiveScript() {
   const script = selectedScript.value
-  const projectId = props.projectId
-  if (!script || !projectId || saveBusy.value || unsavedScript.value) return
+  if (!script || saveBusy.value || unsavedScript.value) return
   try {
     await ElMessageBox.confirm(t('scada.scriptArchiveConfirm', { name: script.name }), t('scada.confirmChange'), {
       type: 'warning'
@@ -229,13 +217,12 @@ async function archiveScript() {
   } catch {
     return
   }
-  if (projectId !== props.projectId || selectedScript.value?.id !== script.id) return
+  if (selectedScript.value?.id !== script.id) return
   saveBusy.value = true
   saveError.value = ''
   try {
     const state = await request.post<{ assets: ScadaResource[] }>({
       url: '/iot/scada-asset/delete-resource',
-      params: { projectId },
       data: { id: script.id, expectedRevision: script.revision }
     })
     assets.value = state.assets ?? []
@@ -249,8 +236,7 @@ async function archiveScript() {
 }
 
 async function restoreScript(script: ArchivedScript) {
-  const projectId = props.projectId
-  if (!projectId || recycleBusy.value || unsavedScript.value) return
+  if (recycleBusy.value || unsavedScript.value) return
   try {
     await ElMessageBox.confirm(t('scada.recycleConfirm', { name: script.name }), t('scada.confirmChange'), {
       type: 'warning'
@@ -258,13 +244,11 @@ async function restoreScript(script: ArchivedScript) {
   } catch {
     return
   }
-  if (projectId !== props.projectId) return
   recycleBusy.value = true
   recycleError.value = ''
   try {
     const state = await request.post<{ assets: ScadaResource[] }>({
       url: '/iot/scada-asset/restore-resource',
-      params: { projectId },
       data: { id: script.id, expectedRevision: script.revision }
     })
     const restored = state.assets?.find((asset) => asset.id === script.id && asset.kind === 'SCRIPT')
@@ -320,7 +304,7 @@ function onSourceInput() {
 }
 
 
-// 名称过滤输入与结果（智能辅助一）：候选来自真实沙箱，项目函数带签名。
+// 名称过滤输入与结果（智能辅助一）：候选来自真实沙箱，租户函数带签名。
 const filterText = ref('')
 
 // 名称提示输入（智能辅助二）：对象名后输入“.”。
@@ -332,7 +316,7 @@ const prototypeName = ref('Round')
 const prototype = computed(() => functionPrototype(prototypeName.value, { functions: projectFunctions.value }))
 
 const functionOptions = computed(() => [
-  // 项目函数排在前面：它们是这个项目里真正可用的业务函数。
+  // 租户函数排在前面：它们是这个租户里真正可用的业务函数。
   ...Object.entries(projectFunctions.value).map(([name, definition]) => ({
     value: name,
     label: `${signatureOf(name, definition)} · ${t('scada.scriptProjectFunction')}`
@@ -368,9 +352,7 @@ function execute() {
       <el-alert v-if="assetsError" :title="assetsError" type="warning" :closable="false" show-icon />
       <div class="hint script-assets">
         {{
-          props.projectId
-            ? t('scada.scriptAssets', { variables: Object.keys(objects).length, functions: projectFunctionNames.length })
-            : t('scada.scriptNoProject')
+          t('scada.scriptAssets', { variables: Object.keys(objects).length, functions: projectFunctionNames.length })
         }}
       </div>
       <div class="script-asset-bar">
@@ -396,7 +378,6 @@ function execute() {
           type="primary"
           size="small"
           :loading="saveBusy"
-          :disabled="!props.projectId"
           @click="saveScript"
           >{{ t('scada.scriptSave') }}</el-button
         >
@@ -407,7 +388,7 @@ function execute() {
         >{{ t('scada.scriptArchive') }}</el-button>
         <el-button
           size="small"
-          :disabled="!props.projectId || unsavedScript || saveBusy"
+          :disabled="unsavedScript || saveBusy"
           @click="recycleVisible = true; loadArchived(1)"
         >{{ t('scada.recycleBin') }}</el-button>
       </div>

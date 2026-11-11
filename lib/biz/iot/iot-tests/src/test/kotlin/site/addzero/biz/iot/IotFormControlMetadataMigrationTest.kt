@@ -26,7 +26,7 @@ class IotFormControlMetadataMigrationTest {
         assertContains(sql, "('iotDevice', 'config', 'json-editor')")
         assertContains(sql, "('iotDevice', 'displayConfig', 'json-editor')")
         assertContains(sql, "('iotProduct', '[\"name\",\"categoryId\"]'::JSONB)")
-        // 所属项目改由右上角项目上下文决定，设备必填项不再包含 projectId。
+        // 历史迁移登记的必填项快照；projectId 字段与绑定已由 V20261111_180000 整体退役。
         assertContains(sql, "('iotDevice', '[\"name\",\"deviceKey\",\"productId\",\"projectId\"]'::JSONB)")
         assertContains(sql, "('iotProductCategory', '[\"name\"]'::JSONB)")
     }
@@ -90,7 +90,7 @@ class IotFormControlMetadataMigrationTest {
             assertFalse(property.createWritable, "${property.name} 不应再允许新建写入")
             assertFalse(property.updateWritable, "${property.name} 不应再允许更新写入")
         }
-        assertEquals(setOf("name", "categoryId", "model", "projectId"), product.queryFields.map { it.parameterName }.toSet())
+        assertEquals(setOf("name", "categoryId", "model"), product.queryFields.map { it.parameterName }.toSet())
     }
 
     @Test

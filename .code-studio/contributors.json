@@ -1,7 +1,6 @@
 {
   "formatVersion": 1,
   "contributors": {
-    "biz-project": "lib/biz/biz-project",
     "iot": "lib/biz/iot/iot-contracts",
     "iot-workorder": "lib/biz/iot-workorder",
     "offcial": "lib/site",

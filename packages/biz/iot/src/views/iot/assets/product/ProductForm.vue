@@ -28,16 +28,6 @@
 </div>
     </el-form>
 
-    <AssetProjectField
-      v-if="formType === 'update' && editingId != null"
-      model-code="iotProduct"
-      :asset-id="editingId"
-      :project-id="(formData as any).projectId"
-      :readonly="readonly"
-      @changed="(projectId: string) => emit('project-changed', projectId)"
-    />
-
-
   </section>
 </template>
 
@@ -47,7 +37,6 @@ import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/UploadFile'
 import request from '@ui-kit/http'
 import * as IotProductApi from '../api/product'
-import AssetProjectField from '@iot/components/AssetProjectField.vue'
 
 type IotProductFormData = Parameters<typeof IotProductApi.createIotProduct>[0] & RelationFormValues
 type EntityId = string | number
@@ -58,11 +47,8 @@ interface RelationFormValues {
 
 defineOptions({ name: 'IotProductForm' })
 
-// 变更项目后资产立刻离开当前项目上下文，不能按旧项目再拉一次详情；
-// 单独的 project-changed 让详情工作台关闭并让列表刷新，而不是走保存成功分支。
 const emit = defineEmits<{
   success: [id: EntityId | undefined]
-  'project-changed': [projectId: string]
 }>()
 const message = useMessage()
 const { t } = useI18n()

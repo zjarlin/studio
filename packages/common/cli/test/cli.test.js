@@ -856,8 +856,9 @@ test("iot preset adds IoT dependencies and contributors", () => {
 
   const contributor = JSON.parse(readFileSync(path.join(workspace, "apps", "iotdemo", "src", "main", "resources", "META-INF", "code-studio", "contributor.json"), "utf8"));
   assert.ok(contributor.requires.includes("iot"));
-  assert.ok(contributor.requires.includes("biz-project"));
   assert.ok(contributor.requires.includes("system-area"));
+  // 业务项目维度已退役：租户是唯一隔离维度，预设不再装配 biz-project。
+  assert.ok(!contributor.requires.includes("biz-project"));
 
   const packageDirectory = path.join(workspace, "apps", "iotdemo", "src", "main", "kotlin", "application", "iotdemo");
   assert.equal(existsSync(path.join(packageDirectory, "CollectionStarter.kt")), false);

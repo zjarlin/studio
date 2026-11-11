@@ -20,14 +20,7 @@ export interface ScadaEndpoint {
   basePath?: string
 }
 
-export interface ScadaProject {
-  id: string
-  name: string
-}
-
 export interface ScadaProjectState {
-  activeId: string
-  projects: ScadaProject[]
   endpoint: ScadaEndpoint
 }
 
@@ -60,65 +53,6 @@ export interface ScadaViewState {
   revision?: string
 }
 
-/** 可引入的组态模块（白皮书 §5.7.6 并行开发）。 */
-export interface ScadaImportModule {
-  id: string
-  label: string
-}
-
-/** 引入冲突项：保留目标工程原值，只提示。 */
-export interface ScadaImportConflict {
-  module: string
-  key: string
-  name: string
-  matched?: string
-  reason: string
-}
-
-export interface ScadaImportSource {
-  id: string
-  name: string
-  active?: boolean
-}
-
-export interface ScadaImportBinding {
-  sourceDeviceId: string
-  sourceKey: string
-  deviceId: string
-  key: string
-}
-
-export interface ScadaImportBindingView extends ScadaImportBinding {
-  assets: string[]
-}
-
-export interface ScadaImportItem {
-  id: string
-  code: string
-  name: string
-  kind: 'SCREEN' | 'VARIABLE' | 'FUNCTION' | 'SCRIPT' | 'FLOW' | 'DASHBOARD' | 'SYMBOL' | 'CONTROL_LOGIC' | 'API'
-  dependency: boolean
-  action: 'CREATE' | 'REUSE'
-  reusable: boolean
-  targetId: string | null
-}
-
-export interface ScadaImportState extends ScadaViewState {
-  /** list-import-sources：可选来源工程与模块目录。 */
-  sources?: ScadaImportSource[]
-  catalog?: ScadaImportModule[]
-  /** preview-import / import：本次提交的模块 ID。 */
-  modules?: string[]
-  /** 每个模块实际引入的条目数。 */
-  accepted?: Record<string, number>
-  conflicts?: ScadaImportConflict[]
-  items?: ScadaImportItem[]
-  bindings?: ScadaImportBindingView[]
-  sourceRevision?: string
-  targetRevision?: string
-  canImport?: boolean
-}
-
 export type ScadaViewAction =
   | 'list'
   | 'read-drawing'
@@ -131,9 +65,6 @@ export type ScadaViewAction =
   | 'list-templates'
   | 'save-template'
   | 'delete-template'
-  | 'list-import-sources'
-  | 'preview-import'
-  | 'import'
   | 'assets'
   | 'save-asset'
   | 'delete-asset'
@@ -141,7 +72,6 @@ export type ScadaViewAction =
   | 'runtime'
 
 export interface ScadaViewsInput {
-  projectId: string
   action: ScadaViewAction
   id?: string
   name?: string
@@ -150,29 +80,18 @@ export interface ScadaViewsInput {
   expectedRevision?: string
   content?: Record<string, unknown>
   resource?: ScadaResourceInput
-  /** 工程引入的来源工程与模块（白皮书 §5.7.6 并行开发）。 */
-  sourceProjectId?: string
-  modules?: string[]
-  reuseIds?: string[]
-  bindings?: ScadaImportBinding[]
-  sourceRevision?: string
 }
 
 export interface ScadaSessionIdentity {
   accessToken: string
   tenantId: string
-  projectId: string
 }
 
 /** 画面存储端口：桌面 IPC、浏览器网关与纯 HTTP 适配器实现同一份协议。 */
 export interface CanvasViewStore {
   setSession(identity: ScadaSessionIdentity | null): Promise<{ connected: boolean }>
-  scadaProjects(input: {
-    action: 'list' | 'activate'
-    id?: string
-    name?: string
-  }): Promise<ScadaProjectState>
-  scadaViews(input: ScadaViewsInput): Promise<ScadaImportState>
+  scadaProjects(input: { action: 'list' }): Promise<ScadaProjectState>
+  scadaViews(input: ScadaViewsInput): Promise<ScadaViewState>
 }
 
 declare global {

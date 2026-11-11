@@ -49,11 +49,11 @@ class IotFrontendGenerationMetadataMigrationTest {
     }
 
     @Test
-    fun `产品列表保留常用查询条件和当前项目范围`() {
+    fun `产品列表保留常用查询条件和当前租户范围`() {
         val parameters = runtimeMetadataSnapshot().routes.getValue("iotProduct")
             .queryFields.map { field -> field.parameterName }
         // 生产厂家属于旧模板登记项，已随表单字段一起退役。
-        assertEquals(listOf("name", "categoryId", "model", "projectId"), parameters)
+        assertEquals(listOf("name", "categoryId", "model"), parameters)
 
         val sql = Path.of(PRODUCT_QUERY_MIGRATION_PATH).readText()
         assertContains(sql, "model_code = 'iotProduct'")

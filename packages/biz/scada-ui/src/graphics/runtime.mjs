@@ -307,7 +307,7 @@ export function drawingReadings(
             })
           : undefined
       // 位号报警优先于画面上的字符串比对：位号定义里配了报警限就以位号状态为准。
-      // 画面自身的 alarmValue 只在不绑定项目变量（直接绑设备点位）时生效。
+      // 画面自身的 alarmValue 只在不绑定租户变量（直接绑设备点位）时生效。
       const variableAlarm = typeof variable?.alarm === 'string' ? variable.alarm : 'NORMAL'
       const state =
         variableAlarm !== 'NORMAL'

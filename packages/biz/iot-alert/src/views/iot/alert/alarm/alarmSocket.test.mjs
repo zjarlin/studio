@@ -22,7 +22,7 @@ test('WebSocket 地址按管理端前缀拼接并换成 ws 协议', () => {
   )
 })
 
-test('订阅帧沿用天津项目的 type/content 双端编码', () => {
+test('订阅帧沿用天津现场的 type/content 双端编码', () => {
   assert.deepEqual(JSON.parse(subscribeFrame(true)), {
     type: 'iot.fault-alarm.subscribe',
     content: JSON.stringify({ subscribed: true })
@@ -60,7 +60,7 @@ test('告警级别展示中文，未知级别原样返回', () => {
   assert.equal(alarmLevelLabel('5'), '错误')
   assert.equal(alarmLevelLabel('ERROR'), '错误')
   assert.equal(alarmLevelLabel('HIHI'), '高高限')
-  // 画面位号的报警等级来自项目资源，可能是 WARN / ALARM / CRITICAL。
+  // 画面位号的报警等级来自租户资产，可能是 WARN / ALARM / CRITICAL。
   assert.equal(alarmLevelLabel('CRITICAL'), '严重')
   assert.equal(alarmLevelLabel('CUSTOM'), 'CUSTOM')
   assert.equal(alarmLevelLabel(undefined), '告警')

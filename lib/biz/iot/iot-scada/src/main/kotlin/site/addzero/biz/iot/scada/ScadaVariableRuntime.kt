@@ -9,7 +9,7 @@ import site.addzero.biz.iot.assembly.*
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.studio.scada.runtime.ScadaEvaluator
 
-/** 项目配置持久化后独立运行；多个 JVM 使用短租约争抢，配置变化丢弃在途结果。 */
+/** 租户配置持久化后独立运行；多个 JVM 使用短租约争抢，配置变化丢弃在途结果。 */
 @Single
 class ScadaVariableRuntime(
     private val store: ScadaRuntimeStore,
@@ -35,10 +35,10 @@ class ScadaVariableRuntime(
 
     suspend fun cycle() = withContext(Dispatchers.IO) {
         supervisorScope {
-            store.due(System.currentTimeMillis()).map { (project, tenant) ->
+            store.due(System.currentTimeMillis()).map { tenant ->
                 async {
                     permits.withPermit {
-                        val claim = store.claim(project, tenant, System.currentTimeMillis()) ?: return@withPermit
+                        val claim = store.claim(tenant, System.currentTimeMillis()) ?: return@withPermit
                         evaluate(claim)
                     }
                 }

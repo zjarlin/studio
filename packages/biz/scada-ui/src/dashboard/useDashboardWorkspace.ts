@@ -9,7 +9,7 @@ import {
 } from './dashboard.mjs'
 import type { DashboardDocument } from './dashboard.mjs'
 
-/** 项目内可用作大屏引用的组态画面。 */
+/** 租户内可用作大屏引用的组态画面。 */
 export interface DashboardScreenOption {
   id: string
   name: string
@@ -59,15 +59,11 @@ export function useDashboardWorkspace() {
       }))
   )
 
-  async function load(projectId: string) {
-    if (!projectId) {
-      assets.value = []
-      return
-    }
+  async function load() {
     loading.value = true
     error.value = ''
     try {
-      const state: ScadaViewState = await scadaClient.scadaViews({ projectId, action: 'assets' })
+      const state: ScadaViewState = await scadaClient.scadaViews({ action: 'assets' })
       assets.value = state.assets ?? []
       revision.value = state.revision ?? ''
     } catch (cause) {
@@ -95,8 +91,7 @@ export function useDashboardWorkspace() {
     return true
   }
 
-  function createFromTemplate(projectId: string, templateId: string, name: string) {
-    void projectId
+  function createFromTemplate(templateId: string, name: string) {
     const template = dashboardTemplates().find((item) => item.id === templateId) ?? dashboardTemplates()[0]
     const document = applyDashboardCommands(template.dashboard(), [{ op: 'canvas', patch: {}, title: name }])
     current.value = document
@@ -132,7 +127,7 @@ export function useDashboardWorkspace() {
     return normalized || `dashboard-${Date.now().toString(36)}`
   }
 
-  async function save(projectId: string) {
+  async function save() {
     if (!current.value || saving.value) return false
     saving.value = true
     error.value = ''
@@ -146,7 +141,6 @@ export function useDashboardWorkspace() {
         content: current.value as unknown as Record<string, unknown>
       }
       const state: ScadaViewState = await scadaClient.scadaViews({
-        projectId,
         action: 'save-asset',
         resource
       })
@@ -171,11 +165,10 @@ export function useDashboardWorkspace() {
     }
   }
 
-  async function remove(projectId: string, id: string) {
+  async function remove(id: string) {
     error.value = ''
     try {
       const state: ScadaViewState = await scadaClient.scadaViews({
-        projectId,
         action: 'delete-asset',
         id,
         expectedRevision: revisionOf(id)

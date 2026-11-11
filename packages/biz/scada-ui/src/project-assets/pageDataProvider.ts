@@ -1,6 +1,5 @@
 import { reactive } from 'vue'
 import request from '../host/request'
-import { canvasProjectContext } from '../host/project-context'
 import type { NodeDataRequest } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import {
   PAGE_WIDGET_CODES,
@@ -437,21 +436,17 @@ export function createPageDataStore() {
   }
 
   /**
-   * 新增/编辑提交：设备必须带上业务项目与所属产品。
-   * 这两个值是上下文而不是用户输入，缺一个都不该静默提交，否则会产生无归属的脏设备。
+   * 新增/编辑提交：设备必须带上所属产品。
+   * 租户由请求头统一携带，不在表单里重复；产品是上下文而不是用户输入。
    */
   async function saveAsset(source: string, mode: 'create' | 'edit', id: string | number | null, values: Record<string, unknown>) {
     if (source === 'device') {
-      const projectId = canvasProjectContext().id
-      if (!projectId) {
-        throw new Error('缺少当前业务项目，请先在右上角选择项目')
-      }
       // 左侧产品树选中的就是所属产品：新增时必填，编辑时不覆盖已有归属。
       const productId = String(categoryBySource.get('device') ?? '')
       if (mode === 'create' && !productId) {
         throw new Error('请先在左侧选择所属产品')
       }
-      const context: Record<string, unknown> = { projectId }
+      const context: Record<string, unknown> = {}
       if (mode === 'create') {
         context.productId = productId
       } else {

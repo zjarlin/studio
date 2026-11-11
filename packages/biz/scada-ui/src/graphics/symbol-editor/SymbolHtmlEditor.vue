@@ -153,7 +153,7 @@ function submit() {
           <ElTabPane label="取值脚本" name="script">
             <div class="symbol-html__pane">
               <p class="symbol-html__script-hint">
-                与项目脚本同一套语法：可写 <code>if</code> / <code>for</code> / <code>select</code> 与数组下标
+                与脚本资产同一套语法：可写 <code>if</code> / <code>for</code> / <code>select</code> 与数组下标
                 <code>data.rows[i]</code>，用 <code>Count</code> / <code>Sum</code> / <code>Join</code> 遍历。
                 可读运行变量与参数，结果直接写进 HTML。
               </p>

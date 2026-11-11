@@ -5,8 +5,6 @@ import type {
   ScadaFlow,
   ScadaFlowDocument,
   ScadaFlowListItem,
-  ScadaProject,
-  ScadaProjectListItem,
   ScadaRunLog,
   ScadaScreen,
   ScadaScreenDocument,
@@ -20,27 +18,6 @@ const request = {
   put: <T = unknown>(option: CanvasRequestOptions) => canvasRequest().put<T>(option),
   delete: <T = unknown>(option: CanvasRequestOptions) => canvasRequest().delete<T>(option)
 }
-
-export const getProjectPage = (params: { pageNo: number; pageSize: number }) =>
-  request.get<PageResult<ScadaProjectListItem>>({ url: '/scada/projects', params })
-
-export const getProject = (projectKey: string) =>
-  request.get<ScadaProject>({ url: `/scada/projects/${projectKey}` })
-
-export const createProject = (data: {
-  projectKey: string
-  name: string
-  description?: string
-  settings?: Record<string, unknown>
-}) => request.post<ScadaProject>({ url: '/scada/projects', data })
-
-export const updateProject = (
-  projectKey: string,
-  data: { expectedRevision: number; name: string; description?: string; settings?: Record<string, unknown> }
-) => request.put<ScadaProject>({ url: `/scada/projects/${projectKey}`, data })
-
-export const deleteProject = (projectKey: string) =>
-  request.delete({ url: `/scada/projects/${projectKey}` })
 
 export const getScreenPage = (params: { projectKey?: string; pageNo: number; pageSize: number }) =>
   request.get<PageResult<ScadaScreenListItem>>({ url: '/scada/screens', params })
@@ -101,7 +78,7 @@ export const getRunLogs = (projectKey: string, limit = 100) =>
 
 
 /* ------------------------------------------------------------------ *
- * 项目资产（SCADA 资源）                                                *
+ * 租户资产（SCADA 资源）                                                *
  * 图元库、画面、变量等共用同一组端点，宿主不再各自拼 URL。              *
  * ------------------------------------------------------------------ */
 
@@ -141,31 +118,16 @@ export interface ScadaAssetWrite {
   content: Record<string, unknown>
 }
 
-export const saveScadaAsset = (projectId: string, data: ScadaAssetWrite) =>
-  request.put<ScadaAssetState>({ url: '/iot/scada-asset/resource', params: { projectId }, data })
+export const saveScadaAsset = (data: ScadaAssetWrite) =>
+  request.put<ScadaAssetState>({ url: '/iot/scada-asset/resource', data })
 
-export const archiveScadaAsset = (
-  projectId: string,
-  data: { id: string; expectedRevision: string }
-) =>
-  request.post<ScadaAssetState>({
-    url: '/iot/scada-asset/delete-resource',
-    params: { projectId },
-    data
-  })
+export const archiveScadaAsset = (data: { id: string; expectedRevision: string }) =>
+  request.post<ScadaAssetState>({ url: '/iot/scada-asset/delete-resource', data })
 
-export const restoreScadaAsset = (
-  projectId: string,
-  data: { id: string; expectedRevision: string }
-) =>
-  request.post<ScadaAssetState>({
-    url: '/iot/scada-asset/restore-resource',
-    params: { projectId },
-    data
-  })
+export const restoreScadaAsset = (data: { id: string; expectedRevision: string }) =>
+  request.post<ScadaAssetState>({ url: '/iot/scada-asset/restore-resource', data })
 
 export const getArchivedScadaAssets = (params: {
-  projectId: string
   kind?: string
   pageNo: number
   pageSize: number
@@ -176,7 +138,6 @@ export const getArchivedScadaAssets = (params: {
   })
 
 export const getAssetChanges = (params: {
-  projectId: string
   assetId: string
   pageNo: number
   pageSize: number
@@ -186,8 +147,8 @@ export const getAssetChanges = (params: {
     params
   })
 
-export const getAssetChange = (projectId: string, assetId: string, changeId: string) =>
+export const getAssetChange = (assetId: string, changeId: string) =>
   request.get<ScadaResource & { assetId: string }>({
     url: `/iot/scada-asset/changes/${encodeURIComponent(changeId)}`,
-    params: { projectId, assetId }
+    params: { assetId }
   })

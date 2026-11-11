@@ -12,7 +12,6 @@ import {
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from '../host/i18n'
-import { canvasProjectContext } from '../host/project-context'
 import { canvasWorkspaceCapabilities } from './capabilities'
 import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
 import { assetQuery, compactQuery, sameQuery } from './query-sync.mjs'
@@ -24,15 +23,10 @@ import {
   desktopState,
   scadaClient,
   ensureScadaConnection,
-  type ScadaProject,
   type ScadaProjectState,
   type ScadaView,
   type ScadaViewState,
-  type ScadaViewTemplate,
-  type ScadaImportConflict,
-  type ScadaImportSource,
-  type ScadaImportState,
-  type ScadaImportBinding
+  type ScadaViewTemplate
 } from './desktop'
 
 type EditorMode = 'edit' | 'run'
@@ -55,7 +49,7 @@ const allTools: WorkspaceTool[] = [
   'flows',
   'run-link'
 ]
-type DialogAction = 'viewCreate' | 'viewRename' | 'viewSaveTemplate' | 'projectImport'
+type DialogAction = 'viewCreate' | 'viewRename' | 'viewSaveTemplate'
 export type ViewCommand = 'rename' | 'duplicate' | 'delete' | 'startup'
 
 /** 工作台内的两个页签；图元工坊与接口库不再各占一个侧栏入口。 */
@@ -88,7 +82,6 @@ export function useProjectWorkspace(
   const workspace = ref<HTMLElement>()
   // 运行态全屏的申请/回收；手势判断与浏览器拒绝都收敛在这个 composable 里。
   const { requestRuntimeFullscreen, leaveRuntimeFullscreen } = useRuntimeFullscreen(workspace)
-  const projects = ref<ScadaProject[]>([])
   const views = ref<ScadaView[]>([])
   const archivedViews = ref<{ id: string; code: string; name: string; revision: string }[]>([])
   const archivedViewsTotal = ref(0)
@@ -97,7 +90,6 @@ export function useProjectWorkspace(
   const archivedViewsError = ref('')
   const archivedViewsVisible = ref(false)
   let archivedViewsRequest = 0
-  const activeProjectId = ref('')
   // 报警定位后的图元高亮：只影响展示，不写入画面文档。
   const highlightNode = ref('')
   const selectedViewId = ref('')
@@ -140,50 +132,16 @@ export function useProjectWorkspace(
     storedTemplates.value.some((item) => item.editor !== 'drawing')
   )
   const nameError = ref('')
-  // 工程引入（白皮书 §5.7.6 并行开发）：来源工程、可选模块与冲突提示。
-  const importSources = ref<ScadaImportSource[]>([])
-  const importModules = ref<{ id: string; label: string }[]>([])
-  const importConflicts = ref<ScadaImportConflict[]>([])
-  const importAccepted = ref<Record<string, number>>({})
-  const importBusy = ref(false)
-  const importError = ref('')
-  const importPlan = ref<ScadaImportState>()
-  const importBindings = ref<ScadaImportBinding[]>([])
-  const importReuseIds = ref<string[]>([])
-  const importReceipt = ref('')
   const form = reactive({
     action: 'viewCreate' as DialogAction,
     id: '',
     name: '',
-    template: 'drawing',
-    sourceProjectId: '',
-    modules: [] as string[]
+    template: 'drawing'
   })
   let revision = 0
-  const availableImportModules = computed(() => importModules.value)
-  const dialogBusy = computed(() => busy.value || importBusy.value)
-  const canImport = computed(
-    () =>
-      Boolean(importReceipt.value) &&
-      importReceipt.value === JSON.stringify(importInput()) &&
-      !dialogBusy.value &&
-      importPlan.value?.canImport === true
-  )
-
-  function importInput() {
-    return {
-      projectId: activeProjectId.value,
-      sourceProjectId: form.sourceProjectId,
-      modules: form.modules,
-      reuseIds: importReuseIds.value,
-      bindings: importBindings.value
-    }
-  }
+  const dialogBusy = computed(() => busy.value)
 
   const desktop = scadaClient
-  const activeProject = computed(() =>
-    projects.value.find((project) => project.id === activeProjectId.value)
-  )
   const selectedView = computed(() => views.value.find((view) => view.id === selectedViewId.value))
   const startupView = computed(() =>
     views.value.find((view) => view.id === startViewId.value && view.editor === 'drawing')
@@ -192,7 +150,6 @@ export function useProjectWorkspace(
     () =>
       !desktopState.connected ||
       busy.value ||
-      importBusy.value ||
       drawingSaving.value ||
       confirming.value ||
       Boolean(operationError.value)
@@ -228,27 +185,15 @@ export function useProjectWorkspace(
   }
 
   async function fetchViews(projectState: ScadaProjectState, preferredId = '') {
-    const viewState = await desktop!.scadaViews({
-      projectId: projectState.activeId,
-      action: 'list'
-    })
+    const viewState = await desktop!.scadaViews({ action: 'list' })
     return { projectState, viewState, selectedId: chooseView(viewState, preferredId) }
   }
 
   async function fetchWorkspace() {
-    // 单项目宿主可以不把 project 写进 URL：上下文就是唯一真相源。
-    const contextProject = canvasProjectContext().id
-    const requestedProject = queryString('project') || contextProject
-    if (!requestedProject || requestedProject !== contextProject) {
-      throw new Error(t('scada.projectUnavailable'))
-    }
-    const projectState = await desktop!.scadaProjects({ action: 'list', id: requestedProject })
+    const projectState = await desktop!.scadaProjects({ action: 'list' })
     const requestedView = queryString('view')
     const requestedDashboard = queryString('dash')
-    const preferredId =
-      requestedView ||
-      requestedDashboard ||
-      (projectState.activeId === activeProjectId.value ? selectedViewId.value : '')
+    const preferredId = requestedView || requestedDashboard || selectedViewId.value
     const snapshot = await fetchViews(projectState, preferredId)
     if (requestedView && !snapshot.viewState.views.some((view) => view.id === requestedView)) {
       throw new Error(t('scada.viewUnavailable'))
@@ -257,7 +202,6 @@ export function useProjectWorkspace(
   }
 
   async function loadArchivedViews(page = 1) {
-    const projectId = activeProjectId.value
     const current = ++archivedViewsRequest
     archivedViewsLoading.value = true
     archivedViewsError.value = ''
@@ -267,14 +211,14 @@ export function useProjectWorkspace(
         total: number | string
       }>({
         url: '/iot/scada-asset/archived',
-        params: { projectId, kind: 'SCREEN', pageNo: page, pageSize: 20 }
+        params: { kind: 'SCREEN', pageNo: page, pageSize: 20 }
       })
-      if (current !== archivedViewsRequest || projectId !== activeProjectId.value) return
+      if (current !== archivedViewsRequest) return
       archivedViews.value = result.list ?? []
       archivedViewsTotal.value = Number(result.total ?? 0)
       archivedViewsPage.value = page
     } catch (cause) {
-      if (current === archivedViewsRequest && projectId === activeProjectId.value) {
+      if (current === archivedViewsRequest) {
         archivedViewsError.value = String((cause as Error).message ?? cause)
       }
     } finally {
@@ -284,7 +228,7 @@ export function useProjectWorkspace(
 
   async function openArchivedViews() {
     if (!capabilities.archivedViews) return
-    if (controlsDisabled.value || !activeProjectId.value) return
+    if (controlsDisabled.value) return
     archivedViewsVisible.value = true
     await loadArchivedViews(1)
   }
@@ -296,26 +240,22 @@ export function useProjectWorkspace(
     revision: string
   }) {
     if (controlsDisabled.value) return
-    const projectId = activeProjectId.value
     const restored = await performChange(
       async () => {
-        if (projectId !== activeProjectId.value) throw new Error(t('scada.projectUnavailable'))
         const state = await request.post<{ assets: { id: string; kind: string; code: string }[] }>({
           url: '/iot/scada-asset/restore-resource',
-          params: { projectId },
           data: { id: asset.id, expectedRevision: asset.revision }
         })
-        if (projectId !== activeProjectId.value) throw new Error(t('scada.projectUnavailable'))
         if (!state.assets?.some((item) => item.id === asset.id && item.kind === 'SCREEN')) {
           throw new Error(t('scada.assetUnavailable'))
         }
         const projectState = currentProjectState()
-        const viewState = await desktop!.scadaViews({ projectId, action: 'list' })
+        const viewState = await desktop!.scadaViews({ action: 'list' })
         return { projectState, viewState, selectedId: chooseView(viewState, asset.code) }
       },
       t('scada.recycleConfirm', { name: asset.name })
     )
-    if (restored && projectId === activeProjectId.value) {
+    if (restored) {
       archivedViewsVisible.value = false
       await loadArchivedViews(archivedViewsPage.value)
       ElMessage.success(t('scada.recycleDone'))
@@ -329,8 +269,6 @@ export function useProjectWorkspace(
     archivedViewsTotal.value = 0
     archivedViewsPage.value = 1
     archivedViewsError.value = ''
-    projects.value = snapshot.projectState.projects
-    activeProjectId.value = snapshot.projectState.activeId
     desktopState.scadaEndpoint = snapshot.projectState.endpoint
     views.value = snapshot.viewState.views
     if (Array.isArray(snapshot.viewState.templates)) {
@@ -362,12 +300,9 @@ export function useProjectWorkspace(
 
   /** 大屏保存/删除后只刷新导航列表，不重载当前编辑器，避免丢失滚动与选择。 */
   async function refreshViewList(preferredId = '') {
-    if (!desktopState.connected || !activeProjectId.value) return
+    if (!desktopState.connected) return
     try {
-      const state = await desktop!.scadaViews({
-        projectId: activeProjectId.value,
-        action: 'list'
-      })
+      const state = await desktop!.scadaViews({ action: 'list' })
       views.value = state.views
       startViewId.value = state.startViewId ?? startViewId.value
       const preferred = state.views.find((view) => view.id === preferredId)
@@ -397,14 +332,10 @@ export function useProjectWorkspace(
   }
 
   function currentProjectState(): ScadaProjectState {
-    if (!desktopState.scadaEndpoint || !activeProjectId.value) {
+    if (!desktopState.scadaEndpoint) {
       throw new Error(t('scada.projectUnavailable'))
     }
-    return {
-      activeId: activeProjectId.value,
-      projects: projects.value,
-      endpoint: desktopState.scadaEndpoint
-    }
+    return { endpoint: desktopState.scadaEndpoint }
   }
 
   async function confirmReload(message = '') {
@@ -547,127 +478,14 @@ export function useProjectWorkspace(
 
   function openDialog(action: DialogAction, view?: ScadaView) {
     form.action = action
-    form.id = view?.id ?? activeProjectId.value
+    form.id = view?.id ?? ''
     form.name = view?.name ?? ''
     form.template = 'drawing'
-    form.sourceProjectId = ''
-    form.modules = []
-    importConflicts.value = []
-    importAccepted.value = {}
-    importPlan.value = undefined
-    importBindings.value = []
-    importReuseIds.value = []
-    importReceipt.value = ''
-    importError.value = ''
     nameError.value = ''
     dialogVisible.value = true
   }
 
-  // 预览只更新弹窗状态，不卸载编辑器或丢弃当前资产草稿。
-  async function openImportDialog() {
-    if (!capabilities.projectImport) return
-    if (controlsDisabled.value) return
-    openDialog('projectImport')
-    importBusy.value = true
-    try {
-      const state = await desktop!.scadaViews({
-        projectId: activeProjectId.value,
-        action: 'list-import-sources'
-      })
-      importSources.value = state.sources ?? []
-      importModules.value = state.catalog ?? []
-      form.sourceProjectId = importSources.value[0]?.id ?? ''
-      form.modules = availableImportModules.value.map((item) => item.id)
-    } catch (error) {
-      importError.value = error instanceof Error ? error.message : String(error)
-    } finally {
-      importBusy.value = false
-    }
-    await previewImport()
-  }
-
-  async function changeImportSource() {
-    importPlan.value = undefined
-    importConflicts.value = []
-    importAccepted.value = {}
-    importReuseIds.value = []
-    importBindings.value = []
-    form.modules = availableImportModules.value.map((item) => item.id)
-    await previewImport()
-  }
-
-  async function changeImportModules() {
-    importReuseIds.value = []
-    await previewImport()
-  }
-
-  async function previewImport() {
-    if (importBusy.value) return
-    importReceipt.value = ''
-    if (!form.sourceProjectId || !form.modules.length) return
-    const project = activeProjectId.value
-    importBusy.value = true
-    importError.value = ''
-    try {
-      const preview = await desktop!.scadaViews({ ...importInput(), action: 'preview-import' })
-      if (project !== activeProjectId.value) return
-      importPlan.value = preview
-      importReuseIds.value = importReuseIds.value.filter((id) =>
-        preview.items?.some((item) => item.id === id)
-      )
-      importConflicts.value = preview.conflicts ?? []
-      importAccepted.value = preview.accepted ?? {}
-      importBindings.value = (preview.bindings ?? []).map(
-        ({ sourceDeviceId, sourceKey, deviceId, key }) => ({
-          sourceDeviceId,
-          sourceKey,
-          deviceId,
-          key
-        })
-      )
-      importReceipt.value = JSON.stringify(importInput())
-    } catch (error) {
-      importError.value = error instanceof Error ? error.message : String(error)
-    } finally {
-      importBusy.value = false
-    }
-  }
-
-  // 双方修订与所有依赖一次提交；失败保留选择及编辑草稿，重新预览后才可重试。
-  async function runImport() {
-    if (!canImport.value || controlsDisabled.value) return
-    const requestedRevision = revision
-    if (!(await confirmReload()) || requestedRevision !== revision || !canImport.value) return
-    const projectState = currentProjectState()
-    importBusy.value = true
-    importError.value = ''
-    try {
-      const viewState = await desktop!.scadaViews({
-        ...importInput(),
-        action: 'import',
-        expectedRevision: importPlan.value?.targetRevision,
-        sourceRevision: importPlan.value?.sourceRevision
-      })
-      if (requestedRevision !== revision || !workspaceActive.value) return
-      applySnapshot({
-        projectState,
-        viewState,
-        selectedId: chooseView(viewState, selectedViewId.value)
-      })
-      dialogVisible.value = false
-      await syncUrl(false)
-    } catch (error) {
-      importError.value = error instanceof Error ? error.message : String(error)
-      importReceipt.value = ''
-    } finally {
-      importBusy.value = false
-    }
-  }
-
   function confirmDialog() {
-    if (form.action === 'projectImport') {
-      return runImport()
-    }
     return saveDialog()
   }
 
@@ -678,17 +496,10 @@ export function useProjectWorkspace(
       return
     }
     const { action, id, template } = form
-    if (action === 'projectImport') {
-      return runImport()
-    }
-    const handlers: Record<
-      Exclude<DialogAction, 'projectImport'>,
-      () => Promise<WorkspaceSnapshot>
-    > = {
+    const handlers: Record<DialogAction, () => Promise<WorkspaceSnapshot>> = {
       viewCreate: async () => {
         const projectState = currentProjectState()
         const viewState = await desktop!.scadaViews({
-          projectId: projectState.activeId,
           action: 'create',
           name,
           template
@@ -703,7 +514,6 @@ export function useProjectWorkspace(
       viewSaveTemplate: async () => {
         const projectState = currentProjectState()
         const viewState = await desktop!.scadaViews({
-          projectId: projectState.activeId,
           action: 'save-template',
           id: selectedViewId.value,
           name
@@ -713,7 +523,6 @@ export function useProjectWorkspace(
       viewRename: async () => {
         const projectState = currentProjectState()
         const viewState = await desktop!.scadaViews({
-          projectId: projectState.activeId,
           action: 'rename',
           id,
           name
@@ -742,7 +551,6 @@ export function useProjectWorkspace(
     await performChange(async () => {
       const projectState = currentProjectState()
       const viewState = await desktop!.scadaViews({
-        projectId: projectState.activeId,
         action: command,
         id: view.id
       })
@@ -778,7 +586,6 @@ export function useProjectWorkspace(
     try {
       const projectState = currentProjectState()
       const created = await desktop!.scadaViews({
-        projectId: projectState.activeId,
         action: 'create',
         name,
         template: 'drawing'
@@ -786,12 +593,10 @@ export function useProjectWorkspace(
       const viewId = String(created.viewId ?? '')
       if (!viewId) throw new Error(t('scada.viewUnavailable'))
       const read = await desktop!.scadaViews({
-        projectId: projectState.activeId,
         action: 'read-drawing',
         id: viewId
       })
       const saved = await desktop!.scadaViews({
-        projectId: projectState.activeId,
         action: 'save-drawing',
         id: viewId,
         expectedRevision: read.revision,
@@ -835,7 +640,6 @@ export function useProjectWorkspace(
     try {
       const projectState = currentProjectState()
       const viewState = await desktop!.scadaViews({
-        projectId: projectState.activeId,
         action: 'create',
         name,
         template: form.template
@@ -854,9 +658,7 @@ export function useProjectWorkspace(
   }
 
   async function deleteTemplate(name: string) {
-    const projectState = currentProjectState()
     const viewState = await desktop!.scadaViews({
-      projectId: projectState.activeId,
       action: 'delete-template',
       name
     })
@@ -893,7 +695,7 @@ export function useProjectWorkspace(
     await changeEditor(selectedViewId.value, 'run')
   }
 
-  /** 退出独立运行态：回到设计态并移除 standalone，项目、画面与页签保持不变。 */
+  /** 退出独立运行态：回到设计态并移除 standalone，画面与页签保持不变。 */
   async function exitRuntime() {
     if (!runtimePresentation.value) {
       return
@@ -945,12 +747,11 @@ export function useProjectWorkspace(
   async function syncUrl(push = true) {
     // URL 只由「当前激活的实例」写。被 KeepAlive 停用的实例如果还能 push/replace，
     // 就会拿它自己那份 tool/selectedView 去覆盖当前链接，两个实例互相改 URL。
-    if (!workspaceActive.value || !activeProjectId.value) {
+    if (!workspaceActive.value) {
       return
     }
     const query = compactQuery({
       ...route.query,
-      project: activeProjectId.value,
       // view / dash 由工具决定，绝不能互串：混写会让「显式资产」纠正把工具改回去。
       view: undefined,
       dash: undefined,
@@ -988,7 +789,7 @@ export function useProjectWorkspace(
     // 大屏不再是独立工具入口：从 URL 恢复时若没有选中大屏，落到第一个。
     if (value === 'dashboards' && selectedView.value?.editor !== 'dashboard') {
       const first = views.value.find((view) => view.editor === 'dashboard')
-      // 项目还没有大屏时也要能进入大屏工具栏新建第一张。
+      // 租户还没有大屏时也要能进入大屏工具栏新建第一张。
       selectedViewId.value = first?.id ?? ''
     }
     // 从大屏切回画面工具时，不能让「当前选中大屏」落进组态画布分支。
@@ -1030,7 +831,6 @@ export function useProjectWorkspace(
   onBeforeRouteUpdate((to) => {
     const currentSelection = selectedView.value?.editor === 'dashboard' ? '' : selectedViewId.value
     const resourceChanged =
-      to.query.project !== activeProjectId.value ||
       (to.query.view || '') !== currentSelection ||
       (to.query.dash || '') !==
         (selectedView.value?.editor === 'dashboard' ? selectedViewId.value : '') ||
@@ -1055,7 +855,6 @@ export function useProjectWorkspace(
       deviceId.value = queryString('device')
       deviceTab.value = queryString('deviceTab') || initialDeviceTab
       if (
-        (queryString('project') && queryString('project') !== activeProjectId.value) ||
         (queryString('view') && queryString('view') !== selectedViewId.value) ||
         (queryString('dash') && queryString('dash') !== selectedViewId.value)
       ) {
@@ -1076,9 +875,7 @@ export function useProjectWorkspace(
         return
       }
       pauseWorkspace()
-      projects.value = []
       views.value = []
-      activeProjectId.value = ''
       selectedViewId.value = ''
       startViewId.value = ''
       operationError.value = ''
@@ -1121,7 +918,6 @@ export function useProjectWorkspace(
     workshopTab,
     changeWorkshopTab,
     workspace,
-    projects,
     views,
     archivedViews,
     archivedViewsTotal,
@@ -1132,12 +928,10 @@ export function useProjectWorkspace(
     openArchivedViews,
     loadArchivedViews,
     restoreArchivedView,
-    activeProjectId,
     selectedViewId,
     startViewId,
     startupView,
     refreshViewList,
-    activeProject,
     selectedView,
     mode,
     tool,
@@ -1179,19 +973,6 @@ export function useProjectWorkspace(
     confirmDialog,
     viewCommand,
     toggleFullscreen,
-    importSources,
-    availableImportModules,
-    importPlan,
-    importBindings,
-    importReuseIds,
-    importError,
-    canImport,
-    dialogBusy,
-    changeImportSource,
-    changeImportModules,
-    importConflicts,
-    importAccepted,
-    openImportDialog,
-    previewImport
+    dialogBusy
   }
 }

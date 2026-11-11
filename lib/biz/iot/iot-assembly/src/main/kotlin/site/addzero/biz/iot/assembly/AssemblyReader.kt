@@ -9,17 +9,27 @@ import java.sql.Connection
 
 @Single
 class AssemblyReader(private val database: AssemblyDatabase, private val models: ModelDocumentStore) {
-    fun requireProject(owner: AssemblyOwner, projectId: String) = database.read { connection ->
+    /** 设备/产品必须属于当前租户；租户隔离由 `iot_node.tenant_id` 与调用上下文共同决定。 */
+    fun requireOwner(owner: AssemblyOwner) = database.read { connection ->
         val table = when (owner.kind) {
             AssemblyKind.DEVICE -> "iot_device"
             AssemblyKind.PRODUCT -> "iot_product"
         }
+        val id = owner.id.toLongOrNull()
+            ?: throw site.addzero.platform.core.AuthorizationException("设备或产品不属于当前租户")
         val found = connection.rows(
-            "SELECT id FROM $table WHERE id = ? AND project_id = ? AND deleted = 0",
-            owner.id.toLongOrNull(), projectId.toLongOrNull(),
+            "SELECT id FROM $table WHERE id = ? AND deleted = 0",
+            id,
         ) { it.getLong(1) }
         if (found.isEmpty()) {
-            throw site.addzero.platform.core.AuthorizationException("设备或产品不属于当前项目")
+            throw site.addzero.platform.core.AuthorizationException("设备或产品不属于当前租户")
+        }
+        val node = connection.rows(
+            "SELECT id FROM iot_node WHERE source_type = ? AND source_id = ? AND archived = false AND (tenant_id IS NULL OR tenant_id IS NOT DISTINCT FROM ?)",
+            table, id, database.tenantId,
+        ) { it.getLong(1) }
+        if (node.isEmpty()) {
+            throw site.addzero.platform.core.AuthorizationException("设备或产品不属于当前租户")
         }
     }
 

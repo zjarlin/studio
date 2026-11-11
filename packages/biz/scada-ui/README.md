@@ -1,12 +1,12 @@
 # @zjarlin/scada-ui：可安装的组态画布模块
 
 一个包就是一套画布：页面（`v-meta`）、工作台、图元编辑器、脚本/趋势/报警等能力、
-HTTP 契约与数据库资产模型都在这里。应用壳只负责注入请求、身份与项目上下文，不再复制画布实现。
+HTTP 契约与数据库资产模型都在这里。应用壳只负责注入请求与身份，不再复制画布实现。
 
 ```
 canvas-kernel   通用画布引擎（Leafer、视口、插件注册表、模板编译器；零业务认知）
 scada-ui        组态画布模块（本包；页面 + 图元 + 能力 + 后端契约）
-应用壳           只注入 request / identity / projectContext / 菜单注册
+应用壳           只注入 request / identity / 菜单注册
 ```
 
 ## 1. 安装（Vue 3 宿主）
@@ -19,18 +19,18 @@ import { createCanvasModule } from '@zjarlin/scada-ui/module'
 createCanvasModule({
   request,                          // 任意实现 get/post/put/delete 的客户端
   identity: () => ({
-    tenantId: getTenantId(),
+    // 必须是「被访问租户」：切换租户后画面/变量/位号都要落到新租户的数据域。
+    tenantId: getVisitTenantId() || getTenantId(),
     userId: userStore.getUser?.id,
     accessToken: getAccessToken()
   }),
   identityRevision: authRevision,   // 登录/租户切换时递增的 Ref
-  projectContext,                   // 宿主的响应式业务项目上下文（模块只读）
   apiBase: import.meta.env.VITE_API_URL || '/admin-api',
   dashboard: defineAsyncComponent(() => import('@/views/Home/Dashboard.vue'))
 })
 ```
 
-- `request`、`identity`、`projectContext` 是**唯一注入点**；包内没有第二套 axios、token store 或项目选择状态。
+- `request`、`identity` 是**唯一注入点**；包内没有第二套 axios、token store 或租户选择状态（租户由宿主顶栏的 `TenantSelect` 写会话，隔离走请求头）。
 - 不传 `host` 时只取清单：`createCanvasModule().plugins`、`pagesEntry: './pages.ts'`。
 - 参考实现：`@zjarlin/ui-kit/http` 提供管理端 axios 门面（`configureHttp` + `request`）；宿主 `ui/src/config/axios` 只做一次绑定。
 
@@ -54,18 +54,18 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 - `iot-platform` 由 `virtual:page-catalog` + `ui/src/utils/routerHelper.ts` 自动合并菜单与路由；
 - 其他 Vue 框架只要把 `pages` 映射成自己的路由表即可；
 - 非 Vue 框架可直接按 `v-meta` 的 `path` 挂载同名页面组件，或把整个画布作为 Web Component 壳嵌入。
-- **画面/项目/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
+- **画面/组态/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
 
 页面清单（`src/views/scada/`）：
 
 | path | 说明 |
 | --- | --- |
 | `/scada/screen` | 画面工作台（默认画布） |
-| `/scada/project` | 项目组态（同一工作台） |
+| `/scada/project` | 组态工作台（同一工作台，租户由顶栏切换器决定） |
 | `/scada/flow` | 流程编排（同一工作台，`initial-tool="flows"`） |
 | `/scada/runtime` | 运行预览（同一画布切运行态，隐藏页） |
 | `/scada/script` | 脚本管理（在线写代码 + 沙箱试算） |
-| `/scada/symbols` | 图元工坊（项目图元资产、模板变量与画布参数） |
+| `/scada/symbols` | 图元工坊（图元资产、模板变量与画布参数） |
 | `/scada/apis` | 接口库（Postman 式接口资产，画面事件直接引用） |
 | `/scada/trend`、`/scada/control` 等 | 能力页，全部在本包 `capabilities/` |
 
@@ -76,7 +76,7 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 | 表 | 作用 |
 | --- | --- |
 | `iot_scada_asset` | `kind` 区分 `SYMBOL` / `SCREEN` / `DASHBOARD` / `VARIABLE` / `FUNCTION` / `SCRIPT` / `FLOW` / `CONTROL_LOGIC`；`content` 存 JSON，`revision` 做乐观锁，`deleted` 做归档 |
-| `iot_scada_state` | 项目级修订与布局快照 |
+| `iot_scada_state` | 租户级修订与布局快照（每个租户一份，主键 `tenant_id`） |
 | `iot_scada_asset_change` | 资产变更历史与恢复 |
 | `iot_scada_variable_runtime` / `_history` | 变量运行读数与历史 |
 
@@ -93,8 +93,8 @@ studio/lib/biz/iot/iot-contracts/src/main/resources/db/migration-sqlite/
 图元读取/保存/归档/恢复/历史全部走后台接口，前端不把图元写进 localStorage：
 
 ```
-GET  /iot/scada-asset/state?projectId=
-GET  /iot/scada-asset/runtime?projectId=
+GET  /iot/scada-asset/state
+GET  /iot/scada-asset/runtime
 PUT  /iot/scada-asset/resource
 POST /iot/scada-asset/delete-resource
 POST /iot/scada-asset/restore-resource
@@ -104,7 +104,9 @@ GET  /iot/scada-asset/changes/{changeId}
 POST /iot/scada-asset/preview | /runtime | /bundle
 ```
 
-画面/项目/流程的读写在 `src/api/scadaApi.ts`；文本转 3D 的智能体接口在 `src/text3d/generation.ts`。
+端点里**不再有 `projectId`**：业务「项目」维度已整体退役，隔离只靠请求头 `tenant-id` / `visit-tenant-id`。
+
+画面/组态/流程的读写在 `src/api/scadaApi.ts`；文本转 3D 的智能体接口在 `src/text3d/generation.ts`。
 所有请求统一经 `configureCanvasModule({ request })` 注入的客户端。
 
 ## 4. 插件机制

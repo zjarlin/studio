@@ -9,7 +9,6 @@ import io.ktor.server.testing.testApplication
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.biz.iot.assembly.*
-import site.addzero.biz.iot.project.ProjectAccess
 import site.addzero.biz.iot.runtimeMetadataSnapshot
 import site.addzero.biz.iot.scada.generated.controller.IotScadaAssetController
 import site.addzero.platform.core.*
@@ -27,11 +26,11 @@ class ScadaAssetStoreTest {
     @Test
     fun `画面事件验证白名单并跟踪脚本流程与画面引用`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            store.saveResource("10", ScadaResourceSave(
+            store.saveResource(ScadaResourceSave(
                 expectedRevision = "0", code = "event_script", name = "事件脚本", kind = "SCRIPT",
                 content = mapOf("source" to "result = 42"),
             ))
-            store.saveResource("10", ScadaResourceSave(
+            store.saveResource(ScadaResourceSave(
                 expectedRevision = "0", code = "event_flow", name = "事件流程", kind = "FLOW",
                 content = mapOf(
                     "version" to 1,
@@ -39,7 +38,7 @@ class ScadaAssetStoreTest {
                     "connections" to emptyList<Any>(),
                 ),
             ))
-            store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, listOf(
+            store.saveDrawings(ScadaDrawingSave(store.state().revision, listOf(
                 mapOf("id" to "screen_a", "name" to "画面甲", "scadaDrawing" to mapOf(
                     "nodes" to emptyList<Any>(),
                     "shapes" to listOf(mapOf(
@@ -54,14 +53,14 @@ class ScadaAssetStoreTest {
                 )),
                 mapOf("id" to "screen_b", "name" to "画面乙", "scadaDrawing" to mapOf("nodes" to emptyList<Any>())),
             ), emptyMap()))
-            val screen = store.state("10").assets.single { it.kind == "SCREEN" && it.code == "screen_a" }
-            assertTrue(references(screen, store.state("10").assets.single { it.code == "event_script" }))
-            assertTrue(references(screen, store.state("10").assets.single { it.code == "event_flow" }))
-            assertTrue(references(screen, store.state("10").assets.single { it.code == "screen_b" }))
+            val screen = store.state().assets.single { it.kind == "SCREEN" && it.code == "screen_a" }
+            assertTrue(references(screen, store.state().assets.single { it.code == "event_script" }))
+            assertTrue(references(screen, store.state().assets.single { it.code == "event_flow" }))
+            assertTrue(references(screen, store.state().assets.single { it.code == "screen_b" }))
             assertFailsWith<BusinessException> {
-                store.deleteResource("10", ScadaResourceDelete(
-                    store.state("10").assets.single { it.code == "event_script" }.id,
-                    store.state("10").assets.single { it.code == "event_script" }.revision,
+                store.deleteResource(ScadaResourceDelete(
+                    store.state().assets.single { it.code == "event_script" }.id,
+                    store.state().assets.single { it.code == "event_script" }.revision,
                 ))
             }
             val invalid = mapOf("id" to "invalid", "name" to "非法画面", "scadaDrawing" to mapOf(
@@ -73,7 +72,7 @@ class ScadaAssetStoreTest {
                 )),
             ))
             assertFailsWith<ValidationException> {
-                store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, listOf(invalid), emptyMap()))
+                store.saveDrawings(ScadaDrawingSave(store.state().revision, listOf(invalid), emptyMap()))
             }
         }
     }
@@ -81,7 +80,7 @@ class ScadaAssetStoreTest {
     @Test
     fun `接口资产保存 Postman 配方并被画面 HTTP 动作引用`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            val saved = store.saveResource("10", ScadaResourceSave(
+            val saved = store.saveResource(ScadaResourceSave(
                 expectedRevision = "0", code = "alarm_hook", name = "报警回调", kind = "API",
                 content = mapOf(
                     "method" to "POST",
@@ -99,12 +98,12 @@ class ScadaAssetStoreTest {
                 mapOf("method" to "POST", "url" to "https://example.test", "headers" to mapOf("Host" to "x")),
             )) {
                 assertFailsWith<ValidationException> {
-                    store.saveResource("10", ScadaResourceSave(
-                        expectedRevision = store.state("10").revision, code = "bad_api", name = "坏接口", kind = "API", content = content,
+                    store.saveResource(ScadaResourceSave(
+                        expectedRevision = store.state().revision, code = "bad_api", name = "坏接口", kind = "API", content = content,
                     ))
                 }
             }
-            store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, listOf(
+            store.saveDrawings(ScadaDrawingSave(store.state().revision, listOf(
                 mapOf("id" to "screen_api", "name" to "接口画面", "scadaDrawing" to mapOf(
                     "nodes" to emptyList<Any>(),
                     "shapes" to listOf(mapOf(
@@ -116,14 +115,14 @@ class ScadaAssetStoreTest {
                     )),
                 )),
             ), emptyMap()))
-            val screen = store.state("10").assets.single { it.kind == "SCREEN" && it.code == "screen_api" }
+            val screen = store.state().assets.single { it.kind == "SCREEN" && it.code == "screen_api" }
             assertTrue(references(screen, saved))
             assertFailsWith<BusinessException> {
-                store.deleteResource("10", ScadaResourceDelete(saved.id, saved.revision))
+                store.deleteResource(ScadaResourceDelete(saved.id, saved.revision))
             }
             // 直接地址与接口资产二选一：两个都填的画面事件不能保存。
             assertFailsWith<ValidationException> {
-                store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, listOf(
+                store.saveDrawings(ScadaDrawingSave(store.state().revision, listOf(
                     mapOf("id" to "screen_bad", "name" to "坏画面", "scadaDrawing" to mapOf(
                         "nodes" to emptyList<Any>(),
                         "shapes" to listOf(mapOf(
@@ -140,7 +139,7 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `FBD 与 SFC 控制逻辑按项目保存修订导出并恢复`(@TempDir directory: Path) {
+    fun `FBD 与 SFC 控制逻辑按租户保存修订导出并恢复`(@TempDir directory: Path) {
         fixture(directory) { database, _, store ->
             val content = mapOf(
                 "version" to 1,
@@ -154,49 +153,36 @@ class ScadaAssetStoreTest {
                     "transitions" to emptyList<Any>(),
                 ),
             )
-            val saved = store.saveResource("10", ScadaResourceSave(
+            val saved = store.saveResource(ScadaResourceSave(
                 expectedRevision = "0", code = "control_main", name = "控制逻辑", kind = "CONTROL_LOGIC", content = content,
             )).assets.single()
             assertEquals("CONTROL_LOGIC", saved.kind)
             assertEquals("1", saved.revision)
-            assertFailsWith<AuthorizationException> { store.state("20") }
 
             val changed = content + ("fbd" to mapOf("tags" to emptyList<Any>(), "blocks" to emptyList<Any>()))
-            val updated = store.saveResource("10", ScadaResourceSave(
+            val updated = store.saveResource(ScadaResourceSave(
                 id = saved.id, expectedRevision = saved.revision, code = saved.code, name = saved.name,
                 kind = saved.kind, content = changed,
             )).assets.single()
             assertEquals("2", updated.revision)
-            assertEquals(changed, store.exportBundle("10").assets.single { it.kind == "CONTROL_LOGIC" }.content)
-            database.transaction { connection -> connection.execute("INSERT INTO iot_project_do_user_mapping VALUES(20,1)") }
-            val importer = ScadaAssetImport(store, NodeScadaEvaluator(ScadaNodeSettings()))
-            kotlinx.coroutines.runBlocking {
-                val request = ScadaImportInput("10", listOf("controls"))
-                val preview = importer.preview("20", request)
-                assertTrue(preview.canImport)
-                assertEquals(1, preview.accepted["controls"])
-                val imported = importer.apply("20", request.copy(sourceRevision = preview.sourceRevision, expectedRevision = preview.targetRevision))
-                assertEquals(changed, imported.state.assets.single().content)
-                assertNotEquals(updated.id, imported.state.assets.single().id)
-                assertEquals(updated, store.state("10").assets.single())
-            }
+            assertEquals(changed, store.exportBundle().assets.single { it.kind == "CONTROL_LOGIC" }.content)
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "invalid_control", name = "坏逻辑", kind = "CONTROL_LOGIC",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "invalid_control", name = "坏逻辑", kind = "CONTROL_LOGIC",
                     content = content + ("fbd" to mapOf("tags" to emptyList<Any>(), "blocks" to listOf(mapOf("id" to "bad", "type" to "EVAL", "inputs" to emptyMap<String, String>()))))))
             }
-            assertEquals(1, store.state("10").assets.size)
+            assertEquals(1, store.state().assets.size)
 
 
             val stale = assertFailsWith<BusinessException> {
-                store.saveResource("10", ScadaResourceSave(
+                store.saveResource(ScadaResourceSave(
                     id = saved.id, expectedRevision = saved.revision, code = saved.code, name = saved.name,
                     kind = saved.kind, content = content,
                 ))
             }
             assertEquals(409, stale.code)
-            store.deleteResource("10", ScadaResourceDelete(updated.id, updated.revision))
-            val archived = store.archived("10", "CONTROL_LOGIC", 1, 10).list.single()
-            val restored = store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision)).assets.single()
+            store.deleteResource(ScadaResourceDelete(updated.id, updated.revision))
+            val archived = store.archived("CONTROL_LOGIC", 1, 10).list.single()
+            val restored = store.restoreResource(ScadaResourceRestore(archived.id, archived.revision)).assets.single()
             assertEquals(updated.id, restored.id)
             assertEquals(changed, restored.content)
         }
@@ -212,21 +198,21 @@ class ScadaAssetStoreTest {
                 "ports" to listOf(mapOf("id" to "in", "x" to 0, "y" to 64), mapOf("id" to "out", "x" to 128, "y" to 64)),
                 "signals" to listOf("running", "alarm"),
             )
-            val symbol = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_pump",
+            val symbol = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_pump",
                 name = "自定义泵", kind = "SYMBOL", content = content)).assets.single()
             val screen = mapOf("id" to "process", "name" to "工艺画面", "scadaDrawing" to mapOf(
                 "nodes" to listOf(mapOf("id" to "pump", "symbol" to symbol.code)), "connections" to emptyList<Any>()))
-            val saved = store.saveDrawings("10", ScadaDrawingSave("1", listOf(screen), emptyMap()))
+            val saved = store.saveDrawings(ScadaDrawingSave("1", listOf(screen), emptyMap()))
             val blocked = assertFailsWith<BusinessException> {
-                store.deleteResource("10", ScadaResourceDelete(symbol.id, symbol.revision))
+                store.deleteResource(ScadaResourceDelete(symbol.id, symbol.revision))
             }
             assertEquals(409, blocked.code)
             assertContains(blocked.message.orEmpty(), "工艺画面")
-            store.saveDrawings("10", ScadaDrawingSave(saved.revision, emptyList(), emptyMap()))
-            val archivedState = store.deleteResource("10", ScadaResourceDelete(symbol.id, symbol.revision))
+            store.saveDrawings(ScadaDrawingSave(saved.revision, emptyList(), emptyMap()))
+            val archivedState = store.deleteResource(ScadaResourceDelete(symbol.id, symbol.revision))
             assertTrue(archivedState.assets.isEmpty())
-            val archived = store.archived("10", "SYMBOL", 1, 20).list.single()
-            val restored = store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision)).assets.single()
+            val archived = store.archived("SYMBOL", 1, 20).list.single()
+            val restored = store.restoreResource(ScadaResourceRestore(archived.id, archived.revision)).assets.single()
             assertEquals(symbol.id, restored.id)
             assertEquals(content, restored.content)
         }
@@ -240,13 +226,13 @@ class ScadaAssetStoreTest {
                     "x" to 0, "y" to 0, "width" to 128, "height" to 128)),
                 "ports" to emptyList<Any>(), "signals" to emptyList<Any>())
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_external",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_external",
                     name = "外链", kind = "SYMBOL", content = external))
             }
             val embedded = external + ("parts" to listOf(mapOf("id" to "icon",
                 "image" to "data:image/png;base64,iVBORw0KGgo=", "x" to 0, "y" to 0, "width" to 128, "height" to 128)))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "pump",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "pump",
                     name = "无前缀", kind = "SYMBOL", content = embedded))
             }
         }
@@ -265,7 +251,7 @@ class ScadaAssetStoreTest {
                     "parameters" to listOf(mapOf("name" to "label", "type" to "string", "value" to "1# 泵")),
                 ),
             )
-            val saved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_card",
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_card",
                 name = "HTML 卡片", kind = "SYMBOL", content = content)).assets.single()
             assertEquals(content, saved.content)
 
@@ -273,7 +259,7 @@ class ScadaAssetStoreTest {
             val directives = content + ("html" to mapOf(
                 "source" to "<div><template v-for=\"row in rows\"><b v-if=\"row.on\">{{ row.name }}</b></template></div>",
                 "parameters" to emptyList<Any?>()))
-            val directiveSaved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_directive",
+            val directiveSaved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_directive",
                 name = "指令图元", kind = "SYMBOL", content = directives)).assets
                 .first { it.code == "custom_directive" }
             assertEquals((directives["html"] as Map<*, *>)["source"], (directiveSaved.content["html"] as Map<*, *>)["source"])
@@ -283,7 +269,7 @@ class ScadaAssetStoreTest {
                 "parameters" to emptyList<Any?>(),
                 "script" to "temp = value\nstatusText = temp > 80 ? \"高温\" : \"正常\"",
             ))
-            val scriptSaved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_script_value",
+            val scriptSaved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_script_value",
                 name = "取值脚本", kind = "SYMBOL", content = withScript)).assets
                 .first { it.code == "custom_script_value" }
             assertEquals(
@@ -293,19 +279,19 @@ class ScadaAssetStoreTest {
             val badScript = content + ("html" to mapOf(
                 "source" to "<div></div>", "parameters" to emptyList<Any?>(), "script" to "alert(1)"))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_script_bad",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_script_bad",
                     name = "坏脚本", kind = "SYMBOL", content = badScript))
             }
             val script = content + ("html" to mapOf(
                 "source" to "<div><script>alert(1)</script></div>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_bad",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_bad",
                     name = "脚本", kind = "SYMBOL", content = script))
             }
             val external = content + ("html" to mapOf(
                 "source" to "<div style=\"background:url(https://a/b.png)\"></div>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_ext",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_ext",
                     name = "外链", kind = "SYMBOL", content = external))
             }
             // 表单控件是静态外观：属性给定哪一帧就画哪一帧，落库不再拒绝。
@@ -314,7 +300,7 @@ class ScadaAssetStoreTest {
                     "<select><option selected>自动</option></select><progress value=\"0.5\"></progress>" +
                     "<details open><summary>参数</summary>内容</details></div>",
                 "parameters" to emptyList<Any?>()))
-            val controlSaved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
+            val controlSaved = store.saveResource(ScadaResourceSave(expectedRevision = "0",
                 code = "custom_controls", name = "控件图元", kind = "SYMBOL", content = controls)).assets
                 .first { it.code == "custom_controls" }
             assertEquals(
@@ -325,18 +311,18 @@ class ScadaAssetStoreTest {
             val eventAttribute = content + ("html" to mapOf(
                 "source" to "<button onclick=\"alert(1)\">点</button>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_onclick",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_onclick",
                     name = "事件属性", kind = "SYMBOL", content = eventAttribute))
             }
             val srcdoc = content + ("html" to mapOf(
                 "source" to "<iframe srcdoc=\"<b>x</b>\"></iframe>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_srcdoc",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_srcdoc",
                     name = "内联文档", kind = "SYMBOL", content = srcdoc))
             }
             val both = content + ("template" to mapOf("source" to "<rect/>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_both",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_both",
                     name = "并存", kind = "SYMBOL", content = both))
             }
         }
@@ -354,7 +340,7 @@ class ScadaAssetStoreTest {
                     "fill" to "none", "stroke" to "outline", "strokeWidth" to 2)),
                 "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
             )
-            val savedParts = store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
+            val savedParts = store.saveResource(ScadaResourceSave(expectedRevision = "0",
                 code = "custom_long_path", name = "长路径", kind = "SYMBOL", content = partsContent)).assets.single()
             assertEquals(longPath.length, ((savedParts.content["parts"] as List<*>)[0] as Map<*, *>)["d"].toString().length)
 
@@ -366,8 +352,9 @@ class ScadaAssetStoreTest {
                 "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
                 "html" to mapOf("source" to longHtml, "parameters" to emptyList<Any?>()),
             )
-            val savedHtml = store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
-                code = "custom_long_html", name = "长 HTML", kind = "SYMBOL", content = htmlContent)).assets.single()
+            val savedHtml = store.saveResource(ScadaResourceSave(expectedRevision = "0",
+                code = "custom_long_html", name = "长 HTML", kind = "SYMBOL", content = htmlContent)).assets
+                .single { it.code == "custom_long_html" }
             assertEquals(longHtml, (savedHtml.content["html"] as Map<*, *>)["source"])
 
             // 上限仍是硬边界：超过 1 MiB 才拒绝，并且报错说明是「体积」而不是「格式」。
@@ -376,13 +363,13 @@ class ScadaAssetStoreTest {
             val tooLongPath = partsContent + ("parts" to listOf(mapOf("id" to "outline", "d" to over,
                 "fill" to "none", "stroke" to "outline", "strokeWidth" to 2)))
             val pathError = assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0",
                     code = "custom_too_long_path", name = "超长路径", kind = "SYMBOL", content = tooLongPath))
             }
             assertContains(pathError.message.orEmpty(), "不能超过 1048576 个字符（1 MiB）")
             val tooLongHtml = htmlContent + ("html" to mapOf("source" to "<b>$over</b>", "parameters" to emptyList<Any?>()))
             val htmlError = assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0",
                     code = "custom_too_long_html", name = "超长 HTML", kind = "SYMBOL", content = tooLongHtml))
             }
             assertContains(htmlError.message.orEmpty(), "不能超过 1048576 个字符（1 MiB）")
@@ -404,7 +391,7 @@ class ScadaAssetStoreTest {
                     "parameters" to emptyList<Any?>(),
                 ),
             )
-            val saved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_document",
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_document",
                 name = "整页粘贴", kind = "SYMBOL", content = content)).assets.single()
             assertEquals("custom_document", saved.code)
 
@@ -413,7 +400,7 @@ class ScadaAssetStoreTest {
                     "<div><script>alert(1)</script></div></body></html>",
                 "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_document_bad",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_document_bad",
                     name = "整页脚本", kind = "SYMBOL", content = nestedScript))
             }
         }
@@ -432,7 +419,7 @@ class ScadaAssetStoreTest {
                     "data" to listOf(1, 3, 2, 5), "max" to 100,
                 ),
             )
-            val saved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_chart_line",
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_chart_line",
                 name = "折线图元", kind = "SYMBOL", content = content)).assets.single { it.code == "custom_chart_line" }
             assertEquals("LINE", (saved.content["chart"] as Map<*, *>)["kind"])
             for (bad in listOf(
@@ -442,17 +429,19 @@ class ScadaAssetStoreTest {
                 mapOf("kind" to "RADAR", "extra" to 1),
             )) {
                 assertFailsWith<ValidationException> {
-                    store.saveResource("10", ScadaResourceSave(expectedRevision = store.state("10").revision,
+                    store.saveResource(ScadaResourceSave(expectedRevision = store.state().revision,
                         code = "custom_chart_bad", name = "坏图表", kind = "SYMBOL", content = content + ("chart" to bad)))
                 }
             }
             // 表单控件是静态外观：属性给定哪一帧就画哪一帧，落库不再拒绝。
-            val controls = content + ("html" to mapOf(
+            // 外观四选一（模板 / HTML / SVG / 图表），下面换 HTML 外观时先摘掉 chart。
+            val htmlBase = content - "chart"
+            val controls = htmlBase + ("html" to mapOf(
                 "source" to "<div><button>确定</button><input type=\"text\" value=\"42\">" +
                     "<select><option selected>自动</option></select><progress value=\"0.5\"></progress>" +
                     "<details open><summary>参数</summary>内容</details></div>",
                 "parameters" to emptyList<Any?>()))
-            val controlSaved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
+            val controlSaved = store.saveResource(ScadaResourceSave(expectedRevision = "0",
                 code = "custom_controls", name = "控件图元", kind = "SYMBOL", content = controls)).assets
                 .first { it.code == "custom_controls" }
             assertEquals(
@@ -460,21 +449,22 @@ class ScadaAssetStoreTest {
                 (controlSaved.content["html"] as Map<*, *>)["source"],
             )
             // 事件属性与内联文档才是真正的执行面：客户端清洗会静默丢弃，落库边界显式拒绝。
-            val eventAttribute = content + ("html" to mapOf(
+            val eventAttribute = htmlBase + ("html" to mapOf(
                 "source" to "<button onclick=\"alert(1)\">点</button>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_onclick",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_onclick",
                     name = "事件属性", kind = "SYMBOL", content = eventAttribute))
             }
-            val srcdoc = content + ("html" to mapOf(
+            val srcdoc = htmlBase + ("html" to mapOf(
                 "source" to "<iframe srcdoc=\"<b>x</b>\"></iframe>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_srcdoc",
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_srcdoc",
                     name = "内联文档", kind = "SYMBOL", content = srcdoc))
             }
+            // 这一条要的正是「图表 + 模板」并存：外观四选一必须拒绝。
             val both = content + ("template" to mapOf("source" to "<rect/>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = store.state("10").revision,
+                store.saveResource(ScadaResourceSave(expectedRevision = store.state().revision,
                     code = "custom_chart_both", name = "模板与图表并存", kind = "SYMBOL", content = both))
             }
         }
@@ -490,7 +480,7 @@ class ScadaAssetStoreTest {
                 "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
             )
             val content = base + ("component" to mapOf("key" to "process-value-display"))
-            val saved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_component",
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_component",
                 name = "过程仪表", kind = "SYMBOL", content = content)).assets.single { it.code == "custom_component" }
             // 资产只带组件键，不携带任何可执行源码。
             assertEquals(mapOf("key" to "process-value-display"), saved.content["component"])
@@ -508,7 +498,7 @@ class ScadaAssetStoreTest {
                     "chart" to mapOf("kind" to "LINE")),
             )) {
                 assertFailsWith<ValidationException> {
-                    store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_component_bad",
+                    store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_component_bad",
                         name = "坏组件", kind = "SYMBOL", content = bad))
                 }
             }
@@ -518,7 +508,7 @@ class ScadaAssetStoreTest {
     @Test
     fun `画面图元的接口取值校验路径并与位号点位互斥`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "trend_api", name = "趋势接口",
+            store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "trend_api", name = "趋势接口",
                 kind = "API", content = mapOf("method" to "GET", "url" to "https://example.test/trend")))
             fun screen(binding: Map<String, Any?>) = listOf(
                 mapOf("id" to "screen_chart", "name" to "图表画面", "scadaDrawing" to mapOf(
@@ -533,16 +523,16 @@ class ScadaAssetStoreTest {
                 "api" to mapOf("code" to "trend_api", "path" to "data.trend[0].value", "maxAgeMillis" to 30000),
                 "unit" to "", "decimals" to 2, "maxAgeMillis" to 30000, "runningValue" to "", "alarmValue" to "",
             )
-            val state = store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, screen(binding), emptyMap()))
+            val state = store.saveDrawings(ScadaDrawingSave(store.state().revision, screen(binding), emptyMap()))
             val saved = state.assets.single { it.kind == "SCREEN" && it.code == "screen_chart" }
             assertTrue(references(saved, state.assets.single { it.kind == "API" && it.code == "trend_api" }))
             assertFailsWith<BusinessException> {
-                store.deleteResource("10", ScadaResourceDelete(
+                store.deleteResource(ScadaResourceDelete(
                     state.assets.single { it.kind == "API" }.id, state.assets.single { it.kind == "API" }.revision))
             }
             // 设备点位接口返回裸标量：`$` 表示整个响应体，必须能保存。
-            val rootState = store.saveDrawings("10", ScadaDrawingSave(
-                store.state("10").revision,
+            val rootState = store.saveDrawings(ScadaDrawingSave(
+                store.state().revision,
                 screen(binding + ("api" to mapOf("code" to "trend_api", "path" to "$", "maxAgeMillis" to 30000))),
                 emptyMap(),
             ))
@@ -557,7 +547,7 @@ class ScadaAssetStoreTest {
                 binding + ("variableId" to "1"),
             )) {
                 assertFailsWith<ValidationException> {
-                    store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, screen(bad), emptyMap()))
+                    store.saveDrawings(ScadaDrawingSave(store.state().revision, screen(bad), emptyMap()))
                 }
             }
         }
@@ -566,7 +556,7 @@ class ScadaAssetStoreTest {
     @Test
     fun `接口取值可以用脚本遍历聚合而与字段路径二选一`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "rows_api", name = "列表接口",
+            store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "rows_api", name = "列表接口",
                 kind = "API", content = mapOf("method" to "GET", "url" to "https://example.test/rows")))
             fun screen(binding: Map<String, Any?>) = listOf(
                 mapOf("id" to "screen_script", "name" to "脚本取值画面", "scadaDrawing" to mapOf(
@@ -581,7 +571,7 @@ class ScadaAssetStoreTest {
                 "runningValue" to "", "alarmValue" to "")
             val script = "total = 0\nfor i = 0 to Count(rows) - 1\ntotal = total + rows[i].v\nnext"
             val binding = base + ("api" to mapOf("code" to "rows_api", "script" to script, "maxAgeMillis" to 30000))
-            val state = store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, screen(binding), emptyMap()))
+            val state = store.saveDrawings(ScadaDrawingSave(store.state().revision, screen(binding), emptyMap()))
             val saved = state.assets.single { it.kind == "SCREEN" && it.code == "screen_script" }
             val api = ((saved.content["scadaDrawing"] as Map<*, *>)["shapes"] as List<*>)
                 .map { (it as Map<*, *>)["binding"] as Map<*, *> }
@@ -597,7 +587,7 @@ class ScadaAssetStoreTest {
                 base + ("api" to mapOf("code" to "rows_api", "script" to "a = 1", "maxAgeMillis" to 10)),
             )) {
                 assertFailsWith<ValidationException> {
-                    store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, screen(bad), emptyMap()))
+                    store.saveDrawings(ScadaDrawingSave(store.state().revision, screen(bad), emptyMap()))
                 }
             }
         }
@@ -608,17 +598,17 @@ class ScadaAssetStoreTest {
         fixture(directory) { database, _, store ->
             val input = ScadaResourceSave(expectedRevision = "0", code = "process_flow", name = "工艺流程", kind = "FLOW",
                 content = mapOf("version" to 1, "nodes" to emptyList<Any>(), "connections" to emptyList<Any>()))
-            val original = store.saveResource("10", input).assets.single()
-            store.deleteResource("10", ScadaResourceDelete(original.id, original.revision))
-            assertEquals(0L, store.archived("10", "SCRIPT", 1, 10).total)
-            val archived = store.archived("10", "FLOW", 1, 10).list.single()
+            val original = store.saveResource(input).assets.single()
+            store.deleteResource(ScadaResourceDelete(original.id, original.revision))
+            assertEquals(0L, store.archived("SCRIPT", 1, 10).total)
+            val archived = store.archived("FLOW", 1, 10).list.single()
             assertEquals(original.id, archived.id)
-            val restored = store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision)).assets.single()
+            val restored = store.restoreResource(ScadaResourceRestore(archived.id, archived.revision)).assets.single()
             assertEquals(original.id, restored.id)
             assertEquals("3", restored.revision)
             assertEquals(original.content, restored.content)
-            assertEquals(0L, store.archived("10", "FLOW", 1, 10).total)
-            assertEquals(listOf("UPDATE", "DELETE", "CREATE"), store.changes("10", original.id, 1, 10).list.map { it.action })
+            assertEquals(0L, store.archived("FLOW", 1, 10).total)
+            assertEquals(listOf("UPDATE", "DELETE", "CREATE"), store.changes(original.id, 1, 10).list.map { it.action })
             database.read { connection ->
                 assertFalse(connection.rows("SELECT archived FROM iot_node WHERE source_type='iot_scada_asset' AND source_id=?",
                     original.id.toLong()) { it.getBoolean(1) }.single())
@@ -629,20 +619,20 @@ class ScadaAssetStoreTest {
     @Test
     fun `归档流程引用的脚本失效后拒绝恢复`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            val script = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "calculate",
+            val script = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "calculate",
                 name = "计算脚本", kind = "SCRIPT", content = mapOf("source" to "dim result\nresult = 1"))).assets.single()
-            val flow = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "process_flow",
+            val flow = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "process_flow",
                 name = "工艺流程", kind = "FLOW", content = mapOf("version" to 1,
                     "nodes" to listOf(mapOf("nodeId" to "script-1", "type" to "SCRIPT", "name" to "计算",
                         "config" to mapOf("scriptCode" to "calculate"))), "connections" to emptyList<Any>()))).assets.single { it.kind == "FLOW" }
-            store.deleteResource("10", ScadaResourceDelete(flow.id, flow.revision))
-            val archived = store.archived("10", "FLOW", 1, 10).list.single()
-            store.deleteResource("10", ScadaResourceDelete(script.id, script.revision))
-            val before = store.state("10")
+            store.deleteResource(ScadaResourceDelete(flow.id, flow.revision))
+            val archived = store.archived("FLOW", 1, 10).list.single()
+            store.deleteResource(ScadaResourceDelete(script.id, script.revision))
+            val before = store.state()
             assertFailsWith<ValidationException> {
-                store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision))
+                store.restoreResource(ScadaResourceRestore(archived.id, archived.revision))
             }
-            assertEquals(before, store.state("10"))
+            assertEquals(before, store.state())
         }
     }
 
@@ -651,15 +641,15 @@ class ScadaAssetStoreTest {
         fixture(directory) { database, _, store ->
             val input = ScadaResourceSave(expectedRevision = "0", code = "processScript", name = "工艺脚本", kind = "SCRIPT",
                 content = mapOf("source" to "dim result\nresult = 1 + 2"))
-            val original = store.saveResource("10", input).assets.single()
-            store.deleteResource("10", ScadaResourceDelete(original.id, original.revision))
-            assertEquals(0L, store.archived("10", "FUNCTION", 1, 10).total)
-            val archived = store.archived("10", "SCRIPT", 1, 10).list.single()
-            val restored = store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision)).assets.single()
+            val original = store.saveResource(input).assets.single()
+            store.deleteResource(ScadaResourceDelete(original.id, original.revision))
+            assertEquals(0L, store.archived("FUNCTION", 1, 10).total)
+            val archived = store.archived("SCRIPT", 1, 10).list.single()
+            val restored = store.restoreResource(ScadaResourceRestore(archived.id, archived.revision)).assets.single()
             assertEquals(original.id, restored.id)
             assertEquals(original.content, restored.content)
             assertEquals("3", restored.revision)
-            assertEquals(0L, store.archived("10", "SCRIPT", 1, 10).total)
+            assertEquals(0L, store.archived("SCRIPT", 1, 10).total)
             database.read { connection ->
                 assertFalse(connection.rows("SELECT archived FROM iot_node WHERE source_type='iot_scada_asset' AND source_id=?",
                     original.id.toLong()) { it.getBoolean(1) }.single())
@@ -672,17 +662,17 @@ class ScadaAssetStoreTest {
         fixture(directory) { _, _, store ->
             val input = ScadaResourceSave(expectedRevision = "0", code = "processScript", name = "旧脚本", kind = "SCRIPT",
                 content = mapOf("source" to "dim result\nresult = 1"))
-            val original = store.saveResource("10", input).assets.single()
-            store.deleteResource("10", ScadaResourceDelete(original.id, original.revision))
-            val archived = store.archived("10", "SCRIPT", 1, 10).list.single()
-            val replacement = store.saveResource("10", input.copy(name = "新脚本",
+            val original = store.saveResource(input).assets.single()
+            store.deleteResource(ScadaResourceDelete(original.id, original.revision))
+            val archived = store.archived("SCRIPT", 1, 10).list.single()
+            val replacement = store.saveResource(input.copy(name = "新脚本",
                 content = mapOf("source" to "dim result\nresult = 2"))).assets.single()
-            val before = store.state("10")
+            val before = store.state()
             assertFailsWith<BusinessException> {
-                store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision))
+                store.restoreResource(ScadaResourceRestore(archived.id, archived.revision))
             }
-            assertEquals(before, store.state("10"))
-            assertEquals(replacement.id, store.state("10").assets.single().id)
+            assertEquals(before, store.state())
+            assertEquals(replacement.id, store.state().assets.single().id)
         }
     }
 
@@ -693,14 +683,14 @@ class ScadaAssetStoreTest {
             val second = mapOf("id" to "overview", "name" to "总览画面", "scadaDrawing" to mapOf("nodes" to emptyList<Any>()))
             val layout = mapOf("start" to "overview", "navigation" to mapOf("items" to
                 listOf(mapOf("view" to "process", "text" to "工艺画面"), mapOf("view" to "overview", "text" to "总览画面"))))
-            val saved = store.saveDrawings("10", ScadaDrawingSave("0", listOf(first, second), layout))
+            val saved = store.saveDrawings(ScadaDrawingSave("0", listOf(first, second), layout))
             val original = saved.assets.single { it.code == "process" }
             val remaining = mapOf("start" to "overview", "navigation" to mapOf("items" to
                 listOf(mapOf("view" to "overview", "text" to "总览画面"))))
-            store.saveDrawings("10", ScadaDrawingSave(saved.revision, listOf(second), remaining))
-            val archived = store.archived("10", "SCREEN", 1, 10).list.single()
+            store.saveDrawings(ScadaDrawingSave(saved.revision, listOf(second), remaining))
+            val archived = store.archived("SCREEN", 1, 10).list.single()
             assertEquals(original.id, archived.id)
-            val restored = store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision))
+            val restored = store.restoreResource(ScadaResourceRestore(archived.id, archived.revision))
             assertEquals(original.id, restored.assets.single { it.code == "process" }.id)
             assertEquals("overview", restored.layout["start"])
             val navigation = restored.layout["navigation"] as Map<*, *>
@@ -716,49 +706,51 @@ class ScadaAssetStoreTest {
     @Test
     fun `归档画面的变量失效或标识占用时恢复整批拒绝`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            val variable = store.saveResource("10", variable()).assets.single()
+            val variable = store.saveResource(variable()).assets.single()
             val drawing = mapOf("id" to "process", "name" to "工艺画面", "scadaDrawing" to
                 mapOf("nodes" to listOf(mapOf("binding" to mapOf("variableId" to variable.id)))))
-            val saved = store.saveDrawings("10", ScadaDrawingSave("1", listOf(drawing), emptyMap()))
+            val saved = store.saveDrawings(ScadaDrawingSave("1", listOf(drawing), emptyMap()))
             val original = saved.assets.single { it.kind == "SCREEN" }
-            store.saveDrawings("10", ScadaDrawingSave(saved.revision, emptyList(), emptyMap()))
-            val archived = store.archived("10", "SCREEN", 1, 10).list.single()
+            store.saveDrawings(ScadaDrawingSave(saved.revision, emptyList(), emptyMap()))
+            val archived = store.archived("SCREEN", 1, 10).list.single()
             assertEquals(original.id, archived.id)
-            store.deleteResource("10", ScadaResourceDelete(variable.id, variable.revision))
-            val before = store.state("10")
-            assertFailsWith<ValidationException> { store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision)) }
-            assertEquals(before, store.state("10"))
+            store.deleteResource(ScadaResourceDelete(variable.id, variable.revision))
+            val before = store.state()
+            assertFailsWith<ValidationException> { store.restoreResource(ScadaResourceRestore(archived.id, archived.revision)) }
+            assertEquals(before, store.state())
             val replacement = drawing + ("scadaDrawing" to mapOf("nodes" to emptyList<Any>()))
-            store.saveDrawings("10", ScadaDrawingSave(before.revision, listOf(replacement), emptyMap()))
-            val occupied = store.state("10")
-            assertFailsWith<BusinessException> { store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision)) }
-            assertEquals(occupied, store.state("10"))
+            store.saveDrawings(ScadaDrawingSave(before.revision, listOf(replacement), emptyMap()))
+            val occupied = store.state()
+            assertFailsWith<BusinessException> { store.restoreResource(ScadaResourceRestore(archived.id, archived.revision)) }
+            assertEquals(occupied, store.state())
         }
     }
 
     @Test
     fun `归档变量恢复原身份与图节点并保留历史`(@TempDir directory: Path) {
         fixture(directory) { database, _, store ->
-            val original = store.saveResource("10", variable()).assets.single()
-            store.deleteResource("10", ScadaResourceDelete(original.id, original.revision))
-            val deleted = store.archived("10", "VARIABLE", 1, 10).list.single()
+            val original = store.saveResource(variable()).assets.single()
+            store.deleteResource(ScadaResourceDelete(original.id, original.revision))
+            val deleted = store.archived("VARIABLE", 1, 10).list.single()
             assertEquals(original.id, deleted.id)
             assertEquals("2", deleted.revision)
-            val restored = store.restoreResource("10", ScadaResourceRestore(deleted.id, deleted.revision))
+            val restored = store.restoreResource(ScadaResourceRestore(deleted.id, deleted.revision))
             assertEquals(original.id, restored.assets.single().id)
             assertEquals("3", restored.assets.single().revision)
             assertEquals(original.content, restored.assets.single().content)
-            assertEquals(0L, store.archived("10", "VARIABLE", 1, 10).total)
-            assertEquals(listOf("UPDATE", "DELETE", "CREATE"), store.changes("10", original.id, 1, 10).list.map { it.action })
+            assertEquals(0L, store.archived("VARIABLE", 1, 10).total)
+            assertEquals(listOf("UPDATE", "DELETE", "CREATE"), store.changes(original.id, 1, 10).list.map { it.action })
             database.read { connection ->
                 val archived = connection.rows("SELECT archived FROM iot_node WHERE source_type='iot_scada_asset' AND source_id=?",
                     original.id.toLong()) { it.getBoolean(1) }.single()
                 assertFalse(archived)
-                val relation = connection.rows("""SELECT count(*) FROM iot_asset_relation r
-                    JOIN iot_node n ON n.id=r.from_node_id JOIN iot_node p ON p.id=r.to_node_id
-                    WHERE n.source_type='iot_scada_asset' AND n.source_id=? AND p.source_id=10 AND r.relation='PROJECT'""",
-                    original.id.toLong()) { it.getInt(1) }.single()
-                assertEquals(1, relation)
+                // 项目维度退役后资产只挂租户，不再产生 PROJECT 关系边。
+                val relation = connection.rows("""SELECT count(*) FROM iot_asset_relation
+                    WHERE relation='PROJECT'""") { it.getInt(1) }.single()
+                assertEquals(0, relation)
+                val tenant = connection.rows("SELECT tenant_id FROM iot_node WHERE source_type='iot_scada_asset' AND source_id=?",
+                    original.id.toLong()) { it.getLong(1) }.single()
+                assertEquals(1L, tenant)
             }
         }
     }
@@ -768,11 +760,11 @@ class ScadaAssetStoreTest {
         fixture(directory) { _, _, store ->
             val input = ScadaResourceSave(expectedRevision = "0", code = "Scale", name = "标定函数", kind = "FUNCTION",
                 content = mapOf("params" to listOf("x"), "body" to "Scale = x * 2", "returns" to "number"))
-            val original = store.saveResource("10", input).assets.single()
-            store.deleteResource("10", ScadaResourceDelete(original.id, original.revision))
-            assertEquals(0L, store.archived("10", "VARIABLE", 1, 10).total)
-            val archived = store.archived("10", "FUNCTION", 1, 10).list.single()
-            val restored = store.restoreResource("10", ScadaResourceRestore(archived.id, archived.revision)).assets.single()
+            val original = store.saveResource(input).assets.single()
+            store.deleteResource(ScadaResourceDelete(original.id, original.revision))
+            assertEquals(0L, store.archived("VARIABLE", 1, 10).total)
+            val archived = store.archived("FUNCTION", 1, 10).list.single()
+            val restored = store.restoreResource(ScadaResourceRestore(archived.id, archived.revision)).assets.single()
             assertEquals(original.id, restored.id)
             assertEquals(original.content, restored.content)
             assertEquals("3", restored.revision)
@@ -780,27 +772,22 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `恢复冲突不修改归档资产或项目修订`(@TempDir directory: Path) {
+    fun `恢复冲突不修改归档资产或租户修订`(@TempDir directory: Path) {
         fixture(directory) { database, context, store ->
-            database.transaction { connection ->
-                connection.execute("INSERT INTO iot_project_do_user_mapping VALUES(20,1)")
-            }
-            val original = store.saveResource("10", variable()).assets.single()
-            store.deleteResource("10", ScadaResourceDelete(original.id, original.revision))
-            val deleted = store.archived("10", "VARIABLE", 1, 10).list.single()
-            assertFailsWith<BusinessException> { store.restoreResource("10", ScadaResourceRestore(deleted.id, "1")) }
-            assertEquals(0L, store.archived("20", "VARIABLE", 1, 10).total)
-            assertFailsWith<NotFoundException> { store.restoreResource("20", ScadaResourceRestore(deleted.id, deleted.revision)) }
+            val original = store.saveResource(variable()).assets.single()
+            store.deleteResource(ScadaResourceDelete(original.id, original.revision))
+            val deleted = store.archived("VARIABLE", 1, 10).list.single()
+            assertFailsWith<BusinessException> { store.restoreResource(ScadaResourceRestore(deleted.id, "1")) }
             context.tenant = 2
-            assertEquals(0L, store.archived("10", "VARIABLE", 1, 10).total)
-            assertFailsWith<NotFoundException> { store.restoreResource("10", ScadaResourceRestore(deleted.id, deleted.revision)) }
+            assertEquals(0L, store.archived("VARIABLE", 1, 10).total)
+            assertFailsWith<NotFoundException> { store.restoreResource(ScadaResourceRestore(deleted.id, deleted.revision)) }
             context.tenant = 1
-            val replacement = store.saveResource("10", variable()).assets.single()
-            val before = store.state("10")
-            assertFailsWith<BusinessException> { store.restoreResource("10", ScadaResourceRestore(deleted.id, deleted.revision)) }
-            assertEquals(before, store.state("10"))
-            assertEquals(1L, store.archived("10", "VARIABLE", 1, 10).total)
-            store.deleteResource("10", ScadaResourceDelete(replacement.id, replacement.revision))
+            val replacement = store.saveResource(variable()).assets.single()
+            val before = store.state()
+            assertFailsWith<BusinessException> { store.restoreResource(ScadaResourceRestore(deleted.id, deleted.revision)) }
+            assertEquals(before, store.state())
+            assertEquals(1L, store.archived("VARIABLE", 1, 10).total)
+            store.deleteResource(ScadaResourceDelete(replacement.id, replacement.revision))
 
             database.transaction { connection ->
                 val invalidDevice = database.mapper.writeValueAsString(
@@ -809,32 +796,32 @@ class ScadaAssetStoreTest {
                 connection.execute("UPDATE iot_scada_asset SET content=${connection.jsonParameter} WHERE id=?",
                     invalidDevice, original.id.toLong())
             }
-            val unchanged = store.state("10")
-            assertFailsWith<AuthorizationException> { store.restoreResource("10", ScadaResourceRestore(deleted.id, deleted.revision)) }
-            assertEquals(unchanged, store.state("10"))
+            val unchanged = store.state()
+            assertFailsWith<AuthorizationException> { store.restoreResource(ScadaResourceRestore(deleted.id, deleted.revision)) }
+            assertEquals(unchanged, store.state())
             context.permissions = emptySet()
-            assertFailsWith<AuthorizationException> { store.restoreResource("10", ScadaResourceRestore(deleted.id, deleted.revision)) }
+            assertFailsWith<AuthorizationException> { store.restoreResource(ScadaResourceRestore(deleted.id, deleted.revision)) }
         }
     }
 
     @Test
-    fun `重复保存未变化的资产不增加项目修订或撤销运行租约`(@TempDir directory: Path) {
+    fun `重复保存未变化的资产不增加租户修订或撤销运行租约`(@TempDir directory: Path) {
         fixture(directory) { database, _, store ->
-            val created = store.saveResource("10", variable())
+            val created = store.saveResource(variable())
             val asset = created.assets.single()
             val drawing = mapOf("id" to "process", "name" to "工艺画面", "scadaDrawing" to mapOf("nodes" to emptyList<Any>()))
-            val drawings = store.saveDrawings("10", ScadaDrawingSave(created.revision, listOf(drawing), mapOf("start" to "process")))
+            val drawings = store.saveDrawings(ScadaDrawingSave(created.revision, listOf(drawing), mapOf("start" to "process")))
             database.transaction { connection ->
-                connection.execute("UPDATE iot_scada_state SET run_token='active-run',lease_until=12345 WHERE project_id=10 AND tenant_id=1")
+                connection.execute("UPDATE iot_scada_state SET run_token='active-run',lease_until=12345 WHERE tenant_id=1")
             }
 
-            val unchangedResource = store.saveResource("10", variable().copy(id = asset.id, expectedRevision = asset.revision))
+            val unchangedResource = store.saveResource(variable().copy(id = asset.id, expectedRevision = asset.revision))
             assertEquals(drawings, unchangedResource)
-            val unchangedDrawings = store.saveDrawings("10", ScadaDrawingSave(drawings.revision, listOf(drawing), drawings.layout))
+            val unchangedDrawings = store.saveDrawings(ScadaDrawingSave(drawings.revision, listOf(drawing), drawings.layout))
             assertEquals(drawings, unchangedDrawings)
-            assertEquals(2L, store.changes("10", null, 1, 10).total)
+            assertEquals(2L, store.changes(null, 1, 10).total)
             database.read { connection ->
-                val lease = connection.rows("SELECT run_token,lease_until FROM iot_scada_state WHERE project_id=10 AND tenant_id=1") {
+                val lease = connection.rows("SELECT run_token,lease_until FROM iot_scada_state WHERE tenant_id=1") {
                     it.getString("run_token") to it.getLong("lease_until")
                 }.single()
                 assertEquals("active-run" to 12345L, lease)
@@ -843,126 +830,124 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `画面直接设备绑定只能使用当前项目设备且整批保存失败不落库`(@TempDir directory: Path) {
+    fun `画面直接设备绑定只能使用当前租户设备且整批保存失败不落库`(@TempDir directory: Path) {
         fixture(directory) { database, _, store ->
             database.transaction { connection ->
-                connection.execute("INSERT INTO iot_device(id,name,node_type,project_id,create_time) VALUES(99,'本项目设备','DEVICE',10,CURRENT_TIMESTAMP),(88,'其他项目设备','DEVICE',20,CURRENT_TIMESTAMP)")
+                connection.execute("INSERT INTO iot_device(id,name,node_type,tenant_id,create_time) VALUES(99,'本租户设备','DEVICE',1,CURRENT_TIMESTAMP),(88,'其他租户设备','DEVICE',2,CURRENT_TIMESTAMP)")
             }
             fun drawing(code: String, deviceId: String) = mapOf("id" to code, "name" to code,
                 "scadaDrawing" to mapOf("nodes" to listOf(mapOf("id" to "point", "binding" to mapOf("deviceId" to deviceId, "key" to "power")))))
             val local = drawing("local", "99")
             val foreign = drawing("foreign", "88")
-            val original = store.state("10")
+            val original = store.state()
             assertFailsWith<AuthorizationException> {
-                store.saveDrawings("10", ScadaDrawingSave(original.revision, listOf(local, foreign), emptyMap()))
+                store.saveDrawings(ScadaDrawingSave(original.revision, listOf(local, foreign), emptyMap()))
             }
-            assertEquals(original, store.state("10"))
+            assertEquals(original, store.state())
 
-            val saved = store.saveDrawings("10", ScadaDrawingSave(original.revision, listOf(local), emptyMap()))
+            val saved = store.saveDrawings(ScadaDrawingSave(original.revision, listOf(local), emptyMap()))
             assertEquals("local", saved.assets.single().code)
             assertFailsWith<AuthorizationException> {
-                store.saveDrawings("10", ScadaDrawingSave(saved.revision, listOf(foreign), emptyMap()))
+                store.saveDrawings(ScadaDrawingSave(saved.revision, listOf(foreign), emptyMap()))
             }
-            assertEquals(saved, store.state("10"))
+            assertEquals(saved, store.state())
         }
     }
 
     @Test
-    fun `大屏引用的画面不能删除且保存失败不修改项目修订`(@TempDir directory: Path) {
+    fun `大屏引用的画面不能删除且保存失败不修改租户修订`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
             val screen = mapOf("id" to "process", "name" to "工艺画面", "scadaDrawing" to mapOf("nodes" to emptyList<Any>()))
-            val saved = store.saveDrawings("10", ScadaDrawingSave("0", listOf(screen), emptyMap()))
+            val saved = store.saveDrawings(ScadaDrawingSave("0", listOf(screen), emptyMap()))
             val dashboard = ScadaResourceSave(expectedRevision = "0", code = "overview", name = "总览", kind = "DASHBOARD",
                 content = mapOf("version" to 1, "title" to "总览", "canvas" to mapOf("width" to 1920, "height" to 1080),
                     "widgets" to listOf(mapOf("id" to "screen", "type" to "SCREEN_REF", "rect" to listOf(0, 0, 400, 300),
                         "viewId" to "process"))))
             assertFailsWith<ValidationException> {
-                store.saveResource("10", dashboard.copy(content = dashboard.content + ("widgets" to
+                store.saveResource(dashboard.copy(content = dashboard.content + ("widgets" to
                     listOf(mapOf("id" to "screen", "type" to "SCREEN_REF", "rect" to listOf(0, 0, 400, 300),
                         "viewId" to "missing")))))
             }
-            assertEquals(saved, store.state("10"))
-            store.saveResource("10", dashboard)
-            val before = store.state("10")
+            assertEquals(saved, store.state())
+            store.saveResource(dashboard)
+            val before = store.state()
             val blocked = assertFailsWith<BusinessException> {
-                store.saveDrawings("10", ScadaDrawingSave(before.revision, emptyList(), emptyMap()))
+                store.saveDrawings(ScadaDrawingSave(before.revision, emptyList(), emptyMap()))
             }
             assertEquals(409, blocked.code)
             assertContains(blocked.message.orEmpty(), "总览")
-            assertEquals(before, store.state("10"))
+            assertEquals(before, store.state())
             val renamed = screen + ("name" to "工艺画面新名称")
-            val updated = store.saveDrawings("10", ScadaDrawingSave(before.revision, listOf(renamed), emptyMap()))
+            val updated = store.saveDrawings(ScadaDrawingSave(before.revision, listOf(renamed), emptyMap()))
             assertEquals("工艺画面新名称", updated.assets.single { it.kind == "SCREEN" }.name)
             val current = updated.assets.single { it.kind == "DASHBOARD" }
-            store.deleteResource("10", ScadaResourceDelete(current.id, current.revision))
-            store.saveDrawings("10", ScadaDrawingSave(store.state("10").revision, emptyList(), emptyMap()))
-            assertTrue(store.state("10").assets.isEmpty())
+            store.deleteResource(ScadaResourceDelete(current.id, current.revision))
+            store.saveDrawings(ScadaDrawingSave(store.state().revision, emptyList(), emptyMap()))
+            assertTrue(store.state().assets.isEmpty())
         }
     }
 
     @Test
     fun `画面及变量具有稳定身份并在重启后保留且并发更新只有一次成功`(@TempDir directory: Path) {
         fixture(directory) { database, context, store ->
-            val variable = store.saveResource("10", variable()).assets.single()
+            val variable = store.saveResource(variable()).assets.single()
             val view = mapOf("id" to "drawing-1", "name" to "泵站", "scadaDrawing" to mapOf("nodes" to listOf(mapOf("binding" to mapOf("variableId" to variable.id)))))
-            val state = store.saveDrawings("10", ScadaDrawingSave("1", listOf(view), mapOf("start" to "drawing-1")))
+            val state = store.saveDrawings(ScadaDrawingSave("1", listOf(view), mapOf("start" to "drawing-1")))
             val screen = state.assets.single { it.kind == "SCREEN" }
             assertEquals(2, state.assets.size)
             assertEquals("2", state.revision)
             database.read { connection ->
-                val count = connection.rows("""SELECT count(*) FROM iot_asset_relation r
-                    JOIN iot_node n ON n.id=r.from_node_id JOIN iot_node p ON p.id=r.to_node_id
-                    WHERE n.source_type='iot_scada_asset' AND p.source_id=10 AND r.relation='PROJECT'""") { it.getInt(1) }.single()
+                // 项目维度退役后，画面与变量只登记为租户内的资产节点，不再产生 PROJECT 关系边。
+                val count = connection.rows("""SELECT count(*) FROM iot_node
+                    WHERE source_type='iot_scada_asset' AND tenant_id=1 AND archived=false""") { it.getInt(1) }.single()
                 assertEquals(2, count)
+                assertEquals(0, connection.rows("SELECT count(*) FROM iot_asset_relation WHERE relation='PROJECT'") { it.getInt(1) }.single())
             }
             val executor = Executors.newFixedThreadPool(2)
             try {
                 val input = variable().copy(id = variable.id, expectedRevision = "1", content = variable.content + ("value" to 42))
-                val results = (1..2).map { executor.submit<Boolean> { runCatching { store.saveResource("10", input) }.isSuccess } }.map { it.get() }
+                val results = (1..2).map { executor.submit<Boolean> { runCatching { store.saveResource(input) }.isSuccess } }.map { it.get() }
                 assertEquals(1, results.count { it })
             } finally {
                 executor.shutdownNow()
             }
-            val reloaded = ScadaAssetStore(database, ProjectAccess(source, context), context).state("10")
+            val reloaded = ScadaAssetStore(database, context).state()
             assertEquals(screen.id, reloaded.assets.single { it.kind == "SCREEN" }.id)
             assertEquals(42, reloaded.assets.single { it.id == variable.id }.content["value"])
-            assertFailsWith<BusinessException> { store.deleteResource("10", ScadaResourceDelete(variable.id, "2")) }
-            store.saveDrawings("10", ScadaDrawingSave(reloaded.revision, emptyList(), emptyMap()))
-            store.deleteResource("10", ScadaResourceDelete(variable.id, "2"))
-            assertTrue(store.state("10").assets.isEmpty())
+            assertFailsWith<BusinessException> { store.deleteResource(ScadaResourceDelete(variable.id, "2")) }
+            store.saveDrawings(ScadaDrawingSave(reloaded.revision, emptyList(), emptyMap()))
+            store.deleteResource(ScadaResourceDelete(variable.id, "2"))
+            assertTrue(store.state().assets.isEmpty())
             val archived = database.read { connection -> connection.rows("SELECT archived FROM iot_node WHERE source_type='iot_scada_asset' AND source_id=?", screen.id.toLong()) { it.getBoolean(1) }.single() }
             assertTrue(archived)
         }
     }
 
     @Test
-    fun `所有资产操作复用项目成员及工程权限并隔离租户`(@TempDir directory: Path) {
+    fun `所有资产操作复用工程权限并隔离租户`(@TempDir directory: Path) {
         fixture(directory) { database, context, store ->
-            val saved = store.saveResource("10", variable()).assets.single()
-            assertFailsWith<AuthorizationException> { store.state("20") }
+            val saved = store.saveResource(variable()).assets.single()
             context.tenant = 2
-            assertTrue(store.state("10").assets.isEmpty())
-            assertFailsWith<NotFoundException> { store.saveResource("10", variable().copy(id = saved.id, expectedRevision = "1")) }
+            assertTrue(store.state().assets.isEmpty())
+            assertFailsWith<NotFoundException> { store.saveResource(variable().copy(id = saved.id, expectedRevision = "1")) }
             context.tenant = 1
             context.permissions = emptySet()
-            assertEquals(saved.id, store.state("10").assets.single().id)
-            assertFailsWith<AuthorizationException> { store.saveResource("10", variable()) }
+            assertEquals(saved.id, store.state().assets.single().id)
+            assertFailsWith<AuthorizationException> { store.saveResource(variable()) }
             context.permissions = setOf("scada:engineering:access")
-            database.transaction { it.execute("DELETE FROM iot_project_do_user_mapping WHERE user_id=1") }
-            assertFailsWith<AuthorizationException> { store.state("10") }
-            assertFailsWith<AuthorizationException> { store.deleteResource("10", ScadaResourceDelete(saved.id, "1")) }
+            assertEquals(saved.id, store.state().assets.single().id)
         }
     }
 
     @Test
     fun `函数引用和画面变量归属不能绕过且生成模型没有通用写入入口`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            val fn = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "Scale", name = "标定", kind = "FUNCTION", content = mapOf("params" to listOf("x"), "body" to "Scale = x * 2", "returns" to "number"))).assets.single()
-            store.saveResource("10", variable().copy(code = "computed", content = mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "Scale(10)")))
-            assertFailsWith<BusinessException> { store.deleteResource("10", ScadaResourceDelete(fn.id, "1")) }
-            assertFailsWith<ValidationException> { store.saveResource("10", variable().copy(content = variable().content + ("value" to "bad"))) }
+            val fn = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "Scale", name = "标定", kind = "FUNCTION", content = mapOf("params" to listOf("x"), "body" to "Scale = x * 2", "returns" to "number"))).assets.single()
+            store.saveResource(variable().copy(code = "computed", content = mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "Scale(10)")))
+            assertFailsWith<BusinessException> { store.deleteResource(ScadaResourceDelete(fn.id, "1")) }
+            assertFailsWith<ValidationException> { store.saveResource(variable().copy(content = variable().content + ("value" to "bad"))) }
             val drawing = mapOf("id" to "view-1", "name" to "画面", "scadaDrawing" to mapOf("nodes" to listOf(mapOf("binding" to mapOf("variableId" to "999")))))
-            assertFailsWith<ValidationException> { store.saveDrawings("10", ScadaDrawingSave("2", listOf(drawing), emptyMap())) }
+            assertFailsWith<ValidationException> { store.saveDrawings(ScadaDrawingSave("2", listOf(drawing), emptyMap())) }
             val route = runtimeMetadataSnapshot().routes.getValue("iotScadaAsset")
             assertTrue(route.enabledOperations.isEmpty())
             assertEquals("/iot/scada-asset", route.path)
@@ -970,9 +955,9 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `大屏引用项目变量并在删除前校验影响面`(@TempDir directory: Path) {
+    fun `大屏引用租户变量并在删除前校验影响面`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            val variable = store.saveResource("10", variable()).assets.single()
+            val variable = store.saveResource(variable()).assets.single()
             val widget = mapOf(
                 "id" to "w1", "type" to "SYMBOL", "symbol" to "vertical-tank", "rect" to listOf(0, 0, 200, 200),
                 "binding" to mapOf("variableId" to variable.id),
@@ -983,38 +968,38 @@ class ScadaAssetStoreTest {
                 "widgets" to listOf(widget),
             )
             val input = ScadaResourceSave(expectedRevision = "0", code = "overview", name = "运行总览", kind = "DASHBOARD", content = content)
-            val dashboard = store.saveResource("10", input).assets.single { it.kind == "DASHBOARD" }
-            assertEquals(1, store.state("10").assets.count { it.kind == "DASHBOARD" })
+            val dashboard = store.saveResource(input).assets.single { it.kind == "DASHBOARD" }
+            assertEquals(1, store.state().assets.count { it.kind == "DASHBOARD" })
             // 引用中的变量不能归档，错误信息必须指出使用方。
-            val blocked = assertFailsWith<BusinessException> { store.deleteResource("10", ScadaResourceDelete(variable.id, "1")) }
+            val blocked = assertFailsWith<BusinessException> { store.deleteResource(ScadaResourceDelete(variable.id, "1")) }
             assertContains(blocked.message.orEmpty(), "运行总览")
             assertFailsWith<ValidationException> {
-                store.saveResource("10", input.copy(code = "bad-ref", content = content + ("widgets" to listOf(widget + ("binding" to mapOf("variableId" to "999"))))))
+                store.saveResource(input.copy(code = "bad-ref", content = content + ("widgets" to listOf(widget + ("binding" to mapOf("variableId" to "999"))))))
             }
-            assertFailsWith<ValidationException> { store.saveResource("10", input.copy(code = "bad-version", content = content + ("version" to 2))) }
+            assertFailsWith<ValidationException> { store.saveResource(input.copy(code = "bad-version", content = content + ("version" to 2))) }
             assertFailsWith<ValidationException> {
-                store.saveResource("10", input.copy(code = "bad-canvas", content = content + ("canvas" to mapOf("width" to 10, "height" to 10))))
-            }
-            assertFailsWith<ValidationException> {
-                store.saveResource("10", input.copy(code = "bad-type", content = content + ("widgets" to listOf(widget + ("type" to "SCRIPT")))))
+                store.saveResource(input.copy(code = "bad-canvas", content = content + ("canvas" to mapOf("width" to 10, "height" to 10))))
             }
             assertFailsWith<ValidationException> {
-                store.saveResource("10", input.copy(code = "bad-size", content = content + ("widgets" to listOf(widget + ("rect" to listOf(0, 0, 0, 200))))))
+                store.saveResource(input.copy(code = "bad-type", content = content + ("widgets" to listOf(widget + ("type" to "SCRIPT")))))
+            }
+            assertFailsWith<ValidationException> {
+                store.saveResource(input.copy(code = "bad-size", content = content + ("widgets" to listOf(widget + ("rect" to listOf(0, 0, 0, 200))))))
             }
             // 大屏与变量、函数分开计数，删除大屏后变量才可归档。
-            assertEquals(2, store.state("10").assets.size)
-            store.deleteResource("10", ScadaResourceDelete(dashboard.id, dashboard.revision))
-            assertTrue(store.state("10").assets.none { it.kind == "DASHBOARD" })
-            store.deleteResource("10", ScadaResourceDelete(variable.id, variable.revision))
-            assertTrue(store.state("10").assets.isEmpty())
+            assertEquals(2, store.state().assets.size)
+            store.deleteResource(ScadaResourceDelete(dashboard.id, dashboard.revision))
+            assertTrue(store.state().assets.none { it.kind == "DASHBOARD" })
+            store.deleteResource(ScadaResourceDelete(variable.id, variable.revision))
+            assertTrue(store.state().assets.isEmpty())
         }
     }
 
     @Test
     fun `真实 Controller 读取数值并返回修订冲突`(@TempDir directory: Path) {
         fixture(directory) { database, context, store ->
-            val resource = store.saveResource("10", variable()).assets.single()
-            val changeId = store.changes("10", resource.id, 1, 10).list.single().id
+            val resource = store.saveResource(variable()).assets.single()
+            val changeId = store.changes(resource.id, 1, 10).list.single().id
             testApplication {
                 application {
                     configurePlatformWeb()
@@ -1029,77 +1014,56 @@ class ScadaAssetStoreTest {
                         store,
                         ScadaRuntimeStore(database, store, context),
                         ScadaAssetPreview(store, telemetry, evaluator),
-                        ScadaAssetImport(store, evaluator),
                         flows,
                         actions,
                     )
                     routing { controller.install(this) }
                 }
-                val state = client.get("/iot/scada-asset/state?projectId=10").bodyAsText()
+                val state = client.get("/iot/scada-asset/state").bodyAsText()
                 assertContains(state, "\"value\":10")
-                val version = client.get("/iot/scada-asset/changes/$changeId?projectId=10&assetId=${resource.id}").bodyAsText()
+                val version = client.get("/iot/scada-asset/changes/$changeId?assetId=${resource.id}").bodyAsText()
                 assertContains(version, "\"value\":10")
-                val response = client.put("/iot/scada-asset/resource?projectId=10") {
+                val response = client.put("/iot/scada-asset/resource") {
                     contentType(ContentType.Application.Json)
                     setBody("""{"id":"${resource.id}","expectedRevision":"0","code":"temperature","name":"温度","kind":"VARIABLE","content":{"type":"number","source":"INTERNAL","value":20}}""")
                 }
                 assertContains(response.bodyAsText(), "409")
-                assertEquals(10, store.state("10").assets.single().content["value"])
-                val trial = client.post("/iot/scada-asset/preview?projectId=10") {
+                assertEquals(10, store.state().assets.single().content["value"])
+                val trial = client.post("/iot/scada-asset/preview") {
                     contentType(ContentType.Application.Json)
                     setBody("""{"resource":{"id":"${resource.id}","expectedRevision":"1","code":"temperature","name":"温度","kind":"VARIABLE","content":{"type":"number","source":"INTERNAL","value":25}},"arguments":[]}""")
                 }
                 assertContains(trial.bodyAsText(), "\"value\":25")
                 assertContains(trial.bodyAsText(), "\"quality\":\"GOOD\"")
-                assertEquals(10, store.state("10").assets.single().content["value"])
-                val configured = client.put("/iot/scada-asset/runtime?projectId=10") {
+                assertEquals(10, store.state().assets.single().content["value"])
+                val configured = client.put("/iot/scada-asset/runtime") {
                     contentType(ContentType.Application.Json)
                     setBody("""{"expectedRevision":"1","enabled":true,"intervalMillis":1000,"historyEnabled":true,"retentionDays":30}""")
                 }
                 assertContains(configured.bodyAsText(), "\"enabled\":true")
-                assertContains(client.get("/iot/scada-asset/runtime?projectId=10").bodyAsText(), "WAITING")
-                assertContains(client.get("/iot/scada-asset/history?projectId=10&assetId=${resource.id}&from=0&to=100&pageNo=1&pageSize=10").bodyAsText(), "\"total\":0")
-                database.transaction { it.execute("INSERT INTO iot_project_do_user_mapping VALUES(20,1)") }
-                val revision = store.state("10").revision
-                val importPlan = client.post("/iot/scada-asset/import-preview?projectId=20") {
-                    contentType(ContentType.Application.Json)
-                    setBody("""{"sourceProjectId":"10","modules":["variables"]}""")
-                }
-                assertContains(importPlan.bodyAsText(), "\"canImport\":true")
-                assertFalse(store.state("20").initialized)
-                val imported = client.post("/iot/scada-asset/import?projectId=20") {
-                    contentType(ContentType.Application.Json)
-                    setBody("""{"sourceProjectId":"10","modules":["variables"],"sourceRevision":"$revision","expectedRevision":"0"}""")
-                }
-                assertContains(imported.bodyAsText(), "\"value\":10")
-                assertNotEquals(resource.id, store.state("20").assets.single().id)
-                val staleImport = client.post("/iot/scada-asset/import?projectId=20") {
-                    contentType(ContentType.Application.Json)
-                    setBody("""{"sourceProjectId":"10","modules":["variables"],"sourceRevision":"$revision","expectedRevision":"0"}""")
-                }
-                assertContains(staleImport.bodyAsText(), "409")
-                assertEquals(1, store.state("20").assets.size)
-                val action = client.post("/iot/scada-asset/actions?projectId=10") {
+                assertContains(client.get("/iot/scada-asset/runtime").bodyAsText(), "WAITING")
+                assertContains(client.get("/iot/scada-asset/history?assetId=${resource.id}&from=0&to=100&pageNo=1&pageSize=10").bodyAsText(), "\"total\":0")
+                val action = client.post("/iot/scada-asset/actions") {
                     contentType(ContentType.Application.Json)
                     setBody("""{"type":"SET_VARIABLE","target":"temperature","value":42}""")
                 }
                 assertContains(action.bodyAsText(), "\"status\":\"COMPLETED\"")
-                assertEquals(42, store.state("10").assets.single().content["value"])
+                assertEquals(42, store.state().assets.single().content["value"])
                 context.permissions = emptySet()
-                val denied = client.post("/iot/scada-asset/actions?projectId=10") {
+                val denied = client.post("/iot/scada-asset/actions") {
                     contentType(ContentType.Application.Json)
                     setBody("""{"type":"SET_VARIABLE","target":"temperature","value":84}""")
                 }
                 assertContains(denied.bodyAsText(), "\"code\":403")
                 assertContains(denied.bodyAsText(), "需要工程权限")
-                assertEquals(42, store.state("10").assets.single().content["value"])
+                assertEquals(42, store.state().assets.single().content["value"])
                 context.permissions = setOf("scada:engineering:access")
             }
         }
     }
 
     @Test
-    fun `流程资产按项目保存校验并按有向无环图执行`(@TempDir directory: Path) {
+    fun `流程资产按租户保存校验并按有向无环图执行`(@TempDir directory: Path) {
         fixture(directory) { database, context, store ->
             // 合法流程：注入 -> 条件为真 -> 函数 -> 最终输出变量。
             val content: Map<String, Any?> = mapOf(
@@ -1116,35 +1080,35 @@ class ScadaAssetStoreTest {
                     mapOf("connectionId" to "c3", "fromNodeId" to "function-1", "fromPort" to "out", "toNodeId" to "out-1", "toPort" to "in")
                 )
             )
-            val saved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "level_flow", name = "液位流程", kind = "FLOW", content = content)).assets.single { it.kind == "FLOW" }
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "level_flow", name = "液位流程", kind = "FLOW", content = content)).assets.single { it.kind == "FLOW" }
             assertEquals("FLOW", saved.kind)
-            val updated = store.saveResource("10", ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
+            val updated = store.saveResource(ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
                 code = saved.code, name = "液位监测流程", kind = "FLOW", content = content)).assets.single { it.kind == "FLOW" }
             assertEquals(saved.id, updated.id)
             assertEquals("2", updated.revision)
-            assertEquals("液位监测流程", store.flow("10", "level_flow").name)
+            assertEquals("液位监测流程", store.flow("level_flow").name)
             assertFailsWith<BusinessException> {
-                store.saveResource("10", ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
+                store.saveResource(ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
                     code = saved.code, name = "过期编辑", kind = "FLOW", content = content))
             }
 
             // 列表与单项读取复用同一份资产。
-            val summary = store.flows("10").single()
+            val summary = store.flows().single()
             assertEquals("level_flow", summary.code)
             assertEquals(4, summary.nodeCount)
-            assertEquals("level_flow", store.flow("10", "level_flow").code)
+            assertEquals("level_flow", store.flow("level_flow").code)
 
             // 悬空连线与环都在保存前被拒绝。
             val dangling: Map<String, Any?> = content + ("connections" to listOf(mapOf("connectionId" to "x", "fromNodeId" to "inject-1", "fromPort" to "out", "toNodeId" to "ghost", "toPort" to "in")))
-            assertFailsWith<ValidationException> { store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "bad_flow", name = "坏流程", kind = "FLOW", content = dangling)) }
+            assertFailsWith<ValidationException> { store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "bad_flow", name = "坏流程", kind = "FLOW", content = dangling)) }
             val extra: List<Any> = listOf(mapOf("connectionId" to "c4", "fromNodeId" to "out-1", "fromPort" to "out", "toNodeId" to "inject-1", "toPort" to "in"))
             val cyclic = content + ("connections" to ((content.getValue("connections") as List<*>) + extra))
-            assertFailsWith<ValidationException> { store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "cycle_flow", name = "环流程", kind = "FLOW", content = cyclic)) }
+            assertFailsWith<ValidationException> { store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "cycle_flow", name = "环流程", kind = "FLOW", content = cyclic)) }
 
             // 设备节点缺少设备标识时拒绝保存。
             val missingDevice = mapOf("version" to 1, "connections" to emptyList<Any>(),
                 "nodes" to listOf(mapOf("nodeId" to "read-1", "type" to "DEVICE_READ", "name" to "读取", "config" to mapOf("propertyKey" to "temperature"))))
-            assertFailsWith<ValidationException> { store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "no_device", name = "缺设备", kind = "FLOW", content = missingDevice)) }
+            assertFailsWith<ValidationException> { store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "no_device", name = "缺设备", kind = "FLOW", content = missingDevice)) }
         }
     }
 
@@ -1167,11 +1131,7 @@ class ScadaAssetStoreTest {
             DatabaseRuntime.migrate(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
-            database.transaction { connection ->
-                connection.execute("INSERT INTO iot_project(id,name,node_type,create_time,creator) VALUES (10,'项目甲','PROJECT',CURRENT_TIMESTAMP,3),(20,'项目乙','PROJECT',CURRENT_TIMESTAMP,3)")
-                connection.execute("INSERT INTO iot_project_do_user_mapping VALUES(10,1)")
-            }
-            test(database, context, ScadaAssetStore(database, ProjectAccess(source, context), context))
+            test(database, context, ScadaAssetStore(database, context))
         }
     }
 

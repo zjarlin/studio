@@ -59,7 +59,7 @@ interface ArchivedAsset {
   revision: string
 }
 
-const props = defineProps<{ projectId: string; kind: 'VARIABLE' | 'FUNCTION' }>()
+const props = defineProps<{ kind: 'VARIABLE' | 'FUNCTION' }>()
 const emit = defineEmits<{ dirty: [value: boolean]; saving: [value: boolean] }>()
 const { t } = useI18n()
 const route = useRoute()
@@ -148,7 +148,7 @@ const form = reactive({
   returns: 'number'
 })
 const entries = computed(() => assets.value.filter((asset) => asset.kind === props.kind))
-// 一个项目最多 1000 个变量与函数，列表必须能检索与排序，而不是只靠滚动。
+// 一个租户最多 1000 个变量与函数，列表必须能检索与排序，而不是只靠滚动。
 const query = ref('')
 const sort = ref<'code' | 'name' | 'value'>('code')
 const visibleEntries = computed(() =>
@@ -373,7 +373,7 @@ async function load() {
   busy.value = true
   error.value = ''
   try {
-    const result = await scadaClient.scadaViews({ action: 'assets', projectId: props.projectId })
+    const result = await scadaClient.scadaViews({ action: 'assets' })
     if (current !== loadId || disposed) return
     if (!result.assets) throw new Error(t('scada.assetUnavailable'))
     assets.value = result.assets
@@ -403,21 +403,20 @@ async function reload() {
 
 async function loadRecycle(page = recycle.page) {
   const requestId = ++recycleRequest
-  const projectId = props.projectId
   const kind = recycle.kind
   recycle.loading = true
   recycle.error = ''
   try {
     const result = await request.get<{ list: ArchivedAsset[]; total: number | string }>({
       url: '/iot/scada-asset/archived',
-      params: { projectId, kind, pageNo: page, pageSize: 20 }
+      params: { kind, pageNo: page, pageSize: 20 }
     })
-    if (requestId !== recycleRequest || projectId !== props.projectId || kind !== recycle.kind) return
+    if (requestId !== recycleRequest || kind !== recycle.kind) return
     recycle.rows = result.list ?? []
     recycle.total = Number(result.total ?? 0)
     recycle.page = page
   } catch (cause) {
-    if (requestId !== recycleRequest || projectId !== props.projectId || kind !== recycle.kind) return
+    if (requestId !== recycleRequest || kind !== recycle.kind) return
     recycle.error = String((cause as Error).message ?? cause)
   } finally {
     if (requestId === recycleRequest) recycle.loading = false
@@ -439,7 +438,6 @@ async function changeRecycleKind(value: string | number | boolean | undefined) {
 }
 
 async function restoreArchived(asset: ArchivedAsset) {
-  const projectId = props.projectId
   const kind = recycle.kind
   try {
     await ElMessageBox.confirm(t('scada.recycleConfirm', { name: asset.name }), t('scada.confirmChange'), {
@@ -448,7 +446,7 @@ async function restoreArchived(asset: ArchivedAsset) {
   } catch {
     return
   }
-  if (projectId !== props.projectId || kind !== recycle.kind) return
+  if (kind !== recycle.kind) return
   recycle.saving = true
   busy.value = true
   assetSaving.value = true
@@ -456,10 +454,9 @@ async function restoreArchived(asset: ArchivedAsset) {
   try {
     const result = await request.post<{ assets: ScadaResource[] }>({
       url: '/iot/scada-asset/restore-resource',
-      params: { projectId },
       data: { id: asset.id, expectedRevision: asset.revision }
     })
-    if (projectId !== props.projectId || kind !== recycle.kind) return
+    if (kind !== recycle.kind) return
     if (!result.assets?.some((entry) => entry.id === asset.id && entry.kind === kind)) {
       throw new Error(t('scada.assetUnavailable'))
     }
@@ -488,7 +485,7 @@ async function restoreArchived(asset: ArchivedAsset) {
 }
 
 watch(
-  () => [props.projectId, props.kind],
+  () => props.kind,
   () => {
     recycleRequest++
     recycle.visible = false
@@ -516,14 +513,13 @@ async function restoreVersion(changeId: string) {
   try {
     const version = await request.get<AssetVersion>({
       url: `/iot/scada-asset/changes/${encodeURIComponent(changeId)}`,
-      params: { projectId: props.projectId, assetId: current.id }
+      params: { assetId: current.id }
     })
     if (version.assetId !== current.id || version.code !== current.code || version.kind !== current.kind) {
       throw new Error(t('scada.assetUnavailable'))
     }
     const result = await scadaClient.scadaViews({
       action: 'save-asset',
-      projectId: props.projectId,
       resource: {
         id: current.id,
         expectedRevision: current.revision,
@@ -662,7 +658,6 @@ async function save() {
     }
     const result = await scadaClient.scadaViews({
       action: 'save-asset',
-      projectId: props.projectId,
       resource: draft.value
     })
     if (!result.assets) throw new Error(t('scada.assetUnavailable'))
@@ -699,7 +694,6 @@ async function remove() {
   try {
     const result = await scadaClient.scadaViews({
       action: 'delete-asset',
-      projectId: props.projectId,
       id: selected.value.id,
       expectedRevision: selected.value.revision
     })
@@ -735,7 +729,7 @@ function tableActionType(action: string) {
           : 'danger'
 }
 
-/** 打开点表：先读取当前项目导出的文本，直接在对话框内编辑。 */
+/** 打开点表：先读取当前租户导出的文本，直接在对话框内编辑。 */
 async function openTable() {
   if (busy.value) return
   table.visible = true
@@ -744,8 +738,7 @@ async function openTable() {
   table.busy = true
   try {
     const result = await request.get<{ text: string }>({
-      url: tableLabels.value.path,
-      params: { projectId: props.projectId }
+      url: tableLabels.value.path
     })
     table.text = result.text ?? ''
   } catch (cause) {
@@ -765,7 +758,6 @@ async function validateTable() {
     if (!table.text.trim()) throw new Error(t('scada.variableTableEmpty'))
     table.plan = await request.post<VariableTablePlan>({
       url: tableLabels.value.path,
-      params: { projectId: props.projectId },
       data: { text: table.text, deleteMissing: table.deleteMissing }
     })
   } catch (cause) {
@@ -802,7 +794,6 @@ async function saveTable() {
   try {
     const result = await request.put<{ assets?: ScadaResource[] }>({
       url: tableLabels.value.path,
-      params: { projectId: props.projectId },
       data: { expectedRevision: plan.revision, text: table.text, deleteMissing: table.deleteMissing }
     })
     if (!result.assets) throw new Error(t('scada.assetUnavailable'))
@@ -828,8 +819,7 @@ async function poll() {
   if (disposed || props.kind !== 'VARIABLE') return
   try {
     const result = await request.get<VariableRuntime>({
-      url: '/iot/scada-asset/runtime',
-      params: { projectId: props.projectId }
+      url: '/iot/scada-asset/runtime'
     })
     if (disposed) return
     runtime.value = result
@@ -850,8 +840,7 @@ async function searchDevices(keyword = '') {
       params: {
         pageNo: 1,
         pageSize: 50,
-        deviceName: keyword || undefined,
-        projectId: props.projectId
+        deviceName: keyword || undefined
       }
     })
     if (!disposed) devices.value = result.list
@@ -889,7 +878,6 @@ watch(
 )
 onBeforeRouteUpdate(async (to) => {
   if (
-    to.query.project !== props.projectId ||
     to.query.tool !== route.query.tool ||
     to.query.asset === route.query.asset ||
     !dirty.value
@@ -952,7 +940,6 @@ onBeforeUnmount(() => {
     <ElAlert v-if="runtimeError" :title="runtimeError" type="warning" :closable="false" />
     <VariableRuntimeControls
       v-if="kind === 'VARIABLE' && initialized && runtime"
-      :project-id="projectId"
       :state="runtime"
       @dirty="runtimeDirty = $event"
       @saving="runtimeSaving = $event"
@@ -1187,7 +1174,6 @@ onBeforeUnmount(() => {
         </template>
         <ResourcePreview
           :key="selected?.id ?? 'new'"
-          :project-id="projectId"
           :resource="draft"
           :disabled="busy"
         />
@@ -1213,7 +1199,6 @@ onBeforeUnmount(() => {
         <AssetChanges
           v-if="selected"
           ref="changes"
-          :project-id="projectId"
           :asset-id="selected.id"
           :current-revision="selected.revision"
           :disabled="busy"
@@ -1222,7 +1207,6 @@ onBeforeUnmount(() => {
         <VariableHistory
           v-if="kind === 'VARIABLE' && selected"
           :key="selected.id"
-          :project-id="projectId"
           :asset-id="selected.id"
           :engineering="selectedEngineering"
           :alarm="selectedAlarm"

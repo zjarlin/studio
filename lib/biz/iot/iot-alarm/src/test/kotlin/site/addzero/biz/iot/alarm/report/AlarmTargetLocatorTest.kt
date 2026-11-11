@@ -3,7 +3,6 @@ package site.addzero.biz.iot.alarm.report
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.biz.iot.assembly.*
-import site.addzero.biz.iot.project.ProjectAccess
 import site.addzero.biz.iot.scada.ScadaAssetStore
 import site.addzero.biz.iot.scada.ScadaDrawingSave
 import site.addzero.biz.iot.scada.ScadaResourceSave
@@ -18,12 +17,12 @@ class AlarmTargetLocatorTest {
     @Test
     fun `按位号身份精确定位到画面与图元`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            val level = store.saveResource("10", variable("level", "液位")).assets.single { it.code == "level" }
-            val other = store.saveResource("10", variable("other", "压力")).assets.single { it.code == "other" }
+            val level = store.saveResource(variable("level", "液位")).assets.single { it.code == "level" }
+            val other = store.saveResource(variable("other", "压力")).assets.single { it.code == "other" }
             val locator = AlarmTargetLocator(store)
             // 画面 A 有两个图元引用液位（其中一个没有标签），画面 B 引用压力。
-            val revision = store.state("10").revision
-            store.saveDrawings("10", ScadaDrawingSave(revision, listOf(
+            val revision = store.state().revision
+            store.saveDrawings(ScadaDrawingSave(revision, listOf(
                 screen("view-a", "主画面", listOf(
                     node("n1", level.id, "液位"),
                     node("n2", level.id, ""),
@@ -32,34 +31,34 @@ class AlarmTargetLocatorTest {
                 screen("view-b", "备用画面", listOf(node("n1", other.id, "压力"))),
             ), emptyMap()))
 
-            val targets = locator.locate("10", "level")
+            val targets = locator.locate("level")
             assertEquals(2, targets.size)
             assertEquals(listOf("view-a" to "n1", "view-a" to "n2"), targets.map { it.viewId to it.nodeId })
             assertEquals(listOf("液位", ""), targets.map { it.nodeLabel })
             assertEquals(listOf("主画面", "主画面"), targets.map { it.viewName })
 
             // 其他位号只命中引用它的画面；未知或空标识返回空列表，不抛异常。
-            assertEquals(listOf("view-a" to "n3", "view-b" to "n1"), locator.locate("10", "other").map { it.viewId to it.nodeId })
-            assertEquals(emptyList(), locator.locate("10", "不存在"))
-            assertEquals(emptyList(), locator.locate("10", "  "))
+            assertEquals(listOf("view-a" to "n3", "view-b" to "n1"), locator.locate("other").map { it.viewId to it.nodeId })
+            assertEquals(emptyList(), locator.locate("不存在"))
+            assertEquals(emptyList(), locator.locate("  "))
         }
     }
 
     @Test
     fun `定位是只读的且按画面与图元排序稳定`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
-            val level = store.saveResource("10", variable("level", "液位")).assets.single { it.code == "level" }
-            val revision = store.state("10").revision
-            store.saveDrawings("10", ScadaDrawingSave(revision, listOf(
+            val level = store.saveResource(variable("level", "液位")).assets.single { it.code == "level" }
+            val revision = store.state().revision
+            store.saveDrawings(ScadaDrawingSave(revision, listOf(
                 screen("view-b", "乙画面", listOf(node("n2", level.id, "乙2"), node("n1", level.id, "乙1"))),
                 screen("view-a", "甲画面", listOf(node("n9", level.id, "甲9"))),
             ), emptyMap()))
             val locator = AlarmTargetLocator(store)
-            val before = store.state("10")
-            val targets = locator.locate("10", "level")
+            val before = store.state()
+            val targets = locator.locate("level")
             assertEquals(listOf("view-a" to "n9", "view-b" to "n1", "view-b" to "n2"), targets.map { it.viewId to it.nodeId })
             // 定位不写库：修订与资产完全不变。
-            val after = store.state("10")
+            val after = store.state()
             assertEquals(before.revision, after.revision)
             assertEquals(before.assets, after.assets)
         }
@@ -71,11 +70,7 @@ class AlarmTargetLocatorTest {
             DatabaseRuntime.migrate(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
-            database.transaction { connection ->
-                connection.execute("INSERT INTO iot_project(id,name,node_type,create_time,creator) VALUES (10,'项目甲','PROJECT',CURRENT_TIMESTAMP,3)")
-                connection.execute("INSERT INTO iot_project_do_user_mapping VALUES(10,1)")
-            }
-            test(database, context, ScadaAssetStore(database, ProjectAccess(source, context), context))
+            test(database, context, ScadaAssetStore(database, context))
         }
     }
 

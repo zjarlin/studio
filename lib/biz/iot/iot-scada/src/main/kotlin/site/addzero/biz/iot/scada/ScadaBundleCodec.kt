@@ -9,8 +9,8 @@ internal const val SCADA_BUNDLE_VERSION = 1
 internal const val SCADA_BUNDLE_MAX_ASSETS = 5000
 
 /**
- * 导出：把项目资产转成只带标识引用、可离线保存的工程包。
- * 画面与大屏里的变量引用由内部身份换成位号标识，因此导出包可以跨项目重建。
+ * 导出：把租户资产转成只带标识引用、可离线保存的工程包。
+ * 画面与大屏里的变量引用由内部身份换成位号标识，因此导出包可以在任意租户重建。
  */
 internal fun exportBundle(assets: List<ScadaAsset>, layout: Map<String, Any?>, revision: String, now: Long): ScadaBundle {
     val codes = assets.associate { it.id to it.code }
@@ -21,8 +21,8 @@ internal fun exportBundle(assets: List<ScadaAsset>, layout: Map<String, Any?>, r
 }
 
 /**
- * 导入：按标识把引用还原成目标项目的变量身份。
- * 标识在目标项目里不存在时整包拒绝，不落库，避免留下指向不存在变量的坏画面。
+ * 导入：按标识把引用还原成目标租户的变量身份。
+ * 标识在目标租户里不存在时整包拒绝，不落库，避免留下指向不存在变量的坏画面。
  */
 internal fun fromBundleContent(content: Map<String, Any?>, codes: Map<String, String>): Map<String, Any?> {
     val drawing = content["scadaDrawing"] as? Map<*, *>
@@ -101,12 +101,12 @@ private fun toBundleContent(content: Map<String, Any?>, codes: Map<String, Strin
 private fun mapReferences(value: Any?, codes: Map<String, String>, from: String, to: String): Any? {
     val source = value as? Map<*, *> ?: return value
     val reference = source[from] as? String ?: return source.entries.associate { it.key as String to it.value }
-    // 导入方向是「标识在目标项目不存在」，导出方向是「身份不属于本项目」，用同一句话说明即可。
-    val code = codes[reference] ?: throw ValidationException("位号不存在或不属于本项目：$reference")
+    // 导入方向是「标识在目标租户不存在」，导出方向是「身份不属于当前租户」，用同一句话说明即可。
+    val code = codes[reference] ?: throw ValidationException("位号不存在或不属于当前租户：$reference")
     return source.entries.filter { it.key != from }.associate { it.key as String to it.value } + (to to code)
 }
 
-/** 工程包中控制输入按变量标识交换，导入时恢复目标项目的稳定身份。 */
+/** 工程包中控制输入按变量标识交换，导入时恢复目标租户的稳定身份。 */
 private fun mapControlReferences(content: Map<String, Any?>, codes: Map<String, String>, from: String, to: String): Map<String, Any?> {
     var result = content
     for (mode in listOf("fbd", "sfc")) {

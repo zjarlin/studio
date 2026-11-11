@@ -1,4 +1,4 @@
-// HTML 图元的草稿模型：把一段 HTML+CSS 变成项目图元 content。
+// HTML 图元的草稿模型：把一段 HTML+CSS 变成图元 content。
 // 与「模板」模式并列，共用同一份参数表与表达式求值；HTML 求值、清洗与快照都在
 // canvas-kernel 的 template/html-symbol.mjs，这里只做「编辑器状态 ↔ 资产 content」。
 import {
@@ -82,7 +82,7 @@ export function htmlWarnings(source) {
   }
 }
 
-/** 源码 + 参数 → 项目图元 content；parts 只是静态兜底，真实外观由 html 决定。 */
+/** 源码 + 参数 → 图元 content；parts 只是静态兜底，真实外观由 html 决定。 */
 export function symbolContentFromHtml(input) {
   const source = String(input?.source ?? '')
   const runtime = new Set(HTML_SYMBOL_RUNTIME_VARIABLES)

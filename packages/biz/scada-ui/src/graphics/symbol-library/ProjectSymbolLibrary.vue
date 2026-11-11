@@ -8,10 +8,9 @@ import SymbolRecycleDialog from './SymbolRecycleDialog.vue'
 import { useSymbolLibrary } from './use-symbol-library'
 
 // 项目图元的唯一入口：列表、导入、在线绘制、编辑和回收站。
-// 宿主只提供项目、资产数组与权限禁用态，不再复制保存/校验逻辑。
+// 宿主只提供资产数组与权限禁用态，不再复制保存/校验逻辑。
 const props = withDefaults(
   defineProps<{
-    projectId: string
     assets: ScadaResource[]
     disabled?: boolean
     /** inline：画布侧栏可折叠块；page：工作台「图元工坊」整页。 */
@@ -58,7 +57,6 @@ const {
   loadArchived,
   restore
 } = useSymbolLibrary({
-  projectId: () => props.projectId,
   assets: () => props.assets,
   disabled: () => Boolean(props.disabled),
   onAssets: (assets) => emit('assets', assets),
@@ -75,7 +73,7 @@ const {
       <div>
         <h2>图元工坊</h2>
         <p>
-          图元保存在当前项目资产库，画面引用同一份定义。新建时可直接粘贴 AI 画的标准 SVG，
+          图元保存在当前资产库，画面引用同一份定义。新建时可直接粘贴 AI 画的标准 SVG，
           也可以写模板或 HTML；模板变量会成为画布上的属性参数，事件在画布选中图元后配置。
         </p>
       </div>
@@ -150,7 +148,6 @@ const {
     ref="editDialog"
     v-model="dialogVisible"
     :symbol="form"
-    :project-id="projectId"
     :assets="assets"
     :disabled="disabled"
     :saving="saving"

@@ -51,16 +51,9 @@ class AssemblyTestServices(val source: HikariDataSource = HikariDataSource()) {
     val sessions = DeviceSessionRegistry(client)
     val operations = DeviceOperations(database, reader, records, sessions)
     val effectiveModels = EffectiveModelService(database, reader)
-    val projects = site.addzero.biz.iot.project.ProjectAccess(source, context)
-    val mover = AssetProjectMover(database, projects, context)
-    fun controller(projectContext: CallContextProvider = context) = IotAssemblyController(reader, writer, models, client, queries, operations, records,
+    fun controller() = IotAssemblyController(reader, writer, models, client, queries, operations, records,
         IotThingDescriptionController(ThingDescriptionService(database, reader), reader, operations, queries, mapper),
-        site.addzero.biz.iot.project.ProjectAccess(source, projectContext),
-        AssetProjectMover(database, site.addzero.biz.iot.project.ProjectAccess(source, projectContext), projectContext),
         effectiveModels)
-
-    fun mover(projectContext: CallContextProvider = context) =
-        AssetProjectMover(database, site.addzero.biz.iot.project.ProjectAccess(source, projectContext), projectContext)
 }
 
 fun testAssemblyController() = AssemblyTestServices().controller()

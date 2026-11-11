@@ -26,7 +26,7 @@ export const PAGE_WIDGET_DEVICE_SCENE = {
         title: '设备列表',
         mainTitle: '设备列表',
         leftTitle: '产品',
-        // 产品计数与当前项目实际设备归属不一致时会把用户引向空列表，图元设备页先不显示计数。
+        // 产品计数与当前租户实际设备归属不一致时会把用户引向空列表，图元设备页先不显示计数。
         showCount: false,
         leftWidth: 260,
         source: 'device',

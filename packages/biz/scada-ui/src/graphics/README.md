@@ -54,7 +54,7 @@ Agent 可使用 `addShape { shape }` 和 `updateShape { id, patch }`，删除仍
 - 独立消费仅提供文件编辑。工程消费使用 `managed`、`document`、`mode`、`saving`、`readings` 属性；监听 `change(document)`、`dirty(boolean)`、`mode(edit|run)`。宿主通过 `document()` 获取待保存的校验后文档，保存成功后调用组件 `markSaved(submittedDocument)`，避免将提交期间的新修改错误标为已保存。导入或下载文件不会清除工程的未保存状态。
 - 接口取值：`binding.api = { code, path?, script?, maxAgeMillis }`，与位号/设备点位互斥（二选一数据来源）。`path` 只做点号与下标访问（`data.trend[0].value`）；`script` 由同一份 VB 解释器执行，可 `Count/At/KeyAt/Join/Sum` 遍历聚合，二者至少填一项、脚本优先，上限 8192 字符。运行态把响应体解析一次后按 node 逐个求值，单节点失败只影响该节点；脚本产出的变量通过 `DrawingReading.variables` 交给模板/HTML 图元按名引用。
 - 宿主通过 `binding` 插槽提供设备与点位选择，`update({ binding })` 消费同一原子指令。绑定包含 `deviceId/key/unit/decimals/maxAgeMillis/runningValue/alarmValue`；清除绑定传 `undefined` 或 `null`。设备身份支持数字字符串、UUID 或中性标识，由宿主解析；点位不包含令牌、服务地址或可执行脚本。
-- `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now, variables)` 解析采样值、质量与时间。**位号量程驱动图元填充比例**：位号工程属性声明了有效量程（上下限都是有限数且上限大于下限）且读数是数值、质量正常时，读数回传 `fillFraction`（0..1，超量程夹取）与 `rangeMin/rangeMax`；运行态画布据此在图元上画竖向刻度条并在读数区标出量程。量程缺一边、上下限相等、非数值读数或坏质量时**不给比例**，图元退回纯状态着色，不伪造刻度。`fillFraction` 是只读视图字段：`validateScene` 在保存时剥离它，设计态文档永远不会带上运行态数据。绑定项目变量时以**位号报警状态**（`VariableReading.alarm`）为准，位号非 NORMAL 即按 alarm 着色并回传 `alarm/alarmLevel/alarmLimit`，画面上的 `alarmValue` 只在不绑定项目变量（直接绑设备点位）时生效。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，报警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
+- `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now, variables)` 解析采样值、质量与时间。**位号量程驱动图元填充比例**：位号工程属性声明了有效量程（上下限都是有限数且上限大于下限）且读数是数值、质量正常时，读数回传 `fillFraction`（0..1，超量程夹取）与 `rangeMin/rangeMax`；运行态画布据此在图元上画竖向刻度条并在读数区标出量程。量程缺一边、上下限相等、非数值读数或坏质量时**不给比例**，图元退回纯状态着色，不伪造刻度。`fillFraction` 是只读视图字段：`validateScene` 在保存时剥离它，设计态文档永远不会带上运行态数据。绑定位号时以**位号报警状态**（`VariableReading.alarm`）为准，位号非 NORMAL 即按 alarm 着色并回传 `alarm/alarmLevel/alarmLimit`，画面上的 `alarmValue` 只在不绑定位号（直接绑设备点位）时生效。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，报警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
 - iot-platform 的 `ProjectDrawing.vue` 通过现有 SCADA 桥 `read-drawing/save-drawing` 读写原生工程画面，携带 `expectedRevision`。服务器使用同一 `scene.mjs/catalog.mjs` 验证并生成 SVG；桌面和浏览器发行构建复制这两份源码资源，不维护副本。原生 SVG 是可移植的设计导出，实时运行使用工作台运行模式。
 - SVG 使用 `data-scada-id` 标记每个对象和零件。`exportSymbolSvg` 导出透明背景图元，`exportSceneSvg` 导出整张工艺图。
 - `DrawingCanvas.vue` 在挂载时创建 Leafer，失活时停止，恢复时重启，卸载时销毁并释放 ResizeObserver。宿主负责路由、认证和本地化提供者。
@@ -82,7 +82,7 @@ corepack pnpm build:official
 `DrawingNode.eventBindings` 与 `DrawingShape.eventBindings` 共用 `events.mjs` 白名单协议和 `EventBindingsEditor.vue`。形状的 LOAD、点击、双击、按下、弹起、进入、离开与符号事件一样只发出动作意图；`IndustrialLibrary` 在进入运行态和宿主替换图纸时派发 LOAD，设计态不执行动作。形状配置随图纸序列化、复制、撤销与恢复，不能存放任意脚本。`POINTER_HOLD` 通过 `reactionMillis`（0 至 9999 毫秒）延迟派发一次；点击、双击、按下、弹起和按住支持 `equivalentKey`，键位采用 `Ctrl+Alt+Shift+Meta+KeyboardEvent.code` 的规范化组合。设计态、文本输入、自动重复、切图、失焦及卸载不会遗留动作。
 
 运行态事件可通过 `useDrawingRuntimeEvents({ active, context, scene, readings, dispatch })` 接入宿主。
-`active` 仅在运行态且画面加载完成时返回 true；`context` 应包含项目与画面身份。
+`active` 仅在运行态且画面加载完成时返回 true；`context` 应包含租户与画面身份。
 节点 `TIMER` 绑定支持 `intervalMillis`（100–86400000 毫秒，省略为 1000），同一节点多个周期绑定必须使用相同周期，统一派发一次。
 节点和基本形状的 TIMER 共用配置与清理生命周期；宿主在切图、退出运行态或卸载时取消旧周期，已排队的旧回调不能再执行。
 
@@ -90,9 +90,9 @@ corepack pnpm build:official
 计时器在退出运行态、上下文或节点绑定改变及组件释放时清理。宿主负责取消延迟后的动作以及操作权限，不应将 undefined 当作有效设备值。
 
 
-项目运行态动作在工作台宿主执行。设备写入、内部变量、流程和 HTTP 请求由 JVM 项目动作服务授权；HTTP 是否开放由应用宿主的精确 origin allowlist 决定。导航、提示与延迟是 UI 行为。公共画布内核不执行领域动作。
+运行态动作在工作台宿主执行。设备写入、内部变量、流程和 HTTP 请求由 JVM 侧动作服务授权；HTTP 是否开放由应用宿主的精确 origin allowlist 决定。导航、提示与延迟是 UI 行为。公共画布内核不执行领域动作。
 
-基本形状浏览器回归原在消费宿主运行：`scripts/scada-shapes.e2e.cjs` 与夹具 `canvas-plugin-fixture.html`（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除），验证九类形状、拖动、属性、复制删除、撤销重做、导入导出和预览；这是页面夹具验收，不代表正式项目授权与持久化已验收。
+基本形状浏览器回归原在消费宿主运行：`scripts/scada-shapes.e2e.cjs` 与夹具 `canvas-plugin-fixture.html`（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除），验证九类形状、拖动、属性、复制删除、撤销重做、导入导出和预览；这是页面夹具验收，不代表正式租户授权与持久化已验收。
 
 ### 基本形状绑定
 
@@ -102,12 +102,12 @@ corepack pnpm build:official
 
 ### 基本形状阈值属性
 
-形状可配置最多 16 条有序 `appearanceRules`，比较器为 `lt/lte/eq/gte/gt/between`，效果为填充色、描边色和隐藏。规则引用同一形状的 `binding`，消费项目变量的质量/新鲜度保护后的数值；首条匹配规则生效。颜色仅接受 `none` 或六位十六进制色，不接受脚本、表达式源码或渲染参数。坏质量、非数值、无数据和过期值均不返回效果。效果只写入运行视图，不污染持久化设计文档，服务端在保存边界再次验证。
+形状可配置最多 16 条有序 `appearanceRules`，比较器为 `lt/lte/eq/gte/gt/between`，效果为填充色、描边色和隐藏。规则引用同一形状的 `binding`，消费租户变量的质量/新鲜度保护后的数值；首条匹配规则生效。颜色仅接受 `none` 或六位十六进制色，不接受脚本、表达式源码或渲染参数。坏质量、非数值、无数据和过期值均不返回效果。效果只写入运行视图，不污染持久化设计文档，服务端在保存边界再次验证。
 
 
 ### 基本形状几何动画
 
-`DrawingShape.animations` 支持 `scale`、`rotation`、`x`、`y` 四个可选目标。每个目标配置 `inputMin/inputMax/outputMin/outputMax`，输入必须严格递增且在 ±1e12 内；输出可递增或递减，缩放倍数限 0.05–8，角度增量限 ±360，位移限 ±8192。缩放的 `axis` 可选 `both/x/y`；`animationOrigin` 用 0–1 的百分比坐标设置缩放与旋转共用中心。输入越界钳位到端点。形状必须有项目变量或设备点位绑定；函数计算结果通过已保存变量参与映射。
+`DrawingShape.animations` 支持 `scale`、`rotation`、`x`、`y` 四个可选目标。每个目标配置 `inputMin/inputMax/outputMin/outputMax`，输入必须严格递增且在 ±1e12 内；输出可递增或递减，缩放倍数限 0.05–8，角度增量限 ±360，位移限 ±8192。缩放的 `axis` 可选 `both/x/y`；`animationOrigin` 用 0–1 的百分比坐标设置缩放与旋转共用中心。输入越界钳位到端点。形状必须有租户变量或设备点位绑定；函数计算结果通过已保存变量参与映射。
 
 `drawingReadings` 只对有效且新鲜的数值返回 `animation`。运行视图将缩放倍数乘到设计缩放，角度与位移加到设计值；异常读数恢复设计几何。设计态、保存、导出和撤销历史继续使用原始文档。映射禁止脚本与未知字段，保存边界重复验证。当前不含动画时长或定向填充；缩放与旋转暂共用一个变换中心。
 
@@ -120,7 +120,7 @@ corepack pnpm build:official
 
 ### 绑定文本的输出值
 
-仅绑定项目变量或设备点位的 `text` 形状可配置 `output`。模式 `auto` 保持旧版 decimals 行为；`numeric` 支持 0–6 位小数、1–12 位整数宽度、decimal/scientific/hex/octal/binary 格式；进制格式对整数值执行转换，非整数退回十进制显示。`discrete` 对布尔值或 0/1 使用真/假文本；其他类型安全回退为原标量文本。`string` 显示字符串或标量文本。三种输出模式均支持 left/center/right 对齐；数值模式附加绑定单位，离散/字符串模式不附加。格式对象有字段、长度和枚举白名单，服务端保存时重复校验；运行格式结果只进入 `DrawingReading`，不会写回设计文档。`DrawingCanvas` 使用图元自身宽高和垂直居中显示文本。
+仅绑定租户变量或设备点位的 `text` 形状可配置 `output`。模式 `auto` 保持旧版 decimals 行为；`numeric` 支持 0–6 位小数、1–12 位整数宽度、decimal/scientific/hex/octal/binary 格式；进制格式对整数值执行转换，非整数退回十进制显示。`discrete` 对布尔值或 0/1 使用真/假文本；其他类型安全回退为原标量文本。`string` 显示字符串或标量文本。三种输出模式均支持 left/center/right 对齐；数值模式附加绑定单位，离散/字符串模式不附加。格式对象有字段、长度和枚举白名单，服务端保存时重复校验；运行格式结果只进入 `DrawingReading`，不会写回设计文档。`DrawingCanvas` 使用图元自身宽高和垂直居中显示文本。
 
 
 `output.overflow` 可选 `show/hide/ellipsis`，`output.wrap` 可选 `none/normal/break`；默认保留溢出并按词换行。`autoFit` 在设计字号与 `minFontSize` 之间寻找可容纳内容的字号，最小字号保存时限定为 6–256 的整数，开启适配时不得超过设计字号。先拼接单位，再由共享 `text-fit.mjs` 排版，浏览器使用 Canvas 测量，独立测试可注入确定性测量器。运行结果 `textFontSize/textTruncated` 供渲染与提示使用，不回写图纸；`numeric/discrete` 与实际值类型不符时保留标量文本、不附加单位，并返回 `outputMismatch`。独立使用排版可调用 `fitShapeText('液位报警', { width: 120, height: 40, fontSize: 24, overflow: 'ellipsis', autoFit: true, minFontSize: 8 })`；声明入口为 `text-fit.d.mts`。验证入口为 `text-fit.test.mjs` 与 `shape-bindings.test.mjs`。
@@ -128,7 +128,7 @@ corepack pnpm build:official
 
 ### 图形交互输入
 
-`DrawingShape.input` 只配置值输入或滑动杆控件，不复制目标地址；目标始终取自同一图形已保存的 `binding`。`input.mjs` 的 `validateShapeInput/normalizeShapeInputValue` 负责模式、类型、方向、范围、步长、安全区、滑动距离和优先级字段白名单。运行态点击绑定图形时发出 `input` 事件，宿主负责登录用户确认和实际动作。iot-platform 的动作请求使用 `POINT/write` 作用域，并只携带画面标识、图形标识和值；服务端必须从当前项目持久化画面再次解析 binding 和 input 配置，校验安全区后复用已有装配写入/内部变量事务。不能信任前端目标地址、权限结果或 input 配置，也不要从此共享组件直接发送设备命令。
+`DrawingShape.input` 只配置值输入或滑动杆控件，不复制目标地址；目标始终取自同一图形已保存的 `binding`。`input.mjs` 的 `validateShapeInput/normalizeShapeInputValue` 负责模式、类型、方向、范围、步长、安全区、滑动距离和优先级字段白名单。运行态点击绑定图形时发出 `input` 事件，宿主负责登录用户确认和实际动作。iot-platform 的动作请求使用 `POINT/write` 作用域，并只携带画面标识、图形标识和值；服务端必须从当前租户持久化画面再次解析 binding 和 input 配置，校验安全区后复用已有装配写入/内部变量事务。不能信任前端目标地址、权限结果或 input 配置，也不要从此共享组件直接发送设备命令。
 
 `priority` 当前用于确认提示并由服务端回读；由于现有设备驱动写接口尚无优先级参数，不代表 PLC 命令仲裁或抢占。验证：`input.test.mjs`、服务端 `ScadaActionServiceTest` 及应用宿主登录验收。
 
@@ -156,7 +156,7 @@ corepack pnpm build:official
 
 ## 图元编辑器（`symbol-editor/`）
 
-项目图元的唯一编辑实现，宿主只负责资产读写、权限与保存：
+图元编辑的唯一实现，宿主只负责资产读写、权限与保存：
 
 - 五种模式：**SVG**（粘贴标准 SVG，AI 生成入口）、**模板**（Vue 模板语法的 SVG 子集，外层可写 `<template>` 外壳）、**HTML**（HTML+CSS 排版）、**图表**（类型 + 示例数据）与 **组件**（宿主注册的 Vue 组件键）。前四种由 `canvas-kernel/src/template/` 编译成图元 `parts`，组件模式由应用在构建期注册实现；画布、图库缩略图与 SVG 导出消费同一份产物或同一份 `parts` 兜底。
 - SVG 模式只认标准语法：`<svg viewBox>`、`<g transform>`、基础图形与文本，`fill/stroke` 的十六进制颜色按语义归到调色板；`<use>/<symbol>/<clipPath>/<mask>/<filter>/<pattern>/<style>` 会报错并给出改法，不静默画错。源码随 `content.svg.source` 保存，再次打开仍落在 SVG 页。
@@ -169,9 +169,9 @@ corepack pnpm build:official
 
 `canvas-kernel/template/html-directives.mjs` 把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 在**编辑期**编译成纯 HTML 字符串，再交给既有 `foreignObject` 快照管线。表达式仍走 `expression.mjs` 白名单；`@click` 会明确报错并提示改用组件图元。不做「运行时跑 Vue」是因为 Vue 运行时编译需要 `new Function`，桌面宿主 CSP 为 `script-src 'self'`，放开等于给整站开 `unsafe-eval`，且落库内容会退化成不可移植的渲染函数。
 
-### 图元取值脚本（与项目脚本同一套解释器）
+### 图元取值脚本（与脚本资产同一套解释器）
 
-HTML 图元的「取值脚本」页签与项目 SCRIPT 资产、画面接口取值脚本共用 `lib/biz/scada/src/main/resources/scada-runtime/script.mjs`：VB 风格、无 `eval`、有步数上限。可用 `Count/At/KeyAt/Join/Sum` 与数组下标（`data.list[0].v`，越界返回 `null`），因此「从接口取列表再遍历聚合」不需要另写 JS。
+HTML 图元的「取值脚本」页签与 SCRIPT 资产、画面接口取值脚本共用 `lib/biz/scada/src/main/resources/scada-runtime/script.mjs`：VB 风格、无 `eval`、有步数上限。可用 `Count/At/KeyAt/Join/Sum` 与数组下标（`data.list[0].v`，越界返回 `null`），因此「从接口取列表再遍历聚合」不需要另写 JS。
 
 `canvas-kernel` 保持零业务依赖：只暴露 `setHtmlScriptEngine(engine)` 注入点（`engine` 需提供 `evaluate(script, scope)` 与 `locals(script)`），由 `scada-ui/src/module.ts` 在模块导入时接线。`symbol-html-model.mjs` 判断「哪些标识符该进参数表」也走引擎的 `locals()`，不在前端另写一套遍历规则。
 
@@ -188,15 +188,15 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 - `DrawingCanvas.vue` 的 `mountedNodes` 有两条来源：插件图元的 `component`（真实组件挂在插件定义上）与资产里的 `component.key`（走 `resolveSymbolComponent`）；两条路径设计态也挂载，只是不接指针事件；
 - 宿主没注册该键时安静回退到 `parts`，不白屏、不报错；`ScadaAssetValidation.kt` 只校验键形状与「不能同时写模板/HTML/SVG/图表」。
 - SVG 页的「复制 AI 提示词」给出固定规格（`SVG_SYMBOL_PROMPT`）：128 见方、只用基础图形、颜色语义、线条粗细。换任何模型都能照着产出可直接导入的图元。
-- 颜色沿用项目图元的调色板 token（`none/body/outline/muted/accent/accentDim/warm`），不接受任意色值，落库前由共享校验复核。
+- 颜色沿用图元库的调色板 token（`none/body/outline/muted/accent/accentDim/warm`），不接受任意色值，落库前由共享校验复核。
 
 验证（Studio 根）：`node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs`。
 
-## 项目图元库（`symbol-library/`）
+## 图元库（`symbol-library/`）
 
-项目级图元库的唯一实现，宿主（本包 `src/project-assets/ProjectDrawing.vue`）只传入项目、资产数组与禁用态：
+图元库的唯一实现，宿主只传入资产数组与禁用态（租户身份走请求头，不再有 `projectId` 入参）：
 
-- `ProjectSymbolLibrary.vue` 只做布局与事件转发；`use-symbol-library.ts` 负责导入、在线绘制、保存、历史恢复、归档、回收站分页与切换项目时的旧响应丢弃。
+- `ProjectSymbolLibrary.vue` 只做布局与事件转发；`use-symbol-library.ts` 负责导入、在线绘制、保存、历史恢复、归档、回收站分页与切换租户时的旧响应丢弃。
 - `SymbolLibraryList.vue` 只展示图元缩略图与「编辑 / 绘制 / 归档」，缩略图走 `SymbolPreview.vue` → `SymbolParts.vue`，不复制 SVG 渲染。
 - `SymbolEditDialog.vue` 承载元数据表单、引用关系与变更历史；`SymbolDrawDialog.vue` 复用 `symbol-editor/SymbolDraftEditor.vue`；`SymbolRecycleDialog.vue` 只做分页列表与恢复事件。
 - HTTP 统一走 `src/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。

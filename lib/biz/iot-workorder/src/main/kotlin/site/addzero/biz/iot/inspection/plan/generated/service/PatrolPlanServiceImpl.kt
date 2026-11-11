@@ -15,7 +15,6 @@ import org.koin.core.annotation.Single
 import site.addzero.biz.iot.device.generated.entity.IotDevice
 import site.addzero.biz.iot.inspection.task.service.impl.PatrolTaskMutationImpl
 import site.addzero.biz.iot.inspection.plan.generated.service.IotPatrolPlanApplicationService
-import site.addzero.biz.iot.project.generated.entity.IotProject
 import site.addzero.platform.core.BusinessException
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.persistence.Transaction
@@ -53,7 +52,6 @@ class PatrolPlanServiceImpl(
             tenantId = context.visitTenantId
             creatorId = context.userId
             updaterId = context.userId
-            project = plan.project?.let { project -> IotProject { this.id = project.id } }
             device = plan.device?.let { device -> IotDevice { this.id = device.id } }
             planTime = plan.resolvePlanTime()
             deadlineTime = plan.resolveDeadlineTime()
@@ -109,7 +107,6 @@ private const val IOT_PATROL_ROUTE_POINT_EMPTY = 1_052_011_001
 private const val IOT_PATROL_POINT_NOT_EXISTS = 1_052_012_000
 private val PATROL_PLAN_TASK_FETCHER: Fetcher<IotPatrolPlan> = newFetcher(IotPatrolPlan::class).by {
     allScalarFields()
-    project { allScalarFields() }
     device { allScalarFields() }
     route {
         allScalarFields()

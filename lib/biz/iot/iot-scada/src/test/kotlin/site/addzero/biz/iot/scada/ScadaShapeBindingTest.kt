@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.biz.iot.assembly.AssemblyDatabase
 import site.addzero.biz.iot.assembly.execute
-import site.addzero.biz.iot.project.ProjectAccess
 import site.addzero.platform.core.AuthorizationException
 import site.addzero.platform.core.BusinessException
 import site.addzero.platform.persistence.DatabaseConfig
@@ -27,7 +26,7 @@ class ScadaShapeBindingTest {
     private val screen = ScadaAsset("2", "screen", "画面", "SCREEN", "1", drawing)
 
     @Test
-    fun `形状变量必须属于项目并进入删除保护`() {
+    fun `形状变量必须属于租户并进入删除保护`() {
         validateDrawingReferences(drawing, listOf(variable))
         assertFailsWith<ValidationException> { validateDrawingReferences(drawing, emptyList()) }
         assertTrue(references(screen, variable))
@@ -197,45 +196,34 @@ class ScadaShapeBindingTest {
     }
 
     @Test
-    fun `跨项目引入重映射形状变量而不改写源文档`() {
-        val mapped = screen.importContent(mapOf("1" to "20"))
-        assertEquals(mapOf("variableId" to "20"), binding(mapped, 0))
-        assertEquals(mapOf("deviceId" to "99", "key" to "t"), binding(mapped, 1))
-        assertEquals(mapOf("variableId" to "1"), binding(drawing, 0))
-        assertFailsWith<ValidationException> { screen.importContent(emptyMap()) }
-    }
-
-    @Test
-    fun `SQLite 保存拒绝跨项目形状设备并保护被引用的变量`(@TempDir directory: Path) {
+    fun `SQLite 保存拒绝跨租户形状设备并保护被引用的变量`(@TempDir directory: Path) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("shape.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
             DatabaseRuntime.migrate(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             database.transaction { connection ->
-                connection.execute("INSERT INTO iot_project(id,name,node_type,create_time,creator) VALUES (10,'项目甲','PROJECT',CURRENT_TIMESTAMP,3),(20,'项目乙','PROJECT',CURRENT_TIMESTAMP,3)")
-                connection.execute("INSERT INTO iot_project_do_user_mapping VALUES(10,1)")
-                connection.execute("INSERT INTO iot_device(id,name,node_type,project_id,create_time) VALUES(99,'本项目设备','DEVICE',10,CURRENT_TIMESTAMP),(88,'其他项目设备','DEVICE',20,CURRENT_TIMESTAMP)")
+                connection.execute("INSERT INTO iot_device(id,name,node_type,tenant_id,create_time) VALUES(99,'本租户设备','DEVICE',1,CURRENT_TIMESTAMP),(88,'其他租户设备','DEVICE',2,CURRENT_TIMESTAMP)")
             }
-            val store = ScadaAssetStore(database, ProjectAccess(source, context), context)
+            val store = ScadaAssetStore(database, context)
             fun deviceDrawing(deviceId: String) = mapOf("id" to "device", "name" to "设备画面",
                 "scadaDrawing" to mapOf("nodes" to emptyList<Any>(), "shapes" to listOf(
                     mapOf("id" to "text", "binding" to mapOf("deviceId" to deviceId, "key" to "power")))))
-            val before = store.state("10")
+            val before = store.state()
             assertFailsWith<AuthorizationException> {
-                store.saveDrawings("10", ScadaDrawingSave(before.revision, listOf(deviceDrawing("88")), emptyMap()))
+                store.saveDrawings(ScadaDrawingSave(before.revision, listOf(deviceDrawing("88")), emptyMap()))
             }
-            assertEquals(before, store.state("10"))
-            val saved = store.saveDrawings("10", ScadaDrawingSave(before.revision, listOf(deviceDrawing("99")), emptyMap()))
+            assertEquals(before, store.state())
+            val saved = store.saveDrawings(ScadaDrawingSave(before.revision, listOf(deviceDrawing("99")), emptyMap()))
             assertEquals("device", saved.assets.single().code)
-            val withVariable = store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "temperature", name = "温度", kind = "VARIABLE",
+            val withVariable = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "temperature", name = "温度", kind = "VARIABLE",
                 content = mapOf("type" to "number", "source" to "INTERNAL", "value" to 21)))
             val point = withVariable.assets.single { it.kind == "VARIABLE" }
             val view = mapOf("id" to "screen", "name" to "温度画面", "scadaDrawing" to mapOf("nodes" to emptyList<Any>(), "shapes" to listOf(
                 mapOf("id" to "text", "binding" to mapOf("variableId" to point.id)))))
-            val bound = store.saveDrawings("10", ScadaDrawingSave(withVariable.revision, listOf(view), emptyMap()))
-            assertFailsWith<BusinessException> { store.deleteResource("10", ScadaResourceDelete(point.id, point.revision)) }
-            assertEquals(bound, store.state("10"))
+            val bound = store.saveDrawings(ScadaDrawingSave(withVariable.revision, listOf(view), emptyMap()))
+            assertFailsWith<BusinessException> { store.deleteResource(ScadaResourceDelete(point.id, point.revision)) }
+            assertEquals(bound, store.state())
         }
     }
 

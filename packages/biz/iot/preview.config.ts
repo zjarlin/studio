@@ -45,15 +45,6 @@ export default {
         { find: '@iot', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
         { find: '@scada', replacement: fileURLToPath(new URL('../scada-ui/src', import.meta.url)) },
         { find: '@ui-kit', replacement: fileURLToPath(new URL('../../common/ui-kit/src', import.meta.url)) },
-        // 先写更具体的 `src` 那条：alias 是前缀替换，顺序反了会把子路径拼到 index.ts 后面。
-        {
-          find: '@zjarlin/project-ui/src',
-          replacement: fileURLToPath(new URL('../project/src', import.meta.url))
-        },
-        {
-          find: '@zjarlin/project-ui',
-          replacement: fileURLToPath(new URL('../project/src/index.ts', import.meta.url))
-        },
         {
           find: '@zjarlin/system-api',
           replacement: fileURLToPath(new URL('../../system/system-api/src', import.meta.url))

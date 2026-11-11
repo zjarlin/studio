@@ -1,0 +1,89 @@
+# 功能包自包含门禁（feature-package-check）
+
+一个功能 = 一个包 = 装一个依赖就完整组装。
+
+应用里的页面功能必须整包交付：`package.json` + `pages.ts` + `src/`。页面、API、类型、
+composable、纯函数与测试都落在同一个包的 `src/views/<切片>/` 内；跨切片与宿主只认
+`views/<切片>/public.ts` 这份导出面。
+
+## 为什么需要它
+
+规范早就写了这条，但技术上只约束了「页面目录叫什么」。于是同一份实现被拆成平行目录各放一半：
+
+```
+特效件（历史坏法：改之前）
+  studio/packages/biz/iot/src/api/iot/alert/{config,record}/index.ts   ← API
+  studio/packages/biz/iot/src/api/iot/push-recipient/index.ts          ← API
+  studio/packages/biz/iot/src/views/iot/alert/**                       ← 页面
+  studio/packages/biz/iot/src/features/alarm/**                        ← 通道/纯函数
+```
+
+装 `@zjarlin/iot-ui` 并不等于装上告警。换一个宿主（比如 water-treatment）就得把这些目录
+再拼一遍，拼错一处就是白屏或静默不注册。
+
+## 八条判定
+
+| # | 规则 | 典型坏法 |
+| --- | --- | --- |
+| 1 | 包清单契约：`exports['./pages']` → 包根 `pages.ts`，页面在 `<包>/src/views` | 入口指到 `src/pages.ts`，`discoverPagePackages` 静默跳过 |
+| 2 | 半成品包：有 `src/views` 就必须有 `package.json` 且导出 pages | 文件搬走了、清单没搬，看着像包实际发现不到 |
+| 3 | 依赖声明：用到 `@ui-kit/*`、`@zjarlin/system-api/*`、别的功能包别名，必须写进本包清单 | 只装这一个包的宿主装不起来 |
+| 4 | 平行目录：`src/views/<切片>` 用到的同包实现只服务这一个切片 → 搬进切片内 | `src/api/iot/alert` 与 `views/iot/alert` 各一半 |
+| 5 | 跨切片直连：`views/<A>` 只能引 `views/<B>/public.ts` | 伸手进对端内部文件，重排目录就崩 |
+| 6 | 悬空引用：相对路径 / 别名路径必须解析到真实文件 | 搬家后没改 import |
+| 7 | 宿主菜单可达：后端下发的菜单页面，必须由宿主**真的装了**的页面包提供 | 包拆好了，`ui/package.json` 忘了加依赖 → 线上空页 |
+| 8 | 宿主依赖可解析：`ui/package.json` 每条 `file:` 指向 studio 的依赖，目录存在且包名一致 | pin 没跟着升，引用了 studio 里不存在的包 |
+
+### 第 8 条：装得上才算「装一个依赖」
+
+`"@zjarlin/xxx": "file:../studio/packages/<桶>/<目录>"` 指向的目录不存在时，干净检出上的
+`npm ci` 直接失败；本地反而因为 `node_modules` 里留着上一轮的软链而看不出来。
+water-treatment 的 `main` 一度就是这样：`7ca17d7` 加了 `@zjarlin/axios-configuration`，
+studio 的 pin 却停在该包合入之前（包只在另一条分支上）。引出这一条的教训是：
+**门禁必须能独立发现「宿主的依赖世界是坏的」**，而不是等人去构建才发现。
+
+「共享」只认**包外的真实调用方**：包内单切片独占不叫共享，只是没搬完。
+
+### 第 7 条为什么不能按「菜单前缀」判
+
+前缀太粗：`iot/` 会被 `@zjarlin/iot-ui` 覆盖，所以 `iot-alert`、`iot-rule` 整个包都没装，
+「前缀下有没有页面」照样通过——这条判定对 water-treatment 那次事故完全失效。
+
+改成按 component 判：先算出「最终仍下发」的 component，再看它由谁提供。
+component 的现行状态从仓库里两种真实写法合成：
+
+- **显式启停**（iot-platform 写法）：按版本顺序重放迁移，只认 `SET ... "status" = 0/1`、
+  `"visible" = FALSE/TRUE` 这类真动状态的语句；`SET "component" = 'x'` 的 `x` 是新锚点，
+  同语句 `WHERE` 里的旧路径被改写走记停用。只改排序/名称/图标的不动状态。
+- **白名单放行**（water-treatment 写法）：`NOT (... "component" LIKE 'x/%' ...)` 内的前缀继续下发。
+  只认这个上下文——停用清单也写 `LIKE 'x/%'`，一并收进来会把「刻意停用」误判成「承诺下发」。
+
+两条都不展开 `LIKE` 通配、不重建数据库终态，也不会替「没有提供方」的 component
+（如靠本地代码生成页解析的 `generated/Xxx/index`）猜归属：宁可漏掉一个已经死掉的历史路径，
+也不误报活页面。
+
+## 用法
+
+```bash
+# 在应用仓库根（含 studio/ 与 ui/）
+node studio/scripts/feature-package-check/cli.mjs
+bash studio/scripts/verify-submodule-pin.sh
+```
+
+两个都是只读脚本，非 0 即中断构建。CI 里已经是独立步骤（见 `.teamcity-*/settings.kts` 的
+「前端静态门禁」），本仓库自身也用 `pnpm run test:feature-package` 覆盖夹具回归。
+
+## 子模块 pin 为什么也要查
+
+2026-11-11 的事故：父仓 `main` 的 `studio` gitlink 指向的提交没推送到共享远端。干净 agent 上
+`git submodule update --init` 直接失败；本地则因为工作树里留着上一轮的文件，看起来「一切正常」。
+推送顺序有硬要求：**先推 studio，再推父仓的 gitlink**。
+
+## 新增功能包
+
+1. 建 `studio/packages/biz/<功能>/`：`package.json`（`exports['./pages'] = './pages.ts'`）+
+   `pages.ts`（`import.meta.glob('./src/views/**/*.{vue,tsx}')`）+ `src/views/<切片>/`；
+2. 切片内自带 `api.ts`、类型、composable、测试；对外只经 `public.ts` 导出；
+3. 宿主 `ui/package.json` 加一条依赖，`vite.config.ts` / `tsconfig.json` 加一条别名
+   （前缀相同的别名必须长的在前，`@iot-alert/` 写在 `@iot/` 之前）；
+4. 跑一次本门禁：0 项才算「装一个依赖就完备组装」。

@@ -271,7 +271,7 @@ private fun internalValue(type: String, value: String): Any? = when (type) {
 }
 
 /**
- * 生成变量点表计划：校验设备归属与重名，按当前项目变量判定新增、修改或未变化。
+ * 生成变量点表计划：校验设备归属与重名，按当前租户变量判定新增、修改或未变化。
  * 计划只读，不写资产；提交时用同一规则在同一事务内重新计算。
  */
 internal fun planVariableTable(
@@ -300,8 +300,8 @@ internal fun planVariableTable(
         val missingDevice = deviceId != null && deviceId !in deviceIds
         when {
             duplicated -> issues += ScadaTableIssue(item.line, item.code, "标识在点表中重复")
-            conflicting -> issues += ScadaTableIssue(item.line, item.code, "标识与当前项目的函数或大屏重名")
-            missingDevice -> issues += ScadaTableIssue(item.line, item.code, "设备不属于当前项目或尚未装配")
+            conflicting -> issues += ScadaTableIssue(item.line, item.code, "标识与当前租户的函数或大屏重名")
+            missingDevice -> issues += ScadaTableIssue(item.line, item.code, "设备不属于当前租户或尚未装配")
             else -> {
                 val current = variables[item.code]
                 action = when {
@@ -318,7 +318,7 @@ internal fun planVariableTable(
     }
     val capacity = existing.count { it.kind == "VARIABLE" || it.kind == "FUNCTION" } + creates
     if (capacity > 1000) {
-        issues += ScadaTableIssue(0, null, "一个项目最多保存 1000 个变量与函数")
+        issues += ScadaTableIssue(0, null, "一个租户最多保存 1000 个变量与函数")
     }
     val deleted = missingRows(parsed, existing, rows, issues, deleteMissing)
     return ScadaTablePlan(revision, rows, issues, creates, updates, unchanged, deleted, invalid, issues.isEmpty() && rows.isNotEmpty())
