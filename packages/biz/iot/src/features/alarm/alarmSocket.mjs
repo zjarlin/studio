@@ -1,0 +1,147 @@
+// 告警 WebSocket 的纯函数部分：地址拼接、帧解析、提醒文案。
+// 全部无副作用，方便 node:test 直接验证，也让宿主组件只负责连接与展示。
+
+/** 告警事件主题与类型；与后端 IotAlarmEvent / EnumAppWebSocketEvent 保持一致。 */
+export const ALARM_TOPIC = 'iot.fault-alarm'
+export const ALARM_SUBSCRIBE_TYPE = 'iot.fault-alarm.subscribe'
+export const ALARM_CREATED = 'iot.fault-alarm.created'
+export const ALARM_UPDATED = 'iot.fault-alarm.updated'
+export const ALARM_RECOVERED = 'iot.fault-alarm.recovered'
+
+/**
+ * 拼接告警 WebSocket 地址。
+ *
+ * @param {string} apiBase 形如 `/iot-platform/admin-api` 的管理端前缀
+ * @param {string} token   访问令牌（WebSocket 构造函数无法设置请求头，只能走查询参数）
+ * @param {string} [origin] 形如 `https://host` 或 `http://127.0.0.1:1234`；缺省取当前页面
+ * @returns {string} `wss://host/.../iot/alarm-ws?token=...`（桌面直接传 ws:// 完整前缀也可以）
+ */
+export function alarmSocketUrl(apiBase, token, origin) {
+  const base = origin || (typeof location === 'undefined' ? '' : location.origin)
+  const url = new URL(`${trimSlash(apiBase)}/iot/alarm-ws`, base)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  if (token) url.searchParams.set('token', token)
+  return url.toString()
+}
+
+/** 订阅帧：服务端按 `{"type","content"}` 的字符串包裹格式解析。 */
+export function subscribeFrame(subscribed = true) {
+  return JSON.stringify({
+    type: ALARM_SUBSCRIBE_TYPE,
+    content: JSON.stringify({ subscribed })
+  })
+}
+
+/**
+ * 解析一帧服务端消息。
+ *
+ * 返回 `{ kind: 'alarm', type, payload }`、`{ kind: 'subscribed', subscribed }`，
+ * 心跳 `pong`、非 app-event 帧和其它 topic 一律返回 null（调用方直接忽略）。
+ */
+export function parseAlarmFrame(text) {
+  if (typeof text !== 'string' || text === 'pong' || text === '') return null
+  let frame
+  try {
+    frame = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!frame || frame.type !== 'app-event' || typeof frame.content !== 'string') return null
+  let event
+  try {
+    event = JSON.parse(frame.content)
+  } catch {
+    return null
+  }
+  if (!event || event.topic !== ALARM_TOPIC) return null
+  if (event.type === `${ALARM_TOPIC}.subscribed`) {
+    return { kind: 'subscribed', subscribed: Boolean(event.payload?.subscribed) }
+  }
+  if (event.type === `${ALARM_TOPIC}.unsubscribed`) {
+    return { kind: 'subscribed', subscribed: false }
+  }
+  if (![ALARM_CREATED, ALARM_UPDATED, ALARM_RECOVERED].includes(event.type)) return null
+  return { kind: 'alarm', type: event.type, payload: event.payload ?? {} }
+}
+
+/** 告警级别展示文案；兼容字典值（1/3/5）与规则引擎的字符串级别。 */
+const LEVEL_LABELS = {
+  '1': '提示',
+  '3': '警告',
+  '5': '错误',
+  INFO: '提示',
+  WARN: '警告',
+  WARNING: '警告',
+  ERROR: '错误',
+  NORMAL: '一般',
+  SERIOUS: '严重',
+  CRITICAL: '严重',
+  ALARM: '报警',
+  HI: '高限',
+  HIHI: '高高限',
+  LO: '低限',
+  LOLO: '低低限'
+}
+
+export function alarmLevelLabel(level) {
+  if (level === null || level === undefined || level === '') return '告警'
+  return LEVEL_LABELS[String(level).toUpperCase()] ?? LEVEL_LABELS[String(level)] ?? String(level)
+}
+
+/**
+ * 告警级别筛选/展示的统一选项。
+ *
+ * 同一个值域有三个来源：告警配置字典（1/3/5）、规则引擎级别（NORMAL/SERIOUS）、
+ * 画面位号报警状态（HI/HIHI/LO/LOLO/ALARM）。页面不要各自写一份中英映射。
+ */
+export const ALARM_LEVEL_OPTIONS = [
+  { value: '1', label: '提示' },
+  { value: '3', label: '警告' },
+  { value: '5', label: '错误' },
+  { value: 'SERIOUS', label: '严重' },
+  { value: 'CRITICAL', label: '严重' },
+  { value: 'NORMAL', label: '一般' },
+  { value: 'ALARM', label: '报警' },
+  { value: 'HI', label: '高限' },
+  { value: 'HIHI', label: '高高限' },
+  { value: 'LO', label: '低限' },
+  { value: 'LOLO', label: '低低限' }
+]
+
+/** 告警级别对应的标签颜色，未识别按 info 处理。 */
+export function alarmLevelTagType(level) {
+  const label = alarmLevelLabel(level)
+  if (label === '错误' || label === '严重') return 'danger'
+  if (label === '警告' || label === '报警' || label === '高限' || label === '高高限') return 'warning'
+  if (label === '低限' || label === '低低限') return 'primary'
+  return 'info'
+}
+
+/** Element Plus 通知类型：恢复走 success，其余按级别取色。 */
+export function alarmNotificationType(type, level) {
+  if (type === ALARM_RECOVERED) return 'success'
+  const label = alarmLevelLabel(level)
+  if (label === '错误' || label === '严重') return 'error'
+  if (label === '警告' || label === '报警' || label === '高限' || label === '高高限') return 'warning'
+  return 'info'
+}
+
+/** 通知标题与正文；正文优先用告警内容，缺内容时退化为来源说明。 */
+export function alarmNotificationText(event) {
+  const payload = event?.payload ?? {}
+  const source = [payload.ruleName, payload.metricName].filter(Boolean).join(' / ')
+  const level = alarmLevelLabel(payload.alarmLevel)
+  const title =
+    event?.type === ALARM_RECOVERED
+      ? `告警已恢复 · ${level}`
+      : event?.type === ALARM_UPDATED
+        ? `告警级别变化 · ${level}`
+        : `新告警 · ${level}`
+  const message =
+    payload.alarmContent || [source, payload.metricValue].filter(Boolean).join('：') || '收到一条告警'
+  return { title, message }
+}
+
+function trimSlash(value) {
+  return String(value || '').replace(/\/+$/, '')
+}
