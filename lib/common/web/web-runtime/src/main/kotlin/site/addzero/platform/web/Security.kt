@@ -43,7 +43,8 @@ fun Application.configureJwtAuthentication(
 
 fun ApplicationCall.callContext(): CallContext {
     attributes.getOrNull(CALL_CONTEXT_KEY)?.let { context -> return context }
-    val login = principal<AuthenticatedPrincipal>()?.login
+    val authenticated = principal<AuthenticatedPrincipal>()
+    val login = authenticated?.login
     val requestedTenantId = request.header(HEADER_TENANT_ID).toLongOrNull(HEADER_TENANT_ID)
     val visitTenantId = request.header(HEADER_VISIT_TENANT_ID).toLongOrNull(HEADER_VISIT_TENANT_ID)
     val requestedProjectId = request.header(HEADER_PROJECT_ID).toLongOrNull(HEADER_PROJECT_ID)
@@ -60,6 +61,7 @@ fun ApplicationCall.callContext(): CallContext {
         principal = login,
         visitTenantId = visitTenantId ?: requestedTenantId ?: login?.tenantId,
         visitProjectId = requestedProjectId,
+        accessToken = authenticated?.accessToken,
     ).also { context -> attributes.put(CALL_CONTEXT_KEY, context) }
 }
 

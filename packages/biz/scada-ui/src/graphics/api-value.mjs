@@ -1,13 +1,20 @@
 // 接口取值的字段读取：只用点号与下标访问（data.trend[0].value），不执行任何表达式。
 // 与 scene.mjs 的校验正则同一套语法，前端取值与后端保存校验不会互相放过对方拒绝的路径。
+//
+// `$` 是「整个响应体」：设备物模型点位接口直接返回裸标量（777 / true），
+// 根就是值的时候没有字段可写，用 `$` 表示原样取回，不必为此写一行取值脚本。
 
 const SEGMENT = /([A-Za-z_$][A-Za-z0-9_$]*)|\[([0-9]{1,4})\]/g
+/** 根取值路径：整个响应体就是读数（裸标量或裸数组）。 */
+export const API_ROOT_PATH = '$'
 
 /** 路径 → 段列表；非法路径返回 null，调用方据此提示配置错误。 */
 export function parseValuePath(path) {
   if (typeof path !== 'string') return null
   const text = path.trim()
   if (!text || text.length > 200) return null
+  // 根路径没有段，单独用一个空段列表表示，读值时原样返回响应体。
+  if (text === API_ROOT_PATH) return []
   const segments = []
   let index = 0
   while (index < text.length) {
@@ -28,6 +35,7 @@ export function parseValuePath(path) {
 export function readValuePath(value, path) {
   const segments = parseValuePath(path)
   if (!segments) return undefined
+  if (!segments.length) return value
   let current = value
   for (const segment of segments) {
     if (current === null || current === undefined) return undefined
@@ -106,4 +114,46 @@ export function evaluateApiBinding(binding, data, text, run, options = {}) {
   }
   if (!binding?.path) throw new Error('接口取值缺少字段路径或取值脚本')
   return { value: chartValueFrom(readValuePath(data, binding.path)) }
+}
+
+/**
+ * 响应体 → 可绑定字段清单：把嵌套对象/数组摊平成 `data.rows[0].value` 这样的路径，
+ * 供属性面板直接点选，不用让用户手写点号语法。只读，不执行任何表达式。
+ * 根是标量（设备点位接口返回 777 / true）时 path 是 `$`，可直接绑到图元。
+ */
+export function flattenPaths(value, options = {}) {
+  const maxEntries = Number.isInteger(options.maxEntries) ? options.maxEntries : 200
+  const maxDepth = Number.isInteger(options.maxDepth) ? options.maxDepth : 8
+  if (value === undefined) return []
+
+  const entries = []
+  const visit = (current, path, depth) => {
+    if (entries.length >= maxEntries) return
+    const isObject = current !== null && typeof current === 'object'
+    if (!isObject || depth > maxDepth) {
+      const type = current === null ? 'null' : typeof current
+      let preview = ''
+      try {
+        preview = typeof current === 'object' ? JSON.stringify(current) : String(current)
+      } catch {
+        preview = ''
+      }
+      entries.push({
+        path: path === '' ? API_ROOT_PATH : path,
+        type: typeof current === 'object' ? (current === null ? 'null' : 'object') : type,
+        preview: preview.length > 60 ? preview.slice(0, 57) + '…' : preview
+      })
+      return
+    }
+    if (Array.isArray(current)) {
+      current.forEach((item, index) => visit(item, `${path}[${index}]`, depth + 1))
+      return
+    }
+    for (const [key, item] of Object.entries(current)) {
+      visit(item, path ? `${path}.${key}` : key, depth + 1)
+    }
+  }
+
+  visit(value, '', 0)
+  return entries.slice(0, maxEntries)
 }

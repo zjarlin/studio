@@ -5,13 +5,17 @@ import type { DrawingBinding } from '../graphics/scene.mjs'
 import { parseValuePath } from '../graphics/api-value.mjs'
 import { API_SCRIPT_MAX } from '../graphics/scene.mjs'
 import { parse } from '../runtime/script.mjs'
+import ApiFieldProbe from './ApiFieldProbe.vue'
 
 // 接口取值配置：接口资产 + 取值方式（字段路径 / 取值脚本）+ 有效期。
-// 只负责这一段的表单与校验提示；绑定整体（单位、小数位、报警值）仍由容器渲染。
+//「试读选字段」由 ApiFieldProbe 承担（试读请求、变量 JSON、字段清单都在那里），
+// 这里只负责把选中的路径写回绑定；绑定整体（单位、小数位、报警值）仍由容器渲染。
 const props = defineProps<{
   apis: { code: string; name: string }[]
   binding?: DrawingBinding
   editing: boolean
+  /** 试读要用当前业务项目；空串表示宿主没传，试读按钮自动禁用。 */
+  projectId?: string
 }>()
 const emit = defineEmits<{ update: [binding: DrawingBinding] }>()
 const { t } = useI18n()
@@ -61,6 +65,11 @@ function changePath(value: string) {
   const text = value.trim()
   if (text && !parseValuePath(text)) return
   patch({ path: text })
+}
+
+/** 试读里点中的字段直接写进取值路径；仍走同一条 patch，不旁路校验。 */
+function pickField(value: string) {
+  changePath(value)
 }
 
 // 语法用运行期同一份解释器校验：编辑器报的错就是保存后运行会遇到的错，不会两套规则。
@@ -114,17 +123,26 @@ function changeScript(value: string) {
           <ElOption :label="t('scada.bindingApiModeScript')" value="script" />
         </ElSelect>
       </label>
-      <label v-if="mode === 'path'">
-        {{ t('scada.bindingApiPath') }}
-        <input
-          :value="path"
-          :disabled="!editing"
-          maxlength="200"
-          placeholder="data.trend[0].value"
-          @change="changePath(($event.target as HTMLInputElement).value)"
+      <template v-if="mode === 'path'">
+        <label>
+          {{ t('scada.bindingApiPath') }}
+          <input
+            :value="path"
+            :disabled="!editing"
+            maxlength="200"
+            placeholder="data.trend[0].value"
+            @change="changePath(($event.target as HTMLInputElement).value)"
+          />
+          <small v-if="pathInvalid">{{ t('scada.bindingApiPathInvalid') }}</small>
+        </label>
+        <!-- 试读不放进 label：点字段按钮不该触发「聚焦路径输入框」的标签语义。 -->
+        <ApiFieldProbe
+          :code="code"
+          :project-id="projectId"
+          :current-path="path"
+          @pick="pickField"
         />
-        <small v-if="pathInvalid">{{ t('scada.bindingApiPathInvalid') }}</small>
-      </label>
+      </template>
       <label v-else>
         {{ t('scada.bindingApiScript') }}
         <textarea

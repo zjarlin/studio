@@ -28,8 +28,15 @@ interface ScadaHostConfigSpi {
     /** 画面变量计算使用的 Node 可执行文件；桌面由打包运行时通过环境变量注入。 */
     val nodeExecutable: String
 
-    /** `HTTP_REQUEST` 动作的精确 origin 白名单；默认空白名单即全部拒绝。 */
+    /** `HTTP_REQUEST` 动作的精确 origin 白名单；默认空白名单即全部拒绝（本站自身除外）。 */
     val httpActionAllowedOrigins: Set<String>
+
+    /**
+     * 应用对外公开地址（`app.publicBaseUrl`）。它的 origin 天然可信：
+     * 组态接口资产最常用的就是本站管理接口，要求运维再抄一遍进白名单只会漏配。
+     * 为空表示没有本站地址可信任。
+     */
+    val publicBaseUrl: String?
 
     /** 单次 HTTP 动作的请求超时。 */
     val httpActionTimeoutMillis: Long
@@ -68,6 +75,13 @@ class ApplicationConfigScadaHostConfigSpi(
             path = "app.scada.httpAction.allowedOrigins",
             environmentName = "SCADA_HTTP_ACTION_ALLOWED_ORIGINS",
         ).mapTo(linkedSetOf(), ::origin)
+
+    override val publicBaseUrl: String?
+        get() = text(
+            path = "app.publicBaseUrl",
+            environmentName = "PUBLIC_BASE_URL",
+            defaultValue = "",
+        ).takeIf(String::isNotEmpty)
 
     override val httpActionTimeoutMillis: Long
         get() = positiveLong(

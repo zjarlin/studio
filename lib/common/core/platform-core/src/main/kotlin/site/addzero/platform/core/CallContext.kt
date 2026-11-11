@@ -29,6 +29,13 @@ data class CallContext(
      * 该值只用于收窄数据范围，不构成成员授权；成员校验仍由项目聚合入口负责。
      */
     val visitProjectId: Long? = null,
+    /**
+     * 本次调用携带的访问令牌（仅服务端内部使用）。
+     *
+     * 用于把调用者身份透传给同一应用的内部请求，例如组态接口资产读取本站的管理接口；
+     * 不会被写进响应、日志或资产定义。
+     */
+    val accessToken: String? = null,
 ) {
     val userId: Long?
         get() = principal?.userId

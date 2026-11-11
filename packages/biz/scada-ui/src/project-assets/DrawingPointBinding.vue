@@ -21,6 +21,8 @@ const props = defineProps<{
   deviceBinding?: boolean
   /** 可绑定的接口资产（接口库）；为空时不显示接口取值。 */
   apis?: { code: string; name: string }[]
+  /** 当前业务项目；接口试读要用它取资产。 */
+  projectId?: string
 }>()
 const emit = defineEmits<{ device: [id: string] }>()
 const { t } = useI18n()
@@ -223,6 +225,7 @@ onBeforeUnmount(() => {
     <DrawingApiBinding
       v-if="apis && apis.length"
       :apis="apis"
+      :project-id="projectId"
       :binding="node.binding"
       :editing="editing"
       @update="(binding) => props.update({ binding })"

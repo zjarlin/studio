@@ -15,8 +15,12 @@ import java.time.Duration
 import java.util.Locale
 
 /**
- * 应用宿主的 HTTP 动作策略。默认没有可访问地址；运维在 `app.scada.httpAction.allowedOrigins`
+ * 应用宿主的 HTTP 动作策略：本站自身 origin（`app.publicBaseUrl`）始终放行，
+ * 其它地址必须由运维在 `app.scada.httpAction.allowedOrigins`
  * （或 `SCADA_HTTP_ACTION_ALLOWED_ORIGINS`）里显式开放精确 origin。
+ *
+ * 目标是本站时自动注入当前调用者的访问令牌：接口资产因此不必保存凭据，
+ * 也不能用它去冒充别人——被调用接口仍按调用者权限复核。外部地址不会收到令牌。
  * 禁止重定向、用户信息和非 HTTP(S) 协议，响应最多读取 64 KiB。
  */
 @Single(binds = [ScadaHttpActionGateway::class])
@@ -24,6 +28,10 @@ class IotScadaHttpActionGateway(
     private val config: ScadaHostConfigSpi,
 ) : ScadaHttpActionGateway {
     private val allowedOrigins = config.httpActionAllowedOrigins
+    /** 本站 origin。配置写错时按「没有本站地址」处理，退回纯白名单，不因启动失败拖垮采集。 */
+    private val publicOrigin = config.publicBaseUrl?.let { value ->
+        runCatching { origin(URI(value)) }.getOrNull()
+    }
     private val timeout = Duration.ofMillis(config.httpActionTimeoutMillis)
     private val client = actionClient()
 
@@ -37,13 +45,20 @@ class IotScadaHttpActionGateway(
             throw ValidationException("HTTP 动作请求体不能超过 64 KiB")
         }
         val uri = parse(request.url)
-        if (origin(uri) !in allowedOrigins) {
+        val target = origin(uri)
+        val sameOrigin = publicOrigin != null && target == publicOrigin
+        if (!sameOrigin && target !in allowedOrigins) {
             throw ValidationException(
                 "HTTP 动作地址未在 app.scada.httpAction.allowedOrigins（SCADA_HTTP_ACTION_ALLOWED_ORIGINS）白名单中",
             )
         }
         val builder = HttpRequest.newBuilder(uri).timeout(timeout)
         val headers = request.headers.toMutableMap()
+        if (sameOrigin && request.callerToken != null &&
+            headers.keys.none { it.equals("Authorization", ignoreCase = true) }
+        ) {
+            headers["Authorization"] = "Bearer ${request.callerToken}"
+        }
         if (body != null && headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
             headers["Content-Type"] = "application/json"
         }

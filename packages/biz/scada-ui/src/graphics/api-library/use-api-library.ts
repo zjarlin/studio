@@ -62,6 +62,8 @@ export function useApiLibrary(io: ApiLibraryIo) {
   const testError = ref('')
   const importVisible = ref(false)
   const importBusy = ref(false)
+  // 粘贴 curl：解析结果只回填编辑器，保存入口仍然只有「保存」一处。
+  const curlVisible = ref(false)
   let context = 0
 
   const apis = computed(() => io.assets().filter((asset) => asset.kind === 'API'))
@@ -77,6 +79,7 @@ export function useApiLibrary(io: ApiLibraryIo) {
 
   watch(dialogVisible, (value) => io.onDirty(value))
   watch(importVisible, (value) => io.onDirty(value))
+  watch(curlVisible, (value) => io.onDirty(value))
   watch([saving, importBusy], ([savingValue, importValue]) => io.onSaving(savingValue || importValue), {
     immediate: true
   })
@@ -86,6 +89,7 @@ export function useApiLibrary(io: ApiLibraryIo) {
       context++
       dialogVisible.value = false
       importVisible.value = false
+      curlVisible.value = false
       saving.value = false
       importBusy.value = false
       testing.value = false
@@ -232,6 +236,31 @@ export function useApiLibrary(io: ApiLibraryIo) {
     importVisible.value = true
   }
 
+  function openCurl() {
+    if (io.disabled() || saving.value) return
+    curlVisible.value = true
+  }
+
+  /** 粘贴 curl 的结果回填编辑表单：新建而不是覆盖已有接口。 */
+  function fillFromCurl(draft: {
+    method: string
+    url: string
+    headers: { name: string; value: string }[]
+    body: string
+    name: string
+    description?: string
+  }) {
+    reset()
+    form.code = nextCode()
+    form.name = draft.name.slice(0, 80)
+    form.method = draft.method
+    form.url = draft.url
+    form.description = (draft.description ?? '').slice(0, 200)
+    form.headers = draft.headers
+    form.body = draft.body
+    dialogVisible.value = true
+  }
+
   /**
    * OpenAPI 导入：逐条按同一份协议保存，冲突改名不覆盖。
    * 失败时报告已成功/失败条数，已经写进去的资产保持原样——批量导入不做静默回滚。
@@ -325,6 +354,9 @@ export function useApiLibrary(io: ApiLibraryIo) {
     importVisible,
     importBusy,
     openImport,
+    curlVisible,
+    openCurl,
+    fillFromCurl,
     importOpenApi,
     remove,
     keyword,

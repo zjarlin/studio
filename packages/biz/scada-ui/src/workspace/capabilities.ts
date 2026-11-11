@@ -47,7 +47,8 @@ export function configureCanvasWorkspace(capabilities: CanvasWorkspaceCapabiliti
 }
 
 export function canvasWorkspaceCapabilities(): Required<CanvasWorkspaceCapabilities> {
-  // 宿主仍可能声明旧工具名（symbols / apis）：统一映射到工作台入口，侧栏不出现第二行。
+  // 宿主仍可能声明旧工具名（symbols / apis）：统一映射到工作台入口，
+  // 侧栏的两行由 workspaceTab 区分，不靠工具名。
   const legacy: Record<string, WorkspaceTool> = { symbols: 'workshop', apis: 'workshop' }
   const requested =
     Array.isArray(configured.tools) && configured.tools.length

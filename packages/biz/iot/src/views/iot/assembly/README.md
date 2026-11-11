@@ -31,6 +31,11 @@ Modbus RTU/ASCII 串口连接在连接面板直接编辑串口、波特率、数
 
 编辑状态直接占据页内主要空间，紧凑元数据栏承载模型键，AG Grid（`ag-grid-vue3`，quartz 主题）占据主要编辑区域，另提供 JSON 源码视图。表格按属性、动作、事件分行编辑平台实际消费的字段（类型、单位、只读/只写、枚举、默认值、范围、动作输入/输出、事件数据）。`thingModelDocument.ts` 负责 Thing Model 文档与表格行的双向映射，未建模字段保留在 extra 中无损回写，发布前用 `validateThingModelRows` 做本地校验；纯逻辑由 `scripts/thing-model-document.test.mjs` 覆盖。
 
+AG Grid 高度注意：`.ag-root-wrapper` 自带 `height:100%`，宿主 `.thing-model-grid` 必须是**可解析的确定高度**。
+在「弹窗 → 页签 → 网格」的嵌套 flex 里，若宿主高度只由 flex 分配，百分比会退化为 auto，wrapper 塌缩到 2px（只剩边框），
+表现为「属性 (8) 计数正常但表格空白」。因此 `ThingModelGrid` 把宿主做成 flex 纵向容器、wrapper 用 `flex:1 1 auto;height:auto` 撑开，
+并保留 320px 最小可用高度；页签内容区空间不足时滚动（`overflow:auto`），不再裁掉表格。回归用例：`node ui/scripts/thing-model-grid.e2e.mjs`。
+
 AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预览` 等派生展示必须在 `commit()` 里显式刷新，不能依赖 computed；`rowData` 按引用比较，增删与上移/下移必须整体替换数组；替换 `rowData` 会清空选中，需在 `@row-data-updated` 时按行对象恢复选择；不要设置 `getRowId`（配合 `resetRowDataOnUpdate` 会清空选中，单独使用则重排不生效）。
 
 

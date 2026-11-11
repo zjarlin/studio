@@ -962,8 +962,13 @@ export function useProjectWorkspace(
     await router[push ? 'push' : 'replace']({ query, hash: route.hash })
   }
 
-  async function changeTool(value: string) {
-    if (!tools.includes(value as WorkspaceTool) || value === tool.value || controlsDisabled.value) {
+  async function changeTool(value: string, tab?: WorkshopTab) {
+    if (!tools.includes(value as WorkspaceTool) || controlsDisabled.value) {
+      return
+    }
+    if (value === tool.value) {
+      // 同一工具内的页签切换不需要未保存确认，也不重建编辑器。
+      if (tab) changeWorkshopTab(tab)
       return
     }
     if (!(await confirmReload())) {
@@ -981,6 +986,7 @@ export function useProjectWorkspace(
       selectedViewId.value = first?.id ?? ''
     }
     tool.value = value as WorkspaceTool
+    if (tab) workshopTab.value = tab
     editorDirty.value = false
     generation.value++
     await syncUrl()

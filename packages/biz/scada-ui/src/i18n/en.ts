@@ -7,6 +7,9 @@ export const en = {
   noAccessibleProjects:
     'No accessible projects. Create a project in project management or ask an administrator to add you as a member.',
   flows: 'Flow orchestration',
+  workshopSymbols: 'Symbol workshop',
+  workshopApis: 'API library',
+  workshopSwitch: 'Workbench content',
   canvas: 'SCADA canvas',
   devices: 'Device workbench',
   desktopRequired: 'Open this page in the IoT Platform desktop app',

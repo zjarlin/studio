@@ -152,6 +152,10 @@ h1 {
 .bundle-input {
   display: none;
 }
+/* 顶栏切换与项目名留一点呼吸，避免和「用哪个项目」看起来是同一个控件。 */
+.workshop-switch {
+  margin-left: 8px;
+}
 .tool-button {
   width: 30px;
   height: 30px;

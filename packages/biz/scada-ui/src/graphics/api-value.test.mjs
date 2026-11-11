@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chartValueFrom, evaluateApiBinding, parseValuePath, readValuePath, runApiScript } from './api-value.mjs'
+import {
+  chartValueFrom,
+  evaluateApiBinding,
+  flattenPaths,
+  parseValuePath,
+  readValuePath,
+  runApiScript
+} from './api-value.mjs'
 import { run } from '../runtime/script.mjs'
 import { validateBinding } from './scene.mjs'
 
@@ -134,4 +141,50 @@ test('单条取值：脚本优先于路径，缺配置直接报错', () => {
   assert.equal(evaluateApiBinding({ code: 'a', path: 'total' }, data, '', run).value, 3)
   // 都缺：报错而不是静默 undefined。
   assert.throws(() => evaluateApiBinding({ code: 'a' }, data, '', run), /缺少字段路径或取值脚本/)
+})
+
+test('响应体摊平为可绑定字段路径', () => {
+  const entries = flattenPaths({
+    code: 0,
+    data: { rows: [{ value: 3, tag: 'a' }], ok: true },
+    extra: null
+  })
+  const paths = entries.map((item) => item.path)
+  assert.deepEqual(paths, ['code', 'data.rows[0].value', 'data.rows[0].tag', 'data.ok', 'extra'])
+  assert.equal(entries.find((item) => item.path === 'extra').type, 'null')
+  assert.equal(entries.find((item) => item.path === 'data.ok').type, 'boolean')
+})
+
+test('根为标量时路径是 $（整个响应体），undefined 返回空表', () => {
+  assert.deepEqual(flattenPaths(42), [{ path: '$', type: 'number', preview: '42' }])
+  assert.deepEqual(flattenPaths(undefined), [])
+})
+
+test('设备点位接口返回裸标量：$ 直接取回整个响应体', () => {
+  // 后端 /iot/device/assembly/thing/properties/{key} 的响应体就是 777 / true 本身。
+  assert.equal(readValuePath(777, '$'), 777)
+  assert.equal(readValuePath(true, '$'), true)
+  assert.equal(readValuePath(0, '$'), 0)
+  assert.equal(readValuePath(null, '$'), null)
+  assert.deepEqual(parseValuePath('$'), [])
+  assert.equal(evaluateApiBinding({ code: 'a', path: '$' }, 777, '777', run).value, 777)
+  // $ 是整个响应体：对象响应原样返回，仍要按字段路径继续下钻才拿得到一段。
+  assert.deepEqual(readValuePath({ data: 1 }, '$'), { data: 1 })
+  assert.equal(readValuePath({ data: 1 }, '$.data'), undefined)
+  assert.equal(readValuePath({ data: 1 }, 'data'), 1)
+})
+
+test('maxEntries 截断而不抛错，最多只收集到上限', () => {
+  const wide = Object.fromEntries(Array.from({ length: 50 }, (_, index) => ['k' + index, index]))
+  assert.equal(flattenPaths(wide, { maxEntries: 10 }).length, 10)
+  const deep = { a: { b: { c: { d: 1 } } } }
+  assert.deepEqual(flattenPaths(deep, { maxDepth: 1 }), [
+    { path: 'a.b', type: 'object', preview: '{"c":{"d":1}}' }
+  ])
+})
+
+test('字段预览截断到 60 字以内', () => {
+  const entries = flattenPaths({ text: 'x'.repeat(200) })
+  assert.equal(entries[0].path, 'text')
+  assert.ok(entries[0].preview.length <= 60)
 })

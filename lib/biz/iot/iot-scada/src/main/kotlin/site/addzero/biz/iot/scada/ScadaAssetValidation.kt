@@ -903,7 +903,10 @@ private fun validateDrawingVisibility(content: Map<String, Any?>) {
     }
 }
 
-/** 图元的接口取值：code 指向接口资产，path 只做点/下标访问，不执行表达式。 */
+/**
+ * 图元的接口取值：code 指向接口资产，path 只做点/下标访问，不执行表达式。
+ * `$` 单独出现表示整个响应体：设备物模型点位接口返回裸标量（777 / true），根就是读数。
+ */
 private val DRAWING_API_CODE = Regex("^[A-Za-z_][A-Za-z0-9_]{0,79}$")
 private val DRAWING_API_PATH = Regex("^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*|\\[[0-9]{1,4}])*$")
 

@@ -739,6 +739,7 @@ onBeforeUnmount(() => {
           :editing="editing"
           :variables="resources.filter((asset) => asset.kind === 'VARIABLE')"
           :apis="apiAssets"
+          :project-id="props.projectId"
           :device-binding="props.deviceBinding"
           @device="emit('device', $event)"
         />

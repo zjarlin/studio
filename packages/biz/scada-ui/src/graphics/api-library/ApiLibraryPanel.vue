@@ -3,9 +3,11 @@ import { computed } from 'vue'
 import type { ScadaResource } from '../../runtime/assets.mjs'
 import ApiEditDialog from './ApiEditDialog.vue'
 import ApiImportDialog from './ApiImportDialog.vue'
+import CurlImportDialog from './CurlImportDialog.vue'
 import { useApiLibrary } from './use-api-library'
 
-// 接口资产库整页：列表、搜索、新建、编辑、测试、OpenAPI 导入与删除共用一份资产保存链路。
+// 接口资产库整页：列表、搜索、新建、编辑、测试、OpenAPI / curl 导入与删除共用一份资产保存链路。
+// 组态图元的「接口取值」直接引用这里的资产标识，运行态由 JVM 代发请求。
 const props = defineProps<{
   projectId: string
   assets: ScadaResource[]
@@ -22,6 +24,9 @@ const {
   importBusy,
   openImport,
   importOpenApi,
+  curlVisible,
+  openCurl,
+  fillFromCurl,
   remove,
   keyword,
   dialogVisible,
@@ -61,6 +66,7 @@ const existingCodes = computed(() => apis.value.map((asset) => asset.code))
       <div class="api-library__actions">
         <ElInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
         <ElButton :disabled="disabled || saving" @click="openImport">导入 OpenAPI</ElButton>
+        <ElButton :disabled="disabled || saving" @click="openCurl">粘贴 curl</ElButton>
         <ElButton type="primary" :disabled="disabled || saving" @click="openCreate">新建接口</ElButton>
       </div>
     </header>
@@ -102,6 +108,7 @@ const existingCodes = computed(() => apis.value.map((asset) => asset.code))
       :existing="existingCodes"
       @commit="importOpenApi"
     />
+    <CurlImportDialog v-model="curlVisible" @fill="fillFromCurl" />
     <ApiEditDialog
       v-model="dialogVisible"
       :form="form"

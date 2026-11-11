@@ -5,9 +5,9 @@ import ApiLibraryPanel from '../graphics/api-library/ApiLibraryPanel.vue'
 import { scadaClient, type ScadaResource } from './desktop'
 import type { WorkshopTab } from './useProjectWorkspace'
 
-// 「工作台」是图元工坊与接口库的唯一入口：取数与保存回写由本容器负责，
-// 两个页签复用各自已有实现，不复制列表。页签切换只改 URL 参数，
-// 组件不重建，编辑中的对话框与草稿因此保留。
+// 「工作台」正文：图元工坊与接口库的页签切换已经上移到宿主顶栏与侧栏入口，
+// 这里只按当前页签展示对应实现，不再自己画一条页签栏（同一动作只留一个可见入口）。
+// 取数与保存回写仍由本容器统一持有，两个页签共用同一份项目资产。
 const props = defineProps<{
   projectId: string
   tab: WorkshopTab
@@ -16,15 +16,13 @@ const props = defineProps<{
   apiLibrary?: boolean
 }>()
 const emit = defineEmits<{
-  'update:tab': [value: WorkshopTab]
   dirty: [value: boolean]
   saving: [value: boolean]
 }>()
 
 const assets = ref<ScadaResource[]>([])
 const loaded = ref(false)
-// 页签内容由 ElTabPane 首次打开后保留（切回不重挂），未保存草稿因此不会丢；
-// 取数与保存回写仍由本容器统一持有，两个页签共用同一份项目资产。
+// 两个页签都保持挂载、只切换可见性：切回来时未保存草稿与对话框状态仍在。
 const loading = ref(false)
 const error = ref('')
 const busy = ref(0)
@@ -61,12 +59,6 @@ async function load() {
   }
 }
 
-function changeTab(value: string | number) {
-  const next: WorkshopTab = value === 'apis' ? 'apis' : 'symbols'
-  if (props.disabled || next === props.tab) return
-  emit('update:tab', next)
-}
-
 void load()
 </script>
 
@@ -80,52 +72,43 @@ void load()
     >
       <ElButton :disabled="loading" @click="load">重试</ElButton>
     </ElAlert>
-    <ElTabs
-      v-else
-      :model-value="tab"
-      class="workshop-panel__tabs"
-      @update:model-value="changeTab"
-    >
-      <ElTabPane label="图元工坊" name="symbols" lazy>
-        <div class="workshop-panel__body">
-          <ElAlert
-            v-if="symbolLibrary === false"
-            type="info"
-            :closable="false"
-            title="当前宿主没有提供项目图元资产库，图元工坊不可用。"
-          />
-          <ProjectSymbolLibrary
-            v-else-if="loaded"
-            variant="page"
-            :project-id="projectId"
-            :assets="assets"
-            :disabled="disabled || loading"
-            @assets="assets = $event"
-            @dirty="setDirty('symbols', $event)"
-            @saving="onSaving"
-          />
-        </div>
-      </ElTabPane>
-      <ElTabPane label="接口库" name="apis" lazy>
-        <div class="workshop-panel__body">
-          <ElAlert
-            v-if="apiLibrary === false"
-            type="info"
-            :closable="false"
-            title="当前宿主没有提供项目资产库，接口库不可用。"
-          />
-          <ApiLibraryPanel
-            v-else-if="loaded"
-            :project-id="projectId"
-            :assets="assets"
-            :disabled="disabled || loading"
-            @assets="assets = $event"
-            @dirty="setDirty('apis', $event)"
-            @saving="onSaving"
-          />
-        </div>
-      </ElTabPane>
-    </ElTabs>
+    <template v-else>
+      <div v-show="tab === 'symbols'" class="workshop-panel__body">
+        <ElAlert
+          v-if="symbolLibrary === false"
+          type="info"
+          :closable="false"
+          title="当前宿主没有提供项目图元资产库，图元工坊不可用。"
+        />
+        <ProjectSymbolLibrary
+          v-else-if="loaded"
+          variant="page"
+          :project-id="projectId"
+          :assets="assets"
+          :disabled="disabled || loading"
+          @assets="assets = $event"
+          @dirty="setDirty('symbols', $event)"
+          @saving="onSaving"
+        />
+      </div>
+      <div v-show="tab === 'apis'" class="workshop-panel__body">
+        <ElAlert
+          v-if="apiLibrary === false"
+          type="info"
+          :closable="false"
+          title="当前宿主没有提供项目资产库，接口库不可用。"
+        />
+        <ApiLibraryPanel
+          v-else-if="loaded"
+          :project-id="projectId"
+          :assets="assets"
+          :disabled="disabled || loading"
+          @assets="assets = $event"
+          @dirty="setDirty('apis', $event)"
+          @saving="onSaving"
+        />
+      </div>
+    </template>
   </section>
 </template>
 
@@ -135,28 +118,10 @@ void load()
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 12px 12px;
   overflow: hidden;
-}
-/* 页签头必须留在内容上方：Element Plus 2.9 的 .el-tabs--top 用 column-reverse
-   （DOM 里内容在前、页签头在后），宿主 scoped 规则特异性更高，写 column 会把页签头排到内容下方。 */
-.workshop-panel__tabs {
-  display: flex;
-  flex-direction: column-reverse;
-  min-height: 0;
-  height: 100%;
-}
-.workshop-panel__tabs :deep(.el-tabs__content) {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-.workshop-panel__tabs :deep(.el-tab-pane) {
-  height: 100%;
-  min-height: 0;
 }
 .workshop-panel__body {
-  height: 100%;
+  flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;

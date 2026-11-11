@@ -59,6 +59,45 @@ test('OpenAPI JSON → 接口草稿：方法、URL、查询占位与请求体', 
   assert.deepEqual(JSON.parse(report.body), { value: 3, active: true })
 })
 
+test('定位资源的可选查询参数也做成占位符，采集数据接口导入后可直接运行', () => {
+  const doc = {
+    openapi: '3.1.1',
+    paths: {
+      '/iot/device/assembly/latest': {
+        get: {
+          operationId: 'getDeviceLatest',
+          parameters: [
+            { name: 'id', in: 'query', schema: { type: 'string' } },
+            { name: 'pageNo', in: 'query', schema: { type: 'integer' } },
+            { name: 'keyword', in: 'query', schema: { type: 'string' } }
+          ]
+        }
+      },
+      '/iot/device/assembly/history': {
+        get: {
+          operationId: 'getDeviceHistory',
+          parameters: [
+            { name: 'id', in: 'query' },
+            { name: 'propertyId', in: 'query' },
+            { name: 'from', in: 'query' },
+            { name: 'limit', in: 'query' }
+          ]
+        }
+      }
+    }
+  }
+  const operations = openApiOperations(doc)
+  assert.equal(
+    operations.find((item) => item.code === 'getDeviceLatest').url,
+    '/iot/device/assembly/latest?id={{id}}'
+  )
+  // 时间范围、分页这类过滤器留在调用方，不强迫每个接口都填一堆值。
+  assert.equal(
+    operations.find((item) => item.code === 'getDeviceHistory').url,
+    '/iot/device/assembly/history?id={{id}}&propertyId={{propertyId}}'
+  )
+})
+
 test('服务地址可覆盖；Swagger 2 用 host + basePath 拼基地址', () => {
   assert.equal(openApiBaseUrl(DOC), 'https://api.example.com/v1')
   assert.equal(openApiBaseUrl(DOC, 'https://other.test/'), 'https://other.test')

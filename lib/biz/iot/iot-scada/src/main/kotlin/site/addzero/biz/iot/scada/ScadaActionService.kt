@@ -7,6 +7,7 @@ import site.addzero.biz.iot.assembly.AssemblyReader
 import site.addzero.biz.iot.assembly.assemblyMapper
 import site.addzero.iot.runtime.DeviceExecutions
 import site.addzero.iot.runtime.DeviceSessionRegistry
+import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.ValidationException
 import java.math.BigDecimal
 import java.net.URLEncoder
@@ -22,6 +23,13 @@ data class ScadaHttpRequest(
     val url: String,
     val headers: Map<String, String> = emptyMap(),
     val body: String? = null,
+    /**
+     * 当前调用者的访问令牌。
+     *
+     * 只用于调用本站自身接口：宿主网关仅在目标 origin 等于应用公开地址时注入
+     * `Authorization`，第三方地址拿不到它。接口资产因此不必把令牌写进请求头。
+     */
+    val callerToken: String? = null,
 )
 
 /** HTTP 动作必须由应用宿主提供网络策略；未装配时默认拒绝。 */
@@ -44,6 +52,8 @@ class ScadaActionService(
     private val sessions: DeviceSessionRegistry,
     private val flows: ScadaFlowService,
     private val http: ScadaHttpActionGateway? = null,
+    /** 当前调用者身份；接口资产调用本站接口时由宿主网关注入，资产里不保存凭据。 */
+    private val callContext: CallContextProvider? = null,
 ) {
     suspend fun execute(projectId: String, input: ScadaRuntimeActionInput): ScadaRuntimeActionResult {
         assets.authorize(projectId, write = true)
@@ -193,7 +203,9 @@ class ScadaActionService(
     private suspend fun request(url: String, value: Any?): ScadaHttpActionResponse {
         val gateway = http ?: throw ValidationException("当前宿主未配置 HTTP 动作网关")
         val body = assemblyMapper.writeValueAsString(value ?: emptyMap<String, Any?>())
-        return gateway.send(ScadaHttpRequest("POST", url, mapOf("Content-Type" to "application/json"), body))
+        return gateway.send(
+            ScadaHttpRequest("POST", url, mapOf("Content-Type" to "application/json"), body, principalToken()),
+        )
     }
 
     /**
@@ -221,8 +233,16 @@ class ScadaActionService(
             else -> null
         }
         val gateway = http ?: throw ValidationException("当前宿主未配置 HTTP 动作网关")
-        return gateway.send(ScadaHttpRequest(method.uppercase(Locale.ROOT), url, headers, body))
+        return gateway.send(
+            ScadaHttpRequest(method.uppercase(Locale.ROOT), url, headers, body, principalToken()),
+        )
     }
+
+    /**
+     * 当前请求的访问令牌。只有宿主网关注入并带内网 origin 时才真正下发：
+     * 业务层不判断目标地址，避免和网关的白名单策略各写一份。
+     */
+    private fun principalToken(): String? = callContext?.current?.accessToken
 
     private fun interpolate(text: String, variables: Map<String, Any?>, encode: Boolean): String =
         API_VARIABLE.replace(text) { match ->

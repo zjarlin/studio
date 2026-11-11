@@ -321,6 +321,48 @@ class ScadaActionServiceTest {
         }
     }
 
+    @Test
+    fun `接口资产把当前调用者令牌交给宿主网关，不在资产里保存凭据`(@TempDir directory: Path) {
+        fixture(directory) { services ->
+            services.store.saveResource(
+                "10",
+                ScadaResourceSave(
+                    expectedRevision = "0",
+                    code = "device_latest",
+                    name = "设备最新采集",
+                    kind = "API",
+                    content = mapOf(
+                        "method" to "GET",
+                        "url" to "https://iot-platform.example/admin-api/iot/device/assembly/latest?id={{id}}",
+                    ),
+                ),
+            )
+            services.context.accessToken = "caller-token"
+            var captured: ScadaHttpRequest? = null
+            val http = object : ScadaHttpActionGateway {
+                override suspend fun send(request: ScadaHttpRequest): ScadaHttpActionResponse {
+                    captured = request
+                    return ScadaHttpActionResponse(200, "[]")
+                }
+            }
+            runBlocking {
+                services.actions(http).execute(
+                    "10",
+                    ScadaRuntimeActionInput(
+                        ScadaRuntimeActionType.HTTP_REQUEST,
+                        apiKey = "device_latest",
+                        value = mapOf("id" to "99"),
+                    ),
+                )
+            }
+            assertEquals("GET", captured?.method)
+            assertEquals("https://iot-platform.example/admin-api/iot/device/assembly/latest?id=99", captured?.url)
+            // 资产头里没有 Authorization：令牌由业务层从当前调用上下文带上，网关再决定是否下发。
+            assertEquals(null, captured?.headers?.get("Authorization"))
+            assertEquals("caller-token", captured?.callerToken)
+        }
+    }
+
     private fun fixture(
         directory: Path,
         client: DeviceClient = AssemblyTestClient(),
@@ -358,12 +400,13 @@ class ScadaActionServiceTest {
                 NodeScadaEvaluator(ScadaNodeSettings()),
                 TelemetryQueries(database),
             )
-            test(ActionServices(database, models, reader, client, store, flows))
+            test(ActionServices(context, database, models, reader, client, store, flows))
         }
     }
 }
 
 private data class ActionServices(
+    val context: ScadaTestContext,
     val database: AssemblyDatabase,
     val models: ModelDocumentStore,
     val reader: AssemblyReader,
@@ -371,7 +414,8 @@ private data class ActionServices(
     val store: ScadaAssetStore,
     val flows: ScadaFlowService,
 ) {
-    fun actions(http: ScadaHttpActionGateway? = null) = ScadaActionService(store, reader, DeviceSessionRegistry(client), flows, http)
+    fun actions(http: ScadaHttpActionGateway? = null) =
+        ScadaActionService(store, reader, DeviceSessionRegistry(client), flows, http, context)
 
     fun configureDevice(
         driverId: String = "example",

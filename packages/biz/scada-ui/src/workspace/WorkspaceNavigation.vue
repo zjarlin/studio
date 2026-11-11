@@ -11,11 +11,12 @@ import {
   Operation,
   Share,
   StarFilled,
-  WarningFilled
+  WarningFilled,
+  Link
 } from '@element-plus/icons-vue'
 import { useI18n } from '../host/i18n'
 import type { ScadaView } from './desktop'
-import type { WorkspaceTool } from './useProjectWorkspace'
+import type { WorkshopTab, WorkspaceTool } from './useProjectWorkspace'
 import WorkspaceContextMenu from './WorkspaceContextMenu.vue'
 import type { ContextMenuItem } from './context-menu'
 
@@ -24,6 +25,10 @@ const props = defineProps<{
   selectedViewId: string
   startViewId: string
   tool: WorkspaceTool
+  /** 工作台内当前的页签；两个入口共用 tool=workshop，只能靠页签区分选中态。 */
+  workshopTab: WorkshopTab
+  /** 当前宿主实际提供的工具；未提供的入口不渲染，避免点了必失败。 */
+  tools: WorkspaceTool[]
   disabled: boolean
   canManage: boolean
   /** 宿主有没有画面回收站；没有时不显示入口。 */
@@ -31,7 +36,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   selectView: [id: string]
-  selectTool: [tool: WorkspaceTool]
+  selectTool: [tool: WorkspaceTool, tab?: WorkshopTab]
   create: []
   recycle: []
   viewCommand: [command: ViewAction, view: ScadaView]
@@ -44,13 +49,30 @@ const isViewAction = (command: string): command is ViewAction =>
 
 const { t } = useI18n()
 const drawingExpanded = ref(true)
+// 图元工坊与接口库各自是一个侧栏入口（与大屏/变量/函数同级），
+// 顶栏的页签切换只是同一 URL 状态的第二个视图，不另存一份选择。
+// 变量 / 函数 / 设备工作台 / 流程编排暂不开放（2026-11-11 用户决定先只用接口库），
+// 入口从这里撤掉但工具本身保留：旧的 tool= 深链接仍能打开，不静默落到别的页面。
+// 恢复时把 `hidden` 去掉即可，不需要再改导航结构。
 const entries = [
-  { tool: 'workshop', label: 'scada.toolWorkshop', icon: Grid },
-  { tool: 'variables', label: 'scada.variables', icon: Operation },
-  { tool: 'functions', label: 'scada.functions', icon: SetUp },
-  { tool: 'devices', label: 'scada.toolDevices', icon: Connection },
-  { tool: 'flows', label: 'scada.toolFlows', icon: Share }
+  { tool: 'workshop', tab: 'symbols', label: 'scada.workshopSymbols', icon: Grid },
+  { tool: 'workshop', tab: 'apis', label: 'scada.workshopApis', icon: Link },
+  { tool: 'variables', label: 'scada.variables', icon: Operation, hidden: true },
+  { tool: 'functions', label: 'scada.functions', icon: SetUp, hidden: true },
+  { tool: 'devices', label: 'scada.toolDevices', icon: Connection, hidden: true },
+  { tool: 'flows', label: 'scada.toolFlows', icon: Share, hidden: true }
 ] as const
+
+// 工作台两个入口只在宿主真的提供工作台时出现（子集宿主可能没有图元库）。
+const visibleEntries = computed(() =>
+  entries.filter((entry) => !('hidden' in entry && entry.hidden) && props.tools.includes(entry.tool))
+)
+
+/** 入口是否命中当前工具：工作台还要比对页签，否则两个入口会同时高亮。 */
+function isEntryActive(entry: (typeof entries)[number]) {
+  if (props.tool !== entry.tool) return false
+  return !entry.tab || props.workshopTab === entry.tab
+}
 
 type MenuTarget = 'group' | 'view'
 interface MenuState {
@@ -251,14 +273,14 @@ watch(
           <li v-if="!views.length" class="empty-views">{{ t('scada.noViewsHint') }}</li>
         </ul>
       </li>
-      <li v-for="entry in entries" :key="entry.tool">
+      <li v-for="entry in visibleEntries" :key="entry.label">
         <button
           type="button"
           class="tree-entry tool-entry"
-          :class="{ selected: tool === entry.tool }"
-          :aria-current="tool === entry.tool ? 'page' : undefined"
+          :class="{ selected: isEntryActive(entry) }"
+          :aria-current="isEntryActive(entry) ? 'page' : undefined"
           :disabled="disabled"
-          @click="$emit('selectTool', entry.tool)"
+          @click="$emit('selectTool', entry.tool, entry.tab)"
         >
           <component :is="entry.icon" />
           <span class="entry-label">{{ t(entry.label) }}</span>

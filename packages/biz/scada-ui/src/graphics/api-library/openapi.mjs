@@ -116,6 +116,16 @@ function bodySample(document, operation) {
   return JSON.stringify(sample, null, 2)
 }
 
+/**
+ * 可选查询参数里哪些必须做成占位符。
+ *
+ * OpenAPI 把「不传也能返回 200」的参数标成可选，但组态要的是「某台设备、某个物模型」，
+ * `assembly/latest?id=` 少了 id 只会返回空数组。所以除 required 外，把能唯一定位资源的
+ * 参数也做成 `{{name}}`：以 id 结尾（id/deviceId/productId…）、code、key、component。
+ * 分页、关键词、时间这类过滤器仍然留在 URL 之外，避免每个接口都强迫调用方填一堆值。
+ */
+const LOCATING_QUERY = /(^id$|Id$|^code$|^key$|^component$)/
+
 function parameters(document, pathItem, operation) {
   // 路径级与操作级参数都要算：路径级常见于 /devices/{id}/points 这类公共参数。
   const pathLevel = Array.isArray(pathItem.parameters) ? pathItem.parameters : []
@@ -128,7 +138,8 @@ function parameters(document, pathItem, operation) {
     const name = String(parameter.name ?? '')
     if (!name) continue
     if (parameter.in === 'header' && typeof parameter.example === 'string') headers[name] = parameter.example
-    if (parameter.in === 'query' && parameter.required === true) query.push(name)
+    if (parameter.in !== 'query') continue
+    if (parameter.required === true || LOCATING_QUERY.test(name)) query.push(name)
   }
   return { headers, query }
 }

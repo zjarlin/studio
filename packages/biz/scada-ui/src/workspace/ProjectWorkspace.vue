@@ -36,6 +36,16 @@ import { canvasDashboard } from '../host/dashboard'
 
 const { t } = useI18n()
 const DashboardWorkbench = computed(() => canvasDashboard())
+// 顶栏的工作台切换：与侧栏两个入口共用同一份 workshopTab，文案取自 i18n。
+const workshopOptions = computed(() => [
+  { label: t('scada.workshopSymbols'), value: 'symbols' },
+  { label: t('scada.workshopApis'), value: 'apis' }
+])
+
+function switchWorkshopTab(value: string | number | boolean) {
+  changeWorkshopTab(value === 'apis' ? 'apis' : 'symbols')
+}
+
 // 由页面设计器入口传入的分类即「设计器模式」：隐藏工程包导入之类的维护项。
 const designerMode = computed(() => Boolean(props.initialCategory))
 const toolLabels = {
@@ -347,6 +357,18 @@ async function importBundle(event: Event) {
           hidden
           @change="importBundle"
         />
+        <!-- 图元工坊 / 接口库的切换放进顶部工具条的空白处：内容区不再单占一行页签，
+             侧栏两个入口与这里共用同一个 workshopTab（只写 URL，不存第二份状态）。 -->
+        <ElSegmented
+          v-if="tool === 'workshop' && !designerMode"
+          class="workshop-switch workshop-toolbar-switch"
+          :model-value="workshopTab"
+          :options="workshopOptions"
+          size="small"
+          :disabled="controlsDisabled"
+          :aria-label="t('scada.workshopSwitch')"
+          @update:model-value="switchWorkshopTab"
+        />
       </div>
       <div class="editor-tools">
         <slot name="toolbar-extra" />
@@ -449,6 +471,8 @@ async function importBundle(event: Event) {
         :selected-view-id="selectedViewId"
         :start-view-id="startViewId"
         :tool="tool"
+        :workshop-tab="workshopTab"
+        :tools="capabilities.tools"
         :disabled="controlsDisabled"
         :can-manage="Boolean(activeProject)"
         :can-recycle="capabilities.archivedViews"
@@ -460,7 +484,8 @@ async function importBundle(event: Event) {
       />
 
       <div class="editor-surface">
-        <header class="editor-heading">
+        <!-- 工作台两个页签的标题由顶栏切换与页签正文各自呈现，标题行不再重复一遍。 -->
+        <header v-if="tool !== 'workshop'" class="editor-heading">
           <div class="editor-path">
             <strong class="view-title">{{
               tool === 'drawing'
@@ -561,7 +586,6 @@ async function importBundle(event: Event) {
             :disabled="controlsDisabled"
             :symbol-library="capabilities.symbolLibrary"
             :api-library="capabilities.symbolLibrary"
-            @update:tab="changeWorkshopTab"
             @dirty="editorDirty = $event"
             @saving="drawingSaving = $event"
           />
