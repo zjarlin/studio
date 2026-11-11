@@ -31,7 +31,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { getDemoConfig, type DemoConfigVO } from '../../../api/demoScreen'
+import { getDemoConfig, type DemoConfigVO } from './api/demoScreen'
 
 defineOptions({ name: 'DemoScreen' })
 

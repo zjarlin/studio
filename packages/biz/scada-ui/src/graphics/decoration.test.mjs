@@ -4,6 +4,7 @@ import { decorationBox, decorationSvg, normalizeDecoration } from './decoration.
 import { applyDrawingCommands, exportSceneSvg, validateScene } from './scene.mjs'
 import { anchorFor, worldAabb } from './selection-anchor.mjs'
 import { rotateBy, scaleBy, decorationSectionOn, toggleDecorationSection } from './selection-edit.mjs'
+import { INSPECTOR_TABS, normalizeInspectorTab } from './inspector-tabs.mjs'
 
 const shape = (extra = {}) => ({
   id: 'shape',
@@ -151,17 +152,50 @@ test('装饰开关落默认值、关掉时删除该段', () => {
 test('浮动工具条锚点：上方放不下翻到下方，并夹在容器内', () => {
   const viewport = { x: 0, y: 0, scale: 1 }
   const stage = { width: 800, height: 600 }
-  const near = anchorFor(viewport, { x: 300, y: 10, width: 128, height: 128, scale: 1, rotation: 0 }, stage, 320)
+  const size = { width: 320, height: 36 }
+  const near = anchorFor(viewport, { x: 300, y: 10, width: 128, height: 128, scale: 1, rotation: 0 }, stage, size)
   assert.equal(near.placement, 'below')
-  const middle = anchorFor(viewport, { x: 300, y: 300, width: 128, height: 128, scale: 1, rotation: 0 }, stage, 320)
+  const middle = anchorFor(viewport, { x: 300, y: 300, width: 128, height: 128, scale: 1, rotation: 0 }, stage, size)
   assert.ok(middle.y < 300)
-  const left = anchorFor(viewport, { x: 0, y: 300, width: 128, height: 128, scale: 1, rotation: 0 }, stage, 320)
+  const left = anchorFor(viewport, { x: 0, y: 300, width: 128, height: 128, scale: 1, rotation: 0 }, stage, size)
   assert.equal(left.x, 0)
   assert.equal(anchorFor(undefined, {}, stage), undefined)
+})
+
+test('工具条按实测宽度夹取：贴右缘时整体留在容器内', () => {
+  const viewport = { x: 0, y: 0, scale: 1 }
+  const stage = { width: 800, height: 600 }
+  // 实测 427px 宽的工具条，图元在右边缘：右端不得超过容器宽度。
+  const right = anchorFor(viewport, { x: 700, y: 300, width: 100, height: 100, scale: 1, rotation: 0 }, stage, {
+    width: 427,
+    height: 32
+  })
+  assert.equal(right.x, 800 - 427)
+  // 翻到下方时同样夹在容器内：图元几乎贴顶，工具条落在它下方且不越过底边。
+  const below = anchorFor(viewport, { x: 100, y: 4, width: 100, height: 100, scale: 1, rotation: 0 }, stage, {
+    width: 427,
+    height: 32
+  })
+  assert.equal(below.placement, 'below')
+  assert.ok(below.y + 32 <= 600)
+  // 工具条比容器还高时也不能出现在容器外（负偏移）。
+  const tiny = anchorFor(viewport, { x: 10, y: 4, width: 20, height: 20, scale: 1, rotation: 0 }, { width: 300, height: 20 }, {
+    width: 427,
+    height: 32
+  })
+  assert.equal(tiny.x, 0)
+  assert.equal(tiny.y, 0)
 })
 
 test('旋转后的包围盒取四角极限', () => {
   const box = worldAabb({ x: 100, y: 100, width: 100, height: 100, scale: 1, rotation: 45 })
   assert.ok(Math.abs(box.left - (100 - 100 * Math.SQRT1_2)) < 0.001)
   assert.ok(Math.abs(box.right - (100 + 100 * Math.SQRT2 - 100 * Math.SQRT1_2)) < 0.001)
+})
+
+test('属性面板页签：顺序固定，未知页签回落到常规页', () => {
+  assert.deepEqual(INSPECTOR_TABS, ['basic', 'decoration', 'motion', 'interaction', 'data'])
+  assert.equal(normalizeInspectorTab('decoration'), 'decoration')
+  assert.equal(normalizeInspectorTab('bogus'), 'basic')
+  assert.equal(normalizeInspectorTab(undefined), 'basic')
 })

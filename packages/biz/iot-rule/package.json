@@ -1,0 +1,17 @@
+{
+  "name": "@zjarlin/iot-rule-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "IoT 规则功能包：规则引擎（含条件/动作/模拟）与数据桥接（页面 + API）",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./src/*": "./src/*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0",
+    "@zjarlin/ui-kit": "workspace:*"
+  }
+}

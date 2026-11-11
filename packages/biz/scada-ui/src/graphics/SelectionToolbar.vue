@@ -139,7 +139,7 @@ function pickFill(fill: string) {
       :aria-label="t('selectionBar.' + section)"
       @click="toggleSection(section)"
     >
-      {{ t('selectionBar.' + section).charAt(0) }}
+      {{ t('selectionBar.' + section) }}
     </button>
     <span class="selection-divider" aria-hidden="true" />
     <span class="selection-swatches" role="group" :aria-label="t('selectionBar.color')">

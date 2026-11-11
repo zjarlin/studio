@@ -236,8 +236,7 @@
       append-to-body
       @closed="reloadCategories"
     >
-      <IotProductCategoryPage v-if="category.visible && category.kind === 'product'" />
-      <IotDeviceCategoryPage v-else-if="category.visible" />
+      <CategoryManager v-if="category.visible" :kind="category.kind" />
     </el-drawer>
   </div>
 </template>
@@ -246,16 +245,16 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@ui-kit/http'
-import * as IotProductApi from '@iot/views/IotProduct/IotProductApi'
-import * as IotProductCategoryApi from '@iot/views/IotProductCategory/IotProductCategoryApi'
-import * as IotDeviceApi from '@iot/views/IotDevice/IotDeviceApi'
-import * as IotDeviceCategoryApi from '@iot/views/IotDeviceCategory/IotDeviceCategoryApi'
-import IotProductDetail from '@iot/views/IotProduct/IotProductDetail.vue'
-import IotProductCategoryPage from '@iot/views/IotProductCategory/index.vue'
-import IotDeviceCategoryPage from '@iot/views/IotDeviceCategory/index.vue'
-import IotDeviceDetail from '@iot/views/IotDevice/IotDeviceDetail.vue'
-import ComponentLibraryDrawer from '@iot/views/iot/assembly/ComponentLibraryDrawer.vue'
-import CategoryCascader from '@iot/views/iot/assets/CategoryCascader.vue'
+import * as IotProductApi from './api/product'
+import * as IotProductCategoryApi from './api/product-category'
+import * as IotDeviceApi from './api/device'
+import * as IotDeviceCategoryApi from './api/device-category'
+import IotProductDetail from './product/ProductDetail.vue'
+import CategoryManager from './category/CategoryManager.vue'
+
+import IotDeviceDetail from './device/DeviceDetail.vue'
+import { ComponentLibraryDrawer } from '../assembly/public'
+import CategoryCascader from './CategoryCascader.vue'
 import { Box, Setting } from '@element-plus/icons-vue'
 import {
   categoryIdsOf,
@@ -269,7 +268,7 @@ import {
   resolveTargetProduct,
   selectionWhenFiltered,
   toRows
-} from '@iot/features/iot-assets/asset-tree.mjs'
+} from './asset-tree.mjs'
 
 defineOptions({ name: 'IotAssets' })
 

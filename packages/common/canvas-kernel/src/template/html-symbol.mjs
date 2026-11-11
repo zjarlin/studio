@@ -464,8 +464,8 @@ export function htmlSymbolWarnings(source) {
         '需要交互请用图元实例的「事件绑定」或组件图元。'
     )
   }
-  if (/<\s*slot\b|<\s*template\b(?!.*v-)/i.test(text)) {
-    warnings.push('<slot> / 未带指令的 <template> 不会产出可见内容。')
+  if (/<\s*slot\b/i.test(text)) {
+    warnings.push('<slot> 是组件插槽语义，图元里没有宿主可填，不会产出可见内容。')
   }
   return warnings
 }

@@ -119,4 +119,4 @@ private const val PRODUCT_CATEGORY_OPTIONAL_MIGRATION_PATH =
 private const val PRODUCT_LEGACY_FIELDS_MIGRATION_PATH =
     "../iot-contracts/src/main/lowcode-metadata/db/studio/migration/V20261108_150000__retire_product_legacy_fields.sql"
 private const val PRODUCT_FORM_PATH =
-    "../../../../packages/biz/iot/src/views/IotProduct/IotProductForm.vue"
+    "../../../../packages/biz/iot/src/views/iot/assets/product/ProductForm.vue"

@@ -50,7 +50,7 @@ import RuntimeReadings from './RuntimeReadings.vue'
 import DrawingToolbar from './DrawingToolbar.vue'
 import SelectionToolbar from './SelectionToolbar.vue'
 import SelectionInspector from './SelectionInspector.vue'
-import { anchorFor } from './selection-anchor.mjs'
+import { useSelectionBar } from './useSelectionBar'
 import {
   DrawingError,
   SHAPE_KINDS,
@@ -634,35 +634,6 @@ function applyDecoration(decoration: DrawingNode['decoration']) {
   applyPatch({ decoration })
 }
 
-/**
- * 浮动工具条锚点：图元世界坐标经 viewport 换算成画布容器像素。
- * 容器尺寸取 .canvas-stage 的实际盒模型，窄屏时才不会把工具条算到画布外。
- */
-const stage = ref<HTMLElement>()
-const stageSize = ref({ width: 0, height: 0 })
-const anchor = computed(() => {
-  const target = selectedShape.value ?? selected.value
-  if (!editing.value || !target || !stageSize.value.width) return undefined
-  const box = selectedShape.value
-    ? {
-        x: selectedShape.value.x,
-        y: selectedShape.value.y,
-        width: selectedShape.value.width,
-        height: selectedShape.value.height,
-        scale: selectedShape.value.scale,
-        rotation: selectedShape.value.rotation
-      }
-    : {
-        x: selected.value!.x,
-        y: selected.value!.y,
-        width: findSymbol(selected.value!.symbol, catalog.value).width,
-        height: findSymbol(selected.value!.symbol, catalog.value).height,
-        scale: selected.value!.scale,
-        rotation: selected.value!.rotation
-      }
-  return anchorFor(canvas.value?.viewport, box, stageSize.value)
-})
-
 /** 工具条的选中摘要：只带工具条真正消费的字段，不把整份节点当万能 props。 */
 const selectionSummary = computed(() => {
   const target = selectedShape.value ?? selected.value
@@ -680,25 +651,25 @@ const selectionSummary = computed(() => {
   }
 })
 
-// 画布尺寸随布局变化：ResizeObserver 只更新尺寸，不触发重画。
-const stageObserver =
-  typeof ResizeObserver === 'undefined'
-    ? undefined
-    : new ResizeObserver((entries) => {
-        const rect = entries[0]?.contentRect
-        if (rect) stageSize.value = { width: rect.width, height: rect.height }
-      })
-watch(
-  stage,
-  (element) => {
-    stageObserver?.disconnect()
-    if (!element) return
-    stageSize.value = { width: element.clientWidth, height: element.clientHeight }
-    stageObserver?.observe(element)
-  },
-  { flush: 'post' }
-)
-onBeforeUnmount(() => stageObserver?.disconnect())
+/** 浮动工具条锚点：图元世界坐标经 viewport 换算成画布容器像素。
+ *  容器与工具条的实测尺寸由 useSelectionBar 跟踪，窄屏/贴边/换语言都不会被裁。 */
+const { stage, stageSize, bar, anchor } = useSelectionBar(() => {
+  const shape = selectedShape.value
+  const node = selected.value
+  if (!editing.value) return undefined
+  if (shape) {
+    return {
+      viewport: canvas.value?.viewport,
+      box: { x: shape.x, y: shape.y, width: shape.width, height: shape.height, scale: shape.scale, rotation: shape.rotation }
+    }
+  }
+  if (!node) return undefined
+  const symbol = findSymbol(node.symbol, catalog.value)
+  return {
+    viewport: canvas.value?.viewport,
+    box: { x: node.x, y: node.y, width: symbol.width, height: symbol.height, scale: node.scale, rotation: node.rotation }
+  }
+})
 
 /** 工具条上点「属性」：展开右栏并落到指定页签，不再需要二次点击。 */
 const inspectorTab = ref('basic')
@@ -972,6 +943,7 @@ function openFile(event: Event) {
                它是 DOM 覆盖层，不参与画布缩放，也不新增第二套图元协议。 -->
           <SelectionToolbar
             v-if="editing && selectionSummary && anchor"
+            ref="bar"
             class="canvas-selection-bar"
             :style="{ left: anchor.x + 'px', top: anchor.y + 'px', maxWidth: stageSize.width + 'px' }"
             :selection="selectionSummary"

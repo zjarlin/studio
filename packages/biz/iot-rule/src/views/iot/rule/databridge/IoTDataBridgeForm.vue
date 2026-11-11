@@ -73,7 +73,7 @@
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getDictObj, getIntDictOptions } from '@ui-kit/host'
-import { DataBridgeApi, DataBridgeVO, IoTDataBridgeConfigType } from '@iot/api/iot/rule/databridge'
+import { DataBridgeApi, DataBridgeVO, IoTDataBridgeConfigType } from './api'
 import {
   HttpConfigForm,
   KafkaMQConfigForm,

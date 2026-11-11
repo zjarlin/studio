@@ -16,7 +16,7 @@
   </el-form-item>
 </template>
 <script lang="ts" setup>
-import { IoTDataBridgeConfigType, KafkaMQConfig } from '@iot/api/iot/rule/databridge'
+import { IoTDataBridgeConfigType, KafkaMQConfig } from '../api'
 import { useVModel } from '@vueuse/core'
 import { isEmpty } from '@ui-kit/utils/is'
 

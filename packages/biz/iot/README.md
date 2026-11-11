@@ -1,14 +1,17 @@
 # IoT 页面包
 
-产品与设备（单入口「左产品、右设备」）、告警配置与记录、规则引擎与数据流转、场景联动、
-插件/驱动、装配与运行、接入映射与 IoT 首页的唯一实现。
+产品与设备（单入口「左产品、右设备」）、插件/驱动、装配与运行、接入映射与 IoT 首页的唯一实现。
+告警（配置/记录/接收人 + 实时通道）与规则（规则引擎 + 数据桥接）已是独立功能包：
+`@zjarlin/iot-alert-ui`、`@zjarlin/iot-rule-ui`，装一条依赖即完整可用，本包不再包含它们的实现。
 工单类页面（故障/维修/保养/巡检）已从 studio 前端壳退役；巡检管理使用宿主
 `ui/src/views/Inspection` 的既有页面，工单业务 API 仍在 `studio/lib/biz/iot-workorder`。
 
 - 页面通过 [pages.ts](pages.ts) 注册，由应用壳和后端菜单 `component` 装配；
-- 组件路径与后端菜单保持一致：`iot/...`、`IotProduct/index`、`IotDevice/index`；
-- 包内引用统一走 `@iot/*` 别名（指向本包 `src`），宿主服务（`@/config/axios`、`@/utils/*`、`@/store/*`）仍用 `@/`；
-- 只被 IoT 使用的宿主件（`DetailWorkspacePanel`、`asset-tree`、`iotDriverHealth`）已随包下沉，避免第二份副本。
+- 组件路径与后端菜单保持一致：`iot/...`（产品与设备唯一锚点是 `iot/assets/index`）；
+- **一个功能一个切片**：`src/views/<切片>/` 内自带接口、表单、详情与纯函数，对外只暴露该切片的
+  `public.ts`；跨切片直连内部文件会被 `node scripts/shell-thin/reach.mjs --feature-packages` 拦下；
+- 包内引用统一走 `@iot/*` 别名（指向本包 `src`）；切片内部用相对路径，宿主只从 `public.ts` 取能力；
+- 只被 IoT 使用的宿主件（`DetailWorkspacePanel`、`iotDriverHealth`）已随包下沉；资产树纯函数在 `views/iot/assets/asset-tree.mjs`，与本切片同处一处。
 
 业务后端在 `studio/lib/biz/iot`，驱动 SPI 与协议实现在 `studio/lib/biz/iot/*`；前端不再维护第二套实现。
 
@@ -21,9 +24,9 @@
 
 ## 分类维护归属
 
-- 产品分类与设备分类是同一件事（按名字分组的一棵可拖拽的树），实现只有一份： `views/iot/category/CategoryManager.vue`（树 + 行内编辑/删除 + 批量删除 + 拖拽换父级）与 `views/iot/category/CategoryForm.vue`（新增/修改 + 上级分类）。
-- 两者的差异收在 `views/iot/category/category-source.ts` 的 `CategorySource` 描述里：接口前缀、文案、以及产品分类独有的排序值（设备分类的元数据 `sortProperty` 为空）。
-- `IotProductCategory/index.vue` 与 `IotDeviceCategory/index.vue` 只是一层薄封装（保留是因为菜单 `component` 按这个路径解析），只声明 `kind`；不得再往回长出第二套页面、表单或详情实现。
+- 产品分类与设备分类是同一件事（按名字分组的一棵可拖拽的树），实现只有一份： `views/iot/assets/category/CategoryManager.vue`（树 + 行内编辑/删除 + 批量删除 + 拖拽换父级）与 `views/iot/assets/category/CategoryForm.vue`（新增/修改 + 上级分类）。
+- 两者的差异收在 `views/iot/assets/category/category-source.ts` 的 `CategorySource` 描述里：接口前缀、文案、以及产品分类独有的排序值（设备分类的元数据 `sortProperty` 为空）。
+- 分类维护不再有独立页面/路由：`AssetsWorkspace` 的抽屉里按 `kind` 复用同一个 `CategoryManager`（产品树筛选旁的图标按钮是唯一入口）；不得再长出第二套页面、表单或详情实现。
 - 行级动作与产品树一致：编辑、删除是常驻可见的图标按钮，不折叠进「更多」。
 
 ## 分类筛选约定

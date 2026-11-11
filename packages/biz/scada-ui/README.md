@@ -104,7 +104,7 @@ GET  /iot/scada-asset/changes/{changeId}
 POST /iot/scada-asset/preview | /runtime | /bundle
 ```
 
-画面/项目/流程的读写在 `src/api/scadaApi.ts`；文本转 3D 的智能体接口在 `src/text3d/generation.ts`。
+画面/项目/流程的读写在 `src/api/scadaApi.ts`；文本转 3D 的智能体接口在 `src/views/scada/text-to-3d/generation.ts`（该功能切片与其页面同目录）。
 所有请求统一经 `configureCanvasModule({ request })` 注入的客户端。
 
 ## 4. 插件机制

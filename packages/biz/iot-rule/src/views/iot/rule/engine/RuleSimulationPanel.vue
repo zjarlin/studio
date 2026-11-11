@@ -54,7 +54,7 @@
           </el-card>
 </template>
 <script setup lang="ts">
-import type { RuleCompileResult, RuleSimulation } from '@iot/api/iot/rule/engine'
+import type { RuleCompileResult, RuleSimulation } from './api'
 const simulationRange = defineModel<[string, string]>({ required: true })
 defineProps<{ validation?: RuleCompileResult; simulation?: RuleSimulation; validating: boolean; simulating: boolean }>()
 const emit = defineEmits<{ validate: []; simulate: [] }>()

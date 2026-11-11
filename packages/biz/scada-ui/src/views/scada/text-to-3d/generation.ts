@@ -1,4 +1,4 @@
-import { canvasRequest } from '../api/http'
+import { canvasRequest } from '../../../api/http'
 import { validateScene, type SceneDocument } from './protocol.mjs'
 
 export interface GenerationSettings { modelCode: string; instructions: string; structuredOutput: Record<string, unknown> }

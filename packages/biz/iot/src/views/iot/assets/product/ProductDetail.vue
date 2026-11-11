@@ -63,8 +63,8 @@
 
 <script setup lang="ts">
 import DetailWorkspacePanel from '@iot/components/DetailWorkspacePanel/index.vue'
-import * as IotProductApi from './IotProductApi'
-import IotProductForm from './IotProductForm.vue'
+import * as IotProductApi from '../api/product'
+import IotProductForm from './ProductForm.vue'
 
 type IotProductDetail = Awaited<ReturnType<typeof IotProductApi.getIotProduct>>
 type EntityId = string | number

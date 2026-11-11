@@ -1,6 +1,25 @@
-# 页面入口
+# 产品与设备（功能切片）
 
-## 菜单声明边界
+一个功能一个切片：页面、接口、分类维护、详情/表单工作台与纯函数都在这里，
+对外只暴露 `public.ts`。
 
-`index.vue` 只声明 `v-meta` 菜单和装配 `AssetsWorkspace.vue`，菜单默认值由宿主依赖驱动的扫描器采集。
-本次拆出声明职责，既有 `AssetsWorkspace.vue` 保留原交互；产品与设备联动容器的体积例外仅针对这次无行为变化的搬移，后续修改内部职责时按组件规范拆分。
+```
+views/iot/assets/
+  index.vue            页面锚点（v-meta：/iot/device）
+  public.ts            公开入口：其他切片/宿主只能从这里取
+  AssetsWorkspace.vue  左产品树 + 右设备列表的编排容器
+  CategoryCascader.vue 分类筛选级联器（筛选，不是维护入口）
+  api/                 产品/设备/产品分类/设备分类接口
+  product/             产品详情 + 表单
+  device/              设备详情 + 表单
+  category/            分类维护抽屉（产品/设备同一份实现）+ 数据源描述
+  asset-tree.mjs       资产树纯函数（可单测）
+```
+
+## 边界
+
+- 其他切片要打开分类维护或详情工作台，只能 `import ... from '@iot/views/iot/assets/public'`；
+  不得直接引 `category/CategoryManager.vue`、`api/device.ts` 等内部文件（门禁 `--feature-packages` 会报）。
+- 组件库属于「装配」切片：这里通过 `views/iot/assembly/public` 取 `ComponentLibraryDrawer`。
+- `IotDevice/index.vue`、`IotProduct/index.vue`、`IotAgreement/index.vue` 只是后端菜单历史路径的
+  转发页，都转到这里，不构成第二份实现。

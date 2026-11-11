@@ -59,7 +59,7 @@ import { useWindowSize } from '@vueuse/core'
 import { UploadImg } from '@ui-kit/components/UploadFile'
 import AMap from '@ui-kit/components/Map/index.vue'
 import request from '@ui-kit/http'
-import * as IotDeviceApi from './IotDeviceApi'
+import * as IotDeviceApi from '../api/device'
 import AssetProjectField from '@iot/components/AssetProjectField.vue'
 
 type IotDeviceFormData = Parameters<typeof IotDeviceApi.createIotDevice>[0] & RelationFormValues

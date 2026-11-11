@@ -91,12 +91,12 @@
 </template>
 
 <script setup lang="ts">
-import { AlertConfigApi } from '@iot/api/iot/alert/config'
-import type { AlertConfig } from '@iot/api/iot/alert/config'
-import { PushRecipientApi } from '@iot/api/iot/push-recipient'
-import type { PushRecipient } from '@iot/api/iot/push-recipient'
-import { SceneRuleApi } from '@iot/api/iot/rule/scene'
-import type { EntityId, SceneRule } from '@iot/api/iot/rule/scene'
+import { AlertConfigApi } from '../api/alert-config'
+import type { AlertConfig } from '../api/alert-config'
+import { PushRecipientApi } from '../api/push-recipient'
+import type { PushRecipient } from '../api/push-recipient'
+import { SceneRuleApi } from '../api/scene-rule'
+import type { EntityId, SceneRule } from '../api/scene-rule'
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { getMailTemplatePage, type MailTemplateVO } from '@zjarlin/system-api/system/mail/template'
 import { getNotifyTemplatePage, type NotifyTemplateVO } from '@zjarlin/system-api/system/notify/template'

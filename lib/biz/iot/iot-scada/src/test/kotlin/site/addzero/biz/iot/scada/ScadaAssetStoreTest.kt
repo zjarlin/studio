@@ -302,12 +302,6 @@ class ScadaAssetStoreTest {
                 store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_bad",
                     name = "脚本", kind = "SYMBOL", content = script))
             }
-            val external = content + ("html" to mapOf(
-                "source" to "<div style=\"background:url(https://a/b.png)\"></div>", "parameters" to emptyList<Any?>()))
-            assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_ext",
-                    name = "外链", kind = "SYMBOL", content = external))
-            }
             // 表单控件是静态外观：属性给定哪一帧就画哪一帧，落库不再拒绝。
             val controls = content + ("html" to mapOf(
                 "source" to "<div><button>确定</button><input type=\"text\" value=\"42\">" +
@@ -333,6 +327,12 @@ class ScadaAssetStoreTest {
             assertFailsWith<ValidationException> {
                 store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_srcdoc",
                     name = "内联文档", kind = "SYMBOL", content = srcdoc))
+            }
+            val external = content + ("html" to mapOf(
+                "source" to "<div style=\"background:url(https://a/b.png)\"></div>", "parameters" to emptyList<Any?>()))
+            assertFailsWith<ValidationException> {
+                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_ext",
+                    name = "外链", kind = "SYMBOL", content = external))
             }
             val both = content + ("template" to mapOf("source" to "<rect/>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
@@ -398,32 +398,6 @@ class ScadaAssetStoreTest {
                     store.saveResource("10", ScadaResourceSave(expectedRevision = store.state("10").revision,
                         code = "custom_chart_bad", name = "坏图表", kind = "SYMBOL", content = content + ("chart" to bad)))
                 }
-            }
-            // 表单控件是静态外观：属性给定哪一帧就画哪一帧，落库不再拒绝。
-            val controls = content + ("html" to mapOf(
-                "source" to "<div><button>确定</button><input type=\"text\" value=\"42\">" +
-                    "<select><option selected>自动</option></select><progress value=\"0.5\"></progress>" +
-                    "<details open><summary>参数</summary>内容</details></div>",
-                "parameters" to emptyList<Any?>()))
-            val controlSaved = store.saveResource("10", ScadaResourceSave(expectedRevision = "0",
-                code = "custom_controls", name = "控件图元", kind = "SYMBOL", content = controls)).assets
-                .first { it.code == "custom_controls" }
-            assertEquals(
-                (controls["html"] as Map<*, *>)["source"],
-                (controlSaved.content["html"] as Map<*, *>)["source"],
-            )
-            // 事件属性与内联文档才是真正的执行面：客户端清洗会静默丢弃，落库边界显式拒绝。
-            val eventAttribute = content + ("html" to mapOf(
-                "source" to "<button onclick=\"alert(1)\">点</button>", "parameters" to emptyList<Any?>()))
-            assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_onclick",
-                    name = "事件属性", kind = "SYMBOL", content = eventAttribute))
-            }
-            val srcdoc = content + ("html" to mapOf(
-                "source" to "<iframe srcdoc=\"<b>x</b>\"></iframe>", "parameters" to emptyList<Any?>()))
-            assertFailsWith<ValidationException> {
-                store.saveResource("10", ScadaResourceSave(expectedRevision = "0", code = "custom_srcdoc",
-                    name = "内联文档", kind = "SYMBOL", content = srcdoc))
             }
             val both = content + ("template" to mapOf("source" to "<rect/>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {

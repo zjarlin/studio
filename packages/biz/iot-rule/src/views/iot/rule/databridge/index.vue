@@ -167,7 +167,7 @@
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@ui-kit/host'
 import { dateFormatter } from '@ui-kit/utils/format-time'
-import { DataBridgeApi, DataBridgeVO } from '@iot/api/iot/rule/databridge'
+import { DataBridgeApi, DataBridgeVO } from './api'
 import DataBridgeForm from './IoTDataBridgeForm.vue'
 
 /** IoT 数据桥梁 列表 */
