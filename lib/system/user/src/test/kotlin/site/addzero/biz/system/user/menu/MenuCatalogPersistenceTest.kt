@@ -334,4 +334,63 @@ class MenuCatalogPersistenceTest {
             assertEquals(1, client.findById(SystemMenu::class, 18L)?.status)
         }
     }
+    @Test
+    fun `早先版本留下的可见空壳目录会被同步治愈`(@TempDir directory: Path) = runBlocking {
+        val config = DatabaseConfig(
+            jdbcUrl = "jdbc:sqlite:${directory.resolve("menus.db")}", username = "", password = "",
+            driverClassName = "org.sqlite.JDBC", migrationsEnabled = false,
+        )
+        DatabaseRuntime.createDataSource(config).use { source ->
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("""
+                        CREATE TABLE system_menu (
+                            id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+                            creator BIGINT, updater BIGINT, name TEXT NOT NULL, permission TEXT,
+                            type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id BIGINT, path TEXT,
+                            icon TEXT, component TEXT, component_name TEXT, status INTEGER NOT NULL,
+                            visible BOOLEAN, keep_alive BOOLEAN, always_show BOOLEAN
+                        )
+                    """.trimIndent())
+                    val migration = requireNotNull(javaClass.getResourceAsStream(
+                        "/db/migration-sqlite/V20261106_180000__menu_metadata_overrides.sql",
+                    )).bufferedReader().use { it.readText() }
+                    statement.execute(migration)
+                    statement.execute("CREATE TABLE role_menu_mapping (role_id BIGINT, menu_id BIGINT REFERENCES system_menu(id))")
+                }
+            }
+            val manager = DatabaseRuntime.createConnectionManager(source)
+            val client = DatabaseRuntime.createSqlClient(
+                manager, config, RequestCallContextProvider(),
+                draftInterceptors = listOf(BaseCreateTimeDraftInterceptor(), BaseUpdateTimeDraftInterceptor()),
+            )
+            val service = MenuCatalogService(client, Transaction(manager), InProcessDatabaseLock(), jacksonObjectMapper())
+
+            val fault = directory("directory:/Fault", "故障管理", "/Fault", null)
+            val page = declaration().copy(
+                metaId = "@example/items:Fault-faultList", name = "故障上报记录",
+                component = "Fault/faultList/index", path = "faultList", parentMetaId = fault.metaId,
+            )
+            service.synchronize(MenuCatalog(1, "host", listOf("@example/items"), listOf(fault, page)))
+            val faultId = stableMenuId("host:${fault.metaId}")
+
+            // 模拟「旧版本同步过一次」的结果：元数据已是 inactive，但菜单行还亮着、也没有孩子。
+            // 不治的话，这个空壳会一直留在侧栏（active 过滤条件根本看不到它）。
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("UPDATE system_menu SET status = 1, visible = 1 WHERE id = $faultId")
+                    statement.execute(
+                        "UPDATE system_menu_metadata SET active = 0 WHERE id = 'host:${fault.metaId}'",
+                    )
+                }
+            }
+            assertEquals(1, client.findById(SystemMenu::class, faultId)?.status)
+
+            // 再同步一次：声明里去掉了 /Fault 目录（页面挂到维修管理下）：必须顺手把空壳停掉。
+            val repair = directory("directory:/Repair", "维修管理", "/Repair", null)
+            service.synchronize(MenuCatalog(1, "host", listOf("@example/items"), listOf(repair, page.copy(parentMetaId = repair.metaId))))
+            assertEquals(0, client.findById(SystemMenu::class, faultId)?.status)
+            assertEquals(false, client.findById(SystemMenu::class, faultId)?.visible)
+        }
+    }
 }

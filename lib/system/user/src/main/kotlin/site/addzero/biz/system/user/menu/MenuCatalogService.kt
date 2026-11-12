@@ -103,7 +103,13 @@ class MenuCatalogService(
             // 判成「还有孩子」而保活，结果侧栏留下一个点不开的空壳目录。
             settled[menuId] = parentId to effective["status"]!!.toInt()
         }
-        val removed = states.values.filter { it.id !in present && it.active && it.menuId !in takenOver }
+        // 已经不再声明、但菜单行还亮着的目录也要一起复查：早先的版本会把「刚被改挂走的旧目录」
+        // 判成还有孩子而保活，留下 visible 的空壳。这里让同步顺手治愈这类历史遗留，
+        // 否则那些空壳永远没人管（元数据已是 inactive，不进 active 分支）。
+        val removed = states.values.filter {
+            it.id !in present && it.menuId !in takenOver &&
+                (it.active || existing[it.menuId]?.status == 1)
+        }
         val removedIds = removed.map { it.menuId }.toSet()
         // 被保活的已移除目录自己也算活着的父级：嵌套目录（目录套目录）要一层层往上传。
         // 目录深度有限，按「本轮是否有变化」收敛即可。
@@ -131,6 +137,8 @@ class MenuCatalogService(
             val current = existing[state.menuId]?.values() ?: decode(state.applied)
             val overrides = captureOverrides(decode(state.overrides), decode(state.applied), current)
             val effective = if (state.menuId in keptAlive) current else current + mapOf("status" to "0", "visible" to "false")
+            // 已经停用且没有变化的行不必每次同步都重写一遍。
+            if (!state.active && effective == current) return@forEach
             persist(state.id, state.id, state.application, state.menuId, decode(state.defaults), overrides, effective, false)
         }
         return present.size
