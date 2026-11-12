@@ -104,3 +104,6 @@ export const isPathAccessible = (path: string): boolean => {
   if (assemblyError.value) return true
   return accessiblePaths.value === null || accessiblePaths.value.has(path)
 }
+
+export const isRetiredPath = (path: string): boolean =>
+  !menuAccessPending.value && !assemblyError.value && !isPathAccessible(path)

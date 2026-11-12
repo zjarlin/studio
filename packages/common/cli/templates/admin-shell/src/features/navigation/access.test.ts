@@ -7,6 +7,7 @@ import {
   failMenuAssembly,
   finishMenuAssembly,
   isPathAccessible,
+  isRetiredPath,
   menuAccessPending,
   menuAssemblyError,
   resetMenuAccess
@@ -165,4 +166,37 @@ test('并发重试窗口按计数收尾，先结束的那次不清失败原因',
   endMenuRetries(true)
   expect(menuAccessPending.value).toBe(false)
   expect(menuAssemblyError.value).toBe('菜单加载失败')
+})
+
+// 回归：「刚进 app 404」。收藏夹/浏览器恢复的标签页指向上一版本还存在的页面
+// （数据流转 4051、请求配置 -35732138167461、报警分析等），本版本已下线。
+// 这些地址没有注册路由，命中兜底路由；兜底页不能把「入口没了」渲染成「地址写错了」。
+test('装配完成后不可用地址算下线，装配中与装配失败都不算', () => {
+  // 装配中：还没法区分「页面不存在」和「还没加载完」。
+  expect(menuAccessPending.value).toBe(true)
+  expect(isRetiredPath('/iot/rule/databridge')).toBe(false)
+
+  applyMenuAccess(
+    [{ id: 1, type: 2, path: '/iot/device', name: '设备' }],
+    ['/iot/device']
+  )
+  expect(menuAccessPending.value).toBe(false)
+  // 装配完成：不在授权菜单里的深层地址 = 本版本没有这个入口。
+  expect(isRetiredPath('/iot/rule/databridge')).toBe(true)
+  expect(isRetiredPath('/Alarm/analysis')).toBe(true)
+  expect(isRetiredPath('/nope')).toBe(true)
+  // 已授权页面、壳入口与个人中心不算下线。
+  expect(isRetiredPath('/iot/device')).toBe(false)
+  expect(isRetiredPath('/')).toBe(false)
+  expect(isRetiredPath('/user/profile')).toBe(false)
+  expect(isRetiredPath('/login')).toBe(false)
+})
+
+test('装配失败时不判定下线', () => {
+  beginMenuAssembly()
+  applyMenuAccess([], [])
+  failMenuAssembly('菜单加载失败')
+  finishMenuAssembly()
+  expect(menuAccessPending.value).toBe(false)
+  expect(isRetiredPath('/iot/device')).toBe(false)
 })
