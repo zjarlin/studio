@@ -56,6 +56,10 @@ onMounted(refresh)
       animated
       :aria-label="t('account.loading')"
     />
+    <!-- 加载完成但拿不到资料（后端回 data=null）时给出可见出口，不能留一片空白。 -->
+    <el-empty v-else :description="t('account.profileFailed')">
+      <el-button type="primary" @click="refresh">{{ t('account.retry') }}</el-button>
+    </el-empty>
   </div>
 </template>
 
