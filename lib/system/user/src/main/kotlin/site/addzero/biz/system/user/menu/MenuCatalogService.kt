@@ -72,6 +72,8 @@ class MenuCatalogService(
         val present = hashSetOf<String>()
         // 被换包接管的 menu_id：旧 identity 行已并入新行，不能再走「已移除」分支把它停用。
         val takenOver = hashSetOf<Long>()
+        // menuId -> 同步后生效的 (父级, 状态)；只放本次声明的行。
+        val settled = hashMapOf<Long, Pair<Long, Int>>()
         catalog.menus.sortedBy(MenuDeclaration::type).forEach { declaration ->
             val identity = "${catalog.application}:${declaration.metaId}"
             present.add(identity)
@@ -96,17 +98,39 @@ class MenuCatalogService(
             // 元数据已接管某行后，同 component/路径/父级的旧行就是种子或外部写入留下的重复；
             // 不合并的话，同步只维护自己那行，另一行会永久留在侧栏。
             removeDuplicateMenus(connection, declaration, menuId, parentId, existing, claimedMenuIds)
+            // 记录本次同步后的父子与状态。判断目录是否还有孩子时必须用它，不能用 existing：
+            // existing 是同步前的快照，页面刚被改挂到新目录时旧 parent_id 还在，会把旧目录
+            // 判成「还有孩子」而保活，结果侧栏留下一个点不开的空壳目录。
+            settled[menuId] = parentId to effective["status"]!!.toInt()
         }
         val removed = states.values.filter { it.id !in present && it.active && it.menuId !in takenOver }
         val removedIds = removed.map { it.menuId }.toSet()
+        // 被保活的已移除目录自己也算活着的父级：嵌套目录（目录套目录）要一层层往上传。
+        // 目录深度有限，按「本轮是否有变化」收敛即可。
+        val keptAlive = hashSetOf<Long>()
+        var changed = true
+        while (changed) {
+            changed = false
+            removed.forEach { state ->
+                if (state.menuId in keptAlive) return@forEach
+                val current = existing[state.menuId]?.values() ?: decode(state.applied)
+                if (current["type"] != "1") return@forEach
+                // 过渡期目录可能还被未声明的旧菜单使用；不能因一个包卸载而隐藏其他包的页面。
+                val hasRemainingChildren = existing.values.any { menu ->
+                    if (menu.id in removedIds && menu.id !in keptAlive) return@any false
+                    val (parentId, status) = settled[menu.id] ?: (menu.parent?.id ?: 0L) to menu.status
+                    parentId == state.menuId && status == 1
+                }
+                if (hasRemainingChildren) {
+                    keptAlive.add(state.menuId)
+                    changed = true
+                }
+            }
+        }
         removed.forEach { state ->
             val current = existing[state.menuId]?.values() ?: decode(state.applied)
             val overrides = captureOverrides(decode(state.overrides), decode(state.applied), current)
-            // 过渡期目录可能还被未声明的旧菜单使用；不能因一个包卸载而隐藏其他包的页面。
-            val hasRemainingChildren = current["type"] == "1" && existing.values.any { menu ->
-                menu.parent?.id == state.menuId && menu.id !in removedIds && menu.status == 1
-            }
-            val effective = if (hasRemainingChildren) current else current + mapOf("status" to "0", "visible" to "false")
+            val effective = if (state.menuId in keptAlive) current else current + mapOf("status" to "0", "visible" to "false")
             persist(state.id, state.id, state.application, state.menuId, decode(state.defaults), overrides, effective, false)
         }
         return present.size

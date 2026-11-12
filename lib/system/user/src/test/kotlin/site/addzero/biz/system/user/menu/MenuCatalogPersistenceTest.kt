@@ -224,4 +224,114 @@ class MenuCatalogPersistenceTest {
             }
         }
     }
+    @Test
+    fun `页面改挂到新目录后旧目录不停留成空壳`(@TempDir directory: Path) = runBlocking {
+        val config = DatabaseConfig(
+            jdbcUrl = "jdbc:sqlite:${directory.resolve("menus.db")}", username = "", password = "",
+            driverClassName = "org.sqlite.JDBC", migrationsEnabled = false,
+        )
+        DatabaseRuntime.createDataSource(config).use { source ->
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("""
+                        CREATE TABLE system_menu (
+                            id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+                            creator BIGINT, updater BIGINT, name TEXT NOT NULL, permission TEXT,
+                            type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id BIGINT, path TEXT,
+                            icon TEXT, component TEXT, component_name TEXT, status INTEGER NOT NULL,
+                            visible BOOLEAN, keep_alive BOOLEAN, always_show BOOLEAN
+                        )
+                    """.trimIndent())
+                    val migration = requireNotNull(javaClass.getResourceAsStream(
+                        "/db/migration-sqlite/V20261106_180000__menu_metadata_overrides.sql",
+                    )).bufferedReader().use { it.readText() }
+                    statement.execute(migration)
+                    statement.execute("CREATE TABLE role_menu_mapping (role_id BIGINT, menu_id BIGINT REFERENCES system_menu(id))")
+                }
+            }
+            val manager = DatabaseRuntime.createConnectionManager(source)
+            val client = DatabaseRuntime.createSqlClient(
+                manager, config, RequestCallContextProvider(),
+                draftInterceptors = listOf(BaseCreateTimeDraftInterceptor(), BaseUpdateTimeDraftInterceptor()),
+            )
+            val service = MenuCatalogService(client, Transaction(manager), InProcessDatabaseLock(), jacksonObjectMapper())
+
+            // 第一次同步：故障管理 /Fault 下挂「故障上报记录」。
+            val fault = directory("directory:/Fault", "故障管理", "/Fault", null)
+            val page = declaration().copy(
+                metaId = "@example/items:Fault-faultList", name = "故障上报记录",
+                component = "Fault/faultList/index", path = "faultList", parentMetaId = fault.metaId,
+            )
+            val before = MenuCatalog(1, "host", listOf("@example/items"), listOf(fault, page))
+            assertEquals(2, service.synchronize(before))
+            val faultId = stableMenuId("host:${fault.metaId}")
+            val pageId = stableMenuId("host:${page.metaId}")
+            assertEquals(1, client.findById(SystemMenu::class, faultId)?.status)
+            assertEquals(faultId, client.findById(SystemMenu::class, pageId)?.parent?.id)
+
+            // 第二次同步：故障记录并入维修管理，/Fault 目录不再声明。
+            // 旧实现读的是同步前快照，页面的旧 parent_id 还在，会把 /Fault 判成「还有孩子」，
+            // 结果侧栏留下一个点进去什么都没有的空壳目录。
+            val repair = directory("directory:/Repair", "维修管理", "/Repair", null)
+            val moved = page.copy(parentMetaId = repair.metaId)
+            val after = MenuCatalog(1, "host", listOf("@example/items"), listOf(repair, moved))
+            assertEquals(2, service.synchronize(after))
+            val repairId = stableMenuId("host:${repair.metaId}")
+            assertEquals(1, client.findById(SystemMenu::class, repairId)?.status)
+            assertEquals(repairId, client.findById(SystemMenu::class, pageId)?.parent?.id)
+            assertEquals(0, client.findById(SystemMenu::class, faultId)?.status)
+            assertEquals(false, client.findById(SystemMenu::class, faultId)?.visible)
+        }
+    }
+
+    @Test
+    fun `嵌套目录从里到外逐层保活`(@TempDir directory: Path) = runBlocking {
+        val config = DatabaseConfig(
+            jdbcUrl = "jdbc:sqlite:${directory.resolve("menus.db")}", username = "", password = "",
+            driverClassName = "org.sqlite.JDBC", migrationsEnabled = false,
+        )
+        DatabaseRuntime.createDataSource(config).use { source ->
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("""
+                        CREATE TABLE system_menu (
+                            id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+                            creator BIGINT, updater BIGINT, name TEXT NOT NULL, permission TEXT,
+                            type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id BIGINT, path TEXT,
+                            icon TEXT, component TEXT, component_name TEXT, status INTEGER NOT NULL,
+                            visible BOOLEAN, keep_alive BOOLEAN, always_show BOOLEAN
+                        )
+                    """.trimIndent())
+                    val migration = requireNotNull(javaClass.getResourceAsStream(
+                        "/db/migration-sqlite/V20261106_180000__menu_metadata_overrides.sql",
+                    )).bufferedReader().use { it.readText() }
+                    statement.execute(migration)
+                    statement.execute("CREATE TABLE role_menu_mapping (role_id BIGINT, menu_id BIGINT REFERENCES system_menu(id))")
+                }
+            }
+            val manager = DatabaseRuntime.createConnectionManager(source)
+            val client = DatabaseRuntime.createSqlClient(
+                manager, config, RequestCallContextProvider(),
+                draftInterceptors = listOf(BaseCreateTimeDraftInterceptor(), BaseUpdateTimeDraftInterceptor()),
+            )
+            val service = MenuCatalogService(client, Transaction(manager), InProcessDatabaseLock(), jacksonObjectMapper())
+
+            val outer = directory("directory:/outer", "运维中心", "/outer", null)
+            val inner = directory("directory:/outer/inner", "巡检管理", "inner", outer.metaId)
+            assertEquals(2, service.synchronize(MenuCatalog(1, "host", emptyList(), listOf(outer, inner))))
+            val outerId = stableMenuId("host:${outer.metaId}")
+            val innerId = stableMenuId("host:${inner.metaId}")
+
+            // 过渡期：库里还有一条不归任何包管的旧页面挂在内层目录下（Flyway 种子 / 外部写入）。
+            val legacy = menuDraft(18L, declaration().copy(component = "legacy/index", path = "legacy").values(innerId))
+            client.save(legacy)
+
+            // 两层目录同时退出声明：内层靠那条未声明的旧页面保活，外层只能靠「内层被保活」保活。
+            // 只做一轮遍历、并且只看原始状态时，外层会先被判定没人用而停用，把内层一起挂空。
+            assertEquals(0, service.synchronize(MenuCatalog(1, "host", emptyList(), emptyList())))
+            assertEquals(1, client.findById(SystemMenu::class, innerId)?.status)
+            assertEquals(1, client.findById(SystemMenu::class, outerId)?.status)
+            assertEquals(1, client.findById(SystemMenu::class, 18L)?.status)
+        }
+    }
 }
