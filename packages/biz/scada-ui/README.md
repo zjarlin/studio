@@ -25,8 +25,7 @@ createCanvasModule({
     accessToken: getAccessToken()
   }),
   identityRevision: authRevision,   // 登录/租户切换时递增的 Ref
-  apiBase: import.meta.env.VITE_API_URL || '/admin-api',
-  dashboard: defineAsyncComponent(() => import('@/views/Home/Dashboard.vue'))
+  apiBase: import.meta.env.VITE_API_URL || '/admin-api'
 })
 ```
 
@@ -65,8 +64,10 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 | `/scada/text-to-3d` | 文字生成 3D（工艺 3D DSL + 基础几何） |
 
 包内只有这三个页面。流程、运行预览、脚本、图元工坊、接口库不再单独成页，它们都是
-`ProjectWorkspace` 里的工具/页签，通过 `?tool=` / `?view=` 深链接进入（`tool=dashboards|flows|workshop|variables|…`）。
+`ProjectWorkspace` 里的工具/页签，通过 `?tool=` / `?view=` 深链接进入（`tool=drawing|flows|workshop|variables|…`）。
 `capabilities/` 只保留工作台真正调用的纯逻辑切片：`asset-filter`、`query-guide`、`report-table`、`security-scope`、`trend`。
+
+大屏统一按普通画面创建、编辑和运行，不再提供独立编辑器或入口。旧 `tool=dashboards&dash=…` 链接回到画面工作台；存量 `DASHBOARD` 协议仅为历史资产导出与引用校验保留。
 
 ## 3. 数据与 SQL（图元必须落库）
 

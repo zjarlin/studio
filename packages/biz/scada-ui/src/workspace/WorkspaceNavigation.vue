@@ -5,7 +5,6 @@ import {
   FolderOpened,
   Monitor,
   Grid,
-  DataAnalysis,
   Connection,
   SetUp,
   Operation,
@@ -49,7 +48,7 @@ const isViewAction = (command: string): command is ViewAction =>
 
 const { t } = useI18n()
 const drawingExpanded = ref(true)
-// 图元工坊与接口库各自是一个侧栏入口（与大屏/变量/函数同级），
+// 图元工坊与接口库各自是一个侧栏入口（与变量/函数同级），
 // 顶栏的页签切换只是同一 URL 状态的第二个视图，不另存一份选择。
 // 变量 / 函数 / 设备工作台 / 流程编排暂不开放（2026-11-11 用户决定先只用接口库），
 // 入口从这里撤掉但工具本身保留：旧的 tool= 深链接仍能打开，不静默落到别的页面。
@@ -212,7 +211,7 @@ watch(
             class="view-row"
             :class="{
               selected:
-                (view.editor === 'dashboard' ? tool === 'dashboards' : tool === 'drawing') &&
+                tool === 'drawing' &&
                 view.id === selectedViewId,
               'menu-target': menuOpenFor('view', view)
             }"
@@ -221,15 +220,11 @@ watch(
             <button
               type="button"
               class="tree-entry view-entry"
-              :title="
-                view.editor === 'dashboard'
-                  ? `${view.name} · ${t('scada.dashboardViewHint')}`
-                  : `${view.name} · ${t('scada.viewRowMenuHint')}`
-              "
-              :aria-label="view.editor === 'dashboard' ? `${view.name} ${t('scada.dashboardView')}` : view.name"
+              :title="`${view.name} · ${t('scada.viewRowMenuHint')}`"
+              :aria-label="view.name"
               :aria-haspopup="view.editor === 'drawing' ? 'menu' : undefined"
               :aria-current="
-                (view.editor === 'dashboard' ? tool === 'dashboards' : tool === 'drawing') &&
+                tool === 'drawing' &&
                 view.id === selectedViewId
                   ? 'page'
                   : undefined
@@ -238,14 +233,10 @@ watch(
               @click="$emit('selectView', view.id)"
               @keydown="view.editor === 'drawing' && openFromKeyboard($event, 'view', view)"
             >
-              <DataAnalysis v-if="view.editor === 'dashboard'" />
-              <Monitor v-else />
+              <Monitor />
               <span class="entry-label">{{ view.name }}</span>
-              <span v-if="view.editor === 'dashboard'" class="view-kind">{{
-                t('scada.dashboardView')
-              }}</span>
               <WarningFilled
-                v-else-if="view.editor !== 'drawing'"
+                v-if="view.editor !== 'drawing'"
                 :aria-label="t('scada.legacyView')"
               />
               <StarFilled
@@ -253,21 +244,6 @@ watch(
                 class="startup-icon"
                 :aria-label="t('scada.startupView')"
               />
-            </button>
-          </li>
-          <!-- 没有大屏时保留唯一入口：点进大屏编辑器，从它的工具栏菜单新建第一张。 -->
-          <li v-if="!views.some((view) => view.editor === 'dashboard')">
-            <button
-              type="button"
-              class="tree-entry view-entry"
-              :class="{ selected: tool === 'dashboards' }"
-              :title="t('scada.dashboardEmptyHint')"
-              :aria-current="tool === 'dashboards' ? 'page' : undefined"
-              :disabled="disabled"
-              @click="$emit('selectTool', 'dashboards')"
-            >
-              <DataAnalysis />
-              <span class="entry-label">{{ t('scada.dashboardView') }}</span>
             </button>
           </li>
           <li v-if="!views.length" class="empty-views">{{ t('scada.noViewsHint') }}</li>

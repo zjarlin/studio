@@ -30,7 +30,7 @@ export interface ScadaView {
   name: string
   width: number
   height: number
-  editor: 'drawing' | 'dashboard' | 'unsupported'
+  editor: 'drawing' | 'unsupported'
   revision: string
 }
 

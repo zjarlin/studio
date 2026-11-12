@@ -26,7 +26,7 @@ scada/text-to-3d/index
 ```
 
 流程编排、运行预览、脚本、图元工坊与接口库不再单独成页：它们是 `ProjectWorkspace`
-里的工具/页签，用 `?tool=flows|dashboards|workshop|variables|…` 深链接进入。
+里的工具/页签，用 `?tool=drawing|flows|workshop|variables|…` 深链接进入。
 
 ## 不可破坏的约束
 
@@ -68,9 +68,9 @@ node --test packages/biz/scada-ui/src/runtime/assets.test.mjs
 `previewResource(resource, arguments, assets, observations, now)` 临时替换目标定义，只计算它及依赖变量，返回 value/quality/sampledAt/message/inputs。参数仅接受有限数值、布尔或最多 16384 字符的文本，按值传递而非拼入脚本；变量不接受参数。`evaluateAssets` 可选第四参数为目标变量代码数组，省略时仍计算所有变量。JVM `ScadaEvaluator` 输入设置 `action="preview"`、`resource`、`arguments`，其余字段不变，返回试算对象。宿主负责草稿身份和修订、租户授权、设备采样与并发限制；试算不得保存资产、运行状态、最新值或历史。
 
 
-## 低代码大屏
+## 历史大屏资产兼容
 
-大屏是租户内的 `DASHBOARD` 资产，与画面、变量、函数共用租户资产修订和归档语义；内容只保存组件摆放与数据引用，不复制画面或变量定义。schema 与指令的唯一事实源是 `src/main/resources/scada-runtime/dashboard.mjs`（`ui/src/dashboard/dashboard.mjs` 只重导出），随 JAR 发布并被 `ScadaEvaluator` 一并复制；浏览器侧由 `ui/src/dashboard/charts.mjs`、`DashboardStage.vue`、`DashboardEditor.vue` 消费。
+前端大屏独立编辑器已退役，统一使用普通 `SCREEN` 画面。历史 `DASHBOARD` 资产仍保留租户修订、归档、引用校验与工程包导出能力；schema 与指令的唯一事实源是 `src/main/resources/scada-runtime/dashboard.mjs`，随 JAR 发布并被 `ScadaEvaluator` 一并复制。不要恢复独立大屏页面或浏览器专用渲染器。
 
 - 后端 JVM 侧在 `ScadaAssetValidation.kt` 校验画布、组件、矩形与绑定，`ScadaAssetStore.kt` 单独限制每租户 200 个大屏并校验变量归属与设备归属；`references(asset, target)` 保证仍被大屏引用的变量不能归档。
 - 侧边工作线程在保存前调用同一份 `validateResource`，因此 JS 与 JVM 的校验必须同时更新。

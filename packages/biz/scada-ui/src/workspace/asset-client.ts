@@ -40,27 +40,8 @@ const drawingOf = (asset: ScadaResource): DrawingScene | undefined => {
   return content?.scadaDrawing
 }
 
-type DashboardContent = Record<string, unknown> & {
-  canvas?: { width?: number; height?: number }
-}
-
-const dashboardOf = (asset: ScadaResource): DashboardContent | undefined =>
-  asset.kind === 'DASHBOARD' ? (asset.content as DashboardContent) : undefined
-
 const toView = (asset: ScadaResource, revision: string): ScadaView => {
   const content = asset.content as ScreenContent
-  const dashboard = dashboardOf(asset)
-  if (dashboard) {
-    return {
-      assetId: asset.id,
-      id: asset.code,
-      name: asset.name,
-      width: Number(dashboard.canvas?.width) || 1920,
-      height: Number(dashboard.canvas?.height) || 1080,
-      editor: 'dashboard',
-      revision: asset.revision || revision
-    }
-  }
   return {
     assetId: asset.id,
     id: asset.code,
@@ -75,14 +56,9 @@ const toView = (asset: ScadaResource, revision: string): ScadaView => {
 const screenAssets = (assets: ScadaResource[]) =>
   assets.filter((asset) => asset.kind === 'SCREEN' && Boolean(drawingOf(asset)))
 
-const contentAssets = (assets: ScadaResource[]) =>
-  assets.filter(
-    (asset) => (asset.kind === 'SCREEN' && Boolean(drawingOf(asset))) || Boolean(dashboardOf(asset))
-  )
-
 function viewState(state: ScadaAssetStateResponse, viewId?: string): ScadaViewState {
-  // 大屏也是画面：导航树与画面选择共用一份列表，只是编辑器不同。
-  const views = contentAssets(state.assets).map((asset) => toView(asset, state.revision))
+  // 画面统一使用图纸编辑器，旧大屏资产仍保留在 assets 中供导出。
+  const views = screenAssets(state.assets).map((asset) => toView(asset, state.revision))
   const start = String((state.layout as { start?: unknown })?.start ?? '')
   return {
     assets: state.assets,

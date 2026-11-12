@@ -4,6 +4,7 @@ export const WORKSHOP_TABS = ['symbols', 'apis']
 
 /** 旧工具名 → 工作台入口 + 页签。 */
 const LEGACY = {
+  dashboards: { tool: 'drawing' },
   symbols: { tool: 'workshop', tab: 'symbols' },
   apis: { tool: 'workshop', tab: 'apis' }
 }

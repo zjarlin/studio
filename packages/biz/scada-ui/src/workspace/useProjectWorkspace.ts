@@ -31,8 +31,8 @@ import {
 
 type EditorMode = 'edit' | 'run'
 export type WorkspaceTool =
+  | 'views'
   | 'drawing'
-  | 'dashboards'
   | 'workshop'
   | 'variables'
   | 'functions'
@@ -40,8 +40,8 @@ export type WorkspaceTool =
   | 'flows'
   | 'run-link'
 const allTools: WorkspaceTool[] = [
+  'views',
   'drawing',
-  'dashboards',
   'workshop',
   'variables',
   'functions',
@@ -171,14 +171,13 @@ export function useProjectWorkspace(
     const drawingStartup = state.views.find(
       (view) => view.id === state.startViewId && view.editor === 'drawing'
     )
-    // 大屏和组态画面共用同一个列表；默认仍优先落到可编辑的组态画面。
+    // 默认优先打开启动画面，其次选择可编辑的画面。
     const candidates = [
       preferredId,
       state.viewId,
       drawingStartup?.id,
       state.views.find((view) => view.editor === 'drawing')?.id,
       state.startViewId,
-      state.views.find((view) => view.editor === 'dashboard')?.id,
       state.views[0]?.id
     ]
     return candidates.find((id) => state.views.some((view) => view.id === id)) ?? ''
@@ -192,8 +191,7 @@ export function useProjectWorkspace(
   async function fetchWorkspace() {
     const projectState = await desktop!.scadaProjects({ action: 'list' })
     const requestedView = queryString('view')
-    const requestedDashboard = queryString('dash')
-    const preferredId = requestedView || requestedDashboard || selectedViewId.value
+    const preferredId = requestedView || selectedViewId.value
     const snapshot = await fetchViews(projectState, preferredId)
     if (requestedView && !snapshot.viewState.views.some((view) => view.id === requestedView)) {
       throw new Error(t('scada.viewUnavailable'))
@@ -283,52 +281,8 @@ export function useProjectWorkspace(
       }
       if (requested.tab) workshopTab.value = requested.tab
     }
-    // 只在链接自相矛盾时才用资产编辑器纠正工具：
-    // view(组态画面) 配 tool=dashboards，或 dash(大屏) 配 tool=drawing/其它工具。
-    // 反过来（大屏工具但没选大屏、组态工具但没选组态画面）是合法空态，不能纠正，
-    // 否则刚点「大屏」就被改回 drawing，链接来回抖动。
-    const selected = views.value.find((view) => view.id === selectedViewId.value)
-    const conflictsWithTool =
-      (queryString('view') && selected?.editor === 'dashboard' && tool.value === 'drawing') ||
-      (queryString('dash') && selected?.editor === 'drawing' && tool.value === 'dashboards')
-    if (conflictsWithTool) {
-      tool.value = selected?.editor === 'dashboard' ? 'dashboards' : 'drawing'
-    }
     generation.value++
     editorDirty.value = false
-  }
-
-  /** 大屏保存/删除后只刷新导航列表，不重载当前编辑器，避免丢失滚动与选择。 */
-  async function refreshViewList(preferredId = '') {
-    if (!desktopState.connected) return
-    try {
-      const state = await desktop!.scadaViews({ action: 'list' })
-      views.value = state.views
-      startViewId.value = state.startViewId ?? startViewId.value
-      const preferred = state.views.find((view) => view.id === preferredId)
-      if (preferred) {
-        selectedViewId.value = preferred.id
-        tool.value = preferred.editor === 'dashboard' ? 'dashboards' : 'drawing'
-        await syncUrl(false)
-        return
-      }
-      if (selectedViewId.value && !state.views.some((view) => view.id === selectedViewId.value)) {
-        // 删掉最后一张大屏时留在空态，让「新增大屏」仍可见，不把用户甩回组态画面。
-        if (tool.value === 'dashboards') {
-          const nextDashboard = state.views.find((view) => view.editor === 'dashboard')
-          selectedViewId.value = nextDashboard?.id ?? ''
-        } else {
-          const fallback =
-            state.views.find((view) => view.editor === 'drawing') ??
-            state.views.find((view) => view.editor === 'dashboard')
-          selectedViewId.value = fallback?.id ?? ''
-          if (!fallback) tool.value = 'drawing'
-        }
-        await syncUrl(false)
-      }
-    } catch (error) {
-      operationError.value = error instanceof Error ? error.message : String(error)
-    }
   }
 
   function currentProjectState(): ScadaProjectState {
@@ -425,7 +379,7 @@ export function useProjectWorkspace(
 
   async function changeEditor(viewId: string, nextMode = mode.value) {
     const target = views.value.find((view) => view.id === viewId)
-    const nextTool: WorkspaceTool = target?.editor === 'dashboard' ? 'dashboards' : 'drawing'
+    const nextTool: WorkspaceTool = 'drawing'
     if (
       controlsDisabled.value ||
       (tool.value === nextTool && viewId === selectedViewId.value && nextMode === mode.value)
@@ -437,7 +391,7 @@ export function useProjectWorkspace(
       viewId === selectedViewId.value &&
       selectedView.value?.editor === target?.editor
     ) {
-      mode.value = nextTool === 'dashboards' ? 'edit' : nextMode
+      mode.value = nextMode
       await syncUrl()
       return
     }
@@ -455,8 +409,7 @@ export function useProjectWorkspace(
     selectedViewId.value = viewId
     tool.value = nextTool
     editorDirty.value = false
-    // 大屏工具栏自己维护编辑/运行态；进入大屏时统一按设计态展示。
-    mode.value = nextTool === 'dashboards' ? 'edit' : nextMode
+    mode.value = nextMode
     generation.value++
     editorSuspended.value = false
     await syncUrl()
@@ -752,10 +705,10 @@ export function useProjectWorkspace(
     }
     const query = compactQuery({
       ...route.query,
-      // view / dash 由工具决定，绝不能互串：混写会让「显式资产」纠正把工具改回去。
+      // 画面统一使用 view，并清理旧大屏深链接的 dash 参数。
       view: undefined,
       dash: undefined,
-      ...assetQuery(tool.value, selectedView.value),
+      ...assetQuery(selectedView.value),
       mode: mode.value,
       tool: tool.value,
       workshopTab: tool.value === 'workshop' ? workshopTab.value : undefined,
@@ -786,13 +739,6 @@ export function useProjectWorkspace(
     if (!(await confirmReload())) {
       return
     }
-    // 大屏不再是独立工具入口：从 URL 恢复时若没有选中大屏，落到第一个。
-    if (value === 'dashboards' && selectedView.value?.editor !== 'dashboard') {
-      const first = views.value.find((view) => view.editor === 'dashboard')
-      // 租户还没有大屏时也要能进入大屏工具栏新建第一张。
-      selectedViewId.value = first?.id ?? ''
-    }
-    // 从大屏切回画面工具时，不能让「当前选中大屏」落进组态画布分支。
     if (value === 'drawing' && selectedView.value?.editor !== 'drawing') {
       const first = views.value.find((view) => view.editor === 'drawing')
       selectedViewId.value = first?.id ?? ''
@@ -829,11 +775,9 @@ export function useProjectWorkspace(
 
   onBeforeRouteLeave(() => (drawingSaving.value ? false : confirmReload()))
   onBeforeRouteUpdate((to) => {
-    const currentSelection = selectedView.value?.editor === 'dashboard' ? '' : selectedViewId.value
+    const currentSelection = selectedViewId.value
     const resourceChanged =
       (to.query.view || '') !== currentSelection ||
-      (to.query.dash || '') !==
-        (selectedView.value?.editor === 'dashboard' ? selectedViewId.value : '') ||
       (resolveTool(to.query.tool as string | undefined).tool ?? initialTool) !== tool.value
     return resourceChanged ? (drawingSaving.value ? false : confirmReload()) : true
   })
@@ -855,10 +799,11 @@ export function useProjectWorkspace(
       deviceId.value = queryString('device')
       deviceTab.value = queryString('deviceTab') || initialDeviceTab
       if (
-        (queryString('view') && queryString('view') !== selectedViewId.value) ||
-        (queryString('dash') && queryString('dash') !== selectedViewId.value)
+        queryString('view') && queryString('view') !== selectedViewId.value
       ) {
         await reloadWorkspace(false)
+      } else if (queryString('tool') === 'dashboards' || queryString('dash')) {
+        await syncUrl(false)
       }
     }
   )
@@ -931,7 +876,6 @@ export function useProjectWorkspace(
     selectedViewId,
     startViewId,
     startupView,
-    refreshViewList,
     selectedView,
     mode,
     tool,

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {
-  Expand,
-  Fold,
+  Grid,
+  Monitor,
+  Link,
   Folder,
   FullScreen,
   Loading,
@@ -23,7 +24,7 @@ import type { WorkshopTab, WorkspaceTool } from './useProjectWorkspace'
 import ProjectDrawing from '../project-assets/ProjectDrawing.vue'
 import { SCADA_SYMBOL_PLUGINS } from './symbol-plugins'
 import DeviceWorkspace from './DeviceWorkspace.vue'
-import WorkspaceNavigation from './WorkspaceNavigation.vue'
+import ViewMatrix from './ViewMatrix.vue'
 import FlowEditor from '../flow/FlowEditor.vue'
 import { flowApi } from './flow-api'
 import { openDrawingScreen as navigateDrawingScreen } from './screen-navigation.mjs'
@@ -31,27 +32,30 @@ import RuntimeEntryPanel from './RuntimeEntryPanel.vue'
 import RuntimeControls from './RuntimeControls.vue'
 import ProjectResources from '../project-assets/ProjectResources.vue'
 import WorkshopPanel from './WorkshopPanel.vue'
-import { canvasDashboard } from '../host/dashboard'
-import DashboardWorkbenchDefault from '../dashboard/DashboardWorkbench.vue'
 
 const { t } = useI18n()
-// 宿主可用 configureCanvasDashboard() 整体替换；默认用包内自带的驾驶舱工作台。
-const DashboardWorkbench = computed(() => canvasDashboard() ?? DashboardWorkbenchDefault)
-// 顶栏的工作台切换：与侧栏两个入口共用同一份 workshopTab，文案取自 i18n。
-const workshopOptions = computed(() => [
-  { label: t('scada.workshopSymbols'), value: 'symbols' },
-  { label: t('scada.workshopApis'), value: 'apis' }
+// 所有集合入口共用现有工具状态与 URL，画面卡片进入同一编辑器。
+const workspaceOptions = computed(() => [
+  ...(capabilities.tools.includes('drawing') ? [{ label: t('scada.views'), value: 'views', icon: Monitor }] : []),
+  ...(capabilities.tools.includes('workshop') ? [
+    { label: t('scada.workshopSymbols'), value: 'symbols', icon: Grid },
+    { label: t('scada.workshopApis'), value: 'apis', icon: Link }
+  ] : [])
 ])
-
-function switchWorkshopTab(value: string | number | boolean) {
-  changeWorkshopTab(value === 'apis' ? 'apis' : 'symbols')
+const activeTab = computed(() => tool.value === 'workshop' ? workshopTab.value : ['drawing', 'views'].includes(tool.value) ? 'views' : '')
+function switchWorkspaceTab(value: string | number | boolean) {
+  if (value === 'views') {
+    void changeTool('views')
+    return
+  }
+  void changeTool('workshop', value === 'apis' ? 'apis' : 'symbols')
 }
 
 // 由页面设计器入口传入的分类即「设计器模式」：隐藏工程包导入之类的维护项。
 const designerMode = computed(() => Boolean(props.initialCategory))
 const toolLabels = {
+  views: 'scada.views',
   drawing: 'scada.toolDrawing',
-  dashboards: 'scada.toolDashboards',
   workshop: 'scada.toolWorkshop',
   variables: 'scada.variables',
   functions: 'scada.functions',
@@ -84,12 +88,10 @@ const {
   selectedViewId,
   startViewId,
   startupView,
-  refreshViewList,
   selectedView,
   mode,
   tool,
   workshopTab,
-  changeWorkshopTab,
   deviceId,
   deviceTab,
   drawingSaving,
@@ -102,8 +104,6 @@ const {
   operationError,
   generation,
   capabilities,
-  narrowViewport,
-  sidebarOpen,
   fullscreen,
   runtimePresentation,
   enterRuntime,
@@ -128,10 +128,6 @@ const {
   props.initialDeviceTab,
   props.initialWorkshopTab
 )
-
-// 设计器默认收起画面侧栏：画布是主角，画面列表可用标题栏按钮随时展开。
-// 普通组态工作台保持侧栏打开，行为不变。
-if (designerMode.value) sidebarOpen.value = false
 
 const drawingRef = ref<InstanceType<typeof ProjectDrawing>>()
 const startupDialogVisible = ref(false)
@@ -178,9 +174,6 @@ async function applyStartupView() {
 const runPresentation = computed(() => {
   if (!runtimePresentation.value) {
     return false
-  }
-  if (tool.value === 'dashboards') {
-    return true
   }
   return tool.value === 'drawing' && selectedView.value?.editor === 'drawing'
 })
@@ -313,21 +306,13 @@ async function importBundle(event: Event) {
     :aria-label="t('scada.engineering')"
   >
     <RuntimeControls
-      v-if="runPresentation && (tool === 'drawing' || tool === 'dashboards')"
+      v-if="runPresentation && tool === 'drawing'"
       :fullscreen="fullscreen"
       @fullscreen="toggleFullscreen"
       @exit="exitRuntime"
     />
     <header class="workspace-toolbar">
       <div class="project-tools">
-        <ElButton
-          :icon="sidebarOpen ? Fold : Expand"
-          :title="t('scada.toggleViews')"
-          :aria-label="t('scada.toggleViews')"
-          :aria-expanded="sidebarOpen"
-          class="tool-button"
-          @click="sidebarOpen = !sidebarOpen"
-        />
         <ElIcon class="project-icon"><Folder /></ElIcon>
         <strong class="current-project">{{ t('scada.tenant') }}</strong>
         <!-- 工程包导入属于低频维护动作，和导出成对收在「更多操作」里，不占常驻工具栏。 -->
@@ -340,18 +325,18 @@ async function importBundle(event: Event) {
           hidden
           @change="importBundle"
         />
-        <!-- 图元工坊 / 接口库的切换放进顶部工具条的空白处：内容区不再单占一行页签，
-             侧栏两个入口与这里共用同一个 workshopTab（只写 URL，不存第二份状态）。 -->
         <ElSegmented
-          v-if="tool === 'workshop' && !designerMode"
-          class="workshop-switch workshop-toolbar-switch"
-          :model-value="workshopTab"
-          :options="workshopOptions"
-          size="small"
+          class="workspace-tabs"
+          :model-value="activeTab"
+          :options="workspaceOptions"
           :disabled="controlsDisabled"
-          :aria-label="t('scada.workshopSwitch')"
-          @update:model-value="switchWorkshopTab"
-        />
+          :aria-label="t('scada.workspaceTools')"
+          @update:model-value="switchWorkspaceTab"
+        >
+          <template #default="{ item }">
+            <span class="workspace-tab"><ElIcon><component :is="item.icon" /></ElIcon>{{ item.label }}</span>
+          </template>
+        </ElSegmented>
       </div>
       <div class="editor-tools">
         <slot name="toolbar-extra" />
@@ -371,9 +356,8 @@ async function importBundle(event: Event) {
           class="tool-button"
           @click="toggleFullscreen"
         />
-        <!-- 大屏的编辑/运行切换在它自己的工具栏菜单里，宿主不再放一套并排入口。 -->
         <ElRadioGroup
-          v-if="tool !== 'dashboards'"
+          v-if="tool === 'drawing'"
           :model-value="mode"
           :aria-label="t('scada.editorMode')"
           :disabled="controlsDisabled || selectedView?.editor !== 'drawing'"
@@ -432,50 +416,19 @@ async function importBundle(event: Event) {
       </div>
     </header>
 
-    <div
-      class="workspace-body"
-      :class="{ 'sidebar-closed': !sidebarOpen || runPresentation }"
-    >
-      <button
-        v-if="sidebarOpen && narrowViewport"
-        class="sidebar-backdrop"
-        :aria-label="t('scada.closeViews')"
-        @click="sidebarOpen = false"
-      />
-      <WorkspaceNavigation
-        v-if="sidebarOpen"
-        :views="views"
-        :selected-view-id="selectedViewId"
-        :start-view-id="startViewId"
-        :tool="tool"
-        :workshop-tab="workshopTab"
-        :tools="capabilities.tools"
-        :disabled="controlsDisabled"
-        can-manage
-        :can-recycle="capabilities.archivedViews"
-        @select-view="changeEditor"
-        @select-tool="changeTool"
-        @create="openDialog('viewCreate')"
-        @recycle="openArchivedViews"
-        @view-command="viewCommand"
-      />
-
+    <div class="workspace-body">
       <div class="editor-surface">
         <!-- 工作台两个页签的标题由顶栏切换与页签正文各自呈现，标题行不再重复一遍。 -->
-        <header v-if="tool !== 'workshop'" class="editor-heading">
+        <header v-if="tool !== 'workshop' && tool !== 'views'" class="editor-heading">
           <div class="editor-path">
             <strong class="view-title">{{
               tool === 'drawing'
                 ? (selectedView?.name ?? t('scada.views'))
-                : tool === 'dashboards'
-                  ? (selectedView?.editor === 'dashboard'
-                    ? selectedView.name
-                    : t(toolLabels[tool]))
-                  : t(toolLabels[tool])
+                : t(toolLabels[tool])
             }}</strong>
           </div>
           <span
-            v-if="selectedView && (tool === 'drawing' || tool === 'dashboards')"
+            v-if="selectedView && tool === 'drawing'"
             class="view-dimensions"
             :title="selectedView.assetId ? t('scada.assetId') + ': ' + selectedView.assetId : ''"
             >{{ selectedView.width }} × {{ selectedView.height }}</span
@@ -508,6 +461,17 @@ async function importBundle(event: Event) {
               t('scada.retry')
             }}</ElButton>
           </div>
+          <ViewMatrix
+            v-else-if="tool === 'views'"
+            :views="views"
+            :start-view-id="startViewId"
+            :disabled="controlsDisabled"
+            :can-recycle="capabilities.archivedViews"
+            @open="changeEditor"
+            @create="openDialog('viewCreate')"
+            @recycle="openArchivedViews"
+            @command="viewCommand"
+          />
           <ProjectResources
             v-else-if="tool === 'variables' || tool === 'functions'"
             :key="tool + ':' + generation"
@@ -541,15 +505,6 @@ async function importBundle(event: Event) {
             <p>{{ t('scada.legacyViewHint') }}</p>
             <p>{{ t('scada.createViewHint') }}</p>
           </div>
-          <component
-            :is="DashboardWorkbench"
-            v-else-if="tool === 'dashboards'"
-            :key="'dashboards:' + selectedViewId + ':' + generation"
-            :embedded="true"
-            :dashboard-code="selectedView?.editor === 'dashboard' ? selectedViewId : ''"
-            @dirty="editorDirty = $event"
-            @refresh="refreshViewList"
-          />
           <WorkshopPanel
             v-else-if="tool === 'workshop'"
             :key="'workshop:' + generation"

@@ -5,6 +5,8 @@
   "type": "module",
   "description": "跨应用复用的基础 UI 与类型工具（导航与搜索、上传、图片预览、地图选点、抽屉、is/propTypes）",
   "exports": {
+    "./components/CardMatrix": "./src/components/CardMatrix/index.ts",
+    "./components/ContentCard": "./src/components/ContentCard/index.ts",
     "./components/*": "./src/components/*",
     "./components/ContentWrap": "./src/components/ContentWrap/index.ts",
     "./components/Auth": "./src/components/Auth/index.ts",

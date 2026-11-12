@@ -26,7 +26,7 @@ export interface CanvasWorkspaceCapabilities {
 }
 
 const defaults: Required<CanvasWorkspaceCapabilities> = {
-  tools: ['drawing', 'dashboards', 'workshop', 'variables', 'functions', 'devices', 'flows', 'run-link'],
+  tools: ['drawing', 'workshop', 'variables', 'functions', 'devices', 'flows', 'run-link'],
   bundles: true,
   archivedViews: true,
   templates: true,
@@ -45,12 +45,16 @@ export function configureCanvasWorkspace(capabilities: CanvasWorkspaceCapabiliti
 
 export function canvasWorkspaceCapabilities(): Required<CanvasWorkspaceCapabilities> {
   // 宿主仍可能声明旧工具名（symbols / apis）：统一映射到工作台入口，
-  // 侧栏的两行由 workspaceTab 区分，不靠工具名。
+  // 顶部两个页签由 workshopTab 区分，不靠工具名。
   const legacy: Record<string, WorkspaceTool> = { symbols: 'workshop', apis: 'workshop' }
   const requested =
     Array.isArray(configured.tools) && configured.tools.length
       ? configured.tools
       : defaults.tools
   const tools = [...new Set(requested.map((tool) => legacy[tool] ?? tool))]
+  // 能编辑画面的宿主同时提供画面矩阵，沿用同一套存储能力。
+  if (tools.includes('drawing') && !tools.includes('views')) {
+    tools.push('views')
+  }
   return { ...defaults, ...configured, tools }
 }

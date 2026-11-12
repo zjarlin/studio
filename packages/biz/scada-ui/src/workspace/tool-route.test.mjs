@@ -5,6 +5,7 @@ import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs
 test('旧工具名落到工作台入口，其它工具原样返回', () => {
   assert.deepEqual(resolveTool('symbols'), { tool: 'workshop', tab: 'symbols' })
   assert.deepEqual(resolveTool('apis'), { tool: 'workshop', tab: 'apis' })
+  assert.deepEqual(resolveTool('dashboards'), { tool: 'drawing' })
   assert.deepEqual(resolveTool('drawing'), { tool: 'drawing' })
   assert.deepEqual(resolveTool(undefined), {})
 })

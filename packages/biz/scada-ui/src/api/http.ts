@@ -1,10 +1,8 @@
 // 画布模块的宿主注入点：包本身不依赖宿主 axios / 认证，
 // 任何框架只要能提供 get/post/put/delete 与当前身份即可安装这个模块。
 import type { Ref } from 'vue'
-import type { Component } from 'vue'
 import type { CanvasIdentity } from '../host/identity'
 import { configureCanvasIdentity } from '../host/identity'
-import { configureCanvasDashboard } from '../host/dashboard'
 import type { CanvasViewStore } from '../workspace/view-store'
 import { configureScadaViewStore } from '../workspace/view-store'
 import type { CanvasWorkspaceCapabilities } from '../workspace/capabilities'
@@ -39,8 +37,6 @@ export interface CanvasModuleHost {
   views?: CanvasViewStore
   /** 运行态 WebSocket 基地址，默认读取 VITE_API_URL。 */
   apiBase?: string
-  /** 宿主的驾驶舱页面；不传时显示占位。 */
-  dashboard?: Component
   /** 宿主实际具备的工作台能力；只传差异项，未声明的保持全开。 */
   workspace?: CanvasWorkspaceCapabilities
 }
@@ -62,9 +58,6 @@ export function configureCanvasModule(options: CanvasModuleHost): void {
   }
   if (options.views) {
     configureScadaViewStore(options.views)
-  }
-  if (options.dashboard) {
-    configureCanvasDashboard(options.dashboard)
   }
   if (options.workspace) {
     configureCanvasWorkspace(options.workspace)
