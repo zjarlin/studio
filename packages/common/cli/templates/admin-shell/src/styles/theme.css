@@ -759,6 +759,10 @@ p {
 .error-page p {
   color: var(--el-text-color-secondary);
 }
+/* 装配失败的错误态：和 404 共用居中布局，但不显示 404 编号。 */
+.error-state {
+  min-height: 55vh;
+}
 
 @media (min-width: 768px) and (max-width: 1100px) {
   .welcome-illustration {

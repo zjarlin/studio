@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { menuAccessPending } from '@/features/navigation/access'
+import { menuAccessPending, menuAssemblyError } from '@/features/navigation/access'
+import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
 import { t } from '@/locales'
+
+// 重试复用布局里唯一的装配入口：布局监听该事件后强制重取身份与权限。
+const reload = () => window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))
 </script>
 
 <template>
@@ -27,6 +31,17 @@ import { t } from '@/locales'
       </template>
     </ElSkeleton>
     <p class="page-pending-hint">{{ t('app.pageLoading') }}</p>
+  </section>
+  <!--
+    装配失败（后端部署重启窗口的 502、断网）：菜单为空、路由没注册，
+    但这不是「页面不存在」。给错误态 + 重试，不能把服务端事故渲染成 404。
+  -->
+  <section v-else-if="menuAssemblyError" class="error-page error-state" role="alert">
+    <ElResult icon="warning" :title="menuAssemblyError" :sub-title="t('app.navigationFailedHint')">
+      <template #extra>
+        <ElButton type="primary" @click="reload">{{ t('app.retryNavigation') }}</ElButton>
+      </template>
+    </ElResult>
   </section>
   <section v-else class="error-page">
     <span class="error-number">404</span>

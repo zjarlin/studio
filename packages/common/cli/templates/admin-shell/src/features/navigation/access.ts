@@ -14,6 +14,35 @@ const noCachePaths = shallowRef<Set<string>>(new Set())
  */
 const assemblyDepth = shallowRef(0)
 
+/**
+ * 装配失败的原因（空串 = 没有失败）。
+ *
+ * 兜底路由据此区分「页面不存在」和「菜单没取到」：后端重启窗口里一个 502
+ * （`get-permission-info` / `profile/get` 任一失败）会让菜单为空，
+ * 此时把兜底路由当成真 404 是错的 —— 用户看到的那个 404 其实是部署事故。
+ */
+const assemblyError = shallowRef('')
+
+/**
+ * 是否处在「自动重试窗口」里。
+ *
+ * 首次装配失败后还有几次重试机会（部署重启这类 502 一两次就好），
+ * 这期间继续显示加载态，不能先闪一下错误态再去纠正 —— 用户看到的就是「页面报错」。
+ */
+const retrying = shallowRef(false)
+
+export const menuAssemblyError = assemblyError
+
+export const beginMenuRetries = (): void => {
+  retrying.value = true
+}
+
+/** 重试窗口结束。`failed` 为 true 表示确实没救回来，兜底路由才显示错误态。 */
+export const endMenuRetries = (failed: boolean): void => {
+  retrying.value = false
+  if (!failed) assemblyError.value = ''
+}
+
 export const getNoCachePaths = (): Set<string> => noCachePaths.value
 
 export const applyMenuAccess = (
@@ -29,15 +58,24 @@ export const resetMenuAccess = (): void => {
   accessiblePaths.value = null
   noCachePaths.value = new Set()
   assemblyDepth.value = 0
+  assemblyError.value = ''
+  retrying.value = false
 }
 
 export const beginMenuAssembly = (): void => {
   assemblyDepth.value += 1
+  // 新一轮装配开始：上一次的失败原因不能继续挂在页面上。
+  assemblyError.value = ''
 }
 
 /** 装配收尾：菜单路由已注册、当前地址已重新解析，兜底路由从这一刻起可以如实显示 404。 */
 export const finishMenuAssembly = (): void => {
   assemblyDepth.value = Math.max(0, assemblyDepth.value - 1)
+}
+
+/** 装配彻底失败（自动重试也没救回来）：兜底路由显示错误态 + 重试，而不是 404。 */
+export const failMenuAssembly = (message: string): void => {
+  assemblyError.value = message || ''
 }
 
 /**
@@ -51,7 +89,7 @@ export const finishMenuAssembly = (): void => {
  * profile → 权限 → 元数据同步 → 权限重取 → 字典），之后才跳回真实页面。
  */
 export const menuAccessPending = computed(
-  () => assemblyDepth.value > 0 || accessiblePaths.value === null
+  () => retrying.value || assemblyDepth.value > 0 || accessiblePaths.value === null
 )
 
 // 登录页、壳入口、个人中心和 404 兜底不依赖菜单授权。
@@ -59,5 +97,8 @@ const ALWAYS_ALLOWED = new Set(['/login', '/', '/user/profile'])
 
 export const isPathAccessible = (path: string): boolean => {
   if (ALWAYS_ALLOWED.has(path) || path === '/:pathMatch(.*)*') return true
+  // 菜单没取到时无从判断授权：放行（路由还没注册，最终落到兜底页的错误态），
+  // 不能按空菜单把用户重定向走 —— 那样会把「加载失败」伪装成一次正常的跳转。
+  if (assemblyError.value) return true
   return accessiblePaths.value === null || accessiblePaths.value.has(path)
 }

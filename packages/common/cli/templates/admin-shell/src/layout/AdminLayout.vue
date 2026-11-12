@@ -6,7 +6,7 @@ import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
 import { homePage } from '@/router'
 import { useMenuNavigation } from '@/features/navigation/useMenuNavigation'
-import { getNoCachePaths, menuAccessPending } from '@/features/navigation/access'
+import { getNoCachePaths, menuAccessPending, menuAssemblyError } from '@/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
 import UserMenu from './UserMenu.vue'
 import { NavigationMenu, type NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
@@ -56,14 +56,21 @@ const agentIdentity = computed(() => {
 })
 const route = useRoute()
 const router = useRouter()
+// 装配失败时兜底页自己会渲染整块错误态（带重试），这里不再重复挂一条告警。
+const showNavigationAlert = computed(
+  () => Boolean(navigationError.value) && !(route.name === 'not-found' && menuAssemblyError.value)
+)
 const title = computed(() => settings.title.trim() || appConfig.title)
 // 兜底路由在菜单装配完成前只是占位：标题不能先写「页面未找到」，
 // 否则浏览器标签页 / 面包屑也会跟着闪一次 404 文案。
-const pageTitle = computed(() =>
-  route.name === 'not-found' && menuAccessPending.value
-    ? t('app.pageLoading')
-    : t(String(route.meta.titleKey || 'app.home'))
-)
+const pageTitle = computed(() => {
+  if (route.name === 'not-found') {
+    if (menuAccessPending.value) return t('app.pageLoading')
+    // 装配失败时兜底路由渲染的是错误态，标题也不能写成「页面未找到」。
+    if (menuAssemblyError.value) return t('app.navigationFailed')
+  }
+  return t(String(route.meta.titleKey || 'app.home'))
+})
 const settingsVisible = ref(false)
 const mobileMenuOpen = ref(false)
 const isMobile = ref(false)
@@ -301,7 +308,7 @@ onBeforeUnmount(() => {
       />
 
       <main id="main-content" class="app-content" tabindex="-1">
-        <ElAlert v-if="navigationError" :title="navigationError" type="error" :closable="false">
+        <ElAlert v-if="showNavigationAlert" :title="navigationError" type="error" :closable="false">
           <ElButton text @click="refreshNavigation">{{ t('app.retryNavigation') }}</ElButton>
         </ElAlert>
         <ElAlert
