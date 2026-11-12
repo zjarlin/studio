@@ -152,11 +152,6 @@ class ConfiguredLowcodeRuntimeController(
                 ),
             )
         }
-        contract.paths.forEach { path ->
-            route.route(path) {
-                installPageMetadata { contract }
-            }
-        }
         route.installCustomOperations(contract, runtime)
     }
 }

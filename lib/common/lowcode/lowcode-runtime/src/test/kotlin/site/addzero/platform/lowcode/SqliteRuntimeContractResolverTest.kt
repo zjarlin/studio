@@ -51,7 +51,6 @@ class SqliteRuntimeContractResolverTest {
             }
             val resolver = SqlLowcodeContractResolver(sqlClient)
             assertEquals("/records", resolver.requireModel("record's").path)
-            assertEquals("标题", resolver.requireModel("record's").toPageMetadata().columns.single().label)
             assertEquals("用户's 记录", resolver.requireModel("record's", ExampleDefaultRecord::class).modelDescription)
             assertEquals("/report", resolver.requireContract("report").path)
             assertThrows(IllegalStateException::class.java) { resolver.requireModel("missing") }

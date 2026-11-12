@@ -12,7 +12,6 @@ export const DEFAULT_ALIASES = [
   ['@zjarlin/system-api/', 'studio/packages/system/system-api/src/'],
   ['@zjarlin/online-openapi-ui/', 'studio/packages/common/online-openapi/src/'],
   ['@zjarlin/online-openapi-ui', 'studio/packages/common/online-openapi/src/index.ts'],
-  ['@metadata-ui', 'studio/packages/common/metadata-ui/src/index.ts'],
   ['@studio/', 'studio/packages/'],
   // 宿主
   ['@/', 'ui/src/']

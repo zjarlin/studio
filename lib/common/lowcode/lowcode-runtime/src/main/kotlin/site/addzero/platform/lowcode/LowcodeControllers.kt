@@ -51,7 +51,6 @@ interface LowcodeEntityController<E : Any> : Controller, LowcodeContractProvider
             excelOperations = excelOperations,
         )
         installCrudOperations(spec)
-        installPageMetadata { contract }
     }
 
     /** 在 CRUD 之后安装由模型继承提供的通用能力。 */
