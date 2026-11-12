@@ -28,25 +28,18 @@ API Key 由后端加密保存，页面只读取掩码；留空保留已有密钥
 草稿按租户和用户保存在浏览器本地。JSON 可跨端打开，GLB 可被标准 3D 软件或模型库导入。
 本地草稿不构成跨用户共享链接；刷新恢复同一浏览器草稿。
 
-## CLI 与验证
+## 验证
 
-在宿主仓库根目录执行（安装宿主 UI 依赖后）：
+没有独立 CLI：协议与几何都是纯函数，直接在 Node 里 import 就能跑。
 
-```sh
-node ui/scripts/scada3d.mjs schema
-node ui/scripts/scada3d.mjs prompt '两个储罐，一台泵，管道相连'
-node ui/scripts/scada3d.mjs example > /tmp/scene.json
-node ui/scripts/scada3d.mjs validate /tmp/scene.json
-node ui/scripts/scada3d.mjs export /tmp/scene.json /tmp/scene.glb
-node ui/scripts/scada3d.mjs generate '蓝色储罐' /tmp/generated.json
-node --test ui/scripts/text3d.test.mjs
-node ui/scripts/text3d-migration.mjs --check
+```js
+import { validateScene, exampleScene } from './protocol.mjs'
+import { validateIndustrialScene, INDUSTRIAL_SCENE_SCHEMA } from './industrial/dsl.mjs'
+
+validateScene(exampleScene())            // 基础几何：失败抛 SceneError
+validateIndustrialScene({ /* DSL */ })   // 工艺场景：失败抛 IndustrialSceneError
 ```
 
-`generate` 使用环境变量 `SCADA_API_URL`（含管理 API 前缀）、`SCADA_ACCESS_TOKEN`，
-可选 `SCADA_TENANT_ID`。CLI 输出文件默认拒绝覆盖。模型生成与原文件均经过同一协议校验。
-`export` 无需模型服务、GPU 或浏览器。宿主负责提供 `three` 与类型声明，当前锁定版本见宿主锁文件。
-
-首版 PostgreSQL/SQLite 菜单与 Agent 定义由宿主 `text3d-migration.mjs` 物化。
-未来协议演进必须添加新迁移，不能重写已上线版本。
+浏览器侧验收随宿主构建：`cd ui && command npm run typecheck && command npm test && command npm run build`。
+`three` 由宿主提供（版本见宿主锁文件），本包不声明该依赖，几何构建显式接收 `THREE`。
 

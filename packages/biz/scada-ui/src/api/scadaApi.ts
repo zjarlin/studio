@@ -1,81 +1,11 @@
 import { canvasRequest, type CanvasRequestOptions } from './http'
 import type { ScadaResource } from '../runtime/assets.mjs'
-import type {
-  PageResult,
-  ScadaFlow,
-  ScadaFlowDocument,
-  ScadaFlowListItem,
-  ScadaRunLog,
-  ScadaScreen,
-  ScadaScreenDocument,
-  ScadaScreenListItem,
-  ScadaVariable
-} from '../types/scada'
 
 const request = {
   get: <T = unknown>(option: CanvasRequestOptions) => canvasRequest().get<T>(option),
   post: <T = unknown>(option: CanvasRequestOptions) => canvasRequest().post<T>(option),
-  put: <T = unknown>(option: CanvasRequestOptions) => canvasRequest().put<T>(option),
-  delete: <T = unknown>(option: CanvasRequestOptions) => canvasRequest().delete<T>(option)
+  put: <T = unknown>(option: CanvasRequestOptions) => canvasRequest().put<T>(option)
 }
-
-export const getScreenPage = (params: { projectKey?: string; pageNo: number; pageSize: number }) =>
-  request.get<PageResult<ScadaScreenListItem>>({ url: '/scada/screens', params })
-
-export const getScreen = (screenKey: string) =>
-  request.get<ScadaScreen>({ url: `/scada/screens/${screenKey}` })
-
-export const saveScreen = (
-  screenKey: string,
-  projectKey: string,
-  data: {
-    expectedRevision?: number
-    name: string
-    width: number
-    height: number
-    background: string
-    document: ScadaScreenDocument
-  }
-) => request.put<ScadaScreen>({ url: `/scada/screens/${screenKey}`, params: { projectKey }, data })
-
-export const deleteScreen = (screenKey: string) =>
-  request.delete({ url: `/scada/screens/${screenKey}` })
-
-export const getFlowPage = (params: { projectKey?: string; pageNo: number; pageSize: number }) =>
-  request.get<PageResult<ScadaFlowListItem>>({ url: '/scada/flows', params })
-
-export const getFlow = (flowKey: string) =>
-  request.get<ScadaFlow>({ url: `/scada/flows/${flowKey}` })
-
-export const saveFlow = (
-  flowKey: string,
-  projectKey: string,
-  data: {
-    expectedRevision?: number
-    name: string
-    enabled: boolean
-    document: ScadaFlowDocument
-  }
-) => request.put<ScadaFlow>({ url: `/scada/flows/${flowKey}`, params: { projectKey }, data })
-
-export const deleteFlow = (flowKey: string) =>
-  request.delete({ url: `/scada/flows/${flowKey}` })
-
-export const runFlow = (flowKey: string, input: Record<string, unknown> = {}) =>
-  request.post({ url: `/scada/flows/${flowKey}/run`, data: { input } })
-
-export const getVariables = (projectKey: string) =>
-  request.get<ScadaVariable[]>({ url: `/scada/projects/${projectKey}/variables` })
-
-export const writeVariable = (projectKey: string, variableKey: string, value: unknown, quality = 'GOOD') =>
-  request.put<ScadaVariable>({
-    url: `/scada/projects/${projectKey}/variables/${variableKey}`,
-    data: { value, quality }
-  })
-
-export const getRunLogs = (projectKey: string, limit = 100) =>
-  request.get<ScadaRunLog[]>({ url: `/scada/projects/${projectKey}/logs`, params: { limit } })
-
 
 /* ------------------------------------------------------------------ *
  * 租户资产（SCADA 资源）                                                *

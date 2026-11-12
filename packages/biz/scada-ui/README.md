@@ -62,12 +62,11 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 | --- | --- |
 | `/scada/screen` | 画面工作台（默认画布） |
 | `/scada/project` | 组态工作台（同一工作台，租户由顶栏切换器决定） |
-| `/scada/flow` | 流程编排（同一工作台，`initial-tool="flows"`） |
-| `/scada/runtime` | 运行预览（同一画布切运行态，隐藏页） |
-| `/scada/script` | 脚本管理（在线写代码 + 沙箱试算） |
-| `/scada/symbols` | 图元工坊（图元资产、模板变量与画布参数） |
-| `/scada/apis` | 接口库（复用 `@zjarlin/online-openapi-ui` 的编辑器与导入，画面事件直接引用） |
-| `/scada/trend`、`/scada/control` 等 | 能力页，全部在本包 `capabilities/` |
+| `/scada/text-to-3d` | 文字生成 3D（工艺 3D DSL + 基础几何） |
+
+包内只有这三个页面。流程、运行预览、脚本、图元工坊、接口库不再单独成页，它们都是
+`ProjectWorkspace` 里的工具/页签，通过 `?tool=` / `?view=` 深链接进入（`tool=dashboards|flows|workshop|variables|…`）。
+`capabilities/` 只保留工作台真正调用的纯逻辑切片：`asset-filter`、`query-guide`、`report-table`、`security-scope`、`trend`。
 
 ## 3. 数据与 SQL（图元必须落库）
 
@@ -159,20 +158,17 @@ createCanvasModule({ request })
 8. `template` 与 `html` 二选一，同时写会在共享校验与 JVM `validateSymbolHtml` 两处被拒绝。
 9. 源码体积上限 1 MiB（`canvas-kernel/src/template/symbol-limits.mjs` 是唯一来源）：模板 / HTML / SVG 源码与单个路径部件 `d` 都按它校验，前端滚动校验与 JVM `ScadaAssetValidation` 使用同一数字。矢量描摹出来的图标一条路径几十万字符是常态，编辑器不再用 64 KiB 拦。
 
-脚本能力在 `src/capabilities/scada-script/`：编辑与沙箱试算在前端（纯函数、无 DOM/网络），
+脚本能力（在线编辑 + 沙箱试算）在工作台的「脚本」工具里，纯逻辑在 `src/runtime/script.mjs` 与
+`src/runtime/html-script-engine.mjs`（与 `lib/biz/scada` 共用同一份解释器，无 DOM/网络），
 保存走资产接口，真正的执行仍由 JVM `RUN_SCRIPT` 读取已保存脚本完成——前端不成为第二个执行引擎。
 
 ## 6. 验证
 
 ```bash
-# 纯逻辑与模板/图元编辑器
-node --test studio/packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs \
-           studio/packages/common/canvas-kernel/src/template/*.test.mjs
+# 纯逻辑与模板/图元编辑器（在 studio 根执行）
+node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs \
+           packages/common/canvas-kernel/src/template/*.test.mjs
 
-# 宿主行为（编译真实 SFC）
-cd ui && node --test scripts/project-symbol-library.test.cjs   # 宿主行为：编译真实共享 SFC
-
-# 全量前端测试 + 构建
-cd ui && npm test
-cd ui && NODE_OPTIONS=--max-old-space-size=8192 ./node_modules/.bin/vite build --mode development
+# 全量前端测试 + 类型 + 构建（在 ui 执行；npm 被别名为 bun 的机器要写 command npm）
+cd ui && command npm run typecheck && command npm test && command npm run build
 ```

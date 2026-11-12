@@ -83,6 +83,9 @@ corepack pnpm exec vue-tsc --noEmit -p tsconfig.canvas-kernel.json
 
 桌面 sidecar 的图纸保存与导出回归在父仓 `backend/desktop` 执行 `node --test test/scada-views.test.cjs`。
 
-## 页面设计器入口
+## 页面控件入口
 
-页签栏右端的「页面设计器」按钮（`ui/src/features/page-designer/PageDesignerEntry.vue`）打开隐藏路由 `/scada/page-designer`；该视图复用组态工作台同一份画布与本插件（不新建第二套壳），只把调色板聚焦到「页面」分类，拖拽出来的就是这里的页面控件，再在右侧属性面板把数据来源、查询条件、左侧树、表格列与动作全部配出来。
+页面控件是组态工作台调色板里的「页面」分类：打开 `/scada/project`（或 `/scada/screen`），
+切到「画面」工具，拖出控件后在右侧属性面板配数据来源、查询条件、左侧树、表格列与动作。
+独立的 `/scada/page-designer` 页面已删除——它复用的本来就是同一份 `ProjectWorkspace`，
+单独成页只是多一条菜单和一层壳，`ProjectWorkspace` 的 `initialCategory` 属性仍可按分类聚焦调色板。

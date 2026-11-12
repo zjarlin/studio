@@ -9,11 +9,14 @@ SCADA 画面、SVG 元素级绑定、流程编排和实时运行能力。后端�
 ```text
 scada/project/index
 scada/screen/index
-scada/flow/index
-scada/runtime/index
+scada/text-to-3d/index
 ```
 
-流程编排复用宿主运行时：`ui/src/flow/` 提供基于 LeaferJS 组态画布底座的
+只有这三个页面。流程编排、运行预览、脚本、图元工坊与接口库是同一份
+`ProjectWorkspace` 里的工具/页签，用 `?tool=flows|dashboards|workshop|variables|…` 深链接进入，
+不再各自占一条菜单。
+
+流程编排复用宿主运行时：`studio/packages/biz/scada-ui/src/flow/` 提供基于 LeaferJS 组态画布底座的
 流程编辑器（`FlowEditor.vue` + `FlowCanvas.vue`），纯逻辑内核为 `flow-graph.mjs`。
 宿主注入 `flowApi` 读写流程资产（隔离由宿主上下文决定）；流程由后端宿主（iot-platform 为 JVM）解释执行，
 不再依赖 sidecar 常驻进程。`get` 返回流程资产 ID 与资产修订，`save` 必须携带已有资产 ID 和预期资产修订，并返回保存后的资产 ID 与资产修订；不能用宿主聚合修订替代。

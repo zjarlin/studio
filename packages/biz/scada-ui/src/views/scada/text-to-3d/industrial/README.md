@@ -87,13 +87,16 @@
 
 ## 编译与导出
 
-```sh
-node ui/scripts/scada3d-industrial.mjs schema
-node ui/scripts/scada3d-industrial.mjs prompt '污水处理厂，调节池到二沉池'
-node ui/scripts/scada3d-industrial.mjs example > /tmp/plant.json
-node ui/scripts/scada3d-industrial.mjs validate /tmp/plant.json
-node ui/scripts/scada3d-industrial.mjs export /tmp/plant.json /tmp/plant.glb
+```js
+import { validateIndustrialScene, INDUSTRIAL_SCENE_SCHEMA } from './dsl.mjs'
+import { buildIndustrialScene, disposeIndustrialScene } from './compile.mjs'
+
+validateIndustrialScene(document)               // 失败抛 IndustrialSceneError
+const root = buildIndustrialScene(THREE, document)
+disposeIndustrialScene(root)                    // 释放几何与材质
 ```
+
+`INDUSTRIAL_SCENE_SCHEMA` 就是生成提示词里的 Schema；没有独立 CLI，逻辑全在 `dsl.mjs` / `compile.mjs`。
 
 `buildIndustrialScene(THREE, document)` 返回带设备与管线命名的 `THREE.Group`，
 设备 `userData` 包含 `type/label/tag/ports/binding/animation`，管线 `userData` 包含 `medium/label/diameter`。
@@ -132,9 +135,7 @@ node --test ui/scripts/industrial-scene.test.mjs
 
 ## 可视化验收
 
-```sh
-node ui/scripts/industrial-scene-render.cjs
-```
-
-脚本用本地静态服务 + 真实 WebGL 渲染示例场景，断言网格数量并输出截图，
-只验证「DSL → 几何 → 画面」，不替代管理后台的端上登录验收。
+`buildIndustrialScene(THREE, document)` 是纯函数（显式接收 `THREE`，不读全局、不发请求），
+DSL → 几何可以在 Node 里直接断言网格数量与 `userData`。端上渲染验收走宿主构建
+（`cd ui && command npm run typecheck && command npm test && command npm run build`），
+页面登录态下的真实 WebGL 效果不在本包里自证。

@@ -8,11 +8,11 @@
 
 ## 真实依赖入口
 
-- 页面注册入口是 `ui/pages.ts`。
-- HTTP 客户端是 `ui/src/api/scadaApi.ts`。
-- SVG 设计器是 `ui/src/components/SvgCanvasDesigner.vue`，运行态是 `ui/src/components/SvgCanvasRuntime.vue`。
+- 页面注册入口是 `packages/biz/scada-ui/pages.ts`（只有 `scada/{screen,project,text-to-3d}/index` 三页）。
+- HTTP 客户端是 `packages/biz/scada-ui/src/api/scadaApi.ts`；画布插件与宿主接线是 `src/module.ts`。
+- 画布设计器是 `packages/biz/scada-ui/src/graphics/DrawingCanvas.vue`，运行态读数在 `RuntimeReadings.vue` 与 `src/workspace/`。
 - 后端入口是 `src/main/kotlin/site/addzero/studio/scada/ScadaFeature.kt`。
-- 工业矢量图库入口是 `ui/src/graphics/IndustrialLibrary.vue`，公开的图元与命令 API、依赖版本、最小示例、生命周期和验证命令见 [图库指南](ui/src/graphics/README.md)。支持文件编辑和宿主管理的工程编辑，公开绑定与运行采样协议。宿主注入保存、设备选择和真实采样；不要在组件内建立第二套工程或设备服务。
+- 工业矢量图库入口是 `packages/biz/scada-ui/src/graphics/IndustrialLibrary.vue`，公开的图元与命令 API、依赖版本、最小示例、生命周期和验证命令见 [图库指南](../../../packages/biz/scada-ui/src/graphics/README.md)。支持文件编辑和宿主管理的工程编辑，公开绑定与运行采样协议。宿主注入保存、设备选择和真实采样；不要在组件内建立第二套工程或设备服务。
 
 ## 公共页面
 
@@ -22,13 +22,15 @@
 ```text
 scada/project/index
 scada/screen/index
-scada/flow/index
-scada/runtime/index
+scada/text-to-3d/index
 ```
+
+流程编排、运行预览、脚本、图元工坊与接口库不再单独成页：它们是 `ProjectWorkspace`
+里的工具/页签，用 `?tool=flows|dashboards|workshop|variables|…` 深链接进入。
 
 ## 不可破坏的约束
 
-- `src/main/resources/scada-runtime/script.mjs` 是共享受限解释器，`ui/src/runtime/*` 只重导出该源码，`assets.mjs` 从宿主提供的变量/函数定义与设备采样计算结果。宿主负责租户授权、持久化与调用频率；本包不创建租户或读取设备协议。画面绑定可引用稳定 `variableId`，宿主将 `VariableReading[]` 作为 `drawingReadings` 第四参数传入。
+- `src/main/resources/scada-runtime/script.mjs` 是共享受限解释器，`packages/biz/scada-ui/src/runtime/*` 只重导出该源码，`assets.mjs` 从宿主提供的变量/函数定义与设备采样计算结果。宿主负责租户授权、持久化与调用频率；本包不创建租户或读取设备协议。画面绑定可引用稳定 `variableId`，宿主将 `VariableReading[]` 作为 `drawingReadings` 第四参数传入。
 - 变量运行错误、坏质量与过期状态必须向依赖项传播，不能用零值填充。解释器禁止访问原型成员，限制递归、循环与字符串长度；服务端调用必须保留执行时间和内存限制。共享源码由宿主构建复制到离线资源，禁止另写一份解释器。
 - `analyzeAssetReferences(assets)` 从同一语法树和画面的稳定 `variableId` 推导引用及缺失/语法错误，`traceAssetReferences(analysis, assetId)` 返回直接依赖、直接使用方和间接受影响资产 ID。分析不执行脚本，不持久化关系；传入范围必须已由宿主按租户授权。宿主负责链接、未保存修改保护和重新加载，不能把不完整的静态分析当成服务端删除授权或运行成功证明。
 
@@ -41,7 +43,7 @@ scada/runtime/index
 
 `scene.mjs` 的 `version: 1` 图纸增加可选 `shapes` 集合，旧图纸仍可读取。基本形状可通过 `binding` 插槽绑定租户变量或设备点位，`drawingReadings` 同时返回 nodes/shapes 的质量与读数；托管文本形状只在运行视图显示数值，不回写设计文本。`appearanceRules` 可引用绑定变量，以 16 条以内的有序数值比较驱动填充色、描边色或隐藏；只对 GOOD 且新鲜的数值生效，服务端重复做白名单校验。`animations` 使用同一绑定，经有限量程的线性映射计算缩放倍数、旋转增量与 X/Y 位移；缩放可限制到水平或垂直轴，`animationOrigin` 是 0–1 百分比的缩放/旋转共用中心。坏质量、过期和非数值不产生几何效果，运行结果不能回写设计文档。宿主必须校验形状的设备归属、变量引用并处理跨租户引用转换。基本形状用 `addShape/updateShape/remove` 命令，经同一事务、历史和 SVG 导出处理；几何与纯色白名单在文档边界校验，禁止透传渲染参数。详见图库指南。
 
-绑定文本的输出配置与排版 API 见 [图库指南](ui/src/graphics/README.md)。共享 `text-fit.mjs` 的 `fitShapeText` 返回显示文本、运行字号及截断状态；不能将这些运行结果写回设计资产。类型不匹配由 `drawingReadings.outputMismatch` 暴露，宿主按需展示提示。图形交互输入配置、值归一化及事件边界也见 [图库指南](ui/src/graphics/README.md)；共享组件只发出输入意图，宿主与服务端负责用户确认、租户授权、持久化 binding 解析和设备写入，不可将客户端目标当作权威。
+绑定文本的输出配置与排版 API 见 [图库指南](../../../packages/biz/scada-ui/src/graphics/README.md)。共享 `text-fit.mjs` 的 `fitShapeText` 返回显示文本、运行字号及截断状态；不能将这些运行结果写回设计资产。类型不匹配由 `drawingReadings.outputMismatch` 暴露，宿主按需展示提示。图形交互输入配置、值归一化及事件边界也见 [图库指南](../../../packages/biz/scada-ui/src/graphics/README.md)；共享组件只发出输入意图，宿主与服务端负责用户确认、租户授权、持久化 binding 解析和设备写入，不可将客户端目标当作权威。
 
 基本形状事件复用 `DrawingEventBinding`、`EventBindingsEditor.vue` 和 `useDrawingRuntimeEvents`，通过 `action` emit 交给宿主执行。LOAD 随运行态进入或宿主替换图纸触发，节点与形状的 TIMER 共用切图/卸载清理；不要在共享画布执行脚本或直接写设备。按住事件由 `useDrawingInteractionEvents` 在运行态根据 `reactionMillis`（0 至 9999 毫秒）派发一次；`equivalentKey` 使用稳定的 `KeyboardEvent.code` 组合并避开文本输入控件。切图、退出运行态、窗口失焦和卸载均取消在途按住计时。
 
@@ -83,7 +85,7 @@ node --test packages/biz/scada-ui/src/runtime/assets.test.mjs
 
 ## 图纸运行态事件
 
-`ui/src/graphics/useDrawingRuntimeEvents.ts` 是运行态周期与读数变化的公共入口；最小配置、周期限制与清理语义见图库 README。宿主传入 `drawingReadings` 已解析的读数、当前租户/画面 context、运行态 active 和 dispatch，禁止直接将原始采样当作有效事件值。加载画面时停用 active；离开画面后宿主的异步动作必须检查上下文再继续执行。
+`packages/biz/scada-ui/src/graphics/useDrawingRuntimeEvents.ts` 是运行态周期与读数变化的公共入口；最小配置、周期限制与清理语义见图库 README。宿主传入 `drawingReadings` 已解析的读数、当前租户/画面 context、运行态 active 和 dispatch，禁止直接将原始采样当作有效事件值。加载画面时停用 active；离开画面后宿主的异步动作必须检查上下文再继续执行。
 
 ## 控制逻辑点值试算
 
