@@ -1,5 +1,8 @@
 <template>
-  <div class="repair-detail-page">
+  <div
+    v-meta:id="'Repair-repair-task-detail'"
+    v-meta="{ page: true, name: '维修任务详情', parentName: '维修管理', hidden: true }"
+    class="repair-detail-page">
     <!-- 页面标题 -->
     <div class="page-header">
       <h2>维修详情</h2>

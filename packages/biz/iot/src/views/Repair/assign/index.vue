@@ -1,7 +1,7 @@
 <template>
   <ContentWrap
     v-meta:id="'Repair-assign'"
-    v-meta="{ page: true, name: '维修指派', path: '/Repair/assign', parent: '/Repair', group: '维修管理' }">
+    v-meta="{ page: true, name: '维修指派', parentName: '维修管理' }">
     <div class="flex justify-between items-center">
       <header class="mb-5px flex items-center">
         <span

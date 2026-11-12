@@ -1,7 +1,7 @@
 <template>
   <ContentWrap
     v-meta:id="'Fault-faultList'"
-    v-meta="{ page: true, name: '故障上报记录', path: '/Fault/faultList', parent: '/Fault', group: '故障管理' }">
+    v-meta="{ page: true, name: '故障上报记录', parentName: '维修管理' }">
     <div class="flex justify-between items-center">
       <header class="mb-5px flex items-center">
         <span class="mr-5px " style="width: 3px;height: 17px;background-color: #3472FA;display: inline-block;"></span>
@@ -156,7 +156,7 @@ const handleDeleteBatch = async () => {
 const router = useRouter();
 const handleView = (row: any) => {
   router.push({
-    path: '/Fault/faultList/detail',
+    path: '/Repair/faultList/detail',
     query: { id: row.id, count: row.deviceCount },
   })
 }

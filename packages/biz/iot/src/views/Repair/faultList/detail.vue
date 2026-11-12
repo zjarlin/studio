@@ -1,5 +1,8 @@
 <template>
-  <div class="fault-detail-page">
+  <div
+    v-meta:id="'Fault-faultList-detail'"
+    v-meta="{ page: true, name: '故障详情', parentName: '维修管理', hidden: true }"
+    class="fault-detail-page">
     <!-- 页面标题 -->
     <div class="page-header">
       <h2>故障详情</h2>
