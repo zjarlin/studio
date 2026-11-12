@@ -26,4 +26,7 @@ test('合法模型键判断', () => {
   assert.equal(isValidModelKey('_meter-1.a'), true)
   assert.equal(isValidModelKey('3meter'), false)
   assert.equal(isValidModelKey(''), false)
+  assert.equal(isValidModelKey('模型a'), false)
+  assert.equal(isValidModelKey('a'.repeat(128)), true)
+  assert.equal(isValidModelKey('a'.repeat(129)), false)
 })

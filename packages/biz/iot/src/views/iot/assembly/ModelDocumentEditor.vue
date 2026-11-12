@@ -13,7 +13,7 @@
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <ThingModelDraft
       ref="draftRef"
-      v-model:key="key"
+      v-model:model-key="key"
       v-model:document="document"
       :key-disabled="!!model"
       :before-import="beforeLeave"

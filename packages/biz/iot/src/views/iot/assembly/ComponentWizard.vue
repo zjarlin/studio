@@ -59,7 +59,7 @@
         <el-alert :title="t('iotSetup.modelExistingHint')" type="info" :closable="false" />
       </template>
       <template v-else>
-        <ThingModelDraft ref="draftRef" v-model:key="draftKey" v-model:document="draftDocument" />
+        <ThingModelDraft ref="draftRef" v-model:model-key="draftKey" v-model:document="draftDocument" />
         <el-alert :title="t('iotSetup.modelNewHint')" type="info" :closable="false" />
       </template>
       <el-alert :title="t('iotSetup.componentKeyHint', { title: derivedTitle })" type="info" :closable="false" />
@@ -249,7 +249,12 @@ async function next() {
     step.value = 2
     return
   }
-  if (!properties.value.length) {
+  // 只提交填了地址的点位：只调过倍率/偏移的行仍留在表格里，发给后端会触发
+  // “请填写点位地址”校验，也会让空行看起来像已配置。
+  const configured = properties.value.filter(
+    (point) => Boolean(point.readAddress?.trim() || point.writeAddress?.trim())
+  )
+  if (!configured.length) {
     error.value = t('iotSetup.needOnePoint')
     return
   }
@@ -259,7 +264,7 @@ async function next() {
     key: props.initial?.key ?? '',
     title: title.value,
     modelId: modelId.value,
-    protocol: { ...protocol.value!, properties: properties.value }
+    protocol: { ...protocol.value!, properties: configured }
   })
 }
 defineExpose({ saved: () => (saving.value = false), fail: (message: string) => ((saving.value = false), (error.value = message)) })

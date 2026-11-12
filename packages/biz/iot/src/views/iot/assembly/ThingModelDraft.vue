@@ -45,10 +45,12 @@ import { Download, Upload } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import ThingModelEditor from './ThingModelEditor.vue'
 import { parseThingModelRows } from './thingModelDocument'
-import { downloadJsonFile, modelFileName } from './modelTransfer.mjs'
+import { downloadJsonFile, isValidModelKey, modelFileName } from './modelTransfer.mjs'
 
 const props = defineProps<{ keyDisabled?: boolean; beforeImport?: () => Promise<boolean> }>()
-const key = defineModel<string>('key', { required: true })
+// 不能用 `key` 作 model 名：Vue 会把组件标签上的 key 当 vnode 特殊属性消费掉，
+// 父级传值到不了 props，且值变化会让本组件被重新挂载（输入丢失）。
+const key = defineModel<string>('modelKey', { required: true })
 const document = defineModel<string>('document', { required: true })
 const { t } = useI18n()
 const mode = ref<'grid' | 'json'>('grid')
@@ -63,7 +65,9 @@ const editorRef = ref<{ validate: () => string[]; flushEdits: () => void }>()
 function validate(): string[] {
   editorRef.value?.flushEdits()
   const errors = mode.value === 'grid' ? editorRef.value?.validate() || [] : []
-  if (!key.value.trim()) errors.unshift(t('iotModels.keyRequired'))
+  const modelKey = key.value?.trim() ?? ''
+  if (!modelKey) errors.unshift(t('iotModels.keyRequired'))
+  else if (!isValidModelKey(modelKey)) errors.unshift(t('iotModels.keyInvalid'))
   if (mode.value === 'json') {
     try {
       parseThingModelRows(document.value)

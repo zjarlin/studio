@@ -5,7 +5,8 @@
  * 再导入时从文件名还原出合法模型键，用户不用重新想名字。
  */
 
-const KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]*$/
+/** 与后端 ModelDocumentStore.publish 的 `[A-Za-z_][A-Za-z0-9_.-]{0,127}` 保持一致（含长度上限）。 */
+const KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/
 
 /** 与后端模型键校验保持一致：非法字符转下划线，数字开头补下划线，空值回退。 */
 export function sanitizeModelKey(value) {

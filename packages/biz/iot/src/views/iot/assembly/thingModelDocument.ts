@@ -301,6 +301,8 @@ export function validateThingModelRows(rows: ThingModelRows): string[] {
   duplicateKeys(rows.events).forEach((key) => errors.push(`事件标识重复：${key}`))
   rows.properties.forEach((row) => {
     const label = row.key || '属性'
+    // 同时只读+只写会让该属性在模板点位页两个地址框都被禁用，组件永远无法采集。
+    if (row.readOnly && row.writeOnly) errors.push(`${label}不能同时标记「只读」和「只写」`)
     if ((row.type === 'number' || row.type === 'integer') && row.minimum.trim() !== '' && !Number.isFinite(Number(row.minimum))) errors.push(`${label}的最小值必须是数值`)
     if ((row.type === 'number' || row.type === 'integer') && row.maximum.trim() !== '' && !Number.isFinite(Number(row.maximum))) errors.push(`${label}的最大值必须是数值`)
     if (row.enumText.trim() !== '' && parseEnumText(row.enumText).length === 0) errors.push(`${label}的枚举至少需要一个取值`)
