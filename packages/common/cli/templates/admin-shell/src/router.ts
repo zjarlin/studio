@@ -46,7 +46,9 @@ export function installMenuRoutes(menus: readonly MenuRecord[]): void {
   const routes: RouteRecordRaw[] = []
   const paths = new Set(baseRoutes.map((route) => route.path))
   for (const row of rows.values()) {
-    if (row.type !== 2 || !row.component || !declarations.has(row.component)) continue
+    // 权限接口不返回 type：有 component 即可挂载页面，只有显式 type=1/3 才是目录/按钮。
+    const type = Number(row.type)
+    if ((Number.isFinite(type) && type !== 2) || !row.component || !declarations.has(row.component)) continue
     const path = resolvePath(row)
     if (!path) continue
     if (paths.has(path)) throw new Error(`菜单路径重复或占用系统入口：${path}`)
@@ -63,9 +65,14 @@ export function installMenuRoutes(menus: readonly MenuRecord[]): void {
 }
 
 // 登录页在壳外展示；退出后直接访问旧地址也必须重新登录。
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   if (!to.meta.public && !hasSession()) {
-    return { path: '/login', query: { redirect: to.fullPath }, replace: true }
+    // 从 `/` 进来时，`/` 的 redirect 已经把目标改成了 `homePage ?? '/user/profile'`，
+    // 而此刻菜单还没加载、homePage 必然为空 —— 直接记 to.fullPath 会把「登录后去首页」
+    // 变成「登录后去个人中心」。redirectedFrom 保留了原始入口，照它记即可：
+    // 记 `/` 的话，登录后菜单已装配，`/` 才会解析到真正的首页。
+    const fromAppRoot = to.redirectedFrom?.path === '/'
+    return { path: '/login', query: { redirect: fromAppRoot ? '/' : to.fullPath }, replace: true }
   }
   if (to.path === '/login' && hasSession()) {
     return safeRedirect(to.query.redirect)
