@@ -72,8 +72,14 @@ export function useMenuNavigation() {
           : accountState.permissionInfo?.menus ?? []
       installMenuRoutes(menus)
       applyMenuAccess(menus, availablePagePaths)
-      // 重新解析当前地址：装配前命中的是兜底路由，路由注册后要落到真实页面。
-      // `/` 现在是入口门（HomeEntry），由它自己跳到首页，这里不必做特殊处理。
+      // 先等首帧导航落定，再按「用户真正打开的那个地址」重解析。
+      //
+      // ADMINLAYOUT 在首次导航完成之前就挂载并触发这里，此时 `currentRoute` 还是初始的
+      // `/`（`name === undefined`）。直接拿它 replace 会把正在进行的深层地址导航
+      // 以 `NAVIGATION_ABORTED` 中止，随后入口门把用户送去首页 ——
+      // 表现就是「刚进 app 打开 #/iot/device 却被弹回 #/home」，且只在首屏慢
+      // （弱网、手机、兜底页 chunk 加载慢）时出现。
+      await router.isReady()
       const current = router.currentRoute.value
       await router.replace(current.fullPath)
       navigation.value = buildNavigation(menus, availablePagePaths)
