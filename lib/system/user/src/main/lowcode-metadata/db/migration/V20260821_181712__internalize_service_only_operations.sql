@@ -1,1 +1,0 @@
-SELECT internalize_lowcode_service_only_operations();

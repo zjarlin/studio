@@ -1,6 +1,0 @@
-{
-  "formatVersion": 1,
-  "id": "example.business",
-  "migrationLocation": "classpath:db/studio/metadata/example.business",
-  "requires": []
-}
