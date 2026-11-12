@@ -214,7 +214,12 @@ class MenuCatalogService(
 
 private fun matchesLegacy(declaration: MenuDeclaration, menu: SystemMenu): Boolean = when (declaration.type) {
     1 -> menu.type == 1 && menu.path?.trim('/') == declaration.path.trim('/') && menu.parent?.id in setOf(null, 0L)
-    else -> menu.type == 2 && menu.component?.substringBefore('?')?.removeSuffix(".vue")?.trimStart('/')?.removePrefix("views/") == declaration.component
+    2 -> menu.type == 2 && menu.component?.substringBefore('?')?.removeSuffix(".vue")?.trimStart('/')?.removePrefix("views/") == declaration.component
+    // 按钮没有 component / path，只能靠「名字 + 同一父级 + 同一权限码」认领旧行；
+    // 只比 component 会让所有按钮（都为空）互相匹配，legacy.size <= 1 立刻炸。
+    else -> menu.type == 3 &&
+        menu.name == declaration.name &&
+        menu.permission.orEmpty() == declaration.permission
 }
 
 private val STRING_MAP = object : TypeReference<Map<String, String>>() {}
