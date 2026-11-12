@@ -19,6 +19,17 @@
       <el-form-item label="参数键值" prop="value">
         <el-input v-model="formData.value" placeholder="请输入参数键值" />
       </el-form-item>
+      <el-form-item label="系统内置" prop="type">
+        <el-radio-group v-model="formData.type">
+          <el-radio
+            v-for="dict in getIntDictOptions(DICT_TYPE.INFRA_CONFIG_TYPE)"
+            :key="String(dict.value)"
+            :value="dict.value"
+          >
+            {{ dict.label }}
+          </el-radio>
+        </el-radio-group>
+      </el-form-item>
       <el-form-item label="是否可见" prop="visible">
         <el-radio-group v-model="formData.visible">
           <el-radio
@@ -41,7 +52,7 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getBoolDictOptions } from '@ui-kit/host'
+import { DICT_TYPE, getBoolDictOptions, getIntDictOptions } from '@ui-kit/host'
 import * as ConfigApi from '@zjarlin/system-api/infra/config'
 
 defineOptions({ name: 'InfraConfigForm' })
@@ -59,6 +70,7 @@ const formData = ref({
   name: '',
   key: '',
   value: '',
+  type: 2, // 默认「自定义」；与 lowcode_field(systemConfig.type).default_value 一致
   visible: true,
   remark: ''
 })
@@ -67,6 +79,7 @@ const formRules = reactive({
   name: [{ required: true, message: '参数名称不能为空', trigger: 'blur' }],
   key: [{ required: true, message: '参数键名不能为空', trigger: 'blur' }],
   value: [{ required: true, message: '参数键值不能为空', trigger: 'blur' }],
+  type: [{ required: true, message: '系统内置不能为空', trigger: 'change' }],
   visible: [{ required: true, message: '是否可见不能为空', trigger: 'blur' }]
 })
 const formRef = ref() // 表单 Ref
@@ -123,6 +136,7 @@ const resetForm = () => {
     name: '',
     key: '',
     value: '',
+    type: 2,
     visible: true,
     remark: ''
   }
