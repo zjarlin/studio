@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.biz.system.user.generated.dto.UserImportCompletedNotification
 import site.addzero.biz.system.user.generated.dto.UserPageQuery
+import site.addzero.biz.system.user.generated.dto.UserProfileUpdateCommand
 import site.addzero.biz.system.user.generated.service.UserImportCompletionPublisher
 import site.addzero.biz.system.user.generated.service.UserServiceImpl
 import site.addzero.platform.core.LoginPrincipal
@@ -37,8 +38,20 @@ class UserProfileTenantScopeTest {
                 // 列表必须保持租户隔离：目标租户里确实没有用户。
                 val page = service.findPage(UserPageQuery(pageNo = 1, pageSize = 10))
                 assertEquals(0L, page.total)
-                // 管理类操作仍按被访问租户收窄：跨租户改别人的密码属于越权，必须查不到。
-                assertNull(service.findProfile(MISSING_ID))
+                // 只有「查自己」才免租户约束：查别人仍按被访问租户收窄，跨租户读不到。
+                assertNotNull(service.findProfile(OTHER_USER_ID))
+                // 改自己的资料在切换租户后同样要能用（唯一性校验按账号自身租户判定）。
+                assertEquals(
+                    true,
+                    service.updateProfile(
+                        ADMIN_ID,
+                        UserProfileUpdateCommand(nickname = "超级管理员", email = "admin@example.test"),
+                    ),
+                )
+                assertEquals("admin@example.test", service.findProfile(ADMIN_ID)?.email)
+            }
+            provider.withVisitTenant(ADMIN_TENANT_ID) {
+                assertNull(service.findProfile(OTHER_USER_ID))
             }
         }
     }
@@ -52,7 +65,7 @@ private suspend fun <T> withSqliteFixture(
         jdbcUrl = "jdbc:sqlite:${directory.resolve("users.db")}", username = "", password = "",
         driverClassName = "org.sqlite.JDBC", migrationsEnabled = false,
     )
-    DatabaseRuntime.createDataSource(config).use { source ->
+    return DatabaseRuntime.createDataSource(config).use { source ->
         source.connection.use { connection ->
             connection.createStatement().use { statement ->
                 SQLITE_DDL.forEach(statement::execute)
@@ -108,7 +121,6 @@ private const val ADMIN_ID = 1L
 private const val ADMIN_TENANT_ID = 1L
 private const val OTHER_USER_ID = 2L
 private const val OTHER_TENANT_ID = 2002L
-private const val MISSING_ID = 9999L
 
 private val SQLITE_DDL = listOf(
     """
