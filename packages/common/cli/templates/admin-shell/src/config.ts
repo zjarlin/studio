@@ -4,6 +4,9 @@ import { normalizeLoginConfiguration, type LoginConfiguration } from './features
 
 export const appConfig = Object.freeze({
   ...configuration,
+  // VITE_API_BASE 优先：写成绝对地址时浏览器直连后端（Network 里能看到真实域名），
+  // 留空则回落到 app.config.json 的相对 apiBase，由 Vite 开发和宿主反向代理转发。
+  apiBase: import.meta.env.VITE_API_BASE || configuration.apiBase,
   login: normalizeLoginConfiguration((configuration as { login?: unknown }).login)
 })
 

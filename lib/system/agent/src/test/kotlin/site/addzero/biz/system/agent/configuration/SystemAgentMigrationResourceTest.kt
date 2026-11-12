@@ -118,6 +118,27 @@ class SystemAgentMigrationResourceTest {
     }
 
     @Test
+    fun `ships both text to 3d generation definitions`() {
+        val migration = checkNotNull(
+            javaClass.classLoader.getResource(
+                "db/migration/V20261112_140000__text3d_agent_definitions.sql",
+            ),
+        ).readText()
+
+        // 页面读取 /agent/definitions/{code}；缺任一条都会以 404「结构化输出配置不存在」报错。
+        assertTrue(migration.contains("'scadaText3d'"))
+        assertTrue(migration.contains("'scadaText3dIndustrial'"))
+        assertTrue(migration.contains("\"scada_scene\""))
+        assertTrue(migration.contains("\"industrial_scene\""))
+        // strict 结构化输出在 Responses 上强制 additionalProperties:false + 全量 required。
+        assertTrue(migration.contains("\"strict\": true"))
+        assertTrue(migration.contains("\"additionalProperties\": false"))
+        assertTrue(migration.contains("\"industrial-scene\""))
+        assertFalse(migration.contains("\${"))
+        assertTrue(migration.contains("ON CONFLICT DO NOTHING"))
+    }
+
+    @Test
     fun `custom metadata operation ignores translation fields`() {
         val migration = checkNotNull(
             javaClass.classLoader.getResource(

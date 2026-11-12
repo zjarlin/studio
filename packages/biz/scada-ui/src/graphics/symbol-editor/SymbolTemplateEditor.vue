@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import SymbolParts from '../SymbolParts.vue'
 import type { SymbolPart } from '../catalog.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
@@ -15,7 +14,6 @@ import {
 } from './symbol-template-model.mjs'
 
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
-const emit = defineEmits<{ commit: [content: Record<string, unknown>] }>()
 
 const source = ref('')
 const parameters = ref<Draft['parameters']>([])
@@ -66,25 +64,20 @@ watch(source, () => {
 
 watch(parameters, render, { deep: true })
 
-function submit() {
-  if (props.disabled) return
-  try {
-    emit(
-      'commit',
-      symbolContentFromTemplate({
-        category: props.draft.category,
-        width: props.draft.width,
-        height: props.draft.height,
-        source: source.value,
-        parameters: parameters.value,
-        ports: props.draft.ports,
-        signals: props.draft.signals
-      })
-    )
-  } catch (cause) {
-    ElMessage.error(cause instanceof Error ? cause.message : String(cause))
-  }
+/** 交给宿主对话框统一保存：解析失败直接抛，由保存处显示错误。 */
+function collect() {
+  return symbolContentFromTemplate({
+    category: props.draft.category,
+    width: props.draft.width,
+    height: props.draft.height,
+    source: source.value,
+    parameters: parameters.value,
+    ports: props.draft.ports,
+    signals: props.draft.signals
+  })
 }
+
+defineExpose({ collect })
 </script>
 
 <template>
@@ -144,9 +137,6 @@ function submit() {
         变量来自模板本身；颜色用调色板 none / body / outline / muted / accent / accentDim / warm。
         模板只描述几何：点击、定时等事件在画布上选中图元后于「事件绑定」配置。
       </p>
-      <ElButton type="primary" size="small" :disabled="disabled" @click="submit">
-        应用到图元
-      </ElButton>
     </footer>
   </div>
 </template>

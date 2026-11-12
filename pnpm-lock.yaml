@@ -141,6 +141,9 @@ importers:
 
   packages/common/online-openapi:
     dependencies:
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../ui-kit
       element-plus:
         specifier: ^2.9.0
         version: 2.14.7(vue@3.5.44(typescript@5.9.3))

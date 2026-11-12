@@ -11,7 +11,6 @@ import { sourceUsage } from './source-limit.mjs'
 // 「SVG」模式：粘贴 AI 画的标准 SVG，左边代码右边预览。
 // 这是给模型的通用格式——不需要学图元模板方言，任何 SVG 生成结果都能直接导入。
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
-const emit = defineEmits<{ commit: [content: Record<string, unknown>] }>()
 
 const source = ref('')
 const previewState = ref<SymbolState>('idle')
@@ -71,24 +70,19 @@ async function copyPrompt() {
   }
 }
 
-function submit() {
-  if (props.disabled) return
-  try {
-    emit(
-      'commit',
-      symbolContentFromSvg({
-        category: props.draft.category,
-        width: props.draft.width,
-        height: props.draft.height,
-        source: source.value,
-        ports: props.draft.ports,
-        signals: props.draft.signals
-      })
-    )
-  } catch (cause) {
-    ElMessage.error(cause instanceof Error ? cause.message : String(cause))
-  }
+/** 交给宿主对话框统一保存：SVG 解析失败直接抛，由保存处显示行列与改法。 */
+function collect() {
+  return symbolContentFromSvg({
+    category: props.draft.category,
+    width: props.draft.width,
+    height: props.draft.height,
+    source: source.value,
+    ports: props.draft.ports,
+    signals: props.draft.signals
+  })
 }
+
+defineExpose({ collect })
 </script>
 
 <template>
@@ -148,9 +142,6 @@ function submit() {
 
     <footer class="symbol-svg__footer">
       <p class="symbol-svg__hint">{{ HINT }}</p>
-      <ElButton type="primary" size="small" :disabled="disabled" @click="submit">
-        应用到图元
-      </ElButton>
     </footer>
   </div>
 </template>

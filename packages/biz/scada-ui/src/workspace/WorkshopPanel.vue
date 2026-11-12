@@ -9,7 +9,7 @@ import { canvasIdentity, canvasIdentityRevision } from '../host/identity'
 import { scadaClient, type ScadaResource } from './desktop'
 import type { WorkshopTab } from './useProjectWorkspace'
 
-// 「工作台」正文：图元工坊与接口库的页签切换已经上移到宿主顶栏与侧栏入口，
+// 「工作台」正文：图元工坊与接口库的页签切换已经上移到宿主顶栏，
 // 这里只按当前页签展示对应实现，不再自己画一条页签栏（同一动作只留一个可见入口）。
 // 取数与保存回写仍由本容器统一持有，两个页签共用同一份租户资产。
 defineProps<{
@@ -48,7 +48,16 @@ const apiPorts: ApiLibraryPorts = {
 const assets = ref<ScadaResource[]>([])
 
 /** 接口库回写的资产清单与租户资产同一形状；这里只做类型收敛，不复制一份结构。 */
-function setAssets(next: { id: string; code: string; name: string; kind: string; revision: string; content: Record<string, unknown> }[]) {
+function setAssets(
+  next: {
+    id: string
+    code: string
+    name: string
+    kind: string
+    revision: string
+    content: Record<string, unknown>
+  }[]
+) {
   assets.value = next as ScadaResource[]
 }
 const loaded = ref(false)
@@ -57,7 +66,10 @@ const loading = ref(false)
 const error = ref('')
 const busy = ref(0)
 // 两个页签各自有未保存状态：只要任一侧脏就算脏，单独关掉一个对话框不能清掉另一侧。
-const dirty = ref<Record<WorkshopTab, boolean>>({ symbols: false, apis: false })
+const dirty = ref<Record<WorkshopTab, boolean>>({
+  symbols: false,
+  apis: false
+})
 
 function setDirty(tab: WorkshopTab, value: boolean) {
   if (dirty.value[tab] === value) return
@@ -140,6 +152,8 @@ void load()
 
 <style scoped>
 .workshop-panel {
+  flex: 1;
+  min-width: 0;
   height: 100%;
   min-height: 0;
   display: flex;

@@ -65,7 +65,7 @@ interface WorkspaceSnapshot {
 
 export function useProjectWorkspace(
   initialMode: EditorMode = 'edit',
-  initialTool: WorkspaceTool = 'drawing',
+  initialTool: WorkspaceTool = 'views',
   initialDeviceTab = 'live',
   initialWorkshopTab: WorkshopTab = 'symbols'
 ) {
@@ -103,7 +103,9 @@ export function useProjectWorkspace(
   const tool = ref<WorkspaceTool>(
     resolvedTool.tool && tools.includes(resolvedTool.tool as WorkspaceTool)
       ? (resolvedTool.tool as WorkspaceTool)
-      : defaultTool
+      : defaultTool === 'views' && tools.includes('drawing') && (mode.value === 'run' || queryString('view'))
+        ? 'drawing'
+        : defaultTool
   )
   const workshopTab = ref<WorkshopTab>(
     resolveWorkshopTab(queryString('tool'), queryString('workshopTab'), initialWorkshopTab) as WorkshopTab
@@ -118,8 +120,6 @@ export function useProjectWorkspace(
   const editorDirty = ref(false)
   const generation = ref(0)
   const workspaceActive = ref(true)
-  const narrowViewport = ref(false)
-  const sidebarOpen = ref(true)
   const fullscreen = ref(false)
   // 独立运行态：mode=run 即隐藏外壳与工作台，只展示运行内容；链接缺 standalone 由路由守卫补齐。
   const runtimePresentation = computed(() => isRuntimePresentation(route.query))
@@ -413,9 +413,6 @@ export function useProjectWorkspace(
     generation.value++
     editorSuspended.value = false
     await syncUrl()
-    if (narrowViewport.value) {
-      sidebarOpen.value = false
-    }
   }
 
   function changeMode(value: string | number | boolean | undefined) {
@@ -676,20 +673,6 @@ export function useProjectWorkspace(
     fullscreen.value = document.fullscreenElement === workspace.value
   }
 
-  function updateViewport() {
-    const narrow = window.matchMedia('(max-width: 767px)').matches
-    if (narrow !== narrowViewport.value) {
-      sidebarOpen.value = !narrow
-    }
-    narrowViewport.value = narrow
-  }
-
-  function closeSidebar(event: KeyboardEvent) {
-    if (event.key === 'Escape' && narrowViewport.value) {
-      sidebarOpen.value = false
-    }
-  }
-
   function pauseWorkspace() {
     revision++
     busy.value = false
@@ -748,9 +731,6 @@ export function useProjectWorkspace(
     editorDirty.value = false
     generation.value++
     await syncUrl()
-    if (narrowViewport.value) {
-      sidebarOpen.value = false
-    }
   }
 
   async function inspectDevice(id: string) {
@@ -830,9 +810,6 @@ export function useProjectWorkspace(
 
   onMounted(() => {
     void ensureScadaConnection()
-    updateViewport()
-    window.addEventListener('resize', updateViewport)
-    window.addEventListener('keydown', closeSidebar)
     document.addEventListener('fullscreenchange', updateFullscreen)
   })
   onActivated(() => {
@@ -847,8 +824,6 @@ export function useProjectWorkspace(
   })
   onBeforeUnmount(() => {
     pauseWorkspace()
-    window.removeEventListener('resize', updateViewport)
-    window.removeEventListener('keydown', closeSidebar)
     document.removeEventListener('fullscreenchange', updateFullscreen)
   })
 
@@ -889,8 +864,6 @@ export function useProjectWorkspace(
     busy,
     operationError,
     generation,
-    narrowViewport,
-    sidebarOpen,
     fullscreen,
     runtimePresentation,
     enterRuntime,

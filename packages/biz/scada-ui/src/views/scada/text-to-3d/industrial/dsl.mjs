@@ -56,8 +56,17 @@ const PARAM_RULES = {
   scraper: {},
   valve: {}
 }
-// 字符串参数：不需要上下限，单独列出。
-const PARAM_STRINGS = { waterColor: true }
+// 字符串参数：不需要上下限，按设备类型声明；只有实际读取 waterColor 的池体与储罐允许填写。
+const PARAM_STRINGS = {
+  basin: ['waterColor'],
+  'circular-basin': ['waterColor'],
+  tank: ['waterColor'],
+  pump: [],
+  blower: [],
+  mixer: [],
+  scraper: [],
+  valve: []
+}
 // 布尔参数不需要上下限，单独列出。
 const PARAM_FLAGS = {
   basin: [],
@@ -89,6 +98,8 @@ const finite = (value, low, high) => typeof value === 'number' && Number.isFinit
 const vec = (value, low, high) => Array.isArray(value) && value.length === 3 && value.every((n) => finite(n, low, high))
 const text = (value, max) => typeof value === 'string' && value.length <= max && !/[\u0000-\u001f]/.test(value)
 const sameKeys = (value, allowed) => Object.keys(value).every((key) => allowed.includes(key))
+// strict 结构化输出无法省略对象键，可选字段用 null 表示「未设置」，校验与归一化时一律剔除。
+const absent = (value) => value === undefined || value === null
 
 // 校验设备参数：数值参数检查范围，布尔参数检查类型，未知字段拒绝。
 function validateParams(type, params, detail) {
@@ -96,29 +107,42 @@ function validateParams(type, params, detail) {
   requireValue(record(value), 'params', detail)
   const numeric = PARAM_RULES[type]
   const flags = PARAM_FLAGS[type]
-  requireValue(sameKeys(value, [...Object.keys(numeric), ...flags, ...(PARAM_STRINGS[type] ?? [])]), 'params', detail)
+  const strings = PARAM_STRINGS[type]
+  // strict Schema 会带上全部参数键并用 null 表示「不适用」，先剔除再按设备类型做白名单。
+  const present = Object.fromEntries(Object.entries(value).filter(([, item]) => !absent(item)))
+  const allowed = [...Object.keys(numeric), ...flags, ...strings]
+  const unsupported = Object.keys(present).filter((key) => !allowed.includes(key))
+  // 报错带上具体键名：模型最容易犯的错是给矩形池写 bridge/scraper 或给泵写 fill。
+  requireValue(unsupported.length === 0, 'params', unsupported.length > 0 ? `${detail}.${unsupported.join(',')}` : detail)
+  const result = {}
   for (const [key, [low, high]] of Object.entries(numeric)) {
-    if (value[key] === undefined) {
+    if (absent(present[key])) {
       continue
     }
-    requireValue(finite(value[key], low, high), 'params', `${detail}.${key}`)
+    requireValue(finite(present[key], low, high), 'params', `${detail}.${key}`)
+    result[key] = present[key]
   }
   for (const key of flags) {
-    if (value[key] === undefined) {
+    if (absent(present[key])) {
       continue
     }
-    requireValue(typeof value[key] === 'boolean', 'params', `${detail}.${key}`)
+    requireValue(typeof present[key] === 'boolean', 'params', `${detail}.${key}`)
+    result[key] = present[key]
   }
-  if (type === 'basin' && value.partitions !== undefined) {
-    requireValue(Number.isInteger(value.partitions), 'params', `${detail}.partitions`)
+  for (const key of strings) {
+    if (absent(present[key])) {
+      continue
+    }
+    requireValue(typeof present[key] === 'string' && COLOR_PATTERN.test(present[key]), 'params', `${detail}.${key}`)
+    result[key] = present[key]
   }
-  if (type === 'mixer' && value.blades !== undefined) {
-    requireValue(Number.isInteger(value.blades), 'params', `${detail}.blades`)
+  if (result.partitions !== undefined) {
+    requireValue(Number.isInteger(result.partitions), 'params', `${detail}.partitions`)
   }
-  if (value.waterColor !== undefined) {
-    requireValue(typeof value.waterColor === 'string' && COLOR_PATTERN.test(value.waterColor), 'params', `${detail}.waterColor`)
+  if (result.blades !== undefined) {
+    requireValue(Number.isInteger(result.blades), 'params', `${detail}.blades`)
   }
-  return { ...value }
+  return result
 }
 
 function validateMedia(media) {
@@ -151,7 +175,7 @@ function validateSite(site) {
   const value = site ?? { width: 60, depth: 40 }
   requireValue(record(value) && sameKeys(value, ['width', 'depth', 'grid']), 'site')
   requireValue(finite(value.width, 1, 1000) && finite(value.depth, 1, 1000), 'site')
-  requireValue(value.grid === undefined || typeof value.grid === 'boolean', 'site', 'grid')
+  requireValue(absent(value.grid) || typeof value.grid === 'boolean', 'site', 'grid')
   return { width: value.width, depth: value.depth, grid: value.grid ?? true }
 }
 
@@ -171,10 +195,10 @@ function validateEquipment(item, mediumIds, seen) {
   const detail = String(item?.id ?? '')
   requireValue(typeof item.id === 'string' && ID_PATTERN.test(item.id) && !seen.has(item.id), 'equipment', detail)
   requireValue(TYPE_SET.has(item.type), 'equipment', `${detail}.type`)
-  requireValue(text(item.label, 100) && text(item.tag, 120), 'equipment', detail)
+  requireValue(text(item.label ?? '', 100) && text(item.tag ?? '', 120), 'equipment', detail)
   requireValue(vec(item.position, -1000, 1000) && finite(item.rotation, -360, 360), 'equipment', detail)
   requireValue(vec(item.size, 0.05, 200), 'equipment', detail)
-  const color = item.color ?? DEFAULT_COLORS[item.type]
+  const color = absent(item.color) ? DEFAULT_COLORS[item.type] : item.color
   requireValue(typeof color === 'string' && COLOR_PATTERN.test(color), 'equipment', `${detail}.color`)
   const params = validateParams(item.type, item.params, detail)
   requireValue(Array.isArray(item.ports) && item.ports.length <= MAX_PORTS_PER_EQUIPMENT, 'equipment', `${detail}.ports`)
@@ -187,22 +211,27 @@ function validateEquipment(item, mediumIds, seen) {
   })
   const binding = item.binding ?? {}
   requireValue(record(binding) && sameKeys(binding, BINDING_KEYS), 'equipment', `${detail}.binding`)
+  const normalizedBinding = {}
   for (const [key, value] of Object.entries(binding)) {
+    if (absent(value)) {
+      continue
+    }
     requireValue(typeof value === 'string' && BINDING_PATTERN.test(value), 'equipment', `${detail}.binding.${key}`)
+    normalizedBinding[key] = value
   }
   seen.add(item.id)
   return {
     id: item.id,
     type: item.type,
-    label: item.label,
-    tag: item.tag,
+    label: item.label ?? '',
+    tag: item.tag ?? '',
     position: [...item.position],
     rotation: item.rotation,
     size: [...item.size],
     color,
     params,
     ports,
-    binding: { ...binding }
+    binding: normalizedBinding
   }
 }
 
@@ -222,18 +251,20 @@ function validatePipeline(item, equipmentById, seen, index) {
   requireValue(text(item.label ?? '', 100) && finite(item.diameter, 0.01, 5), 'pipeline', detail)
   const from = validateEndpoint(item.from, equipmentById, `${detail}.from`)
   const to = validateEndpoint(item.to, equipmentById, `${detail}.to`)
+  // 先判自环再判方向：模型把「末端出水」写成同端口自环时，方向检查会先报 to.direction，
+  // 看着像端口选错，实际缺的是下游设备 —— 自环的 detail 更接近真实原因。
+  requireValue(!(from.equipment === to.equipment && from.port === to.port), 'pipeline', `${detail}.loop`)
   // 端口方向与介质必须匹配，避免出现工艺上讲不通的连接。
   requireValue(from.portDefinition.direction === 'out' || from.portDefinition.direction === 'both', 'pipeline', `${detail}.from.direction`)
   requireValue(to.portDefinition.direction === 'in' || to.portDefinition.direction === 'both', 'pipeline', `${detail}.to.direction`)
   requireValue(from.portDefinition.medium === item.medium, 'pipeline', `${detail}.medium`)
   requireValue(to.portDefinition.medium === item.medium, 'pipeline', `${detail}.medium`)
-  requireValue(!(from.equipment === to.equipment && from.port === to.port), 'pipeline', `${detail}.loop`)
   const waypoints = item.waypoints ?? []
   requireValue(Array.isArray(waypoints) && waypoints.length <= MAX_POINTS_PER_ROUTE, 'pipeline', `${detail}.waypoints`)
   for (const point of waypoints) {
     requireValue(vec(point, -2000, 2000), 'pipeline', `${detail}.waypoints`)
   }
-  requireValue(item.rack === undefined || finite(item.rack, -100, 200), 'pipeline', `${detail}.rack`)
+  requireValue(absent(item.rack) || finite(item.rack, -100, 200), 'pipeline', `${detail}.rack`)
   seen.add(item.id)
   return {
     id: item.id,
@@ -243,7 +274,7 @@ function validatePipeline(item, equipmentById, seen, index) {
     from: { equipment: from.equipment, port: from.port },
     to: { equipment: to.equipment, port: to.port },
     waypoints: waypoints.map((point) => [...point]),
-    rack: item.rack
+    rack: absent(item.rack) ? undefined : item.rack
   }
 }
 
@@ -309,21 +340,77 @@ export function portWorldPosition(equipment, portId) {
   ]
 }
 
-export const GENERATION_INSTRUCTIONS = `你是工业水处理厂三维组态建模助手。根据用户描述生成完整的工艺场景 DSL JSON，只输出符合 Schema 的数据。禁止输出代码、URL、外部资源、渲染参数或 shell 指令。
-坐标单位为米，Y 轴向上。site 是厂区地面尺寸。equipment 是设备，position 是设备中心的世界坐标，rotation 是绕 Y 轴的度数，size 是宽、高、深。
-端口 at 是设备局部坐标：池体裁剪口一般在池壁顶端，泵口在泵体进出侧，罐口在罐体上下封头。端口必须声明介质 medium、方向 direction（in/out/both）和管径 diameter。
-pipelines 用 from/to 的 {equipment, port} 连接端口，介质必须与两端端口一致，方向必须是出→入。waypoints 只写必要的折点（绝对坐标）；不写时系统按 rack 高度自动生成上翻横管。
-rack 是管廊标高（绝对 Y），默认取两端端口较高者再加 1.5 米。
-设备类型：basin 矩形池（params: fill/wall/partitions/waterColor）、circular-basin 圆池（fill/wall/bridge/scraper/waterColor）、tank 立式罐（fill/wall/waterColor）、pump 泵、blower 鼓风机、mixer 搅拌器（blades）、scraper 刮泥机、valve 阀门（wheel）。
-media 声明介质与颜色，例如进水、污水、污泥、空气、加药。颜色使用六位十六进制。
-tag 只保存用户明确给出的位号，否则留空。binding 只保存用户明确给出的变量标识，不得虚构实时数据或采样值。
-布局要求：池体沿工艺流向排列，泵组和风机放在池体一侧的运行通道旁，管线走池顶或管廊上方，避免穿过池体内部。设备之间不得重叠。
+export const GENERATION_INSTRUCTIONS = `你是工业流程厂区三维组态建模助手。根据用户描述生成完整的工艺场景 DSL JSON，只输出符合 Schema 的数据；不要输出 Markdown 代码块、注释或解释文字，也不要输出代码、URL、外部资源、渲染参数或 shell 指令。
+
+坐标单位为米，Y 轴向上。site 是厂区地面尺寸（宽 X、深 Z）。equipment.position 是设备中心的世界坐标，rotation 是绕 Y 轴的度数，size 是宽、高、深，均为正数。
+
+布局必须先算数再写坐标，输出前把每台设备的数字逐条对上：
+  |position.x| + max(size) / 2 <= site.width / 2 - 2
+  |position.z| + max(size) / 2 <= site.depth / 2 - 2
+max(size) / 2 是设备的半边长（圆池用直径的一半），按最大边算，与 rotation 无关，不要因为旋转就少留边。
+上式的含义是：设备外沿到厂区边界至少留 2 米，相邻设备之间也至少留 2 米通道。
+先按用户描述的规模定 site 尺寸，再排布设备；如果按余量摆不开，就把 site 放大（例如 50 × 36 摆不下 5 个大池就用 60 × 40），不要压缩余量。
+示例：site 为 50 × 36，一台 14 × 5 × 14 的二沉池 max(size) / 2 = 7，则 |position.x| <= 25 - 2 - 7 = 16、|position.z| <= 18 - 2 - 7 = 9；
+写成 position = [14, 2.5, 12] 会越界 1 米被拒绝，应改写 z 为 9 或更小（如 [14, 2.5, 8]）。
+再举一例：site 为 40 × 30，一台 12 × 5 × 10 的池体 max(size) / 2 = 6，则 |position.x| <= 14、|position.z| <= 9；写成 20 会越界被拒绝。
+设备之间不得重叠；池体沿工艺流向排列，泵组和风机放在池体一侧的运行通道旁，管线走池顶或管廊上方，不穿过池体内部。
+
+端口 at 是设备局部坐标，应落在设备轮廓上：|at.x| <= size[0] / 2、|at.y| <= size[1] / 2、|at.z| <= size[2] / 2。
+池体进出水口一般在池壁顶端，泵口在泵体进出一侧，罐口在罐体顶部与下部封头。端口必须声明介质 medium、方向 direction（in/out/both）和管径 diameter。
+
+pipelines 用 from/to 的 {equipment, port} 连接端口：from 必须是 direction 为 out 或 both 的端口，to 必须是 in 或 both，且两端介质与 pipelines[].medium 完全相同。
+每条管线必须真正连接两台设备的两个不同端口：from 与 to 不允许指向同一台设备的同一个端口（自环会被拒绝）。
+管线要成链：上一台的出水口接下一台的进水口；末端设备（如二沉池出水、接触池出水）没有下游设备时就不要生成那条管线，宁可少一条也不要写自环或悬空连接。
+同一台设备可能有多个介质端口，接错介质（例如把 air 管线接到 sewage 口）同样会被拒绝。
+waypoints 只写必要的折点（绝对坐标）；留空数组时系统按 rack 高度自动生成「竖管抬升 → 横管 → 竖管下落」。
+rack 是管廊标高（绝对 Y）；不确定时填 null，不要填 0。
+
+设备类型与可用参数：basin 矩形池（fill/wall/partitions/waterColor）、circular-basin 圆池（fill/wall/bridge/scraper/waterColor）、tank 立式罐（fill/wall/waterColor）、pump 泵（无参数）、blower 鼓风机（无参数）、mixer 搅拌器（blades）、scraper 刮泥机（无参数）、valve 阀门（wheel）。
+每种设备的参数只能取该类型列出的键，其它键一律填 null：数值参数不要写成字符串，布尔参数不要写成 0/1。
+参数取值范围：fill 在 0 到 1 之间（液位占比）；wall 池体 0.05 到 1、储罐 0.02 到 0.5（壁厚，米）；partitions 为 0 到 4 的整数；blades 为 2 到 6 的整数。
+参数与类型必须同时选对：bridge/scraper 只属于 circular-basin —— 写 bridge/scraper 就必须把 type 写成 circular-basin，矩形池 basin 上出现这两个键会被拒绝；
+partitions 只属于 basin；blades 只属于 mixer；wheel 只属于 valve；waterColor 只属于 basin/circular-basin/tank；pump/blower/scraper 的 params 全部为 null。
+
+strict 输出约定：Schema 里每个对象的每个字段都必须出现，不能省略键。
+1. params 的 8 个键 fill/wall/partitions/bridge/scraper/blades/wheel/waterColor 每次都要给全；该类型用不到的键填 null。
+2. binding 的 level/running/state 三个键都要给，未绑定填 null。
+3. rack、site.grid 不确定时填 null；空集合用 []（levels、ports、pipelines、waypoints），不要写 null。
+4. 所有 id（equipment、media、pipeline、端口）只能用小写英文字母、数字、下划线和连字符，并以字母开头；中文名称写进 label 或 name。
+5. 介质 id 用英文标识（如 influent/sewage/sludge/air/chemical），media 至少一条，颜色用六位十六进制；端口的 medium 必须是 media 里已有的 id。
+
+tag 只保存用户明确给出的位号，否则留空字符串。binding 只保存用户明确给出的变量标识，未给出的填 null，不得虚构实时数据或采样值。
 保持所有尺寸和坐标有限、比例合理。若提供 currentScene，在其基础上执行用户修改并返回完整结果，保留无关设备与管线。`
 
 // 结构化输出 Schema：字段与 validateIndustrialScene 一一对应。
+//
+// 约束：这份 Schema 直接作为 OpenAI Responses 的 `text.format.schema`（strict=true）下发，
+// 因此只能使用 strict 子集 —— 每个 object 都必须写 `additionalProperties: false` 并把
+// 全部 properties 列进 `required`；不允许裸 `{ "type": "object" }`，也不允许 `allOf`。
+// 可选字段一律用 `["<type>", "null"]` 表达「未设置」，由 validateIndustrialScene 剔除。
+// pattern / minimum / maximum / minItems / maxItems 属于 strict 允许的关键字，保留用于限制模型输出。
 const idSchema = { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9_-]{0,63}$' }
 const pointSchema = { type: 'array', items: { type: 'number', minimum: -2000, maximum: 2000 }, minItems: 3, maxItems: 3 }
 const sizeSchema = { type: 'array', items: { type: 'number', minimum: 0.01, maximum: 200 }, minItems: 3, maxItems: 3 }
+const optionalIdSchema = { type: ['string', 'null'], pattern: '^[A-Za-z][A-Za-z0-9_.:-]{0,127}$' }
+// strict 模式要求对象闭合（additionalProperties: false）且 properties 全在 required 中，
+// 而「哪些参数合法」取决于同级的 equipment.type，Schema 无法表达这种联动。
+// 因此这里列出全部参数键、统一可空：用不到的键由模型填 null，validateParams 再按设备类型
+// 白名单剔除并检查范围。这样「合法参数集」仍是 validateIndustrialScene 单点裁决。
+const paramsSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['fill', 'wall', 'partitions', 'bridge', 'scraper', 'blades', 'wheel', 'waterColor'],
+  properties: {
+    fill: { type: ['number', 'null'], minimum: 0, maximum: 1 },
+    wall: { type: ['number', 'null'], minimum: 0.02, maximum: 1 },
+    partitions: { type: ['integer', 'null'], minimum: 0, maximum: 4 },
+    bridge: { type: ['boolean', 'null'] },
+    scraper: { type: ['boolean', 'null'] },
+    blades: { type: ['integer', 'null'], minimum: 2, maximum: 6 },
+    wheel: { type: ['boolean', 'null'] },
+    waterColor: { type: ['string', 'null'], pattern: '^#[0-9a-fA-F]{6}$' }
+  }
+}
 const portSchema = {
   type: 'object',
   additionalProperties: false,
@@ -339,7 +426,7 @@ const portSchema = {
 const equipmentSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['id', 'type', 'label', 'position', 'rotation', 'size', 'ports'],
+  required: [...EQUIPMENT_KEYS],
   properties: {
     id: idSchema,
     type: { type: 'string', enum: EQUIPMENT_TYPES },
@@ -349,9 +436,14 @@ const equipmentSchema = {
     rotation: { type: 'number', minimum: -360, maximum: 360 },
     size: sizeSchema,
     color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
-    params: { type: 'object' },
+    params: paramsSchema,
     ports: { type: 'array', maxItems: MAX_PORTS_PER_EQUIPMENT, items: portSchema },
-    binding: { type: 'object' }
+    binding: {
+      type: 'object',
+      additionalProperties: false,
+      required: BINDING_KEYS,
+      properties: { level: optionalIdSchema, running: optionalIdSchema, state: optionalIdSchema }
+    }
   }
 }
 const endpointSchema = {
@@ -363,7 +455,7 @@ const endpointSchema = {
 const pipelineSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['id', 'medium', 'diameter', 'from', 'to'],
+  required: [...PIPELINE_KEYS],
   properties: {
     id: idSchema,
     medium: idSchema,
@@ -372,14 +464,14 @@ const pipelineSchema = {
     from: endpointSchema,
     to: endpointSchema,
     waypoints: { type: 'array', maxItems: MAX_POINTS_PER_ROUTE, items: pointSchema },
-    rack: { type: 'number', minimum: -100, maximum: 200 }
+    rack: { type: ['number', 'null'], minimum: -100, maximum: 200 }
   }
 }
 
 export const INDUSTRIAL_SCENE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['dsl', 'version', 'name', 'site', 'media', 'equipment', 'pipelines'],
+  required: [...DOCUMENT_KEYS],
   properties: {
     dsl: { type: 'string', enum: [DSL_NAME] },
     version: { type: 'integer', enum: [DSL_VERSION] },
@@ -387,11 +479,11 @@ export const INDUSTRIAL_SCENE_SCHEMA = {
     site: {
       type: 'object',
       additionalProperties: false,
-      required: ['width', 'depth'],
+      required: ['width', 'depth', 'grid'],
       properties: {
         width: { type: 'number', minimum: 1, maximum: 1000 },
         depth: { type: 'number', minimum: 1, maximum: 1000 },
-        grid: { type: 'boolean' }
+        grid: { type: ['boolean', 'null'] }
       }
     },
     levels: {

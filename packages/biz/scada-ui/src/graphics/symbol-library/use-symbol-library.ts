@@ -1,6 +1,6 @@
-// 项目图元库的状态与动作：列表、导入、在线绘制、归档和回收站。
+// 项目图元库的状态与动作：列表、导入、编辑（含绘制）、归档和回收站。
 // 组件只负责布局；保存、校验、分页和防重入都留在这里，避免模板里散落第二套规则。
-import { computed, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { canvasIdentityRevision } from '../../host/identity'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
@@ -15,11 +15,14 @@ import {
   type ScadaArchivedAsset
 } from '../../api/scadaApi'
 import {
+  SYMBOL_CANVAS,
   draftFromSymbol,
   emptySymbolDraft,
   nextCustomSymbolCode
 } from '../symbol-editor/symbol-draft.mjs'
+import { imageFileSource } from '../symbol-editor/image-source.mjs'
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
+import type { SymbolDraftForm } from './symbol-library-types'
 
 export interface SymbolLibraryIo {
   assets: () => ScadaResource[]
@@ -33,10 +36,9 @@ export interface SymbolLibraryIo {
 
 export function useSymbolLibrary(io: SymbolLibraryIo) {
   const { t } = useI18n({ useScope: 'global' })
-  const originalContent = ref<ScadaResource['content']>()
   let context = 0
   let archiveRequest = 0
-  const dialogVisible = ref(false)
+  const editorVisible = ref(false)
   const recycleVisible = ref(false)
   const saving = ref(false)
   const recycleBusy = ref(false)
@@ -44,13 +46,13 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
   const archived = ref<ScadaArchivedAsset[]>([])
   const archivedTotal = ref(0)
   const archivedPage = ref(1)
-  const form = reactive({
+  // 编辑对话框的元数据：与几何同一次提交，标识由系统分配、名称与分类可改。
+  const form = reactive<SymbolDraftForm>({
     id: '',
     revision: '0',
     code: '',
     name: '',
-    category: '项目图库',
-    image: ''
+    category: '项目图库'
   })
   const symbols = computed(() => io.assets().filter((asset) => asset.kind === 'SYMBOL'))
   const catalog = computed(() => symbols.value.map((asset) => definition(asset)))
@@ -67,10 +69,9 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     })
   )
 
-  // 在线绘制：新建走空白草稿，已有图元按当前内容回编；提交后仍走同一条资产保存链路。
-  const drawVisible = ref(false)
-  const drawTarget = ref<ScadaResource | null>(null)
-  const drawDraft = ref<SymbolDraft | null>(null)
+  // 唯一编辑入口：新建、导入、编辑都打开同一个图形编辑器，落在对应模式页。
+  const editorTarget = ref<ScadaResource | null>(null)
+  const editorDraft = ref<SymbolDraft | null>(null)
 
   // 租户或组件生命周期改变后，旧异步结果不得写入新租户的界面。
   watch(
@@ -78,18 +79,17 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     () => {
       context++
       archiveRequest++
-      dialogVisible.value = false
+      editorVisible.value = false
       recycleVisible.value = false
-      drawVisible.value = false
-      drawTarget.value = null
-      drawDraft.value = null
+      editorTarget.value = null
+      editorDraft.value = null
       saving.value = false
       recycleBusy.value = false
       recycleError.value = ''
       archived.value = []
       archivedTotal.value = 0
       archivedPage.value = 1
-      resetForm()
+      Object.assign(form, { id: '', revision: '0', code: '', name: '', category: '项目图库' })
     },
     { flush: 'sync' }
   )
@@ -97,178 +97,92 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     context++
     archiveRequest++
   })
-  watch(dialogVisible, (value) => io.onDirty(value))
+  watch(editorVisible, (value) => io.onDirty(value))
   watch(saving, (value) => io.onSaving(value), { immediate: true })
 
   function definition(asset: ScadaResource): SymbolDefinition {
     return validateSymbolDefinition({ code: asset.code, name: asset.name, ...asset.content })
   }
 
-  function resetForm() {
-    originalContent.value = undefined
-    Object.assign(form, {
-      id: '',
-      revision: '0',
-      code: '',
-      name: '',
-      category: '项目图库',
-      image: ''
-    })
-  }
-
-  function sanitizeSvg(source: string) {
-    const document = new DOMParser().parseFromString(source, 'image/svg+xml')
-    if (document.querySelector('parsererror')) throw new Error('SVG 文件格式无效')
-    document
-      .querySelectorAll('script,foreignObject,iframe,object,embed')
-      .forEach((node) => node.remove())
-    for (const element of Array.from(document.querySelectorAll('*'))) {
-      for (const attribute of Array.from(element.attributes)) {
-        const value = attribute.value.trim()
-        if (
-          /^on/i.test(attribute.name) ||
-          ((attribute.name === 'href' || attribute.name.endsWith(':href')) &&
-            !value.startsWith('#') &&
-            !value.startsWith('data:'))
-        ) {
-          element.removeAttribute(attribute.name)
-        }
-      }
-    }
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(document.documentElement))}`
-  }
-
-  function readDataUrl(file: File) {
-    return new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onerror = () => reject(reader.error ?? new Error('读取图片失败'))
-      reader.onload = () => resolve(String(reader.result))
-      reader.readAsDataURL(file)
-    })
-  }
-
-  async function chooseFile(event: Event) {
-    const input = event.target as HTMLInputElement
-    const file = input.files?.[0]
-    input.value = ''
-    if (!file || io.disabled() || saving.value) return
-    const current = context
-    try {
-      if (file.size > 1024 * 1024) throw new Error('图标文件不能超过 1 MiB')
-      const svg = file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')
-      if (!svg && !['image/png', 'image/jpeg'].includes(file.type))
-        throw new Error('只支持 PNG、JPEG 或 SVG')
-      const image = svg ? sanitizeSvg(await file.text()) : await readDataUrl(file)
-      if (current !== context || io.disabled() || saving.value) return
-      resetForm()
-      form.code = nextCustomCode()
-      form.name = file.name.replace(/\.[^.]+$/, '') || '项目图元'
-      form.image = image
-      dialogVisible.value = true
-    } catch (error) {
-      if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
-    }
-  }
-
-  function edit(asset: ScadaResource) {
-    if (io.disabled() || saving.value) return
-    const symbol = definition(asset)
-    // 编辑已有图元只改名称和分类，完整保留几何、端口、信号及扩展字段。
-    originalContent.value = structuredClone(toRaw(asset.content))
-    const image = symbol.parts.find((part) => part.image)?.image ?? ''
-    Object.assign(form, {
-      id: asset.id,
-      revision: asset.revision,
-      code: asset.code,
-      name: asset.name,
-      category: symbol.category,
-      image
-    })
-    dialogVisible.value = true
-  }
-
-  function openDraw(asset?: ScadaResource) {
-    if (io.disabled() || saving.value) return
-    drawTarget.value = asset ?? null
-    const draft: SymbolDraft = asset ? draftFromSymbol(asset) : emptySymbolDraft(nextCustomCode())
-    if (asset) {
-      draft.name = asset.name
-      draft.category = definition(asset).category
-    }
-    drawDraft.value = draft
-    drawVisible.value = true
-  }
-
   function nextCustomCode() {
     return nextCustomSymbolCode(symbols.value.map((asset) => asset.code))
   }
 
-  /** 草稿提交：只保存一次，写入后关闭绘制对话框。 */
-  async function saveDraft(content: Record<string, unknown>) {
-    const target = drawTarget.value
-    const draft = drawDraft.value
-    if (!draft || saving.value || io.disabled()) return
-    const current = context
-    saving.value = true
+  /** 导入图标也是新建图元：文件变成草稿里的图片部件，随后在同一个编辑器里继续改。 */
+  async function importFile(event: Event) {
+    const input = event.target as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file || io.disabled() || saving.value) return
     try {
-      // 落库前仍要过共享严格校验：在线编辑器不能绕过图元协议。
-      // 表单里的标识/名称/分类是最终值，编辑器内容不得覆盖它们。
-      validateSymbolDefinition({
-        ...content,
-        code: draft.code,
-        name: draft.name,
-        category: draft.category
-      })
-      const state = await saveScadaAsset({
-        ...(target ? { id: target.id } : {}),
-        expectedRevision: target ? target.revision : '0',
-        code: draft.code,
-        name: draft.name,
-        kind: 'SYMBOL',
-        content: { ...content, category: draft.category }
-      })
-      if (current !== context) return
-      io.onAssets(state.assets)
-      drawVisible.value = false
-      ElMessage.success(target ? '项目图元已更新' : '项目图元已创建')
+      const image = await imageFileSource(file)
+      const draft: SymbolDraft = {
+        ...emptySymbolDraft(nextCustomCode()),
+        name: file.name.replace(/\.[^.]+$/, '') || '项目图元',
+        parts: [
+          { id: 'icon', image, x: 4, y: 4, width: SYMBOL_CANVAS.width - 8, height: SYMBOL_CANVAS.height - 8 }
+        ]
+      }
+      openEditorWith(null, draft)
     } catch (error) {
-      if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
-    } finally {
-      if (current === context) saving.value = false
+      ElMessage.error(error instanceof Error ? error.message : String(error))
     }
   }
 
-  async function save() {
-    if (saving.value || io.disabled()) return
+  /**
+   * 唯一编辑入口：新建传空白草稿，已有图元按当前内容回编。
+   * 元数据与几何在同一次保存里提交，不再区分「编辑」与「绘制」两条链路。
+   */
+  function openEditor(asset?: ScadaResource) {
+    if (io.disabled() || saving.value) return
+    if (!asset) return openEditorWith(null, emptySymbolDraft(nextCustomCode()))
+    const symbol = definition(asset)
+    const draft = draftFromSymbol(asset)
+    draft.name = asset.name
+    draft.category = symbol.category
+    openEditorWith(asset, draft)
+  }
+
+  function openEditorWith(asset: ScadaResource | null, draft: SymbolDraft) {
+    editorTarget.value = asset
+    editorDraft.value = draft
+    Object.assign(form, {
+      id: asset?.id ?? '',
+      revision: asset?.revision ?? '0',
+      code: draft.code,
+      name: draft.name,
+      category: draft.category
+    })
+    editorVisible.value = true
+  }
+
+  /** 草稿提交：编辑器只交内容，标识与名称以表单为准，保存一次后关闭对话框。 */
+  async function saveDraft(content: Record<string, unknown>) {
+    const draft = editorDraft.value
+    if (!draft || saving.value || io.disabled()) return
     const current = context
+    const target = editorTarget.value
     saving.value = true
     try {
-      const content = originalContent.value
-        ? {
-            ...structuredClone(toRaw(originalContent.value)),
-            category: form.category.trim()
-          }
-        : {
-            category: form.category.trim(),
-            width: 128,
-            height: 128,
-            parts: [{ id: 'icon', image: form.image, x: 4, y: 4, width: 120, height: 120 }],
-            ports: [],
-            signals: []
-          }
-      validateSymbolDefinition({ code: form.code.trim(), name: form.name.trim(), ...content })
+      // 落库前仍要过共享严格校验：在线编辑器不能绕过图元协议。
+      validateSymbolDefinition({
+        ...content,
+        code: form.code,
+        name: form.name,
+        category: form.category
+      })
       const state = await saveScadaAsset({
         ...(form.id ? { id: form.id } : {}),
         expectedRevision: form.revision,
-        code: form.code.trim(),
-        name: form.name.trim(),
+        code: form.code,
+        name: form.name,
         kind: 'SYMBOL',
-        content
+        content: { ...content, category: form.category }
       })
       if (current !== context) return
       io.onAssets(state.assets)
-      dialogVisible.value = false
-      ElMessage.success(form.id ? '项目图元已更新' : '项目图元已导入')
+      editorVisible.value = false
+      ElMessage.success(target ? '项目图元已更新' : '项目图元已创建')
     } catch (error) {
       if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
     } finally {
@@ -309,12 +223,17 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
       const restored = state.assets.find((asset) => asset.id === assetId)
       // 已持有保存锁，直接刷新草稿，避免被编辑按钮的防重入守卫拦截。
       if (restored) {
-        originalContent.value = structuredClone(toRaw(restored.content))
+        const symbol = definition(restored)
         Object.assign(form, {
           revision: restored.revision,
           name: restored.name,
-          category: definition(restored).category
+          category: symbol.category
         })
+        editorTarget.value = restored
+        const draft = draftFromSymbol(restored)
+        draft.name = restored.name
+        draft.category = symbol.category
+        editorDraft.value = draft
       }
       await io.reloadChanges()
       if (current === context) ElMessage.success(t('scada.changeRestoreDone'))
@@ -407,8 +326,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
 
   return {
     form,
-    originalContent,
-    dialogVisible,
+    editorVisible,
     recycleVisible,
     saving,
     recycleBusy,
@@ -419,15 +337,10 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     symbols,
     catalog,
     items,
-    drawVisible,
-    drawTarget,
-    drawDraft,
-    resetForm,
-    chooseFile,
-    edit,
-    openDraw,
+    editorDraft,
+    importFile,
+    openEditor,
     saveDraft,
-    save,
     restoreVersion,
     archive,
     openRecycle,

@@ -6,7 +6,7 @@ import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
 import { homePage } from '@/router'
 import { useMenuNavigation } from '@/features/navigation/useMenuNavigation'
-import { getNoCachePaths } from '@/features/navigation/access'
+import { getNoCachePaths, menuAccessPending } from '@/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
 import UserMenu from './UserMenu.vue'
 import { NavigationMenu, type NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
@@ -23,6 +23,8 @@ import {
 import { iconFor } from './menuIcons'
 import Logo from './Logo.vue'
 import SettingsDrawer from './SettingsDrawer.vue'
+import { PageAgent, providePageAgent } from '@zjarlin/page-agent'
+import { getSessionState } from '@/utils/auth'
 
 interface PageTab {
   /** 页签身份：路由路径。页面内部 query 变化只更新落点，不再新开页签。 */
@@ -47,10 +49,21 @@ const refreshNavigationInBackground = () => {
   void refreshNavigation()
 }
 
+providePageAgent()
+const agentIdentity = computed(() => {
+  const session = getSessionState()
+  return [appConfig.appId, session.userId, session.tenantId].join(':')
+})
 const route = useRoute()
 const router = useRouter()
 const title = computed(() => settings.title.trim() || appConfig.title)
-const pageTitle = computed(() => t(String(route.meta.titleKey || 'app.home')))
+// 兜底路由在菜单装配完成前只是占位：标题不能先写「页面未找到」，
+// 否则浏览器标签页 / 面包屑也会跟着闪一次 404 文案。
+const pageTitle = computed(() =>
+  route.name === 'not-found' && menuAccessPending.value
+    ? t('app.pageLoading')
+    : t(String(route.meta.titleKey || 'app.home'))
+)
 const settingsVisible = ref(false)
 const mobileMenuOpen = ref(false)
 const isMobile = ref(false)
@@ -310,6 +323,12 @@ onBeforeUnmount(() => {
         {{ settings.footer }} · © {{ new Date().getFullYear() }} {{ title }}
       </footer>
     </div>
+    <PageAgent
+      :scope-key="route.fullPath"
+      :identity-key="agentIdentity"
+      :page-title="pageTitle"
+      :context="{ path: route.path }"
+    />
     <SettingsDrawer v-model="settingsVisible" />
   </div>
 </template>

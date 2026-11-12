@@ -19,7 +19,7 @@ test('real catalog preserves topology, identifiers and source without changing i
 test('plan center differences honor explicit scale, schematic ignores pixel distances', () => {
   const drawing = connected()
   const plan = drawingToIndustrial(drawing, INDUSTRIAL_SYMBOLS, { layout: 'plan', metersPerUnit: 0.02 }).document
-  assert.equal(plan.equipment[1].position[0] - plan.equipment[0].position[0], 8)
+  assert.ok(Math.abs(plan.equipment[1].position[0] - plan.equipment[0].position[0] - 8) < 1e-10)
   const first = drawingToIndustrial(drawing, INDUSTRIAL_SYMBOLS).document
   drawing.nodes[1].x = 9000
   const second = drawingToIndustrial(drawing, INDUSTRIAL_SYMBOLS).document

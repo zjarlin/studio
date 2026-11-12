@@ -173,3 +173,7 @@ node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs \
 # 全量前端测试 + 类型 + 构建（在 ui 执行；npm 被别名为 bun 的机器要写 command npm）
 cd ui && command npm run typecheck && command npm test && command npm run build
 ```
+
+### 工作台集合导航
+
+工作台移除左侧画面树，顶部「画面 / 图元工坊 / 接口库」切换各自的卡片矩阵。编辑画面时再次点击「画面」返回矩阵；新建、搜索、回收站与画面管理动作集中在矩阵页。旧工具深链接继续可用，未保存确认仍由工作台统一处理。三类集合复用 `@ui-kit/components/CardMatrix` 与 `ContentCard`，图元预览与画布保持同源。

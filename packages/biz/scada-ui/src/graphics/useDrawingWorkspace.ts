@@ -368,6 +368,22 @@ export function useDrawingWorkspace(
     saved.value = JSON.stringify(validateScene(document, catalog()))
   }
 
+  // 导入与 AI 预览确认都作为一次编辑，不能用清空历史的 resetScene。
+  function applyDocument(document: unknown) {
+    if (!editing.value) return false
+    try {
+      const next = validateScene(document, catalog())
+      coalescing = undefined
+      replace(next)
+      connecting.value = false
+      void nextTick(() => canvas.value?.fit())
+      return true
+    } catch (cause) {
+      showError(cause)
+      return false
+    }
+  }
+
   return {
     scene,
     canvas,
@@ -384,6 +400,7 @@ export function useDrawingWorkspace(
     future,
     dirty,
     resetScene,
+    applyDocument,
     markSaved,
     run,
     add,

@@ -42,6 +42,7 @@ import { defaultSymbolLabel } from './symbol-label.mjs'
 import { useDrawingWorkspace } from './useDrawingWorkspace'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents'
 import DrawingCanvas from './DrawingCanvas.vue'
+import CanvasAgentTools from './agent/CanvasAgentTools.vue'
 import SymbolToolbar from './SymbolToolbar.vue'
 import PanelRail from './PanelRail.vue'
 import CanvasNavigation from './CanvasNavigation.vue'
@@ -208,6 +209,7 @@ const {
   future,
   dirty,
   resetScene,
+  applyDocument,
   markSaved,
   run,
   add,
@@ -831,6 +833,13 @@ function openFile(event: Event) {
       <span>{{ t('errorTitle') }} · {{ error }}</span
       ><button type="button" :aria-label="t('close')" @click="error = ''">×</button>
     </div>
+    <CanvasAgentTools
+      v-if="editing"
+      :scene="scene"
+      :catalog="catalog"
+      :selected-id="selectedId"
+      :apply-document="applyDocument"
+    />
     <div
       class="drawing-workspace"
       :class="{

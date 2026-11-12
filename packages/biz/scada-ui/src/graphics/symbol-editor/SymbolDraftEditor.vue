@@ -1,58 +1,89 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import SymbolChartEditor from './SymbolChartEditor.vue'
 import SymbolComponentEditor from './SymbolComponentEditor.vue'
 import SymbolHtmlEditor from './SymbolHtmlEditor.vue'
+import SymbolStaticEditor from './SymbolStaticEditor.vue'
 import SymbolSvgEditor from './SymbolSvgEditor.vue'
 import SymbolTemplateEditor from './SymbolTemplateEditor.vue'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
 
-// 五种编辑方式是同一个「编辑图元」工作台里的模式切换，不是五个入口：
-// SVG 模式粘贴标准 SVG（AI 生成入口，新建时默认落在这里），
-// 模板模式用模板源码生成部件，HTML 模式用 HTML+CSS 排版截图元，
-// 图表模式选类型 + 填示例数据，运行态换成接口取值重画同一张图，
-// 组件模式直接挂宿主注册的 Vue 组件（需要响应式/动画/复杂交互时用）。
+// 图元的六种编辑方式是同一份草稿上的模式切换，不是六个入口。
+// 保存按钮只在宿主对话框里有一个：这里只负责把当前模式的内容收集出来。
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
-const emit = defineEmits<{ commit: [content: Record<string, unknown>] }>()
 
-const mode = ref<'template' | 'html' | 'svg' | 'chart' | 'component'>('template')
+type Mode = 'static' | 'template' | 'html' | 'chart' | 'component' | 'svg'
 
-// 按草稿来源落到对应页，避免用户以为自己的配方丢了；空白草稿默认标准 SVG。
+const mode = ref<Mode>('static')
+const staticEditor = ref<InstanceType<typeof SymbolStaticEditor>>()
+const templateEditor = ref<InstanceType<typeof SymbolTemplateEditor>>()
+const htmlEditor = ref<InstanceType<typeof SymbolHtmlEditor>>()
+const chartEditor = ref<InstanceType<typeof SymbolChartEditor>>()
+const componentEditor = ref<InstanceType<typeof SymbolComponentEditor>>()
+const svgEditor = ref<InstanceType<typeof SymbolSvgEditor>>()
+
+// 按草稿来源落到对应页，避免用户以为自己的配方丢了；空草稿与纯部件图元落在静态页。
 watch(
   () => props.draft,
   (draft) => {
     mode.value = draft.component
       ? 'component'
       : draft.chart
-      ? 'chart'
-      : draft.svg
-        ? 'svg'
-        : draft.html
-          ? 'html'
-          : draft.template
-            ? 'template'
-            : 'svg'
+        ? 'chart'
+        : draft.svg
+          ? 'svg'
+          : draft.html
+            ? 'html'
+            : draft.template
+              ? 'template'
+              : 'static'
   },
   { immediate: true }
 )
+
+const active = computed(
+  () =>
+    ({
+      static: staticEditor,
+      template: templateEditor,
+      html: htmlEditor,
+      chart: chartEditor,
+      component: componentEditor,
+      svg: svgEditor
+    })[mode.value]
+)
+
+/** 收集当前模式的可落库内容；解析失败原样抛出，由对话框显示错误。 */
+function collect(): Record<string, unknown> {
+  const editor = active.value?.value
+  if (!editor) throw new Error('编辑器尚未就绪，请稍后重试')
+  return editor.collect()
+}
+
+defineExpose({ collect })
 </script>
 
 <template>
+  <!-- 只有当前模式挂载：模板 / HTML / SVG 三页各自带一个 Monaco 与 worker，
+       六个页签全量渲染会让每次打开编辑都启动三份编辑器，还会在控制台抛 worker 报错。 -->
   <ElTabs v-model="mode" class="symbol-draft-tabs">
-    <ElTabPane label="模板" name="template">
-      <SymbolTemplateEditor :draft="draft" :disabled="disabled" @commit="emit('commit', $event)" />
+    <ElTabPane label="静态" name="static" lazy>
+      <SymbolStaticEditor ref="staticEditor" :draft="draft" :disabled="disabled" />
     </ElTabPane>
-    <ElTabPane label="HTML" name="html">
-      <SymbolHtmlEditor :draft="draft" :disabled="disabled" @commit="emit('commit', $event)" />
+    <ElTabPane label="模板" name="template" lazy>
+      <SymbolTemplateEditor ref="templateEditor" :draft="draft" :disabled="disabled" />
     </ElTabPane>
-    <ElTabPane label="图表" name="chart">
-      <SymbolChartEditor :draft="draft" :disabled="disabled" @commit="emit('commit', $event)" />
+    <ElTabPane label="HTML" name="html" lazy>
+      <SymbolHtmlEditor ref="htmlEditor" :draft="draft" :disabled="disabled" />
     </ElTabPane>
-    <ElTabPane label="组件" name="component">
-      <SymbolComponentEditor :draft="draft" :disabled="disabled" @commit="emit('commit', $event)" />
+    <ElTabPane label="图表" name="chart" lazy>
+      <SymbolChartEditor ref="chartEditor" :draft="draft" :disabled="disabled" />
     </ElTabPane>
-    <ElTabPane label="SVG（AI）" name="svg">
-      <SymbolSvgEditor :draft="draft" :disabled="disabled" @commit="emit('commit', $event)" />
+    <ElTabPane label="组件" name="component" lazy>
+      <SymbolComponentEditor ref="componentEditor" :draft="draft" :disabled="disabled" />
+    </ElTabPane>
+    <ElTabPane label="SVG（AI）" name="svg" lazy>
+      <SymbolSvgEditor ref="svgEditor" :draft="draft" :disabled="disabled" />
     </ElTabPane>
   </ElTabs>
 </template>

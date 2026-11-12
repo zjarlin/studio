@@ -9,10 +9,26 @@
 ## 使用
 
 在“文字生成 3D”输入自然语言，使用既有系统智能体供应商生成完整场景；菜单分组由宿主配置。
-页面通过 `/agent/models` 读取供应商模型目录，支持搜索选择或手动输入模型 ID，保存在后端 `scadaText3d` 智能体定义中。
+页面通过 `/agent/models` 读取供应商模型目录，支持搜索选择或手动输入模型 ID，保存在后端智能体定义中。
 “供应商设置”通过既有 `/agent/settings` 配置 Base URL 与 API Key。这是系统智能体共用配置，修改会影响其他智能体；页面明确提示此范围。
 API Key 由后端加密保存，页面只读取掩码；留空保留已有密钥，保存成功清空输入，不写入场景或浏览器本地存储。保存后读取最新模型目录，失败显示真实错误。
-调用已有 `/agent/structured-output`，输入为 `{agentCode: 'scadaText3d', input: {request, currentScene}}`。
+调用已有 `/agent/structured-output`，输入为 `{agentCode, input: {request, currentScene}}`。
+
+### 智能体定义由迁移种子提供
+
+两个模式各有一条 `platform_agent_definition`，缺任一条页面打开就报
+`结构化输出配置不存在：<agentCode>`（后端 404 包装成 200 响应体的 `code`）：
+
+| 模式 | `agentCode` | 输出 Schema |
+| --- | --- | --- |
+| 工艺 3D | `scadaText3dIndustrial` | `industrial_scene`（`industrial/dsl.mjs` 的 `INDUSTRIAL_SCENE_SCHEMA`） |
+| 基础几何 | `scadaText3d` | `scada_scene`（`protocol.mjs` 的 `SCENE_SCHEMA`） |
+
+种子在 `studio/lib/system/agent/src/main/resources/db/migration/V20261112_140000__text3d_agent_definitions.sql`，
+`ON CONFLICT DO NOTHING`，不覆盖页面上已改过的模型/提示词/Schema。
+改提示词或 Schema 时**先改这里的 `.mjs`（单一事实源），再用脚本导出 SQL**；不要手抄，也不要只改数据库——
+数据库改完重装/换环境就丢。`tool_codes` 为空，两个定义都不挂工具。
+
 没有新增模型代理或凭据存储。供应商或模型未配置时显示真实错误，仍可使用示例、手写指令和本地文件。
 
 支持基础几何、储罐、泵和折线管道。`protocol.mjs` 给出完整 JSON Schema 与生成提示词；

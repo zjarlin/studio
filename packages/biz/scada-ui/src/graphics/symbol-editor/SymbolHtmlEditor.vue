@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import HtmlSymbolStage from '../HtmlSymbolStage.vue'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
@@ -17,7 +16,6 @@ import { sourceUsage } from './source-limit.mjs'
 // 「HTML」模式：左代码右实时预览。粘贴 HTML 即可，运行变量直接取值，
 // 自定义取值逻辑写在 {{ }} 里；只有自定义变量才进入参数表。
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
-const emit = defineEmits<{ commit: [content: Record<string, unknown>] }>()
 
 const source = ref('')
 const script = ref('')
@@ -94,26 +92,21 @@ const placeholder = computed(() => !rendered.value && !error.value)
 // 页眉常驻「已用 / 上限」：粘贴大段 HTML 时先看到体积，不用等保存被拒。
 const usage = computed(() => sourceUsage(source.value))
 
-function submit() {
-  if (props.disabled) return
-  try {
-    emit(
-      'commit',
-      symbolContentFromHtml({
-        category: props.draft.category,
-        width: props.draft.width,
-        height: props.draft.height,
-        source: source.value,
-        parameters: parameters.value,
-        script: script.value,
-        ports: props.draft.ports,
-        signals: props.draft.signals
-      })
-    )
-  } catch (cause) {
-    ElMessage.error(cause instanceof Error ? cause.message : String(cause))
-  }
+/** 交给宿主对话框统一保存：渲染或清洗失败直接抛，由保存处显示错误。 */
+function collect() {
+  return symbolContentFromHtml({
+    category: props.draft.category,
+    width: props.draft.width,
+    height: props.draft.height,
+    source: source.value,
+    parameters: parameters.value,
+    script: script.value,
+    ports: props.draft.ports,
+    signals: props.draft.signals
+  })
 }
+
+defineExpose({ collect })
 </script>
 
 <template>
@@ -204,9 +197,6 @@ function submit() {
 
     <footer class="symbol-html__footer">
       <p class="symbol-html__hint">{{ HINT }}</p>
-      <ElButton type="primary" size="small" :disabled="disabled" @click="submit">
-        应用到图元
-      </ElButton>
     </footer>
   </div>
 </template>

@@ -36,13 +36,23 @@ import WorkshopPanel from './WorkshopPanel.vue'
 const { t } = useI18n()
 // 所有集合入口共用现有工具状态与 URL，画面卡片进入同一编辑器。
 const workspaceOptions = computed(() => [
-  ...(capabilities.tools.includes('drawing') ? [{ label: t('scada.views'), value: 'views', icon: Monitor }] : []),
-  ...(capabilities.tools.includes('workshop') ? [
-    { label: t('scada.workshopSymbols'), value: 'symbols', icon: Grid },
-    { label: t('scada.workshopApis'), value: 'apis', icon: Link }
-  ] : [])
+  ...(capabilities.tools.includes('drawing')
+    ? [{ label: t('scada.views'), value: 'views', icon: Monitor }]
+    : []),
+  ...(capabilities.tools.includes('workshop')
+    ? [
+        { label: t('scada.workshopSymbols'), value: 'symbols', icon: Grid },
+        { label: t('scada.workshopApis'), value: 'apis', icon: Link }
+      ]
+    : [])
 ])
-const activeTab = computed(() => tool.value === 'workshop' ? workshopTab.value : ['drawing', 'views'].includes(tool.value) ? 'views' : '')
+const activeTab = computed(() =>
+  tool.value === 'workshop'
+    ? workshopTab.value
+    : ['drawing', 'views'].includes(tool.value)
+      ? 'views'
+      : ''
+)
 function switchWorkspaceTab(value: string | number | boolean) {
   if (value === 'views') {
     void changeTool('views')
@@ -66,7 +76,7 @@ const toolLabels = {
 const props = defineProps<{
   initialMode?: 'edit' | 'run'
   initialTool?: WorkspaceTool
-  /** 工作台页签初始值（`?tool=workshop&tab=symbols|apis` 深链接落到对应页签）。 */
+  /** 工作台页签初始值（`?tool=workshop&workshopTab=symbols|apis` 深链接落到对应页签）。 */
   initialWorkshopTab?: WorkshopTab
   initialDeviceTab?: string
   /** 调色板初始分类：需要直接聚焦某个控件分类时传入（如「页面」）。 */
@@ -124,7 +134,7 @@ const {
   dialogBusy
 } = useProjectWorkspace(
   props.initialMode,
-  props.initialTool,
+  props.initialTool ?? (props.initialCategory ? 'drawing' : undefined),
   props.initialDeviceTab,
   props.initialWorkshopTab
 )
@@ -191,7 +201,13 @@ const bundleBusy = ref(false)
 const bundlePlanVisible = ref(false)
 const bundlePlan = ref<{
   revision: string
-  items: { code: string; name: string; kind: string; action: string; reason?: string | null }[]
+  items: {
+    code: string
+    name: string
+    kind: string
+    action: string
+    reason?: string | null
+  }[]
   creates: number
   updates: number
   skipped: number
@@ -207,7 +223,7 @@ async function previewBundle() {
   try {
     bundlePlan.value = await request.post({
       url: '/iot/scada-asset/bundle/preview',
-      params: {  overwrite: bundleOverwrite.value },
+      params: { overwrite: bundleOverwrite.value },
       data: pendingBundle
     })
     bundlePlanVisible.value = true
@@ -224,10 +240,15 @@ async function applyBundle() {
   try {
     const result = await request.post<{ created: number; skipped: number }>({
       url: '/iot/scada-asset/bundle',
-      params: {  overwrite: bundleOverwrite.value },
+      params: { overwrite: bundleOverwrite.value },
       data: pendingBundle
     })
-    ElMessage.success(t('scada.bundleImported', { created: result.created, skipped: result.skipped }))
+    ElMessage.success(
+      t('scada.bundleImported', {
+        created: result.created,
+        skipped: result.skipped
+      })
+    )
     bundlePlanVisible.value = false
     pendingBundle = null
     await reloadWorkspace(true)
@@ -257,7 +278,9 @@ async function exportBundle() {
     const bundle = await request.get<Record<string, unknown>>({
       url: '/iot/scada-asset/bundle'
     })
-    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+      type: 'application/json'
+    })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
@@ -292,7 +315,6 @@ async function importBundle(event: Event) {
   bundleOverwrite.value = false
   await previewBundle()
 }
-
 </script>
 
 <template>
@@ -325,18 +347,21 @@ async function importBundle(event: Event) {
           hidden
           @change="importBundle"
         />
-        <ElSegmented
-          class="workspace-tabs"
-          :model-value="activeTab"
-          :options="workspaceOptions"
-          :disabled="controlsDisabled"
-          :aria-label="t('scada.workspaceTools')"
-          @update:model-value="switchWorkspaceTab"
-        >
-          <template #default="{ item }">
-            <span class="workspace-tab"><ElIcon><component :is="item.icon" /></ElIcon>{{ item.label }}</span>
-          </template>
-        </ElSegmented>
+        <nav class="workspace-tabs" :aria-label="t('scada.workspaceTools')">
+          <button
+            v-for="item in workspaceOptions"
+            :key="item.value"
+            type="button"
+            class="workspace-tab"
+            :class="{ 'is-active': activeTab === item.value }"
+            :aria-current="activeTab === item.value ? 'page' : undefined"
+            :disabled="controlsDisabled"
+            @click="switchWorkspaceTab(item.value)"
+          >
+            <ElIcon><component :is="item.icon" /></ElIcon>
+            <span>{{ item.label }}</span>
+          </button>
+        </nav>
       </div>
       <div class="editor-tools">
         <slot name="toolbar-extra" />
@@ -348,7 +373,8 @@ async function importBundle(event: Event) {
           :disabled="!editorDirty || drawingSaving"
           :loading="drawingSaving"
           @click="saveDrawing"
-        >{{ t('scada.save') }}</ElButton>
+          >{{ t('scada.save') }}</ElButton
+        >
         <ElButton
           :icon="FullScreen"
           :title="t(fullscreen ? 'scada.exitFullscreen' : 'scada.fullscreen')"
@@ -367,16 +393,8 @@ async function importBundle(event: Event) {
           <ElRadioButton value="edit">{{ t('scada.editMode') }}</ElRadioButton>
           <ElRadioButton value="run">{{ t('scada.runMode') }}</ElRadioButton>
         </ElRadioGroup>
-        <ElDropdown
-          :append-to="workspace"
-          trigger="click"
-          @command="handleToolbarCommand"
-        >
-          <ElButton
-            :icon="MoreFilled"
-            :aria-label="t('scada.moreActions')"
-            class="tool-button"
-          />
+        <ElDropdown :append-to="workspace" trigger="click" @command="handleToolbarCommand">
+          <ElButton :icon="MoreFilled" :aria-label="t('scada.moreActions')" class="tool-button" />
           <template #dropdown>
             <ElDropdownMenu>
               <ElDropdownItem
@@ -384,29 +402,34 @@ async function importBundle(event: Event) {
                 command="export-bundle"
                 :icon="Download"
                 :disabled="bundleBusy"
-              >{{ t('scada.bundleExport') }}</ElDropdownItem>
+                >{{ t('scada.bundleExport') }}</ElDropdownItem
+              >
               <ElDropdownItem
                 v-if="capabilities.bundles"
                 command="bundle-import"
                 :icon="Upload"
                 :title="t('scada.bundleFileFormat')"
                 :disabled="bundleBusy"
-              >{{ t('scada.bundleImport') }}</ElDropdownItem>
+                >{{ t('scada.bundleImport') }}</ElDropdownItem
+              >
               <ElDropdownItem
                 command="open-drawing"
                 :icon="Folder"
                 :disabled="tool !== 'drawing'"
-              >{{ t('scada.drawingOpen') }}</ElDropdownItem>
+                >{{ t('scada.drawingOpen') }}</ElDropdownItem
+              >
               <ElDropdownItem
                 command="download-drawing"
                 :icon="Download"
                 :disabled="tool !== 'drawing'"
-              >{{ t('scada.drawingDownload') }}</ElDropdownItem>
+                >{{ t('scada.drawingDownload') }}</ElDropdownItem
+              >
               <ElDropdownItem
                 command="export-svg"
                 :icon="Download"
                 :disabled="tool !== 'drawing'"
-              >{{ t('scada.drawingExportSvg') }}</ElDropdownItem>
+                >{{ t('scada.drawingExportSvg') }}</ElDropdownItem
+              >
               <ElDropdownItem command="reload" :icon="Refresh" :disabled="busy">{{
                 t('scada.reload')
               }}</ElDropdownItem>
@@ -418,13 +441,11 @@ async function importBundle(event: Event) {
 
     <div class="workspace-body">
       <div class="editor-surface">
-        <!-- 工作台两个页签的标题由顶栏切换与页签正文各自呈现，标题行不再重复一遍。 -->
+        <!-- 集合页的标题由顶栏切换与页签正文各自呈现，标题行不再重复一遍。 -->
         <header v-if="tool !== 'workshop' && tool !== 'views'" class="editor-heading">
           <div class="editor-path">
             <strong class="view-title">{{
-              tool === 'drawing'
-                ? (selectedView?.name ?? t('scada.views'))
-                : t(toolLabels[tool])
+              tool === 'drawing' ? selectedView?.name ?? t('scada.views') : t(toolLabels[tool])
             }}</strong>
           </div>
           <span
@@ -486,7 +507,10 @@ async function importBundle(event: Event) {
             :initial-tab="deviceTab"
             @context="updateDeviceContext"
           />
-          <div v-else-if="tool === 'flows'" class="workspace-tool-content workspace-tool-content--flows">
+          <div
+            v-else-if="tool === 'flows'"
+            class="workspace-tool-content workspace-tool-content--flows"
+          >
             <ElAlert :title="t('scada.flowScope')" type="info" :closable="false" />
             <FlowEditor
               :key="'flows:' + generation"
@@ -555,7 +579,6 @@ async function importBundle(event: Event) {
       </div>
     </div>
 
-
     <ElDialog
       v-model="startupDialogVisible"
       :append-to="workspace ?? 'body'"
@@ -568,12 +591,7 @@ async function importBundle(event: Event) {
         :placeholder="t('scada.startupViewEmpty')"
         style="width: 100%"
       >
-        <ElOption
-          v-for="view in drawingViews"
-          :key="view.id"
-          :value="view.id"
-          :label="view.name"
-        />
+        <ElOption v-for="view in drawingViews" :key="view.id" :value="view.id" :label="view.name" />
       </ElSelect>
       <template #footer>
         <ElButton @click="startupDialogVisible = false">{{ t('scada.cancel') }}</ElButton>
@@ -591,9 +609,9 @@ async function importBundle(event: Event) {
       @closed="resetBundlePlan"
     >
       <p class="bundle-plan-hint">{{ t('scada.bundlePlanHint') }}</p>
-      <p v-if="bundleFileName" class="bundle-plan-file">{{
-        t('scada.bundleFileSelected', { name: bundleFileName })
-      }}</p>
+      <p v-if="bundleFileName" class="bundle-plan-file">
+        {{ t('scada.bundleFileSelected', { name: bundleFileName }) }}
+      </p>
       <ElCheckbox v-model="bundleOverwrite" @change="previewBundle">
         {{ t('scada.bundleOverwrite') }}
       </ElCheckbox>

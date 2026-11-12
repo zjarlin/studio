@@ -158,7 +158,7 @@ corepack pnpm build:official
 
 图元编辑的唯一实现，宿主只负责资产读写、权限与保存：
 
-- 五种模式：**SVG**（粘贴标准 SVG，AI 生成入口）、**模板**（Vue 模板语法的 SVG 子集，外层可写 `<template>` 外壳）、**HTML**（HTML+CSS 排版）、**图表**（类型 + 示例数据）与 **组件**（宿主注册的 Vue 组件键）。前四种由 `canvas-kernel/src/template/` 编译成图元 `parts`，组件模式由应用在构建期注册实现；画布、图库缩略图与 SVG 导出消费同一份产物或同一份 `parts` 兜底。
+- 六种模式：**静态**（只有部件，导入的图标与早期图元落在这里）、**SVG**（粘贴标准 SVG，AI 生成入口）、**模板**（Vue 模板语法的 SVG 子集，外层可写 `<template>` 外壳）、**HTML**（HTML+CSS 排版）、**图表**（类型 + 示例数据）与 **组件**（宿主注册的 Vue 组件键）。静态模式之外的四种源码配方由 `canvas-kernel/src/template/` 编译成图元 `parts`，组件模式由应用在构建期注册实现；画布、图库缩略图与 SVG 导出消费同一份产物或同一份 `parts` 兜底。
 - SVG 模式只认标准语法：`<svg viewBox>`、`<g transform>`、基础图形与文本，`fill/stroke` 的十六进制颜色按语义归到调色板；`<use>/<symbol>/<clipPath>/<mask>/<filter>/<pattern>/<style>` 会报错并给出改法，不静默画错。源码随 `content.svg.source` 保存，再次打开仍落在 SVG 页。
 - 模板里的自由变量自动成为参数（`symbolTemplateVariables`），编辑器据此生成参数表；参数只影响设计期的部件生成，不是运行期绑定。
 - 模板模式固定「左代码右预览」分屏（`SymbolTemplateEditor.vue`）：左侧 Monaco、右侧放大预览与参数表，窄屏（<900px）退化为上下堆叠；两种布局都复用同一个 `SymbolParts.vue`，不另写渲染。
@@ -196,10 +196,15 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 
 图元库的唯一实现，宿主只传入资产数组与禁用态（租户身份走请求头，不再有 `projectId` 入参）：
 
-- `ProjectSymbolLibrary.vue` 只做布局与事件转发；`use-symbol-library.ts` 负责导入、在线绘制、保存、历史恢复、归档、回收站分页与切换租户时的旧响应丢弃。
-- `SymbolLibraryList.vue` 只展示图元缩略图与「编辑 / 绘制 / 归档」，缩略图走 `SymbolPreview.vue` → `SymbolParts.vue`，不复制 SVG 渲染。
-- `SymbolEditDialog.vue` 承载元数据表单、引用关系与变更历史；`SymbolDrawDialog.vue` 复用 `symbol-editor/SymbolDraftEditor.vue`；`SymbolRecycleDialog.vue` 只做分页列表与恢复事件。
+- `ProjectSymbolLibrary.vue` 只做布局与事件转发；`use-symbol-library.ts` 负责导入、编辑、保存、历史恢复、归档、回收站分页与切换租户时的旧响应丢弃。
+- `SymbolLibraryList.vue` 只展示图元缩略图与「编辑 / 归档」，缩略图走 `SymbolPreview.vue` → `SymbolParts.vue`，不复制 SVG 渲染。**没有独立的「绘制」入口**：编辑即绘制。
+- `SymbolEditorDialog.vue` 是唯一编辑入口：元数据（标识/名称/分类）、`SymbolDraftEditor.vue` 的六种模式、以及折叠的引用关系与变更历史都在同一个对话框里，一次保存同时提交元数据与内容。
+- `SymbolRecycleDialog.vue` 只做分页列表与恢复事件。
 - HTTP 统一走 `src/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。
 - 变更历史与引用关系是共享展示件（`asset-history/`），画面/变量/函数资源面板也消费同一份，不再在宿主复制。
 
-验证（Studio 根）：`node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs`；宿主行为测试在 `ui` 根执行 `node --test scripts/project-symbol-library.test.cjs`（编译真实共享 SFC）。
+验证（Studio 根）：`node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs`；浏览器行为测试在 `ui` 根执行 `npm run test:symbol-library:browser`（真实挂载本目录 SFC，夹具写入证据到 `ui/artifacts/symbol-library/`）。
+
+## 页面对话、CAD 与 3D
+
+编辑态挂载 [CanvasAgentTools](agent/README.md)，提供 DXF 导入、预览确认与撤销、工业 3D 转换及来源归档。底部对话使用公共 PageAgent；文生 3D 复用现有工业 DSL 和预览器。

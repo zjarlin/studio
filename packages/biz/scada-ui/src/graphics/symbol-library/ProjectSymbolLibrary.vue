@@ -2,12 +2,11 @@
 import { computed, ref } from 'vue'
 import type { ScadaResource } from '../../runtime/assets.mjs'
 import SymbolLibraryList from './SymbolLibraryList.vue'
-import SymbolEditDialog from './SymbolEditDialog.vue'
-import SymbolDrawDialog from './SymbolDrawDialog.vue'
+import SymbolEditorDialog from './SymbolEditorDialog.vue'
 import SymbolRecycleDialog from './SymbolRecycleDialog.vue'
 import { useSymbolLibrary } from './use-symbol-library'
 
-// 项目图元的唯一入口：列表、导入、在线绘制、编辑和回收站。
+// 项目图元的唯一入口：列表、导入、编辑（含绘制）和回收站。
 // 宿主只提供资产数组与权限禁用态，不再复制保存/校验逻辑。
 const props = withDefaults(
   defineProps<{
@@ -29,10 +28,10 @@ const fileInput = ref<HTMLInputElement>()
 const templateCount = computed(
   () => catalog.value.filter((symbol) => Boolean(symbol.template?.source)).length
 )
-const editDialog = ref<InstanceType<typeof SymbolEditDialog>>()
+const editorDialog = ref<InstanceType<typeof SymbolEditorDialog>>()
 const {
   form,
-  dialogVisible,
+  editorVisible,
   recycleVisible,
   saving,
   recycleBusy,
@@ -43,14 +42,10 @@ const {
   symbols,
   catalog,
   items,
-  drawVisible,
-  drawTarget,
-  drawDraft,
-  chooseFile,
-  edit,
-  openDraw,
+  editorDraft,
+  importFile,
+  openEditor,
   saveDraft,
-  save,
   restoreVersion,
   archive,
   openRecycle,
@@ -62,23 +57,17 @@ const {
   onAssets: (assets) => emit('assets', assets),
   onDirty: (value) => emit('dirty', value),
   onSaving: (value) => emit('saving', value),
-  reloadChanges: () => editDialog.value?.reloadChanges()
+  reloadChanges: () => editorDialog.value?.reloadChanges()
 })
 </script>
 
 <template>
-  <!-- 同一份列表、导入、绘制与回收站逻辑：侧栏是折叠块，工坊是整页，不复制第二套保存链路。 -->
+  <!-- 同一份列表、导入、编辑与回收站逻辑：侧栏是折叠块，工坊是整页，不复制第二套保存链路。 -->
   <section v-if="variant === 'page'" class="symbol-workshop">
     <header class="symbol-workshop__header">
-      <div>
-        <h2>图元工坊</h2>
-        <p>
-          图元保存在当前资产库，画面引用同一份定义。新建时可直接粘贴 AI 画的标准 SVG，
-          也可以写模板或 HTML；模板变量会成为画布上的属性参数，事件在画布选中图元后配置。
-        </p>
-      </div>
+      <h2>图元工坊</h2>
       <div class="symbol-workshop__actions">
-        <ElButton type="primary" :disabled="disabled || saving" @click="openDraw()"
+        <ElButton type="primary" :disabled="disabled || saving" @click="openEditor()"
           >新建图元</ElButton
         >
         <ElButton :disabled="disabled || saving" @click="fileInput?.click()">导入图标</ElButton>
@@ -88,14 +77,14 @@ const {
     </header>
     <div class="symbol-workshop__summary">
       <span>共 {{ symbols.length }} 个项目图元</span>
-      <span>{{ templateCount }} 个模板图元（参数可在画布按节点覆盖）</span>
+      <span>{{ templateCount }} 个模板图元</span>
     </div>
     <input
       ref="fileInput"
       hidden
       type="file"
       accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
-      @change="chooseFile"
+      @change="importFile"
     />
     <SymbolLibraryList
       class="symbol-workshop__list"
@@ -104,8 +93,7 @@ const {
       :catalog="catalog"
       :disabled="disabled"
       :busy="saving"
-      @edit="edit"
-      @draw="openDraw"
+      @edit="openEditor"
       @archive="archive"
     />
   </section>
@@ -122,14 +110,14 @@ const {
         <ElButton size="small" type="primary" :disabled="disabled || saving" @click="fileInput?.click()"
           >导入图标</ElButton
         >
-        <ElButton size="small" :disabled="disabled || saving" @click="openDraw()">绘制图元</ElButton>
+        <ElButton size="small" :disabled="disabled || saving" @click="openEditor()">新建图元</ElButton>
         <ElButton size="small" :disabled="disabled || saving" @click="openRecycle">回收站</ElButton>
         <input
           ref="fileInput"
           hidden
           type="file"
           accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
-          @change="chooseFile"
+          @change="importFile"
         />
       </div>
       <SymbolLibraryList
@@ -137,29 +125,22 @@ const {
         :catalog="catalog"
         :disabled="disabled"
         :busy="saving"
-        @edit="edit"
-        @draw="openDraw"
+        @edit="openEditor"
         @archive="archive"
       />
     </div>
   </details>
 
-  <SymbolEditDialog
-    ref="editDialog"
-    v-model="dialogVisible"
-    :symbol="form"
+  <SymbolEditorDialog
+    ref="editorDialog"
+    v-model="editorVisible"
+    :form="form"
+    :draft="editorDraft"
     :assets="assets"
     :disabled="disabled"
     :saving="saving"
-    @save="save"
+    @save="saveDraft"
     @restore="restoreVersion"
-  />
-  <SymbolDrawDialog
-    v-model="drawVisible"
-    :draft="drawDraft"
-    :existing="Boolean(drawTarget)"
-    :saving="saving"
-    @commit="saveDraft"
   />
   <SymbolRecycleDialog
     v-model="recycleVisible"
@@ -188,21 +169,14 @@ const {
 .symbol-workshop__header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   justify-content: space-between;
 }
 .symbol-workshop__header h2 {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 15px;
   font-weight: 600;
-}
-.symbol-workshop__header p {
-  margin: 0;
-  max-width: 720px;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  line-height: 1.6;
 }
 .symbol-workshop__actions {
   display: flex;

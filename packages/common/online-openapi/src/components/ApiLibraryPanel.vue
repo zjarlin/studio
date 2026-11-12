@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CardMatrix } from '@ui-kit/components/CardMatrix'
 import { computed, ref, watch } from 'vue'
 import type { ApiAsset, ApiLibraryPorts } from '../types'
 import { useApiLibrary } from '../composables/use-api-library'
@@ -86,14 +87,16 @@ watch(keyword, () => {
         <p>
           像 Postman 一样保存「方法 + URL + 请求头 + 请求体」，可以直接导入 OpenAPI。
           <template v-if="referenceHint">{{ referenceHint }}都引用这里的资产，</template>
-          接口 URL 与请求体里的 <code v-pre>{{name}}</code> 从调用参数取值。
+          接口 URL 与请求体里的 <code v-pre>{{ name }}</code> 从调用参数取值。
         </p>
       </div>
       <div class="api-library__actions">
         <ElInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
         <ElButton :disabled="disabled || saving" @click="openImport">导入 OpenAPI</ElButton>
         <ElButton :disabled="disabled || saving" @click="openCurl">粘贴 curl</ElButton>
-        <ElButton type="primary" :disabled="disabled || saving" @click="openCreate">新建接口</ElButton>
+        <ElButton type="primary" :disabled="disabled || saving" @click="openCreate"
+          >新建接口</ElButton
+        >
       </div>
     </header>
     <div class="api-library__summary">
@@ -102,7 +105,7 @@ watch(keyword, () => {
       <span v-if="testError || testResult">最近一次测试结果会保留在编辑对话框里</span>
       <span>删除仍被引用的接口会被宿主拒绝并提示引用方</span>
     </div>
-    <div v-if="view.items.length" class="api-library__matrix">
+    <CardMatrix v-if="view.items.length">
       <ApiAssetCard
         v-for="asset in view.items"
         :key="asset.id"
@@ -111,7 +114,7 @@ watch(keyword, () => {
         @edit="openEdit"
         @remove="remove"
       />
-    </div>
+    </CardMatrix>
     <ElEmpty v-else :description="keyword.trim() ? '没有匹配的接口资产' : '还没有接口资产'" />
     <div v-if="view.pageCount > 1" class="api-library__pager">
       <span class="api-library__range">
@@ -155,7 +158,7 @@ watch(keyword, () => {
   gap: 10px;
   height: 100%;
   min-height: 0;
-  padding: 14px 16px;
+  padding: 20px;
   overflow: auto;
 }
 .api-library__header {
@@ -167,7 +170,7 @@ watch(keyword, () => {
 }
 .api-library__header h2 {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 600;
 }
 .api-library__header p {
@@ -179,8 +182,17 @@ watch(keyword, () => {
 }
 .api-library__actions {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 6px;
   align-items: center;
+}
+.api-library__actions .el-input {
+  width: 260px;
+  max-width: 100%;
+}
+.api-library__actions .el-button {
+  margin-left: 0;
 }
 .api-library__summary {
   display: flex;
@@ -188,13 +200,6 @@ watch(keyword, () => {
   gap: 12px;
   color: var(--el-text-color-secondary);
   font-size: 11px;
-}
-.api-library__matrix {
-  display: grid;
-  gap: 10px;
-  /* min(260px, 100%)：窄到一列放不下时自动变成单列，不撑出横向滚动条。 */
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  align-content: start;
 }
 .api-library__pager {
   display: flex;

@@ -27,7 +27,8 @@ resetSettings()
 - 主题变量作用于 document 根节点，让 body 中的弹窗、抽屉、下拉框、加载遮罩与空态继承深色模式。禁止向具体业务页面散落全局白底补丁。
 - 线上排查入口（Vue DevTools）由 `packages/common/devtools` 提供，模板只负责三处接线：`vite.config.ts` 的 `vue({features:{prodDevtools:true}})` + `studioDevTools()`、`src/main.ts` 在 `createApp()` 之前 `await installDevTools()`、`app.config.json` 的 `devtools` 门控（默认仅 `super_admin`）。不得在本模板另复制客户端或手写 hook。
 - 本地示例数据不代表服务端认证或持久化。真实业务的鉴权、API 错误与数据生命周期由宿主负责。
-- Vite 开发与预览将相对 `apiBase` 原样代理到应用宿主默认 `http://127.0.0.1:48080`，可用 `API_PROXY_TARGET` 调整；后端 `API_PREFIX` 与前端 `apiBase` 必须一致。生产静态部署由宿主配置反向代理。
+- **管理 API 默认让浏览器直连后端**：`VITE_API_BASE` 写绝对地址（`VITE_BASE_URL` + `/admin-api`），`src/config.ts` 里 `VITE_API_BASE` 优先于 `app.config.json` 的 `apiBase`。理由：同源代理下浏览器 Network / DevTools 的「请求网址」只有 `http://localhost:5173/admin-api/**`，真实上游在 Node 进程里，排查时会被误当成后端地址。
+- 确需代理时（后端仅本机可达 / 不允许跨域），`VITE_BASE_URL` 留空、`VITE_API_BASE` 用相对前缀，Vite 会原样转发到 `API_PROXY_TARGET`（默认 `http://127.0.0.1:48080`）；`vite.config.ts` 的 `apiBaseBanner` 会把两种模式都打印出来，只代理根相对前缀。后端 `API_PREFIX` 与前端 `apiBase` 必须一致，代理不改写前缀。生产静态部署由宿主配置反向代理。
 - 新功能优先从元数据与已有生成链路产出；不得手工修改可重复生成的业务页面来掩盖生成器缺陷。
 
 ## 验证与验收

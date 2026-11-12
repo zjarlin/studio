@@ -46,6 +46,48 @@ export const accountState = reactive<{
 }>({ profile: null, permissionInfo: null, loading: false })
 
 let pendingProfile: Promise<AccountProfile | null> | undefined
+// 同一会话里身份只加载一次：登录成功后 login() 已经取过资料与权限，
+// 布局挂载时的 refreshNavigation() 不该再把 profile + 权限 + 元数据同步 + 权限重取重跑一遍
+// （线上实测这一轮重复约 0.8s，全部压在「菜单还没出来」的冷启动窗口里）。
+// 菜单变更、手动重试这类确实需要新数据的入口用 `loadProfile({ force: true })`。
+let loadedRevision = -1
+
+/**
+ * 菜单声明同步的去重标记。
+ *
+ * 超级管理员每次加载身份都要把整份菜单声明 POST 给后端（幂等写入 + 人工覆盖保护），
+ * 再重取一次权限才有新菜单树 —— 两趟往返纯属为「声明没变」重复付出。
+ * 声明内容由构建产物决定，逐字节不变就没有同步的必要；摘要变了、或后端返回的菜单为空
+ * （库被重建的情况）都会照常同步，不会把菜单丢在未安装状态。
+ */
+const CATALOG_DIGEST_KEY = `${appConfig.appId}:menu-catalog-digest:v1`
+
+const catalogDigest = (value: unknown): string => {
+  const text = JSON.stringify(value)
+  // FNV-1a 32 位：够区分构建产物，且不引入异步 crypto。
+  let hash = 0x811c9dc5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return `${(hash >>> 0).toString(16)}:${text.length}`
+}
+
+const readCatalogDigest = (): string => {
+  try {
+    return localStorage.getItem(CATALOG_DIGEST_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+const saveCatalogDigest = (digest: string): void => {
+  try {
+    localStorage.setItem(CATALOG_DIGEST_KEY, digest)
+  } catch (error) {
+    console.warn('无法记录菜单同步标记，下次进入会重新同步菜单。', error)
+  }
+}
 
 const sessionExpired = (error: unknown): boolean => {
   const response = error as { status?: number; code?: string | number }
@@ -60,22 +102,30 @@ watch(
     accountState.permissionInfo = null
     accountState.loading = false
     pendingProfile = undefined
+    loadedRevision = -1
   },
   { flush: 'sync' }
 )
 
-export const loadProfile = (): Promise<AccountProfile | null> => {
+export const loadProfile = (
+  options: { force?: boolean } = {}
+): Promise<AccountProfile | null> => {
   if (!hasSession()) {
     return Promise.resolve(null)
   }
   if (pendingProfile) {
     return pendingProfile
   }
+  if (!options.force && loadedRevision === sessionRevision.value && accountState.profile) {
+    return Promise.resolve(accountState.profile)
+  }
   const revision = sessionRevision.value
   accountState.loading = true
   const pending = (async () => {
+    // 后端在「身份与租户不匹配」等异常下会返回 data=null（HTTP 200），
+    // 这里必须按可空处理：菜单/权限仍可用，不能因为读不到资料就整页报错。
     const [profile, initialPermissionInfo] = await Promise.all([
-      request.get<AccountProfile>({ url: '/system/user/profile/get' }),
+      request.get<AccountProfile | null>({ url: '/system/user/profile/get' }),
       request.get<PermissionInfo>({ url: '/system/auth/get-permission-info' })
     ])
     if (revision !== sessionRevision.value || !hasSession()) {
@@ -83,15 +133,22 @@ export const loadProfile = (): Promise<AccountProfile | null> => {
     }
     let permissionInfo = initialPermissionInfo
     if (appConfig.dataMode === 'api' && initialPermissionInfo.roles?.includes('super_admin')) {
-      await request.post({ url: '/system/menu/metadata/sync', data: catalog, mode: 'api' })
-      if (revision !== sessionRevision.value || !hasSession()) return null
-      permissionInfo = await request.get<PermissionInfo>({ url: '/system/auth/get-permission-info' })
-      if (revision !== sessionRevision.value || !hasSession()) return null
+      const digest = catalogDigest(catalog)
+      const installed = (initialPermissionInfo.menus ?? []).length > 0
+      if (!installed || readCatalogDigest() !== digest) {
+        await request.post({ url: '/system/menu/metadata/sync', data: catalog, mode: 'api' })
+        if (revision !== sessionRevision.value || !hasSession()) return null
+        saveCatalogDigest(digest)
+        permissionInfo = await request.get<PermissionInfo>({
+          url: '/system/auth/get-permission-info'
+        })
+        if (revision !== sessionRevision.value || !hasSession()) return null
+      }
     }
     const permissions = Array.isArray(permissionInfo.permissions) ? permissionInfo.permissions : []
     const roles = Array.isArray(permissionInfo.roles) ? permissionInfo.roles : []
     updateSessionPermissions(permissions, roles)
-    if (profile.avatar) {
+    if (profile?.avatar) {
       profile.avatar = resolveApiAssetUrl(appConfig.apiBase, profile.avatar)
     }
     accountState.profile = profile
@@ -101,6 +158,7 @@ export const loadProfile = (): Promise<AccountProfile | null> => {
       roles,
       menus: permissionInfo.menus ?? []
     }
+    loadedRevision = revision
     return profile
   })()
     .catch((error: unknown) => {

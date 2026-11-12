@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ContentCard } from '@ui-kit/components/ContentCard'
 import type { ApiAsset } from '../types'
 
 // 一个接口资产在矩阵里的一张卡片：方法、名称/标识、URL、说明与行内动作。
@@ -17,34 +18,34 @@ const description = () => String(props.asset.content?.description ?? '').trim()
 </script>
 
 <template>
-  <article class="api-card" :class="`api-card--${method().toLowerCase()}`">
+  <ContentCard class="api-card" :class="`api-card--${method().toLowerCase()}`">
     <header class="api-card__head">
       <ElTag size="small" effect="plain" class="api-card__method">{{ method() }}</ElTag>
       <code class="api-card__code" :title="asset.code">{{ asset.code }}</code>
     </header>
     <h3 class="api-card__name" :title="asset.name">{{ asset.name }}</h3>
-    <code class="api-card__url" :title="String(asset.content?.url ?? '')">{{ asset.content?.url }}</code>
-    <p class="api-card__desc" :title="description()">{{ description() || '未填写说明' }}</p>
-    <footer class="api-card__foot">
+    <code class="api-card__url" :title="String(asset.content?.url ?? '')">{{
+      asset.content?.url
+    }}</code>
+    <p class="api-card__desc" :title="description()">
+      {{ description() || '未填写说明' }}
+    </p>
+    <template #actions>
       <span class="api-card__actions">
-        <ElButton link type="primary" :disabled="disabled" @click="emit('edit', asset)">编辑</ElButton>
-        <ElButton link type="danger" :disabled="disabled" @click="emit('remove', asset)">删除</ElButton>
+        <ElButton link type="primary" :disabled="disabled" @click="emit('edit', asset)"
+          >编辑</ElButton
+        >
+        <ElButton link type="danger" :disabled="disabled" @click="emit('remove', asset)"
+          >删除</ElButton
+        >
       </span>
-    </footer>
-  </article>
+    </template>
+  </ContentCard>
 </template>
 
 <style scoped>
 .api-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--el-border-color-lighter);
   border-left: 3px solid var(--el-color-info-light-5);
-  border-radius: 6px;
-  background: var(--el-bg-color);
 }
 .api-card--get {
   border-left-color: var(--el-color-primary);
@@ -106,15 +107,6 @@ const description = () => String(props.asset.content?.description ?? '').trim()
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-.api-card__foot {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  margin-top: auto;
-  padding-top: 6px;
-  border-top: 1px solid var(--el-border-color-extra-light);
-  font-size: 11px;
 }
 .api-card__actions {
   display: flex;

@@ -155,7 +155,12 @@ class UserServiceImpl(
     override suspend fun findProfile(userId: Long): SystemUser? = withContext(Dispatchers.IO) {
         sqlClient.createQuery(SystemUser::class) {
             where(table.id eq userId)
-            context.visitTenantId?.let { tenantId -> where(table.tenantId eq tenantId) }
+            // 「本人资料」不随被访问租户收窄：超管在侧边栏切到别的租户后，账号本身仍属于原租户，
+            // 按 visitTenantId 过滤会查不到自己（接口回 data=null，前端读 avatar 直接崩）。
+            // 查的不是当前登录人时仍保留租户约束，避免跨租户读到他人资料。
+            if (!isSelf(userId)) {
+                context.visitTenantId?.let { tenantId -> where(table.tenantId eq tenantId) }
+            }
             select(table.fetch(responseFetcher))
         }.execute().firstOrNull()
     }
@@ -165,10 +170,12 @@ class UserServiceImpl(
         command: UserProfileUpdateCommand,
     ): Boolean =
         transaction {
-            findStoredRequired(userId)
+            // 本人资料按用户编号定位（理由同 findProfile）；唯一性校验用账号自身所属租户，
+            // 而不是被访问租户，否则切换租户后改资料会按错误的租户范围判重。
+            val stored = findStoredByIdentity(userId)
             validateProfile(command)
-            validateEmailUnique(userId, command.email.optionalTrim(), context.visitTenantId)
-            validateMobileUnique(userId, command.mobile.optionalTrim(), context.visitTenantId)
+            validateEmailUnique(userId, command.email.optionalTrim(), stored.tenantId)
+            validateMobileUnique(userId, command.mobile.optionalTrim(), stored.tenantId)
             val entity = SystemUser {
                 id = userId
                 nickname = command.nickname.optionalTrim()
@@ -187,7 +194,7 @@ class UserServiceImpl(
         userId: Long,
         command: UserProfileUpdatePasswordCommand,
     ): Boolean = transaction {
-        val user = findStoredRequired(userId)
+        val user = findStoredByIdentity(userId)
         val oldPassword = command.oldPassword.requiredPassword("旧密码不能为空")
         if (!passwordHasher.matches(oldPassword, user.password)) {
             throw BusinessException(USER_PASSWORD_FAILED, "用户密码校验失败")
@@ -362,6 +369,24 @@ class UserServiceImpl(
             where(table.id eq id)
             context.visitTenantId?.let { tenantId -> where(table.tenantId eq tenantId) }
             select(table.fetch(responseFetcher))
+        }.execute().firstOrNull() ?: throw BusinessException(USER_NOT_EXISTS, "用户不存在")
+
+    /** 传入的编号是不是当前登录人自己。 */
+    private fun isSelf(userId: Long): Boolean = context.userId == userId
+
+    /**
+     * 身份类操作（本人资料读写、改密）取当前登录人的行：不受被访问租户限制。
+     *
+     * 租户切换只决定「看/管哪个租户的数据」，不能用来判定「我是谁」；
+     * 管理类接口（改密、改状态、导入、分页）仍走 findStoredRequired 保留租户约束。
+     */
+    private fun findStoredByIdentity(id: Long): SystemUser =
+        sqlClient.createQuery(SystemUser::class) {
+            where(table.id eq id)
+            if (!isSelf(id)) {
+                context.visitTenantId?.let { tenantId -> where(table.tenantId eq tenantId) }
+            }
+            select(table)
         }.execute().firstOrNull() ?: throw BusinessException(USER_NOT_EXISTS, "用户不存在")
 
     private fun findStoredRequired(id: Long): SystemUser =

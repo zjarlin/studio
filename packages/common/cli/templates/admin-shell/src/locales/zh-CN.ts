@@ -26,10 +26,16 @@ export const messages: Record<string, string> = {
   'infra.fileConfig': '文件配置',
   'infra.apiAccessLog': 'API 访问日志',
   'infra.apiErrorLog': 'API 错误日志',
+  // 元数据管理和接口文档页由页面包的文件路由注册，默认菜单目录里没有对应条目，
+  // 路由 meta.titleKey 会退化成路径本身；按路径登记中文标题，供页签与面包屑使用。
+  'infra/metadata': '元数据管理',
+  'infra/metadata/api-docs': '接口文档',
   'system.demoNotice': '演示模式：数据仅保存在当前浏览器，尚未连接后端。',
   'home.systemDescription': '维护用户、角色和组织，体验完整的管理页面。',
   'home.infraDescription': '管理应用参数、文件与接口日志。',
   'app.navigation': '主导航',
+  // 菜单路由尚未装配完成时的占位（不是 404：路由还没注册，不代表页面不存在）。
+  'app.pageLoading': '正在加载页面…',
   'app.home': '首页',
   'app.menu': '切换菜单',
   'app.closeMenu': '关闭菜单',
@@ -46,8 +52,6 @@ export const messages: Record<string, string> = {
   'home.description': '从常用功能开始，让每一次操作都清晰有序。',
   'home.quickStart': '快速入口',
   'home.quickStartDescription': '体验常见管理场景，快速建立你的工作流程。',
-  'home.crudDescription': '查询、筛选和维护数据，集中处理日常管理工作。',
-  'home.treeDescription': '按分类浏览内容，在树形目录与数据列表之间高效切换。',
   'home.settingsDescription': '调整应用名称、标志和界面主题，保留你的使用习惯。',
   'home.open': '立即进入',
   'home.customize': '自定义工作空间',

@@ -78,3 +78,21 @@ test('不支持实体显式警告，不将其当作可编辑对象', () => {
   assert.ok(result.warnings.some(w => w.includes('POINT')))
   assert.equal(result.document.shapes.length,1)
 })
+test('块基点偏移、阵列间距及缺块警告均可观测', () => {
+  const shiftedBlock = block('Demo',line()).replace('10\n0\n20\n0\n','10\n5\n20\n7\n')
+  const arrayInsert = insert('Demo')+'70\n2\n71\n1\n44\n30\n'
+  const result = importDxf(dxf(arrayInsert,shiftedBlock))
+  assert.equal(result.document.shapes.length,2)
+  const [a,b] = Object.values(result.sources)
+  assert.ok(Math.abs(a.matrix[4]-121)<1e-9)
+  assert.ok(Math.abs(a.matrix[5]-190)<1e-9)
+  assert.ok(Math.abs(b.matrix[5]-a.matrix[5]-30)<1e-9)
+  const missing = importDxf(dxf(line()+insert('Absent')))
+  assert.ok(missing.warnings.some(w => w.includes('Absent')))
+})
+test('超深块与巨大阵列在展开前拒绝', () => {
+  const blocks = Array.from({length:18},(_,i) => block(`B${i}`,i === 17 ? line() : insert(`B${i+1}`))).join('')
+  assert.throws(() => importDxf(dxf(insert('B0'),blocks)),errorCode('blockRecursion'))
+  const array = insert('Demo')+'70\n10001\n'
+  assert.throws(() => importDxf(dxf(array,block('Demo',line()))),errorCode('expansionLimit'))
+})

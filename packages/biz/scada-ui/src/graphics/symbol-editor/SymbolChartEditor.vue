@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import SymbolParts from '../SymbolParts.vue'
 import type { SymbolPart } from '../catalog.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
@@ -9,7 +8,6 @@ import { chartPreview, emptyChartSpec, symbolContentFromChart } from './chart-sy
 // 「图表」页：只填图表类型 + 展示参数 + 示例数据，几何由画布内核统一生成。
 // 运行态把示例数据换成接口取值（图元绑定 → 接口取值），同一个图元就能画出实时趋势。
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
-const emit = defineEmits<{ commit: [content: Record<string, unknown>] }>()
 
 const KINDS = [
   { value: 'LINE', label: '折线 / 趋势' },
@@ -91,23 +89,17 @@ watch([kind, label, unit, decimals, min, max, dataText], () => {
 
 const sizeText = computed(() => `${props.draft.width} × ${props.draft.height}`)
 
-function submit() {
-  if (props.disabled) return
-  try {
-    emit(
-      'commit',
-      symbolContentFromChart({
-        category: props.draft.category,
-        width: props.draft.width,
-        height: props.draft.height,
-        spec: spec()
-      })
-    )
-    ElMessage.success('图表图元已更新：保存后可在画面里绑定接口取值')
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
-  }
+/** 交给宿主对话框统一保存：声明或数据不合法时直接抛，由保存处显示错误。 */
+function collect() {
+  return symbolContentFromChart({
+    category: props.draft.category,
+    width: props.draft.width,
+    height: props.draft.height,
+    spec: spec()
+  })
 }
+
+defineExpose({ collect })
 </script>
 
 <template>
@@ -151,11 +143,6 @@ function submit() {
       <p class="chart-editor__hint">
         示例数据只用于设计态预览。运行态在画面里给图元绑定「接口取值」，用接口返回的数组重画同一个图表。
       </p>
-      <div class="chart-editor__actions">
-        <el-button type="primary" :disabled="disabled || Boolean(error)" @click="submit">
-          应用图表
-        </el-button>
-      </div>
     </div>
   </div>
 </template>

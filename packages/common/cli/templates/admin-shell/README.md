@@ -13,7 +13,12 @@ npm run dev
 
 首次从模板开发且尚无锁文件时使用 `npm install`，随后提交生成的 `package-lock.json`。访问终端打印的本机地址。
 
-先启动应用后端。开发与预览服务会将相对 `apiBase`（默认 `/admin-api`）原样代理到 `http://127.0.0.1:48080`，对应应用宿主模板的默认端口。后端地址可通过 `API_PROXY_TARGET` 环境变量或 `.env.local` 配置，例如：
+先启动应用后端。管理 API 有两种接法，**默认直连**，因为同源代理会让浏览器的「请求网址」只显示 dev server：
+
+- 直连（推荐）：在 `.env` 写 `VITE_BASE_URL=http://127.0.0.1:48080` + `VITE_API_BASE=${VITE_BASE_URL}/admin-api`，浏览器直接请求后端，Network / DevTools 里看到的是真实地址；后端需允许该来源（CORS）。
+- 同源代理：`VITE_BASE_URL` 留空、`VITE_API_BASE=/admin-api`（省略时回落到 `app.config.json` 的相对 `apiBase`），由 Vite 原样代理到 `API_PROXY_TARGET`（默认 `http://127.0.0.1:48080`，即宿主模板默认端口）。此时浏览器只能看到 `http://localhost:5173/admin-api/**`，真实上游在服务端转发。
+
+启动横幅会打印当前是哪种模式。后端地址可通过 `API_PROXY_TARGET` 环境变量或 `.env.local` 配置，例如：
 
 ```bash
 API_PROXY_TARGET=http://127.0.0.1:48081 npm run dev

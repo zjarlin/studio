@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import { vueDevTools as studioDevTools } from '@zjarlin/devtools/vite'
@@ -52,16 +52,42 @@ const sourceDirectories = [
   path.relative(repoRoot, resolveStudioPackages())
 ].map((directory) => directory.split(path.sep).join('/'))
 
+/**
+ * 启动时打印「浏览器实际请求哪个地址」。
+ *
+ * 走同源代理时，浏览器 Network / DevTools 的「请求网址」只有本机 dev server
+ * （`http://localhost:5173/admin-api/**`）—— 代理跑在 Node 进程里，真实上游对浏览器不可见，
+ * 排查问题时会被误当成后端地址。直连模式则原样显示后端域名。两种模式都说清楚。
+ */
+function apiBaseBanner(apiBase: string, proxyTarget: string): Plugin {
+  return {
+    name: 'admin-shell:api-base-banner',
+    apply: 'serve',
+    configureServer(server) {
+      const { host, port } = server.config.server
+      const origin = `http://${host ?? 'localhost'}:${port ?? 5173}`
+      server.config.logger.info(
+        /^https?:\/\//i.test(apiBase)
+          ? `  \u001b[32m接口\u001b[0m  浏览器直连 ${apiBase}`
+          : `  \u001b[33m接口\u001b[0m  Vite 同源代理 ${apiBase} → ${proxyTarget}\n` +
+              `        浏览器看到的是 ${origin}${apiBase}/**（真实后端在服务端转发，Network 里看不到），` +
+              `要看到真实域名就把 VITE_API_BASE 写成绝对地址。`
+      )
+    }
+  }
+}
+
 export default defineConfig(({ command, mode, isPreview }) => {
-  const environment = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'API_PROXY_')
+  const envDir = fileURLToPath(new URL('.', import.meta.url))
+  const environment = loadEnv(mode, envDir, 'API_PROXY_')
+  const proxyTarget = environment.API_PROXY_TARGET || 'http://127.0.0.1:48080'
+  // 浏览器实际使用的 API 前缀：与 src/config.ts 同一条取值规则（VITE_API_BASE 优先）。
+  const browserApiBase = loadEnv(mode, envDir, 'VITE_').VITE_API_BASE || appConfig.apiBase
+  // 只代理「根相对」的前缀。VITE_API_BASE 写成绝对地址时浏览器直连后端，不注册代理项
+  //（注册了也不会被用到，反而让人以为请求经过了 dev server）。
   const proxy =
-    appConfig.apiBase.startsWith('/') && !appConfig.apiBase.startsWith('//')
-      ? {
-          [appConfig.apiBase]: {
-            target: environment.API_PROXY_TARGET || 'http://127.0.0.1:48080',
-            changeOrigin: true
-          }
-        }
+    browserApiBase.startsWith('/') && !browserApiBase.startsWith('//')
+      ? { [browserApiBase]: { target: proxyTarget, changeOrigin: true } }
       : undefined
 
   return {
@@ -89,6 +115,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       vueJsx(),
       command === 'serve' && !isPreview && vueDevTools(),
       studioDevTools(),
+      apiBaseBanner(browserApiBase, proxyTarget),
       AutoImport({
         imports: [
           'vue',
@@ -128,6 +155,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       },
       // 包内裸依赖不在本应用 node_modules 下，必须 dedupe 回应用根依赖。
       dedupe: [
+        'deep-chat',
         'vue',
         'vue-router',
         'vue-i18n',

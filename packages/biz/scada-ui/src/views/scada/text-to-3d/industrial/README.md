@@ -66,8 +66,29 @@
 | `scraper` | 无 | 无工艺端口 |
 | `valve` | `wheel` | 由管线折点表达 |
 
+参数白名单按设备类型硬校验：`bridge`/`scraper` 只属于 `circular-basin`，`partitions` 只属于 `basin`，
+`blades` 只属于 `mixer`，`wheel` 只属于 `valve`，`waterColor` 只属于 `basin`/`circular-basin`/`tank`。
+写错键名直接抛 `params: <设备>.<参数>`，不会静默忽略。
+
 新增设备族必须同时修改 `dsl.mjs` 的类型表、参数白名单与 `compile.mjs` 的构造器，并补协议与几何测试。
 新增字段必须同步更新 `INDUSTRIAL_SCENE_SCHEMA`、`GENERATION_INSTRUCTIONS` 与本文档。
+
+## 与结构化输出（strict）的约定
+
+`INDUSTRIAL_SCENE_SCHEMA` 直接作为 OpenAI Responses 的 `text.format.schema`（`strict: true`）下发，
+所以它只能使用 strict 子集，否则网关直接回 400（`invalid_json_schema`），页面只会显示「模型请求失败」：
+
+- **每个 object 都必须写 `additionalProperties: false`**，并把 `properties` 的全部键列进 `required`；
+  裸 `{ "type": "object" }`、`additionalProperties: true`、漏写 `required` 都会被拒。
+- `allOf` 被拒；`pattern`、`minimum`/`maximum`、`minItems`/`maxItems`、`enum`、`anyOf`、`$ref` 可用。
+- 因此「可选」只能靠 `["<type>", "null"]` 表达。`params` 固定声明 8 个键
+  （`fill`/`wall`/`partitions`/`bridge`/`scraper`/`blades`/`wheel`/`waterColor`）全部可空，
+  `binding.level`/`running`/`state`、`pipeline.rack`、`site.grid` 同理。
+- `validateIndustrialScene` 负责把 `null` 归一化掉（`params` 收窄成该类型的真实参数集，`binding`/`rack` 收成 `{}`/`undefined`），
+  所以 Schema 无法表达「参数随 `type` 变化」这件事，最终裁决权仍在 `validateParams`。
+
+回归用例：`node --test studio/packages/biz/scada-ui/src/views/scada/text-to-3d/industrial/dsl.test.mjs`
+（在仓库根执行；含 strict 合规扫描与负样本，避免把不合规 Schema 写回去）。
 
 ## 校验边界
 
@@ -117,10 +138,12 @@ v1 扁平 primitive 协议（`box/tank/pump/pipe`）作为**基础几何**模式
 ## 验证
 
 ```sh
-node --test ui/scripts/industrial-scene.test.mjs
+node --test studio/packages/biz/scada-ui/src/views/scada/text-to-3d/industrial/dsl.test.mjs
 ```
 
-覆盖：协议拒绝项、端口世界坐标、自动布线、全部设备族网格有限性、GLB 可被标准加载器读取。
+覆盖：strict Schema 合规扫描（含负样本）、`null` 归一化、参数白名单与类型联动、
+`waterColor` 白名单、设备越界拒绝、示例场景。端口世界坐标与几何构造在 `compile.mjs`，
+端上渲染验收走宿主构建。
 
 ## 页面接入
 

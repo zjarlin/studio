@@ -64,6 +64,23 @@ class TenantFilterTest {
     }
 
     @Test
+    fun `按过滤器类型禁用后身份查询不再追加租户条件`() {
+        val executor = RecordingExecutor()
+        val sqlClient = newKSqlClient {
+            addFilters(TenantFilter(FixedCallContextProvider(9L)))
+            setExecutor(executor)
+            setConnectionManager(ConnectionManager.singleConnectionManager(TEST_CONNECTION))
+        }.filters { disableByTypes(TenantFilter::class) }
+
+        sqlClient.createQuery(ExampleTenantRecord::class) {
+            select(table.id)
+        }.execute(TEST_CONNECTION)
+
+        assertFalse(executor.sql.lowercase().contains("tenant_id"))
+        assertEquals(emptyList<Any>(), executor.variables)
+    }
+
+    @Test
     fun `未指定访问租户时不添加租户条件`() {
         val executor = RecordingExecutor()
         val sqlClient = newKSqlClient {

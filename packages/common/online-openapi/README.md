@@ -74,3 +74,5 @@ node --test test/*.test.mjs   # 54 项：取值路径、curl 解析、OpenAPI �
 ```
 
 类型检查与构建随宿主 `ui` 一起跑（`npx vue-tsc`、`pnpm run build`）。
+
+矩阵布局与卡片外壳复用 `@zjarlin/ui-kit` 的 `CardMatrix` / `ContentCard`，宿主需提供该 peer 及 `@ui-kit` 源码别名。

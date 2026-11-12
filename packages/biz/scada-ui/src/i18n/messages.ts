@@ -269,7 +269,7 @@ export const messages = {
   'scada.loadingWorkspace': '正在加载租户',
   'scada.ready': '已连接',
   'scada.noViews': '暂无画面',
-  'scada.noViewsHint': '暂无画面，右键「画面」新建',
+  'scada.noViewsHint': '暂无画面，点击「新建画面」创建',
   'scada.createViewHint': '右键左侧租户导航的「画面」新建；导航收起时先用顶栏按钮展开。',
   'scada.retry': '重试',
   'scada.projectUnavailable': '链接中的租户不存在或您无权访问，请选择可访问的租户。',

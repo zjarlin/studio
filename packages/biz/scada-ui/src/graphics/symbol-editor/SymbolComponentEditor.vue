@@ -8,7 +8,6 @@ import type { SymbolDraft as Draft } from './symbol-draft-types'
 // 资产里只保存组件键——组件源码属于应用而不是资产，所以复制图元不会带走可执行代码，
 // 没有该组件的宿主（例如别人部署的旧版本）会回退到 parts，不会白屏。
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
-const emit = defineEmits<{ commit: [content: Record<string, unknown>] }>()
 
 const available = computed(() => listSymbolComponents())
 const selected = ref(props.draft.component ?? '')
@@ -31,11 +30,10 @@ const previewNode = computed(() => ({
 }))
 const missing = computed(() => Boolean(selected.value) && !component.value)
 
-function submit() {
-  if (props.disabled) return
-  if (!selected.value) return
-  // 复用同一份草稿落库逻辑：只发 component 键，parts 作为静态兜底原样保留。
-  emit('commit', {
+/** 交给宿主对话框统一保存：只发 component 键，parts 作为静态兜底原样保留。 */
+function collect() {
+  if (!selected.value) throw new Error('请选择一个已注册的组件')
+  return {
     category: props.draft.category,
     width: props.draft.width,
     height: props.draft.height,
@@ -43,8 +41,10 @@ function submit() {
     ports: props.draft.ports,
     signals: props.draft.signals,
     component: { key: selected.value }
-  })
+  }
 }
+
+defineExpose({ collect })
 </script>
 
 <template>
@@ -77,11 +77,6 @@ function submit() {
         <p v-else-if="!available.length" class="symbol-component__error">
           当前宿主还没有注册任何组件图元。组件实现由应用提供，不在资产里保存源码。
         </p>
-        <footer class="symbol-component__footer">
-          <ElButton type="primary" size="small" :disabled="disabled || !selected" @click="submit">
-            应用到图元
-          </ElButton>
-        </footer>
       </section>
       <aside class="symbol-component__side">
         <header class="symbol-component__head"><span>预览</span></header>
@@ -149,11 +144,6 @@ function submit() {
   margin: 0;
   color: var(--el-color-warning);
   font-size: 12px;
-}
-.symbol-component__footer {
-  margin-top: auto;
-  display: flex;
-  justify-content: flex-end;
 }
 .symbol-component__preview {
   display: grid;

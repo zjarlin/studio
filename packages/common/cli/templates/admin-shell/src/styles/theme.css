@@ -726,6 +726,17 @@ p {
   color: var(--el-text-color-secondary);
   line-height: 1.8;
 }
+/* 菜单路由装配中的占位：与 404 区分开，避免刷新深层地址时先把「页面未找到」摆出来。 */
+.page-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 6px;
+}
+.page-pending-hint {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
 .error-page {
   min-height: 65vh;
   display: flex;
