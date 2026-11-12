@@ -30,7 +30,7 @@
             />
           </el-tooltip>
           <el-button type="primary" plain size="small" @click="openProduct('create')">
-            <Icon class="mr-5px" icon="ep:plus" />新增产品
+            <el-icon class="mr-5px"><Plus /></el-icon>新增产品
           </el-button>
         </div>
       </header>
@@ -80,24 +80,27 @@
               <span class="product-node__badge">{{ deviceCountOf(data) }}</span>
               <!--
                 产品行只有编辑与删除：物模型、连接、点位、试读都收在「编辑」工作台里，
-                行上再给一份就是同一动作两处可点。悬停/聚焦才显形，避免挤掉产品名。
+                行上再给一份就是同一动作两处可点。按钮常驻并带可见轮廓与文字提示，
+                不能依赖「悬停才显形」或纯图标：图标加载失败时隐形但可点的区域最难排查。
               -->
               <span class="product-node__actions" @click.stop>
                 <button
                   type="button"
                   class="product-node__action"
+                  title="编辑"
                   :aria-label="`编辑产品 ${data.name}`"
                   @click.stop="editProductNode(data)"
                 >
-                  <Icon icon="ep:edit" />
+                  <el-icon :size="14"><Edit /></el-icon>
                 </button>
                 <button
                   type="button"
                   class="product-node__action product-node__action--danger"
+                  title="删除"
                   :aria-label="`删除产品 ${data.name}`"
                   @click.stop="removeProductNode(data)"
                 >
-                  <Icon icon="ep:delete" />
+                  <el-icon :size="14"><Delete /></el-icon>
                 </button>
               </span>
             </span>
@@ -121,7 +124,7 @@
           :disabled="!productId"
           @click="createDeviceUnderProduct()"
         >
-          <Icon class="mr-5px" icon="ep:plus" />新增设备
+          <el-icon class="mr-5px"><Plus /></el-icon>新增设备
         </el-button>
       </header>
       <div class="assets-pane__filters">
@@ -255,7 +258,7 @@ import CategoryManager from './category/CategoryManager.vue'
 import IotDeviceDetail from './device/DeviceDetail.vue'
 import { ComponentLibraryDrawer } from '../assembly/public'
 import CategoryCascader from './CategoryCascader.vue'
-import { Box, Setting } from '@element-plus/icons-vue'
+import { Box, Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
 import {
   categoryIdsOf,
   categoryTreeOptions,
@@ -669,16 +672,16 @@ onMounted(bootstrap)
   font-variant-numeric: tabular-nums;
 }
 /*
- * 行级动作（编辑/删除）：常驻可见，但用次级颜色压住存在感，悬停该行或
- * 聚焦时再提亮。不做「默认透明、悬停才出现」——隐形但可点的区域会截走本该
- * 选中该行的点击，键盘用户也看不到这里到底有几个动作。
+ * 行级动作（编辑/删除）：常驻可见并带边框底色，悬停该行或聚焦时提亮。
+ * 不做「默认透明、悬停才出现」——隐形但可点的区域会截走本该选中该行的点击；
+ * 也不让按钮只剩一层透明背景：图标万一渲染失败，至少要能看出这里有两个按钮。
  */
 .product-node__actions {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  opacity: 0.55;
+  gap: 4px;
+  opacity: 0.85;
   transition: opacity 0.15s ease;
 }
 .el-tree-node__content:hover .product-node__actions,
@@ -690,20 +693,22 @@ onMounted(bootstrap)
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  border: none;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
-  background: transparent;
-  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
   cursor: pointer;
 }
 .product-node__action:hover {
   background: var(--el-fill-color);
+  border-color: var(--el-color-primary-light-7);
   color: var(--el-color-primary);
 }
 .product-node__action--danger:hover {
+  border-color: var(--el-color-danger-light-7);
   color: var(--el-color-danger);
 }
 .product-node__action:focus-visible {
