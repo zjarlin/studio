@@ -14,7 +14,7 @@ import {
   buildAvatarUploadForm,
   withResolvedAvatar
 } from '@/features/account/profileUpload.mjs'
-import type { MenuRecord } from '@/features/navigation/catalog.mjs'
+import { collectCatalogDrift, type MenuRecord } from '@/features/navigation/catalog.mjs'
 
 export interface AccountProfile {
   id: number
@@ -140,7 +140,14 @@ export const loadProfile = (
     if (appConfig.dataMode === 'api' && initialPermissionInfo.roles?.includes('super_admin')) {
       const digest = catalogDigest(catalog)
       const installed = (initialPermissionInfo.menus ?? []).length > 0
-      if (!installed || readCatalogDigest() !== digest) {
+      // 摘要只覆盖构建产物：数据库被改成旧组件名（后台手工编辑、旧版本客户端同步过）时
+      // 摘要不变，但那些菜单在本构建里挂不上路由、侧栏按路径判为不可用而消失。
+      // 这类漂移必须重发一次声明，否则要等到下一次构建才会自愈。
+      const drift = collectCatalogDrift(initialPermissionInfo.menus, catalog)
+      for (const item of drift) {
+        console.warn(`菜单声明已变更：${item.path} 的组件是 ${item.actual || '(空)'}，当前构建为 ${item.expected}；重新同步菜单声明。`)
+      }
+      if (!installed || drift.length > 0 || readCatalogDigest() !== digest) {
         await request.post({ url: '/system/menu/metadata/sync', data: catalog, mode: 'api' })
         if (revision !== sessionRevision.value || !hasSession()) return null
         saveCatalogDigest(digest)

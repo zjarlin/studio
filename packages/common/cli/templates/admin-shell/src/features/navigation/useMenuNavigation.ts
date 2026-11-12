@@ -72,8 +72,10 @@ export function useMenuNavigation() {
           : accountState.permissionInfo?.menus ?? []
       installMenuRoutes(menus)
       applyMenuAccess(menus, availablePagePaths)
+      // 重新解析当前地址：装配前命中的是兜底路由，路由注册后要落到真实页面。
+      // `/` 现在是入口门（HomeEntry），由它自己跳到首页，这里不必做特殊处理。
       const current = router.currentRoute.value
-      await router.replace(current.redirectedFrom?.path === '/' ? '/' : current.fullPath)
+      await router.replace(current.fullPath)
       navigation.value = buildNavigation(menus, availablePagePaths)
       navigationError.value = ''
     } catch (error) {
@@ -104,11 +106,13 @@ export function useMenuNavigation() {
    * 只有全部重试都失败才交给兜底路由渲染错误态。
    */
   const refreshNavigationWithRetry = async (options: { reload?: boolean } = {}) => {
-    await refreshNavigation(options)
-    if (!navigationError.value || failedBySession) return
-    // 还有重试机会：继续显示加载态，不要先闪一下错误态。
+    // 重试窗口从第一次装配就开始，而不是等它失败之后再开：
+    // 首次失败到第一次重试之间有 1.2s，这段空隙若不留着加载态，
+    // 用户会先看到「菜单加载失败」闪一下再被纠正成页面内容。
     beginMenuRetries()
     try {
+      await refreshNavigation(options)
+      if (!navigationError.value || failedBySession) return
       for (const delay of RETRY_DELAYS_MS) {
         await sleep(delay)
         if (failedBySession) return

@@ -57,8 +57,13 @@ const agentIdentity = computed(() => {
 const route = useRoute()
 const router = useRouter()
 // 装配失败时兜底页自己会渲染整块错误态（带重试），这里不再重复挂一条告警。
+// 自动重试窗口内也不挂：那段时间 `menuAccessPending` 仍是加载态，此时弹出错误条
+// 会让用户先看到一次「菜单加载失败」再被纠正（实测闪 0.18s）。
 const showNavigationAlert = computed(
-  () => Boolean(navigationError.value) && !(route.name === 'not-found' && menuAssemblyError.value)
+  () =>
+    Boolean(navigationError.value) &&
+    !menuAccessPending.value &&
+    !(route.name === 'not-found' && menuAssemblyError.value)
 )
 const title = computed(() => settings.title.trim() || appConfig.title)
 // 兜底路由在菜单装配完成前只是占位：标题不能先写「页面未找到」，

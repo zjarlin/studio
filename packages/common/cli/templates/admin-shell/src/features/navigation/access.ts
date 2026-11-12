@@ -24,23 +24,25 @@ const assemblyDepth = shallowRef(0)
 const assemblyError = shallowRef('')
 
 /**
- * 是否处在「自动重试窗口」里。
+ * 在途「装配 + 自动重试」的计数（0 = 没有重试窗口在跑）。
  *
  * 首次装配失败后还有几次重试机会（部署重启这类 502 一两次就好），
  * 这期间继续显示加载态，不能先闪一下错误态再去纠正 —— 用户看到的就是「页面报错」。
+ * 用计数而不是布尔：刷新导航可能被并发触发（布局挂载 + 菜单变更事件），
+ * 先成功的那次不能把仍在重试的那次一起结束，否则错误态/加载态会互相打断。
  */
-const retrying = shallowRef(false)
+const retryDepth = shallowRef(0)
 
 export const menuAssemblyError = assemblyError
 
 export const beginMenuRetries = (): void => {
-  retrying.value = true
+  retryDepth.value += 1
 }
 
 /** 重试窗口结束。`failed` 为 true 表示确实没救回来，兜底路由才显示错误态。 */
 export const endMenuRetries = (failed: boolean): void => {
-  retrying.value = false
-  if (!failed) assemblyError.value = ''
+  retryDepth.value = Math.max(0, retryDepth.value - 1)
+  if (!failed && retryDepth.value === 0) assemblyError.value = ''
 }
 
 export const getNoCachePaths = (): Set<string> => noCachePaths.value
@@ -59,7 +61,7 @@ export const resetMenuAccess = (): void => {
   noCachePaths.value = new Set()
   assemblyDepth.value = 0
   assemblyError.value = ''
-  retrying.value = false
+  retryDepth.value = 0
 }
 
 export const beginMenuAssembly = (): void => {
@@ -89,7 +91,7 @@ export const failMenuAssembly = (message: string): void => {
  * profile → 权限 → 元数据同步 → 权限重取 → 字典），之后才跳回真实页面。
  */
 export const menuAccessPending = computed(
-  () => retrying.value || assemblyDepth.value > 0 || accessiblePaths.value === null
+  () => retryDepth.value > 0 || assemblyDepth.value > 0 || accessiblePaths.value === null
 )
 
 // 登录页、壳入口、个人中心和 404 兜底不依赖菜单授权。

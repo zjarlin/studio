@@ -126,3 +126,43 @@ test('自动重试窗口内继续显示加载态，重试成功后失败原因�
   expect(menuAssemblyError.value).toBe('菜单加载失败')
   expect(menuAccessPending.value).toBe(false)
 })
+
+// 回归：重试窗口必须从第一次装配就开始。
+// 实测（生产产物）曾经是「等首次失败后才 beginMenuRetries」，于是首次失败到第一次重试
+// 之间的 1.2s 里兜底页先渲染出「菜单加载失败」，随后又跳回骨架屏 —— 一次假错误闪烁。
+// 窗口先开的话，首次失败时 pending 仍为 true，兜底页只可能是加载态。
+test('重试窗口先于首次装配开启时，首次失败当场不出现错误态', () => {
+  beginMenuRetries()
+  beginMenuAssembly()
+  applyMenuAccess([], [])
+  failMenuAssembly('菜单加载失败')
+  finishMenuAssembly()
+  // 装配收尾了，但重试窗口还在：仍然是加载态，不会闪错误页。
+  expect(menuAccessPending.value).toBe(true)
+  expect(menuAssemblyError.value).toBe('菜单加载失败')
+
+  // 重试成功：失败原因清除、加载态结束。
+  beginMenuAssembly()
+  applyMenuAccess([{ id: 1, type: 2, path: '/iot/device', name: '设备' }], ['/iot/device'])
+  finishMenuAssembly()
+  endMenuRetries(false)
+  expect(menuAccessPending.value).toBe(false)
+  expect(menuAssemblyError.value).toBe('')
+})
+
+// 并发装配（布局挂载 + 菜单变更事件）：任一窗口结束不能清掉仍在重试那次的失败原因。
+test('并发重试窗口按计数收尾，先结束的那次不清失败原因', () => {
+  beginMenuRetries()
+  beginMenuRetries()
+  beginMenuAssembly()
+  applyMenuAccess([], [])
+  failMenuAssembly('菜单加载失败')
+  finishMenuAssembly()
+  endMenuRetries(false)
+  // 还有一个窗口在跑：仍是加载态，失败原因不能被先结束的那次抹掉。
+  expect(menuAccessPending.value).toBe(true)
+  expect(menuAssemblyError.value).toBe('菜单加载失败')
+  endMenuRetries(true)
+  expect(menuAccessPending.value).toBe(false)
+  expect(menuAssemblyError.value).toBe('菜单加载失败')
+})

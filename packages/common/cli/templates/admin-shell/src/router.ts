@@ -5,17 +5,22 @@ import { isPathAccessible } from '@/features/navigation/access'
 import { hasSession, safeRedirect } from '@/utils/auth'
 import { pages, catalog } from 'virtual:page-catalog'
 
-import type { MenuRecord } from '@/features/navigation/catalog.mjs'
+import { declaredComponentsByPath, type MenuRecord } from '@/features/navigation/catalog.mjs'
 
 export const homePage = shallowRef<{ path: string; title: string; icon: string } | null>(null)
 
 const baseRoutes: RouteRecordRaw[] = [
-  { path: '/', redirect: () => homePage.value?.path ?? '/user/profile' },
+  // 应用根入口先渲染装配态，homePage 就绪后再跳（见 layout/HomeEntry.vue）。
+  // 不能在这里 redirect 到 `homePage ?? '/user/profile'`：首帧菜单还没装配，
+  // 装配失败的用户会被改写到个人中心，登录回跳也会把这个退化目标当成原始地址。
+  { path: '/', name: 'app-entry', component: () => import('@/layout/HomeEntry.vue'), meta: { hidden: true } },
   { path: '/login', name: 'login', component: () => import('@/pages/login.vue'), meta: { public: true, hidden: true, titleKey: 'account.login' } },
   { path: '/user/profile', name: 'profile', component: () => import('@/pages/user/profile.vue'), meta: { hidden: true, titleKey: 'account.personalCenter' } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/pages/[...path].vue'), meta: { hidden: true, titleKey: 'error.title' } }
 ]
 const declarations = new Map(catalog.menus.filter((menu) => menu.type === 2).map((menu) => [menu.component, menu]))
+// 构建产物里「完整 URL → 组件」：菜单组件名与当前构建不一致时按路径兜底（见 installMenuRoutes）。
+const componentByPath = declaredComponentsByPath(catalog)
 let removeRoutes: (() => void)[] = []
 export const availablePagePaths: string[] = []
 export const router = createRouter({
@@ -48,12 +53,20 @@ export function installMenuRoutes(menus: readonly MenuRecord[]): void {
   for (const row of rows.values()) {
     // 权限接口不返回 type：有 component 即可挂载页面，只有显式 type=1/3 才是目录/按钮。
     const type = Number(row.type)
-    if ((Number.isFinite(type) && type !== 2) || !row.component || !declarations.has(row.component)) continue
+    if (Number.isFinite(type) && type !== 2) continue
     const path = resolvePath(row)
     if (!path) continue
+    // 组件名优先用数据库值；本次构建里没有就按路径找回构建产物的组件（见 componentByPath）。
+    const component = row.component && declarations.has(row.component)
+      ? row.component
+      : componentByPath.get(path)
+    if (!component || !declarations.has(component)) continue
+    if (component !== row.component) {
+      console.warn(`菜单 ${row.name}（${path}）的组件 ${row.component ?? '(空)'} 不在当前构建中，按路径挂载为 ${component}`)
+    }
     if (paths.has(path)) throw new Error(`菜单路径重复或占用系统入口：${path}`)
     paths.add(path)
-    routes.push({ path, name: declarations.get(row.component)?.componentName || `menu:${row.id}`, component: pages[row.component], meta: {
+    routes.push({ path, name: declarations.get(component)?.componentName || `menu:${row.id}`, component: pages[component], meta: {
       titleKey: row.name, icon: row.icon, hidden: row.visible === false, noCache: row.keepAlive === false
     } } as RouteRecordRaw)
   }
@@ -67,11 +80,9 @@ export function installMenuRoutes(menus: readonly MenuRecord[]): void {
 // 登录页在壳外展示；退出后直接访问旧地址也必须重新登录。
 router.beforeEach(async (to) => {
   if (!to.meta.public && !hasSession()) {
-    // 从 `/` 进来时，`/` 的 redirect 已经把目标改成了 `homePage ?? '/user/profile'`，
-    // 而此刻菜单还没加载、homePage 必然为空 —— 直接记 to.fullPath 会把「登录后去首页」
-    // 变成「登录后去个人中心」。redirectedFrom 保留了原始入口，照它记即可：
-    // 记 `/` 的话，登录后菜单已装配，`/` 才会解析到真正的首页。
-    const fromAppRoot = to.redirectedFrom?.path === '/'
+    // `/` 现在是入口门（HomeEntry）：装配完成后由它自己跳到首页，登录回跳记 `/` 即可。
+    // 深层地址记原始 fullPath；`redirectedFrom` 兜住旧行为留下的重定向来源。
+    const fromAppRoot = to.path === '/' || to.redirectedFrom?.path === '/'
     return { path: '/login', query: { redirect: fromAppRoot ? '/' : to.fullPath }, replace: true }
   }
   if (to.path === '/login' && hasSession()) {
