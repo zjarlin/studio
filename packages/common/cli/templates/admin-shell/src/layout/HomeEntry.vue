@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { homePage } from '@/router'
 import { menuAccessPending, menuAssemblyError } from '@/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
@@ -10,6 +10,7 @@ import { t } from '@/locales'
 const reload = () => window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))
 
 const router = useRouter()
+const route = useRoute()
 // 装配彻底失败（自动重试也没救回来）：错误态 + 重试，不落到个人中心去挂一条告警条。
 const failed = computed(() => !menuAccessPending.value && Boolean(menuAssemblyError.value))
 
@@ -22,6 +23,15 @@ const failed = computed(() => !menuAccessPending.value && Boolean(menuAssemblyEr
  * 这里改成先渲染装配态，等 homePage 就绪再跳，装配失败则就地显示错误态。
  */
 watchEffect(() => {
+  // 只在入口门「自己是当前页」时才跳。
+  //
+  // 这个组件挂在 `/`，而布局把页面包在 `<KeepAlive>` 里：离开 `/` 后实例不会销毁，
+  // 它的副作用也不会暂停（Vue 的 KeepAlive 只移动 DOM，不 pause scope）。
+  // 于是 `homePage` / `menuAccessPending` 的任何变化都会在后台把这个 effect 叫醒，
+  // 而它当年是无条件 `router.replace(首页)` —— 用户点侧栏进 `/iot/device` 后
+  // 被硬拽回 `/home`（`afterEach` 里能看到 `push /iot/device` 紧跟着 `replace /home`）。
+  // 以当前路由为准：不在 `/` 上就没有「进首页」这件事要做。
+  if (route.name !== 'app-entry') return
   if (menuAccessPending.value || menuAssemblyError.value) return
   const target = homePage.value?.path
   // 没有 ApplicationHome 菜单（该角色无首页）：退到个人中心，与 API 不可用时的兜底一致。
