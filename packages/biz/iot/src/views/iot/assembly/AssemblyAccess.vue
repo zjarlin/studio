@@ -88,7 +88,12 @@
       </div>
     </div>
     <!-- 上报接入（MQTT / HTTP / 厂商网关）与轮询连接共用同一套装配保存，不单独占页签。 -->
-    <details v-if="!setup.visible.value" class="reporting">
+    <details
+      v-if="!setup.visible.value"
+      class="reporting"
+      :open="reportingOpen"
+      @toggle="onReportingToggle"
+    >
       <summary>{{ t('iotAssembly.reportingConnections') }}</summary>
       <ProtocolIngestionPanel ref="ingestionRef" :owner="context.owner" />
     </details>
@@ -138,6 +143,11 @@ const ingestionRef = ref<{
   save: () => Promise<boolean>
   load: () => Promise<void>
 }>()
+/** 上报接入默认折叠；校验失败时必须展开，否则「标红字段」藏在不可见区域。 */
+const reportingOpen = ref(false)
+function onReportingToggle(event: Event) {
+  reportingOpen.value = (event.target as HTMLDetailsElement).open
+}
 /** 实例列表带上已绑连接名，一眼看出哪台还没接入。 */
 const slotViews = computed(() =>
   slots.value.map((item) => ({
@@ -188,7 +198,10 @@ defineExpose({
       ElMessage.error(t('iotAssembly.invalidEndpoint'))
       return false
     }
-    if (ingestionRef.value?.dirty && !ingestionRef.value.validate()) return false
+    if (ingestionRef.value?.dirty) {
+      reportingOpen.value = true
+      if (!ingestionRef.value.validate()) return false
+    }
     return pointsRef.value?.validate() ?? true
   },
   save: async () => {

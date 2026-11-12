@@ -235,12 +235,16 @@ defineExpose({ open })
   color: var(--el-text-color-secondary);
 }
 
+/* Element Plus 的 .el-tabs__content 默认 overflow:hidden；装配页签内容较长时会被直接裁掉，
+   且 .el-dialog__body 高度被固定，外层不会出现滚动条。让每个 pane 自己承担滚动，
+   校验标红/长表单才能滚到；基本信息里的 .pane-scroll 仍是内层滚动容器，不受影响。 */
 .detail-workspace__tabs :deep(.el-tab-pane) {
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: auto;
 }
 
 .detail-workspace-dialog :deep(.el-dialog__body) {

@@ -1,5 +1,6 @@
 <template>
   <section
+    ref="root"
     v-loading="state.busy.value"
     class="ingestion-panel"
     :aria-label="t('iotIngestion.title')"
@@ -39,7 +40,7 @@
           <el-select
             :model-value="active.capabilityKey || genericKey"
             :aria-label="t('iotIngestion.codec')"
-            @update:model-value="state.changeProtocol(active!, $event === genericKey ? null : $event)"
+            @update:model-value="changeProtocol(active!, $event === genericKey ? null : $event)"
           >
             <el-option :label="t('iotIngestion.generic')" :value="genericKey" />
             <el-option
@@ -149,13 +150,14 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import type { WorkspaceOwner } from '@iot/components/DetailWorkspacePanel/registry'
 import SchemaFields from './SchemaFields.vue'
 import ProtocolPreview from './ProtocolPreview.vue'
 import { useIngestionConfiguration } from './useIngestionConfiguration'
+import { schemaIssues } from './schema'
 const props = defineProps<{
   owner: WorkspaceOwner
   record?: Record<string, unknown>
@@ -164,6 +166,7 @@ const { t } = useI18n()
 const genericKey = '__generic_mapping__'
 const state = useIngestionConfiguration(props.owner)
 const active = state.active
+const root = ref<HTMLElement>()
 const renderRevision = ref(0)
 const showErrors = ref(false)
 const draftEdited = ref(false)
@@ -174,7 +177,40 @@ const transport = computed(
     state.capability(active.value?.capabilityKey)?.transport ||
     active.value?.configuration.transport
 )
-watch(() => [active.value?.key, active.value?.capabilityKey], () => { showErrors.value = false })
+/** 用户主动换连接/换协议时清掉已卸载表单的校验状态；程序化跳转不能清，否则标红会立刻消失。 */
+function forgetActiveValidation() {
+  showErrors.value = false
+  if (active.value) delete invalid[active.value.key]
+  for (const item of state.activeThings.value) delete invalid[item.key]
+}
+/** 校验覆盖所有连接与映射，但界面只渲染当前选中连接；找出第一个出错项所属的连接。 */
+function firstProblemConnection(): string | null {
+  for (const item of state.connections.value) {
+    const schema = state.connectionSchema(item)
+    if (!schema || schemaIssues(schema, item.configuration).length) return item.key
+  }
+  for (const item of state.things.value) {
+    const schema = state.bindingSchema(item)
+    const broken =
+      !item.thingModelId ||
+      !item.localConnectionKey ||
+      !state.connections.value.some((connection) => connection.key === item.localConnectionKey) ||
+      !schema ||
+      !!schemaIssues(schema, item.configuration).length
+    if (broken) return item.localConnectionKey || state.connections.value[0]?.key || null
+  }
+  return null
+}
+/** 提示「标红字段」时必须把标红滚进视野，否则折叠区/长表单下方的错误永远看不到。 */
+function revealFirstError() {
+  void nextTick(() => {
+    const node =
+      root.value?.querySelector<HTMLElement>(
+        '.field-error, .el-form-item__error, .el-form-item.is-error'
+      ) || root.value
+    node?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+}
 function canSwitchConnection() {
   if (
     draftEdited.value &&
@@ -185,25 +221,39 @@ function canSwitchConnection() {
   ) {
     showErrors.value = true
     ElMessage.error(t('iotIngestion.validationFailed'))
+    revealFirstError()
     return false
   }
   return true
 }
 function selectConnection(key: string) {
-  if (canSwitchConnection()) {
-    state.selected.value = key
-  }
+  if (!canSwitchConnection()) return
+  forgetActiveValidation()
+  state.selected.value = key
 }
 function addConnection() {
-  if (canSwitchConnection()) {
-    state.addConnection()
-  }
+  if (!canSwitchConnection()) return
+  forgetActiveValidation()
+  state.addConnection()
+}
+function changeProtocol(
+  item: Parameters<typeof state.changeProtocol>[0],
+  key: string | null
+) {
+  forgetActiveValidation()
+  void state.changeProtocol(item, key)
 }
 function validate() {
   showErrors.value = true
   const keys = [...state.connections.value, ...state.things.value].map((item) => item.key)
   if (state.valid() && !keys.some((key) => invalid[key])) return true
-  ElMessage.error(t('iotIngestion.validationFailed'))
+  const target = firstProblemConnection()
+  const switched = !!target && target !== state.selected.value
+  if (switched) state.selected.value = target!
+  ElMessage.error(
+    t(switched ? 'iotIngestion.validationRedirect' : 'iotIngestion.validationFailed')
+  )
+  revealFirstError()
   return false
 }
 async function save() {

@@ -79,7 +79,11 @@ const label = (key: string, field: JsonSchema) =>
   te(`iotIngestion.fields.${key}`) ? t(`iotIngestion.fields.${key}`) : field.title || key
 function error(key: string) {
   if (!props.showErrors && !touched[key]) return ''
-  const issue = issues.value.find((item) => item.path === key)
+  // schemaIssues 对嵌套字段返回 out.inner 形式的路径；只匹配顶层键会让对象/数组分组
+  // 里的必填错误完全没有标红，父级表单项也需要汇总展示。
+  const issue = issues.value.find(
+    (item) => item.path === key || item.path.startsWith(`${key}.`)
+  )
   return issue ? t(`iotIngestion.errors.${issue.code}`, { limit: issue.limit ?? '' }) : ''
 }
 function set(key: string, value: unknown) {

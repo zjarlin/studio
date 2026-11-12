@@ -23,11 +23,13 @@ export const zhCN = {
   mapping: '模板点位',
   addressFormatTitle: '点位地址格式 · {protocol}',
   addressFormatHint: '这里填设备点位地址，不是连接 IP / 端口；格式由所选协议决定。示例：{example}',
+  // 地址格式是纯文本示例：{...} 会被 vue-i18n 当成插值占位符（中文标识还会编译失败），
+  // <...> 会被当成 HTML 标签告警。统一用 [...] 表示占位与可选段。
   addressFormatModbus:
-    'Modbus：<存储区>:<地址>[:数据类型][{选项}]，例如 holding-register:1:INT、coil:5:BOOL、input-register:101:REAL；寄存器取位写 holding-register:101.8',
-  addressFormatS7: 'S7：%DB<块>.DB<宽度><偏移>:<类型>，例如 %DB1.DBW0:INT',
-  addressFormatOpcua: 'OPC UA：ns=<命名空间>;s=<节点标识>，例如 ns=2;s=Temperature',
-  addressFormatMqtt: 'MQTT：<主题>#<JSON Pointer>，例如 device/state#/temperature',
+    'Modbus：[存储区]:[地址][:数据类型][:选项]，例如 holding-register:1:INT、coil:5:BOOL、input-register:101:REAL；寄存器取位写 holding-register:101.8',
+  addressFormatS7: 'S7：%DB[块].DB[宽度][偏移]:[类型]，例如 %DB1.DBW0:INT',
+  addressFormatOpcua: 'OPC UA：ns=[命名空间];s=[节点标识]，例如 ns=2;s=Temperature',
+  addressFormatMqtt: 'MQTT：[主题]#[JSON Pointer]，例如 device/state#/temperature',
   pointHint: '倍率和偏移可先调整；保存时至少要有一个属性填了地址，未填地址的行不会提交。',
   readOnlyProperty: '只读属性，无需填写入地址',
   writeOnlyProperty: '只写属性，无需填读取地址',
@@ -142,10 +144,10 @@ export const en: Record<keyof typeof zhCN, string> = {
   addressFormatHint:
     'Enter a device point address here, not the connection IP / port. The protocol decides the syntax. Example: {example}',
   addressFormatModbus:
-    'Modbus: <area>:<address>[:<data type>][{options}], e.g. holding-register:1:INT, coil:5:BOOL, input-register:101:REAL; packed bit: holding-register:101.8',
-  addressFormatS7: 'S7: %DB<block>.DB<width><offset>:<type>, e.g. %DB1.DBW0:INT',
-  addressFormatOpcua: 'OPC UA: ns=<namespace>;s=<node id>, e.g. ns=2;s=Temperature',
-  addressFormatMqtt: 'MQTT: <topic>#<JSON Pointer>, e.g. device/state#/temperature',
+    'Modbus: [area]:[address][:data type][:options], e.g. holding-register:1:INT, coil:5:BOOL, input-register:101:REAL; packed bit: holding-register:101.8',
+  addressFormatS7: 'S7: %DB[block].DB[width][offset]:[type], e.g. %DB1.DBW0:INT',
+  addressFormatOpcua: 'OPC UA: ns=[namespace];s=[node id], e.g. ns=2;s=Temperature',
+  addressFormatMqtt: 'MQTT: [topic]#[JSON Pointer], e.g. device/state#/temperature',
   pointHint:
     'Scale and offset can be changed first; at least one property needs an address before saving. Rows without an address are not submitted.',
   readOnlyProperty: 'Read-only property, no write address',
