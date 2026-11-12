@@ -20,6 +20,9 @@ dependencies:
   - ../../common/security/impl-security-ktor
 
 test-dependencies:
+  # 契约迁移快照测试要解析平台生成的 R__lowcode_runtime_contract_*.sql；
+  # 解析器只在 compiler/lowcode-contract-migration 里，测试期必须显式依赖。
+  - ../../common/compiler/lowcode-contract-migration
   - $libs.ktor.server.test.host
 
 settings:
