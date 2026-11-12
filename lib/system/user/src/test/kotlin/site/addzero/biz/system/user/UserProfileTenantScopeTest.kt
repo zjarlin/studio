@@ -35,9 +35,10 @@ class UserProfileTenantScopeTest {
                 assertNotNull(profile)
                 assertEquals(ADMIN_ID, profile?.id)
                 assertEquals(ADMIN_TENANT_ID, profile?.tenantId)
-                // 列表必须保持租户隔离：目标租户里确实没有用户。
+                // 列表必须保持租户隔离：只看到被访问租户自己的账号，管理员不在其中。
                 val page = service.findPage(UserPageQuery(pageNo = 1, pageSize = 10))
-                assertEquals(0L, page.total)
+                assertEquals(1L, page.total)
+                assertEquals(listOf(OTHER_USER_ID), page.list.map { it.id })
                 // 只有「查自己」才免租户约束：查别人仍按被访问租户收窄，跨租户读不到。
                 assertNotNull(service.findProfile(OTHER_USER_ID))
                 // 改自己的资料在切换租户后同样要能用（唯一性校验按账号自身租户判定）。

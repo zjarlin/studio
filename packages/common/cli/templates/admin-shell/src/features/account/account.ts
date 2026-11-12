@@ -10,7 +10,10 @@ import {
   updateSessionPermissions
 } from '@/utils/auth'
 import { t } from '@/locales'
-import { buildAvatarUploadForm, resolveApiAssetUrl } from '@/features/account/profileUpload.mjs'
+import {
+  buildAvatarUploadForm,
+  withResolvedAvatar
+} from '@/features/account/profileUpload.mjs'
 import type { MenuRecord } from '@/features/navigation/catalog.mjs'
 
 export interface AccountProfile {
@@ -116,7 +119,9 @@ export const loadProfile = (
   if (pendingProfile) {
     return pendingProfile
   }
-  if (!options.force && loadedRevision === sessionRevision.value && accountState.profile) {
+  // 以「本次会话已加载过身份」为判据，不看 profile 是否为空：
+  // 资料缺失时页面已按占位渲染，再反复重取只会把同一份空结果拉两遍。
+  if (!options.force && loadedRevision === sessionRevision.value) {
     return Promise.resolve(accountState.profile)
   }
   const revision = sessionRevision.value
@@ -148,10 +153,9 @@ export const loadProfile = (
     const permissions = Array.isArray(permissionInfo.permissions) ? permissionInfo.permissions : []
     const roles = Array.isArray(permissionInfo.roles) ? permissionInfo.roles : []
     updateSessionPermissions(permissions, roles)
-    if (profile?.avatar) {
-      profile.avatar = resolveApiAssetUrl(appConfig.apiBase, profile.avatar)
-    }
-    accountState.profile = profile
+    // 资料缺失（data=null）时仍然继续：权限与菜单照常生效，页头退回「个人中心」占位。
+    const resolvedProfile = withResolvedAvatar(appConfig.apiBase, profile)
+    accountState.profile = resolvedProfile
     accountState.permissionInfo = {
       ...permissionInfo,
       permissions,
@@ -159,7 +163,7 @@ export const loadProfile = (
       menus: permissionInfo.menus ?? []
     }
     loadedRevision = revision
-    return profile
+    return resolvedProfile
   })()
     .catch((error: unknown) => {
       if (revision === sessionRevision.value && sessionExpired(error)) {
@@ -265,7 +269,8 @@ export const updateProfile = async (changes: ProfileChanges): Promise<void> => {
     data: { nickname, email, mobile, sex, avatar }
   })
   if (revision === sessionRevision.value && hasSession()) {
-    await loadProfile()
+    // 资料刚被改过：必须绕开「本会话已加载」的复用，否则页面读回的是旧昵称/旧头像。
+    await loadProfile({ force: true })
   }
 }
 
