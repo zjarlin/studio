@@ -62,10 +62,10 @@ const toolLabels = {
 const props = defineProps<{
   initialMode?: 'edit' | 'run'
   initialTool?: WorkspaceTool
-  /** 工作台页签：深链接 /scada/symbols、/scada/apis 各自落到对应页签。 */
+  /** 工作台页签初始值（`?tool=workshop&tab=symbols|apis` 深链接落到对应页签）。 */
   initialWorkshopTab?: WorkshopTab
   initialDeviceTab?: string
-  /** 调色板初始分类：页面设计器进入时直接聚焦「页面」控件。 */
+  /** 调色板初始分类：需要直接聚焦某个控件分类时传入（如「页面」）。 */
   initialCategory?: string
 }>()
 
