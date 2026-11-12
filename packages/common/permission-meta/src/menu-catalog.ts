@@ -22,6 +22,8 @@ export interface CatalogCollectOptions {
   extensions?: readonly CatalogExtension[]
   /** 写盘/上报等真正产出动作；beforeEmit/afterEmit 会包住它。 */
   emit?: (snapshot: CatalogSnapshot) => void
+  /** 采集期诊断（跳过的按钮、进不了目录的权限码……）；默认丢弃。 */
+  log?: (message: string) => void
 }
 
 /** 完整快照（含扩展 metadata），供页面装配和自定义消费者使用。 */
@@ -41,6 +43,7 @@ export function collectCatalogSnapshot(
     hostViews,
     extensions,
     ...(options.emit === undefined ? {} : { emit: options.emit }),
+    ...(options.log === undefined ? {} : { log: options.log }),
   })
 }
 

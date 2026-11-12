@@ -118,6 +118,9 @@ app.config.globalProperties.$hasRole = checkRole
   `<div v-meta="{ name: '查询区域' }">`。
 - **未标记的组件整棵子树都跳过**：`<el-form><el-row><span v-meta/></el-row></el-form>` 里那个 `span`
   不会被孤立成根，因为组件是黑盒，插件不进去翻。
+- 以上是 **meta-tree（`v-permission-meta` 的显隐元数据）** 的规则。**菜单目录（`menu-catalog.json`）
+  多一条自动采集输入**：`el-button` 的插槽文案会直接变成 `type: 3` 按钮，不需要任何标记
+  （见「按钮：只要是个组件就进权限管理」）。两者共用同一份 AST，但产出分开。
 
 ### 业务组件：黑盒，内部标记不外泄
 
@@ -288,23 +291,200 @@ packages/common/permission-meta/
 
 宿主运行时 `dependencies` 中导出 `./pages` 的包才会贡献页面；包的 `pages.ts` 与 `src/views` 同级。`virtual:page-catalog` 导出合并后的 `pages` 和 `catalog`，构建同时输出 `menu-catalog.json`。不会扫描仓库里其他包或传递依赖。
 
+### 只写中文名（推荐）
+
 ```vue
 <template>
-  <Workspace v-meta:id="'items'" v-meta="{ page: true, name: '设备', path: '/assets/items', parent: '/assets', group: '资产', order: 1 }" />
+  <!-- 就写这些：别的都不想写 -->
+  <div v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
+    <!-- 按钮连 v-meta 都不用写：文案就是名字，v-hasPermi 就是权限码 -->
+    <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
+    <el-button v-hasPermi="['inspection:route:remove']" @click="handleDelete(row.id)">删除</el-button>
+  </div>
 </template>
 ```
 
-`name` 与绝对 `path` 必填；`parent` 和 `group` 声明一级目录。身份由包名与必填的稳定 `v-meta:id` 组成，不用组件路径兜底。支持 `icon/order/hidden/disabled/keepAlive/permission` 静态字段；重复身份、目录冲突及非法路径使构建失败。菜单权限仍由宿主后端校验，元数据不是授权结果。
+上面这一块产出 1 个目录 + 1 个页面 + 2 个按钮：
+
+| 产出 | 名字来源 | 路径 | 身份 |
+| --- | --- | --- | --- |
+| 虚拟目录 | `parentName: '巡检管理'` | `/xun-jian-guan-li`（中文名拼音） | `directory:<路径>` |
+| 页面 | `name: '巡检路线'` | `xun-jian-lu-xian`（**文件位置**，见下） | `<包名>:<组件路径>` |
+| 按钮 | 插槽文案「新增」/「删除」 | 无（不参与路由） | `<页面>#btn-<文案拼音>` |
+
+### 可写字段
+
+| 字段 | 含义 | 缺省行为 |
+| --- | --- | --- |
+| `name` | 菜单名（页面 / 目录必填） | 按钮取插槽文案；裸 `<BizAddBtn v-meta />` 取标签名 |
+| `parentName` | 父级的中文名（**可递归多层**，旧名 `group` 等价） | 不写 = 一级菜单 |
+| `parent` | 父级绝对路径（存量写法，用来钉死旧 URL） | 不写 = 按 `parentName` 找父级 |
+| `path` | 自己的绝对路径 | 不写 = 目录取名字拼音、页面取文件位置 |
+| `directory: true` | 这个节点是虚拟目录，不是页面 | — |
+| `page: true` | 显式声明页面（存量写法；最外层标记已是默认） | 最外层第一个标记就是页面 |
+| `button: false` | 本页不自动采集按钮 | 默认采集 |
+| `icon` / `order` / `hidden` / `disabled` / `keepAlive` / `alwaysShow` / `componentName` / `permission` | 菜单字段 | 见 `toDeclaration` |
+
+### 路径推导（名字是事实源，路径只是投影）
+
+**目录**用中文名拼音：`维修管理` → `wei-xiu-guan-li`。中文名是目录的身份 —— 给 `parentName` 改名等于
+换了一个目录（旧目录被停用、授权不跟随）；想只换 URL 而不丢授权，保持名字不变、改 `parent`。
+
+**页面**用文件位置，不用中文名：
+
+```
+Repair/faultList/index.vue   + parentName: '维修管理'  →  path: faultList
+iot/plugin/detail/index.vue  + parent: '/iot'          →  path: plugin/detail
+维保/保养/index.vue           + parentName: '维修管理'  →  path: bao-yang
+```
+
+- 为什么不用中文名：**名字会改（「故障上报记录」→「故障记录」），URL 不该跟着改**；文件位置天然唯一，
+  不会「两个模块都叫巡检路线」直接构建失败。
+- 规则是**按段数**剥掉父目录（不比对字符串，因为父目录名可能是拼音），至少留一段。
+- ASCII 原样保留（`faultList` 不会变成 `fault-list`），只有中文才转拼音。
+- 存量 40 个页面全是这条规则推出来的，所以**升级本包不会改任何一个 URL**（实测 0 漂移）。
+
+显式 `path` / `parent` 永远赢：存量要保住 `/Repair` 这类 URL，就留一条带 `parent: '/Repair'` 的页面当锚点，
+同目录其余页面继续只写 `parentName`。
+
+### 递归嵌套（不是只有两层）
+
+`parentName` 指向的是「树上的某个节点」，不是「一级目录名」。所以目录套目录、页面套页面都成立：
+
+```vue
+<!-- 运维中心(目录) → 设备(页面) → 巡检(页面) → 路线(页面) -->
+<A v-meta="{ parentName: '运维中心', name: '设备' }" />
+<B v-meta="{ parentName: '设备',     name: '巡检' }" />
+<C v-meta="{ parentName: '巡检',     name: '路线' }" />
+```
+
+路径逐层拼接（`/yun-wei-zhong-xin/a/b/c`），按钮也能挂任意一层。`parentName` 不含 `/`
+（那是路径，要用 `parent`）。
+
+### 按钮：只要是个组件就进权限管理
+
+`el-button` 不需要任何标记就会进菜单目录（`type: 3`）：
+
+- **名字 = 插槽文案**（已折叠空白、剥掉图标）；`v-hasPermi="['a:b:c']"` 的值落进 `permission`
+  （多条用换行分隔，后端 `normalizedPermissions` 就是按行拆的）。也认 `v-meta` 里的 `permission`。
+- **同名按钮**（两个 tab 各一个「编辑」）自动补 `@click` 片段区分：`#btn-bian-ji--openform-update-row-id`。
+  分组后再改名，所以加一个新同名按钮**不会让已有按钮 id 漂移**。
+- **权限码不是身份**：列表页的「删除」与「批量删除」常共用 `DELETE:/x/**`，拿它当 id 会把两个按钮并成一个。
+- `sort` 按页面上的文档序（1..n），权限管理里按这个顺序排。
+- **不采集**：文案是插值表达式（`{{ t('common.add') }}`）、只有图标没有文字、`el-radio-button`
+  / `el-checkbox-button`（不是按钮）。这几种在构建日志里逐条点名。
+
+#### 包装组件上的权限码：唯一按钮时自动下放
+
+运行期 `v-hasPermi` 会把**整棵子树**一起藏掉，所以把权限码写在包装组件上（`el-dropdown` 最典型）是有意义的：
+
+```vue
+<el-dropdown v-hasPermi="['system:user:update-password', 'system:permission:assign-user-role']">
+  <el-button type="primary" link>更多</el-button>
+</el-dropdown>
+```
+
+这一行采集为**一条**按钮：名字 `更多`（插槽文案），权限码是外面那两个。规则：
+
+- 包装组件（非 `el-button` 的组件）上有权限码、且里面**恰好一个** `el-button` → 权限码下放给它；
+- 里面的按钮自己写了 `v-hasPermi` → 用按钮自己的，包装组件的**不覆盖**（就近优先）；
+- 包了**两个以上**按钮 → 说不清是谁的，不下放，构建日志点名到行，要求给具体按钮写 `v-meta="{ name: '…' }"`；
+- 一个按钮都没有（整块区域受控，例如只读区）→ 也不会自动进目录，同样点名。
+
+包装组件上写 `v-meta` 也是**同一行**，不是新的一条（和 `el-button` 上的覆盖语义一致）：
+
+```vue
+<!-- 一行：名字「更多操作」，权限码 outer:code，@click 仍是按钮自己的 -->
+<el-dropdown v-meta="{ name: '更多操作' }" v-hasPermi="['outer:code']">
+  <el-button link>更多</el-button>
+</el-dropdown>
+```
+
+- 包装层与按钮都写了 `v-meta` → 按钮赢（就近优先）；嵌套多层包装时里层赢；
+- 包装层包了多个按钮 → **不合并**，包装层自己是一行（你说的「更多操作」，里面的按钮各算各的）；
+- 页面锚点自己不算包装层（整页只有一个「新增」按钮时，页面不会因此改名叫那个按钮）。
+
+#### 逃生舱：`el-button` 上的 `v-meta` 是「覆盖值」
+
+插值文案 / 纯图标按钮读不出名字，只在这类按钮上补一个 `name` 就够了 —— 其余字段照旧可以不写：
+
+```vue
+<el-button v-hasPermi="['inspection:route:export']" v-meta="{ name: '导出' }" @click="exportExcel">
+  <Icon icon="ep:download" /> {{ t('common.export') }}
+</el-button>
+```
+
+- **一个按钮只产出一行**：`v-meta` 不会另造一条声明，它只是把同一行的名字/权限码/排序换成人写的值
+  （老版本这里会重复出两行，`metaId` 还不一样）。
+- 能覆盖的字段与页面上完全一致：`name` / `permission` / `order` / `visible`（`hidden`）等；
+  `v-meta:id` 也能写，用来钉死身份。
+- `page: true` / `directory: true` 在 `el-button` 上没有意义 → **直接构建失败**，不会静默忽略。
+- 只写 `permission` 不写 `name` 时，文案读不出来照样跳过（名字不能猜）。
+
+整页不想自动采集按钮：页面根标记写 `button: false`。这时**手写 `v-meta` 的按钮仍然采集**
+（`button: false` 关的是「自动」，不是「意图」）。
+
+### 页面壳：锚点在子组件上也能采到按钮
+
+有的页面把锚点放在壳组件上，按钮写在那个组件文件里：
+
+```vue
+<!-- system/menu/index.vue -->
+<script setup lang="ts">
+import MenuManagement from './MenuManagement.vue'
+</script>
+<template>
+  <MenuManagement v-meta="{ page: true, name: '菜单管理' }" />
+</template>
+<!-- 按钮在 MenuManagement.vue 里，靠插槽文案采集，那边不用写任何 v-meta -->
+```
+
+触发条件三合一，缺一个就不跳转（猜错会把别人的按钮挂到这一页，比漏采危险）：
+
+1. 锚点节点**自闭合 / 没有任何子节点**（带插槽的 `<ContentWrap v-meta>…<el-button/>…</ContentWrap>`
+   里按钮就在本文件，不需要也不允许跨文件）；
+2. 该组件是 `import X from './Y.vue'` 的**相对路径**导入（别名 `@ui-kit/...`、异步组件一律不猜，
+   只在构建日志里点一句）；
+3. 目标文件**自己没声明页面**（否则它已经是独立菜单，再当按钮来源会让同一批按钮挂两处）。
+
+壳里的按钮按文档序接在**本文件按钮之后**排 `sort`，并且归属到锚点那一页（不是壳组件的文件路径）。
+
+### 页面身份：`v-meta:id` 可以省了
+
+身份优先级：`v-meta:id` > 组件路径（`iot/alert/config/index` → `iot-alert-config`）> 名字拼音。
+组件路径来自文件位置，**改中文名不会改身份**；只有挪文件或改文件名才会。
+
+保留下来的三条老锚点（后端已存的行）不要动：`Fault-faultList`、`iot/assets`、`system/menu`。
+
+**为什么不拿 `data-source-loc` 当唯一标识**：它是「元素在源码里的行:列」，三个原因都不能当身份 ——
+① 同一位置换一个组件复用（复制粘贴页面、两个 tab 共用同一个区块）立刻撞成一条；
+② 往上加一行注释，全页身份集体漂移，后端已存的覆盖与授权全部错位；
+③ 它由 devtools 的 source locator 插件产出，是**排障标记**而不是业务声明，第三方页面包不带它。
+
+### 冲突一律构建失败（不静默挑一个）
+
+- 同一个中文名两个目录 / 两个中文名拼音撞成同一路径 → 目录声明冲突
+- 两条页面落到同一个 URL → 页面路径重复
+- 页面挂 `parent` 但该路径没有中文名 → 要求补 `parentName`
+- 按钮没有所属页面、或显式 id 重复且内容不同 → 构建失败
+
+拼音来自 `pinyin-pro`，从**宿主根**解析（宿主 `package.json` 声明即可，本包不引入依赖）。
+全站都写了显式 `path` 的项目永远不会加载它；只有真正需要推导时才解析，缺了会报错并给出
+「装 pinyin-pro」或「显式写 path」两条出路。
 
 `./page-packages` 提供依赖发现，`./menu-catalog` 提供纯构建采集，`./installed-menus` 裁剪未安装组件与空目录。包发布时须携带 pages 入口和 Vue 源文件；`pageCatalog()` 同样处理 node_modules 中显式选装的包。
 
 宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和 `src/views` 约定发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。
 
-宿主已有专用工作台时，可通过 `hostOverrides: ['scada/project/index']` 显式替换包的同路径页面。未声明的重复键仍报错，不允许两个包悄悄相互覆盖。
+宿主已有专用工作台时，可通过 `hostOverrides: ['scada/project/index']` 显式替换包的同路径页面。未声明的重复路径仍报错，不允许两个包悄悄相互覆盖。
 
 ## 页面菜单锚点
 
-页面必须声明稳定的 `v-meta:id`，`page: true` 入口才注册为业务页面。代码提供身份、组件定位与初始默认值；界面保存的元数据优先，保存与默认值相同的字段也固定为人工覆盖。宿主按后端生效路径装配路由，不用组件路径回退。CLI 和前端生成器只输出依赖/模板锚点，不生成菜单 SQL 或复制页面。
+模板最外层写 `v-meta` 的元素就是页面锚点（存量 69/69 都满足），所以 `page: true` 与 `v-meta:id` 都可以省。
+身份由组件路径给出，中文名只影响展示与目录路径 —— 改名不会改 URL、也不会丢授权。
+
+代码提供身份、组件定位与初始默认值；界面保存的元数据优先，保存与默认值相同的字段也固定为人工覆盖。
+宿主按后端生效路径装配路由，不用组件路径回退。CLI 和前端生成器只输出依赖/模板锚点，不生成菜单 SQL 或复制页面。
 
 ## 扩展点：资源贡献者（Spring 风格生命周期）
 

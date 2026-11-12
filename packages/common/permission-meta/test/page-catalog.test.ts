@@ -57,10 +57,18 @@ describe('依赖与菜单声明', () => {
     writeFileSync(file, `<template><div v-meta:id="other" v-meta="{ page: true, name: 'Other', path: '/items/other', parent: '/items', group: 'Conflict' }" /></template>`)
     expect(() => collectMenuCatalog(root, discoverPagePackages(root))).toThrow('目录声明冲突')
   })
-  it('页面必须有稳定锚点，不允许文件路径作为隐式身份', () => {
+  it('页面允许省略 v-meta:id：身份由组件路径推导，改名不换身份', () => {
     const root = fixture()
-    writeFileSync(path.join(root, 'node_modules/chosen/src/views/index.vue'), `<template><div v-meta="{ page: true, name: 'Page', path: '/page' }" /></template>`)
-    expect(() => collectMenuCatalog(root, discoverPagePackages(root))).toThrow('稳定的 v-meta:id')
+    const file = path.join(root, 'node_modules/chosen/src/views/index.vue')
+    writeFileSync(file, `<template><div v-meta="{ page: true, name: 'Page', path: '/page' }" /></template>`)
+    expect(collectMenuCatalog(root, discoverPagePackages(root)).menus.find((menu) => menu.type === 2)?.metaId).toBe(
+      'chosen:index',
+    )
+    // 只改中文名，身份不变（URL 与 metaId 都不动）。
+    writeFileSync(file, `<template><div v-meta="{ page: true, name: '改过的名字', path: '/page' }" /></template>`)
+    expect(collectMenuCatalog(root, discoverPagePackages(root)).menus.find((menu) => menu.type === 2)?.metaId).toBe(
+      'chosen:index',
+    )
   })
   it('静态元数据不执行表达式，也不默默接受无效声明', () => {
     const root = fixture()

@@ -1,6 +1,6 @@
 // 目录构建生命周期：beforeScan → scanFile(每文件) → afterScan → transform → beforeEmit → emit → afterEmit。
 // 扩展按 order 排序执行；单次构建里复用同一个扩展实例，跨文件状态在 beforeScan 里自行重置。
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'vue/compiler-sfc'
 import { collectVueFiles } from '../vite.ts'
@@ -38,7 +38,21 @@ export function collectCatalog(options: BuildCatalogOptions): CatalogSnapshot {
   const hostViews = options.hostViews ?? ['src/views']
   const application = readApplication(options.root)
   const log = options.log ?? (() => {})
-  const context: CatalogContext = { root: options.root, application, packages, hostViews, log }
+  // 同一文件可能被多个扩展/页面壳读取；缓存保证「一次构建只读一遍盘」，也保证读到的内容一致。
+  const sourceCache = new Map<string, string | undefined>()
+  const readSource = (absolute: string): string | undefined => {
+    const known = sourceCache.get(absolute)
+    if (known !== undefined) return known
+    let content: string | undefined
+    try {
+      content = existsSync(absolute) ? readFileSync(absolute, 'utf8') : undefined
+    } catch {
+      content = undefined
+    }
+    sourceCache.set(absolute, content)
+    return content
+  }
+  const context: CatalogContext = { root: options.root, application, packages, hostViews, log, readSource }
   const extensions = [...options.extensions].sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
   const draft = new CatalogDraftImpl(application)
   const sources = sourceRoots(options.root, application, packages, hostViews)
@@ -48,12 +62,8 @@ export function collectCatalog(options: BuildCatalogOptions): CatalogSnapshot {
   for (const source of sources) {
     for (const relative of collectVueFiles(source.views, ['.'])) {
       const absolute = path.join(source.views, relative)
-      let content: string
-      try {
-        content = readFileSync(absolute, 'utf8')
-      } catch {
-        continue
-      }
+      const content = readSource(absolute)
+      if (content === undefined) continue
       const file: CatalogSourceFile = {
         path: absolute,
         relativePath: relative,

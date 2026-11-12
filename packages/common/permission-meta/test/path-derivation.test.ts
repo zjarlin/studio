@@ -1,0 +1,670 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it } from 'vitest'
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { collectCatalog } from '../src/catalog/lifecycle.ts'
+import { menuCatalogExtension } from '../src/catalog/menu-extension.ts'
+import { collectMenuCatalog } from '../src/menu-catalog.ts'
+import { pinyinSlug, slugSegment } from '../src/catalog/pinyin-slug.ts'
+
+// 拼音来自宿主依赖，所以「能解析到」的那组用例必须挂在真实宿主上；
+// 「宿主没装」的那组用一个没有 node_modules 的空目录。
+const HOST = path.resolve(import.meta.dirname, '../../../../../ui')
+const HOST_PINYIN = path.join(HOST, 'node_modules/pinyin-pro')
+
+const roots: string[] = []
+afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
+
+/** 造一个最小宿主；`withPinyin` 决定它有没有 pinyin-pro。 */
+function host(files: Record<string, string>, options: { withPinyin: boolean }) {
+  const root = mkdtempSync(path.join(tmpdir(), 'path-derivation-'))
+  roots.push(root)
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', dependencies: {} }))
+  mkdirSync(path.join(root, 'src/views'), { recursive: true })
+  for (const [relative, content] of Object.entries(files)) {
+    const file = path.join(root, 'src/views', relative)
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(file, content)
+  }
+  if (options.withPinyin) {
+    mkdirSync(path.join(root, 'node_modules'), { recursive: true })
+    symlinkSync(HOST_PINYIN, path.join(root, 'node_modules/pinyin-pro'), 'dir')
+  }
+  return root
+}
+
+/** 页面：最外层那个 v-meta 就是页面锚点，不需要 page: true，也不需要 v-meta:id。 */
+const page = (meta: string) => `<template><div ${meta} /></template>`
+const meta = (extra: string, name = '故障上报记录') => `v-meta="{ name: '${name}', ${extra} }"`
+
+const catalogOf = (files: Record<string, string>) =>
+  collectMenuCatalog(host(files, { withPinyin: true }), [], ['src/views'])
+
+/** 取某类型的菜单，按页面上的文档序（sort）排好，方便断言按钮的先后。 */
+function ofType(catalog: ReturnType<typeof catalogOf>, type: number) {
+  return catalog.menus.filter((menu) => menu.type === type).sort((left, right) => left.sort - right.sort)
+}
+
+const BUTTONS = (inner: string) => `<template>
+  <div v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
+    ${inner}
+  </div>
+</template>`
+
+describe('拼音路径', () => {
+  it('中文逐音节转连字符，ASCII 原样保留', () => {
+    expect(pinyinSlug('维修管理', { root: HOST, what: '目录' })).toBe('wei-xiu-guan-li')
+    expect(pinyinSlug('故障上报记录', { root: HOST, what: '页面' })).toBe('gu-zhang-shang-bao-ji-lu')
+    expect(pinyinSlug('文字生成 3D', { root: HOST, what: '页面' })).toBe('wen-zi-sheng-cheng-3d')
+    expect(slugSegment('faultList', { root: HOST, what: '页面' })).toBe('faultList')
+    expect(slugSegment('repair-task', { root: HOST, what: '页面' })).toBe('repair-task')
+    expect(slugSegment('维修任务', { root: HOST, what: '页面' })).toBe('wei-xiu-ren-wu')
+  })
+
+  it('宿主没装 pinyin-pro 时点名缺什么，并给出两条出路', () => {
+    const root = host({}, { withPinyin: false })
+    expect(() => pinyinSlug('维修管理', { root, what: '目录名（parentName）' })).toThrow(/pinyin-pro/)
+    expect(() => pinyinSlug('维修管理', { root, what: '目录名（parentName）' })).toThrow(/显式写 path/)
+  })
+})
+
+describe('目录：中文名即路径', () => {
+  it('只写 parentName：目录路径取拼音，页面取文件位置', () => {
+    const catalog = catalogOf({ 'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")) })
+    const directory = catalog.menus.find((menu) => menu.type === 1)
+    const pageMenu = catalog.menus.find((menu) => menu.type === 2)
+    expect(directory).toMatchObject({ name: '维修管理', path: '/wei-xiu-guan-li' })
+    // 页面取文件位置，不取中文名 —— 改名字不该改 URL。
+    expect(pageMenu).toMatchObject({ path: 'faultList', component: 'Repair/faultList/index' })
+    expect(pageMenu?.parentMetaId).toBe(`directory:${directory?.path}`)
+  })
+
+  it('group 是 parentName 的同义词：存量写法不用改', () => {
+    const legacy = catalogOf({ 'Repair/faultList/index.vue': page(meta("group: '维修管理'")) })
+    const modern = catalogOf({ 'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")) })
+    expect(legacy.menus).toEqual(modern.menus)
+  })
+
+  it('parentName 递归三层：目录套目录，路径逐层拼拼音', () => {
+    const catalog = catalogOf({
+      'a/index.vue': page(meta("parentName: '运维中心', name: '设备'")),
+      'b/index.vue': page(meta("parentName: '设备', name: '巡检'")),
+      'c/index.vue': page(meta("parentName: '巡检', name: '路线'")),
+    })
+    const byName = new Map(catalog.menus.map((menu) => [menu.name, menu]))
+    // 一级：虚拟目录 /yun-wei-zhong-xin（目录按中文名取拼音）
+    expect(byName.get('运维中心')).toMatchObject({ type: 1, path: '/yun-wei-zhong-xin', parentMetaId: null })
+    // 二级：页面「设备」挂在它下面，路径取文件位置 a；目录只有一段，剥掉一层后为空，退回文件名
+    expect(byName.get('设备')).toMatchObject({ type: 2, path: 'a' })
+    expect(byName.get('设备')?.parentMetaId).toBe('directory:/yun-wei-zhong-xin')
+    // 三级：页面「巡检」挂在页面「设备」下，路径再拼一段
+    expect(byName.get('巡检')).toMatchObject({ type: 2, path: 'b' })
+    expect(byName.get('巡检')?.parentMetaId).toBe(byName.get('设备')?.metaId)
+    // 四级：同理
+    expect(byName.get('路线')).toMatchObject({ type: 2, path: 'c' })
+    expect(byName.get('路线')?.parentMetaId).toBe(byName.get('巡检')?.metaId)
+  })
+
+  it('显式声明 directory 的节点也能再套一层中文父级', () => {
+    const catalog = catalogOf({
+      'x/index.vue': page(meta("directory: true, name: '巡检管理', parentName: '运维中心'", '巡检管理')),
+      'y/index.vue': page(meta("parentName: '巡检管理'")),
+    })
+    const byName = new Map(catalog.menus.map((menu) => [menu.name, menu]))
+    expect(byName.get('运维中心')).toMatchObject({ type: 1, path: '/yun-wei-zhong-xin' })
+    expect(byName.get('巡检管理')).toMatchObject({ type: 1, path: 'xun-jian-guan-li' })
+    expect(byName.get('巡检管理')?.parentMetaId).toBe('directory:/yun-wei-zhong-xin')
+  })
+
+  it('同一中文名两个父亲直接报错，不静默挑一个', () => {
+    expect(() =>
+      catalogOf({
+        'a/index.vue': page(meta("parentName: '维修管理', parent: '/Repair'")),
+        'b/index.vue': page(meta("parentName: '维修管理', parent: '/Other'", '别的')),
+      }),
+    ).toThrow(/目录声明冲突/)
+  })
+
+  it('两个中文名拼音撞到同一路径时直接报错，不静默共用目录', () => {
+    expect(() =>
+      catalogOf({
+        'a/index.vue': page(meta("parentName: '维修管理'", '甲')),
+        'b/index.vue': page(meta("parentName: '维休管理'", '乙')),
+      }),
+    ).toThrow(/目录声明冲突/)
+  })
+
+  it('parentName 带「/」视为歧义，要求用 parent 写路径', () => {
+    expect(() => catalogOf({ 'a/index.vue': page(meta("parentName: '设备/维修管理'")) })).toThrow(
+      /parentName 是另一个节点的中文名/,
+    )
+  })
+
+  it('父目录没人给中文名时报错，而不是拿路径末段顶替', () => {
+    expect(() => catalogOf({ 'Repair/assign/index.vue': page(meta("parent: '/Repair'", '维修指派')) })).toThrow(
+      /还没有中文名/,
+    )
+  })
+
+  it('ASCII 名字原样当目录路径，不被小写成另一种写法', () => {
+    const catalog = catalogOf({ 'docs/index.vue': page(meta("parentName: 'FAQ'", '常见问题')) })
+    expect(catalog.menus.find((menu) => menu.type === 1)).toMatchObject({ name: 'FAQ', path: '/FAQ' })
+  })
+})
+
+describe('页面路径：文件位置，显式 path 永远赢', () => {
+  it('同组里有一条显式 parent，其余只写 parentName 的页面复用它，URL 不漂移', () => {
+    const catalog = catalogOf({
+      'Repair/repair-task/index.vue': page(meta("parentName: '维修管理', parent: '/Repair'", '维修任务')),
+      'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")),
+    })
+    const dirs = catalog.menus.filter((menu) => menu.type === 1)
+    expect(dirs).toHaveLength(1)
+    expect(dirs[0]).toMatchObject({ name: '维修管理', path: '/Repair' })
+    // 文件遍历顺序不该影响结果：两个页面都挂到 /Repair 下。
+    expect(catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.path).sort()).toEqual(['faultList', 'repair-task'])
+  })
+
+  it('不写 parentName 的页面是一级菜单，路径取文件位置', () => {
+    const catalog = catalogOf({ 'home/index.vue': page(meta('', '首页')) })
+    expect(catalog.menus).toHaveLength(1)
+    expect(catalog.menus[0]).toMatchObject({ path: '/home', parentMetaId: null, type: 2, name: '首页' })
+  })
+
+  it('非 index.vue 用文件名而不是文件夹名：同一目录放多个页面不会撞路径', () => {
+    const catalog = catalogOf({
+      'examples/crud.vue': page(meta("parentName: '功能示例'", '普通 CRUD')),
+      'examples/tree-table.vue': page(meta("parentName: '功能示例'", '左树右表')),
+    })
+    expect(catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.path).sort()).toEqual(['crud', 'tree-table'])
+  })
+
+  it('显式多段 path 保留文件夹链：嵌套页面不塌成 detail', () => {
+    const catalog = catalogOf({
+      'iot/plugin/index.vue': page(meta("parentName: '物联网', parent: '/iot'", '驱动插件')),
+      'iot/plugin/detail/index.vue': page(meta("parentName: '物联网', parent: '/iot', hidden: true", '插件详情')),
+    })
+    const paths = catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.path).sort()
+    expect(paths).toEqual(['plugin', 'plugin/detail'])
+  })
+
+  it('目录按拼音建、页面按文件链剥掉目录段：中文文件夹名也对得上', () => {
+    const catalog = catalogOf({
+      '报修/受理/index.vue': page(meta("parentName: '报修管理'", '受理')),
+      '报修/受理/待办/index.vue': page(meta("parentName: '报修管理'", '待办')),
+    })
+    // 目录 /bao-xiu-guan-li 只有一段：只剥一层，`报修/受理/待办` 保留成 `受理/待办`。
+    const paths = catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.path).sort()
+    expect(paths).toEqual(['shou-li', 'shou-li/dai-ban'])
+  })
+
+  it('显式 path 永远赢：页面用自己写的 URL，未写的页面跟着目录走', () => {
+    const catalog = catalogOf({
+      '维修/placed/index.vue': page(meta("parentName: '维修管理', parent: '/custom', path: '/custom/place'")),
+      '维保/保养/index.vue': page(meta("parentName: '维修管理'", '保养')),
+    })
+    const pages = catalog.menus.filter((menu) => menu.type === 2)
+    expect(pages.find((menu) => menu.name === '故障上报记录')?.path).toBe('place')
+    expect(pages.find((menu) => menu.name === '故障上报记录')?.parentMetaId).toBe('directory:/custom')
+    // 同组另一条只写 parentName 的页面对齐已登记目录，目录不会被拼音再建一个。
+    expect(pages.find((menu) => menu.name === '保养')?.path).toBe('bao-yang')
+    expect(pages.find((menu) => menu.name === '保养')?.parentMetaId).toBe('directory:/custom')
+  })
+
+  it('只写多段 path、不写父级的页面是独立一级页面，不凭空造目录', () => {
+    const catalog = catalogOf({
+      'system/dict/data/index.vue': page(meta("path: '/dict/type/data/:dictType', hidden: true", '字典数据')),
+    })
+    expect(catalog.menus.filter((menu) => menu.type === 1)).toHaveLength(0)
+    expect(catalog.menus[0]).toMatchObject({ path: '/dict/type/data/:dictType', parentMetaId: null })
+  })
+
+  it('推导出两条同 URL 的页面时直接报错，不靠后端路由二选一', () => {
+    expect(() =>
+      catalogOf({
+        'Repair/assign.vue': page(meta("parentName: '维修管理'", '维修指派')),
+        'Repair/assign/index.vue': page(meta("parentName: '维修管理'", '维修指派详情')),
+      }),
+    ).toThrow(/页面路径重复/)
+  })
+
+  it('缺 pinyin-pro 时只有真正需要推导 URL 的页面报错', () => {
+    const root = host(
+      { 'Reports/summary/index.vue': page(meta("parent: '/reports', parentName: '报表', path: '/reports/summary'", '汇总')) },
+      { withPinyin: false },
+    )
+    const catalog = collectMenuCatalog(root, [], ['src/views'])
+    expect(catalog.menus.map((menu) => menu.path).sort()).toEqual(['/reports', 'summary'])
+  })
+})
+
+describe('页面身份：不再强制 v-meta:id', () => {
+  it('没有 id 也能推导：组件路径去掉 /index', () => {
+    const catalog = catalogOf({ 'iot/alert/config/index.vue': page(meta("parent: '/iot', parentName: '物联网'", '告警配置')) })
+    expect(catalog.menus.find((menu) => menu.type === 2)?.metaId).toBe('demo:iot-alert-config')
+  })
+
+  it('非 index 页面用文件名', () => {
+    const catalog = catalogOf({ 'examples/crud.vue': page(meta('', '普通 CRUD')) })
+    expect(catalog.menus[0]?.metaId).toBe('demo:examples-crud')
+  })
+
+  it('显式 v-meta:id 优先于推导（存量 51 处写法继续有效）', () => {
+    const catalog = catalogOf({
+      'Fault/faultList/index.vue': `<template><div v-meta:id="'Fault-faultList'" v-meta="{ name: '故障上报记录' }" /></template>`,
+    })
+    expect(catalog.menus[0]?.metaId).toBe('demo:Fault-faultList')
+  })
+})
+
+describe('按钮：文案即名字，v-meta 全省', () => {
+    it('只要是个 el-button 就自动进权限管理：名字取插槽文案', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button @click="handleAdd">新增</el-button>
+        <el-button type="danger" @click="handleDelete">删除</el-button>`),
+    })
+    const actions = ofType(catalog, 3)
+    expect(actions.map((menu) => menu.name)).toEqual(['新增', '删除'])
+    expect(actions.map((menu) => menu.metaId)).toEqual(['demo:p#btn-xin-zeng', 'demo:p#btn-shan-chu'])
+    const host = catalog.menus.find((menu) => menu.type === 2)
+    expect(actions.every((menu) => menu.parentMetaId === host?.metaId)).toBe(true)
+    // 按钮不参与路由。
+    expect(actions.every((menu) => menu.path === '')).toBe(true)
+    expect(actions.every((menu) => menu.component === '')).toBe(true)
+  })
+
+  it('v-hasPermi 的权限码落库；一个按钮可以要求多个权限码（换行分隔）', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
+        <el-button v-hasPermi="['a:b:c', 'd:e:f']" @click="handleAudit">审核</el-button>`),
+    })
+    const actions = catalog.menus.filter((menu) => menu.type === 3)
+    expect(actions.find((menu) => menu.name === '新增')?.permission).toBe('inspection:route:add')
+    expect(actions.find((menu) => menu.name === '审核')?.permission).toBe('a:b:c\nd:e:f')
+  })
+
+  it('权限码不是身份：两个按钮共用同一权限码也不合并', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button v-hasPermi="['DELETE:/x/**']" @click="handleBatchDelete">批量删除</el-button>
+        <el-button v-hasPermi="['DELETE:/x/**']" @click="handleDelete(row.id)">删除</el-button>`),
+    })
+    const actions = catalog.menus.filter((menu) => menu.type === 3)
+    expect(actions.map((menu) => menu.metaId)).toEqual(['demo:p#btn-pi-liang-shan-chu', 'demo:p#btn-shan-chu'])
+    expect(actions.map((menu) => menu.permission)).toEqual(['DELETE:/x/**', 'DELETE:/x/**'])
+  })
+
+  it('同一页同名按钮用 @click 区分，且与文件里先后顺序无关', () => {
+    const forward = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button @click="openForm('create')">新增</el-button>
+        <el-button @click="openForm('update', row.id)">编辑</el-button>
+        <el-button @click="openForm('update', scope.row.id)">编辑</el-button>`),
+    }).menus.filter((menu) => menu.type === 3)
+    const backward = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button @click="openForm('update', scope.row.id)">编辑</el-button>
+        <el-button @click="openForm('update', row.id)">编辑</el-button>
+        <el-button @click="openForm('create')">新增</el-button>`),
+    }).menus.filter((menu) => menu.type === 3)
+    const ids = (list: typeof forward) => list.map((menu) => menu.metaId).sort()
+    expect(ids(forward)).toEqual(ids(backward))
+    expect(ids(forward)).toEqual([
+      'demo:p#btn-bian-ji--openform-update-row-id',
+      'demo:p#btn-bian-ji--openform-update-scope-row-id',
+      'demo:p#btn-xin-zeng',
+    ])
+    // 顺序不影响 id，但 sort 按文档序（输出按 metaId 排序，所以这里比集合）。
+    expect(forward.map((menu) => [menu.name, menu.sort]).sort((a, b) => Number(a[1]) - Number(b[1]))).toEqual([
+      ['新增', 1],
+      ['编辑', 2],
+      ['编辑', 3],
+    ])
+  })
+
+  it('文案与 @click 都相同的重复按钮只采集一次', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button @click="handleAdd">新增</el-button>
+        <el-button @click="handleAdd">新增</el-button>`),
+    })
+    expect(catalog.menus.filter((menu) => menu.type === 3)).toHaveLength(1)
+  })
+
+  it('插值文案不猜，跳过；纯图标按钮也跳过', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button @click="handleAdd">{{ t('common.add') }}</el-button>
+        <el-button @click="handleDelete"><Icon icon="ep:delete" /></el-button>
+        <el-button @click="handleOk">确定</el-button>`),
+    })
+    expect(catalog.menus.filter((menu) => menu.type === 3).map((menu) => menu.name)).toEqual(['确定'])
+  })
+
+  it('嵌套元素与图标不影响文案；空白折叠', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button @click="handleAdd">
+          <Icon class="mr-5px" icon="ep:plus" />
+          新增配置
+        </el-button>`),
+    })
+    expect(catalog.menus.filter((menu) => menu.type === 3).map((menu) => menu.name)).toEqual(['新增配置'])
+  })
+
+  it('el-radio-button / el-checkbox-button 不采集；只有 el-button 算按钮', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-radio-button label="day">日</el-radio-button>
+        <el-checkbox-button label="all">全选</el-checkbox-button>
+        <el-button-group>
+          <el-button @click="handlePrev">上一页</el-button>
+        </el-button-group>`),
+    })
+    expect(catalog.menus.filter((menu) => menu.type === 3).map((menu) => menu.name)).toEqual(['上一页'])
+  })
+
+  it('页面标 button: false 时整页不采集按钮', () => {
+    const catalog = catalogOf({
+      'p/index.vue': `<template><div v-meta="{ parentName: '巡检管理', name: '巡检路线', button: false }">
+        <el-button @click="handleAdd">新增</el-button></div></template>`,
+    })
+    expect(catalog.menus.filter((menu) => menu.type === 3)).toHaveLength(0)
+  })
+
+  it('显式写 v-meta 的组件仍然优先：名字与权限码用手写的', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <Auth v-meta="{ parentName: '巡检路线', name: '新增按钮', permission: 'x:y:z' }" />`),
+    })
+    const actions = catalog.menus.filter((menu) => menu.type === 3)
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toMatchObject({ name: '新增按钮', permission: 'x:y:z' })
+  })
+
+  it('el-button 上的 v-meta 是覆盖值：同一个按钮只产出一行（不重复采集）', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button v-hasPermi="['x:y:delete']" v-meta="{ name: '删除' }" @click="handleDelete">删除</el-button>
+        <el-button @click="handleAdd">新增</el-button>`),
+    })
+    const actions = ofType(catalog, 3)
+    // 负样本：把 `marked` 循环里的 `if (isButtonTag(...)) continue` 去掉 → 这里会变成 4 行。
+    expect(actions.map((menu) => menu.name)).toEqual(['删除', '新增'])
+    expect(actions.map((menu) => menu.metaId)).toEqual(['demo:p#btn-shan-chu', 'demo:p#btn-xin-zeng'])
+    expect(actions.map((menu) => menu.sort)).toEqual([1, 2])
+  })
+
+  it('插值文案的按钮：手写 name 就能采，只写 permission 仍跳过（名字不能猜）', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-button v-meta="{ name: '导出', permission: 'x:y:export' }" @click="handleExport">{{ label }}</el-button>
+        <el-button v-hasPermi="['x:y:audit']" @click="handleAudit">{{ label }}</el-button>`),
+    })
+    const actions = ofType(catalog, 3)
+    expect(actions.map((menu) => menu.name)).toEqual(['导出'])
+    expect(actions[0]).toMatchObject({ permission: 'x:y:export', sort: 1 })
+  })
+
+  it('button: false 只关自动采集：手写 v-meta 的按钮照采', () => {
+    const catalog = catalogOf({
+      'p/index.vue': `<template><div v-meta="{ parentName: '巡检管理', name: '巡检路线', button: false }">
+        <el-button @click="handleAdd">新增</el-button>
+        <el-button v-meta="{ name: '导出' }" @click="handleExport">{{ label }}</el-button></div></template>`,
+    })
+    expect(catalog.menus.filter((menu) => menu.type === 3).map((menu) => menu.name)).toEqual(['导出'])
+  })
+
+  it('el-button 上的 v-meta 声明 page / directory 直接报错', () => {
+    expect(() =>
+      catalogOf({
+        'p/index.vue': BUTTONS(`<el-button v-meta="{ page: true, name: '新增' }" @click="handleAdd">新增</el-button>`),
+      }),
+    ).toThrow(/el-button 上的 v-meta 只用来覆盖按钮字段/)
+  })
+
+  it('包装组件（el-dropdown）上的权限码下放给里面唯一的按钮', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-dropdown v-hasPermi="['system:user:update-password', 'system:permission:assign-user-role']">
+          <el-button type="primary" link>更多</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="reset">重置密码</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>`),
+    })
+    const actions = ofType(catalog, 3)
+    // 按钮名字仍是插槽文案；权限码来自包装组件（运行期它就把整棵子树一起藏起来）。
+    expect(actions.map((menu) => menu.name)).toEqual(['更多'])
+    expect(actions[0]?.permission).toBe('system:user:update-password\nsystem:permission:assign-user-role')
+  })
+
+  it('按钮自己写了 v-hasPermi 时，包装组件的权限码不覆盖它', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-dropdown v-hasPermi="['outer:code']">
+          <el-button v-hasPermi="['inner:code']">更多</el-button>
+        </el-dropdown>`),
+    })
+    expect(ofType(catalog, 3)[0]?.permission).toBe('inner:code')
+  })
+
+  it('包装组件的 v-meta 并进唯一按钮：一行，名字与权限码都取包装层', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-dropdown v-meta="{ name: '更多操作' }" v-hasPermi="['outer:code']">
+          <el-button link>更多</el-button>
+        </el-dropdown>`),
+    })
+    const actions = ofType(catalog, 3)
+    // 负样本：不把包装层 v-meta 并进按钮 → 这里会多出一行「更多操作」。
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toMatchObject({ name: '更多操作', permission: 'outer:code' })
+  })
+
+  it('包装层与按钮都写了 v-meta：按钮自己的字段赢（就近优先）', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-dropdown v-meta="{ name: '更多操作', permission: 'outer:code' }">
+          <el-button link v-meta="{ name: '更多' }">更多</el-button>
+        </el-dropdown>`),
+    })
+    const actions = ofType(catalog, 3)
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toMatchObject({ name: '更多', permission: 'outer:code' })
+  })
+
+  it('嵌套包装：两层各写一个字段，里层赢，仍只出一行', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-dropdown v-meta="{ name: '更多操作', permission: 'outer:code' }">
+          <el-tooltip v-meta="{ name: '更多' }">
+            <el-button link>更多</el-button>
+          </el-tooltip>
+        </el-dropdown>`),
+    })
+    const actions = ofType(catalog, 3)
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toMatchObject({ name: '更多', permission: 'outer:code' })
+  })
+
+  it('包装层写了 v-meta 但包了多个按钮：不合并，包装层自己仍是一行', () => {
+    const catalog = catalogOf({
+      'p/index.vue': BUTTONS(`
+        <el-dropdown v-meta="{ name: '更多操作' }">
+          <el-button @click="a">更多</el-button>
+          <el-button @click="b">设置</el-button>
+        </el-dropdown>`),
+    })
+    expect(ofType(catalog, 3).map((menu) => menu.name)).toEqual(['更多操作', '更多', '设置'])
+  })
+
+  it('包装组件里有多个按钮时不下放权限码，改为点名', () => {
+    const logs: string[] = []
+    const root = host(
+      {
+        'p/index.vue': BUTTONS(`
+        <el-dropdown v-hasPermi="['x:y:z']">
+          <el-button @click="a">更多</el-button>
+          <el-button @click="b">设置</el-button>
+        </el-dropdown>`),
+      },
+      { withPinyin: true },
+    )
+    collectMenuCatalog(root, [], ['src/views'], { log: (message) => logs.push(message) })
+    const actions = collectMenuCatalog(root, [], ['src/views']).menus.filter((menu) => menu.type === 3)
+    expect(actions.map((menu) => menu.permission)).toEqual(['', ''])
+    expect(logs.join('\n')).toMatch(/有 2 个按钮/)
+  })
+
+  it('被页面锚点当成页面壳的文件不再误报「文件没有页面锚点」', () => {
+    const logs: string[] = []
+    const root = host(
+      {
+        'system/menu/index.vue': `<script setup lang="ts">
+import MenuManagement from './MenuManagement.vue'
+</script>
+<template><MenuManagement v-meta="{ page: true, name: '菜单管理' }" /></template>`,
+        'system/menu/MenuManagement.vue': `<template><div>
+          <el-button v-hasPermi="['system:menu:create']">新增</el-button></div></template>`,
+      },
+      { withPinyin: true },
+    )
+    const catalog = collectMenuCatalog(root, [], ['src/views'], { log: (message) => logs.push(message) })
+    // 按钮已经挂到壳页面上，说明「有人管」。
+    expect(catalog.menus.filter((menu) => menu.type === 3).map((menu) => menu.name)).toEqual(['新增'])
+    expect(logs.join('\n')).not.toMatch(/没有页面锚点/)
+  })
+
+  it('真的没有页面锚点的文件仍然点名（壳之外）', () => {
+    const logs: string[] = []
+    const root = host(
+      {
+        'reports/export/index.vue': `<template><div>
+          <el-button v-hasPermi="['report:export:download']">导出</el-button></div></template>`,
+      },
+      { withPinyin: true },
+    )
+    collectMenuCatalog(root, [], ['src/views'], { log: (message) => logs.push(message) })
+    expect(logs.join('\n')).toMatch(/文件没有页面锚点，1 个权限码不会进菜单目录：report:export:download/)
+  })
+
+  it('页面壳：锚点是自闭合组件 + 相对导入 .vue 时，按钮归到壳页面', () => {
+    const catalog = catalogOf({
+      'pages/route/index.vue': `<script setup lang="ts">
+import RouteWorkspace from './RouteWorkspace.vue'
+</script>
+<template><RouteWorkspace v-meta="{ parentName: '巡检管理', name: '巡检路线' }" /></template>`,
+      'pages/route/RouteWorkspace.vue': `<script setup lang="ts">
+const handleAdd = () => {}
+const handleDelete = () => {}
+</script>
+<template><div>
+  <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
+  <el-button v-hasPermi="['inspection:route:remove']" @click="handleDelete">删除</el-button>
+</div></template>`,
+    })
+    const page = catalog.menus.find((menu) => menu.type === 2)
+    expect(page).toMatchObject({ name: '巡检路线', metaId: 'demo:pages-route' })
+    const actions = ofType(catalog, 3)
+    expect(actions.map((menu) => menu.name)).toEqual(['新增', '删除'])
+    expect(actions.map((menu) => menu.metaId)).toEqual([
+      'demo:pages-route#btn-xin-zeng',
+      'demo:pages-route#btn-shan-chu',
+    ])
+    expect(actions.map((menu) => menu.permission)).toEqual(['inspection:route:add', 'inspection:route:remove'])
+    // 按钮挂在「壳页面」上，而不是壳组件文件自己的路径（那个文件没有页面锚点）。
+    expect(actions.every((menu) => menu.parentMetaId === page?.metaId)).toBe(true)
+    expect(catalog.menus.filter((menu) => menu.type === 2)).toHaveLength(1)
+  })
+
+  it('页面壳：壳里的按钮接在本文件按钮之后排 sort，而不是各自从 1 开始', () => {
+    const catalog = catalogOf({
+      'pages/route/index.vue': `<script setup lang="ts">
+import RouteWorkspace from './RouteWorkspace.vue'
+</script>
+<template><div>
+  <RouteWorkspace v-meta="{ page: true, parentName: '巡检管理', name: '巡检路线' }" />
+  <el-button @click="handleExport">导出</el-button>
+</div></template>`,
+      'pages/route/RouteWorkspace.vue': `<template><div>
+  <el-button @click="handleAdd">新增</el-button>
+  <el-button @click="handleDelete">删除</el-button>
+</div></template>`,
+    })
+    expect(
+      ofType(catalog, 3).map((menu) => [menu.name, menu.sort]),
+    ).toEqual([
+      ['导出', 1],
+      ['新增', 2],
+      ['删除', 3],
+    ])
+  })
+
+  it('页面壳：别名导入不猜 —— 不采集按钮、不抛错，只留一条日志', () => {
+    const root = host(
+      {
+        'pages/route/index.vue': `<script setup lang="ts">
+import RouteWorkspace from '@ui-kit/components/RouteWorkspace.vue'
+</script>
+<template><RouteWorkspace v-meta="{ parentName: '巡检管理', name: '巡检路线' }" /></template>`,
+      },
+      { withPinyin: true },
+    )
+    const logs: string[] = []
+    const snapshot = collectCatalog({
+      root,
+      packages: [],
+      hostViews: ['src/views'],
+      extensions: [menuCatalogExtension()],
+      log: (message) => logs.push(message),
+    })
+    expect(snapshot.menus.filter((menu) => menu.type === 3)).toHaveLength(0)
+    expect(logs.filter((line) => line.includes('别名'))).toHaveLength(1)
+  })
+
+  it('页面壳：壳自己也声明 page 时不跳转（否则同一批按钮会挂两处）', () => {
+    const catalog = catalogOf({
+      'pages/route/index.vue': `<script setup lang="ts">
+import RouteWorkspace from './RouteWorkspace.vue'
+</script>
+<template><RouteWorkspace v-meta="{ parentName: '巡检管理', name: '巡检路线' }" /></template>`,
+      'pages/route/RouteWorkspace.vue': `<template><div v-meta="{ page: true, name: '巡检工作台' }">
+  <el-button @click="handleAdd">新增</el-button>
+</div></template>`,
+    })
+    const pages = catalog.menus.filter((menu) => menu.type === 2)
+    expect(pages.map((menu) => menu.name).sort()).toEqual(['巡检工作台', '巡检路线'])
+    const actions = catalog.menus.filter((menu) => menu.type === 3)
+    expect(actions.map((menu) => menu.name)).toEqual(['新增'])
+    expect(actions[0]?.parentMetaId).toBe(pages.find((menu) => menu.name === '巡检工作台')?.metaId)
+  })
+
+  it('页面锚点带插槽时不跳转：按钮仍按本文件采集', () => {
+    const catalog = catalogOf({
+      'pages/route/index.vue': `<script setup lang="ts">
+import ContentWrap from '@ui-kit/components/ContentWrap.vue'
+</script>
+<template><ContentWrap v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
+  <el-button @click="handleAdd">新增</el-button>
+</ContentWrap></template>`,
+    })
+    const page = catalog.menus.find((menu) => menu.type === 2)
+    const actions = ofType(catalog, 3)
+    expect(actions.map((menu) => menu.name)).toEqual(['新增'])
+    expect(actions[0]?.parentMetaId).toBe(page?.metaId)
+  })
+
+  it('没有页面锚点的文件不采集按钮（组件内部实现不进菜单）', () => {
+    const catalog = catalogOf({
+      'components/BizAddBtn.vue': `<template><div>
+        <el-button @click="handleAdd">新增</el-button></div></template>`,
+    })
+    expect(catalog.menus).toEqual([])
+  })
+})

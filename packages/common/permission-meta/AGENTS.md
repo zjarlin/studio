@@ -39,15 +39,47 @@ installPermissionMeta(app, { granted: () => session.permissions })
 <div v-meta="{ name: '查询区域', group: 'query' }">…</div>
 <BizAddBtn v-meta />
 <div v-meta:id="admin_area" v-permission-meta>仅管理员可见</div>
+
+<!-- 菜单：只打中文名，路径自动生成 -->
+<div v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
+  <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
+</div>
 ```
 
 ## 必须守住的规则
 
 - 采集入口只有 `v-meta`：没有标记的节点不进树，黑名单标签（`el-*`/`a-*`/原生标签）显式标记才采集。
-- `metaId` 优先级：`v-meta:id` > 业务组件兜底 `biz:<组件相对路径>` > 页面区块兜底 `page:<文件相对路径>:<文档序索引>`。
+  **唯一例外是 `el-button`**：菜单扩展会自动把它的插槽文案收成 `type: 3` 的按钮，不需要任何标记。
+- 元树的 `metaId` 优先级：`v-meta:id` > 业务组件兜底 `biz:<组件相对路径>` > 页面区块兜底 `page:<文件相对路径>:<文档序索引>`。
 - 被别的模板当组件标签使用的 `.vue`，其内部标记整棵剔除；只在「使用它的页面」产生一个 `biz:` 节点。
 - `v-meta` 编译后必须删净，产物里不得残留指令或对应的 `resolveDirective('meta')`。
 - 不要为了「少写 id」引入运行期推导：`metaId` 必须是编译期常量。
+- 菜单声明的「名字树」规则（`catalog/menu-extension.ts`）：
+  - **名字是事实源，路径只是它的投影**。`parentName`（旧名 `group`）指向树上的任意节点，**可递归多层**；
+    目录与页面都可以当父级，不是「只能两层目录」。
+  - **目录按中文名取拼音**（`维修管理` → `/wei-xiu-guan-li`），**页面按文件位置取路径**
+    （`Repair/faultList/index.vue` → `faultList`）。页面**不**用中文名：名字会改，URL 不该跟着改。
+  - 显式 `parent` / `path` 永远优先，不允许「顺手规范化」成拼音：存量 URL 就是这样保住的。
+    升级本包对存量的验收口径是 **0 URL 漂移、0 metaId 漂移**（40 页面 / 9 目录实测）。
+  - 页面身份：`v-meta:id` > 组件路径 > 名字拼音。**`v-meta:id` 可以省**（51 处存量写法继续有效，
+    三条老锚点 `Fault-faultList`、`iot/assets`、`system/menu` 不要动）。
+  - 按钮身份：`<页面>#btn-<文案拼音>`，同名按钮追加 `@click` 片段。**权限码不是身份**——
+    一个 API 权限常被多个按钮共用（列表页的「删除」与「批量删除」都是 `DELETE:/x/**`），拿它当 id 会并成一个。
+  - **按钮上的 `v-meta` 是覆盖值，不是第二条声明**：同一个 `el-button` 只产出一行（名字/权限码/`sort`
+    换成人写的值）。这条曾经是缺陷：两处各推一条 action，`metaId` 不同所以重复检测也拦不住，
+    按钮在权限管理里出两行。`button: false` 只关自动采集，手写 `v-meta` 的按钮照采。
+  - **包装组件上的权限码下放给里面唯一的按钮**：运行期 `v-hasPermi` 藏的是整棵子树，所以
+    `<el-dropdown v-hasPermi="[…]"><el-button>更多</el-button></el-dropdown>` 采成一条（名字取文案、
+    权限码取外层）。按钮自己写了就用自己的；包里有 2 个以上按钮不下放，只记日志点名到行。
+    包装层写 `v-meta` 也是**同一行**（不是新的一条）：按钮自己的字段赢，嵌套包装里层赢，
+    包多个按钮则不合并、包装层单独一行。页面锚点自己不算包装层。
+  - **页面壳**（`<MenuManagement v-meta="{ page: true }" />` + 按钮写在 `MenuManagement.vue`）会自动跨文件采集，
+    条件三合一：锚点无子节点 + 相对路径导入 `.vue` + 目标文件自己没声明 `page: true`。别名/异步组件不猜，
+    只记日志。壳里的按钮接在本文件按钮之后排 `sort`（共享同一条序列，别让两批各自从 1 开始）。
+    壳文件**不再**被「文件没有页面锚点」点名（结论推迟到 `afterScan`，那时才知道谁被谁引用了）。
+  - 推导只在 `afterScan` 做，`scanFile` 只收集声明：单阶段解析会让结果取决于文件遍历顺序
+    （先读到的 group-only 页面抢先用拼音定目录，顶掉同组里显式写的 parent）。
+  - 详情与示例见 README「按依赖装配页面与菜单」。
 
 ## 权限指令降级（`./directive`）
 
@@ -76,7 +108,7 @@ installPermissionMeta(app, { granted: () => session.permissions })
 
 ```bash
 pnpm typecheck     # tsc --noEmit
-pnpm test          # 22 条回归：采集规则、黑盒不外泄、运行期判定
+pnpm test          # 采集规则、黑盒不外泄、运行期判定、路径推导
 pnpm build         # 产出 dist/ 与 d.ts
 pnpm pack          # build + 打成宿主可直接 file: 依赖的 tgz
 pnpm demo:install  # 示例是独立小工程，自带 lockfile
@@ -133,6 +165,6 @@ cd studio/packages/common/permission-meta && pnpm pack     # → zjarlin-permiss
 
 ### 页面装配规则
 
-`v-meta` 中 `page: true` 声明页面默认菜单；`v-meta:id` 与包名决定身份。宿主后端负责人工覆盖和角色授权，插件只生成契约。测试包含依赖卸载、确定性、冲突和无效声明；消费宿主另有实际 Vite 构建回归。
+模板最外层的 `v-meta` 就是页面锚点（`page: true` 可选）；身份由包名 + `v-meta:id`（可省，省了用组件路径）决定。`el-button` 的文案自动成为 `type: 3` 按钮，`v-hasPermi` 的值落进 `permission`。宿主后端负责人工覆盖和角色授权，插件只生成契约。测试包含依赖卸载、确定性、冲突和无效声明；消费宿主另有实际 Vite 构建回归。
 
 宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和 `src/views` 约定发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。

@@ -27,6 +27,8 @@ export interface AstNode {
   children?: AstNode[]
   /** v-if / v-else-if / v-else 分支；指令节点自身不带 props。 */
   branches?: AstNode[][]
+  /** 文本节点（type 2）与插值节点（type 5）的原文/表达式。 */
+  content?: string
   loc?: { start: { line: number; column: number } }
 }
 
@@ -105,10 +107,17 @@ export interface MarkedHit {
   node: AstNode
   /** v-meta:id="…"；优先级最高。 */
   explicitId?: string
-  /** v-meta="{ name, desc, group }" 里读到的字面量字段。 */
+  /** v-meta="{ name, desc, parentName, … }" 里读到的字面量字段。 */
   fields: Record<string, string>
   /** 同一节点上的 v-permission-meta 指令。 */
   permissionProps: AstProp[]
+  /**
+   * 节点是否位于模板最外层（`<template>` 的直属子节点）。
+   *
+   * 页面锚点就是这个位置：全仓 69 个页面标记都在最外层元素上，
+   * 所以「最外层标记 = 页面」对存量零破坏，也省掉了「必须写 page: true」。
+   */
+  atTemplateRoot: boolean
   /** 采集告警（不阻断构建）。 */
   issues: string[]
 }
@@ -117,7 +126,7 @@ function directivesOf(node: AstNode): AstProp[] {
   return (node.props ?? []).filter((prop) => prop.type === 7)
 }
 
-function directivesNamed(node: AstNode, name: string): AstProp[] {
+export function directivesNamed(node: AstNode, name: string): AstProp[] {
   return directivesOf(node).filter((prop) => prop.name === name)
 }
 
@@ -127,18 +136,25 @@ function directivesNamed(node: AstNode, name: string): AstProp[] {
  * 顺序必须与编译期注入时完全一致（同一个函数、同一条下钻规则），否则按索引兜底的 metaId 会错位。
  */
 export function walkMarked(root: AstNode, visit: (hit: MarkedHit) => void): void {
-  const step = (node: AstNode): void => {
+  const step = (node: AstNode, atTemplateRoot: boolean): void => {
     if (directivesNamed(node, META_DIRECTIVE).length > 0) {
-      visit(readMarked(node))
+      const hit = readMarked(node)
+      hit.atTemplateRoot = atTemplateRoot
+      visit(hit)
       // 组件是叶节点；原生元素 / <template> 继续下钻，好让标记后代拿到自己的 id。
       if (isComponentTag(node)) return
     } else if (isComponentTag(node)) {
       // 未标记的组件整棵子树都不采集，避免把 el-form/el-row 的内部结构扫进元树。
       return
     }
-    down(node, step)
+    // 只有「模板最外层」才算页面锚点：再往下的层级一律是区块。
+    for (const child of node.children ?? []) step(child, false)
+    for (const branch of node.branches ?? []) for (const child of branch) step(child, false)
   }
-  down(root, step)
+  // `<template>` 的 children 就是模板最外层元素。
+  for (const child of root.children ?? []) step(child, true)
+  // v-if / v-else 写在最外层时，分支里的元素同样是页面根。
+  for (const branch of root.branches ?? []) for (const child of branch) step(child, true)
 }
 
 /** 下钻一层：先 children，再 v-if/v-else 各分支。 */
@@ -148,12 +164,14 @@ function down(node: AstNode, step: (child: AstNode) => void): void {
 }
 
 /** 把一个标记节点的指令读成配置。 */
-function readMarked(node: AstNode): MarkedHit {
+export function readMarked(node: AstNode): MarkedHit {
   const issues: string[] = []
   const hit: MarkedHit = {
     node,
     fields: {},
     permissionProps: directivesNamed(node, PERMISSION_META_DIRECTIVE),
+    // 由 walkMarked 回填：readMarked 单独调用时不知道自己在树里的位置。
+    atTemplateRoot: false,
     issues,
   }
   for (const directive of directivesNamed(node, META_DIRECTIVE)) {
@@ -161,21 +179,21 @@ function readMarked(node: AstNode): MarkedHit {
     if (arg === 'id') {
       const value = readIdLiteral(directive.exp?.content)
       if (value === undefined || value === '') {
-        issues.push(`v-meta:id 只接受静态 id 字面量（v-meta:id="user_query_area" 或 v-meta:id="'page:x'"）：${describe(node)}`)
+        issues.push(`v-meta:id 只接受静态 id 字面量（v-meta:id="user_query_area" 或 v-meta:id="'page:x'"）：${describeNode(node)}`)
       } else {
         hit.explicitId = value
       }
       continue
     }
     if (arg !== undefined) {
-      issues.push(`v-meta 不支持参数 :${arg}（只支持 :id 或对象字面量）：${describe(node)}`)
+      issues.push(`v-meta 不支持参数 :${arg}（只支持 :id 或对象字面量）：${describeNode(node)}`)
       continue
     }
     const raw = directive.exp?.content
     if (raw === undefined) continue // <BizAddBtn v-meta /> 这类裸标记，只靠兜底 id。
     const fields = readObjectLiteral(raw)
     if (fields === undefined) {
-      issues.push(`v-meta 只接受字面量字符串/对象，无法静态解析：${describe(node)} → ${raw}`)
+      issues.push(`v-meta 只接受字面量字符串/对象，无法静态解析：${describeNode(node)} → ${raw}`)
       continue
     }
     for (const [key, value] of Object.entries(fields)) hit.fields[key] = value
@@ -183,15 +201,15 @@ function readMarked(node: AstNode): MarkedHit {
 
   if (isTemplateTag(node)) {
     if (hit.permissionProps.length > 0) {
-      issues.push(`v-permission-meta 在 <template> 上无效（Vue 会静默丢弃该指令），请把指令移到真正渲染的元素上：${describe(node)}`)
+      issues.push(`v-permission-meta 在 <template> 上无效（Vue 会静默丢弃该指令），请把指令移到真正渲染的元素上：${describeNode(node)}`)
     } else {
-      issues.push(`<template> 只作文档分组用，自身不渲染 DOM，也不会出现在运行时代码里：${describe(node)}`)
+      issues.push(`<template> 只作文档分组用，自身不渲染 DOM，也不会出现在运行时代码里：${describeNode(node)}`)
     }
   }
   return hit
 }
 
-function describe(node: AstNode): string {
+export function describeNode(node: AstNode): string {
   const tag = node.tag ?? '?'
   const start = node.loc?.start
   return start === undefined ? `<${tag}>` : `<${tag}> @${start.line}:${start.column}`
@@ -297,6 +315,30 @@ export function readObjectLiteral(source: string): Record<string, string> | unde
   return out
 }
 
+/**
+ * 读字符串数组字面量：`['system:user:create', 'system:user:update']`。
+ *
+ * 只认纯字符串元素；出现变量、展开、成员表达式就整体拒绝（返回 undefined），
+ * 让调用方按「没有写权限码」处理 —— 静态读不出来的东西不能猜。
+ */
+export function readArrayLiteral(source: string | undefined): string[] | undefined {
+  if (source === undefined) return undefined
+  const text = source.trim().replace(/;$/, '').trim()
+  if (!text.startsWith('[') || !text.endsWith(']')) return undefined
+  const body = text.slice(1, -1).trim()
+  if (body === '') return []
+  const items = splitTopLevel(body, ',')
+  // 尾逗号是 prettier 的默认格式（多行数组一定带），不能因此把整条权限码读丢。
+  if (items.length > 0 && items[items.length - 1]?.trim() === '') items.pop()
+  const out: string[] = []
+  for (const item of items) {
+    const parsed = readQuoted(item.trim())
+    if (parsed === undefined || parsed.rest.trim() !== '') return undefined
+    out.push(parsed.value)
+  }
+  return out
+}
+
 /** 对象键：标识符或字符串字面量。 */
 function readKey(text: string): string | undefined {
   if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(text)) return text
@@ -305,7 +347,7 @@ function readKey(text: string): string | undefined {
 }
 
 /** 按「不在引号里、括号平衡」的位置切分。 */
-function splitTopLevel(text: string, separator: string): string[] {
+export function splitTopLevel(text: string, separator: string): string[] {
   const parts: string[] = []
   let depth = 0
   let quote = ''
@@ -508,7 +550,7 @@ function toMetaNode(
 ): MetaNode | undefined {
   const plan = nodes.get(node)
   if (plan === undefined) {
-    issues.push(`内部错误：标记节点没有分配 metaId（${describe(node)}）`)
+    issues.push(`内部错误：标记节点没有分配 metaId（${describeNode(node)}）`)
     return undefined
   }
   const fields = hits.get(node)?.fields ?? {}

@@ -42,6 +42,14 @@ export interface CatalogContext {
   packages: readonly PagePackage[]
   hostViews: readonly string[]
   log(message: string): void
+  /**
+   * 按绝对路径读一个已扫描过的 .vue 原文；也可以读构建根下的任意文件（带缓存）。
+   *
+   * 用途是「页面壳」：`<MenuManagement v-meta="{ page: true, … }" />` 这种把锚点放在
+   * 子组件上的页面，按钮写在子组件文件里，而那个文件可能根本不在扫描目录（`src/workspace`）。
+   * 读不到返回 undefined，由调用方决定是报错还是跳过。
+   */
+  readSource(absolutePath: string): string | undefined
 }
 
 /** 一个待采集的源码文件。 */
