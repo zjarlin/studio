@@ -37,9 +37,10 @@ Studio 字典同时生成强类型枚举和静态标签目录。响应翻译优�
 
 Studio 函数默认使用 JEXL。函数体只能读取 `input` 并通过 `functions.call` 调用已声明依赖；运行时禁止创建对象、导入类、全局副作用、注解和 pragma。应用启用 Studio 时会从 `code_studio.lowcode_function` 读取最新定义，数据库版本优先于构建期快照，内容变更后下一次函数调用生效。Groovy 执行器只用于兼容存量函数，Studio 不允许新建 Groovy 函数。
 
-启用 `PAGE` 的实体 Controller 同时安装同一路径下的 `GET /metadata`，供普通业务页面读取
-版本化展示契约，不使用 Studio 编辑权限。端点继续受宿主认证与该资源的 REST 权限保护
-（如 `GET:/records/**`，或显式授予 `GET:/records/metadata`）。响应只包含展示字段、列和查询描述，
-不返回函数体或自定义操作。`label/orderNo/listVisible/formVisible/formControl` 从字段元数据编译进
-既有 PostgreSQL / SQLite 运行时契约；旧快照缺少新增展示信息时应重新发布契约。
-元数据保存、契约发布、后端重启和前端重新读取是不同阶段，不能把保存成功当作上线。
+`label/orderNo/listVisible/formVisible/formControl` 从字段元数据编译进既有 PostgreSQL / SQLite
+运行时契约，供生成器产出列表/表单的列定义；旧快照缺少新增展示信息时应重新发布契约。
+元数据保存、契约发布和后端重启是不同阶段，不能把保存成功当作上线。
+
+页面渲染不读后端契约：列表/表单由 avue（`avue-crud` / `avue-form`）按前端 `option` 驱动，
+列顺序、显隐、固定、排序与持久化归 avue 的列设置面板（`columnStateLoad` / `columnStateSave`）。
+原来的 `GET /metadata` 展示投影端点已随自研 `@zjarlin/metadata-ui` 一起删除。

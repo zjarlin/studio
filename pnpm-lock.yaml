@@ -139,18 +139,6 @@ importers:
         specifier: ^3.5.0
         version: 3.5.44(typescript@5.9.3)
 
-  packages/common/metadata-ui:
-    dependencies:
-      '@form-create/element-ui':
-        specifier: ^3.2.14
-        version: 3.3.6(vue@3.5.44(typescript@5.9.3))
-      element-plus:
-        specifier: ^2.9.0
-        version: 2.14.7(vue@3.5.44(typescript@5.9.3))
-      vue:
-        specifier: ^3.5.0
-        version: 3.5.44(typescript@5.9.3)
-
   packages/common/online-openapi:
     dependencies:
       element-plus:

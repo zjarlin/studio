@@ -45,14 +45,12 @@
       "@zjarlin/system-api/*": ["packages/system/system-api/src/*"],
       "@iot/*": ["packages/biz/iot/src/*"],
       "@scada/*": ["packages/biz/scada-ui/src/*"],
-      "@metadata-ui": ["packages/common/metadata-ui/src/index.ts"],
       "@studio/*": ["packages/*"],
       "@zjarlin/canvas-kernel": ["packages/common/canvas-kernel/src/index.ts"],
       "@zjarlin/canvas-kernel/*": ["packages/common/canvas-kernel/src/*"],
       "@zjarlin/devtools/*": ["packages/common/devtools/src/*"],
       "@zjarlin/element-picker/*": ["packages/common/element-picker/src/*"],
       "@zjarlin/permission-meta/*": ["packages/common/permission-meta/src/*"],
-      "@zjarlin/metadata-ui": ["packages/common/metadata-ui/src/index.ts"],
       // scada-ui 的入口在 packages/biz/scada-ui/pages.ts，包内源码另有 `src/` 前缀，
       // 直接写一条通配会把 `@zjarlin/scada-ui/src/...` 解析成 src/src/...，要分开写。
       "@zjarlin/scada-ui": ["packages/biz/scada-ui/pages.ts"],
