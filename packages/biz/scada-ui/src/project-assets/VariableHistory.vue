@@ -13,7 +13,7 @@ import {
 
 const props = defineProps<{
   assetId: string
-  /** 位号工程属性与报警限：量程用作固定 y 轴，报警限画阈值线。 */
+  /** 位号工程属性与告警限：量程用作固定 y 轴，告警限画阈值线。 */
   engineering?: { rangeMin?: number; rangeMax?: number } | null
   alarm?: { hihi?: number; hi?: number; lo?: number; lolo?: number } | null
 }>()

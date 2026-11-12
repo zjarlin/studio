@@ -17,7 +17,7 @@ export interface VariableReading {
   // 工程属性（量程）不在运行期读数里，由宿主用 mergeEngineering 从资产内容补上。
   rangeMin?: number
   rangeMax?: number
-  // 报警状态由宿主按位号报警限判定：NORMAL 或 HI/HIHI/LO/LOLO；解释器本身不判定报警。
+  // 告警状态由宿主按位号告警限判定：NORMAL 或 HI/HIHI/LO/LOLO；解释器本身不判定告警。
   alarm?: string
   alarmLimit?: number | null
   alarmLevel?: string | null

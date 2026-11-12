@@ -8,10 +8,10 @@ import java.sql.PreparedStatement
 import java.time.Duration
 import java.time.Instant
 
-/** 单个时间桶内的报警条数。 */
+/** 单个时间桶内的告警条数。 */
 data class AlarmCountBucket(val bucketAt: Long, val count: Long)
 
-/** 报警统计结果：总条数、累计时长与报警尖峰。 */
+/** 告警统计结果：总条数、累计时长与告警尖峰。 */
 data class AlarmReport(
     val total: Long,
     val durationMillis: Long,
@@ -20,7 +20,7 @@ data class AlarmReport(
     val buckets: List<AlarmCountBucket>,
 )
 
-/** 按位号（metric）分组的报警统计：白皮书要求定位到具体位号。 */
+/** 按位号（metric）分组的告警统计：白皮书要求定位到具体位号。 */
 data class MetricAlarmReport(
     val metricCode: String,
     val metricName: String?,
@@ -30,7 +30,7 @@ data class MetricAlarmReport(
     val peakCount: Long,
 )
 
-/** 可选的报警过滤条件：设备、级别、类型；均为并集语义（为空表示不过滤）。 */
+/** 可选的告警过滤条件：设备、级别、类型；均为并集语义（为空表示不过滤）。 */
 data class AlarmFilter(
     val deviceId: Long? = null,
     val levels: List<String> = emptyList(),
@@ -42,7 +42,7 @@ data class AlarmFilter(
 )
 
 /**
- * 报警统计：白皮书 §5.7.1「报警统计」要求自动给出位号的报警时长、报警尖峰及尖峰时刻。
+ * 告警统计：白皮书 §5.7.1「告警统计」要求自动给出位号的告警时长、告警尖峰及尖峰时刻。
  * 时长按每条告警的告警时刻到恢复时刻累计（未恢复按窗口末端截断，整体再按窗口裁剪）；
  * 尖峰指条数最多的固定时间桶。时间戳统一由 JDBC 读出后在内存聚合，因此不依赖方言差异，
  * 查询按租户隔离，并支持按设备/级别/类型过滤。
@@ -65,7 +65,7 @@ class AlarmStatisticsQueries(
         )
     }
 
-    /** 按位号分组统计，按累计时长倒序，便于快速定位报警最集中的位号。 */
+    /** 按位号分组统计，按累计时长倒序，便于快速定位告警最集中的位号。 */
     fun byMetric(from: Instant, to: Instant, bucketMillis: Long, filter: AlarmFilter = AlarmFilter()): List<MetricAlarmReport> {
         val rows = aggregate(from, to, bucketMillis, filter)
         return rows.groupBy { it.metricCode }

@@ -71,7 +71,7 @@ class ScadaRuntimeStore(
                 if (status in setOf("DISABLED", "WAITING", "STALE") || sample == null) {
                     ScadaVariableReading(asset.id, asset.code, asset.name, null, status, sample?.sampledAt)
                 } else {
-                    // 报警状态在计算提交时判定并持久化；这里只读取，不在查询时重算。
+                    // 告警状态在计算提交时判定并持久化；这里只读取，不在查询时重算。
                     sample.copy(code = asset.code, name = asset.name)
                 }
             }
@@ -152,7 +152,7 @@ class ScadaRuntimeStore(
         // 每个位号可以单独关闭归档或声明死区；未配置时维持每次采样都归档的旧行为。
         val definitions = claim.assets.filter { it.kind == "VARIABLE" }.associateBy { it.id }
         val archive = definitions.values.associate { it.id to archiveConfig(it.content) }
-        // 报警回差以上一次持久化的报警状态为基准；先读再删，保证即使关闭历史也能正确复位。
+        // 告警回差以上一次持久化的告警状态为基准；先读再删，保证即使关闭历史也能正确复位。
         val previousAlarm = connection.rows(
             "SELECT asset_id,alarm FROM iot_scada_variable_latest WHERE tenant_id=?",
             claim.tenantId,
@@ -164,7 +164,7 @@ class ScadaRuntimeStore(
             val previousState = previousAlarm[value.id] ?: "NORMAL"
             val alarm = definition?.let { evaluateAlarm(value.value, value.quality, alarmConfig(it.content), previousState) }
                 ?: ScadaAlarmState("NORMAL", null, null)
-            // 报警产生、升级与恢复写入既有告警记录表，供告警中心查询；状态未变时不写。
+            // 告警产生、升级与恢复写入既有告警记录表，供告警中心查询；状态未变时不写。
             if (definition != null) {
                 syncAlarm(connection, claim, definition, value, alarm, previousState, now)?.let(events::add)
             }
@@ -187,7 +187,7 @@ class ScadaRuntimeStore(
     }
 
     /**
-     * 位号报警的告警记录闭环，复用既有 `iot_fault_alarm` 表（与规则引擎同一张表、同一套查询）：
+     * 位号告警的告警记录闭环，复用既有 `iot_fault_alarm` 表（与规则引擎同一张表、同一套查询）：
      * 产生时插入 ACTIVE，状态升级/降级时更新同一条记录的等级与命中的限值，恢复时补 recover_time。
      * 只有状态发生变化才写库，避免每个采样周期反复产生记录。
      */
@@ -214,7 +214,7 @@ class ScadaRuntimeStore(
         if (raised && !wasRaised) {
             val alarmId = ids.generate(null)
             val alarmTime = Instant.now().utc()
-            val content = "${asset.name} 触发 ${alarm.state} 报警"
+            val content = "${asset.name} 触发 ${alarm.state} 告警"
             connection.execute(
                 """INSERT INTO iot_fault_alarm(id,create_time,deleted,tenant_id,rule_code,rule_name,alarm_level,alarm_status,
                        alarm_type,trigger_source,metric_code,metric_name,metric_value,threshold_value,alarm_content,alarm_time,process_status)
@@ -244,13 +244,13 @@ class ScadaRuntimeStore(
             )
         }
         if (raised && wasRaised) {
-            // 报警等级变化（如 HI → HIHI）就地更新，不产生第二条未恢复记录。
+            // 告警等级变化（如 HI → HIHI）就地更新，不产生第二条未恢复记录。
             if (active != null && previous != alarm.state) {
                 connection.execute(
                     """UPDATE iot_fault_alarm SET alarm_level=?,metric_value=?,threshold_value=?,alarm_content=?,
                            update_time=? WHERE id=?""",
                     alarm.level ?: "ALARM", text, alarm.limit?.toString(),
-                    "${asset.name} 触发 ${alarm.state} 报警", Instant.now().utc(), active,
+                    "${asset.name} 触发 ${alarm.state} 告警", Instant.now().utc(), active,
                 )
                 return IotAlarmEvent(
                     id = active,
@@ -266,7 +266,7 @@ class ScadaRuntimeStore(
                     metricName = asset.name,
                     metricValue = text,
                     thresholdValue = alarm.limit?.toString(),
-                    alarmContent = "${asset.name} 触发 ${alarm.state} 报警",
+                    alarmContent = "${asset.name} 触发 ${alarm.state} 告警",
                     processStatus = "PENDING",
                 )
             }

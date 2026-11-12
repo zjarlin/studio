@@ -14,7 +14,6 @@ dependencies:
   - ./iot-driver-binding: exported
   - ./iot-event: exported
   - ./iot-ingestion: exported
-  - ./iot-prediction: exported
   - ./iot-product: exported
   - ./iot-protocol: exported
   - ./iot-rule: exported

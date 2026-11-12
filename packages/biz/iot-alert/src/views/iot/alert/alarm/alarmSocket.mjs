@@ -76,7 +76,7 @@ const LEVEL_LABELS = {
   NORMAL: '一般',
   SERIOUS: '严重',
   CRITICAL: '严重',
-  ALARM: '报警',
+  ALARM: '告警',
   HI: '高限',
   HIHI: '高高限',
   LO: '低限',
@@ -92,7 +92,7 @@ export function alarmLevelLabel(level) {
  * 告警级别筛选/展示的统一选项。
  *
  * 同一个值域有三个来源：告警配置字典（1/3/5）、规则引擎级别（NORMAL/SERIOUS）、
- * 画面位号报警状态（HI/HIHI/LO/LOLO/ALARM）。页面不要各自写一份中英映射。
+ * 画面位号告警状态（HI/HIHI/LO/LOLO/ALARM）。页面不要各自写一份中英映射。
  */
 export const ALARM_LEVEL_OPTIONS = [
   { value: '1', label: '提示' },
@@ -101,28 +101,34 @@ export const ALARM_LEVEL_OPTIONS = [
   { value: 'SERIOUS', label: '严重' },
   { value: 'CRITICAL', label: '严重' },
   { value: 'NORMAL', label: '一般' },
-  { value: 'ALARM', label: '报警' },
+  { value: 'ALARM', label: '告警' },
   { value: 'HI', label: '高限' },
   { value: 'HIHI', label: '高高限' },
   { value: 'LO', label: '低限' },
   { value: 'LOLO', label: '低低限' }
 ]
 
+// 颜色按级别值判定，不用展示文案反推：`alarmLevelLabel` 对未知级别会兜底成「告警」，
+// 若拿文案比较，空级别会被误判成真实告警而标红。
+const DANGER_LEVELS = new Set(['5', 'ERROR', 'SERIOUS', 'CRITICAL'])
+const WARNING_LEVELS = new Set(['3', 'WARN', 'WARNING', 'ALARM', 'HI', 'HIHI'])
+const PRIMARY_LEVELS = new Set(['LO', 'LOLO'])
+
 /** 告警级别对应的标签颜色，未识别按 info 处理。 */
 export function alarmLevelTagType(level) {
-  const label = alarmLevelLabel(level)
-  if (label === '错误' || label === '严重') return 'danger'
-  if (label === '警告' || label === '报警' || label === '高限' || label === '高高限') return 'warning'
-  if (label === '低限' || label === '低低限') return 'primary'
+  const key = String(level ?? '').toUpperCase()
+  if (DANGER_LEVELS.has(key)) return 'danger'
+  if (WARNING_LEVELS.has(key)) return 'warning'
+  if (PRIMARY_LEVELS.has(key)) return 'primary'
   return 'info'
 }
 
 /** Element Plus 通知类型：恢复走 success，其余按级别取色。 */
 export function alarmNotificationType(type, level) {
   if (type === ALARM_RECOVERED) return 'success'
-  const label = alarmLevelLabel(level)
-  if (label === '错误' || label === '严重') return 'error'
-  if (label === '警告' || label === '报警' || label === '高限' || label === '高高限') return 'warning'
+  const key = String(level ?? '').toUpperCase()
+  if (DANGER_LEVELS.has(key)) return 'error'
+  if (WARNING_LEVELS.has(key)) return 'warning'
   return 'info'
 }
 

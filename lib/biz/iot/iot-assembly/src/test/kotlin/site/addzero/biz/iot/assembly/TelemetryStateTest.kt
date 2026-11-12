@@ -18,7 +18,7 @@ import java.time.LocalDateTime
  * 现场网关会稳定丢某一两个块：采集状态必须区分「部分点位异常」与「整轮失败」。
  *
  * 全坏才算 ERROR，并让退避真正生效；只是个别块坏时保持可用状态与最近成功时间，
- * 否则报警会把真正离线的设备淹没掉。
+ * 否则告警会把真正离线的设备淹没掉。
  */
 class TelemetryStateTest {
     @Test

@@ -11,7 +11,7 @@ import org.koin.core.annotation.Single
 import site.addzero.platform.web.Controller
 import java.time.Instant
 
-/** 报警记录查询 Controller：白皮书 §5.7.11「查询报警数据」与 §5.7.8 的类别/级别筛选。 */
+/** 告警记录查询 Controller：白皮书 §5.7.11「查询告警数据」与 §5.7.8 的类别/级别筛选。 */
 @Single
 class AlarmRecordController(
     private val queries: AlarmRecordQueries,
@@ -37,7 +37,7 @@ class AlarmRecordController(
                     ),
                 )
             }
-            // 报警 → 画面图元定位：SCADA 位号报警可反查到引用它的画面与图元，供界面一键跳转。
+            // 告警 → 画面图元定位：SCADA 位号告警可反查到引用它的画面与图元，供界面一键跳转。
             get("/target") {
                 val metricCode: String by call.queryParameters
                 call.respond(locator.locate(metricCode))

@@ -23,7 +23,7 @@ export const QUERY_CATEGORIES = [
     label: '分桶统计',
     timeColumn: 'sampled_at'
   },
-  { value: 'alarms', table: 'iot_fault_alarm', label: '报警记录', timeColumn: 'alarm_time' },
+  { value: 'alarms', table: 'iot_fault_alarm', label: '告警记录', timeColumn: 'alarm_time' },
   { value: 'events', table: 'iot_observed_event', label: '事件记录', timeColumn: 'received_at' }
 ]
 

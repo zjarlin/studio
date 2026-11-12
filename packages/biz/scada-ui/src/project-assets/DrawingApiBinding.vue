@@ -10,7 +10,7 @@ import { invokeProjectApi } from './api-polling'
 
 // 接口取值配置：接口资产 + 取值方式（字段路径 / 取值脚本）+ 有效期。
 //「试读选字段」由 ApiFieldProbe 承担（试读请求、变量 JSON、字段清单都在那里），
-// 这里只负责把选中的路径写回绑定；绑定整体（单位、小数位、报警值）仍由容器渲染。
+// 这里只负责把选中的路径写回绑定；绑定整体（单位、小数位、告警值）仍由容器渲染。
 const props = defineProps<{
   apis: { code: string; name: string }[]
   binding?: DrawingBinding

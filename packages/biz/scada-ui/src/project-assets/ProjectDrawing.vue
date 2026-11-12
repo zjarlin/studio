@@ -113,7 +113,7 @@ const props = defineProps<{
   viewId: string
   mode: 'edit' | 'run'
   plugins?: CanvasPlugin[]
-  /** 报警定位后的图元高亮：只影响展示，不写入文档。 */
+  /** 告警定位后的图元高亮：只影响展示，不写入文档。 */
   highlightNode?: string
   /** 调色板初始分类：页面设计器直接聚焦「页面」控件。 */
   initialCategory?: string
@@ -393,7 +393,7 @@ const now = ref(Date.now())
 const freshnessTimer = setInterval(() => {
   now.value = Date.now()
 }, 1000)
-// 运行期读数只带值/质量/报警；量程在资产内容里，先补上再交给运行态解析，
+// 运行期读数只带值/质量/告警；量程在资产内容里，先补上再交给运行态解析，
 // 这样位号量程才能驱动图元填充刻度。
 const mergedValues = computed(() => mergeEngineering(variableValues.value, resources.value))
 const readings = computed<Record<string, DrawingReading>>(() => {
@@ -410,7 +410,7 @@ useDrawingRuntimeEvents({
   readings: () => (document.value ? readings.value : {}),
   dispatch: dispatchEvent
 })
-// 画面里处于报警的图元：位号报警或画面报警值命中，供运行态提示。
+// 画面里处于告警的图元：位号告警或画面告警值命中，供运行态提示。
 const alarmed = computed(() =>
   Object.entries(readings.value)
     .filter(([, reading]) => reading.alarm)

@@ -12,7 +12,7 @@ import site.addzero.platform.persistence.DatabaseRuntime
 import java.nio.file.Path
 import kotlin.test.*
 
-/** 报警 → 画面图元定位：位号被哪些画面图元引用必须精确可查，且只读。 */
+/** 告警 → 画面图元定位：位号被哪些画面图元引用必须精确可查，且只读。 */
 class AlarmTargetLocatorTest {
     @Test
     fun `按位号身份精确定位到画面与图元`(@TempDir directory: Path) {

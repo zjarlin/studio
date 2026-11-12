@@ -156,7 +156,7 @@ const visibleEntries = computed(() =>
 )
 const filtered = computed(() => visibleEntries.value.length !== entries.value.length)
 const dirty = computed(() => editing.value && JSON.stringify(form) !== baseline.value)
-// 历史曲线的量程与报警限：从选中位号的内容里取，模板里不做类型断言。
+// 历史曲线的量程与告警限：从选中位号的内容里取，模板里不做类型断言。
 const selectedEngineering = computed(
   () =>
     (selected.value?.content.engineering as

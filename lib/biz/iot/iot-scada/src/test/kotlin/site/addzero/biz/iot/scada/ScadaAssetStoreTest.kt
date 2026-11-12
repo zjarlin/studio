@@ -81,7 +81,7 @@ class ScadaAssetStoreTest {
     fun `接口资产保存 Postman 配方并被画面 HTTP 动作引用`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
             val saved = store.saveResource(ScadaResourceSave(
-                expectedRevision = "0", code = "alarm_hook", name = "报警回调", kind = "API",
+                expectedRevision = "0", code = "alarm_hook", name = "告警回调", kind = "API",
                 content = mapOf(
                     "method" to "POST",
                     "url" to "https://example.test/hook/{{deviceId}}",

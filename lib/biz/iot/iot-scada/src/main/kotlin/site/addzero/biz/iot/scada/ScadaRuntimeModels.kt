@@ -16,7 +16,7 @@ data class ScadaVariableReading(
     val quality: String,
     val sampledAt: Long?,
     val message: String? = null,
-    /** 报警状态与命中的限值；未配置报警限时始终为 NORMAL。 */
+    /** 告警状态与命中的限值；未配置告警限时始终为 NORMAL。 */
     val alarm: String = "NORMAL",
     val alarmLimit: Double? = null,
     val alarmLevel: String? = null,

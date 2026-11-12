@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test
 import site.addzero.biz.iot.alarm.generated.entity.IotFaultAlarm
 import site.addzero.biz.iot.command.generated.entity.IotDeviceCommandLog
 import site.addzero.biz.iot.event.generated.entity.IotDeviceEvent
-import site.addzero.biz.iot.prediction.generated.entity.PowerFaultPrediction
 import site.addzero.biz.iot.protocol.generated.entity.IotProtocol
 import site.addzero.biz.iot.rule.generated.entity.IotRule
 import site.addzero.biz.iot.thing.generated.entity.IotThingModel
@@ -23,7 +22,6 @@ class LowcodeLogicalDeletionGenerationTest {
             IotProtocol::class.java,
             IotRule::class.java,
             IotThingModel::class.java,
-            PowerFaultPrediction::class.java,
         )
 
         assertTrue(entityTypes.all(BaseDeleted::class.java::isAssignableFrom))

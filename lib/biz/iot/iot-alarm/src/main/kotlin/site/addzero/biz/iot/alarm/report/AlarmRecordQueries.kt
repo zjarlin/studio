@@ -9,7 +9,7 @@ import java.sql.Timestamp
 import java.time.Duration
 import java.time.Instant
 
-/** 一条报警记录的精简视图。 */
+/** 一条告警记录的精简视图。 */
 data class AlarmRecord(
     val id: Long,
     val alarmTime: Instant?,
@@ -23,7 +23,7 @@ data class AlarmRecord(
     val deviceId: Long?,
 )
 
-/** 报警记录分页结果。 */
+/** 告警记录分页结果。 */
 data class AlarmRecordPage(val list: List<AlarmRecord>, val total: Long)
 
 /** 排序字段：仅允许白名单，避免把用户输入拼进 SQL。 */
@@ -35,7 +35,7 @@ enum class AlarmSortField(val column: String) {
 }
 
 /**
- * 内置 SQL 的记录查询：白皮书 §5.7.11 要求可查询报警数据，§5.7.8 要求支持按
+ * 内置 SQL 的记录查询：白皮书 §5.7.11 要求可查询告警数据，§5.7.8 要求支持按
  * 类别、级别等条件筛选。这里提供时间窗 + 设备/级别/类型过滤 + 白名单排序 + 分页，
  * 与统计查询共用 [AlarmFilter]，查询按租户隔离。
  */

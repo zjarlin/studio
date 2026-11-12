@@ -1,5 +1,5 @@
 /**
- * 把位号的工程属性贴到运行期读数上：运行期读数只带值/质量/报警，量程与单位在资产内容里。
+ * 把位号的工程属性贴到运行期读数上：运行期读数只带值/质量/告警，量程与单位在资产内容里。
  * 只补空缺（读数已有的字段不覆盖），因此宿主先贴过就以宿主为准，纯函数可重复调用。
  */
 import { fitShapeText } from './text-fit.mjs'
@@ -306,7 +306,7 @@ export function drawingReadings(
               fontSize: node.fontSize
             })
           : undefined
-      // 位号报警优先于画面上的字符串比对：位号定义里配了报警限就以位号状态为准。
+      // 位号告警优先于画面上的字符串比对：位号定义里配了告警限就以位号状态为准。
       // 画面自身的 alarmValue 只在不绑定租户变量（直接绑设备点位）时生效。
       const variableAlarm = typeof variable?.alarm === 'string' ? variable.alarm : 'NORMAL'
       const state =

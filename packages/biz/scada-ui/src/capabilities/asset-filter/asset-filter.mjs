@@ -13,7 +13,7 @@ export function queryTokens(query) {
     .filter(Boolean)
 }
 
-/** 资产的可检索文本：标识、名称、说明、单位与报警等级都要能搜到。 */
+/** 资产的可检索文本：标识、名称、说明、单位与告警等级都要能搜到。 */
 function haystack(asset) {
   const content = asset.content ?? {}
   const engineering = content.engineering ?? {}

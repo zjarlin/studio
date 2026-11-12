@@ -257,7 +257,7 @@ export function resolveValueDomain(auto, manual, fallback) {
 }
 
 /**
- * 设备点位 → 租户位号：位号用「设备 + 点位」引用采集点，趋势面板据此把工程属性与报警限
+ * 设备点位 → 租户位号：位号用「设备 + 点位」引用采集点，趋势面板据此把工程属性与告警限
  * 贴回对应的曲线。只保留能落在点位上的位号，非设备来源的位号不参与设备趋势。
  */
 export function pointVariables(assets) {
@@ -286,7 +286,7 @@ export function pointVariable(index, deviceId, key) {
 }
 
 /**
- * 报警限阈值线：只对「选了位号、且位号配了报警限」的曲线画线，
+ * 告警限阈值线：只对「选了位号、且位号配了告警限」的曲线画线，
  * 每条线标明来自哪个位号，避免把设备点位的原始值与位号量程混在一起。
  */
 export function pointAlarmLines(keys, index, deviceId) {
@@ -319,7 +319,7 @@ export function resolveEngineeringDomain(auto, engineering) {
   return { ...auto }
 }
 
-// 报警限阈值线：只保留配置了且为有限数的限值，顺序与 RealSCADA 一致（高高/高/低/低低）。
+// 告警限阈值线：只保留配置了且为有限数的限值，顺序与 RealSCADA 一致（高高/高/低/低低）。
 export function alarmThresholds(alarm) {
   if (!alarm) return []
   return [

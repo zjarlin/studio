@@ -30,7 +30,7 @@ export const CHART_PRESETS = {
     data: [
       { label: '运行', value: 60 },
       { label: '停机', value: 25 },
-      { label: '报警', value: 15 }
+      { label: '告警', value: 15 }
     ]
   },
   GAUGE: { kind: 'GAUGE', label: '液位', unit: '%', decimals: 1, min: 0, max: 100, data: [42] },

@@ -4,8 +4,8 @@ import site.addzero.platform.core.ValidationException
 
 internal const val VARIABLE_TABLE_COLUMNS = 24
 
-/** 变量点表列顺序；导出写表头，导入识别同名表头后跳过。末尾是归档配置、位号工程属性、报警限与设备换算。 */
-internal val VARIABLE_TABLE_HEADER = listOf("标识", "名称", "类型", "来源", "值/表达式", "设备", "点位", "有效秒数", "归档", "死区", "归档周期(秒)", "保留天数", "单位", "小数位", "量程下限", "量程上限", "说明", "低低限", "低限", "高限", "高高限", "报警等级", "换算系数", "换算偏移")
+/** 变量点表列顺序；导出写表头，导入识别同名表头后跳过。末尾是归档配置、位号工程属性、告警限与设备换算。 */
+internal val VARIABLE_TABLE_HEADER = listOf("标识", "名称", "类型", "来源", "值/表达式", "设备", "点位", "有效秒数", "归档", "死区", "归档周期(秒)", "保留天数", "单位", "小数位", "量程下限", "量程上限", "说明", "低低限", "低限", "高限", "高高限", "告警等级", "换算系数", "换算偏移")
 
 internal val VARIABLE_TABLE_TYPE_ALIASES = mapOf(
     "" to "number", "number" to "number", "数值" to "number", "数字" to "number",
@@ -149,7 +149,7 @@ private fun variableRow(line: Int, cells: List<String>, issues: ScadaTableIssues
 }
 
 /**
- * 报警限列（低低限、低限、高限、高高限、报警等级）；全部留空表示不配置报警。
+ * 告警限列（低低限、低限、高限、高高限、告警等级）；全部留空表示不配置告警。
  * 返回 null 表示该行已被判定为无效并记录了问题。
  */
 private fun alarmRow(line: Int, cells: List<String>, code: String, content: MutableMap<String, Any?>, issues: ScadaTableIssues): Unit? {
@@ -179,7 +179,7 @@ private fun alarmRow(line: Int, cells: List<String>, code: String, content: Muta
     if (hihiCell.isNotEmpty() && hihi == null) return null
     val level = levelCell.uppercase().takeIf { it.isNotEmpty() }
     if (level != null && level !in SCADA_ALARM_LEVELS) {
-        issues.add(line, code, "报警等级应为 WARN、ALARM 或 CRITICAL")
+        issues.add(line, code, "告警等级应为 WARN、ALARM 或 CRITICAL")
         return null
     }
     if (lolo != null || lo != null || hi != null || hihi != null || level != null) {
@@ -423,7 +423,7 @@ private fun sameVariable(current: ScadaAsset, row: ScadaTableRow): Boolean =
 private fun effectiveContent(content: Map<String, Any?>): Map<String, Any?> {
     val archive = archiveConfig(content)
     val trimmed = if (archive.enabled && !archive.gated) content - "history" else content
-    // 未配置工程属性或报警限的位号与省略等价，避免写入空块造成虚假修订。
+    // 未配置工程属性或告警限的位号与省略等价，避免写入空块造成虚假修订。
     val withoutEngineering = if (engineering(trimmed).empty) trimmed - "engineering" else trimmed
     return if (alarmConfig(withoutEngineering).configured) withoutEngineering else withoutEngineering - "alarm"
 }

@@ -38,7 +38,7 @@ function removeHeader(index: number) {
     <div class="api-form">
       <label>
         名称
-        <input v-model="form.name" :disabled="saving" placeholder="例如：报警回调" />
+        <input v-model="form.name" :disabled="saving" placeholder="例如：告警回调" />
       </label>
       <label>
         标识

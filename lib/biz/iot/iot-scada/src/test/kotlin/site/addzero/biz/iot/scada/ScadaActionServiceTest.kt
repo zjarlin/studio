@@ -260,7 +260,7 @@ class ScadaActionServiceTest {
                 ScadaResourceSave(
                     expectedRevision = "0",
                     code = "alarm_hook",
-                    name = "报警回调",
+                    name = "告警回调",
                     kind = "API",
                     content = mapOf(
                         "method" to "POST",

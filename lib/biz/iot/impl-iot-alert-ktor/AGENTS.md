@@ -3,7 +3,7 @@
 ## 职责边界
 
 - 只把告警落库事件接到 WebSocket：广播器、`/iot/alarm-ws` 端点、连接策略。
-- 不写告警业务：何时产生告警由 `iot-rule`（规则引擎）与 `iot-scada`（位号报警）决定，
+- 不写告警业务：何时产生告警由 `iot-rule`（规则引擎）与 `iot-scada`（位号告警）决定，
   它们只依赖 `iot-contracts` 的 `IotAlarmEventPublisher`。
 - 不做 REST 权限：告警通道是只读订阅，握手时按令牌校验身份，路由显式 `allowAnonymous`
   以免被 REST 鉴权插件按 HTTP 方法判权。

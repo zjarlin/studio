@@ -220,7 +220,7 @@ class SqliteAssemblyIntegrationTest {
     }
 
     @Test
-    fun `报警统计给出总条数时长与尖峰`(@TempDir directory: Path) {
+    fun `告警统计给出总条数时长与尖峰`(@TempDir directory: Path) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("alarm.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
             DatabaseRuntime.migrate(source, config)
@@ -282,7 +282,7 @@ class SqliteAssemblyIntegrationTest {
     }
 
     @Test
-    fun `报警记录可分页过滤排序`(@TempDir directory: Path) {
+    fun `告警记录可分页过滤排序`(@TempDir directory: Path) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("alarm-records.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
             DatabaseRuntime.migrate(source, config)
@@ -351,7 +351,7 @@ class SqliteAssemblyIntegrationTest {
             // 未命中返回空。
             assertEquals(0L, queries.page(base, base.plusSeconds(60), site.addzero.biz.iot.alarm.report.AlarmFilter(metric = "nope")).total)
 
-            // 目录（设备分类）过滤：只保留归属该分类的设备报警。
+            // 目录（设备分类）过滤：只保留归属该分类的设备告警。
             source.connection.use { connection ->
                 connection.execute("INSERT INTO iot_device_category(id,name,namespace,node_type) VALUES(1,'变电站','iot','DEVICE_CATEGORY')")
                 connection.execute("INSERT INTO device_category_mapping(device_id,iot_device_category_do_id) VALUES(962000004101,1)")

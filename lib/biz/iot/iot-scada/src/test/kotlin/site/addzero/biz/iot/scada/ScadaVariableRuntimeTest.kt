@@ -205,7 +205,7 @@ class ScadaVariableRuntimeTest {
     }
 
     @Test
-    fun `位号报警限在运行期判定并随最新值持久化`(@TempDir directory: Path) = runBlocking {
+    fun `位号告警限在运行期判定并随最新值持久化`(@TempDir directory: Path) = runBlocking {
         fixture(directory) { database, context, assets, store ->
             val level = assets.saveResource(internalVariable().copy(
                 content = internalVariable().content + ("alarm" to mapOf(
@@ -226,16 +226,16 @@ class ScadaVariableRuntimeTest {
             assertEquals("HI", high.alarm)
             assertEquals(90.0, high.alarmLimit)
             assertEquals("ALARM", high.alarmLevel)
-            // 死区回差：95 → 89 仍在报警，88 才复位。
+            // 死区回差：95 → 89 仍在告警，88 才复位。
             assertEquals("HI", cycle(now + 2000, 89).alarm)
             assertEquals("NORMAL", cycle(now + 3000, 88).alarm)
-            // 报警状态随最新值持久化：换一个运行存储实例读取仍能看到同一状态。
+            // 告警状态随最新值持久化：换一个运行存储实例读取仍能看到同一状态。
             assertEquals("HIHI", cycle(now + 4000, 120).alarm)
             val reloaded = ScadaRuntimeStore(database, assets, context).view().values.single()
             assertEquals("HIHI", reloaded.alarm)
             // 低低限优先于低限。
             assertEquals("LOLO", cycle(now + 5000, -1).alarm)
-            // 报警产生、升级与恢复写入既有告警记录表，供告警中心查询。
+            // 告警产生、升级与恢复写入既有告警记录表，供告警中心查询。
             val alarms = database.read { connection ->
                 connection.rows(
                     """SELECT alarm_status,alarm_level,metric_code,threshold_value,alarm_content FROM iot_fault_alarm
@@ -243,11 +243,11 @@ class ScadaVariableRuntimeTest {
                 ) { row -> listOf(row.getString("alarm_status"), row.getString("alarm_level"), row.getString("metric_code"),
                     row.getString("threshold_value"), row.getString("alarm_content")) }
             }
-            // 一次持续报警期间等级变化（HI → HIHI → LOLO）只维护同一条活动记录，恢复后归档：
+            // 一次持续告警期间等级变化（HI → HIHI → LOLO）只维护同一条活动记录，恢复后归档：
             // 第一条是已经恢复的 HI，第二条是仍在活动、等级与限值都更新到 LOLO 的那条。
             assertEquals(2, alarms.size, alarms.toString())
-            assertEquals(listOf("RECOVERED", "ALARM", "temperature", "90.0", "温度 触发 HI 报警"), alarms[0])
-            assertEquals(listOf("ACTIVE", "ALARM", "temperature", "0.0", "温度 触发 LOLO 报警"), alarms[1])
+            assertEquals(listOf("RECOVERED", "ALARM", "temperature", "90.0", "温度 触发 HI 告警"), alarms[0])
+            assertEquals(listOf("ACTIVE", "ALARM", "temperature", "0.0", "温度 触发 LOLO 告警"), alarms[1])
         }
     }
 

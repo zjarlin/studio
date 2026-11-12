@@ -10,7 +10,7 @@ import org.koin.core.annotation.Single
 import site.addzero.platform.web.Controller
 import java.time.Instant
 
-/** 报警统计 Controller：白皮书 §5.7.1 的报警时长、报警尖峰与尖峰时刻。 */
+/** 告警统计 Controller：白皮书 §5.7.1 的告警时长、告警尖峰与尖峰时刻。 */
 @Single
 class AlarmReportController(
     private val queries: AlarmStatisticsQueries,
@@ -23,7 +23,7 @@ class AlarmReportController(
                 val (start, end, bucketMillis, filter) = call.reportQuery()
                 call.respond(queries.summary(start, end, bucketMillis, filter))
             }
-            // 按位号分组：白皮书要求自动算定位号的报警时长与尖峰。
+            // 按位号分组：白皮书要求自动算定位号的告警时长与尖峰。
             get("/statistics/by-metric") {
                 val (start, end, bucketMillis, filter) = call.reportQuery()
                 call.respond(queries.byMetric(start, end, bucketMillis, filter))

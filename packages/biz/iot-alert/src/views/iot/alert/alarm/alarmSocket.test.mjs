@@ -60,7 +60,7 @@ test('告警级别展示中文，未知级别原样返回', () => {
   assert.equal(alarmLevelLabel('5'), '错误')
   assert.equal(alarmLevelLabel('ERROR'), '错误')
   assert.equal(alarmLevelLabel('HIHI'), '高高限')
-  // 画面位号的报警等级来自租户资产，可能是 WARN / ALARM / CRITICAL。
+  // 画面位号的告警等级来自租户资产，可能是 WARN / ALARM / CRITICAL。
   assert.equal(alarmLevelLabel('CRITICAL'), '严重')
   assert.equal(alarmLevelLabel('CUSTOM'), 'CUSTOM')
   assert.equal(alarmLevelLabel(undefined), '告警')
@@ -96,6 +96,7 @@ test('告警级别选项覆盖三套值域且都有中文', () => {
   assert.equal(labels.SERIOUS, '严重')
   assert.equal(labels.NORMAL, '一般')
   assert.equal(labels.HIHI, '高高限')
+  assert.equal(labels.ALARM, '告警')
   for (const item of ALARM_LEVEL_OPTIONS) {
     assert.match(item.label, /[\u4e00-\u9fa5]/, `${item.value} 应为中文标签`)
   }

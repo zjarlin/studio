@@ -218,7 +218,7 @@ class ScadaVariableTableTest {
     }
 
     @Test
-    fun `报警限列往返一致并拒绝顺序与等级错误`() {
+    fun `告警限列往返一致并拒绝顺序与等级错误`() {
         fun row(vararg cells: String) = cells.joinToString("\t")
         val text = listOf(
             VARIABLE_TABLE_HEADER.joinToString("\t"),
@@ -242,11 +242,11 @@ class ScadaVariableTableTest {
         val badOrder = text.replace("\t0\t10\t90\t100\tALARM", "\t\t90\t10\t\tALARM")
         val order = parseVariableTable(badOrder)
         assertTrue(order.rows.isEmpty(), order.rows.toString())
-        assertContains(order.list.single().message, "报警限顺序")
+        assertContains(order.list.single().message, "告警限顺序")
         val badLevel = text.replace("\tALARM", "\tHIGH")
         val level = parseVariableTable(badLevel)
         assertTrue(level.rows.isEmpty())
-        assertContains(level.list.single().message, "报警等级")
+        assertContains(level.list.single().message, "告警等级")
         val badBound = text.replace("\t90\t100\tALARM", "\t很高\t100\tALARM")
         val bound = parseVariableTable(badBound)
         assertTrue(bound.rows.isEmpty())

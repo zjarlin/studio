@@ -56,7 +56,7 @@ class PostgresScadaAssetTest {
                             """.trimIndent())
                         }
                     }
-                    // 依次跑：组态资产表 → 变量运行时 → 报警列 → 退役项目维度 → 销毁项目表。
+                    // 依次跑：组态资产表 → 变量运行时 → 告警列 → 退役项目维度 → 销毁项目表。
                     val migrations = listOf(
                         "V20261011_230000__scada_project_assets.sql",
                         "V20261011_234000__scada_variable_runtime.sql",

@@ -90,7 +90,7 @@ export function useProjectWorkspace(
   const archivedViewsError = ref('')
   const archivedViewsVisible = ref(false)
   let archivedViewsRequest = 0
-  // 报警定位后的图元高亮：只影响展示，不写入画面文档。
+  // 告警定位后的图元高亮：只影响展示，不写入画面文档。
   const highlightNode = ref('')
   const selectedViewId = ref('')
   const startViewId = ref('')

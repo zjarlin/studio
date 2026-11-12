@@ -101,7 +101,7 @@ export function resolveEngineeringDomain(
   auto: ValueDomain,
   engineering?: EngineeringRange | null
 ): ValueDomain
-/** 报警限阈值线，只含已配置的有限数值限值，顺序为高高/高/低/低低。 */
+/** 告警限阈值线，只含已配置的有限数值限值，顺序为高高/高/低/低低。 */
 export function alarmThresholds(alarm?: Partial<Record<'hihi' | 'hi' | 'lo' | 'lolo', unknown>> | null): AlarmThreshold[]
 
 export interface PointVariable {
