@@ -5,6 +5,3 @@ modules:
   - ./lib/common/*/*
   - ./lib/system/*
 
-plugins:
-  - ./build-tools/source-generation
-  - ./build-tools/dto-analysis

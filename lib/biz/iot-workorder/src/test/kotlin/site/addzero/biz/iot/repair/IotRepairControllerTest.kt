@@ -38,7 +38,6 @@ import site.addzero.platform.web.RequestCallContextProvider
 import site.addzero.platform.web.apiSecurityBoundary
 import site.addzero.platform.web.configureJwtAuthentication
 import site.addzero.platform.web.configurePlatformWeb
-import site.addzero.starter.openapi.installOpenApiController
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 class IotRepairControllerTest {
@@ -77,46 +76,6 @@ class IotRepairControllerTest {
         assertEquals("1", IotWorkOrderStatus.PROCESSING.code)
         assertEquals("2", IotWorkOrderStatus.COMPLETED.code)
         assertEquals("4", IotWorkOrderStatus.CANCELLED.code)
-    }
-
-    @Test
-    fun `generated openapi preserves repair paths summaries and groups`() = testApplication {
-        application {
-            configurePlatformWeb()
-            routing {
-                installOpenApiController(
-                    lowcodeContracts = listOf(
-                        runtimeApiContract(MALFUNCTION_CONTRACT_CODE),
-                        runtimeApiContract(TASK_CONTRACT_CODE),
-                    ),
-                )
-            }
-        }
-
-        val response = client.get("/v3/api-docs")
-        val document = jacksonObjectMapper().readTree(response.body<String>())
-        val createOperation = document["paths"]["/iot-malfunction/create"]["post"]
-        val malfunctionSchema = document["components"]["schemas"]["iotMalfunction_entity"]
-        val summaries = linkedSetOf<String>()
-        EXPECTED_ROUTES.forEach { (method, path) ->
-            val operation = document["paths"][path][method.lowercase()]
-            val group = if (path.startsWith("/iot-malfunction/")) {
-                "故障上报、查询和状态流转"
-            } else {
-                "维修任务查询、处理记录和状态流转"
-            }
-            summaries += operation["summary"].asString()
-            assertEquals(listOf(group), operation["tags"].values().asSequence().map { tag -> tag.asString() }.toList())
-        }
-
-        assertEquals(HttpStatusCode.OK, response.status)
-        assertEquals(
-            "#/components/schemas/iotMalfunction_entity",
-            createOperation["requestBody"]["content"]["application/json"]["schema"]["\$ref"].asString(),
-        )
-        assertEquals("IoT 故障上报", malfunctionSchema["description"].asString())
-        assertEquals("故障描述。", malfunctionSchema["properties"]["faultDescription"]["description"].asString())
-        assertEquals(EXPECTED_SUMMARIES, summaries)
     }
 
     @Test

@@ -95,15 +95,6 @@ class LowcodeIotCoreGenerationTest {
     }
 
     @Test
-    fun `product category migration removes queries emptied by inherited tree properties`() {
-        val sql = Path.of(PRODUCT_CATEGORY_EMPTY_QUERY_MIGRATION_PATH).toFile().readText()
-
-        assertTrue(sql.contains("model.model_code = 'iotProductCategory'"))
-        assertTrue(sql.contains("NOT EXISTS"))
-        assertTrue(sql.contains("condition.query_id = query.id"))
-    }
-
-    @Test
     fun `categories contain only base node properties`() {
         assertEquals(setOf(BaseNode::class.java), IotDeviceCategory::class.java.interfaces.toSet())
         assertEquals(setOf("id", "name", "namespace", "nodeType"), ImmutableType.get(IotDeviceCategory::class.java).props.keys)
@@ -220,9 +211,6 @@ class LowcodeIotCoreGenerationTest {
         assertEquals("数据", deviceExcel.sheetName)
     }
 }
-
-private const val PRODUCT_CATEGORY_EMPTY_QUERY_MIGRATION_PATH =
-    "../iot-contracts/src/main/lowcode-metadata/db/migration/V20260824_153000__drop_empty_product_category_queries.sql"
 
 private const val THING_MODEL_REUSE_MIGRATION_PATH =
     "../iot-contracts/src/main/resources/db/migration/V20260825_110100__reuse_thing_models.sql"

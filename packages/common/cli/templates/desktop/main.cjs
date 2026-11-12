@@ -14,7 +14,9 @@ protocol.registerSchemesAsPrivileged([
 const smoke = process.argv.includes("--desktop-smoke");
 const smokeData = process.argv.find((value) => value.startsWith("--desktop-smoke-data="));
 const resources = app.isPackaged ? process.resourcesPath : path.join(__dirname, "staged");
-const configuration = JSON.parse(syncFs.readFileSync(path.join(resources, "app.config.json"), "utf8"));
+// 构建期字段（appId / basePath / apiBase）来自打包时写出的 build-config.json；
+// 它们由 ui/.env 解析而来，运行期不随配置接口变化。
+const configuration = JSON.parse(syncFs.readFileSync(path.join(resources, "build-config.json"), "utf8"));
 const legacyDirectory = app.getPath("userData");
 let paths;
 let backend;

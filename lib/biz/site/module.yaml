@@ -4,7 +4,6 @@ description: 提供官网内容、客户线索、公开查询与后台维护 API
 
 apply:
   - ../../../build-config/persistence.module-template.yaml
-  - ../../../build-config/code-studio.module-template.yaml
   - ../../../build-config/dependency-injection.module-template.yaml
   - ../../../build-config/http-contract.module-template.yaml
 
@@ -18,8 +17,6 @@ dependencies:
   - $libs.jsoup
 
 test-dependencies:
-  - ../../common/compiler/lowcode-source
-  - ../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

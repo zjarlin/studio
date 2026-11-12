@@ -144,8 +144,8 @@ function onNativeEvent(event: IUIEvent) {
     return
   }
   if (props.editing) {
-    // 设计态双击只负责「打开属性」，不派发业务事件，也不改变编辑器选择。
-    if (type === 'DOUBLE_CLICK') {
+    // 设计态点击打开宿主表单；关闭后点击同一个对象也能重开，不派发业务事件。
+    if (type === 'CLICK' || type === 'DOUBLE_CLICK') {
       emit('open', nodeId)
     }
     return

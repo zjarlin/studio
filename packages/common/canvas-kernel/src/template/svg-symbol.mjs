@@ -42,8 +42,6 @@ const UNSUPPORTED = {
   animatetransform: '不支持动画：运行态变化请用图元状态与事件绑定'
 }
 
-const VOID = new Set(['rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'image', 'stop'])
-
 /** 编译失败时带行列，编辑器可以直接定位到出错处。 */
 export class SvgSymbolError extends Error {
   constructor(message, source = '', offset = 0) {
@@ -184,7 +182,8 @@ function parseXml(source) {
       const open = readOpenTag(source, i)
       const node = { type: 'element', tag: open.tag, attrs: open.attrs, offset: i, children: [] }
       stack[stack.length - 1].children.push(node)
-      if (!open.selfClosing && !VOID.has(open.tag)) stack.push(node)
+      // SVG 是 XML：path 等图形既可自闭合，也可使用显式结束标签。
+      if (!open.selfClosing) stack.push(node)
       i = open.end
       continue
     }

@@ -24,3 +24,9 @@
 每个应用布局只挂载一个 `MenuSearch`，它同时提供常驻按钮与 `Ctrl/Cmd+K` 快捷键。弹窗支持输入过滤、方向键、Enter、Esc 和无结果提示，卸载时移除快捷键监听。关键词属于临时找菜单状态，不写进业务页面 URL；实际导航和浏览器历史由宿主处理。
 
 在消费仓库 `ui/` 执行 `pnpm test:navigation`、`pnpm typecheck:navigation`；浏览器回归运行 `MENU_E2E_URL=http://127.0.0.1:<端口> pnpm test:navigation:browser`，使用隔离权限与接口夹具，不需要真实账号。
+
+## 拖拽排序
+
+纵向展开菜单可传入 `canDrag(item)`、`canDrop({ source, target, position })` 并监听 `move`。
+`position` 为 `before` / `after`，鼠标所在标题行的上下半区决定插入位置，蓝线提示落点。
+默认关闭；组件不修改 `items`，保存与刷新由宿主处理，折叠或横向菜单不启用拖拽。

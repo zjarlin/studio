@@ -3,7 +3,7 @@
 ## 职责与真实入口
 
 - 本目录是 CLI 复制的 Vue 应用模板，不是独立平台工作台。应用壳、路由、偏好和示例可以在新目录中独立安装构建。
-- 默认配置只来自根 `app.config.json`；应用使用 `src/config.ts` 的 `appConfig`、`settings`、`resetSettings` 与 `resolveAssetUrl`。禁止将公司、账号、地址或部署目录写入源码。
+- 配置分两段：**构建期**只有 `ui/.env` 的 `VITE_*`（`VITE_APP_ID` / `VITE_BASE_PATH` / `VITE_API_BASE` / `VITE_DATA_MODE` / 兜底 `VITE_APP_TITLE`），**运行期**（标题、logo、主题色、locale、页签/页脚、登录页、DevTools 门控）由后端 `GET <apiBase>/system/app-config` 下发。应用使用 `src/config.ts` 的 `appConfig`、`settings`、`resetSettings`、`resolveAssetUrl` 与 `initializeConfigurationCenter`。禁止将公司、账号、地址或部署目录写入源码。
 - `src/main.ts` 装配 Vue、Element Plus 和路由。依赖版本以 `package.json` 与 `package-lock.json` 为准，不引用外部仓库 `node_modules` 或宿主私有页面。
 - `src/layout/` 负责布局与设置；`src/pages/` 负责路由页面；`src/features/examples/` 负责示例模型、持久化和文案。
 
@@ -21,13 +21,13 @@ resetSettings()
 
 ## 配置、生命周期与错误
 
-- `app.config.json` 必须保留版本和模板标识；`appId` 不得在初始化后随意改变，否则用户将进入新的浏览器存储空间。
+- `VITE_APP_ID` 不得在初始化后随意改变，否则用户将进入新的浏览器存储空间。仓库里不再有 `app.config.json`：运行期配置的默认值写在应用模块的 `db/migration/V20261112_200000__runtime_configuration_seed.sql`（`infra_config`，`category='ui'`），改它就是改「默认品牌」，改完等一个缓存窗口（默认 60 秒）生效，不必重新发版。
 - 业务页面由依赖包与稳定锚点声明并懒加载，生效菜单配置决定路径；登录、个人中心和 404 是壳的固定入口。
 - UI 偏好通过 Vue 响应式对象自动持久化，恢复默认只覆盖本应用的偏好。存储失败明确记录到控制台并保留当前内存状态。
 - 主题变量作用于 document 根节点，让 body 中的弹窗、抽屉、下拉框、加载遮罩与空态继承深色模式。禁止向具体业务页面散落全局白底补丁。
-- 线上排查入口（Vue DevTools）由 `packages/common/devtools` 提供，模板只负责三处接线：`vite.config.ts` 的 `vue({features:{prodDevtools:true}})` + `studioDevTools()`、`src/main.ts` 在 `createApp()` 之前 `await installDevTools()`、`app.config.json` 的 `devtools` 门控（默认仅 `super_admin`）。不得在本模板另复制客户端或手写 hook。
+- 线上排查入口（Vue DevTools）由 `packages/common/devtools` 提供，模板只负责三处接线：`vite.config.ts` 的 `vue({features:{prodDevtools:true}})` + `studioDevTools()`、`src/main.ts` 在 `createApp()` 之前 `await initializeConfigurationCenter()` + `await installDevTools()`、运行期配置 `devtools` 段门控（默认仅 `super_admin`）。不得在本模板另复制客户端或手写 hook。
 - 本地示例数据不代表服务端认证或持久化。真实业务的鉴权、API 错误与数据生命周期由宿主负责。
-- **管理 API 默认让浏览器直连后端**：`VITE_API_BASE` 写绝对地址（`VITE_BASE_URL` + `/admin-api`），`src/config.ts` 里 `VITE_API_BASE` 优先于 `app.config.json` 的 `apiBase`。理由：同源代理下浏览器 Network / DevTools 的「请求网址」只有 `http://localhost:5173/admin-api/**`，真实上游在 Node 进程里，排查时会被误当成后端地址。
+- **管理 API 默认让浏览器直连后端**：`VITE_API_BASE` 写绝对地址（`VITE_BASE_URL` + `/admin-api`），它是唯一的地址来源（`src/config.ts` 与 `vite.config.ts` 都走 `readBuildConfiguration`）。理由：同源代理下浏览器 Network / DevTools 的「请求网址」只有 `http://localhost:5173/admin-api/**`，真实上游在 Node 进程里，排查时会被误当成后端地址。
 - 确需代理时（后端仅本机可达 / 不允许跨域），`VITE_BASE_URL` 留空、`VITE_API_BASE` 用相对前缀，Vite 会原样转发到 `API_PROXY_TARGET`（默认 `http://127.0.0.1:48080`）；`vite.config.ts` 的 `apiBaseBanner` 会把两种模式都打印出来，只代理根相对前缀。后端 `API_PREFIX` 与前端 `apiBase` 必须一致，代理不改写前缀。生产静态部署由宿主配置反向代理。
 - 新功能优先从元数据与已有生成链路产出；不得手工修改可重复生成的业务页面来掩盖生成器缺陷。
 

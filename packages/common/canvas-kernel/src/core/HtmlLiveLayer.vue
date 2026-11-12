@@ -2,7 +2,8 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { HTML_LIVE_MESSAGE, HTML_LIVE_REPLY } from '../template/html-symbol.mjs'
 import { CANVAS_EVENT_TYPES } from '../events/event-map.mjs'
-import type { CanvasEventType, EventPayload } from '../plugin/types.d.mts'
+import type { CanvasEventType } from '../events/event-map.mjs'
+import type { EventPayload } from '../plugin/types.d.mts'
 
 const KNOWN_EVENTS = new Set<string>(CANVAS_EVENT_TYPES)
 

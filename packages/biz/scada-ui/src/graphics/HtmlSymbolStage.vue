@@ -6,6 +6,7 @@ import {
   htmlLiveDocument
 } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import { symbolPalette, type SymbolState } from './catalog.mjs'
+import { vueSymbolRuntimeScripts } from './symbol-vue-runtime.mjs'
 
 // HTML 图元的所见即所得预览。
 //
@@ -39,7 +40,8 @@ const document = computed(() => {
         html: props.html,
         width: props.width,
         height: props.height,
-        palette: palette.value
+        palette: palette.value,
+        runtimeScripts: vueSymbolRuntimeScripts(props.html)
       }).document
     } catch {
       // 构建失败（外部资源等）回落到静态排版，错误信息由编辑器下方给出。
@@ -60,18 +62,14 @@ const document = computed(() => {
 })
 
 // 预览按容器等比放大/缩小，而不是锁死在 128px：图元铺满面板，同时不拉伸排版。
-// 用 cover 而不是 contain——舞台本身带天空/沙滩留白，常规面板比例下只会裁到留白，
-// 画面主体仍然完整；高度取不到时按宽度兜底，兼容只给宽度、高度自适应的宿主。
+// 按 contain 展示完整画面；高度取不到时按宽度兜底。
 let observer: ResizeObserver | undefined
 function measure() {
   const element = host.value
   if (!element) return
   const availableWidth = element.clientWidth || props.width
   const availableHeight = element.clientHeight || availableWidth * (props.height / props.width)
-  scale.value = Math.max(
-    0.1,
-    Math.max(availableWidth / props.width, availableHeight / props.height)
-  )
+  scale.value = Math.min(availableWidth / props.width, availableHeight / props.height)
 }
 watch(() => [props.width, props.height, props.html], measure, { immediate: true })
 onMounted(() => {
@@ -91,7 +89,7 @@ onBeforeUnmount(() => observer?.disconnect())
       :style="{
         width: width + 'px',
         height: height + 'px',
-        transform: `scale(${scale})`
+        transform: `translate(-50%, -50%) scale(${scale})`
       }"
       :sandbox="hasScript ? 'allow-scripts' : ''"
       referrerpolicy="no-referrer"
@@ -103,13 +101,15 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <style scoped>
 .html-symbol-stage {
-  display: grid;
-  place-items: center;
+  position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
 }
 .html-symbol-stage__frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   border: 0;
   display: block;
   transform-origin: center center;

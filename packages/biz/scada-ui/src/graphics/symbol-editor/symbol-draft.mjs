@@ -65,6 +65,7 @@ export function emptySymbolDraft(code = 'custom_symbol', name = '新图元') {
     signals: [],
     template: '',
     html: '',
+    vueSource: '',
     script: '',
     svg: '',
     component: '',
@@ -87,6 +88,7 @@ export function draftFromSymbol(asset) {
     signals: [...(content.signals ?? [])],
     template: typeof content.template?.source === 'string' ? content.template.source : '',
     html: typeof content.html?.source === 'string' ? content.html.source : '',
+    vueSource: typeof content.html?.vueSource === 'string' ? content.html.vueSource : '',
     script: typeof content.html?.script === 'string' ? content.html.script : '',
     svg: typeof content.svg?.source === 'string' ? content.svg.source : '',
     parameters: clone(content.template?.parameters ?? content.html?.parameters ?? []),
@@ -214,6 +216,7 @@ export function symbolContentFromDraft(draft) {
           ? {
               html: {
                 source: draft.html,
+                ...(draft.vueSource ? { vueSource: draft.vueSource } : {}),
                 parameters: clone(draft.parameters ?? []),
                 ...(typeof draft.script === 'string' && draft.script.trim()
                   ? { script: draft.script }

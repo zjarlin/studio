@@ -138,6 +138,8 @@ private class RecordingSystemFoundationQueries : SystemFoundationQueries {
         return emptyList()
     }
 
+    override suspend fun findConfigEntries(category: String): Map<String, String> = emptyMap()
+
     override suspend fun findDictDataPage(query: DictDataPageQuery): PageResult<DictData> = PageResult(emptyList(), 0)
 
     override suspend fun findDictDataByType(type: String): List<DictData> {

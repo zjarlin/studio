@@ -27,7 +27,8 @@ import {
   normalizeShapeInputValue,
   type ShapeInput
 } from '../graphics/input.mjs'
-import DrawingPointBinding from './DrawingPointBinding.vue'
+import DrawingBindingDialog from './DrawingBindingDialog.vue'
+import { fetchDataBindings } from './data-binding.mjs'
 import { fetchApiValues, type ApiBindings, type ApiNodeValue } from './api-polling'
 import { createPageDataStore, seedPageWidgets, toCanvasPageData } from './pageDataProvider'
 import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
@@ -594,7 +595,11 @@ async function poll(current: number) {
   }
   const ids = deviceIds.value
   const apis = apiBindings.value
-  const [results, runtime, apiEntries] = await Promise.all([
+  const sources = Object.fromEntries(
+    [...(draft.value?.nodes ?? []), ...(draft.value?.shapes ?? [])]
+      .flatMap((node) => node.binding?.source ? [[node.id, node.binding.source]] : [])
+  )
+  const [results, runtime, apiEntries, sourceEntries] = await Promise.all([
     Promise.allSettled(
       ids.map((id) =>
         request.get<DrawingObservation[]>({
@@ -611,7 +616,8 @@ async function poll(current: number) {
         values: [] as VariableReading[],
         errors: [String(cause.message ?? cause)]
       })),
-    fetchApiValues(apis)
+    fetchApiValues(apis),
+    fetchDataBindings(sources, request)
   ])
   if (disposed || current !== pollSequence) {
     return
@@ -619,7 +625,7 @@ async function poll(current: number) {
   observations.value = Object.fromEntries(
     results.map((result, index) => [ids[index], result.status === 'fulfilled' ? result.value : []])
   )
-  apiValues.value = apiEntries
+  apiValues.value = { ...apiEntries, ...sourceEntries }
   variableValues.value = runtime.values
   runtimeErrors.value = runtime.errors.concat(
     results.flatMap((result, index) =>
@@ -714,7 +720,8 @@ onBeforeUnmount(() => {
       @startup="emit('startup')"
     >
       <template #binding="{ node, update, editing }">
-        <DrawingPointBinding
+        <DrawingBindingDialog
+          v-if="node"
           :key="node.id"
           :node="node"
           :update="update"

@@ -1,36 +1,17 @@
-# HTML-in-Canvas：脚本运行时（`<script>` / Vue / CSP）
+# HTML-in-Canvas：Vue 组件与脚本边界
 
-**负责人**：画布 + 前端
-**范围**：图元 HTML 的解析与执行、在线 IDE 式的运行期编译。
-**这个文件夹回答用户最核心的问题**：「我要让 HTML 支持 `<script>`，Leafer 现在这套能解决吗？」
+负责人：画布 + 前端。范围：构建期组件与作者 HTML 的运行方式。
 
-## 一句话结论
+[首个交付切片](../../finished/html-in-canvas-component-layer/README.md) 使用构建期注册的真实 Vue 组件；SFC/TSX 由宿主构建，浏览器运行已编译组件。按钮、v-model、响应式状态与请求上抛均已验证。浏览器负责把 DOM 光栅化，无需为这类组件再写模板解释器，也不需要新增 `unsafe-eval`。
 
-能，而且**比 iframe 更简单**：字面量 `<script>` 在 drawable 里会**照常执行**，Vue 3 运行时编译也跑得通。
-但 `innerHTML` 注入的 `<script>` 仍然不执行（这是 DOM 铁律，不是 HTML-in-Canvas 的限制）。
+| 内容 | 当前承载方式 |
+| --- | --- |
+| 宿主构建期注册的可信 Vue 组件 | ComponentLayer：原生 drawable 或普通 DOM 回退，与宿主同权限 |
+| 数据库保存的作者 HTML/内联脚本 | 现有清洗、iframe sandbox 与静态快照路径 |
+| 图元表达式、VB 取值及业务脚本 | 现有解释器与宿主注入的脚本引擎，独立于像素渲染 |
 
-## 关键分流表
+画进 canvas 不是隔离；“用户自己写”不能自动成为可信组件。当前不将作者源码插入主文档执行，不迁移 iframe，也不删除现有脚本引擎。
 
-| 写法 | 是否执行 |
-|---|---|
-| 文档里字面量 `<script>` | ✅ |
-| `createElement('script')` + textContent + append | ✅ |
-| `el.innerHTML = '…<script>…'` | ❌ |
-| `insertAdjacentHTML` | ❌ |
-| Shadow DOM 内部 `<script>` | ❌ |
+历史研究 `/tmp/hic/ch157/{vue,cspd2}` 验证过 Vue 浏览器运行时编译；那种 template 字符串编译依赖 `unsafe-eval`，不代表本次预编译组件需要它。`innerHTML` / `insertAdjacentHTML` 插入的 script 不执行；脚本还受插入方式及 CSP 约束，不能仅按是否位于 Shadow DOM 判断。
 
-## 验收命令
-
-```bash
-# Vue 3 运行时编译跑在 drawable 里
-open -n -a "Google Chrome" --args --user-data-dir=/tmp/hic/ch157/prof \
-  --allow-file-access-from-files --disable-backgrounding-occluded-windows \
-  file:///tmp/hic/ch157/vue/v.html
-# CSP 矩阵
-ls /tmp/hic/ch157/cspd2
-```
-
-## 明确不做
-
-- 不做「把 Vue 模板编译成 canvas 绘制指令」——直接让浏览器跑 DOM + Vue。
-- 不支持 `innerHTML` 注入脚本（要支持就得自己做解析器，收益极低）。
+当前验收：消费仓库 `ui/` 的 `npm run test:html-in-canvas:types` 和 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`。Monaco、运行时编译和不可信作者源码的后续方案仍由活动规格维护。

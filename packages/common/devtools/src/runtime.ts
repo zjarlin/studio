@@ -136,7 +136,7 @@ export const installDevTools = (options: InstallDevToolsOptions = {}): Promise<b
   if (options.enabled === false) {
     return Promise.resolve(false)
   }
-  // 幂等安装，但深链配置可以后到（宿主从 app.config.json 读，时机不受限制）。
+  // 幂等安装，但深链配置可以后到（宿主从运行期配置中心的 devtools.editorLink 读，时机不受限制）。
   editorLink = options.editorLink ?? editorLink
   installPromise ??= bootDevTools()
   return installPromise

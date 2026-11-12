@@ -1,116 +1,176 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import HtmlSymbolStage from '../HtmlSymbolStage.vue'
+import SymbolParts from '../SymbolParts.vue'
+import type { SymbolPart, SymbolState } from '../catalog.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import SymbolTemplateParameters from './SymbolTemplateParameters.vue'
+import { detectSymbolSource, normalizeSymbolSource } from './symbol-source.mjs'
 import {
-  HTML_STARTER_TEMPLATE,
   htmlParameters,
   htmlPreview,
   htmlWarnings,
   symbolContentFromHtml
 } from './symbol-html-model.mjs'
-import { sourceUsage } from './source-limit.mjs'
+import { SVG_SYMBOL_PROMPT, symbolContentFromSvg, svgPreview } from './svg-symbol-model.mjs'
 
-// 「HTML」模式：左代码右实时预览。粘贴 HTML 即可，运行变量直接取值，
-// 自定义取值逻辑写在 {{ }} 里；只有自定义变量才进入参数表。
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
-
 const source = ref('')
 const script = ref('')
-const codeTab = ref<'html' | 'script'>('html')
+const format = ref<'html' | 'svg' | 'vue'>('html')
 const parameters = ref<Draft['parameters']>([])
 const rendered = ref('')
+const parts = ref<SymbolPart[]>([])
+const previewState = ref<SymbolState>('idle')
 const error = ref('')
-// 清洗能过但画出来必为空/无交互的写法：给建议，不阻塞保存。
 const warnings = ref<string[]>([])
+const isRendering = ref(false)
+const count = computed(() => parts.value.length)
 let debounce: ReturnType<typeof setTimeout> | undefined
+let renderVersion = 0
+let vueCompiler: ((source: string) => string) | undefined
 
 const HINT =
-  '直接粘贴 HTML（整段网页也可以）：只保留 head 里的样式与 body 内容，html / body 选择器与 vh 会落到图元盒子。' +
-  '需要循环或条件时写 v-for / v-if / v-show / :attr（编辑期编译成静态 HTML）。' +
-  '{{ value }}、{{ state }}、{{ label }}、{{ quality }}、{{ fillFraction }} 直接读运行值；' +
-  '可写三元、比较与 Round / Fixed / FormatTime 等函数，其它变量自动成为参数。' +
-  '派生值写进「取值脚本」页签（一行一个 name = 表达式），结果可直接在 HTML 里引用。' +
-  '取色用 var(--sym-body/outline/muted/accent/accent-dim/warm)；' +
-  '写 <script> 会在沙箱里真正执行（可以画 <canvas> 动画）：用 scada.onMessage(fn) 收读数、' +
-  'scada.emit(type, detail) 上报事件；脚本与世界隔离 —— 不能联网、不能读宿主 DOM/Cookie，' +
-  '可用事件为画布支持的那十种（CLICK / DOUBLE_CLICK / POINTER_DOWN / POINTER_UP / ' +
-  'POINTER_HOLD / CHANGE / ENTER / LEAVE / LOAD / TIMER）。' +
-  'button / input / select / progress / meter / details 可以画（按 value、checked、selected、open 属性定格），' +
-  '但它们只是一张图：点击与输入不会发生，交互请用图元实例的「事件绑定」或组件图元。' +
-  'iframe、音视频、外链脚本与外链资源仍会被拒绝。'
+  '粘贴整段源码后自动识别 HTML、SVG 或 Vue SFC。SVG 会转换成可随状态配色的图元部件；Vue 支持 JavaScript、CSS、vue 与 echarts 导入；暂不支持 TypeScript、其它外部依赖或样式预处理器。HTML 的 {{ value }} / {{ label }} 可读实时值；脚本取值放在下方独立编辑器。配色可使用 var(--sym-accent) 等变量。'
 
-// 编译失败保留上一次成功的预览，只把错误显示在下方，避免边写边闪空白。
-function render() {
-  warnings.value = htmlWarnings(source.value)
+function readParameters() {
+  if (format.value !== 'html') return parameters.value
   try {
-    rendered.value = htmlPreview(source.value, parameters.value, {}, script.value, {
-      width: props.draft.width,
-      height: props.draft.height
-    })
-    error.value = ''
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    return htmlParameters(normalizeSymbolSource(source.value), parameters.value, script.value)
+  } catch {
+    return parameters.value
   }
 }
 
-function readParameters(text: string, previous: Draft['parameters']) {
+async function render() {
+  const version = ++renderVersion
+  const raw = normalizeSymbolSource(source.value)
+  format.value = detectSymbolSource(raw)
+  warnings.value = []
+  error.value = ''
+  rendered.value = ''
+  parts.value = []
+  if (!raw.trim()) {
+    isRendering.value = false
+    return
+  }
+  isRendering.value = true
   try {
-    return htmlParameters(text, previous, script.value)
-  } catch {
-    return previous
+    if (format.value === 'svg') {
+      const result = svgPreview(raw, props.draft.width, props.draft.height)
+      if (version !== renderVersion) return
+      parts.value = result.parts as SymbolPart[]
+      warnings.value = result.warnings
+    } else if (format.value === 'vue') {
+      const { compileVueSymbol } = await import('./vue-symbol-compiler.mjs')
+      vueCompiler = compileVueSymbol
+      if (version !== renderVersion) return
+      rendered.value = compileVueSymbol(raw)
+    } else {
+      rendered.value = htmlPreview(raw, parameters.value, {}, script.value, {
+        width: props.draft.width,
+        height: props.draft.height
+      })
+      warnings.value = htmlWarnings(raw)
+    }
+  } catch (cause) {
+    if (version !== renderVersion) return
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    if (version === renderVersion) isRendering.value = false
   }
 }
 
 watch(
   () => props.draft,
   (draft) => {
-    // 新图元保持空白：用户要求「粘贴个 HTML」即可，不先塞一份示例内容。
-    source.value = draft.html ?? ''
-    script.value = draft.script ?? ''
-    parameters.value = draft.html && draft.parameters?.length
-      ? draft.parameters.map((item) => ({ ...item }))
-      : readParameters(source.value, draft.html ? draft.parameters ?? [] : [])
-    render()
+    source.value = draft.vueSource || draft.svg || draft.html || ''
+    script.value = draft.script || ''
+    format.value = detectSymbolSource(source.value)
+    parameters.value = draft.parameters?.map((item) => ({ ...item })) ?? []
+    void render()
   },
   { immediate: true }
 )
 
 watch([source, script], () => {
+  renderVersion++
+  format.value = detectSymbolSource(source.value)
+  rendered.value = ''
+  parts.value = []
   clearTimeout(debounce)
   debounce = setTimeout(() => {
-    parameters.value = readParameters(source.value, parameters.value)
-    render()
-  }, 200)
+    parameters.value = readParameters()
+    void render()
+  }, 180)
+})
+watch(
+  parameters,
+  () => {
+    if (format.value === 'html') void render()
+  },
+  { deep: true }
+)
+onBeforeUnmount(() => {
+  clearTimeout(debounce)
+  renderVersion++
 })
 
-watch(parameters, render, { deep: true })
-
-const placeholder = computed(() => !rendered.value && !error.value)
-// 页眉常驻「已用 / 上限」：粘贴大段 HTML 时先看到体积，不用等保存被拒。
-const usage = computed(() => sourceUsage(source.value))
-
-/** 交给宿主对话框统一保存：渲染或清洗失败直接抛，由保存处显示错误。 */
+const placeholder = computed(() => !source.value.trim() && !error.value)
 function collect() {
+  const normalized = normalizeSymbolSource(source.value)
+  const currentFormat = detectSymbolSource(normalized)
+  if (currentFormat === 'svg')
+    return symbolContentFromSvg({
+      category: props.draft.category,
+      width: props.draft.width,
+      height: props.draft.height,
+      source: normalized,
+      ports: props.draft.ports,
+      signals: props.draft.signals
+    })
+  if (currentFormat === 'vue') {
+    if (!vueCompiler) throw new Error('Vue 编译器正在加载，请待预览完成后保存')
+    // 首次保存也实际编译一次，避免延迟预览中的错误漏过保存。
+    const html = vueCompiler(normalized)
+    return symbolContentFromHtml({
+      category: props.draft.category,
+      width: props.draft.width,
+      height: props.draft.height,
+      source: html,
+      vueSource: normalized,
+      parameters: [],
+      ports: props.draft.ports,
+      signals: props.draft.signals
+    })
+  }
   return symbolContentFromHtml({
     category: props.draft.category,
     width: props.draft.width,
     height: props.draft.height,
-    source: source.value,
-    parameters: parameters.value,
+    source: normalized,
+    parameters: readParameters(),
     script: script.value,
     ports: props.draft.ports,
     signals: props.draft.signals
   })
 }
 
+async function copySvgPrompt() {
+  try {
+    await navigator.clipboard.writeText(SVG_SYMBOL_PROMPT)
+    ElMessage.success('AI 提示词已复制：生成 SVG 后粘贴回来即可')
+  } catch {
+    ElMessage.warning('浏览器拒绝了剪贴板读写，请手动复制 SVG 提示词')
+  }
+}
 defineExpose({ collect })
 </script>
 
 <template>
-  <div class="symbol-html">
+  <div class="symbol-source">
     <ElAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <ElAlert
       v-for="warning in warnings"
@@ -120,71 +180,71 @@ defineExpose({ collect })
       :closable="false"
       show-icon
     />
-
-    <div class="symbol-html__split">
-      <section class="symbol-html__code">
-        <header class="symbol-html__head">
-          <span>源码</span>
-          <span class="symbol-html__meta">
-            <span :class="{ 'symbol-html__over': usage.over, 'symbol-html__near': usage.near }" :title="usage.title">
-              {{ usage.label }}
-            </span>
-            · {{ parameters.length }} 参数
+    <div class="symbol-source__split">
+      <section class="symbol-source__code">
+        <header class="symbol-source__head">
+          <span>源码（自动识别）</span>
+          <span class="symbol-source__meta">
+            {{ source.length }} 字符 · {{ format.toUpperCase() }}
+            <template v-if="format === 'svg'"> · {{ count }} 部件</template>
+            <template v-else-if="format === 'html'"> · {{ parameters.length }} 参数</template>
           </span>
+          <ElButton
+            v-if="format === 'svg'"
+            link
+            type="primary"
+            size="small"
+            :disabled="disabled"
+            @click="copySvgPrompt"
+          >
+            复制 SVG 提示词
+          </ElButton>
         </header>
-        <ElTabs v-model="codeTab" class="symbol-html__tabs">
-          <ElTabPane label="HTML" name="html">
-            <div class="symbol-html__pane">
-              <MonacoTemplateEditor
-                v-model="source"
-                height="100%"
-                :readonly="disabled"
-                class="symbol-html__monaco"
-              />
-            </div>
-          </ElTabPane>
-          <ElTabPane label="取值脚本" name="script">
-            <div class="symbol-html__pane">
-              <p class="symbol-html__script-hint">
-                与脚本资产同一套语法：可写 <code>if</code> / <code>for</code> / <code>select</code> 与数组下标
-                <code>data.rows[i]</code>，用 <code>Count</code> / <code>Sum</code> / <code>Join</code> 遍历。
-                可读运行变量与参数，结果直接写进 HTML。
-              </p>
-              <MonacoTemplateEditor
-                v-model="script"
-                height="100%"
-                language="javascript"
-                :readonly="disabled"
-                class="symbol-html__monaco"
-              />
-            </div>
-          </ElTabPane>
-        </ElTabs>
+        <MonacoTemplateEditor
+          v-model="source"
+          height="100%"
+          :readonly="disabled"
+          class="symbol-source__monaco"
+        />
       </section>
-
-      <aside class="symbol-html__side">
-        <header class="symbol-html__head">
-          <span>预览</span>
+      <aside class="symbol-source__side">
+        <header class="symbol-source__head">
+          <span>预览 · {{ format.toUpperCase() }}</span>
+          <ElSelect
+            v-if="format === 'svg' || format === 'vue'"
+            v-model="previewState"
+            size="small"
+            :disabled="disabled"
+          >
+            <ElOption label="静止" value="idle" /><ElOption label="运行" value="running" /><ElOption
+              label="告警"
+              value="alarm"
+            /><ElOption label="离线" value="offline" />
+          </ElSelect>
         </header>
-        <div class="symbol-html__preview">
-          <HtmlSymbolStage
-            v-if="rendered"
-            :html="rendered"
+        <div class="symbol-source__preview">
+          <SymbolParts
+            v-if="format === 'svg' && parts.length"
+            :parts="parts"
+            :state="previewState"
             :width="draft.width"
             :height="draft.height"
           />
-          <p v-if="placeholder" class="symbol-html__empty">
-            直接粘贴 HTML，右侧立即显示外观
-            <ElButton link type="primary" :disabled="disabled" @click="source = HTML_STARTER_TEMPLATE">
-              填入示例
-            </ElButton>
+          <HtmlSymbolStage
+            v-else-if="rendered"
+            :html="rendered"
+            :width="draft.width"
+            :height="draft.height"
+            :state="previewState"
+          />
+          <p v-else-if="placeholder" class="symbol-source__empty">
+            把 HTML、SVG 或 Vue 源码粘贴到左侧
           </p>
+          <p v-else-if="isRendering" class="symbol-source__empty">正在编译并预览…</p>
         </div>
-
-        <section class="symbol-html__params">
-          <header class="symbol-html__head">
-            <span>参数</span>
-            <span class="symbol-html__meta">写法 <code v-pre>{{ label }}</code> 自动生成</span>
+        <section v-if="format === 'html'" class="symbol-source__params">
+          <header class="symbol-source__head">
+            <span>参数</span><span class="symbol-source__meta">{{ parameters.length }} 个</span>
           </header>
           <SymbolTemplateParameters
             :parameters="parameters"
@@ -192,30 +252,35 @@ defineExpose({ collect })
             @change="parameters = $event"
           />
         </section>
+        <section v-if="format === 'html'" class="symbol-source__script">
+          <header class="symbol-source__head">取值脚本（可选）</header>
+          <MonacoTemplateEditor
+            v-model="script"
+            height="150px"
+            language="javascript"
+            :readonly="disabled"
+          />
+        </section>
       </aside>
     </div>
-
-    <footer class="symbol-html__footer">
-      <p class="symbol-html__hint">{{ HINT }}</p>
-    </footer>
+    <footer class="symbol-source__footer">{{ HINT }}</footer>
   </div>
 </template>
 
 <style scoped>
-.symbol-html {
+.symbol-source {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.symbol-html__split {
+.symbol-source__split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 40%);
   gap: 12px;
-  /* 与模板模式同一套分屏高度，切换页签不跳布局。 */
   height: clamp(300px, 46vh, 520px);
 }
-.symbol-html__code,
-.symbol-html__side {
+.symbol-source__code,
+.symbol-source__side {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -223,111 +288,75 @@ defineExpose({ collect })
   min-height: 0;
   overflow: hidden;
 }
-.symbol-html__monaco {
+.symbol-source__monaco {
   flex: 1;
   min-height: 0;
 }
-/* 与 .el-tabs--top 同向，页签头固定在编辑区上方。 */
-.symbol-html__tabs {
-  display: flex;
-  flex: 1;
-  flex-direction: column-reverse;
-  min-height: 0;
-}
-.symbol-html__tabs :deep(.el-tabs__header) {
-  margin: 0 0 6px;
-}
-.symbol-html__tabs :deep(.el-tabs__content) {
-  flex: 1;
-  min-height: 0;
-}
-.symbol-html__tabs :deep(.el-tab-pane) {
-  height: 100%;
-}
-.symbol-html__pane {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  height: 100%;
-  min-height: 0;
-}
-.symbol-html__script-hint {
-  margin: 0;
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-  line-height: 1.5;
-}
-.symbol-html__head {
+.symbol-source__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex: 0 0 auto;
+  flex: none;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
-.symbol-html__meta {
+.symbol-source__meta {
   color: var(--el-text-color-secondary);
   font-size: 11px;
   font-weight: 400;
 }
-/* 接近上限提醒，超限才变红；两者都不阻塞编辑，只提前告知保存结果。 */
-.symbol-html__near {
-  color: var(--el-color-warning);
-}
-.symbol-html__over {
-  color: var(--el-color-danger);
-  font-weight: 600;
-}
-.symbol-html__preview {
+.symbol-source__preview {
   display: grid;
   place-items: center;
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 8px;
+  flex: 1;
+  min-height: 100px;
   overflow: hidden;
   border: 1px solid var(--el-border-color);
   border-radius: 4px;
-  background: var(--el-fill-color-lighter, #f4ecdf);
+  background: var(--el-fill-color-lighter);
 }
-.symbol-html__empty {
+.symbol-source__preview :deep(svg) {
+  max-width: 100%;
+  max-height: 100%;
+}
+.symbol-source__empty {
   margin: 0;
   color: var(--el-text-color-secondary);
   font-size: 12px;
 }
-.symbol-html__params {
+.symbol-source__params {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  flex: 0 0 auto;
-  max-height: 42%;
   min-height: 0;
+  max-height: 35%;
   overflow: auto;
 }
-.symbol-html__footer {
+.symbol-source__script {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  min-height: 0;
 }
-.symbol-html__hint {
-  margin: 0;
+.symbol-source__footer {
   color: var(--el-text-color-secondary);
   font-size: 11px;
   line-height: 1.6;
 }
 @media (max-width: 900px) {
-  .symbol-html__split {
+  .symbol-source__split {
     grid-template-columns: minmax(0, 1fr);
     height: auto;
   }
-  .symbol-html__code {
+  .symbol-source__code {
     height: 260px;
-    flex: none;
   }
-  .symbol-html__side {
-    height: 300px;
+  .symbol-source__side {
+    min-height: 300px;
   }
+}
+.symbol-source__head :deep(.el-select) {
+  width: 108px;
+  flex: none;
 }
 </style>

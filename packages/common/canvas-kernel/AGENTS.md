@@ -9,7 +9,7 @@
 ## 真实依赖入口
 
 - Vue 3 与 LeaferJS 依赖由消费方前端宿主提供。
-- 公共入口是 `ui/src/index.ts`；仓库内可直接按源码路径导入。
+- 公共入口是 `src/index.ts`；仓库内可直接按源码路径导入。
 - `package.json` 仅声明源码 exports，当前没有外部 npm 发布坐标。
 - 工业图元只是 `plugin/industrial-symbols.mjs` 的内置示例，不是内核默认行为。
 
@@ -29,7 +29,7 @@ const pump = resolveSymbol('centrifugal-pump')
 const layout = layoutDag({ nodes: [{ id: 'a' }], edges: [] })
 ```
 
-`CanvasSurface` 的 `editing=true` 是设计态，不派发图元事件；`editing=false` 是运行态，原生点击、双击、按下、抬起、进入和离开统一通过 `event` emit 输出。宿主负责根据节点业务数据和插件事件贡献解释事件结果。
+`CanvasSurface` 的 `editing=true` 是设计态，不派发图元业务事件；单击/双击已命中对象通过 `open(id)` 请求宿主打开属性表单（同一对象重复点击也发送），选择仍由 `select` 维护；`editing=false` 是运行态，原生点击、双击、按下、抬起、进入和离开统一通过 `event` emit 输出。宿主负责根据节点业务数据和插件事件贡献解释事件结果。
 
 ## 生命周期与错误
 
@@ -70,3 +70,14 @@ NODE_OPTIONS=--max-old-space-size=8192 corepack pnpm exec vite build --mode deve
 图元 `component` 由 `ComponentLayer` 在运行态按节点创建实例，返回设计态即卸载；`render` 扩展 Leafer group，返回清理函数。具体接法见 `skills/symbol-plugin-authoring/references/component-adapters.md`。节点 `config` 只允许有界 JSON 数据。静态 parts 提供缩略图/SVG 导出表示。
 
 属性与界面贡献已在真实图库消费；运行动作通过 `action` emit 交给宿主。工业插件为图库宿主显式装配，内核仍无行业默认注册。编译通过不代表浏览器交互已验收。
+
+HTML、模板、SVG、Vue 原始源码、路径及取值脚本均不设字符数上限，实时内联脚本不截断。Vue 编译只在宿主侧进行，内核保留 `html.vueSource` 供编辑并消费 `html.source` 运行产物。预览通过 `sanitizeHtmlSymbolLive` 保留内联脚本，再交给 `htmlLiveDocument` 与 `sandbox="allow-scripts"` iframe；`runtimeScripts` 只接受宿主提供的可信同源资源，它们按需生成 CSP `script-src`，作者代码本身仍不能联网；静态快照继续使用 `sanitizeHtmlSymbol`。两条路径均保留 SVG 定义、渐变、滤镜和复用。
+
+
+## ComponentLayer 原生叠层
+
+源码入口 `src/core/ComponentLayer.vue`，原生能力边界在 `src/core/drawable-dom.ts`，调度在 `src/core/useDrawableCanvas.ts`。自动探测三项 API，失败退回普通 DOM；`renderer="dom"` 强制 DOM，`continuous` 显式开启动画刷新。绘制只在 overlay 自己的 paint 事件中执行，rAF 只能请求 paint，不订阅或清空 Leafer 主画布。
+
+组件应由宿主构建并注册。不得把作者 HTML 移出既有 iframe sandbox，不得为本能力引入 eval 或运行时 Vue 模板编译。图元表达式、VB 取值和业务脚本引擎不属于本渲染层的替代范围。普通 DOM 回退可用 CSS transform，原生位置用绘制矩阵及几何同步。
+
+验证在消费仓库 `ui/` 的构建机环境运行：`npm run test:html-in-canvas:types`；`CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`。需要 headed Chromium，不用 headless 结果代替。详细 API、生命周期、回退原因和平台限制见 [完成切片](../../../docs/finished/html-in-canvas-component-layer/README.md)。

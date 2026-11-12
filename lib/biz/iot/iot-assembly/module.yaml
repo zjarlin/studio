@@ -7,12 +7,13 @@ apply:
 
 dependencies:
   - ../iot-contracts: exported
+  # 装配要读写产品/设备目录，目录实体已并入 iot-device；方向只能是 assembly → device。
+  - ../iot-device: exported
 
 test-dependencies:
   - ../iot-test-support
   - ../iot-alarm
   - ../protocol-reader
-  - ../../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

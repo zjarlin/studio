@@ -4,24 +4,28 @@ Feature: DOM 图层与 Leafer 主画布的合成
 
   适用范围：canvas-kernel 的 render 生命周期与图层叠放。不改 Leafer 源码。
 
-  实测基线（Chrome 157 dpr=2；Electron 46）：
+  形态 A 已完成部分归档到 ../../finished/html-in-canvas-component-layer/，原始验收覆盖
+  Chrome for Testing 157.0.8103.78，DPR 1/1.5/2。以下仍保留形态 B/C 与研究契约。
+
+  历史共享主画布实测基线（Chrome 157 dpr=2；Electron 46）：
     - `app.on('render.after')` 61 帧 → 61 次 draw，像素稳定不被擦（/tmp/hic/lfr）。
     - 直接 rAF 绘制会被 Leafer 下一帧覆盖。
     - `new App({view})` 会复用传入 canvas，`canvas.width = dpr × cssWidth`。
 
   Background:
     Given Leafer 拥有主画布并在每帧重绘
-    And DOM 图元由 `drawElementImage` 画进同一张 canvas
-    And 所有绘制都必须发生在 Leafer 完成本帧之后
+    And 当前形态 A 的 DOM 图元由 `drawElementImage` 画进独立 overlay canvas
+    And 只有形态 B 需要协调与 Leafer 共享同一张 canvas 的绘制顺序
 
-  Rule: 挂载点是 render.after，没有第二个答案
+  Rule: 形态 B 共享主画布时协调 Leafer 的绘制顺序
 
     @contract @acceptance
-    Scenario: L1.1 只在 render.after 绘制
-      Given 已注册的 DOM 图层
+    Scenario: L1.1 共享主画布研究原型在 render.after 补画
+      Given 形态 B 的共享主画布 DOM 图层
       When Leafer 完成一帧
       Then 在 `render.after` 事件里执行 `drawElementImage`
-      And 不得在 rAF、`render`、`render.before` 里绘制
+      And 不得在 rAF、`render`、`render.before` 里直接绘制
+      And 产品接入仍须满足浏览器 paint 生命周期，不能照搬到形态 A
       # 实测：/tmp/hic/lfr 用 render.after，61 帧 61 次 draw，像素不被擦；
       # 反例见同目录 direct-rAF 变体，Leafer 下一帧直接覆盖
 
@@ -42,7 +46,7 @@ Feature: DOM 图层与 Leafer 主画布的合成
 
     @contract
     Scenario: L1.4 绘制顺序决定 z 序
-      Given 多个 DOM 图元与 Leafer 图元混排
+      Given 形态 B 在同一画布绘制多个 DOM 图元与 Leafer 图元
       When 决定谁在上
       Then 以绘制调用的先后为唯一依据（后画在上）
       And 不得依赖 DOM 树顺序
@@ -50,18 +54,12 @@ Feature: DOM 图层与 Leafer 主画布的合成
 
   Rule: 三种接入形态，先选侵入度最低的
 
-    @contract @todo
-    Scenario: L2.1 形态 A：独立叠加层
-      Given 不希望改动 Leafer 主画布
-      When 接入 DOM 图元
-      Then 新建独立的 `content="drawable"` canvas，`pointer-events:none`
-      And 其内部可交互元素单独设 `pointer-events:auto`
-      And 用画布 viewport 同步其 CSS transform
-      # 实测：/tmp/hic/ov 多 overlay canvas，z 序由 DOM 层叠决定，命中各归各的
+    # L2.1 形态 A 已交付并归档：../../finished/html-in-canvas-component-layer/component-layer.feature
+    # 独立 canvas 在自己的 paint 事件绘制；viewport 与节点变换进入绘制矩阵。
 
     @contract @todo
     Scenario: L2.2 形态 B：主画布内嵌 drawable
-      Given DOM 图元需要与画布一起缩放/旋转
+      Given 确有共享 Leafer 主 canvas 的需求，独立叠层的层级边界无法满足
       When 把 DOM 层放进 Leafer 的 view canvas
       Then 必须实现指针事件仲裁（见 hit-testing.feature H2.x）
       And 必须验证 Leafer 自身的 editor 拖拽仍然可用
@@ -80,12 +78,13 @@ Feature: DOM 图层与 Leafer 主画布的合成
   Rule: 变换的边界
 
     @security @contract
-    Scenario: L3.1 不得用 CSS transform 模拟画布变换
-      Given DOM 图元需要跟随画布缩放
+    Scenario: L3.1 原生路径不使用 CSS transform 模拟画布变换
+      Given 原生 drawable 图元需要跟随画布缩放
       When 选择实现方式
-      Then 只能改绘制坐标
+      Then 通过绘制矩阵与几何同步接口更新位置
       And 不得给 DOM 图元加 `transform: scale()`
-      And 不得依赖 `transform` 触发重绘（它根本不触发）
+      And 不得依赖合成 transform 自动触发重绘
+      And 普通 DOM 回退允许 CSS transform，因为没有 canvas 捕获像素需要同步
       # 实测：transform 被忽略（像素 bbox 不动），但 getBoundingClientRect 会应用它
       # → 视觉与命中区分离（/tmp/hic/tf3）
 
@@ -94,7 +93,8 @@ Feature: DOM 图层与 Leafer 主画布的合成
       Given DOM 图元用 @keyframes 改 transform 或 opacity
       When 期待自动刷新像素
       Then 不会发生（0 次 paint）
-      And 必须自己按帧驱动 `drawElementImage`
+      And 当前形态 A 可显式开启 continuous，由 rAF 请求 paint 再在 paint 里绘制
+      And opacity 的持续像素变化已归档，transform 动画仍需独立验收
       # 实测矩阵：background 72 次、width/height 73 次、transform 0 次、opacity 0 次（600ms 内）
 
   Rule: 交付门禁

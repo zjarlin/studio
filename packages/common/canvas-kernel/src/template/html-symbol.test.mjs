@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  HTML_SYMBOL_MAX_SCRIPT,
   evaluateHtmlSymbolScript,
   htmlSymbolFragment,
   htmlSymbolScriptVariables,
@@ -29,7 +28,6 @@ test('取值脚本按行执行并可引用前面的结果', () => {
 test('取值脚本只接受 name = 表达式，不做任意 JS', () => {
   assert.throws(() => evaluateHtmlSymbolScript('alert(1)', {}), /每行只支持/)
   assert.throws(() => evaluateHtmlSymbolScript('a = nope', {}), /未定义的变量：nope/)
-  assert.throws(() => evaluateHtmlSymbolScript('a = '.repeat(0) + 'x'.repeat(HTML_SYMBOL_MAX_SCRIPT + 1), {}), /不能超过/)
 })
 
 test('HTML 插值转义设备读数，脚本结果同样按文本输出', () => {
@@ -215,6 +213,23 @@ test('实时文档：外部资源仍在构建期拒绝', () => {
   assert.equal(/<img[^>]*\ssrc=/.test(dropped.document), false)
 })
 
+test('可信运行时脚本进入 head，并按 origin 放行而网络面保持关闭', () => {
+  const runtime = 'http://127.0.0.1:4173/assets/echarts.min.js'
+  const out = htmlLiveDocument({
+    html: '<div id="chart"></div><script src="https://untrusted.example/x.js"></script>',
+    width: 128,
+    height: 128,
+    runtimeScripts: [runtime]
+  })
+  assert.ok(out.document.includes(`<script src="${runtime}"></script>`))
+  assert.ok(out.document.includes("script-src 'unsafe-inline' http://127.0.0.1:4173"))
+  assert.ok(out.document.includes("connect-src 'none'"))
+  // 普通作者外链仍不注入；runtimeScripts 是宿主专用入口，不是通用的外链开关。
+  assert.equal(out.document.includes('https://untrusted.example/x.js'), false)
+  assert.equal(out.externalScripts, 1)
+  assert.equal(out.externalScript, true)
+})
+
 test('脚本块不进白名单清洗，所以 `<` 比较与模板字符串不被误伤', () => {
   // 这正是不复用 sanitizeHtmlSymbol 处理脚本的原因：正则清洗会把这些合法 JS 删坏。
   const code = 'var ok = 1 < 2; var s = `</div>`;'
@@ -251,4 +266,38 @@ test('sanitizeHtmlSymbol 仍然清掉脚本（静态快照路径的语义不变�
   const out = sanitizeHtmlSymbol('<div>a</div><script>alert(1)</script>')
   assert.equal(/<script/i.test(out), false)
   assert.ok(out.includes('<div>a</div>'))
+})
+
+test('SVG 的定义、渐变、复用、裁剪与滤镜保留规范大小写', () => {
+  const source = '<svg viewBox="0 0 20 20"><defs><linearGradient id="g"><stop offset="1" stop-color="red"/></linearGradient>' +
+    '<clipPath id="c"><rect width="10" height="10"/></clipPath>' +
+    '<filter id="f"><feGaussianBlur stdDeviation="2"/></filter></defs>' +
+    '<use href="#c" fill="url(#g)" filter="url(#f)"/>' +
+    '<image href="https://example.com/a.svg"/></svg>'
+  const cleaned = sanitizeHtmlSymbol(source)
+  for (const tag of ['defs', 'linearGradient', 'stop', 'clipPath', 'filter', 'feGaussianBlur', 'use']) {
+    assert.ok(cleaned.includes(`<${tag}`), tag)
+  }
+  assert.ok(cleaned.includes('</linearGradient>'))
+  assert.ok(cleaned.includes('href="#c"'))
+  assert.equal(cleaned.includes('https://'), false)
+})
+
+
+test('长取值脚本与超过 32 段的内联 JS 不截断', () => {
+  const script = 'a = 1 // ' + 'x'.repeat(9000) + '\n' + 'a = a + 1\n'.repeat(250)
+  assert.equal(evaluateHtmlSymbolScript(script).a, 251)
+  const code = '/*' + 'x'.repeat(300000) + '*/window.last = 42;'
+  const result = htmlLiveDocument({ html: '<b>x</b>' + '<script>window.a=1</script>'.repeat(40) + `<script>${code}</script>` })
+  assert.equal(result.truncated, false)
+  assert.equal(result.scripts, 41)
+  assert.ok(result.document.includes(code))
+})
+
+test('脚本中的标签、指令与插值不参与 HTML 解析', () => {
+  const script = '<script>const x = "<body>{{ unknown }}</body><div v-if=foo>"; const css="@import";</script>'
+  const source = '<div>{{ value }}</div>' + script
+  assert.equal(renderHtmlSymbol(source, { value: 42 }), '<div>42</div>' + script)
+  assert.ok(sanitizeHtmlSymbolLive(renderHtmlSymbol(source, { value: 42 })).html.includes(script))
+  assert.equal(sanitizeHtmlSymbol(source), '<div>{{ value }}</div>')
 })

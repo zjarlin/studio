@@ -62,6 +62,9 @@ const { revision, registry } = injectPageAgent()
 const open = ref(false)
 const settings = ref(true)
 const loaded = ref(false)
+// 没有对话时聊天区只留输入框：deep-chat 的空 messages 区域会留下一大片白底，
+// 面板看着像一张空白纸。
+const started = ref(false)
 const busy = ref(false)
 const error = ref('')
 const generation = ref(0)
@@ -84,6 +87,7 @@ function clear() {
   history = []
   generation.value++
   error.value = ''
+  started.value = false
 }
 watch(
   () => props.scopeKey,
@@ -132,26 +136,22 @@ interface ChatSignals {
   onResponse: (response: { text?: string; error?: string }) => Promise<void>
   stopClicked: { listener: () => void }
 }
+// deep-chat 在还没有任何文本时就收到 error，会在自己的 finaliseStreamedMessage() 里抛
+// `No valid stream events were sent.`（shadow root 里没有可定稿的流式气泡）：异常从
+// connect.handler 的 Promise 冒出去成 Uncaught (in promise)，它还停在 addNewErrorMessage
+// 之前，于是加载气泡永远清不掉、输入框一直是发送中。零文本失败只能"关流 + 面板自己报错"。
+function report(message: string, signals: ChatSignals) {
+  error.value = message
+  signals.onClose()
+}
 async function submit(
   body: { messages?: { role?: string; text?: string }[] },
   signals: ChatSignals
 ) {
-  if (busy.value) {
-    await signals.onResponse({ error: t.value.running })
-    signals.onClose()
-    return
-  }
-  if (!config.baseUrl || !config.apiKey || !config.model) {
-    await signals.onResponse({ error: t.value.configure })
-    signals.onClose()
-    return
-  }
+  if (busy.value) return report(t.value.running, signals)
+  if (!config.baseUrl || !config.apiKey || !config.model) return report(t.value.configure, signals)
   const text = body.messages?.filter((message) => message.role === 'user').at(-1)?.text
-  if (!text) {
-    await signals.onResponse({ error: t.value.placeholder })
-    signals.onClose()
-    return
-  }
+  if (!text) return report(t.value.placeholder, signals)
   const abort = new AbortController()
   controller = abort
   const scope = props.scopeKey
@@ -162,9 +162,12 @@ async function submit(
     scope === props.scopeKey && version === revision.value && epoch === generation.value
   const pending = [...history, { role: 'user', content: text }]
   busy.value = true
+  started.value = true
   error.value = ''
   signals.stopClicked.listener = cancel
   let responseQueue = Promise.resolve()
+  // 已经往气泡里送过文本吗？决定失败时能不能安全地交给 deep-chat 显示。
+  let streamed = false
   signals.onOpen()
   try {
     const result = await runAgent({
@@ -174,6 +177,8 @@ async function submit(
       isCurrent,
       tools: target?.tools || [],
       onText: (text: string) => {
+        if (!text) return
+        streamed = true
         responseQueue = responseQueue.then(async () => {
           if (isCurrent() && !abort.signal.aborted) await signals.onResponse({ text })
         })
@@ -199,13 +204,15 @@ async function submit(
     history = [...pending, { role: 'assistant', content: result }]
   } catch (reason) {
     if (!isCurrent()) return
-    error.value = abort.signal.aborted
-      ? t.value.cancelled
-      : reason instanceof Error
-        ? reason.message
-        : String(reason)
+    if (abort.signal.aborted) {
+      // 用户点「取消请求」：仍停在当前页面时给一句面板提示（deep-chat 不能接零文本 error）。
+      error.value = t.value.cancelled
+      return
+    }
+    const message = reason instanceof Error ? reason.message : String(reason)
+    error.value = message
     await responseQueue.catch(() => {})
-    await signals.onResponse({ error: error.value })
+    if (streamed) await signals.onResponse({ error: message }).catch(() => {})
   } finally {
     await responseQueue.catch(() => {})
     signals.onClose()
@@ -268,8 +275,9 @@ const Chat = defineComponent({
           }
         },
         style: {
-          width: '100%',
-          height: 'min(46vh, 420px)',
+          // 这里只放与状态无关的样式。布局（宽度/高度/弹性）全交给 scoped CSS，
+          // 一旦在渲染函数里读 started/settings，re-render 会把新建的 history 数组
+          // 重新赋给 deep-chat，正在流式输出的消息被清空（实测气泡永远不出现）。
           border: 'none',
           backgroundColor: 'var(--el-bg-color, #fff)',
           color: 'var(--el-text-color-primary, #172033)'
@@ -280,7 +288,11 @@ const Chat = defineComponent({
 </script>
 
 <template>
-  <aside class="page-agent" :aria-label="t.agent">
+  <aside
+    class="page-agent"
+    :class="{ 'is-started': started, 'is-settings': settings }"
+    :aria-label="t.agent"
+  >
     <section v-if="open" class="page-agent-panel" :aria-label="`${t.agent}: ${pageTitle}`">
       <header>
         <strong>{{ pageTitle || t.agent }}</strong>
@@ -336,11 +348,16 @@ const Chat = defineComponent({
 </template>
 
 <style scoped>
+/* 定宽 + 左右留白：胶囊和面板都按这个宽度排版。
+   不能只靠 left:50%/translate 居中——fixed 且无宽度的 flex 容器里，
+   面板的 min-width:auto 取 min-content，deep-chat（:host width:320px）会把面板
+   顶到比视口更宽，右侧「API 密钥」「收起」被裁掉。 */
 .page-agent {
   position: fixed;
   z-index: 2000;
   bottom: 48px;
   left: 50%;
+  width: min(560px, calc(100vw - 24px));
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -355,18 +372,26 @@ const Chat = defineComponent({
 .page-agent-panel,
 .page-agent-pill {
   pointer-events: auto;
+  min-width: 0;
+  max-width: 100%;
   background: var(--el-bg-color-overlay, #fff);
   border: 1px solid var(--el-border-color, #d5dbe5);
   box-shadow: 0 12px 40px #0002;
 }
 .page-agent-panel {
-  width: min(540px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   max-height: calc(100dvh - 116px);
-  overflow: auto;
+  /* 视口极矮时（例如 320x480 的嵌入式浏览器）总高度装不下：
+     让面板自己纵向滚动，设置区不会塌成 0 高度而完全点不到。 */
+  overflow-x: hidden;
+  overflow-y: auto;
   border-radius: 16px;
 }
 header {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -407,11 +432,40 @@ textarea:focus-visible {
   gap: 12px;
   align-items: center;
 }
+/* deep-chat 的 shadow root 自带 `:host{all:initial;display:table-cell;width:320px}`：
+   display 不覆盖就按 min-content 收缩成约 295px（输入框被压成两行）；
+   flex 不锁死就会被压到自动最小尺寸 0（:host{overflow:hidden}），
+   设置区一展开就把输入框顶出面板底边。 */
+.page-agent deep-chat {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  /* 没有对话时只留输入框：deep-chat 的空 messages 区域会占掉一大片白底。 */
+  height: auto;
+  border-radius: 0 0 15px 15px;
+}
+/* 有对话后给聊天区固定高度；设置区展开时让位，避免把「当前页面提示词」截断。 */
+.page-agent.is-started deep-chat {
+  height: min(26vh, 200px);
+}
+.page-agent.is-started:not(.is-settings) deep-chat {
+  height: min(44vh, 360px);
+}
+/* minmax(0, 1fr) 而不是 1fr：1fr 的下限是 min-content，长 URL 输入框
+   （input 固有宽度约 200px）会把两栏撑出面板。
+   视口矮时优先压缩设置区并让它自己滚动，聊天输入框始终留在面板内。 */
 .page-agent-settings {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  flex: 1 1 auto;
+  /* 能压缩但至少留几行：再矮就滚动面板，而不是把整块设置压没。 */
+  min-height: 96px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
   padding: 12px;
+  overflow: auto;
+  border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5);
 }
 label {
   display: grid;
@@ -423,6 +477,8 @@ select,
 textarea {
   width: 100%;
   box-sizing: border-box;
+  /* 只允许纵向拉伸：横向拖拽 textarea 会把自己撑出栅格列，面板出现横向滚动。 */
+  resize: vertical;
   background: var(--el-fill-color-blank, #fff);
   color: inherit;
   border: 1px solid var(--el-border-color, #d5dbe5);
@@ -432,6 +488,9 @@ textarea {
 }
 .page-agent-wide {
   grid-column: 1 / -1;
+}
+.page-agent-settings > * {
+  min-width: 0;
 }
 p {
   margin: 0;
@@ -451,10 +510,7 @@ p {
 }
 @media (max-width: 420px) {
   .page-agent-settings {
-    grid-template-columns: 1fr;
-  }
-  header {
-    flex-wrap: wrap;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

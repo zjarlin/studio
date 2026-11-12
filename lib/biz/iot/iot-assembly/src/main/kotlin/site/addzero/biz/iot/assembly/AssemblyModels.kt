@@ -3,7 +3,6 @@ package site.addzero.biz.iot.assembly
 import site.addzero.iot.runtime.ActionBinding
 import site.addzero.iot.runtime.EventBinding
 
-enum class AssemblyKind { PRODUCT, DEVICE }
 data class AssemblyOwner(val kind: AssemblyKind, val id: String)
 data class ModelDocumentView(val id: String, val key: String, val version: Int, val title: String, val document: String, val referenceCount: Int = 0)
 data class ModelPublishInput(val key: String, val document: String)

@@ -1,0 +1,122 @@
+// 运行期应用配置中心（前端半边）。
+//
+// 职责边界：
+// - 只负责「拿到后端的运行期配置 + 把它收敛成稳定形状」；
+// - 不 import vue / element-plus / 任何宿主代码，宿主自己决定怎么放进响应式系统；
+// - 不判断「谁能看」，权限门控在宿主（例如 DevTools 只给超管）。
+//
+// 与构建期配置的分工见 `env.ts`：`appId` / `basePath` / `apiBase` / `dataMode` 进 Vite 变量，
+// 其余（标题、logo、主题色、登录页、开关、DevTools 角色）一律由后端下发。
+
+import { fetchRuntimeConfiguration, DEFAULT_TIMEOUT_MS } from './client.mjs'
+import {
+  DEFAULT_RUNTIME_CONFIGURATION,
+  normalizeDevToolsConfiguration,
+  normalizeRuntimeConfiguration,
+  normalizeThemeColor
+} from './normalize.mjs'
+import { resolveRuntimeConfigUrl, type BuildConfiguration } from './env.ts'
+
+/** 归一化器：把某个键的候选值收敛成合法值，非法时返回 fallback。 */
+export type ConfigurationNormalizer = (value: unknown, fallback: unknown) => unknown
+
+export interface RuntimeConfigurationOptions {
+  /** 构建期身份与地址（`readBuildConfiguration(import.meta.env)` 的结果）。 */
+  build: BuildConfiguration
+  /**
+   * 运行期默认值（白名单）。键集合就是「后端允许覆盖的字段」，
+   * 漏写的键后端下发也不会生效 —— 这是有意的，避免后端多塞字段改变前端行为。
+   */
+  defaults?: Record<string, unknown>
+  /** 需要递归归一化的键，例如宿主的 `login` 段。 */
+  normalizers?: Record<string, ConfigurationNormalizer>
+  /** 覆盖配置端点（相对 `build.apiBase`）；默认取 `build.runtimeConfigPath`。 */
+  path?: string
+  /** 覆盖完整地址；用于测试或同源静态 JSON。 */
+  url?: string
+  timeoutMs?: number
+  fetcher?: typeof fetch
+}
+
+export interface RuntimeConfigurationState {
+  readonly build: BuildConfiguration
+  /** 归一化后的运行期配置；`load()` 之前是默认值。 */
+  value: Record<string, unknown>
+  /** 是否成功拿到过远端配置。 */
+  loaded: boolean
+  /** `remote` = 后端或同源 JSON 下发，`fallback` = 全部使用默认值。 */
+  source: 'remote' | 'fallback'
+  /** 失败原因；只用于 console 诊断，不要展示给用户。 */
+  error?: unknown
+  load(): Promise<RuntimeConfigurationState>
+}
+
+/**
+ * 默认值合并：`DEFAULT_RUNTIME_CONFIGURATION` 是通用兜底，宿主在此基础上补自己的段（如 `login`）。
+ *
+ * 单独提供这个函数是为了让「白名单」与「默认值」是同一份东西。
+ */
+export function withRuntimeDefaults(
+  overrides: Record<string, unknown> = {}
+): Record<string, unknown> {
+  return { ...DEFAULT_RUNTIME_CONFIGURATION, ...overrides }
+}
+
+// 主题色只认六位十六进制；DevTools 段整体校验，写坏一段就回落默认。
+const BASE_NORMALIZERS: Record<string, ConfigurationNormalizer> = {
+  themeColor: (value, fallback) =>
+    normalizeThemeColor(value, typeof fallback === 'string' ? fallback : '#409eff'),
+  devtools: (value, fallback) => normalizeDevToolsConfiguration(value, fallback)
+}
+
+/**
+ * 创建配置中心实例。
+ *
+ * 不自动发起请求：宿主在 `createApp()`/`mount()` 之前显式 `await center.load()`。
+ * 自动请求会让人误以为「读到的时候就一定是远端值」，而实际拿到的是默认值。
+ */
+export function createConfigurationCenter(
+  options: RuntimeConfigurationOptions
+): RuntimeConfigurationState {
+  const { build } = options
+  const defaults = options.defaults ?? withRuntimeDefaults()
+  const normalizers = { ...BASE_NORMALIZERS, ...options.normalizers }
+  const url =
+    options.url ?? resolveRuntimeConfigUrl(build.apiBase, options.path ?? build.runtimeConfigPath)
+
+  const state: RuntimeConfigurationState = {
+    build,
+    value: normalizeRuntimeConfiguration(undefined, defaults, normalizers),
+    loaded: false,
+    source: 'fallback',
+    error: undefined,
+    async load() {
+      const result = await fetchRuntimeConfiguration({
+        url,
+        timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        fetcher: options.fetcher
+      })
+      state.value = normalizeRuntimeConfiguration(result.value, defaults, normalizers)
+      state.loaded = result.ok
+      state.source = result.ok ? 'remote' : 'fallback'
+      state.error = result.error
+      return state
+    }
+  }
+  return state
+}
+
+export type { BuildConfiguration } from './env.ts'
+export {
+  normalizeBasePath,
+  normalizePath,
+  readBuildConfiguration,
+  resolveRuntimeConfigUrl
+} from './env.ts'
+export { DEFAULT_TIMEOUT_MS, fetchRuntimeConfiguration, readEnvelope } from './client.mjs'
+export {
+  DEFAULT_RUNTIME_CONFIGURATION,
+  normalizeDevToolsConfiguration,
+  normalizeRuntimeConfiguration,
+  normalizeThemeColor
+} from './normalize.mjs'

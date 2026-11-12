@@ -20,11 +20,11 @@
 
 ## 继续验证
 
-在 iot-platform 根目录、元数据源恢复后执行：
+在 iot-platform 根目录执行（Studio 代码生成器已移除，`source-generation` 不再是模块）：
 
 ```sh
 ./studio/kotlin build -m backend
-./studio/kotlin test -m source-generation -m iot-tests -m iot-assembly -m iot-device -m iot-product -m iot-scada -m iot-rule -m iot-protocol -m iot-alarm -m iot-collection -m iot-ingestion -m iot-driver-binding -m iot-thing -m iot-stats -m iot-agent -m iot-command -m iot-event -m backend
+./studio/kotlin test -m iot-tests -m iot-assembly -m iot-device -m iot-product -m iot-scada -m iot-rule -m iot-protocol -m iot-alarm -m iot-collection -m iot-ingestion -m iot-driver-binding -m iot-thing -m iot-stats -m iot-agent -m iot-command -m iot-event -m backend
 node --test backend/desktop/test/*.test.cjs
 ```
 

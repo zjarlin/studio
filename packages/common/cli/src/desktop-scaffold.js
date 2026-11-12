@@ -55,7 +55,8 @@ export function desktopScaffoldFiles(root, applicationId, relativeModule) {
     [path.join(directory, "package.json"), JSON.stringify(manifest, null, 2) + "\n"],
     [path.join(directory, "package-lock.json"), JSON.stringify(lock, null, 2) + "\n"],
   ];
-  for (const name of ["main.cjs", "preload.cjs", "runtime.cjs", "sidecars.cjs", "paths.cjs", "migration.cjs", "secrets.cjs", "build.cjs", "release.cjs", "launch.cjs", "desktop.yaml", "README.md", ".gitignore"]) {
+  // configuration.cjs 是构建期配置的唯一读取处（`ui/.env` 的 VITE_*），必须随模板一起下发。
+  for (const name of ["main.cjs", "preload.cjs", "runtime.cjs", "configuration.cjs", "sidecars.cjs", "paths.cjs", "migration.cjs", "secrets.cjs", "build.cjs", "release.cjs", "launch.cjs", "desktop.yaml", "README.md", ".gitignore"]) {
     files.push([path.join(directory, name), readFileSync(new URL(name, templateDirectory), "utf8")]);
   }
   return files;

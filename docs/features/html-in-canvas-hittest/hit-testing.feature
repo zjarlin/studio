@@ -4,7 +4,10 @@ Feature: DOM 图元的命中测试与指针事件仲裁
 
   适用范围：画布层的指针事件路由、Leafer editor 的选中/拖拽、DOM 内的表单控件。
 
-  实测基线（Electron 46 / Chromium 159，dpr=2，真鼠标事件经 CDP 注入）：
+  当前独立叠层的真实输入、旋转缩放、重叠及编辑态证据已归档到
+  ../../finished/html-in-canvas-component-layer/，Chrome for Testing 157.0.8103.78，DPR 1/1.5/2。
+
+  历史共享主画布实测基线（Electron 46 / Chromium 159，dpr=2，真鼠标事件经 CDP 注入）：
     - 重叠区未仲裁时一次点击产生 6 个事件：dom:pointerdown, leafer:rect:down,
       leafer:tree:down, leafer:rect:click, dom:click, canvas:click。
     - window capture 拦下后，Leafer 完全不触发（GUARD:stopped × 3）。
@@ -13,8 +16,8 @@ Feature: DOM 图元的命中测试与指针事件仲裁
 
   Background:
     Given DOM 图元与 Leafer 图元在同一张画布区域重叠
-    And 浏览器对同一位置同时具备 DOM 命中与 Leafer 命中
-    Then 必须显式决定这一帧的消费者，默认行为不可依赖
+    And 形态 A 是兄弟 canvas，形态 B 是 DOM 位于 Leafer 主 canvas 内
+    Then 必须按实际拓扑验证事件归属，不能把共享画布的双份派发套用到独立叠层
 
   Rule: 命中区跟随绘制坐标，这是可用性基线
 
@@ -33,7 +36,8 @@ Feature: DOM 图元的命中测试与指针事件仲裁
     Scenario: H1.2 命中形状是旋转/缩放后的形状
       Given 一个被旋转的元素
       When 在其 AABB 内但在形状外的点做命中
-      Then 返回的是 canvas，不是该元素
+      Then 不得命中该 DOM 元素
+      And 当前叠层背景穿透给 Leafer
       # 实测：Chrome 157（/tmp/hic/tf3）
 
     @contract
@@ -46,8 +50,8 @@ Feature: DOM 图元的命中测试与指针事件仲裁
   Rule: 一次点击只能有一个消费者
 
     @contract @acceptance
-    Scenario: H2.1 window capture 是唯一可靠的仲裁位置
-      Given DOM 图元与 Leafer 图元重叠
+    Scenario: H2.1 形态 B 的 window capture 仲裁研究
+      Given DOM 图元挂在同一张 Leafer 主 canvas 内并与 Leafer 图元重叠
       When 在 window 上以 capture=true 监听 pointerdown/mousedown/click
       Then 若事件目标是 DOM 图元内部元素，`stopPropagation()` 阻止 Leafer 收到
       And 若事件目标就是画布本身，放行给 Leafer
@@ -63,11 +67,12 @@ Feature: DOM 图元的命中测试与指针事件仲裁
       # 与 HtmlLiveLayer.vue 现有的 `pointerEvents: editing ? 'none' : 'auto'` 同源
 
     @contract @security
-    Scenario: H2.3 禁止整层 pointer-events:none
-      Given 为了「不抢事件」把 drawable canvas 设为 pointer-events:none
+    Scenario: H2.3 主画布与独立叠层的 pointer-events 不同
+      Given 为了「不抢事件」把 Leafer 主 canvas 设为 pointer-events:none
       When 用户点击该区域
       Then Leafer 也收不到事件（命中被整层吞掉）
-      And 该做法不得用于主画布
+      And 该做法不得用于 Leafer 主画布
+      And 形态 A 的独立 overlay canvas 应设为 none，内部交互节点设为 auto
       # 实测：/tmp/hic/ov 中主 canvas 设 none 后 Leafer 完全没有 down/click
 
   Rule: 可编辑控件必须真能用
@@ -78,11 +83,12 @@ Feature: DOM 图元的命中测试与指针事件仲裁
       When 用户点击、键入、拖选
       Then 焦点落到对应控件，值真实改变
       And 拖选产生真实的 selectionStart/selectionEnd 与 window.getSelection()
+      # 当前切片仅重新验证 input 的真实输入、焦点与选区；textarea/普通文本仍是历史研究。
       # 实测（/tmp/cuiprobe/in46.txt）：点击后 active=i，键入得到 "hello"；
       # textarea 拖选得到 selStart=7 selEnd=27；普通文本拖选得到 32 个字符的选区
 
     @acceptance
-    Scenario: H3.2 原生控件与 IME
+    Scenario: H3.2 原生控件与 IME（历史原型，当前叠层待复测）
       Given drawable 内部有 `<select>`、`<input type="date">`、中文输入法
       When 用户操作它们
       Then 下拉框、日期面板、IME 组合串与提交都正常工作

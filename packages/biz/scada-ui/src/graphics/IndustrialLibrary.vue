@@ -31,11 +31,7 @@ import type {
 } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import type { ScadaAction } from '../types/scada'
 import { useI18n } from 'vue-i18n'
-import {
-  INDUSTRIAL_SYMBOLS,
-  findSymbol,
-  type SymbolDefinition
-} from './catalog.mjs'
+import { INDUSTRIAL_SYMBOLS, findSymbol, type SymbolDefinition } from './catalog.mjs'
 import { graphicsMessages } from './messages'
 import { resolveDocumentActions } from './events.mjs'
 import { defaultSymbolLabel } from './symbol-label.mjs'
@@ -49,9 +45,8 @@ import CanvasNavigation from './CanvasNavigation.vue'
 import DrawingStatusBar from './DrawingStatusBar.vue'
 import RuntimeReadings from './RuntimeReadings.vue'
 import DrawingToolbar from './DrawingToolbar.vue'
-import SelectionToolbar from './SelectionToolbar.vue'
 import SelectionInspector from './SelectionInspector.vue'
-import { useSelectionBar } from './useSelectionBar'
+import FloatingPropertyForm from './FloatingPropertyForm.vue'
 import {
   DrawingError,
   SHAPE_KINDS,
@@ -74,7 +69,7 @@ const props = withDefaults(
     mode?: 'edit' | 'run'
     saving?: boolean
     readings?: Record<string, DrawingReading>
-    /** 高亮图元（如报警定位）：只影响展示，不写入文档、不改变编辑状态。 */
+    /** 高亮图元（如告警定位）：只影响展示，不写入文档、不改变编辑状态。 */
     highlightNode?: string
     /** 宿主注入的页面数据，按节点 ID 提供；页面控件只读消费。 */
     pageData?: Record<string, Record<string, unknown>>
@@ -82,7 +77,7 @@ const props = withDefaults(
     initialCategory?: string
     /**
      * 工作区布局。auto（默认）沿用 initialCategory 推断，保持既有调用方行为；
-     * cad 强制 IDE/CAD 布局（画布吃满、属性浮层），standard 保持三栏。
+     * cad 强制 IDE/CAD 布局（画布吃满、浮动表单），standard 展开工具栏。
      */
     layout?: 'auto' | 'standard' | 'cad'
     /** 宿主已给面板确定高度时置为 true：不再用 100vh 计算，避免在后台布局里溢出。 */
@@ -159,8 +154,13 @@ const catalog = computed(() => {
     if (!symbol) continue
     // 插件定义上的 component 是真实 Vue 组件，目录里的 component 是宿主组件键；
     // 两者语义不同，这里剥掉实现，挂载时仍由 DrawingCanvas 走 resolveSymbol。
-    const { component: _implementation, ...rest } = symbol
-    const definition: SymbolDefinition = { ...rest, code, signals: [] }
+    const { component: _implementation, template, ...rest } = symbol
+    const definition: SymbolDefinition = {
+      ...rest,
+      code,
+      signals: [],
+      ...(template ? { template: { ...template, parameters: template.parameters ?? [] } } : {})
+    }
     knownSymbols.set(code, definition)
     if (!entries.has(code)) entries.set(code, definition)
   }
@@ -299,7 +299,7 @@ const displayScene = computed<DrawingScene>(() =>
               ? {
                   text:
                     reading?.status === 'good'
-                      ? (reading.text ?? '')
+                      ? reading.text ?? ''
                       : t('runtime.' + (reading?.status ?? 'missing')),
                   ...(reading?.textAlignment
                     ? { runtimeTextAlignment: reading.textAlignment }
@@ -315,7 +315,7 @@ const displayScene = computed<DrawingScene>(() =>
           // 读数可能只有状态没有文本（未格式化或取值失败），缺文本时不要拼出 "undefined"。
           const text =
             reading?.status === 'good'
-              ? (reading.text ?? '')
+              ? reading.text ?? ''
               : t('runtime.' + (reading?.status ?? 'missing'))
           const animation = reading?.animation
           return {
@@ -378,7 +378,7 @@ const filter = ref('')
 const category = ref(props.initialCategory ? categoryLabel(props.initialCategory) : '')
 const hintDismissed = ref(false)
 // micro-admin 的 IDE/CAD 工作区：页面设计器把图元栏变成可收起轨道、属性变成浮层，
-// 画布始终吃满剩余空间；组态工作台保持原有三栏布局。
+// 画布始终吃满剩余空间，表单不占布局列。
 const cadLayout = computed(
   () => props.layout === 'cad' || (props.layout !== 'standard' && Boolean(props.initialCategory))
 )
@@ -386,23 +386,21 @@ const paletteOpen = ref(true)
 // 工作台（managed）的画布铺满可视区：页面 1440×900 在宽屏/长屏里留出的上下或左右留白
 // 不再当作「页面外」浪费，而是放大页面、从左上对齐；需要整页检查时仍可点「适应画布」回到 contain。
 const canvasFitMode = computed<'cover' | 'contain'>(() => (props.managed ? 'cover' : 'contain'))
-// 设计器右侧属性栏：没有选中对象时收起成一条窄工具轨，把宽度让给画布；
-// 选中对象后自动展开，用户也可手动收起/展开。
-const propertiesOpen = ref(true)
-const propertiesVisible = computed(() => propertiesOpen.value)
-// 选中/取消选中时自动展开/收起；展开按钮始终有效，
-// 保证用户在没有选中对象时也能手动打开面板看提示或绘图指令入口。
+// 选择、删除与模式切换共同决定浮动表单生命周期，不占用画布网格列。
+const propertiesOpen = ref(false)
+const propertiesVisible = computed(
+  () => editing.value && propertiesOpen.value && Boolean(selected.value || selectedShape.value)
+)
 watch(
-  () => Boolean(selected.value || selectedShape.value),
-  (hasSelection) => {
-    propertiesOpen.value = hasSelection
+  [() => selected.value?.id ?? selectedShape.value?.id, editing],
+  ([id, isEditing]) => {
+    propertiesOpen.value = Boolean(id && isEditing)
   },
   { immediate: true }
 )
-/** 双击图元：先落选中，再展开属性浮层。 */
 function openNode(id: string) {
-  if (!id) return
-  select(id)
+  if (!id || !editing.value || connecting.value) return
+  if (selectedId.value !== id) select(id)
   propertiesOpen.value = true
 }
 const inputFile = ref<HTMLInputElement>()
@@ -601,7 +599,7 @@ function dispatchEvent(payload: EventPayload) {
     const context = {
       ...node,
       config: normalizeSymbolConfig(node.symbol, node.config),
-      state: props.managed ? (reading?.state ?? 'offline') : node.state,
+      state: props.managed ? reading?.state ?? 'offline' : node.state,
       quality: reading?.quality,
       value: reading?.status === 'good' ? reading.value : undefined
     }
@@ -636,44 +634,13 @@ function applyDecoration(decoration: DrawingNode['decoration']) {
   applyPatch({ decoration })
 }
 
-/** 工具条的选中摘要：只带工具条真正消费的字段，不把整份节点当万能 props。 */
-const selectionSummary = computed(() => {
-  const target = selectedShape.value ?? selected.value
-  if (!target) return undefined
-  const shape = selectedShape.value
-  return {
-    id: target.id,
-    kind: (shape ? 'shape' : 'node') as 'shape' | 'node',
-    label: shape ? t('shapes.' + shape.kind) : selected.value!.label,
-    rotation: target.rotation,
-    scale: target.scale,
-    ...(shape ? { fill: shape.fill } : { state: selected.value!.state }),
-    ...(target.hidden ? { hidden: true } : {}),
-    ...(target.decoration ? { decoration: target.decoration } : {})
-  }
-})
+const selectionLabel = computed(
+  () =>
+    selected.value?.label ??
+    (selectedShape.value ? t('shapes.' + selectedShape.value.kind) : t('properties'))
+)
 
-/** 浮动工具条锚点：图元世界坐标经 viewport 换算成画布容器像素。
- *  容器与工具条的实测尺寸由 useSelectionBar 跟踪，窄屏/贴边/换语言都不会被裁。 */
-const { stage, stageSize, bar, anchor } = useSelectionBar(() => {
-  const shape = selectedShape.value
-  const node = selected.value
-  if (!editing.value) return undefined
-  if (shape) {
-    return {
-      viewport: canvas.value?.viewport,
-      box: { x: shape.x, y: shape.y, width: shape.width, height: shape.height, scale: shape.scale, rotation: shape.rotation }
-    }
-  }
-  if (!node) return undefined
-  const symbol = findSymbol(node.symbol, catalog.value)
-  return {
-    viewport: canvas.value?.viewport,
-    box: { x: node.x, y: node.y, width: symbol.width, height: symbol.height, scale: node.scale, rotation: node.rotation }
-  }
-})
-
-/** 工具条上点「属性」：展开右栏并落到指定页签，不再需要二次点击。 */
+/** 顶部入口和表单内导航共享当前页签，重复点击同一入口仍能切回。 */
 const inspectorTab = ref('basic')
 function openProperties(tab: string) {
   inspectorTab.value = tab
@@ -769,7 +736,10 @@ function keydown(event: KeyboardEvent) {
   }
   // Esc 是全局取消：焦点停在工具条按钮上也要能结束连线，
   // 否则用键盘点过「连线」后再也退不出来；输入框/弹窗里的 Esc 仍归控件自己。
-  if (event.key === 'Escape' && !target.closest('input, textarea, select, dialog, [contenteditable]')) {
+  if (
+    event.key === 'Escape' &&
+    !target.closest('input, textarea, select, dialog, [contenteditable]')
+  ) {
     connecting.value = false
     sourceId.value = ''
     selectedId.value = ''
@@ -843,7 +813,6 @@ function openFile(event: Event) {
     <div
       class="drawing-workspace"
       :class="{
-        'properties-collapsed': !propertiesVisible,
         'palette-collapsed': cadLayout && !paletteOpen,
         'cad-layout': cadLayout,
         'selection-open': Boolean(editing && (selected || selectedShape))
@@ -901,6 +870,9 @@ function openFile(event: Event) {
           :scene="scene"
           :contributions="contributions.toolbar"
           :compact="cadLayout"
+          :property-tab="inspectorTab"
+          :properties-open="propertiesVisible"
+          @open-properties="openProperties"
           @edit="changeMode('edit')"
           @preview="preview"
           @undo="undo"
@@ -930,7 +902,7 @@ function openFile(event: Event) {
             ×
           </button>
         </div>
-        <div ref="stage" class="canvas-stage" @dragover.prevent @drop.prevent="drop">
+        <div class="canvas-stage" @dragover.prevent @drop.prevent="drop">
           <DrawingCanvas
             ref="canvas"
             :scene="displayScene"
@@ -941,6 +913,7 @@ function openFile(event: Event) {
             :highlight-node="highlightNode"
             :show-fill="managed && !editing"
             :page-data="pageData"
+            :readings="readings"
             :fit-mode="canvasFitMode"
             @event="dispatchEvent"
             @select="select"
@@ -948,22 +921,49 @@ function openFile(event: Event) {
             @change="run"
             @request="emit('request', $event)"
           />
-          <!-- 高阶工具条：选中即出，按锚点贴在图元上方（放不下就翻到下方）。
-               它是 DOM 覆盖层，不参与画布缩放，也不新增第二套图元协议。 -->
-          <SelectionToolbar
-            v-if="editing && selectionSummary && anchor"
-            ref="bar"
-            class="canvas-selection-bar"
-            :style="{ left: anchor.x + 'px', top: anchor.y + 'px', maxWidth: stageSize.width + 'px' }"
-            :selection="selectionSummary"
-            :editing="editing"
-            @patch="applyPatch"
-            @decoration="applyDecoration"
-            @open-properties="openProperties"
-          />
           <div v-if="!scene.nodes.length && !scene.shapes?.length" class="canvas-empty">
             {{ t('emptyHint') }}
           </div>
+          <FloatingPropertyForm
+            v-if="propertiesVisible"
+            class="object-properties"
+            :title="selectionLabel"
+            :close-label="t('close')"
+            :move-label="t('capabilities.moveForm')"
+            @close="propertiesOpen = false"
+          >
+            <SelectionInspector
+              :key="(selectedShape?.id ?? selected?.id ?? '') + ':inspector'"
+              :node="selected"
+              :shape="selectedShape"
+              :definition="definition"
+              :properties="properties"
+              :editing="editing"
+              :api-assets="apiAssets"
+              :inspector-components="contributions.inspector"
+              :symbol-label="symbolLabel"
+              :initial-tab="inspectorTab"
+              @select-tab="inspectorTab = $event"
+              @update="update"
+              @update-shape="updateShape"
+              @decoration="applyDecoration"
+              @set-list-property="setListProperty"
+              @set-property="setProperty"
+              @export-symbol="exportSymbol"
+            >
+              <template v-if="$slots.binding" #binding="slotProps">
+                <slot name="binding" v-bind="slotProps" />
+              </template>
+            </SelectionInspector>
+            <component
+              v-for="component in contributions.rightPanel"
+              :key="slotComponentKey(component)"
+              :is="component"
+              :scene="scene"
+              :node="selected"
+              :editing="editing"
+            />
+          </FloatingPropertyForm>
           <CanvasNavigation
             v-if="managed && !editing"
             :zoom-out-label="t('zoomOut')"
@@ -985,64 +985,6 @@ function openFile(event: Event) {
           @startup="emit('startup')"
         />
       </main>
-      <aside
-        v-if="editing || !managed"
-        class="object-properties"
-        :class="{ 'is-collapsed': !propertiesVisible }"
-        :aria-label="t('properties')"
-      >
-        <button
-          type="button"
-          class="properties-toggle"
-          :aria-expanded="propertiesVisible"
-          :aria-label="propertiesVisible ? t('collapseProperties') : t('expandProperties')"
-          :title="propertiesVisible ? t('collapseProperties') : t('expandProperties')"
-          @click="propertiesOpen = !propertiesOpen"
-        >
-          {{ propertiesVisible ? '›' : '‹' }}
-        </button>
-        <h2>{{ t('properties') }}</h2>
-        <!-- 收起态不是空白：保留「属性」竖排标识，避免 44px 窄轨只剩一个箭头。
-             「适应画布」只留在绘图工具条：同一动作不在这里再给第二个可点入口。 -->
-        <template v-if="!propertiesVisible">
-          <span class="properties-rail-label">{{ t('properties') }}</span>
-        </template>
-        <SelectionInspector
-          v-if="propertiesVisible && (selected || selectedShape)"
-          :key="(selectedShape?.id ?? selected?.id ?? '') + ':inspector'"
-          :node="selected"
-          :shape="selectedShape"
-          :definition="definition"
-          :properties="properties"
-          :editing="editing"
-          :api-assets="apiAssets"
-          :inspector-components="contributions.inspector"
-          :symbol-label="symbolLabel"
-          :initial-tab="inspectorTab"
-          @update="update"
-          @update-shape="updateShape"
-          @decoration="applyDecoration"
-          @set-list-property="setListProperty"
-          @set-property="setProperty"
-          @export-symbol="exportSymbol"
-        >
-          <template v-if="$slots.binding" #binding="slotProps">
-            <slot name="binding" v-bind="slotProps" />
-          </template>
-        </SelectionInspector>
-        <div v-else-if="propertiesVisible" class="selection-empty">
-          <span>⌖</span>
-          <p>{{ t('noSelection') }}</p>
-        </div>
-        <component
-          v-for="component in propertiesVisible ? contributions.rightPanel : []"
-          :key="slotComponentKey(component)"
-          :is="component"
-          :scene="scene"
-          :node="selected"
-          :editing="editing"
-        />
-      </aside>
     </div>
     <RuntimeReadings
       v-if="managed && !editing && runtimePoints.length"
@@ -1059,7 +1001,7 @@ function openFile(event: Event) {
       <textarea v-model="commandText" :aria-label="t('commands')" spellcheck="false" />
       <p v-if="error" class="command-error" role="alert">{{ error }}</p>
       <div class="dialog-actions">
-        <button type="button" @click="commandDialog?.close()"> {{ t('cancel') }}</button
+        <button type="button" @click="commandDialog?.close()">{{ t('cancel') }}</button
         ><button type="button" class="primary" @click="applyCommands">
           {{ t('apply') }}
         </button>

@@ -29,7 +29,8 @@ mkdirSync(path.join(staged, "renderer"), { recursive: true });
 cpSync(path.join(fixture, "index.html"), path.join(staged, "renderer/index.html"));
 cpSync(path.join(fixture, "probe.js.fixture"), path.join(staged, "renderer/probe.js"));
 cpSync(path.join(directory, "desktop.yaml"), path.join(staged, "desktop.yaml"));
-writeFileSync(path.join(staged, "app.config.json"), JSON.stringify({ appId: "example", apiBase: "/admin-api", basePath: "/" }));
+// 桌面壳只认构建期产物里的三项（其余配置运行时由后端下发）。
+writeFileSync(path.join(staged, "build-config.json"), JSON.stringify({ appId: "example", basePath: "/", apiBase: "/admin-api" }));
 run("mvn", ["-q", "dependency:get", "-Dartifact=org.xerial:sqlite-jdbc:3.53.4.0", "-Dtransitive=false"]);
 const jdbc = path.join(os.homedir(), ".m2/repository/org/xerial/sqlite-jdbc/3.53.4.0/sqlite-jdbc-3.53.4.0.jar");
 cpSync(jdbc, path.join(staged, "backend/sqlite.jar"));

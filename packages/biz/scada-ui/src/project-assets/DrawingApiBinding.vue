@@ -95,6 +95,7 @@ function changeScript(value: string) {
     <label>
       {{ t('scada.bindingApi') }}
       <ElSelect
+      :teleported="false"
         :model-value="code"
         :placeholder="t('scada.bindingApi')"
         clearable
@@ -114,6 +115,7 @@ function changeScript(value: string) {
       <label>
         {{ t('scada.bindingApiMode') }}
         <ElSelect
+      :teleported="false"
           :model-value="mode"
           :disabled="!editing"
           @change="chooseMode"

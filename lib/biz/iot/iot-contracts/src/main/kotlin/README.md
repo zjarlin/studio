@@ -1,3 +1,3 @@
 # 生成契约源码
 
-实体、DTO、Service 接口和编译期契约由 source-generation 从 PostgreSQL 只读生成到构建输出，不物化到本目录。可编辑 Controller、ServiceImpl 和约定文件由模块根的 source-layout.properties 分配到功能模块。不要在这里增加业务实现。
+实体、DTO、Service 接口和编译期契约是手写 Kotlin 源码，直接维护在本目录。Studio 的代码生成器（source-generation）已移除，不存在 `source-layout.properties` 或脚手架分配步骤。不要在这里增加业务实现。

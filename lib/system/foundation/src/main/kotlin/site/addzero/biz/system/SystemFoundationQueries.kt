@@ -17,6 +17,7 @@ import site.addzero.biz.system.generated.dto.DictJdbc2EnumOptions
 import site.addzero.biz.system.generated.dto.DictJdbc2EnumTargetModuleOption
 import site.addzero.biz.system.generated.dto.DictTypePageQuery
 import site.addzero.biz.system.config.generated.entity.SystemConfig
+import site.addzero.biz.system.config.generated.entity.category
 import site.addzero.biz.system.config.generated.entity.value
 import site.addzero.biz.system.dict.generated.entity.DictData
 import site.addzero.biz.system.dict.generated.entity.DictType
@@ -29,6 +30,9 @@ import site.addzero.util.str.optionalTrim
 
 interface SystemFoundationQueries {
     suspend fun findConfigValues(key: String): List<String>
+
+    /** 按分类读取全部配置项（configKey → value）；分类为空时返回空 Map。 */
+    suspend fun findConfigEntries(category: String): Map<String, String>
 
     suspend fun findDictDataPage(query: DictDataPageQuery): PageResult<DictData>
 
@@ -50,6 +54,18 @@ class SystemFoundationQueriesImpl(
             select(table.value)
         }.execute()
     }
+
+    override suspend fun findConfigEntries(category: String): Map<String, String> =
+        if (category.isEmpty()) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.IO) {
+                sqlClient.createQuery(SystemConfig::class) {
+                    where(table.category eq category)
+                    select(table)
+                }.execute().associate { it.key to it.value }
+            }
+        }
 
     override suspend fun findDictDataPage(query: DictDataPageQuery): PageResult<DictData> = withContext(Dispatchers.IO) {
         val statement = sqlClient.createQuery(DictData::class) {

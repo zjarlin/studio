@@ -1,6 +1,27 @@
 const zh = {
+  capabilities: {
+    title: '可组合属性',
+    hint: '按需添加能力；移除某项不会改变其他配置。',
+    color: '颜色',
+    motion: '动画',
+    background: '背景',
+    border: '边框',
+    shadow: '阴影',
+    opacity: '透明度',
+    add: '添加',
+    remove: '移除',
+    added: '已添加',
+    available: '未添加',
+    colorValue: '覆盖颜色',
+    colorHint: '覆盖图元的强调色或形状填充，移除后恢复原色。图片和固定配色不变。',
+    motionHint: '动画由绑定数据驱动，可组合旋转、位移与缩放。',
+    moveForm: '移动属性表单（拖动或方向键）'
+  },
   tabs: {
-    basic: '常规',
+    capabilities: '可组合属性',
+    color: '颜色',
+    geometry: '空间位置',
+    basic: '元素属性',
     decoration: '装饰',
     motion: '动画',
     interaction: '交互',
@@ -298,7 +319,7 @@ const zh = {
   states: {
     idle: '停机 / 默认',
     running: '运行',
-    alarm: '报警',
+    alarm: '告警',
     offline: '离线'
   },
   symbols: {
@@ -348,8 +369,30 @@ const zh = {
 }
 
 const en = {
+  capabilities: {
+    title: 'Capabilities',
+    hint: 'Add abilities as needed. Removing one preserves the others.',
+    color: 'Color',
+    motion: 'Motion',
+    background: 'Background',
+    border: 'Border',
+    shadow: 'Shadow',
+    opacity: 'Opacity',
+    add: 'Add ',
+    remove: 'Remove ',
+    added: 'Added',
+    available: 'Available',
+    colorValue: 'Override color',
+    colorHint:
+      'Overrides symbol accents or shape fill. Remove to restore. Images and fixed colors are preserved.',
+    motionHint: 'Bound data drives motion. Combine rotation, translation and scaling.',
+    moveForm: 'Move property form (drag or arrow keys)'
+  },
   tabs: {
-    basic: 'General',
+    capabilities: 'Capabilities',
+    color: 'Color',
+    geometry: 'Geometry',
+    basic: 'Element',
     decoration: 'Decoration',
     motion: 'Motion',
     interaction: 'Interaction',
@@ -410,8 +453,10 @@ const en = {
     hidden: 'Hide when matched',
     decoration: 'Decoration',
     hiddenObject: 'Hide object',
-    hiddenHint: 'Only affects drawing; data stays. Hidden objects show as a ghost while editing, so they can be selected and restored.',
-    decorationHint: 'Decorations render behind the symbol; any object can take a background, border and shadow. The canvas and SVG export share the same geometry.',
+    hiddenHint:
+      'Only affects drawing; data stays. Hidden objects show as a ghost while editing, so they can be selected and restored.',
+    decorationHint:
+      'Decorations render behind the symbol; any object can take a background, border and shadow. The canvas and SVG export share the same geometry.',
     decorationEnabled: 'Show decoration',
     removeDecoration: 'Remove this decoration',
     background: 'Background',

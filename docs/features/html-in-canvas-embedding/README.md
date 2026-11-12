@@ -2,11 +2,11 @@
 
 **负责人**：安全
 **范围**：`HtmlLiveLayer.vue` 的承载方式决策、不可信内容策略。
-**这是本主题里唯一「会直接推翻现有实现」的结论。**
+当前 [ComponentLayer 切片](../../finished/html-in-canvas-component-layer/README.md) 只接入构建期注册的可信 Vue 组件，作者 HTML 的现有 iframe 路径保留。
 
 ## 一句话结论
 
-**凡是被 sandbox 或跨源的 iframe，一律画不出像素（全透明）。**
+历史实验中 `sandbox="allow-scripts"`、srcdoc 与跨源 iframe 无捕获像素；同源且包含 allow-same-origin 的组合见下表。
 现有 `HtmlLiveLayer.vue` 用的是 `<iframe sandbox="allow-scripts" srcdoc=…>`——换成 drawable 后**必然空白**。
 
 ## 实测矩阵（Electron 46 / Chromium 159，file:// 与 http:// 双环境一致）
@@ -33,5 +33,6 @@ cd /tmp/hice/e46 && ./node_modules/electron/dist/Electron.app/Contents/MacOS/Ele
 
 ## 结论
 
-- **可信内容**（用户自己写的图元 HTML）→ 直接 DOM，不要 iframe。
-- **不可信内容** → 继续 iframe + sandbox + **静态快照**，接受「不能实时重绘」。
+- **可信组件**：由宿主构建、审查并注册的 Vue 组件可以直接挂载 DOM，与主文档同权限。
+- **作者 HTML**：不能因“用户自己写”就移出沙箱；继续已有 iframe 实时预览与静态快照路径。不能实时捕获 iframe 不等于 iframe 自己不能运行。
+- **画进 canvas 不是隔离**，不得为获取像素而放宽 sandbox。

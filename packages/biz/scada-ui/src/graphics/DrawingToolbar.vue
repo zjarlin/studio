@@ -1,52 +1,55 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import type { Component } from "vue";
-import { useI18n } from "vue-i18n";
-import { SHAPE_KINDS, type DrawingScene, type ShapeKind } from "./scene.mjs";
-import { graphicsMessages } from "./messages";
+import { ref } from 'vue'
+import type { Component } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { SHAPE_KINDS, type DrawingScene, type ShapeKind } from './scene.mjs'
+import { graphicsMessages } from './messages'
 
 defineProps<{
-  managed: boolean;
-  editing: boolean;
-  canUndo: boolean;
-  canRedo: boolean;
-  connecting: boolean;
-  canCopy: boolean;
-  canRemove: boolean;
-  scene: DrawingScene;
-  contributions: Component[];
+  managed: boolean
+  editing: boolean
+  canUndo: boolean
+  canRedo: boolean
+  connecting: boolean
+  canCopy: boolean
+  canRemove: boolean
+  scene: DrawingScene
+  contributions: Component[]
   /** 嵌入式宿主（IDE/CAD 布局）：全部工具压成一行，窄屏横向滚动而不是换行吃画布高度。 */
-  compact?: boolean;
-}>();
+  compact?: boolean
+  propertyTab?: string
+  propertiesOpen?: boolean
+}>()
 
 const emit = defineEmits<{
-  edit: [];
-  preview: [];
-  undo: [];
-  redo: [];
-  connect: [];
-  duplicate: [];
-  remove: [];
-  fit: [];
-  zoomIn: [];
-  zoomOut: [];
-  commands: [];
-  addShape: [kind: ShapeKind];
-}>();
+  openProperties: [tab: string]
+  edit: []
+  preview: []
+  undo: []
+  redo: []
+  connect: []
+  duplicate: []
+  remove: []
+  fit: []
+  zoomIn: []
+  zoomOut: []
+  commands: []
+  addShape: [kind: ShapeKind]
+}>()
 
-const { t } = useI18n({ useScope: "local", messages: graphicsMessages });
+const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 
 // 紧凑布局里形状工具收进一个下拉：8 个独立按钮在嵌入式后台里会占掉半行宽度，
 // 而插入形状本质是一次性动作，不需要常驻按钮。非紧凑布局保持原有按钮组。
-const shape = ref<ShapeKind | "">("");
+const shape = ref<ShapeKind | ''>('')
 
 const insertShape = () => {
   if (!shape.value) {
-    return;
+    return
   }
-  emit("addShape", shape.value);
-  shape.value = "";
-};
+  emit('addShape', shape.value)
+  shape.value = ''
+}
 </script>
 
 <template>
@@ -58,16 +61,25 @@ const insertShape = () => {
       :scene="scene"
       :editing="editing"
     />
+    <div v-if="editing" class="tool-group property-tools" :aria-label="t('properties')">
+      <button
+        v-for="tab in ['capabilities', 'color', 'motion', 'basic', 'geometry']"
+        :key="tab"
+        type="button"
+        :disabled="!canCopy"
+        :class="{ active: propertiesOpen && propertyTab === tab }"
+        :aria-pressed="propertiesOpen && propertyTab === tab"
+        @click="emit('openProperties', tab)"
+      >
+        {{ t('tabs.' + tab) }}
+      </button>
+    </div>
     <div v-if="!managed" class="tool-group">
       <button type="button" :class="{ active: editing }" @click="emit('edit')">
-        {{ t("edit") }}
+        {{ t('edit') }}
       </button>
-      <button
-        type="button"
-        :class="{ active: !editing }"
-        @click="emit('preview')"
-      >
-        {{ t("preview") }}
+      <button type="button" :class="{ active: !editing }" @click="emit('preview')">
+        {{ t('preview') }}
       </button>
     </div>
     <div class="tool-group">
@@ -79,14 +91,10 @@ const insertShape = () => {
         :title="t('connectHint')"
         @click="emit('connect')"
       >
-        {{ t(connecting ? "connecting" : "connect") }}
+        {{ t(connecting ? 'connecting' : 'connect') }}
       </button>
-      <button
-        type="button"
-        :disabled="!canCopy || !editing"
-        @click="emit('duplicate')"
-      >
-        {{ t("copy") }}
+      <button type="button" :disabled="!canCopy || !editing" @click="emit('duplicate')">
+        {{ t('copy') }}
       </button>
       <button
         type="button"
@@ -94,7 +102,7 @@ const insertShape = () => {
         :disabled="!canRemove || !editing"
         @click="emit('remove')"
       >
-        {{ t("remove") }}
+        {{ t('remove') }}
       </button>
     </div>
     <div class="tool-group">
@@ -105,7 +113,7 @@ const insertShape = () => {
         :aria-label="t('undo')"
         @click="emit('undo')"
       >
-        {{ t("undo") }}
+        {{ t('undo') }}
       </button>
       <button
         type="button"
@@ -114,15 +122,15 @@ const insertShape = () => {
         :aria-label="t('redo')"
         @click="emit('redo')"
       >
-        {{ t("redo") }}
+        {{ t('redo') }}
       </button>
     </div>
     <div class="tool-group">
-      <button type="button" @click="emit('fit')">{{ t("fit") }}</button>
-      <button type="button" @click="emit('zoomOut')">{{ t("zoomOut") }}</button>
-      <button type="button" @click="emit('zoomIn')">{{ t("zoomIn") }}</button>
+      <button type="button" @click="emit('fit')">{{ t('fit') }}</button>
+      <button type="button" @click="emit('zoomOut')">{{ t('zoomOut') }}</button>
+      <button type="button" @click="emit('zoomIn')">{{ t('zoomIn') }}</button>
       <button type="button" :disabled="!editing" @click="emit('commands')">
-        {{ t("commands") }}
+        {{ t('commands') }}
       </button>
     </div>
     <div v-if="!compact" class="tool-group" :aria-label="t('shapes.title')">
@@ -132,12 +140,10 @@ const insertShape = () => {
         type="button"
         :disabled="!editing"
         :draggable="editing"
-        @dragstart="
-          $event.dataTransfer?.setData('application/x-scada-shape', kind)
-        "
+        @dragstart="$event.dataTransfer?.setData('application/x-scada-shape', kind)"
         @click="emit('addShape', kind)"
       >
-        {{ t("shapes." + kind) }}
+        {{ t('shapes.' + kind) }}
       </button>
     </div>
     <div v-else class="tool-group" :aria-label="t('shapes.title')">
@@ -149,9 +155,9 @@ const insertShape = () => {
         :disabled="!editing"
         @change="insertShape"
       >
-        <option value="">{{ t("shapes.title") }}</option>
+        <option value="">{{ t('shapes.title') }}</option>
         <option v-for="kind in SHAPE_KINDS" :key="kind" :value="kind">
-          {{ t("shapes." + kind) }}
+          {{ t('shapes.' + kind) }}
         </option>
       </select>
     </div>

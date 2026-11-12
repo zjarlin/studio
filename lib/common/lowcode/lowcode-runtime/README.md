@@ -1,5 +1,13 @@
 # 低代码运行时
 
+> **2026-11-12 现状说明**：Studio 的元数据管理后端、代码生成器（`build-tools/source-generation`、
+`build-tools/dto-analysis`）与 `META-INF/code-studio/contributor.json` 贡献者机制**已从本仓库删除**。
+下文描述的是该运行时在删除前后仍保留的**运行时契约消费面**：`LowcodeRuntimeControllers` 用
+`getAll<Controller>()` 安装契约路由，`db/migration` 与 `db/migration-sqlite` 下的
+`R__lowcode_runtime_contract_*.sql` 是运行时的契约来源，必须保留。
+文中出现的 `code-studio refresh` / `code-studio sync` / `compileCodeStudioSources` /
+`generateCodeStudioSources` / Studio 元数据编辑界面均**不再可用**，不要按它执行命令。
+
 实体字段、关联、查询和 REST 配置统一保存在 Models 元数据中。`routeConfig` 只保留主路径、别名、权限、标准动作、Fetcher、树形、Excel 和自定义操作等路由层配置；源码实体不再作为元数据源，也没有复用现有实体的生成模式。
 
 属性元数据中的 `createWritable` 和 `updateWritable` 约束 OpenAPI 新增、修改请求 Schema。普通字段和关联可在 Studio 中分别配置新增、修改权限，Formula 和 Transient 属性固定只读。`upsert` 在 OpenAPI 中表示为新增请求与修改请求的 `oneOf`。运行时直接交给 Jimmer 保存，详情对象回传的审计时间由 DraftInterceptor 按服务端规则覆盖，不再额外执行 loaded 属性白名单校验。

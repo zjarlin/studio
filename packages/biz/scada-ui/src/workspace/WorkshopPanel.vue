@@ -140,7 +140,6 @@ void load()
           :assets="assets"
           :ports="apiPorts"
           :disabled="disabled || loading"
-          reference-hint="画面事件与图元的接口取值"
           @assets="setAssets"
           @dirty="setDirty('apis', $event)"
           @saving="onSaving"

@@ -1,99 +1,59 @@
+/* 几何动画在浮动表单内纵向排布，字段不依赖横向滚动。 */
 .motion-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  display: grid;
+  gap: 12px;
   min-width: 0;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--edge);
-  background: var(--scada-bg-toolbar);
   color: var(--scada-text-dim);
-  font-size: 11px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-  white-space: nowrap;
-}
-.motion-bar::-webkit-scrollbar {
-  height: 4px;
-}
-.motion-bar::-webkit-scrollbar-thumb {
-  border-radius: 2px;
-  background: var(--scada-edge);
+  font-size: 12px;
 }
 .motion-title {
-  flex: 0 0 auto;
   color: var(--scada-text-strong);
-  font-size: 11px;
 }
 .motion-hint {
   color: var(--scada-text-faint);
-  font-size: 10px;
 }
 .motion-targets {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 3px;
-}
-.motion-bar button {
-  border: 1px solid var(--scada-edge-soft);
-  border-radius: 5px;
-  background: var(--scada-button-bg);
-  color: var(--scada-button-text);
-  padding: 3px 7px;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
 .motion-bar button.active {
   background: var(--scada-bg-accent);
   border-color: var(--scada-accent-border);
   color: var(--scada-text-accent);
 }
-.motion-bar button:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
 .motion-mapping,
-.motion-origin,
-.motion-mapping label,
-.motion-origin label {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex: 0 0 auto;
+.motion-origin {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--scada-edge);
 }
-.motion-mapping {
-  padding-left: 7px;
-  border-left: 1px solid var(--scada-edge);
+.motion-target-name,
+.motion-origin-toggle {
+  grid-column: 1 / -1;
 }
 .motion-target-name {
   color: var(--scada-text-accent);
-  font-size: 11px;
 }
-.motion-mapping label span,
-.motion-origin label span {
-  color: var(--scada-text-faint);
-  font-size: 9px;
+.motion-mapping > span[aria-hidden] {
+  display: none;
+}
+.motion-mapping label,
+.motion-origin label {
+  min-width: 0;
 }
 .motion-bar input[type='number'],
 .motion-bar select {
-  width: 56px;
-  background: var(--scada-bg-input);
-  color: var(--scada-text);
-  border: 1px solid var(--scada-border);
-  border-radius: 4px;
-  padding: 2px 4px;
-  font: inherit;
-  font-size: 11px;
+  width: 100%;
+  min-width: 0;
 }
-.motion-bar select {
-  width: auto;
+.motion-origin .motion-origin-toggle {
+  flex-direction: row;
+  align-items: center;
 }
 .motion-bar input[type='checkbox'] {
   margin: 0;
   accent-color: var(--scada-accent);
-}
-.motion-origin {
-  padding-left: 7px;
-  border-left: 1px solid var(--scada-edge);
 }

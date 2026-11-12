@@ -2,11 +2,14 @@
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import HtmlWorker from 'monaco-editor/language/html/html.worker?worker'
+import TypeScriptWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 
-// HTML 语言服务用于模板高亮与折叠；其余语言共用基础 worker。
+// HTML 中的内联脚本也会请求 JS 诊断，必须交给 TypeScript worker。
 ;(self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
   getWorker(_workerId: string, label: string) {
-    return label === 'html' ? new HtmlWorker() : new EditorWorker()
+    if (label === 'html') return new HtmlWorker()
+    if (label === 'javascript' || label === 'typescript') return new TypeScriptWorker()
+    return new EditorWorker()
   }
 }
 

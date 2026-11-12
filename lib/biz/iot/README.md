@@ -16,7 +16,7 @@
 | iot-stats / iot-agent | 统计、Agent 工具 |
 | iot-test-support / iot-tests | 共享测试夹具、跨功能集成测试；不进入生产依赖 |
 
-各业务模块只依赖契约及所需功能，不反向依赖本聚合模块。`PushIngestionRuntime` 随推送接入放在 iot-ingestion，保持原包名兼容。生成器通过 `iot-contracts/source-layout.properties` 维护脚手架归属，实体与接口仍只生成一份。contributor ID、迁移文件名与内容保持兼容，不变更设计库归属。
+各业务模块只依赖契约及所需功能，不反向依赖本聚合模块。`PushIngestionRuntime` 随推送接入放在 iot-ingestion，保持原包名兼容。实体与接口只有一份手写源码，维护在 `iot-contracts/src/main/kotlin`；Studio 代码生成器已移除。迁移文件名与内容保持兼容，不变更设计库归属。
 
 在宿主根目录执行 `./studio/kotlin build -m iot`；测试必须选择功能模块，例如 `./studio/kotlin test -m iot-assembly -m iot-scada -m iot-rule -m iot-tests`，不能再以空聚合模块的测试结果代表全部功能通过。
 

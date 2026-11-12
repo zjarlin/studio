@@ -2,12 +2,13 @@ product: jvm/lib
 
 apply:
   - ../../../../build-config/persistence.module-template.yaml
-  - ../../../../build-config/code-studio.module-template.yaml
   - ../../../../build-config/dependency-injection.module-template.yaml
   - ../../../../build-config/http-contract.module-template.yaml
 
 
 dependencies:
+  - ../../../common/core/platform-core: exported
+  - $libs.jimmer.core
   - ../../scada: exported
   - ../device-runtime: exported
   - ../../iot-driver: exported
@@ -42,8 +43,3 @@ settings:
     ksp:
       processors:
         - ../../../common/dictionary/translation
-
-plugins:
-  source-generation:
-    sourceLayout: ./source-layout.properties
-    runtimeContractModule: ":lib:biz:iot"

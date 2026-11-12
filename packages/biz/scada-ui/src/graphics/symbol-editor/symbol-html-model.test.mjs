@@ -82,3 +82,15 @@ test('混排 HTML 的片段不会被误包成 <svg>', () => {
   assert.equal(symbolContentFromHtml({ category: '项目图库', source }).html.source, source)
   assert.ok(htmlPreview(source, [], {}).startsWith('<div>'))
 })
+
+test('大型 HTML 预览保留内联动画脚本与 SVG 定义，保存保留原文', () => {
+  const source = '<svg viewBox="0 0 100 100"><defs><linearGradient id="sky"><stop stop-color="#123456"/></linearGradient>' +
+    '<path id="shape" d="M0 0L100 100"/></defs><use href="#shape" fill="url(#sky)"/></svg>' +
+    '<!--' + 'x'.repeat(2_400_000) + '--><script>document.querySelector("svg").dataset.ready = "yes"</script>'
+  const preview = htmlPreview(source, [])
+  assert.ok(preview.includes('<linearGradient id="sky">'))
+  assert.ok(preview.includes('<use href="#shape"'))
+  assert.ok(preview.includes('<script>document.querySelector("svg").dataset.ready = "yes"</script>'))
+  const content = symbolContentFromHtml({ category: '项目图库', source })
+  assert.equal(validateSymbolDefinition({ code: 'custom_large_html', ...content }).html.source, source)
+})

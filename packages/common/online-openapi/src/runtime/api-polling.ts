@@ -24,7 +24,12 @@ export interface ApiInvokePort {
   invoke(code: string, variables: Record<string, unknown>): Promise<ApiInvocation | undefined>
 }
 
-/** 宿主注入的取值脚本解释器；包不绑定任何具体脚本引擎。 */
+/**
+ * 宿主注入的取值脚本解释器；包不绑定任何具体脚本引擎。
+ *
+ * `sandbox` / `options` 是**透传**给宿主解释器的值，包自己不读：声明成 `unknown`
+ * 才能同时容纳各宿主的沙箱形状（组态宿主是 `ScriptSandbox`）。
+ */
 export type ApiScriptRun = (
   source: string,
   sandbox?: unknown,

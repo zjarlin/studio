@@ -7,12 +7,13 @@ apply:
 
 dependencies:
   - ../iot-contracts: exported
+  - ../iot-device: exported
+  - ../iot-rule: exported
   - ../iot-scada: exported
 
 test-dependencies:
   - ../iot-test-support
   - ../protocol-reader
-  - ../../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

@@ -187,8 +187,13 @@ npm run build
 
 ```bash
 ls dist/devtools/index.html dist/devtools/version.json
-grep -rl "__VUE_PROD_DEVTOOLS__" dist/assets >/dev/null && echo 'prod devtools flag 仍在'
+# `__VUE_PROD_DEVTOOLS__` 不能当判据：define 把它替换成 true 后会被 rolling 常量折叠掉，
+# 产物里根本不会留下这个标识（实测 dist 与关闭 prodDevtools 的对照构建都是 0 命中）。
+# 真正能区分的是它控制的产物：`__file` 的数量级差 50 倍（开=171 文件 / 关=3 文件），
+# `__v_cache` 与 `devtoolsRawSetupState` 只在开启时进入 vue runtime。
 grep -rl "data-source-loc" dist/assets >/dev/null && echo '元素源码标记仍在'
+test "$(grep -rl '__file' dist/assets | wc -l)" -gt 50 && echo "prod devtools 生效（__file 覆盖 $(( $(grep -rl '__file' dist/assets | wc -l) )) 个 chunk）"
+test "$(grep -rl '__v_cache' dist/assets | wc -l)" -gt 1 && echo 'vue runtime 的 devtools 探针仍在'
 ```
 
 真实验收（部署后、公网域名、超管登录），四条都要有证据：

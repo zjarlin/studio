@@ -6,20 +6,22 @@ Feature: drawable 内的脚本执行与前端框架运行时
   适用范围：图元 HTML 的运行时层（canvas-kernel 的 template/ 与 run 期）；
   不改 Leafer 内核。
 
-  实测基线（Chrome 157 零 flag；Electron 46）：
+  当前构建期注册组件的完成切片在 ../../finished/html-in-canvas-component-layer/。
+  它不编译作者模板、不放宽 CSP、不删除图元表达式或 VB/业务脚本引擎。
+
+  历史运行时编译实测基线（Chrome 157 零 flag；Electron 46）：
     - 字面量 <script> 执行；动态创建并 append 执行；innerHTML 不执行。
     - Vue 3.5.12 运行时编译（createApp + template + mount 到 drawable 内的 div）全功能正常：
       v-for / computed / @click / v-model 均可用，点击使 total 3 → 6，自动重绘 10 次。
     - Shadow DOM 宿主可画、内部按钮可点，但 Shadow 内部 <script> 不执行。
     - 实验目录：/tmp/hic/ch157/{vue,cspd2}、/tmp/hic/sh。
 
-  背景：现有 HtmlLiveLayer.vue 走 iframe + srcdoc，是为了「独立浏览上下文才能跑脚本」。
-  这条前提在 HTML-in-Canvas 下不再成立，但也不该被无条件推翻——
-  srcdoc/sandbox 的绘制限制见 ../html-in-canvas-embedding/。
+  背景：作者 HTML 继续走 iframe + srcdoc，隔离策略不因光栅化改变。
+  可信组件直接运行 Vue；它的脚本执行与画成像素是两个独立机制。
 
   Background:
     Given 图元 HTML 里可能包含脚本与前端框架模板
-    And 脚本必须在与主文档同权限的上下文里运行（不是沙箱）
+    And 直接 DOM 中的可信组件与主文档同权限，作者 HTML 保持 iframe 沙箱
     Then 是否执行取决于「如何插入脚本」，不取决于 HTML-in-Canvas
 
   Rule: 脚本执行的三条真实规则
@@ -44,7 +46,8 @@ Feature: drawable 内的脚本执行与前端框架运行时
     Scenario: R1.3 Shadow DOM 的脚本边界与普通 DOM 一致
       Given 把内容放进 Shadow Root
       Then 样式隔离生效、内容可被绘制、内部按钮可点
-      And Shadow 内的 `<script>` 不执行（与普通 DOM 相同）
+      And 历史样例中注入的 `<script>` 未执行
+      And 不能只凭是否位于 Shadow Root 推断脚本执行，必须同时说明插入方式与 CSP
 
   Rule: Vue 这类运行时编译可以直接跑
 
@@ -53,22 +56,23 @@ Feature: drawable 内的脚本执行与前端框架运行时
       Given 使用 Vue 3 的运行时编译器（template 字符串在浏览器里编译）
       When 页面 CSP 不含 `unsafe-eval`
       Then 编译失败
-      And 必须放行 `script-src 'self' 'unsafe-inline' 'unsafe-eval'`
+      And 该研究环境曾放行 `script-src 'self' 'unsafe-inline' 'unsafe-eval'`
+      And 当前构建期预编译组件不要求新增这些 CSP 权限
       # 实测：/tmp/hic/ch157/cspd2 加这三项后 Vue 跑通；缺 unsafe-eval 直接报错
 
     @contract
-    Scenario: R2.2 现有两条发布路径都已满足 CSP 前提
+    Scenario: R2.2 发布侧 CSP 必须按实际宿主复核
       Given 桌面壳 runtime.cjs 含 'unsafe-eval'
       And Web 宿主 nginx 未下发 CSP
-      Then 两条路径都能跑运行时编译
-      And 若将来给 Web 加 CSP，必须把这一条作为硬约束写进去
+      Then 这些只说明历史原型的运行时编译前提
+      And 当前切片不引入运行时编译，不以放宽宿主 CSP 为接入条件
 
     @acceptance
     Scenario: R2.3 交互与响应式在 drawable 内成立
       Given 一个 Vue 组件挂载在 drawable 内的 div 上
       When 用户点击其按钮
       Then 状态按 Vue 语义更新
-      And 像素自动重绘（无需手动 requestPaint）
+      And 像素随 DOM 更新重绘，ComponentLayer 负责必要的 requestPaint 调度
       And v-model 双向绑定正常
       # 实测：3 次点击 total 3→6，期间自动 paint 10 次
 

@@ -36,6 +36,29 @@ test('颜色映射到调色板：语义色与十六进制都能归位', () => {
   assert.equal(mapColor('rgba(14,165,233,.8)'), 'accent')
 })
 
+test('iconfont 的显式闭合图形与自闭合图形导入一致', () => {
+  const source = `<svg class="icon" style="width:1em;height:1em;fill:currentColor" viewBox="0 0 1024 1024">
+    <defs><linearGradient id="g"><stop stop-color="#22c55e"/></linearGradient></defs>
+    <g transform="translate(10 20)">
+      <path d="M100 100h300v300h-300z" fill="#982C15" p-id="1133"/>
+      <rect width="100" height="200" fill="url(#g)"/>
+      <circle cx="500" cy="500" r="20"/>
+      <ellipse cx="600" cy="600" rx="20" ry="30"/>
+      <line x1="0" y1="0" x2="100" y2="100"/>
+      <polygon points="0,0 100,0 100,100"/>
+      <polyline points="0,0 100,100 200,0"/>
+    </g>
+  </svg>`
+  const paired = source.replace(/<(\w+)\b([^>]*?)\/>/g, '<$1$2></$1>')
+  assert.deepEqual(svgSymbolParts(paired), svgSymbolParts(source))
+  assert.equal(svgSymbolParts(paired).parts.length, 7)
+})
+
+test('SVG 图形未闭合或结束标签不匹配仍报错', () => {
+  assert.throws(() => svgSymbolParts('<path d="M0 0L1 1">'), /没有闭合/)
+  assert.throws(() => svgSymbolParts('<svg><path d="M0 0L1 1"></rect></svg>'), /多余的 <\/rect>/)
+})
+
 test('g 上的 fill/stroke/stroke-width 被子元素继承', () => {
   const { parts } = svgSymbolParts(`<svg viewBox="0 0 100 100">
     <g fill="none" stroke="#e11d48" stroke-width="4">

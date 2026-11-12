@@ -1,9 +1,7 @@
-export const HTML_SYMBOL_MAX_SOURCE: number
 export const HTML_SYMBOL_BASE_STYLE: string
 export const HTML_SYMBOL_RUNTIME_VARIABLES: string[]
 export const HTML_SYMBOL_RUNTIME_DEFAULTS: Readonly<Record<string, unknown>>
 export const HTML_SYMBOL_SAMPLE_VALUES: Readonly<Record<string, unknown>>
-export const HTML_SYMBOL_MAX_SCRIPT: number
 
 export class HtmlSymbolScriptError extends Error {
   line: number
@@ -77,7 +75,7 @@ export function sanitizeHtmlSymbolLive(source: string): {
   externalScripts: number
 }
 
-/** 实时图元文档的 CSP：只放行内联脚本/样式与 data:/blob: 资源。 */
+/** 实时图元文档的 CSP：默认只放行内联脚本/样式与 data:/blob: 资源。 */
 export const HTML_LIVE_CSP: string
 export const HTML_LIVE_BASE_STYLE: string
 /** 宿主 → 图元的消息通道名。 */
@@ -93,6 +91,11 @@ export function htmlLiveDocument(input: {
   width?: number
   height?: number
   palette?: Record<string, string>
+  /**
+   * 宿主提供的可信运行时脚本。仅这些 URL 的 origin 会追加到 script-src；
+   * 作者源码中的普通外链脚本仍被丢弃。
+   */
+  runtimeScripts?: string[]
 }): {
   document: string
   scripts: number

@@ -24,7 +24,7 @@ ui (宿主) ──► studio/packages/biz/scada-ui ──► studio/packages/com
 
 | 导出 | 用途 |
 | --- | --- |
-| `ApiLibraryPanel` | 接口库整页：卡片矩阵、搜索、分页、新建、编辑、测试、导入、删除。props `contextId` / `assets` / `ports` / `disabled` / `referenceHint`，事件 `assets` / `dirty` / `saving`。 |
+| `ApiLibraryPanel` | 接口库整页：卡片矩阵、搜索、分页、新建、编辑、测试、导入、删除。props `contextId` / `assets` / `ports` / `disabled`，事件 `assets` / `dirty` / `saving`。 |
 | `ApiAssetCard` | 矩阵里的单张接口卡片（方法、名称/标识、URL、说明、编辑/删除）。 |
 | `ApiEditDialog` / `ApiImportDialog` / `CurlImportDialog` | 单接口编辑器、OpenAPI 3.x / Swagger 2 导入、粘贴 curl 建接口。 |
 | `ApiFieldProbe` | 试读一次真实响应，把字段摊平成可点选的路径（props `code` / `contextId` / `currentPath` / `invoke`，事件 `pick`）。 |

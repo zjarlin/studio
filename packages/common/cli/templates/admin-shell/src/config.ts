@@ -1,14 +1,121 @@
 import { reactive, ref, watch } from 'vue'
-import configuration from '../app.config.json'
+import {
+  createConfigurationCenter,
+  readBuildConfiguration,
+  type BuildConfiguration,
+  type RuntimeConfigurationState
+} from '@zjarlin/config-center'
 import { normalizeLoginConfiguration, type LoginConfiguration } from './features/login/config.mjs'
 
-export const appConfig = Object.freeze({
-  ...configuration,
-  // VITE_API_BASE 优先：写成绝对地址时浏览器直连后端（Network 里能看到真实域名），
-  // 留空则回落到 app.config.json 的相对 apiBase，由 Vite 开发和宿主反向代理转发。
-  apiBase: import.meta.env.VITE_API_BASE || configuration.apiBase,
-  login: normalizeLoginConfiguration((configuration as { login?: unknown }).login)
+export interface AppConfig {
+  // 构建期字段：`vite build` 时固化，运行期不可改。
+  appId: string
+  basePath: string
+  apiBase: string
+  dataMode: 'demo' | 'api'
+  runtimeConfigPath: string
+  // 运行期字段：后端 `GET <apiBase>/system/app-config` 下发，缺失时用内置默认值。
+  title: string
+  logo: string
+  themeColor: string
+  locale: string
+  showTagsView: boolean
+  showFooter: boolean
+  footer: string
+  login: LoginConfiguration
+  devtools?: DevToolsConfiguration
+}
+
+export interface DevToolsConfiguration {
+  enabled?: boolean
+  roles?: string[]
+  /** 拾取卡片的编辑器深链；形状由 `utils/devtools.ts` 校验，这里只透传。 */
+  editorLink?: unknown
+}
+
+/**
+ * 构建期变量在**模块求值**时就读取：它们决定存储命名空间与请求基址，
+ * 很多模块（auth 的存储键、axios 客户端）在 import 阶段就要用，晚一步都不行。
+ */
+const build: BuildConfiguration = readBuildConfiguration(import.meta.env)
+
+/**
+ * 运行期默认值 = 后端允许覆盖的字段白名单。
+ *
+ * 键集合决定后端能不能改（漏写的键后端下发也不生效）；这里的默认值决定
+ * 「拿不到后端配置时长什么样」。标题兜底取构建期 `VITE_APP_TITLE`。
+ */
+const runtimeDefaults = (): Record<string, unknown> => ({
+  title: build.title,
+  logo: '/logo.svg',
+  themeColor: '#409eff',
+  locale: 'zh-CN',
+  showTagsView: true,
+  showFooter: false,
+  footer: '',
+  login: normalizeLoginConfiguration(undefined),
+  devtools: { enabled: true, roles: ['super_admin'] } satisfies DevToolsConfiguration
 })
+
+const composeAppConfig = (runtime: Record<string, unknown>): AppConfig & Record<string, unknown> =>
+  ({
+    ...runtime,
+    // 构建期字段永远以 Vite 变量为准：后端不该能改存储命名空间与 API 地址。
+    appId: build.appId,
+    basePath: build.basePath,
+    apiBase: build.apiBase,
+    dataMode: build.dataMode,
+    runtimeConfigPath: build.runtimeConfigPath,
+    login: normalizeLoginConfiguration(runtime.login)
+  }) as AppConfig & Record<string, unknown>
+
+/**
+ * 应用配置（构建期 + 运行期）。
+ *
+ * 是**可变对象**而不是 `Object.freeze` 出来的常量：模块求值时先放默认值，
+ * `initializeConfigurationCenter()` 落定后再就地填入后端下发值。
+ * 与 index signature 取交集是为了能直接注入 `@ui-kit/host` 的 `AppConfigLike`。
+ */
+export const appConfig: AppConfig & Record<string, unknown> = composeAppConfig(runtimeDefaults())
+
+let center: RuntimeConfigurationState | undefined
+let initialization: Promise<AppConfig & Record<string, unknown>> | undefined
+
+/**
+ * 拉取后端运行期配置并就地更新 `appConfig` 与 `settings`。
+ *
+ * 幂等；`main.ts` 必须 `await` 它，且在 `createApp()`/`mount()` 之前 ——
+ * DevTools 钩子只有 3 秒窗口，`document.title` 也要用下发后的标题。
+ */
+export const initializeConfigurationCenter = (): Promise<AppConfig & Record<string, unknown>> => {
+  initialization ??= (async () => {
+    center = createConfigurationCenter({
+      build,
+      defaults: runtimeDefaults(),
+      normalizers: {
+        // 登录页是嵌套结构：浅拷贝补不出子字段，必须交给登录页自己的归一化器。
+        login: (value, fallback) => normalizeLoginConfiguration(value, fallback)
+      }
+    })
+    await center.load()
+    if (center.source === 'fallback') {
+      // 配置接口不可用不是致命错误：品牌回落默认值，页面照常渲染。
+      console.warn(
+        '[config] 未能获取运行期配置，已使用内置默认值。',
+        center.error instanceof Error ? center.error.message : center.error
+      )
+    }
+    Object.assign(appConfig, composeAppConfig(center.value))
+    Object.assign(settings, readSettings())
+    // 远端值恰好等于默认值时 watch 不会触发，首帧就会没有主色与 favicon。
+    reflectSettings(settings)
+    return appConfig
+  })()
+  return initialization
+}
+
+/** 配置中心的原始状态（`source` / `error`）；排障用，业务代码只读 `appConfig`。 */
+export const configurationCenterState = (): RuntimeConfigurationState | undefined => center
 
 export interface AppSettings {
   login: LoginConfiguration
@@ -26,8 +133,10 @@ export interface AppSettings {
   footer: string
 }
 
-const storageKey = `admin-shell:${appConfig.appId}:settings:v1`
-const defaults: AppSettings = {
+// 默认值必须是**函数**：运行期配置在模块求值之后才到，写成常量会把默认品牌固化成"默认"。
+const storageKey = (): string => `admin-shell:${appConfig.appId}:settings:v1`
+
+const defaults = (): AppSettings => ({
   login: { ...appConfig.login },
   title: appConfig.title,
   logo: appConfig.logo,
@@ -41,37 +150,39 @@ const defaults: AppSettings = {
   uniqueOpened: true,
   showFooter: appConfig.showFooter,
   footer: appConfig.footer
-}
+})
 
 const readSettings = (): AppSettings => {
+  const fallback = defaults()
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) || 'null')
+    const saved: unknown = JSON.parse(localStorage.getItem(storageKey()) || 'null')
     if (!saved || typeof saved !== 'object') {
-      return { ...defaults, login: { ...defaults.login } }
+      return fallback
     }
     const values = saved as Record<string, unknown>
-    const result = { ...defaults }
-    for (const key of Object.keys(defaults) as (keyof AppSettings)[]) {
+    const result = { ...fallback }
+    for (const key of Object.keys(fallback) as (keyof AppSettings)[]) {
       if (key === 'login') {
         continue
       }
-      if (typeof values[key] === typeof defaults[key]) {
+      if (typeof values[key] === typeof fallback[key]) {
         Object.assign(result, { [key]: values[key] })
       }
     }
-    result.login = normalizeLoginConfiguration(values.login, defaults.login)
+    result.login = normalizeLoginConfiguration(values.login, fallback.login)
     return result
   } catch (error) {
     console.warn('无法读取应用偏好，将使用默认配置。', error)
-    return { ...defaults, login: { ...defaults.login } }
+    return fallback
   }
 }
 
-export const settings = reactive<AppSettings>(readSettings())
+/** 用户偏好（按 `appId` 隔离持久化）。 */
+export const settings = reactive<AppSettings>(defaults())
 export const settingsSaveState = ref<'saved' | 'error'>('saved')
 
 export const resetSettings = () => {
-  Object.assign(settings, defaults, { login: { ...defaults.login } })
+  Object.assign(settings, defaults(), { login: { ...appConfig.login } })
 }
 
 // 本地图片跟随部署前缀；外部图片和内嵌图片保持原地址。
@@ -79,7 +190,7 @@ export const resolveAssetUrl = (value: string): string => {
   if (/^(https?:\/\/|data:image\/|blob:)/i.test(value)) {
     return value
   }
-  return `${import.meta.env.BASE_URL}${value.replace(/^\/+/, '')}`
+  return `${appConfig.basePath}${value.replace(/^\/+/, '')}`
 }
 
 const mixColor = (color: string, target: number, weight: number) => {
@@ -92,30 +203,34 @@ const mixColor = (color: string, target: number, weight: number) => {
   return `#${channels.join('')}`
 }
 
-watch(
-  settings,
-  (value) => {
-    const root = document.documentElement
-    root.classList.toggle('dark', value.dark)
-    root.style.colorScheme = value.dark ? 'dark' : 'light'
-    const primary = /^#[\da-f]{6}$/i.test(value.themeColor) ? value.themeColor : '#409eff'
-    root.style.setProperty('--el-color-primary', primary)
-    for (const level of [3, 5, 7, 8, 9]) {
-      const color = mixColor(primary, value.dark ? 20 : 255, level / 10)
-      root.style.setProperty(`--el-color-primary-light-${level}`, color)
-    }
-    root.style.setProperty('--el-color-primary-dark-2', mixColor(primary, 0, 0.2))
-    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-    if (favicon) {
-      favicon.href = resolveAssetUrl(value.logo || appConfig.logo)
-    }
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(value))
-      settingsSaveState.value = 'saved'
-    } catch (error) {
-      settingsSaveState.value = 'error'
-      console.warn('无法保存应用偏好，本次设置仅在当前页面生效。', error)
-    }
-  },
-  { deep: true, immediate: true, flush: 'sync' }
-)
+/**
+ * 把偏好投影到 document（暗色类、主色 CSS 变量、favicon），并持久化。
+ *
+ * 抽成具名函数而不是只放在 watch 里：初始化完成时需要显式调一次 ——
+ * 「后端下发值恰好等于默认值」时 watch 不会触发，首帧就没有主色与 favicon。
+ */
+const reflectSettings = (value: AppSettings): void => {
+  const root = document.documentElement
+  root.classList.toggle('dark', value.dark)
+  root.style.colorScheme = value.dark ? 'dark' : 'light'
+  const primary = /^#[\da-f]{6}$/i.test(value.themeColor) ? value.themeColor : '#409eff'
+  root.style.setProperty('--el-color-primary', primary)
+  for (const level of [3, 5, 7, 8, 9]) {
+    const color = mixColor(primary, value.dark ? 20 : 255, level / 10)
+    root.style.setProperty(`--el-color-primary-light-${level}`, color)
+  }
+  root.style.setProperty('--el-color-primary-dark-2', mixColor(primary, 0, 0.2))
+  const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+  if (favicon) {
+    favicon.href = resolveAssetUrl(value.logo || appConfig.logo)
+  }
+  try {
+    localStorage.setItem(storageKey(), JSON.stringify(value))
+    settingsSaveState.value = 'saved'
+  } catch (error) {
+    settingsSaveState.value = 'error'
+    console.warn('无法保存应用偏好，本次设置仅在当前页面生效。', error)
+  }
+}
+
+watch(settings, reflectSettings, { deep: true, flush: 'sync' })

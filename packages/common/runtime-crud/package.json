@@ -1,0 +1,22 @@
+{
+  "name": "@zjarlin/runtime-crud-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Avue 原生元数据运行时数据页",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pages": "./pages.ts",
+    "./install": "./src/install.ts"
+  },
+  "peerDependencies": {
+    "@zjarlin/ui-kit": "workspace:*",
+    "@smallwei/avue": "3.9.5",
+    "axios": "1.9.0",
+    "sortablejs": "1.15.6",
+    "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2",
+    "vue-router": "^4.4.5",
+    "element-plus": "^2.9.0"
+  }
+}

@@ -7,7 +7,9 @@
 ## 一句话结论
 
 Chrome 157 起默认可用；Electron 要 **45 + `enable-experimental-web-platform-features`** 才有完整几何同步，
-**46 起默认可用**。我们当前锁的 `44.4.5` 即使加 flag 也是半成品（能画、不能点），**必须升级**。
+历史测试中的 **46.0.0-alpha.9 默认可用**。`44.4.5` 的原生路径即使加 flag 也只有绘制而无完整命中；当前 ComponentLayer 会回退到普通 DOM，桌面升级仍是待办。
+
+本次产品切片在 Linux/Xvfb、Chrome for Testing **157.0.8103.78** 验收，DPR 1/1.5/2，无实验特性 flag。探测三项 API，并在绘制异常或 paint 超时后回退；不按版本号硬编码。证据见 [完成切片](../../finished/html-in-canvas-component-layer/README.md)。Electron、其他浏览器和移动端本轮未复测。
 
 ## 验收命令
 
@@ -23,4 +25,4 @@ grep '"electron"' studio/packages/common/cli/templates/desktop/package.json
 ## 明确不做
 
 - 不依赖 origin trial 令牌（内部系统无公网域名，且 157+ 本来就不需要）。
-- 不在 Android 上开启（上游报告过 renderer 崩溃，canvas-ui 也主动屏蔽 Android）。
+- Android 未验收，不承诺可用；本实现不按 UA 猜测能力，需保守时宿主指定 `renderer="dom"`。

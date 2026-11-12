@@ -6,7 +6,7 @@
 
 ## 依赖与配置
 
-实体、DTO、Service 接口来自 `../iot-contracts`；功能依赖见本模块 module.yaml。协议能力复用相邻 device-runtime、protocol-reader，禁止反向依赖父聚合模块。生成脚手架归属由 iot-contracts/source-layout.properties 管理，修改元数据后在宿主根执行 `./studio/kotlin do codeStudioSync -m iot-contracts`。
+实体、DTO、Service 接口来自 `../iot-contracts`（手写源码）；功能依赖见本模块 module.yaml。协议能力复用相邻 device-runtime、protocol-reader，禁止反向依赖父聚合模块。契约源码为手写 Kotlin（`../iot-contracts` 的 `src/main/kotlin`），Studio 代码生成器已移除，不再有 `codeStudioSync` 或脚手架登记。
 
 数据库、租户上下文和调度生命周期由宿主提供，默认配置仍在 backend 的 YAML。异常沿用领域和传输层处理；UNKNOWN 设备执行结果不得自动重试。数据库测试只能使用隔离测试库。
 

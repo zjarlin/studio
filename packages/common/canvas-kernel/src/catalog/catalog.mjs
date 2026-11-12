@@ -1,11 +1,6 @@
 // 工业图元采用 128 × 128 的统一坐标；路径同时供画布、缩略图和 SVG 导出消费。
 // 图元取色随主题（深色 / 白天）变化，取值与说明在 ../theme/canvas-theme.mjs。
 import * as htmlSymbolModule from '../template/html-symbol.mjs'
-import {
-  SYMBOL_PATH_MAX_LENGTH,
-  SYMBOL_SOURCE_MAX_LENGTH,
-  symbolLimitLabel
-} from '../template/symbol-limits.mjs'
 import { normalizeChartSpec } from '../template/chart-symbol.mjs'
 const path = (id, d, fill = 'none', stroke = 'outline', strokeWidth = 2) => ({
   id,
@@ -402,10 +397,6 @@ export function validateSymbolDefinition(value) {
     if (typeof part.d !== 'string' || !part.d.trim() || !paletteKeys.has(part.fill) || !paletteKeys.has(part.stroke) || !finite(part.strokeWidth, 0, 32)) {
       throw new Error('路径部件无效')
     }
-    // 超长单独报错：一条路径几十万字符是矢量描摹的常态，作者需要知道是「太大」而不是「格式不对」。
-    if (part.d.length > SYMBOL_PATH_MAX_LENGTH) {
-      throw new Error(`路径部件的数据不能超过 ${symbolLimitLabel(SYMBOL_PATH_MAX_LENGTH)}`)
-    }
     return { id: part.id, d: part.d, fill: part.fill, stroke: part.stroke, strokeWidth: part.strokeWidth }
   })
   if (!Array.isArray(value.ports) || value.ports.length > 32 || !Array.isArray(value.signals) || value.signals.length > 32) {
@@ -478,9 +469,6 @@ function validateSymbolTemplate(value) {
   if (typeof source !== 'string' || !source.trim()) {
     throw new Error('图元模板源码无效')
   }
-  if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
-    throw new Error(`图元模板源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}`)
-  }
   const parameters = value.parameters ?? []
   if (!Array.isArray(parameters) || parameters.length > 32) {
     throw new Error('图元模板参数无效')
@@ -511,20 +499,17 @@ function validateSymbolTemplate(value) {
  * 这里只校验形状与「源码清洗后不能为空」，不复制一份 HTML 解析规则。
  */
 function validateSymbolHtml(value) {
-  const { sanitizeHtmlSymbol, HtmlSymbolError, htmlSymbolScriptVariables, HTML_SYMBOL_MAX_SCRIPT } =
+  const { sanitizeHtmlSymbol, HtmlSymbolError, htmlSymbolScriptVariables } =
     htmlSymbolModule
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('图元 HTML 无效')
   }
-  if (Object.keys(value).some((key) => key !== 'source' && key !== 'parameters' && key !== 'script')) {
+  if (Object.keys(value).some((key) => key !== 'source' && key !== 'parameters' && key !== 'script' && key !== 'vueSource')) {
     throw new Error('图元 HTML 包含未支持字段')
   }
   const source = value.source
   if (typeof source !== 'string' || !source.trim()) {
     throw new Error('图元 HTML 源码无效')
-  }
-  if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
-    throw new Error(`图元 HTML 源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}`)
   }
   let cleaned
   try {
@@ -537,7 +522,8 @@ function validateSymbolHtml(value) {
     cleaned.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() !== '' ||
     /<(?:img|svg|rect|circle|ellipse|line|path|polygon|polyline|text)\b/i.test(cleaned) ||
     /<(?:input|select|textarea|progress|meter|canvas|details)\b/i.test(cleaned)
-  if (!visible) {
+  const liveVue = typeof value.vueSource === 'string' && /<script\b/i.test(source) && /id=["']symbol-vue-root["']/.test(cleaned)
+  if (!visible && !liveVue) {
     throw new Error('图元 HTML 清洗后没有可见内容')
   }
   const parameters = value.parameters ?? []
@@ -562,9 +548,10 @@ function validateSymbolHtml(value) {
     if (!valid) throw new Error('图元 HTML 参数默认值与类型不一致')
     return { name: parameter.name, type: parameter.type, value: parameter.value }
   })
+  if (value.vueSource !== undefined && typeof value.vueSource !== 'string') throw new Error('Vue 源码无效')
   const script = value.script
   if (script !== undefined) {
-    if (typeof script !== 'string' || script.length > HTML_SYMBOL_MAX_SCRIPT) {
+    if (typeof script !== 'string') {
       throw new Error('图元取值脚本无效')
     }
     try {
@@ -576,7 +563,8 @@ function validateSymbolHtml(value) {
   return {
     source,
     parameters: normalized,
-    ...(typeof script === 'string' && script.trim() ? { script } : {})
+    ...(typeof script === 'string' && script.trim() ? { script } : {}),
+    ...(typeof value.vueSource === 'string' ? { vueSource: value.vueSource } : {})
   }
 }
 
@@ -594,9 +582,6 @@ function validateSymbolSvg(value) {
   const source = value.source
   if (typeof source !== 'string' || !source.trim()) {
     throw new Error('图元 SVG 源码无效')
-  }
-  if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
-    throw new Error(`图元 SVG 源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}`)
   }
   if (/<\s*(?:script|foreignObject|iframe|object|embed)\b|\bon[a-z]+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:)|url\(\s*["']?\s*(?:https?:|\/\/)/i.test(source)) {
     throw new Error('图元 SVG 不能包含脚本、事件、外链资源，也不接受外链图片')

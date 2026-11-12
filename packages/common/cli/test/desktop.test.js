@@ -31,7 +31,14 @@ test("nested desktop build resolves the workspace before invoking the toolchain"
   const nativeJavaArchitecture = process.arch === "arm64" ? "aarch64" : "amd64";
   await writeFile(java, javaProperties(21, nativeJavaArchitecture), { mode: 0o700 });
   await mkdir(path.join(root, relativeModule, "ui"));
-  await writeFile(path.join(root, relativeModule, "ui/app.config.json"), JSON.stringify({ apiBase: "/admin-api", basePath: "/" }));
+  // 桌面壳只读构建期变量；标题/logo/主题由内置 SQLite 的 infra_config 种子在运行期下发。
+  await writeFile(path.join(root, relativeModule, "ui/.env"), [
+    "VITE_APP_ID=orders",
+    "VITE_BASE_PATH=/",
+    "VITE_API_BASE=/admin-api",
+    "VITE_DATA_MODE=api",
+    "",
+  ].join("\n"));
   await writeFile(path.join(root, "kotlin"), '#!/usr/bin/env node\nconsole.log("WORKSPACE=" + process.cwd()); process.exit(79);\n', { mode: 0o700 });
   const result = spawnSync(process.execPath, [path.join(root, relativeModule, "desktop/build.cjs")], {
     cwd: tmpdir(), encoding: "utf8",

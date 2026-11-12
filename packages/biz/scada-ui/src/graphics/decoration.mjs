@@ -27,14 +27,18 @@ const num = (value, key, fallback) => {
 
 function color(value, key, allowNone) {
   if (value === undefined) return undefined
-  if (typeof value !== 'string' || !DECORATION_COLOR.test(value) || (!allowNone && value === 'none')) {
+  if (
+    typeof value !== 'string' ||
+    !DECORATION_COLOR.test(value) ||
+    (!allowNone && value === 'none')
+  ) {
     throw new Error('装饰颜色只支持 ' + (allowNone ? 'none 或 ' : '') + '六位十六进制：' + key)
   }
   return value
 }
 
 const FIELDS = {
-  root: ['enabled', 'opacity', 'background', 'border', 'shadow'],
+  root: ['enabled', 'opacity', 'color', 'background', 'border', 'shadow'],
   background: ['color', 'radius', 'padding'],
   border: ['color', 'width', 'radius', 'dash'],
   shadow: ['color', 'blur', 'x', 'y', 'alpha']
@@ -48,16 +52,17 @@ function rejectUnknown(value, kind, label) {
 
 function section(value, key, label) {
   if (value == null) return undefined
-  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('装饰' + label + '应为对象')
+  if (typeof value !== 'object' || Array.isArray(value))
+    throw new Error('装饰' + label + '应为对象')
   rejectUnknown(value, key, label)
   return value
 }
 
 /**
  * 归一化装饰配置：
- * - `enabled: false` 表示「装饰可见性」关闭，画布只画图元本体；
+ * - `enabled: false` 表示「装饰可见性」关闭，画布只画图元本体；颜色和整体透明度仍应用于本体；
  * - 三段（background / border / shadow）按存在与否启用，未配置则不画；
- * - 只返回已知字段，未知字段直接丢弃，避免把导入数据透传给渲染器。
+ * - 只返回已知字段，未知字段直接拒绝，避免把导入数据透传给渲染器。
  */
 export function normalizeDecoration(value) {
   if (value == null) return undefined
@@ -68,7 +73,8 @@ export function normalizeDecoration(value) {
   const shadow = section(value.shadow, 'shadow', '阴影')
   const result = {
     ...(value.enabled === undefined ? {} : { enabled: Boolean(value.enabled) }),
-    ...(value.opacity === undefined ? {} : { opacity: num(value.opacity, 'opacity', 1) })
+    ...(value.opacity === undefined ? {} : { opacity: num(value.opacity, 'opacity', 1) }),
+    ...(value.color === undefined ? {} : { color: color(value.color, 'color', false) })
   }
   if (background) {
     result.background = {
@@ -157,4 +163,15 @@ export function decorationSvg(decoration, width, height) {
 function alphaHex(alpha) {
   const value = Math.round(Math.min(1, Math.max(0, alpha)) * 255)
   return value.toString(16).padStart(2, '0').toUpperCase()
+}
+
+/** 颜色装饰只覆盖强调色；保留状态、主题底色及图元作者的固定配色。 */
+export function decoratePalette(palette, decoration) {
+  const color = decoration?.color
+  return color ? { ...palette, accent: color, accentDim: color + '40' } : palette
+}
+
+/** 基本形状保留原填充，移除颜色能力即可恢复。 */
+export function decoratedFill(shape) {
+  return shape.decoration?.color ?? shape.fill
 }

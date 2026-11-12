@@ -3,7 +3,12 @@ import assert from 'node:assert/strict'
 import { decorationBox, decorationSvg, normalizeDecoration } from './decoration.mjs'
 import { applyDrawingCommands, exportSceneSvg, validateScene } from './scene.mjs'
 import { anchorFor, worldAabb } from './selection-anchor.mjs'
-import { rotateBy, scaleBy, decorationSectionOn, toggleDecorationSection } from './selection-edit.mjs'
+import {
+  rotateBy,
+  scaleBy,
+  decorationSectionOn,
+  toggleDecorationSection
+} from './selection-edit.mjs'
 import { INSPECTOR_TABS, normalizeInspectorTab } from './inspector-tabs.mjs'
 
 const shape = (extra = {}) => ({
@@ -67,7 +72,10 @@ test('关闭装饰可见性时只剩透明度，不再画外框', () => {
 })
 
 test('装饰未知字段与越界值被拒绝', () => {
-  assert.throws(() => normalizeDecoration({ background: { color: '#ffffff', script: 'x' } }) ?? true, Error)
+  assert.throws(
+    () => normalizeDecoration({ background: { color: '#ffffff', script: 'x' } }) ?? true,
+    Error
+  )
   assert.throws(() => normalizeDecoration({ background: { radius: 65 } }), /超出范围/)
   assert.throws(() => normalizeDecoration({ border: { color: 'none' } }), /装饰颜色/)
   assert.throws(() => normalizeDecoration('nope'), /应为对象/)
@@ -75,7 +83,11 @@ test('装饰未知字段与越界值被拒绝', () => {
 })
 
 test('阴影透明度折进颜色，导出与画布同一份值', () => {
-  const { rect } = decorationBox({ shadow: { color: '#000000', alpha: 0.35, blur: 8, x: 1, y: 2 } }, 100, 50)
+  const { rect } = decorationBox(
+    { shadow: { color: '#000000', alpha: 0.35, blur: 8, x: 1, y: 2 } },
+    100,
+    50
+  )
   assert.equal(rect.shadow.color, '#00000059')
   assert.equal(rect.shadow.box, true)
 })
@@ -94,7 +106,12 @@ test('SVG 导出带上装饰与整体透明度，隐藏对象不出现', () => {
   assert.match(svg, /opacity="0\.8"/)
   assert.doesNotMatch(svg, /data-scada-id="gone"/)
   assert.doesNotMatch(svg, /data-scada-id="pump1"/)
-  assert.equal(decorationSvg({ border: { color: '#38bdf8', width: 2, dash: 4 } }, 10, 10).markup.includes('stroke-dasharray'), true)
+  assert.equal(
+    decorationSvg({ border: { color: '#38bdf8', width: 2, dash: 4 } }, 10, 10).markup.includes(
+      'stroke-dasharray'
+    ),
+    true
+  )
 })
 
 test('符号图元与形状都能保存装饰与隐藏标记', () => {
@@ -104,13 +121,21 @@ test('符号图元与形状都能保存装饰与隐藏标记', () => {
     shadow: { color: '#000000', blur: 12, x: 0, y: 4, alpha: 0.35 },
     opacity: 0.9
   }
-  const result = validateScene(scene({ nodes: [node({ decoration, hidden: true })], shapes: [shape({ decoration })] }))
+  const result = validateScene(
+    scene({ nodes: [node({ decoration, hidden: true })], shapes: [shape({ decoration })] })
+  )
   assert.deepEqual(result.nodes[0].decoration, decoration)
   assert.equal(result.nodes[0].hidden, true)
   assert.deepEqual(result.shapes[0].decoration, decoration)
   // 空对象等价于未配置：界面上开关关掉后不留半份装饰。
-  assert.equal(validateScene(scene({ shapes: [shape({ decoration: {} })] })).shapes[0].decoration, undefined)
-  assert.throws(() => validateScene(scene({ shapes: [shape({ hidden: 'yes' })] })), /invalidDocument/)
+  assert.equal(
+    validateScene(scene({ shapes: [shape({ decoration: {} })] })).shapes[0].decoration,
+    undefined
+  )
+  assert.throws(
+    () => validateScene(scene({ shapes: [shape({ hidden: 'yes' })] })),
+    /invalidDocument/
+  )
 })
 
 test('update 与 updateShape 都能写入装饰和隐藏，未知字段仍被拒绝', () => {
@@ -122,7 +147,10 @@ test('update 与 updateShape 都能写入装饰和隐藏，未知字段仍被拒
   assert.equal(next.nodes[0].hidden, true)
   assert.equal(next.shapes[0].decoration.opacity, 0.6)
   assert.throws(
-    () => applyDrawingCommands(base, [{ op: 'updateShape', id: 'shape', patch: { decoration: { evil: 1 } } }]),
+    () =>
+      applyDrawingCommands(base, [
+        { op: 'updateShape', id: 'shape', patch: { decoration: { evil: 1 } } }
+      ]),
     /invalidDecoration/
   )
   assert.throws(
@@ -153,11 +181,26 @@ test('浮动工具条锚点：上方放不下翻到下方，并夹在容器内',
   const viewport = { x: 0, y: 0, scale: 1 }
   const stage = { width: 800, height: 600 }
   const size = { width: 320, height: 36 }
-  const near = anchorFor(viewport, { x: 300, y: 10, width: 128, height: 128, scale: 1, rotation: 0 }, stage, size)
+  const near = anchorFor(
+    viewport,
+    { x: 300, y: 10, width: 128, height: 128, scale: 1, rotation: 0 },
+    stage,
+    size
+  )
   assert.equal(near.placement, 'below')
-  const middle = anchorFor(viewport, { x: 300, y: 300, width: 128, height: 128, scale: 1, rotation: 0 }, stage, size)
+  const middle = anchorFor(
+    viewport,
+    { x: 300, y: 300, width: 128, height: 128, scale: 1, rotation: 0 },
+    stage,
+    size
+  )
   assert.ok(middle.y < 300)
-  const left = anchorFor(viewport, { x: 0, y: 300, width: 128, height: 128, scale: 1, rotation: 0 }, stage, size)
+  const left = anchorFor(
+    viewport,
+    { x: 0, y: 300, width: 128, height: 128, scale: 1, rotation: 0 },
+    stage,
+    size
+  )
   assert.equal(left.x, 0)
   assert.equal(anchorFor(undefined, {}, stage), undefined)
 })
@@ -166,23 +209,38 @@ test('工具条按实测宽度夹取：贴右缘时整体留在容器内', () =>
   const viewport = { x: 0, y: 0, scale: 1 }
   const stage = { width: 800, height: 600 }
   // 实测 427px 宽的工具条，图元在右边缘：右端不得超过容器宽度。
-  const right = anchorFor(viewport, { x: 700, y: 300, width: 100, height: 100, scale: 1, rotation: 0 }, stage, {
-    width: 427,
-    height: 32
-  })
+  const right = anchorFor(
+    viewport,
+    { x: 700, y: 300, width: 100, height: 100, scale: 1, rotation: 0 },
+    stage,
+    {
+      width: 427,
+      height: 32
+    }
+  )
   assert.equal(right.x, 800 - 427)
   // 翻到下方时同样夹在容器内：图元几乎贴顶，工具条落在它下方且不越过底边。
-  const below = anchorFor(viewport, { x: 100, y: 4, width: 100, height: 100, scale: 1, rotation: 0 }, stage, {
-    width: 427,
-    height: 32
-  })
+  const below = anchorFor(
+    viewport,
+    { x: 100, y: 4, width: 100, height: 100, scale: 1, rotation: 0 },
+    stage,
+    {
+      width: 427,
+      height: 32
+    }
+  )
   assert.equal(below.placement, 'below')
   assert.ok(below.y + 32 <= 600)
   // 工具条比容器还高时也不能出现在容器外（负偏移）。
-  const tiny = anchorFor(viewport, { x: 10, y: 4, width: 20, height: 20, scale: 1, rotation: 0 }, { width: 300, height: 20 }, {
-    width: 427,
-    height: 32
-  })
+  const tiny = anchorFor(
+    viewport,
+    { x: 10, y: 4, width: 20, height: 20, scale: 1, rotation: 0 },
+    { width: 300, height: 20 },
+    {
+      width: 427,
+      height: 32
+    }
+  )
   assert.equal(tiny.x, 0)
   assert.equal(tiny.y, 0)
 })
@@ -194,7 +252,16 @@ test('旋转后的包围盒取四角极限', () => {
 })
 
 test('属性面板页签：顺序固定，未知页签回落到常规页', () => {
-  assert.deepEqual(INSPECTOR_TABS, ['basic', 'decoration', 'motion', 'interaction', 'data'])
+  assert.deepEqual(INSPECTOR_TABS, [
+    'capabilities',
+    'basic',
+    'geometry',
+    'color',
+    'decoration',
+    'motion',
+    'interaction',
+    'data'
+  ])
   assert.equal(normalizeInspectorTab('decoration'), 'decoration')
   assert.equal(normalizeInspectorTab('bogus'), 'basic')
   assert.equal(normalizeInspectorTab(undefined), 'basic')

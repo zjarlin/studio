@@ -1,12 +1,13 @@
+import { normalizeDataSource } from '../project-assets/data-binding.mjs'
 import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
 import { INDUSTRIAL_SYMBOLS, SYMBOL_STATES, findSymbol, symbolPalette } from './catalog.mjs'
-import { resolveSymbolHtml } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
+import { resolveSymbolHtml, resolveSymbolParts } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
 import { htmlSymbolDataUrl } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import { validateEventBindings } from './events.mjs'
 import { validateShapeInput } from './input.mjs'
 import { normalizeVisibleWhen } from './runtime-state.mjs'
 import { TEXT_OVERFLOWS, TEXT_WRAPS } from './text-fit.mjs'
-import { decorationSvg, normalizeDecoration } from './decoration.mjs'
+import { decorationSvg, normalizeDecoration, decoratePalette, decoratedFill } from './decoration.mjs'
 
 export class DrawingError extends Error {
   constructor(code) {
@@ -122,8 +123,14 @@ export function validateBinding(value) {
   if (value == null) {
     return undefined
   }
+  const hasSource = value.source != null
   const hasApi = value.api != null
-  if (hasApi) {
+  fail(value.openOnClick !== undefined && typeof value.openOnClick !== 'boolean', 'invalidBinding')
+  let source
+  if (hasSource) {
+    fail(Boolean(value.api || value.variableId || value.deviceId || value.key), 'invalidBinding')
+    try { source = normalizeDataSource(value.source) } catch { throw new DrawingError('invalidBinding') }
+  } else if (hasApi) {
     // 接口取值与位号/点位互斥：同一个图元只有一个数据来源，避免两路读数互相覆盖。
     fail(Boolean(value.variableId || value.deviceId || value.key), 'invalidBinding')
   } else if (value.variableId != null) {
@@ -160,11 +167,14 @@ export function validateBinding(value) {
     'invalidBinding'
   )
   return {
-    ...(hasApi
+    ...(hasSource
+      ? { source }
+      : hasApi
       ? { api: validateApiBinding(value.api) }
       : value.variableId
         ? { variableId: value.variableId }
         : { deviceId: value.deviceId, key: value.key }),
+    ...(value.openOnClick !== undefined ? { openOnClick: value.openOnClick } : {}),
     unit: value.unit,
     decimals: value.decimals,
     maxAgeMillis: value.maxAgeMillis,
@@ -440,6 +450,7 @@ function validateShape(shape) {
     geometry = { points: validatePoints(shape.points, 4, 4) }
   }
   const eventBindings = drawingEventBindings(shape.eventBindings)
+  fail(shape.input && shape.binding?.source, 'invalidShapeInput')
   const visible = visibleWhen(shape.visibleWhen)
   fail(shape.hidden !== undefined && typeof shape.hidden !== 'boolean', 'invalidDocument')
   const decorationValue = decoration(shape.decoration)
@@ -812,12 +823,13 @@ const escapeXml = (value) =>
       })[char]
   )
 
-export function symbolSvgParts(code, state = 'idle', id = 'symbol', catalog = INDUSTRIAL_SYMBOLS) {
-  const colors = symbolPalette(state)
+export function symbolSvgParts(code, state = 'idle', id = 'symbol', catalog = INDUSTRIAL_SYMBOLS, config = {}, decoration) {
+  const colors = decoratePalette(symbolPalette(state), decoration)
+  const paint = (value) => escapeXml(colors[value] ?? value ?? 'none')
   const definition = findSymbol(code, catalog)
   // HTML 图元导出：把同一份 foreignObject 快照内嵌成 <image>，导出图与画布一致。
   if (definition.html?.source) {
-    const html = resolveSymbolHtml(definition, {}).html
+    const html = resolveSymbolHtml(definition, config).html
     if (html) {
       const href = htmlSymbolDataUrl({
         html,
@@ -828,27 +840,28 @@ export function symbolSvgParts(code, state = 'idle', id = 'symbol', catalog = IN
       return `<image data-scada-id="${escapeXml(id + '_html')}" href="${escapeXml(href)}" x="0" y="0" width="${definition.width}" height="${definition.height}"/>`
     }
   }
-  return definition.parts.map((part) => {
+  return resolveSymbolParts(definition, config).parts.map((part) => {
       const identity = `data-scada-id="${escapeXml(id + '_' + part.id)}"`
       if (part.image !== undefined) {
         return `<image ${identity} href="${escapeXml(part.image)}" x="${part.x}" y="${part.y}" width="${part.width}" height="${part.height}" preserveAspectRatio="xMidYMid meet"/>`
       }
       if (part.text !== undefined) {
-        return `<text ${identity} x="${part.x}" y="${part.y}" text-anchor="middle" font-family="sans-serif" font-size="${part.fontSize}" fill="${colors[part.fill]}">${escapeXml(part.text)}</text>`
+        return `<text ${identity} x="${part.x}" y="${part.y}" text-anchor="middle" font-family="sans-serif" font-size="${part.fontSize}" fill="${paint(part.fill)}">${escapeXml(part.text)}</text>`
       }
-      return `<path ${identity} d="${escapeXml(part.d)}" fill="${colors[part.fill]}" stroke="${colors[part.stroke]}" stroke-width="${part.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"/>`
+      return `<path ${identity} d="${escapeXml(part.d)}" fill="${paint(part.fill)}" stroke="${paint(part.stroke)}" stroke-width="${part.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"/>`
     })
     .join('')
 }
 
 export function exportSymbolSvg(code, state = 'idle', catalog = INDUSTRIAL_SYMBOLS) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">${symbolSvgParts(code, state, code, catalog)}</svg>`
+  const { width, height } = findSymbol(code, catalog)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${symbolSvgParts(code, state, code, catalog)}</svg>`
 }
 
 // 图形标识和文本均转义，导出结果与 Leafer 使用同一几何坐标。
 function shapeSvg(shape) {
   const { width: w, height: h } = shape
-  const style = `fill="${shape.fill}" stroke="${shape.stroke}" stroke-width="${shape.strokeWidth}"`
+  const style = `fill="${decoratedFill(shape)}" stroke="${shape.stroke}" stroke-width="${shape.strokeWidth}"`
   const parts = {
     rectangle: () => `<rect width="${w}" height="${h}" ${style}/>`,
     roundedRectangle: () =>
@@ -863,7 +876,7 @@ function shapeSvg(shape) {
     bezier: () =>
       `<path d="${shapePath(shape)}" fill="none" stroke="${shape.stroke}" stroke-width="${shape.strokeWidth}"/>`,
     text: () =>
-      `<text y="${shape.fontSize}" font-family="sans-serif" font-size="${shape.fontSize}" xml:space="preserve" fill="${shape.fill}">${escapeXml(shape.text)}</text>`
+      `<text y="${shape.fontSize}" font-family="sans-serif" font-size="${shape.fontSize}" xml:space="preserve" fill="${decoratedFill(shape)}">${escapeXml(shape.text)}</text>`
   }
   // 装饰矩形与画布共用 decorationBox 的几何：导出图的圆角/内边距/阴影与编辑器一致。
   const decoration = decorationSvg(shape.decoration, shape.width, shape.height)
@@ -886,7 +899,7 @@ export function exportSceneSvg(input, catalog = INDUSTRIAL_SYMBOLS) {
       // 图元装饰与形状用同一份求值：背景在符号下方，整体透明度写在 <g> 上。
       const decoration = decorationSvg(node.decoration, definition.width, definition.height)
       const opacity = decoration.opacity === 1 ? '' : ` opacity="${decoration.opacity}"`
-      return `<g data-scada-id="${node.id}"${opacity} transform="translate(${node.x} ${node.y}) rotate(${node.rotation}) scale(${node.scale})">${decoration.markup}${symbolSvgParts(node.symbol, node.state, node.id, catalog)}<text x="64" y="148" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#d8e7f0">${escapeXml(node.label)}</text></g>`
+      return `<g data-scada-id="${node.id}"${opacity} transform="translate(${node.x} ${node.y}) rotate(${node.rotation}) scale(${node.scale})">${decoration.markup}${symbolSvgParts(node.symbol, node.state, node.id, catalog, node.config, node.decoration)}<text x="${definition.width / 2}" y="${definition.height + 20}" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#d8e7f0">${escapeXml(node.label)}</text></g>`
     })
     .join('')
   const shapes = scene.shapes.filter((shape) => !shape.hidden).map(shapeSvg).join('')

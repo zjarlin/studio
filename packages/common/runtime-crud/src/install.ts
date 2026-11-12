@@ -1,0 +1,22 @@
+import type { App } from 'vue'
+import Avue from '@smallwei/avue'
+import axios from 'axios'
+import Sortable from 'sortablejs'
+import request from '@ui-kit/http'
+import '@smallwei/avue/dist/index.css'
+
+/** 字典仍走宿主传输层；Axios 只提供 Avue 所需的调用形状，不建立第二套会话。 */
+export function installRuntimeCrud(app: App): void {
+  const client = axios.create({ adapter: async (config) => {
+    const method = (config.method || 'get').toLowerCase()
+    if (!['get', 'post', 'put', 'delete'].includes(method)) { throw new Error(`Unsupported dictionary method: ${method}`) }
+    const data = await request[method as 'get' | 'post' | 'put' | 'delete']({
+      url: config.url || '', params: config.params,
+      data: typeof config.data === 'string' ? JSON.parse(config.data) : config.data,
+      mode: 'api', signal: config.signal as AbortSignal | undefined
+    })
+    return { data, status: 200, statusText: 'OK', headers: {}, config }
+  } })
+  Object.assign(window, { Sortable })
+  app.use(Avue, { axios: client })
+}

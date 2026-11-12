@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import CanvasDataDialog from './CanvasDataDialog.vue'
+import type { DrawingReading } from './runtime.mjs'
 import ComponentLayer from '../../../../common/canvas-kernel/src/core/ComponentLayer.vue'
 import {
   resolveSymbol,
@@ -17,15 +19,19 @@ import {
   htmlSymbolDataUrl
 } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import HtmlLiveLayer from '../../../../common/canvas-kernel/src/core/HtmlLiveLayer.vue'
+import { vueSymbolRuntimeScripts } from './symbol-vue-runtime.mjs'
 import {
   CANVAS_EVENT_TYPES,
   type CanvasEventType
 } from '../../../../common/canvas-kernel/src/events/event-map.mjs'
-import type { EventPayload, NodeDataRequest } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
+import type {
+  EventPayload,
+  NodeDataRequest
+} from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
 import { resolveSymbolComponent } from './symbol-components.mjs'
-import { decorationBox } from './decoration.mjs'
+import { decorationBox, decoratePalette, decoratedFill } from './decoration.mjs'
 import type { DrawingDecoration } from './decoration.d.mts'
 import { PAGE_LAYOUT_CODES } from '../plugins/page-widgets/page-widgets.mjs'
 import {
@@ -56,10 +62,11 @@ const props = withDefaults(
     catalog?: SymbolDefinition[]
     /** 运行态才画位号量程的填充刻度：设计态不画，避免把预览当成真实读数。 */
     showFill?: boolean
-    /** 高亮图元（报警定位）：只画一层描边，不改节点状态也不写文档。 */
+    /** 高亮图元（告警定位）：只画一层描边，不改节点状态也不写文档。 */
     highlightNode?: string
     /** 宿主注入的页面数据，按节点 ID 提供；页面控件只读消费。 */
     pageData?: Record<string, Record<string, unknown>>
+    readings?: Record<string, DrawingReading>
     /** 自动适配策略：工作台铺满视口用 cover；显式「适应画布」仍回到 contain。 */
     fitMode?: 'contain' | 'cover' | 'width'
   }>(),
@@ -106,7 +113,9 @@ const mountedNodes = computed(() => {
     const pluginSymbol = resolveSymbol(node.symbol)
     // 目录查不到时 findSymbol 会抛错，而这里要「安静地不挂载」，所以先自己找一遍。
     const found = props.catalog?.find((item) => item.code === node.symbol)
-    const registered = pluginSymbol?.component ? undefined : resolveSymbolComponent(found?.component?.key)
+    const registered = pluginSymbol?.component
+      ? undefined
+      : resolveSymbolComponent(found?.component?.key)
     const component = pluginSymbol?.component ?? registered
     if (!component) return []
     // 插件图元默认只在运行态挂载（设计态只用静态 parts，避免每拖一次就起一套业务组件）；
@@ -176,6 +185,7 @@ function liveDocumentFor(
     symbol.html?.source ?? '',
     node.config ?? null,
     node.state ?? '',
+    node.decoration?.color ?? '',
     theme.value,
     symbol.width,
     symbol.height
@@ -202,14 +212,15 @@ function liveDocumentFor(
       html: resolved.html,
       width: symbol.width,
       height: symbol.height,
-      palette: symbolPalette(node.state, theme.value)
+      palette: decoratePalette(symbolPalette(node.state, theme.value), node.decoration),
+      runtimeScripts: vueSymbolRuntimeScripts(resolved.html)
     })
     const entry = { key, document }
     liveDocuments.set(node.id, entry)
     markLiveFailure(node.id, false)
     return entry
   } catch {
-    // 构建失败（外部资源、超长）不应该让图元消失：记下 id 并清掉缓存，
+    // 构建失败（例如引用了外部资源）不应该让图元消失：记下 id 并清掉缓存，
     // 让 `draw()` 走回静态快照——那条路径能画出至少一个静态外观。
     liveDocuments.delete(node.id)
     markLiveFailure(node.id, true)
@@ -220,9 +231,8 @@ function liveDocumentFor(
 // 带 `<script>` 的 HTML 图元必须在真正的浏览上下文里跑，快照图元画不出来。
 // 这里只挑出「有脚本」的那些，其余 HTML 图元继续走「排版一帧当图片」的快路径：
 // 绝大多数图元没有脚本，不能让它们为一个可选能力付 iframe 的代价。
-// 设计态不挂：编辑器要能用 Leafer 选中/拖拽，而且不该在编辑时反复执行作者代码。
+// Vue 没有静态 HTML，设计态也在沙箱预览；HtmlLiveLayer 会把指针让给 Leafer。
 const htmlLiveNodes = computed(() => {
-  if (props.editing) return []
   void geometryVersion.value
   void registryVersion.value
   const out: Array<{
@@ -240,9 +250,10 @@ const htmlLiveNodes = computed(() => {
     if (node.runtimeHidden || node.hidden) continue
     const symbol = props.catalog?.find((item) => item.code === node.symbol)
     if (!symbol || !isHtmlSymbol(symbol)) continue
+    if (props.editing && !symbol.html?.vueSource) continue
     if (!hasHtmlScript(symbol)) continue
     const live = liveDocumentFor(node, symbol)
-    // 构建失败（外部资源、超长）时退回快照路径，让画布上至少有个静态外观。
+    // 构建失败（例如引用了外部资源）时退回快照路径，让画布上至少有个静态外观。
     if (!live?.document) continue
     const group = objects.get(node.id)
     out.push({
@@ -324,8 +335,34 @@ onBeforeUnmount(() => {
   unsubscribeRegistry()
   disposeRenderers()
 })
+const dataDialogId = ref('')
+const dataDialogHost = ref<HTMLElement>()
+const dialogSize = ref({ width: 0, height: 0 })
+let dialogObserver: ResizeObserver | undefined
+onMounted(() => {
+  dialogObserver = new ResizeObserver(([entry]) => {
+    if (entry) { dialogSize.value = { width: entry.contentRect.width, height: entry.contentRect.height } }
+  })
+  if (dataDialogHost.value) { dialogObserver.observe(dataDialogHost.value) }
+})
+onBeforeUnmount(() => dialogObserver?.disconnect())
+watch(() => props.editing, () => { dataDialogId.value = '' })
+const dataDialogNodes = computed(() => {
+  const object = [...props.scene.nodes, ...(props.scene.shapes ?? [])].find((item) => item.id === dataDialogId.value)
+  if (props.editing || !object || object.runtimeHidden || object.hidden || !object.binding?.openOnClick) { return [] }
+  return [{
+    node: { id: object.id, symbol: 'data-dialog', label: 'label' in object ? object.label : '', config: {} },
+    component: CanvasDataDialog, x: 0, y: 0, scale: 1, rotation: 0, ...dialogSize.value,
+    data: { reading: props.readings?.[object.id], history: object.binding.source?.kind === 'history' }, interactive: true
+  }]
+})
 function dispatch(payload: EventPayload) {
-  if (!unmounted && !props.editing) emit('event', payload)
+  if (unmounted || props.editing) { return }
+  if (payload.type === 'CLICK') {
+    const object = [...props.scene.nodes, ...(props.scene.shapes ?? [])].find((item) => item.id === payload.nodeId)
+    if (object?.binding?.openOnClick && !('input' in object && object.input)) { dataDialogId.value = object.id }
+  }
+  emit('event', payload)
 }
 // 底座持有的按 id 索引对象表；render 回调把同一实例交回，供 updateConnections/commitGeometry 读取。
 let objects = new Map<string, Group>()
@@ -534,7 +571,7 @@ function draw() {
       const style = {
         width: shape.width,
         height: shape.height,
-        fill: shape.fill === 'none' ? undefined : shape.fill,
+        fill: decoratedFill(shape) === 'none' ? undefined : decoratedFill(shape),
         stroke: shape.stroke === 'none' ? undefined : shape.stroke,
         strokeWidth: shape.strokeWidth
       }
@@ -592,10 +629,12 @@ function draw() {
         continue
       }
       const ghost = props.editing && node.hidden === true
-      const palette = symbolPalette(node.state, theme.value)
+      const palette = decoratePalette(symbolPalette(node.state, theme.value), node.decoration)
       const colors = Object.fromEntries(
         Object.entries(palette).map(([key, value]) => [key, value === 'none' ? undefined : value])
       )
+      const paint = (value?: string) =>
+        !value || value === 'none' ? undefined : colors[value] ?? value
       const group = new Group({
         id: node.id,
         x: node.x,
@@ -635,7 +674,9 @@ function draw() {
       // 有脚本且实时层确实挂上了，才跳过静态快照；构建失败时这里仍要画，
       // 否则「有脚本但没建成」的图元会两边都不画、直接从画布上消失。
       const liveRendered =
-        !props.editing && hasHtmlScript(symbol) && !liveFailures.has(node.id)
+        (!props.editing || !!symbol.html?.vueSource) &&
+        hasHtmlScript(symbol) &&
+        !liveFailures.has(node.id)
       if (isHtmlSymbol(symbol) && !liveRendered) {
         const { html } = resolveSymbolHtml(symbol, node.config, runtime)
         const snapshot = html
@@ -643,7 +684,7 @@ function draw() {
               html,
               width: symbol.width,
               height: symbol.height,
-              palette: symbolPalette(node.state, theme.value)
+              palette: decoratePalette(symbolPalette(node.state, theme.value), node.decoration)
             })
           : ''
         group.add(
@@ -656,7 +697,11 @@ function draw() {
                 height: symbol.height,
                 objectFit: 'contain'
               })
-            : new Rect({ width: symbol.width, height: symbol.height, fill: '#00000000' })
+            : new Rect({
+                width: symbol.width,
+                height: symbol.height,
+                fill: '#00000000'
+              })
         )
       }
       // 模板图元按节点参数求值：同一份图元拖两次可以显示不同字号/水位/颜色。
@@ -679,20 +724,21 @@ function draw() {
           group.add(
             new Text({
               text: part.text,
-              x: 0,
+              x: (part.x ?? symbol.width / 2) - symbol.width / 2,
               y: part.y! - part.fontSize!,
-              width: 128,
+              width: symbol.width,
               fontSize: part.fontSize,
               textAlign: 'center',
-              fill: colors[part.fill ?? 'none']
+              textWrap: 'none',
+              fill: paint(part.fill)
             })
           )
         } else {
           group.add(
             new Path({
               path: part.d,
-              fill: colors[part.fill ?? 'none'],
-              stroke: colors[part.stroke!],
+              fill: paint(part.fill),
+              stroke: paint(part.stroke),
               strokeWidth: part.strokeWidth,
               strokeCap: 'round',
               strokeJoin: 'round'
@@ -708,8 +754,8 @@ function draw() {
         new Text({
           text: node.label,
           x: -16,
-          y: 132,
-          width: 160,
+          y: symbol.height + 4,
+          width: symbol.width + 32,
           fontSize: 13,
           textAlign: 'center',
           fill: chrome.label
@@ -721,8 +767,8 @@ function draw() {
           new Rect({
             x: -6,
             y: -6,
-            width: 140,
-            height: 140,
+            width: symbol.width + 12,
+            height: symbol.height + 12,
             fill: '#00000000',
             stroke: chrome.highlight,
             strokeWidth: 3,
@@ -795,7 +841,11 @@ function runtimeListeners(item: (typeof componentNodes.value)[number]) {
   return {
     onEvent: (payload: EventPayload) => dispatch({ ...payload, nodeId: item.node.id }),
     onRequest: (request: NodeDataRequest) =>
-      emit('request', { ...request, nodeId: item.node.id, params: { ...request.params } })
+      emit('request', {
+        ...request,
+        nodeId: item.node.id,
+        params: { ...request.params }
+      })
   }
 }
 
@@ -884,9 +934,15 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
       />
     </div>
   </div>
+  <div ref="dataDialogHost" class="runtime-data-dialog-layer" :class="{ 'is-open': dataDialogNodes.length }">
+    <ComponentLayer v-if="dataDialogNodes.length" :nodes="dataDialogNodes" :viewport="{ x: 0, y: 0, scale: 1 }" :editing="false"
+      @event="(payload) => { if (payload.value === 'close') dataDialogId = '' }" />
+  </div>
 </template>
 
 <style scoped>
+.runtime-data-dialog-layer { position: absolute; inset: 0; pointer-events: none; }
+.runtime-data-dialog-layer.is-open { z-index: 30; pointer-events: auto; }
 /* 运行态的页面布局图元：按容器像素铺满，不参与画布缩放与网格。 */
 .runtime-page-layer {
   position: absolute;

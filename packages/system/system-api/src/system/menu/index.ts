@@ -71,6 +71,15 @@ export const deleteMenu = (id: number) => {
   return request.delete({ url: '/system/menu/delete?id=' + id })
 }
 
+export interface MenuMoveCommand {
+  sourceId: number
+  targetId: number
+  dropType: 'before' | 'after' | 'inner'
+}
+
+export const moveMenu = (data: MenuMoveCommand) =>
+  request.put<boolean>({ url: '/system/menu/move', data })
+
 // 查询源码默认值是否存在，以及清除当前菜单的人工覆盖。
 export const hasMenuDefaults = (id: number) =>
   request.get<boolean>({ url: '/system/menu/metadata/exists', params: { id } })

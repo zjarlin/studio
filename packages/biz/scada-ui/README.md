@@ -157,7 +157,7 @@ createCanvasModule({ request })
 6. 画布不引入第二套 DOM 叠层：把排版结果包成 `foreignObject` SVG 快照（`htmlSymbolDataUrl`），交给 Leafer `Image` 绘制，选择/拖拽/缩放/旋转/导出全部沿用现有图元路径；
 7. 取色走 CSS 变量 `--sym-body/outline/muted/accent/accent-dim/warm`，随主题与节点状态换色；
 8. `template` 与 `html` 二选一，同时写会在共享校验与 JVM `validateSymbolHtml` 两处被拒绝。
-9. 源码体积上限 1 MiB（`canvas-kernel/src/template/symbol-limits.mjs` 是唯一来源）：模板 / HTML / SVG 源码与单个路径部件 `d` 都按它校验，前端滚动校验与 JVM `ScadaAssetValidation` 使用同一数字。矢量描摹出来的图标一条路径几十万字符是常态，编辑器不再用 64 KiB 拦。
+9. 图元源码编辑器合并 HTML / SVG / Vue 并自动识别；源码、路径及取值脚本不设字符上限。Vue SFC 按需预编译并在现有隔离 iframe 执行，原始源码随资产保存；可静态导入 `vue` 与完整 `echarts` 浏览器运行时，后者只由实际使用它的图元按需加载。保存仍受单条资产 4 MiB 总字节边界约束。
 
 脚本能力（在线编辑 + 沙箱试算）在工作台的「脚本」工具里，纯逻辑在 `src/runtime/script.mjs` 与
 `src/runtime/html-script-engine.mjs`（与 `lib/biz/scada` 共用同一份解释器，无 DOM/网络），
@@ -177,3 +177,16 @@ cd ui && command npm run typecheck && command npm test && command npm run build
 ### 工作台集合导航
 
 工作台移除左侧画面树，顶部「画面 / 图元工坊 / 接口库」切换各自的卡片矩阵。编辑画面时再次点击「画面」返回矩阵；新建、搜索、回收站与画面管理动作集中在矩阵页。旧工具深链接继续可用，未保存确认仍由工作台统一处理。三类集合复用 `@ui-kit/components/CardMatrix` 与 `ContentCard`，图元预览与画布保持同源。
+
+画面矩阵直接读取已保存图纸生成 SVG 缩略图，复用画布导出与图元目录；每次返回矩阵读取最新资产。加载失败单卡显示重试，不影响其他画面；没有图形的空白画面展示空画布。插件使用其静态 parts，预览不启动运行事件或实时数据轮询。
+
+### 业务数据与设备时序绑定
+
+选中图元后点击「数据绑定」，使用居中弹窗配置，取消不修改图纸。
+- 业务数据：沿用 Avue 的资源/字段中文元数据，选择资源、记录和字段；也可绑定列表或记录总数。
+- 设备数据：保留最新值/变量/接口绑定，增加「设备历史时序」，按设备、点位和最近一小时/一天/一周选择，最多读取最近 100 个样本。
+- 勾选「运行时点击图元」后，点击展示图元可在画布的 `ComponentLayer` 中打开数据弹窗，查看数值、列表或历史曲线与质量明细；关闭按钮和 Escape 关闭。沿用画布的原生 drawable canvas 能力探测与降级路径。
+
+图纸只保存 `binding.source` 的资源编码、记录主键、字段或设备/点位与时间范围，不保存数据副本、地址或凭据。运行时复用宿主请求通道及服务端租户/权限检查；每轮相同请求去重，失败替换旧值。列表当前上限 100 条，总数不受该上限影响。新增两类来源只读，输入控件不能将它们作为写入目标。
+
+验证由宿主 182 TeamCity 执行：`npm run test:data-binding`、`vue-tsc --noEmit -p tsconfig.data-binding.json`、`npm run verify:data-binding`。浏览器用接口契约夹具验证真实选择/点击、保存恢复、权限失败及画布弹窗，不等同于线上业务数据联调。

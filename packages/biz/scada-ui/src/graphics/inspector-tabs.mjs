@@ -1,6 +1,15 @@
 // 属性面板的页签集合：面板与导航组件共用这一份顺序，避免两处各写一份列表。
 // 顺序即语义顺序（先看外观，再看行为，最后看数据），不得按字母重排。
-export const INSPECTOR_TABS = ['basic', 'decoration', 'motion', 'interaction', 'data']
+export const INSPECTOR_TABS = [
+  'capabilities',
+  'basic',
+  'geometry',
+  'color',
+  'decoration',
+  'motion',
+  'interaction',
+  'data'
+]
 
 export const DEFAULT_INSPECTOR_TAB = 'basic'
 

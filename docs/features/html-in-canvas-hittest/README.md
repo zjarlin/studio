@@ -1,30 +1,13 @@
-# HTML-in-Canvas：命中测试、事件仲裁与可编辑控件
+# HTML-in-Canvas：命中测试与事件归属
 
-**负责人**：画布
-**范围**：指针事件路由、`elementFromPoint`、Leafer 选择器交互。
-**核心问题**：真实鼠标事件会**同时**送到 DOM 和 Leafer，谁赢要显式决定。
+负责人：画布。范围：ComponentLayer 与 Leafer editor 的交互边界。
 
-## 一句话结论
+[已完成的独立叠层](../../finished/html-in-canvas-component-layer/README.md) 是 Leafer 的兄弟层。运行态的真实点击由浏览器命中 DOM 子元素，不传播到兄弟 Leafer canvas；背景穿透到 Leafer。编辑态通过 `pointer-events:none` 与 `inert` 让选择、拖拽归 Leafer。overlay canvas 自身必须 `pointer-events:none`，内部可交互节点设 `auto`；Leafer 主 canvas 不能设 `none`。
 
-不是「事件只到 canvas」。实测是**双份派发**：DOM 的 `pointerdown/click` 照常触发，Leafer 也照常收到。
-必须用 window capture 阶段仲裁。反过来，`pointer-events:none` 会让 Leafer 完全收不到事件。
+旧研究中的“双份派发”和 window capture 仲裁适用于 DOM 挂在同一张 Leafer 主 canvas 下的形态 B，不能套到形态 A。形态 B 尚未接入产品。
 
-## 已实测的两个坑
+当前 Chrome for Testing 157.0.8103.78 在 DPR 1/1.5/2 下已验证：按钮、input、焦点与选区、请求上抛、viewport 缩放平移、30° 旋转及 AABB 负样本、重叠顺序、编辑态选择拖拽、回退保留状态。命中与像素均由真实浏览器验收。
 
-1. **几何同步分代际**：Chromium 152（Electron 44）只有像素跟随，`elementFromPoint` 与 `rect` 不跟随；
-   156+ 才完整。这是「能不能用」的分界线。
-2. **`sandbox="allow-scripts"` 的 iframe 一定不出像素**：见 `../html-in-canvas-embedding/`。
+运行：消费仓库 `ui/` 下 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`。
 
-## 验收命令
-
-```bash
-# 双份派发与仲裁（Electron 46）
-cd /tmp/hice/e46 && ./node_modules/electron/dist/Electron.app/Contents/MacOS/Electron /tmp/cuiprobe/run4.cjs
-# 输入框/文本域/选区/IME 能否真正工作
-cd /tmp/hice/e46 && ./node_modules/electron/dist/Electron.app/Contents/MacOS/Electron /tmp/cuiprobe/runin.cjs
-```
-
-## 明确不做
-
-- 不自己做命中测试（浏览器已经给了，按绘制顺序算 z 序）。
-- 不让 DOM 图元和 Leafer 图元同时响应同一次点击。
+textarea、select/date 弹层、普通文本选区、IME 的历史证据在 `/tmp/cuiprobe/{in46.txt,sel.txt,sel-open.png}`；本次叠层未重新验收这些能力，不能据此承诺复杂编辑器。后续待办保留在 `hit-testing.feature`。

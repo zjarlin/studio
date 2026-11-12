@@ -15,3 +15,9 @@ export interface NavigationSearchEntry {
   label: string
   breadcrumb: string
 }
+
+export interface NavigationMove {
+  source: NavigationItem
+  target: NavigationItem
+  position: 'before' | 'after'
+}

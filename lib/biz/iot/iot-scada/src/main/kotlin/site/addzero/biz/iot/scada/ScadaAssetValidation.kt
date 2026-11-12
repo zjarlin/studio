@@ -86,23 +86,6 @@ private val SYMBOL_IMAGE = Regex("^(data:image/(png|jpeg);base64,|data:image/svg
 private val DANGEROUS_SVG = Regex("<\\s*(script|foreignObject|iframe|object|embed)\\b|\\bon[a-z]+\\s*=|(?:href|src)\\s*=\\s*[\\\"']\\s*(https?:|//|javascript:)|url\\(\\s*[\\\"']?\\s*(https?:|//)", RegexOption.IGNORE_CASE)
 private val SYMBOL_PALETTE = setOf("none", "body", "outline", "muted", "accent", "accentDim", "warm")
 
-/**
- * 图元源码的体积上限（模板 / HTML / 标准 SVG，按 UTF-16 字符数）。
- * 与前端 canvas-kernel/template/symbol-limits.mjs 的 SYMBOL_SOURCE_MAX_LENGTH 必须一致：
- * 矢量描摹出来的图标常有几十万字符的路径数据，64 KiB 会把刚生成的图元挡在门外；
- * 单条资产仍受 4 MiB 的落库上限约束。
- */
-private const val SYMBOL_SOURCE_MAX_LENGTH = 1024 * 1024
-
-/** 单个路径部件 `d` 的上限，与源码同源，避免「源码能存、转 parts 被拒」。 */
-private const val SYMBOL_PATH_MAX_LENGTH = SYMBOL_SOURCE_MAX_LENGTH
-
-/** 报错文案带人类可读体量，作者不必自己换算字符数。 */
-private fun symbolLimitLabel(limit: Int): String {
-    val kib = limit / 1024
-    return if (kib >= 1024 && kib % 1024 == 0) "$limit 个字符（${kib / 1024} MiB）" else "$limit 个字符（$kib KiB）"
-}
-
 /** 项目图库只保存声明式部件，不接受外链、脚本、事件处理器或渲染器参数。 */
 private fun validateSymbolContent(content: Map<String, Any?>) {
     val category = content["category"] as? String
@@ -149,10 +132,6 @@ private fun validateSymbolContent(content: Map<String, Any?>) {
                 if (path.isNullOrBlank() || part["fill"] !in SYMBOL_PALETTE ||
                     part["stroke"] !in SYMBOL_PALETTE || !symbolNumber(part["strokeWidth"], 0.0, 32.0)) {
                     throw ValidationException("项目图元路径部件无效")
-                }
-                // 超长单独报错：作者需要知道是「数据太大」，不是「格式不对」。
-                if (path.length > SYMBOL_PATH_MAX_LENGTH) {
-                    throw ValidationException("项目图元路径部件的数据不能超过 ${symbolLimitLabel(SYMBOL_PATH_MAX_LENGTH)}")
                 }
             }
         }
@@ -212,9 +191,6 @@ private fun validateSymbolTemplate(value: Any?) {
     if (source == null || source.isBlank()) {
         throw ValidationException("项目图元模板源码无效")
     }
-    if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
-        throw ValidationException("项目图元模板源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}")
-    }
     val rawParameters = template["parameters"] ?: emptyList<Any?>()
     val parameters = rawParameters as? List<*> ?: throw ValidationException("项目图元模板参数无效")
     if (parameters.size > 32) throw ValidationException("项目图元模板最多支持 32 个参数")
@@ -246,10 +222,9 @@ private val HTML_DOCUMENT_TAG = Regex("<\\s*/?\\s*html\\b[^>]*>", RegexOption.IG
 private val HTML_HEAD_BLOCK = Regex("<head\\b[^>]*>([\\s\\S]*?)</\\s*head\\s*>", RegexOption.IGNORE_CASE)
 private val HTML_BODY_BLOCK = Regex("<body\\b[^>]*>([\\s\\S]*?)</\\s*body\\s*>", RegexOption.IGNORE_CASE)
 private val HTML_STYLE_BLOCK = Regex("<style\\b[^>]*>[\\s\\S]*?</\\s*style\\s*>", RegexOption.IGNORE_CASE)
-// 图元是一张排版快照，不是活的 DOM：只拒绝「能执行、能外链、依赖媒体管线」的元素。
-// 表单控件（button/input/select/progress/meter/details/canvas）只呈现属性给定的那一帧，
-// 点击与输入不会发生，因此与前端白名单一致地放行——交互走图元实例事件绑定或组件图元。
-// `<template>` 是图元模板的条件/循环外壳（编辑期编译成普通标签，浏览器里本身惰性），同样放行。
+// 内联脚本由前端隔离 iframe 执行；其余执行容器、外链与媒体元素仍不支持。
+private val HTML_INLINE_SCRIPT_BLOCK = Regex("<script\\b([^>]*)>([\\s\\S]*?)</\\s*script\\s*>", RegexOption.IGNORE_CASE)
+private val HTML_SCRIPT_SRC = Regex("\\bsrc\\s*=", RegexOption.IGNORE_CASE)
 private val HTML_SYMBOL_FORBIDDEN = setOf(
     "script", "iframe", "frame", "frameset", "object", "embed", "link", "meta", "base",
     "audio", "video", "source", "track", "slot", "dialog"
@@ -260,7 +235,6 @@ private val HTML_SYMBOL_EVENT_ATTRIBUTE = Regex("\\son[a-z]+\\s*=", RegexOption.
 private val HTML_SYMBOL_INLINE_DOCUMENT = Regex("<\\s*[A-Za-z][\\w:-]*\\b[^>]*\\bsrcdoc\\s*=", RegexOption.IGNORE_CASE)
 private val HTML_SYMBOL_SCRIPT_URL = Regex("(?:href|src|xlink:href|action|formaction|poster)\\s*=\\s*[\"'][^\"']*(?:javascript|vbscript)\\s*:", RegexOption.IGNORE_CASE)
 private val HTML_SYMBOL_SCRIPT_LINE = Regex("^\\s*(?:(?:let|const|var)\\s+)?[A-Za-z_$][A-Za-z0-9_$]*\\s*=\\s*.+$")
-private const val HTML_SYMBOL_MAX_SCRIPT = 8192
 
 /**
  * 整段网页 → 图元片段：保留 head 的 <style> 与 body 内容，丢掉 doctype / html / head 外壳。
@@ -281,32 +255,37 @@ internal fun htmlSymbolFragment(source: String): String {
 /**
  * HTML 图元：源码 + 参数默认值，与 template 二选一。
  * 前端模板求值与清洗在 canvas-kernel/template/html-symbol.mjs；这里只校验形状与
- * 「不能含可执行元素/外链资源」的硬边界，不复制一份 HTML 解析器。
+ * 「不能含嵌套执行容器/外链资源」的边界，不复制一份 HTML 解析器。
  */
 private fun validateSymbolHtml(value: Any?, template: Any?) {
     if (value == null) return
     if (template != null) throw ValidationException("项目图元的模板与 HTML 只能二选一")
     val html = value as? Map<*, *> ?: throw ValidationException("项目图元 HTML 无效")
-    if (html.keys.any { it !in setOf("source", "parameters", "script") }) {
+    if (html.keys.any { it !in setOf("source", "parameters", "script", "vueSource") }) {
         throw ValidationException("项目图元 HTML 包含未支持字段")
     }
+    if (html["vueSource"] != null && html["vueSource"] !is String) throw ValidationException("Vue 源码无效")
     val source = html["source"] as? String
     if (source == null || source.isBlank()) {
         throw ValidationException("项目图元 HTML 源码无效")
     }
-    if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
-        throw ValidationException("项目图元 HTML 源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}")
-    }
     // 作者常直接粘整段网页：只保留 head 里的样式与 body 内容，
     // 与前端 htmlSymbolFragment 保持同一条「文档 → 图元片段」规则。
-    val fragment = htmlSymbolFragment(source)
+    // 脚本正文不参与标签/属性正则检查，避免误伤 JS 字符串和比较表达式。
+    val withoutScripts = HTML_INLINE_SCRIPT_BLOCK.replace(source) { match ->
+        if (HTML_SCRIPT_SRC.containsMatchIn(match.groupValues[1])) {
+            throw ValidationException("项目图元 HTML 不能引用外链脚本")
+        }
+        ""
+    }
+    val fragment = htmlSymbolFragment(withoutScripts)
     if (HTML_SYMBOL_EXTERNAL_URL.containsMatchIn(fragment)) {
         throw ValidationException("项目图元 HTML 不能引用外部样式或资源")
     }
     for (match in HTML_SYMBOL_TAG.findAll(fragment)) {
         val tag = match.groupValues[1].lowercase(Locale.ROOT)
         if (tag in HTML_SYMBOL_FORBIDDEN) {
-            throw ValidationException("项目图元 HTML 不允许 <$tag>：图元是静态排版快照，执行/外链元素一律拒绝")
+            throw ValidationException("项目图元 HTML 不允许 <$tag>：不支持嵌套执行容器、外链或媒体元素")
         }
     }
     if (HTML_SYMBOL_EVENT_ATTRIBUTE.containsMatchIn(fragment)) {
@@ -343,11 +322,10 @@ private fun validateSymbolHtml(value: Any?, template: Any?) {
     }
     val script = html["script"]
     if (script != null) {
-        if (script !is String || script.length > HTML_SYMBOL_MAX_SCRIPT) {
+        if (script !is String) {
             throw ValidationException("项目图元取值脚本无效")
         }
         val scriptLines = script.split('\n')
-        if (scriptLines.size > 200) throw ValidationException("项目图元取值脚本不能超过 200 行")
         scriptLines.forEachIndexed { index, raw ->
             val line = raw.trim()
             if (line.isNotEmpty() && !line.startsWith("//") && !HTML_SYMBOL_SCRIPT_LINE.matches(line)) {
@@ -374,9 +352,6 @@ private fun validateSymbolSvg(value: Any?, template: Any?, html: Any?) {
     val source = svg["source"] as? String
     if (source.isNullOrBlank()) {
         throw ValidationException("项目图元 SVG 源码无效")
-    }
-    if (source.length > SYMBOL_SOURCE_MAX_LENGTH) {
-        throw ValidationException("项目图元 SVG 源码不能超过 ${symbolLimitLabel(SYMBOL_SOURCE_MAX_LENGTH)}")
     }
     if (DANGEROUS_SVG.containsMatchIn(source)) {
         throw ValidationException("项目图元 SVG 不能包含脚本、事件或外链资源")
@@ -858,7 +833,7 @@ private fun Map<*, *>.number(key: String, default: Double): Double {
     return number
 }
 
-private val DRAWING_DECORATION_FIELDS = setOf("enabled", "opacity", "background", "border", "shadow")
+private val DRAWING_DECORATION_FIELDS = setOf("enabled", "opacity", "color", "background", "border", "shadow")
 private val DRAWING_DECORATION_BACKGROUND_FIELDS = setOf("color", "radius", "padding")
 private val DRAWING_DECORATION_BORDER_FIELDS = setOf("color", "width", "radius", "dash")
 private val DRAWING_DECORATION_SHADOW_FIELDS = setOf("color", "blur", "x", "y", "alpha")
@@ -920,6 +895,7 @@ private fun validateDrawingDecorations(content: Map<String, Any?>) {
             throw ValidationException("装饰可见性开关应为布尔值")
         }
         decorationNumber(decoration, "opacity", 0.2..1.0, "透明度")
+        decorationColor(decoration, "color", "图元", allowNone = false)
         decorationSection(decoration, "background", "背景", DRAWING_DECORATION_BACKGROUND_FIELDS)?.let { background ->
             decorationColor(background, "color", "背景", allowNone = true)
             decorationNumber(background, "radius", 0.0..64.0, "背景圆角")
@@ -1031,6 +1007,7 @@ private fun validateDrawingApiBindings(content: Map<String, Any?>) {
 internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<ScadaAsset>) {
     validateDrawingEvents(content, assets)
     validateDrawingApiBindings(content)
+    validateDrawingDataSources(content)
     validateDrawingVisibility(content)
     validateDrawingAppearanceRules(content)
     validateDrawingOutputs(content)

@@ -2,7 +2,9 @@
 Feature: DOM 图元混绘的绘制预算
   需求来源：用户会话（2026-11-10 起）对「画布上大量 DOM 图元」的可行性疑问。
 
-  适用范围：render.after 的每帧绘制策略、是否需要脏区裁剪。
+  适用范围：独立叠层的绘制策略、性能预算与是否需要脏区裁剪。
+  当前 paint/continuous 生命周期已归档到 ../../finished/html-in-canvas-component-layer/；
+  独立叠层的性能预算尚未测量，下列数字仅描述历史 render.after 共享主画布原型。
 
   实测基线（Chrome 157，dpr=2，1600×1000 画布）：
     - 纯绘制：200 个 120fps；500 个 52.5fps；1000 个 31.7fps。
@@ -11,8 +13,8 @@ Feature: DOM 图元混绘的绘制预算
     - 实验目录：/tmp/hic/mix、/tmp/hic/lfr。
 
   Background:
-    Given 每帧都要在 Leafer 重绘之后画一遍 DOM 图元
-    Then 成本主要由「单个元素的视觉复杂度」决定，而不是元素数量
+    Given 历史形态 B 每帧在 Leafer 重绘之后画一遍 DOM 图元
+    Then 成本受元素数量、视觉复杂度、更新频率和运行环境共同影响
     And 结论必须带 dpr、画布尺寸、元素视觉复杂度三个前提
 
   Rule: 先别优化，先把前提记清楚
@@ -22,7 +24,7 @@ Feature: DOM 图元混绘的绘制预算
       Given 纯色、无圆角、无阴影的 DOM 图元
       When 数量从 200 增到 800 且同时有 Leafer 动画
       Then 帧率维持 120fps
-      And 因此「元素多就慢」的判断不成立，需先测
+      And 该历史数据不能作为独立叠层的性能预算，需重新测量
 
     @contract
     Scenario: P1.2 复杂视觉才是瓶颈
@@ -41,7 +43,7 @@ Feature: DOM 图元混绘的绘制预算
 
     @performance @todo
     Scenario: P2.1 脏区只在实测触发时引入
-      Given 当前混绘在 800 元素下仍是 120fps
+      Given 独立叠层尚无容量与帧率预算
       When 提出做脏区裁剪
       Then 必须先给出一条「当前卡顿」的实测数据
       And 无数据不得引入脏区，因为它会带来正确性风险（漏画、残影）

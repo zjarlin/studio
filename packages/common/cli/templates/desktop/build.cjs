@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { releaseOptions, verifyRelease, writeChecksums } = require("./release.cjs");
+const { readBuildConfiguration } = require("./configuration.cjs");
 
 const directory = __dirname;
 const appDirectory = path.dirname(directory);
@@ -55,8 +56,9 @@ async function main() {
   const uiDirectory = fs.existsSync(path.join(appDirectory, "ui"))
     ? path.join(appDirectory, "ui")
     : path.join(root, "ui");
-  const appConfiguration = JSON.parse(fs.readFileSync(path.join(uiDirectory, "app.config.json"), "utf8"));
-  const applicationId = appConfiguration.appId ?? moduleName;
+  // 构建期身份只认 ui/.env（与浏览器侧同一批 VITE_*）；标题等运营内容不在构建期固化。
+  const appConfiguration = readBuildConfiguration(uiDirectory);
+  const applicationId = appConfiguration.appId;
   if (!applicationId.split(".").every((segment) => /^[a-z0-9][a-z0-9-]*$/.test(segment))) {
     throw new Error("Invalid application id");
   }
@@ -93,7 +95,12 @@ async function main() {
   fs.mkdirSync(path.join(staged, "backend"), { recursive: true });
   fs.copyFileSync(path.join(jarDirectory, jars[0]), path.join(staged, "backend/application.jar"));
   fs.cpSync(path.join(uiDirectory, "dist"), path.join(staged, "renderer"), { recursive: true });
-  fs.copyFileSync(path.join(uiDirectory, "app.config.json"), path.join(staged, "app.config.json"));
+  // 宿主进程只需要 appId / basePath / apiBase 三个构建期字段，写成最小文件随包携带。
+  fs.writeFileSync(path.join(staged, "build-config.json"), JSON.stringify({
+    appId: appConfiguration.appId,
+    basePath: appConfiguration.basePath,
+    apiBase: appConfiguration.apiBase,
+  }, null, 2) + "\n");
   fs.copyFileSync(path.join(directory, "desktop.yaml"), path.join(staged, "desktop.yaml"));
   const sidecarResources = path.join(directory, "sidecars");
   if (fs.existsSync(sidecarResources)) {

@@ -20,7 +20,11 @@ import { presetWind3 } from 'unocss'
 // ui-kit 的 Icon 走与宿主同一套 purge-icons 管线；生成宿主必须带上这个插件，
 // 否则 @purge-icons/generated 在 vue-tsc 阶段解析失败。
 import PurgeIcons from 'vite-plugin-purge-icons'
-import appConfig from './app.config.json'
+// 构建期配置与 src/config.ts 用同一个解析器：这里要的 base 与 apiBase 是同一批 VITE_*，
+// 两边各写一套取值规则迟早会漂（典型症状：产物资源走 /admin/，而请求还在 /admin-api）。
+// Vite 配置文件不走 resolve.alias，studio 源码只能相对引用；必须带 .ts 扩展名
+// （Vite 8 的 configLoader 按原生 ESM 解析配置文件）。
+import { readBuildConfiguration } from '../studio/packages/common/config-center/src/env.ts'
 
 /** 向上找到含 studio/packages 的仓库根：flat（ui/ 在根）与 legacy（apps/<app>/ui）都能解析。 */
 const resolveStudioPackages = () => {
@@ -77,12 +81,33 @@ function apiBaseBanner(apiBase: string, proxyTarget: string): Plugin {
   }
 }
 
+/**
+ * `index.html` 的 `<title>` 用 `%VITE_APP_TITLE%` 占位。
+ *
+ * Vite 只替换「已定义」的变量：`VITE_APP_TITLE` 为空时会把占位符原样留在产物里，
+ * 浏览器标签页就会显示字面上的 `%VITE_APP_TITLE%`。这里把未解析的占位清成空串，
+ * 由运行期配置（后端 `ui.title`）接管 —— 宁可是空标题，也不要露出内部变量名。
+ */
+function indexTitlePlaceholder(): Plugin {
+  return {
+    name: 'admin-shell:index-title-placeholder',
+    // `order: 'post'`：Vite 内部的 html env 替换在 `pre` 阶段跑，晚一步才能看到
+    // 「没被替换」的残留占位（并列 order 时先后顺序不保证）。
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) => html.replaceAll('%VITE_APP_TITLE%', '')
+    }
+  }
+}
+
 export default defineConfig(({ command, mode, isPreview }) => {
   const envDir = fileURLToPath(new URL('.', import.meta.url))
   const environment = loadEnv(mode, envDir, 'API_PROXY_')
   const proxyTarget = environment.API_PROXY_TARGET || 'http://127.0.0.1:48080'
-  // 浏览器实际使用的 API 前缀：与 src/config.ts 同一条取值规则（VITE_API_BASE 优先）。
-  const browserApiBase = loadEnv(mode, envDir, 'VITE_').VITE_API_BASE || appConfig.apiBase
+  // 浏览器实际使用的 API 前缀。只认 VITE_API_BASE —— 运行期配置要请求后端，不能反过来
+  // 让「配置里写着后端在哪」来决定后端在哪。
+  const buildConfig = readBuildConfiguration(loadEnv(mode, envDir, 'VITE_'))
+  const browserApiBase = buildConfig.apiBase
   // 只代理「根相对」的前缀。VITE_API_BASE 写成绝对地址时浏览器直连后端，不注册代理项
   //（注册了也不会被用到，反而让人以为请求经过了 dev server）。
   const proxy =
@@ -91,7 +116,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       : undefined
 
   return {
-    base: appConfig.basePath,
+    base: buildConfig.basePath,
     plugins: [
       ...pageCatalog({ hostViews: ['src/pages', 'src/views'] }),
       // 生产构建也要能打开 DevTools：features.prodDevtools 关掉会让组件树变空
@@ -116,6 +141,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       command === 'serve' && !isPreview && vueDevTools(),
       studioDevTools(),
       apiBaseBanner(browserApiBase, proxyTarget),
+      indexTitlePlaceholder(),
       AutoImport({
         imports: [
           'vue',
@@ -150,6 +176,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
         // 不再复制副本，改一遍 studio 所有应用同时生效。
         '@iot': path.join(resolveStudioPackages(), 'biz', 'iot', 'src'),
         '@ui-kit': path.join(resolveStudioPackages(), 'common', 'ui-kit', 'src'),
+        // 运行期配置中心：指向包源码，不依赖 node_modules 里是否已装 file: 依赖。
+        '@zjarlin/config-center': path.join(resolveStudioPackages(), 'common', 'config-center', 'src'),
         // 系统管理 REST 的唯一实现在 @zjarlin/system-api，页面包与宿主都直接 import。
         '@zjarlin/system-api': path.join(resolveStudioPackages(), 'system', 'system-api', 'src')
       },

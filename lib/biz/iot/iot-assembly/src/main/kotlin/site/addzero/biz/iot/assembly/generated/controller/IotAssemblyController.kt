@@ -11,7 +11,7 @@ import site.addzero.iot.device.DeviceClient
 import java.time.Instant
 
 /** Shared transport installed underneath each existing aggregate Controller. */
-@Single
+@Single(binds = [AssemblyRouteInstaller::class])
 class IotAssemblyController(
     private val reader: AssemblyReader,
     private val writer: AssemblyWriter,
@@ -22,8 +22,8 @@ class IotAssemblyController(
     private val records: OperationStore,
     private val descriptions: IotThingDescriptionController,
     private val effectiveModels: EffectiveModelService,
-) {
-    fun install(parent: Route, kind: AssemblyKind) {
+) : AssemblyRouteInstaller {
+    override fun install(parent: Route, kind: AssemblyKind) {
         parent.route("/assembly") {
             install(AssemblyJson)
             descriptions.install(this, kind)

@@ -151,6 +151,7 @@ onBeforeUnmount(() => {
   <div class="point-binding">
     <h3>{{ t('scada.pointBinding') }}</h3>
     <ElSelect
+      :teleported="false"
       :model-value="node.binding?.variableId ?? ''"
       :aria-label="t('scada.bindingVariable')"
       :placeholder="t('scada.bindingVariable')"
@@ -178,6 +179,7 @@ onBeforeUnmount(() => {
       >{{ t('scada.inspectBoundVariable') }} · {{ boundVariable.code }}</RouterLink
     >
     <ElSelect
+      :teleported="false"
       v-if="deviceBinding !== false"
       :model-value="deviceId"
       :aria-label="t('scada.bindingDevice')"
@@ -201,6 +203,7 @@ onBeforeUnmount(() => {
       />
     </ElSelect>
     <ElSelect
+      :teleported="false"
       v-if="deviceBinding !== false"
       :model-value="node.binding?.key ?? ''"
       :aria-label="t('scada.bindingPoint')"

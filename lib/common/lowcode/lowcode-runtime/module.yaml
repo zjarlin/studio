@@ -5,7 +5,11 @@ apply:
   - ../../../../build-config/dependency-injection.module-template.yaml
 
 dependencies:
-  - ../../compiler/lowcode-metadata: exported
+  # 低代码路由/DTO 结构已迁入本模块，生成器模块退役后这里不再依赖编译期元数据。
+  - ../../metadata/metadata-core: exported
+  - ../../compiler/dto: exported
+  - ../../compiler/validation: exported
+  - $libs.jackson.databind
   - ../../crud/platform-crud: exported
   - ../../dependency-injection/core
   - $libs.jackson.module.kotlin

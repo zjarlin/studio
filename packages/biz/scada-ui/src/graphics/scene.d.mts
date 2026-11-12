@@ -20,6 +20,8 @@ export interface DrawingApiBinding {
   maxAgeMillis: number
 }
 export interface DrawingBinding {
+  source?: import('../project-assets/data-binding.mjs').DataSource
+  openOnClick?: boolean
   variableId?: string
   deviceId?: string
   key?: string
@@ -251,7 +253,9 @@ export function symbolSvgParts(
   code: string,
   state?: SymbolState,
   id?: string,
-  catalog?: SymbolDefinition[]
+  catalog?: SymbolDefinition[],
+  config?: Record<string, unknown>,
+  decoration?: DrawingDecoration
 ): string
 export function exportSymbolSvg(
   code: string,

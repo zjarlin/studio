@@ -23,8 +23,38 @@ function run(root, ...args) {
   return main(command, { cwd: root, env: { CODE_STUDIO_LAYOUT: "legacy" }, output: (line) => output.push(line) }).then(() => output.join("\n"));
 }
 
-function readConfig(root, app = "example") {
-  return JSON.parse(readFileSync(path.join(root, "apps", app, "ui", "app.config.json"), "utf8"));
+// 生成的宿主不再有 app.config.json：构建期读 ui/.env，运行期读种子迁移。
+// 值按 dotenv 规则还原（双引号内的 \" 与 \\ 是转义），断言的是「Vite 会读到什么」。
+function readEnv(root, app = "example") {
+  const source = readFileSync(path.join(root, "apps", app, "ui", ".env"), "utf8");
+  const values = {};
+  for (const line of source.split("\n")) {
+    const match = line.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/);
+    if (!match) continue;
+    let value = match[2];
+    if (/^"(?:[^"\\]|\\.)*"$/.test(value)) {
+      value = value.slice(1, -1).replace(/\\(.)/g, "$1");
+    }
+    values[match[1]] = value;
+  }
+  return values;
+}
+
+/** 从种子 SQL 里还原 `config_key -> value`：断言的是「后端会下发什么」，不是文件长相。 */
+function readRuntimeConfig(root, app = "example", sqlite = false) {
+  const file = path.join(
+    root,
+    "apps",
+    app,
+    "src/main/resources/db",
+    sqlite ? "migration-sqlite" : "migration",
+    "V20261112_200000__runtime_configuration_seed.sql",
+  );
+  const values = {};
+  for (const match of readFileSync(file, "utf8").matchAll(/ 'ui', '([^']+)', '[^']*', 2, [^,]+, '((?:[^']|'')*)'/g)) {
+    values[match[1]] = match[2].replaceAll("''", "'");
+  }
+  return values;
 }
 
 test("init --app generates a configurable Yudao host and both example pages", async (t) => {
@@ -32,13 +62,18 @@ test("init --app generates a configurable Yudao host and both example pages", as
   const title = '示例 "应用" <管理> \\ 名称';
   await run(root, "init", "--skip-studio", "--app", "example", "--app-title", title,
     "--theme-color", "#1677ff", "--ui-base", "/console/", "--api-base", "https://example.invalid/admin-api");
-  const config = readConfig(root);
-  assert.equal(config.title, title);
-  assert.equal(config.themeColor, "#1677ff");
-  assert.equal(config.basePath, "/console/");
-  assert.equal(config.apiBase, "https://example.invalid/admin-api");
-  assert.equal(config.appId, "example");
-  assert.equal(config.dataMode, "api");
+  const env = readEnv(root);
+  assert.equal(env.VITE_APP_ID, "example");
+  assert.equal(env.VITE_BASE_PATH, "/console/");
+  assert.equal(env.VITE_API_BASE, "https://example.invalid/admin-api");
+  assert.equal(env.VITE_DATA_MODE, "api");
+  // 标题兜底走构建期（配置接口不可用时至少不是空白标签页）；真值是运行期下发的。
+  assert.equal(env.VITE_APP_TITLE, title);
+  const runtime = readRuntimeConfig(root);
+  assert.equal(runtime.title, title);
+  assert.equal(runtime.themeColor, "#1677ff");
+  // SQLite 种子必须与 PG 同源：桌面端不连管理库，靠它首帧出品牌。
+  assert.deepEqual(readRuntimeConfig(root, "example", true), runtime);
   for (const file of ["package.json", "src/pages/examples/crud.vue", "src/pages/examples/tree-table.vue", "public/logo.svg", "src/pages/login.vue", "src/pages/user/profile.vue", "src/features/navigation/catalog.mjs", "LICENSE"]) {
     assert.ok(existsSync(path.join(root, "apps/example/ui", file)), file);
   }
@@ -52,16 +87,17 @@ test("workspace defaults are inherited, add app overrides stay local, and none o
   await run(root, "add", "app", "first", "--app-title", "首个应用");
   await run(root, "add", "app", "second");
   await run(root, "add", "app", "backend", "--frontend", "none");
-  assert.equal(readConfig(root, "first").title, "首个应用");
-  assert.equal(readConfig(root, "second").title, "second");
-  assert.equal(readConfig(root, "second").themeColor, "#123456");
+  assert.equal(readRuntimeConfig(root, "first").title, "首个应用");
+  assert.equal(readRuntimeConfig(root, "second").title, "second");
+  assert.equal(readRuntimeConfig(root, "second").themeColor, "#123456");
   assert.equal(existsSync(path.join(root, "apps/backend/ui")), false);
 });
 
 test("init and add app dry runs enumerate frontend output without mutation", async (t) => {
   const root = workspace(t);
   const preview = await run(root, "init", "--skip-studio", "--dry-run", "--app", "example");
-  assert.match(preview, /would write .*ui.*app.config.json/);
+  assert.match(preview, /would write .*ui.*\.env/);
+  assert.match(preview, /would write .*runtime_configuration_seed\.sql/);
   assert.match(preview, /would write .*tree-table.vue/);
   assert.deepEqual(readdirSync(root), []);
   await run(root, "init", "--skip-studio");
@@ -78,7 +114,7 @@ test("logo files are copied into workspace defaults and each generated host", as
   await run(root, "init", "--skip-studio", "--app", "example", "--app-logo", image);
   rmSync(image);
   await run(root, "add", "app", "second");
-  assert.equal(readConfig(root).logo, "/app-logo.png");
+  assert.equal(readRuntimeConfig(root).logo, "/app-logo.png");
   assert.deepEqual(readFileSync(path.join(root, "apps/second/ui/public/app-logo.png")), content);
 });
 
@@ -126,7 +162,8 @@ test("nonempty host directories and malformed stored defaults are protected", as
 test("published infrastructure also scaffolds the frontend independently", async (t) => {
   const root = workspace(t);
   await run(root, "init", "--skip-studio", "--infra", "published", "--app", "example");
-  assert.equal(readConfig(root).template, "yudao");
+  assert.ok(existsSync(path.join(root, "apps/example/ui/.env")));
+  assert.equal(existsSync(path.join(root, "apps/example/ui/app.config.json")), false);
   assert.match(readFileSync(path.join(root, "apps/example/module.yaml"), "utf8"), /bom: \$libs\.addzero\.platform\.bom/);
 });
 
@@ -155,6 +192,25 @@ test("页面来自依赖，初始化不复制页面或生成菜单 SQL", async (
   assert.equal(existsSync(path.join(directory, "src/api")), false);
 });
 
+test("vite.config.ts 的 studio 源码相对路径按布局改写，浏览器侧 alias 仍指向包源码", async (t) => {
+  const root = workspace(t);
+  // legacy：apps/<app>/ui → 仓库根要退三级；模板写死的 ../studio 会指到 apps/<app>/studio（不存在）。
+  await run(root, "init", "--skip-studio", "--app", "example");
+  const legacy = readFileSync(path.join(root, "apps/example/ui/vite.config.ts"), "utf8");
+  assert.match(legacy, /^import \{ readBuildConfiguration \} from '\.\.\/\.\.\/\.\.\/studio\/packages\/common\/config-center\/src\/env\.ts'$/m);
+  assert.doesNotMatch(legacy, /from '\.\.\/studio\//);
+  // flat：<repo>/ui → 只退一级。
+  // flat 布局不会自动生成 ui/，必须显式建一个应用（不建应用就没有前端宿主）。
+  const flat = workspace(t);
+  await run(flat, "init", "--skip-studio", "--layout", "flat", "--app", "example");
+  const source = readFileSync(path.join(flat, "ui/vite.config.ts"), "utf8");
+  assert.match(source, /^import \{ readBuildConfiguration \} from '\.\.\/studio\/packages\/common\/config-center\/src\/env\.ts'$/m);
+  // 浏览器侧继续走 package.json 依赖 + alias，都指向同一份包源码。
+  const manifest = JSON.parse(readFileSync(path.join(flat, "ui/package.json"), "utf8"));
+  assert.equal(manifest.dependencies["@zjarlin/config-center"], "file:../studio/packages/common/config-center");
+  assert.match(source, /'@zjarlin\/config-center': path\.join\(resolveStudioPackages\(\), 'common', 'config-center', 'src'\)/);
+});
+
 test("data mode defaults remain backward compatible and validate stored values", async (t) => {
   const root = workspace(t);
   await run(root, "init", "--skip-studio");
@@ -166,7 +222,7 @@ test("data mode defaults remain backward compatible and validate stored values",
   config.defaults.dataMode = "api";
   writeFileSync(file, JSON.stringify(config));
   await run(root, "add", "app", "example");
-  assert.equal(readConfig(root).dataMode, "api");
+  assert.equal(readEnv(root).VITE_DATA_MODE, "api");
   config.defaults.dataMode = "unknown";
   writeFileSync(file, JSON.stringify(config));
   assert.throws(() => resolveFrontendConfig(root), /dataMode must be demo or api/);
@@ -183,7 +239,7 @@ test("devtools defaults stay backward compatible and validate stored values", as
   config.defaults.devtools = { enabled: true, roles: ["super_admin"] };
   writeFileSync(file, JSON.stringify(config));
   await run(root, "add", "app", "example");
-  assert.deepEqual(readConfig(root).devtools, { enabled: true, roles: ["super_admin"] });
+  assert.deepEqual(JSON.parse(readRuntimeConfig(root).devtools), { enabled: true, roles: ["super_admin"] });
   for (const devtools of [null, [], { enabled: "true", roles: ["super_admin"] }, { enabled: true, roles: [] }, { enabled: true, roles: [""] }, { enabled: true, roles: "super_admin" }]) {
     config.defaults.devtools = devtools;
     writeFileSync(file, JSON.stringify(config));
@@ -200,7 +256,7 @@ test("login assets and exported configuration survive later application generati
   const loginFile = path.join(assets, "login.json");
   writeFileSync(loginFile, JSON.stringify({ layout: "centered", backgroundType: "image", backgroundImage: "background.svg", heroImage: `data:image/svg+xml;base64,${image.toString("base64")}`, showTenant: true, showHero: false }));
   await run(root, "init", "--skip-studio", "--app", "example", "--login-config", loginFile, "--login-title", "专属登录");
-  const first = readConfig(root).login;
+  const first = JSON.parse(readRuntimeConfig(root).login);
   assert.equal(first.layout, "centered");
   assert.equal(first.formTitle, "专属登录");
   assert.equal(first.showTenant, true);
@@ -208,11 +264,11 @@ test("login assets and exported configuration survive later application generati
   assert.equal(first.heroImage, "/login-hero.svg");
   rmSync(path.join(assets, "background.svg"));
   await run(root, "add", "app", "second", "--login-layout", "split");
-  assert.equal(readConfig(root, "second").login.layout, "split");
+  assert.equal(JSON.parse(readRuntimeConfig(root, "second").login).layout, "split");
   assert.deepEqual(readFileSync(path.join(root, "apps/second/ui/public/login-background.svg")), image);
   assert.deepEqual(readFileSync(path.join(root, "apps/second/ui/public/login-hero.svg")), image);
   await run(root, "add", "app", "third");
-  assert.deepEqual(readConfig(root, "third").login, first);
+  assert.deepEqual(JSON.parse(readRuntimeConfig(root, "third").login), first);
 });
 
 test("invalid login configuration fails before mutation and dry run owns no assets", async (t) => {

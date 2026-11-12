@@ -30,19 +30,16 @@ const current = toRef(props, 'tab')
 </template>
 
 <style scoped>
-/* 页签固定在面板顶部，内容在其下方滚动：属性再多也不会把页签挤到看不见的位置。
-   五个页签必须同屏可见：默认按文案自然宽度，面板窄到 216px 时才等比收缩。 */
+/* 页签按内容换行，窄屏也保留完整入口。 */
 .inspector-tabs {
   display: flex;
   gap: 2px;
-  overflow-x: auto;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--scada-track);
   scrollbar-width: thin;
 }
-/* 选择器叠两个类：右栏对 :deep(button) 统一补了窄内边距与字号（.object-properties button），
-   只用单个类的优先级打不过它，页签会被压成「常…」「装…」，五个页签就只剩省略号可读了。 */
 .inspector-tabs.inspector-tabs-scope button {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   height: auto;
   padding: 6px 4px;

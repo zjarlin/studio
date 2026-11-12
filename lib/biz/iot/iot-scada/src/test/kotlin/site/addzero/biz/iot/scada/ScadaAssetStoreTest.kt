@@ -239,7 +239,7 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `HTML 图元保存参数并拒绝脚本与模板并存`(@TempDir directory: Path) {
+    fun `HTML 图元保存参数和内联脚本并拒绝与模板并存`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
             val content = mapOf(
                 "category" to "项目设备", "width" to 128, "height" to 128,
@@ -283,10 +283,15 @@ class ScadaAssetStoreTest {
                     name = "坏脚本", kind = "SYMBOL", content = badScript))
             }
             val script = content + ("html" to mapOf(
-                "source" to "<div><script>alert(1)</script></div>", "parameters" to emptyList<Any?>()))
+                "source" to "<div><script>const s = '<iframe onclick=1>'; const ok = 1 < 2;</script></div>", "parameters" to emptyList<Any?>()))
+            val inlineSaved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_inline",
+                name = "内联脚本", kind = "SYMBOL", content = script)).assets.single { it.code == "custom_inline" }
+            assertEquals(script["html"], inlineSaved.content["html"])
+            val externalScript = content + ("html" to mapOf(
+                "source" to "<div><script src=\"https://example.com/a.js\"></script></div>", "parameters" to emptyList<Any?>()))
             assertFailsWith<ValidationException> {
-                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_bad",
-                    name = "脚本", kind = "SYMBOL", content = script))
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_external_script",
+                    name = "外链脚本", kind = "SYMBOL", content = externalScript))
             }
             val external = content + ("html" to mapOf(
                 "source" to "<div style=\"background:url(https://a/b.png)\"></div>", "parameters" to emptyList<Any?>()))
@@ -329,7 +334,7 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `图元源码上限是 1 MiB，几十万字符的矢量路径与整段 HTML 都能保存`(@TempDir directory: Path) {
+    fun `源码与路径不受 1 MiB 字符限制`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
             // 矢量描摹出来的图标，一条路径几十万字符是常态：64 KiB 会误伤刚生成就能用的图元。
             val longPath = "M 0 0" + " L 1 1".repeat(40_000)
@@ -345,7 +350,7 @@ class ScadaAssetStoreTest {
                 .single { it.code == "custom_long_path" }
             assertEquals(longPath.length, ((savedParts.content["parts"] as List<*>)[0] as Map<*, *>)["d"].toString().length)
 
-            val longHtml = "<b>" + "x".repeat(200_000) + "</b>"
+            val longHtml = "<b>" + "x".repeat(2_400_000) + "</b>"
             val htmlContent = mapOf(
                 "category" to "项目图库", "width" to 128, "height" to 128,
                 "parts" to listOf(mapOf("id" to "html_frame", "d" to "M0 0H128V128H0Z",
@@ -358,22 +363,29 @@ class ScadaAssetStoreTest {
                 .single { it.code == "custom_long_html" }
             assertEquals(longHtml, (savedHtml.content["html"] as Map<*, *>)["source"])
 
-            // 上限仍是硬边界：超过 1 MiB 才拒绝，并且报错说明是「体积」而不是「格式」。
             val over = "M 0 0" + " L 1 1".repeat(200_000)
             assertTrue(over.length > 1024 * 1024)
-            val tooLongPath = partsContent + ("parts" to listOf(mapOf("id" to "outline", "d" to over,
+            val longParts = partsContent + ("parts" to listOf(mapOf("id" to "outline", "d" to over,
                 "fill" to "none", "stroke" to "outline", "strokeWidth" to 2)))
-            val pathError = assertFailsWith<ValidationException> {
-                store.saveResource(ScadaResourceSave(expectedRevision = "0",
-                    code = "custom_too_long_path", name = "超长路径", kind = "SYMBOL", content = tooLongPath))
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0",
+                code = "custom_over_path", name = "超长路径", kind = "SYMBOL", content = longParts)).assets
+                .single { it.code == "custom_over_path" }
+            assertEquals(over, ((saved.content["parts"] as List<*>)[0] as Map<*, *>)["d"])
+            for (format in listOf("svg", "template")) {
+                val source = "<svg><path d=\"$over\"/></svg>"
+                val content = partsContent + (format to mapOf("source" to source))
+                val asset = store.saveResource(ScadaResourceSave(expectedRevision = "0",
+                    code = "custom_over_$format", name = "长源码", kind = "SYMBOL", content = content)).assets
+                    .single { it.code == "custom_over_$format" }
+                assertEquals(source, (asset.content[format] as Map<*, *>)["source"])
             }
-            assertContains(pathError.message.orEmpty(), "不能超过 1048576 个字符（1 MiB）")
-            val tooLongHtml = htmlContent + ("html" to mapOf("source" to "<b>$over</b>", "parameters" to emptyList<Any?>()))
-            val htmlError = assertFailsWith<ValidationException> {
-                store.saveResource(ScadaResourceSave(expectedRevision = "0",
-                    code = "custom_too_long_html", name = "超长 HTML", kind = "SYMBOL", content = tooLongHtml))
-            }
-            assertContains(htmlError.message.orEmpty(), "不能超过 1048576 个字符（1 MiB）")
+            val vueSource = "<template><b>{{ count }}</b></template>"
+            val vue = htmlContent + ("html" to mapOf("source" to "<div id=\"symbol-vue-root\"></div><script>const tag='<body>{{name}}</body>'</script>",
+                "vueSource" to vueSource, "parameters" to emptyList<Any?>()))
+            val savedVue = store.saveResource(ScadaResourceSave(expectedRevision = "0",
+                code = "custom_vue_source", name = "Vue", kind = "SYMBOL", content = vue)).assets.single { it.code == "custom_vue_source" }
+            assertEquals(vueSource, (savedVue.content["html"] as Map<*, *>)["vueSource"])
+
         }
     }
 
@@ -400,10 +412,9 @@ class ScadaAssetStoreTest {
                 "source" to "<html><head><meta charset=\"utf-8\"></head><body>" +
                     "<div><script>alert(1)</script></div></body></html>",
                 "parameters" to emptyList<Any?>()))
-            assertFailsWith<ValidationException> {
-                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_document_bad",
-                    name = "整页脚本", kind = "SYMBOL", content = nestedScript))
-            }
+            val nestedSaved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_document_script",
+                name = "整页脚本", kind = "SYMBOL", content = nestedScript)).assets.single { it.code == "custom_document_script" }
+            assertEquals(nestedScript["html"], nestedSaved.content["html"])
         }
     }
 
@@ -1093,6 +1104,50 @@ class ScadaAssetStoreTest {
         assertEquals(true, ScadaFlowExpression.evaluateBoolean("state == 'run' && level >= 1", mapOf("state" to "run", "level" to 2)))
         assertFailsWith<ValidationException> { ScadaFlowExpression.evaluate("missing + 1", emptyMap<String, Any?>()) }
         assertFailsWith<ValidationException> { ScadaFlowExpression.evaluate("level / 0", mapOf("level" to 1)) }
+    }
+
+    @Test
+    fun `图元可组合颜色装饰接受十六进制并拒绝非法颜色`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            fun screen(id: String, nodeColor: String, shapeColor: String) = mapOf(
+                "id" to id,
+                "name" to id,
+                "scadaDrawing" to mapOf(
+                    "version" to 1,
+                    "nodes" to listOf(mapOf("id" to "pump", "decoration" to mapOf("color" to nodeColor))),
+                    "shapes" to listOf(mapOf(
+                        "id" to "shape",
+                        "kind" to "rectangle",
+                        "decoration" to mapOf("color" to shapeColor),
+                    )),
+                ),
+            )
+
+            store.saveDrawings(ScadaDrawingSave(
+                store.state().revision,
+                listOf(screen("color_valid", "#aabbcc", "#123456")),
+                emptyMap(),
+            ))
+            val saved = store.state().assets.single { it.code == "color_valid" }
+            val drawing = saved.content.getValue("scadaDrawing") as Map<*, *>
+            val node = (drawing["nodes"] as List<*>).single() as Map<*, *>
+            val shape = (drawing["shapes"] as List<*>).single() as Map<*, *>
+            assertEquals("#aabbcc", ((node["decoration"] as Map<*, *>)["color"]))
+            assertEquals("#123456", ((shape["decoration"] as Map<*, *>)["color"]))
+
+            for ((id, nodeColor, shapeColor) in listOf(
+                Triple("color_bad_node", "red", "#123456"),
+                Triple("color_bad_shape", "#aabbcc", "#fff"),
+            )) {
+                assertFailsWith<ValidationException> {
+                    store.saveDrawings(ScadaDrawingSave(
+                        store.state().revision,
+                        listOf(screen(id, nodeColor, shapeColor)),
+                        emptyMap(),
+                    ))
+                }
+            }
+        }
     }
 
     private lateinit var source: com.zaxxer.hikari.HikariDataSource

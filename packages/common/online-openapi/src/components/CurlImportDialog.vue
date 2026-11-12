@@ -42,7 +42,14 @@ function parse() {
   try {
     draft.value = curlDraft(parseCurl(text.value))
   } catch (cause) {
-    localError.value = cause instanceof CurlError ? cause.message : String(cause)
+    // CurlError 的消息本身就是给用户看的中文；其它异常（内部 bug）加前缀，
+    // 免得把 `Cannot read properties of undefined` 直接摆到用户面前。
+    // `curl.mjs` 没有类型声明，`instanceof CurlError` 收窄不出 message，这里显式取一次。
+    const error = cause as { message?: unknown }
+    localError.value =
+      cause instanceof CurlError
+        ? String(error.message ?? '')
+        : `解析 curl 失败：${cause instanceof Error ? cause.message : String(cause)}`
   }
 }
 

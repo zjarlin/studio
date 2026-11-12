@@ -40,3 +40,9 @@ const {
 />
 <MenuForm ref="formRef" @success="handleSaved" />
 ```
+
+## 直接拖拽排序
+
+`useSidebarMenuSort(onSaved)` 提供 `canDrag`、`canDrop`、`move`，接到 `NavigationMenu`。
+沿用 `system:menu:update` 权限，只接受同级前后移动，通过 `PUT /system/menu/move`
+保存后调用宿主刷新。保存期间禁止重入，失败保留原顺序并提示重试。

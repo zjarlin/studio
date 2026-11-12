@@ -22,10 +22,9 @@ export const STUDIO_MODULES = [
   ...STUDIO_NESTED_LIBRARIES,
   "./studio/lib/system/*",
 ];
-export const STUDIO_PLUGINS = [
-  "./studio/build-tools/source-generation",
-  "./studio/build-tools/dto-analysis",
-];
+// 元数据代码生成器（build-tools/source-generation、dto-analysis）已退役：
+// 这里必须保持空数组，否则 init/doctor 会往 project.yaml 写入不存在的插件目录。
+export const STUDIO_PLUGINS = [];
 // studio 只提供可复用库、前端包和构建工具：studio/apps 已取消，studio/tools 也已取消。
 // tools 里的 client-contract、dev-host 分别由运行时 OpenAPI（Studio 协议边界内的 /v3/api-docs）
 // 与宿主自身 Studio（app.studio.editableContributors）取代，不再有第二套入口。
@@ -195,10 +194,9 @@ function presetContributors(preset) {
   return preset === "iot" ? IOT_PRESET_CONTRIBUTORS : [];
 }
 
-// 业务库承载元数据生成的实体、Service 与 Controller，需要持久化、DI 与 HTTP 契约模板。
+// 业务库只承载持久化、DI 与 HTTP 契约；元数据源码生成模板已随生成器一起退役。
 const LIBRARY_SOURCE_APPLY = [
   "//studio/build-config/persistence.module-template.yaml",
-  "//studio/build-config/code-studio.module-template.yaml",
   "//studio/build-config/dependency-injection.module-template.yaml",
   "//studio/build-config/http-contract.module-template.yaml",
 ];

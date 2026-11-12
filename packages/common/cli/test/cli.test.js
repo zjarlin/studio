@@ -1239,15 +1239,24 @@ test("add app threads --app-port/--web-port into the pipelines and rejects colli
   assert.match(wrongCommand.stderr, /only valid for init --app and add app/);
 });
 
-test("app-title reaches the static index.html so the browser tab is named", () => {
+test("app-title 只落两处：构建期 .env 与运行期种子，index.html 留占位", () => {
   const workspace = temporaryDirectory("flat-title");
   // 用例环境把 CODE_STUDIO_LAYOUT 固定成 legacy，标题回归只针对根目录 ui/ 的新布局，必须显式指定。
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--layout", "flat", "--app", "orders", "--app-title", "猛矿业氨氮废水处理"));
-  // 模板 index.html 的 <title> 为空：生成时必须写入标题，否则静态首帧是无名标签页。
+  // index.html 只留 `%VITE_APP_TITLE%` 占位：标题的真值在 `.env`（构建期兜底）与运行期种子
+  //（后端下发）里各一份。生成时把文案写进 HTML 会造出第三个副本，改品牌必漂。
+  // 真正的「标签页有名字」由宿主构建期的 indexTitlePlaceholder 插件 + Vite 的 env 替换保证。
   const html = readFileSync(path.join(workspace, "ui", "index.html"), "utf8");
-  assert.match(html, /<title>猛矿业氨氮废水处理<\/title>/);
-  const config = JSON.parse(readFileSync(path.join(workspace, "ui", "app.config.json"), "utf8"));
-  assert.equal(config.title, "猛矿业氨氮废水处理");
+  assert.match(html, /<title>%VITE_APP_TITLE%<\/title>/);
+  // 构建期只兜底标题；真值以运行期种子（后端下发）为准。
+  const env = readFileSync(path.join(workspace, "ui", ".env"), "utf8");
+  // 含非 URL 安全字符时 dotenv 值带双引号，这里只断言变量本身。
+  assert.match(env, /^VITE_APP_TITLE="?猛矿业氨氮废水处理"?$/m);
+  const seed = readFileSync(
+    path.join(workspace, "backend/src/main/resources/db/migration/V20261112_200000__runtime_configuration_seed.sql"),
+    "utf8",
+  );
+  assert.match(seed, /'ui', 'title', [^)]*'猛矿业氨氮废水处理'/);
   // 运行时也要设 document.title（layout 里按页面名拼接时以它为基名）。
   assert.match(readFileSync(path.join(workspace, "ui", "src", "main.ts"), "utf8"), /document\.title = appConfig\.title/);
 });

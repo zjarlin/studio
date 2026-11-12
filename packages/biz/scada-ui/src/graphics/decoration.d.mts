@@ -28,6 +28,8 @@ export interface DrawingDecoration {
   /** false 表示「装饰可见性」关闭，画布只画图元本体。 */
   enabled?: boolean
   opacity?: number
+  /** 图元强调色 / 基本形状填充色覆盖；移除后恢复原色。 */
+  color?: string
   background?: DecorationBackground
   border?: DecorationBorder
   shadow?: DecorationShadow
@@ -35,6 +37,7 @@ export interface DrawingDecoration {
 
 /** 装饰数值范围：属性面板与服务端校验共用同一份上下限。 */
 export declare const DECORATION_LIMITS: Record<string, [number, number]>
+export declare function normalizeDecoration(value: unknown): DrawingDecoration | undefined
 
 /** 装饰求值结果：矩形为 null 表示只有整体透明度可应用。 */
 export declare function decorationBox(
@@ -63,3 +66,12 @@ export declare function decorationSvg(
   width: number,
   height: number
 ): { opacity: number; markup: string }
+
+export declare function decoratePalette(
+  palette: Record<string, string>,
+  decoration?: DrawingDecoration
+): Record<string, string>
+export declare function decoratedFill(shape: {
+  fill: string
+  decoration?: DrawingDecoration
+}): string

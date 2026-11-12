@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Monitor, Plus, Search, StarFilled } from '@element-plus/icons-vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Loading, Picture, Plus, Search, StarFilled } from '@element-plus/icons-vue'
 import { CardMatrix } from '@ui-kit/components/CardMatrix'
 import { ContentCard } from '@ui-kit/components/ContentCard'
 import { useI18n } from '../host/i18n'
 import type { ScadaView } from './view-store'
+import { scadaClient } from './desktop'
+import { canvasIdentityRevision } from '../host/identity'
+import { drawingPreviewSvg } from './drawing-preview.mjs'
+import type { DrawingScene } from '../graphics/scene.mjs'
+import type { CanvasPlugin } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import type { ViewCommand } from './useProjectWorkspace'
 
 const props = defineProps<{
@@ -12,6 +17,7 @@ const props = defineProps<{
   startViewId: string
   disabled?: boolean
   canRecycle?: boolean
+  plugins?: CanvasPlugin[]
 }>()
 defineEmits<{
   open: [id: string]
@@ -24,6 +30,59 @@ const keyword = ref('')
 const filtered = computed(() => {
   const query = keyword.value.trim().toLocaleLowerCase()
   return props.views.filter((view) => view.name.toLocaleLowerCase().includes(query))
+})
+// 每次进入矩阵读取最新资产，不把旧租户或保存前的预览留在全局缓存中。
+const previews = ref<Record<string, { src?: string; error?: string }>>({})
+let requestVersion = 0
+async function loadPreviews() {
+  const version = ++requestVersion
+  const views = props.views.filter((view) => view.editor === 'drawing')
+  previews.value = {}
+  if (!views.length) return
+  try {
+    const { assets = [] } = await scadaClient.scadaViews({ action: 'assets' })
+    if (version !== requestVersion) return
+    let cursor = 0
+    // HTTP 资产库已带完整图纸；其他存储按需补读，最多三个请求并发。
+    await Promise.all(
+      Array.from({ length: Math.min(3, views.length) }, async () => {
+        while (cursor < views.length && version === requestVersion) {
+          const view = views[cursor++]
+          try {
+            const asset = assets.find((item) => item.kind === 'SCREEN' && item.code === view.id)
+            const saved = asset?.content?.scadaDrawing as DrawingScene | undefined
+            const state = saved
+              ? { document: saved, assets }
+              : await scadaClient.scadaViews({ action: 'read-drawing', id: view.id })
+            if (version !== requestVersion) return
+            if (!state.document) throw new Error(t('scada.drawingUnavailable'))
+            const svg = drawingPreviewSvg(state.document, state.assets ?? assets, props.plugins)
+            previews.value[view.id] = {
+              src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+            }
+          } catch (cause) {
+            if (version !== requestVersion) return
+            previews.value[view.id] = {
+              error: cause instanceof Error ? cause.message : String(cause)
+            }
+          }
+        }
+      })
+    )
+  } catch (cause) {
+    if (version !== requestVersion) return
+    const error = cause instanceof Error ? cause.message : String(cause)
+    previews.value = Object.fromEntries(views.map((view) => [view.id, { error }]))
+  }
+}
+function previewFailed(id: string) {
+  previews.value[id] = { error: t('scada.previewUnavailable') }
+}
+watch([() => props.views, () => props.plugins, canvasIdentityRevision()], loadPreviews, {
+  immediate: true
+})
+onBeforeUnmount(() => {
+  requestVersion++
 })
 </script>
 
@@ -58,8 +117,21 @@ const filtered = computed(() => {
             :aria-label="`${t('scada.openView')} ${view.name}`"
             @click="$emit('open', view.id)"
           >
-            <Monitor />
-            <span>{{ view.width }} × {{ view.height }}</span>
+            <img
+              v-if="previews[view.id]?.src"
+              :src="previews[view.id].src"
+              :alt="`${view.name} · ${t('scada.viewPreview')}`"
+              @error="previewFailed(view.id)"
+            />
+            <span v-else class="view-matrix__preview-state" :title="previews[view.id]?.error">
+              <template v-if="previews[view.id]?.error || view.editor !== 'drawing'">
+                <ElIcon><Picture /></ElIcon>{{ t('scada.previewUnavailable') }}
+              </template>
+              <template v-else
+                ><ElIcon class="is-loading"><Loading /></ElIcon
+                >{{ t('scada.loadingPreview') }}</template
+              >
+            </span>
           </button>
         </template>
         <strong class="view-matrix__name" :title="view.name">{{ view.name }}</strong>
@@ -67,11 +139,16 @@ const filtered = computed(() => {
           <template v-if="view.id === startViewId"
             ><ElIcon><StarFilled /></ElIcon> {{ t('scada.startupView') }}</template
           >
-          <template v-else>{{
-            t(view.editor === 'drawing' ? 'scada.toolDrawing' : 'scada.legacyView')
-          }}</template>
+          <template v-else>{{ view.width }} × {{ view.height }}</template>
         </span>
         <template #actions>
+          <ElButton
+            v-if="previews[view.id]?.error"
+            text
+            :disabled="disabled"
+            @click="loadPreviews"
+            >{{ t('scada.retry') }}</ElButton
+          >
           <ElDropdown
             trigger="click"
             :disabled="disabled"
@@ -144,10 +221,10 @@ h2 small {
   margin-left: 0;
 }
 .view-matrix__preview {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   width: 100%;
   height: 100%;
   border: 0;
@@ -155,9 +232,17 @@ h2 small {
   background: var(--el-color-primary-light-9);
   cursor: pointer;
 }
-.view-matrix__preview svg {
-  width: 42px;
-  height: 42px;
+.view-matrix__preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.view-matrix__preview-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 .view-matrix__preview:focus-visible {
   outline: 2px solid var(--el-color-primary);

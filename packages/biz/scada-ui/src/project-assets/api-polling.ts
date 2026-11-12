@@ -38,7 +38,10 @@ export function invokeProjectApi(
 export async function fetchApiValues(bindings: ApiBindings): Promise<Record<string, ApiNodeValue>> {
   return fetchValues(bindings, {
     invoke: (code, variables) => invokeProjectApi(code, variables),
-    run,
+    // 端口把 sandbox / options 当透传值（类型上是 unknown），这里收窄回宿主自己的
+    // 沙箱形状；`run` 的实现只认这个形状，收窄只发生在这一处边界。
+    run: (source, sandbox, options) =>
+      run(source, sandbox as Parameters<typeof run>[1], options as Parameters<typeof run>[2]),
     maxSteps: SCRIPT_MAX_STEPS
   })
 }

@@ -116,11 +116,6 @@
 .project-tools {
   flex: 1;
 }
-.project-icon {
-  color: var(--el-color-primary);
-  font-size: 18px;
-  flex-shrink: 0;
-}
 h1 {
   margin: 0 6px 0 0;
   font-size: 14px;
@@ -138,15 +133,6 @@ h1 {
   font-size: 12px;
   white-space: nowrap;
 }
-.current-project {
-  min-width: 0;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 600;
-}
 .bundle-input {
   display: none;
 }
@@ -156,7 +142,6 @@ h1 {
   gap: 4px;
   min-width: 0;
   padding: 4px;
-  margin-left: 12px;
   border: 1px solid var(--el-border-color-extra-light);
   border-radius: 12px;
   background: var(--el-fill-color-light);
@@ -384,13 +369,11 @@ iframe {
   }
   .workspace-tabs {
     width: 100%;
-    margin-left: 0;
   }
   .workspace-tab {
     flex: 1;
     padding-inline: 8px;
   }
-  .project-icon,
   h1 {
     display: none;
   }

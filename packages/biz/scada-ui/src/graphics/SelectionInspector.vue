@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue'
+import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PropertyContribution } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import type { SymbolDefinition, SymbolState } from './catalog.mjs'
@@ -8,7 +8,9 @@ import type { DrawingNode, DrawingShape } from './scene.mjs'
 import type { DrawingDecoration } from './decoration.d.mts'
 import { normalizeInspectorTab, type InspectorTab } from './inspector-tabs.mjs'
 import InspectorTabs from './InspectorTabs.vue'
-import SymbolPreview from './SymbolPreview.vue'
+import CapabilityComposer from './CapabilityComposer.vue'
+import { capabilityPatch } from './capabilities.mjs'
+import { normalizeDecoration } from './decoration.mjs'
 import PropertyListEditor from './PropertyListEditor.vue'
 import DecorationEditor from './DecorationEditor.vue'
 import MotionBar from './MotionBar.vue'
@@ -35,6 +37,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  selectTab: [tab: InspectorTab]
   update: [patch: Partial<DrawingNode>, coalesceKey?: string]
   updateShape: [patch: Partial<Omit<DrawingShape, 'id' | 'kind'>>]
   decoration: [decoration: DrawingDecoration | undefined]
@@ -51,14 +54,20 @@ const decoration = computed(() => current.value?.decoration)
 const hidden = computed(() => current.value?.hidden === true)
 // 形状的属性变化/输出/输入只在形状上出现，符号图元没有这些字段。
 const hasShapeRuntime = computed(() => Boolean(props.shape))
-const tab = ref<InspectorTab>(normalizeInspectorTab(props.initialTab))
-// 工具条上的「属性」按动作指定页签：面板已展开时也要切过去，不能只在首次挂载生效。
-watch(
-  () => props.initialTab,
-  (next) => {
-    if (next) tab.value = normalizeInspectorTab(next)
-  }
-)
+const tab = computed(() => normalizeInspectorTab(props.initialTab))
+function selectTab(value: string) {
+  emit('selectTab', normalizeInspectorTab(value))
+}
+function toggleColor(enabled: boolean) {
+  if (current.value) patch(capabilityPatch(current.value, 'color', enabled))
+}
+function setColor(event: Event) {
+  setColorValue((event.target as HTMLInputElement).value)
+}
+function setColorValue(value: string) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(value)) return
+  setDecoration(normalizeDecoration({ ...decoration.value, color: value }))
+}
 
 /** 两种对象共用的字段用同一入口写回，避免上层再判断一次类型。 */
 function patch(values: Record<string, unknown>, coalesceKey?: string) {
@@ -76,15 +85,90 @@ function setDecoration(next: DrawingDecoration | undefined) {
 
 <template>
   <div class="selection-inspector">
-    <div v-if="isNode && definition" class="selected-preview">
-      <SymbolPreview :code="node!.symbol" :state="node!.state" :catalog="[definition]" />
-    </div>
     <p class="selected-kind">
       {{ isNode ? symbolLabel(node!.symbol) : t('shapes.' + shape!.kind) }}
     </p>
-    <InspectorTabs :tab="tab" @select="tab = $event" />
+    <InspectorTabs :tab="tab" @select="selectTab" />
 
-    <div v-if="tab === 'basic'" class="inspector-body">
+    <div v-if="tab === 'capabilities'" class="inspector-body">
+      <CapabilityComposer :object="current!" :editing="editing" @patch="patch" @open="selectTab" />
+    </div>
+    <div v-else-if="tab === 'color'" class="inspector-body">
+      <label class="inspector-toggle">
+        <input
+          type="checkbox"
+          :checked="Boolean(decoration?.color)"
+          :disabled="!editing"
+          @change="toggleColor(($event.target as HTMLInputElement).checked)"
+        />
+        {{ t('capabilities.color') }}
+      </label>
+      <label v-if="decoration?.color">
+        {{ t('capabilities.colorValue') }}
+        <input type="color" :value="decoration.color" :disabled="!editing" @input="setColor" />
+        <input
+          type="text"
+          :aria-label="t('capabilities.colorValue')"
+          :value="decoration.color"
+          maxlength="7"
+          placeholder="#38bdf8"
+          :disabled="!editing"
+          @change="setColor"
+        />
+      </label>
+      <p class="inspector-hint">{{ t('capabilities.colorHint') }}</p>
+    </div>
+    <div v-else-if="tab === 'geometry'" class="inspector-body">
+      <ShapeProperties
+        v-if="shape"
+        section="geometry"
+        :shape="shape"
+        :editing="editing"
+        :t="t"
+        @update="emit('updateShape', $event)"
+      />
+      <div v-if="isNode" class="position-fields">
+        <label
+          >X<input
+            type="number"
+            :value="current!.x"
+            :disabled="!editing"
+            @change="patch({ x: Number(($event.target as HTMLInputElement).value) })"
+        /></label>
+        <label
+          >Y<input
+            type="number"
+            :value="current!.y"
+            :disabled="!editing"
+            @change="patch({ y: Number(($event.target as HTMLInputElement).value) })"
+        /></label>
+      </div>
+      <div v-if="isNode" class="position-fields">
+        <label
+          >{{ t('scale')
+          }}<input
+            type="number"
+            min="0.25"
+            max="8"
+            step="0.1"
+            :value="current!.scale"
+            :disabled="!editing"
+            @change="patch({ scale: Number(($event.target as HTMLInputElement).value) })"
+        /></label>
+        <label
+          >{{ t('rotation')
+          }}<input
+            type="number"
+            min="-360"
+            max="360"
+            step="15"
+            :value="current!.rotation"
+            :disabled="!editing"
+            @change="patch({ rotation: Number(($event.target as HTMLInputElement).value) })"
+        /></label>
+      </div>
+    </div>
+    <div v-else-if="tab === 'basic'" class="inspector-body">
       <label v-if="isNode">
         {{ t('name') }}
         <input
@@ -96,16 +180,14 @@ function setDecoration(next: DrawingDecoration | undefined) {
         />
       </label>
       <blockquote v-else>
-        <ShapeProperties :shape="shape!" :editing="editing" :t="t" @update="emit('updateShape', $event)" />
+        <ShapeProperties
+          section="appearance"
+          :shape="shape!"
+          :editing="editing"
+          :t="t"
+          @update="emit('updateShape', $event)"
+        />
       </blockquote>
-      <div v-if="isNode" class="position-fields">
-        <label>X<input type="number" :value="node!.x" :disabled="!editing" @change="patch({ x: Number(($event.target as HTMLInputElement).value) })" /></label>
-        <label>Y<input type="number" :value="node!.y" :disabled="!editing" @change="patch({ y: Number(($event.target as HTMLInputElement).value) })" /></label>
-      </div>
-      <div v-if="isNode" class="position-fields">
-        <label>{{ t('scale') }}<input type="number" min="0.25" max="8" step="0.1" :value="node!.scale" :disabled="!editing" @change="patch({ scale: Number(($event.target as HTMLInputElement).value) })" /></label>
-        <label>{{ t('rotation') }}<input type="number" min="-360" max="360" step="15" :value="node!.rotation" :disabled="!editing" @change="patch({ rotation: Number(($event.target as HTMLInputElement).value) })" /></label>
-      </div>
       <label v-if="isNode">
         {{ t('state') }}
         <select
@@ -113,7 +195,12 @@ function setDecoration(next: DrawingDecoration | undefined) {
           :disabled="!editing"
           @change="patch({ state: ($event.target as HTMLSelectElement).value as SymbolState })"
         >
-          <option v-for="state in SYMBOL_STATES" :key="state" :value="state" :selected="state === node!.state">
+          <option
+            v-for="state in SYMBOL_STATES"
+            :key="state"
+            :value="state"
+            :selected="state === node!.state"
+          >
             {{ t('states.' + state) }}
           </option>
         </select>
@@ -137,14 +224,22 @@ function setDecoration(next: DrawingDecoration | undefined) {
             v-for="option in property.options"
             :key="String(option.value)"
             :value="option.value"
-            :selected="String(option.value) === String(node!.config?.[property.key] ?? property.default)"
+            :selected="
+              String(option.value) === String(node!.config?.[property.key] ?? property.default)
+            "
           >
             {{ option.label }}
           </option>
         </select>
         <input
           v-else
-          :type="property.kind === 'boolean' ? 'checkbox' : property.kind === 'binding' || property.kind === 'id' ? 'text' : property.kind"
+          :type="
+            property.kind === 'boolean'
+              ? 'checkbox'
+              : property.kind === 'binding' || property.kind === 'id'
+                ? 'text'
+                : property.kind
+          "
           :value="node!.config?.[property.key] ?? property.default"
           :checked="Boolean(node!.config?.[property.key] ?? property.default)"
           :disabled="!editing"
@@ -160,7 +255,8 @@ function setDecoration(next: DrawingDecoration | undefined) {
         :update="(value: Partial<DrawingNode>) => emit('update', value)"
       />
       <div v-if="isNode && definition" class="port-summary">
-        <span>{{ t('ports') }}</span><b>{{ definition.ports.map((port) => port.id).join(' · ') }}</b>
+        <span>{{ t('ports') }}</span
+        ><b>{{ definition.ports.map((port) => port.id).join(' · ') }}</b>
       </div>
       <button v-if="isNode" type="button" class="export-symbol" @click="emit('exportSymbol')">
         {{ t('exportSymbol') }}
@@ -169,7 +265,12 @@ function setDecoration(next: DrawingDecoration | undefined) {
 
     <div v-else-if="tab === 'decoration'" class="inspector-body">
       <label class="inspector-toggle">
-        <input type="checkbox" :checked="hidden" :disabled="!editing" @change="patch({ hidden: ($event.target as HTMLInputElement).checked })" />
+        <input
+          type="checkbox"
+          :checked="hidden"
+          :disabled="!editing"
+          @change="patch({ hidden: ($event.target as HTMLInputElement).checked })"
+        />
         {{ t('shapes.hiddenObject') }}
       </label>
       <p class="inspector-hint">{{ t('shapes.hiddenHint') }}</p>
@@ -177,6 +278,7 @@ function setDecoration(next: DrawingDecoration | undefined) {
     </div>
 
     <div v-else-if="tab === 'motion'" class="inspector-body">
+      <p class="inspector-hint">{{ t('capabilities.motionHint') }}</p>
       <MotionBar
         :animations="current?.animations"
         :origin="current?.animationOrigin"
@@ -188,7 +290,12 @@ function setDecoration(next: DrawingDecoration | undefined) {
 
     <div v-else-if="tab === 'interaction'" class="inspector-body">
       <VisibilityConditionEditor :node="current!" :editing="editing" :update="patch" />
-      <EventBindingsEditor :node="current!" :editing="editing" :update="patch" :api-assets="apiAssets" />
+      <EventBindingsEditor
+        :node="current!"
+        :editing="editing"
+        :update="patch"
+        :api-assets="apiAssets"
+      />
       <ShapeInputSection
         v-if="hasShapeRuntime"
         :input="shape!.input"
@@ -227,11 +334,6 @@ function setDecoration(next: DrawingDecoration | undefined) {
   display: grid;
   gap: 8px;
 }
-.selected-preview {
-  display: flex;
-  justify-content: center;
-  padding: 6px 0;
-}
 .selected-kind {
   margin: 0;
   color: var(--scada-text-strong);
@@ -254,6 +356,7 @@ function setDecoration(next: DrawingDecoration | undefined) {
 }
 .inspector-toggle {
   display: flex !important;
+  flex-direction: row !important;
   align-items: center;
   gap: 6px;
 }
@@ -261,5 +364,14 @@ function setDecoration(next: DrawingDecoration | undefined) {
   margin: 0;
   color: var(--scada-text-dim);
   font-size: 12px;
+}
+.position-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.inspector-body input[type='color'] {
+  height: 38px;
+  padding: 4px;
 }
 </style>

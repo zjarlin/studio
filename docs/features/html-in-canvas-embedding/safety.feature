@@ -13,11 +13,11 @@ Feature: iframe 与不可信内容在 HTML-in-Canvas 下的边界
   在 HTML-in-Canvas 下这条前提只对「不可信内容」成立，对可信内容不再成立。
 
   Background:
-    Given 图元内容分为「可信（产品自己产出）」与「不可信（外部导入）」
+    Given 构建期审查并注册的组件可信，作者 HTML 不因本产品编辑器产出就自动可信
     And 承载方式只有「直接 DOM」与「iframe + sandbox」两类
     Then 信任等级决定承载方式，承载方式决定能否被绘制
 
-  Rule: 沙箱与跨源一律画不出像素
+  Rule: 不透明源沙箱、srcdoc 与跨源 iframe 的捕获限制
 
     @security @acceptance
     Scenario: E1.1 sandbox 的 iframe 完全透明
@@ -52,11 +52,11 @@ Feature: iframe 与不可信内容在 HTML-in-Canvas 下的边界
       And 该组合基本等于「没有沙箱」（同源 + 可脚本 = 可访问父文档）
       And 不得把它当作安全隔离
 
-  Rule: 现有 HtmlLiveLayer 必须改，否则换 drawable 后空白
+  Rule: 作者 HTML 保持现有沙箱，未来迁移必须单独验收
 
     @contract @todo
-    Scenario: E2.1 可信内容改走直接 DOM
-      Given 图元 HTML 由本产品产生（可信）
+    Scenario: E2.1 后续作者源码迁移须有明确的信任契约
+      Given 已明确审查、权限与生命周期边界，而非仅由本产品编辑器产生
       When 切换到 drawable 承载
       Then 不再包 iframe，直接挂进 drawable 容器
       And 保留现有的 postMessage 语义（改为同上下文直接调用，或用事件总线）
@@ -67,7 +67,7 @@ Feature: iframe 与不可信内容在 HTML-in-Canvas 下的边界
       Given 内容来自外部导入
       When 渲染
       Then 继续使用 iframe + sandbox
-      And 接受「不能被实时捕获」这一事实
+      And 接受「不能被 drawable 实时捕获」这一事实，iframe 自身仍可实时运行
       And 必须有静态快照（现有 htmlSymbolSvgDocument 路径）作为显示兜底
       And 不得为了统一实现而放宽不可信内容的隔离
 

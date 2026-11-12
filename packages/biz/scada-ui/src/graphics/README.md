@@ -54,7 +54,7 @@ Agent 可使用 `addShape { shape }` 和 `updateShape { id, patch }`，删除仍
 - 独立消费仅提供文件编辑。工程消费使用 `managed`、`document`、`mode`、`saving`、`readings` 属性；监听 `change(document)`、`dirty(boolean)`、`mode(edit|run)`。宿主通过 `document()` 获取待保存的校验后文档，保存成功后调用组件 `markSaved(submittedDocument)`，避免将提交期间的新修改错误标为已保存。导入或下载文件不会清除工程的未保存状态。
 - 接口取值：`binding.api = { code, path?, script?, maxAgeMillis }`，与位号/设备点位互斥（二选一数据来源）。`path` 只做点号与下标访问（`data.trend[0].value`）；`script` 由同一份 VB 解释器执行，可 `Count/At/KeyAt/Join/Sum` 遍历聚合，二者至少填一项、脚本优先，上限 8192 字符。运行态把响应体解析一次后按 node 逐个求值，单节点失败只影响该节点；脚本产出的变量通过 `DrawingReading.variables` 交给模板/HTML 图元按名引用。
 - 宿主通过 `binding` 插槽提供设备与点位选择，`update({ binding })` 消费同一原子指令。绑定包含 `deviceId/key/unit/decimals/maxAgeMillis/runningValue/alarmValue`；清除绑定传 `undefined` 或 `null`。设备身份支持数字字符串、UUID 或中性标识，由宿主解析；点位不包含令牌、服务地址或可执行脚本。
-- `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now, variables)` 解析采样值、质量与时间。**位号量程驱动图元填充比例**：位号工程属性声明了有效量程（上下限都是有限数且上限大于下限）且读数是数值、质量正常时，读数回传 `fillFraction`（0..1，超量程夹取）与 `rangeMin/rangeMax`；运行态画布据此在图元上画竖向刻度条并在读数区标出量程。量程缺一边、上下限相等、非数值读数或坏质量时**不给比例**，图元退回纯状态着色，不伪造刻度。`fillFraction` 是只读视图字段：`validateScene` 在保存时剥离它，设计态文档永远不会带上运行态数据。绑定位号时以**位号报警状态**（`VariableReading.alarm`）为准，位号非 NORMAL 即按 alarm 着色并回传 `alarm/alarmLevel/alarmLimit`，画面上的 `alarmValue` 只在不绑定位号（直接绑设备点位）时生效。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，报警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
+- `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now, variables)` 解析采样值、质量与时间。**位号量程驱动图元填充比例**：位号工程属性声明了有效量程（上下限都是有限数且上限大于下限）且读数是数值、质量正常时，读数回传 `fillFraction`（0..1，超量程夹取）与 `rangeMin/rangeMax`；运行态画布据此在图元上画竖向刻度条并在读数区标出量程。量程缺一边、上下限相等、非数值读数或坏质量时**不给比例**，图元退回纯状态着色，不伪造刻度。`fillFraction` 是只读视图字段：`validateScene` 在保存时剥离它，设计态文档永远不会带上运行态数据。绑定位号时以**位号告警状态**（`VariableReading.alarm`）为准，位号非 NORMAL 即按 alarm 着色并回传 `alarm/alarmLevel/alarmLimit`，画面上的 `alarmValue` 只在不绑定位号（直接绑设备点位）时生效。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，告警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
 - iot-platform 的 `ProjectDrawing.vue` 通过现有 SCADA 桥 `read-drawing/save-drawing` 读写原生工程画面，携带 `expectedRevision`。服务器使用同一 `scene.mjs/catalog.mjs` 验证并生成 SVG；桌面和浏览器发行构建复制这两份源码资源，不维护副本。原生 SVG 是可移植的设计导出，实时运行使用工作台运行模式。
 - SVG 使用 `data-scada-id` 标记每个对象和零件。`exportSymbolSvg` 导出透明背景图元，`exportSceneSvg` 导出整张工艺图。
 - `DrawingCanvas.vue` 在挂载时创建 Leafer，失活时停止，恢复时重启，卸载时销毁并释放 ResizeObserver。宿主负责路由、认证和本地化提供者。
@@ -86,7 +86,7 @@ corepack pnpm build:official
 节点 `TIMER` 绑定支持 `intervalMillis`（100–86400000 毫秒，省略为 1000），同一节点多个周期绑定必须使用相同周期，统一派发一次。
 节点和基本形状的 TIMER 共用配置与清理生命周期；宿主在切图、退出运行态或卸载时取消旧周期，已排队的旧回调不能再执行。
 
-`CHANGE` 首次建立读数基线，后续仅比较值、状态、质量与报警语义，忽略采样时间刷新；坏质量或过期转换也会派发，但事件值为 undefined。
+`CHANGE` 首次建立读数基线，后续仅比较值、状态、质量与告警语义，忽略采样时间刷新；坏质量或过期转换也会派发，但事件值为 undefined。
 计时器在退出运行态、上下文或节点绑定改变及组件释放时清理。宿主负责取消延迟后的动作以及操作权限，不应将 undefined 当作有效设备值。
 
 
@@ -96,7 +96,7 @@ corepack pnpm build:official
 
 ### 基本形状绑定
 
-`DrawingShape.binding` 与 `DrawingNode.binding` 共用受限协议和宿主 `binding` 插槽，更新形状使用 `updateShape`。`drawingReadings` 同时解析两类对象，沿用质量、新鲜度与变量报警语义。托管运行态的文本形状显示格式化读数或异常状态；原设计文本不变，其他形状读数由运行栏显示。宿主必须同时纳入形状的设备归属、变量引用与导入导出校验。
+`DrawingShape.binding` 与 `DrawingNode.binding` 共用受限协议和宿主 `binding` 插槽，更新形状使用 `updateShape`。`drawingReadings` 同时解析两类对象，沿用质量、新鲜度与变量告警语义。托管运行态的文本形状显示格式化读数或异常状态；原设计文本不变，其他形状读数由运行栏显示。宿主必须同时纳入形状的设备归属、变量引用与导入导出校验。
 
 验证：`node --test packages/biz/scada-ui/src/graphics/*.test.mjs`（Studio 根目录；绑定/动画相关的协议用例在 `motion.test.mjs`）。
 
@@ -113,9 +113,9 @@ corepack pnpm build:official
 
 **符号图元共用同一套协议**：`DrawingNode.animations` / `animationOrigin` 与形状字段同名同语义，校验、求值（`evaluateShapeAnimations`）与渲染路径完全一致，只是节点走 `runtimeScaleX/runtimeScaleY/runtimeOrigin`，`DrawingCanvas` 的节点 Group 优先读运行态值。节点动画同样必须绑定位号或接口；接口取值脚本产出的派生变量不参与几何映射（映射只吃有效数值读数）。
 
-**可见入口是画布上方的动画工具条**（`MotionBar.vue`，在绘图工具条下方、仅编辑态且选中对象时出现）：左侧四个开关（缩放倍数 / 旋转角度 / 水平位移 / 垂直位移），选中后右侧展开该目标的「量程 → 变化量」输入与缩放方向、变换中心；符号图元与基本形状共用这条工具条，右侧属性面板不再重复一份几何动画表单。未绑定数据时只提示「先绑定位号或接口」，开关禁用。
+顶部「动画」直接切换浮动表单的动画页，`MotionBar.vue` 在表单内提供缩放、旋转、水平/垂直位移及量程映射。也可从「可组合属性」添加动画能力。符号与基本形状共用同一协议；未绑定数据时提示先绑定且禁用添加。动画当前为数据驱动的几何映射，不含自动循环或时长时间线。
 
-验证：`motion.test.mjs` 覆盖映射端点、越界钳位、未知目标、变换中心约束、`update` 命令白名单与符号图元协议校验（形状与节点共用同一套实现）；真实 Vue/Leafer 渲染由宿主 `ui/scripts/scada-toolbar.e2e.mjs` 与临时夹具覆盖，坏质量恢复与文档隔离在 `runtime.mjs` 层面由纯函数保证。
+验证：`motion.test.mjs` 覆盖映射端点、越界钳位、未知目标、变换中心约束、`update` 命令白名单与符号图元协议校验（形状与节点共用同一套实现）；真实 Vue/Leafer 交互由消费宿主 `ui/scripts/verify-composable-properties.mjs` 覆盖，坏质量恢复与文档隔离在 `runtime.mjs` 层面由纯函数保证。
 
 
 ### 绑定文本的输出值
@@ -123,7 +123,7 @@ corepack pnpm build:official
 仅绑定租户变量或设备点位的 `text` 形状可配置 `output`。模式 `auto` 保持旧版 decimals 行为；`numeric` 支持 0–6 位小数、1–12 位整数宽度、decimal/scientific/hex/octal/binary 格式；进制格式对整数值执行转换，非整数退回十进制显示。`discrete` 对布尔值或 0/1 使用真/假文本；其他类型安全回退为原标量文本。`string` 显示字符串或标量文本。三种输出模式均支持 left/center/right 对齐；数值模式附加绑定单位，离散/字符串模式不附加。格式对象有字段、长度和枚举白名单，服务端保存时重复校验；运行格式结果只进入 `DrawingReading`，不会写回设计文档。`DrawingCanvas` 使用图元自身宽高和垂直居中显示文本。
 
 
-`output.overflow` 可选 `show/hide/ellipsis`，`output.wrap` 可选 `none/normal/break`；默认保留溢出并按词换行。`autoFit` 在设计字号与 `minFontSize` 之间寻找可容纳内容的字号，最小字号保存时限定为 6–256 的整数，开启适配时不得超过设计字号。先拼接单位，再由共享 `text-fit.mjs` 排版，浏览器使用 Canvas 测量，独立测试可注入确定性测量器。运行结果 `textFontSize/textTruncated` 供渲染与提示使用，不回写图纸；`numeric/discrete` 与实际值类型不符时保留标量文本、不附加单位，并返回 `outputMismatch`。独立使用排版可调用 `fitShapeText('液位报警', { width: 120, height: 40, fontSize: 24, overflow: 'ellipsis', autoFit: true, minFontSize: 8 })`；声明入口为 `text-fit.d.mts`。验证入口为 `text-fit.test.mjs` 与 `shape-bindings.test.mjs`。
+`output.overflow` 可选 `show/hide/ellipsis`，`output.wrap` 可选 `none/normal/break`；默认保留溢出并按词换行。`autoFit` 在设计字号与 `minFontSize` 之间寻找可容纳内容的字号，最小字号保存时限定为 6–256 的整数，开启适配时不得超过设计字号。先拼接单位，再由共享 `text-fit.mjs` 排版，浏览器使用 Canvas 测量，独立测试可注入确定性测量器。运行结果 `textFontSize/textTruncated` 供渲染与提示使用，不回写图纸；`numeric/discrete` 与实际值类型不符时保留标量文本、不附加单位，并返回 `outputMismatch`。独立使用排版可调用 `fitShapeText('液位告警', { width: 120, height: 40, fontSize: 24, overflow: 'ellipsis', autoFit: true, minFontSize: 8 })`；声明入口为 `text-fit.d.mts`。验证入口为 `text-fit.test.mjs` 与 `shape-bindings.test.mjs`。
 
 
 ### 图形交互输入
@@ -150,16 +150,29 @@ corepack pnpm build:official
 `IndustrialLibrary` 在传入 `initialCategory` 时进入页面设计器模式，合入 micro-admin 的画布体验但复用同一套画布与图元协议：
 
 - 外壳只保留工作台顶栏，工具切换与标题行不再挤占画布；
-- 图元库是工作区第一行的横向工具条（分类下拉 + 搜索 + 可横向滚动的图元卡片），画布独占其下整宽；图元条可收成一行摘要。属性面板是覆盖式浮层，未选中时收成窄轨。图元条、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SymbolToolbar.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
-- 设计态双击图元打开属性浮层；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
+- 图元库是工作区第一行的横向工具条（分类下拉 + 搜索 + 可横向滚动的图元卡片），画布独占其下整宽；图元条可收成一行摘要。属性以画布内非模态浮动表单呈现，未选中时隐藏；关闭后再次单击同一对象可重开。图元条、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SymbolToolbar.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
+- 设计态单击图元打开浮动表单，顶部「可组合属性 / 颜色 / 动画 / 元素属性 / 空间位置」始终可操作；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
 - 缩放计算在 `canvas-kernel/src/core/viewport.mjs`，纯函数由 `viewport.test.mjs` 覆盖；不引入第二套画布或第二份图纸数据。
+
+
+## 可组合属性与浮动表单
+
+`FloatingPropertyForm.vue` 是无遮罩、无焦点陷阱的浮动表单，支持标题拖动、方向键移动和 Esc 关闭，随容器尺寸夹取位置。选择其它对象刷新同一表单；删除、取消选中、进入运行态会关闭。属性撤销/重做保留仍存在的选中对象。宿主的 binding、inspector 和 rightPanel 贡献继续在表单内呈现。
+
+`capabilities.mjs` 的六种装饰器（颜色、动画、背景、边框、阴影、透明度）只生成各自拥有字段的补丁，经 `update` / `updateShape` 命令应用，不修改图元定义、不另存能力开关列表。配置存在即表示已添加；重复添加保留原值，移除不影响其它能力。动画沿用 `animations` / `animationOrigin`，静态装饰沿用 `decoration`。
+
+`decoration.color` 只接受六位十六进制色。它覆盖符号调色板的 `accent/accentDim` 或形状填充，保留原填充以便移除恢复；启用时优先于形状填充（含运行态阈值填充）。图片、作者写死的色值和自定义 Vue 组件不自动着色。`enabled:false` 仅关闭背景/边框/阴影外框，颜色与透明度仍作用于本体。SVG 导出与画布共用颜色求值。后端保存校验同样接受该字段并拒绝非法色值。
+
+模型测试：`capabilities.test.mjs`、`decoration.test.mjs`、`motion.test.mjs`。消费宿主的 `ui/scripts/composable-properties/` 挂载真实编辑器，`verify-composable-properties.mjs` 验证真实输入、撤销、重载、主题/尺寸与区域像素；在构建机 `ui/` 执行 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run verify:composable-properties`。
 
 ## 图元编辑器（`symbol-editor/`）
 
 图元编辑的唯一实现，宿主只负责资产读写、权限与保存：
 
-- 六种模式：**静态**（只有部件，导入的图标与早期图元落在这里）、**SVG**（粘贴标准 SVG，AI 生成入口）、**模板**（Vue 模板语法的 SVG 子集，外层可写 `<template>` 外壳）、**HTML**（HTML+CSS 排版）、**图表**（类型 + 示例数据）与 **组件**（宿主注册的 Vue 组件键）。静态模式之外的四种源码配方由 `canvas-kernel/src/template/` 编译成图元 `parts`，组件模式由应用在构建期注册实现；画布、图库缩略图与 SVG 导出消费同一份产物或同一份 `parts` 兜底。
-- SVG 模式只认标准语法：`<svg viewBox>`、`<g transform>`、基础图形与文本，`fill/stroke` 的十六进制颜色按语义归到调色板；`<use>/<symbol>/<clipPath>/<mask>/<filter>/<pattern>/<style>` 会报错并给出改法，不静默画错。源码随 `content.svg.source` 保存，再次打开仍落在 SVG 页。
+- 五种模式：**静态**、**模板**、**源码（HTML / SVG / Vue）**、**图表**、**组件**。源码页按根级结构识别格式，支持 BOM、XML 声明、注释与 Markdown 围栏；HTML 内嵌 SVG 不误判。
+- SVG 转为原生 parts 并映射到状态调色板；源码保存在 `content.svg.source`，重新打开仍在统一源码页。原生解析器不支持的 `use / filter / mask` 等仍明确报错。
+- Vue 支持 JavaScript 的 `<script setup>`、普通 `<script>`、`<template>` 和 CSS/scoped 样式，使用宿主 Vue SFC 编译器预编译；仅支持 Vue 静态导入。TypeScript、外部依赖、预处理器与 CSS Modules 显式报错。`content.html.vueSource` 保存原始 SFC，`content.html.source` 保存可离线执行的产物。编译器按需加载，无 eval。设计态与运行态都在 iframe 中显示，设计态把指针交给画布；运行值通过 props 更新。静态 SVG 导出不执行 Vue。
+
 - 模板里的自由变量自动成为参数（`symbolTemplateVariables`），编辑器据此生成参数表；参数只影响设计期的部件生成，不是运行期绑定。
 - 模板模式固定「左代码右预览」分屏（`SymbolTemplateEditor.vue`）：左侧 Monaco、右侧放大预览与参数表，窄屏（<900px）退化为上下堆叠；两种布局都复用同一个 `SymbolParts.vue`，不另写渲染。
 - 渲染统一走 `SymbolParts.vue`；编辑预览、图库缩略图与运行态不再各写一份 SVG 模板。
@@ -167,11 +180,11 @@ corepack pnpm build:official
 
 ### HTML 图元的 Vue 风格指令（编辑期编译）
 
-`canvas-kernel/template/html-directives.mjs` 把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 在**编辑期**编译成纯 HTML 字符串，再交给既有 `foreignObject` 快照管线。表达式仍走 `expression.mjs` 白名单；`@click` 会明确报错并提示改用组件图元。不做「运行时跑 Vue」是因为 Vue 运行时编译需要 `new Function`，桌面宿主 CSP 为 `script-src 'self'`，放开等于给整站开 `unsafe-eval`，且落库内容会退化成不可移植的渲染函数。
+`canvas-kernel/template/html-directives.mjs` 把 `v-if / v-else-if / v-else / v-for / v-show / :attr / v-bind / <template>` 在**编辑期**编译成纯 HTML 字符串，再交给既有 `foreignObject` 快照管线。表达式仍走 `expression.mjs` 白名单；`@click` 会明确报错并提示改用组件图元。这条 HTML 指令解释路径与完整 Vue SFC 的预编译路径独立，均不放开宿主 unsafe-eval。
 
 ### 图元取值脚本（与脚本资产同一套解释器）
 
-HTML 图元的「取值脚本」页签与 SCRIPT 资产、画面接口取值脚本共用 `lib/biz/scada/src/main/resources/scada-runtime/script.mjs`：VB 风格、无 `eval`、有步数上限。可用 `Count/At/KeyAt/Join/Sum` 与数组下标（`data.list[0].v`，越界返回 `null`），因此「从接口取列表再遍历聚合」不需要另写 JS。
+源码页的 HTML「取值脚本」编辑区与 SCRIPT 资产、画面接口取值脚本共用 `lib/biz/scada/src/main/resources/scada-runtime/script.mjs`：VB 风格、无 `eval`、有步数上限。可用 `Count/At/KeyAt/Join/Sum` 与数组下标（`data.list[0].v`，越界返回 `null`），因此「从接口取列表再遍历聚合」不需要另写 JS。
 
 `canvas-kernel` 保持零业务依赖：只暴露 `setHtmlScriptEngine(engine)` 注入点（`engine` 需提供 `evaluate(script, scope)` 与 `locals(script)`），由 `scada-ui/src/module.ts` 在模块导入时接线。`symbol-html-model.mjs` 判断「哪些标识符该进参数表」也走引擎的 `locals()`，不在前端另写一套遍历规则。
 
@@ -187,7 +200,7 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 - `SymbolComponentEditor.vue` 是工作台第 5 个页签，列出 `listSymbolComponents()` 能解析的键并实时预览真实组件；
 - `DrawingCanvas.vue` 的 `mountedNodes` 有两条来源：插件图元的 `component`（真实组件挂在插件定义上）与资产里的 `component.key`（走 `resolveSymbolComponent`）；两条路径设计态也挂载，只是不接指针事件；
 - 宿主没注册该键时安静回退到 `parts`，不白屏、不报错；`ScadaAssetValidation.kt` 只校验键形状与「不能同时写模板/HTML/SVG/图表」。
-- SVG 页的「复制 AI 提示词」给出固定规格（`SVG_SYMBOL_PROMPT`）：128 见方、只用基础图形、颜色语义、线条粗细。换任何模型都能照着产出可直接导入的图元。
+- `SVG_SYMBOL_PROMPT` 导出固定规格（`SVG_SYMBOL_PROMPT`）：128 见方、只用基础图形、颜色语义、线条粗细。换任何模型都能照着产出可直接导入的图元。
 - 颜色沿用图元库的调色板 token（`none/body/outline/muted/accent/accentDim/warm`），不接受任意色值，落库前由共享校验复核。
 
 验证（Studio 根）：`node --test packages/biz/scada-ui/src/graphics/symbol-editor/*.test.mjs`。
@@ -198,7 +211,7 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 
 - `ProjectSymbolLibrary.vue` 只做布局与事件转发；`use-symbol-library.ts` 负责导入、编辑、保存、历史恢复、归档、回收站分页与切换租户时的旧响应丢弃。
 - `SymbolLibraryList.vue` 只展示图元缩略图与「编辑 / 归档」，缩略图走 `SymbolPreview.vue` → `SymbolParts.vue`，不复制 SVG 渲染。**没有独立的「绘制」入口**：编辑即绘制。
-- `SymbolEditorDialog.vue` 是唯一编辑入口：元数据（标识/名称/分类）、`SymbolDraftEditor.vue` 的六种模式、以及折叠的引用关系与变更历史都在同一个对话框里，一次保存同时提交元数据与内容。
+- `SymbolEditorDialog.vue` 是唯一编辑入口：元数据（标识/名称/分类）、`SymbolDraftEditor.vue` 的五种模式、以及折叠的引用关系与变更历史都在同一个对话框里，一次保存同时提交元数据与内容。
 - `SymbolRecycleDialog.vue` 只做分页列表与恢复事件。
 - HTTP 统一走 `src/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。
 - 变更历史与引用关系是共享展示件（`asset-history/`），画面/变量/函数资源面板也消费同一份，不再在宿主复制。

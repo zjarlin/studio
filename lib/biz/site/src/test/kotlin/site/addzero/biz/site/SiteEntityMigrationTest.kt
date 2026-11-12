@@ -54,58 +54,6 @@ class SiteEntityMigrationTest {
     }
 
     @Test
-    fun `incremental migrations replace redundant site base models`() {
-        val metadataSql = metadataMigrationText(BASE_MODEL_METADATA_MIGRATION_PATH)
-        val runtimeSql = migrationText(DELETED_TIME_MIGRATION_PATH)
-
-        assertTrue(metadataSql.contains("ARRAY['BASE_ENTITY', 'DELETED_TIME']"))
-        assertTrue(metadataSql.contains("DELETE FROM lowcode_model"))
-        assertTrue(metadataSql.contains("'siteRecord', 'softDeletableSiteRecord'"))
-        assertTrue(runtimeSql.contains("RENAME COLUMN deleted_at TO deleted_time"))
-    }
-
-    @Test
-    fun `site audit fields are aligned by an incremental migration`() {
-        val sql = migrationText(AUDIT_FIELD_MIGRATION_PATH) +
-            metadataMigrationText(AUDIT_FIELD_METADATA_MIGRATION)
-
-        assertTrue(sql.contains("RENAME COLUMN created_at TO create_time"))
-        assertTrue(sql.contains("RENAME COLUMN updated_at TO update_time"))
-        assertTrue(sql.contains("ADD COLUMN IF NOT EXISTS updater BIGINT"))
-        assertTrue(sql.contains("ADD COLUMN IF NOT EXISTS creator BIGINT"))
-        assertTrue(sql.contains("pg_temp.rename_site_audit_metadata"))
-        assertTrue(sql.contains("WHERE model.target_module = ':lib:biz:offcial'"))
-        assertTrue(sql.contains("'name', 'updater'"))
-        assertTrue(sql.contains("'name', 'creator'"))
-
-        val nullabilitySql = metadataMigrationText(AUDIT_NULLABILITY_MIGRATION_PATH)
-        assertTrue(nullabilitySql.contains("property ->> 'name' = 'updateTime'"))
-        assertTrue(nullabilitySql.contains("'{required}', 'false'::JSONB"))
-    }
-
-    @Test
-    fun `product creation time is server managed by metadata`() {
-        val sql = studioMetadataMigrationText(PRODUCT_CREATE_TIME_METADATA_MIGRATION_PATH)
-
-        assertTrue(sql.contains("model.model_code = 'siteProduct'"))
-        assertTrue(sql.contains("inherited.property ->> 'name' = 'createTime'"))
-        assertTrue(sql.contains("{\"createWritable\":false,\"updateWritable\":false}"))
-    }
-
-    @Test
-    fun `stale site audit metadata is realigned by a later migration`() {
-        val sql = metadataMigrationText(AUDIT_METADATA_REALIGNMENT_MIGRATION_PATH)
-
-        assertTrue(sql.contains("WHEN 'createdAt' THEN 'createTime'"))
-        assertTrue(sql.contains("WHEN 'updatedAt' THEN 'updateTime'"))
-        assertTrue(sql.contains("WHEN 'created_at' THEN to_jsonb('create_time'::TEXT)"))
-        assertTrue(sql.contains("WHEN 'updated_at' THEN to_jsonb('update_time'::TEXT)"))
-        assertTrue(sql.contains("model.entity_config IS DISTINCT FROM aligned.entity_config"))
-        assertTrue(sql.contains("model.dto_definitions IS DISTINCT FROM aligned.dto_definitions"))
-        assertTrue(sql.contains("contract.operations IS DISTINCT FROM aligned.operations"))
-    }
-
-    @Test
     fun `Flyway migration creates every site entity table`() {
         val baseResource = javaClass.classLoader.getResource(MIGRATION_PATH)
         val informationResource = javaClass.classLoader.getResource(INFORMATION_RESTORE_MIGRATION_PATH)
@@ -119,15 +67,6 @@ class SiteEntityMigrationTest {
                 "Flyway migration does not create $tableName",
             )
         }
-    }
-
-    @Test
-    fun `cleanup migration only removes obsolete corporate site contracts`() {
-        val sql = metadataMigrationText(CONTRACT_CLEANUP_MIGRATION_PATH)
-
-        assertTrue(sql.contains("target_module = ':lib:biz:offcial'"))
-        assertTrue(sql.contains("package_name LIKE 'site.addzero.biz.site.%'"))
-        assertTrue(sql.contains("DELETE FROM lowcode_api_contract"))
     }
 
     @Test
@@ -161,22 +100,6 @@ class SiteEntityMigrationTest {
     }
 
     @Test
-    fun `site media metadata follows the migrated entity model`() {
-        val sql = metadataMigrationText(MEDIA_METADATA_MIGRATION_PATH)
-
-        assertTrue(sql.contains("'site.addzero.biz.site.attachment.SiteAttachment'"))
-        assertTrue(sql.contains("'site.addzero.biz.site.recruitment.JobApplication'"))
-        assertTrue(sql.contains("operation ->> 'operationCode' = 'updateCompany'"))
-        assertTrue(sql.contains("'{requestBody,schema,properties,coverFileId}'"))
-        assertTrue(sql.contains("operation ->> 'operationCode' = 'updateConfig'"))
-        assertTrue(sql.contains("'{requestBody,schema,properties,wechatQrFileId}'"))
-        assertTrue(sql.contains("'coverFile'"))
-        assertTrue(sql.contains("'MANY_TO_ONE'"))
-        assertTrue(sql.contains("\"sourcePath\":\"coverFile.url\""))
-        assertTrue(sql.contains("\"sourcePath\":\"coverFileId\""))
-    }
-
-    @Test
     fun `job description fields have an incremental migration`() {
         val resource = javaClass.classLoader.getResource(JOB_DESCRIPTION_MIGRATION_PATH)
         assertNotNull(resource)
@@ -185,74 +108,6 @@ class SiteEntityMigrationTest {
         assertTrue(sql.contains("ADD COLUMN responsibilities VARCHAR(255)"))
         assertTrue(sql.contains("ADD COLUMN requirements VARCHAR(255)"))
         assertTrue(sql.contains("ADD COLUMN preferred VARCHAR(255)"))
-    }
-
-    @Test
-    fun `news contracts are restored after the obsolete contract cleanup`() {
-        val sql = metadataMigrationText(NEWS_CONTRACT_RESTORE_MIGRATION_PATH)
-
-        assertTrue(sql.contains("'publicNews'"))
-        assertTrue(sql.contains("'adminNews'"))
-        assertTrue(sql.contains("to_regclass('public.lowcode_api_contract') IS NOT NULL"))
-        assertTrue(sql.contains("ON CONFLICT (contract_code) DO UPDATE"))
-        assertTrue(sql.contains("/api/public/news"))
-        assertTrue(sql.contains("/api/admin/news"))
-    }
-
-    @Test
-    fun `site routes are owned by Flyway route bindings`() {
-        val sql = metadataMigrationText(ROUTE_BINDING_MIGRATION_PATH)
-
-        val jsonStart = "\$json\$ {"
-        assertEquals(11, sql.windowed(jsonStart.length).count { value -> value == jsonStart })
-        SITE_ROUTE_BINDINGS.forEach { qualifiedName ->
-            assertTrue(sql.contains("'$qualifiedName'"), "Flyway route binding is missing $qualifiedName")
-        }
-        assertTrue(sql.contains("ON CONFLICT (route_code) DO UPDATE"))
-    }
-
-    @Test
-    fun `site setting contracts are owned by Flyway`() {
-        val sql = metadataMigrationText(SETTINGS_CONTRACT_MIGRATION_PATH)
-
-        assertTrue(sql.contains("'companyProfile'"))
-        assertTrue(sql.contains("'siteConfig'"))
-        assertTrue(sql.contains("ON CONFLICT (contract_code) DO UPDATE"))
-    }
-
-    @Test
-    fun `redundant site setting contracts are disabled by an incremental migration`() {
-        val contractSql = metadataMigrationText(SETTINGS_CONTRACT_DISABLE_MIGRATION_PATH)
-        val bindingSql = metadataMigrationText(SETTINGS_CONTRACT_BINDING_MIGRATION_PATH)
-
-        assertTrue(contractSql.contains("contract_code IN ('companyProfile', 'siteConfig')"))
-        assertTrue(contractSql.contains("SET status = 0"))
-        assertTrue(bindingSql.contains("code NOT IN ('companyProfile', 'siteConfig')"))
-        assertTrue(bindingSql.contains("'{contractCodes}'"))
-    }
-
-    @Test
-    fun `site entities are owned by versioned lowcode metadata`() {
-        val sql = metadataMigrationText(ENTITY_METADATA_MIGRATION_PATH)
-
-        assertTrue(sql.contains("Entity source is generated from versioned lowcode metadata."))
-        listOf(
-            "siteBanner", "sitePartner", "companyProfile", "companyHistory", "companyCertificate",
-            "siteProduct", "siteSolution", "siteJob", "contactLead", "demoBooking", "siteConfig",
-        ).forEach { modelCode -> assertTrue(sql.contains("'$modelCode'")) }
-        assertTrue(sql.contains("'.generated.'"))
-    }
-
-    @Test
-    fun `site job metadata uses independent description fields`() {
-        val sql = metadataMigrationText(JOB_METADATA_RESTORE_MIGRATION_PATH)
-
-        assertTrue(sql.contains("field_code = 'recruitmentRequirements'"))
-        assertTrue(sql.contains("(6, 'summary', '职位摘要', 'summary')"))
-        assertTrue(sql.contains("(7, 'responsibilities', '岗位职责', 'responsibilities')"))
-        assertTrue(sql.contains("(8, 'requirements', '职位要求', 'requirements')"))
-        assertTrue(sql.contains("(9, 'preferred', '加分项', 'preferred')"))
-        assertTrue(sql.contains("route_config ->> 'className' = 'SiteJob'"))
     }
 
     @Test
@@ -267,31 +122,6 @@ class SiteEntityMigrationTest {
         assertTrue(sql.contains("EXECUTE \$sql\$"))
         assertTrue(sql.contains("recruitment_requirements -> 0 ->> 'summary'"))
         assertTrue(sql.contains("DROP COLUMN IF EXISTS recruitment_requirements"))
-    }
-
-    @Test
-    fun `site field lengths are owned by versioned metadata`() {
-        val sql = metadataMigrationText(FIELD_LENGTH_MIGRATION_PATH)
-
-        assertTrue(sql.contains("('siteNews', 'title', 180)"))
-        assertTrue(sql.contains("('siteJob', 'summary', 512)"))
-        assertTrue(sql.contains("('contactLead', 'userAgent', 512)"))
-        assertTrue(sql.contains("'{inheritedProperties}'"))
-        assertTrue(sql.contains("'siteProduct', 'siteSolution'"))
-    }
-
-    @Test
-    fun `generated site metadata has Chinese OpenAPI descriptions`() {
-        val sql = metadataMigrationText(ENTITY_LOCALIZATION_MIGRATION_PATH)
-
-        listOf(
-            "首页轮播图", "合作伙伴", "公司简介", "公司发展历程", "公司资质证书",
-            "官网产品", "官网解决方案", "招聘职位", "联系咨询线索", "产品演示预约", "官网配置",
-        ).forEach { name -> assertTrue(sql.contains("'$name'"), "缺少中文模型名称：$name") }
-        listOf("轮播图标题", "成立年份", "招聘说明", "咨询内容", "期望时间段", "公安备案号")
-            .forEach { label -> assertTrue(sql.contains("'$label'"), "缺少中文字段名称：$label") }
-        assertTrue(sql.contains("'轮播图片文件'"))
-        assertTrue(sql.contains("'创建时间'"))
     }
 
     @Test
@@ -310,21 +140,7 @@ class SiteEntityMigrationTest {
         }
     }
 
-    private fun migrationText(path: String): String =
-        checkNotNull(javaClass.classLoader.getResource(path)) { "Missing runtime migration: $path" }.readText()
-
-    private fun metadataMigrationText(path: String): String =
-        metadataMigrationDirectory().resolve(path.substringAfterLast('/')).readText()
-
-    private fun studioMetadataMigrationText(path: String): String =
-        studioMetadataMigrationDirectory().resolve(path).readText()
-
     private fun runtimeMigrationDirectory(): Path = moduleRoot().resolve("src/main/resources/db/migration")
-
-    private fun metadataMigrationDirectory(): Path = moduleRoot().resolve("src/main/lowcode-metadata/db/migration")
-
-    private fun studioMetadataMigrationDirectory(): Path =
-        moduleRoot().resolve("src/main/lowcode-metadata/db/studio/migration")
 
     private fun moduleRoot(): Path {
         val current = Path.of("").toAbsolutePath().normalize()
@@ -349,64 +165,15 @@ private val STUDIO_METADATA_TABLES = listOf(
 private const val MIGRATION_PATH = "db/migration/V20260807_170000__corporate_site.sql"
 private const val INFORMATION_RESTORE_MIGRATION_PATH =
     "db/migration/V20260817_081100__restore_industry_information.sql"
-private const val AUDIT_FIELD_MIGRATION_PATH =
-    "db/migration/V20260815_130000__align_site_audit_fields.sql"
-private const val AUDIT_FIELD_METADATA_MIGRATION =
-    "V20260815_130000.1__align_site_audit_field_metadata.sql"
-private const val AUDIT_NULLABILITY_MIGRATION_PATH =
-    "db/migration/V20260815_130100__align_site_update_time_nullability.sql"
-private const val PRODUCT_CREATE_TIME_METADATA_MIGRATION_PATH =
-    "V20260902_163000__server_manage_site_product_create_time.sql"
-private const val AUDIT_METADATA_REALIGNMENT_MIGRATION_PATH =
-    "db/migration/V20260817_085000__realign_site_audit_metadata.sql"
-private const val CONTRACT_CLEANUP_MIGRATION_PATH =
-    "db/migration/V20260810_170000__remove_obsolete_site_lowcode_contracts.sql"
 private const val TEAM_SIZE_MIGRATION_PATH =
     "db/migration/V20260811_170000__add_company_profile_team_size.sql"
 private const val MEDIA_RELATION_MIGRATION_PATH =
     "db/migration/V20260813_090000__connect_site_media_files.sql"
-private const val MEDIA_METADATA_MIGRATION_PATH =
-    "db/migration/V20260813_093000__align_site_media_metadata.sql"
-private const val NEWS_CONTRACT_RESTORE_MIGRATION_PATH =
-    "db/migration/V20260812_150000__restore_news_lowcode_contracts.sql"
 private const val JOB_DESCRIPTION_MIGRATION_PATH =
     "db/migration/V20260812_180000__add_job_description_fields.sql"
-private const val SETTINGS_CONTRACT_MIGRATION_PATH =
-    "db/migration/V20260812_204000__site_settings_lowcode_contracts.sql"
-private const val SETTINGS_CONTRACT_DISABLE_MIGRATION_PATH =
-    "db/migration/V20260819_142600__prefer_generated_crud_for_site_settings.sql"
-private const val SETTINGS_CONTRACT_BINDING_MIGRATION_PATH =
-    "db/migration/V20260819_142700__remove_redundant_site_setting_contract_bindings.sql"
-private const val ROUTE_BINDING_MIGRATION_PATH =
-    "db/migration/V20260812_205000__corporate_site_lowcode_route_bindings.sql"
-private const val ENTITY_METADATA_MIGRATION_PATH =
-    "db/migration/V20260813_123000__metadata_owned_site_entities.sql"
-private const val ENTITY_LOCALIZATION_MIGRATION_PATH =
-    "db/migration/V20260813_125000__localize_site_entity_metadata.sql"
-private const val JOB_METADATA_RESTORE_MIGRATION_PATH =
-    "db/migration/V20260813_126000__restore_site_job_field_metadata.sql"
 private const val JOB_COLUMN_RESTORE_MIGRATION_PATH =
     "db/migration/V20260813_127000__restore_site_job_columns.sql"
-private const val FIELD_LENGTH_MIGRATION_PATH =
-    "db/migration/V20260813_129000__site_field_database_lengths.sql"
-private const val BASE_MODEL_METADATA_MIGRATION_PATH =
-    "db/migration/V20260821_152000__replace_site_base_models.sql"
-private const val DELETED_TIME_MIGRATION_PATH =
-    "db/migration/V20260821_152000__align_site_deleted_time.sql"
-private const val MODULE_PATH = "lib/biz/offcial"
-private val SITE_ROUTE_BINDINGS = setOf(
-    "site.addzero.biz.site.home.SiteBanner",
-    "site.addzero.biz.site.home.SitePartner",
-    "site.addzero.biz.site.about.CompanyHistory",
-    "site.addzero.biz.site.about.CompanyCertificate",
-    "site.addzero.biz.site.attachment.SiteAttachment",
-    "site.addzero.biz.site.content.SiteProduct",
-    "site.addzero.biz.site.content.SiteSolution",
-    "site.addzero.biz.site.recruitment.SiteJob",
-    "site.addzero.biz.site.lead.ContactLead",
-    "site.addzero.biz.site.lead.DemoBooking",
-    "site.addzero.biz.site.recruitment.JobApplication",
-)
+private const val MODULE_PATH = "lib/biz/site"
 private val ENTITY_TABLES = linkedMapOf(
     SiteConfig::class to "cms_site_config",
     SiteBanner::class to "cms_banner",

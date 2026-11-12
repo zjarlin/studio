@@ -7,14 +7,7 @@
 
 import { evaluate, identifiers } from './expression.mjs'
 import { hasHtmlDirectives, htmlTemplateVariables, renderHtmlTemplate } from './html-directives.mjs'
-import { SYMBOL_SOURCE_MAX_LENGTH, symbolLimitLabel } from './symbol-limits.mjs'
 import { wrapBareSvgFragment } from './svg-fragment.mjs'
-
-/**
- * 与 JVM、共享校验共用同一条上限（`symbol-limits.mjs` 是唯一事实源）。
- * 上限本身就是 1 MiB：矢量描摹出的图标常有几十万字符的路径数据，64 KiB 会误伤。
- */
-export const HTML_SYMBOL_MAX_SOURCE = SYMBOL_SOURCE_MAX_LENGTH
 
 /**
  * 运行期直接注入 HTML 的变量，写 `{{ value }}` 就能取值，不需要先声明参数。
@@ -39,9 +32,6 @@ export const HTML_SYMBOL_SAMPLE_VALUES = Object.freeze({
   fillFraction: 0.6
 })
 
-/** 取值脚本上限：按行解释执行，不做任意 JS，超长/超行数直接拒绝。 */
-export const HTML_SYMBOL_MAX_SCRIPT = 8192
-const HTML_SYMBOL_MAX_SCRIPT_LINES = 200
 const SCRIPT_LINE = /^\s*(?:(?:let|const|var)\s+)?([A-Za-z_$][\w$]*)\s*=\s*(.+?)\s*;?\s*$/
 
 export class HtmlSymbolScriptError extends Error {
@@ -143,14 +133,8 @@ function stripScriptComment(line) {
 
 function scriptStatements(script) {
   const text = String(script ?? '')
-  if (text.length > HTML_SYMBOL_MAX_SCRIPT) {
-    throw new Error(`取值脚本不能超过 ${HTML_SYMBOL_MAX_SCRIPT} 个字符`)
-  }
   const statements = []
   const lines = text.split('\n')
-  if (lines.length > HTML_SYMBOL_MAX_SCRIPT_LINES) {
-    throw new Error(`取值脚本不能超过 ${HTML_SYMBOL_MAX_SCRIPT_LINES} 行`)
-  }
   lines.forEach((raw, index) => {
     const line = stripScriptComment(raw).trim()
     if (!line) return
@@ -177,7 +161,27 @@ const DOCUMENT_STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/\s*style\s*>/gi
  * 让快照变成非法 XML。这里只保留 head 里的 `<style>` 与 body 内容，
  * 其余外壳丢掉；已经是片段时按原样返回，不做二次包装。
  */
+// JS/CSS 是原始文本，不能把里面的标签字符串、指令与插值当成 HTML。
+function protectRawBlocks(source, pattern = /<script\b[^>]*>[\s\S]*?<\/\s*script\s*>/gi) {
+  const blocks = []
+  const original = String(source ?? '')
+  let prefix = 'SCADA_RAW_'
+  while (original.includes(prefix)) prefix += '_'
+  const text = original.replace(pattern, block => {
+    const token = `${prefix}${blocks.length}_END`
+    blocks.push(block)
+    return token
+  })
+  const restore = value => value.replace(new RegExp(`${prefix}(\\d+)_END`, 'g'), (_, index) => blocks[Number(index)])
+  return { text, restore }
+}
+
 export function htmlSymbolFragment(source, size) {
+  const raw = protectRawBlocks(source)
+  return raw.restore(htmlFragment(raw.text, size))
+}
+
+function htmlFragment(source, size) {
   const text = String(source ?? '')
   const head = DOCUMENT_HEAD_BLOCK.exec(text)
   const styles = head ? (head[1].match(DOCUMENT_STYLE_BLOCK) ?? []).join('\n') : ''
@@ -292,6 +296,17 @@ const ALLOWED_TAGS = new Set([
   'style'
 ])
 
+// SVG 定义、复用、渐变与滤镜也是图形内容；XML 快照必须保留规范大小写。
+const SVG_TAG_NAMES = new Map([
+  'defs', 'desc', 'symbol', 'use', 'image', 'clipPath', 'mask', 'pattern',
+  'linearGradient', 'radialGradient', 'stop', 'filter', 'feBlend', 'feColorMatrix',
+  'feComponentTransfer', 'feComposite', 'feConvolveMatrix', 'feDiffuseLighting',
+  'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood', 'feFuncA',
+  'feFuncB', 'feFuncG', 'feFuncR', 'feGaussianBlur', 'feImage', 'feMerge',
+  'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight', 'feSpecularLighting',
+  'feSpotLight', 'feTile', 'feTurbulence'
+].map((name) => [name.toLowerCase(), name]))
+
 /**
  * 会连同内容一起丢弃的标签：能执行脚本、能发网络请求，或依赖媒体管线才能显示。
  * 表单控件不在此列——它们只在快照里显示静态外观，不提交、不聚焦。
@@ -356,7 +371,7 @@ export class HtmlSymbolError extends Error {
 /** HTML 图元里的自由变量，按首次出现排序；编辑器据此生成参数表。 */
 export function htmlSymbolVariables(source) {
   const found = new Map()
-  const text = htmlSymbolFragment(source)
+  const { text } = protectRawBlocks(htmlSymbolFragment(source), /<(script|style)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi)
   // 用了 Vue 风格指令时按模板解析收集：v-for 的局部变量不能进参数表，
   // 否则「列表项变量」会被误当成用户要填的参数。
   if (hasHtmlDirectives(text)) {
@@ -380,21 +395,17 @@ export function htmlSymbolVariables(source) {
  * 求值失败带行列，编辑器可以直接定位到出错的那一行。
  */
 export function renderHtmlSymbol(source, scope = {}, size) {
-  // 先量体积再解析片段：超长输入不该先花时间跑一遍正则才被拒绝。
-  if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE) {
-    throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
-  }
-  const text = htmlSymbolFragment(source, size)
+  const { text, restore } = protectRawBlocks(htmlSymbolFragment(source, size), /<(script|style)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi)
   // 用了 v-if / v-for / :attr 时走模板编译：结果同样是 HTML 字符串，
   // 之后仍然过白名单清洗，不引入第二套渲染器，也不需要运行时 eval。
-  if (hasHtmlDirectives(text)) return renderHtmlTemplate(text, scope)
-  return text.replace(INTERPOLATION, (match, expression, offset) => {
+  if (hasHtmlDirectives(text)) return restore(renderHtmlTemplate(text, scope))
+  return restore(text.replace(INTERPOLATION, (match, expression, offset) => {
     try {
       return escapeHtml(textOf(evaluate(expression, scope)))
     } catch (cause) {
       throw new HtmlSymbolError(cause?.message ?? String(cause), text, offset)
     }
-  })
+  }))
 }
 
 /**
@@ -406,10 +417,7 @@ export function renderHtmlSymbol(source, scope = {}, size) {
  * `<details open>` 都会正常排版成一帧图片；只是点了没反应（图片本来就没有交互）。
  */
 export function sanitizeHtmlSymbol(source, size) {
-  if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE) {
-    throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
-  }
-  const text = htmlSymbolFragment(source, size)
+  const text = splitScriptBlocks(htmlSymbolFragment(source, size)).rest
   if (/@import/i.test(text) || /url\(\s*['"]?\s*(?:https?:)?\/\//i.test(text)) {
     throw new Error('HTML 图元不能引用外部样式或资源；图片请内嵌为 data: URL')
   }
@@ -418,12 +426,13 @@ export function sanitizeHtmlSymbol(source, size) {
   return withoutBlocks.replace(/<\s*\/?\s*([A-Za-z][\w:-]*)([^>]*)>/g, (tag, raw, rest) => {
     const name = raw.toLowerCase()
     if (DROPPED_WITH_CONTENT.has(name)) return ''
-    if (!ALLOWED_TAGS.has(name)) return ''
-    if (tag.startsWith('</')) return `</${name}>`
+    if (!ALLOWED_TAGS.has(name) && !SVG_TAG_NAMES.has(name)) return ''
+    const outputName = SVG_TAG_NAMES.get(name) ?? name
+    if (tag.startsWith('</')) return `</${outputName}>`
     // 空元素与作者自闭合的标签（内联 SVG 的 <rect/>、<path/>）都必须带 `/`：
     // XHTML 快照里 `<rect>` 找不到闭合会整份解析失败，图元直接变坏图。
     const selfClosing = VOID_TAGS.has(name) || /\/\s*$/.test(rest)
-    return `<${name}${sanitizeAttributes(rest, name)}${selfClosing ? ' />' : '>'}`
+    return `<${outputName}${sanitizeAttributes(rest, name)}${selfClosing ? ' />' : '>'}`
   })
 }
 
@@ -437,9 +446,6 @@ export function sanitizeHtmlSymbol(source, size) {
  * @returns {{ html: string, scripts: number, externalScripts: number }}
  */
 export function sanitizeHtmlSymbolLive(source) {
-  if (String(source ?? '').length > HTML_SYMBOL_MAX_SOURCE) {
-    throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
-  }
   const { rest, scripts } = splitScriptBlocks(htmlSymbolFragment(String(source ?? '')))
   const body = sanitizeHtmlSymbol(rest)
   const inline = scripts.filter((item) => !item.external)
@@ -653,7 +659,7 @@ function positionOf(source, offset) {
  * 因此「放行 `<script>`」不会变成数据外泄通道，也不会污染工作台样式（iframe 有自己的文档）。
  */
 
-/** 实时图元的 CSP：只允许内联脚本/样式与 data:/blob: 图片，网络面全关。 */
+/** 实时图元的 CSP：默认关闭网络；宿主可信运行时只允许加载声明过的脚本来源。 */
 export const HTML_LIVE_CSP = [
   "default-src 'none'",
   "script-src 'unsafe-inline'",
@@ -698,8 +704,6 @@ function splitScriptBlocks(fragment) {
   return { rest, scripts }
 }
 
-const MAX_LIVE_SCRIPT = 256 * 1024
-const MAX_LIVE_SCRIPTS = 32
 
 /**
  * 源码 → 可直接塞进 `<iframe srcdoc>` 的完整文档。
@@ -715,9 +719,6 @@ export function htmlLiveDocument(input) {
   const width = Number(input?.width) > 0 ? Number(input.width) : 128
   const height = Number(input?.height) > 0 ? Number(input.height) : 128
   const fragment = htmlSymbolFragment(String(input?.html ?? ''), { width, height })
-  if (fragment.length > HTML_SYMBOL_MAX_SOURCE) {
-    throw new Error(`HTML 图元源码不能超过 ${symbolLimitLabel(HTML_SYMBOL_MAX_SOURCE)}`)
-  }
   const { rest, scripts } = splitScriptBlocks(fragment)
   // 外链样式与远程资源在 CSP 下同样加载不了，提前拒绝比运行时静默空白更好。
   if (/@import/i.test(rest) || /url\(\s*['"]?\s*(?:https?:)?\/\//i.test(rest)) {
@@ -728,27 +729,26 @@ export function htmlLiveDocument(input) {
   const body = sanitizeHtmlSymbol(rest)
   const inline = scripts.filter((item) => !item.external)
   const externalScripts = scripts.length - inline.length
-  let total = 0
-  let truncated = false
-  const codes = []
-  for (const item of inline.slice(0, MAX_LIVE_SCRIPTS)) {
-    if (total + item.code.length > MAX_LIVE_SCRIPT) {
-      truncated = true
-      break
-    }
-    total += item.code.length
-    codes.push(item.code)
-  }
-  if (inline.length > MAX_LIVE_SCRIPTS) truncated = true
+  const truncated = false
+  const codes = inline.map(item => item.code)
+  const runtimeScripts = Array.isArray(input?.runtimeScripts) ? input.runtimeScripts : []
+  const runtimeOrigins = [...new Set(runtimeScripts.map((url) => new URL(String(url)).origin))]
+  const csp = HTML_LIVE_CSP.replace(
+    "script-src 'unsafe-inline'",
+    ["script-src 'unsafe-inline'", ...runtimeOrigins].join(' ')
+  )
   const style = `${HTML_LIVE_BASE_STYLE}${input?.palette ? paletteStyle(input.palette) : ''}`
   // 桥接脚本必须在作者脚本之前：作者要能直接用 `scada.onMessage`。
   // 作者脚本放 body 末尾，保证取元素时 DOM 已经存在。
   const bridge = `<script>${htmlLiveBridgeScript()}</script>`
+  const runtimeTags = runtimeScripts
+    .map((url) => `<script src="${escapeAttribute(String(url))}"></script>`)
+    .join('')
   const scriptTags = codes.map((code) => `<script>${code}</script>`).join('')
   const document =
     `<!doctype html><html><head><meta charset="utf-8">` +
-    `<meta http-equiv="Content-Security-Policy" content="${HTML_LIVE_CSP}">` +
-    `<style>${style}</style>${bridge}</head>` +
+    `<meta http-equiv="Content-Security-Policy" content="${csp}">` +
+    `<style>${style}</style>${bridge}${runtimeTags}</head>` +
     `<body class="${HTML_SYMBOL_ROOT_CLASS}">${body}${scriptTags}</body></html>`
   return { document, scripts: codes.length, externalScripts, externalScript: externalScripts > 0, truncated }
 }

@@ -6,6 +6,3 @@ modules:
   - ./studio/lib/biz/iot/*
   - ./studio/lib/*
 
-plugins:
-  - ./studio/build-tools/source-generation
-  - ./studio/build-tools/dto-analysis

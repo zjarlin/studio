@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-12",
+  "parentBase": "60c3b54b554b123e780dee5216d0f2d59c63a369",
+  "studioBase": "5e51a6f5387a0ec02084c08b65b5faf801e68076",
+  "workingTree": "uncommitted with unrelated concurrent edits",
+  "browser": "157.0.8103.78",
+  "checks": 38,
+  "typecheck": "passed",
+  "sourcePathsRelativeTo": "consumer repository root",
+  "sha256": {
+    "studio/packages/common/canvas-kernel/src/core/ComponentLayer.vue": "227a019fb1e3833fadfcc4a106645abd86bb17f0cada475fb518d3c65faf02d0",
+    "studio/packages/common/canvas-kernel/src/core/drawable-dom.ts": "e317c09f8c98cd8e85bddd72cd0b0d0bb9e0abd2dc3279aef03fbc1f4fb42936",
+    "studio/packages/common/canvas-kernel/src/core/useDrawableCanvas.ts": "684a47abf374417bc00e87f29940149b6734d7aa4a1e01b9420303376e6b6262",
+    "ui/scripts/verify-html-in-canvas.mjs": "13bb30fdf068fcc1c8358ae95e8b9502e62acf461f4b6449f544e998fe104379",
+    "ui/tsconfig.html-in-canvas.json": "8fd40ccb7047941ec59662a8aa07bf55eec77ea30ef5442224772f5eaa36c540",
+    "ui/scripts/html-in-canvas/Probe.vue": "b4ce5ffe940363368c6405b361497542896df1bf17f1114bcef5b0b5cde451a4",
+    "ui/scripts/html-in-canvas/Widget.vue": "1e4cbd3f8b9ed72177e6670c0df550e2c465b224ce459084d4771a945d135da6",
+    "ui/scripts/html-in-canvas/index.html": "c6cdd3165e376bb0077173ada68cdadb3b6e74ac7143363edbfb1a9720270cc5",
+    "ui/scripts/html-in-canvas/main.ts": "89247bd503b5c7150a5771d8d4ef292ad2a7e06beff5be3ceeb75a3182f639f4",
+    "ui/scripts/html-in-canvas/state.ts": "cf6480c0e943a5f4116d4d1fc55f7a40d41727867c30313e28ed408794e28dce"
+  },
+  "evidenceSha256": {
+    "chrome-157-dpr-matrix.json": "dc93140eb742b72b4d1ee0b29431b4e4cdb6c75c25ec94abe39f0b0828949220",
+    "native-dpr-2.png": "8c5683f3a1df8f684f0c2927d2c152a4b85e3405861a7833c1aba1160d4c2a8f"
+  }
+}

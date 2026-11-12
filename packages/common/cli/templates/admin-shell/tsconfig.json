@@ -22,6 +22,9 @@
       // studio 共享源码的裸入口（@ui-kit/host、@ui-kit/http、@ui-kit/components/*）：
       // vite 用 alias 解析，vue-tsc 只认 node_modules 里 file: 链接的那份源码。
       "@ui-kit/*": ["node_modules/@zjarlin/ui-kit/src/*"],
+      // 运行期配置中心：file: 依赖的源码在 studio 子模块里，指向 node_modules 的软链即可。
+      "@zjarlin/config-center": ["node_modules/@zjarlin/config-center/src/index.ts"],
+      "@zjarlin/config-center/*": ["node_modules/@zjarlin/config-center/src/*"],
       // 系统管理 REST 的唯一实现（宿主直接引用，不再保留 src/api 转发层）。
       "@zjarlin/system-api/*": ["node_modules/@zjarlin/system-api/src/*"],
       // file: 依赖的源码在 studio 子模块里，它自身的裸依赖（element-plus、@vue/devtools-* 等）
@@ -32,5 +35,5 @@
     "jsx": "preserve",
     "jsxImportSource": "vue"
   },
-  "include": ["src/**/*.ts", "src/**/*.vue", "vite.config.ts", "app.config.json"]
+  "include": ["src/**/*.ts", "src/**/*.vue", "vite.config.ts"]
 }

@@ -26,9 +26,9 @@
     "@element-plus/icons-vue": "2.3.1",
     "@purge-icons/generated": "^0.9.0",
     "@vueuse/core": "^10.9.0",
+    "@zjarlin/config-center": "file:../studio/packages/common/config-center",
     "@zjarlin/devtools": "file:../studio/packages/common/devtools",
     "@zjarlin/element-picker": "file:../studio/packages/common/element-picker",
-    "@zjarlin/metadata-service-ui": "file:../studio/packages/common/metadata-service",
     "@zjarlin/permission-meta": "file:../studio/packages/common/permission-meta",
     "@zjarlin/system-api": "file:../studio/packages/system/system-api",
     "@zjarlin/system-file-ui": "file:../studio/packages/system/system-file",
@@ -50,7 +50,10 @@
     "vue-router": "4.4.5",
     "vue-types": "^5.1.1",
     "@zjarlin/page-agent": "file:../studio/packages/common/page-agent",
-    "deep-chat": "2.5.1"
+    "deep-chat": "2.5.1",
+    "@zjarlin/runtime-crud-ui": "file:../studio/packages/common/runtime-crud",
+    "@smallwei/avue": "3.9.5",
+    "sortablejs": "1.15.6"
   },
   "devDependencies": {
     "@types/lodash-es": "^4.17.12",
@@ -70,6 +73,12 @@
     "vite": "8.3.6",
     "vite-plugin-purge-icons": "^0.10.0",
     "vite-plugin-vue-devtools": "8.2.1",
-    "vue-tsc": "3.3.11"
+    "vue-tsc": "3.3.11",
+    "@types/sortablejs": "1.15.9"
+  },
+  "overrides": {
+    "@smallwei/avue": {
+      "axios": "$axios"
+    }
   }
 }

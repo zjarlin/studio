@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { onBeforeUnmount, type Component } from 'vue'
+import {
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  ref,
+  type Component,
+  type ComponentPublicInstance
+} from 'vue'
 import type { EventPayload, NodeDataRequest, SymbolNodeView } from '../plugin/types.d.mts'
+import { useDrawableCanvas } from './useDrawableCanvas'
+import type { DrawableCanvas } from './drawable-dom'
 
 interface ComponentNode {
   node: SymbolNodeView
@@ -20,18 +29,51 @@ const props = defineProps<{
   nodes: ComponentNode[]
   viewport: { x: number; y: number; scale: number }
   editing: boolean
+  /** 自动选择原生绘制；宿主可显式保留普通 DOM。 */
+  renderer?: 'auto' | 'dom'
+  /** transform/opacity 等合成动画需要主动请求 paint，静态组件默认不轮询。 */
+  continuous?: boolean
 }>()
 const emit = defineEmits<{
   event: [payload: EventPayload]
   request: [request: NodeDataRequest]
 }>()
 let unmounted = false
+let inactive = false
+onActivated(() => {
+  inactive = false
+})
+onDeactivated(() => {
+  inactive = true
+})
+const root = ref<HTMLElement>()
+const canvas = ref<DrawableCanvas>()
+const elements = new Map<string, HTMLElement>()
+function setElement(id: string, element: Element | ComponentPublicInstance | null) {
+  if (element instanceof HTMLElement) {
+    elements.set(id, element)
+  } else {
+    elements.delete(id)
+  }
+}
+const { native, reason, requestPaint, paintCount } = useDrawableCanvas(root, canvas, {
+  items: () =>
+    props.nodes.flatMap((item) => {
+      const element = elements.get(item.node.id)
+      return element ? [{ ...item, element }] : []
+    }),
+  viewport: () => props.viewport,
+  renderer: () => props.renderer ?? 'auto',
+  continuous: () => props.continuous ?? false
+})
+defineExpose({ renderer: native, reason, requestPaint, paintCount })
 onBeforeUnmount(() => {
   unmounted = true
+  elements.clear()
 })
 function dispatch(payload: EventPayload, item: ComponentNode) {
   // 旧组件卸载时发出的事件不能落到已删除或替换的节点上。
-  if (unmounted || props.editing || !props.nodes.includes(item)) {
+  if (unmounted || inactive || props.editing || !props.nodes.includes(item)) {
     return
   }
   emit('event', { ...payload, nodeId: item.node.id })
@@ -54,48 +96,60 @@ function listeners(item: ComponentNode) {
 
 // 取数请求只承载参数；鉴权、接口调用和错误提示由宿主完成，组件不直接访问网络。
 function requestData(request: Omit<NodeDataRequest, 'nodeId'>, item: ComponentNode) {
-  if (unmounted || !props.nodes.includes(item)) {
+  if (unmounted || inactive || !props.nodes.includes(item)) {
     return
   }
-  emit('request', { ...request, nodeId: item.node.id, params: { ...request.params } })
+  emit('request', {
+    ...request,
+    nodeId: item.node.id,
+    params: { ...request.params }
+  })
 }
 </script>
 
 <template>
   <div
+    ref="root"
     class="component-layer"
-    :style="{
-      transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})`
-    }"
+    :data-renderer="native ? 'canvas' : 'dom'"
+    :data-renderer-reason="reason"
   >
-    <div
-      v-for="item in nodes"
-      :key="item.node.id"
-      class="component-node"
-      :data-component-node="item.node.id"
-      :data-component-symbol="item.node.symbol"
-      :style="{
-        width: item.width + 'px',
-        height: item.height + 'px',
-        pointerEvents: editing && item.interactive !== true ? 'none' : 'auto',
-        transform: `translate(${item.x}px, ${item.y}px) rotate(${item.rotation}deg) scale(${item.scale})`
-      }"
-      @click="dispatch({ type: 'CLICK' }, item)"
-      @dblclick="dispatch({ type: 'DOUBLE_CLICK' }, item)"
-      @pointerdown="dispatch({ type: 'POINTER_DOWN' }, item)"
-      @pointerup="dispatch({ type: 'POINTER_UP' }, item)"
-      @pointerenter="dispatch({ type: 'ENTER' }, item)"
-      @pointerleave="dispatch({ type: 'LEAVE' }, item)"
-    >
-      <component
-        :is="item.component"
-        :node="item.node"
-        :config="item.node.config"
-        :data="item.data"
-        :editing="editing"
-        v-bind="listeners(item)"
-      />
-    </div>
+    <canvas ref="canvas" v-show="native" class="component-canvas" />
+    <Teleport :to="canvas" :disabled="!native">
+      <div
+        v-for="item in nodes"
+        :key="item.node.id"
+        :ref="(element) => setElement(item.node.id, element)"
+        class="component-node"
+        drawable=""
+        :inert="editing && item.interactive !== true"
+        :data-component-node="item.node.id"
+        :data-component-symbol="item.node.symbol"
+        :style="{
+          width: item.width + 'px',
+          height: item.height + 'px',
+          pointerEvents: editing && item.interactive !== true ? 'none' : 'auto',
+          transform: native
+            ? undefined
+            : `translate(${viewport.x + item.x * viewport.scale}px, ${viewport.y + item.y * viewport.scale}px) rotate(${item.rotation}deg) scale(${item.scale * viewport.scale})`
+        }"
+        @click="dispatch({ type: 'CLICK' }, item)"
+        @dblclick="dispatch({ type: 'DOUBLE_CLICK' }, item)"
+        @pointerdown="dispatch({ type: 'POINTER_DOWN' }, item)"
+        @pointerup="dispatch({ type: 'POINTER_UP' }, item)"
+        @pointerenter="dispatch({ type: 'ENTER' }, item)"
+        @pointerleave="dispatch({ type: 'LEAVE' }, item)"
+      >
+        <component
+          :is="item.component"
+          :node="item.node"
+          :config="item.node.config"
+          :data="item.data"
+          :editing="editing"
+          v-bind="listeners(item)"
+        />
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -108,6 +162,15 @@ function requestData(request: Omit<NodeDataRequest, 'nodeId'>, item: ComponentNo
 }
 .component-node {
   position: absolute;
+  left: 0;
+  top: 0;
   transform-origin: 0 0;
+}
+.component-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 </style>

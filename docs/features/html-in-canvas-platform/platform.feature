@@ -12,8 +12,10 @@ Feature: HTML-in-Canvas 的平台可用性与版本门槛
     - Electron 46.0.0-alpha.9 / Chromium 159：默认可用，零 flag。
     - 实验目录：/tmp/cuiprobe（p*.html + run*.cjs）、/tmp/hice/{e44,e46}。
 
-  背景：项目当前锁定 electron 44.4.5（见 templates/desktop/package.json）。
-  结论是**必须升级**，否则「DOM 图元跟着画布动」这件事做不到。
+  本次 ComponentLayer 切片在 Chrome for Testing 157.0.8103.78、Linux/Xvfb、
+  DPR 1/1.5/2 验收；证据归档到 ../../finished/html-in-canvas-component-layer/。
+  Electron 本轮没有升级或复测。44.4.5 原生路径不可用时走普通 DOM，
+  原生桌面验收与升级仍是 P2 待办，不能把 Chrome 的结果挪用于 Electron。
 
   Background:
     Given 判定只认「画得出像素」且「命中区跟着绘制坐标走」两件事同时成立
@@ -26,7 +28,7 @@ Feature: HTML-in-Canvas 的平台可用性与版本门槛
     Scenario: P1.1 探测必须同时检查绘制与几何两条腿
       Given 一个候选运行环境
       When 执行能力探测
-      Then 至少检查 `2d.getContext('2d').drawElementImage` 是函数
+      Then 至少检查 `canvas.getContext('2d').drawElementImage` 是函数
       And 至少检查 `canvas.requestPaint` 是函数
       And 必须额外检查 `canvas.updateElementGeometry` 或 `elementFromPoint` 跟随绘制坐标
       And 只查前两项的实现（如 canvas-ui 的 supportsHtmlInCanvas）会把 Electron 44 误判为可用
@@ -59,7 +61,7 @@ Feature: HTML-in-Canvas 的平台可用性与版本门槛
       When 决定升级目标
       Then 优先升到 46 稳定版（零 flag，不自带实验开关负担）
       And 若必须停在 45，则必须显式 `appendSwitch('enable-experimental-web-platform-features')`
-      And 44.4.5 不得作为承载 DOM 图元的版本
+      And 44.4.5 不得启用原生 drawable 路径，普通 DOM 回退仍可用
       # 实测：44.4.5 + flag 时 btn.getBoundingClientRect() 恒为布局位置 20,10，
       # 而像素画在 80,50 —— 视觉与命中区分离，见 /tmp/cuiprobe/b44.txt
 
@@ -95,6 +97,7 @@ Feature: HTML-in-Canvas 的平台可用性与版本门槛
 
     @acceptance
     Scenario: 不得用单一版本的结果代表全部环境
-      Given 任一标记为完成的 Scenario
+      Given 平台矩阵标记为完成
       Then 必须写明 Electron 版本 + Chromium 版本 + 是否加 flag
       And 至少覆盖 Web（Chrome）与桌面（Electron）两条路径
+      And 仅 Chrome 的实现切片单独归档，不得据此标记平台矩阵全部完成

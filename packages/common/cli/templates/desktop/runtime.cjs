@@ -113,10 +113,10 @@ function createProtocolHandler(renderer, backendOrigin, configuration, fetcher =
   const apiBase = configuration.apiBase.replace(/\/$/, "");
   const basePath = configuration.basePath;
   if (!/^\/(?!\/)/.test(apiBase) || apiBase.includes("?") || apiBase.includes("#")) {
-    throw new Error("Desktop requires a relative API prefix in ui/app.config.json");
+    throw new Error("Desktop requires a relative API prefix in ui/.env 的 VITE_API_BASE");
   }
   if (!basePath.startsWith("/") || !basePath.endsWith("/") || basePath.startsWith("//")) {
-    throw new Error("Desktop requires an absolute UI basePath ending with /");
+    throw new Error("Desktop requires an absolute UI basePath starting with /");
   }
   return async (request) => {
     const url = new URL(request.url);

@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import type { Group } from 'leafer-ui'
 import type { CanvasEventType } from '../events/event-map.d.mts'
+import type { SymbolTemplateParameter } from '../catalog/catalog.mjs'
 
 /** 图元零件：路径或文本，fill/stroke 使用调色板语义键。 */
 export interface SymbolPart {
@@ -34,7 +35,7 @@ export interface SymbolDefinition {
   parts: SymbolPart[]
   ports: SymbolPort[]
   signals: string[]
-  template?: { source: string; parameters?: Array<{ name: string; type: 'number' | 'string' | 'boolean'; value: unknown }> }
+  template?: { source: string; parameters?: SymbolTemplateParameter[] }
   html?: { source: string; parameters?: Array<{ name: string; type: 'number' | 'string' | 'boolean'; value: unknown }>; script?: string }
   /**
    * 组件图元：声明「用宿主注册的哪个 Vue 组件来画」。
@@ -149,6 +150,8 @@ export interface SymbolPlugin {
    * 默认仅运行态挂载，保持既有图元行为不变。
    */
   previewComponent?: boolean
+  /** 模板参数用于图库静态预览和画布运行时求值。 */
+  template?: SymbolDefinition['template']
   render?: (context: SymbolRenderContext) => void | (() => void)
   properties?: PropertyContribution[]
   events?: EventContribution[]

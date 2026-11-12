@@ -19,8 +19,8 @@ Repeatable 迁移渲染，不读取业务数据库、不负责实体建表或 St
 SQLite JSON 使用转义后的文本字面量，不使用 PostgreSQL DO 块、dollar quoting 或 JSONB cast。
 表由 `lowcode-runtime` 的版本化迁移创建，SQLite 缺少表时必须失败；不得跳过契约写入。
 
-生成资源由 `source-generation.packageContributorMetadata` 同时写入两个目录。只修改本生成器
-或 LSI 来源，不修改打包目录与各功能库中的可推导 SQL。
+Studio 的 source-generation 构建插件已移除：本生成器不再有自动打包钩子，生成资源由调用方显式
+写入目标模块的 `db/migration` 与 `db/migration-sqlite`。只修改本生成器或 LSI 来源，不修改各功能库中的可推导 SQL。
 
 ## 验证
 

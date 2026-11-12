@@ -36,7 +36,7 @@ reproducible.
 
 ## 用户目录与升级
 
-`paths.cjs` 按稳定的 `ui/app.config.json.appId` 解析目录。macOS 与 Linux 采用 XDG，
+`paths.cjs` 按稳定的 `ui/.env` 里 `VITE_APP_ID` 解析目录。macOS 与 Linux 采用 XDG，
 环境变量必须是绝对路径；空值或相对路径采用默认值。显示名称和应用版本不参与目录命名。
 
 | 类别 | 默认位置，末尾均为 `code-studio/desktop/<appId>` | 内容 |
@@ -121,7 +121,7 @@ The desktop target currently requires source infrastructure. The new local
 provider has not been published in the platform artifacts yet; generation rejects
 published mode before changing host files instead of mixing source and Maven dependencies.
 
-ui/app.config.json must use a relative API prefix (for example /admin-api). HTTP
+ui/.env 的 VITE_API_BASE must use a relative API prefix (for example /admin-api). HTTP
 requests are proxied; WebSocket applications need a separate transport adapter.
 desktop.yaml is loaded after the host's prod configuration. Existing hosts must
 forward CLI arguments to EngineMain and consume database migrationLocations.

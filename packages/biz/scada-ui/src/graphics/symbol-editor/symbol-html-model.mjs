@@ -9,7 +9,8 @@ import {
   htmlSymbolVariables,
   htmlSymbolWarnings,
   renderHtmlSymbol,
-  sanitizeHtmlSymbol
+  sanitizeHtmlSymbol,
+  sanitizeHtmlSymbolLive
 } from '../../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import { guessParameter } from './symbol-template-model.mjs'
 
@@ -67,7 +68,7 @@ export function htmlPreview(source, parameters, runtime = {}, script = '', size 
   const values = evaluateHtmlSymbolScript(script, scope)
   // 尺寸只影响「裸 SVG 片段」的兜底 viewBox，正常 HTML 与之无关。
   const box = { width: size.width ?? 128, height: size.height ?? 128 }
-  return sanitizeHtmlSymbol(renderHtmlSymbol(source, { ...scope, ...values }, box), box)
+  return sanitizeHtmlSymbolLive(renderHtmlSymbol(source, { ...scope, ...values }, box)).html
 }
 
 /**
@@ -109,6 +110,7 @@ export function symbolContentFromHtml(input) {
     signals: input?.signals ?? [],
     html: {
       source,
+      ...(input?.vueSource ? { vueSource: input.vueSource } : {}),
       parameters: parameters.filter((entry) => !derived.has(entry.name)),
       ...(script.trim() ? { script } : {})
     }

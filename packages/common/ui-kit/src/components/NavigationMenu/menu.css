@@ -16,6 +16,25 @@
   white-space: nowrap;
 }
 
+.navigation-menu [draggable='true'] > .el-sub-menu__title,
+.navigation-menu .el-menu-item[draggable='true'] {
+  cursor: grab;
+}
+
+.navigation-menu__dragging {
+  opacity: 0.45;
+}
+
+.navigation-menu .navigation-menu__drop-before > .el-sub-menu__title,
+.navigation-menu .el-menu-item.navigation-menu__drop-before {
+  box-shadow: inset 0 3px var(--el-color-primary);
+}
+
+.navigation-menu .navigation-menu__drop-after > .el-sub-menu__title,
+.navigation-menu .el-menu-item.navigation-menu__drop-after {
+  box-shadow: inset 0 -3px var(--el-color-primary);
+}
+
 :is(.navigation-menu, .navigation-menu-popper) .is-active > .el-sub-menu__title {
   color: var(--left-menu-text-active-color, var(--el-color-primary));
 }

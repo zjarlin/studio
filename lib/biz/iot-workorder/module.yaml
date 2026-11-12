@@ -4,7 +4,6 @@ description: "运维工单：保养、维修、巡检与故障上报。iot-platf
 
 apply:
   - ../../../build-config/persistence.module-template.yaml
-  - ../../../build-config/code-studio.module-template.yaml
   - ../../../build-config/dependency-injection.module-template.yaml
   - ../../../build-config/http-contract.module-template.yaml
 
@@ -27,7 +26,6 @@ test-dependencies:
   # 集成测试复用 iot-test-support 的 AssemblyTestContext（租户/登录主体上下文）与 SQLite 迁移运行器。
   - ../iot/iot-test-support
   # IotRepairControllerTest 直接装 OpenAPI 控制器校验接口契约。
-  - ../../common/openapi/impl-openapi-ktor
   - $libs.ktor.server.test.host
 
 settings:

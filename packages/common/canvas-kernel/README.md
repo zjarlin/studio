@@ -4,9 +4,9 @@
 
 仓库内通过 `@zjarlin/canvas-kernel` 或 `packages/common/canvas-kernel/src/index.ts` 消费。当前未发布为独立 npm 制品。
 
-- 公共入口：`ui/src/index.ts`
-- 插件契约：`ui/src/plugin/types.d.mts`
-- 内置工业插件：`ui/src/plugin/industrial-symbols.mjs`
+- 公共入口：`src/index.ts`
+- 插件契约：`src/plugin/types.d.mts`
+- 内置工业插件：`src/plugin/industrial-symbols.mjs`
 - 插件开发 Skill：`skills/symbol-plugin-authoring/SKILL.md`
 - Agent 使用与验证边界：[`AGENTS.md`](./AGENTS.md)
 
@@ -47,20 +47,16 @@ const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPa
 ```
 
 - 求值复用模板的表达式白名单（`{{ 表达式 }}`，无函数调用），变量自动成为图元参数；`resolveSymbolHtml()` 与 `resolveSymbolParts()` 并列，同样支持节点 `config` 覆盖与运行期 `value/state/label`。
-- 清洗是硬边界：丢弃 `script/iframe/object/embed/link/meta/base/form/input/button/textarea/select/audio/video/canvas`、`on*` 事件属性、`javascript:`/`vbscript:` 与远程 URL；`@import` 和外链 `url()` 直接报错。图片只允许 `data:image/{png,jpeg,svg+xml}` 与 `#` 锚点。
+- 静态快照清洗丢弃脚本，实时文档保留内联脚本并在隔离 iframe 中运行；两者都丢弃 `iframe/object/embed/link/meta/base/audio/video`、`on*` 事件属性、`javascript:`/`vbscript:` 与远程 URL。表单控件、Canvas 与 SVG 定义保留；`@import` 和外链 `url()` 直接报错。图片只允许 `data:image/{png,jpeg,svg+xml}` 与 `#` 锚点。
 - 快照用 `<foreignObject>` 包成 SVG data URL，交给 `Image` 绘制：**不依赖 html-in-canvas 新 API**，Electron 与旧 Chromium 都能显示；同一份产物同时服务画布、缩略图、大屏与 SVG 导出，不产生第二套图形协议。
 - 取色通过 CSS 变量注入（`--sym-body/outline/muted/accent/accent-dim/warm`），随主题与状态变化。
 - `template` 与 `html` 互斥，同时存在会被 `validateSymbolDefinition` 拒绝。
 
-### 源码体积上限：1 MiB
+### 源码体积边界
 
-`src/template/symbol-limits.mjs` 是唯一的数字来源，`SYMBOL_SOURCE_MAX_LENGTH = 1024 * 1024`：
+模板、HTML、SVG、Vue 原始源码及路径 `d` 不设字符上限；取值脚本也不设字符或行数上限，实时内联脚本不截断。单条资产仍受后端 4 MiB 总字节边界约束，部件数量与资源安全校验保留。
 
-- 模板 / HTML / 标准 SVG 的 `source`、单个路径部件 `d`、以及 JVM 侧 `ScadaAssetValidation` 的四处校验共用同一个上限；
-- 报错文案由 `symbolLimitLabel()` 生成，例如 `图元 HTML 源码不能超过 1048576 个字符（1 MiB）`，作者不必自己换算；
-- 为什么不是 64 KiB：矢量描摹出来的图标一条 `d` 常有几十万字符，64 KiB 会把「刚生成就能用」的图元挡在门外；单条资产仍有 4 MiB 的落库上限兜底；
-- 改这个数字必须三处同步（本模块、`catalog.mjs` 的 `validateSymbolDefinition`、JVM 的 `ScadaAssetValidation.kt`），两边各写一份就会「前端能存、后端拒绝」；
-- `HTML_SYMBOL_MAX_SCRIPT`（8 KiB，取值脚本）与它无关，不要一起放大。
+Vue SFC 由宿主 `scada-ui` 按需编译成 HTML，内核不引入 Vue / DOM / eval。`html.vueSource` 保留原始 SFC，`html.source` 保存运行产物。Vue 运行产物只在 `sandbox="allow-scripts"` 的隔离 iframe 执行，静态 SVG 导出不执行脚本。
 
 ### 裸 SVG 片段自动补外壳
 
@@ -86,7 +82,7 @@ renderHtmlSymbol('<i v-for="r in rows">{{ r }}</i>', { rows: ['A', 'B'] }) // '<
 
 - 表达式仍是 `expression.mjs` 白名单，`v-for` 的局部变量不进参数表（`htmlTemplateVariables` 与 `htmlSymbolVariables` 同源）；
 - `@click` 与非白名单指令（`v-model`、`v-html`…）**明确报错并给出替代入口**，不静默丢弃；
-- 不做「运行时跑 Vue」：Vue 运行时编译需要 `new Function`，桌面宿主 CSP 为 `script-src 'self'`，放开会波及整个工作台。
+- HTML 指令继续使用纯表达式解释器；完整 Vue SFC 在宿主编辑期预编译，再通过现有隔离 iframe 运行，不增加 `unsafe-eval`。
 
 ### 取值脚本引擎注入
 
@@ -149,3 +145,12 @@ export default defineComponent({
 - **必须是真实 `.tsx` 文件**：虚拟模块（`load()` 返回 JSX 字符串、无扩展名）会让 esbuild 按 `ts` 解析，`jsx: preserve` 原样透传 JSX，Vite `import-analysis` 随后报 `Failed to parse source`。写到磁盘上的 `.tsx` 正常。
 - 跨仓加载（studio 组件被 `ui` 的 Vite 直接引用）时，`resolve.dedupe` 需要包含 `vue`、`vue-router`、`vue-i18n` 与 Leafer 相关包，否则会出现两份 Vue。
 - 编译按源码缓存；失败抛 `SymbolTemplateError`，带 `line/column/detail`。
+
+
+## ComponentLayer 的 HTML-in-Canvas
+
+`src/core/ComponentLayer.vue` 对构建期注册的 Vue 组件自动启用独立 drawable canvas；能力缺失、paint 超时或绘制异常时回退到普通 DOM，保留同一 Vue 实例。`renderer="dom"` 可强制 DOM；`continuous` 默认关闭，合成动画按需开启。实际绘制只发生在叠层自己的 paint 事件，不修改 Leafer 主画布。
+
+可信 Vue 组件无需新增模板解释器或 unsafe-eval。作者 HTML 的 iframe sandbox、图元表达式与业务取值脚本保留；DOM 光栅化本身不是隔离。独立叠层不会自动进入 Leafer 的主画布导出。
+
+[实现、验收证据与限制](../../../docs/finished/html-in-canvas-component-layer/README.md)。消费仓库 `ui/` 下使用 `npm run test:html-in-canvas:types` 和 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`；浏览器需支持相关 API 的 headed Chrome 环境，本次验收版本为 157.0.8103.78。

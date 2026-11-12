@@ -194,7 +194,7 @@ export function drawingReadings(
       }
       // 接口取值：宿主按 API 资产轮询后把结果按节点 ID 传进来，
       // 质量与新鲜度判据和点位读数保持同一套，不另写一份「接口值怎么算过期」。
-      if (binding.api) {
+      if (binding.api || binding.source) {
         const entry = apiValues[node.id]
         if (!entry) {
           return [node.id, { state: 'offline', status: 'missing' }]
@@ -203,7 +203,7 @@ export function drawingReadings(
           return [node.id, { state: 'offline', status: 'bad', quality: String(entry.error) }]
         }
         const sampledAt = Number(entry.sampledAt)
-        if (!Number.isFinite(sampledAt) || now - sampledAt > (binding.api.maxAgeMillis ?? binding.maxAgeMillis)) {
+        if (!Number.isFinite(sampledAt) || now - sampledAt > (binding.api?.maxAgeMillis ?? binding.maxAgeMillis)) {
           return [node.id, { state: 'offline', status: 'stale', sampledAt }]
         }
         if (entry.value == null) {

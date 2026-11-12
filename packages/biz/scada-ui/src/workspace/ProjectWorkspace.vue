@@ -335,8 +335,6 @@ async function importBundle(event: Event) {
     />
     <header class="workspace-toolbar">
       <div class="project-tools">
-        <ElIcon class="project-icon"><Folder /></ElIcon>
-        <strong class="current-project">{{ t('scada.tenant') }}</strong>
         <!-- 工程包导入属于低频维护动作，和导出成对收在「更多操作」里，不占常驻工具栏。 -->
         <input
           v-if="!designerMode && capabilities.bundles"
@@ -486,6 +484,7 @@ async function importBundle(event: Event) {
             v-else-if="tool === 'views'"
             :views="views"
             :start-view-id="startViewId"
+            :plugins="SCADA_SYMBOL_PLUGINS"
             :disabled="controlsDisabled"
             :can-recycle="capabilities.archivedViews"
             @open="changeEditor"

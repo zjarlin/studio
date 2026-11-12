@@ -1,4 +1,12 @@
-export type InspectorTab = 'basic' | 'decoration' | 'motion' | 'interaction' | 'data'
+export type InspectorTab =
+  | 'capabilities'
+  | 'basic'
+  | 'geometry'
+  | 'color'
+  | 'decoration'
+  | 'motion'
+  | 'interaction'
+  | 'data'
 
 export declare const INSPECTOR_TABS: readonly InspectorTab[]
 export declare const DEFAULT_INSPECTOR_TAB: InspectorTab

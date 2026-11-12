@@ -24,15 +24,12 @@ export const messages: Record<string, string> = {
   'system.dictData': '字典数据',
   'system.loginlog': '登录日志',
   'system.operatelog': '操作日志',
+  'data': '数据管理',
   'infra.config': '参数配置',
   'infra.file': '文件管理',
   'infra.fileConfig': '文件配置',
   'infra.apiAccessLog': 'API 访问日志',
   'infra.apiErrorLog': 'API 错误日志',
-  // 元数据管理和接口文档页由页面包的文件路由注册，默认菜单目录里没有对应条目，
-  // 路由 meta.titleKey 会退化成路径本身；按路径登记中文标题，供页签与面包屑使用。
-  'infra/metadata': '元数据管理',
-  'infra/metadata/api-docs': '接口文档',
   'system.demoNotice': '演示模式：数据仅保存在当前浏览器，尚未连接后端。',
   'home.systemDescription': '维护用户、角色和组织，体验完整的管理页面。',
   'home.infraDescription': '管理应用参数、文件与接口日志。',

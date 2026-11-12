@@ -135,13 +135,8 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(172px, 21%, 232px);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-}
-/* 未选中对象时右栏只剩一条窄工具轨：画布必须吃掉这部分宽度，
-   否则设计器右侧长期挂一块空白，做页面时有效画布明显变窄。 */
-.drawing-workspace.properties-collapsed {
-  grid-template-columns: minmax(0, 1fr) 44px;
 }
 .drawing-workspace .symbol-palette {
   grid-column: 1 / -1;
@@ -150,49 +145,6 @@
 .drawing-workspace .drawing-main {
   grid-column: 1;
   grid-row: 2;
-}
-.drawing-workspace .object-properties {
-  grid-column: 2;
-  grid-row: 2;
-}
-
-/* IDE/CAD 工作区：右栏是覆盖式属性浮层，画布铺满整行，
-   图元横条仍占第一行；收起图元条只损失一行高度，不再牺牲一列宽度。 */
-.drawing-workspace.cad-layout {
-  position: relative;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-}
-/* 属性浮层与绘图区共用同一格：贴右缘覆盖画布，不再单独占一列。
-   上方留出 48px 让出工具条，属性面板永远压不到「基本图形 / 绘图指令」。 */
-.drawing-workspace.cad-layout .object-properties {
-  grid-column: 1;
-  grid-row: 2;
-  z-index: 8;
-  justify-self: end;
-  align-self: start;
-  max-height: calc(100% - 56px);
-  margin: 48px 8px 8px 0;
-  /* 宽度按工作区而非视口算：视口 26vw 在窄后台里会吃掉画布近三分之一。 */
-  width: clamp(216px, 24%, 320px);
-  border: 1px solid var(--scada-border);
-  border-radius: 10px;
-  box-shadow: 0 18px 48px var(--scada-shadow);
-}
-/* 选中对象时画布上有浮动工具条：它压不到属性浮层（浮层在同层且 z-index 更高），
-   因此浮层不再为它下移，只保留顶部 48px 让出绘图工具条。 */
-.drawing-workspace.cad-layout .object-properties.is-collapsed {
-  align-self: end;
-  max-height: 92px;
-  width: 44px;
-  padding: 6px 4px;
-  align-items: center;
-  border-radius: 9px;
-  overflow: hidden;
-}
-.drawing-workspace.cad-layout .object-properties.is-collapsed .properties-toggle {
-  position: static;
-  margin: 0 0 6px;
 }
 .cad-layout .library-heading {
   height: 36px;
@@ -330,11 +282,6 @@
   min-width: 0;
   min-height: 0;
 }
-/* 浮动画布工具条：绝对定位在画布容器里，按锚点像素摆放。 */
-.canvas-selection-bar {
-  position: absolute;
-  z-index: 6;
-}
 .canvas-stage {
   flex: 1;
   position: relative;
@@ -388,78 +335,12 @@
   color: var(--scada-text-faint);
   font-size: 14px;
 }
-.object-properties {
-  position: relative;
-  padding: 16px 14px 12px;
-  background: var(--scada-bg-panel);
-  border-left: 1px solid var(--edge);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-}
-.object-properties.is-collapsed {
-  padding: 6px 4px;
-  align-items: center;
-  overflow: hidden;
-}
-.object-properties.is-collapsed h2 {
-  display: none;
-}
-.properties-toggle {
-  position: absolute;
-  top: 8px;
-  left: -11px;
-  z-index: 2;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--scada-border);
-  background: var(--scada-bg-raised);
-  color: var(--scada-text-muted);
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-}
-.object-properties.is-collapsed .properties-toggle {
-  position: static;
-  flex: 0 0 auto;
-  margin: 0 0 6px;
-}
-.properties-rail-label {
-  margin: 0 0 6px;
-  color: var(--scada-text-faint);
-  font-size: 10px;
-  letter-spacing: 0.22em;
-  writing-mode: vertical-rl;
-  white-space: nowrap;
-}
-.selected-preview {
-  height: 104px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 13px;
-  border: 1px solid var(--scada-border);
-  border-radius: 6px;
-  background: radial-gradient(ellipse, var(--scada-preview-from), var(--scada-bg-raised));
-}
-.selected-preview svg {
-  width: 96px;
-  height: 96px;
-}
-.selected-kind {
-  color: var(--scada-text-muted);
-  text-align: center;
-  font-size: 11px;
-  margin: 9px 0 4px !important;
-}
 .object-properties :deep(label) {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-top: 13px;
-  font-size: 11px;
+  margin-top: 3px;
+  font-size: 12px;
   color: var(--scada-text-dim);
 }
 .object-properties :deep(.geometry-control) {
@@ -476,13 +357,6 @@
   color: var(--scada-text-faint);
   font-size: 10px;
   pointer-events: none;
-}
-.position-fields {
-  display: flex;
-  gap: 9px;
-}
-.position-fields label {
-  width: 50%;
 }
 .object-properties :deep(.event-bindings) {
   margin-top: 16px;
@@ -634,58 +508,6 @@
     grid-template-columns: minmax(0, 1fr);
     min-height: 650px;
   }
-  .object-properties {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    border-top: 1px solid var(--edge);
-  }
-  /* 窄屏把属性栏放到第三行，收窄没有意义：保留可折叠但按整行计算。 */
-  .drawing-workspace.properties-collapsed {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .drawing-workspace .drawing-main,
-  .drawing-workspace .object-properties {
-    grid-column: 1;
-  }
-  .drawing-workspace .object-properties {
-    grid-row: 3;
-  }
-  .object-properties.is-collapsed {
-    flex-direction: row;
-    justify-content: flex-start;
-    padding: 6px 10px;
-  }
-  .object-properties.is-collapsed .properties-toggle {
-    position: static;
-    margin: 0;
-  }
-  .object-properties h2 {
-    width: 100%;
-  }
-  .selected-preview {
-    width: 70px;
-    height: 70px;
-    margin: 0;
-  }
-  .selected-preview svg {
-    width: 60px;
-    height: 60px;
-  }
-  .object-properties label {
-    margin: 0;
-    max-width: 160px;
-  }
-  .port-summary {
-    padding: 0;
-  }
-  .selection-empty {
-    padding: 4px;
-  }
-  .selection-empty > span {
-    display: none;
-  }
 }
 
 @media (max-width: 650px) {
@@ -701,9 +523,6 @@
   }
   .drawing-main {
     min-height: 540px;
-  }
-  .object-properties {
-    border-left: 0;
   }
   .library-heading {
     padding: 0 8px;
@@ -723,4 +542,11 @@
 }
 .runtime-mode .drawing-workspace .drawing-main {
   grid-row: 1;
+}
+
+.industrial-library.is-fill .drawing-workspace {
+  min-height: 0;
+}
+.industrial-library.is-fill .drawing-main {
+  min-height: 0;
 }

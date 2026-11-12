@@ -34,14 +34,7 @@ class IotModuleBoundaryTest {
     }
 
     @Test
-    fun `可编辑源码分区覆盖叶子功能且契约保留迁移身份`() {
-        val layout = root.resolve("iot-contracts/source-layout.properties").readText()
-        listOf("scada", "protocol", "assembly", "product", "device").forEach { feature ->
-            assertTrue(layout.contains("site.addzero.biz.iot.$feature=../iot-$feature/src/main/kotlin"))
-        }
-        // 手写规则契约归 contracts，生成的控制器与服务归规则实现模块。
-        assertTrue(layout.contains("site.addzero.biz.iot.rule=./src/main/kotlin"))
-        assertTrue(layout.contains("site.addzero.biz.iot.rule.generated=../iot-rule/src/main/kotlin"))
+    fun `契约保留迁移身份且生产依赖无环`() {
         val manifest = root.resolve("iot-contracts/module.yaml").readText()
         assertTrue(manifest.contains("runtimeContractModule: \":lib:biz:iot\""))
         assertTrue(root.resolve("iot-contracts/src/main/resources/db/migration/R__lowcode_runtime_contract_lib_biz_iot.sql").exists())

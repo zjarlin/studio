@@ -124,28 +124,22 @@ control plane are not ported. Builds are paused initially and perform startup sm
 
 ## Submodule Contract
 
-The consuming workspace registers only reusable modules and build tools; Studio itself has no `apps/` directory:
+The consuming workspace registers only reusable modules; Studio itself has no `apps/` directory:
 
 ```yaml
 modules:
-  - ./studio/build-tools/*
   - ./studio/lib/*/*
   # lib/biz/iot 既是模块又是协议/驱动的容器，需要额外一层通配
   - ./studio/lib/biz/iot/*
-
-plugins:
-  - ./studio/build-tools/source-generation
-  - ./studio/build-tools/dto-analysis
 ```
 
-Application and library modules opt in through one template:
+Application and library modules are plain Amper modules: they declare their own `module.yaml` dependencies,
+apply `//studio/build-config/common-jvm.module-template.yaml` when they are JVM libraries, and opt into
+`dependency-injection.module-template.yaml` when they expose Koin components.
 
-```yaml
-apply:
-  - //studio/build-config/code-studio.module-template.yaml
-```
-
-Ordinary compilation, packaging and `sync` read PostgreSQL directly in read-only JDBC transactions. No metadata file snapshot is read, exported or packaged. Configure `METADATA_DB_JDBC_URL/USERNAME/PASSWORD/SCHEMA` for build and CI; desktop runtime can independently use SQLite. Only explicit `code-studio refresh` installs metadata migrations. Editable Controllers, Service implementations and convention files are materialized by `code-studio sync`. See [source-generation](build-tools/source-generation/README.md) for caching, configuration and validation boundaries.
+Studio no longer ships a metadata database, code generator or source-generation build plugin. Runtime CRUD
+for existing tables is provided by `lib/common/crud/runtime-crud` (trusted backend registers Avue options;
+browser pages come from `packages/common/runtime-crud`) and supports PostgreSQL and SQLite only.
 
 ## Repository Development
 

@@ -1,0 +1,49 @@
+import { ref } from 'vue'
+import { checkPermi, createTranslator, message } from '@ui-kit/host'
+import type { NavigationItem, NavigationMove } from '@ui-kit/components/NavigationMenu'
+import { moveMenu } from '@zjarlin/system-api/system/menu'
+import type { SidebarMenuRef } from './types'
+
+/** 保存成功才重取导航；失败保持原顺序，不留下仅浏览器可见的排序。 */
+export function useSidebarMenuSort(onSaved: () => void | Promise<void>) {
+  const saving = ref(false)
+  const tr = createTranslator()
+  const dataOf = (item: NavigationItem) => item.data as SidebarMenuRef | undefined
+  const canDrag = (item: NavigationItem) =>
+    !saving.value &&
+    checkPermi(['system:menu:update']) &&
+    Number.isSafeInteger(dataOf(item)?.menuId)
+  const canDrop = ({ source, target }: NavigationMove) => {
+    const from = dataOf(source)
+    const to = dataOf(target)
+    return (
+      canDrag(source) &&
+      canDrag(target) &&
+      from?.menuId !== to?.menuId &&
+      from?.menuParentId !== undefined &&
+      from.menuParentId === to?.menuParentId
+    )
+  }
+  const move = async (change: NavigationMove) => {
+    const sourceId = dataOf(change.source)?.menuId
+    const targetId = dataOf(change.target)?.menuId
+    if (!canDrop(change) || sourceId === undefined || targetId === undefined) return
+    saving.value = true
+    try {
+      const saved = await moveMenu({
+        sourceId,
+        targetId,
+        dropType: change.position
+      })
+      if (!saved) throw new Error(tr('sidebarMenuAdmin.sortFailed', '菜单排序保存失败，请重试'))
+      await onSaved()
+      message.success(tr('sidebarMenuAdmin.sorted', '菜单顺序已保存'))
+    } catch (error) {
+      console.error('菜单排序失败', error)
+      message.error(tr('sidebarMenuAdmin.sortFailed', '菜单排序保存失败，请重试'))
+    } finally {
+      saving.value = false
+    }
+  }
+  return { saving, canDrag, canDrop, move }
+}

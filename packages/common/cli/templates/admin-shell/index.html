@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/logo.svg" />
-    <title></title>
+    <!-- 标题只在这里写一次占位：真值来自 .env 的 VITE_APP_TITLE，运行期随后由
+         后端 `ui.title` 覆盖（见 src/config.ts 的 initializeConfigurationCenter）。
+         写死品牌名会让「改品牌」变成两处（甚至三处：种子 SQL）一起改。 -->
+    <title>%VITE_APP_TITLE%</title>
   </head>
   <body>
     <div id="app"></div>

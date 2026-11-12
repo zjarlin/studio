@@ -21,10 +21,8 @@ const props = withDefaults(
     disabled?: boolean
     /** 宿主端口：保存、删除与在线调用；缺任意一项都无法工作。 */
     ports: ApiLibraryPorts
-    /** 顶部说明里的「谁在引用这些接口」，例如「画面事件与图元的接口取值」。 */
-    referenceHint?: string
   }>(),
-  { disabled: false, referenceHint: '' }
+  { disabled: false }
 )
 const emit = defineEmits<{
   assets: [assets: ApiAsset[]]
@@ -82,14 +80,7 @@ watch(keyword, () => {
 <template>
   <section class="api-library">
     <header class="api-library__header">
-      <div>
-        <h2>接口库</h2>
-        <p>
-          像 Postman 一样保存「方法 + URL + 请求头 + 请求体」，可以直接导入 OpenAPI。
-          <template v-if="referenceHint">{{ referenceHint }}都引用这里的资产，</template>
-          接口 URL 与请求体里的 <code v-pre>{{ name }}</code> 从调用参数取值。
-        </p>
-      </div>
+      <h2>接口库</h2>
       <div class="api-library__actions">
         <ElInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
         <ElButton :disabled="disabled || saving" @click="openImport">导入 OpenAPI</ElButton>
@@ -102,8 +93,6 @@ watch(keyword, () => {
     <div class="api-library__summary">
       <span>共 {{ apis.length }} 个接口资产</span>
       <span v-if="filtered.length !== apis.length">当前筛选命中 {{ filtered.length }} 个</span>
-      <span v-if="testError || testResult">最近一次测试结果会保留在编辑对话框里</span>
-      <span>删除仍被引用的接口会被宿主拒绝并提示引用方</span>
     </div>
     <CardMatrix v-if="view.items.length">
       <ApiAssetCard
@@ -166,19 +155,12 @@ watch(keyword, () => {
   flex-wrap: wrap;
   gap: 12px;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
 }
 .api-library__header h2 {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 18px;
   font-weight: 600;
-}
-.api-library__header p {
-  margin: 0;
-  max-width: 760px;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  line-height: 1.6;
 }
 .api-library__actions {
   display: flex;

@@ -1,0 +1,253 @@
+{
+  "browser": "157.0.8103.78",
+  "checks": [
+    {
+      "name": "DPR 1 原生绘制及 bbox 像素",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 像素负样本：错误颜色和偏移区域",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 真实输入、请求与事件不泄漏到 Leafer",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 缩放平移保留实例、输入和点击几何",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 旋转后的像素与真实命中",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 Leafer 连续重绘不擦除叠层",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 连续绘制刷新 CSS opacity 动画像素",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 重叠排序的像素与点击一致",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 设计态选择拖拽归 Leafer",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 改尺寸、连续绘制与 KeepAlive",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 DOM 切换及绘制错误保留状态焦点",
+      "passed": true
+    },
+    {
+      "name": "DPR 1 删除和卸载清理实例计时器及画布",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 原生绘制及 bbox 像素",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 像素负样本：错误颜色和偏移区域",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 真实输入、请求与事件不泄漏到 Leafer",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 缩放平移保留实例、输入和点击几何",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 旋转后的像素与真实命中",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 Leafer 连续重绘不擦除叠层",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 连续绘制刷新 CSS opacity 动画像素",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 重叠排序的像素与点击一致",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 设计态选择拖拽归 Leafer",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 改尺寸、连续绘制与 KeepAlive",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 DOM 切换及绘制错误保留状态焦点",
+      "passed": true
+    },
+    {
+      "name": "DPR 1.5 删除和卸载清理实例计时器及画布",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 原生绘制及 bbox 像素",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 像素负样本：错误颜色和偏移区域",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 真实输入、请求与事件不泄漏到 Leafer",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 缩放平移保留实例、输入和点击几何",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 旋转后的像素与真实命中",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 Leafer 连续重绘不擦除叠层",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 连续绘制刷新 CSS opacity 动画像素",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 重叠排序的像素与点击一致",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 设计态选择拖拽归 Leafer",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 改尺寸、连续绘制与 KeepAlive",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 DOM 切换及绘制错误保留状态焦点",
+      "passed": true
+    },
+    {
+      "name": "DPR 2 删除和卸载清理实例计时器及画布",
+      "passed": true
+    },
+    {
+      "name": "缺失几何 API 时 DOM 回退可显示可输入",
+      "passed": true
+    },
+    {
+      "name": "浏览器无异常与 Vue 警告",
+      "passed": true
+    }
+  ],
+  "errors": [],
+  "samples": [
+    {
+      "label": "DPR 1",
+      "value": 1
+    },
+    {
+      "label": "DPR 1 opacity",
+      "color": [
+        233,
+        191,
+        51
+      ],
+      "value": 1
+    },
+    {
+      "label": "DPR 1 opacity",
+      "color": [
+        22,
+        125,
+        87
+      ],
+      "value": 1
+    },
+    {
+      "label": "DPR 1 opacity",
+      "color": [
+        233,
+        191,
+        51
+      ],
+      "value": 1
+    },
+    {
+      "label": "DPR 1.5",
+      "value": 1
+    },
+    {
+      "label": "DPR 1.5 opacity",
+      "color": [
+        233,
+        191,
+        51
+      ],
+      "value": 1
+    },
+    {
+      "label": "DPR 1.5 opacity",
+      "color": [
+        22,
+        125,
+        87
+      ],
+      "value": 1
+    },
+    {
+      "label": "DPR 1.5 opacity",
+      "color": [
+        233,
+        191,
+        51
+      ],
+      "value": 1
+    },
+    {
+      "label": "DPR 2",
+      "value": 1
+    },
+    {
+      "label": "DPR 2 opacity",
+      "color": [
+        233,
+        191,
+        51
+      ],
+      "value": 1
+    },
+    {
+      "label": "DPR 2 opacity",
+      "color": [
+        22,
+        125,
+        87
+      ],
+      "value": 1
+    },
+    {
+      "label": "DPR 2 opacity",
+      "color": [
+        233,
+        191,
+        51
+      ],
+      "value": 1
+    }
+  ]
+}

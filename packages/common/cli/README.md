@@ -135,12 +135,13 @@ npm run dev
 配置分两层：
 
 - `.code-studio/frontend.json` 保存 `init` 指定的默认值，后续应用继承；`add app` 的选项只影响本次应用。
-- `ui/app.config.json` 是宿主品牌与界面默认配置，包含 `title`、`logo`、`themeColor`、`basePath`、`apiBase`、`showTagsView`、`showFooter`、`footer` 和 `devtools`。设置抽屉支持浏览器个性化覆盖与恢复默认。
+- `ui/.env` 只放**构建期**变量：`VITE_APP_ID`、`VITE_BASE_PATH`、`VITE_API_BASE`、`VITE_DATA_MODE` 与兜底 `VITE_APP_TITLE`。它们决定存储命名空间、产物资源路径与请求基址，改完必须重新构建。
+- 品牌与界面默认值（`title`、`logo`、`themeColor`、`locale`、`showTagsView`、`showFooter`、`footer`、`login`、`devtools`）写进应用模块的 `db/migration/V20261112_200000__runtime_configuration_seed.sql`（`infra_config`，`category='ui'`）与对应的 SQLite 迁移，由后端匿名端点 `GET <apiBase>/system/app-config` 下发。改这些值不必发版，等一个缓存窗口（默认 60 秒）即可。设置抽屉支持浏览器个性化覆盖与恢复默认。
 - `devtools` 控制「个性化设置 → 开发者工具」入口：生产构建也能打开 Vue DevTools 排查线上问题，默认 `{"enabled": true, "roles": ["super_admin"]}`，实现见 `packages/common/devtools`；`enabled: false` 可整段关闭。
 
-`--app-logo` 接受本地图标文件或 HTTP(S) / 站点绝对路径。本地文件会复制到宿主 `public/`；`init` 还保存到 `.code-studio/assets/`，后续创建不依赖原文件。图标、浏览器标题与侧栏名称使用同一份配置，非根路径部署也会应用 `basePath`。
+`--app-logo` 接受本地图标文件或 HTTP(S) / 站点绝对路径。本地文件会复制到宿主 `public/`；`init` 还保存到 `.code-studio/assets/`，后续创建不依赖原文件。图标与侧栏名称取自运行期配置（种子迁移里的 `logo`），浏览器标签页标题在 `main.ts` 里按下发值设置，非根路径部署由 `VITE_BASE_PATH` 决定。
 
-两个示例在当前浏览器中保存演示记录，提供搜索、分页、表单校验和删除确认；树表支持分类维护和子树筛选。它们用于初始化后立即体验，尚未连接业务后端或认证系统。`apiBase` 为后续接入宿主 API 的统一配置入口；业务实体、Controller 和接口客户端应继续通过 Studio 元数据与 OpenAPI 生成链路接入。
+两个示例在当前浏览器中保存演示记录，提供搜索、分页、表单校验和删除确认；树表支持分类维护和子树筛选。它们用于初始化后立即体验，尚未连接业务后端或认证系统。`VITE_API_BASE` 为后续接入宿主 API 的统一配置入口；业务实体、Controller 和接口客户端应继续通过 Studio 元数据与 OpenAPI 生成链路接入。
 
 前端模板只在新应用创建时复制，之后归宿主维护。重新 `init` 不覆盖已有页面和配置；再次创建同名应用或向非空应用目录生成会报错。平台本身不因此增加 Web 工作台构建或静态资源托管。
 
@@ -161,7 +162,7 @@ npm run check
 
 因此，创建成功、CLI 参数转发测试通过或前端构建成功，均不等于完整业务模块的端到端验收。完整验收必须从独立工作区和数据库开始，实际完成元数据定义、迁移、源码与客户端生成、宿主接入、后端启动，再在页面执行 CRUD 并核对数据库数据。
 
-Yudao 前端还会初始化“系统管理”和“基础设施”菜单及公共页面：用户、角色、菜单、部门、岗位、字典、登录/操作日志、参数配置、文件/文件配置、API 访问/错误日志。页面通过显式 `@zjarlin/*` 依赖直接消费 `packages/system/system-*` 的 `/pages` 导出；页面锚点产生默认菜单，界面配置覆盖默认值，不复制页面、不生成菜单 SQL。默认 `app.config.json` 中 `dataMode: "api"`，请求配置的 `apiBase`，使用真实登录与后端服务。
+Yudao 前端还会初始化“系统管理”和“基础设施”菜单及公共页面：用户、角色、菜单、部门、岗位、字典、登录/操作日志、参数配置、文件/文件配置、API 访问/错误日志。页面通过显式 `@zjarlin/*` 依赖直接消费 `packages/system/system-*` 的 `/pages` 导出；页面锚点产生默认菜单，界面配置覆盖默认值，不复制页面、不生成菜单 SQL。默认 `VITE_DATA_MODE=api`，请求 `VITE_API_BASE`，使用真实登录与后端服务。
 
 
 ### 初始管理员登录
@@ -173,7 +174,7 @@ code-studio add app console --admin-username owner --admin-password-env INITIAL_
 
 `--admin-password-env` 从指定环境变量读取密码，不能和 `--admin-password` 同时使用。用户名默认 `admin`，支持 1–30 位字母、数字、`_`、`.`、`@`、`-`；与既有非管理员种子账号重名时会在写文件前拒绝。未传密码时随机生成，仅在创建成功时输出一次。显式传入的密码不会回显。密码需至少 6 个字符，UTF-8 长度不超过 72 字节。
 
-参数生成应用 `src/main/resources/db/migration/V20260702_170699__initialize_administrator.sql`，通过标准 Flyway 写入系统用户库并关联超级管理员角色。脚本只包含 BCrypt cost=12 摘要，不包含明文密码；摘要不会进入前端 `app.config.json` 或静态构建资源。初始迁移在历史用户种子之前运行，只在空用户表插入，已有用户与权限不会被此脚本重置。此历史版本用于新应用空库初始化；不要把它复制到已运行的数据库绕过迁移版本校验。
+参数生成应用 `src/main/resources/db/migration/V20260702_170699__initialize_administrator.sql`，通过标准 Flyway 写入系统用户库并关联超级管理员角色。脚本只包含 BCrypt cost=12 摘要，不包含明文密码；摘要不会进入前端配置或静态构建资源。初始迁移在历史用户种子之前运行，只在空用户表插入，已有用户与权限不会被此脚本重置。此历史版本用于新应用空库初始化；不要把它复制到已运行的数据库绕过迁移版本校验。
 
 前端默认 `dataMode: "api"`，沿用 Yudao 的 `/system/auth/login`、权限、个人资料与退出接口。管理员参数同样适用于 `--frontend none`；账号属于后端用户库。初始化工作区不会修改已有应用迁移，重复创建应用拒绝覆盖；`--dry-run` 不写脚本，也不输出密码。
 
@@ -194,7 +195,7 @@ code-studio init my-workspace --app demo --app-title "应用管理" \
 ```
 
 登录页设置面板可选择并预览背景和宣传图，调整左右分栏/居中、表单位置、文字、遮罩以及品牌、宣传区、租户字段、记住账号、主题切换和页脚组件。
-“记住账号”只保存用户名，不保存密码。界面修改是当前浏览器偏好；导出 JSON 后用 `--login-config` 初始化项目，或把配置提交至生成工程的 `ui/app.config.json.login` 才是应用默认值。
+“记住账号”只保存用户名，不保存密码。界面修改是当前浏览器偏好；导出 JSON 后用 `--login-config` 初始化项目，或把配置写进生成工程的运行期配置种子（`infra_config` 的 `ui.login`）才是应用默认值。
 配置文件格式示例：
 
 ```json

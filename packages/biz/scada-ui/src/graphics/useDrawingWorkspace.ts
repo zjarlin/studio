@@ -95,11 +95,7 @@ export function useDrawingWorkspace(
     try {
       const next = applyDrawingCommands(scene.value, commands, catalog())
       const now = Date.now()
-      if (
-        coalesceKey &&
-        coalescing?.key === coalesceKey &&
-        now - coalescing.at < COALESCE_MILLIS
-      ) {
+      if (coalesceKey && coalescing?.key === coalesceKey && now - coalescing.at < COALESCE_MILLIS) {
         coalescing.at = now
         scene.value = next
         error.value = ''
@@ -205,7 +201,7 @@ export function useDrawingWorkspace(
       return
     }
     connecting.value = !connecting.value
-    sourceId.value = connecting.value ? (selected.value?.id ?? '') : ''
+    sourceId.value = connecting.value ? selected.value?.id ?? '' : ''
   }
 
   function remove() {
@@ -253,7 +249,14 @@ export function useDrawingWorkspace(
     future.value = [...future.value, scene.value]
     past.value = past.value.slice(0, -1)
     scene.value = previous
-    selectedId.value = ''
+    // 属性撤销后对象仍存在时保留选中，浮动表单可以继续编辑。
+    if (
+      ![...previous.nodes, ...(previous.shapes ?? [])].some(
+        (object) => object.id === selectedId.value
+      )
+    ) {
+      selectedId.value = ''
+    }
     connecting.value = false
   }
 
@@ -265,7 +268,9 @@ export function useDrawingWorkspace(
     past.value = [...past.value, scene.value]
     future.value = future.value.slice(0, -1)
     scene.value = next
-    selectedId.value = ''
+    if (![...next.nodes, ...(next.shapes ?? [])].some((object) => object.id === selectedId.value)) {
+      selectedId.value = ''
+    }
     connecting.value = false
   }
 

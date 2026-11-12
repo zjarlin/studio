@@ -31,6 +31,8 @@ export interface SymbolTemplate {
 
 export interface SymbolHtml {
   source: string
+  /** 原始 Vue SFC；source 保存可在沙箱运行的编译结果。 */
+  vueSource?: string
   parameters: SymbolTemplateParameter[]
   /** 取值脚本：一行一个 `name = 表达式`，结果并入 HTML 渲染作用域。 */
   script?: string
