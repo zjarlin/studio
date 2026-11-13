@@ -21,12 +21,14 @@ class AlarmReportController(
         route.route(routeKey) {
             get("/statistics") {
                 val (start, end, bucketMillis, filter) = call.reportQuery()
-                call.respond(queries.summary(start, end, bucketMillis, filter))
+                val response = queries.summary(start, end, bucketMillis, filter)
+                call.respond(response)
             }
             // 按位号分组：白皮书要求自动算定位号的告警时长与尖峰。
             get("/statistics/by-metric") {
                 val (start, end, bucketMillis, filter) = call.reportQuery()
-                call.respond(queries.byMetric(start, end, bucketMillis, filter))
+                val response = queries.byMetric(start, end, bucketMillis, filter)
+                call.respond(response)
             }
         }
     }

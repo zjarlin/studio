@@ -37,7 +37,7 @@
             ref="activePanel"
             v-if="activeTab === 'models'"
             panel-key="iot.assembly.models"
-            :owner="{ modelCode: 'iotProduct', id: detail.id }"
+            :owner="{ modelCode: 'iotProduct', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
           />
@@ -49,7 +49,7 @@
             ref="activePanel"
             v-if="activeTab === 'components'"
             panel-key="iot.assembly.components"
-            :owner="{ modelCode: 'iotProduct', id: detail.id }"
+            :owner="{ modelCode: 'iotProduct', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
           />

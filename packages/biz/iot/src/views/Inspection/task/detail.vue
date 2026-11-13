@@ -1,5 +1,25 @@
 <template>
-  <div class="inspection-detail" v-loading="loading">
+  <!--
+    详情页必须自己声明 v-meta，否则它根本不进路由表：列表页用的是
+    `:to="{ name: 'InspectionTaskDetail', params: { id } }"`，按路由名跳转，
+    名字不在目录里就必然落到 404 兜底（组件被打进产物也没用）。
+
+    path 必须带 `:id`：页面读的是 `route.params.id`，而菜单路由的 path 里没有参数段时，
+    vue-router 会把 params 直接丢掉（只留 query），详情永远拿不到编号。
+
+    hidden：只做直链入口，不进侧栏 —— 与 Repair/faultList/detail、iot/plugin/detail 一致。
+    componentName 不用写：`Inspection/task/detail` 按路径推导就是 `InspectionTaskDetail`。
+  -->
+  <div
+    v-meta="{
+      parentName: '巡检管理',
+      name: '巡检任务详情',
+      path: '/inspection/task/detail/:id',
+      hidden: true
+    }"
+    class="inspection-detail"
+    v-loading="loading"
+  >
     <div class="page-toolbar">
       <h2>巡检任务详情</h2>
       <el-button @click="goBack">返回列表</el-button>

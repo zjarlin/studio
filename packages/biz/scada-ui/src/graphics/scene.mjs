@@ -1,3 +1,4 @@
+import { dataPorts, validateDataGraph } from './fbd/model.mjs'
 import { normalizeDataSource } from '../project-assets/data-binding.mjs'
 import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
 import { INDUSTRIAL_SYMBOLS, SYMBOL_STATES, findSymbol, symbolPalette } from './catalog.mjs'
@@ -549,10 +550,10 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
   for (const line of value.connections) {
     fail(!line || !identifier(line.id) || ids.has(line.id), 'invalidId')
     for (const end of [line.from, line.to]) {
-      const node = value.nodes.find((item) => item.id === end?.node)
+      const node = [...value.nodes, ...(value.shapes ?? [])].find((item) => item.id === end?.node)
       fail(!node, 'missingNode')
       fail(
-        !findSymbol(node.symbol, catalog).ports.some((port) => port.id === end.port),
+        !(line.kind === 'data' ? dataPorts(node) : findSymbol(node.symbol, catalog).ports).some((port) => port.id === end.port),
         'missingPort'
       )
     }
@@ -565,6 +566,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
     ids.add(next.id)
     return next
   })
+  validateDataGraph({ ...value, shapes })
   // 只返回已知字段，不把导入数据中的脚本或渲染器参数传给图形引擎。
   return {
     version: 1,
@@ -620,8 +622,9 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
         }
       }
     ),
-    connections: value.connections.map(({ id, from, to }) => ({
+    connections: value.connections.map(({ id, from, to, kind }) => ({
       id,
+      ...(kind === 'data' ? { kind } : {}),
       from: { node: from.node, port: from.port },
       to: { node: to.node, port: to.port }
     }))
@@ -747,6 +750,7 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
       case 'connect': {
         next.connections.push({
           id: command.id,
+          ...(command.kind ? { kind: command.kind } : {}),
           from: command.from,
           to: command.to
         })
@@ -759,10 +763,11 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
   return validateScene(next, catalog)
 }
 
-export function portPosition(scene, endpoint, catalog = INDUSTRIAL_SYMBOLS) {
-  const node = scene.nodes.find((item) => item.id === endpoint.node)
+export function portPosition(scene, endpoint, catalog = INDUSTRIAL_SYMBOLS, kind) {
+  const node = [...scene.nodes, ...(scene.shapes ?? [])].find((item) => item.id === endpoint.node)
   fail(!node, 'missingNode')
-  const port = findSymbol(node.symbol, catalog).ports.find((item) => item.id === endpoint.port)
+  const ports = kind === 'data' ? dataPorts(node) : findSymbol(node.symbol, catalog).ports
+  const port = ports.find((item) => item.id === endpoint.port)
   fail(!port, 'missingPort')
   const angle = (node.rotation * Math.PI) / 180
   return {
@@ -804,8 +809,8 @@ export function shapePath(shape) {
 }
 
 export function connectionPath(scene, line, catalog = INDUSTRIAL_SYMBOLS) {
-  const a = portPosition(scene, line.from, catalog)
-  const b = portPosition(scene, line.to, catalog)
+  const a = portPosition(scene, line.from, catalog, line.kind)
+  const b = portPosition(scene, line.to, catalog, line.kind)
   const middle = (a.x + b.x) / 2
   return `M ${a.x} ${a.y} L ${middle} ${a.y} L ${middle} ${b.y} L ${b.x} ${b.y}`
 }

@@ -71,14 +71,19 @@ function buildLabel(THREE, equipment) {
   context.strokeStyle = 'rgba(120, 180, 230, 0.85)'
   context.lineWidth = 4
   context.strokeRect(2, 2, width - 4, height - 4)
-  context.fillStyle = '#e6f2ff'
-  context.font = 'bold 52px sans-serif'
   context.textAlign = 'center'
   context.textBaseline = 'middle'
-  context.fillText(equipment.tag || equipment.label, width / 2, 46)
-  context.fillStyle = '#9fc4e2'
-  context.font = '32px sans-serif'
-  context.fillText(equipment.label, width / 2, 96)
+  // 位号与名称相同（或没有位号）时只画一行；否则标签会把同一个名字上下叠两遍。
+  const primary = equipment.tag || equipment.label
+  const secondary = equipment.tag && equipment.tag !== equipment.label ? equipment.label : ''
+  context.fillStyle = '#e6f2ff'
+  context.font = 'bold 52px sans-serif'
+  context.fillText(primary, width / 2, secondary ? 46 : height / 2)
+  if (secondary) {
+    context.fillStyle = '#9fc4e2'
+    context.font = '32px sans-serif'
+    context.fillText(secondary, width / 2, 96)
+  }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }))
@@ -113,6 +118,7 @@ function createMaterials(THREE) {
     darkSteel: new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.6, metalness: 0.4 }),
     equipment: new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.45, metalness: 0.35 }),
     tank: new THREE.MeshStandardMaterial({ color: '#c9b458', roughness: 0.55, metalness: 0.2 }),
+    sand: new THREE.MeshStandardMaterial({ color: '#c2b280', roughness: 0.95, metalness: 0.02 }),
     water: new THREE.MeshStandardMaterial({ color: DEFAULT_WATER, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.88 })
   }
 }
@@ -153,7 +159,7 @@ function buildEquipment(THREE, equipment, material) {
 
 // 设备动画由类型决定，运行态只切换播放状态，不修改几何。
 function animationFor(type) {
-  const map = { mixer: 'rotate-y', pump: 'rotate-x', blower: 'rotate-x', scraper: 'rotate-y' }
+  const map = { mixer: 'rotate-y', pump: 'rotate-x', blower: 'rotate-x', scraper: 'rotate-y', motor: 'rotate-x' }
   return map[type] ?? ''
 }
 
@@ -266,6 +272,23 @@ function buildBlower({ THREE, equipment, material, add, cylinder }) {
   cylinder(height * 0.12, depth * 0.5, material.steel, [width * 0.34, height * 0.2, 0], [HALF_PI, 0, 0])
 }
 
+// 电动机：底座、卧式机壳、端盖、散热环、出轴与接线盒；无工艺端口，只作驱动件。
+function buildMotor({ THREE, equipment, material, add, cylinder }) {
+  const [width, height, depth] = equipment.size
+  const radius = height * 0.32
+  add(new THREE.BoxGeometry(width, height * 0.14, depth * 0.8), material.concreteDark, [0, -height * 0.43, 0])
+  // 机壳沿 X 轴卧放；端盖略大于机壳，俯视时能看出轴向。
+  cylinder(radius, width * 0.62, material.equipment, [0, height * 0.02, 0], [0, 0, HALF_PI])
+  for (const x of [-width * 0.31, width * 0.31]) {
+    cylinder(radius * 1.02, width * 0.05, material.darkSteel, [x, height * 0.02, 0], [0, 0, HALF_PI])
+  }
+  for (const x of [-width * 0.16, 0, width * 0.16]) {
+    add(new THREE.TorusGeometry(radius, 0.035, 8, 24), material.steel, [x, height * 0.02, 0], [0, HALF_PI, 0])
+  }
+  cylinder(radius * 0.22, width * 0.16, material.steel, [width * 0.42, height * 0.02, 0], [0, 0, HALF_PI])
+  add(new THREE.BoxGeometry(width * 0.18, height * 0.16, depth * 0.3), material.darkSteel, [-width * 0.08, height * 0.02 + radius, 0])
+}
+
 // 搅拌器：顶部电机、立轴与多层桨叶。
 function buildMixer({ THREE, equipment, material, add, cylinder }) {
   const height = equipment.size[1]
@@ -302,6 +325,95 @@ function buildValve({ THREE, equipment, material, add, cylinder }) {
   }
 }
 
+// 滤池：箱体、砾石承托层、石英砂滤料层、水面、集水槽与布水支管。
+// 滤料层厚度固定占 30%，与液位参数无关 —— 液位只表示滤层以上的水深。
+function buildFilter({ THREE, equipment, material, add, cylinder }) {
+  const [width, height, depth] = equipment.size
+  const wall = equipment.params.wall ?? 0.3
+  const fill = equipment.params.fill ?? 0.75
+  const water = waterMaterial(THREE, equipment, material)
+  const inner = [width - wall * 2, depth - wall * 2]
+  const mediaHeight = height * 0.3
+  // 底板、四壁：滤池按重力流设计，池体高于地面。
+  add(new THREE.BoxGeometry(width, 0.3, depth), material.concrete, [0, -height / 2 - 0.15, 0])
+  add(new THREE.BoxGeometry(width + wall * 2, height, wall), material.concrete, [0, 0, -depth / 2 - wall / 2])
+  add(new THREE.BoxGeometry(width + wall * 2, height, wall), material.concrete, [0, 0, depth / 2 + wall / 2])
+  add(new THREE.BoxGeometry(wall, height, depth), material.concrete, [-width / 2 - wall / 2, 0, 0])
+  add(new THREE.BoxGeometry(wall, height, depth), material.concrete, [width / 2 + wall / 2, 0, 0])
+  // 承托层（砾石）+ 滤料层（石英砂）：两层不同材质，俯视时能看出滤池与普通水池的区别。
+  add(new THREE.BoxGeometry(inner[0], 0.12, inner[1]), material.darkSteel, [0, -height / 2 + 0.06, 0])
+  add(new THREE.BoxGeometry(inner[0], mediaHeight, inner[1]), material.sand, [0, -height / 2 + 0.12 + mediaHeight / 2, 0])
+  // 滤层以上的水深；fill 表示这部分水深的占比，不是池深占比。
+  const freeboard = Math.max(0.05, height - mediaHeight - 0.12)
+  const waterHeight = Math.max(0.05, freeboard * fill)
+  add(new THREE.BoxGeometry(inner[0], waterHeight, inner[1]), water, [0, -height / 2 + 0.12 + mediaHeight + waterHeight / 2, 0])
+  // 上部集水槽：沿 Z 向一道，收集反冲洗排水。
+  add(new THREE.BoxGeometry(inner[0] * 0.18, 0.28, inner[1]), material.darkSteel, [width * 0.3, height / 2 - 0.2, 0])
+  // 布水支管：一根干管 + 三根下垂支管，插到滤层上方。
+  cylinder(0.08, inner[0] * 0.9, material.steel, [0, height / 2 + 0.18, -inner[1] * 0.3], [0, 0, HALF_PI])
+  for (const x of [-0.28, 0, 0.28]) {
+    cylinder(0.05, height * 0.45, material.steel, [inner[0] * x, height / 2 - height * 0.22, -inner[1] * 0.3])
+  }
+  addRailing(THREE, add, material.steel, { width, depth, y: height / 2 + 0.95, inset: 0.4 })
+}
+
+// 管壳式换热器：鞍座、壳体、两端封头、上下管程接管与膨胀节。
+// 壳程与管程各自的接管位置不同，2D 图元的 cold/hot 端口分别落在顶部与底部。
+function buildHeatExchanger({ THREE, equipment, material, add, cylinder }) {
+  const [width, height, depth] = equipment.size
+  const radius = Math.max(height * 0.34, 0.12)
+  const length = Math.max(width * 0.6, 0.6)
+  // 两个鞍座落地，壳体悬空 —— 与泵/风机的底座在视觉上区分开。
+  for (const x of [-length * 0.3, length * 0.3]) {
+    add(new THREE.BoxGeometry(length * 0.09, height * 0.36, depth * 0.6), material.concreteDark, [x, -height * 0.36, 0])
+  }
+  cylinder(radius, length, material.equipment, [0, 0, 0], [0, 0, HALF_PI])
+  // 两端封头：半球沿 Z 轴转到壳体轴向（局部 +Y 变成世界 ±X），再压缩轴向 55% 成椭球封头。
+  for (const sign of [-1, 1]) {
+    const cap = add(new THREE.SphereGeometry(radius, 20, 12, 0, Math.PI * 2, 0, HALF_PI), material.equipment,
+      [sign * length / 2, 0, 0], [0, 0, -sign * HALF_PI])
+    cap.scale.set(1, 0.55, 1)
+  }
+  // 壳体法兰与膨胀节
+  for (const x of [-length / 2 + 0.06, length / 2 - 0.06]) {
+    add(new THREE.TorusGeometry(radius * 1.04, 0.05, 8, 24), material.steel, [x, 0, 0], [0, HALF_PI, 0])
+  }
+  // 管程接管：顶部进水、底部出水，管径明显小于壳体。
+  for (const [y, height2] of [[radius, height * 0.22], [-radius, height * 0.22]]) {
+    cylinder(radius * 0.26, height2, material.steel, [length * 0.22, y + Math.sign(y) * height2 / 2, 0])
+  }
+  // 壳程接管：两端侧面，与管程分开。
+  for (const x of [-length * 0.34, length * 0.34]) {
+    cylinder(0.07, depth * 0.28, material.steel, [x, radius * 0.86, 0], [HALF_PI, 0, 0])
+  }
+}
+
+// 机械通风冷却塔：集水池、收口塔身、填料层、顶部风筒与风机叶片。
+function buildCoolingTower({ THREE, equipment, material, add, cylinder }) {
+  const [width, height, depth] = equipment.size
+  const radius = Math.max(width, depth) / 2
+  const fill = equipment.params.fill ?? 0.35
+  const water = waterMaterial(THREE, equipment, material)
+  // 集水池在水面以上开敞，方便看到水位。
+  add(new THREE.CylinderGeometry(radius * 1.02, radius * 1.02, height * 0.24, 40, 1, true), material.concrete, [0, -height * 0.38, 0])
+  add(new THREE.CylinderGeometry(radius, radius, 0.3, 40), material.concrete, [0, -height * 0.5 + 0.15, 0])
+  const waterHeight = Math.max(0.05, height * 0.18 * fill)
+  cylinder(radius * 0.96, waterHeight, water, [0, -height * 0.5 + 0.3 + waterHeight / 2, 0])
+  // 塔身：下大上小的双曲面近似（两段圆柱），开口不封顶。
+  add(new THREE.CylinderGeometry(radius * 0.86, radius * 0.98, height * 0.26, 40, 1, true), material.equipment, [0, -height * 0.14, 0])
+  add(new THREE.CylinderGeometry(radius * 0.62, radius * 0.86, height * 0.3, 40, 1, true), material.equipment, [0, height * 0.14, 0])
+  // 填料层：塔身下部的一圈深色环，与光筒塔身区分。
+  add(new THREE.CylinderGeometry(radius * 0.9, radius * 0.9, height * 0.1, 40, 1, true), material.darkSteel, [0, -height * 0.12, 0])
+  // 顶部风筒 + 风机叶片 + 立式电机。
+  add(new THREE.CylinderGeometry(radius * 0.56, radius * 0.62, height * 0.06, 32, 1, true), material.darkSteel, [0, height * 0.32, 0])
+  cylinder(radius * 0.08, height * 0.12, material.darkSteel, [0, height * 0.36, 0])
+  for (let index = 0; index < 5; index += 1) {
+    const angle = (index * Math.PI * 2) / 5
+    add(new THREE.BoxGeometry(radius * 0.5, 0.04, radius * 0.14), material.steel, [Math.cos(angle) * radius * 0.26, height * 0.35, Math.sin(angle) * radius * 0.26], [0, -angle, 0])
+  }
+  cylinder(radius * 0.1, height * 0.06, material.steel, [0, height * 0.4, 0])
+}
+
 const EQUIPMENT_BUILDERS = {
   basin: buildBasin,
   'circular-basin': buildCircularBasin,
@@ -310,7 +422,11 @@ const EQUIPMENT_BUILDERS = {
   blower: buildBlower,
   mixer: buildMixer,
   scraper: buildScraper,
-  valve: buildValve
+  motor: buildMotor,
+  valve: buildValve,
+  filter: buildFilter,
+  'heat-exchanger': buildHeatExchanger,
+  'cooling-tower': buildCoolingTower
 }
 
 function waterMaterial(THREE, equipment, material) {
@@ -322,19 +438,22 @@ function waterMaterial(THREE, equipment, material) {
 }
 
 // 矩形栏杆：四角立柱、顶横杆与中横杆。
+// inset 只影响栏杆内缩距离；窄池（width/2 < inset）必须收敛到边界，
+// 否则 halfWidth 为负，横杆会反向拉出池外。
 function addRailing(THREE, add, steel, { width, depth, y, inset }) {
-  const halfWidth = width / 2 - inset
-  const halfDepth = depth / 2 - inset
+  const halfWidth = Math.max(0.05, width / 2 - inset)
+  const halfDepth = Math.max(0.05, depth / 2 - inset)
   for (const z of [-halfDepth, halfDepth]) {
     for (const x of [-halfWidth, halfWidth]) {
       add(new THREE.CylinderGeometry(0.04, 0.04, 1.05, 8), steel, [x, y - 0.52, z])
     }
   }
+  // 沿 X 的两道横杆落在 ±halfDepth；沿 Z 的两道落在 ±halfWidth。
   for (const z of [-halfDepth, halfDepth]) {
     add(new THREE.BoxGeometry(halfWidth * 2, 0.05, 0.05), steel, [0, y, z])
   }
   for (const x of [-halfWidth, halfWidth]) {
-    add(new THREE.BoxGeometry(0.05, 0.05, halfDepth * 2), steel, [0, y, x])
+    add(new THREE.BoxGeometry(0.05, 0.05, halfDepth * 2), steel, [x, y, 0])
   }
 }
 

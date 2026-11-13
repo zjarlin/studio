@@ -12,10 +12,20 @@ export interface SymbolPart {
   stroke?: string
   strokeWidth?: number
 }
+/**
+ * 端口 = 连线锚点 + 可选的工艺语义。
+ *
+ * `medium` / `direction` 是图元自己知道的工艺事实：声明后 3D 转换直接采用，
+ * 不再按设备类型猜介质。`mechanical` 表示机械连接（如电机出轴），不生成工艺端口。
+ * 三者都不写 = 未声明，仅自定义图元会这样，转换时兜底并在报告里汇总说明。
+ */
 export interface SymbolPort {
   id: string
   x: number
   y: number
+  medium?: string
+  direction?: 'in' | 'out' | 'both'
+  mechanical?: boolean
 }
 export interface SymbolTemplateParameter {
   name: string
@@ -58,6 +68,21 @@ export interface SymbolChart {
   series?: { label?: string; points?: { x: number; y: number }[] }[]
 }
 
+/** 与 3D DSL 的 `EQUIPMENT_TYPES` 同一份名单（内核不 import 业务包，靠测试对表）。 */
+export type SymbolEquipmentType =
+  | 'basin'
+  | 'circular-basin'
+  | 'tank'
+  | 'pump'
+  | 'blower'
+  | 'mixer'
+  | 'scraper'
+  | 'motor'
+  | 'valve'
+  | 'filter'
+  | 'heat-exchanger'
+  | 'cooling-tower'
+
 export interface SymbolDefinition {
   code: string
   name?: string
@@ -67,6 +92,11 @@ export interface SymbolDefinition {
   parts: SymbolPart[]
   ports: SymbolPort[]
   signals: string[]
+  /**
+   * 默认编译成的 3D 设备族；仪表与管段没有对应族，因此不写。
+   * 名单与 3D DSL 的 `EQUIPMENT_TYPES` 逐字对齐，测试会校验两边不漂移。
+   */
+  equipmentType?: SymbolEquipmentType
   /** SVG 模板：求值成 parts，与 html 二选一。 */
   template?: SymbolTemplate
   /** HTML 图元：排版后截快照绘制，与 template 二选一。 */

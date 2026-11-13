@@ -1,4 +1,7 @@
+import { fbdMessages } from './fbd/messages'
 const zh = {
+  dataConnections: '数据连线',
+  fbd: fbdMessages['zh-CN'].fbd,
   capabilities: {
     title: '可组合属性',
     hint: '按需添加能力；移除某项不会改变其他配置。',
@@ -309,6 +312,7 @@ const zh = {
   fileTooLarge: '图纸不能超过 2 MB',
   errorTitle: '操作未完成',
   categories: {
+    fbd: 'FBD',
     machines: '泵与传动',
     valves: '阀门',
     vessels: '容器',
@@ -369,6 +373,8 @@ const zh = {
 }
 
 const en = {
+  dataConnections: 'Data connections',
+  fbd: fbdMessages.en.fbd,
   capabilities: {
     title: 'Capabilities',
     hint: 'Add abilities as needed. Removing one preserves the others.',
@@ -686,6 +692,7 @@ const en = {
   fileTooLarge: 'Drawings must be smaller than 2 MB',
   errorTitle: 'Operation failed',
   categories: {
+    fbd: 'FBD',
     machines: 'Pumps & drives',
     valves: 'Valves',
     vessels: 'Vessels',

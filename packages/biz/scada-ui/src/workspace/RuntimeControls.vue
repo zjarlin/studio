@@ -23,7 +23,7 @@ const { t } = useI18n()
 <style scoped>
 /* 浮在运行内容右上角，不参与画布布局；悬停时才完全显现，避免遮挡运行画面。 */
 .runtime-controls {
-  position: fixed;
+  position: absolute;
   top: 12px;
   right: 12px;
   z-index: 10;

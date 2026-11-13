@@ -93,6 +93,10 @@ studio/lib/biz/iot/iot-contracts/src/main/resources/db/migration-sqlite/
 
 图元读取/保存/归档/恢复/历史全部走后台接口，前端不把图元写进 localStorage：
 
+画面加载优先复用 `read-drawing` 响应内的 `assets`，保持图纸与资产来自同一份快照，
+避免 HTTP 宿主串行下载两次完整资产集；仅未返回该字段的宿主补取 `assets`。
+空数组表示有效的空资产集，不触发补取。
+
 ```
 GET  /iot/scada-asset/state
 GET  /iot/scada-asset/runtime
@@ -150,12 +154,15 @@ createCanvasModule({ request })
 
 同一个「编辑图元」工作台的 HTML 页签（与「模板」「SVG（AI）」并列，手工部件页签已移除）：直接写 HTML + CSS，图元工坊里存 `content.html = { source, parameters, script }`。
 
-1. 新建图元默认空白，直接粘贴 HTML 即可；整段网页也可以：只保留 head 里的 `<style>` 与 `<body>` 内容，`html`/`body`/`:root` 选择器与 `vh/vw` 会改写到图元盒子（`htmlSymbolFragment`），`<meta>`/`<title>` 等文档外壳不会落进片段。
+1. 新建图元默认空白，直接粘贴 HTML 即可；整段网页也可以：只保留 head 里的 `<style>` 与 `<body>` 内容，`html`/`body`/`:root` 会改写到图元根元素，`vh/vw` 折算成百分比，`<meta>`/`<title>` 等文档外壳不会落进片段（`htmlSymbolFragment`）。
+   **整段网页带宽度型 `@media` 时**按 1440×900 桌面设计视口排版（`<div class="scada-html-page" data-scada-page="1440x900">`），再等比 contain 缩放居中到图元尺寸；`@media` 在清洗阶段按设计视口静态求值，`vh/vw` 折算成设计像素。否则 128px 的盒子会命中 `max-width:660px` 移动端分支，整页只剩左上角一块——这就是「设计态空白 / 点运行后裁切」的根因。判据只看宽度型 `@media`，不看 `vh/vw`，所以「内联 SVG 包一层 `<html><body>`」的伪文档不会被缩小。
 2. 源码用 `{{ 表达式 }}` 取值，`value / state / label / quality / fillFraction` 由运行期直接注入，不生成参数；可写三元、比较、算术与白名单函数 `Abs/Round/Fixed/Int/Min/Max/Len/Upper/Lower/Trim/FormatTime`，其它自由变量自动成为参数，与模板模式共用同一份参数表控件；
 3. 「取值脚本」页签一行一个 `name = 表达式`，按顺序执行、可引用前面的结果，结果直接用于 HTML 插值；脚本复用同一套白名单表达式（不执行任意 JS，也不执行 HTML 里的 `<script>`），资产存 `content.html.script`；
-4. `canvas-kernel/src/template/html-symbol.mjs` 负责求值与白名单清洗：丢弃 `script/iframe/object/form/input/…`、`on*` 事件属性、`javascript:` 与远程 URL，拒绝 `@import` 和外链 `url()`；
-5. 编辑期用无脚本沙箱 iframe（`HtmlSymbolStage.vue`）所见即所得排版，避免图元的全局样式污染工作台；
+4. `canvas-kernel/src/template/html-symbol.mjs` 负责求值与白名单清洗：丢弃 `script/iframe/object/form/input/…`、`on*` 事件属性、`javascript:` 与远程 URL，拒绝 `@import` 和外链 `url()`；HTML 命名实体（`&nbsp;` 等）转成数字引用，否则 SVG/XML 解析失败、快照整张空白；
+5. 编辑期用无脚本沙箱 iframe（`HtmlSymbolStage.vue`）所见即所得排版，避免图元的全局样式污染工作台；该预览与画布快照注入同一份 `htmlSymbolPageStyle()` 几何，两边量出来的是同一张纸；
 6. 画布不引入第二套 DOM 叠层：把排版结果包成 `foreignObject` SVG 快照（`htmlSymbolDataUrl`），交给 Leafer `Image` 绘制，选择/拖拽/缩放/旋转/导出全部沿用现有图元路径；
+   `DrawingCanvas.vue` 用离屏 `Image` 探测每个快照 URL（按 URL 缓存、多节点共享结果），`naturalWidth=0` 的坏图**退回实时沙箱 iframe**并 `console.warn`，不再静默变白；
+   实时 iframe 也按 1440×900 设计视口真开框（`htmlSymbolLiveViewport` → `HtmlLiveLayer.vue` / `HtmlSymbolStage.vue` 外层 `translate+scale`），否则页面脚本里的 `matchMedia`/`innerWidth` 会判成手机、自己把 `viewBox` 裁成局部区域——这是「点运行后裁切」的第二层根因；
 7. 取色走 CSS 变量 `--sym-body/outline/muted/accent/accent-dim/warm`，随主题与节点状态换色；
 8. `template` 与 `html` 二选一，同时写会在共享校验与 JVM `validateSymbolHtml` 两处被拒绝。
 9. 图元源码编辑器合并 HTML / SVG / Vue 并自动识别；源码、路径及取值脚本不设字符上限。Vue SFC 按需预编译并在现有隔离 iframe 执行，原始源码随资产保存；可静态导入 `vue` 与完整 `echarts` 浏览器运行时，后者只由实际使用它的图元按需加载。保存仍受单条资产 4 MiB 总字节边界约束。
@@ -191,3 +198,7 @@ cd ui && command npm run typecheck && command npm test && command npm run build
 图纸只保存 `binding.source` 的资源编码、记录主键、字段或设备/点位与时间范围，不保存数据副本、地址或凭据。运行时复用宿主请求通道及服务端租户/权限检查；每轮相同请求去重，失败替换旧值。列表当前上限 100 条，总数不受该上限影响。新增两类来源只读，输入控件不能将它们作为写入目标。
 
 验证由宿主 182 TeamCity 执行：`npm run test:data-binding`、`vue-tsc --noEmit -p tsconfig.data-binding.json`、`npm run verify:data-binding`。浏览器用接口契约夹具验证真实选择/点击、保存恢复、权限失败及画布弹窗，不等同于线上业务数据联调。
+
+## 同画布 FBD 数据计算
+
+组态图元负责显示，功能块使用 BaklavaJS 核心与引擎求值，共用现有画布。通过 FBD 分类添加节点和工具栏「数据连线」配置计算；运行态隐藏计算节点与数据线。协议、限制和验证入口见 [FBD 切片](src/graphics/fbd/README.md) 与 [Agent 指南](src/graphics/fbd/AGENTS.md)。

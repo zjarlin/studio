@@ -5,6 +5,7 @@
 //   `/iot/scada-asset/*`；
 // - 其他宿主（例如 Rust 后端）只要实现同一组方法，就能复用同一套页面。
 import type { DrawingScene } from '../graphics/scene.mjs'
+import type { IndustrialScene } from '../views/scada/text-to-3d/industrial/dsl.mjs'
 import type { ScadaResource, VariableReading } from '../runtime/assets.mjs'
 export type { ScadaResource, VariableReading }
 
@@ -50,6 +51,8 @@ export interface ScadaViewState {
   /** 工程内窗口模板（白皮书 §5.7.9 窗口复用）。 */
   templates?: ScadaViewTemplate[]
   document?: DrawingScene
+  /** 画面随图纸一起保存的 3D 场景（工业 DSL），没有 3D 预览时为 undefined。 */
+  industrialScene?: IndustrialScene
   revision?: string
 }
 
@@ -77,6 +80,11 @@ export interface ScadaViewsInput {
   name?: string
   template?: string
   document?: DrawingScene
+  /**
+   * 随图纸一起落库的 3D 场景。**省略该字段表示保留服务端已有场景**，
+   * 显式传 null 才会清空；避免没有打开 3D 预览的宿主把已保存的场景抹掉。
+   */
+  industrialScene?: IndustrialScene | null
   expectedRevision?: string
   content?: Record<string, unknown>
   resource?: ScadaResourceInput

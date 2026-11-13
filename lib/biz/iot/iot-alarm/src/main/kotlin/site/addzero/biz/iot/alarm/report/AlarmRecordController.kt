@@ -25,22 +25,22 @@ class AlarmRecordController(
                 val window = call.alarmWindow()
                 val (pageNo, pageSize) = call.alarmPaging()
                 val sort = call.alarmSort()
-                call.respond(
-                    queries.page(
-                        from = window.first,
-                        to = window.second,
-                        filter = call.alarmFilter(),
-                        pageNo = pageNo,
-                        pageSize = pageSize,
-                        sortField = sort.first,
-                        descending = sort.second,
-                    ),
+                val response = queries.page(
+                    from = window.first,
+                    to = window.second,
+                    filter = call.alarmFilter(),
+                    pageNo = pageNo,
+                    pageSize = pageSize,
+                    sortField = sort.first,
+                    descending = sort.second,
                 )
+                call.respond(response)
             }
             // 告警 → 画面图元定位：SCADA 位号告警可反查到引用它的画面与图元，供界面一键跳转。
             get("/target") {
                 val metricCode: String by call.queryParameters
-                call.respond(locator.locate(metricCode))
+                val response = locator.locate(metricCode)
+                call.respond(response)
             }
         }
     }

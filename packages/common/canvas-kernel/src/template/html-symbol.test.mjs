@@ -9,7 +9,12 @@ import {
   renderHtmlSymbol,
   sanitizeHtmlSymbol,
   sanitizeHtmlSymbolLive,
-  htmlLiveDocument
+  htmlLiveDocument,
+  htmlSymbolPageOf,
+  htmlSymbolPageFit,
+  htmlSymbolPageStyle,
+  htmlSymbolPageBaseStyle,
+  htmlSymbolLiveViewport
 } from './html-symbol.mjs'
 
 test('取值脚本按行执行并可引用前面的结果', () => {
@@ -300,4 +305,117 @@ test('脚本中的标签、指令与插值不参与 HTML 解析', () => {
   assert.equal(renderHtmlSymbol(source, { value: 42 }), '<div>42</div>' + script)
   assert.ok(sanitizeHtmlSymbolLive(renderHtmlSymbol(source, { value: 42 })).html.includes(script))
   assert.equal(sanitizeHtmlSymbol(source), '<div>{{ value }}</div>')
+})
+
+test('HTML 命名实体转成 XML 数字引用，快照不会因 &nbsp; 变成坏图', () => {
+  const document = htmlSymbolSvgDocument({
+    html: sanitizeHtmlSymbol('<p>a&nbsp;b&mdash;c&hellip;&nbsp;&nbsp;&nbsp;</p>'),
+    width: 8,
+    height: 8
+  })
+  // XML 只认 amp/lt/gt/quot/apos；`&nbsp;` 会让整份 <img> 解析失败（naturalWidth=0）。
+  // 转换发生在快照 XML 化这一步（live 文档走 HTML 解析，`&nbsp;` 本身合法）。
+  assert.equal(/&(?:nbsp|mdash|hellip);/.test(document), false)
+  assert.ok(document.includes('&#160;'))
+  assert.ok(document.includes('&#8212;'))
+  // 五个合法实体与数字引用必须原样保留，不能重复转义。
+  assert.ok(sanitizeHtmlSymbol('<p>a &amp; b</p>').includes('&amp;'))
+  // 未知实体也要产出合法 XML：宁可显示 &name; 的原文，也不能让整张图变坏图。
+  const unknown = htmlSymbolSvgDocument({ html: '<p>&bogus;</p>', width: 8, height: 8 })
+  assert.equal(unknown.includes('&bogus;'), false)
+  assert.ok(unknown.includes('&amp;bogus;'))
+})
+
+test('整页源码按设计视口排版，宽度型 @media 在清洗阶段静态求值', () => {
+  const source = `<!doctype html><html><head><style>
+    main{width:min(1216px,calc(100% - 128px))}
+    @media(max-width:660px){main{width:calc(100% - 26px)}.stage{display:none}}
+    @media (min-width: 661px) and (max-width: 1300px){main{width:1000px}}
+    @media (min-width:1301px){main{width:1216px}}
+    @media (prefers-reduced-motion: reduce){*{animation:none}}
+  </style></head><body><main>整页内容</main></body></html>`
+  const fragment = htmlSymbolFragment(source, { width: 128, height: 128 })
+  // 包装成固定设计视口：视口信息必须留在片段里，快照与实时文档都靠它算 contain。
+  assert.ok(fragment.includes('class="scada-html-page" data-scada-page="1440x900"'))
+  // 1440 宽命中 min-width:1301 分支，另外两条（660 / 661–1300）必须被丢弃——
+  // 否则放进 128 盒子后浏览器会按盒子宽度重新求值，正好命中移动端分支。
+  assert.ok(fragment.includes('width:1216px'))
+  assert.equal(fragment.includes('calc(100% - 26px)'), false)
+  assert.equal(fragment.includes('width:1000px'), false)
+  // 与视口无关的条件原样保留（行为交给浏览器）。
+  assert.ok(fragment.includes('prefers-reduced-motion'))
+  // 页面级选择器改写到页面容器上，普通元素（main / header）保持原样。
+  assert.ok(fragment.includes('main{width:min(1216px'))
+  assert.equal(fragment.includes('.scada-html-symbol{width:min'), false)
+})
+
+test('整页模式把 vh/vw 换算成设计视口像素，片段模式仍是百分比', () => {
+  const page = htmlSymbolFragment(
+    '<html><head><style>body{min-height:100vh}header{height:8vh}' +
+      '@media(max-width:660px){header{height:40px}}</style></head><body><p>x</p></body></html>',
+    { width: 128, height: 128 }
+  )
+  assert.ok(page.includes('min-height:900px'))
+  assert.ok(page.includes('height:72px'))
+  // 没有宽度型 @media 的伪文档不走整页模式，vh 仍按盒子的百分比走。
+  const plain = htmlSymbolFragment('<style>.a{height:50vh}</style><div class="a">x</div>', {
+    width: 128,
+    height: 128
+  })
+  assert.equal(/scada-html-page/.test(plain), false)
+  assert.ok(plain.includes('height:50%'))
+})
+
+test('contain 适配数学：等比缩放到盒子内并居中', () => {
+  const wide = htmlSymbolPageFit({ boxW: 128, boxH: 128, pageW: 1440, pageH: 900 })
+  assert.equal(wide.scale, 128 / 1440)
+  assert.equal(wide.x, 0)
+  assert.equal(Math.round(wide.y - 24), 0)
+  const tall = htmlSymbolPageFit({ boxW: 128, boxH: 128, pageW: 900, pageH: 1440 })
+  assert.equal(tall.scale, 128 / 1440)
+  assert.equal(tall.y, 0)
+  assert.ok(Math.abs(tall.x - 24) < 1e-9)
+  // 快照与实时文档共用这一份数学，样式必须真的按它输出。
+  const style = htmlSymbolPageStyle('<div data-scada-page="1440x900">x</div>', 128, 128)
+  assert.ok(style.includes('top:24px'))
+  assert.ok(style.includes(`scale(${Math.round((128 / 1440) * 1000) / 1000})`))
+  // 片段路径不产出任何页面适配样式。
+  assert.equal(htmlSymbolPageStyle('<div>x</div>', 128, 128), '')
+})
+
+test('整页包装是幂等的：实时文档二次清洗不会把设计视口拆掉', () => {
+  const source = `<!doctype html><html><head><style>@media(max-width:660px){main{display:none}}</style></head>
+    <body><main>海报</main></body></html>`
+  const once = sanitizeHtmlSymbolLive(source).html
+  assert.ok(once.includes('data-scada-page="1440x900"'))
+  // 运行态把片段再喂回 htmlSymbolFragment 时不重新收敛，否则会退回按盒子排版。
+  const twice = htmlSymbolFragment(once, { width: 128, height: 128 })
+  assert.equal(twice, once)
+  const live = htmlLiveDocument({ html: once, width: 128, height: 128 })
+  assert.ok(live.document.includes('data-scada-page="1440x900"'))
+  // 实时文档的页面容器**不缩放**：iframe 本身就按设计视口开（见下一条用例），
+  // 缩放交给外层元素。页面容器上也带 scale 的话，几何会被缩两次。
+  // 基础样式里那条同名规则在前，页面几何在后并带 !important，先命中后者。
+  assert.ok(live.document.includes('left:0!important;top:0!important;width:1440px!important'))
+  assert.equal(/scada-html-page\{[^}]*transform:scale/.test(live.document), false)
+})
+
+test('整页源码的实时 iframe 按设计视口开框：脚本里的 matchMedia 才能读到 1440', () => {
+  const html = sanitizeHtmlSymbolLive(
+    '<!doctype html><html><head><style>@media(max-width:660px){main{width:10px}}</style></head>' +
+      '<body><main>x</main></body></html>'
+  ).html
+  const frame = htmlSymbolLiveViewport(html, 128, 128)
+  assert.deepEqual(frame, { width: 1440, height: 900, scale: 128 / 1440, x: 0, y: 24 })
+  // 盒子比设计视口宽时（例如 2000×1200），仍然是等比放大而不是拉伸。
+  const bigger = htmlSymbolLiveViewport(html, 2000, 1200)
+  assert.equal(bigger.scale, Math.min(2000 / 1440, 1200 / 900))
+  // 片段不是整页，iframe 直接按图元盒子开。
+  assert.equal(htmlSymbolLiveViewport('<div>x</div>', 128, 128), null)
+  // 页面容器在实时文档里不缩放、居中的位移交给外层。
+  const style = htmlSymbolPageBaseStyle(html)
+  assert.ok(style.includes('width:1440px!important'))
+  assert.ok(style.includes('height:900px!important'))
+  assert.equal(style.includes('transform:scale'), false)
+  assert.equal(htmlSymbolPageBaseStyle('<div>x</div>'), '')
 })

@@ -3,20 +3,20 @@ import { validateScene } from '../scene.mjs'
 import { identity, point, multiply, blockMatrix, entityPoints, bounds } from './geometry.mjs'
 
 export const MAX_CAD_FILE_BYTES = 10 * 1024 * 1024
+export const MAX_DECODED_CAD_BYTES = 64 * 1024 * 1024
 export class CadImportError extends Error {
   constructor(code, message) { super(message); this.name = 'CadImportError'; this.code = code }
 }
 const supported = new Set(['LINE','LWPOLYLINE','POLYLINE','CIRCLE','ARC','TEXT','MTEXT','INSERT'])
 const unitNames = ['未指定','英寸','英尺','英里','毫米','厘米','米','千米','微英寸','密耳','码','埃','纳米','微米','分米','十米','百米','吉米','天文单位','光年','秒差距','美制测量英尺','美制测量英寸','美制测量码','美制测量英里']
 export function validateCadFile(file) {
-  if (/\.dwg$/i.test(file.name)) { throw new CadImportError('dwgUnsupported','不支持直接读取 DWG，请在 CAD 软件中另存为 ASCII DXF 后导入。') }
-  if (!/\.dxf$/i.test(file.name)) { throw new CadImportError('invalidExtension','请选择 .dxf 文件。') }
-  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_CAD_FILE_BYTES) { throw new CadImportError('fileSize','DXF 文件必须大于 0 且不超过 10 MiB。') }
+  if (!/\.(dxf|dwg)$/i.test(file.name)) { throw new CadImportError('invalidExtension','请选择 .dxf 或 .dwg 文件。') }
+  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_CAD_FILE_BYTES) { throw new CadImportError('fileSize','CAD 文件必须大于 0 且不超过 10 MiB。') }
 }
 function parse(text) {
   if (typeof text !== 'string' || !text.trim()) { throw new CadImportError('empty','DXF 内容为空。') }
   if (/^AC10\d\d|^AutoCAD Binary DXF/.test(text)) { throw new CadImportError('binaryUnsupported','请将 DWG 或二进制 DXF 转换为 ASCII DXF。') }
-  if (new TextEncoder().encode(text).length > MAX_CAD_FILE_BYTES) { throw new CadImportError('fileSize','DXF 超过 10 MiB。') }
+  if (new TextEncoder().encode(text).length > MAX_DECODED_CAD_BYTES) { throw new CadImportError('fileSize','解码后的 DXF 超过 64 MiB，请拆分图纸。') }
   let parsed
   try { parsed = new DxfParser().parseSync(text) } catch (error) { throw new CadImportError('invalidDxf',`DXF 解析失败：${error.message}`) }
   if (!parsed || !Array.isArray(parsed.entities)) { throw new CadImportError('invalidDxf','DXF 缺少 ENTITIES 段。') }
@@ -53,7 +53,7 @@ function collect(parsed, selected, warnings) {
     if (items.length > 500) { throw new CadImportError('objectLimit','导入结果超过 500 个对象，请减少所选图层后重新导入；未截断图纸。') }
   }
   function visit(entity, matrix, inherited, path) {
-    if (++visited > 100000) { throw new CadImportError('expansionLimit','块展开超过安全上限，请拆分图纸或按图层导入。') }
+    if (++visited > 1000000) { throw new CadImportError('expansionLimit','块展开超过安全上限，请拆分图纸或按图层导入。') }
     const layer = (!entity.layer || entity.layer === '0') ? inherited : entity.layer
     if (entity.type === 'INSERT') {
       if (path.includes(entity.name) || path.length >= 16) { throw new CadImportError('blockRecursion',`块 ${entity.name} 循环引用或嵌套超过 16 层。`) }

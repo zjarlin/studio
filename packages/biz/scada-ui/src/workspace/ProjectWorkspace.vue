@@ -83,6 +83,7 @@ const props = defineProps<{
   initialCategory?: string
 }>()
 
+const drawingRef = ref<InstanceType<typeof ProjectDrawing>>()
 const {
   workspace,
   views,
@@ -136,10 +137,10 @@ const {
   props.initialMode,
   props.initialTool ?? (props.initialCategory ? 'drawing' : undefined),
   props.initialDeviceTab,
-  props.initialWorkshopTab
+  props.initialWorkshopTab,
+  async () => (await drawingRef.value?.save()) ?? false
 )
 
-const drawingRef = ref<InstanceType<typeof ProjectDrawing>>()
 const startupDialogVisible = ref(false)
 const startupTargetId = ref('')
 const bundleFileName = ref('')

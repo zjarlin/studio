@@ -9,6 +9,7 @@
 import { canvasRequest } from '../api/http'
 import { canvasIdentity } from '../host/identity'
 import { emptyScene, type DrawingScene } from '../graphics/scene.mjs'
+import type { IndustrialScene } from '../views/scada/text-to-3d/industrial/dsl.mjs'
 import type { ScadaResource } from '../runtime/assets.mjs'
 import type {
   CanvasViewStore,
@@ -31,6 +32,12 @@ type ScreenContent = Record<string, unknown> & {
   name?: string
   profile?: { width?: number; height?: number }
   scadaDrawing?: DrawingScene
+  /**
+   * 随图纸一起落库的 3D 场景（工业 DSL）。与 `scadaDrawing` 平级，
+   * 不塞进图纸文档内部：图纸的校验/版本/运行态只认 2D 结构，
+   * 3D 是同一画面的另一个呈现，两者各自演进、互不改写。
+   */
+  industrialScene?: IndustrialScene
 }
 
 const emptyLayout = () => ({ start: '', navigation: { mode: 'over', type: 'inline', items: [] } })
@@ -38,6 +45,11 @@ const emptyLayout = () => ({ start: '', navigation: { mode: 'over', type: 'inlin
 const drawingOf = (asset: ScadaResource): DrawingScene | undefined => {
   const content = asset.content as ScreenContent
   return content?.scadaDrawing
+}
+
+const industrialOf = (asset: ScadaResource): IndustrialScene | undefined => {
+  const content = asset.content as ScreenContent
+  return content?.industrialScene
 }
 
 const toView = (asset: ScadaResource, revision: string): ScadaView => {
@@ -101,8 +113,20 @@ function blankContent(id: string, name: string): ScreenContent {
   }
 }
 
-/** 把图纸写回画面内容，并同步画布尺寸；其余字段（图元、变量绑定等）原样保留。 */
-function withDrawing(asset: ScadaResource, document: DrawingScene, name?: string): ScreenContent {
+/**
+ * 把图纸写回画面内容，并同步画布尺寸；其余字段（图元、变量绑定等）原样保留。
+ *
+ * `industrialScene` 三态语义：
+ * - `undefined`（不传）：保留资产里已有的 3D 场景（`clone(asset.content)` 已带过来）；
+ * - 对象：用新场景覆盖；
+ * - `null`：显式清空 3D 场景（用户在预览里删掉模型）。
+ */
+function withDrawing(
+  asset: ScadaResource,
+  document: DrawingScene,
+  name?: string,
+  industrialScene?: IndustrialScene | null
+): ScreenContent {
   const content = clone(asset.content as ScreenContent)
   const scene = clone(document)
   content.id = asset.code
@@ -110,6 +134,11 @@ function withDrawing(asset: ScadaResource, document: DrawingScene, name?: string
   content.type = 'drawing'
   content.profile = { ...(content.profile ?? {}), width: scene.width, height: scene.height }
   content.scadaDrawing = scene
+  if (industrialScene === null) {
+    delete content.industrialScene
+  } else if (industrialScene !== undefined) {
+    content.industrialScene = clone(industrialScene)
+  }
   return content
 }
 
@@ -191,7 +220,13 @@ export function createAssetViewStore(): CanvasViewStore {
         if (!asset) throw new Error('画面不存在')
         const document = drawingOf(asset)
         if (!document) throw new Error('画面缺少图纸文档')
-        return { ...viewState(state, asset.code), document: clone(document), revision: state.revision }
+        const industrial = industrialOf(asset)
+        return {
+          ...viewState(state, asset.code),
+          document: clone(document),
+          ...(industrial ? { industrialScene: clone(industrial) } : {}),
+          revision: state.revision
+        }
       }
       case 'save-drawing': {
         return serialize(async () => {
@@ -203,15 +238,22 @@ export function createAssetViewStore(): CanvasViewStore {
             state.revision,
             screenAssets(state.assets).map((item) =>
               item.code === asset.code
-                ? withDrawing(item, input.document as DrawingScene, input.name)
+                ? withDrawing(
+                    item,
+                    input.document as DrawingScene,
+                    input.name,
+                    input.industrialScene
+                  )
                 : (clone(item.content as ScreenContent) as ScreenContent)
             ),
             state.layout
           )
           const saved = screenAssets(next.assets).find((item) => item.code === asset.code)
+          const industrial = saved ? industrialOf(saved) : input.industrialScene ?? undefined
           return {
             ...viewState(next, asset.code),
             document: saved ? clone(drawingOf(saved) as DrawingScene) : clone(input.document),
+            ...(industrial ? { industrialScene: clone(industrial) } : {}),
             revision: next.revision
           }
         })

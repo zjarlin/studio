@@ -23,7 +23,10 @@ class RuleEngineController(
 
     override fun install(route: Route) {
         route.route(routeKey) {
-            get("/catalog") { call.respond(service.catalog()) }
+            get("/catalog") {
+                val response = service.catalog()
+                call.respond(response)
+            }
 
             get("/page") {
                 val keyword: String? by call.queryParameters
@@ -31,21 +34,27 @@ class RuleEngineController(
                 val pageNo: Int? by call.queryParameters
                 val pageSize: Int? by call.queryParameters
                 val status = statusText?.trim()?.takeIf(String::isNotEmpty)?.let(::validateStatus)
-                call.respond(service.list(keyword, status, pageNo ?: 1, pageSize ?: 10))
+                val response = service.list(keyword, status, pageNo ?: 1, pageSize ?: 10)
+                call.respond(response)
             }
 
             get("/get") {
                 val id: String by call.queryParameters
-                call.respond(service.get(id))
+                val response = service.get(id)
+                call.respond(response)
             }
 
             post("/create") {
-                call.respond(service.create(call.receive()))
+                val input = call.receive<RuleDraftInput>()
+                val response = service.create(input)
+                call.respond(response)
             }
 
             put("/update") {
                 val id: String by call.queryParameters
-                call.respond(service.update(id, call.receive()))
+                val input = call.receive<RuleDraftInput>()
+                val response = service.update(id, input)
+                call.respond(response)
             }
 
             delete("/delete") {
@@ -65,48 +74,54 @@ class RuleEngineController(
             }
 
             post("/simulate") {
-                call.respond(service.simulate(call.receive()))
+                val input = call.receive<RuleSimulationInput>()
+                val response = service.simulate(input)
+                call.respond(response)
             }
 
             post("/publish") {
                 val id: String by call.queryParameters
                 val expectedVersion: Long by call.queryParameters
-                call.respond(service.publish(id, expectedVersion))
+                val response = service.publish(id, expectedVersion)
+                call.respond(response)
             }
 
             post("/enable") {
                 val id: String by call.queryParameters
-                call.respond(service.enable(id))
+                val response = service.enable(id)
+                call.respond(response)
             }
 
             post("/disable") {
                 val id: String by call.queryParameters
-                call.respond(service.disable(id))
+                val response = service.disable(id)
+                call.respond(response)
             }
 
             get("/versions") {
                 val id: String by call.queryParameters
-                call.respond(service.versions(id))
+                val response = service.versions(id)
+                call.respond(response)
             }
 
             get("/executions") {
                 val id: String by call.queryParameters
                 val limit: Int? by call.queryParameters
-                call.respond(service.executions(id, limit ?: 100))
+                val response = service.executions(id, limit ?: 100)
+                call.respond(response)
             }
 
             post("/run") {
                 val versionId: String by call.queryParameters
                 val fromText: String? by call.queryParameters
                 val toText: String? by call.queryParameters
-                call.respond(
-                    service.run(
-                        versionId = versionId,
-                        from = fromText?.let(Instant::parse),
-                        to = toText?.let(Instant::parse),
-                        triggerMode = RuleTriggerMode.MANUAL,
-                    ),
+                val response = service.run(
+                    versionId = versionId,
+                    from = fromText?.let(Instant::parse),
+                    to = toText?.let(Instant::parse),
+                    triggerMode = RuleTriggerMode.MANUAL,
                 )
+                call.respond(response)
             }
         }
     }

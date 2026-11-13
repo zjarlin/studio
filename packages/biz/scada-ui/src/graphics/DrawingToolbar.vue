@@ -28,6 +28,7 @@ const emit = defineEmits<{
   undo: []
   redo: []
   connect: []
+  dataConnections: []
   duplicate: []
   remove: []
   fit: []
@@ -93,6 +94,7 @@ const insertShape = () => {
       >
         {{ t(connecting ? 'connecting' : 'connect') }}
       </button>
+      <button v-if="editing" type="button" data-testid="fbd-connections" @click="emit('dataConnections')">{{ t('dataConnections') }}</button>
       <button type="button" :disabled="!canCopy || !editing" @click="emit('duplicate')">
         {{ t('copy') }}
       </button>

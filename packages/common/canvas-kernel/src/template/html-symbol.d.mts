@@ -36,6 +36,74 @@ export class HtmlSymbolError extends Error {
 
 export const HTML_SYMBOL_ROOT_CLASS: string
 
+/** 桌面设计视口：整段网页固定按这个尺寸排版，再整体缩进图元盒子。 */
+export const HTML_SYMBOL_PAGE_VIEWPORT: Readonly<{ width: number; height: number }>
+/** 「那张纸」的容器类名（快照 / 预览 / 运行态共用）。 */
+export const HTML_SYMBOL_PAGE_CLASS: string
+/** 包装标记属性名：`data-scada-page="1440x900"`。 */
+export const HTML_SYMBOL_PAGE_ATTR: string
+
+/**
+ * 整页源码 → 设计视口尺寸；不是整页（缺文档外壳或没有宽度型 `@media`）返回 null。
+ * 已经包装过的产物直接读 `data-scada-page` 标记。
+ */
+export function htmlSymbolPageOf(source: string): { width: number; height: number } | null
+
+/** 设计视口 → 图元盒子的 contain 换算。 */
+export function htmlSymbolPageFit(input: {
+  boxW?: number
+  boxH?: number
+  pageW?: number
+  pageH?: number
+}): { scale: number; x: number; y: number }
+
+/** 快照用：定位 + contain 缩放（带 `!important`）。非整页返回空串。 */
+export function htmlSymbolPageStyle(html: string, width?: number, height?: number): string
+
+/** 实时文档用：只定几何不缩放（缩放交给外层元素）。非整页返回空串。 */
+export function htmlSymbolPageBaseStyle(html: string): string
+
+/**
+ * 实时 iframe 的视口：整页源码按 1440×900 真开框再缩进盒子，脚本里的
+ * `matchMedia` / `innerWidth` 才与设计态一致。非整页返回 null。
+ */
+export function htmlSymbolLiveViewport(
+  html: string,
+  width: number,
+  height: number
+): { width: number; height: number; scale: number; x: number; y: number } | null
+/** 整页源码（带宽度型 @media）的固定设计视口：1440×900。 */
+export const HTML_SYMBOL_PAGE_VIEWPORT: Readonly<{ width: number; height: number }>
+/** 整页排版容器的类名（`html/body/:root` 样式落在它上面）。 */
+export const HTML_SYMBOL_PAGE_CLASS: string
+/** 整页容器的标记属性名（`data-scada-page="1440x900"`）。 */
+export const HTML_SYMBOL_PAGE_ATTR: string
+
+/** 片段里声明的设计视口；不是整页片段返回 null。 */
+export function htmlSymbolPageOf(html: string): { width: number; height: number } | null
+/** 设计视口 → 图元盒子的等比 contain 适配（居中）。 */
+export function htmlSymbolPageFit(input: {
+  boxW: number
+  boxH: number
+  pageW: number
+  pageH: number
+}): { scale: number; x: number; y: number }
+/** 整页片段的 contain 适配样式；片段路径返回空串。 */
+export function htmlSymbolPageStyle(html: string, width: number, height: number): string
+/** 整页容器的基础几何（iframe 本身就是设计视口时用，缩放交给外层）；片段路径返回空串。 */
+export function htmlSymbolPageBaseStyle(html: string): string
+/**
+ * 实时 iframe 的视口：整页源码返回设计视口与 contain 缩放，片段返回 null。
+ *
+ * 页面脚本里的 `matchMedia`/`innerWidth` 按 iframe 真实宽度求值，静态求值 CSS 管不到，
+ * 所以整页源码的 iframe 必须真的按设计视口打开。
+ */
+export function htmlSymbolLiveViewport(
+  html: string,
+  width: number,
+  height: number
+): { width: number; height: number; scale: number; x: number; y: number } | null
+
 /**
  * 整段 HTML 文档 → 图元片段（保留 head 里的 style 与 body 内容）。
  * 片段里只有一组 SVG 图形、却没有 `<svg>` 根元素时，会按包围盒补一个外壳；

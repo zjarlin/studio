@@ -3,7 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   HTML_SYMBOL_BASE_STYLE,
   HTML_SYMBOL_ROOT_CLASS,
-  htmlLiveDocument
+  htmlLiveDocument,
+  htmlSymbolLiveViewport,
+  htmlSymbolPageBaseStyle
 } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import { symbolPalette, type SymbolState } from './catalog.mjs'
 import { vueSymbolRuntimeScripts } from './symbol-vue-runtime.mjs'
@@ -27,6 +29,18 @@ const props = withDefaults(
 
 const host = ref<HTMLDivElement>()
 const scale = ref(1)
+
+/**
+ * iframe 自身的框与相对图元盒子的缩放。
+ *
+ * 整页源码必须按 1440×900 真的开一个 iframe：`<foreignObject>` 里的 `@media` 可以在
+ * 清洗阶段静态求值，但页面脚本里的 `matchMedia('(max-width:660px)')` 是按 iframe 的
+ * 真实宽度算的，静态求值管不到。预览与画布共用这一份换算，两边才不会各看到一套构图。
+ */
+const frame = computed(() => {
+  const page = htmlSymbolLiveViewport(props.html, props.width, props.height)
+  return page ?? { width: props.width, height: props.height, scale: 1, x: 0, y: 0 }
+})
 
 const palette = computed(() => symbolPalette(props.state))
 /** 源码里有没有脚本块：决定预览走「纯排版」还是「实时执行」。 */
@@ -58,7 +72,10 @@ const document = computed(() => {
     .map(([name, value]) => `${name}:${value};`)
     .join('')
   // body 带图元根类名：整段网页里的 body/root 样式在清洗阶段已改写到这个类上。
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${HTML_SYMBOL_BASE_STYLE}${variables}</style></head><body class="${HTML_SYMBOL_ROOT_CLASS}">${props.html}</body></html>`
+  // 整页源码按真实设计视口开 iframe（与运行态同一个 htmlLiveDocument + 外层缩放），
+  // 所以这里只固定容器的几何，不再自己缩放——页面脚本据此判定视口宽度。
+  const pageStyle = htmlSymbolPageBaseStyle(props.html)
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${HTML_SYMBOL_BASE_STYLE}${pageStyle}${variables}</style></head><body class="${HTML_SYMBOL_ROOT_CLASS}">${props.html}</body></html>`
 })
 
 // 预览按容器等比放大/缩小，而不是锁死在 128px：图元铺满面板，同时不拉伸排版。
@@ -84,18 +101,32 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <div ref="host" class="html-symbol-stage">
-    <iframe
-      class="html-symbol-stage__frame"
+    <!-- 图元盒子（props.width×props.height）居中缩放，内部再按设计视口 contain。 -->
+    <div
+      class="html-symbol-stage__box"
       :style="{
         width: width + 'px',
         height: height + 'px',
         transform: `translate(-50%, -50%) scale(${scale})`
       }"
-      :sandbox="hasScript ? 'allow-scripts' : ''"
-      referrerpolicy="no-referrer"
-      :srcdoc="document"
-      title="HTML 图元预览"
-    />
+    >
+      <div
+        class="html-symbol-stage__page"
+        :style="{
+          width: frame.width + 'px',
+          height: frame.height + 'px',
+          transform: `translate(${frame.x}px, ${frame.y}px) scale(${frame.scale})`
+        }"
+      >
+        <iframe
+          class="html-symbol-stage__frame"
+          :sandbox="hasScript ? 'allow-scripts' : ''"
+          referrerpolicy="no-referrer"
+          :srcdoc="document"
+          title="HTML 图元预览"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -106,13 +137,25 @@ onBeforeUnmount(() => observer?.disconnect())
   height: 100%;
   overflow: hidden;
 }
-.html-symbol-stage__frame {
+.html-symbol-stage__box {
   position: absolute;
   top: 50%;
   left: 50%;
-  border: 0;
-  display: block;
   transform-origin: center center;
+  overflow: hidden;
+}
+.html-symbol-stage__page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+.html-symbol-stage__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
   background: transparent;
   pointer-events: none;
 }

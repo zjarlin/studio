@@ -175,6 +175,7 @@ export const messages = {
   'scada.discardDrawing': '重新加载会丢失尚未保存的图纸修改，是否继续？',
   'scada.drawingUnavailable': '画面数据不可用，请重新加载',
   'scada.drawingFailureHint': '本地修改仍保留，可下载备份；重新加载会丢弃本地修改。',
+  'scada.drawingTooLarge': '画面内容 {size} MiB，超过后端 {limit} MiB 上限，请精简 3D 场景或图纸后再保存',
   'scada.viewUnavailable': '链接中的画面不存在或无权访问',
   'scada.templateDrawing': '图元库（空白画面）',
   'scada.legacyView': '历史画面（已停用）',

@@ -94,8 +94,11 @@ export interface PropertyContribution {
 /** 页面控件向宿主请求数据（筛选、翻页、刷新、选中分类）；宿主负责鉴权、取数与错误反馈。 */
 export interface NodeDataRequest {
   nodeId: string
-  /** 请求种类：列表查询、分类树刷新、选中分类联动、重置条件、配置动作。 */
-  kind: 'query' | 'refresh' | 'select' | 'reset' | 'action'
+  /**
+   * 请求种类：列表查询、分类树刷新、选中分类联动、重置条件、配置动作，
+   * 以及筛选栏专用的 `category`（重新取分类下拉的选项，不是列表查询条件）。
+   */
+  kind: 'query' | 'refresh' | 'select' | 'reset' | 'action' | 'category'
   params: Record<string, unknown>
 }
 

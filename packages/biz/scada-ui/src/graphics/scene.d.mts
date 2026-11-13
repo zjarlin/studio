@@ -82,6 +82,7 @@ export interface DrawingEndpoint {
   port: string
 }
 export interface DrawingConnection {
+  kind?: 'data'
   id: string
   from: DrawingEndpoint
   to: DrawingEndpoint
@@ -214,7 +215,7 @@ export type DrawingCommand =
       patch: Partial<Omit<DrawingNode, 'id' | 'symbol'>>
     }
   | { op: 'remove'; id: string }
-  | { op: 'connect'; id: string; from: DrawingEndpoint; to: DrawingEndpoint }
+  | { op: 'connect'; kind?: 'data'; id: string; from: DrawingEndpoint; to: DrawingEndpoint }
 export class DrawingError extends Error {
   code: string
   constructor(code: string)
@@ -241,7 +242,8 @@ export function applyDrawingCommands(
 export function portPosition(
   scene: DrawingScene,
   endpoint: DrawingEndpoint,
-  catalog?: SymbolDefinition[]
+  catalog?: SymbolDefinition[],
+  kind?: 'data'
 ): { x: number; y: number }
 export function shapePath(shape: DrawingShape): string
 export function connectionPath(

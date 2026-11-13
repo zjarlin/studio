@@ -38,40 +38,48 @@ class IotComponentController(
         get {
             val keyword: String? by call.queryParameters
             val limit: Int? by call.queryParameters
-            call.respond(catalog.list(keyword, limit ?: 500))
+            val response = catalog.list(keyword, limit ?: 500)
+            call.respond(response)
         }
         // 协议列表与装配工作台共用同一份驱动能力，避免向导自己再写一份静态协议清单。
         get("/protocols") {
-            call.respond(mapOf("drivers" to client.protocols()))
+            val response = mapOf("drivers" to client.protocols())
+            call.respond(response)
         }
         // 组件库是租户级独立入口：物模型候选也走组件库路由，不依赖某个产品/设备的装配上下文。
         get("/models") {
             val keyword: String? by call.queryParameters
             val latestOnly: String? by call.queryParameters
-            call.respond(models.list(keyword, latestOnly == "true", 1000))
+            val response = models.list(keyword, latestOnly == "true", 1000)
+            call.respond(response)
         }
         // 编辑旧组件时按 id 取回固定版本，避免模型库列表分页/搜索找不到它。
         get("/models/{modelId}") {
             val modelId = requireNotNull(call.parameters["modelId"])
-            call.respond(models.get(modelId))
+            val response = models.get(modelId)
+            call.respond(response)
         }
         // 新建组件时就地定义或导入物模型，不必先进入某个产品/设备；发布后的版本进入租户模型库。
         post("/models") {
             val input = call.receive<ModelPublishInput>()
-            call.respond(models.publish(input))
+            val response = models.publish(input)
+            call.respond(response)
         }
         post {
             val input = call.receive<ComponentCatalogInput>()
-            call.respond(catalog.save(input))
+            val response = catalog.save(input)
+            call.respond(response)
         }
         put {
             val input = call.receive<ComponentCatalogInput>()
-            call.respond(catalog.save(input))
+            val response = catalog.save(input)
+            call.respond(response)
         }
         delete("/{id}") {
             val id = requireNotNull(call.parameters["id"])
             catalog.delete(id)
-            call.respond(mapOf("deleted" to true))
+            val response = mapOf("deleted" to true)
+            call.respond(response)
         }
     }
 }

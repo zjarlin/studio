@@ -67,7 +67,8 @@ export function useProjectWorkspace(
   initialMode: EditorMode = 'edit',
   initialTool: WorkspaceTool = 'views',
   initialDeviceTab = 'live',
-  initialWorkshopTab: WorkshopTab = 'symbols'
+  initialWorkshopTab: WorkshopTab = 'symbols',
+  saveDrawing?: () => Promise<boolean>
 ) {
   const { t } = useI18n()
   const capabilities = canvasWorkspaceCapabilities()
@@ -113,6 +114,7 @@ export function useProjectWorkspace(
   const deviceId = ref(queryString('device'))
   const deviceTab = ref(queryString('deviceTab') || initialDeviceTab)
   const drawingSaving = ref(false)
+  const preparingRuntime = ref(false)
   const busy = ref(false)
   const confirming = ref(false)
   const operationError = ref('')
@@ -151,6 +153,7 @@ export function useProjectWorkspace(
       !desktopState.connected ||
       busy.value ||
       drawingSaving.value ||
+      preparingRuntime.value ||
       confirming.value ||
       Boolean(operationError.value)
   )
@@ -415,15 +418,39 @@ export function useProjectWorkspace(
     await syncUrl()
   }
 
-  function changeMode(value: string | number | boolean | undefined) {
-    if (value === 'edit' || value === 'run') {
-      // 切到运行态通常意味着「现场看画面」：先同步发起全屏请求以保留用户手势，
-      // 有未保存改动时不能抢先全屏，否则确认框会被全屏层挡住。
-      if (value === 'run' && !editorDirty.value && !controlsDisabled.value) {
-        void requestRuntimeFullscreen()
-      }
-      void changeEditor(selectedViewId.value, value)
+  async function changeMode(value: string | number | boolean | undefined) {
+    if ((value !== 'edit' && value !== 'run') || controlsDisabled.value) {
+      return
     }
+    if (value === 'run' && editorDirty.value) {
+      const viewId = selectedViewId.value
+      const currentGeneration = generation.value
+      preparingRuntime.value = true
+      let saved = false
+      try {
+        saved = (await saveDrawing?.()) ?? false
+        // 等待保存状态与脏标记上抛，保存期间的新修改仍应阻止运行旧快照。
+        await nextTick()
+      } finally {
+        preparingRuntime.value = false
+      }
+      if (
+        !saved ||
+        editorDirty.value ||
+        !workspaceActive.value ||
+        viewId !== selectedViewId.value ||
+        currentGeneration !== generation.value
+      ) {
+        return
+      }
+    }
+    if (controlsDisabled.value) {
+      return
+    }
+    if (value === 'run') {
+      void requestRuntimeFullscreen()
+    }
+    await changeEditor(selectedViewId.value, value)
   }
 
   function openDialog(action: DialogAction, view?: ScadaView) {
@@ -634,23 +661,19 @@ export function useProjectWorkspace(
    */
   async function enterRuntime() {
     if (!capabilities.runtimeEntry) return
-    // 侧栏「打开运行画面」也是用户手势入口：在没有未保存改动时直接进入浏览器全屏。
-    if (!editorDirty.value && !controlsDisabled.value) {
-      void requestRuntimeFullscreen()
-    }
     await changeTool('drawing')
     if (tool.value !== 'drawing') {
       return
     }
-    await changeEditor(selectedViewId.value, 'run')
+    await changeMode('run')
   }
 
   /** 退出独立运行态：回到设计态并移除 standalone，画面与页签保持不变。 */
   async function exitRuntime() {
-    if (!runtimePresentation.value) {
+    if (!workspaceActive.value || !runtimePresentation.value) {
       return
     }
-    await router.replace({ query: designQuery(route.query) })
+    await router.replace({ query: designQuery(route.query), hash: route.hash })
   }
 
   async function toggleFullscreen() {
@@ -670,7 +693,12 @@ export function useProjectWorkspace(
   }
 
   function updateFullscreen() {
+    const wasFullscreen = fullscreen.value
     fullscreen.value = document.fullscreenElement === workspace.value
+    // 浏览器与运行浮条退出全屏时，都恢复当前工作台的编辑态。
+    if (wasFullscreen && !fullscreen.value && workspaceActive.value && runtimePresentation.value) {
+      void exitRuntime()
+    }
   }
 
   function pauseWorkspace() {

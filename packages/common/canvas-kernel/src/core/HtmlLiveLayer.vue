@@ -27,6 +27,14 @@ const props = defineProps<{
     rotation: number
     width: number
     height: number
+    /**
+     * iframe 自身的框与相对图元盒子的缩放。
+     *
+     * 整页源码的 iframe 必须真的按设计视口（1440×900）开，脚本里的
+     * `matchMedia('(max-width:660px)')`/`innerWidth` 才和设计态一致；
+     * 之后由外层元素缩进图元盒子。普通片段就是图元盒子本身（scale=1）。
+     */
+    frame: { width: number; height: number; scale: number; x: number; y: number }
   }>
   viewport: { x: number; y: number; scale: number }
   editing: boolean
@@ -121,11 +129,12 @@ function onMessage(event: MessageEvent) {
     if (props.editing) return
     const local = data.local
     if (!local || !Number.isFinite(local.x) || !Number.isFinite(local.y)) return
-    emit('pointer', {
-      id,
-      type: String(data.type ?? ''),
-      local: { x: Number(local.x), y: Number(local.y) }
-    })
+    // 坐标是相对 iframe 文档的：整页模式的 iframe 按设计视口开、再由外层缩放，
+    // 所以要换算回图元盒子的局部像素，否则命中区会整体偏移并放大（1440/128 倍）。
+    const frame = props.items.find((entry) => entry.id === id)?.frame
+    const x = frame ? frame.x + Number(local.x) * frame.scale : Number(local.x)
+    const y = frame ? frame.y + Number(local.y) * frame.scale : Number(local.y)
+    emit('pointer', { id, type: String(data.type ?? ''), local: { x, y } })
     return
   }
   if (data.kind === 'event' && !props.editing) {
@@ -191,15 +200,24 @@ watch(
         pointerEvents: editing ? 'none' : 'auto'
       }"
     >
-      <iframe
-        :ref="(element) => bind(element as HTMLIFrameElement | null, item.id)"
-        class="html-live-frame"
-        sandbox="allow-scripts"
-        referrerpolicy="no-referrer"
-        :srcdoc="item.document"
-        :title="`图元 ${item.id}`"
-        @load="push(item)"
-      />
+      <div
+        class="html-live-frame-box"
+        :style="{
+          width: item.frame.width + 'px',
+          height: item.frame.height + 'px',
+          transform: `translate(${item.frame.x}px, ${item.frame.y}px) scale(${item.frame.scale})`
+        }"
+      >
+        <iframe
+          :ref="(element) => bind(element as HTMLIFrameElement | null, item.id)"
+          class="html-live-frame"
+          sandbox="allow-scripts"
+          referrerpolicy="no-referrer"
+          :srcdoc="item.document"
+          :title="`图元 ${item.id}`"
+          @load="push(item)"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -214,6 +232,13 @@ watch(
 .html-live-node {
   position: absolute;
   transform-origin: 0 0;
+}
+.html-live-frame-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
 }
 .html-live-frame {
   display: block;

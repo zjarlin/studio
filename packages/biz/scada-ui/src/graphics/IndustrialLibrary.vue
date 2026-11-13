@@ -18,6 +18,10 @@ import {
   resolveEvents,
   resolveSlots
 } from '../../../../common/canvas-kernel/src/plugin/registry.mjs'
+import { FBD_PLUGIN } from './fbd/plugin.mjs'
+import { useDataflow } from './fbd/useDataflow'
+import { dataflowPresentation } from './fbd/presentation.mjs'
+import DataConnections from './fbd/DataConnections.vue'
 import { INDUSTRIAL_SYMBOLS_PLUGIN } from '../../../../common/canvas-kernel/src/plugin/industrial-symbols.mjs'
 import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
 import { templateProperties } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
@@ -59,6 +63,7 @@ import { boundRuntimePoints } from './runtime.mjs'
 import type { DrawingReading } from './runtime.mjs'
 import type { ShapeInput } from './input.mjs'
 import type { PaletteEntry, PaletteGroup } from './palette.d.mts'
+import type { IndustrialScene } from '../views/scada/text-to-3d/industrial/dsl.mjs'
 
 const props = withDefaults(
   defineProps<{
@@ -90,6 +95,8 @@ const props = withDefaults(
     startupViewName?: string
     /** 接口资产：事件 HTTP 动作可从 Postman 式配方里选择。 */
     apiAssets?: { code: string; name: string }[]
+    /** 画面已保存的 3D 场景：打开 3D 预览时回填，避免每次重新生成。 */
+    industrialScene?: IndustrialScene
   }>(),
   {
     catalog: () => INDUSTRIAL_SYMBOLS,
@@ -116,6 +123,11 @@ const emit = defineEmits<{
   request: [request: NodeDataRequest]
   /** 状态栏「启动画面」入口：由宿主打开启动画面设置。 */
   startup: []
+  /**
+   * 3D 预览产生了新场景。宿主随图纸一起保存；不冒泡「清空」，
+   * 因为 2D 编辑不该把已保存的 3D 场景连带删掉。
+   */
+  'industrial-scene': [scene: IndustrialScene]
 }>()
 const { t, te } = useI18n({ useScope: 'local', messages: graphicsMessages })
 const registryVersion = ref(0)
@@ -126,7 +138,7 @@ watch(
   () => props.plugins,
   (plugins) => {
     releasePlugins?.()
-    releasePlugins = acquirePlugins([INDUSTRIAL_SYMBOLS_PLUGIN, ...(plugins ?? []).map(toRaw)])
+    releasePlugins = acquirePlugins([INDUSTRIAL_SYMBOLS_PLUGIN, FBD_PLUGIN, ...(plugins ?? []).map(toRaw)])
   },
   { immediate: true }
 )
@@ -264,7 +276,9 @@ function scalarReading(value: unknown): number | string | boolean | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
-const displayScene = computed<DrawingScene>(() =>
+const dataConnectionsOpen = ref(false)
+const dataflow = useDataflow(scene, () => props.readings)
+const baseDisplayScene = computed<DrawingScene>(() =>
   editing.value || !props.managed
     ? scene.value
     : {
@@ -311,6 +325,10 @@ const displayScene = computed<DrawingScene>(() =>
           }
         }),
         nodes: scene.value.nodes.map((node) => {
+          // 数据连线的目标由计算投影负责，避免先拼入“未绑定”再覆盖计算结果。
+          if (scene.value.connections.some((line) => line.kind === 'data' && line.to.node === node.id)) {
+            return node
+          }
           const reading = props.readings?.[node.id]
           // 读数可能只有状态没有文本（未格式化或取值失败），缺文本时不要拼出 "undefined"。
           const text =
@@ -357,6 +375,7 @@ const displayScene = computed<DrawingScene>(() =>
         })
       }
 )
+const displayScene = computed(() => editing.value ? baseDisplayScene.value : dataflowPresentation(baseDisplayScene.value, dataflow.result.value, (status) => t('runtime.' + status)))
 function changeMode(mode: 'edit' | 'run') {
   if (props.managed) {
     emit('mode', mode)
@@ -803,12 +822,15 @@ function openFile(event: Event) {
       <span>{{ t('errorTitle') }} · {{ error }}</span
       ><button type="button" :aria-label="t('close')" @click="error = ''">×</button>
     </div>
+    <div v-if="dataflow.error.value" class="drawing-error" role="alert">{{ te(dataflow.error.value) ? t(dataflow.error.value) : dataflow.error.value }}</div>
     <CanvasAgentTools
       v-if="editing"
       :scene="scene"
       :catalog="catalog"
       :selected-id="selectedId"
       :apply-document="applyDocument"
+      :saved-scene="props.industrialScene"
+      @scene="emit('industrial-scene', $event)"
     />
     <div
       class="drawing-workspace"
@@ -878,6 +900,7 @@ function openFile(event: Event) {
           @undo="undo"
           @redo="redo"
           @connect="toggleConnect"
+          @data-connections="dataConnectionsOpen = !dataConnectionsOpen"
           @duplicate="duplicate"
           @remove="remove"
           @fit="canvas?.fit()"
@@ -911,7 +934,7 @@ function openFile(event: Event) {
             :label="t('title')"
             :catalog="catalog"
             :highlight-node="highlightNode"
-            :show-fill="managed && !editing"
+            :show-fill="!editing"
             :page-data="pageData"
             :readings="readings"
             :fit-mode="canvasFitMode"
@@ -924,8 +947,11 @@ function openFile(event: Event) {
           <div v-if="!scene.nodes.length && !scene.shapes?.length" class="canvas-empty">
             {{ t('emptyHint') }}
           </div>
+          <FloatingPropertyForm v-if="editing && dataConnectionsOpen" :title="t('dataConnections')" :close-label="t('close')" :move-label="t('capabilities.moveForm')" @close="dataConnectionsOpen = false">
+            <DataConnections :scene="scene" :result="dataflow.result.value" :apply="run" />
+          </FloatingPropertyForm>
           <FloatingPropertyForm
-            v-if="propertiesVisible"
+            v-if="propertiesVisible && !dataConnectionsOpen"
             class="object-properties"
             :title="selectionLabel"
             :close-label="t('close')"

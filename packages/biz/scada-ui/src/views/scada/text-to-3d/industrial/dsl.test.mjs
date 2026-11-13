@@ -111,6 +111,102 @@ test('params 用 null 表达「不适用」，校验后剔除', () => {
   assert.deepEqual(validateIndustrialScene(scene(pump)).equipment[0].params, {})
 })
 
+// 画布图元库已有 motor 符号（单端口 shaft），DSL 不支持它时转换桥只能报「不支持」。
+test('motor 设备族可校验且没有工艺参数', () => {
+  const motor = validateIndustrialScene(scene({
+    type: 'motor',
+    size: [1.6, 0.9, 0.9],
+    position: [0, 0.45, 0],
+    // 用例基类默认带 basin 的灰色；只有 null 才表示「未指定」，用于验证电机的默认色。
+    color: null,
+    params: { fill: null, wall: null, partitions: null, bridge: null, scraper: null, blades: null, wheel: null, waterColor: null },
+    ports: []
+  }))
+  assert.equal(motor.equipment[0].type, 'motor')
+  assert.deepEqual(motor.equipment[0].params, {})
+  assert.equal(motor.equipment[0].color, '#8d99ae')
+  assert.throws(() => validateIndustrialScene(scene({ type: 'motor', params: { fill: 0.5 } })), rejectParams('fill'))
+  assert.throws(() => validateIndustrialScene(scene({ type: 'motor', params: { wheel: true } })), rejectParams('wheel'))
+  assert.ok(INDUSTRIAL_SCENE_SCHEMA.properties.equipment.items.properties.type.enum.includes('motor'))
+  assert.ok(GENERATION_INSTRUCTIONS.includes('motor 电动机'))
+})
+
+// 水处理常见但 2D 图元库原本没有对应设备族的三种设备：滤池、管壳式换热器、冷却塔。
+// 它们是「图元能画、3D 无族可编译」的缺口，补族时必须同时锁住参数白名单与默认色。
+const NO_PARAMS = {
+  fill: null, wall: null, partitions: null, bridge: null, scraper: null, blades: null, wheel: null, waterColor: null
+}
+
+test('filter 设备族可校验，只接受滤池参数', () => {
+  const value = validateIndustrialScene(scene({
+    type: 'filter',
+    size: [8, 3, 6],
+    position: [0, 1.5, 0],
+    color: null,
+    params: { ...NO_PARAMS, fill: 0.6, wall: 0.3, waterColor: '#123456' },
+    ports: []
+  }))
+  assert.equal(value.equipment[0].type, 'filter')
+  assert.deepEqual(value.equipment[0].params, { fill: 0.6, wall: 0.3, waterColor: '#123456' })
+  assert.equal(value.equipment[0].color, '#8fa3b8')
+  // 滤池没有隔墙与搅拌桨：写进来必须报出具体键名，不能静默忽略。
+  assert.throws(() => validateIndustrialScene(scene({ type: 'filter', params: { partitions: 1 } })), rejectParams('partitions'))
+  assert.throws(() => validateIndustrialScene(scene({ type: 'filter', params: { blades: 4 } })), rejectParams('blades'))
+  assert.throws(() => validateIndustrialScene(scene({ type: 'filter', params: { fill: 1.5 } })), rejectParams('fill'))
+  assert.throws(() => validateIndustrialScene(scene({ type: 'filter', params: { wall: 0.01 } })), rejectParams('wall'))
+})
+
+test('heat-exchanger 设备族可校验且没有工艺参数', () => {
+  const value = validateIndustrialScene(scene({
+    type: 'heat-exchanger',
+    size: [2, 2, 1.2],
+    position: [0, 1, 0],
+    color: null,
+    params: { ...NO_PARAMS },
+    ports: [
+      { id: 'tube-in', medium: 'sewage', direction: 'in', at: [0, 0.8, 0], diameter: 0.15 },
+      { id: 'shell-in', medium: 'sewage', direction: 'in', at: [-1, 0, 0], diameter: 0.15 }
+    ]
+  }))
+  assert.equal(value.equipment[0].type, 'heat-exchanger')
+  assert.deepEqual(value.equipment[0].params, {})
+  assert.equal(value.equipment[0].color, '#b0b6c0')
+  // 四个端口是图元的 cold/hot 语义，DSL 上仍按普通端口收发，不能因此放开 fill/wall。
+  for (const key of ['fill', 'wall', 'waterColor', 'wheel']) {
+    if (key === 'waterColor') continue
+    assert.throws(() => validateIndustrialScene(scene({ type: 'heat-exchanger', params: { [key]: key === 'wheel' ? true : 0.5 } })), rejectParams(key))
+  }
+  assert.throws(() => validateIndustrialScene(scene({ type: 'heat-exchanger', params: { waterColor: '#123456' } })), rejectParams('waterColor'))
+})
+
+test('cooling-tower 设备族可校验，液位与水体色按塔盆语义', () => {
+  const value = validateIndustrialScene(scene({
+    type: 'cooling-tower',
+    size: [6, 8, 6],
+    position: [0, 4, 0],
+    color: null,
+    params: { ...NO_PARAMS, fill: 0.5, waterColor: '#1188cc' },
+    ports: []
+  }))
+  assert.equal(value.equipment[0].type, 'cooling-tower')
+  assert.deepEqual(value.equipment[0].params, { fill: 0.5, waterColor: '#1188cc' })
+  assert.equal(value.equipment[0].color, '#9bb0a8')
+  assert.throws(() => validateIndustrialScene(scene({ type: 'cooling-tower', params: { wall: 0.3 } })), rejectParams('wall'))
+  assert.throws(() => validateIndustrialScene(scene({ type: 'cooling-tower', params: { fill: -0.1 } })), rejectParams('fill'))
+})
+
+test('三个新设备族进入 strict Schema 枚举与生成提示词', () => {
+  const enumValues = INDUSTRIAL_SCENE_SCHEMA.properties.equipment.items.properties.type.enum
+  for (const type of ['filter', 'heat-exchanger', 'cooling-tower']) {
+    assert.ok(enumValues.includes(type), type)
+  }
+  // 提示词里必须点名类型与可用参数，否则模型只会挑它见过的 basin/tank。
+  assert.ok(GENERATION_INSTRUCTIONS.includes('filter 滤池'))
+  assert.ok(GENERATION_INSTRUCTIONS.includes('heat-exchanger 换热器'))
+  assert.ok(GENERATION_INSTRUCTIONS.includes('cooling-tower 冷却塔'))
+  assert.ok(GENERATION_INSTRUCTIONS.includes('waterColor 只属于 basin/circular-basin/tank/filter/cooling-tower'))
+})
+
 test('binding / site.grid 的 null 归一化', () => {
   const value = validateIndustrialScene(scene({ binding: { level: null, running: null, state: null } }))
   assert.deepEqual(value.equipment[0].binding, {})

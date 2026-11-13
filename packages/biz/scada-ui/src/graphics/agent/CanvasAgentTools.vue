@@ -31,6 +31,15 @@ const props = defineProps<{
   catalog: SymbolDefinition[]
   selectedId: string
   applyDocument: (document: unknown) => boolean
+  /** 已随画面保存的 3D 场景：重新打开预览时回填，接着改而不是从零生成。 */
+  savedScene?: IndustrialScene
+}>()
+const emit = defineEmits<{
+  /**
+   * 新的 3D 场景。只在「生成/转换」时向上冒泡，宿主拿它随图纸一起保存。
+   * 预览被作废（2D 又改了）时不发空值：已保存的场景属于画面，不因一次编辑被抹掉。
+   */
+  scene: [scene: IndustrialScene]
 }>()
 const { locale } = useI18n()
 const t = computed(() => (locale.value.startsWith('en') ? words.en : words.zh))
@@ -42,12 +51,16 @@ const visible = ref(false)
 const error = ref('')
 const warnings = ref<string[]>([])
 const proposal = shallowRef<DrawingScene>()
-const model = shallowRef<IndustrialScene>()
+const model = shallowRef<IndustrialScene>(props.savedScene)
 const viewport = ref<{ exportGlb(): Promise<ArrayBuffer> }>()
 const selected3d = ref('')
 const inspection = shallowRef<CadInspection>()
 const layers = ref<string[]>([])
 const cad = shallowRef<CadImportResult>()
+const readingCad = ref(false)
+const originalCad = shallowRef<File>()
+let pendingOriginal: File | undefined
+let cadRequest: AbortController | undefined
 const cadArchive = shallowRef<{
   source: string
   filename: string
@@ -68,11 +81,28 @@ watch(
   },
   { flush: 'sync' }
 )
+// 宿主重新加载画面（或保存成功）后把已保存的 3D 场景传下来，预览面板直接回填。
+watch(
+  () => props.savedScene,
+  (next) => {
+    if (next === model.value) return
+    model.value = next
+    proposal.value = undefined
+    stale.value = false
+  }
+)
+// 只有「产生了新场景」才冒泡；被作废时不清空宿主侧已保存的那一份。
+watch(model, (next) => {
+  if (next && next !== props.savedScene) emit('scene', next)
+})
 onBeforeUnmount(() => {
   fileEpoch++
+  cadRequest?.abort()
 })
 onDeactivated(() => {
   fileEpoch++
+  cadRequest?.abort()
+  readingCad.value = false
   visible.value = false
 })
 const preview = computed(() =>
@@ -104,13 +134,13 @@ function result() {
     status: 'preview_only',
     equipment: model.value?.equipment.length,
     warnings: warnings.value,
-    next: 'User reviews preview. 2D changes require Apply; 3D can be exported. Nothing has been saved to server.'
+    next: 'User reviews the preview. 2D changes require Apply. The 3D scene shown here is saved together with the drawing when the user saves the screen; it is not written to the server by this tool.'
   }
 }
 usePageAgent({
   id: () => 'drawing-editor',
   prompt: () =>
-    `${GENERATION_INSTRUCTIONS}\nYou assist the current 2D canvas. Read the drawing before editing. Never infer real dimensions from a schematic. For CAD shapes, explicitly map shape IDs using equipmentOverrides.type. Ask for unknown scale, height and elevation. Tools create previews only. No executable code or event bindings. Use preview_industrial_scene for text-to-3D.`,
+    `${GENERATION_INSTRUCTIONS}\nYou assist the current 2D canvas. Read the drawing before editing. Never infer real dimensions from a schematic. For CAD shapes, explicitly map shape IDs using equipmentOverrides.type. Ask for unknown scale, height and elevation. Tools never write to the server: the 3D scene they produce becomes this screen's 3D scene once the user saves the screen. No executable code or event bindings. Use preview_industrial_scene for text-to-3D, convert_drawing_to_3d when the drawing already exists.`,
   getContext: () => {
     requestRevision = revision
     return {
@@ -245,38 +275,57 @@ async function openCad(event: Event) {
   ;(event.target as HTMLInputElement).value = ''
   if (!file) return
   const epoch = ++fileEpoch
+  cadRequest?.abort()
+  const request = new AbortController()
+  cadRequest = request
+  begin()
+  readingCad.value = true
+  inspection.value = undefined
+  proposal.value = undefined
+  model.value = undefined
+  cad.value = undefined
+  warnings.value = []
+  source = ''
+  pendingOriginal = undefined
   try {
-    const importer = await import('../cad-import/index.mjs')
-    importer.validateCadFile(file)
-    const text = await file.text()
+    const { readCadFile } = await import('../cad-import/browser.mjs')
+    const read = await readCadFile(file, request.signal)
     if (epoch !== fileEpoch) return
-    const inspected = importer.inspectDxf(text)
-    source = text
-    filename = file.name
-    inspection.value = inspected
-    layers.value = inspected.layers.map((layer) => layer.name)
-    begin()
-    proposal.value = undefined
-    model.value = undefined
-    warnings.value = inspected.warnings
+    source = read.source
+    filename = read.filename
+    pendingOriginal = file
+    inspection.value = read.inspection
+    layers.value = read.inspection.layers.map((layer) => layer.name)
+    warnings.value = read.inspection.warnings
   } catch (reason) {
-    error.value = String(reason)
-    visible.value = true
+    if (epoch !== fileEpoch || request.signal.aborted) return
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  } finally {
+    if (epoch === fileEpoch) readingCad.value = false
   }
 }
 async function previewCad() {
+  const epoch = fileEpoch
+  cadRequest?.abort()
+  const request = new AbortController()
+  cadRequest = request
+  begin()
+  readingCad.value = true
+  proposal.value = undefined
+  cad.value = undefined
   try {
-    const epoch = fileEpoch
-    const importer = await import('../cad-import/index.mjs')
-    if (epoch !== fileEpoch) return
-    const imported = importer.importDxf(source, { layers: layers.value })
-    begin()
+    const { previewCadFile } = await import('../cad-import/browser.mjs')
+    const imported = await previewCadFile(source, [...layers.value], request.signal)
+    if (epoch !== fileEpoch || request.signal.aborted) return
     cad.value = imported
     proposal.value = imported.document
     model.value = undefined
-    warnings.value = imported.warnings
+    warnings.value = [...new Set([...(inspection.value?.warnings ?? []), ...imported.warnings])]
   } catch (reason) {
-    error.value = String(reason)
+    if (epoch !== fileEpoch || request.signal.aborted) return
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  } finally {
+    if (epoch === fileEpoch && cadRequest === request) readingCad.value = false
   }
 }
 function apply() {
@@ -285,7 +334,10 @@ function apply() {
     return
   }
   if (props.applyDocument(proposal.value)) {
-    if (cad.value) cadArchive.value = { source, filename, result: cad.value }
+    if (cad.value) {
+      cadArchive.value = { source, filename, result: cad.value }
+      originalCad.value = pendingOriginal
+    }
     proposal.value = undefined
     inspection.value = undefined
     visible.value = false
@@ -339,6 +391,13 @@ function archive() {
     <button v-if="cadArchive || model" type="button" @click="archive">
       {{ t.archive }}
     </button>
+    <button
+      v-if="originalCad"
+      type="button"
+      @click="download(originalCad.name, originalCad, 'application/octet-stream')"
+    >
+      {{ t.originalCad }}
+    </button>
     <span>{{ t.chatHint }}</span>
   </div>
   <Teleport to="body">
@@ -354,15 +413,23 @@ function archive() {
         ><button type="button" @click="visible = false">{{ t.close }}</button>
       </header>
       <p>{{ t.local }}</p>
+      <p v-if="readingCad" role="status">{{ t.readingCad }}</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="stale" role="status">{{ t.stale }}</p>
-      <fieldset v-if="inspection">
+      <fieldset v-if="inspection" :disabled="readingCad">
         <legend>{{ t.layers }} · {{ inspection.units.name }}</legend>
-        <label v-for="layer in inspection.layers" :key="layer.name"
-          ><input v-model="layers" type="checkbox" :value="layer.name" />{{ layer.name }} ({{
-            layer.entityCount
-          }})</label
-        >
+        <p>{{ t.cadLimit }}</p>
+        <button type="button" @click="layers = inspection.layers.map((layer) => layer.name)">
+          {{ t.selectAll }}
+        </button>
+        <button type="button" @click="layers = []">{{ t.clearLayers }}</button>
+        <div class="cad-layer-list">
+          <label v-for="layer in inspection.layers" :key="layer.name"
+            ><input v-model="layers" type="checkbox" :value="layer.name" />{{ layer.name }} ({{
+              layer.entityCount
+            }})</label
+          >
+        </div>
         <button type="button" :disabled="!layers.length" @click="previewCad">
           {{ t.previewCad }}
         </button>
@@ -458,6 +525,10 @@ button:disabled {
   display: inline-flex;
   margin: 6px;
   gap: 4px;
+}
+.cad-layer-list {
+  max-height: 160px;
+  overflow: auto;
 }
 .canvas-agent-preview button {
   margin: 4px;

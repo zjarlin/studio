@@ -50,7 +50,31 @@ const url = htmlSymbolDataUrl({ html, width: 128, height: 128, palette: symbolPa
 - 静态快照清洗丢弃脚本，实时文档保留内联脚本并在隔离 iframe 中运行；两者都丢弃 `iframe/object/embed/link/meta/base/audio/video`、`on*` 事件属性、`javascript:`/`vbscript:` 与远程 URL。表单控件、Canvas 与 SVG 定义保留；`@import` 和外链 `url()` 直接报错。图片只允许 `data:image/{png,jpeg,svg+xml}` 与 `#` 锚点。
 - 快照用 `<foreignObject>` 包成 SVG data URL，交给 `Image` 绘制：**不依赖 html-in-canvas 新 API**，Electron 与旧 Chromium 都能显示；同一份产物同时服务画布、缩略图、大屏与 SVG 导出，不产生第二套图形协议。
 - 取色通过 CSS 变量注入（`--sym-body/outline/muted/accent/accent-dim/warm`），随主题与状态变化。
+- HTML 命名实体（`&nbsp;` `&middot;` `&mdash;` 等约 150 个）在清洗阶段转成数字引用。快照是 `image/svg+xml` 解析，XML 只认 5 个内建实体，`&nbsp;` 会让整张图 `naturalWidth=0`、设计态直接空白；未知实体按字面量转义成 `&amp;name;`，不再打断解析。
 - `template` 与 `html` 互斥，同时存在会被 `validateSymbolDefinition` 拒绝。
+
+### 整页源码：按 1440×900 设计视口排版，再 contain 缩进图元盒子
+
+整段网页（含 `<!doctype>` / `<html>` / `<body>` 外壳）**且带宽度型 `@media`** 时，源码不再按图元盒子尺寸排版，而是固定按桌面设计视口 1440×900 排版，再等比 `contain` 缩放居中到 128×128（或任意图元尺寸）：
+
+```js
+import { htmlSymbolPageOf, htmlSymbolPageFit } from './src/template/html-symbol.mjs'
+
+htmlSymbolPageOf(html)                                  // { width: 1440, height: 900 } | null
+htmlSymbolPageFit({ boxW: 128, boxH: 128, pageW: 1440, pageH: 900 })  // { scale, x, y }
+```
+
+- 片段被包进 `<div class="scada-html-page" data-scada-page="1440x900">`，`html/body/:root` 选择器改写到这个容器上（它才是「那张纸」）。
+- **宽度型 `@media` 在清洗阶段静态求值**：`max/min-width|height`、范围写法、`aspect-ratio`、`orientation`、`and`、`not`、`only` 都按设计视口判一次，命中的规则展开、不命中的丢弃；其余条件（`prefers-reduced-motion` 等）原样保留。
+- 原因：`<foreignObject>` 里的 `@media` 按**外层 `<img>` 的 CSS 显示宽度**求值，不看 SVG 根宽也不看 `foreignObject` 尺寸。不静态求值，128px 的盒子必然命中 `max-width:660px` 的移动端分支，整页被裁成左上角一小块。
+- 整页模式下 `vh/vw/vmin/vmax` 折算成设计视口像素（`100vh` = 900px）；片段模式仍折成 `%`（`100vh` → `100%`，即铺满图元盒子）。
+- 判据刻意**只看宽度型 `@media`，不看 `vh/vw`**：把一张内联 SVG 或 data 图片包进 `<html><body>` 的「伪文档」不该被缩成指甲盖。
+- 快照与实时 iframe 注入同一份 `htmlSymbolPageStyle()` 几何（带 `!important`），作者写的 `body{height:100%}` 压不扁这张纸；包装幂等，实时文档二次清洗不会把设计视口拆掉。
+- **实时 iframe 也必须按 1440×900 真开框，缩放交给外层**：`htmlSymbolLiveViewport()` 给出 `{width:1440,height:900,scale,x,y}`，
+  `HtmlLiveLayer.vue` / `HtmlSymbolStage.vue` 用外层盒子的 `translate+scale` 把它缩进图元尺寸，iframe 自身仍是设计视口。
+  若直接把 iframe 做成 128px，页面脚本里的 `matchMedia('(max-width:660px)')` / `innerWidth` 会判成手机，
+  自己把 SVG 的 `viewBox` 切成局部区域——这是 `@media` 静态求值之后仍然「点运行就裁切」的第二层根因（实测 `snap_vs_live` 11.9 → 1.1）。
+  指针坐标同样按 `frame.scale` 反算回设计像素，点击才落在画面上看到的那个位置。
 
 ### 源码体积边界
 

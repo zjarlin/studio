@@ -68,50 +68,61 @@ class IotScadaAssetController(
             call.respond(response)
         }
         get("/bundle") {
-            call.respond(store.exportBundle())
+            val response = store.exportBundle()
+            call.respond(response)
         }
         post("/bundle") {
             val overwrite: Boolean? by call.request.queryParameters
             val bundle = call.receive<ScadaBundle>()
-            call.respond(store.importBundle(bundle, overwrite == true))
+            val response = store.importBundle(bundle, overwrite == true)
+            call.respond(response)
         }
         post("/bundle/preview") {
             val overwrite: Boolean? by call.request.queryParameters
             val bundle = call.receive<ScadaBundle>()
-            call.respond(store.planBundle(bundle, overwrite == true))
+            val response = store.planBundle(bundle, overwrite == true)
+            call.respond(response)
         }
         post("/variable-table") {
             val input = call.receive<ScadaTableInput>()
-            call.respond(store.variableTable(input))
+            val response = store.variableTable(input)
+            call.respond(response)
         }
         put("/variable-table") {
             val input = call.receive<ScadaTableSave>()
-            call.respond(store.saveVariableTable(input))
+            val response = store.saveVariableTable(input)
+            call.respond(response)
         }
         get("/variable-table") {
-            call.respond(store.exportVariableTable())
+            val response = store.exportVariableTable()
+            call.respond(response)
         }
         post("/function-table") {
             val input = call.receive<ScadaTableInput>()
-            call.respond(store.functionTable(input))
+            val response = store.functionTable(input)
+            call.respond(response)
         }
         put("/function-table") {
             val input = call.receive<ScadaTableSave>()
-            call.respond(store.saveFunctionTable(input))
+            val response = store.saveFunctionTable(input)
+            call.respond(response)
         }
         get("/function-table") {
-            call.respond(store.exportFunctionTable())
+            val response = store.exportFunctionTable()
+            call.respond(response)
         }
         get("/changes") {
             val assetId: String? by call.request.queryParameters
             val pageNo: Int by call.queryParameters
             val pageSize: Int by call.queryParameters
-            call.respond(store.changes(assetId, pageNo, pageSize))
+            val response = store.changes(assetId, pageNo, pageSize)
+            call.respond(response)
         }
         get("/changes/{changeId}") {
             val assetId: String by call.queryParameters
             val changeId: String by call.parameters
-            call.respond(store.version(assetId, changeId))
+            val response = store.version(assetId, changeId)
+            call.respond(response)
         }
         get("/runtime") {
             val response = runtime.view()
@@ -148,7 +159,8 @@ class IotScadaAssetController(
         }
         post("/actions") {
             val input = call.receive<ScadaRuntimeActionInput>()
-            call.respond(actions.execute(input))
+            val response = actions.execute(input)
+            call.respond(response)
         }
     }
 }

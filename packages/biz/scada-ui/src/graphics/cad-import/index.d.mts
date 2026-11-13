@@ -1,5 +1,6 @@
 import type { DrawingScene } from '../scene.mjs'
 export const MAX_CAD_FILE_BYTES: number
+export const MAX_DECODED_CAD_BYTES: number
 export class CadImportError extends Error { code: string; constructor(code: string, message: string) }
 export interface CadLayer { name: string; entityCount: number }
 export interface CadUnits { code: number; name: string }

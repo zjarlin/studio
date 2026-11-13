@@ -1,6 +1,7 @@
 /* 普通路由内容块不是定高弹性容器，百分比高度会随内容塌缩。
    这里扣除外壳和内容区留白，将其余可见区域全部交给工作台。 */
 .project-workspace {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;

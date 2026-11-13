@@ -50,7 +50,8 @@ class IotAssemblyController(
             // 产品本身不再保存第二份字段，物模型直接由成套清单的组件并集返回。
             get("/effective-model") {
                 val owner = call.assemblyOwner(kind)
-                call.respond(mapOf("document" to effectiveModels.document(owner)))
+                val response = mapOf("document" to effectiveModels.document(owner))
+                call.respond(response)
             }
             get("/models") {
                 // 模型库是租户级共享库：选择器按关键词远程检索，避免把全部版本塞进下拉。

@@ -3,6 +3,7 @@ package site.addzero.starter.alert
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.route
+import io.ktor.server.util.getValue
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
@@ -90,8 +91,9 @@ class IotAlarmSocketController(
     }
 
     private fun authenticate(call: ApplicationCall): Session? {
-        val token = call.request.queryParameters["token"]?.takeIf(String::isNotBlank)
-        val principal = token?.let { runCatching { tokens.verifyAccessToken(it) }.getOrNull() }
+        val token: String? by call.request.queryParameters
+        val accessToken = token?.takeIf(String::isNotBlank)
+        val principal = accessToken?.let { runCatching { tokens.verifyAccessToken(it) }.getOrNull() }
         if (principal != null) return Session(principal.tenantId)
         // 生产环境必须持有效令牌：过期、伪造或缺令牌一律拒绝握手。
         if (config.tokenValidationEnabled) return null

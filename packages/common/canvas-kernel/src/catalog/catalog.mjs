@@ -17,11 +17,27 @@ const text = (id, value, x = 64, y = 70) => ({
   fontSize: 19,
   fill: 'outline'
 })
-const horizontal = [
-  { id: 'in', x: 8, y: 64 },
-  { id: 'out', x: 120, y: 64 }
+// 端口锚点 + 工艺语义。2D 图元只画锚点，介质与流向属于「图元自身声明」，
+// 不能留给 3D 转换层按设备类型去猜（猜出来的介质会否掉用户真实画出的连线）。
+//   medium    过程介质 id（如 process / air）；声明了才允许直接生成 3D 工艺端口
+//   direction in / out / both（默认 both）
+//   mechanical 机械连接（如电机出轴），明确不生成工艺端口
+// 三者都没有 = 未声明，只有自定义图元才会这样，转换时按设备族推断并汇总告警。
+const port = (id, x, y, semantics) => ({ id, x, y, ...semantics })
+const processFlow = [
+  port('in', 8, 64, { medium: 'process', direction: 'in' }),
+  port('out', 120, 64, { medium: 'process', direction: 'out' })
 ]
-const fourWay = [...horizontal, { id: 'top', x: 64, y: 8 }, { id: 'bottom', x: 64, y: 120 }]
+// 阀门不改变流向语义：两端都可进出，声明 both 比按名字硬猜 in/out 更符合实物。
+const processEither = [
+  port('in', 8, 64, { medium: 'process', direction: 'both' }),
+  port('out', 120, 64, { medium: 'process', direction: 'both' })
+]
+const airFlow = [
+  port('in', 8, 64, { medium: 'air', direction: 'in' }),
+  port('out', 120, 64, { medium: 'air', direction: 'out' })
+]
+const fourWay = [...processEither, port('top', 64, 8, { medium: 'process', direction: 'both' }), port('bottom', 64, 120, { medium: 'process', direction: 'both' })]
 const flanges = [
   path('inlet', 'M 8 56 H 24 V 72 H 8 M 12 52 V 76'),
   path('outlet', 'M 104 56 H 120 V 72 H 104 M 116 52 V 76')
@@ -29,24 +45,24 @@ const flanges = [
 const feet = path('feet', 'M 40 94 V 108 H 30 M 88 94 V 108 H 98 M 24 110 H 104')
 const circle = 'M 96 64 A 32 32 0 1 1 32 64 A 32 32 0 1 1 96 64 Z'
 
-const symbol = (code, category, parts, ports = horizontal, signals = ['running', 'alarm']) => ({
+const symbol = (code, category, parts, ports = processFlow, signals = ['running', 'alarm']) => ({
   code,
   category,
   width: 128,
   height: 128,
   parts,
-  ports,
+  ports: ports.map((item) => ({ ...item })),
   signals
 })
 
-export const INDUSTRIAL_SYMBOLS = [
+const definitions = [
   symbol('centrifugal-pump', 'machines', [
     ...flanges,
     path('housing', circle, 'body'),
     feet,
     path('rotor', 'M 48 44 Q 79 39 85 64 Q 76 91 48 84 L 64 64 Z', 'accent', 'accent'),
     path('hub', 'M 71 64 A 7 7 0 1 1 57 64 A 7 7 0 1 1 71 64 Z', 'body')
-  ]),
+  ], processFlow),
   symbol('gear-pump', 'machines', [
     ...flanges,
     path('housing', 'M 24 34 H 104 V 94 H 24 Z', 'body'),
@@ -64,7 +80,7 @@ export const INDUSTRIAL_SYMBOLS = [
       'accent'
     ),
     path('shafts', 'M 41 57 H 50 M 45 53 V 62 M 72 71 H 82 M 77 66 V 77')
-  ]),
+  ], processFlow),
   symbol(
     'motor',
     'machines',
@@ -76,7 +92,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('fins', 'M 34 42 V 88 M 42 42 V 88 M 86 42 V 88 M 94 42 V 88', 'none', 'muted'),
       text('name', 'M')
     ],
-    [{ id: 'shaft', x: 120, y: 64 }]
+    [port('shaft', 120, 64, { mechanical: true })]
   ),
   symbol('fan', 'machines', [
     path('housing', 'M 24 24 H 104 V 104 H 24 Z', 'body'),
@@ -88,30 +104,30 @@ export const INDUSTRIAL_SYMBOLS = [
       'accent'
     ),
     path('hub', 'M 71 64 A 7 7 0 1 1 57 64 A 7 7 0 1 1 71 64 Z', 'accent')
-  ]),
+  ], airFlow),
   symbol('gate-valve', 'valves', [
     path('pipe', 'M 8 64 H 30 M 98 64 H 120'),
     path('body', 'M 30 42 L 98 86 V 42 L 30 86 Z', 'body'),
     path('gate', 'M 64 64 V 24 M 44 24 H 84 M 44 20 V 28 M 84 20 V 28', 'none', 'accent', 3)
-  ]),
+  ], processEither),
   symbol('control-valve', 'valves', [
     path('pipe', 'M 8 64 H 30 M 98 64 H 120'),
     path('body', 'M 30 42 L 98 86 V 42 L 30 86 Z', 'body'),
     path('stem', 'M 64 64 V 30', 'none', 'accent'),
     path('actuator', 'M 40 30 A 24 20 0 0 1 88 30 Z', 'accentDim', 'accent')
-  ]),
+  ], processEither),
   symbol('check-valve', 'valves', [
     ...flanges,
     path('body', 'M 24 40 H 104 V 88 H 24 Z', 'body'),
     path('gate', 'M 42 44 L 79 81 M 81 45 V 81', 'none', 'accent', 3),
     path('direction', 'M 48 108 H 84 M 76 102 L 84 108 L 76 114', 'none', 'muted')
-  ]),
+  ], processFlow),
   symbol('solenoid-valve', 'valves', [
     path('pipe', 'M 8 64 H 30 M 98 64 H 120'),
     path('body', 'M 30 42 L 98 86 V 42 L 30 86 Z', 'body'),
     path('stem', 'M 64 64 V 32'),
     path('solenoid', 'M 49 10 H 79 V 34 H 49 Z M 49 34 L 79 10', 'accentDim', 'accent')
-  ]),
+  ], processEither),
   symbol(
     'vertical-tank',
     'vessels',
@@ -132,7 +148,7 @@ export const INDUSTRIAL_SYMBOLS = [
         'accent'
       )
     ],
-    horizontal,
+    processFlow,
     ['level', 'alarm']
   ),
   symbol(
@@ -145,7 +161,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('feet', 'M 36 96 V 110 H 48 V 96 M 80 96 V 110 H 92 V 96'),
       path('ports', 'M 8 64 H 14 M 114 64 H 120')
     ],
-    horizontal,
+    processFlow,
     ['level', 'pressure', 'alarm']
   ),
   symbol(
@@ -159,7 +175,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('agitator', 'M 64 28 V 96 M 44 80 L 84 88 M 44 88 L 84 80', 'none', 'accent', 3),
       path('ports', 'M 8 64 H 28 M 100 64 H 120')
     ],
-    horizontal,
+    processFlow,
     ['running', 'temperature', 'level', 'alarm']
   ),
   symbol(
@@ -172,7 +188,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('ports', 'M 8 64 H 36 M 92 64 H 120'),
       text('pressure', 'P')
     ],
-    horizontal,
+    processFlow,
     ['pressure', 'alarm']
   ),
   symbol(
@@ -189,7 +205,7 @@ export const INDUSTRIAL_SYMBOLS = [
       ),
       path('drain', 'M 64 100 V 118 M 55 116 H 73')
     ],
-    horizontal,
+    processFlow,
     ['pressure', 'alarm']
   ),
   symbol(
@@ -201,7 +217,13 @@ export const INDUSTRIAL_SYMBOLS = [
       path('coil', 'M 32 80 L 44 46 L 56 82 L 68 46 L 80 82 L 94 48', 'none', 'accent', 3),
       path('secondary', 'M 44 32 V 10 M 84 96 V 118 M 38 12 H 50 M 78 116 H 90', 'none', 'warm')
     ],
-    [...horizontal, { id: 'cold', x: 44, y: 8 }, { id: 'hot', x: 84, y: 120 }],
+    [
+      // 壳程：左右两端；管程：顶部进冷媒、底部出热媒 —— 与 3D 换热器的接管位置一一对应。
+      port('in', 8, 64, { medium: 'process', direction: 'in' }),
+      port('out', 120, 64, { medium: 'process', direction: 'out' }),
+      port('cold', 44, 8, { medium: 'process', direction: 'in' }),
+      port('hot', 84, 120, { medium: 'process', direction: 'out' })
+    ],
     ['temperature', 'alarm']
   ),
   symbol(
@@ -213,7 +235,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('fan', 'M 40 24 Q 64 38 88 24 M 64 24 V 12 M 47 13 H 81', 'none', 'accent'),
       path('ports', 'M 8 64 H 38 M 90 64 H 120 M 28 104 V 114 M 100 104 V 114')
     ],
-    horizontal,
+    processFlow,
     ['running', 'temperature', 'alarm']
   ),
   symbol(
@@ -225,7 +247,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('rotor', 'M 42 50 L 78 64 L 42 78 Z', 'accentDim', 'accent'),
       path('stand', 'M 44 94 V 111 M 84 86 V 111 M 32 112 H 96')
     ],
-    horizontal,
+    airFlow,
     ['running', 'pressure', 'alarm']
   ),
   symbol(
@@ -244,7 +266,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('stem', 'M 58 92 V 108 H 70 V 92 M 64 108 V 120'),
       text('name', 'P', 64, 79)
     ],
-    [{ id: 'tap', x: 64, y: 120 }],
+    [port('tap', 64, 120, { direction: 'both' })],
     ['value', 'alarm']
   ),
   symbol(
@@ -257,7 +279,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('direction', 'M 46 84 H 82 M 74 78 L 82 84 L 74 90', 'none', 'accent'),
       path('transmitter', 'M 50 14 H 78 V 29 H 50 Z M 64 29 V 32', 'accentDim', 'accent')
     ],
-    horizontal,
+    processFlow,
     ['value', 'alarm']
   ),
   symbol(
@@ -269,7 +291,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('scale', 'M 80 24 H 94 M 80 38 H 88 M 80 52 H 94 M 80 66 H 88'),
       path('tap', 'M 64 116 V 120')
     ],
-    [{ id: 'tap', x: 64, y: 120 }],
+    [port('tap', 64, 120, { direction: 'both' })],
     ['value', 'alarm']
   ),
   symbol(
@@ -285,8 +307,8 @@ export const INDUSTRIAL_SYMBOLS = [
       path('ports', 'M 24 24 H 42 M 24 104 H 42')
     ],
     [
-      { id: 'top', x: 24, y: 24 },
-      { id: 'bottom', x: 24, y: 104 }
+      port('top', 24, 24, { direction: 'both' }),
+      port('bottom', 24, 104, { direction: 'both' })
     ],
     ['value', 'alarm']
   ),
@@ -298,7 +320,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('flow', 'M 12 64 H 116 M 66 59 L 74 64 L 66 69', 'none', 'accent'),
       path('flanges', 'M 14 50 V 78 M 114 50 V 78')
     ],
-    horizontal,
+    processFlow,
     ['flow', 'alarm']
   ),
   symbol(
@@ -310,8 +332,8 @@ export const INDUSTRIAL_SYMBOLS = [
       path('flanges', 'M 50 14 H 78 M 114 50 V 78')
     ],
     [
-      { id: 'in', x: 64, y: 8 },
-      { id: 'out', x: 120, y: 64 }
+      port('in', 64, 8, { medium: 'process', direction: 'in' }),
+      port('out', 120, 64, { medium: 'process', direction: 'out' })
     ],
     ['flow', 'alarm']
   ),
@@ -323,7 +345,7 @@ export const INDUSTRIAL_SYMBOLS = [
       path('flow', 'M 12 64 H 116 M 64 64 V 12', 'none', 'accent'),
       path('flanges', 'M 14 50 V 78 M 114 50 V 78 M 50 14 H 78')
     ],
-    [...horizontal, { id: 'top', x: 64, y: 8 }],
+    [...processEither, port('top', 64, 8, { medium: 'process', direction: 'both' })],
     ['flow', 'alarm']
   ),
   symbol(
@@ -337,7 +359,35 @@ export const INDUSTRIAL_SYMBOLS = [
     fourWay,
     ['flow', 'alarm']
   )
-]
+] 
+
+// 图元 → 3D 设备族：这是「图元语义」声明，不是几何换算。转换层不再按类型猜介质，
+// 也不再自己维护一份 symbol→族 的表；没有对应族的图元（仪表、管段）必须由用户显式指定。
+// equipmentType 只表达「默认编译成哪个族」，尺寸、标高、介质仍由图纸与用户覆盖决定。
+const EQUIPMENT_TYPE_BY_SYMBOL = {
+  'centrifugal-pump': 'pump',
+  'gear-pump': 'pump',
+  motor: 'motor',
+  fan: 'blower',
+  compressor: 'blower',
+  'gate-valve': 'valve',
+  'control-valve': 'valve',
+  'check-valve': 'valve',
+  'solenoid-valve': 'valve',
+  'vertical-tank': 'tank',
+  'horizontal-tank': 'tank',
+  'pressure-vessel': 'tank',
+  reactor: 'tank',
+  filter: 'filter',
+  'heat-exchanger': 'heat-exchanger',
+  'cooling-tower': 'cooling-tower'
+}
+
+export const INDUSTRIAL_SYMBOLS = definitions.map((entry) =>
+  EQUIPMENT_TYPE_BY_SYMBOL[entry.code]
+    ? { ...entry, equipmentType: EQUIPMENT_TYPE_BY_SYMBOL[entry.code] }
+    : entry
+)
 
 export const SYMBOL_CATEGORIES = [
   'machines',
@@ -352,6 +402,59 @@ const paletteKeys = new Set(['none', 'body', 'outline', 'muted', 'accent', 'acce
 const identifier = (value) => typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_-]{0,79}$/.test(value)
 const finite = (value, minimum, maximum) =>
   typeof value === 'number' && Number.isFinite(value) && value >= minimum && value <= maximum
+
+const PORT_DIRECTIONS = new Set(['in', 'out', 'both'])
+// 与 3D DSL 的设备族保持同一份名单；不在此列的图元不能声明默认设备族。
+const EQUIPMENT_TYPES = new Set([
+  'basin', 'circular-basin', 'tank', 'pump', 'blower', 'mixer', 'scraper',
+  'motor', 'valve', 'filter', 'heat-exchanger', 'cooling-tower'
+])
+const MEDIUM_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
+
+/**
+ * 端口 = 连线锚点 + 可选的工艺语义。
+ *
+ * - `medium` 与 `direction` 是「图元自己知道的工艺事实」，声明了就由转换层直接采用，
+ *   不允许它再按设备类型猜（猜出来的介质会否掉用户真实画出的连线）。
+ * - `mechanical: true` 表示这是机械连接（电机出轴），明确不生成 3D 工艺端口。
+ * - 两者都不写 = 未声明（自定义图元），转换时按设备族兜底并在报告里汇总说明。
+ */
+function validateSymbolPort(port, width, height) {
+  if (!port || !identifier(port.id) || !finite(port.x, 0, width) || !finite(port.y, 0, height)) {
+    throw new Error('图元端口无效')
+  }
+  const medium = port.medium === undefined ? undefined : port.medium
+  if (medium !== undefined && (typeof medium !== 'string' || !MEDIUM_PATTERN.test(medium))) {
+    throw new Error('图元端口介质无效')
+  }
+  const direction = port.direction === undefined ? undefined : port.direction
+  if (direction !== undefined && !PORT_DIRECTIONS.has(direction)) {
+    throw new Error('图元端口方向无效')
+  }
+  if (port.mechanical !== undefined && typeof port.mechanical !== 'boolean') {
+    throw new Error('图元端口机械标记无效')
+  }
+  // 机械出轴与工艺介质互斥：既要生成工艺端口又说它是机械连接，语义自相矛盾。
+  if (port.mechanical === true && (medium !== undefined || direction !== undefined)) {
+    throw new Error('机械连接端口不能同时声明介质或方向')
+  }
+  return {
+    id: port.id,
+    x: port.x,
+    y: port.y,
+    ...(medium !== undefined ? { medium } : {}),
+    ...(direction !== undefined ? { direction } : {}),
+    ...(port.mechanical === true ? { mechanical: true } : {})
+  }
+}
+
+/** 图元声明的默认设备族；只在 3D 转换里当默认值，不参与 2D 绘制。 */
+function validateEquipmentType(value) {
+  if (typeof value !== 'string' || !EQUIPMENT_TYPES.has(value)) {
+    throw new Error('图元设备族无效')
+  }
+  return value
+}
 
 /** 项目图元与内置目录共用的严格协议；只允许可序列化的路径、文本和内嵌图片部件。 */
 export function validateSymbolDefinition(value) {
@@ -402,13 +505,11 @@ export function validateSymbolDefinition(value) {
   if (!Array.isArray(value.ports) || value.ports.length > 32 || !Array.isArray(value.signals) || value.signals.length > 32) {
     throw new Error('图元端口或信号无效')
   }
-  const ports = value.ports.map((port) => {
-    if (!port || !identifier(port.id) || !finite(port.x, 0, value.width) || !finite(port.y, 0, value.height)) throw new Error('图元端口无效')
-    return { id: port.id, x: port.x, y: port.y }
-  })
+  const ports = value.ports.map((port) => validateSymbolPort(port, value.width, value.height))
   if (new Set(ports.map((port) => port.id)).size !== ports.length || !value.signals.every(identifier) || new Set(value.signals).size !== value.signals.length) {
     throw new Error('图元端口或信号重复')
   }
+  const equipmentType = value.equipmentType === undefined ? undefined : validateEquipmentType(value.equipmentType)
   const html = value.html !== undefined ? validateSymbolHtml(value.html) : undefined
   const svg = value.svg !== undefined ? validateSymbolSvg(value.svg) : undefined
   const chart = value.chart !== undefined ? normalizeChartSpec(value.chart) : undefined
@@ -432,6 +533,7 @@ export function validateSymbolDefinition(value) {
     parts,
     ports,
     signals: [...value.signals],
+    ...(equipmentType ? { equipmentType } : {}),
     ...(value.template !== undefined ? { template: validateSymbolTemplate(value.template) } : {}),
     ...(html ? { html } : {}),
     ...(svg ? { svg } : {}),

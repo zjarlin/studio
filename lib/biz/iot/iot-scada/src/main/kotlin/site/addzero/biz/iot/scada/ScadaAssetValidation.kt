@@ -1005,6 +1005,7 @@ private fun validateDrawingApiBindings(content: Map<String, Any?>) {
 }
 
 internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<ScadaAsset>) {
+    validateDrawingFbd(content)
     validateDrawingEvents(content, assets)
     validateDrawingApiBindings(content)
     validateDrawingDataSources(content)

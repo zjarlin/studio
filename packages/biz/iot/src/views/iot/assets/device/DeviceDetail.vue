@@ -1,4 +1,4 @@
-<!-- 已固化为源码：由 Studio 生成后转为人工维护，生成器默认不再覆盖（ui/scripts/studio-generate.mjs）。 -->
+<!-- 已固化为源码：由 Studio 生成后转为人工维护；生成链已于 2026-11-13 退役，本文件属于手写维护代码。 -->
 <template>
   <el-dialog
     v-model="dialogVisible"
@@ -37,7 +37,7 @@
             ref="activePanel"
             v-if="activeTab === 'observations'"
             panel-key="iot.assembly.observations"
-            :owner="{ modelCode: 'iotDevice', id: detail.id }"
+            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
           />
@@ -49,7 +49,7 @@
             ref="activePanel"
             v-if="activeTab === 'models'"
             panel-key="iot.assembly.models"
-            :owner="{ modelCode: 'iotDevice', id: detail.id }"
+            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
           />
@@ -61,7 +61,7 @@
             ref="activePanel"
             v-if="activeTab === 'components'"
             panel-key="iot.assembly.components"
-            :owner="{ modelCode: 'iotDevice', id: detail.id }"
+            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
           />
@@ -75,7 +75,7 @@
             ref="activePanel"
             v-if="activeTab === 'access'"
             panel-key="iot.assembly.access"
-            :owner="{ modelCode: 'iotDevice', id: detail.id }"
+            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
           />
@@ -87,7 +87,7 @@
             ref="activePanel"
             v-if="activeTab === 'actions'"
             panel-key="iot.assembly.actions"
-            :owner="{ modelCode: 'iotDevice', id: detail.id }"
+            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
           />
@@ -99,7 +99,7 @@
             ref="activePanel"
             v-if="activeTab === 'events'"
             panel-key="iot.assembly.events"
-            :owner="{ modelCode: 'iotDevice', id: detail.id }"
+            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
           />
@@ -111,7 +111,7 @@
             ref="activePanel"
             v-if="activeTab === 'history'"
             panel-key="iot.assembly.history"
-            :owner="{ modelCode: 'iotDevice', id: detail.id }"
+            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
           />

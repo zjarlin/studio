@@ -1,5 +1,5 @@
 export type Vector = [number, number, number]
-export type EquipmentType = 'basin' | 'circular-basin' | 'tank' | 'pump' | 'blower' | 'mixer' | 'scraper' | 'valve'
+export type EquipmentType = 'basin' | 'circular-basin' | 'tank' | 'pump' | 'blower' | 'mixer' | 'scraper' | 'motor' | 'valve' | 'filter' | 'heat-exchanger' | 'cooling-tower'
 export type PortDirection = 'in' | 'out' | 'both'
 
 export interface Media { id: string; name: string; color: string }

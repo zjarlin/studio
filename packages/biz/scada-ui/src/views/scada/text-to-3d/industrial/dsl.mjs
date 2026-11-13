@@ -17,7 +17,11 @@ export const EQUIPMENT_TYPES = [
   'blower', // 鼓风机
   'mixer', // 搅拌器
   'scraper', // 刮泥机
-  'valve' // 阀门
+  'motor', // 电动机 / 驱动
+  'valve', // 阀门
+  'filter', // 滤池 / 滤罐（滤料层 + 集水区）
+  'heat-exchanger', // 管壳式换热器（壳体侧 + 管程侧）
+  'cooling-tower' // 机械通风冷却塔（集水池 + 填料 + 风机）
 ]
 
 // 界面方向约定：设备中心为 position，端口 at 是设备局部坐标，随 rotation 绕 Y 轴旋转。
@@ -42,7 +46,11 @@ const DEFAULT_COLORS = {
   blower: '#7f8c9b',
   mixer: '#7f8c9b',
   scraper: '#6fb3c8',
-  valve: '#e2e8f0'
+  motor: '#8d99ae',
+  valve: '#e2e8f0',
+  filter: '#8fa3b8',
+  'heat-exchanger': '#b0b6c0',
+  'cooling-tower': '#9bb0a8'
 }
 
 // 类型专属参数白名单：未知参数直接报错，避免模型写入渲染指令。
@@ -54,7 +62,11 @@ const PARAM_RULES = {
   blower: {},
   mixer: { blades: [2, 6] },
   scraper: {},
-  valve: {}
+  motor: {},
+  valve: {},
+  filter: { fill: [0, 1], wall: [0.05, 1] },
+  'heat-exchanger': {},
+  'cooling-tower': { fill: [0, 1] }
 }
 // 字符串参数：不需要上下限，按设备类型声明；只有实际读取 waterColor 的池体与储罐允许填写。
 const PARAM_STRINGS = {
@@ -65,7 +77,11 @@ const PARAM_STRINGS = {
   blower: [],
   mixer: [],
   scraper: [],
-  valve: []
+  motor: [],
+  valve: [],
+  filter: ['waterColor'],
+  'heat-exchanger': [],
+  'cooling-tower': ['waterColor']
 }
 // 布尔参数不需要上下限，单独列出。
 const PARAM_FLAGS = {
@@ -76,7 +92,11 @@ const PARAM_FLAGS = {
   blower: [],
   mixer: [],
   scraper: [],
-  valve: ['wheel']
+  motor: [],
+  valve: ['wheel'],
+  filter: [],
+  'heat-exchanger': [],
+  'cooling-tower': []
 }
 
 export class IndustrialSceneError extends Error {
@@ -365,11 +385,11 @@ pipelines 用 from/to 的 {equipment, port} 连接端口：from 必须是 direct
 waypoints 只写必要的折点（绝对坐标）；留空数组时系统按 rack 高度自动生成「竖管抬升 → 横管 → 竖管下落」。
 rack 是管廊标高（绝对 Y）；不确定时填 null，不要填 0。
 
-设备类型与可用参数：basin 矩形池（fill/wall/partitions/waterColor）、circular-basin 圆池（fill/wall/bridge/scraper/waterColor）、tank 立式罐（fill/wall/waterColor）、pump 泵（无参数）、blower 鼓风机（无参数）、mixer 搅拌器（blades）、scraper 刮泥机（无参数）、valve 阀门（wheel）。
+设备类型与可用参数：basin 矩形池（fill/wall/partitions/waterColor）、circular-basin 圆池（fill/wall/bridge/scraper/waterColor）、tank 立式罐（fill/wall/waterColor）、filter 滤池（fill/wall/waterColor）、cooling-tower 冷却塔（fill/waterColor）、pump 泵（无参数）、blower 鼓风机（无参数）、heat-exchanger 换热器（无参数）、mixer 搅拌器（blades）、scraper 刮泥机（无参数）、motor 电动机（无参数）、valve 阀门（wheel）。
 每种设备的参数只能取该类型列出的键，其它键一律填 null：数值参数不要写成字符串，布尔参数不要写成 0/1。
 参数取值范围：fill 在 0 到 1 之间（液位占比）；wall 池体 0.05 到 1、储罐 0.02 到 0.5（壁厚，米）；partitions 为 0 到 4 的整数；blades 为 2 到 6 的整数。
 参数与类型必须同时选对：bridge/scraper 只属于 circular-basin —— 写 bridge/scraper 就必须把 type 写成 circular-basin，矩形池 basin 上出现这两个键会被拒绝；
-partitions 只属于 basin；blades 只属于 mixer；wheel 只属于 valve；waterColor 只属于 basin/circular-basin/tank；pump/blower/scraper 的 params 全部为 null。
+partitions 只属于 basin；blades 只属于 mixer；wheel 只属于 valve；waterColor 只属于 basin/circular-basin/tank/filter/cooling-tower；pump/blower/heat-exchanger/scraper/motor 的 params 全部为 null。
 
 strict 输出约定：Schema 里每个对象的每个字段都必须出现，不能省略键。
 1. params 的 8 个键 fill/wall/partitions/bridge/scraper/blades/wheel/waterColor 每次都要给全；该类型用不到的键填 null。

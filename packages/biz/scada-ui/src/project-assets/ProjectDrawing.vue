@@ -23,6 +23,7 @@ import {
 import { useDrawingRuntimeEvents } from '../graphics/useDrawingRuntimeEvents'
 import { createRuntimeState } from '../graphics/runtime-state.mjs'
 import type { DrawingScene } from '../graphics/scene.mjs'
+import type { IndustrialScene } from '../views/scada/text-to-3d/industrial/dsl.mjs'
 import {
   normalizeShapeInputValue,
   type ShapeInput
@@ -181,12 +182,17 @@ function dispatchEvent(type: CanvasEventType, nodeId: string, value?: unknown) {
   editor.value?.dispatch({ type, nodeId, value })
 }
 
-function saveCurrent() {
+async function saveCurrent(): Promise<boolean> {
   try {
     const current = editor.value?.document()
-    if (current) void save(current)
+    if (!current) {
+      error.value = t('scada.drawingUnavailable')
+      return false
+    }
+    return await save(current)
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
+    return false
   }
 }
 function openDrawingFile() {
@@ -234,6 +240,40 @@ watch(
   { immediate: true }
 )
 const draft = ref<DrawingScene>()
+/**
+ * 画面随图纸一起保存的 3D 场景，界面上可配置（图元→设备族映射、CAD 覆盖、自然语言生成），
+ * 也可由页面助手（`convert_drawing_to_3d` / `preview_industrial_scene`）产出。
+ * 与图纸同源但不同文档：保存时作为 `industrialScene` 一并提交，读取时回填。
+ */
+const industrialScene = shallowRef<IndustrialScene>()
+/** 存下来时的那一份，用于判断是否有未保存的 3D 修改。 */
+const savedIndustrialScene = shallowRef<IndustrialScene>()
+const industrialDirty = computed(
+  () => JSON.stringify(industrialScene.value) !== JSON.stringify(savedIndustrialScene.value)
+)
+/**
+ * 保存前先算总大小：后端 `ScadaAssetStore.validateSize` 卡 4 MiB，
+ * 工业 DSL 自己的文档上限是 2 MiB。超了让用户先精简，
+ * 而不是等一次 500 回来、图纸也白改。
+ */
+const ASSET_LIMIT_BYTES = 4 * 1024 * 1024
+const SCENE_HINT_BYTES = 2 * 1024 * 1024
+function byteSize(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value ?? null)).length
+}
+function assertSavable(payload: { scadaDrawing: unknown; industrialScene?: unknown }): void {
+  const total = byteSize(payload)
+  if (total > ASSET_LIMIT_BYTES) {
+    throw new Error(
+      t('scada.drawingTooLarge', { size: (total / 1024 / 1024).toFixed(2), limit: 4 })
+    )
+  }
+  const scene = payload.industrialScene ? byteSize(payload.industrialScene) : 0
+  if (scene > SCENE_HINT_BYTES) {
+    // 只提示不拦截：后端 4 MiB 才是硬限，2 MiB 是 DSL 生成侧的建议值。
+    console.warn('3D 场景较大', (scene / 1024 / 1024).toFixed(2), 'MiB')
+  }
+}
 const revision = ref('')
 const loading = ref(false)
 const saving = ref(false)
@@ -406,7 +446,9 @@ const catalog = computed(() => [
       validateSymbolDefinition({ code: asset.code, name: asset.name, ...asset.content })
     )
 ])
-watch(drawingDirty, (value) => emit('dirty', value), { immediate: true })
+// 2D 图纸与 3D 场景任一处未保存都算脏：宿主据此阻止切画面/重载。
+const anyDirty = computed(() => drawingDirty.value || industrialDirty.value)
+watch(anyDirty, (value) => emit('dirty', value), { immediate: true })
 watch(saving, (value) => emit('saving', value), { immediate: true })
 const screenAsset = computed(() =>
   resources.value.find((asset) => asset.kind === 'SCREEN' && asset.code === props.viewId)
@@ -471,7 +513,7 @@ let disposed = false
 let timer: ReturnType<typeof setTimeout> | undefined
 
 async function load(confirm = true) {
-  if (confirm && editor.value?.dirty) {
+  if (confirm && (editor.value?.dirty || industrialDirty.value)) {
     try {
       await ElMessageBox.confirm(t('scada.discardDrawing'), t('scada.confirmChange'), {
         type: 'warning'
@@ -488,15 +530,19 @@ async function load(confirm = true) {
       id: props.viewId,
       action: 'read-drawing'
     })
-    const assets = await scadaClient.scadaViews({ action: 'assets' })
     if (!state.document || !state.revision) {
       throw new Error(t('scada.drawingUnavailable'))
     }
+    // HTTP 宿主读取图纸时已返回同一修订的资产，避免再次下载整个资产集。
+    // 仅在桌面或其他宿主未随图纸返回资产时补取；空数组也是有效结果。
+    const assets = state.assets ?? (await scadaClient.scadaViews({ action: 'assets' })).assets ?? []
     if (current === loadSequence && !disposed) {
       document.value = state.document
       draft.value = state.document
+      industrialScene.value = state.industrialScene
+      savedIndustrialScene.value = state.industrialScene
       revision.value = state.revision
-      resources.value = assets.assets ?? []
+      resources.value = assets
       emit('dirty', false)
     }
   } catch (cause) {
@@ -510,28 +556,36 @@ async function load(confirm = true) {
   }
 }
 
-async function save(scene: DrawingScene) {
+async function save(scene: DrawingScene): Promise<boolean> {
   if (saving.value || !revision.value) {
-    return
+    return false
   }
   saving.value = true
   error.value = ''
   try {
+    const scene3d = industrialScene.value
+    assertSavable({ scadaDrawing: scene, industrialScene: scene3d })
     const state = await scadaClient.scadaViews({
       id: props.viewId,
       action: 'save-drawing',
       document: scene,
+      // 显式带上当前场景（含 null 表示清空），避免「宿主没打开 3D 预览」被当成保留。
+      industrialScene: scene3d ?? null,
       expectedRevision: revision.value
     })
     if (!state.revision) {
       throw new Error(t('scada.drawingUnavailable'))
     }
     revision.value = state.revision
+    industrialScene.value = state.industrialScene
+    savedIndustrialScene.value = state.industrialScene
     editor.value?.markSaved(scene)
     if (state.assets) resources.value = state.assets
     await changes.value?.reload()
+    return true
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
+    return false
   } finally {
     saving.value = false
   }
@@ -733,12 +787,14 @@ onBeforeUnmount(() => {
       :connected="connected"
       :startup-view-name="startupViewName"
       :page-data="canvasPageData"
+      :industrial-scene="industrialScene"
       @action="executePluginActions"
       @input="requestShapeInput"
       @save="save"
       @change="draft = $event"
       @dirty="drawingDirty = $event"
       @mode="emit('mode', $event)"
+      @industrial-scene="industrialScene = $event"
       @request="handlePageRequest"
       @startup="emit('startup')"
     >

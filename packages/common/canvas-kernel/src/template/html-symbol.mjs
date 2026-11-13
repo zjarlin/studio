@@ -155,6 +155,141 @@ const DOCUMENT_HEAD_BLOCK = /<head\b[^>]*>([\s\S]*?)<\/\s*head\s*>/i
 const DOCUMENT_BODY_BLOCK = /<body\b[^>]*>([\s\S]*?)<\/\s*body\s*>/i
 const DOCUMENT_STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/\s*style\s*>/gi
 
+/* ------------------------- 整页源码：桌面设计视口 ------------------------- */
+
+/** 桌面设计视口：整段网页固定按这个尺寸排版，再整体缩进图元盒子。 */
+export const HTML_SYMBOL_PAGE_VIEWPORT = Object.freeze({ width: 1440, height: 900 })
+/** 「那张纸」的容器类名：快照、预览与运行态共用。 */
+export const HTML_SYMBOL_PAGE_CLASS = 'scada-html-page'
+/** 包装标记：带它说明已经收敛过，不能再包第二层。 */
+export const HTML_SYMBOL_PAGE_ATTR = 'data-scada-page'
+
+const PAGE_WRAPPED = new RegExp(`<div[^>]*\\b${HTML_SYMBOL_PAGE_ATTR}\\s*=`, 'i')
+
+function alreadyPageWrapped(source) {
+  return PAGE_WRAPPED.test(String(source ?? ''))
+}
+
+/**
+ * 这段源码要不要按桌面设计视口排版？
+ *
+ * 判据是「整段文档外壳 + 宽度型 `@media`」两条同时成立：
+ * - 只有外壳、没有宽度型媒体查询：它就是一个普通片段（例如内联 SVG 外面包了一层
+ *   `<html><body>`），按图元盒子排版才是作者想要的；
+ * - 没有外壳、只有 `@media`：同样是片段，盒子就是它的视口。
+ *
+ * 刻意**不看** `vh/vw`：`100vh` 在片段里折算成 `100%` 已经能得到「铺满盒子」的效果，
+ * 把这类片段一并按 1440×900 缩小，结果是内容缩成指甲盖。
+ */
+function needsPageViewport(source) {
+  const text = String(source ?? '')
+  if (!/<!doctype\s+html|<html\b|<body\b/i.test(text)) return false
+  return widthMediaQueries(text)
+}
+
+/** 有没有「随视口宽高变化」的媒体查询；其余条件（prefers-* 等）不算。 */
+function widthMediaQueries(text) {
+  for (const match of String(text ?? '').matchAll(/@media\b([^{]*)\{/gi)) {
+    const prelude = match[1]
+    if (/\b(?:max|min)-(?:width|height)\b/i.test(prelude)) return true
+    if (/\b(?:width|height)\s*(?:<=|>=|<|>|=)/i.test(prelude)) return true
+    if (/(?:<=|>=|<|>)\s*(?:width|height)\b/i.test(prelude)) return true
+    if (/\b(?:aspect-ratio|orientation)\b/i.test(prelude)) return true
+  }
+  return false
+}
+
+/**
+ * 整页源码 → 设计视口尺寸；不是整页返回 null。
+ * 已经包装过的产物直接读标记，保证「二次清洗」不会再判一次。
+ */
+export function htmlSymbolPageOf(source) {
+  const text = String(source ?? '')
+  const wrapped = new RegExp(
+    `<div[^>]*\\b${HTML_SYMBOL_PAGE_ATTR}\\s*=\\s*["']?(\\d+)x(\\d+)`,
+    'i'
+  ).exec(text)
+  if (wrapped) return { width: Number(wrapped[1]), height: Number(wrapped[2]) }
+  return needsPageViewport(text) ? { ...HTML_SYMBOL_PAGE_VIEWPORT } : null
+}
+
+/** 设计视口 → 图元盒子的 contain 换算：等比缩放并居中。 */
+export function htmlSymbolPageFit(input) {
+  const boxW = Number(input?.boxW) > 0 ? Number(input.boxW) : 128
+  const boxH = Number(input?.boxH) > 0 ? Number(input.boxH) : 128
+  const pageW = Number(input?.pageW) > 0 ? Number(input.pageW) : HTML_SYMBOL_PAGE_VIEWPORT.width
+  const pageH = Number(input?.pageH) > 0 ? Number(input.pageH) : HTML_SYMBOL_PAGE_VIEWPORT.height
+  const scale = Math.min(boxW / pageW, boxH / pageH)
+  // 不做四舍五入：调用方（iframe 开框、指针换算）要把几何当成精确值用，
+  // 只在小数位上取整会让 128/1440 与 0.089 之间差出近 1% 的偏移。
+  return {
+    scale,
+    x: (boxW - pageW * scale) / 2,
+    y: (boxH - pageH * scale) / 2
+  }
+}
+
+/**
+ * 快照里的「那张纸」几何：定位 + `contain` 缩放，全部带 `!important`。
+ * 作者写的 `body{height:100%}` / `main{width:100%}` 压不扁它。
+ */
+export function htmlSymbolPageStyle(html, width, height) {
+  const page = htmlSymbolPageOf(html)
+  if (!page) return ''
+  const fit = htmlSymbolPageFit({
+    boxW: width,
+    boxH: height,
+    pageW: page.width,
+    pageH: page.height
+  })
+  return (
+    `.${HTML_SYMBOL_PAGE_CLASS}{position:absolute!important;left:${round(fit.x)}px!important;top:${round(fit.y)}px!important;` +
+    `width:${page.width}px!important;height:${page.height}px!important;margin:0!important;` +
+    `transform-origin:0 0;transform:scale(${round(fit.scale)})}`
+  )
+}
+
+/**
+ * 实时文档里的「那张纸」几何：只定尺寸，**不缩放**。
+ *
+ * 实时 iframe 本身就按设计视口开（见 `htmlSymbolLiveViewport`），缩放交给外层元素；
+ * 这里再带 `scale` 的话几何会被缩两次，画面只剩左上角一小块。
+ */
+export function htmlSymbolPageBaseStyle(html) {
+  const page = htmlSymbolPageOf(html)
+  if (!page) return ''
+  return (
+    `.${HTML_SYMBOL_PAGE_CLASS}{position:absolute!important;left:0!important;top:0!important;` +
+    `width:${page.width}px!important;height:${page.height}px!important;margin:0!important;` +
+    `overflow:hidden}`
+  )
+}
+
+/**
+ * 实时 iframe 的视口尺寸：整页源码用真实设计视口开框，再整体缩进图元盒子。
+ *
+ * 为什么必须这样做：`<foreignObject>` 里的 `@media` 可以在清洗阶段静态求值，
+ * 但页面**脚本**里的 `matchMedia('(max-width:660px)')`、`innerWidth`、`ResizeObserver`
+ * 都是浏览器在现场按 iframe 的真实宽度算的，静态求值管不到。128px 的 iframe 会让
+ * 脚本判定「这是手机」，于是把构图切到移动端分支（实测：`viewBox` 换成 `262 -14 654 650`，
+ * 画布上只看到局部放大）。把 iframe 开成 1440×900 再整体缩放，
+ * 脚本与 CSS 读到的都是设计视口，设计态与运行态才是同一张画面。
+ *
+ * @returns 非整页片段返回 null（iframe 直接按图元盒子尺寸开）。
+ */
+export function htmlSymbolLiveViewport(html, width, height) {
+  const page = htmlSymbolPageOf(html)
+  if (!page) return null
+  const fit = htmlSymbolPageFit({
+    boxW: width,
+    boxH: height,
+    pageW: page.width,
+    pageH: page.height
+  })
+  return { width: page.width, height: page.height, scale: fit.scale, x: fit.x, y: fit.y }
+}
+
+
 /**
  * 整段网页 → 图元片段。作者常直接把一个完整 HTML 文件粘进来，但图元只是画面里的
  * 一个盒子：`<head>` 里的 title / meta / link 没有意义，`<html>`、`<body>` 外壳也会
@@ -177,25 +312,40 @@ function protectRawBlocks(source, pattern = /<script\b[^>]*>[\s\S]*?<\/\s*script
 }
 
 export function htmlSymbolFragment(source, size) {
-  const raw = protectRawBlocks(source)
+  const text = String(source ?? '')
+  // 已经按设计视口包好（实时文档二次清洗会走到这里）：原样返回，不再收敛一次。
+  // 第二次收敛会把包装拆掉、退回「按图元盒子排版」，这正是运行态与设计态分叉的地方。
+  if (alreadyPageWrapped(text)) return text
+  const raw = protectRawBlocks(text)
   return raw.restore(htmlFragment(raw.text, size))
 }
 
 function htmlFragment(source, size) {
   const text = String(source ?? '')
+  const page = needsPageViewport(text) ? HTML_SYMBOL_PAGE_VIEWPORT : null
   const head = DOCUMENT_HEAD_BLOCK.exec(text)
   const styles = head ? (head[1].match(DOCUMENT_STYLE_BLOCK) ?? []).join('\n') : ''
   const body = DOCUMENT_BODY_BLOCK.exec(text)
   // 只有一串 `<path>` 的裸片段（矢量描摹的常见输出）补上 <svg viewBox>：
   // 没有根元素的图形在 XHTML 里是未知标签，保存能过、画面却是空白。
-  if (body) return wrapBareSvgFragment(scopeDocumentStyles(`${styles}\n${body[1]}`.trim()), size)
-  // 没有 <body> 的「伪文档」：丢掉 head 外壳与 doctype / <html>，head 里的样式仍保留。
-  const rest = head ? text.replace(DOCUMENT_HEAD_BLOCK, '') : text
-  return wrapBareSvgFragment(
-    scopeDocumentStyles(
-      `${styles}\n${rest.replace(DOCUMENT_DOCTYPE, '').replace(DOCUMENT_HTML_TAG, '')}`.trim()
-    ),
-    size
+  const fragment = body
+    ? wrapBareSvgFragment(scopeDocumentStyles(`${styles}\n${body[1]}`.trim(), page), size)
+    : (() => {
+        // 没有 <body> 的「伪文档」：丢掉 head 外壳与 doctype / <html>，head 里的样式仍保留。
+        const rest = head ? text.replace(DOCUMENT_HEAD_BLOCK, '') : text
+        return wrapBareSvgFragment(
+          scopeDocumentStyles(
+            `${styles}\n${rest.replace(DOCUMENT_DOCTYPE, '').replace(DOCUMENT_HTML_TAG, '')}`.trim(),
+            page
+          ),
+          size
+        )
+      })()
+  if (!page) return fragment
+  // 整页模式：整份内容装进「那张纸」，页面级选择器（html/body/:root）也改写到它身上。
+  return (
+    `<div class="${HTML_SYMBOL_PAGE_CLASS}" ${HTML_SYMBOL_PAGE_ATTR}="${page.width}x${page.height}">` +
+    `${fragment}</div>`
   )
 }
 
@@ -204,14 +354,14 @@ function htmlFragment(source, size) {
  * 把这三类选择器改写到图元根元素上，页面级背景、字体与 flex 布局才不会整块丢掉；
  * 只改选择器位置（`{` 之前），声明值与 `@media` / `@keyframes` 前导原样保留。
  */
-function scopeDocumentStyles(fragment) {
+function scopeDocumentStyles(fragment, page) {
   let out = ''
   let segmentStart = 0
   let index = 0
   const text = String(fragment ?? '')
   for (const match of text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/\s*style\s*>/gi)) {
     const open = (match.index ?? 0) + match[0].indexOf('>') + 1
-    out += text.slice(segmentStart, open) + scopeCss(match[1])
+    out += text.slice(segmentStart, open) + scopeCss(match[1], page)
     segmentStart = open + match[1].length
     index = segmentStart
   }
@@ -220,10 +370,25 @@ function scopeDocumentStyles(fragment) {
 }
 
 // 图元是一个固定尺寸的盒子，没有视口：vh / vw 换成百分比才有可预期的比例。
+// 整页模式则折成设计视口像素——页面脚本量到的 1440×900 与样式里的 100vh 必须是同一个值。
 const VIEWPORT_UNIT = /(-?\d*\.?\d+)(vh|vw|vmin|vmax)\b/gi
 
-function scopeCss(css) {
-  const scoped = css.replace(VIEWPORT_UNIT, (_, size) => `${size}%`)
+function viewportUnitValue(size, unit, page) {
+  const number = Number(size) || 0
+  const base = unit.toLowerCase()
+  if (base === 'vh') return `${round((number / 100) * page.height)}px`
+  if (base === 'vw') return `${round((number / 100) * page.width)}px`
+  if (base === 'vmin') return `${round((number / 100) * Math.min(page.width, page.height))}px`
+  return `${round((number / 100) * Math.max(page.width, page.height))}px`
+}
+
+function scopeCss(css, page) {
+  // 整页模式先按设计视口把宽度型 @media 静态展开/丢弃：放进图元盒子以后，
+  // 浏览器会拿「盒子的宽度」重新求值，那正好会命中移动端分支（这就是裁切的根因）。
+  const flattened = page ? flattenMediaQueries(String(css ?? ''), page) : css
+  const scoped = String(flattened ?? '').replace(VIEWPORT_UNIT, (_, size, unit) =>
+    page ? viewportUnitValue(size, unit, page) : `${size}%`
+  )
   let out = ''
   let start = 0
   let depth = 0
@@ -232,7 +397,7 @@ function scopeCss(css) {
     if (char === '{') {
       const prelude = scoped.slice(start, index)
       // @media / @keyframes 等块的前导原样保留，里面的规则会继续按同一循环处理。
-      out += prelude.trimStart().startsWith('@') ? prelude : scopePrelude(prelude)
+      out += prelude.trimStart().startsWith('@') ? prelude : scopePrelude(prelude, page)
       out += '{'
       depth += 1
       start = index + 1
@@ -249,11 +414,210 @@ function scopeCss(css) {
   return out + scoped.slice(start)
 }
 
+/* --------------------- 宽度型 @media 的静态求值 --------------------- */
+
+/**
+ * 把 `@media` 按**设计视口**判一次，再决定展开还是丢弃。
+ *
+ * 为什么必须静态求值：`<foreignObject>` 里的 `@media` 由浏览器按**外层 `<img>` 的
+ * CSS 显示宽度**求值，既不看 SVG 根宽，也不看 foreignObject 尺寸。整页塞进 128px
+ * 的图元盒子时，`@media(max-width:660px)` 必然命中移动端分支，整页只剩左上角一块。
+ * 与其依赖一个不可控的求值上下文，不如在清洗阶段就按 1440×900 判掉。
+ *
+ * 返回 true / false / null（null = 含无法静态判定的条件，例如 `prefers-*`，保留原样）。
+ */
+function flattenMediaQueries(css, page) {
+  const text = stripCssComments(String(css ?? ''))
+  return spliceMediaQueries(text, page, 0).text
+}
+
+function spliceMediaQueries(text, page, from) {
+  let out = ''
+  let cursor = from
+  const media = /@media\b/gi
+  media.lastIndex = from
+  let match
+  while ((match = media.exec(text))) {
+    const preludeStart = match.index + match[0].length
+    const open = text.indexOf('{', preludeStart)
+    if (open < 0) break
+    const close = matchBrace(text, open)
+    if (close < 0) break
+    const prelude = text.slice(preludeStart, open)
+    const condition = evaluateMediaQuery(prelude, page)
+    out += text.slice(cursor, match.index)
+    if (condition === false) {
+      // 整块丢弃（含内部规则）。
+    } else if (condition === true) {
+      // 展开：内部规则继续按同一套规则处理（可能还嵌着 @media）。
+      out += spliceMediaQueries(text.slice(open + 1, close), page, 0).text
+    } else {
+      // 判不了（prefers-* / hover 等）：原样保留，连内部一起留着。
+      out += text.slice(match.index, close + 1)
+    }
+    cursor = close + 1
+    media.lastIndex = cursor
+  }
+  return { text: out + text.slice(cursor) }
+}
+
+function matchBrace(text, open) {
+  let depth = 0
+  for (let index = open; index < text.length; index += 1) {
+    const char = text[index]
+    if (char === '{') depth += 1
+    else if (char === '}') {
+      depth -= 1
+      if (depth === 0) return index
+    }
+  }
+  return -1
+}
+
+function stripCssComments(css) {
+  return String(css ?? '').replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+/**
+ * `@media` 条件 → true / false / null。
+ * 逗号是「或」，`and` 是「与」，`not` 取反，`only` 只是历史遗留前缀。
+ */
+function evaluateMediaQuery(prelude, page) {
+  const queries = splitTopLevel(String(prelude ?? ''), ',')
+  let unknown = false
+  for (const query of queries) {
+    const result = evaluateSingleQuery(query, page)
+    if (result === true) return true
+    if (result === null) unknown = true
+  }
+  return unknown ? null : false
+}
+
+function evaluateSingleQuery(query, page) {
+  let text = String(query ?? '').trim()
+  let negate = false
+  if (/^not\b/i.test(text)) {
+    negate = true
+    text = text.replace(/^not\b/i, '').trim()
+  }
+  text = text.replace(/^only\b/i, '').trim()
+  let result = true
+  let unknown = false
+  for (const part of splitTopLevel(text, 'and')) {
+    const value = evaluateMediaTerm(part.trim(), page)
+    if (value === false) { result = false; unknown = false; break }
+    if (value === null) unknown = true
+  }
+  if (!result) return negate ? true : false
+  if (unknown) return null
+  return negate ? false : true
+}
+
+function evaluateMediaTerm(term, page) {
+  const raw = String(term ?? '').trim()
+  if (!raw) return null
+  // 媒体类型：图元只在一张屏幕上显示，print / speech 直接判否。
+  if (!raw.startsWith('(')) {
+    const type = raw.toLowerCase()
+    if (type === 'all' || type === 'screen') return true
+    if (type === 'print' || type === 'speech') return false
+    return null
+  }
+  const feature = raw.replace(/^\(|\)$/g, '').trim()
+
+  // 范围写法：`width <= 660px`、`660px <= width`、`400px <= width <= 900px`
+  const range = /^(-?[\d.]+)(px|em|rem)?\s*(<=|>=|<|>)\s*(width|height)\s*(?:(<=|>=|<|>)\s*(-?[\d.]+)(px|em|rem)?)?$/i.exec(feature)
+  const rangeRev = /^(width|height)\s*(<=|>=|<|>)\s*(-?[\d.]+)(px|em|rem)?$/i.exec(feature)
+  if (range || rangeRev) {
+    const name = (range ? range[4] : rangeRev[1]).toLowerCase()
+    const actual = name === 'width' ? page.width : page.height
+    const compare = (op, value) => {
+      if (op === '<=') return actual <= value
+      if (op === '>=') return actual >= value
+      if (op === '<') return actual < value
+      return actual > value
+    }
+    const input = (value, unit) => {
+      const number = Number(value)
+      if (!Number.isFinite(number)) return NaN
+      // em/rem 按 16px 估：这里只做分支判定，不需要字体上下文精度。
+      return unit && unit.toLowerCase().startsWith('em') ? number * 16 : number
+    }
+    if (range) {
+      const ok1 = compare(range[3], input(range[1], range[2]))
+      if (!ok1) return false
+      if (!range[4]) return true
+      return compare(range[4], input(range[6], range[7]))
+    }
+    return compare(rangeRev[2], input(rangeRev[3], rangeRev[4]))
+  }
+
+  const named = /^(max-width|min-width|width|max-height|min-height|height)\s*:\s*(-?[\d.]+)(px|em|rem)?$/i.exec(feature)
+  if (named) {
+    const kind = named[1].toLowerCase()
+    const number = Number(named[2])
+    const unit = (named[3] ?? 'px').toLowerCase()
+    const value = unit.startsWith('em') ? number * 16 : number
+    const actual = kind.includes('height') ? page.height : page.width
+    if (kind === 'width') return actual === value
+    if (kind === 'height') return actual === value
+    if (kind.startsWith('max-')) return actual <= value
+    return actual >= value
+  }
+
+  const ratio = /^aspect-ratio\s*:\s*(-?[\d.]+)\s*(?:\/\s*(-?[\d.]+))?$/i.exec(feature)
+  if (ratio) {
+    const left = Number(ratio[1])
+    const right = ratio[2] === undefined ? 1 : Number(ratio[2])
+    if (!Number.isFinite(left) || !Number.isFinite(right) || right === 0) return null
+    return Math.abs(page.width / page.height - left / right) < 1e-3
+  }
+
+  const orientation = /^orientation\s*:\s*(landscape|portrait)$/i.exec(feature)
+  if (orientation) {
+    const landscape = page.width >= page.height
+    return orientation[1].toLowerCase() === 'landscape' ? landscape : !landscape
+  }
+
+  // 其余（prefers-*、hover、any-pointer…）无法从尺寸判定，交给浏览器。
+  return null
+}
+
+/** 只在括号外的分隔符上切分：`(a) and (b)` 里的 `and` 要切开，值里的逗号不能切。 */
+function splitTopLevel(text, separator) {
+  const parts = []
+  let depth = 0
+  let start = 0
+  const lower = String(text ?? '').toLowerCase()
+  const word = separator.toLowerCase() === 'and'
+  for (let index = 0; index < lower.length; index += 1) {
+    const char = lower[index]
+    if (char === '(') depth += 1
+    else if (char === ')') depth -= 1
+    else if (depth === 0) {
+      if (word) {
+        if (lower.startsWith('and', index) && !/\w/.test(lower[index - 1] ?? '') && !/\w/.test(lower[index + 3] ?? '')) {
+          parts.push(text.slice(start, index))
+          start = index + 3
+          index += 2
+        }
+      } else if (char === separator) {
+        parts.push(text.slice(start, index))
+        start = index + 1
+      }
+    }
+  }
+  parts.push(text.slice(start))
+  return parts
+}
+
 // 只改选择器部分（前导空白与末尾注释不动），`html, body` 改写后去重成一条。
-function scopePrelude(prelude) {
+// 整页模式下 `html/body/:root` 指向「那张纸」而不是外层包装，所以用页面容器类名。
+function scopePrelude(prelude, page) {
+  const rootClass = page ? HTML_SYMBOL_PAGE_CLASS : HTML_SYMBOL_ROOT_CLASS
   const selectors = prelude.replace(
     /(^|[,>+~(\s])(html|body|:root)(?=$|[\s,>+~.){])/gi,
-    '$1.' + HTML_SYMBOL_ROOT_CLASS
+    `$1.${rootClass}`
   )
   const parts = selectors.split(',')
   if (parts.length < 2) return selectors
@@ -354,6 +718,11 @@ const DROPPED_ATTRIBUTES = new Set(['srcset', 'imagesrcset', 'data', 'codebase',
 export const HTML_SYMBOL_BASE_STYLE = `html,body{margin:0;padding:0;width:100%;height:100%;background:transparent}
 *,*::before,*::after{box-sizing:border-box}
 body,.scada-html-symbol{width:100%;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+--sym-body:#172b3c;--sym-outline:#b8d2e4;--sym-muted:#526b7e;--sym-accent:#38bdf8;
+--sym-accent-dim:#38bdf840;--sym-warm:#fbbf24}
+.scada-html-symbol{position:relative}
+.scada-html-page{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;
+background:transparent;font-family:inherit;
 --sym-body:#172b3c;--sym-outline:#b8d2e4;--sym-muted:#526b7e;--sym-accent:#38bdf8;
 --sym-accent-dim:#38bdf840;--sym-warm:#fbbf24}`
 
@@ -525,7 +894,8 @@ export function htmlSymbolWarnings(source) {
 export function htmlSymbolSvgDocument(input) {
   const width = Number(input?.width) > 0 ? Number(input.width) : 128
   const height = Number(input?.height) > 0 ? Number(input.height) : 128
-  const style = `${HTML_SYMBOL_BASE_STYLE}${input?.palette ? paletteStyle(input.palette) : ''}`
+  const pageStyle = htmlSymbolPageStyle(input?.html, width, height)
+  const style = `${HTML_SYMBOL_BASE_STYLE}${pageStyle}${input?.palette ? paletteStyle(input.palette) : ''}`
   const html = xmlSafeFragment(String(input?.html ?? ''))
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}" height="${round(height)}" ` +
@@ -586,8 +956,71 @@ function xmlSafeFragment(fragment) {
   return xmlStructuralFixes(parts.join(''))
 }
 
+/**
+ * HTML 命名实体 → 数字字符引用。
+ *
+ * 快照是 `image/svg+xml`：XML 只认 `&lt; &gt; &amp; &quot; &apos;` 五个内建实体，
+ * `&nbsp;`、`&middot;`、`&mdash;` 会让整份文档解析失败，浏览器给出
+ * `naturalWidth=0` —— 画布上就是「设计态一片空白」，而源码看起来完全正常。
+ * 这里按 HTML5 常见实体表换成 `&#160;` 这类数字引用（XML 合法，字形不变）。
+ *
+ * 未知实体不能原样留着（同样会打断解析），转成字面量 `&amp;name;`，
+ * 作者看到的是「&name;」这五个字符，而不是整块消失。
+ */
+const HTML_NAMED_ENTITIES = Object.freeze({
+  nbsp: 160, iexcl: 161, cent: 162, pound: 163, curren: 164, yen: 165, brvbar: 166,
+  sect: 167, uml: 168, copy: 169, ordf: 170, laquo: 171, not: 172, shy: 173, reg: 174,
+  macr: 175, deg: 176, plusmn: 177, sup2: 178, sup3: 179, acute: 180, micro: 181,
+  para: 182, middot: 183, cedil: 184, sup1: 185, ordm: 186, raquo: 187, frac14: 188,
+  frac12: 189, frac34: 190, iquest: 191, times: 215, divide: 247,
+  Agrave: 192, Aacute: 193, Acirc: 194, Atilde: 195, Auml: 196, Aring: 197, AElig: 198,
+  Ccedil: 199, Egrave: 200, Eacute: 201, Ecirc: 202, Euml: 203, Igrave: 204, Iacute: 205,
+  Icirc: 206, Iuml: 207, ETH: 208, Ntilde: 209, Ograve: 210, Oacute: 211, Ocirc: 212,
+  Otilde: 213, Ouml: 214, Oslash: 216, Ugrave: 217, Uacute: 218, Ucirc: 219, Uuml: 220,
+  Yacute: 221, THORN: 222, szlig: 223, agrave: 224, aacute: 225, acirc: 226, atilde: 227,
+  auml: 228, aring: 229, aelig: 230, ccedil: 231, egrave: 232, eacute: 233, ecirc: 234,
+  euml: 235, igrave: 236, iacute: 237, icirc: 238, iuml: 239, eth: 240, ntilde: 241,
+  ograve: 242, oacute: 243, ocirc: 244, otilde: 245, ouml: 246, oslash: 248, ugrave: 249,
+  uacute: 250, ucirc: 251, uuml: 252, yacute: 253, thorn: 254, yuml: 255,
+  ensp: 8194, emsp: 8195, thinsp: 8201, zwnj: 8204, zwj: 8205, lrm: 8206, rlm: 8207,
+  ndash: 8211, mdash: 8212, lsquo: 8216, rsquo: 8217, sbquo: 8218, ldquo: 8220,
+  rdquo: 8221, bdquo: 8222, dagger: 8224, Dagger: 8225, bull: 8226, hellip: 8230,
+  permil: 8240, prime: 8242, Prime: 8243, lsaquo: 8249, rsaquo: 8250, oline: 8254,
+  frasl: 8260, euro: 8364, trade: 8482, larr: 8592, uarr: 8593, rarr: 8594, darr: 8595,
+  harr: 8596, crarr: 8629, lArr: 8656, uArr: 8657, rArr: 8658, dArr: 8659, hArr: 8660,
+  forall: 8704, part: 8706, exist: 8707, empty: 8709, nabla: 8711, isin: 8712,
+  notin: 8713, ni: 8715, prod: 8719, sum: 8721, minus: 8722, lowast: 8727, radic: 8730,
+  prop: 8733, infin: 8734, ang: 8736, and: 8743, or: 8744, cap: 8745, cup: 8746,
+  int: 8747, there4: 8756, sim: 8764, cong: 8773, asymp: 8776, ne: 8800, equiv: 8801,
+  le: 8804, ge: 8805, sub: 8834, sup: 8835, nsub: 8836, sube: 8838, supe: 8839,
+  oplus: 8853, otimes: 8855, perp: 8869, sdot: 8901, lceil: 8968, rceil: 8969,
+  lfloor: 8970, rfloor: 8971, lang: 9001, rang: 9002, loz: 9674, spades: 9824,
+  clubs: 9827, hearts: 9829, diams: 9830, check: 10003, cross: 10007, star: 9734,
+  starf: 9733, phone: 9742, female: 9792, male: 9794, plus: 43, comma: 44, period: 46,
+  colon: 58, semi: 59, excl: 33, quest: 63, num: 35, dollar: 36, percnt: 37, ast: 42,
+  sol: 47, bsol: 92, lpar: 40, rpar: 41, lsqb: 91, rsqb: 93, lbrack: 91, rbrack: 93,
+  lcub: 123, rcub: 125, lbrace: 123, rbrace: 125, vert: 124, verbar: 124,
+  grave: 96, lowbar: 95, Hat: 94, tilde: 732, circ: 710, hyphen: 8208, dash: 8208
+})
+
+/** XML 内建实体：这些必须原样保留（换成数字引用也行，但没必要动）。 */
+const XML_ENTITIES = new Set(['lt', 'gt', 'amp', 'quot', 'apos'])
+
 function bareAmpersand(value) {
-  return value.replace(/&(?!(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, '&amp;')
+  return String(value ?? '').replace(
+    /&(?:(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)?/g,
+    (whole, entity) => {
+      // 裸 `&`（后面没有实体名）：转义，否则 XML 解析中断。
+      if (!entity) return '&amp;'
+      // 数字引用与 XML 内建实体：原样保留，`&amp;` 不能被二次转义。
+      if (entity[0] === '#' || XML_ENTITIES.has(entity)) return whole
+      const code = HTML_NAMED_ENTITIES[entity]
+      // HTML 大小写敏感实体名有重名的写法（`&Auml;` vs `&auml;`），表里都登记了。
+      if (code !== undefined) return `&#${code};`
+      // 未知实体：按字面量输出，既不断解析也不静默吞掉。
+      return `&amp;${entity};`
+    }
+  )
 }
 
 /**
@@ -737,7 +1170,10 @@ export function htmlLiveDocument(input) {
     "script-src 'unsafe-inline'",
     ["script-src 'unsafe-inline'", ...runtimeOrigins].join(' ')
   )
-  const style = `${HTML_LIVE_BASE_STYLE}${input?.palette ? paletteStyle(input.palette) : ''}`
+  // 实时文档的「那张纸」只定几何、**不缩放**：iframe 本身按设计视口开，
+  // 缩放由外层元素做（`htmlSymbolLiveViewport`）。这里再带 scale 会缩两次。
+  const pageStyle = htmlSymbolPageBaseStyle(fragment)
+  const style = `${HTML_LIVE_BASE_STYLE}${pageStyle}${input?.palette ? paletteStyle(input.palette) : ''}`
   // 桥接脚本必须在作者脚本之前：作者要能直接用 `scada.onMessage`。
   // 作者脚本放 body 末尾，保证取元素时 DOM 已经存在。
   const bridge = `<script>${htmlLiveBridgeScript()}</script>`

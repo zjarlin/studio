@@ -65,7 +65,7 @@ export function useDrawingWorkspace(
         : cause instanceof SyntaxError
           ? t('errors.invalidJson')
           : cause instanceof Error
-            ? cause.message
+            ? (cause.message.startsWith('fbd.') ? t(cause.message) : cause.message)
             : String(cause)
     canvas.value?.redraw()
   }

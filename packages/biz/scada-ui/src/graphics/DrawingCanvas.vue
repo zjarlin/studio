@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { blockType } from './fbd/model.mjs'
 import CanvasDataDialog from './CanvasDataDialog.vue'
 import type { DrawingReading } from './runtime.mjs'
 import ComponentLayer from '../../../../common/canvas-kernel/src/core/ComponentLayer.vue'
@@ -16,7 +17,8 @@ import {
 } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
 import {
   htmlLiveDocument,
-  htmlSymbolDataUrl
+  htmlSymbolDataUrl,
+  htmlSymbolLiveViewport
 } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import HtmlLiveLayer from '../../../../common/canvas-kernel/src/core/HtmlLiveLayer.vue'
 import { vueSymbolRuntimeScripts } from './symbol-vue-runtime.mjs'
@@ -106,7 +108,7 @@ const mountedNodes = computed(() => {
   void registryVersion.value
   return props.scene.nodes.flatMap((node) => {
     // 运行态的隐藏对象连组件都不挂载；设计态挂载是为了能透过幽灵选中。
-    if (node.runtimeHidden || (!props.editing && node.hidden)) return []
+    if (node.runtimeHidden || (!props.editing && (node.hidden || blockType(node)))) return []
     // 两条来源共用一次挂载：
     // - 插件图元直接把 Vue 组件挂在插件定义上；
     // - 资产里的「组件图元」只存组件键，先查目录拿到定义，再解析宿主注册的实现。
@@ -159,7 +161,10 @@ const componentNodes = computed(() =>
  * 运行值（读数 / 位号 / 派生变量）不进 key——它们走 `postMessage` 推给脚本，
  * 这也是作者能拿到连续动画的前提。首帧插值仍用当时的运行值，视觉上不缺。
  */
-const liveDocuments = new Map<string, { key: string; document: string }>()
+const liveDocuments = new Map<
+  string,
+  { key: string; document: string; frame: LiveFrame }
+>()
 /**
  * 实时文档构建失败的节点：这些要退回静态快照，不能两个都不画。
  *
@@ -177,10 +182,69 @@ function markLiveFailure(id: string, failed: boolean) {
   liveFailureVersion.value++
 }
 
+/**
+ * 静态快照加载失败的节点：data URL 里的 SVG 只要有一个字节不合法（未转义的 `&`、
+ * 没闭合的元素、未知实体…），浏览器给出的就是 `naturalWidth = 0`，画布上什么都不显示，
+ * 而错误只在 devtools 里，用户只看到「图元变白」。
+ *
+ * 这种时候退回实时 iframe（同一份源码、同一个沙箱），至少还能看见内容。
+ * 探测用一张离屏 `Image`，结果按 `url` 缓存：同一份源码只探一次，重画不再等网络。
+ */
+const snapshotFailures = new Set<string>()
+const snapshotFailureVersion = ref(0)
+
+function markSnapshotFailure(id: string, failed: boolean) {
+  if (failed === snapshotFailures.has(id)) return
+  if (failed) snapshotFailures.add(id)
+  else snapshotFailures.delete(id)
+  snapshotFailureVersion.value++
+}
+
+/**
+ * url → 探测状态 + 等结果的节点 id。同一份源码（同主题、同参数）只探一次；
+ * 多个节点共用同一张快照时要一起收到结果，否则只有第一个节点能退回 iframe。
+ */
+const snapshotProbes = new Map<string, { state: 'pending' | 'ok' | 'failed'; nodes: Set<string> }>()
+
+function probeSnapshot(nodeId: string, url: string) {
+  if (!url || typeof Image === 'undefined') return
+  const known = snapshotProbes.get(url)
+  if (known) {
+    known.nodes.add(nodeId)
+    // 同一个 URL 已经探过：直接套用结论。命中过坏图的节点改回好图时也要复位，
+    // 否则它会一直停在 iframe 退路上（同源码同参数，URL 相同就是同一张图）。
+    if (known.state !== 'pending') markSnapshotFailure(nodeId, known.state === 'failed')
+    return
+  }
+  const entry: { state: 'pending' | 'ok' | 'failed'; nodes: Set<string> } = {
+    state: 'pending',
+    nodes: new Set([nodeId])
+  }
+  snapshotProbes.set(url, entry)
+  const settle = (state: 'ok' | 'failed') => {
+    if (entry.state !== 'pending') return
+    entry.state = state
+    for (const id of entry.nodes) markSnapshotFailure(id, state === 'failed')
+    if (state === 'failed') {
+      console.warn(`[canvas] HTML 图元快照加载失败（${entry.nodes.size} 个节点），改用实时沙箱渲染`)
+    }
+  }
+  const probe = new Image()
+  probe.onload = () => settle('ok')
+  probe.onerror = () => settle('failed')
+  probe.src = url
+}
+
+/**
+ * 实时 iframe 的框：整页源码按设计视口开框（`width/height`）再缩进图元盒子
+ * （`scale/x/y`）；普通片段就是图元盒子本身。
+ */
+type LiveFrame = { width: number; height: number; scale: number; x: number; y: number }
+
 function liveDocumentFor(
   node: DrawingNode,
   symbol: SymbolDefinition
-): { key: string; document: string } | null {
+): { key: string; document: string; frame: LiveFrame } | null {
   const key = JSON.stringify([
     symbol.html?.source ?? '',
     node.config ?? null,
@@ -215,7 +279,15 @@ function liveDocumentFor(
       palette: decoratePalette(symbolPalette(node.state, theme.value), node.decoration),
       runtimeScripts: vueSymbolRuntimeScripts(resolved.html)
     })
-    const entry = { key, document }
+    // 整页源码的 iframe 必须真的按设计视口打开：页面脚本里的 `matchMedia('(max-width:660px)')`
+    // 与 `innerWidth` 是按 iframe 的真实宽度算的，静态求值 CSS 管不到它们。
+    // 128px 的 iframe 会让脚本判定成手机，把 SVG 的 viewBox 切成移动端构图——
+    // 那正是「设计态正常、点运行后被裁」的第二条路径。
+    const page = htmlSymbolLiveViewport(resolved.html, symbol.width, symbol.height)
+    const frame: LiveFrame = page
+      ? { width: page.width, height: page.height, scale: page.scale, x: page.x, y: page.y }
+      : { width: symbol.width, height: symbol.height, scale: 1, x: 0, y: 0 }
+    const entry = { key, document, frame }
     liveDocuments.set(node.id, entry)
     markLiveFailure(node.id, false)
     return entry
@@ -235,6 +307,8 @@ function liveDocumentFor(
 const htmlLiveNodes = computed(() => {
   void geometryVersion.value
   void registryVersion.value
+  // 快照坏图后这个节点要改走 iframe：集合变了必须重算，否则它两边都不画。
+  void snapshotFailureVersion.value
   const out: Array<{
     id: string
     document: string
@@ -245,13 +319,15 @@ const htmlLiveNodes = computed(() => {
     rotation: number
     width: number
     height: number
+    frame: LiveFrame
   }> = []
   for (const node of props.scene.nodes) {
     if (node.runtimeHidden || node.hidden) continue
     const symbol = props.catalog?.find((item) => item.code === node.symbol)
     if (!symbol || !isHtmlSymbol(symbol)) continue
-    if (props.editing && !symbol.html?.vueSource) continue
-    if (!hasHtmlScript(symbol)) continue
+    const fallback = snapshotFailures.has(node.id)
+    if (!fallback && props.editing && !symbol.html?.vueSource) continue
+    if (!fallback && !hasHtmlScript(symbol)) continue
     const live = liveDocumentFor(node, symbol)
     // 构建失败（例如引用了外部资源）时退回快照路径，让画布上至少有个静态外观。
     if (!live?.document) continue
@@ -273,7 +349,8 @@ const htmlLiveNodes = computed(() => {
       scale: group?.scaleX ?? node.scale,
       rotation: group?.rotation ?? node.rotation,
       width: symbol.width,
-      height: symbol.height
+      height: symbol.height,
+      frame: live.frame
     })
   }
   // 节点删了就把缓存一起删：文档字符串几十 KB，长期编辑会一直攒着。
@@ -535,10 +612,14 @@ function draw() {
       })
     )
     for (const line of props.scene.connections) {
+      if (!props.editing && line.kind === 'data') {
+        continue
+      }
       const connector = new Path({
         path: connectionPath(props.scene, line, props.catalog),
-        stroke: chrome.accent,
-        strokeWidth: 5,
+        stroke: line.kind === 'data' ? '#a78bfa' : chrome.accent,
+        strokeWidth: line.kind === 'data' ? 2 : 5,
+        ...(line.kind === 'data' ? { dashPattern: [6, 4] } : {}),
         strokeJoin: 'round',
         hittable: false
       })
@@ -625,7 +706,7 @@ function draw() {
       world.add(group)
     }
     for (const node of props.scene.nodes) {
-      if (node.runtimeHidden || (!props.editing && node.hidden)) {
+      if (node.runtimeHidden || (!props.editing && (node.hidden || blockType(node)))) {
         continue
       }
       const ghost = props.editing && node.hidden === true
@@ -673,10 +754,12 @@ function draw() {
       // 画布这边只留透明的命中区，避免把静态快照同时画上去变成双层。
       // 有脚本且实时层确实挂上了，才跳过静态快照；构建失败时这里仍要画，
       // 否则「有脚本但没建成」的图元会两边都不画、直接从画布上消失。
+      // 判据与 `htmlLiveNodes` 逐条对齐：快照坏图（`snapshotFailures`）的节点即使没有脚本
+      // 也改走 iframe，画布这边同样要跳过，否则会多叠一个画不出来的空 Image。
       const liveRendered =
-        (!props.editing || !!symbol.html?.vueSource) &&
-        hasHtmlScript(symbol) &&
-        !liveFailures.has(node.id)
+        !liveFailures.has(node.id) &&
+        (snapshotFailures.has(node.id) ||
+          ((!props.editing || !!symbol.html?.vueSource) && hasHtmlScript(symbol)))
       if (isHtmlSymbol(symbol) && !liveRendered) {
         const { html } = resolveSymbolHtml(symbol, node.config, runtime)
         const snapshot = html
@@ -687,6 +770,8 @@ function draw() {
               palette: decoratePalette(symbolPalette(node.state, theme.value), node.decoration)
             })
           : ''
+        // 坏图不能静默变白：探测一次，失败就交给实时 iframe。
+        probeSnapshot(node.id, snapshot)
         group.add(
           snapshot
             ? new LeaferImage({
@@ -866,6 +951,8 @@ watch(() => props.editing, draw)
 watch(() => props.catalog, draw)
 // 实时文档从「建成」变「建不成」（或反过来）会改变这个图元走哪条渲染路径，必须重画。
 watch(liveFailureVersion, draw)
+// 快照坏图 → 实时 iframe：这个集合变了就换渲染路径，必须重画。
+watch(snapshotFailureVersion, draw)
 watch(registryVersion, draw)
 // 高亮与填充刻度只影响展示，但需要重画才能看到变化。
 watch(() => [props.highlightNode, props.showFill], draw)

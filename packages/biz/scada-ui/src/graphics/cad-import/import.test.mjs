@@ -63,8 +63,8 @@ test('循环块和非法画布拒绝', () => {
   assert.throws(() => importDxf(dxf(insert('Demo'),block('Demo',insert('Demo')))),errorCode('blockRecursion'))
   assert.throws(() => importDxf(fixture,{width:8193}),errorCode('canvasSize'))
 })
-test('DWG、二进制、错误扩展名、空文件及大文件明确拒绝', () => {
-  assert.throws(() => validateCadFile({name:'plan.dwg',size:100}),errorCode('dwgUnsupported'))
+test('接受 DWG 文件；同步 DXF API 拒绝二进制、错误扩展名及空文件', () => {
+  assert.doesNotThrow(() => validateCadFile({name:'plan.dwg',size:100}))
   assert.throws(() => validateCadFile({name:'plan.json',size:100}),errorCode('invalidExtension'))
   assert.throws(() => validateCadFile({name:'plan.dxf',size:MAX_CAD_FILE_BYTES+1}),errorCode('fileSize'))
   assert.throws(() => importDxf('AC1032'),errorCode('binaryUnsupported'))

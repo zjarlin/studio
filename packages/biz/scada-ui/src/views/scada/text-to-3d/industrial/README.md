@@ -64,6 +64,7 @@
 | `blower` | 无 | `outlet` 出风 |
 | `mixer` | `blades` | 无工艺端口，仅机械连接 |
 | `scraper` | 无 | 无工艺端口 |
+| `motor` | 无 | 无工艺端口；出轴为机械连接 |
 | `valve` | `wheel` | 由管线折点表达 |
 
 参数白名单按设备类型硬校验：`bridge`/`scraper` 只属于 `circular-basin`，`partitions` 只属于 `basin`，
