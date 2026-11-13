@@ -81,8 +81,21 @@ function omit(source: unknown, keys: string[]): JsonObject {
   return result
 }
 
+/**
+ * 文档字段与网格单元格都可能是 null/undefined：AG Grid 清空文本单元格时写回的是 null
+ * 而非空串，所有字符串处理（trim / split / JSON.parse）都必须先经过这里归一化。
+ */
 function text(value: unknown): string {
   return value === undefined || value === null ? '' : String(value)
+}
+
+/** 行数组或 extra 缺失时按空值处理，避免半成品草稿让发布流程抛异常。 */
+function rowsOf<T>(value: T[] | undefined | null): T[] {
+  return Array.isArray(value) ? value : []
+}
+
+function extraOf(value: unknown): JsonObject {
+  return isObject(value) ? value : {}
 }
 
 function numberText(value: unknown): string {
@@ -99,8 +112,8 @@ function defaultValueText(value: unknown): string {
 }
 
 /** 枚举列以逗号分隔；能解析成 JSON 字面量的按字面量处理，否则按字符串处理。 */
-export function parseEnumText(value: string): unknown[] {
-  return value
+export function parseEnumText(value: unknown): unknown[] {
+  return text(value)
     .split(',')
     .map((item) => item.trim())
     .filter((item) => item.length > 0)
@@ -108,8 +121,8 @@ export function parseEnumText(value: string): unknown[] {
 }
 
 /** 默认值列能解析成 JSON 字面量（数字/布尔/对象/数组）就按字面量处理，否则按字符串处理。 */
-export function parseScalar(value: string): unknown {
-  const trimmed = value.trim()
+export function parseScalar(value: unknown): unknown {
+  const trimmed = text(value).trim()
   if (trimmed === '') return ''
   try {
     return JSON.parse(trimmed)
@@ -118,8 +131,8 @@ export function parseScalar(value: string): unknown {
   }
 }
 
-function parseSchemaText(value: string, label: string, errors: string[]): JsonObject | undefined {
-  const trimmed = value.trim()
+function parseSchemaText(value: unknown, label: string, errors: string[]): JsonObject | undefined {
+  const trimmed = text(value).trim()
   if (trimmed === '') return undefined
   try {
     const parsed = JSON.parse(trimmed)
@@ -155,7 +168,7 @@ export function emptyThingModelRows(title = '设备模型'): ThingModelRows {
 
 /** 解析已发布模型或导入文件的 JSON，保留未建模字段以便无损回写。 */
 export function parseThingModelRows(document: string): ThingModelRows {
-  const trimmed = document.trim()
+  const trimmed = text(document).trim()
   if (trimmed === '') return emptyThingModelRows()
   let parsed: unknown
   try {
@@ -216,15 +229,17 @@ function buildProperty(row: ThingPropertyRow): JsonObject {
   if (row.unit) schema.unit = row.unit
   if (row.readOnly) schema.readOnly = true
   if (row.writeOnly) schema.writeOnly = true
-  const minimum = Number(row.minimum)
-  const maximum = Number(row.maximum)
-  if (row.minimum.trim() !== '' && Number.isFinite(minimum)) schema.minimum = minimum
-  if (row.maximum.trim() !== '' && Number.isFinite(maximum)) schema.maximum = maximum
+  const minimumText = text(row.minimum)
+  const maximumText = text(row.maximum)
+  const minimum = Number(minimumText)
+  const maximum = Number(maximumText)
+  if (minimumText.trim() !== '' && Number.isFinite(minimum)) schema.minimum = minimum
+  if (maximumText.trim() !== '' && Number.isFinite(maximum)) schema.maximum = maximum
   const allowed = parseEnumText(row.enumText)
   if (allowed.length) schema.enum = allowed
-  if (row.defaultText.trim() !== '' || row.hasDefault) schema.default = parseScalar(row.defaultText)
+  if (text(row.defaultText).trim() !== '' || row.hasDefault) schema.default = parseScalar(row.defaultText)
   if (row.dictType) schema[thingModelDictExtension] = row.dictType
-  for (const [key, value] of Object.entries(row.extra)) {
+  for (const [key, value] of Object.entries(extraOf(row.extra))) {
     if (!(key in schema)) schema[key] = value
   }
   return schema
@@ -238,7 +253,7 @@ function buildAction(row: ThingActionRow, errors: string[]): JsonObject {
   if (input) action.input = input
   const output = parseSchemaText(row.output, `${row.key || '动作'}的输出参数`, errors)
   if (output) action.output = output
-  for (const [key, value] of Object.entries(row.extra)) {
+  for (const [key, value] of Object.entries(extraOf(row.extra))) {
     if (!(key in action)) action[key] = value
   }
   return action
@@ -250,7 +265,7 @@ function buildEvent(row: ThingEventRow, errors: string[]): JsonObject {
   if (row.description) event.description = row.description
   const data = parseSchemaText(row.data, `${row.key || '事件'}的数据定义`, errors)
   if (data) event.data = data
-  for (const [key, value] of Object.entries(row.extra)) {
+  for (const [key, value] of Object.entries(extraOf(row.extra))) {
     if (!(key in event)) event[key] = value
   }
   return event
@@ -260,17 +275,18 @@ function buildEvent(row: ThingEventRow, errors: string[]): JsonObject {
 export function buildThingModelDocument(rows: ThingModelRows): string {
   const errors: string[] = []
   const document: JsonObject = {}
-  document['@context'] = rows.extra['@context'] ?? thingModelContext
-  document['@type'] = rows.extra['@type'] ?? thingModelType
-  if (rows.extra.id !== undefined) document.id = rows.extra.id
-  if (rows.title) document.title = rows.title
-  if (rows.description) document.description = rows.description
-  for (const [key, value] of Object.entries(rows.extra)) {
+  const extra = extraOf(rows.extra)
+  document['@context'] = extra['@context'] ?? thingModelContext
+  document['@type'] = extra['@type'] ?? thingModelType
+  if (extra.id !== undefined) document.id = extra.id
+  if (text(rows.title)) document.title = rows.title
+  if (text(rows.description)) document.description = rows.description
+  for (const [key, value] of Object.entries(extra)) {
     if (!(key in document)) document[key] = value
   }
-  document.properties = Object.fromEntries(rows.properties.filter((row) => row.key).map((row) => [row.key, buildProperty(row)]))
-  document.actions = Object.fromEntries(rows.actions.filter((row) => row.key).map((row) => [row.key, buildAction(row, errors)]))
-  document.events = Object.fromEntries(rows.events.filter((row) => row.key).map((row) => [row.key, buildEvent(row, errors)]))
+  document.properties = Object.fromEntries(rowsOf(rows.properties).filter((row) => text(row.key)).map((row) => [row.key, buildProperty(row)]))
+  document.actions = Object.fromEntries(rowsOf(rows.actions).filter((row) => text(row.key)).map((row) => [row.key, buildAction(row, errors)]))
+  document.events = Object.fromEntries(rowsOf(rows.events).filter((row) => text(row.key)).map((row) => [row.key, buildEvent(row, errors)]))
   return JSON.stringify(document, null, 2)
 }
 
@@ -278,8 +294,9 @@ function duplicateKeys(rows: { key: string }[]): string[] {
   const seen = new Set<string>()
   const duplicates = new Set<string>()
   for (const row of rows) {
-    if (seen.has(row.key)) duplicates.add(row.key)
-    seen.add(row.key)
+    const key = text(row.key)
+    if (seen.has(key)) duplicates.add(key)
+    seen.add(key)
   }
   return [...duplicates]
 }
@@ -287,31 +304,38 @@ function duplicateKeys(rows: { key: string }[]): string[] {
 /** 发布前的本地校验，与后端 Thing Model 校验保持同一语义层次。 */
 export function validateThingModelRows(rows: ThingModelRows): string[] {
   const errors: string[] = []
-  if (rows.extra['@type'] !== undefined && rows.extra['@type'] !== thingModelType) {
+  const extra = extraOf(rows.extra)
+  if (extra['@type'] !== undefined && extra['@type'] !== thingModelType) {
     errors.push(`只能发布 Thing Model：文档 @type 必须为 ${thingModelType}`)
   }
-  if (!rows.title.trim()) errors.push('模型标题不能为空')
-  const interactionRows: { key: string }[] = [...rows.properties, ...rows.actions, ...rows.events]
+  if (!text(rows.title).trim()) errors.push('模型标题不能为空')
+  const properties = rowsOf(rows.properties)
+  const actions = rowsOf(rows.actions)
+  const events = rowsOf(rows.events)
+  const interactionRows: { key: string }[] = [...properties, ...actions, ...events]
   interactionRows.forEach((row) => {
-    if (!row.key.trim()) errors.push('存在未填写标识的行')
-    else if (/\s/.test(row.key)) errors.push(`标识不能包含空白字符：${row.key}`)
+    const key = text(row.key)
+    if (!key.trim()) errors.push('存在未填写标识的行')
+    else if (/\s/.test(key)) errors.push(`标识不能包含空白字符：${key}`)
   })
-  duplicateKeys(rows.properties).forEach((key) => errors.push(`属性标识重复：${key}`))
-  duplicateKeys(rows.actions).forEach((key) => errors.push(`动作标识重复：${key}`))
-  duplicateKeys(rows.events).forEach((key) => errors.push(`事件标识重复：${key}`))
-  rows.properties.forEach((row) => {
-    const label = row.key || '属性'
+  duplicateKeys(properties).forEach((key) => errors.push(`属性标识重复：${key}`))
+  duplicateKeys(actions).forEach((key) => errors.push(`动作标识重复：${key}`))
+  duplicateKeys(events).forEach((key) => errors.push(`事件标识重复：${key}`))
+  properties.forEach((row) => {
+    const label = text(row.key) || '属性'
     // 同时只读+只写会让该属性在模板点位页两个地址框都被禁用，组件永远无法采集。
     if (row.readOnly && row.writeOnly) errors.push(`${label}不能同时标记「只读」和「只写」`)
-    if ((row.type === 'number' || row.type === 'integer') && row.minimum.trim() !== '' && !Number.isFinite(Number(row.minimum))) errors.push(`${label}的最小值必须是数值`)
-    if ((row.type === 'number' || row.type === 'integer') && row.maximum.trim() !== '' && !Number.isFinite(Number(row.maximum))) errors.push(`${label}的最大值必须是数值`)
-    if (row.enumText.trim() !== '' && parseEnumText(row.enumText).length === 0) errors.push(`${label}的枚举至少需要一个取值`)
+    const minimumText = text(row.minimum)
+    const maximumText = text(row.maximum)
+    if ((row.type === 'number' || row.type === 'integer') && minimumText.trim() !== '' && !Number.isFinite(Number(minimumText))) errors.push(`${label}的最小值必须是数值`)
+    if ((row.type === 'number' || row.type === 'integer') && maximumText.trim() !== '' && !Number.isFinite(Number(maximumText))) errors.push(`${label}的最大值必须是数值`)
+    if (text(row.enumText).trim() !== '' && parseEnumText(row.enumText).length === 0) errors.push(`${label}的枚举至少需要一个取值`)
   })
-  rows.actions.forEach((row) => {
-    parseSchemaText(row.input, `${row.key || '动作'}的输入参数`, errors)
-    parseSchemaText(row.output, `${row.key || '动作'}的输出参数`, errors)
+  actions.forEach((row) => {
+    parseSchemaText(row.input, `${text(row.key) || '动作'}的输入参数`, errors)
+    parseSchemaText(row.output, `${text(row.key) || '动作'}的输出参数`, errors)
   })
-  rows.events.forEach((row) => parseSchemaText(row.data, `${row.key || '事件'}的数据定义`, errors))
+  events.forEach((row) => parseSchemaText(row.data, `${text(row.key) || '事件'}的数据定义`, errors))
   return errors
 }
 

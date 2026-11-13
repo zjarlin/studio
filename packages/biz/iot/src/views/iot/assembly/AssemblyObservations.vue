@@ -205,6 +205,51 @@ const actions = computed(() =>
 const canOperate = computed(
   () => !props.context.dirty.value && props.context.configuration.value?.enabled && !operating.value
 )
+/**
+ * 按 DataSchema 生成控件初值。编辑器显示默认值（开关 false、数字 0、对象骨架）却不同步父状态时，
+ * 点执行会发出 value: null，后端 inputSchema 校验随即抛 IllegalArgumentException。
+ */
+function defaultFor(schema?: Record<string, any>): unknown {
+  if (!schema) return null
+  if (schema.default !== undefined) return schema.default
+  if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0]
+  switch (schema.type) {
+    case 'boolean':
+      return false
+    case 'number':
+    case 'integer':
+      return schema.minimum ?? 0
+    case 'string':
+      return ''
+    case 'array':
+      return []
+    case 'object':
+      return Object.fromEntries(
+        Object.entries(schema.properties ?? {}).map(([key, child]) => [
+          key,
+          defaultFor(child as Record<string, any>)
+        ])
+      )
+    default:
+      return null
+  }
+}
+
+// affordances 异步加载，就绪后补齐初值；只补未赋值的键，不覆盖用户已输入的内容。
+watch(
+  [writable, actions],
+  ([writableRows, actionRows]) => {
+    writableRows.forEach((p) => {
+      if (writeValues[p.key] === undefined) writeValues[p.key] = defaultFor(p.schema)
+    })
+    actionRows.forEach((a) => {
+      if (a.schema?.input && actionValues[a.key] === undefined) {
+        actionValues[a.key] = defaultFor(a.schema.input)
+      }
+    })
+  },
+  { immediate: true }
+)
 const connections = computed(() =>
   (props.context.configuration.value?.connections ?? []).map((connection) => ({
     ...connection,
@@ -366,11 +411,6 @@ watch(autoRefresh, (enabled) => {
   }
 })
 onMounted(() => {
-  writable.value.forEach((p) => {
-    writeValues[p.key] =
-      p.schema.default ??
-      (p.schema.type === 'boolean' ? false : p.schema.type === 'string' ? '' : 0)
-  })
   void refresh()
 })
 onBeforeUnmount(() => {
