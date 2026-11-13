@@ -109,3 +109,21 @@ Feature: 将代码存入数据库
       ```bash
       node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs
       ```
+
+
+  Rule: HTTP 保存必须落到真实隔离数据库
+    # 验收：ui/scripts/verify-code-in-database-http.mjs，详见 README 的隔离 HTTP 记录。
+    Scenario: D6.1 浏览器真实保存重开与修订失败不破坏已存版本
+      Given 临时后端以随机回环端口和全新 SQLite 启动，并开启令牌与权限校验
+      When 浏览器使用测试种子账号登录、编辑多文件组件并通过真实资产接口保存
+      Then 物理 SQLite 行同时保存源码包与编译 HTML
+      When 整页重载、重新登录并通过 GET 重新打开后编辑保存第二修订
+      Then 浏览器和数据库都读取到新版本
+      When 提交非法入口或过期修订
+      Then 真实接口分别返回业务码 400 与 409，当前数据库资产不变
+      And 验收结束关闭临时进程并删除临时数据库，不触碰生产服务
+
+      ```bash
+      cd ui
+      CODE_PACKAGE_JAVA=/java/bin/java CODE_PACKAGE_BACKEND_JAR=/backend.jar CHROME_EXECUTABLE=/browser/chrome-linux64/chrome node scripts/verify-code-in-database-http.mjs
+      ```

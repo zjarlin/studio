@@ -1,6 +1,6 @@
 # 将代码存入数据库
 
-需求来源：2026-11-13 用户要求先记录 feature。状态：**第一阶段源码包与工坊前端已实现，前端生产夹具与后端模块测试已通过；真实 HTTP 闭环与原生 canvas 未完成**。
+需求来源：2026-11-13 用户要求先记录 feature。状态：**第一阶段源码包与工坊前端已实现，前端生产夹具、后端模块测试与隔离 HTTP 保存闭环已通过；原生 canvas 与页面迁移另行验收**。
 负责人：画布 + 前端，资产持久化由后端配合。
 行为规格：[code-in-database.feature](./code-in-database.feature)。本目录是此需求的唯一进度来源。
 
@@ -100,3 +100,28 @@ CHROME_EXECUTABLE=/path/to/chrome node scripts/verify-code-in-database.mjs
 浏览器负样本暴露过两处真实问题：Monaco 的 `insertText` 触发 HTML 自动补全产生多余 `>`，现采用与单文件验收一致的真实键盘粘贴；独立 CSS 编辑触发 `findDocumentColors`，旧 worker 分派错误，现补 CSS/scss/less 的专用 worker。修复后完整类型与生产浏览器命令重跑通过。
 
 主流程同时报告后端 iot-scada 模块测试 135 成功、1 跳过、0 失败；这不代表真实 HTTP 保存重开或原生 canvas 已验收。当前浏览器保存为内存夹具，测试证明前端载荷和重开模型；真实数据库接口、租户与版本边界的完整应用链路仍需后续验收。
+
+
+### 隔离真实 HTTP → SQLite → 重开闭环（2026-11-13，已通过）
+
+新增 `ui/scripts/verify-code-in-database-http.mjs` 与 `ui/scripts/code-in-database-http/`，使用真实 `SymbolHtmlEditor`、真实后端登录/资产接口及物理 SQLite 文件，**没有内存存储 mock**。在 182 `/opt/feature-progress-20261113` 执行，结果 **3/3 通过、浏览器 errors=[]、退出 0**。
+
+单命令（工作目录 `ui/`）：
+
+```bash
+CODE_PACKAGE_JAVA=/java/bin/java CODE_PACKAGE_BACKEND_JAR=/backend.jar CHROME_EXECUTABLE=/browser/chrome-linux64/chrome node scripts/verify-code-in-database-http.mjs
+```
+
+环境为 `mcr.microsoft.com/playwright:v1.62.0-noble`，JDK 25 与 Chrome 只读挂载；原始 JAR 来自另一隔离构建目录 `/opt/feature-progress-backend-20261113/build/tasks/_backend_executableJarJvm/backend-jvm-executable.jar`，只读挂载。普通 JAR 的 SQLite 低代码契约种子缺失会使 NoticeService 初始化失败；本脚本精确复用 `scripts/package-mac-dmg.sh` 的标准转换器（本次 12 个快照、86 行契约），仅向**临时 JAR 副本**加入标准 `R__win_lowcode_runtime_contract.sql` 资源。验收的是按现有单机打包步骤补齐资源的制品，原始 JAR 未修改。
+
+每次自行分配随机回环端口和 JWT，新建临时 SQLite；prod 认证与权限验证开启，使用新库公开测试种子账号，禁用验证码、变量调度与 Studio 服务。不存在连接生产 API / DB 的配置入口。
+
+覆盖证据：
+
+1. 浏览器真实登录、编辑 `.vue` 与 `.ts`，通过真实 PUT 写入第 1 修订；只读 SQLite 查询断言源码包与编译 HTML 和 HTTP 返回内容相同。
+2. 整页重载并重新登录，通过真实 GET 重开数据库中的文件集；继续编辑 TS 并 PUT 写入第 2 修订，SQLite 与预览均反映新版本。
+3. 浏览器提交不存在的入口和旧修订，平台 HTTP 200 包络分别返回业务码 **400**（源码包入口必须是文件集内的 Vue SFC）与 **409**（资产已被其他成员修改）；SQLite 当前行保持不变，再 GET 仍返回第 2 版。
+
+日志：`/opt/feature-progress-20261113/code-in-database-http.log`。详细证据：同目录 `ui/artifacts/code-in-database-http/` 下的 `checks.json`、`backend.log`、`standard-sqlite-seed.log`、`sqlite-first.json`、`sqlite-final.json`、`last-state.json`、`second-version.png`、`last.png`。`checks.json` 确认回环绑定、`backendStopped=true`、`temporaryDatabaseRemoved=true`。临时库与临时 JAR 已清理，未部署生产服务。
+
+这补齐隔离环境的真实 HTTP 保存重开链路；不等于生产部署验收，也不证明原生 canvas 绘制或现有页面迁移已经完成。

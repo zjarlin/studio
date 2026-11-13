@@ -1,0 +1,873 @@
+{
+  "date": "2026-11-13T12:27:32.034Z",
+  "templateVersion": "44.4.5",
+  "candidateVersion": "46.0.0-alpha.9",
+  "environment": "Linux headful Xvfb, hardware acceleration disabled, root no-sandbox; concurrent host load allowed; no performance conclusions",
+  "sourceSha256": {
+    "ComponentLayer.vue": "227a019fb1e3833fadfcc4a106645abd86bb17f0cada475fb518d3c65faf02d0",
+    "useDrawableCanvas.ts": "684a47abf374417bc00e87f29940149b6734d7aa4a1e01b9420303376e6b6262",
+    "drawable-dom.ts": "e317c09f8c98cd8e85bddd72cd0b0d0bb9e0abd2dc3279aef03fbc1f4fb42936"
+  },
+  "results": [
+    {
+      "label": "44.4.5-default",
+      "experimentalFlag": false,
+      "checks": [
+        "capability-selected native or functional DOM fallback",
+        "real keyboard and click emit correct payload without base leakage",
+        "viewport geometry, pixels, hit testing and instance continuity",
+        "component cleanup releases instances timers and canvas"
+      ],
+      "errors": [],
+      "warnings": [
+        "%cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold; This renderer process has either no Content Security\n  Policy set or a policy with \"unsafe-eval\" enabled. This exposes users of\n  this app to unnecessary security risks.\n\nFor more information and help, consult\nhttps://electronjs.org/docs/tutorial/security.\nThis warning will not show up\nonce the app is packaged."
+      ],
+      "versions": {
+        "electron": "44.4.5",
+        "chrome": "152.0.7977.130",
+        "node": "24.21.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "capabilities": {
+        "drawElementImage": false,
+        "requestPaint": false,
+        "updateElementGeometry": false,
+        "content": false,
+        "dpr": 1,
+        "visibility": "visible"
+      },
+      "initial": {
+        "lifecycle": {
+          "mounts": 2,
+          "unmounts": 0,
+          "ticks": 0,
+          "active": 2
+        },
+        "events": [],
+        "requests": [],
+        "baseEvents": [],
+        "selected": "",
+        "baseFrames": 5,
+        "objects": [
+          {
+            "id": "a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "b",
+            "x": 360,
+            "y": 100
+          }
+        ],
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        "reason": "unsupported",
+        "paints": 0,
+        "dpr": 1,
+        "ready": true
+      },
+      "coverageInitial": 1,
+      "geometry": {
+        "before": {
+          "x": 140,
+          "y": 252,
+          "width": 160,
+          "height": 30
+        },
+        "after": {
+          "x": 250,
+          "y": 317,
+          "width": 200,
+          "height": 37.5
+        }
+      },
+      "coverageTransformed": 1,
+      "hit": "a count",
+      "beforeDestroy": {
+        "lifecycle": {
+          "mounts": 2,
+          "unmounts": 0,
+          "ticks": 14,
+          "active": 2
+        },
+        "events": [
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "b"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "b"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          }
+        ],
+        "requests": [
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 1
+            },
+            "nodeId": "a"
+          },
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 2
+            },
+            "nodeId": "a"
+          }
+        ],
+        "baseEvents": [
+          "down",
+          "click"
+        ],
+        "selected": "",
+        "baseFrames": 44,
+        "objects": [
+          {
+            "id": "a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "b",
+            "x": 360,
+            "y": 100
+          }
+        ],
+        "viewport": {
+          "x": 80,
+          "y": 30,
+          "scale": 1.25
+        },
+        "reason": "unsupported",
+        "paints": 0,
+        "dpr": 1,
+        "ready": true
+      },
+      "afterDestroy": {
+        "lifecycle": {
+          "mounts": 2,
+          "unmounts": 2,
+          "ticks": 14,
+          "active": 0
+        },
+        "events": [
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "b"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "b"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          }
+        ],
+        "requests": [
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 1
+            },
+            "nodeId": "a"
+          },
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 2
+            },
+            "nodeId": "a"
+          }
+        ],
+        "baseEvents": [
+          "down",
+          "click"
+        ],
+        "selected": "",
+        "baseFrames": 62,
+        "objects": [
+          {
+            "id": "a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "b",
+            "x": 360,
+            "y": 100
+          }
+        ],
+        "viewport": {
+          "x": 80,
+          "y": 30,
+          "scale": 1.25
+        },
+        "paints": 0,
+        "retainedConnected": false,
+        "dpr": 1,
+        "ready": false
+      },
+      "passed": true
+    },
+    {
+      "label": "44.4.5-flag",
+      "experimentalFlag": true,
+      "checks": [
+        "capability-selected native or functional DOM fallback",
+        "real keyboard and click emit correct payload without base leakage",
+        "viewport geometry, pixels, hit testing and instance continuity",
+        "component cleanup releases instances timers and canvas"
+      ],
+      "errors": [],
+      "warnings": [
+        "%cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold; This renderer process has either no Content Security\n  Policy set or a policy with \"unsafe-eval\" enabled. This exposes users of\n  this app to unnecessary security risks.\n\nFor more information and help, consult\nhttps://electronjs.org/docs/tutorial/security.\nThis warning will not show up\nonce the app is packaged."
+      ],
+      "versions": {
+        "electron": "44.4.5",
+        "chrome": "152.0.7977.130",
+        "node": "24.21.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "capabilities": {
+        "drawElementImage": true,
+        "requestPaint": true,
+        "updateElementGeometry": false,
+        "content": false,
+        "dpr": 1,
+        "visibility": "visible"
+      },
+      "initial": {
+        "lifecycle": {
+          "mounts": 2,
+          "unmounts": 0,
+          "ticks": 0,
+          "active": 2
+        },
+        "events": [],
+        "requests": [],
+        "baseEvents": [],
+        "selected": "",
+        "baseFrames": 5,
+        "objects": [
+          {
+            "id": "a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "b",
+            "x": 360,
+            "y": 100
+          }
+        ],
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        "reason": "unsupported",
+        "paints": 0,
+        "dpr": 1,
+        "ready": true
+      },
+      "coverageInitial": 1,
+      "geometry": {
+        "before": {
+          "x": 140,
+          "y": 252,
+          "width": 160,
+          "height": 30
+        },
+        "after": {
+          "x": 250,
+          "y": 317,
+          "width": 200,
+          "height": 37.5
+        }
+      },
+      "coverageTransformed": 1,
+      "hit": "a count",
+      "beforeDestroy": {
+        "lifecycle": {
+          "mounts": 2,
+          "unmounts": 0,
+          "ticks": 10,
+          "active": 2
+        },
+        "events": [
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "b"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "b"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          }
+        ],
+        "requests": [
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 1
+            },
+            "nodeId": "a"
+          },
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 2
+            },
+            "nodeId": "a"
+          }
+        ],
+        "baseEvents": [
+          "down",
+          "click"
+        ],
+        "selected": "",
+        "baseFrames": 36,
+        "objects": [
+          {
+            "id": "a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "b",
+            "x": 360,
+            "y": 100
+          }
+        ],
+        "viewport": {
+          "x": 80,
+          "y": 30,
+          "scale": 1.25
+        },
+        "reason": "unsupported",
+        "paints": 0,
+        "dpr": 1,
+        "ready": true
+      },
+      "afterDestroy": {
+        "lifecycle": {
+          "mounts": 2,
+          "unmounts": 2,
+          "ticks": 12,
+          "active": 0
+        },
+        "events": [
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "b"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "b"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          }
+        ],
+        "requests": [
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 1
+            },
+            "nodeId": "a"
+          },
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 2
+            },
+            "nodeId": "a"
+          }
+        ],
+        "baseEvents": [
+          "down",
+          "click"
+        ],
+        "selected": "",
+        "baseFrames": 54,
+        "objects": [
+          {
+            "id": "a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "b",
+            "x": 360,
+            "y": 100
+          }
+        ],
+        "viewport": {
+          "x": 80,
+          "y": 30,
+          "scale": 1.25
+        },
+        "paints": 0,
+        "retainedConnected": false,
+        "dpr": 1,
+        "ready": false
+      },
+      "passed": true
+    },
+    {
+      "label": "46.0.0-alpha.9-default",
+      "experimentalFlag": false,
+      "checks": [
+        "capability-selected native or functional DOM fallback",
+        "real keyboard and click emit correct payload without base leakage",
+        "viewport geometry, pixels, hit testing and instance continuity",
+        "component cleanup releases instances timers and canvas"
+      ],
+      "errors": [],
+      "warnings": [],
+      "versions": {
+        "electron": "46.0.0-alpha.9",
+        "chrome": "159.0.8153.0",
+        "node": "26.13.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "capabilities": {
+        "drawElementImage": true,
+        "requestPaint": true,
+        "updateElementGeometry": true,
+        "content": true,
+        "dpr": 1,
+        "visibility": "visible"
+      },
+      "initial": {
+        "lifecycle": {
+          "mounts": 2,
+          "unmounts": 0,
+          "ticks": 0,
+          "active": 2
+        },
+        "events": [],
+        "requests": [],
+        "baseEvents": [],
+        "selected": "",
+        "baseFrames": 5,
+        "objects": [
+          {
+            "id": "a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "b",
+            "x": 360,
+            "y": 100
+          }
+        ],
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "scale": 1
+        },
+        "reason": "native",
+        "paints": 2,
+        "dpr": 1,
+        "ready": true
+      },
+      "coverageInitial": 1,
+      "geometry": {
+        "before": {
+          "x": 140,
+          "y": 252,
+          "width": 160,
+          "height": 30
+        },
+        "after": {
+          "x": 250,
+          "y": 317,
+          "width": 200,
+          "height": 37.5
+        }
+      },
+      "coverageTransformed": 1,
+      "hit": "a count",
+      "beforeDestroy": {
+        "lifecycle": {
+          "mounts": 2,
+          "unmounts": 0,
+          "ticks": 10,
+          "active": 2
+        },
+        "events": [
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "b"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "b"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          }
+        ],
+        "requests": [
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 1
+            },
+            "nodeId": "a"
+          },
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 2
+            },
+            "nodeId": "a"
+          }
+        ],
+        "baseEvents": [
+          "down",
+          "click"
+        ],
+        "selected": "",
+        "baseFrames": 36,
+        "objects": [
+          {
+            "id": "a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "b",
+            "x": 360,
+            "y": 100
+          }
+        ],
+        "viewport": {
+          "x": 80,
+          "y": 30,
+          "scale": 1.25
+        },
+        "reason": "native",
+        "paints": 12,
+        "dpr": 1,
+        "ready": true
+      },
+      "afterDestroy": {
+        "lifecycle": {
+          "mounts": 2,
+          "unmounts": 2,
+          "ticks": 12,
+          "active": 0
+        },
+        "events": [
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "b"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "b"
+          },
+          {
+            "type": "ENTER",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_DOWN",
+            "nodeId": "a"
+          },
+          {
+            "type": "POINTER_UP",
+            "nodeId": "a"
+          },
+          {
+            "type": "CLICK",
+            "nodeId": "a"
+          },
+          {
+            "type": "LEAVE",
+            "nodeId": "a"
+          }
+        ],
+        "requests": [
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 1
+            },
+            "nodeId": "a"
+          },
+          {
+            "kind": "query",
+            "params": {
+              "text": "electron-value",
+              "count": 2
+            },
+            "nodeId": "a"
+          }
+        ],
+        "baseEvents": [
+          "down",
+          "click"
+        ],
+        "selected": "",
+        "baseFrames": 55,
+        "objects": [
+          {
+            "id": "a",
+            "x": 100,
+            "y": 100
+          },
+          {
+            "id": "b",
+            "x": 360,
+            "y": 100
+          }
+        ],
+        "viewport": {
+          "x": 80,
+          "y": 30,
+          "scale": 1.25
+        },
+        "paints": 13,
+        "retainedConnected": false,
+        "dpr": 1,
+        "ready": false
+      },
+      "passed": true
+    }
+  ],
+  "failures": []
+}

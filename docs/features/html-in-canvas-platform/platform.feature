@@ -1,4 +1,4 @@
-@html-in-canvas @platform @owner-backend @explored
+@html-in-canvas @platform @owner-backend @verified
 Feature: HTML-in-Canvas 的平台可用性与版本门槛
   需求来源：用户会话（2026-11-10 起）「HTML-in-Canvas 到底能不能跑、Electron 要不要升、
   浏览器不设置能不能跑」。
@@ -14,8 +14,10 @@ Feature: HTML-in-Canvas 的平台可用性与版本门槛
 
   本次 ComponentLayer 切片在 Chrome for Testing 157.0.8103.78、Linux/Xvfb、
   DPR 1/1.5/2 验收；证据归档到 ../../finished/html-in-canvas-component-layer/。
-  Electron 本轮没有升级或复测。44.4.5 原生路径不可用时走普通 DOM，
-  原生桌面验收与升级仍是 P2 待办，不能把 Chrome 的结果挪用于 Electron。
+  2026-11-13 当前 ComponentLayer 在 Linux/Xvfb、DPR 1 复测三组 Electron：
+  44.4.5 默认/flag 均走 DOM；46.0.0-alpha.9 默认 native；
+  三组像素/真实输入/点击/变换命中/卸载均通过，详见 matrix-20261113.json。
+  桌面模板未升级，macOS 打包、45.3.0 与 WebGL 特效未复测。
 
   Background:
     Given 判定只认「画得出像素」且「命中区跟着绘制坐标走」两件事同时成立
@@ -55,15 +57,14 @@ Feature: HTML-in-Canvas 的平台可用性与版本门槛
 
   Rule: Electron 的地板线由几何同步决定
 
-    @acceptance @todo
-    Scenario: P2.1 桌面壳升级到 ≥46（或 45 + flag）
+    @acceptance @verified
+    Scenario: P2.1 当前模板安全回退且候选版本原生可用
       Given 项目桌面模板当前锁定 electron 44.4.5
-      When 决定升级目标
-      Then 优先升到 46 稳定版（零 flag，不自带实验开关负担）
-      And 若必须停在 45，则必须显式 `appendSwitch('enable-experimental-web-platform-features')`
-      And 44.4.5 不得启用原生 drawable 路径，普通 DOM 回退仍可用
-      # 实测：44.4.5 + flag 时 btn.getBoundingClientRect() 恒为布局位置 20,10，
-      # 而像素画在 80,50 —— 视觉与命中区分离，见 /tmp/cuiprobe/b44.txt
+      When 在可见 Electron 窗口运行当前组件的三组矩阵
+      Then 44.4.5 默认与实验 flag 均回退 DOM 且保持可交互
+      And 46.0.0-alpha.9 默认使用 native 且像素与命中位置一致
+      And 三组均保持实例连续性并在 destroy 后完整释放
+      And 本次不升级模板，稳定版选型与 macOS 打包验收另行决定
 
     @contract @todo
     Scenario: P2.2 flag 只有一个有效写法
