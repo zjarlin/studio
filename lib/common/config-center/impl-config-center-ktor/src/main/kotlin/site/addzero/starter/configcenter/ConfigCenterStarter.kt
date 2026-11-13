@@ -92,7 +92,8 @@ fun Route.installRuntimeConfigurationController(
 ) {
     allowAnonymous {
         get(path) {
-            call.respondRaw(cache.current())
+            val response = cache.current()
+            call.respondRaw(response)
         }
     }
 }

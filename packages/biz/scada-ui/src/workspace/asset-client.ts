@@ -10,6 +10,7 @@ import { canvasRequest } from '../api/http'
 import { canvasIdentity } from '../host/identity'
 import { emptyScene, type DrawingScene } from '../graphics/scene.mjs'
 import type { IndustrialScene } from '../views/scada/text-to-3d/industrial/dsl.mjs'
+import { withDrawingContent } from './screen-content.mjs'
 import type { ScadaResource } from '../runtime/assets.mjs'
 import type {
   CanvasViewStore,
@@ -114,35 +115,6 @@ function blankContent(id: string, name: string): ScreenContent {
 }
 
 /**
- * 把图纸写回画面内容，并同步画布尺寸；其余字段（图元、变量绑定等）原样保留。
- *
- * `industrialScene` 三态语义：
- * - `undefined`（不传）：保留资产里已有的 3D 场景（`clone(asset.content)` 已带过来）；
- * - 对象：用新场景覆盖；
- * - `null`：显式清空 3D 场景（用户在预览里删掉模型）。
- */
-function withDrawing(
-  asset: ScadaResource,
-  document: DrawingScene,
-  name?: string,
-  industrialScene?: IndustrialScene | null
-): ScreenContent {
-  const content = clone(asset.content as ScreenContent)
-  const scene = clone(document)
-  content.id = asset.code
-  content.name = name ?? asset.name
-  content.type = 'drawing'
-  content.profile = { ...(content.profile ?? {}), width: scene.width, height: scene.height }
-  content.scadaDrawing = scene
-  if (industrialScene === null) {
-    delete content.industrialScene
-  } else if (industrialScene !== undefined) {
-    content.industrialScene = clone(industrialScene)
-  }
-  return content
-}
-
-/**
  * 创建画面存储适配器。
  *
  * - 所有请求走宿主注入的 `request`（`createCanvasModule`）；
@@ -238,12 +210,10 @@ export function createAssetViewStore(): CanvasViewStore {
             state.revision,
             screenAssets(state.assets).map((item) =>
               item.code === asset.code
-                ? withDrawing(
-                    item,
-                    input.document as DrawingScene,
-                    input.name,
-                    input.industrialScene
-                  )
+                ? (withDrawingContent(item.content, input.document as DrawingScene, {
+                    name: input.name,
+                    industrialScene: input.industrialScene
+                  }) as ScreenContent)
                 : (clone(item.content as ScreenContent) as ScreenContent)
             ),
             state.layout

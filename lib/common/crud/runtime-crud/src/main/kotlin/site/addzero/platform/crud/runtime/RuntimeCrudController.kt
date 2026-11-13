@@ -3,6 +3,7 @@ package site.addzero.platform.crud.runtime
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
 import io.ktor.server.routing.*
+import io.ktor.server.util.getValue
 import org.koin.core.annotation.Single
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.core.ValidationException
@@ -46,8 +47,9 @@ class RuntimeCrudController(private val crud: JdbcRuntimeCrud, private val conte
         }
         delete("/{code}/delete") {
             val code = call.parameters["code"] ?: throw ValidationException("缺少资源编码")
-            val id = call.request.queryParameters["id"] ?: throw ValidationException("缺少主键")
-            val result = crud.delete(code, contextProvider.current, id)
+            val id: String? by call.queryParameters
+            val primaryKey = id?.takeIf(String::isNotBlank) ?: throw ValidationException("缺少主键")
+            val result = crud.delete(code, contextProvider.current, primaryKey)
             call.respond(result)
         }
     }

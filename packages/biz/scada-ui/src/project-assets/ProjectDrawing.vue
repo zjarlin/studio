@@ -37,6 +37,7 @@ import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
 import AssetReferences from '../graphics/asset-history/AssetReferences.vue'
 import AssetChanges from '../graphics/asset-history/AssetChanges.vue'
 import { scadaClient, type ScadaResource, type VariableReading } from '../workspace/desktop'
+import { ASSET_LIMIT_BYTES, measureContent } from '../workspace/screen-content.mjs'
 import { SECURITY_SCOPES } from '../capabilities/security-scope/security-scope.mjs'
 
 // 图元动作仍由宿主执行，JVM 校验租户隔离和操作权限。
@@ -254,24 +255,21 @@ const industrialDirty = computed(
 /**
  * 保存前先算总大小：后端 `ScadaAssetStore.validateSize` 卡 4 MiB，
  * 工业 DSL 自己的文档上限是 2 MiB。超了让用户先精简，
- * 而不是等一次 500 回来、图纸也白改。
+ * 而不是等一次请求失败回来、图纸改动也白费。
  */
-const ASSET_LIMIT_BYTES = 4 * 1024 * 1024
-const SCENE_HINT_BYTES = 2 * 1024 * 1024
-function byteSize(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value ?? null)).length
-}
 function assertSavable(payload: { scadaDrawing: unknown; industrialScene?: unknown }): void {
-  const total = byteSize(payload)
-  if (total > ASSET_LIMIT_BYTES) {
+  const measured = measureContent(payload)
+  if (measured.overLimit) {
     throw new Error(
-      t('scada.drawingTooLarge', { size: (total / 1024 / 1024).toFixed(2), limit: 4 })
+      t('scada.drawingTooLarge', {
+        size: (measured.total / 1024 / 1024).toFixed(2),
+        limit: ASSET_LIMIT_BYTES / 1024 / 1024
+      })
     )
   }
-  const scene = payload.industrialScene ? byteSize(payload.industrialScene) : 0
-  if (scene > SCENE_HINT_BYTES) {
+  if (measured.overHint) {
     // 只提示不拦截：后端 4 MiB 才是硬限，2 MiB 是 DSL 生成侧的建议值。
-    console.warn('3D 场景较大', (scene / 1024 / 1024).toFixed(2), 'MiB')
+    console.warn('3D 场景较大', (measured.scene / 1024 / 1024).toFixed(2), 'MiB')
   }
 }
 const revision = ref('')
