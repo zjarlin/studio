@@ -1,6 +1,35 @@
-# 租户管理页面
+# 租户管理页面包
 
-提供租户和租户套餐页面。页面通过 [pages.ts](pages.ts) 注册，由应用壳和后端菜单装配；公共约束见 [系统 UI 指南](../../AGENTS.md)。
+包名 `@zjarlin/system-tenant-ui`：租户管理、租户套餐两个页面，外加顶栏全局租户切换器。
+页面通过 [pages.ts](pages.ts) 注册，由应用壳后端菜单装配；公共约束见 [系统 UI 指南](../../../AGENTS.md)。
+
+## 页面
+
+| 页面 | 列表组件 | 表单组件 | 路由 | `v-meta` componentName |
+| --- | --- | --- | --- | --- |
+| 租户管理 | [tenant/index.vue](src/views/system/tenant/index.vue) | [TenantForm.vue](src/views/system/tenant/TenantForm.vue) | `/system/tenant` | `SystemTenant` |
+| 租户套餐 | [tenantPackage/index.vue](src/views/system/tenantPackage/index.vue) | [TenantPackageForm.vue](src/views/system/tenantPackage/TenantPackageForm.vue) | `/system/tenantPackage` | `SystemTenantPackage` |
+
+- 两个页面都只写 `v-meta="{ parentName: '系统管理', name: '租户管理' }"`（套餐页同理）：目录由中文名拼音推导，
+  页面路径按文件位置推导（`system/tenant/index.vue` → `/system/tenant`），`page: true` / `path` / `parent` 都不用写。
+  表单是列表页内的弹窗，不是独立路由。
+- 租户列表用 `@ui-kit/utils/download` 导出 Excel，表单用 `@ui-kit/utils/constants` 取状态枚举。
+- 租户套餐表单额外依赖 `@zjarlin/system-api/system/menu`（`getSimpleMenusList()` 拉菜单树）
+  与 `@ui-kit/utils/tree`（把菜单树转成 `el-tree` 可用的节点结构）。
+- 另有 [TenantSelect.vue](src/components/TenantSelect.vue)（顶栏全局租户切换），不注册页面，
+  由 `@zjarlin/ui-kit` 的 `AdminLayout` 直接 import；`src/components/messages.ts` 是它的中文词条。
+
+## 接口
+
+| 用途 | 前端子路径 | 后端 `routeKey` |
+| --- | --- | --- |
+| 租户 CRUD + 导出 | `@zjarlin/system-api/system/tenant` | `/system/tenant` |
+| 租户下拉（切换器） | `@zjarlin/system-api/system/tenant` 的 `getTenantList()` | `GET /system/tenant/simple-list` |
+| 租户套餐 CRUD | `@zjarlin/system-api/system/tenantPackage` | `/system/tenant-package` |
+| 套餐可选菜单树 | `@zjarlin/system-api/system/menu` | `/system/menu` |
+
+后端在 `studio/lib/system/tenant`（`TenantController` / `TenantPackageController`）；菜单树在 `studio/lib/system/user`
+的 `SystemMenuController`。租户模块的 `enabledOperations` 含 `SIMPLE_LIST`，所以 `/simple-list` 可用。
 
 ## 全局租户切换（已实现：`src/components/TenantSelect.vue`）
 
@@ -9,19 +38,42 @@
 
 实现要点：
 
-1. 会话端口：宿主 `ui/src/utils/auth.ts` 的 `setVisitTenantId(id)` 走 `writeSession()`，使 `sessionRevision++`；
-   读侧 `getVisitTenantId()` 缺省回落 `tenantId`。经 `@ui-kit/host` 暴露给本包，本包不自己存状态。
+1. 会话端口：会话实现是 `@ui-kit/utils/auth.ts`（宿主内以 `@/utils/auth` 别名引用）的
+   `setVisitTenantId(id)`，它走 `writeSession()` 使 `sessionRevision++`；
+   读侧 `getVisitTenantId()` 缺省回落 `tenantId`。经 `@ui-kit/host` 暴露给本包，本包不自己存状态
+   （组件注释写明：真相源始终是宿主会话，否则刷新页面、跨标签页切换后两处会不一致）。
 2. 数据源：`@zjarlin/system-api/system/tenant` 的 `getTenantList()` 打 `GET /system/tenant/simple-list`
    （后端 `TenantController` 的 `enabledOperations` 含 `SIMPLE_LIST`）。
 3. 传输：传输层 `visit-tenant-id` 头已经接通，切换器只是写这个值。
 4. 权限：跨租户代访问要求登录主体持有 `GET:/system/tenant/**` 或 `*:*`
-   （`lib/common/web/web-runtime/.../Security.kt` 的 `TENANT_VISIT_PERMISSION`）；
-   不满足时选择器整体不渲染，超管由 `checkRole` 兜底。
+   （`studio/lib/common/web/web-runtime/.../Security.kt` 的 `TENANT_VISIT_PERMISSION`）；
+   不满足时选择器整体不渲染（`visible` 计算属性同时判 `checkPermi` 与 `checkRole(['super_admin'])`）。
 5. 落点：`AdminLayout` 的顶栏 `header-actions`，受 `route.meta.public` 控制不显示在登录页。
+6. 词条：走 `@ui-kit/host` 的 `createTranslator()`，包内不直接 import `vue-i18n`，缺失词条回落到本包文案。
 
 顺序铁律：切租户 → `sessionRevision++` → 页面缓存键变化 → 已缓存页面按新租户重建。
-`sameSessionIdentity`（`ui/src/features/account/session.mjs`）已把 `visitTenantId` 算进身份键，
+`sameSessionIdentity`（`@ui-kit/features/account/session.mjs`）已把 `visitTenantId` 算进身份键，
 所以跨标签页切租户同样会作废旧上下文。
 
 数据隔离的数据库侧保障：设备/产品/巡检计划与任务、组态资产全部带 `tenant_id`；
 唯一约束都是「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）。
+
+## 入口与依赖
+
+[pages.ts](pages.ts)：
+
+```ts
+export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+```
+
+`peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
+（见 [package.json](package.json)）。宿主以 `file:../studio/packages/system/system-tenant` 安装本包。
+
+## 验证
+
+```bash
+cd ui && npm run typecheck
+```
+
+本机不做构建：构建在 182 TeamCity 上执行。切换器属主是 `@zjarlin/ui-kit` 的 `AdminLayout`，
+验证时除了类型检查，还需在跑起来的站点上确认顶栏出现下拉、切换后列表按新租户重取数。

@@ -1,7 +1,63 @@
-# 系统日志页面
+# 系统日志页面包
 
-提供 API 访问、API 错误、登录、操作日志页面。页面通过 [pages.ts](pages.ts) 注册，由应用壳和后端菜单装配；公共约束见 [系统 UI 指南](../../AGENTS.md)。
+包名 `@zjarlin/system-logger-ui`：API 访问日志、API 错误日志、登录日志、操作日志四个只读审计页面。
+页面通过 [pages.ts](pages.ts) 注册，由应用壳后端菜单装配；公共约束见 [系统 UI 指南](../../../AGENTS.md)。
+
+## 页面
+
+每个页面都是「列表 `index.vue` + 同目录详情弹窗」两件套，详情不是独立路由，而是 `Dialog` 打开：
+
+| 页面 | 列表组件 | 详情组件 | 路由 | `v-meta` componentName |
+| --- | --- | --- | --- | --- |
+| API 访问日志 | [apiAccessLog/index.vue](src/views/infra/apiAccessLog/index.vue) | [ApiAccessLogDetail.vue](src/views/infra/apiAccessLog/ApiAccessLogDetail.vue) | `/infra/apiAccessLog` | `InfraApiAccessLog` |
+| API 错误日志 | [apiErrorLog/index.vue](src/views/infra/apiErrorLog/index.vue) | [ApiErrorLogDetail.vue](src/views/infra/apiErrorLog/ApiErrorLogDetail.vue) | `/infra/apiErrorLog` | `InfraApiErrorLog` |
+| 登录日志 | [loginlog/index.vue](src/views/system/loginlog/index.vue) | [LoginLogDetail.vue](src/views/system/loginlog/LoginLogDetail.vue) | `/system/loginlog` | `SystemLoginLog` |
+| 操作日志 | [operatelog/index.vue](src/views/system/operatelog/index.vue) | [OperateLogDetail.vue](src/views/system/operatelog/OperateLogDetail.vue) | `/system/operatelog` | `SystemOperateLog` |
+
+- 四个页面都只写 `v-meta="{ parentName: '系统管理', name: '登录日志' }"`（`infra/*` 的 parentName 为「基础设施」）：
+  目录路径由中文名拼音推导，页面路径按文件位置推导，`page: true` / `path` / `parent` 都不用写。
+  上表里的路由是**推导结果**，不是手写值；`/infra` 归「基础设施」，`/system` 归「系统管理」。
+- API 错误日志是唯一有写操作的页面：`updateApiErrorLogPage(id, processStatus)` 落「处理状态」。
+- 操作日志用 `@zjarlin/system-api/system/user` 的 `getSimpleUserList()` 填「操作人」下拉，
+  这是本包唯一一次跨到 user 子路径的依赖。
+- 通用件全部来自 `@ui-kit`：`@ui-kit/utils/download`（导出 Excel）、
+  `@ui-kit/utils/format-time`（`formatDate`）、`@ui-kit/host`（`DICT_TYPE` / `getIntDictOptions`）。
 
 > 「调度日志」（原 `infra/job/logger`）已于 2026-11-12 删除：后端从未有 `/infra/job-log` 接口
 > （`lib/system/logger` 里没有对应 Controller），页面只剩两个进不了菜单目录的孤儿权限码。
 > 若将来要恢复定时任务与执行日志，先在新后端把 job 模块落库成 API，再连页面一起加回来。
+
+## 接口
+
+REST 客户端不在这里实现，统一 `import * as XxxApi from '@zjarlin/system-api/...'`：
+
+| 页面 | 前端子路径 | 后端 `routeKey` | 实际调用 |
+| --- | --- | --- | --- |
+| API 访问日志 | `@zjarlin/system-api/infra/apiAccessLog` | `/infra/api-access-log` | `GET /page`、`GET /export-excel` |
+| API 错误日志 | `@zjarlin/system-api/infra/apiErrorLog` | `/infra/api-error-log` | `GET /page`、`PUT /update-status`、`GET /export-excel` |
+| 登录日志 | `@zjarlin/system-api/system/loginLog` | `/system/login-log` | `GET /page`、`GET /export-excel` |
+| 操作日志 | `@zjarlin/system-api/system/operatelog` | `/system/operate-log` | `GET /page`、`GET /export-excel` |
+| 操作人筛选 | `@zjarlin/system-api/system/user` | `/system/user` | `GET /simple-list` |
+
+后端实现在 `studio/lib/system/logger`（`generated/controller/{ApiAccessLog,ApiErrorLog,LoginLog,OperateLog}Controller.kt`），
+`routeKey` 与上表「后端」一列一一对应。
+
+## 入口与依赖
+
+[pages.ts](pages.ts) 只有一行：
+
+```ts
+export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+```
+
+`peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@zjarlin/system-api`、`@zjarlin/ui-kit`
+（见 [package.json](package.json)）。宿主 `ui/package.json` 以 `file:../studio/packages/system/system-logger` 安装本包。
+本包不自己存路由、不发原始 HTTP，也没有 `src/api` 转发层。
+
+## 验证
+
+```bash
+cd ui && npm run typecheck
+```
+
+本机不做构建、不跑安装：构建在 182 TeamCity 上执行，产物与页面目录由 `pageCatalog()` 采集。
