@@ -7,7 +7,7 @@
       :rules="formRules"
       label-width="100px"
     >
-      <el-form-item label="上级菜单">
+      <el-form-item label="上级视图">
         <el-tree-select
           v-model="formData.parentId"
           :data="menuTree"
@@ -17,10 +17,10 @@
           node-key="id"
         />
       </el-form-item>
-      <el-form-item label="菜单名称" prop="name">
-        <el-input v-model="formData.name" clearable placeholder="请输入菜单名称" />
+      <el-form-item label="视图名称" prop="name">
+        <el-input v-model="formData.name" clearable placeholder="请输入视图名称" />
       </el-form-item>
-      <el-form-item label="菜单类型" prop="type">
+      <el-form-item label="视图类型" prop="type">
         <el-radio-group v-model="formData.type">
           <el-radio-button
             v-for="dict in getIntDictOptions(DICT_TYPE.SYSTEM_MENU_TYPE)"
@@ -31,7 +31,7 @@
           </el-radio-button>
         </el-radio-group>
       </el-form-item>
-      <el-form-item v-if="formData.type !== 3" label="菜单图标">
+      <el-form-item v-if="formData.type !== 3" label="视图图标">
         <IconSelect v-model="formData.icon" clearable />
       </el-form-item>
       <el-form-item v-if="formData.type !== 3" label="路由地址" prop="path">
@@ -61,7 +61,7 @@
       <el-form-item label="显示排序" prop="sort">
         <el-input-number v-model="formData.sort" :min="0" clearable controls-position="right" />
       </el-form-item>
-      <el-form-item label="菜单状态" prop="status">
+      <el-form-item label="视图状态" prop="status">
         <el-radio-group v-model="formData.status">
           <el-radio
             v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
@@ -72,10 +72,15 @@
           </el-radio>
         </el-radio-group>
       </el-form-item>
+      <el-form-item v-if="formData.type !== 3" label="侧栏显示">
+        <span class="text-[var(--el-text-color-secondary)]">
+          由页面 v-meta 的 hidden 声明决定；隐藏的详情页照样出现在角色授权树里。
+        </span>
+      </el-form-item>
       <el-form-item v-if="formData.type !== 3" label="总是显示" prop="alwaysShow">
         <template #label>
           <Tooltip
-            message="选择不是时，当该菜单只有一个子菜单时，不展示自己，直接展示子菜单"
+            message="选择不是时，当该视图只有一个子视图时，不展示自己，直接展示子视图"
             title="总是显示"
           />
         </template>
@@ -144,8 +149,8 @@ const formData = ref<MenuFormModel>({
   alwaysShow: true
 })
 const formRules = reactive({
-  name: [{ required: true, message: '菜单名称不能为空', trigger: 'blur' }],
-  type: [{ required: true, message: '菜单类型不能为空', trigger: 'blur' }],
+  name: [{ required: true, message: '视图名称不能为空', trigger: 'blur' }],
+  type: [{ required: true, message: '视图类型不能为空', trigger: 'blur' }],
   sort: [{ required: true, message: '菜单顺序不能为空', trigger: 'blur' }],
   path: [{ required: true, message: '路由地址不能为空', trigger: 'blur' }],
   status: [{ required: true, message: '状态不能为空', trigger: 'blur' }]
@@ -230,7 +235,7 @@ const submitForm = async () => {
   }
 }
 
-/** 获取下拉框[上级菜单]的数据  */
+/** 获取下拉框[上级视图]的数据  */
 const menuTree = ref<Tree[]>([]) // 树形结构
 const getTree = async () => {
   menuTree.value = []

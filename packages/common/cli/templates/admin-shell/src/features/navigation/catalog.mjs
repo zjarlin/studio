@@ -6,7 +6,7 @@ function resolvePath(parentPath, path) {
 }
 
 // 权限接口（AuthMenu）只承诺 id/name/path/component/visible/keepAlive/children，不带 type/status：
-// 菜单管理接口的扁平记录才带。因此「目录」判定必须以 payload 实际字段为准 ——
+// 视图管理接口的扁平记录才带。因此「目录」判定必须以 payload 实际字段为准 ——
 // 有 component 就是可挂载页面，没有才是纯目录；只有显式给了 type 时才按 type=1/2/3 解释。
 const menuType = (row) => {
   const value = Number(row?.type)
@@ -18,7 +18,7 @@ const isDirectory = (row) => {
 }
 const isButton = (row) => menuType(row) === 3
 
-// 权限接口的树和菜单管理的扁平记录共用同一层级解析，停用父级不会放行子级。
+// 权限接口的树和视图管理的扁平记录共用同一层级解析，停用父级不会放行子级。
 function menuTree(menus) {
   const records = new Map()
   const collect = (items, parentId = 0) => {

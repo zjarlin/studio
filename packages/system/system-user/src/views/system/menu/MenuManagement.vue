@@ -8,12 +8,12 @@
       class="-mb-15px"
       label-width="68px"
     >
-      <el-form-item label="菜单名称" prop="name">
+      <el-form-item label="视图名称" prop="name">
         <el-input
           v-model="queryParams.name"
           class="!w-240px"
           clearable
-          placeholder="请输入菜单名称"
+          placeholder="请输入视图名称"
           @keyup.enter="handleQuery"
         />
       </el-form-item>
@@ -22,7 +22,7 @@
           v-model="queryParams.status"
           class="!w-240px"
           clearable
-          placeholder="请选择菜单状态"
+          placeholder="请选择视图状态"
         >
           <el-option
             v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
@@ -56,7 +56,7 @@
         </el-button>
         <el-button plain @click="refreshMenu">
           <Icon class="mr-5px" icon="ep:refresh" />
-          刷新菜单缓存
+          刷新视图缓存
         </el-button>
       </el-form-item>
     </el-form>
@@ -90,7 +90,7 @@ import { handleTree } from '@ui-kit/utils/tree'
 import * as MenuApi from '@zjarlin/system-api/system/menu'
 import { MenuVO } from '@zjarlin/system-api/system/menu'
 import MenuForm from './MenuForm.vue'
-import { ElButton, ElSwitch, TableV2FixedDir } from 'element-plus'
+import { ElButton, ElSwitch, ElTag, TableV2FixedDir } from 'element-plus'
 import { CommonStatusEnum } from '@ui-kit/utils/constants'
 import { CACHE_KEY, useCache } from '@ui-kit/host'
 
@@ -104,7 +104,7 @@ const DictTag = hostComponent('DictTag')
 const columns = [
   {
     key: 'name',
-    title: '菜单名称',
+    title: '视图名称',
     dataKey: 'name',
     width: 250,
     fixed: TableV2FixedDir.LEFT
@@ -140,6 +140,29 @@ const columns = [
     title: '组件名称',
     dataKey: 'componentName',
     width: 200
+  },
+  {
+    // 视图 ⊃ 侧栏菜单：详情页等 hidden 视图也要授权，必须能在这里直接看见。
+    key: 'visible',
+    title: '侧栏显示',
+    dataKey: 'visible',
+    width: 90,
+    align: 'center',
+    cellRenderer: ({ rowData }) => {
+      // 按钮没有自己的侧栏位置，显示在父视图下面，这里不重复表态。
+      if (rowData.type === 3) {
+        return <span class="text-[var(--el-text-color-placeholder)]">—</span>
+      }
+      return rowData.visible === false ? (
+        <ElTag size="small" type="info">
+          隐藏
+        </ElTag>
+      ) : (
+        <ElTag size="small" type="success">
+          显示
+        </ElTag>
+      )
+    }
   },
   {
     key: 'status',
@@ -270,10 +293,10 @@ const toggleExpandAll = () => {
   isExpandAll.value = !isExpandAll.value
 }
 
-/** 刷新菜单缓存按钮操作 */
+/** 刷新视图缓存按钮操作 */
 const refreshMenu = async () => {
   try {
-    await message.confirm('即将更新缓存刷新浏览器！', '刷新菜单缓存')
+    await message.confirm('即将更新缓存刷新浏览器！', '刷新视图缓存')
     // 清空，从而触发刷新
     wsCache.delete(CACHE_KEY.USER)
     wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
@@ -295,8 +318,8 @@ const handleDelete = async (id: number) => {
   } catch {}
 }
 
-/** 开启/关闭菜单的状态 */
-const menuStatusUpdating = ref({}) // 菜单状态更新中的 menu 映射。key：菜单编号，value：是否更新中
+/** 开启/关闭视图的状态 */
+const menuStatusUpdating = ref({}) // 视图状态更新中的 menu 映射。key：视图编号，value：是否更新中
 const handleStatusChanged = async (menu: MenuVO, val: number) => {
   // 1. 标记 menu.id 更新中
   menuStatusUpdating.value[menu.id] = true

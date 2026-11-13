@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="dialogVisible" title="菜单权限">
+  <Dialog v-model="dialogVisible" title="视图权限">
     <el-form ref="formRef" v-loading="formLoading" :model="formData" label-width="80px">
       <el-form-item label="角色名称">
         <el-tag>{{ formData.name }}</el-tag>
@@ -7,35 +7,45 @@
       <el-form-item label="角色标识">
         <el-tag>{{ formData.code }}</el-tag>
       </el-form-item>
-      <el-form-item label="菜单权限">
-        <el-card class="w-full h-400px !overflow-y-scroll" shadow="never">
-          <template #header>
-            全选/全不选:
-            <el-switch
-              v-model="treeNodeAll"
-              active-text="是"
-              inactive-text="否"
-              inline-prompt
-              @change="handleCheckedTreeNodeAll"
-            />
-            全部展开/折叠:
-            <el-switch
-              v-model="menuExpand"
-              active-text="展开"
-              inactive-text="折叠"
-              inline-prompt
-              @change="handleCheckedTreeExpand"
-            />
-          </template>
-          <el-tree
-            ref="treeRef"
-            :data="menuOptions"
-            :props="defaultProps"
-            empty-text="加载中，请稍候"
-            node-key="id"
-            show-checkbox
+      <el-form-item label="视图权限">
+        <div class="w-full">
+          <!-- 视图 ≠ 侧栏菜单：详情页等 hidden 视图不进侧栏，但同样要在这里授权。 -->
+          <el-alert
+            class="mb-8px"
+            :closable="false"
+            show-icon
+            title="这里列出全部视图（含侧栏隐藏的详情页）；侧栏是否显示由视图自身的 hidden 声明决定，不影响授权。"
+            type="info"
           />
-        </el-card>
+          <el-card class="w-full h-400px !overflow-y-scroll" shadow="never">
+            <template #header>
+              全选/全不选:
+              <el-switch
+                v-model="treeNodeAll"
+                active-text="是"
+                inactive-text="否"
+                inline-prompt
+                @change="handleCheckedTreeNodeAll"
+              />
+              全部展开/折叠:
+              <el-switch
+                v-model="menuExpand"
+                active-text="展开"
+                inactive-text="折叠"
+                inline-prompt
+                @change="handleCheckedTreeExpand"
+              />
+            </template>
+            <el-tree
+              ref="treeRef"
+              :data="menuOptions"
+              :props="defaultProps"
+              empty-text="加载中，请稍候"
+              node-key="id"
+              show-checkbox
+            />
+          </el-card>
+        </div>
       </el-form-item>
     </el-form>
     <template #footer>

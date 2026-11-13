@@ -15,7 +15,7 @@
 export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 ```
 
-当前宿主入口是应用壳 `ui/src/router.ts`，路由表来自 `vite.config.ts` 里 `pageCatalog({ hostViews })` 生成的 `virtual:page-catalog`；它只合并宿主 `package.json.dependencies` 显式依赖包的 `/pages` 导出（iot-platform 用 `ui/src/utils/routerHelper.ts` 到达同一虚拟模块）。页面 `v-meta` 提供默认菜单，菜单管理的字段覆盖优先。页面路径缺失时进入 404，路径重复时启动失败并报告冲突。
+当前宿主入口是应用壳 `ui/src/router.ts`，路由表来自 `vite.config.ts` 里 `pageCatalog({ hostViews })` 生成的 `virtual:page-catalog`；它只合并宿主 `package.json.dependencies` 显式依赖包的 `/pages` 导出（iot-platform 用 `ui/src/utils/routerHelper.ts` 到达同一虚拟模块）。页面 `v-meta` 提供默认视图声明，视图管理里的字段覆盖优先。页面路径缺失时进入 404，路径重复时启动失败并报告冲突。
 
 ## 依赖与配置
 

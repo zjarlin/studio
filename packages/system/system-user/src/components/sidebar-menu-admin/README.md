@@ -1,7 +1,7 @@
 # 侧栏菜单快捷管理（共享件）
 
 平台管理员可以在侧栏菜单项上右键，直接编辑菜单、新建同级或子菜单，不必先绕到
-「系统管理 → 菜单管理」再找那一行。实现放在 system 页面包内，任何使用
+「系统管理 → 视图管理」再找那一行。实现放在 system 页面包内，任何使用
 `@ui-kit/components/NavigationMenu` + 系统菜单接口的宿主都能直接装配。
 
 ## 宿主端口（共享层不碰接口、权限源与路由）
@@ -23,7 +23,7 @@ const {
 - **菜单身份**由宿主导航树塞进 `NavigationItem.data`（`SidebarMenuRef`：
   `menuId/menuType/menuParentId`）。静态路由没有身份，右键不出现管理动作。
 - **表单**由宿主注入：本模块只发 `menuId` / `parentId`，不 import 具体表单，
-  菜单管理的同一张 `MenuForm.vue` 仍是唯一编辑器。
+  视图管理的同一张 `MenuForm.vue` 仍是唯一编辑器。
 - **刷新**由宿主注入：`onSaved` 之后各宿主按自己的数据通道刷新
   （iot-platform 重取权限快照并重建动态路由，water-treatment 重拉导航树）。
 

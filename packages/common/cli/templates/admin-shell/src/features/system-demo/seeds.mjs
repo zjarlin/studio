@@ -13,7 +13,7 @@ export const DICTIONARIES = Object.freeze({
   ],
   system_menu_type: [
     ['目录', '1', 'primary'],
-    ['菜单', '2', 'success'],
+    ['页面', '2', 'success'],
     ['按钮', '3', 'warning']
   ],
   system_role_type: [

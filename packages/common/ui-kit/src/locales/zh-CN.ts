@@ -17,7 +17,7 @@ export const messages: Record<string, string> = {
   'app.infra': '基础设施',
   'system.user': '用户管理',
   'system.role': '角色管理',
-  'system.menu': '菜单管理',
+  'system.menu': '视图管理',
   'system.dept': '部门管理',
   'system.post': '岗位管理',
   'system.dict': '字典管理',

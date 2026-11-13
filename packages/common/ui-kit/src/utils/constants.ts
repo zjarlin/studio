@@ -21,11 +21,12 @@ export const UserTypeEnum = {
 
 // ========== SYSTEM 模块 ==========
 /**
- * 菜单的类型枚举
+ * 视图的类型枚举：目录（虚拟分组）/ 页面（含侧栏隐藏的详情页）/ 按钮。
+ * 侧栏菜单只是「可见页面」的投影，视图本身还包括详情页与按钮。
  */
 export const SystemMenuTypeEnum = {
   DIR: 1, // 目录
-  MENU: 2, // 菜单
+  MENU: 2, // 页面
   BUTTON: 3 // 按钮
 }
 

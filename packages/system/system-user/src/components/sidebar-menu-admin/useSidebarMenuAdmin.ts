@@ -4,7 +4,7 @@ import type { NavigationItem } from '@ui-kit/components/NavigationMenu'
 import type { SidebarContextMenuItem, SidebarMenuRef, SidebarMenuTarget } from './types'
 
 export interface SidebarMenuAdminOptions {
-  /** 编辑与新建都复用菜单管理的同一个表单，宿主只负责打开它。 */
+  /** 编辑与新建都复用视图管理的同一个表单，宿主只负责打开它。 */
   onEditMenu?: (menuId: number) => void
   onCreateMenu?: (parentId: number) => void
   /**
@@ -19,7 +19,7 @@ export interface SidebarMenuAdminOptions {
 /**
  * 侧栏菜单快捷管理：编辑（名称、图标、路由、排序、上级一次改完）、新建同级/子级。
  *
- * 不维护第二份菜单编辑器：所有字段都在菜单管理同一张表单里，提交走同一组接口。
+ * 不维护第二份菜单编辑器：所有字段都在视图管理同一张表单里，提交走同一组接口。
  * 权限判定走 `@ui-kit/host` 的权限端口，数据与路由刷新由宿主回调注入，
  * 因此 iot-platform、water-treatment 这类不同壳可以共用同一份实现。
  */

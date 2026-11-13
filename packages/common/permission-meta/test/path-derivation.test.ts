@@ -605,7 +605,7 @@ describe('按钮：文案即名字，v-meta 全省', () => {
         'system/menu/index.vue': `<script setup lang="ts">
 import MenuManagement from './MenuManagement.vue'
 </script>
-<template><MenuManagement v-meta="{ page: true, name: '菜单管理' }" /></template>`,
+<template><MenuManagement v-meta="{ page: true, name: '视图管理' }" /></template>`,
         'system/menu/MenuManagement.vue': `<template><div>
           <el-button v-hasPermi="['system:menu:create']">新增</el-button></div></template>`,
       },

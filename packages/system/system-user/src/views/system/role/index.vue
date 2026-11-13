@@ -129,11 +129,11 @@
             v-hasPermi="['system:permission:assign-role-menu']"
             link
             preIcon="ep:basketball"
-            title="菜单权限"
+            title="视图权限"
             type="primary"
             @click="openAssignMenuForm(scope.row)"
           >
-            菜单权限
+            视图权限
           </el-button>
           <el-button
             v-hasPermi="['system:permission:assign-role-data-scope']"
@@ -167,7 +167,7 @@
 
   <!-- 表单弹窗：添加/修改 -->
   <RoleForm ref="formRef" @success="getList" />
-  <!-- 表单弹窗：菜单权限 -->
+  <!-- 表单弹窗：视图权限 -->
   <RoleAssignMenuForm ref="assignMenuFormRef" @success="getList" />
   <!-- 表单弹窗：数据权限 -->
   <RoleDataPermissionForm ref="dataPermissionFormRef" @success="getList" />
@@ -236,7 +236,7 @@ const openDataPermissionForm = async (row: RoleApi.RoleVO) => {
   dataPermissionFormRef.value.open(row)
 }
 
-/** 菜单权限操作 */
+/** 视图权限操作 */
 const assignMenuFormRef = ref()
 const openAssignMenuForm = async (row: RoleApi.RoleVO) => {
   assignMenuFormRef.value.open(row)

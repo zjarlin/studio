@@ -8,7 +8,7 @@ import {
 import MenuForm from '@zjarlin/system-user-ui/src/views/system/menu/MenuForm.vue'
 
 /**
- * 侧栏右键管理层的唯一装配点：右键弹层 + 菜单管理同一张表单。
+ * 侧栏右键管理层的唯一装配点：右键弹层 + 视图管理同一张表单。
  *
  * 共享件（studio/packages/system/system-user）只负责状态、权限与命令键；
  * 这个壳把两件宿主专属的事注入进去：打开菜单表单、保存后重取导航树。

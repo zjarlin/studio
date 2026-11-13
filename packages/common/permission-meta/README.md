@@ -436,7 +436,7 @@ iot/plugin/detail/index.vue  + parent: '/iot'          →  path: plugin/detail
 import MenuManagement from './MenuManagement.vue'
 </script>
 <template>
-  <MenuManagement v-meta="{ name: '菜单管理' }" />
+  <MenuManagement v-meta="{ name: '视图管理' }" />
 </template>
 <!-- 按钮在 MenuManagement.vue 里，靠插槽文案采集，那边不用写任何 v-meta -->
 ```

@@ -10,7 +10,7 @@ export interface SidebarContextMenuItem {
 /**
  * 侧栏菜单节点随 `NavigationItem.data` 透传的宿主身份。
  *
- * 共享菜单组件不解释它；导航树由宿主构建时把菜单管理的行字段原样放进来，
+ * 共享菜单组件不解释它；导航树由宿主构建时把视图管理的行字段原样放进来，
  * 右键管理才能知道「改哪一条、新菜单挂在谁下面」。
  */
 export interface SidebarMenuRef {
