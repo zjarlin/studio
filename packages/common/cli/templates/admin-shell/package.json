@@ -12,7 +12,7 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.pages.json",
-    "test": "node --test src/features/*/*.test.mjs src/config/axios/*.test.mjs src/layout/*.test.mjs",
+    "test": "node scripts/test.mjs",
     "lint": "eslint . --ext .ts,.vue --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -54,7 +54,8 @@
     "deep-chat": "2.5.1",
     "@zjarlin/runtime-crud-ui": "file:../studio/packages/common/runtime-crud",
     "@smallwei/avue": "3.9.5",
-    "sortablejs": "1.15.6"
+    "sortablejs": "1.15.6",
+    "@zjarlin/system-tenant-ui": "file:../studio/packages/system/system-tenant"
   },
   "devDependencies": {
     "@types/lodash-es": "^4.17.12",

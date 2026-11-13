@@ -37,7 +37,11 @@ import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
 import AssetReferences from '../graphics/asset-history/AssetReferences.vue'
 import AssetChanges from '../graphics/asset-history/AssetChanges.vue'
 import { scadaClient, type ScadaResource, type VariableReading } from '../workspace/desktop'
-import { ASSET_LIMIT_BYTES, measureContent } from '../workspace/screen-content.mjs'
+import {
+  ASSET_LIMIT_BYTES,
+  measureContent,
+  withDrawingContent
+} from '../workspace/screen-content.mjs'
 import { SECURITY_SCOPES } from '../capabilities/security-scope/security-scope.mjs'
 
 // 图元动作仍由宿主执行，JVM 校验租户隔离和操作权限。
@@ -249,16 +253,29 @@ const draft = ref<DrawingScene>()
 const industrialScene = shallowRef<IndustrialScene>()
 /** 存下来时的那一份，用于判断是否有未保存的 3D 修改。 */
 const savedIndustrialScene = shallowRef<IndustrialScene>()
+/**
+ * 「图元 → 设备族」的覆盖项：2D→3D 是语义映射，映射本身也是画面配置的一部分，
+ * 要能配、能存、下次打开还在。只存与默认值不同的项。
+ */
+const industrialMapping = shallowRef<Record<string, string>>({})
+const savedIndustrialMapping = shallowRef<Record<string, string>>({})
 const industrialDirty = computed(
-  () => JSON.stringify(industrialScene.value) !== JSON.stringify(savedIndustrialScene.value)
+  () =>
+    JSON.stringify(industrialScene.value) !== JSON.stringify(savedIndustrialScene.value) ||
+    JSON.stringify(normalizeMapping(industrialMapping.value)) !==
+      JSON.stringify(normalizeMapping(savedIndustrialMapping.value))
 )
+/** 空映射与「没配过」等价：不因为多了一个 `{}` 就认为有改动。 */
+function normalizeMapping(value: Record<string, string> | undefined): Record<string, string> {
+  return value && Object.keys(value).length ? value : {}
+}
 /**
  * 保存前先算总大小：后端 `ScadaAssetStore.validateSize` 卡 4 MiB，
  * 工业 DSL 自己的文档上限是 2 MiB。超了让用户先精简，
  * 而不是等一次请求失败回来、图纸改动也白费。
  */
-function assertSavable(payload: { scadaDrawing: unknown; industrialScene?: unknown }): void {
-  const measured = measureContent(payload)
+function assertSavable(content: Record<string, unknown>): void {
+  const measured = measureContent(content)
   if (measured.overLimit) {
     throw new Error(
       t('scada.drawingTooLarge', {
@@ -539,6 +556,8 @@ async function load(confirm = true) {
       draft.value = state.document
       industrialScene.value = state.industrialScene
       savedIndustrialScene.value = state.industrialScene
+      industrialMapping.value = { ...(state.industrialMapping ?? {}) }
+      savedIndustrialMapping.value = { ...(state.industrialMapping ?? {}) }
       revision.value = state.revision
       resources.value = assets
       emit('dirty', false)
@@ -562,21 +581,37 @@ async function save(scene: DrawingScene): Promise<boolean> {
   error.value = ''
   try {
     const scene3d = industrialScene.value
-    assertSavable({ scadaDrawing: scene, industrialScene: scene3d })
+    // 按「真正要提交的那份画面内容」量体积：图元、变量绑定、页面控件都算在内，
+    // 只量图纸 + 3D 会低估，等到服务端 4 MiB 拒绝时用户已经白改一遍。
+    // CanvasAgentTools 上抛的本来就只有「与默认值不同的项」，直接落库即可。
+    const mapping = industrialMapping.value
+    assertSavable(
+      withDrawingContent(screenAsset.value?.content, scene, {
+        industrialScene: scene3d,
+        industrialMapping: Object.keys(mapping).length ? mapping : null
+      })
+    )
     const state = await scadaClient.scadaViews({
       id: props.viewId,
       action: 'save-drawing',
       document: scene,
-      // 显式带上当前场景（含 null 表示清空），避免「宿主没打开 3D 预览」被当成保留。
-      industrialScene: scene3d ?? null,
+      // 没生成/没读到场景时**省略**该字段（不是传 null）：宿主保持服务端已有的 3D，
+      // 免得「这台宿主不知道 3D」把别人存好的场景抹掉。
+      industrialScene: scene3d,
+      industrialMapping: Object.keys(mapping).length ? mapping : null,
       expectedRevision: revision.value
     })
     if (!state.revision) {
       throw new Error(t('scada.drawingUnavailable'))
     }
     revision.value = state.revision
-    industrialScene.value = state.industrialScene
-    savedIndustrialScene.value = state.industrialScene
+    // 宿主不回传场景（旧 IPC 实现）时按已提交的这份算已保存，避免界面永久显示未保存。
+    const stored = state.industrialScene ?? scene3d
+    industrialScene.value = stored
+    savedIndustrialScene.value = stored
+    const storedMapping = state.industrialMapping ?? mapping
+    industrialMapping.value = { ...storedMapping }
+    savedIndustrialMapping.value = { ...storedMapping }
     editor.value?.markSaved(scene)
     if (state.assets) resources.value = state.assets
     await changes.value?.reload()
@@ -786,6 +821,7 @@ onBeforeUnmount(() => {
       :startup-view-name="startupViewName"
       :page-data="canvasPageData"
       :industrial-scene="industrialScene"
+      :industrial-mapping="industrialMapping"
       @action="executePluginActions"
       @input="requestShapeInput"
       @save="save"
@@ -793,6 +829,7 @@ onBeforeUnmount(() => {
       @dirty="drawingDirty = $event"
       @mode="emit('mode', $event)"
       @industrial-scene="industrialScene = $event"
+      @industrial-mapping="industrialMapping = $event"
       @request="handlePageRequest"
       @startup="emit('startup')"
     >

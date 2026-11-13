@@ -1,11 +1,12 @@
 import { shallowRef } from 'vue'
+import { configureHostRouter } from '@ui-kit/host/router'
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 
-import { isPathAccessible } from '@/features/navigation/access'
-import { hasSession, safeRedirect } from '@/utils/auth'
+import { isPathAccessible } from '@ui-kit/features/navigation/access'
+import { hasSession, safeRedirect } from '@ui-kit/utils/auth'
 import { pages, catalog } from 'virtual:page-catalog'
 
-import { declaredComponentsByPath, type MenuRecord } from '@/features/navigation/catalog.mjs'
+import { declaredComponentsByPath, type MenuRecord } from '@ui-kit/features/navigation/catalog.mjs'
 
 export const homePage = shallowRef<{ path: string; title: string; icon: string } | null>(null)
 
@@ -13,7 +14,7 @@ const baseRoutes: RouteRecordRaw[] = [
   // 应用根入口先渲染装配态，homePage 就绪后再跳（见 layout/HomeEntry.vue）。
   // 不能在这里 redirect 到 `homePage ?? '/user/profile'`：首帧菜单还没装配，
   // 装配失败的用户会被改写到个人中心，登录回跳也会把这个退化目标当成原始地址。
-  { path: '/', name: 'app-entry', component: () => import('@/layout/HomeEntry.vue'), meta: { hidden: true } },
+  { path: '/', name: 'app-entry', component: () => import('@ui-kit/layout/HomeEntry.vue'), meta: { hidden: true } },
   // 登录页属于独立功能包 `@zjarlin/feature-login`：宿主只挂路由，不复制页面。
   { path: '/login', name: 'login', component: () => import('@zjarlin/feature-login/page'), meta: { public: true, hidden: true, titleKey: 'account.login' } },
   { path: '/user/profile', name: 'profile', component: () => import('@/pages/user/profile.vue'), meta: { hidden: true, titleKey: 'account.personalCenter' } },
@@ -96,4 +97,11 @@ router.beforeEach(async (to) => {
   ) {
     return { path: '/', replace: true }
   }
+})
+
+configureHostRouter({
+  router,
+  homePage,
+  availablePagePaths,
+  installMenuRoutes: (menus) => installMenuRoutes(menus as readonly MenuRecord[])
 })

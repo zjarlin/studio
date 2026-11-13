@@ -2,8 +2,8 @@
 import { ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { isRetiredPath, menuAccessPending, menuAssemblyError } from '@/features/navigation/access'
-import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
+import { isRetiredPath, menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
+import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
 import { t } from '@/locales'
 
 // 重试复用布局里唯一的装配入口：布局监听该事件后强制重取身份与权限。

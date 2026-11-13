@@ -237,12 +237,15 @@ test('symbol mapping is exported, frozen and covers the three new families', () 
   assert.equal(SYMBOL_EQUIPMENT_TYPES.clarifier, 'circular-basin')
 })
 
-test('symbol mapping is a fallback: the catalog declaration wins', () => {
-  // 内置图元声明了 equipmentType，它优先于调用方的映射表 —— 否则宿主改一次表就能
-  // 把「离心泵」编译成阀门，而用户在图元库里看到的还是泵。
-  const declared = drawingToIndustrial(connected(), INDUSTRIAL_SYMBOLS, { symbolMapping: { 'centrifugal-pump': 'valve' } })
-  assert.equal(declared.document.equipment[0].type, 'pump')
+test('explicit symbol mapping beats the catalog declaration; the default table only falls back', () => {
+  // 默认映射表随模块发布，只做兜底：不传 mapping 时内置图元用自己声明的设备族。
   assert.equal(drawingToIndustrial(connected(), INDUSTRIAL_SYMBOLS).document.equipment[0].type, 'pump')
+  // 但用户在图元→设备族面板上显式选的必须真的生效 —— 那正是「语义映射可配置」的落点。
+  // 未显式覆盖的图元仍按声明走，不会被默认表连带改掉。
+  const declared = drawingToIndustrial(connected(), INDUSTRIAL_SYMBOLS, { symbolMapping: { 'centrifugal-pump': 'valve' } })
+  assert.equal(declared.document.equipment[0].type, 'valve')
+  const other = drawingToIndustrial(connected(), INDUSTRIAL_SYMBOLS, { symbolMapping: { 'gate-valve': 'pump' } })
+  assert.equal(other.document.equipment[0].type, 'pump')
   // 没有声明的图元（宿主自带库、旧导出）才走映射表，仍然是显式可配的。
   // 图元仍必须在 catalog 里：没有定义的 symbol 连端口与尺寸都没有，不能靠映射表凭空造设备。
   const bare = { width: 128, height: 128, parts: [{ id: 'frame', d: 'M 8 8 H 120 V 120 H 8 Z', fill: 'body', stroke: 'outline', strokeWidth: 2 }], signals: [], ports: [{ id: 'in', x: 8, y: 64 }, { id: 'out', x: 120, y: 64 }] }

@@ -89,6 +89,7 @@ export function draftFromSymbol(asset) {
     template: typeof content.template?.source === 'string' ? content.template.source : '',
     html: typeof content.html?.source === 'string' ? content.html.source : '',
     vueSource: typeof content.html?.vueSource === 'string' ? content.html.vueSource : '',
+    ...(content.html?.sourcePackage ? { sourcePackage: clone(content.html.sourcePackage) } : {}),
     script: typeof content.html?.script === 'string' ? content.html.script : '',
     svg: typeof content.svg?.source === 'string' ? content.svg.source : '',
     parameters: clone(content.template?.parameters ?? content.html?.parameters ?? []),
@@ -217,6 +218,7 @@ export function symbolContentFromDraft(draft) {
               html: {
                 source: draft.html,
                 ...(draft.vueSource ? { vueSource: draft.vueSource } : {}),
+                ...(draft.sourcePackage ? { sourcePackage: clone(draft.sourcePackage) } : {}),
                 parameters: clone(draft.parameters ?? []),
                 ...(typeof draft.script === 'string' && draft.script.trim()
                   ? { script: draft.script }

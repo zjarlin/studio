@@ -11,9 +11,19 @@ export interface ScreenContentWithDrawing {
   profile?: Record<string, unknown>
   scadaDrawing?: DrawingScene
   industrialScene?: IndustrialScene
+  industrialMapping?: IndustrialMapping
 }
 
 export function byteSize(value: unknown): number
+
+/** 图元标识 → 设备族。只存与默认值不同的项。 */
+export type IndustrialMapping = Record<string, string>
+
+export function applyOptionalField<T extends Record<string, unknown>>(
+  content: T,
+  field: string,
+  value: unknown
+): T
 
 export function applyIndustrialScene<
   T extends { industrialScene?: IndustrialScene }
@@ -22,8 +32,17 @@ export function applyIndustrialScene<
 export function withDrawingContent(
   content: Record<string, unknown> | undefined,
   document: DrawingScene,
-  options?: { name?: string; industrialScene?: IndustrialScene | null }
+  options?: {
+    name?: string
+    industrialScene?: IndustrialScene | null
+    industrialMapping?: IndustrialMapping | null
+  }
 ): ScreenContentWithDrawing
+
+export function mappingOverride(
+  mapping: IndustrialMapping | undefined,
+  defaults: Record<string, string | undefined> | undefined
+): IndustrialMapping | null
 
 export interface ContentMeasurement {
   total: number

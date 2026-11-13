@@ -53,6 +53,32 @@ test('内置工业图元都不带组件键', () => {
   }
 })
 
+test('多文件源码包随图元归一化保留且与输入隔离，非法文件不能进入图库', () => {
+  const sourcePackage = {
+    version: 1,
+    entry: 'Main.vue',
+    dependencies: ['vue'],
+    files: [{ path: 'Main.vue', content: '<template><p>示例</p></template>' }]
+  }
+  const html = {
+    source: '<div id="symbol-vue-root"></div><script>window.example = true</script>',
+    parameters: [],
+    sourcePackage
+  }
+  const normalized = validateSymbolDefinition({ ...base, html })
+  assert.deepEqual(normalized.html.sourcePackage, sourcePackage)
+  sourcePackage.files[0].content = '改坏原对象'
+  assert.equal(normalized.html.sourcePackage.files[0].content, '<template><p>示例</p></template>')
+  assert.throws(() => validateSymbolDefinition({
+    ...base,
+    html: { ...html, sourcePackage: { ...sourcePackage, entry: '../Main.vue' } }
+  }), /入口/)
+  assert.throws(() => validateSymbolDefinition({
+    ...base,
+    html: { ...html, sourcePackage: { ...sourcePackage, dependencies: ['vue', 'axios'] } }
+  }), /依赖/)
+})
+
 // 端口语义是「图元自己的声明」：3D 转换层不许再按设备类型猜介质，
 // 所以这些断言同时锁住「声明被保留」与「内置图元不缺口」。
 test('内置图元的端口声明了介质与方向，转换层无需推断', () => {

@@ -37,9 +37,9 @@ npm run preview
 
 配置按「改它要不要重新构建」拆成两半，中间没有第三类字段：
 
-| 放哪 | 字段 | 怎么改 |
-| --- | --- | --- |
-| `ui/.env` 的 `VITE_*` | `VITE_APP_ID`、`VITE_BASE_PATH`、`VITE_API_BASE`、`VITE_DATA_MODE`、`VITE_APP_TITLE` | 改完重新构建 |
+| 放哪                                   | 字段                                                                                                 | 怎么改                                     |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `ui/.env` 的 `VITE_*`                  | `VITE_APP_ID`、`VITE_BASE_PATH`、`VITE_API_BASE`、`VITE_DATA_MODE`、`VITE_APP_TITLE`                 | 改完重新构建                               |
 | 后端 `infra_config`（`category='ui'`） | `title`、`logo`、`themeColor`、`locale`、`showTagsView`、`showFooter`、`footer`、`login`、`devtools` | 改完等一个缓存窗口（默认 60 秒），无需发版 |
 
 判据只有一句：**浏览器发出任何请求之前是否必须已知，或者是否决定产物结构**。`appId` 是 localStorage
@@ -108,3 +108,7 @@ CLI 的 `--admin-username` 与 `--admin-password`（或 `--admin-password-env`�
 前端登录、权限、个人资料、退出和改密使用现有 `/system/auth/*`、`/system/user/profile/*` API。首次访问与退出后显示标准账号密码表单，后台未连接时显示请求错误。把 `VITE_API_BASE` 指向真实后台或配置反向代理；不存在独立预览认证服务。
 
 页面通过显式依赖包的 `/pages` 与 `v-meta:id` 装配，不复制源码、不生成菜单 SQL。视图管理中的元数据优先，源码提供锚点与默认值。
+
+## 共享壳边界
+
+布局、账号会话、请求传输、导航与全局组件注册直接消费 `@zjarlin/ui-kit`，登录页消费 `@zjarlin/feature-login`。`src/locales/index.ts` 仅桥接模板教学词条，壳词条来自共享包；`src/features/examples` 与两个 examples 页面有意仅模板保留。主入口在配置请求之前注入宿主端口，路由模块注入共享 router 端口。构建期配置与默认后端端口仍由本宿主管理。

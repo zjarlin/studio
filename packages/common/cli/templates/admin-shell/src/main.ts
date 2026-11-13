@@ -1,23 +1,42 @@
 import { createApp } from 'vue'
+import { createI18n } from 'vue-i18n'
 import ElementPlus from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import '@ui-kit/styles/theme.css'
 import 'virtual:uno.css'
-import { installPageHost } from './compat'
-import { installHostPorts } from './compat/host'
+import { installPageHost } from '@ui-kit/compat'
+import { installHostPorts } from '@ui-kit/compat/host'
+import * as shellConfig from './config'
+import * as shellAuth from '@ui-kit/utils/auth'
+import * as shellDict from '@ui-kit/utils/dict'
+import { copyMessages, configureMessages } from '@ui-kit/locales'
+import { messages as exampleMessages } from './features/examples/messages'
+import { messages as loginMessages } from '@zjarlin/feature-login/messages'
+import LoginSettings from '@zjarlin/feature-login/settings'
+import LoginPreview from '@zjarlin/feature-login/preview'
+import Iconify from '@purge-icons/generated'
+import { installRuntimeCrud } from '@zjarlin/runtime-crud-ui/install'
 import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile'
 import * as FileApi from '@zjarlin/system-api/infra/file/index'
 import { appConfig, initializeConfigurationCenter } from './config'
 import { router } from './router'
 import App from './App.vue'
 import { installDevTools } from '@zjarlin/devtools/runtime'
-import { devtoolsEditorLink, devtoolsEnabled } from '@/utils/devtools'
-import { checkPermi, checkRole } from '@/utils/permission'
+import { devtoolsEditorLink, devtoolsEnabled } from '@ui-kit/utils/devtools'
+import { checkPermi, checkRole } from '@ui-kit/utils/permission'
 
 // 配置请求前注入宿主端口，避免共享请求客户端捕获默认 API 地址。
-installHostPorts()
+configureMessages(exampleMessages, loginMessages)
+installHostPorts({
+  config: shellConfig,
+  auth: shellAuth,
+  dict: shellDict,
+  permission: { checkPermi, checkRole },
+  iconify: { renderSVG: (icon: string) => Iconify.renderSVG(icon) },
+  components: { LoginSettings, LoginPreview }
+})
 
 /**
  * 装配应用。
@@ -42,12 +61,22 @@ const bootstrap = async (): Promise<void> => {
     await installDevTools({ editorLink: devtoolsEditorLink() })
   }
 
+  const i18n = createI18n({
+    legacy: false,
+    globalInjection: true,
+    locale: 'zh-CN',
+    fallbackLocale: 'zh-CN',
+    messages: { 'zh-CN': copyMessages() },
+    flatJson: true
+  })
   const app = createApp(App)
   // 编译期把 v-hasPermi / v-hasRole 降级成 v-if 后，模板里的条件就是这两个全局方法
   // （`vite.config.ts` 的 demotePermissionDirectives）；未授权时组件根本不会创建。
   app.config.globalProperties.$hasPermi = checkPermi
   app.config.globalProperties.$hasRole = checkRole
   app.use(ElementPlus, { locale: zhCn })
+  app.use(i18n)
+  installRuntimeCrud(app)
   installPageHost(app)
   // 上传组件只认注入的文件接口，未注入会直接抛错；唯一实现在 system-api。
   app.provide(UPLOAD_FILE_API, FileApi)

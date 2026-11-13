@@ -53,6 +53,11 @@ export interface ScadaViewState {
   document?: DrawingScene
   /** 画面随图纸一起保存的 3D 场景（工业 DSL），没有 3D 预览时为 undefined。 */
   industrialScene?: IndustrialScene
+  /**
+   * 图元 → 设备族的自定义映射（只存与默认值不同的项）。
+   * 与 3D 场景一起保存在画面资产里，重新打开时回填，避免每次转换都要重挑设备族。
+   */
+  industrialMapping?: Record<string, string>
   revision?: string
 }
 
@@ -85,6 +90,8 @@ export interface ScadaViewsInput {
    * 显式传 null 才会清空；避免没有打开 3D 预览的宿主把已保存的场景抹掉。
    */
   industrialScene?: IndustrialScene | null
+  /** 同上三态：省略=保留、对象=覆盖、null=清空。 */
+  industrialMapping?: Record<string, string> | null
   expectedRevision?: string
   content?: Record<string, unknown>
   resource?: ScadaResourceInput

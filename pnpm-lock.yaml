@@ -58,9 +58,18 @@ importers:
 
   packages/biz/scada-ui:
     dependencies:
+      '@baklavajs/core':
+        specifier: 2.8.1
+        version: 2.8.1
+      '@baklavajs/engine':
+        specifier: 2.8.1
+        version: 2.8.1
       '@form-create/element-ui':
         specifier: ^3.2.14
         version: 3.3.6(vue@3.5.44(typescript@5.9.3))
+      '@mlightcad/libredwg-web':
+        specifier: 0.8.8
+        version: 0.8.8
       '@zjarlin/online-openapi-ui':
         specifier: workspace:*
         version: link:../../common/online-openapi
@@ -117,7 +126,11 @@ importers:
         specifier: ^3.5.0
         version: 3.5.44(typescript@5.9.3)
 
-  packages/common/devtools: {}
+  packages/common/devtools:
+    dependencies:
+      '@zjarlin/element-picker':
+        specifier: workspace:*
+        version: link:../element-picker
 
   packages/common/element-picker:
     dependencies:
@@ -250,15 +263,9 @@ importers:
       '@zjarlin/devtools':
         specifier: workspace:*
         version: link:../devtools
-      '@zjarlin/iot-ui':
-        specifier: workspace:*
-        version: link:../../biz/iot
       '@zjarlin/page-agent':
         specifier: workspace:*
         version: link:../page-agent
-      '@zjarlin/scada-ui':
-        specifier: workspace:*
-        version: link:../../biz/scada-ui
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../../system/system-api
@@ -519,6 +526,15 @@ packages:
   '@babel/types@7.29.11':
     resolution: {integrity: sha512-WCsemW40Cpc6gouC1SrY6PBaZ+oLRlEVY9XBvZBI7il/HyUrb2nJ505wE1MHEFyDZNnrWDEuy4jL50WVHfTTSQ==}
     engines: {node: '>=6.9.0'}
+
+  '@baklavajs/core@2.8.1':
+    resolution: {integrity: sha512-pS8LlTN3+im2QYAOIoj4NfxM/f8fwc2acF9sLwIPOZ+a8DoSYlzsyQX7VFMqg9MshhiJBH0qVhIHFO2kRga7uQ==}
+
+  '@baklavajs/engine@2.8.1':
+    resolution: {integrity: sha512-MbkgzqN9vgS1Bm+VIJL8fVLemj//jWbo5eMihOj/bcctDLdz1DTlawhr06IpPutE+TMvwF24jpWIOdEeWhSjbQ==}
+
+  '@baklavajs/events@2.8.0':
+    resolution: {integrity: sha512-dPl2Z8p7o9HwEOd3TclnHMQTSCuGyUcHyzAxijuQI13LTWUMbtyHl1yBMH5wuy+yUsR6/NQnH//4+rDCyiFoJw==}
 
   '@csstools/color-helpers@6.1.1':
     resolution: {integrity: sha512-gLNsunvwf3mCi5u5o46/Z/JcJMnhbHSaZ69rkgPzNM3J4s8hWwpPUQB6/tt0EDFyCiWzxANlx+2LJwpYj4zS1w==}
@@ -809,6 +825,10 @@ packages:
 
   '@microsoft/fetch-event-source@2.0.1':
     resolution: {integrity: sha512-W6CLUJ2eBMw3Rec70qrsEW0jOm/3twwJv21mrmj2yORiaVmVYGS4sSS5yUwvQc1ZlDLYGPnClVWmUUMagKNsfA==}
+
+  '@mlightcad/libredwg-web@0.8.8':
+    resolution: {integrity: sha512-z003e0GpS01Kc4ee6InhxrDyA66OgmKrUfyHkZYkDRiCTbY3plQk/6N0J0lIti08bVHhknKh4WO95UotSk+prQ==}
+    engines: {node: '>=20'}
 
   '@oxc-project/types@0.147.0':
     resolution: {integrity: sha512-IJ3s6ltHLp45S0bh7phkX+gJO7A1Wuz2EaqpAhb8WjqDwbzMiWKHhyyT42tskaWjEYXtHtVCPpnBJVT9+dcRLg==}
@@ -1920,6 +1940,10 @@ packages:
   undici-types@7.8.0:
     resolution: {integrity: sha512-9UJ2xGDvQ43tYyVMpuHlsgApydB8ZKfVYTsLDhXkFL/6gfkp+U8xTGdh8pMJv1SpZna0zxG1DwsKZsreLbXBxw==}
 
+  uuid@13.0.2:
+    resolution: {integrity: sha512-vzi9uRZ926x4XV73S/4qQaTwPXM2JBj6/6lI/byHH1jOpCzb0zDbfytgA9LcN/hzb2l7WQSQnxITOVx5un/wGw==}
+    hasBin: true
+
   vite@8.2.2:
     resolution: {integrity: sha512-cFKLV/PRgAUlIRm5WjMjJ86jrftzpqcgH+Us+DS8mI3CDNiH30Whrz8uHL3+MOLPAgqbMBAqWdAHAphOAM+z/Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -2153,6 +2177,18 @@ snapshots:
       '@babel/helper-string-parser': 7.29.11
       '@babel/helper-validator-identifier': 7.29.7
 
+  '@baklavajs/core@2.8.1':
+    dependencies:
+      '@baklavajs/events': 2.8.0
+      uuid: 13.0.2
+
+  '@baklavajs/engine@2.8.1':
+    dependencies:
+      '@baklavajs/core': 2.8.1
+      '@baklavajs/events': 2.8.0
+
+  '@baklavajs/events@2.8.0': {}
+
   '@csstools/color-helpers@6.1.1': {}
 
   '@csstools/css-calc@3.3.0(@csstools/css-parser-algorithms@4.0.0(@csstools/css-tokenizer@4.0.0))(@csstools/css-tokenizer@4.0.0)':
@@ -2349,6 +2385,8 @@ snapshots:
   '@jridgewell/sourcemap-codec@1.5.5': {}
 
   '@microsoft/fetch-event-source@2.0.1': {}
+
+  '@mlightcad/libredwg-web@0.8.8': {}
 
   '@oxc-project/types@0.147.0': {}
 
@@ -3484,6 +3522,8 @@ snapshots:
   undici-types@7.24.6: {}
 
   undici-types@7.8.0: {}
+
+  uuid@13.0.2: {}
 
   vite@8.2.2(@types/node@24.1.0)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.0):
     dependencies:

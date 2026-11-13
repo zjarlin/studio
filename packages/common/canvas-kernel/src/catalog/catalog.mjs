@@ -2,6 +2,7 @@
 // 图元取色随主题（深色 / 白天）变化，取值与说明在 ../theme/canvas-theme.mjs。
 import * as htmlSymbolModule from '../template/html-symbol.mjs'
 import { normalizeChartSpec } from '../template/chart-symbol.mjs'
+import { validateSourcePackage } from '../template/source-package.mjs'
 const path = (id, d, fill = 'none', stroke = 'outline', strokeWidth = 2) => ({
   id,
   d,
@@ -606,7 +607,7 @@ function validateSymbolHtml(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('图元 HTML 无效')
   }
-  if (Object.keys(value).some((key) => key !== 'source' && key !== 'parameters' && key !== 'script' && key !== 'vueSource')) {
+  if (Object.keys(value).some((key) => !['source', 'parameters', 'script', 'vueSource', 'sourcePackage'].includes(key))) {
     throw new Error('图元 HTML 包含未支持字段')
   }
   const source = value.source
@@ -624,7 +625,8 @@ function validateSymbolHtml(value) {
     cleaned.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() !== '' ||
     /<(?:img|svg|rect|circle|ellipse|line|path|polygon|polyline|text)\b/i.test(cleaned) ||
     /<(?:input|select|textarea|progress|meter|canvas|details)\b/i.test(cleaned)
-  const liveVue = typeof value.vueSource === 'string' && /<script\b/i.test(source) && /id=["']symbol-vue-root["']/.test(cleaned)
+  const sourcePackage = value.sourcePackage === undefined ? undefined : validateSourcePackage(value.sourcePackage)
+  const liveVue = (typeof value.vueSource === 'string' || sourcePackage !== undefined) && /<script\b/i.test(source) && /id=["']symbol-vue-root["']/.test(cleaned)
   if (!visible && !liveVue) {
     throw new Error('图元 HTML 清洗后没有可见内容')
   }
@@ -666,7 +668,8 @@ function validateSymbolHtml(value) {
     source,
     parameters: normalized,
     ...(typeof script === 'string' && script.trim() ? { script } : {}),
-    ...(typeof value.vueSource === 'string' ? { vueSource: value.vueSource } : {})
+    ...(typeof value.vueSource === 'string' ? { vueSource: value.vueSource } : {}),
+    ...(sourcePackage ? { sourcePackage } : {})
   }
 }
 

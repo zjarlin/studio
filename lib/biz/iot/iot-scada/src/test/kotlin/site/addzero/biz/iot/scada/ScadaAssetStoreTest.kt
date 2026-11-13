@@ -1150,6 +1150,107 @@ class ScadaAssetStoreTest {
         }
     }
 
+    @Test
+    fun `图元源码包原文和编译产物重开保留并隔离租户与修订`(@TempDir directory: Path) {
+        val original = sourcePackageSymbol(validSourcePackage())
+        fixture(directory) { _, context, store ->
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_package",
+                name = "源码包", kind = "SYMBOL", content = original)).assets.single()
+            context.tenant = 2
+            assertTrue(store.state().assets.isEmpty())
+            assertFailsWith<NotFoundException> {
+                store.saveResource(ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
+                    code = saved.code, name = "越权", kind = "SYMBOL", content = original))
+            }
+            context.tenant = 1
+            assertEquals(original, store.state().assets.single().content)
+            val updated = store.saveResource(ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
+                code = saved.code, name = "新名称", kind = "SYMBOL", content = original)).assets.single()
+            val stale = assertFailsWith<BusinessException> {
+                store.saveResource(ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
+                    code = saved.code, name = "旧修订", kind = "SYMBOL", content = original))
+            }
+            assertEquals(409, stale.code)
+            assertEquals(updated, store.state().assets.single())
+        }
+        // 关闭连接池后重新打开同一 SQLite 文件，不能只验证内存中返回值。
+        fixture(directory) { _, _, store ->
+            val restored = store.state().assets.single()
+            assertEquals(original, restored.content)
+            assertEquals("新名称", restored.name)
+            assertEquals("2", restored.revision)
+        }
+    }
+
+    @Test
+    fun `非法图元源码包拒绝后已有资产和租户修订保持不变`(@TempDir directory: Path) {
+        val valid = validSourcePackage()
+        val oneFile = mapOf("path" to "Main.vue", "content" to "<template>温度</template>")
+        val invalid = listOf<Any?>(
+            null, "text", valid + ("unknown" to true), valid + ("version" to "1"),
+            valid + ("version" to 2), valid + ("entry" to "missing.vue"),
+            valid + ("entry" to "style.css"), valid + ("dependencies" to "vue"),
+            valid + ("dependencies" to listOf("echarts")), valid + ("dependencies" to listOf("vue", "vue")),
+            valid + ("dependencies" to listOf("vue", "https://example.com/a.js")),
+            valid + ("dependencies" to listOf("vue", 1)), valid + ("files" to emptyList<Any>()),
+            valid + ("files" to listOf(oneFile, oneFile)),
+            valid + ("files" to listOf(oneFile + ("extra" to true))),
+            valid + ("files" to listOf(oneFile + ("content" to 5))),
+            valid + ("files" to "bad"), valid + ("files" to listOf("bad")),
+            valid + ("files" to (0..32).map { mapOf("path" to "File$it.vue", "content" to "") }),
+            valid + ("files" to listOf(oneFile + ("content" to "温".repeat(43691)))),
+            valid + ("files" to (0..4).map { mapOf("path" to "File$it.vue", "content" to "x".repeat(128 * 1024)) }),
+        ) + listOf("../Main.vue", "/Main.vue", "a//Main.vue", "a/./Main.vue", "a/../Main.vue",
+            "a\\Main.vue", "a%2fMain.vue", "主.vue", "Main.html", "a".repeat(237) + ".vue").map { path ->
+            valid + ("files" to listOf(oneFile + ("path" to path)))
+        }
+        fixture(directory) { _, _, store ->
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_package",
+                name = "源码包", kind = "SYMBOL", content = sourcePackageSymbol(valid))).assets.single()
+            val before = store.state()
+            for (sourcePackage in invalid) {
+                assertFailsWith<ValidationException>("必须拒绝非法源码包") {
+                    store.saveResource(ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
+                        code = saved.code, name = saved.name, kind = "SYMBOL", content = sourcePackageSymbol(sourcePackage)))
+                }
+                assertEquals(before, store.state())
+            }
+        }
+    }
+
+    @Test
+    fun `图元源码包接受UTF8字节边界并支持三十二个文件`(@TempDir directory: Path) {
+        val files = listOf(mapOf("path" to "Main.vue", "content" to "温".repeat(43690) + "ab")) +
+            (1..3).map { mapOf("path" to "part$it.ts", "content" to "x".repeat(128 * 1024)) } +
+            (4..31).map { mapOf("path" to "part$it.css", "content" to "") }
+        val content = sourcePackageSymbol(validSourcePackage() + ("files" to files))
+        fixture(directory) { _, _, store ->
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_boundary",
+                name = "源码边界", kind = "SYMBOL", content = content)).assets.single()
+            assertEquals(content, saved.content)
+        }
+    }
+
+    private fun validSourcePackage(): Map<String, Any?> = mapOf(
+        "version" to 1, "entry" to "Main.vue", "dependencies" to listOf("vue", "echarts"),
+        "files" to listOf(
+            mapOf("path" to "Main.vue", "content" to "<script setup>import './style.css'</script>\n<template>温度</template>"),
+            mapOf("path" to "style.css", "content" to "div { color: red; }"),
+            mapOf("path" to "nested/value.ts", "content" to "export const value: number = 42"),
+            mapOf("path" to "helper.js", "content" to "export const label = '温度'"),
+            mapOf("path" to "helper.mjs", "content" to "export default 1"),
+        ),
+    )
+
+    private fun sourcePackageSymbol(sourcePackage: Any?): Map<String, Any?> = mapOf(
+        "category" to "项目设备", "width" to 128, "height" to 128,
+        "parts" to listOf(mapOf("id" to "frame", "d" to "M0 0H128V128H0Z",
+            "fill" to "none", "stroke" to "none", "strokeWidth" to 0)),
+        "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
+        "html" to mapOf("source" to "<div>编译产物</div><script>const compiled = true;</script>",
+            "vueSource" to "<template>旧资产兼容</template>", "sourcePackage" to sourcePackage),
+    )
+
     private lateinit var source: com.zaxxer.hikari.HikariDataSource
 
     private fun fixture(directory: Path, test: (AssemblyDatabase, ScadaTestContext, ScadaAssetStore) -> Unit) {

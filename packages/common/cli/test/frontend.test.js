@@ -74,9 +74,21 @@ test("init --app generates a configurable Yudao host and both example pages", as
   assert.equal(runtime.themeColor, "#1677ff");
   // SQLite 种子必须与 PG 同源：桌面端不连管理库，靠它首帧出品牌。
   assert.deepEqual(readRuntimeConfig(root, "example", true), runtime);
-  for (const file of ["package.json", "src/pages/examples/crud.vue", "src/pages/examples/tree-table.vue", "public/logo.svg", "src/pages/user/profile.vue", "src/features/navigation/catalog.mjs", "LICENSE"]) {
+  for (const file of ["package.json", "src/pages/examples/crud.vue", "src/pages/examples/tree-table.vue", "public/logo.svg", "src/pages/user/profile.vue", "LICENSE"]) {
     assert.ok(existsSync(path.join(root, "apps/example/ui", file)), file);
   }
+  const generatedUi = path.join(root, "apps/example/ui");
+  for (const retired of ["layout", "compat", "utils", "features/account", "features/navigation", "config/axios"]) {
+    assert.equal(existsSync(path.join(generatedUi, "src", retired)), false, retired);
+  }
+  const routerSource = readFileSync(path.join(generatedUi, "src/router.ts"), "utf8");
+  assert.match(routerSource, /from '@ui-kit\/features\/navigation\/access'/);
+  assert.match(routerSource, /installMenuRoutes: \(menus\) => installMenuRoutes\(menus as readonly MenuRecord\[\]\)/);
+  const mainSource = readFileSync(path.join(generatedUi, "src/main.ts"), "utf8");
+  assert.match(mainSource, /from '@ui-kit\/compat\/host'/);
+  assert.ok(mainSource.indexOf("installHostPorts({") < mainSource.indexOf("await initializeConfigurationCenter()"));
+  assert.match(mainSource, /configureMessages\(exampleMessages, loginMessages\)/);
+  assert.match(readFileSync(path.join(generatedUi, "src/App.vue"), "utf8"), /from '@ui-kit\/layout\/AdminLayout.vue'/);
   // 登录页不再复制进宿主：页面/设置面板/预览/词条全部来自 `@zjarlin/feature-login`。
   assert.equal(existsSync(path.join(root, "apps/example/ui/src/pages/login.vue")), false);
   assert.equal(existsSync(path.join(root, "apps/example/ui/src/features/login")), false);
@@ -214,7 +226,7 @@ test("vite.config.ts 的 studio 源码相对路径按布局改写，浏览器侧
   // 浏览器侧继续走 package.json 依赖 + alias，都指向同一份包源码。
   const manifest = JSON.parse(readFileSync(path.join(flat, "ui/package.json"), "utf8"));
   assert.equal(manifest.dependencies["@zjarlin/config-center"], "file:../studio/packages/common/config-center");
-  assert.match(source, /'@zjarlin\/config-center': path\.join\(resolveStudioPackages\(\), 'common', 'config-center', 'src'\)/);
+  assert.match(source, /'@zjarlin\/config-center':\s*path\.join\(\s*resolveStudioPackages\(\),\s*'common',\s*'config-center',\s*'src'\s*\)/);
 });
 
 test("data mode defaults remain backward compatible and validate stored values", async (t) => {
@@ -294,4 +306,22 @@ test("invalid login configuration fails before mutation and dry run owns no asse
   assert.deepEqual(readdirSync(root), []);
   await run(root, "init", "--skip-studio", "--app", "backend", "--frontend", "none", "--login-background", "missing.png");
   assert.equal(existsSync(path.join(root, "apps/backend/ui")), false);
+});
+
+
+test("shared shell template resolves in flat and legacy layouts and rejects missing adaptation", async () => {
+  const { checkAdminTemplate } = await import("../../../../scripts/feature-package-check/template.mjs");
+  const appRoot = fileURLToPath(new URL("../../../../../", import.meta.url));
+  assert.deepEqual(await checkAdminTemplate(appRoot), []);
+  const missingRouter = await checkAdminTemplate(appRoot, (files, ui) => {
+    const file = path.join(ui, "src/router.ts");
+    files.set(file, files.get(file).toString().replace("configureHostRouter({", "missingHostRouter({"));
+    return files;
+  });
+  assert.equal(missingRouter.filter((problem) => problem.includes("router 端口注入")).length, 2);
+  const missingPage = await checkAdminTemplate(appRoot, (files, ui) => {
+    files.delete(path.join(ui, "src/pages/user/profile.vue"));
+    return files;
+  });
+  assert.equal(missingPage.filter((problem) => problem.includes("@/pages/user/profile.vue")).length, 2);
 });

@@ -178,3 +178,7 @@ export default defineComponent({
 可信 Vue 组件无需新增模板解释器或 unsafe-eval。作者 HTML 的 iframe sandbox、图元表达式与业务取值脚本保留；DOM 光栅化本身不是隔离。独立叠层不会自动进入 Leafer 的主画布导出。
 
 [实现、验收证据与限制](../../../docs/finished/html-in-canvas-component-layer/README.md)。消费仓库 `ui/` 下使用 `npm run test:html-in-canvas:types` 和 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`；浏览器需支持相关 API 的 headed Chrome 环境，本次验收版本为 157.0.8103.78。
+
+## 多文件组件源码包
+
+`src/template/source-package.mjs` 维护 `html.sourcePackage` 的数据校验和包内导入解析；编译属于消费方，内核不引入 Vue SFC/TypeScript 编译器。`validateSymbolDefinition` 保留校验后的文件集与入口，运行依旧消费 `html.source` 并保留现有 sandbox。

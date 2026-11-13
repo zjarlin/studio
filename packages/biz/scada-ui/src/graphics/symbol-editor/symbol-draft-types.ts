@@ -1,3 +1,5 @@
+import type { SymbolSourcePackage } from '../symbol-source-package/index.mjs'
+
 // 图元草稿的共享类型：模板/HTML 两个编辑模式与宿主对话框共用一份，避免同名接口各写一份后互不兼容。
 export interface SymbolDraftPart {
   id: string
@@ -35,6 +37,8 @@ export interface SymbolDraft {
   html: string
   /** 原始 Vue SFC；运行时使用已编译的 html。 */
   vueSource?: string
+  /** 多文件源码包；与编译产物 html 分开保存。 */
+  sourcePackage?: SymbolSourcePackage
   /** HTML 图元的取值脚本；一行一个 `name = 表达式`，结果并入 HTML 渲染作用域。 */
   script: string
   /** 标准 SVG 源码（AI 生成入口）；只用于再次编辑，绘制仍走 parts。 */

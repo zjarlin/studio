@@ -26,4 +26,4 @@ CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run verify:composable-properti
 
 ## 后端保存验收另列
 
-服务端已增加 `decoration.color` 白名单及十六进制校验，也已补保存/拒绝非法颜色用例。集成测试在编译依赖阶段受元数据库配置与 contributor 索引缺失阻塞，未宣称通过；活动规格见 [可组合属性保存验收](../../features/composable-properties-save/README.md)。前端保存重载证据只证明图纸序列化，不替代数据库集成测试。
+服务端已增加 `decoration.color` 白名单及十六进制校验，也已补保存/拒绝非法颜色用例。2026-11-13 已在隔离 SQLite 库实际通过，证据见 [可组合属性保存验收](../composable-properties-save/README.md)。前端保存重载证据只证明图纸序列化，不替代数据库集成测试。

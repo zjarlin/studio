@@ -97,6 +97,8 @@ const props = withDefaults(
     apiAssets?: { code: string; name: string }[]
     /** 画面已保存的 3D 场景：打开 3D 预览时回填，避免每次重新生成。 */
     industrialScene?: IndustrialScene
+    /** 画面已保存的「图元 → 设备族」覆盖项（只含与默认不同的项）。 */
+    industrialMapping?: Record<string, string>
   }>(),
   {
     catalog: () => INDUSTRIAL_SYMBOLS,
@@ -128,6 +130,8 @@ const emit = defineEmits<{
    * 因为 2D 编辑不该把已保存的 3D 场景连带删掉。
    */
   'industrial-scene': [scene: IndustrialScene]
+  /** 图元 → 设备族映射变更：宿主随画面一起保存。 */
+  'industrial-mapping': [mapping: Record<string, string>]
 }>()
 const { t, te } = useI18n({ useScope: 'local', messages: graphicsMessages })
 const registryVersion = ref(0)
@@ -830,7 +834,9 @@ function openFile(event: Event) {
       :selected-id="selectedId"
       :apply-document="applyDocument"
       :saved-scene="props.industrialScene"
+      :saved-mapping="props.industrialMapping"
       @scene="emit('industrial-scene', $event)"
+      @mapping="emit('industrial-mapping', $event)"
     />
     <div
       class="drawing-workspace"

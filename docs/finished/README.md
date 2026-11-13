@@ -7,3 +7,5 @@
 - [IoT 旧协议采集验收](iot-refactor/protocol-collection-e2e.md)：保留当时的协议矩阵及同目录 JSON 证据，不作为当前模拟器架构或部署方式。
 
 尚未完成的 [应用插件体系](../app-plugin.feature) 仍为活动规格，不因当前已有插件基础接口而归档。
+
+- [可组合属性保存验收](composable-properties-save/README.md)：2026-11-13，目标颜色往返用例通过；模块套件132成功、1跳过、0失败。

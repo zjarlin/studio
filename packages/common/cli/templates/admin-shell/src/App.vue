@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import AdminLayout from '@/layout/AdminLayout.vue'
-import { hasSession, sessionRevision } from '@/utils/auth'
+import AdminLayout from '@ui-kit/layout/AdminLayout.vue'
+import { hasSession, sessionRevision } from '@ui-kit/utils/auth'
 
 const route = useRoute()
 const router = useRouter()

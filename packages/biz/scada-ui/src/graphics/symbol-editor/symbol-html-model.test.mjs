@@ -94,3 +94,25 @@ test('大型 HTML 预览保留内联动画脚本与 SVG 定义，保存保留原
   const content = symbolContentFromHtml({ category: '项目图库', source })
   assert.equal(validateSymbolDefinition({ code: 'custom_large_html', ...content }).html.source, source)
 })
+
+test('源码包与编译HTML一起进入保存载荷，非法包拒绝保存', () => {
+  const sourcePackage = {
+    version: 1, entry: 'Main.vue', dependencies: ['vue'],
+    files: [{ path: 'Main.vue', content: '<template><b>源码</b></template>' }]
+  }
+  const content = symbolContentFromHtml({ source: '<b>编译产物</b>', sourcePackage, ports: [{ id: 'in', x: 1, y: 2 }] })
+  assert.deepEqual(content.html.sourcePackage, sourcePackage)
+  assert.equal(content.html.source, '<b>编译产物</b>')
+  assert.deepEqual(content.ports, [{ id: 'in', x: 1, y: 2 }])
+  content.html.sourcePackage.files[0].content = '另一个版本'
+  assert.equal(sourcePackage.files[0].content, '<template><b>源码</b></template>')
+  assert.throws(() => symbolContentFromHtml({ source: '<b>x</b>', sourcePackage: { ...sourcePackage, entry: 'Missing.vue' } }), /入口/)
+})
+
+test('源码包总资产按JSON UTF-8字节拒绝超限，不截断', () => {
+  const sourcePackage = {
+    version: 1, entry: 'Main.vue', dependencies: ['vue'],
+    files: [{ path: 'Main.vue', content: '<template><b>x</b></template>' }]
+  }
+  assert.throws(() => symbolContentFromHtml({ source: '<b>' + '"'.repeat(2200000) + '</b>', sourcePackage }), /4 MiB/)
+})

@@ -18,18 +18,23 @@ export function byteSize(value) {
 }
 
 /**
- * 3D 场景三态写回。
- * - `undefined`：保留已有场景（没打开 3D 预览的宿主不会把已保存的场景抹掉）；
+ * 可选字段三态写回（3D 场景、图元→设备族映射都用同一套语义）：
+ * - `undefined`：保留已存值（不知道这份配置的宿主不会把别人存好的抹掉）；
  * - `null`：显式清空；
- * - 对象：覆盖。
+ * - 其他：覆盖。
  */
-export function applyIndustrialScene(content, industrialScene) {
-  if (industrialScene === null) {
-    delete content.industrialScene
-  } else if (industrialScene !== undefined) {
-    content.industrialScene = clone(industrialScene)
+export function applyOptionalField(content, field, value) {
+  if (value === null) {
+    delete content[field]
+  } else if (value !== undefined) {
+    content[field] = clone(value)
   }
   return content
+}
+
+/** 3D 场景三态写回，语义见 `applyOptionalField`。 */
+export function applyIndustrialScene(content, industrialScene) {
+  return applyOptionalField(content, 'industrialScene', industrialScene)
 }
 
 /**
@@ -45,7 +50,27 @@ export function withDrawingContent(content, document, options = {}) {
   next.name = options.name ?? next.name
   next.profile = { ...(next.profile ?? {}), width: scene.width, height: scene.height }
   next.scadaDrawing = scene
-  return applyIndustrialScene(next, options.industrialScene)
+  applyIndustrialScene(next, options.industrialScene)
+  applyOptionalField(next, 'industrialMapping', options.industrialMapping)
+  return next
+}
+
+/**
+ * 图元→设备族的语义映射。只保留「与默认映射不同」的项：默认值来自图元声明或
+ * `SYMBOL_EQUIPMENT_TYPES`，存全量既占体积又会在默认表升级时把旧值钉死。
+ *
+ * @param mapping 当前映射（可能含默认值）
+ * @param defaults 默认映射（图元标识 → 设备族）
+ * @returns 差分映射；没有任何覆盖时返回 `null`（表示清空）
+ */
+export function mappingOverride(mapping, defaults) {
+  if (!mapping) return null
+  const diff = {}
+  for (const [code, type] of Object.entries(mapping)) {
+    if (!type || defaults?.[code] === type) continue
+    diff[code] = type
+  }
+  return Object.keys(diff).length ? diff : null
 }
 
 /**

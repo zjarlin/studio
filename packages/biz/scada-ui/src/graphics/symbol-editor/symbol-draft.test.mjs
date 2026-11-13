@@ -53,3 +53,23 @@ test('从组件图元资产还原草稿，未知字段不复制', () => {
   assert.equal(draft.html, '')
   assert.equal(draft.runtime, undefined)
 })
+
+test('多文件资产保存重开保留完整源码且不共享可变引用', () => {
+  const sourcePackage = {
+    version: 1, entry: 'Main.vue', dependencies: ['vue'],
+    files: [{ path: 'Main.vue', content: '<template><b>资产</b></template>' }]
+  }
+  const draft = {
+    ...emptySymbolDraft('custom_package', '源码包'),
+    html: '<b>已编译</b>', sourcePackage,
+    ports: [{ id: 'in', x: 1, y: 2 }], signals: ['value']
+  }
+  const content = symbolContentFromDraft(draft)
+  const reopened = draftFromSymbol({ kind: 'SYMBOL', code: draft.code, name: draft.name, content })
+  assert.deepEqual(reopened.sourcePackage, sourcePackage)
+  assert.deepEqual(reopened.ports, draft.ports)
+  assert.deepEqual(reopened.signals, draft.signals)
+  reopened.sourcePackage.files[0].content = '编辑草稿'
+  assert.equal(content.html.sourcePackage.files[0].content, '<template><b>资产</b></template>')
+  assert.equal(sourcePackage.files[0].content, '<template><b>资产</b></template>')
+})

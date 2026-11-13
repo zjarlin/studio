@@ -14,13 +14,16 @@ import { applyDrawingCommands, exportSceneSvg, type DrawingScene } from '../scen
 import type { SymbolDefinition } from '../catalog.mjs'
 import {
   CONVERSION_OPTIONS_SCHEMA,
+  SYMBOL_EQUIPMENT_TYPES,
   drawingToIndustrial,
   type ConversionOptions
 } from '../three-bridge/bridge.mjs'
 import {
+  EQUIPMENT_TYPES,
   GENERATION_INSTRUCTIONS,
   INDUSTRIAL_SCENE_SCHEMA,
   validateIndustrialScene,
+  type EquipmentType,
   type IndustrialScene
 } from '../../views/scada/text-to-3d/industrial/dsl.mjs'
 import type { CadImportResult, CadInspection } from '../cad-import/index.mjs'
@@ -33,6 +36,8 @@ const props = defineProps<{
   applyDocument: (document: unknown) => boolean
   /** 已随画面保存的 3D 场景：重新打开预览时回填，接着改而不是从零生成。 */
   savedScene?: IndustrialScene
+  /** 已随画面保存的「图元 → 设备族」覆盖项（只含与默认值不同的项）。 */
+  savedMapping?: Record<string, string>
 }>()
 const emit = defineEmits<{
   /**
@@ -40,6 +45,8 @@ const emit = defineEmits<{
    * 预览被作废（2D 又改了）时不发空值：已保存的场景属于画面，不因一次编辑被抹掉。
    */
   scene: [scene: IndustrialScene]
+  /** 映射变更：只上抛与默认值不同的项，宿主随画面一起保存。 */
+  mapping: [mapping: Record<string, string>]
 }>()
 const { locale } = useI18n()
 const t = computed(() => (locale.value.startsWith('en') ? words.en : words.zh))
@@ -52,6 +59,65 @@ const error = ref('')
 const warnings = ref<string[]>([])
 const proposal = shallowRef<DrawingScene>()
 const model = shallowRef<IndustrialScene>(props.savedScene)
+/**
+ * 「图元 → 设备族」的覆盖项。默认值来自图元库声明（`equipmentType`）或
+ * `SYMBOL_EQUIPMENT_TYPES`，这里只存用户改过的那些：
+ * 存全量会在图元库升级默认值时把旧值钉死，也白占 4 MiB 的配额。
+ */
+const mapping = shallowRef<Record<string, string>>({ ...(props.savedMapping ?? {}) })
+watch(
+  () => props.savedMapping,
+  (next) => {
+    mapping.value = { ...(next ?? {}) }
+  }
+)
+/** 当前画布里出现、且本来就有 3D 设备族的图元：只给这些显示映射行。 */
+const mappableSymbols = computed(() => {
+  const codes = new Set<string>()
+  for (const node of props.scene.nodes ?? []) {
+    if (node.symbol) codes.add(node.symbol)
+  }
+  return [...codes]
+    .map((code) => {
+      const definition = props.catalog.find((item) => item.code === code)
+      const fallback = definition?.equipmentType ?? SYMBOL_EQUIPMENT_TYPES[code]
+      return definition && fallback ? { code, name: definition.name ?? code, fallback } : undefined
+    })
+    .filter((item): item is { code: string; name: string; fallback: EquipmentType } => Boolean(item))
+    .sort((a, b) => a.code.localeCompare(b.code))
+})
+function setMapping(code: string, value: string) {
+  const next = { ...mapping.value }
+  const fallback = mappableSymbols.value.find((item) => item.code === code)?.fallback
+  if (!value || value === fallback) delete next[code]
+  else next[code] = value
+  mapping.value = next
+  emit('mapping', next)
+  reconvert()
+}
+function resetMapping() {
+  mapping.value = {}
+  emit('mapping', {})
+  reconvert()
+}
+/**
+ * 映射改了就地重算：只对「由当前 2D 画布推导出来的」预览自动生效。
+ * 文本生成/手工改过的场景不动 —— 那不是这张图元表算出来的，重算等于抹掉用户的编辑。
+ */
+function reconvert() {
+  if (!derived || !model.value) return
+  try {
+    const converted = drawingToIndustrial(
+      props.scene,
+      props.catalog,
+      Object.keys(mapping.value).length ? { symbolMapping: mapping.value } : undefined
+    )
+    model.value = converted.document
+    warnings.value = converted.warnings
+  } catch (reason) {
+    error.value = String(reason)
+  }
+}
 const viewport = ref<{ exportGlb(): Promise<ArrayBuffer> }>()
 const selected3d = ref('')
 const inspection = shallowRef<CadInspection>()
@@ -72,12 +138,21 @@ let revision = 0
 let baseRevision = 0
 let requestRevision = 0
 let fileEpoch = 0
+/**
+ * 预览是否由「本次会话的 2D 画布」推导而来。
+ * 从画面回填的 3D 场景不是推导结果，2D 再改也不该把它标成「已过期」。
+ */
+let derived = false
 const stale = ref(false)
+/** 当前 3D 与画面里已保存的那一份是否不同：只影响提示文案与管理端按钮状态。 */
+const sceneDirty = computed(
+  () => Boolean(model.value) && JSON.stringify(model.value) !== JSON.stringify(props.savedScene)
+)
 watch(
   () => props.scene,
   () => {
     revision++
-    stale.value = Boolean(proposal.value || model.value)
+    stale.value = derived && Boolean(proposal.value || model.value)
   },
   { flush: 'sync' }
 )
@@ -88,6 +163,7 @@ watch(
     if (next === model.value) return
     model.value = next
     proposal.value = undefined
+    derived = false
     stale.value = false
   }
 )
@@ -112,6 +188,7 @@ const preview = computed(() =>
 )
 function begin() {
   baseRevision = revision
+  derived = true
   stale.value = false
   error.value = ''
   visible.value = true
@@ -153,7 +230,9 @@ usePageAgent({
             units: cadArchive.value.result.units,
             transform: cadArchive.value.result.transform
           }
-        : null
+        : null,
+      // 用户在图元→设备族面板里做过的覆盖：助手改 3D 时必须沿用，不能自己另选一套。
+      symbolMapping: mapping.value
     }
   },
   tools: [
@@ -345,7 +424,12 @@ function apply() {
 }
 function convert() {
   try {
-    const converted = drawingToIndustrial(props.scene, props.catalog)
+    const overrides = mapping.value
+    const converted = drawingToIndustrial(
+      props.scene,
+      props.catalog,
+      Object.keys(overrides).length ? { symbolMapping: overrides } : undefined
+    )
     begin()
     model.value = converted.document
     proposal.value = undefined
@@ -434,6 +518,25 @@ function archive() {
           {{ t.previewCad }}
         </button>
       </fieldset>
+      <p v-if="model" role="status">{{ sceneDirty ? t.sceneDirty : t.sceneSaved }}</p>
+      <details v-if="mappableSymbols.length" class="canvas-agent-mapping">
+        <summary>{{ t.mapping }} ({{ mappableSymbols.length }})</summary>
+        <p>{{ t.mappingHint }}</p>
+        <div class="canvas-agent-mapping-list">
+          <label v-for="item in mappableSymbols" :key="item.code">
+            <span class="code">{{ item.name }}</span>
+            <select
+              :value="mapping[item.code] ?? item.fallback"
+              @change="setMapping(item.code, ($event.target as HTMLSelectElement).value)"
+            >
+              <option v-for="type in EQUIPMENT_TYPES" :key="type" :value="type">
+                {{ type }}{{ type === item.fallback ? ` (${t.mappingDefault})` : '' }}
+              </option>
+            </select>
+          </label>
+        </div>
+        <button type="button" @click="resetMapping">{{ t.mappingReset }}</button>
+      </details>
       <details v-if="warnings.length">
         <summary>{{ t.warnings }} ({{ warnings.length }})</summary>
         <ul>
@@ -529,6 +632,24 @@ button:disabled {
 .cad-layer-list {
   max-height: 160px;
   overflow: auto;
+}
+.canvas-agent-mapping-list {
+  max-height: 240px;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+}
+.canvas-agent-mapping-list label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.canvas-agent-mapping-list .code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .canvas-agent-preview button {
   margin: 4px;

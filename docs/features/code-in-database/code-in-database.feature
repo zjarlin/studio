@@ -95,3 +95,17 @@ Feature: 将代码存入数据库
       And 已被资产替代的重复源码及专用绘图代码可以移除
       And 迁移记录列出实际覆盖页面、删除范围和未迁移依赖
       And 通用运行基础设施与业务授权边界继续保留
+
+  Rule: 第一阶段源码编译遵循受控包边界
+    # 验收：M；这不代替原始 D1–D4 场景的持久化与浏览器证据。
+    Scenario: D5.1 多文件编译与明确失败诊断
+      Given version 1 源码包声明 Vue 入口、文件文本与 vue/echarts 依赖
+      When 编译包含 TS、JS、子组件及本地 CSS 的依赖闭包
+      Then 产物通过既有 scada 消息协议在受限 iframe 中挂载
+      And 路径穿越、重复文件、缺失导入、未声明包、循环依赖和超限均返回文件诊断
+      And 不执行任意 npm 下载或在宿主执行作者代码
+      And 编译失败时不返回可替换已发布版本的部分产物
+
+      ```bash
+      node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs
+      ```

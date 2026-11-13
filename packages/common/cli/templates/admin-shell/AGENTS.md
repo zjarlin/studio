@@ -5,7 +5,7 @@
 - 本目录是 CLI 复制的 Vue 应用模板，不是独立平台工作台。应用壳、路由、偏好和示例可以在新目录中独立安装构建。
 - 配置分两段：**构建期**只有 `ui/.env` 的 `VITE_*`（`VITE_APP_ID` / `VITE_BASE_PATH` / `VITE_API_BASE` / `VITE_DATA_MODE` / 兜底 `VITE_APP_TITLE`），**运行期**（标题、logo、主题色、locale、页签/页脚、登录页、DevTools 门控）由后端 `GET <apiBase>/system/app-config` 下发。应用使用 `src/config.ts` 的 `appConfig`、`settings`、`resetSettings`、`resolveAssetUrl` 与 `initializeConfigurationCenter`。禁止将公司、账号、地址或部署目录写入源码。
 - `src/main.ts` 装配 Vue、Element Plus 和路由。依赖版本以 `package.json` 与 `package-lock.json` 为准，不引用外部仓库 `node_modules` 或宿主私有页面。
-- `src/layout/` 负责布局与设置；`src/pages/` 负责路由页面；`src/features/examples/` 负责示例模型、持久化和文案。
+- `@ui-kit/layout` 负责布局与设置；`src/pages/` 只保留宿主页面；`src/features/examples/` 保留教学模型、持久化和文案。共享账号、导航、请求、组件注册与类型不复制进模板。
 
 ## 最小消费示例
 
@@ -31,7 +31,7 @@ resetSettings()
 - 确需代理时（后端仅本机可达 / 不允许跨域），`VITE_BASE_URL` 留空、`VITE_API_BASE` 用相对前缀，Vite 会原样转发到 `API_PROXY_TARGET`（默认 `http://127.0.0.1:48080`）；`vite.config.ts` 的 `apiBaseBanner` 会把两种模式都打印出来，只代理根相对前缀。后端 `API_PREFIX` 与前端 `apiBase` 必须一致，代理不改写前缀。生产静态部署由宿主配置反向代理。
 - 配置实现复用 `@ui-kit/config/application` 的 `createShellConfiguration(readBuildConfiguration(import.meta.env))`；模板只保留环境适配，不复制配置中心、偏好持久化或主题投影实现。
 - 已有表的 CRUD 优先登记运行期元数据；编译期生成链已退役，不恢复生成器。
-- 后续壳迁移必须消费 `@ui-kit/layout` 与 `@ui-kit/compat`，登录页继续走 `@zjarlin/feature-login`。当前旧壳副本的移除与完整生成宿主验收仍待完成，禁止把此切片称为模板全面对齐。
+- 壳消费 `@ui-kit/layout` 与 `@ui-kit/compat`，登录页走 `@zjarlin/feature-login`。`main.ts` 注入配置、认证、字典、图标和登录组件端口；`router.ts` 调 `configureHostRouter`。完整生成宿主的构建与浏览器证据仍是交付前提。
 
 ## 验证与验收
 
@@ -59,7 +59,7 @@ npm run dev
 - 存量 `v-hasPermi` 由 `vite.config.ts` 的 `demotePermissionDirectives()` 在**编译期**改写成 `v-if`，
   条件为假时组件不会被创建。不要在模板里重新手写 `v-if` + 指令的组合，也不要把指令当成能阻断请求的手段。
 - 两个全局判定方法 `$hasPermi` / `$hasRole` 在 `src/main.ts` 注入（来自 `@/utils/permission`），
-  `<Auth>` 与 `usePermission()` 读 `@ui-kit/host` 的权限端口，在 `src/compat/index.ts` 注入一次。
+  `<Auth>` 与 `usePermission()` 读 `@ui-kit/host` 的权限端口，在 `@ui-kit/compat` 注入一次。
 - 服务端授权不因前端隐藏而放宽：隐藏只是体验层，接口必须自行鉴权。
 
 ## 公共系统页面接入
@@ -67,8 +67,12 @@ npm run dev
 - `package.json.dependencies` 显式安装页面包，`/pages` 与 `v-meta:id` 是唯一业务入口来源，不复制页面。
 - 宿主不生成 `src/api/**`：`@zjarlin/system-api` 由直接依赖引入，宿主源码与页面包都直接 import 它；不生成菜单 SQL，也不允许手写第二份实现。
 - 包只消费 `@ui-kit/host` / `@ui-kit/http` / `@ui-kit/components`；`@/` 只给宿主自身源码用，包内出现 `@/` 即缺陷。
-- 宿主能力在 `src/compat/host.ts` 的 `installHostPorts()` 注入（`createApp()` 之前），上传接口用 `app.provide(UPLOAD_FILE_API, FileApi)`；auto-import 的 `useMessage`/`useI18n` 来自 `@ui-kit/host`。
+- 宿主能力在 `main.ts` 调 `@ui-kit/compat/host` 的 `installHostPorts(bindings)` 注入（`createApp()` 之前），上传接口用 `app.provide(UPLOAD_FILE_API, FileApi)`；auto-import 的 `useMessage`/`useI18n` 来自 `@ui-kit/host`。
 - 组件与工具一律取 `@ui-kit/*`（含 `NavigationMenu`），模板不保留 `src/components/` 副本。
 - `router.ts` 用后端生效路径装配已安装页面，UI 元数据优先；代码是稳定锚点与默认值。
 - 演示模式从同一编译契约初始化菜单，不维护静态菜单表或旧目录升级器。
 - 个人中心直接导入用户包并通过 props 传入状态；认证、后端授权和会话刷新保持原边界。
+
+## 模板静态门禁
+
+仓库根运行 `node studio/scripts/feature-package-check/template.mjs`：调用真实 frontendFiles，分别生成 flat/legacy 内存文件，检查路径、依赖、路由端口、初始化顺序与例子保留。TypeScript 路径必须从生成宿主的 node_modules 解析；生成器只重写 Vite 源码与 dependencies 的 Studio 相对路径，不重写 tsconfig。

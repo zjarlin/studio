@@ -8,6 +8,7 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
+import { checkAdminTemplate } from './template.mjs'
 import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, summarize, CONTRACT } from './index.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -39,6 +40,11 @@ problems.push(...menuCheck.problems)
 // 第八条：宿主声明的 studio 依赖必须真实存在，否则「装一个依赖」在干净检出上就失败
 // （water-treatment 的 main 曾引用 studio 里不存在的 @zjarlin/axios-configuration）。
 problems.push(...checkHostDependencies(appRoot).problems)
+
+// 仓库带 CLI 模板时，同时检查真实生成器的两种宿主布局。
+if (existsSync(resolve(appRoot, 'studio/packages/common/cli/templates/admin-shell/package.json'))) {
+  problems.push(...await checkAdminTemplate(appRoot))
+}
 
 if (problems.length) {
   console.error(`[feature-package-check] 不合格 ${problems.length} 项：`)

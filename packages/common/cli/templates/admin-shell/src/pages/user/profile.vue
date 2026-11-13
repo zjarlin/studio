@@ -7,7 +7,7 @@ import {
   loadProfile,
   updatePassword,
   updateProfile
-} from '@/features/account/account'
+} from '@ui-kit/features/account/account'
 import { LogoFileError, readLogoFile } from '@ui-kit/utils/logoFile'
 
 const errorMessage = ref('')

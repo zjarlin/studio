@@ -65,6 +65,9 @@ function validateOptions(input) {
   for (const [code, type] of Object.entries(mapping)) {
     requireValue(EQUIPMENT_TYPES.includes(type), `invalid symbol mapping: ${code} → ${type}`)
   }
+  // 显式传入的键单独记下来：它们压过图元库自己的 `equipmentType` 声明，
+  // 而模块自带的默认映射只做兜底。否则界面上的映射面板改了也不生效（内置图元全被声明吃掉）。
+  options.symbolMappingExplicit = new Set(Object.keys(mapping))
   for (const [type, size] of Object.entries(options.defaultSizeByType)) {
     requireValue(EQUIPMENT_TYPES.includes(type) && Array.isArray(size) && size.length === 3 && size.every(n => finite(n, 0.05, 200)), `invalid default size: ${type}`)
   }
@@ -154,8 +157,15 @@ export function drawingToIndustrial(scene, catalog, input = {}) {
   for (const item of items) {
     const override = options.equipmentOverrides[item.id] ?? {}
     const definition = definitions.get(item.symbol)
-    // 优先级：用户显式覆盖 > 图元库自己的设备族声明 > 调用方提供的映射表。
-    const type = override.type ?? definition?.equipmentType ?? (item.symbol && options.symbolMapping[item.symbol])
+    // 优先级：设备级显式覆盖 > 调用方显式给的映射 > 图元库自身的设备族声明 > 默认映射表兜底。
+    // 「显式 vs 默认」必须分开：默认表随模块发布，不能让一次 `symbolMapping` 覆盖
+    // 把内置图元的声明顶掉；但用户在界面上选了别的设备族时，必须真的生效。
+    const explicit = item.symbol && options.symbolMappingExplicit.has(item.symbol)
+    const type =
+      override.type ??
+      (explicit ? options.symbolMapping[item.symbol] : undefined) ??
+      definition?.equipmentType ??
+      (item.symbol && options.symbolMapping[item.symbol])
     if (!type || (!definition && !override.type)) {
       warnings.push(`${item.id}: 不支持的图元 ${item.symbol ?? `shape ${item.kind}`}（该图元没有默认设备族），需用 equipmentOverrides.type 指定设备类型`)
       continue

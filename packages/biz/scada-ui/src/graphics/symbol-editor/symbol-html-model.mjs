@@ -1,3 +1,4 @@
+import { validateSourcePackage } from '../../../../../common/canvas-kernel/src/template/source-package.mjs'
 // HTML 图元的草稿模型：把一段 HTML+CSS 变成图元 content。
 // 与「模板」模式并列，共用同一份参数表与表达式求值；HTML 求值、清洗与快照都在
 // canvas-kernel 的 template/html-symbol.mjs，这里只做「编辑器状态 ↔ 资产 content」。
@@ -101,7 +102,7 @@ export function symbolContentFromHtml(input) {
     box
   )
   if (!html.trim()) throw new Error('HTML 图元没有可见内容')
-  return {
+  const content = {
     category: input?.category,
     width,
     height,
@@ -111,10 +112,15 @@ export function symbolContentFromHtml(input) {
     html: {
       source,
       ...(input?.vueSource ? { vueSource: input.vueSource } : {}),
+      ...(input?.sourcePackage ? { sourcePackage: validateSourcePackage(input.sourcePackage) } : {}),
       parameters: parameters.filter((entry) => !derived.has(entry.name)),
       ...(script.trim() ? { script } : {})
     }
   }
+  if (input?.sourcePackage && new TextEncoder().encode(JSON.stringify(content)).length > 4 * 1024 * 1024) {
+    throw new Error('源码包与编译结果的总资产大小超过 4 MiB，请缩减源码或产物后重试')
+  }
+  return content
 }
 
 /** 从已保存 content 还原编辑器状态；非 HTML 图元返回空源码，不伪造。 */
@@ -123,6 +129,7 @@ export function htmlStateFromContent(content) {
   return {
     source: typeof html?.source === 'string' ? html.source : '',
     script: typeof html?.script === 'string' ? html.script : '',
+    ...(html?.sourcePackage ? { sourcePackage: JSON.parse(JSON.stringify(html.sourcePackage)) } : {}),
     parameters: Array.isArray(html?.parameters)
       ? html.parameters.map(({ name, type, value }) => ({ name, type, value }))
       : []

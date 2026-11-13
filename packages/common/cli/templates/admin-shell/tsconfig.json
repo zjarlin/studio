@@ -16,9 +16,10 @@
     "baseUrl": ".",
     "ignoreDeprecations": "6.0",
     "paths": {
-      // studio/packages 的别名只在 vite 里解析（仓库根随布局不同）；
-      // 应用侧对包的引用统一走 src/types/vue-shims.d.ts 的模块声明。
+      // 通过安装后的本地包解析，与 flat/legacy 布局无关；共享声明通过 include 引入，保留原文件的 ambient module 语义。
       "@/*": ["src/*"],
+      "@studio/common/devtools/*": ["node_modules/@zjarlin/devtools/*"],
+      "@studio/system/system-user/*": ["node_modules/@zjarlin/system-user-ui/*"],
       // studio 共享源码的裸入口（@ui-kit/host、@ui-kit/http、@ui-kit/components/*）：
       // vite 用 alias 解析，vue-tsc 只认 node_modules 里 file: 链接的那份源码。
       "@ui-kit/*": ["node_modules/@zjarlin/ui-kit/src/*"],
@@ -38,5 +39,13 @@
     "jsx": "preserve",
     "jsxImportSource": "vue"
   },
-  "include": ["src/**/*.ts", "src/**/*.vue", "vite.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.vue",
+    "vite.config.ts",
+    "node_modules/@zjarlin/ui-kit/src/types/auto-imports.d.ts",
+    "node_modules/@zjarlin/ui-kit/src/types/global.d.ts",
+    "node_modules/@zjarlin/ui-kit/src/types/vue-shims.d.ts",
+    "node_modules/@zjarlin/ui-kit/src/types/router-meta.d.ts"
+  ]
 }

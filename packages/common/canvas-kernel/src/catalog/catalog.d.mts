@@ -1,3 +1,5 @@
+import type { SymbolSourcePackage } from '../template/source-package.mjs'
+
 export interface SymbolPart {
   id: string
   image?: string
@@ -43,6 +45,8 @@ export interface SymbolHtml {
   source: string
   /** 原始 Vue SFC；source 保存可在沙箱运行的编译结果。 */
   vueSource?: string
+  /** 完整多文件源码包；运行仍使用受沙箱约束的 source 编译产物。 */
+  sourcePackage?: SymbolSourcePackage
   parameters: SymbolTemplateParameter[]
   /** 取值脚本：一行一个 `name = 表达式`，结果并入 HTML 渲染作用域。 */
   script?: string

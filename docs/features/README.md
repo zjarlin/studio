@@ -17,7 +17,6 @@
 | [`html-in-canvas-runtime/`](./html-in-canvas-runtime/) | `<script>` / Vue / CSP / Shadow DOM | 画布 + 前端 | 构建期 Vue 已接入；运行时编译/Monaco 待做 |
 | [`html-in-canvas-embedding/`](./html-in-canvas-embedding/) | iframe / srcdoc / 跨源的安全边界 | 安全 | 探索完成，硬约束已定 |
 | [`html-in-canvas-performance/`](./html-in-canvas-performance/) | 绘制预算与脏区 | 画布 | 旧原型已测；独立叠层预算待测 |
-| [`composable-properties-save/`](./composable-properties-save/) | 可组合属性服务端保存验收 | 画布+后端 | 实现已写，集成验收受环境阻塞；[前端已归档](../finished/composable-properties-form/README.md) |
 | [`everything-is-symbol/`](./everything-is-symbol/) | 一切皆图元：复合嵌套、状态作用域、图元表单弹窗 | 画布主责，后端配合 | 需求规格已写；实现与验收待做 |
 | [`code-in-database/`](./code-in-database/) | 将代码存入数据库：纯组件、多文件、工坊细粒度预览编辑与 HTML-In-Canvas | 画布 + 前端，后端配合 | 需求已记录；实现与验收待做 |
 | [`canvas-ui-adoption/`](./canvas-ui-adoption/) | 引入 canvas-ui 组件的范围与风险 | 前端 | 待决策 |
@@ -56,3 +55,5 @@
 
 同意 `../app-plugin.feature` 的末条：**不得用弱证据宣称完成**。
 本索引下任一 Scenario 标 `@done` 时，必须记录基线提交、执行命令与原始结果。
+
+2026-11-13：可组合属性的服务端保存已通过隔离 SQLite 集成测试，证据移入 [保存验收归档](../finished/composable-properties-save/README.md)。PostgreSQL 用例因缺少测试库配置跳过，不计入本次通过范围。

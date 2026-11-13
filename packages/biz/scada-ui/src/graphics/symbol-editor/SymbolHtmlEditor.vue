@@ -7,6 +7,7 @@ import type { SymbolPart, SymbolState } from '../catalog.mjs'
 import type { SymbolDraft as Draft } from './symbol-draft-types'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import SymbolTemplateParameters from './SymbolTemplateParameters.vue'
+import SymbolSourcePackageEditor from './SymbolSourcePackageEditor.vue'
 import { detectSymbolSource, normalizeSymbolSource } from './symbol-source.mjs'
 import {
   htmlParameters,
@@ -17,6 +18,8 @@ import {
 import { SVG_SYMBOL_PROMPT, symbolContentFromSvg, svgPreview } from './svg-symbol-model.mjs'
 
 const props = defineProps<{ draft: Draft; disabled?: boolean }>()
+const packageMode = ref(!!props.draft.sourcePackage)
+const packageEditor = ref<InstanceType<typeof SymbolSourcePackageEditor>>()
 const source = ref('')
 const script = ref('')
 const format = ref<'html' | 'svg' | 'vue'>('html')
@@ -86,6 +89,7 @@ async function render() {
 watch(
   () => props.draft,
   (draft) => {
+    packageMode.value = !!draft.sourcePackage
     source.value = draft.vueSource || draft.svg || draft.html || ''
     script.value = draft.script || ''
     format.value = detectSymbolSource(source.value)
@@ -120,6 +124,12 @@ onBeforeUnmount(() => {
 
 const placeholder = computed(() => !source.value.trim() && !error.value)
 function collect() {
+  if (packageMode.value) {
+    if (!packageEditor.value) {
+      throw new Error('多文件编辑器尚未就绪')
+    }
+    return packageEditor.value.collect()
+  }
   const normalized = normalizeSymbolSource(source.value)
   const currentFormat = detectSymbolSource(normalized)
   if (currentFormat === 'svg')
@@ -158,6 +168,16 @@ function collect() {
   })
 }
 
+function openPackage() {
+  if (!props.draft.sourcePackage && detectSymbolSource(source.value) === 'vue') {
+    props.draft.sourcePackage = {
+      version: 1, entry: 'Main.vue', dependencies: ['vue'],
+      files: [{ path: 'Main.vue', content: normalizeSymbolSource(source.value) }]
+    }
+  }
+  packageMode.value = true
+}
+
 async function copySvgPrompt() {
   try {
     await navigator.clipboard.writeText(SVG_SYMBOL_PROMPT)
@@ -171,6 +191,12 @@ defineExpose({ collect })
 
 <template>
   <div class="symbol-source">
+    <div class="symbol-source__mode" role="group" aria-label="源码编辑模式">
+      <ElButton :type="!packageMode ? 'primary' : 'default'" size="small" @click="packageMode = false">单文件 HTML / SVG / Vue</ElButton>
+      <ElButton :type="packageMode ? 'primary' : 'default'" size="small" @click="openPackage">多文件 Vue 组件</ElButton>
+    </div>
+    <SymbolSourcePackageEditor v-if="packageMode" ref="packageEditor" :draft="draft" :disabled="disabled" @change="draft.sourcePackage = $event" />
+    <template v-else>
     <ElAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <ElAlert
       v-for="warning in warnings"
@@ -264,6 +290,7 @@ defineExpose({ collect })
       </aside>
     </div>
     <footer class="symbol-source__footer">{{ HINT }}</footer>
+    </template>
   </div>
 </template>
 

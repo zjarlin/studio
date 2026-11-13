@@ -71,7 +71,7 @@ NODE_OPTIONS=--max-old-space-size=8192 corepack pnpm exec vite build --mode deve
 
 属性与界面贡献已在真实图库消费；运行动作通过 `action` emit 交给宿主。工业插件为图库宿主显式装配，内核仍无行业默认注册。编译通过不代表浏览器交互已验收。
 
-HTML、模板、SVG、Vue 原始源码、路径及取值脚本均不设字符数上限，实时内联脚本不截断。Vue 编译只在宿主侧进行，内核保留 `html.vueSource` 供编辑并消费 `html.source` 运行产物。预览通过 `sanitizeHtmlSymbolLive` 保留内联脚本，再交给 `htmlLiveDocument` 与 `sandbox="allow-scripts"` iframe；`runtimeScripts` 只接受宿主提供的可信同源资源，它们按需生成 CSP `script-src`，作者代码本身仍不能联网；静态快照继续使用 `sanitizeHtmlSymbol`。两条路径均保留 SVG 定义、渐变、滤镜和复用。
+HTML、模板、SVG、Vue 原始源码、路径及取值脚本均不设字符数上限，实时内联脚本不截断。Vue 编译只在宿主侧进行，内核保留 `html.vueSource` 或 `html.sourcePackage` 供编辑并消费 `html.source` 运行产物。多文件源码包的唯一前端数据契约与校验在 `src/template/source-package.mjs`：版本、入口、依赖与文件集，限定 32 文件、单文件 128 KiB、总源码 512 KiB；该新增包边界不改变旧单文件源码规则。预览通过 `sanitizeHtmlSymbolLive` 保留内联脚本，再交给 `htmlLiveDocument` 与 `sandbox="allow-scripts"` iframe；`runtimeScripts` 只接受宿主提供的可信同源资源，它们按需生成 CSP `script-src`，作者代码本身仍不能联网；静态快照继续使用 `sanitizeHtmlSymbol`。两条路径均保留 SVG 定义、渐变、滤镜和复用。
 
 
 ## ComponentLayer 原生叠层

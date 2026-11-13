@@ -4,7 +4,9 @@ import {
   ASSET_LIMIT_BYTES,
   INDUSTRIAL_HINT_BYTES,
   applyIndustrialScene,
+  applyOptionalField,
   byteSize,
+  mappingOverride,
   measureContent,
   withDrawingContent
 } from './screen-content.mjs'
@@ -108,6 +110,45 @@ test('正常画面两项都不过线', () => {
     { overLimit: measured.overLimit, overHint: measured.overHint },
     { overLimit: false, overHint: false }
   )
+})
+
+test('图元→设备族映射三态：省略保留、对象覆盖、null 清空', () => {
+  const base = () => ({ id: 's', name: 'n', industrialMapping: { 'centrifugal-pump': 'valve' } })
+  assert.deepEqual(withDrawingContent(base(), drawing()).industrialMapping, {
+    'centrifugal-pump': 'valve'
+  })
+  assert.deepEqual(
+    withDrawingContent(base(), drawing(), { industrialMapping: { 'gate-valve': 'pump' } })
+      .industrialMapping,
+    { 'gate-valve': 'pump' }
+  )
+  assert.equal(
+    'industrialMapping' in withDrawingContent(base(), drawing(), { industrialMapping: null }),
+    false
+  )
+})
+
+test('applyOptionalField 与工业场景共用同一套三态语义', () => {
+  const target = { id: 'x', foo: { a: 1 } }
+  assert.equal(applyOptionalField(target, 'foo', undefined), target)
+  assert.deepEqual(applyOptionalField(target, 'foo', undefined).foo, { a: 1 })
+  assert.equal('foo' in applyOptionalField(target, 'foo', null), false)
+  assert.deepEqual(applyOptionalField(target, 'foo', { b: 2 }).foo, { b: 2 })
+  // 写入的是副本
+  const incoming = { b: 2 }
+  const next = applyOptionalField(target, 'foo', incoming)
+  incoming.b = 3
+  assert.equal(next.foo.b, 2)
+})
+
+test('mappingOverride 只留与默认值不同的项，没差异时给 null', () => {
+  const defaults = { 'centrifugal-pump': 'pump', 'gate-valve': 'valve' }
+  assert.equal(mappingOverride(undefined, defaults), null)
+  assert.equal(mappingOverride({}, defaults), null)
+  assert.equal(mappingOverride({ 'centrifugal-pump': 'pump' }, defaults), null)
+  assert.deepEqual(mappingOverride({ 'centrifugal-pump': 'tank', 'gate-valve': 'valve' }, defaults), {
+    'centrifugal-pump': 'tank'
+  })
 })
 
 test('applyIndustrialScene 只处理三态，不改原对象', () => {

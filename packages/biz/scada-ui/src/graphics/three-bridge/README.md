@@ -39,7 +39,15 @@ DSL 的每个端口只有一个 `medium`，因此一个端口接了两路不同�
 
 绑定只在真实 variableId 可唯一对应 catalog 的 level/running/state 时映射；deviceId/key、API 脚本和歧义绑定不拼造变量名，要求显式 binding override。不转移交互、动画、可见性规则。sources 以输出设备/管线 ID 为键记录原 ID。保留 ID 和标签；非法或重复 ID 报错。全不支持/空图报错，最终统一调用 validateIndustrialScene；调用方应展示 warnings。输入与 override 均不修改。
 
-导出 DEFAULT_CONVERSION_OPTIONS、CONVERSION_OPTIONS_SCHEMA 供 UI 和 Agent 工具共用。宿主负责图纸读取、用户确认尺寸、绑定解析、3D 预览和持久化。当前目录测试由构建机执行：
+导出 `SYMBOL_EQUIPMENT_TYPES`（图元标识 → 设备族默认映射）、`DEFAULT_CONVERSION_OPTIONS`、
+`CONVERSION_OPTIONS_SCHEMA` 供 UI 与 Agent 工具共用：按钮路径用默认 options，Agent 路径把
+`symbolMapping` / `equipmentOverrides` 作为工具参数下发，两条路径不再各存一份映射表。
+优先级是 `equipmentOverrides.type` > 图元库声明 `equipmentType` > `symbolMapping` 兜底，
+所以按钮、自然语言、CAD 覆盖三种入口对同一图元会得到同一设备族。
+
+宿主负责图纸读取、用户确认尺寸、绑定解析、3D 预览和持久化；3D 结果随画面存在
+`SCREEN` 资产的 `industrialScene` 字段（`workspace/screen-content.mjs`），与 `scadaDrawing` 平级。
+当前目录测试由构建机执行：
 
 ```sh
 node --test studio/packages/biz/scada-ui/src/graphics/three-bridge/*.test.mjs

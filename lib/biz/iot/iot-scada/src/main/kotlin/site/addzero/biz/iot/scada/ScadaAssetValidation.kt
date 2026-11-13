@@ -261,10 +261,13 @@ private fun validateSymbolHtml(value: Any?, template: Any?) {
     if (value == null) return
     if (template != null) throw ValidationException("项目图元的模板与 HTML 只能二选一")
     val html = value as? Map<*, *> ?: throw ValidationException("项目图元 HTML 无效")
-    if (html.keys.any { it !in setOf("source", "parameters", "script", "vueSource") }) {
+    if (html.keys.any { it !in setOf("source", "parameters", "script", "vueSource", "sourcePackage") }) {
         throw ValidationException("项目图元 HTML 包含未支持字段")
     }
     if (html["vueSource"] != null && html["vueSource"] !is String) throw ValidationException("Vue 源码无效")
+    if (html.containsKey("sourcePackage")) {
+        validateSymbolSourcePackage(html["sourcePackage"])
+    }
     val source = html["source"] as? String
     if (source == null || source.isBlank()) {
         throw ValidationException("项目图元 HTML 源码无效")

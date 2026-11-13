@@ -4,6 +4,11 @@
     "noImplicitAny": false,
     "strictFunctionTypes": false
   },
-  "include": ["src/types/**/*.d.ts"],
+  "include": [
+    "node_modules/@zjarlin/ui-kit/src/types/auto-imports.d.ts",
+    "node_modules/@zjarlin/ui-kit/src/types/global.d.ts",
+    "node_modules/@zjarlin/ui-kit/src/types/vue-shims.d.ts",
+    "node_modules/@zjarlin/ui-kit/src/types/router-meta.d.ts"
+  ],
   "exclude": []
 }

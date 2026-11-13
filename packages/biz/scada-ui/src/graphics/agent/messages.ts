@@ -18,8 +18,18 @@ export const words = {
     exportScene: '导出可编辑 3D',
     exportGlb: '导出 GLB',
     stale: '画布已改变；请重新生成预览后再应用。',
-    local: '3D 与 CAD 来源暂存在此编辑器中，请下载归档保留；2D 应用后仍需保存画布。',
-    assumptions: '模型由 AI 推断，请核对设备尺寸、标高与连接关系。'
+    local: '3D 场景随画面一起保存：保存画布时会把当前 3D 一并落库，下次打开自动回填；CAD 原始文件不入库，需要留存请下载归档。',
+    assumptions: '模型由 AI 推断，请核对设备尺寸、标高与连接关系。',
+    sceneSaved: '当前 3D 场景已在画面里保存。',
+    sceneDirty: '3D 场景有未保存的修改，保存画布时一并提交。',
+    mapping: '图元 → 设备族映射',
+    mappingHint:
+      '2D 图元与 3D 设备族是语义映射，没有几何对应关系。这里选的是「这个图元代表哪一类设备」；只保存与默认值不同的项，随画面一起落库。',
+    mappingEmpty: '当前画面没有需要映射的图元。',
+    mappingDefault: '默认',
+    mappingReset: '恢复默认',
+    mappingApplied: '映射已更新，重新转换即可看到新的设备族。',
+    mappingUnit: '个'
   },
   en: {
     importCad: 'Import CAD',
@@ -41,7 +51,17 @@ export const words = {
     exportGlb: 'Export GLB',
     stale: 'Canvas changed. Generate a new preview before applying.',
     local:
-      '3D and CAD sources stay in this editor. Download the archive to keep them; save the canvas after applying 2D changes.',
-    assumptions: 'AI inferred this model. Verify dimensions, elevation and connections.'
+      'The 3D scene is saved with the screen: saving the canvas stores the current 3D model and reloads it next time. CAD source files are not stored — download the archive to keep them.',
+    assumptions: 'AI inferred this model. Verify dimensions, elevation and connections.',
+    sceneSaved: 'The current 3D scene is saved with this screen.',
+    sceneDirty: 'The 3D scene has unsaved changes; saving the canvas submits them.',
+    mapping: 'Symbol → equipment family',
+    mappingHint:
+      '2D symbols and 3D equipment families are a semantic mapping, not a geometric one. Pick which kind of equipment a symbol stands for; only differs-from-default entries are stored, together with the screen.',
+    mappingEmpty: 'No symbols in this drawing need a mapping.',
+    mappingDefault: 'default',
+    mappingReset: 'Restore defaults',
+    mappingApplied: 'Mapping updated. Convert again to see the new equipment family.',
+    mappingUnit: ''
   }
 }

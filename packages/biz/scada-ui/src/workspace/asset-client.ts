@@ -39,6 +39,8 @@ type ScreenContent = Record<string, unknown> & {
    * 3D 是同一画面的另一个呈现，两者各自演进、互不改写。
    */
   industrialScene?: IndustrialScene
+  /** 图元 → 设备族的自定义映射，只存与默认值不同的项。 */
+  industrialMapping?: Record<string, string>
 }
 
 const emptyLayout = () => ({ start: '', navigation: { mode: 'over', type: 'inline', items: [] } })
@@ -51,6 +53,12 @@ const drawingOf = (asset: ScadaResource): DrawingScene | undefined => {
 const industrialOf = (asset: ScadaResource): IndustrialScene | undefined => {
   const content = asset.content as ScreenContent
   return content?.industrialScene
+}
+
+const mappingOf = (asset: ScadaResource): Record<string, string> | undefined => {
+  const content = asset.content as ScreenContent
+  const mapping = content?.industrialMapping
+  return mapping && Object.keys(mapping).length ? mapping : undefined
 }
 
 const toView = (asset: ScadaResource, revision: string): ScadaView => {
@@ -193,10 +201,12 @@ export function createAssetViewStore(): CanvasViewStore {
         const document = drawingOf(asset)
         if (!document) throw new Error('画面缺少图纸文档')
         const industrial = industrialOf(asset)
+        const mapping = mappingOf(asset)
         return {
           ...viewState(state, asset.code),
           document: clone(document),
           ...(industrial ? { industrialScene: clone(industrial) } : {}),
+          ...(mapping ? { industrialMapping: clone(mapping) } : {}),
           revision: state.revision
         }
       }
@@ -212,7 +222,8 @@ export function createAssetViewStore(): CanvasViewStore {
               item.code === asset.code
                 ? (withDrawingContent(item.content, input.document as DrawingScene, {
                     name: input.name,
-                    industrialScene: input.industrialScene
+                    industrialScene: input.industrialScene,
+                    industrialMapping: input.industrialMapping
                   }) as ScreenContent)
                 : (clone(item.content as ScreenContent) as ScreenContent)
             ),
@@ -220,10 +231,12 @@ export function createAssetViewStore(): CanvasViewStore {
           )
           const saved = screenAssets(next.assets).find((item) => item.code === asset.code)
           const industrial = saved ? industrialOf(saved) : input.industrialScene ?? undefined
+          const mapping = saved ? mappingOf(saved) : input.industrialMapping ?? undefined
           return {
             ...viewState(next, asset.code),
             document: saved ? clone(drawingOf(saved) as DrawingScene) : clone(input.document),
             ...(industrial ? { industrialScene: clone(industrial) } : {}),
+            ...(mapping ? { industrialMapping: clone(mapping) } : {}),
             revision: next.revision
           }
         })
