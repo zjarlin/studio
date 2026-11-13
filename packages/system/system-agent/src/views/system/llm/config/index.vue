@@ -2,8 +2,7 @@
   <el-tabs
     v-meta="{
       parentName: '系统管理',
-      name: '模型配置',
-      icon: 'ep:magic-stick'
+      name: '模型配置'
     }"
     v-model="activeTab"
   >

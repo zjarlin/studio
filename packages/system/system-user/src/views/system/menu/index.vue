@@ -9,9 +9,7 @@ defineOptions({ name: 'SystemMenu' })
     v-meta:id="'menu'"
     v-meta="{
       parentName: '系统管理',
-      name: '菜单管理',
-      order: 3,
-      icon: 'ep:menu'
+      name: '菜单管理'
     }"
   />
 </template>

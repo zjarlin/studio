@@ -10,9 +10,7 @@ defineOptions({ name: 'IotAssets' })
     v-meta="{
       parentName: '物联网',
       name: '产品与设备',
-      path: '/iot/device',
-      order: 1,
-      icon: 'ep:cpu'
+      path: '/iot/device'
     }"
   />
 </template>
