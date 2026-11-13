@@ -1,6 +1,12 @@
 <template>
   <div
-    v-meta="{ parentName: '维修管理', name: '维修任务详情', hidden: true }"
+    v-meta="{
+      parentName: '维修管理',
+      name: '维修任务详情',
+      hidden: true,
+      disabled: true,
+      button: false
+    }"
     class="repair-detail-page"
   >
     <!-- 页面标题 -->

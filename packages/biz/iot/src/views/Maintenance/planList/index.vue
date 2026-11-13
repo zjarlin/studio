@@ -8,7 +8,10 @@
       parentName: '保养管理',
       name: '保养计划',
       path: '/Maintenance/planList',
-      parent: '/Maintenance'
+      parent: '/Maintenance',
+      hidden: true,
+      disabled: true,
+      button: false
     }"
   >
     <div class="flex justify-between items-center">

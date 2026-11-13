@@ -8,7 +8,10 @@
       parentName: '巡检管理',
       name: '巡检点',
       path: '/inspection/dot',
-      parent: '/inspection'
+      parent: '/inspection',
+      hidden: true,
+      disabled: true,
+      button: false
     }"
   >
     <div class="flex justify-between items-center">

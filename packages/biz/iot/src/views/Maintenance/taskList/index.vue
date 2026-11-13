@@ -1,5 +1,13 @@
 <template>
-  <ContentWrap v-meta="{ parentName: '保养管理', name: '保养任务' }">
+  <ContentWrap
+    v-meta="{
+      parentName: '保养管理',
+      name: '保养任务',
+      hidden: true,
+      disabled: true,
+      button: false
+    }"
+  >
     <div class="list-header"
       ><h2>保养任务</h2
       ><div>

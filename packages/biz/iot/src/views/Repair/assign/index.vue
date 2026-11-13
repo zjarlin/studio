@@ -1,5 +1,13 @@
 <template>
-  <ContentWrap v-meta="{ parentName: '维修管理', name: '维修指派' }">
+  <ContentWrap
+    v-meta="{
+      parentName: '维修管理',
+      name: '维修指派',
+      hidden: true,
+      disabled: true,
+      button: false
+    }"
+  >
     <div class="flex justify-between items-center">
       <header class="mb-5px flex items-center">
         <span

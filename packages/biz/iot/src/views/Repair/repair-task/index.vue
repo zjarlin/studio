@@ -8,7 +8,10 @@
       parentName: '维修管理',
       name: '维修任务',
       path: '/Repair/repair-task',
-      parent: '/Repair'
+      parent: '/Repair',
+      hidden: true,
+      disabled: true,
+      button: false
     }"
   >
     <div class="flex justify-between items-center">

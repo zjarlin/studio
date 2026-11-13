@@ -8,6 +8,9 @@
 但**后端 `iot-workorder` 模块已于 2026-11-13 整体删除**（它只靠编译期生成器产出实体，
 退役生成链后无法编译），线上这些地址 404 —— 本应用改走只读 Avue 资源
 （见「边界与门禁」最后一条）。不要指望恢复 `studio/lib/biz/iot-workorder`。
+这 13 个页面的菜单入口也已于 2026-11-13 全部退役（`v-meta` 加 `hidden` / `disabled` /
+`button: false`，配套迁移 `V20261113_150000` 停抄表、`V20261113_180000` 停维修/保养/巡检），
+侧栏里不再出现它们；表数据统一到「基础设施 → 数据管理」（`/infra/data`）看。
 
 - 页面通过 [pages.ts](pages.ts) 注册，由应用壳和后端菜单 `component` 装配；
 - 组件路径与后端菜单保持一致：`iot/...`（产品与设备唯一锚点是 `iot/assets/index`）；
@@ -51,16 +54,22 @@
 的实测记录是「生产上这些地址全部 404」。这些页面现在是历史资产：新功能一律走
 `runtime_resource` 只读 Avue 资源，不要再往这些 `v-meta` 页面上加逻辑。
 
-其中 `MeterReading/incoming`（抄表管理 → 数据入库）**已在菜单层退役**：`v-meta` 追加
-`hidden: true, disabled: true, button: false` —— 三个缺一不可，只写 `hidden` 会留下
-「侧栏看不见、直链还能进」的半退役页面，不写 `button: false` 会让下次同步把 11 条按钮权限
-重新声明回来。配套
-`backend/src/main/resources/db/migration/V20261113_150000__retire_meter_reading_menu.sql`
-（SQLite 版在 `migration-sqlite/`，文件名相同）把目录「抄表管理」、页面本身与 11 个按钮
-置为 `status=0 / visible=false`，并把 `system_menu_metadata.overrides` 一起钉死：
-**只删数据库行没有用**，超管下一次登录触发 `/system/menu/metadata/sync` 时会按源码声明
-把行重新 upsert 回来（默认 `status=1 / visible=1`）。`Repair` / `Maintenance` /
-`Inspection` 三组不在本次范围。
+这 13 个页面（`MeterReading/incoming` 一处 + `Repair` / `Maintenance` / `Inspection` 三组 12 处）
+**已在菜单层全部退役**：每个页面 `v-meta` 追加 `hidden: true, disabled: true, button: false`
+—— 三个缺一不可，只写 `hidden` 会留下「侧栏看不见、直链还能进」的半退役页面，
+不写 `button: false` 会让下次同步把按钮权限重新声明回来。配套迁移：
+
+- `V20261113_150000__retire_meter_reading_menu.sql`：目录「抄表管理」+ 页面 + 11 条按钮；
+- `V20261113_180000__retire_repair_maintenance_inspection_menus.sql`：3 个目录
+  （`/Repair`、`/Maintenance`、`/inspection`）+ 12 个页面（含 3 条 `visible=false` 的详情页）
+  + 50 条按钮权限。
+
+两份迁移都把 `status=0 / visible=false` 同时钉进 `system_menu_metadata` 的 `overrides`
+（优先级高于声明默认值）：**只删数据库行没有用**，超管下一次登录触发
+`/system/menu/metadata/sync` 时会按源码声明把行重新 upsert 回来（默认 `status=1 / visible=1`）；
+目录行没有自己的 `v-meta`（由子页面 `parentName` 推导，默认恒为 1/true），只能靠 `overrides` 停。
+SQLite 版在同名 `migration-sqlite/` 目录。恢复路径见
+[`docs/features/avue-metadata-crud/`](../../../docs/features/avue-metadata-crud/README.md)。
 
 ## 目录结构
 
@@ -73,7 +82,7 @@ src/views/iot/ingestion/         协议接入字段编辑：Schema 表单 + 预�
 src/views/iot/plugin/            驱动插件列表与详情（api.ts / driver-api.ts / driver-health.ts）
 src/views/iot/home/              物联网概览（api/statistics.ts）
 src/views/iot/utils/constants.ts 注入 KEY
-src/views/{Repair,Maintenance,Inspection,MeterReading}/   工单类页面（历史资产：后端 iot-workorder 已删除，线上 404）
+src/views/{Repair,Maintenance,Inspection,MeterReading}/   工单类页面（历史资产：后端 iot-workorder 已删除、菜单入口已退役，线上 404）
 src/views/{IotDeviceData,IotDriverBinding}/               生成后固化的单表 CRUD 页
 src/api/iot/{equipment,work-order}/                       工单/设备的基础接口
 src/components/DetailWorkspacePanel/                      详情页签注册表（宿主装一次）

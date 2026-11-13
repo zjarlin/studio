@@ -1,7 +1,13 @@
 <template>
   <div
     v-meta:id="'Fault-faultList-detail'"
-    v-meta="{ parentName: '维修管理', name: '故障详情', hidden: true }"
+    v-meta="{
+      parentName: '维修管理',
+      name: '故障详情',
+      hidden: true,
+      disabled: true,
+      button: false
+    }"
     class="fault-detail-page"
   >
     <!-- 页面标题 -->
