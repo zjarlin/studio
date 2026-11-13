@@ -14,7 +14,6 @@ services:
       - CAPTCHA_ENABLED
       - CAPTCHA_TYPE
       - CAPTCHA_WATER_MARK
-      - STUDIO_ENABLED
       - TOKEN_VALIDATION
       - REST_PERMISSION_VALIDATION
     ports:

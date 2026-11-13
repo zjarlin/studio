@@ -80,44 +80,31 @@ SQLite driver support does not make PostgreSQL-specific features portable. Befor
 enabling this pipeline, supply SQLite migrations for every selected feature under
 db/migration-sqlite. desktop.yaml selects the local object-storage provider, and
 the generator adds its source dependency to existing hosts without replacing
-their other module configuration. Files live under the XDG data directory's objects subdirectory. The default
-PostgreSQL metadata migrations are not compatible. Studio authoring remains PostgreSQL-based; compile from committed
-metadata snapshots. Do not disable migrations or authentication to pass smoke tests.
+their other module configuration. Files live under the XDG data directory's objects
+subdirectory. Do not disable migrations or authentication to pass smoke tests.
 The SQLite in-process task lock only applies to this single desktop instance.
 
-Runtime contract snapshots are generated for both PostgreSQL and SQLite from the
-same metadata. The default generated application includes 28 system business and
+The application ships twin migration sets: db/migration for PostgreSQL and
+db/migration-sqlite for SQLite. The SQLite set covers the same 28 system business and
 junction tables, tenant/role and dictionary seeds, application administrator/menu
-initialization, runtime contracts and cache migrations. Both database initializers
-use the same administrator password hash. Optional modules (including IoT) require
-separate SQLite compatibility work.
+initialization, cache tables, runtime contracts and the runtime_resource metadata
+table. Both initializers use the same administrator password hash. Optional modules
+(including IoT) need their own SQLite migrations.
 
-Existing applications must first supply versioned application migrations under
-src/main/resources/db/migration-sqlite; pipeline generation rejects a missing or
-empty directory before changing files. It does not convert PostgreSQL migrations,
-copy production data or reset credentials. The directory check is only a prerequisite,
-not proof that every selected feature is compatible.
+UI metadata no longer compiles into code: pages are `runtime_resource(code, definition)`
+rows holding native Avue options, and `lib/common/crud/runtime-crud` executes CRUD over
+JDBC for PostgreSQL and SQLite only. When adding a page, insert the row in both
+migration directories so server and desktop stay in sync.
 
-For a new feature, generate a candidate baseline from its versioned metadata with
-./kotlin do generateCodeStudioSqliteBaseline -m <module>, review the candidate under
-build/tasks/_<module>_generateCodeStudioSqliteBaseline@source-generation/candidate,
-then add it as a new immutable Flyway migration. Never rewrite an applied baseline.
-The SQLite DDL renderer supports initial schemas and guarded additive changes;
-unsupported changes fail explicitly and require a reviewed manual migration. General
-table-rebuild upgrades and the PostgreSQL Studio authoring control plane are not ported.
+New SQLite schema changes are handwritten, versioned Flyway migrations under
+src/main/resources/db/migration-sqlite; the metadata-driven baseline and migration
+tasks were removed together with the code generator. Never rewrite an applied
+migration, and keep the DDL portable across both databases.
 
-For an existing database, configure the module's
-`plugins.source-generation.sqliteSchemaSnapshot` with an independent SQLite backup,
-then run `./kotlin do generateCodeStudioSqliteMigration -m <module>`. The snapshot is
-an explicit build input, opened read-only with immutable semantics. The task reads
-compiled metadata without PostgreSQL, compares actual columns and primary keys, and
-generates only new tables or safe added columns. It rejects incompatible existing
-columns and does not execute the candidate. Use a new versioned migration after review.
+The startup check accepts both a raw health status and the successful CommonResult
+envelope. It proves process readiness, not login or business CRUD.
 
-The startup check accepts both a raw health status and Studio's successful
-CommonResult envelope. It proves process readiness, not login or business CRUD.
-
-The desktop target currently requires source infrastructure. The new local
+The desktop target currently requires source infrastructure. The local object-storage
 provider has not been published in the platform artifacts yet; generation rejects
 published mode before changing host files instead of mixing source and Maven dependencies.
 

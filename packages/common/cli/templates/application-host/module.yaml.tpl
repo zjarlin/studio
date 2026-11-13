@@ -7,7 +7,6 @@ apply:
 
 dependencies:
 {{DEPENDENCIES}}
-{{CONTRIBUTOR_CONFIGURATION}}
 settings:
   jvm:
     mainClass: {{MAIN_CLASS}}

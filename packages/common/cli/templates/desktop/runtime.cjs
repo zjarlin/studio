@@ -30,7 +30,7 @@ async function startBackend(resources, location, onFailure = () => {}, apiPrefix
     KTOR_ENV: "prod", HOST: "127.0.0.1", PORT: "0", API_PREFIX: apiPrefix,
     SIDECAR_READY_FILE: readyFile, SIDECAR_LAUNCH_ID: launchId,
     DB_JDBC_URL: "jdbc:sqlite:" + path.join(dataDirectory, "application.db"),
-    DB_USERNAME: "", DB_PASSWORD: "", JWT_SECRET: secret, STUDIO_ENABLED: "false",
+    DB_USERNAME: "", DB_PASSWORD: "", JWT_SECRET: secret,
     OBJECT_STORAGE_DIRECTORY: path.join(dataDirectory, "objects"),
   };
   // 宿主进程的 JVM 参数不传入内置后端。

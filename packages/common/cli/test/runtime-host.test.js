@@ -23,8 +23,9 @@ test("source applications use existing database authentication and starter modul
   const app = application();
   const manifest = parse(content(app, "module.yaml"));
   assert.equal(manifest.product, "jvm/app");
+  // 元数据代码生成器已删除：应用脚手架统一挂 common-jvm，不再有 code-studio 模板。
   assert.deepEqual(manifest.apply, [
-    "//studio/build-config/code-studio.module-template.yaml",
+    "//studio/build-config/common-jvm.module-template.yaml",
     "//studio/build-config/http-server.module-template.yaml",
     "//studio/build-config/persistence.module-template.yaml",
   ]);
@@ -37,7 +38,6 @@ test("source applications use existing database authentication and starter modul
     "//studio/lib/common/cache/impl-cache-ktor",
     "//studio/lib/common/web/impl-web-ktor",
     "//studio/lib/common/business-controller/impl-business-controller-ktor",
-    "//studio/lib/common/studio/impl-studio-ktor",
   ]) {
     assert.ok(manifest.dependencies.includes(dependency), dependency);
   }
@@ -70,7 +70,8 @@ test("published applications resolve the same runtime from published artifacts",
     assert.ok(manifest.dependencies.includes(dependency), dependency);
   }
   assert.ok(!manifest.dependencies.some((value) => typeof value === "string" && value.startsWith("//studio/lib/")));
-  assert.ok(manifest.plugins["source-generation"].contributorClasspath.includes("site.addzero:system-user:2026.08.28"));
+  // 生成器插件已退役：不再有 plugins.source-generation.contributorClasspath 配置块。
+  assert.equal(manifest.plugins, undefined);
   assert.equal(content(app, "src/main/kotlin/application/example/Application.kt"), renderApplication("application.example"));
 });
 
@@ -107,18 +108,19 @@ test("generated runtime configuration requires external secrets and enables the 
   assert.deepEqual(common.app.admin, { userId: 1, tenantId: 1, passwordHash: "$ADMIN_PASSWORD_HASH" });
   assert.equal(common.app.objectStorage.type, "pg");
   assert.equal(development.app.profile.active, "dev");
-  assert.equal(development.app.studio.enabled, "$STUDIO_ENABLED:true");
+  // 元数据服务已下线：脚手架不再渲染 app.studio 段，也不再有 STUDIO_* 运行时开关。
+  assert.equal(development.app.studio, undefined);
   assert.equal(production.app.profile.active, "prod");
-  assert.equal(production.app.studio.enabled, "$STUDIO_ENABLED:true");
-  assert.equal(production.app.studio.loginOnly, "$STUDIO_LOGIN_ONLY:true");
+  assert.equal(production.app.studio, undefined);
   assert.ok(!renderGitignore("").includes("admin.json"));
 });
 
+// canonical 编译器源码（lib/common/compiler/application）已随代码生成器下线删除，
+// 这里只校验生成产物本身与 Koin 宿主的写法约定一致。
 test("runtime template follows the canonical Koin host and renders stable nested package names", () => {
   const app = application("source", ["operations", "my-app"]);
   const source = content(app, "src/main/kotlin/application/operations/my_app/Application.kt");
   assert.match(source, /^package application\.operations\.my_app\n/);
-  const compiler = readFileSync(path.join(REPOSITORY_ROOT, "lib/common/compiler/application/src/main/kotlin/site/addzero/application/compiler/ApplicationCompiler.kt"), "utf8");
   for (const statement of [
     "EngineMain.main(configArguments + args)",
     "properties(mapOf(APPLICATION_CONFIG_PROPERTY to config))",
@@ -127,7 +129,6 @@ test("runtime template follows the canonical Koin host and renders stable nested
     "@KoinApplication(modules = [ApplicationHostModule::class])",
   ]) {
     assert.ok(source.includes(statement), statement);
-    assert.ok(compiler.includes(statement), `canonical compiler lacks ${statement}`);
   }
   assert.match(source, /@ComponentScan\("site\.addzero", "application"\)/);
   assert.match(source, /-config=config\/\$profile\/application\.yaml/);

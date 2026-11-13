@@ -16,4 +16,3 @@ Templates reference each other relatively and are named by capability:
 | `persistence` | Persistence API and model processing |
 | `http-contract` | HTTP contract and OpenAPI compilation |
 | `http-server` | HTTP server runtime, dependency injection, logging, and server tests |
-| `code-studio` | Metadata source generation and workspace integration |

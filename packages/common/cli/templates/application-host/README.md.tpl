@@ -21,11 +21,9 @@
 
 验证码图片水印默认跟随初始化时的应用名称，可用 CLI `--captcha-watermark "自定义文案"` 指定。运行时变量名是 **`CAPTCHA_WATER_MARK`**（不是 `CAPTCHA_WATERMARK`），它优先于 `config/common.yaml` 中 `app.captcha.waterMark` 的默认值；设为空字符串可隐藏水印。
 
-## Studio 元数据
+## 运行时元数据
 
-开发环境通过 `StudioStarter` 启用元数据能力；生产同样安装 Studio 路由，访问控制交给宿主登录态（`STUDIO_LOGIN_ONLY`）与 `STUDIO_EDITABLE_CONTRIBUTORS`。
-
-`code-studio` 的构建与 refresh 需要元数据库连接（`.code-studio/local.yaml` 或 `METADATA_DB_JDBC_URL` / `METADATA_DB_USERNAME` / `METADATA_DB_PASSWORD` / `METADATA_DB_SCHEMA`）；这些只服务元数据工具，不会注入运行时。
+界面元数据是 Avue option，存在应用自己库的 `runtime_resource(code, definition)` 表：`code` 是资源标识，`definition` 是完整 option 对象，其中 `table` 指向业务表。前端按 option 运行时渲染列表与表单，增删改查由 `lib/common/crud/runtime-crud` 直接走 JDBC 执行，只支持 PostgreSQL 与 SQLite。构建与 CI 不连元数据库，也不从元数据生成任何代码；需要新资源时写一条 Flyway 迁移插入 `runtime_resource` 行即可。
 
 ## 管理员
 

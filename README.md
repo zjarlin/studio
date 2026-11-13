@@ -1,8 +1,8 @@
 # Code Studio
 
-Code Studio is an application-owned metadata compiler and backend development runtime for Amper projects. It provides generated CRUD, convention files, routes, and OpenAPI metadata without introducing a central Studio process or database. User-facing pages belong to each host application's Vue 3 frontend.
+Code Studio is a reusable backend and frontend library set for Amper projects: runtime CRUD driven by Avue metadata, convention files, routes, and OpenAPI metadata, without a central Studio process or database. User-facing pages belong to each host application's Vue 3 frontend.
 
-Requires Node.js 22+, JDK 21, and PostgreSQL.
+Requires Node.js 22+, JDK 21, and PostgreSQL or SQLite.
 
 ## Create And Run
 
@@ -11,7 +11,6 @@ Set `APP_NAME`, `STUDIO_GIT_URL`, and the connection settings below. Create a Po
 ```shell
 APP_NAME="demo"
 STUDIO_GIT_URL="http://192.168.31.250:8000/zjarlin/code-studio.git"
-export CODE_STUDIO_PORT="8080"
 export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/$APP_NAME"
 export DB_USERNAME="postgres"
 export DB_PASSWORD="postgres"
@@ -28,22 +27,20 @@ npx --yes code-studio@latest add app "$APP_NAME"
 
 `STUDIO_GIT_URL` is your Studio repository's clone URL. Replace the example with a GitLab, GitHub, or other Git remote, using HTTPS or SSH as needed. The CLI uses Git and your existing Git credentials; it has no default hosting address. New checkouts require `--studio-repo` or `CODE_STUDIO_STUDIO_REPOSITORY_URL`. Later commands use the existing `studio` checkout and its `origin`; npm package repository metadata does not select the clone source.
 
-The backend exposes Studio metadata endpoints at `/studio/config` and `/studio/api/*`, plus reusable management endpoints under `/console/api/`. The host Vue application owns navigation, pages, and static asset delivery.
+The backend exposes its business endpoints under the configured API prefix (default `/admin-api`), including `/admin-api/runtime-crud/**` for metadata-driven CRUD. The host Vue application owns navigation, pages, and static asset delivery.
 
 Creating an application also creates its companion `lib/<name>-lib` module. In `source` mode, reusable libraries stay in the cloned `studio/lib` tree; the application selects capabilities through its dependencies and metadata. In `published` mode, artifacts are aligned by `site.addzero:platform-bom`. The initial default is `source`, and existing workspaces are never switched automatically.
 
 ## Metadata Resources
 
-The Studio library workspace stores models, DTOs, dictionaries, constants, contracts, and composable Groovy functions. Dictionary items can optionally generate typed Kotlin enums. A function declares its parameters and dependencies; the compiler emits a runtime catalog, and generated HTTP operations can execute the stored function without a handwritten Service implementation. Application configuration selects database and object-storage providers such as PostgreSQL and MinIO, then persists environment-aware configuration entries for generated host files.
-
-System modules read PostgreSQL metadata through JDBC on every build. CRUD, DTO, route, enum, function, and documentation sources are generated from those records; authentication, storage adapters, and other integration-specific algorithms remain editable code where they need runtime services.
+Metadata lives as native Avue options in `runtime_resource(code, definition)`: `code` names the resource and `definition` holds the Avue option object, including the business `table` (for example `code=simulator` with `table=iot_simulator`). The frontend renders tables and forms from those options at runtime, so business pages carry no handwritten table or form code. CRUD is executed by `lib/common/crud/runtime-crud` over JDBC and supports PostgreSQL and SQLite only. Nothing is compiled from metadata: there is no build-time metadata code generator, and builds do not connect to a metadata database.
 
 ## Dev And Prod
 
-- Dev: edit `.code-studio/local.yaml`. `DB_JDBC_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `CODE_STUDIO_PORT` environment variables override it.
-- Prod: set `DB_JDBC_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `CODE_STUDIO_PORT` in the deployment environment. Do not commit production credentials.
+- Dev: provide `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD` through environment variables. There is no local settings file to edit.
+- Prod: set `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD` in the deployment environment. Do not commit production credentials.
 
-There is no separate dev/prod profile yet. Generated applications run the Studio installed by the host starter.
+Generated applications no longer install a Studio metadata service: business pages are `runtime_resource` rows rendered by the application UI, and CRUD runs through `lib/common/crud/runtime-crud`.
 
 ## Commands
 
@@ -52,12 +49,12 @@ There is no separate dev/prod profile yet. Generated applications run the Studio
 | `code-studio init [directory] --studio-repo <url> [--infra source\|published]` | Initialize or update the workspace integration. |
 | `code-studio add app <name>` | Create an application using the persisted infrastructure mode. |
 | `code-studio add library <name>` | Create a library without a main class. |
-| `code-studio dev <module>` | Run an application module; libraries are edited from the host's Studio (`app.studio.editableContributors`). |
-| `code-studio refresh <module>` | Explicitly install contributor metadata migrations; no file export. |
-| `code-studio sync <module>` | Materialize editable generated sources. |
+| `code-studio dev <module>` | Run an application module. Libraries have no standalone host; their pages are `runtime_resource` rows rendered by the application UI. |
 | `code-studio generate pipeline <app>` | Backfill missing TeamCity pipeline scaffold files. |
 | `code-studio doctor` | Validate workspace wiring and contributor resolution. |
 | `code-studio upgrade` | Fast-forward Studio to the remote default branch and run its updated initializer. |
+
+`refresh` / `sync` 已退役，调用即报错；元数据编辑在界面内完成。
 
 `--platform-version yyyy.MM.dd` overrides the pinned compatibility version only in `published` mode.
 
@@ -67,7 +64,6 @@ Upgrades follow `studio`'s existing `origin`, so the repository URL does not nee
 
 ```shell
 APP_NAME="demo"
-export CODE_STUDIO_PORT="8080"
 export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/$APP_NAME"
 export DB_USERNAME="postgres"
 export DB_PASSWORD="postgres"
@@ -81,7 +77,7 @@ npx --yes code-studio@latest doctor
 ./kotlin run -m "$APP_NAME"
 ```
 
-The host Studio reads `.code-studio/local.yaml`; its values can reference `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+The host Studio reads `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD` from the environment.
 
 Each contributor manifest has one stable ID and an explicit dependency graph:
 
@@ -94,7 +90,7 @@ Each contributor manifest has one stable ID and an explicit dependency graph:
 }
 ```
 
-The application datasource contains the `code_studio` control schema. Core migrations use `code_studio_core_history`, contributor migrations use `code_studio_metadata_history`, and business migrations retain `flyway_schema_history`. The persistence layer can run on SQLite (`jdbc:sqlite:` with `SQLiteDialect`), but the Studio control plane and its metadata migrations still require PostgreSQL; a central multi-application catalog is not part of the runtime.
+The application datasource stores everything in one schema and one Flyway history table (`flyway_schema_history`). Runtime resources live in `runtime_resource(code, definition)`; the definition is an Avue option, so rendering and CRUD need no generated source. Both PostgreSQL (`jdbc:postgresql:`) and SQLite (`jdbc:sqlite:` with `SQLiteDialect`) are supported; a central multi-application catalog is not part of the runtime, and builds never connect to a metadata database.
 
 ### Experimental desktop target
 
@@ -113,14 +109,14 @@ have also passed with those JAR/Vue artifacts and a native Linux runtime. Window
 native packages, the full Linux source pipeline, remote CI and macOS
 signing/notarization remain unverified.
 
-This target currently requires source infrastructure. Studio authoring remains
-PostgreSQL-based; desktop consumes generated Kotlin, SQLite migrations and runtime dictionaries. Existing applications
-must supply SQLite initialization migrations before generation, and optional modules
-need their own compatibility audit. SQLite DDL generation supports initial schemas
-and guarded additive changes. `generateCodeStudioSqliteMigration` compares current PostgreSQL
-metadata against an explicit, read-only SQLite file snapshot and emits incremental
-candidates using PostgreSQL metadata. General table-rebuild upgrades and the online Studio
-control plane are not ported. Builds are paused initially and perform startup smoke checks.
+This target currently requires source infrastructure. Desktop consumes the same
+Kotlin sources and Flyway migrations as the server. Existing applications must supply
+`src/main/resources/db/migration-sqlite` before generation, and optional modules need
+their own compatibility audit. Migrations are hand-written versioned files: the former
+metadata-to-SQLite DDL generators were removed together with the metadata code
+generator, so a schema change is a reviewed migration, not a regenerated candidate.
+General table-rebuild upgrades are not automated. Builds are paused initially and
+perform startup smoke checks.
 
 ## Submodule Contract
 

@@ -6,7 +6,6 @@ import { SCRIPTS_README } from "./deployment-scaffold.js";
 import {
   PLATFORM_ARTIFACTS,
   catalogReference,
-  publishedContributorCoordinates,
   publishedContributorIds,
   publishedDependencies,
 } from "./infrastructure.js";
@@ -27,7 +26,7 @@ export const STUDIO_MODULES = [
 export const STUDIO_PLUGINS = [];
 // studio 只提供可复用库、前端包和构建工具：studio/apps 已取消，studio/tools 也已取消。
 // tools 里的 client-contract、dev-host 分别由运行时 OpenAPI（Studio 协议边界内的 /v3/api-docs）
-// 与宿主自身 Studio（app.studio.editableContributors）取代，不再有第二套入口。
+// 与界面运行时（`runtime_resource` + `lib/common/crud/runtime-crud`）取代，不再有第二套入口。
 // 旧工作区在 init/upgrade 时自动把历史登记改成现行清单。
 export const RETIRED_STUDIO_MODULE_PATHS = Object.freeze({
   "./studio/apps/client-contract": null,
@@ -135,10 +134,8 @@ const APPLICATION_SOURCE_DEPENDENCIES = [
   "//studio/lib/common/logging/impl-logging-ktor",
   "//studio/lib/common/object-storage/impl-object-storage-local",
   "//studio/lib/common/object-storage/impl-object-storage-postgresql",
-  "//studio/lib/common/openapi/impl-openapi-ktor",
   "//studio/lib/common/scheduling/impl-scheduling-ktor",
   "//studio/lib/common/security/impl-security-ktor",
-  "//studio/lib/common/studio/impl-studio-ktor",
   "//studio/lib/system/file",
   "//studio/lib/system/foundation",
   "//studio/lib/system/logger",
@@ -159,7 +156,6 @@ const APPLICATION_SOURCE_CONTRIBUTORS = [
 export const APPLICATION_PRESETS = Object.freeze(["none", "iot"]);
 const IOT_PRESET_DEPENDENCIES = [
   "//studio/lib/biz/iot",
-  "//studio/lib/biz/report",
   "//studio/lib/biz/scada",
   "//studio/lib/biz/iot/device-runtime",
   "//studio/lib/biz/iot/impl-iot-modbus",
@@ -314,10 +310,16 @@ export function renderProjectYaml(
   migrateRetiredModules(modules);
   const moduleDefaults = fileExists ? requestedModules : workspaceModules;
   appendMissing(modules, moduleDefaults);
-  if (!fileExists || requestedPlugins.length > 0) {
-    const plugins = stringSequence(document, "plugins");
-    const pluginDefaults = fileExists ? requestedPlugins : STUDIO_PLUGINS;
-    appendMissing(plugins, pluginDefaults);
+  // 生成器退役后 STUDIO_PLUGINS 为空：新工作区不再写 plugins 段；
+  // 已有工作区若残留空的 plugins 节点则顺手删除（非空时保持用户配置）。
+  const pluginDefaults = fileExists ? requestedPlugins : STUDIO_PLUGINS;
+  if (pluginDefaults.length > 0) {
+    appendMissing(stringSequence(document, "plugins"), pluginDefaults);
+  } else if (fileExists) {
+    const plugins = document.get("plugins");
+    if (isSeq(plugins) && plugins.items.length === 0) {
+      document.delete("plugins");
+    }
   }
   return document.toString({ lineWidth: 0 });
 }
@@ -363,7 +365,6 @@ export function isPluginRegistered(projectSource, pluginPath) {
 // studio 是 git submodule（由 init 登记 .gitmodules + gitlink），不能再忽略：
 // 忽略它就等于流水线 checkout 后没有 studio，构建/页面同步全部落空。
 const BASELINE_GITIGNORE = [
-  ".code-studio/local.yaml",
   ".gradle/",
   ".idea/",
   "*.iml",
@@ -382,34 +383,6 @@ export function renderGitignore(source) {
   }
   const prefix = source.length === 0 || source.endsWith("\n") ? source : `${source}\n`;
   return `${prefix}${missing.join("\n")}\n`;
-}
-
-export function renderLocalConfig({ url, username, password } = {}) {
-  const scalar = (value, environmentName) => JSON.stringify(value ?? `\${${environmentName}}`);
-  // metadataDatabase 与 database 同实例、独立 schema：元数据构建（生成源码、刷新 contributor）
-  // 只读这一段，缺了它新工作区第一次 `./studio/kotlin build` 直接失败，不能让人再手写一遍。
-  const target = scalar(url, "DB_JDBC_URL").replace(/\$\{DB_JDBC_URL\}/, "${METADATA_DB_JDBC_URL}");
-  return `database:\n  url: ${scalar(url, "DB_JDBC_URL")}\n  username: ${scalar(username, "DB_USERNAME")}\n  password: ${scalar(password, "DB_PASSWORD")}\n`
-    + `metadataDatabase:\n  url: ${target}\n  username: ${scalar(username, "METADATA_DB_USERNAME")}\n`
-    + `  password: ${scalar(password, "METADATA_DB_PASSWORD")}\n  schema: "code_studio"\n`;
-}
-
-export function renderTargetProfile(existingSource) {
-  if (existingSource !== undefined) {
-    const profile = JSON.parse(existingSource);
-    const legacy = profile?.id === "default"
-      && Object.keys(profile).length === 3
-      && profile.symbols !== null
-      && typeof profile.symbols === "object"
-      && !Array.isArray(profile.symbols)
-      && Object.keys(profile.symbols).length === 0
-      && Array.isArray(profile.capabilities)
-      && profile.capabilities.length === 0;
-    if (!legacy) {
-      return existingSource;
-    }
-  }
-  return readFileSync(new URL("../../../../.code-studio/target-profile.json", import.meta.url), "utf8");
 }
 
 export function renderCreateApplicationRunConfiguration() {
@@ -486,18 +459,16 @@ export function contributorId(segments) {
   return segments.join(".");
 }
 
+// 元数据源码生成器已退役：所有脚手架统一挂 common-jvm，不再写 code-studio 模板，
+// 也不再生成 plugins.source-generation.contributorClasspath（该插件模块已删除）。
 export function renderModule(
   kind,
   mainClass,
   dependencies = [],
-  contributorClasspath = [],
-  contributesMetadata = true,
   moduleId,
 ) {
   const product = kind === "app" ? "jvm/app" : "jvm/lib";
-  const template = contributesMetadata
-    ? "//studio/build-config/code-studio.module-template.yaml"
-    : "//studio/build-config/common-jvm.module-template.yaml";
+  const template = "//studio/build-config/common-jvm.module-template.yaml";
   const base = `product: ${product}\n\napply:\n  - ${template}\n`;
   if (dependencies.length === 0 && kind !== "app") {
     return base;
@@ -510,21 +481,15 @@ export function renderModule(
     })
     .map((dependency) => `  - ${dependency}`)
     .join("\n");
-  const pluginSettings = contributorClasspath.length === 0
-    ? ""
-    : `\nplugins:\n  source-generation:\n    contributorClasspath:\n${contributorClasspath
-      .map((dependency) => `      - ${dependency}`)
-      .join("\n")}\n`;
   if (kind === "app") {
     return applicationHostTemplate("module.yaml.tpl", {
       METADATA_TEMPLATE: template,
       DEPENDENCIES: dependencySource,
-      CONTRIBUTOR_CONFIGURATION: pluginSettings.trimEnd(),
       MAIN_CLASS: mainClass,
       MODULE_ID: moduleId ?? mainClass,
     });
   }
-  return `${base}\ndependencies:\n${dependencySource}\n${pluginSettings}`;
+  return `${base}\ndependencies:\n${dependencySource}\n`;
 }
 
 export function renderContributor(id, requires = []) {
@@ -589,7 +554,6 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
     APPLICATION_ID: id,
     MODULE_NAME: moduleName,
     MODULE_ID: `:${relativeDirectory.split("/").join(":")}`,
-    APPLICATION_LIBRARY_ID: options.applicationLibraryId ?? `${segments.at(-1)}-lib`,
     CAPTCHA_WATERMARK: JSON.stringify(`$CAPTCHA_WATER_MARK:${options.captchaWatermark ?? id}`),
   };
   const applicationFiles = kind === "app"
@@ -614,13 +578,9 @@ export function scaffoldFiles(root, kind, segments, options = {}) {
       kind,
       `${packageName}.ApplicationKt`,
       options.dependencies,
-      options.contributorClasspath,
-      options.contributesMetadata !== false,
       hostValues.MODULE_ID,
     )
-    : options.contributesMetadata === false
-      ? renderModule(kind, undefined, options.dependencies, options.contributorClasspath, false)
-      : renderLibraryModule(segments.at(-1), options.infrastructure, `:${relativeDirectory.split("/").join(":")}`);
+    : renderLibraryModule(segments.at(-1), options.infrastructure, `:${relativeDirectory.split("/").join(":")}`);
   const contributorFiles = options.contributesMetadata === false
     ? []
     : [
@@ -658,7 +618,6 @@ export function moduleScaffolds(root, kind, segments, infrastructure = { mode: "
       captchaWatermark: applicationOptions.captchaWatermark,
       dependencies: [`//${applicationLibrary.relativeDirectory}`, ...publishedDependencies()],
       requires: [applicationLibrary.id, ...publishedContributorIds()],
-      contributorClasspath: publishedContributorCoordinates(infrastructure.platformVersion),
     });
     return [application, applicationLibrary];
   }
@@ -704,9 +663,6 @@ export function assertSharedLibraryCompatible(scaffold) {
   const moduleSource = readFileSync(scaffold.moduleFile, "utf8");
   if (!/^product:\s+jvm\/lib\s*$/m.test(moduleSource)) {
     throw new Error(`${scaffold.moduleFile} is not a jvm/lib module`);
-  }
-  if (moduleSource.includes("code-studio.module-template.yaml")) {
-    throw new Error(`${scaffold.moduleFile} enables source generation for a non-contributor library`);
   }
   return true;
 }

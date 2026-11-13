@@ -38,11 +38,11 @@ the updated initializer in a new process. Normal commands use the current
 checkout without fetching. A submodule can retain a reproducible commit while
 explicit upgrades advance it; the npm version is never a Studio Git tag.
 
-`code-studio` initializes a Kotlin Toolchain workspace by cloning Code Studio into `studio/`, then scaffolds application-owned metadata contributors. Initialization idempotently registers the Studio modules and Kotlin Toolchain plugins, installs the root Kotlin wrapper and catalog when absent, and creates ignored local database settings, a versioned generation target profile, and IDE-editable source templates under `.code-studio/templates`. The cloned `studio/AGENTS.md` is the workspace development contract; the CLI does not generate a duplicate copy. Existing template changes are preserved.
+`code-studio` initializes a Kotlin Toolchain workspace by cloning Code Studio into `studio/`, then scaffolds the application-owned contributor manifest and initialization migration. Initialization idempotently registers the Studio modules and Kotlin Toolchain plugins, installs the root Kotlin wrapper and catalog when absent, and records workspace state under `.code-studio/`: the layout marker, `infrastructure.json`, `frontend.json`, `contributors.json`, and copied image assets. The cloned `studio/AGENTS.md` is the workspace development contract; the CLI does not generate a duplicate copy.
 
 Infrastructure mode is stored in `.code-studio/infrastructure.json`. The initial default is `source`: applications get a runnable shell and `lib/<name>-lib`. Shared runtime, platform and system libraries remain under `studio/lib`; they are not copied into empty `lib/infra` modules. Application metadata and dependencies select the capabilities the application needs.
 
-`published` creates only the application shell and `lib/<name>-lib`. It imports `site.addzero:platform-bom` plus all 40 platform artifacts from the dependency catalog, including CRUD, runtime starters, RBAC, file storage, dictionaries, cache, scheduled jobs, OpenAPI, captcha, logs, messaging, OAuth, tenancy, Studio integration, and PostgreSQL or MinIO object storage. The version is a CLI-pinned `yyyy.MM.dd` value unless `--platform-version` is supplied. Published contributors are readable in Studio but remain dependency-owned and cannot be edited by the application.
+`published` creates only the application shell and `lib/<name>-lib`. It imports `site.addzero:platform-bom` plus all 40 platform artifacts from the dependency catalog, including CRUD, runtime starters, RBAC, file storage, dictionaries, cache, scheduled jobs, OpenAPI, captcha, logs, messaging, OAuth, tenancy, and PostgreSQL or MinIO object storage. The version is a CLI-pinned `yyyy.MM.dd` value unless `--platform-version` is supplied.
 
 When the workspace has no applications, `init` creates the shared IntelliJ run configuration `Code Studio - 创建应用`. Reload the Kotlin Toolchain project after creating the first application; the creator then disappears and the application gets its normal `运行模块 <name>` entry.
 
@@ -51,7 +51,6 @@ The IDE creator requires Node.js 22 or newer and the IntelliJ Node.js plugin. Th
 ```shell
 APP_NAME="demo"
 STUDIO_GIT_URL="http://192.168.31.250:8000/zjarlin/code-studio.git"
-export CODE_STUDIO_PORT="8080"
 export DB_JDBC_URL="jdbc:postgresql://127.0.0.1:5432/$APP_NAME"
 export DB_USERNAME="postgres"
 export DB_PASSWORD="postgres"
@@ -82,23 +81,32 @@ Additional commands:
 ```shell
 npx code-studio add library identity/users
 npx code-studio dev identity/users
-npx code-studio refresh identity/users
-npx code-studio sync identity/users
 npx code-studio package demo
-npx code-studio generate frontend demo --models notice post
 ```
 
-`add app` reads the persisted mode. An old workspace without that file may initialize it with `--infra`; conflicting or mixed modes fail without changing scaffolds. Use `--dry-run` to inspect file changes. `doctor` also checks that Studio is a Git checkout. An explicitly supplied repository URL must match an existing checkout's `origin`; the CLI does not silently switch remotes. `--repo` remains a compatibility alias for `--studio-repo`. `--skip-studio` supports offline setup when invoking the repository entrypoint directly. Use `--database-url`, `--database-username`, and `--database-password` during `init` to persist the shared application database; without them the local file references `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+`add app` reads the persisted mode. An old workspace without that file may initialize it with `--infra`; conflicting or mixed modes fail without changing scaffolds. Use `--dry-run` to inspect file changes. `doctor` also checks that Studio is a Git checkout. An explicitly supplied repository URL must match an existing checkout's `origin`; the CLI does not silently switch remotes. `--repo` remains a compatibility alias for `--studio-repo`. `--skip-studio` supports offline setup when invoking the repository entrypoint directly. Use The generated host reads `DB_JDBC_URL`, `DB_USERNAME`, and `DB_PASSWORD` from the environment at runtime; the CLI does not persist database credentials and no local settings file is written.
 
 `--preset none|iot` (default `none`) applies only to `init --app` and `add app`. The `iot` preset adds the optional IoT assembly to the generated application: `iot`, `impl-iot-ktor`, the Modbus/S7/Sixin/Xunrao protocol drivers, `protocol-reader`, and `system-area` dependencies, plus matching contributor `requires`. Protocol, business rules and Ktor lifecycle stay in the IoT libraries; device simulators are deployed separately as ProtoForge. A default `none` application stays free of IoT dependencies.
 
-Model and DTO authoring now uses Studio's PostgreSQL editing API. Legacy `add model` / `add dto` commands fail explicitly and do not write files. New modules contain a manifest and initialization migration, without `metadata.json`. Builds and CI read PostgreSQL through JDBC; configure `METADATA_DB_JDBC_URL/USERNAME/PASSWORD/SCHEMA`. `refresh` only installs explicit metadata migrations; it no longer exports a snapshot.
-
-`generate frontend <app> --models <modelCode...>` calls the running application's Studio API (`--studio-url`, default `http://127.0.0.1:48081`) to materialize Vue pages under the application's `src/views/<ClassName>` and the menu Flyway migration; it rejects any application whose configured frontend source directory is not that app's own `src/views`. The application must be running with Studio enabled.
+模型、DTO、字典等元数据在管理界面维护 avue 原生 option，存进 `runtime_resource`（`code` 列 + `definition` 里的 avue option，包含业务 `table`）；前端按这些 option 在运行时渲染表格与表单，CRUD 由 `lib/common/crud/runtime-crud` 通过 JDBC 执行，仅支持 PostgreSQL 与 SQLite。编译期元数据生成已下线：`add model` / `add dto` 与 `refresh` / `sync` 调用即报错。新模块只含 manifest 与初始化迁移，不含 `metadata.json`；构建与 CI 不再需要构建期元数据库环境变量，也不再连接元数据库。
 
 `package <app>` runs `kotlin package -f executable-jar`, verifies the module is `jvm/app`, and writes the artifact's absolute path to `.run/<app>-artifact.path`.
 
 Deployment is not per-application: `add app` writes thin wrappers `scripts/deploy.sh`, `scripts/bootstrap.sh` and `scripts/host-deploy.sh` that call the platform kit `studio/scripts/deploy` (release engine, compose, site template, env templates). Flat workspaces no longer get a second `docker-compose.yml` inside `backend/` or the pipeline directory; `legacy` workspaces keep their application-local compose for compatibility. `APP_RUNTIME` in the runtime `.env` selects `compose` (kit owns the containers) or `systemd` (a host unit owns the app); `NGINX_MODE` selects `managed` (kit renders the site) or `external` (the application owns its site config).
+
+## 已退役命令
+
+以下命令调用即报错，不写任何文件：
+
+| 命令 | 状态 |
+| --- | --- |
+| `code-studio refresh <module>` | 元数据代码生成器已删除，不再刷新贡献者元数据。 |
+| `code-studio sync <module>` | 同上，不再物化 Kotlin 可编辑脚手架。 |
+| `code-studio add model <name>` | 编译期元数据生成已下线。 |
+| `code-studio add dto <name>` | 编译期元数据生成已下线。 |
+| `code-studio generate frontend <app>` | Studio 元数据后端（`/studio/api/lowcode/application/generate-frontend`）已删除。 |
+
+替代方案：元数据在管理界面维护 avue 原生 option，存入 `runtime_resource`；表格与表单由前端运行时渲染，CRUD 由 `lib/common/crud/runtime-crud` 通过 JDBC 执行（仅 PostgreSQL 与 SQLite）。
 
 ## Yudao 管理后台初始化
 
@@ -141,11 +149,11 @@ npm run dev
 
 `--app-logo` 接受本地图标文件或 HTTP(S) / 站点绝对路径。本地文件会复制到宿主 `public/`；`init` 还保存到 `.code-studio/assets/`，后续创建不依赖原文件。图标与侧栏名称取自运行期配置（种子迁移里的 `logo`），浏览器标签页标题在 `main.ts` 里按下发值设置，非根路径部署由 `VITE_BASE_PATH` 决定。
 
-两个示例在当前浏览器中保存演示记录，提供搜索、分页、表单校验和删除确认；树表支持分类维护和子树筛选。它们用于初始化后立即体验，尚未连接业务后端或认证系统。`VITE_API_BASE` 为后续接入宿主 API 的统一配置入口；业务实体、Controller 和接口客户端应继续通过 Studio 元数据与 OpenAPI 生成链路接入。
+两个示例在当前浏览器中保存演示记录，提供搜索、分页、表单校验和删除确认；树表支持分类维护和子树筛选。它们用于初始化后立即体验，尚未连接业务后端或认证系统。`VITE_API_BASE` 为后续接入宿主 API 的统一配置入口；业务页面改为登记 `runtime_resource` 元数据后由 `@zjarlin/runtime-crud-ui` 在运行时渲染，或直接写 Vue 页面并调用宿主自己的接口，不再有元数据代码生成链路。
 
 前端模板只在新应用创建时复制，之后归宿主维护。重新 `init` 不覆盖已有页面和配置；再次创建同名应用或向非空应用目录生成会报错。平台本身不因此增加 Web 工作台构建或静态资源托管。
 
-验证模板与生成器：
+验证模板与 CLI：
 
 ```shell
 npm --prefix packages/common/cli test
@@ -156,11 +164,11 @@ npm run check
 
 ## 当前模块初始化边界
 
-`add library <name>` 创建元数据贡献者骨架：模块配置、manifest 和占位迁移。它不会自动创建业务实体、数据库表、业务 CRUD 接口或 Vue 页面。
+`add library <name>` 创建贡献者骨架：模块配置、manifest 和占位迁移。它不会自动创建业务实体、数据库表、业务 CRUD 接口或 Vue 页面。
 
-`add app <name>` 创建使用现有数据库、安全和系统用户模块的 Ktor 应用（`backend/`）及 Yudao 管理后台壳（`ui/`）。`dev <library>` 提供元数据编辑宿主，并未加载该库编译后的业务类；`sync` 物化 Kotlin 可编辑脚手架，不负责前端装配。模板中的两个示例仍为浏览器本地数据。
+`add app <name>` 创建使用现有数据库、安全和系统用户模块的 Ktor 应用（`backend/`）及 Yudao 管理后台壳（`ui/`）。`dev <library>` 仍运行模块，但元数据编辑宿主已退役；`sync` 同样已退役，不再物化 Kotlin 可编辑脚手架。模板中的两个示例仍为浏览器本地数据。
 
-因此，创建成功、CLI 参数转发测试通过或前端构建成功，均不等于完整业务模块的端到端验收。完整验收必须从独立工作区和数据库开始，实际完成元数据定义、迁移、源码与客户端生成、宿主接入、后端启动，再在页面执行 CRUD 并核对数据库数据。
+因此，创建成功、CLI 参数转发测试通过或前端构建成功，均不等于完整业务模块的端到端验收。完整验收必须从独立工作区和数据库开始，实际完成建表迁移、`runtime_resource` 元数据登记、宿主接入与后端启动，再在页面执行 CRUD 并核对数据库数据。
 
 Yudao 前端还会初始化“系统管理”和“基础设施”菜单及公共页面：用户、角色、菜单、部门、岗位、字典、登录/操作日志、参数配置、文件/文件配置、API 访问/错误日志。页面通过显式 `@zjarlin/*` 依赖直接消费 `packages/system/system-*` 的 `/pages` 导出；页面锚点产生默认菜单，界面配置覆盖默认值，不复制页面、不生成菜单 SQL。默认 `VITE_DATA_MODE=api`，请求 `VITE_API_BASE`，使用真实登录与后端服务。
 
@@ -177,9 +185,6 @@ code-studio add app console --admin-username owner --admin-password-env INITIAL_
 参数生成应用 `src/main/resources/db/migration/V20260702_170699__initialize_administrator.sql`，通过标准 Flyway 写入系统用户库并关联超级管理员角色。脚本只包含 BCrypt cost=12 摘要，不包含明文密码；摘要不会进入前端配置或静态构建资源。初始迁移在历史用户种子之前运行，只在空用户表插入，已有用户与权限不会被此脚本重置。此历史版本用于新应用空库初始化；不要把它复制到已运行的数据库绕过迁移版本校验。
 
 前端默认 `dataMode: "api"`，沿用 Yudao 的 `/system/auth/login`、权限、个人资料与退出接口。管理员参数同样适用于 `--frontend none`；账号属于后端用户库。初始化工作区不会修改已有应用迁移，重复创建应用拒绝覆盖；`--dry-run` 不写脚本，也不输出密码。
-
-
-初始化会读取平台版本化的 `.code-studio/target-profile.json` 生成默认语义配置；重复 `init` 只升级旧版未修改的空配置，保留自定义宿主配置。
 
 后端启动需要数据库及 JWT 环境配置，按生成的应用 README 操作。仅启动前端无法完成数据库登录，不提供免密或另建的预览认证服务。
 
@@ -222,12 +227,10 @@ code-studio init my-workspace --app demo --app-title "应用管理" \
 
 验证码图片中的水印由服务端绘制，默认使用 `--app-title`（未设置时使用应用 ID）。`init --app` 和 `add app` 可用 `--captcha-watermark "自定义文案"` 覆盖，`--captcha-watermark ""` 隐藏。生成位置是应用的 `src/main/resources/config/common.yaml` → `app.captcha.waterMark`；运行时 `CAPTCHA_WATERMARK` 环境变量优先，空值同样隐藏。更改后重启后端并刷新验证码生效，不依赖浏览器个性化设置。
 
-### 从数据库元数据补齐部署文件
+### 补齐部署流水线文件
 
 ```sh
-code-studio generate pipeline example --studio-url http://127.0.0.1:48081
+code-studio generate pipeline example
 ```
 
-也可设置 `STUDIO_URL`；需要认证时通过 `STUDIO_TOKEN` 传入令牌。CLI 调用 Studio 的应用列表和预览 API，数据库中的应用代码必须与模块名一致。部署编译由服务端负责，CLI 仅写入 `.teamcity-<app>/` 下缺失的文件，保留已有的 Compose、Nginx、DSL 和人工文件；数据库读取或编译失败时直接报错，不回退到固定模板。未指定 Studio 地址时仍可使用离线初始化模板。
-
-应用元数据配置 `pipeline.frontend` 后，部署编译器同时生成 `nginx.conf` 和 Compose 的 `web` 服务。宿主提供 `APPLICATION_ARTIFACT`、`APPLICATION_FRONTEND_ARTIFACT`、`PORT` 与 `WEB_PORT`；服务默认只监听本机。API 使用元数据的路径前缀；根前缀应用默认通过 `/backend/` 代理，宿主可以首次生成后调整路径映射。生成后应提交文件；再次运行只补缺失项，更新现有部署配置由维护者明确编辑。
+`generate pipeline <app>` 完全离线：按应用模块写入 `.teamcity-<app>-backend/` 与 `.teamcity-<app>-frontend/` 下缺失的 TeamCity 文件，`--target desktop` 另生成 Electron 宿主与 `.teamcity-<app>-desktop/`。已存在的 Compose、Nginx、DSL 与人工文件一律保留，重复运行只补缺失项。应用 ID 取自工作区的模块贡献者信息，不调用 Studio 服务端、不读取元数据库，也没有 `--studio-url` 参数。

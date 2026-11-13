@@ -114,9 +114,6 @@ function createStudioRepository() {
   const userSeed = "lib/system/user/src/main/resources/db/migration/V20260702_170700__system_user_initial_data.sql";
   mkdirSync(path.dirname(path.join(repository, userSeed)), { recursive: true });
   cpSync(path.join(REPOSITORY_ROOT, userSeed), path.join(repository, userSeed));
-  const targetProfile = ".code-studio/target-profile.json";
-  mkdirSync(path.dirname(path.join(repository, targetProfile)), { recursive: true });
-  cpSync(path.join(REPOSITORY_ROOT, targetProfile), path.join(repository, targetProfile));
   writeFileSync(path.join(repository, "libs.versions.toml"), readFileSync(path.join(REPOSITORY_ROOT, "libs.versions.toml")));
   const wrapper = path.join(repository, "kotlin");
   writeFileSync(wrapper, readFileSync(path.join(REPOSITORY_ROOT, "kotlin")));
@@ -353,35 +350,14 @@ test("init preserves existing YAML and is idempotent", () => {
   const firstIgnore = readFileSync(path.join(workspace, ".gitignore"), "utf8");
   const createApplicationRunFile = path.join(workspace, ".run", "Code Studio - Create Application.run.xml");
   const createApplicationRun = readFileSync(createApplicationRunFile, "utf8");
-  const localFile = path.join(workspace, ".code-studio", "local.yaml");
-  const targetProfileFile = path.join(workspace, ".code-studio", "target-profile.json");
-  const platformProfile = JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, ".code-studio", "target-profile.json"), "utf8"));
-  assert.deepEqual(JSON.parse(readFileSync(targetProfileFile, "utf8")), platformProfile);
-  assert.match(platformProfile.symbols["runtime.lowcode-package"], /^[a-z][\w.]+$/);
-  writeFileSync(targetProfileFile, JSON.stringify({ id: "default", symbols: {}, capabilities: [] }));
-  const customizedLocal = `${readFileSync(localFile, "utf8")}custom: preserved\n`;
-  const controllerTemplate = path.join(workspace, ".code-studio", "templates", "controller.kt.tpl");
-  const customizedControllerTemplate = `${readFileSync(controllerTemplate, "utf8")}\n// preserved\n`;
-  assert.match(customizedLocal, /DB_JDBC_URL/);
-  assert.match(customizedLocal, /DB_USERNAME/);
-  assert.match(customizedLocal, /DB_PASSWORD/);
-  writeFileSync(localFile, customizedLocal);
-  writeFileSync(controllerTemplate, customizedControllerTemplate);
-
   const second = run(workspace, "init", "--yes", "--repo", repository);
   assertSuccess(second);
   assert.equal(readFileSync(path.join(workspace, "project.yaml"), "utf8"), firstProject);
   assert.equal(readFileSync(path.join(workspace, ".gitignore"), "utf8"), firstIgnore);
-  assert.equal(readFileSync(localFile, "utf8"), customizedLocal);
-  assert.equal(readFileSync(controllerTemplate, "utf8"), customizedControllerTemplate);
-  for (const fileName of ["service-implementation.kt.tpl", "service.kt.tpl", "scheduled-job.kt.tpl"]) {
-    assert.equal(
-      readFileSync(path.join(workspace, ".code-studio", "templates", fileName), "utf8"),
-      readFileSync(path.join(workspace, "studio", "packages", "common", "cli", "templates", fileName), "utf8"),
-    );
-  }
   assert.equal(readFileSync(createApplicationRunFile, "utf8"), createApplicationRun);
-  assert.deepEqual(JSON.parse(readFileSync(targetProfileFile, "utf8")), platformProfile);
+  // 元数据代码生成器已下线：init 不再产出 .code-studio/target-profile.json 与 templates/。
+  assert.equal(existsSync(path.join(workspace, ".code-studio", "target-profile.json")), false);
+  assert.equal(existsSync(path.join(workspace, ".code-studio", "templates")), false);
   assert.deepEqual(JSON.parse(readFileSync(path.join(workspace, ".code-studio", "infrastructure.json"), "utf8")), {
     formatVersion: 1,
     mode: "source",
@@ -389,11 +365,8 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.match(firstProject, /# keep this comment/);
   const project = parse(firstProject);
   assert.deepEqual(project.custom, { mode: "preserved" });
-  assert.deepEqual(project.plugins, [
-    "./tools/existing",
-    "./studio/build-tools/source-generation",
-    "./studio/build-tools/dto-analysis",
-  ]);
+  // source-generation / dto-analysis 插件已退役：init 只保留工作区自己声明的插件。
+  assert.deepEqual(project.plugins, ["./tools/existing"]);
   assert.deepEqual(
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),
     { formatVersion: 1, contributors: {} },
@@ -405,9 +378,10 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.equal(project.modules.filter((entry) => entry === "./studio/build-tools/*").length, 1);
   assert.equal(project.modules.includes("./lib/*"), false);
   // 构建产物与依赖目录必须在首次 `git add` 前就被忽略，否则新仓库会把 build/ 与 node_modules 装进去。
+  // local.yaml 不再产出（元数据库已下线），基线里只剩构建产物与依赖目录。
   assert.equal(
     firstIgnore,
-    "build/\n.code-studio/local.yaml\n.gradle/\n.idea/\n*.iml\n**/build/\n**/node_modules/\n**/dist/\n*.log\n",
+    "build/\n.gradle/\n.idea/\n*.iml\n**/build/\n**/node_modules/\n**/dist/\n*.log\n",
   );
   assert.equal(readFileSync(path.join(workspace, "libs.versions.toml"), "utf8"), readFileSync(path.join(REPOSITORY_ROOT, "libs.versions.toml"), "utf8"));
   // 工具链入口只保留 studio/kotlin 一份：仓库根不再复制 kotlin/kotlin.bat。
@@ -434,11 +408,6 @@ test("init preserves existing YAML and is idempotent", () => {
   assertSuccess(lazyBootstrap);
   assert.equal(lazyBootstrap.stdout.trim().split(/\r?\n/).at(-1), PACKAGE_VERSION);
   assert.equal(existsSync(path.join(studioCliModules, "yaml", "package.json")), true);
-
-  const customProfile = `${JSON.stringify({ ...platformProfile, id: "custom-host", symbols: { ...platformProfile.symbols, "runtime.lowcode-package": "example.application.lowcode" } }, null, 4)}\n`;
-  writeFileSync(targetProfileFile, customProfile);
-  assertSuccess(run(workspace, "init", "--yes", "--repo", repository));
-  assert.equal(readFileSync(targetProfileFile, "utf8"), customProfile);
 
   assertSuccess(run(workspace, "add", "library", "identity/users"));
   const updatedProject = parse(readFileSync(path.join(workspace, "project.yaml"), "utf8"));
@@ -484,38 +453,6 @@ test("upgrade follows the current origin and reloads the initializer from a deta
   const rejected = run(workspace, "upgrade");
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /local changes/);
-});
-
-test("init persists the shared application database", () => {
-  const workspace = temporaryDirectory("init-database");
-  const result = run(
-    workspace,
-    "init",
-    "--yes",
-    "--skip-studio",
-    "--database-url",
-    "jdbc:postgresql://localhost:5432/app",
-    "--database-username",
-    "app_user",
-    "--database-password",
-    "app_password",
-  );
-
-  assertSuccess(result);
-  assert.deepEqual(parse(readFileSync(path.join(workspace, ".code-studio/local.yaml"), "utf8")), {
-    database: {
-      url: "jdbc:postgresql://localhost:5432/app",
-      username: "app_user",
-      password: "app_password",
-    },
-    // 元数据构建只读 metadataDatabase：init 必须一起写出来，否则新工作区第一次构建就失败。
-    metadataDatabase: {
-      url: "jdbc:postgresql://localhost:5432/app",
-      username: "app_user",
-      password: "app_password",
-      schema: "code_studio",
-    },
-  });
 });
 
 test("init adds missing Studio catalog entries without replacing host versions", () => {
@@ -579,10 +516,8 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.match(appModule, /product: jvm\/app/);
   assert.match(companionLibraryModule, /product: jvm\/lib/);
   assert.match(libraryModule, /product: jvm\/lib/);
-  assert.match(appModule, /\/\/studio\/build-config\/code-studio\.module-template\.yaml/);
   assert.doesNotMatch(appModule, /\/\/lib\/infra\//);
   assert.match(appModule, /\/\/lib\/orders-lib/);
-  assert.match(appModule, /\/\/studio\/lib\/common\/studio\/impl-studio-ktor/);
   assert.match(appModule, /\/\/studio\/lib\/system\/user/);
   assert.match(appModule, /\/\/studio\/lib\/common\/database\/impl-database-ktor/);
   assert.match(appModule, /mainClass: application\.orders\.ApplicationKt/);
@@ -634,10 +569,8 @@ test("add app creates a companion library and autonomous contributors", () => {
     "./studio/lib/common/*/*",
     "./studio/lib/system/*",
   ]);
-  assert.deepEqual(project.plugins, [
-    "./studio/build-tools/source-generation",
-    "./studio/build-tools/dto-analysis",
-  ]);
+  // 生成器插件已退役：新工作区不再写 plugins 段。
+  assert.equal(project.plugins, undefined);
   assert.deepEqual(
     JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8")),
     {
@@ -656,13 +589,14 @@ test("add app creates a companion library and autonomous contributors", () => {
   assert.match(duplicate.stderr, /contributor id orders already exists/);
 });
 
-test("metadata editing commands reject file writes and direct users to PostgreSQL", () => {
+test("metadata editing commands reject file writes and point at runtime_resource", () => {
   const workspace = temporaryDirectory("addmodel");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule", "--app", "shop"));
+  // `add model|dto` 已退役：不再接受 --field（选项已删），命令直接指向 runtime_resource 元数据。
   for (const kind of ["model", "dto"]) {
-    const result = run(workspace, "add", kind, "shop-lib", "product", "--field", "name:String");
+    const result = run(workspace, "add", kind, "shop-lib", "product");
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /PostgreSQL/);
+    assert.match(result.stderr, /runtime_resource/);
   }
   assert.equal(existsSync(path.join(workspace, "lib", "shop-lib", "src", "main", "lowcode-metadata", "metadata.json")), false);
 });
@@ -912,7 +846,8 @@ test("additional applications use repository infrastructure without copying it",
   assertSuccess(run(workspace, "add", "app", "billing"));
 
   const billingModule = readFileSync(path.join(workspace, "apps", "billing", "module.yaml"), "utf8");
-  assert.match(billingModule, /\/\/studio\/lib\/common\/studio\/impl-studio-ktor/);
+  // impl-studio-ktor 随 Studio 元数据服务一并删除，附加应用只保留真实存在的运行时依赖。
+  assert.match(billingModule, /\/\/studio\/lib\/system\/user/);
   assert.match(billingModule, /\/\/lib\/billing-lib/);
   const contributors = JSON.parse(readFileSync(path.join(workspace, ".code-studio", "contributors.json"), "utf8"));
   assert.equal(existsSync(path.join(workspace, "lib", "infra")), false);
@@ -966,13 +901,11 @@ test("published mode generates only the application shell and companion library"
   assert.match(appModule, /\$libs\.addzero\.starter\.openapi/);
   assert.match(appModule, /\$libs\.addzero\.starter\.scheduled\.jobs/);
   assert.match(appModule, /\$libs\.addzero\.object\.storage\.minio/);
-  assert.match(appModule, /contributorClasspath:/);
   for (const artifact of EXPECTED_PLATFORM_ARTIFACTS) {
     assert.match(appModule, new RegExp(`\\$libs\\.${`addzero-${artifact}`.replaceAll("-", "\\.")}`));
   }
-  for (const contributorId of EXPECTED_CONTRIBUTOR_IDS) {
-    assert.match(appModule, new RegExp(`site\\.addzero:${contributorId}:2026\\.09\\.01`));
-  }
+  // contributorClasspath（site.addzero:<id>:<version>）属于已删除的 source-generation 插件配置，
+  // published 应用的贡献者关系改由 contributor.json 的 requires 表达，下面单独断言。
   const contributor = JSON.parse(readFileSync(
     path.join(workspace, "apps", "orders", "src", "main", "resources", "META-INF", "code-studio", "contributor.json"),
     "utf8",
@@ -1077,26 +1010,18 @@ test("hyphenated app IDs map to valid Kotlin packages", () => {
   assert.equal(existsSync(path.join(workspace, "lib", "my-app-lib", "module.yaml")), true);
 });
 
-test("refresh delegates to the selected contributor task", () => {
+test("refresh and sync are retired and point at runtime CRUD", () => {
+  // 元数据代码生成器（build-tools/source-generation）已删除：这两条命令调用即报错，
+  // 不再调用 kotlin 任务，也不产生任何源码物化产物。
   const workspace = temporaryDirectory("refresh");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
   assertSuccess(run(workspace, "add", "library", "identity/users"));
-  const executable = path.join(workspace, "kotlin");
-  writeFileSync(executable, "#!/usr/bin/env node\nrequire('node:fs').writeFileSync('.task-invocation', process.argv.slice(2).join(' '));\n");
-  chmodSync(executable, 0o755);
 
-  assertSuccess(run(workspace, "refresh", "identity/users"));
-
-  assert.equal(
-    readFileSync(path.join(workspace, ".task-invocation"), "utf8"),
-    "task :users:refreshCodeStudioMetadata@source-generation",
-  );
-
-  assertSuccess(run(workspace, "sync", "identity/users"));
-  assert.equal(
-    readFileSync(path.join(workspace, ".task-invocation"), "utf8"),
-    "task :users:codeStudioSync@source-generation",
-  );
+  for (const command of ["refresh", "sync"]) {
+    const result = run(workspace, command, "identity/users");
+    assert.notEqual(result.status, 0, `${command} should fail`);
+    assert.match(result.stderr, /已退役/);
+  }
 });
 
 test("dev runs application modules with their dependency classpath", () => {
@@ -1112,7 +1037,7 @@ test("dev runs application modules with their dependency classpath", () => {
   assert.equal(readFileSync(path.join(workspace, ".task-invocation"), "utf8"), "run -m orders -p jvm");
 });
 
-test("dev refuses library contributors and points at the application Studio", () => {
+test("dev refuses library contributors and points at the application module", () => {
   const workspace = temporaryDirectory("dev-library");
   assertSuccess(run(workspace, "init", "--yes", "--skip-submodule"));
   assertSuccess(run(workspace, "add", "library", "identity/users"));
@@ -1121,7 +1046,7 @@ test("dev refuses library contributors and points at the application Studio", ()
 
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /only runs application modules/);
-  assert.match(rejected.stderr, /app\.studio\.editableContributors/);
+  assert.match(rejected.stderr, /no standalone host/);
 });
 
 test("doctor validates the cloned checkout and contributor graph", () => {
@@ -1173,10 +1098,8 @@ test("doctor validates published mode and resolves the generated workspace", () 
 
   assertSuccess(healthy);
   assert.match(healthy.stdout, /ok published infrastructure 2026\.08\.28/);
-  assert.equal(
-    readFileSync(path.join(workspace, ".doctor-build"), "utf8"),
-    "task :orders:compileCodeStudioSources@source-generation",
-  );
+  // doctor 不再触发任何 kotlin 编译（compileCodeStudioSources 随生成器删除），桩文件不应被调用。
+  assert.equal(existsSync(path.join(workspace, ".doctor-build")), false);
 });
 
 test("flat layout scaffolds the studio deployment kit wrappers instead of per-app compose", () => {

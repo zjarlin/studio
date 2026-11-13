@@ -22,7 +22,7 @@ Studio 中的功能目录组织可复用的 Models 和 Contracts。实体 Servic
 
 每个独立契约方法还会生成一个 Ktor Controller，负责认证后的参数读取、类型转换、调用 Service 和响应包装。Controller 通过 `LowcodeContractResolver` 读取业务数据库中的确定性契约；标记为 `EXISTING_REST` 的契约只提供契约元数据，不重复安装已有路由。
 
-应用在自身 datasource 的 `code_studio` schema 中运行 Studio。应用贡献者可写，依赖库的贡献者默认只读；需要修改库元数据时，把该库加入宿主的 `app.studio.editableContributors`，在应用自己的 Studio 里编辑，不再启动第二套隔离开发宿主。模型归属以贡献者 ID 为准，不从仓库文件路径推断。
+应用不再运行独立的 Studio 元数据服务（`StudioStarter` 与 `code_studio` schema 已随元数据后端删除）。界面元数据现在是应用库里的 `runtime_resource(code, definition)` 行，由前端按 Avue option 运行时渲染（见 `lib/common/crud/runtime-crud`）；需要新增页面时写一条 Flyway 迁移插入该行，不再有第二个开发宿主，也不再有贡献者可写/只读之分。
 
 ```kotlin
 interface ExamplePlanService : IExcelService<ExamplePlan>

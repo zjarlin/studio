@@ -100,13 +100,6 @@ export function publishedContributorIds() {
     .filter(Boolean);
 }
 
-export function publishedContributorCoordinates(platformVersion) {
-  const version = validatePlatformVersion(platformVersion);
-  return PLATFORM_ARTIFACTS.libraries
-    .filter(({ contributor }) => contributor)
-    .map(({ module }) => `${module}:${version}`);
-}
-
 export function publishedContributors() {
   return PLATFORM_ARTIFACTS.libraries
     .filter(({ contributor }) => contributor)

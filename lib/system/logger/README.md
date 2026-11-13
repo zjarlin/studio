@@ -45,12 +45,11 @@ Contributor Flyway 元数据
 
 ## 2. 技术栈与模块配置
 
-模块入口配置是 `module.yaml`。它应用 `studio/build-config` 中的四个共享模板：
+模块入口配置是 `module.yaml`。它应用 `studio/build-config` 中的三个共享模板：
 
 | 模板 | 带来的能力 |
 | --- | --- |
 | `persistence.module-template.yaml` | Jimmer 实体模型、类型安全 SQL 与 KSP |
-| `code-studio.module-template.yaml` | 贡献者元数据、离线生成与运行时契约 |
 | `dependency-injection.module-template.yaml` | Koin Core 与注解式依赖注入 |
 | `http-contract.module-template.yaml` | Ktor 3.5.1 路由和 OpenAPI 相关依赖 |
 
@@ -64,7 +63,7 @@ Contributor Flyway 元数据
 | `lib/platform/web` | `Controller`、JWT、权限、统一响应和调用上下文 |
 | `ktor-server-test-host` | Ktor 路由集成测试 |
 
-元数据变更由显式 `code-studio refresh system-logger` 更新模块 snapshot。普通编译离线生成确定性源码，再由 Jimmer KSP 生成实体实现、Draft 和 Props。Controller 与 `ServiceImpl` 仅由 `code-studio sync system-logger` 首次物化，之后由业务代码维护并保留脚手架签名；其他生成产物不要手工修改。
+模块源码就是普通手写 Kotlin 代码：`Controller`、`Service` / `ServiceImpl`、实体接口都在本模块直接维护，不再有元数据驱动的脚手架代码生成，也没有把元数据渲染成源码或快照再落盘的命令。Jimmer KSP 仍在编译期从 `@Entity` 接口生成实体实现、Draft 和 Props，这部分保持原样。元数据只在运行时 CRUD 管理界面里维护 avue 原生 `option`（存 `runtime_resource.definition`），由 `runtime-crud` 在运行时渲染并执行 CRUD，不参与编译期生成。
 
 ## 3. 和 Spring Boot 怎么对应
 
@@ -318,11 +317,9 @@ class ApiErrorLogController(
 
 ### 新增可推导字段或查询条件
 
-1. 在 Studio 中编辑 PostgreSQL 元数据；用元数据表达字段、查询、关联和路由语义。
-2. 新环境需要初始化数据时，在 `src/main/lowcode-metadata/db/studio/migration` 追加版本化迁移，不修改旧迁移，再显式执行 `code-studio refresh system-logger`。
-3. 构建直接通过只读 JDBC 读取最新元数据，审查生成的源码与运行时契约，不导出元数据文件快照。
-4. 物理 Schema 有变化时另行追加业务 Flyway 迁移。
-5. 重新构建并更新 `LowcodeLoggerGenerationTest`，验证关键元数据与生成契约。
+1. 在管理界面的数据管理页维护元数据：avue 原生 `option`（列、查询、关联和路由等语义）存 `runtime_resource.definition`，由 `runtime-crud` 在运行时据此渲染并执行 CRUD。
+2. 物理 Schema 有变化时追加业务 Flyway 迁移：在 `src/main/resources/db/migration` 新增版本化文件，不修改已执行的迁移。
+3. 重新构建并跑测试（如 `./kotlin test -m logger`）。`LowcodeLoggerGenerationTest` 等断言读取的是 `src/main/resources/db/migration/R__lowcode_runtime_contract_lib_biz_system_logger.sql` 里的运行时契约快照；语义变化波及该快照时，一并更新对应文件与断言。
 
 ### 新增特殊业务动作
 

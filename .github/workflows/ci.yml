@@ -1,6 +1,7 @@
 name: CI
-# 说明：本工作流的 postgres 服务容器仅用于 CI 一次性测试（CI-only，不用于任何部署环境）；
-# 正式部署一律连接 182 上的统一 postgres 实例，禁止在此工作流之外复用该编排。
+# 说明：本工作流不再需要 PostgreSQL 服务容器 —— 构建期元数据代码生成已下线，
+# 运行时 CRUD 的回归用临时 SQLite 夹具（见 lib/common/crud/runtime-crud 的单测）。
+# 正式部署仍连接 182 上的统一 postgres 实例。
 
 on:
   workflow_dispatch:
@@ -21,24 +22,6 @@ jobs:
   quality:
     name: Quality (${{ matrix.context }})
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17-bookworm
-        env:
-          POSTGRES_DB: metadata_ci
-          POSTGRES_USER: metadata_ci
-          POSTGRES_PASSWORD: metadata_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U metadata_ci -d metadata_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-    env:
-      METADATA_DB_JDBC_URL: jdbc:postgresql://localhost:5432/metadata_ci
-      METADATA_DB_USERNAME: metadata_ci
-      METADATA_DB_PASSWORD: metadata_ci
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +58,6 @@ jobs:
           cp -R "$fixture/business" "$host/business"
           mkdir -p "$host/.code-studio"
           cp "$fixture/code-studio/"* "$host/.code-studio/"
-          cp -R "$host/studio/.code-studio/templates" "$host/.code-studio/templates"
           echo "source=$host/studio" >> "$GITHUB_OUTPUT"
           echo "project=$host" >> "$GITHUB_OUTPUT"
 
@@ -121,17 +103,13 @@ jobs:
           cd "$host"
           node studio/packages/common/cli/bin/code-studio.js add app example-app
           test ! -f ".run/Code Studio - Create Application.run.xml"
-          ./kotlin do refreshCodeStudioMetadata --build-dir "$RUNNER_TEMP/code-studio-zero-app-build" -m example-app
           ./kotlin build --build-dir "$RUNNER_TEMP/code-studio-zero-app-build" -m example-app
           jar tf "$RUNNER_TEMP/code-studio-zero-app-build/tasks/_example-app_jarJvm/example-app-jvm.jar" | grep -Fx META-INF/code-studio/contributor.json
 
       - name: Check Kotlin embedded project
         if: matrix.context == 'embedded'
         working-directory: ${{ steps.workspace.outputs.project }}
-        run: |
-          ./studio/kotlin do refreshCodeStudioMetadata --project-dir=. -m business -m sample
-          ./studio/kotlin build --project-dir=. -m sample
-          test -f build/tasks/_sample_generateCodeStudioSources@source-generation/example/catalog/generated/entity/ExampleSource.kt
+        run: ./studio/kotlin build --project-dir=. -m sample
 
       - name: Test TypeScript utilities
         working-directory: ${{ steps.workspace.outputs.source }}

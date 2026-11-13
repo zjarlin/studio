@@ -3,11 +3,9 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { parseDocument } from "yaml";
 import {
   INFRASTRUCTURE_FILE,
   assertPublishedCatalog,
-  publishedContributorCoordinates,
   publishedContributors,
   publishedDependencies,
   mergeVersionCatalogDefaults,
@@ -25,7 +23,6 @@ import {
   findWorkspace,
   FLAT_APPLICATION_DIRECTORY,
   flatWorkspaceDirectories,
-  frontendDirectory,
   isApplicationModulePath,
   isDirectoryNonEmpty,
   isModuleRegistered,
@@ -37,9 +34,7 @@ import {
   renderGitignore,
   renderContributorIndex,
   renderCreateApplicationRunConfiguration,
-  renderLocalConfig,
   renderProjectYaml,
-  renderTargetProfile,
   renderLayout,
   resolveApplicationPreset,
   resolveModule,
@@ -58,20 +53,12 @@ import {
   resolveFrontendLogo,
 } from "./frontend.js";
 import { resolveLoginAssets } from "./frontend-login.js";
-import { DEFAULT_STUDIO_URL, generateFrontend, parseGenerateArguments } from "./frontend-generate.js";
-import { metadataPipelineFiles } from "./pipeline-metadata.js";
 import { resolvePipelineTargets, teamcityScaffoldFiles } from "./teamcity-scaffold.js";
 import { desktopModuleFile, validateDesktopInitialization } from "./desktop-scaffold.js";
 import { deploymentScaffoldFiles, resolveDeploymentPorts } from "./deployment-scaffold.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CREATE_APPLICATION_RUN_FILE = path.join(".run", "Code Studio - Create Application.run.xml");
-const SOURCE_TEMPLATE_FILES = [
-  "controller.kt.tpl",
-  "service-implementation.kt.tpl",
-  "service.kt.tpl",
-  "scheduled-job.kt.tpl",
-];
 
 function outputWriter(stream) {
   return (value) => stream.write(`${value}\n`);
@@ -98,32 +85,10 @@ function parseOptions(args) {
       "captcha-watermark": { type: "string" },
       "app-port": { type: "string" },
       "web-port": { type: "string" },
-      "studio-url": { type: "string" },
-      models: { type: "string", multiple: true },
-      table: { type: "string" },
-      path: { type: "string" },
-      name: { type: "string" },
-      field: { type: "string", multiple: true },
-      query: { type: "string", multiple: true },
-      tree: { type: "boolean", default: false },
-      "tree-keyword": { type: "string" },
-      "tree-sort": { type: "string" },
-      "base-model": { type: "string", multiple: true },
-      "no-menu": { type: "boolean", default: false },
-      kind: { type: "string" },
-      "source-model": { type: "string" },
-      "tree-model": { type: "string" },
-      "tree-query-parameter": { type: "string" },
-      "tree-node-type-property": { type: "string" },
-      "tree-draggable": { type: "boolean", default: false },
-      "library-name": { type: "string" },
       ...Object.fromEntries(ADMINISTRATOR_OPTIONS.map((name) => [name, { type: "string" }])),
       ...Object.fromEntries(FRONTEND_OPTIONS.map((name) => [name, { type: "string" }])),
       "platform-version": { type: "string" },
       target: { type: "string", multiple: true },
-      "database-url": { type: "string" },
-      "database-username": { type: "string" },
-      "database-password": { type: "string" },
       "skip-studio": { type: "boolean", default: false },
       "skip-submodule": { type: "boolean", default: false },
       layout: { type: "string" },
@@ -134,12 +99,47 @@ function parseOptions(args) {
 }
 
 function usage() {
-  return `Usage: code-studio <command>\n\nCommands:\n  init [directory] [--app <name>] [--preset none|iot] [--layout flat|legacy] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]\n  add library <name>\n  dev <module>\n  refresh <module>\n  sync <module>\n  package <app>\n  generate frontend <app> --models <modelCode...>\n  generate pipeline <app> [--target web|desktop] [--studio-url <url>]\n  doctor\n  upgrade\n\nOptions:\n  --frontend <yudao|none> (default: yudao)\n  --app-title <title>\n  --app-logo <file|url>\n  --theme-color <#rrggbb>\n  --ui-base </path/>\n  --api-base </path|url>\n  --login-config <json-file>\n  --login-layout <split|centered>\n  --login-background <file|url>\n  --login-background-color <#rrggbb>\n  --login-hero-image <file|url>\n  --login-title <text>\n  --captcha-watermark <text> (empty string hides the watermark)
+  return `Usage: code-studio <command>
+
+Commands:
+  init [directory] [--app <name>] [--preset none|iot] [--layout flat|legacy] [--infra source|published] [--platform-version yyyy.MM.dd]
+  add app <name> [--preset none|iot] [--infra source|published] [--platform-version yyyy.MM.dd]
+  add library <name>
+  dev <module>
+  package <app>
+  generate pipeline <app> [--target web|desktop]
+  doctor
+  upgrade
+
+Options:
+  --frontend <yudao|none> (default: yudao)
+  --app-title <title>
+  --app-logo <file|url>
+  --theme-color <#rrggbb>
+  --ui-base </path/>
+  --api-base </path|url>
+  --login-config <json-file>
+  --login-layout <split|centered>
+  --login-background <file|url>
+  --login-background-color <#rrggbb>
+  --login-hero-image <file|url>
+  --login-title <text>
+  --captcha-watermark <text> (empty string hides the watermark)
   --app-port <port> (default: 48088; must be free on the deploy host)
-  --web-port <port> (default: 48220; must be free on the deploy host)\n  --preset <none|iot> (default: none)\n  --models <modelCode...>
-  --studio-url <url>
-  --admin-username <username>\n  --admin-password <password>\n  --admin-password-env <environment-variable>\n  --dry-run\n  --yes\n  --studio-repo <url>\n  --repo <url> (deprecated alias)\n  --infra <source|published>\n  --platform-version <yyyy.MM.dd>
-  --target <web|desktop> (generate pipeline; repeatable, default web)\n  --database-url <url>\n  --database-username <username>\n  --database-password <password>\n  --skip-studio\n`;
+  --web-port <port> (default: 48220; must be free on the deploy host)
+  --preset <none|iot> (default: none)
+  --admin-username <username>
+  --admin-password <password>
+  --admin-password-env <environment-variable>
+  --dry-run
+  --yes
+  --studio-repo <url>
+  --repo <url> (deprecated alias)
+  --infra <source|published>
+  --platform-version <yyyy.MM.dd>
+  --target <web|desktop> (generate pipeline; repeatable, default web)
+  --skip-studio
+`;
 }
 
 function gitRepositoryRoot(directory) {
@@ -343,15 +343,6 @@ async function initialize(positionals, values, context, version) {
   const root = path.resolve(context.cwd, targetArgument);
   const projectFile = path.join(root, "project.yaml");
   const projectExists = existsSync(projectFile);
-  const databaseOptions = [
-    values["database-url"],
-    values["database-username"],
-    values["database-password"],
-  ];
-  if (databaseOptions.some((value) => value !== undefined) && databaseOptions.some((value) => value === undefined)) {
-    throw new Error("--database-url, --database-username, and --database-password must be provided together");
-  }
-
   if (!projectExists && isDirectoryNonEmpty(root) && !values.yes) {
     throw new Error("target is not empty; pass --yes to initialize it");
   }
@@ -401,9 +392,6 @@ async function initialize(positionals, values, context, version) {
     workspaceModules,
   );
   const gitignoreFile = path.join(root, ".gitignore");
-  const localFile = path.join(root, ".code-studio", "local.yaml");
-  const targetProfileFile = path.join(root, ".code-studio", "target-profile.json");
-  const sourceTemplateDirectory = path.join(root, ".code-studio", "templates");
   const contributorIndexFile = path.join(root, ".code-studio", "contributors.json");
   const infrastructureFile = path.join(root, INFRASTRUCTURE_FILE);
   if (!skipStudio) {
@@ -460,34 +448,6 @@ async function initialize(positionals, values, context, version) {
     for (const [file, content] of flatWorkspaceDirectories(root)) {
       // 文档是给人读的：不受调用方 umask 影响，固定 0644。
       await writeIfChanged(file, content, values["dry-run"], context.output, 0o644);
-    }
-  }
-  if (!existsSync(localFile) || databaseOptions.some((value) => value !== undefined)) {
-    await writeIfChanged(
-      localFile,
-      renderLocalConfig({
-        url: values["database-url"],
-        username: values["database-username"],
-        password: values["database-password"],
-      }),
-      values["dry-run"],
-      context.output,
-    );
-  }
-  const existingTargetProfile = existsSync(targetProfileFile)
-    ? await readFile(targetProfileFile, "utf8")
-    : undefined;
-  await writeIfChanged(
-    targetProfileFile,
-    renderTargetProfile(existingTargetProfile),
-    values["dry-run"],
-    context.output,
-  );
-  for (const fileName of SOURCE_TEMPLATE_FILES) {
-    const target = path.join(sourceTemplateDirectory, fileName);
-    if (!existsSync(target)) {
-      const source = path.join(PACKAGE_ROOT, "templates", fileName);
-      await writeIfChanged(target, await readFile(source, "utf8"), values["dry-run"], context.output);
     }
   }
   await writeIfChanged(
@@ -748,22 +708,26 @@ function devModule(positionals, context) {
     });
     return;
   }
-  // 独立库开发宿主已退役：库元数据改由应用自己的 Studio 承载。
-  // 宿主在 app.studio.editableContributors 里放行该库，界面里直接编辑，不需要第二套运行入口。
+  // 独立库开发宿主与 Studio 元数据后端均已退役：库没有第二套运行入口，
+  // 页面元数据统一写成 runtime_resource 行，由宿主自己的界面运行时渲染。
   const contributor = moduleContributor(root, relativeModule);
   throw new Error(
-    `code-studio dev only runs application modules; ${contributor.id} is a library contributor. ` +
-      `Add it to app.studio.editableContributors and edit it from the application's Studio instead.`,
+    `code-studio dev only runs application modules; ${contributor.id} is a library contributor ` +
+      "with no standalone host. Run the application module instead.",
   );
 }
 
-// 元数据由 Studio API 写入 PostgreSQL，禁止旧命令恢复文件元数据。
+// 元数据代码生成器与 Studio 元数据后端均已删除，禁止旧命令恢复文件元数据或 DB 生成链路。
+const METADATA_RETIRED =
+  "模型/DTO 元数据已退役：不再有元数据表与代码生成器。界面用 Avue option 存在应用库的 runtime_resource(code, definition)，" +
+  "运行时由 lib/common/crud/runtime-crud 走 JDBC 直接增删改查（只支持 PostgreSQL 与 SQLite）；新增资源请写一条 Flyway 迁移插入该行。";
+
 async function addModel() {
-  throw new Error("元数据已统一到 PostgreSQL；请通过 Studio 模型编辑接口保存，CLI 不再读写 metadata.json。构建直接读取 JDBC。");
+  throw new Error(METADATA_RETIRED);
 }
 
 async function addDto() {
-  throw new Error("元数据已统一到 PostgreSQL；请通过 Studio DTO 编辑接口保存，CLI 不再读写 metadata.json。构建直接读取 JDBC。");
+  throw new Error(METADATA_RETIRED);
 }
 
 // 打包可执行 JAR，并把产物路径写入 .run，供 docker-compose 挂载部署。
@@ -801,34 +765,13 @@ async function packageModule(positionals, values, context) {
   context.output(`recorded ${artifactFile}`);
 }
 
-// 调用 Studio 授权 API 生成前端页面与菜单迁移；需要应用已带 Studio 启动。
-async function generateFrontendModule(positionals, values, context) {
-  if (positionals[1] !== "frontend") {
-    throw new Error("usage: code-studio generate frontend <app> --models <modelCode...>");
-  }
-  const application = positionals[2];
-  if (!application) {
-    throw new Error("usage: code-studio generate frontend <app> --models <modelCode...>");
-  }
-  const modelCodes = values.models === undefined
-    ? []
-    : Array.isArray(values.models)
-      ? values.models
-      : [values.models];
-  const parsed = parseGenerateArguments(["--application", application, ...modelCodes]);
-  const studioUrl = (values["studio-url"] ?? context.env.STUDIO_URL ?? DEFAULT_STUDIO_URL).replace(/\/$/, "");
-  const root = findWorkspace(context.cwd);
-  const layout = resolveWorkspaceLayout(root, context.env);
-  const relativeModule = resolveModule(root, application);
-  const applicationUi = path.join(root, frontendDirectory(root, relativeModule, layout));
-  const result = await generateFrontend({
-    application: parsed.applicationCode,
-    modelCodes: parsed.modelCodes,
-    cwd: applicationUi,
-    studioUrl,
-  });
-  if (result.createdFiles.length) context.output(`created ${result.createdFiles.join(", ")}`);
-  if (result.skippedDirectories.length) context.output(`skipped ${result.skippedDirectories.join(", ")}`);
+// Studio 元数据后端（/studio/api/lowcode/application/generate-frontend）已删除，
+// 页面改由 avue 原生元数据在运行时渲染，这里保留命令名并明确报错。
+async function generateFrontendModule() {
+  throw new Error(
+    "code-studio generate frontend 已退役：Studio 元数据后端与代码生成器已删除；" +
+      "业务页面由 @zjarlin/runtime-crud-ui 按 avue 原生 option 元数据运行时渲染。",
+  );
 }
 
 // 为已有应用补齐 TeamCity 流水线配置文件；已存在的文件不覆盖（流水线属于用户可编辑的配置）。
@@ -859,16 +802,7 @@ async function generatePipelineModule(positionals, values, context) {
     validateDesktopInitialization(root, relativeModule);
     desktopModule = desktopModuleFile(root, relativeModule);
   }
-  const studioUrl = values["studio-url"] ?? context.env.STUDIO_URL;
-  const files = studioUrl && targets.includes("web")
-    ? await metadataPipelineFiles({
-      root, relativeModule, applicationId, studioUrl,
-      token: context.env.STUDIO_TOKEN,
-    })
-    : teamcityScaffoldFiles(root, applicationId, { targets, relativeModule });
-  if (studioUrl && targets.includes("web") && targets.includes("desktop")) {
-    files.push(...teamcityScaffoldFiles(root, applicationId, { targets: ["desktop"], relativeModule }));
-  }
+  const files = teamcityScaffoldFiles(root, applicationId, { targets, relativeModule });
   if (desktopModule) {
     await writeIfChanged(desktopModule[0], desktopModule[1], values["dry-run"], context.output);
   }
@@ -905,20 +839,17 @@ async function generatePipelineModule(positionals, values, context) {
   }
 }
 
-function moduleTask(positionals, context, command, taskName) {
-  if (!positionals[1] || positionals.length !== 2) {
-    throw new Error(`usage: code-studio ${command} <module>`);
-  }
-  const root = findWorkspace(context.cwd);
-  const relativeModule = resolveModule(root, positionals[1]);
-  const task = `:${path.basename(relativeModule)}:${taskName}@source-generation`;
-  const executable = kotlinExecutable(root);
-  runCommand(executable, ["task", task], { cwd: root, env: context.env });
+// 元数据源码生成器已退役：refresh/sync 依赖的 @source-generation 任务不存在了。
+// 保留命令名给出明确失败，而不是让用户对着「task not found」猜。
+function retiredGeneratorCommand(command) {
+  throw new Error(
+    `code-studio ${command} 已退役：元数据代码生成器（build-tools/source-generation）已从 studio 删除，` +
+      `不再有贡献者元数据刷新/源码物化。业务界面改用 avue 原生元数据 + runtime-crud 的 JDBC CRUD。`,
+  );
 }
 
-function assertPublishedApplicationDependencies(root, contributors, platformVersion) {
+function assertPublishedApplicationDependencies(root, contributors) {
   const expectedDependencies = publishedDependencies();
-  const expectedContributorClasspath = publishedContributorCoordinates(platformVersion);
   const applications = contributors.filter((contributor) => isApplicationModulePath(
     path.relative(root, contributorModuleDirectory(contributor.file)).split(path.sep).join("/"),
   ));
@@ -930,11 +861,7 @@ function assertPublishedApplicationDependencies(root, contributors, platformVers
         throw new Error(`${moduleFile} is missing published infrastructure dependency ${dependency}`);
       }
     }
-    for (const dependency of expectedContributorClasspath) {
-      if (!source.split(/\r?\n/).some((line) => line.trim() === `- ${dependency}`)) {
-        throw new Error(`${moduleFile} is missing published contributor classpath ${dependency}`);
-      }
-    }
+    // contributorClasspath 属于已删除的 source-generation 插件配置，已不再校验。
   }
   return applications;
 }
@@ -1000,19 +927,6 @@ function doctor(context, version) {
       throw new Error(`project.yaml does not register ${required}`);
     }
   }
-  const localFile = path.join(root, ".code-studio", "local.yaml");
-  if (!existsSync(localFile)) {
-    throw new Error(`${localFile} does not exist`);
-  }
-  parseYamlFile(localFile);
-  const targetProfileFile = path.join(root, ".code-studio", "target-profile.json");
-  parseTargetProfile(targetProfileFile);
-  for (const fileName of SOURCE_TEMPLATE_FILES) {
-    const template = path.join(root, ".code-studio", "templates", fileName);
-    if (!existsSync(template)) {
-      throw new Error(`${template} does not exist; run code-studio init`);
-    }
-  }
   const studio = path.join(root, "studio");
   if (!gitRepositoryRoot(studio)) {
     throw new Error(`${studio} is not a Git checkout`);
@@ -1033,17 +947,7 @@ function doctor(context, version) {
       throw new Error(`${catalogFile} does not exist`);
     }
     assertPublishedCatalog(readFileSyncUtf8(catalogFile), infrastructure.platformVersion);
-    const applications = assertPublishedApplicationDependencies(
-      root,
-      contributors,
-      infrastructure.platformVersion,
-    );
-    const executable = kotlinExecutable(root);
-    for (const application of applications) {
-      const moduleName = path.basename(contributorModuleDirectory(application.file));
-      const task = `:${moduleName}:compileCodeStudioSources@source-generation`;
-      runCommand(executable, ["task", task], { cwd: root, env: context.env });
-    }
+    const applications = assertPublishedApplicationDependencies(root, contributors);
     context.output(`ok published infrastructure ${infrastructure.platformVersion}`);
   } else {
     assertSourceInfrastructureBoundary(root, contributors);
@@ -1056,37 +960,6 @@ function doctor(context, version) {
 
 function readFileSyncUtf8(file) {
   return readFileSync(file, "utf8");
-}
-
-function parseYamlFile(file) {
-  const source = readFileSyncUtf8(file);
-  const document = parseDocument(source);
-  if (document.errors.length > 0) {
-    throw new Error(`${file} is not valid YAML: ${document.errors[0].message}`);
-  }
-}
-
-function parseTargetProfile(file) {
-  if (!existsSync(file)) {
-    throw new Error(`${file} does not exist`);
-  }
-  let profile;
-  try {
-    profile = JSON.parse(readFileSyncUtf8(file));
-  } catch (error) {
-    throw new Error(`${file} is not valid JSON: ${error.message}`);
-  }
-  const validSymbols = profile.symbols !== null && !Array.isArray(profile.symbols) && typeof profile.symbols === "object";
-  const validCapabilities = Array.isArray(profile.capabilities)
-    && profile.capabilities.every((capability) => typeof capability === "string" && /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/.test(capability));
-  const validSymbolEntries = validSymbols
-    && Object.entries(profile.symbols).every(([key, value]) =>
-      /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/.test(key)
-      && typeof value === "string"
-      && /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$/.test(value));
-  if (typeof profile.id !== "string" || profile.id.trim() === "" || !validSymbolEntries || !validCapabilities) {
-    throw new Error(`${file} does not match the target profile contract`);
-  }
 }
 
 async function upgrade(values, context) {
@@ -1150,11 +1023,6 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
   if (command === "init" || (command === "add" && positionals[1] === "app")) {
     administratorInput(values, context.env);
   }
-  const hasDatabaseOption = [values["database-url"], values["database-username"], values["database-password"]]
-    .some((value) => value !== undefined);
-  if (hasDatabaseOption && command !== "init") {
-    throw new Error("--database-url, --database-username, and --database-password are only valid for init");
-  }
   if ((values.infra || values["platform-version"]) && !["init", "add"].includes(command)) {
     throw new Error("--infra and --platform-version are only valid for init and add app");
   }
@@ -1178,10 +1046,8 @@ export async function main(args = process.argv.slice(2), overrides = {}) {
     await addModule(positionals, values, context);
   } else if (command === "dev") {
     devModule(positionals, context);
-  } else if (command === "refresh") {
-    moduleTask(positionals, context, command, "refreshCodeStudioMetadata");
-  } else if (command === "sync") {
-    moduleTask(positionals, context, command, "codeStudioSync");
+  } else if (command === "refresh" || command === "sync") {
+    retiredGeneratorCommand(command);
   } else if (command === "package") {
     await packageModule(positionals, values, context);
   } else if (command === "generate") {

@@ -229,8 +229,6 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
         param("env.APPLICATION_DEPLOY_COMMAND", """${deployCommand}""")
         param("env.APPLICATION_UPSTREAM_BASE_URL", "http://127.0.0.1:${ports.app}")
         param("env.APPLICATION_PUBLIC_BASE_URL", "")
-        // 元数据连接不写在这里：.code-studio/local.yaml 被 git 忽略，CI 用构建机 agent 的环境变量
-        // METADATA_DB_JDBC_URL / _USERNAME / _PASSWORD / _SCHEMA 注入（含口令，不进版本化设置）。
     }
 
     vcs {
@@ -344,7 +342,6 @@ object ApplicationBackendDevelopmentDeployment : BuildType({
         // exists() 只匹配 agent 的环境属性，不能用来查构建自身参数（否则会出现「没有可用 agent」）。
         equals("teamcity.agent.name", "${agent}")
         exists("env.JAVA_HOME")
-        exists("env.METADATA_DB_JDBC_URL")
     }
 })
 
@@ -468,7 +465,6 @@ object ApplicationBackendProductionDeployment : BuildType({
     requirements {
         equals("teamcity.agent.name", "${agent}")
         exists("env.JAVA_HOME")
-        exists("env.METADATA_DB_JDBC_URL")
     }
 })
 `;

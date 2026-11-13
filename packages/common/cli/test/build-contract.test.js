@@ -40,28 +40,3 @@ test("registered library modules own their templates and dependency catalog", ()
     }
   }
 });
-
-test("source generation uses host configuration in standalone and nested workspaces", () => {
-  const template = parseYaml(readFileSync(path.join(repository, "build-config/code-studio.module-template.yaml"), "utf8"));
-  const settings = template.plugins["source-generation"];
-  const hostFiles = {
-    contributorIndex: "contributors.json",
-    generationTargetProfile: "target-profile.json",
-    sourceTemplateDirectory: "templates",
-    developmentDatabaseConfig: "local.yaml",
-  };
-  const workspace = path.resolve("/example-workspace");
-  for (const platform of [workspace, path.join(workspace, "studio")]) {
-    const templateDirectory = path.join(platform, "build-config");
-    const resolveSetting = (value) => value.startsWith("//")
-      ? path.join(workspace, value.slice(2))
-      : path.resolve(templateDirectory, value);
-    for (const [key, file] of Object.entries(hostFiles)) {
-      assert.equal(resolveSetting(settings[key]), path.join(workspace, ".code-studio", file));
-    }
-    assert.equal(
-      resolveSetting(settings.platformMigrationDirectory),
-      path.join(platform, "lib/common/studio/server/src/main/resources/db/studio/core"),
-    );
-  }
-});

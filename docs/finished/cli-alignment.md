@@ -1,5 +1,7 @@
 # CLI 初始化对齐：已完成阶段
 
+> 注（2026-11-12）：文中的 codeStudioSync / refreshCodeStudioMetadata 与元数据代码生成器已全部下线，仅作历史记录保留。
+
 > 已归档：2026-11-04。来源：`studio/packages/common/cli/ALIGNMENT.md`。
 > 完成范围：应用壳能力、元数据命令、IoT 预设与打包入口的历史实现。保留原始证据及其限制，不代表本次重新验收。
 > 默认不再跟进；未完成事项见[活动文档](../../packages/common/cli/ALIGNMENT.md)。
