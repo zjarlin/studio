@@ -1,5 +1,7 @@
 # HTML-in-Canvas：平台与版本矩阵
 
+**负责人**：后端与桌面壳。**范围**：平台能力探测、当前桌面模板兼容性、升级依据与打包CSP。**不涉及**：修改画布合成、自动升级桌面模板或部署；原生桌面发布验收继续由同目录 `platform.feature` 维护。
+
 2026-11-13 用当前 ComponentLayer 与真实 Electron 复测：桌面模板 **44.4.5 保持不变**；默认和实验 flag 均安全回退 DOM，46.0.0-alpha.9 默认走 native。三组像素、输入、点击、几何命中和卸载断言全部通过。
 
 | Electron | Chromium | 实验 flag | draw / paint / geometry | 当前渲染路径 |
@@ -14,7 +16,7 @@
 
 证据：[matrix-20261113.json](./matrix-20261113.json)（实际版本、能力、事件序列、区域采样、生命周期与源码 SHA256）。远端截图在 `ui/artifacts/html-in-canvas-electron/*-rendered.png` 与 `*-destroyed.png`，日志 `logs/electron-matrix-4.log`。
 
-## 复现
+## 验收命令
 
 在构建机安装一致的 Leafer 2.3.1 依赖、Playwright 与两个 Electron 二进制后，从 ui 执行：
 
