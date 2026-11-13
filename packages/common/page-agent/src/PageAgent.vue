@@ -29,7 +29,9 @@ const words = {
     prompt: '当前页面提示词',
     memory: '密钥仅保存在当前页面内存，切换身份或刷新后清除。请求会发送当前页面上下文到所填 API。',
     placeholder: '询问当前页面，或描述希望完成的操作…',
-    configure: '请先填写 API 地址、密钥与模型',
+    configure: '请先填写 ',
+    separator: '、',
+    openSettings: '去设置',
     cancelled: '请求已取消',
     loading: '加载对话组件…',
     retry: '重试',
@@ -49,7 +51,9 @@ const words = {
     memory:
       'Key stays in page memory only and clears on identity change or reload. Requests send page context to the configured API.',
     placeholder: 'Ask about this page or describe an action…',
-    configure: 'Set API base URL, key and model first',
+    configure: 'Set ',
+    separator: ', ',
+    openSettings: 'Open settings',
     cancelled: 'Request cancelled',
     loading: 'Loading chat…',
     retry: 'Retry',
@@ -58,9 +62,22 @@ const words = {
   }
 }
 const t = computed(() => (props.locale.startsWith('en') ? words.en : words.zh))
+// 只报真正空的字段。笼统的「请先填写 API 地址、密钥与模型」会让「地址和密钥都填了、
+// 只差模型」的用户以为自己已经填全（实测报障就是这个组合）。
+function missingConfig(): string[] {
+  return [
+    !config.baseUrl.trim() && t.value.base,
+    !config.apiKey.trim() && t.value.key,
+    !config.model.trim() && t.value.model
+  ].filter((value): value is string => Boolean(value))
+}
 const { revision, registry } = injectPageAgent()
 const open = ref(false)
-const settings = ref(true)
+// 面板打开时不展开设置区：四个字段会把面板撑满，聊天输入框被挤到可视区外
+// （用户报障：点开「页面助手」先看到一整屏配置）。需要改配置时点标题栏的「设置」。
+const settings = ref(false)
+// 因缺配置被拒绝发送时，在错误行给一个直达设置的按钮，避免用户去标题栏里找。
+const settingsSuggested = ref(false)
 const loaded = ref(false)
 // 没有对话时聊天区只留输入框：deep-chat 的空 messages 区域会留下一大片白底，
 // 面板看着像一张空白纸。
@@ -87,6 +104,7 @@ function clear() {
   history = []
   generation.value++
   error.value = ''
+  settingsSuggested.value = false
   started.value = false
 }
 watch(
@@ -108,7 +126,9 @@ watch(
       protocol: 'responses'
     })
     customPrompt.value = ''
-    settings.value = true
+    // 身份变化只清凭据，不替用户把设置区掀开：错误行会给出「设置」按钮，
+    // 打开面板始终是「收起设置、直接聊天」的形态。
+    settings.value = false
   },
   { flush: 'sync' }
 )
@@ -149,7 +169,11 @@ async function submit(
   signals: ChatSignals
 ) {
   if (busy.value) return report(t.value.running, signals)
-  if (!config.baseUrl || !config.apiKey || !config.model) return report(t.value.configure, signals)
+  const missing = missingConfig()
+  if (missing.length) {
+    settingsSuggested.value = true
+    return report(`${t.value.configure}${missing.join(t.value.separator)}`, signals)
+  }
   const text = body.messages?.filter((message) => message.role === 'user').at(-1)?.text
   if (!text) return report(t.value.placeholder, signals)
   const abort = new AbortController()
@@ -330,6 +354,9 @@ const Chat = defineComponent({
       </form>
       <p v-if="error" role="alert" class="page-agent-error">
         {{ error }}
+        <button v-if="settingsSuggested" type="button" @click="settings = true">
+          {{ t.openSettings }}
+        </button>
         <button v-if="!loaded" type="button" @click="loadChat">
           {{ t.retry }}
         </button>
