@@ -56,6 +56,12 @@ const Viewport = defineAsyncComponent(
 const input = ref<HTMLInputElement>()
 const visible = ref(false)
 const error = ref('')
+/**
+ * 映射改动没能就地生效时的提示。
+ * 就地重算只覆盖「本次会话从 2D 推导出来」的预览；回填的 3D 属于画面，
+ * 改映射后必须重新转换才看得见，否则用户会以为下拉没生效。
+ */
+const hint = ref('')
 const warnings = ref<string[]>([])
 const proposal = shallowRef<DrawingScene>()
 const model = shallowRef<IndustrialScene>(props.savedScene)
@@ -87,6 +93,7 @@ const mappableSymbols = computed(() => {
     .sort((a, b) => a.code.localeCompare(b.code))
 })
 function setMapping(code: string, value: string) {
+  hint.value = ''
   const next = { ...mapping.value }
   const fallback = mappableSymbols.value.find((item) => item.code === code)?.fallback
   if (!value || value === fallback) delete next[code]
@@ -96,6 +103,7 @@ function setMapping(code: string, value: string) {
   reconvert()
 }
 function resetMapping() {
+  hint.value = ''
   mapping.value = {}
   emit('mapping', {})
   reconvert()
@@ -105,7 +113,11 @@ function resetMapping() {
  * 文本生成/手工改过的场景不动 —— 那不是这张图元表算出来的，重算等于抹掉用户的编辑。
  */
 function reconvert() {
-  if (!derived || !model.value) return
+  if (!derived || !model.value) {
+    // 映射已经随画面存下来了，但当前预览不是这张图元表算出来的：不覆盖它，只提示要重转。
+    hint.value = t.value.mappingApplied
+    return
+  }
   try {
     const converted = drawingToIndustrial(
       props.scene,
@@ -189,6 +201,7 @@ const preview = computed(() =>
 function begin() {
   baseRevision = revision
   derived = true
+  hint.value = ''
   stale.value = false
   error.value = ''
   visible.value = true
@@ -522,6 +535,7 @@ function archive() {
       <details v-if="mappableSymbols.length" class="canvas-agent-mapping">
         <summary>{{ t.mapping }} ({{ mappableSymbols.length }})</summary>
         <p>{{ t.mappingHint }}</p>
+        <p v-if="hint" role="status">{{ hint }}</p>
         <div class="canvas-agent-mapping-list">
           <label v-for="item in mappableSymbols" :key="item.code">
             <span class="code">{{ item.name }}</span>
