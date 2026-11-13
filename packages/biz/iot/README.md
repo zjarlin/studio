@@ -31,8 +31,10 @@
 | 插件详情 | `src/views/iot/plugin/detail/index.vue` | `/iot/plugin/detail/:id` | `IoTPluginDetail`（`hidden: true`） |
 
 四条都只写 `parentName: '物联网'`，`parent` / `path` 只在需要钉死存量 URL 的地方保留
-（`home` 写 `parent: '/iot'`、`assets` 写 `path: '/iot/device'`）；`v-meta:id` 依次是 `assets`（历史固定值）、
-`iot-home`、`iot-plugin`、`iot-plugin-detail`。产品与设备的路径是 `/iot/device` 而不是
+（`home` 写 `parent: '/iot'`、`assets` 写 `path: '/iot/device'`）；四条里只有 `assets` 还带
+`v-meta:id`（历史固定值，后端已存该行，不能换），其余三条的身份都由组件路径推导 —— 例如插件详情是
+`@zjarlin/iot-ui:iot-plugin-detail`，路由记录名来自同文件 `defineOptions({ name: 'IoTPluginDetail' })`。
+产品与设备的路径是 `/iot/device` 而不是
 `/iot/assets`：锚点目录与菜单路径不同名是既有约定，改路径等于改所有收藏与外部链接。
 
 包内还有一类**不带 `v-meta` 的页面**（Studio 生成后固化为源码，不再被生成器覆盖）：
