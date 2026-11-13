@@ -4,7 +4,7 @@ import org.koin.core.Koin
 import site.addzero.platform.lowcode.LowcodeContractProvider
 import site.addzero.platform.lowcode.LowcodeRestContract
 import site.addzero.platform.lowcode.LowcodeRuntimeController
-import site.addzero.platform.lowcode.generator.LowcodeOperationTransport
+import site.addzero.platform.lowcode.contract.LowcodeOperationTransport
 import site.addzero.platform.lowcode.resolveLowcodeContractProviders
 import site.addzero.platform.lowcode.resolveLowcodeRuntimeControllers
 import java.util.concurrent.ConcurrentHashMap

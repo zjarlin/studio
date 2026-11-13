@@ -10,9 +10,9 @@ import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.babyfish.jimmer.sql.kt.ast.expression.sql
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
 import org.koin.core.annotation.Single
-import site.addzero.platform.lowcode.generator.LsiLowcodeContract
-import site.addzero.platform.lowcode.generator.LsiLowcodeRoute
-import site.addzero.platform.lowcode.generator.toLowcodeRestContract
+import site.addzero.platform.lowcode.contract.LsiLowcodeContract
+import site.addzero.platform.lowcode.contract.LsiLowcodeRoute
+import site.addzero.platform.lowcode.contract.toLowcodeRestContract
 import site.addzero.platform.web.platformObjectMapper
 import tools.jackson.databind.JsonNode
 import kotlin.reflect.KClass

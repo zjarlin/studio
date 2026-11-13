@@ -1,8 +1,8 @@
 package site.addzero.biz.system.oauth2
 
 import site.addzero.platform.lowcode.LowcodeRestContract
-import site.addzero.platform.lowcode.generator.LowcodeRuntimeContractMigrationParser
-import site.addzero.platform.lowcode.generator.toLowcodeRestContract
+import site.addzero.platform.lowcode.contract.LowcodeRuntimeContractMigrationParser
+import site.addzero.platform.lowcode.contract.toLowcodeRestContract
 
 internal fun runtimeModelContract(modelCode: String): LowcodeRestContract =
     runtimeSnapshot.routes.getValue(modelCode).toLowcodeRestContract()

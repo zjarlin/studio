@@ -33,15 +33,15 @@ import site.addzero.platform.crud.excel.service.impl.PersistentCrudExcelOperatio
 import site.addzero.platform.crud.entity.service.impl.PersistentCrudOperations
 import site.addzero.platform.crud.metadata.assist.buildResponseFetcher
 import site.addzero.platform.crud.routing.controller.installCrud
-import site.addzero.platform.lowcode.generator.LsiLowcodeRoute
-import site.addzero.platform.lowcode.generator.LsiLowcodeCustomOperation
-import site.addzero.platform.lowcode.generator.LsiLowcodeContract
-import site.addzero.platform.lowcode.generator.LsiLowcodeDtoSchema
-import site.addzero.platform.lowcode.generator.LsiLowcodeDiscriminator
-import site.addzero.platform.lowcode.generator.LowcodeHttpMethod
-import site.addzero.platform.lowcode.generator.LowcodeApiParameterLocation
-import site.addzero.platform.lowcode.generator.LowcodeOperationTransport
-import site.addzero.platform.lowcode.generator.toLowcodeRestContract
+import site.addzero.platform.lowcode.contract.LsiLowcodeRoute
+import site.addzero.platform.lowcode.contract.LsiLowcodeCustomOperation
+import site.addzero.platform.lowcode.contract.LsiLowcodeContract
+import site.addzero.platform.lowcode.contract.LsiLowcodeDtoSchema
+import site.addzero.platform.lowcode.contract.LsiLowcodeDiscriminator
+import site.addzero.platform.lowcode.contract.LowcodeHttpMethod
+import site.addzero.platform.lowcode.contract.LowcodeApiParameterLocation
+import site.addzero.platform.lowcode.contract.LowcodeOperationTransport
+import site.addzero.platform.lowcode.contract.toLowcodeRestContract
 import site.addzero.platform.core.ValidationException
 import site.addzero.platform.core.CallContextProvider
 import site.addzero.platform.web.Controller
@@ -240,8 +240,8 @@ data class LowcodeRestContract(
     val customOperations: List<LsiLowcodeCustomOperation> = emptyList(),
     val dtoSchemas: List<LsiLowcodeDtoSchema> = emptyList(),
     val discriminator: LsiLowcodeDiscriminator? = null,
-    val agentExposure: site.addzero.platform.lowcode.generator.LsiAgentExposure =
-        site.addzero.platform.lowcode.generator.LsiAgentExposure(),
+    val agentExposure: site.addzero.platform.lowcode.contract.LsiAgentExposure =
+        site.addzero.platform.lowcode.contract.LsiAgentExposure(),
     val authenticated: Boolean = true,
     val modelCode: String? = null,
 ) {

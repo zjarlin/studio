@@ -7,14 +7,14 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.core.Koin
 import org.koin.dsl.module
-import site.addzero.platform.lowcode.generator.LsiLowcodeContract
-import site.addzero.platform.lowcode.generator.LsiLowcodeCustomOperation
-import site.addzero.platform.lowcode.generator.LsiLowcodeProperty
-import site.addzero.platform.lowcode.generator.LsiLowcodeOrder
-import site.addzero.platform.lowcode.generator.LsiLowcodeOrderDirection
-import site.addzero.platform.lowcode.generator.LsiLowcodeRoute
-import site.addzero.platform.lowcode.generator.LowcodeHttpMethod
-import site.addzero.platform.lowcode.generator.toLowcodeRestContract
+import site.addzero.platform.lowcode.contract.LsiLowcodeContract
+import site.addzero.platform.lowcode.contract.LsiLowcodeCustomOperation
+import site.addzero.platform.lowcode.contract.LsiLowcodeProperty
+import site.addzero.platform.lowcode.contract.LsiLowcodeOrder
+import site.addzero.platform.lowcode.contract.LsiLowcodeOrderDirection
+import site.addzero.platform.lowcode.contract.LsiLowcodeRoute
+import site.addzero.platform.lowcode.contract.LowcodeHttpMethod
+import site.addzero.platform.lowcode.contract.toLowcodeRestContract
 
 class LowcodeRuntimeControllerResolutionTest {
     @Test

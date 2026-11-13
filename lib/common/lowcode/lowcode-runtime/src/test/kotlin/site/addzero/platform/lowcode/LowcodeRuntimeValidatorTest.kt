@@ -5,10 +5,10 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import site.addzero.platform.core.ValidationException
-import site.addzero.platform.lowcode.generator.LsiLowcodeApiSchema
-import site.addzero.platform.lowcode.generator.LsiLowcodeDtoRef
-import site.addzero.platform.lowcode.generator.LsiLowcodeDtoSchema
-import site.addzero.validation.compiler.LsiValidationRule
+import site.addzero.platform.lowcode.contract.LsiLowcodeApiSchema
+import site.addzero.platform.lowcode.contract.LsiLowcodeDtoRef
+import site.addzero.platform.lowcode.contract.LsiLowcodeDtoSchema
+import site.addzero.validation.LsiValidationRule
 import site.addzero.platform.web.platformObjectMapper
 
 class LowcodeRuntimeValidatorTest {

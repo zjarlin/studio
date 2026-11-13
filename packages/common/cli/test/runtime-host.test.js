@@ -115,7 +115,7 @@ test("generated runtime configuration requires external secrets and enables the 
   assert.ok(!renderGitignore("").includes("admin.json"));
 });
 
-// canonical 编译器源码（lib/common/compiler/application）已随代码生成器下线删除，
+// canonical 编译器源码（lib/common/lsi/application）已随代码生成器下线删除，
 // 这里只校验生成产物本身与 Koin 宿主的写法约定一致。
 test("runtime template follows the canonical Koin host and renders stable nested package names", () => {
   const app = application("source", ["operations", "my-app"]);

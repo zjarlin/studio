@@ -2,8 +2,6 @@
   "formatVersion": 1,
   "contributors": {
     "iot": "lib/biz/iot/iot-contracts",
-    "iot-workorder": "lib/biz/iot-workorder",
-    "offcial": "lib/site",
     "system-agent": "lib/system/agent",
     "system-area": "lib/system/area",
     "system-audit-model": "lib/system/audit-model",

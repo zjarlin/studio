@@ -13,9 +13,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import site.addzero.platform.core.LoginPrincipal
-import site.addzero.platform.lowcode.generator.LsiLowcodeCustomOperation
-import site.addzero.platform.lowcode.generator.LowcodeHttpMethod
-import site.addzero.platform.lowcode.generator.LowcodeOperationImplementation
+import site.addzero.platform.lowcode.contract.LsiLowcodeCustomOperation
+import site.addzero.platform.lowcode.contract.LowcodeHttpMethod
+import site.addzero.platform.lowcode.contract.LowcodeOperationImplementation
 import site.addzero.platform.web.JwtSettings
 import site.addzero.platform.web.JwtTokenService
 import site.addzero.platform.web.configureJwtAuthentication
@@ -42,11 +42,11 @@ class LowcodeCustomOperationControllerTest {
                         method = LowcodeHttpMethod.GET,
                         authenticated = true,
                         parameters = listOf(
-                            site.addzero.platform.lowcode.generator.LsiLowcodeApiParameter(
+                            site.addzero.platform.lowcode.contract.LsiLowcodeApiParameter(
                                 name = "orderId",
-                                location = site.addzero.platform.lowcode.generator.LowcodeApiParameterLocation.PATH,
+                                location = site.addzero.platform.lowcode.contract.LowcodeApiParameterLocation.PATH,
                                 required = true,
-                                schema = site.addzero.platform.lowcode.generator.LsiLowcodeApiSchema(type = "integer"),
+                                schema = site.addzero.platform.lowcode.contract.LsiLowcodeApiSchema(type = "integer"),
                             ),
                         ),
                         storedFunctionCode = functionCode,
@@ -244,15 +244,15 @@ class LowcodeCustomOperationControllerTest {
             method = LowcodeHttpMethod.GET,
             authenticated = false,
             parameters = listOf(
-                site.addzero.platform.lowcode.generator.LsiLowcodeApiParameter(
+                site.addzero.platform.lowcode.contract.LsiLowcodeApiParameter(
                     name = "name",
-                    location = site.addzero.platform.lowcode.generator.LowcodeApiParameterLocation.QUERY,
-                    schema = site.addzero.platform.lowcode.generator.LsiLowcodeApiSchema(type = "string"),
+                    location = site.addzero.platform.lowcode.contract.LowcodeApiParameterLocation.QUERY,
+                    schema = site.addzero.platform.lowcode.contract.LsiLowcodeApiSchema(type = "string"),
                 ),
-                site.addzero.platform.lowcode.generator.LsiLowcodeApiParameter(
+                site.addzero.platform.lowcode.contract.LsiLowcodeApiParameter(
                     name = "count",
-                    location = site.addzero.platform.lowcode.generator.LowcodeApiParameterLocation.QUERY,
-                    schema = site.addzero.platform.lowcode.generator.LsiLowcodeApiSchema(type = "integer"),
+                    location = site.addzero.platform.lowcode.contract.LowcodeApiParameterLocation.QUERY,
+                    schema = site.addzero.platform.lowcode.contract.LsiLowcodeApiSchema(type = "integer"),
                 ),
             ),
             storedFunctionCode = "demo.echo",

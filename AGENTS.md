@@ -9,7 +9,7 @@
 ## 角色定位
 
 - 始终以可复用库和平台能力的作者身份设计、实现和审查代码，不以单一业务项目开发者的方式写代码。
-- Studio 只承载前端复用包、后端库、构建工具与契约生成器；不得出现 `apps/` 或任何应用壳，应用入口归消费仓库的宿主。
+- Studio 只承载前端复用包、后端库与构建工具；不得出现 `apps/` 或任何应用壳，应用入口归消费仓库的宿主。元数据编辑器与代码生成器已于 2026-11-13 整体删除。
 - 公共 API、模块边界、配置模型和默认行为必须适用于多个宿主、多个行业和多个部署环境。
 - 优先提供语义清晰的 API、SPI、依赖注入和配置扩展点，不在库内堆叠业务条件分支或宿主专用适配。
 
@@ -25,7 +25,7 @@
 ## 依赖约束
 
 - 严禁直接或间接引入任何 Hutool 制品，源码中不得出现 `cn.hutool` 引用；新增或升级依赖后必须检查实际解析的依赖图，发现传递引入时必须显式排除或替换依赖来源。
-- 低代码导入导出的元数据、模板、表头映射、字典、校验、行转换和实体转换必须由仓库自研；Apache POI 仅允许作为 `.xls`/`.xlsx` 文件格式读写层。严禁直接或间接引入或使用 FastExcel、AutoPoi 等第三方 Excel 业务封装，其 API 不得出现在运行时实现、生成器、业务 Provider 或测试辅助代码中。
+- 低代码导入导出的元数据、模板、表头映射、字典、校验、行转换和实体转换必须由仓库自研；Apache POI 仅允许作为 `.xls`/`.xlsx` 文件格式读写层。严禁直接或间接引入或使用 FastExcel、AutoPoi 等第三方 Excel 业务封装，其 API 不得出现在运行时实现、业务 Provider 或测试辅助代码中。
 
 ## 库的 Agent 使用指南
 
@@ -41,15 +41,35 @@
 - 允许在通用 `lib` 模块提供不泄漏具体密码库类型的薄层封装，将算法选择和序列化细节收口，对调用方只暴露一行可用的 `encrypt(value)`、`decrypt(value)` 等语义 API。
 - 历史密文兼容只能集中在加密边界或独立适配层，并保持只读；新写入必须使用成熟库生成的标准格式，同时以固定历史密文样本覆盖兼容回归。
 
-## 元数据与编译器优先
+## 元数据优先（生成链已退役）
 
-- 将稳定、结构化的元数据作为单一事实源。编译期由编译器或生成器产出可重复推导的实体、DTO、路由、OpenAPI 和客户端契约；界面（表单、列表、查询、按钮、导入导出）不写代码、不由生成器产出，而是组件的 option 元数据 + `runtime-crud` 解释执行。
-- 实现常规业务功能前，先检查现有元数据、LSI 中间态、编译器、生成器和 SPI 扩展点；可普遍复用的缺失能力应上收到平台生成链路，不在各业务模块重复手写。
-- 不手工修改可重复物化的生成产物。实体 `Controller` 和 `ServiceImpl` 是例外：它们由元数据首次生成并带有签名，之后允许承载无法安全推导的业务传输或领域逻辑，后续物化只校验签名且不覆盖人工内容。完全手写的 Controller 也允许放在功能 `generated/controller`，但不得伪造生成标记或低代码签名，生成同步必须保留这类人工文件并在元数据出现同名 Controller 时报告冲突。其余生成必须确定性、可追溯且可测试；模型、字典、DTO 等编译期元数据以仓库内声明和已生成产物为事实源，构建和 CI 不连接任何元数据库、不导出也不打包元数据快照。界面元数据已取消独立元数据服务：运行时读写 `runtime_resource(code, definition)`，`definition` 即组件库（Avue）的 option，由 `runtime-crud` 解释执行 CRUD；存储只支持 PostgreSQL 与 SQLite，两套方言迁移成对维护。桌面离线运行使用同一生成代码、SQLite 迁移和运行时字典。
-- 生成的实体 `ServiceImpl` 子类必须保持空构造：`entityClass` 由通用基类从泛型继承链反射解析，`modelCode` 使用 `this::class.qualifiedName.orEmpty()`，`LowcodeContractResolver` 与 `LowcodeRouteRuntimeProvider` 由基类通过 Koin 获取；不得在生成实现中重复声明或透传这四项参数。
-- 手写代码只保留编译器无法从结构化元数据安全推导的部分，例如聚合不变量、跨聚合事务、授权决策、设备命令、调度算法、外部副作用编排和宿主适配；这些实现通过类型化绑定或 SPI 接入生成主干。
-- 跨平台编译器统一收敛到 `Lsi*` 中间态；KSP、APT、数据库和配置只是元数据提供端，Poet 和具体渲染技术只能出现在生成边界。
-- 修改元数据契约或生成器时，必须同时提供元数据校验、编译器或快照测试，并对关键生成路由做运行时集成验证。
+**2026-11-13 起，本仓库没有代码生成器，也没有元数据编译器。** `build-tools/source-generation`、
+`build-tools/dto-analysis`、`build-tools/web-ui`、贡献者机制（`META-INF/code-studio/contributor.json`）、
+`code-studio refresh|sync|generate` 与 Studio 元数据后端（`StudioStarter`、`code_studio` schema、
+10 个元数据页面）已整体删除。不要再新增、恢复或依赖编译期生成，也不要写「等生成器补上」这类与现状矛盾的说明。
+
+- **界面一律走运行时元数据。** 给一张**已存在**的表做列表 / 查询 / 新增 / 编辑 / 删除页面，不写业务代码：
+  往 `runtime_resource(code, definition)` 插一行，`definition` 是 **Avue 原生 `option`**（列、表单、按钮、
+  查询、字典、`addDisabled` / `editDisabled` 都在 `option` 里），前端 `packages/common/runtime-crud`
+  按它渲染，后端 `lib/common/crud/runtime-crud` 拼参数化 JDBC。判据只有一条：表已存在、字段已存在 →
+  登记元数据；不新增 Jimmer 实体、不新增 Controller、不新增 Service、不改表结构。
+- **每列的非展示信息放 `storage`。** `definition.option.column[].storage` 描述物理列名、类型、
+  nullable 以及 `create` / `update` 是否可写；下发 `metadata` 时后端会剥掉它，并把它翻译成 Avue 的
+  `addDisabled` / `editDisabled`。Avue 是整表单提交，所以**只读列必须被忽略而不是 400**。
+- **只支持 PostgreSQL 与 SQLite**，`requireDialect` 只放行这两个方言，`db/migration` 与 `db/migration-sqlite`
+  成对维护。新增一条资源 = 一条 Flyway 迁移（PG）+ 对应 SQLite 迁移。
+- **后端领域代码一律手写。** 聚合不变量、跨聚合事务、授权决策、设备命令、调度算法、外部副作用编排、
+  宿主适配直接写在 `lib/{biz,system,common}/<feature>` 里，通过类型化绑定或 SPI 接入；
+  不再有「编译器从元数据推导」这一层。
+- **手写优先，元数据兜底判断顺序**：先看能不能用运行时元数据（只读/读写 Avue 资源）；不能覆盖的交互
+  （装配画布、组态、向导、实时流）就写手写页面 + 手写 Controller。
+- 存量 `generated/*.kt`（`iot-scada`、`iot-assembly`、`iot-alarm` 等 423 个文件）按**手写源码**维护：
+  它们没有生成标记，也不会被任何工具覆盖；要改就直接改，不需要「先补元数据」。
+- `lib/common/lsi` 只保留只读面：`validation`（校验规则声明 + 元数据提供端 SPI）与
+  `lowcode-contract-migration`（`R__lowcode_runtime_contract_*.sql` 的只读解析器）。
+  `R__` 快照是手工维护的 SQL 资源，写在各功能模块的 `src/main/resources/db/migration{,-sqlite}` 下。
+- 修改 `runtime_resource` 契约（`definition` 结构、权限键、路由）时，必须同时补 `runtime-crud` 的
+  Kotlin 单测（`./kotlin test -m runtime-crud`）与前端浏览器验收（`cd ui && npm run test:runtime-crud:browser`）。
 
 ## Controller 归属
 
@@ -64,17 +84,17 @@
 - `call.respond*` 必须作为独立响应语句，不得内联在单行路由块、`return`、Elvis 表达式或其他调用中。
 - 请求解析、参数转换、Service 调用、响应对象构造和 `call.respond*` 发送必须分成独立语句，一行只表达一个逻辑步骤。
 - `call.respond*` 只传入已经准备好的值或响应元数据，禁止在参数中直接调用 `call.receive*`、Service、构造器或转换函数；流式响应 API 要求的 writer lambda 除外。
-- 生成路由必须由生成器直接产出上述形态，不得修改生成产物补救。
+- 存量 `generated/*.kt` 按手写源码维护，改它们时同样要满足上述形态；不要为了「保留生成风格」把内联写法留在里面。
 
 ## 模块归属（后端 lib / 前端 packages）
 
 业务放 `biz`、系统放 `system`、通用放 `common`：后端在 `lib/{biz,system,common}/<name>`，前端在 `packages/{biz,system,common}/<name>`。一个功能只落一处，两个目录树用同一套 `<name>` 归属。
 
-- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换租户即无意义。后端 `lib/biz/{iot,iot-driver,iot-workorder,report,scada,site}`；前端 `packages/biz/{iot,scada-ui}`。
+- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换租户即无意义。后端 `lib/biz/{iot,iot-driver,scada}`；前端 `packages/biz/{iot,scada-ui}`。
 - **租户是唯一隔离维度，没有「业务项目」**：`tenant_id`（后端）+ `visit-tenant-id`（传输）就是全部隔离语义，天津北玻、水处理厂各自是一个租户。此前的 `iot_project` / `project_id` / 顶栏项目下拉 / `lib/biz/biz-project` / `packages/biz/project` 已整体退役，`V20261111_180000`、`V20261111_190000`、`V20261111_193000` 负责数据与元数据侧的清理。全局租户切换归 `packages/system/system-tenant`（`src/components/TenantSelect.vue`），宿主只消费，不再有第二个项目上下文。
   唯一约束一律「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）；跨租户代访问要求 `GET:/system/tenant/**` 或 `*:*`，其余主体看到的是自己租户的数据。需要在新表上做隔离时补 `tenant_id` 与租户内唯一索引，不要再引入第二层分组维度。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-mail,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-api}`。
-- **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,compiler,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,openapi-workbench,permission-meta,cli,element-picker,devtools,runtime-crud,config-center,online-openapi,axios-configuration,page-agent}`。
+- **通用 `common`**：与具体业务无关的技术能力。后端 `lib/common/{cache,crypto,text,database,web,logging,observability,scheduling,security,object-storage,openapi,captcha,plugin,metadata,lowcode,lsi,banner,business-controller,core,crud,dependency-injection,dictionary}`；前端 `packages/common/{ui-kit,canvas-kernel,openapi-workbench,permission-meta,cli,element-picker,devtools,runtime-crud,config-center,online-openapi,axios-configuration,page-agent}`。
 
 判定顺序：有领域模型或业务不变量 → `biz`；是平台自带的通用业务底座 → `system`；只是与领域无关的技术能力（缓存、加密、文本、存储、UI 基础件）→ `common`。
 
@@ -86,11 +106,11 @@
 
 ## 前端页面来源
 
-- Studio 仓库只提供后端 API、OpenAPI 契约、元数据编译器和可复用功能包，不维护、构建或托管独立的 Web 工作台。
+- Studio 仓库只提供后端 API、OpenAPI 契约、运行时元数据（`runtime_resource`）与可复用功能包，不维护、构建或托管独立的 Web 工作台。
 - 宿主前端统一使用 Vue 3。应用壳、路由装配和应用专属页面归宿主仓库的 `ui/`；legacy 的 `apps/<application>/ui` 只属于历史消费仓库布局，不是 Studio 自身的目录。
 - 前端复用一律放 `packages/{biz,system,common}/<name>`（`package.json` + `pages.ts` + `src/`，归属见「模块归属」），宿主按 `package.json.dependencies` 消费包的 `/pages` 导出，由 `pageCatalog()` 统一装配，不复制页面。
 - 与业务数据源无关的通用组件必须下沉 `packages/common/*`，不得在宿主 `ui/` 与 Studio 各留一份；业务特化接口不修改通用组件，按 `packages/vue-component-convention.md` 的 `h(Generic, mergeProps(useAttrs(), derived), useSlots())` 格式透传 attrs 与 slots。
-- 后端复用一律放 `lib/{biz,system,common}/<name>`（归属见「模块归属」）；不再有「全栈库」：`lib/full-stack-{scada,report,site}` 已拆成 `lib/biz/{scada,report,site}` + `packages/biz/scada-ui`；官网管理页面由 official-app 自有前端承担，不回迁 Studio 包。
+- 后端复用一律放 `lib/{biz,system,common}/<name>`（归属见「模块归属」）；不再有「全栈库」：`lib/full-stack-scada` 已拆成 `lib/biz/scada` + `packages/biz/scada-ui`；`lib/biz/site` 与 `lib/biz/iot-workorder` 已整体删除（它们只靠编译期生成器产出实体，退役生成链后无法编译），官网管理页面由 official-app 自有前端承担，不回迁 Studio 包。
 - 功能包内的 `ui` 只存放可被宿主 Vue 工程消费的页面、API 和注册元数据，不得自行引入第二套应用壳或静态资源服务器。
 - 修改后端传输模型或端点时同步生成并校验 OpenAPI；具体客户端生成和页面构建由宿主 Vue 工程负责，Studio 构建链不得恢复前端打包插件。
 
@@ -105,6 +125,6 @@
 
 - 新增能力前按「模块归属」判断它属 `biz`、`system` 还是 `common`，以及属通用库、宿主适配层还是业务应用；禁止把业务实现下沉到 `system`/`common`。
 - 修改公共契约时检查兼容性、可配置性、错误语义和跨宿主复用能力，并提供相应测试。
-- 新增常规业务代码时，确认已优先采用元数据和编译器，且所有手写部分都属于明确的领域逻辑或适配边界。
+- 新增常规业务代码时，先判断能否用运行时元数据（`runtime_resource` + Avue option）覆盖；不能覆盖的交互才写手写页面与手写 Controller，并把手写部分限制在明确的领域逻辑或适配边界内。
 - 检查所有 `call.respond*` 都是独立响应语句，且没有内联请求解析、Service 调用、响应构造或转换逻辑。
 - 完成修改后扫描源码、配置、文档和有效路径，确认没有品牌前缀或业务环境硬编码残留。

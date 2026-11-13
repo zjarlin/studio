@@ -34,9 +34,9 @@ class IotModuleBoundaryTest {
     }
 
     @Test
-    fun `契约保留迁移身份且生产依赖无环`() {
-        val manifest = root.resolve("iot-contracts/module.yaml").readText()
-        assertTrue(manifest.contains("runtimeContractModule: \":lib:biz:iot\""))
+    fun `契约保留迁移脚本`() {
+        // 编译期生成链已退役，module.yaml 不再声明 runtimeContractModule；
+        // 运行时契约仍以可重复迁移（R__）的形式随 iot-contracts 发布，这里只守住这份资产。
         assertTrue(root.resolve("iot-contracts/src/main/resources/db/migration/R__lowcode_runtime_contract_lib_biz_iot.sql").exists())
     }
 

@@ -2,7 +2,7 @@ package site.addzero.platform.lowcode
 
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveText
-import site.addzero.platform.lowcode.generator.LsiLowcodeCustomOperation
+import site.addzero.platform.lowcode.contract.LsiLowcodeCustomOperation
 import site.addzero.platform.web.platformObjectMapper
 import tools.jackson.databind.ObjectMapper
 

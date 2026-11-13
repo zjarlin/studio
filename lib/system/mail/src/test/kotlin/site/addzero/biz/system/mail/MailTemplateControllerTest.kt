@@ -21,7 +21,7 @@ import site.addzero.biz.system.mail.generated.service.MailTemplateService
 import site.addzero.platform.core.LoginPrincipal
 import site.addzero.platform.core.PageResult
 import site.addzero.platform.lowcode.LowcodeRestContract
-import site.addzero.platform.lowcode.generator.LowcodeOperationImplementation
+import site.addzero.platform.lowcode.contract.LowcodeOperationImplementation
 import site.addzero.platform.web.JwtSettings
 import site.addzero.platform.web.JwtTokenService
 import site.addzero.platform.web.RequestCallContextProvider

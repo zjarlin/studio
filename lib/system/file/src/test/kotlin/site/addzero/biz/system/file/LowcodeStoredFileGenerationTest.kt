@@ -4,8 +4,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import site.addzero.platform.lowcode.generator.LowcodeOperationImplementation
-import site.addzero.platform.lowcode.generator.LowcodeOperationTransport
+import site.addzero.platform.lowcode.contract.LowcodeOperationImplementation
+import site.addzero.platform.lowcode.contract.LowcodeOperationTransport
 
 class LowcodeStoredFileGenerationTest {
     @Test

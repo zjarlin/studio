@@ -16,7 +16,6 @@ import {
 // 因此 biz/iot 需要额外一层通配。
 export const STUDIO_NESTED_LIBRARIES = ["./studio/lib/biz/iot/*", "./studio/lib/common/*/*"];
 export const STUDIO_MODULES = [
-  "./studio/build-tools/*",
   "./studio/lib/biz/*",
   ...STUDIO_NESTED_LIBRARIES,
   "./studio/lib/system/*",
@@ -29,6 +28,8 @@ export const STUDIO_PLUGINS = [];
 // 与界面运行时（`runtime_resource` + `lib/common/crud/runtime-crud`）取代，不再有第二套入口。
 // 旧工作区在 init/upgrade 时自动把历史登记改成现行清单。
 export const RETIRED_STUDIO_MODULE_PATHS = Object.freeze({
+  // 元数据代码生成器已退役，build-tools 目录整体删除；历史工作区 register 时自动摘除。
+  "./studio/build-tools/*": null,
   "./studio/apps/client-contract": null,
   "./studio/apps/dev-host": null,
   "./studio/tools/client-contract": null,

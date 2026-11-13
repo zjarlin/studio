@@ -904,8 +904,8 @@ function studioModuleDirectories(root) {
       walk(child);
     }
   };
-  // Studio 只提供可复用库与构建工具；studio/tools 已退役，不再有需要单独核对的工具模块。
-  for (const category of ["studio/build-tools", "studio/lib"]) {
+  // Studio 只提供可复用库；studio/tools 与 studio/build-tools 均已退役，不再有需要单独核对的模块。
+  for (const category of ["studio/lib"]) {
     walk(category);
   }
   return found.sort();

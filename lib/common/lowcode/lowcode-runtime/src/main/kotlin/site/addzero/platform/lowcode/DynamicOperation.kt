@@ -7,8 +7,8 @@ import io.ktor.server.request.httpMethod
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.route
-import site.addzero.platform.lowcode.generator.LowcodeHttpMethod
-import site.addzero.platform.lowcode.generator.LsiLowcodeCustomOperation
+import site.addzero.platform.lowcode.contract.LowcodeHttpMethod
+import site.addzero.platform.lowcode.contract.LsiLowcodeCustomOperation
 import site.addzero.platform.web.dynamicApiRoute
 import site.addzero.platform.web.platformObjectMapper
 import tools.jackson.databind.ObjectMapper

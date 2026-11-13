@@ -1,7 +1,5 @@
 modules:
-  - ./build-tools/*
   - ./lib/biz/*
   - ./lib/biz/iot/*
   - ./lib/common/*/*
   - ./lib/system/*
-

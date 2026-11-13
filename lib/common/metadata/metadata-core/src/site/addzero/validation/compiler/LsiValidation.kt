@@ -1,4 +1,4 @@
-package site.addzero.validation.compiler
+package site.addzero.validation
 
 import kotlinx.serialization.Serializable
 

@@ -106,7 +106,6 @@ function createStudioRepository() {
   git(repository, "init", "-q", "-b", "main");
   writeFileSync(path.join(repository, "README.md"), "# code-studio fixture\n");
   mkdirSync(path.join(repository, "modules"));
-  mkdirSync(path.join(repository, "build-tools"));
   cpSync(PACKAGE_ROOT, path.join(repository, "packages", "common", "cli"), {
     recursive: true,
     filter: (source) => path.basename(source) !== "node_modules",
@@ -375,7 +374,8 @@ test("init preserves existing YAML and is idempotent", () => {
   assert.equal(project.modules.filter((entry) => entry === "./studio/lib/common/*/*").length, 1);
   assert.equal(project.modules.filter((entry) => entry === "./studio/lib/system/*").length, 1);
   assert.equal(project.modules.filter((entry) => entry === "./studio/lib/biz/iot/*").length, 1);
-  assert.equal(project.modules.filter((entry) => entry === "./studio/build-tools/*").length, 1);
+  // 元数据代码生成器已退役：build-tools 不再登记为模块。
+  assert.equal(project.modules.includes("./studio/build-tools/*"), false);
   assert.equal(project.modules.includes("./lib/*"), false);
   // 构建产物与依赖目录必须在首次 `git add` 前就被忽略，否则新仓库会把 build/ 与 node_modules 装进去。
   // local.yaml 不再产出（元数据库已下线），基线里只剩构建产物与依赖目录。
@@ -563,7 +563,6 @@ test("add app creates a companion library and autonomous contributors", () => {
     "./apps/*",
     "./lib/*",
     "./lib/*/*",
-    "./studio/build-tools/*",
     "./studio/lib/biz/*",
     "./studio/lib/biz/iot/*",
     "./studio/lib/common/*/*",

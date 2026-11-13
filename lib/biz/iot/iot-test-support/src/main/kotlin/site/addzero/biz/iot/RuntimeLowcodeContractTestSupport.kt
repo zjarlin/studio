@@ -2,9 +2,9 @@ package site.addzero.biz.iot
 import site.addzero.iot.driver.*
 
 import site.addzero.platform.lowcode.LowcodeRestContract
-import site.addzero.platform.lowcode.generator.LowcodeRuntimeContractMigrationParser
-import site.addzero.platform.lowcode.generator.LowcodeRuntimeContractSnapshot
-import site.addzero.platform.lowcode.generator.toLowcodeRestContract
+import site.addzero.platform.lowcode.contract.LowcodeRuntimeContractMigrationParser
+import site.addzero.platform.lowcode.contract.LowcodeRuntimeContractSnapshot
+import site.addzero.platform.lowcode.contract.toLowcodeRestContract
 
 fun runtimeModelContract(modelCode: String): LowcodeRestContract =
     runtimeSnapshot.routes.getValue(modelCode).toLowcodeRestContract()

@@ -1,7 +1,6 @@
 modules:
   - ./business
   - ./sample
-  - ./studio/build-tools/*
   - ./studio/lib/*/*
   - ./studio/lib/biz/iot/*
   - ./studio/lib/*

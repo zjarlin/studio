@@ -18,7 +18,7 @@ class RespondCallConventionTest {
                 path.isRegularFile() &&
                     path.toString().endsWith(".kt") &&
                     path.toString().contains("/src/main/kotlin/") &&
-                    !path.toString().contains("/lib/common/compiler/")
+                    !path.toString().contains("/lib/common/lsi/")
             }.forEach { path ->
                 Files.readAllLines(path).forEachIndexed { index, line ->
                     val match = RESPONSE_CALL.find(line) ?: return@forEachIndexed

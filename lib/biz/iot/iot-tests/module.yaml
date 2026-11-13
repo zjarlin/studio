@@ -9,6 +9,6 @@ test-dependencies:
   - ..
   - ../iot-test-support
   - ../protocol-reader
-  - ../../../common/compiler/lowcode-contract-migration
+  - ../../../common/lsi/lowcode-contract-migration
   - $libs.ktor.server.test.host
 

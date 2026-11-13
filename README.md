@@ -159,8 +159,12 @@ An npm trusted publisher can only be configured after the package exists. Bootst
 - `lib/{biz,system,common}`: reusable backend libraries, split into business, system, and common buckets.
 - `packages/{biz,system,common}`: reusable frontend packages, split into business, system, and common buckets.
 - `lib/common/metadata/metadata-core`: JVM/Wasm shared API contracts and pure LSI metadata.
-- `lib/common/compiler` and feature directories: LSI compilers, runtime contracts and embedded server. There is no separate development-host module: interfaces are read at runtime from `/v3/api-docs` and imported into the page/interface library, then bound on the canvas.
-- `build-tools`: incremental Amper plugins.
+- `lib/common/lsi` and feature directories: runtime LSI contracts (route/contract snapshots, validation rules) and the embedded server. There is no separate development-host module: interfaces are read at runtime from `/v3/api-docs` and imported into the page/interface library, then bound on the canvas.
+- `lib/common/crud/runtime-crud` + `packages/common/runtime-crud`: runtime metadata CRUD. A UI page is one
+  `runtime_resource(code, definition)` row whose `definition` is a native Avue `option`; the backend runs
+  parameterized JDBC against an existing table. PostgreSQL and SQLite only.
+- `build-tools`: **removed on 2026-11-13** together with the whole code-generation chain
+  (`source-generation`, `dto-analysis`, `web-ui`). Do not reintroduce compiler plugins here.
 - `packages/common/cli`: public `code-studio` npm package.
 - `packages/common/openapi-workbench`: framework-neutral OpenAPI inspection and TypeScript generation utilities.
 - `packages/common/permission-meta`: Vue 3 build-time `v-meta` collector that emits a tree-shaped permission metadata file and injects stable ids into the runtime `v-permission-meta` directive.
