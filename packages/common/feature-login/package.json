@@ -1,0 +1,25 @@
+{
+  "name": "@zjarlin/feature-login",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "登录页展示能力：布局/品牌/背景/欢迎区渲染、设置面板与配置导出；账号登录表单仍在 @zjarlin/ui-kit 的 features/account",
+  "exports": {
+    ".": "./src/index.ts",
+    "./page": "./src/page.ts",
+    "./presentation": "./src/presentation.ts",
+    "./settings": "./src/settings.ts",
+    "./preview": "./src/preview.ts",
+    "./messages": "./src/messages.ts",
+    "./export": "./src/export.mjs",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  }
+}

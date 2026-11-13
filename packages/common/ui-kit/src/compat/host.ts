@@ -10,6 +10,7 @@ import {
   configureHostUser,
   configureIconRenderer,
   type DictDataType,
+  type HostComponentMap,
   type HostUserProfile
 } from '@ui-kit/host'
 import type { AppConfigLike, AppSettings } from '@ui-kit/host/types'
@@ -67,6 +68,13 @@ export interface HostPortBindings {
    * 一个可 append 的节点；画不出时返回 `null`/`undefined`，由 Icon 保留空 span 兜底。
    */
   iconify: { renderSVG: (icon: string) => SVGElement | null | undefined }
+  /**
+   * 功能包提供的组件端口（目前是登录页的 `LoginSettings` / `LoginPreview`）。
+   *
+   * `SettingsDrawer` 属于共享壳，它需要「登录页」页签，但不能 import `@zjarlin/feature-login`
+   * —— 那会让 ui-kit 依赖功能包成环。所以实现由宿主传进来；没装的宿主拿到占位组件。
+   */
+  components?: Partial<HostComponentMap>
 }
 
 let installed = false
@@ -137,7 +145,7 @@ export const installHostPorts = (bindings: HostPortBindings): void => {
   configureHostUser({ useUserStore })
   configureHostStorage({ useCache, CACHE_KEY })
   // Icon / DictTag 的唯一实现在 ui-kit，宿主只做全局注册与端口注册。
-  configureHostComponents({ Icon, DictTag })
+  configureHostComponents({ Icon, DictTag, ...bindings.components })
   // ui-kit 的 Icon 把 iconify 图标交给宿主端口渲染。少了这一句，所有 `<Icon icon="ep:...">`
   // 都只会留下空的 data-icon span：按钮还在、能点，但完全看不见。
   configureIconRenderer({ renderSVG: bindings.iconify.renderSVG })

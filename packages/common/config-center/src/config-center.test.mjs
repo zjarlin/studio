@@ -4,11 +4,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  DEFAULT_LOGIN_CONFIGURATION,
+  normalizeLoginConfiguration,
   readEnvelope,
   normalizeBasePath,
   normalizeRuntimeConfiguration,
   readBuildConfiguration,
-  resolveRuntimeConfigUrl
+  resolveRuntimeConfigUrl,
+  validateLoginConfiguration
 } from './index.ts'
 
 const build = {
@@ -174,4 +177,75 @@ test('包络 code 非 0 时配置中心落回默认值而不是声称 remote', a
   assert.equal(center.loaded, false)
   assert.equal(center.value.title, '默认标题')
   assert.match(String(center.error?.message), /未登录/)
+})
+
+// —— 登录页展示配置（`login.mjs`）——
+//
+// 契约放在配置中心而不是登录页包里：`@zjarlin/ui-kit` 的配置端口只需要形状，
+// `@zjarlin/feature-login` 需要归一化与校验；两边共用同一份，避免 ui-kit 反向依赖功能包。
+// 这三条对应真实事故：历史偏好写坏一个字段导致整页回默认值、`javascript:` 图片地址被当资源、
+// CLI 参数拼写错误静默进入生成结果。
+
+test('登录页偏好：损坏字段回落默认值，合法自定义保留', () => {
+  assert.deepEqual(normalizeLoginConfiguration(undefined), DEFAULT_LOGIN_CONFIGURATION)
+  const application = { ...DEFAULT_LOGIN_CONFIGURATION, formTitle: '应用登录', showTenant: true }
+  const result = normalizeLoginConfiguration(
+    {
+      layout: 'centered',
+      formTitle: null,
+      showTenant: 'false',
+      backgroundOverlay: Infinity,
+      heroImage: 'javascript:alert(1)'
+    },
+    application
+  )
+  assert.equal(result.layout, 'centered')
+  assert.equal(result.formTitle, '应用登录')
+  assert.equal(result.showTenant, true)
+  assert.equal(result.heroImage, '')
+  assert.equal(result.backgroundOverlay, 0.25)
+  assert.deepEqual(normalizeLoginConfiguration([]), DEFAULT_LOGIN_CONFIGURATION)
+})
+
+test('登录页配置校验：未知字段、错类型、非受支持协议、账号密码型 URL 全部报错', () => {
+  for (const input of [
+    null,
+    [],
+    { captchaEnabled: false },
+    { showHero: 1 },
+    { backgroundColor: 'red' },
+    { backgroundImage: '//external.invalid/a.png' },
+    { heroImage: 'https://name:pass@example.invalid/logo.png' }
+  ]) {
+    assert.throws(() => validateLoginConfiguration(input), /login configuration/)
+  }
+  assert.equal(
+    validateLoginConfiguration({ backgroundImage: 'https://example.invalid/a.png' })
+      .backgroundImage,
+    'https://example.invalid/a.png'
+  )
+})
+
+test('登录页归一化器是配置中心内置的：宿主不传 normalizers 也会递归收敛 login 段', async () => {
+  const { createConfigurationCenter } = await import('./index.ts')
+  const center = createConfigurationCenter({
+    build,
+    defaults: { title: '', login: DEFAULT_LOGIN_CONFIGURATION },
+    fetcher: async () =>
+      new Response(
+        JSON.stringify({
+          code: 0,
+          data: { login: { layout: 'centered', showTenant: 'yes', heroTitle: '远程标题' } }
+        })
+      )
+  })
+  await center.load()
+  const login = center.value.login
+  assert.equal(center.source, 'remote')
+  assert.equal(login.layout, 'centered')
+  assert.equal(login.heroTitle, '远程标题')
+  // 字符串冒充布尔值必须被丢掉，回落到内置默认值（而不是把 'yes' 当真值）。
+  assert.equal(login.showTenant, DEFAULT_LOGIN_CONFIGURATION.showTenant)
+  // 没下发的字段仍取内置默认值，而不是 undefined。
+  assert.equal(login.formTitle, DEFAULT_LOGIN_CONFIGURATION.formTitle)
 })

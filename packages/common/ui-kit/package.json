@@ -68,6 +68,7 @@
     "@vueuse/core": "^10.9.0",
     "@wangeditor/editor": "^5.1.23",
     "@wangeditor/editor-for-vue": "^5.1.10",
+    "@zjarlin/config-center": "workspace:*",
     "@zjarlin/devtools": "workspace:*",
     "@zjarlin/iot-ui": "workspace:*",
     "@zjarlin/page-agent": "workspace:*",

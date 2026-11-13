@@ -135,6 +135,24 @@ importers:
         specifier: ~5.9.3
         version: 5.9.3
 
+  packages/common/feature-login:
+    dependencies:
+      '@element-plus/icons-vue':
+        specifier: ^2.3.1
+        version: 2.3.2(vue@3.5.44(typescript@5.9.3))
+      '@zjarlin/config-center':
+        specifier: workspace:*
+        version: link:../config-center
+      '@zjarlin/ui-kit':
+        specifier: workspace:*
+        version: link:../ui-kit
+      element-plus:
+        specifier: ^2.9.0
+        version: 2.14.7(vue@3.5.44(typescript@5.9.3))
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.44(typescript@5.9.3)
+
   packages/common/online-openapi:
     dependencies:
       '@zjarlin/ui-kit':
@@ -226,6 +244,9 @@ importers:
       '@wangeditor/editor-for-vue':
         specifier: ^5.1.10
         version: 5.1.12(@wangeditor/editor@5.1.23)(vue@3.5.44(typescript@5.9.3))
+      '@zjarlin/config-center':
+        specifier: workspace:*
+        version: link:../config-center
       '@zjarlin/devtools':
         specifier: workspace:*
         version: link:../devtools

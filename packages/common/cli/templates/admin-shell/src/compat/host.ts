@@ -31,6 +31,11 @@ import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
 import { messages } from './messages'
 import { t as shellTranslate } from '@/locales'
 import { accountState } from '@/features/account/account'
+// 登录页是独立功能包：页面/设置面板/预览弹窗/词条都在 `@zjarlin/feature-login`。
+// 共享壳（ui-kit 的 SettingsDrawer）不能 import 功能包，所以由宿主在这里注入成组件端口。
+import LoginSettings from '@zjarlin/feature-login/settings'
+import LoginPreview from '@zjarlin/feature-login/preview'
+import { messages as loginMessages } from '@zjarlin/feature-login/messages'
 
 /**
  * 宿主端口注入。
@@ -92,13 +97,16 @@ export const installHostPorts = (): void => {
     // 演示枚举由 `features/system-demo` 种植，API 模式由布局拉取后覆盖，宿主没有独立重置入口。
     resetDict: async () => {}
   })
-  // 两个应用壳的扁平词条表：宿主壳词条优先，包内旧键走 compat/messages。
-  configureHostI18n((key: string) => messages[key] ?? shellTranslate(key))
+  // 三个扁平词条表：宿主壳词条优先，其次是功能包词条（登录页 `login.*`），最后是 compat/messages。
+  // 词条与用到它们的组件必须同包 —— 登录页搬进 `@zjarlin/feature-login` 后，`login.*`
+  // 也跟着搬过去，壳不再持有副本。
+  configureHostI18n((key: string) => messages[key] ?? loginMessages[key] ?? shellTranslate(key))
   configureHostPermission({ checkPermi, checkRole })
   configureHostUser({ useUserStore })
   configureHostStorage({ useCache, CACHE_KEY })
   // Icon / DictTag 的唯一实现在 ui-kit，宿主只做全局注册与端口注册。
-  configureHostComponents({ Icon, DictTag })
+  // 登录页的设置面板与预览弹窗由功能包实现，这里注册成端口给共享壳取用。
+  configureHostComponents({ Icon, DictTag, LoginSettings, LoginPreview })
   // iconify 集合的渲染来自本宿主的 purge-icons 构建插件；ui-kit 的 Icon 只认端口。
   configureIconRenderer({ renderSVG: (icon, options) => Iconify.renderSVG(icon, options) })
   // 宿主 axios 门面的方法集与 ui-kit `RequestClient` 同形（download 返回 Blob）。

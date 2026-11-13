@@ -3,10 +3,15 @@ import { ref, watch } from 'vue'
 import { appConfig, resetSettings, settings, settingsSaveState } from '@ui-kit/host/config'
 import { t } from '@ui-kit/locales/index.ts'
 import LogoPicker from './LogoPicker.vue'
-import LoginSettings from '@ui-kit/features/login/LoginSettings.vue'
-import LoginPresentation from '@ui-kit/features/login/LoginPresentation.vue'
 import DevToolsSection from '@studio/common/devtools/src/DevToolsSection.vue'
+import { hostComponent } from '@ui-kit/host/components'
 import { devtoolsVisible } from '@ui-kit/utils/devtools'
+
+// 登录页的设置面板与预览弹窗属于功能包 `@zjarlin/feature-login`，宿主在
+// `installHostPorts` 时注册成这两个组件端口。这里只用端口取用、不 import 功能包：
+// 反过来会让 ui-kit 依赖功能包（ui-kit ← feature-login 成环）。
+const LoginSettings = hostComponent('LoginSettings')
+const LoginPreview = hostComponent('LoginPreview')
 
 const props = withDefaults(
     defineProps<{ initialSection?: 'appearance' | 'login'; loginPage?: boolean }>(),
@@ -91,7 +96,7 @@ const updateThemeColor = (color: string | null) => {
                 </template>
             </ElTabPane>
             <ElTabPane :label="t('login.tab')" name="login" lazy>
-                <LoginSettings v-if="section === 'login'" :preview-available="!loginPage"
+                <component :is="LoginSettings" v-if="section === 'login'" :preview-available="!loginPage"
                     @preview="previewVisible = true" @loading="loginImageLoading = $event" />
             </ElTabPane>
         </ElTabs>
@@ -106,59 +111,11 @@ const updateThemeColor = (color: string | null) => {
             <ElButton type="primary" @click="visible = false">{{ t('settings.done') }}</ElButton>
         </template>
     </ElDrawer>
-    <ElDialog v-model="previewVisible" :title="t('login.preview')" width="min(1180px, 96vw)" top="3vh" append-to-body
-        class="login-preview-dialog" destroy-on-close>
-        <p class="login-preview-hint">{{ t('login.previewHint') }}</p>
-        <div class="login-preview-surface">
-            <LoginPresentation embedded :configuration="settings.login">
-                <ElForm label-position="top" disabled @submit.prevent>
-                    <ElFormItem :label="t('account.username')">
-                        <ElInput :placeholder="t('login.previewUsername')" :aria-label="t('account.username')"
-                            size="large" />
-                    </ElFormItem>
-                    <ElFormItem :label="t('account.password')">
-                        <ElInput :placeholder="t('login.previewPassword')" :aria-label="t('account.password')"
-                            type="password" size="large" />
-                    </ElFormItem>
-                    <ElFormItem v-if="settings.login.showTenant" :label="t('account.tenantId')">
-                        <ElInput :placeholder="t('login.previewTenant')" :aria-label="t('account.tenantId')"
-                            size="large" />
-                    </ElFormItem>
-                    <ElCheckbox v-if="settings.login.rememberAccount" class="login-preview-remember">{{
-                        t('login.previewRemember')
-                        }}</ElCheckbox>
-                    <ElButton type="primary" size="large" class="login-preview-submit">{{
-                        t('account.login')
-                        }}</ElButton>
-                </ElForm>
-            </LoginPresentation>
-        </div>
-    </ElDialog>
+    <component :is="LoginPreview" v-model="previewVisible" />
 </template>
 
 <style scoped>
 .settings-tabs :deep(.el-tabs__header) {
     margin-bottom: 24px;
-}
-
-.login-preview-hint {
-    margin-bottom: 14px;
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
-}
-
-.login-preview-surface {
-    overflow: hidden;
-    border: 1px solid var(--panel-border-color);
-    border-radius: 16px;
-}
-
-.login-preview-remember {
-    margin-bottom: 18px;
-}
-
-.login-preview-submit {
-    display: block;
-    width: 100%;
 }
 </style>

@@ -28,6 +28,7 @@
     "@vueuse/core": "^10.9.0",
     "@zjarlin/config-center": "file:../studio/packages/common/config-center",
     "@zjarlin/devtools": "file:../studio/packages/common/devtools",
+    "@zjarlin/feature-login": "file:../studio/packages/common/feature-login",
     "@zjarlin/element-picker": "file:../studio/packages/common/element-picker",
     "@zjarlin/permission-meta": "file:../studio/packages/common/permission-meta",
     "@zjarlin/system-api": "file:../studio/packages/system/system-api",

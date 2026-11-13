@@ -21,6 +21,26 @@ declare module '@iot/**/*.vue' {
   export default component
 }
 
+// 登录页功能包（`@zjarlin/feature-login`）的三个 .vue 入口同理：路由与组件端口只依赖
+// 「是个 Vue 组件」这一事实，包内部类型由包自身（studio 的 typecheck）负责。
+declare module '@zjarlin/feature-login/page' {
+  import type { DefineComponent } from 'vue'
+  const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>
+  export default component
+}
+
+declare module '@zjarlin/feature-login/settings' {
+  import type { DefineComponent } from 'vue'
+  const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>
+  export default component
+}
+
+declare module '@zjarlin/feature-login/preview' {
+  import type { DefineComponent } from 'vue'
+  const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>
+  export default component
+}
+
 declare module '@zjarlin/devtools/DevToolsSection.vue' {
   import type { DefineComponent } from 'vue'
   const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>

@@ -15,6 +15,7 @@ import {
   normalizeRuntimeConfiguration,
   normalizeThemeColor
 } from './normalize.mjs'
+import { DEFAULT_LOGIN_CONFIGURATION, normalizeLoginConfiguration } from './login.mjs'
 import { resolveRuntimeConfigUrl, type BuildConfiguration } from './env.ts'
 
 /** 归一化器：把某个键的候选值收敛成合法值，非法时返回 fallback。 */
@@ -63,10 +64,15 @@ export function withRuntimeDefaults(
 }
 
 // 主题色只认六位十六进制；DevTools 段整体校验，写坏一段就回落默认。
+//
+// `login` 是内置的：它的契约同时被 `@zjarlin/ui-kit`（配置端口的形状）与
+// `@zjarlin/feature-login`（页面与设置面板）使用，落在 UI 包里会让 ui-kit 依赖功能包成环。
+// 宿主不再需要自己传一个 `normalizers.login`（传了会覆盖这里的实现，仍然支持）。
 const BASE_NORMALIZERS: Record<string, ConfigurationNormalizer> = {
   themeColor: (value, fallback) =>
     normalizeThemeColor(value, typeof fallback === 'string' ? fallback : '#409eff'),
-  devtools: (value, fallback) => normalizeDevToolsConfiguration(value, fallback)
+  devtools: (value, fallback) => normalizeDevToolsConfiguration(value, fallback),
+  login: (value, fallback) => normalizeLoginConfiguration(value, fallback)
 }
 
 /**
@@ -120,3 +126,9 @@ export {
   normalizeRuntimeConfiguration,
   normalizeThemeColor
 } from './normalize.mjs'
+export {
+  DEFAULT_LOGIN_CONFIGURATION,
+  normalizeLoginConfiguration,
+  validateLoginConfiguration,
+  type LoginConfiguration
+} from './login.mjs'

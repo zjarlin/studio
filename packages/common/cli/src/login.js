@@ -1,3 +1,14 @@
+// 登录页展示配置的契约（默认值 + 归一化 + 校验）—— CLI 自带的一份。
+//
+// 为什么不直接 import 兄弟包 `@zjarlin/config-center`：
+// - CLI 是独立 npm 发布物，运行位置可能是 `node_modules/code-studio/`（bin 启动器旁挂安装）
+//   或 init 出来的工作区里只有 `packages/common/cli`，两种场景上溯都找不到 `config-center`；
+// - `@zjarlin/config-center` 没有发布到 registry，写进依赖也不可能装上。
+//
+// 所以这里是**有意复制**：`config-center/src/login.mjs` 是给浏览器半边用的同源事实，
+// 两边靠 `test/login-contract.test.js` 钉住（默认值、字段集、归一化结果、报错必须一致）。
+// 改任何一边都要同步另一边，否则那条测试会红。
+
 export const DEFAULT_LOGIN_CONFIGURATION = Object.freeze({
   layout: 'split',
   panelPosition: 'right',

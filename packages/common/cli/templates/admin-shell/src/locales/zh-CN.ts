@@ -62,6 +62,9 @@ export const messages: Record<string, string> = {
   'home.navigationDescription': '通过左侧菜单和面包屑，始终知道自己身在何处。',
   'home.preferenceTitle': '记住你的偏好',
   'home.preferenceDescription': '界面设置会自动保存，下次打开继续使用。',
+  // 设置抽屉的「登录页」页签标题：`SettingsDrawer` 自己渲染它，所以留在壳词条里；
+  // 页签里的表单文案随组件在 `@zjarlin/feature-login` 的 messages 里。
+  'login.tab': '登录页',
   'settings.title': '个性化设置',
   'settings.description': '调整当前应用的显示与操作习惯，修改即时生效。',
   'settings.brand': '应用标识',

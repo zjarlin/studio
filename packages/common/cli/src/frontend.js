@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOGIN_OPTIONS, resolveLoginDefaults } from "./frontend-login.js";
-import { validateLoginConfiguration } from "../templates/admin-shell/src/features/login/config.mjs";
+import { validateLoginConfiguration } from "./login.js";
 
 export const FRONTEND_FILE = ".code-studio/frontend.json";
 export const FRONTEND_OPTIONS = ["frontend", "app-title", "app-logo", "theme-color", "ui-base", "api-base", ...LOGIN_OPTIONS];

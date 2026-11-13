@@ -1,6 +1,5 @@
 import { messages as shellMessages } from './zh-CN'
 import { messages as accountMessages } from '@ui-kit/features/account/messages'
-import { messages as loginMessages } from '@ui-kit/features/login/messages'
 import { messages as scadaMessages } from '@zjarlin/scada-ui/src/i18n/messages'
 import { zhCN as iotAssemblyMessages } from '@iot/views/iot/assembly/messages'
 import { zhCN as iotModelMessages } from '@iot/views/iot/assembly/modelMessages'
@@ -18,7 +17,11 @@ import { flattenMessages } from './flatten.mjs'
 export const messages: Record<string, string> = {
   ...shellMessages,
   ...accountMessages,
-  ...loginMessages,
+  // 注意：登录页词条（`login.*`）不在这里 —— 它们随登录页组件一起搬进了
+  // `@zjarlin/feature-login`（词条与用它们的组件必须同包，否则没装功能包的宿主
+  // 只能看到直出的键名）。该包的组件用自己的 `t()` 兜底；宿主若要让 vue-i18n 也
+  // 解析 `login.*`，需自行把 `@zjarlin/feature-login/messages` 合并进
+  // `configureHostI18n`（水处理宿主当前没合并，见 `ui/src/main.ts`）。
   // 组态画布与其余 studio 页面共用一份词条；键本身就是 `scada.*` 扁平键。
   ...scadaMessages,
   // IoT 页面包的词条按模块自带命名空间（iotAssembly / iotModels / iotSetup / iotIngestion）。

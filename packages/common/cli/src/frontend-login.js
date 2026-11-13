@@ -1,6 +1,9 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { validateLoginConfiguration } from "../templates/admin-shell/src/features/login/config.mjs";
+// 契约是本包自带的 `./login.js`：CLI 作为独立 npm 发布物，不能依赖 studio 里的兄弟包
+// （`@zjarlin/config-center` 未发布，且 bin 启动器的安装目录旁根本没有它）。
+// 两边一致性由 test/login-contract.test.js 钉住。
+import { validateLoginConfiguration } from "./login.js";
 
 export const LOGIN_OPTIONS = ["login-config", "login-layout", "login-background", "login-background-color", "login-hero-image", "login-title"];
 const IMAGE_FIELDS = { backgroundImage: "login-background", heroImage: "login-hero" };

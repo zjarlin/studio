@@ -178,6 +178,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
         '@ui-kit': path.join(resolveStudioPackages(), 'common', 'ui-kit', 'src'),
         // 运行期配置中心：指向包源码，不依赖 node_modules 里是否已装 file: 依赖。
         '@zjarlin/config-center': path.join(resolveStudioPackages(), 'common', 'config-center', 'src'),
+        // 登录页功能包：路由与组件端口都从这里取，同样直指包源码。
+        '@zjarlin/feature-login': path.join(resolveStudioPackages(), 'common', 'feature-login', 'src'),
         // 系统管理 REST 的唯一实现在 @zjarlin/system-api，页面包与宿主都直接 import。
         '@zjarlin/system-api': path.join(resolveStudioPackages(), 'system', 'system-api', 'src')
       },

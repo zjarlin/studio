@@ -25,6 +25,9 @@
       // 运行期配置中心：file: 依赖的源码在 studio 子模块里，指向 node_modules 的软链即可。
       "@zjarlin/config-center": ["node_modules/@zjarlin/config-center/src/index.ts"],
       "@zjarlin/config-center/*": ["node_modules/@zjarlin/config-center/src/*"],
+      // 登录页功能包：`./page` / `./settings` / `./preview` / `./messages` 都是包的 exports 子路径。
+      "@zjarlin/feature-login": ["node_modules/@zjarlin/feature-login/src/index.ts"],
+      "@zjarlin/feature-login/*": ["node_modules/@zjarlin/feature-login/src/*"],
       // 系统管理 REST 的唯一实现（宿主直接引用，不再保留 src/api 转发层）。
       "@zjarlin/system-api/*": ["node_modules/@zjarlin/system-api/src/*"],
       // file: 依赖的源码在 studio 子模块里，它自身的裸依赖（element-plus、@vue/devtools-* 等）

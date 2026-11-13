@@ -1,6 +1,24 @@
-# 登录页展示
+# @zjarlin/feature-login · 登录页展示
 
-`LoginPresentation.vue` 负责布局与品牌展示，`LoginSettings.vue` 提供配置编辑器。真实账号登录与验证码交互由 `features/account/LoginForm.vue` 负责，页面只组合这两个组件。
+本包是**独立的登录页展示能力包**，不是 `@zjarlin/ui-kit` 的子目录。`LoginPresentation.vue` 负责布局与品牌展示，`LoginSettings.vue` 提供配置编辑器，`LoginPage.vue` 是可直接挂载的路由页。
+
+真实账号登录与验证码交互仍由 `@zjarlin/ui-kit` 的 `features/account/LoginForm.vue` 负责；本包只组合展示层与设置面板，不持有任何账号、密码、令牌或验证码状态。
+
+## 入口
+
+`package.json` 的 `exports` 就是宿主与 CLI 模板的唯一接入面：
+
+| 子路径           | 内容                                                             |
+| ---------------- | ---------------------------------------------------------------- |
+| `.`              | `src/index.ts`，公开组件与配置契约的再导出                       |
+| `./page`         | `LoginPage.vue`，路由页（宿主懒加载挂载，不传 props）            |
+| `./presentation` | `LoginPresentation.vue`，纯展示层，接收 `configuration` 与插槽   |
+| `./settings`     | `LoginSettings.vue`，宿主注入给 `SettingsDrawer` 的「登录页」页签 |
+| `./preview`      | `LoginPreviewDialog.vue`，宿主注入给 `SettingsDrawer` 的预览弹窗  |
+| `./messages`     | `messages.ts`，登录页词条（由宿主 locales 合并）                  |
+| `./export`       | `export.mjs`，把展示配置导出为可复用 JSON（内嵌本地图片）         |
+
+`./settings` 与 `./preview` 之所以走 `@ui-kit/host` 的组件端口，是因为 `SettingsDrawer` 属于共享壳：它需要「登录页」页签，但不能 import 功能包，否则 `ui-kit ← feature-login` 成环。
 
 ## 配置与预览
 
@@ -18,7 +36,7 @@
 | `showThemeToggle`                           | 显示主题切换按钮                               |
 | `showFooter`、`footer`                      | 显示独立的登录页脚                             |
 
-默认值、类型和字段校验统一在 `config.mjs` 与 `config.d.mts` 中定义。修改编辑器应同时遵守该契约。「恢复登录页默认」仅恢复当前应用的登录页默认值；抽屉底部的恢复默认按钮恢复整个应用设置。
+默认值、类型和字段校验统一在 `@zjarlin/config-center` 的 `login.mjs` / `login.d.mts` 中定义（`config-center` 已把它收进内置 normalizer，宿主不需要再传 `normalizers.login`）。修改编辑器应同时遵守该契约。「恢复登录页默认」仅恢复当前应用的登录页默认值；抽屉底部的恢复默认按钮恢复整个应用设置。
 
 「导出配置」下载归一化后的平铺登录展示 JSON，可作为 CLI 的 `--login-config` 文件复用。同源本地图片会按部署前缀读取并转为 data URL，换目录、换应用时无需复制图片；已有 data URL 和 HTTP(S) 图片地址保持不变。导出兼容 CLI 的单张 5 MB 图片上限；图片不可访问、格式不支持或过大时会显示错误，不下载残缺配置。导出内容不包含账号、密码、令牌、验证码状态或验证码安全设置。
 
@@ -39,4 +57,8 @@
 
 ## 源码维护
 
-源头为 `packages/cli/templates/admin-shell`。请在模板中修改，再通过 CLI 重新生成应用，不直接补丁生成目录。验证包括模板 ESLint/Prettier、生成应用的完整类型检查，以及登录页和设置预览的浏览器工作流。
+源头就是本包，宿主不再持有副本（CLI 模板改为依赖 `@zjarlin/feature-login`）；改这里所有宿主同时生效，宿主导出面见 `package.json` 的 `exports`（`./page`、`./presentation`、`./settings`、`./preview`、`./messages`、`./export`）。
+
+包内引用 `@zjarlin/config-center` 的配置契约时**必须走相对源码路径** `../../config-center/src/login.mjs`（从 `src/` 出发退两级），因为 `studio/node_modules` 不保证存在，裸包名在 `node --test` 下解析不到。
+
+验证包括 `node --test src/export.test.mjs`、生成应用的完整类型检查，以及登录页与设置预览的浏览器工作流。

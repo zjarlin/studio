@@ -48,6 +48,9 @@
       "@studio/*": ["packages/*"],
       "@zjarlin/canvas-kernel": ["packages/common/canvas-kernel/src/index.ts"],
       "@zjarlin/canvas-kernel/*": ["packages/common/canvas-kernel/src/*"],
+      // 登录页能力包：包内组件与宿主/其它包互相引用都走这两条，别再写深层相对路径。
+      "@zjarlin/feature-login": ["packages/common/feature-login/src/index.ts"],
+      "@zjarlin/feature-login/*": ["packages/common/feature-login/src/*"],
       "@zjarlin/devtools/*": ["packages/common/devtools/src/*"],
       "@zjarlin/element-picker/*": ["packages/common/element-picker/src/*"],
       "@zjarlin/permission-meta/*": ["packages/common/permission-meta/src/*"],
@@ -71,9 +74,9 @@
     // import.meta.glob/env（pages.ts 路由发现用到）。原先写的 ../ui/types/env.d.ts 是死路径
     // （宿主的类型声明在 ui/src/types/），全局声明一个都没进来，所以要逐条 Cannot find name 'ref'。
     "../ui/node_modules/vite/client.d.ts",
-    "../ui/src/types/auto-imports.d.ts",
-    "../ui/src/types/global.d.ts",
-    "../ui/src/types/vue-shims.d.ts"
+    "packages/common/ui-kit/src/types/auto-imports.d.ts",
+    "packages/common/ui-kit/src/types/global.d.ts",
+    "packages/common/ui-kit/src/types/vue-shims.d.ts"
   ],
   "exclude": [
     "**/node_modules",

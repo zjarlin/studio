@@ -1,4 +1,6 @@
-import type { LoginConfiguration } from '../features/login/config.mjs'
+// 登录页配置契约在 @zjarlin/config-center：ui-kit 只消费形状，实现（归一化/校验）与
+// `@zjarlin/feature-login` 共用同一份。放在 ui-kit 内部会让 ui-kit 与功能包互相依赖。
+import type { LoginConfiguration } from '../../../config-center/src/login.mjs'
 
 /** 应用配置的最小形状：页面包只依赖这些字段，宿主可提供更多。 */
 export interface AppConfigLike {

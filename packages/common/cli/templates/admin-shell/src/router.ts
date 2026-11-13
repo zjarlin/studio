@@ -14,7 +14,8 @@ const baseRoutes: RouteRecordRaw[] = [
   // 不能在这里 redirect 到 `homePage ?? '/user/profile'`：首帧菜单还没装配，
   // 装配失败的用户会被改写到个人中心，登录回跳也会把这个退化目标当成原始地址。
   { path: '/', name: 'app-entry', component: () => import('@/layout/HomeEntry.vue'), meta: { hidden: true } },
-  { path: '/login', name: 'login', component: () => import('@/pages/login.vue'), meta: { public: true, hidden: true, titleKey: 'account.login' } },
+  // 登录页属于独立功能包 `@zjarlin/feature-login`：宿主只挂路由，不复制页面。
+  { path: '/login', name: 'login', component: () => import('@zjarlin/feature-login/page'), meta: { public: true, hidden: true, titleKey: 'account.login' } },
   { path: '/user/profile', name: 'profile', component: () => import('@/pages/user/profile.vue'), meta: { hidden: true, titleKey: 'account.personalCenter' } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/pages/[...path].vue'), meta: { hidden: true, titleKey: 'error.title' } }
 ]

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { Setting } from '@element-plus/icons-vue'
-import { settings } from '@/config'
-import LoginForm from '@/features/account/LoginForm.vue'
-import LoginPresentation from '@/features/login/LoginPresentation.vue'
-import SettingsDrawer from '@/layout/SettingsDrawer.vue'
-import { t } from '@/locales'
+import { settings } from '@ui-kit/host/config'
+import LoginForm from '@ui-kit/features/account/LoginForm.vue'
+import SettingsDrawer from '@ui-kit/layout/SettingsDrawer.vue'
+import { t } from './i18n'
+import LoginPresentation from './LoginPresentation.vue'
 
+// 路由页：宿主以 `component: () => import('@zjarlin/feature-login/page')` 挂载，不传 props。
+// 展示层（布局/品牌/背景/欢迎区）归本包，真实账号表单与验证码交互归 `@ui-kit/features/account`。
 const settingsVisible = ref(false)
 </script>
 

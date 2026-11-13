@@ -5,7 +5,9 @@ import {
   type BuildConfiguration,
   type RuntimeConfigurationState
 } from '@zjarlin/config-center'
-import { normalizeLoginConfiguration, type LoginConfiguration } from './features/login/config.mjs'
+// 登录页配置契约（默认值 + 归一化 + 校验）在 `@zjarlin/config-center`：
+// 登录页包与 ui-kit 的配置端口都要用它，放在任一方都会成环。
+import { normalizeLoginConfiguration, type LoginConfiguration } from '@zjarlin/config-center'
 
 export interface AppConfig {
   // 构建期字段：`vite build` 时固化，运行期不可改。
@@ -91,11 +93,9 @@ export const initializeConfigurationCenter = (): Promise<AppConfig & Record<stri
   initialization ??= (async () => {
     center = createConfigurationCenter({
       build,
-      defaults: runtimeDefaults(),
-      normalizers: {
-        // 登录页是嵌套结构：浅拷贝补不出子字段，必须交给登录页自己的归一化器。
-        login: (value, fallback) => normalizeLoginConfiguration(value, fallback)
-      }
+      defaults: runtimeDefaults()
+      // `login` 的归一化器由配置中心内置（契约在 `@zjarlin/config-center` 的 `login.mjs`）：
+      // 嵌套结构浅拷贝补不出子字段，所以宿主不用自己传。
     })
     await center.load()
     if (center.source === 'fallback') {

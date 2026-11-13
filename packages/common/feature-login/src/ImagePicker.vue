@@ -3,7 +3,7 @@ import { onBeforeUnmount, ref } from 'vue'
 import { Picture, Upload } from '@element-plus/icons-vue'
 import { resolveAssetUrl } from '@ui-kit/host/config'
 import { LogoFileError, logoFileAccept, readLogoFile } from '@ui-kit/utils/logoFile'
-import { t } from '@ui-kit/locales'
+import { t } from './i18n'
 
 const value = defineModel<string>({ default: '' })
 defineProps<{ label: string }>()

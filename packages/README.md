@@ -1,6 +1,6 @@
 # 前端复用包
 
-Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与 `src/`；**页面包**（29 个里的 17 个）额外带一个 `pages.ts`，其余 12 个是能力包或构建/工具包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
+Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与 `src/`；**页面包**（30 个里的 17 个）额外带一个 `pages.ts`，其余 13 个是能力包或构建/工具包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
 
 - `common/`：与业务数据源无关的基础 UI、平台契约、工具与生成物。
 - `system/`：平台自带的系统域页面与特化组件，如用户、部门、租户、字典、菜单。
@@ -18,6 +18,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/ui-kit` | `common/ui-kit` | 基础 UI 组件、工具函数、`@ui-kit/http` 请求门面与 `@ui-kit/host` 宿主端口 | `./components/*`、`./host`、`./http`、`./hooks/*`、`./utils/*` | ✅ | — |
 | `@zjarlin/canvas-kernel` | `common/canvas-kernel` | LeaferJS 画布内核：视口、插件注册表、图元模板编译器；零业务认知 | `./catalog`、`./plugin`、`./template`、`./layout`、`./events` | ✅ | — |
 | `@zjarlin/config-center` | `common/config-center` | 运行期应用配置中心：品牌/登录页/开关由后端下发，失败回落内置默认 | `.`（`createConfigurationCenter`、`readBuildConfiguration`） | ✅ | — |
+| `@zjarlin/feature-login` | `common/feature-login` | 登录页展示：布局/品牌/背景/欢迎区、设置面板与预览弹窗、配置导出；账号表单仍在 `ui-kit/features/account` | `.`、`./page`、`./settings`、`./preview`、`./messages`、`./export` | ✅ | — |
 | `@zjarlin/permission-meta` | `common/permission-meta` | 编译期采集 `v-meta` 生成权限元树、注入 `v-permission-meta`；`pageCatalog()` 做页面发现与菜单采集 | `./vite`、`./meta`、`./runtime`、`./page-catalog-plugin`、`./menu-catalog` | ✅ | — |
 | `@zjarlin/element-picker` | `common/element-picker` | 元素拾取 → 源码定位（编译期写 `data-source-loc`，运行期 Chrome 式拾取器） | `./vite`、`./location`、`./browser`、`./editor-bridge` | — | — |
 | `@zjarlin/devtools` | `common/devtools` | 生产构建可用的 Vue DevTools：页内 iframe 面板 + 元素拾取浮条（入口默认隐藏，按浏览器偏好记住） | `./vite`（拷贝官方客户端）、`./runtime`（注册钩子）、`./DevToolsSection.vue` | — | — |
@@ -66,7 +67,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
 | **页面包** | 有 `pages.ts`，页面写在 `src/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（4）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除 `system-api` 外的 11 个 |
-| **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`axios-configuration` |
+| **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`feature-login`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`axios-configuration` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、CLI、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite`、`common/cli` |
 
 ## 宿主怎么消费

@@ -74,9 +74,15 @@ test("init --app generates a configurable Yudao host and both example pages", as
   assert.equal(runtime.themeColor, "#1677ff");
   // SQLite 种子必须与 PG 同源：桌面端不连管理库，靠它首帧出品牌。
   assert.deepEqual(readRuntimeConfig(root, "example", true), runtime);
-  for (const file of ["package.json", "src/pages/examples/crud.vue", "src/pages/examples/tree-table.vue", "public/logo.svg", "src/pages/login.vue", "src/pages/user/profile.vue", "src/features/navigation/catalog.mjs", "LICENSE"]) {
+  for (const file of ["package.json", "src/pages/examples/crud.vue", "src/pages/examples/tree-table.vue", "public/logo.svg", "src/pages/user/profile.vue", "src/features/navigation/catalog.mjs", "LICENSE"]) {
     assert.ok(existsSync(path.join(root, "apps/example/ui", file)), file);
   }
+  // 登录页不再复制进宿主：页面/设置面板/预览/词条全部来自 `@zjarlin/feature-login`。
+  assert.equal(existsSync(path.join(root, "apps/example/ui/src/pages/login.vue")), false);
+  assert.equal(existsSync(path.join(root, "apps/example/ui/src/features/login")), false);
+  const manifest = JSON.parse(readFileSync(path.join(root, "apps/example/ui/package.json"), "utf8"));
+  assert.equal(manifest.dependencies["@zjarlin/feature-login"], "file:../../../studio/packages/common/feature-login");
+  assert.match(readFileSync(path.join(root, "apps/example/ui/src/router.ts"), "utf8"), /import\('@zjarlin\/feature-login\/page'\)/);
   assert.ok(existsSync(path.join(root, "lib/example-lib/module.yaml")));
   assert.equal(existsSync(path.join(root, ".run/Code Studio - Create Application.run.xml")), false);
 });

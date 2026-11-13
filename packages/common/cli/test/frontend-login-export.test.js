@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { resolveLoginAssets, resolveLoginDefaults } from "../src/frontend-login.js";
-import { exportLoginConfiguration } from "../templates/admin-shell/src/features/login/export.mjs";
+// 导出能力随登录页一起在功能包里：CLI 测试直接读包源码，证明「浏览器导出的 JSON 能被 CLI 导入」。
+import { exportLoginConfiguration } from "../../feature-login/src/export.mjs";
 
 test("browser export of generated public assets round trips through CLI from another directory", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "studio-login-export-"));
