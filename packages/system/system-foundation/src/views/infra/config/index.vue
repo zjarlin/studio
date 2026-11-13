@@ -1,9 +1,7 @@
 <template>
 
   <!-- 搜索 -->
-  <ContentWrap
-    v-meta:id="'infra-config'"
-    v-meta="{ page: true, name: '参数配置', path: '/infra/config', parent: '/infra', group: '基础设施', componentName: 'InfraConfig' }">
+  <ContentWrap v-meta="{ parentName: '基础设施', name: '参数配置', componentName: 'InfraConfig' }">
     <el-form
       class="-mb-15px"
       :model="queryParams"

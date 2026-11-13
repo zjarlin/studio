@@ -1,7 +1,5 @@
 <template>
-  <ContentWrap
-    v-meta:id="'iot-alert-record'"
-    v-meta="{ page: true, name: '告警记录', path: '/iot/alert/record', parent: '/iot', group: '物联网', componentName: 'IotAlertRecord' }">
+  <ContentWrap v-meta="{ parentName: '物联网', name: '告警记录', componentName: 'IotAlertRecord' }">
     <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
       <el-form-item label="设备名称" prop="deviceName">
         <el-input

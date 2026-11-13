@@ -1,7 +1,7 @@
 <template>
   <ContentWrap
-    v-meta:id="'iot-alert-recipient'"
-    v-meta="{ page: true, name: '告警接收人', path: '/iot/alert/recipient', parent: '/iot', group: '物联网', componentName: 'IotAlertRecipient' }">
+    v-meta="{ parentName: '物联网', name: '告警接收人', componentName: 'IotAlertRecipient' }"
+  >
     <div class="flex justify-between items-center">
       <strong class="iot-alert-recipient__title">告警接收人</strong>
       <el-form class="-mb-15px" :inline="true">

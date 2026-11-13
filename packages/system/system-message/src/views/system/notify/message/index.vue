@@ -1,8 +1,8 @@
 <template>
 
   <ContentWrap
-    v-meta:id="'system-notify-message'"
-    v-meta="{ page: true, name: '站内信消息', path: '/system/notify/message', parent: '/system', group: '系统管理', componentName: 'SystemNotifyMessage' }">
+    v-meta="{ parentName: '系统管理', name: '站内信消息', componentName: 'SystemNotifyMessage' }"
+  >
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

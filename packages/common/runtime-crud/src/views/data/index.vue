@@ -1,7 +1,7 @@
 <template>
   <ContentWrap
     v-meta:id="'runtime-data'"
-    v-meta="{ page: true, name: '数据管理', path: '/infra/data', parent: '/infra', group: '基础设施', componentName: 'RuntimeData' }"
+    v-meta="{ parentName: '基础设施', name: '数据管理', componentName: 'RuntimeData' }"
   >
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <el-form :inline="true">

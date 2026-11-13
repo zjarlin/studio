@@ -1,8 +1,8 @@
 <template>
 
   <ContentWrap
-    v-meta:id="'system-loginlog'"
-    v-meta="{ page: true, name: '登录日志', path: '/system/loginlog', parent: '/system', group: '系统管理', componentName: 'SystemLoginLog' }">
+    v-meta="{ parentName: '系统管理', name: '登录日志', componentName: 'SystemLoginLog' }"
+  >
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

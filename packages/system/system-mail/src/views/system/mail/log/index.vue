@@ -2,8 +2,8 @@
 
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta:id="'system-mail-log'"
-    v-meta="{ page: true, name: '邮件日志', path: '/system/mail/log', parent: '/system', group: '系统管理', componentName: 'SystemMailLog' }">
+    v-meta="{ parentName: '系统管理', name: '邮件日志', componentName: 'SystemMailLog' }"
+  >
     <Search :schema="allSchemas.searchSchema" @search="setSearchParams" @reset="setSearchParams" />
   </ContentWrap>
 

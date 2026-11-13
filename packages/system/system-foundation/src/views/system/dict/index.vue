@@ -1,8 +1,8 @@
 <template>
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta:id="'system-dict'"
-    v-meta="{ page: true, name: '字典管理', path: '/system/dict', parent: '/system', group: '系统管理', componentName: 'SystemDictType' }">
+    v-meta="{ parentName: '系统管理', name: '字典管理', componentName: 'SystemDictType' }"
+  >
     <el-form
       ref="queryFormRef"
       :inline="true"

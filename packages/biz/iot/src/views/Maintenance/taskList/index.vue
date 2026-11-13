@@ -1,7 +1,5 @@
 <template>
-  <ContentWrap
-    v-meta:id="'Maintenance-taskList'"
-    v-meta="{ page: true, name: '保养任务', path: '/Maintenance/taskList', parent: '/Maintenance', group: '保养管理' }">
+  <ContentWrap v-meta="{ parentName: '保养管理', name: '保养任务' }">
     <div class="list-header"
       ><h2>保养任务</h2
       ><div>

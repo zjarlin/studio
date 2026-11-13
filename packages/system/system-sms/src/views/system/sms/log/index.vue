@@ -1,8 +1,6 @@
 <template>
 
-  <ContentWrap
-    v-meta:id="'system-sms-log'"
-    v-meta="{ page: true, name: '短信日志', path: '/system/sms/log', parent: '/system', group: '系统管理', componentName: 'SystemSmsLog' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '短信日志', componentName: 'SystemSmsLog' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

@@ -2,8 +2,8 @@
 
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta:id="'system-mail-template'"
-    v-meta="{ page: true, name: '邮件模板', path: '/system/mail/template', parent: '/system', group: '系统管理', componentName: 'SystemMailTemplate' }">
+    v-meta="{ parentName: '系统管理', name: '邮件模板', componentName: 'SystemMailTemplate' }"
+  >
     <Search :schema="allSchemas.searchSchema" @search="setSearchParams" @reset="setSearchParams">
       <!-- 新增等操作按钮 -->
       <template #actionMore>

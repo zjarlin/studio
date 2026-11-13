@@ -7,6 +7,12 @@ defineOptions({ name: 'SystemMenu' })
 <template>
   <MenuManagement
     v-meta:id="'menu'"
-    v-meta="{ page: true, componentName: 'SystemMenu', name: '菜单管理', path: '/system/menu', parent: '/system', group: '系统管理', order: 3, icon: 'ep:menu' }"
+    v-meta="{
+      parentName: '系统管理',
+      name: '菜单管理',
+      componentName: 'SystemMenu',
+      order: 3,
+      icon: 'ep:menu'
+    }"
   />
 </template>

@@ -1,7 +1,8 @@
 <template>
   <ContentWrap
     v-meta:id="'Fault-faultList'"
-    v-meta="{ page: true, name: '故障上报记录', parentName: '维修管理' }">
+    v-meta="{ parentName: '维修管理', name: '故障上报记录' }"
+  >
     <div class="flex justify-between items-center">
       <header class="mb-5px flex items-center">
         <span class="mr-5px " style="width: 3px;height: 17px;background-color: #3472FA;display: inline-block;"></span>

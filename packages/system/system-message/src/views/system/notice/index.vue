@@ -1,7 +1,5 @@
 <template>
-  <ContentWrap
-    v-meta:id="'system-notice'"
-    v-meta="{ page: true, name: '公告管理', path: '/system/notice', parent: '/system', group: '系统管理', componentName: 'SystemNotice' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '公告管理', componentName: 'SystemNotice' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

@@ -1,8 +1,8 @@
 <template>
 
   <ContentWrap
-    v-meta:id="'infra-apiAccessLog'"
-    v-meta="{ page: true, name: 'API 访问日志', path: '/infra/apiAccessLog', parent: '/infra', group: '基础设施', componentName: 'InfraApiAccessLog' }">
+    v-meta="{ parentName: '基础设施', name: 'API 访问日志', componentName: 'InfraApiAccessLog' }"
+  >
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

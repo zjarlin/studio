@@ -1,7 +1,13 @@
 <template>
   <el-tabs
-    v-meta:id="'system-llm-config'"
-    v-meta="{ page: true, name: '模型配置', path: '/system/llm/config', parent: '/system', group: '系统管理', icon: 'ep:magic-stick', componentName: 'SystemLlmConfig' }" v-model="activeTab">
+    v-meta="{
+      parentName: '系统管理',
+      name: '模型配置',
+      componentName: 'SystemLlmConfig',
+      icon: 'ep:magic-stick'
+    }"
+    v-model="activeTab"
+  >
     <el-tab-pane label="LLM配置" name="config">
       <ContentWrap>
         <el-form ref="configQueryFormRef" :inline="true" :model="configQueryParams" class="-mb-15px">

@@ -1,8 +1,6 @@
 <template>
   <!-- 搜索工作栏 -->
-  <ContentWrap
-    v-meta:id="'system-dept'"
-    v-meta="{ page: true, name: '部门管理', path: '/system/dept', parent: '/system', group: '系统管理', componentName: 'SystemDept' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '部门管理', componentName: 'SystemDept' }">
     <el-form
       class="-mb-15px"
       :model="queryParams"

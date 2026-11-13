@@ -1,7 +1,5 @@
 <template>
-  <ContentWrap
-    v-meta:id="'Inspection-task'"
-    v-meta="{ page: true, name: '巡检任务', path: '/inspection/task', parent: '/inspection', group: '巡检管理' }">
+  <ContentWrap v-meta="{ parentName: '巡检管理', name: '巡检任务' }">
     <div class="flex justify-between items-center">
       <header class="mb-5px flex items-center">
         <span

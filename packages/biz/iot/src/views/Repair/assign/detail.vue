@@ -1,7 +1,5 @@
 <template>
-  <ContentWrap
-    v-meta:id="'Repair-assign-detail'"
-    v-meta="{ page: true, name: '维修指派详情', parentName: '维修管理', hidden: true }">
+  <ContentWrap v-meta="{ parentName: '维修管理', name: '维修指派详情', hidden: true }">
     <div class="flex items-center gap-30px">
       <el-button type="primary" @click="router.replace('/Repair/assign/index')">
         <Icon class="mr-5px" icon="fa:mail-reply" /> 返回上一级

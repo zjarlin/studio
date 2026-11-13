@@ -2,8 +2,8 @@
 
   <!-- 搜索 -->
   <ContentWrap
-    v-meta:id="'system-tenantPackage'"
-    v-meta="{ page: true, name: '租户套餐', path: '/system/tenantPackage', parent: '/system', group: '系统管理', componentName: 'SystemTenantPackage' }">
+    v-meta="{ parentName: '系统管理', name: '租户套餐', componentName: 'SystemTenantPackage' }"
+  >
     <el-form
       class="-mb-15px"
       :model="queryParams"

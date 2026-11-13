@@ -6,6 +6,6 @@ import ProjectWorkspace from '../../../workspace/ProjectWorkspace.vue'
 
 <template>
   <ProjectWorkspace
-    v-meta:id="'scada-screen'"
-    v-meta="{ page: true, name: '画面工作台', path: '/scada/screen', parent: '/scada', group: '组态', componentName: 'ScadaScreenIndex' }" />
+    v-meta="{ parentName: '组态', name: '画面工作台', componentName: 'ScadaScreenIndex' }"
+  />
 </template>

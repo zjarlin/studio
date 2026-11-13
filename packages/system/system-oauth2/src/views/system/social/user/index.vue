@@ -1,8 +1,6 @@
 <template>
 
-  <ContentWrap
-    v-meta:id="'system-social-user'"
-    v-meta="{ page: true, name: '社交用户', path: '/system/social/user', parent: '/system', group: '系统管理', componentName: 'SocialUser' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '社交用户', componentName: 'SocialUser' }">
     <!-- 搜索工作栏 -->
     <el-form
       ref="queryFormRef"

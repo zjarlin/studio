@@ -1,7 +1,13 @@
 <template>
   <div
-    v-meta:id="'iot-plugin-detail'"
-    v-meta="{ page: true, name: '插件详情', path: '/iot/plugin/detail/:id', componentName: 'IoTPluginDetail', parent: '/iot', group: '物联网', hidden: true }">
+    v-meta="{
+      parentName: '物联网',
+      name: '插件详情',
+      path: '/iot/plugin/detail/:id',
+      componentName: 'IoTPluginDetail',
+      hidden: true
+    }"
+  >
     <div class="flex items-start justify-between">
       <div>
         <el-col>
