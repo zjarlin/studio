@@ -1,0 +1,52 @@
+/* 设计令牌：颜色、尺寸、层级、动效时长。
+  这是 ui-kit 与所有页面包、壳之间的**叶子契约**：只允许出现自定义属性声明，
+  不放任何组件选择器。`--left-menu-*`、`--top-tool-height`、`--panel-*` 被
+  NavigationMenu、page-agent、scada-ui、iot 的 calc() 直接读取，改值即全局生效。
+  深色主题只在这里覆盖同名令牌，组件侧不写 `html.dark` 分支。 */
+
+/* 从 Yudao 经典布局提取的语义变量，应用内容与浮层共用 Element Plus 主题。 */
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+  font-size: 14px;
+  color: var(--el-text-color-primary);
+  background: var(--app-content-bg-color);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  --left-menu-max-width: 200px;
+  --left-menu-min-width: 64px;
+  --left-menu-bg-color: #001529;
+  --left-menu-bg-light-color: #0f2438;
+  --left-menu-bg-active-color: var(--el-color-primary);
+  --left-menu-text-color: #bfcbd9;
+  --left-menu-text-active-color: #fff;
+  --left-menu-collapse-bg-active-color: var(--el-color-primary);
+  --logo-height: 50px;
+  --logo-title-text-color: #fff;
+  --top-header-hover-color: #f6f6f6;
+  --top-tool-height: var(--logo-height);
+  --tags-view-height: 35px;
+  --app-content-padding: 20px;
+  --app-content-bg-color: #f5f7f9;
+  --app-footer-height: 50px;
+  --panel-bg-color: var(--el-bg-color);
+  --panel-border-color: var(--el-border-color-lighter);
+  --transition-time-02: 0.2s;
+}
+
+html.dark {
+  --app-content-bg-color: #101418;
+  --panel-bg-color: #1b2028;
+  --panel-border-color: #2c3440;
+  --el-bg-color: #1b2028;
+  --el-bg-color-page: #101418;
+  --el-bg-color-overlay: #222933;
+  --el-fill-color-blank: #1b2028;
+  --top-header-hover-color: var(--el-bg-color-overlay);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --app-content-padding: 16px;
+  }
+}

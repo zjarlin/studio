@@ -1,0 +1,33 @@
+/* 设备 / 产品详情工作台（fullscreen el-dialog）右侧出现两条滚动条：
+   EP 的 .el-dialog.is-fullscreen 自带 overflow:auto，而 .el-dialog__body 与
+   .detail-workspace 又都被写成 height:calc(100vh - 110px)，header + padding 一叠加
+   就超出视口；模型面板 .model-page 再自己 overflow-y:auto，于是外层弹窗和内层面板
+   各画一条。这里让弹窗按 flex 分配高度，整条链路只由 .el-tab-pane 承担滚动。 */
+.el-overlay-dialog .detail-workspace-dialog.el-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.el-overlay-dialog .detail-workspace-dialog.el-dialog > .el-dialog__header {
+  flex-shrink: 0;
+}
+
+.el-overlay-dialog .detail-workspace-dialog.el-dialog > .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  overflow: hidden;
+}
+
+.el-overlay-dialog .detail-workspace-dialog .detail-workspace {
+  height: 100%;
+}
+
+.el-overlay-dialog .detail-workspace-dialog .el-tab-pane {
+  overflow: auto;
+}
+
+.el-overlay-dialog .detail-workspace-dialog .model-page {
+  overflow-y: visible;
+}

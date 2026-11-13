@@ -1,0 +1,165 @@
+function resolvePath(parentPath, path) {
+  const value = String(path ?? '').trim()
+  if (
+    !value ||
+    value.includes('://') ||
+    value.startsWith('//') ||
+    value.split('/').some((part) => ['.', '..'].includes(part))
+  )
+    return ''
+  const absolute = value.startsWith('/') ? value : `${parentPath}/${value}`
+  return absolute.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/'
+}
+
+// 权限接口（AuthMenu）只承诺 id/name/path/component/visible/keepAlive/children，不带 type/status：
+// 菜单管理接口的扁平记录才带。因此「目录」判定必须以 payload 实际字段为准 ——
+// 有 component 就是可挂载页面，没有才是纯目录；只有显式给了 type 时才按 type=1/2/3 解释。
+const menuType = (row) => {
+  const value = Number(row?.type)
+  return Number.isFinite(value) ? value : null
+}
+const isDirectory = (row) => {
+  const type = menuType(row)
+  return type === null ? !row.component : type === 1
+}
+const isButton = (row) => menuType(row) === 3
+
+// 权限接口的树和菜单管理的扁平记录共用同一层级解析，停用父级不会放行子级。
+function menuTree(menus) {
+  const records = new Map()
+  const collect = (items, parentId = 0) => {
+    for (const row of items ?? []) {
+      const id = String(row.id)
+      if (records.has(id)) continue
+      records.set(id, { ...row, parentId: row.parentId ?? parentId })
+      collect(row.children, row.id)
+    }
+  }
+  collect(menus)
+  const children = new Map()
+  for (const row of records.values()) {
+    const key = String(row.parentId)
+    const siblings = children.get(key) ?? []
+    siblings.push(row)
+    children.set(key, siblings)
+  }
+  const branch = (parentId, parentPath, visited) => {
+    const siblings = [...(children.get(parentId) ?? [])].sort(
+      (a, b) => Number(a.sort ?? 0) - Number(b.sort ?? 0)
+    )
+    return siblings.flatMap((row) => {
+      const id = String(row.id)
+      const path = resolvePath(parentPath, row.path)
+      if (visited.has(id) || !path || Number(row.status ?? 1) !== 1 || isButton(row)) return []
+      return [{ row, path, children: branch(id, path, new Set([...visited, id])) }]
+    })
+  }
+  return branch('0', '', new Set())
+}
+
+// 侧栏节点携带菜单身份：右键快捷管理要回读「改哪一条、新菜单挂在谁下面」。
+// 导航计算不解释它，只随节点透传给宿主的右键管理；静态壳路由没有身份，右键不出现管理动作。
+function menuData(row) {
+  return {
+    menuId: Number.isFinite(Number(row.id)) ? Number(row.id) : undefined,
+    menuType: menuType(row) ?? undefined,
+    menuParentId: Number.isFinite(Number(row.parentId)) ? Number(row.parentId) : undefined
+  }
+}
+
+export function buildNavigation(menus, availablePaths) {
+  const available = new Set(availablePaths)
+  const branch = (entries) =>
+    entries.flatMap(({ row, path, children }) => {
+      if ([false, 0, 'false', '0'].includes(row.visible)) return []
+      const nested = branch(children)
+      if (!nested.length && (isDirectory(row) || !available.has(path))) return []
+      return [
+        {
+          path,
+          title: row.name,
+          icon: row.icon || 'ep:document',
+          data: menuData(row),
+          ...(nested.length ? { children: nested } : {})
+        }
+      ]
+    })
+  return branch(menuTree(menus))
+}
+
+function pageEntries(menus) {
+  const flatten = (entries) => entries.flatMap((entry) => [entry, ...flatten(entry.children)])
+  return flatten(menuTree(menus)).filter(({ row }) => !isDirectory(row) && !isButton(row))
+}
+
+// 未加载是 null，空授权是空集合；不按组件文件名猜测可访问路径。
+export function collectAccessiblePaths(menus, availablePaths) {
+  if (!Array.isArray(menus)) return null
+  const available = new Set(availablePaths)
+  return new Set(
+    pageEntries(menus)
+      .filter(({ path }) => available.has(path))
+      .map(({ path }) => path)
+  )
+}
+
+export function collectNoCachePaths(menus, availablePaths) {
+  const available = new Set(availablePaths ?? [])
+  return new Set(
+    pageEntries(menus)
+      .filter(
+        ({ row, path }) => row.keepAlive === false && (available.size === 0 || available.has(path))
+      )
+      .map(({ path }) => path)
+  )
+}
+
+/**
+ * 构建产物声明的「完整 URL → 组件」。
+ *
+ * 菜单的 `component` 是构建产物的事实，URL 才是用户输入/收藏的契约。两者必须能对上：
+ * 数据库里的组件名会被后台手工编辑或旧版本客户端同步成过期值，此时路由不该消失。
+ */
+export function declaredComponentsByPath(catalog) {
+  const directoryPaths = new Map(
+    (catalog?.menus ?? [])
+      .filter((menu) => menu.type === 1)
+      .map((menu) => [menu.metaId, menu.path ?? ''])
+  )
+  const declared = new Map()
+  for (const menu of catalog?.menus ?? []) {
+    if (menu.type !== 2 || !menu.component) continue
+    const directory = menu.parentMetaId == null ? '' : directoryPaths.get(menu.parentMetaId) ?? ''
+    const path = `${directory}/${menu.path}`.replace(/\/{2,}/g, '/')
+    if (!declared.has(path)) declared.set(path, menu.component)
+  }
+  return declared
+}
+
+/**
+ * 菜单树与构建产物声明的组件差异（空数组 = 一致）。
+ *
+ * 数据库 `component` 是唯一会被外部改写的字段：后台手工编辑、或别的客户端用旧版本
+ * 同步过菜单目录之后，这一行就永久停在旧组件名上 —— 本次构建里没有这个文件，
+ * 路由不会注册，侧栏条目按路径判为不可用而消失（线上实例：`Fault/faultList` →
+ * `Repair/faultList`）。宿主据此判断「要不要重新同步声明」，不能只看构建产物摘要：
+ * 摘要只反映构建，数据库被写脏时摘要不变。
+ *
+ * 只比「构建产物也声明了的路径」：数据库里多出来的旧菜单归同步逻辑处理，
+ * 不在这里判成差异，否则每次登录都会重发一次同步请求。
+ *
+ * 空 `component` 不算漂移：数据库里存在「有子级页面、自身没有组件」的目录型页面行
+ * （线上实例 `/infra/file` 下挂着 `/infra/file/file`），同步不会给它写组件，
+ * 按空值判差异会让每次登录都白跑一次全量同步且永不收敛。
+ * 这类行的可用性由 `collectAccessiblePaths` 按路径判定，与漂移无关。
+ */
+export function collectCatalogDrift(menus, catalog) {
+  if (!Array.isArray(menus)) return []
+  const declared = declaredComponentsByPath(catalog)
+  return pageEntries(menus)
+    .filter(
+      ({ row, path }) =>
+        Boolean(row.component) && declared.has(path) && row.component !== declared.get(path)
+    )
+    .map(({ row, path }) => ({ path, expected: declared.get(path), actual: row.component ?? '' }))
+}

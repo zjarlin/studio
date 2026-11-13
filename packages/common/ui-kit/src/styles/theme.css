@@ -1,0 +1,16 @@
+/* 主题聚合入口：宿主只引这一个文件。
+
+  顺序即层叠顺序，不要随意调整：
+  1. tokens   设计令牌（颜色/尺寸）
+  2. base     元素级重置与焦点环
+  3. element  Element Plus 组件级变量覆盖
+  4. shell    应用壳布局
+  5. page     页面骨架公共类
+
+  每个文件都有单一职责；新增样式先判断归属再落文件，不要往聚合入口里写规则。
+  业务页面自己的样式放页面组件的 <style scoped>，不进这里。 */
+@import './tokens.css';
+@import './base.css';
+@import './element.css';
+@import './shell.css';
+@import './page.css';

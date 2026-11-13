@@ -226,6 +226,27 @@ importers:
       '@wangeditor/editor-for-vue':
         specifier: ^5.1.10
         version: 5.1.12(@wangeditor/editor@5.1.23)(vue@3.5.44(typescript@5.9.3))
+      '@zjarlin/devtools':
+        specifier: workspace:*
+        version: link:../devtools
+      '@zjarlin/iot-ui':
+        specifier: workspace:*
+        version: link:../../biz/iot
+      '@zjarlin/page-agent':
+        specifier: workspace:*
+        version: link:../page-agent
+      '@zjarlin/scada-ui':
+        specifier: workspace:*
+        version: link:../../biz/scada-ui
+      '@zjarlin/system-api':
+        specifier: workspace:*
+        version: link:../../system/system-api
+      '@zjarlin/system-tenant-ui':
+        specifier: workspace:*
+        version: link:../../system/system-tenant
+      '@zjarlin/system-user-ui':
+        specifier: workspace:*
+        version: link:../../system/system-user
       '@zxcvbn-ts/core':
         specifier: ^3.0.4
         version: 3.0.4
@@ -259,6 +280,9 @@ importers:
       vue:
         specifier: ^3.5.0
         version: 3.5.44(typescript@5.9.3)
+      vue-router:
+        specifier: ^4.4.5
+        version: 4.6.4(vue@3.5.44(typescript@5.9.3))
       vue-types:
         specifier: ^5.1.1
         version: 5.1.3(vue@3.5.44(typescript@5.9.3))

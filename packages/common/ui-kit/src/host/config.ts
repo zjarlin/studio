@@ -1,5 +1,6 @@
 import { reactive, ref } from 'vue'
 import type { AppSettings, AppConfigLike } from './types'
+import { DEFAULT_LOGIN_CONFIGURATION } from '../features/login/config.mjs'
 
 /**
  * 宿主配置端口。
@@ -19,6 +20,11 @@ export const DEFAULT_APP_CONFIG: AppConfigLike = Object.freeze({
   locale: 'zh-CN',
   basePath: '/',
   apiBase: '/admin-api',
+  // 请求客户端在首次使用时才建（见 `config/axios`）；此时宿主多半已注入真实值，
+  // 但未注入的宿主（独立预览、单测、某个包先发请求）也不能崩在 `createRequestClient`
+  // 的「dataMode 必须为 demo 或 api」上 —— 缺省按真实后端处理，演示态必须显式声明。
+  dataMode: 'api',
+  login: { ...DEFAULT_LOGIN_CONFIGURATION },
   showTagsView: true,
   showFooter: false,
   footer: ''
@@ -36,7 +42,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showBreadcrumb: true,
   uniqueOpened: true,
   showFooter: false,
-  footer: ''
+  footer: '',
+  login: { ...DEFAULT_LOGIN_CONFIGURATION }
 }
 
 export interface HostConfigPort {

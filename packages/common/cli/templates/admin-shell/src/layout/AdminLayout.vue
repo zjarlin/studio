@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
 import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
 import { homePage } from '@/router'
 import { useMenuNavigation } from '@/features/navigation/useMenuNavigation'
 import { getNoCachePaths, menuAccessPending, menuAssemblyError } from '@/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@/features/navigation/events'
-import UserMenu from './UserMenu.vue'
-import { NavigationMenu, type NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
+import type { NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
 import TagsView from './TagsView.vue'
 import {
   applyTabCommand,
@@ -20,11 +18,14 @@ import {
   upsertTab,
   withPinnedHome
 } from './pageTabs.mjs'
-import { iconFor } from './menuIcons'
-import Logo from './Logo.vue'
 import SettingsDrawer from './SettingsDrawer.vue'
-import { PageAgent, providePageAgent } from '@zjarlin/page-agent'
+import { providePageAgent } from '@zjarlin/page-agent'
 import { getSessionState } from '@/utils/auth'
+// 壳的四块结构各自一个文件：侧栏 / 顶栏 / 页脚只负责渲染，状态收在这里与 useShellLayout。
+import ShellSidebar from './ShellSidebar.vue'
+import ShellHeader from './ShellHeader.vue'
+import ShellFooter from './ShellFooter.vue'
+import { useShellLayout } from './useShellLayout'
 
 interface PageTab {
   /** 页签身份：路由路径。页面内部 query 变化只更新落点，不再新开页签。 */
@@ -76,12 +77,10 @@ const pageTitle = computed(() => {
   }
   return t(String(route.meta.titleKey || 'app.home'))
 })
+const { collapsed, isMobile, mobileMenuOpen, fullscreen, toggleMenu, toggleFullscreen, closeMobileMenu } =
+  useShellLayout()
 const settingsVisible = ref(false)
-const mobileMenuOpen = ref(false)
-const isMobile = ref(false)
-const fullscreen = ref(false)
 const refreshVersion = ref(0)
-const collapsed = computed(() => settings.collapsed && !isMobile.value)
 const tabs = ref<PageTab[]>([])
 watch(
   homePage,
@@ -106,7 +105,7 @@ const isSystemPage = computed(() => ['system', 'infra'].includes(String(route.me
 // 它和真实页面同 path —— 只按 path 做 key 会让两个不同类型的组件抢同一个缓存位。
 const pageCacheKey = (component: unknown) => {
   const keys = cacheQueryKeysOf(route.meta, component)
-  return `${String(route.name)}:${cacheKeyOf(route.path, route.query, keys)}:${refreshVersion}`
+  return `${String(route.name)}:${cacheKeyOf(route.path, route.query, keys)}:${refreshVersion.value}`
 }
 // 菜单缓存遵循界面配置，个人中心作为壳入口保留缓存。
 const cacheablePage = computed(() => {
@@ -130,7 +129,7 @@ provide('openSettings', () => {
 watch(
   [() => route.fullPath, () => route.name],
   () => {
-    mobileMenuOpen.value = false
+    closeMobileMenu()
     if (!route.name || route.name === 'not-found' || (route.meta.hidden && !route.meta.showTab)) {
       return
     }
@@ -152,14 +151,6 @@ watch(
   { immediate: true }
 )
 
-const toggleMenu = () => {
-  if (isMobile.value) {
-    mobileMenuOpen.value = !mobileMenuOpen.value
-    return
-  }
-  settings.collapsed = !settings.collapsed
-}
-
 const closeTab = (key: string) => {
   const activeKey = tabKeyOf(route.path)
   const { tabs: next, next: fallback } = closeTabOf(tabs.value, key)
@@ -180,51 +171,19 @@ const handleTabAction = (command: string, key: string) => {
     closeTab(key)
     return
   }
-  tabs.value = applyTabCommand(
-    tabs.value,
-    command,
-    key,
-    tabKeyOf(homePage.value?.path)
-  )
+  tabs.value = applyTabCommand(tabs.value, command, key, tabKeyOf(homePage.value?.path))
   const activeKey = tabKeyOf(route.path)
   if (!tabs.value.some((tab) => tab.key === activeKey)) {
     void router.push(tabs.value.at(-1)?.path || '/')
   }
 }
 
-const toggleFullscreen = async () => {
-  if (document.fullscreenElement) {
-    await document.exitFullscreen()
-    return
-  }
-  await document.documentElement.requestFullscreen()
-}
-
-const updateViewport = () => {
-  isMobile.value = window.matchMedia('(max-width: 767px)').matches
-}
-const updateFullscreen = () => {
-  fullscreen.value = Boolean(document.fullscreenElement)
-}
-const closeMobileMenu = (event: KeyboardEvent) => {
-  if (event.key === 'Escape') {
-    mobileMenuOpen.value = false
-  }
-}
-
 onMounted(() => {
   refreshNavigationInBackground()
   window.addEventListener(MENUS_CHANGED_EVENT, refreshNavigationInBackground)
-  updateViewport()
-  window.addEventListener('resize', updateViewport)
-  window.addEventListener('keydown', closeMobileMenu)
-  document.addEventListener('fullscreenchange', updateFullscreen)
 })
 onBeforeUnmount(() => {
   window.removeEventListener(MENUS_CHANGED_EVENT, refreshNavigationInBackground)
-  window.removeEventListener('resize', updateViewport)
-  window.removeEventListener('keydown', closeMobileMenu)
-  document.removeEventListener('fullscreenchange', updateFullscreen)
 })
 </script>
 
@@ -235,72 +194,31 @@ onBeforeUnmount(() => {
       v-if="isMobile && mobileMenuOpen"
       class="menu-backdrop"
       :aria-label="t('app.closeMenu')"
-      @click="mobileMenuOpen = false"
+      @click="closeMobileMenu"
     />
-    <aside class="app-sidebar" :inert="isMobile && !mobileMenuOpen">
-      <Logo v-if="settings.showLogo" :collapsed="collapsed" />
-      <nav :aria-label="t('app.navigation')" class="app-navigation">
-        <NavigationMenu
-          :items="menuItems"
-          :active-id="route.path"
-          :collapsed="collapsed"
-          :unique-opened="settings.uniqueOpened"
-          @select="(id: string) => router.push(id)"
-        >
-          <template #icon="{ item }">
-            <ElIcon :size="16"><component :is="iconFor(item.icon)" /></ElIcon>
-          </template>
-        </NavigationMenu>
-      </nav>
-    </aside>
+    <ShellSidebar
+      :items="menuItems"
+      :active-path="route.path"
+      :collapsed="collapsed"
+      :inert="isMobile && !mobileMenuOpen"
+      @select="(id: string) => router.push(id)"
+    />
 
     <div class="app-main">
-      <header class="app-tool-header">
-        <div class="header-navigation">
-          <button class="icon-button" :aria-label="t('app.menu')" @click="toggleMenu">
-            <ElIcon><Expand v-if="collapsed" /><Fold v-else /></ElIcon>
-          </button>
-          <ElBreadcrumb v-if="settings.showBreadcrumb" separator="/" class="app-breadcrumb">
-            <ElBreadcrumbItem :to="{ path: homePage?.path ?? '/' }"
-              ><ElIcon class="breadcrumb-icon"
-                ><component :is="iconFor(homePage?.icon || 'home')" /></ElIcon
-              >{{ t(homePage?.title || 'app.home') }}</ElBreadcrumbItem
-            >
-            <ElBreadcrumbItem v-if="pageGroup">{{ pageGroup }}</ElBreadcrumbItem>
-            <ElBreadcrumbItem v-if="route.path !== homePage?.path">{{
-              pageTitle
-            }}</ElBreadcrumbItem>
-          </ElBreadcrumb>
-        </div>
-        <div class="header-actions">
-          <button
-            class="icon-button"
-            :aria-label="t(settings.dark ? 'app.lightMode' : 'app.darkMode')"
-            :title="t(settings.dark ? 'app.lightMode' : 'app.darkMode')"
-            @click="settings.dark = !settings.dark"
-          >
-            <ElIcon><Sunny v-if="settings.dark" /><Moon v-else /></ElIcon>
-          </button>
-          <button
-            v-if="!isMobile"
-            class="icon-button"
-            :aria-label="t(fullscreen ? 'app.exitFullscreen' : 'app.fullscreen')"
-            :title="t(fullscreen ? 'app.exitFullscreen' : 'app.fullscreen')"
-            @click="toggleFullscreen"
-          >
-            <ElIcon><FullScreen /></ElIcon>
-          </button>
-          <button
-            class="icon-button settings-button"
-            :aria-label="t('app.settings')"
-            :title="t('app.settings')"
-            @click="settingsVisible = true"
-          >
-            <ElIcon><Setting /></ElIcon>
-          </button>
-          <UserMenu />
-        </div>
-      </header>
+      <ShellHeader
+        :collapsed="collapsed"
+        :is-mobile="isMobile"
+        :fullscreen="fullscreen"
+        :show-breadcrumb="settings.showBreadcrumb"
+        :route-path="route.path"
+        :route-full-path="route.fullPath"
+        :page-title="pageTitle"
+        :page-group="pageGroup"
+        :agent-identity="agentIdentity"
+        @toggle-menu="toggleMenu"
+        @toggle-fullscreen="toggleFullscreen"
+        @open-settings="settingsVisible = true"
+      />
 
       <TagsView
         v-if="settings.showTagsView"
@@ -331,16 +249,8 @@ onBeforeUnmount(() => {
           <component :is="Component" v-if="!cacheablePage" :key="pageCacheKey(Component)" />
         </RouterView>
       </main>
-      <footer v-if="settings.showFooter" class="app-footer">
-        {{ settings.footer }} · © {{ new Date().getFullYear() }} {{ title }}
-      </footer>
+      <ShellFooter v-if="settings.showFooter" :footer="settings.footer" :title="title" />
     </div>
-    <PageAgent
-      :scope-key="route.fullPath"
-      :identity-key="agentIdentity"
-      :page-title="pageTitle"
-      :context="{ path: route.path }"
-    />
     <SettingsDrawer v-model="settingsVisible" />
   </div>
 </template>

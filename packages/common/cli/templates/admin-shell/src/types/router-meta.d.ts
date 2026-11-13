@@ -1,0 +1,61 @@
+/**
+ * 路由 `meta` 的字段表 —— 唯一事实源。
+ *
+ * vue-router 自带的 `RouteMeta` 是 `Record<string | number | symbol, unknown>`，
+ * 所以在 `meta: { | }` 里敲键时编辑器**给不出任何补全**，写错也不报错。
+ * 这里把宿主真正解释的字段补上名字与注释，补全（Cmd+Space / 已绑的 Cmd+Alt+O）与
+ * 悬停（Cmd+K Cmd+I）才有内容。
+ *
+ * 只登记「有代码在读」的字段。新增字段时，注释里的「读：」必须写明谁在消费它，
+ * 否则删掉读取方后这里会变成一份骗人的文档。
+ *
+ * 引入方式：宿主 `tsconfig.json` 的 `include` 要带上本文件。
+ * 这是纯类型增强，编译后不产生任何运行时代码。
+ */
+declare module 'vue-router' {
+  interface RouteMeta {
+    /**
+     * 壳外页面：不套 `AdminLayout`、不挂租户切换器，也不做登录拦截。
+     * 读：`src/App.vue`（`RouterView v-if="route.meta.public"`）、
+     * `src/router.ts` 的 `beforeEach`、`src/layout/AdminLayout.vue` 的 `showTenantSelect`。
+     */
+    public?: boolean
+    /**
+     * 不进页签栏。**侧栏菜单不看这个字段** —— 侧栏由菜单记录（`MenuRecord.visible`）算出来，
+     * 这里只管页签。配 `showTab: true` 可让 hidden 页面仍然开页签。
+     * 读：`src/layout/usePageTabs.ts` 的 `route.meta.hidden && !route.meta.showTab` 守卫。
+     */
+    hidden?: boolean
+    /**
+     * 侧栏/页签标题的 **i18n 键**（不是文案本身，例如 `'account.login'`）。
+     * 读：`src/layout/AdminLayout.vue` 的 `pageTitle`、`src/layout/usePageTabs.ts`、
+     * `src/router.ts` 的 `homePage`。
+     */
+    titleKey?: string
+    /**
+     * 页签图标名（Iconify 名；缺省时 `usePageTabs` 回落成 `'page'`）。
+     * 读：`src/layout/usePageTabs.ts`、`src/router.ts` 的 `homePage`。
+     */
+    icon?: string
+    /**
+     * 页面被标了 `hidden` 时，仍允许出现在页签栏（与 `hidden` 成对使用）。
+     * 读：`src/layout/usePageTabs.ts` 的 `route.meta.hidden && !route.meta.showTab` 守卫。
+     */
+    showTab?: boolean
+    /**
+     * 参与 KeepAlive 缓存身份的 query 键（典型场景：详情页 `['id']`）。
+     * 页面侧等价写法：`defineOptions({ cacheQueryKeys: ['id'] })`。
+     * 读：`src/layout/pageTabs.mjs` 的 `cacheQueryKeysOf(route.meta, component)`。
+     */
+    cacheQuery?: string[]
+    /**
+     * 菜单 `keepAlive === false` 的落点。**目前布局并不读它**：
+     * `src/layout/AdminLayout.vue` 的 `cacheablePage` 走的是 `getNoCachePaths()` ——
+     * 菜单装配时算好的 path 集合。这里只是把菜单字段原样带到路由对象上，
+     * 别指望改它能关缓存（要关缓存得改菜单的 keepAlive）。
+     */
+    noCache?: boolean
+  }
+}
+
+export {}

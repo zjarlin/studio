@@ -1,0 +1,66 @@
+/* 页面骨架公共类：页头、说明、卡片、工具条。
+  生成页面与功能包共享这一份（`@zjarlin/ui-kit` 的页面契约），壳与业务
+  都不要各写一遍。改这里会同时影响所有列表页与详情页。 */
+
+/* Element Plus 2.14 起 .el-card__body 自带 flex-grow:1 + overflow:auto。
+   列表页搜索表单靠 -mb-15px 抵消 el-form-item 的 18px 下边距，
+   会让 body 的 scrollHeight 比 clientHeight 多出几像素，
+   于是每个 ContentWrap 卡片右侧都冒出一条原生垂直滚动条。
+   这里恢复卡片内容不单独滚动，溢出的空白由 .el-card 的 overflow:hidden 裁掉。 */
+.page-content-wrap > .el-card__body {
+  overflow: visible;
+}
+
+/* 这些公共类供生成页面与功能包共享，不承载业务数据逻辑。 */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.page-header h1 {
+  font-size: 23px;
+  line-height: 1.5;
+  font-weight: 650;
+}
+
+.page-description {
+  color: var(--el-text-color-secondary);
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.page-card {
+  padding: 22px;
+  background: var(--panel-bg-color);
+  border: 1px solid var(--panel-border-color);
+  border-radius: 8px;
+}
+
+.table-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 767px) {
+  .page-card {
+    padding: 16px;
+  }
+  .page-header h1 {
+    font-size: 21px;
+  }
+}

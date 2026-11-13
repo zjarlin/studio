@@ -1,0 +1,96 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
+import { settings } from '@ui-kit/host/config'
+import { t } from '@ui-kit/locales/index.ts'
+import { homePage } from '@ui-kit/host/router'
+import { PageAgent } from '@zjarlin/page-agent'
+// 全局租户切换器：租户是唯一的数据隔离维度（后端按 `visit-tenant-id` 校验权限）。
+// 组件实现归 @zjarlin/system-tenant-ui，本壳只负责排进顶栏。
+import TenantSelect from '@zjarlin/system-tenant-ui/src/components/TenantSelect.vue'
+import UserMenu from './UserMenu.vue'
+import { iconFor } from './menuIcons.ts'
+
+/**
+ * 顶栏：折叠按钮 + 面包屑 + 租户 / 主题 / 全屏 / 设置 / 页面助手 / 头像。
+ *
+ * 所有动作都由 AdminLayout 传入：本组件不持有折叠状态，也不改路由 ——
+ * 它只把「点了哪个按钮」emit 出去，方便壳在移动端与桌面端用不同语义处理。
+ *
+ * 顺序是规格：`设置 → 页面助手 → 头像`，页面助手必须紧贴头像左侧
+ * （`ui/scripts/menu-admin.e2e.mjs` 有几何断言）。调整顺序先改测试。
+ */
+defineProps<{
+  collapsed: boolean
+  isMobile: boolean
+  fullscreen: boolean
+  showBreadcrumb: boolean
+  showTenantSelect: boolean
+  routePath: string
+  routeFullPath: string
+  pageTitle: string
+  agentIdentity: string
+}>()
+
+const emit = defineEmits<{
+  toggleMenu: []
+  toggleFullscreen: []
+  openSettings: []
+}>()
+
+/** 面包屑第一项：首页在菜单装配完成前为 null，退回根路径与默认词条。 */
+const home = computed(() => ({
+  path: homePage.value?.path ?? '/',
+  title: t(homePage.value?.title || 'app.home'),
+  icon: homePage.value?.icon || 'home'
+}))
+</script>
+
+<template>
+  <header class="app-tool-header">
+    <div class="header-navigation">
+      <button class="icon-button" :aria-label="t('app.menu')" @click="emit('toggleMenu')">
+        <ElIcon>
+          <Expand v-if="collapsed" />
+          <Fold v-else />
+        </ElIcon>
+      </button>
+      <ElBreadcrumb v-if="showBreadcrumb" separator="/" class="app-breadcrumb">
+        <ElBreadcrumbItem :to="{ path: home.path }">
+          <ElIcon class="breadcrumb-icon">
+            <component :is="iconFor(home.icon)" />
+          </ElIcon>{{ home.title }}
+        </ElBreadcrumbItem>
+        <ElBreadcrumbItem v-if="routePath !== home.path">{{ pageTitle }}</ElBreadcrumbItem>
+      </ElBreadcrumb>
+    </div>
+    <div class="header-actions">
+      <!-- 当前租户：数据隔离的唯一维度，非超管或演示模式不渲染（组件内判定）。 -->
+      <TenantSelect v-if="showTenantSelect" class="header-tenant-select" />
+      <button class="icon-button" :aria-label="t(settings.dark ? 'app.lightMode' : 'app.darkMode')"
+        :title="t(settings.dark ? 'app.lightMode' : 'app.darkMode')" @click="settings.dark = !settings.dark">
+        <ElIcon>
+          <Sunny v-if="settings.dark" />
+          <Moon v-else />
+        </ElIcon>
+      </button>
+      <button v-if="!isMobile" class="icon-button"
+        :aria-label="t(fullscreen ? 'app.exitFullscreen' : 'app.fullscreen')"
+        :title="t(fullscreen ? 'app.exitFullscreen' : 'app.fullscreen')" @click="emit('toggleFullscreen')">
+        <ElIcon>
+          <FullScreen />
+        </ElIcon>
+      </button>
+      <button class="icon-button settings-button" :aria-label="t('app.settings')" :title="t('app.settings')"
+        @click="emit('openSettings')">
+        <ElIcon>
+          <Setting />
+        </ElIcon>
+      </button>
+      <!-- 页面助手常驻顶栏、紧贴头像左侧：不再占页面底部（会压住分页条与画布操作区）。 -->
+      <PageAgent placement="header" :scope-key="routeFullPath" :identity-key="agentIdentity"
+        :page-title="pageTitle" :context="{ path: routePath }" />
+      <UserMenu />
+    </div>
+  </header>
+</template>

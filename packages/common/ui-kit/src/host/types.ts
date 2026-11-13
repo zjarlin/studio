@@ -1,3 +1,5 @@
+import type { LoginConfiguration } from '../features/login/config.mjs'
+
 /** 应用配置的最小形状：页面包只依赖这些字段，宿主可提供更多。 */
 export interface AppConfigLike {
   appId: string
@@ -10,7 +12,7 @@ export interface AppConfigLike {
   apiBase: string
   /** 数据来源；宿主可扩展其它模式，页面包只把 'demo' 当演示态。 */
   dataMode?: 'demo' | 'api' | (string & {})
-  login?: object
+  login: LoginConfiguration
   showTagsView: boolean
   showFooter?: boolean
   footer?: string
@@ -31,6 +33,6 @@ export interface AppSettings {
   uniqueOpened: boolean
   showFooter: boolean
   footer: string
-  login?: object
+  login: LoginConfiguration
   [key: string]: unknown
 }

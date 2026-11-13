@@ -1,0 +1,494 @@
+/* 应用壳：侧栏、顶栏、页签条、内容区、页脚、壳级浮层。
+  这些类名由 AdminLayout / ShellSidebar / ShellHeader / ShellFooter / TagsView
+  / UserMenu / SettingsDrawer 产出，业务页面不得复用（页面骨架见 page.css）。
+  壳的宽度/高度全部来自 tokens.css 的令牌，禁止在这里写死像素。 */
+
+.admin-layout {
+  min-height: 100dvh;
+}
+
+.skip-link {
+  position: fixed;
+  top: -80px;
+  left: 16px;
+  padding: 12px;
+  z-index: 4000;
+  background: var(--panel-bg-color);
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+/* 暗侧栏、工具条、页签与内容区保持经典布局的层级关系。 */
+.app-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: var(--left-menu-max-width);
+  background: var(--left-menu-bg-color);
+  color: var(--left-menu-text-color);
+  transition:
+    width var(--transition-time-02),
+    transform var(--transition-time-02);
+}
+
+.is-collapsed .app-sidebar {
+  width: var(--left-menu-min-width);
+}
+
+.app-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--logo-height);
+  flex-shrink: 0;
+  padding: 0 8px;
+  color: var(--logo-title-text-color);
+  overflow: hidden;
+}
+
+.app-logo-image {
+  width: calc(var(--logo-height) - 10px);
+  height: calc(var(--logo-height) - 10px);
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.app-logo-title {
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-navigation {
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: var(--left-menu-text-color) transparent;
+}
+
+.app-navigation .el-menu,
+.navigation-menu-popper .el-menu,
+.navigation-menu-popper {
+  --el-menu-text-color: var(--left-menu-text-color);
+  --el-menu-hover-bg-color: var(--left-menu-bg-color);
+  --el-menu-bg-color: var(--left-menu-bg-color);
+  --el-menu-active-color: var(--left-menu-text-active-color);
+}
+
+.app-navigation .el-menu {
+  width: 100%;
+  border: 0;
+}
+
+.app-navigation .el-menu-item,
+.app-navigation .el-sub-menu__title {
+  padding-right: 0;
+}
+
+.app-navigation .el-sub-menu .el-menu-item {
+  min-width: 0;
+}
+
+.app-navigation .el-sub-menu.is-active > .el-sub-menu__title,
+.navigation-menu-popper .el-sub-menu.is-active > .el-sub-menu__title {
+  color: var(--left-menu-text-active-color);
+}
+
+.app-navigation .el-menu-item:hover,
+.app-navigation .el-sub-menu__title:hover,
+.navigation-menu-popper .el-menu-item:hover,
+.navigation-menu-popper .el-sub-menu__title:hover {
+  color: var(--left-menu-text-active-color);
+  background: var(--left-menu-bg-color);
+}
+
+.app-navigation .el-menu .el-menu .el-sub-menu__title,
+.app-navigation .el-menu .el-menu .el-menu-item:not(.is-active) {
+  background: var(--left-menu-bg-light-color);
+}
+
+.app-navigation .el-menu-item.is-active,
+.navigation-menu-popper .el-menu-item.is-active {
+  background: var(--left-menu-bg-active-color);
+  color: var(--left-menu-text-active-color);
+}
+
+.navigation-menu__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-navigation .el-menu--collapse {
+  width: var(--left-menu-min-width);
+}
+
+.app-navigation .el-menu--collapse > .is-active,
+.app-navigation .el-menu--collapse > .is-active > .el-sub-menu__title {
+  background: var(--left-menu-collapse-bg-active-color);
+}
+
+.navigation-menu-popper.el-popper {
+  background: var(--left-menu-bg-color);
+  border-color: var(--left-menu-bg-light-color);
+}
+
+.navigation-menu-popper .el-popper__arrow::before {
+  background: var(--left-menu-bg-color);
+  border-color: var(--left-menu-bg-light-color);
+}
+
+.app-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  margin-left: var(--left-menu-max-width);
+  transition: margin-left var(--transition-time-02);
+}
+
+.is-collapsed .app-main {
+  margin-left: var(--left-menu-min-width);
+}
+
+.app-tool-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--top-tool-height);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--panel-border-color);
+  background: var(--panel-bg-color);
+}
+
+.header-navigation,
+.header-actions {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.header-navigation {
+  min-width: 0;
+}
+
+.icon-button {
+  width: 38px;
+  height: var(--top-tool-height);
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--el-text-color-regular);
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  transition: background var(--transition-time-02);
+}
+
+.icon-button:hover {
+  background: var(--top-header-hover-color);
+}
+
+.header-user {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 10px;
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+  max-width: 180px;
+}
+
+.header-user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tags-view {
+  position: sticky;
+  top: var(--top-tool-height);
+  z-index: 19;
+  height: var(--tags-view-height);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  background: var(--panel-bg-color);
+  border-bottom: 1px solid var(--panel-border-color);
+}
+
+.tags-scroll {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.tags-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.tags-tool-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tags-view-height);
+  height: var(--tags-view-height);
+  padding: 0;
+  flex-shrink: 0;
+  border: 0;
+  border-left: 1px solid var(--el-border-color);
+  color: var(--el-text-color-placeholder);
+  background: var(--panel-bg-color);
+  font-size: 16px;
+}
+
+.tags-view > .tags-tool-button:first-child {
+  border-left: 0;
+  border-right: 1px solid var(--el-border-color);
+}
+
+.tags-tool-button:hover {
+  color: var(--el-text-color-primary);
+}
+
+.page-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: calc(var(--tags-view-height) - 6px);
+  margin-left: 4px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 2px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+.page-tab a {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 15px;
+  white-space: nowrap;
+}
+
+.page-tab button {
+  position: absolute;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  border: 0;
+  border-radius: 50%;
+  padding: 1px;
+  font-size: 12px;
+  background: transparent;
+  color: inherit;
+  opacity: 0;
+}
+
+.page-tab:hover button,
+.page-tab:focus-within button {
+  opacity: 1;
+}
+
+.page-tab button:hover {
+  background: var(--el-fill-color-light);
+}
+
+.page-tab.is-active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
+}
+
+.page-tab:not(.is-active):hover {
+  color: var(--el-color-primary);
+}
+
+.page-tab.is-active button:hover {
+  background: var(--el-color-primary-dark-2);
+}
+
+.app-content {
+  padding: var(--app-content-padding);
+  min-width: 0;
+  flex: 1;
+}
+
+.app-content:focus {
+  outline: none;
+}
+
+.app-footer {
+  min-height: var(--app-footer-height);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 10px 20px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  background: #0009;
+  border: 0;
+}
+
+.settings-drawer {
+  max-width: 100vw;
+}
+
+.settings-drawer .el-drawer__header {
+  padding-bottom: 18px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--panel-border-color);
+  color: var(--el-text-color-primary);
+}
+
+.settings-drawer .el-drawer__footer {
+  border-top: 1px solid var(--panel-border-color);
+}
+
+.settings-description {
+  color: var(--el-text-color-secondary);
+  line-height: 1.7;
+  font-size: 13px;
+  margin-bottom: 26px;
+}
+
+.settings-form h3 {
+  margin-bottom: 18px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 42px;
+  gap: 20px;
+}
+
+.settings-hint {
+  margin-top: 26px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-placeholder);
+}
+
+.settings-error {
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 菜单路由装配中的占位：与 404 区分开，避免刷新深层地址时先把「页面未找到」摆出来。 */
+.page-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 6px;
+}
+
+.page-pending-hint {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.error-page {
+  min-height: 65vh;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  gap: 22px;
+}
+
+.error-number {
+  font-size: 112px;
+  line-height: 1;
+  letter-spacing: 10px;
+  font-weight: 750;
+  color: var(--el-color-primary-light-5);
+}
+
+.error-page h1 {
+  font-size: 25px;
+}
+
+.error-page p {
+  color: var(--el-text-color-secondary);
+}
+
+/* 装配失败的错误态：和 404 共用居中布局，但不显示 404 编号。 */
+.error-state {
+  min-height: 55vh;
+}
+
+.system-demo-notice {
+  margin-bottom: 16px;
+}
+
+.tab-icon,
+.breadcrumb-icon {
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.header-user:hover {
+  background: var(--el-fill-color-light);
+}
+
+.header-user:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+
+.header-user-arrow {
+  font-size: 12px;
+}
+
+@media (max-width: 767px) {
+  .app-sidebar {
+    transform: translateX(-100%);
+  }
+  .menu-open .app-sidebar {
+    transform: translateX(0);
+  }
+  .app-main,
+  .is-collapsed .app-main {
+    margin-left: 0;
+  }
+  .header-user-name {
+    display: none;
+  }
+  .app-breadcrumb {
+    font-size: 12px;
+  }
+}

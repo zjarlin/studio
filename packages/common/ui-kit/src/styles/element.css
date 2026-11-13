@@ -1,0 +1,33 @@
+/* Element Plus 组件级主题覆盖。
+  只放「组件库默认色与本站主题不一致」的少量变量覆盖：弹窗/抽屉底色、加载
+  遮罩、表头底色、分页换行。业务页面不要在这里追加样式（那属于页面自己的
+  SFC）；也不要重复 Element Plus 已有的能力。 */
+
+.el-dialog,
+.el-drawer {
+  --el-dialog-bg-color: var(--panel-bg-color);
+  --el-drawer-bg-color: var(--panel-bg-color);
+}
+
+.el-loading-mask {
+  --el-mask-color: #ffffffc9;
+}
+
+.dark .el-loading-mask {
+  --el-mask-color: #101418d9;
+}
+
+.el-table {
+  --el-table-header-bg-color: var(--el-fill-color-light);
+}
+
+.el-pagination {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 767px) {
+  .el-dialog {
+    --el-dialog-width: calc(100% - 28px) !important;
+  }
+}

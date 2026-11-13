@@ -1,0 +1,281 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  buildNavigation,
+  collectAccessiblePaths,
+  collectCatalogDrift,
+  collectNoCachePaths,
+  declaredComponentsByPath
+} from './catalog.mjs'
+import { createDefaultMenus } from './defaults.mjs'
+
+const menus = [
+  {
+    id: 1,
+    type: 1,
+    path: '/custom',
+    name: '配置目录',
+    children: [
+      {
+        id: 2,
+        type: 2,
+        path: 'members',
+        name: '配置名称',
+        icon: 'ep:key',
+        component: 'system/user/index',
+        keepAlive: false
+      },
+      { id: 3, type: 2, path: 'details', name: '隐藏详情', visible: false },
+      { id: 4, type: 2, path: 'disabled', name: '停用', status: 0 }
+    ]
+  }
+]
+const paths = ['/custom/members', '/custom/details', '/custom/disabled', '/system/user']
+test('配置的路径名称图标生效；隐藏路由可访问但不出现在侧栏', () => {
+  assert.deepEqual(buildNavigation(menus, paths), [
+    {
+      path: '/custom',
+      title: '配置目录',
+      icon: 'ep:document',
+      data: { menuId: 1, menuType: 1, menuParentId: 0 },
+      children: [
+        {
+          path: '/custom/members',
+          title: '配置名称',
+          icon: 'ep:key',
+          data: { menuId: 2, menuType: 2, menuParentId: 1 }
+        }
+      ]
+    }
+  ])
+  assert.deepEqual(
+    [...collectAccessiblePaths(menus, paths)],
+    ['/custom/members', '/custom/details']
+  )
+  assert.deepEqual([...collectNoCachePaths(menus, paths)], ['/custom/members'])
+})
+test('不回退组件文件路径；空授权及未安装页面不能变成导航', () => {
+  assert.deepEqual(buildNavigation(menus, ['/system/user']), [])
+  assert.deepEqual([...collectAccessiblePaths([], paths)], [])
+  assert.equal(collectAccessiblePaths(null, paths), null)
+})
+test('演示菜单也来自锚点契约，父关系由身份解析', () => {
+  const result = createDefaultMenus({
+    menus: [
+      { metaId: 'page', parentMetaId: 'group', type: 2, name: '页面', path: 'item' },
+      { metaId: 'group', parentMetaId: null, type: 1, name: '目录', path: '/group' }
+    ]
+  })
+  assert.equal(result[0].parentId, result[1].id)
+  assert.equal(result[1].parentId, 0)
+})
+test('目录停用、环路与非法路径不会放行', () => {
+  assert.deepEqual(buildNavigation([{ ...menus[0], status: 0 }], paths), [])
+  assert.deepEqual(
+    buildNavigation([{ id: 1, parentId: 1, path: '/loop', name: '环路' }], ['/loop']),
+    []
+  )
+  assert.deepEqual(
+    buildNavigation([{ id: 1, type: 2, path: '/a/../b', name: '非法' }], ['/a/../b']),
+    []
+  )
+})
+
+test('扁平记录与权限树的路径授权及缓存结果一致', () => {
+  const flat = [
+    { ...menus[0], children: undefined },
+    ...menus[0].children.map((row) => ({ ...row, parentId: 1 }))
+  ]
+  assert.deepEqual(buildNavigation(flat, paths), buildNavigation(menus, paths))
+  assert.deepEqual(collectAccessiblePaths(flat, paths), collectAccessiblePaths(menus, paths))
+  assert.deepEqual(collectNoCachePaths(flat, paths), collectNoCachePaths(menus, paths))
+  assert.deepEqual([...collectAccessiblePaths([{ ...menus[0], status: 0 }], paths)], [])
+})
+
+// 权限接口（AuthMenu）不返回 type/status：只有带 component 的才是可挂载页面，
+// 没有 component 的分组不能因为 type 缺失而变成可访问页面，也不能整棵被丢掉。
+test('权限接口缺 type/status 时按 component 区分目录与页面', () => {
+  const permissionMenus = [
+    {
+      id: '1',
+      path: '/system',
+      name: '系统管理',
+      component: null,
+      parentId: '0',
+      children: [
+        {
+          id: '100',
+          path: 'user',
+          name: '用户管理',
+          component: 'system/user/index',
+          parentId: '1',
+          children: []
+        }
+      ]
+    }
+  ]
+  const paths = ['/system/user']
+  assert.deepEqual(buildNavigation(permissionMenus, paths), [
+    {
+      path: '/system',
+      title: '系统管理',
+      icon: 'ep:document',
+      data: { menuId: 1, menuType: undefined, menuParentId: 0 },
+      children: [
+        {
+          path: '/system/user',
+          title: '用户管理',
+          icon: 'ep:document',
+          data: { menuId: 100, menuType: undefined, menuParentId: 1 }
+        }
+      ]
+    }
+  ])
+  assert.deepEqual([...collectAccessiblePaths(permissionMenus, paths)], ['/system/user'])
+  // 纯目录不能被当成页面放进授权集合。
+  assert.deepEqual([...collectAccessiblePaths(permissionMenus, ['/system'])], [])
+})
+
+// 侧栏右键快捷管理靠节点身份回填表单：身份必须随导航树透传，且不改变路径/标题语义。
+test('导航节点携带菜单身份，供侧栏右键管理回读', () => {
+  const [dir] = buildNavigation(menus, paths)
+  assert.deepEqual(dir.data, { menuId: 1, menuType: 1, menuParentId: 0 })
+  assert.deepEqual(dir.children[0].data, { menuId: 2, menuType: 2, menuParentId: 1 })
+})
+
+// 线上实例：页面从 `Fault/faultList` 移到 `Repair/faultList`，数据库 `component` 仍是旧值。
+// 这个旧组件名在本次构建里不存在 → 路由不注册、侧栏条目按路径判为不可用而消失。
+// URL 才是用户的契约：构建产物声明了这个路径，就必须能按路径找回组件。
+test('菜单组件名过期时按 URL 找回构建产物的组件', () => {
+  const catalog = {
+    menus: [
+      { metaId: 'directory:/Repair', type: 1, path: '/Repair', parentMetaId: null },
+      {
+        metaId: 'pkg:Fault-faultList',
+        type: 2,
+        path: 'faultList',
+        parentMetaId: 'directory:/Repair',
+        component: 'Repair/faultList/index'
+      }
+    ]
+  }
+  const declared = declaredComponentsByPath(catalog)
+  assert.equal(declared.get('/Repair/faultList'), 'Repair/faultList/index')
+
+  // 数据库里的旧值：路径没变，组件名过期。
+  const staleMenus = [
+    {
+      id: 1,
+      type: 1,
+      path: '/Repair',
+      name: '维修管理',
+      children: [
+        {
+          id: 2,
+          type: 2,
+          path: 'faultList',
+          name: '故障上报记录',
+          component: 'Fault/faultList/index'
+        }
+      ]
+    }
+  ]
+  const drift = collectCatalogDrift(staleMenus, catalog)
+  assert.deepEqual(drift, [
+    {
+      path: '/Repair/faultList',
+      expected: 'Repair/faultList/index',
+      actual: 'Fault/faultList/index'
+    }
+  ])
+  // 路由装配按路径兜底后，这条路径仍然可访问。
+  assert.deepEqual(
+    [...collectAccessiblePaths(staleMenus, [...declared.keys()])],
+    ['/Repair/faultList']
+  )
+})
+
+test('组件一致或数据库多出旧菜单时不算漂移（避免每次登录都重发同步）', () => {
+  const catalog = {
+    menus: [
+      { metaId: 'directory:/Repair', type: 1, path: '/Repair', parentMetaId: null },
+      {
+        metaId: 'pkg:Repair-faultList',
+        type: 2,
+        path: 'faultList',
+        parentMetaId: 'directory:/Repair',
+        component: 'Repair/faultList/index'
+      }
+    ]
+  }
+  const same = [
+    {
+      id: 1,
+      type: 1,
+      path: '/Repair',
+      name: '维修管理',
+      children: [
+        {
+          id: 2,
+          type: 2,
+          path: 'faultList',
+          name: '故障上报记录',
+          component: 'Repair/faultList/index'
+        }
+      ]
+    }
+  ]
+  assert.deepEqual(collectCatalogDrift(same, catalog), [])
+  // 数据库里还留着构建产物没声明的旧菜单（如已下线页面）：归同步逻辑管，不算漂移。
+  const extra = [
+    ...same,
+    { id: 9, type: 2, path: '/legacy/page', name: '旧页面', component: 'legacy/page/index' }
+  ]
+  assert.deepEqual(collectCatalogDrift(extra, catalog), [])
+  // 未加载菜单（null）不产生差异判定。
+  assert.deepEqual(collectCatalogDrift(null, catalog), [])
+})
+
+// 线上实例：`/infra/file` 是「有子级页面、自身没有组件」的目录型页面行
+// （子级是 `/infra/file/file` → `infra/file/index`）。同步不会给它写 component，
+// 若把空组件也算漂移，每次登录都会重发一次全量同步且永不收敛。
+test('页面行组件为空时不算漂移（否则每次登录都白跑全量同步）', () => {
+  const catalog = {
+    menus: [
+      { metaId: 'directory:/infra', type: 1, path: '/infra', parentMetaId: null },
+      {
+        metaId: 'pkg:infra-file',
+        type: 2,
+        path: 'file',
+        parentMetaId: 'directory:/infra',
+        component: 'infra/file/index'
+      }
+    ]
+  }
+  const menusWithChild = [
+    {
+      id: 2,
+      type: 1,
+      path: '/infra',
+      name: '基础设施',
+      children: [
+        {
+          id: 1243,
+          type: 2,
+          path: 'file',
+          name: '文件管理',
+          component: '',
+          children: [
+            { id: 1090, type: 2, path: 'file', name: '文件列表', component: 'infra/file/index' }
+          ]
+        }
+      ]
+    }
+  ]
+  assert.deepEqual(collectCatalogDrift(menusWithChild, catalog), [])
+  // 子级页面路径确实可用（可用性判定与漂移判定是两件事）。
+  assert.deepEqual(
+    [...collectAccessiblePaths(menusWithChild, ['/infra/file/file'])],
+    ['/infra/file/file']
+  )
+})
