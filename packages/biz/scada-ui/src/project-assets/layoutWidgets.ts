@@ -16,13 +16,14 @@ export interface LayoutChildNode {
 
 export interface LayoutChild {
   nodeId: string
-  part: 'tree' | 'query' | 'table' | 'form'
+  part: 'tree' | 'filter' | 'query' | 'table' | 'form'
   child: string
   view: LayoutChildNode
 }
 
 const PART_SYMBOLS: Record<LayoutChild['part'], string> = {
   tree: PAGE_WIDGET_SYMBOLS.categoryTree,
+  filter: PAGE_WIDGET_SYMBOLS.filterBar,
   query: PAGE_WIDGET_SYMBOLS.queryBar,
   table: PAGE_WIDGET_SYMBOLS.assetTable,
   form: PAGE_WIDGET_SYMBOLS.assetForm
@@ -30,6 +31,7 @@ const PART_SYMBOLS: Record<LayoutChild['part'], string> = {
 
 const PART_SUFFIX: Record<LayoutChild['part'], string> = {
   tree: 'tree',
+  filter: 'filter',
   query: 'query',
   table: 'table',
   form: 'form'
@@ -40,10 +42,21 @@ function listOf(config: Record<string, unknown>, key: string) {
   return Array.isArray(value) ? value : []
 }
 
-/** 按布局节点的图元类型决定它包含哪些区域。 */
-export function layoutParts(symbol: string): LayoutChild['part'][] {
-  if (symbol === PAGE_WIDGET_SYMBOLS.crudLayout) return ['query', 'table', 'form']
-  if (symbol === PAGE_WIDGET_SYMBOLS.splitLayout) return ['tree', 'query', 'table', 'form']
+/**
+ * 按布局节点的图元类型决定它包含哪些区域。
+ *
+ * 筛选栏默认**不进**布局：既有画面一打开就多一行输入框，是没人要求的布局变化。
+ * 想用的人把 `showFilter` 打开（属性面板的一个开关），区域才出现。
+ */
+export function layoutParts(
+  symbol: string,
+  config: Record<string, unknown> = {}
+): LayoutChild['part'][] {
+  const filter: LayoutChild['part'][] = config.showFilter === true ? ['filter'] : []
+  if (symbol === PAGE_WIDGET_SYMBOLS.crudLayout) return [...filter, 'query', 'table', 'form']
+  if (symbol === PAGE_WIDGET_SYMBOLS.splitLayout) {
+    return ['tree', ...filter, 'query', 'table', 'form']
+  }
   return []
 }
 
@@ -60,7 +73,7 @@ export function layoutChildNodes(node: {
   const source = String(config.source ?? (node.symbol === PAGE_WIDGET_SYMBOLS.splitLayout ? 'device' : 'product'))
   const leftTitle = String(config.leftTitle ?? '产品')
   const title = String(config.title ?? config.mainTitle ?? '设备列表')
-  return layoutParts(node.symbol).map((part) => {
+  return layoutParts(node.symbol, config).map((part) => {
     const id = node.id + '::' + PART_SUFFIX[part]
     const shared: Record<string, unknown> = { source }
     if (part === 'tree') {
@@ -79,6 +92,31 @@ export function layoutChildNodes(node: {
             // 宿主据 linkSource 找目标表，刷新/重置/选中都按这张表的来源判断。
             linkSource: node.id + '::table',
             tree: listOf(config, 'tree')
+          }
+        }
+      }
+    }
+    if (part === 'filter') {
+      return {
+        nodeId: node.id,
+        part,
+        child: id,
+        view: {
+          id,
+          symbol: PART_SYMBOLS.filter,
+          config: {
+            ...shared,
+            // 分类来源默认跟列表同源；布局里左树是产品，但「筛设备按设备分类」才是对的，
+            // 所以只有显式配了 filterCategorySource 才改（不拿树来源顶替）。
+            categorySource: String(config.filterCategorySource ?? source),
+            keywordPlaceholder: String(config.filterKeywordPlaceholder ?? ''),
+            showKeyword: config.showFilterKeyword !== false,
+            showCategory: config.showFilterCategory !== false,
+            showManage: config.showFilterManage !== false,
+            manageAction: String(config.filterManageAction ?? 'category-manage'),
+            debounce: config.filterDebounce ?? 300,
+            // 标题交给布局的面板，子控件不再写一层。
+            title: ''
           }
         }
       }

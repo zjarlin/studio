@@ -33,6 +33,7 @@
 | `NavigationMenu` | `@ui-kit/components/NavigationMenu` | 菜单树、菜单项与搜索，见[使用说明](src/components/NavigationMenu/README.md) |
 | `Pagination` | `@ui-kit/components/Pagination` | 分页 |
 | `Tooltip` | `@ui-kit/components/Tooltip` | 提示 |
+| `TreeCascader` | `@ui-kit/components/TreeCascader` | 树形下拉（级联）：点名字＝选中该级、点箭头＝展开，选完回显路径面包屑 |
 | `UploadFile` | `@ui-kit/components/UploadFile` | `UploadFile`/`UploadImg`/`UploadImgs` + `useUpload` |
 
 另含 `utils/*`（`is`、`propTypes`、`id`、`tree`、`download`、`blob`、`design`、`tsxHelper`、`format-time`、`file-path`、`constants`、`json`）、

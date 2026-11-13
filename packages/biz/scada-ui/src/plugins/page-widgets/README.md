@@ -1,22 +1,53 @@
 # 页面控件插件（page-widgets）
 
-把设备/产品这类管理页面上的可见元素做成可拖拽的组态图元：分类树、查询栏、按钮、数据表格、资产表单。控件本身不认识业务接口，只按宿主注入的数据渲染，并把取数/动作请求上抛给宿主执行。
+把设备/产品这类管理页面上的可见元素做成可拖拽的组态图元：分类树、筛选栏、查询栏、按钮、数据表格、资产表单。控件本身不认识业务接口，只按宿主注入的数据渲染，并把取数/动作请求上抛给宿主执行。
+
+手写 `el-input` + 齿轮按钮那种「搜索框 + 管理分类」的写法，在这里就是拖一个**筛选栏**图元：分类下拉、关键词、维护入口都在属性面板里配。
 
 ## 文件职责
 
-- `page-widgets.mjs`：**唯一事实源**。页面控件的数据来源目录（产品/设备）、查询字段、列定义与表单字段（含必填与长度约束）、`PAGE_WIDGET_SYMBOLS`、资产动作目录 `PAGE_ASSET_ACTIONS`、纯函数（查询归一化、分页摘要、分类树归一化与筛选、行归一化、表单默认值/按行取值/归一化/校验、请求协议）以及五个图元的几何定义 `PAGE_WIDGET_DEFINITIONS`。不引用 Vue，不访问网络。
+- `page-widgets.mjs`：**唯一事实源**。页面控件的数据来源目录（产品/设备）、查询字段、列定义与表单字段（含必填与长度约束）、`PAGE_WIDGET_SYMBOLS`、资产动作目录 `PAGE_ASSET_ACTIONS`、纯函数（查询归一化、分页摘要、分类树归一化与筛选、行归一化、表单默认值/按行取值/归一化/校验、请求协议）以及六个图元的几何定义 `PAGE_WIDGET_DEFINITIONS`。不引用 Vue，不访问网络。
 - `page-widgets.mjs` 的**配置层**：`resolveQueryFields` / `resolveColumns` / `resolveRowActions` / `resolveTreeNodes` 统一「节点配置优先、未配置回落来源默认」；`normalizeQueryFields` / `normalizeColumns` / `normalizeActions` / `normalizeTreeItems` / `buildTreeFromItems` 负责去重、补默认与扁平项组装成树（父缺失、自引用、成环上提为根，不丢配置项）。查询区域与表格列就是按这份配置循环渲染出来的。
 - `index.ts`：在几何定义上挂 Vue 组件与属性面板，导出 `PAGE_WIDGETS_PLUGIN`。
-- `CategoryTree.vue`、`QueryBar.vue`、`ActionButton.vue`、`DataTable.vue`、`AssetForm.vue`：控件组件；只读消费 `data`，通过 `request` 事件上抛意图。`AssetForm` 用 form-create 按来源字段渲染，先在本地校验必填、数字与长度，提交后仍由宿主与服务端复核。
+- `CategoryTree.vue`、`FilterBar.vue`、`QueryBar.vue`、`ActionButton.vue`、`DataTable.vue`、`AssetForm.vue`：控件组件；只读消费 `data`，通过 `request` 事件上抛意图。`AssetForm` 用 form-create 按来源字段渲染，先在本地校验必填、数字与长度，提交后仍由宿主与服务端复核。
 - `PagePanel.vue`：控件统一外观（面板、标题、状态与错误提示；取色来自 `graphics/scada-theme.css` 的 `--scada-widget-*` 令牌，深色与白天皮肤共用同一份组件），并输出 `data-page-widget`、`data-page-status` 钩子。
-- `page-widgets.test.mjs`：纯函数测试。
+- `page-filter-bar.test.mjs`：筛选栏的配置归一化与分类树归一化测试（纯函数，`node --test` 直接跑）。
+
+## 筛选栏（`page-filter-bar`）
+
+一行三件：**分类下拉 + 关键词搜索 + 分类维护齿轮**。它和查询栏不是同一个东西：
+
+| | 筛选栏 | 查询栏 |
+|---|---|---|
+| 提交方式 | 边输边筛（防抖）、选分类即时生效 | 填完字段点「查询」 |
+| 适合 | 列表页顶部的常驻筛选 | 多字段组合查询表单 |
+| 上抛的 `kind` | `query` / `action`（`category-manage`） | `query` / `reset` |
+
+配置（属性面板）：`source`（筛哪个来源的列表）、`filterCategorySource`（筛哪一类分类，默认跟随 `source`）、
+`filterKeywordPlaceholder`、`showFilterCategory` / `showFilterKeyword` / `showFilterManage`（三个显隐开关）、
+`filterManageAction`（齿轮上抛的动作名，默认 `category-manage`）、`filterDebounce`（防抖毫秒，夹在 0–2000）。
+
+三条设计约定：
+
+- **关键词字段写进契约**：设备 → `deviceName`，产品 → `name`（`PAGE_FILTER_KEYWORD_FIELDS`）。
+  字段名不在属性面板里手填，避免同一来源出现两种拼法。
+- **`filterCategorySource` 与 `source` 解耦**：布局里左树是产品，但「筛设备要按设备分类」才是对的，
+  所以下拉的分类来源独立配置；`none` 表示整行重排（分类与齿轮都不渲染，关键词吃掉整行）。
+- **分类维护归宿主**：齿轮只上抛 `{ kind: 'action', params: { action: 'category-manage', payload: { kind } } }`，
+  画布自己不请求分类维护接口。宿主用 `capabilities.categoryManager` 注入面板，未注入时齿轮静默无效；
+  面板关闭后宿主发 `kind: 'category'` 让筛选栏重取下拉。
+
+`data.categories` 是接口原始树的形态（宿主不转 value/label），归一化只在控件侧一处
+（`normalizeCategoryTreeOptions`），避免「空分类」判定出现两套口径。
+
 
 图元几何定义同时被桌面/浏览器 sidecar 读取，用于图纸校验与 SVG 导出；因此**不要**在 `index.ts` 里另写一份几何。
 
 ## 宿主需要提供什么
 
-1. 数据：`DrawingCanvas`/`IndustrialLibrary` 的 `pageData` 属性，按节点 ID 提供 `{ tree, rows, total, pageNo, pageSize, query, status, error }`；`status` 取 `idle|loading|ready|error`，失败必须在 `error` 里显式暴露，不要静默成空表。
-2. 取数：监听 `request` 事件（`NodeDataRequest`：`{ nodeId, kind, params }`），由宿主完成鉴权、接口调用与错误提示。`kind` 为 `query/reset/refresh/select/action`。
+1. 数据：`DrawingCanvas`/`IndustrialLibrary` 的 `pageData` 属性，按节点 ID 提供 `{ tree, categories, rows, total, pageNo, pageSize, query, status, error }`；`categories` 是筛选栏的分类下拉选项（原始树），`status` 取 `idle|loading|ready|error`，失败必须在 `error` 里显式暴露，不要静默成空表。
+2. 取数：监听 `request` 事件（`NodeDataRequest`：`{ nodeId, kind, params }`），由宿主完成鉴权、接口调用与错误提示。`kind` 为 `query/reset/refresh/select/category/action`；`category` 只会在分类维护面板关闭后出现（重取下拉）。
+3. 首取时机：平铺（不在布局里）的筛选栏与分类树没有别的地方会调 `ensure`，画面加载时必须由 `seedPageWidgets` 统一登记 + 首次取数，否则下拉永远是空的。
 3. 变更动作：`action` 类请求只应在运行态执行，设计态应忽略，避免误改业务数据。
 
 iot-platform 的参考实现见 `src/project-assets/pageDataProvider.ts` 与 `ProjectDrawing.vue`。
@@ -33,6 +64,8 @@ iot-platform 的参考实现见 `src/project-assets/pageDataProvider.ts` 与 `Pr
 - 查询栏：`queryFields`（**查询条件**：`{ key, label, placeholder, type, options[] }` 列表，查询区域按它循环渲染；`type` 为 `select` 时用 `options` 渲染下拉，无选项自动回落文本框；留空沿用来源默认字段）。
 - 数据表格：`rowIndex`（显示行号）、`pagination`（显示分页）、`columns`（表格列：`{ key, label, width }` 列表，`width` 为 0 表示自适应；支持 `product.name` 这类路径字段）、`actions`（行内动作：`{ action, label }` 列表，留空不出操作列）。
 - 按钮：`text`、`action`、`payload`、`source`（作用于哪个数据来源，例如“新增产品”）。
+- 筛选栏：`filterCategorySource`（`product`/`device`/`none`）、`filterKeywordPlaceholder`、`showFilterCategory`、`showFilterKeyword`、`showFilterManage`、`filterManageAction`、`filterDebounce`（详见上节）。
+- 布局里的筛选行默认**不出现**：`page-crud-layout` / `page-split-layout` 要打开 `showFilter: true` 才会渲染筛选行，既有画面不会因为升级多一行。
 - 联动：源控件 `binds`（`{ port, to, input, map }`）；表格与查询栏另有 `metaRules`（命中时替换自身渲染的列/查询字段）。见下节「控件间联动」。
 - 资产表单：`source`、`title`；表单 rule 由来源字段生成并经 form-create 渲染，打开状态、字段值与错误由宿主的 `data.form` 提供（`{ visible, mode, id, values, errors, saving, error }`）。
 
@@ -75,9 +108,25 @@ iot-platform 的参考实现见 `src/project-assets/pageDataProvider.ts` 与 `Pr
 在父仓 `ui` 执行：
 
 ```bash
-corepack pnpm test                     # 含 page-widgets.test.mjs
-corepack pnpm exec vue-tsc --noEmit -p tsconfig.canvas-kernel.json
+npm run verify:page-filter-bar    # 单元测试 + 浏览器验收 + 负样本，一条命令全跑
+npm run test:page-filter-bar      # 只跑纯函数测试（node --test）
+npm run test:page-filter-bar:browser   # 只跑浏览器验收（真 Chrome + Playwright）
+npm run test:page-filter-bar:negative  # 负样本：证明分类断言会红
+npx vue-tsc --noEmit              # 类型
 ```
+
+浏览器验收的夹具在 `ui/scripts/page-filter-bar/`（`flat` 与 `layout` 两个场景，覆盖平铺与布局内两种画法），
+证据落在 `ui/artifacts/page-filter-bar/`（截图 + `results.json` 里的逐条断言与请求记录）。
+负样本把分类树接口换成空数组，要求**恰好**「点分类名字＝选中」变红、`errors` 为空——
+绿的那几条必须仍然绿，否则负样本证明不了任何东西。
+
+两条踩过的坑（改这个脚本前先读）：
+
+- **只改 `#hash` 的 `page.goto` 不会重新加载文档**，场景参数写在哈希里就永远只有第一个场景在跑。
+  每次进场景必须带一个不同的 query。
+- **依赖预构建会在运行中触发整页 reload**：`noDiscovery: true` + 显式 `include` 清单是前提。
+  默认扫描会爬整个 `server.fs.allow`，撞上本页用不到的 `three` / `@baklavajs` 就整体跳过预构建，
+  于是首屏请求翻倍、断言「恰好取一次分类树」在冷缓存时必红。
 
 浏览器验收原用宿主 `scripts/scada-page-widgets.e2e.cjs`（Playwright Noble，需先启动宿主或 dev server）（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除）。
 

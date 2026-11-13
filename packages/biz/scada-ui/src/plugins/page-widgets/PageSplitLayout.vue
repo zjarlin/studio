@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { ElButton } from 'element-plus'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import CategoryTree from './CategoryTree.vue'
+import FilterBar from './FilterBar.vue'
 import QueryBar from './QueryBar.vue'
 import DataTable from './DataTable.vue'
 import AssetForm from './AssetForm.vue'
@@ -31,10 +32,12 @@ const region = (part: string) => {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 }
 const treeData = computed(() => region('tree'))
+const filterData = computed(() => region('filter'))
 const queryData = computed(() => region('query'))
 const tableData = computed(() => region('table'))
 const formData = computed(() => region('form'))
 const treeView = { ...props.node, id: nodeId + '::tree' }
+const filterView = { ...props.node, id: nodeId + '::filter' }
 const queryView = { ...props.node, id: nodeId + '::query' }
 const tableView = { ...props.node, id: nodeId + '::table' }
 const formView = { ...props.node, id: nodeId + '::form' }
@@ -61,6 +64,17 @@ const pageTitle = String(props.config.mainTitle ?? props.config.title ?? '设备
 
 // 子控件不再各写一层标题：只保留一个面板，下方是工具栏、查询、表格与弹窗表单。
 const childBase = { ...props.config, source, title: '' }
+// 筛选栏的分类来源默认跟列表同源（筛设备→设备分类），与左树的产品无关。
+const filterConfig = {
+  ...childBase,
+  categorySource: String(props.config.filterCategorySource ?? source),
+  keywordPlaceholder: String(props.config.filterKeywordPlaceholder ?? ''),
+  showKeyword: props.config.showFilterKeyword !== false,
+  showCategory: props.config.showFilterCategory !== false,
+  showManage: props.config.showFilterManage !== false,
+  manageAction: String(props.config.filterManageAction ?? 'category-manage'),
+  debounce: props.config.filterDebounce ?? 300
+}
 const queryConfig = childBase
 const tableConfig = {
   ...childBase,
@@ -89,7 +103,7 @@ function forward(part: string, child: string) {
   }
 }
 
-function crudListeners(part: 'query' | 'table' | 'form') {
+function crudListeners(part: 'filter' | 'query' | 'table' | 'form') {
   return { onRequest: forward(part, nodeId + '::' + part) }
 }
 
@@ -136,6 +150,15 @@ function refresh() {
           </ElButton>
           <ElButton :disabled="editing === true" @click="refresh">刷新</ElButton>
         </header>
+        <div v-if="config.showFilter === true" class="split-main__filter">
+          <FilterBar
+            :node="filterView"
+            :config="filterConfig"
+            :data="filterData"
+            :editing="editing"
+            v-bind="crudListeners('filter')"
+          />
+        </div>
         <div class="split-main__query">
           <QueryBar
             :node="queryView"
@@ -227,6 +250,7 @@ function refresh() {
 .split-main__spacer {
   flex: 1;
 }
+.split-main__filter,
 .split-main__query {
   flex: none;
 }

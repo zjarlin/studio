@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { ElButton } from 'element-plus'
 import type { NodeDataRequest, SymbolNodeView } from '../../../../../common/canvas-kernel/src/plugin/types.d.mts'
+import FilterBar from './FilterBar.vue'
 import QueryBar from './QueryBar.vue'
 import DataTable from './DataTable.vue'
 import AssetForm from './AssetForm.vue'
@@ -22,6 +23,7 @@ const source = computed(() => String(props.config.source ?? 'device'))
 const data = computed(() => (props.data ?? {}) as Record<string, unknown>)
 const nodeId = computed(() => String(props.node?.id ?? ''))
 const dataOf = (child: string) => (data.value[child] as Record<string, unknown>) ?? {}
+const filterData = computed(() => dataOf(nodeId.value + '::filter'))
 const tableData = computed(() => dataOf(nodeId.value + '::table'))
 const queryData = computed(() => dataOf(nodeId.value + '::query'))
 const formData = computed(() => dataOf(nodeId.value + '::form'))
@@ -31,6 +33,19 @@ const status = computed(() => String(tableData.value.status ?? 'idle'))
 const title = computed(() => String(props.config.title ?? ''))
 
 // 子控件的标题交给布局统一显示，避免面板里出现两层标题。
+const filterConfig = computed(() => ({
+  ...props.config,
+  source: source.value,
+  // 筛选栏按「筛哪个来源的分类」独立配置：默认跟列表同源。
+  categorySource: String(props.config.filterCategorySource ?? source.value),
+  keywordPlaceholder: String(props.config.filterKeywordPlaceholder ?? ''),
+  showKeyword: props.config.showFilterKeyword !== false,
+  showCategory: props.config.showFilterCategory !== false,
+  showManage: props.config.showFilterManage !== false,
+  manageAction: String(props.config.filterManageAction ?? 'category-manage'),
+  debounce: props.config.filterDebounce ?? 300,
+  title: ''
+}))
 const queryConfig = computed(() => ({ ...props.config, source: source.value, title: '' }))
 const tableConfig = computed(() => ({
   ...props.config,
@@ -76,6 +91,15 @@ function refresh() {
       </ElButton>
       <ElButton :disabled="editing === true" @click="refresh">刷新</ElButton>
     </header>
+    <div v-if="config.showFilter === true" class="crud-filter">
+      <FilterBar
+        :node="node"
+        :config="filterConfig"
+        :data="filterData"
+        :editing="editing"
+        @request="forward('filter')"
+      />
+    </div>
     <div class="crud-query">
       <QueryBar
         :node="node"
@@ -131,6 +155,7 @@ function refresh() {
 .crud-spacer {
   flex: 1;
 }
+.crud-filter,
 .crud-query {
   flex: none;
 }

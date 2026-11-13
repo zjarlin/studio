@@ -11,6 +11,7 @@ import {
   normalizeProductNodes,
   normalizeFormValues,
   normalizePagePayload,
+  resolveFilterBarConfig,
   resolveBindPatches,
   resolveColumns,
   resolveEffectiveMeta,
@@ -35,6 +36,8 @@ export interface PageFormState {
 export interface PageWidgetState {
   /** 控件只读消费：分类树、表格行、分页与错误都来自这里。 */
   tree: unknown[]
+  /** 筛选栏的分类下拉选项（接口原始树的形态，控件侧再归一化成 value/label）。 */
+  categories: unknown[]
   rows: unknown[]
   total: number
   pageNo: number
@@ -72,6 +75,7 @@ function emptyForm(): PageFormState {
 function emptyState(): PageWidgetState {
   return {
     tree: [],
+    categories: [],
     rows: [],
     total: 0,
     pageNo: 1,
@@ -187,6 +191,28 @@ export function createPageDataStore() {
     current.tree = normalizeProductNodes(payload)
   }
 
+  /**
+   * 筛选栏的分类下拉：产品页取产品分类树、设备页取设备分类树。
+   *
+   * 这是「筛选项的数据」，与列表查询条件无关，所以单独一个请求种类（`category`）：
+   * 复用 `select` 会把设备的分类选中误记成「左树选中的产品」。
+   * `categorySource` 为 `none` 时清空，不让上一张画面的选项留在下拉里。
+   */
+  async function fetchCategories(_nodeId: string, current: PageWidgetState) {
+    const settings = resolveFilterBarConfig(nodes.get(_nodeId)?.config ?? {})
+    if (settings.categorySource === 'none') {
+      current.categories = []
+      return
+    }
+    const url =
+      settings.categorySource === 'product'
+        ? '/iot/product-category/tree'
+        : '/iot/device-category/tree'
+    // 存接口原树，不在宿主这层转 value/label：归一化只有一处（筛选栏控件调
+    // `normalizeCategoryTreeOptions`），宿主多转一遍会让「空分类」判定出现两套口径。
+    current.categories = await request.get({ url })
+  }
+
   async function fetchList(
     _nodeId: string,
     current: PageWidgetState,
@@ -208,6 +234,8 @@ export function createPageDataStore() {
       ...boundOf(_nodeId).params
     }
     delete params.source
+    // 产品分类在后端是单选 `EQ`（product.category_id），选父分类不会自动含子分类；
+    // 设备分类同理。要「选父含子」必须前端展开子分类多次查询或改后端，这一版不做。
     const payload =
       source === 'device'
         ? await request.get({ url: '/iot/device/page', params })
@@ -271,6 +299,8 @@ export function createPageDataStore() {
       applyMeta(nodeId)
       if (node.symbol === PAGE_WIDGET_SYMBOLS.categoryTree) {
         await fetchTree(nodeId, current)
+      } else if (node.symbol === PAGE_WIDGET_SYMBOLS.filterBar) {
+        await fetchCategories(nodeId, current)
       } else if (node.symbol === PAGE_WIDGET_SYMBOLS.assetTable) {
         await fetchList(nodeId, current)
       }
@@ -372,6 +402,11 @@ export function createPageDataStore() {
       current.selectedId = categoryId
       await refreshTablesOfSource(targetSource, true)
       await applyBindings(nodeId, 'categoryId', { value: categoryId ?? '' })
+      return byNode
+    }
+    if (payload.kind === 'category') {
+      // 分类维护面板关闭后重新取一次下拉：新增/改名/删除都要立刻反映到筛选栏。
+      await load(nodeId)
       return byNode
     }
     if (payload.kind === 'query') {
@@ -593,7 +628,14 @@ export function createPageDataStore() {
 
 export type PageDataStore = ReturnType<typeof createPageDataStore>
 
-/** 画面进入运行态时登记节点并首次取数。 */
+/**
+ * 画面进入运行态时登记节点并首次取数。
+ *
+ * 分类树与筛选栏的分类下拉是「来源级」数据，必须先取：控件一挂载就要能选分类，
+ * 而平铺（不在布局里）的筛选栏没有别的地方会调 `ensure`——漏了这一步下拉永远是空的。
+ * 表格不在这里 ensure：下面按来源发一次 `select` 就会把同来源的表格一起取回，
+ * 两边都取会让首屏对 `/page` 打两次接口。
+ */
 export async function seedPageWidgets(
   store: PageDataStore,
   list: PageWidgetNode[],
@@ -606,11 +648,16 @@ export async function seedPageWidgets(
   if (!targets.length) {
     return
   }
+  const categoryTargets = targets.filter(
+    (node) =>
+      node.symbol === PAGE_WIDGET_SYMBOLS.categoryTree || node.symbol === PAGE_WIDGET_SYMBOLS.filterBar
+  )
+  await Promise.all(categoryTargets.map((node) => store.ensure(node.id)))
   const sources = [...new Set(targets.map((node) => String(node.config?.source ?? 'product')))]
   for (const source of sources) {
-    await store.refreshSource(source)
+    const anchor = targets.find((node) => String(node.config?.source ?? 'product') === source) ?? targets[0]
     await store.handle({
-      nodeId: targets[0].id,
+      nodeId: anchor.id,
       kind: 'select',
       params: { source, categoryId: '' }
     })
@@ -628,6 +675,7 @@ export function toCanvasPageData(store: PageDataStore): Record<string, Record<st
     void current.status
     const snapshot = {
       tree: current.tree,
+      categories: current.categories,
       rows: current.rows,
       total: current.total,
       pageNo: current.pageNo,

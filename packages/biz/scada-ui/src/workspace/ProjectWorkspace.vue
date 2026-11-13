@@ -15,7 +15,7 @@ import {
   WarningFilled
 } from '@element-plus/icons-vue'
 import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElDrawer, ElMessage } from 'element-plus'
 import request from '../host/request'
 import { useI18n } from '../host/i18n'
 import { desktopState } from './desktop'
@@ -192,6 +192,33 @@ async function openDrawingScreen(screenKey: string) {
   await navigateDrawingScreen(views.value, screenKey, changeEditor, (key) => {
     ElMessage.error(t('scada.drawingScreenMissing', { key }))
   })
+}
+
+/**
+ * 分类维护抽屉（筛选栏右端的齿轮）。
+ *
+ * 分类维护属于宿主能力：画布只上抛「打开哪一类分类」的意图，真正写接口的组件
+ * 由宿主通过 `capabilities.categoryManager` 注入。没有注入时静默忽略——
+ * 齿轮还在，但不会弹出一个空抽屉。
+ */
+const categoryDrawer = ref<{ visible: boolean; kind: 'product' | 'device' }>({
+  visible: false,
+  kind: 'product'
+})
+
+function handleDrawingRequest(payload: unknown) {
+  const request = payload as { action?: unknown; request?: { params?: Record<string, unknown> } } | undefined
+  const action = String(request?.action ?? '')
+  if (action !== 'category-manage') return
+  // 没有注入维护组件：这是宿主的能力缺口，不是用户操作错误，不弹提示。
+  if (!capabilities.categoryManager) return
+  const kind = String((request?.request?.params?.payload as Record<string, unknown> | undefined)?.kind ?? '')
+  categoryDrawer.value = { visible: true, kind: kind === 'device' ? 'device' : 'product' }
+}
+
+/** 抽屉关闭后只重取分类下拉：不动查询条件，也不重建画布。 */
+async function afterCategoryClosed() {
+  await drawingRef.value?.refreshFilterCategories?.()
 }
 
 // 组态工程包：导出为可离线保存的文件，导入时按位号标识重建画面与大屏绑定。
@@ -566,6 +593,7 @@ async function importBundle(event: Event) {
             @device="inspectDevice"
             @screen="openDrawingScreen"
             @startup="openStartupSettings"
+            @request="handleDrawingRequest"
           />
         </div>
         <footer v-if="tool !== 'drawing'" class="editor-status">
@@ -577,6 +605,21 @@ async function importBundle(event: Event) {
         </footer>
       </div>
     </div>
+
+    <ElDrawer
+      v-model="categoryDrawer.visible"
+      :append-to="workspace ?? 'body'"
+      :title="categoryDrawer.kind === 'product' ? '管理产品分类' : '管理设备分类'"
+      size="720px"
+      destroy-on-close
+      @closed="afterCategoryClosed"
+    >
+      <component
+        :is="capabilities.categoryManager"
+        v-if="categoryDrawer.visible && capabilities.categoryManager"
+        :kind="categoryDrawer.kind"
+      />
+    </ElDrawer>
 
     <ElDialog
       v-model="startupDialogVisible"

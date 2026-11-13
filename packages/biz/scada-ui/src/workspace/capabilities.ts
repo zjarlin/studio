@@ -4,6 +4,7 @@
 // - 只有画面存储的宿主（例如 Rust/Tauri 的 DICS）用 `configureCanvasWorkspace`
 //   把工具、工程包、回收站与图元库收敛到实际实现过的范围，
 //   避免页面出现点了必失败的按钮，也避免宿主再写第二份页面。
+import type { Component } from 'vue'
 import type { WorkspaceTool } from './useProjectWorkspace'
 
 export interface CanvasWorkspaceCapabilities {
@@ -23,9 +24,18 @@ export interface CanvasWorkspaceCapabilities {
   assetHistory?: boolean
   /** 按「设备 + 点位」绑定（没有设备模型的宿主关掉）。 */
   deviceBindings?: boolean
+  /**
+   * 分类维护面板（筛选栏齿轮点开的内容）。
+   *
+   * 它是宿主提供的组件而不是画布自带的实现：分类维护要写业务接口，
+   * 属于宿主能力；画布只负责把「打开哪一类」这个意图传出去。
+   * 宿主不注入时齿轮照常显示，但点了没有任何反应——比分两套 UI 好。
+   */
+  categoryManager?: Component
 }
 
-const defaults: Required<CanvasWorkspaceCapabilities> = {
+/** 布尔与工具类能力的默认值；`categoryManager` 是可选注入，没有默认实现。 */
+const defaults: Required<Omit<CanvasWorkspaceCapabilities, 'categoryManager'>> = {
   tools: ['drawing', 'workshop', 'variables', 'functions', 'devices', 'flows', 'run-link'],
   bundles: true,
   archivedViews: true,
@@ -43,7 +53,10 @@ export function configureCanvasWorkspace(capabilities: CanvasWorkspaceCapabiliti
   configured = { ...capabilities }
 }
 
-export function canvasWorkspaceCapabilities(): Required<CanvasWorkspaceCapabilities> {
+export function canvasWorkspaceCapabilities(): Required<
+  Omit<CanvasWorkspaceCapabilities, 'categoryManager'>
+> &
+  Pick<CanvasWorkspaceCapabilities, 'categoryManager'> {
   // 宿主仍可能声明旧工具名（symbols / apis）：统一映射到工作台入口，
   // 顶部两个页签由 workshopTab 区分，不靠工具名。
   const legacy: Record<string, WorkspaceTool> = { symbols: 'workshop', apis: 'workshop' }

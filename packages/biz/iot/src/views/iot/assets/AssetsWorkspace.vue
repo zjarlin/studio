@@ -36,8 +36,9 @@
       </header>
       <div class="assets-pane__filters">
         <!-- 产品与设备共用同一个分类级联器：分类有层级，控件只维护一份。 -->
-        <CategoryCascader
+        <TreeCascader
           v-model="productCategoryId"
+          class="assets-pane__filter"
           :options="productCategoryTree"
           aria-label="按产品分类筛选"
         />
@@ -129,8 +130,9 @@
       </header>
       <div class="assets-pane__filters">
         <!-- 与产品栏同一个级联器：换的只是数据源与筛选归属，控件实现不复制。 -->
-        <CategoryCascader
+        <TreeCascader
           v-model="deviceCategoryId"
+          class="assets-pane__filter"
           :options="deviceCategoryTree"
           aria-label="按设备分类筛选"
         />
@@ -257,7 +259,7 @@ import CategoryManager from './category/CategoryManager.vue'
 
 import IotDeviceDetail from './device/DeviceDetail.vue'
 import { ComponentLibraryDrawer } from '../assembly/public'
-import CategoryCascader from './CategoryCascader.vue'
+import { TreeCascader } from '@ui-kit/components/TreeCascader'
 import { Box, Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
 import {
   categoryIdsOf,

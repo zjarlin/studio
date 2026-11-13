@@ -31,6 +31,7 @@ import DrawingBindingDialog from './DrawingBindingDialog.vue'
 import { fetchDataBindings } from './data-binding.mjs'
 import { fetchApiValues, type ApiBindings, type ApiNodeValue } from './api-polling'
 import { createPageDataStore, seedPageWidgets, toCanvasPageData } from './pageDataProvider'
+import { PAGE_WIDGET_SYMBOLS } from '../plugins/page-widgets/page-widgets.mjs'
 import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
 import AssetReferences from '../graphics/asset-history/AssetReferences.vue'
 import AssetChanges from '../graphics/asset-history/AssetChanges.vue'
@@ -197,12 +198,29 @@ function downloadDrawing() {
 function exportDrawingSvg() {
   editor.value?.exportDrawingSvg()
 }
+/**
+ * 分类维护面板关闭后刷新筛选栏的下拉。
+ *
+ * 走 `category` 请求而不是整画面 reload：只重取选项，不动当前查询条件、
+ * 不重建画布，用户刚筛出来的列表不会被打回第一页。
+ */
+async function refreshFilterCategories() {
+  const targets = [
+    ...(document.value?.nodes ?? []),
+    ...layoutChildren.value
+  ].filter((node) => node.symbol === PAGE_WIDGET_SYMBOLS.filterBar)
+  for (const node of targets) {
+    await pageDataStore.handle({ nodeId: node.id, kind: 'category', params: {} })
+  }
+}
+
 defineExpose({
   dispatch: dispatchEvent,
   save: saveCurrent,
   openDrawingFile,
   downloadDrawing,
-  exportDrawingSvg
+  exportDrawingSvg,
+  refreshFilterCategories
 })
 const editor = ref<InstanceType<typeof IndustrialLibrary>>()
 const changes = ref<InstanceType<typeof AssetChanges>>()
@@ -269,11 +287,10 @@ watch(
     // 变更类动作仍只在运行态执行（handlePageRequest 拦截 action）。
     // 布局内部子控件跟随画面一起登记，首次出现时取一次数。
     // 子控件状态在登记时就置为空快照：渲染期间不能再同步写状态，否则会触发递归更新。
-    seedPageWidgets(pageDataStore, scene.nodes ?? [], collectLayoutChildren(scene.nodes ?? []))
     const children = collectLayoutChildren(scene.nodes ?? [])
-    // 先让画布完成首帧（布局与子控件空态可见），再异步取数：取数回来的状态更新是另一轮渲染。
-    await nextTick()
-    void Promise.all(children.map((child) => pageDataStore.ensure(child.id)))
+    // 登记 + 首取是同一个动作：`seedPageWidgets` 内部按来源发一次 `select`，
+    // 同来源的表格已经被这次 select 取过，再对子控件逐个 `ensure` 会让每张表多打一次 `/page`。
+    await seedPageWidgets(pageDataStore, scene.nodes ?? [], children)
 
   },
   { immediate: true }
@@ -304,11 +321,17 @@ async function handlePageRequest(request: NodeDataRequest) {
 
 // 资产动作（新增/编辑/删除/提交）由 pageDataProvider 直接调用业务接口；
 // 其余自定义动作在这里上抛给上层，便于页面挂接自己的业务流程。
+//
+// 上抛的是完整请求（含 `params.payload`），不只是动作名：宿主需要知道「打开哪一类
+// 分类维护」这类细节。只发字符串会把 payload 丢掉，宿主只能靠猜。
 pageDataStore.onAction((request) => {
   if (props.mode !== 'run') {
     return
   }
-  emit('request', String(request.params?.action ?? 'page-widget-action'))
+  emit('request', {
+    action: String(request.params?.action ?? 'page-widget-action'),
+    request
+  })
 })
 
 async function submitShapeInput() {

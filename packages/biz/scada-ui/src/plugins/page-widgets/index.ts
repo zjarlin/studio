@@ -4,6 +4,7 @@ import type {
   SymbolPlugin
 } from '../../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import CategoryTree from './CategoryTree.vue'
+import FilterBar from './FilterBar.vue'
 import QueryBar from './QueryBar.vue'
 import ActionButton from './ActionButton.vue'
 import DataTable from './DataTable.vue'
@@ -12,6 +13,7 @@ import PageCrudLayout from './PageCrudLayout.vue'
 import PageSplitLayout from './PageSplitLayout.vue'
 import {
   QUERY_FIELD_TYPES,
+  PAGE_FILTER_CATEGORY_SOURCES,
   PAGE_BINDING_INPUTS,
   PAGE_BINDING_PORTS,
   PAGE_WIDGET_DEFINITIONS,
@@ -26,6 +28,13 @@ import {
 // 未配置时才回落到数据来源的默认定义。
 
 const sourceOptions = pageSourceOptions()
+
+/** 筛选栏分类来源的中文标签：`none` 是「不需要分类维度」，不是「无来源」。 */
+const FILTER_CATEGORY_LABELS: Record<string, string> = {
+  product: '产品分类',
+  device: '设备分类',
+  none: '不显示分类'
+}
 
 const sourceProperty: PropertyContribution = {
   key: 'source',
@@ -248,12 +257,83 @@ const leftWidthProperty: PropertyContribution = {
   default: 280
 }
 
+/**
+ * 筛选栏属性：这一行里「分类 / 关键词 / 维护入口」三件事各自可关，
+ * 关掉的那件不是隐藏按钮，而是整行重排（关键词吃掉剩下的宽度）。
+ */
+const filterBarProperties: PropertyContribution[] = [
+  sourceProperty,
+  {
+    key: 'categorySource',
+    label: '分类来源',
+    kind: 'select',
+    // 留空＝跟随数据来源（设备页筛设备分类、产品页筛产品分类）。
+    // 不能把默认值写成 'device'：面板补默认值发生在保存前，写死会把产品页也钉成设备分类。
+    default: '',
+    options: [
+      { label: '跟随数据来源', value: '' },
+      ...PAGE_FILTER_CATEGORY_SOURCES.map((value) => ({
+        label: FILTER_CATEGORY_LABELS[value] ?? value,
+        value
+      }))
+    ]
+  },
+  { key: 'keywordPlaceholder', label: '搜索占位提示', kind: 'text', default: '' },
+  { key: 'showCategory', label: '显示分类筛选', kind: 'boolean', default: true },
+  { key: 'showKeyword', label: '显示关键词搜索', kind: 'boolean', default: true },
+  { key: 'showManage', label: '显示分类维护入口', kind: 'boolean', default: true },
+  { key: 'manageLabel', label: '维护入口提示', kind: 'text', default: '管理分类' },
+  { key: 'manageAction', label: '维护动作名', kind: 'text', default: 'category-manage' },
+  {
+    key: 'debounce',
+    label: '输入防抖（毫秒）',
+    kind: 'number',
+    // 0 = 每次按键都查；上限由契约夹到 2000，面板不重复声明边界。
+    default: 300
+  },
+  { key: 'title', label: '标题', kind: 'text', default: '' }
+]
+
 const showCreateProperty: PropertyContribution = {
   key: 'showCreate',
   label: '显示新增按钮',
   kind: 'boolean',
   default: true
 }
+
+/**
+ * 布局里的筛选栏：默认关闭。
+ *
+ * 打开后布局多一行「分类 + 关键词 + 分类维护」，其分类来源与列表同源；
+ * 关闭时布局结构与既有画面完全一致（不多一行空输入框）。
+ */
+const layoutFilterProperties: PropertyContribution[] = [
+  {
+    key: 'showFilter',
+    label: '显示筛选栏',
+    kind: 'boolean',
+    default: false
+  },
+  {
+    key: 'filterCategorySource',
+    label: '筛选分类来源',
+    kind: 'select',
+    default: '',
+    options: [
+      { label: '跟随列表来源', value: '' },
+      ...PAGE_FILTER_CATEGORY_SOURCES.map((value) => ({
+        label: FILTER_CATEGORY_LABELS[value] ?? value,
+        value
+      }))
+    ]
+  },
+  { key: 'filterKeywordPlaceholder', label: '搜索占位提示', kind: 'text', default: '' },
+  { key: 'showFilterCategory', label: '显示分类筛选', kind: 'boolean', default: true },
+  { key: 'showFilterKeyword', label: '显示关键词搜索', kind: 'boolean', default: true },
+  { key: 'showFilterManage', label: '显示分类维护入口', kind: 'boolean', default: true },
+  { key: 'filterManageAction', label: '维护动作名', kind: 'text', default: 'category-manage' },
+  { key: 'filterDebounce', label: '输入防抖（毫秒）', kind: 'number', default: 300 }
+]
 
 const paginationProperty: PropertyContribution = {
   key: 'pagination',
@@ -274,6 +354,7 @@ const CRUD_LAYOUT_PROPERTIES: PropertyContribution[] = [
   pageTitleProperty,
   sourceProperty,
   showCreateProperty,
+  ...layoutFilterProperties,
   queryFieldsProperty,
   columnsProperty,
   rowActionsProperty,
@@ -312,6 +393,7 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
       treeProperty,
       bindsProperty
     ]),
+    defineSymbol(PAGE_WIDGET_SYMBOLS.filterBar, FilterBar, filterBarProperties),
     defineSymbol(PAGE_WIDGET_SYMBOLS.queryBar, QueryBar, [
       sourceProperty,
       { key: 'title', label: '标题', kind: 'text', default: '查询' },
@@ -349,6 +431,7 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
       treeProperty,
       sourceProperty,
       showCreateProperty,
+      ...layoutFilterProperties,
       queryFieldsProperty,
       columnsProperty,
       rowActionsProperty,

@@ -179,7 +179,8 @@ node studio/scripts/feature-package-check/cli.mjs
 
 ## 分类筛选约定
 
-- 产品分类与设备分类是同一个控件：`views/iot/assets/CategoryCascader.vue`，两栏只换数据源与筛选归属，不得各写一份级联器。
+- 产品分类与设备分类是同一个控件：`@ui-kit/components/TreeCascader`（`studio/packages/common/ui-kit/src/components/TreeCascader`），
+  两栏只换数据源与筛选归属，不得各写一份级联器；组态筛选栏图元 `page-filter-bar` 用的是同一个控件。
 - 分类是树，必须用级联选择器逐级展开，不用「缩进标签」的普通下拉：后者分不清「远程IO / DI」和「DI」。
 - 选中后回显完整路径（`showAllLevels` + `/` 分隔的面包屑），筛选条件与回显是同一条路径。
 - `checkStrictly: true`：父分类本身可选（筛整支），`emitPath: false`：只取末级编号做筛选值。

@@ -7,12 +7,19 @@ defineProps<{
   subtitle?: string
   status?: string
   error?: string
+  /**
+   * 紧凑模式：单行控件（筛选栏）用。
+   * 面板的常规内边距是给「标题 + 内容」两段留的，一行控件再套 10px 就只剩半行高，
+   * 输入框会被挤到裁切；紧凑模式只保留 4px 上下留白。
+   */
+  compact?: boolean
 }>()
 </script>
 
 <template>
   <section
     class="page-panel"
+    :class="{ 'page-panel--compact': compact }"
     :data-page-widget="kind ?? ''"
     :data-page-status="status ?? 'idle'"
   >
@@ -79,6 +86,13 @@ defineProps<{
   min-height: 0;
   overflow: auto;
   padding: 10px;
+}
+/* 单行控件不滚动：内容就是一整行，出滚动条说明宽度真的不够，交给内部控件让位。 */
+.page-panel--compact .page-panel__body {
+  align-items: center;
+  display: flex;
+  overflow: visible;
+  padding: 6px 8px;
 }
 </style>
 <style src="../../graphics/scada-theme.css" />

@@ -3,6 +3,10 @@
 
 export const PAGE_WIDGET_SYMBOLS = {
   categoryTree: 'page-category-tree',
+  // 筛选栏：页面顶部那一行「分类级联 + 关键词搜索 + 分类维护入口」。
+  // 它是独立图元而不是查询栏的样式变体：查询栏是「字段表单 + 查询按钮」，
+  // 筛选栏是「边输边筛 + 分类下拉」，两者的取值时机与提交形态都不同。
+  filterBar: 'page-filter-bar',
   queryBar: 'page-query-bar',
   actionButton: 'page-action-button',
   assetTable: 'page-asset-table',
@@ -21,9 +25,27 @@ export const PAGE_LAYOUT_CODES = [
 ]
 
 /** 布局图元内部的区域；请求与数据都按区域区分。 */
-export const PAGE_LAYOUT_PARTS = ['tree', 'query', 'table', 'form']
+export const PAGE_LAYOUT_PARTS = ['tree', 'filter', 'query', 'table', 'form']
 
-export const PAGE_DATA_KINDS = ['query', 'refresh', 'select', 'reset', 'submit', 'action']
+/**
+ * 请求种类。
+ *
+ * `category` 只用于筛选栏的「重新取分类树」：分类树不属于列表查询条件，
+ * 也不能复用 `select`（`select` 在设备来源下代表「选中的产品」）。
+ */
+export const PAGE_DATA_KINDS = ['query', 'refresh', 'select', 'reset', 'submit', 'action', 'category']
+
+/**
+ * 筛选栏关键词落到哪个查询字段：页面上的「搜索设备名称」对应的是设备名称列，
+ * 而不是设备实体主键 `name`。映射写在契约里，控件与宿主用同一份。
+ */
+export const PAGE_FILTER_KEYWORD_FIELDS = {
+  product: 'name',
+  device: 'deviceName'
+}
+
+/** 筛选栏分类来源：`none` 表示这张页面不需要分类维度。 */
+export const PAGE_FILTER_CATEGORY_SOURCES = ['product', 'device', 'none']
 
 /** 设备连接状态：库里的机器值翻译成人话，未知值按原文透出，不猜测成正常状态。 */
 export const DEVICE_CONNECTION_OPTIONS = [
@@ -663,6 +685,65 @@ export function filterCategoryNodes(nodes, keyword) {
   return walk(nodes)
 }
 
+/**
+ * 分类树选项归一化：接口的 `{ id, name, children }` → 级联器的 `{ value, label, children }`。
+ *
+ * 级联器的契约只认 value/label，宿主不应该在每个调用点各写一遍映射；
+ * 空 children 不输出（Element Plus 会把空数组当成「可展开但没内容」，出现死箭头）。
+ */
+export function normalizeCategoryTreeOptions(list) {
+  if (!Array.isArray(list)) {
+    return []
+  }
+  const options = []
+  for (const node of list.slice(0, MAX_LIST_ITEMS)) {
+    if (!node || typeof node !== 'object') {
+      continue
+    }
+    const value = node.id ?? node.value ?? node.key
+    if (value === undefined || value === null || String(value).trim() === '') {
+      continue
+    }
+    const label = String(node.label ?? node.name ?? value)
+    const children = normalizeCategoryTreeOptions(node.children ?? node.childList)
+    options.push({
+      value: String(value),
+      label,
+      ...(children.length ? { children } : {})
+    })
+  }
+  return options
+}
+
+/**
+ * 筛选栏配置：一次算齐控件要用的全部取值，组件里不再散落默认值。
+ * `categorySource` 独立于 `source`：设备页筛的是设备分类，产品页筛的是产品分类，
+ * 但同一个筛选栏也可能被配成「搜设备、按产品分类收窄」这种组合。
+ */
+export function resolveFilterBarConfig(config = {}) {
+  const source = text(config?.source, 'device')
+  const keywordField = text(
+    config?.keywordField,
+    PAGE_FILTER_KEYWORD_FIELDS[source] ?? PAGE_FILTER_KEYWORD_FIELDS.device
+  )
+  const categorySource = text(config?.categorySource, source)
+  const debounce = Math.trunc(Number(config?.debounce))
+  return {
+    source,
+    // 关键词字段允许覆盖（例如资产自描述里换了搜索字段），但默认跟来源走。
+    keywordField,
+    categorySource: PAGE_FILTER_CATEGORY_SOURCES.includes(categorySource) ? categorySource : source,
+    keywordPlaceholder: text(config?.keywordPlaceholder, '搜索' + (source === 'product' ? '产品' : '设备') + '名称'),
+    showKeyword: config?.showKeyword !== false,
+    showCategory: config?.showCategory !== false && categorySource !== 'none',
+    showManage: config?.showManage !== false && categorySource !== 'none',
+    manageAction: text(config?.manageAction, 'category-manage'),
+    manageLabel: text(config?.manageLabel, '管理分类'),
+    // 防抖只在「边输边查」时用：0 表示每次输入都立即查询，不夹取成负数。
+    debounce: Number.isFinite(debounce) ? Math.min(2000, Math.max(0, debounce)) : 300
+  }
+}
+
 /** 表格行归一化：只保留列定义里出现的键，展示层不回写业务对象。 */
 export function normalizeRows(source, rows, columns, config = {}) {
   // 传入的列定义可能来自展示层（键名不同或已裁剪），归一化后为空就回落来源默认列，
@@ -1061,6 +1142,24 @@ export const PAGE_WIDGET_DEFINITIONS = [
     parts: [
       { id: 'frame', d: 'M 2 2 H 238 V 318 H 2 Z', fill: 'body', stroke: 'outline', strokeWidth: 2 },
       { id: 'rows', d: 'M 12 34 H 228 M 12 60 H 228 M 12 86 H 228', fill: 'none', stroke: 'outline', strokeWidth: 1 }
+    ]
+  },
+  {
+    // 筛选栏：左起「分类级联」、中间「关键词搜索」、右端「分类维护」齿轮。
+    // 外框与一行三个块的比例和真实组件一致，缩略图/SVG 导出不用挂载 Vue 也能看出是筛选条。
+    // 高度 48 而不是 44：Element Plus 输入框默认 32px，加上面板内边距与 1px 边框，
+    // 44 会把输入框裁成半行。
+    code: PAGE_WIDGET_SYMBOLS.filterBar,
+    name: '筛选栏',
+    category: '页面',
+    width: 520,
+    height: 48,
+    ports: [],
+    parts: [
+      { id: 'frame', d: 'M 2 2 H 518 V 46 H 2 Z', fill: 'body', stroke: 'outline', strokeWidth: 2 },
+      { id: 'category', d: 'M 12 11 H 132 V 37 H 12 Z', fill: 'none', stroke: 'outline', strokeWidth: 1 },
+      { id: 'keyword', d: 'M 142 11 H 452 V 37 H 142 Z', fill: 'none', stroke: 'outline', strokeWidth: 1 },
+      { id: 'manage', d: 'M 486 24 m -7 0 a 7 7 0 1 0 14 0 a 7 7 0 1 0 -14 0', fill: 'none', stroke: 'outline', strokeWidth: 1 }
     ]
   },
   {
