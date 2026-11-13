@@ -1,6 +1,8 @@
-// IoT 页面包入口：产品与设备、告警、规则、插件、装配、接入与首页。
-// 保养/维修/巡检/故障上报的 studio 工单壳已退役；巡检管理使用宿主 ui/src/views/Inspection 的既有页面，
-// 本包不再包含工单页面。
-// 组件路径保持与后端菜单 component 一致（iot/... 与 IotXxx/index），
+// IoT 页面包入口：产品与设备、插件、装配、接入与首页（`src/views/iot/`），
+// 外加工单类的维修 / 保养 / 巡检 / 抄表页面（`src/views/{Repair,Maintenance,Inspection,MeterReading}/`）。
+// 告警与规则已拆成独立包（`iot-alert` / `iot-rule`），不在这里。
+// 工单页面的后端模块（`studio/lib/biz/iot-workorder`）已于 2026-11-13 退役，线上接口 404；
+// 页面文件与 v-meta 保留，属于历史资产，详见 README「页面」一节。
+// 组件路径保持与后端菜单 component 一致（`iot/...` 与 `Repair/...`），
 // 因此应用壳按菜单 component 解析即可，不需要第二份路由表。
 export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
