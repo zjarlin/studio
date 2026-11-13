@@ -1,21 +1,88 @@
 # 告警功能包（@zjarlin/iot-alert-ui）
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
-`"@zjarlin/iot-alert-ui": "link:../studio/packages/biz/iot-alert"`，告警配置 / 记录 /
-接收人三个页面与实时提醒通道就同时到位，不需要再引用包内任何深层文件。
+`"@zjarlin/iot-alert-ui": "file:../studio/packages/biz/iot-alert"`（当前宿主就是 `file:`，
+不是 `link:`），告警配置 / 记录 / 接收人三个页面与实时提醒通道就同时到位，
+不需要再引用包内任何深层文件。
+
+## 页面
+
+三个页面锚点都带 `v-meta`，由后端菜单 `component`（`iot/alert/config/index` 这类路径）装载，
+宿主不写第二份路由表。
+
+| 页面 | 组件路径（相对包根） | 路径（不写 `path` 时按文件位置推导） | 路由记录名（`defineOptions({ name })` 推导） |
+| --- | --- | --- | --- |
+| 告警配置 | `src/views/iot/alert/config/index.vue` | `/iot/alert/config` | `IotAlertConfig` |
+| 告警记录 | `src/views/iot/alert/record/index.vue` | `/iot/alert/record` | `IotAlertRecord` |
+| 告警接收人 | `src/views/iot/alert/recipient/index.vue` | `/iot/alert/recipient` | `IotAlertRecipient` |
+
+三条 `v-meta` 的 `parentName` 都是 `物联网`（旧名 `group`），`v-meta:id` 分别是
+`iot-alert-config` / `iot-alert-record` / `iot-alert-recipient`；`component` 不带包名。
+
+## 目录结构
 
 ```
 pages.ts                              页面入口（import.meta.glob('./src/views/**')）
-src/views/iot/alert/public.ts          公开入口：实时提醒挂载点
+src/views/iot/alert/public.ts          公开入口：实时提醒挂载点 + socket composable
 src/views/iot/alert/api/               告警配置、记录、推送人、场景规则接口
-src/views/iot/alert/alarm/             实时通道（socket 纯函数 + composable + 宿主挂载点）
-src/views/iot/alert/{config,record,recipient}/   三个页面
+src/views/iot/alert/alarm/            实时通道（socket 纯函数 + composable + 宿主挂载点）
+src/views/iot/alert/{config,record,recipient}/   三个页面（含各自的表单/接收方式子组件）
 ```
 
-## 边界
+- `api/*.ts` 按后端资源拆一份：`alert-config.ts`（`AlertConfigApi`）、`alert-record.ts`
+  （`FaultAlarmApi`）、`push-recipient.ts`（`PushRecipientApi`）、`scene-rule.ts`（`SceneRuleApi`）。
+- `alarm/alarmSocket.mjs` + `.d.mts` 是纯函数（地址拼接、帧解析、级别文案），
+  `alarm/useAlarmSocket.ts` 负责连接/重试/心跳，`alarm/AlarmNotificationHost.vue` 是无可见 DOM 的挂载点。
+- 子组件保持切片私有：`config/AlertConfigForm.vue`、`config/AlertReceiveTypes.vue`、
+  `recipient/RecipientForm.vue` 不出现在任何公开导出里。
 
-- 页面由后端菜单 `component`（`iot/alert/config/index` 等）解析，宿主不写第二份路由表。
-- 宿主 `Layout` 只从 `views/iot/alert/public` 取 `AlarmNotificationHost`；切片内部文件不外泄，
-  门禁 `node scripts/shell-thin/reach.mjs --feature-packages` 会拦住跨切片直连。
-- 接口、类型、composable 与可单测的纯函数（`alarmSocket.mjs`）都在本包内，
-  `node --test src/views/iot/alert/alarm/alarmSocket.test.mjs` 可独立验证。
+## 边界与门禁
+
+- 对外只认 `src/views/iot/alert/public.ts`：目前导出
+  `AlarmNotificationHost`（宿主 `Layout` 挂一次，无可见 DOM）与 `useAlarmSocket`。
+  **没挂就没有实时通知**（也不会报错）：三个页面照常工作，只是不弹提醒。
+  `AlarmNotificationHost` 自己读 `appConfig.apiBase`，包内不读路由、不判断展示态。
+- 切片内部文件不外泄：跨切片/宿主直连 `config/**`、`record/**`、`recipient/**`、`api/**` 属违规。
+- 门禁在仓库根跑一次：`node studio/scripts/feature-package-check/cli.mjs`
+  （第 1/2 条包清单契约、第 3 条依赖声明、第 4 条平行目录、第 5 条跨切片直连、第 6 条悬空引用，
+  非 0 即断构建）。旧文档里的 `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在，
+  不要再照着那条命令找脚本。
+- 宿主侧别名 `@iot-alert` 指向本包 `src`（`ui/vite.config.ts` 与 `ui/tsconfig.json`），
+  必须排在 `@iot` 之前：字符串前缀相同时短的那条会把 `@iot-alert/...` 吃掉。
+- 包清单只声明 `peerDependencies`（`vue`、`element-plus`、`@zjarlin/system-api`、`@zjarlin/ui-kit`），
+  不自带 `node_modules`；宿主没装的依赖在包内也用不了。
+
+## 接口
+
+后端路径前缀 `/iot`，实现分别在 `studio/lib/biz/iot/iot-alarm`
+（生成的 CRUD Controller，`routeKey` 与下表一致）与 `studio/lib/biz/iot/impl-iot-alert-ktor`
+（WebSocket）。
+
+| 前端文件 | 接口 |
+| --- | --- |
+| `api/alert-config.ts` | `/iot/alert-config/{page,get,simple-list,create,update,delete,delete-list}` |
+| `api/alert-record.ts` | `GET /iot/fault-alarm/page`、`POST /iot/fault-alarm/process` |
+| `api/push-recipient.ts` | `/iot/push-recipient/{page,get,simple-list,create,update,delete,delete-list}` |
+| `api/scene-rule.ts` | `/iot/scene-rule/{page,get,simple-list,create,update,delete,delete-list}` |
+| `alarm/alarmSocket.mjs` | `GET {apiBase}/iot/alarm-ws?token=<accessToken>`（`ws:`/`wss:` 按页面协议切换） |
+
+实时帧的主题与事件名是 `iot.fault-alarm`、`iot.fault-alarm.subscribe` 与
+`iot.fault-alarm.created / updated / recovered`，与后端 `IotAlarmEvent` 对齐；
+订阅帧是 `{"type","content"}` 的字符串包裹格式，`content` 里再放 `{"subscribed":true}`。
+
+## 验证
+
+```bash
+# 纯函数单测（9 个用例：地址拼接、订阅帧、帧解析、级别文案）
+cd studio/packages/biz/iot-alert && node --test src/views/iot/alert/alarm/alarmSocket.test.mjs
+
+# 类型（宿主侧，含页面包）
+cd ui && npm run typecheck
+
+# 功能包门禁（仓库根）
+node studio/scripts/feature-package-check/cli.mjs
+```
+
+界面验收在 182 流水线部署后做（本机只编辑与轻量检查，不构建、不安装）：
+告警配置能增删改查、告警记录能按级别/处理状态筛选并能「处理」一条、
+接收人能维护手机号/邮箱、超管登录后右上角能收到实时通知。

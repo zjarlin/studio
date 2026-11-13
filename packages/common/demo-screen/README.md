@@ -47,7 +47,8 @@ defineOptions({ name: 'DemoScreenPage' })
 | --- | --- |
 | `parentName` | 父目录的**中文名**，只写它就会自动建虚拟目录（目录 URL 走拼音）。可递归多层，目录与页面都能当父级 |
 | `name` | 菜单显示名；页面**必须**写（它同时是路径的来源） |
-| `componentName` | **不用写**：路由记录名直接取上面的 `defineOptions({ name })`（`DemoScreenPage`），给 `<router-link :to="{ name }">` 用。只有 `defineOptions` 的值是表达式、读不出静态字符串时才显式写，且必须与之一致，否则构建失败 |
+| `componentName` | **不用写**：路由记录名取上面的 `defineOptions({ name })`（`DemoScreenPage`），给 `<router-link :to="{ name }">` 用。写进 `v-meta` 会告警，且与 `defineOptions` 不一致时构建失败 |
+| `icon` / `order` | **不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序）。写了会告警，值只作为库里还没有这条菜单时的首扫默认值 |
 | `path` / `parent` | **只在目录锚点页写**：这条页面钉住整个目录的 URL，同组其他页面只写 `parentName` 就自动复用。本包是「示例」目录的锚点，所以保留 |
 
 `page: true`、`v-meta:id`、`group` 都不用写：模板最外层第一个 `v-meta` 元素就是页面锚点，
@@ -108,7 +109,7 @@ export const getDemoConfig = () => {
 
 本包 `peerDependencies` 是 `vue` / `element-plus` / `@zjarlin/ui-kit@workspace:*`，一律由宿主提供，
 不安装第二份。换路径不用改任何字段（`component` 按文件位置推导）；改 `defineOptions({ name })` 也只需改这一处，
-路由记录名会自动跟着变，不用再同步 `componentName`。
+路由记录名会自动跟着变，不用在 `v-meta` 里同步任何东西。
 
 ## 验证
 

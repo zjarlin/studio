@@ -1,0 +1,164 @@
+# 业务域页面包（biz）
+
+`biz/` 装「换个租户/换个行业就没意义」的业务页面与特化组件：领域模型带来的字段、业务不变量、
+授权口径、行业术语都写在这里。通用技术能力进 `common/`，平台自带的系统域进 `system/`；
+依赖方向只有一条 `biz → system | common`。
+
+当前四个包：`iot`（产品/设备/装配/协议接入等 17 个页面）、`iot-alert`（3）、`iot-rule`（2）、
+`scada-ui`（组态/大屏/流程画布，3）。
+
+## 新业务默认在这开包，而且先只开「最小可用页面」
+
+新业务（新的业务域、新的产线、新的行业模块）**不要**往宿主 `ui/src/pages/` 里加页面，
+也不要先拆一堆 `components/`、`api/`、`stores/` 再拼。默认动作是：
+
+> 在 `packages/biz/<feature>/` 里搓一个**能跑起来的最小可用页面包**，装一条依赖就出现在侧栏，
+> 然后按真实需求往里长。
+
+判据是「能不能只开一个包就把这件事演示给客户看」：一个页面、一个锚点、一条接口，够了就停。
+页面里的交互复杂了再拆子组件、再补切片 `public.ts`；不要预先把目录结构铺满。
+
+### 最小包长这样（5 个文件）
+
+```
+packages/biz/<feature>/
+├── package.json                 # 清单：只声明 peerDependencies
+├── pages.ts                     # 一行 import.meta.glob
+├── README.md                    # 页面表 + 边界 + 验收命令（功能包必须有）
+└── src/views/<域>/<切片>/
+    ├── index.vue                # 唯一的页面锚点（模板最外层的 v-meta）
+    └── api/<资源>.ts             # 该切片的接口封装，与页面同切片，不放 src/api/
+```
+
+`package.json`（照抄 `biz/iot-rule`）：
+
+```json
+{
+  "name": "@zjarlin/<feature>-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./pages.ts", "./pages": "./pages.ts", "./src/*": "./src/*" },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0",
+    "@zjarlin/ui-kit": "workspace:*"
+  }
+}
+```
+
+- `exports['./pages']` 是发现契约（`permission-meta/src/page-packages.ts` 只认这一条），缺了装上也静默不注册。
+- 裸依赖只写 `peerDependencies`（`vue` / `element-plus` / `echarts`…），宿主提供；**不要在包内装第二套 Vue**。
+- 要调系统接口再加 `"@zjarlin/system-api": "workspace:*"`，用到别的功能包能力再加对应条目——
+  包内用到的每个别名都必须写进清单，否则「只装这一个包」的宿主装不起来（门禁第 3 条）。
+
+`pages.ts`（一行，别改写法）：
+
+```ts
+export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
+```
+
+页面锚点（`src/views/<域>/<切片>/index.vue`）：
+
+```vue
+<template>
+  <ContentWrap
+    v-meta="{ name: '水厂总览', parentName: '水处理' }">
+    <!-- 页面内容 -->
+  </ContentWrap>
+</template>
+
+<script setup lang="ts">
+defineOptions({ name: 'WaterPlantIndex' })
+</script>
+```
+
+`page: true` 与 `v-meta:id`、`path` 都可以省：模板最外层第一个 `v-meta` 元素就是页面锚点
+（存量 43 个页面**全部**是这种隐式写法，`grep 'page: true'` 在 `*.vue` 里已经是 0 命中），
+路径由文件位置推导、身份由组件路径推导。
+
+锚点规则（`permission-meta/src/catalog/menu-extension.ts` 的硬校验）：
+
+| 字段 | 规则 |
+| --- | --- |
+| 锚点位置 | **必须在模板最外层**。包一层 `<div>` 再写 `v-meta` 且没有 `page: true` 时，该文件会被当成「没有页面锚点」，**静默漏页**（采集 exit 0、无告警） |
+| `page: true` | 只在锚点不在最外层时才需要（显式声明）；目录用 `directory: true` |
+| `v-meta:id` | 可选。省了就用组件路径当身份（`water/plant/index` → `<包名>:water-plant`），改文件名会换身份 |
+| `name` | 必填，菜单显示名；目录 URL 由它推导（拼音） |
+| `parentName` | 父目录**中文名**，不能含 `/`；只写它就会自动建虚拟目录（目录 URL 走拼音） |
+| `parent` / `path` | 若写必须 `/` 开头；`path` 挂在 `parent` 之下时必须以该 `parent` 为前缀 |
+| `componentName` | **不用写**：路由记录名取同文件 `defineOptions({ name })`（宿主据此注册具名路由），读不到静态字符串时按组件路径推导。写进 `v-meta` 会告警，且与 `defineOptions` 不一致时构建失败 |
+| `component` | **不要写**，由文件位置推导（`src/views/` 之后去扩展名），必须被 `pages.ts` 的 glob 命中 |
+| `icon` / `order` | **不要写**，以后端菜单配置为准（管理员界面的图标选择器与侧栏拖拽排序）；写了会告警，值只作为首次采集的默认值 |
+
+**顶层新业务最省事的写法是只写 `name` + `parentName`**：目录与 URL 都由名字推导，不会有
+「路径不在目录之下」的报错。前提是宿主 `package.json` 里声明了 `pinyin-pro`（本仓 `ui/`
+已有 `3.29.4`）—— 采集器从**宿主根**解析它，缺了在需要推导中文名时直接报错，不会退回英文。上面的例子（文件 `src/views/water/plant/index.vue`）实测采集结果：
+
+```
+type1  水处理       /shui-chu-li                 directory:/shui-chu-li
+type2  水厂总览     /shui-chu-li/plant           component: water/plant/index
+```
+
+页面 URL 末段取**文件位置**（`water/plant/index.vue` → `plant`，不是拼音），目录 URL 取目录中文名拼音。
+不写 `parentName` 时页面直接落在根级：同一文件 → `/water/plant`。
+
+需要钉死 URL（例如要和老系统地址一致）时才同时写 `parent` + `path`，并且要在同一目录的某一条锚点上
+把该 `parent` 钉死，否则报「目录 /x 还没有中文名」。`path` 挂在 `parent` 之下时必须以该 `parent` 为前缀，
+否则报「路径 … 不在目录 … 之下」——这正是新业务最容易踩的一处。
+
+同一中文目录名只能对应一个目录、两条页面不能推导出同一个 URL，否则构建期直接失败。
+
+## 接入宿主：三处一起改，少一处静默漏页
+
+| # | 文件 | 改什么 |
+| --- | --- | --- |
+| 1 | `ui/package.json` 的 **`dependencies`** | `"@zjarlin/<feature>-ui": "file:../studio/packages/biz/<feature>"`（不是 devDependencies） |
+| 2 | `ui/vite.config.ts` 的 `resolve.alias` | `'@<feature>'` → `../studio/packages/biz/<feature>/src`；前缀长的排前面（`@iot-alert` 必须在 `@iot` 之前） |
+| 3 | `ui/tsconfig.json` 的 `paths` | 与 alias 同步一份（Vite 的 alias 对 `vue-tsc` 不可见） |
+
+改完在 `ui/` 跑一次 `npm i`，`node_modules/@zjarlin/<feature>-ui` 应成为指向 studio 的软链。
+
+后端还有两步（不是前端能自动兜住的）：
+
+- 管理员会话登录时才会把页面清单同步进 `system_menu`（`ui-kit/src/features/account/account.ts`
+  的 `POST /system/menu/metadata/sync`）。**超管之外的普通角色不会自动拿到新菜单**，要在
+  「角色管理」里勾选——`MenuCatalogService` 明确「不自动创建角色授权」。
+- 应用若有「停用未支持菜单」的白名单迁移（如
+  `backend/src/main/resources/db/migration/V20261031_120000__disable_unsupported_menus.sql`），
+  新业务前缀不在 `NOT (... "component" LIKE 'x/%' ...)` 里就会被一并停用，需要新增一条迁移放行。
+
+## 边界
+
+- 包内**禁止** `@/`（那是宿主别名）、禁止 `admin-shell:` 前缀、禁止引用别的切片的内部文件——
+  跨切片只认对端 `public.ts`（门禁第 5 条）。
+- 与业务数据源无关的通用组件不下沉到 `biz/`，那是 `common/*` 的事；`biz/` 里只放业务特化，
+  需要「字典下拉」「字典标签」这类通用件时用 `common/ui-kit` 组件 + 本包薄包装，不复制模板。
+- 一个功能一个包、一个切片自带接口与子组件：不要出现 `src/api/<域>/<切片>` 与
+  `src/views/<域>/<切片>` 各放一半（门禁第 4 条的典型坏法）。
+- 页面目录里**只有一个**文件做页面锚点；子组件、表单、详情页若也要独立路由，
+  各自 `index.vue`/`detail.vue` + 自己的锚点（`hidden: true` 表示不进侧栏）。
+
+## 什么时候不要开页面包
+
+- 表已存在、只要列表/查询/增删改 → 写 `runtime_resource` 的 Avue `option`，不写页面
+  （见 `studio/AGENTS.md`「元数据优先」）。
+- 只是一段被宿主或多个包复用的能力（请求、画布、编辑器）→ 能力包，放 `common/*`，不要 `pages.ts`。
+- 纯后端领域逻辑 → `studio/lib/biz/<feature>`，前端不因为「配套」而先建空包。
+
+## 验收（本机只跑只读门禁，构建在 182 流水线）
+
+```bash
+# 仓库根
+node studio/scripts/feature-package-check/cli.mjs     # 八条：包清单/半成品/依赖/平行目录/跨切片/悬空引用/宿主菜单可达/依赖可解析
+bash studio/scripts/verify-submodule-pin.sh
+
+# 菜单采集（不需要构建，确认新页面进了 catalog）
+cd ui && node -e "
+const c = require('./dist/menu-catalog.json');
+console.log(c.menus.filter(m => m.type === 2).map(m => m.component + '  ' + m.path).join('\n'))"
+```
+
+`dist/menu-catalog.json` 是上一次构建的产物；改完锚点要重新构建（182）才会更新，
+但构建期若锚点违规（路径不在目录之下、目录重名、页面没被 glob 命中、路径重复）会直接失败，
+不会带着坏锚点产出。
