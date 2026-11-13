@@ -323,7 +323,9 @@ packages/common/permission-meta/
 | `directory: true` | 这个节点是虚拟目录，不是页面 | — |
 | `page: true` | **不必写**：最外层标记本来就是页面；只在锚点被迫不在最外层时用来指认 | 最外层第一个标记就是页面 |
 | `button: false` | 本页不自动采集按钮 | 默认采集 |
-| `icon` / `order` / `hidden` / `disabled` / `keepAlive` / `alwaysShow` / `componentName` / `permission` | 菜单字段 | 见 `toDeclaration`；其中 `componentName` 可省，默认取同文件 `defineOptions({ name })` |
+| `hidden` / `disabled` / `keepAlive` / `alwaysShow` / `permission` | 菜单字段 | 见 `toDeclaration` |
+| `componentName` | 路由记录名 | **不用写**：取同文件 `defineOptions({ name })`，读不到静态字符串才按组件路径推导；写了会告警，且与 `defineOptions` 不一致时构建失败 |
+| `icon` / `order` | 图标与排序 | **不要写**：以后端菜单配置为准（管理员界面的图标选择器与拖拽排序）。写了会告警，值仍作为「库里还没有这条菜单」时的首扫默认值采集 |
 
 ### 路径推导（名字是事实源，路径只是投影）
 

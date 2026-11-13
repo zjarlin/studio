@@ -206,12 +206,12 @@ function collectFile(file: CatalogSourceFile, context: CatalogContext, state: Sc
     // 这个文件也可能是别人页面锚点指向的「页面壳」，那时它的按钮有人管 —— 结论留到 afterScan。
     const codes = orphanCodes(ast)
     if (codes.length > 0) state.orphans.push({ path: file.path, relativePath: file.relativePath, codes })
-    return directoryOnly(file, marked)
+    return directoryOnly(file, marked, context)
   }
   const component = file.relativePath.replace(/\.vue$/, '').replaceAll('\\', '/')
 
   const raws: RawNode[] = []
-  const page = rawOf(file, pageRecord, { page: true, component, ownerKey: undefined })
+  const page = rawOf(file, pageRecord, { page: true, component, ownerKey: undefined }, context)
   raws.push(page)
 
   // 组件上的 v-meta 若只包了一个按钮（`<el-dropdown v-meta="{ name: '更多操作' }">`），
@@ -237,7 +237,7 @@ function collectFile(file: CatalogSourceFile, context: CatalogContext, state: Sc
     // 如果在这里也推一个 action，同一个按钮就会出两行（手写名一次、插槽文案一次），
     // 且两者 metaId 不同，`addMenu` 的重复检测也拦不住。
     if (isButtonTag(rec.hit.node)) continue
-    raws.push(rawOf(file, rec, { page: false, directory, component: '', ownerKey: undefined }))
+    raws.push(rawOf(file, rec, { page: false, directory, component: '', ownerKey: undefined }, context))
   }
 
   {
@@ -650,10 +650,35 @@ function orphanCodes(ast: AstNode): string[] {
 }
 
 /** 文件里只有目录声明、没有页面锚点：目录照样进树（它可以给别的页面当虚拟父级）。 */
-function directoryOnly(file: CatalogSourceFile, marked: readonly { hit: MarkedHit; order: number }[]): RawNode[] {
+function directoryOnly(
+  file: CatalogSourceFile,
+  marked: readonly { hit: MarkedHit; order: number }[],
+  context: CatalogContext,
+): RawNode[] {
   return marked
     .filter((rec) => rec.hit.fields.directory === 'true')
-    .map((rec) => rawOf(file, rec, { page: false, directory: true, component: '', ownerKey: undefined }))
+    .map((rec) => rawOf(file, rec, { page: false, directory: true, component: '', ownerKey: undefined }, context))
+}
+
+/**
+ * `icon` / `order` 的归属告警：这两项以后端菜单配置为准，v-meta 里写着只会让人以为前端说了算。
+ *
+ * 只告警不改行为 —— 本地没有后端时首扫仍需要这两个默认值，删掉会让新菜单丢图标、排到最前。
+ */
+function warnBackendOwnedField(
+  file: CatalogSourceFile,
+  hit: MarkedHit,
+  fields: Record<string, string>,
+  key: 'order' | 'icon',
+  what: string,
+  context: CatalogContext,
+): void {
+  const value = fields[key]
+  if (value === undefined) return
+  context.log(
+    `[permission-meta] ${file.relativePath}:${lineOf(hit.node)}: v-meta 的 ${key} 以后端菜单配置为准（管理员界面的` +
+      `${what}），建议删掉；当前值「${value}」仍会被采集`,
+  )
 }
 
 function rawOf(
@@ -665,12 +690,18 @@ function rawOf(
     component: string
     ownerKey: string | undefined
   },
+  context: CatalogContext,
 ): RawNode {
   const fields = rec.hit.fields
   const sort = Number(fields.order ?? '0')
   if (!Number.isSafeInteger(sort)) {
     throw new Error(`${file.path}:${lineOf(rec.hit.node)}: order 必须是整数`)
   }
+  // icon / order 是「后端菜单配置」的事：`system_menu_metadata.overrides` 能覆盖，管理员界面有排序与图标选择器，
+  // 侧栏还能拖拽排序。写在 v-meta 里只在「库里还没有这条菜单」的首扫有效，之后一律以后端为准 ——
+  // 两处都能改，改错了没人知道哪边赢，所以这里劝删。值照旧采集，不打断存量工程。
+  warnBackendOwnedField(file, rec.hit, fields, 'order', '排序', context)
+  warnBackendOwnedField(file, rec.hit, fields, 'icon', '图标', context)
   if (fields.path !== undefined && !fields.path.startsWith('/')) {
     throw new Error(
       `${file.path}:${lineOf(rec.hit.node)}: v-meta 的 path 必须是绝对 path（以 / 开头）；` +

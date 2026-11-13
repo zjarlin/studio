@@ -284,9 +284,53 @@ ${page(metaText)}`
     ).toThrow(/defineOptions/)
   })
 
-  it('没有 defineOptions 也没有 componentName 时留空（目录/按钮不受影响）', () => {
+  it('没有 defineOptions 时用组件路径兜底：改一次文件名就有一个稳定名字', () => {
     const catalog = catalogOf({ 'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")) })
-    expect(catalog.menus.find((menu) => menu.type === 2)?.componentName).toBe('')
+    expect(catalog.menus.find((menu) => menu.type === 2)?.componentName).toBe('RepairFaultList')
+  })
+
+  it('邻段重复词根只留一次：Repair/repair-task → RepairTask', () => {
+    const catalog = catalogOf({ 'Repair/repair-task/index.vue': page(meta("parentName: '维修管理'", '维修任务')) })
+    expect(catalog.menus.find((menu) => menu.type === 2)?.componentName).toBe('RepairTask')
+  })
+
+  it('两个页面推导出同名时构建失败：路由名重名会让 router.push({ name }) 跳错页', () => {
+    expect(() =>
+      catalogOf({
+        'Repair/faultList/index.vue': page(meta("parentName: '维修管理'", '故障列表')),
+        'Repair/fault_list.vue': page(meta("parentName: '维修管理'", '另一个故障列表')),
+      }),
+    ).toThrow(/组件名重复/)
+  })
+
+  it('icon / order 写在 v-meta 里会告警，但值照采：首扫仍按前端默认值落地', () => {
+    const root = host(
+      {
+        'Repair/faultList/index.vue': page(
+          `v-meta="{ name: '故障列表', order: 7, icon: 'ep:cpu', parentName: '维修管理' }"`,
+        ),
+      },
+      { withPinyin: true },
+    )
+    const logs: string[] = []
+    const snapshot = collectCatalog({
+      root,
+      packages: [],
+      hostViews: ['src/views'],
+      extensions: [menuCatalogExtension()],
+      log: (message) => logs.push(message),
+    })
+    expect(logs.filter((line) => line.includes('v-meta 的 order 以后端菜单配置为准'))).toHaveLength(1)
+    expect(logs.filter((line) => line.includes('v-meta 的 icon 以后端菜单配置为准'))).toHaveLength(1)
+    // 告警只是劝删：值照旧采集，否则新菜单首扫就丢图标、排到最前面。
+    expect(snapshot.menus.find((menu) => menu.type === 2)).toMatchObject({ icon: 'ep:cpu', sort: 7 })
+  })
+
+  it('目录与按钮没有路由名：componentName 为空串', () => {
+    const catalog = catalogOf({
+      'Repair/faultList/index.vue': `<template><div v-meta="{ directory: true, name: '维修管理' }"><el-button @click="handleAdd">新增</el-button></div></template>`,
+    })
+    expect(catalog.menus.every((menu) => menu.componentName === '')).toBe(true)
   })
 })
 
