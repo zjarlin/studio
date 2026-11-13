@@ -59,6 +59,14 @@ interface RawNode {
   directory: boolean
   /** 页面组件路径（相对 views 根，去掉 .vue）；非页面为空串。 */
   component: string
+  /**
+   * 页面组件名，也是**路由记录名**：`router.ts` 用它给 `RouteRecord` 起名，
+   * 首页识别（`ApplicationHome`）、按名字跳转、KeepAlive 缓存键都依赖它。
+   *
+   * 推导顺序：`v-meta.componentName`（兼容期）→ 同文件 `defineOptions({ name })` → 组件路径。
+   * 非页面（目录 / 按钮）为空串。
+   */
+  componentName: string
   tag: string
   line: number
   /** 文档序索引，用于同一父级下的排序。 */
@@ -430,6 +438,7 @@ function buttonRaws(
       page: false,
       directory: false,
       component: '',
+      componentName: '',
       tag: hit.node.tag ?? '',
       line: lineOf(hit.node),
       order: hit.order,
@@ -527,6 +536,92 @@ function templateAstOf(content: string, filename: string): AstNode | undefined {
   return parsed.descriptor.template?.ast as AstNode | undefined
 }
 
+/**
+ * 路由记录名。三步推导，缺一不可：
+ *
+ * 1. `v-meta.componentName` —— **兼容期**写法，读到就告警；
+ * 2. 同文件 `defineOptions({ name })` —— Vue 自己的组件名，本来就有；
+ * 3. 组件路径 PascalCase（`Repair/faultList/index` → `RepairFaultList`）—— 兜底。
+ *
+ * 为什么能省：路由记录的 `name` 与组件名是同一个字符串，抄两遍只会抄错 ——
+ * 抄错不会报错，只会在 `<router-link :to="{ name }">`、首页识别处静默失效。
+ * 之所以把路径推导放在最后而不是替代 `defineOptions`：`defineOptions` 是人写下的意图
+ * （`IoTPluginDetail` 这种缩写不是机械转换能还原的），路径推导只保证「总得有个名字」。
+ *
+ * 显式 `componentName` 与 `defineOptions` 打架时直接构建失败 —— 否则运行期用哪个是运气问题。
+ */
+function componentNameOfPage(
+  file: CatalogSourceFile,
+  fields: Record<string, string>,
+  component: string,
+  context: CatalogContext,
+): string {
+  const declared = fields.componentName
+  const named = defineOptionsNameOf(file.content)
+  if (declared !== undefined && declared !== '') {
+    context.log(
+      `[permission-meta] ${file.relativePath}: v-meta.componentName 已不再需要（由 defineOptions / 组件路径推导）；` +
+        `请删掉这一项，当前值是「${declared}」`,
+    )
+    if (named !== undefined && named !== declared) {
+      throw new Error(
+        `${file.path}: v-meta.componentName 是「${declared}」，但同文件 defineOptions({ name }) 是「${named}」；` +
+          `两者必须一致，或者删掉 componentName 交给它推导`,
+      )
+    }
+    return declared
+  }
+  return named ?? componentNameFromPath(component)
+}
+
+/**
+ * 组件路径 → 路由名：逐段 PascalCase，去掉结尾的 `index`。
+ *
+ * `Repair/faultList/index` → `RepairFaultList`，`iot/plugin/detail/index` → `IotPluginDetail`。
+ * 段内重复的词去一次（`Repair/repair-task` → `RepairTask`），否则同一段里写两遍前缀
+ * （目录名「维修」+ 文件「维修任务」）会得到 `RepairRepairTask` 这种没人愿意按名字跳转的名字。
+ * 路径本身已经是 ASCII（中文目录会先转拼音），所以这里不需要处理多音字。
+ */
+function componentNameFromPath(component: string): string {
+  const segments = component.replace(/\/index$/, '').split('/').filter((part) => part !== '')
+  const words: string[] = []
+  for (const segment of segments) {
+    const tokens = segment.split(/[^A-Za-z0-9]+/).filter((token) => token !== '')
+    // 相邻两段共用一个词根（`Repair` + `repair-task`）：只保留前一段的，后一段去掉重复词。
+    if (tokens.length > 1 && words.length > 0 && tokens[0]?.toLowerCase() === words.at(-1)?.toLowerCase()) {
+      tokens.shift()
+    }
+    for (const token of tokens) words.push(token)
+  }
+  return words.map((word) => word[0]!.toUpperCase() + word.slice(1)).join('')
+}
+
+/** 读 `defineOptions({ name: '…' })` 的静态字符串名；读不到（没有 defineOptions / 值是表达式）返回 undefined。 */
+function defineOptionsNameOf(content: string): string | undefined {
+  // 先定位 defineOptions( 之后的那对括号，避免把 `name` 匹配到别的对象里（例如弹窗的 formData）。
+  const start = content.search(/\bdefineOptions\s*\(/)
+  if (start < 0) return undefined
+  const open = content.indexOf('(', start)
+  if (open < 0) return undefined
+  let depth = 0
+  let end = -1
+  for (let index = open; index < content.length; index += 1) {
+    const char = content[index]
+    if (char === '(') depth += 1
+    else if (char === ')') {
+      depth -= 1
+      if (depth === 0) {
+        end = index
+        break
+      }
+    }
+  }
+  if (end < 0) return undefined
+  const body = content.slice(open + 1, end)
+  const match = /\bname\s*:\s*(['"`])([^'"`]*)\1/.exec(body)
+  return match?.[2] === undefined || match[2] === '' ? undefined : match[2]
+}
+
 /** 以「当前文件的 views 根」为基准算相对路径（`file.path` 去掉 `file.relativePath` 的前缀）。 */
 function relativeFromViews(absolute: string, owner: CatalogSourceFile): string {
   const suffix = `${path.sep}${owner.relativePath}`.replaceAll('/', path.sep)
@@ -564,7 +659,12 @@ function directoryOnly(file: CatalogSourceFile, marked: readonly { hit: MarkedHi
 function rawOf(
   file: CatalogSourceFile,
   rec: { hit: MarkedHit; order: number },
-  flags: { page: boolean; directory?: boolean; component: string; ownerKey: string | undefined },
+  flags: {
+    page: boolean
+    directory?: boolean
+    component: string
+    ownerKey: string | undefined
+  },
 ): RawNode {
   const fields = rec.hit.fields
   const sort = Number(fields.order ?? '0')
@@ -594,6 +694,7 @@ function rawOf(
     throw new Error(`${file.path}:${lineOf(rec.hit.node)}: 目录 v-meta 必须声明 name`)
   }
   const permission = permissionOf(rec.hit.node, fields)
+  const componentName = flags.page ? componentNameOfPage(file, fields, flags.component, context) : ''
   return {
     file: file.path,
     packageName: file.packageName,
@@ -604,6 +705,7 @@ function rawOf(
     page: flags.page,
     directory: flags.directory === true,
     component: flags.component,
+    componentName,
     tag: rec.hit.node.tag ?? '',
     line: lineOf(rec.hit.node),
     order: rec.order,
@@ -871,6 +973,9 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
 
   // 同一父级下不能两条页面落到同一个 URL。
   const seenPaths = new Map<string, Draft>()
+  // 路由名必须唯一：`router.push({ name })` 命中第一条，重名时点「查看详情」会跳到另一页。
+  // vue-router 只在 addRoute 时 warn，构建期先说清楚是哪个文件。
+  const seenComponentNames = new Map<string, Draft>()
   const seenIds = new Map<string, MenuDeclaration>()
   const menus: MenuDeclaration[] = []
   for (const draft of all) {
@@ -884,6 +989,17 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
         )
       }
       seenPaths.set(draft.fullPath, draft)
+    }
+    if (draft.kind === 'page' && draft.raw !== null && draft.raw.componentName !== '') {
+      const name = draft.raw.componentName
+      const owner = seenComponentNames.get(name)
+      if (owner !== undefined) {
+        throw new Error(
+          `页面组件名重复：${describeDraft(owner)} 与 ${describeDraft(draft)} 都推导出「${name}」；` +
+            `路由名必须唯一（否则 router.push({ name }) 会跳到另一页），请给其中一个写 defineOptions({ name: '…' })`,
+        )
+      }
+      seenComponentNames.set(name, draft)
     }
     const menu = toDeclaration(draft, parentMetaId)
     const duplicate = seenIds.get(menu.metaId)
@@ -1036,7 +1152,7 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     packageName: raw.packageName,
     name: draft.name,
     component: raw.component,
-    componentName: fields.componentName ?? '',
+    componentName: raw.componentName,
     path: draft.path,
     parentMetaId,
     icon: fields.icon ?? '',

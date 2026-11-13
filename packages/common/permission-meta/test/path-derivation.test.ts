@@ -258,6 +258,38 @@ describe('页面身份：不再强制 v-meta:id', () => {
   })
 })
 
+describe('路由记录名：由 defineOptions 推导，不手写', () => {
+  const sfc = (name: string, metaText: string) => `<script setup lang="ts">
+defineOptions({ name: '${name}' })
+</script>
+${page(metaText)}`
+
+  it('只写 parentName + name：componentName 取同文件 defineOptions 的值', () => {
+    const catalog = catalogOf({ 'Repair/faultList/index.vue': sfc('RepairFaultList', meta("parentName: '维修管理'")) })
+    expect(catalog.menus.find((menu) => menu.type === 2)?.componentName).toBe('RepairFaultList')
+  })
+
+  it('显式 componentName 仍然有效：与 defineOptions 一致时可写也可不写', () => {
+    const catalog = catalogOf({
+      'Repair/faultList/index.vue': sfc('RepairFaultList', meta("parentName: '维修管理', componentName: 'RepairFaultList'")),
+    })
+    expect(catalog.menus.find((menu) => menu.type === 2)?.componentName).toBe('RepairFaultList')
+  })
+
+  it('显式 componentName 与 defineOptions 打架时构建失败，不靠运行期运气', () => {
+    expect(() =>
+      catalogOf({
+        'Repair/faultList/index.vue': sfc('RepairFaultList', meta("parentName: '维修管理', componentName: 'RepairTask'")),
+      }),
+    ).toThrow(/defineOptions/)
+  })
+
+  it('没有 defineOptions 也没有 componentName 时留空（目录/按钮不受影响）', () => {
+    const catalog = catalogOf({ 'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")) })
+    expect(catalog.menus.find((menu) => menu.type === 2)?.componentName).toBe('')
+  })
+})
+
 describe('按钮：文案即名字，v-meta 全省', () => {
     it('只要是个 el-button 就自动进权限管理：名字取插槽文案', () => {
     const catalog = catalogOf({

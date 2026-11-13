@@ -2,7 +2,7 @@
 
   <!-- 搜索 -->
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: 'OAuth2 客户端', componentName: 'SystemOAuth2Client' }"
+    v-meta="{ parentName: '系统管理', name: 'OAuth2 客户端' }"
   >
     <el-form
       class="-mb-15px"

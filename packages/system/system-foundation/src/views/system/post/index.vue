@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap v-meta="{ parentName: '系统管理', name: '岗位管理', componentName: 'SystemPost' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '岗位管理' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

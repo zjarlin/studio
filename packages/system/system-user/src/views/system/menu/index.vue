@@ -10,7 +10,6 @@ defineOptions({ name: 'SystemMenu' })
     v-meta="{
       parentName: '系统管理',
       name: '菜单管理',
-      componentName: 'SystemMenu',
       order: 3,
       icon: 'ep:menu'
     }"

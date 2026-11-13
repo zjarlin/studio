@@ -8,8 +8,7 @@
       parentName: '系统管理',
       name: '用户管理',
       path: '/system/user',
-      parent: '/system',
-      componentName: 'SystemUser'
+      parent: '/system'
     }"
     :gutter="7"
   >

@@ -323,7 +323,7 @@ packages/common/permission-meta/
 | `directory: true` | 这个节点是虚拟目录，不是页面 | — |
 | `page: true` | **不必写**：最外层标记本来就是页面；只在锚点被迫不在最外层时用来指认 | 最外层第一个标记就是页面 |
 | `button: false` | 本页不自动采集按钮 | 默认采集 |
-| `icon` / `order` / `hidden` / `disabled` / `keepAlive` / `alwaysShow` / `componentName` / `permission` | 菜单字段 | 见 `toDeclaration` |
+| `icon` / `order` / `hidden` / `disabled` / `keepAlive` / `alwaysShow` / `componentName` / `permission` | 菜单字段 | 见 `toDeclaration`；其中 `componentName` 可省，默认取同文件 `defineOptions({ name })` |
 
 ### 路径推导（名字是事实源，路径只是投影）
 

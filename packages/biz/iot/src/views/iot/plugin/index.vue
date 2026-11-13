@@ -1,6 +1,6 @@
 <!-- TODO @haohao：搞到 config 目录，会不会更好哈 -->
 <template>
-  <ContentWrap v-meta="{ parentName: '物联网', name: '驱动插件', componentName: 'IoTPlugin' }">
+  <ContentWrap v-meta="{ parentName: '物联网', name: '驱动插件' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

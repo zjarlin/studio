@@ -2,7 +2,7 @@
 
   <!-- 搜索 -->
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '租户套餐', componentName: 'SystemTenantPackage' }"
+    v-meta="{ parentName: '系统管理', name: '租户套餐' }"
   >
     <el-form
       class="-mb-15px"

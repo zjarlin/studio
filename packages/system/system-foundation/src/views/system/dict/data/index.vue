@@ -3,7 +3,6 @@
     v-meta="{
       name: '字典数据',
       path: '/dict/type/data/:dictType',
-      componentName: 'SystemDictData',
       hidden: true
     }"
   >

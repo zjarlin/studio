@@ -5,7 +5,7 @@
 
 ## 页面
 
-| 页面 | 列表组件 | 表单组件 | 路由 | `v-meta` componentName |
+| 页面 | 列表组件 | 表单组件 | 路由 | 路由记录名（`defineOptions({ name })` 推导） |
 | --- | --- | --- | --- | --- |
 | 租户管理 | [tenant/index.vue](src/views/system/tenant/index.vue) | [TenantForm.vue](src/views/system/tenant/TenantForm.vue) | `/system/tenant` | `SystemTenant` |
 | 租户套餐 | [tenantPackage/index.vue](src/views/system/tenantPackage/index.vue) | [TenantPackageForm.vue](src/views/system/tenantPackage/TenantPackageForm.vue) | `/system/tenantPackage` | `SystemTenantPackage` |

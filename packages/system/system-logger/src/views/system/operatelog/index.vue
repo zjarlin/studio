@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '操作日志', componentName: 'SystemOperateLog' }"
+    v-meta="{ parentName: '系统管理', name: '操作日志' }"
   >
     <!-- 搜索工作栏 -->
     <el-form

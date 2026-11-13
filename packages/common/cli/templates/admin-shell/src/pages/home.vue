@@ -4,6 +4,8 @@ import { ArrowRight, Check, Grid, Monitor, Setting, Tickets } from '@element-plu
 import { appConfig, settings } from '@/config'
 import { t } from '@/locales'
 
+defineOptions({ name: 'ApplicationHome' })
+
 const appTitle = computed(() => settings.title.trim() || appConfig.title)
 const openSettings = inject<() => void>('openSettings')
 const entries = [
@@ -39,7 +41,7 @@ const entries = [
 </script>
 
 <template>
-  <div v-meta="{ name: '首页', componentName: 'ApplicationHome' }" class="home-page">
+  <div v-meta="{ name: '首页' }" class="home-page">
     <section class="welcome-panel">
       <div>
         <p class="welcome-eyebrow">{{ t('home.eyebrow') }} / {{ appTitle }}</p>

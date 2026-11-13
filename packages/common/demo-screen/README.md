@@ -32,8 +32,7 @@
       parentName: '示例',
       name: '示例屏幕',
       path: '/demo/screen',
-      parent: '/demo',
-      componentName: 'DemoScreenPage'
+      parent: '/demo'
     }" />
 </template>
 
@@ -48,14 +47,14 @@ defineOptions({ name: 'DemoScreenPage' })
 | --- | --- |
 | `parentName` | 父目录的**中文名**，只写它就会自动建虚拟目录（目录 URL 走拼音）。可递归多层，目录与页面都能当父级 |
 | `name` | 菜单显示名；页面**必须**写（它同时是路径的来源） |
-| `componentName` | 路由记录名（`declarations.get(component)?.componentName`），给 `<router-link :to="{ name }">` 用；建议与 `defineOptions({ name })` 一致 |
+| `componentName` | **不用写**：路由记录名直接取上面的 `defineOptions({ name })`（`DemoScreenPage`），给 `<router-link :to="{ name }">` 用。只有 `defineOptions` 的值是表达式、读不出静态字符串时才显式写，且必须与之一致，否则构建失败 |
 | `path` / `parent` | **只在目录锚点页写**：这条页面钉住整个目录的 URL，同组其他页面只写 `parentName` 就自动复用。本包是「示例」目录的锚点，所以保留 |
 
 `page: true`、`v-meta:id`、`group` 都不用写：模板最外层第一个 `v-meta` 元素就是页面锚点，
 身份由组件路径推导，`group` 是 `parentName` 的旧别名。
 
 `component` 不由手写：扫描时按 `/src/views/` 之后的相对路径去扩展名得出，示例即 `demo/screen/index`，
-它同时是页面注册表的 key。所以**文件放哪，`componentName` 之外的 `component` 就定了**。
+它同时是页面注册表的 key。所以**文件放哪，`component` 就定了**。
 
 `parentName` 与 `path` / `parent` 的分工：`parentName` 声明虚拟目录的**中文名**，目录 URL 由中文名转拼音得出
 （默认就是 `/shi-li`）；`path` + `parent` 只在**目录锚点页**写一次，用来把整组 URL 钉成想要的样子（这里钉成
@@ -108,8 +107,8 @@ export const getDemoConfig = () => {
 | — | 把菜单清单同步给后端 `/system/menu/metadata/sync` |
 
 本包 `peerDependencies` 是 `vue` / `element-plus` / `@zjarlin/ui-kit@workspace:*`，一律由宿主提供，
-不安装第二份。换路径不用改任何字段（`component` 按文件位置推导）；只有改 `defineOptions({ name })` 时
-需要同步 `componentName`，否则 `<router-link :to="{ name }">` 找不到路由记录。
+不安装第二份。换路径不用改任何字段（`component` 按文件位置推导）；改 `defineOptions({ name })` 也只需改这一处，
+路由记录名会自动跟着变，不用再同步 `componentName`。
 
 ## 验证
 

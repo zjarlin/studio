@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: 'OAuth2 令牌', componentName: 'SystemTokenClient' }"
+    v-meta="{ parentName: '系统管理', name: 'OAuth2 令牌' }"
   >
     <!-- 搜索工作栏 -->
     <el-form

@@ -2,6 +2,8 @@
 // 组态工作台与画面工作台是同一份实现：画面、变量、设备、流程、图元都在同一工作台内切换；
 // 数据归属由顶栏切换的租户决定（业务「项目」维度已退役）。
 import ProjectWorkspace from '../../../workspace/ProjectWorkspace.vue'
+
+defineOptions({ name: 'ScadaProjectIndex' })
 </script>
 
 <template>
@@ -14,8 +16,7 @@ import ProjectWorkspace from '../../../workspace/ProjectWorkspace.vue'
       parentName: '组态',
       name: '组态工作台',
       path: '/scada/project',
-      parent: '/scada',
-      componentName: 'ScadaProjectIndex'
+      parent: '/scada'
     }"
   />
 </template>

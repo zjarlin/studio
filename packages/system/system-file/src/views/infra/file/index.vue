@@ -9,8 +9,7 @@
       parentName: '基础设施',
       name: '文件管理',
       path: '/infra/file',
-      parent: '/infra',
-      componentName: 'InfraFile'
+      parent: '/infra'
     }"
   >
     <el-form

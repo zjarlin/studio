@@ -2,7 +2,7 @@
 
   <!-- 搜索 -->
   <ContentWrap
-    v-meta="{ parentName: '基础设施', name: '文件配置', componentName: 'InfraFileConfig' }"
+    v-meta="{ parentName: '基础设施', name: '文件配置' }"
   >
     <el-form
       class="-mb-15px"

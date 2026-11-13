@@ -1,6 +1,6 @@
 <template>
 
-  <ContentWrap v-meta="{ parentName: '系统管理', name: '角色管理', componentName: 'SystemRole' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '角色管理' }">
     <!-- 搜索工作栏 -->
     <el-form
       ref="queryFormRef"

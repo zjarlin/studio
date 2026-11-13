@@ -4,7 +4,6 @@
       parentName: '物联网',
       name: '插件详情',
       path: '/iot/plugin/detail/:id',
-      componentName: 'IoTPluginDetail',
       hidden: true
     }"
   >
@@ -148,6 +147,8 @@ import {
   driverRegisteredLabel,
   driverRegisteredTagType
 } from '../driver-health'
+
+defineOptions({ name: 'IoTPluginDetail' })
 
 const message = useMessage()
 const route = useRoute()

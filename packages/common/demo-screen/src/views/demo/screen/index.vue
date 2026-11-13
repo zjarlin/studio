@@ -8,8 +8,7 @@
       parentName: '示例',
       name: '示例屏幕',
       path: '/demo/screen',
-      parent: '/demo',
-      componentName: 'DemoScreenPage'
+      parent: '/demo'
     }"
   />
 </template>

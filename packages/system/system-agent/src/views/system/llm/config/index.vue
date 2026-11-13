@@ -3,7 +3,6 @@
     v-meta="{
       parentName: '系统管理',
       name: '模型配置',
-      componentName: 'SystemLlmConfig',
       icon: 'ep:magic-stick'
     }"
     v-model="activeTab"

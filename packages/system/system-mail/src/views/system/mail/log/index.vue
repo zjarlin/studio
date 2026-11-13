@@ -2,7 +2,7 @@
 
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '邮件日志', componentName: 'SystemMailLog' }"
+    v-meta="{ parentName: '系统管理', name: '邮件日志' }"
   >
     <Search :schema="allSchemas.searchSchema" @search="setSearchParams" @reset="setSearchParams" />
   </ContentWrap>

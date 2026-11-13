@@ -1,6 +1,6 @@
 <template>
   <ContentWrap
-    v-meta="{ parentName: '物联网', name: '规则引擎', componentName: 'IoTGeneralRuleEngine' }"
+    v-meta="{ parentName: '物联网', name: '规则引擎' }"
   >
     <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
       <el-form-item label="规则名称" prop="keyword">

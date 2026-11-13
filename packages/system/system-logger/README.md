@@ -7,7 +7,7 @@
 
 每个页面都是「列表 `index.vue` + 同目录详情弹窗」两件套，详情不是独立路由，而是 `Dialog` 打开：
 
-| 页面 | 列表组件 | 详情组件 | 路由 | `v-meta` componentName |
+| 页面 | 列表组件 | 详情组件 | 路由 | 路由记录名（`defineOptions({ name })` 推导） |
 | --- | --- | --- | --- | --- |
 | API 访问日志 | [apiAccessLog/index.vue](src/views/infra/apiAccessLog/index.vue) | [ApiAccessLogDetail.vue](src/views/infra/apiAccessLog/ApiAccessLogDetail.vue) | `/infra/apiAccessLog` | `InfraApiAccessLog` |
 | API 错误日志 | [apiErrorLog/index.vue](src/views/infra/apiErrorLog/index.vue) | [ApiErrorLogDetail.vue](src/views/infra/apiErrorLog/ApiErrorLogDetail.vue) | `/infra/apiErrorLog` | `InfraApiErrorLog` |

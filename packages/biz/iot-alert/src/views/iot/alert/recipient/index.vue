@@ -1,6 +1,6 @@
 <template>
   <ContentWrap
-    v-meta="{ parentName: '物联网', name: '告警接收人', componentName: 'IotAlertRecipient' }"
+    v-meta="{ parentName: '物联网', name: '告警接收人' }"
   >
     <div class="flex justify-between items-center">
       <strong class="iot-alert-recipient__title">告警接收人</strong>

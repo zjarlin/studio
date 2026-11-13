@@ -11,7 +11,6 @@ defineOptions({ name: 'IotAssets' })
       parentName: '物联网',
       name: '产品与设备',
       path: '/iot/device',
-      componentName: 'IotAssets',
       order: 1,
       icon: 'ep:cpu'
     }"

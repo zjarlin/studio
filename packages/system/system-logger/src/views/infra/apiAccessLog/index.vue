@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parentName: '基础设施', name: 'API 访问日志', componentName: 'InfraApiAccessLog' }"
+    v-meta="{ parentName: '基础设施', name: 'API 访问日志' }"
   >
     <!-- 搜索工作栏 -->
     <el-form

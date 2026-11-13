@@ -9,8 +9,7 @@
       parentName: '物联网',
       name: '物联网概览',
       path: '/iot/home',
-      parent: '/iot',
-      componentName: 'IoTHome'
+      parent: '/iot'
     }"
     :gutter="16"
     class="mb-4"

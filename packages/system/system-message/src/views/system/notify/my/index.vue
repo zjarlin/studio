@@ -4,7 +4,6 @@
     v-meta="{
       parentName: '系统管理',
       name: '我的站内信',
-      componentName: 'SystemMyNotify',
       hidden: true
     }"
   >
