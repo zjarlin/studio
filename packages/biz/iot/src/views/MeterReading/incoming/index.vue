@@ -1,14 +1,33 @@
 <template>
   <!--
-    「抄表管理」目录的 URL 由这一条锚定：同组其余页面只写 parentName，自动复用它的路径。
-    这一条一改，整个目录的路径就变了（后端已保存的菜单路径也要跟着迁移），不要随手删。
+    「抄表管理 / 数据入库」入口已退役（2026-11-13，用户要求从侧栏彻底去掉）。
+
+    hidden + disabled + button: false 三个必须一起写，少一个超管登录时的
+    POST /system/menu/metadata/sync 就会把它按声明默认值翻回可见：
+      * `hidden: true`   → visible=false，侧栏不渲染这一项；
+      * `disabled: true` → status=0，登录接口下发的菜单树里没有它，直链不再解析路由；
+      * `button: false`  → 不再自动采集下面那些 el-button，否则 11 条按钮权限行会在下次同步时被重新声明回来。
+    只写 hidden 会留下「侧栏看不见、直链还能进」的半退役页面；
+    整条 v-meta 删掉更糟：目录名是事实源，删了「抄表管理」会被同步判成无人声明，
+    目录行、迁移断言和 URL 锚点各说一套。
+
+    补丁落库后还要靠迁移把停用状态钉进 system_menu_metadata.overrides
+    （见 backend/src/main/resources/db/migration/V20261113_150000__retire_meter_reading_menu.sql）：
+    这条声明的默认值只是「初始值」，人工覆盖才是同步时压得住结论的那一层。
+
+    页面文件与 pages.ts 的注册都不动：组件仍在产物里，恢复时去掉这三个字段、
+    按上面那份迁移的注释把库改回来即可。这条锚点仍兼任「抄表管理」目录的 URL 来源
+    （同组其它页面只写 parentName，自动复用这里的 /MeterReading），所以 path / parent 不能删。
   -->
   <el-row
     v-meta="{
       parentName: '抄表管理',
       name: '数据入库',
       path: '/MeterReading/incoming',
-      parent: '/MeterReading'
+      parent: '/MeterReading',
+      hidden: true,
+      disabled: true,
+      button: false
     }"
     :gutter="20"
   >
