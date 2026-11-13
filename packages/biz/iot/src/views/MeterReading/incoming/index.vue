@@ -1,7 +1,17 @@
 <template>
+  <!--
+    「抄表管理」目录的 URL 由这一条锚定：同组其余页面只写 parentName，自动复用它的路径。
+    这一条一改，整个目录的路径就变了（后端已保存的菜单路径也要跟着迁移），不要随手删。
+  -->
   <el-row
-    v-meta:id="'MeterReading-incoming'"
-    v-meta="{ page: true, name: '数据入库', path: '/MeterReading/incoming', parent: '/MeterReading', group: '抄表管理' }" :gutter="20">
+    v-meta="{
+      parentName: '抄表管理',
+      name: '数据入库',
+      path: '/MeterReading/incoming',
+      parent: '/MeterReading'
+    }"
+    :gutter="20"
+  >
     <el-col :span="4" :xs="24">
       <UserInfoPanel
         :user-info="userInfo"

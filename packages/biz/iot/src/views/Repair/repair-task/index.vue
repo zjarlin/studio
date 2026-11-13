@@ -4,8 +4,13 @@
     这一条一改，整个目录的路径就变了（后端已保存的菜单路径也要跟着迁移），不要随手删。
   -->
   <ContentWrap
-    v-meta:id="'Repair-repair-task'"
-    v-meta="{ page: true, name: '维修任务', path: '/Repair/repair-task', parent: '/Repair', parentName: '维修管理' }">
+    v-meta="{
+      parentName: '维修管理',
+      name: '维修任务',
+      path: '/Repair/repair-task',
+      parent: '/Repair'
+    }"
+  >
     <div class="flex justify-between items-center">
       <header class="mb-5px flex items-center">
         <span

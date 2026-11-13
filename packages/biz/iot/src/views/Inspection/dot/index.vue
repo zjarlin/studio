@@ -1,7 +1,16 @@
 <template>
+  <!--
+    「巡检管理」目录的 URL 由这一条锚定：同组其余页面只写 parentName，自动复用它的路径。
+    这一条一改，整个目录的路径就变了（后端已保存的菜单路径也要跟着迁移），不要随手删。
+  -->
   <ContentWrap
-    v-meta:id="'Inspection-dot'"
-    v-meta="{ page: true, name: '巡检点', path: '/inspection/dot', parent: '/inspection', group: '巡检管理' }">
+    v-meta="{
+      parentName: '巡检管理',
+      name: '巡检点',
+      path: '/inspection/dot',
+      parent: '/inspection'
+    }"
+  >
     <div class="flex justify-between items-center">
       <header class="mb-5px flex items-center">
         <span

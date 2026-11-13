@@ -1,7 +1,18 @@
 <template>
+  <!--
+    「系统管理」目录的 URL 由这一条锚定：同组其余页面只写 parentName，自动复用它的路径。
+    这一条一改，整个目录的路径就变了（后端已保存的菜单路径也要跟着迁移），不要随手删。
+  -->
   <el-row
-    v-meta:id="'system-user'"
-    v-meta="{ page: true, name: '用户管理', path: '/system/user', parent: '/system', group: '系统管理', componentName: 'SystemUser' }" :gutter="7">
+    v-meta="{
+      parentName: '系统管理',
+      name: '用户管理',
+      path: '/system/user',
+      parent: '/system',
+      componentName: 'SystemUser'
+    }"
+    :gutter="7"
+  >
     <!-- 左侧部门树 -->
     <el-col :span="4" :xs="24" class="h-1/1">
       <ContentWrap class="h-85vh">

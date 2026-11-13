@@ -1,8 +1,20 @@
 <template>
   <!-- 第一行：统计卡片行 -->
+  <!--
+    「物联网」目录的 URL 由这一条锚定：同组其余页面只写 parentName，自动复用它的路径。
+    这一条一改，整个目录的路径就变了（后端已保存的菜单路径也要跟着迁移），不要随手删。
+  -->
   <el-row
-    v-meta:id="'iot-home'"
-    v-meta="{ page: true, name: '物联网概览', path: '/iot/home', parent: '/iot', group: '物联网', componentName: 'IoTHome' }" :gutter="16" class="mb-4">
+    v-meta="{
+      parentName: '物联网',
+      name: '物联网概览',
+      path: '/iot/home',
+      parent: '/iot',
+      componentName: 'IoTHome'
+    }"
+    :gutter="16"
+    class="mb-4"
+  >
     <el-col :span="6">
       <el-card class="stat-card" shadow="never">
         <div class="flex flex-col">
