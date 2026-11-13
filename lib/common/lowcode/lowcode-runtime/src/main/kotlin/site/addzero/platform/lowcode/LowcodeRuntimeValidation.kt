@@ -87,7 +87,7 @@ class LowcodeRuntimeValidator(
         phase: LowcodeValidationPhase,
         value: T,
     ): T {
-        val node = objectMapper.valueToTree<JsonNode>(value)
+        val node = value.toValidationNode(contract)
         requireObject(node, "模型 ${contract.modelCode ?: contract.schemaName}")
         val errors = buildList {
             contract.properties.forEach { property ->
@@ -178,6 +178,27 @@ class LowcodeRuntimeValidator(
 
     private fun requireObject(node: JsonNode, label: String) {
         require(node.isObject) { "$label 必须是对象" }
+    }
+
+    /**
+     * Jimmer 实体不能直接 `valueToTree`：平台 Jackson 会把只加载主键的关联写成裸 id，
+     * 只加载 id 的实体本身也会被写成标量，校验器随后报「必须是对象」。
+     * 这里按契约字段逐个读取，只包含已加载属性，保持「未加载 = 缺省」的更新语义。
+     */
+    private fun Any.toValidationNode(contract: LowcodeRestContract): JsonNode {
+        if (this !is ImmutableSpi) {
+            return objectMapper.valueToTree<JsonNode>(this)
+        }
+        val immutableType = __type()
+        val node = objectMapper.createObjectNode()
+        contract.properties.forEach { property ->
+            val immutableProp = immutableType.props[property.name] ?: return@forEach
+            if (!__isLoaded(immutableProp.id)) {
+                return@forEach
+            }
+            node.set(property.name, objectMapper.valueToTree<JsonNode>(__get(immutableProp.id)))
+        }
+        return node
     }
 
     private data class RuntimeRule(
