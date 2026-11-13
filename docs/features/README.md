@@ -16,12 +16,13 @@
 | [`html-in-canvas-hittest/`](./html-in-canvas-hittest/) | 命中测试、事件仲裁、可编辑控件 | 画布 | 文本/选区/select/date输入已复测；原生弹层与OS输入法待验 |
 | [`html-in-canvas-runtime/`](./html-in-canvas-runtime/) | `<script>` / Vue / CSP / Shadow DOM | 画布 + 前端 | 构建期组件已接入；源码包编译/Monaco沙箱预览已验 |
 | [`html-in-canvas-embedding/`](./html-in-canvas-embedding/) | iframe / srcdoc / 跨源的安全边界 | 安全 | 探索完成，硬约束已定 |
-| [`html-in-canvas-performance/`](./html-in-canvas-performance/) | 绘制预算与脏区 | 画布 | 旧原型已测；独立叠层预算待测 |
+| [`html-in-canvas-performance/`](./html-in-canvas-performance/) | 绘制预算与脏区 | 画布 | 当前叠层9场简单视觉基线已测；真实视觉/目标硬件预算待测 |
 | [`everything-is-symbol/`](./everything-is-symbol/) | 一切皆图元：复合嵌套、状态作用域、图元表单弹窗 | 画布主责，后端配合 | 需求规格已写；实现与验收待做 |
 | [`code-in-database/`](./code-in-database/) | 将代码存入数据库：纯组件、多文件、工坊细粒度预览编辑与 HTML-In-Canvas | 画布 + 前端，后端配合 | 多文件编译/工坊/SQLite往返已验；HTTP全链/版本固定/原生绘制待做 |
-| [`canvas-ui-adoption/`](./canvas-ui-adoption/) | 引入 canvas-ui 组件的范围与风险 | 前端 | 待决策 |
 
 已完成的首个产品切片与原始证据：[ComponentLayer 独立叠层](../finished/html-in-canvas-component-layer/README.md)。它不代表上面六组研究全部完成。
+
+2026-11-13：[canvas-ui 单组件决策](../finished/canvas-ui-adoption/README.md) 已归档，当前不采纳。Ripple 在真实原生叠层中呈黑块，DOM 回退正常；保留失败证据，未将候选加入产品。
 
 ## 每个文件夹的固定结构
 

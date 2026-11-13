@@ -9,3 +9,4 @@
 尚未完成的 [应用插件体系](../app-plugin.feature) 仍为活动规格，不因当前已有插件基础接口而归档。
 
 - [可组合属性保存验收](composable-properties-save/README.md)：2026-11-13，目标颜色往返用例通过；模块套件132成功、1跳过、0失败。
+- [canvas-ui 单组件决策](canvas-ui-adoption/README.md)：2026-11-13，Ripple原生视觉门禁失败，决定当前不采纳；DOM回退与交互对照通过，未复制候选到产品。
