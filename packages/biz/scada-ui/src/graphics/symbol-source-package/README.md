@@ -53,4 +53,4 @@ node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.te
 
 用例执行生成脚本，再用真实 Vue SSR 渲染入口与子组件，验证 TS/JS 模块结果、输入更新、重导出与 raw-text 转义；负样本覆盖路径、依赖、循环、编译诊断与限额。执行脚本的 Node VM 仅存在于测试，不进入浏览器编译模块，也不作为安全隔离实现。
 
-当前没有真实浏览器、持久化、租户权限或原生 canvas 绘制验收证据；这些属于工坊与后端后续集成。
+2026-11-13 已在 182 通过源码包 7/7 测试；工坊生产浏览器夹具 5/5、目标类型检查通过，日志见 `studio/docs/features/code-in-database/README.md`。浏览器夹具使用内存保存；真实 HTTP 持久化与原生 canvas 绘制仍属于后续集成。

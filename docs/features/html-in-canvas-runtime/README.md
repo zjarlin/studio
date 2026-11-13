@@ -14,4 +14,4 @@
 
 历史研究 `/tmp/hic/ch157/{vue,cspd2}` 验证过 Vue 浏览器运行时编译；那种 template 字符串编译依赖 `unsafe-eval`，不代表本次预编译组件需要它。`innerHTML` / `insertAdjacentHTML` 插入的 script 不执行；脚本还受插入方式及 CSP 约束，不能仅按是否位于 Shadow DOM 判断。
 
-当前验收：消费仓库 `ui/` 的 `npm run test:html-in-canvas:types` 和 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`。Monaco、运行时编译和不可信作者源码的后续方案仍由活动规格维护。
+当前验收：消费仓库 `ui/` 的 `npm run test:html-in-canvas:types` 和 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`。多文件 Vue/TS/JS/CSS 的 Monaco 编辑、宿主侧静态编译和 iframe 预览已由 [源码包第一阶段](../code-in-database/README.md) 验收；作者源码仍只在 sandbox iframe 中执行。类型编译使用 transpileModule，不承诺完整 TypeScript 语义检查。原生 canvas 捕获作者代码与固定版本引用仍待实现。

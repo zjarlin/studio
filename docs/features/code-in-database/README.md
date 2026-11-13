@@ -1,6 +1,6 @@
 # 将代码存入数据库
 
-需求来源：2026-11-13 用户要求先记录 feature。状态：**第一阶段源码包与工坊前端已实现，当前版本待远端完整验收；数据库闭环与原生 canvas 未完成**。
+需求来源：2026-11-13 用户要求先记录 feature。状态：**第一阶段源码包与工坊前端已实现，前端生产夹具与后端模块测试已通过；真实 HTTP 闭环与原生 canvas 未完成**。
 负责人：画布 + 前端，资产持久化由后端配合。
 行为规格：[code-in-database.feature](./code-in-database.feature)。本目录是此需求的唯一进度来源。
 
@@ -65,9 +65,9 @@
 
 支持 `previewEntry` 单独编译包内子组件；生成代码使用静态模块函数工厂。新增测试实际执行生成脚本并用真实 Vue SSR 检查组件树与输入更新，同时覆盖非法路径/导入、重复文件、限额、循环和失败诊断。M 命令已实现，远端结果另行记录；本机只做语法检查，不以此宣称测试通过。
 
-此切片没有接 UI 或数据库。P/B 用例、文件树编辑、保存重开、权限/版本冲突与 canvas 原生绘制均未完成。源码限额为 32 文件 / 单文件 128 KiB / 总 512 KiB，HTML 上限 2 MiB；接入持久化时须与后端现有限额取更严格边界。暂不支持资源文件、循环导入、CSS 外链、跨资产依赖和依赖外部类型文件的 Vue 宏；TS 只做语法转换，不声称语义类型检查通过。编译器本身的浏览器打包与执行也待 B 验证。
+当前已完成下述工坊前端接线与内存保存重开夹具；后端源码包模块测试由主流程完成。真实 HTTP 保存重开、权限/版本冲突的完整应用链路与 canvas 原生绘制仍未完成。源码限额为 32 文件 / 单文件 128 KiB / 总 512 KiB，HTML 上限 2 MiB；接入持久化时须与后端现有限额取更严格边界。暂不支持资源文件、循环导入、CSS 外链、跨资产依赖和依赖外部类型文件的 Vue 宏；TS 只做语法转换，不声称语义类型检查通过。编译器本身的浏览器打包与执行已在下述生产夹具中验证。
 
-### 工坊前端接线（同日，等待当前完整版本的远端验收）
+### 工坊前端接线（同日，目标类型与生产浏览器验收通过）
 
 `SymbolHtmlEditor` 已增加「多文件 Vue 组件」模式；旧 HTML/SVG/单文件 Vue 路径保留。多文件编辑器提供文件标签、新增/删除、入口选择、独立子组件预览、标签与数值样例输入；编译器与 TypeScript 按需加载。错误草稿保留上次成功 iframe，保存动作总是重新编译正式入口，失败不返回载荷。`symbol-draft` 与 HTML 模型将文件集存入 `content.html.sourcePackage`，编译 HTML 仍为 `content.html.source`，重开克隆文件集且保留端口与信号。
 
@@ -85,3 +85,18 @@ CHROME_EXECUTABLE=/path/to/chrome node scripts/verify-code-in-database.mjs
 ```
 
 编译器初版远端执行曾由真实生成代码暴露 `.mjs` 仍残留 `export` 的失败；统一使用虚拟 `.ts` 转换后初版 7/7 通过。后续新增工坊与共享模型变更须以上述完整命令重新验证，不能沿用初版结果。
+
+
+### 182 目标验收记录（2026-11-13）
+
+验证位置：`/opt/feature-progress-20261113` 的当前工作树快照；未提交、未推送、未部署。浏览器运行容器 `mcr.microsoft.com/playwright:v1.62.0-noble`，Node 24.18.0，系统 Chrome 使用 `/browser/chrome-linux64/chrome`（宿主只读挂载的 Chrome）。
+
+- `source-package.log`：源码包编译测试 7/7 通过。
+- `source-ui-model.log`：组合模型/契约回归 29/29 通过。
+- `code-in-database-browser.log`：先执行目标 `vue-tsc`，再构建生产 Vite 产物并运行浏览器验收，最终退出 0。
+- `ui/artifacts/code-in-database/checks.json`：5/5 通过、`errors: []`；真实编辑、入口选择、保存重开、独立子组件与样例输入、非法路径/导入/语法、失败保留预览及拒绝保存、卸载均有断言。
+- 截图：同一 artifacts 目录下 `rendered.png`、`failed-draft.png`、`unmounted.png`、`last.png`；失败时另存 `last-state.json`，不通过隐藏异常换绿。
+
+浏览器负样本暴露过两处真实问题：Monaco 的 `insertText` 触发 HTML 自动补全产生多余 `>`，现采用与单文件验收一致的真实键盘粘贴；独立 CSS 编辑触发 `findDocumentColors`，旧 worker 分派错误，现补 CSS/scss/less 的专用 worker。修复后完整类型与生产浏览器命令重跑通过。
+
+主流程同时报告后端 iot-scada 模块测试 135 成功、1 跳过、0 失败；这不代表真实 HTTP 保存重开或原生 canvas 已验收。当前浏览器保存为内存夹具，测试证明前端载荷和重开模型；真实数据库接口、租户与版本边界的完整应用链路仍需后续验收。

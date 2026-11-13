@@ -162,7 +162,7 @@ defineExpose({ collect })
         <div class="source-package__tabs" role="tablist" aria-label="源码文件">
           <button v-for="file in sourcePackage.files" :key="file.path" type="button" role="tab" :aria-selected="file.path === activePath" @click="activePath = file.path">{{ file.path }}</button>
         </div>
-        <MonacoTemplateEditor :key="activePath" v-model="code" :language="language" height="360px" :readonly="disabled" />
+        <MonacoTemplateEditor :key="activePath" :data-source-file="activePath" v-model="code" :language="language" height="360px" :readonly="disabled" />
         <span class="source-package__hint">{{ activePath }} · {{ code.length }} 字符 · {{ sourcePackage.files.length }} 个文件</span>
       </div>
       <aside class="source-package__side">

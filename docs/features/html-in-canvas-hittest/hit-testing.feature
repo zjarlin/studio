@@ -83,15 +83,16 @@ Feature: DOM 图元的命中测试与指针事件仲裁
       When 用户点击、键入、拖选
       Then 焦点落到对应控件，值真实改变
       And 拖选产生真实的 selectionStart/selectionEnd 与 window.getSelection()
-      # 当前切片仅重新验证 input 的真实输入、焦点与选区；textarea/普通文本仍是历史研究。
+      # 当前ComponentLayer已验证textarea/普通文本：npm run test:html-in-canvas:controls，DPR 1/2，初始及变换后。
       # 实测（/tmp/cuiprobe/in46.txt）：点击后 active=i，键入得到 "hello"；
       # textarea 拖选得到 selStart=7 selEnd=27；普通文本拖选得到 32 个字符的选区
 
     @acceptance
-    Scenario: H3.2 原生控件与 IME（历史原型，当前叠层待复测）
+    Scenario: H3.2 原生控件与 IME（当前叠层输入已验，操作系统候选窗未验）
       Given drawable 内部有 `<select>`、`<input type="date">`、中文输入法
       When 用户操作它们
       Then 下拉框、日期面板、IME 组合串与提交都正常工作
+      # 当前叠层：select真实键盘、date输入、CDP组合管线通过；不代表操作系统输入法或日历面板。
       # 实测（/tmp/cuiprobe/sel.txt）：sel="Alpha"；date 显示 年/月/日 与日历图标；
       # IME 组合 zhong → 提交 中，光标与焦点保持
 
