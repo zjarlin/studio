@@ -535,6 +535,22 @@ export function checkHostDependencies(appRoot) {
   }
 
   const declared = { ...manifest.dependencies, ...manifest.devDependencies }
+  // 别名可解析不代表宿主声明了依赖；源码与构建期配置都必须核对。
+  const hostFiles = walk(join(appRoot, 'ui/src')).filter((file) => SOURCE_RE.test(file))
+  const viteConfig = join(appRoot, 'ui/vite.config.ts')
+  if (existsSync(viteConfig)) hostFiles.push(viteConfig)
+  for (const file of hostFiles) {
+    const text = readFileSync(file, 'utf8')
+    for (const match of text.matchAll(IMPORT_RE)) {
+      const spec = match[1]
+      for (const [prefix, provider] of PACKAGE_PROVIDERS) {
+        if (!spec.startsWith(prefix) && spec !== prefix.replace(/\/$/, '')) continue
+        if (Object.hasOwn(declared, provider)) continue
+        const line = text.slice(0, match.index).split('\n').length
+        problems.push(`${toPosix(relative(appRoot, file))}:${line} 使用了 ${provider}（${spec}），但 ui/package.json 未声明`)
+      }
+    }
+  }
   const studioRoot = toPosix(join(appRoot, 'studio'))
   for (const [name, spec] of Object.entries(declared)) {
     if (typeof spec !== 'string' || !spec.startsWith('file:')) continue

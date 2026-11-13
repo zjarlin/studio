@@ -29,7 +29,9 @@ resetSettings()
 - 本地示例数据不代表服务端认证或持久化。真实业务的鉴权、API 错误与数据生命周期由宿主负责。
 - **管理 API 默认让浏览器直连后端**：`VITE_API_BASE` 写绝对地址（`VITE_BASE_URL` + `/admin-api`），它是唯一的地址来源（`src/config.ts` 与 `vite.config.ts` 都走 `readBuildConfiguration`）。理由：同源代理下浏览器 Network / DevTools 的「请求网址」只有 `http://localhost:5173/admin-api/**`，真实上游在 Node 进程里，排查时会被误当成后端地址。
 - 确需代理时（后端仅本机可达 / 不允许跨域），`VITE_BASE_URL` 留空、`VITE_API_BASE` 用相对前缀，Vite 会原样转发到 `API_PROXY_TARGET`（默认 `http://127.0.0.1:48080`）；`vite.config.ts` 的 `apiBaseBanner` 会把两种模式都打印出来，只代理根相对前缀。后端 `API_PREFIX` 与前端 `apiBase` 必须一致，代理不改写前缀。生产静态部署由宿主配置反向代理。
-- 新功能优先从元数据与已有生成链路产出；不得手工修改可重复生成的业务页面来掩盖生成器缺陷。
+- 配置实现复用 `@ui-kit/config/application` 的 `createShellConfiguration(readBuildConfiguration(import.meta.env))`；模板只保留环境适配，不复制配置中心、偏好持久化或主题投影实现。
+- 已有表的 CRUD 优先登记运行期元数据；编译期生成链已退役，不恢复生成器。
+- 后续壳迁移必须消费 `@ui-kit/layout` 与 `@ui-kit/compat`，登录页继续走 `@zjarlin/feature-login`。当前旧壳副本的移除与完整生成宿主验收仍待完成，禁止把此切片称为模板全面对齐。
 
 ## 验证与验收
 

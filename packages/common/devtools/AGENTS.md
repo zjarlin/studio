@@ -7,9 +7,9 @@
 它只做四件事：
 
 1. `vueDevTools()`：构建期把 `vite-plugin-vue-devtools` 自带的客户端页面拷进 `dist/devtools/`（可选 gzip 预压缩），并校验 `@vitejs/plugin-vue` 的 `features.prodDevtools` 是否开启。
-2. `installDevTools()`：运行期注册 `__VUE_DEVTOOLS_GLOBAL_HOOK__` 与 `iframe` / `broadcast` 两条 RPC 通道，**并立刻挂出页面底部居中的悬浮胶囊**（面板默认收起）。
-3. 底部悬浮层本身：胶囊 → 页内 `iframe` 面板；十字准星 → 元素拾取（源码位置卡片落在屏幕中央底部）。
-4. `DevToolsSection.vue`：管理后台「个性化设置」里的一段说明 + 开合按钮（不是唯一入口，只是个可发现的说明位）。
+2. `installDevTools()`：运行期注册 `__VUE_DEVTOOLS_GLOBAL_HOOK__` 与 `iframe` / `broadcast` 两条 RPC 通道。钩子必须在这一步装好（启动 3 秒窗口），但**底部悬浮入口默认隐藏**，按浏览器偏好决定显隐。
+3. 底部悬浮层本身：胶囊 → 页内 `iframe` 面板；十字准星 → 元素拾取（源码位置卡片落在屏幕中央底部）；右侧 × → 隐藏入口（不拆钩子）。
+4. `DevToolsSection.vue`：管理后台「个性化设置」里的一段说明 + 「显示底部入口」开关 + 打开面板按钮。
 
 **不做**：不判断「谁能看」（角色/开关由宿主决定并通过参数传入），不提供登录态、不注入路由或 Pinia，不改宿主的 `base`、构建产物结构，不注册任何 Vite 专属能力（打开源码、Vite Inspect 在生产环境不存在）。
 
@@ -23,7 +23,9 @@
 - 构建期：`@zjarlin/devtools/vite`（`src/vite.ts`，Node 侧，含 `node:fs`，**不要**从浏览器入口导入）。
 - UI：`@zjarlin/devtools/DevToolsSection.vue`。
 - 元素拾取：`@zjarlin/element-picker/browser`（运行期懒加载）与 `/vite`（编译期标记）。本包不复制拾取器实现。
-- 裸依赖（`@vue/devtools-kit`、`@vue/devtools-core`、`vite-plugin-vue-devtools`、`element-plus`、`vue`、`vue-i18n`）全部由宿主提供：本包 `package.json` 不声明任何依赖（与 `packages/common/canvas-kernel` 一致），不装依赖、不产出 `dist/`（源码直出）。宿主缺 `vite-plugin-vue-devtools` 时构建期只 warning 并跳过客户端拷贝。
+- **唯一声明的内部依赖是 `@zjarlin/element-picker`（`peerDependencies`，`workspace:*`）**：运行期懒加载拾取器、dev 下接管官方检查器都要用它，声明出来才能让 `feature-package-check` 与未来的依赖图看见这条边。代码里仍按**相对源码路径**引用（`../../element-picker/src/*.ts`），不改成包名——包名入口指向 `dist/`，那要求先构建拾取器，宿主 `npm ci` 后直接跑 dev 会失败。
+- 裸依赖（`@vue/devtools-kit`、`@vue/devtools-core`、`vite-plugin-vue-devtools`、`element-plus`、`vue`、`vue-i18n`）全部由宿主提供，本包不声明它们，也不装依赖、不产出 `dist/`（源码直出）。宿主缺 `vite-plugin-vue-devtools` 时构建期只 warning 并跳过客户端拷贝。
+- `DevToolsEditorLink` 是 `@zjarlin/element-picker` 的 `EditorLink` 的别名（`import type` + `export type`），**不要在这里重新写一份字段表**。
 
 ## 最小使用
 
@@ -60,7 +62,7 @@ const app = createApp(App)
 ```
 
 ```vue
-<!-- 管理后台「个性化设置」里：只提供说明与开合，胶囊本身已经在页面底部 -->
+<!-- 管理后台「个性化设置」里：说明 + 「显示底部入口」开关 + 打开面板；入口默认隐藏，开关与胶囊上的 × 同源 -->
 <DevToolsSection v-if="devtoolsAllowed()" />
 ```
 
@@ -73,12 +75,21 @@ const app = createApp(App)
 - `resolve.alias` / `dedupe` 必须把 `@vue/devtools-kit|core|shared` 收口到宿主同一份实例，否则两端各持一套状态，客户端连不上页面。
 - 客户端页面全部使用相对路径且用 memory history，部署在任意 `base` 子路径下都能直接打开，不需要服务器 rewrite。
 
+## 显隐（默认隐藏）
+
+- **默认隐藏**：`installDevTools()` 装好钩子后按浏览器偏好决定是否露出底部胶囊；没有偏好时不露出。生产 DevTools 能看到全部组件状态，入口不该常驻盖住业务内容。
+- **两条控制路径同源**：胶囊右侧的 `×` 与「个性化设置 → 开发者工具 → 显示底部入口」都调 `setDevToolsBarVisible()`，不存在第二份状态；`onDevToolsBarChange` 用于同步按钮/开关。
+- **偏好按 `base` 隔离**：键为 `zjarlin-devtools-bar:<import.meta.env.BASE_URL>`，同一 origin 上多个管理后台（`/console/`、`/admin/`）互不影响。
+- **隐藏不等于卸载**：只给 `.bar` 加 `hidden` 并收起面板，钩子与 RPC 通道保持；再次显示时组件树仍完整（钩子无法二次注入）。
+- **打开面板自动显示入口**：`openDevToolsPanel()` / 设置里的「在页面底部打开」会先让胶囊露出来，避免出现「面板在、胶囊不在」而无法收起或拾取。
+- 宿主可传 `installDevTools({ initialVisible: true })` 改变**首次访问**的默认值；用户显式隐藏/显示过之后以浏览器偏好为准，宿主不能把选择改回去。
+
 ## 悬浮层结构
 
 | 节点 | 位置 | 说明 |
 | --- | --- | --- |
 | `#zjarlin-devtools-overlay` | `position: fixed` | Shadow DOM 宿主；带 `data-v-inspector-ignore`，官方检查器与自家拾取器都会跳过它 |
-| `.bar` | `left: 50%; bottom: 16px; translateX(-50%)` | 胶囊：Vue 图标按钮 + 分隔线 + 十字准星；拾取激活时多一段状态文字 |
+| `.bar` | `left: 50%; bottom: 16px; translateX(-50%)` | 胶囊：Vue 图标按钮 + 分隔线 + 十字准星 + 关闭 ×；拾取激活时多一段状态文字；`.bar.hidden` 时整体不显示 |
 | `.panel` | `left: 50%; bottom: 58px` | 页内 `iframe#zjarlin-devtools-iframe`，默认 `display: none` |
 | 拾取结果卡片 | 屏幕中央底部 | 由拾取器渲染，`cardPosition: 'bottom-center'`，`bottom: 76px` 让开胶囊 |
 
@@ -92,6 +103,7 @@ const app = createApp(App)
 
 ## 配置与降级
 
+- `installDevTools({ initialVisible: false })` 是默认行为（不传也隐藏）；仅在浏览器里还没有显隐偏好时生效。
 - `installDevTools({ enabled: false })` 时**不加载**任何依赖（`@vue/devtools-kit` + core + shared 合计约 50 KB gzip，必须懒加载）。
 - 面板 iframe 与拾取器都是**按需懒加载**：不点胶囊不下载客户端，不点十字准星不下载拾取器。
 - 未启动钩子时（例如启动瞬间没有权限、后来才切换角色），入口按钮给出「刷新页面后打开」，不抛错。
@@ -198,7 +210,7 @@ test "$(grep -rl '__v_cache' dist/assets | wc -l)" -gt 1 && echo 'vue runtime �
 
 真实验收（部署后、公网域名、超管登录），四条都要有证据：
 
-1. 页面**底部居中**出现胶囊，**没有**新窗口 / 新标签页；
+1. 首次打开页面**不出现**胶囊（默认隐藏）；在「个性化设置 → 开发者工具」打开「显示底部入口」后，页面**底部居中**出现胶囊，**没有**新窗口 / 新标签页；刷新后仍显示；点胶囊上的 × 后消失，刷新后仍隐藏；
 2. 点胶囊 → **页内**面板出现当前页组件树，选中节点能看到 props/state；
 3. 点十字准星 → 点页面元素 → **屏幕中央底部**出现源码位置卡片（`ui/src/…:行:列` 或 `studio/packages/…`），点「复制位置」得到同一串；
 4. `Esc` 退出拾取。

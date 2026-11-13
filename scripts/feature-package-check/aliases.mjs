@@ -19,6 +19,10 @@ export const DEFAULT_ALIASES = [
 
 /** 包名 -> 源码别名前缀，用于「用了别人的别名却没声明依赖」。 */
 export const PACKAGE_PROVIDERS = [
+  ['@studio/common/devtools/', '@zjarlin/devtools'],
+  ['@studio/common/element-picker/', '@zjarlin/element-picker'],
+  ['@zjarlin/devtools/', '@zjarlin/devtools'],
+  ['@zjarlin/element-picker/', '@zjarlin/element-picker'],
   ['@ui-kit/', '@zjarlin/ui-kit'],
   ['@zjarlin/system-api/', '@zjarlin/system-api'],
   ['@zjarlin/online-openapi-ui/', '@zjarlin/online-openapi-ui'],

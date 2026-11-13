@@ -57,7 +57,32 @@ Vite 6 起配置文件走 ESM，可以直接 `import` 本包；但 **Vite 5 会�
 `exports` 用 `import` / `require` 两个条件分发，宿主不需要额外配置，也不需要锁 vite 版本。
 
 入口一律指向 `dist/`（`main` / `module` / `types` / `exports` 同源），**从仓库直接引用前必须先
-`pnpm build`**；`npm publish` 前会自动跑一次 `prepublishOnly` 构建，避免发出空 `dist`。
+`pnpm build`**。
+
+### `dist/` 被 git 跟踪，因此有两条纪律
+
+本仓是**唯一**跟踪 `dist/` 的包（`studio/.gitignore` 给它开了例外），原因是
+`cli/templates/admin-shell` 这类消费方按**包名**引 `@zjarlin/element-picker/vite`，解析落到
+`dist/`；模板仓库没有为它配 prepare 构建，所以产物必须在仓库里就有。
+
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm build` | 重建 `dist/`（ESM + `.d.ts` + CJS + `dist/cjs/package.json`） |
+| `pnpm check:dist` | 在临时目录重建一次，与仓库 `dist/` **逐字节**比对；不一致就失败并提示提交 |
+
+- **改了 `src/` 就必须 `pnpm build` 并一并提交 `dist/`**，否则宿主构建拿到的是新旧混杂的产物。
+  `pnpm check:dist` 就是这条的机器判定，已接进 `studio` 的 `pnpm check`。
+- `dist/cjs/package.json`（`{"type":"commonjs"}`）不是手写的：`build.mjs` 产出它。缺了它
+  **不会报错** —— Node 会把 `dist/cjs/*.js` 当 ESM 解析，`require()` 得到**空对象**，
+  Vite 5 的 CJS 配置加载器拿到的 `sourceLocatorPlugin` 就是 `undefined`，源码标记被静默跳过。
+- `npm publish` 前会由 `prepublishOnly` 再构建一次（CI 与手动 `npm publish` 都适用）。
+
+### 与 npm 上的 `0.1.0` 的差异
+
+仓库源码**领先**于 registry 上的 `0.1.0`：`editor-bridge`、`opener/`（VS Code 扩展）、
+`Element Picker` 的编辑态接管都还没发布。`package.json` 的版本号仍是 `0.1.0`，
+因此**不要**用 `npm i @zjarlin/element-picker` 来获取本仓的编辑态能力 ——
+宿主请用 `file:` 依赖或 tsconfig paths 指向源码。
 
 ### `root` 取仓库根，不是 `ui/`
 
@@ -209,6 +234,7 @@ createSourcePicker({
 pnpm install
 pnpm typecheck      # tsc --noEmit
 pnpm build          # node scripts/build.mjs：产出 dist/（ESM + .d.ts + CJS）
+pnpm check:dist     # 改了 src 却没重建 dist 时失败（CI 用同一条）
 node --test src/editor-target.test.mjs   # 路径换算与默认工程路径选择的纯函数测试
 npm pack            # 检查发布内容：dist + src + README/LICENSE
 ```

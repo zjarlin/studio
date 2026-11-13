@@ -13,8 +13,10 @@ const props = withDefaults(
     context?: object
     prompt?: string
     locale?: string
+    /** `bottom`：页面底部居中悬浮胶囊（默认，组态/画布类全屏页面用）；`header`：宿主顶栏内联按钮（管理后台壳用）。 */
+    placement?: 'bottom' | 'header'
   }>(),
-  { prompt: '', locale: 'zh' }
+  { prompt: '', locale: 'zh', placement: 'bottom' }
 )
 const words = {
   zh: {
@@ -314,7 +316,11 @@ const Chat = defineComponent({
 <template>
   <aside
     class="page-agent"
-    :class="{ 'is-started': started, 'is-settings': settings }"
+    :class="{
+      'is-started': started,
+      'is-settings': settings,
+      'is-header': placement === 'header'
+    }"
     :aria-label="t.agent"
   >
     <section v-if="open" class="page-agent-panel" :aria-label="`${t.agent}: ${pageTitle}`">
@@ -367,9 +373,16 @@ const Chat = defineComponent({
         {{ t.cancel }}
       </button>
     </section>
-    <button type="button" class="page-agent-pill" :aria-expanded="open" @click="open = !open">
-      <span aria-hidden="true">✦</span> {{ title || t.agent }}
-      <span aria-hidden="true">{{ open ? '⌄' : '⌃' }}</span>
+    <button
+      type="button"
+      class="page-agent-pill"
+      :aria-label="title || t.agent"
+      :aria-expanded="open"
+      @click="open = !open"
+    >
+      <span aria-hidden="true">✦</span>
+      <span class="page-agent-label">{{ title || t.agent }}</span>
+      <span v-if="placement === 'bottom'" aria-hidden="true">{{ open ? '⌄' : '⌃' }}</span>
     </button>
   </aside>
 </template>
@@ -404,6 +417,47 @@ const Chat = defineComponent({
   background: var(--el-bg-color-overlay, #fff);
   border: 1px solid var(--el-border-color, #d5dbe5);
   box-shadow: 0 12px 40px #0002;
+}
+/* 顶栏内联形态（管理后台壳）：胶囊跟着工具条排，面板从按钮下方右下对齐展开。
+   这里必须留在文档流里（position: relative），不能用 fixed：
+   顶栏是 sticky，宽高由 .header-actions 决定，脱离文档流就会把图标组挤出可见区。 */
+.page-agent.is-header {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  width: auto;
+  max-width: none;
+  transform: none;
+  gap: 0;
+  pointer-events: auto;
+  font-size: 14px;
+}
+.page-agent.is-header .page-agent-pill {
+  height: var(--top-tool-height, 50px);
+  padding: 0 10px;
+  gap: 6px;
+  font-weight: 400;
+  color: var(--el-text-color-regular, #606266);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transition: background var(--transition-time-02, 0.2s);
+}
+.page-agent.is-header .page-agent-pill:hover,
+.page-agent.is-header .page-agent-pill[aria-expanded='true'] {
+  background: var(--top-header-hover-color, #f6f6f6);
+  color: var(--el-text-color-primary, #172033);
+}
+/* 面板用 fixed 贴视口右侧展开：胶囊离右缘只有「头像 + 名字」那么宽，
+   以胶囊为锚右对齐时窄视口下左缘会算出负值（面板被裁掉一半）。fixed 与胶囊脱钩，
+   左右都夹在视口内，代价是顶栏为 sticky —— 它本来就恒在视口顶部，偏移量一致。 */
+.page-agent.is-header .page-agent-panel {
+  position: fixed;
+  top: calc(var(--top-tool-height, 50px) + 6px);
+  right: 12px;
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--top-tool-height, 50px) - 24px);
 }
 .page-agent-panel {
   display: flex;
@@ -534,6 +588,15 @@ p {
 }
 .page-agent-cancel {
   margin: 8px 12px;
+}
+@media (max-width: 767px) {
+  /* 顶栏在窄视口只剩图标位：和头像旁的账号名一样收起文字，避免把面包屑挤没。 */
+  .page-agent.is-header .page-agent-label {
+    display: none;
+  }
+  .page-agent.is-header .page-agent-pill {
+    padding: 0 8px;
+  }
 }
 @media (max-width: 420px) {
   .page-agent-settings {

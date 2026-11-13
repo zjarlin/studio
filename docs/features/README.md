@@ -19,6 +19,7 @@
 | [`html-in-canvas-performance/`](./html-in-canvas-performance/) | 绘制预算与脏区 | 画布 | 旧原型已测；独立叠层预算待测 |
 | [`composable-properties-save/`](./composable-properties-save/) | 可组合属性服务端保存验收 | 画布+后端 | 实现已写，集成验收受环境阻塞；[前端已归档](../finished/composable-properties-form/README.md) |
 | [`everything-is-symbol/`](./everything-is-symbol/) | 一切皆图元：复合嵌套、状态作用域、图元表单弹窗 | 画布主责，后端配合 | 需求规格已写；实现与验收待做 |
+| [`code-in-database/`](./code-in-database/) | 将代码存入数据库：纯组件、多文件、工坊细粒度预览编辑与 HTML-In-Canvas | 画布 + 前端，后端配合 | 需求已记录；实现与验收待做 |
 | [`canvas-ui-adoption/`](./canvas-ui-adoption/) | 引入 canvas-ui 组件的范围与风险 | 前端 | 待决策 |
 
 已完成的首个产品切片与原始证据：[ComponentLayer 独立叠层](../finished/html-in-canvas-component-layer/README.md)。它不代表上面六组研究全部完成。

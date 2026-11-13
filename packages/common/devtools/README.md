@@ -2,6 +2,8 @@
 
 生产构建也能打开的 Vue DevTools：宿主管后台页面**底部居中一个胶囊**，点开是**页内面板**（组件树 / 状态 / 路由 / Pinia），旁边的十字准星是**元素拾取**。
 
+**悬浮入口默认隐藏**，不盖业务内容；从「个性化设置 → 开发者工具」打开一次后按当前浏览器记住。胶囊右侧的 `×` 可再次隐藏，与设置里的开关同源。
+
 - 使用与边界：[AGENTS.md](./AGENTS.md)
 - 源码：[`src/vite.ts`](./src/vite.ts)（构建期拷贝客户端）、[`src/runtime.ts`](./src/runtime.ts)（hook + RPC + 悬浮层）、[`src/DevToolsSection.vue`](./src/DevToolsSection.vue)（设置里的说明/开关）
 
@@ -12,9 +14,9 @@
                                         │  页内 iframe：Vue DevTools   │
                                         │  组件树 / 状态 / 路由 / Pinia│
                                         └──────────────────────────────┘
-              ┌────────────────────────────────────────┐
-              │  ◇ Vue DevTools  │  ✛  │ 拾取中…        │   ← 屏幕底部居中
-              └────────────────────────────────────────┘
+              ┌──────────────────────────────────────────────┐
+              │  ◇ Vue DevTools  │  ✛  │  拾取中…  │  ✕  │   ← 屏幕底部居中（默认隐藏）
+              └──────────────────────────────────────────────┘
                     ┌──────────────────────────────┐
                     │ 元素定位  ui/src/x.vue:12:3  │  ← 拾取结果卡片（屏幕中央底部）
                     └──────────────────────────────┘
@@ -27,8 +29,8 @@
 | 入口 | 职责 | 运行位置 |
 | --- | --- | --- |
 | `@zjarlin/devtools/vite` | 把官方客户端拷进 `dist/devtools/`，校验 `features.prodDevtools` | 构建期（Node） |
-| `@zjarlin/devtools/runtime` | 提前注册 devtools hook，注册 `iframe` + `broadcast` 通道，挂出底部胶囊 | 浏览器 |
-| `@zjarlin/devtools/DevToolsSection.vue` | 「个性化设置」里的说明 + 开合按钮 | 浏览器 |
+| `@zjarlin/devtools/runtime` | 提前注册 devtools hook，注册 `iframe` + `broadcast` 通道，按偏好挂出底部胶囊（默认隐藏） | 浏览器 |
+| `@zjarlin/devtools/DevToolsSection.vue` | 「个性化设置」里的说明 + 显示入口开关 + 打开面板 | 浏览器 |
 
 ## 接入三步
 
@@ -56,7 +58,7 @@ await installDevTools({
 ```
 
 ```vue
-<!-- 3. 个性化设置里（可选：胶囊已经自己挂在页面底部） -->
+<!-- 3. 个性化设置里（说明 + 「显示底部入口」开关 + 打开面板；入口默认隐藏） -->
 <DevToolsSection v-if="devtoolsAllowed()" />
 ```
 

@@ -16,6 +16,9 @@ import { installDevTools } from '@zjarlin/devtools/runtime'
 import { devtoolsEditorLink, devtoolsEnabled } from '@/utils/devtools'
 import { checkPermi, checkRole } from '@/utils/permission'
 
+// 配置请求前注入宿主端口，避免共享请求客户端捕获默认 API 地址。
+installHostPorts()
+
 /**
  * 装配应用。
  *
@@ -38,10 +41,6 @@ const bootstrap = async (): Promise<void> => {
     // 只有编辑器协议能把「服务器上的文件」交给开发者本机的 VS Code（含 Remote-SSH）。
     await installDevTools({ editorLink: devtoolsEditorLink() })
   }
-
-  // 页面包通过 @ui-kit/host 读取的宿主能力（配置、会话、字典、缓存、请求、账号）
-  // 必须在 createApp()/mount() 之前注入一次；不注入的话包内拿到空字典、无令牌。
-  installHostPorts()
 
   const app = createApp(App)
   // 编译期把 v-hasPermi / v-hasRole 降级成 v-if 后，模板里的条件就是这两个全局方法

@@ -245,6 +245,34 @@ test('非 file: 依赖与 studio 外的路径不归本条判定', () => {
   assert.deepEqual(checkHostDependencies(root).problems, [])
 })
 
+for (const [directory, packageName] of [
+  ['devtools', '@zjarlin/devtools'],
+  ['element-picker', '@zjarlin/element-picker']
+]) {
+  for (const spec of [`@studio/common/${directory}/src/runtime`, `${packageName}/runtime`, `@studio/common/${directory}`]) {
+    for (const source of ['ui/src/main.ts', 'ui/vite.config.ts']) {
+      test(`宿主依赖声明：${source} 的 ${spec} 缺声明必须报错，补声明后通过`, () => {
+        const root = fixture()
+        write(root, source, `import '${spec}'`)
+        write(root, 'ui/package.json', JSON.stringify({ dependencies: {} }))
+        const { problems } = checkHostDependencies(root)
+        assert.equal(problems.length, 1)
+        assert.ok(problems[0].includes(packageName))
+        assert.match(problems[0], /未声明/)
+        write(root, 'ui/package.json', JSON.stringify({ dependencies: { [packageName]: '0.0.0' } }))
+        assert.deepEqual(checkHostDependencies(root).problems, [])
+      })
+    }
+  }
+}
+
+test('相似别名不是 devtools 包，不误报', () => {
+  const root = fixture()
+  write(root, 'ui/package.json', JSON.stringify({ dependencies: {} }))
+  write(root, 'ui/src/main.ts', "import '@studio/common/devtools-extra/runtime'")
+  assert.deepEqual(checkHostDependencies(root).problems, [])
+})
+
 test.after(() => cleanup())
 
 

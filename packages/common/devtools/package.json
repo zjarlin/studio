@@ -11,5 +11,8 @@
     "./DevToolsSection.vue": "./src/DevToolsSection.vue",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/element-picker": "workspace:*"
   }
 }

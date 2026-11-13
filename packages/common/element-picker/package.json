@@ -80,6 +80,8 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "prepublishOnly": "node scripts/build.mjs",
+    "check:dist": "node scripts/check-dist.mjs"
   }
 }

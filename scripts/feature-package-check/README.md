@@ -87,3 +87,10 @@ bash studio/scripts/verify-submodule-pin.sh
 3. 宿主 `ui/package.json` 加一条依赖，`vite.config.ts` / `tsconfig.json` 加一条别名
    （前缀相同的别名必须长的在前，`@iot-alert/` 写在 `@iot/` 之前）；
 4. 跑一次本门禁：0 项才算「装一个依赖就完备组装」。
+
+## 宿主别名依赖声明
+
+`checkHostDependencies` 同时扫描 `ui/src` 与 `ui/vite.config.ts`。
+`@studio/common/devtools` / `@studio/common/element-picker` 与对应包名子路径必须声明依赖；
+源码别名能解析不能替代 `package.json` 声明。新增映射时同时覆盖未声明、已声明、相似前缀不误报。
+回归命令（182 TeamCity 执行）：`node --test studio/scripts/feature-package-check/index.test.mjs`。

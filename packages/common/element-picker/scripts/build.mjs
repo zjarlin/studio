@@ -4,12 +4,16 @@
 // （Vite 8 的 configLoader 与宿主直接引源码都要求），而 `allowImportingTsExtensions`
 // 在要产出 JS 时不被允许。先复制一份把 `./x.ts` 改写成 `./x.js`，再编译副本，
 // 产物里的路径就是 Node / 打包器能直接解析的形态。
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// 输出目录可被 `check-dist.mjs` 换成临时目录：那样能在不碰仓库 dist/ 的前提下
+// 重建一次，再与仓库里跟踪的产物逐字节比对。
+const outRoot = path.resolve(packageRoot, process.argv[2] ?? 'dist')
 const stage = path.join(packageRoot, '.build-src')
 const tsc = path.join(packageRoot, 'node_modules', 'typescript', 'bin', 'tsc')
 
@@ -33,7 +37,7 @@ const run = (args) => execFileSync(process.execPath, [tsc, ...args], { cwd: pack
 // ESM + 类型声明
 run([
   ...entryPoints,
-  '--outDir', 'dist',
+  '--outDir', outRoot,
   '--target', 'es2022',
   '--lib', 'es2022,dom,dom.iterable',
   '--module', 'esnext',
@@ -46,7 +50,7 @@ run([
 // CJS（类型声明已由上一轮产出）
 run([
   ...entryPoints,
-  '--outDir', 'dist/cjs',
+  '--outDir', path.join(outRoot, 'cjs'),
   '--target', 'es2022',
   '--lib', 'es2022,dom,dom.iterable',
   '--module', 'commonjs',
@@ -56,5 +60,16 @@ run([
   '--skipLibCheck'
 ])
 
+// tsc 只会输出 `.js`，没法直接给 CommonJS 产物换扩展名。
+// 在 `dist/cjs/` 下放一个 {"type":"commonjs"}，Node 就按 CJS 解析该目录里的 `.js`。
+// 缺了它不会报错：`require('dist/cjs/vite.js')` 会把这个 `.js` 当 ESM 解析，
+// 返回一个**空对象** —— Vite 5 的 CJS 配置加载器拿到的 `sourceLocatorPlugin` 就是
+// `undefined`，构建期的源码标记被静默跳过（实测：`Object.keys()` 为空数组）。
+const cjsDir = path.join(outRoot, 'cjs')
+mkdirSync(cjsDir, { recursive: true })
+writeFileSync(path.join(cjsDir, 'package.json'), `${JSON.stringify({ type: 'commonjs' }, null, 2)}\n`)
+
 rmSync(stage, { recursive: true, force: true })
-console.log('[element-picker] dist/ 已重建（ESM + CJS）')
+const shownOut = path.relative(packageRoot, outRoot)
+const label = shownOut.startsWith('..') ? outRoot : shownOut
+console.log(`[element-picker] ${label}/ 已重建（ESM + CJS）`)

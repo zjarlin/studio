@@ -50,6 +50,7 @@
     "./utils/json": "./src/utils/json.ts",
     "./utils/logoFile": "./src/utils/logoFile.ts",
     "./components/Verify": "./src/components/Verify/Verify.vue",
+    "./config/application": "./src/config/application.ts",
     "./config/axios": "./src/config/axios/index.ts",
     "./config/axios/*": "./src/config/axios/*",
     "./compat": "./src/compat/index.ts",

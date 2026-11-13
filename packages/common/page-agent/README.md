@@ -1,8 +1,61 @@
 # Page Agent
 
-可复用页面底部助手。底部 48px 避让 DevTools，非模态面板不遮断页面操作；Deep Chat 仅在首次展开时懒加载。支持 Chat Completions / Responses、当前页面提示词、最新上下文与白名单工具多轮调用（最多 8 轮）。
+可复用页面助手。仓库源入口 `index.ts`，包名 `@zjarlin/page-agent`，无独立构建步骤。
 
-依赖由宿主提供：Vue 3、`deep-chat@2.5.1`。仓库源入口 `index.ts`，包名 `@zjarlin/page-agent`，无独立构建步骤。使用与维护约束见 [AGENTS.md](./AGENTS.md)。
+## 是什么 / 解决什么问题
+
+给任意页面挂一个「能看见当前页面、能调页面能力」的对话助手，而不必让每个页面自己写一套
+聊天 UI + OpenAI 协议 + 工具循环。
+
+它负责三件事：
+
+1. **通用页面对话 UI**（底部胶囊 / 顶栏按钮 + 页内面板，非模态，不遮断页面操作）；
+2. **OpenAI 两种协议的 SSE 流式与工具续轮**（Chat Completions / Responses）；
+3. **页面能力的注册与生命周期**（进入页面注册、离开页面撤销、目标切换即中断清空）。
+
+它**不**负责：业务上下文怎么筛选、工具怎么实现、谁能用哪个工具 —— 这些一律由宿主决定。
+不依赖 system/biz 包，也不复制旧 system-agent 的 UI：旧 Responses 模块在 system 层且只处理 SSE 文本，
+不支持完整 function 执行，所以在 common 里独立实现通用流式工具协议，避免 common 反向依赖 system。
+
+两种落位由 `placement` 选择：`bottom`（默认）是页面底部居中的悬浮胶囊，避开底部 48px 的
+DevTools；`header` 把胶囊排进宿主顶栏（管理后台壳里紧贴头像左侧）。两者共用同一面板，
+非模态、不遮断页面操作；Deep Chat 仅在首次展开时懒加载。支持 Chat Completions / Responses、
+当前页面提示词、最新上下文与白名单工具多轮调用（最多 8 轮）。
+
+## 公开入口（导出清单）
+
+`index.ts` 实际只导出下面这些，多一个都没有：
+
+| 导出                    | 类型 | 说明                                                    |
+| ----------------------- | ---- | ------------------------------------------------------- |
+| `PageAgent`             | 组件 | 对话胶囊 + 面板本体（`src/PageAgent.vue`）              |
+| `providePageAgent()`    | 函数 | 在宿主 layout setup 调一次，建立注册表与响应式 revision |
+| `usePageAgent(options)` | 函数 | 页面/画布组件 setup 里注册能力                          |
+| `PageAgentTool`         | 类型 | `{ name, description, parameters, execute }`            |
+| `PageAgentOptions`      | 类型 | `{ id, prompt, getContext, tools }`                     |
+| `JSONSchema`            | 类型 | `Record<string, unknown>`，工具参数 JSON Schema         |
+
+`src/registry.ts` 里还有一个 `injectPageAgent()`，**不从 `index.ts` 导出**，属于包内部使用
+（`PageAgent.vue` 靠它拿注册表）。别在宿主里 import 它。
+
+`PageAgent` 的 props：
+
+| prop                    | 必填 | 说明                                                                        |
+| ----------------------- | ---- | --------------------------------------------------------------------------- |
+| `scopeKey`              | 是   | 随页面变化；变化即中止请求并清空会话与页面额外提示词                        |
+| `identityKey`           | 否   | 必须随用户、租户变化；不传时回退 `scopeKey`；变化额外清除配置、密钥和提示词 |
+| `pageTitle`             | 是   | 面板标题里的页面名                                                          |
+| `title` / `placeholder` | 否   | 覆盖默认文案                                                                |
+| `context`               | 否   | 当前页面上下文，宿主明确筛选后传入                                          |
+| `prompt`                | 否   | 页面级默认提示词                                                            |
+| `locale`                | 否   | `zh`（默认）/ `en`                                                          |
+| `placement`             | 否   | `bottom`（默认）/ `header`                                                  |
+
+依赖由宿主提供：Vue 3、`deep-chat@2.5.1`。不安装第二套 Vue。使用与维护约束见 [AGENTS.md](./AGENTS.md)。
+
+## 用法
+
+宿主 layout setup 调 `providePageAgent()`，`PageAgent` 是它的后代：
 
 ```vue
 <script setup lang="ts">
@@ -12,7 +65,14 @@ providePageAgent()
 </script>
 <template>
   <RouterView />
-  <PageAgent :identity-key="identityKey" :scope-key="scopeKey" :page-title="pageTitle" :context="safeContext" />
+  <PageAgent
+    :identity-key="identityKey"
+    :scope-key="scopeKey"
+    :page-title="pageTitle"
+    :context="safeContext"
+  />
+  <!-- 管理后台壳：放进顶栏、紧贴头像左侧 -->
+  <!-- <PageAgent placement="header" … /> -->
 </template>
 ```
 
@@ -24,34 +84,63 @@ usePageAgent({
   id: () => canvasId.value,
   prompt: () => '先读取画布，再按用户要求编辑。',
   getContext: () => ({ selectedIds: selection.value }),
-  tools: [{
-    name: 'inspect_selection',
-    description: 'Read currently selected nodes',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    execute: (_args, signal) => {
-      signal.throwIfAborted()
-      return readSelectedNodes()
-    },
-  }],
+  tools: [
+    {
+      name: 'inspect_selection',
+      description: 'Read currently selected nodes',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      execute: (_args, signal) => {
+        signal.throwIfAborted()
+        return readSelectedNodes()
+      }
+    }
+  ]
 })
 ```
 
-`usePageAgent` 自动注册、KeepAlive 激活/停用与销毁退订。当前激活栈最上层拥有工具；注册目标变更立即中断请求并清空会话。参数验证与业务授权由工具实现负责，工具必须检查 AbortSignal，异步操作提交前再次检查。浏览器取消无法回滚已经提交的远程副作用。
+`usePageAgent` 自动注册、KeepAlive 激活/停用与销毁退订；`options.id` 变化（`flush: 'sync'`）会重注册。
+注册使用真实栈，不允许 previous 快照回退。共享页面未安装 provider 时，`usePageAgent` 安全跳过注册。
 
-设置包含 base URL、API key、model、protocol 和页面额外 prompt。**面板打开/切页/切身份时设置区一律收起**，只留聊天输入框；改配置点标题栏「设置」。发送时缺字段只报缺的那几项（如「请先填写 模型」），错误行同时给出「去设置」按钮 —— 笼统列出全部字段会让「只差模型」的用户以为已经填全（实测报障）。全部仅保存在组件内存；scopeKey 变化中止请求并清除会话及当前页面额外提示词；identityKey 变化额外清除配置、密钥和提示词；不使用 localStorage/sessionStorage。宿主必须在退出登录时卸载 layout 或改变 identityKey。页面上下文由宿主明确筛选，不得传 token、用户凭据或整份 store。用户填写 API 必须允许浏览器 CORS；本包不提供后端代理。
+设置包含 base URL、API key、model、protocol 和页面额外 prompt。**面板打开/切页/切身份时设置区一律收起**，
+只留聊天输入框；改配置点标题栏「设置」。发送时缺字段只报缺的那几项（如「请先填写 模型」），
+错误行同时给出「去设置」按钮 —— 笼统列出全部字段会让「只差模型」的用户以为已经填全（实测报障）。
 
-请求通过 Deep Chat custom connection 流式发送，两协议 SSE 增量展示文本，完整收齐工具参数与完成事件后才执行工具；兼容返回 JSON 的网关。Responses 无状态 `store:false`，工具续轮携带完整 output（包括推理 opaque 字段），不依赖服务端会话。刷新上下文发生在每次模型请求前。模型不能执行任意 JavaScript，只能调用已注册工具。错误在面板可见，取消按钮可中止当前请求。
+## 工具白名单
 
-验收由 182 / TeamCity 执行（仓库根目录）：
+模型不能执行任意 JavaScript，只能调用宿主用 `usePageAgent` 注册过的工具。
 
-```sh
-node --test studio/packages/common/page-agent/src/*.test.mjs
-```
+- **当前激活栈最上层拥有工具**：虚拟滚动、嵌套画布这类场景按栈顺序生效，不会出现两页工具串味。
+- 注册目标（`id`）变更立即中断请求并清空会话，迟到的网络结果不再触发工具。
+- 参数验证与业务授权由工具实现负责；`execute(args, signal)` 的 `args` 是 `unknown`，必须自己验。
+- 工具必须检查 `AbortSignal`，异步操作提交前再次检查 —— 浏览器取消无法回滚已经提交的远程副作用。
+- 工具失败返回**模型可见错误**；网络/协议/轮次上限错误显示到面板。错误在面板可见，取消按钮可中止当前请求。
+- 不得提供 eval、任意脚本执行或泄漏认证 store 的工具。
 
-另需宿主类型检查、构建及真实浏览器验证胶囊展开、两协议问答、工具效果、取消、切页/KeepAlive 和用户租户隔离；不能用纯协议测试替代。
+## 上下文与身份键
 
+- 页面上下文由宿主明确筛选后经 `context` 传入，**不得**传 token、用户凭据或整份 store。
+- `scopeKey` 用页面路由，随页面变化；`identityKey` 包含当前用户和租户，**两者都不能包含 token**。
+- `identityKey` 不传时回退 `scopeKey`（单租户宿主够用）。
+- scopeKey 变化中止请求并清除会话及当前页面额外提示词；identityKey 变化额外清除配置、密钥和提示词。
+- 全部仅保存在组件内存；**不使用 localStorage/sessionStorage**。宿主必须在退出登录时卸载 layout 或改变 identityKey。
 
-安全边界：协议只接受 `responses` / `chat-completions`；单次运行最多执行 32 个工具调用，单个工具参数与返回值的 UTF-8 编码上限各为 256 KiB，流式响应累计上限 4 MiB。不完整的流或 `length` / `content_filter` 终止不会执行工具。共享页面未安装 provider 时，`usePageAgent` 安全跳过注册。
+## 协议、上限与面板约束
+
+请求通过 Deep Chat custom connection 流式发送，两协议 SSE 增量展示文本，完整收齐工具参数与完成事件后
+才执行工具；兼容返回 JSON 的网关。Responses 无状态 `store:false`，工具续轮携带完整 output
+（包括推理 opaque 字段），不依赖服务端会话。刷新上下文发生在每次模型请求前。
+
+安全边界：协议只接受 `responses` / `chat-completions`；单次运行最多执行 32 个工具调用，
+单个工具参数与返回值的 UTF-8 编码上限各为 256 KiB，流式响应累计上限 4 MiB。
+不完整的流或 `length` / `content_filter` 终止不会执行工具。
+
+落位（`placement`）：
+
+- `bottom`（默认）：`position: fixed` + `left: 50%/translateX(-50%)`，胶囊在面板下方，适合组态/画布这类独占视口、没有常驻顶栏的页面。
+- `header`：胶囊回到文档流（`position: relative`），高度取 `--top-tool-height`、无边框无阴影，只保留 hover 底色，外观与相邻的图标按钮、`header-user` 一致；面板 `position: fixed`、贴视口右侧（`right: 12px`）、顶部对齐 `--top-tool-height + 6px`。
+  - 面板**不能**以胶囊为锚 `absolute`：胶囊离右缘只有「头像 + 名字」那么宽，窄视口下左缘会算出负值，面板被裁掉一半。
+  - 顶栏是 `sticky`，所以面板用 `fixed` 与它偏移恒等，滚动时不会错位。
+  - 窄视口（≤767px）隐藏 `.page-agent-label`，只留 ✦ 图标，避免把面包屑挤没（与 `.header-user-name` 同一策略）。
 
 面板布局有四条硬约束（都踩过坑，改动前先读）：
 
@@ -65,4 +154,30 @@ node --test studio/packages/common/page-agent/src/*.test.mjs
 5. **没有任何文本送达前失败，绝不能调用 `onResponse({error})`**。deep-chat 的 `streamError` 会先 `finaliseStreamedMessage()`，shadow root 里没有可定稿的流式气泡时它直接抛 `No valid stream events were sent.`（`deep-chat@2.5.1` 常量 `Wo`）。这个异常从 `connect.handler` 的 Promise 冒出去就是 **Uncaught (in promise)**，而且它抛在 `addNewErrorMessage()` 之前 —— 加载气泡（三个点）永远不消失、面板也不显示错误。所以 `submit` 用 `streamed` 记「是否已送过非空文本」：没送过就只 `error.value = message` + `signals.onClose()` 收尾（`report()`），送过才把 error 交给 deep-chat 画错误气泡。回归断言见 `ui/scripts/verify-web.mjs` 的 `failure before any streamed text reports in panel instead of throwing`。
 6. **取消（AbortError）走同一条零文本通道，但必须留一句提示**：`abort.signal.aborted` 且仍停在当前页时写 `error.value = t.cancelled`（不送给 deep-chat），否则用户点了「取消请求」什么反馈都没有。断言：`verify-web.mjs` 的 `cancel reports in panel without a stuck loading bubble`。
 
-Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse` 返回 `Promise<void>`，消息按序等待；`stopClicked.listener` 接取消；`stream: true` 有效。shadow DOM 内通过 `chatStyle`、`inputAreaStyle`、`textInput.styles` 和 `messageStyles` 引用宿主 Element Plus 主题变量。
+Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse` 返回 `Promise<void>`，消息按序等待；`stopClicked.listener` 接取消；`stream: true` 有效。shadow DOM 内通过 `chatStyle`、`inputAreaStyle`、`textInput.styles` 和 `messageStyles` 引用宿主 Element Plus 主题变量。库用 `h` 创建 deep-chat，不要求宿主配 `isCustomElement` 编译规则。
+
+## 与宿主的关系 / 边界
+
+| 归本包                                  | 归宿主                                                   |
+| --------------------------------------- | -------------------------------------------------------- |
+| 对话 UI、设置区、错误/取消呈现          | 谁可以用（角色门控）、放在哪（`placement`）              |
+| 两协议 SSE 与工具续轮                   | 工具实现、参数校验、业务授权                             |
+| 注册表与生命周期（挂载/KeepAlive/销毁） | `context` 的内容筛选，禁止放凭据                         |
+| 运行上限与流完整性判定                  | 用户填写 API 必须允许浏览器 CORS；本包**不提供后端代理** |
+
+不依赖 Vue 之外的宿主代码，不写存储，不发第二次请求。
+
+## 验证
+
+验收由 182 / TeamCity 执行（仓库根目录）：
+
+```sh
+node --test studio/packages/common/page-agent/src/*.test.mjs
+```
+
+测试入口 `src/runtime.test.mjs`，覆盖栈式注销不复活、网关前缀与凭据拒绝、两协议工具往返、
+迟到响应不执行工具、取消后不再产生副作用、未知工具报模型可见错误、截断/超大流不执行工具、
+轮次与体积上限。不伪造通过结果。
+
+另需宿主类型检查、构建及真实浏览器验证（`ui/scripts/verify-web.mjs` 已含胶囊展开、
+两协议问答、工具效果、取消、切页/KeepAlive 和用户租户隔离），不能用纯协议测试替代。
