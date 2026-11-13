@@ -41,14 +41,15 @@ createCanvasModule({
 export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 ```
 
-每个页面在模板根节点声明 `v-meta`：
+每个页面在模板根节点声明 `v-meta`，只写父级中文名和自己的中文名，路径与标识都由文件位置推导：
 
 ```vue
-<ProjectWorkspace
-  v-meta:id="'scada-screen'"
-  v-meta="{ page: true, name: '画面工作台', path: '/scada/screen',
-            parent: '/scada', group: '组态', componentName: 'ScadaScreenIndex' }" />
+<ProjectWorkspace v-meta="{ parentName: '组态', name: '画面工作台' }" />
 ```
+
+目录 URL 由**锚点页** `src/views/scada/project/index.vue` 钉住（它显式写了 `path` + `parent`），
+同组其余页面只写 `parentName: '组态'` 就会复用 `/scada` 前缀。删掉那条锚点会让整个目录退回拼音 URL，
+后端已存的菜单路径随之漂移 —— 文件顶部有注释说明，别随手改。
 
 - `iot-platform` 由 `virtual:page-catalog` + `ui/src/utils/routerHelper.ts` 自动合并菜单与路由；
 - 其他 Vue 框架只要把 `pages` 映射成自己的路由表即可；

@@ -60,9 +60,11 @@ installPermissionMeta(app, { granted: () => session.permissions })
   - **目录按中文名取拼音**（`维修管理` → `/wei-xiu-guan-li`），**页面按文件位置取路径**
     （`Repair/faultList/index.vue` → `faultList`）。页面**不**用中文名：名字会改，URL 不该跟着改。
   - 显式 `parent` / `path` 永远优先，不允许「顺手规范化」成拼音：存量 URL 就是这样保住的。
-    升级本包对存量的验收口径是 **0 URL 漂移、0 metaId 漂移**（40 页面 / 9 目录实测）。
-  - 页面身份：`v-meta:id` > 组件路径 > 名字拼音。**`v-meta:id` 可以省**（51 处存量写法继续有效，
-    三条老锚点 `Fault-faultList`、`iot/assets`、`system/menu` 不要动）。
+    升级本包对存量的验收口径是 **0 URL 漂移、0 metaId 漂移**（269 条菜单 / 9 目录实测）。
+  - **目录锚点页**（每个虚拟目录里第一个页面）显式写 `path` + `parent` 钉住整个目录的 URL，同组页面只写
+    `parentName` 复用。这类锚点删掉就会退回拼音 URL，后端已存菜单路径随之漂移 —— 改它要同时迁移数据。
+  - 页面身份：`v-meta:id` > 组件路径 > 名字拼音。**`v-meta:id` 默认不写**，只有后端已认领该 id 的
+    5 处保留：`assets`、`Fault-faultList`、`Fault-faultList-detail`、`menu`、`runtime-data`——这些不要动。
   - 按钮身份：`<页面>#btn-<文案拼音>`，同名按钮追加 `@click` 片段。**权限码不是身份**——
     一个 API 权限常被多个按钮共用（列表页的「删除」与「批量删除」都是 `DELETE:/x/**`），拿它当 id 会并成一个。
   - **按钮上的 `v-meta` 是覆盖值，不是第二条声明**：同一个 `el-button` 只产出一行（名字/权限码/`sort`
@@ -73,8 +75,8 @@ installPermissionMeta(app, { granted: () => session.permissions })
     权限码取外层）。按钮自己写了就用自己的；包里有 2 个以上按钮不下放，只记日志点名到行。
     包装层写 `v-meta` 也是**同一行**（不是新的一条）：按钮自己的字段赢，嵌套包装里层赢，
     包多个按钮则不合并、包装层单独一行。页面锚点自己不算包装层。
-  - **页面壳**（`<MenuManagement v-meta="{ page: true }" />` + 按钮写在 `MenuManagement.vue`）会自动跨文件采集，
-    条件三合一：锚点无子节点 + 相对路径导入 `.vue` + 目标文件自己没声明 `page: true`。别名/异步组件不猜，
+  - **页面壳**（`<MenuManagement v-meta="{ name: '菜单管理' }" />` + 按钮写在 `MenuManagement.vue`）会自动跨文件采集，
+    条件三合一：锚点无子节点 + 相对路径导入 `.vue` + 目标文件自己不是页面。别名/异步组件不猜，
     只记日志。壳里的按钮接在本文件按钮之后排 `sort`（共享同一条序列，别让两批各自从 1 开始）。
     壳文件**不再**被「文件没有页面锚点」点名（结论推迟到 `afterScan`，那时才知道谁被谁引用了）。
   - 推导只在 `afterScan` 做，`scanFile` 只收集声明：单阶段解析会让结果取决于文件遍历顺序
@@ -165,6 +167,6 @@ cd studio/packages/common/permission-meta && pnpm pack     # → zjarlin-permiss
 
 ### 页面装配规则
 
-模板最外层的 `v-meta` 就是页面锚点（`page: true` 可选）；身份由包名 + `v-meta:id`（可省，省了用组件路径）决定。`el-button` 的文案自动成为 `type: 3` 按钮，`v-hasPermi` 的值落进 `permission`。宿主后端负责人工覆盖和角色授权，插件只生成契约。测试包含依赖卸载、确定性、冲突和无效声明；消费宿主另有实际 Vite 构建回归。
+模板最外层的 `v-meta` 就是页面锚点，`page: true` 不用写；身份由包名 + 组件路径决定，`v-meta:id` 只在后端已存了该行、需要钉住时才保留。`el-button` 的文案自动成为 `type: 3` 按钮，`v-hasPermi` 的值落进 `permission`。宿主后端负责人工覆盖和角色授权，插件只生成契约。测试包含依赖卸载、确定性、冲突和无效声明；消费宿主另有实际 Vite 构建回归。
 
 宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和 `src/views` 约定发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。

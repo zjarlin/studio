@@ -321,7 +321,7 @@ packages/common/permission-meta/
 | `parent` | 父级绝对路径（存量写法，用来钉死旧 URL） | 不写 = 按 `parentName` 找父级 |
 | `path` | 自己的绝对路径 | 不写 = 目录取名字拼音、页面取文件位置 |
 | `directory: true` | 这个节点是虚拟目录，不是页面 | — |
-| `page: true` | 显式声明页面（存量写法；最外层标记已是默认） | 最外层第一个标记就是页面 |
+| `page: true` | **不必写**：最外层标记本来就是页面；只在锚点被迫不在最外层时用来指认 | 最外层第一个标记就是页面 |
 | `button: false` | 本页不自动采集按钮 | 默认采集 |
 | `icon` / `order` / `hidden` / `disabled` / `keepAlive` / `alwaysShow` / `componentName` / `permission` | 菜单字段 | 见 `toDeclaration` |
 
@@ -434,7 +434,7 @@ iot/plugin/detail/index.vue  + parent: '/iot'          →  path: plugin/detail
 import MenuManagement from './MenuManagement.vue'
 </script>
 <template>
-  <MenuManagement v-meta="{ page: true, name: '菜单管理' }" />
+  <MenuManagement v-meta="{ name: '菜单管理' }" />
 </template>
 <!-- 按钮在 MenuManagement.vue 里，靠插槽文案采集，那边不用写任何 v-meta -->
 ```
@@ -480,7 +480,21 @@ import MenuManagement from './MenuManagement.vue'
 
 ## 页面菜单锚点
 
-模板最外层写 `v-meta` 的元素就是页面锚点（存量 69/69 都满足），所以 `page: true` 与 `v-meta:id` 都可以省。
+模板最外层写 `v-meta` 的元素就是页面锚点，所以 `page: true` 与 `v-meta:id` 都可以省。一个页面通常只剩两行：
+
+```vue
+<ContentWrap v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
+  <!-- 按钮连 v-meta 都不用写：文案就是名字，v-hasPermi 就是权限码 -->
+  <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
+</ContentWrap>
+```
+
+- `parentName` 是**父级的中文名**，可以递归多层：目录、页面都能当父级，不限于两层。
+- `path` 由文件位置推导（`Inspection/line/index.vue` → `line`），目录由中文名拼音推导（`巡检管理` → `/xun-jian-guan-li`）。
+- `v-meta:id` 只在**后端已存了这条行**、需要钉住时保留；新页面不用写。
+- 另有一条 `path` + `parent` 的例外：**目录锚点页**（每个虚拟目录里第一个页面）显式写死 `path` / `parent`，
+  整个目录的 URL 由它钉住，同组其余页面只写 `parentName` 就自动复用。存量 9 个目录各有一条，见各文件顶部注释。
+
 身份由组件路径给出，中文名只影响展示与目录路径 —— 改名不会改 URL、也不会丢授权。
 
 代码提供身份、组件定位与初始默认值；界面保存的元数据优先，保存与默认值相同的字段也固定为人工覆盖。
