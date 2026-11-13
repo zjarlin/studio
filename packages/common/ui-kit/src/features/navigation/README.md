@@ -24,7 +24,7 @@
   water-treatment 与 iot-platform 共用同一份状态、权限与命令键；
 - `catalog.mjs` 的 `menuData(row)` 给每个导航节点带上 `data.menuId/menuType/menuParentId`，
   只透传、不解释；静态壳路由没有身份，因此右键不出现管理动作；
-- 宿主的唯一装配点是 `ui/src/layout/SidebarMenuAdminLayer.vue`：把「打开菜单表单」和
+- 宿主的唯一装配点是 `@ui-kit/layout/SidebarMenuAdminLayer.vue`：把「打开菜单表单」和
   「保存后重取导航树」两个宿主端口注入共享件，`AdminLayout` 只把右键命中的节点交给它；
 - 验收：`ui/scripts/menu-admin.e2e.mjs`（接口夹具，覆盖三个入口、改名后侧栏即时刷新、
   上级候选不含自己、新建子菜单回填上级）。

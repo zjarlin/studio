@@ -109,7 +109,7 @@ app.provide(UPLOAD_FILE_API, FileApi)
 | --- | --- |
 | `utils/json` | `jsonParse`：字符串不是 JSON 时原样返回，避免表单配置缺省抛错 |
 | `utils/logoFile` | 应用/头像图标选择的格式与体积校验（≤1 MB）＋解码；错误以 i18n key 返回，前缀由宿主用 `configureLogoFileMessages('setting' \| 'settings')` 指定 |
-| `utils/design` | `getPrefixCls`：与宿主 SCSS `$namespace` / `$elNamespace` 对齐的类名前缀 |
+| `utils/design` | `getPrefixCls`：组件模板类名前缀（`v-*`）；宿主要改前缀用 `configureDesignVariables()`，主题已无 SCSS 变量层 |
 | `utils/blob` | `dataURLtoBlob` |
 
 `utils/logoFile` 是应用壳 `ui/src/features/settings` 与脚手架生成的宿主 `admin-shell` 共用的唯一实现，

@@ -1,6 +1,7 @@
-// 设计系统命名空间：与宿主 `ui/src/styles/variables.scss` 的 `$namespace` / `$elNamespace` 对齐。
-// 组件类名沿用同一套前缀，搬进 ui-kit 后宿主样式不需要改；其他应用若改命名空间，
-// 在这一处传入或覆盖即可（当前所有应用都用 `v`）。
+// 设计系统命名空间：组件模板里拼的类名前缀（`v-qrcode`、`v-layout-content-scrollbar`）。
+// 与 SFC `<style scoped>` 里的硬编码前缀属于同一份约定，主题拆层后也没有 SCSS 变量了
+// （`$namespace` / `$elNamespace` 从未在本仓存在过），改前缀就改这一处；
+// 其他应用若改命名空间，用 `configureDesignVariables()` 传入或覆盖即可（当前所有应用都用 `v`）。
 export interface DesignVariables {
   namespace: string
   elNamespace: string
