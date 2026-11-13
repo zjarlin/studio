@@ -36,7 +36,7 @@ let renderVersion = 0
 let vueCompiler: ((source: string) => string) | undefined
 
 const HINT =
-  '粘贴整段源码后自动识别 HTML、SVG 或 Vue SFC。SVG 会转换成可随状态配色的图元部件；Vue 支持 JavaScript、CSS、vue 与 echarts 导入；暂不支持 TypeScript、其它外部依赖或样式预处理器。HTML 的 {{ value }} / {{ label }} 可读实时值；脚本取值放在下方独立编辑器。配色可使用 var(--sym-accent) 等变量。'
+  '粘贴整段源码后自动识别 HTML、SVG 或 Vue SFC。SVG 会转换成可随状态配色的图元部件；Vue 支持 JavaScript、CSS、vue 与 echarts 导入；单文件模式不支持 TypeScript，可切换多文件 Vue 组件编辑 TS；不支持其它外部依赖或样式预处理器。HTML 的 {{ value }} / {{ label }} 可读实时值；脚本取值放在下方独立编辑器。配色可使用 var(--sym-accent) 等变量。'
 
 function readParameters() {
   if (format.value !== 'html') return parameters.value
@@ -48,6 +48,9 @@ function readParameters() {
 }
 
 async function render() {
+  if (packageMode.value) {
+    return
+  }
   const version = ++renderVersion
   const raw = normalizeSymbolSource(source.value)
   format.value = detectSymbolSource(raw)
