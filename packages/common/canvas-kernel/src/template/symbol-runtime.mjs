@@ -90,6 +90,19 @@ export function hasHtmlScript(symbol) {
   return /<script\b/i.test(String(symbol?.html?.source ?? ''))
 }
 
+/**
+ * 设计态要不要用实时 iframe 渲染这个 HTML 图元。
+ *
+ * 判据是「源码里带着 Vue 组件的活体」：单文件 Vue 存 `html.vueSource`，
+ * 多文件源码包存 `html.sourcePackage`。两者都意味着真实外观只在浏览上下文里
+ * 跑得出来（组件挂载 + 运行时脚本），静态快照只会得到空壳。
+ * 与 catalog.mjs 的 `liveVue` 校验判据保持同源：那边接受 `sourcePackage`，
+ * 这里也必须接受，否则「保存得进、画布画不出」。
+ */
+export function isLiveVueSymbol(symbol) {
+  return Boolean(symbol?.html?.vueSource || symbol?.html?.sourcePackage)
+}
+
 /** 图元是不是 HTML 图元：有 html.source 才算，空串按没有处理。 */
 export function isHtmlSymbol(symbol) {
   return typeof symbol?.html?.source === 'string' && Boolean(symbol.html.source.trim())

@@ -120,6 +120,10 @@ watch(
   },
   { deep: true }
 )
+// 图元定义尺寸变了要重排：SVG 的 viewBox 与 HTML 的排版盒都按它算。
+watch([() => props.draft.width, () => props.draft.height], () => {
+  if (!packageMode.value) void render()
+})
 onBeforeUnmount(() => {
   clearTimeout(debounce)
   renderVersion++

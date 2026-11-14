@@ -149,11 +149,27 @@ const { t, te } = useI18n({ useScope: 'local', messages: {
 } })
 const compositionDialog = ref<InstanceType<typeof CompositionSaveDialog>>()
 const savedSymbols = shallowRef<SymbolDefinition[]>([])
-watch(() => props.catalog, () => { savedSymbols.value = [] })
+// 校验结果按「图元 + 修订」缓存：复合图元的定义内联子图元快照（单个可达数 MB），
+// 每存一次都全量重校验整库会让主线程卡住几百毫秒，而绝大多数图元本次并没有变。
+const validatedSymbols = new Map<string, { revision: string; symbol: SymbolDefinition }>()
+watch(() => props.catalog, () => {
+  savedSymbols.value = []
+  validatedSymbols.clear()
+})
+function symbolDefinition(asset: ScadaResource): SymbolDefinition {
+  const cached = validatedSymbols.get(asset.id)
+  if (cached && cached.revision === asset.revision) return cached.symbol
+  const symbol = validateSymbolDefinition({
+    ...asset.content,
+    code: asset.code,
+    name: asset.name,
+    assetVersion: { id: asset.id, revision: Number(asset.revision) }
+  })
+  validatedSymbols.set(asset.id, { revision: asset.revision, symbol })
+  return symbol
+}
 function compositionSaved(assets: ScadaResource[]) {
-  savedSymbols.value = assets.filter(asset => asset.kind === 'SYMBOL').map(asset =>
-    validateSymbolDefinition({ ...asset.content, code: asset.code, name: asset.name, assetVersion: { id: asset.id, revision: Number(asset.revision) } })
-  )
+  savedSymbols.value = assets.filter(asset => asset.kind === 'SYMBOL').map(symbolDefinition)
   emit('assets', assets)
 }
 const registryVersion = ref(0)
@@ -674,6 +690,19 @@ function applyPatch(patch: Record<string, unknown>) {
   }
 }
 
+/**
+ * 铺满画布：把选中图元的几何一次算清——左上角归零 + 等比缩放（留边而不是裁切）。
+ * 缩放倍数受 scene 校验上限 8 约束；图元定义本身太小就只能留边，
+ * 因此属性面板同时提示「先放大图元定义尺寸」，不让用户以为是按钮失效。
+ */
+function fillCanvas() {
+  if (!editing.value) return
+  const symbol = definition.value
+  if (!selected.value || !symbol) return
+  const scale = Math.min(scene.value.width / symbol.width, scene.value.height / symbol.height)
+  update({ x: 0, y: 0, scale: Math.round(Math.min(8, Math.max(0.25, scale)) * 1e4) / 1e4 })
+}
+
 /** 装饰同时挂在两类对象上，因此单独一个入口，避免工具条与属性面板各写一遍。 */
 function applyDecoration(decoration: DrawingNode['decoration']) {
   applyPatch({ decoration })
@@ -1009,6 +1038,7 @@ function openFile(event: Event) {
               @decoration="applyDecoration"
               @set-list-property="setListProperty"
               @set-property="setProperty"
+              @fill-canvas="fillCanvas"
               @export-symbol="exportSymbol"
             >
               <template v-if="$slots.binding" #binding="slotProps">

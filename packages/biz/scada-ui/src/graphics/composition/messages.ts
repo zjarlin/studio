@@ -17,6 +17,10 @@ export const compositionMessages = {
     remove: '同意移除此依赖',
     cancel: '取消',
     save: '保存',
+    stage: {
+      snapshot: '生成快照…',
+      upload: '写入中…'
+    },
     empty: '请至少选择一个对象',
     unsupported: '请取消选择此对象',
     dependency: {
@@ -48,6 +52,10 @@ export const compositionMessages = {
     remove: 'Approve removal',
     cancel: 'Cancel',
     save: 'Save',
+    stage: {
+      snapshot: 'Building snapshot…',
+      upload: 'Saving…'
+    },
     empty: 'Select at least one object',
     unsupported: 'Deselect this object',
     dependency: {

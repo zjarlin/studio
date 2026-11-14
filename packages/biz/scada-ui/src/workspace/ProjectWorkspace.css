@@ -31,11 +31,9 @@
   min-height: 0;
   border: 0;
 }
-.project-workspace--runtime .workspace-toolbar,
-.project-workspace--runtime .editor-heading,
-.project-workspace--runtime .editor-status {
-  display: none;
-}
+/* 运行态的顶栏与标题行不在这里隐藏：ProjectWorkspace.vue 用 v-if 直接不渲染它们。
+   靠这条 `display: none` 兜底的写法踩过一次坑 —— 根节点的 class 在某些进入路径上没有
+   落到 DOM，结果运行浮条（绝对定位在右上角）与顶栏按钮叠在一起。隐藏必须是结构性的。 */
 /* 运行画面按视口自适应，独立运行态下不再出现工作台级滚动条。 */
 .project-workspace--runtime .editor-content {
   overflow: hidden;

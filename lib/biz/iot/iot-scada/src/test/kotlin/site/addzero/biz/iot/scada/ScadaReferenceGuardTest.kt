@@ -8,6 +8,7 @@ import site.addzero.platform.core.ValidationException
 import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.platform.persistence.DatabaseRuntime
 import site.addzero.studio.scada.runtime.NodeScadaEvaluator
+import site.addzero.studio.scada.runtime.ScadaEvaluator
 import site.addzero.studio.scada.runtime.ScadaNodeSettings
 import java.nio.file.Path
 import kotlin.test.*
@@ -105,6 +106,34 @@ class ScadaReferenceGuardTest {
             assertTrue(cycle.message.orEmpty().contains("循环依赖"), cycle.message.orEmpty())
             assertEquals(1, store.state().assets.single { it.code == "a" }.content["value"])
         }
+    }
+
+    @Test
+    fun `图元范围不启动解释器也不序列化图元内容`(): Unit = runBlocking {
+        var calls = 0
+        val strict = ScadaReferenceGuard(object : ScadaEvaluator {
+            override suspend fun evaluate(input: String): String {
+                calls++
+                throw IllegalStateException("图元范围不应启动解释器")
+            }
+        })
+        // 单个复合图元的内联快照可达数 MB；这种内容一旦被序列化进解释器输入就是纯白工。
+        val huge = "data:image/png;base64," + "A".repeat(1 shl 20)
+        val symbol = ScadaAsset(
+            "1", "custom_a", "复合图标", "SYMBOL", "3",
+            mapOf("width" to 64, "height" to 64, "parts" to listOf(mapOf("id" to "icon", "image" to huge))),
+        )
+        assertTrue(strict.violations(listOf(symbol), scope = setOf("custom_a")).isEmpty())
+        strict.requireIntact(listOf(symbol), scope = setOf("custom_a"))
+        assertEquals(0, calls)
+        // 范围里出现非图元就必须照旧送解释器，提前放行不能扩大到变量/控制逻辑。
+        runCatching {
+            strict.violations(
+                listOf(symbol, variable("v", mapOf("type" to "number", "source" to "INTERNAL", "value" to 1))),
+                scope = setOf("v"),
+            )
+        }
+        assertEquals(1, calls)
     }
 
     private fun resource(code: String, content: Map<String, Any?>) = ScadaResourceSave(expectedRevision = "0", code = code, name = code, kind = "VARIABLE", content = content)

@@ -47,12 +47,18 @@ const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
 
 function clampNodePosition(node, symbol, width, height) {
   const scale = node.scale ?? 1
-  const maxX = Math.max(symbol.width, NODE_BOX_RIGHT) * scale
-  const maxY = Math.max(symbol.height + 26, NODE_BOX_LABEL_BOTTOM) * scale
+  // 右/下边界取「图元自身可视盒」与「标签包围盒」的较大者：小图标仍要给右下角的
+  // 名称标签留位置，而整页级图元（例如 1024×640 的多文件源码包）比 144px 的标签框
+  // 宽得多，再拿 144 当右边界就会把 x 锁在 112.5 一类的位置上，永远铺不满画布。
+  const maxX = Math.max(symbol.width * scale, NODE_BOX_RIGHT * scale)
+  const maxY = Math.max((symbol.height + 26) * scale, NODE_BOX_LABEL_BOTTOM * scale)
   const minX = -NODE_BOX_MIN_X * scale
+  // 图元比画布还宽时两个约束互相矛盾（左留白 16px 与「右边界不出画布」不可同时满足），
+  // 此时以「左边界贴齐」为准；`fillCanvas` 的铺满也正是这种情形。
+  const boundX = Math.max(0, width - maxX)
   return {
     ...node,
-    x: clamp(node.x, minX, Math.max(minX, width - maxX)),
+    x: clamp(node.x, Math.min(minX, boundX), boundX),
     y: clamp(node.y, 0, Math.max(0, height - maxY))
   }
 }

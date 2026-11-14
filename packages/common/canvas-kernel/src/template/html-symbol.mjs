@@ -1117,6 +1117,34 @@ export const HTML_LIVE_CSP = [
 export const HTML_LIVE_BASE_STYLE = `${HTML_SYMBOL_BASE_STYLE}
 html,body,.${HTML_SYMBOL_ROOT_CLASS}{width:100%;height:100%;margin:0;padding:0;overflow:hidden;background:transparent}`
 
+/**
+ * 校验宿主声明给 CSP 的「被动资源来源」白名单（图片与媒体）。
+ *
+ * 沙箱文档默认只放 `data:` / `blob:`，服务端头像、logo、图表图片会被浏览器拦下。
+ * 宿主把这些地址的来源显式交进来，其它远程地址仍然全部拒绝；`connect-src` 保持
+ * `'none'`，所以白名单只解决「显示」，不打开任何可编程的网络面。
+ *
+ * 只接受纯 `http(s)` origin：带路径、带查询串、带内联凭据的条目都拒绝——
+ * 它们看起来像白名单，实际是把「某个接口路径」误当成了一张通行证。
+ * 结果去重并按字典序排序，同一组输入永远生成同一个 CSP。
+ */
+export function htmlLiveResourceOrigins(input) {
+  if (input == null) return []
+  if (!Array.isArray(input)) throw new Error('图元资源来源必须是数组')
+  if (input.length > 8) throw new Error('图元资源来源不得超过 8 个')
+  const origins = new Set()
+  for (const value of input) {
+    if (typeof value !== 'string' || !value) throw new Error('图元资源来源必须是非空字符串')
+    let url
+    try { url = new URL(value) } catch { throw new Error(`图元资源来源不是合法地址：${value}`) }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`图元资源来源只能是 http(s)：${value}`)
+    if (url.username || url.password) throw new Error(`图元资源来源不能包含凭据：${value}`)
+    if (url.origin !== value) throw new Error(`图元资源来源必须是纯 origin（不含路径或查询串）：${value}`)
+    origins.add(value)
+  }
+  return [...origins].sort()
+}
+
 /** 宿主推给实时图元的消息类型：读数更新与主题换色共用一条通道。 */
 export const HTML_LIVE_MESSAGE = 'scada:html-symbol'
 /** 图元回给宿主的消息类型：`ready`（脚本已就绪）与 `event`（脚本主动上报）。 */
@@ -1171,7 +1199,14 @@ export function htmlLiveDocument(input) {
   const codes = inline.map(item => item.code)
   const runtimeScripts = Array.isArray(input?.runtimeScripts) ? input.runtimeScripts : []
   const runtimeOrigins = [...new Set(runtimeScripts.map((url) => new URL(String(url)).origin))]
-  const csp = HTML_LIVE_CSP.replace(
+  const resourceOrigins = htmlLiveResourceOrigins(input?.resourceOrigins)
+  // 被动资源只看「哪台主机」：白名单写进 img-src/media-src，connect-src 仍然是 'none'。
+  const resourceCsp = resourceOrigins.length
+    ? HTML_LIVE_CSP
+      .replace('img-src data: blob:', `img-src data: blob: ${resourceOrigins.join(' ')}`)
+      .replace('media-src data: blob:', `media-src data: blob: ${resourceOrigins.join(' ')}`)
+    : HTML_LIVE_CSP
+  const csp = resourceCsp.replace(
     "script-src 'unsafe-inline'",
     ["script-src 'unsafe-inline'", ...runtimeOrigins].join(' ')
   )

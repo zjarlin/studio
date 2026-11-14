@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElInput } from 'element-plus'
 import type { DrawingScene } from '../scene.mjs'
@@ -26,6 +26,8 @@ const code = ref('custom_')
 const name = ref('')
 const error = ref('')
 const saving = ref(false)
+/** 保存阶段：快照构建与服务端写入都是秒级操作，按钮上必须能看见当前在做什么。 */
+const stage = ref<'snapshot' | 'upload' | ''>('')
 const objects = computed(() => [...props.scene.nodes, ...(props.scene.shapes ?? [])])
 const currentIds = computed(() => ids.value.filter((id) => objects.value.some((item) => item.id === id)))
 const dependencies = computed(() => visible.value ? compositionDependencies(props.scene, currentIds.value) : [])
@@ -74,6 +76,22 @@ function open(all: boolean) {
   error.value = ''
   visible.value = true
 }
+/**
+ * 让浏览器先把「保存中」画出来再干重活。
+ * `createCompositionSymbol` 是同步的（要克隆子图元定义，复合图元可达数 MB），
+ * 不先让出主线程，按钮的 loading 态要等到整段同步工作结束后才第一次绘制，
+ * 表现就是「点了没反应」。
+ */
+function paint() {
+  return new Promise<void>((resolve) => {
+    const frame: (callback: () => void) => void =
+      typeof requestAnimationFrame === 'function'
+        ? (callback) => requestAnimationFrame(() => callback())
+        : (callback) => setTimeout(callback, 0)
+    // 双帧：第一帧把 DOM 更新排进去，第二帧在绘制之后回调，保证 loading 真的上屏。
+    frame(() => frame(() => resolve()))
+  })
+}
 async function save() {
   if (saving.value || !ready.value) return
   if (!/^custom_[a-zA-Z0-9_]{1,73}$/.test(code.value) || !name.value.trim()) {
@@ -81,8 +99,11 @@ async function save() {
     return
   }
   saving.value = true
+  stage.value = 'snapshot'
   error.value = ''
   try {
+    await nextTick()
+    await paint()
     const definition = createCompositionSymbol(props.scene, props.catalog, {
       code: code.value,
       name: name.value.trim(),
@@ -91,6 +112,8 @@ async function save() {
       portMappings: portMappings.value
     })
     const { code: symbolCode, name: symbolName, assetVersion: _version, ...content } = definition
+    stage.value = 'upload'
+    await paint()
     const assets = await saveGlobalSymbol({
       expectedRevision: '0',
       code: symbolCode,
@@ -107,6 +130,7 @@ async function save() {
     error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
     saving.value = false
+    stage.value = ''
   }
 }
 defineExpose({ open })
@@ -166,7 +190,7 @@ defineExpose({ open })
     <template #footer>
       <ElButton :disabled="saving" @click="visible = false">{{ t('cancel') }}</ElButton>
       <ElButton type="primary" :loading="saving" :disabled="!ready" @click="save">{{
-        t('save')
+        stage ? t('stage.' + stage) : t('save')
       }}</ElButton>
     </template>
   </ElDialog>

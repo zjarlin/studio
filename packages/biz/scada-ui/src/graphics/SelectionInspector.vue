@@ -44,6 +44,7 @@ const emit = defineEmits<{
   decoration: [decoration: DrawingDecoration | undefined]
   setListProperty: [property: PropertyContribution, value: unknown[]]
   setProperty: [property: PropertyContribution, event: Event]
+  fillCanvas: []
   exportSymbol: []
 }>()
 
@@ -168,6 +169,13 @@ function setDecoration(next: DrawingDecoration | undefined) {
             @change="patch({ rotation: Number(($event.target as HTMLInputElement).value) })"
         /></label>
       </div>
+      <!-- 铺满画布：几何量一次算清（x/y 归零 + 等比缩放），不新增第二份「尺寸」状态。 -->
+      <div v-if="isNode" class="position-fields">
+        <button type="button" class="fill-canvas" :disabled="!editing" @click="emit('fillCanvas')">
+          {{ t('fillCanvas') }}
+        </button>
+      </div>
+      <p v-if="isNode" class="inspector-hint">{{ t('fillCanvasHint') }}</p>
     </div>
     <div v-else-if="tab === 'basic'" class="inspector-body">
       <label v-if="isNode">
@@ -258,6 +266,7 @@ function setDecoration(next: DrawingDecoration | undefined) {
       <SourceComponentPropsEditor
         v-if="node && definition?.html?.sourcePackage"
         :node="node"
+        :definition="definition"
         :editing="editing"
         @update="emit('update', $event)"
       />
@@ -377,6 +386,16 @@ function setDecoration(next: DrawingDecoration | undefined) {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+.fill-canvas {
+  grid-column: 1 / -1;
+  border: 1px solid var(--scada-border);
+  border-radius: 4px;
+  background: var(--scada-bg-input);
+  color: var(--scada-text-strong);
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.fill-canvas:disabled { cursor: not-allowed; opacity: 0.6; }
 .inspector-body input[type='color'] {
   height: 38px;
   padding: 4px;

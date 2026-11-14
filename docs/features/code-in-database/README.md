@@ -15,7 +15,7 @@
 
 ### 当前状态（2026-11-14，优先于下方历史阶段记录）
 
-**仍未完成全量迁移，未部署、未导入生产。** 当前原始405入口中 **252可编译、153明确阻塞**；统一包918资产（253图元/253图纸/412 API）已通过真实Controller及物理SQLite关闭重开后逐项比较、幂等和跨租户检查，其中22个图元代码有绑定最终资产哈希的浏览器证据（11组）。RuntimeCrud 已用真实多文件源码包、精确 npm 依赖锁和运行产物证明能力，资产 SHA256 为 `cdeb272c87fa9b35ba2cd429b2a15b17d7c35fa209be2713fd12c66b9c0a44c7`；最新不可变包位于 `/opt/page-symbol-assets-20261113/output/import-bundle-final-252-v1.json`，SHA256 为 `bb60c616c5505ece3e25f15608f701ab404e1a1526d2a76df4d0244c4c4a85fa`。图元资产及接口库已按全局共享保存，菜单仍由角色授权；这不放开业务接口执行权限。原始405入口/796源码文件归档保留；原264份完整适配包已全部编译：228成功、36具名阻塞（另141项尚有静态阻塞）。本批最多65文件、总源码最大541305字节；编译成功不等于运行验收。14项SCSS阻塞已用锁定Sass另批适配，13项成功、1项暴露原模块顶层await；另补workspace源码解析与ECharts原首页各1项，原批报告保留。405入口中194项有必填运行输入；函数props、插槽、暴露方法、宿主路由/私有状态、AgGrid动态表达式及剩余HTTP调用仍需适配。
+**仍未完成全量迁移，未部署、未导入生产。** 当前原始405入口中 **254可编译、151明确阻塞**；统一包925资产（255图元/255图纸/415 API）已通过真实Controller及物理SQLite关闭重开后逐项比较、幂等和跨租户检查，其中24个图元代码有绑定最终资产哈希的浏览器证据（12组）。本轮新把 `ui/src/pages/user/profile.vue` 及其 CLI 模板同源页编译入包（19 文件、24 个锁定 npm 模块、5 个登记接口），正样本浏览器 10/10、两个负样本按设计失败。RuntimeCrud 已用真实多文件源码包、精确 npm 依赖锁和运行产物证明能力，资产 SHA256 为 `cdeb272c87fa9b35ba2cd429b2a15b17d7c35fa209be2713fd12c66b9c0a44c7`；最新不可变包位于 `/opt/page-symbol-assets-20261113/output/import-bundle-final-255-v2.json`，SHA256 为 `705baf1e05601152ff8d214e3ce43455a802f18b6551a135278257c50022169e`；上一版 918 资产包（`bb60c616…`）保留为历史基线，未删除。图元资产及接口库已按全局共享保存，菜单仍由角色授权；这不放开业务接口执行权限。原始405入口/796源码文件归档保留；原264份完整适配包已全部编译：228成功、36具名阻塞（另141项尚有静态阻塞）。本批最多65文件、总源码最大541305字节；编译成功不等于运行验收。14项SCSS阻塞已用锁定Sass另批适配，13项成功、1项暴露原模块顶层await；另补workspace源码解析与ECharts原首页各1项，原批报告保留。405入口中194项有必填运行输入；函数props、插槽、暴露方法、宿主路由/私有状态、AgGrid动态表达式及剩余HTTP调用仍需适配。
 
 - 当前前后端源码上限统一为 **128文件 / 单文件128KiB / 总768KiB**；编译HTML与npm依赖图各3MiB，持久化总资产仍4MiB。旧32文件/512KiB/2MiB是初版实现值。128文件与768KiB精确UTF-8边界、超限拒绝且不改变已有资产/租户修订的SQLite测试 **2/2通过**，日志 `/tmp/symbol-source768-boundary-fixed-20261114.log`。
 - 完整Avue3.9.5/ElementPlus2.14.8/icons2.3.2/CSS生产产物2,773,709字节，95/539/293导出逐项对照、CRUD真实编辑保存、离线零请求与移除安装负样本通过（浏览器4/4）。新版3MiB compact用例保留原源码/许可证/全部工厂，懒加载、失败拒存、输入、保存重开与断网通过。外部XLSX/html2canvas功能未据此宣称验收。
@@ -38,7 +38,8 @@
 - 主流程在最新npm/ECharts集成快照上，使用保存的新导航与地区产物完成原生画布 **6/6**：父canvas绘制、真实输入、旋转缩放、状态保留、静止调度、Teleport回退及卸载。证明记录包含导航/地区产物hash，完整结束标记与零外网请求；日志 `/tmp/symbol-native-hash-proof-20261114.log`，证据 `/tmp/source-native-evidence-20261114/source-native/checks.json`。
 
 - 统一247原稿的首版908资产包因RuntimeCrud宽1180超过普通图元1024上限被后端拒绝（`/tmp/symbol-final-247-artifact-db-20261114.log`）。已修为1024并补生产者及聚合端真实symbol/scene/API校验，RuntimeCrud浏览器重验 **6/6**，原HTML与源码不变。搜索/分页/增删改/权限/晚响应/卸载走真实输入与5个登记接口；设备 空间是明确标注的fixture资源，不能当作生产资源配置。
-- 当前不可变产物 `/opt/page-symbol-assets-20261113/output/import-bundle-final-252-v1.json`，SHA256 `bb60c616c5505ece3e25f15608f701ab404e1a1526d2a76df4d0244c4c4a85fa`，**918资产真实Controller→SQLite→关闭重开→逐项完整比较→幂等→全局图元共享/业务租户隔离通过**。配置 SHA256 `0622a3672541fd23abdd140f8b96c556e41aca3ece40c7ab70d3b5ccaed5d630`。定向后端测试 1/1 通过、退出0、耗时150215ms，结果为 `SOURCE_ARTIFACT_IMPORT assets=918 symbols=253 reopened=true shared=true idempotent=true`。
+- 当前不可变产物 `/opt/page-symbol-assets-20261113/output/import-bundle-final-255-v2.json`，SHA256 `705baf1e05601152ff8d214e3ce43455a802f18b6551a135278257c50022169e`，**925资产（255图元/255图纸/415 API）真实Controller→SQLite→关闭重开→逐项完整比较→幂等→全局图元共享/业务租户隔离通过**。配置 SHA256 `8f8b56b0c4fe3b216f77a7ff35396e49571ad7a05cc7c00e837c23a4fd742019`。定向后端测试 1/1 通过、退出0、耗时151828ms，结果为 `SOURCE_ARTIFACT_IMPORT assets=925 symbols=255 reopened=true shared=true idempotent=true`（日志 `/tmp/symbol-final-255-db-20261114.log`）。编译源码 254、静态阻塞 151；浏览器证据代码 24 个（12 组）。新增 Profile 页证据：产物 canonical SHA256 `f73d4fba6654514e4c3c1770da0c3398ec3b81b6f3d4729d7e6da53c01a626ac`，`proof-report.json` SHA256 `d456a4ee5408823bd41966c4e6a00c74aa58fa0084b66e80c397ed83d6d66bb5`，负样本 `omit-visit-tenant` 与 `omit-resource-origins` 分别红在租户头与来源白名单两条。
+- 上一版不可变产物（历史）`/opt/page-symbol-assets-20261113/output/import-bundle-final-252-v1.json`，SHA256 `bb60c616c5505ece3e25f15608f701ab404e1a1526d2a76df4d0244c4c4a85fa`，**918资产真实Controller→SQLite→关闭重开→逐项完整比较→幂等→全局图元共享/业务租户隔离通过**。配置 SHA256 `0622a3672541fd23abdd140f8b96c556e41aca3ece40c7ab70d3b5ccaed5d630`。定向后端测试 1/1 通过、退出0、耗时150215ms，结果为 `SOURCE_ARTIFACT_IMPORT assets=918 symbols=253 reopened=true shared=true idempotent=true`。
 - 最新预处理：包内SCSS、内嵌图片与SVG保真转换已补；SCSS原DemoScreen浏览器 **4/4**，字号篡改负样本失败。聚合校验/partial proof/哈希错配等 **7项**通过。最新153项阻塞报告为 `/opt/page-symbol-assets-20261113/output/remaining-blockers-final-252-v1.json`，SHA256 `f43348e96f65061f83d4d4dd8d516c4aae2e8a71527facf2874e14dc6a8199`；历史副本 [remaining-blockers-final-247-v2.json](../../../scripts/page-symbols/evidence/remaining-blockers-final-247-v2.json) 保留。旧264批次保留其实际npmLock，不追认新peer解析器；412个接口声明入库不等于412个生产端点都已执行。
 
 后续历史记录保留当时诊断与命令；数量、预算和完成状态以本节及最新实际报告为准。
@@ -158,7 +159,7 @@
 | 标记 | 工作目录 | 命令 | 状态与职责 |
 | --- | --- | --- | --- |
 | M | 消费仓库根 | `node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs` | 已实现：文件集、依赖、TS 编译、诊断；旧资产兼容由编辑器模型回归覆盖 |
-| P | 消费仓库根 | `./kotlin test -m iot-scada` | 当前 918资产 Controller/SQLite 完整往返、幂等、全局共享与跨租户边界已通过；PostgreSQL 隔离迁移通过，生产库未验证 |
+| P | 消费仓库根 | `./kotlin test -m iot-scada` | 当前 925资产 Controller/SQLite 完整往返、幂等、全局共享与跨租户边界已通过（上一版 918 资产包同口径通过）；PostgreSQL 隔离迁移通过，生产库未验证 |
 | B | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-code-in-database.mjs` | 工坊前端夹具；不能单独代替数据库、角色授权和 Canvas 绘制证据 |
 | R | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser` | 既有 ComponentLayer 回归命令，不能代替 B |
 | G | 消费仓库 `ui/` | `npm run test:host-auth-canvas:types` | 宿主鉴权桥与真实租户选择夹具类型检查，已通过 |
@@ -242,3 +243,23 @@ CODE_PACKAGE_JAVA=/java/bin/java CODE_PACKAGE_BACKEND_JAR=/backend.jar CHROME_EX
 日志：`/opt/feature-progress-20261113/code-in-database-http.log`。详细证据：同目录 `ui/artifacts/code-in-database-http/` 下的 `checks.json`、`backend.log`、`standard-sqlite-seed.log`、`sqlite-first.json`、`sqlite-final.json`、`last-state.json`、`second-version.png`、`last.png`。`checks.json` 确认回环绑定、`backendStopped=true`、`temporaryDatabaseRemoved=true`。临时库与临时 JAR 已清理，未部署生产服务。
 
 这补齐隔离环境的真实 HTTP 保存重开链路；不等于生产部署验收，也不证明原生 canvas 绘制或现有页面迁移已经完成。
+
+## 接口库闭环量化与角色菜单授权验收（2026-11-14）
+
+「接口在接口库里写好」有两个独立判据，此前只有前者有证据：**已登记**（bundle 里真有这个 API code）与**已执行**（浏览器里真的按该 method/path 发过请求）。新增 `studio/scripts/page-symbols/api-closure.mjs`（5 个单测）把两者分开统计，输入是 bundle、各切片的 `host-api-assets.json` 与浏览器证据 JSON，输出逐调用三态（未登记 / 已登记 / 已执行）与按源码文件的聚合。
+
+当前 925 包实测（`/opt/page-symbol-assets-20261113/output/api-closure-255-v2.json`，SHA256 `b5b47d14a104b6fb52f4d927a1997474aa89d495e8c57e7a50f38706b1050259`）：
+
+| 口径 | 数值 |
+|---|---|
+| 源码调用（跨切片按映射 id 去重） | 529 |
+| 已登记进接口库 | 476（89.9%） |
+| 未登记 | 53 |
+| bundle 内 API 资产 | 415（407 被调用引用，8 未被任何调用引用） |
+| 浏览器证据覆盖的调用 | 15（5 份证据共 27 条真实请求，涉及 18 个源码文件） |
+
+未登记的 53 条按原因分布：`dynamic-path-prefix` 32、`dynamic-request-options` 12、`finite-url-unproven-expression` 8、`request-option-requires-adapter:timeout` 4、`finite-url-missing-source-call` 2、`request-option-requires-adapter:mode` 2、`…:headers` 2、`…:signal` 1、`finite-url-open-function-boundary` 1。这就是接口库还缺的具体清单，不是「大致齐了」。
+
+**结论必须按低的那一头说**：登记率 89.9%，但浏览器证据只命中了 15 条调用 —— 其余已登记接口是「资产存在、尚未被执行证明」，不能算已接通。
+
+角色菜单授权侧补了真实持久化验收：`lib/system/user/src/test/kotlin/site/addzero/biz/system/user/menu/MenuRoleGrantPersistenceTest.kt` 走真实 SQLite + Jimmer + `MenuCatalogService.synchronize` + `SystemAuthenticationServiceImpl.findPermissionSnapshot`，断言同步不自动建授权、只授权租户 A 的角色时租户 B 看不到、授权租户 B 后两个租户看到同一个 `menu_id`（菜单行不按租户复制）、停用菜单后连超管也看不到、重同步不清授权。命令 `./kotlin test -m user --include-classes=site.addzero.biz.system.user.menu.MenuRoleGrantPersistenceTest` → 1/1 通过，日志 `/tmp/menu-grant-20261114.log`。

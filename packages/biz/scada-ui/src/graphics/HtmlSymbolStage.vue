@@ -7,7 +7,7 @@ import {
   htmlSymbolLiveViewport,
   htmlSymbolPageBaseStyle
 } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
-import { hostBuildConfiguration } from '../../../../common/canvas-kernel/src/template/build-config.mjs'
+import { hostBuildConfiguration, hostResourceOrigins } from '../../../../common/canvas-kernel/src/template/build-config.mjs'
 import { appConfig } from '@ui-kit/host'
 import { symbolPalette, type SymbolState } from './catalog.mjs'
 import { vueSymbolRuntimeScripts } from './symbol-vue-runtime.mjs'
@@ -59,7 +59,8 @@ const document = computed(() => {
         height: props.height,
         palette: palette.value,
         runtimeScripts: vueSymbolRuntimeScripts(props.html),
-        buildConfig: hostBuildConfiguration(appConfig)
+        buildConfig: hostBuildConfiguration(appConfig),
+        resourceOrigins: hostResourceOrigins(appConfig)
       }).document
     } catch {
       // 构建失败（外部资源等）回落到静态排版，错误信息由编辑器下方给出。

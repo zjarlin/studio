@@ -14,6 +14,7 @@ import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plug
 import {
   hasHtmlScript,
   isHtmlSymbol,
+  isLiveVueSymbol,
   resolveSymbolHtml,
   resolveSymbolParts
 } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
@@ -23,7 +24,7 @@ import {
   htmlSymbolLiveViewport
 } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import HtmlLiveLayer from '../../../../common/canvas-kernel/src/core/HtmlLiveLayer.vue'
-import { hostBuildConfiguration } from '../../../../common/canvas-kernel/src/template/build-config.mjs'
+import { hostBuildConfiguration, hostResourceOrigins } from '../../../../common/canvas-kernel/src/template/build-config.mjs'
 import { saveHtmlBlob } from '../../../../common/canvas-kernel/src/core/html-api-bridge'
 import type { HtmlHostAuthPort } from '../../../../common/canvas-kernel/src/core/html-auth-bridge'
 import { createBrowserHtmlStorageHost, type HtmlStorageScope } from '../../../../common/canvas-kernel/src/core/html-storage'
@@ -125,9 +126,19 @@ const htmlHostAuth: HtmlHostAuthPort = {
 const htmlContextKey = computed(() => `${canvasIdentityRevision().value}:${sessionRevision.value}:${String(props.documentKey ?? 'standalone')}`)
 const htmlHostStorage = createBrowserHtmlStorageHost()
 const stableDocumentKey = computed(() => String(props.documentKey ?? 'standalone'))
+/**
+ * 图元沙箱存储的命名空间：`租户 / 文档 / 图元`。
+ *
+ * 三个来源都可能给出**空串**而不是 `undefined`（访问租户、会话里的 `tenantId`、画布身份），
+ * 而 `??` 只挡 `null/undefined`：空串会原样传下去，`htmlStorageNamespace` 直接抛错。
+ * 那条错误发生在实时 iframe 的构建里，被 `catch` 吞成「这个节点没有活体文档」——
+ * 画布上就只剩一个空框，看起来像「多文件图元预览不了」，其实是存储命名空间没建起来。
+ * 因此这里用 `||` 逐级兜底，最后落到 `anonymous`：命名空间只用来隔离本地缓存，
+ * 缺租户时宁可让它窄一点，也不能让整块图元画不出来。
+ */
 function htmlStorageScope(node: string): HtmlStorageScope {
   return {
-    tenantId: getVisitTenantId() ?? getTenantId() ?? 'anonymous',
+    tenantId: String(getVisitTenantId() || getTenantId() || 'anonymous'),
     documentKey: stableDocumentKey.value,
     symbolId: node
   }
@@ -326,6 +337,8 @@ function liveDocumentFor(
   symbol: SymbolDefinition
 ): { key: string; document: string; frame: LiveFrame } | null {
   const buildConfig = hostBuildConfiguration(appConfig)
+  // 服务端图片（头像/logo/图表）在沙箱里只能加载宿主自己来源，名单随文档一起进 CSP。
+  const resourceOrigins = hostResourceOrigins(appConfig)
   const storageScope = htmlStorageScope(node.id)
   const storageSnapshot = htmlHostStorage.snapshot(storageScope)
   const key = JSON.stringify([
@@ -337,6 +350,7 @@ function liveDocumentFor(
     symbol.width,
     symbol.height,
     buildConfig,
+    resourceOrigins,
     storageScope,
     storageSnapshot
   ])
@@ -365,6 +379,7 @@ function liveDocumentFor(
       palette: decoratePalette(symbolPalette(node.state, theme.value), node.decoration),
       runtimeScripts: vueSymbolRuntimeScripts(resolved.html),
       buildConfig,
+      resourceOrigins,
       storageSnapshot
     })
     // 整页源码的 iframe 必须真的按设计视口打开：页面脚本里的 `matchMedia('(max-width:660px)')`
@@ -414,7 +429,9 @@ const htmlLiveNodes = computed(() => {
     const symbol = node.symbolSnapshot ?? props.catalog.find(item => item.code === node.symbol)
     if (!symbol || !isHtmlSymbol(symbol)) continue
     const fallback = snapshotFailures.has(node.id)
-    if (!fallback && props.editing && !symbol.html?.vueSource) continue
+    // 单文件 Vue 与多文件源码包都是「活体」：判据统一走 `isLiveVueSymbol`，
+    // 不能只看 `vueSource` —— 多文件图元只为它保留空框静态快照，看起来就是「预览不了」。
+    if (!fallback && props.editing && !isLiveVueSymbol(symbol)) continue
     if (!fallback && !hasHtmlScript(symbol)) continue
     const live = liveDocumentFor(node, symbol)
     // 构建失败（例如引用了外部资源）时退回快照路径，让画布上至少有个静态外观。
@@ -853,7 +870,7 @@ function draw() {
         const liveRendered =
           !liveFailures.has(node.id) &&
           (snapshotFailures.has(node.id) ||
-            ((!props.editing || !!symbol.html?.vueSource) && hasHtmlScript(symbol)))
+            ((!props.editing || isLiveVueSymbol(symbol)) && hasHtmlScript(symbol)))
         if (isHtmlSymbol(symbol) && !liveRendered) {
           const { html } = resolveSymbolHtml(symbol, node.config, runtime)
           const snapshot = html

@@ -68,4 +68,6 @@
 
 图元目录使用 `GET/PUT /iot/scada-asset/symbols`，返回 `ScadaAsset[]`，无须当前租户。角色授予 `scada:symbol:access` 即可管理；已有工程权限兼容。历史、回收站、恢复及图元包使用 `/symbols/changes`、`/symbols/archived`、`/symbols/restore`、`/symbols/bundle`，具体请求见模块 AGENTS.md。变量、画面和执行接口仍沿用原租户与业务权限。
 
+保存走同一条 `PUT`，返回的仍是**整份图元目录**：前端 `mergeGlobalSymbols` 是整体替换语义（`assets.filter(kind!=='SYMBOL') + 响应`），改成只回传本次图元会静默丢掉其它图元。因此保存路径自己必须省开销：复用事务内已读到的快照、不回表重读；快照校验只做一次；引用守卫对纯图元写入直接放行。`composition.definitions` 内联子图元快照，单个复合图元可达数 MB、整库十几 MB，所以 nginx 模板对 `API_PREFIX/` 开了 gzip（`gzip_proxied any`），未压缩时一次保存要多传 7 MB 以上。
+
 迁移前运行 `V20261114_010000__global_symbols.sql` 中的冲突预检；同 code 旧图元完整保留并阻止唯一索引迁移，不自动重命名或覆盖。先解决冲突才能上线，不得跳过失败迁移。

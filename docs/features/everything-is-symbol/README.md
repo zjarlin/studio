@@ -1,7 +1,7 @@
 # 一切皆图元：复合、嵌套、状态与弹窗
 
 **负责人**：`@owner-canvas` 主责；资产保存与校验由后端配合。
-**状态**：2026-11-14 `@partial`。原始 405 个界面入口中 252 可编译、153 明确阻塞，918 图元/图纸/API 资产已完成 SQLite 往返，其中 22 个图元代码有绑定最终资产哈希的浏览器证据；公开参数/状态/输出、显式实例升级、图元弹窗和完整页面替换仍未完成。图元资产全局共享并由菜单角色授权，运行态仍按用户和画布实例隔离。
+**状态**：2026-11-14 `@partial`。原始 405 个界面入口中 254 可编译、151 明确阻塞，925 图元/图纸/API 资产已完成 SQLite 往返，其中 24 个图元代码有绑定最终资产哈希的浏览器证据；公开参数/状态/输出、显式实例升级、图元弹窗和完整页面替换仍未完成。图元资产全局共享并由菜单角色授权，运行态仍按用户和画布实例隔离。
 **范围**：画好的选择集、组合或整张画面保存为可复用图元；图元递归组合；实例私有状态与显式共享状态；点击图元打开另一个已保存的表单图元，传参并接收提交/关闭事件。
 **规格入口**：[symbols.feature](./symbols.feature)。这是 Gherkin 契约文档，尚未接入 Cucumber，不代表可执行测试。
 
@@ -142,7 +142,7 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 
 ## 2026-11-14 全局资产与宿主鉴权桥
 
-多文件和 npm 图元已以 RuntimeCrud 真实链路验证：源码包、锁定依赖、编译产物和运行交互均保留，资产 SHA256 为 `cdeb272c87fa9b35ba2cd429b2a15b17d7c35fa209be2713fd12c66b9c0a44c7`。最新不可变交付包包含 253 SYMBOL、253 SCREEN、412 API，共 918 资产，SHA256 为 `bb60c616c5505ece3e25f15608f701ab404e1a1526d2a76df4d0244c4c4a85fa`；原始 405 入口中 252 可编译，153 明确阻塞。资产经真实 Controller 和物理 SQLite 关闭重开后逐项比较、幂等及跨租户检查通过，结果为 `SOURCE_ARTIFACT_IMPORT assets=918 symbols=253 reopened=true shared=true idempotent=true`，定向测试 1/1、退出 0、耗时 150215ms。
+多文件和 npm 图元已以 RuntimeCrud 真实链路验证：源码包、锁定依赖、编译产物和运行交互均保留，资产 SHA256 为 `cdeb272c87fa9b35ba2cd429b2a15b17d7c35fa209be2713fd12c66b9c0a44c7`。最新不可变交付包包含 255 SYMBOL、255 SCREEN、415 API，共 925 资产，SHA256 为 `705baf1e05601152ff8d214e3ce43455a802f18b6551a135278257c50022169e`；原始 405 入口中 254 可编译，151 明确阻塞。资产经真实 Controller 和物理 SQLite 关闭重开后逐项比较、幂等及跨租户检查通过，结果为 `SOURCE_ARTIFACT_IMPORT assets=925 symbols=255 reopened=true shared=true idempotent=true`，定向测试 1/1、退出 0、耗时 151828ms。上一版 918 资产包（`bb60c616…`，`assets=918 symbols=253`、150215ms）保留为历史基线。
 
 宿主鉴权桥用真实 `TenantSelect`、登录会话、权限、Axios 请求客户端、`HtmlLiveLayer` 和沙箱 iframe 取得浏览器 **6/6**。首帧快照与真实请求携带登录租户；点击租户后会话租户 `1→2`、revision `0→1`、iframe 实例 token 改变，后续请求携带 `visit-tenant-id: 2`；普通用户看不到选择器，也不请求租户列表。测试期间零页面异常、零外部请求。
 
@@ -151,3 +151,23 @@ iframe 只允许 `snapshot` 和 `setVisitTenantId` 两个方法，不暴露 toke
 类型与浏览器复验命令：`npm run test:host-auth-canvas:types`、`CHROME_EXECUTABLE=/path/to/chrome npm run test:host-auth-canvas:browser`。浏览器证据在 `ui/artifacts/host-auth-canvas/`，报告 SHA256 `29fdbc515d0fef51785660d9356a93036c9855c61063fcd29c24875218674846`，超管与普通用户截图分别为 `e62d75066d426a3ccc3b161a54db83e450d7231155b02ebda95d0becd107f4f9` 与 `82dc100cabd4a5d729c318c08ca611f55b64828d9947c33dab4217818052dc45`。
 
 下一断点使用远端 `/opt/page-symbol-assets-20261113/output/remaining-blockers-final-252-v1.json`（SHA256 `f43348e96f65061f83d4d4dd8d516c4aae2e8a71527facf2874e14dc6a8199`）。153 个阻塞入口按能力重叠统计为 58 个路由表、48 个构建环境、47 个私有上下文、29 个 HTTP provider、19 个组件 provider、18 个未安装包、11 个未解析导入、10 个执行编译失败、8 个导入编译失败、1 个模块编译失败、1 个未知全局组件和 1 个权限桥；分类存在重叠，不能相加。先验证 `@/locales`、模板示例别名及只读 `virtual:page-catalog` 的 owner-aware 闭包，再依次处理宿主构建/私有上下文、HTTP/组件 provider、路由表与编译失败。252/405 仍不是全量完成。
+
+## 2026-11-14 多文件图元：画布预览、铺满画布与属性字段
+
+三处用户可直接感知的缺陷，成因互不相同，改动各自独立：
+
+**1) 多文件图元在画布上只剩一个空框。** 两个叠加根因：
+
+- 「是否实时渲染」的判据只认 `html.vueSource`，不认 `html.sourcePackage`。多文件图元只有后者，于是编辑态被当成「无活体文档」跳过。现统一走 `canvas-kernel` 的 `isLiveVueSymbol(symbol)`（=`Boolean(html.vueSource || html.sourcePackage)`），`DrawingCanvas` 的两处判断都用它，不再各写一份字段名。
+- 沙箱文档的存储命名空间要求 `租户 / 文档 / 图元` 三段非空，而宿主的 `getVisitTenantId()` / `getTenantId()` 在未选租户时返回**空串**；`'' ?? 兜底` 仍是 `''`，`htmlStorageNamespace` 抛错后被 `liveDocumentFor` 的 `catch` 吞掉，最终表现成「该节点没有活体文档」。`htmlStorageScope()` 改用 `||` 兜底到 `anonymous`。**空串能被 `??` 挡住是错误直觉**，凡是用 `??` 做「没值就用默认」的地方都要先确认上游返回的是 `null` 还是 `''`。
+
+**2) 铺满画布。** 属性面板「空间位置」页新增「铺满画布」按钮：一次算清 `x=0, y=0` 与等比缩放 `min(宽比, 高比)`（缩放上限仍是 scene 校验的 8 倍，留边不裁切）。配套两处必须同时存在，否则按钮看着像失效：
+
+- 图元定义尺寸可编辑（「编辑全局图元」的宽/高，16–1024）。128×128 的图标定义放到 1440×900 画面上最多放大 8 倍仍差 1280px，只能留边；整页级图元应按画幅定义（1440×900 建议 1024×640，缩放 1.40625）。
+- `scene.mjs` 的 `clampNodePosition` 原来把右/下边界写成 `Math.max(symbol.width, 144) * scale`，对 1024×640 的图元算出的 `width - maxX` 为负，`x` 被夹到 112.5，铺满永远差一截。现在右/下边界按「图元自身可视盒」与「标签包围盒」取大者，并把「左留白 16px」与「右边不出画布」这对矛盾在「图元比画布宽」时以左边界贴齐为准。
+
+**3) 图元自身属性不在浮动属性框里可配。** 新增 `symbol-source-package/props-contract.mjs`，用 `vue/compiler-sfc` 的 `parse` + `babelParse` + `walk` 读入口 SFC 的 `defineProps<Props>()`、`withDefaults(defineProps<Props>(), {...})`、`TSInterfaceDeclaration`、`TSTypeAliasDeclaration`，输出 `{name, type, required, default}`；`SourceComponentPropsEditor` 据此渲染真实输入框（boolean→checkbox、number→number、其余 text），改一项即时 `apply()`（走 `normalizeSymbolConfig`，可撤销）。对象/数组/外部类型仍归 JSON 兜底，原「组件参数（JSON）」文本框与「应用组件参数」按钮保留。
+
+验收（本机 dev server `127.0.0.1:5174` + agent-browser 人工核对，**不是**构建机验收）：图元 `custom_10`「首页概览（多文件）」定义改为 1024×640 并落库后，工坊列表重载读回 `w=1024,h=640` 且 `sourcePackage.files` 仍为 7；画布出现 1 个 `.html-live-node` + iframe（修复前 0 个）；点「铺满画布」后节点几何 `x=0,y=0,scale=1.4063`，实测 iframe 盒 1438×899（画布 1440×900）；属性框列出 `title/subtitle/label/value` 四个字段，改 `label` 后 `node.config.componentProps.label` 同步且预览随之变化。图元尺寸输入框曾因 `ElInput` 的 `change` 抛值（非原生 Event）加上受控写法而「打字打不进去」，已改为本地 `sizeText` + change 提交，实测 5000→1024、8→16 双向夹取正常。
+
+未验收：`vue-tsc`、`node --test` 与浏览器脚本尚未在 182 构建机执行，本段只记录本机手工证据。

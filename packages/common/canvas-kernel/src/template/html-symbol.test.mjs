@@ -12,6 +12,7 @@ import {
   sanitizeHtmlSymbolLive,
   htmlLiveDocument,
   htmlLiveBridgeScript,
+  htmlLiveResourceOrigins,
   htmlSymbolPageOf,
   htmlSymbolPageFit,
   htmlSymbolPageStyle,
@@ -24,6 +25,7 @@ import {
   HOST_BUILD_CONFIG_KEYS,
   buildConfigurationSnapshot,
   hostBuildConfiguration,
+  hostResourceOrigins,
   requiredBuildConfigKeys
 } from './build-config.mjs'
 
@@ -702,6 +704,58 @@ test('实时文档：外链脚本计数但不执行，内联事件处理器仍�
     height: 32
   })
   assert.equal(inline.document.includes('onclick'), false)
+})
+
+test('实时文档：宿主声明的图片来源只放开被动加载，网络面仍然关闭', () => {
+  const out = htmlLiveDocument({
+    html: '<img src="/admin-api/infra/file/avatar.png">',
+    width: 64,
+    height: 64,
+    resourceOrigins: ['https://app.example', 'http://127.0.0.1:4173']
+  })
+  // 顺序无关：同一个集合永远生成同一条 CSP。
+  assert.ok(out.document.includes('img-src data: blob: http://127.0.0.1:4173 https://app.example'))
+  assert.ok(out.document.includes('media-src data: blob: http://127.0.0.1:4173 https://app.example'))
+  // 图片只是「显示」，不是可编程网络：connect-src 仍是 none，脚本来源也没被带上。
+  assert.ok(out.document.includes("connect-src 'none'"))
+  assert.ok(out.document.includes("script-src 'unsafe-inline';"))
+  // 未声明来源时保持默认，什么都不多放。
+  const plain = htmlLiveDocument({ html: '<div>x</div>', width: 8, height: 8 })
+  assert.ok(plain.document.includes('img-src data: blob:;'))
+  assert.ok(plain.document.includes('media-src data: blob:;'))
+})
+
+test('实时文档：资源来源必须是纯 http(s) origin，且结果确定', () => {
+  assert.deepEqual(htmlLiveResourceOrigins(undefined), [])
+  assert.deepEqual(htmlLiveResourceOrigins(['https://b.example', 'https://a.example', 'https://b.example']), [
+    'https://a.example',
+    'https://b.example'
+  ])
+  assert.throws(() => htmlLiveResourceOrigins('https://a.example'), /必须是数组/)
+  assert.throws(() => htmlLiveResourceOrigins(['https://a.example/x']), /纯 origin/)
+  assert.throws(() => htmlLiveResourceOrigins(['https://a.example/?a=1']), /纯 origin/)
+  assert.throws(() => htmlLiveResourceOrigins(['ftp://a.example']), /只能是 http\(s\)/)
+  assert.throws(() => htmlLiveResourceOrigins(['https://user:pw@a.example']), /不能包含凭据/)
+  assert.throws(() => htmlLiveResourceOrigins(['']), /非空字符串/)
+  assert.throws(() => htmlLiveResourceOrigins(['https://a.example', 'https://b.example', 'https://c.example', 'https://d.example', 'https://e.example', 'https://f.example', 'https://g.example', 'https://h.example', 'https://i.example']), /不得超过 8 个/)
+  assert.throws(
+    () => htmlLiveDocument({ html: '<div>x</div>', resourceOrigins: ['https://a.example/path'] }),
+    /纯 origin/
+  )
+})
+
+test('宿主资源来源：取页面来源与 API 基址的 origin', () => {
+  assert.deepEqual(
+    hostResourceOrigins({ apiBase: 'https://api.example/admin-api' }, 'https://app.example'),
+    ['https://api.example', 'https://app.example']
+  )
+  // 相对 apiBase 复用页面来源，不会重复。
+  assert.deepEqual(hostResourceOrigins({ apiBase: '/admin-api' }, 'http://127.0.0.1:4173'), ['http://127.0.0.1:4173'])
+  // 非 http(s) 与带凭据的条目一律丢弃。
+  assert.deepEqual(hostResourceOrigins({ apiBase: 'ftp://files.example/x' }, 'https://app.example'), ['https://app.example'])
+  assert.deepEqual(hostResourceOrigins({ apiBase: 'https://u:p@api.example' }, 'https://app.example'), ['https://app.example'])
+  // 没有页面来源时返回空数组，CSP 保持默认。
+  assert.deepEqual(hostResourceOrigins(null, undefined), [])
 })
 
 test('实时文档：外部资源仍在构建期拒绝', () => {

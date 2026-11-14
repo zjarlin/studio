@@ -14,7 +14,7 @@ import {
   Upload,
   WarningFilled
 } from '@element-plus/icons-vue'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElDrawer, ElMessage } from 'element-plus'
 import request from '../host/request'
 import { useI18n } from '../host/i18n'
@@ -190,6 +190,18 @@ const runPresentation = computed(() => {
   return tool.value === 'drawing' && selectedView.value?.editor === 'drawing'
 })
 
+// 运行态的根类名不能只靠模板绑定：实测这个 <section> 挂载之后就再没被 patch 过 class
+// （vnode.props.class 已经是本次渲染的正确值，DOM 上却停在旧值），于是 --runtime 既加不上
+// 也摘不掉 —— 运行画面拿不到 100dvh，退出运行后工作台又比外壳高出一截。
+// 这里用同一个 runPresentation 把类名直接同步到 DOM；模板绑定保留，正常运行时是幂等的。
+// 另一半（顶栏 / 标题行）不靠类名隐藏，见模板里的 v-if。
+function syncRuntimeClass() {
+  workspace.value?.classList.toggle('project-workspace--runtime', runPresentation.value)
+}
+watch(runPresentation, syncRuntimeClass, { flush: 'post' })
+// 深链接直接进运行态时，runPresentation 在挂载前就已为 true，watch 不会补跑那一次。
+onMounted(syncRuntimeClass)
+
 async function openDrawingScreen(screenKey: string) {
   await navigateDrawingScreen(views.value, screenKey, changeEditor, (key) => {
     ElMessage.error(t('scada.drawingScreenMissing', { key }))
@@ -357,12 +369,15 @@ async function importBundle(event: Event) {
     :aria-label="t('scada.engineering')"
   >
     <RuntimeControls
-      v-if="runPresentation && tool === 'drawing'"
+      v-if="runPresentation"
       :fullscreen="fullscreen"
       @fullscreen="toggleFullscreen"
       @exit="exitRuntime"
     />
-    <header class="workspace-toolbar">
+    <!-- 独立运行态直接不渲染顶栏：运行浮条与「保存 / 全屏 / 编辑-运行」同处右上角，
+         靠 `.project-workspace--runtime` 的 display:none 兜底不够稳 —— 根节点 class 一旦没落到
+         DOM 上（实测 hash 直跳进入运行态时会丢），两排按钮就叠在同一位置。 -->
+    <header v-if="!runPresentation" class="workspace-toolbar">
       <div class="project-tools">
         <!-- 工程包导入属于低频维护动作，和导出成对收在「更多操作」里，不占常驻工具栏。 -->
         <input
@@ -476,7 +491,10 @@ async function importBundle(event: Event) {
     <div class="workspace-body">
       <div class="editor-surface">
         <!-- 集合页的标题由顶栏切换与页签正文各自呈现，标题行不再重复一遍。 -->
-        <header v-if="tool !== 'workshop' && tool !== 'views'" class="editor-heading">
+        <header
+          v-if="!runPresentation && tool !== 'workshop' && tool !== 'views'"
+          class="editor-heading"
+        >
           <div class="editor-path">
             <strong class="view-title">{{
               tool === 'drawing' ? selectedView?.name ?? t('scada.views') : t(toolLabels[tool])

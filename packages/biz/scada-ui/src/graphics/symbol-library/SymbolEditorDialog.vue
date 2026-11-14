@@ -44,6 +44,40 @@ defineExpose({
   reloadChanges: () => changes.value?.reload()
 })
 
+/** 图元定义尺寸：即图元盒子本身的大小，也是实时 iframe 的排版宽度。 */
+const SIZE = { min: 16, max: 1024 }
+/**
+ * 输入框里的文本先落在本地 ref，再在 change（失焦/回车）时写回 `draft`：
+ * 1) `ElInput` 只给 `:model-value` 不给 v-model 时是「受控」的，每次 input 事件都会把
+ *    DOM 值重置回 props —— 表现为「打字打不进去」，所以显示值必须有本地状态；
+ * 2) 也不能用 v-model 直连 `draft.width`：每敲一个字符都会让 HTML 图元预览整页重渲染。
+ */
+const sizeText = ref({ width: '128', height: '128' })
+watch(
+  () => `${props.draft?.width ?? ''}|${props.draft?.height ?? ''}`,
+  () => {
+    sizeText.value = {
+      width: String(props.draft?.width ?? ''),
+      height: String(props.draft?.height ?? '')
+    }
+  },
+  { immediate: true }
+)
+function setSize(key: 'width' | 'height', raw: string | number | Event) {
+  const draft = props.draft
+  if (!draft) return
+  // `ElInput` 的 change 抛的是值（string | number）；保留原生 Event 分支以防事件直通。
+  const text = raw !== null && typeof raw === 'object'
+    ? String((raw.target as HTMLInputElement | null)?.value ?? '')
+    : String(raw ?? '')
+  const value = Number(text)
+  if (text.trim() !== '' && Number.isFinite(value)) {
+    draft[key] = Math.min(SIZE.max, Math.max(SIZE.min, Math.round(value)))
+  }
+  // 空值/非法值/超界都回写合法值，避免输入框停在「2000」而实际存的是 1024。
+  sizeText.value[key] = String(draft[key])
+}
+
 function save() {
   if (props.disabled || props.saving) return
   let content: Record<string, unknown>
@@ -76,7 +110,33 @@ function save() {
       </ElFormItem>
       <ElFormItem label="名称"><ElInput v-model="form.name" maxlength="80" /></ElFormItem>
       <ElFormItem label="分类"><ElInput v-model="form.category" maxlength="40" /></ElFormItem>
+      <!-- 图元定义尺寸就是图元盒子与实时 iframe 的宽度：128×128 的图元放到 1440×900
+           画面上必然留一大片边，铺满需要这个尺寸本身够大（16–1024）。 -->
+      <ElFormItem label="宽 (px)">
+        <ElInput
+          type="number"
+          :min="16"
+          :max="1024"
+          v-model="sizeText.width"
+          aria-label="图元宽度"
+          @change="setSize('width', $event)"
+        />
+      </ElFormItem>
+      <ElFormItem label="高 (px)">
+        <ElInput
+          type="number"
+          :min="16"
+          :max="1024"
+          v-model="sizeText.height"
+          aria-label="图元高度"
+          @change="setSize('height', $event)"
+        />
+      </ElFormItem>
     </ElForm>
+    <p class="symbol-editor-dialog__size-hint">
+      默认 128×128 是图标尺寸；要铺满 1440×900 画面，建议定义 1024×640（同 16:10），
+      再在图元属性里点「铺满画布」。
+    </p>
 
     <SymbolDraftEditor
       v-if="draft"
@@ -110,8 +170,13 @@ function save() {
 <style scoped>
 .symbol-editor-dialog__meta {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr) 96px 96px;
   gap: 0 12px;
+}
+.symbol-editor-dialog__size-hint {
+  margin: -6px 0 10px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 .symbol-editor-dialog__detail {
   margin-top: 10px;

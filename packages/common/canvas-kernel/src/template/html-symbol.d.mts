@@ -159,6 +159,9 @@ export function htmlLiveBridgeScript(
 ): string
 
 /** 源码 → 可直接塞进 <iframe srcdoc> 的完整文档（保留 <script>，其余仍走白名单）。 */
+/** 校验并规范化图元被动资源来源：只接受纯 http(s) origin，去重并按字典序返回。 */
+export function htmlLiveResourceOrigins(input: unknown): string[]
+
 export function htmlLiveDocument(input: {
   html: string
   width?: number
@@ -173,6 +176,14 @@ export function htmlLiveDocument(input: {
   buildConfig?: Record<string, string | boolean | undefined>
   /** 父桥按租户、文档与图元命名空间裁剪后的同步只读存储快照。 */
   storageSnapshot?: { local?: Record<string, string>; session?: Record<string, string> }
+  /**
+   * 允许图元**被动加载**资源的纯 http(s) origin（图片、媒体）。
+   *
+   * 沙箱文档默认只放 `data:` / `blob:`，服务端头像与图表图片会被浏览器拦下；
+   * 这里只放行宿主自己声明的来源，`connect-src` 仍为 `'none'`，
+   * 与 `script-src` 的来源名单互不影响。非法条目直接抛错，不做静默降级。
+   */
+  resourceOrigins?: string[]
 }): {
   document: string
   scripts: number

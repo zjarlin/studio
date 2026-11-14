@@ -1445,6 +1445,34 @@ class ScadaAssetStoreTest {
         }
     }
 
+    @Test
+    fun `保存图元返回的目录与回表读取逐项一致`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            fun content(category: String) = mapOf(
+                "category" to category, "width" to 64, "height" to 64,
+                "parts" to listOf(mapOf("id" to "icon", "image" to "data:image/png;base64,iVBORw0KGgo=")),
+                "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
+            )
+            // 保存路径不再回表重读图元，返回的目录必须与回表结果逐项相同：标识、名称、修订与顺序。
+            store.saveSymbol(ScadaResourceSave(expectedRevision = "0", code = "custom_beta",
+                name = "B valve", kind = "SYMBOL", content = content("阀门")))
+            store.saveSymbol(ScadaResourceSave(expectedRevision = "0", code = "custom_alpha",
+                name = "A pump", kind = "SYMBOL", content = content("泵")))
+            val created = store.saveSymbol(ScadaResourceSave(expectedRevision = "0", code = "custom_gamma",
+                name = "C tank", kind = "SYMBOL", content = content("罐")))
+            assertEquals(store.symbols(), created)
+            assertEquals(listOf("A pump", "B valve", "C tank"), created.map { it.name })
+
+            // 改名会在目录里换位置，新旧两条路径都必须落到同一个次序。
+            val target = created.single { it.code == "custom_beta" }
+            val updated = store.saveSymbol(ScadaResourceSave(id = target.id, expectedRevision = target.revision,
+                code = target.code, name = "0 B valve", kind = "SYMBOL", content = content("阀门改")))
+            assertEquals("2", updated.single { it.code == "custom_beta" }.revision)
+            assertEquals(store.symbols(), updated)
+            assertEquals(listOf("0 B valve", "A pump", "C tank"), updated.map { it.name })
+        }
+    }
+
     private fun fixture(directory: Path, test: (AssemblyDatabase, ScadaTestContext, ScadaAssetStore) -> Unit) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("assets.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { dataSource ->

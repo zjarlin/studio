@@ -26,7 +26,11 @@ class ScadaReferenceGuard(private val evaluator: ScadaEvaluator) {
      * （历史坏数据由「引用关系」面板与变量列表提示，不在这里强制清理）。
      */
     suspend fun violations(assets: List<ScadaAsset>, scope: Set<String>? = null): List<String> {
-        if (assets.isEmpty()) {
+        // 引用边只从变量、函数、脚本、控制逻辑、画面、大屏、流程产生；图元（SYMBOL）自身只有身份，
+        // 既不会悬空引用别人，也不会成环。本次写入的都是图元时直接放行，不必把整库序列化后再起
+        // 一次解释器进程——这一步在巨型复合图元目录上是几百毫秒的白工。
+        val scoped = if (scope == null) assets else assets.filter { it.code in scope }
+        if (scoped.isNotEmpty() && scoped.all { it.kind == "SYMBOL" }) {
             return emptyList()
         }
         val attempt = runCatching { analyze(assets) }
@@ -80,10 +84,19 @@ class ScadaReferenceGuard(private val evaluator: ScadaEvaluator) {
     }
 
     private suspend fun analyze(assets: List<ScadaAsset>): ScadaAssetAnalysis = permits.withPermit {
-        val output = evaluator.evaluate(assemblyMapper.writeValueAsString(mapOf("action" to "analyze", "assets" to assets)))
+        val payload = mapOf("action" to "analyze", "assets" to assets.map { it.analysisShape() })
+        val output = evaluator.evaluate(assemblyMapper.writeValueAsString(payload))
         assemblyMapper.readValue(output, ScadaAssetAnalysis::class.java)
     }
 }
+
+/**
+ * 共享解释器分析引用时只读 `id/code/kind` 与表达式、脚本、画面绑定：图元（SYMBOL）只贡献
+ * `code → id` 供画面查表，其 `content` 是内联的子图元快照（单个复合图元可达数 MB），
+ * 整份序列化进程内传递纯属浪费，因此送进解释器前把图元内容投影掉。
+ */
+internal fun ScadaAsset.analysisShape(): ScadaAsset =
+    if (kind == "SYMBOL") copy(content = emptyMap()) else this
 
 /** 共享解释器的引用分析结果；与运行期使用同一份实现。 */
 data class ScadaAssetAnalysis(

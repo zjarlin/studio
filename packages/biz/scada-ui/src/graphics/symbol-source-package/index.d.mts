@@ -20,3 +20,13 @@ export function createNpmResolver(options?: {fetch?: typeof fetch; origin?: stri
 export function verifyCompiledNpmIntegrity(html: string): Promise<NpmLockEntry[]>
 
 export function sourcePackageNeedsJsx(sourcePackage: unknown): boolean
+
+/** 属性面板可配置的组件参数：来自入口 SFC 的 defineProps / withDefaults。 */
+export interface SourceComponentProp {
+  name: string
+  type: 'string' | 'number' | 'boolean' | 'unknown'
+  required: boolean
+  default?: string | number | boolean | null
+}
+export function sourceComponentProps(html: unknown): SourceComponentProp[]
+export function propsOfSfc(source: string, file?: string): SourceComponentProp[]

@@ -102,10 +102,13 @@ class ScadaAssetStore(
         return database.read { connection -> readSymbols(connection) }
     }
 
+    /**
+     * 图元保存直接复用提交事务里已经拿到的快照：全局图元目录单条可达数 MB，
+     * 保存后再回表整库重读一次，等于把同一份 JSON 再解析一遍，纯属白干。
+     */
     fun saveSymbol(input: ScadaResourceSave): List<ScadaAsset> {
         if (input.kind != "SYMBOL") throw ValidationException("图元入口只接受 SYMBOL")
-        saveResource(input)
-        return symbols()
+        return saveResource(input).assets.filter { it.kind == "SYMBOL" }
     }
 
     private fun canAccessSymbols(): Boolean = context.current.principal?.permissions.orEmpty()
@@ -128,11 +131,17 @@ class ScadaAssetStore(
         return symbols
     }
 
-    private fun symbolState(connection: Connection) = ScadaAssetState(true, "0", readSymbols(connection), emptyMap())
+    private fun symbolState(connection: Connection) = symbolState(readSymbols(connection))
 
-    private fun symbolSaveState(connection: Connection): ScadaAssetState {
+    private fun symbolState(symbols: List<ScadaAsset>) = ScadaAssetState(true, "0", symbols, emptyMap())
+
+    /**
+     * 保存后的返回状态：图元列表用事务里已经读到的快照，不再回表重读。
+     * 工程视角仍要返回租户全量资产，此时只补读非图元部分（图元已经在手上）。
+     */
+    private fun symbolSaveState(connection: Connection, symbols: List<ScadaAsset>): ScadaAssetState {
         val engineering = context.current.principal?.permissions.orEmpty().any { it in setOf("*:*", "scada:engineering:access") }
-        return if (context.current.visitTenantId != null && engineering) readState(connection) else symbolState(connection)
+        return if (context.current.visitTenantId != null && engineering) readState(connection, symbols = symbols) else symbolState(symbols)
     }
 
     fun saveResource(input: ScadaResourceSave): ScadaAssetState {
@@ -147,7 +156,7 @@ class ScadaAssetStore(
                 symbolState(connection)
             } else lockedState(connection)
             val existing = validateIdentity(previous, input)
-            validateSnapshots(connection, input.kind, input.code, input.name, input.content)
+            // 快照校验只在写入前做一次（persist 内），这里重复一遍等于把数 MB 的图元再校验一次。
             val dashboard = input.kind == "DASHBOARD"
             val symbol = input.kind == "SYMBOL"
             val control = input.kind == "CONTROL_LOGIC"
@@ -196,11 +205,13 @@ class ScadaAssetStore(
                 scope = setOf(input.code),
             )
             if (existing != null && existing.name == input.name && existing.content == input.content) {
-                return@transaction if (global) symbolSaveState(connection) else previous
+                // 内容没变就不会走到 persist，快照校验在这里补上，保持「每次提交都过同一道关」。
+                validateSnapshots(connection, input.kind, input.code, input.name, input.content)
+                return@transaction if (global) symbolSaveState(connection, previous.assets) else previous
             }
-            persist(connection, input, existing)
+            val saved = persist(connection, input, existing)
             if (global) {
-                symbolSaveState(connection)
+                symbolSaveState(connection, previous.assets.replacing(saved))
             } else {
                 advance(connection)
                 readState(connection)
@@ -823,7 +834,7 @@ class ScadaAssetStore(
                 id,
             )
             recordChange(connection, id, archived.code, archived.name, archived.kind, "UPDATE",
-                archived.revision.toLong() + 1, archived.content)
+                archived.revision.toLong() + 1, database.mapper.writeValueAsString(archived.content))
             if (archived.kind == "SCREEN") {
                 val layout = previous.layout.toMutableMap()
                 val views = (layout["views"] as? List<*>).orEmpty()
@@ -877,7 +888,12 @@ class ScadaAssetStore(
         return readState(connection)
     }
 
-    internal fun readState(connection: Connection, tenantId: Long = tenant()): ScadaAssetState {
+    /** `symbols` 非空表示调用方已经持有图元快照，本次不再回表读图元。 */
+    internal fun readState(
+        connection: Connection,
+        tenantId: Long = tenant(),
+        symbols: List<ScadaAsset>? = null,
+    ): ScadaAssetState {
         val state = connection.rows(
             "SELECT revision,layout FROM iot_scada_state WHERE tenant_id=?",
             tenantId,
@@ -885,11 +901,12 @@ class ScadaAssetStore(
         val assets = connection.rows(
             "SELECT * FROM iot_scada_asset WHERE kind<>'SYMBOL' AND tenant_id=? AND deleted=0 ORDER BY kind,name,id",
             tenantId, map = ::asset,
-        ) + readSymbols(connection)
+        ) + (symbols ?: readSymbols(connection))
         return ScadaAssetState(state != null, state?.first ?: "0", assets, state?.second ?: emptyMap())
     }
 
-    private fun persist(connection: Connection, input: ScadaResourceSave, existing: ScadaAsset?, allocatedId: Long? = null) {
+    /** 写入一条资产并返回落库后的快照（新建时带回新标识与修订 1），供调用方免去回表重读。 */
+    private fun persist(connection: Connection, input: ScadaResourceSave, existing: ScadaAsset?, allocatedId: Long? = null): ScadaAsset {
         validateSnapshots(connection, input.kind, input.code, input.name, input.content)
         val json = database.mapper.writeValueAsString(input.content)
         if (existing == null) {
@@ -899,17 +916,19 @@ class ScadaAssetStore(
                    VALUES (?,?,?,?,?,${connection.jsonParameter})""",
                 id, if (input.kind == "SYMBOL") 0L else tenant(), input.code, input.name, input.kind, json,
             )
-            recordChange(connection, id, input.code, input.name, input.kind, "CREATE", 1, input.content)
-            return
+            recordChange(connection, id, input.code, input.name, input.kind, "CREATE", 1, json)
+            return ScadaAsset(id.toString(), input.code, input.name, input.kind, "1", input.content)
         }
         if (existing.name == input.name && existing.content == input.content) {
-            return
+            return existing
         }
+        val revision = existing.revision.toLong() + 1
         connection.execute(
             "UPDATE iot_scada_asset SET name=?,content=${connection.jsonParameter},revision=revision+1,update_time=${connection.nowSql} WHERE id=?",
             input.name, json, existing.id.toLong(),
         )
-        recordChange(connection, existing.id.toLong(), input.code, input.name, input.kind, "UPDATE", existing.revision.toLong() + 1, input.content)
+        recordChange(connection, existing.id.toLong(), input.code, input.name, input.kind, "UPDATE", revision, json)
+        return ScadaAsset(existing.id, input.code, input.name, input.kind, revision.toString(), input.content)
     }
 
     private fun archive(connection: Connection, asset: ScadaAsset) {
@@ -917,7 +936,8 @@ class ScadaAssetStore(
             "UPDATE iot_scada_asset SET deleted=1,revision=revision+1,update_time=${connection.nowSql} WHERE id=?",
             asset.id.toLong(),
         )
-        recordChange(connection, asset.id.toLong(), asset.code, asset.name, asset.kind, "DELETE", asset.revision.toLong() + 1, asset.content)
+        recordChange(connection, asset.id.toLong(), asset.code, asset.name, asset.kind, "DELETE", asset.revision.toLong() + 1,
+            database.mapper.writeValueAsString(asset.content))
     }
 
     /**
@@ -932,10 +952,11 @@ class ScadaAssetStore(
         kind: String,
         action: String,
         revision: Long,
-        content: Map<String, Any?>,
+        // 已序列化的内容：写入与历史共用同一份字节，超大图元不必再序列化一遍。
+        json: String,
     ) {
         // 摘要只对内容计算（不含名称），因此改名与改内容可以区分；大小用于辨认改动规模。
-        val bytes = database.mapper.writeValueAsBytes(content)
+        val bytes = json.toByteArray(Charsets.UTF_8)
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }.take(16)
         connection.execute(
@@ -1086,8 +1107,11 @@ class ScadaAssetStore(
         }
     }
 
-    /** 空参数是前端规范化时补充的默认值，其余内容逐字段比较。 */
-    private fun normalizedSnapshot(value: Map<String, Any?>): tools.jackson.databind.JsonNode {
+    /**
+     * 空参数是前端规范化时补充的默认值，其余内容逐字段比较。
+     * 直接比对规范化后的 Map：这些快照动辄数 MB，先转成 Json 树再比较要多分配一整份结构。
+     */
+    private fun normalizedSnapshot(value: Map<String, Any?>): Map<String, Any?> {
         val normalized = value.toMutableMap()
         for (field in listOf("html", "template")) {
             val renderer = value[field] as? Map<*, *> ?: continue
@@ -1103,13 +1127,26 @@ class ScadaAssetStore(
         if (html?.get("script") is String && (html["script"] as String).isBlank()) {
             normalized["html"] = html - "script"
         }
-        return database.mapper.valueToTree(normalized)
+        return normalized
     }
 
     private fun validateSize(value: Map<String, Any?>) {
         if (database.mapper.writeValueAsBytes(value).size > 4 * 1024 * 1024) {
             throw ValidationException("单项资产内容不得超过 4 MiB")
         }
+    }
+
+    /**
+     * 用刚写入的快照替换同一标识的旧快照；新建的按 `readSymbols` 的 `ORDER BY name,id` 次序插入，
+     * 让接口返回的顺序与直接查库保持一致。
+     */
+    private fun List<ScadaAsset>.replacing(saved: ScadaAsset): List<ScadaAsset> {
+        if (any { it.id == saved.id }) return map { if (it.id == saved.id) saved else it }
+        val order = saved.id.toLongOrNull() ?: Long.MAX_VALUE
+        val index = indexOfFirst {
+            it.name > saved.name || (it.name == saved.name && (it.id.toLongOrNull() ?: Long.MAX_VALUE) > order)
+        }
+        return if (index < 0) this + saved else toMutableList().apply { add(index, saved) }
     }
 
     private fun asset(row: ResultSet) = ScadaAsset(
