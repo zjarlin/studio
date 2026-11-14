@@ -16,8 +16,8 @@
 - 对外导出：`@zjarlin/system-api/system/user`、`@zjarlin/system-api/infra/file` 等，
   由 [package.json](package.json) 的 `exports` 两条通配（`./infra/*`、`./system/*`）给出。
 - 唯一运行期依赖是 `dayjs`（`peerDependencies`，见 package.json），其余全部来自 `@ui-kit`。
-- 宿主侧**不生成** `src/api/**`：CLI 不再写转发层，宿主源码直接引用本包，
-  **不允许**再复制实现或手写别名（见 `packages/common/cli/test/frontend.test.js:192` 的 `src/api` 不存在断言）。
+- 宿主侧**没有** `src/api/**` 转发层：宿主源码直接引用本包，
+  **不允许**再复制实现或手写别名。
 
 ## 子路径 → 后端路径
 

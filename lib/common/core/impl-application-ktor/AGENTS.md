@@ -24,6 +24,5 @@ Ktor `ServerReady` 后才读取 `engine.resolvedConnectors()`，只允许单个�
 
 在 Studio 根目录执行 `./kotlin test -m impl-application-ktor`。
 `SidecarHandshakeTest` 启动真实 Netty 随机端口，验证并行运行、PID、HTTP 可达与停止清理；
-`DevelopmentPortTest` 覆盖开发端口策略。桌面 Node 父进程契约由
-`packages/common/cli/test/desktop.test.js` 覆盖，真实应用集成入口为
-`packages/common/cli/scripts/verify-generated-backend.mjs`。
+`DevelopmentPortTest` 覆盖开发端口策略。桌面 Node 父进程契约随脚手架 CLI 一并下线
+（2026-11-14），不再有生成式桌面宿主；打包入口见宿主 `scripts/package-*.sh`。

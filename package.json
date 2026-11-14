@@ -9,8 +9,7 @@
   "scripts": {
     "check": "pnpm run check:kotlin && pnpm run test && pnpm run typecheck",
     "check:kotlin": "./kotlin check",
-    "test": "pnpm run test:ui-kit && pnpm run test:config-center && pnpm run test:feature-login && pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:cli && pnpm run test:feature-package && pnpm run test:page-symbols",
-    "test:cli": "npm --prefix packages/common/cli test",
+    "test": "pnpm run test:ui-kit && pnpm run test:config-center && pnpm run test:feature-login && pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:feature-package && pnpm run test:page-symbols",
     "test:config-center": "node --test 'packages/common/config-center/src/**/*.test.mjs'",
     "test:feature-login": "node --test 'packages/common/feature-login/src/**/*.test.mjs'",
     "test:openapi-workbench": "pnpm --dir packages/common/openapi-workbench test",

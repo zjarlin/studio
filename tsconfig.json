@@ -81,9 +81,6 @@
   "exclude": [
     "**/node_modules",
     "packages/biz/iot",
-    // cli/templates 下是「生成给新应用」的独立工程模板：有自己的 tsconfig、依赖与别名，
-    // 被本工程 include 进来只会产生一堆与本仓库无关的 TS2307。
-    "packages/common/cli/templates",
     "packages/**/examples"
   ]
 }

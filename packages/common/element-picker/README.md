@@ -61,9 +61,10 @@ Vite 6 起配置文件走 ESM，可以直接 `import` 本包；但 **Vite 5 会�
 
 ### `dist/` 被 git 跟踪，因此有两条纪律
 
-本仓是**唯一**跟踪 `dist/` 的包（`studio/.gitignore` 给它开了例外），原因是
-`cli/templates/admin-shell` 这类消费方按**包名**引 `@zjarlin/element-picker/vite`，解析落到
-`dist/`；模板仓库没有为它配 prepare 构建，所以产物必须在仓库里就有。
+本仓是**唯一**跟踪 `dist/` 的包（`studio/.gitignore` 给它开了例外），原因是按**包名**引
+`@zjarlin/element-picker/vite` 的消费方解析落到 `dist/`（原消费方 `cli/templates/admin-shell`
+已随脚手架 CLI 于 2026-11-14 删除；宿主主仓仍以 `file:` 依赖声明本包），消费方没有为它配
+prepare 构建，所以产物必须在仓库里就有。
 
 | 命令 | 作用 |
 | --- | --- |

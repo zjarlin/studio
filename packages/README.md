@@ -28,8 +28,6 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/page-agent` | `common/page-agent` | 页面底部/顶栏悬浮助手：两种 OpenAI 协议 SSE + 白名单工具多轮调用 | `.`（`PageAgent`、`providePageAgent`、`usePageAgent`） | ✅ | — |
 | `@zjarlin/axios-configuration` | `common/axios-configuration` | 请求配置面板：路径 + 请求头 + Query + JSON body，经宿主注入的客户端发送 | `.`、`./AxiosConfigPanel.vue`、`./model`、`./messages` | — | — |
 | `@zjarlin/demo-screen-ui` | `common/demo-screen` | 最小 v-meta 页面示例：页面锚点 + 调后台接口的屏幕组件 | `.`、`./pages` | — | ✅ |
-| `code-studio` | `common/cli` | 工程脚手架 CLI（web/desktop 目标、TeamCity 配置、部署模板），npm 上是仓库启动器 | `bin/code-studio.js` | — | — |
-
 `common/element-picker/opener` 是配套的 VS Code 扩展（`zjarlin.zj-opener`，不随 npm 发布），一条 `vscode://` 链接同时设工程根并定位行列。
 
 ### system —— 平台系统域
@@ -68,7 +66,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | --- | --- | --- |
 | **页面包** | 有 `pages.ts`，页面写在 `src/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（4）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除 `system-api` 外的 11 个 |
 | **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`feature-login`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`axios-configuration` |
-| **构建/工具包** | 运行在 Node 侧（Vite 插件、CLI、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite`、`common/cli` |
+| **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
 
 ## 宿主怎么消费
 
@@ -108,7 +106,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 ## 源码形态：`.mjs` + `.d.mts` 还是 `.ts`
 
-29 个包里只有 3 个 `private: false`（`element-picker`、`permission-meta`、`common/cli` 的 `code-studio` 启动器），其余全部**不产物化**，Vite 直接吃源码，因此：
+29 个包全部**不产物化**（脚手架 CLI 的 `code-studio` 是唯一的 npm 发布物，2026-11-14 已删除），Vite 直接吃源码，因此：
 
 | 文件 | 何时用 |
 | --- | --- |
@@ -122,18 +120,17 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 29 个包的 `package.json` 全部声明了 `"type": "module"`，理论上裸 `.js` 就已经是 ESM。仍然一律写 `.mjs`，是为了**让扩展名自己说明模块制式**：
 
-- 文件被复制/软链到别人的工程（`cli/templates/**` 生成的宿主、Electron 侧车）时，最近的 `package.json` 未必是 `type: module`，`.mjs` 在任何作用域下都是 ESM，不会因为落点变了而 `Cannot use import statement outside a module`。
+- 文件被复制/软链到别人的工程（宿主侧车、Electron 壳）时，最近的 `package.json` 未必是 `type: module`，`.mjs` 在任何作用域下都是 ESM，不会因为落点变了而 `Cannot use import statement outside a module`。
 - 反过来，`studio/package.json` **没有** `type` 字段（CJS 作用域），`studio/scripts/**` 里那 4 个脚本（`feature-package-check/*`）全是 `.mjs` —— 这是必需的，写成 `.js` 会在 `import` 那行直接语法错误。
 - `ui/package.json` 是 `type: module`，所以 `ui/src/` 下**一个 `.mjs` 都没有**，普通 `.ts`/`.js` 已经是 ESM，再加 `.mjs` 只是噪音。
 
 ### 什么时候用 `.cjs`
 
-`.cjs` 只出现在**必须走 CommonJS** 的地方：本目录 12 个（全部在 `common/cli/templates/`），全仓另加 `ui/.eslintrc.cjs` 共 13 个，两处用途：
+`.cjs` 只出现在**必须走 CommonJS** 的地方：本目录已无（2026-11-14 随脚手架 CLI 删掉了 `common/cli/templates/`），全仓仅剩宿主 `ui/.eslintrc.cjs`：
 
 | 位置 | 为什么必须是 CJS |
 | --- | --- |
-| `common/cli/templates/desktop/*.cjs`（`main` / `preload` / `runtime` / `paths` / `migration` / `secrets` / `sidecars` / `build` / `release` / `launch`） | Electron 主进程与 `preload`：该模板 `package.json` 不含 `type`，且 `sandbox: true` 的 preload 不支持 ESM。这些文件是**生成给新应用**的，`build.cjs` 也只认 `require()` |
-| `ui/.eslintrc.cjs`、`cli/templates/admin-shell/.eslintrc.cjs` | 两个 `package.json` 都是 `type: module`，而 ESLint 8 的配置文件必须是 CJS。写成 `.eslintrc.js` 会被当 ESM 解析，`module.exports` 直接抛错 |
+| `ui/.eslintrc.cjs` | `ui/package.json` 是 `type: module`，而 ESLint 8 的配置文件必须是 CJS。写成 `.eslintrc.js` 会被当 ESM 解析，`module.exports` 直接抛错 |
 
 一句话：**包内业务代码一律 ESM（`.mjs` / `.ts` / `.vue`），`.cjs` 只用于「宿主环境强制 CJS」的边界文件**；本目录 `src/` 下没有、也不应该有 `.cjs`。
 

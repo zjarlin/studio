@@ -8,7 +8,6 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
-import { checkAdminTemplate } from './template.mjs'
 import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkSharedDirectoryAnchors, summarize, CONTRACT } from './index.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -44,11 +43,6 @@ problems.push(...checkHostDependencies(appRoot).problems)
 // 第九条：跨包共享的目录必须由每个页面自己写 parent，否则拆包 / 缺包会让目录 URL 漂走，
 // 旧目录行按 URL 认不到 → 停用，目录上的角色授权一并丢失。
 problems.push(...checkSharedDirectoryAnchors(appRoot).problems)
-
-// 仓库带 CLI 模板时，同时检查真实生成器的两种宿主布局。
-if (existsSync(resolve(appRoot, 'studio/packages/common/cli/templates/admin-shell/package.json'))) {
-  problems.push(...await checkAdminTemplate(appRoot))
-}
 
 if (problems.length) {
   console.error(`[feature-package-check] 不合格 ${problems.length} 项：`)

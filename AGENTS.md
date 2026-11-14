@@ -46,7 +46,10 @@
 **2026-11-13 起，本仓库没有代码生成器，也没有元数据编译器。** `build-tools/source-generation`、
 `build-tools/dto-analysis`、`build-tools/web-ui`、贡献者机制（`META-INF/code-studio/contributor.json`）、
 `code-studio refresh|sync|generate` 与 Studio 元数据后端（`StudioStarter`、`code_studio` schema、
-10 个元数据页面）已整体删除。不要再新增、恢复或依赖编译期生成，也不要写「等生成器补上」这类与现状矛盾的说明。
+10 个元数据页面）已整体删除；**2026-11-14 起脚手架 CLI 本身（`packages/common/cli`：`init` / `add app` /
+`add library` / `generate pipeline`、admin-shell 与 desktop 宿主模板、npm 发布工作流）也已删除**，
+新宿主以 `studio` 子模块手工接入。不要再新增、恢复或依赖编译期生成与工程脚手架，也不要写「等生成器补上」
+这类与现状矛盾的说明。
 
 - **界面一律走运行时元数据。** 给一张**已存在**的表做列表 / 查询 / 新增 / 编辑 / 删除页面，不写业务代码：
   往 `runtime_resource(code, definition)` 插一行，`definition` 是 **Avue 原生 `option`**（列、表单、按钮、
@@ -102,7 +105,7 @@
 - **IoT 只有一个家：`lib/biz/iot/`。** 业务聚合（`lib/biz/iot` 本体：产品、设备、装配、采集、告警、组态资产）与协议驱动（`device-api`、`device-runtime`、`thing-model`、`spi-iot-driver`、`protocol-*`、`impl-iot-*`）在这个目录下平级共存，模块名不变（仍是 `-m iot`、`-m protocol-reader`）。两者本来就由同一个宿主一起引入，拆成 `biz/iot` + `common/iot` 只会让人以为可以单独使用；不要为了「分层好看」把它们再拆开，也不要在别处留第二份协议或驱动。
 - 判断一个模块该不该进 `biz/iot`：它是否只对 IoT 领域有意义。协议编解码、驱动 SPI、物模型映射都只服务设备采集，跟具体租户无关但也没有通用价值，因此就近放在 `biz/iot`，不再单开 `common/iot`。
 - 顶层 `lib/<name>`、`packages/<name>`、`packages/system-<feature>` 已全部迁入三桶；新增一律按三桶归位，不得再往顶层或旧命名添新库。
-- 搬迁一个库是改一组登记面，不是只挪目录：宿主 `project.yaml` 的模块通配（`lib/biz/iot` 这类「既自身是模块又含子模块」的目录要额外写一条 `lib/biz/iot/*`）、各 `module.yaml` 的相对依赖与 `moduleId`、`.code-studio/contributors.json`、宿主 `ui/vite.config.ts` 的 alias 与 `ui/package.json` 的显式页面包依赖都要同时改；只动一处会静默漏掉模块或页面。
+- 搬迁一个库是改一组登记面，不是只挪目录：宿主 `project.yaml` 的模块通配（`lib/biz/iot` 这类「既自身是模块又含子模块」的目录要额外写一条 `lib/biz/iot/*`）、各 `module.yaml` 的相对依赖与 `moduleId`、宿主 `project.yaml` 的模块登记、宿主 `ui/vite.config.ts` 的 alias 与 `ui/package.json` 的显式页面包依赖都要同时改；只动一处会静默漏掉模块或页面。
 
 ## 前端页面来源
 

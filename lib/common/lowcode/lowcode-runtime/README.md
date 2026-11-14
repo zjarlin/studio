@@ -15,7 +15,7 @@
 | `build-tools/source-generation` | KSP 处理器：把 Models 元数据编译成实体 / Service / Controller / DTO 源码 |
 | `build-tools/dto-analysis` | DTO 分析插件：为生成器补齐请求体 / 响应体 Schema |
 | `build-tools/web-ui` | 元数据编辑工作台的构建插件 |
-| `META-INF/code-studio/contributor.json` 贡献者机制 | 声明「谁贡献了哪些元数据」「依赖闭包如何拼装」；工作区的 `.code-studio/contributors.json` 只剩 `code-studio` CLI 的模块登记用途 |
+| `META-INF/code-studio/contributor.json` 贡献者机制 | 声明「谁贡献了哪些元数据」「依赖闭包如何拼装」；随元数据代码生成器一并下线（2026-11-12），工作区不再有 `.code-studio/` |
 | `code-studio refresh` / `code-studio sync` / `code-studio generate frontend` | 物化生成产物、回灌前端页面 |
 | Studio 元数据后端（`StudioStarter`、`code_studio` schema、10 个元数据页面） | 在 PostgreSQL 里编辑模型、字典、DTO、契约 |
 

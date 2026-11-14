@@ -28,7 +28,7 @@ case "${profile}" in dev|prod) ;; *) echo "unknown profile: ${profile}" >&2; exi
 # 用 `application-<app>-*` 匹配会把合法调用挡掉（2026-10-30 实际踩到）。
 [ -d "${repo}" ] || { echo "repo checkout dir not found: ${repo}" >&2; exit 2; }
 [ -f "${repo}/scripts/deploy.sh" ] || { echo "missing ${repo}/scripts/deploy.sh" >&2; exit 2; }
-[ -f "${repo}/project.yaml" ] || { echo "not a code-studio workspace: ${repo}" >&2; exit 2; }
+[ -f "${repo}/project.yaml" ] || { echo "not a Studio workspace (missing project.yaml): ${repo}" >&2; exit 2; }
 token="{{APPLICATION_ID}}"
 if [ -f "${repo}/scripts/host-deploy.sh" ]; then
   token="$(sed -n 's/^export APP_ID="\(.*\)"/\1/p' "${repo}/scripts/host-deploy.sh" | head -n 1)"
