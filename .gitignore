@@ -1,6 +1,5 @@
 .amper/
 .idea/
-.code-studio/local.yaml
 .gradle/
 /out/
 build/
