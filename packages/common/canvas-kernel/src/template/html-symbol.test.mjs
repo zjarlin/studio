@@ -16,8 +16,69 @@ import {
   htmlSymbolPageFit,
   htmlSymbolPageStyle,
   htmlSymbolPageBaseStyle,
-  htmlSymbolLiveViewport
+  htmlSymbolLiveViewport,
+  HTML_LIVE_MESSAGE,
+  HTML_LIVE_REPLY
 } from './html-symbol.mjs'
+import {
+  HOST_BUILD_CONFIG_KEYS,
+  buildConfigurationSnapshot,
+  hostBuildConfiguration,
+  requiredBuildConfigKeys
+} from './build-config.mjs'
+
+/** 创建与浏览器 iframe 同形的 VM 宿主，统一记录消息、监听器和定时器。 */
+function createLiveBridgeHarness({ buildConfig = {}, storageSnapshot = { local: {}, session: {} }, parentExtra = {} } = {}) {
+  const messages = []
+  const listeners = new Map()
+  const timers = new Map()
+  let timerSequence = 0
+  const parent = {
+    ...parentExtra,
+    postMessage: value => messages.push(structuredClone(value))
+  }
+  const sandbox = {
+    parent,
+    Blob,
+    TextEncoder,
+    setTimeout: (callback, delay) => {
+      const id = ++timerSequence
+      timers.set(id, { callback, delay })
+      return id
+    },
+    clearTimeout: id => timers.delete(id),
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    addEventListener() {},
+    document: { addEventListener() {}, documentElement: { addEventListener() {} } }
+  }
+  sandbox.window = sandbox
+  sandbox.addEventListener = () => {}
+  sandbox.window.addEventListener = (type, listener) => {
+    const bucket = listeners.get(type) ?? []
+    bucket.push(listener)
+    listeners.set(type, bucket)
+  }
+  const context = vm.createContext(sandbox)
+  vm.runInContext(htmlLiveBridgeScript(buildConfig, storageSnapshot), context)
+  return {
+    context,
+    messages,
+    parent,
+    run: code => vm.runInContext(code, context),
+    dispatch(type, event = {}) {
+      for (const listener of listeners.get(type) ?? []) listener(event)
+    },
+    receive(data) {
+      const event = { source: parent, data: { channel: HTML_LIVE_MESSAGE, ...data } }
+      for (const listener of listeners.get('message') ?? []) listener(event)
+    }
+  }
+}
+
+async function flushBridgeMicrotasks() {
+  await new Promise(resolve => setImmediate(resolve))
+}
 
 test('invokeApi递归脱Proxy，省略对象undefined且保留JSON类型，循环和函数显式拒绝', async () => {
   const messages = [], listeners = []
@@ -35,6 +96,104 @@ test('invokeApi递归脱Proxy，省略对象undefined且保留JSON类型，循�
   await assert.rejects(vm.runInContext(`(()=>{const value={};value.self=value;return window.scada.invokeApi('query',value)})()`, context), /循环/)
   await assert.rejects(vm.runInContext(`window.scada.invokeApi('query',{callback(){}})`, context), /JSON/)
   assert.equal(messages.length, 1)
+})
+
+
+test('构建配置在作者脚本前冻结注入，并按源码实际引用裁剪白名单键', () => {
+  const source = `<script>globalThis.result=[globalThis.scada.buildConfig.VITE_APP_ID,globalThis.scada.buildConfig["VITE_BASE_PATH"],globalThis.scada.buildConfig.VITE_APP_TITLE]</script>`
+  const configuration = {
+    VITE_APP_ID: 'water-app',
+    VITE_BASE_PATH: '/console/',
+    VITE_API_BASE: '/admin-api',
+    VITE_DATA_MODE: 'api',
+    VITE_RUNTIME_CONFIG_PATH: '/system/app-config',
+    VITE_APP_TITLE: '水处理 <script>alert(1)</script>',
+    VITE_ACCESS_TOKEN: 'must-not-leak'
+  }
+  assert.deepEqual(requiredBuildConfigKeys(source), ['VITE_APP_ID', 'VITE_BASE_PATH', 'VITE_APP_TITLE'])
+  const snapshot = buildConfigurationSnapshot(source, configuration)
+  assert.deepEqual(Object.keys(snapshot), ['VITE_APP_ID', 'VITE_BASE_PATH', 'VITE_APP_TITLE'])
+  assert.equal(Object.hasOwn(snapshot, 'VITE_ACCESS_TOKEN'), false)
+  assert.equal(Object.isFrozen(snapshot), true)
+
+  const live = htmlLiveDocument({ html: source, width: 64, height: 64, buildConfig: configuration })
+  assert.match(live.document, /Object\.defineProperty\(scada,'buildConfig',\{value:Object\.freeze\(/u)
+  assert.match(live.document, /"VITE_APP_ID":"water-app"/u)
+  assert.match(live.document, /\\u003cscript>alert\(1\)\\u003c\/script>/u)
+  assert.doesNotMatch(live.document, /VITE_ACCESS_TOKEN|must-not-leak/u)
+  const bridge = htmlLiveBridgeScript(snapshot)
+  const context = vm.createContext({
+    parent: { postMessage() {} }, Blob, setTimeout: () => 1, clearTimeout() {},
+    addEventListener() {}, window: { addEventListener() {} },
+    document: { addEventListener() {}, documentElement: { addEventListener() {} } }
+  })
+  vm.runInContext(bridge, context)
+  assert.deepEqual(
+    JSON.parse(vm.runInContext('JSON.stringify(window.scada.buildConfig)', context)),
+    {
+      VITE_APP_ID: 'water-app',
+      VITE_BASE_PATH: '/console/',
+      VITE_APP_TITLE: '水处理 <script>alert(1)</script>'
+    }
+  )
+  assert.equal(vm.runInContext('Object.isFrozen(window.scada.buildConfig)', context), true)
+})
+
+test('构建配置整体传入时只注入固定白名单，字符串注释和其他对象不触发', () => {
+  const source = `<script>readBuildConfiguration(globalThis.scada.buildConfig)</script>`
+  const configuration = {
+    VITE_APP_TITLE: '水处理',
+    VITE_ACCESS_TOKEN: 'must-not-leak',
+    VITE_APP_ID: 'water-app',
+    VITE_RUNTIME_CONFIG_PATH: '/system/app-config',
+    VITE_BASE_PATH: '/console/',
+    VITE_DATA_MODE: 'api',
+    VITE_API_BASE: '/admin-api'
+  }
+  assert.deepEqual(requiredBuildConfigKeys(source), HOST_BUILD_CONFIG_KEYS)
+  const snapshot = buildConfigurationSnapshot(source, configuration)
+  assert.deepEqual(Object.keys(snapshot), HOST_BUILD_CONFIG_KEYS)
+  assert.deepEqual(snapshot, {
+    VITE_APP_ID: 'water-app',
+    VITE_BASE_PATH: '/console/',
+    VITE_API_BASE: '/admin-api',
+    VITE_DATA_MODE: 'api',
+    VITE_RUNTIME_CONFIG_PATH: '/system/app-config',
+    VITE_APP_TITLE: '水处理'
+  })
+  assert.equal(Object.isFrozen(snapshot), true)
+
+  for (const nonReference of [
+    `const text = 'globalThis.scada.buildConfig'`,
+    'const text = `globalThis.scada.buildConfig`',
+    '// globalThis.scada.buildConfig',
+    '/* globalThis.scada.buildConfig */',
+    'other.globalThis.scada.buildConfig',
+    'globalThis.scada.otherBuildConfig'
+  ]) {
+    assert.deepEqual(requiredBuildConfigKeys(nonReference), [])
+  }
+  assert.deepEqual(
+    requiredBuildConfigKeys('globalThis.scada.buildConfig.VITE_APP_ID'),
+    ['VITE_APP_ID']
+  )
+  assert.deepEqual(
+    requiredBuildConfigKeys('globalThis.scada.buildConfig?.["VITE_APP_TITLE"]'),
+    ['VITE_APP_TITLE']
+  )
+})
+
+test('宿主 appConfig 只生成六个构建键，字符串下标也可被依赖扫描识别', () => {
+  const mapping = hostBuildConfiguration({
+    appId: 'app', basePath: '/', apiBase: '/admin-api', dataMode: 'api',
+    runtimeConfigPath: '/system/app-config', title: '标题', secret: '不可见'
+  })
+  assert.deepEqual(Object.keys(mapping), [
+    'VITE_APP_ID', 'VITE_BASE_PATH', 'VITE_API_BASE',
+    'VITE_DATA_MODE', 'VITE_RUNTIME_CONFIG_PATH', 'VITE_APP_TITLE'
+  ])
+  assert.equal(Object.hasOwn(mapping, 'secret'), false)
+  assert.deepEqual(requiredBuildConfigKeys(`globalThis.scada.buildConfig?.["VITE_APP_TITLE"]`), ['VITE_APP_TITLE'])
 })
 
 test('取值脚本按行执行并可引用前面的结果', () => {
@@ -126,6 +285,251 @@ test('图元导航消息不再携带可复用的宿主确认票据', async () =>
     data: { channel: 'scada:html-symbol', kind: 'source-route-result', requestId: messages[0].requestId, accepted: true, route: { path: '/next' } }
   })
   await pending
+})
+
+test('Storage facade 只装载宿主裁剪快照，不提升父窗口 Storage 与凭证', () => {
+  const harness = createLiveBridgeHarness({
+    storageSnapshot: { local: { draft: 'A', access_token: '' }, session: { filter: 'B' } },
+    parentExtra: {
+      localStorage: { draft: 'parent', secretToken: 'parent-local-token' },
+      sessionStorage: { access_token: 'parent-session-token' },
+      cookie: 'access_token=parent-cookie-token'
+    }
+  })
+  const state = JSON.parse(harness.run(`JSON.stringify({
+    localType: typeof localStorage,
+    sessionType: typeof sessionStorage,
+    localIsWindow: localStorage === window.localStorage,
+    sessionIsWindow: sessionStorage === window.sessionStorage,
+    localIsParent: localStorage === parent.localStorage,
+    sessionIsParent: sessionStorage === parent.sessionStorage,
+    draft: localStorage.getItem('draft'),
+    filter: sessionStorage.getItem('filter'),
+    secretToken: localStorage.getItem('secretToken'),
+    parentToken: sessionStorage.getItem('access_token'),
+    emptyToken: localStorage.getItem('access_token'),
+    snapshot: scada.storage.snapshot(),
+    buildConfigFrozen: Object.isFrozen(scada.buildConfig),
+    storageFrozen: Object.isFrozen(scada.storage)
+  })`))
+  assert.deepEqual(state, {
+    localType: 'object',
+    sessionType: 'object',
+    localIsWindow: true,
+    sessionIsWindow: true,
+    localIsParent: false,
+    sessionIsParent: false,
+    draft: 'A',
+    filter: 'B',
+    secretToken: null,
+    parentToken: null,
+    emptyToken: '',
+    snapshot: { local: { access_token: '', draft: 'A' }, session: { filter: 'B' } },
+    buildConfigFrozen: true,
+    storageFrozen: true
+  })
+
+  harness.run('scada.buildConfig={forged:true};scada.storage={set:function(){return "forged"}}')
+  assert.equal(harness.run('typeof scada.storage.set'), 'function')
+  assert.equal(harness.run('scada.storage.set === Array.prototype.push'), false)
+  assert.equal(harness.run('Object.hasOwn(scada.buildConfig,"forged")'), false)
+})
+
+test('Storage facade 的消息不含命名空间，quota 回滚可观察且卸载会取消请求', async () => {
+  const harness = createLiveBridgeHarness({
+    storageSnapshot: { local: { stable: 'old' }, session: { filter: 'B' } }
+  })
+
+  assert.equal(harness.run(`localStorage.setItem('draft','new')`), undefined)
+  await flushBridgeMicrotasks()
+  let request = harness.messages.at(-1)
+  assert.deepEqual(Object.keys(request).sort(), ['area', 'channel', 'key', 'kind', 'method', 'requestId', 'value'])
+  assert.equal(request.channel, HTML_LIVE_REPLY)
+  assert.equal(request.kind, 'storage-request')
+  assert.equal(request.method, 'set')
+  assert.equal(request.area, 'local')
+  assert.equal(request.key, 'draft')
+  assert.equal(request.value, 'new')
+  for (const field of ['namespace', 'tenantId', 'documentKey', 'symbolId']) {
+    assert.equal(Object.hasOwn(request, field), false)
+  }
+  harness.receive({ kind: 'storage-result', requestId: request.requestId, ok: true })
+  await flushBridgeMicrotasks()
+  assert.equal(harness.run(`localStorage.getItem('draft')`), 'new')
+
+  assert.equal(harness.run(`localStorage.removeItem('draft')`), undefined)
+  await flushBridgeMicrotasks()
+  request = harness.messages.at(-1)
+  assert.deepEqual(Object.keys(request).sort(), ['area', 'channel', 'key', 'kind', 'method', 'requestId'])
+  assert.equal(request.method, 'remove')
+  harness.receive({ kind: 'storage-result', requestId: request.requestId, ok: true })
+  await flushBridgeMicrotasks()
+  assert.equal(harness.run(`localStorage.getItem('draft')`), null)
+
+  assert.equal(harness.run('sessionStorage.clear()'), undefined)
+  await flushBridgeMicrotasks()
+  request = harness.messages.at(-1)
+  assert.deepEqual(Object.keys(request).sort(), ['area', 'channel', 'kind', 'method', 'requestId'])
+  assert.equal(request.method, 'clear')
+  harness.receive({ kind: 'storage-result', requestId: request.requestId, ok: true })
+  await flushBridgeMicrotasks()
+  assert.equal(harness.run('sessionStorage.length'), 0)
+
+  const quota = harness.run(`(()=>{
+    window.__storageErrors=[]
+    scada.storage.onError(error=>__storageErrors.push(error.message))
+    return scada.storage.set('local','stable','new-value')
+  })()`)
+  await flushBridgeMicrotasks()
+  request = harness.messages.at(-1)
+  assert.equal(harness.run(`localStorage.getItem('stable')`), 'new-value')
+  harness.receive({ kind: 'storage-result', requestId: request.requestId, ok: false, error: 'QuotaExceededError: quota exceeded' })
+  await assert.rejects(quota, /quota exceeded/)
+  await flushBridgeMicrotasks()
+  const errorState = JSON.parse(harness.run(`JSON.stringify({
+    stable: localStorage.getItem('stable'),
+    lastError: scada.storage.lastError()?.message,
+    observed: __storageErrors
+  })`))
+  assert.deepEqual(errorState, {
+    stable: 'old',
+    lastError: 'QuotaExceededError: quota exceeded',
+    observed: ['QuotaExceededError: quota exceeded']
+  })
+
+  assert.throws(() => harness.run(`scada.storage.set('tenant','key','value')`), /区域无效/)
+  assert.throws(() => harness.run(`localStorage.setItem('','value')`), /存储键必须/)
+  assert.throws(() => harness.run(`localStorage.setItem('key\\u0000tail','value')`), /不能包含 NUL/)
+  assert.throws(() => harness.run(`scada.storage.set('local','large','${'x'.repeat(1024 * 1024 + 1)}')`), /1 MiB/)
+
+  const unloaded = harness.run(`scada.storage.set('local','pending','value')`)
+  await flushBridgeMicrotasks()
+  const pendingRequest = harness.messages.at(-1)
+  harness.dispatch('pagehide')
+  await assert.rejects(unloaded, /图元已卸载/)
+  assert.equal(harness.messages.at(-1).kind, 'storage-cancel')
+  assert.equal(harness.messages.at(-1).requestId, pendingRequest.requestId)
+
+  assert.throws(() => htmlLiveBridgeScript({}, { local: [] }), /存储快照必须是对象/)
+  assert.throws(
+    () => htmlLiveBridgeScript({}, { local: { large: 'x'.repeat(1024 * 1024 + 1) } }),
+    /单值不得超过 1 MiB/
+  )
+})
+
+test('宿主鉴权桥只开放受限快照与切换租户，超时主动取消且父原生 Storage 不穿透', async () => {
+  const messages = [], listeners = [], timers = new Map()
+  let timerSequence = 0
+  const parent = {
+    localStorage: { secretToken: 'parent-local-secret' },
+    sessionStorage: { secretToken: 'parent-session-secret' },
+    cookie: 'access_token=parent-cookie-secret',
+    postMessage: value => messages.push(structuredClone(value))
+  }
+  const context = vm.createContext({
+    parent,
+    Blob,
+    setTimeout: callback => {
+      const id = ++timerSequence
+      timers.set(id, callback)
+      return id
+    },
+    clearTimeout: id => timers.delete(id),
+    addEventListener() {},
+    window: { addEventListener: (type, listener) => { if (type === 'message') listeners.push(listener) } },
+    document: { addEventListener() {}, documentElement: { addEventListener() {} } }
+  })
+  vm.runInContext(htmlLiveBridgeScript(), context)
+
+  for (const method of ['getAccessToken', 'localStorage', 'sessionStorage', 'readStorage']) {
+    await assert.rejects(vm.runInContext(`window.scada.hostAuth(${JSON.stringify(method)})`, context), /不受支持/)
+  }
+  assert.equal(messages.length, 0)
+  assert.equal(
+    vm.runInContext(`[typeof localStorage,typeof sessionStorage,typeof window.localStorage,typeof window.sessionStorage].join(',')`, context),
+    'undefined,undefined,object,object'
+  )
+  assert.equal(vm.runInContext('window.localStorage===parent.localStorage', context), false)
+  assert.equal(vm.runInContext('window.sessionStorage===parent.sessionStorage', context), false)
+
+  const snapshot = vm.runInContext(`window.scada.hostAuth('snapshot')`, context)
+  assert.equal(messages[0].channel, 'scada:html-symbol:reply')
+  assert.equal(messages[0].kind, 'host-auth-request')
+  assert.equal(messages[0].method, 'snapshot')
+  assert.equal(Object.hasOwn(messages[0], 'accessToken'), false)
+  assert.equal(Object.hasOwn(messages[0], 'storage'), false)
+  for (const listener of listeners) listener({
+    source: parent,
+    data: {
+      channel: 'scada:html-symbol',
+      kind: 'host-auth-result',
+      requestId: messages[0].requestId,
+      ok: true,
+      value: {
+        tenantId: 'tenant-1',
+        visitTenantId: 'tenant-2',
+        hasSession: true,
+        sessionRevision: 7,
+        canSetVisitTenant: true
+      }
+    }
+  })
+  assert.deepEqual(await snapshot, {
+    tenantId: 'tenant-1',
+    visitTenantId: 'tenant-2',
+    hasSession: true,
+    sessionRevision: 7,
+    canSetVisitTenant: true
+  })
+
+  const tenantWrite = vm.runInContext(
+    `window.scada.hostAuth('setVisitTenantId', {tenantId:'tenant-3',accessToken:'must-not-leak',storage:{secret:true}})`,
+    context
+  )
+  const tenantRequest = messages.at(-1)
+  assert.equal(tenantRequest.kind, 'host-auth-request')
+  assert.equal(tenantRequest.method, 'setVisitTenantId')
+  assert.deepEqual(Object.keys(tenantRequest).sort(), ['channel', 'kind', 'method', 'requestId', 'tenantId'])
+  assert.equal(tenantRequest.tenantId, 'tenant-3')
+  for (const listener of listeners) listener({
+    source: parent,
+    data: {
+      channel: 'scada:html-symbol',
+      kind: 'host-auth-result',
+      requestId: tenantRequest.requestId,
+      ok: true,
+      value: {
+        tenantId: 'tenant-1',
+        visitTenantId: 'tenant-3',
+        hasSession: true,
+        sessionRevision: 8,
+        canSetVisitTenant: true
+      }
+    }
+  })
+  assert.equal((await tenantWrite).visitTenantId, 'tenant-3')
+
+  const timedOut = vm.runInContext(`window.scada.hostAuth('snapshot')`, context)
+  const timeoutRequest = messages.at(-1)
+  const timeoutTimer = timers.keys().next().value
+  timers.get(timeoutTimer)()
+  await assert.rejects(timedOut, /宿主鉴权请求超时/)
+  assert.equal(messages.at(-1).kind, 'host-auth-cancel')
+  assert.equal(messages.at(-1).requestId, timeoutRequest.requestId)
+
+  const rejected = vm.runInContext(`window.scada.hostAuth('snapshot')`, context)
+  const rejectedRequest = messages.at(-1)
+  for (const listener of listeners) listener({
+    source: parent,
+    data: {
+      channel: 'scada:html-symbol',
+      kind: 'host-auth-result',
+      requestId: rejectedRequest.requestId,
+      ok: false,
+      error: '访客会话已结束'
+    }
+  })
+  await assert.rejects(rejected, /访客会话已结束/)
 })
 
 test('取值脚本只接受 name = 表达式，不做任意 JS', () => {

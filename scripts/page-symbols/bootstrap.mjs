@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import crypto from 'node:crypto'
 import { providerNeeds } from './provider-needs.mjs'
 import { inspectSourceRouteCapabilities } from './route-capabilities.mjs'
+import { withElementPlusStyleDependencies } from './element-plus-styles.mjs'
 
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
@@ -35,7 +36,8 @@ const hostedRoute = routeMode !== 'none' && routeCapabilities.required
 const reports = ['adapted-selected-report.json', 'adapted-report.json'].filter((name) => fs.existsSync(path.join(output, name))).flatMap((name) => JSON.parse(fs.readFileSync(path.join(output, name), 'utf8')))
 const needsPermission = reports.some((record) => record.id === id && record.requiresPermission) || pack.files.some((file) => file.path.endsWith('/host/permission.ts') || /\$hasPermi|\$hasRole/.test(file.content))
 const dataProviders = providerNeeds(pack.files, ts, vue)
-const needsReady = needsPermission || dataProviders.dict || dataProviders.user
+const needsHostAuth = pack.files.some((file) => file.path === 'studio/packages/common/ui-kit/src/host/auth.ts')
+const needsReady = needsPermission || dataProviders.dict || dataProviders.user || needsHostAuth
 const apiAssets = JSON.parse(fs.readFileSync(path.join(output, 'host-api-assets.json'), 'utf8')).assets
 const permissionApi = apiAssets.find((asset) => asset.content.transport === 'host' && asset.content.method === 'GET' && asset.content.url === '/system/auth/get-permission-info')
 if ((needsPermission || dataProviders.user) && !permissionApi) { throw new Error('缺少真实权限信息接口资产') }
@@ -81,6 +83,7 @@ const sourcePaths = [
 if (needsPermission) { sourcePaths.push('studio/packages/common/ui-kit/src/host/permission.ts', 'studio/packages/common/ui-kit/src/host/config.ts', 'studio/packages/common/ui-kit/src/host/types.ts', 'studio/packages/common/config-center/src/login.mjs') }
 if (dataProviders.dict) { sourcePaths.push('studio/packages/common/ui-kit/src/host/dict.ts', 'studio/packages/common/ui-kit/src/features/account/dict.mjs') }
 if (dataProviders.user) { sourcePaths.push('studio/packages/common/ui-kit/src/host/user.ts') }
+if (needsHostAuth) { sourcePaths.push('studio/packages/common/ui-kit/src/host/auth.ts') }
 if (hostedRoute) { sourcePaths.push('studio/packages/biz/scada-ui/src/host/source-route.mjs') }
 const stylePaths = sourcePaths.filter((name) => name.endsWith('.css'))
 const compactHostStyles = stylePaths.every((name) => !originals.has(name))
@@ -170,7 +173,11 @@ for (const file of pack.files) {
     if (fs.existsSync(path.join(root, 'ui/node_modules/element-plus/theme-chalk', `${name}.css`))) { cssNames.add(name) }
   }
 }
-const componentStyles = [...cssNames].sort().map((name) => `import 'element-plus/theme-chalk/${name}.css'`).join('\n')
+const resolvedCssNames = withElementPlusStyleDependencies(cssNames)
+for (const name of resolvedCssNames) {
+  if (!fs.existsSync(path.join(root, 'ui/node_modules/element-plus/theme-chalk', `${name}.css`))) { resolvedCssNames.delete(name) }
+}
+const componentStyles = [...resolvedCssNames].sort().map((name) => `import 'element-plus/theme-chalk/${name}.css'`).join('\n')
 const hostStyles = compactHostStyles ? "import './host-styles.css'" : stylePaths.map((name) => `import '../${name}'`).join('\n')
 const needsPinia = Boolean(pack.npmDependencies.pinia)
 const source = `<script setup lang="ts">
@@ -184,6 +191,7 @@ import { copyMessages } from '../studio/packages/common/ui-kit/src/locales/index
 import { messages as compatMessages } from '../studio/packages/common/ui-kit/src/compat/messages.ts'
 import { configureHostI18n, configureHostLocale } from '../studio/packages/common/ui-kit/src/host/i18n.ts'
 import { configureIconRenderer } from '../studio/packages/common/ui-kit/src/host/icon-renderer.ts'
+${needsHostAuth ? "import { configureHostAuth } from '../studio/packages/common/ui-kit/src/host/auth.ts'" : ''}
 ${needsPermission ? `import { configureHostPermission } from '../studio/packages/common/ui-kit/src/host/permission.ts'
 import { checkPermi, checkRole } from '../studio/packages/common/ui-kit/src/utils/permission.ts'
 import { installPermissionSnapshot, clearPermissionSnapshot } from './permission-state.ts'` : ''}
@@ -206,13 +214,47 @@ ${needsPinia ? 'app.use(pinia)' : ''}
 app.use(i18n)
 ${needsReady ? `const permissionReady = ref(false)
 const permissionError = ref('')
+const hostAuthError = ref('')
 let disposed = false
+${needsHostAuth ? `let hostTenantId: string | number | undefined
+let hostVisitTenantId: string | number | undefined
+let hostHasSession = false
+const hostSessionRevision = ref(0)
+function normalizeHostTenant(value: unknown) {
+  if (value === undefined || value === null || value === '') { return undefined }
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) { return value }
+  if (typeof value === 'string' && value.length <= 128 && value.trim() === value && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(value)) { return value }
+  throw new Error('宿主租户标识无效')
+}
+function applyHostAuth(value: unknown) {
+  const snapshot = value as { tenantId?: unknown; visitTenantId?: unknown; hasSession?: unknown; sessionRevision?: unknown; canSetVisitTenant?: unknown }
+  if (!snapshot || typeof snapshot.hasSession !== 'boolean' || !Number.isSafeInteger(snapshot.sessionRevision) || Number(snapshot.sessionRevision) < 0 || typeof snapshot.canSetVisitTenant !== 'boolean') { throw new Error('宿主鉴权上下文结构不正确') }
+  hostTenantId = normalizeHostTenant(snapshot.tenantId)
+  hostVisitTenantId = normalizeHostTenant(snapshot.visitTenantId)
+  hostHasSession = snapshot.hasSession
+  hostSessionRevision.value = Number(snapshot.sessionRevision)
+}
+async function loadHostAuth() { applyHostAuth(await globalThis.scada.hostAuth('snapshot')) }
+configureHostAuth({
+  getAccessToken: () => undefined,
+  getTenantId: () => hostTenantId,
+  getVisitTenantId: () => hostVisitTenantId ?? hostTenantId,
+  setVisitTenantId: (value) => {
+    hostAuthError.value = ''
+    void globalThis.scada.hostAuth('setVisitTenantId', { tenantId: value }).then(applyHostAuth).catch((error) => {
+      hostAuthError.value = error instanceof Error ? error.message : String(error)
+    })
+  },
+  hasSession: () => hostHasSession,
+  sessionRevision: hostSessionRevision
+})` : ''}
 ${needsPermission ? `clearPermissionSnapshot()
 configureHostPermission({ checkPermi, checkRole })
 app.config.globalProperties.$hasPermi = checkPermi
 app.config.globalProperties.$hasRole = checkRole` : ''}
 onMounted(async () => {
   try {
+    ${needsHostAuth ? 'await loadHostAuth()' : ''}
     const permission = ${needsPermission || dataProviders.user ? `await globalThis.scada.invokeApi('${permissionApi.code}', {})` : 'undefined'}
     if (disposed) { return }
     ${needsPermission ? 'installPermissionSnapshot(permission)' : ''}
@@ -221,7 +263,7 @@ onMounted(async () => {
     permissionReady.value = true
   } catch (error) { if (!disposed) { permissionError.value = error instanceof Error ? error.message : String(error) } }
 })
-onUnmounted(() => { disposed = true; ${needsPermission ? 'clearPermissionSnapshot();' : ''} ${dataProviders.dict || dataProviders.user ? 'clearDataProviders();' : ''} })` : ''}
+onUnmounted(() => { disposed = true; ${needsPermission ? 'clearPermissionSnapshot();' : ''} ${dataProviders.dict || dataProviders.user ? 'clearDataProviders();' : ''} ${needsHostAuth ? 'hostTenantId = undefined; hostVisitTenantId = undefined; hostHasSession = false; hostSessionRevision.value = 0;' : ''} })` : ''}
 configureHostI18n((key) => String(i18n.global.t(key)))
 configureHostLocale(() => 'zh-CN')
 for (const collection of ${JSON.stringify(icons.map((item) => item.data))}) { addCollection(collection) }
@@ -229,11 +271,11 @@ configureIconRenderer({ renderSVG })
 onMounted(() => scan())
 ${needsPinia ? 'onUnmounted(() => disposePinia(pinia))' : ''}
 </script>
-<template><main class="page-source-adapter">${hostedRoute ? `${needsReady ? '<p v-if="permissionError" role="alert">{{ permissionError }}</p>' : ''}<p ${needsReady ? 'v-else-if' : 'v-if'}="routeError" role="alert">{{ routeError }}</p><Page v-else-if="${needsReady ? 'permissionReady && ' : ''}routeReady" :key="routeViewKey" v-bind="$attrs" /><p v-else role="status">等待宿主页面上下文</p>` : needsReady ? '<p v-if="permissionError" role="alert">{{ permissionError }}</p><Page v-else-if="permissionReady" v-bind="$attrs" />' : '<Page v-bind="$attrs" />'}</main></template>
+<template><main class="page-source-adapter">${hostedRoute ? `${needsReady ? '<p v-if="permissionError || hostAuthError" role="alert">{{ permissionError || hostAuthError }}</p>' : ''}<p ${needsReady ? 'v-else-if' : 'v-if'}="routeError" role="alert">{{ routeError }}</p><Page v-else-if="${needsReady ? 'permissionReady && ' : ''}routeReady" :key="routeViewKey" v-bind="$attrs" /><p v-else role="status">等待宿主页面上下文</p>` : needsReady ? '<p v-if="permissionError || hostAuthError" role="alert">{{ permissionError || hostAuthError }}</p><Page v-else-if="permissionReady" v-bind="$attrs" />' : '<Page v-bind="$attrs" />'}</main></template>
 <style>.page-source-adapter{min-height:100%;padding:12px;box-sizing:border-box;background:var(--el-bg-color-page,#f5f7fa);color:var(--el-text-color-primary,#303133)}</style>`
 pack.files.push({ path: wrapper, content: source })
 pack.entry = wrapper
 for (const name of ['element-plus', ...(needsPinia ? ['pinia'] : []), ...(hostedRoute ? ['vue-router'] : []), 'vue-i18n', '@iconify/iconify']) { pack.npmDependencies[name] = JSON.parse(fs.readFileSync(path.join(root, 'ui/node_modules', name, 'package.json'), 'utf8')).version }
 fs.writeFileSync(file, JSON.stringify(pack))
-fs.writeFileSync(path.join(output, `${id}-providers.json`), JSON.stringify({ originalEntry: child, generatedEntry: wrapper, icons: icons.map(({ data, ...entry }) => entry), styles: [...cssNames], utilitySha256: crypto.createHash('sha256').update(utility.css).digest('hex'), sourceProvenance: sourcePaths.map((name) => ({ path: name, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex') })), localeSource: 'studio/packages/common/ui-kit/src/locales/index.ts', localRoute: null, routeProvider: hostedRoute ? 'host-route-facade' : 'none', routeCapabilities, dataProviders: { ...dataProviders, dictApiCode: dataProviders.dict ? dictApi.code : null, userSource: dataProviders.user ? '/system/auth/get-permission-info#user' : null }, permission: needsPermission ? { apiCode: permissionApi.code, checksSource: 'studio/packages/common/ui-kit/src/utils/permission.ts', initialState: 'deny', identityChange: 'sandbox-recreated' } : null, crossPageNavigation: hostedRoute ? 'host-router-authorized' : 'not-required', credentialAccess: false }, null, 2))
-console.log(JSON.stringify({ entry: child, files: pack.files.length, styles: cssNames.size, icons: iconNames.size }))
+fs.writeFileSync(path.join(output, `${id}-providers.json`), JSON.stringify({ originalEntry: child, generatedEntry: wrapper, icons: icons.map(({ data, ...entry }) => entry), styles: [...resolvedCssNames].sort(), utilitySha256: crypto.createHash('sha256').update(utility.css).digest('hex'), sourceProvenance: sourcePaths.map((name) => ({ path: name, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex') })), localeSource: 'studio/packages/common/ui-kit/src/locales/index.ts', localRoute: null, routeProvider: hostedRoute ? 'host-route-facade' : 'none', routeCapabilities, dataProviders: { ...dataProviders, dictApiCode: dataProviders.dict ? dictApi.code : null, userSource: dataProviders.user ? '/system/auth/get-permission-info#user' : null }, hostAuth: needsHostAuth ? { transport: 'postMessage', methods: ['snapshot', 'setVisitTenantId'], fields: ['tenantId', 'visitTenantId', 'hasSession', 'sessionRevision', 'canSetVisitTenant'], role: 'super_admin', identityChange: 'sandbox-recreated' } : null, permission: needsPermission ? { apiCode: permissionApi.code, checksSource: 'studio/packages/common/ui-kit/src/utils/permission.ts', initialState: 'deny', identityChange: 'sandbox-recreated' } : null, crossPageNavigation: hostedRoute ? 'host-router-authorized' : 'not-required', credentialAccess: false }, null, 2))
+console.log(JSON.stringify({ entry: child, files: pack.files.length, styles: resolvedCssNames.size, icons: iconNames.size }))

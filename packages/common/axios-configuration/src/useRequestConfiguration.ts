@@ -35,8 +35,12 @@ export function errorKey(error: unknown): string {
  */
 export function useRequestConfiguration(options: RequestConfigurationOptions) {
   const t = options.t;
-  const storage: StorageLike =
-    options.storage ?? (globalThis.localStorage as StorageLike);
+  if (!options.storage) {
+    throw new TypeError(
+      "@zjarlin/axios-configuration requires the host to inject storage",
+    );
+  }
+  const storage: StorageLike = options.storage;
   const state = ref<RequestConfigState>(createSeedState());
   const storageError = ref<string | null>(null);
 

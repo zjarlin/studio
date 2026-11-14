@@ -22,5 +22,24 @@ const dataAsset = report.assets.find((asset) => asset.code === dataMapping.asset
 const data = { name: '设备 A', enabled: true, children: [1, 2], extra: null }
 assert.deepEqual(hostApiRequest(dataAsset.content, { data }).data, data, '请求体不能丢失JSON类型或结构')
 assert.throws(() => hostApiRequest(dataAsset.content, {}), /变量缺失/)
-fs.writeFileSync(path.join(output, 'api-mapping-checks.json'), JSON.stringify({ encodedSource: encoded.source, encodedVariables: encoded.variables, url: request.url, checks: ['unicode-space-encoded-once', 'double-encoding-negative-rejected', 'json-data-shape-preserved', 'missing-variable-negative-rejected'] }, null, 2))
-console.log('PASS host API mappings: Unicode/space once, JSON shape, negative double encoding and missing variable')
+const updateReadAsset = report.assets.find((candidate) => candidate.name === 'PUT /system/notify-message/update-read')
+assert(updateReadAsset, '应包含站内信批量已读接口资产')
+const selectedIds = [1, 2]
+const updateReadRequest = hostApiRequest(updateReadAsset.content, { params: { ids: selectedIds } })
+assert.deepEqual(updateReadRequest.params, { ids: selectedIds }, '批量已读参数必须保留数组而不是预拼接字符串')
+const serializeRepeatedParams = (params) => {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      search.append(key, String(item))
+    }
+  }
+  return search.toString()
+}
+const repeatedQuery = serializeRepeatedParams(updateReadRequest.params)
+assert.equal(repeatedQuery, 'ids=1&ids=2', '数组参数必须序列化为顺序稳定的重复键')
+const preStringifiedQuery = serializeRepeatedParams({ ids: '1,2' })
+assert.equal(preStringifiedQuery, 'ids=1%2C2', '预拼接字符串负样本应产生编码后的逗号')
+assert.notEqual(preStringifiedQuery, repeatedQuery, '预拼接字符串不能通过重复键断言')
+fs.writeFileSync(path.join(output, 'api-mapping-checks.json'), JSON.stringify({ encodedSource: encoded.source, encodedVariables: encoded.variables, url: request.url, updateRead: { assetCode: updateReadAsset.code, params: updateReadRequest.params, query: repeatedQuery, preStringifiedNegative: preStringifiedQuery }, checks: ['unicode-space-encoded-once', 'double-encoding-negative-rejected', 'json-data-shape-preserved', 'missing-variable-negative-rejected', 'repeated-query-array-preserved', 'repeated-query-serialization-exact', 'pre-stringified-query-negative-different'] }, null, 2))
+console.log('PASS host API mappings: Unicode/space once, JSON shape, repeated query array, negative double encoding/pre-stringification/missing variable')

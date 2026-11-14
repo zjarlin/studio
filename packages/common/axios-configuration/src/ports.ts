@@ -17,7 +17,8 @@ export interface RequestConfigurationOptions {
   request: RequestSender;
   t: (key: string) => string;
   storageKey: string;
-  storage?: StorageLike;
+  /** 宿主提供的持久化端口；图元不得回退到 window/localStorage。 */
+  storage: StorageLike;
   /** 外部文档已保存的配置，用于初始化表单（例如图纸节点上的 config.request）。 */
   initialConfig?: RequestConfigInput | null;
   /** 「保存配置」成功后把当前配置交给宿主写回文档。 */

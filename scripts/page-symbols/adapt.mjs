@@ -5,10 +5,12 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { providerNeeds } from './provider-needs.mjs'
 import { createArchiveReader } from './archive-source.mjs'
-import { privateContextAccesses, buildEnvironmentAccesses } from './private-context.mjs'
+import { privateContextAccesses, storageContextAccesses, privateContextImportBlocked, buildEnvironmentTransform } from './private-context.mjs'
 import { isInlineImage, adaptedResourcePath, inlineImageModule } from './binary-resource.mjs'
 import { createLockedDependencyResolver } from './locked-dependencies.mjs'
 import { inspectSourceRouteSource } from './route-capabilities.mjs'
+import { createSourceAliasResolver } from './source-aliases.mjs'
+import { inspectVirtualImports, virtualPageCatalogPath, virtualPageCatalogSource } from './virtual-page-catalog.mjs'
 
 const root = path.resolve(process.argv[2])
 const output = path.resolve(process.argv[3])
@@ -29,15 +31,12 @@ for (const mapping of api.mappings.filter((mapping) => mapping.replacement)) {
   if (!mappings.has(mapping.source.path)) { mappings.set(mapping.source.path, []) }
   mappings.get(mapping.source.path).push(mapping)
 }
-const config = ts.readConfigFile(path.join(root, 'ui/tsconfig.json'), ts.sys.readFile).config
-const aliases = Object.entries(config.compilerOptions.paths).filter(([key]) => key !== '*').sort(([a], [b]) => b.length - a.length)
+const sourceAlias = createSourceAliasResolver(root, { ts, fallbackConfig: path.join(root, 'ui/tsconfig.json') })
 const local = (base) => [base, ...['.ts', '.tsx', '.mts', '.js', '.mjs', '.vue', '.json', '/index.ts', '/index.vue'].map((suffix) => base + suffix)].find((name) => fs.existsSync(path.join(root, name)) && fs.statSync(path.join(root, name)).isFile())
 function resolve(specifier, file) {
   if (specifier.startsWith('.')) { return local(path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier))) }
-  for (const [key, values] of aliases) {
-    const prefix = key.replace(/\*$/, '')
-    if (key.includes('*') ? specifier.startsWith(prefix) : specifier === key) { return local(path.posix.normalize(path.posix.join('ui', values[0].replace('*', specifier.slice(prefix.length))))) }
-  }
+  const aliased = sourceAlias.resolve(specifier, file)
+  if (aliased) { return aliased }
   if (specifier.startsWith('@zjarlin/')) {
     const name = specifier.split('/').slice(0, 2).join('/')
     const installed = path.join(root, 'ui/node_modules', name)
@@ -99,6 +98,8 @@ for (const directory of fs.readdirSync(path.join(root, componentRoot)).sort()) {
 const normalizeTag = (tag) => tag.replace(/(^|-)([a-z])/g, (_, prefix, letter) => letter.toUpperCase())
 const savedFileMethods = new Set(['excel', 'word', 'zip', 'html', 'markdown', 'json'])
 const transformed = new Map()
+const catalogSource = virtualPageCatalogSource()
+transformed.set(virtualPageCatalogPath, { path: virtualPageCatalogPath, content: catalogSource, originalSha256: hash(catalogSource), imports: [], blockers: [], changes: [{ kind: 'isolated-readonly-catalog', scope: 'empty-snapshot' }], icons: [] })
 function origin(module, name, file, seen = new Set()) {
   const target = resolve(module, file)
   if (!target || !target.endsWith('.ts') || seen.has(target)) { return { module, name, target } }
@@ -143,14 +144,21 @@ function transform(file) {
   function add(localName, module, exported = localName, typeOnly = false) {
     const resolved = origin(module, exported, file)
     const specifier = resolved.target ? relativeImport(file, resolved.target) : module
-    result.imports.push({ module: specifier, target: resolved.target, typeOnly })
+    result.imports.push({ module: specifier, target: resolved.target, typeOnly, names: [exported] })
     const statement = resolved.name === 'default' ? `import ${localName} from ${JSON.stringify(specifier)};` : `import ${typeOnly ? 'type ' : ''}{ ${resolved.name === localName ? localName : `${resolved.name} as ${localName}`} } from ${JSON.stringify(specifier)};`
     return statement
   }
   for (const block of blocks) {
     const scriptKind = file.endsWith('.tsx') || block.block?.lang === 'tsx' ? ts.ScriptKind.TSX : ts.ScriptKind.TS
     const ast = ts.createSourceFile(file, block.content, ts.ScriptTarget.Latest, true, scriptKind)
-    const importNodes = ast.statements.filter(ts.isImportDeclaration)
+    const virtualImports = inspectVirtualImports(ast, ts)
+    result.blockers.push(...virtualImports.blockers)
+    for (const node of virtualImports.imports) {
+      pending.push({ start: block.offset + node.moduleSpecifier.getStart(ast), end: block.offset + node.moduleSpecifier.end, text: JSON.stringify(relativeImport(file, virtualPageCatalogPath)) })
+      result.imports.push({ module: 'virtual:page-catalog', target: virtualPageCatalogPath, typeOnly: node.importClause.isTypeOnly, names: node.importClause.namedBindings.elements.map((item) => item.propertyName?.text ?? item.name.text) })
+      result.changes.push({ kind: 'static-readonly-page-catalog', scope: 'empty-snapshot' })
+    }
+    const importNodes = ast.statements.filter(ts.isImportDeclaration).filter((node) => !virtualImports.imports.includes(node))
     if (file === 'studio/packages/common/ui-kit/src/utils/download.ts') {
       const declaration = ast.statements.filter(ts.isVariableStatement).flatMap((statement) => [...statement.declarationList.declarations]).find((item) => ts.isIdentifier(item.name) && item.name.text === 'download0')
       if (!declaration?.initializer || !ts.isArrowFunction(declaration.initializer) || !ts.isBlock(declaration.initializer.body)) { throw new Error('原下载保存函数结构已变化，需要重新审阅适配') }
@@ -176,7 +184,7 @@ function transform(file) {
         const argument = node.arguments[0]
         if (!argument || !ts.isStringLiteral(argument)) { result.blockers.push('dynamic-module-expression'); return }
         const target = resolve(argument.text, file)
-        result.imports.push({ module: argument.text, target, typeOnly: false })
+        result.imports.push({ module: argument.text, target, typeOnly: false, names: ['*'] })
         if (target) { pending.push({ start: block.offset + argument.getStart(ast) + 1, end: block.offset + argument.end - 1, text: relativeImport(file, target) }) }
       }
       if (ts.isCallExpression(node) && node.expression.getText(ast).startsWith('import.meta.glob')) { result.blockers.push('nested-glob-expansion-required') }
@@ -189,7 +197,10 @@ function transform(file) {
       if (!declaration.moduleSpecifier || !ts.isStringLiteral(declaration.moduleSpecifier)) { continue }
       const specifier = declaration.moduleSpecifier.text
       const target = resolve(specifier, file)
-      result.imports.push({ module: specifier, target, typeOnly: declaration.isTypeOnly })
+      const names = declaration.exportClause && ts.isNamedExports(declaration.exportClause)
+        ? declaration.exportClause.elements.map(element => element.propertyName?.text ?? element.name.text)
+        : ['*']
+      result.imports.push({ module: specifier, target, typeOnly: declaration.isTypeOnly, names })
       if (target) { pending.push({ start: block.offset + declaration.moduleSpecifier.getStart(ast) + 1, end: block.offset + declaration.moduleSpecifier.end - 1, text: relativeImport(file, target) }) }
     }
     for (const node of importNodes) {
@@ -226,7 +237,7 @@ function transform(file) {
           }
           visitDownload(ast)
         }
-        result.imports.push({ module: specifier, target, typeOnly: clause?.isTypeOnly ?? false })
+        result.imports.push({ module: specifier, target, typeOnly: clause?.isTypeOnly ?? false, names: [clause?.name ? 'default' : '*'] })
         if (target) { pending.push({ start: block.offset + node.moduleSpecifier.getStart(ast) + 1, end: block.offset + node.moduleSpecifier.end - 1, text: relativeImport(file, target) }) }
       }
     }
@@ -244,7 +255,7 @@ function transform(file) {
   }
   if (parsed) {
     for (const block of [parsed.script, parsed.scriptSetup, parsed.template, ...parsed.styles].filter(Boolean)) {
-      if (block.src) { result.imports.push({ module: block.src, target: resolve(block.src, file), typeOnly: false }) }
+      if (block.src) { result.imports.push({ module: block.src, target: resolve(block.src, file), typeOnly: false, names: ['*'] }) }
     }
   }
   if (parsed?.template) {
@@ -309,12 +320,39 @@ function transform(file) {
     else { result.blockers.push('requires-script-setup-injection') }
   }
   for (const edit of pending.sort((a, b) => b.start - a.start)) { result.content = result.content.slice(0, edit.start) + edit.text + result.content.slice(edit.end) }
-  if (buildEnvironmentAccesses(result.content, file, ts, vue, dom).length) { result.blockers.push('host-build-env-required') }
+  const environment = buildEnvironmentTransform(result.content, file, ts, vue, dom)
+  if (environment.accesses.length) {
+    const sourceSha256 = hash(result.content)
+    for (const access of environment.accesses) {
+      result.changes.push({
+        kind: 'host-build-environment',
+        access: access.kind,
+        key: access.key,
+        expression: access.expression,
+        supported: access.supported,
+        ...(access.reason ? { reason: access.reason } : {}),
+        ...(access.replacement ? { replacement: access.replacement } : {}),
+        requiredKeys: access.requiredKeys,
+        source: access.source,
+        sourceSha256,
+        loc: {
+          start: { line: access.line, column: access.column, offset: access.start },
+          end: { line: access.endLine, column: access.endColumn, offset: access.end }
+        }
+      })
+    }
+    for (const edit of environment.edits.sort((left, right) => right.start - left.start || right.end - left.end)) {
+      result.content = result.content.slice(0, edit.start) + edit.text + result.content.slice(edit.end)
+    }
+  }
+  result.buildEnvironmentKeys = environment.keys
+  result.blockers.push(...environment.blockers)
   const routeCapabilities = inspectSourceRouteSource(result.content, file, { ts, vue })
   result.blockers.push(...routeCapabilities.blockers)
   result.privateContextAccesses = privateContextAccesses(result.content, file, ts, vue, dom)
-  const requiresAuthProvider = result.imports.some(item => !item.typeOnly && /\/(?:host|utils)\/auth\.ts$/.test(item.target ?? ''))
-  if (result.privateContextAccesses.length || requiresAuthProvider) { result.blockers.push('host-private-context-required') }
+  result.storageContextAccesses = storageContextAccesses(result.content, file, ts, vue, dom)
+  const blockedAuthImport = privateContextImportBlocked(result.imports)
+  if (result.privateContextAccesses.length || blockedAuthImport) { result.blockers.push('host-private-context-required') }
   // 已映射请求会移除门面导入；仍依赖门面说明下载、上传或其他传输语义尚未接通。
   if (result.imports.some((item) => !item.typeOnly && item.target === 'studio/packages/common/ui-kit/src/http/index.ts')) {
     result.blockers.push('host-http-provider-required')

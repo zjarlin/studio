@@ -6,7 +6,10 @@ import type { CanvasEventType } from '../events/event-map.mjs'
 import type { EventPayload } from '../plugin/types.d.mts'
 
 import { createHtmlApiBridge, type HtmlApiInvoker, type HtmlFileSaver, type HtmlApiUploader } from './html-api-bridge'
+import { createHtmlAuthBridge, type HtmlHostAuthPort } from './html-auth-bridge'
 import { createHtmlRouterBridge, type HtmlRouteNavigator } from './html-router-bridge'
+import { createHtmlStorageBridge } from './html-storage-bridge'
+import type { HtmlHostStoragePort, HtmlStorageScope } from './html-storage'
 import { createSourceDrawable } from './source-drawable'
 
 const KNOWN_EVENTS = new Set<string>(CANVAS_EVENT_TYPES)
@@ -47,6 +50,12 @@ const props = defineProps<{
   uploadApi?: HtmlApiUploader
   /** 宿主 Router 的受限导航入口；守卫、认证和真实匹配不进入沙箱。 */
   navigateSourceRoute?: HtmlRouteNavigator
+  /** 宿主鉴权的只读元数据与切租户端口；令牌和原生 Storage 不在此接口上。 */
+  hostAuth?: HtmlHostAuthPort
+  /** 按宿主租户、画面文档和图元节点隔离的 Storage 持久化端口。 */
+  hostStorage?: HtmlHostStoragePort
+  /** 宿主计算作用域；沙箱请求不能提交或覆盖该值。 */
+  storageScope?: (node: string) => HtmlStorageScope | undefined
   contextKey?: string | number
   renderer?: 'auto' | 'dom'
   /** 显式逐帧动画；默认由 DOM、输入、焦点和尺寸变化触发绘制。 */
@@ -86,11 +95,26 @@ const routerBridge = createHtmlRouterBridge({
   navigate: () => props.navigateSourceRoute,
   enabled: () => !props.editing
 })
+const authBridge = createHtmlAuthBridge({
+  frame: (id) => frames.get(id),
+  auth: () => props.hostAuth,
+  enabled: () => !props.editing
+})
+const storageBridge = createHtmlStorageBridge({
+  frame: (id) => frames.get(id),
+  storage: () => props.hostStorage,
+  scope: (id) => props.storageScope?.(id),
+  enabled: () => !props.editing
+})
 watch(() => props.editing, () => {
   apiBridge.cancelNode(undefined, '运行模式已改变')
   routerBridge.cancelNode(undefined, '运行模式已改变')
+  authBridge.cancelNode(undefined, '运行模式已改变')
+  storageBridge.cancelNode(undefined, '运行模式已改变')
 }, { flush: 'sync' })
 watch(() => props.navigateSourceRoute, () => routerBridge.cancelNode(undefined, '宿主路由入口已改变'), { flush: 'sync' })
+watch(() => props.hostAuth, () => authBridge.cancelNode(undefined, '宿主鉴权入口已改变'), { flush: 'sync' })
+watch([() => props.hostStorage, () => props.storageScope], () => storageBridge.cancelNode(undefined, '宿主存储入口已改变'), { flush: 'sync' })
 /** 图元脚本报 ready 之前推的消息会丢，先按节点排队，就绪后一次性补发。 */
 const ready = ref(new Set<string>())
 const contextEpoch = ref(0)
@@ -98,6 +122,8 @@ const contextEpoch = ref(0)
 watch(() => props.contextKey, () => {
   apiBridge.cancelNode(undefined, '身份已改变')
   routerBridge.cancelNode(undefined, '身份已改变')
+  authBridge.cancelNode(undefined, '身份已改变')
+  storageBridge.cancelNode(undefined, '身份已改变')
   for (const id of frames.keys()) drawable.remove(id)
   frames.clear()
   ready.value = new Set()
@@ -110,6 +136,8 @@ function bind(element: HTMLIFrameElement | null, id: string) {
   else {
     apiBridge.cancelNode(id, '图元已卸载')
     routerBridge.cancelNode(id, '图元已卸载')
+    authBridge.cancelNode(id, '图元已卸载')
+    storageBridge.cancelNode(id, '图元已卸载')
     drawable.remove(id)
     frames.delete(id)
   }
@@ -178,6 +206,8 @@ function onMessage(event: MessageEvent) {
   if (!id) return
   if (apiBridge.handle(id, event.source, data)) return
   if (routerBridge.handle(id, event.source, data)) return
+  if (authBridge.handle(id, event.source, data)) return
+  if (storageBridge.handle(id, event.source, data)) return
   if (data.kind === 'ready') {
     if (!ready.value.has(id)) ready.value = new Set([...ready.value, id])
     const item = props.items.find((entry) => entry.id === id)
@@ -221,6 +251,8 @@ window.addEventListener('message', onMessage)
 onBeforeUnmount(() => {
   apiBridge.cancelNode(undefined, '图元已卸载')
   routerBridge.cancelNode(undefined, '图元已卸载')
+  authBridge.cancelNode(undefined, '图元已卸载')
+  storageBridge.cancelNode(undefined, '图元已卸载')
   window.removeEventListener('message', onMessage)
   frames.clear()
   canvases.clear()
@@ -245,6 +277,8 @@ watch(
       if (retained.has(id)) continue
       apiBridge.cancelNode(id, '图元已卸载')
       routerBridge.cancelNode(id, '图元已卸载')
+      authBridge.cancelNode(id, '图元已卸载')
+      storageBridge.cancelNode(id, '图元已卸载')
       lastDocuments.delete(id)
       drawable.remove(id)
       delete renderers.value[id]
@@ -254,6 +288,8 @@ watch(
       if (lastDocuments.get(id) === document) continue
       apiBridge.cancelNode(id, '图元文档已改变')
       routerBridge.cancelNode(id, '图元文档已改变')
+      authBridge.cancelNode(id, '图元文档已改变')
+      storageBridge.cancelNode(id, '图元文档已改变')
       lastDocuments.set(id, document)
       drawable.remove(id)
       ready.value = new Set([...ready.value].filter((entry) => entry !== id))
@@ -302,7 +338,7 @@ defineExpose({ confirmSourceRoute })
         <iframe
           :ref="(element) => bind(element as HTMLIFrameElement | null, item.id)"
           class="html-live-frame"
-          sandbox="allow-scripts"
+          sandbox="allow-scripts allow-forms"
           referrerpolicy="no-referrer"
           :srcdoc="item.document"
           :title="`图元 ${item.id}`"

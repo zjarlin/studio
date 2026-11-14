@@ -15,12 +15,13 @@
 
 ### 当前状态（2026-11-14，优先于下方历史阶段记录）
 
-**仍未完成全量迁移，未部署、未导入生产。** 当前原始405入口中 **247可编译、158明确阻塞**；统一v2包908资产（248图元/248图纸/412 API）已通过真实Controller及SQLite完整往返，其中仅18资产有绑定哈希的浏览器证据（9组42检查）。原始405入口/796源码文件归档保留；原264份完整适配包已全部编译：228成功、36具名阻塞（另141项尚有静态阻塞）。本批最多65文件、总源码最大541305字节；编译成功不等于运行验收。14项SCSS阻塞已用锁定Sass另批适配，13项成功、1项暴露原模块顶层await；另补workspace源码解析与ECharts原首页各1项，原批报告保留。405入口中194项有必填运行输入；函数props、插槽、暴露方法、宿主路由/私有状态、AgGrid动态表达式及54处未映射HTTP调用仍需适配。
+**仍未完成全量迁移，未部署、未导入生产。** 当前原始405入口中 **252可编译、153明确阻塞**；统一包918资产（253图元/253图纸/412 API）已通过真实Controller及物理SQLite关闭重开后逐项比较、幂等和跨租户检查，其中22个图元代码有绑定最终资产哈希的浏览器证据（11组）。RuntimeCrud 已用真实多文件源码包、精确 npm 依赖锁和运行产物证明能力，资产 SHA256 为 `cdeb272c87fa9b35ba2cd429b2a15b17d7c35fa209be2713fd12c66b9c0a44c7`；最新不可变包位于 `/opt/page-symbol-assets-20261113/output/import-bundle-final-252-v1.json`，SHA256 为 `bb60c616c5505ece3e25f15608f701ab404e1a1526d2a76df4d0244c4c4a85fa`。图元资产及接口库已按全局共享保存，菜单仍由角色授权；这不放开业务接口执行权限。原始405入口/796源码文件归档保留；原264份完整适配包已全部编译：228成功、36具名阻塞（另141项尚有静态阻塞）。本批最多65文件、总源码最大541305字节；编译成功不等于运行验收。14项SCSS阻塞已用锁定Sass另批适配，13项成功、1项暴露原模块顶层await；另补workspace源码解析与ECharts原首页各1项，原批报告保留。405入口中194项有必填运行输入；函数props、插槽、暴露方法、宿主路由/私有状态、AgGrid动态表达式及剩余HTTP调用仍需适配。
 
 - 当前前后端源码上限统一为 **128文件 / 单文件128KiB / 总768KiB**；编译HTML与npm依赖图各3MiB，持久化总资产仍4MiB。旧32文件/512KiB/2MiB是初版实现值。128文件与768KiB精确UTF-8边界、超限拒绝且不改变已有资产/租户修订的SQLite测试 **2/2通过**，日志 `/tmp/symbol-source768-boundary-fixed-20261114.log`。
 - 完整Avue3.9.5/ElementPlus2.14.8/icons2.3.2/CSS生产产物2,773,709字节，95/539/293导出逐项对照、CRUD真实编辑保存、离线零请求与移除安装负样本通过（浏览器4/4）。新版3MiB compact用例保留原源码/许可证/全部工厂，懒加载、失败拒存、输入、保存重开与断网通过。外部XLSX/html2canvas功能未据此宣称验收。
 - 新增节点 `config.componentProps` 编辑入口，沿用更新、撤销重做与图纸文件保存/重开；属性面板浏览器 **6/6**、目标类型检查通过，断开update的负样本准确失败。工坊独立JSON预览输入用真实Modbus组件 **4/4**，预览值不烘焙到正式源码包。证据 `/tmp/source-native-evidence-20261114/source-component-{props,inputs}/`。
 - 修复包装组件输入丢失与生产SFC擦除必填标记；正常输入更新保留实例，删除可选字段恢复默认，删除必填字段显示缺项提示并卸载子组件、补齐后恢复。声明emits携原参数与nodeId走既有CHANGE事件。最新编译/npm/HTML模型 **63/63**、实际DrawingCanvas运行浏览器 **6/6**（DOM路径，非新增原生像素证据）；props、events、replace与required防护负样本均准确失败。日志 `/tmp/symbol-component-required-20261114.log`，证据 `/tmp/source-native-evidence-20261114/source-component-runtime/`。
+- 宿主鉴权桥已完成真实租户切换浏览器 **6/6**：真实 `TenantSelect`、会话、权限、Axios 与 `HtmlLiveLayer` 联动，首帧快照和接口请求携带登录租户，切租户后 revision 递增、iframe 重建，新请求携带 `visit-tenant-id`；普通用户不渲染选择器且不请求租户列表。浏览器版本 `151.0.7922.34`，零页面异常、零外部请求。iframe 仅暴露 `snapshot` 与 `setVisitTenantId`，不暴露 token、refresh token、Storage 或父页面 DOM；桥严格校验来源、request ID、并发、超时和取消，租户变化时销毁重建，父窗口再次校验 `super_admin`，并保持 `sandbox="allow-scripts"` 的不透明源。证据为 [proof-report.json](../../../../ui/artifacts/host-auth-canvas/proof-report.json)（SHA256 `29fdbc515d0fef51785660d9356a93036c9855c61063fcd29c24875218674846`）、[super-admin.png](../../../../ui/artifacts/host-auth-canvas/super-admin.png)、[ordinary-user.png](../../../../ui/artifacts/host-auth-canvas/ordinary-user.png)。
 - 同步全部当前平台包与宿主后，完整 `npm run build`（宿主及pages两份vue-tsc + Vite生产构建）退出0，日志 `/tmp/symbol-coherent-build-20261114.log`；源码预览/属性/运行三份目标类型检查退出0，日志 `/tmp/symbol-component-final-types-20261114.log`。同期 `npm test` 127/127、`test:catalog` 18/18通过（`/tmp/symbol-coherent-tests-20261114.log`）。此证据绑定当时稳定核心；后续路由/导出桥修改需再增量复验。
 - 该浏览器实际编译图元与带独立对象参数的图纸（2资产）进一步通过真实Controller→SQLite→关闭连接池重开→完整内容比较→重复导入→跨租户共享/隔离，日志 `/tmp/symbol-component-db-20261114.log`。另有旧编译器生成的485资产（39图元/39图纸/407 API）往返通过，`/tmp/symbol-artifact-485-20261114.log`；DataBridge原界面4/4使已有原页面证据增为6个。新编译器批量产物必须重新绑定hash和浏览器证据，不能继承旧产物的通过标记。
 
@@ -37,8 +38,8 @@
 - 主流程在最新npm/ECharts集成快照上，使用保存的新导航与地区产物完成原生画布 **6/6**：父canvas绘制、真实输入、旋转缩放、状态保留、静止调度、Teleport回退及卸载。证明记录包含导航/地区产物hash，完整结束标记与零外网请求；日志 `/tmp/symbol-native-hash-proof-20261114.log`，证据 `/tmp/source-native-evidence-20261114/source-native/checks.json`。
 
 - 统一247原稿的首版908资产包因RuntimeCrud宽1180超过普通图元1024上限被后端拒绝（`/tmp/symbol-final-247-artifact-db-20261114.log`）。已修为1024并补生产者及聚合端真实symbol/scene/API校验，RuntimeCrud浏览器重验 **6/6**，原HTML与源码不变。搜索/分页/增删改/权限/晚响应/卸载走真实输入与5个登记接口；设备 空间是明确标注的fixture资源，不能当作生产资源配置。
-- 最终不可变产物 `/opt/page-symbol-assets-20261113/output/import-bundle-final-247-v2.json`，SHA256 `bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`，**908资产真实Controller→SQLite→关闭重开→逐项完整比较→幂等→全局图元共享/业务租户隔离通过**。日志 `/tmp/symbol-final-247-v2-bounded-db-20261114.log`，退出0，测试159.213秒。两个中间尝试被Ktor包装器默认60秒终止；通用协程JVM属性无效，最终只把这条显式大包测试改为有五分钟上限的TestApplication并在finally清理，未改生产超时或断言。
-- 最新预处理：包内SCSS、内嵌图片与SVG保真转换已补；SCSS原DemoScreen浏览器 **4/4**，字号篡改负样本失败。聚合校验/partial proof/哈希错配等 **7项**通过。剩余逐项报告见 [remaining-blockers-final-247-v2.json](../../../scripts/page-symbols/evidence/remaining-blockers-final-247-v2.json)。旧264批次保留其实际npmLock，不追认新peer解析器；412个接口声明入库不等于412个生产端点都已执行。
+- 当前不可变产物 `/opt/page-symbol-assets-20261113/output/import-bundle-final-252-v1.json`，SHA256 `bb60c616c5505ece3e25f15608f701ab404e1a1526d2a76df4d0244c4c4a85fa`，**918资产真实Controller→SQLite→关闭重开→逐项完整比较→幂等→全局图元共享/业务租户隔离通过**。配置 SHA256 `0622a3672541fd23abdd140f8b96c556e41aca3ece40c7ab70d3b5ccaed5d630`。定向后端测试 1/1 通过、退出0、耗时150215ms，结果为 `SOURCE_ARTIFACT_IMPORT assets=918 symbols=253 reopened=true shared=true idempotent=true`。
+- 最新预处理：包内SCSS、内嵌图片与SVG保真转换已补；SCSS原DemoScreen浏览器 **4/4**，字号篡改负样本失败。聚合校验/partial proof/哈希错配等 **7项**通过。最新153项阻塞报告为 `/opt/page-symbol-assets-20261113/output/remaining-blockers-final-252-v1.json`，SHA256 `f43348e96f65061f83d4d4dd8d516c4aae2e8a71527facf2874e14dc6a8199`；历史副本 [remaining-blockers-final-247-v2.json](../../../scripts/page-symbols/evidence/remaining-blockers-final-247-v2.json) 保留。旧264批次保留其实际npmLock，不追认新peer解析器；412个接口声明入库不等于412个生产端点都已执行。
 
 后续历史记录保留当时诊断与命令；数量、预算和完成状态以本节及最新实际报告为准。
 
@@ -152,14 +153,16 @@
 
 ## 验收命令与交付证据
 
-以下是验收入口；M 与前端夹具 B 已实现，P 的源码包持久化闭环仍未完成；命令列在这里不表示通过。安装、测试、构建和浏览器验收统一在 182 TeamCity 构建机执行。
+以下是验收入口。M、G、H 已实际执行；P 已通过当前 918 资产的 Controller 与 SQLite 物理重开闭环，但 PostgreSQL 只验证了隔离实例，不能写成生产库验收。命令列在这里不表示完整 feature 已通过。安装、测试、构建和浏览器验收统一在 182 TeamCity 构建机执行。
 
 | 标记 | 工作目录 | 命令 | 状态与职责 |
 | --- | --- | --- | --- |
 | M | 消费仓库根 | `node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs` | 已实现：文件集、依赖、TS 编译、诊断；旧资产兼容由编辑器模型回归覆盖 |
-| P | 消费仓库根 | `./kotlin test -m iot-scada` | 既有命令，源码包持久化、租户权限、版本与冲突用例待新增 |
-| B | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-code-in-database.mjs` | 已实现工坊前端内存保存夹具；真实数据库与原生绘制尚未接入 |
+| P | 消费仓库根 | `./kotlin test -m iot-scada` | 当前 918资产 Controller/SQLite 完整往返、幂等、全局共享与跨租户边界已通过；PostgreSQL 隔离迁移通过，生产库未验证 |
+| B | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-code-in-database.mjs` | 工坊前端夹具；不能单独代替数据库、角色授权和 Canvas 绘制证据 |
 | R | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser` | 既有 ComponentLayer 回归命令，不能代替 B |
+| G | 消费仓库 `ui/` | `npm run test:host-auth-canvas:types` | 宿主鉴权桥与真实租户选择夹具类型检查，已通过 |
+| H | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome npm run test:host-auth-canvas:browser` | 真实租户切换、请求头、iframe 重建、权限门控与零异常；已通过 **6/6** |
 
 每个场景引用上述标记。交付记录必须包含基线提交、构建及浏览器环境、执行命令与原始结果。浏览器证据包含组件渲染态截图、canvas 区域采样、真实点击/输入、更新与卸载验证，并通过负样本证明断言会失败。普通 DOM 覆盖层可见不算 canvas 已绘制。
 

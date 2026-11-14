@@ -11,6 +11,7 @@ import { wrapBareSvgFragment } from './svg-fragment.mjs'
 import { sourceDrawableScript } from '../core/source-drawable-runtime.mjs'
 import { validateUploadEntries } from '../core/html-upload.mjs'
 import { validateExportFile } from '../core/html-export.mjs'
+import { HOST_BUILD_CONFIG_KEYS, buildConfigurationSnapshot, isHostBuildConfigKey } from './build-config.mjs'
 
 /**
  * 运行期直接注入 HTML 的变量，写 `{{ value }}` 就能取值，不需要先声明参数。
@@ -1076,7 +1077,7 @@ function positionOf(source, offset) {
  *
  * - `sanitizeHtmlSymbol` → `htmlSymbolDataUrl` → `LeaferImage`：删掉一切可执行内容，
  *   排版一帧后当图片画。选择/拖拽/缩放/旋转/导出/缩略图都走这条，图上永远没有脚本。
- * - `htmlLiveDocument` → 宿主 `<iframe sandbox="allow-scripts">`：保留作者的
+ * - `htmlLiveDocument` → 宿主 `<iframe sandbox="allow-scripts allow-forms">`：保留作者的
  *   `<script>`、`<canvas>` 与内联 SVG 脚本，由浏览器真正执行，能画逐帧动画、能响应
  *   `postMessage` 推送的读数。这条路径只用于「运行态显示」，不进快照、不进导出。
  *
@@ -1085,11 +1086,12 @@ function positionOf(source, offset) {
  * 要真正跑脚本，只有「独立浏览上下文」这一条路。
  *
  * 安全边界由三件套保证，缺一不可：
- * 1. `sandbox="allow-scripts"`（**不带** `allow-same-origin`）→ 文档源是 opaque origin，
+ * 1. `sandbox="allow-scripts allow-forms"`（**不带** `allow-same-origin`）→ 文档源是 opaque origin，
  *    读不到父页面 DOM/Cookie/localStorage，也拿不到 `window.parent` 的任何数据；
  * 2. 文档内 `<meta http-equiv="Content-Security-Policy">` → `default-src 'none'`，
  *    只放行内联脚本与内联样式；外链脚本、`fetch`、`XHR`、`sendBeacon`、`<img src=http>`
- *    全部被浏览器拦下（实测 `LOCKED_net = BLOCKED`）；
+ *    全部被浏览器拦下（实测 `LOCKED_net = BLOCKED`）。`allow-forms` 只让 submit 事件
+ *    进入页面脚本，`form-action 'none'` 仍禁止任何真实表单导航；
  * 3. 只能通过 `postMessage` 与父页面通信 —— 宿主决定推什么、收什么。
  *
  * 因此「放行 `<script>`」不会变成数据外泄通道，也不会污染工作台样式（iframe 有自己的文档）。
@@ -1179,7 +1181,9 @@ export function htmlLiveDocument(input) {
   const style = `${HTML_LIVE_BASE_STYLE}${pageStyle}${input?.palette ? paletteStyle(input.palette) : ''}`
   // 桥接脚本必须在作者脚本之前：作者要能直接用 `scada.onMessage`。
   // 作者脚本放 body 末尾，保证取元素时 DOM 已经存在。
-  const bridge = `<script>${htmlLiveBridgeScript()}</script>`
+  const buildConfig = buildConfigurationSnapshot(input?.html, input?.buildConfig)
+  const storageSnapshot = htmlSymbolStorageSnapshot(input?.storageSnapshot)
+  const bridge = `<script>${htmlLiveBridgeScript(buildConfig, storageSnapshot)}</script>`
   const runtimeTags = runtimeScripts
     .map((url) => `<script src="${escapeAttribute(String(url))}"></script>`)
     .join('')
@@ -1201,14 +1205,67 @@ export function htmlLiveDocument(input) {
  * - `scada.latest`：最近一次推送的载荷，脚本首帧就能读到当前读数；
  * - `scada.ready()`：显式告诉宿主可以开始推送（宿主也会在 `load` 时兜底触发）。
  */
-export function htmlLiveBridgeScript() {
+function safeScriptJson(value) {
+  return JSON.stringify(value)
+    .replaceAll('<', '\\u003c')
+    .replaceAll('\u2028', '\\u2028')
+    .replaceAll('\u2029', '\\u2029')
+}
+
+/**
+ * 校验进入沙箱的同步只读存储快照。
+ *
+ * 父桥已经按租户、文档和图元裁剪过命名空间，这里再做一次边界检查，防止调用方
+ * 误把整个宿主 Storage 传进来。条目按 key 稳定排序，结果可确定性序列化。
+ */
+export function htmlSymbolStorageSnapshot(input) {
+  const empty = { local: {}, session: {} }
+  if (input == null) return empty
+  if (typeof input !== 'object' || Array.isArray(input)) throw new Error('HTML 图元存储快照必须是对象')
+  const result = { local: {}, session: {} }
+  let entries = 0
+  let bytes = 0
+  for (const area of ['local', 'session']) {
+    const values = input[area]
+    if (values == null) continue
+    if (typeof values !== 'object' || Array.isArray(values)) throw new Error(`HTML 图元 ${area} 存储快照必须是对象`)
+    for (const key of Object.keys(values).sort()) {
+      if (!key || key.length > 512 || key.includes('\u0000')) throw new Error('HTML 图元存储快照键无效')
+      const value = values[key]
+      if (typeof value !== 'string') throw new Error('HTML 图元存储快照值必须是字符串')
+      const size = new TextEncoder().encode(value).byteLength
+      if (size > 1024 * 1024) throw new Error('HTML 图元存储快照单值不得超过 1 MiB')
+      entries += 1
+      bytes += size
+      if (entries > 512 || bytes > 4 * 1024 * 1024) throw new Error('HTML 图元存储快照超过 512 项或 4 MiB')
+      result[area][key] = value
+    }
+  }
+  return result
+}
+
+export function htmlLiveBridgeScript(buildConfig = {}, storageSnapshot = { local: {}, session: {} }) {
+  if (buildConfig == null || typeof buildConfig !== 'object' || Array.isArray(buildConfig)) { throw new Error('构建配置必须是对象') }
+  const exposedStorageSnapshot = htmlSymbolStorageSnapshot(storageSnapshot)
+  const exposedBuildConfig = {}
+  for (const key of HOST_BUILD_CONFIG_KEYS) {
+    const value = buildConfig[key]
+    if (value === undefined) { continue }
+    if (!isHostBuildConfigKey(key) || (typeof value !== 'string' && typeof value !== 'boolean')) { throw new Error('构建配置包含非法键或值') }
+    exposedBuildConfig[key] = value
+  }
   return (
     `(function(){` +
     `var listeners=[];` +
     `var scada=window.scada=window.scada||{};` +
+    `Object.defineProperty(scada,'buildConfig',{value:Object.freeze(${safeScriptJson(exposedBuildConfig)}),writable:false,configurable:false,enumerable:true});` +
+    // 初始快照在作者脚本求值前同步挂到 localStorage/sessionStorage；Storage 对象本身
+    // 始终是沙箱私有 facade，父窗口原生对象、Cookie 与鉴权令牌都不跨边界。
+    `var storageData={local:Object.assign(Object.create(null),${safeScriptJson(exposedStorageSnapshot.local)}),session:Object.assign(Object.create(null),${safeScriptJson(exposedStorageSnapshot.session)})};` +
+    `var storagePending=new Map(),storageQueue=Promise.resolve(),storageErrorListeners=[],storageRevision={local:0,session:0},storageLastError=null;` +
     `var validateUploadEntries=${validateUploadEntries.toString()};` +
     `var validateExportFile=${validateExportFile.toString()},exportBytes=0,exportCount=0;` +
-    `var pending=new Map(),navPending=new Map(),downloads=new WeakMap(),routeConfirmHandler=null,sequence=0,prefix=Math.random().toString(36).slice(2);` +
+    `var pending=new Map(),navPending=new Map(),authPending=new Map(),downloads=new WeakMap(),routeConfirmHandler=null,sequence=0,prefix=Math.random().toString(36).slice(2);` +
     `function jsonSnapshot(value){var seen=new Set(),nodes=0;function copy(item,depth){` +
     `if(++nodes>10000||depth>16)throw new Error('接口变量结构过大');` +
     `if(item===null||typeof item==='string'||typeof item==='boolean'||typeof item==='number'&&Number.isFinite(item))return item;` +
@@ -1219,6 +1276,34 @@ export function htmlLiveBridgeScript() {
     `seen.delete(item);return result}return copy(value,0)}` +
     `function cancel(id){try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'api-cancel',requestId:id},'*')}catch(e){}}` +
     `function cancelNav(id){try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'source-route-cancel',requestId:id},'*')}catch(e){}}` +
+    `function cancelAuth(id){try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'host-auth-cancel',requestId:id},'*')}catch(e){}}` +
+    `function cancelStorage(id){try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'storage-cancel',requestId:id},'*')}catch(e){}}` +
+    `function storageArea(value){if(value!=='local'&&value!=='session')throw new Error('HTML 图元存储区域无效');return value}` +
+    `function storageKey(value){value=String(value);if(!value||value.length>512||value.indexOf('\\u0000')>=0)throw new Error('HTML 图元存储键必须为 1 至 512 字符且不能包含 NUL');return value}` +
+    `function storageValue(value){value=String(value);if(new TextEncoder().encode(value).byteLength>1048576)throw new Error('HTML 图元存储值不得超过 1 MiB');return value}` +
+    `function reportStorageError(error){storageLastError=error instanceof Error?error:new Error(String(error));for(var i=0;i<storageErrorListeners.length;i++){try{storageErrorListeners[i](storageLastError)}catch(e){}}}` +
+    `function attachStorageError(task){task.catch(reportStorageError);return task}` +
+    `function storageRequest(method,input){return new Promise(function(resolve,reject){` +
+    `if(storagePending.size>=16){reject(new Error('图元存储请求过多'));return}` +
+    `var id=prefix+'_storage_'+(++sequence),timer=setTimeout(function(){storagePending.delete(id);cancelStorage(id);reject(new Error('图元存储请求超时'))},5000);` +
+    `storagePending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
+    `var message={channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'storage-request',requestId:id,method:method,area:input.area};` +
+    `if(Object.prototype.hasOwnProperty.call(input,'key'))message.key=input.key;` +
+    `if(Object.prototype.hasOwnProperty.call(input,'value'))message.value=input.value;` +
+    `try{parent.postMessage(message,'*')}catch(error){clearTimeout(timer);storagePending.delete(id);reject(error)}` +
+    `})}` +
+    `function queueStorage(method,input){var task=storageQueue.then(function(){return storageRequest(method,input)});storageQueue=task.catch(function(){});return task}` +
+    `function setStorage(area,key,value){area=storageArea(area);key=storageKey(key);value=storageValue(value);var values=storageData[area],had=Object.prototype.hasOwnProperty.call(values,key),previous=values[key],revision=++storageRevision[area];values[key]=value;return attachStorageError(queueStorage('set',{area:area,key:key,value:value}).catch(function(error){if(storageRevision[area]===revision){if(had)values[key]=previous;else delete values[key]}throw error}))}` +
+    `function removeStorage(area,key){area=storageArea(area);key=storageKey(key);var values=storageData[area],had=Object.prototype.hasOwnProperty.call(values,key),previous=values[key],revision=++storageRevision[area];delete values[key];return attachStorageError(queueStorage('remove',{area:area,key:key}).catch(function(error){if(storageRevision[area]===revision&&had)values[key]=previous;throw error}))}` +
+    `function clearStorage(area){area=storageArea(area);var values=storageData[area],previous=Object.assign({},values),revision=++storageRevision[area];for(var key in values)delete values[key];return attachStorageError(queueStorage('clear',{area:area}).catch(function(error){if(storageRevision[area]===revision)storageData[area]=previous;throw error}))}` +
+    `function storageFacade(area){var facade={};Object.defineProperties(facade,{length:{get:function(){return Object.keys(storageData[area]).length}},getItem:{value:function(key){key=String(key);return Object.prototype.hasOwnProperty.call(storageData[area],key)?storageData[area][key]:null}},setItem:{value:function(key,value){setStorage(area,key,value)}},removeItem:{value:function(key){removeStorage(area,key)}},clear:{value:function(){clearStorage(area)}},key:{value:function(index){var keys=Object.keys(storageData[area]).sort();return Number.isInteger(index)&&index>=0&&index<keys.length?keys[index]:null}}});return facade}` +
+    `function installStorage(name,area){var facade=storageFacade(area);try{Object.defineProperty(window,name,{configurable:true,enumerable:false,get:function(){return facade}})}catch(error){try{window[name]=facade}catch(e){}}}` +
+    `installStorage('localStorage','local');installStorage('sessionStorage','session');` +
+    `Object.defineProperty(scada,'storage',{writable:false,configurable:false,enumerable:true,value:Object.freeze({` +
+    `snapshot:function(){return {local:Object.assign({},storageData.local),session:Object.assign({},storageData.session)}},` +
+    `set:function(area,key,value){return setStorage(area,key,value)},remove:function(area,key){return removeStorage(area,key)},clear:function(area){return clearStorage(area)},` +
+    `onError:function(fn){if(typeof fn!=='function')throw new Error('存储错误处理器必须是函数');storageErrorListeners.push(fn);return function(){var index=storageErrorListeners.indexOf(fn);if(index>=0)storageErrorListeners.splice(index,1)}},` +
+    `lastError:function(){return storageLastError}})});` +
     `scada.navigate=function(method,to){return new Promise(function(resolve,reject){` +
     `if(method!=='push'&&method!=='replace'){reject(new Error('图元导航方法不受支持'));return}` +
     `if(navPending.size>=4){reject(new Error('图元并发导航请求过多'));return}` +
@@ -1232,6 +1317,15 @@ export function htmlLiveBridgeScript() {
     `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'source-navigate',requestId:id,method:method,to:target},'*')}catch(error){clearTimeout(timer);navPending.delete(id);reject(error)}` +
     `})};` +
     `scada.onRouteConfirm=function(fn){if(typeof fn!=='function')throw new Error('路由确认处理器必须是函数');routeConfirmHandler=fn;return function(){if(routeConfirmHandler===fn)routeConfirmHandler=null}};` +
+    // 鉴权只开放两个动作；父窗口会再次校验角色和来源，且不会返回令牌或存储对象。
+    `scada.hostAuth=function(method,input){return new Promise(function(resolve,reject){` +
+    `if(method!=='snapshot'&&method!=='setVisitTenantId'){reject(new Error('宿主鉴权方法不受支持'));return}` +
+    `if(authPending.size>=2){reject(new Error('图元并发鉴权请求过多'));return}` +
+    `var tenantId=input&&typeof input==='object'?input.tenantId:undefined;` +
+    `var id=prefix+'_auth_'+(++sequence),timer=setTimeout(function(){authPending.delete(id);cancelAuth(id);reject(new Error('宿主鉴权请求超时'))},6000);` +
+    `authPending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'host-auth-request',requestId:id,method:method,tenantId:tenantId},'*')}catch(error){clearTimeout(timer);authPending.delete(id);reject(error)}` +
+    `})};` +
     `scada.invokeApi=function(code,variables){return new Promise(function(resolve,reject){` +
     `if(typeof code!=='string'||!/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(code)){reject(new Error('接口资产标识无效'));return}` +
     `if(pending.size>=64){reject(new Error('图元并发请求过多'));return}` +
@@ -1265,7 +1359,9 @@ export function htmlLiveBridgeScript() {
     `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'file-export',requestId:id,blob:blob,fileName:fileName,mimeType:mimeType},'*')}catch(error){clearTimeout(timer);pending.delete(id);release();reject(error)}` +
     `})};` +
     `window.addEventListener('pagehide',function(){pending.forEach(function(item,id){clearTimeout(item.timer);cancel(id);item.reject(new Error('图元已卸载'))});pending.clear();` +
-    `navPending.forEach(function(item,id){clearTimeout(item.timer);cancelNav(id);item.reject(new Error('图元已卸载'))});navPending.clear()});` +
+    `storagePending.forEach(function(item,id){clearTimeout(item.timer);cancelStorage(id);item.reject(new Error('图元已卸载'))});storagePending.clear();` +
+    `navPending.forEach(function(item,id){clearTimeout(item.timer);cancelNav(id);item.reject(new Error('图元已卸载'))});navPending.clear();` +
+    `authPending.forEach(function(item,id){clearTimeout(item.timer);cancelAuth(id);item.reject(new Error('图元已卸载'))});authPending.clear()});` +
     `scada.latest=null;` +
     `scada.onMessage=function(fn){if(typeof fn==='function')listeners.push(fn)};` +
     `scada.emit=function(type,detail){` +
@@ -1314,6 +1410,8 @@ export function htmlLiveBridgeScript() {
     `var handler=routeConfirmHandler;if(!handler){replyConfirm(true);return}` +
     `Promise.resolve().then(function(){return handler(route)}).then(function(confirmed){if(typeof confirmed!=='boolean')throw new Error('路由确认处理器必须返回布尔值');replyConfirm(confirmed)}).catch(function(error){replyConfirm(false,error&&error.message?error.message:'路由确认失败')});return}` +
     `if(data.kind==='source-route-result'){var nav=navPending.get(data.requestId);if(!nav)return;navPending.delete(data.requestId);clearTimeout(nav.timer);if(data.accepted)nav.resolve(data.route);else nav.reject(new Error(String(data.error||'宿主拒绝导航')));return}` +
+    `if(data.kind==='host-auth-result'){var auth=authPending.get(data.requestId);if(!auth)return;authPending.delete(data.requestId);clearTimeout(auth.timer);if(data.ok)auth.resolve(data.value);else auth.reject(new Error(String(data.error||'宿主鉴权请求失败')));return}` +
+    `if(data.kind==='storage-result'){var store=storagePending.get(data.requestId);if(!store)return;storagePending.delete(data.requestId);clearTimeout(store.timer);if(data.ok)store.resolve(data.value);else store.reject(new Error(String(data.error||'宿主存储请求失败')));return}` +
     `if(data.kind==='api-result'){var item=pending.get(data.requestId);if(!item)return;pending.delete(data.requestId);clearTimeout(item.timer);if(data.ok){if(data.value instanceof Blob&&typeof data.downloadTicket==='string')downloads.set(data.value,data.downloadTicket);item.resolve(data.value)}else item.reject(new Error(String(data.error||'接口调用失败')));return}` +
     `if(data.kind==='source-config'||data.kind==='source-ack')return;` +
     `scada.latest=data.payload==null?null:data.payload;` +

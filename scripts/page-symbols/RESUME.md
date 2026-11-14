@@ -216,3 +216,23 @@ SHA256：`bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`。
 - 先前v2两次尝试触发Ktor测试包装器60秒上限，通用协程JVM属性不能覆盖。测试已改显式TestApplication+五分钟withTimeout+finally停止，无生产代码/断言放宽。下次直接运行现有测试，不加猜测性JVM超时参数。
 - 247/405可编译、158阻塞；18资产9组42条浏览器检查。源包与运行输入、完整业务页面/接口等未验收范围仍如逐项报告，不能标记全量完成或直接替换生产入口。
 - 下一切片从remaining-blockers-final-247-v2.json定位：宿主导航/私有状态/构建环境、函数参数/插槽/expose、剩余HTTP、动态执行依赖/worker/顶层await等。未部署，未写生产。
+
+### 2026-11-14 宿主鉴权桥完成与下一断点
+
+- 真实 `TenantSelect`、会话、permissions、Axios、`HtmlLiveLayer` 和沙箱 iframe 的租户切换浏览器证明 **6/6** 通过，浏览器 `151.0.7922.34`，零页面异常、零外部请求。首帧与请求携带登录租户；切到租户 2 后 revision `0→1`、iframe 重新挂载、新请求携带 `visit-tenant-id: 2`；普通用户不渲染选择器且不请求租户列表。
+- iframe 仅暴露 `snapshot` 与 `setVisitTenantId`，不暴露 token、refresh token、Storage 或父页面 DOM；来源、request ID、并发、超时、取消均有严格校验，租户变化销毁重建，父窗口复核 `super_admin`，并保持 `sandbox="allow-scripts"` 的不透明源。单元测试 **5/5**，canvas-kernel 定向集合 **53/53**。
+- 命令 `npm run test:host-auth-canvas:types` 通过；`CHROME_EXECUTABLE=/path/to/chrome npm run test:host-auth-canvas:browser` 通过 6/6。verifier SHA256 `a58919a0c1da6845d0d89e5761badc87dc374e1637a4bf388ffe9cd192d7c1e5`。证据目录 `ui/artifacts/host-auth-canvas/`：报告 `29fdbc515d0fef51785660d9356a93036c9855c61063fcd29c24875218674846`，超管截图 `e62d75066d426a3ccc3b161a54db83e450d7231155b02ebda95d0becd107f4f9`，普通用户截图 `82dc100cabd4a5d729c318c08ca611f55b64828d9947c33dab4217818052dc45`。远端 `/opt/page-symbol-assets-20261113/ui/artifacts/host-auth-canvas/` 与本地一致。
+- 908 V2 包继续以 SHA256 `bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c` 为准，不重跑已通过的完整 DB 导入。RuntimeCrud 多文件/npm 资产 SHA256 `cdeb272c87fa9b35ba2cd429b2a15b17d7c35fa209be2713fd12c66b9c0a44c7`。
+- 下一只读审计 `/tmp/page-symbol-blockers-audit.json` SHA256 `50c02648b484916f686320b52e75c73bb81ef39520aab9d58c952b89631f14fe`，共 101 入口、199 blocker occurrences。canonical primary partition：uninstalled-package 12、unresolved 9、host-build-env-required 40、host-private-context-required 8、host-http-provider-required 26、host-component-provider-required 4、host-route-capability-required 1、permission-bridge-required 1。先处理 12+9，再处理构建环境；每切片必须在 182 单独验收。
+- 当前仍为 247/405 可编译、158 明确阻塞；未部署、未写生产库，不能标记全量迁移完成。
+
+### 2026-11-14 252/918 当前断点
+
+- 定向 v4 已完成 `source-2b72cb59d92e4482e87a` 的多文件源码、npm 依赖、Canvas 运行与 12 项浏览器证据；原图元 artifact SHA256 为 `ff503ab3430237fc701d7b080c447fc0795ca76c7f2d56bbcaa9bee2d3a70e3c`，证据文件 SHA256 为 `5d994d0af45cbada7de014f5d6a3752200f973cde0702e34b9835b09c5b15511`。当前为 **252/405 可编译、153 明确阻塞**。
+- 最新不可变包 `/opt/page-symbol-assets-20261113/output/import-bundle-final-252-v1.json`，918资产 = 253 SYMBOL + 253 SCREEN + 412 API，大小471466528字节，SHA256 `bb60c616c5505ece3e25f15608f701ab404e1a1526d2a76df4d0244c4c4a85fa`。配置 `/opt/page-symbol-assets-20261113/output/final-bundle-config-252-v1.json` SHA256 `0622a3672541fd23abdd140f8b96c556e41aca3ece40c7ab70d3b5ccaed5d630`。
+- 聚合校验确认 253 SYMBOL、253 SCREEN、412 API，`productionWritePerformed=false`；v4 artifact 和 12 项浏览器证据已进入 provenance，仅新增 v4 的 SYMBOL/SCREEN 两项，无删除、无重复。`verify-final-bundle.mjs` 的 1 suite、7 个正负场景全部通过。当前 22 个图元代码有与最终资产 hash 绑定的浏览器证据，共11组。
+- 真实 Controller 导入、关闭物理 SQLite 后重开、逐项内容比较、图元跨租户共享、业务接口租户隔离及幂等均通过：`SOURCE_ARTIFACT_IMPORT assets=918 symbols=253 reopened=true shared=true idempotent=true`。测试 1/1 通过、退出0、耗时150215ms；本次验收只使用临时SQLite，未写生产数据库。
+- 最新阻塞报告 `/opt/page-symbol-assets-20261113/output/remaining-blockers-final-252-v1.json` SHA256 `f43348e96f65061f83d4d4dd8d516c4aae2e8a71527facf2874e14dc6a8199`。153入口的能力分类含重叠：路由表58、构建环境48、私有上下文47、HTTP provider29、组件 provider19、未安装包18、未解析11、编译执行10、编译导入8、编译模块1、未知全局组件1、权限桥1，不能直接相加。
+- 未安装依赖只读审计 `/tmp/page-symbol-uninstalled-audit-20261114.json` SHA256 `2d03d3410476d428e43024029acaa8042805c9bb8ebce0a17308e44a271f820c`：17入口、20次阻塞；`@/locales`/`@/features` 是源码 alias，`virtual:page-catalog` 需要 Vite 虚拟模块/插件式适配，可通过 npm 安装解决的问题为0。
+- `source-aliases.test.mjs` 4/4、`virtual-page-catalog.test.mjs` 22/22、archive-source/source-api 6/6、locked-dependencies 6/6 已通过。下一切片在独立输出目录用真实模板入口验证 owner-aware alias 与虚拟模块转换的闭包，再处理宿主构建/私有上下文、HTTP/组件 provider、路由表与其余编译失败，不覆盖当前918包。
+- 编译与后端导入成功不等于完整功能完成：只有22个图元代码有浏览器证据，完整现有页面替换、全部接口真实执行、角色菜单授权与Canvas逐页对等仍待验收。未部署、未重启生产、未写生产数据库，目标保持进行中。

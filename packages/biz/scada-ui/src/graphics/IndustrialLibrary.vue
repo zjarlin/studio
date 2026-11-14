@@ -76,6 +76,8 @@ const props = withDefaults(
     plugins?: CanvasPlugin[]
     catalog?: SymbolDefinition[]
     document?: DrawingScene
+    /** 宿主画面的稳定标识；透传给图元私有 Storage 隔离。 */
+    documentKey?: string | number
     managed?: boolean
     mode?: 'edit' | 'run'
     saving?: boolean
@@ -960,6 +962,7 @@ function openFile(event: Event) {
           <DrawingCanvas
             ref="canvas"
             :scene="displayScene"
+            :document-key="documentKey"
             :selected-id="selectedId"
             :editing="editing"
             :label="t('title')"

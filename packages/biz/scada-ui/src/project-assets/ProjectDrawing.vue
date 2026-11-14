@@ -812,6 +812,7 @@ onBeforeUnmount(() => {
       v-if="document && !loading"
       ref="editor"
       :document="document"
+      :document-key="props.viewId"
       :catalog="catalog"
       :plugins="props.plugins"
       managed

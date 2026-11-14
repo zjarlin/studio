@@ -7,6 +7,8 @@ import {
   htmlSymbolLiveViewport,
   htmlSymbolPageBaseStyle
 } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
+import { hostBuildConfiguration } from '../../../../common/canvas-kernel/src/template/build-config.mjs'
+import { appConfig } from '@ui-kit/host'
 import { symbolPalette, type SymbolState } from './catalog.mjs'
 import { vueSymbolRuntimeScripts } from './symbol-vue-runtime.mjs'
 
@@ -14,7 +16,8 @@ import { vueSymbolRuntimeScripts } from './symbol-vue-runtime.mjs'
 //
 // 有脚本时必须跑起来（否则作者写的 canvas 动画在预览里是空白，等于没有所见即所得），
 // 所以分两条路径：无脚本的走 `sandbox=""` 的纯排版沙箱；有脚本的走
-// `sandbox="allow-scripts"` + 文档内 CSP 的实时沙箱（与运行态同一个 htmlLiveDocument）。
+// `sandbox="allow-scripts allow-forms"` + 文档内 CSP 的实时沙箱（与运行态同一个 htmlLiveDocument）。
+// 放行 forms 让 `@submit.prevent` 等页面事件执行；CSP 的 form-action 'none' 仍禁止真实导航。
 // 两条路径都用 iframe 而不是 v-html：图元的 body/html 选择器与全局字体不会污染工作台，
 // 也不需要 html-in-canvas 新 API（Electron 与旧 Chromium 都要能显示）。
 const props = withDefaults(
@@ -55,7 +58,8 @@ const document = computed(() => {
         width: props.width,
         height: props.height,
         palette: palette.value,
-        runtimeScripts: vueSymbolRuntimeScripts(props.html)
+        runtimeScripts: vueSymbolRuntimeScripts(props.html),
+        buildConfig: hostBuildConfiguration(appConfig)
       }).document
     } catch {
       // 构建失败（外部资源等）回落到静态排版，错误信息由编辑器下方给出。
@@ -120,7 +124,7 @@ onBeforeUnmount(() => observer?.disconnect())
       >
         <iframe
           class="html-symbol-stage__frame"
-          :sandbox="hasScript ? 'allow-scripts' : ''"
+          :sandbox="hasScript ? 'allow-scripts allow-forms' : ''"
           referrerpolicy="no-referrer"
           :srcdoc="document"
           title="HTML 图元预览"

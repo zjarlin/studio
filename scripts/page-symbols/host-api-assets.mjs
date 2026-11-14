@@ -90,6 +90,9 @@ const mappings = plans.apiMappings.map((mapping) => {
       const name = property.name.getText(ast).replace(/^['"]|['"]$/g, '')
       const value = ts.isPropertyAssignment(property) ? property.initializer : property.name
       if (name === 'url') { content.url = urlPart(value, true); continue }
+      // 图元请求始终由宿主真实传输执行；源码显式 mode:'api' 只影响旧客户端选 demo/api，
+      // 对 host transport 是无操作。demo 或其他模式不得被静默提升成真实请求。
+      if (name === 'mode' && ts.isStringLiteral(value) && value.text === 'api') { continue }
       if (!['params', 'data'].includes(name)) { throw new Error(`request-option-requires-adapter:${name}`) }
       if (multipart && name === 'data') { uploadData = value.getText(ast); continue }
       content[name] = `{{${name}}}`
@@ -116,7 +119,9 @@ const mappings = plans.apiMappings.map((mapping) => {
       for (const property of options.properties) {
         if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) { throw new Error('spread-request-options') }
         const name = property.name.getText(ast).replace(/^['"]|['"]$/g, '')
+        const value = ts.isPropertyAssignment(property) ? property.initializer : property.name
         if (name === 'url') { continue }
+        if (name === 'mode' && ts.isStringLiteral(value) && value.text === 'api') { continue }
         if (!['params', 'data'].includes(name)) { throw new Error(`request-option-requires-adapter:${name}`) }
         shape[name] = `{{${name}}}`
         variables[name] = (ts.isPropertyAssignment(property) ? property.initializer : property.name).getText(ast)

@@ -153,7 +153,10 @@ export const HTML_LIVE_REPLY: string
 /** invokeApi(code, JSON) → Promise<JSON|Blob>；saveFile(原Blob, 文件名, MIME?) → Promise<void>，票据单次有效。 */
 /** exportFile(自生成Blob, UTF-8文件名, MIME?) → Promise<void>；16MiB单文件，4份/32MiB并发，宿主保存。 */
 /** uploadApi(code, FormData, JSON变量?) → Promise<宿主upload原响应>；文件与字符串按原顺序保留。 */
-export function htmlLiveBridgeScript(): string
+export function htmlLiveBridgeScript(
+  buildConfig?: Record<string, string | boolean>,
+  storageSnapshot?: { local?: Record<string, string>; session?: Record<string, string> }
+): string
 
 /** 源码 → 可直接塞进 <iframe srcdoc> 的完整文档（保留 <script>，其余仍走白名单）。 */
 export function htmlLiveDocument(input: {
@@ -166,6 +169,10 @@ export function htmlLiveDocument(input: {
    * 作者源码中的普通外链脚本仍被丢弃。
    */
   runtimeScripts?: string[]
+  /** 宿主构建期公开配置；最终只注入源码真实引用且在固定白名单内的键。 */
+  buildConfig?: Record<string, string | boolean | undefined>
+  /** 父桥按租户、文档与图元命名空间裁剪后的同步只读存储快照。 */
+  storageSnapshot?: { local?: Record<string, string>; session?: Record<string, string> }
 }): {
   document: string
   scripts: number

@@ -137,6 +137,47 @@ export function importsOf(code, file, jsx = /\.(tsx|jsx)$/.test(file)) {
   return imports
 }
 
+function isImportMeta(node) {
+  return node?.type === 'MetaProperty' && node.meta?.name === 'import' && node.property?.name === 'meta'
+}
+
+function isImportMetaHot(node) {
+  if (!['MemberExpression', 'OptionalMemberExpression'].includes(node?.type) || node.computed) return false
+  return node.property?.type === 'Identifier' && node.property.name === 'hot' && isImportMeta(node.object)
+}
+
+/**
+ * 构建期 HMR 钩子对静态沙箱没有运行意义，且 classic script 不能解析 import.meta。
+ * 只移除 `if (import.meta.hot) { ... }` 这种无 else 的完整条件；其余 import.meta
+ * 继续明确拒绝，避免把 import.meta.url、import.meta.glob 等误生成为不可执行代码。
+ */
+export function stripBuildOnlyHmr(code, file, jsx = /\.(tsx|jsx)$/.test(file)) {
+  let ast
+  try {
+    ast = babelParse(code, { sourceType: 'module', plugins: jsx ? ['typescript', 'jsx'] : ['typescript'] })
+  } catch (error) {
+    throw new SourcePackageError('SYNTAX', file, error.message, error.loc?.line, error.loc ? error.loc.column + 1 : undefined)
+  }
+  const removals = []
+  let unsupported
+  walk(ast, {
+    enter(node) {
+      if (node.type === 'IfStatement' && !node.alternate && isImportMetaHot(node.test)) {
+        removals.push({ start: node.start, end: node.end })
+        this.skip()
+        return
+      }
+      if (isImportMeta(node) && !unsupported) unsupported = node
+    }
+  })
+  if (unsupported) fail('MODULE', file, '静态图元只支持无 else 的构建期 `if (import.meta.hot)` 守卫；不支持其它 import.meta 用法', unsupported)
+  let result = code
+  for (const removal of removals.sort((left, right) => right.start - left.start)) {
+    result = result.slice(0, removal.start) + result.slice(removal.end)
+  }
+  return result
+}
+
 export function sourcePackageNeedsJsx(input) {
   const source = validateSourcePackage(input)
   return source.files.some((file) => {
@@ -213,6 +254,7 @@ export function compileSourcePackage(input, options) {
         throw new SourcePackageError('COMPILE', file, error.message)
       }
     }
+    code = stripBuildOnlyHmr(code, file, jsx)
     if (!file.startsWith('npm:')) {
       for (const { specifier } of [...originalImports, ...importsOf(code, file, jsx)]) resolvePackageImport(sourcePackage, file, specifier)
     }

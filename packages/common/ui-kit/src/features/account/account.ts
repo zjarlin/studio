@@ -1,4 +1,4 @@
-import { reactive, watch } from 'vue'
+import { watch } from 'vue'
 import { catalog } from 'virtual:page-catalog'
 import request from '@ui-kit/config/axios'
 import { appConfig } from '@ui-kit/host/config'
@@ -10,47 +10,26 @@ import {
   updateSessionPermissions
 } from '@ui-kit/utils/auth'
 import { t } from '@ui-kit/locales'
-import { buildAvatarUploadForm, withResolvedAvatar } from '@ui-kit/features/account/profileUpload.mjs'
-import { collectCatalogDrift, type MenuRecord } from '@ui-kit/features/navigation/catalog.mjs'
+import { collectCatalogDrift } from '@ui-kit/features/navigation/catalog.mjs'
+import {
+  accountState,
+  loadProfileData,
+  updatePassword,
+  updateProfile,
+  type AccountProfile,
+  type PermissionInfo,
+  type ProfileChanges
+} from './profileAccount.ts'
 
-export interface AccountProfile {
-  id: number
-  username: string
-  nickname: string
-  email: string
-  mobile: string
-  sex: number
-  avatar: string
-  createTime?: string | number
-  dept?: { id?: number; name: string } | null
-  roles?: { id?: number; name: string; code?: string }[]
-  posts?: { id?: number; name: string }[]
-}
+export { accountState, updatePassword, updateProfile }
+export type { AccountProfile, PermissionInfo, ProfileChanges }
 
-export type ProfileChanges = Pick<AccountProfile, 'nickname' | 'email' | 'mobile' | 'sex'> & {
-  avatar: string
-  avatarFile?: File | null
-}
-
-export interface PermissionInfo {
-  user?: AccountProfile
-  roles: string[]
-  permissions: string[]
-  menus: MenuRecord[]
-}
-
-export const accountState = reactive<{
-  profile: AccountProfile | null
-  permissionInfo: PermissionInfo | null
-  loading: boolean
-}>({ profile: null, permissionInfo: null, loading: false })
-
-let pendingProfile: Promise<AccountProfile | null> | undefined
+let pendingHostProfile: Promise<AccountProfile | null> | undefined
 // 同一会话里身份只加载一次：登录成功后 login() 已经取过资料与权限，
 // 布局挂载时的 refreshNavigation() 不该再把 profile + 权限 + 元数据同步 + 权限重取重跑一遍
 // （线上实测这一轮重复约 0.8s，全部压在「菜单还没出来」的冷启动窗口里）。
 // 菜单变更、手动重试这类确实需要新数据的入口用 `loadProfile({ force: true })`。
-let loadedRevision = -1
+let loadedHostRevision = -1
 
 /**
  * 菜单声明同步的去重标记。
@@ -101,8 +80,8 @@ watch(
     accountState.profile = null
     accountState.permissionInfo = null
     accountState.loading = false
-    pendingProfile = undefined
-    loadedRevision = -1
+    pendingHostProfile = undefined
+    loadedHostRevision = -1
   },
   { flush: 'sync' }
 )
@@ -111,34 +90,33 @@ export const loadProfile = (options: { force?: boolean } = {}): Promise<AccountP
   if (!hasSession()) {
     return Promise.resolve(null)
   }
-  if (pendingProfile) {
-    return pendingProfile
+  if (pendingHostProfile) {
+    return pendingHostProfile
   }
   // 以「本次会话已加载过身份」为判据，不看 profile 是否为空：
   // 资料缺失时页面已按占位渲染，再反复重取只会把同一份空结果拉两遍。
-  if (!options.force && loadedRevision === sessionRevision.value) {
+  if (!options.force && loadedHostRevision === sessionRevision.value) {
     return Promise.resolve(accountState.profile)
   }
   const revision = sessionRevision.value
   accountState.loading = true
   const pending = (async () => {
-    // 后端在「身份与租户不匹配」等异常下会返回 data=null（HTTP 200），
-    // 这里必须按可空处理：菜单/权限仍可用，不能因为读不到资料就整页报错。
-    const [profile, initialPermissionInfo] = await Promise.all([
-      request.get<AccountProfile | null>({ url: '/system/user/profile/get' }),
-      request.get<PermissionInfo>({ url: '/system/auth/get-permission-info' })
-    ])
+    // 资料读取由图元共享模块完成；本层只负责宿主菜单同步与会话权限刷新。
+    const profile = await loadProfileData({ force: options.force, loading: false })
     if (revision !== sessionRevision.value || !hasSession()) {
       return null
     }
-    let permissionInfo = initialPermissionInfo
-    if (appConfig.dataMode === 'api' && initialPermissionInfo.roles?.includes('super_admin')) {
+    let permissionInfo = accountState.permissionInfo
+    if (!permissionInfo) {
+      throw new Error('个人资料权限快照缺失')
+    }
+    if (appConfig.dataMode === 'api' && permissionInfo.roles?.includes('super_admin')) {
       const digest = catalogDigest(catalog)
-      const installed = (initialPermissionInfo.menus ?? []).length > 0
+      const installed = (permissionInfo.menus ?? []).length > 0
       // 摘要只覆盖构建产物：数据库被改成旧组件名（后台手工编辑、旧版本客户端同步过）时
       // 摘要不变，但那些菜单在本构建里挂不上路由、侧栏按路径判为不可用而消失。
       // 这类漂移必须重发一次声明，否则要等到下一次构建才会自愈。
-      const drift = collectCatalogDrift(initialPermissionInfo.menus, catalog)
+      const drift = collectCatalogDrift(permissionInfo.menus, catalog)
       for (const item of drift) {
         console.warn(
           `菜单声明已变更：${item.path} 的组件是 ${item.actual || '(空)'}，当前构建为 ${item.expected}；重新同步菜单声明。`
@@ -158,16 +136,14 @@ export const loadProfile = (options: { force?: boolean } = {}): Promise<AccountP
     const roles = Array.isArray(permissionInfo.roles) ? permissionInfo.roles : []
     updateSessionPermissions(permissions, roles)
     // 资料缺失（data=null）时仍然继续：权限与菜单照常生效，页头退回「个人中心」占位。
-    const resolvedProfile = withResolvedAvatar(appConfig.apiBase, profile)
-    accountState.profile = resolvedProfile
     accountState.permissionInfo = {
       ...permissionInfo,
       permissions,
       roles,
       menus: permissionInfo.menus ?? []
     }
-    loadedRevision = revision
-    return resolvedProfile
+    loadedHostRevision = revision
+    return profile
   })()
     .catch((error: unknown) => {
       if (revision === sessionRevision.value && sessionExpired(error)) {
@@ -178,10 +154,10 @@ export const loadProfile = (options: { force?: boolean } = {}): Promise<AccountP
     .finally(() => {
       if (revision === sessionRevision.value) {
         accountState.loading = false
-        pendingProfile = undefined
+        pendingHostProfile = undefined
       }
     })
-  pendingProfile = pending
+  pendingHostProfile = pending
   return pending
 }
 
@@ -246,41 +222,4 @@ export const logout = async (): Promise<void> => {
   if (revision === sessionRevision.value) {
     invalidateSession()
   }
-}
-
-export const updateProfile = async (changes: ProfileChanges): Promise<void> => {
-  const revision = sessionRevision.value
-  const { nickname, email, mobile, sex } = changes
-  let avatar = changes.avatar
-  // 服务端只接受文件地址；本机图片先保留预览，确认保存时再上传原始文件。
-  if (changes.avatarFile) {
-    const data = buildAvatarUploadForm(changes.avatarFile)
-    const uploaded = await request.upload<{ data: string }>({
-      url: '/infra/file/upload',
-      mode: 'api',
-      data
-    })
-    if (typeof uploaded.data !== 'string' || !uploaded.data) {
-      throw new Error(t('account.avatarUploadFailed'))
-    }
-    avatar = uploaded.data
-  }
-  if (revision !== sessionRevision.value || !hasSession()) {
-    return
-  }
-  await request.put({
-    url: '/system/user/profile/update',
-    data: { nickname, email, mobile, sex, avatar }
-  })
-  if (revision === sessionRevision.value && hasSession()) {
-    // 资料刚被改过：必须绕开「本会话已加载」的复用，否则页面读回的是旧昵称/旧头像。
-    await loadProfile({ force: true })
-  }
-}
-
-export const updatePassword = async (oldPassword: string, newPassword: string): Promise<void> => {
-  await request.put({
-    url: '/system/user/profile/update-password',
-    data: { oldPassword, newPassword }
-  })
 }

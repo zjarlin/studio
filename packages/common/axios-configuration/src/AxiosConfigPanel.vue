@@ -9,7 +9,7 @@ const props = defineProps<{
   t: (key: string) => string;
   request: RequestSender;
   storageKey: string;
-  storage?: StorageLike;
+  storage: StorageLike;
   /** 宿主文档里已保存的配置：初始化表单，切换图元时可用 :key 重建组件。 */
   config?: RequestConfigInput | null;
   /** 侧栏等窄容器里改成单栏布局。 */

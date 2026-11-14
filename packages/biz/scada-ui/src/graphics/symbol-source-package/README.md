@@ -91,6 +91,8 @@ const result = await compileSourcePackageWithNpm(source, { typescript, vueRuntim
 只从当前入口递归收集运行闭包；先编译 Vue 模板、再擦除 TypeScript 类型，避免把仅类型使用的 Column 当 npm 导出。递归收齐静态/字面量惰性模块与 CSS，执行静态语法检查，再转为函数工厂。
 不会在宿主 import/执行下载内容。CSS 允许内嵌图片 data URL 与本地标识引用；未解析的 `@import`、外部 `url()` 与转义资源路径明确报错。
 不支持 Node-only 包、变量动态 import、eval、真正动态 Function、未闭合裸传递依赖及 import.meta 资源定位。
+构建期 `if (import.meta.hot) { ... }` 会在沙箱编译时整体移除；带 `else` 或其它 `import.meta` 用法明确失败，
+避免 classic script 保存后才在浏览器解析阶段报错。
 唯一 npm AST 适配是立即调用的 `Function("return this")()`（也支持 `new Function` 后立即调用）：
 单字符串参数只能是 `return this` 与可选分号，调用不能带参数，模块不能遮蔽 `Function/globalThis`，
 匹配后改为 `globalThis`。作者源码不做此转换。保留 `originalSha256`、转换后 `sha256` 以及每个转换的原文/区间。

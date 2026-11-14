@@ -23,10 +23,23 @@ import {
   htmlSymbolLiveViewport
 } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import HtmlLiveLayer from '../../../../common/canvas-kernel/src/core/HtmlLiveLayer.vue'
+import { hostBuildConfiguration } from '../../../../common/canvas-kernel/src/template/build-config.mjs'
 import { saveHtmlBlob } from '../../../../common/canvas-kernel/src/core/html-api-bridge'
+import type { HtmlHostAuthPort } from '../../../../common/canvas-kernel/src/core/html-auth-bridge'
+import { createBrowserHtmlStorageHost, type HtmlStorageScope } from '../../../../common/canvas-kernel/src/core/html-storage'
 import { invokeSymbolApi, uploadSymbolApi } from '../project-assets/api-polling'
 import { canvasIdentityRevision } from '../host/identity'
 import { useSourceRouteHost, useSourceRouteSnapshot } from '../host/source-route.ts'
+
+import {
+  appConfig,
+  checkRole,
+  getTenantId,
+  getVisitTenantId,
+  hasSession,
+  sessionRevision,
+  setVisitTenantId
+} from '@ui-kit/host'
 import { vueSymbolRuntimeScripts } from './symbol-vue-runtime.mjs'
 import {
   CANVAS_EVENT_TYPES,
@@ -81,6 +94,8 @@ const props = withDefaults(
     /** 源码图元原生合成可显式关闭；逐帧动画需由宿主明确开启。 */
     sourceRenderer?: 'auto' | 'dom'
     sourceContinuous?: boolean
+    /** 宿主画面的稳定标识；用于图元私有 Storage 隔离，不使用场景 hash。 */
+    documentKey?: string | number
   }>(),
   {
     catalog: () => INDUSTRIAL_SYMBOLS,
@@ -99,6 +114,24 @@ const emit = defineEmits<{
 }>()
 const sourceRoute = useSourceRouteSnapshot()
 const htmlLiveLayer = ref<InstanceType<typeof HtmlLiveLayer>>()
+const htmlHostAuth: HtmlHostAuthPort = {
+  getTenantId,
+  getVisitTenantId,
+  setVisitTenantId,
+  hasSession,
+  revision: () => sessionRevision.value,
+  canSetVisitTenant: () => checkRole(['super_admin'])
+}
+const htmlContextKey = computed(() => `${canvasIdentityRevision().value}:${sessionRevision.value}:${String(props.documentKey ?? 'standalone')}`)
+const htmlHostStorage = createBrowserHtmlStorageHost()
+const stableDocumentKey = computed(() => String(props.documentKey ?? 'standalone'))
+function htmlStorageScope(node: string): HtmlStorageScope {
+  return {
+    tenantId: getVisitTenantId() ?? getTenantId() ?? 'anonymous',
+    documentKey: stableDocumentKey.value,
+    symbolId: node
+  }
+}
 const navigateSourceRoute = useSourceRouteHost({
   confirm: async (to) => (await htmlLiveLayer.value?.confirmSourceRoute(to)) !== false
 })
@@ -292,6 +325,9 @@ function liveDocumentFor(
   node: DrawingNode,
   symbol: SymbolDefinition
 ): { key: string; document: string; frame: LiveFrame } | null {
+  const buildConfig = hostBuildConfiguration(appConfig)
+  const storageScope = htmlStorageScope(node.id)
+  const storageSnapshot = htmlHostStorage.snapshot(storageScope)
   const key = JSON.stringify([
     symbol.html?.source ?? '',
     node.config ?? null,
@@ -299,7 +335,10 @@ function liveDocumentFor(
     node.decoration?.color ?? '',
     theme.value,
     symbol.width,
-    symbol.height
+    symbol.height,
+    buildConfig,
+    storageScope,
+    storageSnapshot
   ])
   const cached = liveDocuments.get(node.id)
   if (cached && cached.key === key) return cached
@@ -324,7 +363,9 @@ function liveDocumentFor(
       width: symbol.width,
       height: symbol.height,
       palette: decoratePalette(symbolPalette(node.state, theme.value), node.decoration),
-      runtimeScripts: vueSymbolRuntimeScripts(resolved.html)
+      runtimeScripts: vueSymbolRuntimeScripts(resolved.html),
+      buildConfig,
+      storageSnapshot
     })
     // 整页源码的 iframe 必须真的按设计视口打开：页面脚本里的 `matchMedia('(max-width:660px)')`
     // 与 `innerWidth` 是按 iframe 的真实宽度算的，静态求值 CSS 管不到它们。
@@ -1058,7 +1099,10 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
     :upload-api="uploadSymbolApi"
     :save-file="saveHtmlBlob"
     :navigate-source-route="navigateSourceRoute"
-    :context-key="canvasIdentityRevision().value"
+    :host-auth="htmlHostAuth"
+    :host-storage="htmlHostStorage"
+    :storage-scope="htmlStorageScope"
+    :context-key="htmlContextKey"
     :renderer="sourceRenderer"
     :continuous="sourceContinuous"
     @event="dispatch"

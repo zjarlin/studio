@@ -16,6 +16,29 @@ test('精确版本声明保留并拒绝范围、URL、宿主 Vue 副本', () => 
   }
 })
 
+test('移除构建期 HMR 守卫，生成可解析的 classic script 并拒绝其它 import.meta', async () => {
+  const input = {
+    ...source(),
+    npmDependencies: {},
+    files: [
+      { path: 'Main.vue', content: `<script setup lang="ts">import { label } from './config'</script><template>{{ label }}</template>` },
+      { path: 'config.ts', content: `export const label = 'hmr-safe'\nconst dispose = () => {}\nif (import.meta.hot) {\n  import.meta.hot.dispose(dispose)\n}` }
+    ]
+  }
+  const compiled = await compileSourcePackageWithNpm(input, { ...options, npmResolver: async () => { throw new Error('不应下载依赖') } })
+  const script = compiled.html.match(/<script>([\s\S]*)<\/script>/)?.[1]
+  assert.ok(script)
+  assert.doesNotMatch(script, /import\.meta/)
+  assert.doesNotThrow(() => new Function(script))
+  await verifyCompiledNpmIntegrity(compiled.html)
+
+  const unsupported = {
+    ...input,
+    files: input.files.map((file) => file.path === 'config.ts' ? { ...file, content: 'export const label = import.meta.url' } : file)
+  }
+  await assert.rejects(compileSourcePackageWithNpm(unsupported, options), /只支持无 else 的构建期.*import\.meta\.hot.*不支持其它 import\.meta/)
+})
+
 test('传递模块、CSS、Vue 单例静态内联并记录每个下载的 SHA256', async () => {
   const requests = []
   const npmResolver = async (url) => {

@@ -10,7 +10,7 @@
 | `.` | `src/index.ts` 汇总：`useRequestConfiguration`、`errorKey`、model 全部函数、三个端口类型、消息词条。 |
 | `./model` | `src/model.mjs` 纯函数：`REQUEST_METHODS`、`RequestConfigError`、`createConfigInput`、`createSeedState`、`validateStoredState`、`saveConfig`、`deleteConfig`、`readState`、`writeState`、`buildRequestOptions`。 |
 | `./messages` | `defaultMessages`（`axiosConfig.*` 中文词条）与 `createTranslator(messages)`。 |
-| `./AxiosConfigPanel.vue` | props `t`/`request`/`storageKey`/`storage?`/`config?`/`compact?`，事件 `configSave`、`result`。 |
+| `./AxiosConfigPanel.vue` | props `t`/`request`/`storageKey`/`storage`/`config?`/`compact?`，事件 `configSave`、`result`。 |
 
 另有 `./src/*` 与 `./package.json` 直通；`KeyValueEditor.vue`、`ResponsePanel.vue` 也从 `src/` 取。
 peer 依赖 `vue ^3.5.0`、`element-plus ^2.9.0`（`ElMessageBox` 确认框）。
@@ -25,7 +25,7 @@ interface RequestSender {                            // 只这四个方法，不
 interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void }
 interface RequestConfigurationOptions {
   request: RequestSender;  t: (key: string) => string;  storageKey: string
-  storage?: StorageLike                              // 缺省 globalThis.localStorage
+  storage: StorageLike                               // 必填；由宿主或画布文档注入
   initialConfig?: RequestConfigInput | null          // 已存配置，初始化表单
   onConfigSave?: (config: RequestConfigInput) => void
   onResult?: (data: unknown) => void
@@ -40,12 +40,14 @@ interface RequestConfigurationOptions {
 <script setup lang="ts">
 import AxiosConfigPanel from '@zjarlin/axios-configuration/AxiosConfigPanel.vue'
 import { defaultMessages, createTranslator } from '@zjarlin/axios-configuration/messages'
+import type { StorageLike } from '@zjarlin/axios-configuration'
 import request from '@ui-kit/http'                  // 宿主请求层，需先 configureHttpClient
+const { storage } = defineProps<{ storage: StorageLike }>()
 const t = createTranslator(defaultMessages)
 const sender = { get: (o) => request.get(o), post: (o) => request.post(o),
                  put: (o) => request.put(o), delete: (o) => request.delete(o) }
 </script>
-<template><AxiosConfigPanel :t="t" :request="sender" storage-key="demo.request-config" compact /></template>
+<template><AxiosConfigPanel :t="t" :request="sender" :storage="storage" storage-key="demo.request-config" compact /></template>
 ```
 
 只要逻辑不要 UI：`useRequestConfiguration(opts)` 返回 `state/form/formRef/result/methods/bodyDisabled/rules`
@@ -54,6 +56,7 @@ const sender = { get: (o) => request.get(o), post: (o) => request.post(o),
 ## 持久化与校验
 
 - 结构 `{ version: 1, configs: RequestConfig[] }`，键名由宿主 `storageKey` 决定，包内不写死。
+- 存储是必填宿主端口。图元不读取 `window.localStorage`；宿主可用画布文档、内存适配器或应用壳安全封装实现 `StorageLike`。
 - `readState`：`getItem` 为 `null` 用空种子；解析或校验失败**抛错**（`axiosConfig.errors.storageInvalid`），
   不静默降级；`writeState` 先 `validateStoredState` 再落盘。
 - 每条需 `id`、`updatedAt`（ISO 字符串）、`name`（1–60 字，不区分大小写不重名）、`url` 必须以 `/` 开头且
@@ -76,4 +79,18 @@ node --test studio/packages/common/axios-configuration/src/model.test.mjs   # �
 cd ui && npm run typecheck                                                 # vue-tsc 覆盖本包源码
 ```
 
-本机只跑单测与类型检查，构建在 182 TeamCity 执行。
+组件运行态由包内 proof 独立构建并用真实 Chrome 验收；本机只做编辑与静态核对，
+构建、类型检查和浏览器实测在 182 构建机执行：
+
+```bash
+cd studio/packages/common/axios-configuration/proof
+pnpm install --no-lockfile
+pnpm run typecheck
+node --test ../src/model.test.mjs
+AXIOS_PROOF_OUTPUT=/tmp/axios-configuration-proof node verify.mjs
+```
+
+`verify.mjs` 会记录 `AxiosConfigPanel.vue` 源码 SHA256、完整构建产物聚合 SHA256 与入口
+bundle SHA256，并覆盖内存 `StorageLike` 读写、同文档卸载重开、缺 storage 的精确异常、
+`window.localStorage` 零访问、页面错误及外部请求审计。当前页面脚本在
+`proof/verify.mjs`，证据写到 `AXIOS_PROOF_OUTPUT` 指定目录。

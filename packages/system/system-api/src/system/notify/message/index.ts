@@ -1,5 +1,4 @@
 import request from '@ui-kit/http'
-import qs from 'qs'
 
 export interface NotifyMessageVO {
   id: number
@@ -61,9 +60,11 @@ export const getMyNotifyMessagePage = async (params: PageParam) => {
 }
 
 // 批量标记已读
-export const updateNotifyMessageRead = async (ids) => {
+export const updateNotifyMessageRead = async (ids: number | number[]) => {
+  const normalizedIds = Array.isArray(ids) ? ids : [ids]
   return await request.put({
-    url: '/system/notify-message/update-read?' + qs.stringify({ ids: ids }, { indices: false })
+    url: '/system/notify-message/update-read',
+    params: { ids: normalizedIds }
   })
 }
 

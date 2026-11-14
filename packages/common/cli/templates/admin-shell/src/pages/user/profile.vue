@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import PersonalCenter from '@zjarlin/system-user-ui/src/views/Profile/PersonalCenter.vue'
-import { t } from '@/locales'
+import { t } from '@ui-kit/locales'
 import {
   accountState,
-  loadProfile,
+  loadProfileData,
   updatePassword,
   updateProfile
-} from '@ui-kit/features/account/account'
+} from '@ui-kit/features/account/profileAccount.ts'
 import { LogoFileError, readLogoFile } from '@ui-kit/utils/logoFile'
+
+const loadProfile = () => loadProfileData()
 
 const errorMessage = ref('')
 const refresh = async () => {

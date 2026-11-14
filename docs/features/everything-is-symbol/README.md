@@ -1,7 +1,7 @@
 # 一切皆图元：复合、嵌套、状态与弹窗
 
 **负责人**：`@owner-canvas` 主责；资产保存与校验由后端配合。
-**状态**：2026-11-13 `@partial`。结构化静态组合已接入保存向导、固定快照、嵌套画布和服务端版本核验；公开接口、运行状态与图元弹窗尚未实现。以下完整需求继续有效，不能把静态组合切片当作阶段 A 或本主题完成。
+**状态**：2026-11-14 `@partial`。原始 405 个界面入口中 252 可编译、153 明确阻塞，918 图元/图纸/API 资产已完成 SQLite 往返，其中 22 个图元代码有绑定最终资产哈希的浏览器证据；公开参数/状态/输出、显式实例升级、图元弹窗和完整页面替换仍未完成。图元资产全局共享并由菜单角色授权，运行态仍按用户和画布实例隔离。
 **范围**：画好的选择集、组合或整张画面保存为可复用图元；图元递归组合；实例私有状态与显式共享状态；点击图元打开另一个已保存的表单图元，传参并接收提交/关闭事件。
 **规格入口**：[symbols.feature](./symbols.feature)。这是 Gherkin 契约文档，尚未接入 Cucumber，不代表可执行测试。
 
@@ -78,7 +78,7 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 
 - 不把 DOM 光栅化当作删除绑定、事件或业务脚本解释器的依据。
 - 不在本主题新增自动循环动画引擎、通用表单设计器或全新脚本语言；消费已注册控件及现有动画能力。
-- 不引入跨浏览器、跨用户、跨画面或跨租户的全局共享状态、实时协同和数据库草稿持久化。
+- 不引入跨浏览器、跨用户、跨画面或跨租户的全局共享运行状态、实时协同和数据库草稿持久化。这里限制的是运行态；图元定义与接口库资产本身按全局共享保存，菜单可见性由角色授权决定。
 - 不承诺无界递归；组合深度、展开节点和同时打开弹窗需受可配置预算约束，并能定位超限来源。
 - 不将编辑器属性表单冒充为用户制作的表单图元，也不把静态 SVG/PNG 导出当作结构化图元保存。
 
@@ -139,3 +139,15 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 卸载用例必须先观察到宿主 `pending` 与 leave 守卫已进入，再分别替换或卸载 watcher 图元；最终断言宿主状态为 `rejected`、URL 保持、iframe 清理、页面无异常且没有外网请求。目标 `vue-tsc`、Prettier 与 ESLint 通过；`SOURCE_ROUTE_NEGATIVE=1` 在首个快照断言明确失败（退出 1），证明断言没有被掩盖为恒绿。正向和负向原始结果位于 `/opt/source-route-20261114/ui/artifacts/source-route/checks.json` 与 `source-route-negative/checks.json`。
 
 这证明源码图元的导航、守卫和卸载桥切片，不表示 C1–C6 的完整状态映射、弹窗、持久化或全部现有页面迁移已经完成。
+
+## 2026-11-14 全局资产与宿主鉴权桥
+
+多文件和 npm 图元已以 RuntimeCrud 真实链路验证：源码包、锁定依赖、编译产物和运行交互均保留，资产 SHA256 为 `cdeb272c87fa9b35ba2cd429b2a15b17d7c35fa209be2713fd12c66b9c0a44c7`。最新不可变交付包包含 253 SYMBOL、253 SCREEN、412 API，共 918 资产，SHA256 为 `bb60c616c5505ece3e25f15608f701ab404e1a1526d2a76df4d0244c4c4a85fa`；原始 405 入口中 252 可编译，153 明确阻塞。资产经真实 Controller 和物理 SQLite 关闭重开后逐项比较、幂等及跨租户检查通过，结果为 `SOURCE_ARTIFACT_IMPORT assets=918 symbols=253 reopened=true shared=true idempotent=true`，定向测试 1/1、退出 0、耗时 150215ms。
+
+宿主鉴权桥用真实 `TenantSelect`、登录会话、权限、Axios 请求客户端、`HtmlLiveLayer` 和沙箱 iframe 取得浏览器 **6/6**。首帧快照与真实请求携带登录租户；点击租户后会话租户 `1→2`、revision `0→1`、iframe 实例 token 改变，后续请求携带 `visit-tenant-id: 2`；普通用户看不到选择器，也不请求租户列表。测试期间零页面异常、零外部请求。
+
+iframe 只允许 `snapshot` 和 `setVisitTenantId` 两个方法，不暴露 token、refresh token、Storage 或父页面 DOM。桥严格校验 iframe 来源、request ID、并发、超时与取消；租户改变时销毁并重建 iframe，父窗口再次校验 `super_admin`，iframe 保持 `sandbox="allow-scripts"` 的不透明源。因此全局共享图元不会自动获得宿主身份或业务接口权限。
+
+类型与浏览器复验命令：`npm run test:host-auth-canvas:types`、`CHROME_EXECUTABLE=/path/to/chrome npm run test:host-auth-canvas:browser`。浏览器证据在 `ui/artifacts/host-auth-canvas/`，报告 SHA256 `29fdbc515d0fef51785660d9356a93036c9855c61063fcd29c24875218674846`，超管与普通用户截图分别为 `e62d75066d426a3ccc3b161a54db83e450d7231155b02ebda95d0becd107f4f9` 与 `82dc100cabd4a5d729c318c08ca611f55b64828d9947c33dab4217818052dc45`。
+
+下一断点使用远端 `/opt/page-symbol-assets-20261113/output/remaining-blockers-final-252-v1.json`（SHA256 `f43348e96f65061f83d4d4dd8d516c4aae2e8a71527facf2874e14dc6a8199`）。153 个阻塞入口按能力重叠统计为 58 个路由表、48 个构建环境、47 个私有上下文、29 个 HTTP provider、19 个组件 provider、18 个未安装包、11 个未解析导入、10 个执行编译失败、8 个导入编译失败、1 个模块编译失败、1 个未知全局组件和 1 个权限桥；分类存在重叠，不能相加。先验证 `@/locales`、模板示例别名及只读 `virtual:page-catalog` 的 owner-aware 闭包，再依次处理宿主构建/私有上下文、HTTP/组件 provider、路由表与编译失败。252/405 仍不是全量完成。

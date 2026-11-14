@@ -4,9 +4,9 @@
 
 `utils/auth.ts` 是请求客户端与路由共用的低层会话入口。所有数据模式都通过现有后端 `/system/auth/login` 使用账号密码登录，只接受真实访问令牌，不提供免密入口或独立本地认证。旧版空会话、演示标记与本地认证标记均失效；旧版未声明模式的后端令牌保持兼容。密码仅用于本次登录请求，不进入浏览器存储。
 
-`account.ts` 从 `/system/user/profile/get` 和 `/system/auth/get-permission-info` 加载真实个人资料与权限，登录完成后才进入应用。`dataMode` 仅影响业务演示数据，认证、个人资料与权限端点始终由请求边界发送到 `apiBase`，不回退本地集合。会话切换立即清空旧资料，并阻止尚未结束的旧请求覆盖新身份。退出调用 `/system/auth/logout`；退出失败保留会话并显示错误，401 表示会话已失效并清除本地状态。
+`profileAccount.ts` 从 `/system/user/profile/get` 和 `/system/auth/get-permission-info` 加载真实个人资料与权限，并只依赖宿主配置、请求端口与只读会话修订号；个人中心源码图元不再闭包账号令牌、菜单声明同步或 Vite 虚拟 catalog。`account.ts` 继续负责登录、退出、菜单声明同步和宿主权限刷新，登录完成后才进入应用。`dataMode` 仅影响业务演示数据，认证、个人资料与权限端点始终由请求边界发送到 `apiBase`，不回退本地集合。会话切换立即清空旧资料，并阻止尚未结束的旧请求覆盖新身份。退出调用 `/system/auth/logout`；退出失败保留会话并显示错误，401 表示会话已失效并清除本地状态。
 
-个人资料更新只提交昵称、邮箱、手机、性别和头像；账号、权限等身份信息以服务端返回值为准。密码修改调用 `/system/user/profile/update-password`，当前密码和新密码不写入浏览器存储。
+个人资料页直接装配 `profileAccount.ts`。个人资料更新只提交昵称、邮箱、手机、性别和头像；账号、权限等身份信息以服务端返回值为准。密码修改调用 `/system/user/profile/update-password`，当前密码和新密码不写入浏览器存储。
 
 头像选择先在浏览器校验并返回预览和原始文件；保存资料时调用 `/infra/file/upload` 上传原始文件，取得文件服务地址后再更新资料，遵循服务端头像地址约束。服务端返回的相对头像地址按 `apiBase` 拼接，确保 `/infra/file/content/{id}` 经过 `/admin-api` 网关。
 
@@ -16,4 +16,4 @@
 
 挑战过期、检查失败后需获取新挑战；关闭、刷新和卸载会取消请求，并拒绝迟到响应。滑块支持鼠标、触摸和方向键，点选按 310×155 原图换算手机坐标，也可用方向键及空格选择。crypto-js 是兼容已有服务端 ECB 协议所需的唯一额外运行依赖，不复制旧验证码组件的图标和样式依赖。
 
-验证：在模板目录运行 `node --test src/features/account/*.test.mjs`；从 CLI 生成完整工程后运行 `npm run check`，并验收验证码失败／刷新／取消、两种验证码、记住账号、修改资料、头像预览、退出、刷新与重新登录。
+验证：在模板目录运行 `node --test src/features/account/*.test.mjs`；从 CLI 生成完整工程后运行 `npm run check`。个人资料图元还要在真实 Canvas 内验收骨架、真实资料、更新后强制重读、密码修改、头像 multipart 上传、会话修订号变化时清空旧资料，并断言无外网请求和 console/pageerror。
