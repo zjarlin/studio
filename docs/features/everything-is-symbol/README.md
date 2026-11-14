@@ -131,3 +131,11 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 | `npm run lint` | 成功，0 warnings | 同上 |
 
 环境说明：本轮确认中断前同步成功，更新了前端源码和完整 iot-scada 模块后再验证。182 在 22:30 回报平均负载 1789.86，Docker 开机启用状态已由外部变为 enabled；本会话未改动服务，也未据此宣称迁移结束。随后只读检查发现可运行任务约 5、可用内存约 80 GB、最近内存和 I/O 压力为零，才恢复低优先级串行测试与构建。作者入口仍使用 HTTP fixture，headless 画布检查不证明原生 HTML-in-canvas 平台路径；PostgreSQL、真实 HTTP 存储闭环及生产部署均不计入本轮通过范围。
+
+## 2026-11-14 源码图元路由桥增量
+
+真实 web-history 宿主中的源码图元路由桥已完成浏览器 **13/13**。测试通过保存的源码包和登记 API 资产，在真实 `DrawingCanvas` 中挂载原字典 data 页及 watcher 图元，覆盖 `RouterLink`、字符串/命名路由、query/hash 的 update 守卫、跨路由 leave 守卫、拒绝与异常阻断、无效查询预检、敏感路由载荷裁剪，以及守卫等待期间替换文档或卸载整层后的导航取消。
+
+卸载用例必须先观察到宿主 `pending` 与 leave 守卫已进入，再分别替换或卸载 watcher 图元；最终断言宿主状态为 `rejected`、URL 保持、iframe 清理、页面无异常且没有外网请求。目标 `vue-tsc`、Prettier 与 ESLint 通过；`SOURCE_ROUTE_NEGATIVE=1` 在首个快照断言明确失败（退出 1），证明断言没有被掩盖为恒绿。正向和负向原始结果位于 `/opt/source-route-20261114/ui/artifacts/source-route/checks.json` 与 `source-route-negative/checks.json`。
+
+这证明源码图元的导航、守卫和卸载桥切片，不表示 C1–C6 的完整状态映射、弹窗、持久化或全部现有页面迁移已经完成。

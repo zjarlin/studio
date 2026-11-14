@@ -26,6 +26,7 @@
 
 - 新增显式 `scada.exportFile(blob,name,mime?)`，保留旧接口下载票据语义。真实图纸save函数生成JSON和二进制文件下载字节/MIME/中文名、16MiB边界、4份/32MiB并发、身份/运行态/卸载取消与URL回收浏览器 **7/7**；错误字节与不回收额度负样本准确失败，旧下载上传 **18/18**回归通过。主流程合并后桥/编译/npm/HTML模型 **69/69**，日志 `/tmp/symbol-export-integrated-model-20261114.log`。源码中的旧自主导出调用点仍须明确适配，不能仅有桥就计全量接通。
 - 只读宿主路由桥 **7/7**：真实web-history Router、原字典data页params驱动HTTP，query/hash同实例响应、name/path换叶但同iframe、双图元状态隔离、拒绝导航、无效route只关闭相关页、卸载无外网/异常。断snapshot负样本准确失败，目标类型通过，证据 `/tmp/source-native-evidence-20261114/source-route/`。仅URL字段，不是完整路由导航/守卫能力。
+- 源码图元路由桥扩展到真实导航与守卫，浏览器 **13/13**：覆盖图元内 `RouterLink`、字符串与命名路由、query/hash update 守卫同实例响应、leave 守卫隔离、`false`/Promise 拒绝/异常阻止提交、无效查询预检、payload 去除 meta/认证/组件/守卫、等待期间替换文档及卸载整层取消宿主导航。最后一项先确认宿主 `pending` 与 leave 守卫已进入，再卸载 watcher 图元整层，断言状态变为 `rejected`、URL 不变、无页面异常和外网请求；旧夹具在导航发起后立即同时卸载导致断言时序错误，已拆成独立动作修正。目标 `vue-tsc`、Prettier、ESLint 均退出 0；`SOURCE_ROUTE_NEGATIVE=1` 在首项明确失败（退出 1），证明回归非恒绿。证据 `/opt/source-route-20261114/ui/artifacts/source-route/checks.json`（完成 13/13）与 `source-route-negative/checks.json`（预期失败）。
 - 上述route/export稳定改动已由主流程合入隔离快照，宿主与pages两份vue-tsc及生产Vite build通过，日志 `/tmp/symbol-route-export-integration-build-20261114.log`。该快照尚不含开发中的npm显式peer版本统一、RuntimeCrud源码桥与ECharts子路径runtime。
 
 - npm正式解析器现在把声明的精确版本作为esm.sh依赖覆盖传给整包入口；锁同时记录请求URL、响应URL及原始/转换哈希。RuntimeCrud完整产物依赖闭包只出现ElementPlus **2.14.6**、icons **2.3.1**，不再漂到旧验证样本的2.14.8/2.3.2。早先批次保留真实npmLock，不追认其使用新解析器。
