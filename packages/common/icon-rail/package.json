@@ -1,0 +1,15 @@
+{
+  "name": "@zjarlin/icon-rail",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "竖向图标栏（根级切换）：一列等宽按钮只有一项选中，图标与文字由插槽决定，不读图标库",
+  "exports": {
+    ".": "./src/index.ts",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  }
+}
