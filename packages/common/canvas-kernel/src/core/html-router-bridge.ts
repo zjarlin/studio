@@ -22,6 +22,15 @@ export interface HtmlRouteNavigationResult {
   route?: unknown
 }
 
+export interface HtmlRouteConfirmation {
+  name: string | null
+  path: string
+  fullPath: string
+  hash: string
+  params: Record<string, HtmlRouteValue>
+  query: Record<string, HtmlRouteValue>
+}
+
 export type HtmlRouteNavigator = (
   navigation: HtmlRouteNavigation,
   signal: AbortSignal
@@ -132,6 +141,35 @@ export function normalizeHtmlRouteNavigation(method: unknown, value: unknown): H
   return { method, to }
 }
 
+/** 宿主 Router 的目标在进入 iframe 前只保留 URL 可见字段。 */
+export function normalizeHtmlRouteConfirmation(value: unknown): HtmlRouteConfirmation {
+  const source = plainRecord(value, '宿主路由确认快照')
+  const allowed = new Set(['name', 'path', 'fullPath', 'hash', 'params', 'query'])
+  if (Object.keys(source).some(key => !allowed.has(key))) throw new Error('宿主路由确认快照含未授权字段')
+  if (source.name !== null && (typeof source.name !== 'string' || !source.name || source.name.length > 256)) {
+    throw new Error('宿主路由确认名称无效')
+  }
+  if (typeof source.path !== 'string') throw new Error('宿主路由确认路径无效')
+  if (typeof source.fullPath !== 'string') throw new Error('宿主路由完整路径无效')
+  safePath(source.path)
+  safePath(source.fullPath)
+  const hash = source.hash ?? ''
+  if (typeof hash !== 'string' || hash.length > 8192 || (hash && !hash.startsWith('#') && !hash.startsWith('%23')) ||
+      /[\x00-\x1f\x7f]/.test(hash)) {
+    throw new Error('宿主路由确认片段无效')
+  }
+  const snapshot: HtmlRouteConfirmation = {
+    name: source.name,
+    path: source.path,
+    fullPath: source.fullPath,
+    hash,
+    params: routeFields(source.params ?? {}, '宿主路由确认参数'),
+    query: routeFields(source.query ?? {}, '宿主路由确认查询参数')
+  }
+  if (JSON.stringify(snapshot).length > MAX_LOCATION_BYTES) throw new Error('宿主路由确认快照过大')
+  return snapshot
+}
+
 interface Pending {
   node: string
   source: Window
@@ -140,14 +178,24 @@ interface Pending {
   reply: (accepted: boolean, error?: string, route?: unknown) => void
 }
 
+interface PendingConfirmation {
+  node: string
+  source: Window
+  timer: ReturnType<typeof setTimeout>
+  resolve: (confirmed: boolean) => void
+}
+
 /** 仅接受本层 iframe 的受控导航请求；父层保留真实 Router 与全部守卫。 */
 export function createHtmlRouterBridge(options: {
   frame: (node: string) => HTMLIFrameElement | undefined
   navigate: () => HtmlRouteNavigator | undefined
   enabled: () => boolean
   timeout?: number
+  confirmTimeout?: number
 }) {
   const pending = new Map<string, Pending>()
+  const confirmations = new Map<string, PendingConfirmation>()
+  let sequence = 0
   function release(key: string, entry: Pending) {
     if (pending.get(key) !== entry) return false
     pending.delete(key)
@@ -161,15 +209,30 @@ export function createHtmlRouterBridge(options: {
       item.controller.abort(new Error(message))
       item.reply(false, message)
     }
+    for (const [key, item] of confirmations) {
+      if (node !== undefined && item.node !== node) continue
+      if (confirmations.get(key) !== item) continue
+      confirmations.delete(key)
+      clearTimeout(item.timer)
+      item.resolve(false)
+    }
   }
   function handle(node: string, source: MessageEventSource | null, data: Record<string, unknown>): boolean {
     const frame = options.frame(node)
     if (!frame?.contentWindow || source !== frame.contentWindow) return false
-    if (!['source-navigate', 'source-route-cancel'].includes(String(data.kind))) return false
+    if (!['source-navigate', 'source-route-cancel', 'source-route-confirm-result'].includes(String(data.kind))) return false
     const requestId = data.requestId
     if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(requestId)) return true
     const key = node + '\u0000' + requestId
     const target = frame.contentWindow
+    if (data.kind === 'source-route-confirm-result') {
+      const item = confirmations.get(key)
+      if (!item || item.source !== target) return true
+      confirmations.delete(key)
+      clearTimeout(item.timer)
+      item.resolve(data.confirmed === true)
+      return true
+    }
     const reply = (accepted: boolean, error?: string, route?: unknown) => {
       if (options.frame(node)?.contentWindow !== target || target.closed) return
       let resultRoute: unknown
@@ -247,10 +310,52 @@ export function createHtmlRouterBridge(options: {
     })
     return true
   }
+
+  function confirmNode(node: string, value: unknown, timeout = options.confirmTimeout ?? 5000): Promise<boolean> {
+    const frame = options.frame(node)
+    const target = frame?.contentWindow
+    if (!target || target.closed || !options.enabled()) return Promise.resolve(true)
+    let snapshot: HtmlRouteConfirmation
+    try {
+      snapshot = normalizeHtmlRouteConfirmation(value)
+    } catch {
+      return Promise.resolve(false)
+    }
+    const requestId = `confirm_${Date.now().toString(36)}_${(++sequence).toString(36)}`
+    if (requestId.length > 100) return Promise.resolve(false)
+    const key = node + '\u0000' + requestId
+    return new Promise(resolve => {
+      const item: PendingConfirmation = {
+        node,
+        source: target,
+        timer: setTimeout(() => {
+          if (confirmations.get(key) !== item) return
+          confirmations.delete(key)
+          resolve(false)
+        }, timeout),
+        resolve
+      }
+      confirmations.set(key, item)
+      try {
+        target.postMessage({
+          channel: HTML_LIVE_MESSAGE,
+          kind: 'source-route-confirm-request',
+          requestId,
+          sourceRoute: snapshot
+        }, '*')
+      } catch {
+        confirmations.delete(key)
+        clearTimeout(item.timer)
+        resolve(false)
+      }
+    })
+  }
   return {
     handle,
     cancelNode,
+    confirmNode,
     pendingCount: () => pending.size,
-    nodePendingCount: (node: string) => [...pending.values()].filter(item => item.node === node).length
+    nodePendingCount: (node: string) => [...pending.values()].filter(item => item.node === node).length,
+    confirmationPendingCount: () => confirmations.size
   }
 }

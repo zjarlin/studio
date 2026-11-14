@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { ApiForm } from '../composables/use-api-library'
+import { computed, useId } from 'vue'
+import type { ApiForm, ApiHeader } from '../composables/use-api-library'
 import { apiTestUnavailableReason } from '../composables/use-api-library'
 
 // 接口资产编辑器：方法、URL、请求头、请求体与测试变量。
 // 保存/测试由 use-api-library 统一处理，对话框只收集字段。
+// form 是与 composable 共享的可变引用（不是快照）：这里就地增删请求头，
+// 关闭对话框时由 useApiLibrary 复位；本组件不做深拷贝，也不要改成局部副本。
 const props = defineProps<{
-  modelValue: boolean
   form: ApiForm
   methods: string[]
   saving: boolean
@@ -16,15 +17,30 @@ const props = defineProps<{
   existing: boolean
 }>()
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   save: []
   test: []
 }>()
-const visible = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value)
-})
+// Vue 3.4+ 的 defineModel 自带 modelValue prop 与 update:modelValue 事件。
+const visible = defineModel<boolean>({ required: true })
 const testUnavailableReason = computed(() => apiTestUnavailableReason(props.form))
+// 标识不可改的说明用 aria-describedby 关联，不把它们塞进 <label> 文本里。
+const codeHintId = useId()
+// 无请求体方法：提示与请求体禁用共用一份判断，改方法列表时不会漏改。
+const noBodyMethod = computed(() => ['GET', 'HEAD'].includes(props.form.method))
+
+// 请求头没有业务主键：按对象引用发一个稳定 key（WeakMap 不碰 ApiHeader，
+// 避免 id 被 content() 序列化进资产），删除中间行时后续输入框不会被复用，
+// 光标与输入法状态不会跳。id 用平台原生的 crypto.randomUUID，
+// 与 iot 的 SchemaInput / useIngestionConfiguration 做法一致，不自造随机串。
+const headerKeys = new WeakMap<ApiHeader, string>()
+function headerKey(header: ApiHeader): string {
+  let key = headerKeys.get(header)
+  if (key === undefined) {
+    key = crypto.randomUUID()
+    headerKeys.set(header, key)
+  }
+  return key
+}
 
 function addHeader() {
   props.form.headers.push({ name: '', value: '' })
@@ -42,10 +58,18 @@ function removeHeader(index: number) {
         名称
         <input v-model="form.name" :disabled="saving" placeholder="例如：告警回调" />
       </label>
-      <label>
-        标识
-        <input v-model="form.code" :disabled="saving || existing" placeholder="api_alarm_hook" />
-      </label>
+      <div class="api-form__field">
+        <label>
+          标识
+          <input
+            v-model="form.code"
+            :disabled="saving || existing"
+            :aria-describedby="existing ? codeHintId : undefined"
+            placeholder="api_alarm_hook"
+          />
+        </label>
+        <span v-if="existing" :id="codeHintId" class="api-form__hint">标识创建后不可修改，引用它的配置按标识定位。</span>
+      </div>
       <label>
         请求通道
         <select v-model="form.transport" aria-label="请求通道" :disabled="saving">
@@ -91,7 +115,7 @@ function removeHeader(index: number) {
           <strong>请求头</strong>
           <button type="button" :disabled="saving" @click="addHeader">添加</button>
         </div>
-        <div v-for="(header, index) in form.headers" :key="index" class="api-form__header">
+        <div v-for="(header, index) in form.headers" :key="headerKey(header)" class="api-form__header">
           <input v-model="header.name" :disabled="saving" placeholder="Header" />
           <input v-model="header.value" :disabled="saving" placeholder="Value" />
           <button type="button" :disabled="saving" @click="removeHeader(index)">删除</button>
@@ -105,7 +129,7 @@ function removeHeader(index: number) {
         </label>
         <label class="api-form__wide">请求数据模板（JSON）
           <textarea v-model="form.data" aria-label="请求数据模板（JSON）" :disabled="saving" rows="3" placeholder='"{{data}}"' />
-          <span v-if="form.requestType === 'multipart' || ['GET', 'HEAD'].includes(form.method)" class="api-form__hint">当前请求不允许数据模板；请清空后保存。</span>
+          <span v-if="form.requestType === 'multipart' || noBodyMethod" class="api-form__hint">当前请求不允许数据模板；请清空后保存。</span>
         </label>
         <p class="api-form__wide api-form__hint">URL 使用 / 开头的业务路径。完整占位符保留 JSON 类型；认证和租户由当前会话提供，不能自定义请求头。</p>
       </template>
@@ -114,7 +138,7 @@ function removeHeader(index: number) {
         <textarea
           v-model="form.body"
           aria-label="请求体"
-          :disabled="saving || ['GET', 'HEAD'].includes(form.method)"
+          :disabled="saving || noBodyMethod"
           rows="5"
           placeholder='{"deviceId":"{{deviceId}}","active":true}'
         />
@@ -150,6 +174,7 @@ function removeHeader(index: number) {
   gap: 10px 14px;
 }
 .api-form label,
+.api-form__field,
 .api-form__headers {
   display: grid;
   gap: 4px;

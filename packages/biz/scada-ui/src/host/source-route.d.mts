@@ -16,6 +16,7 @@ export function installSourceRouteProvider(app: App, scada: {
   latest?: unknown
   onMessage(listener: (message: unknown) => void): void
   navigate(method: 'push' | 'replace', to: unknown): Promise<unknown>
+  onRouteConfirm?(listener: (route: unknown) => boolean | Promise<boolean>): () => void
 }): {
   route: DeepReadonly<Omit<SourceRouteSnapshot, 'version' | 'routeNames'> & {
     matched: ReadonlyArray<Readonly<{ name: string | null; path: string }>>
@@ -27,6 +28,7 @@ export function installSourceRouteProvider(app: App, scada: {
     replace(to: unknown): Promise<void>
     resolve(to: unknown): unknown
     hasRoute(name: string): boolean
+    isReady(): Promise<void>
   }>
   ready: Readonly<Ref<boolean>>
   error: Readonly<Ref<string>>

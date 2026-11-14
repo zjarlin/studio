@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   createHtmlRouterBridge,
+  normalizeHtmlRouteConfirmation,
   normalizeHtmlRouteNavigation,
   type HtmlRouteNavigationResult
 } from './html-router-bridge.ts'
@@ -44,6 +45,33 @@ test('导航目标只接受命名路由或有界应用内绝对路径', () => {
   }
   assert.throws(() => normalizeHtmlRouteNavigation('go', '-1'))
   assert.throws(() => normalizeHtmlRouteNavigation('push', { path: '/x', query: { large: 'x'.repeat(65536) } }))
+})
+
+test('外部导航确认快照只保留URL可见字段', () => {
+  assert.deepEqual(normalizeHtmlRouteConfirmation({
+    name: 'DictionaryData',
+    path: '/dict/alpha',
+    fullPath: '/dict/alpha?tab=one#top',
+    hash: '#top',
+    params: { dictType: 'alpha' },
+    query: { tab: 'one' }
+  }), {
+    name: 'DictionaryData',
+    path: '/dict/alpha',
+    fullPath: '/dict/alpha?tab=one#top',
+    hash: '#top',
+    params: { dictType: 'alpha' },
+    query: { tab: 'one' }
+  })
+  assert.throws(() => normalizeHtmlRouteConfirmation({
+    name: null,
+    path: '/dict',
+    fullPath: '/dict',
+    hash: '',
+    params: {},
+    query: {},
+    meta: { privateFixture: true }
+  }), /未授权字段/)
 })
 
 test('桥严格校验iframe身份并把宿主守卫拒绝原样回传', async () => {
@@ -139,4 +167,54 @@ test('格式错误、并发上限、超时与身份变化均不能调用宿主�
     kind: 'source-navigate', requestId: 'disabled', method: 'replace', to: { path: '/x' }
   })
   assert.match(String(messages.find(message => message.requestId === 'disabled')?.error), /不可执行/)
+})
+
+test('外部导航确认严格绑定iframe，可放行、拒绝、取消和拦截迟到结果', async () => {
+  const messages: Array<Record<string, unknown>> = []
+  const target = { closed: false, postMessage: (message: Record<string, unknown>) => messages.push(message) }
+  const forged = {}
+  const bridge = createHtmlRouterBridge({
+    frame: () => ({ contentWindow: target }) as unknown as HTMLIFrameElement,
+    enabled: () => true,
+    navigate: () => undefined,
+    confirmTimeout: 25
+  })
+  const route = {
+    name: null,
+    path: '/next',
+    fullPath: '/next?tab=one#top',
+    hash: '#top',
+    params: {},
+    query: { tab: 'one' }
+  }
+  const accepted = bridge.confirmNode('node', route)
+  await tick()
+  const acceptedRequest = messages.find(message => message.kind === 'source-route-confirm-request')!
+  assert.equal(bridge.handle('node', forged as unknown as Window, {
+    kind: 'source-route-confirm-result', requestId: acceptedRequest.requestId, confirmed: true
+  }), false)
+  assert.equal(bridge.handle('node', target as unknown as Window, {
+    kind: 'source-route-confirm-result', requestId: acceptedRequest.requestId, confirmed: true
+  }), true)
+  assert.equal(await accepted, true)
+  assert.equal(bridge.confirmationPendingCount(), 0)
+
+  const rejected = bridge.confirmNode('node', route)
+  await tick()
+  const rejectedRequest = messages.filter(message => message.kind === 'source-route-confirm-request').at(-1)!
+  bridge.handle('node', target as unknown as Window, {
+    kind: 'source-route-confirm-result', requestId: rejectedRequest.requestId, confirmed: false
+  })
+  assert.equal(await rejected, false)
+
+  const cancelled = bridge.confirmNode('node', route)
+  await tick()
+  assert.equal(bridge.confirmationPendingCount(), 1)
+  bridge.cancelNode('node', '图元文档已改变')
+  assert.equal(await cancelled, false)
+  assert.equal(bridge.confirmationPendingCount(), 0)
+
+  const timedOut = bridge.confirmNode('node', route)
+  assert.equal(await timedOut, false)
+  assert.equal(bridge.confirmationPendingCount(), 0)
 })

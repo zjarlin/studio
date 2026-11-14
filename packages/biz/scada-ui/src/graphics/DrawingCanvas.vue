@@ -98,7 +98,10 @@ const emit = defineEmits<{
   request: [request: NodeDataRequest]
 }>()
 const sourceRoute = useSourceRouteSnapshot()
-const navigateSourceRoute = useSourceRouteHost()
+const htmlLiveLayer = ref<InstanceType<typeof HtmlLiveLayer>>()
+const navigateSourceRoute = useSourceRouteHost({
+  confirm: async (to) => (await htmlLiveLayer.value?.confirmSourceRoute(to)) !== false
+})
 const { t: compositionText } = useI18n({ useScope: 'local', messages: {
   zh: {
     compositionPending: '复合图元为固定外观；实例私有状态与子事件映射尚未接入。',
@@ -1046,6 +1049,7 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
   <!-- 带脚本的 HTML 图元：脚本只有放进真正的浏览上下文才会执行。 -->
   <HtmlLiveLayer
     v-if="htmlLiveNodes.length"
+    ref="htmlLiveLayer"
     :items="htmlLiveNodes"
     :viewport="viewport"
     :editing="editing"

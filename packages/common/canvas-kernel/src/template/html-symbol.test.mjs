@@ -70,6 +70,64 @@ test('组件事件复用CHANGE并保留代理数据，函数循环和超预算�
   assert.equal(messages.length, 1)
 })
 
+test('iframe 路由确认只接受宿主请求，等待异步守卫并严格回传布尔值', async () => {
+  const messages = []
+  let listener
+  const parent = { postMessage: value => messages.push(structuredClone(value)) }
+  const context = vm.createContext({
+    parent, Blob, setTimeout: () => 1, clearTimeout() {}, addEventListener() {},
+    window: { addEventListener: (type, callback) => { if (type === 'message') listener = callback } },
+    document: { addEventListener() {}, documentElement: { addEventListener() {} } }
+  })
+  vm.runInContext(htmlLiveBridgeScript(), context)
+  vm.runInContext(`window.scada.onRouteConfirm(route=>Promise.resolve(route.path!=='/blocked'))`, context)
+  const requestData = vm.runInContext(`({
+    channel: 'scada:html-symbol',
+    kind: 'source-route-confirm-request',
+    requestId: 'confirm_test',
+    sourceRoute: { name: null, path: '/blocked', fullPath: '/blocked', hash: '', params: {}, query: {} }
+  })`, context)
+  const request = {
+    source: parent,
+    data: requestData
+  }
+  listener(request)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(messages.at(-1).kind, 'source-route-confirm-result')
+  assert.equal(messages.at(-1).requestId, 'confirm_test')
+  assert.equal(messages.at(-1).confirmed, false)
+
+  listener({ ...request, source: {} })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(messages.filter(message => message.kind === 'source-route-confirm-result').length, 1)
+
+  vm.runInContext(`window.scada.onRouteConfirm(()=>({confirmed:true}))`, context)
+  listener({ ...request, data: { ...request.data, requestId: 'confirm_invalid' } })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(messages.at(-1).requestId, 'confirm_invalid')
+  assert.equal(messages.at(-1).confirmed, false)
+  assert.match(messages.at(-1).error, /布尔值/)
+})
+
+test('图元导航消息不再携带可复用的宿主确认票据', async () => {
+  const messages = [], listeners = []
+  const parent = { postMessage: value => messages.push(structuredClone(value)) }
+  const context = vm.createContext({
+    parent, Blob, setTimeout: () => 1, clearTimeout() {}, addEventListener() {},
+    window: { addEventListener: (type, listener) => { if (type === 'message') listeners.push(listener) } },
+    document: { addEventListener() {}, documentElement: { addEventListener() {} } }
+  })
+  vm.runInContext(htmlLiveBridgeScript(), context)
+  const pending = vm.runInContext(`window.scada.navigate('push', '/next')`, context)
+  assert.equal(messages[0].kind, 'source-navigate')
+  assert.equal(Object.hasOwn(messages[0], 'guardConfirmed'), false)
+  for (const listener of listeners) listener({
+    source: parent,
+    data: { channel: 'scada:html-symbol', kind: 'source-route-result', requestId: messages[0].requestId, accepted: true, route: { path: '/next' } }
+  })
+  await pending
+})
+
 test('取值脚本只接受 name = 表达式，不做任意 JS', () => {
   assert.throws(() => evaluateHtmlSymbolScript('alert(1)', {}), /每行只支持/)
   assert.throws(() => evaluateHtmlSymbolScript('a = nope', {}), /未定义的变量：nope/)

@@ -8,7 +8,7 @@
 
 ## 真实依赖入口
 
-- 页面注册入口是 `packages/biz/scada-ui/pages.ts`（只有 `scada/{screen,project,text-to-3d}/index` 三页）。
+- 页面注册入口是 `packages/biz/scada-ui/pages.ts`（菜单页只有 `scada/{screen,text-to-3d}/index` 与带权限门控的 `scada/symbols/index`；`scada/project` 已退役）。
 - HTTP 客户端是 `packages/biz/scada-ui/src/api/scadaApi.ts`；画布插件与宿主接线是 `src/module.ts`。
 - 画布设计器是 `packages/biz/scada-ui/src/graphics/DrawingCanvas.vue`，运行态读数在 `RuntimeReadings.vue` 与 `src/workspace/`。
 - 后端入口是 `src/main/kotlin/site/addzero/studio/scada/ScadaFeature.kt`。
@@ -20,10 +20,14 @@
 - 工艺三维语义层是 [industrial/README.md](../../../packages/biz/scada-ui/src/views/scada/text-to-3d/industrial/README.md) 的 `industrial-scene` DSL：设备、端口、介质与管线由协议校验，几何由 `industrial/compile.mjs` 确定性生成；文本模型只产出 DSL，禁止直接输出三角网格或渲染参数。
 
 ```text
-scada/project/index
 scada/screen/index
 scada/text-to-3d/index
+scada/symbols/index
 ```
+
+`scada/screen/index` 是「组态」目录的锚点页（唯一显式写 `parent` + `path` 的页面），
+删掉那两个字段会让整个目录退回拼音 URL。`scada/project/index` 已退役 —— 它与画面工作台
+是同一份 `ProjectWorkspace`，重复入口由宿主路由 `/scada/project → /scada/screen` 兜住。
 
 流程编排、运行预览、脚本、图元工坊与接口库不再单独成页：它们是 `ProjectWorkspace`
 里的工具/页签，用 `?tool=drawing|flows|workshop|variables|…` 深链接进入。

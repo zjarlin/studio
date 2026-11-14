@@ -1,5 +1,5 @@
 import { computed, reactive, readonly, ref } from 'vue'
-import { RouterLink, routeLocationKey, routerKey } from 'vue-router'
+import { RouterLink, matchedRouteKey, routeLocationKey, routerKey } from 'vue-router'
 
 const RESERVED_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 const MAX_FIELDS = 200
@@ -236,6 +236,72 @@ function normalizedNavigation(resolved) {
   return { path: resolved.path, query: resolved.query, hash: resolved.hash }
 }
 
+function routeView(snapshot) {
+  const recordPath = snapshot.name ? (snapshot.routeNames[snapshot.name] ?? snapshot.path) : snapshot.path
+  return Object.freeze({
+    name: snapshot.name,
+    path: snapshot.path,
+    fullPath: snapshot.fullPath,
+    hash: snapshot.hash,
+    params: Object.freeze({ ...snapshot.params }),
+    query: Object.freeze({ ...snapshot.query }),
+    matched: Object.freeze(snapshot.path ? [sourceRouteRecord(snapshot.name, recordPath)] : [])
+  })
+}
+
+function snapshotFromConfirmation(value, routeNames) {
+  const source = plainObject(value, '宿主导航确认快照')
+  return normalizeSourceRouteSnapshot({
+    version: 1,
+    name: source.name ?? null,
+    path: source.path,
+    fullPath: source.fullPath,
+    hash: source.hash,
+    params: source.params ?? {},
+    query: source.query ?? {},
+    routeNames
+  })
+}
+
+/** Vue Router 的旧式守卫使用 next 回调；新式守卫直接返回布尔值或 Promise。 */
+function runSourceRouteGuard(guard, to, from) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const settle = (allowed) => {
+      if (settled) return
+      settled = true
+      resolve(allowed)
+    }
+    const fail = (cause) => {
+      if (settled) return
+      settled = true
+      reject(cause)
+    }
+    const next = (value) => {
+      if (value === false) settle(false)
+      else if (value === undefined || value === true) settle(true)
+      else fail(new Error('图元路由守卫只支持返回布尔值或调用 next(false)/next()'))
+    }
+    let result
+    try {
+      result = guard(to, from, next)
+    } catch (cause) {
+      fail(cause)
+      return
+    }
+    Promise.resolve(result).then((value) => {
+      if (guard.length >= 3) {
+        if (value === false) settle(false)
+        else if (value !== undefined && value !== true) fail(new Error('图元路由守卫只支持返回布尔值'))
+        return
+      }
+      if (value === false) settle(false)
+      else if (value === undefined || value === true) settle(true)
+      else fail(new Error('图元路由守卫只支持返回布尔值'))
+    }, fail)
+  })
+}
+
 /** 源码包专用提供者：真实宿主负责匹配与守卫，沙箱只持有 URL 快照和受限导航面。 */
 export function installSourceRouteProvider(app, scada) {
   let snapshot = emptySnapshot()
@@ -243,8 +309,19 @@ export function installSourceRouteProvider(app, scada) {
   const ready = ref(false)
   const error = ref('宿主路由不可用')
   let active = true
+  let removeRouteConfirm
+  const readyWaiters = new Set()
+  const activeRouteRecord = {
+    leaveGuards: new Set(),
+    updateGuards: new Set()
+  }
   const publicRoute = readonly(route)
   const currentRoute = computed(() => publicRoute)
+  function isReady() {
+    if (ready.value) return Promise.resolve()
+    if (!active) return Promise.reject(new Error('图元已卸载'))
+    return new Promise((resolve, reject) => readyWaiters.add({ resolve, reject }))
+  }
   const facade = Object.freeze({
     currentRoute,
     options: Object.freeze({
@@ -262,11 +339,15 @@ export function installSourceRouteProvider(app, scada) {
     },
     hasRoute(name) {
       return typeof name === 'string' && Object.prototype.hasOwnProperty.call(snapshot.routeNames, name)
+    },
+    isReady() {
+      return isReady()
     }
   })
 
   app.provide(routeLocationKey, publicRoute)
   app.provide(routerKey, facade)
+  app.provide(matchedRouteKey, computed(() => activeRouteRecord))
   app.component('RouterLink', RouterLink)
   app.config.globalProperties.$route = publicRoute
   app.config.globalProperties.$router = facade
@@ -281,6 +362,10 @@ export function installSourceRouteProvider(app, scada) {
       error.value = '宿主路由不可用：' + (cause instanceof Error ? cause.message : String(cause))
     }
     ready.value = next !== null
+    if (next) {
+      for (const waiter of readyWaiters) waiter.resolve()
+      readyWaiters.clear()
+    }
     snapshot = next ?? emptySnapshot()
     const recordPath = snapshot.name ? (snapshot.routeNames[snapshot.name] ?? snapshot.path) : snapshot.path
     const matched = snapshot.path ? [sourceRouteRecord(snapshot.name, recordPath)] : []
@@ -293,6 +378,25 @@ export function installSourceRouteProvider(app, scada) {
       query: snapshot.query,
       matched
     })
+  }
+
+  async function confirm(toSnapshot) {
+    const sameView = (toSnapshot.name ?? null) === (snapshot.name ?? null) && toSnapshot.path === snapshot.path
+    const guards = sameView ? activeRouteRecord.updateGuards : activeRouteRecord.leaveGuards
+    const to = routeView(toSnapshot)
+    const from = routeView(snapshot)
+    for (const guard of [...guards]) {
+      if (!await runSourceRouteGuard(guard, to, from)) return false
+    }
+    return true
+  }
+
+  async function confirmExternal(value) {
+    if (!active) return false
+    if (!ready.value) return true
+    const target = snapshotFromConfirmation(value, snapshot.routeNames)
+    if (!target) throw new Error('宿主导航确认快照无效')
+    return confirm(target)
   }
 
   async function navigate(method, to) {
@@ -308,6 +412,7 @@ export function installSourceRouteProvider(app, scada) {
   }
 
   scada.onMessage(receive)
+  if (typeof scada.onRouteConfirm === 'function') removeRouteConfirm = scada.onRouteConfirm(confirmExternal)
   receive(scada.latest)
   return {
     route: publicRoute,
@@ -318,7 +423,13 @@ export function installSourceRouteProvider(app, scada) {
     viewKey: computed(() => JSON.stringify([route.name, route.path])),
     dispose() {
       active = false
+      for (const waiter of readyWaiters) waiter.reject(new Error('图元已卸载'))
+      readyWaiters.clear()
       ready.value = false
+      if (removeRouteConfirm) removeRouteConfirm()
+      removeRouteConfirm = undefined
+      activeRouteRecord.leaveGuards.clear()
+      activeRouteRecord.updateGuards.clear()
       snapshot = emptySnapshot()
       Object.assign(route, { name: null, path: '', fullPath: '', hash: '', params: {}, query: {}, matched: [] })
     }

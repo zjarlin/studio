@@ -41,30 +41,32 @@ createCanvasModule({
 export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 ```
 
-每个页面在模板根节点声明 `v-meta`，只写父级中文名和自己的中文名，路径与标识都由文件位置推导：
+每个页面在模板根节点声明 `v-meta`，写父级中文名和自己的中文名，路径与标识都由文件位置推导：
 
 ```vue
 <ProjectWorkspace v-meta="{ parentName: '组态', name: '画面工作台' }" />
 ```
 
-目录 URL 由**锚点页** `src/views/scada/project/index.vue` 钉住（它显式写了 `path` + `parent`），
+目录 URL 由**锚点页** `src/views/scada/screen/index.vue` 钉住（它显式写了 `path` + `parent`），
 同组其余页面只写 `parentName: '组态'` 就会复用 `/scada` 前缀。删掉那条锚点会让整个目录退回拼音 URL，
 后端已存的菜单路径随之漂移 —— 文件顶部有注释说明，别随手改。
 
 - `iot-platform` 由 `virtual:page-catalog` + `ui/src/utils/routerHelper.ts` 自动合并菜单与路由；
 - 其他 Vue 框架只要把 `pages` 映射成自己的路由表即可；
 - 非 Vue 框架可直接按 `v-meta` 的 `path` 挂载同名页面组件，或把整个画布作为 Web Component 壳嵌入。
-- **画面/组态/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
+- **画面/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
 
 页面清单（`src/views/scada/`）：
 
 | path | 说明 |
 | --- | --- |
-| `/scada/screen` | 画面工作台（默认画布） |
-| `/scada/project` | 组态工作台（同一工作台，租户由顶栏切换器决定） |
+| `/scada/screen` | 画面工作台（默认画布；租户由顶栏切换器决定） |
 | `/scada/text-to-3d` | 文字生成 3D（工艺 3D DSL + 基础几何） |
 
-包内只有这三个页面。流程、运行预览、脚本、图元工坊、接口库不再单独成页，它们都是
+包内只有这两个菜单页（另有 `/scada/symbols`「共享图库」：带 `permission` 门控的图库页）。
+曾经的 `/scada/project`「组态工作台」与画面工作台渲染同一个 `ProjectWorkspace`，属于重复入口，
+已删除并由宿主路由 `/scada/project → /scada/screen` 保留旧链接（query 原样带走）。
+流程、运行预览、脚本、图元工坊、接口库不再单独成页，它们都是
 `ProjectWorkspace` 里的工具/页签，通过 `?tool=` / `?view=` 深链接进入（`tool=drawing|flows|workshop|variables|…`）。
 `capabilities/` 只保留工作台真正调用的纯逻辑切片：`asset-filter`、`query-guide`、`report-table`、`security-scope`、`trend`。
 

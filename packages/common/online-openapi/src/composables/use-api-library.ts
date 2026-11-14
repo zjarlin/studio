@@ -218,6 +218,19 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     return `api_${index}`
   }
 
+  /**
+   * 模板是文本域输入：JSON 语法错误要点名是哪个模板，不能把引擎原文直接抛给用户。
+   * 解析结果仍由 validateApiContent 复核形状；这里只负责语法层。
+   */
+  function parseTemplate(label: '查询参数模板' | '请求数据模板' | '测试变量', text: string): unknown {
+    try {
+      return JSON.parse(text)
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      throw new Error(`${label}不是合法 JSON：${detail}`)
+    }
+  }
+
   function content() {
     if (!CODE.test(form.code.trim())) throw new Error('接口标识需使用字母、数字和下划线，且以字母或下划线开头')
     if (!form.name.trim() || form.name.trim().length > 80) throw new Error('接口名称需要 1 至 80 个字符')
@@ -234,8 +247,8 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       payload.transport = 'host'
       if (form.responseType === 'blob') payload.responseType = 'blob'
       if (form.requestType === 'multipart') payload.requestType = 'multipart'
-      if (form.params.trim()) payload.params = JSON.parse(form.params)
-      if (form.data.trim()) payload.data = JSON.parse(form.data)
+      if (form.params.trim()) payload.params = parseTemplate('查询参数模板', form.params)
+      if (form.data.trim()) payload.data = parseTemplate('请求数据模板', form.data)
     } else {
       if (form.params.trim() || form.data.trim() || form.requestType !== 'json' || form.responseType !== 'json') {
         throw new Error('切换外部接口前，请清空宿主参数模板并将请求和响应恢复为 JSON')
@@ -294,7 +307,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       const text = form.testVariables.trim()
       let variables: Record<string, unknown> = {}
       if (text) {
-        const parsed = JSON.parse(text)
+        const parsed = parseTemplate('测试变量', text)
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new Error('测试变量需要是 JSON 对象')
         }

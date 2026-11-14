@@ -1,14 +1,21 @@
 import path from 'node:path'
 
 // 路由图元只在宿主授权的沙箱门面内运行；真实路由表、组件、守卫和认证上下文不进图元。
-export const SOURCE_ROUTE_SUPPORTED_IMPORTS = new Set(['useRoute', 'useRouter', 'RouterLink'])
+export const SOURCE_ROUTE_SUPPORTED_IMPORTS = new Set([
+  'useRoute',
+  'useRouter',
+  'RouterLink',
+  'onBeforeRouteLeave',
+  'onBeforeRouteUpdate'
+])
 export const SOURCE_ROUTE_SUPPORTED_ROUTER_MEMBERS = new Set([
   'push',
   'replace',
   'resolve',
   'hasRoute',
   'currentRoute',
-  'options'
+  'options',
+  'isReady'
 ])
 export const SOURCE_ROUTE_SUPPORTED_LOCATION_MEMBERS = new Set([
   'name',
@@ -123,6 +130,27 @@ function collectRuntimeBindings(ast, ts) {
 
 function isThisProperty(node, name, ts) {
   return ts.isPropertyAccessExpression(node) && ts.isThis(node.expression) && node.name.text === name
+}
+
+/**
+ * 元素访问只有在键能被静态证明时才能进入图元。
+ *
+ * 条件表达式的每个分支都必须是字符串字面量；只要混入变量或函数结果，
+ * 就无法保证作者最终只会调用宿主门面允许的成员，整个访问仍按动态 API 阻断。
+ */
+function staticElementMembers(node, ts) {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return [node.text]
+  }
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
+    return staticElementMembers(node.expression, ts)
+  }
+  if (ts.isConditionalExpression(node)) {
+    const whenTrue = staticElementMembers(node.whenTrue, ts)
+    const whenFalse = staticElementMembers(node.whenFalse, ts)
+    return whenTrue && whenFalse ? [...whenTrue, ...whenFalse] : null
+  }
+  return null
 }
 
 function templateText(source, filename, vue) {
@@ -291,12 +319,25 @@ function auditSource(source, filename, ts, vue) {
       }
       if (ts.isElementAccessExpression(node)) {
         const object = node.expression
+        const members = staticElementMembers(node.argumentExpression, ts)
         if (ts.isIdentifier(object) && bindings.namespaces.has(object.text)) {
-          addUnsupported('vue-router.*')
+          if (!members || members.some(member => !SOURCE_ROUTE_SUPPORTED_IMPORTS.has(member))) {
+            addUnsupported('vue-router.*')
+          } else {
+            members.forEach(addSupported)
+          }
         } else if (isRouterExpression(object) || isThisProperty(object, '$router', ts)) {
-          addUnsupported('useRouter.*')
+          if (!members || members.some(member => !SOURCE_ROUTE_SUPPORTED_ROUTER_MEMBERS.has(member))) {
+            addUnsupported('useRouter.*')
+          } else {
+            members.forEach(member => addSupported('useRouter.' + member))
+          }
         } else if (isRouteExpression(object) || isThisProperty(object, '$route', ts)) {
-          addUnsupported('route.*')
+          if (!members || members.some(member => !SOURCE_ROUTE_SUPPORTED_LOCATION_MEMBERS.has(member))) {
+            addUnsupported('route.*')
+          } else {
+            members.forEach(member => addSupported('route.' + member))
+          }
         }
       }
       if (ts.isIdentifier(node)) {

@@ -7,12 +7,14 @@ SCADA 画面、SVG 元素级绑定、流程编排和实时运行能力。后端�
 后端菜单 `component` 可使用：
 
 ```text
-scada/project/index
 scada/screen/index
 scada/text-to-3d/index
 ```
 
-只有这三个页面。流程编排、运行预览、脚本、图元工坊与接口库是同一份
+只有这两个菜单页（另有带权限门控的 `scada/symbols/index`「共享图库」）。
+`scada/project/index` 已退役：它与画面工作台渲染同一份 `ProjectWorkspace`，属于重复入口，
+宿主路由把 `/scada/project` 重定向到 `/scada/screen`（query 原样带走）。
+流程编排、运行预览、脚本、图元工坊与接口库是同一份
 `ProjectWorkspace` 里的工具/页签，用 `?tool=flows|dashboards|workshop|variables|…` 深链接进入，
 不再各自占一条菜单。
 

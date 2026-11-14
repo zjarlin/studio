@@ -27,7 +27,7 @@ console.log(route.meta)
   assert.deepEqual(report.blockers, ['host-route-capability-required:route.meta'])
 })
 
-test('useRouter 六个成员、直接调用、别名和解构均按白名单识别', () => {
+test('useRouter 白名单成员、直接调用、别名和解构均按白名单识别', () => {
   const report = audit(`<script setup lang="ts">
 import { useRouter } from 'vue-router'
 const router = useRouter()
@@ -37,6 +37,7 @@ router.resolve('/a')
 alias.hasRoute('a')
 useRouter().currentRoute.value
 router.options.linkActiveClass
+router.isReady()
 go('/b')
 replace('/c')
 </script>`)
@@ -45,6 +46,7 @@ replace('/c')
     'useRouter',
     'useRouter.currentRoute',
     'useRouter.hasRoute',
+    'useRouter.isReady',
     'useRouter.options',
     'useRouter.push',
     'useRouter.replace',
@@ -53,20 +55,16 @@ replace('/c')
   assert.deepEqual(report.unsupported, [])
 })
 
-test('RouterLink 放行，RouterView 与路由守卫保持精确阻断', () => {
+test('RouterLink、路由守卫放行，RouterView 保持精确阻断', () => {
   const report = audit(`<script setup lang="ts">
 import { RouterLink, RouterView, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 onBeforeRouteLeave(() => true)
 onBeforeRouteUpdate(() => true)
 </script>
 <template><RouterLink to="/a">A</RouterLink><RouterView /></template>`)
-  assert.deepEqual(report.supported, ['RouterLink'])
-  assert.deepEqual(report.unsupported, ['RouterView', 'onBeforeRouteLeave', 'onBeforeRouteUpdate'])
-  assert.deepEqual(report.blockers, [
-    'host-route-capability-required:RouterView',
-    'host-route-capability-required:onBeforeRouteLeave',
-    'host-route-capability-required:onBeforeRouteUpdate'
-  ])
+  assert.deepEqual(report.supported, ['RouterLink', 'onBeforeRouteLeave', 'onBeforeRouteUpdate'])
+  assert.deepEqual(report.unsupported, ['RouterView'])
+  assert.deepEqual(report.blockers, ['host-route-capability-required:RouterView'])
 })
 
 test('自建路由、动态路由表与新增路由不能进入图元', () => {
@@ -131,6 +129,32 @@ router.beforeEach(() => true)
     'host-route-capability-required:useRouter.*',
     'host-route-capability-required:useRouter.beforeEach'
   ])
+})
+
+test('静态字符串和全部为白名单字面量的条件元素访问可用', () => {
+  const supported = audit(`<script setup lang="ts">
+import { useRoute, useRouter } from 'vue-router'
+const route = useRoute()
+const router = useRouter()
+router['push']('/a')
+router[route.query.compact ? 'replace' : 'push']('/b')
+router[(true ? ('isReady') : 'resolve')]('/c')
+console.log(route['query'].tab)
+</script>`)
+  assert.deepEqual(supported.unsupported, [])
+  assert.ok(supported.supported.includes('useRouter.push'))
+  assert.ok(supported.supported.includes('useRouter.replace'))
+  assert.ok(supported.supported.includes('useRouter.isReady'))
+  assert.ok(supported.supported.includes('useRouter.resolve'))
+  assert.ok(supported.supported.includes('route.query'))
+
+  const dynamicBranch = audit(`<script setup lang="ts">
+import { useRouter } from 'vue-router'
+const router = useRouter()
+const member = 'push'
+router[member ? 'replace' : member]('/blocked')
+</script>`)
+  assert.deepEqual(dynamicBranch.unsupported, ['useRouter.*'])
 })
 
 test('无路由与纯类型导入不产生宿主路由要求', () => {

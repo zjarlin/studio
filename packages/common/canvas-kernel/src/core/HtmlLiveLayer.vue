@@ -147,6 +147,14 @@ function push(item: { id: string; payload: Record<string, unknown> }) {
   }
 }
 
+/** 在宿主 URL 提交前询问每个已就绪的图元；任一拒绝或超时都阻止整次导航。 */
+async function confirmSourceRoute(value: unknown): Promise<boolean> {
+  if (props.editing) return true
+  const targets = props.items.filter(item => ready.value.has(item.id)).map(item => item.id)
+  const results = await Promise.all(targets.map(id => routerBridge.confirmNode(id, value)))
+  return results.every(Boolean)
+}
+
 // 数据变化只发消息、不重载文档：重载会把作者的动画与状态清零。
 watch(
   () => props.items.map((item) => item.payload),
@@ -253,6 +261,8 @@ watch(
   },
   { deep: true, immediate: true }
 )
+
+defineExpose({ confirmSourceRoute })
 </script>
 
 <template>

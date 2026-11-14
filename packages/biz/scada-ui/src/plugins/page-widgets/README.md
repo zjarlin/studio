@@ -134,7 +134,7 @@ npx vue-tsc --noEmit              # 类型
 
 ## 页面控件入口
 
-页面控件是组态工作台调色板里的「页面」分类：打开 `/scada/project`（或 `/scada/screen`），
+页面控件是画面工作台调色板里的「页面」分类：打开 `/scada/screen`，
 切到「画面」工具，拖出控件后在右侧属性面板配数据来源、查询条件、左侧树、表格列与动作。
 独立的 `/scada/page-designer` 页面已删除——它复用的本来就是同一份 `ProjectWorkspace`，
 单独成页只是多一条菜单和一层壳，`ProjectWorkspace` 的 `initialCategory` 属性仍可按分类聚焦调色板。

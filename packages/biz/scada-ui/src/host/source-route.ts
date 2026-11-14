@@ -1,5 +1,5 @@
-import { computed, getCurrentInstance, inject } from 'vue'
-import { routerKey, type Router } from 'vue-router'
+import { computed, getCurrentInstance, getCurrentScope, inject, onScopeDispose } from 'vue'
+import { routerKey, type RouteLocationNormalized, type Router } from 'vue-router'
 import type { HtmlRouteNavigator } from '../../../../common/canvas-kernel/src/core/html-router-bridge.ts'
 import { normalizeSourceRouteSnapshot } from './source-route.mjs'
 
@@ -60,10 +60,34 @@ export function useSourceRouteSnapshot() {
   return computed(() => router ? sourceRouteSnapshot(router) : { snapshot: null, error: '宿主路由未注入' })
 }
 
+function confirmationTarget(route: RouteLocationNormalized) {
+  return {
+    name: typeof route.name === 'string' ? route.name : null,
+    path: route.path,
+    fullPath: route.fullPath,
+    hash: route.hash,
+    params: { ...route.params },
+    query: { ...route.query }
+  }
+}
+
 /** 图元导航始终由宿主 Router 匹配并执行，沙箱拿不到守卫、组件或认证上下文。 */
-export function useSourceRouteHost(): HtmlRouteNavigator | undefined {
+export function useSourceRouteHost(options: {
+  /** 宿主主动导航时，在 URL 提交前询问画布内已就绪的图元。 */
+  confirm?: (to: unknown) => boolean | Promise<boolean>
+} = {}): HtmlRouteNavigator | undefined {
   const router = currentHostRouter()
   if (!router) return undefined
+  if (options.confirm) {
+    const remove = router.beforeEach(async (to) => {
+      try {
+        return (await options.confirm!(confirmationTarget(to))) !== false
+      } catch {
+        return false
+      }
+    })
+    if (getCurrentScope()) onScopeDispose(remove)
+  }
   return async (navigation, signal) => {
     signal.throwIfAborted()
     let target

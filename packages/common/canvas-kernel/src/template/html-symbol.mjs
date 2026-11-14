@@ -1208,7 +1208,7 @@ export function htmlLiveBridgeScript() {
     `var scada=window.scada=window.scada||{};` +
     `var validateUploadEntries=${validateUploadEntries.toString()};` +
     `var validateExportFile=${validateExportFile.toString()},exportBytes=0,exportCount=0;` +
-    `var pending=new Map(),navPending=new Map(),downloads=new WeakMap(),sequence=0,prefix=Math.random().toString(36).slice(2);` +
+    `var pending=new Map(),navPending=new Map(),downloads=new WeakMap(),routeConfirmHandler=null,sequence=0,prefix=Math.random().toString(36).slice(2);` +
     `function jsonSnapshot(value){var seen=new Set(),nodes=0;function copy(item,depth){` +
     `if(++nodes>10000||depth>16)throw new Error('接口变量结构过大');` +
     `if(item===null||typeof item==='string'||typeof item==='boolean'||typeof item==='number'&&Number.isFinite(item))return item;` +
@@ -1231,6 +1231,7 @@ export function htmlLiveBridgeScript() {
     `navPending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
     `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'source-navigate',requestId:id,method:method,to:target},'*')}catch(error){clearTimeout(timer);navPending.delete(id);reject(error)}` +
     `})};` +
+    `scada.onRouteConfirm=function(fn){if(typeof fn!=='function')throw new Error('路由确认处理器必须是函数');routeConfirmHandler=fn;return function(){if(routeConfirmHandler===fn)routeConfirmHandler=null}};` +
     `scada.invokeApi=function(code,variables){return new Promise(function(resolve,reject){` +
     `if(typeof code!=='string'||!/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(code)){reject(new Error('接口资产标识无效'));return}` +
     `if(pending.size>=64){reject(new Error('图元并发请求过多'));return}` +
@@ -1306,6 +1307,12 @@ export function htmlLiveBridgeScript() {
     `window.addEventListener('message',function(event){` +
     `var data=event.data;` +
     `if(event.source!==parent||!data||data.channel!==${JSON.stringify(HTML_LIVE_MESSAGE)})return;` +
+    `if(data.kind==='source-route-confirm-request'){` +
+    `var confirmId=data.requestId;if(typeof confirmId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(confirmId))return;` +
+    `function replyConfirm(confirmed,error){try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'source-route-confirm-result',requestId:confirmId,confirmed:confirmed===true,error:error?String(error).slice(0,4096):undefined},'*')}catch(e){}}` +
+    `var route;try{route=jsonSnapshot(data.sourceRoute);if(!route||typeof route!=='object'||Array.isArray(route))throw new Error('宿主路由确认快照无效');if(JSON.stringify(route).length>65536)throw new Error('宿主路由确认快照过大')}catch(error){replyConfirm(false,error.message);return}` +
+    `var handler=routeConfirmHandler;if(!handler){replyConfirm(true);return}` +
+    `Promise.resolve().then(function(){return handler(route)}).then(function(confirmed){if(typeof confirmed!=='boolean')throw new Error('路由确认处理器必须返回布尔值');replyConfirm(confirmed)}).catch(function(error){replyConfirm(false,error&&error.message?error.message:'路由确认失败')});return}` +
     `if(data.kind==='source-route-result'){var nav=navPending.get(data.requestId);if(!nav)return;navPending.delete(data.requestId);clearTimeout(nav.timer);if(data.accepted)nav.resolve(data.route);else nav.reject(new Error(String(data.error||'宿主拒绝导航')));return}` +
     `if(data.kind==='api-result'){var item=pending.get(data.requestId);if(!item)return;pending.delete(data.requestId);clearTimeout(item.timer);if(data.ok){if(data.value instanceof Blob&&typeof data.downloadTicket==='string')downloads.set(data.value,data.downloadTicket);item.resolve(data.value)}else item.reject(new Error(String(data.error||'接口调用失败')));return}` +
     `if(data.kind==='source-config'||data.kind==='source-ack')return;` +
