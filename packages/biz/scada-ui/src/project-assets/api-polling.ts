@@ -13,6 +13,7 @@ import {
   type ApiBindings,
   type ApiNodeValue
 } from '@zjarlin/online-openapi-ui'
+import { disposeApiLogic, runApiLogic } from './api-logic'
 
 export type { ApiBinding, ApiBindings, ApiNodeValue }
 
@@ -119,6 +120,8 @@ export async function uploadSymbolApi(code: string, form: FormData, variables: R
  * - `path`：`data.trend[0].value` 这类点/下标访问，只读、零执行风险；
  * - `script`：遍历、求和、拼字符串时写一段 VB 风格取值脚本，跑在画布同一个沙箱解释器里。
  * 两者都给时用脚本，因为脚本能表达 path 的全部能力。
+ *
+ * 接口资产写了调用逻辑时，逻辑先跑一遍，产出的变量表就是 `path` / `script` 的数据源。
  */
 export async function fetchApiValues(bindings: ApiBindings): Promise<Record<string, ApiNodeValue>> {
   return fetchValues(bindings, {
@@ -127,6 +130,14 @@ export async function fetchApiValues(bindings: ApiBindings): Promise<Record<stri
     // 沙箱形状；`run` 的实现只认这个形状，收窄只发生在这一处边界。
     run: (source, sandbox, options) =>
       run(source, sandbox as Parameters<typeof run>[1], options as Parameters<typeof run>[2]),
-    maxSteps: SCRIPT_MAX_STEPS
+    maxSteps: SCRIPT_MAX_STEPS,
+    logic: {
+      run: (source, input, options) => runApiLogic(source, input, options)
+    }
   })
+}
+
+/** 图纸卸载时释放逻辑沙箱（iframe + 消息监听）；轮询重启不需要，runner 会复用。 */
+export function disposeApiPolling(): void {
+  disposeApiLogic()
 }

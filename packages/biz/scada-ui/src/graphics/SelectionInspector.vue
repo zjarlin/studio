@@ -263,8 +263,9 @@ function setDecoration(next: DrawingDecoration | undefined) {
         :editing="editing"
         :update="(value: Partial<DrawingNode>) => emit('update', value)"
       />
+      <!-- 单文件 Vue 与多文件源码包都能解析 defineProps：判据两处都写就必有一处漏（历史上只认 sourcePackage）。 -->
       <SourceComponentPropsEditor
-        v-if="node && definition?.html?.sourcePackage"
+        v-if="node && (definition?.html?.sourcePackage || definition?.html?.vueSource)"
         :node="node"
         :definition="definition"
         :editing="editing"

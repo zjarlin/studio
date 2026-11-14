@@ -24,6 +24,9 @@ export function evaluateApiBinding(
   options?: { maxSteps?: number }
 ): { value: unknown; variables?: Record<string, unknown> }
 
+/** 调用逻辑产出的变量表 → 节点取值的数据源（`path` / `script` 的 `data`）。 */
+export function logicBindingData(variables: Record<string, unknown> | undefined): Record<string, unknown>
+
 /** 响应体摊平成可绑定字段路径；根为标量时 path 是 `$`（整个响应体）。 */
 export function flattenPaths(
   value: unknown,

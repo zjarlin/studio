@@ -17,6 +17,7 @@ class ScadaDrawingFbdTest {
     @Test
     fun `计算输出与工艺图元可共存并保留旧图`() {
         validate(listOf(node("a", "fbd-constant"), node("tank", "vertical-tank")), listOf(line("a", "tank", "data:fillFraction")))
+        validate(listOf(node("a", "fbd-constant"), node("pump", "centrifugal-pump")), listOf(line("a", "pump", "data:speed")))
         validateDrawingFbd(mapOf("scadaDrawing" to mapOf("nodes" to emptyList<Any>())))
     }
 
@@ -32,6 +33,9 @@ class ScadaDrawingFbdTest {
         val nodes = listOf(node("a", "fbd-boolean"), node("b", "fbd-add"))
         assertFailsWith<ValidationException> { validate(nodes, listOf(line("a", "b"))) }
         assertFailsWith<ValidationException> { validate(nodes, listOf(line("a", "b", "unknown"))) }
+        assertFailsWith<ValidationException> {
+            validate(listOf(node("a", "fbd-boolean"), node("pump", "centrifugal-pump")), listOf(line("a", "pump", "data:speed")))
+        }
     }
 
     @Test

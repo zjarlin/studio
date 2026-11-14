@@ -101,7 +101,8 @@ function applyDraft() {
     let value: unknown
     try { value = JSON.parse(draft.value) } catch { throw new Error(t('invalid')) }
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(t('object'))
-    draft.value = JSON.stringify(value, null, 2)
+    // 不在应用前重排草稿：被拒绝的输入必须原样留在框里（用户才能看出哪儿错了）。
+    // 应用成功后节点配置变化会经上面的 watch 写回规范化的 JSON。
     apply(value as Record<string, unknown>)
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)

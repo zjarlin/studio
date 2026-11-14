@@ -90,7 +90,12 @@ private fun validateFbdConnection(
     val ports = if (targetType != null) {
         fbdInputs.getValue(targetType)
     } else if (target["symbol"] != null) {
-        mapOf("data:value" to "any", "data:fillFraction" to "number", "data:state" to "boolean")
+        mapOf(
+            "data:value" to "any",
+            "data:fillFraction" to "number",
+            "data:state" to "boolean",
+            "data:speed" to "number",
+        )
     } else if (target["kind"] == "text") {
         mapOf("data:value" to "any")
     } else {

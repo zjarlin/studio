@@ -28,6 +28,8 @@ export interface ApiForm {
   headers: ApiHeader[]
   body: string
   testVariables: string
+  /** 调用逻辑（TypeScript 源码）：空串表示这个接口只发一次请求、不做加工。 */
+  logic: string
 }
 
 export interface ApiLibraryIo {
@@ -51,6 +53,10 @@ export interface ApiLibraryState {
   testing: Ref<boolean>
   testResult: Ref<string>
   testError: Ref<string>
+  /** 「试运行调用逻辑」的结果：变量表 JSON 与日志，或一条错误。 */
+  logicRunning: Ref<boolean>
+  logicResult: Ref<string>
+  logicError: Ref<string>
   importVisible: Ref<boolean>
   importBusy: Ref<boolean>
   curlVisible: Ref<boolean>
@@ -61,6 +67,7 @@ export interface ApiLibraryState {
   close: () => void
   save: (test?: boolean) => Promise<void>
   runTest: () => Promise<void>
+  runLogicTest: () => Promise<void>
   openImport: () => void
   importOpenApi: (payload: { text: string; baseUrl: string }) => Promise<void>
   openCurl: () => void
@@ -85,6 +92,16 @@ export function apiTestUnavailableReason(form: ApiForm): string {
     : ''
 }
 
+/**
+ * 资产内容里的逻辑声明 → 编辑器里的源码。形状不对就当没写：
+ * 读不出源码的资产不该让整个编辑器打不开，保存时同一份规则会再拦一次。
+ */
+function logicSource(value: unknown): string {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
+  const source = (value as { source?: unknown }).source
+  return typeof source === 'string' ? source : ''
+}
+
 function emptyForm(): ApiForm {
   return {
     id: '',
@@ -101,7 +118,8 @@ function emptyForm(): ApiForm {
     description: '',
     headers: [],
     body: '',
-    testVariables: '{\n  "value": 1\n}'
+    testVariables: '{\n  "value": 1\n}',
+    logic: ''
   }
 }
 
@@ -113,6 +131,9 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   const testing = ref(false)
   const testResult = ref('')
   const testError = ref('')
+  const logicRunning = ref(false)
+  const logicResult = ref('')
+  const logicError = ref('')
   const importVisible = ref(false)
   const importBusy = ref(false)
   // 粘贴 curl：解析结果只回填编辑器，保存入口仍然只有「保存」一处。
@@ -125,6 +146,9 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     testing.value = false
     testResult.value = ''
     testError.value = ''
+    logicRunning.value = false
+    logicResult.value = ''
+    logicError.value = ''
   }
   onScopeDispose(invalidateContext)
 
@@ -160,6 +184,9 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       testing.value = false
       testResult.value = ''
       testError.value = ''
+      logicRunning.value = false
+      logicResult.value = ''
+      logicError.value = ''
       Object.assign(form, emptyForm())
     },
     { flush: 'sync' }
@@ -170,6 +197,8 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     Object.assign(form, emptyForm())
     testResult.value = ''
     testError.value = ''
+    logicResult.value = ''
+    logicError.value = ''
   }
 
   function openCreate() {
@@ -204,10 +233,13 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       description: String(content.description ?? ''),
       headers,
       body: String(content.body ?? ''),
-      testVariables: form.testVariables
+      testVariables: form.testVariables,
+      logic: logicSource(content.logic)
     })
     testResult.value = ''
     testError.value = ''
+    logicResult.value = ''
+    logicError.value = ''
     dialogVisible.value = true
   }
 
@@ -257,6 +289,9 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       if (form.body.trim()) payload.body = form.body
     }
     if (form.description.trim()) payload.description = form.description.trim()
+    // 调用逻辑与「方法 + URL」并存：接口照旧发自己的请求，逻辑把响应加工成变量表。
+    // 空串不写字段，避免给每个接口都存一个空逻辑。
+    if (form.logic.trim()) payload.logic = { language: 'ts', source: form.logic.trim() }
     // 浏览器与 JVM 共用同一份接口协议：保存前就拒绝非法方法、URL、头和体。
     validateApiContent(payload)
     return payload
@@ -270,6 +305,9 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     testError.value = ''
     try {
       const payload = content()
+      // 存下去跑不起来的逻辑，等于让每个引用它的图元轮流报错：语法错误在保存前就拦住。
+      // 编译由宿主注入（本包不依赖 typescript），没注入时只做形状校验。
+      if (form.logic.trim()) await io.ports.prepareLogic?.(form.logic.trim())
       if (test && apiTestUnavailableReason(form)) throw new Error(apiTestUnavailableReason(form))
       const assets = await io.ports.save({
         ...(form.id ? { id: form.id } : {}),
@@ -323,6 +361,66 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       testError.value = error instanceof Error ? error.message : String(error)
     } finally {
       if (current === context) testing.value = false
+    }
+  }
+
+  /**
+   * 试运行编辑器里的逻辑草稿（未保存也能试）：
+   * 先按保存的接口资产发一次真实请求，再把响应交给宿主的沙箱执行器。
+   * 编译/执行都在宿主侧，包本身只转交源码与输入。
+   */
+  async function runLogicTest() {
+    if (logicRunning.value || io.disabled()) return
+    if (!form.code.trim() || !CODE.test(form.code.trim())) {
+      logicError.value = '接口标识需使用字母、数字和下划线，且以字母或下划线开头'
+      return
+    }
+    const source = form.logic.trim()
+    if (!source) {
+      logicError.value = '先写一段调用逻辑再试运行'
+      return
+    }
+    if (!io.ports.runLogic) {
+      logicError.value = '当前宿主不支持在编辑器里试运行调用逻辑'
+      return
+    }
+    const current = context
+    logicRunning.value = true
+    logicError.value = ''
+    logicResult.value = ''
+    try {
+      const text = form.testVariables.trim()
+      let variables: Record<string, unknown> = {}
+      if (text) {
+        const parsed = parseTemplate('测试变量', text)
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('测试变量需要是 JSON 对象')
+        }
+        variables = parsed as Record<string, unknown>
+      }
+      const response = await io.ports.invoke({ code: form.code.trim(), variables })
+      if (current !== context) return
+      const body = typeof response?.body === 'string' ? response.body : ''
+      let data: unknown
+      try {
+        data = body ? JSON.parse(body) : undefined
+      } catch {
+        // 逻辑拿到的 data 是解析后的响应体；解析不了就只能给文本，
+        // 让作者在逻辑里自己处理 body，不伪造一个空对象。
+        data = undefined
+      }
+      const output = await io.ports.runLogic(source, { data, body, vars: variables })
+      if (current !== context) return
+      const logs = Array.isArray(output?.logs) ? output.logs : []
+      logicResult.value = [
+        JSON.stringify(output?.variables ?? {}, null, 2),
+        ...(logs.length ? ['', '--- 日志 ---', ...logs] : [])
+      ].join('\n')
+    } catch (error) {
+      if (current !== context) return
+      logicError.value = error instanceof Error ? error.message : String(error)
+    } finally {
+      if (current === context) logicRunning.value = false
     }
   }
 
@@ -459,6 +557,10 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     close: () => (dialogVisible.value = false),
     save,
     runTest,
+    runLogicTest,
+    logicRunning,
+    logicResult,
+    logicError,
     openImport,
     importOpenApi,
     openCurl,

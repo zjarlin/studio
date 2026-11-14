@@ -67,6 +67,13 @@ export function dataPorts(node) {
             direction: 'input',
             x: 0,
             y: 96
+          },
+          {
+            id: 'data:speed',
+            dataType: 'number',
+            direction: 'input',
+            x: 0,
+            y: 128
           }
         ]
       : [])

@@ -168,6 +168,20 @@ iframe 只允许 `snapshot` 和 `setVisitTenantId` 两个方法，不暴露 toke
 
 **3) 图元自身属性不在浮动属性框里可配。** 新增 `symbol-source-package/props-contract.mjs`，用 `vue/compiler-sfc` 的 `parse` + `babelParse` + `walk` 读入口 SFC 的 `defineProps<Props>()`、`withDefaults(defineProps<Props>(), {...})`、`TSInterfaceDeclaration`、`TSTypeAliasDeclaration`，输出 `{name, type, required, default}`；`SourceComponentPropsEditor` 据此渲染真实输入框（boolean→checkbox、number→number、其余 text），改一项即时 `apply()`（走 `normalizeSymbolConfig`，可撤销）。对象/数组/外部类型仍归 JSON 兜底，原「组件参数（JSON）」文本框与「应用组件参数」按钮保留。
 
-验收（本机 dev server `127.0.0.1:5174` + agent-browser 人工核对，**不是**构建机验收）：图元 `custom_10`「首页概览（多文件）」定义改为 1024×640 并落库后，工坊列表重载读回 `w=1024,h=640` 且 `sourcePackage.files` 仍为 7；画布出现 1 个 `.html-live-node` + iframe（修复前 0 个）；点「铺满画布」后节点几何 `x=0,y=0,scale=1.4063`，实测 iframe 盒 1438×899（画布 1440×900）；属性框列出 `title/subtitle/label/value` 四个字段，改 `label` 后 `node.config.componentProps.label` 同步且预览随之变化。图元尺寸输入框曾因 `ElInput` 的 `change` 抛值（非原生 Event）加上受控写法而「打字打不进去」，已改为本地 `sizeText` + change 提交，实测 5000→1024、8→16 双向夹取正常。
+属性契约解析两个健壮性缺口同期修掉：`vue/compiler-sfc` 的 `parse` / `babelParse` 抛的是异常而不是 `errors` 诊断对象，语法错误的图元会让整个属性面板崩掉；现两者各自 `try/catch` 返回 `[]`，保存路径不再被属性解析失败挡住（顺带修掉 `propsOfSfc` 把 `descriptor` 当返回值用的取值错误）。新增 `symbol-source-package/props-contract.test.mjs`（7 例：泛型 `defineProps` 的必填/可选判定、`withDefaults` 字面量默认值、interface/type 两种写法、对象/数组/联合降级 `unknown`、数组式与对象式 `defineProps` 返回空表、入口文件优先级、语法错误与空串不抛）。
 
-未验收：`vue-tsc`、`node --test` 与浏览器脚本尚未在 182 构建机执行，本段只记录本机手工证据。
+画布落位另有 `graphics/scene.test.mjs`（5 例）锁定 `clampNodePosition`：1024×640 图元按 1.4063 铺满得 `x=0,y=0`；比画布宽的图元贴左边界而不是被钳到中间；小图标仍按 144×145 标签框夹取（右 1296、下 746、左 16）；整页图元下边界按 `height+26`（600→234）；`local` 模式不夹取。`ui/package.json` 新增 `test:drawing-scene:model`。
+
+验收分两处，证据都在 182 构建机（`/opt/wt-drawing-20261114`，宿主机器硬链接树 + `node_modules` 复用；本机只做编辑与只读核对）与 dev server 手工核对：
+
+- `node --test symbol-source-package/*.test.mjs symbol-draft symbol-html-model catalog scene` → **69 pass / 0 fail**
+- `npm run test:drawing-scene:model` → 5 pass
+- `vue-tsc --noEmit` 及引用 `DrawingCanvas.vue` 的切片配置（`tsconfig.pages.json`、`tsconfig.symbol-composition.json`、`scripts/code-in-database`、`source-component-props`、`source-component-runtime`、`source-component-inputs`）全部 EXIT=0
+- `verify-source-component-props.mjs`（`CHROME_EXECUTABLE=…chrome-headless-shell`）→ 6/6 PASS
+- 本机 dev server `127.0.0.1:5174` + agent-browser 人工核对：图元 `custom_10`「首页概览（多文件）」定义改为 1024×640 并落库后，工坊列表重载读回 `w=1024,h=640` 且 `sourcePackage.files` 仍为 7；画布出现 1 个 `.html-live-node` + iframe（修复前 0 个）；点「铺满画布」后节点几何 `x=0,y=0,scale=1.4063`，实测 iframe 盒 1438×899（画布 1440×900）；属性框列出 `title/subtitle/label/value` 四个字段，改 `label` 后 `node.config.componentProps.label` 同步且预览随之变化；图元尺寸输入框 5000→1024、8→16 双向夹取正常。
+
+属性入口的可见条件也一并收口：原来 `SelectionInspector` 只认 `html.sourcePackage`，单文件 Vue 图元（`html.vueSource`）即使写了 `defineProps` 也永远看不到字段表。现按「有源码就是活体图元」判据同时认两者，与 `isLiveVueSymbol` 一致。
+
+另修一条过期的浏览器断言：`ui/scripts/verify-source-component-runtime.mjs` 仍断言沙箱是 `allow-scripts`，而 `htmlLiveDocument` 自 `9530ed59` 起就是 `allow-scripts allow-forms`（编辑器分支要 submit 事件，且始终不带 `allow-same-origin`）。改成按实际名单断言并显式断言不含 `allow-same-origin`，复跑 **6/6 PASS**。
+
+未验收（三项都不是本轮代码问题）：`test:html-symbol:browser` 需要外部 `HTML_SYMBOL_FILE` 样例、`test:source-component-inputs:browser` 需要 `MODBUS_SOURCE_PACKAGE`，仓库不带这两个输入；`test:symbol-source:browser` 的独立 vite 在 `/opt/wt-drawing-20261114` 里解析不到 `vue-i18n` / `@ui-kit/host`（原树同样解析不到，属脚本自身的 alias 缺口，需在有完整 `npm ci` 的树上跑）。

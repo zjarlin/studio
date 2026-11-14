@@ -1137,16 +1137,17 @@ class ScadaAssetStore(
     }
 
     /**
-     * 用刚写入的快照替换同一标识的旧快照；新建的按 `readSymbols` 的 `ORDER BY name,id` 次序插入，
-     * 让接口返回的顺序与直接查库保持一致。
+     * 用刚写入的快照替换同一标识的旧快照，并按 `readSymbols` 的 `ORDER BY name,id` 重新落位：
+     * 改名会换位置，新建要插进对应位置，否则保存返回的目录与回表结果次序不一致。
+     * 比较用 JVM 字符串序；库里的排序规则只在非 ASCII 名称上可能有差异，标识与修订不受影响。
      */
     private fun List<ScadaAsset>.replacing(saved: ScadaAsset): List<ScadaAsset> {
-        if (any { it.id == saved.id }) return map { if (it.id == saved.id) saved else it }
+        val rest = filterNot { it.id == saved.id }
         val order = saved.id.toLongOrNull() ?: Long.MAX_VALUE
-        val index = indexOfFirst {
+        val index = rest.indexOfFirst {
             it.name > saved.name || (it.name == saved.name && (it.id.toLongOrNull() ?: Long.MAX_VALUE) > order)
         }
-        return if (index < 0) this + saved else toMutableList().apply { add(index, saved) }
+        return if (index < 0) rest + saved else rest.toMutableList().apply { add(index, saved) }
     }
 
     private fun asset(row: ResultSet) = ScadaAsset(

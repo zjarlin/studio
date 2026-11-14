@@ -31,7 +31,7 @@ export const EXAMPLE_PLUGIN = {
     height: 128,
     parts: [{ id: 'body', d: 'M 16 16 H 112 V 112 H 16 Z', fill: 'body' }],
     ports: [{ id: 'in', x: 0, y: 64 }, { id: 'out', x: 128, y: 64 }],
-    properties: [{ key: 'speed', label: '转速', kind: 'number', default: 1450 }],
+    properties: [{ key: 'speed', label: '额定转速', kind: 'number', default: 1450 }],
     events: [{
       id: 'show-status',
       kind: 'CLICK',

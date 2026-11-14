@@ -624,6 +624,40 @@ function fillBar(node: { fillFraction?: number }, chrome: { track: string; accen
   return group
 }
 
+// 运行转速：只有位号或 FBD `data:speed` 给出转速时才有值；额定转速只当分母，
+// 采不到就不画，避免把铭牌参数画成实时读数。文字与比例条画在图元上方。
+function speedBadge(
+  node: { speed?: number; config?: Record<string, unknown> },
+  width: number,
+  chrome: { track: string; accent: string }
+) {
+  const speed = node.speed
+  if (typeof speed !== 'number' || !Number.isFinite(speed)) {
+    return undefined
+  }
+  const rated = Number(node.config?.speed)
+  const ratio =
+    Number.isFinite(rated) && rated > 0 ? Math.min(1, Math.max(0, speed / rated)) : undefined
+  const group = new Group({ x: 0, y: -22, hittable: false })
+  group.add(
+    new Text({
+      text: `${Math.round(speed)} r/min`,
+      width,
+      fontSize: 12,
+      textAlign: 'center',
+      fill: chrome.accent
+    })
+  )
+  if (ratio === undefined) {
+    return group
+  }
+  group.add(new Rect({ y: 14, width, height: 3, fill: chrome.track }))
+  if (ratio > 0) {
+    group.add(new Rect({ y: 14, width: width * ratio, height: 3, fill: chrome.accent }))
+  }
+  return group
+}
+
 // 装饰层：背景/边框/阴影先于图元本体添加，因此永远画在图元下面；
 // 整体透明度写在 Group 上，连标签一起淡出，和导出 SVG 的 <g opacity> 保持一致。
 // 编辑态的半透明倍数：隐藏对象仍要能点中，否则「隐藏」变成不可逆操作。
@@ -945,6 +979,14 @@ function draw() {
         const bar = fillBar(node as { fillFraction?: number }, chrome)
         if (bar) {
           group.add(bar)
+        }
+        const speed = speedBadge(
+          node as { speed?: number; config?: Record<string, unknown> },
+          symbol.width,
+          chrome
+        )
+        if (speed) {
+          group.add(speed)
         }
         group.add(
           new Text({

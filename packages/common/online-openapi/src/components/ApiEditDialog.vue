@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId, watch, type Component } from 'vue'
 import type { ApiForm, ApiHeader } from '../composables/use-api-library'
 import { apiTestUnavailableReason } from '../composables/use-api-library'
 
@@ -15,10 +15,21 @@ const props = defineProps<{
   testResult: string
   testError: string
   existing: boolean
+  /**
+   * 调用逻辑的编辑器组件（宿主注入，组态宿主传 Monaco）。
+   * 本包不依赖 monaco-editor：不注入时退回纯文本域，能力降级但功能完整。
+   * 组件契约：`modelValue` / `update:modelValue` / `language` / `readonly` / `height`。
+   */
+  logicEditor?: Component
+  /** 试运行逻辑的状态与结果；宿主没提供 runLogic 时按钮给出明确提示。 */
+  logicRunning?: boolean
+  logicResult?: string
+  logicError?: string
 }>()
 const emit = defineEmits<{
   save: []
   test: []
+  testLogic: []
 }>()
 // Vue 3.4+ 的 defineModel 自带 modelValue prop 与 update:modelValue 事件。
 const visible = defineModel<boolean>({ required: true })
@@ -27,6 +38,17 @@ const testUnavailableReason = computed(() => apiTestUnavailableReason(props.form
 const codeHintId = useId()
 // 无请求体方法：提示与请求体禁用共用一份判断，改方法列表时不会漏改。
 const noBodyMethod = computed(() => ['GET', 'HEAD'].includes(props.form.method))
+
+// 两个页签：请求（方法/URL/头/体）与调用逻辑（TypeScript）。
+// 请求是必填项，逻辑是可选的加工层，所以默认停在请求页。
+const tab = ref<'request' | 'logic'>('request')
+// 从「测试」页签外的入口打开时不能停在逻辑页：新表单没有逻辑源码。
+watch(
+  () => props.form.id,
+  () => {
+    tab.value = 'request'
+  }
+)
 
 // 请求头没有业务主键：按对象引用发一个稳定 key（WeakMap 不碰 ApiHeader，
 // 避免 id 被 content() 序列化进资产），删除中间行时后续输入框不会被复用，
@@ -52,8 +74,30 @@ function removeHeader(index: number) {
 </script>
 
 <template>
-  <ElDialog v-model="visible" :title="existing ? '编辑接口资产' : '新建接口资产'" width="min(760px, 96vw)">
-    <div class="api-form">
+  <ElDialog v-model="visible" :title="existing ? '编辑接口资产' : '新建接口资产'" width="min(860px, 96vw)">
+    <div class="api-tabs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="tab === 'request'"
+        :class="{ 'api-tabs--active': tab === 'request' }"
+        @click="tab = 'request'"
+      >
+        请求
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="tab === 'logic'"
+        :class="{ 'api-tabs--active': tab === 'logic' }"
+        @click="tab = 'logic'"
+      >
+        调用逻辑（TypeScript）
+        <span v-if="form.logic.trim()" class="api-tabs__dot" aria-label="已配置">●</span>
+      </button>
+    </div>
+
+    <div v-if="tab === 'request'" class="api-form">
       <label>
         名称
         <input v-model="form.name" :disabled="saving" placeholder="例如：告警回调" />
@@ -147,7 +191,8 @@ function removeHeader(index: number) {
 
       <label class="api-form__wide">
         测试变量（JSON）
-        <textarea v-model="form.testVariables" :disabled="testing" rows="3" />
+        <textarea v-model="form.testVariables" :disabled="testing || logicRunning" rows="3" />
+        <span class="api-form__hint">「保存并测试」与「试运行逻辑」都用这份变量填充 {{name}} 占位符。</span>
       </label>
       <p v-if="testUnavailableReason" class="api-form__wide api-form__hint">{{ testUnavailableReason }}</p>
       <div v-if="testResult || testError" class="api-form__wide api-form__result">
@@ -155,6 +200,49 @@ function removeHeader(index: number) {
         <pre>{{ testError || testResult }}</pre>
       </div>
     </div>
+
+    <div v-else class="api-logic">
+      <p class="api-logic__hint">
+        接口先按请求页发一次，响应交给这段 TypeScript；返回值（对象）成为变量表，
+        图元的取值路径从变量表读（如 <code>total</code>、<code>rows[0].value</code>）。
+        返回标量或数组时等价于 <code>{ value: 返回值 }</code>。
+      </p>
+      <p class="api-logic__hint">
+        作用域：<code>input.data</code> 解析后的响应体、<code>input.body</code> 原始文本、
+        <code>input.vars</code> 本次占位符变量；<code>await api(code, vars)</code> 调别的接口（最多 8 次）、
+        <code>log(...)</code> 打日志。不能 import / export，也没有 fetch 与 DOM。
+      </p>
+      <div class="api-logic__editor">
+        <component
+          :is="logicEditor"
+          v-if="logicEditor"
+          v-model="form.logic"
+          :language="'typescript'"
+          :readonly="saving"
+          :height="320"
+        />
+        <textarea
+          v-else
+          v-model="form.logic"
+          aria-label="调用逻辑（TypeScript）"
+          :disabled="saving"
+          rows="14"
+          spellcheck="false"
+          placeholder="const rows = input.data?.rows ?? []&#10;return { total: rows.reduce((sum, row) => sum + row.value, 0) }"
+        />
+      </div>
+      <div class="api-logic__actions">
+        <ElButton :disabled="saving || logicRunning" @click="emit('testLogic')">
+          {{ logicRunning ? '试运行中…' : '试运行逻辑' }}
+        </ElButton>
+        <span class="api-form__hint">先保存接口再试运行？不用：试运行会按当前标识调用已保存的请求配置。</span>
+      </div>
+      <div v-if="logicResult || logicError" class="api-form__result">
+        <strong>{{ logicError ? '试运行失败' : '逻辑产出变量' }}</strong>
+        <pre>{{ logicError || logicResult }}</pre>
+      </div>
+    </div>
+
     <template #footer>
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton :disabled="saving || testing || Boolean(testUnavailableReason)" @click="emit('test')">
@@ -168,6 +256,72 @@ function removeHeader(index: number) {
 </template>
 
 <style scoped>
+.api-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.api-tabs button {
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.api-tabs button.api-tabs--active {
+  border-bottom-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+.api-tabs__dot {
+  margin-left: 4px;
+  font-size: 10px;
+}
+.api-logic {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.api-logic__hint {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.api-logic__hint code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+}
+.api-logic__editor {
+  min-height: 200px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.api-logic__editor textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--el-text-color-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.api-logic__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
 .api-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

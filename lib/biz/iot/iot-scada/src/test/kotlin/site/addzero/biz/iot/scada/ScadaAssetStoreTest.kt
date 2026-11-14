@@ -1450,7 +1450,8 @@ class ScadaAssetStoreTest {
         fixture(directory) { _, _, store ->
             fun content(category: String) = mapOf(
                 "category" to category, "width" to 64, "height" to 64,
-                "parts" to listOf(mapOf("id" to "icon", "image" to "data:image/png;base64,iVBORw0KGgo=")),
+                "parts" to listOf(mapOf("id" to "icon", "image" to "data:image/png;base64,iVBORw0KGgo=",
+                    "x" to 0, "y" to 0, "width" to 64, "height" to 64)),
                 "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
             )
             // 保存路径不再回表重读图元，返回的目录必须与回表结果逐项相同：标识、名称、修订与顺序。

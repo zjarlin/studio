@@ -146,6 +146,32 @@ test('保存重载、删节点清理连线、旧工艺线保持兼容', () => {
   }
 })
 
+test('转速经 data:speed 投影到图元，采不到时退回额定值之外的空读数', async () => {
+  const graph = fixture()
+  const pump = node('pump', 'centrifugal-pump', { speed: 1450 })
+  pump.label = 'P-101'
+  graph.nodes.push(node('rated', 'fbd-constant', { value: 1180 }), pump)
+  graph.connections.push(wire('e', 'rated', 'pump', 'data:speed'))
+  const engine = createDataflow(graph)
+  const good = await engine.run({ source: { status: 'good', value: 1 } }, 200)
+  assert.equal(good.outputs.pump.speed.value, 1180)
+  const shown = dataflowPresentation(graph, good, String).nodes.find((entry) => entry.id === 'pump')
+  assert.equal(shown.speed, 1180)
+  assert.equal(shown.label, 'P-101 · 1180 r/min')
+  assert.equal(shown.state, 'idle')
+  // 坏质量清掉转速：不能拿额定转速或上一次的值顶上。
+  const bad = await engine.run({ source: { status: 'bad', value: 1 } }, 200)
+  const empty = dataflowPresentation(graph, bad, (status) => status).nodes.find(
+    (entry) => entry.id === 'pump'
+  )
+  assert.equal(empty.speed, undefined)
+  assert.equal(empty.label, 'P-101')
+  const wrong = fixture()
+  wrong.nodes.push(node('flag', 'fbd-boolean', { value: true }), node('pump', 'centrifugal-pump'))
+  wrong.connections.push(wire('e', 'flag', 'pump', 'data:speed'))
+  assert.throws(() => validateDataGraph(wrong), /typeMismatch/)
+})
+
 test('每个实例独立、运行投影失效后清掉填充和旧值', async () => {
   const graph = fixture()
   graph.connections.push(wire('d', 'multiply', 'tank', 'data:fillFraction'))

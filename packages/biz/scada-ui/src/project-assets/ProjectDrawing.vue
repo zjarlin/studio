@@ -31,7 +31,7 @@ import {
 } from '../graphics/input.mjs'
 import DrawingBindingDialog from './DrawingBindingDialog.vue'
 import { fetchDataBindings } from './data-binding.mjs'
-import { fetchApiValues, type ApiBindings, type ApiNodeValue } from './api-polling'
+import { disposeApiPolling, fetchApiValues, type ApiBindings, type ApiNodeValue } from './api-polling'
 import { createPageDataStore, seedPageWidgets, toCanvasPageData } from './pageDataProvider'
 import { PAGE_WIDGET_SYMBOLS } from '../plugins/page-widgets/page-widgets.mjs'
 import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
@@ -452,11 +452,25 @@ async function submitShapeInput() {
   }
 }
 const resources = ref<ScadaResource[]>([])
+/**
+ * 接口资产内容里的调用逻辑源码。形状不对就当没写：
+ * 一个字段写坏的资产不该让整屏图元都报「调用逻辑应为对象」（保存侧已经拦过）。
+ */
+function apiLogicSource(content: unknown): string {
+  if (!content || typeof content !== 'object') return ''
+  const logic = (content as { logic?: unknown }).logic
+  if (!logic || typeof logic !== 'object') return ''
+  const source = (logic as { source?: unknown }).source
+  return typeof source === 'string' ? source.trim() : ''
+}
+
 // 事件检查器只拿接口摘要；完整配方留在资产库，运行态由后端按修订读取。
+// 调用逻辑是例外：它是「怎么加工响应」的声明，图元取值要在前端跑一遍，
+// 所以把源码一起带出来（只读，跟着资产修订一起刷新）。
 const apiAssets = computed(() =>
   resources.value
     .filter((asset) => asset.kind === 'API')
-    .map((asset) => ({ code: asset.code, name: asset.name }))
+    .map((asset) => ({ code: asset.code, name: asset.name, logic: apiLogicSource(asset.content) }))
 )
 const catalog = computed(() => [
   ...INDUSTRIAL_SYMBOLS,
@@ -509,7 +523,15 @@ const apiBindings = computed(() => {
   for (const node of [...(scene?.nodes ?? []), ...(scene?.shapes ?? [])]) {
     const api = node.binding?.api
     // 只把取值方式传下去：有效期由读数侧判，请求侧不关心。
-    if (api) result[node.id] = { code: api.code, path: api.path, script: api.script }
+    // 调用逻辑来自接口资产（不是节点配置），按 code 现查：同一个接口挂多个图元共用一份逻辑。
+    if (api) {
+      result[node.id] = {
+        code: api.code,
+        path: api.path,
+        script: api.script,
+        logic: apiAssets.value.find((asset) => asset.code === api.code)?.logic
+      }
+    }
   }
   return result
 })

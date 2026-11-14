@@ -15,11 +15,12 @@ export type {
   ApiBindings,
   ApiNodeValue,
   ApiInvokePort,
+  ApiLogicPort,
   ApiPollingIo,
   ApiScriptPort,
   ApiScriptRun
 } from './runtime/api-polling'
-export { validateApiContent } from './api-content.mjs'
+export { validateApiContent, validateApiLogic } from './api-content.mjs'
 export { API_MATRIX_PAGE_SIZE, API_MATRIX_PAGE_SIZES, matrixPage } from './api-matrix.mjs'
 export {
   OpenApiError,
@@ -35,9 +36,35 @@ export {
   chartValueFrom,
   evaluateApiBinding,
   flattenPaths,
+  logicBindingData,
   parseValuePath,
   readValuePath,
   runApiScript
 } from './api-value.mjs'
+
+// 调用逻辑（接口资产里直接写 TypeScript）：规则、沙箱执行器、去类型编译器。
+// 编译器由宿主注入 TypeScript 模块，本包不声明依赖（见 logic-transpile.mjs 的说明）。
+export {
+  LOGIC_CHANNEL,
+  LOGIC_LANGUAGE,
+  LOGIC_LOG_MAX,
+  LOGIC_MAX_CALLS,
+  LOGIC_RESULT_MAX_BYTES,
+  LOGIC_RESULT_MAX_DEPTH,
+  LOGIC_RESULT_MAX_ENTRIES,
+  LOGIC_SOURCE_MAX,
+  LOGIC_TIMEOUT,
+  isApiCode,
+  isLogicId,
+  logicCallArguments,
+  logicResultVariables,
+  logicScope,
+  logicVariables,
+  parseApiLogic
+} from './logic.mjs'
+export { LOGIC_CSP, createLogicRunner, logicDocument } from './logic-sandbox.mjs'
+export type { ApiLogicRunner, ApiLogicRunnerOptions } from './logic-sandbox.mjs'
+export { createLogicCompiler } from './logic-transpile.mjs'
+export type { ApiLogic } from './logic.mjs'
 
 export { hostApiRequest, validateHostPath, validateApiVariables } from './host-api.mjs'

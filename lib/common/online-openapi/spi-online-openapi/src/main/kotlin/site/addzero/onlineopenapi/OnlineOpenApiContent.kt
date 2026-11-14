@@ -16,11 +16,14 @@ object OnlineOpenApiContent {
     /** 运行态占位符：`{{name}}`，URL / 请求头 / 请求体通用。 */
     val PLACEHOLDER: Regex = Regex("\\{\\{\\s*([A-Za-z_][A-Za-z0-9_.-]{0,63})\\s*\\}\\}")
 
-    private val ALLOWED_KEYS = setOf("method", "url", "headers", "body", "description", "transport", "params", "data", "responseType", "requestType")
+    private val ALLOWED_KEYS = setOf("method", "url", "headers", "body", "description", "transport", "params", "data", "responseType", "requestType", "logic")
     private val HEADER_NAME = Regex("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
     private val FORBIDDEN_HEADERS = setOf(
         "host", "content-length", "connection", "upgrade", "transfer-encoding", "expect",
     )
+
+    private val LOGIC_KEYS = setOf("language", "source")
+    private const val LOGIC_MAX_CHARS = 16384
 
     /** 接口资产标识：字母或下划线开头，最多 80 字符。 */
     val KEY: Regex = Regex("^[A-Za-z_][A-Za-z0-9_]{0,79}$")
@@ -37,6 +40,9 @@ object OnlineOpenApiContent {
         if (url == null || url.isBlank() || url.length > 2048) {
             throw ValidationException("接口地址需要 1 至 2048 个字符")
         }
+        // 调用逻辑（TypeScript）与「方法 + URL」并存：接口先发自己的请求，
+        // 逻辑把响应加工成变量表，必要时再链式调用别的接口。规则与前端 logic.mjs 一致。
+        if (content.containsKey("logic")) validateLogic(content["logic"])
         val transport = content["transport"] ?: "external"
         if (transport !in setOf("external", "host")) throw ValidationException("接口 transport 只支持 external 或 host")
         if (transport == "host") {
@@ -89,6 +95,19 @@ object OnlineOpenApiContent {
             }
         }
     }
+    /**
+     * 调用逻辑：只存 TypeScript 源码，不存凭据、不存运行结果。
+     * 上限与前端 `logic.mjs` / `api-content.mjs` 同一套（16384 字符）。
+     */
+    fun validateLogic(value: Any?) {
+        val logic = value as? Map<*, *> ?: throw ValidationException("调用逻辑应为对象")
+        if (logic.keys.any { it !in LOGIC_KEYS }) throw ValidationException("调用逻辑包含未支持字段")
+        if (logic["language"] != "ts") throw ValidationException("调用逻辑只支持 TypeScript")
+        val source = (logic["source"] as? String)?.trim().orEmpty()
+        if (source.isEmpty()) throw ValidationException("调用逻辑源码不能为空")
+        if (source.length > LOGIC_MAX_CHARS) throw ValidationException("调用逻辑不能超过 16384 个字符")
+    }
+
     /** 宿主相对请求只保存参数模板，认证与租户由调用时的宿主客户端注入。 */
     private fun validateHost(content: Map<String, Any?>, method: String?, url: String) {
         val responseType = if (content.containsKey("responseType")) content["responseType"] else "json"

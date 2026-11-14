@@ -114,7 +114,7 @@ export function createDataflow(scene) {
       )) {
         const packet = blocks[line.from.node]
         const property = line.to.port.slice(5)
-        const expected = { fillFraction: 'number', state: 'boolean' }[property]
+        const expected = { fillFraction: 'number', state: 'boolean', speed: 'number' }[property]
         const valid =
           packet.status !== 'good' ||
           !expected ||

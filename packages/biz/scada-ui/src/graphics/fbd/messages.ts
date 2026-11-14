@@ -11,6 +11,7 @@ export const fbdMessages = {
     value: '数值',
     fillFraction: '填充比例（0～1）',
     state: '运行状态（布尔）',
+    speed: '转速（r/min）',
     fbd: {
       unknownBlock: '未知功能块',
       invalidConstant: '常量类型不正确',
@@ -36,6 +37,7 @@ export const fbdMessages = {
     value: 'Value',
     fillFraction: 'Fill fraction (0–1)',
     state: 'Running state (boolean)',
+    speed: 'Speed (r/min)',
     fbd: {
       unknownBlock: 'Unknown function block',
       invalidConstant: 'Invalid constant type',

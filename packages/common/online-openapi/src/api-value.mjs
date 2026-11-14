@@ -101,8 +101,22 @@ export function apiScriptValue(variables) {
 }
 
 /**
+ * 接口资产的调用逻辑（TypeScript 源码）→ 取值作用域的数据。
+ *
+ * 逻辑在沙箱里跑，产出的是变量表而不是响应体；因此它替换掉「响应体」这一层：
+ * 节点上的 `path` 从变量表读（`total` / `rows[0].value`），`script` 的 `data` 也是变量表。
+ * 这样「接口加工」与「节点取数」各管一层，不用为逻辑另造一套取值语法。
+ * @param {Record<string, unknown>} variables
+ */
+export function logicBindingData(variables) {
+  return variables && typeof variables === 'object' ? variables : {}
+}
+
+/**
  * 单条接口取值配置 → 读数主值。与网络无关，轮询侧只负责请求与错误兜底，
  * 这样「脚本优先 / 路径兜底 / 缺配置报错」三条规则只有一份实现、可以直接跑测试。
+ * 接口资产声明了调用逻辑时，`data` 由调用方换成逻辑产出的变量表（见 logicBindingData），
+ * 本函数不区分两者：它只认「一份数据 + 取值方式」。
  * @param {{ code: string, path?: string, script?: string }} binding
  * @param {unknown} data 解析后的响应体
  * @param {string} text 原始响应文本（脚本里以 body 引用）

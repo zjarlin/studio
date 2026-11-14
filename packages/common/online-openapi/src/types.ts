@@ -36,4 +36,17 @@ export interface ApiLibraryPorts {
   archive(input: { id: string; expectedRevision: string }): Promise<ApiAsset[]>
   /** 可选：把粘贴的 curl 交给宿主的 AI 整理能力；未注入时对话框只保留本地解析。 */
   refineCurl?(curl: string): Promise<unknown>
+  /**
+   * 可选：保存前把调用逻辑编译一遍（宿主注入 TypeScript）。
+   * 未注入时只做形状校验——语法错的逻辑会被存下去，等到运行期才报错。
+   */
+  prepareLogic?(source: string): Promise<void>
+  /**
+   * 可选：编辑器里「试运行逻辑」的落点。宿主自己决定怎么跑（本包不执行作者代码），
+   * 入参是该接口一次真实响应的解析结果与测试变量，返回逻辑产出的变量表与日志。
+   */
+  runLogic?(
+    source: string,
+    input: { data: unknown; body: string; vars: Record<string, unknown> }
+  ): Promise<{ variables: Record<string, unknown>; logs?: string[] }>
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CardMatrix } from '@ui-kit/components/CardMatrix'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
 import type { ApiAsset, ApiLibraryPorts } from '../types'
 import { useApiLibrary } from '../composables/use-api-library'
 import { API_MATRIX_PAGE_SIZES, matrixPage } from '../api-matrix.mjs'
@@ -21,6 +21,8 @@ const props = withDefaults(
     disabled?: boolean
     /** 宿主端口：保存、删除与在线调用；缺任意一项都无法工作。 */
     ports: ApiLibraryPorts
+    /** 调用逻辑编辑器（可选）：宿主已有 Monaco 时传进来；不传则用纯文本域。 */
+    logicEditor?: Component
   }>(),
   { disabled: false }
 )
@@ -46,6 +48,10 @@ const {
   testing,
   testResult,
   testError,
+  logicRunning,
+  logicResult,
+  logicError,
+  runLogicTest,
   apis,
   filtered,
   openCreate,
@@ -134,8 +140,13 @@ watch(keyword, () => {
       :test-result="testResult"
       :test-error="testError"
       :existing="existing"
+      :logic-editor="logicEditor"
+      :logic-running="logicRunning"
+      :logic-result="logicResult"
+      :logic-error="logicError"
       @save="save()"
       @test="save(true)"
+      @test-logic="runLogicTest()"
     />
   </section>
 </template>

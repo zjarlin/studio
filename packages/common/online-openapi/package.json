@@ -11,7 +11,10 @@
     "./openapi.mjs": "./src/openapi.mjs",
     "./curl.mjs": "./src/curl.mjs",
     "./api-value.mjs": "./src/api-value.mjs",
-    "./api-matrix.mjs": "./src/api-matrix.mjs"
+    "./api-matrix.mjs": "./src/api-matrix.mjs",
+    "./logic.mjs": "./src/logic.mjs",
+    "./logic-sandbox.mjs": "./src/logic-sandbox.mjs",
+    "./logic-transpile.mjs": "./src/logic-transpile.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

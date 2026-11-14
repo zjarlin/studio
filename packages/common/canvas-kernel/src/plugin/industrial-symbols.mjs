@@ -2,9 +2,11 @@ import { INDUSTRIAL_SYMBOLS } from '../catalog/catalog.mjs'
 
 const propertyContributions = {
   'centrifugal-pump': [
+    // 额定转速是铭牌参数：只当分母（转速比例条）与工程记录，
+    // 实时转速只能来自位号绑定或 FBD 的 data:speed 端口，画布不拿它冒充采样值。
     {
       key: 'speed',
-      label: '转速',
+      label: '额定转速',
       kind: 'number',
       default: 1450,
       group: '运行参数',
