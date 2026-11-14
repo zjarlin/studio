@@ -1,0 +1,126 @@
+package site.addzero.biz.iot.scada
+
+import org.koin.core.annotation.Single
+import site.addzero.biz.iot.assembly.*
+import site.addzero.platform.core.*
+import java.sql.Connection
+
+/** 发布版本追加写入；读取当前版只查发布表，不再扫描或传输租户资产全集。 */
+@Single
+class ScadaPageStore(
+    private val database: AssemblyDatabase,
+    private val context: CallContextProvider,
+    private val assets: ScadaAssetStore,
+) {
+    fun publish(input: ScadaPagePublish): ScadaPageRelease {
+        assets.authorize(write = true)
+        validateCode(input.code)
+        if (input.name.isBlank() || input.name.length > 100) {
+            throw ValidationException("页面名称应为 1 到 100 个字符")
+        }
+        return database.transaction { connection ->
+            // 与图纸保存共用聚合锁，快照不可混入另一修订的图库内容。
+            connection.lockAggregate("iot.scada:${tenant()}")
+            val state = assets.readState(connection)
+            requireRevision(input.expectedStateRevision, state.revision)
+            val revision = nextRevision(connection, input.code, input.expectedRevision)
+            val release = ScadaPageRelease(
+                input.code, input.name.trim(), revision.toString(), input.screenCode,
+                state.revision, System.currentTimeMillis(), pageAssets(state, input.screenCode),
+            )
+            append(connection, release)
+            release
+        }
+    }
+
+    fun read(code: String): ScadaPageRelease {
+        authorizeRead(code)
+        return database.read { connection -> readRelease(connection, code) }
+    }
+
+    /** 发布管理返回摘要，不因打开版本选择器下载历史页面内容。 */
+    fun history(code: String): List<ScadaPageSummary> {
+        assets.authorize(write = true)
+        validateCode(code)
+        return database.read { connection ->
+            connection.rows(
+                "SELECT code,name,revision,screen_code,published_at FROM iot_scada_page_release WHERE tenant_id=? AND code=? ORDER BY revision DESC LIMIT 100",
+                tenant(), code,
+            ) {
+                ScadaPageSummary(it.getString("code"), it.getString("name"), it.getLong("revision").toString(), it.getString("screen_code"), it.getLong("published_at"))
+            }
+        }
+    }
+
+    /** 回滚也是一个新发布，既有快照不修改，继续保留追溯链。 */
+    fun rollback(code: String, input: ScadaPageRollback): ScadaPageRelease {
+        assets.authorize(write = true)
+        validateCode(code)
+        val sourceRevision = input.revision.toLongOrNull()?.takeIf { it > 0 }
+            ?: throw ValidationException("发布版本无效")
+        return database.transaction { connection ->
+            connection.lockAggregate("iot.scada:${tenant()}")
+            val revision = nextRevision(connection, code, input.expectedRevision)
+            val previous = readRelease(connection, code, sourceRevision)
+            val release = previous.copy(revision = revision.toString(), publishedAt = System.currentTimeMillis())
+            append(connection, release)
+            release
+        }
+    }
+
+    private fun nextRevision(connection: Connection, code: String, expected: String): Long {
+        val current = connection.rows(
+            "SELECT COALESCE(MAX(revision),0) FROM iot_scada_page_release WHERE tenant_id=? AND code=?",
+            tenant(), code,
+        ) { it.getLong(1) }.single()
+        requireRevision(expected, current.toString())
+        return current + 1
+    }
+
+    private fun append(connection: Connection, release: ScadaPageRelease) {
+        val payload = database.mapper.writeValueAsString(release)
+        if (payload.toByteArray(Charsets.UTF_8).size > 16 * 1024 * 1024) {
+            throw ValidationException("页面及其依赖超过 16 MiB，请拆分页面或图元")
+        }
+        connection.execute(
+            "INSERT INTO iot_scada_page_release(tenant_id,code,revision,name,screen_code,published_at,operator_id,payload) VALUES (?,?,?,?,?,?,?,?)",
+            tenant(), release.code, release.revision.toLong(), release.name, release.screenCode,
+            release.publishedAt, context.current.principal?.userId, payload,
+        )
+    }
+
+    private fun readRelease(connection: Connection, code: String, revision: Long? = null): ScadaPageRelease {
+        val sql = if (revision == null) {
+            "SELECT payload FROM iot_scada_page_release WHERE tenant_id=? AND code=? ORDER BY revision DESC LIMIT 1"
+        } else {
+            "SELECT payload FROM iot_scada_page_release WHERE tenant_id=? AND code=? AND revision=?"
+        }
+        val parameters = if (revision == null) arrayOf<Any>(tenant(), code) else arrayOf<Any>(tenant(), code, revision)
+        return connection.rows(sql, *parameters) {
+            database.mapper.readValue(it.getString(1), ScadaPageRelease::class.java)
+        }.singleOrNull() ?: throw NotFoundException("页面尚未发布或版本不存在")
+    }
+
+    private fun authorizeRead(code: String) {
+        validateCode(code)
+        tenant()
+        val permissions = context.current.principal?.permissions ?: throw AuthorizationException()
+        if (permissions.none { it == "*:*" || it == "scada:engineering:access" || it == "scada:page:$code:view" }) {
+            throw AuthorizationException("没有此页面的访问权限")
+        }
+    }
+
+    private fun tenant(): Long = context.current.visitTenantId ?: throw AuthorizationException("页面需要租户上下文")
+
+    private fun validateCode(code: String) {
+        if (!Regex("[a-z][a-z0-9_-]{0,63}").matches(code)) {
+            throw ValidationException("页面标识以小写字母开头，仅含小写字母、数字、下划线或短横线，最多 64 位")
+        }
+    }
+
+    private fun requireRevision(expected: String, actual: String) {
+        if (expected != actual) {
+            throw BusinessException(409, "内容或发布版本已变化，请刷新后重试")
+        }
+    }
+}

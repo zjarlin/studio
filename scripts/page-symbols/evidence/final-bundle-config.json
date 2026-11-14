@@ -1,0 +1,43 @@
+{
+  "primary": "final-adaptation",
+  "supplements": [
+    "scss-adaptation",
+    "workspace-adaptation",
+    "echarts-adaptation",
+    "external-scss-adaptation",
+    "svg-adaptation"
+  ],
+  "additionalArtifacts": [
+    "final-adaptation/navigation-artifacts.json",
+    "/opt/symbol-final-integration-20261114/ui/artifacts/source-route/source-b592e6fd193e84fa35d0.json",
+    "/opt/runtime-crud-symbol-20261114/ui/artifacts/runtime-crud-symbol/assets.json"
+  ],
+  "apiFiles": [
+    "final-adaptation/host-api-assets.json",
+    "api-adapters.json"
+  ],
+  "destination": "import-bundle-final-247.json",
+  "proofs": [
+    "/opt/symbol-final-integration-20261114/ui/artifacts/source-route/checks.json",
+    "/opt/runtime-crud-symbol-20261114/ui/artifacts/runtime-crud-symbol/browser-proof.json",
+    "/opt/symbol-final-integration-20261114/ui/artifacts/source-native/checks.json"
+  ],
+  "proofExpectations": {
+    "custom_source_469dbebaa6035e57e8bd": 4,
+    "custom_source_01b6d491ff0267a90098": 4,
+    "custom_source_b03102ac73ac088920f9": 4,
+    "custom_source_d17c33fa5041442c8396": 3,
+    "custom_source_cc43c5f7f6efdae76eb0": 4,
+    "custom_source_b592e6fd193e84fa35d0": 7,
+    "custom_source_af3dfdb6f5922a827202": 4,
+    "custom_runtime_crud_source": 6,
+    "custom_existing_canvas_navigation": 6
+  },
+  "sourceIds": {
+    "custom_runtime_crud_source": "source-98381098b48e67dc8a14"
+  },
+  "provenanceFiles": [
+    "/opt/runtime-crud-symbol-20261114/ui/artifacts/runtime-crud-symbol/prepared.json",
+    "/opt/symbol-final-integration-20261114/ui/artifacts/source-route/provenance.json"
+  ]
+}

@@ -5,6 +5,7 @@ import {
   onBeforeUnmount,
   onUnmounted,
   ref,
+  shallowRef,
   toRaw,
   watch,
   type Component
@@ -42,6 +43,10 @@ import { defaultSymbolLabel } from './symbol-label.mjs'
 import { useDrawingWorkspace } from './useDrawingWorkspace'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents'
 import DrawingCanvas from './DrawingCanvas.vue'
+import CompositionSaveDialog from './composition/CompositionSaveDialog.vue'
+import { compositionMessages } from './composition/messages'
+import { validateSymbolDefinition } from './catalog.mjs'
+import type { ScadaResource } from '../runtime/assets.mjs'
 import CanvasAgentTools from './agent/CanvasAgentTools.vue'
 import SymbolToolbar from './SymbolToolbar.vue'
 import PanelRail from './PanelRail.vue'
@@ -56,6 +61,7 @@ import {
   SHAPE_KINDS,
   type ShapeKind,
   validateScene,
+  nodeSymbol,
   type DrawingNode,
   type DrawingScene
 } from './scene.mjs'
@@ -114,6 +120,7 @@ const props = withDefaults(
   }
 )
 const emit = defineEmits<{
+  assets: [assets: ScadaResource[]]
   action: [actions: ScadaAction[]]
   input: [request: { shapeId: string; input: ShapeInput; value?: unknown }]
   event: [payload: EventPayload]
@@ -133,7 +140,20 @@ const emit = defineEmits<{
   /** 图元 → 设备族映射变更：宿主随画面一起保存。 */
   'industrial-mapping': [mapping: Record<string, string>]
 }>()
-const { t, te } = useI18n({ useScope: 'local', messages: graphicsMessages })
+const { t, te } = useI18n({ useScope: 'local', messages: {
+  'zh-CN': { ...graphicsMessages['zh-CN'], composition: compositionMessages['zh-CN'] },
+  en: { ...graphicsMessages.en, composition: compositionMessages.en },
+  'en-US': { ...graphicsMessages['en-US'], composition: compositionMessages.en }
+} })
+const compositionDialog = ref<InstanceType<typeof CompositionSaveDialog>>()
+const savedSymbols = shallowRef<SymbolDefinition[]>([])
+watch(() => props.catalog, () => { savedSymbols.value = [] })
+function compositionSaved(assets: ScadaResource[]) {
+  savedSymbols.value = assets.filter(asset => asset.kind === 'SYMBOL').map(asset =>
+    validateSymbolDefinition({ ...asset.content, code: asset.code, name: asset.name, assetVersion: { id: asset.id, revision: Number(asset.revision) } })
+  )
+  emit('assets', assets)
+}
 const registryVersion = ref(0)
 const unsubscribe = subscribeRegistry(() => registryVersion.value++)
 let releasePlugins: (() => void) | undefined
@@ -159,7 +179,7 @@ const catalog = computed(() => {
   // 显式声明键类型：数组推导出的 Map 会把 code 退化成 unknown，
   // 导致 knownSymbols（Map<string, SymbolDefinition>）拒绝写入。
   const entries = new Map<string, SymbolDefinition>(
-    props.catalog.map((symbol): [string, SymbolDefinition] => [symbol.code, symbol])
+    [...props.catalog, ...savedSymbols.value].map((symbol): [string, SymbolDefinition] => [symbol.code, symbol])
   )
   for (const [code, symbol] of entries) {
     knownSymbols.set(code, symbol)
@@ -362,7 +382,7 @@ const baseDisplayScene = computed<DrawingScene>(() =>
             // 接口取值脚本产出的派生变量：随节点一起交给模板/HTML 求值。
             ...(reading?.variables ? { variables: reading.variables } : {}),
             // 图表图元要整段数据；模板图元只接受 JSON 标量，避免出现 [object Object]。
-            ...(findSymbol(node.symbol, catalog.value).chart
+            ...(nodeSymbol(node, catalog.value).chart
               ? reading?.status === 'good' && chartReading(reading?.value) !== undefined
                 ? { value: chartReading(reading?.value) }
                 : {}
@@ -502,7 +522,7 @@ watch([editing, connecting], () => {
   hintDismissed.value = false
 })
 const definition = computed(() =>
-  selected.value ? findSymbol(selected.value.symbol, catalog.value) : undefined
+  selected.value ? nodeSymbol(selected.value, catalog.value) : undefined
 )
 
 watch(
@@ -886,6 +906,11 @@ function openFile(event: Event) {
         />
       </aside>
       <main class="drawing-main">
+        <div v-if="editing" class="composition-actions">
+          <button type="button" :disabled="!selectedId" @click="compositionDialog?.open(false)">{{ t('composition.selection') }}</button>
+          <button type="button" :disabled="!scene.nodes.length && !scene.shapes?.length" @click="compositionDialog?.open(true)">{{ t('composition.all') }}</button>
+        </div>
+        <CompositionSaveDialog ref="compositionDialog" :scene="scene" :catalog="catalog" :selected-id="selectedId" @saved="compositionSaved" />
         <DrawingToolbar
           v-if="!managed || editing"
           :managed="Boolean(managed)"

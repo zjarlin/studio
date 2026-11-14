@@ -1,5 +1,118 @@
 # 将代码存入数据库
 
+## 最高优先级：现有界面全部图元化（2026-11-13 用户追加）
+
+用户要求：多文件图元编译器可引入 npm 依赖；现有界面及其组件全部变为可编辑图元，在 Canvas 上完成对应图纸；接口在接口库登记并实际接通。图元是全局共享资产，不再按租户隔离，图元菜单由角色授权。此要求优先于下文早期切片中“仅 Vue/ECharts”“暂不迁移页面”和图元租户隔离的限制；业务数据、接口执行及业务授权不因此公开。
+
+完整交付项（任一未验收都不能宣称此 feature 完成）：
+
+1. 多文件源码、精确 npm 版本、传递依赖和实际编译产物保存重开，编译失败保留草稿；不以宿主组件键、旧页面 iframe 或截图替代源码资产。
+2. 全局图元目录及创建、编辑、历史、固定版本、归档恢复、引用保护、导入导出；无租户上下文仍可用，同一菜单角色能在不同租户看到同一资产。PG/SQLite 的旧资产身份和内容保留，冲突必须明确处理。
+3. 从真实代码入口和依赖闭包生成全量清单，逐项迁移所有现有 Vue/TSX 界面与组件，保留交互、视觉、路由、权限和数据行为；不能只迁移容易编译的样例。
+4. 每个界面有已保存、可运行的 Canvas 图纸，图元可放置、操作、缩放和卸载；数据库源码图元的原生绘制与 DOM 回退分别验收。
+5. 现有 API 调用登记为真实接口库资产并接入图元，参数、响应、认证及当前业务上下文明确；规划 JSON 或未适配的相对 URL 不算已接通。
+6. 全量覆盖统计、真实数据库往返、角色授权、浏览器输入与 Canvas 绘制证据齐全后，再替换入口及删除被资产替代的重复实现。
+
+### 当前状态（2026-11-14，优先于下方历史阶段记录）
+
+**仍未完成全量迁移，未部署、未导入生产。** 当前原始405入口中 **247可编译、158明确阻塞**；统一v2包908资产（248图元/248图纸/412 API）已通过真实Controller及SQLite完整往返，其中仅18资产有绑定哈希的浏览器证据（9组42检查）。原始405入口/796源码文件归档保留；原264份完整适配包已全部编译：228成功、36具名阻塞（另141项尚有静态阻塞）。本批最多65文件、总源码最大541305字节；编译成功不等于运行验收。14项SCSS阻塞已用锁定Sass另批适配，13项成功、1项暴露原模块顶层await；另补workspace源码解析与ECharts原首页各1项，原批报告保留。405入口中194项有必填运行输入；函数props、插槽、暴露方法、宿主路由/私有状态、AgGrid动态表达式及54处未映射HTTP调用仍需适配。
+
+- 当前前后端源码上限统一为 **128文件 / 单文件128KiB / 总768KiB**；编译HTML与npm依赖图各3MiB，持久化总资产仍4MiB。旧32文件/512KiB/2MiB是初版实现值。128文件与768KiB精确UTF-8边界、超限拒绝且不改变已有资产/租户修订的SQLite测试 **2/2通过**，日志 `/tmp/symbol-source768-boundary-fixed-20261114.log`。
+- 完整Avue3.9.5/ElementPlus2.14.8/icons2.3.2/CSS生产产物2,773,709字节，95/539/293导出逐项对照、CRUD真实编辑保存、离线零请求与移除安装负样本通过（浏览器4/4）。新版3MiB compact用例保留原源码/许可证/全部工厂，懒加载、失败拒存、输入、保存重开与断网通过。外部XLSX/html2canvas功能未据此宣称验收。
+- 新增节点 `config.componentProps` 编辑入口，沿用更新、撤销重做与图纸文件保存/重开；属性面板浏览器 **6/6**、目标类型检查通过，断开update的负样本准确失败。工坊独立JSON预览输入用真实Modbus组件 **4/4**，预览值不烘焙到正式源码包。证据 `/tmp/source-native-evidence-20261114/source-component-{props,inputs}/`。
+- 修复包装组件输入丢失与生产SFC擦除必填标记；正常输入更新保留实例，删除可选字段恢复默认，删除必填字段显示缺项提示并卸载子组件、补齐后恢复。声明emits携原参数与nodeId走既有CHANGE事件。最新编译/npm/HTML模型 **63/63**、实际DrawingCanvas运行浏览器 **6/6**（DOM路径，非新增原生像素证据）；props、events、replace与required防护负样本均准确失败。日志 `/tmp/symbol-component-required-20261114.log`，证据 `/tmp/source-native-evidence-20261114/source-component-runtime/`。
+- 同步全部当前平台包与宿主后，完整 `npm run build`（宿主及pages两份vue-tsc + Vite生产构建）退出0，日志 `/tmp/symbol-coherent-build-20261114.log`；源码预览/属性/运行三份目标类型检查退出0，日志 `/tmp/symbol-component-final-types-20261114.log`。同期 `npm test` 127/127、`test:catalog` 18/18通过（`/tmp/symbol-coherent-tests-20261114.log`）。此证据绑定当时稳定核心；后续路由/导出桥修改需再增量复验。
+- 该浏览器实际编译图元与带独立对象参数的图纸（2资产）进一步通过真实Controller→SQLite→关闭连接池重开→完整内容比较→重复导入→跨租户共享/隔离，日志 `/tmp/symbol-component-db-20261114.log`。另有旧编译器生成的485资产（39图元/39图纸/407 API）往返通过，`/tmp/symbol-artifact-485-20261114.log`；DataBridge原界面4/4使已有原页面证据增为6个。新编译器批量产物必须重新绑定hash和浏览器证据，不能继承旧产物的通过标记。
+
+- 新增显式 `scada.exportFile(blob,name,mime?)`，保留旧接口下载票据语义。真实图纸save函数生成JSON和二进制文件下载字节/MIME/中文名、16MiB边界、4份/32MiB并发、身份/运行态/卸载取消与URL回收浏览器 **7/7**；错误字节与不回收额度负样本准确失败，旧下载上传 **18/18**回归通过。主流程合并后桥/编译/npm/HTML模型 **69/69**，日志 `/tmp/symbol-export-integrated-model-20261114.log`。源码中的旧自主导出调用点仍须明确适配，不能仅有桥就计全量接通。
+- 只读宿主路由桥 **7/7**：真实web-history Router、原字典data页params驱动HTTP，query/hash同实例响应、name/path换叶但同iframe、双图元状态隔离、拒绝导航、无效route只关闭相关页、卸载无外网/异常。断snapshot负样本准确失败，目标类型通过，证据 `/tmp/source-native-evidence-20261114/source-route/`。仅URL字段，不是完整路由导航/守卫能力。
+- 上述route/export稳定改动已由主流程合入隔离快照，宿主与pages两份vue-tsc及生产Vite build通过，日志 `/tmp/symbol-route-export-integration-build-20261114.log`。该快照尚不含开发中的npm显式peer版本统一、RuntimeCrud源码桥与ECharts子路径runtime。
+
+- npm正式解析器现在把声明的精确版本作为esm.sh依赖覆盖传给整包入口；锁同时记录请求URL、响应URL及原始/转换哈希。RuntimeCrud完整产物依赖闭包只出现ElementPlus **2.14.6**、icons **2.3.1**，不再漂到旧验证样本的2.14.8/2.3.2。早先批次保留真实npmLock，不追认其使用新解析器。
+- ECharts根入口与5个官方子路径共享单个宿主运行时，保留原 `use()` 安装逻辑。生产浏览器 **4/4**（原IoT首页图表函数+fixture统计数据，五个图表区域像素、resize/dispose、共享实例与单脚本请求），缺renderer负样本准确失败；目标类型和构建通过。证据 `/tmp/source-native-evidence-20261114/source-echarts/`。不是完整IoT业务首页已验收。
+- 主流程独立合并npm精确peer与ECharts之后，桥/编译/npm/HTML模型 **73/73**，完整宿主两份vue-tsc及Vite生产构建退出0。日志 `/tmp/symbol-echarts-peer-integrated-model-20261114.log`、`/tmp/symbol-echarts-peer-integration-build-20261114.log`。
+- 原字典data路由页面重新编译并先保存产物，浏览器从保存的catalog读取后 **7/7**。`custom_source_b592e6fd193e84fa35d0`产物SHA256 `439abb5f5938dc02928ca45cad1705e563e52dfd2438ffcc47a7fe4182cc359b`，20资产包（图元/图纸各1+引用API18）SHA256 `ae1c770d92591979bccf37f9ee2bce05a1489fc007c5017ca9b41fb0f9cf104d`；同包通过真实Controller/SQLite物理重开/完整比较/幂等/租户边界。日志 `/tmp/symbol-route-artifact-proof-20261114.log`、`/tmp/symbol-route-artifact-db-20261114.log`，证据 `/tmp/source-native-evidence-20261114/source-route/`。
+
+- 主流程在最新npm/ECharts集成快照上，使用保存的新导航与地区产物完成原生画布 **6/6**：父canvas绘制、真实输入、旋转缩放、状态保留、静止调度、Teleport回退及卸载。证明记录包含导航/地区产物hash，完整结束标记与零外网请求；日志 `/tmp/symbol-native-hash-proof-20261114.log`，证据 `/tmp/source-native-evidence-20261114/source-native/checks.json`。
+
+- 统一247原稿的首版908资产包因RuntimeCrud宽1180超过普通图元1024上限被后端拒绝（`/tmp/symbol-final-247-artifact-db-20261114.log`）。已修为1024并补生产者及聚合端真实symbol/scene/API校验，RuntimeCrud浏览器重验 **6/6**，原HTML与源码不变。搜索/分页/增删改/权限/晚响应/卸载走真实输入与5个登记接口；设备 空间是明确标注的fixture资源，不能当作生产资源配置。
+- 最终不可变产物 `/opt/page-symbol-assets-20261113/output/import-bundle-final-247-v2.json`，SHA256 `bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`，**908资产真实Controller→SQLite→关闭重开→逐项完整比较→幂等→全局图元共享/业务租户隔离通过**。日志 `/tmp/symbol-final-247-v2-bounded-db-20261114.log`，退出0，测试159.213秒。两个中间尝试被Ktor包装器默认60秒终止；通用协程JVM属性无效，最终只把这条显式大包测试改为有五分钟上限的TestApplication并在finally清理，未改生产超时或断言。
+- 最新预处理：包内SCSS、内嵌图片与SVG保真转换已补；SCSS原DemoScreen浏览器 **4/4**，字号篡改负样本失败。聚合校验/partial proof/哈希错配等 **7项**通过。剩余逐项报告见 [remaining-blockers-final-247-v2.json](../../../scripts/page-symbols/evidence/remaining-blockers-final-247-v2.json)。旧264批次保留其实际npmLock，不追认新peer解析器；412个接口声明入库不等于412个生产端点都已执行。
+
+后续历史记录保留当时诊断与命令；数量、预算和完成状态以本节及最新实际报告为准。
+
+264批的首个不可变阶段包 `final-adaptation/import-bundle-stage-0050.json`：已处理50项，45项新core编译成功、5项因AgGrid实际动态Function拒绝。阶段包含569资产（81图元/81图纸/407 API），其中36对图元/图纸继承历史，不是81项都已换新编译器；新dict/alert各4/4运行证据已重新绑定hash。包SHA256 `8e7d4f6aed25018de0837d9a61c255953a02aa71aa96b368b8d9b53cd01ca7d7`，经真实Controller/SQLite物理重开/内容比较/幂等与租户边界通过（`/tmp/symbol-stage0050-db-20261114.log`，退出0）。后续批次继续，最终需清理仍未重编的历史产物并重验导航，不沿用旧标记冒充统一产物。
+
+推进工具：`studio/scripts/page-symbols/`（在 Studio 内为 `scripts/page-symbols/`）从真实 pages.ts、全部 Vue/TSX 和宿主页生成清单、原文源码包及迁移计划。首轮实测 405 入口、796 唯一源码文件、405 图纸计划、513 请求调用映射；其中 45 个规范化编译候选、360 个待宿主适配。**这些数字是盘点，不是已运行或已入库的迁移数量。** 源码仍在增加，最终验收必须重新生成清单。
+
+并行实现中：npm 编译/工坊、全局图元后端及菜单、现有界面资产化。各单元证据由主流程统一复核；下文旧证据不能替代此次全量目标。
+
+本轮新增验收（182 隔离目录，未部署生产）：
+
+- 全局图元后端与新增 npm 声明、公共端口模型共同通过 `./studio/kotlin test -m iot-scada`：149 found / 148 successful / 1 PostgreSQL 跳过 / 0 failed，原始输出 `/tmp/symbol-priority-backend-fixed-20261113.log`。
+- 独立菜单的真实 `collectMenuCatalog` 产出 `scada/symbols/index` 与权限 `scada:symbol:access`；角色拒绝、无租户读取、保存失败草稿、历史、回收恢复、身份切换晚响应和业务资产保留的浏览器检查 8/8。故意改回租户端点的负样本按预期失败。证据 `/tmp/global-symbol-ui-evidence-20261113/global-symbols/`，主流程继续做集成复验。
+- 45 个无已知宿主适配阻塞的首批候选已编译 33 个，其余 12 个仍报明确诊断；这不是全量 405 个已迁移。生成的 66 项图元/图纸仅完成编译和模型校验；另有现有 CanvasNavigation 原码的 2 项资产通过真实 Canvas 点击、位置/缩放与卸载检查（3/3，负样本已验证）。真实入库往返正在由 `ScadaSourceArtifactImportTest` 验证。
+- 513 处请求调用中，435 处可映射为 380 个去重后的宿主 API 声明；78 处仍需处理。声明校验不等于运行接通，必须继续验证接口资产保存、当前身份调用和页面交互。
+
+2026-11-14 续跑状态（未完成）：
+
+- 全局图元主流程复验 9/9（含启动检查），日志 `/tmp/symbol-global-integration-retry-20261113.log`；同一命令随后 npm 中间快照的一个旧负样本失败，不能把整条命令记为通过。编译器正在加入字面量动态导入、外部 SFC 块与官方 Vue JSX，最终实现和依赖锁仍需统一复验。
+- 宿主接口增加 `transport: 'host'`、JSON `params/data` 与 `scada.invokeApi(code, variables)`。通过宿主注入的请求客户端继承当前身份和租户，外部接口仍走后端动作路径；声明改为按 `/iot/scada-asset/apis/{code}` 读取，避免每次请求下载整个源码图库。独立隔离浏览器 10/10、API/模板模型 95/95、桥生命周期与类型检查通过；主流程后端与整应用集成仍待最终复验。
+- 自动导入、全局组件与具名源码依赖适配已覆盖 405 项总账。00:58 复核发现此前漏判宿主 HTTP 门面依赖，准确分类为 **173 项待编译、232 项明确阻塞**；其中 88 项依赖下载、上传、动态 URL 或客户端注入，不能把残留 import 当作已完成。地区列表/IP 查询页面以 19 文件源码包完成真实编译，业务交互验收仍待完成。合并包已实际生成 **450 项**（35 SYMBOL、35 SCREEN、380 API），位于隔离目录 `output/import-bundle.json`；仅导航 2 项具备浏览器证据，编译/声明校验不等于全量运行通过。
+- 68 项基础资产已经过真实 Controller 写入隔离 SQLite 并重开；往返测试在图纸 `binding:null` 规范化比较处失败，已修正测试以使用既有导入契约，等待重跑。新 API 的 SQLite 保存重开测试已通过；JVM 网关拒绝 host 调用的测试曾因 Kotlin 推断非 Unit 返回而未被发现，已修复并等待复验。日志 `/tmp/symbol-artifact-host-import-20261114.log` **不是全绿证据**。
+- headed Chrome 原型验证：父 `drawElementImage` 不绘制 opaque iframe 的内部内容；在 sandbox 内部原生绘制，再把 ImageBitmap 传给父 canvas 可行。产品接入、真实源码图元交互、弹层、位图回收及回退仍未验收，不得据原型宣称已实现全部原生绘制。
+- 182 在 00:08 的负载达到 4827.41，随后多个独立 SSH 已建立连接却无输出；主流程有界只读 `date -u` 也超时退出 255。已停止追加远程安装/重编译，未修改或重启生产服务。本机仅静态核对；待构建机恢复后同步最新实现并继续验收，不能改在 Mac 上跑应用测试。
+
+2026-11-14 01:00 后恢复进展（本轮仍进行中）：
+
+- 最新多文件编译模型 **21/21**、目标 `vue-tsc` 通过；官方 Vue JSX 的最终生产浏览器检查待运行。`assert@2.1.0` 已加入宿主 npm 与 Studio peer，双锁均由真实包管理器生成；pnpm 同时将既有 Babel core snapshot 的 types 引用从 7.29.11 收敛到已存在的 7.29.14。
+- native 生命周期 **2/2**、API/HTML 模型 **95/95**，source-native 与 host-symbol-api 两个目标类型检查通过；完整浏览器正负例尚未通过，不能以中间像素/输入断言代替整套结果。
+- 450 项产物已复制至后端隔离目录。导入测试现在关闭原连接池后重开物理 SQLite，并补当前租户单条 API 的真实 GET 与跨租户 404；已同步实现。有界 JVM 命令仅输出 wrapper 启动信息后退出 255，**未产生编译/测试结果**，日志 `/tmp/symbol-artifact-host-resume-20261114.log`。
+- 构建机 SSH 已恢复，但 I/O 压力波动明显。重构建按窗口串行，轻量验证低优先级有界执行；不重启服务、不触及生产库。本机只编辑及静态核对。
+
+2026-11-14 后续验收与新增下载切片（仍未完成全量迁移）：
+
+- 多文件编译模型更新为 **24/24**（含官方生产 flags、合法 UnoCSS 转义选择器和实测 LIMIT 字节诊断），最新一次生产浏览器 **6/6** 与目标类型检查通过。真实地区页原源码的列表、IP 查询表单和卸载 **3/3** 通过，外部请求为 0；主流程检查了列表及表单截图。
+- 数据库源码 native 产品路径 **6/6**：父 canvas 真实像素、输入/caret 与更新、旋转命中、DOM/native 切换保留状态、静止不持续复制位图、真实 Element Plus Teleport 同实例回退与卸载。清空父 canvas 的负样本明确失败。该结果来自下载扩展之前的独立快照，下载链变化后还需回归。
+- 450 项资产（35 SYMBOL、35 SCREEN、380 API）经真实 Controller 导入、关闭连接池重开 SQLite、完整内容比较、重复导入及跨租户共享/隔离通过；单 API GET 的普通读取权限和跨租户 404 同时通过。证据 `/tmp/symbol-artifact-host-clean-20261114.log`，退出 0。
+- 最终后端全量命令因构建机 I/O 压力在 300 秒超时，已按测试类补跑未完成部分，并补二进制声明测试。三个日志合并覆盖 28 个测试类，**159 项通过、0 失败，PostgresScadaAssetTest 未运行**；覆盖记录 `/tmp/symbol-backend-coverage-20261114.json`，补跑日志 `/tmp/symbol-backend-remaining-20261114.log`。不能把最初超时命令说成整条通过。
+- 实际后端快照残留 `ui/node_modules` 与根链接使 Kotlin 递归扫描；已将它们保留移至 `/opt/symbol-backend-deps-20261114`，后端快照不再放前端依赖。独立 UI 集成快照为 `/opt/symbol-final-integration-20261114`，真正 `npm ci --ignore-scripts` 已通过，完整宿主构建仍在执行。
+- 二进制接口契约、SQLite 重开和跨租户负例已通过后端验证；前端 Blob/保存票据链正在实现。下载源码转换静态增加 17 个 API（总397），452/513 调用可映射，全405分类暂为202待编译/203阻塞；这些新增数字**不是已运行/已入库资产数**。告警真实页还暴露响应式代理跨沙箱 DataCloneError，正在桥接边界修复；字典页超2MiB产物边界仍明确拒绝，没有删样式或截断代码。
+
+2026-11-14 02:15 后集成进展（上传扩展前快照）：
+
+- 主流程独立集成目录 `/opt/symbol-final-integration-20261114`：真实 `npm ci --ignore-scripts`、`npm run build`（两份 vue-tsc + Vite）、`npm test` **127/127**、`npm run test:catalog` **18/18** 全部退出 0；日志分别为 `/tmp/symbol-ui-install-20261114.log`、`/tmp/symbol-ui-integration-build-20261114.log`、`/tmp/symbol-ui-tests-20261114.log`、`/tmp/symbol-ui-catalog-20261114.log`。前两次构建失败来自集成快照同步不完整（常量/tsconfig/共享 runtime 文件），补齐快照后通过，不是删除或绕过检查。
+- 最新编译器+复合图元模型由主流程独立复跑 **44/44**，日志 `/tmp/symbol-root-model-final-20261114.log`。新增仅超限时加载已有 Babel 的 AST 紧凑输出，不改作者源码、不删除注释/许可证、不放宽2MiB限制；真实岗位/字典页面浏览器仍待继续验收。
+- 告警原页面权限流程 **4/4**，地区原页面 **3/3**，两者 browser 证据绑定当前产物 hash。上传/下载等新增能力不因页面静态分类增加就计为运行完成。
+- 下载桥浏览器 **14/14**，含真实文件名和二进制字节、跨节点/跨身份拒绝、伪造Blob/超限/403/卸载取消；最新 native **6/6** 回归。证据 `/tmp/source-native-evidence-20261114/host-symbol-api/checks.json` 与 `source-native/checks.json`。16MiB限制在宿主收到完整Blob后执行，未实现流式传输；另造Blob/image导出仍不支持。
+- 增量导入包 **469 项**（36 SYMBOL、36 SCREEN、397 API，含17下载接口）真实 Controller/SQLite物理重开/幂等/跨租户验证通过。SHA256 `b7b7602eb454d3cc85228023ee2f9213e4ae9c077ed49f39943b33a7f47f40d3`，日志 `/tmp/symbol-artifact-469-20261114.log`。数据库成功不代表397个业务端点均执行过。
+- 下一切片为静态API的multipart上传：公开调用拟为 `scada.uploadApi(code, formData, variables)`，有序字段/File结构克隆后由当前宿主客户端重建FormData。动态上传URL/进度回调仍单列阻塞。Kotlin声明规则与SQLite持久化测试已补，最新前后端上传实现尚未最终集成验收。
+
+2026-11-14 最新续跑证据：
+
+- PostgreSQL16.15隔离实例上全局图元迁移/跨租户历史恢复/并发，以及SQLite资产存储共同 **41/41** 通过，日志 `/tmp/symbol-postgres-fixed-20261114.log`。发现并修复 `planBundle` 预览错误初始化租户状态；新增重复预览不写状态回归。PG测试夹具补齐既有迁移读取的字典表。临时实例已用pg_ctl停止，未安装系统服务、未访问生产数据。
+- 上传扩展后完整宿主两份类型检查与Vite构建再次通过，日志 `/tmp/symbol-upload-integration-build-20261114.log`。
+- multipart桥浏览器 **18/18**（包含JSON/下载回归）通过，有序字段反转负样本准确失败，证据 `/tmp/source-native-evidence-20261114/host-symbol-api/checks.json`、`host-upload-negative/checks.json`。该夹具HTTP客户端为fetch；真实ui-kit axios multipart boundary/业务403还将独立检查。
+- 原岗位页面下载 **4/4**：权限/字典、确认框、中文查询参数、真实SpreadsheetML文件字节与名称、身份切换/卸载；compact产物1,733,162字节。原字典页面、API库编辑器与compact加载失败/离线浏览器仍继续验收。
+- 全405静态分类更新为 **216待编译/189阻塞**；513处请求中459处可映射为407个API，54处阻塞。有限URL仅凭完整调用点证明生成固定标识，未知base/遗漏调用/函数逃逸负样本均拒绝。真实4处上传映射保留FormData字段顺序、字节和false/undefined语义。候选将按22批推进，计数仍不等于运行完成。
+
+2026-11-14 02:40 后增量证据（完整迁移仍未完成）：
+
+- 483 项资产（38 SYMBOL、38 SCREEN、407 API）通过真实 Controller 导入、关闭连接池后重开物理 SQLite、逐项内容比较、幂等与跨租户检查。产物 SHA256 `a8f6804b516aa1f7af4c8eca55ba1e26a401cad17463598822c6be43c471a946`；日志 `/tmp/symbol-artifact-483-fixed-20261114.log` 退出0。前一次误用 CLI `--tests` 只得到用法错误，没有执行测试；正式命令为 `--include-classes "*ScadaSourceArtifactImportTest"`。
+- 原字典接收人页 **4/4**，加上导航/地区/告警/岗位共 **5 个原界面（10项图元/图纸资产）** 有绑定产物hash的浏览器证据；其余编译项不能计为运行通过。
+- 真实 ui-kit axios 上传浏览器 **2/2**：multipart boundary、多值字段顺序、中文文件名/字节/MIME、Authorization与tenant/visit-tenant、查询参数和业务403拒绝。反转上传顺序、吞掉403两种实现篡改分别准确失败；证据 `/tmp/source-native-evidence-20261114/host-axios{,-negative-order,-negative-denied}/checks.json`。该测试补齐此前fetch夹具未覆盖的真实宿主客户端。
+- API编辑器最初 **7/7** 与对应整应用类型/Vite构建通过（`/tmp/symbol-api-editor-integration-build-20261114.log`）。随后修复测试结果跨身份/跨表单晚回写，新增真实UI延迟响应场景后 **8/8**、目标类型检查通过；去掉上下文门控的负样本第7项明确失败。证据 `/tmp/source-native-evidence-20261114/api-library/checks.json` 与 `api-library-lifecycle-negative/checks.json`。编辑器保存端口是内存夹具，数据库证据来自上面的独立Controller测试。
+- npm新增compact生产用例通过：失败chunk不允许保存、真实点击/输入、源码/许可证与完整性信息保留、保存重开、断网交互；旧6项与新compact项分轮执行，不声称同轮7项。证据 `/tmp/symbol-npm-locks/evidence/checks-compact.json`。
+- 批量编译发现32文件上限挡住低字节量包：402份适配稿中24份仅文件数超32，3份超64，最大合规80份文件。前后端已统一为128文件，单文件128KiB、总源码512KiB、HTML2MiB、资产4MiB仍分别检查。前端128文件真实依赖链执行/129拒绝及UTF8字节边界 **13/13**；后端SQLite存储及npm契约 **43/43** 通过（`/tmp/symbol-files128-store-20261114.log`），含128文件物理重开、129文件拒绝不改变修订。已有字节超限包仍须另外解决。
+
+当前继续点（2026-11-14，以实际产物为准，不重放旧断点）：
+
+1. 原岗位/字典页及483项bundle已有新增证据；继续按405总账批量推进剩余适配/编译，不能停在示例。原始796文件归档保持不变，源码位置漂移必须显式重定位。
+2. multipart上传已补前后端实现；后端协议4项+SQLite声明3项通过，前端18项与顺序负样本已汇总，真实axios补验2项也通过。已验证下载14项/native6项仍保留证据；动态uploadUrl/进度与自主生成Blob另列未支持。
+3. PostgreSQL迁移/并发/全局图元验证已通过，临时实例已停止；不重启或重跑无变化测试。目录 `/opt/symbol-pg-validation-20261114` 只保留隔离证据，不触碰 `/opt/postgres/data` 或生产服务。
+4. 最新稳定源码同步至 `/opt/symbol-final-integration-20261114`，只在有新更改时增量复验类型、相关模型、浏览器和宿主构建。最终bundle使用实际数量/hash更新 `/opt/feature-progress-backend-20261113/source-artifacts-snapshot.json` 后真实导入。
+5. 本轮无生产部署/导入。全部角色、来源、接口实际执行和逐页面Canvas覆盖完成前，目标保持进行中。
+
 需求来源：2026-11-13 用户要求先记录 feature。状态：**第一阶段源码包与工坊前端已实现，前端生产夹具、后端模块测试与隔离 HTTP 保存闭环已通过；原生 canvas 与页面迁移另行验收**。
 负责人：画布 + 前端，资产持久化由后端配合。
 行为规格：[code-in-database.feature](./code-in-database.feature)。本目录是此需求的唯一进度来源。
@@ -57,7 +170,7 @@
 
 ## 明确不做
 
-当前切片仅推进源码包与工坊前端，不执行页面迁移或删除生产代码。不承诺任意 npm 工程零改动运行，不将后端业务、鉴权或通用运行基础设施搬入纯组件；不通过取消现有隔离来解决依赖问题。不预设已能覆盖“大部分页面”，覆盖率由后续页面清单与迁移验收确定。
+用户已追加全量页面迁移和 npm 支持，当前工作必须推进这些目标。后端业务、鉴权或通用运行基础设施仍通过明确宿主能力接入；不通过取消作者隔离解决依赖问题。覆盖率由全量清单与逐项运行验收确定，不把盘点数量写成已迁移数量。
 
 ## 2026-11-13 第一阶段实现进度
 

@@ -16,7 +16,7 @@ object OnlineOpenApiContent {
     /** 运行态占位符：`{{name}}`，URL / 请求头 / 请求体通用。 */
     val PLACEHOLDER: Regex = Regex("\\{\\{\\s*([A-Za-z_][A-Za-z0-9_.-]{0,63})\\s*\\}\\}")
 
-    private val ALLOWED_KEYS = setOf("method", "url", "headers", "body", "description")
+    private val ALLOWED_KEYS = setOf("method", "url", "headers", "body", "description", "transport", "params", "data", "responseType", "requestType")
     private val HEADER_NAME = Regex("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
     private val FORBIDDEN_HEADERS = setOf(
         "host", "content-length", "connection", "upgrade", "transfer-encoding", "expect",
@@ -36,6 +36,15 @@ object OnlineOpenApiContent {
         val url = content["url"] as? String
         if (url == null || url.isBlank() || url.length > 2048) {
             throw ValidationException("接口地址需要 1 至 2048 个字符")
+        }
+        val transport = content["transport"] ?: "external"
+        if (transport !in setOf("external", "host")) throw ValidationException("接口 transport 只支持 external 或 host")
+        if (transport == "host") {
+            validateHost(content, method, url)
+            return
+        }
+        if (content.containsKey("params") || content.containsKey("data") || content.containsKey("responseType") || content.containsKey("requestType")) {
+            throw ValidationException("外部接口不支持宿主 params/data/responseType/requestType 声明")
         }
         // {{name}} 是运行态变量占位符；保存时先替换成安全字符再校验 URL 结构。
         val sample = PLACEHOLDER.replace(url, "x")
@@ -80,4 +89,44 @@ object OnlineOpenApiContent {
             }
         }
     }
+    /** 宿主相对请求只保存参数模板，认证与租户由调用时的宿主客户端注入。 */
+    private fun validateHost(content: Map<String, Any?>, method: String?, url: String) {
+        val responseType = if (content.containsKey("responseType")) content["responseType"] else "json"
+        if (responseType !in setOf("json", "blob")) throw ValidationException("宿主接口 responseType 只支持 json 或 blob")
+        if (responseType == "blob" && method != "GET") throw ValidationException("宿主文件下载只支持 GET")
+        val requestType = if (content.containsKey("requestType")) content["requestType"] else "json"
+        if (requestType !in setOf("json", "multipart")) throw ValidationException("宿主接口 requestType 只支持 json 或 multipart")
+        if (requestType == "multipart" && (method != "POST" || content.containsKey("data") || responseType != "json")) {
+            throw ValidationException("宿主文件上传只支持 POST、JSON响应且不能配置data模板")
+        }
+        val sample = PLACEHOLDER.replace(url, "x")
+        val path = sample.substringBefore('?')
+        val unsafe = !sample.startsWith("/") || sample.startsWith("//") || sample.any { it == '\\' || it == '#' || it.isWhitespace() || it.code < 32 } ||
+            Regex("%(?:2f|5c|2e|25|00)", RegexOption.IGNORE_CASE).containsMatchIn(path) || path.split('/').any { it == "." || it == ".." }
+        if (unsafe) throw ValidationException("宿主接口必须使用安全的根相对路径")
+        if (content.containsKey("headers") || content.containsKey("body")) throw ValidationException("宿主接口不能配置请求头或原始请求体")
+        if (method in setOf("GET", "HEAD") && content.containsKey("data")) throw ValidationException("GET/HEAD 接口不能配置请求体")
+        val description = content["description"]
+        if (description != null && (description !is String || description.length > 200)) throw ValidationException("接口说明不能超过 200 个字符")
+        for (key in listOf("params", "data")) {
+            if (!content.containsKey(key)) continue
+            validateTemplate(content[key], 0)
+            if (tools.jackson.databind.ObjectMapper().writeValueAsString(content[key]).length > 65536) throw ValidationException("接口参数模板不能超过 64 KiB")
+        }
+    }
+
+    private fun validateTemplate(value: Any?, depth: Int) {
+        if (depth > 16) throw ValidationException("接口参数模板层级过深")
+        when (value) {
+            null, is String, is Boolean -> Unit
+            is Number -> if (!value.toDouble().isFinite()) throw ValidationException("接口参数模板必须是 JSON")
+            is List<*> -> value.forEach { validateTemplate(it, depth + 1) }
+            is Map<*, *> -> value.forEach { (key, item) ->
+                if (key !is String || key in setOf("__proto__", "prototype", "constructor")) throw ValidationException("接口参数模板包含保留字段")
+                validateTemplate(item, depth + 1)
+            }
+            else -> throw ValidationException("接口参数模板必须是 JSON")
+        }
+    }
+
 }

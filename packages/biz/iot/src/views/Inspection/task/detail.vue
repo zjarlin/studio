@@ -12,6 +12,7 @@
   -->
   <div
     v-meta="{
+      parent: '/inspection',
       parentName: '巡检管理',
       name: '巡检任务详情',
       path: '/inspection/task/detail/:id',

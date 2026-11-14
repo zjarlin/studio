@@ -6,7 +6,7 @@ import SymbolEditorDialog from './SymbolEditorDialog.vue'
 import SymbolRecycleDialog from './SymbolRecycleDialog.vue'
 import { useSymbolLibrary } from './use-symbol-library'
 
-// 项目图元的唯一入口：列表、导入、编辑（含绘制）和回收站。
+// 全局图元的唯一入口：列表、导入、编辑（含绘制）和回收站。
 // 宿主只提供资产数组与权限禁用态，不再复制保存/校验逻辑。
 const props = withDefaults(
   defineProps<{
@@ -76,7 +76,7 @@ const {
       </div>
     </header>
     <div class="symbol-workshop__summary">
-      <span>共 {{ symbols.length }} 个项目图元</span>
+      <span>共 {{ symbols.length }} 个全局图元</span>
       <span>{{ templateCount }} 个模板图元</span>
     </div>
     <input
@@ -100,8 +100,8 @@ const {
 
   <details v-else class="project-symbols">
     <summary>
-      <span class="project-symbols__title">项目图库</span>
-      <span class="project-symbols__level">项目级</span>
+      <span class="project-symbols__title">共享图库</span>
+      <span class="project-symbols__level">全局共享</span>
       <span class="project-symbols__count">{{ symbols.length }}</span>
       <span class="project-symbols__summary-actions"><slot name="summary-actions" /></span>
     </summary>

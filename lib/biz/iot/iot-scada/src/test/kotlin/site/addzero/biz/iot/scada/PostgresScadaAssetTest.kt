@@ -45,6 +45,7 @@ class PostgresScadaAssetTest {
                                 CREATE TABLE iot_project(id bigint primary key,name text,deleted integer default 0,creator bigint);
                                 CREATE TABLE iot_project_do_user_mapping(iot_project_do_id bigint,user_id bigint);
                                 CREATE TABLE system_tenant(id bigint primary key,name text,status integer,create_time timestamp,account_count integer);
+                                CREATE TABLE system_dict_data(dict_type text,value text);
                                 CREATE TABLE iot_node(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,kind text,source_type text,source_id bigint,tenant_id bigint,archived boolean default false,UNIQUE(source_type,source_id));
                                 CREATE TABLE base_node_relation(from_node_id bigint,to_node_id bigint,relation text);
                                 CREATE TABLE device_category_mapping(iot_device_category_do_id bigint,device_id bigint);
@@ -64,8 +65,11 @@ class PostgresScadaAssetTest {
                         "V20261013_140000__scada_asset_change_history.sql",
                         "V20261013_180000__scada_asset_change_digest.sql",
                         "V20261014_200000__scada_asset_change_snapshot.sql",
+                        "V20261015_090000__scada_symbol_asset.sql",
                         "V20261111_180000__retire_project_dimension.sql",
                         "V20261111_190000__drop_iot_project.sql",
+                        "V20261113_234500__scada_page_release.sql",
+                        "V20261114_010000__global_symbols.sql",
                     )
                     for (migration in migrations) {
                         requireNotNull(javaClass.getResourceAsStream("/db/migration/$migration")).use { input ->
@@ -143,6 +147,22 @@ class PostgresScadaAssetTest {
                     // 两个租户各有一份同标识资产，内部身份互不共用。
                     context.tenant = 1
                     assertNotEquals(store.state().assets.single().id, importedId)
+                    verifyPagePublication(database, context, store)
+                    context.permissions = setOf("scada:symbol:access")
+                    val symbol = store.saveSymbol(ScadaResourceSave(
+                        expectedRevision = "0", code = "custom_shared", name = "共享图元", kind = "SYMBOL",
+                        content = mapOf("category" to "Example", "width" to 100, "height" to 100,
+                            "parts" to listOf(mapOf("id" to "body", "d" to "M0 0H100V100H0Z", "fill" to "body", "stroke" to "outline", "strokeWidth" to 1)),
+                            "ports" to emptyList<Any>(), "signals" to emptyList<Any>()),
+                    )).single()
+                    context.tenant = 2
+                    assertEquals(symbol, store.symbols().single())
+                    val change = store.changes(symbol.id, 1, 20, symbolsOnly = true).list.single()
+                    assertEquals(symbol.content, store.version(symbol.id, change.id, symbolsOnly = true).content)
+                    store.deleteResource(ScadaResourceDelete(symbol.id, symbol.revision), symbolsOnly = true)
+                    val archivedSymbol = store.archived("SYMBOL", 1, 20).list.single()
+                    store.restoreResource(ScadaResourceRestore(symbol.id, archivedSymbol.revision), symbolsOnly = true)
+                    assertEquals(symbol.id, store.symbols().single().id)
                 }
             } finally {
                 admin.createStatement().use { it.execute("DROP SCHEMA $schema CASCADE") }

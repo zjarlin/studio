@@ -26,17 +26,49 @@ const rendered = ref('')
 const renderedEntry = ref('')
 const previewLabel = ref('示例设备')
 const previewValue = ref(42)
+const previewParameters = ref('{}')
 let revision = 0
 let debounce: ReturnType<typeof setTimeout> | undefined
-let compiler: ((source: SymbolSourcePackage, entry: string, inputs?: Record<string, unknown>) => string) | undefined
+let compiler: ((source: SymbolSourcePackage, entry: string, inputs?: Record<string, unknown>) => Promise<{ html: string; saveHtml: string }>) | undefined
+let compiledSource = ''
+let compiledHtml = ''
+const npmName = ref('')
+const npmVersion = ref('')
 
 const activeFile = computed(() => sourcePackage.value.files.find((file) => file.path === activePath.value))
 const code = computed({
   get: () => activeFile.value?.content ?? '',
   set: (content: string) => { if (activeFile.value) { activeFile.value.content = content } }
 })
-const language = computed(() => activePath.value.endsWith('.ts') ? 'typescript' : activePath.value.endsWith('.css') ? 'css' : /\.(js|mjs)$/.test(activePath.value) ? 'javascript' : 'html')
+const language = computed(() => /\.(ts|mts|tsx)$/.test(activePath.value) ? 'typescript' : activePath.value.endsWith('.css') ? 'css' : /\.(js|mjs|jsx)$/.test(activePath.value) ? 'javascript' : 'html')
 const entries = computed(() => sourcePackage.value.files.filter((file) => file.path.endsWith('.vue')))
+
+function previewInputs(): Record<string, unknown> {
+  let parameters: unknown
+  try {
+    parameters = JSON.parse(previewParameters.value)
+  } catch {
+    throw new Error('组件参数必须是合法 JSON 对象，不能包含函数')
+  }
+  if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
+    throw new Error('组件参数必须是 JSON 对象，不能是数组或空值')
+  }
+  const pending: unknown[] = [parameters]
+  while (pending.length) {
+    const value = pending.pop()
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+      throw new Error('组件参数不能包含非有限数字')
+    }
+    if (!value || typeof value !== 'object') continue
+    for (const [key, child] of Object.entries(value)) {
+      if (['__proto__', 'prototype', 'constructor'].includes(key)) {
+        throw new Error(`组件参数不能包含原型字段：${key}`)
+      }
+      pending.push(child)
+    }
+  }
+  return { label: previewLabel.value, value: previewValue.value, ...parameters }
+}
 
 async function loadCompiler() {
   if (compiler) {
@@ -48,12 +80,19 @@ async function loadCompiler() {
     import('typescript'),
     import('vue/dist/vue.runtime.global.prod.js?raw')
   ])
-  compiler = (source, entry, inputs) => module.compileSourcePackage(source, {
-    typescript: typescript.default ?? typescript,
-    vueRuntime: runtime.default,
-    previewEntry: entry,
-    previewInputs: inputs
-  }).html
+  compiler = async (source, entry, inputs) => {
+    const jsx = module.sourcePackageNeedsJsx(source) ? await import('../symbol-source-package/jsx.mjs') : undefined
+    const options = {
+      typescript: typescript.default ?? typescript,
+      vueRuntime: runtime.default,
+      previewEntry: entry,
+      previewInputs: inputs,
+      jsxTransform: jsx?.transformVueJsx
+    }
+    const html = (await module.compileSourcePackageWithNpm(source, options)).html
+    const saveHtml = (await module.compileSourcePackageWithNpm(source, { ...options, previewEntry: source.entry, previewInputs: undefined })).html
+    return { html, saveHtml }
+  }
   return compiler
 }
 
@@ -64,12 +103,16 @@ async function preview() {
   compiling.value = true
   error.value = ''
   try {
+    const inputs = previewInputs()
     const compile = await loadCompiler()
     if (version !== revision) {
       return
     }
-    const html = compile(source, entry, { label: previewLabel.value, value: previewValue.value })
-    rendered.value = html
+    const result = await compile(source, entry, inputs)
+    if (version !== revision) return
+    compiledSource = JSON.stringify(validateSourcePackage(source))
+    compiledHtml = result.saveHtml
+    rendered.value = result.html
     renderedEntry.value = entry
   } catch (cause) {
     if (version === revision) {
@@ -84,6 +127,7 @@ async function preview() {
 
 function schedule() {
   revision++
+  compiling.value = true
   clearTimeout(debounce)
   debounce = setTimeout(() => { void preview() }, 200)
 }
@@ -91,6 +135,7 @@ watch(() => props.draft, (draft) => {
   sourcePackage.value = clone(draft.sourcePackage ?? starter())
   activePath.value = sourcePackage.value.entry
   previewEntry.value = sourcePackage.value.entry
+  previewParameters.value = '{}'
   rendered.value = ''
   renderedEntry.value = ''
 })
@@ -98,7 +143,7 @@ watch(sourcePackage, (value) => {
   emit('change', clone(value))
   schedule()
 }, { deep: true, immediate: true })
-watch([previewEntry, previewLabel, previewValue], schedule)
+watch([previewEntry, previewLabel, previewValue, previewParameters], schedule)
 onBeforeUnmount(() => { clearTimeout(debounce); revision++ })
 
 function addFile() {
@@ -113,6 +158,18 @@ function addFile() {
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   }
+}
+function addDependency() {
+  try {
+    sourcePackage.value = validateSourcePackage({ ...sourcePackage.value, npmDependencies: { ...sourcePackage.value.npmDependencies, [npmName.value.trim()]: npmVersion.value.trim() } })
+    npmName.value = ''
+    npmVersion.value = ''
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
+}
+function removeDependency(name: string) {
+  const dependencies = { ...sourcePackage.value.npmDependencies }
+  delete dependencies[name]
+  sourcePackage.value.npmDependencies = dependencies
 }
 function deleteFile() {
   if (activePath.value === sourcePackage.value.entry) {
@@ -132,7 +189,10 @@ function collect() {
     }
     // 保存始终编译正式入口；不能把子组件预览或上次成功产物当作当前草稿。
     const source = validateSourcePackage(sourcePackage.value)
-    const html = compiler(source, source.entry)
+    if (compiling.value || compiledSource !== JSON.stringify(source) || !compiledHtml) {
+      throw new Error('当前源码尚未成功编译，请等待依赖解析或修正错误后保存；草稿已保留')
+    }
+    const html = compiledHtml
     return symbolContentFromHtml({
       category: props.draft.category, width: props.draft.width, height: props.draft.height,
       source: html, sourcePackage: source, parameters: [],
@@ -148,13 +208,19 @@ defineExpose({ collect })
 
 <template>
   <section class="source-package" aria-label="多文件组件编辑器">
-    <p class="source-package__hint">Vue / TypeScript / JavaScript / CSS。依赖仅限 Vue 与可选 ECharts；预览仍在隔离 iframe 中运行。</p>
+    <p class="source-package__hint">Vue / TypeScript / JavaScript / CSS。Vue/ECharts 使用宿主单例；npm 依赖必须填精确版本，编译时下载并锁定为离线产物。预览仍在隔离 iframe 中运行。</p>
     <div class="source-package__toolbar">
       <label>入口文件 <select v-model="sourcePackage.entry" :disabled="disabled" aria-label="入口文件"><option v-for="file in entries" :key="file.path" :value="file.path">{{ file.path }}</option></select></label>
       <label><input v-model="sourcePackage.dependencies" type="checkbox" value="echarts" :disabled="disabled" />声明 ECharts 依赖</label>
       <input v-model="newPath" aria-label="新文件路径" placeholder="components/Child.vue" :disabled="disabled" @keydown.enter.prevent="addFile" />
       <button type="button" :disabled="disabled" @click="addFile">新增文件</button>
       <button type="button" :disabled="disabled" @click="deleteFile">删除当前文件</button>
+    </div>
+    <div class="source-package__toolbar" aria-label="npm 依赖">
+      <input v-model="npmName" aria-label="npm 包名" placeholder="camelcase" :disabled="disabled" />
+      <input v-model="npmVersion" aria-label="npm 精确版本" placeholder="8.0.0" :disabled="disabled" />
+      <button type="button" :disabled="disabled" @click="addDependency">添加 npm 依赖</button>
+      <button v-for="(version, name) in sourcePackage.npmDependencies" :key="name" type="button" :disabled="disabled" @click="removeDependency(name)">{{ name }}@{{ version }} ×</button>
     </div>
     <div v-if="error" class="source-package__error" role="alert">{{ error }}<span v-if="rendered">；保留上次成功预览：{{ renderedEntry }}</span></div>
     <div class="source-package__split">
@@ -171,7 +237,9 @@ defineExpose({ collect })
           <label>标签 <input v-model="previewLabel" aria-label="预览标签" /></label>
           <label>数值 <input v-model.number="previewValue" type="number" aria-label="预览数值" /></label>
         </div>
-        <span aria-live="polite">{{ compiling ? '正在编译' : rendered ? `预览：${renderedEntry}` : '尚无成功预览' }}</span>
+        <label>组件参数（JSON）<textarea v-model="previewParameters" aria-label="组件参数（JSON）" rows="6" :disabled="disabled" spellcheck="false" /></label>
+        <p class="source-package__hint">仅用于预览，不写入保存产物。JSON 同名字段覆盖上方标签（label）和数值（value）；空对象沿用上方输入。支持嵌套对象，禁止原型字段和函数。</p>
+        <span aria-live="polite">{{ compiling ? '正在编译' : error ? '本次预览失败' : rendered ? `预览：${renderedEntry}` : '尚无成功预览' }}</span>
         <div class="source-package__preview"><HtmlSymbolStage v-if="rendered" :html="rendered" :width="draft.width" :height="draft.height" /></div>
       </aside>
     </div>
@@ -186,9 +254,11 @@ defineExpose({ collect })
 .source-package__split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr); gap: 12px; }
 .source-package__files, .source-package__side { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .source-package__preview { flex: 1; min-height: 220px; border: 1px solid var(--el-border-color); background: var(--el-fill-color-lighter); }
+.source-package__preview :deep(.html-symbol-stage__frame) { pointer-events: auto; }
 .source-package__hint { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); }
 .source-package__error { padding: 8px; color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
-button, input, select { max-width: 100%; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); padding: 5px 8px; }
+button, input, select, textarea { max-width: 100%; border: 1px solid var(--el-border-color); border-radius: 4px; background: var(--el-bg-color); color: var(--el-text-color-primary); padding: 5px 8px; }
+textarea { box-sizing: border-box; display: block; width: 100%; resize: vertical; font-family: monospace; }
 input[type='number'] { width: 85px; }
 button { cursor: pointer; }
 label { font-size: 12px; }

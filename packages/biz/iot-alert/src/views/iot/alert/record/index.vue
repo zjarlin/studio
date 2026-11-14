@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap v-meta="{ parentName: '物联网', name: '告警记录' }">
+  <ContentWrap v-meta="{ parent: '/iot', parentName: '物联网', name: '告警记录' }">
     <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
       <el-form-item label="设备名称" prop="deviceName">
         <el-input

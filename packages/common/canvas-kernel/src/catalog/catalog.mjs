@@ -3,6 +3,7 @@
 import * as htmlSymbolModule from '../template/html-symbol.mjs'
 import { normalizeChartSpec } from '../template/chart-symbol.mjs'
 import { validateSourcePackage } from '../template/source-package.mjs'
+import { compositionJson, validateComposition, validateAssetVersion, validateCompositionPorts } from '../composition/definition.mjs'
 const path = (id, d, fill = 'none', stroke = 'outline', strokeWidth = 2) => ({
   id,
   d,
@@ -459,13 +460,19 @@ function validateEquipmentType(value) {
 
 /** 项目图元与内置目录共用的严格协议；只允许可序列化的路径、文本和内嵌图片部件。 */
 export function validateSymbolDefinition(value) {
+  if (value?.composition !== undefined) compositionJson(value)
+  return validateDefinition(value, [])
+}
+
+function validateDefinition(value, ancestors) {
   if (!value || !identifier(value.code) || typeof value.category !== 'string' || !value.category.trim() || value.category.length > 40) {
     throw new Error('图元标识或分类无效')
   }
   if (value.name !== undefined && (typeof value.name !== 'string' || !value.name.trim() || value.name.length > 80)) {
     throw new Error('图元名称无效')
   }
-  if (!finite(value.width, 16, 1024) || !finite(value.height, 16, 1024) || !Array.isArray(value.parts) || value.parts.length < 1 || value.parts.length > 128) {
+  const maxSize = value.composition === undefined ? 1024 : 8192
+  if (!finite(value.width, 16, maxSize) || !finite(value.height, 16, maxSize) || !Array.isArray(value.parts) || value.parts.length < 1 || value.parts.length > 128) {
     throw new Error('图元尺寸或部件数量无效')
   }
   const partIds = new Set()
@@ -525,6 +532,14 @@ export function validateSymbolDefinition(value) {
   if (component && [value.template !== undefined, html !== undefined, svg !== undefined, chart !== undefined].some(Boolean)) {
     throw new Error('组件图元不能再写模板、HTML、SVG 或图表：外观由宿主组件决定')
   }
+  const composition = value.composition === undefined ? undefined : validateComposition(value.composition, value.code, validateDefinition, ancestors)
+  if (composition && [value.template, html, svg, chart, component].some((entry) => entry !== undefined)) {
+    throw new Error('复合图元不能同时声明其他渲染配方')
+  }
+  if (composition && (value.width !== composition.scene.width || value.height !== composition.scene.height)) {
+    throw new Error('复合图元尺寸必须等于局部场景尺寸')
+  }
+  if (composition) validateCompositionPorts(composition, ports)
   return {
     code: value.code,
     ...(value.name ? { name: value.name } : {}),
@@ -540,6 +555,8 @@ export function validateSymbolDefinition(value) {
     ...(svg ? { svg } : {}),
     ...(chart ? { chart } : {}),
     ...(component ? { component } : {}),
+    ...(composition ? { composition } : {}),
+    ...(value.assetVersion !== undefined ? { assetVersion: validateAssetVersion(value.assetVersion) } : {}),
   }
 }
 

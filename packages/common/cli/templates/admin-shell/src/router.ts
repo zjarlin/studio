@@ -68,7 +68,10 @@ export function installMenuRoutes(menus: readonly MenuRecord[]): void {
     }
     if (paths.has(path)) throw new Error(`菜单路径重复或占用系统入口：${path}`)
     paths.add(path)
-    routes.push({ path, name: declarations.get(component)?.componentName || `menu:${row.id}`, component: pages[component], meta: {
+    // 复用同一组件的菜单各有身份，避免后注册页面覆盖先前路由。
+    routes.push({ path, name: componentByPath.get(path) === component
+      ? declarations.get(component)?.componentName || `menu:${row.id}`
+      : `menu:${row.id}`, component: pages[component], meta: {
       titleKey: row.name, icon: row.icon, hidden: row.visible === false, noCache: row.keepAlive === false
     } } as RouteRecordRaw)
   }

@@ -71,7 +71,9 @@ NODE_OPTIONS=--max-old-space-size=8192 corepack pnpm exec vite build --mode deve
 
 属性与界面贡献已在真实图库消费；运行动作通过 `action` emit 交给宿主。工业插件为图库宿主显式装配，内核仍无行业默认注册。编译通过不代表浏览器交互已验收。
 
-HTML、模板、SVG、Vue 原始源码、路径及取值脚本均不设字符数上限，实时内联脚本不截断。Vue 编译只在宿主侧进行，内核保留 `html.vueSource` 或 `html.sourcePackage` 供编辑并消费 `html.source` 运行产物。多文件源码包的唯一前端数据契约与校验在 `src/template/source-package.mjs`：版本、入口、依赖与文件集，限定 32 文件、单文件 128 KiB、总源码 512 KiB；该新增包边界不改变旧单文件源码规则。预览通过 `sanitizeHtmlSymbolLive` 保留内联脚本，再交给 `htmlLiveDocument` 与 `sandbox="allow-scripts"` iframe；`runtimeScripts` 只接受宿主提供的可信同源资源，它们按需生成 CSP `script-src`，作者代码本身仍不能联网；静态快照继续使用 `sanitizeHtmlSymbol`。两条路径均保留 SVG 定义、渐变、滤镜和复用。
+HTML、模板、SVG、Vue 原始源码、路径及取值脚本均不设字符数上限，实时内联脚本不截断。Vue 编译只在宿主侧进行，内核保留 `html.vueSource` 或 `html.sourcePackage` 供编辑并消费 `html.source` 运行产物。多文件源码包的唯一前端数据契约与校验在 `src/template/source-package.mjs`：版本、入口、依赖与文件集，限定 128 文件、单文件 128 KiB、总源码 768 KiB；该新增包边界不改变旧单文件源码规则。`dependencies` 描述 Vue/ECharts 宿主运行时；`npmDependencies` 另存包名到精确版本的映射，不能覆盖 Vue/ECharts 单例。npm 编译入口是 `packages/biz/scada-ui/src/graphics/symbol-source-package/index.mjs` 的 `compileSourcePackageWithNpm`，编译时解析依赖并内联运行产物，不能把 npm CDN 变成图元运行时网络能力。源码或依赖变化后必须重新编译，失败不得保存旧产物。
+
+预览通过 `sanitizeHtmlSymbolLive` 保留内联脚本，再交给 `htmlLiveDocument` 与 `sandbox="allow-scripts"` iframe；`runtimeScripts` 只接受宿主提供的可信同源资源，它们按需生成 CSP `script-src`，作者代码本身仍不能联网；静态快照继续使用 `sanitizeHtmlSymbol`。两条路径均保留 SVG 定义、渐变、滤镜和复用。npm 包并非全部兼容：动态执行、平台 API 和超预算依赖应明确报错，不能截断源码或放宽 iframe 权限来冒充支持。
 
 
 ## ComponentLayer 原生叠层
@@ -79,5 +81,15 @@ HTML、模板、SVG、Vue 原始源码、路径及取值脚本均不设字符数
 源码入口 `src/core/ComponentLayer.vue`，原生能力边界在 `src/core/drawable-dom.ts`，调度在 `src/core/useDrawableCanvas.ts`。自动探测三项 API，失败退回普通 DOM；`renderer="dom"` 强制 DOM，`continuous` 显式开启动画刷新。绘制只在 overlay 自己的 paint 事件中执行，rAF 只能请求 paint，不订阅或清空 Leafer 主画布。
 
 组件应由宿主构建并注册。不得把作者 HTML 移出既有 iframe sandbox，不得为本能力引入 eval 或运行时 Vue 模板编译。图元表达式、VB 取值和业务脚本引擎不属于本渲染层的替代范围。普通 DOM 回退可用 CSS transform，原生位置用绘制矩阵及几何同步。
+
+## 源码图元请求与绘制边界
+
+`HtmlLiveLayer` 的 `invokeApi` 是注入端口；内核只按已保存 API 标识与 JSON 变量发起请求，不接触业务鉴权或 token。`contextKey` 表示身份/租户版本：变化时重建 iframe 私有应用实例、清理 ready/位图状态并取消请求；普通 payload 更新、renderer 切换保留实例。取消、超时、卸载和旧响应的处理集中在 `html-api-bridge.ts`，不得在组件外重复安装无生命周期的全局消息处理器。
+
+文件保存通过同一层的 `saveFile` 注入端口，宿主默认实现是 `saveHtmlBlob`。作者 `scada.saveFile(blob,name,mime?)` 只接受本节点接口下载的单次票据原Blob；自主生成的JSON/图片/表格使用 `scada.exportFile(blob,name,mime?)`。后者两侧验证真实Blob、单文件16MiB、文件名不含路径且UTF-8最多240字节，宿主限制每层4份/32MiB在途导出。完成、失败、取消、超时都释放额度，身份/运行态变化和卸载沿用桥取消机制。不得接受URL或给iframe加download权限。Promise完成表示宿主已触发保存并释放对象URL，不保证用户操作系统最终落盘。
+
+回归在182执行：`node --experimental-strip-types --test studio/packages/common/canvas-kernel/src/core/html-api-bridge.test.ts`，宿主 `ui/` 的 `verify-source-export.mjs` 与 `verify-host-symbol-api.mjs` 分别验证自生成文件真实字节/回收与既有下载上传。原始源码来源、生成夹具与负样本说明见 `ui/scripts/source-export/README.md`。
+
+源码原生绘制的待验收实现位于 `source-drawable-runtime.mjs` 与 `source-drawable.ts`：opaque iframe 内部进行原生 drawElementImage，再传递 ImageBitmap 给父 canvas；父层沿用现有 frame 的 CSS 几何。不能直接把 opaque iframe 包进父 drawable 容器并宣称其内部已绘制。必须校验窗口来源、文档代数与像素预算，所有位图在合成或丢弃后关闭；不支持、超时、Teleport 等不兼容情况回退原 DOM 实例并暴露原因。默认事件驱动，持续动画由显式 continuous 配置开启。此段描述接线约束，**不代表产品路径已通过验收**，证据以 code-in-database 活动规格为准。
 
 验证在消费仓库 `ui/` 的构建机环境运行：`npm run test:html-in-canvas:types`；`CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`。需要 headed Chromium，不用 headless 结果代替。详细 API、生命周期、回退原因和平台限制见 [完成切片](../../../docs/finished/html-in-canvas-component-layer/README.md)。

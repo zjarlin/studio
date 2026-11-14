@@ -1,7 +1,7 @@
 <template>
 
   <!-- 搜索 -->
-  <ContentWrap v-meta="{ parentName: '基础设施', name: '参数配置' }">
+  <ContentWrap v-meta="{ parent: '/infra', parentName: '基础设施', name: '参数配置' }">
     <el-form
       class="-mb-15px"
       :model="queryParams"

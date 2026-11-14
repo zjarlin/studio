@@ -12,6 +12,7 @@ import CapabilityComposer from './CapabilityComposer.vue'
 import { capabilityPatch } from './capabilities.mjs'
 import { normalizeDecoration } from './decoration.mjs'
 import PropertyListEditor from './PropertyListEditor.vue'
+import SourceComponentPropsEditor from './SourceComponentPropsEditor.vue'
 import DecorationEditor from './DecorationEditor.vue'
 import MotionBar from './MotionBar.vue'
 import ShapeProperties from './ShapeProperties.vue'
@@ -253,6 +254,12 @@ function setDecoration(next: DrawingDecoration | undefined) {
         :node="node"
         :editing="editing"
         :update="(value: Partial<DrawingNode>) => emit('update', value)"
+      />
+      <SourceComponentPropsEditor
+        v-if="node && definition?.html?.sourcePackage"
+        :node="node"
+        :editing="editing"
+        @update="emit('update', $event)"
       />
       <div v-if="isNode && definition" class="port-summary">
         <span>{{ t('ports') }}</span

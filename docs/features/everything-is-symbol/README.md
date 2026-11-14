@@ -1,7 +1,7 @@
 # 一切皆图元：复合、嵌套、状态与弹窗
 
 **负责人**：`@owner-canvas` 主责；资产保存与校验由后端配合。
-**状态**：2026-11-12 需求规格，`@pending`。本目录没有新增运行时代码，下面的场景均待实现和验收。
+**状态**：2026-11-13 `@partial`。结构化静态组合已接入保存向导、固定快照、嵌套画布和服务端版本核验；公开接口、运行状态与图元弹窗尚未实现。以下完整需求继续有效，不能把静态组合切片当作阶段 A 或本主题完成。
 **范围**：画好的选择集、组合或整张画面保存为可复用图元；图元递归组合；实例私有状态与显式共享状态；点击图元打开另一个已保存的表单图元，传参并接收提交/关闭事件。
 **规格入口**：[symbols.feature](./symbols.feature)。这是 Gherkin 契约文档，尚未接入 Cucumber，不代表可执行测试。
 
@@ -58,9 +58,9 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 
 ## 验收命令与证据计划
 
-本次仅检查文档结构、引用和差异格式，不执行产品测试。实现阶段的安装、类型检查、构建和浏览器验收放在构建机的隔离工作目录运行。
+安装、类型检查、构建和浏览器验收在 182 隔离工作目录运行。已取得的切片证据见下节；不将旧文档的计划命令视为已执行。
 
-以下是**计划新增**的验收入口，当前文件和脚本尚不存在，不得引用为已通过证据：
+以下保留完整目标验收入口。M 已有静态模型测试，B 的完整链路仍待实现；目前两个独立浏览器切片不能替代完整 B：
 
 | 标记 | 工作目录与计划命令 | 证明内容 |
 | --- | --- | --- |
@@ -81,3 +81,53 @@ HTML 图元现有 `peers` 数据快照也不等同于可写共享状态。HTML �
 - 不引入跨浏览器、跨用户、跨画面或跨租户的全局共享状态、实时协同和数据库草稿持久化。
 - 不承诺无界递归；组合深度、展开节点和同时打开弹窗需受可配置预算约束，并能定位超限来源。
 - 不将编辑器属性表单冒充为用户制作的表单图元，也不把静态 SVG/PNG 导出当作结构化图元保存。
+
+
+## 2026-11-13 静态组合切片与验收边界
+
+基线：宿主 `04c4f4a` / Studio `90fb843d` 加本轮未提交实现。182 前端隔离目录 `/opt/feature-progress-20261113`，后端 `/opt/feature-progress-backend-20261113`。后段 Docker 被外部停用并 mask；浏览器使用机器已有 Chrome 及主机 Node，不重启服务。
+
+已实现：
+
+- 真实编辑器的保存所选/整个画面入口；向导可复选对象，转换局部坐标并保存完整依赖快照。调用既有资产 API，失败保留草稿，成功刷新目录；原画面不改变。
+- 新复合实例 `symbolSnapshot` 固定完整定义，复制与撤销保留快照。旧节点没有快照时维持原语义；已固定实例的连线、属性和 SVG 导出也使用快照。
+- 真实 DrawingCanvas 复用嵌套 Leafer Group，HTML 继续 `sandbox="allow-scripts"`；组件/HTML 层继承父级平移、旋转、等比缩放。实例子 ID 隔离，删除与模式切换回收挂载内容。
+- 服务端核验 custom_ 依赖的同租户当前/历史资产 id、revision 与内容，拒绝伪造、跨租户、循环包含、未知字段和超限；SQLite 保存后重开可保留固定历史版本。
+- 外部连线和暂未接入的绑定、事件、状态等必须逐项明确移除；控制逻辑节点不允许作为静态组合保存。此限制是未完成项，不替代公开接口映射要求。
+
+已执行证据（均非生产部署）：
+
+| 范围 | 结果与原始输出 |
+| --- | --- |
+| 模型与渲染几何 | 续跑 15 项通过，构建机 `nice -n 19 npm run test:symbol-composition:model`，调用端原始输出 `/tmp/composition-model-resume-20261113.log`；覆盖局部坐标、依赖确认、固定版本、递归/重复分支、JSON和展开预算、FBD 拒绝及损坏子场景局部占位 |
+| 作者入口浏览器 | 续跑 5 项通过，调用端 `/tmp/composition-browser-resume-20261113.log`；真实保存向导 + 工作区，HTTP 是隔离 fixture；不证明真实 HTTP 存储贯通 |
+| 实际画布浏览器 | 续跑 8 项通过，同上日志，含新增坏依赖局部占位与修复；bbox 像素、错误颜色/区域负样本、固定外观、父变换、真实点击拖动、卸载；headless Chrome 不证明原生 HTML-in-canvas 平台路径 |
+| 服务端 | 调用端 `/tmp/composition-backend-resume-fixed-20261113.log`：143 found / 142 successful / 1 PostgreSQL 环境跳过 / 0 failed；含复合结构、真实 SQLite 历史快照与租户隔离，以及版本身份与 FBD 拒绝修正 |
+| 全组件定向类型 | `npm run test:symbol-composition:types` 续跑通过，调用端 `/tmp/composition-types-resume-20261113.log`；正式配置覆盖 IndustrialLibrary/ProjectDrawing/DrawingCanvas 和两个浏览器夹具，shallowRef 修复了 TS2589 |
+
+截图与机器结果：宿主 `ui/artifacts/symbol-composition-{authoring,renderer}/`；人工已核对 `failure-preserved.png`、`fixed-nested.png`、`transformed.png`。本轮模型、正式类型及两个浏览器切片已分别复验通过，新增 missing-dependency.png 已人工核对（调用端副本 `/tmp/composition-evidence-resume-20261113/`）。既有场景回归、全应用类型检查、ESLint 和生产构建也已通过，详见下表；这只证明当前静态切片，不代表完整 C1–C6 或生产部署验收。
+
+统一入口：宿主 `ui/` 中 `CHROME_EXECUTABLE=/path/to/chrome npm run verify:symbol-composition`；它包含模型、实际组件类型与两个浏览器切片。后端仍用既有 `./studio/kotlin test -m iot-scada`。测试截图仅在 artifacts 目录，不提交构建产物。
+
+仍未完成：公开参数/状态/输出映射、显式实例升级、同 code 多版本同层组合、进入组合编辑路径、导出导入重映射与动作依赖闭包、私有/共享运行状态、图元弹窗、完整真实 HTTP 浏览器持久化链路及部署验收。公共端口已补下述切片验证；C1–C6 原场景不删减、不整体标绿。
+
+公共端口续跑（2026-11-13，182 隔离环境）：`composition.portMappings` 从子端口导出名称、位置、方向及介质，保存向导可显式暴露接口并消解对应外部连线依赖。模型 18/18、定向类型检查通过；作者浏览器 9/9 覆盖重名拒绝、失败草稿保留、全局图元保存、真实画布连接、旋转/缩放和重开。修复关闭向导后切换图纸仍计算已删除选择导致的异常，图元回写只替换 SYMBOL。日志 `/tmp/symbol-priority-composition-20261113.log`（模型）、`/tmp/symbol-priority-composition-fixed-20261113.log`（类型及浏览器）。后端 149 found / 148 successful / 1 PostgreSQL skip / 0 failed，日志 `/tmp/symbol-priority-backend-fixed-20261113.log`；包含公共映射结构及 SQLite 保存重开。此轮浏览器保存仍为 HTTP fixture，不代替真实存储链路或原生绘制验收。
+
+本次续跑补齐的修正：
+
+- 缺失定义、未注册组件、包含环、深度/展开超限显示局部占位与实例路径，正常兄弟继续渲染。空节点、空定义、坏连线和重复对象 ID 也进入局部失败路径，不再抛错阻断整张画面；保存校验仍严格拒绝这些数据。
+- 前后端一致拒绝将 FBD 控制节点保存为静态组合；此限制不能靠“确认移除”绕过。
+- 历史快照查询用正 Long 资产键并排除 NULL content_snapshot，避免 PostgreSQL bigint 与字符串参数不兼容；SQLite 用例验证非法身份拒绝，PostgreSQL 环境本轮仍缺失。
+- 正式夹具用 shallowRef 保存 DrawingCommand 数组，解决 TS2589。当前组合源码中的 ScadaPageStore 参数数组仅补充 arrayOf<Any>，解决混合 Long/String 的 Kotlin 类型推断错误，业务行为未改。
+
+续跑的宿主回归（182，同一隔离目录；调用端日志保留在本机 `/tmp`）：
+
+| 命令 | 结果 | 原始输出 |
+| --- | --- | --- |
+| `npm test` | 127/127 | `/tmp/composition-host-regression-20261113.log` |
+| `npm run test:catalog` | 18/18 | 同上 |
+| `npm run build`（含全应用与页面类型检查） | 成功，Vite 打包 3m 11s | 同上 |
+| `node --test`，图元目录、源码包、草稿/HTML 模型、装饰、组件、运动、画面预览与内容的 9 个测试文件 | 66/66 | `/tmp/composition-graphics-regression-20261113.log` |
+| `npm run lint` | 成功，0 warnings | 同上 |
+
+环境说明：本轮确认中断前同步成功，更新了前端源码和完整 iot-scada 模块后再验证。182 在 22:30 回报平均负载 1789.86，Docker 开机启用状态已由外部变为 enabled；本会话未改动服务，也未据此宣称迁移结束。随后只读检查发现可运行任务约 5、可用内存约 80 GB、最近内存和 I/O 压力为零，才恢复低优先级串行测试与构建。作者入口仍使用 HTTP fixture，headless 画布检查不证明原生 HTML-in-canvas 平台路径；PostgreSQL、真实 HTTP 存储闭环及生产部署均不计入本轮通过范围。

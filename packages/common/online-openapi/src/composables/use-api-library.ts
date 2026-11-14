@@ -1,7 +1,7 @@
 // 接口资产库的状态与动作：Postman 式的列表、编辑、保存、测试和归档。
 // 组件只负责布局；协议校验、修订冲突和请求发送都留在这里，避免第二套规则。
 // 落库与调用都走宿主注入的端口（ApiLibraryPorts），包本身不认识任何业务项目。
-import { computed, reactive, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { validateApiContent } from '../api-content.mjs'
 import type { ApiAsset, ApiLibraryPorts } from '../types'
@@ -18,6 +18,11 @@ export interface ApiForm {
   code: string
   name: string
   method: string
+  transport: 'external' | 'host'
+  responseType: 'json' | 'blob'
+  requestType: 'json' | 'multipart'
+  params: string
+  data: string
   url: string
   description: string
   headers: ApiHeader[]
@@ -73,6 +78,13 @@ export interface ApiLibraryState {
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']
 const CODE = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/
 
+/** 文件接口由图元上传/下载入口验证，文本测试端口不能执行。 */
+export function apiTestUnavailableReason(form: ApiForm): string {
+  return form.transport === 'host' && (form.requestType === 'multipart' || form.responseType === 'blob')
+    ? '文件接口请保存后在图元中测试上传或下载；此处只支持 JSON/文本测试。'
+    : ''
+}
+
 function emptyForm(): ApiForm {
   return {
     id: '',
@@ -80,6 +92,11 @@ function emptyForm(): ApiForm {
     code: '',
     name: '',
     method: 'POST',
+    transport: 'external',
+    responseType: 'json',
+    requestType: 'json',
+    params: '',
+    data: '',
     url: '',
     description: '',
     headers: [],
@@ -102,6 +119,15 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   const curlVisible = ref(false)
   let context = 0
 
+  function invalidateContext() {
+    context++
+    saving.value = false
+    testing.value = false
+    testResult.value = ''
+    testError.value = ''
+  }
+  onScopeDispose(invalidateContext)
+
   const apis = computed(() => io.assets().filter((asset) => asset.kind === 'API'))
   const filtered = computed(() => {
     const query = keyword.value.trim().toLowerCase()
@@ -113,7 +139,10 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     })
   })
 
-  watch(dialogVisible, (value) => io.onDirty(value))
+  watch(dialogVisible, (value) => {
+    if (!value) invalidateContext()
+    io.onDirty(value)
+  }, { flush: 'sync' })
   watch(importVisible, (value) => io.onDirty(value))
   watch(curlVisible, (value) => io.onDirty(value))
   watch([saving, importBusy], ([savingValue, importValue]) => io.onSaving(savingValue || importValue), {
@@ -122,7 +151,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   watch(
     () => io.contextId(),
     () => {
-      context++
+      invalidateContext()
       dialogVisible.value = false
       importVisible.value = false
       curlVisible.value = false
@@ -137,6 +166,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   )
 
   function reset() {
+    invalidateContext()
     Object.assign(form, emptyForm())
     testResult.value = ''
     testError.value = ''
@@ -151,6 +181,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
 
   function openEdit(asset: ApiAsset) {
     if (io.disabled() || saving.value) return
+    invalidateContext()
     const content = asset.content as Record<string, unknown>
     const headers = content.headers && typeof content.headers === 'object'
       ? Object.entries(content.headers as Record<string, unknown>).map(([name, value]) => ({
@@ -164,6 +195,11 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       code: asset.code,
       name: asset.name,
       method: String(content.method ?? 'POST'),
+      transport: content.transport === 'host' ? 'host' : 'external',
+      responseType: content.responseType === 'blob' ? 'blob' : 'json',
+      requestType: content.requestType === 'multipart' ? 'multipart' : 'json',
+      params: content.params === undefined ? '' : JSON.stringify(content.params, null, 2),
+      data: content.data === undefined ? '' : JSON.stringify(content.data, null, 2),
       url: String(content.url ?? ''),
       description: String(content.description ?? ''),
       headers,
@@ -194,8 +230,19 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       method: form.method,
       url: form.url.trim()
     }
-    if (Object.keys(headers).length) payload.headers = headers
-    if (form.body.trim()) payload.body = form.body
+    if (form.transport === 'host') {
+      payload.transport = 'host'
+      if (form.responseType === 'blob') payload.responseType = 'blob'
+      if (form.requestType === 'multipart') payload.requestType = 'multipart'
+      if (form.params.trim()) payload.params = JSON.parse(form.params)
+      if (form.data.trim()) payload.data = JSON.parse(form.data)
+    } else {
+      if (form.params.trim() || form.data.trim() || form.requestType !== 'json' || form.responseType !== 'json') {
+        throw new Error('切换外部接口前，请清空宿主参数模板并将请求和响应恢复为 JSON')
+      }
+      if (Object.keys(headers).length) payload.headers = headers
+      if (form.body.trim()) payload.body = form.body
+    }
     if (form.description.trim()) payload.description = form.description.trim()
     // 浏览器与 JVM 共用同一份接口协议：保存前就拒绝非法方法、URL、头和体。
     validateApiContent(payload)
@@ -210,6 +257,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     testError.value = ''
     try {
       const payload = content()
+      if (test && apiTestUnavailableReason(form)) throw new Error(apiTestUnavailableReason(form))
       const assets = await io.ports.save({
         ...(form.id ? { id: form.id } : {}),
         expectedRevision: form.id ? form.revision : '0',
@@ -235,11 +283,14 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   }
 
   async function runTest() {
-    if (!form.id) return
+    if (!form.id || testing.value) return
+    const current = context
+    const code = form.code.trim()
     testing.value = true
     testError.value = ''
     testResult.value = ''
     try {
+      if (apiTestUnavailableReason(form)) throw new Error(apiTestUnavailableReason(form))
       const text = form.testVariables.trim()
       let variables: Record<string, unknown> = {}
       if (text) {
@@ -249,14 +300,16 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
         }
         variables = parsed as Record<string, unknown>
       }
-      const result = await io.ports.invoke({ code: form.code.trim(), variables })
+      const result = await io.ports.invoke({ code, variables })
+      if (current !== context) return
       testResult.value = result
         ? `HTTP ${result.status}\n${result.body}`
         : JSON.stringify(result, null, 2)
     } catch (error) {
+      if (current !== context) return
       testError.value = error instanceof Error ? error.message : String(error)
     } finally {
-      testing.value = false
+      if (current === context) testing.value = false
     }
   }
 

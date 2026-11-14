@@ -48,6 +48,12 @@ class MenuCatalogService(
         val existing = (if (lockRows) menuQuery.forUpdate() else menuQuery).execute().associateBy(SystemMenu::id).toMutableMap()
         // menu_id 上有唯一约束：声明换包（metaId 改名）后 identity 变了，但菜单仍是同一条，
         // 必须接管原元数据行，否则会按新 identity 再插一行撞唯一键、整批同步回滚并 500。
+        //
+        // 认领依据是「与包名无关的页内身份」：一个功能拆成独立包时只会换 metaId 前缀
+        //（`@zjarlin/iot-ui:` → `@zjarlin/biz-alarm-ui:`），component 与按钮文案都不动。
+        // 按钮若按「文案 + 权限码」在全站范围里认，只换包名就会命中几十个同名行
+        //（`重置` 全站 35 条、`搜索` 31 条，其中 108/247 个按钮根本没有权限码），
+        // legacy.size <= 1 当场失败，整批同步 400 回滚。
         val states = sqlClient.createQuery(MenuMetadata::class) {
             where(table.application eq catalog.application)
             select(table.fetch(METADATA_FETCHER))
@@ -57,16 +63,29 @@ class MenuCatalogService(
         val claimedMenuIds = sqlClient.createQuery(MenuMetadata::class) {
             select(table.menuId)
         }.execute().toSet()
-        val identities = catalog.menus.associate { declaration ->
-            val identity = "${catalog.application}:${declaration.metaId}"
-            val state = states[identity]
-            val legacy = existing.values.filter { menu -> matchesLegacy(declaration, menu) }
-            require(state != null || legacy.size <= 1) { "菜单声明匹配到多个旧菜单：${declaration.metaId}" }
-            val menuId = state?.menuId ?: legacy.singleOrNull()?.id ?: stableMenuId(identity)
-            require(state != null || statesByMenuId.containsKey(menuId) || legacy.isNotEmpty() || menuId !in existing) {
-                "菜单 ID 冲突：$identity"
+        // 旧元数据行的页内身份（去掉 `<应用>:` 与 `<包名>:` 两段前缀），用来给改了包名的声明找回自己那一行。
+        val ownKeyByMenuId = states.values.associate { it.menuId to ownKeyOfMetadataRow(it.id) }
+        val identities = LinkedHashMap<String, Long>()
+        // 按钮的兜底认领要收窄到同一页，得先知道父级落在哪个 menu_id；目录可以递归嵌套，
+        // 父级可能排在自己后面，所以多轮推进：每轮只解析「父级已有落点」的声明。
+        // validateCatalog 已保证父级存在且不成环，所以轮数有上界，不会在这里死循环。
+        val pending = catalog.menus.sortedBy(MenuDeclaration::type).toMutableList()
+        while (pending.isNotEmpty()) {
+            val ready = pending.filter { it.parentMetaId == null || identities.containsKey(it.parentMetaId) }
+            require(ready.isNotEmpty()) { "菜单父级无法解析：${pending.first().metaId}" }
+            ready.forEach { declaration ->
+                val identity = "${catalog.application}:${declaration.metaId}"
+                val state = states[identity]
+                val parentId = declaration.parentMetaId?.let(identities::get) ?: 0L
+                val legacy = legacyMenusOf(declaration, existing, ownKeyByMenuId, parentId)
+                require(state != null || legacy.size <= 1) { "菜单声明匹配到多个旧菜单：${declaration.metaId}" }
+                val menuId = state?.menuId ?: legacy.singleOrNull()?.id ?: stableMenuId(identity)
+                require(state != null || statesByMenuId.containsKey(menuId) || legacy.isNotEmpty() || menuId !in existing) {
+                    "菜单 ID 冲突：$identity"
+                }
+                identities[declaration.metaId] = menuId
             }
-            declaration.metaId to menuId
+            pending.removeAll(ready.toSet())
         }
         require(identities.values.distinct().size == identities.size) { "多个菜单声明映射到同一菜单" }
         val present = hashSetOf<String>()
@@ -157,7 +176,7 @@ class MenuCatalogService(
         val path = declaration.path.trim('/')
         val duplicates = existing.values.filter { menu ->
             menu.id != keeperId && menu.type == 2 && menu.id !in claimedMenuIds &&
-                matchesLegacy(declaration, menu) &&
+                matchesLegacyPage(declaration, menu) &&
                 menu.path.orEmpty().trim('/') == path &&
                 (menu.parent?.id ?: 0L) == parentId
         }
@@ -244,15 +263,79 @@ class MenuCatalogService(
     private fun decode(value: String): Map<String, String> = mapper.readValue(value, STRING_MAP)
 }
 
-private fun matchesLegacy(declaration: MenuDeclaration, menu: SystemMenu): Boolean = when (declaration.type) {
-    1 -> menu.type == 1 && menu.path?.trim('/') == declaration.path.trim('/') && menu.parent?.id in setOf(null, 0L)
-    2 -> menu.type == 2 && menu.component?.substringBefore('?')?.removeSuffix(".vue")?.trimStart('/')?.removePrefix("views/") == declaration.component
-    // 按钮没有 component / path，只能靠「名字 + 同一父级 + 同一权限码」认领旧行；
-    // 只比 component 会让所有按钮（都为空）互相匹配，legacy.size <= 1 立刻炸。
-    else -> menu.type == 3 &&
+/**
+ * 找出这条声明可能对应的旧菜单行。
+ *
+ * 每一类都先用「强特征」精确认领，认不到再退回弱特征；弱特征一旦被拿来当首选，
+ * 「换个包」这种本该无感的操作就会误命中别人的行（见 synchronizeBlocking 里的注释）。
+ *
+ * | 类型 | 首选 | 兜底 |
+ * | --- | --- | --- |
+ * | 目录 | URL 相同且在根级 | 无（URL 就是目录的身份） |
+ * | 页面 | component 相同 | 页内身份相同（包内路径改过、但写了 v-meta:id） |
+ * | 按钮 | 页内身份相同 | 文案 + 权限码 + **同一父级**（早期种子数据没有元数据行） |
+ */
+private fun legacyMenusOf(
+    declaration: MenuDeclaration,
+    existing: Map<Long, SystemMenu>,
+    ownKeyByMenuId: Map<Long, String>,
+    parentId: Long,
+): List<SystemMenu> {
+    val ownKey = ownKeyOfDeclaration(declaration)
+    return when (declaration.type) {
+        1 -> existing.values.filter { matchesLegacyDirectory(declaration, it) }
+        2 -> existing.values.filter { matchesLegacyPage(declaration, it) }
+            .ifEmpty { uniqueOrNone(existing.values.filter { ownKeyByMenuId[it.id] == ownKey }) }
+        // 按钮的页内身份 `<页面>#btn-<文案>` 只在包内唯一，跨包的两个 `index` 页会撞，
+        // 所以再叠一次父级；父级已是解析出来的 menu_id，等价于「同一页」。
+        else -> existing.values.filter {
+            ownKeyByMenuId[it.id] == ownKey && (it.parent?.id ?: 0L) == parentId
+        }.ifEmpty {
+            uniqueOrNone(existing.values.filter { matchesSeededButton(declaration, it, parentId) })
+        }
+    }
+}
+
+/**
+ * 弱认领只在**唯一**命中时才算数。
+ *
+ * 撞多行说明这几行分不出谁是谁（同名的另一个包、同页两个文案一样的按钮），
+ * 这时宁可当新菜单，也不能让整批同步抛 400 —— 一条认不准的按钮不该拖垮全部菜单。
+ * 强特征（目录 URL、页面 component）撞多行仍是错误，走 `legacy.size <= 1` 的 require。
+ */
+private fun uniqueOrNone(candidates: List<SystemMenu>): List<SystemMenu> =
+    if (candidates.size == 1) candidates else emptyList()
+
+/** 目录：URL（去掉首尾斜杠）相同，且都挂在根级。 */
+private fun matchesLegacyDirectory(declaration: MenuDeclaration, menu: SystemMenu): Boolean =
+    menu.type == 1 && menu.path?.trim('/') == declaration.path.trim('/') && menu.parent?.id in setOf(null, 0L)
+
+/** 页面：component 相同；`views/` 前缀与 `.vue` 后缀不算差异。 */
+private fun matchesLegacyPage(declaration: MenuDeclaration, menu: SystemMenu): Boolean =
+    menu.type == 2 &&
+        menu.component?.substringBefore('?')?.removeSuffix(".vue")?.trimStart('/')?.removePrefix("views/") == declaration.component
+
+/**
+ * 没有元数据行的按钮（早期种子数据）：同名 + 同权限码 + **同一父级**。
+ *
+ * 必须带上父级：全站有 35 个页面各有一个「重置」，不限定父级就会一次命中几十行。
+ */
+private fun matchesSeededButton(declaration: MenuDeclaration, menu: SystemMenu, parentId: Long): Boolean =
+    menu.type == 3 &&
+        (menu.parent?.id ?: 0L) == parentId &&
         menu.name == declaration.name &&
         menu.permission.orEmpty() == declaration.permission
-}
+
+/** 页面与按钮的页内身份：`<包名>:<页内身份>` 去掉包名前缀；换包时这一段不变。 */
+private fun ownKeyOfDeclaration(declaration: MenuDeclaration): String =
+    declaration.metaId.removePrefix("${declaration.packageName}:")
+
+/**
+ * 元数据行 id 是 `<应用>:<包名>:<页内身份>`；应用标识与 npm 包名都不含 `:`，
+ * 所以剥掉前两段就落到页内身份上（表单本身带着脱敏后的历史值，不参与拼装）。
+ */
+private fun ownKeyOfMetadataRow(metadataId: String): String =
+    metadataId.substringAfter(':').substringAfter(':')
 
 private val STRING_MAP = object : TypeReference<Map<String, String>>() {}
 private val MENU_FETCHER = FetcherImpl(SystemMenu::class.java).allScalarFields().add("parent")

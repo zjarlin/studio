@@ -9,6 +9,7 @@ import {
   exportSceneSvg,
   exportSymbolSvg,
   validateScene,
+  nodeSymbol,
   type DrawingCommand,
   type DrawingNode,
   type DrawingShape,
@@ -116,11 +117,13 @@ export function useDrawingWorkspace(
     }
     const offset = (scene.value.nodes.length % 5) * 24
     const id = newId('node')
+    const definition = findSymbol(code, catalog())
     const command: DrawingCommand = {
       op: 'add',
       node: {
         id,
         symbol: code,
+        ...(definition.composition ? { symbolSnapshot: JSON.parse(JSON.stringify(definition)) } : {}),
         // 项目图元没有 symbols.<code> 词条，默认名称取图元自己的名称。
         label: defaultSymbolLabel(code, findSymbol(code, catalog()), t, hasKey),
         x: Math.round(position?.x ?? 180 + offset),
@@ -174,8 +177,8 @@ export function useDrawingWorkspace(
       sourceId.value = id
       return
     }
-    const fromPorts = findSymbol(from.symbol, catalog()).ports
-    const toPorts = findSymbol(to.symbol, catalog()).ports
+    const fromPorts = nodeSymbol(from, catalog()).ports
+    const toPorts = nodeSymbol(to, catalog()).ports
     const fromPort = fromPorts.find((port) => port.id === 'out') || fromPorts[0]
     const toPort = toPorts.find((port) => port.id === 'in') || toPorts[0]
     if (!fromPort || !toPort) {
@@ -300,7 +303,7 @@ export function useDrawingWorkspace(
       return
     }
     download(
-      exportSymbolSvg(selected.value.symbol, selected.value.state, catalog()),
+      exportSymbolSvg(selected.value.symbol, selected.value.state, [nodeSymbol(selected.value, catalog())]),
       selected.value.symbol + '.svg',
       'image/svg+xml'
     )

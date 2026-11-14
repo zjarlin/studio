@@ -1,9 +1,9 @@
-@everything-is-symbol @owner-canvas @pending
+@everything-is-symbol @owner-canvas @partial
 Feature: 画好的内容可继续成为图元并通过状态与事件组合
   需求来源：2026-11-12 用户要求“一切皆图元”“画好的再作为图元，组态套娃”，
   并要求点击图元弹出另一个已制作的表单图元，解决实例之间的状态共享。
 
-  本文件描述目标行为，所有场景尚待实现与验证，不是已运行结果。
+  本文件描述完整目标行为，静态组合切片已有证据，详见 README；没有任一完整场景据此整体标记完成。
   验收入口 M/B/P 的工作目录、完整命令及当前缺失情况见同目录 README.md。
   # 规划命令：M = node --test studio/packages/biz/scada-ui/src/graphics/composition/*.test.mjs
   # 规划命令：B = CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-symbol-composition.mjs

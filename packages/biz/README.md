@@ -128,6 +128,115 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
   `backend/src/main/resources/db/migration/V20261031_120000__disable_unsupported_menus.sql`），
   新业务前缀不在 `NOT (... "component" LIKE 'x/%' ...)` 里就会被一并停用，需要新增一条迁移放行。
 
+## 拆包 / 换包名：菜单与授权不会丢，三条硬约束
+
+把功能从一个包挪到另一个包（或给包改名）时，页面里的 `v-meta` **一行都不用改**，
+`system_menu` 与 `role_menu_mapping` 也不需要写 SQL 迁移：
+
+| 菜单字段 | 由什么决定 | 换包后 |
+| --- | --- | --- |
+| `component` | 包内相对 `src/views` 的路径 | 包内路径不变就不变 |
+| `path`（URL） | 包内相对路径 + 目录名拼音 | 不变 |
+| `componentName` | 同文件 `defineOptions` / 包内路径 | 不变（包名后缀不参与推导） |
+| `metaId` | `<包名>:<页内身份>` | **会变**，后端按 `component` 接管原 `menu_id` |
+
+后端 `MenuCatalogService` 的认领顺序是「强特征优先 → 弱特征唯一命中才算 → 认不准就当新菜单」：
+目录按 URL、页面按 `component`、按钮按页内身份 + **同一父级**（`重置` 这类没有权限码的按钮全站有
+35 个，不叠父级就会互相抢行）。换包时旧 `identity` 的元数据行被删除，管理员改过的图标 / 排序 /
+名称与角色授权都留在原 `menu_id` 上。
+
+**第一条硬约束：包内相对路径必须一比一保留。**
+`src/views/iot/alert/config/index.vue` 搬到新包仍要是 `src/views/iot/alert/config/index.vue`。
+顺手把 `iot/` 或 `alert/` 那一层压掉，`component` 就变了 —— 写了 `v-meta:id` 的页面能认出旧行，
+但 URL 会跟着文件位置变（`/iot/alert/config` → `/alert/config`）；要把 URL 也钉死，得同时写
+`parent` 与 `path`（实测：只补 `id` 接管 18 行但 URL 变，`id + parent + path` 才完全不变）。
+没写 `v-meta:id` 的（63 个业务页锚点里 58 个没写）会被当成新菜单：**旧页停用 + 角色授权全部丢失**。
+
+实测（`iot-alert` 三个页面整包搬走）：只换包名 → 接管 18 行（页面 3 / 按钮 15）、失败 0、新建 0；
+换包名 + 压平 `iot/` 前缀 → 接管 0、新建 7（页面 1 / 按钮 6）。
+
+要改包内布局就分两步：先换包（路径不动，登录一次看同步结果），再单独改路径并为受影响页面补 `v-meta:id`。
+**不要再给按钮写权限码来「帮着认领」**：同一页里同文案的按钮（两个 tab 各一个「编辑」）仍然会撞，
+身份只由页内身份 + 父级决定，权限码是属性不是名字。
+
+### 第二条：`component` 是全局键，`src/views/index.vue` 不能跨包复用
+
+`component`（页面在 `src/views` 下的相对路径）不只是「包内坐标」——它同时是宿主的页面装配键
+（`page-catalog-plugin.ts` 的 `pages[component]`）与后端菜单的唯一识别特征。所以两个包都写
+`src/views/index.vue` 时：
+
+```
+Error: 页面路径重复: index (@zjarlin/rule-ui)        ← 构建期，宿主 pages 映射键撞车
+```
+
+即使各写一个 `v-meta:id` 也救不了：`component` 不参与 `id`，`pages` 映射仍然同一格
+（实测 `@x/alert-ui:index` 与 `@x/rule-ui:index` 两个 metaId 不同、component 相同，后端
+`validateCatalog` 的「菜单组件重复」直接 400）。
+
+结论：**「一功能一包 + 每个包一个 `src/views/index.vue`」这个最自然的理想形态，当前不支持。**
+页面要落在包内带名字的切片目录里：
+
+```
+packages/biz/iot-alert/src/views/iot/alert/config/index.vue     ✅ component = iot/alert/config
+packages/biz/alert/src/views/index.vue                          ❌ 两个这样的包必然相撞
+```
+
+这也正是第 4/5 条门禁与 `src/views/<切片>/**` 契约的既定写法：`<切片>` 那一段是 `component`
+命名空间的一部分，不是可有可无的目录层级。
+
+### 第二条之二：页面文件名要带切片前缀（`detail.vue` 跨包撞车）
+
+页面 URL 默认按「文件位置剥掉父目录段」推导，而剥离是按**段数**做的（不看段名）。于是两个包
+各写 `src/views/<切片>/detail.vue`、又都挂在同一个目录下时：
+
+```
+Error: 页面路径重复：「告警详情」与「记录详情」都指向 /iot/detail   ← 构建期硬失败
+```
+
+实测：`alert/config/index` + `alert/detail` 与 `record/index` + `record/detail` 两个包同时安装，
+逼得只能改名或写 `path`；改成 `alert/alert-config-detail.vue` + `record/record-detail.vue`
+（文件名带切片前缀）就通过。存量 `Repair/assign/index` 与 `Inspection/task/index` 不撞，
+靠的也正是包内第一段 `Repair` / `Inspection` 区分。
+
+所以一功能一包里的通用文件名必须带切片前缀（`alert-config-detail.vue`），或给页面写 `path`。
+
+### 第三条：被多个包共享的目录，URL 不能由某一个包的页面钉住
+
+框架的默认行为：目录的 URL 只由「写了 `parent: '/xxx'` 的那个页面」钉住，其余页面只写
+`parentName`。一旦那个页面所属的包不在部署里，目录就退回中文名拼音，
+**旧目录停用 + 目录上的角色授权丢失**，挂在它下面的页面也一起从侧栏消失
+（页面行本身还在，等包装回来才认回去）。
+
+所以本仓库的约定是：**共享目录下每个页面都自带 `parent`**，谁也别依赖别人家那一页。
+当前 3 个目录是跨包共享的，且它们的每个页面都已写明锚点；`/demo` 只有一个包，仍照同一
+写法补了（成本为零）：
+
+| 目录 | URL | 共享方 | 页面 / 按钮 | 钉 URL 的写法 |
+| --- | --- | --- | --- | --- |
+| 系统管理 | `/system` | 10 个包 | 26 / 153 | 26 个页面各写 `parent: '/system'` |
+| 基础设施 | `/infra` | 4 个包 | 6 / 31 | 6 个页面各写 `parent: '/infra'` |
+| 物联网 | `/iot` | 3 个包 | 9 / 53 | 9 个页面各写 `parent: '/iot'` |
+| 示例 | `/demo` | 1 个包 | 1 / 1 | 1 个页面写 `parent: '/demo'` |
+
+实测（真实快照，只把某一个包从依赖里去掉）——补 `parent` **之前**：
+
+```
+不装 system-user → 系统管理 滑到 /xi-tong-guan-li，旧目录停用，4 个页面退成散页
+不装 system-file → 基础设施 滑到 /ji-chu-she-shi，旧目录停用，2 个页面退成散页
+不装 iot（大包） → 物联网 滑到 /wu-lian-wang，连带 Repair/inspection/Maintenance/MeterReading 四个目录一起停用
+```
+
+补 `parent` **之后**（每页自带锚点）：318 个菜单项 URL 差异 **0**；17 个包逐个去掉重算，
+目录 URL 一个都没变，只剩「那个包的页面和独占目录一起消失」这一种预期结果。
+
+**新建共享目录时，目录下的每个页面都要自己写 `parent`。** 这是纯加法、无迁移成本，
+`feature-package-check` 第 9 条会拦下漏写的页面（夹具回归在
+`studio/scripts/feature-package-check/index.test.mjs`）。
+
+注意 `v-meta="{ directory: true, name: '系统管理', path: '/system' }"` 这种「独立目录 stub」
+**不能**用来替代：同一个中文名已经被页面的 `parentName` 隐式声明过，两处声明会直接报
+「目录声明冲突：同一个中文名只能对应一个目录」。目录归属只能靠页面自己的 `parent` 收敛。
+
 ## 边界
 
 - 包内**禁止** `@/`（那是宿主别名）、禁止 `admin-shell:` 前缀、禁止引用别的切片的内部文件——
@@ -150,7 +259,7 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 
 ```bash
 # 仓库根
-node studio/scripts/feature-package-check/cli.mjs     # 八条：包清单/半成品/依赖/平行目录/跨切片/悬空引用/宿主菜单可达/依赖可解析
+node studio/scripts/feature-package-check/cli.mjs     # 九条：包清单/半成品/依赖/平行目录/跨切片/悬空引用/宿主菜单可达/依赖可解析/共享目录锚点
 bash studio/scripts/verify-submodule-pin.sh
 
 # 菜单采集（不需要构建，确认新页面进了 catalog）

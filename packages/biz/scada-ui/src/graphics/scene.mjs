@@ -1,7 +1,7 @@
 import { dataPorts, validateDataGraph } from './fbd/model.mjs'
 import { normalizeDataSource } from '../project-assets/data-binding.mjs'
 import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
-import { INDUSTRIAL_SYMBOLS, SYMBOL_STATES, findSymbol, symbolPalette } from './catalog.mjs'
+import { INDUSTRIAL_SYMBOLS, SYMBOL_STATES, findSymbol, symbolPalette, validateSymbolDefinition } from './catalog.mjs'
 import { resolveSymbolHtml, resolveSymbolParts } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
 import { htmlSymbolDataUrl } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import { validateEventBindings } from './events.mjs'
@@ -9,6 +9,7 @@ import { validateShapeInput } from './input.mjs'
 import { normalizeVisibleWhen } from './runtime-state.mjs'
 import { TEXT_OVERFLOWS, TEXT_WRAPS } from './text-fit.mjs'
 import { decorationSvg, normalizeDecoration, decoratePalette, decoratedFill } from './decoration.mjs'
+import { validateCompositionScene } from './composition/model.mjs'
 
 export class DrawingError extends Error {
   constructor(code) {
@@ -509,7 +510,12 @@ function validateShape(shape) {
   }
 }
 
-export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
+/** 已固定的实例不随目录更新；旧文档仍保留按 code 解析的语义。 */
+export function nodeSymbol(node, catalog = INDUSTRIAL_SYMBOLS) {
+  return node.symbolSnapshot ?? findSymbol(node.symbol, catalog)
+}
+
+export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS, options = {}) {
   fail(!value || value.version !== 1, 'invalidDocument')
   fail(!finite(value.width, 320, 8192) || !finite(value.height, 240, 8192), 'invalidDocument')
   fail(!Array.isArray(value.nodes) || !Array.isArray(value.connections), 'invalidDocument')
@@ -519,7 +525,12 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
   const ids = new Set()
   for (const node of value.nodes) {
     fail(!node || !identifier(node.id) || ids.has(node.id), 'invalidId')
-    fail(!catalog.some((entry) => entry.code === node.symbol), 'unknownSymbol')
+    if (node.symbolSnapshot !== undefined) {
+      const snapshot = validateCompositionScene(node.symbolSnapshot)
+      fail(snapshot.code !== node.symbol, 'unknownSymbol')
+    } else {
+      fail(!catalog.some((entry) => entry.code === node.symbol), 'unknownSymbol')
+    }
     fail(!finite(node.x, -8192, 8192) || !finite(node.y, -8192, 8192), 'invalidGeometry')
     fail(!finite(node.scale, 0.25, 8) || !finite(node.rotation, -360, 360), 'invalidGeometry')
     fail(
@@ -553,7 +564,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
       const node = [...value.nodes, ...(value.shapes ?? [])].find((item) => item.id === end?.node)
       fail(!node, 'missingNode')
       fail(
-        !(line.kind === 'data' ? dataPorts(node) : findSymbol(node.symbol, catalog).ports).some((port) => port.id === end.port),
+        !(line.kind === 'data' ? dataPorts(node) : nodeSymbol(node, catalog).ports).some((port) => port.id === end.port),
         'missingPort'
       )
     }
@@ -561,7 +572,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
     ids.add(line.id)
   }
   const shapes = (value.shapes ?? []).map((shape) => {
-    const next = clampShapePosition(validateShape(shape), value.width, value.height)
+    const next = options.local ? validateShape(shape) : clampShapePosition(validateShape(shape), value.width, value.height)
     fail(ids.has(next.id), 'invalidId')
     ids.add(next.id)
     return next
@@ -577,6 +588,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
       ({
         id,
         symbol,
+        symbolSnapshot,
         x,
         y,
         scale,
@@ -592,15 +604,16 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS) {
         hidden,
         visibleWhen: visibleWhenValue
       }) => {
-        const position = clampNodePosition(
+        const position = options.local ? { x, y } : clampNodePosition(
           { x, y, scale },
-          findSymbol(symbol, catalog),
+          nodeSymbol({ symbol, symbolSnapshot }, catalog),
           value.width,
           value.height
         )
         return {
           id,
           symbol,
+          ...(symbolSnapshot ? { symbolSnapshot: validateSymbolDefinition(symbolSnapshot) } : {}),
           x: position.x,
           y: position.y,
           scale,
@@ -766,7 +779,7 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
 export function portPosition(scene, endpoint, catalog = INDUSTRIAL_SYMBOLS, kind) {
   const node = [...scene.nodes, ...(scene.shapes ?? [])].find((item) => item.id === endpoint.node)
   fail(!node, 'missingNode')
-  const ports = kind === 'data' ? dataPorts(node) : findSymbol(node.symbol, catalog).ports
+  const ports = kind === 'data' ? dataPorts(node) : nodeSymbol(node, catalog).ports
   const port = ports.find((item) => item.id === endpoint.port)
   fail(!port, 'missingPort')
   const angle = (node.rotation * Math.PI) / 180
@@ -832,6 +845,10 @@ export function symbolSvgParts(code, state = 'idle', id = 'symbol', catalog = IN
   const colors = decoratePalette(symbolPalette(state), decoration)
   const paint = (value) => escapeXml(colors[value] ?? value ?? 'none')
   const definition = findSymbol(code, catalog)
+  if (definition.composition) {
+    const nested = exportSceneSvg(definition.composition.scene, definition.composition.definitions, { local: true })
+    return nested.replace(/^<svg[^>]*>/, '<g>').replace(/<\/svg>$/, '</g>')
+  }
   // HTML 图元导出：把同一份 foreignObject 快照内嵌成 <image>，导出图与画布一致。
   if (definition.html?.source) {
     const html = resolveSymbolHtml(definition, config).html
@@ -889,8 +906,8 @@ function shapeSvg(shape) {
   return `<g data-scada-id="${shape.id}"${opacity} transform="translate(${shape.x} ${shape.y}) rotate(${shape.rotation}) scale(${shape.scale})">${decoration.markup}${parts[shape.kind]()}</g>`
 }
 
-export function exportSceneSvg(input, catalog = INDUSTRIAL_SYMBOLS) {
-  const scene = validateScene(input, catalog)
+export function exportSceneSvg(input, catalog = INDUSTRIAL_SYMBOLS, options = {}) {
+  const scene = validateScene(input, catalog, options)
   const lines = scene.connections
     .map(
       (line) =>
@@ -900,15 +917,16 @@ export function exportSceneSvg(input, catalog = INDUSTRIAL_SYMBOLS) {
   const nodes = scene.nodes
     .filter((node) => !node.hidden)
     .map((node) => {
-      const definition = findSymbol(node.symbol, catalog)
+      const definition = nodeSymbol(node, catalog)
       // 图元装饰与形状用同一份求值：背景在符号下方，整体透明度写在 <g> 上。
       const decoration = decorationSvg(node.decoration, definition.width, definition.height)
       const opacity = decoration.opacity === 1 ? '' : ` opacity="${decoration.opacity}"`
-      return `<g data-scada-id="${node.id}"${opacity} transform="translate(${node.x} ${node.y}) rotate(${node.rotation}) scale(${node.scale})">${decoration.markup}${symbolSvgParts(node.symbol, node.state, node.id, catalog, node.config, node.decoration)}<text x="${definition.width / 2}" y="${definition.height + 20}" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#d8e7f0">${escapeXml(node.label)}</text></g>`
+      return `<g data-scada-id="${node.id}"${opacity} transform="translate(${node.x} ${node.y}) rotate(${node.rotation}) scale(${node.scale})">${decoration.markup}${symbolSvgParts(node.symbol, node.state, node.id, [definition, ...catalog.filter((entry) => entry.code !== node.symbol)], node.config, node.decoration)}<text x="${definition.width / 2}" y="${definition.height + 20}" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#d8e7f0">${escapeXml(node.label)}</text></g>`
     })
     .join('')
   const shapes = scene.shapes.filter((shape) => !shape.hidden).map(shapeSvg).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}"><rect width="100%" height="100%" fill="#0f1b28"/>${lines}${shapes}${nodes}</svg>`
+  const background = options.local ? '' : '<rect width="100%" height="100%" fill="#0f1b28"/>'
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}">${background}${lines}${shapes}${nodes}</svg>`
 }
 
 export function galleryScene(label, catalog = INDUSTRIAL_SYMBOLS) {

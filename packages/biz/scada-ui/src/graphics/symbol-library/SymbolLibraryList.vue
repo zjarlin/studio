@@ -65,7 +65,7 @@ const emit = defineEmits<{
       </template>
     </ContentCard>
   </component>
-  <ElEmpty v-else description="尚未导入项目图元" :image-size="32" />
+  <ElEmpty v-else description="尚未导入全局图元" :image-size="32" />
 </template>
 
 <style scoped>

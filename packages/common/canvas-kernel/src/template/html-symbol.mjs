@@ -8,6 +8,9 @@
 import { evaluate, identifiers } from './expression.mjs'
 import { hasHtmlDirectives, htmlTemplateVariables, renderHtmlTemplate } from './html-directives.mjs'
 import { wrapBareSvgFragment } from './svg-fragment.mjs'
+import { sourceDrawableScript } from '../core/source-drawable-runtime.mjs'
+import { validateUploadEntries } from '../core/html-upload.mjs'
+import { validateExportFile } from '../core/html-export.mjs'
 
 /**
  * 运行期直接注入 HTML 的变量，写 `{{ value }}` 就能取值，不需要先声明参数。
@@ -1185,7 +1188,7 @@ export function htmlLiveDocument(input) {
     `<!doctype html><html><head><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="${csp}">` +
     `<style>${style}</style>${bridge}${runtimeTags}</head>` +
-    `<body class="${HTML_SYMBOL_ROOT_CLASS}">${body}${scriptTags}</body></html>`
+    `<body class="${HTML_SYMBOL_ROOT_CLASS}">${body}<script>document.dispatchEvent(new Event('scada:source-body-ready'));</script>${scriptTags}</body></html>`
   return { document, scripts: codes.length, externalScripts, externalScript: externalScripts > 0, truncated }
 }
 
@@ -1203,10 +1206,74 @@ export function htmlLiveBridgeScript() {
     `(function(){` +
     `var listeners=[];` +
     `var scada=window.scada=window.scada||{};` +
+    `var validateUploadEntries=${validateUploadEntries.toString()};` +
+    `var validateExportFile=${validateExportFile.toString()},exportBytes=0,exportCount=0;` +
+    `var pending=new Map(),navPending=new Map(),downloads=new WeakMap(),sequence=0,prefix=Math.random().toString(36).slice(2);` +
+    `function jsonSnapshot(value){var seen=new Set(),nodes=0;function copy(item,depth){` +
+    `if(++nodes>10000||depth>16)throw new Error('接口变量结构过大');` +
+    `if(item===null||typeof item==='string'||typeof item==='boolean'||typeof item==='number'&&Number.isFinite(item))return item;` +
+    `if(!item||typeof item!=='object'||!Array.isArray(item)&&![Object.prototype,null].includes(Object.getPrototypeOf(item)))throw new Error('接口变量必须是JSON');` +
+    `if(seen.has(item))throw new Error('接口变量不能循环引用');seen.add(item);` +
+    `if(Array.isArray(item)&&item.length>10000)throw new Error('接口变量结构过大');` +
+    `var result=Array.isArray(item)?Array.from(item,function(entry){return entry===undefined?null:copy(entry,depth+1)}):Object.fromEntries(Object.entries(item).filter(function(entry){if(['__proto__','prototype','constructor'].includes(entry[0]))throw new Error('接口变量包含保留字段');return entry[1]!==undefined}).map(function(entry){return [entry[0],copy(entry[1],depth+1)]}));` +
+    `seen.delete(item);return result}return copy(value,0)}` +
+    `function cancel(id){try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'api-cancel',requestId:id},'*')}catch(e){}}` +
+    `function cancelNav(id){try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'source-route-cancel',requestId:id},'*')}catch(e){}}` +
+    `scada.navigate=function(method,to){return new Promise(function(resolve,reject){` +
+    `if(method!=='push'&&method!=='replace'){reject(new Error('图元导航方法不受支持'));return}` +
+    `if(navPending.size>=4){reject(new Error('图元并发导航请求过多'));return}` +
+    `var target;try{` +
+    `if(typeof to==='string'){target=to.startsWith('?')||to.startsWith('#')?String((scada.latest&&scada.latest.sourceRoute&&scada.latest.sourceRoute.path)||'')+to:to}` +
+    `else{target=jsonSnapshot(to);if(!target||typeof target!=='object'||Array.isArray(target))throw new Error('图元导航目标必须是有界对象');` +
+    `if(target.name===undefined&&target.path===undefined){var current=scada.latest&&scada.latest.sourceRoute;if(!current||typeof current.path!=='string'||!current.path)throw new Error('图元当前没有可继承的宿主路由');target.path=current.path}` +
+    `}if(JSON.stringify(target).length>65536)throw new Error('图元导航目标过大')}catch(error){reject(error);return}` +
+    `var id=prefix+'_nav_'+(++sequence),timer=setTimeout(function(){navPending.delete(id);cancelNav(id);reject(new Error('图元导航超时'))},15000);` +
+    `navPending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'source-navigate',requestId:id,method:method,to:target},'*')}catch(error){clearTimeout(timer);navPending.delete(id);reject(error)` +
+    `})};` +
+    `scada.invokeApi=function(code,variables){return new Promise(function(resolve,reject){` +
+    `if(typeof code!=='string'||!/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(code)){reject(new Error('接口资产标识无效'));return}` +
+    `if(pending.size>=64){reject(new Error('图元并发请求过多'));return}` +
+    `var values=variables===undefined?{}:variables;` +
+    `try{if(!values||typeof values!=='object'||Array.isArray(values))throw new Error('接口变量必须是有界 JSON 对象');values=jsonSnapshot(values);if(JSON.stringify(values).length>65536)throw new Error('接口变量必须是有界 JSON 对象')}catch(e){reject(e);return}` +
+    `var id=prefix+'_'+(++sequence),timer=setTimeout(function(){pending.delete(id);cancel(id);reject(new Error('图元接口请求超时'))},16000);` +
+    `pending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'api-request',requestId:id,code:code,variables:values},'*')}catch(e){clearTimeout(timer);pending.delete(id);reject(e)}` +
+    `})};` +
+    `scada.uploadApi=function(code,form,variables){return new Promise(function(resolve,reject){` +
+    `if(typeof code!=='string'||!/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(code)){reject(new Error('接口资产标识无效'));return}` +
+    `if(pending.size>=64){reject(new Error('图元并发请求过多'));return}` +
+    `var values,entries;try{if(!(form instanceof FormData))throw new Error('上传必须使用FormData');values=jsonSnapshot(variables===undefined?{}:variables);if(!values||typeof values!=='object'||Array.isArray(values)||JSON.stringify(values).length>65536)throw new Error('接口变量必须是有界JSON对象');` +
+    `entries=validateUploadEntries(Array.from(form.entries(),function(entry){return typeof entry[1]==='string'?{name:entry[0],value:entry[1]}:{name:entry[0],blob:entry[1],fileName:entry[1].name,lastModified:entry[1].lastModified}}))}catch(error){reject(error);return}` +
+    `var id=prefix+'_'+(++sequence),timer=setTimeout(function(){pending.delete(id);cancel(id);reject(new Error('上传请求超时'))},16000);` +
+    `pending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'api-upload',requestId:id,code:code,variables:values,entries:entries},'*')}catch(e){clearTimeout(timer);pending.delete(id);reject(e)}` +
+    `})};` +
+    `scada.saveFile=function(blob,fileName,mimeType){return new Promise(function(resolve,reject){` +
+    `var ticket=blob instanceof Blob?downloads.get(blob):null;if(!ticket){reject(new Error('只能保存当前图元已授权下载的原Blob'));return}` +
+    `if(pending.size>=64){reject(new Error('图元并发请求过多'));return}` +
+    `var id=prefix+'_'+(++sequence),timer=setTimeout(function(){pending.delete(id);cancel(id);reject(new Error('文件保存超时'))},16000);` +
+    `pending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'file-save',requestId:id,downloadTicket:ticket,fileName:fileName,mimeType:mimeType},'*')}catch(e){clearTimeout(timer);pending.delete(id);reject(e)}` +
+    `})};` +
+    `scada.exportFile=function(blob,fileName,mimeType){return new Promise(function(resolve,reject){` +
+    `try{validateExportFile(blob,fileName,mimeType);if(pending.size>=64||exportCount>=4||exportBytes+blob.size>32*1024*1024)throw new Error('导出并发超过4份或32 MiB')}catch(error){reject(error);return}` +
+    `var released=false;exportBytes+=blob.size;exportCount++;function release(){if(released)return;released=true;exportBytes-=blob.size;exportCount--}` +
+    `var id=prefix+'_'+(++sequence),timer=setTimeout(function(){pending.delete(id);release();cancel(id);reject(new Error('文件导出超时'))},16000);` +
+    `pending.set(id,{resolve:function(value){release();resolve(value)},reject:function(error){release();reject(error)},timer:timer});` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'file-export',requestId:id,blob:blob,fileName:fileName,mimeType:mimeType},'*')}catch(error){clearTimeout(timer);pending.delete(id);release();reject(error)}` +
+    `})};` +
+    `window.addEventListener('pagehide',function(){pending.forEach(function(item,id){clearTimeout(item.timer);cancel(id);item.reject(new Error('图元已卸载'))});pending.clear();` +
+    `navPending.forEach(function(item,id){clearTimeout(item.timer);cancelNav(id);item.reject(new Error('图元已卸载'))});navPending.clear()});` +
     `scada.latest=null;` +
     `scada.onMessage=function(fn){if(typeof fn==='function')listeners.push(fn)};` +
     `scada.emit=function(type,detail){` +
     `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'event',type:String(type),detail:detail==null?null:detail},'*')}catch(e){}` +
+    `};` +
+    `scada.emitComponent=function(event,args){` +
+    `if(typeof event!=='string'||!event.length||event.length>128||!Array.isArray(args))throw new Error('组件事件格式无效');` +
+    `var detail=jsonSnapshot({source:'component',event:event,args:args});if(JSON.stringify(detail).length>65536)throw new Error('组件事件数据过大');` +
+    `scada.emit('CHANGE',detail);` +
     `};` +
     `scada.ready=function(){` +
     `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'ready'},'*')}catch(e){}` +
@@ -1238,10 +1305,13 @@ export function htmlLiveBridgeScript() {
     `document.documentElement.addEventListener('mouseleave',onEdge,{passive:true});` +
     `window.addEventListener('message',function(event){` +
     `var data=event.data;` +
-    `if(!data||data.channel!==${JSON.stringify(HTML_LIVE_MESSAGE)})return;` +
+    `if(event.source!==parent||!data||data.channel!==${JSON.stringify(HTML_LIVE_MESSAGE)})return;` +
+    `if(data.kind==='source-route-result'){var nav=navPending.get(data.requestId);if(!nav)return;navPending.delete(data.requestId);clearTimeout(nav.timer);if(data.accepted)nav.resolve(data.route);else nav.reject(new Error(String(data.error||'宿主拒绝导航')));return}` +
+    `if(data.kind==='api-result'){var item=pending.get(data.requestId);if(!item)return;pending.delete(data.requestId);clearTimeout(item.timer);if(data.ok){if(data.value instanceof Blob&&typeof data.downloadTicket==='string')downloads.set(data.value,data.downloadTicket);item.resolve(data.value)}else item.reject(new Error(String(data.error||'接口调用失败')));return}` +
+    `if(data.kind==='source-config'||data.kind==='source-ack')return;` +
     `scada.latest=data.payload==null?null:data.payload;` +
     `for(var i=0;i<listeners.length;i++){try{listeners[i](scada.latest)}catch(e){}}` +
     `});` +
-    `})();`
+    `})();` + sourceDrawableScript(HTML_LIVE_MESSAGE, HTML_LIVE_REPLY)
   )
 }

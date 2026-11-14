@@ -1,6 +1,7 @@
 <template>
   <ContentWrap
     v-meta="{
+      parent: '/Maintenance',
       parentName: '保养管理',
       name: '保养任务',
       hidden: true,

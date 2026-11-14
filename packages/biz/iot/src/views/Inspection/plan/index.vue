@@ -1,6 +1,7 @@
 <template>
   <ContentWrap
     v-meta="{
+      parent: '/inspection',
       parentName: '巡检管理',
       name: '巡检计划',
       hidden: true,

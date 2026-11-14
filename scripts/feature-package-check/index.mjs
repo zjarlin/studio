@@ -6,7 +6,7 @@
 // `src/views/iot/alert/**` + `src/features/alarm/**` 拼出一个告警。装 `@zjarlin/iot-ui`
 // 并不等于装上告警，因为告警的 API 在别的目录、样式在别的地方，换一个宿主就得再拼一遍。
 //
-// 所以把「完备」定义成可机械判定的八条，逐条必须为 0：
+// 所以把「完备」定义成可机械判定的九条，逐条必须为 0：
 //
 //   1. 包清单契约：导出 `./pages` → 包根 `pages.ts`，页面落在 `<包>/src/views`。
 //      这是 page-packages.ts 的发现契约；破了它，装上了也静默不注册。
@@ -24,6 +24,11 @@
 //   8. 宿主依赖可解析（`checkHostDependencies`）：宿主 `ui/package.json` 里 `file:` 指向
 //      studio 的每一条依赖，目录必须真实存在且包名一致。这是「装一个依赖」的前提——
 //      引用了 studio 里根本不存在的包（常见于 pin 没跟着升），干净检出必然失败。
+//   9. 共享目录自带锚点（`checkSharedDirectoryAnchors`）：同一个中文目录由 ≥2 个包供页面时，
+//      每个页面都必须自己写 `parent: '/xxx'`。目录 URL 只由「写了 parent 的那一页」钉住，
+//      钉 URL 的页面一旦跟着它的包一起下线，目录就退回中文名拼音：旧目录停用、目录上的
+//      角色授权丢失、下面的页面从侧栏消失。这条是「一个功能一个包」能不能随时拆的前提——
+//      拆包不该改变任何一个 URL。
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
@@ -511,6 +516,105 @@ export function checkInstalledMenus(appRoot) {
     )
   }
   return { problems, components: live.size }
+}
+
+// —— 共享目录自带锚点：拆包 / 缺包不该让目录 URL 漂走 ——
+//
+// 目录（`parentName: '系统管理'`）的 URL 有两套来源：
+//   * 页面上写了 `parent: '/system'` → 目录取这个绝对路径；
+//   * 都没写 → 目录按中文名取拼音（`/xi-tong-guan-li`）。
+//
+// 于是「目录 URL 由谁决定」实际是「哪个包里的哪一页恰好先声明了 parent」。这对一个包的
+// 功能是隐形的，但只要这个目录被多个包共用（系统管理 = 10 个包、基础设施 = 4 个包、
+// 物联网 = 3 个包），拆包 / 少装一个包就会让目录换 URL：`system_menu` 里旧目录行按 URL
+// 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，下面所有页面从侧栏消失。
+//
+// 所以规则是：**同一个中文目录只要由 ≥2 个包供页面，每个页面都必须自己写 `parent`**，
+// 谁也别依赖别人家的那一页。所有写法还必须指向同一个 URL（否则目录声明冲突，构建期就炸）。
+//
+// 只认页面自己的 v-meta（含 `group` 这个同义旧名）；按钮上的 v-meta 没有 parentName，不参与。
+export function checkSharedDirectoryAnchors(appRoot) {
+  const problems = []
+  const packagesRoot = join(appRoot, 'studio', 'packages')
+  if (!existsSync(packagesRoot)) return { problems }
+
+  const dirs = new Map() // 中文名 → { packages:Set, pages:[{ at, url, component }] }
+  for (const { dir, key } of collectPackageDirs(packagesRoot)) {
+    const viewsDir = join(dir, CONTRACT.viewsDirective)
+    if (!existsSync(viewsDir)) continue
+    for (const file of walk(viewsDir)) {
+      if (!PAGE_RE.test(file)) continue
+      const text = readFileSync(file, 'utf8')
+      if (!text.includes('v-meta')) continue
+      const at = toPosix(relative(appRoot, file))
+      for (const fields of readMetaObjects(text)) {
+        const parentName = fields.parentName ?? fields.group
+        if (!parentName) continue
+        const entry = dirs.get(parentName) ?? { packages: new Set(), pages: [] }
+        entry.packages.add(key)
+        entry.pages.push({ at, url: fields.parent, component: componentOfViewsFile(viewsDir, file) })
+        dirs.set(parentName, entry)
+      }
+    }
+  }
+
+  for (const [name, { packages, pages }] of [...dirs].sort()) {
+    // 单包独占的目录不会因为拆包漂（包不在，页面也不在），不强制。
+    if (packages.size < 2) continue
+    const loose = pages.filter((page) => page.url === undefined).map((page) => page.component)
+    if (loose.length) {
+      const sample = [...new Set(loose)].sort().slice(0, 4).map((c) => `\`${c}\``).join('、')
+      const more = new Set(loose).size > 4 ? ` 等 ${new Set(loose).size} 个页面` : ''
+      problems.push(
+        `目录「${name}」由 ${[...packages].sort().join('、')} 共 ${packages.size} 个包供页面，` +
+          `但 ${sample}${more} 没写 \`parent\`：目录 URL 只由写了 parent 的那一页决定，` +
+          `那一页跟着它的包下线时目录会退回中文名拼音，旧目录（连同角色授权）停用。` +
+          `给这些页面补 \`parent: '/路径'\``
+      )
+    }
+    const urls = [...new Set(pages.map((page) => page.url).filter((url) => url !== undefined))]
+    if (urls.length > 1) {
+      problems.push(
+        `目录「${name}」的页面写了多个不同的 parent：${urls.map((u) => `\`${u}\``).sort().join('、')}；` +
+          `同一个中文目录只能对应一个路径`
+      )
+    }
+  }
+  return { problems }
+}
+
+/**
+ * 读出一个 .vue 里所有 `v-meta="{ … }"` 对象的字面量键值（只支持 `key: '字符串'` / 布尔）。
+ * 扫描时跟踪字符串状态，避免把 `'a}b'` 里的 `}` 当成对象结束。
+ */
+function readMetaObjects(text) {
+  const out = []
+  for (let i = text.indexOf('v-meta="'); i >= 0; i = text.indexOf('v-meta="', i + 1)) {
+    if (text[i + 7] !== '"') continue
+    let j = i + 8
+    if (text[j] !== '{') continue
+    const start = j
+    let depth = 0
+    let quote = ''
+    for (; j < text.length; j += 1) {
+      const ch = text[j]
+      if (quote) {
+        if (ch === '\\') j += 1
+        else if (ch === quote) quote = ''
+        continue
+      }
+      if (ch === "'" || ch === '"') quote = ch
+      else if (ch === '{') depth += 1
+      else if (ch === '}' && (depth -= 1) === 0) break
+    }
+    const body = text.slice(start + 1, j)
+    const fields = {}
+    for (const m of body.matchAll(/([A-Za-z_$][\w$]*)\s*:\s*(?:'([^']*)'|"([^"]*)"|(true|false))/g)) {
+      fields[m[1]] = m[2] ?? m[3] ?? m[4]
+    }
+    out.push(fields)
+  }
+  return out
 }
 
 // —— 宿主依赖可解析：`ui/package.json` 指向 studio 的每一条 file: 依赖都要真实存在 ——

@@ -1,6 +1,7 @@
 <template>
   <el-tabs
     v-meta="{
+      parent: '/system',
       parentName: '系统管理',
       name: '模型配置'
     }"

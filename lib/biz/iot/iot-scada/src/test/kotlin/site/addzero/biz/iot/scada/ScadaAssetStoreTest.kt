@@ -24,6 +24,25 @@ import kotlin.test.*
 
 class ScadaAssetStoreTest {
     @Test
+    fun `导入预览不初始化目标租户且重复预览不改变状态`(@TempDir directory: Path) {
+        fixture(directory) { _, context, store ->
+            store.saveResource(variable())
+            val bundle = store.exportBundle()
+            context.tenant = 2
+            val before = store.state()
+            assertFalse(before.initialized)
+            repeat(2) {
+                val plan = store.planBundle(bundle)
+                assertTrue(plan.canImport)
+                assertEquals(1, plan.creates)
+                assertEquals(before, store.state())
+            }
+            assertEquals(1, store.importBundle(bundle).created)
+            assertTrue(store.state().initialized)
+        }
+    }
+
+    @Test
     fun `画面事件验证白名单并跟踪脚本流程与画面引用`(@TempDir directory: Path) {
         fixture(directory) { _, _, store ->
             store.saveResource(ScadaResourceSave(
@@ -189,8 +208,8 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `项目图库图元持久化并阻止删除画面仍在使用的图元`(@TempDir directory: Path) {
-        fixture(directory) { _, _, store ->
+    fun `全局图库图元持久化并阻止删除其它租户画面使用的图元`(@TempDir directory: Path) {
+        fixture(directory) { _, context, store ->
             val content = mapOf(
                 "category" to "项目设备", "width" to 128, "height" to 128,
                 "parts" to listOf(mapOf("id" to "icon", "image" to "data:image/png;base64,iVBORw0KGgo=",
@@ -202,13 +221,18 @@ class ScadaAssetStoreTest {
                 name = "自定义泵", kind = "SYMBOL", content = content)).assets.single()
             val screen = mapOf("id" to "process", "name" to "工艺画面", "scadaDrawing" to mapOf(
                 "nodes" to listOf(mapOf("id" to "pump", "symbol" to symbol.code)), "connections" to emptyList<Any>()))
-            val saved = store.saveDrawings(ScadaDrawingSave("1", listOf(screen), emptyMap()))
+            context.tenant = 2
+            val saved = store.saveDrawings(ScadaDrawingSave(store.state().revision, listOf(screen), emptyMap()))
+            context.tenant = 1
             val blocked = assertFailsWith<BusinessException> {
                 store.deleteResource(ScadaResourceDelete(symbol.id, symbol.revision))
             }
             assertEquals(409, blocked.code)
-            assertContains(blocked.message.orEmpty(), "工艺画面")
+            assertContains(blocked.message.orEmpty(), "1 项")
+            assertFalse(blocked.message.orEmpty().contains("工艺画面"))
+            context.tenant = 2
             store.saveDrawings(ScadaDrawingSave(saved.revision, emptyList(), emptyMap()))
+            context.tenant = 1
             val archivedState = store.deleteResource(ScadaResourceDelete(symbol.id, symbol.revision))
             assertTrue(archivedState.assets.isEmpty())
             val archived = store.archived("SYMBOL", 1, 20).list.single()
@@ -1000,6 +1024,7 @@ class ScadaAssetStoreTest {
                         ScadaAssetPreview(store, telemetry, evaluator),
                         flows,
                         actions,
+                        ScadaPageStore(database, context, store),
                     )
                     routing { controller.install(this) }
                 }
@@ -1042,6 +1067,23 @@ class ScadaAssetStoreTest {
                 assertContains(denied.bodyAsText(), "需要工程权限")
                 assertEquals(42, store.state().assets.single().content["value"])
                 context.permissions = setOf("scada:engineering:access")
+                val drawing = store.saveDrawings(ScadaDrawingSave(store.state().revision,
+                    listOf(mapOf("id" to "published", "name" to "发布画面", "scadaDrawing" to mapOf("nodes" to emptyList<Any>()))), emptyMap()))
+                val published = client.post("/iot/scada-asset/pages") {
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"code":"example","name":"示例","screenCode":"published","expectedStateRevision":"${drawing.revision}","expectedRevision":"0"}""")
+                }
+                assertContains(published.bodyAsText(), "\"revision\":\"1\"")
+                assertContains(client.get("/iot/scada-asset/pages/example/history").bodyAsText(), "\"screenCode\":\"published\"")
+                val rolledBack = client.post("/iot/scada-asset/pages/example/rollback") {
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"revision":"1","expectedRevision":"1"}""")
+                }
+                assertContains(rolledBack.bodyAsText(), "\"revision\":\"2\"")
+                context.permissions = setOf("scada:page:example:view")
+                assertContains(client.get("/iot/scada-asset/pages/example").bodyAsText(), "\"screenCode\":\"published\"")
+                assertContains(client.get("/iot/scada-asset/pages/other").bodyAsText(), "\"code\":403")
+                assertContains(client.get("/iot/scada-asset/pages/example/history").bodyAsText(), "\"code\":403")
             }
         }
     }
@@ -1151,17 +1193,14 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `图元源码包原文和编译产物重开保留并隔离租户与修订`(@TempDir directory: Path) {
+    fun `图元源码包原文和编译产物重开保留且跨租户共享修订`(@TempDir directory: Path) {
         val original = sourcePackageSymbol(validSourcePackage())
         fixture(directory) { _, context, store ->
             val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_package",
                 name = "源码包", kind = "SYMBOL", content = original)).assets.single()
             context.tenant = 2
-            assertTrue(store.state().assets.isEmpty())
-            assertFailsWith<NotFoundException> {
-                store.saveResource(ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
-                    code = saved.code, name = "越权", kind = "SYMBOL", content = original))
-            }
+            assertEquals(saved.id, store.symbols().single().id)
+            assertEquals(original, store.symbols().single().content)
             context.tenant = 1
             assertEquals(original, store.state().assets.single().content)
             val updated = store.saveResource(ScadaResourceSave(id = saved.id, expectedRevision = saved.revision,
@@ -1197,9 +1236,9 @@ class ScadaAssetStoreTest {
             valid + ("files" to listOf(oneFile + ("extra" to true))),
             valid + ("files" to listOf(oneFile + ("content" to 5))),
             valid + ("files" to "bad"), valid + ("files" to listOf("bad")),
-            valid + ("files" to (0..32).map { mapOf("path" to "File$it.vue", "content" to "") }),
+            valid + ("files" to (listOf(oneFile) + (1..128).map { mapOf("path" to "File$it.vue", "content" to "") })),
             valid + ("files" to listOf(oneFile + ("content" to "温".repeat(43691)))),
-            valid + ("files" to (0..4).map { mapOf("path" to "File$it.vue", "content" to "x".repeat(128 * 1024)) }),
+            valid + ("files" to (listOf(oneFile) + (0..5).map { mapOf("path" to "File$it.vue", "content" to "x".repeat(128 * 1024)) })),
         ) + listOf("../Main.vue", "/Main.vue", "a//Main.vue", "a/./Main.vue", "a/../Main.vue",
             "a\\Main.vue", "a%2fMain.vue", "主.vue", "Main.html", "a".repeat(237) + ".vue").map { path ->
             valid + ("files" to listOf(oneFile + ("path" to path)))
@@ -1219,15 +1258,18 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `图元源码包接受UTF8字节边界并支持三十二个文件`(@TempDir directory: Path) {
+    fun `图元源码包接受UTF8字节边界并支持一百二十八个文件`(@TempDir directory: Path) {
         val files = listOf(mapOf("path" to "Main.vue", "content" to "温".repeat(43690) + "ab")) +
-            (1..3).map { mapOf("path" to "part$it.ts", "content" to "x".repeat(128 * 1024)) } +
-            (4..31).map { mapOf("path" to "part$it.css", "content" to "") }
+            (1..5).map { mapOf("path" to "part$it.ts", "content" to "x".repeat(128 * 1024)) } +
+            (6..127).map { mapOf("path" to "part$it.css", "content" to "") }
         val content = sourcePackageSymbol(validSourcePackage() + ("files" to files))
         fixture(directory) { _, _, store ->
             val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_boundary",
                 name = "源码边界", kind = "SYMBOL", content = content)).assets.single()
             assertEquals(content, saved.content)
+        }
+        fixture(directory) { _, _, store ->
+            assertEquals(content, store.symbols().single().content)
         }
     }
 
@@ -1251,7 +1293,157 @@ class ScadaAssetStoreTest {
             "vueSource" to "<template>旧资产兼容</template>", "sourcePackage" to sourcePackage),
     )
 
+    @Test
+    fun `复合图元真实版本快照跨租户与修订保存且拒绝伪造`(@TempDir directory: Path) {
+        fixture(directory) { database, context, store ->
+            val leafContent = compositionLeaf()
+            val leaf = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_leaf", name = "叶子", kind = "SYMBOL", content = leafContent)).assets.single()
+            val snapshot = leafContent + mapOf("code" to leaf.code, "name" to leaf.name, "assetVersion" to mapOf("id" to leaf.id, "revision" to 1))
+            val composition = compositionContent(snapshot)
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_group", name = "组合", kind = "SYMBOL", content = composition)).assets.single { it.code == "custom_group" }
+            assertEquals(composition["composition"], saved.content["composition"])
+            store.saveResource(ScadaResourceSave(id = leaf.id, expectedRevision = leaf.revision, code = leaf.code, name = leaf.name, kind = "SYMBOL", content = leafContent + ("width" to 120)))
+            // 原始修订来自 history，最新版本的几何改变不能改变固定实例。
+            val groupSnapshot = composition + mapOf("code" to saved.code, "name" to saved.name, "assetVersion" to mapOf("id" to saved.id, "revision" to 1))
+            val view = mapOf("id" to "fixed", "name" to "固定画面", "scadaDrawing" to mapOf("nodes" to listOf(mapOf("id" to "group", "symbol" to saved.code, "symbolSnapshot" to groupSnapshot))))
+            store.saveDrawings(ScadaDrawingSave(store.state().revision, listOf(view), emptyMap()))
+            assertEquals(groupSnapshot, ((store.state().assets.single { it.kind == "SCREEN" }.content["scadaDrawing"] as Map<*, *>)["nodes"] as List<*>).let { (it.single() as Map<*, *>)["symbolSnapshot"] })
+            val before = store.state().revision
+            assertFailsWith<ValidationException> {
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_forged", name = "伪造", kind = "SYMBOL", content = compositionContent(snapshot + ("width" to 101))))
+            }
+            assertEquals(before, store.state().revision)
+            for (invalidId in listOf("not_an_asset_id", "-1", "9223372036854775808")) {
+                val invalidIdentity = snapshot + ("assetVersion" to mapOf("id" to invalidId, "revision" to 1))
+                assertFailsWith<ValidationException> {
+                    store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_invalid_id", name = "非法身份", kind = "SYMBOL", content = compositionContent(invalidIdentity)))
+                }
+                assertEquals(before, store.state().revision)
+            }
+            val originalTenant = context.tenant
+            context.tenant = 2
+            val shared = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_foreign", name = "跨租户", kind = "SYMBOL", content = composition))
+            assertEquals(composition, shared.assets.single { it.code == "custom_foreign" }.content)
+            context.tenant = originalTenant
+            val reopened = ScadaAssetStore(database, context)
+            assertEquals(saved.content, reopened.state().assets.single { it.id == saved.id }.content)
+        }
+    }
+
+    @Test
+    fun `复合图元拒绝包含环运行依赖及根版本并允许重复分支`(@TempDir directory: Path) {
+        fixture(directory) { _, _, store ->
+            val builtin = compositionLeaf() + mapOf("code" to "pump", "name" to "泵")
+            val content = compositionContent(builtin)
+            store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_valid", name = "有效", kind = "SYMBOL", content = content))
+            val scene = (content["composition"] as Map<*, *>)["scene"] as Map<*, *>
+            val node = (scene["nodes"] as List<*>).single() as Map<*, *>
+            val repeated = content + ("composition" to mapOf("version" to 1, "definitions" to listOf(builtin), "scene" to (scene + ("nodes" to listOf(node, node + ("id" to "second"))))))
+            store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_repeated", name = "重复分支", kind = "SYMBOL", content = repeated))
+            val invalid = listOf(
+                content + ("assetVersion" to mapOf("id" to "fake", "revision" to 1)),
+                compositionContent(builtin + ("code" to "custom_cycle")),
+                content + ("composition" to mapOf("version" to 1, "definitions" to listOf(builtin), "scene" to (scene + ("nodes" to listOf(node + ("eventBindings" to emptyList<Any>())))))),
+                content + ("html" to mapOf("source" to "<div>mix</div>")),
+                compositionContent(builtin + ("code" to "fbd-constant")),
+            )
+            for ((index, candidate) in invalid.withIndex()) {
+                assertFailsWith<ValidationException> {
+                    store.saveResource(ScadaResourceSave(expectedRevision = "0", code = if (index == 1) "custom_cycle" else "custom_bad_$index", name = "非法", kind = "SYMBOL", content = candidate))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `公开端口映射在SQLite重开与画面连线往返保留且非法保存回滚`(@TempDir directory: Path) {
+        fixture(directory) { database, context, store ->
+            val port = mapOf("id" to "in", "x" to 10, "y" to 20, "medium" to "process", "direction" to "in")
+            val leafContent = compositionLeaf() + ("ports" to listOf(port))
+            val leaf = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_leaf", name = "叶子", kind = "SYMBOL", content = leafContent)).assets.single()
+            val snapshot = leafContent + mapOf("code" to leaf.code, "name" to leaf.name, "assetVersion" to mapOf("id" to leaf.id, "revision" to 1))
+            val base = compositionContent(snapshot)
+            val composition = base["composition"] as Map<*, *>
+            val mapping = mapOf("id" to "supply", "node" to "one", "port" to "in")
+            val content = base + mapOf("ports" to listOf(port + ("id" to "supply")),
+                "composition" to (composition + ("portMappings" to listOf(mapping))))
+            val saved = store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_group", name = "组合", kind = "SYMBOL", content = content)).assets.single { it.code == "custom_group" }
+            val fixed = content + mapOf("code" to saved.code, "name" to saved.name, "assetVersion" to mapOf("id" to saved.id, "revision" to 1))
+            val nodes = listOf(
+                mapOf("id" to "group", "symbol" to saved.code, "symbolSnapshot" to fixed),
+                mapOf("id" to "target", "symbol" to leaf.code, "symbolSnapshot" to snapshot),
+            )
+            val line = mapOf("id" to "pipe", "from" to mapOf("node" to "group", "port" to "supply"),
+                "to" to mapOf("node" to "target", "port" to "in"))
+            val drawing = mapOf("nodes" to nodes, "connections" to listOf(line))
+            store.saveDrawings(ScadaDrawingSave(store.state().revision, listOf(mapOf("id" to "ports", "name" to "接口画面", "scadaDrawing" to drawing)), emptyMap()))
+            val reopened = ScadaAssetStore(database, context).state()
+            assertEquals(content, reopened.assets.single { it.id == saved.id }.content)
+            assertEquals(drawing, reopened.assets.single { it.kind == "SCREEN" }.content["scadaDrawing"])
+            val before = reopened.revision
+            val brokenMapping = mapping + ("node" to "missing")
+            val brokenComposition = composition + ("portMappings" to listOf(brokenMapping))
+            val broken = content + ("composition" to brokenComposition)
+            assertFailsWith<ValidationException> {
+                store.saveResource(ScadaResourceSave(expectedRevision = "0", code = "custom_bad", name = "无效", kind = "SYMBOL", content = broken))
+            }
+            assertEquals(before, store.state().revision)
+        }
+    }
+
+    private fun compositionLeaf(): Map<String, Any?> = mapOf(
+        "category" to "process", "width" to 100, "height" to 100,
+        "parts" to listOf(mapOf("id" to "body", "d" to "M0 0h100v100z", "fill" to "body", "stroke" to "outline", "strokeWidth" to 1)),
+        "ports" to emptyList<Any>(), "signals" to emptyList<Any>(),
+    )
+
+    private fun compositionContent(definition: Map<String, Any?>): Map<String, Any?> = compositionLeaf() + mapOf(
+        "width" to 320, "height" to 240,
+        "composition" to mapOf("version" to 1, "definitions" to listOf(definition), "scene" to mapOf(
+            "version" to 1, "width" to 320, "height" to 240,
+            "nodes" to listOf(mapOf("id" to "one", "symbol" to definition["code"], "x" to 0, "y" to 0, "scale" to 1, "rotation" to 0, "state" to "idle", "label" to "")),
+            "shapes" to emptyList<Any>(), "connections" to emptyList<Any>(),
+        )),
+    )
+
     private lateinit var source: com.zaxxer.hikari.HikariDataSource
+
+    @Test
+    fun `全局图元菜单独立授权且无租户可执行完整生命周期`(@TempDir directory: Path) {
+        fixture(directory) { database, context, store ->
+            val business = store.saveResource(variable()).assets.single()
+            val menuContext = object : CallContextProvider {
+                override val current get() = CallContext(context.current.principal, null)
+                override suspend fun <T> withCallContext(principal: LoginPrincipal?, visitTenantId: Long?, block: suspend () -> T): T = block()
+            }
+            val global = ScadaAssetStore(database, menuContext)
+            context.permissions = emptySet()
+            assertFailsWith<AuthorizationException> { global.symbols() }
+            assertFailsWith<AuthorizationException> { global.saveSymbol(ScadaResourceSave(expectedRevision = "0", code = "custom_shared", name = "共享", kind = "SYMBOL", content = compositionLeaf())) }
+            context.permissions = setOf("scada:symbol:access")
+            val saved = global.saveSymbol(ScadaResourceSave(expectedRevision = "0", code = "custom_shared", name = "共享", kind = "SYMBOL", content = compositionLeaf())).single()
+            assertFailsWith<AuthorizationException> { global.state() }
+            assertFailsWith<ValidationException> { global.saveSymbol(variable()) }
+            assertFailsWith<AuthorizationException> { store.saveResource(variable()) }
+            assertFailsWith<NotFoundException> { global.deleteResource(ScadaResourceDelete(business.id, business.revision), symbolsOnly = true) }
+            val history = global.changes(saved.id, 1, 20, symbolsOnly = true)
+            assertEquals(1L, history.total)
+            assertEquals(saved.content, global.version(saved.id, history.list.single().id, symbolsOnly = true).content)
+            assertEquals(0L, global.changes(business.id, 1, 20, symbolsOnly = true).total)
+            val bundle = global.exportBundle(symbolsOnly = true)
+            assertEquals(listOf("SYMBOL"), bundle.assets.map { it.kind })
+            assertTrue(global.planBundle(bundle, symbolsOnly = true).canImport)
+            assertEquals(0, global.importBundle(bundle, symbolsOnly = true).created)
+            global.deleteResource(ScadaResourceDelete(saved.id, saved.revision), symbolsOnly = true)
+            assertTrue(global.symbols().isEmpty())
+            val archived = global.archived("SYMBOL", 1, 20).list.single()
+            global.restoreResource(ScadaResourceRestore(saved.id, archived.revision), symbolsOnly = true)
+            assertEquals(saved.id, global.symbols().single().id)
+            context.tenant = 2
+            assertEquals(saved.id, store.symbols().single().id)
+            assertTrue(store.state().assets.none { it.id == business.id })
+        }
+    }
 
     private fun fixture(directory: Path, test: (AssemblyDatabase, ScadaTestContext, ScadaAssetStore) -> Unit) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("assets.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)

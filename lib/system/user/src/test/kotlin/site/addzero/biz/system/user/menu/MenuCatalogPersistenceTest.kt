@@ -393,4 +393,99 @@ class MenuCatalogPersistenceTest {
             assertEquals(false, client.findById(SystemMenu::class, faultId)?.visible)
         }
     }
+
+    @Test
+    fun `只换包名时两个页面各自的同名按钮不会互相抢行`(@TempDir directory: Path) = runBlocking {
+        val config = DatabaseConfig(
+            jdbcUrl = "jdbc:sqlite:${directory.resolve("menus.db")}", username = "", password = "",
+            driverClassName = "org.sqlite.JDBC", migrationsEnabled = false,
+        )
+        DatabaseRuntime.createDataSource(config).use { source ->
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("""
+                        CREATE TABLE system_menu (
+                            id BIGINT PRIMARY KEY, create_time TIMESTAMP NOT NULL, update_time TIMESTAMP,
+                            creator BIGINT, updater BIGINT, name TEXT NOT NULL, permission TEXT,
+                            type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id BIGINT, path TEXT,
+                            icon TEXT, component TEXT, component_name TEXT, status INTEGER NOT NULL,
+                            visible BOOLEAN, keep_alive BOOLEAN, always_show BOOLEAN
+                        )
+                    """.trimIndent())
+                    val migration = requireNotNull(javaClass.getResourceAsStream(
+                        "/db/migration-sqlite/V20261106_180000__menu_metadata_overrides.sql",
+                    )).bufferedReader().use { it.readText() }
+                    statement.execute(migration)
+                    statement.execute("CREATE TABLE role_menu_mapping (role_id BIGINT, menu_id BIGINT REFERENCES system_menu(id))")
+                }
+            }
+            val manager = DatabaseRuntime.createConnectionManager(source)
+            val client = DatabaseRuntime.createSqlClient(
+                manager, config, RequestCallContextProvider(),
+                draftInterceptors = listOf(BaseCreateTimeDraftInterceptor(), BaseUpdateTimeDraftInterceptor()),
+            )
+            val service = MenuCatalogService(client, Transaction(manager), InProcessDatabaseLock(), jacksonObjectMapper())
+
+            val items = declaration()
+            val orders = declaration().copy(
+                metaId = "@example/items:orders", name = "订单", component = "orders/index", path = "/orders",
+            )
+            // 两个页面各有一个「重置」，都没有权限码：早期菜单全站 108/247 个按钮都是这种写法。
+            fun resetOf(page: MenuDeclaration) = MenuDeclaration(
+                metaId = "${page.packageName}:${page.metaId.substringAfter(':')}#btn-zhong-zhi",
+                packageName = page.packageName, name = "重置", component = "", path = "",
+                parentMetaId = page.metaId, icon = "", sort = 1, type = 3, visible = true, status = 1,
+                keepAlive = true, alwaysShow = true, permission = "",
+            )
+            val first = MenuCatalog(1, "host", listOf("@example/items"), listOf(items, orders, resetOf(items), resetOf(orders)))
+            assertEquals(4, service.synchronize(first))
+            val itemsId = stableMenuId("host:${items.metaId}")
+            val ordersId = stableMenuId("host:${orders.metaId}")
+            val itemsResetId = stableMenuId("host:${resetOf(items).metaId}")
+            val ordersResetId = stableMenuId("host:${resetOf(orders).metaId}")
+
+            // 管理员在「订单」页把「重置」改成「清空条件」，这是人工覆盖，换包之后必须还在。
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("INSERT INTO role_menu_mapping VALUES (7, $ordersResetId)")
+                }
+            }
+
+            // 拆包：两个页面一起换到新包（只改包名与前缀，包内 component 与按钮文案都不动）。
+            // 旧实现按「文案 + 权限码」在全站认领按钮，`重置|""` 一次命中两行，整批同步 400。
+            val renamed = "@example/items-v2"
+            val movedItems = items.copy(metaId = "$renamed:items", packageName = renamed)
+            val movedOrders = orders.copy(metaId = "$renamed:orders", packageName = renamed)
+            val moved = MenuCatalog(
+                1, "host", listOf(renamed),
+                listOf(movedItems, movedOrders, resetOf(movedItems), resetOf(movedOrders)),
+            )
+            assertEquals(4, service.synchronize(moved))
+
+            // 页面按 component 接管，按钮按页内身份接管：menu_id 一个都不许换。
+            assertEquals("设备", client.findById(SystemMenu::class, itemsId)?.name)
+            assertEquals("订单", client.findById(SystemMenu::class, ordersId)?.name)
+            assertEquals(itemsId, client.findById(SystemMenu::class, itemsResetId)?.parent?.id)
+            assertEquals(ordersId, client.findById(SystemMenu::class, ordersResetId)?.parent?.id)
+            assertEquals(1, client.findById(SystemMenu::class, itemsResetId)?.status)
+            // 换包不新增行、不停用旧行，角色授权继续指向原 menu_id。
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT COUNT(*) FROM system_menu").use { rows ->
+                        assertTrue(rows.next())
+                        assertEquals(4, rows.getInt(1))
+                    }
+                    statement.executeQuery("SELECT menu_id FROM role_menu_mapping WHERE role_id = 7").use { rows ->
+                        assertTrue(rows.next())
+                        assertEquals(ordersResetId, rows.getLong(1))
+                        assertFalse(rows.next())
+                    }
+                    statement.executeQuery("SELECT COUNT(*) FROM system_menu_metadata WHERE active = 1").use { rows ->
+                        assertTrue(rows.next())
+                        assertEquals(4, rows.getInt(1))
+                    }
+                }
+            }
+        }
+    }
 }

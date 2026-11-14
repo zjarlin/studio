@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { compositionLayers, compositionGeometry } from './composition/render-scene.mjs'
 import { blockType } from './fbd/model.mjs'
 import CanvasDataDialog from './CanvasDataDialog.vue'
 import type { DrawingReading } from './runtime.mjs'
@@ -21,6 +23,10 @@ import {
   htmlSymbolLiveViewport
 } from '../../../../common/canvas-kernel/src/template/html-symbol.mjs'
 import HtmlLiveLayer from '../../../../common/canvas-kernel/src/core/HtmlLiveLayer.vue'
+import { saveHtmlBlob } from '../../../../common/canvas-kernel/src/core/html-api-bridge'
+import { invokeSymbolApi, uploadSymbolApi } from '../project-assets/api-polling'
+import { canvasIdentityRevision } from '../host/identity'
+import { useSourceRouteHost, useSourceRouteSnapshot } from '../host/source-route.ts'
 import { vueSymbolRuntimeScripts } from './symbol-vue-runtime.mjs'
 import {
   CANVAS_EVENT_TYPES,
@@ -31,7 +37,7 @@ import type {
   NodeDataRequest
 } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
-import { INDUSTRIAL_SYMBOLS, findSymbol, symbolPalette, type SymbolDefinition } from './catalog.mjs'
+import { INDUSTRIAL_SYMBOLS, symbolPalette, type SymbolDefinition } from './catalog.mjs'
 import { resolveSymbolComponent } from './symbol-components.mjs'
 import { decorationBox, decoratePalette, decoratedFill } from './decoration.mjs'
 import type { DrawingDecoration } from './decoration.d.mts'
@@ -43,6 +49,7 @@ import {
 } from '../../../../common/canvas-kernel/src/theme/canvas-theme.mjs'
 import CanvasSurface from '../../../../common/canvas-kernel/src/core/CanvasSurface.vue'
 import {
+  nodeSymbol,
   connectionPath,
   shapePath,
   type DrawingCommand,
@@ -71,6 +78,9 @@ const props = withDefaults(
     readings?: Record<string, DrawingReading>
     /** 自动适配策略：工作台铺满视口用 cover；显式「适应画布」仍回到 contain。 */
     fitMode?: 'contain' | 'cover' | 'width'
+    /** 源码图元原生合成可显式关闭；逐帧动画需由宿主明确开启。 */
+    sourceRenderer?: 'auto' | 'dom'
+    sourceContinuous?: boolean
   }>(),
   {
     catalog: () => INDUSTRIAL_SYMBOLS,
@@ -87,6 +97,20 @@ const emit = defineEmits<{
   change: [commands: DrawingCommand[]]
   request: [request: NodeDataRequest]
 }>()
+const sourceRoute = useSourceRouteSnapshot()
+const navigateSourceRoute = useSourceRouteHost()
+const { t: compositionText } = useI18n({ useScope: 'local', messages: {
+  zh: {
+    compositionPending: '复合图元为固定外观；实例私有状态与子事件映射尚未接入。',
+    issues: '图元加载问题（{count}）',
+    reason: { missingDefinition: '固定定义缺失', missingComponent: '宿主组件未注册', cycle: '循环包含', depth: '嵌套超过 8 层', budget: '展开对象超过 500', invalidComposition: '子场景结构无效', missingPort: '连接端点或端口缺失' }
+  },
+  en: {
+    compositionPending: 'Composite symbols show a fixed appearance; private state and child event mapping are not connected.',
+    issues: 'Symbol loading issues ({count})',
+    reason: { missingDefinition: 'Fixed definition is missing', missingComponent: 'Host component is not registered', cycle: 'Containment cycle', depth: 'Nesting exceeds 8 levels', budget: 'Expansion exceeds 500 objects', invalidComposition: 'Invalid child scene', missingPort: 'Connection endpoint or port is missing' }
+  }
+} })
 const canvas = ref<CanvasSurfaceHandle>()
 // 画布自己画的底色/网格/标签读不到 CSS 变量，主题在这里跟随宿主（html 上的 light / dark）。
 const theme = ref(detectCanvasTheme())
@@ -101,12 +125,35 @@ const geometryVersion = ref(0)
 const registryVersion = ref(0)
 const unsubscribeRegistry = subscribeRegistry(() => registryVersion.value++)
 const layoutCodes = new Set<string>(PAGE_LAYOUT_CODES)
+const composition = computed(() => {
+  void registryVersion.value
+  return compositionLayers(props.scene, props.catalog, { hasComponent: key => !!resolveSymbolComponent(key) })
+})
+const unavailableNodes = computed(() => new Set(composition.value.issues.map(issue => issue.nodeId)))
+const renderNodes = computed(() => composition.value.layers.flatMap(layer => layer.scene.nodes))
+function overlayGeometry(node: DrawingNode) {
+  return compositionGeometry(node, objects, composition.value.parents)
+}
+function nestedHidden(id: string): boolean {
+  let parent = composition.value.parents.get(id)
+  while (parent) {
+    const node = renderNodes.value.find(item => item.id === parent)
+    if (node?.runtimeHidden || node?.hidden) return true
+    parent = composition.value.parents.get(parent)
+  }
+  return false
+}
+function requestData(request: NodeDataRequest) {
+  if (!composition.value.parents.has(request.nodeId)) emit('request', request)
+}
 // 全量可挂载组件节点：先算全量再分成「画布层」与「业务页层」两路，
 // 否则先过滤会让 runtimeLayoutNodes 也拿到空集（两边都不渲染）。
 const mountedNodes = computed(() => {
   void geometryVersion.value
   void registryVersion.value
-  return props.scene.nodes.flatMap((node) => {
+  return renderNodes.value.flatMap((node) => {
+    if (unavailableNodes.value.has(node.id)) return []
+    if (nestedHidden(node.id)) return []
     // 运行态的隐藏对象连组件都不挂载；设计态挂载是为了能透过幽灵选中。
     if (node.runtimeHidden || (!props.editing && (node.hidden || blockType(node)))) return []
     // 两条来源共用一次挂载：
@@ -114,7 +161,8 @@ const mountedNodes = computed(() => {
     // - 资产里的「组件图元」只存组件键，先查目录拿到定义，再解析宿主注册的实现。
     const pluginSymbol = resolveSymbol(node.symbol)
     // 目录查不到时 findSymbol 会抛错，而这里要「安静地不挂载」，所以先自己找一遍。
-    const found = props.catalog?.find((item) => item.code === node.symbol)
+    const found = node.symbolSnapshot ?? props.catalog.find(item => item.code === node.symbol)
+    if (found?.composition) return []
     const registered = pluginSymbol?.component
       ? undefined
       : resolveSymbolComponent(found?.component?.key)
@@ -127,7 +175,6 @@ const mountedNodes = computed(() => {
     if (editable && !registered && !pluginSymbol?.previewComponent) return []
     const symbol = pluginSymbol?.component ? pluginSymbol : found
     if (!symbol) return []
-    const group = objects.get(node.id)
     return [
       {
         node: {
@@ -135,14 +182,11 @@ const mountedNodes = computed(() => {
           config: normalizeSymbolConfig(node.symbol, node.config)
         },
         component,
-        x: group?.x ?? node.x,
-        y: group?.y ?? node.y,
-        scale: group?.scaleX ?? node.scale,
-        rotation: group?.rotation ?? node.rotation,
+        ...overlayGeometry(node),
         width: symbol.width,
         height: symbol.height,
         data: props.pageData?.[node.id],
-        interactive: !editable
+        interactive: !editable && !composition.value.parents.has(node.id)
       }
     ]
   })
@@ -150,7 +194,7 @@ const mountedNodes = computed(() => {
 const componentNodes = computed(() =>
   props.editing
     ? mountedNodes.value
-    : mountedNodes.value.filter((item) => !layoutCodes.has(String(item.node.symbol)))
+    : mountedNodes.value.filter((item) => (!layoutCodes.has(String(item.node.symbol)) || composition.value.parents.has(item.node.id)))
 )
 
 /**
@@ -321,9 +365,9 @@ const htmlLiveNodes = computed(() => {
     height: number
     frame: LiveFrame
   }> = []
-  for (const node of props.scene.nodes) {
-    if (node.runtimeHidden || node.hidden) continue
-    const symbol = props.catalog?.find((item) => item.code === node.symbol)
+  for (const node of renderNodes.value) {
+    if (nestedHidden(node.id) || node.runtimeHidden || node.hidden) continue
+    const symbol = node.symbolSnapshot ?? props.catalog.find(item => item.code === node.symbol)
     if (!symbol || !isHtmlSymbol(symbol)) continue
     const fallback = snapshotFailures.has(node.id)
     if (!fallback && props.editing && !symbol.html?.vueSource) continue
@@ -331,7 +375,6 @@ const htmlLiveNodes = computed(() => {
     const live = liveDocumentFor(node, symbol)
     // 构建失败（例如引用了外部资源）时退回快照路径，让画布上至少有个静态外观。
     if (!live?.document) continue
-    const group = objects.get(node.id)
     out.push({
       id: node.id,
       document: live.document,
@@ -342,12 +385,12 @@ const htmlLiveNodes = computed(() => {
         label: node.label ?? '',
         fillFraction: node.fillFraction ?? 0,
         variables: node.variables ?? {},
+        componentProps: node.config?.componentProps ?? {},
+        sourceRoute: sourceRoute.value.snapshot,
+        sourceRouteError: sourceRoute.value.error,
         theme: theme.value
       },
-      x: group?.x ?? node.x,
-      y: group?.y ?? node.y,
-      scale: group?.scaleX ?? node.scale,
-      rotation: group?.rotation ?? node.rotation,
+      ...overlayGeometry(node),
       width: symbol.width,
       height: symbol.height,
       frame: live.frame
@@ -370,7 +413,7 @@ const htmlLiveNodes = computed(() => {
 const sharedPeers = computed(() => {
   const out: Record<string, unknown> = {}
   for (const node of props.scene.nodes) {
-    if (node.runtimeHidden || node.hidden) continue
+    if (nestedHidden(node.id) || node.runtimeHidden || node.hidden) continue
     out[node.id] = {
       value: node.value ?? null,
       state: node.state ?? 'idle',
@@ -385,7 +428,7 @@ const sharedPeers = computed(() => {
 const runtimeLayoutNodes = computed(() =>
   props.editing
     ? []
-    : mountedNodes.value.filter((item) => layoutCodes.has(String(item.node.symbol)))
+    : mountedNodes.value.filter((item) => layoutCodes.has(String(item.node.symbol)) && !composition.value.parents.has(item.node.id))
 )
 const renderDisposers: Array<() => void> = []
 let renderGeneration = 0
@@ -434,7 +477,10 @@ const dataDialogNodes = computed(() => {
   }]
 })
 function dispatch(payload: EventPayload) {
-  if (unmounted || props.editing) { return }
+  if (payload.nodeId && unavailableNodes.value.has(payload.nodeId)) return
+  if (unmounted || props.editing || (payload.nodeId && composition.value.parents.has(payload.nodeId))) { return }
+  // 私有状态和公开事件映射尚未接入，复合实例不能把子命中冒充祖先动作。
+  if (props.scene.nodes.some(node => node.id === payload.nodeId && nodeSymbol(node, props.catalog).composition)) return
   if (payload.type === 'CLICK') {
     const object = [...props.scene.nodes, ...(props.scene.shapes ?? [])].find((item) => item.id === payload.nodeId)
     if (object?.binding?.openOnClick && !('input' in object && object.input)) { dataDialogId.value = object.id }
@@ -570,7 +616,8 @@ function draw() {
   const dragLimit = props.editing
     ? { dragBounds: pageBounds, dragBoundsType: 'outer' as const }
     : {}
-  canvas.value?.render((world, registry) => {
+  canvas.value?.render((rootWorld, registry) => {
+    const world = rootWorld
     disposeRenderers()
     objects = registry
     world.clear()
@@ -611,288 +658,292 @@ function draw() {
         hittable: false
       })
     )
-    for (const line of props.scene.connections) {
-      if (!props.editing && line.kind === 'data') {
-        continue
-      }
-      const connector = new Path({
-        path: connectionPath(props.scene, line, props.catalog),
-        stroke: line.kind === 'data' ? '#a78bfa' : chrome.accent,
-        strokeWidth: line.kind === 'data' ? 2 : 5,
-        ...(line.kind === 'data' ? { dashPattern: [6, 4] } : {}),
-        strokeJoin: 'round',
-        hittable: false
-      })
-      connectors.set(line.id, connector)
-      world.add(connector)
-    }
-    for (const shape of props.scene.shapes ?? []) {
-      // runtimeHidden 是运行期产物（显示条件不成立），直接不画；
-      // hidden 是设计态开关，编辑时保留半透明幽灵以便重新选中，运行态与导出则完全隐藏。
-      if (shape.runtimeHidden || (!props.editing && shape.hidden)) {
-        continue
-      }
-      const ghost = props.editing && shape.hidden === true
-      const group = new Group({
-        id: shape.id,
-        x: shape.x,
-        y: shape.y,
-        scaleX: shape.runtimeScaleX ?? shape.scale,
-        scaleY: shape.runtimeScaleY ?? shape.scale,
-        rotation: shape.rotation,
-        ...(shape.runtimeOrigin
-          ? { around: { ...shape.runtimeOrigin, type: 'percent' as const } }
-          : {}),
-        ...dragLimit,
-        editable: props.editing,
-        hitChildren: false
-      })
-      // 形状的装饰作用于自身矩形：宽高即 shape.width/height，与导出共用同一份求值。
-      applyDecoration(group, shape.decoration, shape.width, shape.height, ghost)
-      const style = {
-        width: shape.width,
-        height: shape.height,
-        fill: decoratedFill(shape) === 'none' ? undefined : decoratedFill(shape),
-        stroke: shape.stroke === 'none' ? undefined : shape.stroke,
-        strokeWidth: shape.strokeWidth
-      }
-      const factories = {
-        rectangle: () => new Rect(style),
-        roundedRectangle: () =>
-          new Rect({
-            ...style,
-            cornerRadius: Math.min(16, shape.width / 2, shape.height / 2)
-          }),
-        ellipse: () => new Ellipse(style),
-        line: () =>
-          new Path({
-            path: shapePath(shape),
-            stroke: style.stroke,
-            strokeWidth: shape.strokeWidth
-          }),
-        sector: () => new Path({ path: shapePath(shape), ...style }),
-        polygon: () => new Path({ path: shapePath(shape), ...style }),
-        polyline: () =>
-          new Path({
-            path: shapePath(shape),
-            stroke: style.stroke,
-            strokeWidth: shape.strokeWidth
-          }),
-        bezier: () =>
-          new Path({
-            path: shapePath(shape),
-            stroke: style.stroke,
-            strokeWidth: shape.strokeWidth
-          }),
-        text: () =>
-          new Text({
-            text: shape.text,
-            x: 0,
-            y: 0,
-            width: shape.width,
-            height: shape.height,
-            fontSize: shape.runtimeFontSize ?? shape.fontSize,
-            textAlign: shape.runtimeTextAlignment ?? 'center',
-            verticalAlign: 'middle',
-            // 换行/裁剪/省略号已由共享排版模块决定并写进 text（含换行符），
-            // 画布不再二次排版，避免两处字体度量不一致；这里只贴运行期算出的字号。
-            textWrap: 'none',
-            textOverflow: 'show',
-            fill: style.fill
-          })
-      }
-      group.add(factories[shape.kind]())
-      objects.set(shape.id, group)
-      world.add(group)
-    }
-    for (const node of props.scene.nodes) {
-      if (node.runtimeHidden || (!props.editing && (node.hidden || blockType(node)))) {
-        continue
-      }
-      const ghost = props.editing && node.hidden === true
-      const palette = decoratePalette(symbolPalette(node.state, theme.value), node.decoration)
-      const colors = Object.fromEntries(
-        Object.entries(palette).map(([key, value]) => [key, value === 'none' ? undefined : value])
-      )
-      const paint = (value?: string) =>
-        !value || value === 'none' ? undefined : colors[value] ?? value
-      const group = new Group({
-        id: node.id,
-        x: node.x,
-        y: node.y,
-        scaleX: node.runtimeScaleX ?? node.scale,
-        scaleY: node.runtimeScaleY ?? node.scale,
-        rotation: node.rotation,
-        ...(node.runtimeOrigin
-          ? { around: { ...node.runtimeOrigin, type: 'percent' as const } }
-          : {}),
-        ...dragLimit,
-        editable: props.editing,
-        hitChildren: false
-      })
-      const symbol = findSymbol(node.symbol, props.catalog)
-      // 装饰先于命中区与图元本体：背景永远在最下面，命中区仍覆盖整个图元+标签。
-      applyDecoration(group, node.decoration, symbol.width, symbol.height, ghost)
-      group.add(
-        new Rect({
-          width: symbol.width,
-          height: symbol.height + 26,
-          fill: '#00000000'
+    for (const layer of composition.value.layers) {
+      const world = layer.parentId ? objects.get(layer.parentId) : rootWorld
+      if (!world) continue
+      for (const line of layer.scene.connections) {
+        if (!props.editing && line.kind === 'data') {
+          continue
+        }
+        const connector = new Path({
+          path: connectionPath(layer.scene, line, layer.catalog),
+          stroke: line.kind === 'data' ? '#a78bfa' : chrome.accent,
+          strokeWidth: line.kind === 'data' ? 2 : 5,
+          ...(line.kind === 'data' ? { dashPattern: [6, 4] } : {}),
+          strokeJoin: 'round',
+          hittable: false
         })
-      )
-      const runtime = {
-        value: node.value,
-        state: node.state,
-        label: node.label,
-        fillFraction: node.fillFraction,
-        // 接口取值脚本的派生变量：模板/HTML 里按变量名直接引用。
-        variables: node.variables
+        connectors.set(line.id, connector)
+        world.add(connector)
       }
-      // HTML 图元：排版后截成 SVG 快照，再当一张图绘制——选择、拖拽、缩放、旋转
-      // 与导出都走同一条图元路径，不需要给画布加第二套 DOM 叠层。
-      // 有脚本的 HTML 图元由 HtmlLiveLayer 用 iframe 实时渲染（脚本只在浏览上下文里能跑），
-      // 画布这边只留透明的命中区，避免把静态快照同时画上去变成双层。
-      // 有脚本且实时层确实挂上了，才跳过静态快照；构建失败时这里仍要画，
-      // 否则「有脚本但没建成」的图元会两边都不画、直接从画布上消失。
-      // 判据与 `htmlLiveNodes` 逐条对齐：快照坏图（`snapshotFailures`）的节点即使没有脚本
-      // 也改走 iframe，画布这边同样要跳过，否则会多叠一个画不出来的空 Image。
-      const liveRendered =
-        !liveFailures.has(node.id) &&
-        (snapshotFailures.has(node.id) ||
-          ((!props.editing || !!symbol.html?.vueSource) && hasHtmlScript(symbol)))
-      if (isHtmlSymbol(symbol) && !liveRendered) {
-        const { html } = resolveSymbolHtml(symbol, node.config, runtime)
-        const snapshot = html
-          ? htmlSymbolDataUrl({
-              html,
-              width: symbol.width,
-              height: symbol.height,
-              palette: decoratePalette(symbolPalette(node.state, theme.value), node.decoration)
+      for (const shape of layer.scene.shapes ?? []) {
+        // runtimeHidden 是运行期产物（显示条件不成立），直接不画；
+        // hidden 是设计态开关，编辑时保留半透明幽灵以便重新选中，运行态与导出则完全隐藏。
+        if (shape.runtimeHidden || (!props.editing && shape.hidden)) {
+          continue
+        }
+        const ghost = props.editing && shape.hidden === true
+        const group = new Group({
+          id: shape.id,
+          x: shape.x,
+          y: shape.y,
+          scaleX: shape.runtimeScaleX ?? shape.scale,
+          scaleY: shape.runtimeScaleY ?? shape.scale,
+          rotation: shape.rotation,
+          ...(shape.runtimeOrigin
+            ? { around: { ...shape.runtimeOrigin, type: 'percent' as const } }
+            : {}),
+          ...dragLimit,
+          editable: props.editing && !layer.parentId,
+          hitChildren: false
+        })
+        // 形状的装饰作用于自身矩形：宽高即 shape.width/height，与导出共用同一份求值。
+        applyDecoration(group, shape.decoration, shape.width, shape.height, ghost)
+        const style = {
+          width: shape.width,
+          height: shape.height,
+          fill: decoratedFill(shape) === 'none' ? undefined : decoratedFill(shape),
+          stroke: shape.stroke === 'none' ? undefined : shape.stroke,
+          strokeWidth: shape.strokeWidth
+        }
+        const factories = {
+          rectangle: () => new Rect(style),
+          roundedRectangle: () =>
+            new Rect({
+              ...style,
+              cornerRadius: Math.min(16, shape.width / 2, shape.height / 2)
+            }),
+          ellipse: () => new Ellipse(style),
+          line: () =>
+            new Path({
+              path: shapePath(shape),
+              stroke: style.stroke,
+              strokeWidth: shape.strokeWidth
+            }),
+          sector: () => new Path({ path: shapePath(shape), ...style }),
+          polygon: () => new Path({ path: shapePath(shape), ...style }),
+          polyline: () =>
+            new Path({
+              path: shapePath(shape),
+              stroke: style.stroke,
+              strokeWidth: shape.strokeWidth
+            }),
+          bezier: () =>
+            new Path({
+              path: shapePath(shape),
+              stroke: style.stroke,
+              strokeWidth: shape.strokeWidth
+            }),
+          text: () =>
+            new Text({
+              text: shape.text,
+              x: 0,
+              y: 0,
+              width: shape.width,
+              height: shape.height,
+              fontSize: shape.runtimeFontSize ?? shape.fontSize,
+              textAlign: shape.runtimeTextAlignment ?? 'center',
+              verticalAlign: 'middle',
+              // 换行/裁剪/省略号已由共享排版模块决定并写进 text（含换行符），
+              // 画布不再二次排版，避免两处字体度量不一致；这里只贴运行期算出的字号。
+              textWrap: 'none',
+              textOverflow: 'show',
+              fill: style.fill
             })
-          : ''
-        // 坏图不能静默变白：探测一次，失败就交给实时 iframe。
-        probeSnapshot(node.id, snapshot)
+        }
+        group.add(factories[shape.kind]())
+        objects.set(shape.id, group)
+        world.add(group)
+      }
+      for (const node of layer.scene.nodes) {
+        if (node.runtimeHidden || (!props.editing && (node.hidden || blockType(node)))) {
+          continue
+        }
+        const ghost = props.editing && node.hidden === true
+        const palette = decoratePalette(symbolPalette(node.state, theme.value), node.decoration)
+        const colors = Object.fromEntries(
+          Object.entries(palette).map(([key, value]) => [key, value === 'none' ? undefined : value])
+        )
+        const paint = (value?: string) =>
+          !value || value === 'none' ? undefined : colors[value] ?? value
+        const group = new Group({
+          id: node.id,
+          x: node.x,
+          y: node.y,
+          scaleX: node.runtimeScaleX ?? node.scale,
+          scaleY: node.runtimeScaleY ?? node.scale,
+          rotation: node.rotation,
+          ...(node.runtimeOrigin
+            ? { around: { ...node.runtimeOrigin, type: 'percent' as const } }
+            : {}),
+          ...dragLimit,
+          editable: props.editing && !layer.parentId,
+          hitChildren: false
+        })
+        const symbol = nodeSymbol(node, layer.catalog)
+        // 装饰先于命中区与图元本体：背景永远在最下面，命中区仍覆盖整个图元+标签。
+        applyDecoration(group, node.decoration, symbol.width, symbol.height, ghost)
         group.add(
-          snapshot
-            ? new LeaferImage({
-                url: snapshot,
-                x: 0,
-                y: 0,
+          new Rect({
+            width: symbol.width,
+            height: symbol.height + 26,
+            fill: '#00000000'
+          })
+        )
+        const runtime = {
+          value: node.value,
+          state: node.state,
+          label: node.label,
+          fillFraction: node.fillFraction,
+          // 接口取值脚本的派生变量：模板/HTML 里按变量名直接引用。
+          variables: node.variables
+        }
+        // HTML 图元：排版后截成 SVG 快照，再当一张图绘制——选择、拖拽、缩放、旋转
+        // 与导出都走同一条图元路径，不需要给画布加第二套 DOM 叠层。
+        // 有脚本的 HTML 图元由 HtmlLiveLayer 用 iframe 实时渲染（脚本只在浏览上下文里能跑），
+        // 画布这边只留透明的命中区，避免把静态快照同时画上去变成双层。
+        // 有脚本且实时层确实挂上了，才跳过静态快照；构建失败时这里仍要画，
+        // 否则「有脚本但没建成」的图元会两边都不画、直接从画布上消失。
+        // 判据与 `htmlLiveNodes` 逐条对齐：快照坏图（`snapshotFailures`）的节点即使没有脚本
+        // 也改走 iframe，画布这边同样要跳过，否则会多叠一个画不出来的空 Image。
+        const liveRendered =
+          !liveFailures.has(node.id) &&
+          (snapshotFailures.has(node.id) ||
+            ((!props.editing || !!symbol.html?.vueSource) && hasHtmlScript(symbol)))
+        if (isHtmlSymbol(symbol) && !liveRendered) {
+          const { html } = resolveSymbolHtml(symbol, node.config, runtime)
+          const snapshot = html
+            ? htmlSymbolDataUrl({
+                html,
                 width: symbol.width,
                 height: symbol.height,
+                palette: decoratePalette(symbolPalette(node.state, theme.value), node.decoration)
+              })
+            : ''
+          // 坏图不能静默变白：探测一次，失败就交给实时 iframe。
+          probeSnapshot(node.id, snapshot)
+          group.add(
+            snapshot
+              ? new LeaferImage({
+                  url: snapshot,
+                  x: 0,
+                  y: 0,
+                  width: symbol.width,
+                  height: symbol.height,
+                  objectFit: 'contain'
+                })
+              : new Rect({
+                  width: symbol.width,
+                  height: symbol.height,
+                  fill: '#00000000'
+                })
+          )
+        }
+        // 模板图元按节点参数求值：同一份图元拖两次可以显示不同字号/水位/颜色。
+        const parts = symbol.composition || isHtmlSymbol(symbol)
+          ? []
+          : resolveSymbolParts(symbol, node.config, runtime).parts
+        for (const part of parts) {
+          if (part.image !== undefined) {
+            group.add(
+              new LeaferImage({
+                url: part.image,
+                x: part.x,
+                y: part.y,
+                width: part.width,
+                height: part.height,
                 objectFit: 'contain'
               })
-            : new Rect({
+            )
+          } else if (part.text !== undefined) {
+            group.add(
+              new Text({
+                text: part.text,
+                x: (part.x ?? symbol.width / 2) - symbol.width / 2,
+                y: part.y! - part.fontSize!,
                 width: symbol.width,
-                height: symbol.height,
-                fill: '#00000000'
+                fontSize: part.fontSize,
+                textAlign: 'center',
+                textWrap: 'none',
+                fill: paint(part.fill)
               })
+            )
+          } else {
+            group.add(
+              new Path({
+                path: part.d,
+                fill: paint(part.fill),
+                stroke: paint(part.stroke),
+                strokeWidth: part.strokeWidth,
+                strokeCap: 'round',
+                strokeJoin: 'round'
+              })
+            )
+          }
+        }
+        const bar = fillBar(node as { fillFraction?: number }, chrome)
+        if (bar) {
+          group.add(bar)
+        }
+        group.add(
+          new Text({
+            text: node.label,
+            x: -16,
+            y: symbol.height + 4,
+            width: symbol.width + 32,
+            fontSize: 13,
+            textAlign: 'center',
+            fill: chrome.label
+          })
         )
-      }
-      // 模板图元按节点参数求值：同一份图元拖两次可以显示不同字号/水位/颜色。
-      const parts = isHtmlSymbol(symbol)
-        ? []
-        : resolveSymbolParts(symbol, node.config, runtime).parts
-      for (const part of parts) {
-        if (part.image !== undefined) {
+        // 高亮描边画在图元下方，保证不遮挡图元本身的颜色与刻度。
+        if (props.highlightNode && props.highlightNode === node.id) {
           group.add(
-            new LeaferImage({
-              url: part.image,
-              x: part.x,
-              y: part.y,
-              width: part.width,
-              height: part.height,
-              objectFit: 'contain'
-            })
-          )
-        } else if (part.text !== undefined) {
-          group.add(
-            new Text({
-              text: part.text,
-              x: (part.x ?? symbol.width / 2) - symbol.width / 2,
-              y: part.y! - part.fontSize!,
-              width: symbol.width,
-              fontSize: part.fontSize,
-              textAlign: 'center',
-              textWrap: 'none',
-              fill: paint(part.fill)
-            })
-          )
-        } else {
-          group.add(
-            new Path({
-              path: part.d,
-              fill: paint(part.fill),
-              stroke: paint(part.stroke),
-              strokeWidth: part.strokeWidth,
-              strokeCap: 'round',
-              strokeJoin: 'round'
+            new Rect({
+              x: -6,
+              y: -6,
+              width: symbol.width + 12,
+              height: symbol.height + 12,
+              fill: '#00000000',
+              stroke: chrome.highlight,
+              strokeWidth: 3,
+              cornerRadius: 6,
+              hittable: false
             })
           )
         }
-      }
-      const bar = fillBar(node as { fillFraction?: number }, chrome)
-      if (bar) {
-        group.add(bar)
-      }
-      group.add(
-        new Text({
-          text: node.label,
-          x: -16,
-          y: symbol.height + 4,
-          width: symbol.width + 32,
-          fontSize: 13,
-          textAlign: 'center',
-          fill: chrome.label
-        })
-      )
-      // 高亮描边画在图元下方，保证不遮挡图元本身的颜色与刻度。
-      if (props.highlightNode && props.highlightNode === node.id) {
-        group.add(
-          new Rect({
-            x: -6,
-            y: -6,
-            width: symbol.width + 12,
-            height: symbol.height + 12,
-            fill: '#00000000',
-            stroke: chrome.highlight,
-            strokeWidth: 3,
-            cornerRadius: 6,
-            hittable: false
-          })
-        )
-      }
-      const pluginSymbol = resolveSymbol(node.symbol)
-      const renderer = pluginSymbol?.render
-      if (renderer) {
-        const generation = renderGeneration
-        const renderedScene = props.scene
-        const renderedEditing = props.editing
-        const dispose = renderer({
-          group,
-          node: {
-            ...node,
-            config: normalizeSymbolConfig(node.symbol, node.config)
-          },
-          palette,
-          editing: renderedEditing,
-          dispatch: (payload) => {
-            // 重画、退出运行态、切换图纸或注销插件后，异步回调立即失效。
-            if (
-              generation !== renderGeneration ||
-              renderedScene !== props.scene ||
-              renderedEditing ||
-              resolveSymbol(node.symbol) !== pluginSymbol
-            ) {
-              return
+        const pluginSymbol = resolveSymbol(node.symbol)
+        const renderer = symbol.composition || unavailableNodes.value.has(node.id) ? undefined : pluginSymbol?.render
+        if (renderer) {
+          const generation = renderGeneration
+          const renderedScene = props.scene
+          const renderedEditing = props.editing
+          const dispose = renderer({
+            group,
+            node: {
+              ...node,
+              config: normalizeSymbolConfig(node.symbol, node.config)
+            },
+            palette,
+            editing: renderedEditing,
+            dispatch: (payload) => {
+              // 重画、退出运行态、切换图纸或注销插件后，异步回调立即失效。
+              if (
+                generation !== renderGeneration ||
+                renderedScene !== props.scene ||
+                renderedEditing ||
+                resolveSymbol(node.symbol) !== pluginSymbol
+              ) {
+                return
+              }
+              dispatch({ ...payload, nodeId: node.id })
             }
-            dispatch({ ...payload, nodeId: node.id })
-          }
-        })
-        if (dispose) renderDisposers.push(dispose)
+          })
+          if (dispose) renderDisposers.push(dispose)
+        }
+        objects.set(node.id, group)
+        world.add(group)
       }
-      objects.set(node.id, group)
-      world.add(group)
     }
     geometryVersion.value++
   })
@@ -963,6 +1014,11 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
 </script>
 
 <template>
+  <details v-if="composition.issues.length" class="composition-issues">
+    <summary>{{ compositionText('issues', { count: composition.issues.length }) }}</summary>
+    <ul><li v-for="issue in composition.issues" :key="issue.path + issue.reason">{{ issue.path }}: {{ compositionText('reason.' + issue.reason) }}</li></ul>
+  </details>
+  <div v-if="composition.layers.length > 1 && !editing" class="composition-runtime-notice" role="status">{{ compositionText('compositionPending') }}</div>
   <CanvasSurface
     ref="canvas"
     :width="scene.width"
@@ -985,7 +1041,7 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
     :viewport="viewport"
     :editing="editing"
     @event="dispatch"
-    @request="emit('request', $event)"
+    @request="requestData"
   />
   <!-- 带脚本的 HTML 图元：脚本只有放进真正的浏览上下文才会执行。 -->
   <HtmlLiveLayer
@@ -994,6 +1050,13 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
     :viewport="viewport"
     :editing="editing"
     :peers="sharedPeers"
+    :invoke-api="invokeSymbolApi"
+    :upload-api="uploadSymbolApi"
+    :save-file="saveHtmlBlob"
+    :navigate-source-route="navigateSourceRoute"
+    :context-key="canvasIdentityRevision().value"
+    :renderer="sourceRenderer"
+    :continuous="sourceContinuous"
     @event="dispatch"
     @pointer="onLivePointer"
   />
@@ -1028,6 +1091,8 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
 </template>
 
 <style scoped>
+.composition-issues { position: absolute; top: 8px; left: 8px; z-index: 15; max-width: min(600px, 90%); max-height: 160px; overflow: auto; padding: 8px; background: var(--el-bg-color, #0f1b28); color: var(--el-text-color-primary, #d8e7f0); font-size: 12px; }
+.composition-runtime-notice { position: absolute; left: 8px; bottom: 8px; z-index: 12; padding: 4px 8px; background: var(--el-bg-color, #0f1b28); color: var(--el-text-color-secondary, #d8e7f0); font-size: 12px; pointer-events: none; }
 .runtime-data-dialog-layer { position: absolute; inset: 0; pointer-events: none; }
 .runtime-data-dialog-layer.is-open { z-index: 30; pointer-events: auto; }
 /* 运行态的页面布局图元：按容器像素铺满，不参与画布缩放与网格。 */

@@ -1,7 +1,7 @@
 <template>
 
   <!-- 搜索 -->
-  <ContentWrap v-meta="{ parentName: '系统管理', name: '租户管理' }">
+  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '租户管理' }">
     <el-form
       class="-mb-15px"
       :model="queryParams"

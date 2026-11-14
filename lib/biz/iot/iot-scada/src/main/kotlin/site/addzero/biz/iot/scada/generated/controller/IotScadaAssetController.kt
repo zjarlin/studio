@@ -21,11 +21,92 @@ class IotScadaAssetController(
     private val preview: ScadaAssetPreview,
     private val flows: ScadaFlowService,
     private val actions: ScadaActionService,
+    private val pages: ScadaPageStore,
 ) : Controller {
     override val routeKey = "/iot/scada-asset"
 
     override fun Route.installEndpoints() {
         install(AssemblyJson)
+        post("/pages") {
+            val input = call.receive<ScadaPagePublish>()
+            val response = pages.publish(input)
+            call.respond(response)
+        }
+        get("/pages/{code}") {
+            val code: String by call.parameters
+            val response = pages.read(code)
+            call.respond(response)
+        }
+        get("/pages/{code}/history") {
+            val code: String by call.parameters
+            val response = pages.history(code)
+            call.respond(response)
+        }
+        post("/pages/{code}/rollback") {
+            val code: String by call.parameters
+            val input = call.receive<ScadaPageRollback>()
+            val response = pages.rollback(code, input)
+            call.respond(response)
+        }
+        get("/symbols") {
+            val response = store.symbols()
+            call.respond(response)
+        }
+        put("/symbols") {
+            val input = call.receive<ScadaResourceSave>()
+            val response = store.saveSymbol(input)
+            call.respond(response)
+        }
+        post("/symbols/delete") {
+            val input = call.receive<ScadaResourceDelete>()
+            val response = store.deleteResource(input, symbolsOnly = true)
+            call.respond(response.assets)
+        }
+        post("/symbols/restore") {
+            val input = call.receive<ScadaResourceRestore>()
+            val response = store.restoreResource(input, symbolsOnly = true)
+            call.respond(response.assets)
+        }
+        get("/symbols/archived") {
+            val pageNo: Int by call.queryParameters
+            val pageSize: Int by call.queryParameters
+            val response = store.archived("SYMBOL", pageNo, pageSize)
+            call.respond(response)
+        }
+        get("/symbols/bundle") {
+            val response = store.exportBundle(symbolsOnly = true)
+            call.respond(response)
+        }
+        post("/symbols/bundle") {
+            val overwrite: Boolean? by call.request.queryParameters
+            val input = call.receive<ScadaBundle>()
+            val response = store.importBundle(input, overwrite == true, symbolsOnly = true)
+            call.respond(response)
+        }
+        post("/symbols/bundle/preview") {
+            val overwrite: Boolean? by call.request.queryParameters
+            val input = call.receive<ScadaBundle>()
+            val response = store.planBundle(input, overwrite == true, symbolsOnly = true)
+            call.respond(response)
+        }
+        get("/symbols/changes") {
+            val assetId: String? by call.request.queryParameters
+            val pageNo: Int by call.queryParameters
+            val pageSize: Int by call.queryParameters
+            val response = store.changes(assetId, pageNo, pageSize, symbolsOnly = true)
+            call.respond(response)
+        }
+        get("/symbols/changes/{changeId}") {
+            val assetId: String by call.queryParameters
+            val changeId: String by call.parameters
+            val response = store.version(assetId, changeId, symbolsOnly = true)
+            call.respond(response)
+        }
+        get("/apis/{code}") {
+            val code: String by call.parameters
+            val response = store.apiContent(code)
+            call.respond(response)
+        }
         get("/state") {
             val response = store.state()
             call.respond(response)

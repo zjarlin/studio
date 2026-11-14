@@ -8,6 +8,7 @@ defineOptions({ name: 'IotAssets' })
   <AssetsWorkspace
     v-meta:id="'assets'"
     v-meta="{
+      parent: '/iot',
       parentName: '物联网',
       name: '产品与设备',
       path: '/iot/device'

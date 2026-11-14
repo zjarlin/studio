@@ -1,0 +1,8 @@
+{
+  "bundle": "output/import-bundle-final-247.json",
+  "sha256": "0a5d9ac914f0cca7720c63779e12e414515e4200b1a3e1beecbe651a29e2b964",
+  "status": "rejected",
+  "stage": "aggregate-model-validation",
+  "error": "SYMBOL:custom_runtime_crud_source: 图元尺寸或部件数量无效",
+  "rootReportedDatabaseFailure": true
+}

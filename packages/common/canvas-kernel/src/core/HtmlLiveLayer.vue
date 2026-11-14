@@ -5,6 +5,10 @@ import { CANVAS_EVENT_TYPES } from '../events/event-map.mjs'
 import type { CanvasEventType } from '../events/event-map.mjs'
 import type { EventPayload } from '../plugin/types.d.mts'
 
+import { createHtmlApiBridge, type HtmlApiInvoker, type HtmlFileSaver, type HtmlApiUploader } from './html-api-bridge'
+import { createHtmlRouterBridge, type HtmlRouteNavigator } from './html-router-bridge'
+import { createSourceDrawable } from './source-drawable'
+
 const KNOWN_EVENTS = new Set<string>(CANVAS_EVENT_TYPES)
 
 // 带 `<script>` 的 HTML 图元的运行态层。
@@ -38,6 +42,15 @@ const props = defineProps<{
   }>
   viewport: { x: number; y: number; scale: number }
   editing: boolean
+  invokeApi?: HtmlApiInvoker
+  saveFile?: HtmlFileSaver
+  uploadApi?: HtmlApiUploader
+  /** 宿主 Router 的受限导航入口；守卫、认证和真实匹配不进入沙箱。 */
+  navigateSourceRoute?: HtmlRouteNavigator
+  contextKey?: string | number
+  renderer?: 'auto' | 'dom'
+  /** 显式逐帧动画；默认由 DOM、输入、焦点和尺寸变化触发绘制。 */
+  continuous?: boolean
   /**
    * 画布级共享状态：其它图元的当前值，按节点 id 索引。
    *
@@ -57,12 +70,49 @@ const emit = defineEmits<{
 }>()
 
 const frames = new Map<string, HTMLIFrameElement>()
+const canvases = new Map<string, HTMLCanvasElement>()
+const renderers = ref<Record<string, string>>({})
+const drawable = createSourceDrawable({
+  frame: id => frames.get(id), canvas: id => canvases.get(id),
+  changed: (id, reason) => { renderers.value[id] = reason }
+})
+function configureSource(id: string) { drawable.configure(id, props.renderer !== 'dom', props.continuous) }
+watch(() => [props.renderer, props.continuous], () => props.items.forEach(item => configureSource(item.id)))
+const apiBridge = createHtmlApiBridge({
+  frame: (id) => frames.get(id), invoke: () => props.invokeApi, upload: () => props.uploadApi, saveFile: () => props.saveFile, enabled: () => !props.editing
+})
+const routerBridge = createHtmlRouterBridge({
+  frame: (id) => frames.get(id),
+  navigate: () => props.navigateSourceRoute,
+  enabled: () => !props.editing
+})
+watch(() => props.editing, () => {
+  apiBridge.cancelNode(undefined, '运行模式已改变')
+  routerBridge.cancelNode(undefined, '运行模式已改变')
+}, { flush: 'sync' })
+watch(() => props.navigateSourceRoute, () => routerBridge.cancelNode(undefined, '宿主路由入口已改变'), { flush: 'sync' })
 /** 图元脚本报 ready 之前推的消息会丢，先按节点排队，就绪后一次性补发。 */
 const ready = ref(new Set<string>())
+const contextEpoch = ref(0)
+// 身份边界必须销毁旧应用，不能只清HTTP：Vue私有状态也可能含上一用户的数据和权限。
+watch(() => props.contextKey, () => {
+  apiBridge.cancelNode(undefined, '身份已改变')
+  routerBridge.cancelNode(undefined, '身份已改变')
+  for (const id of frames.keys()) drawable.remove(id)
+  frames.clear()
+  ready.value = new Set()
+  renderers.value = {}
+  contextEpoch.value++
+}, { flush: 'sync' })
 
 function bind(element: HTMLIFrameElement | null, id: string) {
   if (element) frames.set(id, element)
-  else frames.delete(id)
+  else {
+    apiBridge.cancelNode(id, '图元已卸载')
+    routerBridge.cancelNode(id, '图元已卸载')
+    drawable.remove(id)
+    frames.delete(id)
+  }
 }
 
 /**
@@ -116,11 +166,14 @@ function onMessage(event: MessageEvent) {
   if (!data || data.channel !== HTML_LIVE_REPLY) return
   // 只认本层自己的 iframe，避免把页面里其它沙箱（例如图元预览）的消息当成节点事件。
   const id = [...frames.entries()].find(([, frame]) => frame.contentWindow === event.source)?.[0]
+  if (drawable.handle(id, event)) return
   if (!id) return
+  if (apiBridge.handle(id, event.source, data)) return
+  if (routerBridge.handle(id, event.source, data)) return
   if (data.kind === 'ready') {
     if (!ready.value.has(id)) ready.value = new Set([...ready.value, id])
     const item = props.items.find((entry) => entry.id === id)
-    if (item) push(item)
+    if (item) { push(item); configureSource(id) }
     return
   }
   if (data.kind === 'pointer') {
@@ -157,7 +210,14 @@ function onMessage(event: MessageEvent) {
 }
 
 window.addEventListener('message', onMessage)
-onBeforeUnmount(() => window.removeEventListener('message', onMessage))
+onBeforeUnmount(() => {
+  apiBridge.cancelNode(undefined, '图元已卸载')
+  routerBridge.cancelNode(undefined, '图元已卸载')
+  window.removeEventListener('message', onMessage)
+  frames.clear()
+  canvases.clear()
+  drawable.clear()
+})
 
 /**
  * 文档换了（改源码 / 换主题）等于换了一个浏览上下文，就绪状态要跟着重置。
@@ -172,13 +232,26 @@ const lastDocuments = new Map<string, string>()
 watch(
   () => props.items.map((item) => [item.id, item.document] as const),
   (entries) => {
+    const retained = new Set(entries.map(([id]) => id))
+    for (const id of lastDocuments.keys()) {
+      if (retained.has(id)) continue
+      apiBridge.cancelNode(id, '图元已卸载')
+      routerBridge.cancelNode(id, '图元已卸载')
+      lastDocuments.delete(id)
+      drawable.remove(id)
+      delete renderers.value[id]
+      ready.value = new Set([...ready.value].filter((entry) => entry !== id))
+    }
     for (const [id, document] of entries) {
       if (lastDocuments.get(id) === document) continue
+      apiBridge.cancelNode(id, '图元文档已改变')
+      routerBridge.cancelNode(id, '图元文档已改变')
       lastDocuments.set(id, document)
+      drawable.remove(id)
       ready.value = new Set([...ready.value].filter((entry) => entry !== id))
     }
   },
-  { deep: true }
+  { deep: true, immediate: true }
 )
 </script>
 
@@ -189,9 +262,11 @@ watch(
   >
     <div
       v-for="item in items"
-      :key="item.id"
+      :key="`${contextEpoch}:${item.id}`"
       class="html-live-node"
       :data-html-live-node="item.id"
+      :data-source-renderer="renderers[item.id] === 'native' ? 'source-native' : 'dom'"
+      :data-source-reason="renderers[item.id] || 'pending'"
       :style="{
         width: item.width + 'px',
         height: item.height + 'px',
@@ -208,6 +283,12 @@ watch(
           transform: `translate(${item.frame.x}px, ${item.frame.y}px) scale(${item.frame.scale})`
         }"
       >
+        <canvas
+          :ref="element => { if (element) canvases.set(item.id, element as HTMLCanvasElement); else canvases.delete(item.id) }"
+          class="html-live-native"
+          :style="{ visibility: renderers[item.id] === 'native' ? 'visible' : 'hidden' }"
+          aria-hidden="true"
+        />
         <iframe
           :ref="(element) => bind(element as HTMLIFrameElement | null, item.id)"
           class="html-live-frame"
@@ -215,7 +296,8 @@ watch(
           referrerpolicy="no-referrer"
           :srcdoc="item.document"
           :title="`图元 ${item.id}`"
-          @load="push(item)"
+          :style="{ opacity: renderers[item.id] === 'native' ? 0 : 1 }"
+          @load="push(item); configureSource(item.id)"
         />
       </div>
     </div>
@@ -246,5 +328,12 @@ watch(
   height: 100%;
   border: 0;
   background: transparent;
+}
+.html-live-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 </style>

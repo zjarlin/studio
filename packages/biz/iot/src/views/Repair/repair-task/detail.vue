@@ -1,6 +1,7 @@
 <template>
   <div
     v-meta="{
+      parent: '/Repair',
       parentName: '维修管理',
       name: '维修任务详情',
       hidden: true,

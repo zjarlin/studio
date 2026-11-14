@@ -1,0 +1,239 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import crypto from 'node:crypto'
+import { providerNeeds } from './provider-needs.mjs'
+import { inspectSourceRouteCapabilities } from './route-capabilities.mjs'
+
+const root = path.resolve(process.argv[2])
+const output = path.resolve(process.argv[3])
+const id = process.argv[4]
+const routeMode = process.argv[5] ?? 'auto'
+if (!['auto', 'host-route', 'none'].includes(routeMode)) { throw new Error('未知页面提供者模式') }
+const require = createRequire(path.join(root, 'ui/package.json'))
+const ts = require('typescript')
+const vue = require('@vue/compiler-sfc')
+const file = path.join(output, 'adapted', `${id}.json`)
+const pack = JSON.parse(fs.readFileSync(file, 'utf8'))
+const originals = new Set(pack.files.map((file) => file.path))
+const base = '__page_symbols__'
+const wrapper = `${base}/Page.vue`
+const child = pack.entry
+if (child.startsWith('__page_symbols__/')) { throw new Error('提供者已生成，请先重新运行adapt再生成，避免嵌套应用') }
+const routeCapabilities = inspectSourceRouteCapabilities(pack.files, { ts, vue })
+if (routeCapabilities.unsupported.length) {
+  throw new Error('宿主路由门面不支持：' + routeCapabilities.unsupported.join(', '))
+}
+if (routeMode === 'host-route' && !routeCapabilities.required) {
+  throw new Error('页面未声明宿主路由能力，不能安装路由门面')
+}
+if (routeMode === 'none' && routeCapabilities.required) {
+  throw new Error('页面需要宿主路由能力，不能按无路由模式装配')
+}
+const hostedRoute = routeMode !== 'none' && routeCapabilities.required
+const reports = ['adapted-selected-report.json', 'adapted-report.json'].filter((name) => fs.existsSync(path.join(output, name))).flatMap((name) => JSON.parse(fs.readFileSync(path.join(output, name), 'utf8')))
+const needsPermission = reports.some((record) => record.id === id && record.requiresPermission) || pack.files.some((file) => file.path.endsWith('/host/permission.ts') || /\$hasPermi|\$hasRole/.test(file.content))
+const dataProviders = providerNeeds(pack.files, ts, vue)
+const needsReady = needsPermission || dataProviders.dict || dataProviders.user
+const apiAssets = JSON.parse(fs.readFileSync(path.join(output, 'host-api-assets.json'), 'utf8')).assets
+const permissionApi = apiAssets.find((asset) => asset.content.transport === 'host' && asset.content.method === 'GET' && asset.content.url === '/system/auth/get-permission-info')
+if ((needsPermission || dataProviders.user) && !permissionApi) { throw new Error('缺少真实权限信息接口资产') }
+const dictApi = apiAssets.find((asset) => asset.content.transport === 'host' && asset.content.method === 'GET' && asset.content.url === '/system/dict-data/simple-list')
+if (dataProviders.dict && !dictApi) { throw new Error('缺少真实精简字典接口资产') }
+const iconNames = new Set()
+for (const file of pack.files) {
+  for (const match of file.content.matchAll(/(?:icon\s*=\s*["']|['"])((?:ep|radix-icons|mdi|ant-design):[a-z0-9-]+)['"]/g)) { iconNames.add(match[1]) }
+  // 静态 icon 属性使用真实图标集名，不把 fontisto/carbon 等原页面图标漏成外网请求。
+  for (const match of file.content.matchAll(/\bicon\s*(?:=|:)\s*["']([a-z][a-z0-9-]*:[a-z0-9-]+)["']/g)) { iconNames.add(match[1]) }
+}
+const icons = []
+const iconCache = path.join(root, '.page-symbol-cache/iconify')
+fs.mkdirSync(iconCache, { recursive: true })
+for (const prefix of [...new Set([...iconNames].map((name) => name.split(':')[0]))]) {
+  const names = [...iconNames].filter((name) => name.startsWith(`${prefix}:`)).map((name) => name.split(':')[1]).sort()
+  const url = `https://api.iconify.design/${prefix}.json?icons=${names.join(',')}`
+  const cacheFile = path.join(iconCache, `${crypto.createHash('sha256').update(url).digest('hex')}.json`)
+  let source
+  if (fs.existsSync(cacheFile)) {
+    const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'))
+    if (cached.url !== url || crypto.createHash('sha256').update(cached.source).digest('hex') !== cached.sha256) { throw new Error(`图标缓存hash不匹配：${url}`) }
+    source = cached.source
+  } else {
+    const response = await fetch(url, { signal: AbortSignal.timeout(20000) })
+    if (!response.ok) { throw new Error(`图标下载失败：${url} ${response.status}`) }
+    source = await response.text()
+  }
+  const data = JSON.parse(source)
+  if (data.not_found?.length) { throw new Error(`缺少原始图标：${data.not_found.join(',')}`) }
+  if (!fs.existsSync(cacheFile)) { fs.writeFileSync(cacheFile, JSON.stringify({ url, source, sha256: crypto.createHash('sha256').update(source).digest('hex') })) }
+  icons.push({ url, sha256: crypto.createHash('sha256').update(source).digest('hex'), data })
+}
+const sourcePaths = [
+  'studio/packages/common/ui-kit/src/locales/index.ts',
+  'studio/packages/common/ui-kit/src/locales/zh-CN.ts',
+  'studio/packages/common/ui-kit/src/features/account/messages.ts',
+  'studio/packages/common/ui-kit/src/compat/messages.ts',
+  'studio/packages/common/ui-kit/src/host/i18n.ts',
+  'studio/packages/common/ui-kit/src/host/icon-renderer.ts',
+  ...['tokens', 'base', 'element', 'shell', 'page'].map((name) => `studio/packages/common/ui-kit/src/styles/${name}.css`)
+]
+if (needsPermission) { sourcePaths.push('studio/packages/common/ui-kit/src/host/permission.ts', 'studio/packages/common/ui-kit/src/host/config.ts', 'studio/packages/common/ui-kit/src/host/types.ts', 'studio/packages/common/config-center/src/login.mjs') }
+if (dataProviders.dict) { sourcePaths.push('studio/packages/common/ui-kit/src/host/dict.ts', 'studio/packages/common/ui-kit/src/features/account/dict.mjs') }
+if (dataProviders.user) { sourcePaths.push('studio/packages/common/ui-kit/src/host/user.ts') }
+if (hostedRoute) { sourcePaths.push('studio/packages/biz/scada-ui/src/host/source-route.mjs') }
+const stylePaths = sourcePaths.filter((name) => name.endsWith('.css'))
+const compactHostStyles = stylePaths.every((name) => !originals.has(name))
+for (const name of sourcePaths) {
+  if (compactHostStyles && name.endsWith('.css')) { continue }
+  if (!originals.has(name)) { pack.files.push({ path: name, content: fs.readFileSync(path.join(root, name), 'utf8') }) }
+}
+if (compactHostStyles) {
+  const styles = stylePaths.map((name) => {
+    const content = fs.readFileSync(path.join(root, name), 'utf8')
+    if (/@import\b|url\s*\(/i.test(content)) { throw new Error(`主题样式含相对资源，不能合并：${name}`) }
+    return `/* 原始样式：${name} */\n${content}`
+  })
+  pack.files.push({ path: `${base}/host-styles.css`, content: styles.join('\n') })
+}
+if (dataProviders.dict || dataProviders.user) {
+  pack.files.push({ path: `${base}/data-providers.ts`, content: `import { shallowRef } from 'vue'
+${dataProviders.dict ? `import { configureHostDict } from '../studio/packages/common/ui-kit/src/host/dict.ts'
+import { parseDictDataList } from '../studio/packages/common/ui-kit/src/features/account/dict.mjs'
+const dictionary = shallowRef<Record<string, any[]>>({})
+let pending: Promise<void> | undefined
+async function loadDictOptions() {
+  if (pending) { return pending }
+  pending = (async () => {
+    const value = await globalThis.scada.invokeApi('${dictApi.code}', {})
+    if (disposed) { return }
+    if (!Array.isArray(value) || value.some((item) => !item || typeof item.dictType !== 'string' || !item.dictType.trim() || !['string', 'number', 'boolean'].includes(typeof item.value))) { throw new Error('字典响应结构不正确') }
+    dictionary.value = Object.fromEntries(parseDictDataList(value))
+  })()
+  try { await pending } finally { pending = undefined }
+}
+configureHostDict({ getDictMap: () => dictionary.value, getDictOptions: (type) => dictionary.value[type], loadDictOptions, resetDict: loadDictOptions })` : ''}
+${dataProviders.user ? `import { configureHostUser } from '../studio/packages/common/ui-kit/src/host/user.ts'
+const profile = shallowRef<any>(null)
+configureHostUser({ useUserStore: () => ({
+  get user() { if (!profile.value) { throw new Error('用户信息尚未就绪') }; return profile.value },
+  setUserNicknameAction: (nickname) => { if (profile.value) { profile.value = { ...profile.value, nickname } } },
+  setUserAvatarAction: (avatar) => { if (profile.value) { profile.value = { ...profile.value, avatar } } }
+}) })` : ''}
+let disposed = false
+export async function loadDataProviders(permission: unknown) {
+${dataProviders.user ? `  const user = (permission as any)?.user
+  if (!user || !['number', 'string'].includes(typeof user.id) || typeof user.nickname !== 'string' || typeof user.avatar !== 'string') { throw new Error('权限响应缺少真实用户资料') }
+  profile.value = { ...user }` : ''}
+${dataProviders.dict ? '  await loadDictOptions()' : ''}
+}
+export function clearDataProviders() {
+  disposed = true
+${dataProviders.dict ? '  dictionary.value = {}' : ''}
+${dataProviders.user ? '  profile.value = null' : ''}
+}
+` })
+}
+if (needsPermission) {
+  const state = `${base}/permission-state.ts`
+  pack.files.push({ path: state, content: `import { shallowRef } from 'vue'
+const snapshot = shallowRef({ permissions: [] as string[], roles: [] as string[] })
+export const getSessionState = () => snapshot.value
+export function installPermissionSnapshot(value: unknown) {
+  const next = value as { permissions?: unknown; roles?: unknown }
+  if (!next || !Array.isArray(next.permissions) || !Array.isArray(next.roles) || !next.permissions.every((item) => typeof item === 'string') || !next.roles.every((item) => typeof item === 'string')) { throw new Error('权限响应结构不正确') }
+  snapshot.value = { permissions: [...next.permissions], roles: [...next.roles] }
+}
+export const clearPermissionSnapshot = () => { snapshot.value = { permissions: [], roles: [] } }
+` })
+  const permissionSource = 'studio/packages/common/ui-kit/src/utils/permission.ts'
+  const original = fs.readFileSync(path.join(root, permissionSource), 'utf8')
+  const relative = path.posix.relative(path.posix.dirname(permissionSource), state)
+  const ast = ts.createSourceFile(permissionSource, original, ts.ScriptTarget.Latest, true)
+  const targets = new Map([['@ui-kit/host/config', '../host/config.ts'], ['./auth', relative]])
+  const edits = ast.statements.filter(ts.isImportDeclaration).filter((node) => targets.has(node.moduleSpecifier.text)).map((node) => ({ start: node.moduleSpecifier.getStart(ast) + 1, end: node.moduleSpecifier.end - 1, value: targets.get(node.moduleSpecifier.text) }))
+  if (edits.length !== 2) { throw new Error('原权限模块依赖面已变化，需要重新审阅适配') }
+  let content = original
+  for (const edit of edits.sort((a, b) => b.start - a.start)) { content = content.slice(0, edit.start) + edit.value + content.slice(edit.end) }
+  const existing = pack.files.find((file) => file.path === permissionSource)
+  if (existing) { existing.content = content } else { pack.files.push({ path: permissionSource, content }) }
+}
+const { createGenerator, presetWind3 } = await import(pathToFileURL(require.resolve('unocss')))
+const uno = await createGenerator({ presets: [presetWind3()] })
+const utility = await uno.generate(pack.files.map((file) => file.content).join('\n'))
+pack.files.push({ path: `${base}/utilities.css`, content: utility.css })
+const cssNames = new Set(['base'])
+for (const file of pack.files) {
+  for (const match of file.content.matchAll(/\bEl([A-Z]\w*)\b/g)) {
+    const component = match[1].replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+    const name = `el-${component}`
+    if (fs.existsSync(path.join(root, 'ui/node_modules/element-plus/theme-chalk', `${name}.css`))) { cssNames.add(name) }
+  }
+}
+const componentStyles = [...cssNames].sort().map((name) => `import 'element-plus/theme-chalk/${name}.css'`).join('\n')
+const hostStyles = compactHostStyles ? "import './host-styles.css'" : stylePaths.map((name) => `import '../${name}'`).join('\n')
+const needsPinia = Boolean(pack.npmDependencies.pinia)
+const source = `<script setup lang="ts">
+import { getCurrentInstance, onMounted, onUnmounted, ref } from 'vue'
+${needsPinia ? "import { createPinia, disposePinia } from 'pinia'" : ''}
+${hostedRoute ? "import { installSourceRouteProvider } from '../studio/packages/biz/scada-ui/src/host/source-route.mjs'" : ''}
+import { createI18n } from 'vue-i18n'
+import { addCollection, renderSVG, scan } from '@iconify/iconify'
+import Page from '../${child}'
+import { copyMessages } from '../studio/packages/common/ui-kit/src/locales/index.ts'
+import { messages as compatMessages } from '../studio/packages/common/ui-kit/src/compat/messages.ts'
+import { configureHostI18n, configureHostLocale } from '../studio/packages/common/ui-kit/src/host/i18n.ts'
+import { configureIconRenderer } from '../studio/packages/common/ui-kit/src/host/icon-renderer.ts'
+${needsPermission ? `import { configureHostPermission } from '../studio/packages/common/ui-kit/src/host/permission.ts'
+import { checkPermi, checkRole } from '../studio/packages/common/ui-kit/src/utils/permission.ts'
+import { installPermissionSnapshot, clearPermissionSnapshot } from './permission-state.ts'` : ''}
+${dataProviders.dict || dataProviders.user ? "import { loadDataProviders, clearDataProviders } from './data-providers.ts'" : ''}
+import './utilities.css'
+${componentStyles}
+${hostStyles}
+// 每个沙箱拥有独立应用提供者；不接触父窗口存储或令牌。
+defineOptions({ inheritAttrs: false, __sourceEmits: Page.emits, __sourceProps: Page.props })
+const app = getCurrentInstance()!.appContext.app
+${needsPinia ? 'const pinia = createPinia()' : ''}
+${hostedRoute ? `const routeProvider = installSourceRouteProvider(app, globalThis.scada)
+const routeReady = routeProvider.ready
+const routeViewKey = routeProvider.viewKey
+const routeError = routeProvider.error
+onUnmounted(routeProvider.dispose)` : ''}
+const i18n = createI18n({ legacy: false, locale: 'zh-CN', flatJson: true, messages: { 'zh-CN': { ...copyMessages(), ...compatMessages } } })
+${needsPinia ? 'app.use(pinia)' : ''}
+
+app.use(i18n)
+${needsReady ? `const permissionReady = ref(false)
+const permissionError = ref('')
+let disposed = false
+${needsPermission ? `clearPermissionSnapshot()
+configureHostPermission({ checkPermi, checkRole })
+app.config.globalProperties.$hasPermi = checkPermi
+app.config.globalProperties.$hasRole = checkRole` : ''}
+onMounted(async () => {
+  try {
+    const permission = ${needsPermission || dataProviders.user ? `await globalThis.scada.invokeApi('${permissionApi.code}', {})` : 'undefined'}
+    if (disposed) { return }
+    ${needsPermission ? 'installPermissionSnapshot(permission)' : ''}
+    ${dataProviders.dict || dataProviders.user ? 'await loadDataProviders(permission)' : ''}
+    if (disposed) { return }
+    permissionReady.value = true
+  } catch (error) { if (!disposed) { permissionError.value = error instanceof Error ? error.message : String(error) } }
+})
+onUnmounted(() => { disposed = true; ${needsPermission ? 'clearPermissionSnapshot();' : ''} ${dataProviders.dict || dataProviders.user ? 'clearDataProviders();' : ''} })` : ''}
+configureHostI18n((key) => String(i18n.global.t(key)))
+configureHostLocale(() => 'zh-CN')
+for (const collection of ${JSON.stringify(icons.map((item) => item.data))}) { addCollection(collection) }
+configureIconRenderer({ renderSVG })
+onMounted(() => scan())
+${needsPinia ? 'onUnmounted(() => disposePinia(pinia))' : ''}
+</script>
+<template><main class="page-source-adapter">${hostedRoute ? `${needsReady ? '<p v-if="permissionError" role="alert">{{ permissionError }}</p>' : ''}<p ${needsReady ? 'v-else-if' : 'v-if'}="routeError" role="alert">{{ routeError }}</p><Page v-else-if="${needsReady ? 'permissionReady && ' : ''}routeReady" :key="routeViewKey" v-bind="$attrs" /><p v-else role="status">等待宿主页面上下文</p>` : needsReady ? '<p v-if="permissionError" role="alert">{{ permissionError }}</p><Page v-else-if="permissionReady" v-bind="$attrs" />' : '<Page v-bind="$attrs" />'}</main></template>
+<style>.page-source-adapter{min-height:100%;padding:12px;box-sizing:border-box;background:var(--el-bg-color-page,#f5f7fa);color:var(--el-text-color-primary,#303133)}</style>`
+pack.files.push({ path: wrapper, content: source })
+pack.entry = wrapper
+for (const name of ['element-plus', ...(needsPinia ? ['pinia'] : []), ...(hostedRoute ? ['vue-router'] : []), 'vue-i18n', '@iconify/iconify']) { pack.npmDependencies[name] = JSON.parse(fs.readFileSync(path.join(root, 'ui/node_modules', name, 'package.json'), 'utf8')).version }
+fs.writeFileSync(file, JSON.stringify(pack))
+fs.writeFileSync(path.join(output, `${id}-providers.json`), JSON.stringify({ originalEntry: child, generatedEntry: wrapper, icons: icons.map(({ data, ...entry }) => entry), styles: [...cssNames], utilitySha256: crypto.createHash('sha256').update(utility.css).digest('hex'), sourceProvenance: sourcePaths.map((name) => ({ path: name, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex') })), localeSource: 'studio/packages/common/ui-kit/src/locales/index.ts', localRoute: null, routeProvider: hostedRoute ? 'host-route-facade' : 'none', routeCapabilities, dataProviders: { ...dataProviders, dictApiCode: dataProviders.dict ? dictApi.code : null, userSource: dataProviders.user ? '/system/auth/get-permission-info#user' : null }, permission: needsPermission ? { apiCode: permissionApi.code, checksSource: 'studio/packages/common/ui-kit/src/utils/permission.ts', initialState: 'deny', identityChange: 'sandbox-recreated' } : null, crossPageNavigation: hostedRoute ? 'host-router-authorized' : 'not-required', credentialAccess: false }, null, 2))
+console.log(JSON.stringify({ entry: child, files: pack.files.length, styles: cssNames.size, icons: iconNames.size }))

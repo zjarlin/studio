@@ -10,7 +10,7 @@ const mode = ref<'industrial' | 'primitive'>('industrial')
 
 <template>
   <section
-    v-meta="{ parentName: '组态', name: '文字生成 3D' }"
+    v-meta="{ parent: '/scada', parentName: '组态', name: '文字生成 3D' }"
     class="text-to-3d-page"
   >
     <el-radio-group v-model="mode" size="small" class="mode-switch" aria-label="文字生成 3D 模式">

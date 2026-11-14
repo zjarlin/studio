@@ -150,7 +150,9 @@ export const HTML_LIVE_BASE_STYLE: string
 export const HTML_LIVE_MESSAGE: string
 /** 图元 → 宿主的消息通道名。 */
 export const HTML_LIVE_REPLY: string
-/** 注入到实时文档里的桥接脚本（scada.onMessage / emit / latest / ready）。 */
+/** invokeApi(code, JSON) → Promise<JSON|Blob>；saveFile(原Blob, 文件名, MIME?) → Promise<void>，票据单次有效。 */
+/** exportFile(自生成Blob, UTF-8文件名, MIME?) → Promise<void>；16MiB单文件，4份/32MiB并发，宿主保存。 */
+/** uploadApi(code, FormData, JSON变量?) → Promise<宿主upload原响应>；文件与字符串按原顺序保留。 */
 export function htmlLiveBridgeScript(): string
 
 /** 源码 → 可直接塞进 <iframe srcdoc> 的完整文档（保留 <script>，其余仍走白名单）。 */

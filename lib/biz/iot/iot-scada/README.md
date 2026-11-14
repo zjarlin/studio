@@ -14,4 +14,4 @@
 
 ## 图元源码包持久化
 
-HTML 图元可同时保存 `html.source` 编译产物、旧 `html.vueSource` 与可编辑的 `html.sourcePackage`。源码包 version 固定 1，包含 Vue 入口、声明的 vue/echarts 依赖和原文文件集；最多 32 文件、单文件 128 KiB、总源码 512 KiB，字节按 UTF-8 计算，资产总限额仍为 4 MiB。原文直接随 JSON 资产持久化，后端仅验证，不编译或执行；具体路径与字段约束见 [AGENTS.md](AGENTS.md)。
+HTML 图元可同时保存 `html.source` 编译产物、旧 `html.vueSource` 与可编辑的 `html.sourcePackage`。源码包 version 固定 1，包含 Vue 入口、声明的 vue/echarts 依赖和原文文件集；最多 128 文件、单文件 128 KiB、总源码 768 KiB，字节按 UTF-8 计算，资产总限额仍为 4 MiB。原文直接随 JSON 资产持久化，后端仅验证，不编译或执行；具体路径与字段约束见 [AGENTS.md](AGENTS.md)。

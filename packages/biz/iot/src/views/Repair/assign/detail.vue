@@ -1,6 +1,7 @@
 <template>
   <ContentWrap
     v-meta="{
+      parent: '/Repair',
       parentName: '维修管理',
       name: '维修指派详情',
       hidden: true,

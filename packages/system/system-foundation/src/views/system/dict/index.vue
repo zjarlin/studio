@@ -1,7 +1,7 @@
 <template>
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '字典管理' }"
+    v-meta="{ parent: '/system', parentName: '系统管理', name: '字典管理' }"
   >
     <el-form
       ref="queryFormRef"

@@ -76,3 +76,18 @@ node --test test/*.test.mjs   # 54 项：取值路径、curl 解析、OpenAPI �
 类型检查与构建随宿主 `ui` 一起跑（`npx vue-tsc`、`pnpm run build`）。
 
 矩阵布局与卡片外壳复用 `@zjarlin/ui-kit` 的 `CardMatrix` / `ContentCard`，宿主需提供该 peer 及 `@ui-kit` 源码别名。
+
+## 宿主相对接口与图元请求桥
+
+接口资产缺省 `transport: 'external'`，原 HTTP(S) 服务端网关行为不变。`transport: 'host'` 使用当前宿主已注入的请求客户端，保留当前登录、租户及目标业务端点鉴权；地址必须是 `/` 开头的根相对业务路径，不接受 origin、双斜杠、反斜杠、目录穿越或片段。host 声明不允许 `headers`、`body`、凭据和任意客户端选项。
+
+```json
+{"transport":"host","method":"GET","url":"/iot/items/{{id}}","params":"{{params}}"}
+{"transport":"host","method":"POST","url":"/iot/items","data":"{{data}}"}
+```
+
+`params` / `data` 是 JSON 模板。完整 `"{{key}}"` 保留变量原 JSON 类型；可以嵌套在对象与数组中。URL 占位符仅接受标量并逐项编码一次；缺变量直接拒绝，永不执行源码表达式。`hostApiRequest` 只返回 method/url/params/data，变量中的同名字段不会成为客户端配置。
+
+画布作者通过 `await scada.invokeApi(code, variables)` 请求，成功得到宿主客户端已解包的 JSON 业务值（外部非 JSON 响应为字符串）；业务错误、超时、身份切换、文档变化和卸载均拒绝 Promise。宿主按当前会话重新读取已保存 API code，不接受作者指定 URL；iframe 仍为 `sandbox="allow-scripts"`，网络 CSP 不放宽。旧 `invokeProjectApi` 的轮询调用仍保留 status/body 输出契约。
+
+模型验证：`node --test studio/packages/common/online-openapi/test/*.test.mjs`。浏览器验证在宿主目录运行 `CHROME_EXECUTABLE=<chrome> node scripts/verify-host-symbol-api.mjs`；`HOST_API_NEGATIVE=1` 只在验收转换中丢弃 params，应使 GET 参数具名检查失败。隔离 HTTP 夹具不能替代生产权限验收。

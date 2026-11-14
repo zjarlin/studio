@@ -64,7 +64,7 @@ const error = ref('')
 const hint = ref('')
 const warnings = ref<string[]>([])
 const proposal = shallowRef<DrawingScene>()
-const model = shallowRef<IndustrialScene>(props.savedScene)
+const model = shallowRef<IndustrialScene | undefined>(props.savedScene)
 /**
  * 「图元 → 设备族」的覆盖项。默认值来自图元库声明（`equipmentType`）或
  * `SYMBOL_EQUIPMENT_TYPES`，这里只存用户改过的那些：
@@ -92,6 +92,17 @@ const mappableSymbols = computed(() => {
     .filter((item): item is { code: string; name: string; fallback: EquipmentType } => Boolean(item))
     .sort((a, b) => a.code.localeCompare(b.code))
 })
+/** 宿主持久化值在转换边界验证，避免将任意字符串当成合法设备族。 */
+function checkedMapping(value: Record<string, string>): Record<string, EquipmentType> {
+  const result: Record<string, EquipmentType> = {}
+  for (const [code, type] of Object.entries(value)) {
+    const valid = EQUIPMENT_TYPES.find((entry) => entry === type)
+    if (!valid) throw new Error(`symbolMapping.${code}: ${type}`)
+    result[code] = valid
+  }
+  return result
+}
+
 function setMapping(code: string, value: string) {
   hint.value = ''
   const next = { ...mapping.value }
@@ -122,7 +133,7 @@ function reconvert() {
     const converted = drawingToIndustrial(
       props.scene,
       props.catalog,
-      Object.keys(mapping.value).length ? { symbolMapping: mapping.value } : undefined
+      Object.keys(mapping.value).length ? { symbolMapping: checkedMapping(mapping.value) } : undefined
     )
     model.value = converted.document
     warnings.value = converted.warnings
@@ -245,7 +256,7 @@ usePageAgent({
           }
         : null,
       // 用户在图元→设备族面板里做过的覆盖：助手改 3D 时必须沿用，不能自己另选一套。
-      symbolMapping: mapping.value
+      symbolMapping: checkedMapping(mapping.value)
     }
   },
   tools: [
@@ -441,7 +452,7 @@ function convert() {
     const converted = drawingToIndustrial(
       props.scene,
       props.catalog,
-      Object.keys(overrides).length ? { symbolMapping: overrides } : undefined
+      Object.keys(overrides).length ? { symbolMapping: checkedMapping(overrides) } : undefined
     )
     begin()
     model.value = converted.document

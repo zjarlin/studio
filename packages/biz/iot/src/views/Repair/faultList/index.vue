@@ -2,6 +2,7 @@
   <ContentWrap
     v-meta:id="'Fault-faultList'"
     v-meta="{
+      parent: '/Repair',
       parentName: '维修管理',
       name: '故障上报记录',
       hidden: true,

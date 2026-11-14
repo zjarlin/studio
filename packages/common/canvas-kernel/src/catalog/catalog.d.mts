@@ -96,6 +96,10 @@ export interface SymbolDefinition {
   parts: SymbolPart[]
   ports: SymbolPort[]
   signals: string[]
+  /** 资产 API 提供的来源版本；快照始终携带完整定义。 */
+  assetVersion?: { id: string; revision: number }
+  /** 不依赖业务场景类型的有界 JSON 组合；消费方负责业务字段适配。 */
+  composition?: SymbolComposition
   /**
    * 默认编译成的 3D 设备族；仪表与管段没有对应族，因此不写。
    * 名单与 3D DSL 的 `EQUIPMENT_TYPES` 逐字对齐，测试会校验两边不漂移。
@@ -114,6 +118,25 @@ export interface SymbolDefinition {
    * 因此资产里不放可执行代码；没有该组件的宿主按 parts 绘制。
    */
   component?: { key: string }
+}
+export interface SymbolComposition {
+  version: 1
+  /** 公开端口指向本层子节点的端口，锚点与语义由子端口派生。 */
+  portMappings?: CompositionPortMapping[]
+  scene: {
+    version: 1
+    width: number
+    height: number
+    nodes: Record<string, unknown>[]
+    shapes: Record<string, unknown>[]
+    connections: Record<string, unknown>[]
+  }
+  definitions: SymbolDefinition[]
+}
+export interface CompositionPortMapping {
+  id: string
+  node: string
+  port: string
 }
 export type SymbolState = 'idle' | 'running' | 'alarm' | 'offline'
 export const INDUSTRIAL_SYMBOLS: SymbolDefinition[]

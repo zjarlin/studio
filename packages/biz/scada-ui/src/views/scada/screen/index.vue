@@ -8,6 +8,6 @@ defineOptions({ name: 'ScadaScreenIndex' })
 
 <template>
   <ProjectWorkspace
-    v-meta="{ parentName: '组态', name: '画面工作台' }"
+    v-meta="{ parent: '/scada', parentName: '组态', name: '画面工作台' }"
   />
 </template>

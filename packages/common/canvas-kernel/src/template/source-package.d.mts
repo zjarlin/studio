@@ -4,6 +4,7 @@ export interface SymbolSourcePackage {
   entry: string
   files: SourcePackageFile[]
   dependencies: Array<'vue' | 'echarts'>
+  npmDependencies?: Record<string, string>
 }
 export interface SourcePackageDiagnostic {
   code: string
@@ -18,4 +19,4 @@ export class SourcePackageError extends Error {
 }
 export const SOURCE_PACKAGE_LIMITS: Readonly<{ files: number; fileBytes: number; totalBytes: number }>
 export function validateSourcePackage(value: unknown): SymbolSourcePackage
-export function resolvePackageImport(sourcePackage: SymbolSourcePackage, importer: string, specifier: string): { kind: 'runtime' | 'file'; id: string }
+export function resolvePackageImport(sourcePackage: SymbolSourcePackage, importer: string, specifier: string): { kind: 'runtime' | 'file' | 'npm'; id: string }

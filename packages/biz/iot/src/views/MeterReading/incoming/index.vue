@@ -16,15 +16,16 @@
     这条声明的默认值只是「初始值」，人工覆盖才是同步时压得住结论的那一层。
 
     页面文件与 pages.ts 的注册都不动：组件仍在产物里，恢复时去掉这三个字段、
-    按上面那份迁移的注释把库改回来即可。这条锚点仍兼任「抄表管理」目录的 URL 来源
-    （同组其它页面只写 parentName，自动复用这里的 /MeterReading），所以 path / parent 不能删。
+    按上面那份迁移的注释把库改回来即可。「抄表管理」目录的 URL 由本页与同目录其它页面
+    各自写的 parent: '/MeterReading' 一起钉住（不靠别人），所以 path / parent 不能删；
+    本页恢复显示时把 hidden / disabled 去掉即可。
   -->
   <el-row
     v-meta="{
+      parent: '/MeterReading',
       parentName: '抄表管理',
       name: '数据入库',
       path: '/MeterReading/incoming',
-      parent: '/MeterReading',
       hidden: true,
       disabled: true,
       button: false

@@ -32,6 +32,7 @@ import RuntimeEntryPanel from './RuntimeEntryPanel.vue'
 import RuntimeControls from './RuntimeControls.vue'
 import ProjectResources from '../project-assets/ProjectResources.vue'
 import WorkshopPanel from './WorkshopPanel.vue'
+import PublishPageDialog from '../published-pages/PublishPageDialog.vue'
 
 const { t } = useI18n()
 // 所有集合入口共用现有工具状态与 URL，画面卡片进入同一编辑器。
@@ -391,6 +392,13 @@ async function importBundle(event: Event) {
       </div>
       <div class="editor-tools">
         <slot name="toolbar-extra" />
+        <PublishPageDialog
+          v-if="tool === 'drawing' && selectedView && mode === 'edit'"
+          :screen-code="selectedViewId"
+          :screen-name="selectedView.name"
+          :state-revision="drawingRef?.getSavedRevision() ?? ''"
+          :disabled="editorDirty || drawingSaving || busy"
+        />
         <span v-if="editorDirty" class="unsaved-indicator">{{ t('scada.unsavedDrawing') }}</span>
         <ElButton
           v-if="tool === 'drawing'"

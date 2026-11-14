@@ -1,15 +1,15 @@
 <template>
   <!-- 搜索 -->
   <!--
-    「基础设施」目录的 URL 由这一条锚定：同组其余页面只写 parentName，自动复用它的路径。
-    这一条一改，整个目录的路径就变了（后端已保存的菜单路径也要跟着迁移），不要随手删。
+    「基础设施」目录下每个页面都自带 parent: '/…'（拆包 / 缺包时目录 URL 不跟着漂），
+    所以这里的 path 只管本页 URL；改它不会动别的页面，也不会动目录。
   -->
   <ContentWrap
     v-meta="{
+      parent: '/infra',
       parentName: '基础设施',
       name: '文件管理',
-      path: '/infra/file',
-      parent: '/infra'
+      path: '/infra/file'
     }"
   >
     <el-form

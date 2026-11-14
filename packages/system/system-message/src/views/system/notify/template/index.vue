@@ -2,7 +2,7 @@
 
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '站内信模板' }"
+    v-meta="{ parent: '/system', parentName: '系统管理', name: '站内信模板' }"
   >
     <el-form
       class="-mb-15px"

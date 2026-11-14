@@ -1,6 +1,7 @@
 <template>
   <div
     v-meta="{
+      parent: '/iot',
       parentName: '物联网',
       name: '插件详情',
       path: '/iot/plugin/detail/:id',

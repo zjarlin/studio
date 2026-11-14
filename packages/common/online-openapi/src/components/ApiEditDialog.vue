@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ApiForm } from '../composables/use-api-library'
+import { apiTestUnavailableReason } from '../composables/use-api-library'
 
 // 接口资产编辑器：方法、URL、请求头、请求体与测试变量。
 // 保存/测试由 use-api-library 统一处理，对话框只收集字段。
@@ -23,6 +24,7 @@ const visible = computed({
   get: () => props.modelValue,
   set: (value: boolean) => emit('update:modelValue', value)
 })
+const testUnavailableReason = computed(() => apiTestUnavailableReason(props.form))
 
 function addHeader() {
   props.form.headers.push({ name: '', value: '' })
@@ -45,8 +47,15 @@ function removeHeader(index: number) {
         <input v-model="form.code" :disabled="saving || existing" placeholder="api_alarm_hook" />
       </label>
       <label>
+        请求通道
+        <select v-model="form.transport" aria-label="请求通道" :disabled="saving">
+          <option value="external">外部 HTTP（服务端网关）</option>
+          <option value="host">当前宿主（保留登录与租户）</option>
+        </select>
+      </label>
+      <label>
         方法
-        <select v-model="form.method" :disabled="saving">
+        <select v-model="form.method" aria-label="方法" :disabled="saving">
           <option v-for="method in methods" :key="method" :value="method">{{ method }}</option>
         </select>
       </label>
@@ -58,12 +67,26 @@ function removeHeader(index: number) {
           placeholder="https://example.com/hook/{{deviceId}}"
         />
       </label>
+      <label v-if="form.transport === 'host'">
+        请求内容
+        <select v-model="form.requestType" aria-label="请求内容" :disabled="saving">
+          <option value="json">JSON</option>
+          <option value="multipart" :disabled="form.method !== 'POST'">文件表单（POST）</option>
+        </select>
+      </label>
+      <label v-if="form.transport === 'host'">
+        响应
+        <select v-model="form.responseType" aria-label="响应" :disabled="saving">
+          <option value="json">JSON</option>
+          <option value="blob" :disabled="form.method !== 'GET'">下载文件（GET）</option>
+        </select>
+      </label>
       <label class="api-form__wide">
         说明
         <input v-model="form.description" :disabled="saving" placeholder="可选，最多 200 字" />
       </label>
 
-      <div class="api-form__wide api-form__headers">
+      <div v-if="form.transport !== 'host'" class="api-form__wide api-form__headers">
         <div class="api-form__heading">
           <strong>请求头</strong>
           <button type="button" :disabled="saving" @click="addHeader">添加</button>
@@ -76,10 +99,21 @@ function removeHeader(index: number) {
         <p v-if="!form.headers.length" class="api-form__hint">没有自定义请求头；JSON 请求体会自动带 Content-Type。</p>
       </div>
 
-      <label class="api-form__wide">
+      <template v-if="form.transport === 'host'">
+        <label class="api-form__wide">查询参数模板（JSON）
+          <textarea v-model="form.params" :disabled="saving" rows="3" placeholder='"{{params}}"' />
+        </label>
+        <label class="api-form__wide">请求数据模板（JSON）
+          <textarea v-model="form.data" aria-label="请求数据模板（JSON）" :disabled="saving" rows="3" placeholder='"{{data}}"' />
+          <span v-if="form.requestType === 'multipart' || ['GET', 'HEAD'].includes(form.method)" class="api-form__hint">当前请求不允许数据模板；请清空后保存。</span>
+        </label>
+        <p class="api-form__wide api-form__hint">URL 使用 / 开头的业务路径。完整占位符保留 JSON 类型；认证和租户由当前会话提供，不能自定义请求头。</p>
+      </template>
+      <label v-else class="api-form__wide">
         请求体
         <textarea
           v-model="form.body"
+          aria-label="请求体"
           :disabled="saving || ['GET', 'HEAD'].includes(form.method)"
           rows="5"
           placeholder='{"deviceId":"{{deviceId}}","active":true}'
@@ -91,6 +125,7 @@ function removeHeader(index: number) {
         测试变量（JSON）
         <textarea v-model="form.testVariables" :disabled="testing" rows="3" />
       </label>
+      <p v-if="testUnavailableReason" class="api-form__wide api-form__hint">{{ testUnavailableReason }}</p>
       <div v-if="testResult || testError" class="api-form__wide api-form__result">
         <strong>{{ testError ? '测试失败' : '测试响应' }}</strong>
         <pre>{{ testError || testResult }}</pre>
@@ -98,7 +133,7 @@ function removeHeader(index: number) {
     </div>
     <template #footer>
       <ElButton @click="visible = false">取消</ElButton>
-      <ElButton :disabled="saving || testing" @click="emit('test')">
+      <ElButton :disabled="saving || testing || Boolean(testUnavailableReason)" @click="emit('test')">
         {{ testing ? '测试中…' : '保存并测试' }}
       </ElButton>
       <ElButton type="primary" :disabled="saving || testing" @click="emit('save')">

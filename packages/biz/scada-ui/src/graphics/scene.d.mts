@@ -36,6 +36,8 @@ export interface DrawingBinding {
 export interface DrawingNode {
   id: string
   symbol: string
+  /** 完整定义快照；旧文档省略时仍按目录解析。 */
+  symbolSnapshot?: SymbolDefinition
   x: number
   y: number
   scale: number
@@ -233,7 +235,8 @@ export function validateShapeOutput(
   fontSize?: number
 ): Required<ShapeOutput> | undefined
 export { validateShapeInput } from './input.mjs'
-export function validateScene(value: unknown, catalog?: SymbolDefinition[]): DrawingScene
+export function nodeSymbol(node: Pick<DrawingNode, 'symbol' | 'symbolSnapshot'>, catalog?: SymbolDefinition[]): SymbolDefinition
+export function validateScene(value: unknown, catalog?: SymbolDefinition[], options?: { local?: boolean }): DrawingScene
 export function applyDrawingCommands(
   scene: DrawingScene,
   commands: unknown,

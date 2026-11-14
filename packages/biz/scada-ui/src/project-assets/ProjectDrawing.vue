@@ -10,6 +10,7 @@ import type { ScadaAction } from '../types/scada'
 import request from '../host/request'
 import { useI18n } from '../host/i18n'
 import IndustrialLibrary from '../graphics/IndustrialLibrary.vue'
+import { mergeGlobalSymbols } from '../graphics/symbol-library/global-symbols'
 import {
   INDUSTRIAL_SYMBOLS,
   validateSymbolDefinition
@@ -37,6 +38,7 @@ import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
 import AssetReferences from '../graphics/asset-history/AssetReferences.vue'
 import AssetChanges from '../graphics/asset-history/AssetChanges.vue'
 import { scadaClient, type ScadaResource, type VariableReading } from '../workspace/desktop'
+import type { ScadaViewState } from '../workspace/view-store'
 import {
   ASSET_LIMIT_BYTES,
   measureContent,
@@ -120,6 +122,8 @@ async function executePluginActions(actions: ScadaAction[]) {
 const props = defineProps<{
   viewId: string
   mode: 'edit' | 'run'
+  /** 发布页面直接提供不可变快照，不回读资产草稿。 */
+  publishedState?: ScadaViewState
   plugins?: CanvasPlugin[]
   /** 告警定位后的图元高亮：只影响展示，不写入文档。 */
   highlightNode?: string
@@ -226,6 +230,7 @@ async function refreshFilterCategories() {
 }
 
 defineExpose({
+  getSavedRevision: () => revision.value,
   dispatch: dispatchEvent,
   save: saveCurrent,
   openDrawingFile,
@@ -458,7 +463,7 @@ const catalog = computed(() => [
   ...resources.value
     .filter((asset) => asset.kind === 'SYMBOL')
     .map((asset) =>
-      validateSymbolDefinition({ code: asset.code, name: asset.name, ...asset.content })
+      validateSymbolDefinition({ ...asset.content, code: asset.code, name: asset.name, assetVersion: { id: asset.id, revision: Number(asset.revision) } })
     )
 ])
 // 2D 图纸与 3D 场景任一处未保存都算脏：宿主据此阻止切画面/重载。
@@ -541,10 +546,10 @@ async function load(confirm = true) {
   loading.value = true
   error.value = ''
   try {
-    const state = await scadaClient.scadaViews({
+    const state = props.publishedState ?? (await scadaClient.scadaViews({
       id: props.viewId,
       action: 'read-drawing'
-    })
+    }))
     if (!state.document || !state.revision) {
       throw new Error(t('scada.drawingUnavailable'))
     }
@@ -825,6 +830,7 @@ onBeforeUnmount(() => {
       @action="executePluginActions"
       @input="requestShapeInput"
       @save="save"
+      @assets="resources = mergeGlobalSymbols(resources, $event)"
       @change="draft = $event"
       @dirty="drawingDirty = $event"
       @mode="emit('mode', $event)"

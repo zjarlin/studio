@@ -63,3 +63,9 @@
 `POST /iot/scada-asset/preview` 接受 `{ resource: ScadaResourceSave, arguments: [] }`，返回 `tenantRevision/evaluatedAt/result`；result 含值、质量、采样时间、错误与依赖变量读数。试算需要租户上下文和工程权限，已存资产按 `expectedRevision` 检查，依赖取本次读取的已保存版本。试算不要求开启后台运行、不初始化组态状态、不写资产、租约、最新值或历史，不写设备。`ScadaAssetPreview` 复用 TelemetryQueries 的数据库采样和有界 Node 解释器，最多并发两次。权限/身份错误沿用 403/404/409，语法、参数数量或运行错误显示为 BAD，不补零。`ScadaAssetPreviewTest` 与真实 Controller 测试覆盖停用、新建草稿、资产冲突、租户隔离、真实遥测质量和持久状态不变。
 
 
+
+### 全局图元
+
+图元目录使用 `GET/PUT /iot/scada-asset/symbols`，返回 `ScadaAsset[]`，无须当前租户。角色授予 `scada:symbol:access` 即可管理；已有工程权限兼容。历史、回收站、恢复及图元包使用 `/symbols/changes`、`/symbols/archived`、`/symbols/restore`、`/symbols/bundle`，具体请求见模块 AGENTS.md。变量、画面和执行接口仍沿用原租户与业务权限。
+
+迁移前运行 `V20261114_010000__global_symbols.sql` 中的冲突预检；同 code 旧图元完整保留并阻止唯一索引迁移，不自动重命名或覆盖。先解决冲突才能上线，不得跳过失败迁移。

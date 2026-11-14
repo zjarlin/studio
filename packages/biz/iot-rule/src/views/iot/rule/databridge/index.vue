@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap v-meta="{ parentName: '物联网', name: '数据桥接' }">
+  <ContentWrap v-meta="{ parent: '/iot', parentName: '物联网', name: '数据桥接' }">
     <!-- 搜索工作栏 -->
     <el-form
       ref="queryFormRef"

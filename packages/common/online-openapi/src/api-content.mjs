@@ -21,12 +21,19 @@ const API_FORBIDDEN_HEADERS = new Set([
  */
 export function validateApiContent(content) {
   if (!content || typeof content !== 'object' || Array.isArray(content)) throw new Error('接口内容应为对象')
-  const allowed = new Set(['method', 'url', 'headers', 'body', 'description'])
+  const allowed = new Set(['method', 'url', 'headers', 'body', 'description', 'transport', 'params', 'data', 'responseType', 'requestType'])
   if (Object.keys(content).some((key) => !allowed.has(key))) throw new Error('接口内容包含未支持字段')
   if (!API_METHODS.has(content.method)) throw new Error('接口方法只支持 GET、POST、PUT、PATCH、DELETE 或 HEAD')
   if (typeof content.url !== 'string' || !content.url.trim() || content.url.length > 2048) {
     throw new Error('接口地址需要 1 至 2048 个字符')
   }
+  const transport = content.transport ?? 'external'
+  if (!['external', 'host'].includes(transport)) throw new Error('接口 transport 只支持 external 或 host')
+  if (transport === 'host') {
+    validateHostApiContent(content)
+    return true
+  }
+  if ('params' in content || 'data' in content || 'responseType' in content || 'requestType' in content) throw new Error('外部接口不支持宿主 params/data/responseType/requestType 声明')
   const sample = content.url.replace(API_PLACEHOLDER, 'x')
   let url
   try {
@@ -58,4 +65,35 @@ export function validateApiContent(content) {
     if (typeof content.description !== 'string' || content.description.length > 200) throw new Error('接口说明不能超过 200 个字符')
   }
   return true
+}
+
+/** 宿主声明只保存纯 JSON 参数模板，不接受作者覆盖认证、租户或客户端配置。 */
+export function validateHostApiContent(content) {
+  if ('requestType' in content && !['json', 'multipart'].includes(content.requestType)) throw new Error('宿主请求只支持 json 或 multipart')
+  if (content.requestType === 'multipart' && (content.method !== 'POST' || 'data' in content || content.responseType === 'blob')) throw new Error('multipart只支持POST且不能配置data模板或blob响应')
+  if ('responseType' in content && !['json', 'blob'].includes(content.responseType)) throw new Error('宿主响应只支持 json 或 blob')
+  if (content.responseType === 'blob' && content.method !== 'GET') throw new Error('下载接口只支持 GET')
+  const sample = content.url.replace(API_PLACEHOLDER, 'x')
+  const path = sample.split('?')[0]
+  if (!sample.startsWith('/') || sample.startsWith('//') || /[\\\s#\x00-\x1f]/.test(sample) ||
+      /%(?:2f|5c|2e|25|00)/i.test(path) || path.split('/').some((part) => part === '.' || part === '..')) {
+    throw new Error('宿主接口必须使用安全的根相对路径')
+  }
+  if ('headers' in content || 'body' in content) throw new Error('宿主接口不能配置请求头或原始请求体')
+  if (['GET', 'HEAD'].includes(content.method) && 'data' in content) throw new Error('GET/HEAD 接口不能配置请求体')
+  if (content.description != null && (typeof content.description !== 'string' || content.description.length > 200)) throw new Error('接口说明不能超过 200 个字符')
+  const check = (item, depth = 0) => {
+    if (depth > 16) throw new Error('接口参数模板层级过深')
+    if (item === null || ['string', 'boolean'].includes(typeof item) || (typeof item === 'number' && Number.isFinite(item))) return
+    if (!item || typeof item !== 'object' || (!Array.isArray(item) && ![Object.prototype, null].includes(Object.getPrototypeOf(item)))) throw new Error('接口参数模板必须是 JSON')
+    for (const [key, value] of Object.entries(item)) {
+      if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new Error('接口参数模板包含保留字段')
+      check(value, depth + 1)
+    }
+  }
+  for (const key of ['params', 'data']) {
+    if (!(key in content)) continue
+    check(content[key])
+    if (JSON.stringify(content[key]).length > 65536) throw new Error('接口参数模板不能超过 64 KiB')
+  }
 }

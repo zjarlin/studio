@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import vm from 'node:vm'
 import {
   evaluateHtmlSymbolScript,
   htmlSymbolFragment,
@@ -10,12 +11,31 @@ import {
   sanitizeHtmlSymbol,
   sanitizeHtmlSymbolLive,
   htmlLiveDocument,
+  htmlLiveBridgeScript,
   htmlSymbolPageOf,
   htmlSymbolPageFit,
   htmlSymbolPageStyle,
   htmlSymbolPageBaseStyle,
   htmlSymbolLiveViewport
 } from './html-symbol.mjs'
+
+test('invokeApi递归脱Proxy，省略对象undefined且保留JSON类型，循环和函数显式拒绝', async () => {
+  const messages = [], listeners = []
+  const parent = { postMessage: value => messages.push(structuredClone(value)) }
+  const context = vm.createContext({
+    parent, Blob, setTimeout: () => 1, clearTimeout() {}, addEventListener() {},
+    window: { addEventListener: (type, listener) => { if (type === 'message') listeners.push(listener) } },
+    document: { addEventListener() {}, documentElement: { addEventListener() {} } }
+  })
+  vm.runInContext(htmlLiveBridgeScript(), context)
+  const result = vm.runInContext(`window.scada.invokeApi('query', new Proxy({params:new Proxy({name:undefined,page:2,active:true,empty:null,tags:['a',undefined],alarmTime:[]},{})},{}))`, context)
+  assert.deepEqual(messages[0].variables, { params: { page: 2, active: true, empty: null, tags: ['a', null], alarmTime: [] } })
+  for (const listener of listeners) listener({ source: parent, data: { channel: 'scada:html-symbol', kind: 'api-result', requestId: messages[0].requestId, ok: true, value: 'done' } })
+  assert.equal(await result, 'done')
+  await assert.rejects(vm.runInContext(`(()=>{const value={};value.self=value;return window.scada.invokeApi('query',value)})()`, context), /循环/)
+  await assert.rejects(vm.runInContext(`window.scada.invokeApi('query',{callback(){}})`, context), /JSON/)
+  assert.equal(messages.length, 1)
+})
 
 test('取值脚本按行执行并可引用前面的结果', () => {
   const values = evaluateHtmlSymbolScript(
@@ -28,6 +48,26 @@ test('取值脚本按行执行并可引用前面的结果', () => {
     { temp: 1, url: 'http://a//b' }
   )
   assert.deepEqual(htmlSymbolScriptVariables('a = 1\nB = a + 1\nA = 2'), ['a', 'B', 'A'])
+})
+
+test('组件事件复用CHANGE并保留代理数据，函数循环和超预算显式拒绝', () => {
+  const messages = []
+  const context = vm.createContext({
+    parent: { postMessage: value => messages.push(structuredClone(value)) }, Blob,
+    setTimeout: () => 1, clearTimeout() {}, addEventListener() {}, window: { addEventListener() {} },
+    document: { addEventListener() {}, documentElement: { addEventListener() {} } }
+  })
+  vm.runInContext(htmlLiveBridgeScript(), context)
+  vm.runInContext(`window.scada.emitComponent('update:address',[new Proxy({offset:12,enabled:false,optional:undefined},{}),'输入'])`, context)
+  assert.equal(messages[0].type, 'CHANGE')
+  assert.deepEqual(messages[0].detail, { source: 'component', event: 'update:address', args: [{ offset: 12, enabled: false }, '输入'] })
+  for (const source of [
+    `window.scada.emitComponent('change',[()=>1])`,
+    `(()=>{const value={};value.self=value;window.scada.emitComponent('change',[value])})()`,
+    `window.scada.emitComponent('change',['x'.repeat(65537)])`,
+    `window.scada.emitComponent('',[])`
+  ]) assert.throws(() => vm.runInContext(source, context))
+  assert.equal(messages.length, 1)
 })
 
 test('取值脚本只接受 name = 表达式，不做任意 JS', () => {

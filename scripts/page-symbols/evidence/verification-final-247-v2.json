@@ -1,0 +1,54 @@
+{
+  "status": "partial-migration-verified",
+  "artifact": "/opt/page-symbol-assets-20261113/output/import-bundle-final-247-v2.json",
+  "sha256": "bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c",
+  "originalEntries": 405,
+  "compiledEntries": 247,
+  "blockedEntries": 158,
+  "assets": {
+    "SYMBOL": 248,
+    "SCREEN": 248,
+    "API": 412
+  },
+  "browser": {
+    "verifiedAssets": 18,
+    "groups": 9,
+    "checks": 42,
+    "scope": "Original page/component source with fixture business data; does not verify all compiled entries or production APIs."
+  },
+  "database": {
+    "exitCode": 0,
+    "testDurationMilliseconds": 159213,
+    "log": "/tmp/symbol-final-247-v2-bounded-db-20261114.log",
+    "checks": [
+      "Controller import",
+      "SQLite physical reopen",
+      "Full content comparison",
+      "Idempotent import",
+      "Global symbol sharing",
+      "Business tenant isolation"
+    ],
+    "testTimeoutSeconds": 300
+  },
+  "integration": {
+    "models": {
+      "passed": 73,
+      "log": "/tmp/symbol-echarts-peer-integrated-model-20261114.log"
+    },
+    "build": {
+      "exitCode": 0,
+      "log": "/tmp/symbol-echarts-peer-integration-build-20261114.log"
+    },
+    "nativeCanvas": {
+      "passed": 6,
+      "log": "/tmp/symbol-native-hash-proof-20261114.log"
+    }
+  },
+  "limitations": [
+    "Original batch retains its actual earlier npm lock; no later compiler provenance is claimed.",
+    "RuntimeCrud drawing requires an actual resource configuration; included resource is a fixture.",
+    "Function props, slots, exposed methods, navigation, private/environment providers and remaining dependencies/APIs still require adaptation."
+  ],
+  "productionWritePerformed": false,
+  "complete": false
+}

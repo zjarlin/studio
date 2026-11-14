@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '短信模板' }"
+    v-meta="{ parent: '/system', parentName: '系统管理', name: '短信模板' }"
   >
     <!-- 搜索工作栏 -->
     <el-form

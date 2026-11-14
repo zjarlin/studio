@@ -2,6 +2,7 @@
   <div
     v-meta:id="'Fault-faultList-detail'"
     v-meta="{
+      parent: '/Repair',
       parentName: '维修管理',
       name: '故障详情',
       hidden: true,

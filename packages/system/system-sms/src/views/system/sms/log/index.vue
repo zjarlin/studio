@@ -1,6 +1,6 @@
 <template>
 
-  <ContentWrap v-meta="{ parentName: '系统管理', name: '短信日志' }">
+  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '短信日志' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"

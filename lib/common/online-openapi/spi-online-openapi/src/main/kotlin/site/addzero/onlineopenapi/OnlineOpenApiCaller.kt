@@ -35,6 +35,9 @@ class OnlineOpenApiCaller(
             throw ValidationException("接口资产标识不合法")
         }
         OnlineOpenApiContent.validate(content)
+        if (content["transport"] == "host") {
+            throw ValidationException("宿主接口只能通过当前登录会话的宿主客户端调用")
+        }
         val variables = (value as? Map<*, *>)?.entries
             ?.associate { (key, item) -> key.toString() to item }
             .orEmpty()

@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '短信渠道' }"
+    v-meta="{ parent: '/system', parentName: '系统管理', name: '短信渠道' }"
   >
     <el-form
       class="-mb-15px"

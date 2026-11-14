@@ -8,6 +8,7 @@ defineOptions({ name: 'SystemMenu' })
   <MenuManagement
     v-meta:id="'menu'"
     v-meta="{
+      parent: '/system',
       parentName: '系统管理',
       name: '视图管理'
     }"

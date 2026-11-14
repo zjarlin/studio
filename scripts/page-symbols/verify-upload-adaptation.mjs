@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const output = path.resolve(process.argv[2])
+const report = JSON.parse(fs.readFileSync(path.join(output, 'host-api-assets.json'), 'utf8'))
+const upload = report.mappings.filter((mapping) => mapping.method === 'UPLOAD' && mapping.assetCode)
+assert.equal(upload.length, 4)
+const captured = []
+const scada = { uploadApi: (code, form, variables) => { captured.push({ code, form, variables }); return { code: 0, data: '保存结果' } } }
+const file = new File([new Uint8Array([0, 1, 127, 255])], '现场数据.bin', { type: 'application/octet-stream' })
+const single = upload.find((mapping) => mapping.multipartObjectSource)
+assert(single)
+const runSingle = new Function('scada', 'data', `return ${single.replacement.replaceAll('globalThis.scada', 'scada')}`)
+assert.deepEqual(runSingle(scada, { file, directory: undefined, keepOriginalName: false }), { code: 0, data: '保存结果' })
+const saved = captured.at(-1)
+assert.deepEqual([...saved.form.keys()], ['file', 'keepOriginalName'])
+assert.equal(saved.form.get('keepOriginalName'), 'false')
+assert.equal(saved.form.get('file').name, file.name)
+assert.deepEqual(new Uint8Array(await saved.form.get('file').arrayBuffer()), new Uint8Array([0, 1, 127, 255]))
+assert.throws(() => runSingle(scada, { file, keepOriginalName: 'false' }), /必须是布尔值/)
+assert.throws(() => runSingle(scada, { file, extra: '不能静默丢弃' }), /不符合后端契约/)
+const user = upload.find((mapping) => mapping.source.call.includes('/system/user/import'))
+const data = new FormData()
+data.append('file', file)
+new Function('scada', 'data', 'updateSupport', `return ${user.replacement.replaceAll('globalThis.scada', 'scada')}`)(scada, data, false)
+assert.equal(captured.at(-1).form, data)
+assert.deepEqual(captured.at(-1).variables, { params: { updateSupport: false } })
+const folder = upload.find((mapping) => mapping.source.call.includes('/infra/file/upload-folder'))
+const folderData = new FormData()
+folderData.append('files', file)
+folderData.append('relativePaths', '目录/a.bin')
+folderData.append('files', file, 'b.bin')
+folderData.append('relativePaths', '目录/b.bin')
+new Function('scada', 'data', `return ${folder.replacement.replaceAll('globalThis.scada', 'scada')}`)(scada, folderData)
+assert.equal(captured.at(-1).form, folderData)
+assert.deepEqual([...captured.at(-1).form.keys()], ['files', 'relativePaths', 'files', 'relativePaths'])
+const dynamic = report.mappings.find((mapping) => mapping.method === 'UPLOAD' && mapping.source.path.includes('ai-agent-chat'))
+assert(dynamic && !dynamic.replacement && dynamic.blockers.length)
+const checks = ['single-object-real-fields-and-binary-bytes', 'boolean-false-string-and-undefined-omission', 'invalid-boolean-and-unknown-field-negative', 'original-formdata-identity-and-query-false', 'folder-order-and-duplicate-fields-preserved', 'dynamic-progress-upload-still-blocked']
+fs.writeFileSync(path.join(output, 'upload-adaptation-checks.json'), JSON.stringify({ checks, sources: upload.map((mapping) => mapping.source) }, null, 2))
+console.log('PASS upload adaptation: real binary/FormData/order/boolean semantics and negative cases')

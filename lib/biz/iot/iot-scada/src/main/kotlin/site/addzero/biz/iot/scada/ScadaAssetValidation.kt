@@ -87,15 +87,16 @@ private val DANGEROUS_SVG = Regex("<\\s*(script|foreignObject|iframe|object|embe
 private val SYMBOL_PALETTE = setOf("none", "body", "outline", "muted", "accent", "accentDim", "warm")
 
 /** 项目图库只保存声明式部件，不接受外链、脚本、事件处理器或渲染器参数。 */
-private fun validateSymbolContent(content: Map<String, Any?>) {
+internal fun validateSymbolContent(content: Map<String, Any?>) {
+    val maximumSize = if (content["composition"] != null) 8192.0 else 1024.0
     val category = content["category"] as? String
     val width = (content["width"] as? Number)?.toDouble()
     val height = (content["height"] as? Number)?.toDouble()
     val parts = content["parts"] as? List<*>
     val ports = content["ports"] as? List<*>
     val signals = content["signals"] as? List<*>
-    if (category.isNullOrBlank() || category.length > 40 || width == null || width !in 16.0..1024.0 ||
-        height == null || height !in 16.0..1024.0 || parts == null || parts.isEmpty() || parts.size > 128 ||
+    if (category.isNullOrBlank() || category.length > 40 || width == null || width !in 16.0..maximumSize ||
+        height == null || height !in 16.0..maximumSize || parts == null || parts.isEmpty() || parts.size > 128 ||
         ports == null || ports.size > 32 || signals == null || signals.size > 32) {
         throw ValidationException("项目图元的分类、尺寸或部件数量无效")
     }
@@ -144,10 +145,22 @@ private fun validateSymbolContent(content: Map<String, Any?>) {
             !symbolNumber(port["y"], 0.0, height)) {
             throw ValidationException("项目图元端口无效或重复")
         }
+        val medium = port["medium"]
+        val direction = port["direction"]
+        if ((port.containsKey("medium") && (medium !is String || !Regex("[A-Za-z][A-Za-z0-9_-]{0,63}").matches(medium))) ||
+            (port.containsKey("direction") && direction !in setOf("in", "out", "both")) ||
+            (port.containsKey("mechanical") && port["mechanical"] !is Boolean) ||
+            (port["mechanical"] == true && (port.containsKey("medium") || port.containsKey("direction")))) {
+            throw ValidationException("项目图元端口介质、方向或机械标记无效")
+        }
     }
     if (signals.any { it !is String || !SYMBOL_ID.matches(it) } || signals.distinct().size != signals.size) {
         throw ValidationException("项目图元信号无效或重复")
     }
+    if (content["composition"] != null && listOf("template", "html", "svg", "chart", "component").any { content[it] != null }) {
+        throw ValidationException("复合图元与其他渲染器互斥")
+    }
+    validateCompositionContent(content["composition"], ports)
     validateSymbolTemplate(content["template"])
     validateSymbolHtml(content["html"], content["template"])
     validateSymbolSvg(content["svg"], content["template"], content["html"])
@@ -588,7 +601,7 @@ private fun requireText(content: Map<*, *>, key: String, maximum: Int) {
     }
 }
 
-private fun drawingVariables(content: Map<String, Any?>): Set<String> {
+internal fun drawingVariables(content: Map<String, Any?>): Set<String> {
     val drawing = content["scadaDrawing"] as? Map<*, *> ?: return emptySet()
     val objects = (drawing["nodes"] as? List<*>).orEmpty() + (drawing["shapes"] as? List<*>).orEmpty()
     return objects.mapNotNull { node ->
@@ -597,10 +610,11 @@ private fun drawingVariables(content: Map<String, Any?>): Set<String> {
     }.toSet()
 }
 
-private fun drawingSymbols(content: Map<String, Any?>): Set<String> {
+internal fun drawingSymbols(content: Map<String, Any?>): Set<String> {
     val drawing = content["scadaDrawing"] as? Map<*, *> ?: return emptySet()
     val nodes = drawing["nodes"] as? List<*> ?: return emptySet()
-    return nodes.mapNotNull { (it as? Map<*, *>)?.get("symbol") as? String }
+    return nodes.filter { (it as? Map<*, *>)?.get("symbolSnapshot") == null }
+        .mapNotNull { (it as? Map<*, *>)?.get("symbol") as? String }
         .filter { it.startsWith("custom_") }
         .toSet()
 }
@@ -1008,6 +1022,7 @@ private fun validateDrawingApiBindings(content: Map<String, Any?>) {
 }
 
 internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<ScadaAsset>) {
+    drawingSymbolSnapshots(content).forEach { validateSymbolSnapshot(it) }
     validateDrawingFbd(content)
     validateDrawingEvents(content, assets)
     validateDrawingApiBindings(content)

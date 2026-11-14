@@ -22,7 +22,7 @@ const emit = defineEmits<{
 <template>
   <ElDialog
     :model-value="modelValue"
-    title="项目图库回收站"
+    title="共享图库回收站"
     width="min(620px, 94vw)"
     :close-on-click-modal="!busy"
     @update:model-value="emit('update:modelValue', $event)"

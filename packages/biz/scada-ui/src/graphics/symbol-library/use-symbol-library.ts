@@ -1,4 +1,4 @@
-// 项目图元库的状态与动作：列表、导入、编辑（含绘制）、归档和回收站。
+// 全局图元库的状态与动作：列表、导入、编辑（含绘制）、归档和回收站。
 // 组件只负责布局；保存、校验、分页和防重入都留在这里，避免模板里散落第二套规则。
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { canvasIdentityRevision } from '../../host/identity'
@@ -7,11 +7,11 @@ import { useI18n } from 'vue-i18n'
 import { validateSymbolDefinition, type SymbolDefinition } from '../catalog.mjs'
 import type { ScadaResource } from '../../runtime/assets.mjs'
 import {
-  archiveScadaAsset,
-  getArchivedScadaAssets,
-  getAssetChange,
-  restoreScadaAsset,
-  saveScadaAsset,
+  archiveGlobalSymbol,
+  getArchivedGlobalSymbols,
+  getGlobalSymbolChange,
+  restoreGlobalSymbol,
+  saveGlobalSymbol,
   type ScadaArchivedAsset
 } from '../../api/scadaApi'
 import {
@@ -23,6 +23,7 @@ import {
 import { imageFileSource } from '../symbol-editor/image-source.mjs'
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
 import type { SymbolDraftForm } from './symbol-library-types'
+import { mergeGlobalSymbols } from './global-symbols'
 
 export interface SymbolLibraryIo {
   assets: () => ScadaResource[]
@@ -52,7 +53,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     revision: '0',
     code: '',
     name: '',
-    category: '项目图库'
+    category: '共享图库'
   })
   const symbols = computed(() => io.assets().filter((asset) => asset.kind === 'SYMBOL'))
   const catalog = computed(() => symbols.value.map((asset) => definition(asset)))
@@ -73,7 +74,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
   const editorTarget = ref<ScadaResource | null>(null)
   const editorDraft = ref<SymbolDraft | null>(null)
 
-  // 租户或组件生命周期改变后，旧异步结果不得写入新租户的界面。
+  // 租户或组件生命周期改变后，旧异步结果不得写入新会话的界面。
   watch(
     () => canvasIdentityRevision().value,
     () => {
@@ -89,7 +90,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
       archived.value = []
       archivedTotal.value = 0
       archivedPage.value = 1
-      Object.assign(form, { id: '', revision: '0', code: '', name: '', category: '项目图库' })
+      Object.assign(form, { id: '', revision: '0', code: '', name: '', category: '共享图库' })
     },
     { flush: 'sync' }
   )
@@ -114,18 +115,20 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     const file = input.files?.[0]
     input.value = ''
     if (!file || io.disabled() || saving.value) return
+    const current = context
     try {
       const image = await imageFileSource(file)
+      if (current !== context) return
       const draft: SymbolDraft = {
         ...emptySymbolDraft(nextCustomCode()),
-        name: file.name.replace(/\.[^.]+$/, '') || '项目图元',
+        name: file.name.replace(/\.[^.]+$/, '') || '全局图元',
         parts: [
           { id: 'icon', image, x: 4, y: 4, width: SYMBOL_CANVAS.width - 8, height: SYMBOL_CANVAS.height - 8 }
         ]
       }
       openEditorWith(null, draft)
     } catch (error) {
-      ElMessage.error(error instanceof Error ? error.message : String(error))
+      if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -171,7 +174,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         name: form.name,
         category: form.category
       })
-      const state = await saveScadaAsset({
+      const state = await saveGlobalSymbol({
         ...(form.id ? { id: form.id } : {}),
         expectedRevision: form.revision,
         code: form.code,
@@ -180,9 +183,9 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         content: { ...content, category: form.category }
       })
       if (current !== context) return
-      io.onAssets(state.assets)
+      io.onAssets(mergeGlobalSymbols(io.assets(), state))
       editorVisible.value = false
-      ElMessage.success(target ? '项目图元已更新' : '项目图元已创建')
+      ElMessage.success(target ? '全局图元已更新' : '全局图元已创建')
     } catch (error) {
       if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
     } finally {
@@ -205,12 +208,12 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     if (current !== context || assetId !== form.id || saving.value || io.disabled()) return
     saving.value = true
     try {
-      const version = await getAssetChange(assetId, changeId)
+      const version = await getGlobalSymbolChange(assetId, changeId)
       if (current !== context) return
       if (version.assetId !== assetId || version.kind !== 'SYMBOL' || version.code !== form.code) {
         throw new Error(t('scada.assetUnavailable'))
       }
-      const state = await saveScadaAsset({
+      const state = await saveGlobalSymbol({
         id: assetId,
         expectedRevision,
         kind: 'SYMBOL',
@@ -219,8 +222,8 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         content: version.content
       })
       if (current !== context) return
-      io.onAssets(state.assets)
-      const restored = state.assets.find((asset) => asset.id === assetId)
+      io.onAssets(mergeGlobalSymbols(io.assets(), state))
+      const restored = state.find((asset) => asset.id === assetId)
       // 已持有保存锁，直接刷新草稿，避免被编辑按钮的防重入守卫拦截。
       if (restored) {
         const symbol = definition(restored)
@@ -248,7 +251,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     if (io.disabled() || saving.value) return
     const current = context
     try {
-      await ElMessageBox.confirm(`归档“${asset.name}”？正在使用的图元不能归档。`, '归档项目图元', {
+      await ElMessageBox.confirm(`归档“${asset.name}”？正在使用的图元不能归档。`, '归档全局图元', {
         type: 'warning'
       })
     } catch {
@@ -257,13 +260,13 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     if (current !== context || io.disabled() || saving.value) return
     saving.value = true
     try {
-      const state = await archiveScadaAsset({
+      const state = await archiveGlobalSymbol({
         id: asset.id,
         expectedRevision: asset.revision
       })
       if (current !== context) return
-      io.onAssets(state.assets)
-      ElMessage.success('项目图元已归档')
+      io.onAssets(mergeGlobalSymbols(io.assets(), state))
+      ElMessage.success('全局图元已归档')
     } catch (error) {
       if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
     } finally {
@@ -281,8 +284,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     recycleBusy.value = true
     recycleError.value = ''
     try {
-      const result = await getArchivedScadaAssets({
-        kind: 'SYMBOL',
+      const result = await getArchivedGlobalSymbols({
         pageNo: page,
         pageSize: 20
       })
@@ -305,14 +307,14 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     recycleBusy.value = true
     recycleError.value = ''
     try {
-      const state = await restoreScadaAsset({
+      const state = await restoreGlobalSymbol({
         id: asset.id,
         expectedRevision: asset.revision
       })
       if (current !== context) return
-      io.onAssets(state.assets)
+      io.onAssets(mergeGlobalSymbols(io.assets(), state))
       await loadArchived(archivedPage.value)
-      if (current === context) ElMessage.success('项目图元已恢复')
+      if (current === context) ElMessage.success('全局图元已恢复')
     } catch (error) {
       if (current === context)
         recycleError.value = error instanceof Error ? error.message : String(error)

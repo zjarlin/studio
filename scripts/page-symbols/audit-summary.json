@@ -1,0 +1,277 @@
+{
+  "summary": {
+    "entries": 405,
+    "globEntries": 198,
+    "globMetadataPages": 61,
+    "metadataPages": 61,
+    "uniqueSources": 796,
+    "runnable": 0
+  },
+  "roles": {
+    "dependency-component": 169,
+    "glob-component": 137,
+    "host-shell": 3,
+    "independent-component": 35,
+    "metadata-page": 61
+  },
+  "statuses": {
+    "awaiting-compile-and-browser-verification": 45,
+    "needs-host-adaptation": 360
+  },
+  "blockersBySource": {
+    "host-auto-import": 479,
+    "host-directive": 346,
+    "host-global-component": 1886,
+    "external-sfc-block": 19,
+    "host-context": 29,
+    "style-preprocessor": 18,
+    "host-build-environment": 11,
+    "binary-asset-requires-bundler": 2,
+    "uninstalled-package": 15,
+    "unresolved-import": 14,
+    "host-source-service": 4
+  },
+  "eligible": [
+    {
+      "entry": "studio/packages/biz/scada-ui/src/views/scada/text-to-3d/industrial/IndustrialViewport.vue",
+      "package": "packages/source-814331ff940b12a104d5.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/views/scada/text-to-3d/SceneViewport.vue",
+      "package": "packages/source-b38c0fea84bc31bf660b.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/components/Echart.vue",
+      "package": "packages/source-f7689f4531d045beeb0a.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/flow/FlowCanvas.vue",
+      "package": "packages/source-7d28acba526b153d207e.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/CanvasNavigation.vue",
+      "package": "packages/source-7c1383194d554274739f.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/CapabilityComposer.vue",
+      "package": "packages/source-9a8396b38d6ebef415b5.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/DecorationEditor.vue",
+      "package": "packages/source-4adccd0d9e209284b7d1.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/DialogActionFields.vue",
+      "package": "packages/source-0079bbaf0505f7eeb092.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/DrawingStatusBar.vue",
+      "package": "packages/source-7fee721943f33153ecc8.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/DrawingToolbar.vue",
+      "package": "packages/source-4900c7bf7876ec144cba.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/FloatingPropertyForm.vue",
+      "package": "packages/source-36ba64924893c2c9f344.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/HtmlSymbolStage.vue",
+      "package": "packages/source-126c908a1972acb10e06.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/HttpActionFields.vue",
+      "package": "packages/source-1f314ed40c573a90b500.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/InspectorTabs.vue",
+      "package": "packages/source-b7d8be15c7e658bc6dd9.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/PanelRail.vue",
+      "package": "packages/source-f17e5f66cb63b639df45.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/RuntimeReadings.vue",
+      "package": "packages/source-f29c63a29c7a26c5de57.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/ShapeAppearanceRules.vue",
+      "package": "packages/source-d1dd784037654a7dce74.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/ShapeInputSection.vue",
+      "package": "packages/source-9748055382e478db10b9.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/ShapeOutput.vue",
+      "package": "packages/source-96efec87b7e55435d189.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/ShapeProperties.vue",
+      "package": "packages/source-67c5013e5ff0383051e5.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/symbol-editor/MonacoTemplateEditor.vue",
+      "package": "packages/source-743cccd23340de245e24.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/SymbolParts.vue",
+      "package": "packages/source-f503dcbbe303a32e5954.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/SymbolPreview.vue",
+      "package": "packages/source-4de7755e738d026da0c2.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/graphics/VisibilityConditionEditor.vue",
+      "package": "packages/source-155a0c6eff10ef959b81.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/plugins/page-widgets/ActionButton.vue",
+      "package": "packages/source-3feb7babcf7d1e88859c.json"
+    },
+    {
+      "entry": "studio/packages/biz/scada-ui/src/workspace/WorkspaceContextMenu.vue",
+      "package": "packages/source-804a6e668481993e5e5a.json"
+    },
+    {
+      "entry": "studio/packages/system/system-agent/src/components/ai-agent-chat/ChatKnowledgeContext.vue",
+      "package": "packages/source-6c0bbed2a5f93cb70d67.json"
+    },
+    {
+      "entry": "studio/packages/common/canvas-kernel/src/core/CanvasSurface.vue",
+      "package": "packages/source-0678e758ba00088a74fe.json"
+    },
+    {
+      "entry": "studio/packages/common/canvas-kernel/src/core/ComponentLayer.vue",
+      "package": "packages/source-0a76edc01b01b2b2befe.json"
+    },
+    {
+      "entry": "studio/packages/common/canvas-kernel/src/core/HtmlLiveLayer.vue",
+      "package": "packages/source-b39d8e35cded9ed1f74f.json"
+    },
+    {
+      "entry": "studio/packages/common/online-openapi/src/components/ApiFieldProbe.vue",
+      "package": "packages/source-aac2abee8d7a21df6d6c.json"
+    },
+    {
+      "entry": "studio/packages/common/permission-meta/examples/src/components/BizFilter.vue",
+      "package": "packages/source-55355a6209d9e0b3c2b0.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/Backtop/index.vue",
+      "package": "packages/source-a604f190d25302c99270.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/CardMatrix/CardMatrix.vue",
+      "package": "packages/source-85d365f01a8577917c4b.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/ContentCard/ContentCard.vue",
+      "package": "packages/source-a83c33e333b9fd412f3f.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/Form/src/components/useRenderCheckbox.tsx",
+      "package": "packages/source-74c8b520fb07346892ae.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/Form/src/components/useRenderRadio.tsx",
+      "package": "packages/source-b728b35e9916a2dfd270.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/Form/src/components/useRenderSelect.tsx",
+      "package": "packages/source-0121ff29732df91baebf.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/FormCreate/src/useApiSelect.tsx",
+      "package": "packages/source-27d60bafa6b12b49477b.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/NavigationMenu/MenuSearch.vue",
+      "package": "packages/source-39ea716548d9138638d2.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/NavigationMenu/NavigationMenu.vue",
+      "package": "packages/source-790b44a43466309d5b57.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/NavigationMenu/useRenderMenuItem.tsx",
+      "package": "packages/source-a17c2ed0b8c2148d7be8.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/Pagination/index.vue",
+      "package": "packages/source-e8a569f21c24fa05b6d3.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/components/TreeCascader/index.vue",
+      "package": "packages/source-c7fbc588cb29809b499d.json"
+    },
+    {
+      "entry": "studio/packages/common/ui-kit/src/layout/ShellFooter.vue",
+      "package": "packages/source-60c465ba9261cd98377f.json"
+    }
+  ],
+  "unresolved": [
+    {
+      "path": "studio/packages/biz/iot/preview-wrapper.vue",
+      "issues": [
+        "unresolved-import:@/locales"
+      ]
+    },
+    {
+      "path": "studio/packages/common/cli/templates/admin-shell/src/features/examples/CategoryTree.vue",
+      "issues": [
+        "unresolved-import:@/locales"
+      ]
+    },
+    {
+      "path": "studio/packages/common/cli/templates/admin-shell/src/features/examples/DemoNotice.vue",
+      "issues": [
+        "unresolved-import:@/locales"
+      ]
+    },
+    {
+      "path": "studio/packages/common/cli/templates/admin-shell/src/features/examples/RecordsTable.vue",
+      "issues": [
+        "unresolved-import:@/locales"
+      ]
+    },
+    {
+      "path": "studio/packages/common/cli/templates/admin-shell/src/pages/[...path].vue",
+      "issues": [
+        "unresolved-import:@/locales"
+      ]
+    },
+    {
+      "path": "studio/packages/common/cli/templates/admin-shell/src/pages/examples/crud.vue",
+      "issues": [
+        "unresolved-import:@/locales",
+        "unresolved-import:@/features/examples/DemoNotice.vue",
+        "unresolved-import:@/features/examples/RecordsTable.vue"
+      ]
+    },
+    {
+      "path": "studio/packages/common/cli/templates/admin-shell/src/pages/examples/tree-table.vue",
+      "issues": [
+        "unresolved-import:@/locales",
+        "unresolved-import:@/features/examples/CategoryTree.vue",
+        "unresolved-import:@/features/examples/DemoNotice.vue",
+        "unresolved-import:@/features/examples/RecordsTable.vue"
+      ]
+    },
+    {
+      "path": "studio/packages/common/cli/templates/admin-shell/src/pages/home.vue",
+      "issues": [
+        "unresolved-import:@/locales"
+      ]
+    },
+    {
+      "path": "studio/packages/common/cli/templates/admin-shell/src/pages/user/profile.vue",
+      "issues": [
+        "unresolved-import:@/locales"
+      ]
+    }
+  ]
+}

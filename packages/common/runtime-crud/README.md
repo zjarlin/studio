@@ -66,3 +66,54 @@ cd ui && npm run test:runtime-crud:browser                               # Playw
 ```
 
 本机只跑单测与类型检查（`cd ui && npm run typecheck`），构建在 182 TeamCity 执行。
+
+## 多文件源码图元的固定接口适配
+
+`src/source-assets.mjs` 提供 `RUNTIME_CRUD_SOURCE_APIS` 和 `createRuntimeCrudSourceRequest(invokeApi)`。
+五个资产标识固定为 `runtime_crud_metadata/page/create/update/delete`，对应上表五个资源操作；
+URL 模板使用 `/runtime-crud/{{resource}}/<action>`，由宿主再次编码单一路径参数。请求适配器只识别
+原控制器生成的编码路径、正确方法、`params/data/mode/signal`，不接收任意 URL、认证配置或第二套客户端。
+
+源码包保留原 `RuntimeCrud.vue`、`controller.mjs`、`messages.ts`、`install.ts` 业务逻辑，
+只把包内的 `@ui-kit/http` 导入接到以下能力适配：
+
+```js
+import { createRuntimeCrudSourceRequest } from './source-assets.mjs'
+export default createRuntimeCrudSourceRequest((code, variables) => scada.invokeApi(code, variables))
+```
+
+宿主必须导入五个 API 声明，并以 `config.componentProps.resource` 为图元提供必填资源。
+bootstrap 使用真实 `installRuntimeCrud`，保留 Avue、axios adapter、Sortable 和完整样式；依赖精确版本来自
+宿主已有声明，通过生产 npm resolver 的 `deps` 规则统一进入传递图，不能用只对测试生效的解析器覆盖。
+
+当前 `dicData` 原样保留；存在非空 `dicUrl` 的元数据明确报“动态字典尚未登记API映射”，不得静默清空、
+伪造字典或允许作者传入任意 URL。动态字典需要后续显式登记能力映射后单独验收。
+
+构建与浏览器夹具在 `ui/scripts/runtime-crud-symbol/`，真实原组件在 `DrawingCanvas` 中执行，
+通过同源 HTTP 夹具与真实接口库桥请求。`prepare.mjs` 输出源码包、来源 SHA256、完整 npm 锁与
+`{version:1,assets:[5 API, SYMBOL, SCREEN]}` 数据库导入包；原文件和包内导入重写后的 SHA256 分别记录。
+182 独立目录为 `/opt/runtime-crud-symbol-20261114`。模型/编译证据不能替代未完成的浏览器交互验收。
+
+
+2026-11-14验收：182模型21/21（npm18、适配3），目标`vue-tsc --noEmit -p tsconfig.runtime-crud-symbol.json`通过。
+最终导入包直接装入DrawingCanvas，真实输入验收6/6：metadata权限、列表/搜索/分页、新增/编辑/删除、
+资源切换丢弃晚响应、403/未登记dicUrl显式拒绝、卸载取消。原RuntimeCrud/controller/install未修改；
+iframe显示宽度与clientWidth不同，夹具将内部DOM坐标按iframe外框比例换算后用真实鼠标点击，非合成事件。
+断开实际request adapter的负样本在第1项失败，页面显示`adapter disconnected`。没有页面异常或外网请求。
+
+最终`assets.json` SHA256为`08cfaaabac5b84d2dde20509b5dcf2160f47fa5df7f0309a0cab0852a9910104`；
+`browser-proof.json`同时包含`completed:true`、`expectedChecks:6`、同一hash及`symbolCode`。
+本机取回证据`/tmp/runtime-crud-evidence/`；原182产物在独立目录的`ui/artifacts/runtime-crud-symbol/`。
+SCREEN是明确标注的验收示例，`设备 空间`仅为同源HTTP夹具资源；部署实际业务时必须配置
+`config.componentProps.resource`，不能把该测试输入当成真实业务资源。该切片覆盖原组件来源
+`source-98381098b48e67dc8a14`，不凭独立示例code额外计算原页面数量。
+
+```sh
+# 182隔离仓库根执行
+node --test studio/packages/common/runtime-crud/src/source-assets.test.mjs studio/packages/biz/scada-ui/src/graphics/symbol-source-package/npm.test.mjs
+cd ui
+node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p tsconfig.runtime-crud-symbol.json
+node scripts/runtime-crud-symbol/prepare.mjs
+CHROME_EXECUTABLE=... node scripts/verify-runtime-crud-symbol.mjs
+RUNTIME_CRUD_NEGATIVE=adapter CHROME_EXECUTABLE=... node scripts/verify-runtime-crud-symbol.mjs
+```

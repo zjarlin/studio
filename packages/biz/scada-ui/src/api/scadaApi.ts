@@ -82,3 +82,21 @@ export const getAssetChange = (assetId: string, changeId: string) =>
     url: `/iot/scada-asset/changes/${encodeURIComponent(changeId)}`,
     params: { assetId }
   })
+
+/** 全局图元仅返回图元数组，不能当作完整租户资产状态覆盖。 */
+export const getGlobalSymbols = () =>
+  request.get<ScadaResource[]>({ url: '/iot/scada-asset/symbols' })
+export const saveGlobalSymbol = (data: ScadaAssetWrite) =>
+  request.put<ScadaResource[]>({ url: '/iot/scada-asset/symbols', data })
+export const archiveGlobalSymbol = (data: { id: string; expectedRevision: string }) =>
+  request.post<ScadaResource[]>({ url: '/iot/scada-asset/symbols/delete', data })
+export const restoreGlobalSymbol = (data: { id: string; expectedRevision: string }) =>
+  request.post<ScadaResource[]>({ url: '/iot/scada-asset/symbols/restore', data })
+export const getArchivedGlobalSymbols = (params: { pageNo: number; pageSize: number }) =>
+  request.get<{ list: ScadaArchivedAsset[]; total: number | string }>({
+    url: '/iot/scada-asset/symbols/archived', params
+  })
+export const getGlobalSymbolChanges: typeof getAssetChanges = (params) =>
+  request.get({ url: '/iot/scada-asset/symbols/changes', params })
+export const getGlobalSymbolChange: typeof getAssetChange = (assetId, changeId) =>
+  request.get({ url: `/iot/scada-asset/symbols/changes/${encodeURIComponent(changeId)}`, params: { assetId } })

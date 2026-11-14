@@ -21,6 +21,10 @@ export interface CanvasRequest {
   post<T = unknown>(options: CanvasRequestOptions): Promise<T>
   put<T = unknown>(options: CanvasRequestOptions): Promise<T>
   delete<T = unknown>(options: CanvasRequestOptions): Promise<T>
+  patch?<T = unknown>(options: CanvasRequestOptions): Promise<T>
+  head?<T = unknown>(options: CanvasRequestOptions): Promise<T>
+  download?(options: CanvasRequestOptions): Promise<Blob>
+  upload?<T = unknown>(options: CanvasRequestOptions): Promise<T>
 }
 
 export interface CanvasModuleHost {

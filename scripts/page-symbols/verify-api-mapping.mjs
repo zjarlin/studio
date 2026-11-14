@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const root = path.resolve(process.argv[2])
+const output = path.resolve(process.argv[3])
+const { hostApiRequest } = await import(pathToFileURL(path.join(root, 'studio/packages/common/online-openapi/src/host-api.mjs')))
+const report = JSON.parse(fs.readFileSync(path.join(output, 'host-api-assets.json'), 'utf8'))
+const encoded = report.mappings.find((mapping) => mapping.assetCode && mapping.source.call.includes('encodeURIComponent(entry.modelId)') && mapping.variables.url0 === 'entry.modelId')
+assert(encoded, '应包含原有encodeURIComponent(entry.modelId)业务调用')
+const asset = report.assets.find((asset) => asset.code === encoded.assetCode)
+const id = '设备 A'
+const variables = { url0: id, params: { tags: ['a', 'b'], active: true, page: 2 } }
+const request = hostApiRequest(asset.content, variables)
+assert(request.url.includes(encodeURIComponent(id)), '中文与空格必须编码一次')
+assert(!request.url.includes('%25'), '不得再次编码百分号')
+if (asset.content.params) { assert.deepEqual(request.params, variables.params) }
+assert.throws(() => hostApiRequest(asset.content, { ...variables, url0: encodeURIComponent(id) }), /转义|穿越/, '双重编码负样本必须拒绝')
+const dataMapping = report.mappings.find((mapping) => mapping.assetCode && mapping.variables.data)
+const dataAsset = report.assets.find((asset) => asset.code === dataMapping.assetCode)
+const data = { name: '设备 A', enabled: true, children: [1, 2], extra: null }
+assert.deepEqual(hostApiRequest(dataAsset.content, { data }).data, data, '请求体不能丢失JSON类型或结构')
+assert.throws(() => hostApiRequest(dataAsset.content, {}), /变量缺失/)
+fs.writeFileSync(path.join(output, 'api-mapping-checks.json'), JSON.stringify({ encodedSource: encoded.source, encodedVariables: encoded.variables, url: request.url, checks: ['unicode-space-encoded-once', 'double-encoding-negative-rejected', 'json-data-shape-preserved', 'missing-variable-negative-rejected'] }, null, 2))
+console.log('PASS host API mappings: Unicode/space once, JSON shape, negative double encoding and missing variable')

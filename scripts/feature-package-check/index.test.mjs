@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, readLiveMenuComponents, summarize } from './index.mjs'
+import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkSharedDirectoryAnchors, readLiveMenuComponents, summarize } from './index.mjs'
 
 const roots = []
 function fixture() {
@@ -271,6 +271,102 @@ test('相似别名不是 devtools 包，不误报', () => {
   write(root, 'ui/package.json', JSON.stringify({ dependencies: {} }))
   write(root, 'ui/src/main.ts', "import '@studio/common/devtools-extra/runtime'")
   assert.deepEqual(checkHostDependencies(root).problems, [])
+})
+
+// —— 第九条：跨包共享的目录，每个页面都要自带 parent ——
+//
+// 目录 URL 只由「写了 parent 的那一页」钉住，其余页面只写 parentName。目录被多个包共用时，
+// 钉 URL 的那一页一旦跟着它的包下线，目录就退回中文名拼音：旧目录停用、目录上的角色授权丢失、
+// 下面的页面从侧栏消失。实测（真实快照）不装 system-user → 系统管理 滑到 /xi-tong-guan-li。
+
+function sharedDirPackage(root, dir, name, entries) {
+  write(root, `studio/packages/biz/${dir}/package.json`, manifest(name))
+  write(root, `studio/packages/biz/${dir}/pages.ts`, pages)
+  for (const [rel, meta] of entries) {
+    write(root, `studio/packages/biz/${dir}/src/views/${rel}`, `<template><div v-meta="{ ${meta} }" /></template>`)
+  }
+}
+
+test('共享目录里有一页没写 parent：报出并点名页面', () => {
+  const root = fixture()
+  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
+    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
+  ])
+  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
+    ['system/role/index.vue', "parentName: '系统管理', name: '角色管理'"]
+  ])
+  const { problems } = checkSharedDirectoryAnchors(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /目录「系统管理」/)
+  assert.match(problems[0], /system\/role\/index/)
+  assert.match(problems[0], /角色授权/)
+})
+
+test('共享目录每个页面都写了 parent：不报', () => {
+  const root = fixture()
+  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
+    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
+  ])
+  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
+    ['system/role/index.vue', "parent: '/system', parentName: '系统管理', name: '角色管理'"]
+  ])
+  assert.deepEqual(checkSharedDirectoryAnchors(root).problems, [])
+})
+
+test('单包独占的目录不强制 parent（包不在，页面也不在，URL 不会漂）', () => {
+  const root = fixture()
+  sharedDirPackage(root, 'demo', '@zjarlin/demo', [
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕'"],
+    ['demo/other/index.vue', "parentName: '示例', name: '另一个示例'"]
+  ])
+  assert.deepEqual(checkSharedDirectoryAnchors(root).problems, [])
+})
+
+test('共享目录写了两个不同的 parent：报冲突', () => {
+  const root = fixture()
+  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
+    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
+  ])
+  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
+    ['system/role/index.vue', "parent: '/base', parentName: '系统管理', name: '角色管理'"]
+  ])
+  const { problems } = checkSharedDirectoryAnchors(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /多个不同的 parent/)
+})
+
+test('group 是 parentName 的同义旧名，同样参与判定', () => {
+  const root = fixture()
+  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
+    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
+  ])
+  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
+    ['system/role/index.vue', "group: '系统管理', name: '角色管理'"]
+  ])
+  const { problems } = checkSharedDirectoryAnchors(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /system\/role\/index/)
+})
+
+test('按钮上的 v-meta 没有 parentName，不会被算成目录页', () => {
+  const root = fixture()
+  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
+    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
+  ])
+  write(
+    root,
+    'studio/packages/biz/sys-a/src/views/system/user/index.vue',
+    "import Btn from './Btn.vue'\n<template><div v-meta=\"{ parent: '/system', parentName: '系统管理', name: '用户管理' }\" /></template>"
+  )
+  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
+    ['system/role/index.vue', "parent: '/system', parentName: '系统管理', name: '角色管理'"]
+  ])
+  write(
+    root,
+    'studio/packages/biz/sys-b/src/views/system/role/buttons.vue',
+    '<template><el-button v-meta="{ name: \'新增\', permission: \'system:role:create\' }">新增</el-button></template>'
+  )
+  assert.deepEqual(checkSharedDirectoryAnchors(root).problems, [])
 })
 
 test.after(() => cleanup())

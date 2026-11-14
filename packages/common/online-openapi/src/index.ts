@@ -39,3 +39,5 @@ export {
   readValuePath,
   runApiScript
 } from './api-value.mjs'
+
+export { hostApiRequest, validateHostPath, validateApiVariables } from './host-api.mjs'

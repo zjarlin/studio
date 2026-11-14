@@ -2,13 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import AssetChanges from '../asset-history/AssetChanges.vue'
+import { getGlobalSymbolChanges } from '../../api/scadaApi'
 import AssetReferences from '../asset-history/AssetReferences.vue'
 import SymbolDraftEditor from '../symbol-editor/SymbolDraftEditor.vue'
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types'
 import type { ScadaResource } from '../../runtime/assets.mjs'
 import type { SymbolDraftForm } from './symbol-library-types'
 
-// 项目图元的唯一编辑入口：元数据、绘制（静态/模板/HTML/图表/组件/SVG）和引用历史同在一个对话框。
+// 全局图元的唯一编辑入口：元数据、绘制（静态/模板/HTML/图表/组件/SVG）和引用历史同在一个对话框。
 // 之前「编辑」只改名称、「绘制」另开一个窗口，同一份图元要在两个弹窗之间来回；现在一次保存。
 const props = defineProps<{
   modelValue: boolean
@@ -28,7 +29,7 @@ const editor = ref<InstanceType<typeof SymbolDraftEditor>>()
 const changes = ref<InstanceType<typeof AssetChanges>>()
 // 引用与变更历史默认收起：编辑图元时先给几何空间，需要时再展开。
 const detail = ref<HTMLDetailsElement>()
-const title = computed(() => (props.form.id ? '编辑项目图元' : '新建项目图元'))
+const title = computed(() => (props.form.id ? '编辑全局图元' : '新建全局图元'))
 const existing = computed(() => Boolean(props.form.id))
 
 // 换一份图元（新建 / 另一张）时收起历史，避免先看到上一个图元的变更记录。
@@ -70,7 +71,7 @@ function save() {
   >
     <ElForm label-position="top" :disabled="disabled || saving" class="symbol-editor-dialog__meta">
       <ElFormItem label="标识">
-        <!-- 标识由项目图库自动分配并保持唯一，新建与编辑都不接受手输。 -->
+        <!-- 标识由共享图库自动分配并保持唯一，新建与编辑都不接受手输。 -->
         <ElInput v-model="form.code" disabled maxlength="80" />
       </ElFormItem>
       <ElFormItem label="名称"><ElInput v-model="form.name" maxlength="80" /></ElFormItem>
@@ -91,6 +92,7 @@ function save() {
         <AssetChanges
           ref="changes"
           :asset-id="form.id"
+          :load-changes="getGlobalSymbolChanges"
           :current-revision="form.revision"
           :disabled="disabled || saving"
           @restore="emit('restore', $event)"
