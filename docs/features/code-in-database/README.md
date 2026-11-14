@@ -193,7 +193,7 @@
 ```bash
 node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs studio/packages/biz/scada-ui/src/graphics/symbol-editor/symbol-draft.test.mjs studio/packages/biz/scada-ui/src/graphics/symbol-editor/symbol-html-model.test.mjs
 cd ui
-node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p tsconfig.code-in-database.json
+node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/code-in-database/tsconfig.json
 CHROME_EXECUTABLE=/path/to/chrome node scripts/verify-code-in-database.mjs
 ```
 

@@ -197,7 +197,7 @@ cd ui && command npm run typecheck && command npm test && command npm run build
 
 图纸只保存 `binding.source` 的资源编码、记录主键、字段或设备/点位与时间范围，不保存数据副本、地址或凭据。运行时复用宿主请求通道及服务端租户/权限检查；每轮相同请求去重，失败替换旧值。列表当前上限 100 条，总数不受该上限影响。新增两类来源只读，输入控件不能将它们作为写入目标。
 
-验证由宿主 182 TeamCity 执行：`npm run test:data-binding`、`vue-tsc --noEmit -p tsconfig.data-binding.json`、`npm run verify:data-binding`。浏览器用接口契约夹具验证真实选择/点击、保存恢复、权限失败及画布弹窗，不等同于线上业务数据联调。
+验证由宿主 182 TeamCity 执行：`npm run test:data-binding`、`vue-tsc --noEmit -p scripts/data-binding/tsconfig.json`、`npm run verify:data-binding`。浏览器用接口契约夹具验证真实选择/点击、保存恢复、权限失败及画布弹窗，不等同于线上业务数据联调。
 
 ## 同画布 FBD 数据计算
 

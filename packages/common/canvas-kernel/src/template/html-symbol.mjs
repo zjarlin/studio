@@ -1229,7 +1229,7 @@ export function htmlLiveBridgeScript() {
     `}if(JSON.stringify(target).length>65536)throw new Error('图元导航目标过大')}catch(error){reject(error);return}` +
     `var id=prefix+'_nav_'+(++sequence),timer=setTimeout(function(){navPending.delete(id);cancelNav(id);reject(new Error('图元导航超时'))},15000);` +
     `navPending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
-    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'source-navigate',requestId:id,method:method,to:target},'*')}catch(error){clearTimeout(timer);navPending.delete(id);reject(error)` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'source-navigate',requestId:id,method:method,to:target},'*')}catch(error){clearTimeout(timer);navPending.delete(id);reject(error)}` +
     `})};` +
     `scada.invokeApi=function(code,variables){return new Promise(function(resolve,reject){` +
     `if(typeof code!=='string'||!/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(code)){reject(new Error('接口资产标识无效'));return}` +

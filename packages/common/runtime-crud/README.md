@@ -95,7 +95,7 @@ bootstrap 使用真实 `installRuntimeCrud`，保留 Avue、axios adapter、Sort
 182 独立目录为 `/opt/runtime-crud-symbol-20261114`。模型/编译证据不能替代未完成的浏览器交互验收。
 
 
-2026-11-14验收：182模型21/21（npm18、适配3），目标`vue-tsc --noEmit -p tsconfig.runtime-crud-symbol.json`通过。
+2026-11-14验收：182模型21/21（npm18、适配3），目标`vue-tsc --noEmit -p scripts/runtime-crud-symbol/tsconfig.json`通过。
 最终导入包直接装入DrawingCanvas，真实输入验收6/6：metadata权限、列表/搜索/分页、新增/编辑/删除、
 资源切换丢弃晚响应、403/未登记dicUrl显式拒绝、卸载取消。原RuntimeCrud/controller/install未修改；
 iframe显示宽度与clientWidth不同，夹具将内部DOM坐标按iframe外框比例换算后用真实鼠标点击，非合成事件。
@@ -112,7 +112,7 @@ SCREEN是明确标注的验收示例，`设备 空间`仅为同源HTTP夹具资�
 # 182隔离仓库根执行
 node --test studio/packages/common/runtime-crud/src/source-assets.test.mjs studio/packages/biz/scada-ui/src/graphics/symbol-source-package/npm.test.mjs
 cd ui
-node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p tsconfig.runtime-crud-symbol.json
+node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/runtime-crud-symbol/tsconfig.json
 node scripts/runtime-crud-symbol/prepare.mjs
 CHROME_EXECUTABLE=... node scripts/verify-runtime-crud-symbol.mjs
 RUNTIME_CRUD_NEGATIVE=adapter CHROME_EXECUTABLE=... node scripts/verify-runtime-crud-symbol.mjs

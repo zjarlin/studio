@@ -64,7 +64,7 @@ timeout 120 nice -n 15 ionice -c 3 corepack pnpm --filter @zjarlin/scada-ui inst
 cd /opt/symbol-npm-20261113
 node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs
 cd ui
-node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p tsconfig.code-in-database.json
+node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/code-in-database/tsconfig.json
 CHROME_EXECUTABLE=/tmp/html-in-canvas-feature-01a1cdfb/browser/chrome-linux64/chrome node scripts/verify-symbol-npm.mjs
 node scripts/symbol-npm/compatibility.mjs
 ```
@@ -91,7 +91,7 @@ JSX 用例必须是生产 build 后的浏览器真实点击与输入；Node SSR 
 
 ## 2026-11-14 完整Avue生产解析器与预算更新
 
-本节覆盖上面旧阻塞/旧预算：完整Avue失败来自未bundle的Element Plus peer链，不是Avue自身调用lodash.template。npm resolver现在只为传递包根入口补bundle及统一external，不修改具体文件、版本或裁导出。新增peer全namespace/副作用/失败负例，182 `node --test .../npm.test.mjs` 15/15通过；目标 `vue-tsc --noEmit -p tsconfig.code-in-database.json` 通过。
+本节覆盖上面旧阻塞/旧预算：完整Avue失败来自未bundle的Element Plus peer链，不是Avue自身调用lodash.template。npm resolver现在只为传递包根入口补bundle及统一external，不修改具体文件、版本或裁导出。新增peer全namespace/副作用/失败负例，182 `node --test .../npm.test.mjs` 15/15通过；目标 `vue-tsc --noEmit -p scripts/code-in-database/tsconfig.json` 通过。
 
 由完整官方依赖测量批准npm图和HTML统一3MiB（`limits.mjs`），后端资产仍4MiB。完整生产resolver fixture：Avue3.9.5、Element Plus2.14.8、icons2.3.2、全部CSS，HTML2,773,709字节；公开导出95/539/293个均存入expectedExports用于浏览器核对。未裁剪插件、组件、函数或许可证。新的3MiB compact fixture使用90000分支；旧1100000字节/2MiB用例是历史证据，不是新上限验收。
 

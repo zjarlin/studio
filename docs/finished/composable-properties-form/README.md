@@ -11,7 +11,7 @@
 在 182 的隔离快照 `/tmp/scada-properties-01a1cdfb` 执行，未发布站点。快照基于消费宿主 `60c3b54b554b123e780dee5216d0f2d59c63a369`、Studio `5e51a6f5387a0ec02084c08b65b5faf801e68076` 及当前工作区改动；不代表这些提交本身包含本功能。
 
 - graphics 目录模型测试 30/30：[model.log](./evidence/model.log)。新增用例覆盖组合互不干扰、原值恢复、动画绑定前提、序列化/SVG 与非法颜色拒绝。
-- 定向 `vue-tsc --noEmit -p tsconfig.composable-properties.json` 通过；同一条 `&&` 命令随后执行浏览器验收：[frontend.log](./evidence/frontend.log)。
+- 定向 `vue-tsc --noEmit -p scripts/composable-properties/tsconfig.json` 通过；同一条 `&&` 命令随后执行浏览器验收：[frontend.log](./evidence/frontend.log)。
 - Chrome 157.0.8103.78、headed + Xvfb：13/13 组真实输入检查、无浏览器错误：[checks.json](./evidence/checks.json)。颜色检查采形状内部 bbox 的全部像素，要求覆盖率 >97% 且主导色正确；错误色与空白区域负样本被同一断言拒绝。动画编辑输出 45°，运行态实际旋转 45°，设计文档仍为 0°。
 - [桌面深色](./evidence/desktop-dark.png)、[窄屏浅色](./evidence/narrow-light.png)、[动画表单](./evidence/motion-form.png)、[运行态旋转](./evidence/runtime-motion.png)。截图均为活的实际编辑器，人工检查了布局。
 
