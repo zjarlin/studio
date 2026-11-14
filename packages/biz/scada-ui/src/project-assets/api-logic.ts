@@ -5,8 +5,19 @@
 // 端口是懒加载的：没在接口资产里写逻辑的租户不该为它付 TypeScript 的下载与解析成本。
 import { createLogicCompiler, createLogicRunner, type ApiLogicRunner } from '@zjarlin/online-openapi-ui'
 
+/** 逻辑沙箱调用 `api(code, vars)` 时使用的宿主请求端口。 */
+export type ApiLogicInvoker = (code: string, variables: Record<string, unknown>) => Promise<unknown>
+
 let runner: ApiLogicRunner | undefined
 let compiler: ((source: string) => string) | undefined
+let invokeApi: ApiLogicInvoker | undefined
+
+/** 由请求装配层注入；逻辑模块不反向 import 具体传输实现。 */
+export function configureApiLogicInvoker(invoke: ApiLogicInvoker): void {
+  invokeApi = invoke
+  runner?.dispose()
+  runner = undefined
+}
 
 /** 单例：沙箱 iframe 建一次就复用，每次取值重建会丢首帧握手、也慢。 */
 function logicRunner(): ApiLogicRunner {
@@ -21,12 +32,10 @@ function logicRunner(): ApiLogicRunner {
         return compiler(source)
       },
       // 逻辑里 `await api(code, vars)` 拿到的应是业务值（已解析 JSON），
-      // 与图元作者桥一致；状态码判断在 invokeSavedApi 里已经做过。
-      // 用动态 import 而不是顶层引入：api-polling 也要引本文件，顶层互引会让
-      // 其中一侧在求值期拿到 undefined（图像/HTML 图元只在运行态才调到这里，动态代价可忽略）。
+      // 与图元作者桥一致；请求端口由外层装配，逻辑模块不反向 import 传输层。
       invoke: async (code, variables) => {
-        const { invokeSymbolApi } = await import('./api-polling')
-        return invokeSymbolApi(code, variables)
+        if (!invokeApi) throw new Error('接口逻辑缺省请求端口')
+        return invokeApi(code, variables)
       }
     })
   }

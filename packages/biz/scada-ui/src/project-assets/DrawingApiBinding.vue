@@ -12,7 +12,8 @@ import { invokeProjectApi } from './api-polling'
 //「试读选字段」由 ApiFieldProbe 承担（试读请求、变量 JSON、字段清单都在那里），
 // 这里只负责把选中的路径写回绑定；绑定整体（单位、小数位、告警值）仍由容器渲染。
 const props = defineProps<{
-  apis: { code: string; name: string }[]
+  /** 接口摘要；`logic` 是资产里声明的调用逻辑源码，有它时取值路径读的是逻辑产出的变量表。 */
+  apis: { code: string; name: string; logic?: string }[]
   binding?: DrawingBinding
   editing: boolean
 }>()
@@ -24,6 +25,13 @@ const code = computed(() => api.value?.code ?? '')
 const mode = computed<'path' | 'script'>(() => (api.value?.script ? 'script' : 'path'))
 const path = computed(() => api.value?.path ?? '')
 const script = computed(() => api.value?.script ?? '')
+// 有调用逻辑时 data 是「逻辑产出的变量表」而不是原始响应体，默认路径随之改变：
+// 逻辑返回标量时会归一成 `{ value }`，所以 `value` 才是那个场景下的正确默认值。
+const hasLogic = computed(() => Boolean(props.apis.find((item) => item.code === code.value)?.logic))
+// 旧绑定默认写的是 `data`；接口后来加了逻辑，这条路径就读不到东西了，提示一键改。
+const staleLogicPath = computed(
+  () => hasLogic.value && (path.value.trim() === '' || path.value.trim() === 'data')
+)
 const pathInvalid = computed(() => Boolean(path.value) && parseValuePath(path.value) === null)
 // 至少一种取值方式：清空路径且没写脚本时给出提示，不让保存后变成「配了却不生效」。
 const incomplete = computed(() => Boolean(api.value) && !path.value.trim() && !script.value.trim())
@@ -45,8 +53,9 @@ function chooseCode(value: string) {
     } as DrawingBinding)
     return
   }
+  const asset = props.apis.find((item) => item.code === value)
   emit('update', {
-    api: { code: value, path: 'data', maxAgeMillis: 30000 },
+    api: { code: value, path: asset?.logic ? 'value' : 'data', maxAgeMillis: 30000 },
     unit: current?.unit ?? '',
     decimals: current?.decimals ?? 2,
     maxAgeMillis: current?.maxAgeMillis ?? 15000,
@@ -124,6 +133,18 @@ function changeScript(value: string) {
           <ElOption :label="t('scada.bindingApiModeScript')" value="script" />
         </ElSelect>
       </label>
+      <p v-if="hasLogic" class="api-logic-note" data-testid="api-logic-note">
+        该接口配置了调用逻辑，取值路径读的是逻辑产出的变量表（如 <code>total</code>）。
+        <button
+          v-if="staleLogicPath"
+          type="button"
+          :disabled="!editing"
+          data-testid="api-logic-path-fix"
+          @click="changePath('value')"
+        >
+          改为 value
+        </button>
+      </p>
       <template v-if="mode === 'path'">
         <label>
           {{ t('scada.bindingApiPath') }}
@@ -175,6 +196,25 @@ function changeScript(value: string) {
 </template>
 
 <style scoped>
+.api-logic-note {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #1d3348;
+  color: #9fb4c7;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.api-logic-note button {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border: 1px solid #ffffff22;
+  border-radius: 4px;
+  background: #142334;
+  color: #dce8f3;
+  font: inherit;
+  cursor: pointer;
+}
 label {
   display: flex;
   flex-direction: column;

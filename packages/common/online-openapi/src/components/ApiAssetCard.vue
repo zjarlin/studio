@@ -7,6 +7,8 @@ import type { ApiAsset } from '../types'
 const props = defineProps<{
   asset: ApiAsset
   disabled?: boolean
+  /** 左侧分栏选中的条目：卡片用主色边框标出来。 */
+  selected?: boolean
 }>()
 const emit = defineEmits<{
   edit: [asset: ApiAsset]
@@ -18,7 +20,11 @@ const description = () => String(props.asset.content?.description ?? '').trim()
 </script>
 
 <template>
-  <ContentCard class="api-card" :class="`api-card--${method().toLowerCase()}`">
+  <ContentCard
+    class="api-card"
+    :class="[`api-card--${method().toLowerCase()}`, { 'is-selected': selected }]"
+    :data-asset-code="asset.code"
+  >
     <header class="api-card__head">
       <ElTag size="small" effect="plain" class="api-card__method">{{ method() }}</ElTag>
       <code class="api-card__code" :title="asset.code">{{ asset.code }}</code>
@@ -59,6 +65,11 @@ const description = () => String(props.asset.content?.description ?? '').trim()
 }
 .api-card--delete {
   border-left-color: var(--el-color-danger);
+}
+/* 分栏选中：左侧点了哪个接口，右侧卡片就用主色描边标出来。 */
+.api-card.is-selected {
+  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
 }
 .api-card__head {
   display: flex;

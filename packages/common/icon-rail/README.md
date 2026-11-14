@@ -1,5 +1,7 @@
 # IconRail
 
+> 依赖入口与维护约束见 [AGENTS.md](./AGENTS.md)；本文件只讲使用。
+
 竖向图标栏：一列等宽按钮，只有一个处于选中态。用于「根级切换」——分栏浏览的第一栏、
 设置面板的一级分区。
 
@@ -8,7 +10,7 @@
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { IconRail, type IconRailEntry } from '@ui-kit/components/IconRail'
+import { IconRail, type IconRailEntry } from '@zjarlin/icon-rail'
 
 const roots: IconRailEntry[] = [
   { id: 'canvas', label: '画面' },

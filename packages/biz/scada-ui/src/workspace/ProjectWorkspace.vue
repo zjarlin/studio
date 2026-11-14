@@ -20,7 +20,7 @@ import request from '../host/request'
 import { useI18n } from '../host/i18n'
 import { desktopState } from './desktop'
 import { useProjectWorkspace } from './useProjectWorkspace'
-import type { WorkshopTab, WorkspaceTool } from './useProjectWorkspace'
+import type { WorkshopTab, WorkspaceTool } from './contracts'
 import ProjectDrawing from '../project-assets/ProjectDrawing.vue'
 import { SCADA_SYMBOL_PLUGINS } from './symbol-plugins'
 import DeviceWorkspace from './DeviceWorkspace.vue'
@@ -32,9 +32,13 @@ import RuntimeEntryPanel from './RuntimeEntryPanel.vue'
 import RuntimeControls from './RuntimeControls.vue'
 import ProjectResources from '../project-assets/ProjectResources.vue'
 import WorkshopPanel from './WorkshopPanel.vue'
+import WorkspaceExplorer from './WorkspaceExplorer.vue'
+import { loadScadaAssets, scadaAssetsState } from './scada-asset-cache'
 import PublishPageDialog from '../published-pages/PublishPageDialog.vue'
 
 const { t } = useI18n()
+// 宽屏用左侧双栏（IconRail + 分栏）；窄屏放不下两栏，退回顶部的紧凑页签。
+// 两套入口操作的是同一份 tool/workshopTab 状态，不存在第二个导航来源。
 // 所有集合入口共用现有工具状态与 URL，画面卡片进入同一编辑器。
 const workspaceOptions = computed(() => [
   ...(capabilities.tools.includes('drawing')
@@ -114,6 +118,8 @@ const {
   updateDeviceContext,
   busy,
   operationError,
+  explorerTree,
+  setExplorerTree,
   generation,
   capabilities,
   fullscreen,
@@ -141,6 +147,31 @@ const {
   props.initialWorkshopTab,
   async () => (await drawingRef.value?.save()) ?? false
 )
+
+/** 分栏里选中的图元/接口标识；右侧工坊据此高亮同一条，两边不会各指一个。 */
+const explorerAsset = ref('')
+
+/**
+ * 分栏的根切换：把「画面 / 图元工坊 / 接口库」翻译成既有的工具与页签状态，
+ * 未保存确认、URL 同步都复用 changeTool，不新开一套导航协议。
+ */
+function handleExplorerTool(value: WorkspaceTool, tab?: WorkshopTab) {
+  if (value === 'workshop') {
+    // 图元/接口的条目来自租户资产库；只在真的要显示它们时才拉。
+    // 两个根共用同一份清单，任一能力可用都要拉：只开接口库的宿主也该看到条目。
+    if (capabilities.symbolLibrary || capabilities.apiLibrary)
+      void loadScadaAssets().catch(() => undefined)
+    void changeTool('workshop', tab)
+    return
+  }
+  void changeTool(value)
+}
+
+/** 打开画面时清掉资产选中：分栏高亮跟着当前编辑对象走，不留下上一次点过的图元。 */
+function openExplorerView(id: string) {
+  explorerAsset.value = ''
+  void changeEditor(id)
+}
 
 const startupDialogVisible = ref(false)
 const startupTargetId = ref('')
@@ -389,7 +420,7 @@ async function importBundle(event: Event) {
           hidden
           @change="importBundle"
         />
-        <nav class="workspace-tabs" :aria-label="t('scada.workspaceTools')">
+        <nav class="workspace-tabs workspace-tabs--compact" :aria-label="t('scada.workspaceTools')">
           <button
             v-for="item in workspaceOptions"
             :key="item.value"
@@ -489,6 +520,32 @@ async function importBundle(event: Event) {
     </header>
 
     <div class="workspace-body">
+      <!-- 运行态不渲染导航：独立运行画面只有画布与浮条。 -->
+      <WorkspaceExplorer
+        v-if="!runPresentation"
+        class="workspace-explorer"
+        :views="views"
+        :selected-view-id="selectedViewId"
+        :start-view-id="startViewId"
+        :tool="tool"
+        :workshop-tab="workshopTab"
+        :tools="capabilities.tools"
+        :tree="explorerTree"
+        :disabled="controlsDisabled"
+        :can-manage="!runPresentation"
+        :can-recycle="capabilities.archivedViews"
+        :symbol-library="capabilities.symbolLibrary"
+        :api-library="capabilities.apiLibrary"
+        :selected-asset-code="explorerAsset"
+        :assets="scadaAssetsState.assets"
+        @update:tree="setExplorerTree"
+        @select-asset="explorerAsset = $event"
+        @select-view="openExplorerView"
+        @select-tool="handleExplorerTool"
+        @view-command="viewCommand"
+        @create="openDialog('viewCreate')"
+        @recycle="openArchivedViews"
+      />
       <div class="editor-surface">
         <!-- 集合页的标题由顶栏切换与页签正文各自呈现，标题行不再重复一遍。 -->
         <header
@@ -588,7 +645,8 @@ async function importBundle(event: Event) {
             :tab="workshopTab"
             :disabled="controlsDisabled"
             :symbol-library="capabilities.symbolLibrary"
-            :api-library="capabilities.symbolLibrary"
+            :api-library="capabilities.apiLibrary"
+            :selected-code="explorerAsset"
             @dirty="editorDirty = $event"
             @saving="drawingSaving = $event"
           />

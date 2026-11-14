@@ -8,9 +8,10 @@ import type { ScadaResource } from '../../runtime/assets.mjs'
 import ProjectSymbolLibrary from './ProjectSymbolLibrary.vue'
 import { mergeGlobalSymbols } from './global-symbols'
 
-const props = withDefaults(defineProps<{ assets?: ScadaResource[]; disabled?: boolean }>(), {
-  assets: () => []
-})
+const props = withDefaults(
+  defineProps<{ assets?: ScadaResource[]; disabled?: boolean; selectedCode?: string }>(),
+  { assets: () => [], selectedCode: '' }
+)
 const emit = defineEmits<{
   assets: [assets: ScadaResource[]]
   dirty: [value: boolean]
@@ -78,6 +79,7 @@ onBeforeUnmount(() => { request++ })
         variant="page"
         :assets="assets"
         :disabled="disabled || loading"
+        :selected-code="selectedCode"
         @assets="update"
         @dirty="emit('dirty', $event)"
         @saving="emit('saving', $event)"

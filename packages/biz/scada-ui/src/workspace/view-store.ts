@@ -58,6 +58,13 @@ export interface ScadaViewState {
    * 与 3D 场景一起保存在画面资产里，重新打开时回填，避免每次转换都要重挑设备族。
    */
   industrialMapping?: Record<string, string>
+  /**
+   * 工作台分栏目录树（`layout.explorer`）。
+   *
+   * 目录只是组织方式，不是资产：它跟着租户布局落库，里面只存资产 `code` 引用。
+   * 形状由 `workspace/explorer-tree.mjs` 解释，存储层原样透传。
+   */
+  explorer?: unknown
   revision?: string
 }
 
@@ -77,6 +84,7 @@ export type ScadaViewAction =
   | 'save-asset'
   | 'delete-asset'
   | 'restore-screen'
+  | 'save-explorer'
   | 'runtime'
 
 export interface ScadaViewsInput {
@@ -95,6 +103,8 @@ export interface ScadaViewsInput {
   expectedRevision?: string
   content?: Record<string, unknown>
   resource?: ScadaResourceInput
+  /** 仅 `save-explorer`：整棵分栏目录树，原样写入 `layout.explorer`。 */
+  explorer?: unknown
 }
 
 export interface ScadaSessionIdentity {

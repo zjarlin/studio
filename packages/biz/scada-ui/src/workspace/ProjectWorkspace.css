@@ -192,12 +192,22 @@ h1 {
   padding: 0;
   flex-shrink: 0;
 }
+/* 左侧双栏导航 + 右侧编辑器：宽度是内容驱动的，编辑器吃掉剩余空间。
+   分栏自己横向滚动（目录层数多了不该把编辑器挤掉）。 */
 .workspace-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   position: relative;
+}
+.workspace-explorer {
+  width: clamp(240px, 30vw, 460px);
+  min-height: 0;
+}
+/* 宽屏只用左侧双栏；顶部紧凑页签是窄屏的替代入口。 */
+.workspace-tabs--compact {
+  display: none;
 }
 .startup-icon {
   color: var(--el-color-success);
@@ -366,8 +376,13 @@ iframe {
     flex-basis: 100%;
     flex-wrap: wrap;
   }
-  .workspace-tabs {
+  .workspace-tabs--compact {
+    display: flex;
     width: 100%;
+  }
+  /* 窄屏放不下两栏：双栏导航整体收起，退回顶部页签 + 画面矩阵。 */
+  .workspace-explorer {
+    display: none;
   }
   .workspace-tab {
     flex: 1;

@@ -804,6 +804,8 @@ onBeforeUnmount(() => {
   pollSequence++
   clearTimeout(timer)
   clearInterval(freshnessTimer)
+  // 调用逻辑的沙箱 iframe 与消息监听属于全局单例：图纸卸载不拆就会在切画面后越积越多。
+  disposeApiPolling()
 })
 </script>
 

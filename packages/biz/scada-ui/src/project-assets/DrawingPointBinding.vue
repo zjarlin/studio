@@ -19,8 +19,8 @@ const props = defineProps<{
   variables: ScadaResource[]
   /** 是否展示「设备 + 点位」绑定；没有设备模型的宿主只保留变量绑定。 */
   deviceBinding?: boolean
-  /** 可绑定的接口资产（接口库）；为空时不显示接口取值。 */
-  apis?: { code: string; name: string }[]
+  /** 可绑定的接口资产（接口库）；为空时不显示接口取值。`logic` 供取值面板提示变量表。 */
+  apis?: { code: string; name: string; logic?: string }[]
   /** 当前租户标识；接口试读要用它取资产（隔离由请求头承担，这里只做透传）。 */
 }>()
 const emit = defineEmits<{ device: [id: string] }>()
@@ -231,6 +231,7 @@ onBeforeUnmount(() => {
       :editing="editing"
       @update="(binding) => props.update({ binding })"
     />
+    <p v-else-if="apis" class="api-empty">{{ t('scada.bindingApiEmpty') }}</p>
     <template v-if="node.binding">
       <label
         >{{ t('scada.bindingUnit')

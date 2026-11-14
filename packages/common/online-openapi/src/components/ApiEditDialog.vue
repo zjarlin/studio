@@ -192,7 +192,7 @@ function removeHeader(index: number) {
       <label class="api-form__wide">
         测试变量（JSON）
         <textarea v-model="form.testVariables" :disabled="testing || logicRunning" rows="3" />
-        <span class="api-form__hint">「保存并测试」与「试运行逻辑」都用这份变量填充 {{name}} 占位符。</span>
+        <span v-pre class="api-form__hint">「保存并测试」与「试运行逻辑」都用这份变量填充 {{name}} 占位符。</span>
       </label>
       <p v-if="testUnavailableReason" class="api-form__wide api-form__hint">{{ testUnavailableReason }}</p>
       <div v-if="testResult || testError" class="api-form__wide api-form__result">

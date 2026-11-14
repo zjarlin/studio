@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CardMatrix } from '@ui-kit/components/CardMatrix'
-import { computed, ref, watch, type Component } from 'vue'
+import { computed, nextTick, ref, watch, type Component } from 'vue'
 import type { ApiAsset, ApiLibraryPorts } from '../types'
 import { useApiLibrary } from '../composables/use-api-library'
 import { API_MATRIX_PAGE_SIZES, matrixPage } from '../api-matrix.mjs'
@@ -23,8 +23,10 @@ const props = withDefaults(
     ports: ApiLibraryPorts
     /** 调用逻辑编辑器（可选）：宿主已有 Monaco 时传进来；不传则用纯文本域。 */
     logicEditor?: Component
+    /** 左侧分栏选中的接口标识：矩阵里该条高亮并滚到可见处。 */
+    selectedCode?: string
   }>(),
-  { disabled: false }
+  { disabled: false, selectedCode: '' }
 )
 const emit = defineEmits<{
   assets: [assets: ApiAsset[]]
@@ -81,6 +83,21 @@ watch(view, (next) => {
 watch(keyword, () => {
   page.value = 1
 })
+
+const matrix = ref<InstanceType<typeof CardMatrix> | null>(null)
+// 分栏选中的条目可能在别的页：先翻到它所在的页，再滚到可见处。
+// 只跟选中项与资产数量：跟着当前页 items 走会让用户一翻页就被弹回来。
+watch([() => props.selectedCode, () => filtered.value.length], async ([code]) => {
+  if (!code) return
+  const index = filtered.value.findIndex((asset) => asset.code === code)
+  if (index < 0) return
+  const target = Math.floor(index / pageSize.value) + 1
+  if (target !== page.value) page.value = target
+  await nextTick()
+  const element = matrix.value?.$el as HTMLElement | undefined
+  const cards = Array.from(element?.querySelectorAll<HTMLElement>('[data-asset-code]') ?? [])
+  cards.find((card) => card.dataset.assetCode === code)?.scrollIntoView({ block: 'nearest' })
+})
 </script>
 
 <template>
@@ -100,12 +117,13 @@ watch(keyword, () => {
       <span>共 {{ apis.length }} 个接口资产</span>
       <span v-if="filtered.length !== apis.length">当前筛选命中 {{ filtered.length }} 个</span>
     </div>
-    <CardMatrix v-if="view.items.length">
+    <CardMatrix v-if="view.items.length" ref="matrix">
       <ApiAssetCard
         v-for="asset in view.items"
         :key="asset.id"
         :asset="asset"
         :disabled="disabled || saving"
+        :selected="asset.code === selectedCode"
         @edit="openEdit"
         @remove="remove"
       />

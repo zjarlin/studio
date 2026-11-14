@@ -1,5 +1,7 @@
 # ColumnBrowser
 
+> 依赖入口与维护约束见 [AGENTS.md](./AGENTS.md)；本文件只讲使用。
+
 分栏浏览（macOS Finder 的分栏视图）：点一栏里的条目，右边展开下一栏；点上一栏的另一项，右边整段换成那条分支。
 
 **为什么不用卡片矩阵**：目录一多，网格只能靠滚动和搜索找东西，"这个图元在哪一层"完全看不出来。
@@ -12,7 +14,7 @@
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ColumnBrowser, type ColumnNode } from '@ui-kit/components/ColumnBrowser'
+import { ColumnBrowser, type ColumnNode } from '@zjarlin/column-browser'
 
 const tree = ref<ColumnNode[]>([
   {
@@ -117,7 +119,7 @@ const folder: ColumnNode = { id: 'new-1', label: '新建目录', children: [], e
 
 ```bash
 # 纯逻辑单测（零依赖，不含 DOM）
-node --test studio/packages/common/ui-kit/src/components/ColumnBrowser/columns.test.mjs
+node --test studio/packages/common/column-browser/src/columns.test.mjs
 ```
 
 组件渲染与键盘行为需在 182 上随宿主构建后验证：`cd ui && npm run typecheck && npm run build`。

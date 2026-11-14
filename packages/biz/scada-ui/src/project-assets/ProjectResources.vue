@@ -142,12 +142,16 @@ const form = reactive({
   alarmHihi: '',
   alarmDeadband: '0',
   expression: '',
+  api: '',
+  path: '',
   params: 'x',
   paramTypes: '',
   body: '',
   returns: 'number'
 })
 const entries = computed(() => assets.value.filter((asset) => asset.kind === props.kind))
+/** 变量来源选「接口取值」时的候选接口；资产状态里已含接口资产，不必另发请求。 */
+const apiAssets = computed(() => assets.value.filter((asset) => asset.kind === 'API'))
 // 一个租户最多 1000 个变量与函数，列表必须能检索与排序，而不是只靠滚动。
 const query = ref('')
 const sort = ref<'code' | 'name' | 'value'>('code')
@@ -212,6 +216,13 @@ const draft = computed<ScadaResourceInput>(() => {
         Object.assign(content, {
           deviceId: form.deviceId,
           key: form.key,
+          maxAgeMillis: form.maxAgeMillis
+        })
+        break
+      case 'API':
+        Object.assign(content, {
+          api: form.api,
+          path: form.path.trim(),
           maxAgeMillis: form.maxAgeMillis
         })
         break
@@ -349,6 +360,8 @@ function open(id: string) {
     alarmHihi: String((config.alarm as { hihi?: number } | undefined)?.hihi ?? ''),
     alarmDeadband: String((config.alarm as { deadband?: number } | undefined)?.deadband ?? 0),
     expression: config.expression ?? '',
+    api: config.api ?? '',
+    path: config.path ?? '',
     params: (config.params as string[] | undefined)?.join(', ') ?? 'x',
     paramTypes:
       Object.entries((config.paramTypes as Record<string, string> | undefined) ?? {})
@@ -556,6 +569,14 @@ async function save() {
     ) {
       throw new Error(t('scada.invalidVariableValue'))
     }
+    // 接口变量没有接口或没有取值路径时保存必然取不到值，在对话框就拦住，不留给运行期报 MISSING。
+    if (
+      props.kind === 'VARIABLE' &&
+      form.source === 'API' &&
+      (!String(form.api).trim() || !form.path.trim())
+    ) {
+      throw new Error(t('scada.invalidVariableApi'))
+    }
     if (
       props.kind === 'VARIABLE' &&
       form.historyEnabled &&
@@ -626,7 +647,7 @@ async function save() {
     if (
       props.kind === 'VARIABLE' &&
       scaled &&
-      (form.source !== 'DEVICE' ||
+      (!['DEVICE', 'API'].includes(form.source) ||
         form.type !== 'number' ||
         scalingNumbers.some((value) => value !== undefined && !Number.isFinite(value)) ||
         scalingNumbers[0] === 0)
@@ -1004,7 +1025,7 @@ onBeforeUnmount(() => {
           <ElFormItem :label="t('scada.variableSource')"
             ><ElSelect v-model="form.source" :disabled="busy"
               ><ElOption
-                v-for="source in ['INTERNAL', 'DEVICE', 'EXPRESSION']"
+                v-for="source in ['INTERNAL', 'DEVICE', 'API', 'EXPRESSION']"
                 :key="source"
                 :value="source"
                 :label="t('scada.source' + source)" /></ElSelect
@@ -1052,7 +1073,30 @@ onBeforeUnmount(() => {
                 :step="1000"
             /></ElFormItem>
           </template>
-          <ElFormItem v-else :label="t('scada.variableExpression')"
+          <template v-else-if="form.source === 'API'">
+            <ElFormItem :label="t('scada.variableApi')">
+              <ElSelect v-model="form.api" :disabled="busy" filterable
+                ><ElOption
+                  v-for="api in apiAssets"
+                  :key="api.code"
+                  :value="api.code"
+                  :label="`${api.name}（${api.code}）`" /></ElSelect>
+              <span v-if="!apiAssets.length" class="form-hint">{{ t('scada.variableApiEmpty') }}</span>
+            </ElFormItem>
+            <ElFormItem :label="t('scada.variableApiPath')"
+              ><ElInput v-model="form.path" :disabled="busy" maxlength="200"
+            /></ElFormItem>
+            <div class="form-hint">{{ t('scada.variableApiPathHint') }}</div>
+            <ElFormItem :label="t('scada.variableApiFreshness')"
+              ><ElInputNumber
+                v-model="form.maxAgeMillis"
+                :disabled="busy"
+                :min="1000"
+                :max="3600000"
+                :step="1000"
+            /></ElFormItem>
+          </template>
+          <ElFormItem v-else-if="form.source === 'EXPRESSION'" :label="t('scada.variableExpression')"
             ><ElInput
               v-model="form.expression"
               :disabled="busy"
@@ -1103,7 +1147,7 @@ onBeforeUnmount(() => {
             </div>
           </ElFormItem>
           <ElFormItem
-            v-if="form.source === 'DEVICE' && form.type === 'number'"
+            v-if="(form.source === 'DEVICE' || form.source === 'API') && form.type === 'number'"
             :label="t('scada.engineeringScaling')"
           >
             <div class="range-row">

@@ -13,7 +13,7 @@ import {
   type ApiBindings,
   type ApiNodeValue
 } from '@zjarlin/online-openapi-ui'
-import { disposeApiLogic, runApiLogic } from './api-logic'
+import { configureApiLogicInvoker, disposeApiLogic, runApiLogic } from './api-logic'
 
 export type { ApiBinding, ApiBindings, ApiNodeValue }
 
@@ -105,6 +105,9 @@ export async function invokeSymbolApi(code: string, variables: Record<string, un
   if (response.status < 200 || response.status >= 300) throw new Error(`接口请求失败：HTTP ${response.status}`)
   try { return JSON.parse(response.body) } catch { return response.body }
 }
+
+// 逻辑沙箱的 `api()` 与图元作者桥共用同一请求与凭据路径；注入只发生一次。
+configureApiLogicInvoker((code, variables) => invokeSymbolApi(code, variables))
 
 export async function uploadSymbolApi(code: string, form: FormData, variables: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
   if (!(form instanceof FormData)) throw new Error('上传必须使用FormData')

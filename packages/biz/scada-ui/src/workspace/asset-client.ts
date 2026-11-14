@@ -80,12 +80,15 @@ const screenAssets = (assets: ScadaResource[]) =>
 function viewState(state: ScadaAssetStateResponse, viewId?: string): ScadaViewState {
   // 画面统一使用图纸编辑器，旧大屏资产仍保留在 assets 中供导出。
   const views = screenAssets(state.assets).map((asset) => toView(asset, state.revision))
-  const start = String((state.layout as { start?: unknown })?.start ?? '')
+  const layout = (state.layout ?? {}) as { start?: unknown; explorer?: unknown }
+  const start = String(layout.start ?? '')
   return {
     assets: state.assets,
     views,
     startViewId: views.some((view) => view.id === start) ? start : '',
     ...(viewId ? { viewId } : {}),
+    // 目录树是宿主布局的一部分：形状由前端解释，存储层只保证原样往返。
+    ...(layout.explorer === undefined ? {} : { explorer: layout.explorer }),
     templates: []
   }
 }
@@ -323,6 +326,14 @@ export function createAssetViewStore(): CanvasViewStore {
           }
           const layout = { ...(state.layout ?? emptyLayout()), start: input.id }
           return viewState(await writeViews(state, views, layout), input.id)
+        })
+      }
+      case 'save-explorer': {
+        return serialize(async () => {
+          const state = await readState()
+          // 只改 layout.explorer：画面内容按现有资产原样回传，避免「保存目录」顺带改图纸。
+          const layout = { ...(state.layout ?? emptyLayout()), explorer: input.explorer ?? null }
+          return viewState(await writeViews(state, viewState(state).views, layout))
         })
       }
       case 'assets': {

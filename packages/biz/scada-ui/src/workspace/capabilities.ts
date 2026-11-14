@@ -5,7 +5,7 @@
 //   把工具、工程包、回收站与图元库收敛到实际实现过的范围，
 //   避免页面出现点了必失败的按钮，也避免宿主再写第二份页面。
 import type { Component } from 'vue'
-import type { WorkspaceTool } from './useProjectWorkspace'
+import type { WorkspaceTool } from './contracts'
 
 export interface CanvasWorkspaceCapabilities {
   /** 工作台可见工具；第一个作为默认工具。 */
@@ -20,6 +20,8 @@ export interface CanvasWorkspaceCapabilities {
   runtimeEntry?: boolean
   /** 图元库（在线编写图元模板）。 */
   symbolLibrary?: boolean
+  /** 接口库（在线编写接口与调用逻辑）。 */
+  apiLibrary?: boolean
   /** 画面资产变更历史。 */
   assetHistory?: boolean
   /** 按「设备 + 点位」绑定（没有设备模型的宿主关掉）。 */
@@ -42,6 +44,7 @@ const defaults: Required<Omit<CanvasWorkspaceCapabilities, 'categoryManager'>> =
   templates: true,
   runtimeEntry: true,
   symbolLibrary: true,
+  apiLibrary: true,
   assetHistory: true,
   deviceBindings: true
 }

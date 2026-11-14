@@ -10,7 +10,7 @@ import { fetchDataBindings, type DataSource } from './data-binding.mjs'
 
 const props = withDefaults(defineProps<{
   node: DrawingNode | DrawingShape; editing: boolean; update: (patch: { binding?: DrawingBinding }) => void
-  variables: ScadaResource[]; deviceBinding?: boolean; apis?: { code: string; name: string }[]
+  variables: ScadaResource[]; deviceBinding?: boolean; apis?: { code: string; name: string; logic?: string }[]
 }>(), { deviceBinding: true })
 const emit = defineEmits<{ device: [id: string] }>()
 const { t } = useI18n()

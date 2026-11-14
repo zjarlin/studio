@@ -11,20 +11,22 @@
     "./module": "./src/module.ts"
   },
   "peerDependencies": {
-    "@mlightcad/libredwg-web": "0.8.8",
+    "@babel/standalone": "7.29.7",
+    "@baklavajs/core": "2.8.1",
+    "@baklavajs/engine": "2.8.1",
     "@form-create/element-ui": "^3.2.14",
-    "vue": "^3.5.0",
-    "vue-router": "^4.4.5",
+    "@mlightcad/libredwg-web": "0.8.8",
+    "@vue/babel-plugin-jsx": "2.0.1",
+    "@zjarlin/column-browser": "workspace:*",
+    "@zjarlin/icon-rail": "workspace:*",
+    "@zjarlin/online-openapi-ui": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "assert": "2.1.0",
     "echarts": "^5.5.0",
     "element-plus": "^2.9.0",
     "monaco-editor": "^0.57.0",
-    "@zjarlin/online-openapi-ui": "workspace:*",
-    "@zjarlin/ui-kit": "workspace:*",
-    "@baklavajs/core": "2.8.1",
-    "@baklavajs/engine": "2.8.1",
-    "@babel/standalone": "7.29.7",
-    "@vue/babel-plugin-jsx": "2.0.1",
-    "assert": "2.1.0"
+    "vue": "^3.5.0",
+    "vue-router": "^4.4.5"
   },
   "devDependencies": {
     "typescript": "5.9.3"

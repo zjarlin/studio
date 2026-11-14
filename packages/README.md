@@ -16,6 +16,8 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | 包 | 目录 | 用途 | 关键入口 | 宿主 | `pages.ts` |
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/ui-kit` | `common/ui-kit` | 基础 UI 组件、工具函数、`@ui-kit/http` 请求门面与 `@ui-kit/host` 宿主端口 | `./components/*`、`./host`、`./http`、`./hooks/*`、`./utils/*` | ✅ | — |
+| `@zjarlin/column-browser` | `common/column-browser` | Finder 式分栏浏览：按选中路径渲染多栏、键盘漫游与选中事件；只认 `id`/`label`/`children` | `.`（`ColumnBrowser`、`ColumnNode`）、`./src/columns.mjs` | ✅ | — |
+| `@zjarlin/icon-rail` | `common/icon-rail` | 竖向图标导轨（根级切换）：一列等宽按钮只有一项选中，图标走插槽 | `.`（`IconRail`、`IconRailEntry`） | ✅ | — |
 | `@zjarlin/canvas-kernel` | `common/canvas-kernel` | LeaferJS 画布内核：视口、插件注册表、图元模板编译器；零业务认知 | `./catalog`、`./plugin`、`./template`、`./layout`、`./events` | ✅ | — |
 | `@zjarlin/config-center` | `common/config-center` | 运行期应用配置中心：品牌/登录页/开关由后端下发，失败回落内置默认 | `.`（`createConfigurationCenter`、`readBuildConfiguration`） | ✅ | — |
 | `@zjarlin/feature-login` | `common/feature-login` | 登录页展示：布局/品牌/背景/欢迎区、设置面板与预览弹窗、配置导出；账号表单仍在 `ui-kit/features/account` | `.`、`./page`、`./settings`、`./preview`、`./messages`、`./export` | ✅ | — |

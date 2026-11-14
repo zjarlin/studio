@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from 'vue'
 import type { ScadaResource } from '../../runtime/assets.mjs'
 import type { SymbolDefinition } from '../catalog.mjs'
 import { CardMatrix } from '@ui-kit/components/CardMatrix'
@@ -7,7 +8,7 @@ import SymbolPreview from '../SymbolPreview.vue'
 
 // 只展示与发事件：排序、分类和保存规则都在 use-symbol-library 里。
 // 每张卡片只有「编辑 / 归档」：编辑即绘制，图元不再分成元数据与几何两个入口。
-withDefaults(
+const props = withDefaults(
   defineProps<{
     items: {
       asset: ScadaResource
@@ -20,23 +21,56 @@ withDefaults(
     busy?: boolean
     /** inline：画布侧栏的紧凑行；page：图元工坊的卡片网格。 */
     variant?: 'inline' | 'page'
+    /** 左侧分栏选中的条目：在右侧列表里高亮同一条并滚到可见处。 */
+    selectedCode?: string
   }>(),
-  { variant: 'inline' }
+  { variant: 'inline', selectedCode: '' }
 )
 const emit = defineEmits<{
   edit: [asset: ScadaResource]
   archive: [asset: ScadaResource]
 }>()
+
+const root = ref<HTMLElement>()
+/**
+ * `:is` 在 page 变体下是 CardMatrix 组件，模板 ref 拿到的是组件实例而不是元素；
+ * 这里统一收敛成根 DOM，后面查卡片才不用区分两种变体。
+ */
+function setRoot(value: unknown) {
+  if (value instanceof HTMLElement) {
+    root.value = value
+    return
+  }
+  const element = (value as { $el?: unknown } | null)?.$el
+  root.value = element instanceof HTMLElement ? element : undefined
+}
+// 分栏选中后右侧列表可能翻了好几屏：高亮之外还要滚过去，否则等于没反应。
+watch(
+  () => props.selectedCode,
+  async (code) => {
+    if (!code) return
+    await nextTick()
+    const cards = Array.from(root.value?.querySelectorAll<HTMLElement>('[data-asset-code]') ?? [])
+    cards.find((card) => card.dataset.assetCode === code)?.scrollIntoView({ block: 'nearest' })
+  }
+)
 </script>
 
 <template>
   <component
     :is="variant === 'page' ? CardMatrix : 'div'"
     v-if="items.length"
+    :ref="setRoot"
     class="symbol-list"
     :class="`symbol-list--${variant}`"
   >
-    <ContentCard v-for="item in items" :key="item.asset.id" :compact="variant === 'inline'">
+    <ContentCard
+      v-for="item in items"
+      :key="item.asset.id"
+      :compact="variant === 'inline'"
+      :class="{ 'is-selected': item.asset.code === selectedCode }"
+      :data-asset-code="item.asset.code"
+    >
       <template #preview>
         <div class="symbol-list__preview">
           <SymbolPreview :code="item.asset.code" :catalog="catalog" />
@@ -73,6 +107,11 @@ const emit = defineEmits<{
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+/* 分栏选中：左侧点了哪个图元，右侧卡片就用主色边框标出来。 */
+.symbol-list :deep(.content-card.is-selected) {
+  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
 }
 .symbol-list__preview {
   display: flex;

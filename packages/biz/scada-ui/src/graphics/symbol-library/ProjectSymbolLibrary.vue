@@ -14,8 +14,10 @@ const props = withDefaults(
     disabled?: boolean
     /** inline：画布侧栏可折叠块；page：工作台「图元工坊」整页。 */
     variant?: 'inline' | 'page'
+    /** 左侧分栏选中的图元标识：列表里高亮同一条。 */
+    selectedCode?: string
   }>(),
-  { variant: 'inline' }
+  { variant: 'inline', selectedCode: '' }
 )
 const emit = defineEmits<{
   assets: [assets: ScadaResource[]]
@@ -93,6 +95,7 @@ const {
       :catalog="catalog"
       :disabled="disabled"
       :busy="saving"
+      :selected-code="selectedCode"
       @edit="openEditor"
       @archive="archive"
     />
@@ -125,6 +128,7 @@ const {
         :catalog="catalog"
         :disabled="disabled"
         :busy="saving"
+        :selected-code="selectedCode"
         @edit="openEditor"
         @archive="archive"
       />

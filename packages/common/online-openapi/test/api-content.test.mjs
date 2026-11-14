@@ -38,6 +38,32 @@ const CASES = [
   ['头值带换行', { method: 'GET', url: 'https://example.com/a', headers: { Accept: 'a\nb' } }],
   ['GET 带请求体', { method: 'GET', url: 'https://example.com/a', body: '{}' }],
   ['超长说明', { method: 'GET', url: 'https://example.com/a', description: 'x'.repeat(201) }],
+  ['调用逻辑合法', {
+    method: 'GET',
+    url: 'https://example.com/a',
+    logic: { language: 'ts', source: 'return { total: 1 }' }
+  }],
+  ['调用逻辑非对象', { method: 'GET', url: 'https://example.com/a', logic: 'return 1' }],
+  ['调用逻辑语言不支持', {
+    method: 'GET',
+    url: 'https://example.com/a',
+    logic: { language: 'js', source: 'return 1' }
+  }],
+  ['调用逻辑源码为空', {
+    method: 'GET',
+    url: 'https://example.com/a',
+    logic: { language: 'ts', source: '   ' }
+  }],
+  ['调用逻辑超长', {
+    method: 'GET',
+    url: 'https://example.com/a',
+    logic: { language: 'ts', source: 'x'.repeat(16385) }
+  }],
+  ['调用逻辑多字段', {
+    method: 'GET',
+    url: 'https://example.com/a',
+    logic: { language: 'ts', source: 'return 1', url: 'https://evil.test' }
+  }],
   ['内容非对象', 'not-an-object']
 ]
 

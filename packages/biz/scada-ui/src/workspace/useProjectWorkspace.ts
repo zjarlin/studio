@@ -13,9 +13,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from '../host/i18n'
 import { canvasWorkspaceCapabilities } from './capabilities'
+import type { EditorMode, WorkshopTab, WorkspaceTool } from './contracts'
 import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
 import { assetQuery, compactQuery, sameQuery } from './query-sync.mjs'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
+import { emptyExplorerTree, normalizeExplorerTree, type ExplorerTree } from './explorer-tree.mjs'
 import { useRuntimeFullscreen } from './useRuntimeFullscreen'
 import request from '../host/request'
 import type { DrawingScene } from '../graphics/scene.mjs'
@@ -29,16 +31,7 @@ import {
   type ScadaViewTemplate
 } from './desktop'
 
-type EditorMode = 'edit' | 'run'
-export type WorkspaceTool =
-  | 'views'
-  | 'drawing'
-  | 'workshop'
-  | 'variables'
-  | 'functions'
-  | 'devices'
-  | 'flows'
-  | 'run-link'
+export type { EditorMode, WorkshopTab, WorkspaceTool } from './contracts'
 const allTools: WorkspaceTool[] = [
   'views',
   'drawing',
@@ -51,10 +44,6 @@ const allTools: WorkspaceTool[] = [
 ]
 type DialogAction = 'viewCreate' | 'viewRename' | 'viewSaveTemplate'
 export type ViewCommand = 'rename' | 'duplicate' | 'delete' | 'startup'
-
-/** 工作台内的两个页签；图元工坊与接口库不再各占一个侧栏入口。 */
-export type WorkshopTab = 'symbols' | 'apis'
-
 
 interface WorkspaceSnapshot {
   projectState: ScadaProjectState
@@ -95,6 +84,8 @@ export function useProjectWorkspace(
   const highlightNode = ref('')
   const selectedViewId = ref('')
   const startViewId = ref('')
+  // 工作台分栏目录树：跟着租户布局（layout.explorer）落库，切换/新建都在这里改。
+  const explorerTree = ref<ExplorerTree>(emptyExplorerTree())
   const mode = ref<EditorMode>(
     ['run', 'edit'].includes(queryString('mode'))
       ? (queryString('mode') as EditorMode)
@@ -276,6 +267,10 @@ export function useProjectWorkspace(
       storedTemplates.value = snapshot.viewState.templates
     }
     startViewId.value = snapshot.viewState.startViewId ?? ''
+    // 只有服务端真的带回了布局才覆盖：宿主没实现 explorer 时不能把本地整理结果抹掉。
+    if (snapshot.viewState.explorer !== undefined) {
+      explorerTree.value = normalizeExplorerTree(snapshot.viewState.explorer)
+    }
     selectedViewId.value = snapshot.selectedId
     if (snapshot.selectedTool) {
       const requested = resolveTool(snapshot.selectedTool)
@@ -852,8 +847,47 @@ export function useProjectWorkspace(
   })
   onBeforeUnmount(() => {
     pauseWorkspace()
+    flushExplorer()
     document.removeEventListener('fullscreenchange', updateFullscreen)
   })
+
+  /**
+   * 目录树的持久化。
+   *
+   * 建目录、拖条目都是低频动作，连续操作（建一串目录）不该每条都发一次整库 PUT：
+   * 合并成 600ms 的尾触发；卸载时把未落库的改动立刻发出去，避免关页面丢整理结果。
+   * 保存失败只记到 `operationError`，用户还能继续用当前会话的目录树。
+   */
+  let explorerSaveTimer: ReturnType<typeof setTimeout> | undefined
+  let explorerSaveVersion = 0
+
+  function setExplorerTree(next: ExplorerTree) {
+    explorerTree.value = next
+    if (explorerSaveTimer) clearTimeout(explorerSaveTimer)
+    explorerSaveTimer = setTimeout(() => {
+      explorerSaveTimer = undefined
+      void persistExplorer()
+    }, 600)
+  }
+
+  async function persistExplorer() {
+    if (!desktopState.connected) return
+    const version = ++explorerSaveVersion
+    try {
+      await desktop.scadaViews({ action: 'save-explorer', explorer: explorerTree.value })
+    } catch (cause) {
+      if (version === explorerSaveVersion) {
+        operationError.value = cause instanceof Error ? cause.message : String(cause)
+      }
+    }
+  }
+
+  function flushExplorer() {
+    if (!explorerSaveTimer) return
+    clearTimeout(explorerSaveTimer)
+    explorerSaveTimer = undefined
+    void persistExplorer()
+  }
 
   function changeWorkshopTab(value: WorkshopTab) {
     if (workshopTab.value === value) return
@@ -865,6 +899,8 @@ export function useProjectWorkspace(
     capabilities,
     workshopTab,
     changeWorkshopTab,
+    explorerTree,
+    setExplorerTree,
     workspace,
     views,
     archivedViews,
