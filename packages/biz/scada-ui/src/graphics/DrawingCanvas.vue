@@ -259,6 +259,11 @@ const componentNodes = computed(() =>
     : mountedNodes.value.filter((item) => (!pageLayerCodes.has(String(item.node.symbol)) || composition.value.parents.has(item.node.id)))
 )
 
+// 表单在设计态或组合图元中仍走组件层；同层含表单时保留 DOM，避免原生光栅化接管控件。
+function componentRenderer(nodes: readonly { node: { symbol: string } }[]): 'auto' | 'dom' {
+  return nodes.some((item) => FORM_WIDGET_CODES.includes(item.node.symbol)) ? 'dom' : 'auto'
+}
+
 /**
  * 实时文档缓存：`srcdoc` 只要字符串变了，浏览器就换一个浏览上下文——作者的
  * `requestAnimationFrame` / `setInterval` 全部重来，动画看起来「一直在第一帧」。
@@ -1156,6 +1161,7 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
   <ComponentLayer
     v-if="componentNodes.length"
     :nodes="componentNodes"
+    :renderer="componentRenderer(componentNodes)"
     :viewport="viewport"
     :editing="editing"
     @event="dispatch"
@@ -1207,7 +1213,7 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
     </div>
   </div>
   <div ref="dataDialogHost" class="runtime-data-dialog-layer" :class="{ 'is-open': dataDialogNodes.length }">
-    <ComponentLayer v-if="dataDialogNodes.length" :nodes="dataDialogNodes" :viewport="{ x: 0, y: 0, scale: 1 }" :editing="false"
+    <ComponentLayer v-if="dataDialogNodes.length" :nodes="dataDialogNodes" :renderer="componentRenderer(dataDialogNodes)" :viewport="{ x: 0, y: 0, scale: 1 }" :editing="false"
       @event="(payload) => { if (payload.value === 'close') dataDialogId = '' }" />
   </div>
 </template>

@@ -138,7 +138,8 @@ createCanvasModule({ request })
 - 图元定义 `parts` 与运行态共用同一份 `SymbolParts.vue`；
 - `properties/events` 由插件声明，属性面板与事件映射按注册表解析；
 - 冲突符号 `fail fast`，不会静默覆盖；
-- 页面控件（查询栏、表格、左树右表）本身就是插件：`src/plugins/page-widgets/`。
+- 页面控件（查询栏、表格、左树右表）本身就是插件：`src/plugins/page-widgets/`；
+- 运行态表单图元走 `runtime-page-layer`，不随画布缩放；设计态、组合图元或数据弹窗的 `ComponentLayer` 只要同层含表单，宿主就传 `renderer="dom"`，即使浏览器支持 `drawElementImage` / `requestPaint` / `updateElementGeometry` 也不把真实控件移入 canvas。
 
 ## 5. 在线写代码 / preview.js 的原理
 
