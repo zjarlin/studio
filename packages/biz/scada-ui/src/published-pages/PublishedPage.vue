@@ -1,28 +1,42 @@
 <script setup lang="ts">
-import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import {
+  computed,
+  inject,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  ref,
+  shallowRef,
+  watch
+} from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElAlert, ElButton, ElEmpty, ElMessage } from 'element-plus'
 import ProjectDrawing from '../project-assets/ProjectDrawing.vue'
 import { SCADA_SYMBOL_PLUGINS } from '../workspace/symbol-plugins'
 import { useI18n } from '../host/i18n'
 import { canvasIdentityRevision } from '../host/identity'
 import { dispatchFormSubmit, formSubmitPayload } from '../workspace/form-submit'
-import { pageViewState, readPage, type PageRelease } from './api'
+import { pageViewState, readPage, resolvePage, type PageRelease } from './api'
 import { homeOpenTarget } from './component-events.mjs'
 
 const props = defineProps<{ code: string }>()
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const openSettings = inject<() => void>('openSettings')
 const release = shallowRef<PageRelease>()
 const state = computed(() => (release.value ? pageViewState(release.value) : undefined))
 const error = ref('')
+const navigationNotice = ref('')
 const loading = ref(false)
 const active = ref(true)
 let sequence = 0
+let navigationSequence = 0
 
 async function load() {
   const current = ++sequence
+  navigationSequence++
+  navigationNotice.value = ''
   release.value = undefined
   error.value = ''
   loading.value = false
@@ -40,6 +54,55 @@ async function load() {
     if (current === sequence) error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
     if (current === sequence) loading.value = false
+  }
+}
+
+/**
+ * 跨图纸跳转只认宿主实际注册的菜单路由：同一发布页组件、路径末段等于目标页面标识。
+ * 目标页面的整套菜单前缀可能被管理员移动过，不能按 `/scada/published/<code>` 拼接。
+ */
+function targetRoutes(code: string) {
+  const component = route.meta.pageComponent
+  if (!component) return []
+  return router.getRoutes().filter((record) => {
+    if (record.meta.pageComponent !== component) return false
+    return record.path.split('/').filter(Boolean).at(-1) === code
+  })
+}
+
+/** 解析和跳转都不写主错误态：失败时当前运行中的图纸必须保持可交互。 */
+async function openScreen(screen: string) {
+  const current = ++navigationSequence
+  navigationNotice.value = ''
+  const source = release.value?.code
+  if (!source) return
+  try {
+    const resolution = await resolvePage(screen)
+    if (current !== navigationSequence || !active.value || release.value?.code !== source) return
+    if (resolution.status !== 'RESOLVED' || !resolution.target) {
+      const message =
+        resolution.status === 'AMBIGUOUS'
+          ? t('scada.pageTargetAmbiguous')
+          : t('scada.pageTargetUnavailable')
+      navigationNotice.value = message
+      ElMessage.warning(message)
+      return
+    }
+    if (resolution.target.code === source) return
+    const routes = targetRoutes(resolution.target.code)
+    if (routes.length !== 1) {
+      const message = routes.length
+        ? t('scada.pageTargetAmbiguous')
+        : t('scada.pageTargetRouteMissing')
+      navigationNotice.value = message
+      ElMessage.warning(message)
+      return
+    }
+    await router.push(routes[0].path)
+  } catch {
+    if (current !== navigationSequence || !active.value || release.value?.code !== source) return
+    // 请求层已经提示具体原因，这里只保留页内非致命提示，不卸载运行器。
+    navigationNotice.value = t('scada.pageTargetFailed')
   }
 }
 
@@ -79,6 +142,8 @@ watch([() => props.code, canvasIdentityRevision()], () => void load(), {
 onDeactivated(() => {
   active.value = false
   sequence++
+  navigationSequence++
+  navigationNotice.value = ''
   release.value = undefined
 })
 onActivated(() => {
@@ -89,11 +154,15 @@ onActivated(() => {
 })
 onBeforeUnmount(() => {
   sequence++
+  navigationSequence++
 })
 </script>
 
 <template>
   <section class="published-page" :aria-busy="loading">
+    <p v-if="navigationNotice" class="published-page-notice" role="status" aria-live="polite">
+      {{ navigationNotice }}
+    </p>
     <ElAlert v-if="error" :title="error" type="error" :closable="false">
       <ElButton @click="load">{{ t('scada.reload') }}</ElButton>
     </ElAlert>
@@ -106,7 +175,7 @@ onBeforeUnmount(() => {
       mode="run"
       @component-event="handleComponentEvent"
       @request="handleRequest"
-      @screen="error = t('scada.pageNavigationUnavailable')"
+      @screen="openScreen"
     />
     <div v-else-if="loading" role="status" aria-live="polite">
       <ElEmpty :description="t('scada.loading')" />
@@ -124,5 +193,13 @@ onBeforeUnmount(() => {
 .published-page :deep(.project-drawing) {
   flex: 1;
   min-height: 0;
+}
+.published-page-notice {
+  margin: 0 0 8px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
+  font-size: 13px;
 }
 </style>

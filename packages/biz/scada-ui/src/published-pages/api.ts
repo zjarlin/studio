@@ -15,6 +15,18 @@ export interface PageRelease extends PageSummary {
   assets: ScadaResource[]
 }
 
+export interface PageTarget {
+  code: string
+  name: string
+  revision: string
+  screenCode: string
+}
+
+export interface PageResolution {
+  status: 'RESOLVED' | 'UNAVAILABLE' | 'AMBIGUOUS'
+  target?: PageTarget
+}
+
 const base = '/iot/scada-asset/pages'
 export const readPage = (code: string) =>
   request.get<PageRelease>({ url: `${base}/${encodeURIComponent(code)}` })
@@ -22,6 +34,9 @@ export const pageHistory = (code: string) =>
   request.get<PageSummary[]>({
     url: `${base}/${encodeURIComponent(code)}/history`
   })
+/** 图纸跳转只取可打开的唯一发布页；不存在和无权限都是 UNAVAILABLE。 */
+export const resolvePage = (screen: string) =>
+  request.get<PageResolution>({ url: `${base}/resolve`, params: { screen } })
 export const publishPage = (data: {
   code: string
   name: string

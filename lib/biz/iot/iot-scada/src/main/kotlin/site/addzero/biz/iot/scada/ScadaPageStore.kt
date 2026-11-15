@@ -47,6 +47,49 @@ class ScadaPageStore(
         }
     }
 
+    /** 先选每页当前有效版本，再按入口图纸匹配；历史版和其它租户不会成为目标。 */
+    fun resolve(screen: String): ScadaPageResolution {
+        if (screen.isBlank() || screen.length > 160) {
+            throw ValidationException("目标图纸标识应为 1 到 160 个字符")
+        }
+        val tenantId = tenant()
+        val permissions = context.current.principal?.permissions ?: throw AuthorizationException()
+        return database.read { connection ->
+            // 只在数据库内检查入口资产身份，不把所有页面的完整 payload 传到 JVM 或浏览器。
+            val entryMatch = if (connection.metaData.databaseProductName == "SQLite") {
+                """EXISTS (SELECT 1 FROM json_each(latest.payload, '$.assets') entry
+                    WHERE json_extract(entry.value, '$.kind')='SCREEN'
+                    AND json_extract(entry.value, '$.code')=latest.screen_code
+                    AND json_extract(entry.value, '$.id')=?)"""
+            } else {
+                """EXISTS (SELECT 1 FROM jsonb_array_elements(latest.payload::jsonb->'assets') entry
+                    WHERE entry->>'kind'='SCREEN' AND entry->>'code'=latest.screen_code
+                    AND entry->>'id'=?)"""
+            }
+            val candidates = connection.rows(
+                """
+                WITH ranked AS (
+                    SELECT code,name,revision,screen_code,payload,
+                        ROW_NUMBER() OVER (PARTITION BY code
+                            ORDER BY CASE WHEN tenant_id=? THEN 0 ELSE 1 END, revision DESC) AS position
+                    FROM iot_scada_page_release
+                    WHERE tenant_id=? OR (tenant_id=? AND code IN ('home_overview','profile'))
+                ), latest AS (SELECT * FROM ranked WHERE position=1)
+                SELECT code,name,revision,screen_code FROM latest
+                WHERE screen_code=? OR $entryMatch
+                """.trimIndent(),
+                tenantId, tenantId, GLOBAL_TENANT_ID, screen, screen,
+            ) {
+                ScadaPageTarget(it.getString("code"), it.getString("name"), it.getLong("revision").toString(), it.getString("screen_code"))
+            }.filter { canRead(it.code, permissions) }
+            when (candidates.size) {
+                0 -> ScadaPageResolution("UNAVAILABLE")
+                1 -> ScadaPageResolution("RESOLVED", candidates.single())
+                else -> ScadaPageResolution("AMBIGUOUS")
+            }
+        }
+    }
+
     /** 发布管理返回摘要，不因打开版本选择器下载历史页面内容。 */
     fun history(code: String): List<ScadaPageSummary> {
         assets.authorize(write = true)
@@ -133,10 +176,13 @@ class ScadaPageStore(
         validateCode(code)
         tenant()
         val permissions = context.current.principal?.permissions ?: throw AuthorizationException()
-        if (permissions.none { it == "*:*" || it == "scada:engineering:access" || it == "scada:page:$code:view" }) {
+        if (!canRead(code, permissions)) {
             throw AuthorizationException("没有此页面的访问权限")
         }
     }
+
+    private fun canRead(code: String, permissions: Set<String>): Boolean =
+        permissions.any { it == "*:*" || it == "scada:engineering:access" || it == "scada:page:$code:view" }
 
     private fun tenant(): Long = context.current.visitTenantId ?: throw AuthorizationException("页面需要租户上下文")
 

@@ -3,6 +3,8 @@ package site.addzero.biz.iot.scada
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import site.addzero.biz.iot.assembly.AssemblyDatabase
+import site.addzero.biz.iot.assembly.execute
+import site.addzero.biz.iot.assembly.rows
 import site.addzero.platform.core.AuthorizationException
 import site.addzero.platform.core.BusinessException
 import site.addzero.platform.core.NotFoundException
@@ -39,6 +41,7 @@ class ScadaPageStoreTest {
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             verifyPagePublication(database, context, ScadaAssetStore(database, context))
+            verifyPageResolution(database, context)
         }
         DatabaseRuntime.createDataSource(config).use { source ->
             val context = ScadaTestContext()
@@ -47,6 +50,66 @@ class ScadaPageStoreTest {
             assertEquals("3", pages.read("publication_test").revision)
             assertEquals("第一版", pages.read("publication_test").assets.single().name)
         }
+    }
+}
+
+/** 解析只依赖发布表；两种方言共用历史、入口身份、权限及全局覆盖断言。 */
+internal fun verifyPageResolution(database: AssemblyDatabase, context: ScadaTestContext) {
+    val originalTenant = context.tenant
+    val originalPermissions = context.permissions
+    val pages = ScadaPageStore(database, context, ScadaAssetStore(database, context))
+    fun seed(code: String, screen: String, assetId: String, tenantId: Long = originalTenant) {
+        database.transaction { connection ->
+            val revision = connection.rows(
+                "SELECT COALESCE(MAX(revision),0)+1 FROM iot_scada_page_release WHERE tenant_id=? AND code=?", tenantId, code,
+            ) { it.getLong(1) }.single()
+            val entry = ScadaAsset(assetId, screen, "入口", "SCREEN", "1", emptyMap())
+            val dependency = entry.copy(id = "resolve-symbol-id", code = "resolve_symbol", kind = "SYMBOL")
+            val release = ScadaPageRelease(code, "解析示例", revision.toString(), screen, "1", 1, listOf(entry, dependency))
+            connection.execute(
+                "INSERT INTO iot_scada_page_release(tenant_id,code,revision,name,screen_code,published_at,payload) VALUES (?,?,?,?,?,?,?)",
+                tenantId, code, revision, release.name, screen, release.publishedAt, database.mapper.writeValueAsString(release),
+            )
+        }
+    }
+    try {
+        context.permissions = setOf("scada:engineering:access")
+        seed("resolve_page", "resolve_old", "resolve-old-id")
+        seed("resolve_page", "resolve_current", "resolve-current-id")
+        assertEquals("UNAVAILABLE", pages.resolve("resolve_old").status)
+        assertEquals("UNAVAILABLE", pages.resolve("resolve-old-id").status)
+        assertEquals("UNAVAILABLE", pages.resolve("resolve-symbol-id").status)
+        val target = pages.resolve("resolve_current")
+        assertEquals("RESOLVED", target.status)
+        assertEquals("resolve_page", target.target?.code)
+        assertEquals("2", target.target?.revision)
+        assertEquals(target, pages.resolve("resolve-current-id"))
+        assertEquals("UNAVAILABLE", pages.resolve("resolve_missing").status)
+        assertFailsWith<ValidationException> { pages.resolve("") }
+        assertFailsWith<ValidationException> { pages.resolve("x".repeat(161)) }
+
+        seed("resolve_duplicate", "resolve_current", "resolve-current-id")
+        assertEquals(ScadaPageResolution("AMBIGUOUS"), pages.resolve("resolve_current"))
+        context.permissions = setOf("scada:page:resolve_page:view")
+        assertEquals(target, pages.resolve("resolve_current"))
+        context.permissions = emptySet()
+        assertEquals(ScadaPageResolution("UNAVAILABLE"), pages.resolve("resolve_current"))
+        context.permissions = setOf("*:*")
+        context.tenant = originalTenant + 200
+        assertEquals(ScadaPageResolution("UNAVAILABLE"), pages.resolve("resolve_current"))
+        context.tenant = originalTenant
+
+        // 全局默认页仅在租户没有同 code 发布时回退；被覆盖的全局入口不能复活。
+        seed("home_overview", "resolve_global", "resolve-global-id", 0L)
+        assertEquals("home_overview", pages.resolve("resolve_global").target?.code)
+        seed("home_overview", "resolve_local", "resolve-local-id")
+        assertEquals(ScadaPageResolution("UNAVAILABLE"), pages.resolve("resolve_global"))
+        assertEquals("home_overview", pages.resolve("resolve_local").target?.code)
+        seed("resolve_private_global", "resolve_private_global", "resolve-private-id", 0L)
+        assertEquals(ScadaPageResolution("UNAVAILABLE"), pages.resolve("resolve_private_global"))
+    } finally {
+        context.tenant = originalTenant
+        context.permissions = originalPermissions
     }
 }
 

@@ -11,7 +11,7 @@
 
 | 文件夹 | 主题 | 负责人 | 状态 |
 |---|---|---|---|
-| [`published-drawing-pages/`](./published-drawing-pages/) | 图纸发布、固定快照与侧栏页面 | 画布+后端 | 部分实现，真实宿主集成 20/20 已验（keepAlive 生命周期、草稿/发布隔离、回滚保留草稿、旧修订 409、响应裁剪；负样本 1 条预期红），未部署 |
+| [`published-drawing-pages/`](./published-drawing-pages/) | 图纸发布、固定快照与侧栏页面 | 画布+后端 | 部分实现，真实宿主集成 27/27 已验（跨图纸按真实菜单路由跳转、权限/歧义/无菜单、迟到响应、keepAlive 生命周期、草稿/发布隔离、回滚保留草稿、旧修订 409、响应裁剪）；固定路径与去菜单存在性宿主负样本各 1 条预期红，后端权限/歧义/缺参负样本各 2 tests/1 failure、恢复正样本 2/2；OpenAPI 未验收、未部署 |
 | [`html-in-canvas-platform/`](./html-in-canvas-platform/) | 浏览器 / Electron 版本矩阵与能力探测 | 后端+桌面壳 | Chrome与Electron三组已验；桌面版本升级与生产打包CSP待验 |
 | [`html-in-canvas-leafer/`](./html-in-canvas-leafer/) | 与 Leafer 主画布的共存规则 | 画布 | 独立叠层已归档；共享主画布/外壳待做 |
 | [`html-in-canvas-hittest/`](./html-in-canvas-hittest/) | 命中测试、事件仲裁、可编辑控件 | 画布 | 文本/选区/select/date输入已复测；原生弹层与OS输入法待验 |

@@ -55,6 +55,9 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 - 其他 Vue 框架只要把 `pages` 映射成自己的路由表即可；
 - 非 Vue 框架可直接按 `v-meta` 的 `path` 挂载同名页面组件，或把整个画布作为 Web Component 壳嵌入。
 - **画面/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
+- `PublishedPage` 运行发布快照时，`OPEN_SCREEN` 先向宿主后端解析唯一发布页，再按**已注册路由**跳转：
+  只接受 `meta.pageComponent` 相同、路径末段等于目标页面标识的菜单；菜单前缀被管理员移动后仍能命中，
+  不复制 `/scada/published/<code>` 拼接逻辑。未授权、未发布、歧义、无菜单都保留当前运行器并显示页内提示。
 
 页面清单（`src/views/scada/`）：
 

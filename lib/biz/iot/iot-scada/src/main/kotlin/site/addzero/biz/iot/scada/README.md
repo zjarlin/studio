@@ -68,6 +68,8 @@
 
 首页正式入口为 `studio/packages/biz/scada-ui/src/views/scada/home/index.vue`：菜单组件名是 `ApplicationHome`，路径为 `/home`，权限为 `scada:page:home_overview:view`。页面通过 `GET /iot/scada-asset/pages/home_overview` 读取已发布快照，不直接读取图元目录。读取要求明确的 `visitTenantId`；当前租户有 `home_overview` 发布版本时优先使用，否则回退 `tenant_id=0` 的应用默认版本。历史查询与发布、回滚管理入口都要求 `scada:engineering:access` 或 `*:*`；发布和回滚会追加版本。其它页面仍严格按租户隔离。
 
+运行态跨图纸入口 `OPEN_SCREEN` 先调用 `GET /iot/scada-asset/pages/resolve?screen=…`，只返回 `{status,target}` 摘要，不携带发布快照的 `assets`。`RESOLVED` 仅在每页当前有效发布版本命中且当前用户可读时出现；不存在、未发布和未授权统一为 `UNAVAILABLE`，多个页面指向同一图纸为 `AMBIGUOUS`。宿主前端还必须找到已注册且 `meta.pageComponent` 相同的真实菜单路由才跳转，不能按固定 `/scada/published/<code>` 拼接。缺 `screen` 或超过 160 字符返回业务 400；解析失败不卸载运行器、不停止轮询。
+
 ### 全局图元
 
 图元目录使用 `GET/PUT /iot/scada-asset/symbols`，返回 `ScadaAsset[]`，无须当前租户。读取、写入与管理权限统一为 `scada:symbol:access`、`scada:engineering:access` 或 `*:*`。图元统一以 `tenant_id=0` 跨租户共享，共享图库菜单是否出现由角色授权决定。历史、回收站、恢复及图元包使用 `/symbols/changes`、`/symbols/archived`、`/symbols/restore`、`/symbols/bundle`，具体请求见模块 AGENTS.md。变量、画面和执行接口仍沿用原租户与业务权限。

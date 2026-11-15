@@ -32,6 +32,12 @@ class IotScadaAssetController(
             val response = pages.publish(input)
             call.respond(response)
         }
+        get("/pages/resolve") {
+            // 缺参交给统一校验返回业务 400；直接委托读参会抛 Ktor 500。
+            val screen = call.queryParameters["screen"].orEmpty()
+            val response = pages.resolve(screen)
+            call.respond(response)
+        }
         get("/pages/{code}") {
             val code: String by call.parameters
             val response = pages.read(code)

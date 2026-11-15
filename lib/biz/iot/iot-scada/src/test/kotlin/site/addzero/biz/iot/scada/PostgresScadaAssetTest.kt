@@ -148,6 +148,7 @@ class PostgresScadaAssetTest {
                     context.tenant = 1
                     assertNotEquals(store.state().assets.single().id, importedId)
                     verifyPagePublication(database, context, store)
+                    verifyPageResolution(database, context)
                     context.permissions = setOf("scada:symbol:access")
                     val symbol = store.saveSymbol(ScadaResourceSave(
                         expectedRevision = "0", code = "custom_shared", name = "共享图元", kind = "SYMBOL",
