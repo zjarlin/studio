@@ -119,6 +119,7 @@ import { CACHE_KEY, DICT_TYPE, getIntDictOptions, useCache } from '@ui-kit/host'
 import * as MenuApi from '@zjarlin/system-api/system/menu'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@ui-kit/utils/constants'
 import { defaultProps, handleTree, withoutSubtree } from '@ui-kit/utils/tree'
+import { menuPathError, resolveParentId } from './menu-parent.mjs'
 
 defineOptions({ name: 'SystemMenuForm' })
 
@@ -175,7 +176,10 @@ const open = async (type: string, id?: number, parentId?: number) => {
       // 否则保存一次就会给隐藏页钉上一条原文里没有的人工覆盖。
       const detail: Omit<Partial<MenuApi.MenuVO>, 'visible' | 'createTime'> =
         await MenuApi.getMenu(id)
-      formData.value = detail
+      // 种子与恢复库里根节点的 parent_id 是 NULL，表单用 0 表示「主类目」：
+      // 不回填 0 时树选择器是空白，且提交前的根节点路径校验会把 null 当成子节点，
+      // 根视图（path 以 / 开头）永远报「路径不能以 / 开头」而存不下来。
+      formData.value = { ...detail, parentId: resolveParentId(detail.parentId) }
       hasSourceDefaults.value = await MenuApi.hasMenuDefaults(id)
     } finally {
       formLoading.value = false
@@ -202,20 +206,18 @@ const submitForm = async () => {
   // 提交请求
   formLoading.value = true
   try {
-    if (
-      formData.value.type === SystemMenuTypeEnum.DIR ||
-      formData.value.type === SystemMenuTypeEnum.MENU
-    ) {
-      const path = formData.value.path ?? ''
-      if (!isExternal(path)) {
-        if (formData.value.parentId === 0 && path.charAt(0) !== '/') {
-          message.error('路径必须以 / 开头')
-          return
-        } else if (formData.value.parentId !== 0 && path.charAt(0) === '/') {
-          message.error('路径不能以 / 开头')
-          return
-        }
-      }
+    // 根节点统一按 0 处理：读接口把 0 归一成 parentId=null，两套根标记在导航、
+    // 目录同步里等价；提交 0 才能把子视图移回「主类目」（提交 null 会被当成未修改）。
+    const parentId = resolveParentId(formData.value.parentId)
+    formData.value.parentId = parentId
+    const pathError = menuPathError({
+      type: formData.value.type,
+      path: formData.value.path,
+      parentId
+    })
+    if (pathError) {
+      message.error(pathError)
+      return
     }
     const data = formData.value as unknown as MenuApi.MenuVO
     if (formType.value === 'create') {
@@ -264,10 +266,5 @@ const resetForm = () => {
     alwaysShow: true
   }
   formRef.value?.resetFields()
-}
-
-/** 判断 path 是不是外部的 HTTP 等链接 */
-const isExternal = (path: string) => {
-  return /^(https?:|mailto:|tel:)/.test(path)
 }
 </script>

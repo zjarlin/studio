@@ -64,3 +64,14 @@ glob 只覆盖 `src/views/system/<模块>/index.vue`，因此 **`src/views/Profi
 ## 依赖
 
 `vue@^3.5`、`element-plus@^2.9`、`@zjarlin/system-api`、`@zjarlin/ui-kit`，全部由宿主提供。
+
+## 验证
+
+纯逻辑单测（根节点 `parentId` 归一与路径校验）不依赖 Vue / Element Plus：
+
+```bash
+node --test 'packages/system/system-user/src/**/*.test.mjs'
+```
+
+宿主 `ui/` 的 `npm test` 与 `studio` 的 `test:system-user` 都会跑同一组用例；页面与表单纯逻辑优先抽成
+`.mjs` + `.d.mts`（同 `ui-kit/features/account/session.mjs` 的写法），不要把可测逻辑埋在 SFC 里。

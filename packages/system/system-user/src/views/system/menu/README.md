@@ -14,3 +14,14 @@
 - 角色授权的数据源是 `GET /system/menu/simple-list`，后端 `enabledMenuIds()` 只按 `status` 过滤、不看 `visible`，
   因此隐藏视图天然可授权，不需要为它单独造一条菜单；
 - 列表里的「侧栏显示」列就是这条区分，隐藏视图标 `隐藏`，按钮不参与（按钮跟着父视图显示）。
+
+## 根节点的 parentId 有两套标记
+
+种子与恢复库里根视图的 `parent_id` 是 `NULL`，树选择器用 `0` 表示「主类目」，读接口又把 `0` 归一成
+`parentId: null`（目录同步按 `menu.parent?.id ?: 0L` 处理，两者等价）。`MenuForm` 因此一律走
+[menu-parent.mjs](menu-parent.mjs) 的 `resolveParentId()` 回填与提交：原样回填 `null` 会被路径校验当成
+子视图，根视图（`path` 以 `/` 开头）改名都会报「路径不能以 / 开头」。
+
+`menuPathError()` 是同一份纯函数里的校验，规则只有三条：根节点要求 `path` 以 `/` 开头、子视图不允许、
+外部链接（`http(s):` / `mailto:` / `tel:`）与按钮（`type=3`）跳过。用例在
+[menu-parent.test.mjs](menu-parent.test.mjs)，不依赖 Vue / Element Plus。

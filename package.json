@@ -9,13 +9,14 @@
   "scripts": {
     "check": "pnpm run check:kotlin && pnpm run test && pnpm run typecheck",
     "check:kotlin": "./kotlin check",
-    "test": "pnpm run test:ui-kit && pnpm run test:column-browser && pnpm run test:config-center && pnpm run test:feature-login && pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:feature-package && pnpm run test:page-symbols",
+    "test": "pnpm run test:ui-kit && pnpm run test:column-browser && pnpm run test:config-center && pnpm run test:feature-login && pnpm run test:openapi-workbench && pnpm run test:permission-meta && pnpm run test:feature-package && pnpm run test:page-symbols && pnpm run test:system-user",
     "test:config-center": "node --test 'packages/common/config-center/src/**/*.test.mjs'",
     "test:feature-login": "node --test 'packages/common/feature-login/src/**/*.test.mjs'",
     "test:openapi-workbench": "pnpm --dir packages/common/openapi-workbench test",
     "typecheck": "pnpm --dir packages/common/openapi-workbench typecheck && pnpm --dir packages/common/permission-meta typecheck",
     "test:permission-meta": "pnpm --dir packages/common/permission-meta test",
     "test:feature-package": "node --test scripts/feature-package-check/index.test.mjs",
+    "test:system-user": "node --test 'packages/system/system-user/src/**/*.test.mjs'",
     "test:page-symbols": "node --test scripts/page-symbols/virtual-page-catalog.test.mjs && node --test scripts/page-symbols/source-aliases.test.mjs && node --test scripts/page-symbols/archive-source.test.mjs && node --test scripts/page-symbols/source-api-calls.test.mjs && node --test scripts/page-symbols/verify-locked-dependencies.mjs",
     "test:ui-kit": "node --test 'packages/common/ui-kit/src/**/*.test.mjs'",
     "test:column-browser": "node --test 'packages/common/column-browser/src/**/*.test.mjs'"
