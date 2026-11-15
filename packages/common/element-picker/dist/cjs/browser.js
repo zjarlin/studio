@@ -373,7 +373,10 @@ function createSourcePicker(options = {}) {
         renderCard(pick(element));
     }
     /**
-     * 激活态只处理 Esc：先关结果卡片，再退出拾取。
+     * 激活态只处理 Esc：一次按键直接退出拾取，并收起结果卡片。
+     *
+     * 与浮条提示「Esc 退出」以及宿主验收口径一致，不能要求用户按两次；
+     * 只想关卡片、继续采样时用卡片自带的 ×。
      *
      * 切换键故意不在这里处理——全局监听已经接管，两处都响应会让一次按键开关两次，
      * 表现成「按了没反应」。
@@ -382,11 +385,6 @@ function createSourcePicker(options = {}) {
         if (event.key !== 'Escape')
             return;
         event.preventDefault();
-        if (card) {
-            card.remove();
-            card = null;
-            return;
-        }
         disable();
     }
     function renderCard(detail) {

@@ -7,7 +7,8 @@ import {
   invalidateSession,
   saveApiSession,
   sessionRevision,
-  updateSessionPermissions
+  updateSessionPermissions,
+  updateSessionTenant
 } from '@ui-kit/utils/auth'
 import { t } from '@ui-kit/locales'
 import { collectCatalogDrift } from '@ui-kit/features/navigation/catalog.mjs'
@@ -135,6 +136,8 @@ export const loadProfile = (options: { force?: boolean } = {}): Promise<AccountP
     const permissions = Array.isArray(permissionInfo.permissions) ? permissionInfo.permissions : []
     const roles = Array.isArray(permissionInfo.roles) ? permissionInfo.roles : []
     updateSessionPermissions(permissions, roles)
+    // 登录响应不含租户号：用身份接口补齐，租户切换器首帧才能显示登录租户而不是占位符。
+    updateSessionTenant(permissionInfo.user?.tenantId ?? '')
     // 资料缺失（data=null）时仍然继续：权限与菜单照常生效，页头退回「个人中心」占位。
     accountState.permissionInfo = {
       ...permissionInfo,

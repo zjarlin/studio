@@ -1,6 +1,6 @@
 import { appConfig } from '@ui-kit/host/config'
 import { ref, shallowRef } from 'vue'
-import { sameSessionIdentity, sessionIsActive } from '@ui-kit/features/account/session.mjs'
+import { sameSessionIdentity, sessionIsActive, sessionWithTenant } from '@ui-kit/features/account/session.mjs'
 export { safeRedirect } from '@ui-kit/features/account/session.mjs'
 
 export interface SessionState {
@@ -89,6 +89,22 @@ const writeSession = (value: SessionState): void => {
 
 export const saveApiSession = (value: SessionState): void => {
   writeSession({ ...value, mode: 'api', signedOut: false })
+}
+
+/**
+ * 补齐会话租户：服务端登录响应只返回令牌，租户归属以身份接口的 `user.tenantId` 为准。
+ *
+ * 与令牌续期一样**不递增 sessionRevision**：登录过程中修订号一旦变化，
+ * 进行中的资料请求会被自己的 `revision !== sessionRevision.value` 判成身份切换而丢弃。
+ * 缺失时租户头不会下发，租户切换器首帧只能显示占位符。
+ */
+export const updateSessionTenant = (tenantId: string | number): void => {
+  ensureSession()
+  const next = sessionWithTenant(session.value, tenantId)
+  if (!next) return
+  localStorage.setItem(sessionStorageKey(), JSON.stringify(next))
+  session.value = next
+  hydratedAppId = appConfig.appId
 }
 
 export const updateSessionPermissions = (permissions: string[], roles: string[]): void => {

@@ -9,6 +9,8 @@ import type { MenuRecord } from '@ui-kit/features/navigation/catalog.mjs'
 export interface AccountProfile {
   id: number
   username: string
+  /** 登录租户；`get-permission-info` 返回，个人资料接口可能不带。 */
+  tenantId?: string | number
   nickname: string
   email: string
   mobile: string

@@ -40,3 +40,17 @@ export function sameSessionIdentity(previous, next) {
     ) && (previous.visitTenantId ?? previous.tenantId) === (next.visitTenantId ?? next.tenantId)
   )
 }
+
+// 登录响应只有令牌，租户归属由身份接口（`get-permission-info` 的 `user.tenantId`）给出。
+// 返回 null 表示不需要写入：后端未启用租户（空值），或会话已经是同一租户。
+// 用字符串比较，避免令牌里的数字与 JSON 里的字符串被当成一次身份切换。
+export function sessionWithTenant(session, tenantId) {
+  const value = tenantId == null ? '' : String(tenantId).trim()
+  if (!value) {
+    return null
+  }
+  if (String(session?.tenantId ?? '') === value) {
+    return null
+  }
+  return { ...session, tenantId: value }
+}
