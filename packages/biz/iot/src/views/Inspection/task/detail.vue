@@ -9,6 +9,11 @@
 
     hidden：只做直链入口，不进侧栏 —— 与 Repair/faultList/detail、iot/plugin/detail 一致。
     componentName 不用写：`Inspection/task/detail` 按路径推导就是 `InspectionTaskDetail`。
+
+    disabled / button:false 不能省（2026-11-15 补）：`permission-meta` 只把 `disabled:'true'`
+    映射成 `status=0`，`button:'false'` 才关掉两个 el-button 的自动采集。巡检列表页已退役，
+    详情页只能靠直链进入；只写 `hidden` 会让超管每次登录的菜单同步把它按默认值写回
+    `status=1`，并继续生成「重新加载 / 返回列表」两条按钮权限（见 migration V20261115_100000）。
   -->
   <div
     v-meta="{
@@ -16,7 +21,9 @@
       parentName: '巡检管理',
       name: '巡检任务详情',
       path: '/inspection/task/detail/:id',
-      hidden: true
+      hidden: true,
+      disabled: true,
+      button: false
     }"
     class="inspection-detail"
     v-loading="loading"
