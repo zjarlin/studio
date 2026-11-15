@@ -1,6 +1,6 @@
 # 图纸发布为侧栏页面
 
-**状态：2026-11-15 部分实现；类型、浏览器夹具、SQLite/PG 与真实 Controller 用例已通过，真实宿主集成未验收，未部署。**
+**状态：2026-11-15 真实宿主集成已验收；仍为部分实现，未部署。**
 
 目标链路：保存图纸 → 发布固定版本 → 登记侧栏菜单 → 按页面权限运行 → 显式发布更新或回滚。与[一切皆图元](../everything-is-symbol/README.md)的组合、状态和弹窗能力互补，不代表整个系统已完成自举。
 
@@ -23,12 +23,19 @@
 - 组合图元内联定义暂未做跨实例/跨发布版本的内容寻址去重；重复实例仍有各自的渲染、状态和订阅成本。后续需要分开度量下载、编译、实例数量、轮询与回收。
 - 加菜单前查询 `/system/menu/list` 避免常规重复点击；尚无服务端原子幂等创建，两个客户端同时创建仍需后端菜单唯一性治理。移动过菜单后不要再次登记同一页面。新增菜单需要宿主刷新权限/菜单后才能出现。
 - 角色授权沿用现有管理操作，不因发布自动扩大用户权限。
+- 访问令牌在登录时固化权限声明：角色授权后，同一会话刷新页面会更新侧栏菜单，但接口仍按旧令牌判定，
+  需要重新登录才获得新页面权限。宿主验收显式分成「同会话菜单刷新」与「重新登录后可读」两步；
+  这是现有认证语义，不是发布页渲染缺陷。
+- 宿主验收脚本会向隔离库写入带随机后缀的图纸、发布记录、菜单、角色和用户，不自动清理；
+  为防止误写，只接受回环地址，只能对一次性隔离库执行。
 - 尚无 ETag/按版本缓存、发布清理策略、依赖预编译、跨页运行状态契约和编辑器自举。
 
 ## 验收结果（2026-11-15，182 隔离检出）
 
 构建/测试机为 182 TeamCity 隔离目录 `/root/ci/wt-accept-20261115/build`，本机未安装依赖、未运行应用。
-浏览器为 182 上的 Chrome `156.0.8078.47`，`xvfb-run -a` 无头执行；HTTP 边界仍是脚本内夹具。
+组件夹具使用 182 上的 Chrome `156.0.8078.47` 与 `xvfb-run -a`；真实宿主集成使用 Playwright
+headless shell `151.0.7922.34` 直接运行，无需 Xvfb。夹具项的 HTTP 边界仍是脚本内夹具，宿主项走真实
+UI、Controller 和隔离库。
 
 | 项 | 命令 | 结果 |
 |---|---|---|
@@ -38,7 +45,8 @@
 | Kotlin 全量 | `LC_ALL=C.utf8 LANG=C.utf8 ./studio/kotlin test -m iot-scada` | **172 found / 2 skipped / 170 successful / 0 failed，EXIT=0** |
 | PostgreSQL 契约 | 临时 `postgres:16-alpine`（127.0.0.1:32770，一次性 schema）设 `IOT_TEST_JDBC_URL` 后 `./studio/kotlin test -m iot-scada --include-classes=…PostgresScadaAssetTest` | **1/1 successful，0 failed，EXIT=0**（6.0s） |
 | 宿主全量 | `npm test`、`npm run test:catalog`、`npm run build` | 全部 EXIT=0：`npm test` **150 pass / 0 fail**（1.07s）、`test:catalog` **18 pass**（2 文件）、`build` EXIT=0（`built in 1m 30s`） |
-| 真实宿主集成 | 两个发布菜单并存、普通角色授权/拒绝、刷新菜单、发布回滚 | **未做**；夹具与隔离栈不替代生产集成 |
+| 真实宿主正样本 | `PUBLISHED_PAGES_ARTIFACTS=<dir> CHROMIUM_PATH=<headless-shell> node scripts/verify-published-pages-host.mjs` | **15/15 PASS，EXIT=0**；93 条 `/admin-api` 请求均与 UI 同源，9 张截图，无 pageerror / console error |
+| 真实宿主负样本 | 同上加 `--negative-alpha-color` | 前 6 条通过、EXIT=1；只有第 7 条「未授权用户打开 alpha 并看到红色快照」失败（首个失败即中止，后续未执行），期望 `blue`、实际 `red`；留下 `user-alpha-v1-failure.png` / `.json`，无 pageerror / console error |
 
 覆盖明细：
 
@@ -58,12 +66,32 @@ Kotlin 编译器写含中文的测试输出路径时报 `InvalidPathException: M
 同组件两页面切换与浏览器回退/刷新、KeepAlive 隐藏页停止轮询、读取失败显示错误并可重试。
 它不覆盖宿主 `installMenuRoutes`，也不证明真实后端发布链路。
 
+真实宿主 15 条在隔离栈 `/root/ci/wt-accept-20261115` 完成，经真实 UI 登录、`/admin-api` 和隔离数据库：
+
+- 管理员读取真实租户资产；保留既有 `SCREEN` 后追加 alpha/beta，分别发布为 revision 1 并登记两个菜单。
+- 两个菜单在管理员侧栏并存；管理员打开 alpha 看到红色 `#d03030` 快照。
+- 未授权角色只看到 alpha，beta 菜单不存在；直开 beta 被路由拒绝，读取接口返回 HTTP 200 + `code:403`。
+- 授权 beta 菜单后，同一登录会话刷新侧栏即出现两个菜单。
+- 重新登录的普通用户会话可读 alpha 与 beta，分别看到红、蓝 `#3050d0` 快照。
+- 浏览器回退到 alpha、前进到 beta、刷新仍停在 beta，三次都重新读取对应发布版本。
+- 发布 revision 2 后显示绿色 `#20a060` 快照；回滚 revision 1 产生 revision 3，刷新后重新显示红色快照。
+- 93 条 `/admin-api` 请求全部来自 UI 同源；所有页面无 pageerror 与 console error。
+- 颜色断言按 `.project-drawing` 截图 bbox 的中央区域采样，主导色覆盖率要求不低于 0.8。
+
+首轮真实宿主在第 8 项 beta 超时，精确定位为旧令牌权限而非页面渲染：角色授权后刷新，beta 菜单已经出现，
+但同一会话请求 `GET /iot/scada-asset/pages/<beta>` 仍返回 `{"code":403,"msg":"没有此页面的访问权限"}`，
+页面按权限显示拒绝提示。证据见 `/root/ci/wt-accept-20261115/evidence/published-pages-host/probe-exact-grant-beta.json`。
+
 证据（182）：
 - 日志 `/root/ci/wt-accept-20261115/logs/published-pages-browser-20261115-r3.log`、
   `published-pages-negative-5-20261115.log`、`published-pages-kotlin-r3-20261115.log`、`published-pages-pg-20261115.log`、
   `ui-test-20261115-r2.log`、`ui-catalog-20261115.log`、`ui-build-20261115-r2.log`；
-- 产物 `build/ui/artifacts/published-pages/`（`results.json`、`published-alpha.png`）与
-  `build/ui/artifacts/published-pages-negative/`（`results.json`、`published-invalid.png`）；
+- 宿主日志 `/root/ci/wt-accept-20261115/logs/published-pages-host-r7.log` 与
+  `published-pages-host-r7-negative.log`；
+- 产物 `build/ui/artifacts/published-pages/`（`results.json`、`published-alpha.png`）、
+  `build/ui/artifacts/published-pages-negative/`（`results.json`、`published-invalid.png`）、
+  `evidence/published-pages-host-r7/`（`results.json` + 9 张截图）与
+  `evidence/published-pages-host-r7-negative/`（`results.json` + 失败截图/现场 JSON）；
 - JUnit XML 副本 `/root/ci/wt-accept-20261115/evidence/published-pages/pg-report/`。
 
 ### 负样本口径修正
@@ -80,7 +108,7 @@ Kotlin 编译器写含中文的测试输出路径时报 `InvalidPathException: M
 
 ## 未完成项
 
-- 真实宿主的多发布菜单、角色授权、菜单刷新与回滚集成验收未做；也未做公网部署验收。
+- 公网部署验收未做；真实宿主验收只覆盖 182 隔离栈，不替代生产部署验证。
 - CLI 模板生成链路已于 2026-11-13 退役，原先“模板生成后安装/检查/构建”的验收条目不再适用；
   新宿主应按当前装配入口（`pageCatalog` + 宿主路由）验收，而不是等待脚手架。
 - 本切片只运行二维入口，跨图纸导航只给提示；运行器仍未拆包，变量轮询仍走既有运行时接口。
