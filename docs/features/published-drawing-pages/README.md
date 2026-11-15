@@ -37,16 +37,16 @@
 headless shell `151.0.7922.34` 直接运行，无需 Xvfb。夹具项的 HTTP 边界仍是脚本内夹具，宿主项走真实
 UI、Controller 和隔离库。
 
-| 项 | 命令 | 结果 |
-|---|---|---|
-| 类型 | `npm run test:published-pages:types` | EXIT=0 |
-| 浏览器正样本 | `CHROMIUM_PATH=<chrome> xvfb-run -a npm run test:published-pages:browser` | **5/5 PASS，EXIT=0** |
-| 浏览器负样本 | `CHROMIUM_PATH=<chrome> PUBLISHED_PAGE_ARTIFACTS=artifacts/published-pages-negative xvfb-run -a node scripts/verify-published-pages.mjs --negative-missing-snapshot` | EXIT=1，仅红预期检查：`FAIL 发布页面使用快照且不请求资产全集 — 发布页面画布在 5000ms 内未出现`（`ERR_ASSERTION`）；结果记录 `snapshotError="已发布页面缺少图纸"` 并留下 `published-invalid.png` |
-| Kotlin 全量 | `LC_ALL=C.utf8 LANG=C.utf8 ./studio/kotlin test -m iot-scada` | **172 found / 2 skipped / 170 successful / 0 failed，EXIT=0** |
-| PostgreSQL 契约 | 临时 `postgres:16-alpine`（127.0.0.1:32770，一次性 schema）设 `IOT_TEST_JDBC_URL` 后 `./studio/kotlin test -m iot-scada --include-classes=…PostgresScadaAssetTest` | **1/1 successful，0 failed，EXIT=0**（6.0s） |
-| 宿主全量 | `npm test`、`npm run test:catalog`、`npm run build` | 全部 EXIT=0：`npm test` **150 pass / 0 fail**（1.07s）、`test:catalog` **18 pass**（2 文件）、`build` EXIT=0（`built in 1m 30s`） |
-| 真实宿主正样本 | `PUBLISHED_PAGES_ARTIFACTS=<dir> CHROMIUM_PATH=<headless-shell> node scripts/verify-published-pages-host.mjs` | **15/15 PASS，EXIT=0**；93 条 `/admin-api` 请求均与 UI 同源，9 张截图，无 pageerror / console error |
-| 真实宿主负样本 | 同上加 `--negative-alpha-color` | 前 6 条通过、EXIT=1；只有第 7 条「未授权用户打开 alpha 并看到红色快照」失败（首个失败即中止，后续未执行），期望 `blue`、实际 `red`；留下 `user-alpha-v1-failure.png` / `.json`，无 pageerror / console error |
+| 项              | 命令                                                                                                                                                                 | 结果                                                                                                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 类型            | `npm run test:published-pages:types`                                                                                                                                 | EXIT=0                                                                                                                                                                                                       |
+| 浏览器正样本    | `CHROMIUM_PATH=<chrome> xvfb-run -a npm run test:published-pages:browser`                                                                                            | **5/5 PASS，EXIT=0**                                                                                                                                                                                         |
+| 浏览器负样本    | `CHROMIUM_PATH=<chrome> PUBLISHED_PAGE_ARTIFACTS=artifacts/published-pages-negative xvfb-run -a node scripts/verify-published-pages.mjs --negative-missing-snapshot` | EXIT=1，仅红预期检查：`FAIL 发布页面使用快照且不请求资产全集 — 发布页面画布在 5000ms 内未出现`（`ERR_ASSERTION`）；结果记录 `snapshotError="已发布页面缺少图纸"` 并留下 `published-invalid.png`              |
+| Kotlin 全量     | `LC_ALL=C.utf8 LANG=C.utf8 ./studio/kotlin test -m iot-scada`                                                                                                        | **172 found / 2 skipped / 170 successful / 0 failed，EXIT=0**                                                                                                                                                |
+| PostgreSQL 契约 | 临时 `postgres:16-alpine`（127.0.0.1:32770，一次性 schema）设 `IOT_TEST_JDBC_URL` 后 `./studio/kotlin test -m iot-scada --include-classes=…PostgresScadaAssetTest`   | **1/1 successful，0 failed，EXIT=0**（6.0s）                                                                                                                                                                 |
+| 宿主全量        | `npm test`、`npm run test:catalog`、`npm run build`                                                                                                                  | 全部 EXIT=0：`npm test` **150 pass / 0 fail**（1.07s）、`test:catalog` **18 pass**（2 文件）、`build` EXIT=0（`built in 1m 30s`）                                                                            |
+| 真实宿主正样本  | `PUBLISHED_PAGES_ARTIFACTS=<dir> CHROMIUM_PATH=<headless-shell> node scripts/verify-published-pages-host.mjs`                                                        | **16/16 PASS，EXIT=0**；150 条 `/admin-api` 请求均与 UI 同源，12 张截图，无 pageerror / console error                                                                                                        |
+| 真实宿主负样本  | 同上加 `--negative-alpha-color`                                                                                                                                      | 前 6 条通过、EXIT=1；只有第 7 条「未授权用户打开 alpha 并看到红色快照」失败（首个失败即中止，后续未执行），期望 `blue`、实际 `red`；留下 `user-alpha-v1-failure.png` / `.json`，无 pageerror / console error |
 
 覆盖明细：
 
@@ -66,32 +66,41 @@ Kotlin 编译器写含中文的测试输出路径时报 `InvalidPathException: M
 同组件两页面切换与浏览器回退/刷新、KeepAlive 隐藏页停止轮询、读取失败显示错误并可重试。
 它不覆盖宿主 `installMenuRoutes`，也不证明真实后端发布链路。
 
-真实宿主 15 条在隔离栈 `/root/ci/wt-accept-20261115` 完成，经真实 UI 登录、`/admin-api` 和隔离数据库：
+真实宿主 16 条在隔离栈 `/root/ci/wt-accept-20261115` 完成，经真实 UI 登录、`/admin-api` 和隔离数据库：
 
 - 管理员读取真实租户资产；保留既有 `SCREEN` 后追加 alpha/beta，分别发布为 revision 1 并登记两个菜单。
 - 两个菜单在管理员侧栏并存；管理员打开 alpha 看到红色 `#d03030` 快照。
 - 未授权角色只看到 alpha，beta 菜单不存在；直开 beta 被路由拒绝，读取接口返回 HTTP 200 + `code:403`。
 - 授权 beta 菜单后，同一登录会话刷新侧栏即出现两个菜单。
 - 重新登录的普通用户会话可读 alpha 与 beta，分别看到红、蓝 `#3050d0` 快照。
+- 从侧栏进入 keepAlive 的 alpha：可见时相邻两轮都读取该页专属设备探针（`GET /iot/device/assembly/latest?id=`），
+  切到 beta 后跨过两个 2000ms 周期探针计数保持不变（5→5，隐藏页不再轮询），此时 `.published-page` DOM 仍只有 1 个；
+  返回 alpha 重新读取发布版（页面读取计数 2→3，恰好 +1）并恢复轮询（探针 5→8），红快照重新出现。
 - 浏览器回退到 alpha、前进到 beta、刷新仍停在 beta，三次都重新读取对应发布版本。
 - 发布 revision 2 后显示绿色 `#20a060` 快照；回滚 revision 1 产生 revision 3，刷新后重新显示红色快照。
-- 93 条 `/admin-api` 请求全部来自 UI 同源；所有页面无 pageerror 与 console error。
+- 150 条 `/admin-api` 请求全部来自 UI 同源；所有页面无 pageerror 与 console error。
 - 颜色断言按 `.project-drawing` 截图 bbox 的中央区域采样，主导色覆盖率要求不低于 0.8。
 
 首轮真实宿主在第 8 项 beta 超时，精确定位为旧令牌权限而非页面渲染：角色授权后刷新，beta 菜单已经出现，
 但同一会话请求 `GET /iot/scada-asset/pages/<beta>` 仍返回 `{"code":403,"msg":"没有此页面的访问权限"}`，
 页面按权限显示拒绝提示。证据见 `/root/ci/wt-accept-20261115/evidence/published-pages-host/probe-exact-grant-beta.json`。
 
+回填 KeepAlive 生命周期断言时首轮 r8 在第 2 项失败：隔离租户 2002 没有任何水处理设备，alpha 快照没有可轮询的
+`binding.deviceId`。脚本改为先按真实 `GET /iot/device/page` 逐台试 `assembly/latest`，仍无可用设备就在该租户
+创建一台最小验收设备（`accept_probe_<run>`，只建主记录，由数据库触发器建图节点，不写装配、不触发采集或指令）。
+失败现场见 `/root/ci/wt-accept-20261115/evidence/published-pages-host-r8-probe-missing/`。
+
 证据（182）：
+
 - 日志 `/root/ci/wt-accept-20261115/logs/published-pages-browser-20261115-r3.log`、
   `published-pages-negative-5-20261115.log`、`published-pages-kotlin-r3-20261115.log`、`published-pages-pg-20261115.log`、
   `ui-test-20261115-r2.log`、`ui-catalog-20261115.log`、`ui-build-20261115-r2.log`；
-- 宿主日志 `/root/ci/wt-accept-20261115/logs/published-pages-host-r7.log` 与
-  `published-pages-host-r7-negative.log`；
+- 宿主日志 `/root/ci/wt-accept-20261115/logs/published-pages-host-r8.log` 与
+  `published-pages-host-r8-negative.log`（历史：`published-pages-host-r7.log` / `…-r7-negative.log`）；
 - 产物 `build/ui/artifacts/published-pages/`（`results.json`、`published-alpha.png`）、
   `build/ui/artifacts/published-pages-negative/`（`results.json`、`published-invalid.png`）、
-  `evidence/published-pages-host-r7/`（`results.json` + 9 张截图）与
-  `evidence/published-pages-host-r7-negative/`（`results.json` + 失败截图/现场 JSON）；
+  `evidence/published-pages-host-r8/`（`results.json` + 12 张截图，16/16 PASS）与
+  `evidence/published-pages-host-r8-negative/`（`results.json` + 失败截图/现场 JSON，前 6 条 PASS、第 7 条按预期红）；
 - JUnit XML 副本 `/root/ci/wt-accept-20261115/evidence/published-pages/pg-report/`。
 
 ### 负样本口径修正
