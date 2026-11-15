@@ -11,7 +11,7 @@
 
 | 文件夹 | 主题 | 负责人 | 状态 |
 |---|---|---|---|
-| [`published-drawing-pages/`](./published-drawing-pages/) | 图纸发布、固定快照与侧栏页面 | 画布+后端 | 部分实现，182 验收阻塞，未部署 |
+| [`published-drawing-pages/`](./published-drawing-pages/) | 图纸发布、固定快照与侧栏页面 | 画布+后端 | 部分实现，类型/浏览器/后端单测通过，真实宿主集成未验收，未部署 |
 | [`html-in-canvas-platform/`](./html-in-canvas-platform/) | 浏览器 / Electron 版本矩阵与能力探测 | 后端+桌面壳 | Chrome与Electron三组已验；桌面版本升级与生产打包CSP待验 |
 | [`html-in-canvas-leafer/`](./html-in-canvas-leafer/) | 与 Leafer 主画布的共存规则 | 画布 | 独立叠层已归档；共享主画布/外壳待做 |
 | [`html-in-canvas-hittest/`](./html-in-canvas-hittest/) | 命中测试、事件仲裁、可编辑控件 | 画布 | 文本/选区/select/date输入已复测；原生弹层与OS输入法待验 |
