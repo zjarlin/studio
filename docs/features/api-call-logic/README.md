@@ -1,7 +1,7 @@
 # 接口调用逻辑（界面里直接写 TypeScript）
 
-**状态：2026-11-14 实现已写入（编辑器「调用逻辑」页签、保存前编译、沙箱执行器、轮询接线），
-纯函数测试在本机通过；浏览器用例与 182 TeamCity 构建尚未执行，不标记通过。**
+**状态：2026-11-15 已在 182 隔离检出完成类型检查、三条纯函数测试与浏览器验收（10/10）；验收过程中
+修复两处产品缺陷（保存回写 id 把页签切回「请求」、创建成功提示恒为「已更新」）与一处字段可访问名缺陷。未 push、未部署。**
 
 范围：接口资产可带一段 TypeScript（`content.logic = { language: 'ts', source }`）。
 作者在接口编辑器里直接写调用逻辑，保存前编译、运行期在沙箱里执行；
@@ -32,7 +32,47 @@ node --test studio/packages/common/online-openapi/test/api-value.test.mjs
 cd ui && npm run test:api-library:types && npm run test:api-library:browser
 ```
 
-浏览器证据写入 `ui/artifacts/api-library/checks.json`。本机没有这些运行结果，当前只登记纯函数测试的通过。
+### 验收结果（2026-11-15，182 隔离检出）
+
+环境：`okm182-lan` 的 `/root/ci/wt-accept-20261115/build/ui`（本轮源码的 rsync 副本），
+Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -a`）；
+验收脚本 `ui/scripts/verify-api-library.mjs` sha256 `d97a78470e109b099051f51aca4068565a6afcf3996c9e6dc4fb28f757e8b32f`。
+
+| 项 | 命令 | 结果 |
+| --- | --- | --- |
+| 逻辑纯规则 | `node --test test/logic.test.mjs` | 8/8 pass |
+| 资产内容校验 | `node --test test/api-content.test.mjs` | 22/22 pass |
+| 变量表换算 | `node --test test/api-value.test.mjs` | 12/12 pass |
+| 包内全量 | `node --test test/*.test.mjs`（7 个文件，含 matrix / curl / host-api / openapi） | 80/80 pass |
+| 编辑器类型 | `npm run test:api-library:types` | EXIT=0 |
+| 编辑器浏览器 | `xvfb-run -a npm run test:api-library:browser` | 10/10 PASS，EXIT=0 |
+| 宿主全量单测 | `npm test` | 150 pass / 0 fail |
+| 宿主构建 | `npm run build` | EXIT=0，`built in 1m 26s` |
+
+浏览器证据：`ui/artifacts/api-library/{checks.json,editor.png}`；日志
+`/root/ci/wt-accept-20261115/logs/api-library-{types,browser}-20261115.log` 与
+`logs/full-test-build-20261115.log`。
+
+**覆盖面上限**：验收页（`ui/scripts/api-library/`）只挂 `Probe` + `ApiEditDialog`，端口全是内存桩
+（`save` / `prepareLogic` / `runLogic` / `invoke`）。它证明编辑器字段与落库 payload、保存前编译拦截、
+试运行回显变量与日志、编译失败不落库、身份切换的竞态收尾；**不证明**真实 OpenAPI 请求、`logic-sandbox`
+的 iframe 执行、Monaco 编辑器接入与图元取值链路，这些要另做隔离栈验收。
+
+### 验收中发现的问题（已修）
+
+1. **保存后页签被切回「请求」**：`save()` 成功回写 `form.id`，而对话框 `watch(() => props.form.id)`
+   会复位页签，用户正停在逻辑页时编辑器与「试运行逻辑」直接消失。改为 `watch(visible)`，只在打开表单时复位。
+   用例补断言：保存后 `调用逻辑` 页签仍 `aria-selected="true"` 且能点「试运行逻辑」。
+2. **创建成功提示恒为「已更新」**：`ElMessage.success(form.id ? … : …)` 在 `form.id` 已被赋值之后求值。
+   改为进入保存前记录 `creating`，用例分别断言「接口资产已创建」与「接口资产已更新」。
+3. **「测试变量（JSON）」的可访问名被提示文案污染**：说明文字写在 `<label>` 内，读屏会把整段提示念成字段名，
+   `getByLabel(…, { exact: true })` 也因此永远落空。补 `aria-label`，与同文件「请求体」「请求数据模板（JSON）」一致。
+
+### 脚本自身的三处时序修正（不是产品问题）
+
+- 第 7 条结束时草稿表单仍打开，遮罩挡住下一次「新建」——补「取消 + 等隐藏」。
+- 第 7 条点开「延迟端口」后没有关，后续「试运行逻辑」的 `invoke` 永远 pending——收尾关掉。
+- 两者叠加时表现为 30 秒超时而非断言红；排查先看 `__probe()` 的 `pending` / `logicRunning`。
 
 ## 明确不做
 

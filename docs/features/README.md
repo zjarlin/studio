@@ -21,8 +21,8 @@
 | [`everything-is-symbol/`](./everything-is-symbol/) | 一切皆图元：复合嵌套、状态作用域、图元表单弹窗 | 画布主责，后端配合 | 静态组合/固定快照/嵌套画布与SQLite已验；公开接口/状态/弹窗待做 |
 | [`code-in-database/`](./code-in-database/) | 将代码存入数据库：纯组件、多文件、工坊细粒度预览编辑与 HTML-In-Canvas | 画布 + 前端，后端配合 | 多文件编译/工坊/真实HTTP与SQLite往返已验；版本固定/原生绘制待做 |
 | [`scada-ui-modularization/`](./scada-ui-modularization/) | SCADA UI 可达性聚类与 core / authoring / workspace / runtime 边界 | 画布 | 仅规划，未实施大拆分 |
-| [`workspace-column-browser/`](./workspace-column-browser/) | 工作台双栏导航：图标栏 + Finder 分栏，目录跟租户布局落库 | 画布 | 实现已写入，182 构建与浏览器用例未验 |
-| [`api-call-logic/`](./api-call-logic/) | 接口资产内嵌 TypeScript：保存前编译、沙箱执行、变量表喂给节点取值 | 画布 | 纯函数测试通过，浏览器与 182 未验 |
+| [`workspace-column-browser/`](./workspace-column-browser/) | 工作台双栏导航：图标栏 + Finder 分栏，目录跟租户布局落库 | 画布 | 2026-11-15 已在 182 验收：typecheck+build、150 条单测、浏览器 10/10；未部署 |
+| [`api-call-logic/`](./api-call-logic/) | 接口资产内嵌 TypeScript：保存前编译、沙箱执行、变量表喂给节点取值 | 画布 | 2026-11-15 已在 182 验收：浏览器 10/10、纯函数 42 条，验收中修复 2 处缺陷；未部署 |
 
 已完成的首个产品切片与原始证据：[ComponentLayer 独立叠层](../finished/html-in-canvas-component-layer/README.md)。它不代表上面六组研究全部完成。
 

@@ -1,6 +1,6 @@
 # 工作台双栏导航（图标栏 + Finder 分栏）
 
-**状态：2026-11-14 实现已写入，尚未在 182 TeamCity 构建/浏览器验收。**
+**状态：2026-11-15 已在 182 隔离检出完成构建与浏览器验收（typecheck+build、150 条全量单测、探索器类型检查、浏览器 10/10、两个纯函数测试），未 push、未部署。**
 
 范围：把工作台左侧由「画面 / 图元 / 接口」卡片矩阵改为两级导航——第一级是 `@zjarlin/icon-rail` 的图标栏（三个根），
 第二级是 `@zjarlin/column-browser` 的 macOS Finder 分栏。目录由用户任意新建、嵌套、重命名、删除、移动条目；
@@ -34,7 +34,36 @@ node --test packages/biz/scada-ui/src/workspace/explorer-tree.test.mjs
 node --test packages/common/column-browser/src/columns.test.mjs
 ```
 
-浏览器证据写入 `ui/artifacts/workspace-explorer/checks.json` 与 `explorer.png`。当前本机没有这些运行结果，不标记通过。
+### 验收结果（2026-11-15，182 隔离检出）
+
+环境：`okm182-lan` 的 `/root/ci/wt-accept-20261115/build/ui`（本轮源码的 rsync 副本），
+Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -a`），
+验收脚本 `ui/scripts/verify-workspace-explorer.mjs` sha256 `3446f087a6390ebe326e847db6152bf676549cd427520099293a875c498ce4c9`。
+
+| 项 | 命令 | 结果 |
+| --- | --- | --- |
+| 类型与构建 | `npm run build`（脚本内含 `vue-tsc --noEmit` 两次 + `vite build`） | EXIT=0，`ui/dist` 产出 |
+| 全量单测 | `npm test`（`node --test`，含 `column-browser`、`icon-rail`、`ui-kit` 等） | 150 pass / 0 fail |
+| 探索器类型 | `npm run test:workspace-explorer:types` | EXIT=0 |
+| 探索器浏览器 | `xvfb-run -a npm run test:workspace-explorer:browser` | 10/10 PASS，EXIT=0 |
+| 目录树纯函数 | `node --test packages/biz/scada-ui/src/workspace/explorer-tree.test.mjs` | 16/16 pass |
+| 分栏纯函数 | `node --test packages/common/column-browser/src/columns.test.mjs` | 15/15 pass |
+
+浏览器证据：`build/ui/artifacts/workspace-explorer/{checks.json,explorer.png}`，`checks.json` 里 10 条 `passed: true`、`errors: []`；
+运行日志在 `/root/ci/wt-accept-20261115/logs/{ui-test,workspace-explorer}-20261115.log`，构建日志 `/tmp/wt-build-20261115-api4.log`。
+
+**覆盖面上限**：浏览器用例装配的是独立验收页（`ui/scripts/workspace-explorer/index.html`），只挂 `WorkspaceExplorer`、
+把宿主事件收进 `Probe`，**不连后端**。它证明的是目录增删改/嵌套、条目移动、整棵树回传、页签与选中双向对齐、
+禁用画面拒绝选中；不证明 `save-explorer` 真正落库、租户隔离与真实资产库联动，也不触发 600ms 尾触发合并。
+这些属于 `useProjectWorkspace.ts` 与后端接口的范围，需要隔离栈验收，不能由本用例代替。
+
+### 为跑通用例改的三处（只动验收脚本）
+
+1. `resolve.dedupe` 增加 `element-plus` 与 `@element-plus/icons-vue`：两个通用包不声明依赖、由宿主提供，
+   不 dedupe 时 Vite 从 `WorkspaceExplorer.vue` 所在目录向上解析失败（`Failed to resolve import "@element-plus/icons-vue"`）。
+2. `rail('接口')` → `rail('接口库')`：图标栏文案来自 `scada.workshopApis`，实际渲染是「接口库」。
+3. 历史画面 `views:v3` 带 `aria-disabled`，Playwright 默认拒绝点击；改用 `click({ force: true })` 真发一次点击，
+   验证的是「组件自己拒绝选中」，而不是「元素点不到」。
 
 ## 明确不做
 
@@ -44,7 +73,7 @@ node --test packages/common/column-browser/src/columns.test.mjs
 - 不复刻 Finder 的标签色、智能文件夹、缩略图预览。
 - 窄屏（≤767px）直接隐藏双栏、退回顶部紧凑页签，不做抽屉式分栏。
 
-## 已写入但未验证的实现要点
+## 实现要点与覆盖边界
 
 - `layout.explorer` 通过既有 `ScadaViewAction` 的 `save-explorer` 动作写回；600ms 尾触发合并连续改名/移动。
 - 读取时 `normalizeExplorerTree` 容错：缺字段、重复 id、空目录名都退回默认值，旧布局不会阻塞工作台打开。
@@ -52,5 +81,7 @@ node --test packages/common/column-browser/src/columns.test.mjs
 - 分栏选中与右侧工坊双向对齐：点树里的图元/接口会切页签并高亮对应卡片；打开画面时清空资产选中。
 - 分栏路径由「目录链 + 条目节点」组成：外部选中（打开画面、切根）时展开到该条，用户自己点目录不会被打断。
 - 树变化只在「当前路径已走不通」时重算：改名、移动保留目录 id，用户正站在那一栏时不会被弹回已打开的画面；删掉当前目录才回落到外部选中。
+- 上述「整棵树回传」「路径重算不打断」由浏览器用例覆盖；600ms 尾触发与卸载 flush 由
+  `useProjectWorkspace.ts` 的定时器实现，纯函数测试不覆盖，浏览器用例也不发网络写回。
 
 规格见 [`workspace-column-browser.feature`](./workspace-column-browser.feature)。

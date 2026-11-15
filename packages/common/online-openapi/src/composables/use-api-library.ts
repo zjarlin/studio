@@ -303,6 +303,8 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     saving.value = true
     testResult.value = ''
     testError.value = ''
+    // 创建与更新的提示要在回写 id 之前判定：回写后 form.id 一定非空，提示会恒为「已更新」。
+    const creating = !form.id
     try {
       const payload = content()
       // 存下去跑不起来的逻辑，等于让每个引用它的图元轮流报错：语法错误在保存前就拦住。
@@ -324,7 +326,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
         form.id = saved.id
         form.revision = saved.revision
       }
-      ElMessage.success(form.id ? '接口资产已更新' : '接口资产已创建')
+      ElMessage.success(creating ? '接口资产已创建' : '接口资产已更新')
       if (test) await runTest()
     } catch (error) {
       if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))

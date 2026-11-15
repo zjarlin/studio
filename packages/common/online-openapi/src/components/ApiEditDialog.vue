@@ -42,13 +42,13 @@ const noBodyMethod = computed(() => ['GET', 'HEAD'].includes(props.form.method))
 // 两个页签：请求（方法/URL/头/体）与调用逻辑（TypeScript）。
 // 请求是必填项，逻辑是可选的加工层，所以默认停在请求页。
 const tab = ref<'request' | 'logic'>('request')
-// 从「测试」页签外的入口打开时不能停在逻辑页：新表单没有逻辑源码。
-watch(
-  () => props.form.id,
-  () => {
+// 每次打开表单都回到请求页：从逻辑页签之外的入口进来时，新表单没有逻辑源码。
+// 不能盯 form.id：保存新资产会把 id 从空写成新值，用户正停在逻辑页时编辑器会被切走。
+watch(visible, (open) => {
+  if (open) {
     tab.value = 'request'
   }
-)
+})
 
 // 请求头没有业务主键：按对象引用发一个稳定 key（WeakMap 不碰 ApiHeader，
 // 避免 id 被 content() 序列化进资产），删除中间行时后续输入框不会被复用，
@@ -191,7 +191,12 @@ function removeHeader(index: number) {
 
       <label class="api-form__wide">
         测试变量（JSON）
-        <textarea v-model="form.testVariables" :disabled="testing || logicRunning" rows="3" />
+        <textarea
+          v-model="form.testVariables"
+          aria-label="测试变量（JSON）"
+          :disabled="testing || logicRunning"
+          rows="3"
+        />
         <span v-pre class="api-form__hint">「保存并测试」与「试运行逻辑」都用这份变量填充 {{name}} 占位符。</span>
       </label>
       <p v-if="testUnavailableReason" class="api-form__wide api-form__hint">{{ testUnavailableReason }}</p>
