@@ -35,7 +35,7 @@ class ScadaPageStoreTest {
     fun `SQLite发布回滚权限冲突与连接重开`(@TempDir directory: Path) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("pages.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
-            DatabaseRuntime.migrate(source, config)
+            migrateScadaTestDatabase(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             verifyPagePublication(database, context, ScadaAssetStore(database, context))

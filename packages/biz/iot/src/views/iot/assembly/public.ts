@@ -6,17 +6,17 @@
 //   * 文案包供宿主并进全局 i18n。
 // 向导、物模型草稿、协议选择、连接校验等内部实现保持私有，重排目录不影响调用方。
 export { installAssemblyPanels } from './install'
-export { default as ComponentLibraryDrawer } from './ComponentLibraryDrawer.vue'
-export type { ComponentDefinition, DriverDescriptor, ModelDocument } from './types'
+export { default as ComponentLibraryDrawer } from './authoring/ComponentLibraryDrawer.vue'
+export type { ComponentDefinition, DriverDescriptor, ModelDocument } from './shared/types'
 export {
   zhCN as assemblyMessagesZhCN,
   en as assemblyMessagesEn
-} from './messages'
+} from './shared/messages'
 export {
   zhCN as modelMessagesZhCN,
   en as modelMessagesEn
-} from './modelMessages'
+} from './shared/modelMessages'
 export {
   zhCN as setupMessagesZhCN,
   en as setupMessagesEn
-} from './setupMessages'
+} from './shared/setupMessages'

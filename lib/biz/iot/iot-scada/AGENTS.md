@@ -10,6 +10,14 @@
 
 数据库、租户上下文和调度生命周期由宿主提供，默认配置仍在 backend 的 YAML。异常沿用领域和传输层处理；UNKNOWN 设备执行结果不得自动重试。数据库测试只能使用隔离测试库。
 
+## 接口取值变量
+
+变量 `source = 'API'` 用 `content.api`（接口资产 code）、`content.path`（`$` 或 `a.b[0]` 形式的取值路径）与 `content.maxAgeMillis` 声明。`ScadaApiVariableSampler` 是唯一预取入口：`ScadaVariableRuntime` 按租户运行周期取全量，`ScadaAssetPreview` 按依赖变量或试算目标缩小范围；结果键是变量 code，值是 `{value, sampledAt, error}`，与 `evaluateAssets` 的 `apis` 参数同名。它是 JVM 快照，不是第二套求值器——质量、过期与坏值判定仍由共享解释器完成。
+
+`transport: 'host'` 的接口与带 `logic` 的接口只能在浏览器执行，JVM 侧必须返回 `BAD` 并写明原因，不能退回内部常量或静默跳过。外部接口经 `OnlineOpenApiCaller` 调用，2xx + JSON + 路径命中才算成功；路径缺失、非 JSON、超时与网络错误都只影响该变量。
+
+变量点表已扩到 26 列：末尾新增「接口」「取值路径」，来源列接受 `API` 与中文同义写法；导出接口变量时值列留空、有效秒数照写。换算系数/偏移对数值型设备点位与接口变量开放，校验文案为「只有数值型设备点位或接口变量可以配置换算系数与偏移」。
+
 ## 验证
 
 在 iot-platform 根目录执行 `./studio/kotlin test -m iot-scada`；独立 Studio 仓库使用 `./kotlin test -m iot-scada`。跨域集成验证另执行 `./studio/kotlin test -m iot-tests`。测试辅助库 iot-test-support 只作 test-dependency。
@@ -34,21 +42,28 @@
 
 ## 图纸发布页面
 
-`ScadaPageStore` 提供 `publish` / `read` / `history` / `rollback`，传输复用 `IotScadaAssetController` 的 `/iot/scada-asset/pages`。发布输入携带 `expectedStateRevision`（草稿）和 `expectedRevision`（页面，首次为 `"0"`）；回滚追加版本，不修改历史和草稿。消费宿主必须加载模块资源中的 PostgreSQL / SQLite 发布表迁移。
+`ScadaPageStore` 提供 `publish` / `read` / `history` / `rollback`，传输复用 `IotScadaAssetController` 的 `/iot/scada-asset/pages`。首页正式入口是 `studio/packages/biz/scada-ui/src/views/scada/home/index.vue` 中的 `PublishedPage`，它请求 `GET /iot/scada-asset/pages/home_overview` 并运行发布快照，不直接读取 `/iot/scada-asset/symbols`。发布输入携带 `expectedStateRevision`（草稿）和 `expectedRevision`（页面，首次为 `"0"`）；回滚追加版本，不修改历史和草稿。消费宿主必须加载模块资源中的 PostgreSQL / SQLite 发布表迁移。
 
-页面授权键为 `scada:page:<code>:view`，工程权限可管理发布；设备/接口/业务动作沿用原权限，页面读取权限不能绕过它们。生命周期及未验收边界见 [活动规格](../../../../docs/features/published-drawing-pages/README.md)。验证继续使用本模块测试命令，新增 `ScadaPageStoreTest`、真实 Controller 端点用例及 PostgreSQL 契约用例。
+页面读取要求明确的 `visitTenantId`，授权键为 `scada:page:<code>:view`，并兼容 `scada:engineering:access` 与 `*:*`。首页 `home_overview` 优先读取当前租户发布版本，未发布时回退 `tenant_id=0` 的应用默认版本；其它页面严格按租户隔离。历史查询与发布、回滚管理入口都要求 `scada:engineering:access` 或 `*:*`；发布和回滚会追加版本。首页菜单权限是 `scada:page:home_overview:view`，菜单组件名为 `ApplicationHome`，路径为 `/home`；设备、接口和业务动作仍按各自权限校验，页面读取权限不能绕过它们。生命周期及未验收边界见 [活动规格](../../../../docs/features/published-drawing-pages/README.md)。验证继续使用本模块测试命令，新增 `ScadaPageStoreTest`、真实 Controller 端点用例及 PostgreSQL 契约用例。
 
 ## 全局图元目录
 
 SYMBOL 是所有租户共享的定义资产；SCREEN、VARIABLE、FUNCTION、API 等业务资产仍按 tenant_id 隔离。复用 ScadaAssetStore 与原资产/历史表，不另建资产系统。旧图元保留原 tenant_id 作来源审计，新图元以 0 标记全局来源；固定 id、revision、历史与快照内容不得改写。
 
-`scada:symbol:access` 是可分配给角色的菜单能力，服务端读取和写入都验证此能力；兼容 `scada:engineering:access` 与 `*:*`。独立 `/iot/scada-asset/symbols` 的 GET/PUT 返回 ScadaAsset 数组，不要求 visitTenantId。`/symbols/delete`、`/symbols/restore` 为 POST，沿用 ScadaResourceDelete/Restore；`/symbols/archived?pageNo=1&pageSize=20`、`/symbols/changes`、`/symbols/changes/{changeId}?assetId=...` 为 GET。`/symbols/bundle` 支持 GET/POST，`/symbols/bundle/preview` 支持 POST，仅接受 SYMBOL 且不接受业务布局。原工程入口继续复用同一全局图元定义。
+全局图元的读取、写入与管理权限统一为 `scada:symbol:access`、`scada:engineering:access` 或 `*:*`；共享图库菜单通过角色授权显现。独立 `/iot/scada-asset/symbols` 的 GET/PUT 返回 ScadaAsset 数组，不要求 visitTenantId；`/symbols/delete`、`/symbols/restore` 为 POST，沿用 ScadaResourceDelete/Restore；`/symbols/archived?pageNo=1&pageSize=20`、`/symbols/changes`、`/symbols/changes/{changeId}?assetId=...` 为 GET。`/symbols/bundle` 支持 GET/POST，`/symbols/bundle/preview` 支持 POST，仅接受 SYMBOL 且不接受业务布局。原工程入口继续复用同一全局图元定义。首页运行态走发布页接口，不借这个目录绕过租户上下文或页面权限。
 
 V20261114_010000 在 PostgreSQL 与 SQLite 上为有效图元建立全局 code 唯一索引。执行前必须运行迁移文件内的确定性冲突预检，报告每条 id、tenant_id、code；重复时迁移失败并保留所有数据，不能宣称迁移完成或任意覆盖。代码读取不得按 code 静默去重。图元删除检查所有租户的引用，但错误只报告引用数量，不泄漏其它租户资产名称。图元写、业务聚合写先获得全局图元锁，再取得租户锁。
 
 ## 宿主接口资产
 
 API 仍是租户资产。`GET /iot/scada-asset/apis/{code}` 只返回当前租户匹配 API 的 content，复用普通读取身份规则；不存在、已归档或属于其它租户都返回不存在，不能借此查询整份源码图库。`transport: 'host'` 的相对路径、params/data 模板由 `online-openapi` 公共契约校验；浏览器通过已注入的 CanvasRequest 发请求，在调用时读取当前身份与租户。作者 iframe 只能通过 `scada.invokeApi(code, variables)` 使用已保存声明，不能提交 baseURL、token 或替换客户端配置。
+
+前端首次读取资产库前调用 `POST /iot/scada-asset/default-apis`。该受控初始化允许普通租户成员触发，但只补当前租户缺失的内置接口声明，不覆盖、不恢复、不复活同名资产；code 与 name 的占用检查包含回收站记录。只有实际新增时才推进租户资产修订，新增后仍受单租户最多 500 个接口资产的上限约束。四个内置接口资产为：
+
+- `scada_page_read`：`GET /iot/scada-asset/pages/{{code}}`，读取发布页。
+- `scada_page_history`：`GET /iot/scada-asset/pages/{{code}}/history`，读取发布历史摘要。
+- `scada_page_publish`：`POST /iot/scada-asset/pages`，发布当前草稿快照。
+- `scada_page_rollback`：`POST /iot/scada-asset/pages/{{code}}/rollback`，以追加版本的方式回滚。
 
 JVM 的 OnlineOpenApiCaller 拒绝 host 传输；原 external/缺省 HTTP 资产仍用既有后端网关。宿主目标端点继续复核业务权限，接口声明可读不等于操作被授权。前端身份版本变化必须销毁旧沙箱私有状态并拒绝在途请求；普通读数更新不重建组件。对应存储用例为 `HostApiAssetStoreTest.kt`，协议用例在 `spi-online-openapi/HostApiContentTest.kt`。完整进度与未验收项只记录在 code-in-database 活动规格。
 

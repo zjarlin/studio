@@ -46,7 +46,22 @@ internal fun validateResource(kind: String, content: Map<String, Any?>) {
                     }
                 }
                 "EXPRESSION" -> requireText(content, "expression", 16384)
-                else -> throw ValidationException("请选择内部、设备或计算变量")
+                // 接口变量：接口资产标识 + 取值路径 + 有效期；语法与图元接口绑定同一套。
+                "API" -> {
+                    val api = content["api"] as? String
+                    val path = (content["path"] as? String)?.trim().orEmpty()
+                    val maxAge = (content["maxAgeMillis"] as? Number)?.toLong() ?: 30000
+                    if (api == null || !DRAWING_API_CODE.matches(api)) {
+                        throw ValidationException("接口变量需要选择接口资产")
+                    }
+                    if (path.isEmpty() || path.length > 200 || !DRAWING_API_PATH.matches(path)) {
+                        throw ValidationException("接口变量的取值路径只支持 a.b 与 [0] 下标")
+                    }
+                    if (maxAge !in 1000..3600000) {
+                        throw ValidationException("接口变量的有效期应为 1 秒至 1 小时")
+                    }
+                }
+                else -> throw ValidationException("请选择内部、设备、计算或接口变量")
             }
             validateVariableHistory(content, type)
             validateVariableEngineering(content, type)
@@ -938,6 +953,15 @@ private val DRAWING_VISIBILITY_OPERATORS = setOf("eq", "ne", "gt", "gte", "lt", 
 private val DRAWING_VISIBILITY_KEY = Regex("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$")
 
 /**
+ * 表单取值键：`<图元 id>#<字段名>`。
+ *
+ * 用井号而不是点号分隔：节点 id 允许连字符与中文，点号会和 id 自带的点号混在一起，
+ * 无法在求值处无歧义拆分。与前端 runtime-state.mjs 的 FORM_KEY 保持一致。
+ */
+private val DRAWING_VISIBILITY_FORM_KEY = Regex("^([^#\\p{Cntrl}]{1,120})#([A-Za-z_][A-Za-z0-9_.-]{0,63})$")
+private val DRAWING_VISIBILITY_SOURCES = setOf("state", "form")
+
+/**
  * 显示条件：图元按画面级运行态决定是否参与渲染（弹窗、联动隐藏都走这里）。
  * 与 appearanceRules 的数值比较是两套语义，不共用算子集合。
  */
@@ -948,12 +972,18 @@ private fun validateDrawingVisibility(content: Map<String, Any?>) {
         val item = objectValue as? Map<*, *> ?: throw ValidationException("画面对象格式不正确")
         val raw = item["visibleWhen"] ?: continue
         val condition = raw as? Map<*, *> ?: throw ValidationException("显示条件应为对象")
-        if (condition.keys.any { it !in setOf("key", "operator", "value") }) {
+        if (condition.keys.any { it !in setOf("source", "key", "operator", "value") }) {
             throw ValidationException("显示条件包含未支持字段")
         }
+        // 缺省来源是画面状态总线；旧文档不带 source，校验口径与告警文案保持不变。
+        val source = condition["source"] as? String ?: "state"
+        if (source !in DRAWING_VISIBILITY_SOURCES) throw ValidationException("显示条件的取值来源不支持")
         val key = condition["key"] as? String
-        if (key == null || !DRAWING_VISIBILITY_KEY.matches(key)) {
-            throw ValidationException("显示条件的状态键格式不正确")
+        val pattern = if (source == "form") DRAWING_VISIBILITY_FORM_KEY else DRAWING_VISIBILITY_KEY
+        if (key == null || !pattern.matches(key)) {
+            val message = if (source == "form") "显示条件的表单键需写成「图元 id#字段名」"
+            else "显示条件的状态键格式不正确"
+            throw ValidationException(message)
         }
         val operator = condition["operator"] as? String ?: "eq"
         if (operator !in DRAWING_VISIBILITY_OPERATORS) throw ValidationException("显示条件的比较方式不支持")
@@ -1049,6 +1079,10 @@ internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<
 }
 
 internal fun references(asset: ScadaAsset, target: ScadaAsset): Boolean {
+    // 接口变量按接口标识引用接口资产：删接口前必须拦住，否则变量会静默变成 BAD。
+    if (asset.kind == "VARIABLE" && asset.content["source"] == "API") {
+        return target.kind == "API" && asset.content["api"] == target.code
+    }
     if (asset.kind == "FLOW" && target.kind == "SCRIPT") {
         val nodes = asset.content["nodes"] as? List<*> ?: return false
         return nodes.any { node ->

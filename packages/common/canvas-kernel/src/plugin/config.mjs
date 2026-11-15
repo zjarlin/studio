@@ -124,6 +124,11 @@ export function normalizePropertyValue(property, entry) {
     return entry.map((item) => normalizeListItem(property, item))
   }
   // 标识字段：字符串与数字都接受（接口返回的 id 常是数字），统一按字符串落盘。
+  // JSON 属性：整段结构已由 `json()` 校验过（纯 JSON、有界、无函数），
+  // 不再按标量规则裁剪——表单 schema 这类嵌套结构拆不开。
+  if (property.kind === 'json') {
+    return entry
+  }
   if (property.kind === 'id') {
     if (typeof entry === 'string') {
       return entry

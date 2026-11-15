@@ -42,9 +42,11 @@ object DatabaseRuntime {
     }
 
     fun migrate(dataSource: HikariDataSource, config: DatabaseConfig) {
+        // 图元和脚本的编译产物会原样包含 JavaScript 模板字符串，迁移不能把它们当作 Flyway 变量替换。
         val configuration = Flyway.configure()
             .dataSource(dataSource)
             .locations(*config.migrationLocations.toTypedArray())
+            .placeholderReplacement(false)
             .validateOnMigrate(config.migrationValidateOnMigrate)
             .outOfOrder(config.migrationOutOfOrder)
         if (config.jdbcUrl.isPostgres()) {

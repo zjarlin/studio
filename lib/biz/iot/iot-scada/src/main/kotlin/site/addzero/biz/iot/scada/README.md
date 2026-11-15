@@ -22,7 +22,7 @@
 
 浏览器和桌面共用 `desktop/project-assets.cjs`。历史桌面 `drawing.json` 在首次读取时迁入数据库，原文件保留；已有数据库状态后不会回退读取或写入原文件。资产导入只走聚合端点：由服务端分配目标身份并重建画面引用，不允许直接沿用其他租户的变量 ID。
 
-变量支持内部保存值、现有设备采样、计算表达式。函数保存在同一租户，可被多个计算变量调用。共享受限解释器位于 `studio/lib/biz/scada/src/main/resources/scada-runtime`，UI 仅重导出，浏览器网关与桌面工作线程复用它校验保存内容。租户显式启用后由 Kotlin 后台 `ScadaVariableRuntime` 按周期调用同一解释器，关闭页面后继续计算，宿主重启恢复配置；读取最新值不会触发计算。运行时不使用浏览器 JWT，不写入真实设备。
+变量支持内部保存值、现有设备采样、接口取值与计算表达式。接口变量（`source: 'API'`）用 `api` 指向接口资产、`path` 取响应字段（`$` 为整个响应体，支持 `a.b` 与 `[0]` 下标）、`maxAgeMillis` 判新鲜度；`ScadaApiVariableSampler` 在后台运行与草稿试算里按需预取，求值器只消费 `{value, sampledAt, error}` 快照，质量与过期判据和设备点位同一套。宿主接口与带调用逻辑的接口只能在浏览器执行，JVM 侧明确返回 BAD 而不是退回常量。函数保存在同一租户，可被多个计算变量调用。共享受限解释器位于 `studio/lib/biz/scada/src/main/resources/scada-runtime`，UI 仅重导出，浏览器网关与桌面工作线程复用它校验保存内容。租户显式启用后由 Kotlin 后台 `ScadaVariableRuntime` 按周期调用同一解释器，关闭页面后继续计算，宿主重启恢复配置；读取最新值不会触发计算。运行时不使用浏览器 JWT，不写入真实设备。
 
 在仓库根执行 `./kotlin test -m iot`。PostgreSQL 集成测试需要 `IOT_TEST_JDBC_URL`、`IOT_TEST_DB_USER`、`IOT_TEST_DB_PASSWORD`，并创建独立 schema；禁止指向生产。业务迁移先在原库备份恢复的克隆库通过 Flyway 验证。前端、业务桥和 Mac 桌面冒烟均使用唯一应用壳。
 
@@ -54,9 +54,9 @@
 
 变量可以在 `content.alarm` 里声明告警限：`lolo`/`lo`/`hi`/`hihi` 为低低限、低限、高限、高高限，`level` 取 WARN/ALARM/CRITICAL，`deadband` 为告警死区。只对数值变量有效；顺序必须满足低低限 ≤ 低限 ≤ 高限 ≤ 高高限，限值必须落在量程内。运行期在提交读数时判定告警状态（HIHI/HI/LO/LOLO/NORMAL）并随最新值持久化到 `iot_scada_variable_latest.alarm/alarm_limit/alarm_level`；已告警的位号要回到死区内才复位，避免在限值附近抖动，质量异常或非数值不产生告警。告警记录写入既有 `iot_fault_alarm` 表（与规则引擎同一张表、同一套查询）：产生时插入 ACTIVE，同一次持续告警内的等级变化就地更新同一条记录，恢复时补 recover_time 并置 RECOVERED，状态未变不写库；`trigger_source='SCADA_ALARM'`、`alarm_type='SCADA_VARIABLE'` 便于与规则引擎产生的告警区分，告警中心按既有字段查询。
 
-变量可以在 `content.engineering` 里声明位号工程属性：`description`（说明，≤200 字）、`unit`（单位，≤24 字）、`decimals`（0 至 6 的小数位）、`rangeMin`/`rangeMax`（量程上下限，只对数值变量有效，上限不得小于下限，内部数值变量初值必须落在量程内）、`scale`/`offset`（设备采集换算，工程量 = 系数 × 原始值 + 偏移，只对数值型设备变量开放，系数不能为 0，系数 1 与偏移 0 和未配置等价）。未声明时不影响任何既有行为；画面绑定位号时由工作台把单位与小数位作为默认值带出，画面内仍可逐节点覆盖。换算在共享解释器的采集侧做一次，画面、大屏、趋势、归档、告警与试算消费的都是换算后的工程量；直接设备绑定（画面图元跳过变量直接绑点位）不参与换算。工程属性与归档组态一样随点表维护，点表末尾依次是单位、小数位、量程下限、量程上限、说明，空列不写入内容，显式写出的默认与省略等价。
+变量可以在 `content.engineering` 里声明位号工程属性：`description`（说明，≤200 字）、`unit`（单位，≤24 字）、`decimals`（0 至 6 的小数位）、`rangeMin`/`rangeMax`（量程上下限，只对数值变量有效，上限不得小于下限，内部数值变量初值必须落在量程内）、`scale`/`offset`（采集换算，工程量 = 系数 × 原始值 + 偏移，只对数值型设备变量与接口变量开放，系数不能为 0，系数 1 与偏移 0 和未配置等价）。未声明时不影响任何既有行为；画面绑定位号时由工作台把单位与小数位作为默认值带出，画面内仍可逐节点覆盖。换算在共享解释器的采集侧做一次，画面、大屏、趋势、归档、告警与试算消费的都是换算后的工程量；直接设备绑定（画面图元跳过变量直接绑点位）不参与换算。工程属性与归档组态一样随点表维护，点表末尾依次是单位、小数位、量程下限、量程上限、说明，空列不写入内容，显式写出的默认与省略等价。
 
-变量可以在 `content.history` 里单独声明归档组态：`enabled` 关闭后该位号只更新最新值、不写历史库；`deadband` 只对数值变量有效，变化未超过死区且质量与错误未变时跳过归档；`intervalSeconds`（1 至 86400 整数秒）限制该位号的归档频率，周期内重复采样不写历史，两者同时配置时都生效；`retentionDays`（1 至 3650 天）把该位号的保留时长从租户默认改成自己的天数，租户默认清理会跳过这些位号，避免覆盖位号刚写的历史被默认策略删除。质量或错误变化一律立即归档。未声明时保持每次采样都归档并沿用租户保留的旧行为，周期与死区比较只取该位号最近一条历史（走 `(asset_id, recorded_at, id)` 索引），不影响最新值与其他位号的租约。校验与点表写入共用 `ScadaVariableHistory.kt` 的规则，点表末尾是归档组态（归档、死区、归档周期、保留天数）、工程属性（单位、小数位、量程下限、量程上限、说明）、告警限（低低限、低限、高限、高高限、告警等级）与设备换算（换算系数、换算偏移），与变量表单字段一一对应。
+变量可以在 `content.history` 里单独声明归档组态：`enabled` 关闭后该位号只更新最新值、不写历史库；`deadband` 只对数值变量有效，变化未超过死区且质量与错误未变时跳过归档；`intervalSeconds`（1 至 86400 整数秒）限制该位号的归档频率，周期内重复采样不写历史，两者同时配置时都生效；`retentionDays`（1 至 3650 天）把该位号的保留时长从租户默认改成自己的天数，租户默认清理会跳过这些位号，避免覆盖位号刚写的历史被默认策略删除。质量或错误变化一律立即归档。未声明时保持每次采样都归档并沿用租户保留的旧行为，周期与死区比较只取该位号最近一条历史（走 `(asset_id, recorded_at, id)` 索引），不影响最新值与其他位号的租约。校验与点表写入共用 `ScadaVariableHistory.kt` 的规则，点表末尾是归档组态（归档、死区、归档周期、保留天数）、工程属性（单位、小数位、量程下限、量程上限、说明）、告警限（低低限、低限、高限、高高限、告警等级）、换算（换算系数、换算偏移）与接口取值（接口、取值路径），与变量表单字段一一对应；来源列可选内部、设备、计算、接口（`INTERNAL`/`DEVICE`/`EXPRESSION`/`API` 及同义中文写法）。
 
 `GET/POST/PUT /iot/scada-asset/variable-table` 维护租户变量点表：`GET` 导出当前变量（列顺序固定，导出文本可直接再次导入），`POST` 只读预览计划，`PUT` 携带 `expectedRevision` 整批提交。文本接受制表符与逗号，单元格支持双引号包裹与转义，类型与来源接受中英文别名，`#` 与 `//` 开头是注释，首行同名表头会被跳过。解析、校验与导出是 `ScadaVariableTable.kt` 的纯函数，与单项保存共用 `validateResource`；提交在同一事务内重新解析并校验，任一行不通过都不落库、不增加租户资产修订，容量与设备归属规则和单项保存一致。含换行的文本值无法表示为一行，导出时明确拒绝而不是静默改写。`ScadaVariableTableTest` 与 `ScadaVariableTableStoreTest` 覆盖别名、引号、注释、行号问题、重复与重名、设备归属、租户隔离、修订冲突、容量上限和导入导出一致性。
 
@@ -64,10 +64,23 @@
 
 
 
+### 图纸发布页面与首页
+
+首页正式入口为 `studio/packages/biz/scada-ui/src/views/scada/home/index.vue`：菜单组件名是 `ApplicationHome`，路径为 `/home`，权限为 `scada:page:home_overview:view`。页面通过 `GET /iot/scada-asset/pages/home_overview` 读取已发布快照，不直接读取图元目录。读取要求明确的 `visitTenantId`；当前租户有 `home_overview` 发布版本时优先使用，否则回退 `tenant_id=0` 的应用默认版本。历史查询与发布、回滚管理入口都要求 `scada:engineering:access` 或 `*:*`；发布和回滚会追加版本。其它页面仍严格按租户隔离。
+
 ### 全局图元
 
-图元目录使用 `GET/PUT /iot/scada-asset/symbols`，返回 `ScadaAsset[]`，无须当前租户。角色授予 `scada:symbol:access` 即可管理；已有工程权限兼容。历史、回收站、恢复及图元包使用 `/symbols/changes`、`/symbols/archived`、`/symbols/restore`、`/symbols/bundle`，具体请求见模块 AGENTS.md。变量、画面和执行接口仍沿用原租户与业务权限。
+图元目录使用 `GET/PUT /iot/scada-asset/symbols`，返回 `ScadaAsset[]`，无须当前租户。读取、写入与管理权限统一为 `scada:symbol:access`、`scada:engineering:access` 或 `*:*`。图元统一以 `tenant_id=0` 跨租户共享，共享图库菜单是否出现由角色授权决定。历史、回收站、恢复及图元包使用 `/symbols/changes`、`/symbols/archived`、`/symbols/restore`、`/symbols/bundle`，具体请求见模块 AGENTS.md。变量、画面和执行接口仍沿用原租户与业务权限。
 
 保存走同一条 `PUT`，返回的仍是**整份图元目录**：前端 `mergeGlobalSymbols` 是整体替换语义（`assets.filter(kind!=='SYMBOL') + 响应`），改成只回传本次图元会静默丢掉其它图元。因此保存路径自己必须省开销：复用事务内已读到的快照、不回表重读；快照校验只做一次；引用守卫对纯图元写入直接放行。`composition.definitions` 内联子图元快照，单个复合图元可达数 MB、整库十几 MB，所以 nginx 模板对 `API_PREFIX/` 开了 gzip（`gzip_proxied any`），未压缩时一次保存要多传 7 MB 以上。
 
 迁移前运行 `V20261114_010000__global_symbols.sql` 中的冲突预检；同 code 旧图元完整保留并阻止唯一索引迁移，不自动重命名或覆盖。先解决冲突才能上线，不得跳过失败迁移。
+
+### 默认页面接口资产
+
+前端首次读取资产库前调用 `POST /iot/scada-asset/default-apis`。该受控初始化允许普通租户成员触发，但只补当前租户缺失的内置接口声明，不覆盖、不恢复、不复活同名资产；code 或 name 任一被占用（包括回收站记录）时跳过对应项。只有实际新增才推进租户修订，并继续受单租户最多 500 个接口资产的上限约束。四个内置接口资产为：
+
+- `scada_page_read`：`GET /iot/scada-asset/pages/{{code}}`，读取发布页。
+- `scada_page_history`：`GET /iot/scada-asset/pages/{{code}}/history`，读取发布历史摘要。
+- `scada_page_publish`：`POST /iot/scada-asset/pages`，发布当前草稿快照。
+- `scada_page_rollback`：`POST /iot/scada-asset/pages/{{code}}/rollback`，以追加版本的方式回滚。

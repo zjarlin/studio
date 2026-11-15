@@ -11,7 +11,6 @@
 | `useShellLayout.ts` | 折叠 / 移动端抽屉 / 全屏状态与三个监听器（组件不各自 addEventListener） |
 | `TagsView.vue` | 页签条（独立的 DOM 结构与滚动逻辑，保持单独文件） |
 | `SettingsDrawer.vue` | 设置抽屉（表单较长，保持单独文件） |
-| `SidebarMenuAdminLayer.vue` | 侧栏右键弹层：把宿主的「打开表单 / 保存后重取导航」两个端口注入共享件 |
 | `pageTabs.mjs` / `usePageTabs.ts` | 页签纯函数与状态（见下节） |
 | `menuItems.ts` / `menuIcons.ts` | 导航树 → 菜单项映射、图标名 → 组件 |
 
@@ -49,7 +48,7 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 
 ## 顶栏租户切换器
 
-数据隔离只有租户一个维度（业务「项目」`iot_project` 已退役）。顶栏 `header-actions` 左边第一个是 `TenantSelect`，实现只在 `@zjarlin/system-tenant-ui`，宿主不存第二份当前租户状态 —— 真相源是会话里的 `visitTenantId`（没写过时等于会话租户 `tenantId`）。
+数据隔离只有租户一个维度（业务「项目」`iot_project` 已退役）。`AdminLayout` 通过 `tenantSelector` 接收宿主注入的组件；实现归 `@zjarlin/system-tenant-ui`，共享壳不 import 具体系统包。宿主不存第二份当前租户状态 —— 真相源是会话里的 `visitTenantId`（没写过时等于会话租户 `tenantId`）。
 
 - 只在壳内页面渲染（`route.meta.public` 为假）；组件自己再按 `GET:/system/tenant/**` 或超管收敛，没权限时整个下拉不出现。
 - 切换只调 `setVisitTenantId(id)` 写会话：它递增 `sessionRevision`，组态画布的 `identityRevision` 随之重连，`KeepAlive` 里的旧实例也一并退场。
@@ -58,7 +57,7 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 
 ## 侧栏右键菜单管理
 
-侧栏右键的装配点收在 `SidebarMenuAdminLayer.vue`：它把「打开菜单表单」和「保存后重取导航树」两个宿主端口注入 studio 共享件 `@studio/system/system-user/src/components/sidebar-menu-admin`，`AdminLayout` 只负责把 `NavigationMenu` 右键命中的节点交给它。导航树到菜单项的映射（含 `data.menuId/menuType/menuParentId` 透传）在 `menuItems.ts`。
+侧栏能力通过三个可选端口注入：`sidebarMenuAdmin` 接收右键管理层，`createSidebarMenuSort` 接收排序能力。具体实现、菜单表单和接口都在 `@zjarlin/system-user-ui`；`AdminLayout` 不 import 系统页面，没有注入时导航保持只读。导航树到菜单项的映射（含 `data.menuId/menuType/menuParentId` 透传）仍在 `menuItems.ts`。
 
 ## 页签状态
 

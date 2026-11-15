@@ -359,7 +359,7 @@ class ScadaActionServiceTest {
             maximumPoolSize = 1,
         )
         DatabaseRuntime.createDataSource(config).use { source ->
-            DatabaseRuntime.migrate(source, config)
+            migrateScadaTestDatabase(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             database.transaction { connection ->

@@ -68,7 +68,8 @@
   flex: 0 0 auto;
   gap: 3px;
 }
-/* 色块是圆点而不是带文字的按钮：一排 4 个状态/6 个填充色不占工具条宽度。 */
+/* 填充色块是圆点而不是带文字的按钮：一排 6 个不占工具条宽度。
+   状态色块走 StateSwatches.vue（与属性面板「颜色」页共用），色值来自画布调色板。 */
 .selection-swatch {
   flex: 0 0 auto;
   width: 16px;
@@ -82,18 +83,6 @@
 .selection-swatch.active {
   border-color: var(--scada-accent-strong, var(--scada-accent));
   box-shadow: 0 0 0 2px var(--scada-accent-border);
-}
-.selection-swatch.is-idle {
-  background: var(--scada-text-faint);
-}
-.selection-swatch.is-running {
-  background: #22c55e;
-}
-.selection-swatch.is-alarm {
-  background: #ef4444;
-}
-.selection-swatch.is-offline {
-  background: #64748b;
 }
 .selection-swatch:disabled {
   opacity: 0.38;

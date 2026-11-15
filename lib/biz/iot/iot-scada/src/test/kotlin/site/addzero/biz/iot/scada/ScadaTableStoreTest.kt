@@ -224,7 +224,7 @@ class ScadaTableStoreTest {
     private fun fixture(directory: Path, test: (AssemblyDatabase, ScadaTestContext, ScadaAssetStore) -> Unit) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("table.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { dataSource ->
-            DatabaseRuntime.migrate(dataSource, config)
+            migrateScadaTestDatabase(dataSource, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(dataSource, context)
             test(database, context, ScadaAssetStore(database, context))

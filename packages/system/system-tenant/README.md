@@ -17,7 +17,7 @@
 - 租户套餐表单额外依赖 `@zjarlin/system-api/system/menu`（`getSimpleMenusList()` 拉菜单树）
   与 `@ui-kit/utils/tree`（把菜单树转成 `el-tree` 可用的节点结构）。
 - 另有 [TenantSelect.vue](src/components/TenantSelect.vue)（顶栏全局租户切换），不注册页面，
-  由 `@zjarlin/ui-kit` 的 `AdminLayout` 直接 import；`src/components/messages.ts` 是它的中文词条。
+  由宿主 `App.vue` 通过 `AdminLayout.tenantSelector` 注入；`src/components/messages.ts` 是它的中文词条。
 
 ## 接口
 
@@ -75,5 +75,5 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 cd ui && npm run typecheck
 ```
 
-本机不做构建：构建在 182 TeamCity 上执行。切换器属主是 `@zjarlin/ui-kit` 的 `AdminLayout`，
+本机不做构建：构建在 182 TeamCity 上执行。切换器的挂载点由 `@zjarlin/ui-kit` 的 `AdminLayout` 提供，
 验证时除了类型检查，还需在跑起来的站点上确认顶栏出现下拉、切换后列表按新租户重取数。

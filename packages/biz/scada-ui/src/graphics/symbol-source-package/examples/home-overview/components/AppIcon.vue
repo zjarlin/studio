@@ -1,45 +1,29 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ArrowRight, Check, Grid, Monitor, Setting, TrendCharts } from '@element-plus/icons-vue'
 
-// 图标全部内联为 path，避免为几个线性图标引入 @element-plus/icons-vue。
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
 
-const shapes: Record<string, string[]> = {
-  settings: ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3'],
-  monitor: ['M3 4h18v12H3z', 'M8 20h8', 'M12 16v4'],
-  check: ['M20 6 9 17l-5-5'],
-  arrow: ['M5 12h14', 'm13 6 6 6-6 6'],
-  pulse: ['M3 12h4l2.5-6 4 12 2.5-6H21'],
-  layers: ['m12 3 9 5-9 5-9-5 9-5Z', 'm3 13 9 5 9-5', 'm3 17 9 5 9-5']
+// 图标来自精确锁定的 Element Plus 图标包，用于验证多文件源码包的 npm 依赖编译链路。
+const icons = {
+  settings: Setting,
+  monitor: Monitor,
+  check: Check,
+  arrow: ArrowRight,
+  pulse: TrendCharts,
+  layers: Grid
 }
 
-const paths = computed(() => shapes[props.name] ?? shapes.monitor)
-const dots = computed(() => {
-  if (props.name !== 'settings') return []
-  return [
-    { cx: 4, cy: 14 },
-    { cx: 12, cy: 12 },
-    { cx: 20, cy: 16 }
-  ]
-})
+const icon = computed(() => icons[props.name as keyof typeof icons] ?? Monitor)
 </script>
 
 <template>
-  <svg
+  <component
+    :is="icon"
     class="app-icon"
-    viewBox="0 0 24 24"
-    :width="size"
-    :height="size"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.8"
-    stroke-linecap="round"
-    stroke-linejoin="round"
+    :style="{ width: `${size}px`, height: `${size}px` }"
     aria-hidden="true"
-  >
-    <path v-for="(d, index) in paths" :key="index" :d="d" />
-    <circle v-for="dot in dots" :key="`${dot.cx}-${dot.cy}`" :cx="dot.cx" :cy="dot.cy" r="1.7" fill="currentColor" stroke="none" />
-  </svg>
+  />
 </template>
 
 <style scoped>

@@ -59,6 +59,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { JsonSchema } from './types'
 import { schemaIssues, type SchemaValue } from './schema'
+// 与 SchemaInput 互为递归组件，保留这一处有意循环。
 import SchemaInput from './SchemaInput.vue'
 const props = defineProps<{
   schema: JsonSchema

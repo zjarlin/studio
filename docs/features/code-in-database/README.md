@@ -13,6 +13,30 @@
 5. 现有 API 调用登记为真实接口库资产并接入图元，参数、响应、认证及当前业务上下文明确；规划 JSON 或未适配的相对 URL 不算已接通。
 6. 全量覆盖统计、真实数据库往返、角色授权、浏览器输入与 Canvas 绘制证据齐全后，再替换入口及删除被资产替代的重复实现。
 
+### 源码退役门槛与 2026-11-15 断点
+
+用户已授权：页面满足多文件图元、可用菜单和完整验收后，可以直接删除被替代的源码。删除前必须同时具备以下证据，任何一项缺失都只保留源码和缺口记录：
+
+1. 图元保存的是对应真实入口的多文件源码包，入口、子组件、样式、静态资源、精确 npm 版本与实际编译产物均可保存重开；源码不再依赖待删除文件。
+2. 通过已发布 SCREEN 的固定版本在 Canvas 图纸中运行，真实页面行为和视觉已与迁移前基线逐项对照；编译成功或局部组件预览不算。
+3. 页面所需 API 已登记为接口资产，测试环境中的真实请求携带正确租户与认证上下文，并且能回溯到接口资产；夹具资源不能冒充生产资源配置。
+4. 菜单已实际发布到 `/scada/published/<code>`，使用对应权限码完成“获准角色可见、未获准角色不可见/不可访问”，并覆盖两个租户仍看到同一全局图元。通用菜单持久化测试不能替代目标页面的授权证据。
+5. 182 隔离环境的数据库关闭重开、浏览器输入、Canvas 绘制、失败与卸载路径全部通过，证据绑定最终资产哈希。
+6. 删除前做仓库引用审计，确认除该实现自身、历史证据和待删迁移说明外没有消费者；宿主入口替换后可回滚，业务授权和通用运行基础设施继续保留。
+
+截至 2026-11-15，首页已经达到全部源码退役门槛，Profile 尚未达到：
+
+- 首页已有 7 文件全局图元、精确 `@element-plus/icons-vue@2.3.1`、真实编译产物和 DrawingCanvas/宿主链路 10/10 证据；菜单浏览器验收 16/16，覆盖超管、获准角色、未获准角色、租户 A 与租户 B 共用同一全局图元，以及未授权直达回退 `/user/profile`。持久化角色菜单测试另以真实 SQLite + Jimmer 通过 1/1，证明授权显式、跨租户共享同一菜单 ID、重复同步不丢授权且停用后不可见。`ui/src/pages/home/index.vue` 已删除，正式入口保留在 `studio/packages/biz/scada-ui/src/views/scada/home/index.vue`，由已发布 SCREEN 加载数据库中的多文件图元。
+- Profile 的 19 文件源码包已有 10/10 浏览器与数据库证据，但 `ui/src/pages/user/profile.vue` 仍直接导入 `PersonalCenter.vue`，也没有独立的目标菜单角色授权证明，不能删除该实现。`studio/packages/system/system-user/src/views/Profile/**` 是另一套旧实现，不能套用此次 Profile 的产物或浏览器证据。
+- 迁移器原先在源码文件删除时直接读取磁盘并报 `ENOENT`，导致“已归档但已退役”的源码无法重建。`studio/scripts/page-symbols/archive-source.mjs` 现会仅对已登记且无显式覆盖的文件从 immutable 原稿归档恢复，并校验 SHA-256；显式覆盖稿、新增源码和普通文件缺失仍保留 `ENOENT`。回归测试已加入 `archive-source.test.mjs`，并在隔离主机 183 上以 `node --test studio/scripts/page-symbols/archive-source.test.mjs` 执行 **14/14** 通过；182 离线不影响该结果。
+
+首页最终验收证据：
+
+- `ui/scripts/verify-home-overview-menu.mjs` 从磁盘读取真实 7 文件源码包，经 `compileSourcePackageWithNpm` 生成图元，再将真实 `componentProps` 写入 SCREEN，通过 `/iot/scada-asset/pages/home_overview` 加载固定修订；不是灰块、截图或宿主组件假图元。
+- 隔离验收机 `192.168.31.183` 的 `/opt/water-treatment-home-20261115` 上浏览器退出 0，16/16 通过，`pageerror` 与 `console.error` 均为空。证据 [checks.json](../../../../ui/artifacts/home-overview-menu/checks.json) 和 [superadmin-home.png](../../../../ui/artifacts/home-overview-menu/superadmin-home.png) 已同步回仓库。
+- 角色菜单测试 `MenuRoleGrantPersistenceTest.kt` 的本地与远端 SHA-256 同为 `4ae83b7f7165316972b9bf545f7a7f10f2fa4230aa87e08bb9f0a3f6a1a884f6`；UTF-8 locale 下 1/1 通过。日志 `/tmp/menu-grant-home-20261115.log` SHA-256 为 `4904ae24c48fd2eb84cc347ba6708857d9dcff7c8e8dee6ccaf7f8f0fae0d4ec`。
+- 非 UTF-8 构建环境运行该测试需设置 `LANG=C.utf8`、`LC_ALL=C.utf8`、`JAVA_TOOL_OPTIONS=-Dfile.encoding=UTF-8\ -Dsun.jnu.encoding=UTF-8`；否则中文测试方法生成的 class 路径可能变成问号并报文件不存在。
+
 ### 当前状态（2026-11-14，优先于下方历史阶段记录）
 
 **仍未完成全量迁移，未部署、未导入生产。** 当前原始405入口中 **254可编译、151明确阻塞**；统一包925资产（255图元/255图纸/415 API）已通过真实Controller及物理SQLite关闭重开后逐项比较、幂等和跨租户检查，其中24个图元代码有绑定最终资产哈希的浏览器证据（12组）。本轮新把 `ui/src/pages/user/profile.vue` 及其 CLI 模板同源页编译入包（19 文件、24 个锁定 npm 模块、5 个登记接口），正样本浏览器 10/10、两个负样本按设计失败。RuntimeCrud 已用真实多文件源码包、精确 npm 依赖锁和运行产物证明能力，资产 SHA256 为 `cdeb272c87fa9b35ba2cd429b2a15b17d7c35fa209be2713fd12c66b9c0a44c7`；最新不可变包位于 `/opt/page-symbol-assets-20261113/output/import-bundle-final-255-v2.json`，SHA256 为 `705baf1e05601152ff8d214e3ce43455a802f18b6551a135278257c50022169e`；上一版 918 资产包（`bb60c616…`）保留为历史基线，未删除。图元资产及接口库已按全局共享保存，菜单仍由角色授权；这不放开业务接口执行权限。原始405入口/796源码文件归档保留；原264份完整适配包已全部编译：228成功、36具名阻塞（另141项尚有静态阻塞）。本批最多65文件、总源码最大541305字节；编译成功不等于运行验收。14项SCSS阻塞已用锁定Sass另批适配，13项成功、1项暴露原模块顶层await；另补workspace源码解析与ECharts原首页各1项，原批报告保留。405入口中194项有必填运行输入；函数props、插槽、暴露方法、宿主路由/私有状态、AgGrid动态表达式及剩余HTTP调用仍需适配。
@@ -134,13 +158,13 @@
 
 ## 已有基础与缺口（源码核对，非本 feature 验收）
 
-| 现有入口 | 当前能力 | 本需求要补的部分 |
-| --- | --- | --- |
-| `packages/biz/scada-ui/src/graphics/symbol-editor/vue-symbol-compiler.mjs` | 单文件 JS/CSS Vue SFC，只接受 Vue/ECharts 导入 | TS、多文件依赖、资源与声明依赖解析、文件级诊断 |
-| `packages/biz/scada-ui/src/graphics/symbol-editor/SymbolHtmlEditor.vue` | 单段源码编辑、预览、保存 | 组件源码包编辑与子组件独立预览 |
-| `packages/biz/scada-ui/src/graphics/symbol-components.mjs` | 注册宿主构建期组件，资产保存组件键 | 数据库源码资产的加载与版本管理，不能仅扩充注册表代替入库 |
-| `packages/common/canvas-kernel/src/core/ComponentLayer.vue` | 可信构建期组件的原生绘制与 DOM 回退 | 数据库组件的执行边界和接入，需独立验证 |
-| `lib/biz/iot/iot-scada/src/main/kotlin/site/addzero/biz/iot/scada/ScadaAssetValidation.kt` | 校验单份 `html.vueSource` 与编译后的 `html.source` | 文件集、入口、依赖及版本的前后端一致校验 |
+| 现有入口                                                                                   | 当前能力                                           | 本需求要补的部分                                         |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------- |
+| `packages/biz/scada-ui/src/graphics/symbol-editor/vue-symbol-compiler.mjs`                 | 单文件 JS/CSS Vue SFC，只接受 Vue/ECharts 导入     | TS、多文件依赖、资源与声明依赖解析、文件级诊断           |
+| `packages/biz/scada-ui/src/graphics/symbol-editor/SymbolHtmlEditor.vue`                    | 单段源码编辑、预览、保存                           | 组件源码包编辑与子组件独立预览                           |
+| `packages/biz/scada-ui/src/graphics/symbol-components.mjs`                                 | 注册宿主构建期组件，资产保存组件键                 | 数据库源码资产的加载与版本管理，不能仅扩充注册表代替入库 |
+| `packages/common/canvas-kernel/src/core/ComponentLayer.vue`                                | 可信构建期组件的原生绘制与 DOM 回退                | 数据库组件的执行边界和接入，需独立验证                   |
+| `lib/biz/iot/iot-scada/src/main/kotlin/site/addzero/biz/iot/scada/ScadaAssetValidation.kt` | 校验单份 `html.vueSource` 与编译后的 `html.source` | 文件集、入口、依赖及版本的前后端一致校验                 |
 
 现有资产受单条总字节边界约束；源码包、资源和编译产物的存储布局与体积策略需在实现设计中明确，不能默默截断源码。数据库具体表结构、编译部署位置和依赖打包方式尚未选定，本次不锁死技术实现。
 
@@ -156,14 +180,14 @@
 
 以下是验收入口。M、G、H 已实际执行；P 已通过当前 918 资产的 Controller 与 SQLite 物理重开闭环，但 PostgreSQL 只验证了隔离实例，不能写成生产库验收。命令列在这里不表示完整 feature 已通过。安装、测试、构建和浏览器验收统一在 182 TeamCity 构建机执行。
 
-| 标记 | 工作目录 | 命令 | 状态与职责 |
-| --- | --- | --- | --- |
-| M | 消费仓库根 | `node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs` | 已实现：文件集、依赖、TS 编译、诊断；旧资产兼容由编辑器模型回归覆盖 |
-| P | 消费仓库根 | `./kotlin test -m iot-scada` | 当前 925资产 Controller/SQLite 完整往返、幂等、全局共享与跨租户边界已通过（上一版 918 资产包同口径通过）；PostgreSQL 隔离迁移通过，生产库未验证 |
-| B | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-code-in-database.mjs` | 工坊前端夹具；不能单独代替数据库、角色授权和 Canvas 绘制证据 |
-| R | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser` | 既有 ComponentLayer 回归命令，不能代替 B |
-| G | 消费仓库 `ui/` | `npm run test:host-auth-canvas:types` | 宿主鉴权桥与真实租户选择夹具类型检查，已通过 |
-| H | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome npm run test:host-auth-canvas:browser` | 真实租户切换、请求头、iframe 重建、权限门控与零异常；已通过 **6/6** |
+| 标记 | 工作目录       | 命令                                                                                     | 状态与职责                                                                                                                                      |
+| ---- | -------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| M    | 消费仓库根     | `node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs` | 已实现：文件集、依赖、TS 编译、诊断；旧资产兼容由编辑器模型回归覆盖                                                                             |
+| P    | 消费仓库根     | `./kotlin test -m iot-scada`                                                             | 当前 925资产 Controller/SQLite 完整往返、幂等、全局共享与跨租户边界已通过（上一版 918 资产包同口径通过）；PostgreSQL 隔离迁移通过，生产库未验证 |
+| B    | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-code-in-database.mjs` | 工坊前端夹具；不能单独代替数据库、角色授权和 Canvas 绘制证据                                                                                    |
+| R    | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`      | 既有 ComponentLayer 回归命令，不能代替 B                                                                                                        |
+| G    | 消费仓库 `ui/` | `npm run test:host-auth-canvas:types`                                                    | 宿主鉴权桥与真实租户选择夹具类型检查，已通过                                                                                                    |
+| H    | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome npm run test:host-auth-canvas:browser`                | 真实租户切换、请求头、iframe 重建、权限门控与零异常；已通过 **6/6**                                                                             |
 
 每个场景引用上述标记。交付记录必须包含基线提交、构建及浏览器环境、执行命令与原始结果。浏览器证据包含组件渲染态截图、canvas 区域采样、真实点击/输入、更新与卸载验证，并通过负样本证明断言会失败。普通 DOM 覆盖层可见不算 canvas 已绘制。
 
@@ -204,7 +228,6 @@ CHROME_EXECUTABLE=/path/to/chrome node scripts/verify-code-in-database.mjs
 
 编译器初版远端执行曾由真实生成代码暴露 `.mjs` 仍残留 `export` 的失败；统一使用虚拟 `.ts` 转换后初版 7/7 通过。后续新增工坊与共享模型变更须以上述完整命令重新验证，不能沿用初版结果。
 
-
 ### 182 目标验收记录（2026-11-13）
 
 验证位置：`/opt/feature-progress-20261113` 的当前工作树快照；未提交、未推送、未部署。浏览器运行容器 `mcr.microsoft.com/playwright:v1.62.0-noble`，Node 24.18.0，系统 Chrome 使用 `/browser/chrome-linux64/chrome`（宿主只读挂载的 Chrome）。
@@ -218,7 +241,6 @@ CHROME_EXECUTABLE=/path/to/chrome node scripts/verify-code-in-database.mjs
 浏览器负样本暴露过两处真实问题：Monaco 的 `insertText` 触发 HTML 自动补全产生多余 `>`，现采用与单文件验收一致的真实键盘粘贴；独立 CSS 编辑触发 `findDocumentColors`，旧 worker 分派错误，现补 CSS/scss/less 的专用 worker。修复后完整类型与生产浏览器命令重跑通过。
 
 主流程同时报告后端 iot-scada 模块测试 135 成功、1 跳过、0 失败；这不代表真实 HTTP 保存重开或原生 canvas 已验收。当前浏览器保存为内存夹具，测试证明前端载荷和重开模型；真实数据库接口、租户与版本边界的完整应用链路仍需后续验收。
-
 
 ### 隔离真实 HTTP → SQLite → 重开闭环（2026-11-13，已通过）
 
@@ -250,13 +272,13 @@ CODE_PACKAGE_JAVA=/java/bin/java CODE_PACKAGE_BACKEND_JAR=/backend.jar CHROME_EX
 
 当前 925 包实测（`/opt/page-symbol-assets-20261113/output/api-closure-255-v2.json`，SHA256 `b5b47d14a104b6fb52f4d927a1997474aa89d495e8c57e7a50f38706b1050259`）：
 
-| 口径 | 数值 |
-|---|---|
-| 源码调用（跨切片按映射 id 去重） | 529 |
-| 已登记进接口库 | 476（89.9%） |
-| 未登记 | 53 |
-| bundle 内 API 资产 | 415（407 被调用引用，8 未被任何调用引用） |
-| 浏览器证据覆盖的调用 | 15（5 份证据共 27 条真实请求，涉及 18 个源码文件） |
+| 口径                             | 数值                                               |
+| -------------------------------- | -------------------------------------------------- |
+| 源码调用（跨切片按映射 id 去重） | 529                                                |
+| 已登记进接口库                   | 476（89.9%）                                       |
+| 未登记                           | 53                                                 |
+| bundle 内 API 资产               | 415（407 被调用引用，8 未被任何调用引用）          |
+| 浏览器证据覆盖的调用             | 15（5 份证据共 27 条真实请求，涉及 18 个源码文件） |
 
 未登记的 53 条按原因分布：`dynamic-path-prefix` 32、`dynamic-request-options` 12、`finite-url-unproven-expression` 8、`request-option-requires-adapter:timeout` 4、`finite-url-missing-source-call` 2、`request-option-requires-adapter:mode` 2、`…:headers` 2、`…:signal` 1、`finite-url-open-function-boundary` 1。这就是接口库还缺的具体清单，不是「大致齐了」。
 

@@ -29,7 +29,55 @@ class ScadaAssetStore(
         return database.transaction { connection ->
             connection.lockAggregate(lockKey())
             val state = readState(connection)
-            if (canAccessSymbols()) state else state.copy(assets = state.assets.filter { it.kind != "SYMBOL" })
+            if (canWriteSymbols()) state else state.copy(assets = state.assets.filter { it.kind != "SYMBOL" })
+        }
+    }
+
+    /**
+     * 为当前租户补齐首页所需的宿主接口声明。
+     *
+     * 这是受控的系统初始化，普通租户成员也能触发；它只允许新增内置声明，不能覆盖或恢复同名资产。
+     * 名称与标识都按「包含回收站记录」检查，避免归档资产被初始化流程悄悄复活或重复创建。
+     */
+    fun ensureDefaultApis(): ScadaAssetState {
+        authorize()
+        for (asset in DEFAULT_SCADA_PAGE_APIS) {
+            validateHeader(asset.code, asset.name, "API")
+            validateResource("API", asset.content)
+            validateSize(asset.content)
+        }
+        return database.transaction { connection ->
+            val previous = lockedState(connection)
+            val occupied = connection.rows(
+                "SELECT code,name FROM iot_scada_asset WHERE tenant_id=? AND kind='API'",
+                tenant(),
+            ) { it.getString("code") to it.getString("name") }
+            val occupiedCodes = occupied.mapTo(mutableSetOf<String>()) { it.first }
+            val occupiedNames = occupied.mapTo(mutableSetOf<String>()) { it.second }
+            val missing = DEFAULT_SCADA_PAGE_APIS.filter { asset ->
+                asset.code !in occupiedCodes && asset.name !in occupiedNames
+            }
+            if (previous.assets.count { it.kind == "API" } + missing.size > 500) {
+                throw ValidationException("一个租户最多保存 500 个接口资产")
+            }
+            for (asset in missing) {
+                persist(
+                    connection,
+                    ScadaResourceSave(
+                        expectedRevision = "0",
+                        code = asset.code,
+                        name = asset.name,
+                        kind = "API",
+                        content = asset.content,
+                    ),
+                    existing = null,
+                )
+            }
+            if (missing.isNotEmpty()) {
+                advance(connection)
+            }
+            val state = readState(connection)
+            if (canWriteSymbols()) state else state.copy(assets = state.assets.filter { it.kind != "SYMBOL" })
         }
     }
 
@@ -98,7 +146,7 @@ class ScadaAssetStore(
 
     /** 全局目录仅暴露图元定义，不携带任何租户业务资产。 */
     fun symbols(): List<ScadaAsset> {
-        authorizeSymbols()
+        authorizeSymbolRead()
         return database.read { connection -> readSymbols(connection) }
     }
 
@@ -111,11 +159,20 @@ class ScadaAssetStore(
         return saveResource(input).assets.filter { it.kind == "SYMBOL" }
     }
 
-    private fun canAccessSymbols(): Boolean = context.current.principal?.permissions.orEmpty()
+    private fun canWriteSymbols(): Boolean = context.current.principal?.permissions.orEmpty()
         .any { it in setOf("*:*", "scada:engineering:access", "scada:symbol:access") }
 
-    private fun authorizeSymbols() {
-        if (!canAccessSymbols()) {
+    private fun canReadSymbols(): Boolean = context.current.principal?.permissions.orEmpty()
+        .any { it in setOf("*:*", "scada:engineering:access", "scada:symbol:access") }
+
+    private fun authorizeSymbolRead() {
+        if (!canReadSymbols()) {
+            throw AuthorizationException("需要图元查看权限")
+        }
+    }
+
+    private fun authorizeSymbolWrite() {
+        if (!canWriteSymbols()) {
             throw AuthorizationException("需要图元菜单权限")
         }
     }
@@ -146,7 +203,7 @@ class ScadaAssetStore(
 
     fun saveResource(input: ScadaResourceSave): ScadaAssetState {
         val global = input.kind == "SYMBOL"
-        if (global) authorizeSymbols() else authorize(write = true)
+        if (global) authorizeSymbolWrite() else authorize(write = true)
         validateHeader(input.code, input.name, input.kind)
         validateResource(input.kind, input.content)
         validateSize(input.content)
@@ -345,10 +402,10 @@ class ScadaAssetStore(
 
     /** 导出工程包：只读当前保存版本，引用写成位号标识，可离线保存或迁移到别的租户。 */
     fun exportBundle(symbolsOnly: Boolean = false): ScadaBundle {
-        if (symbolsOnly) authorizeSymbols() else authorize()
+        if (symbolsOnly) authorizeSymbolWrite() else authorize()
         return database.read { connection ->
             val state = if (symbolsOnly) symbolState(connection) else readState(connection)
-            exportBundle(if (canAccessSymbols()) state.assets else state.assets.filter { it.kind != "SYMBOL" }, state.layout, state.revision, System.currentTimeMillis())
+            exportBundle(if (canWriteSymbols()) state.assets else state.assets.filter { it.kind != "SYMBOL" }, state.layout, state.revision, System.currentTimeMillis())
         }
     }
 
@@ -357,7 +414,7 @@ class ScadaAssetStore(
      * 与提交走同一份判定，因此「先预览再导入」不会出现预览通过而提交失败的分歧。
      */
     fun planBundle(bundle: ScadaBundle, overwrite: Boolean = false, symbolsOnly: Boolean = false): ScadaBundlePlan {
-        if (symbolsOnly) authorizeSymbols() else authorize(write = true)
+        if (symbolsOnly) authorizeSymbolWrite() else authorize(write = true)
         if (symbolsOnly && (bundle.assets.any { it.kind != "SYMBOL" } || bundle.layout.isNotEmpty())) {
             throw ValidationException("图元包只能包含 SYMBOL 且不能包含业务布局")
         }
@@ -433,7 +490,7 @@ class ScadaAssetStore(
      * 已存在同标识资产默认跳过（不覆盖现网配置），`overwrite` 打开时才更新；同名不同类整包拒绝。
      */
     fun importBundle(bundle: ScadaBundle, overwrite: Boolean = false, symbolsOnly: Boolean = false): ScadaBundleResult {
-        if (symbolsOnly) authorizeSymbols() else authorize(write = true)
+        if (symbolsOnly) authorizeSymbolWrite() else authorize(write = true)
         if (symbolsOnly && (bundle.assets.any { it.kind != "SYMBOL" } || bundle.layout.isNotEmpty())) {
             throw ValidationException("图元包只能包含 SYMBOL 且不能包含业务布局")
         }
@@ -541,14 +598,14 @@ class ScadaAssetStore(
      * 只读；`assetId` 为空表示整个租户。分页参数与历史曲线一致（每页最多 100 条）。
      */
     fun changes(assetId: String?, pageNo: Int, pageSize: Int, symbolsOnly: Boolean = false): ScadaAssetChangePage {
-        if (symbolsOnly) authorizeSymbols() else authorize()
+        if (symbolsOnly) authorizeSymbolWrite() else authorize()
         require(pageNo in 1..100000 && pageSize in 1..100) { "分页参数无效" }
         val tenant = if (symbolsOnly) null else tenant()
         val owner = assetId?.let { it.toLongOrNull() ?: throw ValidationException("资产标识无效") }
         return database.read { connection ->
             val total = connection.rows(
                 "SELECT count(*) FROM iot_scada_asset_change WHERE ((kind='SYMBOL' AND ?) OR (kind<>'SYMBOL' AND tenant_id=?)) AND (CAST(? AS BIGINT) IS NULL OR asset_id=?)",
-                canAccessSymbols(), tenant, owner, owner,
+                canWriteSymbols(), tenant, owner, owner,
             ) { it.getLong(1) }.single()
             val list = connection.rows(
                 """SELECT id,asset_id,code,name,kind,action,revision,operator_id,changed_at,digest,content_bytes,
@@ -556,7 +613,7 @@ class ScadaAssetStore(
                    FROM iot_scada_asset_change
                    WHERE ((kind='SYMBOL' AND ?) OR (kind<>'SYMBOL' AND tenant_id=?)) AND (CAST(? AS BIGINT) IS NULL OR asset_id=?)
                    ORDER BY changed_at DESC,id DESC LIMIT ? OFFSET ?""",
-                canAccessSymbols(), tenant, owner, owner, pageSize, (pageNo - 1) * pageSize,
+                canWriteSymbols(), tenant, owner, owner, pageSize, (pageNo - 1) * pageSize,
             ) { row ->
                 ScadaAssetChange(
                     row.getLong("id").toString(), row.getLong("asset_id").toString(),
@@ -575,7 +632,7 @@ class ScadaAssetStore(
 
     /** 只向当前租户成员返回指定资产的一次历史内容；旧记录没有快照时明确拒绝。 */
     fun version(assetId: String, changeId: String, symbolsOnly: Boolean = false): ScadaAssetVersion {
-        if (symbolsOnly) authorizeSymbols() else authorize()
+        if (symbolsOnly) authorizeSymbolWrite() else authorize()
         val assetKey = assetId.toLongOrNull() ?: throw ValidationException("资产标识无效")
         val changeKey = changeId.toLongOrNull() ?: throw ValidationException("变更标识无效")
         return database.read { connection ->
@@ -583,7 +640,7 @@ class ScadaAssetStore(
                 """SELECT id,asset_id,code,name,kind,revision,content_snapshot
                    FROM iot_scada_asset_change
                    WHERE id=? AND asset_id=? AND ((kind='SYMBOL' AND ?) OR (kind<>'SYMBOL' AND tenant_id=?))""",
-                changeKey, assetKey, canAccessSymbols(), if (symbolsOnly) null else tenant(),
+                changeKey, assetKey, canWriteSymbols(), if (symbolsOnly) null else tenant(),
             ) { row ->
                 val snapshot = row.getString("content_snapshot")
                     ?: throw BusinessException(409, "该历史记录没有内容快照，无法恢复")
@@ -731,7 +788,7 @@ class ScadaAssetStore(
     }
 
     fun deleteResource(input: ScadaResourceDelete, symbolsOnly: Boolean = false): ScadaAssetState {
-        if (symbolsOnly) authorizeSymbols() else authorize(write = true)
+        if (symbolsOnly) authorizeSymbolWrite() else authorize(write = true)
         return database.transaction { connection ->
             val previous = if (symbolsOnly) {
                 connection.lockAggregate("iot.scada:symbols")
@@ -758,7 +815,7 @@ class ScadaAssetStore(
 
     /** 租户资产回收站按类型分页，归档历史仍沿用原资产身份。 */
     fun archived(kind: String, pageNo: Int, pageSize: Int): ScadaArchivedAssetPage {
-        if (kind == "SYMBOL") authorizeSymbols() else authorize()
+        if (kind == "SYMBOL") authorizeSymbolWrite() else authorize()
         if (kind !in setOf("SCREEN", "VARIABLE", "FUNCTION", "SCRIPT", "FLOW", "SYMBOL", "CONTROL_LOGIC", "API") || pageNo !in 1..100000 || pageSize !in 1..100) {
             throw ValidationException("回收站类型或分页参数无效")
         }
@@ -782,7 +839,7 @@ class ScadaAssetStore(
 
     /** 恢复原身份，当前租户的同标识资产与依赖变化不能被旧内容覆盖。 */
     fun restoreResource(input: ScadaResourceRestore, symbolsOnly: Boolean = false): ScadaAssetState {
-        if (symbolsOnly) authorizeSymbols() else authorize(write = true)
+        if (symbolsOnly) authorizeSymbolWrite() else authorize(write = true)
         val id = input.id.toLongOrNull() ?: throw ValidationException("资产标识无效")
         return database.transaction { connection ->
             val previous = if (symbolsOnly) {
@@ -1171,6 +1228,103 @@ private fun kindLabel(kind: String): String = when (kind) {
     "API" -> "接口"
     else -> kind
 }
+
+private data class DefaultScadaApi(
+    val code: String,
+    val name: String,
+    val content: Map<String, Any?>,
+)
+
+private val DEFAULT_SCADA_PAGE_APIS = listOf(
+    DefaultScadaApi(
+        code = "scada_page_read",
+        name = "读取发布页面",
+        content = mapOf(
+            "transport" to "host",
+            "method" to "GET",
+            "url" to "/iot/scada-asset/pages/{{code}}",
+            "params" to "{{params}}",
+        ),
+    ),
+    DefaultScadaApi(
+        code = "scada_page_history",
+        name = "读取发布历史",
+        content = mapOf(
+            "transport" to "host",
+            "method" to "GET",
+            "url" to "/iot/scada-asset/pages/{{code}}/history",
+            "params" to "{{params}}",
+        ),
+    ),
+    DefaultScadaApi(
+        code = "scada_page_publish",
+        name = "发布页面",
+        content = mapOf(
+            "transport" to "host",
+            "method" to "POST",
+            "url" to "/iot/scada-asset/pages",
+            "data" to "{{data}}",
+        ),
+    ),
+    DefaultScadaApi(
+        code = "scada_page_rollback",
+        name = "回滚发布页面",
+        content = mapOf(
+            "transport" to "host",
+            "method" to "POST",
+            "url" to "/iot/scada-asset/pages/{{code}}/rollback",
+            "data" to "{{data}}",
+        ),
+    ),
+    DefaultScadaApi(
+        code = "page_api_7d99c3fec2169696c7e3",
+        name = "读取个人资料",
+        content = mapOf(
+            "transport" to "host",
+            "method" to "GET",
+            "url" to "/system/user/profile/get",
+        ),
+    ),
+    DefaultScadaApi(
+        code = "page_api_0a36a5119818202dee10",
+        name = "读取当前权限",
+        content = mapOf(
+            "transport" to "host",
+            "method" to "GET",
+            "url" to "/system/auth/get-permission-info",
+        ),
+    ),
+    DefaultScadaApi(
+        code = "page_api_07bf0a60bd2125c436e2",
+        name = "上传头像",
+        content = mapOf(
+            "transport" to "host",
+            "method" to "POST",
+            "url" to "/infra/file/upload",
+            "requestType" to "multipart",
+        ),
+    ),
+    DefaultScadaApi(
+        code = "page_api_3153e05ddfb1a9caeb3d",
+        name = "更新个人资料",
+        content = mapOf(
+            "transport" to "host",
+            "method" to "PUT",
+            "url" to "/system/user/profile/update",
+            "data" to "{{data}}",
+        ),
+    ),
+    DefaultScadaApi(
+        code = "page_api_27a2a0246513954b8ac6",
+        name = "更新登录密码",
+        content = mapOf(
+            "transport" to "host",
+            "method" to "PUT",
+            "url" to "/system/user/profile/update-password",
+            "data" to "{{data}}",
+        ),
+    ),
+)
 
 private fun requireRevision(expected: String, actual: String) {
     if (expected != actual) {

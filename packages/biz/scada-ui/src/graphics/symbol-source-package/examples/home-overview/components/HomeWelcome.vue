@@ -6,10 +6,12 @@ const props = defineProps<{
   title: string
   subtitle: string
   station: string
-  onlinePoints: number
+  onlinePoints?: number
 }>()
 
-const pointText = computed(() => `${props.onlinePoints} 个点位在线`)
+const pointText = computed(() =>
+  typeof props.onlinePoints === 'number' ? `${props.onlinePoints} 个点位在线` : ''
+)
 </script>
 
 <template>
@@ -21,8 +23,10 @@ const pointText = computed(() => `${props.onlinePoints} 个点位在线`)
       <div class="welcome-status">
         <span class="status-check"><AppIcon name="check" :size="11" /></span>
         <span>系统已就绪</span>
-        <i class="status-divider" />
-        <span class="status-points">{{ pointText }}</span>
+        <template v-if="pointText">
+          <i class="status-divider" />
+          <span class="status-points">{{ pointText }}</span>
+        </template>
       </div>
     </div>
 

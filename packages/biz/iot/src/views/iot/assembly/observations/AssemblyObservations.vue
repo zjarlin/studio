@@ -1,0 +1,463 @@
+<template>
+  <div class="observations-panel">
+    <div class="heading">
+      <div
+        ><h3>{{ t('iotAssembly.liveData') }}</h3
+        ><span class="muted">{{
+          refreshedAt
+            ? t('iotAssembly.updatedAt', { time: time(refreshedAt) })
+            : t('iotAssembly.waitingForData')
+        }}</span></div
+      >
+      <div class="refresh-actions">
+        <el-switch
+          v-model="autoRefresh"
+          :active-text="
+            autoRefresh && countdown
+              ? t('iotAssembly.autoRefreshIn', { seconds: countdown })
+              : t('iotAssembly.autoRefresh')
+          "
+        />
+        <el-button :loading="refreshing" :disabled="reading" @click="refresh">{{
+          t('common.reload')
+        }}</el-button>
+        <el-button
+          type="primary"
+          plain
+          :disabled="context.dirty.value || refreshing || !connections.length"
+          :loading="reading"
+          @click="readOnce"
+          >{{ t('iotAssembly.readOnce') }}</el-button
+        >
+      </div>
+    </div>
+    <el-alert
+      v-if="refreshError"
+      :title="t('iotAssembly.refreshFailed')"
+      :description="refreshError"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="context.dirty.value"
+      :title="t('iotAssembly.saveFirst')"
+      type="warning"
+      :closable="false"
+    />
+    <el-alert
+      v-else-if="!context.configuration.value?.enabled"
+      :title="t('iotAssembly.collectionStopped')"
+      type="info"
+      :closable="false"
+      show-icon
+    />
+    <div class="observation-summary" aria-live="polite">
+      <span>{{
+        t('iotAssembly.connectionCount', { running: runningCount, total: connections.length })
+      }}</span>
+      <span>{{
+        t('iotAssembly.pointCount', {
+          received: latest.length,
+          total: context.configuration.value?.properties.length ?? 0
+        })
+      }}</span>
+      <el-tag :type="badCount ? 'warning' : 'info'" size="small">{{
+        t('iotAssembly.badCount', { count: badCount })
+      }}</el-tag>
+    </div>
+    <el-table :data="connections" border :empty-text="t('iotAssembly.noConnections')">
+      <el-table-column prop="name" :label="t('iotAssembly.connection')" min-width="170" />
+      <el-table-column prop="protocolCode" :label="t('iotAssembly.protocol')" width="135" />
+      <el-table-column :label="t('common.status')" width="145"
+        ><template #default="{ row }"
+          ><el-tag :type="stateType(row.state)">{{ stateLabel(row.state) }}</el-tag></template
+        ></el-table-column
+      >
+      <el-table-column :label="t('iotAssembly.lastSuccess')" min-width="190"
+        ><template #default="{ row }">{{ time(row.lastSuccessAt) }}</template></el-table-column
+      >
+      <el-table-column
+        prop="error"
+        :label="t('iotAssembly.error')"
+        min-width="230"
+        show-overflow-tooltip
+        ><template #default="{ row }"
+          ><span :class="{ 'error-text': row.error }">{{ row.error || '—' }}</span></template
+        ></el-table-column
+      >
+    </el-table>
+    <AssemblySamples :context="context" :rows="latest" />
+    <el-collapse>
+      <el-collapse-item
+        v-if="writable.length || actions.length"
+        :title="t('iotAssembly.writableAndActions')"
+        name="control"
+      >
+        <el-table :data="writable" border
+          ><el-table-column prop="key" :label="t('iotAssembly.writableProperties')" min-width="210" /><el-table-column
+            :label="t('iotAssembly.writeValue')"
+            ><template #default="{ row }"
+              ><ValueEditor
+                v-model="writeValues[row.key]"
+                :schema="row.schema" /></template></el-table-column
+          ><el-table-column :label="t('iotAssembly.operation')" width="125"
+            ><template #default="{ row }"
+              ><el-button
+                type="warning"
+                :disabled="!canOperate"
+                :loading="operating === row.key"
+                @click="execute('write', row.key, writeValues[row.key])"
+                >{{ t('iotAssembly.writeButton') }}</el-button
+              ></template
+            ></el-table-column
+          ></el-table
+        >
+        <el-table :data="actions" border class="spaced"
+          ><el-table-column prop="key" :label="t('iotAssembly.actionLabel')" min-width="210" /><el-table-column
+            :label="t('iotAssembly.actionArguments')"
+            ><template #default="{ row }"
+              ><ValueEditor
+                v-if="row.schema.input"
+                v-model="actionValues[row.key]"
+                :schema="row.schema.input"
+              /><span v-else>{{ t('iotAssembly.noArguments') }}</span></template
+            ></el-table-column
+          ><el-table-column :label="t('iotAssembly.operation')" width="125"
+            ><template #default="{ row }"
+              ><el-button
+                type="warning"
+                :disabled="!canOperate"
+                :loading="operating === row.key"
+                @click="execute('invoke', row.key, actionValues[row.key])"
+                >{{ t('iotAssembly.executeButton') }}</el-button
+              ></template
+            ></el-table-column
+          ></el-table
+        >
+      </el-collapse-item>
+      <el-collapse-item :title="t('iotAssembly.eventsTitle')" name="events"
+        ><el-table :data="events" max-height="400"
+          ><el-table-column prop="key" :label="t('iotAssembly.eventLabel')" /><el-table-column
+            prop="source"
+            :label="t('iotAssembly.eventSource')" /><el-table-column :label="t('iotAssembly.eventData')"
+            ><template #default="{ row }">{{ format(row.data) }}</template></el-table-column
+          ><el-table-column :label="t('iotAssembly.receivedAt')" min-width="220"
+            ><template #default="{ row }">{{ time(row.receivedAt) }}</template></el-table-column
+          ></el-table
+      ></el-collapse-item>
+      <el-collapse-item :title="t('iotAssembly.operationsTitle')" name="operations"
+        ><el-table :data="records" max-height="400"
+          ><el-table-column prop="key" :label="t('iotAssembly.propertyOrAction')" /><el-table-column
+            :label="t('iotAssembly.executionState')"
+            ><template #default="{ row }">{{ operationState(row.state) }}</template></el-table-column
+          ><el-table-column :label="t('iotAssembly.executionResult')" min-width="350"
+            ><template #default="{ row }">{{ format(row.result) }}</template></el-table-column
+          ><el-table-column :label="t('iotAssembly.time')" min-width="220"
+            ><template #default="{ row }">{{ time(row.createdAt) }}</template></el-table-column
+          ></el-table
+      ></el-collapse-item>
+    </el-collapse>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import type { AssemblyContext } from '../shared/useAssembly'
+import type { Observation, OperationRecord, PropertySample } from '../shared/types'
+import ValueEditor from './ValueEditor.vue'
+import AssemblySamples from './AssemblySamples.vue'
+import { formatSampleValue as format, formatSampleTime } from './samplePresentation'
+import { AUTO_REFRESH_INTERVAL_MS, remainingSeconds } from './refreshCountdown.mjs'
+const props = defineProps<{ context: AssemblyContext }>()
+const { t, te, locale } = useI18n()
+const autoRefresh = ref(true),
+  refreshing = ref(false),
+  refreshError = ref(''),
+  refreshedAt = ref('')
+const latest = ref<Observation[]>([]),
+  records = ref<OperationRecord[]>([])
+const status = ref<
+  { connectionId: string; state: string; lastSuccessAt?: string; error?: string }[]
+>([])
+const events = ref<
+  { id: string; key: string; source: string; data: unknown; receivedAt: string }[]
+>([])
+const reading = ref(false),
+  operating = ref('')
+const writeValues = reactive<Record<string, unknown>>({}),
+  actionValues = reactive<Record<string, unknown>>({})
+const writable = computed(() =>
+  props.context.affordances.value.filter(
+    (p) =>
+      p.kind === 'PROPERTY' &&
+      !p.schema.readOnly &&
+      props.context.configuration.value?.properties.some((b) => b.key === p.key && b.writeAddress)
+  )
+)
+const actions = computed(() =>
+  props.context.affordances.value.filter(
+    (a) =>
+      a.kind === 'ACTION' && props.context.configuration.value?.actions.some((b) => b.key === a.key)
+  )
+)
+const canOperate = computed(
+  () => !props.context.dirty.value && props.context.configuration.value?.enabled && !operating.value
+)
+/**
+ * 按 DataSchema 生成控件初值。编辑器显示默认值（开关 false、数字 0、对象骨架）却不同步父状态时，
+ * 点执行会发出 value: null，后端 inputSchema 校验随即抛 IllegalArgumentException。
+ */
+function defaultFor(schema?: Record<string, any>): unknown {
+  if (!schema) return null
+  if (schema.default !== undefined) return schema.default
+  if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0]
+  switch (schema.type) {
+    case 'boolean':
+      return false
+    case 'number':
+    case 'integer':
+      return schema.minimum ?? 0
+    case 'string':
+      return ''
+    case 'array':
+      return []
+    case 'object':
+      return Object.fromEntries(
+        Object.entries(schema.properties ?? {}).map(([key, child]) => [
+          key,
+          defaultFor(child as Record<string, any>)
+        ])
+      )
+    default:
+      return null
+  }
+}
+
+// affordances 异步加载，就绪后补齐初值；只补未赋值的键，不覆盖用户已输入的内容。
+watch(
+  [writable, actions],
+  ([writableRows, actionRows]) => {
+    writableRows.forEach((p) => {
+      if (writeValues[p.key] === undefined) writeValues[p.key] = defaultFor(p.schema)
+    })
+    actionRows.forEach((a) => {
+      if (a.schema?.input && actionValues[a.key] === undefined) {
+        actionValues[a.key] = defaultFor(a.schema.input)
+      }
+    })
+  },
+  { immediate: true }
+)
+const connections = computed(() =>
+  (props.context.configuration.value?.connections ?? []).map((connection) => ({
+    ...connection,
+    ...status.value.find((row) => row.connectionId === connection.id),
+    state:
+      props.context.configuration.value?.enabled && connection.enabled
+        ? (status.value.find((row) => row.connectionId === connection.id)?.state ?? 'WAITING')
+        : 'DISABLED'
+  }))
+)
+const runningCount = computed(
+  () =>
+    connections.value.filter((row) => row.state === 'RUNNING' || row.state === 'DEGRADED').length
+)
+const badCount = computed(() => latest.value.filter((row) => row.sample.quality !== 'OK').length)
+const stateLabel = (state: string) =>
+  te(`iotAssembly.states.${state}`) ? t(`iotAssembly.states.${state}`) : state
+const operationState = (state: string) =>
+  te(`iotAssembly.operationStates.${state}`) ? t(`iotAssembly.operationStates.${state}`) : state
+const stateTypes: Record<string, 'success' | 'info' | 'warning'> = {
+  RUNNING: 'success',
+  // 部分点位坏、其余仍在刷新：这是降级不是断线，用 warning 与真正离线的 danger 区分开。
+  DEGRADED: 'warning',
+  DISABLED: 'info',
+  WAITING: 'warning',
+  STALE: 'warning'
+}
+const stateType = (state: string) => stateTypes[state] ?? 'danger'
+const time = (value?: string) => formatSampleTime(value, locale.value)
+const pending = new Map<string, { body: string; requestKey: string }>()
+let stopped = false,
+  timer: ReturnType<typeof setTimeout> | undefined,
+  after = '0'
+function clearTimer() {
+  if (timer) {
+    clearTimeout(timer)
+  }
+  timer = undefined
+}
+// 自动刷新的到期时间与倒计时共用同一个时钟，界面显示的就是真实的等待时间。
+const nextRefreshAt = ref(0)
+const nowTick = ref(Date.now())
+let ticker: ReturnType<typeof setInterval> | undefined
+const countdown = computed(() =>
+  autoRefresh.value ? remainingSeconds(nextRefreshAt.value, nowTick.value) : 0
+)
+function startTicker() {
+  if (ticker) return
+  ticker = setInterval(() => {
+    nowTick.value = Date.now()
+  }, 500)
+}
+function stopTicker() {
+  if (ticker) clearInterval(ticker)
+  ticker = undefined
+}
+function scheduleRefresh() {
+  clearTimer()
+  if (!stopped && autoRefresh.value) {
+    nextRefreshAt.value = Date.now() + AUTO_REFRESH_INTERVAL_MS
+    nowTick.value = Date.now()
+    startTicker()
+    timer = setTimeout(refresh, AUTO_REFRESH_INTERVAL_MS)
+  } else {
+    nextRefreshAt.value = 0
+    stopTicker()
+  }
+}
+async function refresh() {
+  if (stopped || refreshing.value || reading.value) {
+    return
+  }
+  clearTimer()
+  refreshing.value = true
+  try {
+    const result = await Promise.all([
+      props.context.get<Observation[]>('/latest'),
+      props.context.get<typeof status.value>('/status'),
+      props.context.get<OperationRecord[]>('/operations'),
+      props.context.get<typeof events.value>('/events', { after })
+    ])
+    if (stopped) return
+    latest.value = result[0]
+    status.value = result[1]
+    records.value = result[2]
+    if (result[3].length) {
+      after = result[3][result[3].length - 1].id
+      events.value = [...result[3].reverse(), ...events.value].slice(0, 500)
+    }
+    refreshedAt.value = new Date().toISOString()
+    refreshError.value = ''
+  } catch (error) {
+    if (stopped) {
+      return
+    }
+    // 保留最后一次成功数据，并暂停刷新，避免把旧值伪装成最新值。
+    refreshError.value = error instanceof Error ? error.message : String(error)
+    autoRefresh.value = false
+  } finally {
+    refreshing.value = false
+    scheduleRefresh()
+  }
+}
+async function readOnce() {
+  clearTimer()
+  reading.value = true
+  try {
+    const values = await props.context.post<PropertySample[]>('/read')
+    if (stopped) {
+      return
+    }
+    const sampledAt = new Date().toISOString()
+    latest.value = values.map((sample) => ({ id: sample.propertyId, sampledAt, sample }))
+    refreshedAt.value = sampledAt
+  } finally {
+    reading.value = false
+    scheduleRefresh()
+  }
+}
+async function execute(kind: string, key: string, value: unknown) {
+  await ElMessageBox.confirm(
+    t(kind === 'write' ? 'iotAssembly.controlConfirmWrite' : 'iotAssembly.controlConfirmInvoke', { key }),
+    t('iotAssembly.controlConfirmTitle')
+  )
+  const body = JSON.stringify({
+    expectedRevision: props.context.view.value?.revision,
+    key,
+    value: value ?? null
+  })
+  const previous = pending.get(`${kind}:${key}`)
+  const requestKey = previous?.body === body ? previous.requestKey : crypto.randomUUID()
+  pending.set(`${kind}:${key}`, { body, requestKey })
+  operating.value = key
+  try {
+    const result = await props.context.post<OperationRecord>(`/${kind}`, {
+      ...JSON.parse(body),
+      requestKey
+    })
+    records.value = [result, ...records.value.filter((r) => r.id !== result.id)]
+    if (result.state === 'PUBLISHED') {
+      pending.delete(`${kind}:${key}`)
+      ElMessage.info(t('iotAssembly.commandPublished'))
+    } else if (result.state === 'SUCCEEDED') {
+      pending.delete(`${kind}:${key}`)
+      ElMessage.success(t('iotAssembly.executeSucceeded'))
+    } else ElMessage.warning(t('iotAssembly.executeUnconfirmed', { state: operationState(result.state) }))
+  } finally {
+    operating.value = ''
+  }
+}
+watch(autoRefresh, (enabled) => {
+  if (enabled) {
+    void refresh()
+  } else {
+    // 关掉自动刷新要同时停掉倒计时，否则开关旁边会留一个不动的秒数。
+    clearTimer()
+    stopTicker()
+    nextRefreshAt.value = 0
+  }
+})
+onMounted(() => {
+  void refresh()
+})
+onBeforeUnmount(() => {
+  stopped = true
+  clearTimer()
+  stopTicker()
+})
+</script>
+<style scoped>
+.observations-panel {
+  display: grid;
+  gap: 18px;
+}
+.heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.spaced {
+  margin-top: 16px;
+}
+.heading,
+.refresh-actions,
+.observation-summary {
+  flex-wrap: wrap;
+}
+.heading h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.refresh-actions,
+.observation-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.observation-summary {
+  padding: 12px 16px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+}
+.muted {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.error-text {
+  color: var(--el-color-danger);
+}
+</style>

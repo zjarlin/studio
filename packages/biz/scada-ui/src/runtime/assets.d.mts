@@ -6,6 +6,13 @@ export interface ScadaResource {
   revision: string
   content: Record<string, unknown>
 }
+/** 宿主预取的接口读数：键是变量代码，值与设备采样同形。 */
+export interface ApiVariableSample {
+  value?: unknown
+  quality?: string
+  sampledAt?: number
+  message?: string
+}
 export interface VariableReading {
   id: string
   code: string
@@ -24,7 +31,7 @@ export interface VariableReading {
 }
 export function validateApiContent(content: Record<string, unknown>): boolean
 export function validateResource(resource: ScadaResource, assets?: ScadaResource[]): boolean
-export function evaluateAssets(assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number, targets?: string[]): VariableReading[]
+export function evaluateAssets(assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number, targets?: string[], apiValues?: Record<string, ApiVariableSample>): VariableReading[]
 export function functionDefinitions(assets: ScadaResource[]): Record<string, {
   params: { name: string; type: string }[]
   body: string
@@ -38,7 +45,7 @@ export interface ResourcePreview {
   message?: string
   inputs: VariableReading[]
 }
-export function previewResource(resource: ScadaResource, args: (number | string | boolean)[], assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number): ResourcePreview
+export function previewResource(resource: ScadaResource, args: (number | string | boolean)[], assets: ScadaResource[], observations?: Record<string, unknown[]>, now?: number, apiValues?: Record<string, ApiVariableSample>): ResourcePreview
 
 export interface AssetReferenceAnalysis {
   references: { sourceId: string; targetId: string }[]
@@ -62,7 +69,7 @@ export function scriptReferences(asset: ScadaResource): { variables: string[]; f
 
 /** 只返回当前控制图的传递变量依赖，宿主按设备归属读取采样。 */
 export function controlInputs(resource: ScadaResource, assets: ScadaResource[], mode: 'fbd' | 'sfc'): ScadaResource[]
-export function previewControl(resource: ScadaResource, assets: ScadaResource[], observations: Record<string, unknown[]>, now: number, mode: 'fbd' | 'sfc', state?: Record<string, unknown> | null, singleStep?: boolean): {
+export function previewControl(resource: ScadaResource, assets: ScadaResource[], observations: Record<string, unknown[]>, now: number, mode: 'fbd' | 'sfc', state?: Record<string, unknown> | null, singleStep?: boolean, apiValues?: Record<string, ApiVariableSample>): {
   value: Record<string, unknown> | null
   quality: string
   sampledAt: number | null

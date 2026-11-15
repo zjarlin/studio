@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 import { Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
 import { settings } from '@ui-kit/host/config'
 import { t } from '@ui-kit/locales/index.ts'
 import { homePage } from '@ui-kit/host/router'
 import { PageAgent } from '@zjarlin/page-agent'
-// 全局租户切换器：租户是唯一的数据隔离维度（后端按 `visit-tenant-id` 校验权限）。
-// 组件实现归 @zjarlin/system-tenant-ui，本壳只负责排进顶栏。
-import TenantSelect from '@zjarlin/system-tenant-ui/src/components/TenantSelect.vue'
+// 租户切换器由宿主注入；共享壳只负责在需要时把它排进顶栏。
 import UserMenu from './UserMenu.vue'
 import { iconFor } from './menuIcons.ts'
 
@@ -26,6 +24,7 @@ defineProps<{
   fullscreen: boolean
   showBreadcrumb: boolean
   showTenantSelect: boolean
+  tenantSelector?: Component
   routePath: string
   routeFullPath: string
   pageTitle: string
@@ -65,8 +64,8 @@ const home = computed(() => ({
       </ElBreadcrumb>
     </div>
     <div class="header-actions">
-      <!-- 当前租户：数据隔离的唯一维度，非超管或演示模式不渲染（组件内判定）。 -->
-      <TenantSelect v-if="showTenantSelect" class="header-tenant-select" />
+      <!-- 当前租户：可见性由布局控制，权限仍由宿主注入的组件自己收敛。 -->
+      <component :is="tenantSelector" v-if="showTenantSelect && tenantSelector" class="header-tenant-select" />
       <button class="icon-button" :aria-label="t(settings.dark ? 'app.lightMode' : 'app.darkMode')"
         :title="t(settings.dark ? 'app.lightMode' : 'app.darkMode')" @click="settings.dark = !settings.dark">
         <ElIcon>

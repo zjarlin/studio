@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { SYMBOL_STATES } from './catalog.mjs'
 import type { SymbolState } from './catalog.mjs'
+import StateSwatches from './StateSwatches.vue'
 import {
   decorationSectionOn,
   rotateBy,
@@ -142,36 +142,27 @@ function pickFill(fill: string) {
       {{ t('selectionBar.' + section) }}
     </button>
     <span class="selection-divider" aria-hidden="true" />
-    <span class="selection-swatches" role="group" :aria-label="t('selectionBar.color')">
-      <template v-if="paletteMode === 'state'">
-        <button
-          v-for="state in SYMBOL_STATES"
-          :key="state"
-          type="button"
-          class="selection-swatch"
-          :class="['is-' + state, { active: selection.state === state }]"
-          :aria-pressed="selection.state === state"
-          :disabled="!editing"
-          :title="t('states.' + state)"
-          :aria-label="t('states.' + state)"
-          @click="pickState(state)"
-        />
-      </template>
-      <template v-else>
-        <button
-          v-for="fill in fillSwatches"
-          :key="fill"
-          type="button"
-          class="selection-swatch"
-          :class="{ active: activeFill === fill }"
-          :aria-pressed="activeFill === fill"
-          :disabled="!editing"
-          :style="{ background: fill }"
-          :title="fill"
-          :aria-label="fill"
-          @click="pickFill(fill)"
-        />
-      </template>
+    <!-- 图元换状态、基本形状换填充：同一位置两种语义，但状态色块与属性面板共用同一个组件。 -->
+    <StateSwatches
+      v-if="paletteMode === 'state'"
+      :state="selection.state"
+      :disabled="!editing"
+      @pick="pickState"
+    />
+    <span v-else class="selection-swatches" role="group" :aria-label="t('selectionBar.color')">
+      <button
+        v-for="fill in fillSwatches"
+        :key="fill"
+        type="button"
+        class="selection-swatch"
+        :class="{ active: activeFill === fill }"
+        :aria-pressed="activeFill === fill"
+        :disabled="!editing"
+        :style="{ background: fill }"
+        :title="fill"
+        :aria-label="fill"
+        @click="pickFill(fill)"
+      />
     </span>
     <span class="selection-divider" aria-hidden="true" />
     <button

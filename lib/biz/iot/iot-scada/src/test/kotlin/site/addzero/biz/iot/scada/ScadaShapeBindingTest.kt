@@ -199,7 +199,7 @@ class ScadaShapeBindingTest {
     fun `SQLite 保存拒绝跨租户形状设备并保护被引用的变量`(@TempDir directory: Path) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("shape.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
-            DatabaseRuntime.migrate(source, config)
+            migrateScadaTestDatabase(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             database.transaction { connection ->

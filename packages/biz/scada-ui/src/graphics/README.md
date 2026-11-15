@@ -52,9 +52,9 @@ Agent 可使用 `addShape { shape }` 和 `updateShape { id, patch }`，删除仍
 - 场景版本为 `1`，最多 500 个节点、1000 条连线；位置范围 ±8192，等比缩放 0.25～8，旋转 ±360°。导入只接受已知图元和字段，文件上限 2 MB。
 - `.scada` 是用户下载的运行时图纸，包含场景 JSON；它不是编译元数据快照，不进入 Git，也不连接元数据 PostgreSQL。页面不使用 localStorage/浏览器数据库保存业务副本。离开未保存的图纸前提示。
 - 独立消费仅提供文件编辑。工程消费使用 `managed`、`document`、`mode`、`saving`、`readings` 属性；监听 `change(document)`、`dirty(boolean)`、`mode(edit|run)`。宿主通过 `document()` 获取待保存的校验后文档，保存成功后调用组件 `markSaved(submittedDocument)`，避免将提交期间的新修改错误标为已保存。导入或下载文件不会清除工程的未保存状态。
-- 接口取值：`binding.api = { code, path?, script?, maxAgeMillis }`，与位号/设备点位互斥（二选一数据来源）。`path` 只做点号与下标访问（`data.trend[0].value`）；`script` 由同一份 VB 解释器执行，可 `Count/At/KeyAt/Join/Sum` 遍历聚合，二者至少填一项、脚本优先，上限 8192 字符。运行态把响应体解析一次后按 node 逐个求值，单节点失败只影响该节点；脚本产出的变量通过 `DrawingReading.variables` 交给模板/HTML 图元按名引用。
+- 接口取值：`binding.api = { code, path?, script?, maxAgeMillis }`，与位号/设备点位互斥（二选一数据来源）。接口取值也能直接当**租户变量**的来源（`source: "API"` + `api/path/maxAgeMillis`），这样功能块与文本图元只连变量，不必各自绑接口。`path` 只做点号与下标访问（`data.trend[0].value`）；`script` 由同一份 VB 解释器执行，可 `Count/At/KeyAt/Join/Sum` 遍历聚合，二者至少填一项、脚本优先，上限 8192 字符。运行态把响应体解析一次后按 node 逐个求值，单节点失败只影响该节点；脚本产出的变量通过 `DrawingReading.variables` 交给模板/HTML 图元按名引用。
 - 宿主通过 `binding` 插槽提供设备与点位选择，`update({ binding })` 消费同一原子指令。绑定包含 `deviceId/key/unit/decimals/maxAgeMillis/runningValue/alarmValue`；清除绑定传 `undefined` 或 `null`。设备身份支持数字字符串、UUID 或中性标识，由宿主解析；点位不包含令牌、服务地址或可执行脚本。
-- `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now, variables)` 解析采样值、质量与时间。**位号量程驱动图元填充比例**：位号工程属性声明了有效量程（上下限都是有限数且上限大于下限）且读数是数值、质量正常时，读数回传 `fillFraction`（0..1，超量程夹取）与 `rangeMin/rangeMax`；运行态画布据此在图元上画竖向刻度条并在读数区标出量程。量程缺一边、上下限相等、非数值读数或坏质量时**不给比例**，图元退回纯状态着色，不伪造刻度。`fillFraction` 是只读视图字段：`validateScene` 在保存时剥离它，设计态文档永远不会带上运行态数据。绑定位号时以**位号告警状态**（`VariableReading.alarm`）为准，位号非 NORMAL 即按 alarm 着色并回传 `alarm/alarmLevel/alarmLimit`，画面上的 `alarmValue` 只在不绑定位号（直接绑设备点位）时生效。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，告警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
+- `runtime.mjs` 的 `drawingReadings(scene, observationsByDevice, now, variables, apiValues)` 解析采样值、质量与时间；`apiValues` 是宿主按接口绑定预取的响应快照（按节点 ID 键），解释器只消费快照、不发请求。**位号量程驱动图元填充比例**：位号工程属性声明了有效量程（上下限都是有限数且上限大于下限）且读数是数值、质量正常时，读数回传 `fillFraction`（0..1，超量程夹取）与 `rangeMin/rangeMax`；运行态画布据此在图元上画竖向刻度条并在读数区标出量程。量程缺一边、上下限相等、非数值读数或坏质量时**不给比例**，图元退回纯状态着色，不伪造刻度。`fillFraction` 是只读视图字段：`validateScene` 在保存时剥离它，设计态文档永远不会带上运行态数据。绑定位号时以**位号告警状态**（`VariableReading.alarm`）为准，位号非 NORMAL 即按 alarm 着色并回传 `alarm/alarmLevel/alarmLimit`，画面上的 `alarmValue` 只在不绑定位号（直接绑设备点位）时生效。运行态不使用设计色；未绑定、无数据、坏质量、过期或未来时间显示离线。状态按字符串精确匹配，告警值优先；空映射保持中性状态，数值保留 0。宿主负责真实采集、定时刷新与卸载停止。图库不直接发起设备命令。
 - iot-platform 的 `ProjectDrawing.vue` 通过现有 SCADA 桥 `read-drawing/save-drawing` 读写原生工程画面，携带 `expectedRevision`。服务器使用同一 `scene.mjs/catalog.mjs` 验证并生成 SVG；桌面和浏览器发行构建复制这两份源码资源，不维护副本。原生 SVG 是可移植的设计导出，实时运行使用工作台运行模式。
 - SVG 使用 `data-scada-id` 标记每个对象和零件。`exportSymbolSvg` 导出透明背景图元，`exportSceneSvg` 导出整张工艺图。
 - `DrawingCanvas.vue` 在挂载时创建 Leafer，失活时停止，恢复时重启，卸载时销毁并释放 ResizeObserver。宿主负责路由、认证和本地化提供者。
@@ -141,9 +141,10 @@ corepack pnpm build:official
 - 工作台的自动适配默认用 `cover`（从左上对齐铺满可视区），避免页面四周出现大片舞台留白；用户点「适应画布」时仍按 `contain` 展示整页。网格与页面边框始终只画在页面尺寸内，不因为铺满而扩到舞台。
 - 编辑态图元与形状的 `dragBounds` 固定为页面，拖动/缩放时不会进入页面外的留白；数据层 `validateScene` 同样把导入和命令更新产生的越界坐标收敛回页面，页面外不允许留下无网格的图元。
 - `symbolPalette` 的第二参数缺省为深色，因此既有调用方与 SVG 导出输出不变。
-- 深色/白天两份取值由 `palette-sync.test.mjs` 逐值比对（同时断言两套令牌集合一一对应、不留同值项），改了一边忘了另一边会直接测试失败。
+- 深色/白天两份取值要同步改：`scada-theme.css` 的 `--scada-symbol-*` / `--scada-ok` / `--scada-widget-alarm` 与 `canvas-theme.mjs` 的 `SYMBOL_ACCENTS` 是同一套皮肤的两半，改一边必须改另一边。原先逐值比对两者的 `palette-sync.test.mjs` 已在 `8bc8a307` 随插件目录清理一起删除，当前没有自动门禁，只能靠评审。
+- 状态色块（`StateSwatches.vue`）直接取 `symbolPalette(state, theme).accent`，因此它显示的颜色与画布实际渲染恒等；这份同源关系由 `state-swatches.test.mjs` 钉住。
 
-验证（在 Studio 根）：`node --test packages/biz/scada-ui/src/graphics/palette-sync.test.mjs`。
+验证（在 Studio 根）：`node --test packages/biz/scada-ui/src/graphics/state-swatches.test.mjs`。
 
 ## 页面设计器工作区（IDE/CAD 布局）
 
@@ -151,7 +152,7 @@ corepack pnpm build:official
 
 - 外壳只保留工作台顶栏，工具切换与标题行不再挤占画布；
 - 图元库是工作区第一行的横向工具条（分类下拉 + 搜索 + 可横向滚动的图元卡片），画布独占其下整宽；图元条可收成一行摘要。属性以画布内非模态浮动表单呈现，未选中时隐藏；关闭后再次单击同一对象可重开。图元条、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SymbolToolbar.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
-- 设计态单击图元打开浮动表单，顶部「可组合属性 / 颜色 / 动画 / 元素属性 / 空间位置」始终可操作；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
+- 设计态单击图元打开浮动表单，顶部「可组合属性 / 颜色 / 动画 / 元素属性 / 空间位置」始终可操作；图元的状态（idle/running/alarm/offline）是「换哪一档强调色」，落在**颜色**页首行，与工具条共用 `StateSwatches.vue`（色值取 `symbolPalette(state, theme)`，切主题同步变化），不再出现在「元素属性」里；同页的「启用覆盖颜色」开启后会顶掉状态色（`decoration.color` 覆盖 `accent`），运行态则由点位读数改写 `state`；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
 - 缩放计算在 `canvas-kernel/src/core/viewport.mjs`，纯函数由 `viewport.test.mjs` 覆盖；不引入第二套画布或第二份图纸数据。
 
 

@@ -9,7 +9,7 @@ import { iconFor } from './menuIcons.ts'
  * 侧栏：Logo + 导航树。
  *
  * 只负责「怎么画」，不持有导航数据 —— 菜单树来自 `useMenuNavigation`，
- * 右键管理由 AdminLayout 接到 `SidebarMenuAdminLayer`。拖动排序的回调也由上层传入，
+ * 右键管理与拖动排序都由宿主经 AdminLayout 注入。
  * 因为保存（调接口 + 重取导航）属于壳的装配层，不属于渲染层。
  */
 defineProps<{

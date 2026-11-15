@@ -134,7 +134,7 @@ class ScadaFlowScriptNodeTest {
     private fun fixture(directory: Path, test: suspend (AssemblyDatabase, ScadaTestContext, ScadaAssetStore) -> Unit) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("flow-script.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
-            DatabaseRuntime.migrate(source, config)
+            migrateScadaTestDatabase(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             runBlocking { test(database, context, ScadaAssetStore(database, context)) }

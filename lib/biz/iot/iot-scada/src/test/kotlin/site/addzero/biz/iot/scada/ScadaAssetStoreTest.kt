@@ -1021,7 +1021,7 @@ class ScadaAssetStoreTest {
                     val controller = IotScadaAssetController(
                         store,
                         ScadaRuntimeStore(database, store, context),
-                        ScadaAssetPreview(store, telemetry, evaluator),
+                        ScadaAssetPreview(store, telemetry, evaluator, ScadaApiVariableSampler()),
                         flows,
                         actions,
                         ScadaPageStore(database, context, store),
@@ -1435,13 +1435,62 @@ class ScadaAssetStoreTest {
             assertTrue(global.planBundle(bundle, symbolsOnly = true).canImport)
             assertEquals(0, global.importBundle(bundle, symbolsOnly = true).created)
             global.deleteResource(ScadaResourceDelete(saved.id, saved.revision), symbolsOnly = true)
-            assertTrue(global.symbols().isEmpty())
+            assertTrue(global.symbols().none { it.code == "custom_shared" })
             val archived = global.archived("SYMBOL", 1, 20).list.single()
             global.restoreResource(ScadaResourceRestore(saved.id, archived.revision), symbolsOnly = true)
-            assertEquals(saved.id, global.symbols().single().id)
+            assertEquals(saved.id, global.symbols().single { it.code == "custom_shared" }.id)
             context.tenant = 2
-            assertEquals(saved.id, store.symbols().single().id)
+            assertEquals(saved.id, store.symbols().single { it.code == "custom_shared" }.id)
             assertTrue(store.state().assets.none { it.id == business.id })
+        }
+    }
+
+    @Test
+    fun `租户页面权限不能读取或写入全局图元且租户状态不投影图元`(@TempDir directory: Path) {
+        fixture(directory) { database, context, store ->
+            val business = store.saveResource(variable()).assets.single()
+            val menuContext = object : CallContextProvider {
+                override val current get() = CallContext(context.current.principal, null)
+                override suspend fun <T> withCallContext(principal: LoginPrincipal?, visitTenantId: Long?, block: suspend () -> T): T = block()
+            }
+            val global = ScadaAssetStore(database, menuContext)
+            context.permissions = setOf("scada:symbol:access")
+            val saved = global.saveSymbol(ScadaResourceSave(
+                expectedRevision = "0", code = "custom_home_read", name = "首页只读图元", kind = "SYMBOL", content = compositionLeaf(),
+            )).single { it.code == "custom_home_read" }
+
+            context.permissions = setOf("scada:page:home_overview:view")
+            assertFailsWith<AuthorizationException> { global.symbols() }
+            assertFailsWith<AuthorizationException> {
+                global.saveSymbol(ScadaResourceSave(
+                    expectedRevision = "0", code = "custom_home_write", name = "不应写入", kind = "SYMBOL", content = compositionLeaf(),
+                ))
+            }
+            assertFailsWith<AuthorizationException> {
+                global.saveResource(ScadaResourceSave(
+                    expectedRevision = "0", code = "custom_home_resource", name = "不应写入", kind = "SYMBOL", content = compositionLeaf(),
+                ))
+            }
+            val bundle = ScadaBundle(
+                format = "scada-bundle", version = 1, revision = "0", exportedAt = 0,
+                assets = listOf(ScadaBundleAsset(saved.code, saved.name, saved.kind, saved.content)), layout = emptyMap(),
+            )
+            assertFailsWith<AuthorizationException> { global.exportBundle(symbolsOnly = true) }
+            assertFailsWith<AuthorizationException> { global.planBundle(bundle, symbolsOnly = true) }
+            assertFailsWith<AuthorizationException> { global.importBundle(bundle, symbolsOnly = true) }
+            assertFailsWith<AuthorizationException> { global.changes(null, 1, 20, symbolsOnly = true) }
+            assertFailsWith<AuthorizationException> { global.version(saved.id, "1", symbolsOnly = true) }
+            assertFailsWith<AuthorizationException> {
+                global.deleteResource(ScadaResourceDelete(saved.id, saved.revision), symbolsOnly = true)
+            }
+            assertFailsWith<AuthorizationException> { global.archived("SYMBOL", 1, 20) }
+            assertFailsWith<AuthorizationException> {
+                global.restoreResource(ScadaResourceRestore(saved.id, saved.revision), symbolsOnly = true)
+            }
+
+            val visible = store.state()
+            assertEquals(business.id, visible.assets.single { it.kind == "VARIABLE" }.id)
+            assertTrue(visible.assets.none { it.kind == "SYMBOL" })
         }
     }
 
@@ -1478,7 +1527,7 @@ class ScadaAssetStoreTest {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("assets.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { dataSource ->
             source = dataSource
-            DatabaseRuntime.migrate(source, config)
+            migrateScadaTestDatabase(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             test(database, context, ScadaAssetStore(database, context))

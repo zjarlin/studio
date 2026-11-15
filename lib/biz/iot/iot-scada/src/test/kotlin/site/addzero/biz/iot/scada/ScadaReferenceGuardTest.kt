@@ -69,7 +69,7 @@ class ScadaReferenceGuardTest {
     fun `保存路径拒绝悬空引用与循环依赖且不留下半截写入`(@TempDir directory: Path) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("guard.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
-            DatabaseRuntime.migrate(source, config)
+            migrateScadaTestDatabase(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
 

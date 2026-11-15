@@ -42,14 +42,14 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { WorkspaceOwner } from '@iot/components/DetailWorkspacePanel/registry'
-import { useAssembly } from './useAssembly'
-import AssemblyModels from './AssemblyModels.vue'
-import AssemblyAccess from './AssemblyAccess.vue'
-import ComponentAssembly from './ComponentAssembly.vue'
-import AssemblyActions from './AssemblyActions.vue'
-import AssemblyEvents from './AssemblyEvents.vue'
-import AssemblyObservations from './AssemblyObservations.vue'
-import AssemblyHistory from './AssemblyHistory.vue'
+import { useAssembly } from './shared/useAssembly'
+import AssemblyModels from './thing-model/AssemblyModels.vue'
+import AssemblyAccess from './access/AssemblyAccess.vue'
+import ComponentAssembly from './components/ComponentAssembly.vue'
+import AssemblyActions from './control/AssemblyActions.vue'
+import AssemblyEvents from './control/AssemblyEvents.vue'
+import AssemblyObservations from './observations/AssemblyObservations.vue'
+import AssemblyHistory from './history/AssemblyHistory.vue'
 const panels = {
   models: AssemblyModels,
   components: ComponentAssembly,

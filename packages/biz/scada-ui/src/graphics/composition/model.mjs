@@ -1,5 +1,9 @@
 import { validateSymbolDefinition } from '../catalog.mjs'
-import { validateScene, nodeSymbol } from '../scene.mjs'
+import {
+  configureSceneCompositionValidator,
+  validateScene,
+  nodeSymbol
+} from '../scene-core.mjs'
 import { compositionJson, compositionPorts } from '../../../../../common/canvas-kernel/src/composition/definition.mjs'
 
 // 运行上下文尚未接入时必须显式处理，不将画面依赖悄悄改为实例私有状态。
@@ -92,6 +96,9 @@ export function validateCompositionScene(definition) {
   visit(result, result.code)
   return result
 }
+
+// 组合模型直接导入时也立即装配递归快照校验，避免调用顺序决定是否漏检。
+configureSceneCompositionValidator(validateCompositionScene)
 
 function bounds(item, width, height, minX = 0) {
   const radians = (item.rotation * Math.PI) / 180

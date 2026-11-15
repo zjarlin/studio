@@ -148,9 +148,9 @@ src/features/device-category/                             设备分类模型与�
 ```bash
 # 纯函数单测（装配切片：连接校验、实例作用域、物模型迁移）
 cd studio/packages/biz/iot && node --test \
-  src/views/iot/assembly/connectionValidation.test.mjs \
-  src/views/iot/assembly/instanceScope.test.mjs \
-  src/views/iot/assembly/modelTransfer.test.mjs
+  src/views/iot/assembly/connection/connectionValidation.test.mjs \
+  src/views/iot/assembly/access/instanceScope.test.mjs \
+  src/views/iot/assembly/thing-model/modelTransfer.test.mjs
 
 # 类型（宿主侧，含页面包）
 cd ui && npm run typecheck

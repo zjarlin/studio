@@ -14,7 +14,6 @@
 | 组件 | 入口 | 说明 |
 |---|---|---|
 | `Auth` | `@ui-kit/components/Auth` | 权限门，不满足时**不创建**插槽内容 |
-| `ColumnBrowser` | `@ui-kit/components/ColumnBrowser` | 分栏浏览（Finder 分栏视图）：点一栏展开下一栏，路径即数据；见[使用说明](src/components/ColumnBrowser/README.md) |
 | `ContentWrap` | `@ui-kit/components/ContentWrap` | 内容卡片 |
 | `Cropper` | `@ui-kit/components/Cropper` | `CropperImage`/`CropperAvatar` 头像裁剪与上传 |
 | `Descriptions` | `@ui-kit/components/Descriptions` | 描述列表；按宿主移动端状态切换纵向排版 |
@@ -29,7 +28,6 @@
 | `Drawer` | `@ui-kit/components/Drawer/index.vue` | 抽屉 |
 | `Icon` | `@ui-kit/components/Icon` | 图标组件；图标集与解析在 `@ui-kit/components/Icon/icons` |
 | `IconSelect` | `@ui-kit/components/IconSelect` | 图标选择器 |
-| `IconRail` | `@ui-kit/components/IconRail` | 竖向图标栏（根级切换）；见[使用说明](src/components/IconRail/README.md) |
 | `ImageViewer` | `@ui-kit/components/ImageViewer` | `createImageViewer` |
 | `Map` | `@ui-kit/components/Map/index.vue` | 高德选点 |
 | `NavigationMenu` | `@ui-kit/components/NavigationMenu` | 菜单树、菜单项与搜索，见[使用说明](src/components/NavigationMenu/README.md) |

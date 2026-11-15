@@ -69,7 +69,11 @@ export interface PropertyContribution {
    * `list` 让属性成为可增删排序的配置列表（查询条件、表格列、分类数据、动作），
    * 每项按 `itemSchema` 递归渲染，做到「一切皆配置」。
    */
-  kind: 'text' | 'number' | 'select' | 'color' | 'boolean' | 'binding' | 'list' | 'id'
+  /**
+   * `json` 表示「一整段 JSON 文档」：表单 schema、图表配置这类结构无法拆成固定字段，
+   * 值本身就是校验单位（仍是纯 JSON，不允许函数与脚本）。
+   */
+  kind: 'text' | 'number' | 'select' | 'color' | 'boolean' | 'binding' | 'list' | 'id' | 'json'
   default?: unknown
   options?: Array<{ label: string; value: string | number }>
   group?: string
@@ -96,9 +100,10 @@ export interface NodeDataRequest {
   nodeId: string
   /**
    * 请求种类：列表查询、分类树刷新、选中分类联动、重置条件、配置动作，
-   * 以及筛选栏专用的 `category`（重新取分类下拉的选项，不是列表查询条件）。
+   * 筛选栏专用的 `category`（重新取分类下拉的选项，不是列表查询条件），
+   * 以及运行态表单专用的 `submit`（提交用户填写值，`params.source === 'form'`）。
    */
-  kind: 'query' | 'refresh' | 'select' | 'reset' | 'action' | 'category'
+  kind: 'query' | 'refresh' | 'select' | 'reset' | 'action' | 'category' | 'submit'
   params: Record<string, unknown>
 }
 

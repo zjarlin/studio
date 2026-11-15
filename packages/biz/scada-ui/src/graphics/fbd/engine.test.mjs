@@ -74,6 +74,44 @@ test('坏质量、过期和缺失值覆盖上一次有效输出，不能变成�
   }
 })
 
+test('数据源块只能绑定真实来源：设备点位、租户变量或接口资产', async () => {
+  // 变量来源（含接口取值变量）：读数由宿主按变量定义预取，引擎只消费快照。
+  const variable = fixture()
+  variable.nodes[0].binding = { variableId: '12', maxAgeMillis: 30000 }
+  validateDataGraph(variable)
+  assert.equal(
+    (await createDataflow(variable).run({ source: { status: 'good', value: 3, sampledAt: 100 } }))
+      .blocks.multiply.value,
+    6
+  )
+
+  // 接口资产来源：接口标识 + 取值路径 + 有效期，与图元接口绑定同一套形状。
+  const api = fixture()
+  api.nodes[0].binding = { api: { code: 'pump_speed', path: 'data.value', maxAgeMillis: 30000 } }
+  validateDataGraph(api)
+  assert.equal(
+    (await createDataflow(api).run({ source: { status: 'good', value: 4, sampledAt: 100 } }))
+      .blocks.multiply.value,
+    8
+  )
+
+  // 设备点位来源：坏质量只让下游失效，不拿上一次值或常量顶替。
+  const device = fixture()
+  device.nodes[0].binding = { deviceId: '7', key: 'speed', maxAgeMillis: 30000 }
+  validateDataGraph(device)
+  const stale = await createDataflow(device).run({
+    source: { status: 'stale', value: 9, sampledAt: 100 }
+  })
+  assert.equal(stale.blocks.multiply.status, 'stale')
+  assert.equal(stale.blocks.multiply.value, undefined)
+
+  // 未绑定的数据源没有读数：输出 missing，不静默变成 0。
+  assert.equal(
+    (await createDataflow(fixture()).run({})).blocks.multiply.status,
+    'missing'
+  )
+})
+
 test('动态类型错误、除零和未连接输入明确失效', async () => {
   const graph = fixture()
   assert.equal(
@@ -150,17 +188,18 @@ test('转速经 data:speed 投影到图元，采不到时退回额定值之外�
   const graph = fixture()
   const pump = node('pump', 'centrifugal-pump', { speed: 1450 })
   pump.label = 'P-101'
-  graph.nodes.push(node('rated', 'fbd-constant', { value: 1180 }), pump)
-  graph.connections.push(wire('e', 'rated', 'pump', 'data:speed'))
+  graph.nodes.push(pump)
+  // 转速是设备点位读数，必须由数据源块提供；额定转速只是比例基准，不能替代实时值。
+  graph.connections.push(wire('e', 'source', 'pump', 'data:speed'))
   const engine = createDataflow(graph)
-  const good = await engine.run({ source: { status: 'good', value: 1 } }, 200)
+  const good = await engine.run({ source: { status: 'good', value: 1180 } }, 200)
   assert.equal(good.outputs.pump.speed.value, 1180)
   const shown = dataflowPresentation(graph, good, String).nodes.find((entry) => entry.id === 'pump')
   assert.equal(shown.speed, 1180)
   assert.equal(shown.label, 'P-101 · 1180 r/min')
   assert.equal(shown.state, 'idle')
   // 坏质量清掉转速：不能拿额定转速或上一次的值顶上。
-  const bad = await engine.run({ source: { status: 'bad', value: 1 } }, 200)
+  const bad = await engine.run({ source: { status: 'bad', value: 1180 } }, 200)
   const empty = dataflowPresentation(graph, bad, (status) => status).nodes.find(
     (entry) => entry.id === 'pump'
   )

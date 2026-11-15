@@ -80,3 +80,25 @@ test('多份切片里同一条调用只计一次，后到的文件只补资产',
   const reversed = buildApiClosure({ bundle, hostApiAssetsList: [second, first], proofs: [] })
   assert.equal(reversed.totals.registered, 1)
 })
+
+test('直接 invokeApi 调用按资产 code 回溯，动态 code 保持阻塞', () => {
+  const bundle = {
+    assets: [
+      { kind: 'API', code: 'runtime_crud_page', content: { method: 'GET', url: '/runtime-crud/{{resource}}/page' } },
+    ],
+  }
+  const report = buildApiClosure({
+    bundle,
+    hostApiAssetsList: [{
+      mappings: [
+        { id: 'direct', method: 'INVOKE', assetCode: 'runtime_crud_page', status: 'direct-invoke-code', publishable: true, blockers: [], source: { path: 'source-assets.mjs' }, consumerEntries: ['custom_runtime_crud_source'] },
+        { id: 'dynamic', method: 'INVOKE', assetCode: null, status: 'dynamic-invoke-code', publishable: false, blockers: ['dynamic-invoke-code:request.mjs:1'], source: { path: 'request.mjs' }, consumerEntries: ['custom_runtime_crud_source'] },
+      ],
+    }],
+    proofs: [{ requests: [{ code: 'runtime_crud_page', method: 'GET', path: '/runtime-crud/device/page' }] }],
+  })
+  assert.equal(report.mappings.find((row) => row.id === 'direct').registered, true)
+  assert.equal(report.mappings.find((row) => row.id === 'direct').executed, true)
+  assert.equal(report.mappings.find((row) => row.id === 'dynamic').registered, false)
+  assert.deepEqual(report.unregisteredByBlocker, { 'dynamic-invoke-code:request.mjs:1': 1 })
+})

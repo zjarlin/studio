@@ -33,12 +33,12 @@ class ScadaVariableScalingTest {
     }
 
     @Test
-    fun `换算只对数值型设备变量开放`() {
+    fun `换算只对数值型外部量变量开放`() {
         // 内部变量与计算变量的值本身就是工程量，配置换算会掩盖真实来源。
         val internal = assertFailsWith<ValidationException> {
             validateResource("VARIABLE", mapOf("type" to "number", "source" to "INTERNAL", "value" to 1, "engineering" to mapOf("scale" to 2)))
         }
-        assertContains(internal.message.orEmpty(), "数值型设备变量")
+        assertContains(internal.message.orEmpty(), "数值型设备点位或接口变量")
         assertFailsWith<ValidationException> {
             validateResource("VARIABLE", mapOf("type" to "number", "source" to "EXPRESSION", "expression" to "1", "engineering" to mapOf("offset" to 2)))
         }
@@ -87,7 +87,7 @@ class ScadaVariableScalingTest {
         val internal = device.toMutableList().also { it[3] = "内部"; it[4] = "1"; it[5] = ""; it[6] = ""; it[7] = "" }
         val internalParsed = parseVariableTable("$header\n" + internal.joinToString("\t"))
         assertTrue(internalParsed.rows.isEmpty())
-        assertContains(internalParsed.list.single().message, "数值型设备变量")
+        assertContains(internalParsed.list.single().message, "数值型设备点位或接口变量")
 
         val zero = device.toMutableList().also { it[22] = "0" }
         val zeroParsed = parseVariableTable("$header\n" + zero.joinToString("\t"))

@@ -20,19 +20,3 @@ declare module '@iot/**/*.vue' {
   const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>
   export default component
 }
-
-declare module '@zjarlin/system-user-ui/src/views/Profile/PersonalCenter.vue' {
-  import type { DefineComponent } from 'vue'
-  const component: DefineComponent
-  export default component
-}
-
-// 系统页面包里的菜单表单：侧栏右键快捷管理复用同一张表单（open/getTree 由包自身维护），
-// 这里只声明「存在一个带 open(type, id?, parentId?) 的 Vue 组件」。
-declare module '@zjarlin/system-user-ui/src/views/system/menu/MenuForm.vue' {
-  import type { DefineComponent } from 'vue'
-  const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown> & {
-    open: (type: string, id?: number, parentId?: number) => Promise<void>
-  }
-  export default component
-}

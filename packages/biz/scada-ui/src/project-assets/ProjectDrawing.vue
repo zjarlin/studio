@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { CanvasEventType } from '../../../../common/canvas-kernel/src/events/event-map.d.mts'
+import type { EventPayload } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import type {
   CanvasPlugin,
   NodeDataRequest
@@ -22,7 +23,9 @@ import {
   type DrawingReading
 } from '../graphics/runtime.mjs'
 import { useDrawingRuntimeEvents } from '../graphics/useDrawingRuntimeEvents'
-import { createRuntimeState } from '../graphics/runtime-state.mjs'
+import { createFormStore, createRuntimeState } from '../graphics/runtime-state.mjs'
+import type { FormValuesByNode } from '../graphics/runtime-state.d.mts'
+import { componentEvent } from '../published-pages/component-events.mjs'
 import type { DrawingScene } from '../graphics/scene.mjs'
 import type { IndustrialScene } from '../views/scada/text-to-3d/industrial/dsl.mjs'
 import {
@@ -182,6 +185,7 @@ const emit = defineEmits<{
   restored: []
   screen: [key: string]
   request: [request: unknown]
+  'component-event': [event: { nodeId: string; event: string; args: unknown[] }]
   startup: []
 }>()
 const { t } = useI18n()
@@ -236,7 +240,10 @@ defineExpose({
   openDrawingFile,
   downloadDrawing,
   exportDrawingSvg,
-  refreshFilterCategories
+  refreshFilterCategories,
+  // 运行态表单值的只读快照。宿主在画布外放「提交」按钮时不必再从 DOM 抓值，
+  // 也能在排障时直接确认「仓库里到底有没有这份值」。
+  runtimeFormValues: () => formValues.value
 })
 const editor = ref<InstanceType<typeof IndustrialLibrary>>()
 const changes = ref<InstanceType<typeof AssetChanges>>()
@@ -307,6 +314,32 @@ const stopState = runtimeState.subscribe((values) => {
   drawingState.value = values
 })
 onBeforeUnmount(stopState)
+// 运行态表单仓库：只在运行态创建。设计态建一份等于给编辑器加个会丢的状态，
+// 而发布快照只含画面文档——用户填的值永远不落盘，换画面即丢弃。
+let formStore: ReturnType<typeof createFormStore> | undefined
+let stopForm: (() => void) | undefined
+const formValues = ref<FormValuesByNode>({})
+
+function disposeFormStore() {
+  stopForm?.()
+  stopForm = undefined
+  formStore = undefined
+  formValues.value = {}
+}
+
+function createFormState() {
+  disposeFormStore()
+  if (props.mode !== 'run') return
+  formStore = createFormStore()
+  // 快照交给画布做显隐判定：matchesVisibleWhen 是纯函数，不直接读仓库。
+  stopForm = formStore.subscribe((snapshot) => {
+    formValues.value = snapshot
+  })
+}
+
+// 切画面、换模式、换了文档都要归零：上一张表单的值不能带进新画面。
+watch([() => props.viewId, () => props.mode, () => document.value], createFormState)
+onBeforeUnmount(disposeFormStore)
 const runtimeErrors = ref<string[]>([])
 const inputVisible = ref(false)
 const inputSubmitting = ref(false)
@@ -358,6 +391,21 @@ watch(
 
 async function handlePageRequest(request: NodeDataRequest) {
   if (!request?.nodeId) return
+  // 运行态表单提交：值先并入 formStore，让仍在显示的图元立刻读到最新值，
+  // 再把整份请求上抛给宿主。表单提交是业务动作，宿主决定写哪个接口。
+  if (request.kind === 'submit' && request.params?.source === 'form') {
+    const values = request.params.values
+    try {
+      if (values && typeof values === 'object' && !Array.isArray(values)) {
+        formStore?.merge(request.nodeId, values as Record<string, unknown>)
+      }
+    } catch (cause) {
+      ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+      return
+    }
+    emit('request', { action: 'form-submit', request })
+    return
+  }
   // 布局内部子控件的请求改写成子控件 ID，走同一套页面控件处理。
   const layoutRequest = layoutChildRequest(request)
   if (layoutRequest) {
@@ -393,6 +441,24 @@ pageDataStore.onAction((request) => {
     request
   })
 })
+
+/**
+ * 画布事件回流：表单图元每次值变化都会发 CHANGE（value.source === 'form'），
+ * 这里写进运行态仓库；其它事件仍由 IndustrialLibrary 的采集动作处理。
+ */
+function handleCanvasEvent(payload: EventPayload) {
+  if (props.mode !== 'run' || payload.type !== 'CHANGE' || !payload.nodeId) return
+  const component = componentEvent(payload)
+  if (component) emit('component-event', component)
+  const value = payload.value as { source?: unknown; values?: unknown } | undefined
+  if (value?.source !== 'form') return
+  if (!value.values || typeof value.values !== 'object' || Array.isArray(value.values)) return
+  try {
+    formStore?.merge(payload.nodeId, value.values as Record<string, unknown>)
+  } catch (cause) {
+    ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+  }
+}
 
 async function submitShapeInput() {
   const current = inputRequest.value
@@ -844,6 +910,7 @@ onBeforeUnmount(() => {
       :saving="saving"
       :readings="readings"
       :runtime-state="drawingState"
+      :form-values="formValues"
       :api-assets="apiAssets"
       :highlight-node="props.highlightNode"
       :initial-category="props.initialCategory ?? ''"
@@ -853,6 +920,7 @@ onBeforeUnmount(() => {
       :industrial-scene="industrialScene"
       :industrial-mapping="industrialMapping"
       @action="executePluginActions"
+      @event="handleCanvasEvent"
       @input="requestShapeInput"
       @save="save"
       @assets="resources = mergeGlobalSymbols(resources, $event)"

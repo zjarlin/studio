@@ -3,7 +3,12 @@ import { computed } from 'vue'
 import HomeWelcome from './components/HomeWelcome.vue'
 import QuickEntryCard from './components/QuickEntryCard.vue'
 import WorkspaceTips from './components/WorkspaceTips.vue'
-import { quickEntries, workspaceTips } from './data/home-content'
+import {
+  quickEntries,
+  workspaceTips,
+  type HomeEntry,
+  type WorkspaceTip
+} from './data/home-content'
 import './styles/home.css'
 
 // 一个「首页概览」图元：把宿主首页的欢迎卡、快捷入口和提示区拆成可复用子组件。
@@ -13,20 +18,29 @@ const props = withDefaults(
     title?: string
     subtitle?: string
     label?: string
-    value?: number
+    onlinePoints?: number
+    entries?: HomeEntry[]
+    tips?: WorkspaceTip[]
   }>(),
   {
     title: '欢迎回来',
     subtitle: '水质处理数字孪生平台 · 全链路运行正常',
-    label: '示例水厂',
-    value: 42
+    label: '示例水厂'
   }
 )
 
 const emit = defineEmits<{ open: [path: string] }>()
 
 const station = computed(() => props.label.trim() || '示例水厂')
-const onlinePoints = computed(() => Math.max(0, Math.round(props.value)))
+const onlinePoints = computed(() =>
+  typeof props.onlinePoints === 'number' && Number.isFinite(props.onlinePoints)
+    ? Math.max(0, Math.round(props.onlinePoints))
+    : undefined
+)
+const renderEntries = computed(() =>
+  props.entries?.length ? props.entries : quickEntries
+)
+const renderTips = computed(() => (props.tips?.length ? props.tips : workspaceTips))
 
 function open(path: string) {
   emit('open', path)
@@ -43,12 +57,12 @@ function open(path: string) {
     />
     <section class="home-symbol__entries" aria-label="快捷入口">
       <QuickEntryCard
-        v-for="entry in quickEntries"
+        v-for="entry in renderEntries"
         :key="entry.path"
         :entry="entry"
         @open="open"
       />
     </section>
-    <WorkspaceTips :tips="workspaceTips" />
+    <WorkspaceTips :tips="renderTips" />
   </div>
 </template>

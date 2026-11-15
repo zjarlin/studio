@@ -2,10 +2,10 @@ package site.addzero.biz.iot.scada
 
 import site.addzero.platform.core.ValidationException
 
-internal const val VARIABLE_TABLE_COLUMNS = 24
+internal const val VARIABLE_TABLE_COLUMNS = 26
 
-/** 变量点表列顺序；导出写表头，导入识别同名表头后跳过。末尾是归档配置、位号工程属性、告警限与设备换算。 */
-internal val VARIABLE_TABLE_HEADER = listOf("标识", "名称", "类型", "来源", "值/表达式", "设备", "点位", "有效秒数", "归档", "死区", "归档周期(秒)", "保留天数", "单位", "小数位", "量程下限", "量程上限", "说明", "低低限", "低限", "高限", "高高限", "告警等级", "换算系数", "换算偏移")
+/** 变量点表列顺序；导出写表头，导入识别同名表头后跳过。末尾是归档配置、位号工程属性、告警限、换算与接口取值。 */
+internal val VARIABLE_TABLE_HEADER = listOf("标识", "名称", "类型", "来源", "值/表达式", "设备", "点位", "有效秒数", "归档", "死区", "归档周期(秒)", "保留天数", "单位", "小数位", "量程下限", "量程上限", "说明", "低低限", "低限", "高限", "高高限", "告警等级", "换算系数", "换算偏移", "接口", "取值路径")
 
 internal val VARIABLE_TABLE_TYPE_ALIASES = mapOf(
     "" to "number", "number" to "number", "数值" to "number", "数字" to "number",
@@ -16,6 +16,7 @@ internal val VARIABLE_TABLE_TYPE_ALIASES = mapOf(
 internal val VARIABLE_TABLE_SOURCE_ALIASES = mapOf(
     "" to "INTERNAL", "internal" to "INTERNAL", "内部" to "INTERNAL", "内部变量" to "INTERNAL",
     "device" to "DEVICE", "设备" to "DEVICE", "设备变量" to "DEVICE", "点位" to "DEVICE",
+    "api" to "API", "接口" to "API", "接口变量" to "API", "接口取值" to "API",
     "expression" to "EXPRESSION", "expr" to "EXPRESSION", "计算" to "EXPRESSION", "计算变量" to "EXPRESSION",
 )
 
@@ -61,7 +62,7 @@ private fun variableRow(line: Int, cells: List<String>, issues: ScadaTableIssues
     val expectedSource = cells.getOrNull(3)?.trim().orEmpty()
     val source = VARIABLE_TABLE_SOURCE_ALIASES[expectedSource.lowercase()]
     if (source == null) {
-        issues.add(line, code, "来源应为内部、设备或计算")
+        issues.add(line, code, "来源应为内部、设备、计算或接口")
         return
     }
     val value = cells.getOrNull(4)?.trim().orEmpty()
@@ -90,6 +91,23 @@ private fun variableRow(line: Int, cells: List<String>, issues: ScadaTableIssues
             }
             content["deviceId"] = deviceId
             content["key"] = key
+            content["maxAgeMillis"] = maxAgeMillis
+        }
+        "API" -> {
+            val api = cells.getOrNull(24)?.trim().orEmpty()
+            val path = cells.getOrNull(25)?.trim().orEmpty()
+            if (api.isEmpty() || path.isEmpty()) {
+                issues.add(line, code, "接口变量需同时填写接口标识与取值路径")
+                return
+            }
+            val seconds = cells.getOrNull(7)?.trim().orEmpty()
+            val maxAgeMillis = if (seconds.isEmpty()) 30000L else seconds.toLongOrNull()?.times(1000)
+            if (maxAgeMillis == null || maxAgeMillis !in 1000..3600000) {
+                issues.add(line, code, "有效秒数应为 1 至 3600 的整数")
+                return
+            }
+            content["api"] = api
+            content["path"] = path
             content["maxAgeMillis"] = maxAgeMillis
         }
         else -> {
@@ -372,12 +390,13 @@ internal fun exportVariableTable(assets: List<ScadaAsset>): String {
         val content = asset.content
         val source = content["source"]?.toString() ?: "INTERNAL"
         val value = when (source) {
-            "DEVICE" -> ""
+            "DEVICE", "API" -> ""
             "EXPRESSION" -> content["expression"]?.toString().orEmpty()
             else -> content["value"]?.toString().orEmpty()
         }
+        // 设备点位与接口取值都是外部实时量，有效秒数必须写回去，否则再导入会退回默认值。
         val seconds = (content["maxAgeMillis"] as? Number)?.toLong()?.let { (it / 1000).toString() }
-            ?: if (source == "DEVICE") "30" else ""
+            ?: if (source == "DEVICE" || source == "API") "30" else ""
         val archive = archiveConfig(content)
         val cells = listOf(
             asset.code,
@@ -404,6 +423,8 @@ internal fun exportVariableTable(assets: List<ScadaAsset>): String {
             alarmConfig(content).level.orEmpty(),
             engineering(content).scale?.let(::tableNumber).orEmpty(),
             engineering(content).offset?.let(::tableNumber).orEmpty(),
+            if (source == "API") content["api"]?.toString().orEmpty() else "",
+            if (source == "API") content["path"]?.toString().orEmpty() else "",
         )
         // 行内换行会破坏一行一条记录的约定，宁可明确拒绝也不静默改写用户文本。
         if (cells.any { it.contains('\n') || it.contains('\r') }) {

@@ -76,6 +76,13 @@ const emit = defineEmits<{ open: [path: string] }>()
   color: var(--tone);
 }
 
+.quick-card__body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .quick-card__title {
   font-size: 13.5px;
   font-weight: 620;
@@ -83,7 +90,6 @@ const emit = defineEmits<{ open: [path: string] }>()
 }
 
 .quick-card__desc {
-  grid-column: 2;
   color: #6b7a95;
   font-size: 11px;
   line-height: 1.6;

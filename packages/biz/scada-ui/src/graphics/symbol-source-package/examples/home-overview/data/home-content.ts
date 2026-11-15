@@ -31,12 +31,12 @@ export const quickEntries: HomeEntry[] = [
     action: '查看配置'
   },
   {
-    path: '/scada/screen',
-    title: '画面工作台',
-    description: '用图元拼出工艺画面并接实时数据。',
+    path: 'settings',
+    title: '个性化设置',
+    description: '主题、布局与偏好按账号保存。',
     icon: 'pulse',
     tone: 'violet',
-    action: '打开工作台'
+    action: '打开设置'
   }
 ]
 

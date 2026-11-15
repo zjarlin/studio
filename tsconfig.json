@@ -46,6 +46,11 @@
       "@iot/*": ["packages/biz/iot/src/*"],
       "@scada/*": ["packages/biz/scada-ui/src/*"],
       "@studio/*": ["packages/*"],
+      // 分栏浏览 / 根级导轨：独立原子功能包，宿主与其它包都按包名引用。
+      "@zjarlin/column-browser": ["packages/common/column-browser/src/index.ts"],
+      "@zjarlin/column-browser/*": ["packages/common/column-browser/src/*"],
+      "@zjarlin/icon-rail": ["packages/common/icon-rail/src/index.ts"],
+      "@zjarlin/icon-rail/*": ["packages/common/icon-rail/src/*"],
       "@zjarlin/canvas-kernel": ["packages/common/canvas-kernel/src/index.ts"],
       "@zjarlin/canvas-kernel/*": ["packages/common/canvas-kernel/src/*"],
       // 登录页能力包：包内组件与宿主/其它包互相引用都走这两条，别再写深层相对路径。

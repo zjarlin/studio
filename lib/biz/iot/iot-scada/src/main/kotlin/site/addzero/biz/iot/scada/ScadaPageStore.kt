@@ -12,6 +12,12 @@ class ScadaPageStore(
     private val context: CallContextProvider,
     private val assets: ScadaAssetStore,
 ) {
+    private companion object {
+        /** 随应用交付的发布页可在租户未覆盖时回退全局版本；其它发布页仍严格按租户隔离。 */
+        val GLOBAL_PAGE_CODES = setOf("home_overview", "profile")
+        const val GLOBAL_TENANT_ID = 0L
+    }
+
     fun publish(input: ScadaPagePublish): ScadaPageRelease {
         assets.authorize(write = true)
         validateCode(input.code)
@@ -35,7 +41,10 @@ class ScadaPageStore(
 
     fun read(code: String): ScadaPageRelease {
         authorizeRead(code)
-        return database.read { connection -> readRelease(connection, code) }
+        return database.read { connection ->
+            if (code in GLOBAL_PAGE_CODES) readGlobalRelease(connection, code)
+            else readRelease(connection, code)
+        }
     }
 
     /** 发布管理返回摘要，不因打开版本选择器下载历史页面内容。 */
@@ -97,6 +106,25 @@ class ScadaPageStore(
         }
         val parameters = if (revision == null) arrayOf<Any>(tenant(), code) else arrayOf<Any>(tenant(), code, revision)
         return connection.rows(sql, *parameters) {
+            database.mapper.readValue(it.getString(1), ScadaPageRelease::class.java)
+        }.singleOrNull() ?: throw NotFoundException("页面尚未发布或版本不存在")
+    }
+
+    /**
+     * 全局发布页随应用交付：租户可发布自己的同 code 版本覆盖默认页，
+     * 未发布时回退 tenant 0。这里只放宽读取，发布管理仍走当前租户。
+     */
+    private fun readGlobalRelease(connection: Connection, code: String): ScadaPageRelease {
+        val tenantId = tenant()
+        return connection.rows(
+            """
+            SELECT payload FROM iot_scada_page_release
+            WHERE code=? AND tenant_id IN (?,?)
+            ORDER BY CASE WHEN tenant_id=? THEN 0 ELSE 1 END, revision DESC
+            LIMIT 1
+            """.trimIndent(),
+            code, tenantId, GLOBAL_TENANT_ID, tenantId,
+        ) {
             database.mapper.readValue(it.getString(1), ScadaPageRelease::class.java)
         }.singleOrNull() ?: throw NotFoundException("页面尚未发布或版本不存在")
     }

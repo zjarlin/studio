@@ -97,6 +97,7 @@ import { ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import type { JsonSchema } from './types'
 import { inferredSchema, isRecord, schemaDefaults, schemaIssues } from './schema'
+// 对象 schema 需要双向递归渲染；Vue SFC 异步组件解析支持这组有意的递归引用。
 import SchemaFields from './SchemaFields.vue'
 import JsonFieldInput from './JsonFieldInput.vue'
 const props = defineProps<{

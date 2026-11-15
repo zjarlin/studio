@@ -2,7 +2,8 @@
 
 import { CANVAS_EVENT_TYPES } from '../events/event-map.mjs'
 
-const PROPERTY_KINDS = ['text', 'number', 'select', 'color', 'boolean', 'binding', 'list', 'id']
+// `json` 是整段结构属性（表单 schema 这类拆不开的嵌套 JSON），与标量走不同的归一化分支。
+const PROPERTY_KINDS = ['text', 'number', 'select', 'color', 'boolean', 'binding', 'list', 'id', 'json']
 const PART_ID = /^[A-Za-z0-9_-]{1,80}$/
 
 /** 校验单个图元：标识、零件、端口、属性、事件。 */

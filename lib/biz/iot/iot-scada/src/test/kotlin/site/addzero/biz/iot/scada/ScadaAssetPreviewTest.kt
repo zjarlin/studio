@@ -167,11 +167,11 @@ class ScadaAssetPreviewTest {
     private suspend fun fixture(directory: Path, test: suspend (AssemblyDatabase, ScadaTestContext, ScadaAssetStore, ScadaAssetPreview) -> Unit) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("preview.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
-            DatabaseRuntime.migrate(source, config)
+            migrateScadaTestDatabase(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             val store = ScadaAssetStore(database, context)
-            test(database, context, store, ScadaAssetPreview(store, TelemetryQueries(database), NodeScadaEvaluator(ScadaNodeSettings())))
+            test(database, context, store, ScadaAssetPreview(store, TelemetryQueries(database), NodeScadaEvaluator(ScadaNodeSettings()), ScadaApiVariableSampler()))
         }
     }
 

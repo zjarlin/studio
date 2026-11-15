@@ -3,7 +3,7 @@ import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PropertyContribution } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
 import type { SymbolDefinition, SymbolState } from './catalog.mjs'
-import { SYMBOL_STATES } from './catalog.mjs'
+import StateSwatches from './StateSwatches.vue'
 import type { DrawingNode, DrawingShape } from './scene.mjs'
 import type { DrawingDecoration } from './decoration.d.mts'
 import { normalizeInspectorTab, type InspectorTab } from './inspector-tabs.mjs'
@@ -80,8 +80,26 @@ function patch(values: Record<string, unknown>, coalesceKey?: string) {
   emit('update', values as Partial<DrawingNode>, coalesceKey)
 }
 
+/**
+ * JSON 属性以格式化文本呈现：直接读配置，未配置时读默认值。
+ * 解析失败不回写配置，输入框保留用户原文，由 setProperty 把错误报到面板。
+ */
+function jsonText(property: PropertyContribution): string {
+  const value = props.node?.config?.[property.key] ?? property.default ?? null
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return ''
+  }
+}
+
 function setDecoration(next: DrawingDecoration | undefined) {
   emit('decoration', next)
+}
+
+/** 状态与工具条同一个入口：写回 node.state，画布随即换一档强调色。 */
+function pickState(state: SymbolState) {
+  patch({ state })
 }
 </script>
 
@@ -96,6 +114,13 @@ function setDecoration(next: DrawingDecoration | undefined) {
       <CapabilityComposer :object="current!" :editing="editing" @patch="patch" @open="selectTab" />
     </div>
     <div v-else-if="tab === 'color'" class="inspector-body">
+      <!-- 状态就是「换哪一档强调色」：放在颜色页首行，与工具条同一组色块。 -->
+      <div v-if="isNode" class="inspector-field">
+        <span class="inspector-label">{{ t('state') }}</span>
+        <StateSwatches :state="node!.state" :disabled="!editing" @pick="pickState" />
+        <span class="inspector-value">{{ t('states.' + node!.state) }}</span>
+      </div>
+      <p v-if="isNode" class="inspector-hint">{{ t('stateHint') }}</p>
       <label class="inspector-toggle">
         <input
           type="checkbox"
@@ -103,7 +128,7 @@ function setDecoration(next: DrawingDecoration | undefined) {
           :disabled="!editing"
           @change="toggleColor(($event.target as HTMLInputElement).checked)"
         />
-        {{ t('capabilities.color') }}
+        {{ t('capabilities.colorOverrideEnable') }}
       </label>
       <label v-if="decoration?.color">
         {{ t('capabilities.colorValue') }}
@@ -178,6 +203,13 @@ function setDecoration(next: DrawingDecoration | undefined) {
       <p v-if="isNode" class="inspector-hint">{{ t('fillCanvasHint') }}</p>
     </div>
     <div v-else-if="tab === 'basic'" class="inspector-body">
+      <p
+        v-if="isNode && node!.symbol === 'fbd-source' && !node!.binding"
+        class="inspector-hint"
+        data-testid="fbd-source-hint"
+      >
+        {{ t('fbdSourceHint') }}
+      </p>
       <label v-if="isNode">
         {{ t('name') }}
         <input
@@ -197,23 +229,6 @@ function setDecoration(next: DrawingDecoration | undefined) {
           @update="emit('updateShape', $event)"
         />
       </blockquote>
-      <label v-if="isNode">
-        {{ t('state') }}
-        <select
-          :value="node!.state"
-          :disabled="!editing"
-          @change="patch({ state: ($event.target as HTMLSelectElement).value as SymbolState })"
-        >
-          <option
-            v-for="state in SYMBOL_STATES"
-            :key="state"
-            :value="state"
-            :selected="state === node!.state"
-          >
-            {{ t('states.' + state) }}
-          </option>
-        </select>
-      </label>
       <label v-for="property in isNode ? properties : []" :key="property.key" class="property-item">
         {{ property.label }}
         <PropertyListEditor
@@ -222,6 +237,15 @@ function setDecoration(next: DrawingDecoration | undefined) {
           :value="(node!.config?.[property.key] ?? property.default) as unknown[]"
           :disabled="!editing"
           @change="emit('setListProperty', property, $event)"
+        />
+        <!-- JSON 属性：结构拆不成固定字段，给一段可编辑的 JSON 文本；失焦时校验后写回。 -->
+        <textarea
+          v-else-if="property.kind === 'json'"
+          class="property-json"
+          spellcheck="false"
+          :readonly="!editing"
+          :value="jsonText(property)"
+          @change="emit('setProperty', property, $event)"
         />
         <select
           v-else-if="property.kind === 'select'"
@@ -377,10 +401,43 @@ function setDecoration(next: DrawingDecoration | undefined) {
   align-items: center;
   gap: 6px;
 }
+.property-json {
+  min-height: 120px;
+  padding: 6px 8px;
+  border: 1px solid var(--scada-border, #2b3a46);
+  border-radius: 4px;
+  background: var(--scada-bg-sunken, #0b1218);
+  color: var(--scada-text-strong, #d8e7f0);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+  white-space: pre;
+}
 .inspector-hint {
   margin: 0;
   color: var(--scada-text-dim);
   font-size: 12px;
+}
+/* 状态一行：标签 + 色块 + 当前状态名，横向排列，不跟表单其它字段抢一整行。 */
+.inspector-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.inspector-label {
+  flex: 0 0 auto;
+  color: var(--scada-text-strong);
+  font-size: 12px;
+}
+.inspector-value {
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--scada-text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .position-fields {
   display: grid;

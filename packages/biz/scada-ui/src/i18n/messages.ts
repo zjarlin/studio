@@ -14,6 +14,7 @@ export const messages = {
   'scada.pageMenuExists': '该路径已有菜单，请在视图管理中查看或调整',
   'scada.pageChoose': '请从已登记的菜单进入发布页面',
   'scada.pageNavigationUnavailable': '此发布页面暂不支持跳转到其他图纸，请通过侧栏切换页面',
+  'scada.formSubmitUnavailable': '当前宿主未配置表单提交接口，已填内容仍在页面上但未发送',
   'scada.resourcePreview': '草稿试算',
   'scada.runPreview': '试算',
   'scada.resourcePreviewHint':

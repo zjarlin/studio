@@ -1,6 +1,6 @@
 # 现有界面源码资产迁移
 
-目标是原有405个Vue/TSX入口与796份闭包源文件。入口来自现有`pages.ts`、Vue `v-meta`、共享组件及宿主页面扫描；迁移器自建适配器单列`generatedAdapters`，不会回灌到原始总账。原始`packages/*.json`逐字归档，清单保存SHA-256与依赖边；编辑后的宿主源码不能悄悄替换历史输入，`archive-source.mjs`会恢复并校验原稿。
+目标是原有405个Vue/TSX入口与796份闭包源文件。入口来自现有`pages.ts`、Vue `v-meta`、共享组件及宿主页面扫描；迁移器自建适配器单列`generatedAdapters`，不会回灌到原始总账。原始`packages/*.json`逐字归档，清单保存SHA-256与依赖边；编辑后的宿主源码不能悄悄替换历史输入，已登记源码删除后会由`archive-source.mjs`从原稿归档恢复并校验SHA-256。显式覆盖稿和`newSource`必须真实存在且hash匹配，不能静默回退历史基线。
 
 本机仅编辑与静态检查。所有编译、测试、浏览器和数据库验收在182隔离环境运行，不自行安装依赖、不连接生产库。当前正确任务目录是`/opt/page-symbol-assets-20261113`，SSH地址及主机身份见`RESUME.md`；不要向另一台同名主机写入。
 
@@ -42,6 +42,15 @@ node studio/scripts/page-symbols/adapt.mjs "$PWD" "$PWD/output/target" <原始�
 node studio/scripts/page-symbols/bootstrap.mjs "$PWD" "$PWD/output/target" <source-id>
 node studio/scripts/page-symbols/compile.mjs "$PWD" "$PWD/output/target" adapted selected
 ```
+
+182 构建机上的归档恢复回归：
+
+```sh
+node --test studio/scripts/page-symbols/archive-source.test.mjs
+```
+
+覆盖未登记文件、显式覆盖稿缺失、归档缺项/hash损坏/编码错误、文本与二进制删除后恢复，以及非`ENOENT` I/O错误透传。
+
 
 `adapted-selected-report.json`是定向结果；批处理需要`adapted-report.json`，不要混入其他并发任务。已bootstrap的适配稿不能重复bootstrap；重新adapt会回到bootstrap之前。
 

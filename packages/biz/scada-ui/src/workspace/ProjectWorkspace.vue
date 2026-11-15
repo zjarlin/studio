@@ -21,6 +21,7 @@ import { useI18n } from '../host/i18n'
 import { desktopState } from './desktop'
 import { useProjectWorkspace } from './useProjectWorkspace'
 import type { WorkshopTab, WorkspaceTool } from './contracts'
+import { dispatchFormSubmit, formSubmitPayload } from './form-submit'
 import ProjectDrawing from '../project-assets/ProjectDrawing.vue'
 import { SCADA_SYMBOL_PLUGINS } from './symbol-plugins'
 import DeviceWorkspace from './DeviceWorkspace.vue'
@@ -251,7 +252,18 @@ const categoryDrawer = ref<{ visible: boolean; kind: 'product' | 'device' }>({
   kind: 'product'
 })
 
-function handleDrawingRequest(payload: unknown) {
+async function handleDrawingRequest(payload: unknown) {
+  // 运行态表单提交：画布只把「谁提交了什么」送出来，接口由宿主注入。
+  // 没注入时明确提示，不静默丢弃——否则用户会以为已经提交成功。
+  const form = formSubmitPayload(payload, selectedViewId.value)
+  if (form) {
+    try {
+      if (!(await dispatchFormSubmit(form))) ElMessage.warning(t('scada.formSubmitUnavailable'))
+    } catch (cause) {
+      ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+    }
+    return
+  }
   const request = payload as { action?: unknown; request?: { params?: Record<string, unknown> } } | undefined
   const action = String(request?.action ?? '')
   if (action !== 'category-manage') return

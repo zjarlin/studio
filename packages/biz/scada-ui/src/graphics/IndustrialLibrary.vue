@@ -27,6 +27,7 @@ import { INDUSTRIAL_SYMBOLS_PLUGIN } from '../../../../common/canvas-kernel/src/
 import { normalizeSymbolConfig } from '../../../../common/canvas-kernel/src/plugin/config.mjs'
 import { templateProperties } from '../../../../common/canvas-kernel/src/template/symbol-runtime.mjs'
 import { matchesVisibleWhen } from './runtime-state.mjs'
+import type { FormValuesByNode } from './runtime-state.d.mts'
 import { CANVAS_EVENT_TYPES } from '../../../../common/canvas-kernel/src/events/event-map.mjs'
 import type {
   CanvasPlugin,
@@ -97,6 +98,11 @@ const props = withDefaults(
     fill?: boolean
     /** 画面运行态状态表：事件 SET_STATE 写入，图元的显示条件读它。 */
     runtimeState?: Record<string, boolean | number | string | null>
+    /**
+     * 运行态表单快照（按图元 id）：显示条件写 `source: 'form'` 时读它。
+     * 只从宿主传入，画布不持有表单仓库本身。
+     */
+    formValues?: FormValuesByNode
     /** 宿主连接状态：只用于状态栏，不参与画布渲染。 */
     connected?: boolean
     /** 启动画面名称：状态栏可点击进入启动画面设置。 */
@@ -116,6 +122,7 @@ const props = withDefaults(
     layout: 'auto',
     fill: false,
     runtimeState: () => ({}),
+    formValues: () => ({}),
     connected: true,
     startupViewName: '',
     apiAssets: () => []
@@ -327,7 +334,11 @@ const baseDisplayScene = computed<DrawingScene>(() =>
         ...scene.value,
         shapes: (scene.value.shapes ?? []).map((shape) => {
           // 显示条件与点位绑定无关：事件写入状态就能隐藏任意图元/形状。
-          const conditionHidden = !matchesVisibleWhen(shape.visibleWhen, props.runtimeState)
+          const conditionHidden = !matchesVisibleWhen(
+            shape.visibleWhen,
+            props.runtimeState,
+            props.formValues
+          )
           if (!shape.binding) {
             return conditionHidden ? { ...shape, runtimeHidden: true } : shape
           }
@@ -393,7 +404,7 @@ const baseDisplayScene = computed<DrawingScene>(() =>
                   ...(node.animationOrigin ? { runtimeOrigin: node.animationOrigin } : {})
                 }
               : {}),
-            ...(matchesVisibleWhen(node.visibleWhen, props.runtimeState)
+            ...(matchesVisibleWhen(node.visibleWhen, props.runtimeState, props.formValues)
               ? {}
               : { runtimeHidden: true }),
             state: reading?.state ?? 'offline',
@@ -590,7 +601,7 @@ function setListProperty(property: PropertyContribution, value: unknown[]) {
 
 function setProperty(property: PropertyContribution, event: Event) {
   if (!selected.value || !editing.value) return
-  const input = event.target as HTMLInputElement
+  const input = event.target as HTMLInputElement | HTMLTextAreaElement
   // 数字属性的空串/非法字符经 Number 会变 NaN，写进配置后校验通不过，直接忽略这次输入。
   if (
     property.kind === 'number' &&
@@ -598,14 +609,25 @@ function setProperty(property: PropertyContribution, event: Event) {
   ) {
     return
   }
-  const value =
-    property.kind === 'boolean'
-      ? input.checked
-      : property.kind === 'number'
-        ? Number(input.value)
-        : property.kind === 'select'
-          ? property.options?.find((option) => String(option.value) === input.value)?.value
-          : input.value
+  let value: unknown
+  if (property.kind === 'json') {
+    // JSON 属性在面板里是文本：解析失败原样留在框里，只把错误报到面板，不写坏配置。
+    try {
+      value = JSON.parse(input.value)
+    } catch {
+      error.value = property.label + '：' + t('errors.invalidJson')
+      return
+    }
+  } else {
+    value =
+      property.kind === 'boolean'
+        ? (input as HTMLInputElement).checked
+        : property.kind === 'number'
+          ? Number(input.value)
+          : property.kind === 'select'
+            ? property.options?.find((option) => String(option.value) === input.value)?.value
+            : input.value
+  }
   try {
     const patch = property.apply?.(value, selected.value) ?? {
       config: { ...selected.value.config, [property.key]: value }
@@ -999,6 +1021,7 @@ function openFile(event: Event) {
             :highlight-node="highlightNode"
             :show-fill="!editing"
             :page-data="pageData"
+            :form-values="formValues"
             :readings="readings"
             :fit-mode="canvasFitMode"
             @event="dispatchEvent"

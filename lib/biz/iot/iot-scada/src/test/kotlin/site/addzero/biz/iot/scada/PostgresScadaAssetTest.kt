@@ -113,7 +113,7 @@ class PostgresScadaAssetTest {
                     } finally { contenders.shutdownNow() }
                     val beforePreview = store.state()
                     val runtimeBefore = runtime.view()
-                    val preview = ScadaAssetPreview(store, TelemetryQueries(database), NodeScadaEvaluator(ScadaNodeSettings()))
+                    val preview = ScadaAssetPreview(store, TelemetryQueries(database), NodeScadaEvaluator(ScadaNodeSettings()), ScadaApiVariableSampler())
                     val draft = command.copy(id = saved.id, expectedRevision = "2", content = command.content + ("value" to 55))
                     val result = runBlocking { preview.evaluate(ScadaPreviewInput(draft)) }
                     assertEquals(55, result.result.value)

@@ -71,16 +71,16 @@ internal fun validateVariableEngineering(content: Map<String, Any?>, type: Strin
 }
 
 /**
- * 设备采集换算：工程量 = 系数 × 原始值 + 偏移。
- * 只对数值型设备变量开放：内部变量与计算变量的值本身就是工程量，配置换算会掩盖真实来源。
+ * 原始量换算：工程量 = 系数 × 原始值 + 偏移。
+ * 设备点位与接口取值都是原始量；内部变量与计算变量的值本身就是工程量，配置换算会掩盖真实来源。
  */
 private fun validateVariableScaling(content: Map<String, Any?>, engineering: Map<*, *>, type: String?) {
     val scaled = engineering.containsKey("scale") || engineering.containsKey("offset")
     if (!scaled) {
         return
     }
-    if (content["source"] != "DEVICE" || type != "number") {
-        throw ValidationException("只有数值型设备变量可以配置换算系数与偏移")
+    if (content["source"] !in setOf("DEVICE", "API") || type != "number") {
+        throw ValidationException("只有数值型设备点位或接口变量可以配置换算系数与偏移")
     }
     val scale = engineering["scale"]?.let { scaling(it, "换算系数") }
     engineering["offset"]?.let { scaling(it, "换算偏移") }

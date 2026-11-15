@@ -45,7 +45,7 @@ class ScadaSourceArtifactImportTest {
         val bundle = ScadaBundle(SCADA_BUNDLE_FORMAT, 1, "0", 0, incoming, emptyMap())
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("source-artifacts.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { dataSource ->
-            DatabaseRuntime.migrate(dataSource, config)
+            migrateScadaTestDatabase(dataSource, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(dataSource, context)
             val store = ScadaAssetStore(database, context)
@@ -59,7 +59,7 @@ class ScadaSourceArtifactImportTest {
                     val flows = ScadaFlowService(store, reader, sessions, evaluator, telemetry)
                     val controller = IotScadaAssetController(
                         store, ScadaRuntimeStore(database, store, context),
-                        ScadaAssetPreview(store, telemetry, evaluator), flows,
+                        ScadaAssetPreview(store, telemetry, evaluator, ScadaApiVariableSampler()), flows,
                         ScadaActionService(store, reader, sessions, flows),
                         ScadaPageStore(database, context, store),
                     )

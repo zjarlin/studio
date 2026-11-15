@@ -359,16 +359,18 @@ function open(id: string) {
     alarmHi: String((config.alarm as { hi?: number } | undefined)?.hi ?? ''),
     alarmHihi: String((config.alarm as { hihi?: number } | undefined)?.hihi ?? ''),
     alarmDeadband: String((config.alarm as { deadband?: number } | undefined)?.deadband ?? 0),
-    expression: config.expression ?? '',
-    api: config.api ?? '',
-    path: config.path ?? '',
+    // 资产内容来自数据库，字段类型不可信：文本字段一律 String() 归一，
+    // 否则一条非字符串的旧数据会让整张表单的 trim() 在打开时就抛错。
+    expression: String(config.expression ?? ''),
+    api: String(config.api ?? ''),
+    path: String(config.path ?? ''),
     params: (config.params as string[] | undefined)?.join(', ') ?? 'x',
     paramTypes:
       Object.entries((config.paramTypes as Record<string, string> | undefined) ?? {})
         .map(([name, type]) => `${name}:${type}`)
         .join(', ') ?? '',
-    body: config.body ?? '',
-    returns: config.returns ?? 'number'
+    body: String(config.body ?? ''),
+    returns: String(config.returns ?? 'number')
   })
   baseline.value = JSON.stringify(form)
 }

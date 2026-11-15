@@ -56,6 +56,8 @@ import { resolveSymbolComponent } from './symbol-components.mjs'
 import { decorationBox, decoratePalette, decoratedFill } from './decoration.mjs'
 import type { DrawingDecoration } from './decoration.d.mts'
 import { PAGE_LAYOUT_CODES } from '../plugins/page-widgets/page-widgets.mjs'
+import { FORM_WIDGET_CODES } from '../plugins/form-widgets/form-widgets.mjs'
+import type { FormValuesByNode } from './runtime-state.d.mts'
 import {
   canvasPalette,
   detectCanvasTheme,
@@ -90,6 +92,11 @@ const props = withDefaults(
     /** 宿主注入的页面数据，按节点 ID 提供；页面控件只读消费。 */
     pageData?: Record<string, Record<string, unknown>>
     readings?: Record<string, DrawingReading>
+    /**
+     * 运行态表单快照（按图元 id）：图元被条件隐藏后再显示时，用它把已填的值放回组件。
+     * 只在运行态传入；设计态没有表单仓库。
+     */
+    formValues?: FormValuesByNode
     /** 自动适配策略：工作台铺满视口用 cover；显式「适应画布」仍回到 contain。 */
     fitMode?: 'contain' | 'cover' | 'width'
     /** 源码图元原生合成可显式关闭；逐帧动画需由宿主明确开启。 */
@@ -103,6 +110,7 @@ const props = withDefaults(
     showFill: false,
     highlightNode: '',
     pageData: () => ({}),
+    formValues: () => ({}),
     fitMode: 'contain'
   }
 )
@@ -171,7 +179,9 @@ const viewport = ref({ x: 0, y: 0, scale: 1 })
 const geometryVersion = ref(0)
 const registryVersion = ref(0)
 const unsubscribeRegistry = subscribeRegistry(() => registryVersion.value++)
-const layoutCodes = new Set<string>(PAGE_LAYOUT_CODES)
+// 业务页层：布局图元与运行态表单图元都按容器像素渲染，不跟随画布缩放。
+// 表单控件被 fit 缩放后会比生成页小一圈（实测行高 36px vs 41px），所以两者同一层。
+const pageLayerCodes = new Set<string>([...PAGE_LAYOUT_CODES, ...FORM_WIDGET_CODES])
 const composition = computed(() => {
   void registryVersion.value
   return compositionLayers(props.scene, props.catalog, { hasComponent: key => !!resolveSymbolComponent(key) })
@@ -232,7 +242,12 @@ const mountedNodes = computed(() => {
         ...overlayGeometry(node),
         width: symbol.width,
         height: symbol.height,
-        data: props.pageData?.[node.id],
+        // 表单图元的值来自运行态仓库而不是页面取数：隐藏再显示时组件会重建，
+        // 只认 `initialValues` 会把用户填过的内容丢掉。
+        data: FORM_WIDGET_CODES.includes(node.symbol)
+          ? ((props.formValues?.[node.id] as { values?: Record<string, unknown> } | undefined)
+              ?.values ?? props.pageData?.[node.id])
+          : props.pageData?.[node.id],
         interactive: !editable && !composition.value.parents.has(node.id)
       }
     ]
@@ -241,7 +256,7 @@ const mountedNodes = computed(() => {
 const componentNodes = computed(() =>
   props.editing
     ? mountedNodes.value
-    : mountedNodes.value.filter((item) => (!layoutCodes.has(String(item.node.symbol)) || composition.value.parents.has(item.node.id)))
+    : mountedNodes.value.filter((item) => (!pageLayerCodes.has(String(item.node.symbol)) || composition.value.parents.has(item.node.id)))
 )
 
 /**
@@ -489,7 +504,7 @@ const sharedPeers = computed(() => {
 const runtimeLayoutNodes = computed(() =>
   props.editing
     ? []
-    : mountedNodes.value.filter((item) => layoutCodes.has(String(item.node.symbol)) && !composition.value.parents.has(item.node.id))
+    : mountedNodes.value.filter((item) => pageLayerCodes.has(String(item.node.symbol)) && !composition.value.parents.has(item.node.id))
 )
 const renderDisposers: Array<() => void> = []
 let renderGeneration = 0
@@ -624,8 +639,8 @@ function fillBar(node: { fillFraction?: number }, chrome: { track: string; accen
   return group
 }
 
-// 运行转速：只有位号或 FBD `data:speed` 给出转速时才有值；额定转速只当分母，
-// 采不到就不画，避免把铭牌参数画成实时读数。文字与比例条画在图元上方。
+// 运行转速：只有 FBD `data:speed`（数据源块绑定位号后经连线喂入）投影出转速时才有值；
+// 额定转速只当比例条的分母，采不到就不画，避免把铭牌参数画成实时读数。文字与比例条画在图元上方。
 function speedBadge(
   node: { speed?: number; config?: Record<string, unknown> },
   width: number,

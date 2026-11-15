@@ -16,6 +16,8 @@ class ScadaVariableRuntime(
     private val telemetry: TelemetryQueries,
     private val evaluator: ScadaEvaluator,
     private val context: CallContextProvider,
+    /** 接口变量按租户运行周期预取一次；求值器只消费快照，不发请求。 */
+    private val apiSampler: ScadaApiVariableSampler,
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
     private val permits = Semaphore(4)
@@ -50,8 +52,17 @@ class ScadaVariableRuntime(
     private suspend fun evaluate(claim: ScadaRuntimeClaim) {
         var failure: String? = null
         val values = try {
-            val observations = context.withCallContext(null, claim.tenantId) { observations(claim) }
-            val input = assemblyMapper.writeValueAsString(mapOf("assets" to claim.assets, "observations" to observations, "now" to System.currentTimeMillis()))
+            val (observations, apiValues) = context.withCallContext(null, claim.tenantId) {
+                observations(claim) to apiSampler.sample(claim.assets)
+            }
+            val input = assemblyMapper.writeValueAsString(
+                mapOf(
+                    "assets" to claim.assets,
+                    "observations" to observations,
+                    "apis" to apiValues,
+                    "now" to System.currentTimeMillis(),
+                ),
+            )
             val output = evaluator.evaluate(input)
             assemblyMapper.readValue(output, Array<ScadaVariableReading>::class.java).toList()
         } catch (error: CancellationException) {

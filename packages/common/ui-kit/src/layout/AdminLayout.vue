@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, ref, watch } from 'vue'
+import { computed, onMounted, provide, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { appConfig, settings } from '@ui-kit/host/config'
 import { getVisitTenantId, getSessionState } from '@ui-kit/utils/auth'
@@ -8,9 +8,10 @@ import { homePage } from '@ui-kit/host/router'
 import { useMenuNavigation } from '@ui-kit/features/navigation/useMenuNavigation'
 import { getNoCachePaths, menuAccessPending, menuAssemblyError } from '@ui-kit/features/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
-import type { NavigationItem as MenuItem } from '@ui-kit/components/NavigationMenu'
-import SidebarMenuAdminLayer from './SidebarMenuAdminLayer.vue'
-import { useSidebarMenuSort } from '@studio/system/system-user/src/components/sidebar-menu-admin'
+import type {
+    NavigationItem as MenuItem,
+    NavigationMove
+} from '@ui-kit/components/NavigationMenu'
 import { toMenuItem } from './menuItems.ts'
 import TagsView from './TagsView.vue'
 import { cacheKeyOf, cacheQueryKeysOf, tabKeyOf } from './pageTabs.mjs'
@@ -24,6 +25,23 @@ import ShellHeader from './ShellHeader.vue'
 import ShellFooter from './ShellFooter.vue'
 import { useShellLayout } from './useShellLayout.ts'
 
+interface SidebarMenuAdminHandle {
+    open: (item: MenuItem, event: MouseEvent) => void
+}
+
+interface SidebarMenuSort {
+    canDrag: (item: MenuItem) => boolean
+    canDrop: (move: NavigationMove) => boolean
+    move: (move: NavigationMove) => void | Promise<void>
+}
+
+/** 宿主注入具体系统能力；共享壳本身不依赖 system 页面包。 */
+const props = defineProps<{
+    tenantSelector?: Component
+    sidebarMenuAdmin?: Component
+    createSidebarMenuSort?: (onSaved: () => void | Promise<void>) => SidebarMenuSort
+}>()
+
 const { navigation, navigationError, refreshNavigation } = useMenuNavigation()
 // 侧栏菜单的唯一实现在 @ui-kit/components/NavigationMenu；导航树到菜单项的映射见 ./menuItems。
 const menuItems = computed<MenuItem[]>(() => navigation.value.map(toMenuItem))
@@ -35,12 +53,15 @@ const reloadNavigationInBackground = () => {
     void refreshNavigation({ reload: true })
 }
 const reloadNavigation = () => refreshNavigation({ reload: true })
-const menuSort = useSidebarMenuSort(reloadNavigation)
-
-// 侧栏快捷管理：装配收在 SidebarMenuAdminLayer，这里只负责把右键命中的节点交给它。
-const sidebarMenuAdmin = ref<InstanceType<typeof SidebarMenuAdminLayer>>()
+// 没有注入菜单排序能力时保持只读导航，渲染层仍可复用。
+const menuSort = props.createSidebarMenuSort?.(reloadNavigation) ?? {
+    canDrag: () => false,
+    canDrop: () => false,
+    move: () => undefined
+}
+const sidebarMenuAdminRef = ref<SidebarMenuAdminHandle>()
 const openContextMenu = (item: MenuItem, event: MouseEvent) =>
-    sidebarMenuAdmin.value?.open(item, event)
+  sidebarMenuAdminRef.value?.open(item, event)
 
 providePageAgent()
 const agentIdentity = computed(() => {
@@ -70,7 +91,7 @@ const pageTitle = computed(() => {
     return t(String(route.meta.titleKey || 'app.home'))
 })
 // 登录页等壳外页面不挂租户切换器；组件自身再按权限收敛（无 `GET:/system/tenant/**` 不渲染）。
-const showTenantSelect = computed(() => !route.meta.public)
+const showTenantSelect = computed(() => Boolean(props.tenantSelector) && !route.meta.public)
 const { collapsed, isMobile, mobileMenuOpen, fullscreen, toggleMenu, toggleFullscreen, closeMobileMenu } =
     useShellLayout()
 const settingsVisible = ref(false)
@@ -146,7 +167,7 @@ onMounted(() => {
             @select="(id: string) => router.push(id)" @move="menuSort.move" @contextmenu="openContextMenu" />
 
         <div class="app-main">
-            <ShellHeader :collapsed="collapsed" :is-mobile="isMobile" :fullscreen="fullscreen"
+            <ShellHeader :tenant-selector="tenantSelector" :collapsed="collapsed" :is-mobile="isMobile" :fullscreen="fullscreen"
                 :show-breadcrumb="settings.showBreadcrumb" :show-tenant-select="showTenantSelect"
                 :route-path="route.path" :route-full-path="route.fullPath" :page-title="pageTitle"
                 :agent-identity="agentIdentity" @toggle-menu="toggleMenu" @toggle-fullscreen="toggleFullscreen"
@@ -170,6 +191,7 @@ onMounted(() => {
             <ShellFooter v-if="settings.showFooter" :footer="settings.footer" :title="title" />
         </div>
         <SettingsDrawer v-model="settingsVisible" />
-        <SidebarMenuAdminLayer ref="sidebarMenuAdmin" :on-saved="reloadNavigation" />
+        <component :is="sidebarMenuAdmin" v-if="sidebarMenuAdmin" ref="sidebarMenuAdminRef"
+            :on-saved="reloadNavigation" />
     </div>
 </template>

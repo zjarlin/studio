@@ -125,6 +125,13 @@ function blankContent(id: string, name: string): ScreenContent {
   }
 }
 
+/** 首次读取资产库前补齐当前租户的页面接口声明；服务端保证只补缺失项。 */
+export async function ensureDefaultScadaApis(): Promise<void> {
+  await canvasRequest().post<ScadaAssetStateResponse>({
+    url: '/iot/scada-asset/default-apis'
+  })
+}
+
 /**
  * 创建画面存储适配器。
  *

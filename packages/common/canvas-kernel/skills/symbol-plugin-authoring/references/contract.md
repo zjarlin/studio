@@ -23,7 +23,8 @@
 
 ## PropertyContribution
 
-- `key`、`label`、`kind` 必填；kind 为 `text`、`number`、`select`、`color`、`boolean`、`binding`。
+- `key`、`label`、`kind` 必填；kind 为 `text`、`number`、`select`、`color`、`boolean`、`binding`、`list`、`id`、`json`。
+`json` 表示整段结构（如表单规则数组）：保存期只校验纯 JSON 与大小上限，不按标量裁剪。
 - `default`、`options`、`group` 用于 schema 化属性面板。
 - `apply(value, node)` 是可选纯函数，只返回节点补丁，不直接修改传入节点。
 
@@ -35,7 +36,8 @@
 
 ## NodeDataRequest
 
-- `{ nodeId, kind, params }`；`kind` 取 `query`、`reset`、`refresh`、`select`、`action`。
+- `{ nodeId, kind, params }`；`kind` 取 `query`、`refresh`、`select`、`reset`、`action`、`category`、`submit`。
+`submit` 表示控件已自行完成校验并请求宿主落库（例如表单图元提交），值在 `params` 里，内核不解释其结构。
 - 内核只把请求带上节点标识逐层转发给宿主；宿主负责鉴权、接口调用、错误提示与变更动作执行，控件不得直接访问网络。
 - 宿主通过 `pageData` 按节点 ID 注入渲染数据；失败必须在数据里显式暴露（例如 `status: 'error'` 与 `error` 文本），不得静默成空数据。
 

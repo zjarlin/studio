@@ -76,6 +76,12 @@ importers:
       '@vue/babel-plugin-jsx':
         specifier: 2.0.1
         version: 2.0.1(@babel/core@7.29.13)
+      '@zjarlin/column-browser':
+        specifier: workspace:*
+        version: link:../../common/column-browser
+      '@zjarlin/icon-rail':
+        specifier: workspace:*
+        version: link:../../common/icon-rail
       '@zjarlin/online-openapi-ui':
         specifier: workspace:*
         version: link:../../common/online-openapi
@@ -291,12 +297,6 @@ importers:
       '@zjarlin/system-api':
         specifier: workspace:*
         version: link:../../system/system-api
-      '@zjarlin/system-tenant-ui':
-        specifier: workspace:*
-        version: link:../../system/system-tenant
-      '@zjarlin/system-user-ui':
-        specifier: workspace:*
-        version: link:../../system/system-user
       '@zxcvbn-ts/core':
         specifier: ^3.0.4
         version: 3.0.4

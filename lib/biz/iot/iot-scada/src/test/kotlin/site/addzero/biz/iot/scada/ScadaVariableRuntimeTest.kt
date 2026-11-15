@@ -26,7 +26,7 @@ class ScadaVariableRuntimeTest {
             assertEquals("DISABLED", store.view().status)
             store.configure(ScadaRuntimeConfiguration("3", true, 1000, true, 30))
             val evaluator = NodeScadaEvaluator(ScadaNodeSettings())
-            val runtime = ScadaVariableRuntime(store, TelemetryQueries(database), evaluator, context)
+            val runtime = ScadaVariableRuntime(store, TelemetryQueries(database), evaluator, context, ScadaApiVariableSampler())
             val job = launch { runtime.run() }
             try {
                 // 等待数据库出现第二轮，而不调用页面或运行读取 API 驱动计算。
@@ -254,7 +254,7 @@ class ScadaVariableRuntimeTest {
     private suspend fun fixture(directory: Path, test: suspend (AssemblyDatabase, ScadaTestContext, ScadaAssetStore, ScadaRuntimeStore) -> Unit) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("runtime.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
         DatabaseRuntime.createDataSource(config).use { source ->
-            DatabaseRuntime.migrate(source, config)
+            migrateScadaTestDatabase(source, config)
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             val assets = ScadaAssetStore(database, context)

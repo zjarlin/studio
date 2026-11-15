@@ -2,6 +2,25 @@
 
 通过 `public.ts` 暴露 `installAssemblyPanels()`（内部 `install.ts`）注册 `iot.assembly.*`，由元数据生成详情页加载。`useAssembly.ts` 管理共享草稿和修订；模型、装配、接入（连接 + 点位）、动作、事件、实时数据和采集历史分别由单一职责面板维护；设备模拟不在应用内，统一使用独立部署的 ProtoForge。所有根对象 ID 用字符串传输。
 
+## 目录边界
+
+根目录只保留页面编排、安装入口和公共导出；具体能力按下表就近维护。跨目录优先依赖 `shared/` 中的共享类型与用例，不直接穿透另一个目录的内部组件。
+
+| 目录 | 职责 |
+| --- | --- |
+| `access/` | 本体与组件实例的接入编排、连接/点位聚合和隔离范围 |
+| `authoring/` | 产品与设备共用的编写流程和草稿编排 |
+| `components/` | 组件库、成套清单和装配选择 |
+| `connection/` | 连接向导、传输端点、SSH 隧道与连接校验 |
+| `control/` | 动作与事件编辑 |
+| `history/` | 采集历史查询与时间窗口 |
+| `modbus/` | Modbus 地址显示口径、映射表和协议参数 |
+| `observations/` | 实时采集、样本展示和值编辑 |
+| `shared/` | 共享类型、消息、总草稿状态与跨目录用例 |
+| `thing-model/` | 物模型编辑、导入导出、版本库与单元格控件 |
+
+`access ↔ connection ↔ modbus` 仍共享连接槽位和协议决策，`authoring ↔ shared ↔ thing-model` 仍共享草稿/模型工具，因此本轮只完成文件级解耦与目录归位，没有把它们伪装成独立包。后续抽 contract 时，连接描述应由 `connection` 拥有，Modbus 只负责寄存器映射，`access` 只负责把实例、连接和点位串起来。
+
 菜单实际入口为 `IotDevice/index` 和 `IotProduct/index`；不可手改生成页。新面板复用 `/iot/{device|product}/assembly` 聚合接口，协议与驱动来自 `/capabilities`，不使用协议数据库字典。
 
 设备详情默认进入实时采集页，列表只展示常用识别字段与产品归属；列可见性、筛选顺序和默认页签由 PG 元数据维护。实时页显示连接状态、点位标题/单位、采集质量与本地时间，可暂停自动刷新或手动读取。刷新失败保留最后成功数据并显示错误、暂停轮询；离开页面后不再调度刷新。只读设备不展示空的写入控制区，操作请求标识继续按原规则复用。
@@ -77,4 +96,4 @@ AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预�
 
 旧产品由 `LegacyProductSetup` 显式转换：归属和协议唯一的基础属性映射可以保留；高级换算、动作、事件或歧义映射计入确认框的重配数量，禁止静默猜测。转换只修改草稿，顶部保存才落库；已有设备及历史不受影响。未转换的旧产品不能继续复制现场连接。
 
-验证入口：`node ui/scripts/access-instances.e2e.mjs`、`node ui/scripts/protocol-setup.e2e.mjs`、`node --test ui/scripts/connection-endpoint.test.mjs ui/scripts/product-template.test.mjs`、`node --test packages/biz/iot/src/views/iot/assembly/instanceScope.test.mjs packages/biz/iot/src/views/iot/assembly/connectionValidation.test.mjs`、`./studio/kotlin test -m iot-assembly`。浏览器用例使用真实组件和隔离 API 替身；后端集成测试实际执行迁移和保存，不等于真实设备通信验收。
+验证入口：`node ui/scripts/access-instances.e2e.mjs`、`node ui/scripts/protocol-setup.e2e.mjs`、`node --test ui/scripts/connection-endpoint.test.mjs ui/scripts/product-template.test.mjs`、`node --test packages/biz/iot/src/views/iot/assembly/access/instanceScope.test.mjs packages/biz/iot/src/views/iot/assembly/connection/connectionValidation.test.mjs`、`./studio/kotlin test -m iot-assembly`。浏览器用例使用真实组件和隔离 API 替身；后端集成测试实际执行迁移和保存，不等于真实设备通信验收。

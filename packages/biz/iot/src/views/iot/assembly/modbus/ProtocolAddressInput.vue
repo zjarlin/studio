@@ -1,0 +1,123 @@
+<template>
+  <el-input v-model="model" :disabled="disabled" :placeholder="placeholder">
+    <template v-if="supported" #append><el-tooltip :content="`配置${label}`"><el-button :icon="Setting" :disabled="disabled || !connection" :aria-label="`配置${label}`" @click="open" /></el-tooltip></template>
+  </el-input>
+  <el-dialog v-model="visible" :title="`${label} · ${propertyTitle}`" width="min(640px, calc(100vw - 24px))" top="6vh" class="protocol-address-dialog" append-to-body destroy-on-close>
+    <div v-if="connection" class="address-body">
+      <div class="address-context"><strong>{{ connection.name }}</strong><el-tag size="small">{{ connection.protocolCode }}</el-tag><el-tag size="small" type="info">{{ connection.driverId }}</el-tag></div>
+      <div v-if="schema" class="property-context">
+        <span class="property-context-label">物模型</span>
+        <el-tag size="small" effect="plain">{{ schema.type || '未声明类型' }}</el-tag>
+        <el-tag v-if="schema.unit" size="small" effect="plain">单位 {{ schema.unit }}</el-tag>
+        <el-tag v-if="schema.enum" size="small" effect="plain">枚举 {{ schema.enum.length }} 项</el-tag>
+        <el-tag v-if="schema.minimum !== undefined || schema.maximum !== undefined" size="small" effect="plain">范围 {{ schema.minimum ?? '−∞' }} ~ {{ schema.maximum ?? '+∞' }}</el-tag>
+        <el-tag size="small" effect="plain">{{ schema.writeOnly ? '只写' : schema.readOnly ? '只读' : '可读写' }}</el-tag>
+      </div>
+      <el-segmented v-if="supported" v-model="mode" :options="[{ label: '结构化地址', value: 'structured' }, { label: '原始地址', value: 'raw' }]" class="mode" @change="switchMode" />
+      <el-form v-if="mode === 'structured' && fields" label-width="120px" class="address-form">
+        <ProtocolAddressFields v-model="fields" :connection="connection" :writable="!!writable" />
+      </el-form>
+      <el-input v-else v-model="raw" type="textarea" :rows="3" :placeholder="placeholder" />
+      <el-alert v-if="preview.error" :title="preview.error" type="error" :closable="false" class="preview" />
+      <el-form v-else label-width="120px" class="preview"><el-form-item label="协议地址"><el-input :model-value="preview.address" readonly /></el-form-item></el-form>
+    </div>
+    <template #footer><el-button @click="visible = false">取消</el-button><el-button type="primary" :disabled="!!preview.error" @click="apply">确定</el-button></template>
+  </el-dialog>
+</template>
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { Setting } from '@element-plus/icons-vue'
+import type { ConnectionConfiguration } from '../shared/types'
+import type { ProtocolAddress } from './protocolAddress'
+import { defaultAddress, parseProtocolAddress, renderProtocolAddress } from './protocolAddress'
+import ProtocolAddressFields from './ProtocolAddressFields.vue'
+
+const props = defineProps<{ connection?: ConnectionConfiguration; disabled?: boolean; placeholder?: string; propertyTitle: string; label: string; writable?: boolean; schema?: Record<string, any> }>()
+const model = defineModel<string | undefined>()
+const visible = ref(false)
+const mode = ref<'structured' | 'raw'>('structured')
+const fields = ref<ProtocolAddress>()
+const raw = ref('')
+const supported = computed(() => !!defaultAddress(props.connection?.protocolCode || ''))
+const preview = computed(() => {
+  if (mode.value === 'raw') {
+    return { address: raw.value.trim(), error: '' }
+  }
+  try {
+    if (!fields.value || !props.connection) {
+      throw new Error('请选择连接并配置地址')
+    }
+    return { address: renderProtocolAddress(fields.value, props.connection.driverId, props.writable), error: '' }
+  } catch (error) {
+    return { address: '', error: error instanceof Error ? error.message : String(error) }
+  }
+})
+function parse(text: string) {
+  const connection = props.connection!
+  return parseProtocolAddress(connection.protocolCode, connection.driverId, text)
+}
+function open() {
+  if (!props.connection || props.disabled) {
+    return
+  }
+  raw.value = model.value || ''
+  fields.value = raw.value ? parse(raw.value) : defaultAddress(props.connection.protocolCode, addressSchema(props.schema, props.writable))
+  mode.value = fields.value ? 'structured' : 'raw'
+  visible.value = true
+}
+function switchMode(value: string | number | boolean | undefined) {
+  if (value === 'raw') {
+    if (fields.value) {
+      try {
+        raw.value = renderProtocolAddress(fields.value, props.connection!.driverId, props.writable)
+      } catch {
+        // 无效草稿不覆盖先前的原始地址。
+      }
+    }
+    return
+  }
+  fields.value = parse(raw.value)
+  if (!fields.value && !raw.value) {
+    fields.value = defaultAddress(props.connection!.protocolCode, addressSchema(props.schema, props.writable))
+  }
+  if (!fields.value) {
+    mode.value = 'raw'
+  }
+}
+function apply() {
+  if (!preview.value.error) {
+    model.value = preview.value.address || undefined
+    visible.value = false
+  }
+}
+watch(() => [props.connection?.id, props.connection?.driverId, props.connection?.protocolCode, props.disabled], () => { visible.value = false })
+
+function addressSchema(schema: Record<string, any> | undefined, writable: boolean | undefined) {
+  if (!schema) return undefined
+  // The address editor needs value semantics, not just the JSON type.
+  return [
+    schema.type,
+    schema.format,
+    schema.unit,
+    schema.enum ? `enum(${schema.enum.length})` : '',
+    schema.minimum !== undefined ? `min=${schema.minimum}` : '',
+    schema.maximum !== undefined ? `max=${schema.maximum}` : '',
+    writable ? 'writable' : 'readable'
+  ].filter(Boolean).join(';')
+}
+</script>
+<style scoped>
+.address-context { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; overflow-wrap: anywhere; }
+.property-context { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -8px 0 16px; }
+.property-context-label { color: var(--el-text-color-secondary); font-size: 12px; }
+.mode { margin-bottom: 20px; }.preview { margin-top: 16px; }.address-form :deep(.el-select), .address-form :deep(.el-input-number) { width: 100%; }
+.address-body { max-height: calc(88vh - 150px); overflow-y: auto; padding-right: 4px; }
+@media (max-width: 600px) {
+  .address-form :deep(.el-form-item) { display: block; }
+  .address-form :deep(.el-form-item__label) { width: auto !important; justify-content: flex-start; }
+  .address-form :deep(.el-form-item__content) { margin-left: 0 !important; }
+  .address-form :deep(.el-segmented) { width: 100%; }
+  .address-form :deep(.el-segmented__item-label) { white-space: normal; }
+  .address-form :deep(.context) { margin-left: 0; }
+}
+</style>

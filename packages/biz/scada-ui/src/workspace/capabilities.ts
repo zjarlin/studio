@@ -7,6 +7,23 @@
 import type { Component } from 'vue'
 import type { WorkspaceTool } from './contracts'
 
+/**
+ * 表单图元提交的载荷：画布只回答「谁提交了什么」，
+ * 写到哪个业务接口由宿主决定，内核不猜后端契约。
+ */
+export interface FormSubmitPayload {
+  /** 提交时所在的画面实例 id；宿主用它区分多开画面。 */
+  viewId: string
+  /** 提交的表单图元 id（与 `visibleWhen` 里的 `<图元 id>#<字段名>` 同源）。 */
+  nodeId: string
+  /** 表单当前值表，已由运行态 formStore 合并过。 */
+  values: Record<string, unknown>
+  /** 图元原始请求参数，宿主自定义上下文（例如提交按钮来源）时使用。 */
+  params: Record<string, unknown>
+}
+
+export type FormSubmitHandler = (payload: FormSubmitPayload) => void | Promise<void>
+
 export interface CanvasWorkspaceCapabilities {
   /** 工作台可见工具；第一个作为默认工具。 */
   tools?: WorkspaceTool[]
@@ -34,10 +51,19 @@ export interface CanvasWorkspaceCapabilities {
    * 宿主不注入时齿轮照常显示，但点了没有任何反应——比分两套 UI 好。
    */
   categoryManager?: Component
+  /**
+   * 表单图元提交。
+   *
+   * 表单值只活在运行态（发布快照里没有用户输入），所以「提交去哪」只能由宿主决定。
+   * 不注入时运行态会明确提示「未配置提交接口」并保留已填的值，不静默吞掉提交流程。
+   */
+  formSubmit?: FormSubmitHandler
 }
 
 /** 布尔与工具类能力的默认值；`categoryManager` 是可选注入，没有默认实现。 */
-const defaults: Required<Omit<CanvasWorkspaceCapabilities, 'categoryManager'>> = {
+const defaults: Required<
+  Omit<CanvasWorkspaceCapabilities, 'categoryManager' | 'formSubmit'>
+> = {
   tools: ['drawing', 'workshop', 'variables', 'functions', 'devices', 'flows', 'run-link'],
   bundles: true,
   archivedViews: true,
@@ -57,9 +83,9 @@ export function configureCanvasWorkspace(capabilities: CanvasWorkspaceCapabiliti
 }
 
 export function canvasWorkspaceCapabilities(): Required<
-  Omit<CanvasWorkspaceCapabilities, 'categoryManager'>
+  Omit<CanvasWorkspaceCapabilities, 'categoryManager' | 'formSubmit'>
 > &
-  Pick<CanvasWorkspaceCapabilities, 'categoryManager'> {
+  Pick<CanvasWorkspaceCapabilities, 'categoryManager' | 'formSubmit'> {
   // 宿主仍可能声明旧工具名（symbols / apis）：统一映射到工作台入口，
   // 顶部两个页签由 workshopTab 区分，不靠工具名。
   const legacy: Record<string, WorkspaceTool> = { symbols: 'workshop', apis: 'workshop' }

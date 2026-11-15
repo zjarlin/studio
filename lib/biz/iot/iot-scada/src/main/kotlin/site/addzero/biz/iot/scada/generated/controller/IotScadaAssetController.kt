@@ -107,6 +107,10 @@ class IotScadaAssetController(
             val response = store.apiContent(code)
             call.respond(response)
         }
+        post("/default-apis") {
+            val response = store.ensureDefaultApis()
+            call.respond(response)
+        }
         get("/state") {
             val response = store.state()
             call.respond(response)

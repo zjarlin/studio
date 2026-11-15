@@ -26,7 +26,23 @@ function loadOverrides(output, records) {
   return overrides
 }
 
-// 调整宿主核心时不重新定义405基线；发生漂移则读取逐字校验过的原始归档。
+// 已登记源码发生漂移或被验收后删除时，只从逐字校验过的原始归档恢复。
+function readArchivedSource(output, manifest, record, file, binary) {
+  const entry = manifest.entries.find((entry) => entry.files.some((source) => source.path === file))
+  const archivePath = entry && [path.join(output, entry.package), path.join(path.dirname(output), entry.package)].find(fs.existsSync)
+  if (!archivePath) { throw new Error(`原稿已变化或删除且缺少归档：${file}`) }
+  const sourcePackage = JSON.parse(fs.readFileSync(archivePath, 'utf8'))
+  const archived = Array.isArray(sourcePackage?.files) ? sourcePackage.files.find((source) => source?.path === file) : undefined
+  if (!archived || typeof archived.content !== 'string' || (binary ? archived.encoding !== 'base64' : archived.encoding)) {
+    throw new Error(`原稿归档格式无效：${file}`)
+  }
+  const content = binary ? Buffer.from(archived.content, 'base64') : archived.content
+  if (binary && content.toString('base64') !== archived.content) { throw new Error(`原稿归档格式无效：${file}`) }
+  if (hash(content) !== record.sha256) { throw new Error(`原稿归档hash不匹配：${file}`) }
+  return { content: archived.content, restored: true, archive: path.relative(output, archivePath), ...(binary ? { encoding: 'base64' } : {}) }
+}
+
+// 显式覆盖稿必须继续存在且hash匹配，不能静默回退到旧基线。
 export function createArchiveReader(root, output, manifest) {
   const records = new Map(manifest.sources.map((source) => [source.path, source]))
   const overrides = loadOverrides(output, records)
@@ -36,9 +52,17 @@ export function createArchiveReader(root, output, manifest) {
     if (cache.has(cacheKey)) { return cache.get(cacheKey) }
     if (!binary && /\.(?:png|gif|jpe?g|webp|ico|woff2?|ttf|pdf)$/i.test(file)) { throw new Error(`binary-asset-provider-required:${file}`) }
     const record = records.get(file)
-    const actual = fs.readFileSync(path.join(root, file), binary ? undefined : 'utf8')
-    const actualHash = hash(actual)
     const override = overrides.get(file)
+    let actual
+    try {
+      actual = fs.readFileSync(path.join(root, file), binary ? undefined : 'utf8')
+    } catch (error) {
+      if (error.code !== 'ENOENT' || !record || override) { throw error }
+      const result = readArchivedSource(output, manifest, record, file, binary)
+      cache.set(cacheKey, result)
+      return result
+    }
+    const actualHash = hash(actual)
     if (override && actualHash !== override.sha256) { throw new Error(`源码覆盖hash不匹配：${file}`) }
     if (override || !record || actualHash === record.sha256) {
       const result = { content: binary ? actual.toString('base64') : actual, restored: false, ...(binary ? { encoding: 'base64' } : {}) }
@@ -46,12 +70,7 @@ export function createArchiveReader(root, output, manifest) {
       cache.set(cacheKey, result)
       return result
     }
-    const entry = manifest.entries.find((entry) => entry.files.some((source) => source.path === file))
-    const archivePath = entry && [path.join(output, entry.package), path.join(path.dirname(output), entry.package)].find(fs.existsSync)
-    if (!archivePath) { throw new Error(`原稿已变化且缺少归档：${file}`) }
-    const archived = JSON.parse(fs.readFileSync(archivePath, 'utf8')).files.find((source) => source.path === file)
-    if (!archived || (binary ? archived.encoding !== 'base64' : archived.encoding) || hash(binary ? Buffer.from(archived.content, 'base64') : archived.content) !== record.sha256) { throw new Error(`原稿归档hash不匹配：${file}`) }
-    const result = { content: archived.content, restored: true, archive: path.relative(output, archivePath), ...(binary ? { encoding: 'base64' } : {}) }
+    const result = readArchivedSource(output, manifest, record, file, binary)
     cache.set(cacheKey, result)
     return result
   }

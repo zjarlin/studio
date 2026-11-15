@@ -73,8 +73,6 @@
     "@zjarlin/devtools": "workspace:*",
     "@zjarlin/page-agent": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
-    "@zjarlin/system-tenant-ui": "workspace:*",
-    "@zjarlin/system-user-ui": "workspace:*",
     "@zxcvbn-ts/core": "^3.0.4",
     "axios": "^1.9.0",
     "cropperjs": "^1.6.1",

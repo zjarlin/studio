@@ -16,6 +16,8 @@ class ScadaAssetPreview(
     private val store: ScadaAssetStore,
     private val telemetry: TelemetryQueries,
     private val evaluator: ScadaEvaluator,
+    /** 试算也要把接口变量的真实取值带进解释器，否则会永远报 MISSING。 */
+    private val apiSampler: ScadaApiVariableSampler,
 ) {
     private val permits = Semaphore(2)
 
@@ -29,9 +31,11 @@ class ScadaAssetPreview(
             throw AuthorizationException("控制逻辑引用了当前租户外的设备")
         }
         val observations = devices.associateWith { telemetry.latest(AssemblyOwner(AssemblyKind.DEVICE, it)) }
+        // 控制逻辑只引用声明的变量；按变量标识缩小接口变量的预取范围。
+        val apis = apiSampler.sample(state.assets, controlVariables(state.resource.content))
         val now = System.currentTimeMillis()
-        val request = definition + mapOf("action" to "control-preview", "observations" to observations, "now" to now,
-            "state" to input.state, "singleStep" to input.singleStep)
+        val request = definition + mapOf("action" to "control-preview", "observations" to observations, "apis" to apis,
+            "now" to now, "state" to input.state, "singleStep" to input.singleStep)
         val output = evaluator.evaluate(assemblyMapper.writeValueAsString(request))
         val result = assemblyMapper.readValue(output, ScadaPreviewResult::class.java)
         ScadaPreviewView(state.revision, now, result)
@@ -43,9 +47,16 @@ class ScadaAssetPreview(
         val devices = resources.filter { it.kind == "VARIABLE" && it.content["source"] == "DEVICE" }
             .mapNotNull { it.content["deviceId"] as? String }.filter { it in state.devices }.toSet()
         val observations = devices.associateWith { telemetry.latest(AssemblyOwner(AssemblyKind.DEVICE, it)) }
+        // 试算接口变量本身时只取它；表达式与函数可能引用任意变量，按全部接口变量预取。
+        val target = if (state.resource.kind == "VARIABLE" && state.resource.content["source"] == "API") {
+            setOf(state.resource.id)
+        } else {
+            null
+        }
+        val apis = apiSampler.sample(resources, target)
         val now = System.currentTimeMillis()
         val data = mapOf("action" to "preview", "assets" to state.assets, "resource" to state.resource,
-            "arguments" to input.arguments, "observations" to observations, "now" to now)
+            "arguments" to input.arguments, "observations" to observations, "apis" to apis, "now" to now)
         val encoded = assemblyMapper.writeValueAsString(data)
         val output = evaluator.evaluate(encoded)
         val result = assemblyMapper.readValue(output, ScadaPreviewResult::class.java)

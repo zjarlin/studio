@@ -8,6 +8,7 @@
 // 图元合并、接口过滤都由各自的消费方决定。
 import { reactive, watch } from 'vue'
 import { canvasIdentityRevision } from '../host/identity'
+import { ensureDefaultScadaApis } from './asset-client'
 import { scadaClient } from './desktop'
 import type { ScadaResource } from './view-store'
 
@@ -41,7 +42,8 @@ export function resetScadaAssets(): void {
 /**
  * 读取资产库。
  *
- * 并发调用共享同一个请求；已加载过就直接返回缓存，除非 `force`。
+ * 首次请求先补齐当前租户的默认页面接口，再读取资产；并发调用共享同一个请求。
+ * 已加载过就直接返回缓存，除非 `force`。
  * 失败不写 `loaded`，下一次调用会自己重试。
  */
 export async function loadScadaAssets(force = false): Promise<ScadaResource[]> {
@@ -52,6 +54,7 @@ export async function loadScadaAssets(force = false): Promise<ScadaResource[]> {
   scadaAssetsState.error = ''
   inflight = (async () => {
     try {
+      await ensureDefaultScadaApis()
       const state = await scadaClient.scadaViews({ action: 'assets' })
       const assets = state.assets ?? []
       if (current === generation) applyScadaAssets(assets)

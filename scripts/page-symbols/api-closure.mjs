@@ -4,7 +4,7 @@ import fs from 'node:fs'
  * 接口库闭环统计：源码调用 → 已登记 API 资产 → 浏览器里真的发出过请求。
  *
  * 三个环节各自可证：
- * 1. 调用清单来自 host-api-assets.json 的 mappings（每条带源码路径、偏移、原始调用表达式）；
+ * 1. 调用清单来自 host-api-assets.json 的 mappings（页面请求门面与源码图元的直接 invokeApi 调用）；
  * 2. 登记状态用 bundle 里真实存在的 API code 判定，不看「应该有」；
  * 3. 执行状态只认浏览器证据里记录的请求 method + path，不认「编译通过」。
  */
@@ -37,8 +37,9 @@ function describe(identity, mapping, assets, requests) {
   const code = mapping.assetCode ?? null
   const asset = code ? assets.get(code) : undefined
   const registered = Boolean(asset)
-  const executed = registered &&
-    requests.some((request) => requestMatches(asset.content?.method, asset.content?.url, request))
+  const executed = registered && (mapping.method === 'INVOKE'
+    ? requests.some((request) => request.code === code)
+    : requests.some((request) => requestMatches(asset.content?.method, asset.content?.url, request)))
   return {
     id: identity,
     method: mapping.method,

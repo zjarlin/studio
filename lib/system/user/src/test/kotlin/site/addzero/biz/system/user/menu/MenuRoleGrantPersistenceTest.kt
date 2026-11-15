@@ -24,14 +24,17 @@ import java.nio.file.Path
  * 图元菜单（源码编译出的页面菜单）是全局共享资源：菜单行只有一份、没有租户列，
  * 可见性完全由角色的 role_menu_mapping 授权决定。
  *
- * 这组断言把三条结论固定在真实持久化 + 真实登录快照链路上：
- * 1. 同步菜单目录不会自动创建任何角色授权（授权是管理员的显式动作）；
- * 2. 只给租户 A 的角色授权时，租户 B 的用户看不到该菜单；
- * 3. 给租户 B 的角色授权后，两个租户看到的是同一个 menu_id（不按租户复制菜单行）。
+ * 这组断言把真实首页菜单的授权行为固定在持久化 + 登录快照链路上：
+ * 1. 同步菜单目录不会自动创建角色授权；
+ * 2. 租户 A 的角色授权后才可见首页；
+ * 3. 租户 B 的角色授权后看到与租户 A 相同的 menu_id，且首页菜单只有一份；
+ * 4. 重复同步不丢授权、不新增菜单；
+ * 5. 停用首页后所有用户（含超管）都不可见；
+ * 6. 权限快照只有首页页面权限，不包含按钮授权。
  */
 class MenuRoleGrantPersistenceTest {
     @Test
-    fun `图元菜单全局共享，按角色授权后跨租户可见且不复制菜单行`(@TempDir directory: Path) = runBlocking {
+    fun `真实首页菜单全局共享，按角色授权后跨租户可见且不复制菜单行`(@TempDir directory: Path) = runBlocking {
         val config = DatabaseConfig(
             jdbcUrl = "jdbc:sqlite:${directory.resolve("menu-grant.db")}", username = "", password = "",
             driverClassName = "org.sqlite.JDBC", migrationsEnabled = false,
@@ -104,16 +107,21 @@ class MenuRoleGrantPersistenceTest {
             val password = BCryptPasswordHasher().hash("secret")
             val authentication = SystemAuthenticationServiceImpl(client, BCryptPasswordHasher())
 
-            val page = declaration()
-            val button = MenuDeclaration(
-                metaId = "${page.packageName}:${page.metaId.substringAfter(':')}#btn-new", packageName = page.packageName,
-                name = "新增", component = "", path = "", parentMetaId = page.metaId, icon = "", sort = 1,
-                type = 3, visible = true, status = 1, keepAlive = true, alwaysShow = true, permission = "example:items:new",
+            val homePermission = "scada:page:home_overview:view"
+            val homeMenu = declaration().copy(
+                name = "首页",
+                path = "/home",
+                component = "scada/home/index",
+                componentName = "ApplicationHome",
+                permission = homePermission,
+                type = 2,
+                keepAlive = false,
+                visible = true,
+                status = 1,
             )
-            val catalog = MenuCatalog(1, "host", listOf(page.packageName), listOf(page, button))
-            assertEquals(2, catalogService.synchronize(catalog))
-            val pageId = stableMenuId("host:${page.metaId}")
-            val buttonId = stableMenuId("host:${button.metaId}")
+            val catalog = MenuCatalog(1, "host", listOf(homeMenu.packageName), listOf(homeMenu))
+            assertEquals(1, catalogService.synchronize(catalog))
+            val homeMenuId = stableMenuId("host:${homeMenu.metaId}")
 
             // 两个租户各一个普通角色，外加一个超管；用户密码统一是 secret。
             source.connection.use { connection ->
@@ -149,70 +157,89 @@ class MenuRoleGrantPersistenceTest {
                 return snapshot.menus.map(SystemMenu::id)
             }
 
-            // 1. 同步只物化菜单，不替管理员做授权：三个角色的授权表都是空的。
+            fun assertSingleHomeMenu() {
+                source.connection.use { connection ->
+                    connection.createStatement().use { statement ->
+                        statement.executeQuery(
+                            """
+                            SELECT id, name, path, component, component_name, permission, type,
+                                   keep_alive, visible, status
+                            FROM system_menu
+                            """.trimIndent(),
+                        ).use { rows ->
+                            assertTrue(rows.next())
+                            assertEquals(homeMenuId, rows.getLong("id"))
+                            assertEquals("首页", rows.getString("name"))
+                            assertEquals("/home", rows.getString("path"))
+                            assertEquals("scada/home/index", rows.getString("component"))
+                            assertEquals("ApplicationHome", rows.getString("component_name"))
+                            assertEquals(homePermission, rows.getString("permission"))
+                            assertEquals(2, rows.getInt("type"))
+                            assertEquals(false, rows.getBoolean("keep_alive"))
+                            assertEquals(true, rows.getBoolean("visible"))
+                            assertEquals(1, rows.getInt("status"))
+                            assertFalse(rows.next(), "system_menu 只允许存在一条首页菜单")
+                        }
+                    }
+                }
+            }
+
+            // 1. 同步只物化首页菜单，不替管理员创建任何角色授权。
             assertTrue(roleGrants().isEmpty())
+            assertSingleHomeMenu()
             assertTrue(menuIdsOf(100L).isEmpty())
             assertTrue(menuIdsOf(200L).isEmpty())
-            // 超管走兜底分支，不需要授权也能看到菜单。
-            assertEquals(listOf(pageId), menuIdsOf(300L))
+            // 超管走可见性兜底分支，不依赖 role_menu_mapping。
+            assertEquals(listOf(homeMenuId), menuIdsOf(300L))
 
-            // 2. 只给租户 1 的角色授权：租户 1 的用户看到页面与按钮，租户 2 仍然看不到。
-            source.connection.use { connection ->
-                connection.createStatement().use { statement ->
-                    statement.execute("INSERT INTO role_menu_mapping VALUES (10, $pageId)")
-                    statement.execute("INSERT INTO role_menu_mapping VALUES (10, $buttonId)")
-                }
-            }
-            assertEquals(listOf(pageId), menuIdsOf(100L))
-            assertTrue(menuIdsOf(200L).isEmpty())
-            val opsSnapshot = requireNotNull(authentication.findPermissionSnapshot(100L))
-            assertEquals(setOf("ops"), opsSnapshot.roles)
-            assertEquals(setOf("example:items:new"), opsSnapshot.permissions)
-            // 按钮不参与路由（type 3 被过滤掉），只通过权限码进入快照：授权到页面 + 按钮，得到 1 个页面 + 1 个权限。
-            assertEquals(page.name, opsSnapshot.menus.single().name)
-            assertEquals(buttonId, roleGrants().single { it.first == 10L && it.second != pageId }.second)
-
-            // 3. 授权租户 2 的角色指向同一个菜单行：菜单不复制，只是多一条角色授权。
-            source.connection.use { connection ->
-                connection.createStatement().use { statement ->
-                    statement.execute("INSERT INTO role_menu_mapping VALUES (20, $pageId)")
-                    statement.execute("INSERT INTO role_menu_mapping VALUES (20, $buttonId)")
-                }
-            }
-            assertEquals(listOf(pageId), menuIdsOf(200L))
-            assertEquals(
-                listOf(10L to pageId, 10L to buttonId, 20L to pageId, 20L to buttonId).sortedWith(compareBy({ it.first }, { it.second })),
-                roleGrants().sortedWith(compareBy({ it.first }, { it.second })),
-            )
-            source.connection.use { connection ->
-                connection.createStatement().use { statement ->
-                    statement.executeQuery("SELECT COUNT(*) FROM system_menu").use { rows ->
-                        assertTrue(rows.next())
-                        assertEquals(2, rows.getInt(1))
-                    }
-                }
-            }
-
-            // 4. 停用菜单后所有角色（含超管）都看不到：授权与启用状态是两道门，不互相顶替。
-            client.save(SystemMenu { id = pageId; status = 0 })
+            // 2. 租户 A 的角色在授权前看不到首页，授权后才能看到。
             assertTrue(menuIdsOf(100L).isEmpty())
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("INSERT INTO role_menu_mapping VALUES (10, $homeMenuId)")
+                }
+            }
+            assertEquals(listOf(homeMenuId), menuIdsOf(100L))
+            assertEquals(listOf(10L to homeMenuId), roleGrants())
+
+            // 3. 租户 B 的角色授权前不可见；授权后与租户 A 共用同一首页菜单行。
+            assertTrue(menuIdsOf(200L).isEmpty())
+            source.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("INSERT INTO role_menu_mapping VALUES (20, $homeMenuId)")
+                }
+            }
+            assertEquals(listOf(homeMenuId), menuIdsOf(200L))
+            assertEquals(menuIdsOf(100L), menuIdsOf(200L))
+            assertEquals(listOf(10L to homeMenuId, 20L to homeMenuId), roleGrants())
+            assertSingleHomeMenu()
+
+            // 4. 重复同步同一份目录不会清掉两条角色授权，也不会新增菜单行。
+            val grantsBeforeResync = roleGrants()
+            assertEquals(1, catalogService.synchronize(catalog))
+            assertEquals(grantsBeforeResync, roleGrants())
+            assertEquals(listOf(homeMenuId), menuIdsOf(100L))
+            assertEquals(listOf(homeMenuId), menuIdsOf(200L))
+            assertSingleHomeMenu()
+
+            // 5. 停用首页后所有角色（含超管）都不可见：授权与启用状态是两道独立的门。
+            client.save(SystemMenu { id = homeMenuId; status = 0 })
+            assertTrue(menuIdsOf(100L).isEmpty())
+            assertTrue(menuIdsOf(200L).isEmpty())
             assertTrue(menuIdsOf(300L).isEmpty())
-            client.save(SystemMenu { id = pageId; status = 1 })
-            assertEquals(listOf(pageId), menuIdsOf(100L))
+            client.save(SystemMenu { id = homeMenuId; status = 1 })
+            assertEquals(listOf(homeMenuId), menuIdsOf(100L))
+            assertEquals(listOf(homeMenuId), menuIdsOf(200L))
 
-            // 5. 重新同步同一份目录不会清掉角色授权，也不会新增菜单行。
-            assertEquals(2, catalogService.synchronize(catalog))
-            assertEquals(listOf(pageId), menuIdsOf(100L))
-            assertEquals(listOf(pageId), menuIdsOf(200L))
-            source.connection.use { connection ->
-                connection.createStatement().use { statement ->
-                    statement.executeQuery("SELECT COUNT(*) FROM system_menu").use { rows ->
-                        assertTrue(rows.next())
-                        assertEquals(2, rows.getInt(1))
-                    }
-                }
-            }
-            assertFalse(roleGrants().isEmpty())
+            // 6. 登录快照只包含首页页面权限；没有按钮菜单，也不会产生任何按钮授权。
+            val tenantASnapshot = requireNotNull(authentication.findPermissionSnapshot(100L))
+            val tenantBSnapshot = requireNotNull(authentication.findPermissionSnapshot(200L))
+            assertEquals(setOf("ops"), tenantASnapshot.roles)
+            assertEquals(setOf("viewer"), tenantBSnapshot.roles)
+            assertEquals(setOf(homePermission), tenantASnapshot.permissions)
+            assertEquals(setOf(homePermission), tenantBSnapshot.permissions)
+            assertEquals("首页", tenantASnapshot.menus.single().name)
+            assertEquals("首页", tenantBSnapshot.menus.single().name)
         }
     }
 }

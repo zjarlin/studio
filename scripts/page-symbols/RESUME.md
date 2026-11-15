@@ -1,13 +1,24 @@
 # 全量源码图元迁移续跑断点
 
-记录时间：2026-11-14。全量目标保持进行中，未完成。当前构建机通过 `10.144.144.1` 及记录的 boot ID 校验访问；后文保留早期网络故障与中间批次历史，最新断点见文末。没有重启生产服务或修改生产数据库，本机只做编辑与静态核对。
+记录时间：2026-11-15。全量目标保持进行中，未完成。当前构建机通过隔离目录验收；后文保留早期网络故障与中间批次历史，最新断点见文首。没有重启生产服务或修改生产数据库，本机只做编辑与静态核对。
+
+## 2026-11-15 最新断点：首页源码退役，Profile 继续迁移
+
+- 用户已明确授权：多文件图元、菜单和验收都完整后，可以删除被替代的原源码。首页已达到门槛，`ui/src/pages/home/index.vue` 已删除；Profile 尚未达到门槛，继续保留。
+- 首页使用真实的 7 文件源码包和精确 `@element-plus/icons-vue@2.3.1`，由 `compileSourcePackageWithNpm` 编译后写入固定修订 SYMBOL/SCREEN。菜单浏览器验收从侧栏进入 `/home`，经 `/iot/scada-asset/pages/home_overview` 加载全局图元并在 iframe 中检查真实欢迎标题、3 张快捷卡、至少 9 个 npm 图标、背景色与 bbox。隔离验收机 `192.168.31.183:/opt/water-treatment-home-20261115` 结果 **16/16 通过**，`pageerror=[]`、`console.error=[]`。证据为 `ui/artifacts/home-overview-menu/checks.json` 与 `superadmin-home.png`。
+- 首页角色菜单持久化测试走真实 SQLite + Jimmer + `MenuCatalogService.synchronize` + `findPermissionSnapshot`，**1/1 通过**：同步不自动授权；租户 A 授权后可见、租户 B 未授权不可见；分别授权后两租户看到同一个菜单 ID 且菜单不按租户复制；重复同步不丢授权；停用后包括超管也不可见。测试 SHA-256 `4ae83b7f7165316972b9bf545f7a7f10f2fa4230aa87e08bb9f0a3f6a1a884f6`，日志 `/tmp/menu-grant-home-20261115.log` SHA-256 `4904ae24c48fd2eb84cc347ba6708857d9dcff7c8e8dee6ccaf7f8f0fae0d4ec`。非 UTF-8 环境需设置 `LANG=C.utf8 LC_ALL=C.utf8 JAVA_TOOL_OPTIONS='-Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8'`。
+- 已修 `archive-source.mjs`：已登记源码文件不存在时，从 manifest 指向的 immutable 原稿归档恢复并校验 SHA-256；归档可在切片目录或父目录。显式覆盖稿、`newSource`、未登记文件缺失仍抛出 `ENOENT`，目录等非 `ENOENT` I/O 错误原样传播。
+- 已在 `archive-source.test.mjs` 增加删除文本、删除二进制、父目录归档、缺归档、结构/编码/hash损坏、覆盖禁止回退和异常透传回归。由于 182 当前离线，尚未运行；本机只做 `node --check` 与 diff 核对。
+- 当前 `root@10.144.144.1` 与 `root@192.168.31.182:22` 均连接超时，暂不能同步或执行测试。恢复后先校验 `10.144.144.1` 的 boot ID 和 `/opt/page-symbol-assets-20261113`，再运行 `node --test studio/scripts/page-symbols/archive-source.test.mjs`。
+- Profile 19 文件包 `source-d09d50a7be7fcfbe8cfc` 仍位于 `/opt/page-symbol-assets-20261113`，历史 artifact SHA 为 `f73d4fba6654514e4c3c1770da0c3398ec3b81b6f3d4729d7e6da53c01a626ac`。它仍缺真实持久化菜单角色证明，宿主 `ui/src/pages/user/profile.vue` 仍直接使用 `PersonalCenter.vue`，因此 Profile 相关源码全部保留。旧 `system-user` Profile 子树不是本次 Profile 证据对应实现。
+- 下一步先去恢复后的 page-symbol 主机核对 boot ID，再检查 Profile 源码包与 npm 锁，完成菜单发布、双租户共享、输入/头像上传/保存/密码/错误/卸载的 Canvas 验收，并保留 `/user/profile` 作为无权访问回退目标。所有门槛通过后才替换宿主入口并删除 `ui/src/pages/user/profile.vue`。
 
 ## 已有证据
 
 - 原始输入总账 405 个 Vue/TSX：61 个 v-meta 页面、137 个 glob 组件、169 个闭包组件、35 个独立组件、3 个宿主壳。17 个 pages.ts 共匹配 198 个入口，唯一闭包源码 796 份。
 - 182 `/opt/page-symbol-assets-20261113` 首轮及完整闭包校验通过，全部原稿逐字归档在 `output/packages/`，manifest 保存 SHA-256 与依赖边。新增迁移适配器单列 generatedAdapters，不加入原 405 项。
 - 初始 45 个无已知宿主阻塞候选，经更新的真实 npm 编译器达到 33 个编译成功，产生 66 个 SYMBOL/SCREEN；每项都经过真实 symbol/scene 校验器。没有截断源码，原候选最大 32 文件、367954 源码字节。
-- 现有 CanvasNavigation + 新输入输出适配器通过真实 DrawingCanvas 浏览器 3/3：点击更新状态、移动和 0.75 缩放后交互、卸载 iframe；外网请求 0。断开 zoom-in 更新的负样本确实失败。产物 `output/navigation-artifacts.json`，两个资产使用 custom_ 图元 code。
+- 现有 CanvasNavigation + 新输入输出适配器通过真实 DrawingCanvas 浏览器 3/3：点击更新状态、移动和 0.75 缩放后交互、卸载 iframe；外网请求 0。断开 zoom-in 更新的负样本确实失败。产物 `output/navigation-artifacts.json`，两个资产使用 custom\_ 图元 code。
 - 自动 import、全局组件和具名源码定位转换在权限扩展之前跑完全 405 项：205 项可进一步编译，200 项明确阻塞；205 项未全部编译/运行，不能当成已完成页面。
 - 513 真实请求调用中 435 条可映射到 transport=host，按声明去重为 380 个 API；78 条特殊请求/动态前缀等明确阻塞。已通过真实 validateApiContent，尚未全部逐端点执行。
 - 地区管理原页面及 AreaForm/ContentWrap/Dialog/Icon + 样式、词条、独立 provider 编译通过：19 文件、1959231 HTML 字节、25 npm 模块，图元 `custom_source_d17c33fa5041442c8396`。地区浏览器在 182 高负载期间 page.goto 超时，未进入业务断言，**没有浏览器完成证据**。
@@ -275,3 +286,28 @@ SHA256：`bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`。
 - 未登记 53 条原因：`dynamic-path-prefix` 32 / `dynamic-request-options` 12 / `finite-url-unproven-expression` 8 / `request-option-requires-adapter:timeout` 4 / `finite-url-missing-source-call` 2 / `…:mode` 2 / `…:headers` 2 / `…:signal` 1 / `finite-url-open-function-boundary` 1。
 - **口径纪律**：接口「写好」= 登记 + 被真实请求命中。现在 476 条只算登记，浏览器证据只覆盖 15 条调用（18 个源码文件），其余是「资产在、未证明接通」，不得对外说已接通。
 - 复跑：`node scripts/page-symbols/api-closure.mjs <bundle.json> <out.json> --api <host-api-assets.json>… --proof <proof.json>…`（工作目录 182 的 `/opt/page-symbol-assets-20261113/output`，脚本同步在 `/tmp/full-verify-20261114/studio`）。
+
+### 2026-11-14 16:40 断点：逐图元接口执行证据（255 全量）+ 修复两个验收缺陷
+
+- **新增夹具 `ui/scripts/page-api-execution/`**（`index.html` / `main.ts` / `Probe.vue` / `verify.mjs`），走与生产完全相同的解析链：图元脚本 `globalThis.scada.invokeApi(code, vars)` → `/iot/scada-asset/apis/{code}` → 生产 `hostApiRequest` → 真实 `fetch`；夹具只替换传输层。`checks.json` 里 `requests[].method + path` 就是 `api-closure.mjs --proof` 认的输入。
+- 四条断言：①编译图元在 `HtmlLiveLayer` 里形成真实画面（按 bbox 采样颜色数/非白比例）②接口库是唯一入口（每条业务请求必须命中已登记资产的 method+url 模板）③每条请求可回溯到接口资产 ④无未声明的外网请求。
+- **255 全量扫掠**（`/opt/page-api-exec-evidence-20261114`，约 1 小时，~13s/图元）：**69 个图元真的发出业务请求，合计 75 条**；186 个失败在「接口库是唯一入口」（没有任何调用）。高频：`/system/dict-data/simple-list` 32、`/system/auth/get-permission-info` 26。
+- **本轮修掉两个「验收脚本自己错」的问题，都不是图元缺陷**：
+  1. `externalRequests` 是模块级数组，跨图元不复位 → 第 215 个图元触发的 AMap 请求被其后 39 个图元继承，误报 40 个「有外网请求」。已改为每图元独立的 `symbolExternalRequests`。
+  2. 「无外网请求」原本一律禁止，会把第三方 SDK 运行时拉 CDN 误判成缺陷。改为**按图元自己的 `npmDependencies` 声明**放行（`THIRD_PARTY_ORIGINS`，目前只有 `@amap/amap-jsapi-loader → https://webapi.amap.com`），未声明的一律红——换依赖必须改声明，不会偷偷放开。
+- **r2/r3 复跑 + r4 合并**（`/opt/page-api-exec-evidence-20261114-r4`）：255 个 `checks.json`，`withRequests=69`、`totalRequests=75`、`withExternal=1`（只剩 `custom_source_b822b251a82cb4b81b62`，即真实的 AMap 依赖）、**69 个有请求的图元全部 4/4 通过**；186 个仍只有「接口库是唯一入口」一条红，原因是纯展示/编辑器组件 `onMounted` 不发请求，不是接线断裂。
+- **接口闭环 v4**（`/opt/page-symbol-assets-20261113/output/api-closure-255-v4.json`，SHA256 `4f33a1d3c84b35b281ed8cf6002dfc07b9ff44f05c75656687dca3883112a648`）：`calls=529 registered=476(89.9%) executed=24 unregistered=53 bundleApis=415 proofs=259 recordedRequests=115`。executed 由 15 → 24。**注意 v2/v3/v4 的 `totals` 完全一致但文件 SHA 不同，是序列化差异不是数据漂移。**
+- **npm 依赖已真实进入图元**：255 个图元里 **254 个带 `npmDependencies`**，合计 1112 条引用，前几位 `element-plus@254`、`vue-i18n@250`、`@iconify/iconify@249`、`vue-router@246`、`dayjs@39`，另有 `three` / `leafer-ui` / `cropperjs` / `crypto-js` / `dxf-parser` / `@baklavajs/*` / `@amap/amap-jsapi-loader`。多文件源码形态是 `content.html = { source, sourcePackage, parameters }`，**任何按字符串扫 `html` 的统计都会漏掉全部 255 个图元**（本轮踩到并修正）。
+- 8 个无源码调用引用的 API 资产里，5 个是 `runtime_crud_{metadata,page,create,update,delete}`：它们由 `studio/packages/common/runtime-crud/src/source-assets.mjs` 的 `RUNTIME_CRUD_SOURCE_APIS` 声明、经 `invokeApi('runtime_crud_*')` 调用，**不是死资产**；另 3 个（`thing-binding/create`、`thing-binding/update`、`driver-binding/delete`）来自 `useIngestionConfiguration.ts` 的模板字符串 URL（`${base}/create` 之类），属 `dynamic-path-prefix` 已知类，不是漏登记。
+- 仍未完成：151 个阻塞入口分片、53 条未登记调用的适配器、Canvas 逐页对等（目前 24 个图元代码有浏览器证据）。未部署、未重启生产、未写生产数据库。
+
+### 2026-11-14 19:07 首页概览多文件图元样例
+
+- 在 `studio/packages/biz/scada-ui/src/graphics/symbol-source-package/examples/home-overview/` 完成 7 文件源码包：`Main.vue`、3 个子 Vue 组件、`AppIcon.vue`、`home-content.ts`、`home.css`。设计视口 `1024×640`。
+- 图标依赖精确锁定 `@element-plus/icons-vue@2.3.1`；编译期静态内联并写入版本与 SHA256 锁，运行期不发 npm/CDN 请求。
+- 新增 `ui/scripts/home-overview-symbol/` 与 `ui/scripts/verify-home-overview-symbol.mjs`，走真实多文件编译、`DrawingCanvas`、`HtmlLiveLayer` 和沙箱 iframe，不是直接挂载 Vue 源组件。
+- 浏览器验收 6/6：1024×640 沙箱、三卡与 npm 图标、三列布局与无文字重叠、真实点击回传 `CHANGE open`、零页面/console/外网错误、卸载回收 iframe。
+- 缩放 iframe 的 `FrameLocator.boundingBox()` 会返回未缩放的子坐标加偏移；验收改为读取沙箱 `getBoundingClientRect()`，按 iframe 实际显示框映射后调用 `page.mouse.click()`，保留真实浏览器输入管线。
+- 相邻回归通过：`test:symbol-npm:model` 19/19、`test:source-component-runtime:browser` 6/6、`source-package.test.mjs` 16/16。
+- 证据：`ui/artifacts/home-overview-symbol/rendered.png`、`ui/artifacts/home-overview-symbol/checks.json`。临时树：`macmini-lan:/tmp/vify-home-overview-20261114-a`；182 当日离线，未部署、未重启生产、未写生产数据库。
+- 此前在 5174 图元工坊临时插入的 `custom_10` 从未点击 Save，不是持久化图元；等同日 182 恢复后刷新/丢弃未保存画布修改并复核回到 4 对象、0 个 live iframe。

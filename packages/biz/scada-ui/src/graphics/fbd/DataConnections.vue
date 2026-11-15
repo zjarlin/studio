@@ -15,6 +15,8 @@ const { t } = useI18n({ useScope: 'local', messages: fbdMessages })
 const from = ref('')
 const to = ref('')
 const port = ref('')
+// 连线失败必须就地说明：上层只把原因写进画布错误条，浮动面板里看不到就等于点了没反应。
+const error = ref('')
 const objects = computed(() => [...props.scene.nodes, ...(props.scene.shapes ?? [])])
 const sources = computed(() => props.scene.nodes.filter((node) => blockType(node)))
 const targets = computed(() =>
@@ -29,6 +31,14 @@ const ports = computed(() => {
 const lines = computed(() => props.scene.connections.filter((line) => line.kind === 'data'))
 watch(to, () => {
   port.value = ports.value[0]?.id ?? ''
+  error.value = ''
+})
+// 换了来源后原目标可能正好是它自己，留着会让「连接」按到一条自己连自己的线。
+watch(from, () => {
+  if (to.value && to.value === from.value) {
+    to.value = ''
+  }
+  error.value = ''
 })
 function label(id: string) {
   const node = objects.value.find((entry) => entry.id === id)
@@ -39,6 +49,7 @@ function portLabel(value: string) {
 }
 function connect() {
   if (!from.value || !to.value || !port.value) {
+    error.value = t('incomplete')
     return
   }
   const id =
@@ -46,7 +57,7 @@ function connect() {
     Array.from(crypto.getRandomValues(new Uint8Array(8)), (value) =>
       value.toString(16).padStart(2, '0')
     ).join('')
-  props.apply([
+  const applied = props.apply([
     {
       op: 'connect',
       kind: 'data',
@@ -55,12 +66,21 @@ function connect() {
       to: { node: to.value, port: port.value }
     }
   ])
+  if (applied) {
+    error.value = ''
+  } else {
+    // 具体原因（类型不匹配、端口已占用等）由画布错误条给出，这里只保证面板不会静默无反应。
+    error.value = t('applyFailed')
+  }
 }
 </script>
 
 <template>
   <section class="data-connections" data-testid="data-connections">
     <p>{{ t('hint') }}</p>
+    <p v-if="!sources.length" class="data-connections-empty" data-testid="fbd-no-source">
+      {{ t('noSource') }}
+    </p>
     <label
       >{{ t('from')
       }}<select v-model="from" data-testid="fbd-from">
@@ -79,6 +99,9 @@ function connect() {
         </option>
       </select></label
     >
+    <p v-if="sources.length && !targets.length" class="data-connections-empty" data-testid="fbd-no-target">
+      {{ t('noTarget') }}
+    </p>
     <label
       >{{ t('port')
       }}<select v-model="port" data-testid="fbd-port">
@@ -95,6 +118,9 @@ function connect() {
     >
       {{ t('connect') }}
     </button>
+    <p v-if="error" class="data-connections-error" role="alert" data-testid="fbd-error">
+      {{ error }}
+    </p>
     <ul>
       <li v-for="line in lines" :key="line.id">
         <span
@@ -122,6 +148,14 @@ function connect() {
 .data-connections {
   display: grid;
   gap: 10px;
+}
+.data-connections-empty {
+  padding: 6px 8px;
+  color: var(--scada-text);
+  border: 1px dashed var(--scada-border-strong);
+}
+.data-connections-error {
+  color: var(--scada-danger, #d4380d);
 }
 p {
   margin: 0;

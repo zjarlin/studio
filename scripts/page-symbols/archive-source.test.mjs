@@ -10,18 +10,17 @@ const hash = (value) => crypto.createHash('sha256').update(value).digest('hex')
 
 const baseline = 'export const value = "original"\n'
 
-function fixture({ actual = 'export const value = "current"\n', archived = baseline, override } = {}) {
+function fixture({ actual = 'export const value = "current"\n', archived = baseline, original = baseline, file = 'studio/packages/a/index.ts', encoding, override } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'page-symbol-archive-'))
   const output = path.join(root, 'output')
-  const file = 'studio/packages/a/index.ts'
   const manifest = {
-    sources: [{ path: file, sha256: hash(baseline) }],
+    sources: [{ path: file, sha256: hash(original) }],
     entries: [{ files: [{ path: file }], package: 'packages/a.json' }],
   }
-  fs.mkdirSync(path.join(root, 'studio/packages/a'), { recursive: true })
+  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
   fs.mkdirSync(path.join(output, 'packages'), { recursive: true })
   fs.writeFileSync(path.join(root, file), actual)
-  fs.writeFileSync(path.join(output, 'packages/a.json'), JSON.stringify({ files: [{ path: file, content: archived }] }))
+  fs.writeFileSync(path.join(output, 'packages/a.json'), JSON.stringify({ files: [{ path: file, content: archived, ...(encoding ? { encoding } : {}) }] }))
   if (override) {
     const value = {
       version: 1,
@@ -103,5 +102,136 @@ test('覆盖清单拒绝未登记路径、不安全路径、空理由和重复�
     } finally {
       remove(value)
     }
+  }
+})
+
+
+test('已删除的登记文本从归档恢复且不重新写回源码目录', () => {
+  const value = fixture()
+  try {
+    fs.unlinkSync(path.join(value.root, value.file))
+    const result = createArchiveReader(value.root, value.output, value.manifest)(value.file)
+    assert.deepEqual(result, { content: baseline, restored: true, archive: 'packages/a.json' })
+    assert.equal(hash(result.content), value.manifest.sources[0].sha256)
+    assert.equal(fs.existsSync(path.join(value.root, value.file)), false)
+  } finally {
+    remove(value)
+  }
+})
+
+test('切片目录中的已删除源码沿用父目录不可变归档', () => {
+  const value = fixture()
+  try {
+    const slicedOutput = path.join(value.output, 'slice')
+    fs.mkdirSync(slicedOutput)
+    fs.unlinkSync(path.join(value.root, value.file))
+    const result = createArchiveReader(value.root, slicedOutput, value.manifest)(value.file)
+    assert.deepEqual(result, { content: baseline, restored: true, archive: '../packages/a.json' })
+  } finally {
+    remove(value)
+  }
+})
+
+test('已删除的二进制按原始字节校验并保持 base64 编码', () => {
+  const original = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x80, 0x0a])
+  const value = fixture({ file: 'studio/packages/a/icon.png', actual: original, original, archived: original.toString('base64'), encoding: 'base64' })
+  try {
+    fs.unlinkSync(path.join(value.root, value.file))
+    const read = createArchiveReader(value.root, value.output, value.manifest)
+    assert.throws(() => read(value.file), /binary-asset-provider-required/)
+    const result = read(value.file, { binary: true })
+    assert.equal(result.restored, true)
+    assert.equal(result.encoding, 'base64')
+    assert.deepEqual(Buffer.from(result.content, result.encoding), original)
+    assert.equal(hash(Buffer.from(result.content, result.encoding)), value.manifest.sources[0].sha256)
+  } finally {
+    remove(value)
+  }
+})
+
+test('已删除的登记源码缺少归档时明确拒绝', () => {
+  const value = fixture()
+  try {
+    fs.unlinkSync(path.join(value.root, value.file))
+    fs.unlinkSync(path.join(value.output, 'packages/a.json'))
+    assert.throws(() => createArchiveReader(value.root, value.output, value.manifest)(value.file), /原稿已变化或删除且缺少归档/)
+  } finally {
+    remove(value)
+  }
+})
+
+test('已删除的源码拒绝归档结构错误、遗漏文件、错误编码与 hash 损坏', () => {
+  for (const [sourcePackage, pattern] of [
+    [null, /原稿归档格式无效/],
+    [{ files: {} }, /原稿归档格式无效/],
+    [{ files: [] }, /原稿归档格式无效/],
+    [{ files: [{ path: 'other.ts', content: baseline }] }, /原稿归档格式无效/],
+    [{ files: [{ path: 'studio/packages/a/index.ts', content: 123 }] }, /原稿归档格式无效/],
+    [{ files: [{ path: 'studio/packages/a/index.ts', content: baseline, encoding: 'base64' }] }, /原稿归档格式无效/],
+    [{ files: [{ path: 'studio/packages/a/index.ts', content: 'corrupt' }] }, /原稿归档hash不匹配/],
+  ]) {
+    const value = fixture()
+    try {
+      fs.unlinkSync(path.join(value.root, value.file))
+      fs.writeFileSync(path.join(value.output, 'packages/a.json'), JSON.stringify(sourcePackage))
+      assert.throws(() => createArchiveReader(value.root, value.output, value.manifest)(value.file), pattern)
+    } finally {
+      remove(value)
+    }
+  }
+})
+
+test('二进制归档缺少编码或字节 hash 错误时明确拒绝', () => {
+  for (const [encoding, archived, pattern] of [
+    [undefined, Buffer.from('original').toString('base64'), /原稿归档格式无效/],
+    ['base64', Buffer.from('corrupt').toString('base64'), /原稿归档hash不匹配/],
+    ['base64', '!!!!', /原稿归档格式无效/],
+  ]) {
+    const value = fixture({ file: 'studio/packages/a/icon.png', actual: 'original', original: 'original', archived, encoding })
+    try {
+      fs.unlinkSync(path.join(value.root, value.file))
+      assert.throws(() => createArchiveReader(value.root, value.output, value.manifest)(value.file, { binary: true }), pattern)
+    } finally {
+      remove(value)
+    }
+  }
+})
+
+test('已删除的显式覆盖稿保留 ENOENT，不能回退到历史归档', () => {
+  const value = fixture({ override: {} })
+  try {
+    fs.unlinkSync(path.join(value.root, value.file))
+    assert.throws(() => createArchiveReader(value.root, value.output, value.manifest)(value.file), { code: 'ENOENT' })
+  } finally {
+    remove(value)
+  }
+})
+
+test('已删除的显式新增源码与未登记源码均保留 ENOENT', () => {
+  for (const newSource of [false, true]) {
+    const value = fixture()
+    const added = 'studio/packages/a/missing.ts'
+    try {
+      if (newSource) {
+        fs.writeFileSync(path.join(value.output, 'source-overrides.json'), JSON.stringify({
+          version: 1,
+          sources: [{ path: added, sha256: hash('new'), reason: '测试新增源码必须存在', newSource: true }],
+        }))
+      }
+      assert.throws(() => createArchiveReader(value.root, value.output, value.manifest)(added), { code: 'ENOENT' })
+    } finally {
+      remove(value)
+    }
+  }
+})
+
+test('源码路径变为目录时传播 EISDIR，不能掩盖为归档恢复', () => {
+  const value = fixture()
+  try {
+    fs.unlinkSync(path.join(value.root, value.file))
+    fs.mkdirSync(path.join(value.root, value.file))
+    assert.throws(() => createArchiveReader(value.root, value.output, value.manifest)(value.file), { code: 'EISDIR' })
+  } finally {
+    remove(value)
   }
 })
