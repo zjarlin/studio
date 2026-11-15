@@ -45,7 +45,7 @@ UI、Controller 和隔离库。
 | Kotlin 全量     | `LC_ALL=C.utf8 LANG=C.utf8 ./studio/kotlin test -m iot-scada`                                                                                                        | **172 found / 2 skipped / 170 successful / 0 failed，EXIT=0**                                                                                                                                                |
 | PostgreSQL 契约 | 临时 `postgres:16-alpine`（127.0.0.1:32770，一次性 schema）设 `IOT_TEST_JDBC_URL` 后 `./studio/kotlin test -m iot-scada --include-classes=…PostgresScadaAssetTest`   | **1/1 successful，0 failed，EXIT=0**（6.0s）                                                                                                                                                                 |
 | 宿主全量        | `npm test`、`npm run test:catalog`、`npm run build`                                                                                                                  | 全部 EXIT=0：`npm test` **150 pass / 0 fail**（1.07s）、`test:catalog` **18 pass**（2 文件）、`build` EXIT=0（`built in 1m 30s`）                                                                            |
-| 真实宿主正样本  | `PUBLISHED_PAGES_ARTIFACTS=<dir> CHROMIUM_PATH=<headless-shell> node scripts/verify-published-pages-host.mjs`                                                        | **20/20 PASS，EXIT=0**；170 条 `/admin-api` 请求均与 UI 同源，13 张截图，无 pageerror / console error                                                                                                        |
+| 真实宿主正样本  | `PUBLISHED_PAGES_ARTIFACTS=<dir> CHROMIUM_PATH=<headless-shell> node scripts/verify-published-pages-host.mjs`                                                        | **20/20 PASS，EXIT=0**；172 条 `/admin-api` 请求均与 UI 同源，13 张截图，无 pageerror / console error                                                                                                        |
 | 真实宿主负样本  | 同上加 `--negative-alpha-color`                                                                                                                                      | 前 6 条通过、EXIT=1；只有第 7 条「未授权用户打开 alpha 并看到红色快照」失败（首个失败即中止，后续未执行），期望 `blue`、实际 `red`；留下 `user-alpha-v1-failure.png` / `.json`，无 pageerror / console error |
 
 覆盖明细：
@@ -84,7 +84,7 @@ Kotlin 编译器写含中文的测试输出路径时报 `InvalidPathException: M
   `code:409`，历史仍为 `['3','2','1']`，没有追加发布记录。
 - 发布响应恰好只有 `SCREEN:<alpha>` 一项资产，远少于租户全集；运行期所有用户上下文都没有请求
   `/iot/scada-asset/state`，运行器不补取租户资产全集。
-- 170 条 `/admin-api` 请求全部来自 UI 同源；所有页面无 pageerror 与 console error。
+- 172 条 `/admin-api` 请求全部来自 UI 同源；所有页面无 pageerror 与 console error。
 - 颜色断言按 `.project-drawing` 截图 bbox 的中央区域采样，主导色覆盖率要求不低于 0.8。
 
 首轮真实宿主在第 8 项 beta 超时，精确定位为旧令牌权限而非页面渲染：角色授权后刷新，beta 菜单已经出现，
@@ -101,12 +101,12 @@ Kotlin 编译器写含中文的测试输出路径时报 `InvalidPathException: M
 - 日志 `/root/ci/wt-accept-20261115/logs/published-pages-browser-20261115-r3.log`、
   `published-pages-negative-5-20261115.log`、`published-pages-kotlin-r3-20261115.log`、`published-pages-pg-20261115.log`、
   `ui-test-20261115-r2.log`、`ui-catalog-20261115.log`、`ui-build-20261115-r2.log`；
-- 宿主日志 `/root/ci/wt-accept-20261115/logs/published-pages-host-r9.log` 与
-  `published-pages-host-r9-negative.log`（历史：`…-r8.log` / `…-r8-negative.log`、`…-r7.log`）；
+- 宿主日志 `/root/ci/wt-accept-20261115/logs/published-pages-host-r10.log` 与
+  `published-pages-host-r10-negative.log`（历史：`…-r8.log`、`…-r9.log` 及其负样本）；
 - 产物 `build/ui/artifacts/published-pages/`（`results.json`、`published-alpha.png`）、
   `build/ui/artifacts/published-pages-negative/`（`results.json`、`published-invalid.png`）、
-  `evidence/published-pages-host-r9/`（`results.json` + 13 张截图，20/20 PASS）与
-  `evidence/published-pages-host-r9-negative/`（`results.json` + 失败截图/现场 JSON，前 6 条 PASS、第 7 条按预期红）；
+  `evidence/published-pages-host-r10/`（`results.json` + 13 张截图，20/20 PASS）与
+  `evidence/published-pages-host-r10-negative/`（`results.json` + 失败截图/现场 JSON，前 6 条 PASS、第 7 条按预期红）；
 - JUnit XML 副本 `/root/ci/wt-accept-20261115/evidence/published-pages/pg-report/`。
 
 ### 负样本口径修正
