@@ -143,7 +143,7 @@ CHROME_EXECUTABLE=/root/.cache/puppeteer/chrome/linux-156.0.8078.47/chrome-linux
   node scripts/verify-scada-feature-packages.mjs           # 15/15 PASS，EXIT=0                          75-verify-scada.log
 CHROME_EXECUTABLE=…  node scripts/verify-scada-feature-packages.mjs --self-test
                                                            # SELF-TEST PASS，EXIT=1（设计如此）          76-verify-selftest.log
-npm run format:check                                      # EXIT=1，只有 3 个既有红文件                  77-format-check.log
+npm run format:check                                      # EXIT=0（重排 3 个文件后）                    87-format-check.log
 ```
 
 这条链是**串行**重跑，日志号 70–77 与上表一一对应、真实存在。
@@ -172,9 +172,13 @@ catalog 与 three-bridge 的定向用例另跑一次：**31/31**（`79-catalog-b
 后没刷锁），刷完 `pnpm-lock.yaml` 后 `43/44/74-build.log` 均 `EXIT=0`。
 浏览器验收先经 `/root/wt-scada`（隔离目录、从真实锁文件 `npm ci` 重建后）跑通 15/15（`50–56` 号日志），
 再回到本目录复跑复核（`75-verify-scada.log`），两次结果一致。
-`format:check` 的失败里有 3 个文件（`ui/vite.config.ts`、`ui/scripts/verify-source-echarts.mjs`、
-`ui/scripts/verify-iot-feature-packages.mjs`）在拆包前 HEAD 版本就不符合 prettier（已用 `git show HEAD:` 取原版
-逐份复验），属既有红，未改动。
+`format:check` 首轮（`77-format-check.log`）EXIT=1，红的正是 `ui/vite.config.ts`、
+`ui/scripts/verify-source-echarts.mjs`、`ui/scripts/verify-iot-feature-packages.mjs` 这 3 个文件。
+**早先记的「既有红、不改」是错的**：用 `git show origin/main:ui/<f> | prettier --stdin-filepath` 逐份比对，
+这 3 个文件在 `origin/main` 上本来就合规，是本分支改脏的。CI 脚本是 `set -eu`，
+`npm run format:check` 只要红的就中断后面所有步骤 —— 属本分支引入的阻断性缺陷，必须修。
+按 prettier 重排后（改动纯换行/缩进：去掉空白后与改动前逐字节相同，`SAME-TOKENS` 三份全中），
+`87-format-check.log` **EXIT=0**，`All matched files use Prettier code style!`。
 
 ## 已知边界与残留
 

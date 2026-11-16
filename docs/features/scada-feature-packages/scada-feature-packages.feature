@@ -124,7 +124,7 @@ Feature: SCADA 组态按功能拆包
   CHROME_EXECUTABLE=/root/.cache/puppeteer/chrome/linux-156.0.8078.47/chrome-linux64/chrome \
     npm run test:scada-packages:browser   # 15/15 PASS，VERIFY_EXIT=0  75-verify-scada.log
   node scripts/verify-scada-feature-packages.mjs --self-test   # SELF-TEST PASS：故意写错包名即变红  76-verify-selftest.log
-  npm run format:check        # EXIT=1，仅 3 个既有红文件    77-format-check.log
+  npm run format:check        # EXIT=0（3 个文件重排后）    87-format-check.log
   ```
   浏览器 15 条覆盖：6 条菜单页面的 `component` → 提供包归属、`scada-ui` 只剩装配壳、
   画面工作台 DOM 带 `scada-ui` 源码位置、9 个含 `.vue` 的包都在产物里留下源码标记、
