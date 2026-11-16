@@ -400,14 +400,16 @@ internal class StrictModbusSession(private val settings: StrictModbusSettings) :
         }
     }
 
+    // 本驱动定位为「防串值的只读诊断通道」：不做 FC05/06/16 写入，也不做 32 位/浮点拼接。
+    // 写入需要可验证的确认语义，广播污染的链路无法给出这种确认；控制下发请用通用 modbus-tcp。
     override suspend fun write(values: List<DeviceWrite>): List<DeviceWriteResult> =
-        throw UnsupportedOperationException("严格 Modbus 当前只提供读取")
+        throw UnsupportedOperationException("modbus-strict 是只读诊断驱动，不提供写入；控制下发请改用 plc4x:modbus-tcp")
 
     override suspend fun invoke(action: DeviceInvocation): DeviceInvocationResult =
-        throw UnsupportedOperationException("严格 Modbus 当前不提供设备操作")
+        throw UnsupportedOperationException("modbus-strict 是只读诊断驱动，不提供设备操作")
 
     override fun events(subscription: DeviceEventSubscription): Flow<DeviceObservation> =
-        throw UnsupportedOperationException("严格 Modbus 当前不提供原生事件")
+        throw UnsupportedOperationException("modbus-strict 是只读诊断驱动，观察为轮询实现，不提供原生事件")
 
     override suspend fun close() = closeTransport()
 

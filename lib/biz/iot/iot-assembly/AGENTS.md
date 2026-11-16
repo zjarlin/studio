@@ -4,9 +4,23 @@
 
 本模块只负责 assembly，实现位于 `src/main/kotlin/site/addzero/biz/iot/assembly`。包内 README 与 Controller/Service 是真实 API 入口。宿主在 module.yaml 声明 `//studio/lib/biz/iot/iot-assembly` 即可消费；沿用宿主的 Koin 和 Controller 注册机制，不另建 JVM 入口。
 
+## OPC UA 证书上传端点
+
+`OpcUaCertificateController`（`/iot/opcua/certificates/upload`）只校验 multipart，把证书字节交给
+`OpcUaCredentialStoreImpl.save()`：`SecretTextCipher`（复用 `JWT_SECRET`）加密后写入平台
+`ObjectStorage`（`platform_object_storage` BYTEA / MinIO），返回 `cert://opcua-cert-<uuid>`
+供连接串引用。服务端不落证书文件，连接串既无路径也无证书内容，多实例连同一个库即可共享；
+不需要证书目录、挂载卷或专用环境变量。`OpcUaCredentialStoreImpl` 是 `@Single`，注入
+`ObjectStorage` 并在 init 时注册到 `device-api` 的 `DeviceCredentialStores`，
+驱动层通过 `DeviceCredentialStore` SPI 按 key 取回字节。旧的手填绝对路径由 `protocol-opcua`
+兼容读取。端点不提供列举与删除，也不属于装配草稿、不参与 `AssemblyWriter.save`。
+端点**没有** `allowAnonymous`，
+沿用平台登录态；`REST_PERMISSION_VALIDATION=true` 的环境需要额外给
+`POST:/iot/opcua/certificates/upload` 授权。协议侧边界见 `../protocol-opcua/AGENTS.md`。
+
 ## 依赖与配置
 
-实体、DTO、Service 接口来自 `../iot-contracts`（手写源码）；功能依赖见本模块 module.yaml。协议能力复用相邻 device-runtime、protocol-reader，禁止反向依赖父聚合模块。契约源码为手写 Kotlin（`../iot-contracts` 的 `src/main/kotlin`），Studio 代码生成器已移除，不再有 `codeStudioSync` 或脚手架登记。
+实体、DTO、Service 接口来自 `../iot-contracts`（手写源码）；功能依赖见本模块 module.yaml。证书存储额外依赖 `spi-object-storage` 与 `crypto-core`，两者都在 common 层，不会形成 iot 反向依赖。协议能力复用相邻 device-runtime、protocol-reader，禁止反向依赖父聚合模块。契约源码为手写 Kotlin（`../iot-contracts` 的 `src/main/kotlin`），Studio 代码生成器已移除，不再有 `codeStudioSync` 或脚手架登记。
 
 数据库、租户上下文和调度生命周期由宿主提供，默认配置仍在 backend 的 YAML。异常沿用领域和传输层处理；UNKNOWN 设备执行结果不得自动重试。数据库测试只能使用隔离测试库。
 
