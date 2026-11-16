@@ -142,6 +142,9 @@ createCanvasModule({ request })
 - `properties/events` 由插件声明，属性面板与事件映射按注册表解析；
 - 冲突符号 `fail fast`，不会静默覆盖；
 - 页面控件（查询栏、表格、左树右表）本身就是插件：`src/plugins/page-widgets/`；
+- 组合控件（设备面板、数据表格、启动条件、趋势/仪表/状态灯等 26 个图元）是纯模板图元：`src/plugins/composite-widgets/`；
+- 基础控件（按钮、拨动开关、旋钮、指示灯、数值/趋势、报警徽标、确认弹窗、页签等 14 个图元）同样走纯模板：`src/plugins/control-widgets/`，与组合控件共用 `src/plugins/widget-kit.mjs`；
+- 输入控件（文本框、下拉、单选复选、滑块、日期时间、标签、上传框等 16 个图元）走纯模板：`src/plugins/input-widgets/`；只画外观，真实输入与提交交给 `form-widgets` 的 `dynamic-form` 或宿主表单；
 - 运行态表单图元走 `runtime-page-layer`，不随画布缩放；设计态、组合图元或数据弹窗的 `ComponentLayer` 只要同层含表单，宿主就传 `renderer="dom"`，即使浏览器支持 `drawElementImage` / `requestPaint` / `updateElementGeometry` 也不把真实控件移入 canvas。
 
 ## 5. 在线写代码 / preview.js 的原理
