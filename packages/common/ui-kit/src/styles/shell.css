@@ -182,7 +182,7 @@
 }
 
 .icon-button {
-  width: 38px;
+  width: var(--top-icon-button-width);
   height: var(--top-tool-height);
   padding: 0 10px;
   display: inline-flex;
@@ -192,7 +192,7 @@
   color: var(--el-text-color-regular);
   border: 0;
   background: transparent;
-  font-size: 18px;
+  font-size: var(--top-icon-font-size);
   transition: background var(--transition-time-02);
 }
 

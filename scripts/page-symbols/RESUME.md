@@ -2,6 +2,15 @@
 
 记录时间：2026-11-15。全量目标保持进行中，未完成。当前构建机通过隔离目录验收；后文保留早期网络故障与中间批次历史，最新断点见文首。没有重启生产服务或修改生产数据库，本机只做编辑与静态核对。
 
+## 2026-11-16 宿主兜底页更名：`[...path].vue` → `not-found.vue`
+
+- 宿主 `ui/src/pages/[...path].vue` 已更名为 `ui/src/pages/not-found.vue`。该名称是历史模板遗留：本仓**没有文件式路由**（`vite-plugin-pages` / `unplugin-vue-router` 都不在依赖里），路由是 `ui/src/router.ts` 的显式 `RouteRecordRaw`，兜底匹配写在 `path: '/:pathMatch(.*)*'` 上；方括号写法只会在未加引号的 glob 里被当成字符类。
+- 冻结在 `evidence/remaining-blockers-final-247.json` 与 `-v2.json` 里的 `ui/src/pages/[...path].vue`（`source-6fe09690f29fc82b1a8e`）是**历史快照**，按本目录「逐字归档 + SHA-256 校验」的纪律不改写：这次只改文件名，源码逐字未变（`git` blob hash `2b62773b39f30d08b98ad072355dcc7a1d3496a8`、SHA-256 `d1b47ef11aa5724b421f999c6c3814142534c29e07185227e3290015a5d088db`，与证据里的 `originalSha256` 一致）。
+- 重跑 `build.mjs` 时按磁盘 `ui/src/pages` 扫描，条目自然变成 `ui/src/pages/not-found.vue`，id 随之变为 `source-e13135169953504a4641`（id = `source-` + sha256(仓库相对路径) 前 20 位）。旧 id 只留在历史证据里，不需要也不会被回改。
+- `scripts/page-symbols/audit-summary.json` 是 `verify.mjs` 写到**输出目录**的产物，仓库内副本同样是快照；未在 182 重跑前不手改（其中的 `[...path].vue` 条目属于 `studio/packages/common/cli/templates/admin-shell/`，与宿主兜底页无关）。
+- `studio/packages/common/cli/templates/admin-shell/src/pages/[...path].vue` 这条指向的文件早已不存在（`templates/` 下当前没有被 git 跟踪的文件），属既有问题，本次不处理。
+- 本次未在 182 重跑 page-symbol build，也没有新增浏览器证据；本机只做编辑与静态核对。
+
 ## 2026-11-15 最新断点：首页源码退役，Profile 继续迁移
 
 - 用户已明确授权：多文件图元、菜单和验收都完整后，可以删除被替代的原源码。首页已达到门槛，`ui/src/pages/home/index.vue` 已删除；Profile 尚未达到门槛，继续保留。

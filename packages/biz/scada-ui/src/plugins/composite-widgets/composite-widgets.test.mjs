@@ -99,11 +99,12 @@ test('进度条与滑块把越界进度收敛到 0–100，手柄随进度单调
   assert.notEqual(bar(40), bar(70))
 
   const sliderSymbol = byId.get(COMPOSITE_WIDGET_CODES.sliderField)
-  const handleX = (value) => {
-    const part = resolveSymbolParts(sliderSymbol, { progress: value })
-      .parts.find(item => item.d?.includes('A11 11 0 1 0') && item.stroke === 'accentColor')
-    return Number(/^M(\d+(?:\.\d+)?) /.exec(part.d)[1])
-  }
+  // 手柄是描边小圆：stroke 必须是真实颜色（默认强调色 #2f7cf6），
+  // 不能是参数名 'accentColor' —— 那会让浏览器把整圈描边当成非法值丢掉。
+  const handle = (value) => resolveSymbolParts(sliderSymbol, { progress: value })
+    .parts.find(item => item.d?.includes('A11 11 0 1 0') && item.stroke === '#2f7cf6')
+  assert.ok(handle(50), '手柄描边应解析成真实颜色而不是参数名')
+  const handleX = (value) => Number(/^M(\d+(?:\.\d+)?) /.exec(handle(value).d)[1])
   assert.ok(handleX(0) < handleX(50) && handleX(50) < handleX(100))
   assert.equal(handleX(-10), handleX(0))
   assert.equal(handleX(180), handleX(100))

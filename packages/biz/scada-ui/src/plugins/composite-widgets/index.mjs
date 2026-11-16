@@ -739,7 +739,7 @@ function sliderField() {
     header(width, 'title', '', 'valueText', 'accentColor') +
     line(24, y, width - 40, y, '#dcdfe6', 6) +
     `<line :x1="24" :y1="${y}" :x2="24 + 236 * Max(0, Min(100, progress)) / 100" :y2="${y}" ${paint('stroke', 'accentColor')} stroke-width="6"/>` +
-    `<circle :cx="24 + 236 * Max(0, Min(100, progress)) / 100" cy="${y}" r="11" fill="#ffffff" stroke="accentColor" stroke-width="3"/>` +
+    `<circle :cx="24 + 236 * Max(0, Min(100, progress)) / 100" cy="${y}" r="11" fill="#ffffff" ${paint('stroke', 'accentColor')} stroke-width="3"/>` +
     label(40, y + 32, `{{minText}}`, 'mutedColor', 10) +
     label(width - 40, y + 32, `{{maxText}}`, 'mutedColor', 10) +
     label(width / 2, 96, `{{hint}}`, 'mutedColor', 10)

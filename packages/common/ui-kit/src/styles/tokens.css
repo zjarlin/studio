@@ -25,6 +25,10 @@
   --logo-title-text-color: #fff;
   --top-header-hover-color: #f6f6f6;
   --top-tool-height: var(--logo-height);
+  /* 顶栏图标位：.icon-button 与 page-agent 的 header 形态共用，改一处两边同时生效。
+     图标字号也一并收口，否则并排的两个图标会一大一小。 */
+  --top-icon-button-width: 38px;
+  --top-icon-font-size: 18px;
   --tags-view-height: 35px;
   --app-content-padding: 20px;
   --app-content-bg-color: #f5f7f9;

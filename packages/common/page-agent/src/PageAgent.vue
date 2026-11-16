@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  defineComponent,
+  h,
+  onBeforeUnmount,
+  reactive,
+  ref,
+  type Component,
+  watch
+} from 'vue'
 import { injectPageAgent } from './registry'
 import { runAgent } from './runtime.mjs'
 
@@ -13,8 +22,13 @@ const props = withDefaults(
     context?: object
     prompt?: string
     locale?: string
-    /** `bottom`：页面底部居中悬浮胶囊（默认，组态/画布类全屏页面用）；`header`：宿主顶栏内联按钮（管理后台壳用）。 */
+    /** `bottom`：页面底部居中悬浮胶囊（默认，组态/画布类全屏页面用）；`header`：宿主顶栏内联图标按钮（管理后台壳用）。 */
     placement?: 'bottom' | 'header'
+    /**
+     * 顶栏形态使用的图标组件，由宿主注入（例如 Element Plus 的 `ChatDotRound`）。
+     * 本包不依赖任何图标库，不传时回退到内置的 ✦ 字形。
+     */
+    icon?: Component
   }>(),
   { prompt: '', locale: 'zh', placement: 'bottom' }
 )
@@ -373,15 +387,19 @@ const Chat = defineComponent({
         {{ t.cancel }}
       </button>
     </section>
+    <!-- 顶栏形态是纯图标按钮（与主题/全屏/设置同一尺寸），名称只走 aria-label + title 提示；
+         底部形态保留文字胶囊，那里没有相邻图标可参照。 -->
     <button
       type="button"
       class="page-agent-pill"
       :aria-label="title || t.agent"
       :aria-expanded="open"
+      :title="placement === 'header' ? title || t.agent : undefined"
       @click="open = !open"
     >
-      <span aria-hidden="true">✦</span>
-      <span class="page-agent-label">{{ title || t.agent }}</span>
+      <span v-if="icon" class="page-agent-icon" aria-hidden="true"><component :is="icon" /></span>
+      <span v-else aria-hidden="true">✦</span>
+      <span v-if="placement === 'bottom'" class="page-agent-label">{{ title || t.agent }}</span>
       <span v-if="placement === 'bottom'" aria-hidden="true">{{ open ? '⌄' : '⌃' }}</span>
     </button>
   </aside>
@@ -432,10 +450,21 @@ const Chat = defineComponent({
   pointer-events: auto;
   font-size: 14px;
 }
+/* 顶栏里只放图标位：尺寸/字号取 tokens.css 的 `--top-icon-button-*`，与 .icon-button 同源
+   （同一壳里并排，差 1px 就看成错位）；不加边框/阴影/圆角，只保留 hover 底色。
+   这里不复用宿主 `.icon-button` 类名：本包要能独立挂在没有 shell.css 的页面上，
+   借宿主类名会变成隐式依赖，删了宿主样式就静默变样。 */
 .page-agent.is-header .page-agent-pill {
+  width: var(--top-icon-button-width, 38px);
   height: var(--top-tool-height, 50px);
-  padding: 0 10px;
-  gap: 6px;
+  /* 与 .icon-button 一致：工具条变挤时不参与收缩，否则图标位会被压扁。 */
+  flex-shrink: 0;
+  padding: 0;
+  gap: 0;
+  /* 定宽后必须显式居中：.page-agent-pill 是 flex-start，图标会贴在左边缘。 */
+  justify-content: center;
+  font-size: var(--top-icon-font-size, 18px);
+  line-height: 1;
   font-weight: 400;
   color: var(--el-text-color-regular, #606266);
   background: transparent;
@@ -443,6 +472,19 @@ const Chat = defineComponent({
   border-radius: 0;
   box-shadow: none;
   transition: background var(--transition-time-02, 0.2s);
+}
+/* 注入的图标组件只带 viewBox（Element Plus 的 svg 没有 width/height，靠外层 ElIcon 给尺寸）：
+   不显式锁 1em 时它在 flex 里量出来是 0×0（实测），图标直接不可见。
+   图标在子组件的子树里，scoped 选择器必须 :deep 才能命中。 */
+.page-agent-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.page-agent-icon :deep(svg) {
+  width: 1em;
+  height: 1em;
+  display: block;
 }
 .page-agent.is-header .page-agent-pill:hover,
 .page-agent.is-header .page-agent-pill[aria-expanded='true'] {
@@ -588,15 +630,6 @@ p {
 }
 .page-agent-cancel {
   margin: 8px 12px;
-}
-@media (max-width: 767px) {
-  /* 顶栏在窄视口只剩图标位：和头像旁的账号名一样收起文字，避免把面包屑挤没。 */
-  .page-agent.is-header .page-agent-label {
-    display: none;
-  }
-  .page-agent.is-header .page-agent-pill {
-    padding: 0 8px;
-  }
 }
 @media (max-width: 420px) {
   .page-agent-settings {

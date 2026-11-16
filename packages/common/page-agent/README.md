@@ -50,6 +50,7 @@ DevTools；`header` 把胶囊排进宿主顶栏（管理后台壳里紧贴头像
 | `prompt`                | 否   | 页面级默认提示词                                                            |
 | `locale`                | 否   | `zh`（默认）/ `en`                                                          |
 | `placement`             | 否   | `bottom`（默认）/ `header`                                                  |
+| `icon`                  | 否   | 顶栏形态的图标组件，由宿主注入；不传回退 ✦ 字形（本包不带图标库依赖）       |
 
 依赖由宿主提供：Vue 3、`deep-chat@2.5.1`。不安装第二套 Vue。使用与维护约束见 [AGENTS.md](./AGENTS.md)。
 
@@ -137,10 +138,16 @@ usePageAgent({
 落位（`placement`）：
 
 - `bottom`（默认）：`position: fixed` + `left: 50%/translateX(-50%)`，胶囊在面板下方，适合组态/画布这类独占视口、没有常驻顶栏的页面。
-- `header`：胶囊回到文档流（`position: relative`），高度取 `--top-tool-height`、无边框无阴影，只保留 hover 底色，外观与相邻的图标按钮、`header-user` 一致；面板 `position: fixed`、贴视口右侧（`right: 12px`）、顶部对齐 `--top-tool-height + 6px`。
-  - 面板**不能**以胶囊为锚 `absolute`：胶囊离右缘只有「头像 + 名字」那么宽，窄视口下左缘会算出负值，面板被裁掉一半。
+- `header`：入口是**纯图标按钮**（`--top-icon-button-width × --top-tool-height`，与 `.icon-button`
+  同源；无边框/阴影/圆角，只保留 hover 底色），
+  与壳里相邻的主题、全屏、设置按钮同尺寸；返回文档流（`position: relative`），不做底部悬浮。
+  图标由宿主用 `icon` prop 注入（壳传 Element Plus 的 `ChatDotRound` 对话气泡），本包不依赖任何图标库，
+  不传时回退到内置的 ✦ 字形；可读名称只走 `aria-label` + `title` 提示，顶栏里不出现文字。
+  面板 `position: fixed`、贴视口右侧（`right: 12px`）、顶部对齐 `--top-tool-height + 6px`。
+  - **顶栏不放文字**：同一排全是图标位，混进一个带文字按钮会让工具条高度与左缘参差；
+    窄视口因此不需要「收起文字」，只靠定宽保持几何恒定。
+  - 面板**不能**以按钮为锚 `absolute`：按钮离右缘只有「头像 + 名字」那么宽，窄视口下左缘会算出负值，面板被裁掉一半。
   - 顶栏是 `sticky`，所以面板用 `fixed` 与它偏移恒等，滚动时不会错位。
-  - 窄视口（≤767px）隐藏 `.page-agent-label`，只留 ✦ 图标，避免把面包屑挤没（与 `.header-user-name` 同一策略）。
 
 面板布局有四条硬约束（都踩过坑，改动前先读）：
 
