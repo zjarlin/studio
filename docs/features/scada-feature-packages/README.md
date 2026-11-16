@@ -1,9 +1,9 @@
 # SCADA 组态按功能拆包
 
-**状态：拆分代码在工作树里已完成（未提交），静态门禁在本机全绿；2026-11-17 在 182 上跑通 `npm test`（591/591）、
+**状态：已提交并推送（Studio `55092fe8`，宿主 `50bc52b`），静态门禁在本机全绿；2026-11-17 在 182 上跑通 `npm test`（591/591）、
 `test:scada:model`（441/441）、`test:catalog`（40/40）、`verify:page-catalog`（211 条）、`typecheck`、`lint` 与 `build`，
 浏览器验收 `verify-scada-feature-packages.mjs` **15/15 PASS**（`VERIFY_EXIT=0`），`--self-test` 也确认真实变红。
-仍是「已验收、未推送、未部署」，不得对外宣称已发布可用。**
+仍是「已验收、已推送、未部署」，不得对外宣称已发布可用。**
 
 负责人：画布（`@owner-canvas`）。规格：[scada-feature-packages.feature](./scada-feature-packages.feature)。
 
@@ -126,25 +126,32 @@ git -C studio diff --check
 182 TeamCity（2026-11-17 已执行，工作目录 `/root/ci/wt-scada-split-20261117/build`，日志在 `../logs/`）：
 
 ```bash
-cd studio && corepack pnpm install --no-frozen-lockfile   # EXIT=0，18.9s，+2 包（12 个 scada 包进 workspace）
-cd ../ui && npm ci                                        # EXIT=0，锁文件已含 12 条 file: 依赖（60-npm-ci.log）
-npm run typecheck                                         # EXIT=0（vue-tsc ×2）          61-typecheck.log
-npm test                                                  # 591/591 pass                  61-test.log
-npm run test:scada:model                                  # 441/441 pass                  61-test-scada-model.log
-npm run build                                             # EXIT=0                        62-build.log
-CHROME_EXECUTABLE=/usr/bin/chromium \
-  node scripts/verify-scada-feature-packages.mjs           # 15/15 PASS，EXIT=0           63-verify-scada.log
-CHROME_EXECUTABLE=/usr/bin/chromium \
-  node scripts/verify-scada-feature-packages.mjs --self-test  # SELF-TEST PASS，EXIT=1（设计如此）64-verify-selftest.log
-npm run test:catalog                                      # 40/40                         65-test-catalog.log
-npm run verify:page-catalog                               # 211 条 = 目录 8 / 页面 46 / 按钮 157  65-verify-page-catalog.log
-npm run lint                                              # EXIT=0                        65-lint.log
-npm run format:check                                      # EXIT=1，见「既有红」          66-format-check.log
+cd studio && corepack pnpm install --no-frozen-lockfile   # EXIT=0，2.2s，48 个 workspace 项目（70-pnpm-install.log）
+cd ../ui && npm ci                                        # EXIT=0，649 包 / 26s，锁文件与 HEAD 逐字节一致（71-npm-ci.log）
+npm run typecheck                                         # EXIT=0（vue-tsc ×2）                          72-typecheck.log
+npm test                                                  # 591/591 pass，0 fail，0 skip                72-test.log
+npm run test:scada:model                                  # 441/441 pass                                72-test-scada-model.log
+npm run test:catalog                                      # 40/40（3 个测试文件）                        72-test-catalog.log
+npm run verify:page-catalog                               # 211 条 = 目录 8 / 页面 46 / 按钮 157         72-verify-page-catalog.log
+npm run lint                                              # EXIT=0                                       72-lint.log
+npm run build                                             # EXIT=0，5372 modules / 344 chunk，vite 1m14s  74-build.log
+CHROME_EXECUTABLE=/root/.cache/puppeteer/chrome/linux-156.0.8078.47/chrome-linux64/chrome \
+  node scripts/verify-scada-feature-packages.mjs           # 15/15 PASS，EXIT=0                          75-verify-scada.log
+CHROME_EXECUTABLE=…  node scripts/verify-scada-feature-packages.mjs --self-test
+                                                           # SELF-TEST PASS，EXIT=1（设计如此）          76-verify-selftest.log
+npm run format:check                                      # EXIT=1，只有 3 个既有红文件                  77-format-check.log
 ```
 
+这条链是**串行**重跑，日志号 70–77 与上表一一对应、真实存在。
+`ui/package-lock.json` 与 HEAD 逐字节相同（`75175362d6d53ee3956641d0eb19bfdc`），所以 `npm ci` 能直接过；
+`test:catalog` 之前先跑过 `prepare:page-catalog`（`pnpm --frozen-lockfile` 13 个项目 + `permission-meta` 构建），
+这条前置链在 `74-build.log` 里也有记录。
+
 首次 `build` 的失败就是上文那条 `<style src>` 缺陷（`vite:vue` 报 ENOENT，`logs/40-build.log` 留证）；
-修完连跑三次均 `BUILD_EXIT=0`（`43/44/62-build.log`）。浏览器验收先经 `/root/wt-scada`（隔离目录、
-从真实锁文件 `npm ci` 重建后）跑通 15/15，再回到本目录复跑复核，两次结果一致。
+另有一次 `41-build.log` 的 `ERR_PNPM_OUTDATED_LOCKFILE`（`scada-kernel` 新增 `@zjarlin/canvas-kernel@workspace:*`
+后没刷锁），刷完 `pnpm-lock.yaml` 后 `43/44/74-build.log` 均 `EXIT=0`。
+浏览器验收先经 `/root/wt-scada`（隔离目录、从真实锁文件 `npm ci` 重建后）跑通 15/15（`50–56` 号日志），
+再回到本目录复跑复核（`75-verify-scada.log`），两次结果一致。
 `format:check` 的失败里有 3 个文件（`ui/vite.config.ts`、`ui/scripts/verify-source-echarts.mjs`、
 `ui/scripts/verify-iot-feature-packages.mjs`）在拆包前 HEAD 版本就不符合 prettier（已用 `git show HEAD:` 取原版
 逐份复验），属既有红，未改动。
@@ -161,9 +168,9 @@ npm run format:check                                      # EXIT=1，见「既�
 - `node /tmp/scada-split/graph-after.mjs` 会把这些测试边一并打印（含 `source-package.test.mjs` 里
   `./part${index + 1}.ts` 这类**被测试动态生成**的文件名），它们不是悬空引用，读输出时要按测试文件过滤。
 - 构建层已有证据：182 上 `npm run build` 连跑两次均 `BUILD_EXIT=0`（第二次 `ELAPSED=164s`，
-  `✓ 5372 modules transformed`），首次失败就是下面那条 `<style src>` 缺陷。但「12 个包是否各自成 chunk」
+  `✓ 5372 modules transformed` / 344 chunk / `dist/menu-catalog.json` 99862 B），首次失败就是下面那条 `<style src>` 缺陷。但「12 个包是否各自成 chunk」
   仍看 Vite 实际切分结果，不承诺「一个包一个 chunk」；页面按 `component` 命中的运行态断言在
-  `ui/scripts/verify-scada-feature-packages.mjs`，2026-11-17 在 182 上跑出 15/15 PASS（`logs/63-verify-scada.log`），
+  `ui/scripts/verify-scada-feature-packages.mjs`，2026-11-17 在 182 上跑出 15/15 PASS（`logs/75-verify-scada.log`，隔离目录复跑见 `logs/55-verify-scada.log`），
   含 6 条菜单页面归属、9 个含 `.vue` 包的源码标记、别名与 `file:` 依赖一致性、以及 3 条负样本。
 - `/tmp/scada-split/*` 是本次迁移的临时脚本，不入库；长期可复现的等价检查是
   `node studio/scripts/feature-package-check/cli.mjs`（第十条给出包数、边数与问题列表）。

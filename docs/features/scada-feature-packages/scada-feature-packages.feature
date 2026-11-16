@@ -1,9 +1,10 @@
 @scada-feature-packages @owner-canvas @implemented-unverified
 Feature: SCADA 组态按功能拆包
-  12 个功能包已经拆开，静态门禁在本机全绿；2026-11-17 在 182 跑通 `npm test` 591/591、
-  `test:scada:model` 441/441、`test:catalog` 40/40、`verify:page-catalog` 211 条、`typecheck`、`lint` 与 `build`，
+  12 个功能包已经拆开并提交推送（Studio `55092fe8`，宿主 `50bc52b`），静态门禁在本机全绿；
+  2026-11-17 在 182 串行重跑 `npm test` 591/591、`test:scada:model` 441/441、`test:catalog` 40/40、
+  `verify:page-catalog` 211 条、`typecheck`、`lint` 与 `build`，
   浏览器验收 `verify-scada-feature-packages.mjs` 15/15 PASS（`--self-test` 亦确认断言会真实变红）。
-  标签仍是 `@implemented-unverified`：构建、单测与浏览器运行态都有证据，但未推送、未部署，
+  标签仍是 `@implemented-unverified`：构建、单测与浏览器运行态都有证据，但未部署，
   不得对外宣称已发布可用。
 
   Rule: 包级依赖只允许向下
@@ -106,23 +107,24 @@ Feature: SCADA 组态按功能拆包
   `scada-widgets/src/graphics/scada-theme.css`，editor 侧改走 Vite 别名）；盲区也补上了 ——
   门禁第十条现在解析模板/样式引用，悬空即报红，`boundaries.test.mjs` 29/29。见 README「已知边界与残留」。
 
-  运行验收（182 TeamCity，2026-11-17 已执行）：
+  运行验收（182 TeamCity，2026-11-17 串行重跑，日志 `logs/70–77`）：
   ```bash
-  cd studio && corepack pnpm install --no-frozen-lockfile
-  cd ../ui && npm install
-  npm run test:scada:model    # 441/441
-  npm test                    # 591/591，0 fail，0 skip
-  npm run test:catalog        # 40/40
-  npm run verify:page-catalog # 211 条 = 目录 8 / 页面 46 / 按钮 157
-  npm run typecheck           # EXIT=0
-  npm run lint                # EXIT=0
-  npm run build               # EXIT=0（修完 <style src> 缺陷后）
+  cd studio && corepack pnpm install --no-frozen-lockfile   # 70-pnpm-install.log
+  cd ../ui && npm ci                                        # 71-npm-ci.log
+  npm run test:scada:model    # 441/441                     72-test-scada-model.log
+  npm test                    # 591/591，0 fail，0 skip     72-test.log
+  npm run test:catalog        # 40/40                       72-test-catalog.log
+  npm run verify:page-catalog # 211 条 = 目录 8 / 页面 46 / 按钮 157   72-verify-page-catalog.log
+  npm run typecheck           # EXIT=0                      72-typecheck.log
+  npm run lint                # EXIT=0                      72-lint.log
+  npm run build               # EXIT=0，5372 modules / 344 chunk      74-build.log
   CHROME_EXECUTABLE=/root/.cache/puppeteer/chrome/linux-156.0.8078.47/chrome-linux64/chrome \
-    npm run test:scada-packages:browser   # 15/15 PASS，VERIFY_EXIT=0
-  node scripts/verify-scada-feature-packages.mjs --self-test   # SELF-TEST PASS：故意写错包名即变红
+    npm run test:scada-packages:browser   # 15/15 PASS，VERIFY_EXIT=0  75-verify-scada.log
+  node scripts/verify-scada-feature-packages.mjs --self-test   # SELF-TEST PASS：故意写错包名即变红  76-verify-selftest.log
+  npm run format:check        # EXIT=1，仅 3 个既有红文件    77-format-check.log
   ```
   浏览器 15 条覆盖：6 条菜单页面的 `component` → 提供包归属、`scada-ui` 只剩装配壳、
   画面工作台 DOM 带 `scada-ui` 源码位置、9 个含 `.vue` 的包都在产物里留下源码标记、
   `scada-kernel`/`scada-host`/`scada-cad` 无 `.vue` 且 `exports["."]` 指向真实文件、
   别名表与 `ui/package.json` 的 12 条 `file:` 依赖一致，以及停用菜单、构建里缺失的 `component`、
-  发布快照缺图纸 3 条负样本。日志：182 `/root/ci/wt-scada-split-20261117/logs/55-verify-scada.log`。
+  发布快照缺图纸 3 条负样本。日志：182 `/root/ci/wt-scada-split-20261117/logs/75-verify-scada.log`（隔离目录复跑 `55-verify-scada.log`）。
