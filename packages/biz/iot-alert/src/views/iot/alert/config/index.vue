@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap v-meta="{ parent: '/iot', parentName: '物联网', name: '告警配置' }">
+  <ContentWrap v-meta="{ parentName: '物联网', name: '告警配置' }">
     <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
       <el-form-item label="配置名称" prop="name">
         <el-input
@@ -36,14 +36,14 @@
         </el-button>
         <el-button @click="resetQuery"> <Icon class="mr-5px" icon="ep:refresh" />重置 </el-button>
         <el-button
-          v-hasPermi="['POST:/iot/alert-config/**']"
+          v-if="$hasPermi(['POST:/iot/alert-config/**'])"
           type="primary"
           @click="openForm('create')"
         >
           <Icon class="mr-5px" icon="ep:plus" />新增配置
         </el-button>
         <el-button
-          v-hasPermi="['DELETE:/iot/alert-config/**']"
+          v-if="$hasPermi(['DELETE:/iot/alert-config/**'])"
           :disabled="selectedIds.length === 0"
           type="danger"
           @click="handleBatchDelete"
@@ -119,14 +119,14 @@
       <el-table-column fixed="right" label="操作" width="120">
         <template #default="{ row }">
           <el-button
-            v-hasPermi="['PUT:/iot/alert-config/**']"
+            v-if="$hasPermi(['PUT:/iot/alert-config/**'])"
             link
             type="primary"
             @click="openForm('update', row.id)"
             >编辑</el-button
           >
           <el-button
-            v-hasPermi="['DELETE:/iot/alert-config/**']"
+            v-if="$hasPermi(['DELETE:/iot/alert-config/**'])"
             link
             type="danger"
             @click="handleDelete(row.id)"

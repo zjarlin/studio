@@ -1,7 +1,7 @@
 <template>
 
   <!-- 搜索 -->
-  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '租户管理' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '租户管理' }">
     <el-form
       class="-mb-15px"
       :model="queryParams"
@@ -76,7 +76,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:tenant:create']"
+          v-if="$hasPermi(['system:tenant:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" />
           新增
@@ -86,7 +86,7 @@
           plain
           @click="handleExport"
           :loading="exportLoading"
-          v-hasPermi="['system:tenant:export']"
+          v-if="$hasPermi(['system:tenant:export'])"
         >
           <Icon icon="ep:download" class="mr-5px" />
           导出
@@ -96,7 +96,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:tenant:delete']"
+          v-if="$hasPermi(['system:tenant:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" />
           批量删除
@@ -154,7 +154,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:tenant:update']"
+            v-if="$hasPermi(['system:tenant:update'])"
           >
             编辑
           </el-button>
@@ -162,7 +162,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:tenant:delete']"
+            v-if="$hasPermi(['system:tenant:delete'])"
           >
             删除
           </el-button>

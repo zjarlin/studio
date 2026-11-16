@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parent: '/infra', parentName: '基础设施', name: 'API 错误日志' }"
+    v-meta="{ parentName: '基础设施', name: 'API 错误日志' }"
   >
     <!-- 搜索工作栏 -->
     <el-form
@@ -54,7 +54,7 @@
           plain
           @click="handleExport"
           :loading="exportLoading"
-          v-hasPermi="['infra:api-error-log:export']"
+          v-if="$hasPermi(['infra:api-error-log:export'])"
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
@@ -102,25 +102,23 @@
             link
             type="primary"
             @click="openDetail(scope.row)"
-            v-hasPermi="['infra:api-error-log:query']"
+            v-if="$hasPermi(['infra:api-error-log:query'])"
           >
             详细
           </el-button>
           <el-button
             link
             type="primary"
-            v-if="scope.row.processStatus === InfraApiErrorLogProcessStatusEnum.INIT"
+            v-if="(scope.row.processStatus === InfraApiErrorLogProcessStatusEnum.INIT) && ($hasPermi(['infra:api-error-log:update-status']))"
             @click="handleProcess(scope.row.id, InfraApiErrorLogProcessStatusEnum.DONE)"
-            v-hasPermi="['infra:api-error-log:update-status']"
           >
             已处理
           </el-button>
           <el-button
             link
             type="primary"
-            v-if="scope.row.processStatus === InfraApiErrorLogProcessStatusEnum.INIT"
+            v-if="(scope.row.processStatus === InfraApiErrorLogProcessStatusEnum.INIT) && ($hasPermi(['infra:api-error-log:update-status']))"
             @click="handleProcess(scope.row.id, InfraApiErrorLogProcessStatusEnum.IGNORE)"
-            v-hasPermi="['infra:api-error-log:update-status']"
           >
             已忽略
           </el-button>

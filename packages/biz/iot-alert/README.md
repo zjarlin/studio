@@ -16,8 +16,10 @@
 | 告警记录 | `src/views/iot/alert/record/index.vue` | `/iot/alert/record` | `IotAlertRecord` |
 | 告警接收人 | `src/views/iot/alert/recipient/index.vue` | `/iot/alert/recipient` | `IotAlertRecipient` |
 
-三条 `v-meta` 的 `parentName` 都是 `物联网`（旧名 `group`），`v-meta:id` 分别是
-`iot-alert-config` / `iot-alert-record` / `iot-alert-recipient`；`component` 不带包名。
+三条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`，没有 `parent` / `path` / `hidden`
+这类页面字段（要覆盖就写包根 `pages.config.json` 的 `pages`）。目录 URL 由宿主
+`ui/pages.config.json` 的 `directories`（`物联网 → /iot`）提供，页面段按文件位置推导；
+`component` 不带包名。
 
 ## 目录结构
 

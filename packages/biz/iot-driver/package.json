@@ -1,0 +1,18 @@
+{
+  "name": "@zjarlin/iot-driver-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "IoT 驱动功能包：驱动插件列表与详情（上传/重载/试读）与驱动连接配置",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./src/*": "./src/*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "vue-router": "^4.4.5",
+    "element-plus": "^2.9.0",
+    "@zjarlin/ui-kit": "workspace:*"
+  }
+}

@@ -10,8 +10,11 @@
 | 租户管理 | [tenant/index.vue](src/views/system/tenant/index.vue) | [TenantForm.vue](src/views/system/tenant/TenantForm.vue) | `/system/tenant` | `SystemTenant` |
 | 租户套餐 | [tenantPackage/index.vue](src/views/system/tenantPackage/index.vue) | [TenantPackageForm.vue](src/views/system/tenantPackage/TenantPackageForm.vue) | `/system/tenantPackage` | `SystemTenantPackage` |
 
-- 两个页面都只写 `v-meta="{ parentName: '系统管理', name: '租户管理' }"`（套餐页同理）：目录由中文名拼音推导，
-  页面路径按文件位置推导（`system/tenant/index.vue` → `/system/tenant`），`page: true` / `path` / `parent` 都不用写。
+- 两个页面都只写 `v-meta="{ parentName: '系统管理', name: '租户管理' }"`（套餐页同理）：目录 URL 取宿主
+  `ui/pages.config.json` 的 `directories`（`系统管理 → /system`），页面段按文件位置推导
+  （`system/tenant/index.vue` → `/system/tenant`），`page: true` / `path` / `hidden` 这些字段一个都不用写。
+  目录为什么归宿主：目录是应用的路由命名空间，写在某个页面上的话，那个页面随包下线时旧目录行会停用、
+  角色对目录的授权一并失效。功能字段真要覆盖时写包根 `pages.config.json` 的 `pages`。
   表单是列表页内的弹窗，不是独立路由。
 - 租户列表用 `@ui-kit/utils/download` 导出 Excel，表单用 `@ui-kit/utils/constants` 取状态枚举。
 - 租户套餐表单额外依赖 `@zjarlin/system-api/system/menu`（`getSimpleMenusList()` 拉菜单树）

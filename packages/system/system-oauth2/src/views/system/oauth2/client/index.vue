@@ -2,7 +2,7 @@
 
   <!-- 搜索 -->
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: 'OAuth2 客户端' }"
+    v-meta="{ parentName: '系统管理', name: 'OAuth2 客户端' }"
   >
     <el-form
       class="-mb-15px"
@@ -37,7 +37,7 @@
           plain
           type="primary"
           @click="openForm('create')"
-          v-hasPermi="['system:oauth2-client:create']"
+          v-if="$hasPermi(['system:oauth2-client:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增
         </el-button>
@@ -46,7 +46,7 @@
           type="danger"
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:oauth2-client:delete']"
+          v-if="$hasPermi(['system:oauth2-client:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除
         </el-button>
@@ -105,7 +105,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:oauth2-client:update']"
+            v-if="$hasPermi(['system:oauth2-client:update'])"
           >
             编辑
           </el-button>
@@ -113,7 +113,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:oauth2-client:delete']"
+            v-if="$hasPermi(['system:oauth2-client:delete'])"
           >
             删除
           </el-button>

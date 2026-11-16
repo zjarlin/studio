@@ -1,0 +1,20 @@
+{
+  "name": "@zjarlin/iot-assembly-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "IoT 装配功能包：装配工作台（物模型/组件/连接/地址映射/动作/事件/实时数据/采集历史）与协议接入面板的详情页签与组件库",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./src/*": "./src/*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2",
+    "element-plus": "^2.9.0",
+    "ag-grid-community": "32.3.9",
+    "ag-grid-vue3": "32.3.9",
+    "@zjarlin/ui-kit": "workspace:*"
+  }
+}

@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '短信渠道' }"
+    v-meta="{ parentName: '系统管理', name: '短信渠道' }"
   >
     <el-form
       class="-mb-15px"
@@ -52,7 +52,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:sms-channel:create']"
+          v-if="$hasPermi(['system:sms-channel:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增</el-button
         >
@@ -61,7 +61,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:sms-channel:delete']"
+          v-if="$hasPermi(['system:sms-channel:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除</el-button
         >
@@ -120,7 +120,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:sms-channel:update']"
+            v-if="$hasPermi(['system:sms-channel:update'])"
           >
             编辑
           </el-button>
@@ -128,7 +128,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:sms-channel:delete']"
+            v-if="$hasPermi(['system:sms-channel:delete'])"
           >
             删除
           </el-button>

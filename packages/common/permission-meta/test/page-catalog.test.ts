@@ -13,12 +13,14 @@ function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'page-catalog-'))
   roots.push(root)
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: { 'chosen': '1' } }))
+  // 目录 URL 归宿主：页面锚点只写 parentName，目录表写在这里。
+  writeFileSync(path.join(root, 'pages.config.json'), JSON.stringify({ directories: { Items: '/items' } }))
   for (const name of ['chosen', 'unused']) {
     const pkg = path.join(root, 'node_modules', name)
     mkdirSync(path.join(pkg, 'src/views'), { recursive: true })
     writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name, exports: { './pages': './pages.ts' } }))
     writeFileSync(path.join(pkg, 'pages.ts'), "export const pages = import.meta.glob('./src/views/**/*.vue')")
-    writeFileSync(path.join(pkg, 'src/views/index.vue'), `<template><div v-meta:id="stable" v-meta="{ page: true, name: '${name}', path: '/items/${name}', parent: '/items', group: 'Items', order: 2 }" /></template>`)
+    writeFileSync(path.join(pkg, 'src/views/index.vue'), `<template><div v-meta:id="stable" v-meta="{ page: true, name: '${name}', path: '/items/${name}', parentName: 'Items', order: 2 }" /></template>`)
   }
   return root
 }
@@ -54,7 +56,9 @@ describe('依赖与菜单声明', () => {
     const root = fixture()
     writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: { chosen: '1', unused: '1' } }))
     const file = path.join(root, 'node_modules/unused/src/views/index.vue')
-    writeFileSync(file, `<template><div v-meta:id="other" v-meta="{ page: true, name: 'Other', path: '/items/other', parent: '/items', group: 'Conflict' }" /></template>`)
+    // 第二个包不能靠配置改目录（目录表只归宿主），但页面里显式声明目录仍是合法写法：
+    // 它用 `/items` 这个 URL 却叫另一个中文名，必须报冲突而不是静默抢走目录。
+    writeFileSync(file, `<template><div v-meta="{ directory: true, name: 'Conflict', path: '/items' }" /></template>`)
     expect(() => collectMenuCatalog(root, discoverPagePackages(root))).toThrow('目录声明冲突')
   })
   it('页面允许省略 v-meta:id：身份由组件路径推导，改名不换身份', () => {

@@ -218,16 +218,26 @@ test('symbol mapping is exported, frozen and covers the three new families', () 
   // 仪表与管段没有对应的三维设备族：它们的语义是「读数」和「管线本身」，
   // 硬塞进某个设备族等于凭空造设备。除此之外的图元必须都有默认族。
   const noFamily = INDUSTRIAL_SYMBOLS.filter((symbol) => !SYMBOL_EQUIPMENT_TYPES[symbol.code]).map((symbol) => symbol.code)
-  assert.deepEqual(noFamily.sort(), ['flow-meter', 'level-gauge', 'pipe-cross', 'pipe-elbow', 'pipe-straight', 'pipe-tee', 'pressure-gauge', 'thermometer'])
+  assert.deepEqual(noFamily.sort(), [
+    'air-diffuser', 'ammonia-meter', 'basket-strainer', 'cod-meter', 'conductivity-meter',
+    'dissolved-oxygen-meter', 'dp-transmitter', 'expansion-joint', 'flexible-joint', 'flow-meter',
+    'fluoride-meter', 'h2s-meter', 'hardness-meter', 'level-gauge', 'level-switch',
+    'magnetic-level-gauge', 'methane-detector', 'mlss-meter', 'oil-in-water-meter', 'orp-meter',
+    'ph-meter', 'pipe-blind-flange', 'pipe-cap', 'pipe-cross', 'pipe-drain', 'pipe-elbow',
+    'pipe-flange', 'pipe-inspection-chamber', 'pipe-offset', 'pipe-orifice', 'pipe-reducer',
+    'pipe-saddle', 'pipe-sampler', 'pipe-siphon', 'pipe-sleeve', 'pipe-straight', 'pipe-support',
+    'pipe-tee', 'pipe-trap', 'pipe-vent', 'pipe-wye', 'pressure-gauge', 'radar-level',
+    'residual-chlorine-meter', 'rotameter', 'screw-conveyor', 'sight-glass', 'silica-meter',
+    'sludge-blanket-meter', 'sludge-moisture-meter', 'static-mixer', 'thermometer', 'toc-meter',
+    'total-nitrogen-meter', 'total-phosphorus-meter', 'turbidity-meter', 'ultrasonic-level',
+    'y-strainer'
+  ])
   // 映射表比 catalog 多出的 key 只允许是「族名 / 同义名别名」，供外部图纸
   // （或旧导出）直接拿族名当 symbolCode 时仍能转换；不能混进拼错的名字。
   const aliases = Object.keys(SYMBOL_EQUIPMENT_TYPES).filter(
     (code) => !INDUSTRIAL_SYMBOLS.some((symbol) => symbol.code === code)
   )
-  assert.deepEqual(aliases.sort(), [
-    'agitator', 'basin', 'blower', 'circular-basin', 'clarifier',
-    'mixer', 'pump', 'rectangular-basin', 'scraper', 'tank', 'valve'
-  ])
+  assert.deepEqual(aliases.sort(), ['agitator', 'basin', 'blower', 'pump', 'tank', 'valve'])
   // 别名可以指向不同名的族（agitator→mixer、clarifier→circular-basin），
   // 但同名的族别名（pump/tank/...）必须自映射，否则就是笔误。
   for (const alias of aliases) {
@@ -235,6 +245,16 @@ test('symbol mapping is exported, frozen and covers the three new families', () 
   }
   assert.equal(SYMBOL_EQUIPMENT_TYPES.agitator, 'mixer')
   assert.equal(SYMBOL_EQUIPMENT_TYPES.clarifier, 'circular-basin')
+})
+
+// 两份事实源：catalog 的 EQUIPMENT_TYPE_BY_SYMBOL 是图元的语义声明，优先级高于本表的兜底。
+// 任何一侧单独改动都会让「按钮路径」与「Agent / 自然语言路径」对同一图元得出不同设备族，
+// 而且不会报错、只会静默走另一条分支 —— 所以两边必须逐条一致。
+test('catalog declarations and the bridge mapping agree symbol by symbol', () => {
+  for (const symbol of INDUSTRIAL_SYMBOLS) {
+    const mapped = SYMBOL_EQUIPMENT_TYPES[symbol.code]
+    assert.equal(mapped, symbol.equipmentType, `${symbol.code} 的 catalog 声明与 three-bridge 映射不一致`)
+  }
 })
 
 test('explicit symbol mapping beats the catalog declaration; the default table only falls back', () => {

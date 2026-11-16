@@ -16,8 +16,8 @@ const HOST_PINYIN = path.join(HOST, 'node_modules/pinyin-pro')
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
 
-/** 造一个最小宿主；`withPinyin` 决定它有没有 pinyin-pro。 */
-function host(files: Record<string, string>, options: { withPinyin: boolean }) {
+/** 造一个最小宿主；`withPinyin` 决定它有没有 pinyin-pro，`pagesConfig` 写宿主 `pages.config.json`。 */
+function host(files: Record<string, string>, options: { withPinyin: boolean; pagesConfig?: unknown }) {
   const root = mkdtempSync(path.join(tmpdir(), 'path-derivation-'))
   roots.push(root)
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', dependencies: {} }))
@@ -26,6 +26,9 @@ function host(files: Record<string, string>, options: { withPinyin: boolean }) {
     const file = path.join(root, 'src/views', relative)
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, content)
+  }
+  if (options.pagesConfig !== undefined) {
+    writeFileSync(path.join(root, 'pages.config.json'), JSON.stringify(options.pagesConfig, null, 2))
   }
   if (options.withPinyin) {
     mkdirSync(path.join(root, 'node_modules'), { recursive: true })
@@ -38,8 +41,9 @@ function host(files: Record<string, string>, options: { withPinyin: boolean }) {
 const page = (meta: string) => `<template><div ${meta} /></template>`
 const meta = (extra: string, name = '故障上报记录') => `v-meta="{ name: '${name}', ${extra} }"`
 
-const catalogOf = (files: Record<string, string>) =>
-  collectMenuCatalog(host(files, { withPinyin: true }), [], ['src/views'])
+/** 默认宿主装了 pinyin-pro；要钉目录 URL 就传宿主 `directories`。 */
+const catalogOf = (files: Record<string, string>, pagesConfig?: unknown) =>
+  collectMenuCatalog(host(files, { withPinyin: true, ...(pagesConfig === undefined ? {} : { pagesConfig }) }), [], ['src/views'])
 
 /** 取某类型的菜单，按页面上的文档序（sort）排好，方便断言按钮的先后。 */
 function ofType(catalog: ReturnType<typeof catalogOf>, type: number) {
@@ -117,11 +121,13 @@ describe('目录：中文名即路径', () => {
     expect(byName.get('巡检管理')?.parentMetaId).toBe('directory:/yun-wei-zhong-xin')
   })
 
-  it('同一中文名两个父亲直接报错，不静默挑一个', () => {
+  it('同一中文名声明两个不同 URL 直接报错，不静默挑一个', () => {
+    // 目录 URL 归宿主目录表之后，包内唯一还能制造这种冲突的写法就是显式声明目录；
+    // 冲突检查必须继续存在，否则同一个中文名会分裂成两个目录、角色授权也跟着分裂。
     expect(() =>
       catalogOf({
-        'a/index.vue': page(meta("parentName: '维修管理', parent: '/Repair'")),
-        'b/index.vue': page(meta("parentName: '维修管理', parent: '/Other'", '别的')),
+        'a/index.vue': page("v-meta=\"{ directory: true, name: '维修管理', path: '/Repair' }\""),
+        'b/index.vue': page("v-meta=\"{ directory: true, name: '维修管理', path: '/Other' }\""),
       }),
     ).toThrow(/目录声明冲突/)
   })
@@ -141,7 +147,18 @@ describe('目录：中文名即路径', () => {
     )
   })
 
-  it('父目录没人给中文名时报错，而不是拿路径末段顶替', () => {
+  // 兼容承诺（第三方页面包 / 存量宿主，不能删）：v-meta 里的 `parent` 依旧有效。
+  // 本仓自己的页面改由宿主目录表钉住，这里保留唯一一条兼容用例，同时守住「父目录没有中文名就报错」。
+  it('v-meta 里的 parent 依旧被接受：配 parentName 正常产出，缺中文名直接报错', () => {
+    // 写了 parentName：目录 URL 由页面钉住，整条链路不需要目录表，也不需要 pinyin-pro。
+    const root = host(
+      { 'Repair/assign/index.vue': page(meta("parent: '/Repair', parentName: '维修管理'", '维修指派')) },
+      { withPinyin: false },
+    )
+    const catalog = collectMenuCatalog(root, [], ['src/views'])
+    expect(catalog.menus.find((menu) => menu.type === 1)).toMatchObject({ name: '维修管理', path: '/Repair' })
+    expect(catalog.menus.find((menu) => menu.type === 2)).toMatchObject({ path: 'assign' })
+    // 没写 parentName：不拿路径末段顶替目录中文名。
     expect(() => catalogOf({ 'Repair/assign/index.vue': page(meta("parent: '/Repair'", '维修指派')) })).toThrow(
       /还没有中文名/,
     )
@@ -154,11 +171,14 @@ describe('目录：中文名即路径', () => {
 })
 
 describe('页面路径：文件位置，显式 path 永远赢', () => {
-  it('同组里有一条显式 parent，其余只写 parentName 的页面复用它，URL 不漂移', () => {
-    const catalog = catalogOf({
-      'Repair/repair-task/index.vue': page(meta("parentName: '维修管理', parent: '/Repair'", '维修任务')),
-      'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")),
-    })
+  it('宿主目录表钉住目录 URL，同组页面只写 parentName，URL 不漂移', () => {
+    const catalog = catalogOf(
+      {
+        'Repair/repair-task/index.vue': page(meta("parentName: '维修管理'", '维修任务')),
+        'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")),
+      },
+      { directories: { 维修管理: '/Repair' } },
+    )
     const dirs = catalog.menus.filter((menu) => menu.type === 1)
     expect(dirs).toHaveLength(1)
     expect(dirs[0]).toMatchObject({ name: '维修管理', path: '/Repair' })
@@ -181,10 +201,16 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
   })
 
   it('显式多段 path 保留文件夹链：嵌套页面不塌成 detail', () => {
-    const catalog = catalogOf({
-      'iot/plugin/index.vue': page(meta("parentName: '物联网', parent: '/iot'", '驱动插件')),
-      'iot/plugin/detail/index.vue': page(meta("parentName: '物联网', parent: '/iot', hidden: true", '插件详情')),
-    })
+    const catalog = catalogOf(
+      {
+        'iot/plugin/index.vue': page(meta("parentName: '物联网'", '驱动插件')),
+        'iot/plugin/detail/index.vue': page(meta("parentName: '物联网'", '插件详情')),
+      },
+      {
+        directories: { 物联网: '/iot' },
+        pages: { 'iot/plugin/detail/index': { hidden: true } },
+      },
+    )
     const paths = catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.path).sort()
     expect(paths).toEqual(['plugin', 'plugin/detail'])
   })
@@ -199,11 +225,17 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
     expect(paths).toEqual(['shou-li', 'shou-li/dai-ban'])
   })
 
-  it('显式 path 永远赢：页面用自己写的 URL，未写的页面跟着目录走', () => {
-    const catalog = catalogOf({
-      '维修/placed/index.vue': page(meta("parentName: '维修管理', parent: '/custom', path: '/custom/place'")),
-      '维保/保养/index.vue': page(meta("parentName: '维修管理'", '保养')),
-    })
+  it('显式 path 永远赢：配置给这一页的绝对 URL 不跟着目录走，未写的页面跟着目录走', () => {
+    const catalog = catalogOf(
+      {
+        '维修/placed/index.vue': page(meta("parentName: '维修管理'")),
+        '维保/保养/index.vue': page(meta("parentName: '维修管理'", '保养')),
+      },
+      {
+        directories: { 维修管理: '/custom' },
+        pages: { '维修/placed/index': { path: '/custom/place' } },
+      },
+    )
     const pages = catalog.menus.filter((menu) => menu.type === 2)
     expect(pages.find((menu) => menu.name === '故障上报记录')?.path).toBe('place')
     expect(pages.find((menu) => menu.name === '故障上报记录')?.parentMetaId).toBe('directory:/custom')
@@ -231,8 +263,14 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
 
   it('缺 pinyin-pro 时只有真正需要推导 URL 的页面报错', () => {
     const root = host(
-      { 'Reports/summary/index.vue': page(meta("parent: '/reports', parentName: '报表', path: '/reports/summary'", '汇总')) },
-      { withPinyin: false },
+      { 'Reports/summary/index.vue': page(meta("parentName: '报表'", '汇总')) },
+      {
+        withPinyin: false,
+        pagesConfig: {
+          directories: { 报表: '/reports' },
+          pages: { 'Reports/summary/index': { path: '/reports/summary' } },
+        },
+      },
     )
     const catalog = collectMenuCatalog(root, [], ['src/views'])
     expect(catalog.menus.map((menu) => menu.path).sort()).toEqual(['/reports', 'summary'])
@@ -241,7 +279,10 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
 
 describe('页面身份：不再强制 v-meta:id', () => {
   it('没有 id 也能推导：组件路径去掉 /index', () => {
-    const catalog = catalogOf({ 'iot/alert/config/index.vue': page(meta("parent: '/iot', parentName: '物联网'", '告警配置')) })
+    const catalog = catalogOf(
+      { 'iot/alert/config/index.vue': page(meta("parentName: '物联网'", '告警配置')) },
+      { directories: { 物联网: '/iot' } },
+    )
     expect(catalog.menus.find((menu) => menu.type === 2)?.metaId).toBe('demo:iot-alert-config')
   })
 
@@ -617,6 +658,34 @@ import MenuManagement from './MenuManagement.vue'
     expect(logs.join('\n')).not.toMatch(/没有页面锚点/)
   })
 
+  it('只有 v-if 权限门、没有 v-meta 的文件也要被扫到并点名（预筛不能整文件跳过）', () => {
+    // 迁移后这类文件里一个 `v-meta` / `v-hasPermi` 都没有。`needsTemplate` 只认旧标记时，
+    // 文件根本不解析 → 连「权限码不会进菜单目录」的告警都没有，权限码静默消失。
+    const logs: string[] = []
+    const root = host(
+      {
+        'reports/export/index.vue': `<template><div>
+          <el-button v-if="$hasPermi(['report:export:download'])" @click="exportExcel">导出</el-button></div></template>`,
+      },
+      { withPinyin: true },
+    )
+    collectMenuCatalog(root, [], ['src/views'], { log: (message) => logs.push(message) })
+    expect(logs.join('\n')).toMatch(/文件没有页面锚点，1 个权限码不会进菜单目录：report:export:download/)
+  })
+
+  it('只有 <Auth permi> 的文件同样要被扫到并点名', () => {
+    const logs: string[] = []
+    const root = host(
+      {
+        'reports/export/index.vue': `<template><div>
+          <Auth permi="report:export:download"><el-button @click="exportExcel">导出</el-button></Auth></div></template>`,
+      },
+      { withPinyin: true },
+    )
+    collectMenuCatalog(root, [], ['src/views'], { log: (message) => logs.push(message) })
+    expect(logs.join('\n')).toMatch(/文件没有页面锚点，1 个权限码不会进菜单目录：report:export:download/)
+  })
+
   it('真的没有页面锚点的文件仍然点名（壳之外）', () => {
     const logs: string[] = []
     const root = host(
@@ -742,5 +811,120 @@ import ContentWrap from '@ui-kit/components/ContentWrap.vue'
         <el-button @click="handleAdd">新增</el-button></div></template>`,
     })
     expect(catalog.menus).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 权限门：运行时用 v-if（不创建组件就不发请求），元数据必须照样认出权限码
+// ---------------------------------------------------------------------------
+
+describe('权限门：v-if / <Auth permi> 都要能把权限码采集进目录', () => {
+  /** 同一段按钮模板，分别用三种写法表达「这个按钮需要 x:y:z」，采出来的权限码必须一致。 */
+  const gate = (inner: string) =>
+    catalogOf({ 'p/index.vue': BUTTONS(inner) })
+      .menus.filter((menu) => menu.type === 3)
+      .map((menu) => [menu.name, menu.permission])
+
+  it('v-if="$hasPermi([...])" 与 v-hasPermi 采到同一个权限码', () => {
+    expect(gate(`<el-button v-if="$hasPermi(['x:y:z'])" @click="handleAdd">新增</el-button>`)).toEqual([
+      ['新增', 'x:y:z'],
+    ])
+    // 负样本：采集器不认 v-if 时这里会是 ['新增', '']（存量改写后权限码整页丢失）。
+    expect(gate(`<el-button v-hasPermi="['x:y:z']" @click="handleAdd">新增</el-button>`)).toEqual([
+      ['新增', 'x:y:z'],
+    ])
+  })
+
+  it('多个权限码保持数组原样，按行拼接', () => {
+    expect(gate(`<el-button v-if="$hasPermi(['a:b:c', 'd:e:f'])" @click="handleAudit">审核</el-button>`)).toEqual([
+      ['审核', 'a:b:c\nd:e:f'],
+    ])
+  })
+
+  it('与业务条件相与：业务条件不影响「按钮需要什么权限」', () => {
+    expect(gate(`<el-button v-if="ok && $hasPermi(['x:y:add'])" @click="handleAdd">新增</el-button>`)).toEqual([
+      ['新增', 'x:y:add'],
+    ])
+    // 反向顺序同样成立（改写时权限条件可能在前也可能在后）。
+    expect(gate(`<el-button v-if="$hasPermi(['x:y:add']) && ok" @click="handleAdd">新增</el-button>`)).toEqual([
+      ['新增', 'x:y:add'],
+    ])
+  })
+
+  it('v-else-if 上的权限门同样落码', () => {
+    expect(
+      gate(`
+        <el-button v-if="readonly" @click="handleView">查看</el-button>
+        <el-button v-else-if="$hasPermi(['DELETE:/x/**'])" @click="handleDelete">删除</el-button>`),
+    ).toEqual([
+      ['查看', ''],
+      ['删除', 'DELETE:/x/**'],
+    ])
+  })
+
+  it('角色门不产生权限码；但会与权限门并存采集', () => {
+    expect(gate(`<el-button v-if="$hasRole(['admin'])" @click="handleAdd">新增</el-button>`)).toEqual([['新增', '']])
+    expect(gate(`<el-button v-if="$hasPermi(['x:y:add']) && $hasRole(['admin'])" @click="handleAdd">新增</el-button>`)).toEqual([
+      ['新增', 'x:y:add'],
+    ])
+  })
+
+  it('多余括号不影响识别', () => {
+    expect(gate(`<el-button v-if="($hasPermi(['GET:/d/**']))" @click="handleView">查看</el-button>`)).toEqual([
+      ['查看', 'GET:/d/**'],
+    ])
+  })
+
+  it('读不出确切语义的写法一律放弃，绝不猜码', () => {
+    // `||`：有可能是「任一权限即可」，也可能是「无权限也能看」，不猜。
+    expect(gate(`<el-button v-if="$hasPermi(['x:y:z']) || isAdmin" @click="handleAdd">新增</el-button>`)).toEqual([
+      ['新增', ''],
+    ])
+    // 取反：语义是「没有这个权限才显示」，当成需要该权限正好相反。
+    expect(gate(`<el-button v-if="!$hasPermi(['x:y:z'])" @click="handleAdd">新增</el-button>`)).toEqual([['新增', '']])
+    // 变量实参：静态读不出来。
+    expect(gate(`<el-button v-if="$hasPermi(codes)" @click="handleAdd">新增</el-button>`)).toEqual([['新增', '']])
+  })
+
+  it('纯业务条件（没有权限函数）不产生权限码', () => {
+    expect(gate(`<el-button v-if="row.status === 1" @click="handleAdd">新增</el-button>`)).toEqual([['新增', '']])
+  })
+
+  it('<Auth permi> 一行属性同时喂运行时门与元数据登记', () => {
+    expect(gate(`<Auth permi="x:y:z"><el-button @click="handleAdd">新增</el-button></Auth>`)).toEqual([
+      ['新增', 'x:y:z'],
+    ])
+    expect(gate(`<Auth :permi="['a:b:c', 'd:e:f']"><el-button @click="handleAudit">审核</el-button></Auth>`)).toEqual([
+      ['审核', 'a:b:c\nd:e:f'],
+    ])
+    // 变量实参读不出来就只登记按钮、不带权限码。
+    expect(gate(`<Auth :permi="codes"><el-button @click="handleAdd">新增</el-button></Auth>`)).toEqual([['新增', '']])
+  })
+
+  it('<Auth> 与 v-meta.permission 并存时以手写 permission 为准', () => {
+    expect(
+      gate(`<Auth permi="runtime:code" v-meta="{ name: '新增按钮', permission: 'declared:code' }" />`),
+    ).toEqual([['新增按钮', 'declared:code']])
+  })
+
+  it('<template v-if="$hasPermi(...)"> 把权限码下放给里面唯一的按钮', () => {
+    expect(
+      gate(`<template v-if="$hasPermi(['GET:/g/**'])"><el-button @click="handleExport">导出</el-button></template>`),
+    ).toEqual([['导出', 'GET:/g/**']])
+  })
+
+  it('包装组件用 v-if 而不是指令时，权限码同样下放', () => {
+    expect(
+      gate(`
+        <el-dropdown v-if="$hasPermi(['system:user:update-password'])">
+          <el-button link>更多</el-button>
+        </el-dropdown>`),
+    ).toEqual([['更多', 'system:user:update-password']])
+  })
+
+  it('同一个按钮既有 v-if 权限门又有 v-meta.permission：手写的赢，且不重复', () => {
+    expect(
+      gate(`<el-button v-if="$hasPermi(['a:b:c'])" v-meta="{ name: '新增', permission: 'x:y:z' }" @click="handleAdd">新增</el-button>`),
+    ).toEqual([['新增', 'x:y:z']])
   })
 })

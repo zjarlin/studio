@@ -1,6 +1,6 @@
 <template>
 
-  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '角色管理' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '角色管理' }">
     <!-- 搜索工作栏 -->
     <el-form
       ref="queryFormRef"
@@ -58,7 +58,7 @@
           重置
         </el-button>
         <el-button
-          v-hasPermi="['system:role:create']"
+          v-if="$hasPermi(['system:role:create'])"
           plain
           type="primary"
           @click="openForm('create')"
@@ -67,7 +67,7 @@
           新增
         </el-button>
         <el-button
-          v-hasPermi="['system:role:export']"
+          v-if="$hasPermi(['system:role:export'])"
           :loading="exportLoading"
           plain
           type="success"
@@ -77,7 +77,7 @@
           导出
         </el-button>
         <el-button
-          v-hasPermi="['system:role:delete']"
+          v-if="$hasPermi(['system:role:delete'])"
           :disabled="checkedIds.length === 0"
           plain
           type="danger"
@@ -118,7 +118,7 @@
       <el-table-column :width="300" align="center" label="操作">
         <template #default="scope">
           <el-button
-            v-hasPermi="['system:role:update']"
+            v-if="$hasPermi(['system:role:update'])"
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
@@ -126,7 +126,7 @@
             编辑
           </el-button>
           <el-button
-            v-hasPermi="['system:permission:assign-role-menu']"
+            v-if="$hasPermi(['system:permission:assign-role-menu'])"
             link
             preIcon="ep:basketball"
             title="视图权限"
@@ -136,7 +136,7 @@
             视图权限
           </el-button>
           <el-button
-            v-hasPermi="['system:permission:assign-role-data-scope']"
+            v-if="$hasPermi(['system:permission:assign-role-data-scope'])"
             link
             preIcon="ep:coin"
             title="数据权限"
@@ -146,7 +146,7 @@
             数据权限
           </el-button>
           <el-button
-            v-hasPermi="['system:role:delete']"
+            v-if="$hasPermi(['system:role:delete'])"
             link
             type="danger"
             @click="handleDelete(scope.row.id)"

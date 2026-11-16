@@ -1,7 +1,7 @@
 <template>
 
   <!-- 操作栏 -->
-  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '地区管理' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '地区管理' }">
     <el-button type="primary" plain @click="openForm()">
       <Icon icon="ep:plus" class="mr-5px" /> IP 查询
     </el-button>

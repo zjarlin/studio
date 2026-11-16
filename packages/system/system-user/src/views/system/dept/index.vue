@@ -1,6 +1,6 @@
 <template>
   <!-- 搜索工作栏 -->
-  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '部门管理' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '部门管理' }">
     <el-form
       class="-mb-15px"
       :model="queryParams"
@@ -39,7 +39,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:dept:create']"
+          v-if="$hasPermi(['system:dept:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增
         </el-button>
@@ -51,7 +51,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:dept:delete']"
+          v-if="$hasPermi(['system:dept:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除
         </el-button>
@@ -95,7 +95,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:dept:update']"
+            v-if="$hasPermi(['system:dept:update'])"
           >
             修改
           </el-button>
@@ -103,7 +103,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:dept:delete']"
+            v-if="$hasPermi(['system:dept:delete'])"
           >
             删除
           </el-button>

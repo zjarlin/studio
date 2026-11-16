@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '登录日志' }"
+    v-meta="{ parentName: '系统管理', name: '登录日志' }"
   >
     <!-- 搜索工作栏 -->
     <el-form
@@ -48,7 +48,7 @@
           plain
           @click="handleExport"
           :loading="exportLoading"
-          v-hasPermi="['system:login-log:export']"
+          v-if="$hasPermi(['system:login-log:export'])"
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
@@ -85,7 +85,7 @@
             link
             type="primary"
             @click="openDetail(scope.row)"
-            v-hasPermi="['system:login-log:query']"
+            v-if="$hasPermi(['system:login-log:query'])"
           >
             详情
           </el-button>

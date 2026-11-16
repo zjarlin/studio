@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parent: '/infra', parentName: '基础设施', name: 'API 访问日志' }"
+    v-meta="{ parentName: '基础设施', name: 'API 访问日志' }"
   >
     <!-- 搜索工作栏 -->
     <el-form
@@ -48,7 +48,7 @@
           plain
           @click="handleExport"
           :loading="exportLoading"
-          v-hasPermi="['infra:api-access-log:export']"
+          v-if="$hasPermi(['infra:api-access-log:export'])"
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
@@ -98,7 +98,7 @@
             link
             type="primary"
             @click="openDetail(scope.row)"
-            v-hasPermi="['infra:api-access-log:query']"
+            v-if="$hasPermi(['infra:api-access-log:query'])"
           >
             详细
           </el-button>

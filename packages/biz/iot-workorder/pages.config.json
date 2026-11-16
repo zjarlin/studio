@@ -1,0 +1,19 @@
+{
+  "$schema": "../../common/permission-meta/pages.config.schema.json",
+  "pages": {
+    "Inspection/dot/index": { "hidden": true, "disabled": true, "button": false },
+    "Inspection/line/index": { "hidden": true, "disabled": true, "button": false },
+    "Inspection/plan/index": { "hidden": true, "disabled": true, "button": false },
+    "Inspection/task/index": { "hidden": true, "disabled": true, "button": false },
+    "Inspection/task/detail": { "path": "/inspection/task/detail/:id", "hidden": true, "disabled": true, "button": false },
+    "Maintenance/planList/index": { "hidden": true, "disabled": true, "button": false },
+    "Maintenance/taskList/index": { "hidden": true, "disabled": true, "button": false },
+    "MeterReading/incoming/index": { "hidden": true, "disabled": true, "button": false },
+    "Repair/assign/index": { "hidden": true, "disabled": true, "button": false },
+    "Repair/assign/detail": { "hidden": true, "disabled": true, "button": false },
+    "Repair/faultList/index": { "hidden": true, "disabled": true, "button": false },
+    "Repair/faultList/detail": { "hidden": true, "disabled": true, "button": false },
+    "Repair/repair-task/index": { "hidden": true, "disabled": true, "button": false },
+    "Repair/repair-task/detail": { "hidden": true, "disabled": true, "button": false }
+  }
+}

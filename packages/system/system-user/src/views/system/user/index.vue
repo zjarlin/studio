@@ -1,15 +1,14 @@
 <template>
   <!--
-    「系统管理」目录下每个页面都自带 parent: '/…'（拆包 / 缺包时目录 URL 不跟着漂），
-    所以这里的 path 只管本页 URL；改它不会动别的页面，也不会动目录。
+    目录 URL 归宿主 ui/pages.config.json 的 directories（「系统管理」→ /system）：
+    目录属于应用的路由命名空间，不归任何页面包，拆包 / 缺包都不会让它换 URL，
+    system_menu 的旧目录行与目录上的角色授权因此不会失效。
+    本页的功能字段（path / hidden / disabled / button / permission）写在包根
+    pages.config.json 的 pages，v-meta 只留 parentName + name；改本页不会动目录，
+    也不会动别的页面。
   -->
   <el-row
-    v-meta="{
-      parent: '/system',
-      parentName: '系统管理',
-      name: '用户管理',
-      path: '/system/user'
-    }"
+    v-meta="{ parentName: '系统管理', name: '用户管理' }"
     :gutter="7"
   >
     <!-- 左侧部门树 -->
@@ -82,7 +81,7 @@
               type="primary"
               plain
               @click="openForm('create')"
-              v-hasPermi="['system:user:create']"
+              v-if="$hasPermi(['system:user:create'])"
             >
               <Icon icon="ep:plus" /> 新增
             </el-button>
@@ -90,7 +89,7 @@
               type="warning"
               plain
               @click="handleImport"
-              v-hasPermi="['system:user:import']"
+              v-if="$hasPermi(['system:user:import'])"
             >
               <Icon icon="ep:upload" /> 导入
             </el-button>
@@ -99,7 +98,7 @@
               plain
               @click="handleExport"
               :loading="exportLoading"
-              v-hasPermi="['system:user:export']"
+              v-if="$hasPermi(['system:user:export'])"
             >
               <Icon icon="ep:download" />导出
             </el-button>
@@ -108,7 +107,7 @@
               plain
               :disabled="checkedIds.length === 0"
               @click="handleDeleteBatch"
-              v-hasPermi="['system:user:delete']"
+              v-if="$hasPermi(['system:user:delete'])"
             >
               <Icon icon="ep:delete" />批量删除
             </el-button>
@@ -177,7 +176,7 @@
                   type="primary"
                   link
                   @click="openForm('update', scope.row.id)"
-                  v-hasPermi="['system:user:update']"
+                  v-if="$hasPermi(['system:user:update'])"
                 >
                   <Icon icon="ep:edit" />修改
                 </el-button>
@@ -185,16 +184,16 @@
                   type="danger"
                   link
                   @click="handleDelete(scope.row.id)"
-                  v-hasPermi="['system:user:delete']"
+                  v-if="$hasPermi(['system:user:delete'])"
                 >
                   <Icon icon="ep:delete" />删除
                 </el-button>
                 <el-dropdown
                   @command="(command) => handleCommand(command, scope.row)"
-                  v-hasPermi="[
+                  v-if="$hasPermi([
                     'system:user:update-password',
                     'system:permission:assign-user-role',
-                  ]"
+                  ])"
                 >
                   <el-button type="primary" link>
                     <Icon icon="ep:d-arrow-right" /> 更多

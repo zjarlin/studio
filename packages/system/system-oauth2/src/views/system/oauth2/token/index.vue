@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: 'OAuth2 令牌' }"
+    v-meta="{ parentName: '系统管理', name: 'OAuth2 令牌' }"
   >
     <!-- 搜索工作栏 -->
     <el-form
@@ -82,7 +82,7 @@
             link
             type="danger"
             @click="handleForceLogout(scope.row.accessToken)"
-            v-hasPermi="['system:oauth2-token:delete']"
+            v-if="$hasPermi(['system:oauth2-token:delete'])"
           >
             强退
           </el-button>

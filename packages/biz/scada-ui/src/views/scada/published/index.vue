@@ -11,13 +11,7 @@ const code = computed(() => route.path.split('/').filter(Boolean).at(-1) ?? '')
 
 <template>
   <PublishedPage
-    v-meta="{
-      parent: '/scada',
-      parentName: '组态',
-      name: '已发布页面',
-      hidden: true,
-      keepAlive: false
-    }"
+    v-meta="{ parentName: '组态', name: '已发布页面' }"
     :code="code"
   />
 </template>

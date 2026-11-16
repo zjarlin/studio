@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '短信模板' }"
+    v-meta="{ parentName: '系统管理', name: '短信模板' }"
   >
     <!-- 搜索工作栏 -->
     <el-form
@@ -95,7 +95,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:sms-template:create']"
+          v-if="$hasPermi(['system:sms-template:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" />新增
         </el-button>
@@ -104,7 +104,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:sms-template:delete']"
+          v-if="$hasPermi(['system:sms-template:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" />批量删除
         </el-button>
@@ -113,7 +113,7 @@
           plain
           @click="handleExport"
           :loading="exportLoading"
-          v-hasPermi="['system:sms-template:export']"
+          v-if="$hasPermi(['system:sms-template:export'])"
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
@@ -185,7 +185,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:sms-template:update']"
+            v-if="$hasPermi(['system:sms-template:update'])"
           >
             修改
           </el-button>
@@ -193,7 +193,7 @@
             link
             type="primary"
             @click="openSendForm(scope.row.id)"
-            v-hasPermi="['system:sms-template:send-sms']"
+            v-if="$hasPermi(['system:sms-template:send-sms'])"
           >
             测试
           </el-button>
@@ -201,7 +201,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:sms-template:delete']"
+            v-if="$hasPermi(['system:sms-template:delete'])"
           >
             删除
           </el-button>

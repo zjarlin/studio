@@ -1,6 +1,6 @@
 # 前端复用包
 
-Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与 `src/`；**页面包**（30 个里的 17 个）额外带一个 `pages.ts`，其余 13 个是能力包或构建/工具包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
+Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与 `src/`；**页面包**（36 个里的 22 个）额外带一个 `pages.ts`，其余 14 个是能力包或构建/工具包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
 
 - `common/`：与业务数据源无关的基础 UI、平台契约、工具与生成物。
 - `system/`：平台自带的系统域页面与特化组件，如用户、部门、租户、字典、菜单。
@@ -53,12 +53,20 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 | 包 | 目录 | 用途 | 依赖的姊妹包 | 宿主 | `pages.ts` |
 | --- | --- | --- | --- | --- | --- |
-| `@zjarlin/iot-ui` | `biz/iot` | 产品与设备（左产品右设备）、装配与运行、协议接入、插件、IoT 首页 | `@zjarlin/system-api`、`@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-ui` | `biz/iot` | 产品与设备（左产品右设备，含分类维护与详情工作台） | `@zjarlin/iot-assembly-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-data-ui` | `biz/iot-data` | 设备遥测数据（单表查询 + 只读详情，无菜单锚点） | `@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-overview-ui` | `biz/iot-overview` | 物联网概览（统计数字 + 趋势图表，按需注册 echarts） | `@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-assembly-ui` | `biz/iot-assembly` | 装配工作台（模型/组件/连接/地址映射/动作/事件/实时数据/采集历史）+ 协议接入字段编辑 | `@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-driver-ui` | `biz/iot-driver` | 驱动插件列表/详情（上传、重载、试读）+ 驱动连接配置 | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-alert-ui` | `biz/iot-alert` | 告警配置/记录/推送人 + 实时告警通道（含宿主挂载点） | `@zjarlin/system-api`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-rule-ui` | `biz/iot-rule` | 规则引擎（条件/动作/模拟）+ 数据桥接 | `@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-workorder-ui` | `biz/iot-workorder` | 工单历史资产（维修/保养/巡检/抄表页面与接口）；后端已退役、菜单已停用 | `@zjarlin/system-api`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 组态画面、大屏、流程画布、图元编辑器、3D 文本；浏览器与 Electron 共用 | `@zjarlin/canvas-kernel`、`@zjarlin/online-openapi-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
 
-`biz/iot-alert` 与 `biz/iot-rule` 是从 `biz/iot` 拆出的独立功能包：宿主加一条依赖就整块可用，不必引用包内深层文件。
+`biz/iot-overview`、`biz/iot-assembly`、`biz/iot-driver`、`biz/iot-alert`、`biz/iot-rule`、
+`biz/iot-workorder`、`biz/iot-data` 七个包都是从 `biz/iot` 拆出的独立功能包：宿主加一条依赖就整块可用，
+不必引用包内深层文件。拆分只搬目录、不改组件路径，后端菜单 `component` 与 `v-meta:id` 全部保持原值，
+所以「装哪个包」是独立的决定，不会改任何一个既存 URL。
 
 **新业务（新的业务域 / 产线 / 行业模块）默认在这里开包，而且先只开最小可用页面**：一个 `pages.ts`、一个 `v-meta` 锚点、一个同切片接口文件即可交付，装一条依赖就出现在侧栏，之后按真实需求往里长。包模板、锚点字段规则、宿主接入三处、后端菜单放行与验收命令见 [biz/README.md](biz/README.md)。
 
@@ -66,7 +74,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
-| **页面包** | 有 `pages.ts`，页面写在 `src/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（4）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除 `system-api` 外的 11 个 |
+| **页面包** | 有 `pages.ts`，页面写在 `src/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（9）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除 `system-api` 外的 11 个 |
 | **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`feature-login`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`axios-configuration` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
 
@@ -75,7 +83,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 三条路径必须同时成立，少一条就 `Cannot find module`：
 
 1. **声明依赖** —— `ui/package.json` 里写 `"@zjarlin/xxx": "file:../studio/packages/<group>/<name>"`（pnpm workspace 内部用 `workspace:*`）。
-2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@studio` 等前缀指到 `studio/packages/*/src`，让宿主直接吃源码，不依赖包是否产物化。
+2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@iot-alert`、`@iot-assembly`、`@iot-data`、`@iot-driver`、`@iot-overview`、`@iot-rule`、`@iot-workorder`、`@studio` 等前缀指到 `studio/packages/*/src`，让宿主直接吃源码，不依赖包是否产物化。**`@iot-*` 必须排在 `@iot` 之前**：字符串前缀相同时，短的那条会把长别名整段吃掉。
 3. **TS 路径** —— `ui/tsconfig.json` 的 `paths` 与 `studio/tsconfig.json` 的 `paths` 各写一份，供 `vue-tsc` 与编辑器解析（Vite 的 alias 对 TypeScript 不可见）。
 
 `studio/packages/**` 里的裸依赖（`vue`、`element-plus`、`echarts`…）全部由宿主提供，包只用 `peerDependencies` 声明；`studio/tsconfig.json` 把裸模块回落到 `../ui/node_modules`。**不要在包内安装第二套 Vue / Element Plus。**
@@ -85,12 +93,14 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 页面能被菜单发现，缺一不可：
 
 1. **被宿主显式依赖** —— 只有出现在 `ui/package.json` 的 **`dependencies`**（不是 `devDependencies`）里的包才会被 `pageCatalog()` 扫描；而且包清单必须导出 `exports['./pages']`，否则发现不了。
-2. **页面锚点写在模板最外层** —— 最外层第一个 `v-meta` 元素就是页面锚点，`v-meta="{ name, parentName }"` 即算声明（`componentName` 不用写：取同文件 `defineOptions({ name })`，读不到静态字符串时按组件路径兜底；写进 `v-meta` 会告警）（`page: true` / `v-meta:id` / `path` 都可省，存量 43 页全是这种写法），编译期被采集为菜单默认值与权限元数据。锚点不在最外层而又不写 `page: true` 时，该文件被当成「没有页面锚点」而**静默漏页**。硬校验：`path` / `parent` 若写必须绝对路径（以 `/` 开头）、`parentName`（旧名 `group`）不能含 `/`、页面必须写 `name`；另外 `path` 写在 `parent` 之下时必须以该 `parent` 为前缀。`component` 由文件位置推导（`src/views/` 之后去扩展名），必须能被 `pages.ts` 的 glob 命中，否则报 `页面锚点没有通过 /pages 导出`。`icon` / `order` **也不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序），写了会告警，值只作为「库里还没有这条菜单」时的首扫默认值。
+2. **页面锚点写在模板最外层** —— 最外层第一个 `v-meta` 元素就是页面锚点，`v-meta="{ parentName, name }"` 即算声明（`componentName` 不用写：取同文件 `defineOptions({ name })`，读不到静态字符串时按组件路径兜底；写进 `v-meta` 会告警）（`page: true` / `v-meta:id` 都可省：`page: true` 在 `*.vue` 里是 0 命中，63 个 `v-meta` 文件里只有 5 个保留 `v-meta:id`），编译期被采集为菜单默认值与权限元数据。锚点不在最外层而又不写 `page: true` 时，该文件被当成「没有页面锚点」而**静默漏页**。硬校验：`parentName`（旧名 `group`）不能含 `/`、页面必须写 `name`。`component` 由文件位置推导（`src/views/` 之后去扩展名），必须能被 `pages.ts` 的 glob 命中，否则报 `页面锚点没有通过 /pages 导出`。`icon` / `order` **也不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序），写了会告警，值只作为「库里还没有这条菜单」时的首扫默认值。
+
+   **锚点只写两个字段**：`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` 一律不写进模板 —— 页面自己的写包根 `pages.config.json` 的 `pages`（键是相对 `src/views` 的组件路径），目录 URL 写宿主 `ui/pages.config.json` 的 `directories`。目录属于**应用的路由命名空间**，不归任何页面包：URL 若由某一页的 `parent` 钉住，那一页随它的包下线时目录就退回拼音，`system_menu` 旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，挂在下面的页面全部从侧栏消失。收进宿主目录表后，拆包 / 缺包只影响「那个包的页面」。机制与优先级（`v-meta` 显式值 > 包配置 > 推导）见 `common/permission-meta/src/catalog/page-settings.ts`。
 3. **管理员会话同步过一次后端菜单** —— 宿主管员登录时把清单同步到 `/system/menu/metadata/sync`，之后路由与侧栏从后端生效菜单装配。
 
 `pages.ts` 全部是一行 `import.meta.glob`，只有两种写法：
 
-- 17 个页面包里 15 个统一写 `./src/views/**/*.{vue,tsx}`；
+- 22 个页面包里 20 个统一写 `./src/views/**/*.{vue,tsx}`；
 - 两处例外：`system-user` 只 glob `./src/views/system/**/index.vue`（`src/views/Profile/` 的个人中心由宿主 props 装配，不进页面表），`common/runtime-crud` 只 glob `./src/views/**/*.vue`（没有 tsx 页面）。
 
 组件路径与后端菜单 `component` 字段一一对应。

@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '社交客户端' }"
+    v-meta="{ parentName: '系统管理', name: '社交客户端' }"
   >
     <!-- 搜索工作栏 -->
     <el-form
@@ -79,7 +79,7 @@
           重置
         </el-button>
         <el-button
-          v-hasPermi="['system:social-client:create']"
+          v-if="$hasPermi(['system:social-client:create'])"
           plain
           type="primary"
           @click="openForm('create')"
@@ -122,7 +122,7 @@
       <el-table-column align="center" label="操作">
         <template #default="scope">
           <el-button
-            v-hasPermi="['system:social-client:update']"
+            v-if="$hasPermi(['system:social-client:update'])"
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
@@ -130,7 +130,7 @@
             编辑
           </el-button>
           <el-button
-            v-hasPermi="['system:social-client:delete']"
+            v-if="$hasPermi(['system:social-client:delete'])"
             link
             type="danger"
             @click="handleDelete(scope.row.id)"

@@ -93,7 +93,7 @@
 
 业务放 `biz`、系统放 `system`、通用放 `common`：后端在 `lib/{biz,system,common}/<name>`，前端在 `packages/{biz,system,common}/<name>`。一个功能只落一处，两个目录树用同一套 `<name>` 归属。
 
-- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换租户即无意义。后端 `lib/biz/{iot,iot-driver,scada}`；前端 `packages/biz/{iot,scada-ui}`。
+- **业务 `biz`**：面向具体领域与租户，含领域模型、业务不变量、授权与业务页面，换租户即无意义。后端 `lib/biz/{iot,iot-driver,scada}`；前端 `packages/biz/{iot,iot-data,iot-overview,iot-assembly,iot-driver,iot-alert,iot-rule,iot-workorder,scada-ui}` —— 一个功能一个包，`iot-*` 七个包同源于单个 `iot`（`iot` 自身只余「产品与设备」），拆分只搬目录不改组件路径。
 - **租户是唯一隔离维度，没有「业务项目」**：`tenant_id`（后端）+ `visit-tenant-id`（传输）就是全部隔离语义，天津北玻、水处理厂各自是一个租户。此前的 `iot_project` / `project_id` / 顶栏项目下拉 / `lib/biz/biz-project` / `packages/biz/project` 已整体退役，`V20261111_180000`、`V20261111_190000`、`V20261111_193000` 负责数据与元数据侧的清理。全局租户切换归 `packages/system/system-tenant`（`src/components/TenantSelect.vue`），宿主只消费，不再有第二个项目上下文。
   唯一约束一律「租户内唯一」（如 `uk_iot_device_device_key(tenant_id, device_key)`）；跨租户代访问要求 `GET:/system/tenant/**` 或 `*:*`，其余主体看到的是自己租户的数据。需要在新表上做隔离时补 `tenant_id` 与租户内唯一索引，不要再引入第二层分组维度。
 - **系统 `system`**：平台内置、宿主选装的通用业务底座。后端 `lib/system/{user,tenant,file,message,mail,sms,oauth2,area,logger,audit-model,foundation,agent}`；前端 `packages/system/{system-user,system-tenant,system-file,system-message,system-mail,system-sms,system-oauth2,system-area,system-logger,system-foundation,system-agent,system-api}`。

@@ -34,7 +34,7 @@
 
 ## 前端与桌面
 
-- 浏览器：`studio/packages/biz/iot/src/features/alarm/useAlarmSocket.ts` 直连，`AlarmNotificationHost.vue`
+- 浏览器：`studio/packages/biz/iot-alert/src/views/iot/alert/alarm/useAlarmSocket.ts` 直连，`AlarmNotificationHost.vue`
   挂在管理端 `Layout.vue`，收到事件弹右上角通知（运行态展示页只订阅不打扰）。
 - 桌面：渲染层 CSP 禁止直连 `ws://`，由 `desktop/alarm-events.cjs` 在主进程持有同一连接，
   经 `iotPlatformAlarm` 把原始帧转给渲染进程，解析与弹窗复用同一份代码。
@@ -46,5 +46,5 @@
 ./studio/kotlin build -m backend
 cd ui && pnpm build
 node --test desktop/test/alarm-events.test.cjs
-node --test studio/packages/biz/iot/src/features/alarm/alarmSocket.test.mjs
+node --test studio/packages/biz/iot-alert/src/views/iot/alert/alarm/alarmSocket.test.mjs
 ```

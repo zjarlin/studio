@@ -1,0 +1,6 @@
+{
+  "$schema": "../../common/permission-meta/pages.config.schema.json",
+  "pages": {
+    "system/notify/my/index": { "hidden": true }
+  }
+}

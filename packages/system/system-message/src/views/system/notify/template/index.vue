@@ -2,7 +2,7 @@
 
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '站内信模板' }"
+    v-meta="{ parentName: '系统管理', name: '站内信模板' }"
   >
     <el-form
       class="-mb-15px"
@@ -62,7 +62,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:notify-template:create']"
+          v-if="$hasPermi(['system:notify-template:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" />新增
         </el-button>
@@ -71,7 +71,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:notify-template:delete']"
+          v-if="$hasPermi(['system:notify-template:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" />批量删除
         </el-button>
@@ -129,7 +129,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:notify-template:update']"
+            v-if="$hasPermi(['system:notify-template:update'])"
           >
             修改
           </el-button>
@@ -137,7 +137,7 @@
             link
             type="primary"
             @click="openSendForm(scope.row)"
-            v-hasPermi="['system:notify-template:send-notify']"
+            v-if="$hasPermi(['system:notify-template:send-notify'])"
           >
             测试
           </el-button>
@@ -145,7 +145,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:notify-template:delete']"
+            v-if="$hasPermi(['system:notify-template:delete'])"
           >
             删除
           </el-button>

@@ -24,7 +24,14 @@ import { IconSelect } from '@ui-kit/components/IconSelect'
 import { Pagination } from '@ui-kit/components/Pagination'
 import { Tooltip } from '@ui-kit/components/Tooltip'
 import { UPLOAD_FILE_API } from '@ui-kit/components/UploadFile'
-import { configureHostComponents, configureHostDict, configureHostI18n } from '@ui-kit/host'
+import {
+  checkPermi,
+  checkRole,
+  configureHostComponents,
+  configureHostDict,
+  configureHostI18n,
+  configureHostPermission
+} from '@ui-kit/host'
 import { configureHttpClient, type RequestClient } from '@ui-kit/http'
 import { copyMessages, t as translate } from '@/locales'
 
@@ -102,8 +109,15 @@ app.use(
   })
 )
 
-// ---- 6. 指令：v-meta 是编译期标记，v-hasPermi / v-hasRole 由宿主构建插件降级成 v-if ----
-// 预览里没有这两个插件，补空实现只为消除告警（不做任何隐藏）。
+// ---- 6. 权限门：页面现在写 v-if="$hasPermi(...)"，这两个全局方法必须在这里补上 ----
+// 不补的话预览直接渲染失败（`_ctx.$hasPermi is not a function`），不是「少个权限判断」而已。
+// 端口默认恒真（`host/permission.ts` 的初始值），预览没有后端会话，效果就是全放行。
+configureHostPermission({ checkPermi: () => true, checkRole: () => true })
+app.config.globalProperties.$hasPermi = checkPermi
+app.config.globalProperties.$hasRole = checkRole
+
+// ---- 7. 指令：v-meta 是编译期标记；权限指令只剩给外部复制进来的页面兜底 ----
+// 预览里没有宿主的构建插件，补空实现只为消除告警（不做任何隐藏）。
 for (const directive of ['meta', 'hasPermi', 'hasRole'] as const) {
   if (!app.directive(directive)) {
     app.directive(directive, { created() {}, updated() {}, unmounted() {} })

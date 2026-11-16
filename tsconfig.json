@@ -43,6 +43,13 @@
       // 缺了这三组就会出现「找不到模块 @ui-kit/host」「@zjarlin/system-api/system/llm」。
       "@ui-kit/*": ["packages/common/ui-kit/src/*"],
       "@zjarlin/system-api/*": ["packages/system/system-api/src/*"],
+      "@iot-alert/*": ["packages/biz/iot-alert/src/*"],
+      "@iot-rule/*": ["packages/biz/iot-rule/src/*"],
+      "@iot-assembly/*": ["packages/biz/iot-assembly/src/*"],
+      "@iot-overview/*": ["packages/biz/iot-overview/src/*"],
+      "@iot-driver/*": ["packages/biz/iot-driver/src/*"],
+      "@iot-workorder/*": ["packages/biz/iot-workorder/src/*"],
+      "@iot-data/*": ["packages/biz/iot-data/src/*"],
       "@iot/*": ["packages/biz/iot/src/*"],
       "@scada/*": ["packages/biz/scada-ui/src/*"],
       "@studio/*": ["packages/*"],
@@ -86,6 +93,13 @@
   "exclude": [
     "**/node_modules",
     "packages/biz/iot",
+    "packages/biz/iot-alert",
+    "packages/biz/iot-rule",
+    "packages/biz/iot-assembly",
+    "packages/biz/iot-overview",
+    "packages/biz/iot-driver",
+    "packages/biz/iot-workorder",
+    "packages/biz/iot-data",
     "packages/**/examples"
   ]
 }

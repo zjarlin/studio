@@ -5,6 +5,11 @@ export const DEFAULT_ALIASES = [
   // 功能包源码别名（一个功能一个包）
   ['@iot-alert/', 'studio/packages/biz/iot-alert/src/'],
   ['@iot-rule/', 'studio/packages/biz/iot-rule/src/'],
+  ['@iot-assembly/', 'studio/packages/biz/iot-assembly/src/'],
+  ['@iot-overview/', 'studio/packages/biz/iot-overview/src/'],
+  ['@iot-driver/', 'studio/packages/biz/iot-driver/src/'],
+  ['@iot-workorder/', 'studio/packages/biz/iot-workorder/src/'],
+  ['@iot-data/', 'studio/packages/biz/iot-data/src/'],
   ['@iot/', 'studio/packages/biz/iot/src/'],
   ['@scada/', 'studio/packages/biz/scada-ui/src/'],
   // 共享层
@@ -29,6 +34,11 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/online-openapi-ui', '@zjarlin/online-openapi-ui'],
   ['@iot-alert/', '@zjarlin/iot-alert-ui'],
   ['@iot-rule/', '@zjarlin/iot-rule-ui'],
+  ['@iot-assembly/', '@zjarlin/iot-assembly-ui'],
+  ['@iot-overview/', '@zjarlin/iot-overview-ui'],
+  ['@iot-driver/', '@zjarlin/iot-driver-ui'],
+  ['@iot-workorder/', '@zjarlin/iot-workorder-ui'],
+  ['@iot-data/', '@zjarlin/iot-data-ui'],
   ['@iot/', '@zjarlin/iot-ui'],
   ['@scada/', '@zjarlin/scada-ui']
 ]

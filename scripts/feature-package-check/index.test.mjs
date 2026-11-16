@@ -1,11 +1,11 @@
-// 门禁的回归测试：八个坏法各给一个最小夹具，确认都能被抓到；
-// 再给一个合规夹具，确认不会误报。用 node:test，与应用无关，随 studio 一起发布。
+// 门禁的回归测试：九条规则各给最小夹具，坏法确认都能被抓到、合规夹具确认不会误报。
+// 用 node:test，与应用无关，随 studio 一起发布。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkSharedDirectoryAnchors, readLiveMenuComponents, summarize } from './index.mjs'
+import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkPageAnchorSettings, readLiveMenuComponents, summarize } from './index.mjs'
 
 const roots = []
 function fixture() {
@@ -273,100 +273,135 @@ test('相似别名不是 devtools 包，不误报', () => {
   assert.deepEqual(checkHostDependencies(root).problems, [])
 })
 
-// —— 第九条：跨包共享的目录，每个页面都要自带 parent ——
+// —— 第九条：页面锚点只写名字 + 共享目录在宿主目录表登记 ——
 //
-// 目录 URL 只由「写了 parent 的那一页」钉住，其余页面只写 parentName。目录被多个包共用时，
-// 钉 URL 的那一页一旦跟着它的包下线，目录就退回中文名拼音：旧目录停用、目录上的角色授权丢失、
-// 下面的页面从侧栏消失。实测（真实快照）不装 system-user → 系统管理 滑到 /xi-tong-guan-li。
+// `v-meta` 只写 `parentName` + `name`：目录 URL 归宿主 `ui/pages.config.json` 的 `directories`，
+// 退役开关 / 路径归包根 `pages.config.json` 的 `pages`。目录若由某一页的 `parent` 钉住，
+// 那一页跟着它的包下线，URL 就退回中文名拼音：旧目录停用、目录授权丢失、下面页面从侧栏消失。
 
-function sharedDirPackage(root, dir, name, entries) {
+function anchorPackage(root, dir, name, entries) {
   write(root, `studio/packages/biz/${dir}/package.json`, manifest(name))
   write(root, `studio/packages/biz/${dir}/pages.ts`, pages)
   for (const [rel, meta] of entries) {
-    write(root, `studio/packages/biz/${dir}/src/views/${rel}`, `<template><div v-meta="{ ${meta} }" /></template>`)
+    const content = meta.includes("v-meta=") || meta.startsWith('<') ? meta : `<template><div v-meta="{ ${meta} }" /></template>`
+    write(root, `studio/packages/biz/${dir}/src/views/${rel}`, content)
   }
 }
+const hostDirectories = (root, directories) =>
+  write(root, 'ui/pages.config.json', JSON.stringify({ directories }))
 
-test('共享目录里有一页没写 parent：报出并点名页面', () => {
+test('合规：两包共享「系统管理」，宿主目录表已登记，页面只写 parentName + name', () => {
   const root = fixture()
-  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
-    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
+  anchorPackage(root, 'system-user', '@zjarlin/system-user', [
+    ['system/user/index.vue', "parentName: '系统管理', name: '用户管理'"]
   ])
-  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
+  anchorPackage(root, 'system-role', '@zjarlin/system-role', [
     ['system/role/index.vue', "parentName: '系统管理', name: '角色管理'"]
   ])
-  const { problems } = checkSharedDirectoryAnchors(root)
+  hostDirectories(root, { 系统管理: '/system' })
+  assert.deepEqual(checkPageAnchorSettings(root).problems, [])
+})
+
+test('共享目录未在宿主目录表登记：报出目录名、包名与页面样例', () => {
+  const root = fixture()
+  anchorPackage(root, 'system-user', '@zjarlin/system-user', [
+    ['system/user/index.vue', "parentName: '系统管理', name: '用户管理'"]
+  ])
+  anchorPackage(root, 'system-role', '@zjarlin/system-role', [
+    ['system/role/index.vue', "parentName: '系统管理', name: '角色管理'"]
+  ])
+  hostDirectories(root, {})
+  const { problems } = checkPageAnchorSettings(root)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /目录「系统管理」/)
-  assert.match(problems[0], /system\/role\/index/)
-  assert.match(problems[0], /角色授权/)
+  assert.match(problems[0], /system\/role/)
+  assert.match(problems[0], /system-user/)
+  assert.match(problems[0], /directories/)
 })
 
-test('共享目录每个页面都写了 parent：不报', () => {
+test('单包独占的目录未登记也不报（包不在，页面也不在，URL 不会漂）', () => {
   const root = fixture()
-  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
-    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
-  ])
-  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
-    ['system/role/index.vue', "parent: '/system', parentName: '系统管理', name: '角色管理'"]
-  ])
-  assert.deepEqual(checkSharedDirectoryAnchors(root).problems, [])
-})
-
-test('单包独占的目录不强制 parent（包不在，页面也不在，URL 不会漂）', () => {
-  const root = fixture()
-  sharedDirPackage(root, 'demo', '@zjarlin/demo', [
+  anchorPackage(root, 'demo', '@zjarlin/demo', [
     ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕'"],
     ['demo/other/index.vue', "parentName: '示例', name: '另一个示例'"]
   ])
-  assert.deepEqual(checkSharedDirectoryAnchors(root).problems, [])
+  hostDirectories(root, {})
+  assert.deepEqual(checkPageAnchorSettings(root).problems, [])
 })
 
-test('共享目录写了两个不同的 parent：报冲突', () => {
+test('页面写了 parent：报错，并指路本包 pages 配置', () => {
   const root = fixture()
-  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
+  anchorPackage(root, 'system-user', '@zjarlin/system-user', [
     ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
   ])
-  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
-    ['system/role/index.vue', "parent: '/base', parentName: '系统管理', name: '角色管理'"]
-  ])
-  const { problems } = checkSharedDirectoryAnchors(root)
+  hostDirectories(root, { 系统管理: '/system' })
+  const { problems } = checkPageAnchorSettings(root)
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /多个不同的 parent/)
+  assert.match(problems[0], /system\/user\/index/)
+  assert.match(problems[0], /`parent`/)
+  assert.match(problems[0], /pages/)
 })
 
-test('group 是 parentName 的同义旧名，同样参与判定', () => {
+test('页面写了 path / hidden：各报一条', () => {
   const root = fixture()
-  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
-    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
+  anchorPackage(root, 'system-user', '@zjarlin/system-user', [
+    ['system/user/index.vue', "parentName: '系统管理', name: '用户管理', path: '/system/user', hidden: true"]
   ])
-  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
+  hostDirectories(root, { 系统管理: '/system' })
+  const { problems } = checkPageAnchorSettings(root)
+  assert.equal(problems.length, 2)
+  assert.ok(problems.some((p) => /`path`/.test(p)), problems.join('\n'))
+  assert.ok(problems.some((p) => /`hidden`/.test(p)), problems.join('\n'))
+})
+
+test('旧名 group：报错并指路 parentName', () => {
+  const root = fixture()
+  anchorPackage(root, 'system-role', '@zjarlin/system-role', [
     ['system/role/index.vue', "group: '系统管理', name: '角色管理'"]
   ])
-  const { problems } = checkSharedDirectoryAnchors(root)
+  hostDirectories(root, { 系统管理: '/system' })
+  const { problems } = checkPageAnchorSettings(root)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /system\/role\/index/)
+  assert.match(problems[0], /group/)
+  assert.match(problems[0], /parentName/)
 })
 
-test('按钮上的 v-meta 没有 parentName，不会被算成目录页', () => {
+test('按钮上的 v-meta 带 permission：页面锚点合规时不被误报', () => {
   const root = fixture()
-  sharedDirPackage(root, 'sys-a', '@zjarlin/sys-a', [
-    ['system/user/index.vue', "parent: '/system', parentName: '系统管理', name: '用户管理'"]
+  anchorPackage(root, 'system-user', '@zjarlin/system-user', [
+    [
+      'system/user/index.vue',
+      "import Btn from './buttons.vue'\n<template><div v-meta=\"{ parentName: '系统管理', name: '用户管理' }\">" +
+        "<el-button v-meta=\"{ name: '新增', permission: 'system:user:create' }\">新增</el-button></div></template>"
+    ]
   ])
-  write(
-    root,
-    'studio/packages/biz/sys-a/src/views/system/user/index.vue',
-    "import Btn from './Btn.vue'\n<template><div v-meta=\"{ parent: '/system', parentName: '系统管理', name: '用户管理' }\" /></template>"
-  )
-  sharedDirPackage(root, 'sys-b', '@zjarlin/sys-b', [
-    ['system/role/index.vue', "parent: '/system', parentName: '系统管理', name: '角色管理'"]
+  anchorPackage(root, 'system-role', '@zjarlin/system-role', [
+    ['system/role/index.vue', "parentName: '系统管理', name: '角色管理'"]
   ])
-  write(
-    root,
-    'studio/packages/biz/sys-b/src/views/system/role/buttons.vue',
-    '<template><el-button v-meta="{ name: \'新增\', permission: \'system:role:create\' }">新增</el-button></template>'
-  )
-  assert.deepEqual(checkSharedDirectoryAnchors(root).problems, [])
+  hostDirectories(root, { 系统管理: '/system' })
+  assert.deepEqual(checkPageAnchorSettings(root).problems, [])
+})
+
+test('非页面功能字段（desc / id / page / directory）放行，不误报', () => {
+  const root = fixture()
+  anchorPackage(root, 'demo', '@zjarlin/demo', [
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', desc: '说明', id: 'demo-screen', page: 'list', directory: 'demo'"]
+  ])
+  hostDirectories(root, {})
+  assert.deepEqual(checkPageAnchorSettings(root).problems, [])
+})
+
+test('ui/pages.config.json 是坏 JSON：报一条而不抛错', () => {
+  const root = fixture()
+  // 单包独占的目录不触发「未登记」，确保这里只留下 JSON 解析这一条。
+  anchorPackage(root, 'demo', '@zjarlin/demo', [
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕'"]
+  ])
+  write(root, 'ui/pages.config.json', '{ "directories": ')
+  const { problems } = checkPageAnchorSettings(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /ui\/pages\.config\.json 不是合法 JSON/)
 })
 
 test.after(() => cleanup())

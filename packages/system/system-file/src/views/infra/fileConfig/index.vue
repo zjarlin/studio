@@ -2,7 +2,7 @@
 
   <!-- 搜索 -->
   <ContentWrap
-    v-meta="{ parent: '/infra', parentName: '基础设施', name: '文件配置' }"
+    v-meta="{ parentName: '基础设施', name: '文件配置' }"
   >
     <el-form
       class="-mb-15px"
@@ -53,7 +53,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['infra:file-config:create']"
+          v-if="$hasPermi(['infra:file-config:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增
         </el-button>
@@ -62,7 +62,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['infra:file-config:delete']"
+          v-if="$hasPermi(['infra:file-config:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除
         </el-button>
@@ -99,7 +99,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['infra:file-config:update']"
+            v-if="$hasPermi(['infra:file-config:update'])"
           >
             编辑
           </el-button>
@@ -108,7 +108,7 @@
             type="primary"
             :disabled="scope.row.master"
             @click="handleMaster(scope.row.id)"
-            v-hasPermi="['infra:file-config:update']"
+            v-if="$hasPermi(['infra:file-config:update'])"
           >
             主配置
           </el-button>
@@ -117,7 +117,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['infra:file-config:delete']"
+            v-if="$hasPermi(['infra:file-config:delete'])"
           >
             删除
           </el-button>

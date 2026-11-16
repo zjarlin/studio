@@ -1,10 +1,6 @@
 <template>
   <el-tabs
-    v-meta="{
-      parent: '/system',
-      parentName: '系统管理',
-      name: '模型配置'
-    }"
+    v-meta="{ parentName: '系统管理', name: '模型配置' }"
     v-model="activeTab"
   >
     <el-tab-pane label="LLM配置" name="config">
@@ -53,7 +49,7 @@
             <el-button @click="handleConfigQuery"><Icon class="mr-5px" icon="ep:search" />搜索</el-button>
             <el-button @click="resetConfigQuery"><Icon class="mr-5px" icon="ep:refresh" />重置</el-button>
             <el-button
-              v-hasPermi="['system:llm-config:create']"
+              v-if="$hasPermi(['system:llm-config:create'])"
               plain
               type="primary"
               @click="openConfigForm('create')"
@@ -84,7 +80,7 @@
           <el-table-column align="center" label="操作" width="260">
             <template #default="{ row }">
               <el-button
-                v-hasPermi="['system:llm-config:test']"
+                v-if="$hasPermi(['system:llm-config:test'])"
                 link
                 type="primary"
                 @click="handleTestConfig(row)"
@@ -92,7 +88,7 @@
                 测试
               </el-button>
               <el-button
-                v-hasPermi="['system:llm-config:reveal']"
+                v-if="$hasPermi(['system:llm-config:reveal'])"
                 link
                 type="primary"
                 @click="handleCopyApiKey(row)"
@@ -100,7 +96,7 @@
                 复制密钥
               </el-button>
               <el-button
-                v-hasPermi="['system:llm-config:update']"
+                v-if="$hasPermi(['system:llm-config:update'])"
                 link
                 type="primary"
                 @click="openConfigForm('update', row.id)"
@@ -108,7 +104,7 @@
                 编辑
               </el-button>
               <el-button
-                v-hasPermi="['system:llm-config:delete']"
+                v-if="$hasPermi(['system:llm-config:delete'])"
                 link
                 type="danger"
                 @click="handleDeleteConfig(row.id)"
@@ -152,7 +148,7 @@
             <el-button @click="handlePromptQuery"><Icon class="mr-5px" icon="ep:search" />搜索</el-button>
             <el-button @click="resetPromptQuery"><Icon class="mr-5px" icon="ep:refresh" />重置</el-button>
             <el-button
-              v-hasPermi="['system:llm-prompt:create']"
+              v-if="$hasPermi(['system:llm-prompt:create'])"
               plain
               type="primary"
               @click="openPromptForm('create')"
@@ -177,7 +173,7 @@
           <el-table-column align="center" label="操作" width="150">
             <template #default="{ row }">
               <el-button
-                v-hasPermi="['system:llm-prompt:update']"
+                v-if="$hasPermi(['system:llm-prompt:update'])"
                 link
                 type="primary"
                 @click="openPromptForm('update', row.id)"
@@ -185,7 +181,7 @@
                 编辑
               </el-button>
               <el-button
-                v-hasPermi="['system:llm-prompt:delete']"
+                v-if="$hasPermi(['system:llm-prompt:delete'])"
                 link
                 type="danger"
                 @click="handleDeletePrompt(row.id)"

@@ -1,16 +1,21 @@
 // 内置的菜单贡献者：把模板里的 v-meta 解释成一棵「名字树」。
 //
-// 一句话规则：**名字是事实源，路径只是它的投影。**
-// - 每个 v-meta 节点（页面 / 目录 / 按钮）都是树上的一节，父子关系按名字连：
-//   `parent: '/abs'`（存量写法，URL 由人定） > `parentName: '中文名'`（虚拟父菜单，同义的旧名是 `group`）
-//   > 结构位置（同一文件里的按钮/区块自动挂在页面下）。
-// - 页面 = 模板最外层那个标记（存量 69/69 页面都写在最外层，所以 `page: true` 也能省）。
-// - 目录是虚拟的：只写中文名就能建，可以一层套一层；目录 path = 拼音，除非有人用 `parent` 钉死。
-// - 路径缺省 = 名字的拼音：`维修管理` → `/wei-xiu-guan-li`，`故障上报记录` → `gu-zhang-shang-bao-ji-lu`。
+// 一句话规则：**页面只说它是谁（`parentName` + `name`），URL 与退役开关写在配置里。**
+// - 页面锚点只写两个字段：`{ parentName: '物联网', name: '数据桥接' }`。
+//   目录 URL 由宿主 `pages.config.json` 的 `directories` 钉住，页面的 `path` / `hidden` /
+//   `disabled` / `button` / `permission` / `keepAlive` 写在 `pages.config.json` 的 `pages`
+//   （包内那份跟页面一起走，宿主那份管宿主自己的页面）。
+// - 页面 = 模板最外层那个标记（存量页面都写在最外层，所以 `page: true` 也能省）。
+// - 目录是虚拟的：只写中文名就能建，可以一层套一层；目录 path 优先取配置，其次拼音。
+// - 路径缺省 = 文件位置：`Repair/faultList/index.vue` + `维修管理` → `faultList`。
+//   名字会改、URL 不该跟着改，所以页面根本不看中文名。
 // - 按钮不用写 v-meta：`el-button` 的插槽文案就是名字，同元素上的 `v-hasPermi` 就是权限码。
 //
 // 同一个中文名只能对应一个目录、两条页面推导出同一个 URL，都会直接构建失败而不是静默挑一个 ——
 // 那种错误只会在点进菜单、或后端把两条菜单并成一条时才发现。
+//
+// 兼容：v-meta 里显式写的 `parent` / `path` / 功能字段仍然优先于配置（第三方页面包、存量宿主）。
+// 本仓自己的页面不再这么写，配置与 v-meta 冲突时以 v-meta 为准（配置只是默认值）。
 import path from 'node:path'
 import { parse as parseSfc } from 'vue/compiler-sfc'
 import {
@@ -19,6 +24,7 @@ import {
   isComponentTag,
   isTemplateTag,
   readArrayLiteral,
+  readLiteral,
   readMarked,
   type AstNode,
   type MarkedHit,
@@ -29,7 +35,31 @@ import type {
   CatalogSourceFile,
   MenuDeclaration,
 } from './contracts.ts'
+import {
+  loadPageSettings,
+  overrideOf,
+  packageSettingsFile,
+  type PageOverride,
+  type PageSettings,
+} from './page-settings.ts'
 import { slugSegment } from './pinyin-slug.ts'
+
+/**
+ * 页面锚点里应当写进 `pages.config.json` 的字段。
+ *
+ * `parent` 也在列：父级目录的中文名（`parentName`）已经能定位目录，目录 URL 归宿主 `directories`；
+ * 页面再写绝对路径等于把「应用的目录表」抄进每个 .vue，拆包 / 改 URL 都要满仓搜。
+ */
+const MISPLACED_PAGE_FIELDS = [
+  'parent',
+  'path',
+  'hidden',
+  'disabled',
+  'button',
+  'permission',
+  'keepAlive',
+  'alwaysShow',
+] as const
 
 /** 自动采集的按钮：名字来自文案，不占用 v-meta。 */
 interface AutoButton {
@@ -91,7 +121,7 @@ interface Draft {
   /** 报错定位。 */
   where: string
   explicitId: string | undefined
-  /** 显式绝对路径（只有目录用得上：别人的 `parent: '/x'` 或自己的 `path: '/x'`）。 */
+  /** 显式绝对路径（目录取配置/`parent`，页面取 `path`）。 */
   explicitPath: string | undefined
   parentName: string | undefined
   parentPath: string | undefined
@@ -107,6 +137,8 @@ interface Draft {
 
 /** 跨文件状态：扫描顺序不保证，页面可能排在它引用的壳文件之后。 */
 interface ScanState {
+  /** 本次构建读到的 `pages.config.json`（目录表 + 页面覆盖）；每次 beforeScan 重读。 */
+  settings: PageSettings | undefined
   /** 被别的页面锚点当成「页面壳」的文件（绝对路径）；这些文件自己的按钮已经挂到别处。 */
   shells: Set<string>
   /** 没有页面锚点、却有权限码的文件：等全部扫完再决定要不要点名（可能只是壳）。 */
@@ -123,14 +155,15 @@ interface OrphanCandidate {
 export function menuCatalogExtension(): CatalogExtension {
   let raws: RawNode[] = []
   let context: CatalogContext | undefined
-  let state: ScanState = { shells: new Set(), orphans: [] }
+  let state: ScanState = { settings: undefined, shells: new Set(), orphans: [] }
   return {
     name: 'menu',
     provides: ['menu'],
     beforeScan(scanContext) {
       context = scanContext
       raws = []
-      state = { shells: new Set(), orphans: [] }
+      // 配置在 beforeScan 读一次：同一次构建里扫几百个文件不该反复读同一份 JSON。
+      state = { settings: loadPageSettings(scanContext), shells: new Set(), orphans: [] }
     },
     scanFile(file) {
       if (file.ast === undefined) return
@@ -150,7 +183,7 @@ export function menuCatalogExtension(): CatalogExtension {
             `${orphan.codes.join('、')}；给模板最外层加 v-meta="{ parentName: '…', name: '…' }" 即可`,
         )
       }
-      for (const menu of buildMenus(raws, scanContext)) draft.addMenu(menu)
+      for (const menu of buildMenus(raws, scanContext, state.settings)) draft.addMenu(menu)
     },
   }
 }
@@ -211,8 +244,18 @@ function collectFile(file: CatalogSourceFile, context: CatalogContext, state: Sc
   const component = file.relativePath.replace(/\.vue$/, '').replaceAll('\\', '/')
 
   const raws: RawNode[] = []
-  const page = rawOf(file, pageRecord, { page: true, component, ownerKey: undefined }, context)
+  const page = rawOf(
+    file,
+    pageRecord,
+    { page: true, component, ownerKey: undefined },
+    context,
+    overrideOf(state.settings, file.packageName, component),
+  )
   raws.push(page)
+
+  // 页面字段已合并「配置 + v-meta」，按钮采集也要看同一份结论：
+  // `button: false` 写在 `pages.config.json` 里同样要关掉自动采集，否则下沉配置后按钮会重新冒出来。
+  const pageFields = page.fields
 
   // 组件上的 v-meta 若只包了一个按钮（`<el-dropdown v-meta="{ name: '更多操作' }">`），
   // 它就是那个按钮的命名层：并成一行，不另出一个权限项。
@@ -244,7 +287,7 @@ function collectFile(file: CatalogSourceFile, context: CatalogContext, state: Sc
     // 本文件里的按钮 + 页面壳（锚点写在子组件上时，按钮在被锚定的那个文件里）。
     // 两批共用同一个 sort 序列：壳里的按钮接在本文件按钮之后，权限管理里的顺序就是「先本页、后壳」。
     // `button: false` 只关掉自动采集：手写 `v-meta` 的按钮是明确意图，照采。
-    const explicitOnly = pageRecord.hit.fields.button === 'false'
+    const explicitOnly = pageFields.button === 'false'
     const own = buttonRaws(file, ast, undefined, context, 0, explicitOnly, wrapper.byButton)
     raws.push(...own)
     const shell = shellTarget(file, pageRecord.hit.node, context)
@@ -374,7 +417,9 @@ function buttonRaws(
     // 常见写法是包一层 el-dropdown（触发按钮写"更多"），权限码只在包装组件上 ——
     // 这时把权限码下放给里面**唯一**那个 el-button，否则这个权限码永远进不了菜单目录
     // （线上表现是「给了角色也看不见按钮」）。包里有两个以上按钮就说不清是谁的，不猜。
-    const own = isComponentTag(node) ? permissionOf(node, {}) : ''
+    // `<template v-if="$hasPermi([...])">` 同样是受控区域：模板本身不渲染 DOM，
+    // 但它包住的那一个按钮就是这个权限码的入口，同样要下放。
+    const own = isComponentTag(node) || isTemplateTag(node) ? permissionOf(node, {}) : ''
     let nextInherited = inherited
     if (own !== '') {
       const buttons = countButtons(node)
@@ -637,9 +682,11 @@ function relativeFromViews(absolute: string, owner: CatalogSourceFile): string {
 function orphanCodes(ast: AstNode): string[] {
   const codes: string[] = []
   const walk = (node: AstNode): void => {
-    if (isButtonTag(node) || (isComponentTag(node) && directivesNamed(node, 'hasPermi').length > 0)) {
-      const code = permissionOf(node, {})
-      if (code !== '') codes.push(`${code.split('\n').join('+')}（<${node.tag ?? '?'}> @${lineOf(node)}）`)
+    // 迁移后权限门是 `v-if="$hasPermi(...)"`，不再是同元素上的指令 —— 这里只看「采到什么码」，
+    // 不预先按指令名筛，否则 v-if / <Auth> 写法的孤儿权限码就静默不点名了。
+    const code = isButtonTag(node) || isComponentTag(node) ? permissionOf(node, {}) : ''
+    if (code !== '') {
+      codes.push(`${code.split('\n').join('+')}（<${node.tag ?? '?'}> @${lineOf(node)}）`)
       return
     }
     for (const child of node.children ?? []) walk(child)
@@ -658,6 +705,31 @@ function directoryOnly(
   return marked
     .filter((rec) => rec.hit.fields.directory === 'true')
     .map((rec) => rawOf(file, rec, { page: false, directory: true, component: '', ownerKey: undefined }, context))
+}
+
+/**
+ * 页面锚点里「该进 `pages.config.json` 的字段」点名。
+ *
+ * 判据是 `rec.hit.fields`（页面自己写的原文），不是合并后的 `fields`：配置里的 `path` 本来就该在那儿，
+ * 拿合并结果告警会让每个按新约定写好配置的页面都被误报一次。
+ */
+function warnMisplacedPageFields(
+  file: CatalogSourceFile,
+  hit: MarkedHit,
+  written: Record<string, string>,
+  context: CatalogContext,
+): void {
+  const misplaced = MISPLACED_PAGE_FIELDS.filter((key) => written[key] !== undefined)
+  if (misplaced.length === 0) return
+  // 视图根的绝对路径：`file.path` 以 `relativePath` 结尾，直接截掉尾巴比按层 `dirname` 稳。
+  const viewsRoot = file.path.slice(0, file.path.length - file.relativePath.length)
+  const settingsFile = packageSettingsFile(viewsRoot)
+  const hint = `${path.relative(context.root, settingsFile) || 'pages.config.json'}`
+  context.log(
+    `[permission-meta] ${file.relativePath}:${lineOf(hit.node)}: 页面锚点里的 ` +
+      `${misplaced.map((key) => `\`${key}\``).join('、')} 应写进 \`${hint}\` 的 pages；` +
+      `v-meta 只留 \`parentName\` + \`name\`。当前值仍按 v-meta 优先采集`,
+  )
 }
 
 /**
@@ -681,6 +753,12 @@ function warnBackendOwnedField(
   )
 }
 
+/**
+ * 把一个标记变成原始声明。
+ *
+ * `override` 来自 `pages.config.json`：页面的功能性字段（path / hidden / disabled / button /
+ * permission / keepAlive / alwaysShow）默认写在配置里，v-meta 里写了就以 v-meta 为准。
+ */
 function rawOf(
   file: CatalogSourceFile,
   rec: { hit: MarkedHit; order: number },
@@ -691,8 +769,10 @@ function rawOf(
     ownerKey: string | undefined
   },
   context: CatalogContext,
+  override?: PageOverride | undefined,
 ): RawNode {
-  const fields = rec.hit.fields
+  // v-meta 优先：配置只是「这页怎么退役、直链长什么样」的默认值，页面自己写了就听页面的。
+  const fields = override === undefined ? rec.hit.fields : { ...override.fields, ...rec.hit.fields }
   const sort = Number(fields.order ?? '0')
   if (!Number.isSafeInteger(sort)) {
     throw new Error(`${file.path}:${lineOf(rec.hit.node)}: order 必须是整数`)
@@ -702,6 +782,10 @@ function rawOf(
   // 两处都能改，改错了没人知道哪边赢，所以这里劝删。值照旧采集，不打断存量工程。
   warnBackendOwnedField(file, rec.hit, fields, 'order', '排序', context)
   warnBackendOwnedField(file, rec.hit, fields, 'icon', '图标', context)
+  // 页面锚点只说「我是谁」：父级与路径由宿主目录表 / 包内 `pages.config.json` 决定。
+  // 旧写法（每页自带 `parent`、退役开关写 `hidden`）仍然有效，但会让同一个事实散在几十个 .vue 里，
+  // 改一个目录 URL 要满仓改页面 —— 所以这里点名，让人搬去配置。
+  if (flags.page) warnMisplacedPageFields(file, rec.hit, rec.hit.fields, context)
   if (fields.path !== undefined && !fields.path.startsWith('/')) {
     throw new Error(
       `${file.path}:${lineOf(rec.hit.node)}: v-meta 的 path 必须是绝对 path（以 / 开头）；` +
@@ -709,12 +793,16 @@ function rawOf(
     )
   }
   if (fields.parent !== undefined && !fields.parent.startsWith('/')) {
-    throw new Error(`${file.path}:${lineOf(rec.hit.node)}: v-meta 的 parent 必须是绝对 path（以 / 开头）`)
+    // `parent` 是旧写法，只做兼容校验；新写法不再需要它，所以提示直接指向宿主目录表。
+    throw new Error(
+      `${file.path}:${lineOf(rec.hit.node)}: v-meta 的 parent 必须是绝对 path（以 / 开头）；` +
+        `新写法在宿主 \`pages.config.json\` 的 directories 登记目录 URL，页面只写 parentName`,
+    )
   }
   if (fields.parentName !== undefined && fields.parentName.includes('/')) {
     throw new Error(
       `${file.path}:${lineOf(rec.hit.node)}: parentName 是另一个节点的中文名（如 '巡检管理'），不是路径；` +
-        `要按路径挂请写 parent: '/inspection'`,
+        `目录 URL 请在宿主 \`pages.config.json\` 的 directories 里登记 \`"巡检管理": "/inspection"\``,
     )
   }
   const name = fields.name
@@ -750,7 +838,11 @@ function rawOf(
 // 名字树：解析父级 / 路径 / 身份
 // ---------------------------------------------------------------------------
 
-function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDeclaration[] {
+function buildMenus(
+  raws: readonly RawNode[],
+  context: CatalogContext,
+  settings: PageSettings | undefined,
+): MenuDeclaration[] {
   const slugCache = new Map<string, string>()
   const slugOf = (text: string, what: string): string => {
     const known = slugCache.get(text)
@@ -825,10 +917,19 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
     dirByName.set(draft.name, draft)
     indexName(draft)
   }
+  /**
+   * 配置里钉住的目录 URL；没有配置就返回 undefined（由拼音推导兜底）。
+   *
+   * 只在目录真的被页面引用时才查表 —— 表里的条目本身不建目录，
+   * 否则「装了却没页面」的目录会往侧栏里塞一个点不开的空节点。
+   */
+  const configuredPath = (name: string): string | undefined => settings?.directories.get(name)
+
   const createDirectory = (name: string, where: string, explicitPath?: string): Draft => {
+    const pinned = explicitPath ?? configuredPath(name)
     const known = dirByName.get(name)
     if (known !== undefined) {
-      if (explicitPath !== undefined) pinDirectory(known, explicitPath)
+      if (pinned !== undefined) pinDirectory(known, pinned)
       return known
     }
     const created: Draft = {
@@ -837,7 +938,7 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
       raw: null,
       where,
       explicitId: undefined,
-      explicitPath,
+      explicitPath: pinned,
       parentName: undefined,
       parentPath: undefined,
       structural: null,
@@ -850,7 +951,7 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
     }
     registerDir(created)
     all.push(created)
-    if (explicitPath !== undefined) dirByPath.set(explicitPath, created)
+    if (pinned !== undefined) dirByPath.set(pinned, created)
     return created
   }
   const pinDirectory = (draft: Draft, path: string): void => {
@@ -881,10 +982,12 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
   }
   // 显式声明为目录的节点也登记自己。
   for (const draft of drafts) if (draft.kind === 'directory' && draft.raw !== null) registerDir(draft)
-  // 目录自己的显式 path（`v-meta="{ directory: true, name: 'X', path: '/Y' }"`）。
+  // 目录自己的显式 path（`v-meta="{ directory: true, name: 'X', path: '/Y' }"`），
+  // 没写就看配置的目录表 —— 两条来源指向不同 URL 时 pinDirectory 会报冲突，不会静默挑一个。
   for (const draft of drafts) {
     if (draft.kind !== 'directory' || draft.raw === null) continue
-    if (draft.explicitPath !== undefined) pinDirectory(draft, draft.explicitPath)
+    const pinned = draft.explicitPath ?? configuredPath(draft.name)
+    if (pinned !== undefined) pinDirectory(draft, pinned)
   }
 
   const resolving = new Set<Draft>()
@@ -898,7 +1001,7 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
     if (directories.length === 1) return directories[0] ?? null
     throw new Error(
       `${where}: parentName「${name}」匹配到多个节点（${candidates.map((draft) => describeDraft(draft)).join('、')}）；` +
-        `请改用 parent: '/路径'，或给它们改成不同的中文名`,
+        `请给它们改成不同的中文名，或让其中一页按 \`path\` 显式落到别的目录`,
     )
   }
   const resolveParent = (draft: Draft): Draft | null => {
@@ -908,7 +1011,7 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
         if (draft.parentName !== undefined) return createDirectory(draft.parentName, draft.where, draft.parentPath)
         throw new Error(
           `${draft.where}: 目录 ${draft.parentPath} 还没有中文名；` +
-            `在该目录下任意节点写 parentName（或 group），或给这个节点补上 parentName`,
+            `在该目录下任意页面写 parentName 指向一个中文目录名，或给这个节点补上 parentName`,
         )
       }
       if (draft.parentName !== undefined && dir.name !== draft.parentName) {
@@ -984,7 +1087,7 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
       if (owner !== undefined && owner !== draft) {
         throw new Error(
           `${draft.where}: 目录声明冲突：「${draft.name}」推导出的目录路径 ${draft.fullPath} 已被「${owner.name}」占用；` +
-            `给其中一个显式写 parent 或 path`,
+            `给其中一个显式写 path，或在宿主 \`pages.config.json\` 的 directories 里换一个 URL`,
         )
       }
       dirByPath.set(draft.fullPath, draft)
@@ -1280,19 +1383,151 @@ function clickOf(node: AstNode): string {
   return (directive?.exp?.content ?? '').replace(/\s+/g, ' ').trim()
 }
 
+/** `<Auth permi="a:b:c">` / `<Auth :permi="['a:b:c']">` 的权限码。 */
+function permiAttrOf(node: AstNode): string[] {
+  const found: string[] = []
+  for (const prop of node.props ?? []) {
+    if (prop.type === 6 && prop.name === 'permi') {
+      // 普通属性：值在 `value.content` 里（`AstProp` 只声明了本仓用到的字段，这里就地补窄类型）。
+      const value = (prop as { value?: { content?: string } | null }).value
+      if (typeof value?.content === 'string' && value.content !== '') found.push(value.content)
+      continue
+    }
+    if (prop.type !== 7 || prop.name !== 'bind' || prop.arg?.content !== 'permi') continue
+    // 绑定属性：字符串字面量按单条码收，数组字面量按多条收；变量实参读不出来就不猜。
+    const one = readLiteral(prop.exp?.content)
+    if (one !== undefined) {
+      found.push(one)
+      continue
+    }
+    const many = readArrayLiteral(prop.exp?.content)
+    if (many !== undefined) found.push(...many)
+  }
+  return found
+}
+
 /**
- * 权限码：`v-meta` 里的 `permission` 优先，其次是同元素的 `v-hasPermi="['a','b']"`。
+ * `v-if` / `v-else-if` 上的权限门：`v-if="$hasPermi(['a:b:c'])"` 就是按钮的权限码。
+ *
+ * 只认**整条**表达式能读出确切语义的情形，读不出来就返回空（宁可不采集，也不猜错码）：
+ * - `$hasPermi([...])` 单独成条 → 那几条码；
+ * - `a && $hasPermi([...])` → 业务条件忽略，只取权限那几条；
+ * - 出现 `||`、`!`、变量实参等无法静态判定的写法 → 整条放弃。
+ */
+function ifGuardOf(node: AstNode): string[] {
+  const guard = (node.props ?? []).find(
+    (prop) => prop.type === 7 && (prop.name === 'if' || prop.name === 'else-if'),
+  )
+  const source = guard?.exp?.content
+  if (source === undefined) return []
+  const codes: string[] = []
+  for (const part of splitConjuncts(source)) {
+    const list = guardCodesOf(part)
+    if (list === undefined) return []
+    codes.push(...list)
+  }
+  return codes
+}
+
+/** 按顶层 `&&` 切开：括号里、字符串里的 `&&` 不算。 */
+function splitConjuncts(source: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let quote = ''
+  let from = 0
+  for (let i = 0; i < source.length; i += 1) {
+    const char = source[i]
+    if (quote !== '') {
+      if (char === '\\') i += 1
+      else if (char === quote) quote = ''
+      continue
+    }
+    if (char === '"' || char === "'" || char === '`') {
+      quote = char
+      continue
+    }
+    if (char === '(' || char === '[' || char === '{') {
+      depth += 1
+      continue
+    }
+    if (char === ')' || char === ']' || char === '}') {
+      depth -= 1
+      continue
+    }
+    if (depth === 0 && char === '&' && source[i + 1] === '&') {
+      parts.push(source.slice(from, i))
+      i += 1
+      from = i + 1
+    }
+  }
+  parts.push(source.slice(from))
+  return parts.map((part) => part.trim()).filter((part) => part !== '')
+}
+
+/**
+ * 一个 `&&` 片段的权限码：
+ * - 纯 `$hasPermi([...])` → 那几条；
+ * - 纯 `$hasRole([...])` → 空（角色不进权限码）；
+ * - 不含权限函数（`ok` / `row.status === 1`）→ 空：业务条件不影响「按钮需要什么权限」；
+ * - 其余（`||`、`!`、变量实参）→ `undefined`，整条门放弃。
+ */
+function guardCodesOf(part: string): string[] | undefined {
+  let text = part.trim()
+  while (text.startsWith('(') && text.endsWith(')') && balanced(text.slice(1, -1))) {
+    text = text.slice(1, -1).trim()
+  }
+  const permi = /^\$hasPermi\(\s*(\[[\s\S]*\])\s*\)$/.exec(text)
+  if (permi !== null) return readArrayLiteral(permi[1]) ?? undefined
+  if (/^\$hasRole\(\s*\[[\s\S]*\]\s*\)$/.test(text)) return []
+  if (!text.includes('$hasPermi') && !text.includes('$hasRole')) return []
+  return undefined
+}
+
+function balanced(text: string): boolean {
+  let depth = 0
+  let quote = ''
+  for (const char of text) {
+    if (quote !== '') {
+      if (char === quote) quote = ''
+      continue
+    }
+    if (char === '"' || char === "'" || char === '`') {
+      quote = char
+      continue
+    }
+    if (char === '(') depth += 1
+    else if (char === ')') {
+      depth -= 1
+      if (depth < 0) return false
+    }
+  }
+  return depth === 0 && quote === ''
+}
+
+/**
+ * 权限码：`v-meta` 里的 `permission` 优先，其次是同元素的权限门 ——
+ * `<Auth permi>` 属性、`v-if="$hasPermi([...])"`、存量 `v-hasPermi="['a','b']"`。
  *
  * 多条权限码用换行拼接 —— 后端 `normalizedPermissions` 就是按行拆的，一个按钮可以要求多个权限码。
- * 只收静态数组字面量：读不出来的表达式不猜，按钮照常采集、但不带权限码。
+ * 只收静态字面量：读不出来的表达式不猜，按钮照常采集、但不带权限码。
  */
 function permissionOf(node: AstNode, fields: Record<string, string>): string {
   const declared = fields.permission
   if (declared !== undefined && declared !== '') return declared
+  const codes: string[] = []
+  const seen = new Set<string>()
+  const add = (list: readonly string[]): void => {
+    for (const code of list) {
+      if (code === '' || seen.has(code)) continue
+      seen.add(code)
+      codes.push(code)
+    }
+  }
+  add(permiAttrOf(node))
+  // 存量指令：编译期已降级成 v-if，两条同时存在时按「都要满足」并集采集。
   const directive = directivesNamed(node, 'hasPermi')[0]
-  if (directive === undefined) return ''
-  const codes = readArrayLiteral(directive.exp?.content)
-  if (codes === undefined) return ''
+  if (directive !== undefined) add(readArrayLiteral(directive.exp?.content) ?? [])
+  add(ifGuardOf(node))
   return codes.join('\n')
 }
 

@@ -42,8 +42,13 @@ installPermissionMeta(app, { granted: () => session.permissions })
 
 <!-- 菜单：只打中文名，路径自动生成 -->
 <div v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
-  <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
+  <el-button v-if="$hasPermi(['inspection:route:add'])" @click="handleAdd">新增</el-button>
 </div>
+
+<!-- 也可以整个区域受控：v-if 为假时里面的按钮根本不创建，onMounted 的请求也不会发 -->
+<template v-if="$hasPermi(['inspection:route:audit'])">
+  <el-button @click="handleAudit">审核</el-button>
+</template>
 ```
 
 ## 必须守住的规则
@@ -57,12 +62,18 @@ installPermissionMeta(app, { granted: () => session.permissions })
 - 菜单声明的「名字树」规则（`catalog/menu-extension.ts`）：
   - **名字是事实源，路径只是它的投影**。`parentName`（旧名 `group`）指向树上的任意节点，**可递归多层**；
     目录与页面都可以当父级，不是「只能两层目录」。
-  - **目录按中文名取拼音**（`维修管理` → `/wei-xiu-guan-li`），**页面按文件位置取路径**
-    （`Repair/faultList/index.vue` → `faultList`）。页面**不**用中文名：名字会改，URL 不该跟着改。
-  - 显式 `parent` / `path` 永远优先，不允许「顺手规范化」成拼音：存量 URL 就是这样保住的。
+  - **目录 URL 取宿主 `ui/pages.config.json` 的 `directories`**（`维修管理 → /Repair`），没登记才退回
+    中文名拼音（`/wei-xiu-guan-li`）；**页面按文件位置取路径**（`Repair/faultList/index.vue` → `faultList`）。
+    页面**不**用中文名：名字会改，URL 不该跟着改。
+  - 页面的 `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`
+    写包根 `pages.config.json` 的 `pages`（键是相对 `src/views` 的组件路径）；`v-meta` 只留
+    `parentName` + `name`。优先级：`v-meta` 显式值 > 包配置 > 推导。
+  - **目录不归任何页面包**：目录属于应用的路由命名空间。URL 一旦由某一页的 `parent` 钉住，那一页随
+    它的包下线时目录就退回拼音 —— `system_menu` 旧目录行按 URL 认领不到 → 停用，`role_menu_mapping`
+    的目录授权一并失效，下面所有页面从侧栏消失。拆包 / 缺包必须只影响「那个包的页面」，不能改目录 URL。
+  - 采集器仍兼容 `v-meta` 里的 `parent` / `path` / 功能字段（第三方包与存量宿主），显式值永远优先，
+    不允许「顺手规范化」成拼音；但本仓页面不再这么写，写了构建日志会点名劝搬。
     升级本包对存量的验收口径是 **0 URL 漂移、0 metaId 漂移**（269 条菜单 / 9 目录实测）。
-  - **目录锚点页**（每个虚拟目录里第一个页面）显式写 `path` + `parent` 钉住整个目录的 URL，同组页面只写
-    `parentName` 复用。这类锚点删掉就会退回拼音 URL，后端已存菜单路径随之漂移 —— 改它要同时迁移数据。
   - 页面身份：`v-meta:id` > 组件路径 > 名字拼音。**`v-meta:id` 默认不写**，只有后端已认领该 id 的
     5 处保留：`assets`、`Fault-faultList`、`Fault-faultList-detail`、`menu`、`runtime-data`——这些不要动。
   - 按钮身份：`<页面>#btn-<文案拼音>`，同名按钮追加 `@click` 片段。**权限码不是身份**——
@@ -70,9 +81,15 @@ installPermissionMeta(app, { granted: () => session.permissions })
   - **按钮上的 `v-meta` 是覆盖值，不是第二条声明**：同一个 `el-button` 只产出一行（名字/权限码/`sort`
     换成人写的值）。这条曾经是缺陷：两处各推一条 action，`metaId` 不同所以重复检测也拦不住，
     按钮在权限管理里出两行。`button: false` 只关自动采集，手写 `v-meta` 的按钮照采。
-  - **包装组件上的权限码下放给里面唯一的按钮**：运行期 `v-hasPermi` 藏的是整棵子树，所以
-    `<el-dropdown v-hasPermi="[…]"><el-button>更多</el-button></el-dropdown>` 采成一条（名字取文案、
-    权限码取外层）。按钮自己写了就用自己的；包里有 2 个以上按钮不下放，只记日志点名到行。
+  - **包装组件上的权限码下放给里面唯一的按钮**：整块区域受一个权限门管时（`el-dropdown` 最典型），
+    `<el-dropdown v-if="$hasPermi([…])"><el-button>更多</el-button></el-dropdown>` 采成一条（名字取文案、
+    权限码取外层）。`<template v-if>` 同样算包装层。按钮自己写了就用自己的；包里有 2 个以上按钮不下放，
+    只记日志点名到行。
+  - **权限门只认三种写法**：`v-if="$hasPermi([...])"`（含 `v-else-if`）、`<Auth permi="...">`、
+    `v-meta="{ permission: [...] }"`。`||` / `!` / 变量实参（`$hasPermi(codes)`）**有意不采集** ——
+    宁可不采集也不猜错码；这类要显式写 `v-meta="{ permission: [...] }"`。
+  - `lifecycle.ts` 的 `needsTemplate()` 预筛必须同时认这三种（以及存量 `v-hasPermi`）：只认 `v-meta`
+    会把「只有权限门、没有 v-meta」的文件整文件跳过，孤儿权限码连告警都没有。
     包装层写 `v-meta` 也是**同一行**（不是新的一条）：按钮自己的字段赢，嵌套包装里层赢，
     包多个按钮则不合并、包装层单独一行。页面锚点自己不算包装层。
   - **页面壳**（`<MenuManagement v-meta="{ name: '视图管理' }" />` + 按钮写在 `MenuManagement.vue`）会自动跨文件采集，
@@ -80,12 +97,16 @@ installPermissionMeta(app, { granted: () => session.permissions })
     只记日志。壳里的按钮接在本文件按钮之后排 `sort`（共享同一条序列，别让两批各自从 1 开始）。
     壳文件**不再**被「文件没有页面锚点」点名（结论推迟到 `afterScan`，那时才知道谁被谁引用了）。
   - 推导只在 `afterScan` 做，`scanFile` 只收集声明：单阶段解析会让结果取决于文件遍历顺序
-    （先读到的 group-only 页面抢先用拼音定目录，顶掉同组里显式写的 parent）。
+    （先读到的 group-only 页面抢先用拼音定目录，顶掉同组里显式写的 parent 或宿主 `directories`）。
   - 详情与示例见 README「按依赖装配页面与菜单」。
 
-## 权限指令降级（`./directive`）
+## 权限门：本仓只用 `v-if` / `<Auth>`（`./directive` 只兜底外来包）
 
-`v-hasPermi` / `v-hasRole` 是**已弃用**写法，但存量调用点仍要能工作，且不得再出现
+**本仓 142 处存量 `v-hasPermi` 已全部迁成 `v-if="$hasPermi([...])"`**（35 个文件，2026-11-16），
+`rg 'v-hasPermi|v-hasRole' ui/src studio/packages` 应为 0 命中。新代码不得再写指令。
+
+`./directive` 的降级能力保留，只为第三方页面包与未迁移的存量宿主兜底（宿主里 `warn: command === 'serve'`
+就是给这类漏网指令报警的）。它解决的仍是同一个物理问题：
 「元素隐藏了、子组件照样挂载、`onMounted` 照样发请求」。
 
 - 运行期指令**物理上无法**阻止创建：`mountElement` 先 `mountChildren()` 后 `beforeMount`，
@@ -99,6 +120,7 @@ installPermissionMeta(app, { granted: () => session.permissions })
 - 裸 `<template v-hasPermi>` 补了 `v-if` 后要同步 `tagType = 3`，否则产物是真实 `<template>` 元素、内容不渲染。
 - 与 `v-for` 同元素只能引用常量：`v-if` 优先级更高，条件在循环作用域之外求值；需要按行判断时把门提到外层 `<template>`。
 - 新代码不再写指令：用 `<Auth permi>` / `<Auth role>`（`@zjarlin/ui-kit/components/Auth`）或 `v-if="$hasPermi([...])"`。
+  采集器对这三种写法都会落权限码（见上），迁移不会让权限管理里的码变空。
   宿主对残留指令只在 dev 打一次弃用提示，运行期直接隐藏保留为兜底。
 
 改动这段逻辑必须同时跑 `pnpm test`（含 `test/directive.test.ts`）与宿主真机模板编译，
@@ -167,6 +189,6 @@ cd studio/packages/common/permission-meta && pnpm pack     # → zjarlin-permiss
 
 ### 页面装配规则
 
-模板最外层的 `v-meta` 就是页面锚点，`page: true` 不用写；身份由包名 + 组件路径决定，`v-meta:id` 只在后端已存了该行、需要钉住时才保留。`el-button` 的文案自动成为 `type: 3` 按钮，`v-hasPermi` 的值落进 `permission`。宿主后端负责人工覆盖和角色授权，插件只生成契约。测试包含依赖卸载、确定性、冲突和无效声明；消费宿主另有实际 Vite 构建回归。
+模板最外层的 `v-meta` 就是页面锚点，`page: true` 不用写；身份由包名 + 组件路径决定，`v-meta:id` 只在后端已存了该行、需要钉住时才保留。`el-button` 的文案自动成为 `type: 3` 按钮，`v-if="$hasPermi([...])"` / `<Auth permi="...">` 里的权限码落进 `permission`。宿主后端负责人工覆盖和角色授权，插件只生成契约。测试包含依赖卸载、确定性、冲突和无效声明；消费宿主另有实际 Vite 构建回归。
 
 宿主使用 `src/pages` 或多个生成目录时，传入 `pageCatalog({ hostViews: ['src/pages', 'src/views'] })`；页面注册与菜单扫描共用这些根目录，组件路径相对各自根目录，重复路径会报错。复用包仍通过 `/pages` 导出和 `src/views` 约定发现。仓库以 submodule 固定源码时可用 `file:` 依赖，在远端流水线先构建本包 `dist`，不复制页面或编译器。

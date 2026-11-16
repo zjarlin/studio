@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '岗位管理' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '岗位管理' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"
@@ -43,7 +43,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:post:create']"
+          v-if="$hasPermi(['system:post:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增
         </el-button>
@@ -52,7 +52,7 @@
           plain
           @click="handleExport"
           :loading="exportLoading"
-          v-hasPermi="['system:post:export']"
+          v-if="$hasPermi(['system:post:export'])"
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
@@ -61,7 +61,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:post:delete']"
+          v-if="$hasPermi(['system:post:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除
         </el-button>
@@ -95,7 +95,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:post:update']"
+            v-if="$hasPermi(['system:post:update'])"
           >
             编辑
           </el-button>
@@ -103,7 +103,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:post:delete']"
+            v-if="$hasPermi(['system:post:delete'])"
           >
             删除
           </el-button>

@@ -1,15 +1,14 @@
 <template>
   <!--
-    「示例」目录下每个页面都自带 parent: '/…'（拆包 / 缺包时目录 URL 不跟着漂），
-    所以这里的 path 只管本页 URL；改它不会动别的页面，也不会动目录。
+    目录 URL 归宿主 ui/pages.config.json 的 directories（「示例」→ /demo）：
+    目录属于应用的路由命名空间，不归任何页面包，拆包 / 缺包都不会让它换 URL，
+    system_menu 的旧目录行与目录上的角色授权因此不会失效。
+    本页的功能字段（path / hidden / disabled / button / permission）写在包根
+    pages.config.json 的 pages，v-meta 只留 parentName + name；改本页不会动目录，
+    也不会动别的页面。
   -->
   <DemoScreen
-    v-meta="{
-      parent: '/demo',
-      parentName: '示例',
-      name: '示例屏幕',
-      path: '/demo/screen'
-    }"
+    v-meta="{ parentName: '示例', name: '示例屏幕' }"
   />
 </template>
 

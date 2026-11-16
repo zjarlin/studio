@@ -19,7 +19,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `pages.ts` | 包入口：`export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')` |
-| `src/views/demo/screen/index.vue` | 页面锚点：`v-meta="{ parentName: '示例', name: '示例屏幕' }"`（另带 `path` / `parent` 钉住目录 URL） |
+| `src/views/demo/screen/index.vue` | 页面锚点：`v-meta="{ parentName: '示例', name: '示例屏幕' }"`（只写这两项；目录 URL 在宿主 `directories`，本页没有要覆盖的功能字段） |
 | `src/views/demo/screen/DemoScreen.vue` | 展示组件：进入页面后调用一次后台接口并渲染结果 |
 | `src/views/demo/screen/api/demoScreen.ts` | 接口封装：`import request from '@ui-kit/http'`，由宿主注入传输层；与该页面同一切片，不放 `src/api/` |
 
@@ -27,13 +27,7 @@
 
 ```vue
 <template>
-  <DemoScreen
-    v-meta="{
-      parentName: '示例',
-      name: '示例屏幕',
-      path: '/demo/screen',
-      parent: '/demo'
-    }" />
+  <DemoScreen v-meta="{ parentName: '示例', name: '示例屏幕' }" />
 </template>
 
 <script setup lang="ts">
@@ -45,11 +39,11 @@ defineOptions({ name: 'DemoScreenPage' })
 
 | `v-meta` 字段 | 含义 |
 | --- | --- |
-| `parentName` | 父目录的**中文名**，只写它就会自动建虚拟目录（目录 URL 走拼音）。可递归多层，目录与页面都能当父级 |
-| `name` | 菜单显示名；页面**必须**写（它同时是路径的来源） |
+| `parentName` | 父目录的**中文名**，只写它就会自动建虚拟目录。目录 URL 取宿主 `ui/pages.config.json` 的 `directories`（`示例 → /demo`），没登记才退回中文名拼音。可递归多层，目录与页面都能当父级 |
+| `name` | 菜单显示名；页面**必须**写。它不参与 URL：页面段由文件位置推导（要钉死写包根 `pages.config.json`） |
 | `componentName` | **不用写**：路由记录名取上面的 `defineOptions({ name })`（`DemoScreenPage`），给 `<router-link :to="{ name }">` 用。写进 `v-meta` 会告警，且与 `defineOptions` 不一致时构建失败 |
 | `icon` / `order` | **不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序）。写了会告警，值只作为库里还没有这条菜单时的首扫默认值 |
-| `path` / `parent` | **只在目录锚点页写**：这条页面钉住整个目录的 URL，同组其他页面只写 `parentName` 就自动复用。本包是「示例」目录的锚点，所以保留 |
+| `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` | **不写进模板**：页面自己的这些字段写包根 `pages.config.json` 的 `pages`（键 = 相对 `src/views` 的组件路径）。采集器仍兼容锚点里的同名写法（第三方包 / 存量宿主），但本仓这么写时门禁第 9 条会报错并点名劝搬 |
 
 `page: true`、`v-meta:id`、`group` 都不用写：模板最外层第一个 `v-meta` 元素就是页面锚点，
 身份由组件路径推导，`group` 是 `parentName` 的旧别名。
@@ -57,9 +51,11 @@ defineOptions({ name: 'DemoScreenPage' })
 `component` 不由手写：扫描时按 `/src/views/` 之后的相对路径去扩展名得出，示例即 `demo/screen/index`，
 它同时是页面注册表的 key。所以**文件放哪，`component` 就定了**。
 
-`parentName` 与 `path` / `parent` 的分工：`parentName` 声明虚拟目录的**中文名**，目录 URL 由中文名转拼音得出
-（默认就是 `/shi-li`）；`path` + `parent` 只在**目录锚点页**写一次，用来把整组 URL 钉成想要的样子（这里钉成
-`/demo` + `/demo/screen`），同组其余页面只写 `parentName` 就自动复用。显式写的 `path` / `parent` 永远优先于推导值。
+`parentName` 与目录 URL 的分工：`parentName` 只声明「挂到哪个中文目录」，目录 URL 归**宿主应用**的
+`ui/pages.config.json` `directories`（`示例 → /demo`）—— 目录属于应用的路由命名空间，不归任何页面包，
+所以拆包、缺包、换某个页面都不会让它换 URL。本页自己的段由文件位置推导（`demo/screen/index` → `/demo/screen`）。
+确实要把某页的 URL 钉死时，写包根 `pages.config.json` 的 `pages[<组件路径>].path`；
+优先级是「`v-meta` 显式值 > 包配置 > 推导」，但本仓页面不再在 `v-meta` 里写 `path` / `parent`。
 
 ## 菜单为什么能出现在左侧
 
@@ -74,7 +70,8 @@ defineOptions({ name: 'DemoScreenPage' })
 
 发现之后：
 
-1. 扫描 `index.vue` 的 `v-meta`，得到菜单默认值（名称 / 路径 / 父目录路径与目录中文名 / `component`）；
+1. 扫描 `index.vue` 的 `v-meta`，得到菜单默认值（名称 / 父目录中文名 / `component`），再叠宿主
+   `directories` 与包根 `pages.config.json` 的覆盖；
 2. 用 `component`（这里是 `demo/screen/index`）在页面注册表里定位组件；
 3. 平台管理员登录时宿主把清单同步给后端 `/system/menu/metadata/sync`，之后从后端生效菜单装配路由与侧栏。
 
@@ -121,14 +118,17 @@ cd ui && corepack pnpm typecheck && corepack pnpm dev
 
 | 写错的地方 | 报错 |
 | --- | --- |
-| `path` 不是绝对路径 | `v-meta 的 path 必须是绝对 path（以 / 开头）` |
-| `parent` 不是绝对路径 | `v-meta 的 parent 必须是绝对 path（以 / 开头）` |
 | `group`/`parentName` 里写了 `/` | `parentName 是另一个节点的中文名（如 '巡检管理'），不是路径` |
 | 页面没写 `name` | `页面 v-meta 必须声明 name（它同时是路径的来源）` |
 | 同一个文件声明了两个页面 | `同一个文件声明了多个页面` |
 | 两个目录抢同一个中文名或同一个路径 | `目录声明冲突：…` |
 | 父级成环 | `菜单父级成环` |
 | `component` 与 `/pages` 导出对不上 | `页面锚点没有通过 /pages 导出: <component>` |
+
+锚点里写页面功能字段（`path` / `parent` / `hidden` / `disabled` / `button` / `permission` /
+`keepAlive` / `alwaysShow`）**构建不报错**——采集器仍然兼容，值是显式覆盖。拦住它的是仓库门禁
+`node studio/scripts/feature-package-check/cli.mjs` 第 9 条：报错会点名组件路径与越界键，并指路
+包根 `pages.config.json` 的 `pages`（目录 URL 则写宿主 `ui/pages.config.json` 的 `directories`）。
 
 跑起来后确认三件事：侧栏出现「示例 / 示例屏幕」、点进去卡片渲染出 `/system/captcha/config` 的返回值、
 点「重新请求」时间戳刷新。

@@ -42,7 +42,8 @@ export const pages = import.meta.glob('./src/views/**/*.{vue,tsx}')
 
 由后端菜单 `component`（`infra/config/index`、`system/dict/index`、`system/post/index`）解析到本包页面；
 宿主导入 `@zjarlin/system-foundation-ui` 即得到页面表，不需要第二份路由配置。
-字典数据页是唯一「有页面、无菜单」的入口：它靠 `v-meta` 的 `hidden: true` 挂成可路由但不出现在导航里的下钻页。
+字典数据页是唯一「有页面、无菜单」的入口：`v-meta` 只写 `name`，`hidden: true` 与带参数的 `path`
+（`/dict/type/data/:dictType`）写在包根 `pages.config.json` 的 `pages`，于是它可路由但不出现在导航里。
 
 ## 验证
 

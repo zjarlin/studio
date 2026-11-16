@@ -1,0 +1,19 @@
+{
+  "name": "@zjarlin/iot-workorder-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "工单页面包（历史资产）：维修 / 保养 / 巡检 / 抄表四组页面与接口；后端模块已退役，菜单入口已停用",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./src/*": "./src/*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "vue-router": "^4.4.5",
+    "element-plus": "^2.9.0",
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*"
+  }
+}

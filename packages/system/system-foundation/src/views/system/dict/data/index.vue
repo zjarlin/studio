@@ -1,10 +1,6 @@
 <template>
   <ContentWrap
-    v-meta="{
-      name: '字典数据',
-      path: '/dict/type/data/:dictType',
-      hidden: true
-    }"
+    v-meta="{ name: '字典数据' }"
   >
     <el-form
       class="-mb-15px"
@@ -49,7 +45,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:dict:create']"
+          v-if="$hasPermi(['system:dict:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增
         </el-button>
@@ -58,7 +54,7 @@
           plain
           @click="handleExport"
           :loading="exportLoading"
-          v-hasPermi="['system:dict:export']"
+          v-if="$hasPermi(['system:dict:export'])"
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
@@ -67,7 +63,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:dict:delete']"
+          v-if="$hasPermi(['system:dict:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除
         </el-button>
@@ -103,7 +99,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:dict:update']"
+            v-if="$hasPermi(['system:dict:update'])"
           >
             修改
           </el-button>
@@ -111,7 +107,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:dict:delete']"
+            v-if="$hasPermi(['system:dict:delete'])"
           >
             删除
           </el-button>

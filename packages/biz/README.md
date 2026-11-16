@@ -4,8 +4,24 @@
 授权口径、行业术语都写在这里。通用技术能力进 `common/`，平台自带的系统域进 `system/`；
 依赖方向只有一条 `biz → system | common`。
 
-当前四个包：`iot`（产品/设备/装配/协议接入等 17 个页面）、`iot-alert`（3）、`iot-rule`（2）、
-`scada-ui`（组态/大屏/流程画布，3）。
+当前九个包，一个功能一个包，装一条依赖就整块可用：
+
+| 包 | 页面锚点数 | 说明 |
+| --- | --- | --- |
+| `iot` | 1 | 产品与设备（左产品右设备、分类维护、详情工作台）；装配/接入能力从 `iot-assembly` 取 |
+| `iot-data` | 0（1 个无锚点页面） | 设备遥测数据（单表查询 + 只读详情），无菜单锚点、按 component 直连 |
+| `iot-overview` | 1 | 物联网概览 |
+| `iot-assembly` | 0 | 装配工作台 + 协议接入字段编辑（不提供菜单页面，由产品详情装配） |
+| `iot-driver` | 2（另 1 个无锚点页面） | 驱动插件列表/详情 + 驱动连接配置 |
+| `iot-alert` | 3 | 告警配置/记录/推送人 + 实时通道 |
+| `iot-rule` | 2 | 规则引擎 + 数据桥接 |
+| `iot-workorder` | 14 | 工单历史资产（维修/保养/巡检/抄表），后端已退役、菜单已停用 |
+| `scada-ui` | 6 | 组态/大屏/流程画布 |
+
+本轮从改造前的单个 `iot` 包拆出五个新包（`iot-data` / `iot-overview` / `iot-assembly` / `iot-driver` / `iot-workorder`），`biz/iot` 自身只剩「产品与设备」；`iot-alert` / `iot-rule` 更早拆出。拆分只搬目录、不改组件路径：
+后端菜单 `component`、`v-meta:id`、页面 `path` 全部保持原值，所以「宿主装哪些包」是独立决定，
+不会改任何一个既存 URL。门禁 `node studio/scripts/feature-package-check/cli.mjs` 会拦住
+「拆了一半」的中间态（包清单契约、依赖声明、跨切片直连、悬空引用、宿主菜单可达、页面锚点与目录登记）。
 
 ## 新业务默认在这开包，而且先只开「最小可用页面」
 
@@ -73,9 +89,9 @@ defineOptions({ name: 'WaterPlantIndex' })
 </script>
 ```
 
-`page: true` 与 `v-meta:id`、`path` 都可以省：模板最外层第一个 `v-meta` 元素就是页面锚点
-（存量 43 个页面**全部**是这种隐式写法，`grep 'page: true'` 在 `*.vue` 里已经是 0 命中），
-路径由文件位置推导、身份由组件路径推导。
+`page: true` 与 `v-meta:id` 都可以省：模板最外层第一个 `v-meta` 元素就是页面锚点
+（存量页面**全部**是这种隐式写法，`grep 'page: true'` 在 `*.vue` 里已经是 0 命中），
+路径由文件位置推导、身份由组件路径推导；`path` 属于页面功能字段，写包根 `pages.config.json`。
 
 锚点规则（`permission-meta/src/catalog/menu-extension.ts` 的硬校验）：
 
@@ -84,28 +100,36 @@ defineOptions({ name: 'WaterPlantIndex' })
 | 锚点位置 | **必须在模板最外层**。包一层 `<div>` 再写 `v-meta` 且没有 `page: true` 时，该文件会被当成「没有页面锚点」，**静默漏页**（采集 exit 0、无告警） |
 | `page: true` | 只在锚点不在最外层时才需要（显式声明）；目录用 `directory: true` |
 | `v-meta:id` | 可选。省了就用组件路径当身份（`water/plant/index` → `<包名>:water-plant`），改文件名会换身份 |
-| `name` | 必填，菜单显示名；目录 URL 由它推导（拼音） |
-| `parentName` | 父目录**中文名**，不能含 `/`；只写它就会自动建虚拟目录（目录 URL 走拼音） |
-| `parent` / `path` | 若写必须 `/` 开头；`path` 挂在 `parent` 之下时必须以该 `parent` 为前缀 |
+| `name` | 必填，菜单显示名 |
+| `parentName` | 父目录**中文名**，不能含 `/`；只写它就会自动建虚拟目录 |
 | `componentName` | **不用写**：路由记录名取同文件 `defineOptions({ name })`（宿主据此注册具名路由），读不到静态字符串时按组件路径推导。写进 `v-meta` 会告警，且与 `defineOptions` 不一致时构建失败 |
 | `component` | **不要写**，由文件位置推导（`src/views/` 之后去扩展名），必须被 `pages.ts` 的 glob 命中 |
 | `icon` / `order` | **不要写**，以后端菜单配置为准（管理员界面的图标选择器与侧栏拖拽排序）；写了会告警，值只作为首次采集的默认值 |
 
-**顶层新业务最省事的写法是只写 `name` + `parentName`**：目录与 URL 都由名字推导，不会有
-「路径不在目录之下」的报错。前提是宿主 `package.json` 里声明了 `pinyin-pro`（本仓 `ui/`
-已有 `3.29.4`）—— 采集器从**宿主根**解析它，缺了在需要推导中文名时直接报错，不会退回英文。上面的例子（文件 `src/views/water/plant/index.vue`）实测采集结果：
+**锚点只写 `parentName` + `name` 两项**——这就是全部。目录 URL 归宿主 `ui/pages.config.json`
+的 `directories`（新业务先把 `水处理 → /shui-chu-li` 之类登记进去）；页面自己的 `path` /
+`hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` 归包根
+`pages.config.json` 的 `pages`。两块都不写时才有推导兜底：目录取中文名拼音（需要宿主
+`package.json` 声明 `pinyin-pro`，本仓 `ui/` 已有 `3.29.4`，采集器从**宿主根**解析它，
+缺了在需要推导中文名时直接报错，不会退回英文），页面段取文件位置。上面的例子（文件
+`src/views/water/plant/index.vue` + 宿主 `directories` 里 `水处理 → /shui-chu-li`）实测采集结果：
 
 ```
 type1  水处理       /shui-chu-li                 directory:/shui-chu-li
 type2  水厂总览     /shui-chu-li/plant           component: water/plant/index
 ```
 
-页面 URL 末段取**文件位置**（`water/plant/index.vue` → `plant`，不是拼音），目录 URL 取目录中文名拼音。
-不写 `parentName` 时页面直接落在根级：同一文件 → `/water/plant`。
+页面 URL 末段取**文件位置**（`water/plant/index.vue` → `plant`，不是拼音），目录 URL 取宿主
+`directories` 里登记的前缀。不写 `parentName` 时页面直接落在根级：同一文件 → `/water/plant`。
 
-需要钉死 URL（例如要和老系统地址一致）时才同时写 `parent` + `path`，并且要在同一目录的某一条锚点上
-把该 `parent` 钉死，否则报「目录 /x 还没有中文名」。`path` 挂在 `parent` 之下时必须以该 `parent` 为前缀，
-否则报「路径 … 不在目录 … 之下」——这正是新业务最容易踩的一处。
+需要钉死 URL（例如要和老系统地址一致、或带路径参数 `/iot/plugin/detail/:id`）时，目录段改宿主
+`directories` 那一行，页面段写包根 `pages.config.json`：
+
+```json
+{ "pages": { "iot/plugin/detail/index": { "path": "/iot/plugin/detail/:id", "hidden": true } } }
+```
+
+页面的 `path` 必须落在它所属目录的前缀之下，否则报「路径 … 不在目录 … 之下」——这正是新业务最容易踩的一处。
 
 同一中文目录名只能对应一个目录、两条页面不能推导出同一个 URL，否则构建期直接失败。
 
@@ -136,7 +160,7 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 | 菜单字段 | 由什么决定 | 换包后 |
 | --- | --- | --- |
 | `component` | 包内相对 `src/views` 的路径 | 包内路径不变就不变 |
-| `path`（URL） | 包内相对路径 + 目录名拼音 | 不变 |
+| `path`（URL） | 宿主 `directories` 的目录前缀 + 包内相对路径 | 不变 |
 | `componentName` | 同文件 `defineOptions` / 包内路径 | 不变（包名后缀不参与推导） |
 | `metaId` | `<包名>:<页内身份>` | **会变**，后端按 `component` 接管原 `menu_id` |
 
@@ -148,8 +172,9 @@ type2  水厂总览     /shui-chu-li/plant           component: water/plant/inde
 **第一条硬约束：包内相对路径必须一比一保留。**
 `src/views/iot/alert/config/index.vue` 搬到新包仍要是 `src/views/iot/alert/config/index.vue`。
 顺手把 `iot/` 或 `alert/` 那一层压掉，`component` 就变了 —— 写了 `v-meta:id` 的页面能认出旧行，
-但 URL 会跟着文件位置变（`/iot/alert/config` → `/alert/config`）；要把 URL 也钉死，得同时写
-`parent` 与 `path`（实测：只补 `id` 接管 18 行但 URL 变，`id + parent + path` 才完全不变）。
+但 URL 会跟着文件位置变（`/iot/alert/config` → `/alert/config`）；要把 URL 也钉死，给受影响页面在包根
+`pages.config.json` 的 `pages` 里写回原 `path`（实测：只补 `id` 接管 18 行但 URL 变，
+`id` + 配置里的 `path` 才完全不变）。
 没写 `v-meta:id` 的（63 个业务页锚点里 58 个没写）会被当成新菜单：**旧页停用 + 角色授权全部丢失**。
 
 实测（`iot-alert` 三个页面整包搬走）：只换包名 → 接管 18 行（页面 3 / 按钮 15）、失败 0、新建 0；
@@ -198,27 +223,32 @@ Error: 页面路径重复：「告警详情」与「记录详情」都指向 /io
 （文件名带切片前缀）就通过。存量 `Repair/assign/index` 与 `Inspection/task/index` 不撞，
 靠的也正是包内第一段 `Repair` / `Inspection` 区分。
 
-所以一功能一包里的通用文件名必须带切片前缀（`alert-config-detail.vue`），或给页面写 `path`。
+所以一功能一包里的通用文件名必须带切片前缀（`alert-config-detail.vue`），或在包根
+`pages.config.json` 的 `pages` 里给那一页写 `path`。
 
-### 第三条：被多个包共享的目录，URL 不能由某一个包的页面钉住
+### 第三条：目录 URL 归宿主应用，不归任何页面包
 
-框架的默认行为：目录的 URL 只由「写了 `parent: '/xxx'` 的那个页面」钉住，其余页面只写
-`parentName`。一旦那个页面所属的包不在部署里，目录就退回中文名拼音，
-**旧目录停用 + 目录上的角色授权丢失**，挂在它下面的页面也一起从侧栏消失
-（页面行本身还在，等包装回来才认回去）。
+目录（`parentName: '系统管理'`）的 URL 有两条来源，优先级从高到低：
 
-所以本仓库的约定是：**共享目录下每个页面都自带 `parent`**，谁也别依赖别人家那一页。
-当前 3 个目录是跨包共享的，且它们的每个页面都已写明锚点；`/demo` 只有一个包，仍照同一
-写法补了（成本为零）：
+1. 宿主 `ui/pages.config.json` 的 `directories`：`{ "系统管理": "/system" }`；
+2. 没登记时按中文名拼音（`/xi-tong-guan-li`）。
 
-| 目录 | URL | 共享方 | 页面 / 按钮 | 钉 URL 的写法 |
-| --- | --- | --- | --- | --- |
-| 系统管理 | `/system` | 10 个包 | 26 / 153 | 26 个页面各写 `parent: '/system'` |
-| 基础设施 | `/infra` | 4 个包 | 6 / 31 | 6 个页面各写 `parent: '/infra'` |
-| 物联网 | `/iot` | 3 个包 | 9 / 53 | 9 个页面各写 `parent: '/iot'` |
-| 示例 | `/demo` | 1 个包 | 1 / 1 | 1 个页面写 `parent: '/demo'` |
+**为什么不能由某个页面用 `parent` 钉住目录**（早先的写法，现已不用）：目录属于**应用的路由命名空间**，
+不归任何页面包。URL 一旦由某一页决定，那一页所属的包不在部署里，目录就退回拼音 ——
+`system_menu` 里旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，
+挂在它下面的页面全部从侧栏消失（页面行本身还在，等包装回来才认回去）。
 
-实测（真实快照，只把某一个包从依赖里去掉）——补 `parent` **之前**：
+收进宿主 `directories` 之后，拆包 / 缺包只影响「那个包的页面」，目录 URL 原地不动。当前 9 个
+中文目录都已登记，其中 4 个是跨包共享的：
+
+| 目录 | URL（宿主 `directories`） | 共享方 | 页面 / 按钮 |
+| --- | --- | --- | --- |
+| 系统管理 | `/system` | 10 个包 | 26 / 153 |
+| 基础设施 | `/infra` | 4 个包 | 6 / 31 |
+| 物联网 | `/iot` | 5 个包 | 9 / 53 |
+| 示例 | `/demo` | 1 个包 | 1 / 1 |
+
+实测（真实快照，只把某一个包从依赖里去掉）——改动**之前**（目录 URL 由某一页的 `parent` 钉住）：
 
 ```
 不装 system-user → 系统管理 滑到 /xi-tong-guan-li，旧目录停用，4 个页面退成散页
@@ -226,16 +256,17 @@ Error: 页面路径重复：「告警详情」与「记录详情」都指向 /io
 不装 iot（大包） → 物联网 滑到 /wu-lian-wang，连带 Repair/inspection/Maintenance/MeterReading 四个目录一起停用
 ```
 
-补 `parent` **之后**（每页自带锚点）：318 个菜单项 URL 差异 **0**；17 个包逐个去掉重算，
+改动**之后**（目录 URL 归宿主 `directories`）：318 个菜单项 URL 差异 **0**；17 个包逐个去掉重算，
 目录 URL 一个都没变，只剩「那个包的页面和独占目录一起消失」这一种预期结果。
 
-**新建共享目录时，目录下的每个页面都要自己写 `parent`。** 这是纯加法、无迁移成本，
-`feature-package-check` 第 9 条会拦下漏写的页面（夹具回归在
-`studio/scripts/feature-package-check/index.test.mjs`）。
+**新建中文目录时，先在宿主 `ui/pages.config.json` 的 `directories` 里登记 `"<中文名>": "/<前缀>"`**，
+再由页面用 `parentName` 挂上去；页面不写 `parent` / `path`。`feature-package-check` 第 9 条会拦下
+「由 ≥2 个包供页面、却没在 `directories` 登记」的目录，以及任何在页面锚点里写 `parent` / `path` /
+`hidden` 之类功能字段的页面（夹具回归在 `studio/scripts/feature-package-check/index.test.mjs`）。
 
 注意 `v-meta="{ directory: true, name: '系统管理', path: '/system' }"` 这种「独立目录 stub」
-**不能**用来替代：同一个中文名已经被页面的 `parentName` 隐式声明过，两处声明会直接报
-「目录声明冲突：同一个中文名只能对应一个目录」。目录归属只能靠页面自己的 `parent` 收敛。
+也不要用：同一个中文名已经被页面的 `parentName` 隐式声明过，两处声明会直接报
+「目录声明冲突：同一个中文名只能对应一个目录」。目录 URL 只在宿主 `directories` 里收敛。
 
 ## 边界
 
@@ -246,7 +277,8 @@ Error: 页面路径重复：「告警详情」与「记录详情」都指向 /io
 - 一个功能一个包、一个切片自带接口与子组件：不要出现 `src/api/<域>/<切片>` 与
   `src/views/<域>/<切片>` 各放一半（门禁第 4 条的典型坏法）。
 - 页面目录里**只有一个**文件做页面锚点；子组件、表单、详情页若也要独立路由，
-  各自 `index.vue`/`detail.vue` + 自己的锚点（`hidden: true` 表示不进侧栏）。
+  各自 `index.vue`/`detail.vue` + 自己的锚点（只写 `parentName` + `name`），
+  不进侧栏这类开关写包根 `pages.config.json` 的 `pages`（`hidden: true`）。
 
 ## 什么时候不要开页面包
 
@@ -259,7 +291,7 @@ Error: 页面路径重复：「告警详情」与「记录详情」都指向 /io
 
 ```bash
 # 仓库根
-node studio/scripts/feature-package-check/cli.mjs     # 九条：包清单/半成品/依赖/平行目录/跨切片/悬空引用/宿主菜单可达/依赖可解析/共享目录锚点
+node studio/scripts/feature-package-check/cli.mjs     # 九条：包清单/半成品/依赖/平行目录/跨切片/悬空引用/宿主菜单可达/依赖可解析/页面锚点与目录登记
 bash studio/scripts/verify-submodule-pin.sh
 
 # 菜单采集（不需要构建，确认新页面进了 catalog）

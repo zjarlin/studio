@@ -20,7 +20,29 @@
 | `@zjarlin/permission-meta/meta` | 纯函数：模板 AST → 元树。无 vite、无 Vue 运行时，可整体搬走 | 无 |
 | `@zjarlin/permission-meta/runtime` | `v-permission-meta` 指令：拿编译期写死的 `metaId` 查授权集合 | vue |
 
-## 权限指令降级：`v-hasPermi` / `v-hasRole` → `v-if`
+## 权限门：本仓只用 `v-if` / `<Auth>`，指令只给外来包兜底
+
+> **本仓现状（2026-11-16）**：142 处存量 `v-hasPermi` 已全部改写成 `v-if="$hasPermi([...])"`（35 个文件），
+> `rg 'v-hasPermi|v-hasRole' ui/src studio/packages` 应为 0 命中（只剩注释）。新代码不得再写指令。
+
+### 采集器同时认三种权限门
+
+迁移不会让「权限管理」里的按钮权限码变空 —— `menu-extension` 的 `permissionOf()` 按下列顺序取值：
+
+| 写法 | 是否采集 |
+| --- | --- |
+| `v-meta="{ permission: ['a:b:c'] }"` | ✅ 优先级最高（显式值永远赢） |
+| `<Auth permi="a:b:c">` / `:permi="['a:b:c']"` | ✅ 普通属性读字面量，绑定属性读数组字面量 |
+| `v-if="$hasPermi(['a:b:c'])"` / `v-else-if` | ✅ 纯调用取码；`ok && $hasPermi(...)` 只取权限那半边 |
+| `v-if="$hasRole(['admin'])"` | ✅ 角色门同样落码 |
+| `v-if="$hasPermi(codes)"`（变量实参） | ❌ 有意放弃：不猜运行期才确定的值 |
+| `v-if="a \|\| $hasPermi(...)"` / 含 `!` | ❌ 有意放弃：布尔结构已经不是「需要什么权限」 |
+
+放弃的那两种写法**不会静默**：要么在元素自己身上补 `v-meta="{ permission: [...] }"`，
+要么离开「没有页面锚点」的名单（`afterScan` 会逐个点名）。
+
+### 为什么必须编译期解决，不能靠运行期指令
+
 
 **运行期指令不可能阻止组件创建**：`mountElement` 先 `mountChildren()` 再跑 `beforeMount`，
 `mountComponent` 先 `setupComponent()` 再跑 vnode 指令钩子。所以指令最多只能 `display: none`，
@@ -65,8 +87,8 @@ app.config.globalProperties.$hasRole = checkRole
 - 选项：`directives`（指令名 → 全局方法名，默认 `{ hasPermi: '$hasPermi', hasRole: '$hasRole' }`）、
   `warn`（逐条打印调用点，默认关闭；dev server 建议 `warn: command === 'serve'`）、`onWarn`。
 
-新代码优先用组件门 `<Auth permi="...">`（见 `@zjarlin/ui-kit/components/Auth`）或 `v-if="$hasPermi([...])"`：
-它们在语义上与降级后的产物一致，模板里不必再依赖这条编译器规则。
+本仓新代码直接用组件门 `<Auth permi="...">`（见 `@zjarlin/ui-kit/components/Auth`）或 `v-if="$hasPermi([...])"`，
+语义与降级后的产物完全一致，模板里不必依赖这条编译器规则。下表是给**第三方页面包 / 存量宿主**保留的兜底能力：
 
 ## 标记方案
 
@@ -279,7 +301,7 @@ pnpm demo:meta
 packages/common/permission-meta/
   src/meta.ts      # 纯逻辑：AST → 元树，字面量解析，黑名单判据
   src/vite.ts      # 编译器 transform + 宿主插件（采集、注入、写文件、HMR）
-  src/directive.ts # v-hasPermi / v-hasRole 编译期降级为 v-if
+  src/directive.ts # v-hasPermi / v-hasRole 编译期降级为 v-if（只给外来包兜底）
   src/runtime.ts   # v-permission-meta 指令
   src/index.ts     # 统一出口
   examples/        # 最小可运行示例
@@ -297,9 +319,9 @@ packages/common/permission-meta/
 <template>
   <!-- 就写这些：别的都不想写 -->
   <div v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
-    <!-- 按钮连 v-meta 都不用写：文案就是名字，v-hasPermi 就是权限码 -->
-    <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
-    <el-button v-hasPermi="['inspection:route:remove']" @click="handleDelete(row.id)">删除</el-button>
+    <!-- 按钮连 v-meta 都不用写：文案就是名字，v-if 里的 $hasPermi 就是权限码 -->
+    <el-button v-if="$hasPermi(['inspection:route:add'])" @click="handleAdd">新增</el-button>
+    <el-button v-if="$hasPermi(['inspection:route:remove'])" @click="handleDelete(row.id)">删除</el-button>
   </div>
 </template>
 ```
@@ -308,18 +330,38 @@ packages/common/permission-meta/
 
 | 产出 | 名字来源 | 路径 | 身份 |
 | --- | --- | --- | --- |
-| 虚拟目录 | `parentName: '巡检管理'` | `/xun-jian-guan-li`（中文名拼音） | `directory:<路径>` |
+| 虚拟目录 | `parentName: '巡检管理'` | 宿主 `pages.config.json` 的 `directories`（如 `/inspection`）；没登记才退回中文名拼音 `/xun-jian-guan-li` | `directory:<路径>` |
 | 页面 | `name: '巡检路线'` | `xun-jian-lu-xian`（**文件位置**，见下） | `<包名>:<组件路径>` |
 | 按钮 | 插槽文案「新增」/「删除」 | 无（不参与路由） | `<页面>#btn-<文案拼音>` |
 
 ### 可写字段
 
+**页面锚点只写两项**：
+
 | 字段 | 含义 | 缺省行为 |
 | --- | --- | --- |
 | `name` | 菜单名（页面 / 目录必填） | 按钮取插槽文案；裸 `<BizAddBtn v-meta />` 取标签名 |
 | `parentName` | 父级的中文名（**可递归多层**，旧名 `group` 等价） | 不写 = 一级菜单 |
-| `parent` | 父级绝对路径（存量写法，用来钉死旧 URL） | 不写 = 按 `parentName` 找父级 |
-| `path` | 自己的绝对路径 | 不写 = 目录取名字拼音、页面取文件位置 |
+
+**功能字段不写在 `v-meta` 里**，按归属分两处（机制见 `src/catalog/page-settings.ts`）：
+
+| 写在哪 | 放什么 | 为什么 |
+| --- | --- | --- |
+| 宿主 `ui/pages.config.json` 的 `directories` | 中文目录名 → URL 前缀，如 `{ "物联网": "/iot", "维修管理": "/Repair" }` | 目录属于**应用的路由命名空间**，不归任何页面包；拆包 / 缺包时 URL 不变 |
+| 包根 `pages.config.json` 的 `pages` | `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`，键是相对 `src/views` 的组件路径 | 退役开关与直链形态跟包一起走，仍是「装一个依赖就完整组装」 |
+
+```json
+// 包根 pages.config.json：只写需要覆盖的页面
+{ "pages": { "iot/plugin/detail/index": { "path": "/iot/plugin/detail/:id", "hidden": true } } }
+```
+
+优先级：`v-meta` 里显式写的值 > 包配置 > 推导。**本仓不再往 `v-meta` 写这些字段**，写了会在
+构建日志里被点名劝搬（采集器仍兼容，供第三方包与存量宿主用）。
+
+| 兼容字段（第三方 / 存量，本仓不写） | 含义 | 缺省行为 |
+| --- | --- | --- |
+| `parent` | 父级绝对路径（旧写法，用来钉死旧 URL） | 不写 = 按 `parentName` 找父级 |
+| `path` | 自己的绝对路径 | 不写 = 目录取宿主 `directories` / 拼音、页面取文件位置 |
 | `directory: true` | 这个节点是虚拟目录，不是页面 | — |
 | `page: true` | **不必写**：最外层标记本来就是页面；只在锚点被迫不在最外层时用来指认 | 最外层第一个标记就是页面 |
 | `button: false` | 本页不自动采集按钮 | 默认采集 |
@@ -329,15 +371,23 @@ packages/common/permission-meta/
 
 ### 路径推导（名字是事实源，路径只是投影）
 
-**目录**用中文名拼音：`维修管理` → `wei-xiu-guan-li`。中文名是目录的身份 —— 给 `parentName` 改名等于
-换了一个目录（旧目录被停用、授权不跟随）；想只换 URL 而不丢授权，保持名字不变、改 `parent`。
+**目录**优先取宿主 `ui/pages.config.json` 的 `directories`（`维修管理` → `/Repair`）；没登记才退回
+中文名拼音（`wei-xiu-guan-li`）。中文名是目录的身份 —— 给 `parentName` 改名等于换了一个目录
+（旧目录被停用、授权不跟随）；想只换 URL 而不丢授权，名字不动、改宿主 `directories` 里那一行。
 
 **页面**用文件位置，不用中文名：
 
 ```
 Repair/faultList/index.vue   + parentName: '维修管理'  →  path: faultList
-iot/plugin/detail/index.vue  + parent: '/iot'          →  path: plugin/detail
+iot/plugin/detail/index.vue  + parentName: '物联网'    →  path: plugin/detail
 维保/保养/index.vue           + parentName: '维修管理'  →  path: bao-yang
+```
+
+需要钉死地址（`/iot/device`、`/iot/plugin/detail/:id` 这类带参数 / 与文件位置不同的）时，
+写进包根 `pages.config.json` 的 `pages`，**不写进模板**：
+
+```json
+{ "pages": { "iot/plugin/detail/index": { "path": "/iot/plugin/detail/:id", "hidden": true } } }
 ```
 
 - 为什么不用中文名：**名字会改（「故障上报记录」→「故障记录」），URL 不该跟着改**；文件位置天然唯一，
@@ -346,8 +396,10 @@ iot/plugin/detail/index.vue  + parent: '/iot'          →  path: plugin/detail
 - ASCII 原样保留（`faultList` 不会变成 `fault-list`），只有中文才转拼音。
 - 存量 40 个页面全是这条规则推出来的，所以**升级本包不会改任何一个 URL**（实测 0 漂移）。
 
-显式 `path` / `parent` 永远赢：存量要保住 `/Repair` 这类 URL，就留一条带 `parent: '/Repair'` 的页面当锚点，
-同目录其余页面继续只写 `parentName`。
+保住 `/Repair` 这类存量 URL 靠的是宿主 `directories` 里那一行（`维修管理 → /Repair`），不是
+某个页面上的 `parent`：目录 URL 与哪个页面在不在部署里无关，拆包 / 缺包都不会漂。
+`v-meta` 里的显式 `parent` / `path` 仍然优先（兼容第三方与存量），但会把「应用的目录表」抄进
+每个 `.vue`，改一次要满仓搜，所以本仓不再这么写。
 
 ### 递归嵌套（不是只有两层）
 
@@ -360,15 +412,15 @@ iot/plugin/detail/index.vue  + parent: '/iot'          →  path: plugin/detail
 <C v-meta="{ parentName: '巡检',     name: '路线' }" />
 ```
 
-路径逐层拼接（`/yun-wei-zhong-xin/a/b/c`），按钮也能挂任意一层。`parentName` 不含 `/`
-（那是路径，要用 `parent`）。
+路径逐层拼接（`/yun-wei-zhong-xin/a/b/c`），按钮也能挂任意一层。`parentName` 不含 `/`；
+要指定 URL 就写进宿主 `directories`（目录）或包根 `pages.config.json` 的 `pages`（页面）。
 
 ### 按钮：只要是个组件就进权限管理
 
 `el-button` 不需要任何标记就会进菜单目录（`type: 3`）：
 
-- **名字 = 插槽文案**（已折叠空白、剥掉图标）；`v-hasPermi="['a:b:c']"` 的值落进 `permission`
-  （多条用换行分隔，后端 `normalizedPermissions` 就是按行拆的）。也认 `v-meta` 里的 `permission`。
+- **名字 = 插槽文案**（已折叠空白、剥掉图标）；权限码来自 `v-if="$hasPermi([...])"` / `<Auth permi="...">`
+  / `v-meta="{ permission: [...] }"`（多条用换行分隔，后端 `normalizedPermissions` 就是按行拆的）。
 - **同名按钮**（两个 tab 各一个「编辑」）自动补 `@click` 片段区分：`#btn-bian-ji--openform-update-row-id`。
   分组后再改名，所以加一个新同名按钮**不会让已有按钮 id 漂移**。
 - **权限码不是身份**：列表页的「删除」与「批量删除」常共用 `DELETE:/x/**`，拿它当 id 会把两个按钮并成一个。
@@ -378,18 +430,19 @@ iot/plugin/detail/index.vue  + parent: '/iot'          →  path: plugin/detail
 
 #### 包装组件上的权限码：唯一按钮时自动下放
 
-运行期 `v-hasPermi` 会把**整棵子树**一起藏掉，所以把权限码写在包装组件上（`el-dropdown` 最典型）是有意义的：
+权限门写在包装组件上（`el-dropdown` 最典型）是有意义的：`v-if` 为假时整棵子树都不创建，
+里面的按钮连 `setup()` 都不会跑：
 
 ```vue
-<el-dropdown v-hasPermi="['system:user:update-password', 'system:permission:assign-user-role']">
+<el-dropdown v-if="$hasPermi(['system:user:update-password', 'system:permission:assign-user-role'])">
   <el-button type="primary" link>更多</el-button>
 </el-dropdown>
 ```
 
 这一行采集为**一条**按钮：名字 `更多`（插槽文案），权限码是外面那两个。规则：
 
-- 包装组件（非 `el-button` 的组件）上有权限码、且里面**恰好一个** `el-button` → 权限码下放给它；
-- 里面的按钮自己写了 `v-hasPermi` → 用按钮自己的，包装组件的**不覆盖**（就近优先）；
+- 包装组件（非 `el-button` 的组件，含 `<template>`）上有权限码、且里面**恰好一个** `el-button` → 权限码下放给它；
+- 里面的按钮自己也有权限门 → 用按钮自己的，包装组件的**不覆盖**（就近优先）；
 - 包了**两个以上**按钮 → 说不清是谁的，不下放，构建日志点名到行，要求给具体按钮写 `v-meta="{ name: '…' }"`；
 - 一个按钮都没有（整块区域受控，例如只读区）→ 也不会自动进目录，同样点名。
 
@@ -397,7 +450,7 @@ iot/plugin/detail/index.vue  + parent: '/iot'          →  path: plugin/detail
 
 ```vue
 <!-- 一行：名字「更多操作」，权限码 outer:code，@click 仍是按钮自己的 -->
-<el-dropdown v-meta="{ name: '更多操作' }" v-hasPermi="['outer:code']">
+<el-dropdown v-meta="{ name: '更多操作' }" v-if="$hasPermi(['outer:code'])">
   <el-button link>更多</el-button>
 </el-dropdown>
 ```
@@ -406,12 +459,21 @@ iot/plugin/detail/index.vue  + parent: '/iot'          →  path: plugin/detail
 - 包装层包了多个按钮 → **不合并**，包装层自己是一行（你说的「更多操作」，里面的按钮各算各的）；
 - 页面锚点自己不算包装层（整页只有一个「新增」按钮时，页面不会因此改名叫那个按钮）。
 
+`<template>` 也算包装层（它本来就是透明层，不会自己成为一行权限项）。这一条对迁移很重要 ——
+把权限门提到 `<template>` 上是最省事的改法：
+
+```vue
+<template v-if="$hasPermi(['inspection:route:add'])">
+  <el-button @click="handleAdd">新增</el-button>
+</template>
+```
+
 #### 逃生舱：`el-button` 上的 `v-meta` 是「覆盖值」
 
 插值文案 / 纯图标按钮读不出名字，只在这类按钮上补一个 `name` 就够了 —— 其余字段照旧可以不写：
 
 ```vue
-<el-button v-hasPermi="['inspection:route:export']" v-meta="{ name: '导出' }" @click="exportExcel">
+<el-button v-if="$hasPermi(['inspection:route:export'])" v-meta="{ name: '导出' }" @click="exportExcel">
   <Icon icon="ep:download" /> {{ t('common.export') }}
 </el-button>
 ```
@@ -456,7 +518,7 @@ import MenuManagement from './MenuManagement.vue'
 身份优先级：`v-meta:id` > 组件路径（`iot/alert/config/index` → `iot-alert-config`）> 名字拼音。
 组件路径来自文件位置，**改中文名不会改身份**；只有挪文件或改文件名才会。
 
-保留下来的三条老锚点（后端已存的行）不要动：`Fault-faultList`、`iot/assets`、`system/menu`。
+保留下来的五处老锚点（后端已存的行）不要动：`assets`、`Fault-faultList`、`Fault-faultList-detail`、`menu`、`runtime-data`。
 
 **为什么不拿 `data-source-loc` 当唯一标识**：它是「元素在源码里的行:列」，三个原因都不能当身份 ——
 ① 同一位置换一个组件复用（复制粘贴页面、两个 tab 共用同一个区块）立刻撞成一条；
@@ -467,7 +529,7 @@ import MenuManagement from './MenuManagement.vue'
 
 - 同一个中文名两个目录 / 两个中文名拼音撞成同一路径 → 目录声明冲突
 - 两条页面落到同一个 URL → 页面路径重复
-- 页面挂 `parent` 但该路径没有中文名 → 要求补 `parentName`
+- 页面挂 `parent` 但该路径没有中文名 → 要求补 `parentName`（新写法直接补宿主 `directories`）
 - 按钮没有所属页面、或显式 id 重复且内容不同 → 构建失败
 
 拼音来自 `pinyin-pro`，从**宿主根**解析（宿主 `package.json` 声明即可，本包不引入依赖）。
@@ -486,16 +548,22 @@ import MenuManagement from './MenuManagement.vue'
 
 ```vue
 <ContentWrap v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
-  <!-- 按钮连 v-meta 都不用写：文案就是名字，v-hasPermi 就是权限码 -->
-  <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
+  <!-- 按钮连 v-meta 都不用写：文案就是名字，v-if 里的 $hasPermi 就是权限码 -->
+  <el-button v-if="$hasPermi(['inspection:route:add'])" @click="handleAdd">新增</el-button>
 </ContentWrap>
 ```
 
 - `parentName` 是**父级的中文名**，可以递归多层：目录、页面都能当父级，不限于两层。
-- `path` 由文件位置推导（`Inspection/line/index.vue` → `line`），目录由中文名拼音推导（`巡检管理` → `/xun-jian-guan-li`）。
+- 页面段由文件位置推导（`Inspection/line/index.vue` → `line`），目录段取宿主 `ui/pages.config.json`
+  的 `directories`（`巡检管理` → `/inspection`），没登记才退回中文名拼音。
+- `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`
+  **写进包根 `pages.config.json` 的 `pages`**，键是相对 `src/views` 的组件路径。
 - `v-meta:id` 只在**后端已存了这条行**、需要钉住时保留；新页面不用写。
-- 另有一条 `path` + `parent` 的例外：**目录锚点页**（每个虚拟目录里第一个页面）显式写死 `path` / `parent`，
-  整个目录的 URL 由它钉住，同组其余页面只写 `parentName` 就自动复用。存量 9 个目录各有一条，见各文件顶部注释。
+
+为什么目录不写在页面里：目录属于**应用的路由命名空间**，不归任何页面包。URL 一旦由某个页面
+上的 `parent` 钉住，那一页随它的包下线时，目录就退回中文名拼音 —— `system_menu` 里旧目录行按
+URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，下面所有页面从侧栏消失。
+把它收进宿主 `directories` 后，拆包 / 缺包只影响「那个包的页面」，目录原地不动。
 
 身份由组件路径给出，中文名只影响展示与目录路径 —— 改名不会改 URL、也不会丢授权。
 

@@ -2,7 +2,7 @@
 
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '邮件日志' }"
+    v-meta="{ parentName: '系统管理', name: '邮件日志' }"
   >
     <Search :schema="allSchemas.searchSchema" @search="setSearchParams" @reset="setSearchParams" />
   </ContentWrap>
@@ -24,7 +24,7 @@
           link
           type="primary"
           @click="openDetail(row.id)"
-          v-hasPermi="['system:mail-log:query']"
+          v-if="$hasPermi(['system:mail-log:query'])"
         >
           详情
         </el-button>

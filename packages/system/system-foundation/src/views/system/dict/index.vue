@@ -1,7 +1,7 @@
 <template>
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '字典管理' }"
+    v-meta="{ parentName: '系统管理', name: '字典管理' }"
   >
     <el-form
       ref="queryFormRef"
@@ -73,7 +73,7 @@
           重置
         </el-button>
         <el-button
-          v-hasPermi="['system:dict:create']"
+          v-if="$hasPermi(['system:dict:create'])"
           plain
           type="primary"
           @click="openForm('create')"
@@ -82,7 +82,7 @@
           新增
         </el-button>
         <el-button
-          v-hasPermi="['system:dict:export']"
+          v-if="$hasPermi(['system:dict:export'])"
           :loading="exportLoading"
           plain
           type="success"
@@ -92,7 +92,7 @@
           导出
         </el-button>
         <el-button
-          v-hasPermi="['system:dict:delete']"
+          v-if="$hasPermi(['system:dict:delete'])"
           :disabled="checkedIds.length === 0"
           plain
           type="danger"
@@ -134,7 +134,7 @@
       <el-table-column align="center" label="操作">
         <template #default="scope">
           <el-button
-            v-hasPermi="['system:dict:update']"
+            v-if="$hasPermi(['system:dict:update'])"
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
@@ -145,7 +145,7 @@
             <el-button link type="primary">数据</el-button>
           </router-link>
           <el-button
-            v-hasPermi="['system:dict:delete']"
+            v-if="$hasPermi(['system:dict:delete'])"
             link
             type="danger"
             @click="handleDelete(scope.row.id)"

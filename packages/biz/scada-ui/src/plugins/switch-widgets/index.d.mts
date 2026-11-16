@@ -30,6 +30,20 @@ export const SWITCH_WIDGET_CODES: {
   illuminatedBar: 'switch-illuminated-bar'
   dipEight: 'switch-dip8'
   stepSlide: 'switch-step-slide'
+  lampKnob: 'switch-lamp-knob'
+  momentary: 'switch-momentary'
+  keySelector: 'switch-key-selector'
+  tenKnob: 'switch-rotary-ten'
+  handle: 'switch-handle'
+  breaker: 'switch-breaker'
+  drum: 'switch-drum'
+  quad: 'switch-quad-toggle'
+  verticalStep: 'switch-step-vertical'
+  percentKnob: 'switch-percent-knob'
+  emergencyKey: 'switch-emergency-key'
+  knife: 'switch-knife'
+  joystickCross: 'switch-joystick-cross'
+  switchBank: 'switch-bank'
 }
 
 export const SWITCH_WIDGETS_PLUGIN: CanvasPlugin

@@ -10,16 +10,14 @@ defineOptions({ name: 'ScadaScreenIndex' })
 
 <template>
   <!--
-    「组态」目录的锚点页：显式写 `parent` + `path` 把目录钉在 `/scada`，
-    同组其余页面只写 `parentName: '组态'` 就复用这个前缀。
-    这两个字段一旦删掉，整个目录会退回拼音 URL，后端已存的菜单路径随之漂移 —— 别随手改。
+    「组态」目录的 URL 归宿主 ui/pages.config.json 的 directories（组态 → /scada），
+    不再由某个页面写 `parent` / `path` 来钉住目录：目录属于应用的路由命名空间，
+    不归任何页面包，拆包 / 缺包都不会让它换 URL，system_menu 的旧目录行与目录授权
+    因此不会失效。
+    本页自己的功能字段（hidden / permission / keepAlive 等）写在包根 pages.config.json，
+    v-meta 只留 parentName + name。
   -->
   <ProjectWorkspace
-    v-meta="{
-      parent: '/scada',
-      parentName: '组态',
-      name: '画面工作台',
-      path: '/scada/screen'
-    }"
+    v-meta="{ parentName: '组态', name: '画面工作台' }"
   />
 </template>

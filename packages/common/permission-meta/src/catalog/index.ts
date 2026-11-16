@@ -2,6 +2,16 @@
 export { collectCatalog, toMenuCatalog } from './lifecycle.ts'
 export type { BuildCatalogOptions } from './lifecycle.ts'
 export { menuCatalogExtension } from './menu-extension.ts'
+export {
+  PAGE_OVERRIDE_KEYS,
+  hostSettingsFile,
+  loadPageSettings,
+  overrideOf,
+  packageRootOf,
+  packageSettingsFile,
+  settingsFiles,
+} from './page-settings.ts'
+export type { PageOverride, PageOverrideKey, PageSettings } from './page-settings.ts'
 export type {
   CatalogContribution,
   CatalogContext,

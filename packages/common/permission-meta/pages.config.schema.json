@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "页面锚点配置",
+  "description": "页面 v-meta 只写 parentName + name；目录 URL 与页面的 path / hidden / disabled / button / permission / keepAlive 写在这里。宿主配置可有 directories，包内配置只能有 pages。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "directories": {
+      "description": "仅宿主可用：中文目录名 → URL 前缀。目录属于应用的路由命名空间，不归任何页面包。",
+      "type": "object",
+      "propertyNames": { "pattern": "^[^/]+$" },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^/(?:[^/]+(?:/[^/]+)*)?$"
+      }
+    },
+    "pages": {
+      "description": "组件路径（相对所属 src/views，不带 .vue）→ 覆盖字段。",
+      "type": "object",
+      "propertyNames": { "pattern": "^(?!\\.?/)(?!.*\\.vue$)" },
+      "additionalProperties": { "$ref": "#/definitions/pageOverride" }
+    }
+  },
+  "definitions": {
+    "pageOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "path": { "type": "string", "pattern": "^/" },
+        "hidden": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "button": { "type": "boolean" },
+        "permission": { "type": "string" },
+        "keepAlive": { "type": "boolean" },
+        "alwaysShow": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@zjarlin/iot-data-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "IoT 遥测数据功能包：设备属性遥测记录的单表查询页与只读详情（无菜单锚点，按 component 直连）",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./src/*": "./src/*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0",
+    "@zjarlin/ui-kit": "workspace:*"
+  }
+}

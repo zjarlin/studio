@@ -1,0 +1,6 @@
+{
+  "$schema": "../../common/permission-meta/pages.config.schema.json",
+  "pages": {
+    "iot/plugin/detail/index": { "path": "/iot/plugin/detail/:id", "hidden": true }
+  }
+}

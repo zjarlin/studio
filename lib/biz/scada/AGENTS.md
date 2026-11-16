@@ -25,8 +25,11 @@ scada/text-to-3d/index
 scada/symbols/index
 ```
 
-`scada/screen/index` 是「组态」目录的锚点页（唯一显式写 `parent` + `path` 的页面），
-删掉那两个字段会让整个目录退回拼音 URL。`scada/project/index` 已退役 —— 它与画面工作台
+「组态」目录的 URL（`/scada`）由宿主 `ui/pages.config.json` 的 `directories` 提供，不归本包任何一页：
+目录是应用的路由命名空间，URL 若由某个页面钉住，那一页随它的包下线时目录就退回拼音，`system_menu` 旧目录行
+按 URL 认领不到 → 停用，挂在下面的页面全部从侧栏消失。所以 `scada/screen/index` 的 `v-meta` 也只写
+`parentName` + `name`；要钉某一页自己的 URL（如 `/scada/published/:code` 之类）写包根
+`pages.config.json` 的 `pages`，不要往 `.vue` 里补 `path` / `parent`。`scada/project/index` 已退役 —— 它与画面工作台
 是同一份 `ProjectWorkspace`，重复入口由宿主路由 `/scada/project → /scada/screen` 兜住。
 
 流程编排、运行预览、脚本、图元工坊与接口库不再单独成页：它们是 `ProjectWorkspace`

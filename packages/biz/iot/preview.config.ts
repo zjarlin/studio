@@ -42,6 +42,13 @@ export default {
         // 注意必须是 `@/` 正则：写成 `'@'` 会前缀命中 @vueuse/core、@element-plus/… 这类真包名。
         { find: /^@\//, replacement: hostSrc + '/' },
         { find: '@studio', replacement: studioPackages },
+        // 与 ui/vite.config.ts 同一顺序：`@iot-assembly` 必须排在 `@iot` 之前。
+        // 产品与设备（本包）从 `@iot-assembly/views/iot/assembly/public` 取组件库抽屉，
+        // 少了这条预览 `AssetsWorkspace.vue` 会解析失败。
+        {
+          find: '@iot-assembly',
+          replacement: fileURLToPath(new URL('../iot-assembly/src', import.meta.url))
+        },
         { find: '@iot', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
         { find: '@scada', replacement: fileURLToPath(new URL('../scada-ui/src', import.meta.url)) },
         { find: '@ui-kit', replacement: fileURLToPath(new URL('../../common/ui-kit/src', import.meta.url)) },

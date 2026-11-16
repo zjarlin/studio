@@ -6,6 +6,7 @@ import { discoverPagePackages, type PagePackage } from './page-packages.ts'
 import { collectCatalogSnapshot } from './menu-catalog.ts'
 import { toMenuCatalog } from './catalog/lifecycle.ts'
 import type { CatalogExtension } from './catalog/contracts.ts'
+import { settingsFiles } from './catalog/page-settings.ts'
 import { permissionMeta } from './vite.ts'
 
 const publicId = 'virtual:page-catalog'
@@ -93,11 +94,20 @@ for (const component of declared) {
         })
       },
       configureServer(server) {
-        server.watcher.add([path.join(root, 'package.json'), ...hostViews.map((views) => path.resolve(root, views)), ...packages.map((pkg) => pkg.views)])
+        // `pages.config.json` 与 `.vue` 同级：目录表改一个 URL、页面改 hidden，
+        // 都要像改页面一样立刻重建菜单 —— 否则 dev 里改了配置得手动重启才生效。
+        server.watcher.add([
+          path.join(root, 'package.json'),
+          ...settingsFiles(root, packages),
+          ...hostViews.map((views) => path.resolve(root, views)),
+          ...packages.map((pkg) => pkg.views),
+        ])
         server.watcher.on('all', (event, file) => {
           if (file === path.join(root, 'package.json')) {
             void server.restart()
-          } else if (file.endsWith('.vue') && ['add', 'unlink', 'change'].includes(event)) {
+          } else if (!['add', 'unlink', 'change'].includes(event)) {
+            return
+          } else if (file.endsWith('.vue') || path.basename(file) === 'pages.config.json') {
             const module = server.moduleGraph.getModuleById(resolvedId)
             if (module) {
               server.moduleGraph.invalidateModule(module)

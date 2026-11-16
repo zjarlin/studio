@@ -1,6 +1,6 @@
 <template>
 
-  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '社交用户' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '社交用户' }">
     <!-- 搜索工作栏 -->
     <el-form
       ref="queryFormRef"
@@ -98,7 +98,7 @@
       <el-table-column align="center" fixed="right" label="操作">
         <template #default="scope">
           <el-button
-            v-hasPermi="['system:social-user:query']"
+            v-if="$hasPermi(['system:social-user:query'])"
             link
             type="primary"
             @click="openDetail(scope.row.id)"

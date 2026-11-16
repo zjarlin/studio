@@ -11,7 +11,7 @@ composable、纯函数与测试都落在同一个包的 `src/views/<切片>/` �
 规范早就写了这条，但技术上只约束了「页面目录叫什么」。于是同一份实现被拆成平行目录各放一半：
 
 ```
-特效件（历史坏法：改之前）
+特效件（历史坏法：改造前；这些目录现在都已各自成包）
   studio/packages/biz/iot/src/api/iot/alert/{config,record}/index.ts   ← API
   studio/packages/biz/iot/src/api/iot/push-recipient/index.ts          ← API
   studio/packages/biz/iot/src/views/iot/alert/**                       ← 页面
@@ -29,11 +29,11 @@ composable、纯函数与测试都落在同一个包的 `src/views/<切片>/` �
 | 2 | 半成品包：有 `src/views` 就必须有 `package.json` 且导出 pages | 文件搬走了、清单没搬，看着像包实际发现不到 |
 | 3 | 依赖声明：用到 `@ui-kit/*`、`@zjarlin/system-api/*`、别的功能包别名，必须写进本包清单 | 只装这一个包的宿主装不起来 |
 | 4 | 平行目录：`src/views/<切片>` 用到的同包实现只服务这一个切片 → 搬进切片内 | `src/api/iot/alert` 与 `views/iot/alert` 各一半 |
-| 5 | 跨切片直连：`views/<A>` 只能引 `views/<B>/public.ts` | 伸手进对端内部文件，重排目录就崩 |
+| 5 | 跨切片/跨包直连：只能引对方的切片公开入口 `views/<B>/public.ts`（含无切片前缀的 `public.ts`），不能伸手进内部文件 | 伸手进对端内部文件，重排目录就崩 |
 | 6 | 悬空引用：相对路径 / 别名路径必须解析到真实文件 | 搬家后没改 import |
 | 7 | 宿主菜单可达：后端下发的菜单页面，必须由宿主**真的装了**的页面包提供 | 包拆好了，`ui/package.json` 忘了加依赖 → 线上空页 |
 | 8 | 宿主依赖可解析：`ui/package.json` 每条 `file:` 指向 studio 的依赖，目录存在且包名一致 | pin 没跟着升，引用了 studio 里不存在的包 |
-| 9 | 共享目录自带锚点：同一中文目录被 ≥2 个包供页面时，每页都要写 `parent`，且指向同一 URL | 钉 URL 的那页跟着它的包下线 → 目录滑回拼音、旧目录停用、目录授权丢失 |
+| 9 | 页面锚点只写名字：`v-meta` 只许 `parentName` + `name`；由 ≥2 个包供页面的目录必须在宿主 `ui/pages.config.json` 的 `directories` 登记 | 页面自带 `parent` / `path` → 拆包时目录滑回拼音、旧目录停用、目录授权丢失；共享目录未登记同理 |
 
 ### 第 8 条：装得上才算「装一个依赖」
 
@@ -65,26 +65,47 @@ component 的现行状态从仓库里两种真实写法合成：
 
 ### 第 9 条：拆包不该改变任何一个 URL
 
-菜单目录（`parentName: '系统管理'`）的 URL 有两种来源：页面写了 `parent: '/system'` 就用它，
-都没有就按中文名取拼音（`/xi-tong-guan-li`）。也就是说**目录 URL 实际由「哪个包里的哪一页
-恰好写了 parent」决定**，这是拆包时唯一会咬人的隐式耦合：
+页面锚点 `v-meta` 只回答两件事：这页叫什么、挂在哪个中文目录下。
+
+```vue
+<div v-meta="{ parentName: '系统管理', name: '用户管理' }" />
+```
+
+目录的 URL 与页面的功能性字段（`path` / `hidden` / `disabled` / `button` / `permission` /
+`keepAlive` / `alwaysShow` / `icon` / `order`）**不写在模板里**，分两处：
+
+| 写什么 | 写在哪 | 谁读 |
+| --- | --- | --- |
+| 中文目录名 → URL 前缀（`系统管理: '/system'`） | **宿主** `ui/pages.config.json` 的 `directories` | 应用路由命名空间，不归任何页面包 |
+| 页面覆盖字段（`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow`） | **包根** `pages.config.json` 的 `pages`（键是相对 `src/views` 的组件路径，不带 `.vue`） | 跟着提供页面的包一起走 |
+| 这页叫什么、挂在哪个目录下 | 页面 `v-meta` 的 `name` + `parentName` | 页面自己 |
+
+为什么必须分开：目录属于**应用的路由命名空间**。URL 一旦由某个页面上的 `parent` 钉住，
+那一页跟着它的包一起下线，目录就退回中文名拼音——`system_menu` 里旧目录行按 URL 认领不到 →
+停用，`role_menu_mapping` 上的目录授权一并失效，下面所有页面从侧栏消失。页面本身没坏，
+但管理员看到的是「功能没了」。这是拆包时唯一会咬人的隐式耦合：
 
 ```
-系统管理  /system  10 个包 26 页 153 钮   ← 原本只由 system-user 的 system/user/index.vue 钉住
+系统管理  /system  10 个包 26 页 153 钮   ← 旧写法里只由 system-user 的 system/user/index.vue 钉住
 基础设施  /infra    4 个包  6 页  31 钮
-物联网    /iot      3 个包  9 页  53 钮
+物联网    /iot      5 个包  9 页  53 钮
 ```
 
-把 `system-user` 从依赖里去掉（或它跟着别人拆走），目录立刻变成 `/xi-tong-guan-li`：
-`system_menu` 里旧目录行按 URL 认不到 → 停用，`role_menu_mapping` 上的**目录授权一并失效**，
-下面所有页面从侧栏消失。页面本身没坏，但管理员看到的是「功能没了」。
+所以门禁分两半，都要为 0：
 
-所以只要目录被 ≥2 个包共用，**每个页面都必须自己写 `parent`**，谁也别依赖别人家那一页；
-所有页面的 `parent` 还必须指向同一个 URL（不一致时 `buildMenus` 直接报目录声明冲突）。
-单包独占的目录不强制——包不在，页面也不在，URL 不会漂。
+**A. 页面锚点只许写名字。** 每个 `.vue` 的页面锚点（文件里第一个 `v-meta` 对象，以及任何带
+`parentName` / `group` 的对象）只允许 `name` / `parentName`；出现 `parent`、`path`、`hidden`、
+`disabled`、`button`、`permission`、`keepAlive`、`alwaysShow`、`icon`、`order` 就报错，
+并指路本包 `pages.config.json` 的 `pages`。旧名 `group` 单独报、指路 `parentName`。
+按钮上的 `v-meta`（没有 `parentName` 且不是文件首个对象）不参与——按钮写 `permission` 是既有合法写法。
 
-验收口径：补 `parent` 是纯加法，`collectCatalogSnapshot` 的 318 个菜单项 URL 差异必须是 0；
-再把每个包逐个去掉重算，目录 URL 也不再变化。
+**B. 共享目录必须在宿主目录表登记。** 由 ≥2 个包供页面的中文目录，必须在
+宿主 `ui/pages.config.json` 的 `directories` 里写 `<中文名>: '<URL>'`；未登记就报错，
+点名目录 + 包清单 + 页面样例。单包独占的目录不强制登记——包不在，页面也不在，URL 不会漂。
+`ui/pages.config.json` 不存在按空表处理；存在但不是合法 JSON 时只报一条，不中断判定。
+
+验收口径：`node studio/scripts/feature-package-check/cli.mjs .` 为 0 项；再**逐个把某个包从
+宿主依赖里去掉重算**，目录 URL 不变（现在由宿主目录表保证，不再依赖某一页还在不在）。
 
 ## 用法
 

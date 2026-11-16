@@ -1,0 +1,6 @@
+{
+  "$schema": "../../common/permission-meta/pages.config.schema.json",
+  "pages": {
+    "iot/assets/index": { "path": "/iot/device" }
+  }
+}

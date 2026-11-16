@@ -1,6 +1,6 @@
 <template>
 
-  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '短信日志' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '短信日志' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"
@@ -103,7 +103,7 @@
           plain
           @click="handleExport"
           :loading="exportLoading"
-          v-hasPermi="['system:sms-log:export']"
+          v-if="$hasPermi(['system:sms-log:export'])"
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
@@ -164,7 +164,7 @@
             link
             type="primary"
             @click="openDetail(scope.row)"
-            v-hasPermi="['system:sms-log:query']"
+            v-if="$hasPermi(['system:sms-log:query'])"
           >
             详情
           </el-button>

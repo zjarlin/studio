@@ -1,0 +1,6 @@
+{
+  "$schema": "../../common/permission-meta/pages.config.schema.json",
+  "pages": {
+    "system/dict/data/index": { "path": "/dict/type/data/:dictType", "hidden": true }
+  }
+}

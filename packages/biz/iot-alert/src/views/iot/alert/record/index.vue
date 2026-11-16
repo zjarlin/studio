@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap v-meta="{ parent: '/iot', parentName: '物联网', name: '告警记录' }">
+  <ContentWrap v-meta="{ parentName: '物联网', name: '告警记录' }">
     <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
       <el-form-item label="设备名称" prop="deviceName">
         <el-input
@@ -116,8 +116,7 @@
       <el-table-column fixed="right" label="操作" width="90">
         <template #default="{ row }">
           <el-button
-            v-if="row.processStatus !== 'PROCESSED'"
-            v-hasPermi="['POST:/iot/fault-alarm/**']"
+            v-if="(row.processStatus !== 'PROCESSED') && ($hasPermi(['POST:/iot/fault-alarm/**']))"
             link
             type="primary"
             @click="handleProcess(row)"

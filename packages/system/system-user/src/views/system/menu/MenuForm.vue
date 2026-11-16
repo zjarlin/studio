@@ -74,7 +74,7 @@
       </el-form-item>
       <el-form-item v-if="formData.type !== 3" label="侧栏显示">
         <span class="text-[var(--el-text-color-secondary)]">
-          由页面 v-meta 的 hidden 声明决定；隐藏的详情页照样出现在角色授权树里。
+          由包根 pages.config.json 的 pages.hidden 决定；隐藏的详情页照样出现在角色授权树里。
         </span>
       </el-form-item>
       <el-form-item v-if="formData.type !== 3" label="总是显示" prop="alwaysShow">
@@ -132,7 +132,7 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
-// 侧栏可见性由页面 v-meta 的 hidden 声明维护，表单模型里刻意不含 visible。
+// 侧栏可见性由包根 pages.config.json 的 pages.hidden 维护，表单模型里刻意不含 visible。
 type MenuFormModel = Omit<Partial<MenuApi.MenuVO>, 'visible' | 'createTime'>
 const formData = ref<MenuFormModel>({
   id: undefined,
@@ -172,7 +172,7 @@ const open = async (type: string, id?: number, parentId?: number) => {
   if (id) {
     formLoading.value = true
     try {
-      // 侧栏可见性由页面 v-meta 的 hidden 声明决定：编辑器既不回填也不提交，
+      // 侧栏可见性由包根 pages.config.json 的 pages.hidden 决定：编辑器既不回填也不提交，
       // 否则保存一次就会给隐藏页钉上一条原文里没有的人工覆盖。
       const detail: Omit<Partial<MenuApi.MenuVO>, 'visible' | 'createTime'> =
         await MenuApi.getMenu(id)

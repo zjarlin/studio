@@ -2,7 +2,7 @@
 
   <!-- 搜索工作栏 -->
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '邮件账号' }"
+    v-meta="{ parentName: '系统管理', name: '邮件账号' }"
   >
     <Search :schema="allSchemas.searchSchema" @search="setSearchParams" @reset="setSearchParams">
       <!-- 新增等操作按钮 -->
@@ -11,7 +11,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:mail-account:create']"
+          v-if="$hasPermi(['system:mail-account:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增
         </el-button>
@@ -20,7 +20,7 @@
           plain
           @click="handleDeleteBatch"
           :disabled="!isSelected"
-          v-hasPermi="['system:mail-account:delete']"
+          v-if="$hasPermi(['system:mail-account:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除
         </el-button>
@@ -46,7 +46,7 @@
           link
           type="primary"
           @click="openForm('update', row.id)"
-          v-hasPermi="['system:mail-account:update']"
+          v-if="$hasPermi(['system:mail-account:update'])"
         >
           编辑
         </el-button>
@@ -54,14 +54,14 @@
           link
           type="primary"
           @click="openDetail(row.id)"
-          v-hasPermi="['system:mail-account:query']"
+          v-if="$hasPermi(['system:mail-account:query'])"
         >
           详情
         </el-button>
         <el-button
           link
           type="danger"
-          v-hasPermi="['system:mail-account:delete']"
+          v-if="$hasPermi(['system:mail-account:delete'])"
           @click="handleDelete(row.id)"
         >
           删除

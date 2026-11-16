@@ -426,6 +426,458 @@ function ipInput() {
     }).join('')
 }
 
+// ---------- 第三批：字段形态补足（12） ----------
+
+/** 字段标题：统一 10px 灰字，基线固定在框上方 14px。 */
+const caption = (cx, content = `{{label}}`) => label(cx, 14, content, 'mutedColor', 10)
+
+/** 紧凑输入：单行「名称 | 值」，用于表格行内与窄栏，不占独立标题行。 */
+function compactInput() {
+  return field(1, 1, 166, 30) +
+    label(30, 20, `{{label}}`, 'mutedColor', 10) +
+    line(72, 7, 72, 25, 'borderColor', 1) +
+    label(120, 20, `{{value}}`, 'textColor', 11)
+}
+
+/** 前缀输入：框内左侧固定前缀（符号 / 编号），右侧是值。 */
+function prefixInput() {
+  return caption(120) +
+    field(11, 22, 218, 22) +
+    rect(11, 22, 28, 22, '#f5f7fa', 4, 'borderColor', 1) +
+    label(25, 37, `{{prefix}}`, 'accentColor', 11) +
+    label(132, 37, `{{value}}`, 'textColor', 11)
+}
+
+/** 后缀输入：单位放在右侧灰格，值靠左，避免读数被单位挤到边上。 */
+function suffixInput() {
+  return caption(120) +
+    field(11, 22, 218, 22) +
+    rect(187, 22, 42, 22, '#f5f7fa', 4, 'borderColor', 1) +
+    label(208, 37, `{{unit}}`, 'mutedColor', 10) +
+    label(100, 37, `{{value}}`, 'textColor', 11)
+}
+
+/** 可清除输入：框内右侧有清除按钮，表示「已填值且可一键清空」。 */
+function clearInput() {
+  return caption(120) +
+    field(11, 22, 218, 22) +
+    label(110, 37, `{{value}}`, 'textColor', 11) +
+    `<circle cx="205" cy="33" r="6" ${paint('fill', '#e4e7ed')}/>` +
+    path('M 202.5 30.5 L 207.5 35.5 M 207.5 30.5 L 202.5 35.5', 'none', '#909399', 1.2)
+}
+
+/** 只读输入：灰底 + 左侧锁，文字仍是正常深色（能读、不能改）。 */
+function readonlyInput() {
+  return caption(120) +
+    rect(11, 22, 218, 22, '#f5f7fa', 4, 'borderColor', 1) +
+    // 锁：锁体 + 锁梁。灰底灰梁表示「锁着」，与禁用态的灰字区分。
+    rect(20, 31, 9, 8, 'none', 1.5, 'mutedColor', 1.2) +
+    path('M 21.5 31 V 28.5 A 2.8 2.8 0 0 1 27.5 28.5 V 31', 'none', 'mutedColor', 1.2) +
+    // 值用主文字色：只读是「能读不能改」，靠灰底和锁区分，不用灰字（那是禁用态）。
+    label(130, 37, `{{value}}`, 'textColor', 11)
+}
+
+/** 禁用输入：更浅的灰底 + 灰字 + 右侧「禁用」小胶囊，与只读态区分开。 */
+function disabledInput() {
+  return caption(120) +
+    rect(11, 22, 218, 22, '#f0f2f5', 4, 'borderColor', 1) +
+    label(104, 37, `{{value}}`, 'mutedColor', 11) +
+    rect(170, 27, 34, 12, '#e4e7ed', 6) +
+    label(187, 36, `{{tagText}}`, '#909399', 8)
+}
+
+/** 错误输入：红色描边 + 右侧感叹号 + 框下错误提示，三处同时红才不会被读成「聚焦」。 */
+function errorInput() {
+  return caption(120) +
+    rect(11, 22, 218, 22, '#fbfcfe', 4, '#e74c3c', 1.2) +
+    label(112, 37, `{{value}}`, 'textColor', 11) +
+    `<circle cx="205" cy="33" r="7" ${paint('fill', '#e74c3c')}/>` +
+    label(205, 37, '!', '#ffffff', 11) +
+    label(120, 55, `{{errorText}}`, '#e74c3c', 9)
+}
+
+/** 必填输入：框内左侧一枚红点，不依赖标签长度（星号跟着文字走会错位）。 */
+function requiredInput() {
+  return caption(120) +
+    field(11, 22, 218, 22) +
+    label(22, 38, '＊', '#e74c3c', 12) +
+    label(132, 37, `{{value}}`, 'textColor', 11)
+}
+
+/** 帮助提示输入：标题行右侧问号 + 框下灰色提示，用于需要口径说明的参数。 */
+function helpInput() {
+  return label(112, 14, `{{label}}`, 'mutedColor', 10) +
+    `<circle cx="196" cy="14" r="6" ${paint('fill', 'none')} ${paint('stroke', 'mutedColor')} stroke-width="1.2"/>` +
+    label(196, 18, '?', 'mutedColor', 8) +
+    field(11, 22, 218, 22) +
+    label(120, 37, `{{value}}`, 'textColor', 11) +
+    label(120, 55, `{{hint}}`, 'mutedColor', 9)
+}
+
+/** 限长输入：右下角字数统计，超限时由宿主改 `limitText` 与文字色，本插件只画读数。 */
+function limitInput() {
+  return caption(120) +
+    field(11, 22, 218, 22) +
+    label(120, 36, `{{value}}`, 'textColor', 11) +
+    label(200, 55, `{{limitText}}`, 'mutedColor', 9)
+}
+
+/** 行内编辑：单元格本身就是输入框，右侧铅笔表示「点这里改」。 */
+function inlineInput() {
+  return rect(1, 1, 198, 30, 'background', 4, 'borderColor', 1) +
+    label(88, 20, `{{value}}`, 'textColor', 11) +
+    path('M 172 21 L 180 13 L 183 16 L 175 24 Z', 'none', 'mutedColor', 1.4)
+}
+
+/** 占位输入：没有标题行，框里只有灰色占位提示，用于表头已知的密集表单。 */
+function placeholderInput() {
+  return field(1, 1, 238, 30) +
+    label(120, 20, `{{placeholder}}`, 'mutedColor', 11)
+}
+
+// ---------- 第四批：候选与选择（10） ----------
+
+/** 多选下拉：框内两枚已选标签 + 「+N」计数 + 展开箭头。 */
+function multiSelect() {
+  return field(1, 1, 278, 42) +
+    rect(8, 10, 66, 22, '#eef4ff', 11) +
+    label(41, 25, `{{chip1}}`, 'accentColor', 10) +
+    rect(80, 10, 66, 22, '#eef4ff', 11) +
+    label(113, 25, `{{chip2}}`, 'accentColor', 10) +
+    rect(152, 10, 36, 22, '#f5f7fa', 11) +
+    label(170, 25, `{{moreText}}`, 'mutedColor', 10) +
+    path('M 250 18 l 5 5 l 5 -5', 'none', 'mutedColor', 1.6)
+}
+
+/** 搜索建议：输入框 + 三条候选，第一条高亮表示「回车即选中」。 */
+function suggestInput() {
+  return field(1, 1, 258, 32) +
+    label(96, 21, `{{value}}`, 'textColor', 11) +
+    path('M 232 13 l 5 5 l 5 -5', 'none', 'mutedColor', 1.6) +
+    rect(1, 38, 258, 92, 'background', 6, 'borderColor', 1) +
+    rect(7, 45, 246, 26, '#eef4ff', 4) +
+    label(130, 62, `{{suggest1}}`, 'accentColor', 10) +
+    label(130, 88, `{{suggest2}}`, 'textColor', 10) +
+    label(130, 114, `{{suggest3}}`, 'textColor', 10)
+}
+
+/** 自动补全：输入框 + 下方补全条，右侧 `Tab` 提示键盘操作。 */
+function autocompleteInput() {
+  return field(1, 1, 258, 30) +
+    label(80, 20, `{{value}}`, 'textColor', 11) +
+    label(236, 20, 'Tab', 'mutedColor', 8) +
+    rect(1, 36, 258, 34, 'background', 6, 'borderColor', 1) +
+    label(124, 57, `{{suggestion}}`, 'accentColor', 10) +
+    label(240, 57, '↵', 'mutedColor', 9)
+}
+
+/** 选项卡片：三张互斥卡片，选中那张换浅蓝底 + 强调色描边 + 实心单选点。 */
+function optionCard() {
+  // 选中序号先取整再夹到 1…3：越界时高亮末张卡，避免三张卡全灭看起来像「没加载」。
+  const pick = 'Max(1, Min(3, Round(pick)))'
+  return [[4, 1], [104, 2], [204, 3]].map(([x, n]) => {
+    const active = `(${pick}) === ${n}`
+    return rect(x, 6, 92, 72, `${active} ? '#eef4ff' : background`, 8, `${active} ? accentColor : borderColor`, 1.4) +
+      `<circle cx="${x + 46}" cy="18" r="5" ${paint('fill', 'background')} ${paint('stroke', `${active} ? accentColor : borderColor`)} stroke-width="1.2"/>` +
+      `<circle v-if="${active}" cx="${x + 46}" cy="18" r="2.6" ${paint('fill', 'accentColor')}/>` +
+      label(x + 46, 40, `{{opt${n}}}`, `${active} ? accentColor : textColor`, 11) +
+      label(x + 46, 58, `{{sub${n}}}`, 'mutedColor', 9)
+  }).join('')
+}
+
+/** 标签云：两行可选标签，选中那枚实心强调色，用于多条件筛选。 */
+function tagCloud() {
+  const rows = [
+    [[8, 64, 1], [78, 72, 2], [156, 56, 3]],
+    [[8, 72, 4], [86, 64, 5], [156, 64, 6]]
+  ]
+  const ys = [28, 52]
+  // 选中序号同样先取整再夹到 1…6：越界时高亮首/末枚，不会六枚全灭。
+  const picked = 'Max(1, Min(6, Round(picked)))'
+  return rows.map((row, rowIndex) =>
+    row.map(([x, w, n]) => {
+      const active = `(${picked}) === ${n}`
+      return rect(x, ys[rowIndex], w, 20, `${active} ? accentColor : background`, 10, `${active} ? accentColor : borderColor`, 1) +
+        label(x + w / 2, ys[rowIndex] + 14, `{{t${n}}}`, `${active} ? '#ffffff' : textColor`, 10)
+    }).join('')
+  ).join('')
+}
+
+/** 分段滑块：轨道分四档，手柄只停在整档刻度上，下方是档位读数。 */
+function segmentedSlider() {
+  const ticks = [24, 87, 150, 213, 276]
+  const step = 'Max(0, Min(4, Round(step)))'
+  return label(150, 12, `{{label}}`, 'mutedColor', 10) +
+    rect(24, 26, 252, 6, '#e4e7ed', 3) +
+    `<rect x="24" y="26" :width="252 * (${step}) / 4" height="6" rx="3" ${paint('fill', 'accentColor')}/>` +
+    ticks.map((x, index) =>
+      `<circle cx="${x}" cy="29" r="3" fill="#ffffff" stroke="#c8c9cc" stroke-width="1"/>` +
+      label(x, 52, ['0', '25', '50', '75', '100'][index], 'mutedColor', 9)
+    ).join('') +
+    `<circle :cx="24 + 252 * (${step}) / 4" cy="29" r="8" ${paint('fill', 'background')} ${paint('stroke', 'accentColor')} stroke-width="2"/>`
+}
+
+/** 双滑块：区间高亮 + 两枚手柄；读数固定放在两端，避免两值相等时文字互压。 */
+function rangeDual() {
+  const low = 'Max(0, Min(100, Min(low, high)))'
+  const high = 'Max(0, Min(100, Max(low, high)))'
+  const x1 = `24 + 252 * (${low}) / 100`
+  const x2 = `24 + 252 * (${high}) / 100`
+  return label(150, 12, `{{label}}`, 'mutedColor', 10) +
+    rect(24, 30, 252, 6, '#e4e7ed', 3) +
+    `<rect :x="${x1}" y="30" :width="(${x2}) - (${x1})" height="6" rx="3" ${paint('fill', 'accentColor')}/>` +
+    `<circle :cx="${x1}" cy="33" r="8" ${paint('fill', 'background')} ${paint('stroke', 'accentColor')} stroke-width="2"/>` +
+    `<circle :cx="${x2}" cy="33" r="8" ${paint('fill', 'background')} ${paint('stroke', 'accentColor')} stroke-width="2"/>` +
+    label(44, 52, `{{lowText}}`, 'textColor', 10) +
+    label(256, 52, `{{highText}}`, 'textColor', 10)
+}
+
+/** 半星：把五角星按竖轴切开，取左半段做多边形（模板没有 clip，只能自己算顶点）。 */
+const starHalf = (cx, cy, outer, inner, guard, fill) => {
+  const points = []
+  for (let index = 0; index < 10; index++) {
+    const radius = index % 2 === 0 ? outer : inner
+    const radian = ((index * 36 - 90) * Math.PI) / 180
+    points.push([cx + radius * Math.cos(radian), cy + radius * Math.sin(radian)])
+  }
+  // 逐边裁剪到半平面 x <= cx：保留内侧顶点，跨越边界时补交点。
+  const clipped = []
+  for (let index = 0; index < points.length; index++) {
+    const [x1, y1] = points[index]
+    const [x2, y2] = points[(index + 1) % points.length]
+    const inside1 = x1 <= cx
+    if (inside1) clipped.push(`${Math.round(x1 * 100) / 100},${Math.round(y1 * 100) / 100}`)
+    if (inside1 !== (x2 <= cx)) {
+      const t = (cx - x1) / (x2 - x1)
+      clipped.push(`${cx},${Math.round((y1 + (y2 - y1) * t) * 100) / 100}`)
+    }
+  }
+  return `<polygon${guard ? ` ${guard}` : ''} points="${clipped.join(' ')}" ${paint('fill', fill)}/>`
+}
+
+/** 半星评分：底星全灰，点亮到整星的位置再叠一枚半星，`score` 允许 .5。 */
+function starHalfInput() {
+  const stars = [28, 60, 92, 124, 156]
+  const score = 'Max(0, Min(5, score))'
+  return label(120, 14, `{{label}}`, 'mutedColor', 10) +
+    stars.map((cx, index) => {
+      const n = index + 1
+      return star(cx, 34, 11, 4.6, '', '#e4e7ed') +
+        star(cx, 34, 11, 4.6, `v-if="(${score}) >= ${n}"`, 'starColor') +
+        starHalf(cx, 34, 11, 4.6, `v-if="(${score}) >= ${n - 0.5} && (${score}) < ${n}"`, 'starColor')
+    }).join('') +
+    label(206, 38, `{{scoreText}}`, 'textColor', 11)
+}
+
+/** 开关列表：三行开关，每行各自独立，用于「批量启用」这类成组开关。 */
+function toggleList() {
+  const rows = [[1, 17], [2, 48], [3, 79]]
+  const keys = ['t1', 't2', 't3']
+  return rect(1, 1, 298, 94, 'background', 6, 'borderColor', 1) +
+    line(1, 32, 299, 32, 'borderColor', 1) +
+    line(1, 63, 299, 63, 'borderColor', 1) +
+    rows.map(([n, cy]) =>
+      label(90, cy + 4, `{{${keys[n - 1]}}}`, 'textColor', 10) +
+      rect(248, cy - 8, 36, 16, `s${n} ? accentColor : '#dcdfe6'`, 8) +
+      `<circle :cx="s${n} ? 276 : 258" cy="${cy}" r="6" fill="#ffffff"/>`
+    ).join('')
+}
+
+/** 复选卡片：两枚可多选的卡片，勾选态换浅蓝底 + 实心方框。 */
+function checkCard() {
+  return [[6, 1], [154, 2]].map(([x, n]) => {
+    const active = `c${n}`
+    return rect(x, 6, 140, 52, `${active} ? '#eef4ff' : background`, 8, `${active} ? accentColor : borderColor`, 1.2) +
+      rect(x + 10, 14, 14, 14, `${active} ? accentColor : background`, 3, `${active} ? accentColor : borderColor`, 1) +
+      `<path v-if="${active}" d="M ${x + 13} ${21} l 2.6 2.6 l 4.6 -5.2" ${paint('fill', 'none')} ${paint('stroke', '#ffffff')} stroke-width="1.6"/>` +
+      label(x + 78, 26, `{{opt${n}}}`, 'textColor', 11) +
+      label(x + 78, 42, `{{hint${n}}}`, 'mutedColor', 9)
+  }).join('')
+}
+
+// ---------- 第五批：日期与数值（8） ----------
+
+/** 月份选择：只有年月，右侧日历图标（无日格）。 */
+function monthInput() {
+  return caption(100) +
+    field(11, 22, 178, 22) +
+    label(88, 37, `{{value}}`, 'textColor', 11) +
+    rect(164, 27, 14, 12, 'none', 2, 'mutedColor', 1.2) +
+    line(164, 31, 178, 31, 'mutedColor', 1.2) +
+    line(168, 25, 168, 28, 'mutedColor', 1.2) +
+    line(174, 25, 174, 28, 'mutedColor', 1.2)
+}
+
+/** 周选择：左右翻周箭头夹住「年-W周」，与月份选择区分开。 */
+function weekInput() {
+  return caption(100) +
+    field(11, 22, 178, 22) +
+    path('M 24 33 l -4 4 l 4 4', 'none', 'mutedColor', 1.4) +
+    path('M 176 33 l 4 4 l -4 4', 'none', 'mutedColor', 1.4) +
+    label(100, 37, `{{value}}`, 'textColor', 11)
+}
+
+/** 时间范围：两个时间框 + 中间连接符，各自带表盘。 */
+function timeRange() {
+  return caption(130) +
+    field(11, 22, 110, 22) +
+    label(66, 37, `{{start}}`, 'textColor', 11) +
+    `<circle cx="105" cy="33" r="6" fill="none" stroke="#909399" stroke-width="1.2"/>` +
+    path('M 105 30 V 33 H 108', 'none', 'mutedColor', 1.2) +
+    label(130, 37, '~', 'mutedColor', 11) +
+    field(139, 22, 110, 22) +
+    label(194, 37, `{{end}}`, 'textColor', 11) +
+    `<circle cx="233" cy="33" r="6" fill="none" stroke="#909399" stroke-width="1.2"/>` +
+    path('M 233 30 V 33 H 236', 'none', 'mutedColor', 1.2)
+}
+
+/** 日期时间：一个框里同时给日期与时刻，右侧日历 + 表盘两枚图标。 */
+function dateTimeInput() {
+  return caption(120) +
+    field(11, 22, 218, 22) +
+    label(96, 37, `{{value}}`, 'textColor', 11) +
+    rect(180, 27, 13, 12, 'none', 2, 'mutedColor', 1.2) +
+    line(180, 31, 193, 31, 'mutedColor', 1.2) +
+    `<circle cx="207" cy="33" r="6.5" fill="none" stroke="#909399" stroke-width="1.2"/>` +
+    path('M 207 29.5 V 33 H 210', 'none', 'mutedColor', 1.2)
+}
+
+/** 时长输入：时 / 分 / 秒三段，段内右侧带单位，中间冒号分隔。 */
+function durationInput() {
+  const boxes = [11, 88, 165]
+  const values = ['hText', 'mText', 'sText']
+  const units = ['时', '分', '秒']
+  return caption(120) +
+    boxes.map((x, index) =>
+      field(x, 22, 64, 22) +
+      label(x + 24, 37, `{{${values[index]}}}`, 'textColor', 11) +
+      label(x + 50, 37, units[index], 'mutedColor', 8)
+    ).join('') +
+    label(81, 37, ':', 'mutedColor', 11) +
+    label(158, 37, ':', 'mutedColor', 11)
+}
+
+/** 数值范围：上下限两个框 + 右侧单位，用于「报警区间」这类成对阈值。 */
+function numberRange() {
+  return caption(140) +
+    field(11, 22, 110, 22) +
+    label(66, 37, `{{lowText}}`, 'textColor', 11) +
+    label(131, 37, '~', 'mutedColor', 11) +
+    field(150, 22, 76, 22) +
+    label(188, 37, `{{highText}}`, 'textColor', 11) +
+    label(258, 37, `{{unit}}`, 'mutedColor', 9)
+}
+
+/** 百分比输入：框内进度底衬跟着读数走，一眼看出「填了多少」。 */
+function percentInput() {
+  return caption(100) +
+    field(11, 22, 178, 22) +
+    `<rect x="11" y="22" :width="178 * Max(0, Min(100, percent)) / 100" height="22" rx="4" fill="rgba(47,124,246,0.18)"/>` +
+    label(92, 37, `{{value}}`, 'textColor', 11) +
+    label(170, 37, '%', 'mutedColor', 10)
+}
+
+/** 竖向步进：读数左侧、上下箭头右侧，适合紧凑的参数行。 */
+function stepperVertical() {
+  return caption(80) +
+    field(11, 22, 118, 22) +
+    label(70, 37, `{{value}}`, 'textColor', 11) +
+    rect(131, 22, 26, 22, '#f5f7fa', 4, 'borderColor', 1) +
+    // 上下两枚三角各自独立：共用顶点会拼成一个菱形，读不出「加 / 减」方向。
+    `<polygon points="144,24 149,31 139,31" fill="#909399"/>` +
+    `<polygon points="144,42 149,35 139,35" fill="#909399"/>`
+}
+
+// ---------- 第六批：专业输入（7） ----------
+
+/** 坐标输入：X / Y 两个框，各自带轴标，用于点位定位与图纸坐标。 */
+function coordinateInput() {
+  return caption(150) +
+    field(11, 22, 130, 22) +
+    label(26, 37, 'X', 'mutedColor', 10) +
+    label(80, 37, `{{xText}}`, 'textColor', 11) +
+    field(155, 22, 130, 22) +
+    label(170, 37, 'Y', 'mutedColor', 10) +
+    label(224, 37, `{{yText}}`, 'textColor', 11)
+}
+
+/** 点位选择：井号徽标 + 位号，右侧展开箭头。 */
+function pointPicker() {
+  return caption(150) +
+    field(11, 22, 278, 22) +
+    rect(18, 27, 16, 12, '#eef4ff', 3) +
+    label(26, 37, '#', 'accentColor', 9) +
+    label(160, 37, `{{value}}`, 'textColor', 11) +
+    path('M 262 31 l 5 5 l 5 -5', 'none', 'mutedColor', 1.6)
+}
+
+/** 设备选择：机柜图标 + 设备名 + 右侧在线状态点。 */
+function devicePicker() {
+  return caption(140) +
+    field(11, 22, 258, 22) +
+    rect(18, 27, 14, 12, 'none', 2, 'accentColor', 1.2) +
+    line(18, 31, 32, 31, 'accentColor', 1) +
+    label(140, 37, `{{value}}`, 'textColor', 11) +
+    dot(252, 33, 'okColor', 4)
+}
+
+/** 标签选择：已选标签 + 展开箭头，外形与「标签输入」的区别是多了下拉语义。 */
+function tagSelect() {
+  return caption(150) +
+    field(11, 22, 278, 26) +
+    rect(18, 27, 58, 16, '#eef4ff', 8) +
+    label(47, 39, `{{tag1}}`, 'accentColor', 9) +
+    rect(82, 27, 52, 16, '#eef4ff', 8) +
+    label(108, 39, `{{tag2}}`, 'accentColor', 9) +
+    path('M 262 31 l 5 5 l 5 -5', 'none', 'mutedColor', 1.6)
+}
+
+/** 表达式构造：变量 / 运算符 / 数值三段拼装，右侧给出等号与结果位。 */
+function expressionInput() {
+  return rect(11, 18, 80, 26, '#fbfcfe', 4, 'borderColor', 1) +
+    label(51, 35, `{{variable}}`, 'textColor', 10) +
+    rect(99, 18, 50, 26, '#fbfcfe', 4, 'borderColor', 1) +
+    label(124, 35, `{{operator}}`, 'accentColor', 11) +
+    rect(157, 18, 80, 26, '#fbfcfe', 4, 'borderColor', 1) +
+    label(197, 35, `{{operand}}`, 'textColor', 10) +
+    label(247, 35, '=', 'mutedColor', 11) +
+    rect(259, 18, 50, 26, '#f5f7fa', 4, 'borderColor', 1) +
+    label(284, 35, `{{result}}`, 'textColor', 10) +
+    label(160, 58, `{{hint}}`, 'mutedColor', 9)
+}
+
+/** 脚本输入：左侧行号槽 + 三行代码，`状态` 行用灰字表示注释。 */
+function scriptInput() {
+  const lines = [[1, `{{line1}}`, 'textColor'], [2, `{{line2}}`, 'textColor'], [3, `{{line3}}`, 'mutedColor']]
+  return rect(1, 1, 338, 118, 'background', 6, 'borderColor', 1) +
+    rect(1, 1, 30, 118, '#f5f7fa', 6) +
+    line(31, 1, 31, 119, 'borderColor', 1) +
+    label(170, 14, `{{label}}`, 'mutedColor', 10) +
+    lines.map(([n, content, fill], index) =>
+      label(16, 40 + index * 26, `${n}`, 'mutedColor', 9) +
+      label(190, 40 + index * 26, content, fill, 10)
+    ).join('') +
+    label(316, 110, `{{countText}}`, 'mutedColor', 9)
+}
+
+/** 参数矩阵：左列行头 + 三个列头 + 3×3 个输入格，用于配方与班次参数表。 */
+function matrixInput() {
+  const cols = [58, 142, 226]
+  const rows = [40, 74, 108]
+  const rowHeads = [`{{r1}}`, `{{r2}}`, `{{r3}}`]
+  const colHeads = [`{{c1}}`, `{{c2}}`, `{{c3}}`]
+  return rect(1, 1, 318, 138, 'background', 6, 'borderColor', 1) +
+    label(28, 22, `{{corner}}`, 'mutedColor', 9) +
+    cols.map((x, index) => label(x + 38, 22, colHeads[index], 'mutedColor', 9)).join('') +
+    rows.map((y, rowIndex) =>
+      label(28, y + 17, rowHeads[rowIndex], 'textColor', 10) +
+      cols.map((x, colIndex) =>
+        rect(x, y, 76, 26, '#fbfcfe', 3, 'borderColor', 1) +
+        label(x + 38, y + 17, `{{v${rowIndex + 1}${colIndex + 1}}}`, 'textColor', 10)
+      ).join('')
+    ).join('')
+}
+
 const textProperties = [
   ...common,
   text('label', '字段名称', '设备名称'),
@@ -630,6 +1082,257 @@ const ipProperties = [
   text('seg4', '第四段', '182')
 ]
 
+
+const compactProperties = [
+  ...common,
+  text('label', '字段名称', '运行模式'),
+  text('value', '显示值', '自动')
+]
+const prefixProperties = [
+  ...common,
+  text('label', '字段名称', '设备编号'),
+  text('prefix', '前缀', 'No.'),
+  text('value', '显示值', 'A-01')
+]
+const suffixProperties = [
+  ...common,
+  text('label', '字段名称', '出口压力'),
+  text('value', '显示值', '0.72'),
+  text('unit', '单位', 'MPa')
+]
+const clearProperties = [
+  ...common,
+  text('label', '字段名称', '设备名称'),
+  text('value', '显示值', '1# 泵')
+]
+const readonlyProperties = [
+  ...common,
+  text('label', '字段名称', '累计运行'),
+  text('value', '显示值', '1280 h')
+]
+const disabledProperties = [
+  ...common,
+  text('label', '字段名称', '出厂编号'),
+  text('value', '显示值', 'SN-0001'),
+  text('tagText', '状态标签', '锁定')
+]
+const errorProperties = [
+  ...common,
+  text('label', '字段名称', '设定值'),
+  text('value', '显示值', '120'),
+  text('errorText', '错误提示', '超出 0–100 范围')
+]
+const requiredProperties = [
+  ...common,
+  text('label', '字段名称', '设备名称'),
+  text('value', '显示值', '2# 泵')
+]
+const helpProperties = [
+  ...common,
+  text('label', '字段名称', '反洗周期'),
+  text('value', '显示值', '24'),
+  text('hint', '说明文字', '单位：小时，按运行累计')
+]
+const limitProperties = [
+  ...common,
+  text('label', '字段名称', '巡检说明'),
+  text('value', '显示值', '运行正常'),
+  text('limitText', '字数统计', '12/50')
+]
+const inlineProperties = [
+  ...common,
+  text('value', '显示值', '值班员')
+]
+const placeholderProperties = [
+  ...common,
+  text('placeholder', '占位提示', '输入设备名称')
+]
+
+const multiSelectProperties = [
+  ...common,
+  text('chip1', '已选一', '进水'),
+  text('chip2', '已选二', '加药'),
+  text('moreText', '更多计数', '+3')
+]
+const suggestProperties = [
+  ...common,
+  text('value', '输入值', '加'),
+  text('suggest1', '候选一', '加药泵'),
+  text('suggest2', '候选二', '加药间'),
+  text('suggest3', '候选三', '加药罐')
+]
+const autocompleteProperties = [
+  ...common,
+  text('value', '输入值', '回流'),
+  text('suggestion', '补全项', '回流泵')
+]
+const optionCardProperties = [
+  ...common,
+  text('opt1', '卡片一标题', '手动'),
+  text('opt2', '卡片二标题', '自动'),
+  text('opt3', '卡片三标题', '检修'),
+  text('sub1', '卡片一说明', '就地操作'),
+  text('sub2', '卡片二说明', '远程控制'),
+  text('sub3', '卡片三说明', '禁止操作'),
+  number('pick', '选中卡片', 2)
+]
+const tagCloudProperties = [
+  ...common,
+  text('t1', '标签一', '进水'),
+  text('t2', '标签二', '出水'),
+  text('t3', '标签三', '加药'),
+  text('t4', '标签四', '回流'),
+  text('t5', '标签五', '补水'),
+  text('t6', '标签六', '排泥'),
+  // 选中序号是数值：先取整再夹到 1…6，越界时高亮末枚而不是六枚全灭。
+  number('picked', '选中标签序号', 2)
+]
+const segmentedProperties = [
+  ...common,
+  text('label', '字段名称', '加药档位'),
+  number('step', '所在档位 0–4', 2)
+]
+const rangeDualProperties = [
+  ...common,
+  text('label', '字段名称', '报警区间'),
+  number('low', '下限百分比', 20),
+  number('high', '上限百分比', 80),
+  text('lowText', '下限读数', '20 %'),
+  text('highText', '上限读数', '80 %')
+]
+const starHalfProperties = [
+  ...common,
+  text('label', '字段名称', '巡检评分'),
+  number('score', '评分 0–5（含半星）', 3.5),
+  text('scoreText', '分数文字', '3.5'),
+  color('starColor', '点亮色', '#f5a623')
+]
+const toggleListProperties = [
+  ...common,
+  text('t1', '第一行文字', '远程启停'),
+  text('t2', '第二行文字', '参数修改'),
+  text('t3', '第三行文字', '报警确认'),
+  boolean('s1', '第一行开关', true),
+  boolean('s2', '第二行开关', false),
+  boolean('s3', '第三行开关', true)
+]
+const checkCardProperties = [
+  ...common,
+  text('opt1', '卡片一标题', '远程启停'),
+  text('opt2', '卡片二标题', '参数修改'),
+  text('hint1', '卡片一说明', '允许中控下发'),
+  text('hint2', '卡片二说明', '允许修改设定值'),
+  boolean('c1', '卡片一勾选', true),
+  boolean('c2', '卡片二勾选', false)
+]
+
+const monthProperties = [
+  ...common,
+  text('label', '字段名称', '统计月份'),
+  text('value', '显示值', '2026-11')
+]
+const weekProperties = [
+  ...common,
+  text('label', '字段名称', '统计周'),
+  text('value', '显示值', '2026-W46')
+]
+const timeRangeProperties = [
+  ...common,
+  text('label', '字段名称', '班次时段'),
+  text('start', '开始时间', '08:00'),
+  text('end', '结束时间', '20:00')
+]
+const dateTimeProperties = [
+  ...common,
+  text('label', '字段名称', '投运时间'),
+  text('value', '显示值', '2026-11-16 08:30')
+]
+const durationProperties = [
+  ...common,
+  text('label', '字段名称', '运行时长'),
+  text('hText', '小时', '02'),
+  text('mText', '分钟', '15'),
+  text('sText', '秒', '40')
+]
+const numberRangeProperties = [
+  ...common,
+  text('label', '字段名称', '报警区间'),
+  text('lowText', '下限读数', '0.3'),
+  text('highText', '上限读数', '0.9'),
+  text('unit', '单位', 'MPa')
+]
+const percentProperties = [
+  ...common,
+  text('label', '字段名称', '开度设定'),
+  text('value', '显示值', '62'),
+  number('percent', '百分比 0–100', 62)
+]
+const stepperVerticalProperties = [
+  ...common,
+  text('label', '字段名称', '设定值'),
+  text('value', '显示值', '45.0')
+]
+
+const coordinateProperties = [
+  ...common,
+  text('label', '字段名称', '点位坐标'),
+  text('xText', 'X 值', '128.5'),
+  text('yText', 'Y 值', '256.0')
+]
+const pointProperties = [
+  ...common,
+  text('label', '字段名称', '关联点位'),
+  text('value', '显示值', '1# 泵出口压力')
+]
+const deviceProperties = [
+  ...common,
+  text('label', '字段名称', '关联设备'),
+  text('value', '显示值', '1# 泵'),
+  // 在线点要能单独改色：绿点表示在线，灰点表示离线，由宿主按设备状态切换。
+  color('okColor', '在线色', '#18a058')
+]
+const tagSelectProperties = [
+  ...common,
+  text('label', '字段名称', '关联标签'),
+  text('tag1', '标签一', '一期'),
+  text('tag2', '标签二', '主泵')
+]
+const expressionProperties = [
+  ...common,
+  text('variable', '变量', '流量'),
+  text('operator', '运算符', '+'),
+  text('operand', '数值', '10'),
+  text('result', '结果', '0.85'),
+  text('hint', '说明文字', '变量取自点位编码')
+]
+const scriptProperties = [
+  ...common,
+  text('label', '字段名称', '巡检定时代码'),
+  text('line1', '第一行', 'set(开度, 60)'),
+  text('line2', '第二行', 'wait(500)'),
+  text('line3', '第三行', '# 结束'),
+  text('countText', '行数统计', '3 行')
+]
+const matrixProperties = [
+  ...common,
+  text('corner', '左上角标题', '参数'),
+  text('c1', '列一', '一班'),
+  text('c2', '列二', '二班'),
+  text('c3', '列三', '三班'),
+  text('r1', '行一', '给定频率'),
+  text('r2', '行二', '加药量'),
+  text('r3', '行三', '反洗周期'),
+  text('v11', '一列一行', '45.0'),
+  text('v12', '二列一行', '46.5'),
+  text('v13', '三列一行', '44.0'),
+  text('v21', '一列二行', '12'),
+  text('v22', '二列二行', '11'),
+  text('v23', '三列三行', '13'),
+  text('v31', '一列三行', '24'),
+  text('v32', '二列三行', '24'),
+  text('v33', '三列三行', '20')
+]
+
 const input = (id, name, width, height, source, properties) =>
   createSymbol({ category: '输入', id, name, width, height, source, properties })
 
@@ -663,7 +1366,44 @@ export const INPUT_WIDGET_CODES = {
   dateRange: 'input-date-range',
   unitInput: 'input-unit',
   keypad: 'input-keypad',
-  ipInput: 'input-ip'
+  ipInput: 'input-ip',
+  compactInput: 'input-compact',
+  prefixInput: 'input-prefix',
+  suffixInput: 'input-suffix',
+  clearInput: 'input-clear',
+  readonlyInput: 'input-readonly',
+  disabledInput: 'input-disabled',
+  errorInput: 'input-error',
+  requiredInput: 'input-required',
+  helpInput: 'input-help',
+  limitInput: 'input-limit',
+  inlineInput: 'input-inline',
+  placeholderInput: 'input-placeholder',
+  multiSelect: 'input-multi-select',
+  suggestInput: 'input-suggest',
+  autocompleteInput: 'input-autocomplete',
+  optionCard: 'input-option-card',
+  tagCloud: 'input-tag-cloud',
+  segmentedSlider: 'input-segmented-slider',
+  rangeDual: 'input-range-dual',
+  starHalfInput: 'input-star-half',
+  toggleList: 'input-toggle-list',
+  checkCard: 'input-check-card',
+  monthInput: 'input-month',
+  weekInput: 'input-week',
+  timeRange: 'input-time-range',
+  dateTimeInput: 'input-datetime',
+  durationInput: 'input-duration',
+  numberRange: 'input-number-range',
+  percentInput: 'input-percent',
+  stepperVertical: 'input-stepper-vertical',
+  coordinateInput: 'input-coordinate',
+  pointPicker: 'input-point-picker',
+  devicePicker: 'input-device-picker',
+  tagSelect: 'input-tag-select',
+  expressionInput: 'input-expression',
+  scriptInput: 'input-script',
+  matrixInput: 'input-matrix'
 }
 
 export const INPUT_WIDGETS_PLUGIN = {
@@ -698,6 +1438,43 @@ export const INPUT_WIDGETS_PLUGIN = {
     input(INPUT_WIDGET_CODES.dateRange, '日期范围', 300, 58, dateRange(), rangeProperties),
     input(INPUT_WIDGET_CODES.unitInput, '带单位输入', 240, 58, unitInput(), unitProperties),
     input(INPUT_WIDGET_CODES.keypad, '数字键盘', 240, 216, keypad(), keypadProperties),
-    input(INPUT_WIDGET_CODES.ipInput, 'IP 地址输入', 320, 58, ipInput(), ipProperties)
+    input(INPUT_WIDGET_CODES.ipInput, 'IP 地址输入', 320, 58, ipInput(), ipProperties),
+    input(INPUT_WIDGET_CODES.compactInput, '紧凑输入', 168, 32, compactInput(), compactProperties),
+    input(INPUT_WIDGET_CODES.prefixInput, '前缀输入', 240, 52, prefixInput(), prefixProperties),
+    input(INPUT_WIDGET_CODES.suffixInput, '后缀输入', 240, 52, suffixInput(), suffixProperties),
+    input(INPUT_WIDGET_CODES.clearInput, '可清除输入', 240, 52, clearInput(), clearProperties),
+    input(INPUT_WIDGET_CODES.readonlyInput, '只读输入', 240, 52, readonlyInput(), readonlyProperties),
+    input(INPUT_WIDGET_CODES.disabledInput, '禁用输入', 240, 52, disabledInput(), disabledProperties),
+    input(INPUT_WIDGET_CODES.errorInput, '错误输入', 240, 64, errorInput(), errorProperties),
+    input(INPUT_WIDGET_CODES.requiredInput, '必填输入', 240, 52, requiredInput(), requiredProperties),
+    input(INPUT_WIDGET_CODES.helpInput, '带说明输入', 240, 64, helpInput(), helpProperties),
+    input(INPUT_WIDGET_CODES.limitInput, '限长输入', 240, 64, limitInput(), limitProperties),
+    input(INPUT_WIDGET_CODES.inlineInput, '行内编辑', 200, 32, inlineInput(), inlineProperties),
+    input(INPUT_WIDGET_CODES.placeholderInput, '占位输入', 240, 32, placeholderInput(), placeholderProperties),
+    input(INPUT_WIDGET_CODES.multiSelect, '多选下拉', 280, 44, multiSelect(), multiSelectProperties),
+    input(INPUT_WIDGET_CODES.suggestInput, '搜索建议', 260, 132, suggestInput(), suggestProperties),
+    input(INPUT_WIDGET_CODES.autocompleteInput, '自动补全', 260, 72, autocompleteInput(), autocompleteProperties),
+    input(INPUT_WIDGET_CODES.optionCard, '选项卡片', 300, 84, optionCard(), optionCardProperties),
+    input(INPUT_WIDGET_CODES.tagCloud, '标签云', 240, 80, tagCloud(), tagCloudProperties),
+    input(INPUT_WIDGET_CODES.segmentedSlider, '分段滑块', 300, 60, segmentedSlider(), segmentedProperties),
+    input(INPUT_WIDGET_CODES.rangeDual, '双滑块区间', 300, 60, rangeDual(), rangeDualProperties),
+    input(INPUT_WIDGET_CODES.starHalfInput, '半星评分', 240, 56, starHalfInput(), starHalfProperties),
+    input(INPUT_WIDGET_CODES.toggleList, '开关列表', 300, 96, toggleList(), toggleListProperties),
+    input(INPUT_WIDGET_CODES.checkCard, '复选卡片', 300, 64, checkCard(), checkCardProperties),
+    input(INPUT_WIDGET_CODES.monthInput, '月份选择', 200, 52, monthInput(), monthProperties),
+    input(INPUT_WIDGET_CODES.weekInput, '周选择', 200, 52, weekInput(), weekProperties),
+    input(INPUT_WIDGET_CODES.timeRange, '时间范围', 260, 52, timeRange(), timeRangeProperties),
+    input(INPUT_WIDGET_CODES.dateTimeInput, '日期时间', 240, 52, dateTimeInput(), dateTimeProperties),
+    input(INPUT_WIDGET_CODES.durationInput, '时长输入', 240, 52, durationInput(), durationProperties),
+    input(INPUT_WIDGET_CODES.numberRange, '数值范围', 270, 52, numberRange(), numberRangeProperties),
+    input(INPUT_WIDGET_CODES.percentInput, '百分比输入', 200, 52, percentInput(), percentProperties),
+    input(INPUT_WIDGET_CODES.stepperVertical, '竖向步进', 160, 52, stepperVertical(), stepperVerticalProperties),
+    input(INPUT_WIDGET_CODES.coordinateInput, '坐标输入', 300, 52, coordinateInput(), coordinateProperties),
+    input(INPUT_WIDGET_CODES.pointPicker, '点位选择', 300, 52, pointPicker(), pointProperties),
+    input(INPUT_WIDGET_CODES.devicePicker, '设备选择', 280, 52, devicePicker(), deviceProperties),
+    input(INPUT_WIDGET_CODES.tagSelect, '标签选择', 300, 56, tagSelect(), tagSelectProperties),
+    input(INPUT_WIDGET_CODES.expressionInput, '表达式构造', 320, 66, expressionInput(), expressionProperties),
+    input(INPUT_WIDGET_CODES.scriptInput, '脚本输入', 340, 120, scriptInput(), scriptProperties),
+    input(INPUT_WIDGET_CODES.matrixInput, '参数矩阵', 320, 140, matrixInput(), matrixProperties)
   ]
 }

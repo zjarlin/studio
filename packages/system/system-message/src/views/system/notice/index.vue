@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap v-meta="{ parent: '/system', parentName: '系统管理', name: '公告管理' }">
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '公告管理' }">
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"
@@ -68,7 +68,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:notice:create']"
+          v-if="$hasPermi(['system:notice:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增
         </el-button>
@@ -77,7 +77,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:notice:delete']"
+          v-if="$hasPermi(['system:notice:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除
         </el-button>
@@ -133,7 +133,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:notice:update']"
+            v-if="$hasPermi(['system:notice:update'])"
           >
             编辑
           </el-button>
@@ -141,7 +141,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:notice:delete']"
+            v-if="$hasPermi(['system:notice:delete'])"
           >
             删除
           </el-button>
@@ -153,11 +153,11 @@
             type="warning"
             :disabled="!scope.row.level || scope.row.level === '0'"
             @click="handleRemind(scope.row)"
-            v-hasPermi="['system:notice:update']"
+            v-if="$hasPermi(['system:notice:update'])"
           >
             提醒
           </el-button>
-          <el-button link @click="handlePush(scope.row.id)" v-hasPermi="['system:notice:update']">
+          <el-button link @click="handlePush(scope.row.id)" v-if="$hasPermi(['system:notice:update'])">
             推送
           </el-button>
         </template>

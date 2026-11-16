@@ -8,7 +8,7 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
-import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkSharedDirectoryAnchors, summarize, CONTRACT } from './index.mjs'
+import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkPageAnchorSettings, summarize, CONTRACT } from './index.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // 默认把「本脚本所在仓库」当作应用根：studio/scripts/<x> -> 上溯三级。
@@ -40,9 +40,10 @@ problems.push(...menuCheck.problems)
 // （water-treatment 的 main 曾引用 studio 里不存在的 @zjarlin/axios-configuration）。
 problems.push(...checkHostDependencies(appRoot).problems)
 
-// 第九条：跨包共享的目录必须由每个页面自己写 parent，否则拆包 / 缺包会让目录 URL 漂走，
-// 旧目录行按 URL 认不到 → 停用，目录上的角色授权一并丢失。
-problems.push(...checkSharedDirectoryAnchors(appRoot).problems)
+// 第九条：页面锚点只写 `parentName` + `name`（目录 URL 归宿主 pages.config.json 的 directories，
+// 退役开关归包内 pages.config.json 的 pages）；由 ≥2 个包供页面的目录必须在宿主目录表里登记，
+// 否则拆包 / 缺包会让目录 URL 退回拼音，旧目录行认不到 → 停用，目录上的角色授权一并丢失。
+problems.push(...checkPageAnchorSettings(appRoot).problems)
 
 if (problems.length) {
   console.error(`[feature-package-check] 不合格 ${problems.length} 项：`)
@@ -52,7 +53,7 @@ if (problems.length) {
 
 console.log(
   `[feature-package-check] 通过：${coverage.length} 个页面包都是「一个功能一个包 + 装一个依赖就完备组装」` +
-    `（包清单契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用、共享目录锚点 均为 0）；` +
+    `（包清单契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用、页面锚点与目录登记 均为 0）；` +
     `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供，` +
     `宿主声明的 studio 依赖全部可解析。`
 )

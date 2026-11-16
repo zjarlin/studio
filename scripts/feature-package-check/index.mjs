@@ -24,11 +24,13 @@
 //   8. 宿主依赖可解析（`checkHostDependencies`）：宿主 `ui/package.json` 里 `file:` 指向
 //      studio 的每一条依赖，目录必须真实存在且包名一致。这是「装一个依赖」的前提——
 //      引用了 studio 里根本不存在的包（常见于 pin 没跟着升），干净检出必然失败。
-//   9. 共享目录自带锚点（`checkSharedDirectoryAnchors`）：同一个中文目录由 ≥2 个包供页面时，
-//      每个页面都必须自己写 `parent: '/xxx'`。目录 URL 只由「写了 parent 的那一页」钉住，
-//      钉 URL 的页面一旦跟着它的包一起下线，目录就退回中文名拼音：旧目录停用、目录上的
-//      角色授权丢失、下面的页面从侧栏消失。这条是「一个功能一个包」能不能随时拆的前提——
-//      拆包不该改变任何一个 URL。
+//   9. 页面锚点只写名字（`checkPageAnchorSettings`）：`v-meta` 只允许 `parentName` + `name`。
+//      目录 URL 归宿主 `ui/pages.config.json` 的 `directories`，退役开关等页面字段归包根
+//      `pages.config.json` 的 `pages`——页面自带 `parent` / `path` / `hidden` 之类直接报错，
+//      旧名 `group` 也报（改成 `parentName`）。由 ≥2 个包供页面的中文目录必须在宿主目录表里
+//      登记：URL 若由某一页钉住，那一页跟着它的包下线就退回中文名拼音，旧目录行认不到 →
+//      停用、目录上的角色授权丢失、下面的页面从侧栏消失。这是「一个功能一个包」能不能随时拆
+//      的前提——拆包不该改变任何一个 URL。
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
@@ -259,12 +261,25 @@ export function checkFeaturePackages(appRoot, options = {}) {
         // 规则 5：跨切片直连。
         const targetPkg = [...dirsByName.values()].find((other) => target.startsWith(toPosix(other.viewsDir) + '/'))
         if (targetPkg) {
-          const targetSlice = sliceOf(target)
+          // 切片键必须相对「提供方」的 views 目录算：`sliceOf` 闭包绑的是当前包，
+          // 拿它去算别的包的文件会得到 `../../..` 之类的伪切片。
           const relToViews = toPosix(relative(targetPkg.viewsDir, target))
+          const targetSlice =
+            relToViews.split('/').length > 2
+              ? relToViews.split('/').slice(0, 2).join('/')
+              : relToViews.split('/')[0]
           if (targetPkg.dir !== pkg.dir) {
-            // 别的功能包：只能走对方公开入口或包名导出。
-            if (relToViews !== CONTRACT.slicePublicEntry) {
-              problems.push(`${at} -> ${spec}（跨包直连 ${targetPkg.name} 内部文件；只能走该包 public.ts 或包名导出）`)
+            // 别的功能包：只能走对方的切片公开入口（`views/<切片>/public.ts`）或包名导出。
+            // 不能只认 `views/public.ts`：功能包的页面都在 `src/views/` 下，切片公开入口
+            // 必然带一层切片目录；写死无前缀形式会把合规的跨包引用判成「直连内部文件」。
+            const isSlicePublic =
+              relToViews === CONTRACT.slicePublicEntry ||
+              relToViews === `${targetSlice}/${CONTRACT.slicePublicEntry}`
+            if (!isSlicePublic) {
+              problems.push(
+                `${at} -> ${spec}（跨包直连 ${targetPkg.name} 内部文件；` +
+                  `只能走该包的切片公开入口（views/<切片>/${CONTRACT.slicePublicEntry}）或包名导出）`
+              )
             }
             continue
           }
@@ -518,27 +533,47 @@ export function checkInstalledMenus(appRoot) {
   return { problems, components: live.size }
 }
 
-// —— 共享目录自带锚点：拆包 / 缺包不该让目录 URL 漂走 ——
+// —— 页面锚点只写名字：目录 URL 归宿主目录表，退役开关归包内配置 ——
 //
-// 目录（`parentName: '系统管理'`）的 URL 有两套来源：
-//   * 页面上写了 `parent: '/system'` → 目录取这个绝对路径；
-//   * 都没写 → 目录按中文名取拼音（`/xi-tong-guan-li`）。
+// `v-meta` 只回答两件事：这页叫什么（`name`）、挂在哪个中文目录下（`parentName`）。
+// 目录的 URL 与页面的功能性字段（`path` / `hidden` / `disabled` / `button` / `permission` /
+// `keepAlive` / `alwaysShow` / `icon` / `order`）不写在模板里：
+//   * 中文目录名 → URL 前缀由宿主 `ui/pages.config.json` 的 `directories` 决定；
+//   * 页面自己的覆盖字段落在包根 `pages.config.json` 的 `pages`，跟着提供页面的包一起走。
 //
-// 于是「目录 URL 由谁决定」实际是「哪个包里的哪一页恰好先声明了 parent」。这对一个包的
-// 功能是隐形的，但只要这个目录被多个包共用（系统管理 = 10 个包、基础设施 = 4 个包、
-// 物联网 = 3 个包），拆包 / 少装一个包就会让目录换 URL：`system_menu` 里旧目录行按 URL
-// 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，下面所有页面从侧栏消失。
+// 为什么必须分开放：目录属于**应用的路由命名空间**，不归任何页面包。URL 一旦由某个页面上的
+// `parent` 钉住，那一页跟着它的包一起下线，目录就退回中文名拼音——`system_menu` 里旧目录行按
+// URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，下面所有页面从侧栏消失。
+// 这条也是「一个功能一个包」能不能随时拆的前提：拆包不该改变任何一个 URL。
 //
-// 所以规则是：**同一个中文目录只要由 ≥2 个包供页面，每个页面都必须自己写 `parent`**，
-// 谁也别依赖别人家的那一页。所有写法还必须指向同一个 URL（否则目录声明冲突，构建期就炸）。
-//
-// 只认页面自己的 v-meta（含 `group` 这个同义旧名）；按钮上的 v-meta 没有 parentName，不参与。
-export function checkSharedDirectoryAnchors(appRoot) {
+// 于是规则分两半：
+//   A. 页面锚点（文件里第一个 `v-meta` 对象，以及任何带 `parentName` / `group` 的对象）只许写
+//      `name` / `parentName`。写了 `parent` 等页面功能字段就报错，并指路包内配置；旧名 `group`
+//      单独报、指路 `parentName`。按钮上的 `v-meta`（无 parentName 且不是首个对象）不参与——
+//      按钮写 `permission` 是既有合法写法。
+//   B. 由 ≥2 个包供页面的中文目录必须在宿主 `ui/pages.config.json` 的 `directories` 里登记；
+//      单包独占的目录不强制（包不在，页面也不在，URL 不会漂）。
+
+/** 页面锚点里不许出现的键：要么归宿主目录表，要么归包内 `pages.config.json` 的 `pages`。 */
+const PAGE_ANCHOR_FORBIDDEN = [
+  'parent',
+  'path',
+  'hidden',
+  'disabled',
+  'button',
+  'permission',
+  'keepAlive',
+  'alwaysShow',
+  'icon',
+  'order'
+]
+
+export function checkPageAnchorSettings(appRoot) {
   const problems = []
   const packagesRoot = join(appRoot, 'studio', 'packages')
   if (!existsSync(packagesRoot)) return { problems }
 
-  const dirs = new Map() // 中文名 → { packages:Set, pages:[{ at, url, component }] }
+  const dirs = new Map() // 中文目录名 → { packages:Set<key>, pages:Set<component> }
   for (const { dir, key } of collectPackageDirs(packagesRoot)) {
     const viewsDir = join(dir, CONTRACT.viewsDirective)
     if (!existsSync(viewsDir)) continue
@@ -546,39 +581,67 @@ export function checkSharedDirectoryAnchors(appRoot) {
       if (!PAGE_RE.test(file)) continue
       const text = readFileSync(file, 'utf8')
       if (!text.includes('v-meta')) continue
+      const component = componentOfViewsFile(viewsDir, file)
       const at = toPosix(relative(appRoot, file))
-      for (const fields of readMetaObjects(text)) {
+      readMetaObjects(text).forEach((fields, index) => {
+        // 页面锚点 = 文件里第一个对象，或任何声明了目录的对象；其余是按钮 / 区块上的 v-meta。
+        const isPageAnchor = index === 0 || fields.parentName !== undefined || fields.group !== undefined
+        if (!isPageAnchor) return
+        for (const field of PAGE_ANCHOR_FORBIDDEN) {
+          if (!Object.hasOwn(fields, field)) continue
+          problems.push(
+            `${at}（${key} 的 \`${component}\`）的页面锚点写了 \`${field}\`：页面锚点只写 ` +
+              `\`parentName\` + \`name\`。目录 URL 归宿主 ui/pages.config.json 的 directories，` +
+              `其余字段写进本包 \`pages.config.json\` 的 \`pages\`。`
+          )
+        }
+        if (Object.hasOwn(fields, 'group')) {
+          problems.push(
+            `${at}（${key} 的 \`${component}\`）的页面锚点用了旧名 \`group\`：改成 \`parentName\`；` +
+              `\`group\` 是历史同义名，新代码不再认。`
+          )
+        }
         const parentName = fields.parentName ?? fields.group
-        if (!parentName) continue
-        const entry = dirs.get(parentName) ?? { packages: new Set(), pages: [] }
+        if (!parentName) return
+        const entry = dirs.get(parentName) ?? { packages: new Set(), pages: new Set() }
         entry.packages.add(key)
-        entry.pages.push({ at, url: fields.parent, component: componentOfViewsFile(viewsDir, file) })
+        entry.pages.add(component)
         dirs.set(parentName, entry)
-      }
+      })
+    }
+  }
+
+  // 宿主目录表：中文目录名 → URL 前缀。文件不存在 = 空表（所有目录都算未登记）。
+  const registered = new Set()
+  const hostConfigFile = join(appRoot, 'ui', 'pages.config.json')
+  if (existsSync(hostConfigFile)) {
+    let parsed
+    try {
+      parsed = JSON.parse(readFileSync(hostConfigFile, 'utf8'))
+    } catch (error) {
+      problems.push(`ui/pages.config.json 不是合法 JSON：${error.message}`)
+    }
+    const directories = parsed?.directories
+    if (directories && typeof directories === 'object' && !Array.isArray(directories)) {
+      for (const name of Object.keys(directories)) registered.add(name)
     }
   }
 
   for (const [name, { packages, pages }] of [...dirs].sort()) {
-    // 单包独占的目录不会因为拆包漂（包不在，页面也不在），不强制。
+    // 单包独占的目录不会因为拆包漂（包不在，页面也不在），不强制登记。
     if (packages.size < 2) continue
-    const loose = pages.filter((page) => page.url === undefined).map((page) => page.component)
-    if (loose.length) {
-      const sample = [...new Set(loose)].sort().slice(0, 4).map((c) => `\`${c}\``).join('、')
-      const more = new Set(loose).size > 4 ? ` 等 ${new Set(loose).size} 个页面` : ''
-      problems.push(
-        `目录「${name}」由 ${[...packages].sort().join('、')} 共 ${packages.size} 个包供页面，` +
-          `但 ${sample}${more} 没写 \`parent\`：目录 URL 只由写了 parent 的那一页决定，` +
-          `那一页跟着它的包下线时目录会退回中文名拼音，旧目录（连同角色授权）停用。` +
-          `给这些页面补 \`parent: '/路径'\``
-      )
-    }
-    const urls = [...new Set(pages.map((page) => page.url).filter((url) => url !== undefined))]
-    if (urls.length > 1) {
-      problems.push(
-        `目录「${name}」的页面写了多个不同的 parent：${urls.map((u) => `\`${u}\``).sort().join('、')}；` +
-          `同一个中文目录只能对应一个路径`
-      )
-    }
+    if (registered.has(name)) continue
+    const owners = [...packages].sort()
+    const pageList = [...pages].sort()
+    const sample = pageList.slice(0, 4).map((c) => `\`${c}\``).join('、')
+    const more = pageList.length > 4 ? ` 等 ${pageList.length} 个页面` : ''
+    problems.push(
+      `目录「${name}」由 ${owners.join('、')} 共 ${owners.length} 个包供页面（${sample}${more}），` +
+        `但宿主 ui/pages.config.json 的 directories 里没有登记它：目录 URL 不再由某一页钉住，` +
+        `未登记就退回中文名拼音——system_menu 里旧目录行按 URL 认不到会停用，` +
+        `role_menu_mapping 上的目录授权一并丢失，下面的页面从侧栏消失。` +
+        `请在宿主 \`ui/pages.config.json\` 的 \`directories\` 里登记 \`${name}: '<URL>'\`。`
+    )
   }
   return { problems }
 }

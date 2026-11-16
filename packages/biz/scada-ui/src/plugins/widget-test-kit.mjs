@@ -121,6 +121,32 @@ export const centerOf = (part) => {
 export const estimateWidth = (content, size) =>
   [...String(content)].reduce((sum, char) => sum + (/[\u2e80-\u9fff\uff00-\uffef]/.test(char) ? 1 : 0.56) * size, 0)
 
+/**
+ * 标签压盖检查：文字与「小实心图形」（灯珠、触点、圆点、把手）相交时，
+ * 只有文字中心落在该图形内部才算「序号/页码内嵌」，否则就是标签被切掉一截。
+ * 默认文字布局只比文字与文字，这条补的是「文字压在图形边缘」这一类。
+ */
+export const assertTextClearOfShapes = (assert, symbol, parts, maxSize = 40) => {
+  const shapes = parts
+    .filter(part => part.d !== undefined)
+    .map(part => ({ box: pathBox(part.d), part }))
+    // 小图形才判：卡片底、大圆盘这类背景让文字压在上面是正常的。
+    .filter(({ box, part }) => (box.maxX - box.minX) <= maxSize && (box.maxY - box.minY) <= maxSize)
+    // 细线（刻度线、连接线）不算图形：文字本来就该跨在它们上面。
+    .filter(({ part }) => !(part.fill === 'none' && (part.strokeWidth ?? 0) < 2))
+  for (const text of textBoxes(parts)) {
+    const centerX = text.x
+    const centerY = (text.top + text.bottom) / 2
+    for (const { box } of shapes) {
+      const overlapX = text.left < box.maxX && box.minX < text.right
+      const overlapY = text.top < box.maxY && box.minY < text.bottom
+      if (!overlapX || !overlapY) continue
+      const embedded = centerX > box.minX && centerX < box.maxX && centerY > box.minY && centerY < box.maxY
+      assert.ok(embedded, `${symbol.id} 文字「${text.text}」压住图形（${JSON.stringify(box)}）`)
+    }
+  }
+}
+
 /** 文字包围盒：模板统一 text-anchor="middle"，所以 x 是文字中心、y 是基线。 */
 export const textBox = (part) => {
   const size = part.fontSize ?? 12

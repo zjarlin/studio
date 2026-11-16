@@ -1,7 +1,7 @@
 <template>
 
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '站内信消息' }"
+    v-meta="{ parentName: '系统管理', name: '站内信消息' }"
   >
     <!-- 搜索工作栏 -->
     <el-form
@@ -138,7 +138,7 @@
             link
             type="primary"
             @click="openDetail(scope.row)"
-            v-hasPermi="['system:notify-message:query']"
+            v-if="$hasPermi(['system:notify-message:query'])"
           >
             详情
           </el-button>

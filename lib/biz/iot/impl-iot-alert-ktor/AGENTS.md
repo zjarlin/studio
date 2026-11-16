@@ -15,7 +15,7 @@
 
 1. `IotAlarmEvent`（`iot-contracts`）；
 2. `IotAlarmSocketController.eventBody`；
-3. `studio/packages/biz/iot/src/features/alarm/alarmSocket.mjs` 与 `.d.mts`；
+3. `studio/packages/biz/iot-alert/src/views/iot/alert/alarm/alarmSocket.mjs` 与 `.d.mts`；
 4. 本文件 README 的字段表与 `alarmSocket.test.mjs` 断言。
 
 ## 配置

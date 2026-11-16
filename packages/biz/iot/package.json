@@ -3,18 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "IoT 页面包：产品与设备、装配、协议接入、插件与工单/巡检页面；告警与规则已拆成独立功能包（@zjarlin/iot-alert-ui、@zjarlin/iot-rule-ui）",
+  "description": "IoT 产品与设备功能包：产品与设备（左产品树 / 右设备列表、分类维护、详情工作台）的唯一实现；装配、协议接入、驱动插件、遥测数据、概览、告警、规则、工单均已拆成独立功能包",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./src/*": "./src/*"
   },
   "peerDependencies": {
-    "ag-grid-community": "32.3.9",
-    "ag-grid-vue3": "32.3.9",
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",
-    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/iot-assembly-ui": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*"
   }
 }

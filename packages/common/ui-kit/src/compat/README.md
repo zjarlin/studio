@@ -4,8 +4,8 @@
 
 - 组件唯一实现在 `@ui-kit/components/*`。`src/compat/index.ts` 只负责接线：把
   `<Auth>`/`<ContentWrap>`/`<Dialog>`/`<Drawer>`/`<DictTag>`/`<Icon>`/`<IconSelect>`/`<Pagination>`/`<Tooltip>`
-  全局注册，注入权限端口，并保留 `v-hasPermi`/`v-hasRole` 的运行期兜底（已弃用，构建期由
-  `demotePermissionDirectives()` 改写成 `v-if`，见 `ui/AGENTS.md`）。
+  全局注册，注入权限端口，并保留 `v-hasPermi`/`v-hasRole` 的运行期兜底（已弃用；本仓已于 2026-11-16
+  全部迁成 `v-if="$hasPermi([...])"`，构建期的 `demotePermissionDirectives()` 只给外来页面包兜底，见 `ui/AGENTS.md`）。
 - 宿主能力经 `src/compat/host.ts` 的 `installHostPorts()` 注入 `@ui-kit/host` 的端口：
   配置、认证、字典、词条、权限、用户 store、缓存与组件映射、HTTP 客户端。必须在 `createApp()`
   之前（模块顶层或 bootstrap 最前）调用一次；重复调用是幂等的。

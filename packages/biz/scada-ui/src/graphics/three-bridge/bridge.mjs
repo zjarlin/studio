@@ -7,15 +7,142 @@ const sizes = { basin: [8, 3, 6], 'circular-basin': [8, 3, 8], tank: [3, 4, 3], 
 // 一个图元只能挑一个设备族，能用但不精确的映射（horizontal-tank → tank）单独在转换时报警。
 // 宿主可以整体替换（symbolMapping），但替换值必须是 DSL 里真实存在的设备类型。
 export const SYMBOL_EQUIPMENT_TYPES = Object.freeze({
-  'centrifugal-pump': 'pump', 'gear-pump': 'pump', pump: 'pump',
-  'vertical-tank': 'tank', 'horizontal-tank': 'tank', 'pressure-vessel': 'tank', reactor: 'tank', tank: 'tank',
-  'gate-valve': 'valve', 'control-valve': 'valve', 'check-valve': 'valve', 'solenoid-valve': 'valve', valve: 'valve',
-  fan: 'blower', blower: 'blower', compressor: 'blower', basin: 'basin', 'rectangular-basin': 'basin',
-  'circular-basin': 'circular-basin', clarifier: 'circular-basin', mixer: 'mixer', agitator: 'mixer', scraper: 'scraper',
+  'centrifugal-pump': 'pump', 'gear-pump': 'pump', 'submersible-pump': 'pump', 'screw-pump': 'pump',
+  'dosing-pump': 'pump', pump: 'pump',
+  'vertical-tank': 'tank', 'horizontal-tank': 'tank', 'pressure-vessel': 'tank', reactor: 'tank',
+  'dosing-tank': 'tank', tank: 'tank',
+  'gate-valve': 'valve', 'control-valve': 'valve', 'check-valve': 'valve', 'solenoid-valve': 'valve',
+  'butterfly-valve': 'valve', 'ball-valve': 'valve', 'globe-valve': 'valve', 'safety-valve': 'valve',
+  'pressure-reducing-valve': 'valve', 'foot-valve': 'valve', valve: 'valve',
+  // 渠道闸门与三种带执行器的阀门仍是阀门族：3D 侧阀体、法兰、阀杆通用，执行器未单独建模。
+  'sluice-gate': 'valve', 'pneumatic-ball-valve': 'valve', 'electric-gate-valve': 'valve', 'pinch-valve': 'valve',
+  'air-release-valve': 'valve',
+  fan: 'blower', 'roots-blower': 'blower', blower: 'blower', compressor: 'blower', basin: 'basin',
+  'rectangular-basin': 'basin', 'aeration-basin': 'basin', 'membrane-bioreactor': 'basin',
+  // 沉砂池、紫外消毒渠、隔油池、调节池、接触消毒池都是池体，3D 侧按矩形池表达。
+  'grit-chamber': 'basin', 'uv-disinfection': 'basin', 'oil-separator': 'basin',
+  'equalization-basin': 'basin', 'chlorine-contact-tank': 'basin',
+  'circular-basin': 'circular-basin', clarifier: 'circular-basin', mixer: 'mixer', agitator: 'mixer',
+  'submersible-mixer': 'mixer',
+  scraper: 'scraper', 'bar-screen': 'filter', 'sludge-dewatering': 'scraper',
+  // 活性炭吸附柱与滤池同为「罐体 + 颗粒滤料层」，3D 侧按 filter 族表达。
+  'activated-carbon': 'filter',
+  // 消化池是带穹顶的立式罐，3D 侧 tank 族本身就有上下封头。
+  digester: 'tank',
   motor: 'motor',
   // 图元库里已有、之前没有 3D 家族的三种水处理设备。
-  filter: 'filter', 'heat-exchanger': 'heat-exchanger', 'cooling-tower': 'cooling-tower'
+  filter: 'filter', 'heat-exchanger': 'heat-exchanger', 'cooling-tower': 'cooling-tower',
+  // 预处理 / 深度处理段：转鼓格栅与砂滤池都是「池体 + 滤料层」，落在 filter 族；
+  // 砂水分离器下半部是集水箱，落在 tank 族；配水井、提升泵站、厌氧/缺氧/SBR/臭氧接触池
+  // 主体都是混凝土池体，落在 basin 族；污泥浓缩池是圆池 + 锥底，落在 circular-basin 族。
+  'rotary-drum-screen': 'filter', 'sand-filter': 'filter', 'grit-separator': 'tank',
+  'distribution-well': 'basin', 'lift-station': 'basin', 'anaerobic-tank': 'basin',
+  'anoxic-tank': 'basin', 'sbr-tank': 'basin', 'ozone-contact-tank': 'basin',
+  'sludge-thickener': 'circular-basin',
+  // 生物 / 物化处理段：氧化沟（环形池）、气浮池、中和池主体都是混凝土池体，落在 basin 族；
+  // 除臭塔是立式塔体（塔内填料层不建模）→ tank；粉料仓与沼气柜是筒体 / 球壳容器 → tank；
+  // 蠕动泵是软管泵，泵头 + 驱动落在 pump 族；板框压滤机与斗式提升机同属「机架 + 驱动」→ scraper。
+  'oxidation-ditch': 'basin', 'air-flotation': 'basin', 'neutralization-tank': 'basin',
+  'deodorization-tower': 'tank', 'peristaltic-pump': 'pump', 'plate-frame-press': 'scraper',
+  'bucket-elevator': 'scraper', silo: 'tank', 'gas-holder': 'tank',
+  // 阀型扩充：针阀 / 旋塞阀 / 隔膜阀 / 角阀 / 刀闸阀 / 电动蝶阀 / 浮球阀的 3D 侧都是阀体 + 法兰 + 阀杆，
+  // 阀针、塞体、隔膜、刀刃、执行器与浮球连杆不建模，统一落在 valve 族并在报告里逐台说明。
+  'needle-valve': 'valve', 'plug-valve': 'valve', 'diaphragm-valve': 'valve', 'angle-valve': 'valve',
+  'knife-gate-valve': 'valve', 'motorized-butterfly-valve': 'valve', 'float-valve': 'valve',
+  // 加药撬是一整套「罐 + 泵 + 管路」，3D 侧没有撬块族，按立式罐表达；污泥干化机是卧式圆筒 + 夹套 → tank。
+  'chemical-dosing-skid': 'tank', 'sludge-dryer': 'tank',
+  // 生物滤池与湿式洗涤塔的主体是「池体 / 塔体 + 滤料层」，落在 filter 族；反渗透撬按压力膜壳 → tank。
+  biofilter: 'filter', 'wet-scrubber': 'filter', 'ro-skid': 'tank',
+  // 三项容器：加药日用罐、污泥料斗、水封罐。
+  'chemical-day-tank': 'tank', 'sludge-hopper': 'tank', 'water-seal-tank': 'tank',
+  // 卧式离心脱水机与带式脱水机同属脱水设备 → scraper；柱塞泵 → pump；皮带输送机 → scraper。
+  'sludge-centrifuge': 'scraper', 'plunger-pump': 'pump', 'belt-conveyor': 'scraper',
+  // 第九轮扩充：水环真空泵与立式长轴泵都是「泵壳 + 叶轮 + 轴 + 电机」→ pump，
+  // 偏心叶轮、壳底水环、穿水面的长轴与喇叭口滤网不建模。
+  'vacuum-pump': 'pump', 'vertical-turbine-pump': 'pump',
+  // 螺旋压榨机与带式脱水机同为「机架 + 驱动」的污泥处理设备 → scraper（螺旋与滤筒不建模）。
+  'screw-press': 'scraper',
+  // 活塞空压机是容积式压缩机，与鼓风机族同为「机壳 + 电机」→ blower（曲轴箱与飞轮不建模）。
+  'piston-compressor': 'blower',
+  // 三通阀 / 排泥阀 / 背压阀 / 真空破坏阀在 3D 侧都是阀体 + 法兰 + 阀杆 → valve，
+  // 支路、活塞缸、弹簧罩与百叶格栅不建模。
+  'three-way-valve': 'valve', 'mud-valve': 'valve', 'back-pressure-valve': 'valve', 'vacuum-breaker': 'valve',
+  // 锥底罐、气液分离器、调压塔是筒体 + 封头 → tank；臭氧发生器没有机柜族，按罐体表达外壳。
+  'cone-bottom-tank': 'tank', 'gas-liquid-separator': 'tank', 'surge-tank': 'tank', 'ozone-generator': 'tank',
+  // 软化器、多介质过滤器、保安过滤器都是「罐体 + 滤料层」→ filter。
+  softener: 'filter', 'multimedia-filter': 'filter', 'cartridge-filter': 'filter',
+  // 斜管沉淀池与人工湿地的主体是混凝土池体 → basin（斜板束与湿生植物不建模）。
+  'lamella-clarifier': 'basin', wetland: 'basin'
 })
+
+// 借族表达的图元：3D DSL 的族群是固定的（新增族要同时写几何构造器），
+// 这些设备先落到形状最接近的族上，并在报告里逐台说明，避免「静默降级」。
+const APPROXIMATED_SYMBOLS = new Set([
+  'horizontal-tank', // 卧式罐 → 立式 tank
+  'reactor', // 反应釜的搅拌结构 3D 侧未建模
+  'compressor', // 压缩机按鼓风机族
+  'membrane-bioreactor', // 膜组件未建模，按池体
+  'bar-screen', // 栅条未建模，按滤池
+  'sludge-dewatering', // 压辊与滤带未建模，按刮泥机
+  'submersible-mixer', // 潜水搅拌机的水下卧式安装与导杆未建模，按立式搅拌机
+  'activated-carbon', // 立式炭柱按矩形滤池表达，只保留滤料层
+  'sluice-gate', // 门框与启闭机未建模，按阀门族
+  'pneumatic-ball-valve', // 气缸与气源管未建模，按阀门族
+  'electric-gate-valve', // 电动执行器未建模，按阀门族
+  'pinch-valve', // 胶管夹板未建模，按阀门族
+  'air-release-valve', // 浮球与排气帽未建模，按阀门族
+  'rotary-drum-screen', // 鼓面栅条与冲洗水管未建模，按滤池
+  'grit-separator', // 倾斜螺旋提升槽未建模，只保留下部集水箱（按立式罐）
+  'sludge-thickener', // 池底锥斗与中心导流筒未建模，按圆池
+  'lift-station', // 井内潜污泵与出水立管未建模，按池体
+  'deodorization-tower', // 塔内三层填料与顶部风机箱未建模，只保留立式塔体
+  'plate-frame-press', // 滤板组、主梁与液压缸未建模，按刮泥机的机架 + 驱动
+  'bucket-elevator', // 料斗、头轮与驱动未建模，按刮泥机的机架 + 驱动
+  'silo', // 锥斗、支腿与卸料阀未建模，按立式罐
+  'gas-holder', // 球壳按立式罐表达，赤道焊缝与导轨只留在 2D
+  'peristaltic-pump', // 泵头压辊与软管未建模，按离心泵族
+  'needle-valve', // 阀针与长丝杠未建模，按阀门族
+  'plug-valve', // 锥形塞体与方头未建模，按阀门族
+  'diaphragm-valve', // 橡胶隔膜与堰未建模，按阀门族
+  'angle-valve', // 90° 弯角阀体按直通阀体表达，进出口相对位置会变
+  'knife-gate-valve', // 薄体对夹结构与刀刃未建模，按阀门族
+  'motorized-butterfly-valve', // 电动执行器未建模，按阀门族
+  'float-valve', // 浮球与连杆未建模，按阀门族
+  'chemical-dosing-skid', // 撬块上的计量泵与管路未建模，只保留溶药箱（按立式罐）
+  'sludge-dryer', // 卧式筒体按立式罐表达，内部桨叶轴与蒸汽夹套未建模
+  'biofilter', // 球形滤料与曝气支管未建模，按滤池（池体 + 滤料层）
+  'wet-scrubber', // 喷淋层、循环泵与圆顶未建模，按滤池
+  'ro-skid', // 卧式膜壳按立式罐表达，膜元件与集管未建模
+  'chemical-day-tank', // 方罐按圆罐表达，外挂液位管未建模
+  'sludge-hopper', // 锥斗、顶部格栅与螺旋出料未建模，按立式罐
+  'water-seal-tank', // 插入液面以下的进气管未建模，按立式罐
+  'sludge-centrifuge', // 转鼓、螺旋与双驱动未建模，按刮泥机的机架 + 驱动
+  'plunger-pump', // 外露柱塞与减速箱未建模，按离心泵族
+  'belt-conveyor', // 倾斜皮带与托辊未建模，按刮泥机的机架 + 驱动
+  // 第九轮扩充的 17 条：都是「形状最近」的借族，不逐台建几何。
+  'vacuum-pump', // 偏心叶轮、壳底水环月牙与密封水管未建模，按离心泵族
+  'vertical-turbine-pump', // 长轴、导轴承与吸水喇叭口滤网未建模，按立式泵族
+  'screw-press', // 螺旋、滤筒与阶梯收口的锥段未建模，按刮泥机的机架 + 驱动
+  'piston-compressor', // 曲轴箱、辐条飞轮与活塞杆未建模，按鼓风机族
+  'three-way-valve', // 垂直支路未建模，3D 侧只有直通阀体，出口数量会少一个
+  'mud-valve', // 顶部活塞缸与角式出口未建模，按直通阀体表达
+  'back-pressure-valve', // 拱罩、弹簧组与调节螺母未建模，按阀门族
+  'vacuum-breaker', // 百叶格栅、伞形帽与进气弧未建模，按阀门族
+  'cone-bottom-tank', // 60° 锥底、支腿与人孔未建模，按立式罐的平底 + 封头
+  'gas-liquid-separator', // 人字除雾板与切向进气管未建模，只保留筒体
+  'surge-tank', // 拱顶、空气接管与罐内水位未建模，按立式罐
+  'ozone-generator', // 放电管、电源模块与指示灯未建模，按罐体表达机柜外壳
+  'softener', // 树脂层、多路阀与盐箱未建模，只保留罐体 + 滤料层
+  'multimedia-filter', // 三层分级滤料与多路阀未建模，按滤池的单一滤料层
+  'cartridge-filter', // 滤芯束与差压表未建模，按滤池的罐体 + 滤料层
+  'lamella-clarifier', // 斜板束、集水槽与集泥斗未建模，按矩形池体
+  'wetland', // 湿生植物与床体分层未建模，按池体 + 水面
+])
+// 池体族的「池内工艺件」（曝气器、紫外灯管、集砂斗、折流板、搅拌器）一律不在 3D 侧建模，
+// 但池体 + 水面本身就是正确的结构族，所以不逐台报近似 —— 否则每条池子都带一条噪声警告，
+// 真正的形状降级（上面的集合）会被淹掉。需要池内件时由宿主用 combination/自定义几何补。
+// 氧化沟的表曝机与环流、气浮池的溶气释放器与浮渣层、中和池的加药立管与 pH 电极同属池内件，
+// 同样不进近似集：池体 + 水面这一层是准确的，逐台报警只会稀释真正的形状降级。
 
 export const DEFAULT_CONVERSION_OPTIONS = Object.freeze({ layout: 'schematic', metersPerUnit: 0.01, elevation: 0, rack: 4, spacing: 3, name: 'Drawing conversion', defaultSizeByType: Object.freeze(Object.fromEntries(Object.entries(sizes).map(([key, value]) => [key, Object.freeze(value)]))), equipmentOverrides: Object.freeze({}), symbolMapping: SYMBOL_EQUIPMENT_TYPES })
 
@@ -182,7 +309,9 @@ export function drawingToIndustrial(scene, catalog, input = {}) {
     const position = override.position ?? [center[0], options.elevation + size[1] / 2, center[1]]
     equipment.push({ id: item.id, type, label: item.label ?? item.text ?? item.id, tag: '', position, rotation: -(item.rotation ?? 0), size, params: {}, binding: override.binding ?? bindingFor(item, definition, warnings), ports: portsFor(item, definition, type, size, options, notes), ...structuredClone(override) })
     sources[item.id] = item.id
-    if (item.symbol === 'horizontal-tank' || item.symbol === 'reactor' || item.symbol === 'compressor') {
+    // 近似清单只放「3D 侧没有对应族、借了别的族」的图元：用户看出形体不对时，
+    // 要能在这里找到原因，而不是以为转换丢了设备。
+    if (APPROXIMATED_SYMBOLS.has(item.symbol)) {
       warnings.push(`${item.id}: ${item.symbol} 暂用 ${type} 设备族近似表达`)
     }
     if (item.hidden || item.visibleWhen || item.animations || item.eventBindings?.length) {

@@ -37,7 +37,8 @@ CRUD + 自定义端点（`/page`、`/get-unread-count`、`/update-read`、`/upda
 ## 装配方式
 
 由后端菜单 `component` 解析到本包页面；宿主只装依赖不写路由表。
-「我的站内信」用 `v-meta` 的 `hidden: true` 挂成可路由的下钻页，不占导航位。
+「我的站内信」的 `v-meta` 只写 `parentName` + `name`；`hidden: true` 写在包根 `pages.config.json`
+的 `pages`（`system/notify/my/index`），所以它可路由、可作为下钻页打开，但不占导航位。
 
 ## 验证
 

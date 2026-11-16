@@ -258,7 +258,7 @@ import IotProductDetail from './product/ProductDetail.vue'
 import CategoryManager from './category/CategoryManager.vue'
 
 import IotDeviceDetail from './device/DeviceDetail.vue'
-import { ComponentLibraryDrawer } from '../assembly/public'
+import { ComponentLibraryDrawer } from '@iot-assembly/views/iot/assembly/public'
 import { TreeCascader } from '@ui-kit/components/TreeCascader'
 import { Box, Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
 import {

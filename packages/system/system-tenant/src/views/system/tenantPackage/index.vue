@@ -2,7 +2,7 @@
 
   <!-- 搜索 -->
   <ContentWrap
-    v-meta="{ parent: '/system', parentName: '系统管理', name: '租户套餐' }"
+    v-meta="{ parentName: '系统管理', name: '租户套餐' }"
   >
     <el-form
       class="-mb-15px"
@@ -47,7 +47,7 @@
           type="primary"
           plain
           @click="openForm('create')"
-          v-hasPermi="['system:tenant-package:create']"
+          v-if="$hasPermi(['system:tenant-package:create'])"
         >
           <Icon icon="ep:plus" class="mr-5px" />
           新增
@@ -57,7 +57,7 @@
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:tenant-package:delete']"
+          v-if="$hasPermi(['system:tenant-package:delete'])"
         >
           <Icon icon="ep:delete" class="mr-5px" />
           批量删除
@@ -91,7 +91,7 @@
             link
             type="primary"
             @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:tenant-package:update']"
+            v-if="$hasPermi(['system:tenant-package:update'])"
           >
             修改
           </el-button>
@@ -99,7 +99,7 @@
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:tenant-package:delete']"
+            v-if="$hasPermi(['system:tenant-package:delete'])"
           >
             删除
           </el-button>

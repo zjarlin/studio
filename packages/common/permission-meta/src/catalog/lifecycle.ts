@@ -164,8 +164,23 @@ function readApplication(root: string): string {
   return manifest.name
 }
 
+/**
+ * 快速预筛：没有任何「可能产生元数据」的标记时，不必解析模板。
+ *
+ * 必须把三种权限门都算上 —— `v-meta`、存量指令、以及迁移后的 `v-if="$hasPermi(...)"` / `<Auth permi>`。
+ * 只认 `v-meta` 和 `v-hasPermi` 时，一个「只有权限门、没有 v-meta」的文件会被整文件跳过，
+ * 连 afterScan 的「这些权限码不会进菜单目录」告警都不会出现（权限码静默消失）。
+ */
 function needsTemplate(content: string): boolean {
-  return content.includes('v-meta') || content.includes('v-permission-meta') || content.includes('v-hasPermi')
+  return (
+    content.includes('v-meta') ||
+    content.includes('v-permission-meta') ||
+    content.includes('v-hasPermi') ||
+    content.includes('v-hasRole') ||
+    content.includes('$hasPermi') ||
+    content.includes('$hasRole') ||
+    content.includes('<Auth')
+  )
 }
 
 function parseTemplate(content: string, filename: string): AstNode | undefined {

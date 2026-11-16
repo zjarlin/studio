@@ -120,6 +120,7 @@ app.provide(UPLOAD_FILE_API, FileApi)
 
 运行期指令（`v-hasPermi`）只能 `display: none`：Vue 先挂载子组件、后跑指令钩子，
 所以被隐藏的组件照样 `setup()`、照样在 `onMounted` 里发接口。**要真正阻断请求，只有「不创建」。**
+本仓 142 处存量已在 2026-11-16 全部改写成 `v-if="$hasPermi([...])"`，新代码用本节的 `<Auth>` 或 `v-if`。
 
 ```html
 <!-- 全局注册为 <Auth>（宿主 compat 里 app.component('Auth', Auth)） -->

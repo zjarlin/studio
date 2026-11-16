@@ -113,9 +113,48 @@ test('离心泵的介质与流向与工艺一致，风机走气路', () => {
 test('只有真实存在 3D 设备族的图元才声明 equipmentType', () => {
   const expected = {
     'centrifugal-pump': 'pump', 'gear-pump': 'pump', motor: 'motor', fan: 'blower', compressor: 'blower',
+    // 格栅渠与带式脱水机此前只在 three-bridge 的 symbolMapping 里有族，
+    // catalog 缺声明会让「按钮路径」与「Agent 路径」对同一图元得到不同结果，这里锁定两份事实源一致。
+    'bar-screen': 'filter', 'sludge-dewatering': 'scraper',
+    'submersible-pump': 'pump', 'screw-pump': 'pump', 'dosing-pump': 'pump', 'roots-blower': 'blower',
     'gate-valve': 'valve', 'control-valve': 'valve', 'check-valve': 'valve', 'solenoid-valve': 'valve',
+    'butterfly-valve': 'valve', 'ball-valve': 'valve', 'globe-valve': 'valve',
+    'safety-valve': 'valve', 'pressure-reducing-valve': 'valve', 'foot-valve': 'valve',
+    'sluice-gate': 'valve', 'pneumatic-ball-valve': 'valve', 'electric-gate-valve': 'valve',
+    'pinch-valve': 'valve', 'air-release-valve': 'valve',
     'vertical-tank': 'tank', 'horizontal-tank': 'tank', 'pressure-vessel': 'tank', reactor: 'tank',
-    filter: 'filter', 'heat-exchanger': 'heat-exchanger', 'cooling-tower': 'cooling-tower'
+    'dosing-tank': 'tank', digester: 'tank',
+    filter: 'filter', 'heat-exchanger': 'heat-exchanger', 'cooling-tower': 'cooling-tower',
+    'activated-carbon': 'filter',
+    'rectangular-basin': 'basin', 'aeration-basin': 'basin', 'membrane-bioreactor': 'basin',
+    'grit-chamber': 'basin', 'uv-disinfection': 'basin', 'oil-separator': 'basin',
+    'equalization-basin': 'basin', 'chlorine-contact-tank': 'basin',
+    'circular-basin': 'circular-basin', clarifier: 'circular-basin',
+    mixer: 'mixer', 'submersible-mixer': 'mixer', scraper: 'scraper',
+    'rotary-drum-screen': 'filter', 'sand-filter': 'filter', 'grit-separator': 'tank',
+    'distribution-well': 'basin', 'lift-station': 'basin', 'anaerobic-tank': 'basin',
+    'anoxic-tank': 'basin', 'sbr-tank': 'basin', 'ozone-contact-tank': 'basin',
+    'sludge-thickener': 'circular-basin',
+    'oxidation-ditch': 'basin', 'air-flotation': 'basin', 'neutralization-tank': 'basin',
+    'deodorization-tower': 'tank', 'peristaltic-pump': 'pump', 'plate-frame-press': 'scraper',
+    'bucket-elevator': 'scraper', silo: 'tank', 'gas-holder': 'tank',
+    'needle-valve': 'valve', 'plug-valve': 'valve', 'diaphragm-valve': 'valve',
+    'angle-valve': 'valve', 'knife-gate-valve': 'valve',
+    'motorized-butterfly-valve': 'valve', 'float-valve': 'valve',
+    'chemical-dosing-skid': 'tank', 'sludge-dryer': 'tank',
+    biofilter: 'filter', 'wet-scrubber': 'filter', 'ro-skid': 'tank',
+    'chemical-day-tank': 'tank', 'sludge-hopper': 'tank', 'water-seal-tank': 'tank',
+    'sludge-centrifuge': 'scraper', 'plunger-pump': 'pump', 'belt-conveyor': 'scraper',
+    // 第九轮：泵 / 压榨 / 空压机 / 阀 / 容器 / 过滤 / 池体共 17 个新增族映射；
+    // 6 个仪表与 5 个管件不声明族（没有 equipmentType），保持 undefined。
+    'vacuum-pump': 'pump', 'vertical-turbine-pump': 'pump', 'screw-press': 'scraper',
+    'piston-compressor': 'blower',
+    'three-way-valve': 'valve', 'mud-valve': 'valve', 'back-pressure-valve': 'valve',
+    'vacuum-breaker': 'valve',
+    'cone-bottom-tank': 'tank', 'gas-liquid-separator': 'tank', 'surge-tank': 'tank',
+    'ozone-generator': 'tank',
+    softener: 'filter', 'multimedia-filter': 'filter', 'cartridge-filter': 'filter',
+    'lamella-clarifier': 'basin', wetland: 'basin'
   }
   for (const symbol of INDUSTRIAL_SYMBOLS) {
     assert.equal(symbol.equipmentType, expected[symbol.code], symbol.code)
