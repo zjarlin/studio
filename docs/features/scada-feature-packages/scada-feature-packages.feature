@@ -1,6 +1,6 @@
 @scada-feature-packages @owner-canvas @implemented-unverified
 Feature: SCADA 组态按功能拆包
-  12 个功能包已经拆开并提交推送（Studio `55092fe8`，宿主 `50bc52b`），静态门禁在本机全绿；
+  12 个功能包已经拆开并提交推送（分支 `codex/scada-feature-packages`，最近验收提交 Studio `27651b23`、宿主 `93a89f6`），静态门禁在本机全绿；
   2026-11-17 在 182 串行重跑 `npm test` 591/591、`test:scada:model` 441/441、`test:catalog` 40/40、
   `verify:page-catalog` 211 条、`typecheck`、`lint` 与 `build`，
   浏览器验收 `verify-scada-feature-packages.mjs` 15/15 PASS（`--self-test` 亦确认断言会真实变红）。

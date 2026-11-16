@@ -1,6 +1,6 @@
 # SCADA 组态按功能拆包
 
-**状态：已提交并推送（Studio `55092fe8`，宿主 `50bc52b`），静态门禁在本机全绿；2026-11-17 在 182 上跑通 `npm test`（591/591）、
+**状态：已提交并推送到分支 `codex/scada-feature-packages`（最近一次验收提交 Studio `27651b23`，宿主 `93a89f6`），静态门禁在本机全绿；2026-11-17 在 182 上跑通 `npm test`（591/591）、
 `test:scada:model`（441/441）、`test:catalog`（40/40）、`verify:page-catalog`（211 条）、`typecheck`、`lint` 与 `build`，
 浏览器验收 `verify-scada-feature-packages.mjs` **15/15 PASS**（`VERIFY_EXIT=0`），`--self-test` 也确认真实变红。
 仍是「已验收、已推送、未部署」，不得对外宣称已发布可用。**
