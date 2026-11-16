@@ -53,6 +53,35 @@ test('内置工业图元都不带组件键', () => {
   }
 })
 
+// 内置图元是手写数组，不经过 validateSymbolDefinition 就会漏掉「部件 id 重复」这类错。
+// 实测抓到过 rotary-valve 把同一个圆画了两遍、两片都用 id=case：渲染只认第一个，第二片静默丢失。
+test('每个内置图元都通过同一套定义校验，部件 id 不重复', () => {
+  const failures = []
+  for (const symbol of INDUSTRIAL_SYMBOLS) {
+    try {
+      validateSymbolDefinition(symbol)
+    } catch (error) {
+      failures.push(`${symbol.code}: ${error.message}`)
+      continue
+    }
+    const ids = symbol.parts.map((part) => part.id)
+    if (new Set(ids).size !== ids.length) failures.push(`${symbol.code}: 部件 id 重复`)
+  }
+  assert.deepEqual(failures, [], `内置图元未通过校验：\n${failures.join('\n')}`)
+})
+
+test('重复部件 id 一定被拒（负样本）', () => {
+  // 上面那条如果写成「只校验不抽查」，id 重复被人为放过也看不出来，所以钉一条负样本。
+  const duplicated = {
+    ...base,
+    parts: [
+      { id: 'case', d: 'M 8 8 H 60 V 60 H 8 Z', fill: 'body', stroke: 'outline', strokeWidth: 2 },
+      { id: 'case', d: 'M 68 68 H 120 V 120 H 68 Z', fill: 'body', stroke: 'outline', strokeWidth: 2 }
+    ]
+  }
+  assert.throws(() => validateSymbolDefinition(duplicated), /部件标识无效/)
+})
+
 test('多文件源码包随图元归一化保留且与输入隔离，非法文件不能进入图库', () => {
   const sourcePackage = {
     version: 1,
@@ -154,11 +183,174 @@ test('只有真实存在 3D 设备族的图元才声明 equipmentType', () => {
     'cone-bottom-tank': 'tank', 'gas-liquid-separator': 'tank', 'surge-tank': 'tank',
     'ozone-generator': 'tank',
     softener: 'filter', 'multimedia-filter': 'filter', 'cartridge-filter': 'filter',
-    'lamella-clarifier': 'basin', wetland: 'basin'
+    'lamella-clarifier': 'basin', wetland: 'basin',
+    // 第十二轮：泵 / 鼓风机 / 筛 / 四种阀 / 三种容器与池体共 12 条；
+    // 星型卸料阀、5 个仪表与 6 个管件没有对应族，保持 undefined。
+    'slurry-pump': 'pump', 'centrifugal-blower': 'blower', 'vibrating-screen': 'filter',
+    'wafer-butterfly-valve': 'valve', 'pressure-sustaining-valve': 'valve',
+    'piston-valve': 'valve', 'swing-check-valve': 'valve',
+    'methane-holder': 'tank', 'lime-silo': 'tank',
+    'flocculation-tank': 'basin', 'solar-dryer': 'basin', 'membrane-module': 'filter',
+    // 第十三轮：四种阀 / 四只容器 / 两种生物处理 / 两种池体 / 三种机械共 15 条；
+    // 4 个仪表（密度计 / 压力开关 / 阀门定位器 / 称重变送器）与 4 个管件保持 undefined。
+    'pressure-vacuum-valve': 'valve', 'steam-trap': 'valve',
+    'thermostatic-valve': 'valve', 'butterfly-check-valve': 'valve',
+    'flash-tank': 'tank', 'expansion-tank': 'tank',
+    'floating-roof-tank': 'tank', 'blowdown-tank': 'tank',
+    'trickling-filter': 'filter', 'rotating-biological-contactor': 'filter',
+    'septic-tank': 'basin', 'egg-digester': 'basin',
+    'cage-mill': 'scraper', 'disc-separator': 'scraper',
+    'screw-compressor': 'blower', 'hydraulic-power-pack': 'tank'
   }
   for (const symbol of INDUSTRIAL_SYMBOLS) {
     assert.equal(symbol.equipmentType, expected[symbol.code], symbol.code)
   }
+})
+
+// 端口锚点必须落在图元实际画出来的线上：端口只是坐标，图形才是用户看到的形状。
+// 光改坐标不改图形（或改图形忘了同步端口）在缩略图上看不出来，连上管线才暴露成「线接不到设备」。
+// 曲线按折线采样后再算距离，避免圆弧中点被当成弦上的点而误判。
+const flattenPath = (d) => {
+  const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d+(?:\.\d+)?/g) ?? []
+  const lines = []
+  let i = 0
+  let cmd = null
+  let cur = [0, 0]
+  let start = [0, 0]
+  let prevControl = null
+  let prevCmd = null
+  const num = () => Number(tokens[i++])
+  const push = (p) => {
+    lines.push([cur, p])
+    cur = p
+  }
+  while (i < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[i])) {
+      cmd = tokens[i++]
+      if (/[Zz]/.test(cmd)) {
+        if (cur[0] !== start[0] || cur[1] !== start[1]) push(start)
+      }
+      continue
+    }
+    switch (cmd) {
+      case 'M': {
+        cur = [num(), num()]
+        start = cur
+        cmd = 'L'
+        prevControl = null
+        break
+      }
+      case 'L': push([num(), num()]); break
+      case 'H': push([num(), cur[1]]); break
+      case 'V': push([cur[0], num()]); break
+      case 'C': {
+        const c1 = [num(), num()]
+        const c2 = [num(), num()]
+        const end = [num(), num()]
+        const from = cur
+        for (let k = 1; k <= 16; k++) {
+          const t = k / 16
+          const u = 1 - t
+          lines.push([
+            cur,
+            [
+              u * u * u * from[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * end[0],
+              u * u * u * from[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * end[1]
+            ]
+          ])
+          cur = lines[lines.length - 1][1]
+        }
+        cur = end
+        prevControl = c2
+        break
+      }
+      case 'Q': case 'S': {
+        const c1 = [num(), num()]
+        const end = [num(), num()]
+        const from = cur
+        for (let k = 1; k <= 16; k++) {
+          const t = k / 16
+          const u = 1 - t
+          lines.push([
+            cur,
+            [
+              u * u * from[0] + 2 * u * t * c1[0] + t * t * end[0],
+              u * u * from[1] + 2 * u * t * c1[1] + t * t * end[1]
+            ]
+          ])
+          cur = lines[lines.length - 1][1]
+        }
+        cur = end
+        break
+      }
+      case 'T': push([num(), num()]); break
+      case 'A': {
+        const rx = num()
+        num()
+        num()
+        num()
+        num()
+        const end = [num(), num()]
+        // 圆弧只用于圆表头 / 球冠，按椭圆弧采样足够判断端口是否贴在图形上。
+        const from = cur
+        const cx = (from[0] + end[0]) / 2
+        const cy = (from[1] + end[1]) / 2
+        for (let k = 1; k <= 16; k++) {
+          const t = k / 16
+          const a0 = Math.atan2(from[1] - cy, from[0] - cx)
+          const a1 = Math.atan2(end[1] - cy, end[0] - cx)
+          let delta = a1 - a0
+          if (delta > Math.PI) delta -= Math.PI * 2
+          if (delta < -Math.PI) delta += Math.PI * 2
+          const a = a0 + delta * t
+          lines.push([cur, [cx + Math.cos(a) * rx, cy + Math.sin(a) * rx]])
+          cur = lines[lines.length - 1][1]
+        }
+        cur = end
+        break
+      }
+      default: i++
+    }
+    prevCmd = cmd
+  }
+  return lines
+}
+
+const distanceToSegment = (point, [a, b]) => {
+  const vx = b[0] - a[0]
+  const vy = b[1] - a[1]
+  const len2 = vx * vx + vy * vy
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((point[0] - a[0]) * vx + (point[1] - a[1]) * vy) / len2))
+  return Math.hypot(a[0] + vx * t - point[0], a[1] + vy * t - point[1])
+}
+
+test('每个端口锚点都贴着画出来的图形，不会出现「线接不到设备」', () => {
+  const misses = []
+  for (const symbol of INDUSTRIAL_SYMBOLS) {
+    const lines = []
+    for (const part of symbol.parts) if (typeof part.d === 'string') lines.push(...flattenPath(part.d))
+    for (const port of symbol.ports) {
+      if (port.mechanical) continue
+      const near = Math.min(...lines.map((line) => distanceToSegment([port.x, port.y], line)))
+      // 2.5px 容差：实测残差上限 2.0（线宽一半——端口落在管口中轴，描边在外侧），
+      // 放到 4px 就会把 3px 量级的真实错位一起放过去。
+      if (near > 2.5) misses.push(`${symbol.code}.${port.id}@(${port.x},${port.y}) d=${near.toFixed(1)}`)
+    }
+  }
+  assert.deepEqual(misses, [], `端口锚点偏离图形超过 2.5px：\n${misses.join('\n')}`)
+})
+
+test('端口锚点检查能抓到真实错位（负样本）', () => {
+  // 把排泥阀的出口从管口中轴挪开 2px，检查必须变红；否则上面那条断言是假绿灯。
+  const symbol = INDUSTRIAL_SYMBOLS.find((entry) => entry.code === 'mud-valve')
+  const port = symbol.ports.find((entry) => entry.id === 'out')
+  const original = port.x
+  port.x = original + 6
+  const lines = []
+  for (const part of symbol.parts) if (typeof part.d === 'string') lines.push(...flattenPath(part.d))
+  const near = Math.min(...lines.map((line) => distanceToSegment([port.x, port.y], line)))
+  port.x = original
+  assert.ok(near > 2.5, `错位后最近距离应超过 2.5px，实际 ${near.toFixed(1)}`)
 })
 
 test('端口语义字段被校验并保留，非法值直接拒绝', () => {

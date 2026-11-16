@@ -38,6 +38,10 @@
 | `@zjarlin/scada-runtime` | `biz/scada-runtime` | 图纸运行器、发布页与变量运行能力 |
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 装配壳：工作台、发布对话框、模块入口、页面符号适配 |
 
+图元口径：`canvas-kernel/src/catalog/catalog.mjs` 现定义 **209 个内置图元**（6 类：machines 27 / valves 34 /
+vessels 18 / treatment 55 / instruments 39 / pipes 36），`validateSymbolDefinition` 对 209 条全通过、code 唯一；
+`scada-3d/src/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **118 条**映射，逐个都能在目录里找到同名图元。
+
 规模口径：`文件数` 是 `src` 下全部文件；`行数` 只算源码扩展名（`.vue/.ts/.tsx/.mjs/.mts`）。
 
 ```bash
@@ -143,6 +147,22 @@ npm run format:check                                      # EXIT=1，只有 3 �
 ```
 
 这条链是**串行**重跑，日志号 70–77 与上表一一对应、真实存在。
+
+图元库扩到 **209 个**（`canvas-kernel/src/catalog/catalog.mjs`，含新增 48 个）后，又用 `run-round2.sh`
+在同一台 182 上串行重跑了一轮（日志 `80–86`，`80-chain.out` 为逐步 EXIT 汇总）：
+
+| 步骤 | 结果 | 日志 |
+|---|---|---|
+| `npm test` | **591/591**，0 fail / 0 skip（与上一轮逐条一致） | `80-npm-test.log` |
+| `test:scada:model` | **441/441** | `81-test-scada-model.log` |
+| `test:code-in-database:model` | **49/49**（含 catalog） | `82-test-catalog-model.log` |
+| `typecheck` | EXIT=0（`vue-tsc` ×2） | `83-typecheck.log` |
+| `build` | EXIT=0，**5372 modules / 344 chunk**，vite `1m 15s`，`dist/menu-catalog.json` 99.86 kB | `84-build.log` |
+| 浏览器 `test:scada-packages:browser` | **15/15 PASS**，`VERIFY_EXIT=0` | `85-verify-scada.log` |
+| `--self-test` | SELF-TEST PASS，EXIT=1（设计如此） | `86-verify-selftest.log` |
+
+catalog 与 three-bridge 的定向用例另跑一次：**31/31**（`79-catalog-bridge-tests.log`）。
+第二轮数字与第一轮相同，说明扩图元只增不改既有语义；`--self-test` 在 209 版产物上依旧真实变红。
 `ui/package-lock.json` 与 HEAD 逐字节相同（`75175362d6d53ee3956641d0eb19bfdc`），所以 `npm ci` 能直接过；
 `test:catalog` 之前先跑过 `prepare:page-catalog`（`pnpm --frozen-lockfile` 13 个项目 + `permission-meta` 构建），
 这条前置链在 `74-build.log` 里也有记录。

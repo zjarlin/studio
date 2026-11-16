@@ -4,6 +4,9 @@ Feature: SCADA 组态按功能拆包
   2026-11-17 在 182 串行重跑 `npm test` 591/591、`test:scada:model` 441/441、`test:catalog` 40/40、
   `verify:page-catalog` 211 条、`typecheck`、`lint` 与 `build`，
   浏览器验收 `verify-scada-feature-packages.mjs` 15/15 PASS（`--self-test` 亦确认断言会真实变红）。
+  图元库扩到 209 个后又在 182 串行重跑一轮（日志 `logs/80–86`）：`npm test` 591/591、
+  `test:scada:model` 441/441、`test:code-in-database:model` 49/49、`typecheck`、`build`
+  （5372 modules / 344 chunk）与浏览器 15/15 全部同数复现，catalog+three-bridge 定向 31/31。
   标签仍是 `@implemented-unverified`：构建、单测与浏览器运行态都有证据，但未部署，
   不得对外宣称已发布可用。
 
@@ -107,7 +110,7 @@ Feature: SCADA 组态按功能拆包
   `scada-widgets/src/graphics/scada-theme.css`，editor 侧改走 Vite 别名）；盲区也补上了 ——
   门禁第十条现在解析模板/样式引用，悬空即报红，`boundaries.test.mjs` 29/29。见 README「已知边界与残留」。
 
-  运行验收（182 TeamCity，2026-11-17 串行重跑，日志 `logs/70–77`）：
+  运行验收（182 TeamCity，2026-11-17 串行重跑，日志 `logs/70–77`；扩到 209 图元后第二轮 `logs/80–86` 同数复现）：
   ```bash
   cd studio && corepack pnpm install --no-frozen-lockfile   # 70-pnpm-install.log
   cd ../ui && npm ci                                        # 71-npm-ci.log
