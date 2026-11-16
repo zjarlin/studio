@@ -1,0 +1,93 @@
+# 图元作者功能包（@zjarlin/scada-symbols）
+
+「图元是谁写出来的」这一层：源码包编译（HTML / SVG / Vue SFC / 图表 / 模板五类图元）、Monaco 编辑器、
+图元库（全局 + 工程两级）、回收站与资产变更历史，以及「共享图库」这一张页面。
+编辑画布、运行画面、发布页都只是**消费**图元，图元的生产过程只在这里。
+
+单独成包的理由是依赖方向与体积：编译图元要 `typescript`、`@babel/standalone`、`vue/compiler-sfc`、
+`monaco-editor` 与 `node:vm`，这些只对「写图元的人」有意义。把编辑器与画布绑在一起，
+运行态宿主（发布页、大屏、桌面端预览）就得替一个自己永远不打开的编辑器付打包代价；
+反过来 `scada-editor` 只依赖本包的**产物与图元定义**，不依赖它的编辑器 UI。
+
+## 目录
+
+| 目录 | 职责 |
+| --- | --- |
+| `src/graphics/symbol-editor/` | 单图元编辑工作台：静态部件、模板、HTML、图表、组件、源码包五个页签 + Monaco、草稿模型、Vue 预编译 |
+| `src/graphics/symbol-editor/monaco-setup.ts` | Monaco 的 TS/HTML/CSS Worker 装配，只在本包内使用，不污染宿主全局 |
+| `src/graphics/symbol-editor/symbol-draft.mjs` | 编辑中的图元草稿模型：字段归一化、从/向资产内容转换、脏标记 |
+| `src/graphics/symbol-editor/svg-symbol-model.mjs` | 把 SVG 文本规范成图元 `parts`（路径、取色 token、viewBox 换算） |
+| `src/graphics/symbol-editor/symbol-html-model.mjs` | HTML 图元的规范化与白名单清洗入口（实现与 JVM 共用 `canvas-kernel/template`） |
+| `src/graphics/symbol-editor/symbol-template-model.mjs` | 模板图元的源码/参数模型与表达式变量抽取 |
+| `src/graphics/symbol-editor/vue-symbol-compiler.mjs` | Vue SFC 图元的编译（`vue/compiler-sfc` + Babel JSX），产物交给隔离 iframe 执行 |
+| `src/graphics/symbol-editor/symbol-source.mjs` | 源码自动识别：一段源码是 HTML、SVG 还是 Vue，据此选页签与校验器 |
+| `src/graphics/symbol-editor/editor-wrap.mjs` | 编辑器周边的纯函数（分段、插入、缩进、选区换算），有本机可跑的用例 |
+| `src/graphics/symbol-editor/image-source.mjs` | 位图图元：尺寸探测与 data URL 生成 |
+| `src/graphics/symbol-library/` | 图元库：全局库/工程库两个列表、编辑弹窗、回收站、`use-symbol-library` 取数与写回 |
+| `src/graphics/symbol-library/global-symbols.ts` | 全局图元的装配清单（内置工业图元 + 插件图元） |
+| `src/graphics/symbol-source-package/` | 源码包编译：`index.mjs` 入口、`compiler.mjs`、`compact.mjs`、`limits.mjs`、npm 依赖解析与完整性校验、props 契约、组件运行时 |
+| `src/graphics/symbol-source-package/examples/` | 两份现成源码包样例（`home-overview` 首页、`profile` 个人中心），同时是编译器的回归夹具 |
+| `src/graphics/asset-history/` | 图元资产变更历史、引用查询与跳转（`AssetChanges.vue` / `AssetReferences.vue`） |
+| `src/graphics/SymbolParts.vue` `SymbolPreview.vue` `HtmlSymbolStage.vue` | 图元预览三件套：部件渲染、缩略图、HTML 图元的无脚本沙箱舞台 |
+| `src/views/scada/symbols/index.vue` | 「共享图库」页面（唯一页面） |
+
+## 页面
+
+| 页面 | 组件路径 | `v-meta` |
+| --- | --- | --- |
+| 共享图库 | `src/views/scada/symbols/index.vue`（`defineOptions({ name: 'ScadaGlobalSymbols' })`） | `parentName: '组态'`、`name: '共享图库'` |
+
+页面锚点只有 `parentName` + `name` 两个字段：目录 URL 归宿主 `ui/pages.config.json` 的
+`directories`（`组态 → /scada`），页面自身的 `path` / `hidden` / `permission` / `keepAlive`
+写在**本包根**的 `pages.config.json`（本页登记为 `permission: scada:symbol:access`、`keepAlive: false`）。
+往 `.vue` 里补 `path` 或 `parent` 会把目录 URL 钉在页面上，包一旦不装目录就退回拼音。
+
+## 依赖
+
+| 依赖 | 形式 | 说明 |
+| --- | --- | --- |
+| `@zjarlin/scada-kernel` | `peerDependencies` | 图元目录、场景校验、脚本解释器（本包引用最多的一层） |
+| `@zjarlin/scada-host` | `peerDependencies` | 图元与资产的读写端点、登录身份、中文词条 |
+| `@zjarlin/scada-widgets` | `peerDependencies` | 组件图元注册表与内置图元，供图库列表展示 |
+| `@zjarlin/canvas-kernel` | `peerDependencies` | 模板/HTML/SVG 的共享编译与清洗实现 |
+| `@zjarlin/ui-kit` | `peerDependencies` | 图库列表与弹窗的布局组件 |
+| `typescript` `@babel/standalone` `@vue/babel-plugin-jsx` | `peerDependencies`，版本由宿主钉住 | 源码包与 Vue SFC 编译 |
+| `monaco-editor` | `peerDependencies` | 源码页签的编辑器 |
+| `vue` `vue-i18n` `vue-router` `element-plus` `@element-plus/icons-vue` | `peerDependencies` | 界面、词条、路由与控件 |
+| `assert` `vite` | `peerDependencies` | Babel JSX 助手在 Vite 下解析 `assert`；`@vue/babel-plugin-jsx` 的编译插件也挂在这里（`sourcePackageJsxCompiler`） |
+
+方向：**只能依赖 `scada-kernel` / `scada-host` / `scada-widgets` 与公共包**。本包不依赖 `scada-editor`
+与 `scada-runtime`：编辑器通过图元定义与本包的编译产物消费图元，运行态只消费「已保存的图元资产」。
+源码包编译器不写数据库、不发请求，编译结果由调用方交给 `scada-host` 的资产接口保存。
+
+## 边界
+
+- 不做画布：本包没有选择、拖拽、撤销、属性面板；那些在 `scada-editor`。
+- 不做运行态：图元的取值注入、运行事件、数据绑定在 `scada-runtime`；本包只产出图元定义与预览。
+- 不做请求：所有图元库读写都经 `@scada-host/api/scadaApi.ts`，本包不出现 URL 常量。
+- 不做图元内容校验的唯一事实源：模板/HTML 的白名单在 `common/canvas-kernel`，JVM 侧再校验一次；
+  本包只调用，不复制一份规则。
+- 不执行任意 JS：源码包的依赖必须有锁与完整性校验，运行在隔离 iframe / `node:vm` 里，缺依赖直接报错，
+  不静默降级成「能跑就跑」。
+- 不保存草稿到 localStorage：编辑中的草稿属于当前会话，落库只走资产接口。
+
+## 验收
+
+```bash
+cd /Users/zjarlin/projects/water-treatment
+# 纯模型用例，本机可跑
+node --test studio/packages/biz/scada-symbols/src/graphics/symbol-editor/editor-wrap.test.mjs \
+           studio/packages/biz/scada-symbols/src/graphics/symbol-editor/symbol-draft.test.mjs
+```
+
+本机最近一次实测：两个文件合计 `# tests 6 / pass 6 / fail 0`。
+
+以下用例在本机**跑不了**，必须在 182 TeamCity 的 `ui/` 下执行（本机不安装 `studio` 依赖）：
+
+| 用例 | 本机现象 |
+| --- | --- |
+| `svg-symbol-model.test.mjs` `symbol-html-model.test.mjs` `symbol-source.test.mjs` | `Cannot find package '@canvas-kernel/template'` |
+| `symbol-source-package/npm.test.mjs` `props-contract.test.mjs` `source-package.test.mjs` | 缺 `typescript` / `vue` 运行时依赖 |
+
+构建机上的入口是 `ui/package.json` 的 `test:code-in-database:model` 与 `test:symbol-npm:model`；
+类型检查与构建走 `cd ui && npm run typecheck && npm run build`。本机不安装、不构建。

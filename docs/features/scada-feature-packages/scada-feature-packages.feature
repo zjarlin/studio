@@ -1,0 +1,128 @@
+@scada-feature-packages @owner-canvas @implemented-unverified
+Feature: SCADA 组态按功能拆包
+  12 个功能包已经拆开，静态门禁在本机全绿；2026-11-17 在 182 跑通 `npm test` 591/591、
+  `test:scada:model` 441/441、`test:catalog` 40/40、`verify:page-catalog` 211 条、`typecheck`、`lint` 与 `build`，
+  浏览器验收 `verify-scada-feature-packages.mjs` 15/15 PASS（`--self-test` 亦确认断言会真实变红）。
+  标签仍是 `@implemented-unverified`：构建、单测与浏览器运行态都有证据，但未推送、未部署，
+  不得对外宣称已发布可用。
+
+  Rule: 包级依赖只允许向下
+    Scenario: R1.1 包级依赖图无环
+      Given 12 个组态功能包与它们依赖的平台包都在图里
+      When 运行 `node -e` 调 `checkPackageBoundaries` 做 Tarjan 判定
+      Then `problems` 为空、`packages` 为 12、`edges` 为 55
+      And `node /tmp/scada-split/graph-after.mjs` 输出「包级 SCC：无环」（迁移期人读脚本，不入库）
+      And 长期可复现的等价判定是 `node studio/scripts/feature-package-check/cli.mjs` 第十条
+
+    Scenario: R1.2 kernel 不依赖任何界面与请求实现
+      Given `biz/scada-kernel` 是场景模型与纯协议包
+      When 扫描它的源码字符串
+      Then 不出现 `from 'vue'`、`element-plus`、`axios` 或任何 `@scada-*` 别名
+      And 它的 `peerDependencies` 只有 `@zjarlin/canvas-kernel`
+
+    Scenario: R1.3 装配壳不再实现任何一项能力
+      Given `biz/scada-ui` 只剩工作台、发布对话框、模块入口与页面符号适配
+      When 检查它的 `peerDependencies`
+      Then 含 `@zjarlin/scada-editor`、`@zjarlin/scada-runtime`、`@zjarlin/scada-symbols`、`@zjarlin/scada-widgets`、`@zjarlin/scada-flow`
+      And 所有 `@zjarlin/*` 条目都写成 `workspace:*`
+
+  Rule: 跨包只走包导出
+    Scenario: R2.1 跨包不得写相对路径
+      Given 两个不同功能包之间互引
+      When 门禁解析该 import 的目标
+      Then 目标落在发送方包目录之外即报「跨包相对路径」
+      And 生产源码里 0 条命中（测试文件按 `TEST_RE` 放宽，但目标仍须落在对端 `src/` 内）
+
+    Scenario: R2.2 跨包不得伸手进别人 src
+      Given 包清单只导出 `.`、具名入口与 `./src/*` 中的显式文件
+      When 调用方写 `@scada-kernel/src/graphics/scene.mjs` 这类深层路径
+      Then 门禁报「伸手进别人 src」
+      And 正确写法是 `@zjarlin/scada-kernel` 或它的具名导出 `./scene`
+
+  Rule: 模板与样式引用同样要能解析
+    Scenario: R2.3 悬空的 `<style src>` / `@import` 必须报红
+      Given `.vue` 的 `<style src>` `<script src>` `<template src>` 与 `.css` 的 `@import` 不是 JS import
+      When `vite:vue` 在构建期真的去读这个路径
+      Then 缺文件就是 `ENOENT`，而 `vue-tsc` 完全不报
+      And 门禁第五条把它们与 JS import 走同一套解析、同一条报错文案「模板/样式引用解析不到文件」
+      And 负样本：把 `FilterBar.vue` 的 `<style src>` 改成不存在的目录，`cli.mjs` EXIT=1 且点名该行
+      And 夹具：`boundaries.test.mjs` 有 7 条模板/样式引用用例，合计 29/29 通过
+
+  Rule: 包清单契约一致
+    Scenario: R3.1 每个包都满足同一份清单契约
+      Given 12 个 `biz/scada-*` 包
+      When 逐个读 `package.json`
+      Then 都满足 `private: true`、`type: module`、有 `version` 与中文 `description`
+      And 都导出 `.` 与 `./src/*` 且目标文件存在
+      And 都不写 `dependencies`，只用 `peerDependencies`
+
+    Scenario: R3.2 清单指向不存在的文件即失败
+      Given 有人重命名了 `exports` 指向的实现文件
+      When 运行 `node studio/scripts/feature-package-check/cli.mjs`
+      Then 第十条打印「包清单契约」类问题并以 EXIT=1 退出
+      And 旁证：`node --test studio/scripts/feature-package-check/boundaries.test.mjs` 29/29 通过
+
+  Rule: 页面归属与 URL 不变
+    Scenario: R4.1 六个菜单页面各自落在唯一功能包
+      Given 后端下发的 6 条组态菜单 `component` 未变
+      When 检查 `v-meta` 与包根 `pages.config.json`
+      Then `scada/home/index`、`scada/profile/index`、`scada/published/index` 在 `scada-runtime`
+      And `scada/symbols/index` 在 `scada-symbols`、`scada/text-to-3d/index` 在 `scada-3d`、`scada/screen/index` 在 `scada-ui`
+      And 锚点只写 `parentName` + `name`，`path` / `hidden` / `permission` / `keepAlive` 全在包根配置里
+
+    Scenario: R4.2 宿主菜单可达性仍成立
+      Given 宿主 `ui/package.json` 装了 12 个 `file:../studio/packages/biz/scada-*`
+      When 门禁第七条比对后端下发的 27 个菜单页面
+      Then 每个页面的提供方都在已安装依赖里
+      And 第八条确认每条宿主依赖都能解析到真实目录与同名包
+
+  Rule: 共用运行时源码保留一份
+    Scenario: R5.1 export * 转发只对 studio/lib 豁免
+      Given `scada-kernel/src/runtime/assets.mjs` 与 `script.mjs` 各只有一行 `export *`
+      When 门禁判断该文件是否豁免
+      Then 仅当文件内容纯为 `export *` 且每条目标都在 `studio/lib/` 下才放行
+      And 目标指向 `studio/lib` 之外、或文件里混入 `import` / 业务代码时一律报错
+
+  Rule: 拼装粒度可独立选择
+    Scenario: R6.1 三种装法都自洽
+      Given 宿主可以只装部分组态包
+      When 选择「全量」「只运行态」「只编辑器」
+      Then 全量是 `@zjarlin/scada-ui`，运行态是 `@zjarlin/scada-runtime`，编辑器是 `@zjarlin/scada-editor` + `@zjarlin/scada-kernel`
+      And 三者都不需要改图纸数据格式或后端菜单
+
+  静态验收命令（仓库根，本机可跑）：
+  ```bash
+  node docs/tools/check-feature-docs.mjs
+  node studio/scripts/feature-package-check/cli.mjs
+  node --test studio/scripts/feature-package-check/boundaries.test.mjs
+  node /tmp/scada-split/graph-after.mjs
+  git -C studio diff --check
+  ```
+
+  曾经的盲区（现已补上）：`.vue` 的 `<style src="...">` 与 `<template src="...">` 不是 JS import，
+  包级边界门禁最初不解析它们。182 首次构建就是这么抓到第一处真实缺陷的：`scada-widgets` 的 4 个页面控件
+  指向 `../../graphics/scada-theme.css`，而该文件拆包时跟着去了 `scada-editor`，
+  `vite:vue` 报 `ENOENT`、`build` EXIT=1。缺陷本身修好了（主题令牌落到最低使用方
+  `scada-widgets/src/graphics/scada-theme.css`，editor 侧改走 Vite 别名）；盲区也补上了 ——
+  门禁第十条现在解析模板/样式引用，悬空即报红，`boundaries.test.mjs` 29/29。见 README「已知边界与残留」。
+
+  运行验收（182 TeamCity，2026-11-17 已执行）：
+  ```bash
+  cd studio && corepack pnpm install --no-frozen-lockfile
+  cd ../ui && npm install
+  npm run test:scada:model    # 441/441
+  npm test                    # 591/591，0 fail，0 skip
+  npm run test:catalog        # 40/40
+  npm run verify:page-catalog # 211 条 = 目录 8 / 页面 46 / 按钮 157
+  npm run typecheck           # EXIT=0
+  npm run lint                # EXIT=0
+  npm run build               # EXIT=0（修完 <style src> 缺陷后）
+  CHROME_EXECUTABLE=/root/.cache/puppeteer/chrome/linux-156.0.8078.47/chrome-linux64/chrome \
+    npm run test:scada-packages:browser   # 15/15 PASS，VERIFY_EXIT=0
+  node scripts/verify-scada-feature-packages.mjs --self-test   # SELF-TEST PASS：故意写错包名即变红
+  ```
+  浏览器 15 条覆盖：6 条菜单页面的 `component` → 提供包归属、`scada-ui` 只剩装配壳、
+  画面工作台 DOM 带 `scada-ui` 源码位置、9 个含 `.vue` 的包都在产物里留下源码标记、
+  `scada-kernel`/`scada-host`/`scada-cad` 无 `.vue` 且 `exports["."]` 指向真实文件、
+  别名表与 `ui/package.json` 的 12 条 `file:` 依赖一致，以及停用菜单、构建里缺失的 `component`、
+  发布快照缺图纸 3 条负样本。日志：182 `/root/ci/wt-scada-split-20261117/logs/55-verify-scada.log`。

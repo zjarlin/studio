@@ -3,32 +3,30 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "SCADA 画面、大屏、流程画布与运行态前端实现（浏览器与 Electron 共用）",
+  "description": "组态装配壳：工程工作台、发布对话框与模块入口；装这一个依赖即得到画面编辑、图元作者、运行态、流程、FBD、CAD 与三维全部能力",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
+    "./module": "./src/module.ts",
     "./src/*": "./src/*",
-    "./module": "./src/module.ts"
+    "./package.json": "./package.json"
   },
   "peerDependencies": {
-    "@babel/standalone": "7.29.7",
-    "@baklavajs/core": "2.8.1",
-    "@baklavajs/engine": "2.8.1",
-    "@form-create/element-ui": "^3.2.14",
-    "@mlightcad/libredwg-web": "0.8.8",
-    "@vue/babel-plugin-jsx": "2.0.1",
+    "@element-plus/icons-vue": "^2.3.1",
+    "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/column-browser": "workspace:*",
     "@zjarlin/icon-rail": "workspace:*",
     "@zjarlin/online-openapi-ui": "workspace:*",
+    "@zjarlin/scada-editor": "workspace:*",
+    "@zjarlin/scada-flow": "workspace:*",
+    "@zjarlin/scada-host": "workspace:*",
+    "@zjarlin/scada-kernel": "workspace:*",
+    "@zjarlin/scada-runtime": "workspace:*",
+    "@zjarlin/scada-symbols": "workspace:*",
+    "@zjarlin/scada-widgets": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
-    "assert": "2.1.0",
-    "echarts": "^5.5.0",
     "element-plus": "^2.9.0",
-    "monaco-editor": "^0.57.0",
     "vue": "^3.5.0",
     "vue-router": "^4.4.5"
-  },
-  "devDependencies": {
-    "typescript": "5.9.3"
   }
 }

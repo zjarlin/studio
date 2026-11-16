@@ -9,6 +9,7 @@ import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
 import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkPageAnchorSettings, summarize, CONTRACT } from './index.mjs'
+import { checkPackageBoundaries } from './boundaries.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // 默认把「本脚本所在仓库」当作应用根：studio/scripts/<x> -> 上溯三级。
@@ -45,6 +46,12 @@ problems.push(...checkHostDependencies(appRoot).problems)
 // 否则拆包 / 缺包会让目录 URL 退回拼音，旧目录行认不到 → 停用，目录上的角色授权一并丢失。
 problems.push(...checkPageAnchorSettings(appRoot).problems)
 
+// 第十条：包级边界。上面九条都只认「带 src/views 的页面包」，组态的能力包（kernel / host /
+// widgets / fbd / cad / editor / agent / flow）一个页面都没有，一条规则都轮不到它们，
+// 而它们正是最容易坏的三处：清单漂移、跨包相对路径、伸手进别人 `src/`，外加包级成环。
+const boundaries = checkPackageBoundaries(appRoot)
+problems.push(...boundaries.problems)
+
 if (problems.length) {
   console.error(`[feature-package-check] 不合格 ${problems.length} 项：`)
   for (const p of problems) console.error(`  - ${p}`)
@@ -54,6 +61,7 @@ if (problems.length) {
 console.log(
   `[feature-package-check] 通过：${coverage.length} 个页面包都是「一个功能一个包 + 装一个依赖就完备组装」` +
     `（包清单契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用、页面锚点与目录登记 均为 0）；` +
+    `组态 ${boundaries.packages} 个功能包的包级边界（清单契约、跨包相对引用、深层 src、包级成环）无问题；` +
     `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供，` +
     `宿主声明的 studio 依赖全部可解析。`
 )

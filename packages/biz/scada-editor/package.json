@@ -1,0 +1,30 @@
+{
+  "name": "@zjarlin/scada-editor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态画面编辑器：画布、工具条、选择检查器、属性/事件/动作面板、装饰与运动编辑、组合图元保存；编辑态的唯一实现",
+  "exports": {
+    ".": "./src/graphics/DrawingCanvas.vue",
+    "./canvas": "./src/graphics/DrawingCanvas.vue",
+    "./library": "./src/graphics/IndustrialLibrary.vue",
+    "./composition": "./src/graphics/composition/render-scene.mjs",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/canvas-kernel": "workspace:*",
+    "@zjarlin/scada-agent": "workspace:*",
+    "@zjarlin/scada-fbd": "workspace:*",
+    "@zjarlin/scada-host": "workspace:*",
+    "@zjarlin/scada-kernel": "workspace:*",
+    "@zjarlin/scada-symbols": "workspace:*",
+    "@zjarlin/scada-widgets": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "element-plus": "^2.9.0",
+    "leafer-ui": "2.3.1",
+    "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2",
+    "vue-router": "^4.4.5"
+  }
+}

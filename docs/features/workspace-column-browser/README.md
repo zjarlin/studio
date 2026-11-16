@@ -16,7 +16,7 @@
 | `packages/common/column-browser/` | 分栏浏览：`items` + `path` 受控、键盘、右键事件、`columns.mjs` 纯函数 |
 | `packages/biz/scada-ui/src/workspace/explorer-tree.mjs` | 目录树纯模型：规范名、增删改、条目归属、节点生成、删除时提升子项 |
 | `packages/biz/scada-ui/src/workspace/WorkspaceExplorer.vue` | 业务包装：三个根、条目映射、右键菜单、新建/改名/移动对话框 |
-| `packages/biz/scada-ui/src/workspace/scada-asset-cache.ts` | 分栏与工坊共用一份租户资产缓存，进工作台只发一次整库 GET |
+| `packages/biz/scada-host/src/workspace/scada-asset-cache.ts` | 分栏与工坊共用一份租户资产缓存，进工作台只发一次整库 GET |
 
 两个通用包不声明任何依赖（与 `canvas-kernel` 一致），Element Plus 与图标库由宿主提供；
 `packages/common/*` 不出现画面/图元/接口这类业务名或业务参数。

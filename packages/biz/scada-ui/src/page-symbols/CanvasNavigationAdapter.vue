@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import CanvasNavigation from '../graphics/CanvasNavigation.vue'
+import CanvasNavigation from '@scada-editor/graphics/CanvasNavigation.vue'
 
 // 独立源码图元的输入输出适配，原组件源码与点击语义不变。
 const scale = ref(1)

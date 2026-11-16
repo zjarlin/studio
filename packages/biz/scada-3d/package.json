@@ -1,0 +1,22 @@
+{
+  "name": "@zjarlin/scada-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态文字生成三维：工业场景 DSL 编译、three.js 视口与工作台，外加「文字生成 3D」页面；三维呈现的唯一实现",
+  "exports": {
+    ".": "./src/views/scada/text-to-3d/index.vue",
+    "./pages": "./pages.ts",
+    "./bridge": "./src/graphics/three-bridge/bridge.mjs",
+    "./workbench": "./src/views/scada/text-to-3d/Text3dWorkbench.vue",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/scada-host": "workspace:*",
+    "@zjarlin/scada-kernel": "workspace:*",
+    "three": "0.186.1",
+    "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2"
+  }
+}

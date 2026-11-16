@@ -10,8 +10,8 @@ import {
   Setting,
   VideoPause
 } from '@element-plus/icons-vue'
-import request from '../host/request'
-import { useI18n } from '../host/i18n'
+import request from '@scada-host/host/request.ts'
+import { useI18n } from '@scada-host/host/i18n.ts'
 import QueryGuidePanel from '../capabilities/query-guide/QueryGuidePanel.vue'
 
 const { t } = useI18n()

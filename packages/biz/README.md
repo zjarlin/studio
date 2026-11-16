@@ -4,7 +4,7 @@
 授权口径、行业术语都写在这里。通用技术能力进 `common/`，平台自带的系统域进 `system/`；
 依赖方向只有一条 `biz → system | common`。
 
-当前九个包，一个功能一个包，装一条依赖就整块可用：
+当前二十个包，一个功能一个包，装一条依赖就整块可用：
 
 | 包 | 页面锚点数 | 说明 |
 | --- | --- | --- |
@@ -16,12 +16,31 @@
 | `iot-alert` | 3 | 告警配置/记录/推送人 + 实时通道 |
 | `iot-rule` | 2 | 规则引擎 + 数据桥接 |
 | `iot-workorder` | 14 | 工单历史资产（维修/保养/巡检/抄表），后端已退役、菜单已停用 |
-| `scada-ui` | 6 | 组态/大屏/流程画布 |
+| `scada-ui` | 1 | 组态装配壳：工作台、发布对话框、模块入口、页面符号适配；装它一个即得到全部组态能力 |
+| `scada-runtime` | 3 | 运行态：图纸运行器、发布页、变量历史与趋势/资产过滤/安全域；「首页」「个人中心」「已发布页面」 |
+| `scada-symbols` | 1 | 图元作者：源码包编译、图元编辑器、图元库与资产历史；「共享图库」页 |
+| `scada-3d` | 1 | 文字生成三维：工业场景 DSL 编译与 three.js 视口；「文字生成 3D」页 |
+| `scada-editor` | 0 | 画面编辑器：画布、工具条、选择检查器、属性/事件/动作面板、组合图元 |
+| `scada-widgets` | 0 | 图元插件：仪表、控件、表单、图表、导航、弹窗、告警卡与工艺值组件 |
+| `scada-agent` | 0 | 画布 AI 助手：编辑动作编排成画布工具（模型调用复用宿主 `page-agent`） |
+| `scada-flow` | 0 | 流程画布：节点式流程的编辑与呈现 |
+| `scada-fbd` | 0 | 功能块图：块模型求值引擎、连线呈现与插件定义 |
+| `scada-cad` | 0 | CAD 导入：DWG/DXF 解码、几何转换与 Worker 入口 |
+| `scada-host` | 0 | 组态宿主端口：请求客户端与身份注入、资产取数与轮询、发布页 API、词条 |
+| `scada-kernel` | 0 | 场景模型、图元目录与纯协议；零 Vue、零 HTTP、零路由 |
+
+组态已按功能拆成 12 个包（上表后 12 行）：依赖方向只允许向下 `scada-kernel ← scada-host ← 各功能包 ← scada-ui`，
+装 `scada-ui` 仍是完整组态（装配壳，peer 依赖其余 11 个），只装 `scada-runtime` 就是运行态，只装
+`scada-editor` + `scada-kernel` 是可嵌入编辑器；6 个菜单页面的 `component`、URL 与 `v-meta` 锚点逐字未变。
+第 10 条门禁 `studio/scripts/feature-package-check/boundaries.mjs` 管包清单契约、跨包相对路径、伸手进别人
+`src/*`、包级成环与模板/样式引用可解析（`.vue` 的 `<style src>` / `.css` 的 `@import` 写错在构建期就是
+`ENOENT`，`vue-tsc` 不报）。规格见 [Studio 组态功能包](../../docs/features/scada-feature-packages/README.md)。
 
 本轮从改造前的单个 `iot` 包拆出五个新包（`iot-data` / `iot-overview` / `iot-assembly` / `iot-driver` / `iot-workorder`），`biz/iot` 自身只剩「产品与设备」；`iot-alert` / `iot-rule` 更早拆出。拆分只搬目录、不改组件路径：
 后端菜单 `component`、`v-meta:id`、页面 `path` 全部保持原值，所以「宿主装哪些包」是独立决定，
 不会改任何一个既存 URL。门禁 `node studio/scripts/feature-package-check/cli.mjs` 会拦住
-「拆了一半」的中间态（包清单契约、依赖声明、跨切片直连、悬空引用、宿主菜单可达、页面锚点与目录登记）。
+「拆了一半」的中间态（包清单契约、依赖声明、跨切片直连、悬空引用、宿主菜单可达、页面锚点与目录登记），
+第十条再管组态能力包的包级边界（清单契约、跨包相对路径、深层 `src`、包级成环、模板/样式引用可解析）。
 
 ## 新业务默认在这开包，而且先只开「最小可用页面」
 

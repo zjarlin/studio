@@ -71,7 +71,7 @@ NODE_OPTIONS=--max-old-space-size=8192 corepack pnpm exec vite build --mode deve
 
 属性与界面贡献已在真实图库消费；运行动作通过 `action` emit 交给宿主。工业插件为图库宿主显式装配，内核仍无行业默认注册。编译通过不代表浏览器交互已验收。
 
-HTML、模板、SVG、Vue 原始源码、路径及取值脚本均不设字符数上限，实时内联脚本不截断。Vue 编译只在宿主侧进行，内核保留 `html.vueSource` 或 `html.sourcePackage` 供编辑并消费 `html.source` 运行产物。多文件源码包的唯一前端数据契约与校验在 `src/template/source-package.mjs`：版本、入口、依赖与文件集，限定 128 文件、单文件 128 KiB、总源码 768 KiB；该新增包边界不改变旧单文件源码规则。`dependencies` 描述 Vue/ECharts 宿主运行时；`npmDependencies` 另存包名到精确版本的映射，不能覆盖 Vue/ECharts 单例。npm 编译入口是 `packages/biz/scada-ui/src/graphics/symbol-source-package/index.mjs` 的 `compileSourcePackageWithNpm`，编译时解析依赖并内联运行产物，不能把 npm CDN 变成图元运行时网络能力。源码或依赖变化后必须重新编译，失败不得保存旧产物。
+HTML、模板、SVG、Vue 原始源码、路径及取值脚本均不设字符数上限，实时内联脚本不截断。Vue 编译只在宿主侧进行，内核保留 `html.vueSource` 或 `html.sourcePackage` 供编辑并消费 `html.source` 运行产物。多文件源码包的唯一前端数据契约与校验在 `src/template/source-package.mjs`：版本、入口、依赖与文件集，限定 128 文件、单文件 128 KiB、总源码 768 KiB；该新增包边界不改变旧单文件源码规则。`dependencies` 描述 Vue/ECharts 宿主运行时；`npmDependencies` 另存包名到精确版本的映射，不能覆盖 Vue/ECharts 单例。npm 编译入口是 `packages/biz/scada-symbols/src/graphics/symbol-source-package/index.mjs` 的 `compileSourcePackageWithNpm`，编译时解析依赖并内联运行产物，不能把 npm CDN 变成图元运行时网络能力。源码或依赖变化后必须重新编译，失败不得保存旧产物。
 
 预览通过 `sanitizeHtmlSymbolLive` 保留内联脚本，再交给 `htmlLiveDocument` 与 `sandbox="allow-scripts"` iframe；`runtimeScripts` 只接受宿主提供的可信同源资源，它们按需生成 CSP `script-src`，作者代码本身仍不能联网；静态快照继续使用 `sanitizeHtmlSymbol`。两条路径均保留 SVG 定义、渐变、滤镜和复用。npm 包并非全部兼容：动态执行、平台 API 和超预算依赖应明确报错，不能截断源码或放宽 iframe 权限来冒充支持。
 

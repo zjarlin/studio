@@ -1,5 +1,5 @@
-import request from '../host/request'
-import type { FlowDocument } from '../flow/flow-graph.mjs'
+import request from '@scada-host/host/request.ts'
+import type { FlowDocument } from '@scada-kernel/flow/flow-graph.mjs'
 
 // 流程编排的宿主适配层：把租户内的流程资产接口包装成 FlowEditor 需要的窄接口。
 // 流程归属当前租户，与画面/大屏/变量共用同一套资产存储与并发修订，

@@ -58,7 +58,7 @@ declare module 'vue-router' {
     /**
      * 该路由实际挂载的组件名（与构建产物 `virtual:page-catalog` 的 key 一致）。
      * 跨页面跳转只认「同一组件 + 末段页面标识」的真实已注册路由，不按约定路径拼接。
-     * 读：`biz/scada-ui/src/published-pages/PublishedPage.vue`（发布页跨图纸导航）。
+     * 读：`biz/scada-runtime/src/published-pages/PublishedPage.vue`（发布页跨图纸导航）。
      */
     pageComponent?: string
   }

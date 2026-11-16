@@ -1,0 +1,9 @@
+{
+  "$schema": "../../common/permission-meta/pages.config.schema.json",
+  "pages": {
+    "scada/symbols/index": {
+      "permission": "scada:symbol:access",
+      "keepAlive": false
+    }
+  }
+}

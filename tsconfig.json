@@ -51,7 +51,23 @@
       "@iot-workorder/*": ["packages/biz/iot-workorder/src/*"],
       "@iot-data/*": ["packages/biz/iot-data/src/*"],
       "@iot/*": ["packages/biz/iot/src/*"],
+      // 组态功能包（一个功能一个包）：11 个能力包 + 装配壳。
+      "@scada-kernel/*": ["packages/biz/scada-kernel/src/*"],
+      "@scada-host/*": ["packages/biz/scada-host/src/*"],
+      "@scada-widgets/*": ["packages/biz/scada-widgets/src/*"],
+      "@scada-symbols/*": ["packages/biz/scada-symbols/src/*"],
+      "@scada-fbd/*": ["packages/biz/scada-fbd/src/*"],
+      "@scada-cad/*": ["packages/biz/scada-cad/src/*"],
+      "@scada-editor/*": ["packages/biz/scada-editor/src/*"],
+      "@scada-agent/*": ["packages/biz/scada-agent/src/*"],
+      "@scada-3d/*": ["packages/biz/scada-3d/src/*"],
+      "@scada-flow/*": ["packages/biz/scada-flow/src/*"],
+      "@scada-runtime/*": ["packages/biz/scada-runtime/src/*"],
       "@scada/*": ["packages/biz/scada-ui/src/*"],
+      // 组态包引用的平台源码浅别名（与 ui/vite.config.ts 同口径）。
+      "@canvas-kernel/*": ["packages/common/canvas-kernel/src/*"],
+      "@page-agent": ["packages/common/page-agent/index.ts"],
+      "@page-agent/*": ["packages/common/page-agent/*"],
       "@studio/*": ["packages/*"],
       // 分栏浏览 / 根级导轨：独立原子功能包，宿主与其它包都按包名引用。
       "@zjarlin/column-browser": ["packages/common/column-browser/src/index.ts"],
@@ -92,6 +108,19 @@
   ],
   "exclude": [
     "**/node_modules",
+    // 组态 11 个能力包同样交给宿主 typecheck（`@/` 与自动导入只在宿主成立）。
+    // 装配壳 scada-ui 仍是本仓本地检查对象：它的 module.ts 是装配契约的唯一实现。
+    "packages/biz/scada-kernel",
+    "packages/biz/scada-host",
+    "packages/biz/scada-widgets",
+    "packages/biz/scada-symbols",
+    "packages/biz/scada-fbd",
+    "packages/biz/scada-cad",
+    "packages/biz/scada-editor",
+    "packages/biz/scada-agent",
+    "packages/biz/scada-3d",
+    "packages/biz/scada-flow",
+    "packages/biz/scada-runtime",
     "packages/biz/iot",
     "packages/biz/iot-alert",
     "packages/biz/iot-rule",

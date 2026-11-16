@@ -15,10 +15,10 @@ const jsxPlugin = require('@vue/babel-plugin-jsx')
 const jsxTransform = (code, filename) => babel.transformSync(code, { filename, configFile: false, babelrc: false, plugins: [jsxPlugin] }).code
 const vueRuntime = fs.readFileSync(path.join(root, 'ui/node_modules/vue/dist/vue.runtime.global.prod.js'), 'utf8')
 const load = (name) => import(pathToFileURL(path.join(root, name)))
-const { compileSourcePackageWithNpm, createNpmResolver } = await load('studio/packages/biz/scada-ui/src/graphics/symbol-source-package/index.mjs')
-const { symbolContentFromHtml } = await load('studio/packages/biz/scada-ui/src/graphics/symbol-editor/symbol-html-model.mjs')
-const { validateSymbolDefinition } = await load('studio/packages/biz/scada-ui/src/graphics/catalog.mjs')
-const { emptyScene, validateScene } = await load('studio/packages/biz/scada-ui/src/graphics/scene.mjs')
+const { compileSourcePackageWithNpm, createNpmResolver } = await load('studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/index.mjs')
+const { symbolContentFromHtml } = await load('studio/packages/biz/scada-symbols/src/graphics/symbol-editor/symbol-html-model.mjs')
+const { validateSymbolDefinition } = await load('studio/packages/biz/scada-kernel/src/graphics/catalog.mjs')
+const { emptyScene, validateScene } = await load('studio/packages/biz/scada-kernel/src/graphics/scene.mjs')
 const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8'))
 const adapted = process.argv[4] === 'adapted'
 const selected = process.argv[5]

@@ -1,0 +1,249 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useI18n } from '@scada-host/host/i18n.ts'
+import type { DrawingBinding } from '@scada-kernel/graphics/scene.mjs'
+import { parseValuePath } from '@zjarlin/online-openapi-ui/api-value.mjs'
+import { API_SCRIPT_MAX } from '@scada-kernel/graphics/scene.mjs'
+import { parse } from '@scada-kernel/runtime/script.mjs'
+import { ApiFieldProbe } from '@zjarlin/online-openapi-ui'
+import { invokeProjectApi } from '@scada-host/project-assets/api-polling.ts'
+
+// 接口取值配置：接口资产 + 取值方式（字段路径 / 取值脚本）+ 有效期。
+//「试读选字段」由 ApiFieldProbe 承担（试读请求、变量 JSON、字段清单都在那里），
+// 这里只负责把选中的路径写回绑定；绑定整体（单位、小数位、告警值）仍由容器渲染。
+const props = defineProps<{
+  /** 接口摘要；`logic` 是资产里声明的调用逻辑源码，有它时取值路径读的是逻辑产出的变量表。 */
+  apis: { code: string; name: string; logic?: string }[]
+  binding?: DrawingBinding
+  editing: boolean
+}>()
+const emit = defineEmits<{ update: [binding: DrawingBinding] }>()
+const { t } = useI18n()
+
+const api = computed(() => props.binding?.api)
+const code = computed(() => api.value?.code ?? '')
+const mode = computed<'path' | 'script'>(() => (api.value?.script ? 'script' : 'path'))
+const path = computed(() => api.value?.path ?? '')
+const script = computed(() => api.value?.script ?? '')
+// 有调用逻辑时 data 是「逻辑产出的变量表」而不是原始响应体，默认路径随之改变：
+// 逻辑返回标量时会归一成 `{ value }`，所以 `value` 才是那个场景下的正确默认值。
+const hasLogic = computed(() => Boolean(props.apis.find((item) => item.code === code.value)?.logic))
+// 旧绑定默认写的是 `data`；接口后来加了逻辑，这条路径就读不到东西了，提示一键改。
+const staleLogicPath = computed(
+  () => hasLogic.value && (path.value.trim() === '' || path.value.trim() === 'data')
+)
+const pathInvalid = computed(() => Boolean(path.value) && parseValuePath(path.value) === null)
+// 至少一种取值方式：清空路径且没写脚本时给出提示，不让保存后变成「配了却不生效」。
+const incomplete = computed(() => Boolean(api.value) && !path.value.trim() && !script.value.trim())
+
+function patch(next: { path?: string; script?: string; maxAgeMillis?: number }) {
+  if (!props.binding?.api) return
+  emit('update', { ...props.binding, api: { ...props.binding.api, ...next } })
+}
+
+function chooseCode(value: string) {
+  const current = props.binding
+  if (!value) {
+    emit('update', {
+      unit: current?.unit ?? '',
+      decimals: current?.decimals ?? 2,
+      maxAgeMillis: current?.maxAgeMillis ?? 15000,
+      runningValue: '',
+      alarmValue: ''
+    } as DrawingBinding)
+    return
+  }
+  const asset = props.apis.find((item) => item.code === value)
+  emit('update', {
+    api: { code: value, path: asset?.logic ? 'value' : 'data', maxAgeMillis: 30000 },
+    unit: current?.unit ?? '',
+    decimals: current?.decimals ?? 2,
+    maxAgeMillis: current?.maxAgeMillis ?? 15000,
+    runningValue: '',
+    alarmValue: ''
+  })
+}
+
+function chooseMode(value: 'path' | 'script') {
+  if (value === 'script') patch({ path: path.value || 'data' })
+  else patch({ script: '' })
+}
+
+function changePath(value: string) {
+  const text = value.trim()
+  if (text && !parseValuePath(text)) return
+  patch({ path: text })
+}
+
+/** 试读里点中的字段直接写进取值路径；仍走同一条 patch，不旁路校验。 */
+function pickField(value: string) {
+  changePath(value)
+}
+
+// 语法用运行期同一份解释器校验：编辑器报的错就是保存后运行会遇到的错，不会两套规则。
+const scriptError = ref('')
+// 切换接口或绑定被外部替换后，旧的语法错误不再对应当前脚本，先清空再按新内容校验。
+watch(code, () => {
+  scriptError.value = ''
+})
+function changeScript(value: string) {
+  scriptError.value = ''
+  if (value.trim()) {
+    try {
+      parse(value)
+    } catch (cause) {
+      scriptError.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
+  patch({ script: value })
+}
+</script>
+
+<template>
+  <template v-if="apis.length">
+    <label>
+      {{ t('scada.bindingApi') }}
+      <ElSelect
+      :teleported="false"
+        :model-value="code"
+        :placeholder="t('scada.bindingApi')"
+        clearable
+        filterable
+        :disabled="!editing"
+        @change="chooseCode"
+      >
+        <ElOption
+          v-for="item in apis"
+          :key="item.code"
+          :value="item.code"
+          :label="item.name + ' · ' + item.code"
+        />
+      </ElSelect>
+    </label>
+    <template v-if="api">
+      <label>
+        {{ t('scada.bindingApiMode') }}
+        <ElSelect
+      :teleported="false"
+          :model-value="mode"
+          :disabled="!editing"
+          @change="chooseMode"
+        >
+          <ElOption :label="t('scada.bindingApiModePath')" value="path" />
+          <ElOption :label="t('scada.bindingApiModeScript')" value="script" />
+        </ElSelect>
+      </label>
+      <p v-if="hasLogic" class="api-logic-note" data-testid="api-logic-note">
+        该接口配置了调用逻辑，取值路径读的是逻辑产出的变量表（如 <code>total</code>）。
+        <button
+          v-if="staleLogicPath"
+          type="button"
+          :disabled="!editing"
+          data-testid="api-logic-path-fix"
+          @click="changePath('value')"
+        >
+          改为 value
+        </button>
+      </p>
+      <template v-if="mode === 'path'">
+        <label>
+          {{ t('scada.bindingApiPath') }}
+          <input
+            :value="path"
+            :disabled="!editing"
+            maxlength="200"
+            placeholder="data.trend[0].value"
+            @change="changePath(($event.target as HTMLInputElement).value)"
+          />
+          <small v-if="pathInvalid">{{ t('scada.bindingApiPathInvalid') }}</small>
+        </label>
+        <!-- 试读不放进 label：点字段按钮不该触发「聚焦路径输入框」的标签语义。 -->
+        <ApiFieldProbe
+          :code="code"
+          :current-path="path"
+          :invoke="({ code: target, variables }) => invokeProjectApi(target, variables)"
+          @pick="pickField"
+        />
+      </template>
+      <label v-else>
+        {{ t('scada.bindingApiScript') }}
+        <textarea
+          :value="script"
+          :disabled="!editing"
+          :maxlength="API_SCRIPT_MAX"
+          rows="6"
+          spellcheck="false"
+          placeholder="total = 0&#10;for i = 0 to Count(data.rows) - 1&#10;  total = total + data.rows[i].value&#10;next&#10;value = total"
+          @change="changeScript(($event.target as HTMLTextAreaElement).value)"
+        />
+        <small>{{ t('scada.bindingApiScriptHint') }}</small>
+      </label>
+      <label>
+        {{ t('scada.bindingApiFreshness') }}
+        <input
+          type="number"
+          min="1000"
+          max="3600000"
+          :value="api.maxAgeMillis"
+          :disabled="!editing"
+          @change="patch({ maxAgeMillis: Number(($event.target as HTMLInputElement).value) })"
+        />
+      </label>
+      <p v-if="scriptError" role="alert">{{ t('scada.bindingApiScriptFailed') }}：{{ scriptError }}</p>
+      <p v-else-if="incomplete" role="alert">{{ t('scada.bindingApiPathOrScript') }}</p>
+    </template>
+  </template>
+</template>
+
+<style scoped>
+.api-logic-note {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #1d3348;
+  color: #9fb4c7;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.api-logic-note button {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border: 1px solid #ffffff22;
+  border-radius: 4px;
+  background: #142334;
+  color: #dce8f3;
+  font: inherit;
+  cursor: pointer;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+input,
+textarea {
+  padding: 6px;
+  border: 1px solid #ffffff22;
+  border-radius: 4px;
+  background: #142334;
+  color: #dce8f3;
+  font-family: inherit;
+}
+textarea {
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+small {
+  color: #9fb4c7;
+  font-size: 11px;
+  line-height: 1.5;
+}
+p {
+  margin: 0;
+  color: #fbbf24;
+  font-size: 12px;
+}
+</style>

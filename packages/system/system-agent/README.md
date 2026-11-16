@@ -8,7 +8,7 @@
 
 | 页面 | 组件 | 路由 | `v-meta` 组件名 |
 | --- | --- | --- | --- |
-| 模型配置 | [llm/config/index.vue](src/views/system/llm/config/index.vue) | `/system/llm/config` | `SystemLlmConfig` |
+| 模型配置 | [llm/config/index.vue](src/views/system/lm/config/index.vue) | `/system/llm/config` | `SystemLlmConfig` |
 
 单文件 576 行，页内两个标签页：
 

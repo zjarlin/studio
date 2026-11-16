@@ -1,22 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import GlobalSymbolLibrary from '../graphics/symbol-library/GlobalSymbolLibrary.vue'
-import { mergeGlobalSymbols } from '../graphics/symbol-library/global-symbols'
+import GlobalSymbolLibrary from '@scada-symbols/graphics/symbol-library/GlobalSymbolLibrary.vue'
+import { mergeGlobalSymbols } from '@scada-symbols/graphics/symbol-library/global-symbols.ts'
 import { ApiLibraryPanel, type ApiLibraryPorts } from '@zjarlin/online-openapi-ui'
-import { saveScadaAsset, archiveScadaAsset } from '../api/scadaApi'
-import { invokeProjectApi } from '../project-assets/api-polling'
-import { prepareApiLogic, runApiLogic } from '../project-assets/api-logic'
-import MonacoTemplateEditor from '../graphics/symbol-editor/MonacoTemplateEditor.vue'
-import request from '../host/request'
-import { canvasIdentity, canvasIdentityRevision } from '../host/identity'
-import type { ScadaResource } from './view-store'
+import { saveScadaAsset, archiveScadaAsset } from '@scada-host/api/scadaApi.ts'
+import { invokeProjectApi } from '@scada-host/project-assets/api-polling.ts'
+import { prepareApiLogic, runApiLogic } from '@scada-host/project-assets/api-logic.ts'
+import MonacoTemplateEditor from '@scada-symbols/graphics/symbol-editor/MonacoTemplateEditor.vue'
+import request from '@scada-host/host/request.ts'
+import { canvasIdentity, canvasIdentityRevision } from '@scada-host/host/identity.ts'
+import type { ScadaResource } from '@scada-host/workspace/view-store.ts'
 import {
   applyScadaAssets,
   loadScadaAssets,
   resetScadaAssets,
   scadaAssetsState
-} from './scada-asset-cache'
-import type { WorkshopTab } from './contracts'
+} from '@scada-host/workspace/scada-asset-cache.ts'
+import type { WorkshopTab } from '@scada-host/workspace/contracts.ts'
 
 // 「工作台」正文：图元工坊与接口库的页签切换已经上移到宿主顶栏，
 // 这里只按当前页签展示对应实现，不再自己画一条页签栏（同一动作只留一个可见入口）。

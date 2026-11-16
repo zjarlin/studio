@@ -11,16 +11,16 @@ import {
 } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { useI18n } from '../host/i18n'
-import { canvasWorkspaceCapabilities } from './capabilities'
-import type { EditorMode, WorkshopTab, WorkspaceTool } from './contracts'
+import { useI18n } from '@scada-host/host/i18n.ts'
+import { canvasWorkspaceCapabilities } from '@scada-host/workspace/capabilities.ts'
+import type { EditorMode, WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts.ts'
 import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
 import { assetQuery, compactQuery, sameQuery } from './query-sync.mjs'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
 import { emptyExplorerTree, normalizeExplorerTree, type ExplorerTree } from './explorer-tree.mjs'
 import { useRuntimeFullscreen } from './useRuntimeFullscreen'
-import request from '../host/request'
-import type { DrawingScene } from '../graphics/scene.mjs'
+import request from '@scada-host/host/request.ts'
+import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import {
   desktopState,
   scadaClient,
@@ -29,9 +29,9 @@ import {
   type ScadaView,
   type ScadaViewState,
   type ScadaViewTemplate
-} from './desktop'
+} from '@scada-host/workspace/desktop.ts'
 
-export type { EditorMode, WorkshopTab, WorkspaceTool } from './contracts'
+export type { EditorMode, WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts.ts'
 const allTools: WorkspaceTool[] = [
   'views',
   'drawing',

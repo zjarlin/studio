@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import Pagination from '../../../../common/ui-kit/src/components/Pagination/index.vue'
+import { Pagination } from '@ui-kit/components/Pagination'
 import 'element-plus/theme-chalk/el-pagination.css'
 import 'element-plus/theme-chalk/el-select.css'
 import 'element-plus/theme-chalk/el-input.css'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { emptyScene, applyDrawingCommands } from '../graphics/scene.mjs'
+import { emptyScene, applyDrawingCommands } from '../../../scada-kernel/src/graphics/scene.mjs'
 import { drawingPreviewSvg } from './drawing-preview.mjs'
 
 const node = (symbol, config = {}) => ({ id: 'node1', symbol, x: 30, y: 30, scale: 1, rotation: 0, state: 'idle', label: '', config })

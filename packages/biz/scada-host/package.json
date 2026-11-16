@@ -1,0 +1,24 @@
+{
+  "name": "@zjarlin/scada-host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态宿主端口：画布请求客户端与身份注入、工程资产取数与轮询、能力边界、发布页 API、词条包；只定契约不装界面",
+  "exports": {
+    ".": "./src/api/http.ts",
+    "./api": "./src/api/scadaApi.ts",
+    "./i18n": "./src/i18n/messages.ts",
+    "./host": "./src/host/identity.ts",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/canvas-kernel": "workspace:*",
+    "@zjarlin/online-openapi-ui": "workspace:*",
+    "@zjarlin/scada-kernel": "workspace:*",
+    "typescript": ">=6.0.3 <6.1.0",
+    "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2",
+    "vue-router": "^4.4.5"
+  }
+}

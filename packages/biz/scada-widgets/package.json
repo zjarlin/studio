@@ -1,0 +1,25 @@
+{
+  "name": "@zjarlin/scada-widgets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态图元插件：仪表、控件、表单、图表、导航、弹窗、告警卡与工艺值组件的实现与注册表；不含编辑器命令",
+  "exports": {
+    ".": "./src/graphics/symbol-components.mjs",
+    "./symbols": "./src/graphics/symbol-components.mjs",
+    "./plugins": "./src/plugins/widget-kit.mjs",
+    "./workspace": "./src/workspace/symbol-plugins.ts",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "@form-create/element-ui": "^3.3.6",
+    "@zjarlin/canvas-kernel": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "echarts": "^5.5.0",
+    "element-plus": "^2.9.0",
+    "leafer-ui": "2.3.1",
+    "vue": "^3.5.0"
+  }
+}

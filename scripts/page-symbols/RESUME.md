@@ -312,7 +312,7 @@ SHA256：`bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`。
 
 ### 2026-11-14 19:07 首页概览多文件图元样例
 
-- 在 `studio/packages/biz/scada-ui/src/graphics/symbol-source-package/examples/home-overview/` 完成 7 文件源码包：`Main.vue`、3 个子 Vue 组件、`AppIcon.vue`、`home-content.ts`、`home.css`。设计视口 `1024×640`。
+- 在 `studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/examples/home-overview/` 完成 7 文件源码包：`Main.vue`、3 个子 Vue 组件、`AppIcon.vue`、`home-content.ts`、`home.css`。设计视口 `1024×640`。
 - 图标依赖精确锁定 `@element-plus/icons-vue@2.3.1`；编译期静态内联并写入版本与 SHA256 锁，运行期不发 npm/CDN 请求。
 - 新增 `ui/scripts/home-overview-symbol/` 与 `ui/scripts/verify-home-overview-symbol.mjs`，走真实多文件编译、`DrawingCanvas`、`HtmlLiveLayer` 和沙箱 iframe，不是直接挂载 Vue 源组件。
 - 浏览器验收 6/6：1024×640 沙箱、三卡与 npm 图标、三列布局与无文字重叠、真实点击回传 `CHANGE open`、零页面/console/外网错误、卸载回收 iframe。

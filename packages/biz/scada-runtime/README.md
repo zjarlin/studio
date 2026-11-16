@@ -1,0 +1,87 @@
+# 运行态与发布页功能包（@zjarlin/scada-runtime）
+
+「图纸跑起来」的那一半：运行态画面（`ProjectDrawing`，绑定实时读数、轮询接口资产、表单仓库、
+点击弹窗）、发布快照页与组件事件（`PublishedPage`）、变量/函数资产与运行控制、变量历史、
+以及三个页面（首页、个人中心、已发布页面）。趋势、资产检索、安全域三块纯能力也在这里。
+
+单独成包的理由是**它会被「只读宿主」单独安装**：发布出去的页面只需要运行器，不需要画布编辑器
+的属性面板与图元编译器。把它留在 `scada-ui` 里，每个对外发布页都要连带下载整套编辑依赖；
+反过来编辑器不依赖运行器，`scada-editor` 与 `scada-runtime` 只有 `IndustrialLibrary` 这一处交集。
+
+## 目录
+
+| 路径 | 职责 |
+| --- | --- |
+| `src/project-assets/ProjectDrawing.vue` | **运行态画面**：包 `IndustrialLibrary` 为 `mode: 'run'`，注入读数、运行事件、数据绑定、表单仓库与三维场景 |
+| `src/project-assets/DrawingBindingDialog.vue` `DrawingPointBinding.vue` `DrawingApiBinding.vue` `ResourceBindingEditor.vue` | 数据绑定三入口：设备点位 / 租户变量 / 接口资产 |
+| `src/project-assets/ProjectResources.vue` | 变量与函数资产表（`kind: 'VARIABLE' | 'FUNCTION'`），含取数与保存 |
+| `src/project-assets/VariableRuntimeControls.vue` `VariableHistory.vue` `ResourcePreview.vue` | 变量运行开关/周期/保留天数、历史查询、资源预览 |
+| `src/project-assets/variable-runtime.ts` `pageDataProvider.ts` `layoutWidgets.ts` | 运行读数模型、页面控件取数仓库、布局图元的子请求 |
+| `src/published-pages/PublishedPage.vue` | 发布快照页：按 `code` 解析唯一发布页，渲染不可变快照，不读草稿 |
+| `src/published-pages/component-events.mjs` | 组件事件：`componentEvent`、`homeOpenTarget`、`homeOverviewRoutes`（纯函数，有本机用例） |
+| `src/capabilities/trend/trend.mjs` | 趋势与历史回放的纯计算（数值/布尔/数字串才可绘，其余视为断点） |
+| `src/capabilities/asset-filter/asset-filter.mjs` | 位号与函数的检索排序（词元「与」匹配，一个租户最多 1000 条） |
+| `src/capabilities/security-scope/security-scope.mjs` | 安全域判定与审计留痕（点、电子签名、配方、窗口对象等作用域） |
+| `src/components/Echart.vue` | 运行态图表组件（只注册用到的图表与组件） |
+| `src/views/scada/home/index.vue` `profile/index.vue` `published/index.vue` | 三个页面，见下表 |
+
+## 页面
+
+| 页面 | 组件路径 | `v-meta` | 说明 |
+| --- | --- | --- | --- |
+| 首页 | `src/views/scada/home/index.vue`（`ApplicationHome`） | `name: '首页'`（**无 `parentName`**，顶层菜单） | 渲染 `PublishedPage` 的快照 `code="home_overview"` |
+| 个人中心 | `src/views/scada/profile/index.vue`（`ApplicationProfile`） | `name: '个人中心'`（**无 `parentName`**） | 渲染 `code="profile"` |
+| 已发布页面 | `src/views/scada/published/index.vue`（`ScadaPublishedPage`） | `parentName: '组态'`、`name: '已发布页面'` | `code` 取路由末段，菜单被移动后仍能命中唯一发布页 |
+
+页面锚点只有 `parentName` + `name`：目录 URL 归宿主 `ui/pages.config.json` 的 `directories`
+（`组态 → /scada`）；页面自身的 `path` / `hidden` / `permission` / `keepAlive` 写在**本包根**的
+`pages.config.json`（`scada/home/index` → `path: /home` + `permission: scada:page:home_overview:view`；
+`scada/profile/index` → `path: /profile` + `permission: scada:page:profile:view`；
+`scada/published/index` → `hidden: true`；三者 `keepAlive: false`）。
+
+## 依赖
+
+| 依赖 | 形式 | 说明 |
+| --- | --- | --- |
+| `@zjarlin/scada-editor` | `peerDependencies` | 运行态复用 `IndustrialLibrary`（`mode: 'run'`）与 `useDrawingRuntimeEvents` |
+| `@zjarlin/scada-host` | `peerDependencies` | 运行/发布端点、资产接口、身份、表单提交、词条（本包引用最多） |
+| `@zjarlin/scada-kernel` | `peerDependencies` | 读数、运行态仓库、数据绑定、脚本、场景校验 |
+| `@zjarlin/scada-widgets` | `peerDependencies` | 图元插件清单与页面控件图元 |
+| `@zjarlin/scada-symbols` | `peerDependencies` | 全局图元的合并入口（`mergeGlobalSymbols`） |
+| `@zjarlin/canvas-kernel` | `peerDependencies` | 画布事件、插件类型、页面控件请求形状 |
+| `@zjarlin/online-openapi-ui` | `peerDependencies` | 接口资产的变量校验规则 |
+| `echarts` `element-plus` | `peerDependencies` | 图表与界面 |
+| `vue` `vue-router` | `peerDependencies` | 组件与路由（`PublishedPage` 按已注册路由跳转） |
+
+方向：**只能依赖 `scada-editor` / `scada-host` / `scada-kernel` / `scada-widgets` / `scada-symbols`**。
+`scada-editor` 不依赖本包；`scada-ui` 依赖本包但不反向。
+
+## 边界
+
+- 不做编辑：不出现属性面板、图元编译器、撤销栈；编辑在 `scada-editor` / `scada-symbols`。
+- 不做存储：读数、历史、发布快照全部经 `scada-host` 的端点，本包不写 URL 常量（`code` 由路由给出）。
+- 不做第二个执行引擎：运行事件与脚本执行沿用 kernel 的解释器与服务端 `RUN_SCRIPT`。
+- 不写数据副本：图纸只保存绑定的资源编码、记录主键、字段与时间范围，不保存数据值、地址或凭据。
+- 不做菜单拼接：`OPEN_SCREEN` 只按**已注册路由**跳转，不拼 `/scada/published/<code>`；未授权/未发布/歧义/无菜单
+  都保留当前运行器并给页内提示。
+- 不做全屏/水印等宿主外观：由装配壳提供。
+
+## 验收
+
+```bash
+cd /Users/zjarlin/projects/water-treatment
+node --test studio/packages/biz/scada-runtime/src/published-pages/component-events.test.mjs
+```
+
+本机最近一次实测：`# pass 2 / fail 0`。其余能力是纯函数但只在宿主脚本中被断言，
+浏览器与接口契约验证在 182 TeamCity 执行：
+
+| 内容 | 命令 |
+| --- | --- |
+| 类型检查与全量前端测试 | `cd ui && npm run typecheck && npm test` |
+| 发布页与页面符号 | `cd ui && npm run verify:page-catalog`、`npm run test:page-symbol-assets:browser` |
+| 首页快照 | `cd ui && npm run verify:home-overview-symbol && npm run verify:home-overview-menu` |
+| 个人中心 | `cd ui && npm run test:profile-canvas:browser` |
+| 数据绑定 | `cd ui && npm run test:data-binding && npm run verify:data-binding` |
+
+本机不安装 `studio` 依赖、不构建，因此只有上表的纯函数结果可贴。

@@ -1,4 +1,4 @@
-import type { ScadaView } from './desktop'
+import type { ScadaView } from '@scada-host/workspace/desktop.ts'
 
 export function openDrawingScreen(
   views: ScadaView[],

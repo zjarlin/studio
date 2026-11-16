@@ -1,0 +1,16 @@
+import type { CanvasEventType } from '@canvas-kernel/events/event-map.d.mts'
+import type { EventPayload } from '@canvas-kernel/plugin/types.d.mts'
+import type { DrawingScene } from './scene.mjs'
+
+export function createDrawingInteractionEvents(options: {
+  dispatch(type: CanvasEventType, nodeId: string, value?: unknown): void
+  schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>
+  cancel?: (timer: ReturnType<typeof setTimeout>) => void
+}): {
+  configure(active: boolean, scene: DrawingScene | undefined): void
+  pointer(payload: EventPayload): void
+  keydown(event: KeyboardEvent): boolean
+  keyup(event: KeyboardEvent): boolean
+  releaseAll(): void
+  dispose(): void
+}

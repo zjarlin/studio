@@ -1,9 +1,8 @@
 {
   "$schema": "../../common/permission-meta/pages.config.schema.json",
   "pages": {
-    "scada/home/index": { "path": "/home", "permission": "scada:page:home_overview:view", "keepAlive": false },
-    "scada/profile/index": { "path": "/profile", "permission": "scada:page:profile:view", "keepAlive": false },
-    "scada/published/index": { "hidden": true, "keepAlive": false },
-    "scada/symbols/index": { "permission": "scada:symbol:access", "keepAlive": false }
+    "scada/screen/index": {
+      "keepAlive": false
+    }
   }
 }

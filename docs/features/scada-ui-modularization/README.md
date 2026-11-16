@@ -1,11 +1,19 @@
 # SCADA UI 模块化规划
 
+本主题的拆包部分已由 [scada-feature-packages](../scada-feature-packages/README.md) 实施；本页保留 CodeQL 可达性基线与原始规划，不再作为待办。
+
 负责人：@owner-canvas。范围：`studio/packages/biz/scada-ui` 的模块边界、依赖方向与后续拆包路线。
 规格：[scada-ui-modularization.feature](./scada-ui-modularization.feature)。
 
-本主题目前**只有规划，没有实现大拆分**。本轮完成的是 CodeQL 可达性分析、模块聚类判断、IoT assembly 目录重排和三组已被证据确认的 import cycle 消除；`scada-ui` 的 core、authoring、workspace 与 published runtime 仍是后续工作，不能把本页当作已实施记录。
+本页记录的是拆分**之前的**规划与 CodeQL 可达性基线：模块聚类判断、IoT assembly 目录重排和三组已被证据确认的
+import cycle 消除。实际拆包（12 个功能包、包级边界门禁）已在 [scada-feature-packages](../scada-feature-packages/README.md) 完成，
+本页的结论与目标边界表只作为当时的判断依据保留，不再当作待办清单。
 
 不做：本轮不改 SCADA 运行行为、不移动 `scada-ui` 的大目录、不拆 workspace 包、不替换现有图元协议，也不把目录改名当成模块边界完成。
+
+[`scada-ui-modularization.feature`](./scada-ui-modularization.feature) 的 `@planned` 标签与每条 `# 尚未实现` 注释
+记录的是拆分前的状态，保留作为历史基线，不随拆包回改：现行契约与证据以
+[scada-feature-packages](../scada-feature-packages/README.md) 为准。
 
 ## 当前基线
 

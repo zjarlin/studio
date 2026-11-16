@@ -1,6 +1,6 @@
-import type { DrawingScene } from '../graphics/scene.mjs'
-import type { ScadaResource } from './view-store'
-import type { CanvasPlugin } from '../../../../common/canvas-kernel/src/plugin/types.d.mts'
+import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
+import type { ScadaResource } from '@scada-host/workspace/view-store.ts'
+import type { CanvasPlugin } from '@canvas-kernel/plugin/types.d.mts'
 
 export function drawingPreviewSvg(
   document: DrawingScene,

@@ -20,7 +20,8 @@
 | [`html-in-canvas-performance/`](./html-in-canvas-performance/) | 绘制预算与脏区 | 画布 | 当前叠层9场简单视觉基线已测；真实视觉/目标硬件预算待测 |
 | [`everything-is-symbol/`](./everything-is-symbol/) | 一切皆图元：复合嵌套、状态作用域、图元表单弹窗 | 画布主责，后端配合 | 静态组合/固定快照/嵌套画布与SQLite已验；公开接口/状态/弹窗待做 |
 | [`code-in-database/`](./code-in-database/) | 将代码存入数据库：纯组件、多文件、工坊细粒度预览编辑与 HTML-In-Canvas | 画布 + 前端，后端配合 | 多文件编译/工坊/真实HTTP与SQLite往返已验；版本固定/原生绘制待做 |
-| [`scada-ui-modularization/`](./scada-ui-modularization/) | SCADA UI 可达性聚类与 core / authoring / workspace / runtime 边界 | 画布 | 仅规划，未实施大拆分 |
+| [`scada-feature-packages/`](./scada-feature-packages/) | SCADA 组态按功能拆成 12 个包：kernel / host / widgets / symbols / fbd / cad / editor / agent / 3d / flow / runtime / 装配壳；页面 component 与 URL 不变 | 画布 | 2026-11-17 已在 182 验收：591 条单测、40 条 catalog、211 条页面目录、typecheck、lint、build 全绿（构建抓到并修好 1 处 `<style src>` 缺陷）；浏览器 15/15 PASS；未推送未部署 |
+| [`scada-ui-modularization/`](./scada-ui-modularization/) | SCADA UI 可达性聚类与 core / authoring / workspace / runtime 边界 | 画布 | 已被 scada-feature-packages 取代，仅留规划与可达性基线 |
 | [`workspace-column-browser/`](./workspace-column-browser/) | 工作台双栏导航：图标栏 + Finder 分栏，目录跟租户布局落库 | 画布 | 2026-11-15 已在 182 验收：typecheck+build、150 条单测、浏览器 10/10；未部署 |
 | [`api-call-logic/`](./api-call-logic/) | 接口资产内嵌 TypeScript：保存前编译、沙箱执行、变量表喂给节点取值 | 画布 | 2026-11-15 已在 182 验收：浏览器 10/10、纯函数 42 条，验收中修复 2 处缺陷；未部署 |
 

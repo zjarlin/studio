@@ -42,7 +42,7 @@
 
 ## 图纸发布页面
 
-`ScadaPageStore` 提供 `publish` / `read` / `history` / `rollback`，传输复用 `IotScadaAssetController` 的 `/iot/scada-asset/pages`。首页正式入口是 `studio/packages/biz/scada-ui/src/views/scada/home/index.vue` 中的 `PublishedPage`，它请求 `GET /iot/scada-asset/pages/home_overview` 并运行发布快照，不直接读取 `/iot/scada-asset/symbols`。发布输入携带 `expectedStateRevision`（草稿）和 `expectedRevision`（页面，首次为 `"0"`）；回滚追加版本，不修改历史和草稿。消费宿主必须加载模块资源中的 PostgreSQL / SQLite 发布表迁移。
+`ScadaPageStore` 提供 `publish` / `read` / `history` / `rollback`，传输复用 `IotScadaAssetController` 的 `/iot/scada-asset/pages`。首页正式入口是 `studio/packages/biz/scada-runtime/src/views/scada/home/index.vue` 中的 `PublishedPage`，它请求 `GET /iot/scada-asset/pages/home_overview` 并运行发布快照，不直接读取 `/iot/scada-asset/symbols`。发布输入携带 `expectedStateRevision`（草稿）和 `expectedRevision`（页面，首次为 `"0"`）；回滚追加版本，不修改历史和草稿。消费宿主必须加载模块资源中的 PostgreSQL / SQLite 发布表迁移。
 
 页面读取要求明确的 `visitTenantId`，授权键为 `scada:page:<code>:view`，并兼容 `scada:engineering:access` 与 `*:*`。首页 `home_overview` 优先读取当前租户发布版本，未发布时回退 `tenant_id=0` 的应用默认版本；其它页面严格按租户隔离。历史查询与发布、回滚管理入口都要求 `scada:engineering:access` 或 `*:*`；发布和回滚会追加版本。首页菜单权限是 `scada:page:home_overview:view`，菜单组件名为 `ApplicationHome`，路径为 `/home`；设备、接口和业务动作仍按各自权限校验，页面读取权限不能绕过它们。生命周期及未验收边界见 [活动规格](../../../../docs/features/published-drawing-pages/README.md)。验证继续使用本模块测试命令，新增 `ScadaPageStoreTest`、真实 Controller 端点用例及 PostgreSQL 契约用例。
 

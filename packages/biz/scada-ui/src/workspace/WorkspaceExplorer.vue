@@ -22,11 +22,11 @@ import {
 } from '@element-plus/icons-vue'
 import { ColumnBrowser, type ColumnNode } from '@zjarlin/column-browser'
 import { IconRail, type IconRailEntry } from '@zjarlin/icon-rail'
-import { useI18n } from '../host/i18n'
+import { useI18n } from '@scada-host/host/i18n.ts'
 import WorkspaceContextMenu from './WorkspaceContextMenu.vue'
 import type { ContextMenuItem } from './context-menu'
-import type { WorkshopTab, WorkspaceTool } from './contracts'
-import type { ScadaResource, ScadaView } from './view-store'
+import type { WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts.ts'
+import type { ScadaResource, ScadaView } from '@scada-host/workspace/view-store.ts'
 import {
   buildExplorerNodes,
   createFolder,

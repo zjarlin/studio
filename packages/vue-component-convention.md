@@ -84,7 +84,7 @@
 3. **原样透传 slots**：默认插槽、具名插槽、作用域插槽全部透传，不得逐个枚举已知插槽。
 4. **不复制模板**：包装层不得重新实现下拉、标签、表格、弹窗等通用组件的模板或交互。
 5. **不重新声明通用组件的全部 props**：只声明本层真正消费的特化 props；其余留在 attrs 中自动透传。若声明了与通用组件同名的 prop，它会被本层消费而不再自动透传，必须显式传给通用组件。
-6. **不 import 通用组件内部文件**：只从包公开入口 import，不越过 `index.ts` 直接引用 `src/...` 实现。
+6. **不 import 通用组件内部文件**：只从包公开入口 import，不越过 `index.ts` 直接引用 `src/.` 实现。
 7. **不按页面/宿主分支**：包装层不得出现 `mode="sidebar"`、`variant="page"`、`if (isDesktop)` 这类分支；这些差异属于页面组合。
 8. **体量控制**：包装层通常不超过 60 行；超过 100 行说明它在做业务编排或复制 UI，应拆分或把逻辑下沉为 composable / 纯函数。
 9. **`inheritAttrs: false` 必须显式声明**：既然手动透传 attrs，就关闭自动继承，避免 attrs 被应用两次（重复 class、重复事件）。
@@ -189,7 +189,7 @@ defineOptions({ name: 'DictSelect', inheritAttrs: false })
 
 ```vue
 <!-- 反例 1：通用层出现业务名 -->
-<!-- studio/packages/common/ui-kit/src/components/DictSelect/... -->
+<!-- studio/packages/common/ui-kit/src/components/DictSelect/. -->
 ```
 
 ```vue

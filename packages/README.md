@@ -1,6 +1,6 @@
 # 前端复用包
 
-Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与 `src/`；**页面包**（36 个里的 22 个）额外带一个 `pages.ts`，其余 14 个是能力包或构建/工具包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
+Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与 `src/`；**页面包**（47 个里的 25 个）额外带一个 `pages.ts`，其余 22 个是能力包或构建/工具包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
 
 - `common/`：与业务数据源无关的基础 UI、平台契约、工具与生成物。
 - `system/`：平台自带的系统域页面与特化组件，如用户、部门、租户、字典、菜单。
@@ -61,9 +61,27 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/iot-alert-ui` | `biz/iot-alert` | 告警配置/记录/推送人 + 实时告警通道（含宿主挂载点） | `@zjarlin/system-api`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-rule-ui` | `biz/iot-rule` | 规则引擎（条件/动作/模拟）+ 数据桥接 | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-workorder-ui` | `biz/iot-workorder` | 工单历史资产（维修/保养/巡检/抄表页面与接口）；后端已退役、菜单已停用 | `@zjarlin/system-api`、`@zjarlin/ui-kit` | ✅ | ✅ |
-| `@zjarlin/scada-ui` | `biz/scada-ui` | 组态画面、大屏、流程画布、图元编辑器、3D 文本；浏览器与 Electron 共用 | `@zjarlin/canvas-kernel`、`@zjarlin/online-openapi-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/scada-kernel` | `biz/scada-kernel` | 组态场景模型、图元目录与纯协议（零 Vue / 零 HTTP / 零路由） | `@zjarlin/canvas-kernel` | ✅ | — |
+| `@zjarlin/scada-host` | `biz/scada-host` | 组态宿主端口：请求客户端与身份注入、资产取数与轮询、发布页 API、词条 | `@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/online-openapi-ui` | ✅ | — |
+| `@zjarlin/scada-widgets` | `biz/scada-widgets` | 组态图元插件：仪表、控件、表单、图表、导航、弹窗、告警卡与工艺值 | `@zjarlin/canvas-kernel`、`@zjarlin/ui-kit` | ✅ | — |
+| `@zjarlin/scada-symbols` | `biz/scada-symbols` | 组态图元作者：源码包编译、图元编辑器、图元库与资产历史 +「共享图库」页 | `@zjarlin/scada-kernel`、`@zjarlin/scada-host`、`@zjarlin/scada-widgets`、`@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/scada-fbd` | `biz/scada-fbd` | 组态功能块图：块模型求值引擎、连线呈现与插件定义 | `@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel` | ✅ | — |
+| `@zjarlin/scada-cad` | `biz/scada-cad` | 组态 CAD 导入：DWG/DXF 解码、几何转换与 Worker 入口 | `@zjarlin/scada-kernel` | ✅ | — |
+| `@zjarlin/scada-editor` | `biz/scada-editor` | 组态画面编辑器：画布、工具条、选择检查器、属性/事件/动作面板、组合图元 | `@zjarlin/scada-symbols`、`@zjarlin/scada-fbd`、`@zjarlin/scada-widgets`、`@zjarlin/scada-agent`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/ui-kit` | ✅ | — |
+| `@zjarlin/scada-agent` | `biz/scada-agent` | 组态画布 AI 助手：编辑动作编排成画布工具（模型调用复用 `page-agent`） | `@zjarlin/scada-3d`、`@zjarlin/scada-cad`、`@zjarlin/scada-kernel`、`@zjarlin/page-agent` | ✅ | — |
+| `@zjarlin/scada-3d` | `biz/scada-3d` | 组态文字生成三维：工业场景 DSL 编译与 three.js 视口 +「文字生成 3D」页 | `@zjarlin/scada-host`、`@zjarlin/scada-kernel` | ✅ | ✅ |
+| `@zjarlin/scada-flow` | `biz/scada-flow` | 组态流程画布：节点式流程的编辑与呈现 | `@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel` | ✅ | — |
+| `@zjarlin/scada-runtime` | `biz/scada-runtime` | 组态运行态：图纸运行器、发布页、变量历史与趋势/资产过滤/安全域 +「首页」「个人中心」「已发布页面」 | `@zjarlin/scada-editor`、`@zjarlin/scada-symbols`、`@zjarlin/scada-widgets`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/online-openapi-ui` | ✅ | ✅ |
+| `@zjarlin/scada-ui` | `biz/scada-ui` | 组态装配壳：工作台、发布对话框、模块入口、页面符号适配；装它一个即得到全部组态能力 | `@zjarlin/scada-editor`、`@zjarlin/scada-runtime`、`@zjarlin/scada-symbols`、`@zjarlin/scada-widgets`、`@zjarlin/scada-flow`、`@zjarlin/scada-host`、`@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/column-browser`、`@zjarlin/icon-rail`、`@zjarlin/online-openapi-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
 
 `biz/iot-overview`、`biz/iot-assembly`、`biz/iot-driver`、`biz/iot-alert`、`biz/iot-rule`、
+
+组态（SCADA）也是同一套规则：`biz/scada-ui` 已按功能拆成 12 个包（上表 12 行），依赖方向只允许向下
+`scada-kernel ← scada-host ← 各功能包 ← scada-ui`。**装 `@zjarlin/scada-ui` 仍是完整组态**（它只做装配，
+peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行态，只装 `@zjarlin/scada-editor` +
+`@zjarlin/scada-kernel` 就是可嵌入的画面编辑器。页面 `component`、URL 与 `v-meta` 锚点逐字未变，
+新增门禁是 `studio/scripts/feature-package-check/boundaries.mjs`（包清单契约 / 跨包相对路径 / 伸手进别人
+`src/*` / 包级成环 / 模板与样式引用可解析）。规格见 [Studio 组态功能包](../docs/features/scada-feature-packages/README.md)。
 `biz/iot-workorder`、`biz/iot-data` 七个包都是从 `biz/iot` 拆出的独立功能包：宿主加一条依赖就整块可用，
 不必引用包内深层文件。拆分只搬目录、不改组件路径，后端菜单 `component` 与 `v-meta:id` 全部保持原值，
 所以「装哪个包」是独立的决定，不会改任何一个既存 URL。
@@ -74,7 +92,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
-| **页面包** | 有 `pages.ts`，页面写在 `src/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（9）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除 `system-api` 外的 11 个 |
+| **页面包** | 有 `pages.ts`，页面写在 `src/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`common/demo-screen`、`system/*` 中除 `system-api` 外的 11 个 |
 | **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`feature-login`、`canvas-kernel`、`online-openapi`、`page-agent`、`config-center`、`axios-configuration` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
 
@@ -83,7 +101,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 三条路径必须同时成立，少一条就 `Cannot find module`：
 
 1. **声明依赖** —— `ui/package.json` 里写 `"@zjarlin/xxx": "file:../studio/packages/<group>/<name>"`（pnpm workspace 内部用 `workspace:*`）。
-2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@iot-alert`、`@iot-assembly`、`@iot-data`、`@iot-driver`、`@iot-overview`、`@iot-rule`、`@iot-workorder`、`@studio` 等前缀指到 `studio/packages/*/src`，让宿主直接吃源码，不依赖包是否产物化。**`@iot-*` 必须排在 `@iot` 之前**：字符串前缀相同时，短的那条会把长别名整段吃掉。
+2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@iot-alert`、`@iot-assembly`、`@iot-data`、`@iot-driver`、`@iot-overview`、`@iot-rule`、`@iot-workorder`、`@studio` 等前缀指到 `studio/packages/*/src`，让宿主直接吃源码，不依赖包是否产物化。**`@iot-*` 必须排在 `@iot` 之前、`@scada-*` 必须排在 `@scada` 之前**：字符串前缀相同时，短的那条会把长别名整段吃掉（组态 12 个包的别名见 `ui/vite.config.ts` 与 `studio/scripts/feature-package-check/aliases.mjs`，两处必须逐条一致）。
 3. **TS 路径** —— `ui/tsconfig.json` 的 `paths` 与 `studio/tsconfig.json` 的 `paths` 各写一份，供 `vue-tsc` 与编辑器解析（Vite 的 alias 对 TypeScript 不可见）。
 
 `studio/packages/**` 里的裸依赖（`vue`、`element-plus`、`echarts`…）全部由宿主提供，包只用 `peerDependencies` 声明；`studio/tsconfig.json` 把裸模块回落到 `../ui/node_modules`。**不要在包内安装第二套 Vue / Element Plus。**
@@ -100,7 +118,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 `pages.ts` 全部是一行 `import.meta.glob`，只有两种写法：
 
-- 22 个页面包里 20 个统一写 `./src/views/**/*.{vue,tsx}`；
+- 25 个页面包里 23 个统一写 `./src/views/**/*.{vue,tsx}`；
 - 两处例外：`system-user` 只 glob `./src/views/system/**/index.vue`（`src/views/Profile/` 的个人中心由宿主 props 装配，不进页面表），`common/runtime-crud` 只 glob `./src/views/**/*.vue`（没有 tsx 页面）。
 
 组件路径与后端菜单 `component` 字段一一对应。
@@ -158,7 +176,7 @@ pnpm typecheck         # openapi-workbench + permission-meta
 
 # 单个包的纯函数测试
 node --test packages/common/runtime-crud/src/controller.test.mjs
-node --test packages/biz/scada-ui/src/graphics/*.test.mjs
+node --test packages/biz/scada-kernel/src/graphics/*.test.mjs   # 组态拆包后纯模型测试在 kernel / host / runtime 等包内
 
 # 宿主侧（页面包的真实入口）
 cd ../ui

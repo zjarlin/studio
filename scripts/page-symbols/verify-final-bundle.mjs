@@ -4,8 +4,8 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { symbolContentFromHtml } from '../../packages/biz/scada-ui/src/graphics/symbol-editor/symbol-html-model.mjs'
-import { emptyScene } from '../../packages/biz/scada-ui/src/graphics/scene.mjs'
+import { symbolContentFromHtml } from '../../packages/biz/scada-symbols/src/graphics/symbol-editor/symbol-html-model.mjs'
+import { emptyScene } from '../../packages/biz/scada-kernel/src/graphics/scene.mjs'
 import { validateBundleAssets } from './validate-bundle.mjs'
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'page-bundle-proof-'))
 const write = (name, value) => fs.writeFileSync(path.join(directory, name), JSON.stringify(value))

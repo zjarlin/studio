@@ -31,7 +31,7 @@ installRuntimeCrud(app)
 
 宿主接入点：`ui/src/main.ts` 调 `installRuntimeCrud(app)`，`ui/vite.config.ts` 把
 `@zjarlin/runtime-crud-ui` alias 到本包 `src/`，`pages.ts` 由 page-catalog 插件收集成路由。
-组态侧另有 `studio/packages/biz/scada-ui/src/project-assets/ResourceBindingEditor.vue` 复用同一批
+组态侧另有 `studio/packages/biz/scada-runtime/src/project-assets/ResourceBindingEditor.vue` 复用同一批
 `/runtime-crud/*` 接口做数据绑定选源。
 
 ## 元数据与接口契约
@@ -110,7 +110,7 @@ SCREEN是明确标注的验收示例，`设备 空间`仅为同源HTTP夹具资�
 
 ```sh
 # 182隔离仓库根执行
-node --test studio/packages/common/runtime-crud/src/source-assets.test.mjs studio/packages/biz/scada-ui/src/graphics/symbol-source-package/npm.test.mjs
+node --test studio/packages/common/runtime-crud/src/source-assets.test.mjs studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/npm.test.mjs
 cd ui
 node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/runtime-crud-symbol/tsconfig.json
 node scripts/runtime-crud-symbol/prepare.mjs

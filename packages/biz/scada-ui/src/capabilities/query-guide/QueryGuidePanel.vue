@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { MagicStick, Refresh } from '@element-plus/icons-vue'
-import { useI18n } from '../../host/i18n'
-import request from '../../host/request'
+import { useI18n } from '@scada-host/host/i18n.ts'
+import request from '@scada-host/host/request.ts'
 import {
   buildQueryRequest,
   buildQuerySql,

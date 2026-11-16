@@ -11,7 +11,26 @@ export const DEFAULT_ALIASES = [
   ['@iot-workorder/', 'studio/packages/biz/iot-workorder/src/'],
   ['@iot-data/', 'studio/packages/biz/iot-data/src/'],
   ['@iot/', 'studio/packages/biz/iot/src/'],
+  // 组态功能包：11 个能力包在前、装配壳 `@scada/` 在最后（前缀相同的必须长的在前）。
+  ['@scada-kernel/', 'studio/packages/biz/scada-kernel/src/'],
+  ['@scada-host/', 'studio/packages/biz/scada-host/src/'],
+  ['@scada-widgets/', 'studio/packages/biz/scada-widgets/src/'],
+  ['@scada-symbols/', 'studio/packages/biz/scada-symbols/src/'],
+  ['@scada-fbd/', 'studio/packages/biz/scada-fbd/src/'],
+  ['@scada-cad/', 'studio/packages/biz/scada-cad/src/'],
+  ['@scada-editor/', 'studio/packages/biz/scada-editor/src/'],
+  ['@scada-agent/', 'studio/packages/biz/scada-agent/src/'],
+  ['@scada-3d/', 'studio/packages/biz/scada-3d/src/'],
+  ['@scada-flow/', 'studio/packages/biz/scada-flow/src/'],
+  ['@scada-runtime/', 'studio/packages/biz/scada-runtime/src/'],
   ['@scada/', 'studio/packages/biz/scada-ui/src/'],
+  // 平台源码浅别名：组态各包按它引用画布内核与页面助手端口。
+  ['@canvas-kernel/', 'studio/packages/common/canvas-kernel/src/'],
+  // 无尾斜杠的精确别名：`scada-agent` 写的是 `import { usePageAgent } from '@page-agent'`。
+  // 只给 `@page-agent/` 会让这条被当成「没声明依赖的裸包」——门禁与宿主 vite/tsconfig 必须一致，
+  // 那两处本来就是「精确 + 通配」两条。
+  ['@page-agent/', 'studio/packages/common/page-agent/'],
+  ['@page-agent', 'studio/packages/common/page-agent'],
   // 共享层
   ['@ui-kit/', 'studio/packages/common/ui-kit/src/'],
   ['@zjarlin/system-api/', 'studio/packages/system/system-api/src/'],
@@ -40,5 +59,18 @@ export const PACKAGE_PROVIDERS = [
   ['@iot-workorder/', '@zjarlin/iot-workorder-ui'],
   ['@iot-data/', '@zjarlin/iot-data-ui'],
   ['@iot/', '@zjarlin/iot-ui'],
-  ['@scada/', '@zjarlin/scada-ui']
+  ['@scada-kernel/', '@zjarlin/scada-kernel'],
+  ['@scada-host/', '@zjarlin/scada-host'],
+  ['@scada-widgets/', '@zjarlin/scada-widgets'],
+  ['@scada-symbols/', '@zjarlin/scada-symbols'],
+  ['@scada-fbd/', '@zjarlin/scada-fbd'],
+  ['@scada-cad/', '@zjarlin/scada-cad'],
+  ['@scada-editor/', '@zjarlin/scada-editor'],
+  ['@scada-agent/', '@zjarlin/scada-agent'],
+  ['@scada-3d/', '@zjarlin/scada-3d'],
+  ['@scada-flow/', '@zjarlin/scada-flow'],
+  ['@scada-runtime/', '@zjarlin/scada-runtime'],
+  ['@scada/', '@zjarlin/scada-ui'],
+  ['@canvas-kernel/', '@zjarlin/canvas-kernel'],
+  ['@page-agent/', '@zjarlin/page-agent']
 ]

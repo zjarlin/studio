@@ -26,7 +26,7 @@
 
 截至 2026-11-15，首页已经达到全部源码退役门槛，Profile 尚未达到：
 
-- 首页已有 7 文件全局图元、精确 `@element-plus/icons-vue@2.3.1`、真实编译产物和 DrawingCanvas/宿主链路 10/10 证据；菜单浏览器验收 16/16，覆盖超管、获准角色、未获准角色、租户 A 与租户 B 共用同一全局图元，以及未授权直达回退 `/user/profile`。持久化角色菜单测试另以真实 SQLite + Jimmer 通过 1/1，证明授权显式、跨租户共享同一菜单 ID、重复同步不丢授权且停用后不可见。`ui/src/pages/home/index.vue` 已删除，正式入口保留在 `studio/packages/biz/scada-ui/src/views/scada/home/index.vue`，由已发布 SCREEN 加载数据库中的多文件图元。
+- 首页已有 7 文件全局图元、精确 `@element-plus/icons-vue@2.3.1`、真实编译产物和 DrawingCanvas/宿主链路 10/10 证据；菜单浏览器验收 16/16，覆盖超管、获准角色、未获准角色、租户 A 与租户 B 共用同一全局图元，以及未授权直达回退 `/user/profile`。持久化角色菜单测试另以真实 SQLite + Jimmer 通过 1/1，证明授权显式、跨租户共享同一菜单 ID、重复同步不丢授权且停用后不可见。`ui/src/pages/home/index.vue` 已删除，正式入口保留在 `studio/packages/biz/scada-runtime/src/views/scada/home/index.vue`，由已发布 SCREEN 加载数据库中的多文件图元。
 - Profile 的 19 文件源码包已有 10/10 浏览器与数据库证据，但 `ui/src/pages/user/profile.vue` 仍直接导入 `PersonalCenter.vue`，也没有独立的目标菜单角色授权证明，不能删除该实现。`studio/packages/system/system-user/src/views/Profile/**` 是另一套旧实现，不能套用此次 Profile 的产物或浏览器证据。
 - 迁移器原先在源码文件删除时直接读取磁盘并报 `ENOENT`，导致“已归档但已退役”的源码无法重建。`studio/scripts/page-symbols/archive-source.mjs` 现会仅对已登记且无显式覆盖的文件从 immutable 原稿归档恢复，并校验 SHA-256；显式覆盖稿、新增源码和普通文件缺失仍保留 `ENOENT`。回归测试已加入 `archive-source.test.mjs`，并在隔离主机 183 上以 `node --test studio/scripts/page-symbols/archive-source.test.mjs` 执行 **14/14** 通过；182 离线不影响该结果。
 
@@ -160,9 +160,9 @@
 
 | 现有入口                                                                                   | 当前能力                                           | 本需求要补的部分                                         |
 | ------------------------------------------------------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------- |
-| `packages/biz/scada-ui/src/graphics/symbol-editor/vue-symbol-compiler.mjs`                 | 单文件 JS/CSS Vue SFC，只接受 Vue/ECharts 导入     | TS、多文件依赖、资源与声明依赖解析、文件级诊断           |
-| `packages/biz/scada-ui/src/graphics/symbol-editor/SymbolHtmlEditor.vue`                    | 单段源码编辑、预览、保存                           | 组件源码包编辑与子组件独立预览                           |
-| `packages/biz/scada-ui/src/graphics/symbol-components.mjs`                                 | 注册宿主构建期组件，资产保存组件键                 | 数据库源码资产的加载与版本管理，不能仅扩充注册表代替入库 |
+| `packages/biz/scada-symbols/src/graphics/symbol-editor/vue-symbol-compiler.mjs`                 | 单文件 JS/CSS Vue SFC，只接受 Vue/ECharts 导入     | TS、多文件依赖、资源与声明依赖解析、文件级诊断           |
+| `packages/biz/scada-symbols/src/graphics/symbol-editor/SymbolHtmlEditor.vue`                    | 单段源码编辑、预览、保存                           | 组件源码包编辑与子组件独立预览                           |
+| `packages/biz/scada-widgets/src/graphics/symbol-components.mjs`                                 | 注册宿主构建期组件，资产保存组件键                 | 数据库源码资产的加载与版本管理，不能仅扩充注册表代替入库 |
 | `packages/common/canvas-kernel/src/core/ComponentLayer.vue`                                | 可信构建期组件的原生绘制与 DOM 回退                | 数据库组件的执行边界和接入，需独立验证                   |
 | `lib/biz/iot/iot-scada/src/main/kotlin/site/addzero/biz/iot/scada/ScadaAssetValidation.kt` | 校验单份 `html.vueSource` 与编译后的 `html.source` | 文件集、入口、依赖及版本的前后端一致校验                 |
 
@@ -182,7 +182,7 @@
 
 | 标记 | 工作目录       | 命令                                                                                     | 状态与职责                                                                                                                                      |
 | ---- | -------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| M    | 消费仓库根     | `node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs` | 已实现：文件集、依赖、TS 编译、诊断；旧资产兼容由编辑器模型回归覆盖                                                                             |
+| M    | 消费仓库根     | `node --test studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/*.test.mjs` | 已实现：文件集、依赖、TS 编译、诊断；旧资产兼容由编辑器模型回归覆盖                                                                             |
 | P    | 消费仓库根     | `./kotlin test -m iot-scada`                                                             | 当前 925资产 Controller/SQLite 完整往返、幂等、全局共享与跨租户边界已通过（上一版 918 资产包同口径通过）；PostgreSQL 隔离迁移通过，生产库未验证 |
 | B    | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-code-in-database.mjs` | 工坊前端夹具；不能单独代替数据库、角色授权和 Canvas 绘制证据                                                                                    |
 | R    | 消费仓库 `ui/` | `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a npm run test:html-in-canvas:browser`      | 既有 ComponentLayer 回归命令，不能代替 B                                                                                                        |
@@ -203,7 +203,7 @@
 
 ## 2026-11-13 第一阶段实现进度
 
-以上原始需求保持不变。现已新增 `packages/biz/scada-ui/src/graphics/symbol-source-package/`，实现版本 1 的 `entry/files/dependencies` 契约、UTF-8 限额、规范路径与依赖校验、包内相对导入，以及 Vue SFC + TS/JS/mjs + CSS 编译。`compileSourcePackage` 接受宿主注入的 TypeScript API 与固定 Vue runtime，产物继续使用既有 HTML 图元 iframe 协议；没有新增任意 npm 加载、eval 或更宽的 iframe 权限。
+以上原始需求保持不变。现已新增 `packages/biz/scada-symbols/src/graphics/symbol-source-package/`，实现版本 1 的 `entry/files/dependencies` 契约、UTF-8 限额、规范路径与依赖校验、包内相对导入，以及 Vue SFC + TS/JS/mjs + CSS 编译。`compileSourcePackage` 接受宿主注入的 TypeScript API 与固定 Vue runtime，产物继续使用既有 HTML 图元 iframe 协议；没有新增任意 npm 加载、eval 或更宽的 iframe 权限。
 
 支持 `previewEntry` 单独编译包内子组件；生成代码使用静态模块函数工厂。新增测试实际执行生成脚本并用真实 Vue SSR 检查组件树与输入更新，同时覆盖非法路径/导入、重复文件、限额、循环和失败诊断。M 命令已实现，远端结果另行记录；本机只做语法检查，不以此宣称测试通过。
 
@@ -220,7 +220,7 @@
 182 验收命令：
 
 ```bash
-node --test studio/packages/biz/scada-ui/src/graphics/symbol-source-package/*.test.mjs studio/packages/biz/scada-ui/src/graphics/symbol-editor/symbol-draft.test.mjs studio/packages/biz/scada-ui/src/graphics/symbol-editor/symbol-html-model.test.mjs
+node --test studio/packages/biz/scada-symbols/src/graphics/symbol-source-package/*.test.mjs studio/packages/biz/scada-symbols/src/graphics/symbol-editor/symbol-draft.test.mjs studio/packages/biz/scada-symbols/src/graphics/symbol-editor/symbol-html-model.test.mjs
 cd ui
 node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p scripts/code-in-database/tsconfig.json
 CHROME_EXECUTABLE=/path/to/chrome node scripts/verify-code-in-database.mjs

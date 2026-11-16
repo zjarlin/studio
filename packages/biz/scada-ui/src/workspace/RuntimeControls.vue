@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Close, FullScreen } from '@element-plus/icons-vue'
-import { useI18n } from '../host/i18n'
+import { useI18n } from '@scada-host/host/i18n.ts'
 
 // 独立运行态下不显示工作台工具栏，退出与全屏只留这一处入口；
 // 由画面工作台与大屏工作台共用，避免各自实现一套运行态按钮。

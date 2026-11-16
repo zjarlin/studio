@@ -11,10 +11,10 @@ import {
   ElSelect
 } from 'element-plus'
 import { checkPermi } from '@ui-kit/host'
-import request from '../host/request'
-import { useI18n } from '../host/i18n'
-import { canvasIdentityRevision } from '../host/identity'
-import { pageHistory, publishPage, rollbackPage, type PageSummary } from './api'
+import request from '@scada-host/host/request.ts'
+import { useI18n } from '@scada-host/host/i18n.ts'
+import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
+import { pageHistory, publishPage, rollbackPage, type PageSummary } from '@scada-host/published-pages/api.ts'
 
 const props = defineProps<{
   screenCode: string

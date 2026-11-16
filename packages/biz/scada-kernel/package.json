@@ -1,0 +1,20 @@
+{
+  "name": "@zjarlin/scada-kernel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态场景模型与纯协议：画面数据结构、图元目录接口、运行时状态、绑定校验、FBD 与组合图元模型；零 Vue、零 HTTP、零路由",
+  "exports": {
+    ".": "./src/graphics/scene.mjs",
+    "./scene": "./src/graphics/scene.mjs",
+    "./catalog": "./src/graphics/catalog.mjs",
+    "./runtime": "./src/graphics/runtime.mjs",
+    "./protocol": "./src/protocol/industrial-scene-dsl.mjs",
+    "./fbd-model": "./src/graphics/fbd/model.mjs",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/canvas-kernel": "workspace:*"
+  }
+}

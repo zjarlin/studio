@@ -1,0 +1,21 @@
+{
+  "name": "@zjarlin/scada-fbd",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态功能块图：块模型求值引擎（BaklavaJS）、连线呈现与插件定义；不含画面编辑器",
+  "exports": {
+    ".": "./src/graphics/fbd/plugin.mjs",
+    "./engine": "./src/graphics/fbd/engine.mjs",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@baklavajs/core": "2.8.1",
+    "@baklavajs/engine": "2.8.1",
+    "@zjarlin/canvas-kernel": "workspace:*",
+    "@zjarlin/scada-kernel": "workspace:*",
+    "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2"
+  }
+}

@@ -5,7 +5,7 @@ Feature: 画好的内容可继续成为图元并通过状态与事件组合
 
   本文件描述完整目标行为，静态组合切片已有证据，详见 README；没有任一完整场景据此整体标记完成。
   验收入口 M/B/P 的工作目录、完整命令及当前缺失情况见同目录 README.md。
-  # 规划命令：M = node --test studio/packages/biz/scada-ui/src/graphics/composition/*.test.mjs
+  # 规划命令：M = node --test studio/packages/biz/scada-kernel/src/graphics/composition/*.test.mjs studio/packages/biz/scada-editor/src/graphics/composition/*.test.mjs
   # 规划命令：B = CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a node scripts/verify-symbol-composition.mjs
   # 既有命令、新增用例待实现：P = ./kotlin test -m iot-scada
 

@@ -1,0 +1,79 @@
+# 图元插件功能包（@zjarlin/scada-widgets）
+
+画布上「可以拖进去的东西」的实现：仪表、指示灯、按钮、开关/旋钮、输入控件、导航、图表、弹窗、告警、
+组合面板、页面控件与表单图元，一共 16 个 `*_PLUGIN` 清单，外加一张生产装配表 `SCADA_SYMBOL_PLUGINS`
+和两个可选运行时（Vue 组件图元、ECharts 图元）。每个插件都是 canvas-kernel `CanvasPlugin` 协议的实现，
+图纸里只存图元编码与参数，代码在宿主构建期打进产物。
+
+为什么单独成包：`scada-editor`（编辑）、`scada-runtime`（运行/发布页）、`scada-symbols`（图元作者）都要
+**同一批图元**。放在编辑器里，运行器就只能反向依赖编辑器；放在 kernel 里，kernel 就不再是「零业务认知」。
+现在方向是单向的：`scada-widgets` 依赖 kernel 的目录与模板协议，谁要画图元就依赖它。
+
+## 目录
+
+| 目录 | 职责 |
+| --- | --- |
+| `src/plugins/gauge-widgets/` | 指针表、半圆表、圆环/条形/分段进度、液位、数值卡、计数器等 |
+| `src/plugins/indicator-widgets/` | 单灯、方形、三色塔灯、六路面板、阀位指示等 |
+| `src/plugins/button-widgets/` | 图标/状态/分段按钮、急停、步进、复位、二次确认、长按、锁存 |
+| `src/plugins/switch-widgets/` | 拨动/方形/跷板/滑块/双联/旋钮/刻度旋钮/转换/钥匙/拨码开关 |
+| `src/plugins/control-widgets/` | 小尺寸基础控件：按钮、开关、旋钮、指示灯、数值/趋势、页签 |
+| `src/plugins/input-widgets/` | 文本框、下拉、单选复选、滑块、日期时间、级联、树选择、评分等 |
+| `src/plugins/nav-widgets/` | 侧边导航、顶部菜单、面包屑、树、步骤条、页签、分页、标签栏 |
+| `src/plugins/chart-widgets/` | 折线/面积/柱状/条形排行/堆叠/饼/环/玫瑰/占比条等 |
+| `src/plugins/popup-widgets/` | 确认框、提示、表单弹窗、步骤弹窗、抽屉、气泡确认、通知卡 |
+| `src/plugins/alarm-widgets/` | 报警铃、列表、表格、确认卡、等级灯柱、统计格、时段趋势 |
+| `src/plugins/alarm-dashboard/` | 统计卡、告警信息表、设备排名、趋势柱图与整套组合看板 |
+| `src/plugins/composite-widgets/` | 设备面板、数据表格、启动条件、事件时间轴等「一整块页面内容」 |
+| `src/plugins/process-instruments/` | 生产插件样板：数值显示器 + 组件图元注册示例（`PROCESS_VALUE_COMPONENTS`） |
+| `src/plugins/page-widgets/` | **唯一带 `.vue` 的一组**：分类树、筛选栏、查询栏、按钮、数据表格、资产表单、分栏/CRUD 布局 |
+| `src/plugins/form-widgets/` | 动态表单图元：资产里存 form-create 规则 JSON，值只活在运行态 formStore |
+| `src/plugins/widget-kit.mjs` | 模板图元工具包：`property/text/color/number`、`rect/line/path/label/dot`、极坐标与弧形 |
+| `src/plugins/widget-test-kit.mjs` | 图元测试夹具：`assertTextLayout`、`assertPaintResolved` |
+| `src/graphics/symbol-components.mjs` | 组件图元注册表：`registerSymbolComponents` / `resolveSymbolComponent` / `listSymbolComponents` |
+| `src/graphics/symbol-vue-runtime.mjs` | 图元里跑 Vue SFC 的运行时脚本（供隔离 iframe 使用） |
+| `src/graphics/symbol-echarts-runtime.ts` | 图元里跑 ECharts 的运行时脚本 |
+| `src/workspace/symbol-plugins.ts` | **生产装配清单** `SCADA_SYMBOL_PLUGINS`：16 个插件按顺序注册 |
+
+`plugins/*/index.mjs` 导出 `*_PLUGIN` 与 `*_SYMBOLS`/`*_CODES`；新增插件必须在
+`workspace/symbol-plugins.ts` 里 import 并加入数组，否则编辑器和发布页都看不到。
+
+## 依赖
+
+| 依赖 | 形式 | 说明 |
+| --- | --- | --- |
+| `@zjarlin/canvas-kernel` | 源码直引 | 插件协议、模板渲染 `renderSymbolTemplate`、图元目录实体 |
+| `vue` | `peerDependencies` | 组件图元与 `page-widgets` 的 `.vue` |
+| `element-plus` `@element-plus/icons-vue` | `peerDependencies` | 页面控件与表单控件 |
+| `@form-create/element-ui` | `peerDependencies` | 动态表单图元的规则渲染 |
+| `echarts` | `peerDependencies` | 图表图元；`symbol-echarts-runtime` 只注册用到的图表与组件 |
+| `leafer-ui` | `peerDependencies` | `process-instruments` 样板里直接用 Leafer 图元做示例 |
+| `@zjarlin/ui-kit` | 仅在 page-widgets 里用 `@ui-kit/components` | 卡片/内容容器 |
+
+方向：**只依赖 `canvas-kernel` 与公共 UI，不能依赖 `scada-editor` / `scada-symbols` / `scada-runtime`**。
+当前 `scada-widgets` 源码里没有任何 `@scada-*` 别名。图元不认识编辑器命令、不认识资产接口。
+
+## 边界
+
+- 图元只声明 `parts`/`template`/`properties`，不写后端 URL、不读登录态：取数与动作都是「上抛请求」给宿主。
+- 组件图元（Vue/ECharts）在资产里**只存组件键**，实现由宿主构建期注册；没注册的宿主自动退回静态 parts，
+  不白屏、不报错。
+- 不做编辑器：选择、拖拽、撤销、属性面板都在 `scada-editor`；本包只提供「长什么样、有哪些参数」。
+- 不做图元作者：源码编辑器、模板编译、图元库列表在 `scada-symbols`。
+- 不持有运行态：`data:value` 之类的参数由画布在运行态注入，图元本身无状态机。
+
+## 验收
+
+```bash
+cd /Users/zjarlin/projects/water-treatment
+# 本机可直接跑的纯模型用例（无 @canvas-kernel 别名依赖的两个）
+node --test studio/packages/biz/scada-widgets/src/plugins/form-widgets/form-widgets.test.mjs \
+           studio/packages/biz/scada-widgets/src/plugins/page-widgets/page-filter-bar.test.mjs
+
+# 其余 14 个 *.test.mjs 走 `@canvas-kernel/template` 别名，本机未装 studio 依赖会报
+# Cannot find package '@canvas-kernel/template'；在 182 上由 ui/package.json 的
+# test:*:model 脚本逐个跑（test:widget-contract:model 等）。
+```
+
+本机最近一次实测：`form-widgets.test.mjs` = `pass 9 / fail 0`，`page-filter-bar.test.mjs` = `pass 12 / fail 0`。
+全量类型检查、构建与其余插件用例在 182 TeamCity 执行。本机不安装、不构建。

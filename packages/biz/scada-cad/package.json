@@ -1,0 +1,17 @@
+{
+  "name": "@zjarlin/scada-cad",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态 CAD 导入：DWG/DXF 解码、几何转换与 Worker 入口；输出可直接落进画面的图元数据，不碰编辑器状态",
+  "exports": {
+    ".": "./src/graphics/cad-import/index.mjs",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@mlightcad/libredwg-web": "0.8.8",
+    "@zjarlin/scada-kernel": "workspace:*",
+    "dxf-parser": "1.1.2"
+  }
+}

@@ -35,7 +35,7 @@ for (const source of overrideSources) {
     apiCalls: extractSourceApiCalls(ts, archived.content, source.path)
   })
 }
-const { emptyScene, validateScene } = await import(pathToFileURL(path.join(root, 'studio/packages/biz/scada-ui/src/graphics/scene.mjs')))
+const { emptyScene, validateScene } = await import(pathToFileURL(path.join(root, 'studio/packages/biz/scada-kernel/src/graphics/scene.mjs')))
 const drawings = manifest.entries.map((entry) => {
   const scene = emptyScene()
   validateScene(scene)

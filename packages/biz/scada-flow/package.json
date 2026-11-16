@@ -1,0 +1,21 @@
+{
+  "name": "@zjarlin/scada-flow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "组态流程画布：节点式流程的编辑与呈现（基于 canvas-kernel 视口），与画面图纸互不依赖",
+  "exports": {
+    ".": "./src/flow/FlowEditor.vue",
+    "./editor": "./src/flow/FlowEditor.vue",
+    "./canvas": "./src/flow/FlowCanvas.vue",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/canvas-kernel": "workspace:*",
+    "@zjarlin/scada-kernel": "workspace:*",
+    "element-plus": "^2.9.0",
+    "leafer-ui": "2.3.1",
+    "vue": "^3.5.0"
+  }
+}

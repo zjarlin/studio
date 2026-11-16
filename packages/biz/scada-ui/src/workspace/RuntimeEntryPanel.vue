@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from '../host/i18n'
+import { useI18n } from '@scada-host/host/i18n.ts'
 import { runtimeLinkQuery } from './runtime-presentation.mjs'
 
 const props = defineProps<{
