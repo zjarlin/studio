@@ -9,8 +9,9 @@ PG 侧既有等价 schema 实测，也有**生产库真执行**（批 2 / 批 3 
 （批 2：239 个端口全部可解析、57 条连线、803 个唯一 `data-scada-id`、76/76 着色；批 3：272 个端口全部可解析、69 条连线、984 个唯一 `data-scada-id`、92/92 着色）；
 `test:symbol-library:browser`（7/7）与 `test:global-symbols:browser`（9/9）在 182 用当前源码全 PASS；
 `verify:page-catalog` 同轮在 182 跑通（真实工作树 274 条）。详见文末验收状态表。
-迁移、夹具、脚本与文档已提交：Studio **`dcc99008`**（`feat(iot-scada): 图元库扩到 470 条…`）、
-宿主 **`34bb462`**（`chore(studio): 指针推进到 dcc99008…`）；批 4 的 578 条版本随后提交并推送 `main`。
+迁移、夹具、脚本与文档已提交并推送 `main`：Studio **`dcc99008`**（`feat(iot-scada): 图元库扩到 470 条…`）
+与宿主 **`34bb462`**（`chore(studio): 指针推进到 dcc99008…`）交付前三批；批 4 由 Studio **`5eb95b98`**
+（`feat(iot-scada): 图元库扩到 578 条…`）交付并推送。
 **尚未部署**：构建机 TeamCity 停机，前端产物与后端制品未重建；批 4 的迁移是 psql 直执落库的，
 jar 里还没有这条迁移，下次发布时 Flyway 会重跑幂等 `DO`（零变化）并补记 history 行。
 
