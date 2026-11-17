@@ -22,7 +22,7 @@ const seedPath = resolve(
   studioRoot,
   'lib/biz/iot/iot-scada/src/main/resources/db/migration-sqlite/V20261117_010000__seed_industrial_symbols.sql'
 )
-const fixturePath = resolve(studioRoot, 'packages/common/canvas-kernel/fixtures/industrial-symbols.json')
+const fixturePath = resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json')
 const { ASSET_ID_BASE } = await import('./seed-format.mjs')
 const { validateSymbolDefinition } = await import(resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/catalog.mjs'))
 

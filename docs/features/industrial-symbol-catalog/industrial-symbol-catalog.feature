@@ -2,7 +2,7 @@
 Feature: 工业图元目录存数据库
   工业图元的几何是数据，不是代码：254 条定义随迁移种入 `iot_scada_asset`（`kind='SYMBOL'`，tenant 0），
   前端与画布内核只按 `code` 引用。代码里只剩协议（分类/状态常量、校验、查找）。
-  事实源是夹具 `packages/common/canvas-kernel/fixtures/industrial-symbols.json`，两份 SQL 由生成器产出。
+  事实源是夹具 `packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json`，两份 SQL 由生成器产出。
 
   Rule: 定义只有一个来源，代码里不再有几何
     Scenario: R1.1 品类只剩协议，没有任何图元几何

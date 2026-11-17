@@ -47,7 +47,7 @@ fixtures/industrial-symbols.json          ← 唯一事实源（254 条，开发
 
 | 层 | 文件 | 职责 |
 | --- | --- | --- |
-| 事实源 | `packages/common/canvas-kernel/fixtures/industrial-symbols.json` | 254 条图元定义（开发时唯一要改的文件） |
+| 事实源 | `packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json` | 254 条图元定义（开发时唯一要改的文件） |
 | 生成器 | `scripts/scada-symbols/build-seed-migrations.mjs` | 夹具 → PG + SQLite 两份迁移；`--check` 判过期 |
 | 格式约定 | `scripts/scada-symbols/seed-format.mjs` | `contentOf` / `digestOf` / `loadRows`，生成期与校验期共用 |
 | 静态复算 | `scripts/scada-symbols/check-seed-migrations.mjs` | 不连库，逐条比对 SQL 字面量与夹具复算值 |

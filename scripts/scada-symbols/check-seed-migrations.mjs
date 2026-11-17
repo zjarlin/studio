@@ -17,7 +17,7 @@ import { ASSET_ID_BASE, MIGRATION_NAME, loadRows } from './seed-format.mjs'
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
 const repoRoot = resolve(studioRoot, '..')
-const fixturePath = resolve(studioRoot, 'packages/common/canvas-kernel/fixtures/industrial-symbols.json')
+const fixturePath = resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json')
 const moduleRoot = resolve(studioRoot, 'lib/biz/iot/iot-scada/src/main/resources/db')
 const files = [
   { label: 'PostgreSQL', path: resolve(moduleRoot, 'migration', MIGRATION_NAME), quote: 'dollar' },

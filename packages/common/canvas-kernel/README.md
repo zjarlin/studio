@@ -8,7 +8,7 @@
 - 插件契约：`src/plugin/types.d.mts`
 - 工业图元插件工厂：`src/plugin/industrial-symbols.mjs`（`industrialSymbolsPlugin(symbols)`，图元定义由宿主传入）
 - 插件开发 Skill：`skills/symbol-plugin-authoring/SKILL.md`
-- 图元夹具（种子迁移的输入，也是单测数据源）：`fixtures/industrial-symbols.json`
+- 图元夹具（种子迁移的输入，也是单测数据源）：`src/catalog/fixtures/industrial-symbols.json`（放在 `src/` 内，跨包单测才能按门禁规则相对引用）
 - Agent 使用与验证边界：[`AGENTS.md`](./AGENTS.md)
 
 ## 图元模板

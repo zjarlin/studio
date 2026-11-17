@@ -4,7 +4,7 @@ import { capabilityPatch, DRAWING_CAPABILITIES } from './capabilities.mjs'
 import { decoratedFill, decoratePalette } from './decoration.mjs'
 import { applyDrawingCommands, exportSceneSvg, validateScene } from './scene.mjs'
 import { evaluateShapeAnimations } from './runtime.mjs'
-import SYMBOLS from '../../../../common/canvas-kernel/fixtures/industrial-symbols.json' with { type: 'json' }
+import SYMBOLS from '../../../../common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json' with { type: 'json' }
 
 const binding = {
   deviceId: 'device-1',

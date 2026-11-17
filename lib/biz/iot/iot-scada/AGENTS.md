@@ -50,7 +50,7 @@
 
 SYMBOL 是所有租户共享的定义资产；SCREEN、VARIABLE、FUNCTION、API 等业务资产仍按 tenant_id 隔离。复用 ScadaAssetStore 与原资产/历史表，不另建资产系统。旧图元保留原 tenant_id 作来源审计，新图元以 0 标记全局来源；固定 id、revision、历史与快照内容不得改写。
 
-**图元定义是数据，不是代码。** 254 条工业图元的几何随迁移 `V20261117_010000__seed_industrial_symbols.sql` 种进 `iot_scada_asset`（`kind='SYMBOL'`、`tenant_id=0`）；前端、画布内核与 3D 桥接都不再内置任何图元几何，只按 `code` 引用。种子由 `studio/scripts/scada-symbols/build-seed-migrations.mjs` 从 `packages/common/canvas-kernel/fixtures/industrial-symbols.json` 生成，PG 与 SQLite 两份必须同时产出——**不要手写或手改这两份迁移**，改夹具后重跑生成器，`--check` 用来判定产物是否过期。
+**图元定义是数据，不是代码。** 254 条工业图元的几何随迁移 `V20261117_010000__seed_industrial_symbols.sql` 种进 `iot_scada_asset`（`kind='SYMBOL'`、`tenant_id=0`）；前端、画布内核与 3D 桥接都不再内置任何图元几何，只按 `code` 引用。种子由 `studio/scripts/scada-symbols/build-seed-migrations.mjs` 从 `packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json` 生成，PG 与 SQLite 两份必须同时产出——**不要手写或手改这两份迁移**，改夹具后重跑生成器，`--check` 用来判定产物是否过期。
 
 种子身份与幂等口径：资产 id 为 `681511170000000001 + 2i`、历史 id 为 `+1`（`i` 是夹具顺序，改顺序等于改身份）；同 `code` 已有有效图元时跳过，既不覆盖内容也不补写历史；资产内容与 CREATE 历史快照共用同一份 JSON 原文，`digest` 是该原文 UTF-8 字节的 SHA-256 前 16 位。资产 id 与历史 id 成对分配，重复执行不新增行、不撞主键。
 

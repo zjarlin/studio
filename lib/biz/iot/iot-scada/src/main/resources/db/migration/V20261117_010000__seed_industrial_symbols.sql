@@ -1,6 +1,6 @@
 -- 种入工业图元库：254 条通用设备图元成为 iot_scada_asset 的全局 SYMBOL 资产（tenant 0）。
 --
--- 来源：packages/common/canvas-kernel/fixtures/industrial-symbols.json（画布内核与前端只消费本表，不再内置几何）。
+-- 来源：packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json（画布内核与前端只消费本表，不再内置几何）。
 -- 生成：scripts/scada-symbols/build-seed-migrations.mjs —— 不要手改本文件，改 fixture 后重跑生成器。
 --
 -- 约定：

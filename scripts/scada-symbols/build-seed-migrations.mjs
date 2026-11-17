@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 工业图元种子迁移生成器。
 //
-// 事实源：studio/packages/common/canvas-kernel/fixtures/industrial-symbols.json（254 条）。
+// 事实源：studio/packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json（254 条）。
 // 产物：iot-scada 的 PostgreSQL / SQLite 两份迁移，把图元写成 iot_scada_asset 里的
 // `kind='SYMBOL'` 全局资产（tenant 0）并补一条 CREATE 历史。
 //
@@ -24,7 +24,7 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
-const fixturePath = resolve(studioRoot, 'packages/common/canvas-kernel/fixtures/industrial-symbols.json')
+const fixturePath = resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json')
 const moduleRoot = resolve(studioRoot, 'lib/biz/iot/iot-scada/src/main/resources/db')
 
 /** PG 美元引用：外层 DO 用 $industrial_symbols$，内容用 $s$，两者不能相同。 */
@@ -44,7 +44,7 @@ function header(rows) {
   return [
     '-- 种入工业图元库：254 条通用设备图元成为 iot_scada_asset 的全局 SYMBOL 资产（tenant 0）。',
     '--',
-    '-- 来源：packages/common/canvas-kernel/fixtures/industrial-symbols.json（画布内核与前端只消费本表，不再内置几何）。',
+    '-- 来源：packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json（画布内核与前端只消费本表，不再内置几何）。',
     '-- 生成：scripts/scada-symbols/build-seed-migrations.mjs —— 不要手改本文件，改 fixture 后重跑生成器。',
     '--',
     '-- 约定：',

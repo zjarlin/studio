@@ -39,7 +39,7 @@
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 装配壳：工作台、发布对话框、模块入口、页面符号适配 |
 
 图元口径：**254 个内置图元的定义已从代码迁到数据库**（2026-11-17）。几何的事实源是
-`packages/common/canvas-kernel/fixtures/industrial-symbols.json`，由 `scripts/scada-symbols/build-seed-migrations.mjs`
+`packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json`，由 `scripts/scada-symbols/build-seed-migrations.mjs`
 生成 iot-scada 的 PostgreSQL + SQLite 两份迁移 `V20261117_010000__seed_industrial_symbols.sql`，
 种入 `iot_scada_asset`（`kind='SYMBOL'`，tenant 0），运行时由宿主读库后按 `catalog` 注入；
 `catalog.mjs` 只剩协议（分类/状态常量、`validateSymbolDefinition`、`findSymbol`），不含任何几何。
