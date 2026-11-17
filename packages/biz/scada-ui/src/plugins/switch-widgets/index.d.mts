@@ -1,0 +1,35 @@
+import type { CanvasPlugin } from '../../../../../common/canvas-kernel/src/plugin/types.d.mts'
+
+/** 开关·旋钮图元的稳定编码：图纸与模板参数都按这里的字符串落库。 */
+export const SWITCH_WIDGET_CODES: {
+  pill: 'switch-pill'
+  square: 'switch-square'
+  text: 'switch-text'
+  rocker: 'switch-rocker'
+  slide: 'switch-slide'
+  pair: 'switch-pair'
+  knob: 'switch-knob'
+  knobScale: 'switch-knob-scale'
+  selector: 'switch-selector'
+  key: 'switch-key'
+  dip: 'switch-dip'
+  illuminated: 'switch-illuminated'
+  limit: 'switch-limit'
+  vertical: 'switch-slider-vertical'
+  miniToggle: 'switch-mini-toggle'
+  triple: 'switch-triple'
+  rotaryFour: 'switch-rotary-four'
+  rotaryLabeled: 'switch-rotary-labeled'
+  emergencyStop: 'switch-emergency-stop'
+  push: 'switch-push'
+  pedal: 'switch-pedal'
+  isolator: 'switch-isolator'
+  joystick: 'switch-joystick'
+  percentDial: 'switch-percent-dial'
+  rockerHorizontal: 'switch-rocker-h'
+  illuminatedBar: 'switch-illuminated-bar'
+  dipEight: 'switch-dip8'
+  stepSlide: 'switch-step-slide'
+}
+
+export const SWITCH_WIDGETS_PLUGIN: CanvasPlugin

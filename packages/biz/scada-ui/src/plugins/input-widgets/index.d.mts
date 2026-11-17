@@ -18,6 +18,20 @@ export const INPUT_WIDGET_CODES: {
   tagInput: 'input-tags'
   uploadBox: 'input-upload'
   formRow: 'input-form-row'
+  cascader: 'input-cascader'
+  cascaderPanel: 'input-cascader-panel'
+  treeSelect: 'input-tree-select'
+  transfer: 'input-transfer'
+  rate: 'input-rate'
+  colorPicker: 'input-color'
+  fileDrop: 'input-file-drop'
+  codeInput: 'input-code'
+  richText: 'input-rich-text'
+  formulaInput: 'input-formula'
+  dateRange: 'input-date-range'
+  unitInput: 'input-unit'
+  keypad: 'input-keypad'
+  ipInput: 'input-ip'
 }
 
 export const INPUT_WIDGETS_PLUGIN: CanvasPlugin

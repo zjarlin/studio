@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
-import { Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
+import { ChatDotRound, Expand, Fold, FullScreen, Moon, Setting, Sunny } from '@element-plus/icons-vue'
 import { settings } from '@ui-kit/host/config'
 import { t } from '@ui-kit/locales/index.ts'
 import { homePage } from '@ui-kit/host/router'
@@ -86,9 +86,18 @@ const home = computed(() => ({
           <Setting />
         </ElIcon>
       </button>
-      <!-- 页面助手常驻顶栏、紧贴头像左侧：不再占页面底部（会压住分页条与画布操作区）。 -->
-      <PageAgent placement="header" :scope-key="routeFullPath" :identity-key="agentIdentity"
-        :page-title="pageTitle" :context="{ path: routePath }" />
+      <!-- 页面助手常驻顶栏、紧贴头像左侧：不再占页面底部（会压住分页条与画布操作区）。
+           顶栏一律用图标按钮，与左侧主题/全屏/设置同尺寸同 hover；名称只走 aria-label + title。
+           图标用对话气泡而不是 ✦/MagicStick：左边紧邻就是主题的月亮/太阳，射线状图标
+           在浅色模式下和「太阳」几乎同形，并排会被读成两个主题按钮。 -->
+      <PageAgent
+        placement="header"
+        :icon="ChatDotRound"
+        :scope-key="routeFullPath"
+        :identity-key="agentIdentity"
+        :page-title="pageTitle"
+        :context="{ path: routePath }"
+      />
       <UserMenu />
     </div>
   </header>
