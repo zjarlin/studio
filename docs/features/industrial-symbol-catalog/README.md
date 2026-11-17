@@ -154,6 +154,11 @@ rsync -a -e 'ssh -p 50022' --exclude node_modules --exclude build --exclude .git
 
 ## 验收状态（截至 2026-11-18）
 
+> **证据目录不入库**：下表引用的 `artifacts/symbols-batch2/`（联系表、`compile-report.json`、
+> `api-parity-*.json`、Kotlin 日志、工坊截图）都是运行产物，留在工作区/182 上，不提交到仓库
+> （与 `artifacts/runtime-crud/` 的处理一致）。它们随时可按上面的验收命令重跑复现；
+> 上表记录的是**当次实跑的命令、环境与结论**，不是这些文件的内容本身。
+
 | 项 | 状态 |
 | --- | --- |
 | PostgreSQL 种子执行（等价 schema） | **已实测通过（2026-11-17，182 一次性 `postgres:15-alpine` 15.19，与生产同版本）**。按生产三张表的真实 DDL（`iot_scada_asset` / `iot_scada_asset_change` / `iot_node` + `iot_register_scada_asset_node()` 触发器）建库后顺序执行两个 `DO` 块：362 资产 / 362 CREATE 历史 / 362 图元节点；重跑两轮仍是 362/362/362；批 1 = 254 条落在 `…001…507`、批 2 = 108 条落在 `…1001…1215`；`count(distinct code)=362`；231 条带设备族；六分类 `instruments 66 / machines 52 / pipes 62 / treatment 82 / valves 56 / vessels 44`；**全量 362 条 `digest` 都能由 `content_snapshot` 原文复算**，`content_bytes = octet_length(...)` 全对，历史 id = 资产 id + 1 全对。临时容器与临时文件已销毁 |
