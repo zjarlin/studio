@@ -6,6 +6,7 @@ import site.addzero.biz.iot.assembly.AssemblyDatabase
 import site.addzero.platform.core.ValidationException
 import site.addzero.platform.persistence.DatabaseConfig
 import site.addzero.platform.persistence.DatabaseRuntime
+import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.ObjectMapper
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -190,7 +191,10 @@ class IndustrialSymbolSeedMigrationTest {
                     assertEquals("CREATE", rows.getString("action"), "每条内置图元都要带一条可追溯的 CREATE 历史：$code")
                     assertEquals(rows.getString("digest"), digest.take(16), "摘要必须由入库字节重算得出：$code")
                     assertEquals(rows.getInt("content_bytes"), contentBytes.size, "字节数必须与入库内容一致：$code")
-                    val content = mapper.readValue(rows.getString("content"), Map::class.java) as Map<String, Any?>
+                    val content = mapper.readValue(
+                        rows.getString("content"),
+                        object : TypeReference<Map<String, Any?>>() {},
+                    )
                     validateSymbolContent(content)
                     categories += content["category"] as String
                     if (content.containsKey("equipmentType")) {
