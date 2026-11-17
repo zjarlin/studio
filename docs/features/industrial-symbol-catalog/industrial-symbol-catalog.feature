@@ -75,8 +75,9 @@ Feature: 工业图元目录存数据库
       # 证据：2026-11-18 在 182 实测；改前备份
       # `182:/root/backups/wt-symbols-batch2-20261117/{iot_scada_asset,iot_scada_asset_change,iot_node_scada_asset}.csv`
       # 接口复验证据：`artifacts/symbols-batch2/api-parity-20261118.json`（该接口不接受 `tenant-id` 头，带上即 500）。
-      # 注意：`flyway_schema_history` 尚无 `20261118.010000` 行（TeamCity server 停机、未走发布链路）。
-      # 下次发布重跑这段幂等 `DO` 零变化；若校验拦停，按 `flyway repair` 语义补行，不要删数据。
+      # 记账：psql 直执时没有 history 行；后端 jar 重建 + 容器重启后，Flyway 把它当 pending 重跑了一遍
+      # （`execution_time=577` ms、零变化）并写入 rank 424（`checksum=-69986541`，与按 Flyway 算法逐行复算一致），
+      # 也就是批 2 的记账**已经自愈**，不需要 repair。批 3 的缺行与处置见 R2.2c2。
 
     Scenario: R2.2c2 生产库真执行批 3：485 条 SYMBOL，108 条第三批全部落库
       Given 182 生产库 `water_treatment` 与已应用的 `V20261118_010000`（377 条 SYMBOL：362 内置 + 15 `custom_*`）
@@ -95,7 +96,8 @@ Feature: 工业图元目录存数据库
       # 为什么是「重装」：批 3 的 6 组 SVG 由并行子代理交付，合并后仍有两组重画了 16 条 —— 详见
       # `docs/operations-manual-symbol-seed-application-20261118.md` 第 8 节。夹具终态 md5 `a11d799d0a47aeffc99ba83465863dfe`
       # 与生产库不一致时，先重跑 compile → merge → build-seed-migrations，再按上面的单事务重装。
-      # `flyway_schema_history` 同样尚无 `20261118.020000` 行，处置口径与批 2 相同。
+      # `flyway_schema_history` 尚无 `20261118.020000` 行：这次手工直执发生在本轮容器启动之后，成品 jar 里没有这条迁移。
+      # 下次发布重跑幂等 `DO` 会自动补记（批 2 就是这样补上的）；若 validate 拦停，按 `flyway repair` 补行，不要删数据。
 
     Scenario: R2.2d 生产页面列出并渲染第二、第三批图元
       Given 公网 `https://water-treatment.lyokm.cn/admin/#/scada/symbols` 与超管登录

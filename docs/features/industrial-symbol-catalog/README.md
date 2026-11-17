@@ -9,7 +9,9 @@ PG 侧既有等价 schema 实测，也有**生产库真执行**（批 2 与批 3
 （批 2：239 个端口全部可解析、57 条连线、803 个唯一 `data-scada-id`、76/76 着色；批 3：272 个端口全部可解析、69 条连线、984 个唯一 `data-scada-id`、92/92 着色）；
 `test:symbol-library:browser`（7/7）与 `test:global-symbols:browser`（9/9）在 182 用当前源码全 PASS；
 `verify:page-catalog` 同轮在 182 跑通（真实工作树 274 条）。详见文末验收状态表。
-迁移与前端产物**未 commit**。
+迁移、夹具、脚本与文档已提交：Studio **`dcc99008`**（`feat(iot-scada): 图元库扩到 470 条…`）、
+宿主 **`34bb462`**（`chore(studio): 指针推进到 dcc99008…`），均已推送 `main`；
+**尚未部署**（构建机 TeamCity 停机，前端产物与后端制品未重建）。
 
 范围：把 470 条工业图元（第一批 254 条：`machines` 34 / `valves` 38 / `vessels` 26 / `treatment` 64 /
 `instruments` 48 / `pipes` 44；第二批 108 条、第三批 108 条：均为六分类各 18）从 `studio/packages/common/canvas-kernel/src/catalog/catalog.mjs`
@@ -178,7 +180,7 @@ rsync -a -e 'ssh -p 50022' --exclude node_modules --exclude build --exclude .git
 | 生产库内容与夹具一致性（批 2 / 批 3） | **逐条比对通过**：把接口返回的该批 108 条 `content` 与 `industrial-symbols-batch{2,3}.json` 做键序无关的深比较，**diff=0 / missing=0**，`name` 也逐条相同。批 3 证据 `artifacts/symbols-batch3/api-parity-20261118.json`（`apiTotal=485`、`apiDistinctCode=485`、`verdict: PASS`） |
 | **浏览器（公网生产）** | **已跑（2026-11-18）**：`https://water-treatment.lyokm.cn/admin/#/scada/symbols` 超管登录后页面显示 **「共 485 个全局图元」**（批 2 时是 377），DOM 卡片 **485** 张、批 3 的 108 条全部在列（0 mismatch）；分类分布 `项目图库 13 / pipes 80 / instruments 84 / vessels 62 / treatment 100 / valves 74 / machines 70 / custom 1 / 页面 1`，内置 470 = 批 1 254 + 批 2 108 + 批 3 108 与库内完全一致。第二批的 45 度弯头、90 度弯头、COD 在线仪、EDI 装置、MBR 膜箱、MVR 蒸发器、ORP 计、SBR 序批池、TOC 分析仪、Y 型过滤器，第三批的鹅颈通气帽、耙式流量计、齿轮传动闸阀、集水坑、锥形底、雷达液位变送器等均正确渲染成图；`noSvg` 只有 10 个 `custom_*`/HTML 图元（预期）。证据：`artifacts/symbols-batch3/live-workshop{,-top,-mid,-bottom}.png` + `live-workshop-cards.json`（`{total, byCategory, items}`） |
 | **Kotlin 单测五例** | **已跑通（2026-11-18，182）**：把 Amper 需要的目录（`kotlin` / `project.yaml` / `libs.versions.toml` / `build-config` / `lib`）同步到独立检出 `/root/wt-kotlin`，不动任何既有检出；`LANG=C.UTF-8 LC_ALL=C.UTF-8 JAVA_TOOL_OPTIONS='-Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8' ./kotlin test -m iot-scada` → **176/176 通过、0 失败**（31 容器，178 found / 2 skipped）。`IndustrialSymbolSeedMigrationTest` 五例全绿：各批身份与字节可复算、**三批**共存且身份区间不重叠、重复执行幂等、同 code 保留原图元、内置图元拒绝改写/归档且不进工程包。证据：`artifacts/symbols-batch3/kotlin-test-iot-scada-20261118.log`（五例逐条 + Flyway 真跑 `20261118.010000` + 汇总 176/176）。**原先唯一挂着的 `@implemented-unverified` 已清零** |
-| 后端制品重新构建 / Flyway 记账 | **未做且不需要为了这两批做**：`V20261118_010000` 与 `V20261118_020000` 均已手执落地，但 `flyway_schema_history` 里都没有对应版本行。下次后端发布（TeamCity 恢复后）会因「已应用但 history 无记录」而重跑这两段幂等 `DO`（实测重跑零变化），随后自动补记 history 行。**若届时发布因校验停下，用 `flyway repair` 语义补行，不要删数据。** |
+| 后端制品重新构建 / Flyway 记账 | **批 2 已自愈，批 3 仍缺**（2026-11-18 复核）。批 2：后端 jar 重建后容器重启（`water-treatment`，`State.StartedAt 2026-11-17T19:12:04Z` → 本地 03:12），Flyway 把 `V20261118_010000` 当 pending 重跑了一遍幂等 `DO`（`execution_time=577` ms、库内零变化），随即写入 `flyway_schema_history` 第 **424** 行（`success=t`、`checksum=-69986541`，与本机按 Flyway 算法逐行复算的值一致）——**即批 2 早已不需要 `repair`**，此前文档写的「两行都缺」是过期结论。批 3：`V20261118_020000` 是在容器启动之后（本地 03:59）才用 psql 直执的，jar 里没有这条迁移，因此**仍无 history 行**（按同一算法算出的 checksum 应为 `831902954`）；下次后端发布（TeamCity 恢复后）会重跑幂等 `DO`、零变化并自动补记，**若届时被 validate 拦停，用 `flyway repair` 语义补行，不要删数据。** |
 | 前端单测 `npm test`（全量 glob） | **本机已跑 2026-11-17：592/592**（与 `npm test` 同一组 glob，`.mjs` 直跑不构建）；批 3 未新增前端用例，同组 glob 结论不变 |
 | `canvas-kernel/src/catalog/catalog.test.mjs` | **本机已跑：13/13**（批 3 后复跑仍 13/13） |
 | `vue-tsc -p tsconfig.symbol-composition.json` | **本机已跑 2026-11-17：EXIT 0**（首跑抓出 3 条真实回归并已修） |
@@ -190,7 +192,7 @@ rsync -a -e 'ssh -p 50022' --exclude node_modules --exclude build --exclude .git
 | 放置/连线/导出 SVG（批 2） | **已跑（2026-11-18 本机）**：`audit-batch-canvas-export.mjs --batch 2` 走生产导出引擎（`scada-kernel/src/graphics/scene-core.mjs`），不另写几何。108 条单图导出全合法（`data-scada-id` 合计 = 983 个部件：969 path + 14 text）；108 条同进 1500×1800 场景过 `validateScene` 且**无坐标被夹取**；76 条带 in/out 的图元连成 19 条链 / 57 条连线，导出 **803** 个唯一 id；**239 个声明端口逐个求锚点，239 可解析 / 0 失败**；三条负样本（坏端口名 / 自连 / 未知图元）均被拒；真实 Chrome 按每图元 bbox 区域采样，76 条全部着色（覆盖率最小 0.132、中位 0.327）。产物 `artifacts/symbols-batch2/canvas-export-20261118.json` + `canvas-pipeline.png` |
 | 放置/连线/导出 SVG（批 3） | **已跑（2026-11-18 本机，`--batch 3`）**：108 条单图导出全合法（`bytesMin 946` / `bytesMax 2573`，合计 955 path + 18 text = **973** 个部件）；108 条同进 1500×1800 场景过 `validateScene` 且无坐标被夹取；92 条带 in/out 的图元连成 **23 条链 / 69 条连线**，导出 **984** 个唯一 id（163632 B）；**272 个声明端口全部可解析、0 失败**（16 条图元没有 in/out，属设计）；三条负样本均被拒；真实 Chrome 按 bbox 区域采样，92 条全部着色（覆盖率最小 0.165、中位 0.413）。产物 `artifacts/symbols-batch3/{canvas-export-20261117.json, canvas-pipeline.png}`（1440×4570） |
 | 图元工坊浏览器套件（`test:symbol-library:browser` / `test:global-symbols:browser`） | **已在 182 跑通（2026-11-18，当前源码）**：`verify-symbol-library.mjs` 七条全 PASS、`verify-global-symbols.mjs` 九条全 PASS。修掉两处用例与产品脱节：①编辑器元数据从 3 个输入变成 5 个（新增宽/高）；②夹具仍打旧端点 `/iot/scada-asset/resource`，而产品早已改走 `/iot/scada-asset/symbols*`（整租户端点会连画面与变量一起覆盖）；标题也从「新建项目图元」改为「新建全局图元」。证据 `artifacts/symbols-batch3/browser/{symlib,globalsym,pagecat}-20261118.log` |
-| Flyway 记账 | 见上表「后端制品重新构建 / Flyway 记账」：`20261118.010000` 与 `20261118.020000` 均尚未写入 `flyway_schema_history`，下次发布自动补记 |
+| Flyway 记账 | 见上表「后端制品重新构建 / Flyway 记账」：`20261118.010000` 已由容器重启时的 Flyway 自动补记（rank 424，`checksum=-69986541`）；**只剩 `20261118.020000` 缺行**，下次发布自动补记 |
 
 ## 明确不做
 
