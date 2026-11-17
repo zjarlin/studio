@@ -125,6 +125,7 @@ Feature: SCADA 组态按功能拆包
       And 第十一条门禁（`host-scripts.mjs`）沿相对 import 走传递闭包，命中 studio 别名的脚本必须带 `--import`
       And 负样本：删掉 1 条加载器 → `cli.mjs` EXIT=1 且点名该 script、入口文件、命中文件名与别名；10 条全删 → 10 条全点名
       And 真实树：`checked=83`、`guarded=10`、`problems=0`，与手工修过的 10 条完全一致
+      And 182 复跑证据：`logs/106-feature-check.log`（`CLI_EXIT=0`）与 `logs/107-host-scripts-test.log`（9/9，`TEST_EXIT=0`）
 
     Scenario: R9.2 命令切分与注释剥离的误报边界
       Given `--import ./scripts/scada/register-dependencies.mjs` 的值本身也是 `.mjs`，注释里也写着别名示例

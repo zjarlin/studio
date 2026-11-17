@@ -130,6 +130,17 @@ node --import ./scripts/scada/register-dependencies.mjs scripts/verify-xxx.mjs
 负样本：删掉任意 1 条加载器 → `EXIT=1` 且文案点名 script / 入口 / 命中文件 / 具体别名；
 10 条全删 → 10 条全部点名。
 
+182 真实树复跑（`/root/ci/wt-scada-split-20261117/build`，2026-11-17）：
+
+| 命令 | 结果 |
+|---|---|
+| `node studio/scripts/feature-package-check/cli.mjs` | `CLI_EXIT=0`，末句「宿主 83 条验收脚本里 10 条按源码别名解析，全部带别名加载器」 |
+| `node --test studio/scripts/feature-package-check/host-scripts.test.mjs` | `9/9` pass，`TEST_EXIT=0` |
+
+日志：`logs/106-feature-check.log`、`logs/107-host-scripts-test.log`。
+本机（Mac）与 182 的结论同数 —— 这条门禁只读文件、不依赖 `node_modules`，所以两边应当一致，
+不一致就说明检出不同。
+
 三处真实误报边界已经用夹具钉住（`host-scripts.test.mjs`，9 条）：
 
 - `aliases.mjs` 的说明注释里写着 `import { usePageAgent } from '@page-agent'` 当例子 → 注释不是引用。
