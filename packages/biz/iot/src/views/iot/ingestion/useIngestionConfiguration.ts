@@ -12,7 +12,7 @@ import type {
   ThingModel,
   JsonSchema
 } from './types'
-import type { AssemblyView, ModelDocument } from '../assembly/shared/types'
+import type { AssemblyView, ModelDocument } from '../assembly/public'
 import { schemaDefaults, schemaIssues } from './schema'
 
 /** 从当前 owner 引用的 WoT 文档里取属性中文名，找不到时回退到标识。 */

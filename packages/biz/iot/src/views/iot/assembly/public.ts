@@ -7,7 +7,7 @@
 // 向导、物模型草稿、协议选择、连接校验等内部实现保持私有，重排目录不影响调用方。
 export { installAssemblyPanels } from './install'
 export { default as ComponentLibraryDrawer } from './authoring/ComponentLibraryDrawer.vue'
-export type { ComponentDefinition, DriverDescriptor, ModelDocument } from './shared/types'
+export type { AssemblyView, ComponentDefinition, DriverDescriptor, ModelDocument } from './shared/types'
 export {
   zhCN as assemblyMessagesZhCN,
   en as assemblyMessagesEn
