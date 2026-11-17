@@ -1,6 +1,6 @@
 # SCADA 组态按功能拆包
 
-**状态：已提交并推送到分支 `codex/scada-feature-packages`（最近一次验收提交 Studio `27651b23`，宿主 `93a89f6`），静态门禁在本机全绿；2026-11-17 在 182 上跑通 `npm test`（591/591）、
+**状态：已提交并推送到分支 `codex/scada-feature-packages`（最近一次验收提交 Studio `aa630cd7`，宿主 `73779e8`），静态门禁在本机全绿；2026-11-17 在 182 上跑通 `npm test`（591/591）、
 `test:scada:model`（441/441）、`test:catalog`（40/40）、`verify:page-catalog`（211 条）、`typecheck`、`lint` 与 `build`，
 浏览器验收 `verify-scada-feature-packages.mjs` **15/15 PASS**（`VERIFY_EXIT=0`），`--self-test` 也确认真实变红。
 仍是「已验收、已推送、未部署」，不得对外宣称已发布可用。**
@@ -38,9 +38,9 @@
 | `@zjarlin/scada-runtime` | `biz/scada-runtime` | 图纸运行器、发布页与变量运行能力 |
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 装配壳：工作台、发布对话框、模块入口、页面符号适配 |
 
-图元口径：`canvas-kernel/src/catalog/catalog.mjs` 现定义 **242 个内置图元**（6 类：machines 32 / valves 38 /
-vessels 26 / treatment 59 / instruments 45 / pipes 42），`validateSymbolDefinition` 对 242 条全通过、code 唯一；
-`scada-3d/src/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **158 条**映射（152 条与目录同名 + 6 条族名别名），逐个都能在目录里找到同名图元。
+图元口径：`canvas-kernel/src/catalog/catalog.mjs` 现定义 **254 个内置图元**（6 类：machines 34 / valves 38 /
+vessels 26 / treatment 64 / instruments 48 / pipes 44），`validateSymbolDefinition` 对 254 条全通过、code 唯一；
+`scada-3d/src/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **165 条**映射（159 条与目录同名 + 6 条族名别名），逐个都能在目录里找到同名图元。
 
 规模口径：`文件数` 是 `src` 下全部文件；`行数` 只算源码扩展名（`.vue/.ts/.tsx/.mjs/.mts`）。
 
@@ -180,6 +180,27 @@ catalog 与 three-bridge 的定向用例另跑一次：**31/31**（`79-catalog-b
 按 prettier 重排后（改动纯换行/缩进：去掉空白后与改动前逐字节相同，`SAME-TOKENS` 三份全中），
 `87-format-check.log` **EXIT=0**，`All matched files use Prettier code style!`。
 
+## CI 接线（2026-11-17）
+
+`.teamcity/Frontend.kts` 的 dev 与 prod 两条流水线都在 `verify:page-catalog -- --built` 之后各接一条
+`npm run test:scada-packages:browser`。位置不能提前：它读的是 `dist` 真实产物（`dist/menu-catalog.json`
+与 344 个 chunk），`build` 之前跑必然红。CI 脚本是 `set -eu`，少这一步的后果不是「少一条测试」，
+而是「模型测试全绿、产物却是旧包」——`npm test` 覆盖 441 条组态模型测试，但它们是纯函数，
+「文件没搬走 / 别名指错目录 / 页面 component 落到没人提供的包」这几类故障一条都看不见。
+
+复跑口径（182，串行，工作目录 `/root/ci/wt-scada-split-20261117/build/ui`）：
+
+| 命令 | 结果 |
+|---|---|
+| `npm run verify:home-overview-symbol` | 10 条全 PASS |
+| `npm run build` | EXIT=0，5372 modules / 344 chunk |
+| `npm run verify:page-catalog -- --built` | EXIT=0，211 条 |
+| `npm run test:scada-packages:browser` | 15/15 PASS |
+| `npm run verify:home-overview-menu` | 16 条全 PASS |
+
+日志 `logs/99-ci-replay.log`（209 图元）与 `logs/100-ci-replay-242.log`（242 图元，与当前指针
+`aa630cd7` 一致）各跑一遍，两遍末行都是 `ALL GREEN`。
+
 ## 已知边界与残留
 
 - `scada-widgets` 的生产源码不依赖任何组态功能包，只用平台包 `@zjarlin/canvas-kernel` 与
@@ -189,6 +210,15 @@ catalog 与 three-bridge 的定向用例另跑一次：**31/31**（`79-catalog-b
   `../../../../scada-kernel/src/graphics/scene.mjs` 这条相对路径引 `scada-kernel`，因此包级图里存在
   `scada-widgets → scada-kernel` 的测试边。门禁对测试文件放宽「跨包相对」与「深层 src」两条，
   但仍要求目标落在对方 `src/` 内。
+- **宿主验收脚本不能用裸 `node` 起（拆包的连带约束）**：`ui/scripts/verify-*.mjs` 里有 10 条会 import
+  studio 源码，而拆包后 studio 内部互引写的是 `@canvas-kernel/*` / `@scada-*` 浅别名，只有加载器能解析。
+  裸 `node` 一进 studio 模块就 `ERR_MODULE_NOT_FOUND`，CI 的 `set -eu` 会中断整条 dev/prod 流水线 ——
+  属拆包引入的阻断性缺陷，不是「测试环境没配好」。修法：这 10 条 script 一律
+  `node --import ./scripts/scada/register-dependencies.mjs scripts/xxx.mjs`；自己手写 Vite config 的
+  两条（`verify-source-echarts` / `verify-symbol-npm`）还要把 `...studioAliases()` 合进 `resolve.alias`，
+  否则 Vite 侧同样解析不到。新增宿主验收脚本时照此办理，别再发明第二套别名表。
+- `ui/scripts/verify-source-route.mjs` 需要 `ROUTE_SOURCE_PACKAGE` / `ROUTE_API_ASSETS` 两个环境变量，
+  CI 不跑它，所以它的裸 `node` 调用也保留了（只加了 `--import`，不改断言）。
 - `node /tmp/scada-split/graph-after.mjs` 会把这些测试边一并打印（含 `source-package.test.mjs` 里
   `./part${index + 1}.ts` 这类**被测试动态生成**的文件名），它们不是悬空引用，读输出时要按测试文件过滤。
 - 构建层已有证据：182 上 `npm run build` 连跑两次均 `BUILD_EXIT=0`（第二次 `ELAPSED=164s`，

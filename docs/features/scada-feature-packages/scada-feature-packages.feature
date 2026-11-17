@@ -1,6 +1,6 @@
 @scada-feature-packages @owner-canvas @implemented-unverified
 Feature: SCADA 组态按功能拆包
-  12 个功能包已经拆开并提交推送（分支 `codex/scada-feature-packages`，最近验收提交 Studio `27651b23`、宿主 `93a89f6`），静态门禁在本机全绿；
+  12 个功能包已经拆开并提交推送（分支 `codex/scada-feature-packages`，最近验收提交 Studio `aa630cd7`、宿主 `73779e8`），静态门禁在本机全绿；
   2026-11-17 在 182 串行重跑 `npm test` 591/591、`test:scada:model` 441/441、`test:catalog` 40/40、
   `verify:page-catalog` 211 条、`typecheck`、`lint` 与 `build`，
   浏览器验收 `verify-scada-feature-packages.mjs` 15/15 PASS（`--self-test` 亦确认断言会真实变红）。
@@ -87,6 +87,21 @@ Feature: SCADA 组态按功能拆包
       Then 仅当文件内容纯为 `export *` 且每条目标都在 `studio/lib/` 下才放行
       And 目标指向 `studio/lib` 之外、或文件里混入 `import` / 业务代码时一律报错
 
+  Rule: CI 必须跑到「页面真的来自新包」
+    Scenario: R7.1 宿主验收脚本能解析 studio 源码别名
+      Given 组态拆包后 studio 源码之间用 `@canvas-kernel/*` / `@scada-*` 浅别名互引
+      When CI 用裸 `node scripts/verify-*.mjs` 起这些宿主验收脚本
+      Then 一进 studio 模块就 `ERR_MODULE_NOT_FOUND`，`set -eu` 下中断整条 dev/prod 流水线
+      And 10 条 script 改为 `node --import ./scripts/scada/register-dependencies.mjs`
+      And 手写 Vite config 的 2 条另把 `...studioAliases()` 合进 `resolve.alias`
+
+    Scenario: R7.2 build 之后必须跑组态浏览器验收
+      Given `npm test` 的 441 条组态模型测试都是纯函数
+      When 只跑模型测试、不跑浏览器验收
+      Then 「文件没搬走」「别名指错目录」「页面 component 落到没人提供的包」三类故障全绿漏过
+      And `.teamcity/Frontend.kts` 的 dev 与 prod 都在 `verify:page-catalog -- --built` 之后接 `npm run test:scada-packages:browser`
+      And 复跑证据 `logs/100-ci-replay-242.log`：build EXIT=0 → 页面目录 211 条 → 浏览器 15/15 PASS → 末行 `ALL GREEN`
+
   Rule: 拼装粒度可独立选择
     Scenario: R6.1 三种装法都自洽
       Given 宿主可以只装部分组态包
@@ -121,6 +136,8 @@ Feature: SCADA 组态按功能拆包
   npm run typecheck           # EXIT=0                      72-typecheck.log
   npm run lint                # EXIT=0                      72-lint.log
   npm run build               # EXIT=0，5372 modules / 344 chunk      74-build.log
+  npm run verify:page-catalog -- --built   # 211 条，dist 与工作树逐字节一致   99-ci-replay.log
+  npm run test:scada-packages:browser     # 15/15 PASS，CI 新增步骤          99/100-ci-replay-*.log
   CHROME_EXECUTABLE=/root/.cache/puppeteer/chrome/linux-156.0.8078.47/chrome-linux64/chrome \
     npm run test:scada-packages:browser   # 15/15 PASS，VERIFY_EXIT=0  75-verify-scada.log
   node scripts/verify-scada-feature-packages.mjs --self-test   # SELF-TEST PASS：故意写错包名即变红  76-verify-selftest.log
