@@ -38,8 +38,13 @@
 | `@zjarlin/scada-runtime` | `biz/scada-runtime` | 图纸运行器、发布页与变量运行能力 |
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 装配壳：工作台、发布对话框、模块入口、页面符号适配 |
 
-图元口径：`canvas-kernel/src/catalog/catalog.mjs` 现定义 **254 个内置图元**（6 类：machines 34 / valves 38 /
-vessels 26 / treatment 64 / instruments 48 / pipes 44），`validateSymbolDefinition` 对 254 条全通过、code 唯一；
+图元口径：**254 个内置图元的定义已从代码迁到数据库**（2026-11-17）。几何的事实源是
+`packages/common/canvas-kernel/fixtures/industrial-symbols.json`，由 `scripts/scada-symbols/build-seed-migrations.mjs`
+生成 iot-scada 的 PostgreSQL + SQLite 两份迁移 `V20261117_010000__seed_industrial_symbols.sql`，
+种入 `iot_scada_asset`（`kind='SYMBOL'`，tenant 0），运行时由宿主读库后按 `catalog` 注入；
+`catalog.mjs` 只剩协议（分类/状态常量、`validateSymbolDefinition`、`findSymbol`），不含任何几何。
+254 个图元仍是 6 类（machines 34 / valves 38 / vessels 26 / treatment 64 / instruments 48 / pipes 44），
+`validateSymbolDefinition` 对种子里 254 条全通过、code 唯一。
 `scada-3d/src/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **165 条**映射（159 条与目录同名 + 6 条族名别名），逐个都能在目录里找到同名图元。
 
 第十六轮把图元库从 242 扩到 254（+12，无删除、无改名、无 code 复用）：7 条声明了 3D 设备族
@@ -238,7 +243,7 @@ npm run format:check                                      # EXIT=0（重排 3 �
 
 这条链是**串行**重跑，日志号 70–77 与上表一一对应、真实存在。
 
-图元库扩到 **209 个**（`canvas-kernel/src/catalog/catalog.mjs`，含新增 48 个）后，又用 `run-round2.sh`
+图元库扩到 **209 个**（当时定义还在 `canvas-kernel/src/catalog/catalog.mjs`，含新增 48 个；2026-11-17 已整体迁到 DB 种子）后，又用 `run-round2.sh`
 在同一台 182 上串行重跑了一轮（日志 `80–86`，`80-chain.out` 为逐步 EXIT 汇总）：
 
 | 步骤 | 结果 | 日志 |

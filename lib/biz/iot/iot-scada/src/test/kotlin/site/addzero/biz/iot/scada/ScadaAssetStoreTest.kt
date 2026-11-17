@@ -1439,7 +1439,9 @@ class ScadaAssetStoreTest {
             assertEquals(saved.content, global.version(saved.id, history.list.single().id, symbolsOnly = true).content)
             assertEquals(0L, global.changes(business.id, 1, 20, symbolsOnly = true).total)
             val bundle = global.exportBundle(symbolsOnly = true)
+            // 内置图元随迁移交付，不进工程包；这里应只剩手工创建的那一条 project 图元。
             assertEquals(listOf("SYMBOL"), bundle.assets.map { it.kind })
+            assertEquals(listOf("custom_shared"), bundle.assets.map { it.code })
             assertTrue(global.planBundle(bundle, symbolsOnly = true).canImport)
             assertEquals(0, global.importBundle(bundle, symbolsOnly = true).created)
             global.deleteResource(ScadaResourceDelete(saved.id, saved.revision), symbolsOnly = true)
@@ -1454,7 +1456,7 @@ class ScadaAssetStoreTest {
     }
 
     @Test
-    fun `租户页面权限不能读取或写入全局图元且租户状态不投影图元`(@TempDir directory: Path) {
+    fun `租户页面权限能读到全局图元但写入被拒且状态不投影图元写入口`(@TempDir directory: Path) {
         fixture(directory) { database, context, store ->
             val business = store.saveResource(variable()).assets.single()
             val menuContext = object : CallContextProvider {
@@ -1496,9 +1498,16 @@ class ScadaAssetStoreTest {
                 global.restoreResource(ScadaResourceRestore(saved.id, saved.revision), symbolsOnly = true)
             }
 
+            // 图元定义已是数据库里的真实资产：图纸按 code 引用它们，查看者读不到就等于画面画不出来。
+            // 所以 state() 对普通页面权限也投影内置图元，只有写路径（保存/删除/恢复/导入）被拦。
             val visible = store.state()
             assertEquals(business.id, visible.assets.single { it.kind == "VARIABLE" }.id)
-            assertTrue(visible.assets.none { it.kind == "SYMBOL" })
+            assertTrue(visible.assets.any { it.kind == "SYMBOL" && it.code == saved.code })
+            assertFailsWith<AuthorizationException> {
+                store.saveSymbol(ScadaResourceSave(
+                    expectedRevision = "0", code = "custom_home_forbidden", name = "不应写入", kind = "SYMBOL", content = compositionLeaf(),
+                ))
+            }
         }
     }
 

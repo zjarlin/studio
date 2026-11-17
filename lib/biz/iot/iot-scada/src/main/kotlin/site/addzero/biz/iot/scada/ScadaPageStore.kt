@@ -42,9 +42,37 @@ class ScadaPageStore(
     fun read(code: String): ScadaPageRelease {
         authorizeRead(code)
         return database.read { connection ->
-            if (code in GLOBAL_PAGE_CODES) readGlobalRelease(connection, code)
+            val release = if (code in GLOBAL_PAGE_CODES) readGlobalRelease(connection, code)
             else readRelease(connection, code)
+            enrichRelease(connection, release)
         }
+    }
+
+    /**
+     * 用当前图库补齐发布快照里缺失的图元定义。
+     *
+     * 内置图元曾经写在前端代码里，已发布的快照只带了项目图元（`custom_*`）。图元改由迁移种入后，
+     * 这些历史快照仍必须能画出来——所以读取时按图纸引用 `code` 从库里补，**不重写已存 payload**：
+     * 发布是不可变的追溯链，改写历史等于让「回滚到第 N 版」失效。
+     *
+     * 只补缺失项，快照里已有的定义（包括 `symbolSnapshot` 内联的固定版本）一律保留原样；
+     * 补齐后仍超过 16 MiB 就报错，不静默截断。
+     */
+    private fun enrichRelease(connection: Connection, release: ScadaPageRelease): ScadaPageRelease {
+        val screens = release.assets.filter { it.kind == "SCREEN" }
+        if (screens.isEmpty()) return release
+        val present = release.assets.filter { it.kind == "SYMBOL" }.mapTo(mutableSetOf()) { it.code }
+        val referenced = screens.flatMapTo(mutableSetOf()) { drawingSymbols(it.content) }
+        val missing = referenced - present
+        if (missing.isEmpty()) return release
+        val added = assets.symbolAssets(connection, missing)
+        if (added.isEmpty()) return release
+        val enriched = release.copy(assets = release.assets + added)
+        val size = database.mapper.writeValueAsString(enriched).toByteArray(Charsets.UTF_8).size
+        if (size > 16 * 1024 * 1024) {
+            throw ValidationException("页面及其依赖超过 16 MiB，请拆分页面或图元")
+        }
+        return enriched
     }
 
     /** 先选每页当前有效版本，再按入口图纸匹配；历史版和其它租户不会成为目标。 */
@@ -114,7 +142,11 @@ class ScadaPageStore(
             connection.lockAggregate("iot.scada:${tenant()}")
             val revision = nextRevision(connection, code, input.expectedRevision)
             val previous = readRelease(connection, code, sourceRevision)
-            val release = previous.copy(revision = revision.toString(), publishedAt = System.currentTimeMillis())
+            // 回滚产生的是**新**版本，补齐后的图元随新快照一起落库；被回滚的那版 payload 原样保留。
+            val release = enrichRelease(
+                connection,
+                previous.copy(revision = revision.toString(), publishedAt = System.currentTimeMillis()),
+            )
             append(connection, release)
             release
         }

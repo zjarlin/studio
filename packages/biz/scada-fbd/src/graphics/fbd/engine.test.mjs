@@ -5,7 +5,7 @@ import { validateDataGraph } from '../../../../scada-kernel/src/graphics/fbd/mod
 import { dataflowPresentation } from './presentation.mjs'
 import { FBD_PLUGIN, FBD_SYMBOLS } from './plugin.mjs'
 import { acquirePlugins } from '../../../../../common/canvas-kernel/src/plugin/registry.mjs'
-import { INDUSTRIAL_SYMBOLS } from '../../../../scada-kernel/src/graphics/catalog.mjs'
+import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/fixtures/industrial-symbols.json' with { type: 'json' }
 import { applyDrawingCommands, validateScene } from '../../../../scada-kernel/src/graphics/scene.mjs'
 
 const node = (id, type, config = {}) => ({

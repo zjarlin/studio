@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { INDUSTRIAL_SYMBOLS, validateSymbolDefinition } from './catalog.mjs'
+import { validateSymbolDefinition } from './catalog.mjs'
+// 图元的几何已迁到数据库种子（iot-scada 的 V20261117_010000），本仓只留同名夹具：
+// 这里校验的仍是「种进去的那一份」，不是另一份手抄副本。
+import INDUSTRIAL_SYMBOLS from '../../fixtures/industrial-symbols.json' with { type: 'json' }
 
 const base = {
   code: 'custom_component',

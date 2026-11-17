@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { decorationBox, decorationSvg, normalizeDecoration } from './decoration.mjs'
 import { applyDrawingCommands, exportSceneSvg, validateScene } from './scene.mjs'
 import { anchorFor, worldAabb } from './selection-anchor.mjs'
+import SYMBOLS from '../../../../common/canvas-kernel/fixtures/industrial-symbols.json' with { type: 'json' }
 import {
   rotateBy,
   scaleBy,
@@ -100,7 +101,8 @@ test('SVG 导出带上装饰与整体透明度，隐藏对象不出现', () => {
         shape({ id: 'gone', hidden: true })
       ],
       nodes: [node({ hidden: true })]
-    })
+    }),
+    SYMBOLS
   )
   assert.match(svg, /data-scada-decoration="1"/)
   assert.match(svg, /opacity="0\.8"/)
@@ -122,18 +124,19 @@ test('符号图元与形状都能保存装饰与隐藏标记', () => {
     opacity: 0.9
   }
   const result = validateScene(
-    scene({ nodes: [node({ decoration, hidden: true })], shapes: [shape({ decoration })] })
+    scene({ nodes: [node({ decoration, hidden: true })], shapes: [shape({ decoration })] }),
+    SYMBOLS
   )
   assert.deepEqual(result.nodes[0].decoration, decoration)
   assert.equal(result.nodes[0].hidden, true)
   assert.deepEqual(result.shapes[0].decoration, decoration)
   // 空对象等价于未配置：界面上开关关掉后不留半份装饰。
   assert.equal(
-    validateScene(scene({ shapes: [shape({ decoration: {} })] })).shapes[0].decoration,
+    validateScene(scene({ shapes: [shape({ decoration: {} })] }), SYMBOLS).shapes[0].decoration,
     undefined
   )
   assert.throws(
-    () => validateScene(scene({ shapes: [shape({ hidden: 'yes' })] })),
+    () => validateScene(scene({ shapes: [shape({ hidden: 'yes' })] }), SYMBOLS),
     /invalidDocument/
   )
 })
@@ -143,18 +146,18 @@ test('update 与 updateShape 都能写入装饰和隐藏，未知字段仍被拒
   const next = applyDrawingCommands(base, [
     { op: 'update', id: 'pump1', patch: { hidden: true, decoration: { opacity: 0.5 } } },
     { op: 'updateShape', id: 'shape', patch: { hidden: true, decoration: { opacity: 0.6 } } }
-  ])
+  ], SYMBOLS)
   assert.equal(next.nodes[0].hidden, true)
   assert.equal(next.shapes[0].decoration.opacity, 0.6)
   assert.throws(
     () =>
       applyDrawingCommands(base, [
         { op: 'updateShape', id: 'shape', patch: { decoration: { evil: 1 } } }
-      ]),
+      ], SYMBOLS),
     /invalidDecoration/
   )
   assert.throws(
-    () => applyDrawingCommands(base, [{ op: 'update', id: 'pump1', patch: { hidden: 'x' } }]),
+    () => applyDrawingCommands(base, [{ op: 'update', id: 'pump1', patch: { hidden: 'x' } }], SYMBOLS),
     /invalidDocument/
   )
 })

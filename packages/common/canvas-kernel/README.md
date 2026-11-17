@@ -6,8 +6,9 @@
 
 - 公共入口：`src/index.ts`
 - 插件契约：`src/plugin/types.d.mts`
-- 内置工业插件：`src/plugin/industrial-symbols.mjs`
+- 工业图元插件工厂：`src/plugin/industrial-symbols.mjs`（`industrialSymbolsPlugin(symbols)`，图元定义由宿主传入）
 - 插件开发 Skill：`skills/symbol-plugin-authoring/SKILL.md`
+- 图元夹具（种子迁移的输入，也是单测数据源）：`fixtures/industrial-symbols.json`
 - Agent 使用与验证边界：[`AGENTS.md`](./AGENTS.md)
 
 ## 图元模板

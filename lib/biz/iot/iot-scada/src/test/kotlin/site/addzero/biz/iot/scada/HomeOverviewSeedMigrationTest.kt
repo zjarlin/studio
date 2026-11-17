@@ -29,11 +29,16 @@ class HomeOverviewSeedMigrationTest {
             val context = ScadaTestContext()
             val database = AssemblyDatabase(source, context)
             val store = ScadaAssetStore(database, context)
+            // 图库现在同时含 254 条内置工业图元，首页图元只是其中之一，必须按 code 取。
             context.permissions = setOf("scada:engineering:access")
-            assertEquals("custom_home_overview", store.symbols().single().code)
+            assertEquals("custom_home_overview", store.symbols().single { it.code == "custom_home_overview" }.code)
 
+            // 图库现在同时含 254 条内置工业图元，历史列表按 id 倒序，首页图元已经不在首页面上；
+            // 直接按资产标识过滤，别依赖分页边界。
             context.permissions = setOf("scada:symbol:access")
-            val change = store.changes(null, 1, 10, symbolsOnly = true).list.single()
+            val change = store
+                .changes(store.symbols().single { it.code == "custom_home_overview" }.id, 1, 10, symbolsOnly = true)
+                .list.single()
             val version = store.version(change.assetId, change.id, symbolsOnly = true)
             assertEquals("CREATE", change.action)
             assertEquals(390825, change.contentBytes)

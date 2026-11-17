@@ -12,10 +12,7 @@ import request from '@scada-host/host/request.ts'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import IndustrialLibrary from '@scada-editor/graphics/IndustrialLibrary.vue'
 import { mergeGlobalSymbols } from '@scada-symbols/graphics/symbol-library/global-symbols.ts'
-import {
-  INDUSTRIAL_SYMBOLS,
-  validateSymbolDefinition
-} from '@scada-kernel/graphics/catalog.mjs'
+import { validateSymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
 import {
   drawingReadings,
   mergeEngineering,
@@ -538,14 +535,28 @@ const apiAssets = computed(() =>
     .filter((asset) => asset.kind === 'API')
     .map((asset) => ({ code: asset.code, name: asset.name, logic: apiLogicSource(asset.content) }))
 )
-const catalog = computed(() => [
-  ...INDUSTRIAL_SYMBOLS,
-  ...resources.value
+/**
+ * 图元目录只来自宿主下发的资产：内置图元已是库里的全局 SYMBOL 行
+ * （`/iot/scada-asset/state` 与发布快照都会带上），前端不再内置任何几何。
+ *
+ * `assetVersion` 只给项目图元（`custom_*`）附加：它用于保存时的版本固定，
+ * 内置图元是只读的，后端明确拒绝它们携带资产版本。
+ */
+const CUSTOM_SYMBOL_PREFIX = 'custom_'
+const catalog = computed(() =>
+  resources.value
     .filter((asset) => asset.kind === 'SYMBOL')
     .map((asset) =>
-      validateSymbolDefinition({ ...asset.content, code: asset.code, name: asset.name, assetVersion: { id: asset.id, revision: Number(asset.revision) } })
+      validateSymbolDefinition({
+        ...asset.content,
+        code: asset.code,
+        name: asset.name,
+        ...(asset.code.startsWith(CUSTOM_SYMBOL_PREFIX)
+          ? { assetVersion: { id: asset.id, revision: Number(asset.revision) } }
+          : {})
+      })
     )
-])
+)
 // 2D 图纸与 3D 场景任一处未保存都算脏：宿主据此阻止切画面/重载。
 const anyDirty = computed(() => drawingDirty.value || industrialDirty.value)
 watch(anyDirty, (value) => emit('dirty', value), { immediate: true })

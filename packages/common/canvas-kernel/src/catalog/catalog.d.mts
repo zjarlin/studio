@@ -139,9 +139,14 @@ export interface CompositionPortMapping {
   port: string
 }
 export type SymbolState = 'idle' | 'running' | 'alarm' | 'offline'
-export const INDUSTRIAL_SYMBOLS: SymbolDefinition[]
 export const SYMBOL_CATEGORIES: string[]
 export const SYMBOL_STATES: SymbolState[]
 export function symbolPalette(state?: SymbolState, theme?: import("../theme/canvas-theme.d.mts").CanvasTheme): Record<string, string>
-export function findSymbol(code: string, catalog?: SymbolDefinition[]): SymbolDefinition
+/**
+ * 按 code 在调用方传入的 catalog 里查图元。
+ *
+ * 图元定义存数据库（iot_scada_asset, kind='SYMBOL'），内核不再内置任何几何，
+ * 所以 catalog 必填：漏传即抛错，不静默回落到代码里的图元表。
+ */
+export function findSymbol(code: string, catalog: SymbolDefinition[]): SymbolDefinition
 export function validateSymbolDefinition(value: unknown): SymbolDefinition

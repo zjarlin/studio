@@ -1,6 +1,6 @@
 # 图元库与绘图命令
 
-这是可被 Vue 3 宿主加载的组态绘图组件，无独立应用壳。`IndustrialLibrary.vue` 提供中文/英文图库、编辑画布、属性面板、撤销重做、文件导入导出与批量绘图指令。254 个原创图元定义在 `catalog.mjs`，画布、缩略图与 SVG 导出共用同一份路径；没有第三方素材下载或运行时网络依赖。
+这是可被 Vue 3 宿主加载的组态绘图组件，无独立应用壳。`IndustrialLibrary.vue` 提供中文/英文图库、编辑画布、属性面板、撤销重做、文件导入导出与批量绘图指令。254 个原创图元的几何**不在代码里**：它们在 `iot-scada` 的迁移 `V20261117_010000__seed_industrial_symbols.sql`（PG + SQLite 两份）里种入 `iot_scada_asset`（`kind='SYMBOL'`），宿主读库后按 `catalog` 注入；画布、缩略图与 SVG 导出共用同一份路径；没有第三方素材下载或运行时网络依赖。
 
 ## 消费入口与依赖
 
@@ -13,7 +13,7 @@ import IndustrialLibrary from './graphics/IndustrialLibrary.vue'
 
 宿主提供 Vue 3、Vue Router、Vue I18n，以及锁定到 `2.3.1` 的 `leafer-ui`、`@leafer-in/editor`、`@leafer-ui/core`、`@leafer-ui/draw`。后两项是编辑器 peer dependency。Leafer 提供 Canvas 渲染、选框、拖拽与变换；图库和场景协议不依赖图形引擎。依赖由消费工程安装，Vite `resolve.dedupe` 使共享源码解析到宿主的同一份模块。此目录是仓库源码依赖，不是 Maven 制品。
 
-`catalog` 属性可传入 `SymbolDefinition[]`，扩充或替换默认图库。图元使用统一的 128 × 128 坐标、具名端口、调色板语义和稳定的零件 ID；自定义路径是受信任源码，不从图纸导入。自定义名称由宿主 Vue I18n 的 `symbols.<code>` 和 `categories.<category>` 翻译键提供。
+`catalog` 属性由宿主注入 `SymbolDefinition[]`（默认 `[]`；内置图元来自数据库资产，编辑器不再自带任何几何）。漏注入时引用图元的场景报 `unknownSymbol`，不会悄悄换一套内置图元画出来。图元使用统一的 128 × 128 坐标、具名端口、调色板语义和稳定的零件 ID；自定义路径是受信任源码，不从图纸导入。自定义名称由宿主 Vue I18n 的 `symbols.<code>` 和 `categories.<category>` 翻译键提供。
 
 ## 绘图指令
 
@@ -26,14 +26,17 @@ import IndustrialLibrary from './graphics/IndustrialLibrary.vue'
 ```js
 import { emptyScene, applyDrawingCommands, exportSceneSvg } from './scene.mjs'
 
+// catalog 必须由宿主传入（读库得到的 SYMBOL 资产）；默认 [] 时引用图元会报 unknownSymbol。
+const catalog = await fetchSymbols()
+
 const scene = applyDrawingCommands(emptyScene(), [
   { op: 'addShape', shape: { id: 'frame', kind: 'roundedRectangle', x: 80, y: 170, width: 600, height: 230, fill: 'none' } },
   { op: 'add', node: { id: 'pump-a', symbol: 'centrifugal-pump', x: 100, y: 200, label: '输送泵', state: 'running' } },
   { op: 'add', node: { id: 'tank-a', symbol: 'vertical-tank', x: 500, y: 200, label: '储罐' } },
   { op: 'connect', id: 'pipe-a', from: { node: 'pump-a', port: 'out' }, to: { node: 'tank-a', port: 'in' } },
   { op: 'update', id: 'tank-a', patch: { scale: 1.2 } }
-])
-const svg = exportSceneSvg(scene)
+], catalog)
+const svg = exportSceneSvg(scene, catalog)
 ```
 
 - `add`：放置一个图元，默认 `scale=1`、`rotation=0`、`state=idle`。

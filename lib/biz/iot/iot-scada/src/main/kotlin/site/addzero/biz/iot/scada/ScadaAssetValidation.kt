@@ -4,18 +4,38 @@ import site.addzero.onlineopenapi.OnlineOpenApiContent
 import site.addzero.platform.core.ValidationException
 import java.util.Locale
 
+/**
+ * 图元标识允许短横线：全局图库的 254 个内置图元用 `centrifugal-pump` 这类工艺命名，
+ * 与项目自定义图元的 `custom_*` 共处一张表，规则必须比其它资产宽。
+ */
+private val SYMBOL_CODE = Regex("[A-Za-z_][A-Za-z0-9_-]{0,79}")
+
 internal fun validateHeader(code: String, name: String, kind: String) {
-    val pattern = if (kind == "SCREEN" || kind == "DASHBOARD") Regex("[A-Za-z0-9_-]{1,80}") else Regex("[A-Za-z_][A-Za-z0-9_]{0,79}")
+    val pattern = when (kind) {
+        "SCREEN", "DASHBOARD" -> Regex("[A-Za-z0-9_-]{1,80}")
+        "SYMBOL" -> SYMBOL_CODE
+        else -> Regex("[A-Za-z_][A-Za-z0-9_]{0,79}")
+    }
     if (!pattern.matches(code) || code in setOf("__proto__", "prototype", "constructor")) {
         throw ValidationException("资产标识需使用字母、数字和下划线，且不能使用保留名称")
-    }
-    if (kind == "SYMBOL" && !code.startsWith("custom_")) {
-        throw ValidationException("项目图元标识必须以 custom_ 开头")
     }
     if (name.isBlank() || name.length > 80 || name.any { it.code < 32 }) {
         throw ValidationException("资产名称需要 1 至 80 个有效字符")
     }
 }
+
+/**
+ * 内置图元（不带 `custom_` 前缀的那些）是随迁移种入的只读图库：
+ * 可以查看、引用、复制，但不允许原地改写或归档，否则升级迁移就再也对不上了。
+ * 只在写路径（保存 / 归档 / 删除 / 恢复 / 导入）调用。
+ */
+internal fun requireWritableSymbolCode(code: String) {
+    if (!code.startsWith(CUSTOM_SYMBOL_PREFIX)) {
+        throw ValidationException("内置图库图元只读，请复制为项目图元后再修改")
+    }
+}
+
+internal const val CUSTOM_SYMBOL_PREFIX = "custom_"
 
 internal fun validateResource(kind: String, content: Map<String, Any?>) {
     when (kind) {
@@ -625,12 +645,18 @@ internal fun drawingVariables(content: Map<String, Any?>): Set<String> {
     }.toSet()
 }
 
+/**
+ * 图纸按 code 引用、且没有内联快照的图元。
+ *
+ * 这里不能只留 `custom_`：内置图元已经是数据库里的真实资产（迁移种入），
+ * 发布包要按引用把它们的定义一起带走，前端才画得出来。
+ * 只有「发布包里必须有定义」的强制约束留给 [validateDrawingReferences]。
+ */
 internal fun drawingSymbols(content: Map<String, Any?>): Set<String> {
     val drawing = content["scadaDrawing"] as? Map<*, *> ?: return emptySet()
     val nodes = drawing["nodes"] as? List<*> ?: return emptySet()
     return nodes.filter { (it as? Map<*, *>)?.get("symbolSnapshot") == null }
         .mapNotNull { (it as? Map<*, *>)?.get("symbol") as? String }
-        .filter { it.startsWith("custom_") }
         .toSet()
 }
 
@@ -1068,8 +1094,11 @@ internal fun validateDrawingReferences(content: Map<String, Any?>, assets: List<
         throw ValidationException("画面引用了不存在或不属于当前租户的变量")
     }
     val symbols = assets.filter { it.kind == "SYMBOL" }.map { it.code }.toSet()
-    if (!symbols.containsAll(drawingSymbols(content))) {
-        throw ValidationException("画面引用了不存在或不属于当前租户的图库图元")
+    // 插件图元（fbd-* / button-* / page-* 等）由前端插件注册表提供，库里本来没有行；
+    // 只有项目图元 custom_* 必须能在库里查到——那是用户资产，缺了就是真的丢了。
+    val missingSymbols = drawingSymbols(content).filter { it.startsWith(CUSTOM_SYMBOL_PREFIX) && it !in symbols }
+    if (missingSymbols.isNotEmpty()) {
+        throw ValidationException("画面引用了不存在或不属于当前租户的图库图元：${missingSymbols.sorted().joinToString()}")
     }
     val apis = assets.filter { it.kind == "API" }.map { it.code }.toSet()
     val missingApis = drawingApis(content) - apis

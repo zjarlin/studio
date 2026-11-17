@@ -13,7 +13,11 @@ const props = withDefaults(
   defineProps<{
     code: string
     state?: SymbolState
-    catalog?: SymbolDefinition[]
+    /**
+     * 图元目录：必填。几何来自数据库，内核不再内置，缩略图没有目录就取不到图元；
+     * 漏传时 `findSymbol` 直接抛错，不静默换成另一套内置形状。
+     */
+    catalog: SymbolDefinition[]
     /** 节点的参数覆盖；模板图元按它求值，缩略图与画布显示一致。 */
     config?: Record<string, unknown>
   }>(),

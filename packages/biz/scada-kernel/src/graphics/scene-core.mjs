@@ -1,7 +1,11 @@
 import { dataPorts, validateDataGraph } from './fbd/model.mjs'
 import { normalizeDataSource } from '../project-assets/data-binding.mjs'
 import { normalizeSymbolConfig } from '@canvas-kernel/plugin/config.mjs'
-import { INDUSTRIAL_SYMBOLS, SYMBOL_STATES, findSymbol, symbolPalette, validateSymbolDefinition } from './catalog.mjs'
+import { SYMBOL_STATES, findSymbol, symbolPalette, validateSymbolDefinition } from './catalog.mjs'
+
+// 图元定义存数据库（iot_scada_asset, kind='SYMBOL'），内核不内置任何几何：
+// 各入口的 catalog 默认空数组，调用方必须注入宿主拿到的图元库；
+// 漏注入时对「引用了图元的场景」报 unknownSymbol，而不是悄悄画出另一套图元。
 import { resolveSymbolHtml, resolveSymbolParts } from '@canvas-kernel/template/symbol-runtime.mjs'
 import { htmlSymbolDataUrl } from '@canvas-kernel/template/html-symbol.mjs'
 import { validateEventBindings } from './events.mjs'
@@ -524,11 +528,11 @@ function validateShape(shape) {
 }
 
 /** 已固定的实例不随目录更新；旧文档仍保留按 code 解析的语义。 */
-export function nodeSymbol(node, catalog = INDUSTRIAL_SYMBOLS) {
+export function nodeSymbol(node, catalog = []) {
   return node.symbolSnapshot ?? findSymbol(node.symbol, catalog)
 }
 
-export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS, options = {}) {
+export function validateScene(value, catalog = [], options = {}) {
   fail(!value || value.version !== 1, 'invalidDocument')
   fail(!finite(value.width, 320, 8192) || !finite(value.height, 240, 8192), 'invalidDocument')
   fail(!Array.isArray(value.nodes) || !Array.isArray(value.connections), 'invalidDocument')
@@ -659,7 +663,7 @@ export function validateScene(value, catalog = INDUSTRIAL_SYMBOLS, options = {})
 }
 
 // 一组绘图操作作为一个事务应用，校验失败时调用方仍保留原场景。
-export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBOLS) {
+export function applyDrawingCommands(scene, commands, catalog = []) {
   fail(!Array.isArray(commands) || commands.length > 500, 'invalidCommands')
   const next = copy(validateScene(scene, catalog))
   for (const command of commands) {
@@ -790,7 +794,7 @@ export function applyDrawingCommands(scene, commands, catalog = INDUSTRIAL_SYMBO
   return validateScene(next, catalog)
 }
 
-export function portPosition(scene, endpoint, catalog = INDUSTRIAL_SYMBOLS, kind) {
+export function portPosition(scene, endpoint, catalog = [], kind) {
   const node = [...scene.nodes, ...(scene.shapes ?? [])].find((item) => item.id === endpoint.node)
   fail(!node, 'missingNode')
   const ports = kind === 'data' ? dataPorts(node) : nodeSymbol(node, catalog).ports
@@ -835,7 +839,7 @@ export function shapePath(shape) {
   throw new DrawingError('invalidShape')
 }
 
-export function connectionPath(scene, line, catalog = INDUSTRIAL_SYMBOLS) {
+export function connectionPath(scene, line, catalog = []) {
   const a = portPosition(scene, line.from, catalog, line.kind)
   const b = portPosition(scene, line.to, catalog, line.kind)
   const middle = (a.x + b.x) / 2
@@ -855,7 +859,7 @@ const escapeXml = (value) =>
       })[char]
   )
 
-export function symbolSvgParts(code, state = 'idle', id = 'symbol', catalog = INDUSTRIAL_SYMBOLS, config = {}, decoration) {
+export function symbolSvgParts(code, state = 'idle', id = 'symbol', catalog = [], config = {}, decoration) {
   const colors = decoratePalette(symbolPalette(state), decoration)
   const paint = (value) => escapeXml(colors[value] ?? value ?? 'none')
   const definition = findSymbol(code, catalog)
@@ -889,7 +893,7 @@ export function symbolSvgParts(code, state = 'idle', id = 'symbol', catalog = IN
     .join('')
 }
 
-export function exportSymbolSvg(code, state = 'idle', catalog = INDUSTRIAL_SYMBOLS) {
+export function exportSymbolSvg(code, state = 'idle', catalog = []) {
   const { width, height } = findSymbol(code, catalog)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${symbolSvgParts(code, state, code, catalog)}</svg>`
 }
@@ -920,7 +924,7 @@ function shapeSvg(shape) {
   return `<g data-scada-id="${shape.id}"${opacity} transform="translate(${shape.x} ${shape.y}) rotate(${shape.rotation}) scale(${shape.scale})">${decoration.markup}${parts[shape.kind]()}</g>`
 }
 
-export function exportSceneSvg(input, catalog = INDUSTRIAL_SYMBOLS, options = {}) {
+export function exportSceneSvg(input, catalog = [], options = {}) {
   const scene = validateScene(input, catalog, options)
   const lines = scene.connections
     .map(
@@ -943,7 +947,7 @@ export function exportSceneSvg(input, catalog = INDUSTRIAL_SYMBOLS, options = {}
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}">${background}${lines}${shapes}${nodes}</svg>`
 }
 
-export function galleryScene(label, catalog = INDUSTRIAL_SYMBOLS) {
+export function galleryScene(label, catalog = []) {
   return validateScene(
     {
       ...emptyScene(),
@@ -964,7 +968,7 @@ export function galleryScene(label, catalog = INDUSTRIAL_SYMBOLS) {
 }
 
 // 示例数据只用于展示图形组合，不代表真实设备或实时采样。
-export function treatmentExample(label) {
+export function treatmentExample(label, catalog = []) {
   const nodes = [
     ['raw-water', 'vertical-tank', 80, 325, 1.3, 'idle'],
     ['pump-a', 'centrifugal-pump', 340, 220, 1, 'running'],
@@ -1004,5 +1008,5 @@ export function treatmentExample(label) {
       from: { node: from, port: 'out' },
       to: { node: to, port: 'in' }
     }))
-  })
+  }, catalog)
 }

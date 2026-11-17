@@ -11,7 +11,10 @@
 - Vue 3 与 LeaferJS 依赖由消费方前端宿主提供。
 - 公共入口是 `src/index.ts`；仓库内可直接按源码路径导入。
 - `package.json` 仅声明源码 exports，当前没有外部 npm 发布坐标。
-- 工业图元只是 `plugin/industrial-symbols.mjs` 的内置示例，不是内核默认行为。
+- **本模块不含任何图元几何。** 图元定义是数据，存在业务库里（本仓为 `iot_scada_asset.kind='SYMBOL'`），
+  由宿主读出来按 `catalog` 传进来。`plugin/industrial-symbols.mjs` 是**工厂**（`industrialSymbolsPlugin(symbols)`），
+  只负责把调用方给的图元包成插件并补纯代码贡献（属性 / 事件）；`symbols` 为空时返回 `undefined`。
+- 所有接收 `catalog` 的函数默认 `[]`：漏注入时对引用了图元的场景报 `unknownSymbol`，而不是悄悄换一套内置图元画出来。
 
 ## 最小使用
 
@@ -19,15 +22,22 @@
 import {
   CanvasSurface,
   registerPlugins,
-  resolveSymbol,
+  findSymbol,
   layoutDag
 } from '@zjarlin/canvas-kernel'
-import { INDUSTRIAL_SYMBOLS_PLUGIN } from '@zjarlin/canvas-kernel/plugins/industrial-symbols'
+import { industrialSymbolsPlugin } from '@zjarlin/canvas-kernel/plugins/industrial-symbols'
 
-registerPlugins(INDUSTRIAL_SYMBOLS_PLUGIN)
-const pump = resolveSymbol('centrifugal-pump')
+// symbols 由宿主提供：读库（全局 SYMBOL 资产）、读发布快照，或测试夹具。
+const symbols = await fetchSymbols()
+const plugin = industrialSymbolsPlugin(symbols)   // 空数组返回 undefined
+registerPlugins(...[plugin].filter(Boolean))
+
+const pump = findSymbol('centrifugal-pump', symbols)   // 找不到（或没传 catalog）直接抛错
 const layout = layoutDag({ nodes: [{ id: 'a' }], edges: [] })
 ```
+
+同一份图元内容复用同一个插件实例（按内容签名记忆化，最多保留 4 份）：注册表按 `id` 判等，
+而 `catalog` 通常是 `computed` 出来的新数组，不记忆化的话每次刷新都会被判成「插件标识已注册」。
 
 `CanvasSurface` 的 `editing=true` 是设计态，不派发图元业务事件；单击/双击已命中对象通过 `open(id)` 请求宿主打开属性表单（同一对象重复点击也发送），选择仍由 `select` 维护；`editing=false` 是运行态，原生点击、双击、按下、抬起、进入和离开统一通过 `event` emit 输出。宿主负责根据节点业务数据和插件事件贡献解释事件结果。
 

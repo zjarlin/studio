@@ -1,7 +1,6 @@
 // 可安装的组态画布模块：页面由 pages.ts + v-meta 提供，宿主只需注入 HTTP 与身份。
 // 第三方框架（v-meta、pageCatalog 或自建路由）只要把 pages 注册为路由，就能打开同一套画布页面。
 import { configureCanvasModule, type CanvasModuleHost } from '@scada-host/api/http.ts'
-import { INDUSTRIAL_SYMBOLS_PLUGIN } from '@canvas-kernel/plugin/industrial-symbols.mjs'
 import type { CanvasPlugin } from '@canvas-kernel/plugin/types.d.mts'
 import { setHtmlScriptEngine } from '@canvas-kernel/template/html-symbol.mjs'
 import { htmlScriptEngine } from '@scada-kernel/runtime/html-script-engine.mjs'
@@ -21,7 +20,11 @@ export interface CanvasModuleManifest {
   title: string
   /** 宿主页面注册入口；包内 pages.ts 已用 import.meta.glob 导出全部 v-meta 页面。 */
   pagesEntry: './pages.ts'
-  /** 默认插件；宿主可继续追加自己的 CanvasPlugin。 */
+  /**
+   * 默认插件；宿主可继续追加自己的 CanvasPlugin。
+   * 工业图元不在这里：它是库里的资产，由宿主（含编辑器）按 `catalog` 生成插件，
+   * 体积与内容随图库修订变化，不能编译进模块清单。
+   */
   plugins: CanvasPlugin[]
   configure(host: CanvasModuleHost): void
 }
@@ -37,7 +40,7 @@ export function createCanvasModule(host?: CanvasModuleHost): CanvasModuleManifes
     id: 'scada',
     title: '组态画布',
     pagesEntry: './pages.ts',
-    plugins: [INDUSTRIAL_SYMBOLS_PLUGIN as CanvasPlugin],
+    plugins: [],
     configure: (next) => configureCanvasModule(next)
   }
 }

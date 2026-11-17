@@ -1,4 +1,5 @@
-import { INDUSTRIAL_SYMBOLS } from '../catalog/catalog.mjs'
+// 工业图元的「插件视图」：几何来自数据库（iot_scada_asset, kind='SYMBOL'），
+// 本模块只负责把它包成插件，并补上纯代码贡献（属性 / 事件）。几何一律由调用方传入。
 
 const propertyContributions = {
   'centrifugal-pump': [
@@ -52,18 +53,58 @@ const eventContributions = {
   ]
 }
 
-/** 工业图元插件：保持原 catalog 几何兼容，仅在插件视图中追加贡献契约。 */
-export const INDUSTRIAL_SYMBOLS_PLUGIN = {
-  id: 'industrial-symbols',
-  symbols: INDUSTRIAL_SYMBOLS.map((symbol) => ({
-    id: symbol.code,
-    name: symbol.code,
-    category: symbol.category,
-    width: symbol.width,
-    height: symbol.height,
-    parts: symbol.parts,
-    ports: symbol.ports,
-    properties: propertyContributions[symbol.code] ?? [],
-    events: eventContributions[symbol.code] ?? []
-  }))
+const PLUGIN_ID = 'industrial-symbols'
+
+/**
+ * 同一份图元内容复用同一个插件实例。
+ *
+ * 注册表按 id 判等（同 id 不同对象直接抛「插件标识已注册」），而 catalog 是
+ * computed 出来的新数组——不按内容签名记忆化的话，每次刷新都会被判成另一个插件。
+ */
+const cache = new Map()
+
+/** 内容签名：插件视图只依赖这些字段，按固定键序序列化即可。 */
+function signatureOf(symbols) {
+  return JSON.stringify(
+    symbols.map((symbol) => [
+      symbol.code,
+      symbol.name ?? '',
+      symbol.category,
+      symbol.width,
+      symbol.height,
+      symbol.parts,
+      symbol.ports
+    ])
+  )
+}
+
+/**
+ * 由调用方传入的图元定义生成工业图元插件。
+ *
+ * @param symbols 图元定义（来自 DB 资产 / 测试夹具）。空数组返回 `undefined`——
+ *   注册表要求插件至少有一个图元，调用方用 `filter(Boolean)` 处理。
+ */
+export function industrialSymbolsPlugin(symbols) {
+  if (!Array.isArray(symbols) || symbols.length === 0) return undefined
+  const signature = signatureOf(symbols)
+  const cached = cache.get(signature)
+  if (cached) return cached
+  const plugin = {
+    id: PLUGIN_ID,
+    symbols: symbols.map((symbol) => ({
+      id: symbol.code,
+      name: symbol.name ?? symbol.code,
+      category: symbol.category,
+      width: symbol.width,
+      height: symbol.height,
+      parts: symbol.parts,
+      ports: symbol.ports,
+      properties: propertyContributions[symbol.code] ?? [],
+      events: eventContributions[symbol.code] ?? []
+    }))
+  }
+  // 只留最近几份，避免频繁改动 catalog 时把整库几何长期攥在内存里。
+  if (cache.size >= 4) cache.delete(cache.keys().next().value)
+  cache.set(signature, plugin)
+  return plugin
 }

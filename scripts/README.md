@@ -6,6 +6,7 @@
 | --- | --- |
 | `deploy/` | 发布套件的**唯一实现**：发行引擎 `deploy.sh`、宿主初始化 `bootstrap.sh`、运行编排 `docker-compose.yml`、站点模板 `nginx.conf`、`host-deploy.sh.tpl`、`templates/` 两个 env 模板、回归测试 `deploy.test.sh` |
 | `feature-package-check/` | 功能包自包含门禁：一个功能 = 一个包 = 装一个依赖就完整组装（入口契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用），见该目录 README |
+| `scada-symbols/` | 工业图元种子生成器：读 fixture `canvas-kernel/fixtures/industrial-symbols.json`（254 条）生成 iot-scada 的 PostgreSQL + SQLite 两份迁移（`iot_scada_asset`，`kind='SYMBOL'`，tenant 0）；`--check` 判定产物是否过期（EXIT 1）。**两份 SQL 不得手改**，改图元只改 fixture 后重跑 |
 | `verify-submodule-pin.sh` | 父仓 `studio` gitlink 必须已推送到共享远端；否则干净 agent 的 `git submodule update` 直接失败 |
 
 应用仓库的 `scripts/` 只需薄封装（`deploy.sh` / `bootstrap.sh` / `host-deploy.sh`），照本目录的

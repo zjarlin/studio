@@ -50,6 +50,19 @@
 
 SYMBOL 是所有租户共享的定义资产；SCREEN、VARIABLE、FUNCTION、API 等业务资产仍按 tenant_id 隔离。复用 ScadaAssetStore 与原资产/历史表，不另建资产系统。旧图元保留原 tenant_id 作来源审计，新图元以 0 标记全局来源；固定 id、revision、历史与快照内容不得改写。
 
+**图元定义是数据，不是代码。** 254 条工业图元的几何随迁移 `V20261117_010000__seed_industrial_symbols.sql` 种进 `iot_scada_asset`（`kind='SYMBOL'`、`tenant_id=0`）；前端、画布内核与 3D 桥接都不再内置任何图元几何，只按 `code` 引用。种子由 `studio/scripts/scada-symbols/build-seed-migrations.mjs` 从 `packages/common/canvas-kernel/fixtures/industrial-symbols.json` 生成，PG 与 SQLite 两份必须同时产出——**不要手写或手改这两份迁移**，改夹具后重跑生成器，`--check` 用来判定产物是否过期。
+
+种子身份与幂等口径：资产 id 为 `681511170000000001 + 2i`、历史 id 为 `+1`（`i` 是夹具顺序，改顺序等于改身份）；同 `code` 已有有效图元时跳过，既不覆盖内容也不补写历史；资产内容与 CREATE 历史快照共用同一份 JSON 原文，`digest` 是该原文 UTF-8 字节的 SHA-256 前 16 位。资产 id 与历史 id 成对分配，重复执行不新增行、不撞主键。
+
+图元读写口径：**读对所有登录用户开放**（`state()` / `ensureDefaultApis()` / `exportBundle()` 不再按权限裁剪 SYMBOL），因为图纸按 `code` 引用它们，查看者读不到就等于画面画不出来。**写仍要权限**：`scada:symbol:access`、`scada:engineering:access` 或 `*:*`。全局目录上限 1000 条（内置 254 + 项目图元余量）。
+
+内置图元**只读**：`code` 不带 `custom_` 前缀的那些由迁移交付，可查看、引用、复制，但 `saveResource` / `deleteResource` / `restoreResource` 一律走 `requireWritableSymbolCode()` 拦下（「内置图库图元只读，请复制为项目图元后再修改」）。`SYMBOL` 的 `code` 允许短横线（`[A-Za-z_][A-Za-z0-9_-]{0,79}`），与其它资产的 `[A-Za-z_][A-Za-z0-9_]{0,79}` 不同。画面引用校验只对 `custom_*` 硬失败：插件图元（`fbd-*` / `button-*` / `page-*`）由前端插件注册表提供，库里本来没有行。
+
+发布快照与工程包是两条不同的口径：
+
+- **发布快照携带内置图元**。`pageAssets()` 按图纸引用把 SYMBOL 打进 payload；早期版本的内置图元写在前端代码里，已发布页因此不含它们，`ScadaPageStore` 读取时用 `enrichRelease()` 按引用从库里补，**不改写已存 payload**（发布是不可变追溯链，改写历史等于让「回滚到第 N 版」失效）。回滚产生的是新版本，补齐后的图元随新快照一起落库。补齐后超过 16 MiB 直接报错，不静默截断。
+- **工程包不携带也不接受内置图元**。`exportBundle()` 过滤掉非 `custom_` 的 SYMBOL（否则每次导出白复制 284 KB 几何，导入另一台机器还会撞只读拦截）；`planBundle()` 对包内出现的内置图元返回 `canImport=false` 并逐条报冲突，`importBundle()` 直接抛 `ValidationException`——两条路径结论必须一致，不能预览说不能导入而提交却静默跳过。
+
 全局图元的读取、写入与管理权限统一为 `scada:symbol:access`、`scada:engineering:access` 或 `*:*`；共享图库菜单通过角色授权显现。独立 `/iot/scada-asset/symbols` 的 GET/PUT 返回 ScadaAsset 数组，不要求 visitTenantId；`/symbols/delete`、`/symbols/restore` 为 POST，沿用 ScadaResourceDelete/Restore；`/symbols/archived?pageNo=1&pageSize=20`、`/symbols/changes`、`/symbols/changes/{changeId}?assetId=...` 为 GET。`/symbols/bundle` 支持 GET/POST，`/symbols/bundle/preview` 支持 POST，仅接受 SYMBOL 且不接受业务布局。原工程入口继续复用同一全局图元定义。首页运行态走发布页接口，不借这个目录绕过租户上下文或页面权限。
 
 V20261114_010000 在 PostgreSQL 与 SQLite 上为有效图元建立全局 code 唯一索引。执行前必须运行迁移文件内的确定性冲突预检，报告每条 id、tenant_id、code；重复时迁移失败并保留所有数据，不能宣称迁移完成或任意覆盖。代码读取不得按 code 静默去重。图元删除检查所有租户的引用，但错误只报告引用数量，不泄漏其它租户资产名称。图元写、业务聚合写先获得全局图元锁，再取得租户锁。

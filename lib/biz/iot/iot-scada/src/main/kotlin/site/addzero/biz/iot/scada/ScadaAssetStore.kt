@@ -28,8 +28,10 @@ class ScadaAssetStore(
         authorize()
         return database.transaction { connection ->
             connection.lockAggregate(lockKey())
-            val state = readState(connection)
-            if (canWriteSymbols()) state else state.copy(assets = state.assets.filter { it.kind != "SYMBOL" })
+            // 图元目录对所有登录用户可见：内置图元已经是数据库里的真实资产，
+            // 图纸按 code 引用它们，普通查看者拿不到就等于画面画不出来。
+            // 只读与可写的差别留在写路径（saveSymbol / deleteSymbol / importSymbols）。
+            readState(connection)
         }
     }
 
@@ -76,8 +78,7 @@ class ScadaAssetStore(
             if (missing.isNotEmpty()) {
                 advance(connection)
             }
-            val state = readState(connection)
-            if (canWriteSymbols()) state else state.copy(assets = state.assets.filter { it.kind != "SYMBOL" })
+            readState(connection)
         }
     }
 
@@ -177,6 +178,20 @@ class ScadaAssetStore(
         }
     }
 
+    /**
+     * 按标识读取有效图元，供发布快照补齐缺失的内置图元（旧快照把图元留在了前端代码里）。
+     * 只读、不按租户过滤：图元本来就是跨租户共享的全局目录。
+     */
+    internal fun symbolAssets(connection: Connection, codes: Collection<String>): List<ScadaAsset> {
+        if (codes.isEmpty()) return emptyList()
+        val ordered = codes.toSortedSet()
+        val placeholders = ordered.joinToString(",") { "?" }
+        return connection.rows(
+            "SELECT * FROM iot_scada_asset WHERE kind='SYMBOL' AND deleted=0 AND code IN ($placeholders) ORDER BY name,id",
+            *ordered.map { it as Any? }.toTypedArray(), map = ::asset,
+        )
+    }
+
     private fun readSymbols(connection: Connection): List<ScadaAsset> {
         val symbols = connection.rows(
             "SELECT * FROM iot_scada_asset WHERE kind='SYMBOL' AND deleted=0 ORDER BY name,id", map = ::asset,
@@ -203,7 +218,13 @@ class ScadaAssetStore(
 
     fun saveResource(input: ScadaResourceSave): ScadaAssetState {
         val global = input.kind == "SYMBOL"
-        if (global) authorizeSymbolWrite() else authorize(write = true)
+        if (global) {
+            authorizeSymbolWrite()
+            // 内置图元随迁移种入，原地改写会让升级种子的幂等判定与真实内容对不上。
+            requireWritableSymbolCode(input.code)
+        } else {
+            authorize(write = true)
+        }
         validateHeader(input.code, input.name, input.kind)
         validateResource(input.kind, input.content)
         validateSize(input.content)
@@ -226,9 +247,10 @@ class ScadaAssetStore(
                     api -> setOf("API")
                     else -> setOf("VARIABLE", "FUNCTION")
                 }
+                // 图库上限 1000：内置 254 条随迁移种入，其余留给项目图元。
                 val maximum = when {
                     dashboard -> 200
-                    symbol -> 500
+                    symbol -> 1000
                     control -> 200
                     api -> 500
                     else -> 1000
@@ -237,7 +259,7 @@ class ScadaAssetStore(
                     throw ValidationException(
                         when {
                             dashboard -> "一个租户最多保存 200 个大屏"
-                            symbol -> "全局目录最多保存 500 个图库图元"
+                            symbol -> "全局目录最多保存 1000 个图库图元"
                             control -> "一个租户最多保存 200 个控制逻辑"
                             api -> "一个租户最多保存 500 个接口资产"
                             else -> "一个租户最多保存 1000 个变量与函数"
@@ -400,12 +422,23 @@ class ScadaAssetStore(
         }
     }
 
-    /** 导出工程包：只读当前保存版本，引用写成位号标识，可离线保存或迁移到别的租户。 */
+    /**
+     * 导出工程包：只读当前保存版本，引用写成位号标识，可离线保存或迁移到别的租户。
+     *
+     * 内置图元（不带 `custom_` 前缀的那些）由迁移随应用交付，不进入工程包：
+     * 它们只读、在所有部署里字节相同，带上只是把 284 KB 几何复制一份，
+     * 导入到另一台机器还会撞上「内置图元只读」的拦截面。
+     */
     fun exportBundle(symbolsOnly: Boolean = false): ScadaBundle {
         if (symbolsOnly) authorizeSymbolWrite() else authorize()
         return database.read { connection ->
             val state = if (symbolsOnly) symbolState(connection) else readState(connection)
-            exportBundle(if (canWriteSymbols()) state.assets else state.assets.filter { it.kind != "SYMBOL" }, state.layout, state.revision, System.currentTimeMillis())
+            exportBundle(
+                state.assets.filterNot { it.kind == "SYMBOL" && !it.code.startsWith(CUSTOM_SYMBOL_PREFIX) },
+                state.layout,
+                state.revision,
+                System.currentTimeMillis(),
+            )
         }
     }
 
@@ -419,12 +452,24 @@ class ScadaAssetStore(
             throw ValidationException("图元包只能包含 SYMBOL 且不能包含业务布局")
         }
         requireBundle(bundle)
+        // 内置图元由迁移提供：工程包里出现它们，说明包来自旧版本或被手工改过。
+        // 这里直接报冲突而不是静默跳过，否则用户会以为「导入了」而图库里什么都没变。
+        val builtIns = bundle.assets.filter { it.kind == "SYMBOL" && !it.code.startsWith(CUSTOM_SYMBOL_PREFIX) }
         return database.transaction { connection ->
             connection.lockAggregate("iot.scada:symbols")
             val previous = if (symbolsOnly) symbolState(connection) else {
                 connection.lockAggregate(lockKey())
                 // 预览只锁定一致性读，不创建租户状态；真正提交才初始化。
                 readState(connection)
+            }
+            if (builtIns.isNotEmpty()) {
+                return@transaction ScadaBundlePlan(
+                    previous.revision,
+                    builtIns.map { ScadaBundlePlanItem(it.code, it.name, it.kind, "CONFLICT", "内置图元由应用迁移提供，不能通过工程包导入") },
+                    0, 0, 0,
+                    builtIns.map { ScadaBundleConflict(it.code, it.name, "内置图元由应用迁移提供，不能通过工程包导入") },
+                    false,
+                )
             }
             val existing = previous.assets.associateBy { it.code }
             val codes = existing.values.associate { it.code to it.id }.toMutableMap()
@@ -495,6 +540,11 @@ class ScadaAssetStore(
             throw ValidationException("图元包只能包含 SYMBOL 且不能包含业务布局")
         }
         requireBundle(bundle)
+        // 与 planBundle 同一条判定：预览说不能导入，提交也必须拒绝，不能出现两条路径结论不一致。
+        val builtIns = bundle.assets.filter { it.kind == "SYMBOL" && !it.code.startsWith(CUSTOM_SYMBOL_PREFIX) }
+        if (builtIns.isNotEmpty()) {
+            throw ValidationException("内置图元由应用迁移提供，不能通过工程包导入：" + builtIns.joinToString { it.code })
+        }
         return database.transaction { connection ->
             val previous = if (symbolsOnly) {
                 connection.lockAggregate("iot.scada:symbols")
@@ -796,6 +846,7 @@ class ScadaAssetStore(
             } else lockedState(connection)
             val existing = previous.assets.find { it.id == input.id && it.kind != "SCREEN" }
                 ?: throw NotFoundException("资产不存在")
+            if (existing.kind == "SYMBOL") requireWritableSymbolCode(existing.code)
             requireRevision(input.expectedRevision, existing.revision)
             val candidates = if (existing.kind == "SYMBOL") connection.rows(
                 "SELECT * FROM iot_scada_asset WHERE deleted=0", map = ::asset,
@@ -851,6 +902,7 @@ class ScadaAssetStore(
                    AND deleted=1 AND kind IN ('SCREEN','VARIABLE','FUNCTION','SCRIPT','FLOW','SYMBOL','CONTROL_LOGIC','API')""",
                 id, if (symbolsOnly) null else tenant(), map = ::asset,
             ).singleOrNull() ?: throw NotFoundException("已归档的资产不存在")
+            if (archived.kind == "SYMBOL") requireWritableSymbolCode(archived.code)
             requireRevision(input.expectedRevision, archived.revision)
             if (previous.assets.any { (archived.kind == "SCREEN" || it.kind != "SCREEN") && it.code == archived.code }) {
                 throw BusinessException(409, "资产标识已被占用，无法恢复：${archived.code}")
@@ -866,8 +918,8 @@ class ScadaAssetStore(
                     previous.assets.count { it.kind == "VARIABLE" || it.kind == "FUNCTION" } >= 1000) {
                     throw ValidationException("一个租户最多保存 1000 个变量与函数")
                 }
-                if (archived.kind == "SYMBOL" && previous.assets.count { it.kind == "SYMBOL" } >= 500) {
-                    throw ValidationException("全局目录最多保存 500 个图库图元")
+                if (archived.kind == "SYMBOL" && previous.assets.count { it.kind == "SYMBOL" } >= 1000) {
+                    throw ValidationException("全局目录最多保存 1000 个图库图元")
                 }
                 if (archived.kind == "CONTROL_LOGIC" && previous.assets.count { it.kind == "CONTROL_LOGIC" } >= 200) {
                     throw ValidationException("一个租户最多保存 200 个控制逻辑")

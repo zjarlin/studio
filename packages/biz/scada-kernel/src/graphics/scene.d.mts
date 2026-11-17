@@ -272,4 +272,4 @@ export function galleryScene(
   label: (code: string) => string,
   catalog?: SymbolDefinition[]
 ): DrawingScene
-export function treatmentExample(label: (id: string) => string): DrawingScene
+export function treatmentExample(label: (id: string) => string, catalog?: SymbolDefinition[]): DrawingScene

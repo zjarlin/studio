@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { INDUSTRIAL_SYMBOLS, validateSymbolDefinition } from '../catalog.mjs'
+import { validateSymbolDefinition } from '../catalog.mjs'
+// 图元定义已迁入数据库；单测用与迁移同源的夹具（fixtures 就是种子迁移的输入）。
+import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/fixtures/industrial-symbols.json' with { type: 'json' }
 import {
   emptyScene,
   validateScene,
@@ -28,18 +30,22 @@ const node = (id, x = 100, extra = {}) => ({
   state: 'idle',
   ...extra
 })
+// 场景校验必须显式传目录：图元几何不再内置在代码里，运行时由数据库种子的同源夹具提供。
 const scene = () =>
-  validateScene({
-    ...emptyScene(),
-    nodes: [node('a'), node('b', 350)],
-    connections: [
-      {
-        id: 'ab',
-        from: { node: 'a', port: symbol.ports[0].id },
-        to: { node: 'b', port: symbol.ports[1].id }
-      }
-    ]
-  })
+  validateScene(
+    {
+      ...emptyScene(),
+      nodes: [node('a'), node('b', 350)],
+      connections: [
+        {
+          id: 'ab',
+          from: { node: 'a', port: symbol.ports[0].id },
+          to: { node: 'b', port: symbol.ports[1].id }
+        }
+      ]
+    },
+    INDUSTRIAL_SYMBOLS
+  )
 const options = { code: 'custom_panel', name: 'Panel' }
 const pin = (definition, id = '10') => ({
   ...definition,

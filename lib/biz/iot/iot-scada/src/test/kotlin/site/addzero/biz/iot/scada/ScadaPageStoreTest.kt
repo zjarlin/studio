@@ -33,6 +33,67 @@ class ScadaPageStoreTest {
         assertFailsWith<ValidationException> { pageAssets(state.copy(assets = listOf(screen, symbol)), "process") }
     }
 
+    /**
+     * 内置图元曾经写在前端代码里，历史发布快照只带了项目图元。
+     * 图元改由迁移种入数据库后，读取旧快照必须按引用从库里补齐，否则老页面直接画不出来。
+     *
+     * 这里不清理种子（不能走 [migrateScadaTestDatabase]），要的就是真实内置图元目录。
+     */
+    @Test
+    fun `读取历史快照时按引用补齐缺失的内置图元且不改写已存内容`(@TempDir directory: Path) {
+        val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("enrich.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)
+        DatabaseRuntime.createDataSource(config).use { source ->
+            DatabaseRuntime.migrate(source, config)
+            val context = ScadaTestContext()
+            val database = AssemblyDatabase(source, context)
+            val store = ScadaAssetStore(database, context)
+            val pages = ScadaPageStore(database, context, store)
+
+            // 旧快照：图纸引用内置图元，但 assets 里只有 SCREEN（这就是本文档要修的历史形态）。
+            fun legacy(code: String, nodes: List<Map<String, Any?>>) {
+                database.transaction { connection ->
+                    val entry = ScadaAsset("legacy-screen", "legacy_screen", "旧图纸", "SCREEN", "1",
+                        mapOf("scadaDrawing" to mapOf("nodes" to nodes)))
+                    val release = ScadaPageRelease(code, "历史页面", "1", "legacy_screen", "1", 1, listOf(entry))
+                    connection.execute(
+                        "INSERT INTO iot_scada_page_release(tenant_id,code,revision,name,screen_code,published_at,payload) VALUES (?,?,?,?,?,?,?)",
+                        context.tenant, code, 1L, release.name, release.screenCode, release.publishedAt,
+                        database.mapper.writeValueAsString(release),
+                    )
+                }
+            }
+
+            context.permissions = setOf("scada:engineering:access")
+            legacy("legacy_page", listOf(mapOf("id" to "pump", "symbol" to "centrifugal-pump")))
+            val enriched = pages.read("legacy_page")
+            assertEquals(2, enriched.assets.size, "缺失的内置图元必须补进返回快照")
+            val symbol = enriched.assets.single { it.kind == "SYMBOL" }
+            assertEquals("centrifugal-pump", symbol.code)
+            assertTrue(symbol.content.containsKey("parts"), "补进来的是数据库里的真实图元定义，不是占位")
+            // 发布不可变：库里存的 payload 仍是原样，补齐只发生在读路径。
+            database.read { connection ->
+                val payload = connection.rows(
+                    "SELECT payload FROM iot_scada_page_release WHERE tenant_id=? AND code='legacy_page'",
+                    context.tenant,
+                ) { it.getString(1) }.single()
+                assertEquals(1, database.mapper.readValue(payload, ScadaPageRelease::class.java).assets.size)
+            }
+
+            // 内联了固定版本（symbolSnapshot）的节点不参与补齐，也不该被库里新版本顶掉。
+            val snapshot = mapOf("code" to "centrifugal-pump", "name" to "固定版本", "category" to "machines",
+                "width" to 64, "height" to 64, "parts" to listOf(mapOf("id" to "body", "d" to "M0 0H8V8Z",
+                    "fill" to "none", "stroke" to "outline", "strokeWidth" to 1)),
+                "ports" to emptyList<Any>(), "signals" to emptyList<Any>(), "assetVersion" to mapOf("id" to "9", "revision" to 1))
+            legacy("pinned_page", listOf(mapOf("id" to "pump", "symbol" to "centrifugal-pump", "symbolSnapshot" to snapshot)))
+            val pinned = pages.read("pinned_page")
+            assertEquals(1, pinned.assets.size, "内联快照的图元不算缺失引用")
+
+            // 引用既不在库里、也没有内联快照：不静默补空，保持原样返回（前端要能明确报缺图元）。
+            legacy("unknown_page", listOf(mapOf("id" to "x", "symbol" to "custom_missing")))
+            assertEquals(1, pages.read("unknown_page").assets.size)
+        }
+    }
+
     @Test
     fun `SQLite发布回滚权限冲突与连接重开`(@TempDir directory: Path) {
         val config = DatabaseConfig("jdbc:sqlite:${directory.resolve("pages.db")}", "", "", "org.sqlite.JDBC", maximumPoolSize = 1)

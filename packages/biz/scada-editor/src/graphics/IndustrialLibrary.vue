@@ -23,7 +23,7 @@ import { FBD_PLUGIN } from '@scada-fbd/graphics/fbd/plugin.mjs'
 import { useDataflow } from '@scada-fbd/graphics/fbd/useDataflow.ts'
 import { dataflowPresentation } from '@scada-fbd/graphics/fbd/presentation.mjs'
 import DataConnections from '@scada-fbd/graphics/fbd/DataConnections.vue'
-import { INDUSTRIAL_SYMBOLS_PLUGIN } from '@canvas-kernel/plugin/industrial-symbols.mjs'
+import { industrialSymbolsPlugin } from '@canvas-kernel/plugin/industrial-symbols.mjs'
 import { normalizeSymbolConfig } from '@canvas-kernel/plugin/config.mjs'
 import { templateProperties } from '@canvas-kernel/template/symbol-runtime.mjs'
 import { matchesVisibleWhen } from '@scada-kernel/graphics/runtime-state.mjs'
@@ -37,7 +37,7 @@ import type {
 } from '@canvas-kernel/plugin/types.d.mts'
 import type { ScadaAction } from '@scada-kernel/types/scada.ts'
 import { useI18n } from 'vue-i18n'
-import { INDUSTRIAL_SYMBOLS, findSymbol, type SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
+import { findSymbol, type SymbolDefinition } from '@scada-kernel/graphics/catalog.mjs'
 import { graphicsMessages } from './messages'
 import { resolveDocumentActions } from '@scada-kernel/graphics/events.mjs'
 import { defaultSymbolLabel } from '@scada-kernel/graphics/symbol-label.mjs'
@@ -115,7 +115,7 @@ const props = withDefaults(
     industrialMapping?: Record<string, string>
   }>(),
   {
-    catalog: () => INDUSTRIAL_SYMBOLS,
+    catalog: () => [],
     highlightNode: '',
     pageData: () => ({}),
     initialCategory: '',
@@ -183,11 +183,18 @@ const registryVersion = ref(0)
 const unsubscribe = subscribeRegistry(() => registryVersion.value++)
 let releasePlugins: (() => void) | undefined
 const knownSymbols = new Map<string, SymbolDefinition>()
+// 工业图元也是插件（属性/事件贡献在插件里，几何在数据库里）：
+// catalog 就是宿主按 DB 资产注入的图元定义，换租户/换图库时要先释放再重新装配。
 watch(
-  () => props.plugins,
-  (plugins) => {
+  () => [props.plugins, props.catalog] as [CanvasPlugin[] | undefined, SymbolDefinition[]],
+  ([plugins, catalog]) => {
     releasePlugins?.()
-    releasePlugins = acquirePlugins([INDUSTRIAL_SYMBOLS_PLUGIN, FBD_PLUGIN, ...(plugins ?? []).map(toRaw)])
+    const industrial = industrialSymbolsPlugin(catalog)
+    releasePlugins = acquirePlugins([
+      ...(industrial ? [industrial] : []),
+      FBD_PLUGIN,
+      ...(plugins ?? []).map(toRaw)
+    ])
   },
   { immediate: true }
 )

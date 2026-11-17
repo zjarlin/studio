@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { INDUSTRIAL_SYMBOLS } from '../../../../../common/canvas-kernel/src/catalog/catalog.mjs'
+import INDUSTRIAL_SYMBOLS from '../../../../../common/canvas-kernel/fixtures/industrial-symbols.json' with { type: 'json' }
 import { CONVERSION_OPTIONS_SCHEMA, drawingToIndustrial, SYMBOL_EQUIPMENT_TYPES, DEFAULT_CONVERSION_OPTIONS } from './bridge.mjs'
 import { EQUIPMENT_TYPES } from '../../../../scada-kernel/src/protocol/industrial-scene-dsl.mjs'
 const EXPECTED_TYPES = EQUIPMENT_TYPES

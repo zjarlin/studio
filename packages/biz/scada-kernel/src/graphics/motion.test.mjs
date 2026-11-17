@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyDrawingCommands, validateScene } from './scene.mjs'
 import { evaluateShapeAnimations } from './runtime.mjs'
+import SYMBOLS from '../../../../common/canvas-kernel/fixtures/industrial-symbols.json' with { type: 'json' }
 
 const binding = { deviceId: 'dev-1', key: 'level', unit: '', decimals: 1, maxAgeMillis: 30000, runningValue: '', alarmValue: '' }
 const node = (extra = {}) => ({
@@ -29,25 +30,26 @@ const animations = {
 }
 
 test('符号图元接受与形状相同的几何动画配置', () => {
-  const result = validateScene(scene({ binding, animations, animationOrigin: { x: 0.5, y: 0.8 } }))
+  const result = validateScene(scene({ binding, animations, animationOrigin: { x: 0.5, y: 0.8 } }), SYMBOLS)
   assert.deepEqual(result.nodes[0].animations, animations)
   assert.deepEqual(result.nodes[0].animationOrigin, { x: 0.5, y: 0.8 })
 })
 
 test('符号图元动画必须绑定位号或接口', () => {
-  assert.throws(() => validateScene(scene({ animations })), /invalidShapeAnimations/)
+  assert.throws(() => validateScene(scene({ animations }), SYMBOLS), /invalidShapeAnimations/)
 })
 
 test('符号图元动画输出范围与形状同一套约束', () => {
   assert.throws(
     () =>
       validateScene(
-        scene({ binding, animations: { scale: { inputMin: 0, inputMax: 1, outputMin: 1, outputMax: 99 } } })
+        scene({ binding, animations: { scale: { inputMin: 0, inputMax: 1, outputMin: 1, outputMax: 99 } } }),
+        SYMBOLS
       ),
     /invalidShapeAnimations/
   )
   assert.throws(
-    () => validateScene(scene({ binding, animations: { skew: { inputMin: 0, inputMax: 1, outputMin: 0, outputMax: 1 } } })),
+    () => validateScene(scene({ binding, animations: { skew: { inputMin: 0, inputMax: 1, outputMin: 0, outputMax: 1 } } }), SYMBOLS),
     /invalidShapeAnimations/
   )
 })
@@ -60,7 +62,8 @@ test('符号图元的变换中心只允许配合缩放或旋转', () => {
           binding,
           animations: { x: { inputMin: 0, inputMax: 100, outputMin: 0, outputMax: 10 } },
           animationOrigin: { x: 0.5, y: 0.5 }
-        })
+        }),
+        SYMBOLS
       ),
     /invalidShapeAnimations/
   )
@@ -69,10 +72,10 @@ test('符号图元的变换中心只允许配合缩放或旋转', () => {
 test('update 指令可写节点动画，未知字段仍被拒绝', () => {
   const next = applyDrawingCommands(scene({ binding }), [
     { op: 'update', id: 'pump1', patch: { animations } }
-  ])
+  ], SYMBOLS)
   assert.deepEqual(next.nodes[0].animations, animations)
   assert.throws(
-    () => applyDrawingCommands(scene({ binding }), [{ op: 'update', id: 'pump1', patch: { scripts: 'x' } }]),
+    () => applyDrawingCommands(scene({ binding }), [{ op: 'update', id: 'pump1', patch: { scripts: 'x' } }], SYMBOLS),
     /invalidCommands/
   )
 })

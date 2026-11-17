@@ -4,6 +4,7 @@ import { capabilityPatch, DRAWING_CAPABILITIES } from './capabilities.mjs'
 import { decoratedFill, decoratePalette } from './decoration.mjs'
 import { applyDrawingCommands, exportSceneSvg, validateScene } from './scene.mjs'
 import { evaluateShapeAnimations } from './runtime.mjs'
+import SYMBOLS from '../../../../common/canvas-kernel/fixtures/industrial-symbols.json' with { type: 'json' }
 
 const binding = {
   deviceId: 'device-1',
@@ -59,18 +60,22 @@ test('capabilities compose and remove independently without mutating the source 
   })
   const before = structuredClone(original)
   const addColor = capabilityPatch(original, 'color', true)
-  const colored = applyDrawingCommands(scene([], [original]), [
-    { op: 'updateShape', id: original.id, patch: addColor }
-  ])
+  const colored = applyDrawingCommands(
+    scene([], [original]),
+    [{ op: 'updateShape', id: original.id, patch: addColor }],
+    SYMBOLS
+  )
 
   assert.deepEqual(original, before)
   assert.equal(colored.shapes[0].decoration.color, '#38bdf8')
   assert.deepEqual(colored.shapes[0].decoration.border, original.decoration.border)
 
   const removeColor = capabilityPatch(colored.shapes[0], 'color', false)
-  const restored = applyDrawingCommands(colored, [
-    { op: 'updateShape', id: original.id, patch: removeColor }
-  ])
+  const restored = applyDrawingCommands(
+    colored,
+    [{ op: 'updateShape', id: original.id, patch: removeColor }],
+    SYMBOLS
+  )
   assert.equal(restored.shapes[0].decoration.color, undefined)
   assert.deepEqual(restored.shapes[0].decoration.border, original.decoration.border)
   assert.equal(restored.shapes[0].fill, original.fill)
@@ -82,7 +87,11 @@ test('motion capability requires binding and uses the shared runtime geometry ev
 
   const bound = node({ binding })
   const patch = capabilityPatch(bound, 'motion', true)
-  const changed = applyDrawingCommands(scene([bound]), [{ op: 'update', id: bound.id, patch }])
+  const changed = applyDrawingCommands(
+    scene([bound]),
+    [{ op: 'update', id: bound.id, patch }],
+    SYMBOLS
+  )
   assert.equal(
     DRAWING_CAPABILITIES.find((entry) => entry.id === 'motion').active(changed.nodes[0]),
     true
@@ -91,9 +100,11 @@ test('motion capability requires binding and uses the shared runtime geometry ev
     rotation: 90
   })
 
-  const removed = applyDrawingCommands(changed, [
-    { op: 'update', id: bound.id, patch: capabilityPatch(changed.nodes[0], 'motion', false) }
-  ])
+  const removed = applyDrawingCommands(
+    changed,
+    [{ op: 'update', id: bound.id, patch: capabilityPatch(changed.nodes[0], 'motion', false) }],
+    SYMBOLS
+  )
   assert.equal(removed.nodes[0].animations, undefined)
   assert.deepEqual(removed.nodes[0].binding, binding)
 })
@@ -120,12 +131,13 @@ test('color decorator changes symbol accents and shape fill, and survives scene 
   const decoratedShape = shape({ decoration: { color: '#aabbcc' } })
   assert.equal(decoratedFill(decoratedShape), '#aabbcc')
   const normalized = validateScene(
-    scene([node({ decoration: { color: '#aabbcc' } })], [decoratedShape])
+    scene([node({ decoration: { color: '#aabbcc' } })], [decoratedShape]),
+    SYMBOLS
   )
-  const reloaded = validateScene(JSON.parse(JSON.stringify(normalized)))
+  const reloaded = validateScene(JSON.parse(JSON.stringify(normalized)), SYMBOLS)
   assert.equal(reloaded.nodes[0].decoration.color, '#aabbcc')
   assert.equal(reloaded.shapes[0].decoration.color, '#aabbcc')
-  const svg = exportSceneSvg(reloaded)
+  const svg = exportSceneSvg(reloaded, SYMBOLS)
   assert.match(svg, /fill="#aabbcc"/i)
   assert.match(svg, /data-scada-id="pump-1"/)
 })
@@ -163,11 +175,11 @@ test('重新添加保留定制值，移除不会开启其它已隐藏装饰或�
 test('颜色协议拒绝命名色、透明、短十六进制、URL 与非字符串', () => {
   for (const color of ['red', 'none', '#fff', 'url(https://example.test/a)', 123, null]) {
     assert.throws(
-      () => validateScene(scene([node({ decoration: { color } })])),
+      () => validateScene(scene([node({ decoration: { color } })]), SYMBOLS),
       /invalidDecoration/
     )
     assert.throws(
-      () => validateScene(scene([], [shape({ decoration: { color } })])),
+      () => validateScene(scene([], [shape({ decoration: { color } })]), SYMBOLS),
       /invalidDecoration/
     )
   }

@@ -1,7 +1,6 @@
 // 画布内核公开入口：只导出内核能力与插件契约，不导出任何业务域实现。
 export { default as CanvasSurface } from './core/CanvasSurface.vue'
 export {
-  INDUSTRIAL_SYMBOLS,
   SYMBOL_CATEGORIES,
   SYMBOL_STATES,
   findSymbol,
@@ -23,7 +22,7 @@ export {
 } from './plugin/registry.mjs'
 export { normalizeSymbolConfig } from './plugin/config.mjs'
 export { validateCanvasPlugin, validateSymbolPlugin } from './plugin/validate.mjs'
-export { INDUSTRIAL_SYMBOLS_PLUGIN } from './plugin/industrial-symbols.mjs'
+export { industrialSymbolsPlugin } from './plugin/industrial-symbols.mjs'
 
 export {
   SymbolTemplateError,
