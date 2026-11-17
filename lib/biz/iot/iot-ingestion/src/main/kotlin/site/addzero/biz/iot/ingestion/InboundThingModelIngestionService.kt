@@ -94,7 +94,7 @@ class InboundThingModelIngestionService(
             )
             decodedCount += decoded.size
             val properties = decoded.filter { event -> acceptsDecodedEvent(route, event) }
-            val identifiers = propertyIdentifiers(route.thingModelId)
+            val identifiers = propertyIdentifiers(route)
             val routeResults = properties.map { event ->
                 val identifier = event.thingIdentifier
                 when {
@@ -177,13 +177,53 @@ class InboundThingModelIngestionService(
             }
         }
 
-    private fun propertyIdentifiers(thingModelId: Long): Set<String> = dataSource.connection.use { connection ->
-        connection.prepareStatement("""
-            SELECT identifier FROM iot_thing_model
-            WHERE id = ? AND deleted = 0 AND type = '1'
-        """.trimIndent()).use { statement ->
-            statement.setLong(1, thingModelId)
-            statement.executeQuery().use { result -> buildSet { while (result.next()) result.getString(1)?.let(::add) } }
+    /**
+     * 解码属性标识的白名单来源：
+     * - 旧绑定 thing_model_id > 0：沿用 iot_thing_model 的属性标识，兼容存量配置。
+     * - 新绑定 thing_model_id = 0：目标属性来自当前 owner 的 WoT 物模型，
+     *   白名单取本体 + 组件实例下全部 PROPERTY 交互的完整标识（含组件前缀）。
+     */
+    private fun propertyIdentifiers(route: IngestionRoute): Set<String> = dataSource.connection.use { connection ->
+        if (route.thingModelId > 0) {
+            connection.prepareStatement("""
+                SELECT identifier FROM iot_thing_model
+                WHERE id = ? AND deleted = 0 AND type = '1'
+            """.trimIndent()).use { statement ->
+                statement.setLong(1, route.thingModelId)
+                statement.executeQuery().use { result ->
+                    buildSet { while (result.next()) result.getString(1)?.let(::add) }
+                }
+            }
+        } else {
+            // owner_node_id 是 iot_device / iot_product 的业务 id，先定位其图节点。
+            val node = connection.prepareStatement("""
+                SELECT id FROM iot_node
+                WHERE source_type IN ('iot_device','iot_product') AND source_id = ? AND archived = false
+                ORDER BY CASE source_type WHEN 'iot_device' THEN 0 ELSE 1 END LIMIT 1
+            """.trimIndent()).use { statement ->
+                statement.setLong(1, route.deviceId)
+                statement.executeQuery().use { result -> if (result.next()) result.getLong("id") else null }
+            } ?: return@use emptySet()
+            // 与 AssemblyReader.interactions 同口径：本体直接标识 + 组件实例「组件键.实例键.」前缀。
+            connection.prepareStatement("""
+                WITH owners AS (
+                    SELECT CAST(? AS BIGINT) AS id, CAST('' AS TEXT) AS prefix
+                    UNION ALL
+                    SELECT c.id, c.component_key || '.' || c.instance_key || '.'
+                    FROM base_node_relation l JOIN iot_component_instance c ON c.id = l.to_node_id
+                    WHERE l.from_node_id = ? AND l.relation = 'COMPONENT'
+                )
+                SELECT o.prefix || i.identifier AS full_key FROM owners o
+                JOIN base_node_relation l ON l.from_node_id = o.id AND l.relation = 'PROPERTY'
+                JOIN iot_interaction_instance i ON i.id = l.to_node_id
+                JOIN iot_node n ON n.id = i.id AND n.archived = false
+            """.trimIndent()).use { statement ->
+                statement.setLong(1, node)
+                statement.setLong(2, node)
+                statement.executeQuery().use { result ->
+                    buildSet { while (result.next()) result.getString("full_key")?.let(::add) }
+                }
+            }
         }
     }
 
@@ -258,11 +298,15 @@ internal fun selectDecodeConfiguration(
 /**
  * 专有编解码能力按绑定上下文过滤事件：`sourceNodeKey` 限定来源设备，`thingIdentifier` 限定属性标识。
  * 两者都为 null 时不做过滤，兼容连接级整包解码。
+ *
+ * 通用字段映射（capabilityKey 为空）由 mappings[].identifierPrefix 批量产出属性标识，
+ * 单个 thingIdentifier 无法表达多条规则，故跳过精确过滤，统一交给物模型白名单校验；
+ * 专有 codec 一次只解一个属性，仍按绑定上下文精确过滤。
  */
 internal fun acceptsDecodedEvent(route: IngestionRoute, event: IotEventEnvelope): Boolean =
     event.eventType == IotEventType.PROPERTY_REPORTED &&
         (route.sourceNodeKey == null || event.sourceNodeKey == route.sourceNodeKey) &&
-        (route.thingIdentifier == null || event.thingIdentifier == route.thingIdentifier)
+        (route.capabilityKey == null || route.thingIdentifier == null || event.thingIdentifier == route.thingIdentifier)
 
 internal data class IngestionRoute(
     val deviceId: Long,

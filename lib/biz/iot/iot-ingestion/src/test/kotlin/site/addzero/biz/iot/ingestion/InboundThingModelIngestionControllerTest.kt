@@ -68,6 +68,16 @@ class InboundThingModelIngestionControllerTest {
     }
 
     @Test
+    fun `generic mappings leave identifier filtering to the thing-model whitelist`() {
+        val event = IotEventEnvelope(IotEventType.PROPERTY_REPORTED, "device-1", "DD02", null, 1)
+        val binding = mapper.createObjectNode().apply { put("thingIdentifier", "DD01") }
+        // 通用字段映射由 identifierPrefix 批量产出 DD01~DDNN，单个 thingIdentifier 不应掐掉其它属性。
+        val generic = IngestionRoute(1, null, 1, 0, null, binding, mapper.createObjectNode())
+
+        assertEquals(true, acceptsDecodedEvent(generic, event))
+    }
+
+    @Test
     fun `filters proprietary events by binding thing identifier and source node`() {
         val event = IotEventEnvelope(IotEventType.PROPERTY_REPORTED, "device-1", "YX36", null, 1)
         val binding = mapper.createObjectNode().apply {

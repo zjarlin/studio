@@ -82,7 +82,7 @@
         <div v-for="thing in state.activeThings.value" :key="thing.key" class="mapping-card">
           <div class="context-bar">
             <el-select
-              :model-value="thing.thingModelId || undefined"
+              :model-value="String(thing.configuration.thingIdentifier || thing.thingModelId || '') || undefined"
               filterable
               :aria-label="t('iotIngestion.model')"
               :placeholder="t('iotIngestion.selectModel')"
@@ -110,7 +110,7 @@
               t('iotIngestion.remove')
             }}</el-button>
           </div>
-          <span v-if="showErrors && !thing.thingModelId" class="field-error" role="alert">{{
+          <span v-if="showErrors && !state.hasModel(thing)" class="field-error" role="alert">{{
             t('iotIngestion.selectModel')
           }}</span>
           <el-form v-if="state.bindingSchema(thing)" label-position="top">
@@ -130,7 +130,7 @@
     </template>
     <div v-for="thing in state.orphanThings.value" :key="thing.key" class="context-bar">
       <span class="field-error"
-        >{{ state.modelTitle(thing.thingModelId) }} · {{ t('iotIngestion.selectConnection') }}</span
+        >{{ String(thing.configuration.thingIdentifier || thing.thingModelId) }} · {{ t('iotIngestion.selectConnection') }}</span
       >
       <el-select
         v-model="thing.localConnectionKey"
@@ -192,7 +192,7 @@ function firstProblemConnection(): string | null {
   for (const item of state.things.value) {
     const schema = state.bindingSchema(item)
     const broken =
-      !item.thingModelId ||
+      !state.hasModel(item) ||
       !item.localConnectionKey ||
       !state.connections.value.some((connection) => connection.key === item.localConnectionKey) ||
       !schema ||
