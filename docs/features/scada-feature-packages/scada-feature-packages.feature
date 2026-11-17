@@ -117,6 +117,24 @@ Feature: SCADA 组态按功能拆包
       And 修法是补 `<link rel="icon" href="data:," />`，不放宽断言
       And 旁证：`logs/102-profile-canvas.log` 红、`logs/103-profile-canvas.log` 12/12 PASS
 
+  Rule: 宿主验收脚本必须带别名加载器
+    Scenario: R9.1 裸 node 加载 studio 源码即报红
+      Given 拆包后 studio 源码之间用 `@canvas-kernel/*` / `@scada-*` 浅别名互引，只有 Vite 与 `tsc` 认识
+      When `ui/package.json` 仍用裸 `node scripts/verify-*.mjs` 起验收脚本
+      Then 一进 studio 模块就 `ERR_MODULE_NOT_FOUND`，`set -eu` 下中断整条 dev/prod 流水线
+      And 第十一条门禁（`host-scripts.mjs`）沿相对 import 走传递闭包，命中 studio 别名的脚本必须带 `--import`
+      And 负样本：删掉 1 条加载器 → `cli.mjs` EXIT=1 且点名该 script、入口文件、命中文件名与别名；10 条全删 → 10 条全点名
+      And 真实树：`checked=83`、`guarded=10`、`problems=0`，与手工修过的 10 条完全一致
+
+    Scenario: R9.2 命令切分与注释剥离的误报边界
+      Given `--import ./scripts/scada/register-dependencies.mjs` 的值本身也是 `.mjs`，注释里也写着别名示例
+      When 门禁切命令 token、剥注释后再扫 import
+      Then 加载器的值不算入口，否则「已带加载器」的脚本会被反判成缺加载器
+      And 注释里的 `import ... from '@page-agent'` 不算真实引用（`test:scada-packages:browser` 曾被这样误报）
+      And 字符串里的 `https://` 不被当成行注释起点，否则其后的真实 import 被吞掉
+      And 闭包里相对 import 解析不到真实文件时记入 `unresolved` 取证清单——既不算命中，也不静默当成「没有依赖」
+      And 旁证：`node --test studio/scripts/feature-package-check/host-scripts.test.mjs` 9/9
+
   Rule: 拼装粒度可独立选择
     Scenario: R6.1 三种装法都自洽
       Given 宿主可以只装部分组态包
@@ -129,6 +147,7 @@ Feature: SCADA 组态按功能拆包
   node docs/tools/check-feature-docs.mjs
   node studio/scripts/feature-package-check/cli.mjs
   node --test studio/scripts/feature-package-check/boundaries.test.mjs
+  node --test studio/scripts/feature-package-check/host-scripts.test.mjs
   node /tmp/scada-split/graph-after.mjs
   git -C studio diff --check
   ```

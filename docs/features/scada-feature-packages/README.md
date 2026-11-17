@@ -104,6 +104,44 @@ URL 仍由后端 `system_menu` 下发（目录 `/scada` 已在宿主 `ui/pages.c
 测试：`studio/scripts/feature-package-check/boundaries.test.mjs`，29 条用例（含 7 条模板/样式引用夹具，
 其中一条覆盖「悬空 `<style src>` 必须报红」的负样本）。
 
+## 新增门禁：宿主验收脚本的别名加载器
+
+`studio/scripts/feature-package-check/host-scripts.mjs`，由 `cli.mjs` 的第十一条调用。
+
+拆包后 studio 源码一律按浅别名互引（`@canvas-kernel/*` / `@scada-*`），这些不是 npm 包名，只有 Vite 与
+`tsc` 认识。宿主 `ui/scripts/verify-*.mjs` 里有一半是裸 `node`，一进 studio 模块就
+`ERR_MODULE_NOT_FOUND: Cannot find package '@canvas-kernel/template'`；CI 是 `set -eu`，
+一条红就中断后面所有步骤。这类报错很像「环境没装依赖」，实际是脚本入口少了 `--import`：
+
+```bash
+node --import ./scripts/scada/register-dependencies.mjs scripts/verify-xxx.mjs
+```
+
+判据是纯静态的，与 Node 实际加载顺序一致：
+
+1. 从 `ui/package.json` 的每条 script 里取出所有会在裸 `node` 下执行的 `.mjs` 入口
+   （按 `&&` / `;` / `|` 切段，跳过 `--import` / `-r` / `--loader` 的值——加载器自己也是 `.mjs`，
+   当成入口会让「已带加载器」的脚本反判成缺加载器）；
+2. 从入口出发，**只沿相对 import** 走传递闭包（裸包名由各包自己的 `node_modules` 提供，与别名无关）；
+3. 闭包内任一处出现 `studio/` 前缀的别名，该 script 就必须带加载器；
+4. 入口文件不存在单独报「文件不存在」，不混进缺加载器的文案。
+
+现状：`checked=83`、`guarded=10`、`problems=0` —— 10 条正是手工修过的那 10 条，零误报零漏报。
+负样本：删掉任意 1 条加载器 → `EXIT=1` 且文案点名 script / 入口 / 命中文件 / 具体别名；
+10 条全删 → 10 条全部点名。
+
+三处真实误报边界已经用夹具钉住（`host-scripts.test.mjs`，9 条）：
+
+- `aliases.mjs` 的说明注释里写着 `import { usePageAgent } from '@page-agent'` 当例子 → 注释不是引用。
+  `test:scada-packages:browser` 就是这样被误报的；
+- 字符串里的 `https://` 不能被当成行注释起点，否则会吞掉其后的真实 import；
+- 相对 import 解析不到真实文件的，记入 `unresolved` 取证清单（真实树上 5 条，全部是验收脚本里
+  夹具字符串内部的 `./Child.vue` / `./message` 之类）。**不算命中，也不静默当成「没有依赖」** ——
+  这条是写门禁时自己的夹具踩出来的：把三层目录写成两级 `../../`，闭包断在半路，断言照样全绿。
+
+> 顺带说明：手写 Vite config 的 2 条脚本还有第二处要补，即 `resolve.alias` 铺 `...studioAliases()`。
+> 那是运行期解析，静态闭包看不见，由 `ui/scripts/verify-scada-feature-packages.mjs` 在 182 上按产物断言。
+
 ## 一处既有例外：与 Kotlin 共用的运行时脚本
 
 `scada-kernel/src/runtime/assets.mjs` 与 `scada-kernel/src/runtime/script.mjs` 各自只有一行
@@ -122,6 +160,7 @@ cd /Users/zjarlin/projects/water-treatment
 node docs/tools/check-feature-docs.mjs
 node studio/scripts/feature-package-check/cli.mjs
 node --test studio/scripts/feature-package-check/boundaries.test.mjs
+node --test studio/scripts/feature-package-check/host-scripts.test.mjs
 node -e "import('./studio/scripts/feature-package-check/boundaries.mjs').then(m=>{const r=m.checkPackageBoundaries(process.cwd());console.log(JSON.stringify({packages:r.packages,edges:r.edges,problems:r.problems}))})"
 node /tmp/scada-split/graph-after.mjs   # 迁移期临时脚本，只用于人读的包级边清单
 git -C studio diff --check
@@ -187,6 +226,10 @@ catalog 与 three-bridge 的定向用例另跑一次：**31/31**（`79-catalog-b
 与 344 个 chunk），`build` 之前跑必然红。CI 脚本是 `set -eu`，少这一步的后果不是「少一条测试」，
 而是「模型测试全绿、产物却是旧包」——`npm test` 覆盖 441 条组态模型测试，但它们是纯函数，
 「文件没搬走 / 别名指错目录 / 页面 component 落到没人提供的包」这几类故障一条都看不见。
+
+第十一条门禁把这条缺陷的另一半也固化成静态检查：CI 里那些裸 `node` 起的宿主验收脚本，只要闭包里
+碰到 studio 源码别名就必须带 `--import ./scripts/scada/register-dependencies.mjs`（详见下一节）。
+它比「等 CI 跑到一半炸」早一步，且不依赖是否装了依赖。
 
 复跑口径（182，串行，工作目录 `/root/ci/wt-scada-split-20261117/build/ui`）：
 

@@ -40,7 +40,10 @@
 后端菜单 `component`、`v-meta:id`、页面 `path` 全部保持原值，所以「宿主装哪些包」是独立决定，
 不会改任何一个既存 URL。门禁 `node studio/scripts/feature-package-check/cli.mjs` 会拦住
 「拆了一半」的中间态（包清单契约、依赖声明、跨切片直连、悬空引用、宿主菜单可达、页面锚点与目录登记），
-第十条再管组态能力包的包级边界（清单契约、跨包相对路径、深层 `src`、包级成环、模板/样式引用可解析）。
+第十条再管组态能力包的包级边界（清单契约、跨包相对路径、深层 `src`、包级成环、模板/样式引用可解析），
+第十一条管宿主验收脚本：会在裸 `node` 下加载 studio 源码（闭包里命中 `@canvas-kernel/*` / `@scada-*` 别名）的
+script 必须带 `--import ./scripts/scada/register-dependencies.mjs`，否则 CI 一进 studio 模块就
+`ERR_MODULE_NOT_FOUND`。
 
 ## 新业务默认在这开包，而且先只开「最小可用页面」
 

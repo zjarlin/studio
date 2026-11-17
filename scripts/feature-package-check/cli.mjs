@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
 import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkPageAnchorSettings, summarize, CONTRACT } from './index.mjs'
 import { checkPackageBoundaries } from './boundaries.mjs'
+import { checkHostScripts } from './host-scripts.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // 默认把「本脚本所在仓库」当作应用根：studio/scripts/<x> -> 上溯三级。
@@ -52,6 +53,13 @@ problems.push(...checkPageAnchorSettings(appRoot).problems)
 const boundaries = checkPackageBoundaries(appRoot)
 problems.push(...boundaries.problems)
 
+// 第十一条：宿主 `ui/package.json` 里裸 `node` 起的验收脚本。拆包后 studio 源码一律按浅别名互引
+// （`@canvas-kernel/*` / `@scada-*`），只有 Vite 与 `tsc` 认识；裸 `node` 进来就是
+// `ERR_MODULE_NOT_FOUND`，而 CI 是 `set -eu`，一条红后面全不跑。这条把它固化成静态检查：
+// 沿相对 import 走传递闭包，闭包里命中 studio 别名的脚本必须带 `--import register-dependencies.mjs`。
+const hostScripts = checkHostScripts(appRoot)
+problems.push(...hostScripts.problems)
+
 if (problems.length) {
   console.error(`[feature-package-check] 不合格 ${problems.length} 项：`)
   for (const p of problems) console.error(`  - ${p}`)
@@ -63,5 +71,6 @@ console.log(
     `（包清单契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用、页面锚点与目录登记 均为 0）；` +
     `组态 ${boundaries.packages} 个功能包的包级边界（清单契约、跨包相对引用、深层 src、包级成环）无问题；` +
     `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供，` +
-    `宿主声明的 studio 依赖全部可解析。`
+    `宿主声明的 studio 依赖全部可解析；` +
+    `宿主 ${hostScripts.checked} 条验收脚本里 ${hostScripts.guarded} 条按源码别名解析，全部带别名加载器。`
 )
