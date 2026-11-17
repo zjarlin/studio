@@ -102,6 +102,21 @@ Feature: SCADA 组态按功能拆包
       And `.teamcity/Frontend.kts` 的 dev 与 prod 都在 `verify:page-catalog -- --built` 之后接 `npm run test:scada-packages:browser`
       And 复跑证据 `logs/100-ci-replay-242.log`：build EXIT=0 → 页面目录 211 条 → 浏览器 15/15 PASS → 末行 `ALL GREEN`
 
+  Rule: 验收脚本的运行期产物不得进格式门禁
+    Scenario: R8.1 证据目录不在 prettier 作用域内
+      Given 验收脚本每跑一次就写截图与 `proof-report.json`
+      When 证据目录留在 `ui/scripts/` 下、而 `format:check` 扫整个 `ui`
+      Then TeamCity 复用检出目录时，第二次构建在格式检查这一步中断
+      And 默认证据目录改到 `ui/artifacts/profile-canvas`（`artifacts` 已在 `.prettierignore`）
+      And `PROFILE_CANVAS_EVIDENCE` 仍可覆盖，`logs/104-format-check.log` EXIT=0
+
+    Scenario: R8.2 夹具页必须有内联 favicon
+      Given 浏览器会隐式请求 `/favicon.ico`，这条 404 只进 console、不进 Playwright 事件
+      When 验收脚本断言「零 console error」
+      Then 缺内联 favicon 时断言结论随 Chrome 版本翻转（182 上 151 绿 / 156 红）
+      And 修法是补 `<link rel="icon" href="data:," />`，不放宽断言
+      And 旁证：`logs/102-profile-canvas.log` 红、`logs/103-profile-canvas.log` 12/12 PASS
+
   Rule: 拼装粒度可独立选择
     Scenario: R6.1 三种装法都自洽
       Given 宿主可以只装部分组态包

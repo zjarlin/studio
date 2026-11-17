@@ -201,6 +201,25 @@ catalog 与 three-bridge 的定向用例另跑一次：**31/31**（`79-catalog-b
 日志 `logs/99-ci-replay.log`（209 图元）与 `logs/100-ci-replay-242.log`（242 图元，与当前指针
 `aa630cd7` 一致）各跑一遍，两遍末行都是 `ALL GREEN`。
 
+### 补齐 CI 全链时抓到的两处格式/证据缺陷（已修）
+
+CI 的最小复现集只覆盖 `verify:*` 与 `build`，把整条 `Frontend.kts` 步骤按顺序在 242 图元的树上重放后，
+`npm run format:check` 变红，原因不是源码风格，而是**验收脚本把运行期产物写进了 prettier 的作用域**：
+
+- `verify-profile-canvas.mjs` 的证据默认目录原为 `scripts/evidence/`，里面会生成 `proof-report.json`。
+  TeamCity 复用检出目录，于是「第一次构建跑过验收 → 第二次构建的 `format:check` 扫到这份 JSON → 整条
+  流水线中断」。现在默认写 `ui/artifacts/profile-canvas`（`artifacts` 在 `.prettierignore` 里，
+  与其余 20 多个验收脚本一致），`PROFILE_CANVAS_EVIDENCE` 仍可覆盖。
+  判据：`logs/102-profile-canvas.log` 失败证据 + `logs/104-format-check.log` 修后 `EXIT=0`。
+- `scripts/profile-canvas/index.html` 缺内联 favicon。Chrome 会隐式请求 `/favicon.ico`，这条 404
+  **只进 console、不进 Playwright 事件**，而脚本断言「零 console error」。182 上 151 版不打这条、
+  156 版会打，于是同一条断言在两版 Chrome 上结论不同（`logs/98` 绿 / `logs/102` 红）。
+  修法是补 `<link rel="icon" href="data:," />`，不放宽断言；`logs/103-profile-canvas.log` 12/12 PASS。
+
+整链复跑（同一检出目录、串行）：
+`logs/104-format-check.log`（EXIT=0）、`105-ci-rest.log`（`npm test` 591/591、`test:catalog` 40/40、
+`test:code-in-database:model` 49/49 与 `:types`、`test:canvas-form-state:model` 23/23，末行 `ALL GREEN`）。
+
 ## 已知边界与残留
 
 - `scada-widgets` 的生产源码不依赖任何组态功能包，只用平台包 `@zjarlin/canvas-kernel` 与
