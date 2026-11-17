@@ -97,3 +97,37 @@ CJ/T 188 水气表由 `../protocol-cjt188` 适配，复用 Fox-tech 核心帧库
 - 命令行入口：`site.addzero.iot.reader.ConsistencyCli <host> <port> <unitId> <fc:addr,...> [dicsBaseUrl]`。
 - 测试：`./kotlin test -m protocol-reader`。`ConsistencyDicsLiveTest` 只在探测到本机 DICS 后台时才执行，
   没有 DICS 时自动跳过，不能因为跳过就宣称三方联调完成。
+
+## Modbus TCP 串值防护
+
+`quality=OK` **不能**证明读数正确。USR-TCP232 一类透明网桥会把其它主站的响应广播到本连接，
+并回填本连接的事务号；PLC4X 只按事务号匹配，于是返回「格式正确、数值全错」的值。
+
+- 现场排查用 `FrameContaminationProbe.detect(host, port, unitId, functionCode, address)`：单条短连接、
+  只发一帧只读请求，在观察窗口里把所有 MBAP 帧按「本请求合法 / 事务号被回填但形状不符 /
+  其它事务号」分类，并给出 `avoid-byte-counts` 的候选字节数。命令行入口
+  `site.addzero.iot.reader.FrameContaminationCli <host> <port> [unitId] [fc] [address]`。
+- 结论为 `CONTAMINATED` 时禁止用 `plc4x:modbus-tcp` 采集，改用 `modbus-strict`；`UNKNOWN`
+  （连不上、设备拒绝、窗口内无响应）不能反过来当成「没有污染」。
+- 自检**不自动插入** `DeviceClient.connect()` 或采集链路：现场网关常常「同一时刻只服务一个客户端」，
+  额外建连会抢占正在采集的会话。它由运维或诊断页面显式触发；`ConsistencyProbe.compare()` 同理。
+- 连接编辑页不展示常驻告警：判定为 `CONTAMINATED` 后，由运维在协议下拉里显式选择 `modbus-strict`。
+  严格驱动只做 `READ`/`OBSERVE`，控制下发仍走通用驱动，边界见 `../protocol-modbus-strict/AGENTS.md`。
+
+## 两套 OPC UA 的适用边界
+
+协议目录同时列出 `driverId=opcua`（Milo 原生）与 `driverId=plc4x:opcua`，二者地址方言不同，
+前端按 driver 分别渲染，不要混用：
+
+| | 原生 `opcua` | `plc4x:opcua` |
+| --- | --- | --- |
+| 点位地址 | 标准 NodeId（`ns=2;s=Temperature`） | `;a=属性;类型` 后缀方言 |
+| 能力 | 读/写/**方法调用**/**原生事件**/订阅，类型保真 | 读/写/轮询，地址带属性后缀 |
+| 安全 | 支持 None 与签名/加密策略 + 客户端证书库 + 服务端证书校验 | 按 PLC4X 驱动的自身配置 |
+| 首选场景 | 需要方法、事件、无符号/数组类型，或生产要求加密 | 只有简单点位读取且已按 PLC4X 方言配好 |
+
+需要签名/加密时只能用原生 `opcua`：连接参数 `security-policy` + `security-mode` 精确匹配服务器
+端点，找不到就报错、不自动降级到 None；`client-keystore`（PKCS12/JKS）与 `trust-certificates`
+（服务端证书/CA 的 PEM）都是**后端进程可见的绝对路径**，容器部署需挂载卷。离线 `validate()`
+只校验取值与组合，不读证书文件。`trust-all=true` 仅限隔离测试环境。
+详见 `../protocol-opcua/AGENTS.md`。

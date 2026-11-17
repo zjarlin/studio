@@ -12,7 +12,22 @@ import type {
   ThingModel,
   JsonSchema
 } from './types'
+import type { AssemblyView, ModelDocument } from '../assembly/public'
 import { schemaDefaults, schemaIssues } from './schema'
+
+/** 从当前 owner 引用的 WoT 文档里取属性中文名，找不到时回退到标识。 */
+function propertyTitle(documents: ModelDocument[], fullKey: string): string {
+  const plain = fullKey.includes('.') ? fullKey.slice(fullKey.lastIndexOf('.') + 1) : fullKey
+  for (const document of documents) {
+    try {
+      const definition = JSON.parse(document.document)?.properties?.[plain]
+      if (definition?.title) return String(definition.title)
+    } catch {
+      // 单个文档损坏不影响其它候选，回退到标识。
+    }
+  }
+  return plain
+}
 
 export function useIngestionConfiguration(owner: WorkspaceOwner) {
   const { t } = useI18n()
@@ -51,17 +66,19 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
     capability(item.capabilityKey)?.displayName || item.capabilityKey || t('iotIngestion.generic')
   const modelTitle = (id: string | number) =>
     models.value.find((model) => String(model.id) === String(id))?.name || String(id)
+  /** 当前 owner 是所有者的产品/设备：装配以业务 id 为键，模型库挂在它的图节点下。 */
+  const assemblyKind = owner.modelCode === 'iotProduct' ? 'product' : 'device'
 
   async function load() {
     busy.value = true
     ready.value = false
     failure.value = ''
     try {
-      const [drivers, modelPage, connectionPage, bindingPage, config, binding] = await Promise.all([
+      const [drivers, assembly, connectionPage, bindingPage, config, binding] = await Promise.all([
         request.get<Capability[]>({ url: '/iot/driver/capabilities' }),
-        request.get<{ list: ThingModel[] }>({
-          url: '/iot/thing-model/page',
-          params: { pageNo: 1, pageSize: 500 }
+        request.get<AssemblyView>({
+          url: `/iot/${assemblyKind}/assembly`,
+          params: { id: String(owner.id) }
         }),
         request.get<{ list: ConnectionBinding[] }>({
           url: '/iot/driver-binding/page',
@@ -75,7 +92,15 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
         request.get<JsonSchema>({ url: '/iot/ingestion/binding-schema' })
       ])
       capabilities.value = drivers
-      models.value = modelPage.list || []
+      // 下拉只列当前产品/设备有效物模型的属性项（本体 + 组件实例，键已带组件前缀）。
+      models.value = (assembly.interactions || [])
+        .filter((item) => item.kind === 'PROPERTY')
+        .map((item) => ({
+          id: item.key,
+          identifier: item.key,
+          name: propertyTitle(assembly.models || [], item.key),
+          kind: 'PROPERTY' as const
+        }))
       genericConnection.value = config
       genericBinding.value = binding
       connections.value = (connectionPage.list || []).map((item) => ({
@@ -146,11 +171,18 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
     things.value.push(thing)
   }
   function selectModel(thing: ThingDraft, id: string | number) {
-    thing.thingModelId = id
-    const model = models.value.find((item) => String(item.id) === String(id))
-    if (model?.identifier && !thing.configuration.thingIdentifier)
-      thing.configuration.thingIdentifier = model.identifier
+    // WoT 属性以完整标识落到 configuration.thingIdentifier；thing_model_id 用 0 作哨兵。
+    // 旧记录（>0）仍指向 iot_thing_model，运行时据此选择白名单来源，读写时保持原值兼容。
+    if (typeof id === 'string' && models.value.some((item) => item.id === id)) {
+      thing.thingModelId = 0
+      thing.configuration.thingIdentifier = id
+    } else {
+      thing.thingModelId = id
+    }
   }
+  /** 映射是否已绑定属性：新记录看标识，旧记录回退看 thingModelId。 */
+  const hasModel = (item: ThingBinding) =>
+    Boolean(item.configuration?.thingIdentifier) || Boolean(item.thingModelId)
   async function remove(item: ConnectionDraft | ThingDraft) {
     const isThing = 'thingModelId' in item
     if (!isThing && things.value.some((thing) => thing.localConnectionKey === item.key)) {
@@ -181,7 +213,7 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
       ) &&
       things.value.every(
         (item) =>
-          item.thingModelId &&
+          hasModel(item) &&
           item.localConnectionKey &&
           connections.value.some((connection) => connection.key === item.localConnectionKey) &&
           bindingSchema(item) &&
@@ -284,6 +316,7 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
     bindingSchema,
     title,
     modelTitle,
+    hasModel,
     load,
     addConnection,
     changeProtocol,

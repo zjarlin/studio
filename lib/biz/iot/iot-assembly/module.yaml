@@ -9,6 +9,9 @@ dependencies:
   - ../iot-contracts: exported
   # 装配要读写产品/设备目录，目录实体已并入 iot-device；方向只能是 assembly → device。
   - ../iot-device: exported
+  # OPC UA 证书凭证写入平台统一对象存储（PG BYTEA / MinIO），不再依赖服务端本地证书目录。
+  - ../../../common/object-storage/spi-object-storage
+  - ../../../common/crypto/crypto-core
 
 test-dependencies:
   - ../iot-test-support

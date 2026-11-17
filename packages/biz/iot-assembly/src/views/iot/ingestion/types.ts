@@ -48,12 +48,13 @@ export interface ThingBinding {
   localConnectionKey?: string
 }
 
+/** 映射目标：当前产品/设备有效物模型里的一个属性项。 */
 export interface ThingModel {
-  id: string | number
-  identifier?: string
+  /** 属性的完整标识（本体为 identifier，组件为 组件键.实例键.identifier）。 */
+  id: string
+  identifier: string
   name?: string
-  document?: string
-  property?: Record<string, unknown>
+  kind: 'PROPERTY'
 }
 
 export interface DecodedEvent {

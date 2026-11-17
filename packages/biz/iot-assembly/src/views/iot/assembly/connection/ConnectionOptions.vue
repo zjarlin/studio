@@ -7,15 +7,28 @@
         </el-tooltip>
         <el-switch v-if="option.type === 'BOOLEAN'" :id="`${id}-${option.name}`" :model-value="value(option) === 'true'" @update:model-value="set(option.name, $event)" />
         <el-input-number v-else-if="integerTypes.includes(option.type)" :id="`${id}-${option.name}`" :model-value="numericValue(option)" :min="option.name === 'default-unit-identifier' ? (protocolCode === 'modbus-tcp' ? 0 : 1) : undefined" :max="option.name === 'default-unit-identifier' ? (protocolCode === 'modbus-tcp' ? 255 : 247) : undefined" :precision="0" :controls="false" :placeholder="option.defaultValue" @update:model-value="set(option.name, $event)" />
-        <el-select v-else-if="choices[option.name]" :id="`${id}-${option.name}`" :model-value="value(option)" clearable @update:model-value="set(option.name, $event)"><el-option v-for="choice in choices[option.name]" :key="choice" :label="choiceLabel(choice)" :value="choice" /></el-select>
+        <el-select v-else-if="choicesFor(option.name)" :id="`${id}-${option.name}`" :model-value="value(option)" clearable @update:model-value="set(option.name, $event)"><el-option v-for="choice in choicesFor(option.name) ?? []" :key="choice" :label="choiceLabel(choice)" :value="choice" /></el-select>
         <el-input v-else :id="`${id}-${option.name}`" :model-value="connectionOption(model, option.name) || ''" :type="option.secret ? 'password' : 'text'" :show-password="option.secret" :placeholder="option.defaultValue" clearable @update:model-value="set(option.name, $event)" />
+        <el-upload
+          v-if="isCertificateOption(option.name)"
+          class="option-upload"
+          :show-file-list="false"
+          :accept="certificateAccept[option.name]"
+          :disabled="uploading[option.name]"
+          :http-request="certificateUploader(option.name)"
+        >
+          <el-button size="small" :loading="uploading[option.name]">{{ t('iotAssembly.uploadCertificate') }}</el-button>
+        </el-upload>
       </div>
     </div>
   </el-form-item>
 </template>
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
+import { ElMessage } from 'element-plus'
+import type { UploadRequestOptions } from 'element-plus/es/components/upload/src/upload'
 import { useI18n } from 'vue-i18n'
+import request from '@ui-kit/http'
 import type { DriverDescriptor } from '../shared/types'
 import { connectionOption, connectionTransport, isSerialConnection, serialDefaults, updateConnectionOption } from './connectionParameters'
 
@@ -47,10 +60,62 @@ const optionLabel = (name: string) => labels.value[name] || name
 const optionDescription = (option: Option) =>
   descriptions.value[option.name] || option.description || optionLabel(option.name)
 const choiceLabel = (choice: string) => t(`iotAssembly.connectionOptionChoices.${choice}`)
-const choices: Record<string, string[]> = {
+const baseChoices: Record<string, string[]> = {
   'default-payload-byte-order': ['BIG_ENDIAN', 'LITTLE_ENDIAN', 'BIG_ENDIAN_BYTE_SWAP', 'LITTLE_ENDIAN_BYTE_SWAP'],
   'serial.flow-control': ['none', 'rts-cts', 'xon-xoff']
 }
+// 安全策略/模式只对原生 Milo 适配器（driverId=opcua）给下拉；PLC4X 的 opcua 驱动
+// 接受的是另一套取值，同名参数不能混用同一份选项。
+const opcuaChoices: Record<string, string[]> = {
+  'security-policy': [
+    'None', 'Basic128Rsa15', 'Basic256', 'Basic256Sha256',
+    'Aes128_Sha256_RsaOaep', 'Aes256_Sha256_RsaPss'
+  ],
+  'security-mode': ['None', 'Sign', 'SignAndEncrypt']
+}
+const choicesFor = (name: string): string[] | undefined =>
+  (props.driver?.driverId === 'opcua' ? opcuaChoices[name] : undefined) ?? baseChoices[name]
+// 原生 OPC UA 的两个证书参数既可以手填 cert://引用或服务端绝对路径，也可以由专用端点上传后回填。
+// 通用 /infra/file/upload 匿名开放、返回访问 URL 而非本地路径，私钥不能走那条链路。
+const certificateKinds: Record<string, string> = {
+  'client-keystore': 'keystore',
+  'trust-certificates': 'trust'
+}
+const certificateAccept: Record<string, string> = {
+  'client-keystore': '.p12,.pfx,.jks,.keystore',
+  'trust-certificates': '.pem,.crt,.cer'
+}
+const isCertificateOption = (name: string) =>
+  props.driver?.driverId === 'opcua' && name in certificateKinds
+const uploading = ref<Record<string, boolean>>({})
+async function uploadCertificate(name: string, options: UploadRequestOptions) {
+  uploading.value[name] = true
+  try {
+    const data = new FormData()
+    data.append('file', options.file)
+    const response = await request.upload<{
+      data?: { reference?: string; path?: string }
+      reference?: string
+      path?: string
+    }>({
+      url: '/iot/opcua/certificates/upload',
+      params: { kind: certificateKinds[name] },
+      data
+    })
+    // 后端返回 cert://<文件名> 逻辑引用，连接串不记录任何实例的绝对路径；
+    // path 只作为旧版本后端的兼容回退，正常部署不会用到。
+    const location = response?.data?.reference ?? response?.reference ?? response?.data?.path ?? response?.path
+    if (!location) throw new Error('missing certificate reference')
+    set(name, location)
+    ElMessage.success(t('iotAssembly.uploadCertificateSuccess'))
+  } catch {
+    // 后端的具体原因已由 HTTP 拦截器统一提示，这里只补一句动作失败的反馈。
+    ElMessage.error(t('iotAssembly.uploadCertificateFailure'))
+  } finally {
+    uploading.value[name] = false
+  }
+}
+const certificateUploader = (name: string) => (options: UploadRequestOptions) => uploadCertificate(name, options)
 type Option = DriverDescriptor['options'][number]
 const value = (option: Option) => connectionOption(model.value, option.name) ?? option.defaultValue
 const numericValue = (option: Option) => {
@@ -64,5 +129,6 @@ function set(key: string, value: string | number | boolean | undefined) {
 <style scoped>
 .options-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px 20px; width: 100%; }
 .option-field { display: grid; gap: 4px; min-width: 0; }.option-field label { overflow-wrap: anywhere; line-height: 1.5; }
+.option-upload { margin-top: 2px; }
 .el-input-number, .el-select { width: 100%; }.required { color: var(--el-color-danger); }
 </style>

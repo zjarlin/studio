@@ -59,6 +59,24 @@ val readings = session.read(listOf(DeviceAddress("hw", "input-register:1:INT")))
 确认语义，本库不做猜测。不实现 RTU/ASCII 传输、网关集中映射之外的地址换算、32 位/浮点拼接或
 字节序选项：这些属于工程单位与点位语义，由平台装配层负责。
 
+**定位已明确为「防串值的只读诊断通道」，不再考虑补 FC05/06/16 写入或 32 位/浮点**：广播污染的
+链路无法给出写入确认语义，把写入能力加进来只会把「读数不可信」扩散成「控制也不可信」。需要
+写时请在同一设备另配一条 `plc4x:modbus-tcp` 连接；目录名称、`write/invoke/events` 的异常消息
+都写明了这一点，避免用户切过来才发现不能下发控制。
+
+## 目录、界面与现场自检
+
+- `avoid-byte-counts` 已写进 `protocols()` 的 `options`，前端由 `ConnectionOptions.vue` 按驱动目录
+  统一渲染（含中英文标签与说明），不再由 `ConnectionEditor.vue` 硬编码一个隐藏输入。
+  `connectionExample` 故意**不带**它：它是现场特定的帧形状，写进示例会被当成通用默认值。
+- 连接编辑页不设常驻告警或一键切换按钮：需要严格驱动时，在协议下拉里选择 `modbus-strict`
+  （仅 `protocolMode='selectable'` 可选）。`selectDriver` 会保留主机/端口/Unit ID 与已填的
+  `avoid-byte-counts`，来回切换不丢现场实测值。
+- 邻居帧形状用 `FrameContaminationProbe.detect(...)` 现场测得：它统计「事务号被回填但功能码/字节数
+  不符」与「其它事务号」的帧，并给出 `avoid-byte-counts` 候选值。自检是**独立诊断入口**（CLI 或
+  程序化调用），不进自动采集：现场网关「同一时刻只服务一个客户端」，自动插入额外连接会抢占采集。
+  后续若要接入试读/健康检查页，应由业务层显式触发，而不是放进 `DeviceClient.connect()`。
+
 ## 生命周期、重连与按块降级
 
 单会话串行；一次 `read` 的总预算是「单次尝试时间 × (块数 + 2)」，单次尝试按重试次数摊平，避免

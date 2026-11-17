@@ -75,19 +75,6 @@
           :placeholder="driver?.connectionExample"
         />
       </el-form-item>
-      <el-form-item v-if="model.driverId === 'modbus-strict'" :label="t('iotAssembly.avoidBytes')">
-        <el-input
-          :model-value="connectionOption(model.connectionString, 'avoid-byte-counts') || ''"
-          :aria-label="t('iotAssembly.avoidBytes')"
-          @update:model-value="
-            model.connectionString = updateConnectionOption(
-              model.connectionString,
-              'avoid-byte-counts',
-              $event
-            )
-          "
-        />
-      </el-form-item>
       <SshTunnelPanel v-model="model.connectionString" />
     </details>
     <el-button v-if="variant === 'existing'" type="danger" plain @click="emit('remove')">{{
@@ -139,6 +126,8 @@ function selectDriver(id: string) {
     model.value.connectionString,
     model.value.driverId === 'modbus-strict' ? 'unit-id' : 'default-unit-identifier'
   )
+  // 回避字节数是现场实测值，来回切驱动时不能丢。
+  const avoidBytes = connectionOption(model.value.connectionString, 'avoid-byte-counts')
   let address = next.connectionExample || ''
   if (oldEndpoint && ['modbus-tcp', 'modbus-strict'].includes(next.code)) {
     address = updateTcpEndpoint(address, oldEndpoint.host, oldEndpoint.port)
@@ -147,6 +136,9 @@ function selectDriver(id: string) {
       next.driverId === 'modbus-strict' ? 'unit-id' : 'default-unit-identifier',
       oldUnit || 1
     )
+  }
+  if (avoidBytes && next.driverId === 'modbus-strict') {
+    address = updateConnectionOption(address, 'avoid-byte-counts', avoidBytes)
   }
   model.value = {
     ...model.value,
