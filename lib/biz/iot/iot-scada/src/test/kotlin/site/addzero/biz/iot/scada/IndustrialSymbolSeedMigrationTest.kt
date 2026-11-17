@@ -63,6 +63,13 @@ class IndustrialSymbolSeedMigrationTest {
             count = 108,
             equipmentTypes = 72,
         ),
+        Batch(
+            label = "batch3",
+            seed = "/db/migration-sqlite/V20261118_020000__seed_industrial_symbols_batch3.sql",
+            idBase = 681511170000002001L,
+            count = 108,
+            equipmentTypes = 72,
+        ),
     )
     private val count = batches.sumOf { it.count }
     private val seed = batches.first().seed
@@ -84,7 +91,7 @@ class IndustrialSymbolSeedMigrationTest {
      * code 撞车则会让后一批的幂等守卫把新图元静默丢弃（迁移成功、图元不见）。
      */
     @Test
-    fun `两批图元共存且身份区间不重叠`(@TempDir directory: Path) {
+    fun `各批图元共存且身份区间不重叠`(@TempDir directory: Path) {
         val config = sqliteConfig(directory.resolve("industrial-symbols-batches.db"))
         DatabaseRuntime.createDataSource(config).use { source ->
             DatabaseRuntime.migrate(source, config)
@@ -107,7 +114,7 @@ class IndustrialSymbolSeedMigrationTest {
                     connection.count(
                         "SELECT count(DISTINCT code) FROM iot_scada_asset WHERE kind='SYMBOL' AND deleted=0 AND code NOT LIKE 'custom\\_%' ESCAPE '\\'",
                     ),
-                    "两批之间出现了重复 code",
+                    "各批之间出现了重复 code",
                 )
             }
         }

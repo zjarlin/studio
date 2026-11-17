@@ -11,6 +11,8 @@ import { createHash } from 'node:crypto'
 export const ASSET_ID_BASE = 681511170000000001n
 /** 第二批身份起点：与第一批的 254×2 区间（…001–…508）错开，留出余量后从 …1001 起。 */
 export const BATCH2_ID_BASE = 681511170000001001n
+/** 第三批身份起点：第二批 108×2 的区间止于 …1215，从 …2001 起，留出近 400 对的余量。 */
+export const BATCH3_ID_BASE = 681511170000002001n
 /** SQLite 单条 INSERT 的行数上限：SQLITE_MAX_COMPOUND_SELECT 默认 500，这里留足余量。 */
 export const SQLITE_ROWS_PER_INSERT = 50
 /** 图库上限（后端 ScadaAssetStore 同步校验）：种子超过它说明该改上限而不是静默截断。 */
@@ -18,6 +20,7 @@ export const CATALOG_LIMIT = 1000
 
 export const MIGRATION_NAME = 'V20261117_010000__seed_industrial_symbols.sql'
 export const BATCH2_MIGRATION_NAME = 'V20261118_010000__seed_industrial_symbols_batch2.sql'
+export const BATCH3_MIGRATION_NAME = 'V20261118_020000__seed_industrial_symbols_batch3.sql'
 
 /**
  * 批次清单：生成器、文本复算、SQLite 端到端都按这张表遍历，加一批只改这里。
@@ -41,8 +44,23 @@ export const SEED_BATCHES = [
     idBase: BATCH2_ID_BASE,
     tempTable: 'industrial_symbols_seed_batch2',
     dollarTag: '$industrial_symbols_batch2$'
+  },
+  {
+    id: 3,
+    fixture: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch3.json',
+    migration: BATCH3_MIGRATION_NAME,
+    idBase: BATCH3_ID_BASE,
+    tempTable: 'industrial_symbols_seed_batch3',
+    dollarTag: '$industrial_symbols_batch3$'
   }
 ]
+
+/** 按编号取批次；找不到就抛错，避免 `--batch 4` 静默什么都不做。 */
+export function batchById(id) {
+  const batch = SEED_BATCHES.find((entry) => entry.id === id)
+  if (!batch) throw new Error(`没有第 ${id} 批种子（现有 ${SEED_BATCHES.map((entry) => entry.id).join('/')}）`)
+  return batch
+}
 
 /**
  * 内容列只保留协议字段，重排成固定键序，保证输出字节稳定。

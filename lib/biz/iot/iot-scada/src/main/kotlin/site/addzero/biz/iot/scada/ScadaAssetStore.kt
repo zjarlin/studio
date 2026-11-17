@@ -247,7 +247,7 @@ class ScadaAssetStore(
                     api -> setOf("API")
                     else -> setOf("VARIABLE", "FUNCTION")
                 }
-                // 图库上限 1000：内置 362 条（批 1 254 + 批 2 108）随迁移种入，余下 638 留给项目图元。
+                // 图库上限 1000：内置 470 条（批 1 254 + 批 2 108 + 批 3 108）随迁移种入，余下 530 留给项目图元。
                 val maximum = when {
                     dashboard -> 200
                     symbol -> 1000
@@ -426,7 +426,7 @@ class ScadaAssetStore(
      * 导出工程包：只读当前保存版本，引用写成位号标识，可离线保存或迁移到别的租户。
      *
      * 内置图元（不带 `custom_` 前缀的那些）由迁移随应用交付，不进入工程包：
-     * 它们只读、在所有部署里字节相同，带上只是把 284 KB 几何复制一份，
+     * 它们只读、在所有部署里字节相同，带上只是把 520 KB 几何复制一份，
      * 导入到另一台机器还会撞上「内置图元只读」的拦截面。
      */
     fun exportBundle(symbolsOnly: Boolean = false): ScadaBundle {

@@ -30,7 +30,7 @@ const only = (() => {
   const at = args.indexOf('--batch')
   if (at < 0) return null
   const value = Number(args[at + 1])
-  if (!Number.isInteger(value)) throw new Error('--batch 需要一个批次编号（1 或 2）')
+  if (!Number.isInteger(value)) throw new Error('--batch 需要一个批次编号（见 seed-format.mjs 的 SEED_BATCHES）')
   return value
 })()
 

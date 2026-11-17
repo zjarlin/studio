@@ -1,0 +1,1950 @@
+{
+ "batch": "batch3",
+ "group": "treatment",
+ "symbols": [
+  {
+   "code": "fine-bar-screen",
+   "name": "细格栅",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 36L120 36L120 112L8 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 72L58 72L58 108L8 108Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M58 92L120 92L120 108L58 108Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M8 72L58 72M58 92L120 92",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M50 50L88 50L88 100L50 100Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M54 52L54 98M59 52L59 98M64 52L64 98M69 52L69 98M74 52L74 98M79 52L79 98M84 52L84 98",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M50 46L58 36L86 36L88 46",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M8 96L50 96L50 108L8 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M92 66L118 66",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 88,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 98,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "screenings",
+     "x": 68,
+     "y": 108,
+     "direction": "out",
+     "medium": "cake"
+    }
+   ],
+   "signals": [
+    "level",
+    "alarm"
+   ],
+   "note": "明渠式细格栅：渠内密排细栅条（间距小、等距竖直），栅前高水位、栅后低水位落差，底部集砂凹槽"
+  },
+  {
+   "code": "step-screen",
+   "name": "阶梯格栅",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 36L120 36L120 112L8 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 88L120 88L120 108L8 108Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M8 88L120 88",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M26 96L40 56L40 72L56 42L56 58L72 28L72 46L88 20",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s4",
+     "d": "M26 96L40 56M40 72L56 42M56 58L72 28M72 46L88 20",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M26 96L26 104M40 72L40 80M56 58L56 66M72 46L72 54M88 20L88 28",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M88 20L118 20L118 30L88 30Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M8 68L26 68",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 70,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 98,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "screenings",
+     "x": 118,
+     "y": 58,
+     "direction": "out",
+     "medium": "cake"
+    }
+   ],
+   "signals": [
+    "level",
+    "running",
+    "alarm"
+   ],
+   "note": "阶梯格栅：倾斜栅床上排布阶梯形格栅板（三级台阶状），栅条横挂，底部栅渣提升溜槽"
+  },
+  {
+   "code": "screw-screen",
+   "name": "螺旋格栅机",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 40L120 40L120 112L8 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 86L120 86L120 108L8 108Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M8 86L120 86",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M28 104L40 44L64 44L52 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M30 100L42 47M38 104L50 47M46 104L58 47M54 100L66 50M62 104L70 60",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M46 104Q34 88 46 74Q58 60 46 46",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M56 40L76 24L100 24L100 14L118 14",
+     "fill": "none",
+     "stroke": "body",
+     "strokeWidth": 10
+    },
+    {
+     "id": "s7",
+     "d": "M56 40L76 24L100 24L100 14L118 14",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M8 66L28 66",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M118 98L120 98",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 96,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 98,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "screenings",
+     "x": 120,
+     "y": 30,
+     "direction": "out",
+     "medium": "cake"
+    }
+   ],
+   "signals": [
+    "running",
+    "alarm"
+   ],
+   "note": "螺旋格栅机：倾斜安装的筒状转鼓栅（细密竖栅条）+ 筒心螺旋轴（螺旋曲线），上端排渣口，下端进水"
+  },
+  {
+   "code": "aerated-grit-chamber",
+   "name": "曝气沉砂池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 38L120 38L120 110L8 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 60L120 60L120 110L8 110Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M8 60L120 60",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M31 74A3 3 0 1 0 37 74A3 3 0 1 0 31 74Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M43.5 68A2.5 2.5 0 1 0 48.5 68A2.5 2.5 0 1 0 43.5 68Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M40 84A2 2 0 1 0 44 84A2 2 0 1 0 40 84Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M53.5 78A2.5 2.5 0 1 0 58.5 78A2.5 2.5 0 1 0 53.5 78Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M48 94A2 2 0 1 0 52 94A2 2 0 1 0 48 94Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M26 98L62 98",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M32 98L32 106M56 98L56 106",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M84 60L84 88L112 88L112 110L84 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M84 110L98 110L90 120Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s12",
+     "d": "M100 60L100 50L118 50L118 60",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s13",
+     "d": "M8 50L24 50",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 52,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 56,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "air",
+     "x": 44,
+     "y": 122,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "grit",
+     "x": 90,
+     "y": 124,
+     "direction": "out",
+     "medium": "cake"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ],
+   "note": "曝气沉砂池：长条形池体，池底一侧设曝气翻腾区（气泡群+曝气器），另一侧砂斗（锥底），上部出水堰"
+  },
+  {
+   "code": "secondary-clarifier",
+   "name": "二次沉淀池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "circular-basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 62A50 50 0 1 0 114 62A50 50 0 1 0 14 62Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M22 62A42 42 0 1 0 106 62A42 42 0 1 0 22 62Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M64 30L64 94",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s3",
+     "d": "M30 62L98 62",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M56 62A8 8 0 1 0 72 62A8 8 0 1 0 56 62Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M22 52L22 72M30 52L30 72M98 52L98 72M106 52L106 72",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M22 52L30 52M98 52L106 52",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M64 12L64 4M56 10L72 10",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M14 62L22 62M106 62L114 62",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M52 104L52 118M76 104L76 118",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 62,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 62,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "sludge",
+     "x": 64,
+     "y": 122,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "level",
+    "sludge",
+    "running",
+    "alarm"
+   ],
+   "note": "圆形二次沉淀池：圆池平面+进出水槽，顶部横跨刮泥桥（中心立柱+双臂），中心进水管竖直到底，底部排泥锥"
+  },
+  {
+   "code": "denitrification-filter",
+   "name": "反硝化滤池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 30L114 30L114 112L14 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M14 92L114 92L114 112L14 112Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M14 92L114 92",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M22 84L106 84L106 92L22 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M26 84L30 78L34 84M42 84L46 78L50 84M58 84L62 78L66 84M74 84L78 78L82 84M90 84L94 78L98 84",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M22 50L106 50L106 76L22 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M33 58A3 3 0 1 0 39 58A3 3 0 1 0 33 58ZM53 68A3 3 0 1 0 59 68A3 3 0 1 0 53 68ZM73 56A3 3 0 1 0 79 56A3 3 0 1 0 73 56ZM93 68A3 3 0 1 0 99 68A3 3 0 1 0 93 68Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M14 40L106 40",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M8 100L14 100",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M8 40L14 40",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M60 30L60 18L88 18L88 8",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 100,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 8,
+     "y": 40,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "chemical",
+     "x": 88,
+     "y": 8,
+     "direction": "in",
+     "medium": "chemical"
+    },
+    {
+     "id": "backwash",
+     "x": 42,
+     "y": 122,
+     "direction": "in",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "pressure",
+    "alarm"
+   ],
+   "note": "上流式反硝化滤池：方池、底部清水区+滤板滤帽、中段反硝化生物滤料层（颗粒点）、上部清水溢流，外接碳源投加"
+  },
+  {
+   "code": "biological-aerated-filter",
+   "name": "曝气生物滤池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 32L116 32L116 112L12 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M12 84L116 84L116 112L12 112Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M12 84L116 84",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M20 80L108 80",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s4",
+     "d": "M20 56L108 56L108 78L20 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M29 62A3 3 0 1 0 35 62A3 3 0 1 0 29 62ZM49 68A3 3 0 1 0 55 68A3 3 0 1 0 49 68ZM63 57A3 3 0 1 0 69 57A3 3 0 1 0 63 57ZM81 69A3 3 0 1 0 87 69A3 3 0 1 0 81 69ZM95 61A3 3 0 1 0 101 61A3 3 0 1 0 95 61Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M26 80L30 73L34 80M50 80L54 73L58 80M74 80L78 73L82 80M98 80L102 73L106 80",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M20 44Q36 38 52 44Q68 50 84 44Q96 40 108 44",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M108 32L108 24L120 24",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M8 90L12 90",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 90,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 24,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "air",
+     "x": 60,
+     "y": 124,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "backwash",
+     "x": 24,
+     "y": 124,
+     "direction": "in",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "pressure",
+    "running",
+    "alarm"
+   ],
+   "note": "曝气生物滤池 BAF：方池内含轻质生物陶粒滤料层（多点颗粒），底部曝气盘＋布水滤板，上部出水堰溢流"
+  },
+  {
+   "code": "bac-filter",
+   "name": "生物活性炭滤池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 32L116 32L116 112L12 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M12 86L116 86L116 112L12 112Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M12 86L116 86",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M20 52L108 52L108 82L20 82Z",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M28 58L34 56L32 64ZM44 62L52 60L50 70ZM62 56L68 58L66 66ZM78 62L86 60L84 70ZM94 56L100 58L98 66ZM36 72L42 70L40 78ZM70 72L76 70L74 78Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M20 82L108 82",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M30 82L30 88M46 82L46 88M62 82L62 88M78 82L78 88M94 82L94 88",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M20 32L20 44L108 44L108 32",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M8 92L12 92",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M100 32L100 20L120 20",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 92,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 20,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "backwash",
+     "x": 64,
+     "y": 124,
+     "direction": "in",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "pressure",
+    "alarm"
+   ],
+   "note": "生物活性炭 BAC 滤池：方池内一层厚活性炭床（不规则黑色块状颗粒示意），下设承托层与配水滤帽，上部进水配水槽"
+  },
+  {
+   "code": "continuous-sand-filter",
+   "name": "连续流砂过滤器",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M22 30L104 30L104 94L22 94Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M22 94L40 116L86 116L104 94Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M22 48L104 48L104 94L22 94Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M22 48L104 48",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M32 62A2 2 0 1 0 36 62A2 2 0 1 0 32 62ZM46 74A2 2 0 1 0 50 74A2 2 0 1 0 46 74ZM60 56A2 2 0 1 0 64 56A2 2 0 1 0 60 56ZM74 78A2 2 0 1 0 78 78A2 2 0 1 0 74 78ZM88 60A2 2 0 1 0 92 60A2 2 0 1 0 88 60ZM40 86A2 2 0 1 0 44 86A2 2 0 1 0 40 86ZM68 88A2 2 0 1 0 72 88A2 2 0 1 0 68 88ZM96 84A2 2 0 1 0 100 84A2 2 0 1 0 96 84ZM54 40A2 2 0 1 0 58 40A2 2 0 1 0 54 40Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M56 20L72 20L72 96L56 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M46 10L82 10L82 28L46 28Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M8 70L22 70",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M120 82L104 82",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M104 30L116 30L116 14",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 70,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 82,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "backwash",
+     "x": 120,
+     "y": 14,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "running",
+    "pressure",
+    "alarm"
+   ],
+   "note": "连续流砂滤器：圆形/方形容器内砂床，中央提砂管（顶部洗砂器），进水管切向进入上升流，底部锥斗与洗砂回水管"
+  },
+  {
+   "code": "fiber-ball-filter",
+   "name": "纤维球过滤器",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M30 40Q30 26 64 26Q98 26 98 40L98 100Q98 114 64 114Q30 114 30 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M30 86Q30 114 64 114Q98 114 98 86L98 100Q98 108 64 108Q30 108 30 100Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M36 86L92 86",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M39 62A7 7 0 1 0 53 62A7 7 0 1 0 39 62ZM57 55A7 7 0 1 0 71 55A7 7 0 1 0 57 55ZM75 62A7 7 0 1 0 89 62A7 7 0 1 0 75 62ZM48 78A7 7 0 1 0 62 78A7 7 0 1 0 48 78ZM66 78A7 7 0 1 0 80 78A7 7 0 1 0 66 78ZM83 80A7 7 0 1 0 97 80A7 7 0 1 0 83 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M36 46L92 46M36 96L92 96",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M8 66L30 66",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M98 66L120 66",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M92 82A6 6 0 1 0 104 82A6 6 0 1 0 92 82Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 66,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "backwash",
+     "x": 64,
+     "y": 122,
+     "direction": "in",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "pressure",
+    "flow",
+    "alarm"
+   ],
+   "note": "纤维球过滤器：立式压力罐（椭圆封头），罐内一床纤维球（一簇小圆球），上下布水器（滤帽排），侧面人孔与进出口接管"
+  },
+  {
+   "code": "ceramic-membrane-unit",
+   "name": "陶瓷膜装置",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 108L118 108L118 118L10 118Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M24 40L104 40L104 56L24 56Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M24 96L104 96L104 106L24 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M26 56L26 96M44 56L44 96M62 56L62 96M80 56L80 96M98 56L98 96",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M33 58L33 94M51 58L51 94M69 58L69 94M87 58L87 94",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M64 40L64 18L116 18",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M8 66L24 66",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M104 66L120 66",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "permeate",
+     "x": 120,
+     "y": 18,
+     "direction": "out",
+     "medium": "permeate"
+    },
+    {
+     "id": "brine",
+     "x": 120,
+     "y": 66,
+     "direction": "out",
+     "medium": "brine"
+    },
+    {
+     "id": "backwash",
+     "x": 64,
+     "y": 124,
+     "direction": "in",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "pressure",
+    "flow",
+    "alarm"
+   ],
+   "note": "陶瓷膜撬装装置：立式不锈钢膜壳（多根膜元件并排在下集管上），每根内衬陶瓷膜通道（竖线），顶部产水集管、底部进料/浓水"
+  },
+  {
+   "code": "dtro-skid",
+   "name": "DTRO 撬装装置",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 106L118 106L118 116L10 116Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M30 40L54 40L54 102L30 102ZM60 40L84 40L84 102L60 102ZM90 40L114 40L114 102L90 102Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M30 50L54 50M30 58L54 58M30 66L54 66M30 74L54 74M30 82L54 82M30 90L54 90",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M60 50L84 50M60 58L84 58M60 66L84 66M60 74L84 74M60 82L84 82M60 90L84 90",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M90 50L114 50M90 58L114 58M90 66L114 66M90 74L114 74M90 82L114 82M90 90L114 90",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M42 40L42 20L102 20L102 40",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M8 92A10 10 0 1 0 28 92A10 10 0 1 0 8 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M8 96L18 96M30 92L18 92",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M102 20L120 20",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M84 102L84 112L112 112",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 96,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "permeate",
+     "x": 120,
+     "y": 20,
+     "direction": "out",
+     "medium": "permeate"
+    },
+    {
+     "id": "brine",
+     "x": 120,
+     "y": 112,
+     "direction": "out",
+     "medium": "brine"
+    }
+   ],
+   "signals": [
+    "pressure",
+    "flow",
+    "running",
+    "alarm"
+   ],
+   "note": "DTRO 碟管式反渗透撬：成排叠装的碟管膜组（叠片状），前端高压泵，上部各膜组产水汇管，底部撬座与浓水排放"
+  },
+  {
+   "code": "evaporation-pond",
+   "name": "蒸发塘",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 46L24 30L104 30L116 46L116 106L12 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M20 62L108 62L108 102L20 102Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M20 62L108 62",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M26 74Q36 68 46 74Q56 80 66 74Q76 68 86 74Q96 80 104 76",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M26 88Q36 82 46 88Q56 94 66 88Q76 82 86 88Q96 94 104 90",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M12 98L116 98M12 104L116 104",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M8 86L20 86",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M116 86L108 86",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 88,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 92,
+     "direction": "out",
+     "medium": "brine"
+    }
+   ],
+   "signals": [
+    "level",
+    "alarm"
+   ],
+   "note": "蒸发塘：大底边梯形塘体（土堤剖面），塘内水面波纹，底部防渗膜层（双线），塘边盐结晶块示意，进水渠"
+  },
+  {
+   "code": "screenings-compactor",
+   "name": "栅渣压榨机",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "mixer",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 106L110 106L110 116L14 116Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M22 102L34 50L52 50L42 102Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M38 54Q50 64 38 76Q26 88 38 98",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M42 102L86 102L86 74L42 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M56 74L56 102M68 74L68 102M80 74L80 102",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M58 42L78 42L74 58L62 58Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M62 58L62 74M74 58L74 74",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M86 74L102 84L102 64L86 84",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M19 92A7 7 0 1 0 33 92A7 7 0 1 0 19 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M102 84L112 84",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 6,
+     "direction": "in",
+     "medium": "cake"
+    },
+    {
+     "id": "cake",
+     "x": 120,
+     "y": 96,
+     "direction": "out",
+     "medium": "cake"
+    },
+    {
+     "id": "drain",
+     "x": 22,
+     "y": 118,
+     "direction": "out",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "running",
+    "torque",
+    "alarm"
+   ],
+   "note": "栅渣压榨机：倾斜螺旋输送管（管内螺旋线）+ 管端锥形压榨段与出渣口，中部进料斗（栅渣从上方落下），底部螺旋电机"
+  },
+  {
+   "code": "nutrient-dosing-skid",
+   "name": "营养盐投加撬",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "tank",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 104L120 104L120 116L8 116Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M16 52L40 52L40 104L16 104ZM48 52L72 52L72 104L48 104ZM80 52L104 52L104 104L80 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M16 72L40 72L40 104L16 104ZM48 80L72 80L72 104L48 104ZM80 64L104 64L104 104L80 104Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M16 72L40 72M48 80L72 80M80 64L104 64",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M28 52L28 42M60 52L60 42M92 52L92 42",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M20 36L36 36L36 42L20 42ZM52 36L68 36L68 42L52 42ZM84 36L100 36L100 42L84 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M40 90L48 90M72 90L80 90M104 90L112 90",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M105 98A7 7 0 1 0 119 98A7 7 0 1 0 105 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M112 91L112 78L120 78",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "chemical",
+     "x": 64,
+     "y": 20,
+     "direction": "in",
+     "medium": "chemical"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 66,
+     "direction": "out",
+     "medium": "chemical"
+    },
+    {
+     "id": "drain",
+     "x": 26,
+     "y": 116,
+     "direction": "out",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "running",
+    "alarm"
+   ],
+   "note": "营养盐投加撬：三只小加药罐（带液位与罐顶加料口）+ 计量泵（隔膜泵头）+ 撬座汇管的投加出口与搅拌器"
+  },
+  {
+   "code": "powder-carbon-dosing-system",
+   "name": "粉末活性炭投加系统",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "tank",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 22L68 22L68 52L40 76L12 52Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M12 40L68 40",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M40 76L40 82",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M28 82L52 82L52 94L28 94Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M52 88L92 88",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M12 98L108 98L108 114L12 114Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M12 106L58 106L58 114L12 114Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M58 88L58 98",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M87 88A5 5 0 1 0 97 88A5 5 0 1 0 87 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M108 98L116 98L116 90L120 90",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 48,
+     "y": 8,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 102,
+     "direction": "out",
+     "medium": "chemical"
+    },
+    {
+     "id": "air",
+     "x": 110,
+     "y": 20,
+     "direction": "in",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "running",
+    "alarm"
+   ],
+   "note": "粉末活性炭投加：上部料仓（锥斗+料位）+ 星形给料阀 + 静态混合器/输料风机 + 溶解罐（搅拌），出浆投加管"
+  },
+  {
+   "code": "biogas-boiler",
+   "name": "沼气锅炉",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "heat-exchanger",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M24 40Q24 30 36 30L96 30Q106 30 106 40L106 84Q106 92 96 92L36 92Q24 92 24 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M66 40L66 82M74 40L74 82M82 40L82 82M90 40L90 82M98 40L98 82",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M24 54L56 54L56 74L24 74Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M30 70Q34 58 44 57Q52 56 52 62Q50 68 42 70",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M12 56L24 56L24 74L12 74Z",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M8 64L12 64",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M84 30L84 14L96 14L96 30",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M36 92L36 106L96 106L96 92",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M106 70L118 70",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "biogas",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "biogas"
+    },
+    {
+     "id": "water",
+     "x": 66,
+     "y": 118,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "steam",
+     "x": 124,
+     "y": 66,
+     "direction": "out",
+     "medium": "steam"
+    }
+   ],
+   "signals": [
+    "temperature",
+    "pressure",
+    "running",
+    "alarm"
+   ],
+   "note": "沼气锅炉：横置卧式锅筒（圆筒封头）+ 前部燃烧室与烧嘴（燃气火焰）、侧部烟道（烟囱）与进出水管"
+  },
+  {
+   "code": "clear-water-reservoir",
+   "name": "清水池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M16 34L96 34L96 98L16 98Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M28 20L84 20L84 34L28 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M38 20L38 34M48 20L48 34M58 20L58 34M68 20L68 34M78 20L78 34",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M8 56L16 56",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s4",
+     "d": "M96 48L108 48L108 98L96 98Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M22 50Q40 58 58 50Q76 42 92 50M22 68Q40 76 58 68Q76 60 92 68M22 86Q40 94 58 86Q76 78 92 86",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M108 72L120 72",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M16 102L116 102L116 112L16 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M60 112L60 122L90 122",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 56,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 68,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "chemical",
+     "x": 76,
+     "y": 122,
+     "direction": "in",
+     "medium": "chemical"
+    },
+    {
+     "id": "drain",
+     "x": 96,
+     "y": 120,
+     "direction": "out",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ],
+   "note": "清水池：矩形池平面（顶视）格栅式顶板虚线，进口配水廊道、出水堰与出水管，池边消毒加药管，池壁外侧两道水位标尺"
+  }
+ ]
+}

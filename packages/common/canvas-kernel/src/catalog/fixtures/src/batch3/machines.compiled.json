@@ -1,0 +1,1884 @@
+{
+ "batch": "batch3",
+ "group": "machines",
+ "symbols": [
+  {
+   "code": "multistage-centrifugal-pump",
+   "name": "多级离心泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 54L26 54L26 74L6 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M26 40L112 40L112 88L26 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M26 64L112 64",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M44 40L44 88M66 40L66 88M88 40L88 88",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M32 57A7 7 0 1 1 46 57A7 7 0 1 1 32 57ZM54 57A7 7 0 1 1 68 57A7 7 0 1 1 54 57ZM76 57A7 7 0 1 1 90 57A7 7 0 1 1 76 57ZM98 57A7 7 0 1 1 110 57A7 7 0 1 1 98 57Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M39 50L39 64M61 50L61 64M83 50L83 64M104 50L104 64",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M70 24L94 24L94 40L70 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M112 56L122 56L122 72L112 72",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M30 88L42 88L42 112L30 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M96 88L108 88L108 112L96 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M24 112L114 112",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 82,
+     "y": 24,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-pressure",
+    "alarm"
+   ],
+   "note": "分段式多级泵：卧式长筒泵壳内四级叶轮串联，顶部排出，左端进水管与轴向吸入室"
+  },
+  {
+   "code": "self-priming-pump",
+   "name": "自吸泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 44L88 44Q96 44 96 64Q96 84 88 84L14 84Q6 84 6 64Q6 44 14 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M18 8L72 8L72 46L18 46Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M24 34L66 34L66 44L24 44Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M52 14A10 10 0 1 1 72 14A10 10 0 1 1 52 14Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M62 14L62 44M66 14L62 32",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M56 22M48 8L48 18",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M96 52L114 52L114 76L96 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M100 54L100 74M104 54L104 74M108 54L108 74M112 54L112 74",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M24 84L24 110M78 84L78 110M16 110L86 110",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 51,
+     "y": 8,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 114,
+     "y": 64,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "suction-vacuum",
+    "alarm"
+   ],
+   "note": "自吸泵：蜗壳上方带较大气水分离储液腔，吸入管从腔内向上自吸，电机与轴封在右端"
+  },
+  {
+   "code": "split-case-pump",
+   "name": "双吸离心泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 44L76 44Q88 44 88 66Q88 88 76 88L8 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M8 66L90 66",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M20 44L20 66M34 44L34 66M48 44L48 66M62 44L62 66M76 44L76 66",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M20 66L20 88M34 66L34 88M48 66L48 88M62 66L62 88M76 66L76 88",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M26 58A8 8 0 1 1 42 58A8 8 0 1 1 26 58ZM50 58A8 8 0 1 1 66 58A8 8 0 1 1 50 58Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M34 50L34 66M58 50L58 66",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M30 20L88 20L88 44L30 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M88 52L120 52L120 72L88 72Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M20 88L36 88L36 112L20 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M66 88L82 88L82 112L66 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M14 112L92 112",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 59,
+     "y": 20,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 62,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "bearing-temp",
+    "alarm"
+   ],
+   "note": "水平中开双吸泵：横长泵壳上下两半沿中开面螺栓连接，中开面顶端横向吸水口与垂直排出"
+  },
+  {
+   "code": "grinder-pump",
+   "name": "切割排污泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M44 8L84 8L84 64L44 64Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M52 14L52 32M60 14L60 32M68 14L68 32M76 14L76 32",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M38 64L90 64L90 88Q90 98 64 98Q38 98 38 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M46 74A12 12 0 1 1 70 74A12 12 0 1 1 46 74Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M64 62L64 86M52 74L76 74M56 66L72 82M72 66L56 82",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M46 96L54 110M82 96L74 110",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M90 74L120 74L120 90L90 90Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M64 88L64 112M54 112L74 112",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 98,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 82,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "running",
+    "cutter-load",
+    "alarm"
+   ],
+   "note": "潜水切割排污泵：立式电机筒 + 底部切割刀具盘与蜗壳盘，顶部穿导杆，侧向排泄"
+  },
+  {
+   "code": "lobe-rotor-pump",
+   "name": "凸轮转子泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 32L46 32L46 96L8 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M14 40L14 88M20 40L20 88M26 40L26 88M32 40L32 88M38 40L38 88",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M46 26L106 26L106 102L46 102Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M66 52Q66 40 76 40Q86 40 86 52Q86 64 76 64Q66 64 66 52Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M76 64Q96 64 96 76Q96 88 76 88Q66 88 66 76Q66 64 76 64Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M64 46A4 4 0 1 1 72 46A4 4 0 1 1 64 46ZM72 82A4 4 0 1 1 80 82A4 4 0 1 1 72 82Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M60 8L84 8L84 26L60 26Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M106 56L120 56L120 76L106 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M30 96L30 112M92 102L92 112M22 112L100 112",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 72,
+     "y": 8,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 66,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "running",
+    "pressure",
+    "alarm"
+   ],
+   "note": "凸轮转子泵：泵腔内两枚相互咬合的豆形凸轮转子反向旋转，前上方进料、后方排出"
+  },
+  {
+   "code": "hose-pump",
+   "name": "软管挤压泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 44L30 44L30 62L44 62L44 76L30 76L30 90L8 90Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M12 50L12 84M18 50L18 84M24 50L24 84",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M86 38A24 24 0 1 1 38 38A24 24 0 1 1 86 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M40 50L84 50L84 72L40 72Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 0
+    },
+    {
+     "id": "s4",
+     "d": "M40 62L84 62",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M82 54A7 7 0 1 1 68 54A7 7 0 1 1 82 54ZM58 80A7 7 0 1 1 44 80A7 7 0 1 1 58 80ZM58 38A7 7 0 1 1 44 38A7 7 0 1 1 58 38Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M74 38A6 6 0 1 1 62 38A6 6 0 1 1 74 38Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M86 66L106 66L106 82L86 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M44 90L44 110M80 90L80 110M36 110L88 110",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M10 62L7 62",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 66,
+     "direction": "in",
+     "medium": "chemical"
+    },
+    {
+     "id": "out",
+     "x": 106,
+     "y": 76,
+     "direction": "out",
+     "medium": "chemical"
+    }
+   ],
+   "signals": [
+    "running",
+    "hose-leak",
+    "alarm"
+   ],
+   "note": "软管挤压泵（蠕动泵）：弧形 U 形弹性软管绕在弧形滚轮转子上，滚轮碾压软管输送介质"
+  },
+  {
+   "code": "jet-pump",
+   "name": "射流泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M22 12L88 12L88 50L22 50Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M28 16L28 46M34 16L34 46M40 16L40 46M46 16L46 46M52 16L52 46M58 16L58 46M64 16L64 46M70 16L70 46M76 16L76 46M82 16L82 46",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M22 50L22 62M88 50L88 62",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M36 62L74 62L74 82L36 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M42 66L54 72L42 78Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M54 64L64 64L74 82L44 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M50 92L62 92L62 112L50 112Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M46 104L64 104L64 118L46 118Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M22 32L8 32L8 72L36 72",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M20 76L10 76",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M88 24L112 24L112 38L88 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 72,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 94,
+     "y": 12,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "suction-vacuum",
+    "alarm"
+   ],
+   "note": "射流泵：立式泵壳 + 顶部出水管 + 下方喷嘴-扩散管射流室，经循环管从泵壳引压力水"
+  },
+  {
+   "code": "airlift-pump",
+   "name": "气提泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 8L104 8L104 24L14 24Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M56 24L76 24L76 100L56 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M62 32L70 32M62 44L70 44M62 56L70 56M62 68L70 68M62 80L70 80M62 92L70 92",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M44 100L90 100L90 114L44 114Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M92 32L118 32L118 76L92 76",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M118 48L124 48L124 84L96 84",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M84 108L104 108L104 120L84 120Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M30 24L30 58",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M66 114L110 114",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "air",
+     "x": 112,
+     "y": 108,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 28,
+     "y": 44,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "air-flow",
+    "alarm"
+   ],
+   "note": "气提泵：立式提升竖管插入池液，底部注入压缩空气形成气液混合柱，顶部气液分离"
+  },
+  {
+   "code": "fire-pump-set",
+   "name": "消防泵组",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 8L56 8L56 30L8 30Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M14 12L14 26M20 12L20 26M26 12L26 26M32 12L32 26M38 12L38 26M44 12L44 26M50 12L50 26",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M8 44L56 44L56 80L8 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M14 48L14 76M20 48L20 76M26 48L26 76M32 48L32 76M38 48L38 76M44 48L44 76M50 48L50 76",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M64 28L110 28L110 60L64 60Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M64 68L110 68L110 100L64 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M56 62L64 62L64 44",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M110 44L110 62L118 62",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M56 30L72 30L72 40L56 40Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M4 84L112 84L112 104L4 104Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M120 62L120 84",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s11",
+     "d": "M8 108L120 108L120 120L8 120Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 92,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 62,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "standby",
+    "alarm"
+   ],
+   "note": "消防泵组整体底座：主泵与备泵两台卧式蜗壳泵并排，中间底部连吸水总管"
+  },
+  {
+   "code": "booster-package",
+   "name": "变频恒压供水机组",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 30L40 30L40 68L10 68Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M16 38L16 62M22 38L22 62M28 38L28 62M34 38L34 62",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M52 30L82 30L82 68L52 68Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M58 38L58 62M64 38L64 62M70 38L70 62M76 38L76 62",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M10 68L40 68L40 80L10 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M52 68L82 68L82 80L52 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M88 30L122 30L122 80L88 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M92 38L118 38L118 54L92 54Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M98 60L112 60M98 66L112 66M98 72L112 72",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M10 80L122 80L122 100L10 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M86 40L86 90",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M10 100L30 100L30 112L10 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s12",
+     "d": "M104 100L122 100L122 112L104 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s13",
+     "d": "M40 90L52 90",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 16,
+     "y": 112,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 118,
+     "y": 112,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "pressure",
+    "alarm"
+   ],
+   "note": "变频恒压供水机组：公共底座上一主一备两台立式多级泵 + 出水管压力表，变频控制柜贴在正面"
+  },
+  {
+   "code": "forced-draft-fan",
+   "name": "送风机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 52L26 52L26 76L6 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M26 36L88 36L88 92L26 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M70 36L70 92",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M34 56A12 12 0 1 1 58 56A12 12 0 1 1 34 56ZM46 74A12 12 0 1 1 70 74A12 12 0 1 1 46 74ZM34 56A12 12 0 1 1 58 56A12 12 0 1 1 34 56Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M46 52L40 44M46 52L52 44M46 52L44 62M58 74L52 66M58 74L64 66M58 74L56 84",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M88 46L116 46L116 82L88 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M92 50L92 78M98 50L98 78M104 50L104 78M110 50L110 78",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M46 20L70 20L70 36L46 36Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M40 6L76 6L76 20L40 20Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M30 92L30 104M112 82L112 104M22 104L120 104",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 58,
+     "y": 6,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "air-flow",
+    "alarm"
+   ],
+   "note": "送风机：右端电机经联轴节驱动左端蜗壳式离心风机，蜗壳顶部切向出风，左侧轴向进风"
+  },
+  {
+   "code": "induced-draft-fan",
+   "name": "引风机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 42L74 42L74 98L8 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M8 70L74 70",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M18 58A14 14 0 1 1 46 58A14 14 0 1 1 18 58Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M32 44L26 36M32 72L26 80M32 72L38 80M32 72L32 84",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M40 8L72 8L72 42L40 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M46 12L46 38M52 12L52 38M58 12L58 38M64 12L64 38",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M74 56L112 56L112 84L74 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M80 60L80 80M86 60L86 80M92 60L92 80M98 60L98 80M104 60L104 80",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M112 62L122 62L122 78",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M14 98L14 108M68 98L68 108M8 110L76 110",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 56,
+     "y": 8,
+     "direction": "in",
+     "medium": "exhaust"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 82,
+     "direction": "out",
+     "medium": "exhaust"
+    }
+   ],
+   "signals": [
+    "running",
+    "draft-pressure",
+    "alarm"
+   ],
+   "note": "引风机：左端大蜗壳离心风机（顶部轴向吸入口）+ 右端驱动电机 + 右侧排出接管，蜗壳下加支座"
+  },
+  {
+   "code": "pulse-baghouse",
+   "name": "脉冲布袋除尘器",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 20L112 20L112 68L14 68Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M14 68L112 68L88 98L38 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M34 24L34 64M44 24L44 64M54 24L54 64M64 24L64 64M74 24L74 64M84 24L84 64M94 24L94 64",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M14 40L112 40",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M18 8L108 8L108 20L18 20Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M18 14L18 20M34 14L34 24M46 14L46 24M58 14L58 24M70 14L70 24M82 14L82 24M94 14L94 24",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M66 20L66 6L82 6L82 20",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M52 98L74 98L74 110L52 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M6 44L14 44",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M112 50L122 50",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 44,
+     "direction": "in",
+     "medium": "exhaust"
+    },
+    {
+     "id": "out",
+     "x": 40,
+     "y": 12,
+     "direction": "out",
+     "medium": "exhaust"
+    },
+    {
+     "id": "air",
+     "x": 122,
+     "y": 104,
+     "direction": "in",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "differential-pressure",
+    "alarm"
+   ],
+   "note": "脉冲布袋除尘器：上部圆筒滤袋室 + 下部灰斗，顶部气包向每排滤袋接管喷吹，右下方排灰阀"
+  },
+  {
+   "code": "cyclone-dust-collector",
+   "name": "旋风除尘器",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M40 6L88 6L88 42L40 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M40 42L88 42L68 84L60 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M74 12L74 42M14 20M62 12L62 42",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M46 16Q64 26 82 16M46 28Q64 38 82 28",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M60 84L68 84L68 96L60 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M6 22L40 22",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M74 96L108 96L108 118L74 118Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M64 96L64 118",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M40 118L108 118",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 22,
+     "direction": "in",
+     "medium": "exhaust"
+    },
+    {
+     "id": "out",
+     "x": 64,
+     "y": 6,
+     "direction": "out",
+     "medium": "air"
+    },
+    {
+     "id": "dust",
+     "x": 120,
+     "y": 108,
+     "direction": "out",
+     "medium": "powder"
+    }
+   ],
+   "signals": [
+    "running",
+    "pressure-drop",
+    "alarm"
+   ],
+   "note": "旋风除尘器：上部圆筒 + 下部锥体，利于离心分离粉尘，顶部中央排气芯管、左侧切向进气"
+  },
+  {
+   "code": "fluid-bed-dryer",
+   "name": "流化床干燥机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M22 32L96 32L96 92L22 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M22 32L96 32L96 92L22 92Z",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M22 92L96 92L74 116L44 116Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M26 44L92 44",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M26 62L92 62M26 72L92 72",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M32 68L32 84M38 66L38 84M46 70L46 84M54 66L54 84M62 70L62 84M70 66L70 84M78 70L78 84M84 66L84 84",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M30 10L90 10L90 32L30 32Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M36 14L36 28M48 14L48 28M60 14L60 28M72 14L72 28M84 14L84 28",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M15 48L22 48",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M62 118L90 118L90 122L104 122",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 14,
+     "y": 48,
+     "direction": "in",
+     "medium": "powder"
+    },
+    {
+     "id": "air",
+     "x": 22,
+     "y": 48,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 112,
+     "y": 118,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "bed-temp",
+    "alarm"
+   ],
+   "note": "立式流化床干燥机：下段带气体分布板与沸腾床层，顶部扩大分离段，上方过滤器与进风口"
+  },
+  {
+   "code": "spray-dryer",
+   "name": "喷雾干燥机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M34 22L100 22L100 74L34 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M34 74L100 74L78 110L56 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M44 11L76 11L76 22L44 22Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M60 10L60 5M54 7L66 7",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M50 26L86 26",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M60 26A6 6 0 1 1 72 26A6 6 0 1 1 60 26Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M66 30L66 46M66 30L82 62M66 30L50 62M66 30L72 64M66 30L58 60",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M10 50L34 50",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M78 110L100 110L100 122L78 122Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M100 26L118 26L118 44L100 44",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 60,
+     "y": 2,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "air",
+     "x": 6,
+     "y": 50,
+     "direction": "in",
+     "medium": "hot-air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 34,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "outlet-temp",
+    "alarm"
+   ],
+   "note": "喷雾干燥机：上部圆柱干燥塔 + 下部锥体，塔顶旋转雾化器进料，左侧热风管切向进风"
+  },
+  {
+   "code": "ribbon-mixer",
+   "name": "螺带混合机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 44L114 44L114 88Q114 94 108 94L20 94Q14 94 14 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M20 68L108 68",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M26 54C36 44 44 84 54 60C64 40 72 86 82 58C92 44 98 84 106 56",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M26 80C36 90 44 58 54 82C64 94 72 56 82 80C92 92 98 60 106 78",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M44 16L76 16L76 44L44 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M56 44L56 62M64 44L64 62",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M10 40L118 40",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M30 94L30 112M96 94L96 112M22 112L104 112",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M114 62L122 62L122 78L114 78Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 60,
+     "y": 16,
+     "direction": "in",
+     "medium": "powder"
+    },
+    {
+     "id": "out",
+     "x": 64,
+     "y": 94,
+     "direction": "out",
+     "medium": "powder"
+    }
+   ],
+   "signals": [
+    "running",
+    "torque",
+    "alarm"
+   ],
+   "note": "卧式 U 形槽螺带混合机：槽内双层反向螺旋带绕轴搅拌，顶部进料管、底部下料口、端部驱动"
+  },
+  {
+   "code": "vibrating-feeder",
+   "name": "振动给料机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "scraper",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 30L32 26L96 54L74 58Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M10 30L10 40L74 68L74 58",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M14 40L76 66",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M30 10L62 10L62 26L30 26Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M56 26L46 32",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M74 58L86 62L86 46L100 32L112 44L98 58Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M92 34A8 8 0 1 1 108 34A8 8 0 1 1 92 34Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M42 44L42 66M58 52L58 70M74 58L74 66",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M26 70L26 94M50 78L50 94M88 80L88 94M18 96L116 96",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M104 32L112 24",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 40,
+     "y": 10,
+     "direction": "in",
+     "medium": "powder"
+    },
+    {
+     "id": "out",
+     "x": 10,
+     "y": 35,
+     "direction": "out",
+     "medium": "powder"
+    }
+   ],
+   "signals": [
+    "running",
+    "vibration",
+    "alarm"
+   ],
+   "note": "振动给料机：倾斜长槽体由弹簧隔振器支撑，右端振动电机带偏心块激振，左端进料溜槽"
+  }
+ ]
+}

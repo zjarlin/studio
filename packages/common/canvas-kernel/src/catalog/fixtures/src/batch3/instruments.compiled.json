@@ -1,0 +1,1868 @@
+{
+ "batch": "batch3",
+ "group": "instruments",
+ "symbols": [
+  {
+   "code": "weir-flow-meter",
+   "name": "堰式流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 34L120 34L120 112L8 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M20 60L100 60L100 106L20 106Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M20 60L100 60",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M58 34L70 34L70 82L64 92L58 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M100 60L100 106L112 106L112 60",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M100 82L112 82",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M20 106L112 106L112 112L20 112Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M30 16L98 16L98 32L30 32Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "text": "FT",
+     "x": 64,
+     "y": 27,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s9",
+     "d": "M34 32L34 60",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M94 32L94 60",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 90,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 90,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "tap",
+     "x": 64,
+     "y": 8,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "flow",
+    "alarm"
+   ],
+   "note": "明渠量水堰剖面：上宽下窄的梯形渠槽 + 上游水位线（堰上水头）+ 三角堰板缺口 + 表头（方框 FT）带引压/信号管"
+  },
+  {
+   "code": "flume-flow-meter",
+   "name": "槽式流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 40L120 40L120 108L8 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M24 104L44 104L56 96L72 96L88 104L112 104",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M24 78L40 78L52 70L76 70L90 78L112 78",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M40 78L56 70L72 70L88 78",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M24 90L112 90L108 104L28 104Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M24 84L112 84",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M32 16L72 16L72 32L32 32Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M46 32L46 72",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "text": "FT",
+     "x": 52,
+     "y": 27,
+     "fontSize": 11,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 96,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 96,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "sig",
+     "x": 72,
+     "y": 24,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "flow",
+    "alarm"
+   ],
+   "note": "巴歇尔槽：上游宽渠 → 喉部收窄下降 → 下游扩散，上方表头取上游水位，进/出接管"
+  },
+  {
+   "code": "annubar-flow-meter",
+   "name": "均速管流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 78L120 78L120 112L8 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 84L120 84M8 106L120 106",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M56 46L66 46L66 118L56 118Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M58 58L64 58M58 68L64 68M58 78L64 78M58 88L64 88M58 98L64 98",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M66 52L76 52",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M76 30L110 30L110 58L76 58Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "text": "FT",
+     "x": 93,
+     "y": 49,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s7",
+     "d": "M93 30L93 20",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 84,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 100,
+     "y": 84,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "tap",
+     "x": 98,
+     "y": 50,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "flow",
+    "pressure",
+    "alarm"
+   ],
+   "note": "圆管段 + 横插管道直径的均速管探杆（多孔平均压）+ 管外差压变送器与两根引压线"
+  },
+  {
+   "code": "wedge-flow-meter",
+   "name": "楔形流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 66L120 66L120 110L8 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 76L120 76M8 100L120 100",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M60 76L46 88L60 100Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M60 88L110 88",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M28 52L92 52L92 30L28 30Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "text": "FT",
+     "x": 60,
+     "y": 49,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s6",
+     "d": "M36 66L36 52M84 66L84 52",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M28 30L28 20M92 30L92 20",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M22 25L34 25M86 25L98 25",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 87,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 87,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "tap",
+     "x": 74,
+     "y": 24,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "flow",
+    "pressure",
+    "alarm"
+   ],
+   "note": "管段内悬挂楔形节流件（下方楔块）+ 上游/楔口两处取压口 + 顶部表头"
+  },
+  {
+   "code": "v-cone-flow-meter",
+   "name": "V 锥流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 66L120 66L120 110L8 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 76L120 76M8 100L120 100",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M40 88L66 76L66 100Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M66 88L104 88",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M28 66L28 44M96 66L96 44",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M10 30L114 30L114 44L10 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "text": "FT",
+     "x": 62,
+     "y": 42,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s7",
+     "d": "M62 30L62 20",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 88,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 88,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "tap",
+     "x": 64,
+     "y": 10,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "flow",
+    "pressure",
+    "alarm"
+   ],
+   "note": "管段中央同心 V 锥节流件（正对来流的锥尖）+ 锥前后的环隙取压口 + 顶部差压表头"
+  },
+  {
+   "code": "turbine-flow-meter",
+   "name": "涡轮流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 64L120 64L120 110L8 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 74L120 74M8 102L120 102",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M44 88A18 18 0 1 0 80 88A18 18 0 1 0 44 88Z",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s3",
+     "d": "M62 88L62 71M62 88L77 97M62 88L47 97",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s4",
+     "d": "M57 88A5 5 0 1 0 67 88A5 5 0 1 0 57 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M44 64L44 40L84 40L84 64",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M30 14L86 14L86 40L30 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "text": "FT",
+     "x": 58,
+     "y": 32,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s8",
+     "d": "M62 40L62 64",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 88,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 88,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "tap",
+     "x": 64,
+     "y": 10,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "flow",
+    "alarm"
+   ],
+   "note": "管段中间剖开显示涡轮叶片盘（三片扇叶）+ 叶片轴心 + 磁电检出器与顶部表头"
+  },
+  {
+   "code": "target-flow-meter",
+   "name": "靶式流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 64L108 64L108 106L8 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 74L108 74M8 100L108 100",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M26 87A16 16 0 1 0 58 87A16 16 0 1 0 26 87Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M32 87L52 87M42 77L42 97",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M42 87L96 87",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M92 40L116 40L116 98L92 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M84 14L118 14L118 40L84 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "text": "FT",
+     "x": 101,
+     "y": 32,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s8",
+     "d": "M101 40L101 87",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 87,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 118,
+     "y": 87,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "tap",
+     "x": 102,
+     "y": 10,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "flow",
+    "alarm"
+   ],
+   "note": "管段中央悬臂挂圆形靶板（面缺一根杠杆连到管外）+ 杠杆端部力平衡变送盒"
+  },
+  {
+   "code": "doppler-ultrasonic-flow-meter",
+   "name": "多普勒超声流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 68L120 68L120 112L8 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 78L120 78M8 104L120 104",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M40 68L56 56L64 68Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M50 68L84 100M58 66L96 96",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M32 12L92 12L92 38L32 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "text": "FT",
+     "x": 62,
+     "y": 30,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s6",
+     "d": "M56 56L56 38",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M16 68L16 60M112 68L112 60",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 90,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 90,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "tap",
+     "x": 92,
+     "y": 42,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "flow",
+    "alarm"
+   ],
+   "note": "管段 + 斜插入的斜探头（楔块）向外发两道声束 + 顶部表头；上方带气泡/悬浮颗粒示意点"
+  },
+  {
+   "code": "float-level-transmitter",
+   "name": "浮球液位变送器",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M20 40L108 40L108 112L20 112Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M20 78L108 78L108 112L20 112Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M20 78L108 78",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M64 40L64 74",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M52 80A12 12 0 1 0 76 80A12 12 0 1 0 52 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M56 74L72 86",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M46 12L82 12L82 34L46 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "text": "LT",
+     "x": 64,
+     "y": 28,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s8",
+     "d": "M36 18L46 18M82 18L92 18",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M64 8L64 12",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "tap",
+     "x": 64,
+     "y": 8,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "level",
+    "alarm"
+   ],
+   "note": "插入式导杆穿一只大浮球（液面处），导杆顶部接线盒；左右画液位与容器侧壁，杆体两侧各一道导向"
+  },
+  {
+   "code": "magnetostrictive-level-meter",
+   "name": "磁致伸缩液位计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M34 44L94 44L94 112L34 112Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M34 88L94 88L94 112L34 112Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M34 88L94 88",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M58 30L58 108M70 30L70 108",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M57 80L71 80A5 5 0 0 1 76 85L76 85A5 5 0 0 1 71 90L57 90A5 5 0 0 1 52 85L52 85A5 5 0 0 1 57 80Z",
+     "fill": "accent",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M64 52L84 52M64 66L84 66",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M40 12L88 12L88 34L40 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "text": "LT",
+     "x": 64,
+     "y": 28,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s8",
+     "d": "M64 8L64 12",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "tap",
+     "x": 64,
+     "y": 8,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "level",
+    "alarm"
+   ],
+   "note": "外露立管测杆 + 立管底部法兰固定在罐顶接管上；杆上有浮子环+位置脉冲波（两道横向纹）+ 顶部变送头"
+  },
+  {
+   "code": "bubbler-level-meter",
+   "name": "吹气式液位计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M44 40L116 40L116 112L44 112Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M44 86L116 86L116 112L44 112Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M44 86L116 86",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M70 40L70 64",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M70 40L70 104L64 104L64 98",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M61 104A3 3 0 1 0 67 104A3 3 0 1 0 61 104Z",
+     "fill": "accent",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M58 110A2 2 0 1 0 62 110A2 2 0 1 0 58 110Z",
+     "fill": "accent",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M68 110A2 2 0 1 0 72 110A2 2 0 1 0 68 110Z",
+     "fill": "accent",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M9 72A13 13 0 1 0 35 72A13 13 0 1 0 9 72Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "text": "PDT",
+     "x": 22,
+     "y": 77,
+     "fontSize": 10,
+     "fill": "outline"
+    },
+    {
+     "id": "s10",
+     "d": "M35 72L64 72",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M22 59L22 44",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s12",
+     "d": "M22 20L8 20",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "tap",
+     "x": 22,
+     "y": 48,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "level",
+    "pressure",
+    "alarm"
+   ],
+   "note": "罐体剖面 + 底部伸出的吹气管一直插到罐底（管口冒泡点）+ 顶部差压表 + 压缩空气源（虚线从表头左侧进）"
+  },
+  {
+   "code": "hydrostatic-level-meter",
+   "name": "静压式液位计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M24 36L92 36L92 112L24 112Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M24 84L92 84L92 112L24 112Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M24 84L92 84",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M92 100L104 100",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M100 60L116 60A4 4 0 0 1 120 64L120 102A4 4 0 0 1 116 106L100 106A4 4 0 0 1 96 102L96 64A4 4 0 0 1 100 60Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M102 74L114 74",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M108 60L108 46",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M96 46L120 46",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "text": "PT",
+     "x": 108,
+     "y": 40,
+     "fontSize": 12,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "tap",
+     "x": 113,
+     "y": 20,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "level",
+    "pressure",
+    "alarm"
+   ],
+   "note": "罐体 + 底部引压口（法兰件）+ 引压短管到侧挂式压力变送器的膜盒，上方表头带信号线"
+  },
+  {
+   "code": "interface-level-meter",
+   "name": "界面液位计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M26 38L102 38L102 112L26 112Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M26 90L102 90L102 112L26 112Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M26 90L102 90",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M26 66L102 66L102 90L26 90Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M26 66L102 66",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M56 38L56 82M72 38L72 82",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M56 82L72 82A4 4 0 0 1 76 86L76 92A4 4 0 0 1 72 96L56 96A4 4 0 0 1 52 92L52 86A4 4 0 0 1 56 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M46 10L82 10L82 32L46 32Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "text": "LT",
+     "x": 64,
+     "y": 26,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s9",
+     "d": "M64 6L64 10",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "tap",
+     "x": 64,
+     "y": 6,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "level",
+    "alarm"
+   ],
+   "note": "罐体两层介质（上重下清）分层界面用分界线 + 界面处浮筒（圆柱浮子）+ 顶部表头 + 两根悬挂绳"
+  },
+  {
+   "code": "suspended-solid-analyzer",
+   "name": "悬浮物分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M16 56L112 56L112 106L16 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M16 74L112 74L112 102L16 102Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M16 74L112 74",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M36 56L36 96",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 10
+    },
+    {
+     "id": "s4",
+     "d": "M36 56L36 96",
+     "fill": "outline",
+     "stroke": "body",
+     "strokeWidth": 6
+    },
+    {
+     "id": "s5",
+     "d": "M30 92L42 92L42 100L30 100Z",
+     "fill": "accent",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M86 56L86 92",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 10
+    },
+    {
+     "id": "s7",
+     "d": "M86 56L86 92",
+     "fill": "outline",
+     "stroke": "body",
+     "strokeWidth": 6
+    },
+    {
+     "id": "s8",
+     "d": "M80 88L92 88L92 96L80 96Z",
+     "fill": "accent",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M46 86L78 86",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M30 16L98 16L98 44L30 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "text": "SS",
+     "x": 64,
+     "y": 36,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s12",
+     "d": "M8 86L16 86M112 86L120 86",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 80,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 80,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "sig",
+     "x": 64,
+     "y": 10,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "流通池（横放方池）+ 伸入池内的光学位探头（探头窗）+ 一束穿过液样的光束 + 顶部变送器盒（SS 位号）"
+  },
+  {
+   "code": "bod-analyzer",
+   "name": "BOD 分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 42L114 42L114 108L14 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M14 62L114 62L114 102L14 102Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M14 62L114 62",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M30 58L30 88L52 100L52 70Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M30 58L52 70",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M66 62L66 100",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M61 94A5 5 0 1 0 71 94A5 5 0 1 0 61 94Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M88 58L104 58L104 78L88 78Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M92 68L100 68M92 74L100 74",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M24 22L86 22L86 36L24 36Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "text": "BOD",
+     "x": 55,
+     "y": 33,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s11",
+     "d": "M55 36L55 42",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s12",
+     "d": "M8 96L14 96",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 96,
+     "direction": "in",
+     "medium": "sampling"
+    },
+    {
+     "id": "tap",
+     "x": 100,
+     "y": 8,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "呼吸瓶式 BOD 分析：方盆（恒温池）+ 浸泡在池中的 BOD 瓶（斜放带盖）+ 顶部分析仪盒（BOD 位号）+ 采样进管"
+  },
+  {
+   "code": "nitrate-analyzer",
+   "name": "硝酸盐分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M44 44L84 44L84 108L44 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M44 56L84 56L84 98L44 98Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M44 56L84 56",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M24 72L44 72M84 72L104 72",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M24 72A8 8 0 1 0 40 72A8 8 0 1 0 24 72Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M88 72A8 8 0 1 0 104 72A8 8 0 1 0 88 72Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M12 34L20 34A2 2 0 0 1 22 36L22 50A2 2 0 0 1 20 52L12 52A2 2 0 0 1 10 50L10 36A2 2 0 0 1 12 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M108 34L116 34A2 2 0 0 1 118 36L118 50A2 2 0 0 1 116 52L108 52A2 2 0 0 1 106 50L106 36A2 2 0 0 1 108 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M46 14L82 14L82 36L46 36Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "text": "NO3",
+     "x": 64,
+     "y": 30,
+     "fontSize": 10,
+     "fill": "outline"
+    },
+    {
+     "id": "s10",
+     "d": "M64 36L64 44",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M64 108L64 118",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 118,
+     "direction": "in",
+     "medium": "sampling"
+    },
+    {
+     "id": "tap",
+     "x": 64,
+     "y": 8,
+     "direction": "both"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "比色池式：长条比色皿（玻璃池）+ 一束穿过池的检测光束 + 试剂瓶挂在池侧 + 顶部显示盒 NO3"
+  },
+  {
+   "code": "heavy-metal-analyzer",
+   "name": "重金属分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M20 56L108 56L108 102L20 102Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M20 74L108 74L108 102L20 102Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M20 74L108 74",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M40 56L40 96M64 56L64 92M88 56L88 96",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M37 96A3 3 0 1 0 43 96A3 3 0 1 0 37 96Z",
+     "fill": "warm",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M61 92A3 3 0 1 0 67 92A3 3 0 1 0 61 92Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M85 96A3 3 0 1 0 91 96A3 3 0 1 0 85 96Z",
+     "fill": "warm",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M32 14L96 14L96 40L32 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "text": "HM",
+     "x": 64,
+     "y": 32,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s9",
+     "d": "M40 40L40 56M64 40L64 56M88 40L88 56",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M64 102L64 118",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 118,
+     "direction": "in",
+     "medium": "sampling"
+    },
+    {
+     "id": "out",
+     "x": 8,
+     "y": 88,
+     "direction": "out",
+     "medium": "drain"
+    },
+    {
+     "id": "sig",
+     "x": 64,
+     "y": 10,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "伏安/极谱式：电解池（方槽）+ 三电极（工作/参比/对电极）插入池内 + 顶部分析仪（HM）+ 池底排液口"
+  },
+  {
+   "code": "biogas-flow-meter",
+   "name": "沼气流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 68L104 68L104 108L8 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M28 88A16 16 0 1 0 60 88A16 16 0 1 0 28 88Z",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M54 88A16 16 0 1 0 86 88A16 16 0 1 0 54 88Z",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M39 88A5 5 0 1 0 49 88A5 5 0 1 0 39 88Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M65 88A5 5 0 1 0 75 88A5 5 0 1 0 65 88Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M104 68L104 60L116 60L116 82",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M36 16L92 16L92 42L36 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "text": "FQ",
+     "x": 64,
+     "y": 34,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s8",
+     "d": "M64 42L64 68",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M64 8L64 16",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M92 108L120 108M92 108L92 82",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 88,
+     "direction": "in",
+     "medium": "biogas"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 108,
+     "direction": "out",
+     "medium": "biogas"
+    },
+    {
+     "id": "sig",
+     "x": 64,
+     "y": 8,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "flow",
+    "total",
+    "alarm"
+   ],
+   "note": "沼气管道上的腰轮/罗茨表：圆管段内两只啮合腰轮（8 字形），管外顶部总量表（FQ）+ 侧向信号线"
+  }
+ ]
+}

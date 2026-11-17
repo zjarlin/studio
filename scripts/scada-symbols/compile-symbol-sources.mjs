@@ -5,16 +5,19 @@
 // path。这里让作者只写标准 SVG，编译走画布内核的同一份实现（template/svg-symbol.mjs），
 // 再用真实浏览器把 parts 画出来量像素 —— 编译成功不等于画出来了。
 //
+// 按批次：形状源在 `fixtures/src/batch<N>/<group>.json`，编译产物与联系表落在
+// `artifacts/symbols-batch<N>/`。批次号由 `--batch`（默认 3）决定，脚本里不写死某一批。
+//
 // 用法（仓库根，本机可跑，不装依赖）：
-//   node studio/scripts/scada-symbols/compile-symbol-sources.mjs --group machines
-//   node studio/scripts/scada-symbols/compile-symbol-sources.mjs --all
+//   node studio/scripts/scada-symbols/compile-symbol-sources.mjs --batch 3 --group machines
+//   node studio/scripts/scada-symbols/compile-symbol-sources.mjs --batch 3 --all
 // 产物：
-//   fixtures/src/batch2/<group>.compiled.json   编译后的 parts 定义（供合并脚本消费）
-//   artifacts/symbols-batch2/<group>.png        4 列联系表（一图看完该组全部图元）
+//   fixtures/src/batch<N>/<group>.compiled.json   编译后的 parts 定义（供合并脚本消费）
+//   artifacts/symbols-batch<N>/<group>.png        4 列联系表（一图看完该组全部图元）
 // 退出码：0 全绿 / 1 有编译、校验、重复或像素问题。
 import { execFileSync } from 'node:child_process'
 import { inflateSync } from 'node:zlib'
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -32,12 +35,29 @@ const { symbolPalette } = await import(
   resolve(studioRoot, 'packages/common/canvas-kernel/src/theme/canvas-theme.mjs')
 )
 
-const SOURCE_DIR = resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/fixtures/src/batch2')
 const FIXTURE_DIR = resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/fixtures')
-const ARTIFACT_DIR = resolve(repoRoot, 'artifacts/symbols-batch2')
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 const GROUPS = ['machines', 'vessels', 'valves', 'pipes', 'instruments', 'treatment']
+
+/** 批次号：`--batch N` 或 `--batch=N`，默认 3（批 1 没有 SVG 源，批 2 已上线不再重编）。 */
+function readBatchArg() {
+  const at = process.argv.indexOf('--batch')
+  if (at >= 0 && process.argv[at + 1]) return Number(process.argv[at + 1])
+  const inline = process.argv.find((arg) => arg.startsWith('--batch='))
+  if (inline) return Number(inline.slice('--batch='.length))
+  return 3
+}
+const BATCH = readBatchArg()
+if (!Number.isInteger(BATCH) || BATCH < 2) {
+  console.error('--batch 需要一个 ≥2 的整数批次号')
+  process.exit(2)
+}
+const BATCH_LABEL = `batch${BATCH}`
+const SOURCE_DIR = resolve(FIXTURE_DIR, `src/${BATCH_LABEL}`)
+const ARTIFACT_DIR = resolve(repoRoot, `artifacts/symbols-${BATCH_LABEL}`)
+/** 本批的成品夹具（其它批的成品夹具由下面的 existingCodes 一并扫描，用于跨批撞车检测）。 */
+const BATCH_FIXTURE = resolve(FIXTURE_DIR, `industrial-symbols-${BATCH_LABEL}.json`)
 /** 尺寸与库协议一致；所有内置图元都是 128 见方。 */
 const SIZE = 128
 /** 单组上限：超过说明这一组该拆，而不是把一张联系表挤到看不清。 */
@@ -62,31 +82,33 @@ const all = args.includes('--all')
 const calibrate = args.includes('--calibrate')
 const picked = GROUPS.filter((group) => args.includes(group))
 if (!calibrate && !all && picked.length === 0) {
-  console.error('用法：--group <machines|vessels|valves|pipes|instruments|treatment|--all|--calibrate>')
+  console.error('用法：--batch <N> --group <machines|vessels|valves|pipes|instruments|treatment> | --all | --calibrate')
   process.exit(2)
 }
 const targets = calibrate ? [] : all ? GROUPS : [...new Set(picked)]
 
 /**
- * 已有图元 code（第一批夹具 + 本轮其它组的源文件），用于撞车检测。
+ * 已有图元 code（所有**成品**夹具 + 本批其它组的源文件），用于撞车检测。
  *
- * 只扫**第一批**的成品夹具：`industrial-symbols-batch2.json` 是这六个源文件合并出来的产物，
- * 把它算进来会让「重复编译同一组」把自己判成撞车（源文件的 code 当然出现在自己的产物里）。
- * 组间撞车由后面的源文件扫描兜住，跨批撞车由 merge-symbol-batch2.mjs 兜住。
+ * 成品夹具只扫 `industrial-symbols*.json` 里**不属于本批**的那些：
+ * 本批的成品夹具是本批六个源文件合并出来的产物，把它算进来会让「重复编译同一组」
+ * 把自己判成撞车（源文件的 code 当然出现在自己的产物里）。
+ * 组内/组间撞车由下面的源文件扫描兜住，跨批撞车在这里兜住。
  */
 function existingCodes(skipGroup) {
   const codes = new Map()
-  for (const file of ['industrial-symbols.json']) {
-    const path = resolve(FIXTURE_DIR, file)
-    if (!existsSync(path)) continue
-    for (const symbol of JSON.parse(readFileSync(path, 'utf8'))) codes.set(symbol.code, file)
+  for (const file of readdirSync(FIXTURE_DIR)) {
+    if (!/^industrial-symbols(-batch\d+)?\.json$/.test(file)) continue
+    if (resolve(FIXTURE_DIR, file) === BATCH_FIXTURE) continue
+    const value = JSON.parse(readFileSync(resolve(FIXTURE_DIR, file), 'utf8'))
+    for (const symbol of Array.isArray(value) ? value : value.symbols) codes.set(symbol.code, file)
   }
   for (const group of GROUPS) {
     if (group === skipGroup) continue
     const path = resolve(SOURCE_DIR, `${group}.json`)
     if (!existsSync(path)) continue
     for (const symbol of JSON.parse(readFileSync(path, 'utf8')).symbols) {
-      codes.set(symbol.code, `src/batch2/${group}.json`)
+      codes.set(symbol.code, `src/${BATCH_LABEL}/${group}.json`)
     }
   }
   return codes
@@ -114,7 +136,7 @@ function compileGroup(group) {
     if (document.group !== group) fail(where, `文件里的 group=${document.group} 与文件名不一致`)
     if (symbol.category !== group) fail(where, `category=${symbol.category} 与分组 ${group} 不一致（分类必须落在 SYMBOL_CATEGORIES）`)
     if (taken.has(symbol.code)) fail(where, `code 已被 ${taken.get(symbol.code)} 使用`)
-    taken.set(symbol.code, `src/batch2/${group}.json`)
+    taken.set(symbol.code, `src/${BATCH_LABEL}/${group}.json`)
     if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(symbol.code ?? '')) {
       fail(where, 'code 必须是 kebab-case 小写字母数字（内置图元全库同一风格）')
     }
@@ -357,11 +379,14 @@ function render(group, symbols) {
  * 阈值必须由「已经上线并被验收过」的图元反推，不能凭直觉定 —— 直管、法兰天生细长。
  */
 function calibrateSheet() {
-  const fixture = JSON.parse(readFileSync(resolve(FIXTURE_DIR, 'industrial-symbols.json'), 'utf8'))
-  const batch2 = existsSync(resolve(FIXTURE_DIR, 'industrial-symbols-batch2.json'))
-    ? JSON.parse(readFileSync(resolve(FIXTURE_DIR, 'industrial-symbols-batch2.json'), 'utf8'))
-    : []
-  const allSymbols = [...fixture, ...batch2]
+  // 标定样本 = 全部已上线批次的成品夹具（批 1 是裸数组，其余是 {symbols}）。
+  const allSymbols = readdirSync(FIXTURE_DIR)
+    .filter((file) => /^industrial-symbols(-batch\d+)?\.json$/.test(file))
+    .sort()
+    .flatMap((file) => {
+      const value = JSON.parse(readFileSync(resolve(FIXTURE_DIR, file), 'utf8'))
+      return Array.isArray(value) ? value : value.symbols
+    })
   mkdirSync(ARTIFACT_DIR, { recursive: true })
   const CHUNK = 20
   const rows = []
@@ -413,7 +438,14 @@ if (calibrate) {
   process.exit(0)
 }
 
-const report = { groups: {}, at: new Date().toISOString() }
+/**
+ * 每组各写一份 `<group>.report.json`，再把整批聚合成 `compile-report.json`。
+ *
+ * 为什么不是直接写一份总账：单组重跑（子代理并行、只改一组）时，直接写总账会把
+ * 其它组的结果抹掉，审计脚本随即报「compile-report 部件合计 ≠ fixture」——
+ * 那是产物过期，不是图元坏了。按组落盘 + 聚合读目录，单组重跑也能得到完整总账。
+ */
+const perGroupReports = new Map()
 for (const group of targets) {
   const compiled = compileGroup(group)
   if (!compiled || compiled.length === 0) continue
@@ -421,21 +453,39 @@ for (const group of targets) {
   if (!stats) continue
   writeFileSync(
     resolve(SOURCE_DIR, `${group}.compiled.json`),
-    JSON.stringify({ batch: 'batch2', group, symbols: compiled }, null, 1) + '\n'
+    JSON.stringify({ batch: BATCH_LABEL, group, symbols: compiled }, null, 1) + '\n'
   )
-  report.groups[group] = {
+  const entry = {
     count: compiled.length,
     parts: compiled.reduce((total, symbol) => total + symbol.parts.length, 0),
     pixels: stats
   }
+  perGroupReports.set(group, entry)
+  mkdirSync(ARTIFACT_DIR, { recursive: true })
+  writeFileSync(
+    resolve(ARTIFACT_DIR, `${group}.report.json`),
+    JSON.stringify({ batch: BATCH_LABEL, group, ...entry }, null, 1) + '\n'
+  )
   const worst = stats.reduce((min, item) => (item.coverage < min.coverage ? item : min), stats[0])
   console.log(
-    `OK   ${group}: ${compiled.length} 条 / ${report.groups[group].parts} 部件 / 最小着色 ${(worst.coverage * 100).toFixed(1)}% (${worst.code}) → artifacts/symbols-batch2/${group}.png`
+    `OK   ${group}: ${compiled.length} 条 / ${entry.parts} 部件 / 最小着色 ${(worst.coverage * 100).toFixed(1)}% (${worst.code}) → artifacts/symbols-${BATCH_LABEL}/${group}.png`
   )
 }
 
 mkdirSync(ARTIFACT_DIR, { recursive: true })
-writeFileSync(resolve(ARTIFACT_DIR, 'compile-report.json'), JSON.stringify({ ...report, problems }, null, 1) + '\n')
+// 聚合：读本批目录下全部 `<group>.report.json`（含以前几次单组运行写下的），
+// 这样「只重编一组」不会让总账凭空少掉另外五组。
+const groups = {}
+for (const group of GROUPS) {
+  const path = resolve(ARTIFACT_DIR, `${group}.report.json`)
+  if (!existsSync(path)) continue
+  const entry = JSON.parse(readFileSync(path, 'utf8'))
+  groups[group] = { count: entry.count, parts: entry.parts, pixels: entry.pixels }
+}
+writeFileSync(
+  resolve(ARTIFACT_DIR, 'compile-report.json'),
+  JSON.stringify({ batch: BATCH_LABEL, groups, at: new Date().toISOString(), problems }, null, 1) + '\n'
+)
 
 if (problems.length) {
   console.log(`\n[compile] 失败 ${problems.length} 条：`)

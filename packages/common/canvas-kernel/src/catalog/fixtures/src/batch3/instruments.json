@@ -1,0 +1,522 @@
+{
+  "batch": "batch3",
+  "group": "instruments",
+  "symbols": [
+    {
+      "code": "weir-flow-meter",
+      "name": "堰式流量计",
+      "category": "instruments",
+      "note": "明渠量水堰剖面：上宽下窄的梯形渠槽 + 上游水位线（堰上水头）+ 三角堰板缺口 + 表头（方框 FT）带引压/信号管",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 34 H 120 V 112 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 20 60 H 100 V 106 H 20 Z\" fill=\"#0e7490\"/><path d=\"M 20 60 H 100\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 58 34 H 70 V 82 L 64 92 L 58 82 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 100 60 V 106 H 112 V 60\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 100 82 H 112\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 20 106 H 112 V 112 H 20 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 16 H 98 V 32 H 30 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><text x=\"64\" y=\"27\" font-size=\"12\" fill=\"#0f172a\" text-anchor=\"middle\">FT</text><path d=\"M 34 32 V 60\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 94 32 V 60\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 90,
+          "direction": "in",
+          "medium": "process"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 90,
+          "direction": "out",
+          "medium": "process"
+        },
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 8,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "flume-flow-meter",
+      "name": "槽式流量计",
+      "category": "instruments",
+      "note": "巴歇尔槽：上游宽渠 → 喉部收窄下降 → 下游扩散，上方表头取上游水位，进/出接管",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 40 H 120 V 108 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 104 H 44 L 56 96 H 72 L 88 104 H 112\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 78 H 40 L 52 70 H 76 L 90 78 H 112\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 78 L 56 70 L 72 70 L 88 78\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 24 90 H 112 L 108 104 H 28 Z\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 24 84 H 112\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 32 16 H 72 V 32 H 32 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 46 32 V 72\" stroke=\"#38bdf8\" stroke-width=\"2\"/><text x=\"52\" y=\"27\" font-size=\"11\" fill=\"#0f172a\" text-anchor=\"middle\">FT</text></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 96,
+          "direction": "in",
+          "medium": "process"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 96,
+          "direction": "out",
+          "medium": "process"
+        },
+        {
+          "id": "sig",
+          "x": 72,
+          "y": 24,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "annubar-flow-meter",
+      "name": "均速管流量计",
+      "category": "instruments",
+      "note": "圆管段 + 横插管道直径的均速管探杆（多孔平均压）+ 管外差压变送器与两根引压线",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 78 H 120 V 112 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 84 H 120 M 8 106 H 120\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 56 46 H 66 V 118 H 56 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 58 58 H 64 M 58 68 H 64 M 58 78 H 64 M 58 88 H 64 M 58 98 H 64\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 66 52 H 76\" stroke=\"#38bdf8\" stroke-width=\"2\"/><rect x=\"76\" y=\"30\" width=\"34\" height=\"28\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"93\" y=\"49\" font-size=\"13\" fill=\"#0f172a\" text-anchor=\"middle\">FT</text><path d=\"M 93 30 V 20\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 84,
+          "direction": "in",
+          "medium": "process"
+        },
+        {
+          "id": "out",
+          "x": 100,
+          "y": 84,
+          "direction": "out",
+          "medium": "process"
+        },
+        {
+          "id": "tap",
+          "x": 98,
+          "y": 50,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "flow",
+        "pressure",
+        "alarm"
+      ]
+    },
+    {
+      "code": "wedge-flow-meter",
+      "name": "楔形流量计",
+      "category": "instruments",
+      "note": "管段内悬挂楔形节流件（下方楔块）+ 上游/楔口两处取压口 + 顶部表头",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 66 H 120 V 110 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 76 H 120 M 8 100 H 120\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 60 76 L 46 88 L 60 100 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 60 88 H 110\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 28 52 H 92 V 30 H 28 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"60\" y=\"49\" font-size=\"13\" fill=\"#0f172a\" text-anchor=\"middle\">FT</text><path d=\"M 36 66 V 52 M 84 66 V 52\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 28 30 V 20 M 92 30 V 20\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 22 25 H 34 M 86 25 H 98\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 87,
+          "direction": "in",
+          "medium": "process"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 87,
+          "direction": "out",
+          "medium": "process"
+        },
+        {
+          "id": "tap",
+          "x": 74,
+          "y": 24,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "flow",
+        "pressure",
+        "alarm"
+      ]
+    },
+    {
+      "code": "v-cone-flow-meter",
+      "name": "V 锥流量计",
+      "category": "instruments",
+      "note": "管段中央同心 V 锥节流件（正对来流的锥尖）+ 锥前后的环隙取压口 + 顶部差压表头",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 66 H 120 V 110 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 76 H 120 M 8 100 H 120\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 40 88 L 66 76 V 100 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 66 88 H 104\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 28 66 V 44 M 96 66 V 44\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 10 30 H 114 V 44 H 10 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"62\" y=\"42\" font-size=\"13\" fill=\"#0f172a\" text-anchor=\"middle\">FT</text><path d=\"M 62 30 V 20\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 88,
+          "direction": "in",
+          "medium": "process"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 88,
+          "direction": "out",
+          "medium": "process"
+        },
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 10,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "flow",
+        "pressure",
+        "alarm"
+      ]
+    },
+    {
+      "code": "turbine-flow-meter",
+      "name": "涡轮流量计",
+      "category": "instruments",
+      "note": "管段中间剖开显示涡轮叶片盘（三片扇叶）+ 叶片轴心 + 磁电检出器与顶部表头",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 64 H 120 V 110 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 74 H 120 M 8 102 H 120\" stroke=\"#94a3b8\" stroke-width=\"2\"/><circle cx=\"62\" cy=\"88\" r=\"18\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"4\"/><path d=\"M 62 88 L 62 71 M 62 88 L 77 97 M 62 88 L 47 97\" stroke=\"#0f172a\" stroke-width=\"4\"/><circle cx=\"62\" cy=\"88\" r=\"5\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 64 V 40 H 84 V 64\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><rect x=\"30\" y=\"14\" width=\"56\" height=\"26\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"58\" y=\"32\" font-size=\"13\" fill=\"#0f172a\" text-anchor=\"middle\">FT</text><path d=\"M 62 40 V 64\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 88,
+          "direction": "in",
+          "medium": "process"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 88,
+          "direction": "out",
+          "medium": "process"
+        },
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 10,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "target-flow-meter",
+      "name": "靶式流量计",
+      "category": "instruments",
+      "note": "管段中央悬臂挂圆形靶板（面缺一根杠杆连到管外）+ 杠杆端部力平衡变送盒",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 64 H 108 V 106 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 74 H 108 M 8 100 H 108\" stroke=\"#94a3b8\" stroke-width=\"2\"/><circle cx=\"42\" cy=\"87\" r=\"16\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 32 87 H 52 M 42 77 V 97\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 42 87 H 96\" stroke=\"#0f172a\" stroke-width=\"4\"/><rect x=\"92\" y=\"40\" width=\"24\" height=\"58\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"84\" y=\"14\" width=\"34\" height=\"26\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"101\" y=\"32\" font-size=\"12\" fill=\"#0f172a\" text-anchor=\"middle\">FT</text><path d=\"M 101 40 V 87\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 87,
+          "direction": "in",
+          "medium": "process"
+        },
+        {
+          "id": "out",
+          "x": 118,
+          "y": 87,
+          "direction": "out",
+          "medium": "process"
+        },
+        {
+          "id": "tap",
+          "x": 102,
+          "y": 10,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "doppler-ultrasonic-flow-meter",
+      "name": "多普勒超声流量计",
+      "category": "instruments",
+      "note": "管段 + 斜插入的斜探头（楔块）向外发两道声束 + 顶部表头；上方带气泡/悬浮颗粒示意点",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 68 H 120 V 112 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 78 H 120 M 8 104 H 120\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 40 68 L 56 56 L 64 68 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 50 68 L 84 100 M 58 66 L 96 96\" stroke=\"#38bdf8\" stroke-width=\"2\"/><rect x=\"32\" y=\"12\" width=\"60\" height=\"26\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"62\" y=\"30\" font-size=\"13\" fill=\"#0f172a\" text-anchor=\"middle\">FT</text><path d=\"M 56 56 V 38\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 16 68 V 60 M 112 68 V 60\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 90,
+          "direction": "in",
+          "medium": "process"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 90,
+          "direction": "out",
+          "medium": "process"
+        },
+        {
+          "id": "tap",
+          "x": 92,
+          "y": 42,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "float-level-transmitter",
+      "name": "浮球液位变送器",
+      "category": "instruments",
+      "note": "插入式导杆穿一只大浮球（液面处），导杆顶部接线盒；左右画液位与容器侧壁，杆体两侧各一道导向",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"20\" y=\"40\" width=\"88\" height=\"72\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 20 78 H 108 V 112 H 20 Z\" fill=\"#0e7490\"/><path d=\"M 20 78 H 108\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 64 40 V 74\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"80\" r=\"12\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 56 74 L 72 86\" stroke=\"#94a3b8\" stroke-width=\"2\"/><rect x=\"46\" y=\"12\" width=\"36\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"64\" y=\"28\" font-size=\"12\" fill=\"#0f172a\" text-anchor=\"middle\">LT</text><path d=\"M 36 18 H 46 M 82 18 H 92\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 8 V 12\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 8,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "level",
+        "alarm"
+      ]
+    },
+    {
+      "code": "magnetostrictive-level-meter",
+      "name": "磁致伸缩液位计",
+      "category": "instruments",
+      "note": "外露立管测杆 + 立管底部法兰固定在罐顶接管上；杆上有浮子环+位置脉冲波（两道横向纹）+ 顶部变送头",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"34\" y=\"44\" width=\"60\" height=\"68\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 34 88 H 94 V 112 H 34 Z\" fill=\"#0e7490\"/><path d=\"M 34 88 H 94\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 58 30 V 108 M 70 30 V 108\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"52\" y=\"80\" width=\"24\" height=\"10\" rx=\"5\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 52 H 84 M 64 66 H 84\" stroke=\"#94a3b8\" stroke-width=\"2\"/><rect x=\"40\" y=\"12\" width=\"48\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"64\" y=\"28\" font-size=\"12\" fill=\"#0f172a\" text-anchor=\"middle\">LT</text><path d=\"M 64 8 V 12\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 8,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "level",
+        "alarm"
+      ]
+    },
+    {
+      "code": "bubbler-level-meter",
+      "name": "吹气式液位计",
+      "category": "instruments",
+      "note": "罐体剖面 + 底部伸出的吹气管一直插到罐底（管口冒泡点）+ 顶部差压表 + 压缩空气源（虚线从表头左侧进）",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"44\" y=\"40\" width=\"72\" height=\"72\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 86 H 116 V 112 H 44 Z\" fill=\"#0e7490\"/><path d=\"M 44 86 H 116\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 70 40 V 64\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 70 40 V 104 H 64 V 98\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"104\" r=\"3\" fill=\"#38bdf8\"/><circle cx=\"60\" cy=\"110\" r=\"2\" fill=\"#38bdf8\"/><circle cx=\"70\" cy=\"110\" r=\"2\" fill=\"#38bdf8\"/><circle cx=\"22\" cy=\"72\" r=\"13\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"22\" y=\"77\" font-size=\"10\" fill=\"#0f172a\" text-anchor=\"middle\">PDT</text><path d=\"M 35 72 H 64\" stroke=\"#94a3b8\" stroke-width=\"2\" stroke-dasharray=\"4 3\"/><path d=\"M 22 59 V 44\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 22 20 H 8\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 22,
+          "y": 48,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "level",
+        "pressure",
+        "alarm"
+      ]
+    },
+    {
+      "code": "hydrostatic-level-meter",
+      "name": "静压式液位计",
+      "category": "instruments",
+      "note": "罐体 + 底部引压口（法兰件）+ 引压短管到侧挂式压力变送器的膜盒，上方表头带信号线",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"24\" y=\"36\" width=\"68\" height=\"76\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 84 H 92 V 112 H 24 Z\" fill=\"#0e7490\"/><path d=\"M 24 84 H 92\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 92 100 H 104\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"96\" y=\"60\" width=\"24\" height=\"46\" rx=\"4\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 102 74 H 114\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 108 60 V 46\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 96 46 H 120\" stroke=\"#94a3b8\" stroke-width=\"2\"/><text x=\"108\" y=\"40\" font-size=\"12\" fill=\"#0f172a\" text-anchor=\"middle\">PT</text></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 113,
+          "y": 20,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "level",
+        "pressure",
+        "alarm"
+      ]
+    },
+    {
+      "code": "interface-level-meter",
+      "name": "界面液位计",
+      "category": "instruments",
+      "note": "罐体两层介质（上重下清）分层界面用分界线 + 界面处浮筒（圆柱浮子）+ 顶部表头 + 两根悬挂绳",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"26\" y=\"38\" width=\"76\" height=\"74\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 26 90 H 102 V 112 H 26 Z\" fill=\"#0e7490\"/><path d=\"M 26 90 H 102\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 26 66 H 102 V 90 H 26 Z\" fill=\"#cbd5e1\"/><path d=\"M 26 66 H 102\" stroke=\"#64748b\" stroke-width=\"2\" stroke-dasharray=\"5 3\"/><path d=\"M 56 38 V 82 M 72 38 V 82\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"52\" y=\"82\" width=\"24\" height=\"14\" rx=\"4\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"46\" y=\"10\" width=\"36\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"64\" y=\"26\" font-size=\"12\" fill=\"#0f172a\" text-anchor=\"middle\">LT</text><path d=\"M 64 6 V 10\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 6,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "level",
+        "alarm"
+      ]
+    },
+    {
+      "code": "suspended-solid-analyzer",
+      "name": "悬浮物分析仪",
+      "category": "instruments",
+      "note": "流通池（横放方池）+ 伸入池内的光学位探头（探头窗）+ 一束穿过液样的光束 + 顶部变送器盒（SS 位号）",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"16\" y=\"56\" width=\"96\" height=\"50\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 16 74 H 112 V 102 H 16 Z\" fill=\"#0e7490\"/><path d=\"M 16 74 H 112\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 36 56 V 96\" stroke=\"#0f172a\" stroke-width=\"10\"/><path d=\"M 36 56 V 96\" stroke=\"#cbd5e1\" stroke-width=\"6\"/><rect x=\"30\" y=\"92\" width=\"12\" height=\"8\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 86 56 V 92\" stroke=\"#0f172a\" stroke-width=\"10\"/><path d=\"M 86 56 V 92\" stroke=\"#cbd5e1\" stroke-width=\"6\"/><rect x=\"80\" y=\"88\" width=\"12\" height=\"8\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 46 86 H 78\" stroke=\"#fbbf24\" stroke-width=\"2\" stroke-dasharray=\"4 3\"/><path d=\"M 30 16 H 98 V 44 H 30 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"64\" y=\"36\" font-size=\"13\" fill=\"#0f172a\" text-anchor=\"middle\">SS</text><path d=\"M 8 86 H 16 M 112 86 H 120\" stroke=\"#334155\" stroke-width=\"4\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 80,
+          "direction": "in",
+          "medium": "process"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 80,
+          "direction": "out",
+          "medium": "process"
+        },
+        {
+          "id": "sig",
+          "x": 64,
+          "y": 10,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "bod-analyzer",
+      "name": "BOD 分析仪",
+      "category": "instruments",
+      "note": "呼吸瓶式 BOD 分析：方盆（恒温池）+ 浸泡在池中的 BOD 瓶（斜放带盖）+ 顶部分析仪盒（BOD 位号）+ 采样进管",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 14 42 H 114 V 108 H 14 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 14 62 H 114 V 102 H 14 Z\" fill=\"#0e7490\"/><path d=\"M 14 62 H 114\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 30 58 V 88 L 52 100 V 70 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 58 L 52 70\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 66 62 V 100\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"66\" cy=\"94\" r=\"5\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 88 58 H 104 V 78 H 88 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 92 68 H 100 M 92 74 H 100\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 24 22 H 86 V 36 H 24 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><text x=\"55\" y=\"33\" font-size=\"12\" fill=\"#0f172a\" text-anchor=\"middle\">BOD</text><path d=\"M 55 36 V 42\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 8 96 H 14\" stroke=\"#334155\" stroke-width=\"4\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 96,
+          "direction": "in",
+          "medium": "sampling"
+        },
+        {
+          "id": "tap",
+          "x": 100,
+          "y": 8,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "nitrate-analyzer",
+      "name": "硝酸盐分析仪",
+      "category": "instruments",
+      "note": "比色池式：长条比色皿（玻璃池）+ 一束穿过池的检测光束 + 试剂瓶挂在池侧 + 顶部显示盒 NO3",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"44\" y=\"44\" width=\"40\" height=\"64\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 56 H 84 V 98 H 44 Z\" fill=\"#0e7490\"/><path d=\"M 44 56 H 84\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 24 72 H 44 M 84 72 H 104\" stroke=\"#fbbf24\" stroke-width=\"2\"/><circle cx=\"32\" cy=\"72\" r=\"8\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"96\" cy=\"72\" r=\"8\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"10\" y=\"34\" width=\"12\" height=\"18\" rx=\"2\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"106\" y=\"34\" width=\"12\" height=\"18\" rx=\"2\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"46\" y=\"14\" width=\"36\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"64\" y=\"30\" font-size=\"10\" fill=\"#0f172a\" text-anchor=\"middle\">NO3</text><path d=\"M 64 36 V 44\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 64 108 V 118\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 64,
+          "y": 118,
+          "direction": "in",
+          "medium": "sampling"
+        },
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 8,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "heavy-metal-analyzer",
+      "name": "重金属分析仪",
+      "category": "instruments",
+      "note": "伏安/极谱式：电解池（方槽）+ 三电极（工作/参比/对电极）插入池内 + 顶部分析仪（HM）+ 池底排液口",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"20\" y=\"56\" width=\"88\" height=\"46\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 20 74 H 108 V 102 H 20 Z\" fill=\"#0e7490\"/><path d=\"M 20 74 H 108\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 40 56 V 96 M 64 56 V 92 M 88 56 V 96\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"40\" cy=\"96\" r=\"3\" fill=\"#fbbf24\"/><circle cx=\"64\" cy=\"92\" r=\"3\" fill=\"#cbd5e1\"/><circle cx=\"88\" cy=\"96\" r=\"3\" fill=\"#fbbf24\"/><rect x=\"32\" y=\"14\" width=\"64\" height=\"26\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"64\" y=\"32\" font-size=\"13\" fill=\"#0f172a\" text-anchor=\"middle\">HM</text><path d=\"M 40 40 V 56 M 64 40 V 56 M 88 40 V 56\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 64 102 V 118\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 64,
+          "y": 118,
+          "direction": "in",
+          "medium": "sampling"
+        },
+        {
+          "id": "out",
+          "x": 8,
+          "y": 88,
+          "direction": "out",
+          "medium": "drain"
+        },
+        {
+          "id": "sig",
+          "x": 64,
+          "y": 10,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "biogas-flow-meter",
+      "name": "沼气流量计",
+      "category": "instruments",
+      "note": "沼气管道上的腰轮/罗茨表：圆管段内两只啮合腰轮（8 字形），管外顶部总量表（FQ）+ 侧向信号线",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"8\" y=\"68\" width=\"96\" height=\"40\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"44\" cy=\"88\" r=\"16\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"3\"/><circle cx=\"70\" cy=\"88\" r=\"16\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"3\"/><circle cx=\"44\" cy=\"88\" r=\"5\" fill=\"#0e7490\"/><circle cx=\"70\" cy=\"88\" r=\"5\" fill=\"#0e7490\"/><path d=\"M 104 68 L 104 60 H 116 V 82\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"36\" y=\"16\" width=\"56\" height=\"26\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"64\" y=\"34\" font-size=\"13\" fill=\"#0f172a\" text-anchor=\"middle\">FQ</text><path d=\"M 64 42 V 68\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 64 8 V 16\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 92 108 H 120 M 92 108 V 82\" stroke=\"#334155\" stroke-width=\"4\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 88,
+          "direction": "in",
+          "medium": "biogas"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 108,
+          "direction": "out",
+          "medium": "biogas"
+        },
+        {
+          "id": "sig",
+          "x": 64,
+          "y": 8,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "flow",
+        "total",
+        "alarm"
+      ]
+    }
+  ]
+}
