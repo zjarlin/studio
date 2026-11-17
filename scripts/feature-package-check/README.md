@@ -21,7 +21,7 @@ composable、纯函数与测试都落在同一个包的 `src/views/<切片>/` �
 装 `@zjarlin/iot-ui` 并不等于装上告警。换一个宿主（比如 water-treatment）就得把这些目录
 再拼一遍，拼错一处就是白屏或静默不注册。
 
-## 九条判定
+## 十一条判定
 
 | # | 规则 | 典型坏法 |
 | --- | --- | --- |
@@ -34,6 +34,8 @@ composable、纯函数与测试都落在同一个包的 `src/views/<切片>/` �
 | 7 | 宿主菜单可达：后端下发的菜单页面，必须由宿主**真的装了**的页面包提供 | 包拆好了，`ui/package.json` 忘了加依赖 → 线上空页 |
 | 8 | 宿主依赖可解析：`ui/package.json` 每条 `file:` 指向 studio 的依赖，目录存在且包名一致 | pin 没跟着升，引用了 studio 里不存在的包 |
 | 9 | 页面锚点只写名字：`v-meta` 只许 `parentName` + `name`；由 ≥2 个包供页面的目录必须在宿主 `ui/pages.config.json` 的 `directories` 登记 | 页面自带 `parent` / `path` → 拆包时目录滑回拼音、旧目录停用、目录授权丢失；共享目录未登记同理 |
+| 10 | 组态能力包的包级边界：清单契约、跨包相对路径、伸手进别人 `src/*`、包级成环、模板/样式引用可解析（`boundaries.mjs`） | 组态的能力包（kernel / host / widgets / fbd / cad / editor / agent / flow）一个页面都没有，前 9 条一条都轮不到它们 |
+| 11 | 宿主验收脚本的别名加载器：裸 `node` 起的脚本，闭包里命中 studio 源码别名就必须带 `--import register-dependencies.mjs`（`host-scripts.mjs`） | 拆包后 studio 内部按 `@canvas-kernel/*` 互引，裸 `node` 一进模块就 `ERR_MODULE_NOT_FOUND`，`set -eu` 中断整条流水线 |
 
 ### 第 8 条：装得上才算「装一个依赖」
 
@@ -139,3 +141,23 @@ bash studio/scripts/verify-submodule-pin.sh
 `@studio/common/devtools` / `@studio/common/element-picker` 与对应包名子路径必须声明依赖；
 源码别名能解析不能替代 `package.json` 声明。新增映射时同时覆盖未声明、已声明、相似前缀不误报。
 回归命令（182 TeamCity 执行）：`node --test studio/scripts/feature-package-check/index.test.mjs`。
+
+## 第十一条为什么必须静态查
+
+`--import` 漏掉的报错长得像「环境没装依赖」（`Cannot find package '@canvas-kernel/template'`），
+但 `npm ci` 是好的，缺的只是脚本入口那一段。等 CI 跑到一半再发现，dev 与 prod 两条流水线
+都已经断了；静态扫一遍 `ui/package.json` 只要几百毫秒。
+
+判据与 Node 的实际加载顺序一致：从脚本入口**只沿相对 import** 走传递闭包（裸包名由各包自己的
+`node_modules` 提供，与别名无关），闭包里出现 `studio/` 前缀的别名就要求加载器。三处边界必须有：
+
+- `--import <值>` 的值本身也是 `.mjs`，当成入口会让「已带加载器」的脚本反判成缺加载器；
+- 注释里的 `import ... from '@page-agent'` 是别名表的说明示例，不是真实引用；
+- 字符串里的 `https://` 不能当行注释起点，否则其后的真实 import 被吞掉。
+
+三处都真实误报过，夹具在 `host-scripts.test.mjs`（9 条）。另外：相对 import 解析不到真实文件时
+记入 `unresolved` 取证清单，**既不算命中，也不静默当成「没有依赖」**——写这条门禁时自己的夹具
+把三层目录写成两级 `../../`，闭包断在半路，断言照样全绿。
+
+> 手写 Vite config 的脚本还有第二处要补：`resolve.alias` 要铺 `...studioAliases()`。
+> 那是运行期解析，静态闭包看不见，由 `ui/scripts/verify-scada-feature-packages.mjs` 在 182 上按产物断言。
