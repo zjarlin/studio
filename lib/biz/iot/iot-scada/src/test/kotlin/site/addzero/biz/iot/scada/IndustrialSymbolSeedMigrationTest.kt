@@ -103,7 +103,12 @@ class IndustrialSymbolSeedMigrationTest {
                         assertEquals(0, rows.getInt(1), "已有图元不补写历史，否则重启会撞主键")
                     }
                 }
-                assertEquals(count - 1, connection.count("SELECT count(*) FROM iot_scada_asset WHERE kind='SYMBOL' AND deleted=0"))
+                // 库里此时有三部分 SYMBOL：迁移自带的 custom_home_overview、上面手工插入的
+                // centrifugal-pump、以及本次种子成功插入的 count-1 条（同 code 那条被跳过）。
+                assertEquals(
+                    count + 1,
+                    connection.count("SELECT count(*) FROM iot_scada_asset WHERE kind='SYMBOL' AND deleted=0"),
+                )
             }
         }
     }
@@ -141,7 +146,11 @@ class IndustrialSymbolSeedMigrationTest {
             context.permissions = setOf("scada:engineering:access")
             store.saveSymbol(payload.copy(expectedRevision = "0", code = "custom_probe", name = "项目图元"))
             val bundle = store.exportBundle()
-            assertEquals(listOf("custom_probe"), bundle.assets.filter { it.kind == "SYMBOL" }.map { it.code })
+            // 导出只该带项目图元（custom_ 前缀）。custom_home_overview 是迁移种进库的项目级图元，
+            // 它和刚保存的 custom_probe 都允许随包走；内置图元一条都不能出现。
+            val exported = bundle.assets.filter { it.kind == "SYMBOL" }.map { it.code }
+            assertTrue(exported.all { it.startsWith("custom_") }, "工程包不携带内置图元：$exported")
+            assertTrue("custom_probe" in exported, "刚保存的项目图元必须随包导出：$exported")
 
             // 手工构造一个带内置图元的包：预览报冲突、提交拒绝，两条路径结论一致。
             val smuggled = bundle.copy(

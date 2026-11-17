@@ -9,6 +9,9 @@
 --   * 历史快照与资产内容共用同一份 JSON 原文，digest 为该原文 UTF-8 字节的 SHA-256 前 16 位；
 --   * 本批 254 条，原文合计 284142 字节。
 -- SQLite 侧 content 为 TEXT：入库字节与 digest 输入逐字节相同，历史摘要可直接复算。
+-- 同一连接内重复执行本迁移（测试夹具、手工重跑）时 TEMP 表会残留，
+-- 末尾那条 DROP 一旦中途失败就再建不起来，所以建表前先无条件清一次。
+DROP TABLE IF EXISTS industrial_symbols_seed;
 CREATE TEMP TABLE industrial_symbols_seed(
     ord INTEGER PRIMARY KEY,
     code TEXT NOT NULL,
