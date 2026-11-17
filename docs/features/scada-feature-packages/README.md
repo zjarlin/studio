@@ -59,6 +59,25 @@ node --test studio/packages/common/canvas-kernel/src/catalog/catalog.test.mjs   
 node --test studio/packages/biz/scada-3d/src/graphics/three-bridge/bridge.test.mjs       # 19/19
 ```
 
+254 图元树在 182 上的整链证据（`/root/ci/wt-scada-split-20261117/build`，串行，日志号 108–115）：
+
+| 命令 | 结果 | 日志 |
+|---|---|---|
+| `node --import ./scripts/scada/register-dependencies.mjs --test …/catalog.test.mjs` | 13/13 | `108-catalog-254.log` |
+| 同上，`…/bridge.test.mjs` | 19/19 | `109-bridge-254.log` |
+| `node studio/scripts/feature-package-check/cli.mjs` | EXIT=0（83 条脚本 / 10 条带加载器） | `110-feature-check-254.log` |
+| `npm run test:catalog` | 40/40 | `111-test-catalog-254.log` |
+| `npm test` | **592/592**，0 fail / 0 skip（242 树上是 591，+1 即本轮新增用例） | `112-npm-test-254.log` |
+| `npm run build` | EXIT=0，**5372 modules**，`dist/menu-catalog.json` 99.86 kB，`built in 2m 28s` | `113-build-254.log` |
+| `npm run verify:page-catalog -- --built` | EXIT=0，211 条，`dist` 与工作树逐字节一致 | `114-page-catalog-254.log` |
+| `npm run test:scada-packages:browser` | **15/15 PASS**，`VERIFY_EXIT=0` | `115-verify-scada-254.log` |
+
+两个 canonical 陷阱记在这里，省下一次重复排查：
+① 在 182 上跑 `bridge.test.mjs` **必须带 `--import ./scripts/scada/register-dependencies.mjs`**
+（`bridge.mjs` 引 `@scada-kernel/protocol/…`，裸 `node --test` 直接 `ERR_MODULE_NOT_FOUND`，
+且报错点在 bridge.mjs 而不是测试文件，容易被误读成「新用例写坏了」）；
+② 该目录没有 `.git`，同步只能 scp；本轮五个文件在 182 与已提交版本 md5 逐字节一致后才开跑。
+
 `bridge.test.mjs` 的 `noFamily` 期望表同步扩到 5 条新增，另加一条用例直接跑转换：
 7 条有族的必须真转出「声明的那一族」（不是只断言 catalog 里写了字段），5 条无族的必须照旧
 落到 `no supported equipment` 而不是从图纸上静默消失，同时验证 `equipmentOverrides` 逃生口仍在。

@@ -7,8 +7,10 @@ Feature: SCADA 组态按功能拆包
   图元库扩到 209 个后又在 182 串行重跑一轮（日志 `logs/80–86`）：`npm test` 591/591、
   `test:scada:model` 441/441、`test:code-in-database:model` 49/49、`typecheck`、`build`
   （5372 modules / 344 chunk）与浏览器 15/15 全部同数复现，catalog+three-bridge 定向 31/31。
-  图元库再从 242 扩到 254（第十六轮 +12，无删除无改名）：catalog 13/13、three-bridge 19/19 在本机全绿，
-  无族清单与近似集口径见 README「图元口径」；254 图元树尚无整链构建证据。
+  图元库再从 242 扩到 254（第十六轮 +12，无删除无改名）：254 图元树已在 182 跑完整链（日志 `logs/108–115`）——
+  catalog 13/13、three-bridge 19/19、`test:catalog` 40/40、`npm test` 592/592（242 树上是 591，+1 即本轮新增用例）、
+  `build` EXIT=0（5372 modules）、`verify:page-catalog -- --built` 211 条、浏览器 15/15 PASS。
+  无族清单与近似集口径见 README「图元口径」。
   标签仍是 `@implemented-unverified`：构建、单测与浏览器运行态都有证据，但未部署，
   不得对外宣称已发布可用。
 
@@ -152,7 +154,8 @@ Feature: SCADA 组态按功能拆包
       Then 该图元必须同时进 `APPROXIMATED_SYMBOLS`，转换报告逐台写「暂用 X 设备族近似表达」
       And 反向也成立：族本来就对的图元（`condensate-polisher` 的罐体 + 树脂层 → `filter`）不许进近似集
       And 无族图元照旧落到 `no supported equipment`，不从图纸上静默消失，`equipmentOverrides` 逃生口仍在
-      And 旁证：`node --test studio/packages/biz/scada-3d/src/graphics/three-bridge/bridge.test.mjs` 19/19
+      And 旁证：`node --import ./scripts/scada/register-dependencies.mjs --test …/bridge.test.mjs` 19/19（`logs/109-bridge-254.log`）
+      And 负样本：删掉 `condensate-polisher` 的映射 → 3 条用例报红；只把它塞进近似集 → 报「近似告警与借族口径不一致」
 
   Rule: 拼装粒度可独立选择
     Scenario: R6.1 三种装法都自洽
