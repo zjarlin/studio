@@ -42,6 +42,27 @@
 vessels 26 / treatment 64 / instruments 48 / pipes 44），`validateSymbolDefinition` 对 254 条全通过、code 唯一；
 `scada-3d/src/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **165 条**映射（159 条与目录同名 + 6 条族名别名），逐个都能在目录里找到同名图元。
 
+第十六轮把图元库从 242 扩到 254（+12，无删除、无改名、无 code 复用）：7 条声明了 3D 设备族
+（`steam-boiler` / `hypochlorite-generator` → `tank`，`plate-heat-exchanger` → `heat-exchanger`，
+`sludge-paste-pump` → `pump`，`vacuum-filter` / `disc-filter` / `condensate-polisher` → `filter`）；
+5 条按既有口径不声明族（3 个仪表 `ultrasonic-flowmeter` / `chlorine-leak-detector` / `water-sampler`
++ 2 个管件 `pipe-pulsation-damper` / `pipe-spring-support`）—— 族里没有「仪表」这一档，
+管件本身就是管线，硬塞进某个设备族等于凭空造设备。借族的 6 条同时进 `APPROXIMATED_SYMBOLS`
+（`steam-boiler` / `plate-heat-exchanger` / `sludge-paste-pump` / `vacuum-filter` / `disc-filter` /
+`hypochlorite-generator`），转换报告会逐台写明「暂用 X 设备族近似表达」；`condensate-polisher`
+的 `filter` 族本身就是对的（罐体 + 树脂层），不进近似集 —— 否则每条混床都白带一条噪声告警。
+
+口径验收（仓库根，本机可跑）：
+
+```bash
+node --test studio/packages/common/canvas-kernel/src/catalog/catalog.test.mjs            # 13/13
+node --test studio/packages/biz/scada-3d/src/graphics/three-bridge/bridge.test.mjs       # 19/19
+```
+
+`bridge.test.mjs` 的 `noFamily` 期望表同步扩到 5 条新增，另加一条用例直接跑转换：
+7 条有族的必须真转出「声明的那一族」（不是只断言 catalog 里写了字段），5 条无族的必须照旧
+落到 `no supported equipment` 而不是从图纸上静默消失，同时验证 `equipmentOverrides` 逃生口仍在。
+
 规模口径：`文件数` 是 `src` 下全部文件；`行数` 只算源码扩展名（`.vue/.ts/.tsx/.mjs/.mts`）。
 
 ```bash

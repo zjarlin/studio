@@ -213,7 +213,12 @@ test('只有真实存在 3D 设备族的图元才声明 equipmentType', () => {
     // 与 4 个管件（波纹膨胀节 / 视镜流量计 / 针孔排气阀 / 静电接地跨接）不声明族，保持 undefined。
     'rotary-kiln': 'tank', pelletizer: 'scraper',
     deaerator: 'tank', 'hot-water-tank': 'tank', 'mixing-tank': 'tank',
-    'grit-classifier': 'basin'
+    'grit-classifier': 'basin',
+    // 第十六轮：7 条有族（锅炉 / 板换 / 柱塞泵 / 真空过滤 / 转盘滤池 / 精处理混床 / 次氯酸钠发生器）；
+    // 3 个仪表（超声流量计 / 漏氯检测仪 / 水样采集器）与 2 个管件（脉动阻尼器 / 弹簧支架）保持 undefined。
+    'steam-boiler': 'tank', 'plate-heat-exchanger': 'heat-exchanger', 'sludge-paste-pump': 'pump',
+    'vacuum-filter': 'filter', 'disc-filter': 'filter', 'condensate-polisher': 'filter',
+    'hypochlorite-generator': 'tank'
   }
   for (const symbol of INDUSTRIAL_SYMBOLS) {
     assert.equal(symbol.equipmentType, expected[symbol.code], symbol.code)

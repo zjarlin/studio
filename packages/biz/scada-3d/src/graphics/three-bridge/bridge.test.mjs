@@ -229,8 +229,12 @@ test('symbol mapping is exported, frozen and covers the three new families', () 
   // 第十五轮再新增 6 个：2 个仪表（电导率变送器 / 余氯分析仪）与 4 个管件
   // （波纹膨胀节 / 视镜流量计 / 针孔排气阀 / 静电接地跨接）—— 语义是读数与管线本身，
   // 3D 侧没有对应的管件族，硬塞进某个设备族等于凭空造设备。
+  // 第十六轮再新增 5 个：3 个仪表（超声流量计 / 漏氯检测仪 / 水样采集器）与 2 个管件
+  // （脉动阻尼器 / 弹簧支吊架）—— 前者量的是管内流量、空气成分与采样容器，不是容器或泵；
+  // 后者要么是管上附件、要么是结构件，3D 侧没有对应族，同样不造设备。
   assert.deepEqual(noFamily.sort(), [
-    'air-diffuser', 'ammonia-meter', 'basket-strainer', 'bellows-pressure-gauge', 'chlorine-analyzer', 'cod-meter',
+    'air-diffuser', 'ammonia-meter', 'basket-strainer', 'bellows-pressure-gauge', 'chlorine-analyzer',
+    'chlorine-leak-detector', 'cod-meter',
     'conductivity-meter', 'conductivity-transmitter', 'corrosion-coupon', 'density-meter',
     'dissolved-oxygen-meter', 'dp-transmitter', 'energy-meter', 'expansion-joint', 'flexible-joint', 'flow-meter',
     'flow-switch', 'fluoride-meter', 'h2s-meter', 'hardness-meter', 'level-gauge', 'level-switch',
@@ -238,14 +242,15 @@ test('symbol mapping is exported, frozen and covers the three new families', () 
     'open-channel-flow-meter', 'orp-meter', 'ph-meter',
     'pipe-air-gap', 'pipe-air-vent', 'pipe-anchor', 'pipe-backflow-preventer', 'pipe-blind-flange', 'pipe-breather', 'pipe-cap',
     'pipe-cross', 'pipe-drain', 'pipe-elbow', 'pipe-expansion-bellows', 'pipe-expansion-loop', 'pipe-flame-arrestor', 'pipe-flange', 'pipe-hanger',
-    'pipe-hose', 'pipe-inspection-chamber', 'pipe-offset', 'pipe-orifice', 'pipe-quick-coupling', 'pipe-reducer',
+    'pipe-hose', 'pipe-inspection-chamber', 'pipe-offset', 'pipe-orifice', 'pipe-pulsation-damper', 'pipe-quick-coupling', 'pipe-reducer',
     'pipe-rupture-disc', 'pipe-saddle', 'pipe-sampler', 'pipe-sight-flow', 'pipe-siphon', 'pipe-sleeve',
-    'pipe-spectacle-blind', 'pipe-static-ground', 'pipe-straight', 'pipe-support', 'pipe-tee', 'pipe-trap',
+    'pipe-spectacle-blind', 'pipe-spring-support', 'pipe-static-ground', 'pipe-straight', 'pipe-support', 'pipe-tee', 'pipe-trap',
     'pipe-union', 'pipe-vent', 'pipe-wye',
     'pressure-gauge', 'pressure-switch', 'pressure-transmitter', 'radar-level', 'residual-chlorine-meter', 'rotameter',
     'rotary-valve', 'screw-conveyor', 'sight-glass', 'silica-meter', 'sludge-blanket-meter', 'sludge-moisture-meter',
     'static-mixer', 'temperature-transmitter', 'thermometer', 'toc-meter', 'total-nitrogen-meter', 'total-phosphorus-meter',
-    'turbidity-meter', 'ultrasonic-level', 'valve-positioner', 'vibration-sensor', 'weighing-transmitter', 'y-strainer'
+    'turbidity-meter', 'ultrasonic-flowmeter', 'ultrasonic-level', 'valve-positioner', 'vibration-sensor', 'water-sampler',
+    'weighing-transmitter', 'y-strainer'
   ])
   // 映射表比 catalog 多出的 key 只允许是「族名 / 同义名别名」，供外部图纸
   // （或旧导出）直接拿族名当 symbolCode 时仍能转换；不能混进拼错的名字。
@@ -313,4 +318,53 @@ test('symbol mapping option is exposed in the conversion schema', () => {
   assert.equal(mapping.type, 'object')
   assert.equal(mapping.additionalProperties, false)
   assert.deepEqual(mapping.properties.filter.enum, EXPECTED_TYPES)
+})
+
+// 第十六轮新增 12 个图元：有族的 7 条必须真能转出声明的那一族（不是「catalog 里写了而已」），
+// 无族的 5 条必须照旧报「不支持的图元」而不是被静默丢掉 —— 否则图纸上少一台设备没人知道。
+test('sixteenth-round symbols either convert to the declared family or report why not', () => {
+  // approximate=true 表示「3D 侧没有对应族，借了最近的族」，必须留近似告警；
+  // 凝结水精处理混床的 filter 族本身就是对的（罐体 + 树脂层），不该报近似。
+  const withFamily = {
+    'steam-boiler': { family: 'tank', approximate: true },
+    'plate-heat-exchanger': { family: 'heat-exchanger', approximate: true },
+    'sludge-paste-pump': { family: 'pump', approximate: true },
+    'vacuum-filter': { family: 'filter', approximate: true },
+    'condensate-polisher': { family: 'filter', approximate: false },
+    'disc-filter': { family: 'filter', approximate: true },
+    'hypochlorite-generator': { family: 'tank', approximate: true }
+  }
+  for (const [code, { family, approximate }] of Object.entries(withFamily)) {
+    const report = drawingToIndustrial(scene([node('n1', code)]), INDUSTRIAL_SYMBOLS)
+    assert.equal(report.document.equipment.length, 1, code)
+    assert.equal(report.document.equipment[0].type, family, code)
+    assert.equal(report.document.equipment[0].type, SYMBOL_EQUIPMENT_TYPES[code], code)
+    assert.ok(!report.warnings.some(value => value.includes('不支持的图元')), code)
+    // 借族表达要留痕：形体不对时用户能在报告里找到原因，而不是以为转换丢东西了。
+    const approximated = report.warnings.some(value => value.includes(`${code} 暂用 ${family} 设备族近似表达`))
+    assert.equal(approximated, approximate, `${code} 的近似告警与借族口径不一致`)
+    // 端口语义取自图元库自己的声明：介质与方向都不该再走兜底猜测。
+    assert.ok(!report.warnings.some(value => value.includes('没有声明端口介质')), code)
+    assert.ok(!report.warnings.some(value => value.includes('没有声明端口方向')), code)
+  }
+
+  const noFamily = ['ultrasonic-flowmeter', 'chlorine-leak-detector', 'water-sampler', 'pipe-pulsation-damper', 'pipe-spring-support']
+  for (const code of noFamily) {
+    assert.throws(() => drawingToIndustrial(scene([node('n1', code)]), INDUSTRIAL_SYMBOLS), /no supported equipment/, code)
+    // 逃生口仍然在：宿主显式指定合法族就能转出，只是不主张语义。
+    const rescued = drawingToIndustrial(scene([node('n1', code)]), INDUSTRIAL_SYMBOLS, { equipmentOverrides: { n1: { type: 'valve', size: [1, 1, 1] } } })
+    assert.equal(rescued.document.equipment[0].type, 'valve', code)
+    assert.ok(!rescued.warnings.some(value => value.includes('不支持的图元')), code)
+  }
+
+  // 新图元连出的管线走真实声明的端口（out → in，同为 process），不因新增而丢线。
+  const linked = scene(
+    [node('a', 'plate-heat-exchanger'), node('b', 'condensate-polisher', 400)],
+    [{ id: 'l1', from: { node: 'a', port: 'out' }, to: { node: 'b', port: 'in' } },
+      { id: 'l2', from: { node: 'b', port: 'out' }, to: { node: 'a', port: 'in' } }]
+  )
+  const report = drawingToIndustrial(linked, INDUSTRIAL_SYMBOLS)
+  assert.equal(report.document.pipelines.length, 2)
+  assert.deepEqual(report.document.pipelines.map(line => line.medium), ['process', 'process'])
+  assert.ok(!report.warnings.some(value => value.includes('连接未转换')))
 })

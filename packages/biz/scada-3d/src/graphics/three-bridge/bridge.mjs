@@ -107,7 +107,12 @@ export const SYMBOL_EQUIPMENT_TYPES = Object.freeze({
   // 除氧器、热水罐、混合罐都是筒体 + 封头 → tank；砂水分离分级机的主体是池体 → basin。
   'rotary-kiln': 'tank', pelletizer: 'scraper',
   deaerator: 'tank', 'hot-water-tank': 'tank', 'mixing-tank': 'tank',
-  'grit-classifier': 'basin'
+  'grit-classifier': 'basin',
+  // 第十六轮扩充：锅炉锅筒与板式换热器板束落在最接近的既有族；柱塞泵的料斗与双缸料筒按 pump；
+  // 三种过滤/精处理设备都是「罐体 / 池体 + 滤料」→ filter；次氯酸钠发生器的三只箱体按 tank。
+  'steam-boiler': 'tank', 'plate-heat-exchanger': 'heat-exchanger', 'sludge-paste-pump': 'pump',
+  'vacuum-filter': 'filter', 'disc-filter': 'filter', 'condensate-polisher': 'filter',
+  'hypochlorite-generator': 'tank'
 })
 
 // 借族表达的图元：3D DSL 的族群是固定的（新增族要同时写几何构造器），
@@ -203,7 +208,15 @@ const APPROXIMATED_SYMBOLS = new Set([
   'pelletizer', // 卧筒机膛与端面刀盘按刮泥机的机架 + 驱动表达，孔板与切刀未建模
   'deaerator', // 卧式除氧头 + 立式给水箱压成一只立式罐，落水管与除氧盘未建模
   'hot-water-tank', // 侧挂温度计套管、呼吸帽与罐内温度分层未建模，按立式罐
-  'mixing-tank' // 顶置电机、双层桨与挡板未建模，按 tank 的筒体 + 封头表达
+  'mixing-tank', // 顶置电机、双层桨与挡板未建模，按 tank 的筒体 + 封头表达
+  // 第十六轮扩充：六条是「形状最近」的借族。凝结水精处理混床的 filter 族本身是对的
+  // （罐体 + 树脂层），酸碱再生管路属于附件，按上面的口径不进近似集。
+  'steam-boiler', // 锅筒按立式罐表达，炉膛、燃烧器与烟道未建模
+  'plate-heat-exchanger', // 板束按管壳式换热器表达，压紧梁与角孔接管未建模
+  'sludge-paste-pump', // 双缸料筒按离心泵表达，料斗、格栅与液压站未建模
+  'vacuum-filter', // 转鼓按矩形滤池表达，分配头、滤布与刮刀未建模
+  'disc-filter', // 盘组按滤池（池体 + 滤料层）表达，滤盘与空心轴未建模
+  'hypochlorite-generator' // 三只箱体压成一只立式罐，电解槽电极与整流器未建模
 ])
 // 池体族的「池内工艺件」（曝气器、紫外灯管、集砂斗、折流板、搅拌器）一律不在 3D 侧建模，
 // 但池体 + 水面本身就是正确的结构族，所以不逐台报近似 —— 否则每条池子都带一条噪声警告，

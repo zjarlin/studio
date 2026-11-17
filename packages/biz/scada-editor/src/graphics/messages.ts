@@ -587,7 +587,19 @@ const zh = {
     'pipe-expansion-bellows': '波纹膨胀节',
     'pipe-sight-flow': '视镜流量计',
     'pipe-air-vent': '针孔排气阀',
-    'pipe-static-ground': '静电接地跨接'
+    'pipe-static-ground': '静电接地跨接',
+    'steam-boiler': '蒸汽锅炉',
+    'plate-heat-exchanger': '板式换热器',
+    'sludge-paste-pump': '污泥柱塞泵',
+    'vacuum-filter': '转鼓真空过滤机',
+    'condensate-polisher': '凝结水精处理混床',
+    'disc-filter': '纤维转盘滤池',
+    'hypochlorite-generator': '次氯酸钠发生器',
+    'ultrasonic-flowmeter': '超声流量计',
+    'chlorine-leak-detector': '氯气泄漏检测仪',
+    'water-sampler': '水样采集器',
+    'pipe-pulsation-damper': '脉动阻尼器',
+    'pipe-spring-support': '弹簧支吊架'
   },
   errors: {
     invalidDocument: '图纸格式或版本不受支持',
@@ -1204,7 +1216,19 @@ const en = {
     'pipe-expansion-bellows': 'Expansion bellows',
     'pipe-sight-flow': 'Sight flow indicator',
     'pipe-air-vent': 'Pin-hole air vent',
-    'pipe-static-ground': 'Static grounding bond'
+    'pipe-static-ground': 'Static grounding bond',
+    'steam-boiler': 'Steam boiler',
+    'plate-heat-exchanger': 'Plate heat exchanger',
+    'sludge-paste-pump': 'Sludge piston pump',
+    'vacuum-filter': 'Rotary vacuum filter',
+    'condensate-polisher': 'Condensate polisher',
+    'disc-filter': 'Disc filter',
+    'hypochlorite-generator': 'Hypochlorite generator',
+    'ultrasonic-flowmeter': 'Ultrasonic flowmeter',
+    'chlorine-leak-detector': 'Chlorine leak detector',
+    'water-sampler': 'Water sampler',
+    'pipe-pulsation-damper': 'Pulsation damper',
+    'pipe-spring-support': 'Spring support'
   },
   errors: {
     invalidDocument: 'Unsupported drawing format or version',

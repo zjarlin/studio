@@ -5267,6 +5267,373 @@ const definitions = [
       port('in', 8, 49, { medium: 'process', direction: 'both' }),
       port('out', 120, 49, { medium: 'process', direction: 'both' })
     ]
+  ),
+  // ===== 第十六轮扩充：锅炉 / 换热 / 污泥输送 / 深度处理 / 仪表 / 管件 =====
+  // 蒸汽锅炉：上部卧式锅筒 + 下部炉膛 + 左侧燃烧器 + 右侧烟道，给水进锅筒、蒸汽从汽包顶引出。
+  // 与回转窑（上倾筒 + 窑头罩 + 滚圈托轮）靠「锅筒与炉膛上下叠置 + 燃烧器在炉膛端面」区分。
+  symbol(
+    'steam-boiler',
+    'machines',
+    [
+      // 锅筒左右两端用半圆封头收口，筒内一条给水线标出正常水位。
+      path('drum', 'M 30 20 H 98 A 16 16 0 0 1 98 52 H 30 A 16 16 0 0 1 30 20 Z', 'body'),
+      path('water-line', 'M 38 40 H 90', 'none', 'accent', 3),
+      // 汽包顶的蒸汽引出短管，管口带一道法兰。
+      path('steam-stub', 'M 56 20 V 10 H 72 V 20', 'none', 'outline', 4),
+      path('steam-flange', 'M 56 10 H 72', 'none', 'muted', 3),
+      // 炉膛与锅筒之间两根上升管，说明两者是同一台锅炉而不是两只独立容器。
+      path('risers', 'M 46 52 V 62 M 80 52 V 62', 'none', 'outline', 4),
+      path('furnace', 'M 24 62 H 104 V 100 H 24 Z', 'body'),
+      // 炉膛内的火焰画成向右收口的三角射流：尖端背离燃烧器，读成「火从左侧烧嘴喷进炉膛」。
+      path('flame', 'M 44 74 L 74 78 L 74 86 L 44 90 Z', 'warm', 'none'),
+      path('burner', 'M 12 72 H 24 V 92 H 12 Z', 'accentDim', 'accent'),
+      path('fuel-line', 'M 8 82 H 12', 'none', 'outline', 4),
+      // 烟道从炉膛右端向上翻过锅筒，出口带一道法兰。
+      path('flue', 'M 100 62 V 42 H 116 V 26', 'none', 'outline', 5),
+      path('flue-flange', 'M 108 26 H 124', 'none', 'muted', 3),
+      // 给水接管：从左侧水平插入锅筒封头。
+      path('feed', 'M 8 36 H 30', 'none', 'outline', 4),
+      path('feed-flange', 'M 12 30 V 42', 'none', 'muted', 3),
+      path('base', 'M 30 100 V 108 M 98 100 V 108 M 24 108 H 104', 'none', 'muted', 3)
+    ],
+    [
+      port('feed', 8, 36, { medium: 'process', direction: 'in' }),
+      port('steam', 64, 10, { medium: 'air', direction: 'out' }),
+      port('fuel', 8, 82, { medium: 'gas', direction: 'in' }),
+      port('flue', 124, 26, { medium: 'air', direction: 'out' })
+    ],
+    ['running', 'pressure', 'temperature', 'alarm']
+  ),
+  // 板式换热器：上下两根压紧梁夹住一组竖立波纹板片，四角各一只角孔接管。
+  // 与管壳式换热器（方形壳体 + 内部蛇管 + 顶部/底部二次侧接管）靠「成排竖板 + 压紧梁 + 四角接管」区分。
+  symbol(
+    'plate-heat-exchanger',
+    'treatment',
+    [
+      // 压紧梁与两根夹紧螺杆把整叠板片压成一体。
+      path('top-bar', 'M 26 18 H 102 V 28 H 26 Z', 'body'),
+      path('bottom-bar', 'M 26 100 H 102 V 110 H 26 Z', 'body'),
+      path('tie-rods', 'M 34 28 V 100 M 94 28 V 100', 'none', 'muted', 3),
+      // 板片：一排上下起伏的折线代表人字形波纹板，间距均匀、互不接触。
+      path(
+        'plates',
+        'M 44 30 L 40 48 L 46 66 L 40 84 L 44 98 M 56 30 L 52 48 L 58 66 L 52 84 L 56 98 M 68 30 L 64 48 L 70 66 L 64 84 L 68 98 M 80 30 L 76 48 L 82 66 L 76 84 L 80 98',
+        'none',
+        'accent'
+      ),
+      // 四角接管：热侧走左端两只角孔，冷侧走右端两只角孔。
+      path('nozzle-a', 'M 8 40 H 26', 'none', 'outline', 4),
+      path('nozzle-b', 'M 8 88 H 26', 'none', 'outline', 4),
+      path('nozzle-c', 'M 102 40 H 120', 'none', 'outline', 4),
+      path('nozzle-d', 'M 102 88 H 120', 'none', 'outline', 4),
+      path('flanges', 'M 14 34 V 46 M 14 82 V 94 M 114 34 V 46 M 114 82 V 94', 'none', 'muted', 3)
+    ],
+    [
+      port('in', 8, 40, { medium: 'process', direction: 'in' }),
+      port('hot', 8, 88, { medium: 'process', direction: 'out' }),
+      port('cold', 120, 40, { medium: 'process', direction: 'in' }),
+      port('out', 120, 88, { medium: 'process', direction: 'out' })
+    ],
+    ['temperature', 'pressure', 'alarm']
+  ),
+  // 污泥柱塞泵（料斗式）：上部进料斗 + 中部双缸料筒 + 右端液压站，污泥从斗底落进料筒后压送。
+  // 与柱塞泵（曲轴箱 + 外露柱塞 + 泵头）靠「大料斗 + 双缸并列」区分，与螺杆泵靠「没有长定子壳体」区分。
+  symbol(
+    'sludge-paste-pump',
+    'machines',
+    [
+      // 料斗：上宽下窄的梯形，斗内两道横撑表示格栅，防止大块杂物直接落进料筒。
+      path('hopper', 'M 34 14 H 90 L 78 44 H 46 Z', 'body'),
+      path('hopper-grid', 'M 44 24 H 80 M 50 34 H 74', 'none', 'muted'),
+      // 双缸料筒：两只并列圆筒，筒内各一块柱塞，柱塞由右侧液压缸推动。
+      path('barrel-a', 'M 42 44 H 60 V 86 H 42 Z', 'none', 'outline', 3),
+      path('barrel-b', 'M 64 44 H 82 V 86 H 64 Z', 'none', 'outline', 3),
+      path('plunger-a', 'M 44 62 H 58 V 70 H 44 Z', 'accentDim', 'accent'),
+      path('plunger-b', 'M 66 62 H 80 V 70 H 66 Z', 'accentDim', 'accent'),
+      // 液压站：右端机壳 + 散热筋，活塞杆把液压缸与柱塞连起来。
+      path('power-pack', 'M 86 50 H 108 V 82 H 86 Z', 'body'),
+      path('fins', 'M 90 58 V 74 M 96 58 V 74 M 102 58 V 74', 'none', 'muted'),
+      path('rod-a', 'M 60 66 H 64', 'none', 'outline', 3),
+      path('rod-b', 'M 82 66 H 86', 'none', 'outline', 3),
+      path('discharge', 'M 108 66 H 120', 'none', 'outline', 5),
+      path('discharge-flange', 'M 114 60 V 72', 'none', 'muted', 3),
+      path('base', 'M 42 86 V 100 M 82 86 V 100 M 34 100 H 96', 'none', 'muted', 3)
+    ],
+    [
+      port('in', 62, 14, { medium: 'sludge', direction: 'in' }),
+      port('out', 120, 66, { medium: 'sludge', direction: 'out' })
+    ],
+    ['running', 'pressure', 'alarm']
+  ),
+  // 转鼓真空过滤机：鼓体大半露出、只浅浸在下方窄料槽里；鼓面覆滤布、中心分配头接真空，
+  // 右侧刮刀卸滤饼、左端减速机带动鼓体回转。
+  // 与转鼓格栅（鼓体浸在渠道里 + 鼓面弦线栅条 + 冲洗水 + 旋转箭头）靠
+  // 「鼓体露出 + 滤布内圈 + 中心分配头 + 刮刀与驱动端」区分，不靠文字。
+  symbol(
+    'vacuum-filter',
+    'treatment',
+    [
+      // 料槽：浅盘只托住鼓体下缘，槽内是待滤污泥。
+      path('trough', 'M 14 80 H 106 V 106 H 14 Z', 'none', 'outline', 3),
+      path('slurry', 'M 18 92 H 102 V 103 H 18 Z', 'accentDim', 'none'),
+      // 转鼓本体 + 滤布内圈（细一圈表示包在鼓面的滤布）。
+      path('drum', 'M 94 56 A 30 30 0 1 1 34 56 A 30 30 0 1 1 94 56 Z', 'body', 'outline', 3),
+      path('cloth', 'M 87 56 A 23 23 0 1 1 41 56 A 23 23 0 1 1 87 56 Z', 'none', 'accent'),
+      // 中心分配头：真空经它分配到鼓面各格，四条短径向槽只画到滤布为止。
+      path('head', 'M 71 56 A 7 7 0 1 1 57 56 A 7 7 0 1 1 71 56 Z', 'accentDim', 'accent'),
+      path('head-slots', 'M 64 38 V 44 M 64 68 V 74 M 46 56 H 52 M 76 56 H 82', 'none', 'accent', 3),
+      // 左端减速机与传动轴：转鼓是被驱动的回转设备。
+      path('drive', 'M 10 44 H 24 V 68 H 10 Z', 'accentDim', 'accent'),
+      path('shaft', 'M 24 56 H 34', 'none', 'outline', 4),
+      // 刮刀贴着鼓面右下侧卸料，卸下的滤饼落进槽外的接料斗。
+      path('scraper', 'M 92 74 L 108 70', 'none', 'muted', 5),
+      path('cake-bin', 'M 108 78 H 122 V 90 H 108 Z', 'body', 'outline'),
+      path('cake', 'M 110 84 H 120 V 88 H 110 Z', 'warm', 'none'),
+      // 滤液总管：从分配头向下穿过槽底，再水平引到槽外。
+      path('filtrate', 'M 64 63 V 112 H 120', 'none', 'outline', 4),
+      path('filtrate-flange', 'M 114 106 V 118', 'none', 'muted', 3),
+      // 进料接管：左端槽壁进泥。
+      path('feed', 'M 8 96 H 14', 'none', 'outline', 4)
+    ],
+    [
+      port('in', 8, 96, { medium: 'sewage', direction: 'in' }),
+      port('out', 120, 112, { medium: 'process', direction: 'out' })
+    ],
+    ['running', 'alarm']
+  ),
+  // 凝结水精处理混床：立式罐内树脂层 + 上下布水器，左右两侧分别是酸、碱再生液入口。
+  // 与软化器（顶部多路阀 + 右侧盐箱 + 圆点树脂）靠「无盐箱 + 双侧再生液隔膜阀 + 斜线树脂层」区分。
+  symbol(
+    'condensate-polisher',
+    'treatment',
+    [
+      // 罐体：直立筒身 + 上椭圆封头 + 下碟形封头。
+      path('shell', 'M 44 22 H 84 V 96 C 84 108 44 108 44 96 Z', 'body'),
+      path('dome', 'M 44 22 Q 64 8 84 22', 'body'),
+      // 上下布水器：两道横向集管，水从中间进出。
+      path('top-header', 'M 48 32 H 80', 'none', 'accent', 3),
+      path('bottom-header', 'M 48 88 H 80', 'none', 'accent', 3),
+      // 树脂层：矩形床层 + 斜线阴影，与软化器的圆点树脂区分。
+      path('bed', 'M 46 58 H 82 V 82 H 46 Z', 'accentDim', 'none'),
+      path('bed-hatch', 'M 48 58 L 44 78 M 56 58 L 52 78 M 64 58 L 60 78 M 72 58 L 68 78 M 80 58 L 76 78', 'none', 'accent'),
+      // 酸再生液（左）与碱再生液（右）：各带一只隔膜阀，进管落在罐体上部。
+      path('acid-line', 'M 8 40 H 44', 'none', 'outline', 4),
+      path('acid-valve', 'M 20 34 H 32 V 46 H 20 Z', 'accentDim', 'accent'),
+      path('caustic-line', 'M 84 52 H 120', 'none', 'outline', 4),
+      path('caustic-valve', 'M 96 46 H 108 V 58 H 96 Z', 'accentDim', 'accent'),
+      // 进出水与罐底排空。
+      path('inlet', 'M 64 8 V 15', 'none', 'outline', 4),
+      path('outlet', 'M 64 106 V 120', 'none', 'outline', 4),
+      path('outlet-flange', 'M 56 120 H 72', 'none', 'muted', 3)
+    ],
+    [
+      port('in', 64, 8, { medium: 'process', direction: 'in' }),
+      port('out', 64, 120, { medium: 'process', direction: 'out' }),
+      port('acid', 8, 40, { medium: 'chemical', direction: 'in' }),
+      port('caustic', 120, 52, { medium: 'chemical', direction: 'in' })
+    ],
+    ['level', 'alarm']
+  ),
+  // 纤维转盘滤池：池体内一根水平空心轴串起一排滤盘，盘面半浸没，顶部反冲洗管对准盘面。
+  // 与转鼓格栅（单只大转鼓 + 弦线栅条 + 刮渣）靠「一排等径滤盘 + 空心轴 + 反冲洗排管」区分。
+  symbol(
+    'disc-filter',
+    'treatment',
+    [
+      // 池体与池内水面。
+      path('tank', 'M 12 42 H 116 V 106 H 12 Z', 'none', 'outline', 3),
+      path('water', 'M 16 74 H 112 V 102 H 16 Z', 'accentDim', 'none'),
+      // 空心轴：贯穿全池，右端穿出池壁接抽吸总管。
+      path('shaft', 'M 12 62 H 116', 'none', 'outline', 5),
+      // 三只等径滤盘（侧视成圆），圆心都落在空心轴上。
+      path('disc-a', 'M 47 62 A 13 13 0 1 1 21 62 A 13 13 0 1 1 47 62 Z', 'body', 'outline', 3),
+      path('disc-b', 'M 73 62 A 13 13 0 1 1 47 62 A 13 13 0 1 1 73 62 Z', 'body', 'outline', 3),
+      path('disc-c', 'M 99 62 A 13 13 0 1 1 73 62 A 13 13 0 1 1 99 62 Z', 'body', 'outline', 3),
+      // 盘面滤布：每只盘内画一圈略小的同心圆，表示包在盘两侧的滤布。
+      path('cloth-a', 'M 43 62 A 9 9 0 1 1 25 62 A 9 9 0 1 1 43 62 Z', 'none', 'accent'),
+      path('cloth-b', 'M 69 62 A 9 9 0 1 1 51 62 A 9 9 0 1 1 69 62 Z', 'none', 'accent'),
+      path('cloth-c', 'M 95 62 A 9 9 0 1 1 77 62 A 9 9 0 1 1 95 62 Z', 'none', 'accent'),
+      // 顶部反冲洗排管：一根横管 + 三根对准盘顶的支管。
+      path('backwash', 'M 16 30 H 112', 'none', 'outline', 3),
+      path('nozzles', 'M 34 30 V 42 M 60 30 V 42 M 86 30 V 42', 'none', 'accent', 2),
+      // 进水（左端池壁）、出水（右端上部）、排泥（池底）。
+      path('inlet', 'M 8 90 H 12', 'none', 'outline', 4),
+      path('outlet', 'M 116 52 H 120', 'none', 'outline', 4),
+      path('sludge', 'M 64 106 V 120', 'none', 'outline', 4),
+      path('sludge-flange', 'M 56 120 H 72', 'none', 'muted', 3)
+    ],
+    [
+      port('in', 8, 90, { medium: 'sewage', direction: 'in' }),
+      port('out', 120, 52, { medium: 'process', direction: 'out' }),
+      port('sludge', 64, 120, { medium: 'sludge', direction: 'out' })
+    ],
+    ['running', 'alarm']
+  ),
+  // 次氯酸钠发生器：左侧溶盐箱 + 中部电解槽（直流电源在上）+ 右侧成品储罐，成套撬装。
+  // 与化学加药撬（溶药箱 + 计量泵 + 竖直加药管）靠「电解槽 + 整流器 + 成品罐」区分。
+  symbol(
+    'hypochlorite-generator',
+    'treatment',
+    [
+      // 溶盐箱：箱内盐水 + 底部盐层（三角盐堆）。
+      path('brine-tank', 'M 12 44 H 42 V 86 H 12 Z', 'body'),
+      path('brine', 'M 15 58 H 39 V 83 H 15 Z', 'accentDim', 'none'),
+      path('salt', 'M 18 80 L 27 66 L 36 80 Z', 'muted', 'none'),
+      // 电解槽：槽体 + 四片平行电极板，盐水在板间电解。
+      path('cell', 'M 50 42 H 82 V 88 H 50 Z', 'body', 'accent'),
+      path('electrodes', 'M 57 48 V 82 M 63 48 V 82 M 69 48 V 82 M 75 48 V 82', 'none', 'accent', 2),
+      // 直流电源：槽顶整流器 + 两根下引电缆。
+      path('rectifier', 'M 56 16 H 76 V 28 H 56 Z', 'accentDim', 'accent'),
+      path('dc-leads', 'M 58 28 V 42 M 74 28 V 42', 'none', 'muted', 3),
+      // 成品储罐：罐体 + 液位。
+      path('product-tank', 'M 90 46 H 118 V 86 H 90 Z', 'body'),
+      path('product', 'M 93 62 H 115 V 83 H 93 Z', 'accentDim', 'none'),
+      // 工艺管：盐水 → 电解槽 → 成品罐；槽顶设氢气排放口。
+      path('feed', 'M 8 70 H 12', 'none', 'outline', 4),
+      path('brine-line', 'M 42 70 H 50', 'none', 'outline', 4),
+      path('product-line', 'M 82 58 H 90', 'none', 'outline', 4),
+      path('product-out', 'M 118 70 H 122', 'none', 'outline', 4),
+      path('vent', 'M 104 46 V 32', 'none', 'outline', 4),
+      path('vent-flange', 'M 96 32 H 112', 'none', 'muted', 3),
+      path('skid', 'M 8 86 H 122 V 94 H 8 Z', 'body')
+    ],
+    [
+      port('in', 8, 70, { medium: 'process', direction: 'in' }),
+      port('out', 122, 70, { medium: 'chemical', direction: 'out' }),
+      port('vent', 104, 32, { medium: 'air', direction: 'out' })
+    ],
+    ['running', 'level', 'alarm']
+  ),
+  // 外夹式超声流量计：管道上两只斜置换能器对射，声波在管壁间折返，表头挂在右上方。
+  // 与密度计（放射源盒 + 扇形射线）靠「两只同侧斜置换能器 + 管内折返声程」区分，
+  // 与靶式流量计（圆盘表头 + F 字样）靠「无表体、只有夹装探头」区分。
+  symbol(
+    'ultrasonic-flowmeter',
+    'instruments',
+    [
+      // 管道：外壁加粗 + 内壁浅色，探头必须贴在外壁上。
+      path('pipe', 'M 8 64 H 120', 'none', 'outline', 12),
+      path('pipe-bore', 'M 8 64 H 120', 'none', 'body', 6),
+      // 两只换能器同侧斜置，倾角一致，读成一对夹装探头。
+      path('probe-a', 'M 34 50 L 46 38 L 52 44 L 40 56 Z', 'accentDim', 'accent'),
+      path('probe-b', 'M 62 50 L 74 38 L 80 44 L 68 56 Z', 'accentDim', 'accent'),
+      // 声程：从第一只探头穿过管腔折返到第二只，V 形两段。
+      path('beam', 'M 42 56 L 61 70 L 76 56', 'none', 'warm', 2),
+      // 表头 + 显示屏 + 探头电缆。
+      path('head', 'M 86 12 H 118 V 34 H 86 Z', 'body', 'accent'),
+      path('display', 'M 92 18 H 112 V 28 H 92 Z', 'accentDim', 'none'),
+      path('cable', 'M 80 40 L 86 30', 'none', 'muted', 3)
+    ],
+    processEither,
+    ['flow', 'value', 'alarm']
+  ),
+  // 氯气泄漏检测仪：壁挂变送器（格栅进气 + 顶部声光报警灯）配一台抽气泵，空气从左侧采样点抽进、右侧回风。
+  // 与余氯分析仪（试剂瓶 + 比色皿 + 蠕动泵）靠「无试剂、只有格栅与吸气泵」区分。
+  symbol(
+    'chlorine-leak-detector',
+    'instruments',
+    [
+      // 变送器外壳 + 进气格栅 + 顶部的声光报警灯。
+      path('body', 'M 44 12 H 100 V 56 H 44 Z', 'body', 'accent'),
+      path('grille', 'M 52 24 H 92 M 52 32 H 92 M 52 40 H 92', 'none', 'muted', 2),
+      path('lamp-stem', 'M 72 12 V 6', 'none', 'muted', 3),
+      path('lamp', 'M 76 4 A 4 4 0 1 1 68 4 A 4 4 0 1 1 76 4 Z', 'warm', 'outline'),
+      // 抽气泵：左下机壳 + 叶轮，进气侧接采样管，出气侧送进变送器。
+      path('pump', 'M 14 66 H 34 V 92 H 14 Z', 'body'),
+      path('impeller', 'M 20 74 V 84 M 16 79 H 32', 'none', 'accent', 2),
+      path('pump-head', 'M 34 72 H 44 V 86 H 34 Z', 'accentDim', 'accent'),
+      // 采样管：外部空气 → 泵 → 变送器；回风管：变送器 → 右侧排放口。
+      path('sample-line', 'M 8 79 H 14', 'none', 'outline', 4),
+      path('feed-line', 'M 44 79 H 58 V 56', 'none', 'outline', 4),
+      path('return-line', 'M 88 56 V 79 H 120', 'none', 'outline', 4),
+      path('pump-base', 'M 14 92 V 100 M 34 92 V 100 M 8 100 H 40', 'none', 'muted', 3)
+    ],
+    [
+      port('in', 8, 79, { medium: 'air', direction: 'in' }),
+      port('out', 120, 79, { medium: 'air', direction: 'out' })
+    ],
+    ['value', 'alarm']
+  ),
+  // 便携式水样采集器：冷藏箱内三只采样瓶 + 顶部抽水泵，取样管从上方插入水样点。
+  // 与管上取样阀（管 + 阀 + 接样杯）靠「冷藏箱 + 多瓶 + 抽气泵」区分。
+  symbol(
+    'water-sampler',
+    'instruments',
+    [
+      // 冷藏箱：箱体 + 上盖 + 提手，箱内三只采样瓶。
+      path('cooler', 'M 18 64 H 108 V 104 H 18 Z', 'body'),
+      path('lid', 'M 16 56 H 110 V 64 H 16 Z', 'accentDim', 'accent'),
+      path('handle', 'M 54 56 V 50 H 72 V 56', 'none', 'muted', 3),
+      // 采样瓶：瓶身 + 瓶内液位，瓶口留一段空高。
+      path('bottle-a', 'M 26 76 H 42 V 100 H 26 Z', 'none', 'outline', 2),
+      path('bottle-b', 'M 50 76 H 66 V 100 H 50 Z', 'none', 'outline', 2),
+      path('bottle-c', 'M 74 76 H 90 V 100 H 74 Z', 'none', 'outline', 2),
+      path('water-a', 'M 29 88 H 39 V 97 H 29 Z', 'accentDim', 'none'),
+      path('water-b', 'M 53 88 H 63 V 97 H 53 Z', 'accentDim', 'none'),
+      path('water-c', 'M 77 88 H 87 V 97 H 77 Z', 'accentDim', 'none'),
+      // 抽水泵：右上机壳 + 叶轮；取样管从顶部进水口引到泵，再由泵接入箱盖。
+      path('pump', 'M 96 26 H 116 V 50 H 96 Z', 'body'),
+      path('impeller', 'M 101 32 V 44 M 97 38 H 111', 'none', 'accent', 2),
+      path('intake', 'M 106 8 V 26', 'none', 'outline', 5),
+      path('intake-flange', 'M 98 12 H 114', 'none', 'muted', 3),
+      path('hose', 'M 96 46 H 88 V 56', 'none', 'accent', 3)
+    ],
+    [
+      port('in', 106, 8, { medium: 'process', direction: 'in' })
+    ],
+    ['running', 'alarm']
+  ),
+  // 管式脉动阻尼器：主管上接一只立式气囊罐 + 罐顶压力表，吸收泵出口的压力脉动。
+  // 与缓冲罐（罐体 + 液位 + 底部接管）靠「挂在小管径主管上 + 罐内气囊 + 罐侧压力表」区分，
+  // 与呼吸管（锥形防雨帽 + 侧向进气缝）靠「罐体 + 压力表」区分。
+  symbol(
+    'pipe-pulsation-damper',
+    'pipes',
+    [
+      path('main', 'M 8 92 H 120 V 110 H 8 Z', 'body'),
+      path('flow', 'M 16 101 H 56 M 48 95 L 56 101 L 48 107 M 72 101 H 112 M 104 95 L 112 101 L 104 107', 'none', 'accent'),
+      // 立管把主管与气囊罐连起来，根部带一道法兰。
+      path('riser-outer', 'M 64 92 V 48', 'none', 'outline', 10),
+      path('riser-inner', 'M 64 92 V 48', 'none', 'body', 5),
+      path('riser-flange', 'M 56 92 H 72', 'none', 'muted', 3),
+      // 气囊罐：筒体 + 半球顶；罐内上半部是充气气囊，下半部是介质。
+      path('shell', 'M 46 26 H 82 V 48 H 46 Z', 'body'),
+      path('dome', 'M 46 26 Q 64 12 82 26', 'body'),
+      path('bladder', 'M 49 29 H 79 V 38 H 49 Z', 'accentDim', 'accent'),
+      // 压力表挂在罐体右侧，表管从罐壁水平引出。
+      path('gauge-tap', 'M 82 34 H 88', 'none', 'muted', 3),
+      path('gauge', 'M 96 34 A 8 8 0 1 1 80 34 A 8 8 0 1 1 96 34 Z', 'body', 'accent'),
+      path('needle', 'M 88 34 L 92 28', 'none', 'accent', 2)
+    ],
+    [
+      port('in', 8, 101, { medium: 'process', direction: 'both' }),
+      port('out', 120, 101, { medium: 'process', direction: 'both' })
+    ],
+    ['pressure', 'alarm']
+  ),
+  // 弹簧支吊架：管托坐落在弹簧筒上，筒内螺旋弹簧承受管道热胀位移。
+  // 与固定支架（鞍座 + 立柱 + 底板）靠「筒内螺旋弹簧」区分，与吊架（楼板吊杆 + 花篮螺栓）靠「落地弹簧筒」区分。
+  symbol(
+    'pipe-spring-support',
+    'pipes',
+    [
+      path('pipe', 'M 8 28 H 120 V 50 H 8 Z', 'body'),
+      path('flow', 'M 16 39 H 56 M 50 33 L 56 39 L 50 45', 'none', 'accent'),
+      // 管托：贴着管底的一段鞍板，把管道重量压到弹簧筒上。
+      path('shoe', 'M 44 50 H 84 V 58 H 44 Z', 'body'),
+      // 弹簧筒：外筒两侧竖线 + 上下筒盖 + 筒内螺旋弹簧 + 中间导向杆。
+      path('can', 'M 50 58 V 100 M 78 58 V 100 M 50 58 H 78 M 50 100 H 78', 'none', 'outline', 2),
+      path('spring', 'M 54 60 L 74 66 L 54 72 L 74 78 L 54 84 L 74 90 L 54 96 L 74 100', 'none', 'accent', 3),
+      path('guide', 'M 64 58 V 100', 'none', 'muted', 2),
+      // 底板 + 地脚螺栓：弹簧筒坐在结构梁上。
+      path('base', 'M 40 100 H 88 V 108 H 40 Z', 'muted', 'outline'),
+      path('anchor-bolts', 'M 46 108 V 114 M 82 108 V 114', 'none', 'muted', 2)
+    ],
+    [
+      port('in', 8, 39, { medium: 'process', direction: 'both' }),
+      port('out', 120, 39, { medium: 'process', direction: 'both' })
+    ],
+    ['flow', 'alarm']
   )
 ]
 
@@ -5505,7 +5872,20 @@ const EQUIPMENT_TYPE_BY_SYMBOL = {
   'hot-water-tank': 'tank',
   'mixing-tank': 'tank',
   // 砂水分离/分级机的主体是围合水体空间 → basin；池底螺旋与出砂管不建模。
-  'grit-classifier': 'basin'
+  'grit-classifier': 'basin',
+  // 第十六轮：蒸汽锅炉的锅筒与板式换热器的板束都落在最接近的既有族上
+  // （tank 的筒体 + 封头 / heat-exchanger 的板片与接管），炉膛、燃烧器、烟道与压紧梁不建模。
+  'steam-boiler': 'tank',
+  'plate-heat-exchanger': 'heat-exchanger',
+  // 污泥柱塞泵的液压站 + 双缸料筒落在 pump 族；料斗与活塞杆行程不建模。
+  'sludge-paste-pump': 'pump',
+  // 转鼓真空过滤机与纤维转盘滤池都是「池体 / 滤鼓 + 滤布」→ filter；分配头、刮刀与盘片不建模。
+  'vacuum-filter': 'filter',
+  'disc-filter': 'filter',
+  // 凝结水精处理混床是罐体 + 树脂层 → filter，与软化器同族；酸碱再生管路不建模。
+  'condensate-polisher': 'filter',
+  // 次氯酸钠发生器是三箱撬装，只保留箱体（按立式罐表达）；电解槽电极与整流器不建模。
+  'hypochlorite-generator': 'tank'
 }
 
 export const INDUSTRIAL_SYMBOLS = definitions.map((entry) =>

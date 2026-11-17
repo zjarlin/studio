@@ -7,6 +7,8 @@ Feature: SCADA 组态按功能拆包
   图元库扩到 209 个后又在 182 串行重跑一轮（日志 `logs/80–86`）：`npm test` 591/591、
   `test:scada:model` 441/441、`test:code-in-database:model` 49/49、`typecheck`、`build`
   （5372 modules / 344 chunk）与浏览器 15/15 全部同数复现，catalog+three-bridge 定向 31/31。
+  图元库再从 242 扩到 254（第十六轮 +12，无删除无改名）：catalog 13/13、three-bridge 19/19 在本机全绿，
+  无族清单与近似集口径见 README「图元口径」；254 图元树尚无整链构建证据。
   标签仍是 `@implemented-unverified`：构建、单测与浏览器运行态都有证据，但未部署，
   不得对外宣称已发布可用。
 
@@ -136,6 +138,22 @@ Feature: SCADA 组态按功能拆包
       And 闭包里相对 import 解析不到真实文件时记入 `unresolved` 取证清单——既不算命中，也不静默当成「没有依赖」
       And 旁证：`node --test studio/scripts/feature-package-check/host-scripts.test.mjs` 9/9
 
+  Rule: 图元库扩充必须两侧同源、无族要留痕
+    Scenario: R10.1 新增图元同时落 catalog、3D 映射与词条
+      Given 图元既是画布素材也是一份「语义声明」（设备族、端口介质与方向）
+      When 向 `catalog.mjs` 追加 12 个图元（242 → 254）
+      Then 三条事实源必须同步：catalog 的 `equipmentType`、`bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES`、`messages.ts` 的中英文词条
+      And 两者不一致时 `bridge.test.mjs` 的「逐条一致」用例报红并点名图元 code，而不是静默走另一条分支
+      And 词条缺失不得靠回退到 code 掩盖：254/254 中英文全覆盖
+
+    Scenario: R10.2 借族表达必须进近似集，语义正确的族不许借
+      Given 3D DSL 的设备族是固定 12 类，新增族要同时写几何构造器
+      When 图元只能落在「形状最近」的族上
+      Then 该图元必须同时进 `APPROXIMATED_SYMBOLS`，转换报告逐台写「暂用 X 设备族近似表达」
+      And 反向也成立：族本来就对的图元（`condensate-polisher` 的罐体 + 树脂层 → `filter`）不许进近似集
+      And 无族图元照旧落到 `no supported equipment`，不从图纸上静默消失，`equipmentOverrides` 逃生口仍在
+      And 旁证：`node --test studio/packages/biz/scada-3d/src/graphics/three-bridge/bridge.test.mjs` 19/19
+
   Rule: 拼装粒度可独立选择
     Scenario: R6.1 三种装法都自洽
       Given 宿主可以只装部分组态包
@@ -149,6 +167,8 @@ Feature: SCADA 组态按功能拆包
   node studio/scripts/feature-package-check/cli.mjs
   node --test studio/scripts/feature-package-check/boundaries.test.mjs
   node --test studio/scripts/feature-package-check/host-scripts.test.mjs
+  node --test studio/packages/common/canvas-kernel/src/catalog/catalog.test.mjs
+  node --test studio/packages/biz/scada-3d/src/graphics/three-bridge/bridge.test.mjs
   node /tmp/scada-split/graph-after.mjs
   git -C studio diff --check
   ```
