@@ -44,7 +44,7 @@
 种入 `iot_scada_asset`（`kind='SYMBOL'`，tenant 0），运行时由宿主读库后按 `catalog` 注入；
 `catalog.mjs` 只剩协议（分类/状态常量、`validateSymbolDefinition`、`findSymbol`），不含任何几何。
 254 个图元仍是 6 类（machines 34 / valves 38 / vessels 26 / treatment 64 / instruments 48 / pipes 44），
-`validateSymbolDefinition` 对种子里 254 条全通过、code 唯一。
+`validateSymbolDefinition` 对种子里两批共 362 条全通过、code 唯一。
 `scada-3d/src/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **165 条**映射（159 条与目录同名 + 6 条族名别名），逐个都能在目录里找到同名图元。
 
 第十六轮把图元库从 242 扩到 254（+12，无删除、无改名、无 code 复用）：7 条声明了 3D 设备族

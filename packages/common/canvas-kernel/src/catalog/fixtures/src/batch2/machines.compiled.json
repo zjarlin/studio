@@ -1,0 +1,2180 @@
+{
+ "batch": "batch2",
+ "group": "machines",
+ "symbols": [
+  {
+   "code": "axial-flow-pump",
+   "name": "轴流泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 54L30 54L30 74L6 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M24 44L96 44Q106 44 106 64Q106 84 96 84L24 84Q14 84 14 64Q14 44 24 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M96 54L120 54L120 74L96 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M64 64Q74 44 88 42Q84 58 66 66Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M64 64Q46 70 40 84Q56 84 62 68Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M64 64Q52 50 44 40Q60 44 66 60Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M70 64A6 6 0 1 1 58 64A6 6 0 1 1 70 64Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M50 12L78 12L78 34L50 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M56 16L56 30M64 16L64 30M72 16L72 30",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M64 34L64 44",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s10",
+     "d": "M56 38L72 38",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "alarm"
+   ],
+   "note": "直通筒形泵壳 + 轴向螺旋桨叶轮 + 顶部电机：进出口同轴"
+  },
+  {
+   "code": "mixed-flow-pump",
+   "name": "混流泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M50 8L78 8L78 30L50 30Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M56 12L56 26M64 12L64 26M72 12L72 26",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M64 30L64 44",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s3",
+     "d": "M42 44L86 44L86 92L42 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M6 58L42 58L42 74L6 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M12 52L12 80",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M64 68L80 60M64 68L52 82M64 68L68 88",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 6
+    },
+    {
+     "id": "s7",
+     "d": "M70 68A6 6 0 1 1 58 68A6 6 0 1 1 70 68Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M46 92L82 92L82 106L46 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M46 104L36 122L92 122L82 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M56 100L72 100",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M42 62L30 50",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 122,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 71,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "alarm"
+   ],
+   "note": "立式泵碗 + 斜流式扭曲叶片 + 侧向出水 + 下吸入口喇叭口"
+  },
+  {
+   "code": "progressing-cavity-pump",
+   "name": "单螺杆泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 46L34 46L34 82L8 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M14 50L14 78M21 50L21 78M28 50L28 78",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M34 54L50 54L50 74L34 74Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M50 48L104 48L104 80L50 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M56 64C62 48 70 80 76 64C82 48 90 80 96 64C99 57 101 60 102 62",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M62 48L62 28",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s6",
+     "d": "M50 28L74 28",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M104 54L120 54L120 74L104 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M114 48L114 80",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M44 80L100 80",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M52 80L52 92M92 80L92 92",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 62,
+     "y": 26,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "running",
+    "alarm"
+   ],
+   "note": "驱动电机 + 联轴节 + 长定子筒 + 单头螺旋转子 + 上方进料口"
+  },
+  {
+   "code": "diaphragm-dosing-pump",
+   "name": "隔膜计量泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "pump",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 48L30 48L30 82L8 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M14 52L14 78M20 52L20 78M26 52L26 78",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M30 52L54 52L54 78L30 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M36 56L48 74M36 68L44 76",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M54 64L60 64",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s5",
+     "d": "M96 64A28 28 0 1 1 40 64A28 28 0 1 1 96 64Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M62 44Q80 64 62 84",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M54 64A4 4 0 1 1 46 64A4 4 0 1 1 54 64Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M68 36L68 14",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s9",
+     "d": "M61 22A7 7 0 1 1 75 22A7 7 0 1 1 61 22Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M57 8L79 8",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M68 92L68 114",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s12",
+     "d": "M61 106A7 7 0 1 1 75 106A7 7 0 1 1 61 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s13",
+     "d": "M57 120L79 120",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 78,
+     "y": 110,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 78,
+     "y": 10,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "stroke",
+    "alarm"
+   ],
+   "note": "电机 + 蜗轮箱 + 隔膜头 + 上下止回阀球（吸入/排出）"
+  },
+  {
+   "code": "side-channel-blower",
+   "name": "旋涡气泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M92 70A34 34 0 1 1 24 70A34 34 0 1 1 92 70Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M82 70A24 24 0 1 1 34 70A24 24 0 1 1 82 70Z",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M58 46L58 56M58 84L58 94M34 70L44 70M72 70L82 70M41 53L48 60M75 53L68 60M41 87L48 80M75 87L68 80",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M64 70A6 6 0 1 1 52 70A6 6 0 1 1 64 70Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M46 8L66 8L66 38L46 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M8 62L26 62L26 78L8 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M92 58L112 58L112 82L92 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M98 62L98 78M104 62L104 78",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M86 70L96 70",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M34 108L96 108",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M40 108L40 114M90 108L90 114",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 56,
+     "y": 8,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 8,
+     "y": 70,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "alarm"
+   ],
+   "note": "圆形侧流道泵壳 + 一圈径向小叶轮 + 同侧进出气口 + 侧挂电机"
+  },
+  {
+   "code": "multistage-centrifugal-blower",
+   "name": "多级离心鼓风机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 56L24 56L24 76L6 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M24 36L104 36L104 100L24 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M40 12L58 12L58 36L40 36Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M34 12L64 12",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M24 68L104 68",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M53 64A11 11 0 1 1 31 64A11 11 0 1 1 53 64ZM75 64A11 11 0 1 1 53 64A11 11 0 1 1 75 64ZM97 64A11 11 0 1 1 75 64A11 11 0 1 1 97 64Z",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M42 53L42 75M31 64L53 64M68 53L68 75M57 64L79 64M90 53L90 75M79 64L101 64",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M45 64A3 3 0 1 1 39 64A3 3 0 1 1 45 64ZM71 64A3 3 0 1 1 65 64A3 3 0 1 1 71 64ZM93 64A3 3 0 1 1 87 64A3 3 0 1 1 93 64Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M104 54L122 54L122 82L104 82Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M110 58L110 78M116 58L116 78",
+     "fill": "none",
+     "stroke": "body",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M32 100L32 110M96 100L96 110",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M26 112L102 112",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 66,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 49,
+     "y": 12,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "alarm"
+   ],
+   "note": "卧式筒形机壳内三级叶轮串联 + 顶部出风 + 端部电机"
+  },
+  {
+   "code": "turbo-compressor",
+   "name": "透平压缩机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 44L44 44Q50 44 50 52L50 84Q50 92 44 92L10 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M16 52L16 84M24 52L24 84M32 52L32 84M40 52L40 84",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M22 20L38 20L38 44L22 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M15 20L45 20",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M50 62L62 62L62 76L50 76Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M110 68A24 24 0 1 1 62 68A24 24 0 1 1 110 68Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M86 68L98 52M86 68L72 54M86 68L74 86",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M91 68A5 5 0 1 1 81 68A5 5 0 1 1 91 68Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M78 14L94 14L94 46L78 46Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M72 14L100 14",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M108 58L122 58L122 78L108 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M18 92L18 104M96 92L96 104",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s12",
+     "d": "M12 106L114 106",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "steam",
+     "x": 30,
+     "y": 20,
+     "direction": "in",
+     "medium": "steam"
+    },
+    {
+     "id": "in",
+     "x": 122,
+     "y": 68,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 86,
+     "y": 14,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "overspeed",
+    "alarm"
+   ],
+   "note": "左端蒸汽透平（叶片栅 + 进汽管）经联轴节驱动右端离心蜗壳"
+  },
+  {
+   "code": "screw-press-dewatering",
+   "name": "叠螺脱水机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 40L38 40L38 72L8 72Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M22 18L22 50",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M12 18L32 18",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M16 46L30 46",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M38 44L88 44L88 84L38 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M44 48L44 80M50 48L50 80M56 48L56 80M62 48L62 80M68 48L68 80M74 48L74 80M80 48L80 80M86 48L86 80",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M40 66L86 66",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M44 62L48 70M52 62L56 70M60 62L64 70M68 62L72 70M76 62L80 70",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M88 56L108 56L118 68L118 76L108 84L88 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M118 70L124 70L124 82L118 82Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M52 84L52 94M88 84L88 94",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M44 94L96 94L96 104L44 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s12",
+     "d": "M70 104L70 118",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s13",
+     "d": "M96 26L114 26L114 44L96 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s14",
+     "d": "M101 30L101 40M107 30L107 40",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s15",
+     "d": "M96 44L96 56",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 60,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 66,
+     "direction": "out",
+     "medium": "sludge"
+    },
+    {
+     "id": "filtrate",
+     "x": 66,
+     "y": 116,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "torque",
+    "alarm"
+   ],
+   "note": "絮凝搅拌槽 + 叠螺筒（一排倾斜定环片）+ 滤液集槽 + 出泥口"
+  },
+  {
+   "code": "belt-filter-press",
+   "name": "带式压滤机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M22 18L54 18L54 38L22 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M38 38L38 46",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M24 60L60 46L94 54A16 16 0 0 1 94 86L60 70L24 80A10 10 0 0 1 24 60Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M34 70A10 10 0 1 1 14 70A10 10 0 1 1 34 70ZM72 58A12 12 0 1 1 48 58A12 12 0 1 1 72 58ZM110 70A16 16 0 1 1 78 70A16 16 0 1 1 110 70Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M92 14L112 14L112 34L92 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M98 18L98 30M104 18L104 30",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M96 88L114 98",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s7",
+     "d": "M12 94L118 94L118 102L12 102Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M40 102L84 102L84 110L40 110Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M62 110L62 120",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 38,
+     "y": 18,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "cake",
+     "x": 118,
+     "y": 100,
+     "direction": "out",
+     "medium": "sludge"
+    },
+    {
+     "id": "filtrate",
+     "x": 62,
+     "y": 120,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "belt-deviation",
+    "alarm"
+   ],
+   "note": "三个错高辊筒 + 环形滤带 + 上部污泥布料斗 + 下部滤液盘"
+  },
+  {
+   "code": "helical-gear-reducer",
+   "name": "齿轮减速机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "motor",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M26 32L104 32Q114 32 114 44L114 86Q114 98 104 98L26 98Q16 98 16 86L16 44Q16 32 26 32Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M78 43L78 38M86.2 44.9L88.4 40.4M92.9 50.2L96.8 47M96.5 57.8L101.4 56.7M96.5 66.2L101.4 67.3M92.9 73.8L96.8 77M86.2 79.1L88.4 83.6M78 81L78 86M69.8 79.1L67.6 83.6M63.1 73.8L59.2 77M59.5 66.2L54.6 67.3M59.5 57.8L54.6 56.7M63.1 50.2L59.2 47M69.8 44.9L67.6 40.4",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M97 62A19 19 0 1 1 59 62A19 19 0 1 1 97 62Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M78 48L78 76M64 62L92 62",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M47 68L47 64M54.6 70.2L56.7 66.9M59.7 76.2L63.4 74.5M60.9 84L64.8 84.6M57.6 91.2L60.6 93.8M50.9 95.4L52.1 99.3M43.1 95.4L41.9 99.3M36.4 91.2L33.4 93.8M33.1 84L29.2 84.6M34.3 76.2L30.6 74.5M39.4 70.2L37.3 66.9",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M61 82A14 14 0 1 1 33 82A14 14 0 1 1 61 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M47 71L47 93M36 82L58 82",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M6 82L33 82",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 6
+    },
+    {
+     "id": "s8",
+     "d": "M97 62L122 62",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 6
+    },
+    {
+     "id": "s9",
+     "d": "M36 98L36 108M94 98L94 108",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M28 110L102 110",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M33 44A5 5 0 1 1 23 44A5 5 0 1 1 33 44Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 80,
+     "direction": "in",
+     "medium": "drive"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "out",
+     "medium": "drive"
+    }
+   ],
+   "signals": [
+    "running",
+    "oil-level",
+    "alarm"
+   ],
+   "note": "箱体内一对啮合斜齿轮（大轮 + 小轮）+ 输入/输出轴 + 油位视镜"
+  },
+  {
+   "code": "chain-scraper-conveyor",
+   "name": "链式刮板输送机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "scraper",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M16 52L112 52L112 88Q112 94 106 94L22 94Q16 94 16 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M26 64L102 64M26 82L102 82",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M34 62L34 84M50 62L50 84M66 62L66 84M82 62L82 84M96 62L96 84",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s3",
+     "d": "M32 66A5 5 0 1 1 22 66A5 5 0 1 1 32 66ZM108 66A5 5 0 1 1 98 66A5 5 0 1 1 108 66ZM32 80A5 5 0 1 1 22 80A5 5 0 1 1 32 80ZM108 80A5 5 0 1 1 98 80A5 5 0 1 1 108 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M28 52L34 34L54 34L46 52Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M100 24L120 24L120 44L100 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M106 28L106 40M114 28L114 40",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M110 44L110 52",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M86 94L86 104",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s9",
+     "d": "M70 104L96 104L96 114L70 114Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M30 94L30 102M100 94L100 102",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 44,
+     "y": 34,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 86,
+     "y": 114,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "running",
+    "chain-break",
+    "alarm"
+   ],
+   "note": "U 形料槽 + 环形链条 + 一排刮板 + 端部链轮与驱动电机 + 进料斗"
+  },
+  {
+   "code": "pneumatic-conveyor",
+   "name": "气力输送机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M42 88A18 18 0 1 1 6 88A18 18 0 1 1 42 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M24 88L32 76M24 88L34 90M24 88L24 100M24 88L14 90M24 88L16 78M24 88L32 100",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M30 88A5 5 0 1 1 20 88A5 5 0 1 1 30 88Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M24 70L24 54L44 54",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s4",
+     "d": "M44 46L88 46L88 62L44 62Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M56 54L76 54M68 48L76 54L68 60",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M60 22L80 22L80 40L70 46L60 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M88 40L120 40L120 74L104 86L88 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M88 54L120 54M88 60L120 60",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M104 22L116 22L116 40L104 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M110 40L110 44",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M104 86L104 98",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s12",
+     "d": "M92 98L116 98L116 114L92 114Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s13",
+     "d": "M92 108L116 108",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s14",
+     "d": "M24 106L24 114M104 114L104 122",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "feed",
+     "x": 65,
+     "y": 26,
+     "direction": "in",
+     "medium": "powder"
+    },
+    {
+     "id": "air",
+     "x": 26,
+     "y": 84,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "air-out",
+     "x": 104,
+     "y": 10,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "pressure",
+    "alarm"
+   ],
+   "note": "罗茨风机 + 竖直送风管 + 水平输料管 + 旋风分离器与料斗"
+  },
+  {
+   "code": "roots-vacuum-pump",
+   "name": "罗茨真空泵",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M18 42L102 42L102 94L18 94Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M51 51A11 11 0 1 1 51 73A11 11 0 1 1 51 51Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M51 63A11 11 0 1 1 51 85A11 11 0 1 1 51 63Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M87 51A11 11 0 1 1 87 73A11 11 0 1 1 87 51Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M87 63A11 11 0 1 1 87 85A11 11 0 1 1 87 63Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M51 62A3 3 0 1 1 45 62A3 3 0 1 1 51 62ZM87 74A3 3 0 1 1 81 74A3 3 0 1 1 87 74Z",
+     "fill": "accent",
+     "stroke": "none",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M56 8L72 8L72 42L56 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M48 8L80 8",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M34 94L34 110L58 110L58 94",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s9",
+     "d": "M102 58L120 58L120 82L102 82Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M107 62L107 78M113 62L113 78",
+     "fill": "none",
+     "stroke": "body",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M100 26A10 10 0 1 1 80 26A10 10 0 1 1 100 26Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s12",
+     "d": "M90 26L96 20",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s13",
+     "d": "M84 34L78 42",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s14",
+     "d": "M26 94L26 102M94 94L94 102",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "suction",
+     "x": 64,
+     "y": 8,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "discharge",
+     "x": 32,
+     "y": 110,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "vacuum",
+    "alarm"
+   ],
+   "note": "机壳内两枚 8 字形转子 + 顶部抽气接管 + 真空表 + 侧挂电机"
+  },
+  {
+   "code": "water-ring-compressor",
+   "name": "水环压缩机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M106 68A46 34 0 1 1 14 68A46 34 0 1 1 106 68Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M96 68A34 24 0 1 1 28 68A34 24 0 1 1 96 68Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M61 68A15 15 0 1 1 31 68A15 15 0 1 1 61 68Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M46 53L46 83M31 68L61 68M35 57L57 79M57 57L35 79",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M51 68A5 5 0 1 1 41 68A5 5 0 1 1 51 68Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M6 58L16 58L16 78L6 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M104 58L122 58L122 78L104 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M24 44L24 26L14 26",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M56 8L80 8L80 24L56 24Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M68 24L68 36",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M30 102L30 110M88 102L88 110",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M22 112L96 112",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 68,
+     "direction": "in",
+     "medium": "gas"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 68,
+     "direction": "out",
+     "medium": "gas"
+    },
+    {
+     "id": "water",
+     "x": 14,
+     "y": 26,
+     "direction": "in",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "water-flow",
+    "alarm"
+   ],
+   "note": "椭圆机壳 + 偏心叶轮 + 水环（环形充水区）+ 供水管与分离罐"
+  },
+  {
+   "code": "oilfree-screw-compressor",
+   "name": "无油螺杆空压机",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M16 38L112 38L112 100L16 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M26 54L102 54L102 70L26 70Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M26 72L102 72L102 88L26 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M34 54L42 70M46 54L54 70M58 54L66 70M70 54L78 70M82 54L90 70M94 54L98 66",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M34 72L42 88M46 72L54 88M58 72L66 88M70 72L78 88M82 72L90 88M94 72L98 84",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M26 62L102 62M26 80L102 80",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M24 10L52 10L52 38L24 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M30 16L30 32M38 16L38 32M46 16L46 32",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M76 10L108 10L108 38L76 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M82 16L82 32M90 16L90 32M98 16L98 32",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M108 24L122 24",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s11",
+     "d": "M10 106L118 106",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 38,
+     "y": 12,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 24,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-temp",
+    "alarm"
+   ],
+   "note": "整机隔声罩内一对互不接触的螺杆转子 + 进气过滤器 + 后冷却器"
+  },
+  {
+   "code": "mechanical-vapor-recompressor",
+   "name": "机械蒸汽再压缩器",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 46L36 46L36 108L8 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M12 92L32 92L32 104L12 104Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M22 46L22 30L50 30",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s3",
+     "d": "M98 44A24 24 0 1 1 50 44A24 24 0 1 1 98 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M74 44Q88 34 94 40Q84 50 74 44ZM74 44Q88 54 94 48Q84 38 74 44ZM74 44Q60 34 54 40Q64 50 74 44ZM74 44Q60 54 54 48Q64 38 74 44Z",
+     "fill": "accent",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M79 44A5 5 0 1 1 69 44A5 5 0 1 1 79 44Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M90 26L106 26L106 44",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s7",
+     "d": "M100 44L122 44L122 108L100 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M106 52L106 100M111 52L111 100M116 52L116 100",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M100 52L122 52M100 100L122 100",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M111 108L111 118",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M22 108L22 118",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "vapor",
+     "x": 22,
+     "y": 30,
+     "direction": "in",
+     "medium": "steam"
+    },
+    {
+     "id": "out",
+     "x": 112,
+     "y": 62,
+     "direction": "out",
+     "medium": "steam"
+    }
+   ],
+   "signals": [
+    "running",
+    "speed",
+    "alarm"
+   ],
+   "note": "蒸发器二次蒸汽经离心叶轮升压后送入右侧加热室（MVR 回路）"
+  },
+  {
+   "code": "heat-pump-unit",
+   "name": "热泵机组",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "heat-exchanger",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 40L116 40L116 100L12 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M24 48L24 92M31 48L31 92M38 48L38 92M45 48L45 92",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M60 48L74 48L74 60L60 60Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M104 72A26 26 0 1 1 52 72A26 26 0 1 1 104 72Z",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M78 72L90 58M78 72L92 84M78 72L64 86M78 72L62 60",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s5",
+     "d": "M84 72A6 6 0 1 1 72 72A6 6 0 1 1 84 72Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M28 40L28 30L56 30L56 40",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M74 40L74 30L96 30",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M74 100L74 108",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M28 100L28 108",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M18 108L110 108",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "air-in",
+     "x": 46,
+     "y": 40,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "water-in",
+     "x": 12,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "water-out",
+     "x": 12,
+     "y": 84,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "defrost",
+    "alarm"
+   ],
+   "note": "整机柜体 + 正面轴流风机与护网 + 左侧翅片换热器 + 压缩机与接管"
+  },
+  {
+   "code": "diesel-generator",
+   "name": "柴油发电机组",
+   "category": "machines",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "motor",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 104L118 104L118 112L10 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M16 64L68 64L68 104L16 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M22 44L36 44L36 64L22 64ZM40 44L54 44L54 64L40 64ZM58 44L68 44L68 64L58 64Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M20 40L70 40",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s4",
+     "d": "M26 40L26 20L34 20L34 40",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s5",
+     "d": "M22 14L40 14L40 20L22 20Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M26 68L60 68M26 78L60 78M26 88L60 88",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M68 74A10 10 0 1 1 80 74A10 10 0 1 1 68 74Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M80 62L112 62L112 104L80 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M86 66L86 100M92 66L92 100M98 66L98 100M104 66L104 100",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M84 44L108 44L108 62L84 62Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M90 48L90 58M96 48L96 58M102 48L102 58",
+     "fill": "none",
+     "stroke": "body",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "exhaust",
+     "x": 30,
+     "y": 24,
+     "direction": "out",
+     "medium": "flue"
+    },
+    {
+     "id": "out",
+     "x": 110,
+     "y": 77,
+     "direction": "out",
+     "medium": "power"
+    },
+    {
+     "id": "fuel",
+     "x": 14,
+     "y": 72,
+     "direction": "in",
+     "medium": "fuel"
+    }
+   ],
+   "signals": [
+    "running",
+    "overload",
+    "alarm"
+   ],
+   "note": "公共底架 + 多缸柴油机（缸列 + 排气管）+ 联轴节 + 带散热筋的发电机"
+  }
+ ]
+}

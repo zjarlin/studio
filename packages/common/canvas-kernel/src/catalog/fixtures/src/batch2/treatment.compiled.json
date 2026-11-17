@@ -1,0 +1,1868 @@
+{
+ "batch": "batch2",
+ "group": "treatment",
+ "symbols": [
+  {
+   "code": "anaerobic-mbr",
+   "name": "厌氧膜生物反应器",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M18 40L110 40L110 104L18 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 40Q64 22 110 40",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M64 24L64 10",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M58 10L70 10L70 16L58 16Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M22 56L106 56L106 100L22 100Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M22 56L106 56",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M34 60L48 60L48 94L34 94Z",
+     "fill": "body",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M58 60L72 60L72 94L58 94Z",
+     "fill": "body",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M82 60L96 60L96 94L82 94Z",
+     "fill": "body",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M34 52L96 52",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M96 52L96 36",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M48 98L96 98",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s12",
+     "d": "M8 72L18 72",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 72,
+     "direction": "in"
+    },
+    {
+     "id": "permeate",
+     "x": 96,
+     "y": 36,
+     "direction": "out"
+    },
+    {
+     "id": "sludge",
+     "x": 64,
+     "y": 104,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "level",
+    "pressure",
+    "alarm"
+   ],
+   "note": "厌氧池（密闭拱顶+水封排气）内悬吊膜箱，膜顶部产水汇管引出"
+  },
+  {
+   "code": "mbr-cassette",
+   "name": "MBR 膜箱",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M18 40L110 40L110 112L18 112Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 40L110 40L110 50L18 50Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M26 52L26 104M34 52L34 104M42 52L42 104M50 52L50 104M58 52L58 104M66 52L66 104M74 52L74 104M82 52L82 104M90 52L90 104M98 52L98 104",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M26 104L98 104L98 108L26 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M26 40L26 24",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M98 40L98 24",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M26 24L98 24",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M98 24L112 24",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M64 112L64 120",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "permeate",
+     "x": 120,
+     "y": 24,
+     "direction": "out"
+    },
+    {
+     "id": "air",
+     "x": 64,
+     "y": 120,
+     "direction": "in"
+    }
+   ],
+   "signals": [
+    "pressure",
+    "alarm"
+   ],
+   "note": "膜箱：外框式吊架，内部整排中空纤维膜帘（密排竖线），顶上产水集水管"
+  },
+  {
+   "code": "reverse-osmosis-unit",
+   "name": "反渗透装置",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 78L40 78",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s1",
+     "d": "M14 58A13 13 0 1 0 40 58A13 13 0 1 0 14 58Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M27 58L27 47L36 47",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M27 71L27 78",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M51 36L99 36A11 11 0 0 1 110 47L110 47A11 11 0 0 1 99 58L51 58A11 11 0 0 1 40 47L40 47A11 11 0 0 1 51 36Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M51 64L99 64A11 11 0 0 1 110 75L110 75A11 11 0 0 1 99 86L51 86A11 11 0 0 1 40 75L40 75A11 11 0 0 1 51 64Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M52 36L52 58",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M98 36L98 58",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M52 64L52 86",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M98 64L98 86",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M80 36L80 22L92 22M80 86L80 100L96 100",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M16 96L106 96L106 106L16 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 72,
+     "direction": "in"
+    },
+    {
+     "id": "permeate",
+     "x": 120,
+     "y": 45,
+     "direction": "out"
+    },
+    {
+     "id": "brine",
+     "x": 76,
+     "y": 98,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "pressure",
+    "flow",
+    "alarm"
+   ],
+   "note": "RO：两根水平压力膜壳（端盖+产水口），前给水泵、浓水旁路，撬装底座"
+  },
+  {
+   "code": "ultrafiltration-unit",
+   "name": "超滤装置",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M30 30L98 30L98 98L30 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M27 18L101 18A3 3 0 0 1 104 21L104 27A3 3 0 0 1 101 30L27 30A3 3 0 0 1 24 27L24 21A3 3 0 0 1 27 18Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M27 98L101 98A3 3 0 0 1 104 101L104 107A3 3 0 0 1 101 110L27 110A3 3 0 0 1 24 107L24 101A3 3 0 0 1 27 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M44 34L44 96",
+     "fill": "outline",
+     "stroke": "accentDim",
+     "strokeWidth": 6
+    },
+    {
+     "id": "s4",
+     "d": "M64 34L64 96",
+     "fill": "outline",
+     "stroke": "accentDim",
+     "strokeWidth": 6
+    },
+    {
+     "id": "s5",
+     "d": "M84 34L84 96",
+     "fill": "outline",
+     "stroke": "accentDim",
+     "strokeWidth": 6
+    },
+    {
+     "id": "s6",
+     "d": "M64 30L64 18",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M64 98L64 110",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M40 60L88 60L88 72L40 72Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "text": "UF",
+     "x": 64,
+     "y": 69,
+     "fontSize": 10,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "in"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "out"
+    },
+    {
+     "id": "backwash",
+     "x": 64,
+     "y": 120,
+     "direction": "in"
+    }
+   ],
+   "signals": [
+    "pressure",
+    "alarm"
+   ],
+   "note": "超滤：竖直膜柱内一束中空纤维（竖线内芯），上下端集水管，底部进水"
+  },
+  {
+   "code": "nanofiltration-unit",
+   "name": "纳滤装置",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M32 46L96 46A8 8 0 0 1 104 54L104 82A8 8 0 0 1 96 90L32 90A8 8 0 0 1 24 82L24 54A8 8 0 0 1 32 46Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M46 68A16 16 0 0 1 78 68A16 16 0 0 1 46 68Z",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M52 68A10 10 0 0 1 72 68A10 10 0 0 1 52 68Z",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M58 68A4 4 0 1 0 66 68A4 4 0 1 0 58 68Z",
+     "fill": "accent",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s4",
+     "d": "M46 68L46 56M78 68L88 58",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M8 68L24 68",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M104 68L120 68",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M64 46L64 26",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M40 26L88 26",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M96 90L96 104",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M40 90L40 104",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 68,
+     "direction": "in"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 68,
+     "direction": "out"
+    },
+    {
+     "id": "permeate",
+     "x": 88,
+     "y": 26,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "pressure",
+    "alarm"
+   ],
+   "note": "纳滤：螺旋卷式膜芯（同心卷绕纹）横卧于两端壳体中，顶部长条产水管"
+  },
+  {
+   "code": "electrodeionization",
+   "name": "EDI 装置",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M26 30L102 30L102 98L26 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M26 30L38 30L38 98L26 98Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M90 30L102 30L102 98L90 98Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M48 38L56 38L56 90L48 90Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s4",
+     "d": "M60 38L68 38L68 90L60 90Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s5",
+     "d": "M72 38L80 38L80 90L72 90Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s6",
+     "d": "M38 40L90 40",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M64 30L64 14",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M42 14L86 14",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M8 64L26 64",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s10",
+     "d": "M102 64L120 64",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "in"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "out"
+    },
+    {
+     "id": "product",
+     "x": 86,
+     "y": 14,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "conductivity",
+    "voltage",
+    "alarm"
+   ],
+   "note": "EDI：方模块内左右电极板（+/-）夹住中间阴阳离子交换膜堆，顶产水/底极水"
+  },
+  {
+   "code": "vortex-grit-chamber",
+   "name": "旋流沉砂池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M16 26L112 26L112 96L16 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M20 46L108 46L108 92L20 92Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M20 46L108 46",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M20 92L42 112L86 112L108 92Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M52 70Q68 54 84 70Q70 86 56 74Q66 66 76 74",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M65 70A3 3 0 1 0 71 70A3 3 0 1 0 65 70Z",
+     "fill": "accent",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M8 40L16 40",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M12 40L40 40Q60 40 60 56",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M52 112L56 106L60 112ZM68 112L72 106L76 112Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 1
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 40,
+     "direction": "in"
+    },
+    {
+     "id": "grit",
+     "x": 64,
+     "y": 112,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "level",
+    "alarm"
+   ],
+   "note": "俯视圆形池+中心旋流叶轮+切线进水+锥底排砂"
+  },
+  {
+   "code": "fine-bubble-aeration",
+   "name": "微孔曝气系统",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M18 26L110 26L110 104L18 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M22 44L106 44L106 100L22 100Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M22 44L106 44",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M22 44L106 44L106 100L22 100Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M8 96L106 96",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M54 84A14 6 0 1 1 26 84A14 6 0 1 1 54 84ZM84 84A14 6 0 1 1 56 84A14 6 0 1 1 84 84ZM114 84A14 6 0 1 1 86 84A14 6 0 1 1 114 84Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M40 74L40 66M48 64L48 56M70 74L70 66M78 64L78 56M100 74L100 66M108 64L108 56",
+     "fill": "outline",
+     "stroke": "body",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M40 100L40 96M70 100L70 96M100 100L100 96",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "air",
+     "x": 8,
+     "y": 96,
+     "direction": "in"
+    },
+    {
+     "id": "in",
+     "x": 8,
+     "y": 52,
+     "direction": "in"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 52,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "airflow",
+    "do",
+    "alarm"
+   ],
+   "note": "曝气池剖面：底部曝气干管+两根支管+四只盘式曝气头，上方密排微小气泡"
+  },
+  {
+   "code": "surface-aerator",
+   "name": "表面曝气机",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "mixer",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M38 8L64 8A2 2 0 0 1 66 10L66 26A2 2 0 0 1 64 28L38 28A2 2 0 0 1 36 26L36 10A2 2 0 0 1 38 8Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M41 14L61 14M41 21L61 21",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M51 28L51 58",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s3",
+     "d": "M26 76Q51 60 76 76L84 84Q51 96 18 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M32 74L28 88M51 66L51 92M70 74L74 88",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M88 62Q96 52 104 60Q108 70 98 74",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M12 92L116 92L116 112L12 112Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M24 92L104 92",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 24,
+     "y": 112,
+     "direction": "in"
+    }
+   ],
+   "signals": [
+    "speed",
+    "do",
+    "alarm"
+   ],
+   "note": "倒伞形表曝机：电机+立轴+水面倒伞叶轮，四周翻起的飞溅水花"
+  },
+  {
+   "code": "sludge-conditioning-tank",
+   "name": "污泥调理池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M18 34L110 34L110 104L18 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M12 34L116 34",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M22 54L106 54L106 104L22 104Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M22 54L106 54",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M56 8L80 8L80 26L56 26Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M68 26L68 96",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M50 78L86 78M50 90L86 90",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M100 34L76 56",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M71.5 60A2.5 2.5 0 1 0 76.5 60A2.5 2.5 0 1 0 71.5 60Z",
+     "fill": "warm",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s9",
+     "d": "M22 72L40 72",
+     "fill": "outline",
+     "stroke": "body",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M8 64L18 64",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "in"
+    },
+    {
+     "id": "chemical",
+     "x": 100,
+     "y": 34,
+     "direction": "in"
+    }
+   ],
+   "signals": [
+    "level",
+    "dose",
+    "alarm"
+   ],
+   "note": "调理池：池内搅拌桨+斜插加药管（滴药），池壁有折流板"
+  },
+  {
+   "code": "biogas-desulfurizer",
+   "name": "沼气脱硫塔",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M38 20L90 20A4 4 0 0 1 94 24L94 102A4 4 0 0 1 90 106L38 106A4 4 0 0 1 34 102L34 24A4 4 0 0 1 38 20Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M38 44L90 44L90 54L38 54Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s2",
+     "d": "M38 62L90 62L90 72L38 72Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s3",
+     "d": "M38 80L90 80L90 90L38 90Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s4",
+     "d": "M44 38L84 38M44 38L44 44M56 38L56 44M68 38L68 44M80 38L80 44",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M44 54L44 62M84 54L84 62M44 72L44 80M84 72L84 80",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M8 96L34 96",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M64 20L64 10",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M44 106L84 106L78 118L50 118Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 98,
+     "direction": "in"
+    },
+    {
+     "id": "out",
+     "x": 64,
+     "y": 8,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "h2s",
+    "pressure",
+    "alarm"
+   ],
+   "note": "立式脱硫塔：三层填料带+喷淋管，底部进气顶部出气"
+  },
+  {
+   "code": "biogas-flare",
+   "name": "沼气火炬",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "blower",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M52 104L76 104L70 52L58 52Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M56 52L72 52L68 34L60 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M64 10Q74 24 70 32Q66 38 62 32Q58 24 54 32Q50 24 64 10Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M54 44L44 36M74 44L84 36",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M40 96L88 96L88 106L40 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M22 104L44 104",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M40 106L30 120M88 106L98 120M64 106L64 120",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M24 120L104 120",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 22,
+     "y": 104,
+     "direction": "in"
+    }
+   ],
+   "signals": [
+    "flame",
+    "pressure",
+    "alarm"
+   ],
+   "note": "地面火炬：竖直火炬筒+顶部三爪燃烧器与火焰，底部阻火器与进气"
+  },
+  {
+   "code": "belt-thickener",
+   "name": "带式浓缩机",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M23 30A11 11 0 1 0 45 30A11 11 0 1 0 23 30Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M83 30A11 11 0 1 0 105 30A11 11 0 1 0 83 30Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M31 30A3 3 0 1 0 37 30A3 3 0 1 0 31 30Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M91 30A3 3 0 1 0 97 30A3 3 0 1 0 91 30Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M34 19L94 19M34 41Q64 54 94 41",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M48 96A16 16 0 1 0 80 96A16 16 0 1 0 48 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M60 96A4 4 0 1 0 68 96A4 4 0 1 0 60 96Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M34 41L52 84M94 41L78 84",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M52 84A16 16 0 0 0 78 84",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M46.5 26A2.5 2.5 0 1 1 41.5 26A2.5 2.5 0 1 1 46.5 26ZM56.5 28A2.5 2.5 0 1 1 51.5 28A2.5 2.5 0 1 1 56.5 28ZM66.5 27A2.5 2.5 0 1 1 61.5 27A2.5 2.5 0 1 1 66.5 27ZM76.5 28A2.5 2.5 0 1 1 71.5 28A2.5 2.5 0 1 1 76.5 28ZM86.5 26A2.5 2.5 0 1 1 81.5 26A2.5 2.5 0 1 1 86.5 26Z",
+     "fill": "warm",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s10",
+     "d": "M98 62L112 62L106 70L98 70Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M22 114L106 114M34 80L34 114M94 80L94 114",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 34,
+     "y": 19,
+     "direction": "in"
+    },
+    {
+     "id": "sludge",
+     "x": 112,
+     "y": 66,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "speed",
+    "moisture",
+    "alarm"
+   ],
+   "note": "带式浓缩：上下两个滚筒张紧滤带（长条带+张力拖辊），滤带上有泥饼颗粒"
+  },
+  {
+   "code": "thermal-hydrolysis",
+   "name": "热水解单元",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "heat-exchanger",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M30 26L98 26A6 6 0 0 1 104 32L104 80A6 6 0 0 1 98 86L30 86A6 6 0 0 1 24 80L24 32A6 6 0 0 1 30 26Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M24 26L35 26L35 86L24 86Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s2",
+     "d": "M93 26L104 26L104 86L93 86Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s3",
+     "d": "M39 36L89 36M39 48L89 48M39 60L89 60M39 72L89 72",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M89 36L89 48M39 48L39 60M89 60L89 72",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M47 54A15 15 0 1 0 77 54A15 15 0 1 0 47 54Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "text": "T",
+     "x": 62,
+     "y": 59,
+     "fontSize": 12,
+     "fill": "body"
+    },
+    {
+     "id": "s7",
+     "d": "M88 26L88 8",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M79 8L97 8",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M8 88L24 88",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s10",
+     "d": "M104 88L120 88",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s11",
+     "d": "M24 96L104 96M40 96L40 108M88 96L88 108M34 108L94 108",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 88,
+     "direction": "in"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 88,
+     "direction": "out"
+    },
+    {
+     "id": "steam",
+     "x": 86,
+     "y": 8,
+     "direction": "in"
+    }
+   ],
+   "signals": [
+    "temperature",
+    "pressure",
+    "alarm"
+   ],
+   "note": "热水解：带隔热层的外壳内螺旋盘管，上方蒸汽进、下方泥进/出"
+  },
+  {
+   "code": "mvr-evaporator",
+   "name": "MVR 蒸发器",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "heat-exchanger",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M18 22A12 12 0 1 0 42 22A12 12 0 1 0 18 22Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M30 22L37 15M30 22L23 29",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M42 22L56 22L56 34",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M36 40L92 40L92 92L36 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M36 40L92 40L92 51L36 51Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M46 54L46 88M56 54L56 88M66 54L66 88M78 54L78 88",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M36 94L92 94L78 108L50 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M8 70L36 70",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M92 62L120 62",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s9",
+     "d": "M64 108L64 120",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 70,
+     "direction": "in"
+    },
+    {
+     "id": "vapor",
+     "x": 120,
+     "y": 62,
+     "direction": "out"
+    },
+    {
+     "id": "salt",
+     "x": 64,
+     "y": 120,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "temperature",
+    "pressure",
+    "alarm"
+   ],
+   "note": "MVR：顶部蒸汽压缩机（蜗壳+出口管）+中央竖管降膜蒸发器+底部结晶盐出"
+  },
+  {
+   "code": "crystallizer",
+   "name": "结晶器",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "tank",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M30 20L98 20L98 82L30 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M24 16L104 16L104 24L24 24Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M34 40L94 40L94 80L34 80Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M34 40L94 40",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M30 82L98 82L70 112L58 112Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M64 24L64 92",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M44 62L84 62M44 76L84 76",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s7",
+     "d": "M52 100L56 94L60 100ZM66 106L70 100L74 106Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M8 46L30 46",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 46,
+     "direction": "in"
+    },
+    {
+     "id": "slurry",
+     "x": 64,
+     "y": 112,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "level",
+    "temperature",
+    "alarm"
+   ],
+   "note": "结晶器：立式罐+锥底+罐内搅拌器+晶体颗粒沉淀于锥底"
+  },
+  {
+   "code": "odor-biofilter",
+   "name": "生物除臭滤池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M16 34L112 34L112 104L16 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M12 26L116 26L116 34L12 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M20 46L108 46L108 96L20 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s3",
+     "d": "M8 96L108 96",
+     "fill": "outline",
+     "stroke": "accentDim",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s4",
+     "d": "M46 10L82 10L82 26L46 26Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M56 10L56 26M62 10L62 26M68 10L68 26",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M46 26L46 34M82 26L82 34",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M30 54A4 4 0 1 1 22 54A4 4 0 1 1 30 54ZM46 50A5 5 0 1 1 36 50A5 5 0 1 1 46 50ZM64 56A4 4 0 1 1 56 56A4 4 0 1 1 64 56ZM82 52A5 5 0 1 1 72 52A5 5 0 1 1 82 52ZM100 58A4 4 0 1 1 92 58A4 4 0 1 1 100 58Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M36 70A5 5 0 1 1 26 70A5 5 0 1 1 36 70ZM56 74A4 4 0 1 1 48 74A4 4 0 1 1 56 74ZM76 70A5 5 0 1 1 66 70A5 5 0 1 1 76 70ZM96 76A4 4 0 1 1 88 76A4 4 0 1 1 96 76Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    }
+   ],
+   "ports": [
+    {
+     "id": "air",
+     "x": 8,
+     "y": 96,
+     "direction": "in"
+    },
+    {
+     "id": "out",
+     "x": 82,
+     "y": 16,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "h2s",
+    "pressure",
+    "alarm"
+   ],
+   "note": "敞口滤池：上层有机滤料颗粒层+底部布气花管+顶部加盖与排风"
+  },
+  {
+   "code": "chlorine-dosing-panel",
+   "name": "加氯装置",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "tank",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M29 10L99 10A3 3 0 0 1 102 13L102 51A3 3 0 0 1 99 54L29 54A3 3 0 0 1 26 51L26 13A3 3 0 0 1 29 10Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M37 32A13 13 0 1 0 63 32A13 13 0 1 0 37 32Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M65 32A13 13 0 1 0 91 32A13 13 0 1 0 65 32Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M50 32L57 24M78 32L85 24",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M48 32A2 2 0 1 0 52 32A2 2 0 1 0 48 32Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M76 32A2 2 0 1 0 80 32A2 2 0 1 0 76 32Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M40 66L40 58L52 58L52 66M76 66L76 58L88 58L88 66",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M8 76L120 76",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M44 76L44 92M84 76L84 92",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M36 92L46 92A10 10 0 0 1 56 102L56 102A10 10 0 0 1 46 112L36 112A10 10 0 0 1 26 102L26 102A10 10 0 0 1 36 92Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M82 92L92 92A10 10 0 0 1 102 102L102 102A10 10 0 0 1 92 112L82 112A10 10 0 0 1 72 102L72 102A10 10 0 0 1 82 92Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M54 96L58 96L58 108L54 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 1.5
+    },
+    {
+     "id": "s12",
+     "d": "M44 84L84 84",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 76,
+     "direction": "in"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 76,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "residual",
+    "flow",
+    "alarm"
+   ],
+   "note": "加氯撬：柜体上双真空加氯机（两只圆形流量计），下方计量泵与出药管，柜底两只氯瓶"
+  }
+ ]
+}

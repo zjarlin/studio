@@ -1,0 +1,1512 @@
+{
+ "batch": "batch2",
+ "group": "pipes",
+ "symbols": [
+  {
+   "code": "weld-neck-flange",
+   "name": "对焊法兰",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 58L40 58L40 76L6 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M122 58L88 58L88 76L122 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M30 46Q42 40 46 36M30 88Q42 94 46 98M98 46Q86 40 82 36M98 88Q86 94 82 98",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M46 34L60 34L60 98L46 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M68 34L82 34L82 98L68 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M60 40L68 40L68 92L60 92Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M52 42L76 42M52 90L76 90",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M6 67L46 67M82 67L122 67",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 67,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 67,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "两侧直管带锥形焊颈过渡到法兰盘，中间夹垫片、贯穿螺栓"
+  },
+  {
+   "code": "concentric-reducer",
+   "name": "同心异径管",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 34L40 34L92 52L122 52L122 78L92 78L40 94L6 94Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M6 42L6 86M122 54L122 76",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s2",
+     "d": "M46 62L88 56M46 68L88 74",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M14 64L114 64M106 59L114 64L106 69",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M16 56L30 56M16 72L30 72",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [],
+   "note": "左右两端法兰 + 关于轴线对称的锥形收缩段，收缩内部画两条导流线"
+  },
+  {
+   "code": "eccentric-reducer",
+   "name": "偏心异径管",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 36L44 36L96 60L122 60L122 88L6 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M6 44L6 80M122 62L122 82",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s2",
+     "d": "M48 68L92 62M48 76L92 74",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M14 62L112 62M104 57L112 62L104 67",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M12 88L116 88",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M14 82L34 82M14 86L34 86",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 70,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [],
+   "note": "底边保持同一水平（平底），仅上表面斜收缩，避免积气"
+  },
+  {
+   "code": "elbow-90",
+   "name": "90 度弯头",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M54 30L54 58Q54 86 82 86L104 86",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 32
+    },
+    {
+     "id": "s1",
+     "d": "M54 30L54 58Q54 86 82 86L104 86",
+     "fill": "none",
+     "stroke": "body",
+     "strokeWidth": 28
+    },
+    {
+     "id": "s2",
+     "d": "M34 34L74 34L74 22L34 22Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M96 66L108 66L108 106L96 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M54 44L54 58Q54 74 70 74L84 74",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M78 68L86 74L78 80",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M54 30L54 40M44 22L44 34M64 22L64 34",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 54,
+     "y": 22,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 108,
+     "y": 86,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [],
+   "note": "大半径 90 度弯头：竖直进、水平出，两端带法兰盘与流向箭头"
+  },
+  {
+   "code": "elbow-45",
+   "name": "45 度弯头",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M24 88L60 88L100 48",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 32
+    },
+    {
+     "id": "s1",
+     "d": "M24 88L60 88L100 48",
+     "fill": "none",
+     "stroke": "body",
+     "strokeWidth": 28
+    },
+    {
+     "id": "s2",
+     "d": "M14 68L30 68L30 108L14 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M92 24L114 46L102 58L80 36Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M34 88L58 88L88 58",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M82 52L90 58L84 66",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M44 74L58 88M30 68L30 108",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 22,
+     "y": 88,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 104,
+     "y": 44,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [],
+   "note": "水平进、45 度斜出：弯角 45°，斜口配斜置法兰盘"
+  },
+  {
+   "code": "reducing-cross",
+   "name": "异径四通",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 54L122 54L122 74L6 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M46 54L46 26L78 26L78 54Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M54 74L54 104L70 104L70 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M34 26L92 26L92 18L34 18Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M46 104L78 104L78 112L46 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M6 44L6 84M122 44L122 84",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M14 64L112 64M106 59L114 64L106 69",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M62 30L62 20M62 96L62 110",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M40 48L84 48M40 80L84 80",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "branch-top",
+     "x": 62,
+     "y": 18,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "branch-bottom",
+     "x": 62,
+     "y": 112,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [],
+   "note": "水平主管全径，上支管大、下支管小，四端均带法兰"
+  },
+  {
+   "code": "blind-pipe-cap",
+   "name": "盲管帽",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 50L92 50L92 78L6 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M88 42L104 42L104 86L88 86Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M104 46L116 46L116 82L104 82Z",
+     "fill": "body",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M104 54L104 74M110 54L110 74",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M92 38L108 38M92 90L108 90",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M110 82L110 96",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M104 96L116 96",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M12 64L86 64",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M6 44L6 84",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    }
+   ],
+   "signals": [],
+   "note": "管端焊接法兰 + 加厚盲板端盖，端盖外缘带螺栓与排气小塞"
+  },
+  {
+   "code": "pipe-spool",
+   "name": "管段",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 52L116 52L116 76L12 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M12 42L26 42L26 86L12 86Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M102 42L116 42L116 86L102 86Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M44 52L44 76M84 52L84 76",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M58 76L58 92M70 76L70 92M50 94L78 94L78 102L50 102Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M18 64L108 64M100 59L108 64L100 69",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M44 40L84 40",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 12,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 116,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [],
+   "note": "带两端法兰的预制管段：管体、两道环焊缝、中间支墩与标签位"
+  },
+  {
+   "code": "orifice-flange",
+   "name": "法兰孔板",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 54L44 54L44 74L6 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M84 54L122 54L122 74L84 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M44 40L56 40L56 88L44 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M72 40L84 40L84 88L72 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M58 46L70 46L70 82L58 82Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M64 62A4 4 0 1 1 56 62A4 4 0 1 1 64 62Z",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M50 40L50 28L62 28M78 40L78 28L66 28",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M56 12L72 12L72 28L56 28Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M12 64L118 64M110 59L118 64L110 69",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "tap-hi",
+     "x": 50,
+     "y": 28,
+     "direction": "out",
+     "medium": "signal"
+    }
+   ],
+   "signals": [
+    "dp"
+   ],
+   "note": "两片法兰夹一块孔板，板中心有锐孔，上下游各引一根取压管到差压表"
+  },
+  {
+   "code": "conical-strainer",
+   "name": "锥形过滤器",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 56L34 56L100 38L100 90L34 72L6 72Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M100 56L122 56L122 74L100 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M40 46L52 66M54 44L66 70M68 42L80 74M82 40L94 78",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M6 48L6 80M116 48L116 82",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s4",
+     "d": "M62 88L62 104L78 104L78 88",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M56 104L84 104",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M12 64L108 64M100 59L108 64L100 69",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 65,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "drain",
+     "x": 70,
+     "y": 104,
+     "direction": "out",
+     "medium": "waste"
+    }
+   ],
+   "signals": [
+    "dp"
+   ],
+   "note": "管内锥形滤网：大端迎水、锥面向下游收缩，壳体下部带排污口"
+  },
+  {
+   "code": "pipe-compensator",
+   "name": "管道补偿器",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 50L76 50L76 78L6 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M62 40L118 40L118 88L62 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M70 40L70 88M78 40L78 88M86 40L86 88",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M6 42L6 86M118 46L118 82",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s4",
+     "d": "M88 28L110 28M96 22L88 28L96 34M110 22L118 28L110 34",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M14 64L112 64",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M118 62L124 62M124 56L124 68",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "travel"
+   ],
+   "note": "套筒式补偿器：内管插入外套，多道填料环密封，上方双向行程箭头"
+  },
+  {
+   "code": "dismantling-joint",
+   "name": "传力接头",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 54L50 54L50 76L6 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M78 54L122 54L122 76L78 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M48 38L62 38L62 92L48 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M66 38L80 38L80 92L66 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M58 44L70 44L70 86L58 86Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M44 30L84 30M44 100L84 100",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M44 24L44 36M78 24L78 36M44 94L44 106M78 94L78 106",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s7",
+     "d": "M12 65L118 65",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 65,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 65,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [],
+   "note": "两片法兰之间用上下两根长拉杆（螺母锁紧）传力，拆装时不需顶推管道"
+  },
+  {
+   "code": "rubber-expansion-joint",
+   "name": "橡胶膨胀节",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 44L40 44C56 20 72 20 88 44L116 44L116 84L88 84C72 108 56 108 40 84L12 84Z",
+     "fill": "body",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M6 38L20 38L20 90L6 90Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M108 38L122 38L122 90L108 90Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M38 40L38 88M90 40L90 88",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 5
+    },
+    {
+     "id": "s4",
+     "d": "M44 40C56 26 72 26 84 40M44 88C56 102 72 102 84 88",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M16 64L112 64M104 59L112 64L104 69",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [],
+   "note": "橡胶单球体：中间外鼓的橡胶球，两端翻边由卡箍压板锁在法兰上"
+  },
+  {
+   "code": "pipe-sediment-trap",
+   "name": "沉渣井",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 34L122 34L122 58L6 58Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M40 58L88 58L88 112L40 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M44 86L84 86L84 108L44 108Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M48 82Q56 88 64 82Q72 88 80 82",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M32 112L96 112",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M52 116L52 124M76 116L76 124",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M12 46L116 46M108 41L116 46L108 51",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M40 70L88 70",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 46,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 46,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "sludge",
+     "x": 64,
+     "y": 124,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "level"
+   ],
+   "note": "主管下方接一段扩大井室，流速降低使沉渣落底，井底带积泥与清掏法兰"
+  },
+  {
+   "code": "pipe-manhole",
+   "name": "管道人孔",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 62L122 62L122 86L6 86Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M48 62L48 36L80 36L80 62Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M42 22L86 22L86 36L42 36Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M50 26L50 32M58 26L58 32M66 26L66 32M74 26L74 32",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M46 16L82 16",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M64 16L64 22",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M12 74L116 74M108 69L116 74L108 79",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M6 56L6 92M122 56L122 92",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 74,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 74,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "access",
+     "x": 64,
+     "y": 16,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [],
+   "note": "管顶开短颈法兰人孔，盲盖用一圈螺栓把紧并带提手，供人员/工具进入"
+  },
+  {
+   "code": "test-connection",
+   "name": "试压接头",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 64L122 64L122 88L6 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M30 64L30 44L50 44L50 64Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M30 34L50 34L50 44L30 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M24 24L56 24L56 34L24 34Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M90 64L90 52",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M99 40A9 9 0 1 1 81 40A9 9 0 1 1 99 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M90 40L96 34",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M81 52L99 52",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M12 76L116 76M108 71L116 76L108 81",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 76,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 76,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "test",
+     "x": 40,
+     "y": 24,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "pressure"
+   ],
+   "note": "主管上引出的短接：快装堵头 + 压力表，用于管道试压与放空"
+  },
+  {
+   "code": "drain-funnel",
+   "name": "排水漏斗",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M30 20L98 20L74 60L54 60Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M26 16L102 16L102 22L26 22Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M40 30L88 30M48 40L80 40M56 50L72 50",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M56 60L72 60L72 82L56 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M44 82L84 82L84 100L44 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M50 86L50 98M58 86L58 98M66 86L66 98M74 86L74 98",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M64 26L64 52",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M36 104L92 104",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 16,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 64,
+     "y": 100,
+     "direction": "out",
+     "medium": "waste"
+    }
+   ],
+   "signals": [],
+   "note": "敞口漏斗（带滤网）+ 短颈尾管 + 地漏底座：上不接死、留空气间隙"
+  },
+  {
+   "code": "cleanout",
+   "name": "清扫口",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 62L104 62L104 86L6 86Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M44 62L44 42L78 42L78 62Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M38 24L84 24L84 42L38 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M46 28L46 38M56 28L56 38M66 28L66 38M76 28L76 38",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M58 16L76 16",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M66 16L66 24",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M104 40L118 40L118 108L104 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M108 46L114 54M108 58L114 66M108 70L114 78M108 82L114 90",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M12 74L100 74M92 69L100 74L92 79",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 74,
+     "direction": "in",
+     "medium": "waste"
+    },
+    {
+     "id": "out",
+     "x": 104,
+     "y": 74,
+     "direction": "out",
+     "medium": "waste"
+    },
+    {
+     "id": "cleanout",
+     "x": 61,
+     "y": 16,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [],
+   "note": "立管端部偏出一个清扫口：带扳手棱的螺纹堵头，贴墙安装"
+  }
+ ]
+}

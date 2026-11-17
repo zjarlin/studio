@@ -2,16 +2,47 @@
 //
 // 拆出来是因为 `--check` 只能证明「产物与生成器一致」，证明不了「产物里的内容真的等于夹具」。
 // 校验脚本必须能独立复算 content / digest / id，否则生成器写错了两边一起错，检查照样全绿。
+//
+// 分批：每批图元是一份独立夹具 + 一份独立迁移，身份区间不重叠。
+// 已应用的迁移不可再改，所以「加一批图元」永远是新增一个批次，不是改第一批。
 import { createHash } from 'node:crypto'
 
 /** 资产 id 与历史 id 成对分配（历史 = 资产 + 1），改前缀等于改身份。 */
 export const ASSET_ID_BASE = 681511170000000001n
+/** 第二批身份起点：与第一批的 254×2 区间（…001–…508）错开，留出余量后从 …1001 起。 */
+export const BATCH2_ID_BASE = 681511170000001001n
 /** SQLite 单条 INSERT 的行数上限：SQLITE_MAX_COMPOUND_SELECT 默认 500，这里留足余量。 */
 export const SQLITE_ROWS_PER_INSERT = 50
 /** 图库上限（后端 ScadaAssetStore 同步校验）：种子超过它说明该改上限而不是静默截断。 */
 export const CATALOG_LIMIT = 1000
 
 export const MIGRATION_NAME = 'V20261117_010000__seed_industrial_symbols.sql'
+export const BATCH2_MIGRATION_NAME = 'V20261118_010000__seed_industrial_symbols_batch2.sql'
+
+/**
+ * 批次清单：生成器、文本复算、SQLite 端到端都按这张表遍历，加一批只改这里。
+ *
+ * - `fixture` 是 studio 内的相对路径（同一份路径出现在迁移头部注释里，便于回溯）；
+ * - `tempTable` / `dollarTag` 每批独立，避免「同一连接里连跑两批」时互相踩名。
+ */
+export const SEED_BATCHES = [
+  {
+    id: 1,
+    fixture: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json',
+    migration: MIGRATION_NAME,
+    idBase: ASSET_ID_BASE,
+    tempTable: 'industrial_symbols_seed',
+    dollarTag: '$industrial_symbols$'
+  },
+  {
+    id: 2,
+    fixture: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch2.json',
+    migration: BATCH2_MIGRATION_NAME,
+    idBase: BATCH2_ID_BASE,
+    tempTable: 'industrial_symbols_seed_batch2',
+    dollarTag: '$industrial_symbols_batch2$'
+  }
+]
 
 /**
  * 内容列只保留协议字段，重排成固定键序，保证输出字节稳定。
@@ -41,8 +72,10 @@ export function digestOf(text) {
  * 把夹具展开成种子行：身份、内容、摘要、字节数一次算全。
  * 夹具本身不合法（空、超上限、code 重复、缺中文名、含 SQL 敏感字符）时直接抛错——
  * 这些条件在生成期就该拦下，而不是等迁移执行到一半才炸。
+ *
+ * `idBase` 省略时按第一批的身份区间，兼容既有调用点。
  */
-export function loadRows(symbols) {
+export function loadRows(symbols, idBase = ASSET_ID_BASE) {
   if (!Array.isArray(symbols) || symbols.length === 0) throw new Error('图元 fixture 为空')
   if (symbols.length > CATALOG_LIMIT) throw new Error(`图元数量 ${symbols.length} 超过图库上限 ${CATALOG_LIMIT}`)
   const seen = new Set()
@@ -62,8 +95,8 @@ export function loadRows(symbols) {
       content,
       bytes,
       digest: digestOf(content),
-      assetId: ASSET_ID_BASE + BigInt(index) * 2n,
-      changeId: ASSET_ID_BASE + BigInt(index) * 2n + 1n
+      assetId: idBase + BigInt(index) * 2n,
+      changeId: idBase + BigInt(index) * 2n + 1n
     }
   })
 }

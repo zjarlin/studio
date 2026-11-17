@@ -1,4 +1,4 @@
-// 图元「定义」本身是数据，不是代码：254 条工业图元的几何随 iot-scada 的迁移种入数据库
+// 图元「定义」本身是数据，不是代码：工业图元的几何随 iot-scada 的迁移分批种入数据库
 // （iot_scada_asset, kind='SYMBOL'），运行时由宿主按 assets 注入 catalog。
 // 本模块只保留协议：分类/状态常量、合法性校验与查找工具。
 import * as htmlSymbolModule from '../template/html-symbol.mjs'

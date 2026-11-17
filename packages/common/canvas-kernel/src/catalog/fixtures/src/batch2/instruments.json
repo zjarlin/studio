@@ -1,0 +1,414 @@
+{
+  "batch": "batch2",
+  "group": "instruments",
+  "symbols": [
+    {
+      "code": "ph-transmitter",
+      "name": "pH 变送器",
+      "category": "instruments",
+      "note": "表盘式pH变送器：圆表圈+pH 字样+下部玻璃电极探针，顶部到控制室的信号线",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><circle cx=\"64\" cy=\"48\" r=\"32\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"48\" r=\"24\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 40 48 H 46 M 46 32 L 50 36 M 64 24 V 30 M 78 32 L 82 36 M 88 48 H 82\" stroke=\"#64748b\" stroke-width=\"2\"/><text x=\"64\" y=\"57\" font-size=\"18\" fill=\"#0f172a\" text-anchor=\"middle\">pH</text><rect x=\"56\" y=\"80\" width=\"16\" height=\"10\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 60 90 H 68 V 104 Q 68 112 64 116 Q 60 112 60 104 Z\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 8 V 16\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        },
+        {
+          "id": "sig",
+          "x": 64,
+          "y": 8,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "turbidity-transmitter",
+      "name": "浊度变送器",
+      "category": "instruments",
+      "note": "流通池式浊度变送器：方形流通腔+中下部搅拌/散射杂质点+顶部变送器盒与显示窗",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"18\" y=\"30\" width=\"92\" height=\"60\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"22\" y=\"52\" width=\"84\" height=\"34\" fill=\"#0e7490\"/><path d=\"M 22 52 H 106\" stroke=\"#38bdf8\" stroke-width=\"2\"/><rect x=\"24\" y=\"62\" width=\"12\" height=\"14\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"92\" y=\"62\" width=\"12\" height=\"14\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 36 69 H 92\" stroke=\"#38bdf8\" stroke-width=\"3\"/><circle cx=\"52\" cy=\"69\" r=\"3\" fill=\"#94a3b8\"/><circle cx=\"64\" cy=\"73\" r=\"2.5\" fill=\"#94a3b8\"/><circle cx=\"76\" cy=\"66\" r=\"2.5\" fill=\"#94a3b8\"/><rect x=\"46\" y=\"12\" width=\"36\" height=\"18\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 30 V 40 M 64 40 L 58 46 M 64 40 L 70 46\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 8 90 H 108\" stroke=\"#334155\" stroke-width=\"4\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 64,
+          "direction": "in"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 64,
+          "direction": "out"
+        },
+        {
+          "id": "sig",
+          "x": 64,
+          "y": 8,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "ultrasonic-level-transmitter",
+      "name": "超声波液位变送器",
+      "category": "instruments",
+      "note": "容器顶装式：表头+喇叭形换能器向下，四道声波弧线打到液面",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"46\" y=\"12\" width=\"36\" height=\"22\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"52\" y=\"18\" width=\"24\" height=\"10\" fill=\"#94a3b8\"/><path d=\"M 52 34 H 76 L 88 48 H 40 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 58 Q 64 70 84 58\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 38 72 Q 64 88 90 72\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 24 90 H 104 V 108 H 24 Z\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 90 H 104\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "radar-level-transmitter",
+      "name": "雷达液位变送器",
+      "category": "instruments",
+      "note": "雷达液位计：加密表头+平板天线（横向窄矩形）+三道笔直雷达波束打到液面",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"26\" y=\"44\" width=\"76\" height=\"60\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 20 44 H 108\" stroke=\"#0f172a\" stroke-width=\"4\"/><rect x=\"28\" y=\"76\" width=\"72\" height=\"24\" fill=\"#0e7490\"/><path d=\"M 28 76 H 100\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"48\" y=\"10\" width=\"32\" height=\"20\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"40\" y=\"30\" width=\"48\" height=\"8\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 50 38 V 74 M 78 38 V 74\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 50 74 L 64 80 L 78 74\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"2\"/><path d=\"M 106 60 H 114 M 106 70 H 114\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "electromagnetic-flow-meter",
+      "name": "电磁流量计",
+      "category": "instruments",
+      "note": "管段式电磁流量计：两只线圈方块夹住管道，中间测量管+上装变送器盒",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><line x1=\"8\" y1=\"68\" x2=\"120\" y2=\"68\" stroke=\"#334155\" stroke-width=\"4\"/><rect x=\"42\" y=\"46\" width=\"44\" height=\"44\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"64\" y=\"76\" font-size=\"20\" fill=\"#0f172a\" text-anchor=\"middle\">E</text><rect x=\"26\" y=\"52\" width=\"14\" height=\"32\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"88\" y=\"52\" width=\"14\" height=\"32\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 56 V 62 M 30 66 V 72 M 30 76 V 82 M 94 56 V 62 M 94 66 V 72 M 94 76 V 82\" stroke=\"#38bdf8\" stroke-width=\"2\"/><rect x=\"40\" y=\"10\" width=\"48\" height=\"18\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 28 V 46\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 64,
+          "direction": "in"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 64,
+          "direction": "out"
+        },
+        {
+          "id": "sig",
+          "x": 64,
+          "y": 12,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "vortex-flow-meter",
+      "name": "涡街流量计",
+      "category": "instruments",
+      "note": "涡街流量计：管段中间三角旋涡发生体+交错排列的卡门涡街点列",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><line x1=\"8\" y1=\"68\" x2=\"120\" y2=\"68\" stroke=\"#334155\" stroke-width=\"4\"/><rect x=\"34\" y=\"46\" width=\"60\" height=\"44\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 46 L 56 68 L 44 90 Z\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"68\" cy=\"58\" r=\"3.5\" fill=\"#38bdf8\"/><circle cx=\"68\" cy=\"78\" r=\"3.5\" fill=\"#38bdf8\"/><circle cx=\"80\" cy=\"68\" r=\"3.5\" fill=\"#38bdf8\"/><circle cx=\"92\" cy=\"58\" r=\"3\" fill=\"#38bdf8\"/><circle cx=\"92\" cy=\"78\" r=\"3\" fill=\"#38bdf8\"/><rect x=\"44\" y=\"10\" width=\"40\" height=\"18\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 28 V 46\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 64,
+          "direction": "in"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 64,
+          "direction": "out"
+        },
+        {
+          "id": "sig",
+          "x": 64,
+          "y": 12,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "coriolis-mass-flow-meter",
+      "name": "质量流量计",
+      "category": "instruments",
+      "note": "科氏质量流量计：U 形（双弯管）测量管环绕管道，管顶两侧各一个振动驱动",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><line x1=\"8\" y1=\"70\" x2=\"120\" y2=\"70\" stroke=\"#334155\" stroke-width=\"4\"/><rect x=\"44\" y=\"52\" width=\"40\" height=\"36\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 50 52 V 34 Q 50 20 64 20 Q 78 20 78 34 V 52\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 56 52 V 38 Q 56 28 64 28 Q 72 28 72 38 V 52\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><rect x=\"44\" y=\"30\" width=\"7\" height=\"10\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"1.5\"/><rect x=\"77\" y=\"30\" width=\"7\" height=\"10\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"1.5\"/><path d=\"M 50 88 V 100 M 78 88 V 100\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 100 H 84\" stroke=\"#0f172a\" stroke-width=\"3\"/><text x=\"64\" y=\"76\" font-size=\"10\" fill=\"#0f172a\" text-anchor=\"middle\">M</text><circle cx=\"64\" cy=\"88\" r=\"3\" fill=\"#0e7490\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 64,
+          "direction": "in"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 64,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "thermal-mass-flow-meter",
+      "name": "热式质量流量计",
+      "category": "instruments",
+      "note": "热式质量流量计：保温管段上两只插入式探头（加热+测温），管段外侧有热辐射刻线",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><line x1=\"8\" y1=\"74\" x2=\"120\" y2=\"74\" stroke=\"#334155\" stroke-width=\"4\"/><rect x=\"30\" y=\"58\" width=\"68\" height=\"32\" rx=\"3\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 58 V 40 M 84 58 V 40\" stroke=\"#334155\" stroke-width=\"5\"/><rect x=\"34\" y=\"26\" width=\"22\" height=\"16\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"74\" y=\"26\" width=\"22\" height=\"16\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 90 H 88\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 46 14 V 20 M 54 14 V 20 M 62 14 V 20 M 70 14 V 20 M 78 14 V 20 M 86 14 V 20\" stroke=\"#fbbf24\" stroke-width=\"2\"/><path d=\"M 14 84 H 28 M 100 84 H 114\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 64,
+          "direction": "in"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 64,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "oval-gear-flow-meter",
+      "name": "椭圆齿轮流量计",
+      "category": "instruments",
+      "note": "容积式：壳体内两只相互啮合的椭圆齿轮（各一条长轴）",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><line x1=\"8\" y1=\"66\" x2=\"120\" y2=\"66\" stroke=\"#334155\" stroke-width=\"4\"/><rect x=\"30\" y=\"34\" width=\"68\" height=\"58\" rx=\"4\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><ellipse cx=\"46\" cy=\"58\" rx=\"14\" ry=\"19\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\" transform=\"rotate(-25 46 58)\"/><ellipse cx=\"82\" cy=\"58\" rx=\"14\" ry=\"19\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\" transform=\"rotate(25 82 58)\"/><path d=\"M 46 40 V 76 M 82 40 V 76\" stroke=\"#64748b\" stroke-width=\"2\"/><circle cx=\"46\" cy=\"58\" r=\"3\" fill=\"#0f172a\"/><circle cx=\"82\" cy=\"58\" r=\"3\" fill=\"#0f172a\"/><path d=\"M 38 86 H 90\" stroke=\"#38bdf8\" stroke-width=\"2\"/><rect x=\"48\" y=\"10\" width=\"32\" height=\"12\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 22 V 34\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"6\" y=\"60\" width=\"4\" height=\"12\" fill=\"#94a3b8\"/><rect x=\"118\" y=\"60\" width=\"4\" height=\"12\" fill=\"#94a3b8\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 8,
+          "y": 64,
+          "direction": "in"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 64,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "gauge-pressure-transmitter",
+      "name": "表压变送器",
+      "category": "instruments",
+      "note": "压力表：圆表盘+刻度弧+指针+下方引压管与接头",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"34\" y=\"18\" width=\"60\" height=\"44\" rx=\"3\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"42\" y=\"26\" width=\"44\" height=\"26\" fill=\"#0e7490\"/><path d=\"M 46 46 L 54 38 L 62 44 L 70 34 L 82 40\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><text x=\"64\" y=\"76\" font-size=\"11\" fill=\"#0f172a\" text-anchor=\"middle\">G</text><rect x=\"56\" y=\"62\" width=\"16\" height=\"18\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 80 H 84 V 88 H 44 Z\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 64 88 V 116\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 50 116 H 78\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 64 18 V 8\" stroke=\"#64748b\" stroke-width=\"3\"/></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "bimetal-thermometer",
+      "name": "双金属温度计",
+      "category": "instruments",
+      "note": "双金属温度计：圆表盘内有螺旋双金属弹簧，长杆向下插入管道",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"40\" y=\"8\" width=\"48\" height=\"32\" rx=\"3\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 46 30 H 82\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 50 30 V 20 M 58 30 V 16 M 66 30 V 22 M 74 30 V 18\" stroke=\"#fbbf24\" stroke-width=\"3\"/><path d=\"M 64 40 V 50\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"52\" y=\"48\" width=\"24\" height=\"10\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 58 V 110\" stroke=\"#334155\" stroke-width=\"5\"/><rect x=\"58\" y=\"108\" width=\"12\" height=\"8\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"1.5\"/><path d=\"M 86 14 L 94 8\" stroke=\"#38bdf8\" stroke-width=\"2\"/><text x=\"64\" y=\"14\" font-size=\"9\" fill=\"#0f172a\" text-anchor=\"middle\">T</text></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "rtd-transmitter",
+      "name": "热电阻变送器",
+      "category": "instruments",
+      "note": "热电阻：保护套管（直杆）+顶部接线盒+盒内的 Pt100 电阻绕线符号",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"44\" y=\"10\" width=\"40\" height=\"24\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"52\" y=\"16\" width=\"24\" height=\"12\" fill=\"#94a3b8\"/><path d=\"M 64 34 V 42\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"52\" y=\"42\" width=\"24\" height=\"10\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 52 V 62 M 58 68 L 70 62 L 58 56\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 64 56 V 62\" stroke=\"none\"/><path d=\"M 64 68 V 112\" stroke=\"#334155\" stroke-width=\"5\"/><rect x=\"58\" y=\"106\" width=\"12\" height=\"10\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"1.5\"/><text x=\"64\" y=\"29\" font-size=\"10\" fill=\"#0f172a\" text-anchor=\"middle\">Pt</text></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "thermocouple-transmitter",
+      "name": "热电偶变送器",
+      "category": "instruments",
+      "note": "热电偶：带螺纹接头的保护套管+热端接点，顶部为变送器盒与补偿导线",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"44\" y=\"8\" width=\"40\" height=\"22\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"50\" y=\"13\" width=\"28\" height=\"12\" fill=\"#94a3b8\"/><path d=\"M 54 30 L 60 40 M 74 30 L 68 40\" stroke=\"#64748b\" stroke-width=\"3\"/><path d=\"M 60 40 V 100 L 64 108 L 68 100 V 40\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\" stroke-linejoin=\"round\"/><circle cx=\"64\" cy=\"104\" r=\"6\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><text x=\"64\" y=\"24\" font-size=\"9\" fill=\"#e2e8f0\" text-anchor=\"middle\">TC</text></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "guided-wave-radar-level",
+      "name": "导波雷达液位计",
+      "category": "instruments",
+      "note": "导波雷达：表头+竖直导波杆（一直在液面上）到底部配重",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"30\" y=\"32\" width=\"68\" height=\"56\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 32 H 104\" stroke=\"#0f172a\" stroke-width=\"4\"/><rect x=\"30\" y=\"70\" width=\"68\" height=\"18\" fill=\"#0e7490\"/><path d=\"M 30 70 H 98\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"46\" y=\"8\" width=\"36\" height=\"20\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"38\" y=\"26\" width=\"52\" height=\"6\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><line x1=\"64\" y1=\"32\" x2=\"64\" y2=\"104\" stroke=\"#334155\" stroke-width=\"4\"/><rect x=\"54\" y=\"104\" width=\"20\" height=\"8\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 92 26 Q 104 46 98 66 Q 92 84 100 104\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\" stroke-dasharray=\"4 3\"/><text x=\"64\" y=\"21\" font-size=\"9\" fill=\"#0f172a\" text-anchor=\"middle\">GWR</text></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "capacitance-level-switch",
+      "name": "电容式液位开关",
+      "category": "instruments",
+      "note": "电容式液位开关：外壳+两根平行极板（电容符号），下方探杆",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"34\" y=\"14\" width=\"60\" height=\"22\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"42\" y=\"20\" width=\"44\" height=\"10\" fill=\"#94a3b8\"/><path d=\"M 64 36 V 52\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"50\" y=\"50\" width=\"28\" height=\"10\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 60 V 102\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 54 104 H 74\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 64 104 V 114\" stroke=\"#334155\" stroke-width=\"4\"/><rect x=\"20\" y=\"60\" width=\"26\" height=\"8\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"1.5\"/><rect x=\"82\" y=\"60\" width=\"26\" height=\"8\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"1.5\"/><path d=\"M 46 64 H 50 M 78 64 H 82\" stroke=\"#38bdf8\" stroke-width=\"2\"/><text x=\"64\" y=\"46\" font-size=\"9\" fill=\"#0f172a\" text-anchor=\"middle\">C</text><path d=\"M 24 96 H 36 M 92 96 H 104\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "vibrating-fork-level-switch",
+      "name": "音叉液位开关",
+      "category": "instruments",
+      "note": "音叉液位开关：壳体上画 U 形音叉（两个叉股），旁有振动符号",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"38\" y=\"14\" width=\"52\" height=\"24\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"46\" y=\"20\" width=\"36\" height=\"10\" fill=\"#94a3b8\"/><path d=\"M 58 38 L 46 74 M 70 38 L 82 74\" stroke=\"#334155\" stroke-width=\"6\"/><path d=\"M 46 70 V 96 M 82 70 V 96\" stroke=\"#334155\" stroke-width=\"6\"/><path d=\"M 52 38 H 76\" stroke=\"#334155\" stroke-width=\"6\"/><path d=\"M 92 44 Q 102 56 92 68\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 100 36 Q 116 56 100 76\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 58 100 H 70\" stroke=\"#334155\" stroke-width=\"4\"/><text x=\"64\" y=\"32\" font-size=\"9\" fill=\"#0f172a\" text-anchor=\"middle\">VS</text></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "ammonia-gas-detector",
+      "name": "氨气探测器",
+      "category": "instruments",
+      "note": "气体探测器：防爆壳体+下方不锈钢催化燃烧探头+三层气体扩散波纹+上方三色报警灯",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"38\" y=\"34\" width=\"52\" height=\"40\" rx=\"4\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"44\" y=\"40\" width=\"40\" height=\"16\" fill=\"#94a3b8\"/><circle cx=\"64\" cy=\"14\" r=\"6\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 20 V 34\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 42 64 H 86\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 52 74 H 76\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 64 74 V 102\" stroke=\"#334155\" stroke-width=\"3\"/><rect x=\"56\" y=\"100\" width=\"16\" height=\"10\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"52\" cy=\"108\" r=\"2\" fill=\"#38bdf8\"/><circle cx=\"64\" cy=\"114\" r=\"2\" fill=\"#38bdf8\"/><circle cx=\"76\" cy=\"108\" r=\"2\" fill=\"#38bdf8\"/><text x=\"64\" y=\"64\" font-size=\"12\" fill=\"#0f172a\" text-anchor=\"middle\">NH<tspan font-size=\"8\" dy=\"-3\">3</tspan></text></svg>",
+      "ports": [
+        {
+          "id": "tap",
+          "x": 64,
+          "y": 120,
+          "direction": "both"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    },
+    {
+      "code": "chlorine-dioxide-analyzer",
+      "name": "二氧化氯分析仪",
+      "category": "instruments",
+      "note": "在线分析仪：机箱+屏幕+取样比色池（圆窗+两滴比色试剂），底部进出口",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"24\" y=\"10\" width=\"80\" height=\"76\" rx=\"3\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"32\" y=\"18\" width=\"64\" height=\"18\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><text x=\"64\" y=\"32\" font-size=\"12\" fill=\"#38bdf8\" text-anchor=\"middle\">ClO2</text><circle cx=\"48\" cy=\"58\" r=\"13\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"48\" cy=\"58\" r=\"6\" fill=\"#38bdf8\"/><circle cx=\"82\" cy=\"58\" r=\"13\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"82\" cy=\"58\" r=\"6\" fill=\"#38bdf8\"/><path d=\"M 48 71 V 86 M 82 71 V 86\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 12 92 H 104\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 48 86 H 82\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 24 92 V 108 H 104 V 92\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 48 86 V 92 M 82 86 V 92\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 50,
+          "y": 92,
+          "direction": "in"
+        },
+        {
+          "id": "out",
+          "x": 80,
+          "y": 92,
+          "direction": "out"
+        }
+      ],
+      "signals": [
+        "value",
+        "alarm"
+      ]
+    }
+  ]
+}

@@ -3,34 +3,63 @@
 //
 // 与 `check-seed-migrations.mjs` 的分工：
 //   * check-*：纯文本比对，证明「SQL 里写的字面量 = 夹具复算值」，不需要数据库；
-//   * verify-*（本脚本）：用 `node:sqlite` 的内存库执行两份里的 SQLite 版，证明「跑完之后
-//     库里真的是 254 条、重复执行幂等、digest/字节数能从库里内容复算、内容能过图元校验」。
+//   * verify-*（本脚本）：用 `node:sqlite` 的内存库执行 SQLite 版迁移，证明「跑完之后
+//     库里真的是夹具那么多条、重复执行幂等、digest/字节数能从库里内容复算、内容能过图元校验」。
+//
+// 多批共存：同一连接里先跑第 1 批再跑第 2 批，用来证明两批的 id 区间、临时表名、迁移互不干扰
+// —— 这正是「加一批图元」在生产上会发生的事（Flyway 顺序执行）。
 //
 // 不连任何真实数据库、不装依赖、不写文件：`:memory:` 用完即弃。Kotlin 侧另有
 // `IndustrialSymbolSeedMigrationTest` 在完整迁移链（含触发器与真实列集）上验同一件事。
 //
-// 用法（仓库根）：node studio/scripts/scada-symbols/verify-seed-sqlite.mjs
+// 用法（仓库根）：node studio/scripts/scada-symbols/verify-seed-sqlite.mjs [--batch N]
 // 退出码：0 全绿 / 1 有问题。
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const studioRoot = resolve(here, '../..')
-const seedPath = resolve(
-  studioRoot,
-  'lib/biz/iot/iot-scada/src/main/resources/db/migration-sqlite/V20261117_010000__seed_industrial_symbols.sql'
-)
-const fixturePath = resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols.json')
-const { ASSET_ID_BASE } = await import('./seed-format.mjs')
+const sqliteDir = resolve(studioRoot, 'lib/biz/iot/iot-scada/src/main/resources/db/migration-sqlite')
+const { SEED_BATCHES } = await import('./seed-format.mjs')
 const { validateSymbolDefinition } = await import(resolve(studioRoot, 'packages/common/canvas-kernel/src/catalog/catalog.mjs'))
 
-const { DatabaseSync } = await import('node:sqlite')
-const seed = readFileSync(seedPath, 'utf8')
-const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'))
+const args = process.argv.slice(2)
+const only = (() => {
+  const at = args.indexOf('--batch')
+  if (at < 0) return null
+  const value = Number(args[at + 1])
+  if (!Number.isInteger(value)) throw new Error('--batch 需要一个批次编号（1 或 2）')
+  return value
+})()
+
 const problems = []
 const fail = (message) => problems.push(message)
+
+// 只跑「夹具与迁移都在」的批次；显式 --batch 时缺失即失败。
+const batches = []
+for (const batch of SEED_BATCHES) {
+  if (only && batch.id !== only) continue
+  const fixturePath = resolve(studioRoot, batch.fixture)
+  const seedPath = resolve(sqliteDir, batch.migration)
+  if (!existsSync(fixturePath) || !existsSync(seedPath)) {
+    if (only) fail(`第 ${batch.id} 批缺少夹具或迁移：${batch.fixture} / ${batch.migration}`)
+    else console.log(`跳过第 ${batch.id} 批：夹具或迁移不存在`)
+    continue
+  }
+  batches.push({
+    ...batch,
+    seed: readFileSync(seedPath, 'utf8'),
+    fixture: JSON.parse(readFileSync(fixturePath, 'utf8'))
+  })
+}
+if (batches.length === 0) {
+  console.log('[seed-sqlite] 没有可运行的批次')
+  process.exit(only ? 1 : 0)
+}
+
+const { DatabaseSync } = await import('node:sqlite')
 
 // 与 iot-contracts 迁移里种子用到的列集一致的最小结构（只建列，不建业务触发器）。
 const db = new DatabaseSync(':memory:')
@@ -46,54 +75,101 @@ CREATE TABLE iot_scada_asset_change (
   operator_id BIGINT, changed_at TIMESTAMP NOT NULL, digest VARCHAR(32), content_bytes INTEGER, content_snapshot TEXT);
 `)
 
-const count = (sql) => db.prepare(sql).get().c
+const count = (sql, ...params) => db.prepare(sql).get(...params).c
 const assets = () => count("SELECT count(*) c FROM iot_scada_asset WHERE kind='SYMBOL' AND deleted=0")
 const history = () => count("SELECT count(*) c FROM iot_scada_asset_change WHERE kind='SYMBOL'")
 
-db.exec(seed)
-if (assets() !== fixture.length) fail(`首次执行后资产 ${assets()} 条，夹具 ${fixture.length} 条`)
-if (history() !== fixture.length) fail(`首次执行后历史 ${history()} 条，夹具 ${fixture.length} 条`)
-
-// 幂等：再跑两遍，行数与内容都不许变（不是「不报错」就算过）。
-// id 是 BIGINT（68 亿亿级别），超出 JS number 安全整数：取出来一律转文本比较。
-const SNAPSHOT = "SELECT CAST(id AS TEXT) id, code, content, revision FROM iot_scada_asset WHERE kind='SYMBOL' ORDER BY id"
-const before = db.prepare(SNAPSHOT).all()
-for (let round = 0; round < 2; round++) db.exec(seed)
-const after = db.prepare(SNAPSHOT).all()
-if (JSON.stringify(before) !== JSON.stringify(after)) fail('重复执行改动了资产内容或修订号')
-if (assets() !== fixture.length || history() !== fixture.length) fail('重复执行新增了资产或历史行')
-
-// 摘要与字节数必须能从库里的内容复算（SQLite 存 TEXT，字节与种子原文一致）。
-let digestMismatch = 0
-for (const row of db
-  .prepare("SELECT code, content_snapshot, digest, content_bytes FROM iot_scada_asset_change WHERE kind='SYMBOL'")
-  .all()) {
-  const bytes = Buffer.from(row.content_snapshot, 'utf8')
-  const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
-  if (digest !== row.digest || bytes.length !== row.content_bytes) digestMismatch++
-}
-if (digestMismatch) fail(`${digestMismatch} 条历史的 digest 或 content_bytes 与内容原文对不上`)
-
-// 每条内容都能过画布内核的图元校验：种子是「生产可读的图元」而不是一段能入库的 JSON。
-let invalid = 0
-for (const row of db.prepare("SELECT code, name, content FROM iot_scada_asset WHERE kind='SYMBOL' AND deleted=0").all()) {
-  try {
-    validateSymbolDefinition({ ...JSON.parse(row.content), code: row.code, name: row.name })
-  } catch (error) {
-    invalid++
-    if (invalid <= 3) fail(`${row.code} 未通过图元校验：${error.message}`)
+/**
+ * 每批：先跑一遍核对条数，再跑两遍验幂等，最后整批过 digest / 字节数 / 图元校验。
+ * 幂等比对用「本批 id 区间内」的快照：第二批入库后，第一批的快照自然包含两批，
+ * 那样比不出「第二批重复执行有没有改动第一批」，所以按 id 区间切。
+ */
+let expectedAssets = 0
+let expectedHistory = 0
+const codes = new Set()
+for (const batch of batches) {
+  // 资产 id 必须是奇数：历史 id = 资产 + 1，两者成对且全局唯一，靠的就是「起点奇数 + 步长 2」。
+  if (batch.idBase % 2n !== 1n) fail(`第 ${batch.id} 批 idBase ${batch.idBase} 不是奇数，资产与历史 id 会撞车`)
+  const before = { assets: assets(), history: history() }
+  db.exec(batch.seed)
+  if (assets() !== before.assets + batch.fixture.length) {
+    fail(`第 ${batch.id} 批首次执行后资产 ${assets()} 条，期望 ${before.assets + batch.fixture.length} 条`)
   }
+  if (history() !== before.history + batch.fixture.length) {
+    fail(`第 ${batch.id} 批首次执行后历史 ${history()} 条，期望 ${before.history + batch.fixture.length} 条`)
+  }
+  for (const symbol of batch.fixture) {
+    if (codes.has(symbol.code)) fail(`跨批 code 撞车：${symbol.code}`)
+    codes.add(symbol.code)
+  }
+  expectedAssets += batch.fixture.length
+  expectedHistory += batch.fixture.length
+
+  // 幂等：再跑两遍，行数与内容都不许变（不是「不报错」就算过）。
+  // id 是 BIGINT（68 亿亿级别），超出 JS number 安全整数：取出来一律转文本比较。
+  const SNAPSHOT = `SELECT CAST(id AS TEXT) id, code, content, revision FROM iot_scada_asset
+    WHERE kind='SYMBOL' AND id BETWEEN ${batch.idBase} AND ${batch.idBase + 2n * BigInt(batch.fixture.length - 1) + 1n}
+    ORDER BY id`
+  const snapshotBefore = db.prepare(SNAPSHOT).all()
+  for (let round = 0; round < 2; round++) db.exec(batch.seed)
+  if (JSON.stringify(snapshotBefore) !== JSON.stringify(db.prepare(SNAPSHOT).all())) {
+    fail(`第 ${batch.id} 批重复执行改动了资产内容或修订号`)
+  }
+
+  // 摘要与字节数必须能从库里的内容复算（SQLite 存 TEXT，字节与种子原文一致）。
+  const codesInBatch = batch.fixture.map((symbol) => symbol.code)
+  const placeholders = codesInBatch.map(() => '?').join(',')
+  let digestMismatch = 0
+  for (const row of db
+    .prepare(
+      `SELECT code, content_snapshot, digest, content_bytes FROM iot_scada_asset_change
+       WHERE kind='SYMBOL' AND code IN (${placeholders})`
+    )
+    .all(...codesInBatch)) {
+    const bytes = Buffer.from(row.content_snapshot, 'utf8')
+    const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+    if (digest !== row.digest || bytes.length !== row.content_bytes) digestMismatch++
+  }
+  if (digestMismatch) fail(`第 ${batch.id} 批有 ${digestMismatch} 条历史的 digest 或 content_bytes 与内容原文对不上`)
+
+  // 每条内容都能过画布内核的图元校验：种子是「生产可读的图元」而不是一段能入库的 JSON。
+  let invalid = 0
+  for (const row of db
+    .prepare(
+      `SELECT code, name, content FROM iot_scada_asset
+       WHERE kind='SYMBOL' AND deleted=0 AND code IN (${placeholders})`
+    )
+    .all(...codesInBatch)) {
+    try {
+      validateSymbolDefinition({ ...JSON.parse(row.content), code: row.code, name: row.name })
+    } catch (error) {
+      invalid++
+      if (invalid <= 3) fail(`第 ${batch.id} 批 ${row.code} 未通过图元校验：${error.message}`)
+    }
+  }
+  if (invalid > 3) fail(`第 ${batch.id} 批另有 ${invalid - 3} 条未通过图元校验`)
 }
-if (invalid > 3) fail(`另有 ${invalid - 3} 条未通过图元校验`)
+
+if (assets() !== expectedAssets) fail(`两批共存后资产 ${assets()} 条，期望 ${expectedAssets} 条`)
+if (history() !== expectedHistory) fail(`两批共存后历史 ${history()} 条，期望 ${expectedHistory} 条`)
 
 // 身份：tenant 0、revision 1、未删除、id 与历史 id 成对（资产 + 1）。
 const badIdentity = count(`SELECT count(*) c FROM iot_scada_asset a WHERE a.kind='SYMBOL' AND (
-  a.tenant_id<>0 OR a.revision<>1 OR a.deleted<>0 OR (a.id - ${ASSET_ID_BASE}) % 2 <> 0)`)
+  a.tenant_id<>0 OR a.revision<>1 OR a.deleted<>0 OR (a.id % 2) <> 1)`)
 if (badIdentity) fail(`${badIdentity} 条资产的租户/修订/删除标记/id 奇偶不符合约定`)
 const badHistory = count(`SELECT count(*) c FROM iot_scada_asset_change h
   JOIN iot_scada_asset a ON a.id=h.asset_id
   WHERE h.kind='SYMBOL' AND (h.id<>a.id+1 OR h.action<>'CREATE' OR h.revision<>1 OR h.tenant_id<>0)`)
 if (badHistory) fail(`${badHistory} 条历史的 id/动作/修订/租户不符合约定`)
+// 每批的 id 必须从自己的 idBase 起算，否则两批的 ord 会分到同一身份。
+// id 是 18 位整数，超出 JS number 精度：范围条件直接内联成 SQL 文本，结果按文本比较。
+for (const batch of batches) {
+  const last = batch.idBase + 2n * BigInt(batch.fixture.length - 1) + 1n
+  const first = db
+    .prepare(`SELECT CAST(min(id) AS TEXT) c FROM iot_scada_asset WHERE kind='SYMBOL' AND id BETWEEN ${batch.idBase} AND ${last}`)
+    .get().c
+  if (first !== String(batch.idBase)) fail(`第 ${batch.id} 批的首条资产 id 是 ${first}，期望 ${batch.idBase}`)
+}
 
 db.close()
 
@@ -103,5 +179,5 @@ if (problems.length) {
   process.exit(1)
 }
 console.log(
-  `[seed-sqlite] 通过：${fixture.length} 条图元入库，重复执行幂等，digest/字节数可复算，全部通过图元校验。`
+  `[seed-sqlite] 通过：${batches.length} 批共 ${expectedAssets} 条图元入库，重复执行幂等，digest/字节数可复算，全部通过图元校验。`
 )

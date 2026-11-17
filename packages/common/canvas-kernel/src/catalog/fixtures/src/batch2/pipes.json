@@ -1,0 +1,499 @@
+{
+ "batch": "batch2",
+ "group": "pipes",
+ "symbols": [
+  {
+   "code": "weld-neck-flange",
+   "name": "对焊法兰",
+   "category": "pipes",
+   "note": "两侧直管带锥形焊颈过渡到法兰盘，中间夹垫片、贯穿螺栓",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 58 H 40 V 76 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 122 58 H 88 V 76 H 122 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 46 Q 42 40 46 36 M 30 88 Q 42 94 46 98 M 98 46 Q 86 40 82 36 M 98 88 Q 86 94 82 98\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 46 34 H 60 V 98 H 46 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 68 34 H 82 V 98 H 68 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 60 40 H 68 V 92 H 60 Z\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 52 42 H 76 M 52 90 H 76\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"3\"/><path d=\"M 6 67 H 46 M 82 67 H 122\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 67,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 67,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "concentric-reducer",
+   "name": "同心异径管",
+   "category": "pipes",
+   "note": "左右两端法兰 + 关于轴线对称的锥形收缩段，收缩内部画两条导流线",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 34 H 40 L 92 52 H 122 V 78 H 92 L 40 94 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 6 42 V 86 M 122 54 V 76\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 46 62 L 88 56 M 46 68 L 88 74\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 14 64 H 114 M 106 59 L 114 64 L 106 69\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 16 56 H 30 M 16 72 H 30\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "eccentric-reducer",
+   "name": "偏心异径管",
+   "category": "pipes",
+   "note": "底边保持同一水平（平底），仅上表面斜收缩，避免积气",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 36 H 44 L 96 60 H 122 V 88 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 6 44 V 80 M 122 62 V 82\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 48 68 L 92 62 M 48 76 L 92 74\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 14 62 H 112 M 104 57 L 112 62 L 104 67\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 12 88 H 116\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 14 82 H 34 M 14 86 H 34\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 70,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "elbow-90",
+   "name": "90 度弯头",
+   "category": "pipes",
+   "note": "大半径 90 度弯头：竖直进、水平出，两端带法兰盘与流向箭头",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 54 30 V 58 Q 54 86 82 86 H 104\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"34\"/><path d=\"M 54 30 V 58 Q 54 86 82 86 H 104\" fill=\"none\" stroke=\"#e2e8f0\" stroke-width=\"28\"/><path d=\"M 34 34 H 74 V 22 H 34 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 96 66 H 108 V 106 H 96 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 54 44 V 58 Q 54 74 70 74 H 84\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"4\"/><path d=\"M 78 68 L 86 74 L 78 80\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"4\"/><path d=\"M 54 30 V 40 M 44 22 V 34 M 64 22 V 34\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 54,
+     "y": 22,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 108,
+     "y": 86,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "elbow-45",
+   "name": "45 度弯头",
+   "category": "pipes",
+   "note": "水平进、45 度斜出：弯角 45°，斜口配斜置法兰盘",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 24 88 H 60 L 100 48\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"34\"/><path d=\"M 24 88 H 60 L 100 48\" fill=\"none\" stroke=\"#e2e8f0\" stroke-width=\"28\"/><path d=\"M 14 68 H 30 V 108 H 14 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 92 24 L 114 46 L 102 58 L 80 36 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 34 88 H 58 L 88 58\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"4\"/><path d=\"M 82 52 L 90 58 L 84 66\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"4\"/><path d=\"M 44 74 L 58 88 M 30 68 V 108\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 22,
+     "y": 88,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 104,
+     "y": 44,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "reducing-cross",
+   "name": "异径四通",
+   "category": "pipes",
+   "note": "水平主管全径，上支管大、下支管小，四端均带法兰",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 54 H 122 V 74 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 46 54 V 26 H 78 V 54 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 54 74 V 104 H 70 V 74 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 34 26 H 92 V 18 H 34 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 46 104 H 78 V 112 H 46 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 6 44 V 84 M 122 44 V 84\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 14 64 H 112 M 106 59 L 114 64 L 106 69\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 62 30 V 20 M 62 96 V 110\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 40 48 H 84 M 40 80 H 84\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "branch-top",
+     "x": 62,
+     "y": 18,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "branch-bottom",
+     "x": 62,
+     "y": 112,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "blind-pipe-cap",
+   "name": "盲管帽",
+   "category": "pipes",
+   "note": "管端焊接法兰 + 加厚盲板端盖，端盖外缘带螺栓与排气小塞",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 50 H 92 V 78 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 88 42 H 104 V 86 H 88 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 104 46 H 116 V 82 H 104 Z\" fill=\"#e2e8f0\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 104 54 V 74 M 110 54 V 74\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 92 38 H 108 M 92 90 H 108\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"3\"/><path d=\"M 110 82 V 96\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 104 96 H 116\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 12 64 H 86\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 6 44 V 84\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "pipe-spool",
+   "name": "管段",
+   "category": "pipes",
+   "note": "带两端法兰的预制管段：管体、两道环焊缝、中间支墩与标签位",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 12 52 H 116 V 76 H 12 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 12 42 H 26 V 86 H 12 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 102 42 H 116 V 86 H 102 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 52 V 76 M 84 52 V 76\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"3\"/><path d=\"M 58 76 V 92 M 70 76 V 92 M 50 94 H 78 V 102 H 50 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 18 64 H 108 M 100 59 L 108 64 L 100 69\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 44 40 H 84\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 12,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 116,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "orifice-flange",
+   "name": "法兰孔板",
+   "category": "pipes",
+   "note": "两片法兰夹一块孔板，板中心有锐孔，上下游各引一根取压管到差压表",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 54 H 44 V 74 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 84 54 H 122 V 74 H 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 40 H 56 V 88 H 44 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 72 40 H 84 V 88 H 72 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 58 46 H 70 V 82 H 58 Z\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 64 62 A 4 4 0 1 1 56 62 A 4 4 0 1 1 64 62 Z\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"4\"/><path d=\"M 50 40 V 28 H 62 M 78 40 V 28 H 66\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 56 12 H 72 V 28 H 56 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 12 64 H 118 M 110 59 L 118 64 L 110 69\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "tap-hi",
+     "x": 50,
+     "y": 28,
+     "direction": "out",
+     "medium": "signal"
+    }
+   ],
+   "signals": [
+    "dp"
+   ]
+  },
+  {
+   "code": "conical-strainer",
+   "name": "锥形过滤器",
+   "category": "pipes",
+   "note": "管内锥形滤网：大端迎水、锥面向下游收缩，壳体下部带排污口",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 56 H 34 L 100 38 V 90 L 34 72 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 100 56 H 122 V 74 H 100 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 46 L 52 66 M 54 44 L 66 70 M 68 42 L 80 74 M 82 40 L 94 78\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 6 48 V 80 M 116 48 V 82\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 62 88 V 104 H 78 V 88\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 56 104 H 84\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 12 64 H 108 M 100 59 L 108 64 L 100 69\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 65,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "drain",
+     "x": 70,
+     "y": 104,
+     "direction": "out",
+     "medium": "waste"
+    }
+   ],
+   "signals": [
+    "dp"
+   ]
+  },
+  {
+   "code": "pipe-compensator",
+   "name": "管道补偿器",
+   "category": "pipes",
+   "note": "套筒式补偿器：内管插入外套，多道填料环密封，上方双向行程箭头",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 50 H 76 V 78 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 62 40 H 118 V 88 H 62 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 70 40 V 88 M 78 40 V 88 M 86 40 V 88\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 6 42 V 86 M 118 46 V 82\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 88 28 H 110 M 96 22 L 88 28 L 96 34 M 110 22 L 118 28 L 110 34\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 14 64 H 112\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 118 62 H 124 M 124 56 V 68\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "travel"
+   ]
+  },
+  {
+   "code": "dismantling-joint",
+   "name": "传力接头",
+   "category": "pipes",
+   "note": "两片法兰之间用上下两根长拉杆（螺母锁紧）传力，拆装时不需顶推管道",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 54 H 50 V 76 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 78 54 H 122 V 76 H 78 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 48 38 H 62 V 92 H 48 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 66 38 H 80 V 92 H 66 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 58 44 H 70 V 86 H 58 Z\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 44 30 H 84 M 44 100 H 84\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 44 24 V 36 M 78 24 V 36 M 44 94 V 106 M 78 94 V 106\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"5\"/><path d=\"M 12 65 H 118\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 65,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 65,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "rubber-expansion-joint",
+   "name": "橡胶膨胀节",
+   "category": "pipes",
+   "note": "橡胶单球体：中间外鼓的橡胶球，两端翻边由卡箍压板锁在法兰上",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 12 44 H 40 C 56 20 72 20 88 44 H 116 V 84 H 88 C 72 108 56 108 40 84 H 12 Z\" fill=\"#e2e8f0\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 6 38 H 20 V 90 H 6 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 108 38 H 122 V 90 H 108 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 38 40 V 88 M 90 40 V 88\" fill=\"none\" stroke=\"#334155\" stroke-width=\"5\"/><path d=\"M 44 40 C 56 26 72 26 84 40 M 44 88 C 56 102 72 102 84 88\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 16 64 H 112 M 104 59 L 112 64 L 104 69\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "pipe-sediment-trap",
+   "name": "沉渣井",
+   "category": "pipes",
+   "note": "主管下方接一段扩大井室，流速降低使沉渣落底，井底带积泥与清掏法兰",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 34 H 122 V 58 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 58 H 88 V 112 H 40 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 86 H 84 V 108 H 44 Z\" fill=\"#0e7490\" stroke=\"none\" stroke-width=\"2\"/><path d=\"M 48 82 Q 56 88 64 82 Q 72 88 80 82\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 32 112 H 96\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 52 116 V 124 M 76 116 V 124\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"3\"/><path d=\"M 12 46 H 116 M 108 41 L 116 46 L 108 51\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 40 70 H 88\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 46,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 46,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "sludge",
+     "x": 64,
+     "y": 124,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "level"
+   ]
+  },
+  {
+   "code": "pipe-manhole",
+   "name": "管道人孔",
+   "category": "pipes",
+   "note": "管顶开短颈法兰人孔，盲盖用一圈螺栓把紧并带提手，供人员/工具进入",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 122 V 86 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 48 62 V 36 H 80 V 62 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 42 22 H 86 V 36 H 42 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 50 26 V 32 M 58 26 V 32 M 66 26 V 32 M 74 26 V 32\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 46 16 H 82\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 64 16 V 22\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"4\"/><path d=\"M 12 74 H 116 M 108 69 L 116 74 L 108 79\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 6 56 V 92 M 122 56 V 92\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 74,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 74,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "access",
+     "x": 64,
+     "y": 16,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "test-connection",
+   "name": "试压接头",
+   "category": "pipes",
+   "note": "主管上引出的短接：快装堵头 + 压力表，用于管道试压与放空",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 64 H 122 V 88 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 64 V 44 H 50 V 64 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 34 H 50 V 44 H 30 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 24 24 H 56 V 34 H 24 Z\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 90 64 V 52\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 99 40 A 9 9 0 1 1 81 40 A 9 9 0 1 1 99 40 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 90 40 L 96 34\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 81 52 H 99\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 12 76 H 116 M 108 71 L 116 76 L 108 81\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 76,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 76,
+     "direction": "out",
+     "medium": "process"
+    },
+    {
+     "id": "test",
+     "x": 40,
+     "y": 24,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "pressure"
+   ]
+  },
+  {
+   "code": "drain-funnel",
+   "name": "排水漏斗",
+   "category": "pipes",
+   "note": "敞口漏斗（带滤网）+ 短颈尾管 + 地漏底座：上不接死、留空气间隙",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 30 20 H 98 L 74 60 H 54 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 16 H 102 V 22 H 26 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 30 H 88 M 48 40 H 80 M 56 50 H 72\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 56 60 H 72 V 82 H 56 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 82 H 84 V 100 H 44 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 50 86 V 98 M 58 86 V 98 M 66 86 V 98 M 74 86 V 98\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 64 26 V 52\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 36 104 H 92\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 16,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 64,
+     "y": 100,
+     "direction": "out",
+     "medium": "waste"
+    }
+   ],
+   "signals": []
+  },
+  {
+   "code": "cleanout",
+   "name": "清扫口",
+   "category": "pipes",
+   "note": "立管端部偏出一个清扫口：带扳手棱的螺纹堵头，贴墙安装",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 104 V 86 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 62 V 42 H 78 V 62 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 38 24 H 84 V 42 H 38 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 46 28 V 38 M 56 28 V 38 M 66 28 V 38 M 76 28 V 38\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 58 16 H 76\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 66 16 V 24\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"4\"/><path d=\"M 104 40 H 118 V 108 H 104 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 108 46 L 114 54 M 108 58 L 114 66 M 108 70 L 114 78 M 108 82 L 114 90\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 12 74 H 100 M 92 69 L 100 74 L 92 79\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 74,
+     "direction": "in",
+     "medium": "waste"
+    },
+    {
+     "id": "out",
+     "x": 104,
+     "y": 74,
+     "direction": "out",
+     "medium": "waste"
+    },
+    {
+     "id": "cleanout",
+     "x": 61,
+     "y": 16,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": []
+  }
+ ]
+}
