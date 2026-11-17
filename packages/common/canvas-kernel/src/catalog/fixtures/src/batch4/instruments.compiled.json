@@ -1,0 +1,1970 @@
+{
+ "batch": "batch4",
+ "group": "instruments",
+ "symbols": [
+  {
+   "code": "heat-meter",
+   "name": "热量表",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M4 80L124 80L124 110L4 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M4 92L124 92L124 104L4 104Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M4 92L124 92",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M22 60L36 60L36 80L22 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M88 60L102 60L102 80L88 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M29 60L29 44L46 44",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M95 60L95 44L82 44",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M36 14L92 14L92 44L36 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "text": "FQ",
+     "x": 64,
+     "y": 34,
+     "fontSize": 14,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 95,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 95,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "signal",
+     "x": 64,
+     "y": 14,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "flow",
+    "temperature",
+    "total"
+   ],
+   "note": "管段上进出水两只温度探头（一供一回）经信号线上引到积算仪方框，方框内位号 FQ 表示热量/流量积算"
+  },
+  {
+   "code": "vibration-transmitter",
+   "name": "振动变送器",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 96L118 96L118 114L10 114Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M30 96L38 62L90 62L98 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M51 80A13 13 0 1 0 77 80A13 13 0 1 0 51 80Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M60 80A4 4 0 1 0 68 80A4 4 0 1 0 60 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M58 36L70 36L70 62L58 62Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M64 36L64 30",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M12 30L20 20L28 34L36 18L44 32L52 22",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M64 30L78 30",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M78 12L120 12L120 40L78 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "text": "VT",
+     "x": 99,
+     "y": 31,
+     "fontSize": 13,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "probe",
+     "x": 64,
+     "y": 36,
+     "direction": "in"
+    },
+    {
+     "id": "signal",
+     "x": 120,
+     "y": 26,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "轴承座剖面（梯形座 + 轴颈圆）+ 顶部拧入的振动探头 + 左侧振动波形 + 右上变送器方框 VT"
+  },
+  {
+   "code": "torque-meter",
+   "name": "扭矩仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M4 58L36 58L36 80L4 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M92 58L124 58L124 80L92 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M36 65L92 65L92 73L36 73Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M32 50L44 50L44 88L32 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M84 50L96 50L96 88L84 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M56 52L72 52L72 66L56 66Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M64 52L64 42",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M38 14L90 14L90 42L38 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "text": "TQ",
+     "x": 64,
+     "y": 34,
+     "fontSize": 13,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 69,
+     "direction": "both"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 69,
+     "direction": "both"
+    },
+    {
+     "id": "signal",
+     "x": 64,
+     "y": 14,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "status"
+   ],
+   "note": "传动轴两段 + 中间扭管 + 扭管上贴的应变片（黄色块）+ 集流环引出信号到上方扭矩仪方框 TQ"
+  },
+  {
+   "code": "tachometer",
+   "name": "转速表",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 60A34 34 0 1 0 78 60A34 34 0 1 0 10 60Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 60A26 26 0 1 0 70 60A26 26 0 1 0 18 60Z",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M44 60L62 42",
+     "fill": "outline",
+     "stroke": "accentDim",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s3",
+     "d": "M40 60A4 4 0 1 0 48 60A4 4 0 1 0 40 60Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M44 32L44 40M44 80L44 88M16 60L24 60M64 60L72 60",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M90 44A14 14 0 1 0 118 44A14 14 0 1 0 90 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M104 30L104 24M104 58L104 64M90 44L84 44M118 44L124 44",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M100 44A4 4 0 1 0 108 44A4 4 0 1 0 100 44Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M84 44C78 44 76 52 72 56",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "text": "ST",
+     "x": 44,
+     "y": 116,
+     "fontSize": 14,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "probe",
+     "x": 124,
+     "y": 44,
+     "direction": "in"
+    },
+    {
+     "id": "signal",
+     "x": 44,
+     "y": 94,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "status"
+   ],
+   "note": "左侧刻度表盘 + 指针 + 中心轴，右侧齿盘（磁电拾取）经信号线接入，盘下位号 ST 表示转速"
+  },
+  {
+   "code": "power-meter",
+   "name": "功率表",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M20 46L28 46L28 112L20 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s1",
+     "d": "M60 46L68 46L68 112L60 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M100 46L108 46L108 112L100 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M12 86A12 12 0 1 0 36 86A12 12 0 1 0 12 86Z",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s4",
+     "d": "M52 86A12 12 0 1 0 76 86A12 12 0 1 0 52 86Z",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M92 86A12 12 0 1 0 116 86A12 12 0 1 0 92 86Z",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M28 12L100 12L100 40L28 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "text": "P",
+     "x": 64,
+     "y": 32,
+     "fontSize": 14,
+     "fill": "outline"
+    },
+    {
+     "id": "s8",
+     "d": "M24 46L24 40L40 40",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M64 74L64 40L64 40",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M104 46L104 40L88 40",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "line",
+     "x": 24,
+     "y": 112,
+     "direction": "in",
+     "medium": "power"
+    },
+    {
+     "id": "line2",
+     "x": 64,
+     "y": 112,
+     "direction": "in",
+     "medium": "power"
+    },
+    {
+     "id": "line3",
+     "x": 104,
+     "y": 112,
+     "direction": "in",
+     "medium": "power"
+    }
+   ],
+   "signals": [
+    "value",
+    "total"
+   ],
+   "note": "三相母线三根立导线各套一只电流互感器（青色环）+ 顶部电能表方框 P，三条引线汇入表内"
+  },
+  {
+   "code": "spectrophotometer",
+   "name": "分光光度计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 44L116 44A6 6 0 0 1 122 50L122 98A6 6 0 0 1 116 104L12 104A6 6 0 0 1 6 98L6 50A6 6 0 0 1 12 44Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M17 74A11 11 0 1 0 39 74A11 11 0 1 0 17 74Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M39 74L54 74",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M54 58L76 90L76 58Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M80 58L94 58L94 90L80 90Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M97 74A9 9 0 1 0 115 74A9 9 0 1 0 97 74Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M94 74L97 74",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M28 44L28 36",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M34 12L94 12L94 36L34 36Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "text": "SP",
+     "x": 64,
+     "y": 30,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s10",
+     "d": "M64 36L40 36",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "sample",
+     "x": 88,
+     "y": 44,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "signal",
+     "x": 64,
+     "y": 12,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "仪器体内一条光路：光源灯 → 棱镜单色器 → 石英比色皿 → 检测器，顶部表头位号 SP"
+  },
+  {
+   "code": "colorimeter",
+   "name": "色度计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 52L116 52A4 4 0 0 1 120 56L120 100A4 4 0 0 1 116 104L12 104A4 4 0 0 1 8 100L8 56A4 4 0 0 1 12 52Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M21 78A9 9 0 1 0 39 78A9 9 0 1 0 21 78Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M39 78L44 78",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M44 58L84 58L84 70L44 70Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M57 58L57 70M70 58L70 70",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M44 78L84 78L84 98L44 98Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M90 88A10 10 0 1 0 110 88A10 10 0 1 0 90 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M84 88L90 88",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M30 14L98 14L98 38L30 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "text": "CR",
+     "x": 64,
+     "y": 31,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s10",
+     "d": "M30 52L30 38",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "sample",
+     "x": 64,
+     "y": 52,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "signal",
+     "x": 64,
+     "y": 14,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "三片滤光片并排 + 下方比色池（有色液）+ 侧向光源与对侧检测器，顶部表头位号 CR"
+  },
+  {
+   "code": "nitrite-analyzer",
+   "name": "亚硝酸盐分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 12L36 12L36 42L10 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M44 12L70 12L70 42L44 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M23 42L23 50L57 50L57 42",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M23 50L23 58",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M20 62Q32 68 20 74Q8 80 20 86Q32 92 20 98Q8 104 20 110",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s5",
+     "d": "M40 62Q52 68 40 74Q28 80 40 86Q52 92 40 98Q28 104 40 110",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M60 66L116 66L116 102L60 102Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M66 78L110 78L110 96L66 96Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "text": "NO2",
+     "x": 88,
+     "y": 74,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s9",
+     "d": "M116 78L124 78",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 100,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "reagent",
+     "x": 23,
+     "y": 12,
+     "direction": "in",
+     "medium": "chemical"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 78,
+     "direction": "out",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "两只试剂瓶 → 重氮化反应盘管（蛇形）→ 比色池 → 溢流排口，表头位号 NO2"
+  },
+  {
+   "code": "phosphate-analyzer",
+   "name": "磷酸盐分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 12L36 12L36 40L8 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M22 40L22 56L40 56",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M34 50L46 50L46 62L34 62Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M48 70L74 70L74 114L48 114Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M52 88L70 88L70 110L52 110Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M48 62L74 62L74 70L48 70Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M74 92L88 92",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M88 92A10 10 0 1 0 108 92A10 10 0 1 0 88 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M94 12L120 12L120 38L94 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "text": "PO4",
+     "x": 107,
+     "y": 30,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s10",
+     "d": "M98 82L98 38",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M22 114L80 114",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 114,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "reagent",
+     "x": 22,
+     "y": 12,
+     "direction": "in",
+     "medium": "chemical"
+    },
+    {
+     "id": "signal",
+     "x": 120,
+     "y": 25,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "试剂瓶经计量管进钼蓝比色池（深色比色皿）+ 加热块 + 检测器，表头位号 PO4"
+  },
+  {
+   "code": "sulfate-analyzer",
+   "name": "硫酸盐分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 34L66 34A4 4 0 0 1 70 38L70 106A4 4 0 0 1 66 110L14 110A4 4 0 0 1 10 106L10 38A4 4 0 0 1 14 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M16 46L64 46L64 98L16 98Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M25 58A3 3 0 1 0 31 58A3 3 0 1 0 25 58Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M37 66A3 3 0 1 0 43 66A3 3 0 1 0 37 66Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M49 56A3 3 0 1 0 55 56A3 3 0 1 0 49 56Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M31 78A3 3 0 1 0 37 78A3 3 0 1 0 31 78Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M45 86A3 3 0 1 0 51 86A3 3 0 1 0 45 86Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M21 92A3 3 0 1 0 27 92A3 3 0 1 0 21 92Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M34 98L46 98L46 102L34 102Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M70 72L84 72",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M84 72A10 10 0 1 0 104 72A10 10 0 1 0 84 72Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M40 34L40 26",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s12",
+     "d": "M76 12L122 12L122 38L76 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s13",
+     "text": "SO4",
+     "x": 99,
+     "y": 30,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s14",
+     "d": "M94 62L94 38",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 16,
+     "y": 34,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "signal",
+     "x": 122,
+     "y": 25,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "浊度法：比浊池内均匀悬浮颗粒 + 侧向 90° 散射光路与检测器 + 搅拌子，表头位号 SO4"
+  },
+  {
+   "code": "chloride-analyzer",
+   "name": "氯离子分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M46 10L60 10L60 70L46 70Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M50 22L56 22M50 32L56 32M50 42L56 42M50 52L56 52",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M53 70L53 78",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s3",
+     "d": "M26 78L80 78L80 112L26 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M26 96L80 96L80 112L26 112Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M26 96L80 96",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M44 104L58 104L58 108L44 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M86 60L98 60L98 104L86 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M92 104L92 112",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M86 14L120 14L120 40L86 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "text": "Cl",
+     "x": 103,
+     "y": 32,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s11",
+     "d": "M92 40L92 60",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 12,
+     "y": 96,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "signal",
+     "x": 120,
+     "y": 27,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "status"
+   ],
+   "note": "滴定法：上方带刻度的滴定管 + 滴嘴 + 下方滴定杯（搅拌子）+ 参比/指示电极，表头位号 Cl"
+  },
+  {
+   "code": "sodium-analyzer",
+   "name": "钠离子分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M20 78L96 78L96 116L20 116Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M20 96L96 96L96 116L20 116Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M20 96L96 96",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M42 24L58 24L58 84L42 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M46 84L54 84L54 92L46 92Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M70 40L82 40L82 84L70 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M76 84L76 92",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M88 12L122 12L122 38L88 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "text": "Na",
+     "x": 105,
+     "y": 30,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s9",
+     "d": "M58 30L88 30",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M4 100L20 100",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 100,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "signal",
+     "x": 122,
+     "y": 25,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "钠离子选择电极插入流通杯 + 旁置参比电极 + 上方高阻毫伏计方框，位号 Na"
+  },
+  {
+   "code": "iron-analyzer",
+   "name": "铁离子分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 60L48 60A4 4 0 0 1 52 64L52 102A4 4 0 0 1 48 106L12 106A4 4 0 0 1 8 102L8 64A4 4 0 0 1 12 60Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M14 74L46 74L46 100L14 100Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M30 60L30 48",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M24 42A6 6 0 1 0 36 42A6 6 0 1 0 24 42Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M58 72L70 72L70 94L58 94Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M52 84L58 84",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M70 84L82 84",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M82 84A10 10 0 1 0 102 84A10 10 0 1 0 82 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M30 106L30 116L92 116L92 94",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M70 14L120 14L120 40L70 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "text": "Fe",
+     "x": 95,
+     "y": 32,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s11",
+     "d": "M92 74L92 40",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 90,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "reagent",
+     "x": 30,
+     "y": 42,
+     "direction": "in",
+     "medium": "chemical"
+    },
+    {
+     "id": "signal",
+     "x": 120,
+     "y": 27,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "显色法：试剂注入点 + 显色比色皿（琥珀色液）+ 对侧光源与检测器 + 排液，位号 Fe"
+  },
+  {
+   "code": "uv254-analyzer",
+   "name": "UV254 分析仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 52L118 52A4 4 0 0 1 122 56L122 100A4 4 0 0 1 118 104L10 104A4 4 0 0 1 6 100L6 56A4 4 0 0 1 10 52Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M14 64L24 64L24 92L14 92Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M24 78L46 78",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M46 60L68 60L68 96L46 96Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M46 70L68 70M46 86L68 86",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M68 78L96 78",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M94 78A10 10 0 1 0 114 78A10 10 0 1 0 94 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M57 60L57 46",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M57 104L57 116",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M36 12L94 12L94 38L36 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "text": "UV254",
+     "x": 65,
+     "y": 30,
+     "fontSize": 13,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 57,
+     "y": 12,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 57,
+     "y": 116,
+     "direction": "out",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "value",
+    "alarm"
+   ],
+   "note": "紫外灯（黄色灯管）→ 石英流通池（有进出水接管）→ 254nm 检测器，光路用虚线表示，位号 UV"
+  },
+  {
+   "code": "respirometer",
+   "name": "呼吸速率仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 46L120 46L120 118L8 118Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M20 60L84 60L84 108L20 108Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M20 52L84 52L84 62L20 62Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M26 22L38 22L38 54L26 54Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M32 54L32 78",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M28 98L49 98L49 103L28 103Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M74 52L74 34L96 34",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M92 70L116 70L116 104L92 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M98 84L110 84M98 94L110 94",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "text": "DO",
+     "x": 40,
+     "y": 20,
+     "fontSize": 12,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "sample",
+     "x": 20,
+     "y": 108,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "gas",
+     "x": 96,
+     "y": 34,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "value",
+    "temperature"
+   ],
+   "note": "水浴槽内密闭呼吸瓶 + 瓶塞上的溶解氧探头 + 磁力搅拌子 + 顶部导气管接压力计，位号 DO"
+  },
+  {
+   "code": "svi-meter",
+   "name": "SVI 测定仪",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M30 8L70 8L70 22L30 22Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M34 22L66 22L66 114L34 114Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M34 70L66 70L66 114L34 114Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M34 70L66 70",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M34 34L42 34M34 46L42 46M34 58L42 58M34 82L42 82M34 94L42 94M34 106L42 106",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M78 30L104 30L104 114L78 114Z",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M78 44L96 44M78 76L96 76M78 108L96 108",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M70 70L78 70",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "text": "SVI",
+     "x": 91,
+     "y": 66,
+     "fontSize": 12,
+     "fill": "outline"
+    },
+    {
+     "id": "s9",
+     "d": "M66 30L78 30",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "sample",
+     "x": 50,
+     "y": 8,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "read",
+     "x": 104,
+     "y": 70,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "value",
+    "status"
+   ],
+   "note": "带刻度的沉降量筒：下部已沉降污泥层（深色）+ 中部泥水界面线 + 上部澄清液，右侧支架与读数标尺"
+  },
+  {
+   "code": "air-flow-meter",
+   "name": "空气流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M4 62L124 62L124 102L4 102Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M4 74L124 74M4 90L124 90",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M44 64L52 64L52 100L44 100Z",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M58 74C64 68 70 80 76 74M58 88C64 82 70 94 76 88",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M84 82L112 82",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M106 76L114 82L106 88",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M48 62L48 46",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M30 12L90 12L90 40L30 40Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "text": "AF",
+     "x": 60,
+     "y": 32,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s9",
+     "d": "M48 40L60 40",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 82,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 82,
+     "direction": "out",
+     "medium": "air"
+    },
+    {
+     "id": "signal",
+     "x": 90,
+     "y": 12,
+     "direction": "out"
+    }
+   ],
+   "signals": [
+    "flow",
+    "total"
+   ],
+   "note": "风管剖面 + 中部涡街发生体（竖棒）+ 下游卡门涡列 + 顶部表头，位号 AF，介质用气流箭头"
+  },
+  {
+   "code": "steam-flow-meter",
+   "name": "蒸汽流量计",
+   "category": "instruments",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M4 66L124 66L124 106L4 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M10 72L118 72L118 100L10 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M10 78L118 78M10 94L118 94",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M20 66L20 80M34 106L34 116M78 66L78 80M92 106L92 116",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M52 74L59 74L59 98L52 98Z",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M64 80Q70 72 76 80M64 92Q70 84 76 92",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M55 66L55 48",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M34 14L90 14L90 42L34 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "text": "SF",
+     "x": 62,
+     "y": 34,
+     "fontSize": 13,
+     "fill": "outline"
+    },
+    {
+     "id": "s9",
+     "d": "M62 42L55 42",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M60 106L60 116L74 116",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 86,
+     "direction": "in",
+     "medium": "steam"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 86,
+     "direction": "out",
+     "medium": "steam"
+    },
+    {
+     "id": "drain",
+     "x": 74,
+     "y": 116,
+     "direction": "out",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "flow",
+    "temperature",
+    "total"
+   ],
+   "note": "蒸汽管剖面 + 保温层（双层轮廓 + 斜线）+ 涡街发生体 + 蒸汽波纹与疏水口，位号 SF"
+  }
+ ]
+}

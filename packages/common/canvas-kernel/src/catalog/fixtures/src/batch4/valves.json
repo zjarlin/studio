@@ -1,0 +1,529 @@
+{
+ "batch": "batch4",
+ "group": "valves",
+ "symbols": [
+  {
+   "code": "full-bore-ball-valve",
+   "name": "全通径球阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "蝴蝶结阀体，球直径等于管道内径（与两端管口齐平）表示全通径，顶部手轮",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"62\" r=\"20\" fill=\"#cbd5e1\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 42 V 26\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"16\" r=\"10\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 6 V 26 M 54 16 H 74\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "trunnion-ball-valve",
+   "name": "固定球球阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "球体上下各设一个耳轴支承块把球固定，球只转动不位移，顶部手轮",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"62\" r=\"16\" fill=\"#cbd5e1\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 62 V 34\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 56 36 H 72 V 46 H 56 Z\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 56 78 H 72 V 88 H 56 Z\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 36 V 26\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"16\" r=\"10\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 6 V 26 M 54 16 H 74\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "floating-ball-valve",
+   "name": "浮动球球阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "球体可浮动，两侧各一弹簧压紧的密封座环，介质压差把球压向出口侧阀座",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"62\" r=\"15\" fill=\"#cbd5e1\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 44 50 H 52 V 74 H 44 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 76 50 H 84 V 74 H 76 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><polyline points=\"48,42 53,38 48,34 53,30 48,26 53,22\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><polyline points=\"80,42 75,38 80,34 75,30 80,26 75,22\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 64 26 V 18\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 8 V 22\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 48 8 H 80\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "metal-seat-ball-valve",
+   "name": "金属密封球阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "球面与阀座金属对金属硬密封，球面斜置硬质密封带纹，顶部蜗轮箱操作",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"62\" r=\"16\" fill=\"#cbd5e1\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 57 51 L 71 73 L 64 79 L 50 57 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 64 46 V 30\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><rect x=\"50\" y=\"12\" width=\"28\" height=\"20\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"62\" y=\"4\" width=\"4\" height=\"9\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 56 22 L 72 22\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "double-disc-gate-valve",
+   "name": "双板闸阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "两块相向闸板由中间球头撑开，压力把两板分别压向左右阀座实现双向密封",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"40\" y=\"32\" width=\"48\" height=\"60\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 46 40 H 58 V 88 H 46 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 70 40 H 82 V 88 H 70 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"64\" cy=\"62\" r=\"5\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 40 62 H 88\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 64 32 V 24\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"14\" r=\"9\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 5 V 23 M 55 14 H 73\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "wedge-gate-valve",
+   "name": "楔式闸阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "单块楔形闸板，两侧密封面成角，下落时楔入阀座楔紧，顶部手轮",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"40\" y=\"32\" width=\"48\" height=\"60\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 46 86 H 82 L 64 40 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 62 H 88\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 64 40 V 26\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"16\" r=\"10\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 6 V 26 M 54 16 H 74\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "parallel-slide-valve",
+   "name": "平行滑板阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "两块始终平行的滑板相对滑动，中间留出与管道等宽的矩形流道",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"40\" y=\"32\" width=\"48\" height=\"60\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 46 42 H 82 V 56 H 46 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 46 68 H 82 V 82 H 46 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"46\" y=\"56\" width=\"36\" height=\"12\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 64 32 V 22\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"14\" r=\"9\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 5 V 23 M 55 14 H 73\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "silent-check-valve",
+   "name": "静音止回阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "流线型阀瓣 + 短行程复位弹簧，弹簧紧贴阀瓣推动其快速回座，消除水锤与噪音",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 46 62 L 76 48 L 76 76 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><polyline points=\"76,54 84,52 78,49 86,46 80,43 86,40\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"2\"/><path d=\"M 64 30 L 64 24\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm",
+    "trip"
+   ]
+  },
+  {
+   "code": "lift-check-valve",
+   "name": "升降式止回阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "阀体内竖直导杆约束圆盘阀瓣，阀瓣只沿导杆升降做单向开闭",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"40\" y=\"32\" width=\"48\" height=\"60\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 64 36 V 92\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><ellipse cx=\"64\" cy=\"58\" rx=\"17\" ry=\"10\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><polyline points=\"64,70 60,74 68,78 60,82 68,86 64,90\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 40 62 H 47 M 81 62 H 88\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm",
+    "trip"
+   ]
+  },
+  {
+   "code": "ball-check-valve",
+   "name": "球形止回阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "阀体内自由球配出口侧挡网，顺流球离座、逆流球被压回阀座密封",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"56\" cy=\"62\" r=\"14\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 64 46 L 74 62 L 64 78\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"3\"/><path d=\"M 62 50 V 74 M 70 53 V 71\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm",
+    "trip"
+   ]
+  },
+  {
+   "code": "bellows-globe-valve",
+   "name": "波纹管截止阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "截止型蝴蝶结阀体 + 中央阀座圆点，阀杆外套多道波纹管隔断介质与填料，手轮操作",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"62\" r=\"7\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><rect x=\"54\" y=\"30\" width=\"20\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 56 34 H 72 M 56 39 H 72 M 56 44 H 72 M 56 49 H 72\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 55 V 30\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 64 30 V 14\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"14\" r=\"9\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 5 V 23 M 55 14 H 73\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "jacketed-valve",
+   "name": "夹套保温阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "阀体外围再套一层夹套轮廓（两层之间走热伴介质），防止内部介质降温凝固",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 34 M 94 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 34 36 L 64 18 L 94 36 L 64 90 Z\" fill=\"#cbd5e1\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 34 90 L 64 40 L 94 90 Z\" fill=\"#cbd5e1\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 64 46 V 26\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"16\" r=\"10\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 6 V 26 M 54 16 H 74\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "cryogenic-ball-valve",
+   "name": "低温球阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "加长阀颈把填料盒抬离低温阀体，颈外包矩形保冷层防止结霜，顶部手轮",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"62\" r=\"15\" fill=\"#cbd5e1\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 47 V 14\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><rect x=\"54\" y=\"14\" width=\"20\" height=\"24\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 56 20 H 72 M 56 26 H 72 M 56 32 H 72\" fill=\"none\" stroke=\"#e2e8f0\" stroke-width=\"2\"/><circle cx=\"64\" cy=\"12\" r=\"8\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 4 V 20 M 56 12 H 72\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "sanitary-butterfly-valve",
+   "name": "卫生型蝶阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "圆形阀体内壁与管道齐平无死角，两端卡箍快装接头，斜置薄蝶板，顶部小蜗轮头",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 30 M 98 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"26\" y=\"50\" width=\"10\" height=\"24\" rx=\"2\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"92\" y=\"50\" width=\"10\" height=\"24\" rx=\"2\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"64\" cy=\"62\" r=\"29\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><ellipse cx=\"64\" cy=\"62\" rx=\"8\" ry=\"26\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 64 33 V 22\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><rect x=\"56\" y=\"12\" width=\"16\" height=\"10\" rx=\"2\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "pneumatic-knife-gate",
+   "name": "气动刀闸阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "薄刀形闸板下切含固介质，顶部双作用气缸（缸体 + 活塞杆）推动闸板",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"40\" y=\"36\" width=\"48\" height=\"52\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 60 42 H 68 L 66 90 H 62 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 62 H 88\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 64 42 V 18\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><rect x=\"50\" y=\"12\" width=\"28\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"54\" y=\"14\" width=\"20\" height=\"8\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "actuator",
+     "x": 64,
+     "y": 6,
+     "direction": "in",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "position",
+    "running",
+    "alarm"
+   ]
+  },
+  {
+   "code": "hydraulic-butterfly-valve",
+   "name": "液动蝶阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "圆形阀体配斜置蝶板，顶部液压缸经阀杆带动蝶板 90° 摆动，缸侧进出油管",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 32 M 96 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"62\" r=\"32\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><ellipse cx=\"64\" cy=\"62\" rx=\"10\" ry=\"28\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 64 34 V 16\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><rect x=\"50\" y=\"10\" width=\"28\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"54\" y=\"13\" width=\"20\" height=\"8\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 42 24 H 50 M 78 24 H 86\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "actuator",
+     "x": 64,
+     "y": 8,
+     "direction": "in",
+     "medium": "power"
+    }
+   ],
+   "signals": [
+    "position",
+    "running",
+    "alarm"
+   ]
+  },
+  {
+   "code": "self-operated-pressure-valve",
+   "name": "自力式压力调节阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "阀体上装指挥器，下游取压导管把工艺压力自阀后引到指挥器，驱动阀芯自力调压",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 40 M 88 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 40 L 64 24 L 88 40 L 64 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 84 L 64 46 L 88 84 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"62\" r=\"7\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 64 55 V 34\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><rect x=\"48\" y=\"12\" width=\"32\" height=\"22\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"56\" y=\"4\" width=\"16\" height=\"9\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 88 50 V 23 H 80\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 96 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  },
+  {
+   "code": "sleeve-valve",
+   "name": "套管阀",
+   "category": "valves",
+   "equipmentType": "valve",
+   "note": "柔性橡胶套管穿过外壳，两侧压板对夹挤压套管闭塞流道，无阀座无死角",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 62 H 34 M 94 62 H 122\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><ellipse cx=\"64\" cy=\"62\" rx=\"30\" ry=\"28\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><ellipse cx=\"64\" cy=\"62\" rx=\"22\" ry=\"20\" fill=\"#cbd5e1\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 30 46 H 38 V 78 H 30 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 90 46 H 98 V 78 H 90 Z\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 62 H 88\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 62,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "position",
+    "alarm"
+   ]
+  }
+ ]
+}

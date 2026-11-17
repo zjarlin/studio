@@ -70,6 +70,13 @@ class IndustrialSymbolSeedMigrationTest {
             count = 108,
             equipmentTypes = 72,
         ),
+        Batch(
+            label = "batch4",
+            seed = "/db/migration-sqlite/V20261119_010000__seed_industrial_symbols_batch4.sql",
+            idBase = 681511170000003001L,
+            count = 108,
+            equipmentTypes = 72,
+        ),
     )
     private val count = batches.sumOf { it.count }
     private val seed = batches.first().seed

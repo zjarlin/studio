@@ -247,7 +247,7 @@ class ScadaAssetStore(
                     api -> setOf("API")
                     else -> setOf("VARIABLE", "FUNCTION")
                 }
-                // 图库上限 1000：内置 470 条（批 1 254 + 批 2 108 + 批 3 108）随迁移种入，余下 530 留给项目图元。
+                // 图库上限 1000：内置 578 条（批 1 254 + 批 2 108 + 批 3 108 + 批 4 108）随迁移种入，余下 422 留给项目图元。
                 val maximum = when {
                     dashboard -> 200
                     symbol -> 1000

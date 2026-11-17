@@ -1,0 +1,548 @@
+{
+ "batch": "batch4",
+ "group": "machines",
+ "symbols": [
+  {
+   "code": "canned-motor-pump",
+   "name": "屏蔽泵",
+   "category": "machines",
+   "equipmentType": "pump",
+   "note": "屏蔽泵：泵腔与电机腔合在同一压力壳内，中间只隔一道腔壁、无外伸轴与轴封，左端吸入右端排出",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 44 H 114 V 88 H 10 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 10 44 H 114 V 88 H 10 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 76 44 V 88\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 16 52 H 34 V 80 H 16 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 16 56 V 76 M 22 56 V 76 M 28 56 V 76\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 32 66 A 18 18 0 1 1 68 66 A 18 18 0 1 1 32 66 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 55.9 67.0 Q 57.9 69.4 60.9 79.0 M 55.7 68.0 Q 57.3 70.6 58.8 80.6 M 55.3 68.8 Q 56.5 71.7 56.4 81.8 M 54.8 69.6 Q 55.5 72.6 53.8 82.6 M 54.2 70.3 Q 54.4 73.4 51.2 83.0\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 45 66 A 5 5 0 1 1 55 66 A 5 5 0 1 1 45 66 Z\" fill=\"#e2e8f0\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 24 36 H 44 V 44 H 24 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 92 66 H 118 V 80 H 92\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 80 30 H 108 V 44 H 80 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 88 H 80 V 98 H 30 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 98 H 68 V 108 H 44 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 66,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 74,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-pressure",
+    "alarm"
+   ]
+  },
+  {
+   "code": "magnetic-drive-pump",
+   "name": "磁力驱动泵",
+   "category": "machines",
+   "equipmentType": "pump",
+   "note": "磁力驱动泵：泵头与电机之间用隔离套隔开，外磁体驱动内磁体带动叶轮，无轴封",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 26 H 56 V 102 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 26 V 102\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 64 A 14 14 0 1 1 52 64 A 14 14 0 1 1 24 64 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 42.9 64.9 Q 44.4 66.7 46.4 74.0 M 37.1 68.9 Q 35.3 70.4 28.0 72.4 M 33.1 63.1 Q 31.6 61.3 29.6 54.0 M 38.9 59.1 Q 40.7 57.6 48.0 55.6\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 35 64 A 3 3 0 1 1 41 64 A 3 3 0 1 1 35 64 Z\" fill=\"#e2e8f0\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 14 64 H 26\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 48 34 H 54 M 48 94 H 54\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 54 30 H 62 V 98 H 54\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 58 36 V 92\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 50 40 A 8 20 0 0 0 50 88\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 64 40 A 8 20 0 0 1 64 88\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 68 26 H 116 V 102 H 68 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 76 30 V 98 M 84 30 V 98 M 92 30 V 98 M 100 30 V 98 M 108 30 V 98\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 100 12 H 118 V 26\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 102 H 104 V 112 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 64,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 106,
+     "y": 8,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-pressure",
+    "alarm"
+   ]
+  },
+  {
+   "code": "axial-piston-pump",
+   "name": "轴向柱塞泵",
+   "category": "machines",
+   "equipmentType": "pump",
+   "note": "轴向柱塞泵：泵壳内斜盘倾斜，缸体上周向排布柱塞随斜盘往复吸排，左端吸入右端高压排出",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 36 H 118 V 92 H 10 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 10 36 H 118 V 92 H 10 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 74 32 L 54 96\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 86 32 L 66 96\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 14 64 A 16 16 0 1 1 46 64 A 16 16 0 1 1 14 64 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 64 L 46 48 M 30 64 L 44 80 M 30 64 L 30 44\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 56 44 H 100 V 84 H 56 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 58 80 H 100\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 66 50 V 79 M 76 50 V 79 M 86 50 V 79 M 96 50 V 79\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 16 84 H 62\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 118 64 H 124\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 18 H 32 V 36 H 14 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 62 10 H 100 V 24 H 66 V 40\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 22 92 H 102 V 102 H 22 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 88,
+     "y": 10,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 66,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-pressure",
+    "alarm"
+   ]
+  },
+  {
+   "code": "barrel-pump",
+   "name": "桶泵",
+   "category": "machines",
+   "equipmentType": "pump",
+   "note": "桶泵：敞口桶内插入长立管，泵体浸在桶底、电机与排出弯头固定在桶口上方",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 26 34 H 94 L 88 114 H 32 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 34 H 94\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 42 34 V 110 M 78 34 V 110\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 52 50 H 76 V 94 H 52 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 56 88 A 8 8 0 1 1 72 88 A 8 8 0 1 1 56 88 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 62 88 A 2 2 0 1 1 66 88 A 2 2 0 1 1 62 88 Z\" fill=\"#0e7490\" stroke=\"#0e7490\" stroke-width=\"1\"/><path d=\"M 54 22 H 74 V 34 H 54 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 54 10 H 74 V 20 H 54 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 70 26 H 104 V 38 H 70\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 34 104 H 88\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 100,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 106,
+     "y": 32,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-pressure",
+    "alarm"
+   ]
+  },
+  {
+   "code": "non-clog-pump",
+   "name": "无堵塞排污泵",
+   "category": "machines",
+   "equipmentType": "pump",
+   "note": "无堵塞排污泵：大通过流道涡壳 + 吸入侧切刀轮，右端电机与接线盒",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 16 40 C 40 28 80 30 96 48 C 108 62 104 86 88 96 C 70 106 34 104 20 90 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 18 44 C 20 62 20 80 24 96\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 34 68 A 20 20 0 1 1 74 68 A 20 20 0 1 1 34 68 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 60.9 69.2 Q 63.1 71.9 66.2 82.6 M 60.5 70.5 Q 62.2 73.5 63.2 84.6 M 59.9 71.7 Q 61.0 75.0 59.9 86.1 M 59.1 72.8 Q 59.5 76.2 56.3 86.9 M 58.1 73.7 Q 57.8 77.1 52.7 87.0\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 50 68 A 4 4 0 1 1 58 68 A 4 4 0 1 1 50 68 Z\" fill=\"#e2e8f0\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 44 44 V 92 M 50 42 V 94\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 26 60 H 36 V 76 H 26 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 36 68 H 42\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 76 58 H 116 V 80 H 76 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 90 86 H 104 V 100 H 90 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 78 24 V 50 Q 78 58 86 58\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 96 V 110 H 88\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 59 110 A 5 5 0 1 1 69 110 A 5 5 0 1 1 59 110 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 14,
+     "y": 68,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 116,
+     "y": 70,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-pressure",
+    "alarm"
+   ]
+  },
+  {
+   "code": "pneumatic-diaphragm-pump",
+   "name": "气动隔膜泵",
+   "category": "machines",
+   "equipmentType": "pump",
+   "note": "气动隔膜泵：左右两个隔膜腔由中央气阀交替进气，室底阀球单向进入，中央顶部进气",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 50 56 H 78 V 96 H 50 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 50 56 H 78 V 96 H 50 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 16 60 C 16 46 40 46 44 60 V 96 C 40 108 16 108 16 96 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 84 60 C 84 46 108 46 112 60 V 96 C 108 108 84 108 84 96 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 19 70 C 24 60 36 60 41 70\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 39 70 C 36 90 22 92 19 84\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 87 70 C 92 60 104 60 109 70\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 109 70 C 106 90 92 92 87 84\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 44 76 H 50 M 78 76 H 84\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 28 H 84 V 46 H 44 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 56 36 V 46 M 72 36 V 46\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 52 8 H 106 V 24 H 52 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 100 H 84 V 114 H 44 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 52 107 A 4 4 0 1 1 60 107 A 4 4 0 1 1 52 107 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 68 107 A 4 4 0 1 1 76 107 A 4 4 0 1 1 68 107 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 64 24 V 12\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 118 92 V 80 Q 118 74 110 74\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "air",
+     "x": 64,
+     "y": 6,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "in",
+     "x": 30,
+     "y": 108,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 86,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-pressure",
+    "alarm"
+   ]
+  },
+  {
+   "code": "vertical-sump-pump",
+   "name": "立式液下泵",
+   "category": "machines",
+   "equipmentType": "pump",
+   "note": "立式液下泵：泵头浸在池底液下，长立轴经出液管向上穿过安装板，电机与排出弯头在池口",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 94 H 118\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 18 58 H 110 V 66 H 18 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 98 A 16 16 0 1 1 72 98 A 16 16 0 1 1 40 98 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 61.9 99.0 Q 63.5 101.1 65.6 109.5 M 55.0 103.9 Q 52.9 105.5 44.5 107.6 M 50.1 97.0 Q 48.5 94.9 46.4 86.5 M 57.0 92.1 Q 59.1 90.5 67.5 88.4\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 52 98 A 4 4 0 1 1 60 98 A 4 4 0 1 1 52 98 Z\" fill=\"#e2e8f0\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 56 72 L 44 84 M 56 72 L 68 84\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 58 66 H 108 V 76 H 58 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 108 70 H 124 V 52\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 50 14 H 64 V 58 H 50 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 54 18 V 54 M 60 18 V 54\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 38 4 H 78 V 16 H 38 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 38 4 H 78 V 16 H 38 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 94 V 118 M 74 94 V 118\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 57,
+     "y": 118,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 46,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-pressure",
+    "alarm"
+   ]
+  },
+  {
+   "code": "duplex-pump-set",
+   "name": "双泵机组",
+   "category": "machines",
+   "equipmentType": "pump",
+   "note": "双泵机组：上下两台卧式泵并联安装在同一底座，出口接共用汇管，入口各带支管与阀门",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 16 98 H 112 V 107 H 16 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 30 H 74 V 54 H 30 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 33 42 A 9 9 0 1 1 51 42 A 9 9 0 1 1 33 42 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 45.0 42.0 Q 46.1 42.9 48.1 47.1 M 40.5 44.6 Q 39.1 45.1 34.5 44.7 M 40.5 39.4 Q 40.8 38.0 43.4 34.1\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 54 32 H 76 V 52 H 54 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 66 H 74 V 90 H 30 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 33 78 A 9 9 0 1 1 51 78 A 9 9 0 1 1 33 78 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 45.0 78.0 Q 46.1 78.9 48.1 83.1 M 40.5 80.6 Q 39.1 81.1 34.5 80.7 M 40.5 75.4 Q 40.8 74.0 43.4 70.1\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 54 68 H 76 V 88 H 54 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 20 54 V 90\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 24 54 H 116 V 66 H 40 V 90\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 20 54 H 24\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 70 66 H 74 V 74 H 70 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 38 20 H 64 V 30 H 38 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 38 60 H 64 V 66 H 38 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 14,
+     "y": 54,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 118,
+     "y": 60,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "discharge-pressure",
+    "alarm"
+   ]
+  },
+  {
+   "code": "axial-fan",
+   "name": "轴流风机",
+   "category": "machines",
+   "equipmentType": "blower",
+   "note": "轴流风机：圆形筒体内大直径轴流叶轮，左端进风、右端电机与出风",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 16 64 A 32 32 0 1 1 80 64 A 32 32 0 1 1 16 64 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 48.0 55.0 Q 49.7 49.9 58.3 35.8 M 49.6 55.1 Q 52.1 50.4 63.0 38.0 M 51.1 55.5 Q 54.4 51.3 67.3 41.0 M 52.5 56.2 Q 56.5 52.6 71.0 44.7 M 53.8 57.1 Q 58.4 54.3 74.0 49.0 M 54.9 58.2 Q 59.9 56.2 76.2 53.7\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 17 53 A 32 32 0 0 1 79 53\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 41 64 A 7 7 0 1 1 55 64 A 7 7 0 1 1 41 64 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 82 44 H 114 V 84 H 82 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 88 48 V 80 M 96 48 V 80 M 104 48 V 80\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 4 64 H 16\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 30 92 H 66 M 58 36 H 82\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 26 96 H 76 V 106 H 26 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 64,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 122,
+     "y": 64,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "air-flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "roof-ventilator",
+   "name": "屋顶通风机",
+   "category": "machines",
+   "equipmentType": "blower",
+   "note": "屋顶通风机：斜屋面上立筒体，顶部蘑菇状防雨帽下缘为出风环口，右侧驱动电机",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 78 L 32 58 L 122 58 L 96 78 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 32 32 H 96 V 58 H 32 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 53 45 A 11 11 0 1 1 75 45 A 11 11 0 1 1 53 45 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 64 34 V 56 M 53 45 H 75\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 16 32 C 16 6 112 6 112 32 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 16 32 H 112\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 64 12 V 22\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 98 36 H 120 V 54 H 98 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 102 38 V 52 M 108 38 V 52 M 114 38 V 52\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 56 78 V 96 M 18 96 H 104\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 96,
+     "direction": "in",
+     "medium": "exhaust"
+    },
+    {
+     "id": "out",
+     "x": 8,
+     "y": 26,
+     "direction": "out",
+     "medium": "exhaust"
+    }
+   ],
+   "signals": [
+    "running",
+    "air-flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "high-pressure-blower",
+   "name": "高压鼓风机",
+   "category": "machines",
+   "equipmentType": "blower",
+   "note": "高压鼓风机：蜗壳内三只串联叶轮逐级加压，顶部径向排出、左端进气与电机",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 32 C 56 16 112 38 116 64 C 112 90 56 112 10 96 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 10 32 C 46 48 46 80 10 96\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 25 64 A 15 15 0 1 1 55 64 A 15 15 0 1 1 25 64 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 45.0 64.0 Q 47.1 65.2 52.1 71.0 M 44.9 64.9 Q 46.8 66.4 50.7 73.0 M 44.7 65.7 Q 46.2 67.6 49.0 74.7 M 44.3 66.5 Q 45.5 68.6 47.0 76.1 M 43.8 67.2 Q 44.6 69.5 44.8 77.2 M 43.2 67.8 Q 43.6 70.2 42.4 77.8\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 55 64 A 15 15 0 1 1 85 64 A 15 15 0 1 1 55 64 Z\" fill=\"#e2e8f0\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 74.3 66.5 Q 75.5 68.6 77.0 76.1 M 73.8 67.2 Q 74.6 69.5 74.8 77.2 M 73.2 67.8 Q 73.6 70.2 72.4 77.8 M 72.5 68.3 Q 72.5 70.8 70.0 78.0 M 71.7 68.7 Q 71.3 71.1 67.6 77.8 M 70.9 68.9 Q 70.0 71.2 65.2 77.2\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 86 64 A 12 12 0 1 1 110 64 A 12 12 0 1 1 86 64 Z\" fill=\"#cbd5e1\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 100.0 67.5 Q 100.0 69.4 98.0 75.0 M 99.4 67.8 Q 99.0 69.6 96.1 74.8 M 98.7 67.9 Q 98.0 69.7 94.2 74.3 M 98.0 68.0 Q 97.0 69.6 92.5 73.5 M 97.3 67.9 Q 96.1 69.4 90.9 72.4 M 96.6 67.8 Q 95.2 69.0 89.6 71.1\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 37 64 A 3 3 0 1 1 43 64 A 3 3 0 1 1 37 64 Z\" fill=\"#0e7490\" stroke=\"#0e7490\" stroke-width=\"1\"/><path d=\"M 67 64 A 3 3 0 1 1 73 64 A 3 3 0 1 1 67 64 Z\" fill=\"#0e7490\" stroke=\"#0e7490\" stroke-width=\"1\"/><path d=\"M 10 52 H 20 V 76 H 10 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 18 64 H 26\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 74 10 H 104 V 24 H 74 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 88 24 V 34\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 89,
+     "y": 8,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "air-flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "diaphragm-compressor",
+   "name": "隔膜压缩机",
+   "category": "machines",
+   "equipmentType": "blower",
+   "note": "隔膜压缩机：上方膜头由液压驱动的膜片往复压缩介质，下方曲轴连杆把旋转变成膜片行程",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 26 14 H 102 V 50 H 26 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 32 H 102\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 34 18 C 40 24 40 38 34 46\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 94 18 C 88 24 88 38 94 46\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 42 22 C 52 28 76 28 86 22\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 42 40 C 52 34 76 34 86 40\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 52 50 H 80 V 64 H 52 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 64 H 102 V 74 H 26 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 92 A 20 20 0 1 1 84 92 A 20 20 0 1 1 44 92 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 58 92 A 6 6 0 1 1 70 92 A 6 6 0 1 1 58 92 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 64 70 L 50 100 M 64 70 L 78 100\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 30 108 H 98\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 76 6 H 110 V 14 H 76 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 64,
+     "y": 2,
+     "direction": "in",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 90,
+     "y": 4,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "air-flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "claw-compressor",
+   "name": "爪式压缩机",
+   "category": "machines",
+   "equipmentType": "blower",
+   "note": "爪式压缩机：机壳内两只相互啮合的三爪转子非接触同步反向旋转，右上进气、左端排出",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 14 20 H 114 V 104 H 14 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 20 H 114 V 104 H 14 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 41 48 A 4 4 0 1 1 49 48 A 4 4 0 1 1 41 48 Z\" fill=\"#e2e8f0\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 79 48 A 4 4 0 1 1 87 48 A 4 4 0 1 1 79 48 Z\" fill=\"#e2e8f0\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 34 44 L 45 22 L 57 42 L 73 50 L 55 56 L 45 76 L 35 56 L 19 48 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 72 44 L 83 22 L 95 42 L 111 50 L 93 56 L 83 76 L 73 56 L 57 48 Z\" fill=\"#cbd5e1\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 22 62 H 106 M 22 90 H 106\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 22 62 V 90 M 106 62 V 90\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 48 4 H 78 V 20 H 48 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 6 56 H 14 V 70 H 6\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 36 104 V 116 M 92 104 V 116\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 63,
+     "y": 2,
+     "direction": "in",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 4,
+     "y": 63,
+     "direction": "out",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "running",
+    "air-flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "cartridge-dust-collector",
+   "name": "滤筒除尘器",
+   "category": "machines",
+   "equipmentType": "filter",
+   "note": "滤筒除尘器：上部壳体里立式布置多根褶皱滤筒、中间花板隔开净气与含尘侧，底部灰斗卸灰",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 14 22 H 114 V 82 H 14 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 22 H 114 V 82 H 14 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 24 28 H 50 V 76 H 24 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 60 28 H 86 V 76 H 60 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 30 V 74 M 32 30 V 74 M 38 30 V 74 M 44 30 V 74 M 50 30 V 74\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 62 30 V 74 M 68 30 V 74 M 74 30 V 74 M 80 30 V 74\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 90 30 V 76\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 14 46 H 22 Q 28 46 28 52\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 44 6 H 80 V 22 H 44 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 90 86 H 114 L 84 112 H 56 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 62 108 H 78 V 116 H 62 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 82 V 92 M 98 82 V 92\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 24,
+     "y": 14,
+     "direction": "in",
+     "medium": "dust"
+    },
+    {
+     "id": "out",
+     "x": 118,
+     "y": 52,
+     "direction": "out",
+     "medium": "air"
+    },
+    {
+     "id": "dust",
+     "x": 70,
+     "y": 118,
+     "direction": "out",
+     "medium": "dust"
+    }
+   ],
+   "signals": [
+    "running",
+    "pressure-drop",
+    "alarm"
+   ]
+  },
+  {
+   "code": "multi-disc-screw-press",
+   "name": "叠螺脱水机",
+   "category": "machines",
+   "equipmentType": "scraper",
+   "note": "叠螺脱水机：倾斜机筒内固定环片与游动环片交替叠放、中心无轴螺旋缓慢推泥，上端驱动机、下端出泥",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 22 18 L 106 52 L 106 82 L 22 116 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 22 67 L 106 67\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 30 20 V 114 M 38 24 V 110 M 46 28 V 106 M 54 32 V 102 M 62 36 V 98 M 70 40 V 94 M 78 44 V 90 M 86 48 V 86 M 94 52 V 82 M 102 56 V 78\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 30 60 Q 42 70 54 58 Q 66 46 78 58 Q 90 70 102 60\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 14 4 H 46 V 22 H 14 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 4 H 46 V 22 H 14 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 24 122 V 118\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 100 86 H 118 V 100 H 100 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 56,
+     "y": 6,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 116,
+     "y": 94,
+     "direction": "out",
+     "medium": "cake"
+    },
+    {
+     "id": "filtrate",
+     "x": 26,
+     "y": 122,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "running",
+    "torque",
+    "alarm"
+   ]
+  },
+  {
+   "code": "rotary-drum-vacuum-filter",
+   "name": "转鼓真空过滤机",
+   "category": "machines",
+   "equipmentType": "filter",
+   "note": "转鼓真空过滤机：浸在浆槽里的鼓面吸附成滤饼，轴端分配头分区抽真空，右上刮刀卸饼",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 14 64 H 112 V 110 H 14 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 16 74 H 110\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 22 58 A 32 32 0 1 1 86 58 A 32 32 0 1 1 22 58 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 34 58 A 20 20 0 1 1 74 58 A 20 20 0 1 1 34 58 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 54 26 V 58 M 54 58 L 78 40 M 54 58 L 78 76 M 54 58 L 30 76\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 45 58 A 9 9 0 1 1 63 58 A 9 9 0 1 1 45 58 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 56 49 V 67 M 45 58 H 63\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 90 30 A 5 5 0 0 1 98 30 A 5 5 0 0 1 90 30 Z\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 92 12 V 30 M 98 12 V 30\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 96 20 H 114 V 40 H 96 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 94 66 H 114 V 80 H 94 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 24,
+     "y": 94,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "vacuum",
+     "x": 106,
+     "y": 30,
+     "direction": "out",
+     "medium": "vacuum"
+    },
+    {
+     "id": "cake",
+     "x": 106,
+     "y": 74,
+     "direction": "out",
+     "medium": "cake"
+    }
+   ],
+   "signals": [
+    "running",
+    "pressure-drop",
+    "alarm"
+   ]
+  },
+  {
+   "code": "gearmotor",
+   "name": "减速电机",
+   "category": "machines",
+   "equipmentType": "motor",
+   "note": "减速电机：右侧电机带周向散热筋与顶部接线盒，左侧齿轮箱降速后由轴端输出",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 50 42 H 112 V 92 H 50 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 50 42 H 112 V 92 H 50 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 54 48 H 108 M 54 60 H 108 M 54 72 H 108 M 54 84 H 108\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 74 24 H 96 V 42 H 74 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 78 28 V 38 M 86 28 V 38\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 40 96 H 116 V 106 H 40 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 40 H 50 V 94 H 14 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 21 54 A 11 11 0 1 1 43 54 A 11 11 0 1 1 21 54 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 32 43 V 65 M 21 54 H 43\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 21 80 A 11 11 0 1 1 43 80 A 11 11 0 1 1 21 80 Z\" fill=\"#38bdf8\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 32 69 V 91 M 21 80 H 43\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 14 67 H 6\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 94 V 100 M 110 38 V 30\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "out",
+     "x": 6,
+     "y": 67,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "alarm"
+   ]
+  },
+  {
+   "code": "paddle-dryer",
+   "name": "桨叶干燥机",
+   "category": "machines",
+   "equipmentType": "heat-exchanger",
+   "note": "桨叶干燥机：卧式带夹套筒体内两根空心桨叶轴反向旋转翻炒，筒体顶部进料、端部驱动",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 14 40 H 98 V 94 H 14 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 40 H 98 V 94 H 14 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 20 46 H 92 V 88 H 20 Z\" fill=\"#cbd5e1\" stroke=\"none\" stroke-width=\"1\"/><path d=\"M 20 46 H 92 M 20 88 H 92\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 20 60 H 92 V 74 H 20 Z\" fill=\"#334155\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 54 H 36 V 80 H 26 Z\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 54 H 36 V 80 H 26 Z\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 48 54 H 58 V 80 H 48 Z\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 48 54 H 58 V 80 H 48 Z\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 70 54 H 80 V 80 H 70 Z\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 70 54 H 80 V 80 H 70 Z\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 20 67 H 92\" fill=\"none\" stroke=\"#e2e8f0\" stroke-width=\"2\"/><path d=\"M 98 52 H 116 V 82 H 98 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 98 52 H 116 V 82 H 98 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 124 67 H 116\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 34 26 H 60 V 40 H 34 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 34 26 H 60 V 40 H 34 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 6 94 H 102 V 104 H 6 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 47,
+     "y": 22,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 67,
+     "direction": "out",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "running",
+    "outlet-temp",
+    "alarm"
+   ]
+  }
+ ]
+}

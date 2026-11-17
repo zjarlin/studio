@@ -1,0 +1,619 @@
+{
+ "batch": "batch4",
+ "group": "treatment",
+ "symbols": [
+  {
+   "code": "stabilization-pond",
+   "name": "稳定塘",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "稳定塘：不规则土堤岸线围合塘体，浅水面上波纹与小岛点，左上太阳示光照藻类繁殖，左进右出水渠",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 12 42 Q 26 28 46 30 Q 62 22 80 30 Q 100 26 116 42 L 120 76 Q 114 92 100 104 L 84 116 H 46 Q 28 108 18 94 Q 10 78 12 42 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 22 46 Q 36 36 52 40 Q 68 34 84 40 Q 98 38 108 48 Q 112 70 104 86 L 92 106 H 56 Q 40 100 30 88 Q 20 70 22 46 Z\" fill=\"#0e7490\"/><path d=\"M 22 46 Q 36 36 52 40 Q 68 34 84 40 Q 98 38 108 48\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 30 60 Q 44 54 58 60 T 86 58 Q 96 56 102 60 M 30 78 Q 44 72 58 78 T 86 76 Q 94 74 100 78 M 38 96 Q 52 90 66 96 T 94 94\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 22 46 Q 20 40 26 36 M 84 40 Q 88 34 94 36 M 30 88 Q 26 92 30 96\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 4 68 H 24 V 62 M 4 68 V 74\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 98 90 H 124 M 108 90 V 84 M 108 90 V 96\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><circle cx=\"52\" cy=\"24\" r=\"5\" fill=\"#fbbf24\"/><path d=\"M 52 14 V 17 M 52 31 V 34 M 40 24 H 43 M 61 24 H 64\" stroke=\"#fbbf24\" stroke-width=\"2\"/><circle cx=\"72\" cy=\"52\" r=\"2\" fill=\"#94a3b8\"/><circle cx=\"86\" cy=\"70\" r=\"2\" fill=\"#94a3b8\"/><circle cx=\"54\" cy=\"66\" r=\"2\" fill=\"#94a3b8\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 68,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 90,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "facultative-pond",
+   "name": "兼性塘",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "兼性塘：梯形断面水塘，上层好氧浅色水层、下部厌氧深色污泥层，分层界面虚线，表层藻类小点，进出水管",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 40 L 118 40 L 112 110 L 16 110 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 52 H 110 V 80 H 18 Z\" fill=\"#0e7490\"/><path d=\"M 18 80 H 110 V 102 H 18 Z\" fill=\"#334155\"/><path d=\"M 18 52 H 110 M 18 80 H 110\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 18 70 H 110\" stroke=\"#38bdf8\" stroke-width=\"2\" stroke-dasharray=\"6 4\"/><circle cx=\"34\" cy=\"58\" r=\"2\" fill=\"#94a3b8\"/><circle cx=\"50\" cy=\"62\" r=\"2\" fill=\"#94a3b8\"/><circle cx=\"66\" cy=\"57\" r=\"2\" fill=\"#94a3b8\"/><circle cx=\"82\" cy=\"63\" r=\"2\" fill=\"#94a3b8\"/><circle cx=\"96\" cy=\"58\" r=\"2\" fill=\"#94a3b8\"/><circle cx=\"40\" cy=\"92\" r=\"3\" fill=\"#64748b\"/><circle cx=\"70\" cy=\"95\" r=\"3\" fill=\"#64748b\"/><circle cx=\"94\" cy=\"91\" r=\"2\" fill=\"#64748b\"/><path d=\"M 4 66 H 18\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 110 64 H 124\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 64,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "level-high",
+    "dof",
+    "alarm"
+   ]
+  },
+  {
+   "code": "maturation-pond",
+   "name": "熟化塘",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "熟化塘：浅池平面，右侧出水堰（锯齿堰板），池内簇生水生植物（竖叶），左侧进水管，浅浅水面波纹",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 46 H 108 V 104 H 10 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 54 H 100 V 96 H 18 Z\" fill=\"#0e7490\"/><path d=\"M 18 54 H 100\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 26 68 H 94 M 26 84 H 94\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 100 54 H 108 V 96 H 100 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 100 54 L 103 60 L 100 66 L 103 72 L 100 78 L 103 84 L 100 90\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 30 92 V 70 M 30 78 Q 24 72 22 66 M 30 82 Q 36 76 38 76\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 52 94 V 72 M 52 80 Q 46 74 44 70 M 52 86 Q 58 80 60 80\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 74 92 V 70 M 74 78 Q 68 72 66 68 M 74 84 Q 80 78 82 78\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 4 66 H 10\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 112 76 H 124\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 76,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "storage-lagoon",
+   "name": "贮存塘",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "贮存塘：大容量梯形土堤断面（两侧堤顶斜面），池内大水体，左壁液位标尺刻度，右上溢流口",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 38 L 34 50 H 94 L 120 38 L 120 110 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 34 50 H 94 V 110 H 34 Z\" fill=\"#0e7490\"/><path d=\"M 34 50 H 94\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 34 66 H 94 M 34 82 H 94 M 34 98 H 94\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 8 38 H 120\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 12 58 H 26 M 12 74 H 26 M 12 90 H 26 M 12 106 H 26\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 12 54 V 110\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 94 54 H 110 V 62 H 120\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 34 50 L 8 38 M 94 50 L 120 38\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 118,
+     "y": 20,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 62,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "level-high",
+    "alarm"
+   ]
+  },
+  {
+   "code": "infiltration-basin",
+   "name": "渗滤床",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "渗滤床：方池上部布水管（多孔），中部砂滤层点阵，底部碎石集水层与集水管，顶部进水",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 12 30 H 116 V 108 H 12 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 20 46 H 108\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 28 50 V 54 M 40 50 V 56 M 52 50 V 54 M 64 50 V 56 M 76 50 V 54 M 88 50 V 56 M 100 50 V 54\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 20 56 H 108 V 82 H 20 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"28\" cy=\"62\" r=\"2\" fill=\"#64748b\"/><circle cx=\"40\" cy=\"68\" r=\"2\" fill=\"#64748b\"/><circle cx=\"52\" cy=\"61\" r=\"2\" fill=\"#64748b\"/><circle cx=\"64\" cy=\"69\" r=\"2\" fill=\"#64748b\"/><circle cx=\"76\" cy=\"62\" r=\"2\" fill=\"#64748b\"/><circle cx=\"88\" cy=\"68\" r=\"2\" fill=\"#64748b\"/><circle cx=\"100\" cy=\"62\" r=\"2\" fill=\"#64748b\"/><circle cx=\"34\" cy=\"76\" r=\"2\" fill=\"#64748b\"/><circle cx=\"58\" cy=\"76\" r=\"2\" fill=\"#64748b\"/><circle cx=\"82\" cy=\"76\" r=\"2\" fill=\"#64748b\"/><path d=\"M 20 82 H 108 V 98 H 20 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 20 98 H 108\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 64 98 L 64 108 H 124\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 30 30 V 18 H 98 V 30\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 30,
+     "y": 14,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 108,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "rapid-infiltration-basin",
+   "name": "快速渗滤池",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "快速渗滤池：三联格并排池（共用隔墙），每格内向下渗滤箭头，底部集水渠连至出水",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 36 H 118 V 62 H 10 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 10 62 H 118 V 100 H 10 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 46 36 V 100 M 82 36 V 100\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 16 56 H 40 V 94 H 16 Z\" fill=\"#0e7490\"/><path d=\"M 52 56 H 76 V 94 H 52 Z\" fill=\"#0e7490\"/><path d=\"M 88 56 H 112 V 94 H 88 Z\" fill=\"#0e7490\"/><path d=\"M 16 56 H 40 M 52 56 H 76 M 88 56 H 112\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 28 64 V 88 M 24 82 L 28 88 L 32 82 M 64 64 V 88 M 60 82 L 64 88 L 68 82 M 100 64 V 88 M 96 82 L 100 88 L 104 82\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"3\"/><path d=\"M 46 94 H 52 M 82 94 H 88\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 10 44 H 4 V 70 H 10\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 112 94 H 124\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 56,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 94,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "subsurface-wetland",
+   "name": "潜流湿地",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "潜流湿地：矩形床体，上部植被层（芦苇竖线），中下部砾石层点阵，底部穿孔集水管，左侧配水、右侧出水",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 40 H 120 V 110 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 40 H 120 V 54 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 22 52 V 34 M 22 44 Q 16 38 14 34 M 22 46 Q 28 40 30 36\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 44 52 V 32 M 44 42 Q 38 36 36 32 M 44 44 Q 50 38 52 34\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 66 52 V 34 M 66 44 Q 60 38 58 34 M 66 46 Q 72 40 74 36\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 88 52 V 32 M 88 42 Q 82 36 80 32 M 88 44 Q 94 38 96 34\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 106 52 V 36 M 106 46 Q 100 40 98 36\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 8 54 H 120 V 98 H 8 Z\" fill=\"#94a3b8\"/><circle cx=\"22\" cy=\"62\" r=\"2\" fill=\"#64748b\"/><circle cx=\"36\" cy=\"68\" r=\"2\" fill=\"#64748b\"/><circle cx=\"50\" cy=\"61\" r=\"2\" fill=\"#64748b\"/><circle cx=\"64\" cy=\"70\" r=\"2\" fill=\"#64748b\"/><circle cx=\"78\" cy=\"62\" r=\"2\" fill=\"#64748b\"/><circle cx=\"92\" cy=\"68\" r=\"2\" fill=\"#64748b\"/><circle cx=\"106\" cy=\"61\" r=\"2\" fill=\"#64748b\"/><circle cx=\"28\" cy=\"76\" r=\"2\" fill=\"#64748b\"/><circle cx=\"44\" cy=\"82\" r=\"2\" fill=\"#64748b\"/><circle cx=\"60\" cy=\"76\" r=\"2\" fill=\"#64748b\"/><circle cx=\"76\" cy=\"84\" r=\"2\" fill=\"#64748b\"/><circle cx=\"94\" cy=\"78\" r=\"2\" fill=\"#64748b\"/><circle cx=\"110\" cy=\"86\" r=\"2\" fill=\"#64748b\"/><circle cx=\"34\" cy=\"90\" r=\"2\" fill=\"#64748b\"/><circle cx=\"70\" cy=\"92\" r=\"2\" fill=\"#64748b\"/><path d=\"M 8 98 H 120 V 110 H 8 Z\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 8 104 H 120\" stroke=\"#38bdf8\" stroke-width=\"3\"/><circle cx=\"24\" cy=\"104\" r=\"2\" fill=\"#0f172a\"/><circle cx=\"44\" cy=\"104\" r=\"2\" fill=\"#0f172a\"/><circle cx=\"64\" cy=\"104\" r=\"2\" fill=\"#0f172a\"/><circle cx=\"84\" cy=\"104\" r=\"2\" fill=\"#0f172a\"/><circle cx=\"104\" cy=\"104\" r=\"2\" fill=\"#0f172a\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 70,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 104,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "sludge-drying-bed",
+   "name": "污泥干化床",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "污泥干化床：浅池床面铺污泥层（瓦楞纹），底部滤液汇管排出，跨床翻泥机（横梁+刮耙），进泥管",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 44 H 120 V 100 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 16 60 H 112 V 92 H 16 Z\" fill=\"#334155\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 16 68 H 112 M 16 76 H 112 M 16 84 H 112\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 16 92 H 112 V 100 H 16 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 8 44 H 120 V 50 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 20 50 H 108\" stroke=\"#0f172a\" stroke-width=\"4\"/><path d=\"M 30 50 V 58 M 50 50 V 58 M 70 50 V 58 M 90 50 V 58\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"20\" cy=\"37\" r=\"5\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"108\" cy=\"37\" r=\"5\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 64 100 V 110 H 124\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 4 56 H 16\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 56,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 110,
+     "direction": "out",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "running",
+    "torque",
+    "alarm"
+   ]
+  },
+  {
+   "code": "denitrification-basin",
+   "name": "反硝化池",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "反硝化池：方池上部水面无气泡（缺气），池中潜没搅拌器（轴+桨叶+电机），左上碳源投加点，右侧出水堰",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 34 H 118 V 108 H 10 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 56 H 110 V 100 H 18 Z\" fill=\"#0e7490\"/><path d=\"M 18 56 H 110\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 18 72 H 110 M 18 88 H 110\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 40 34 V 64\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"33\" y=\"24\" width=\"14\" height=\"10\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 64 L 30 74 M 40 64 L 50 74\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 22 62 L 30 70 M 50 70 L 58 62\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 110 56 H 118 V 96 H 100 V 100\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 84 34 V 22 H 20 V 34\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"3\"/><circle cx=\"84\" cy=\"20\" r=\"3\" fill=\"#fbbf24\"/><path d=\"M 4 78 H 18\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 78,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 118,
+     "y": 96,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "carbon",
+     "x": 84,
+     "y": 16,
+     "direction": "in",
+     "medium": "chemical"
+    }
+   ],
+   "signals": [
+    "level",
+    "dof",
+    "running",
+    "alarm"
+   ]
+  },
+  {
+   "code": "nitrification-basin",
+   "name": "硝化池",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "硝化池：方池底部曝气盘（圆盘）+ 上升气泡群，右侧内回流管（弯头指回池底），左进右出",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 32 H 118 V 108 H 10 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 54 H 108 V 98 H 18 Z\" fill=\"#0e7490\"/><path d=\"M 18 54 H 108\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 34 94 V 70 M 50 92 V 64 M 66 94 V 68 M 82 92 V 62 M 96 94 V 72\" stroke=\"#38bdf8\" stroke-width=\"2\"/><circle cx=\"34\" cy=\"66\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"50\" cy=\"60\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"66\" cy=\"64\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"82\" cy=\"58\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"96\" cy=\"68\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"42\" cy=\"84\" r=\"3\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"72\" cy=\"84\" r=\"3\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 18 98 H 108\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 108 54 V 32 H 84 V 46\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 78 42 L 84 48 L 90 42\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 4 70 H 18\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 108 88 H 124\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 70,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 88,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "air",
+     "x": 10,
+     "y": 20,
+     "direction": "in",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "level",
+    "dof",
+    "air-flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "phosphorus-removal-basin",
+   "name": "除磷池",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "除磷池：方池加药点（黄色三角投加器+管路），池内絮体小簇，右下沉淀区（斜线+底泥层），出水堰",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 10 34 H 118 V 108 H 10 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 56 H 108 V 100 H 18 Z\" fill=\"#0e7490\"/><path d=\"M 18 56 H 108\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 30 64 Q 34 60 38 64 Q 42 68 38 72 Q 34 76 30 72 Z\" fill=\"#cbd5e1\"/><path d=\"M 56 62 Q 60 58 64 62 Q 68 66 64 70 Q 60 74 56 70 Z\" fill=\"#cbd5e1\"/><path d=\"M 44 82 Q 48 78 52 82 Q 56 86 52 90 Q 48 94 44 90 Z\" fill=\"#cbd5e1\"/><path d=\"M 72 78 Q 76 74 80 78 Q 84 82 80 86 Q 76 90 72 86 Z\" fill=\"#cbd5e1\"/><path d=\"M 70 100 H 108 V 84 H 70 Z\" fill=\"#94a3b8\"/><path d=\"M 76 84 L 84 96 M 88 84 L 96 96 M 100 84 L 106 92\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 70 100 V 84\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 18 100 H 70\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 34 V 22 H 30 L 40 14 L 50 22 H 40\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 40 34 V 52\" stroke=\"#fbbf24\" stroke-width=\"3\"/><path d=\"M 4 76 H 18\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 108 70 H 124\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 76,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 70,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "chemical",
+     "x": 40,
+     "y": 10,
+     "direction": "in",
+     "medium": "chemical"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "post-aeration-basin",
+   "name": "后曝气池",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "后曝气池：矩形池内曝气格栅（横主管+竖支管），细密气泡上升至水面，右侧出水堰板，左上进气",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 6 38 H 122 V 104 H 6 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 14 56 H 106 V 96 H 14 Z\" fill=\"#0e7490\"/><path d=\"M 14 56 H 106\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 14 94 H 106\" stroke=\"#0f172a\" stroke-width=\"4\"/><path d=\"M 20 94 V 84 M 32 94 V 84 M 44 94 V 84 M 56 94 V 84 M 68 94 V 84 M 80 94 V 84 M 92 94 V 84 M 102 94 V 84\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 20 84 H 102\" stroke=\"#334155\" stroke-width=\"2\"/><circle cx=\"20\" cy=\"76\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"32\" cy=\"70\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"44\" cy=\"76\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"56\" cy=\"68\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"68\" cy=\"74\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"80\" cy=\"66\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"92\" cy=\"74\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"26\" cy=\"64\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"50\" cy=\"62\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"74\" cy=\"60\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"98\" cy=\"62\" r=\"2\" fill=\"#e2e8f0\"/><path d=\"M 106 50 H 116 V 96 H 106 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 106 50 L 109 56 L 106 62 L 109 68 L 106 74 L 109 80 L 106 86 L 109 92\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 6 66 H 14\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 116 92 H 124\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 16 38 V 28 H 8\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 92,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "air",
+     "x": 8,
+     "y": 26,
+     "direction": "in",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "level",
+    "dof",
+    "air-flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "grease-interceptor",
+   "name": "隔油器",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "隔油器：三段式箱体，上层浮油（黄色油层）+撇油管、中层水层、底部沉渣层，左端刮油板，右端出水管",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 40 H 120 V 106 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 16 54 H 112 V 66 H 16 Z\" fill=\"#fbbf24\"/><path d=\"M 16 66 H 112 V 88 H 16 Z\" fill=\"#0e7490\"/><path d=\"M 16 88 H 112 V 100 H 16 Z\" fill=\"#334155\"/><path d=\"M 16 54 H 112 M 16 66 H 112 M 16 88 H 112\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 8 100 H 120\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 26 40 V 48 M 18 48 H 34 M 18 48 V 56 M 34 48 V 56\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 60 54 V 44 H 76 V 54\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 60 44 H 76\" stroke=\"#334155\" stroke-width=\"2\"/><circle cx=\"40\" cy=\"92\" r=\"3\" fill=\"#64748b\"/><circle cx=\"66\" cy=\"94\" r=\"3\" fill=\"#64748b\"/><circle cx=\"94\" cy=\"92\" r=\"3\" fill=\"#64748b\"/><path d=\"M 4 76 H 16\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 112 76 H 124\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 76,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 76,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "oil",
+     "x": 68,
+     "y": 40,
+     "direction": "out",
+     "medium": "oil"
+    }
+   ],
+   "signals": [
+    "level",
+    "alarm",
+    "sludge"
+   ]
+  },
+  {
+   "code": "pump-sump",
+   "name": "泵坑",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "泵坑：地面以下梯形坑壁的下沉坑体，坑内液位线，坑底潜水泵（圆机壳）与竖直出水管穿出地面，顶部检修格栅",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 4 38 H 40 L 48 108 H 96 L 104 38 H 124 V 28 H 4 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 38 L 44 74 H 100 L 104 38 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 74 H 100 V 108 H 44 Z\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 74 H 100\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 46 88 H 98\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 50 96 H 94\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 100 88 L 104 84 M 100 92 L 105 88\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 48 54 H 96 V 60 H 48 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 56 54 V 60 M 66 54 V 60 M 76 54 V 60 M 86 54 V 60\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 60 66 H 84 V 72 H 60 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"72\" cy=\"94\" r=\"9\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 72 85 V 72\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 84 69 H 104 V 20\" fill=\"none\" stroke=\"#334155\" stroke-width=\"4\"/><path d=\"M 8 66 H 40\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 104,
+     "y": 20,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "running",
+    "alarm"
+   ]
+  },
+  {
+   "code": "screenings-washer",
+   "name": "栅渣洗涤机",
+   "category": "treatment",
+   "equipmentType": "filter",
+   "note": "栅渣洗涤机：倾斜筒状洗涤槽内粗螺旋叶片推料，顶部冲洗水喷淋，上端出渣口，下端集水排出去水",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 22 100 L 84 30 H 114 L 52 100 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 28 96 L 90 34 M 42 100 L 104 36\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 40 92 L 52 96 L 54 90 L 64 94 L 66 88 L 76 92 L 78 86 L 88 90\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 48 78 L 60 82 L 62 76 L 72 80 L 74 74 L 84 78 L 86 72 L 94 75\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 58 64 L 68 68 L 70 62 L 80 66 L 82 60 L 90 63\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 70 50 L 78 53 L 80 47 L 88 50 L 90 44 L 96 46\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 44 96 H 96 V 102 H 40 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 106 30 H 124 V 42 H 118\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 60 34 H 70 V 14 H 82\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 64 20 V 28 M 72 16 V 24 M 80 12 V 20\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 52 100 V 114 H 124\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 6 84 H 34\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 84,
+     "direction": "in",
+     "medium": "cake"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 114,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "wash",
+     "x": 60,
+     "y": 14,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "solids",
+     "x": 124,
+     "y": 30,
+     "direction": "out",
+     "medium": "cake"
+    }
+   ],
+   "signals": [
+    "running",
+    "flow",
+    "alarm"
+   ]
+  },
+  {
+   "code": "chemical-precipitation-basin",
+   "name": "化学沉淀池",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "化学沉淀池：左快速混合+加药点，中部絮凝区（絮体），右侧斜管沉淀区（斜线阵列），底部排泥斗",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 34 H 120 V 96 L 100 114 H 28 L 8 96 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 16 58 H 68 V 94 H 16 Z\" fill=\"#0e7490\"/><path d=\"M 68 58 H 112 V 94 H 68 Z\" fill=\"#0e7490\"/><path d=\"M 16 58 H 112\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 68 58 V 94\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 68 Q 30 64 34 68 Q 38 72 34 76 Q 30 80 26 76 Z\" fill=\"#cbd5e1\"/><path d=\"M 48 78 Q 52 74 56 78 Q 60 82 56 86 Q 52 90 48 86 Z\" fill=\"#cbd5e1\"/><path d=\"M 76 62 L 86 90 M 86 62 L 96 90 M 96 62 L 106 90\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 28 94 L 64 114 L 100 94\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 48 108 H 80 V 120 H 48 Z\" fill=\"#334155\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 34 34 V 22 H 24 L 34 14 L 44 22 H 34\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 34 34 V 54\" stroke=\"#fbbf24\" stroke-width=\"3\"/><path d=\"M 6 78 H 16\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 110 70 H 124\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 78,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 70,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "chemical",
+     "x": 34,
+     "y": 10,
+     "direction": "in",
+     "medium": "chemical"
+    },
+    {
+     "id": "sludge",
+     "x": 64,
+     "y": 120,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "sludge",
+    "alarm"
+   ]
+  },
+  {
+   "code": "membrane-aeration-basin",
+   "name": "膜曝气池",
+   "category": "treatment",
+   "equipmentType": "basin",
+   "note": "膜曝气池：方池内并列膜组件框（两排矩形膜元件），底部曝气管+气泡上升，顶部集水抽吸管，左进右出",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 30 H 120 V 108 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 16 52 H 112 V 100 H 16 Z\" fill=\"#0e7490\"/><path d=\"M 16 52 H 112\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"26\" y=\"58\" width=\"32\" height=\"38\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"66\" y=\"58\" width=\"32\" height=\"38\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 30 66 V 88 M 38 66 V 88 M 46 66 V 88 M 54 66 V 88 M 70 66 V 88 M 78 66 V 88 M 86 66 V 88 M 94 66 V 88\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 26 52 V 30 H 98 V 52\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 98 34 H 118 V 74\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 16 100 H 112\" stroke=\"#0f172a\" stroke-width=\"3\"/><circle cx=\"30\" cy=\"94\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"48\" cy=\"92\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"72\" cy=\"94\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"92\" cy=\"92\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"40\" cy=\"98\" r=\"2\" fill=\"#e2e8f0\"/><circle cx=\"82\" cy=\"98\" r=\"2\" fill=\"#e2e8f0\"/><path d=\"M 4 76 H 16\" stroke=\"#334155\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 76,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 118,
+     "y": 78,
+     "direction": "out",
+     "medium": "permeate"
+    },
+    {
+     "id": "air",
+     "x": 8,
+     "y": 24,
+     "direction": "in",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "level",
+    "air-flow",
+    "pressure",
+    "alarm"
+   ]
+  },
+  {
+   "code": "brine-concentrator",
+   "name": "浓盐水浓缩器",
+   "category": "treatment",
+   "equipmentType": "heat-exchanger",
+   "note": "浓盐水浓缩器：立式管壳换热器（壳体内竖列管束+上下管板），顶部蒸汽入口、底部蒸汽冷凝出口，侧面浓盐水进出口",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 36 26 H 92 V 104 H 36 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 30 26 H 98 V 38 H 30 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 30 92 H 98 V 104 H 30 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 38 V 92 M 52 38 V 92 M 60 38 V 92 M 68 38 V 92 M 76 38 V 92 M 84 38 V 92\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 36 56 H 92 M 36 74 H 92\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 64 26 V 10 H 96\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"3\"/><path d=\"M 96 96 V 118 H 124\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 36 86 H 16 V 110 H 4\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"4\"/><path d=\"M 92 48 H 112 V 24 H 124\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"65\" r=\"3\" fill=\"#fbbf24\"/></svg>",
+   "ports": [
+    {
+     "id": "steam",
+     "x": 64,
+     "y": 8,
+     "direction": "in",
+     "medium": "steam"
+    },
+    {
+     "id": "condensate",
+     "x": 124,
+     "y": 118,
+     "direction": "out",
+     "medium": "drain"
+    },
+    {
+     "id": "brine",
+     "x": 124,
+     "y": 24,
+     "direction": "out",
+     "medium": "brine"
+    },
+    {
+     "id": "feed",
+     "x": 4,
+     "y": 110,
+     "direction": "in",
+     "medium": "brine"
+    }
+   ],
+   "signals": [
+    "temperature",
+    "pressure",
+    "flow",
+    "alarm"
+   ]
+  }
+ ]
+}

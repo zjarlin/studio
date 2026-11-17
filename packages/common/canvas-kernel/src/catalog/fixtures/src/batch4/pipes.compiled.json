@@ -1,0 +1,1454 @@
+{
+ "batch": "batch4",
+ "group": "pipes",
+ "symbols": [
+  {
+   "code": "pipe-square-duct",
+   "name": "方形风管",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 34L120 34L120 94L8 94Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M15 41L113 41L113 87L15 87Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M26 34L26 94M102 34L102 94",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M8 27L8 101M120 27L120 101",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M44 27L84 27L84 34L44 34ZM44 94L84 94L84 101L44 101Z",
+     "fill": "accent",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M14 64L114 64",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "方形风管：矩形外框 + 内壁双线表示管壁厚度，两端为黄色角钢法兰、带四角螺栓"
+  },
+  {
+   "code": "pipe-round-duct",
+   "name": "圆形风管",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M30 38L88 38A26 26 0 0 1 88 90L30 90A26 26 0 0 1 30 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M37 45L82 45A19 19 0 0 1 82 83L37 83A19 19 0 0 1 37 45Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M10 50L30 50L30 78L10 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M12 56L30 56L30 72L12 72Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M30 32L30 96M88 32L88 96",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M37 38L37 52M62 38L62 52M84 38L84 52",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M16 64L80 64",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "圆形风管：长圆（胶囊）外框 + 内圆柱面双线，两端法兰环与竖向螺栓"
+  },
+  {
+   "code": "pipe-flex-duct",
+   "name": "柔性风管",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 40L120 40L120 88L8 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 47L120 47L120 81L8 81Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M36 44Q41 64 36 84M50 44Q55 64 50 84M64 44Q69 64 64 84M78 44Q83 64 78 84M92 44Q97 64 92 84",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M8 34L8 94M120 34L120 94",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M8 64L36 64M92 64L120 64",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M24 40L24 88M104 40L104 88",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "柔性风管：中段 4 道环形波纹表示可挠铝箔软管，两端为定型接管短节"
+  },
+  {
+   "code": "pipe-duct-elbow",
+   "name": "风管弯头",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 24L58 24A38 38 0 0 1 96 62L96 112L62 112L62 62A4 4 0 0 0 58 58L8 58Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 32L58 32A30 30 0 0 1 88 62L88 104L70 104L70 62A12 12 0 0 0 58 50L18 50Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M8 18L40 18L40 24L8 24ZM8 58L40 58L40 64L8 64Z",
+     "fill": "accent",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M62 104L96 104L96 112L62 112ZM88 62L96 62L96 92L88 92Z",
+     "fill": "accent",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M26 41L58 41A21 21 0 0 1 79 62L79 96",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M16 64L50 64Q56 64 56 70L56 92",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "风管弯头：90° 内外圆弧双线表示弯管，两端法兰带螺栓，圆角导向叶片"
+  },
+  {
+   "code": "pipe-duct-tee",
+   "name": "风管三通",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 36L120 36L120 92L8 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M16 44L112 44L112 84L16 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M50 92L78 92L78 120L50 120Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M56 92L72 92L72 114L56 114Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M8 30L8 98M120 30L120 98",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M44 112L84 112",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M50 36L50 56L78 56L78 36",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M24 64L104 64M64 84L64 110",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "风管三通：主管矩形双线 + 支管竖向丁字接管，三端各一道法兰"
+  },
+  {
+   "code": "pipe-duct-reducer",
+   "name": "风管变径",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 20L34 20L94 40L116 40L116 88L94 88L34 108L12 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 30L35 30L90 46L110 46L110 82L90 82L35 98L18 98Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M12 14L12 114M116 34L116 94",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M34 20L34 108M94 40L94 88",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M20 64L40 64L92 64L112 64",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M52 34L52 94M68 40L68 88",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "风管变径：一端宽一端窄的梯形过渡段（同心同心线），两侧法兰螺栓"
+  },
+  {
+   "code": "pipe-duct-damper",
+   "name": "风管调节阀",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 44L120 44L120 92L8 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 52L120 52L120 84L8 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M44 84L82 52L90 60L52 92Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M50 30A16 12 0 1 1 82 30L82 40L50 40Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M66 40L66 53",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M58 31L74 31M66 22L66 40",
+     "fill": "none",
+     "stroke": "body",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M8 38L8 98M120 38L120 98",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M66 40L88 40",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "风管调节阀：风管内斜置叶片绕轴可调，顶部手轮 + 阀杆指示开度"
+  },
+  {
+   "code": "pipe-fire-damper",
+   "name": "防火阀",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 44L120 44L120 92L8 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 52L120 52L120 84L8 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M30 84L52 52L57 56L35 88ZM72 84L94 52L99 56L77 88Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M8 38L8 104M120 38L120 104",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M40 68L88 68",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M50 18L78 18L78 36L50 36Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "text": "70",
+     "x": 64,
+     "y": 30,
+     "fontSize": 14,
+     "fill": "outline"
+    },
+    {
+     "id": "s7",
+     "d": "M64 36L64 50",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M38 27L50 27M78 27L90 27",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "防火阀：风管内双阀片全关，顶部易熔片与温度标记 70℃，黄色警示"
+  },
+  {
+   "code": "pipe-grooved-coupling",
+   "name": "沟槽卡箍",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 44L46 44L46 84L8 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M82 44L120 44L120 84L82 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M0 0Z",
+     "fill": "none",
+     "stroke": "none",
+     "strokeWidth": 0
+    },
+    {
+     "id": "s3",
+     "d": "M8 50L46 50M82 50L120 50",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M46 38L82 38L82 90L46 90Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M52 50L76 50L76 78L52 78Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M52 90L52 100L76 100L76 90M52 38L52 28L76 28L76 38",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M55 100L73 100L73 108L55 108ZM55 20L73 20L73 28L55 28Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M18 64L110 64M64 108L64 116M64 20L64 12",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "沟槽卡箍：两段管端开沟槽，两个半圆卡箍抱合，上下耳座穿螺栓"
+  },
+  {
+   "code": "pipe-grooved-tee",
+   "name": "沟槽三通",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 44L120 44L120 84L8 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 52L120 52L120 76L8 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M50 84L78 84L78 120L50 120Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M56 84L72 84L72 112L56 112Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M26 38L44 38L44 90L26 90ZM84 38L102 38L102 90L84 90Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M44 98L84 98L84 116L44 116Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M26 98L26 106M26 38L26 30M84 38L84 30M84 90L84 98",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M14 64L114 64M64 20L64 120",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "沟槽三通：三端管口带沟槽 + 半圆卡箍，支管竖向丁字连接"
+  },
+  {
+   "code": "pipe-dielectric-union",
+   "name": "绝缘活接",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 48L40 48L40 80L8 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M40 36L58 36L58 92L40 92Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M70 36L88 36L88 92L70 92Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M88 48L120 48L120 80L88 80Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M58 42L70 42L70 86L58 86Z",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M44 44L44 84M52 44L52 84M76 44L76 84M84 44L84 84",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M14 64L114 64",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M58 56L70 62M58 66L70 72",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "绝缘活接：左钢右铜两种金属色，中间黑色绝缘垫片 + 两侧螺帽螺纹，防止电偶腐蚀"
+  },
+  {
+   "code": "pipe-capillary-tube",
+   "name": "毛细管",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M14 32L42 32Q52 32 52 42L52 80Q52 90 62 90L68 90Q78 90 78 80L78 42Q78 32 88 32L114 32",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 14
+    },
+    {
+     "id": "s1",
+     "d": "M14 32L42 32Q52 32 52 42L52 80Q52 90 62 90L68 90Q78 90 78 80L78 42Q78 32 88 32L114 32",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 9
+    },
+    {
+     "id": "s2",
+     "d": "M14 32L42 32Q52 32 52 42L52 80Q52 90 62 90L68 90Q78 90 78 80L78 42Q78 32 88 32L114 32",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 7
+    },
+    {
+     "id": "s3",
+     "d": "M14 32L42 32Q52 32 52 42L52 80Q52 90 62 90L68 90Q78 90 78 80L78 42Q78 32 88 32L114 32",
+     "fill": "none",
+     "stroke": "body",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M54 60L74 60L74 66L54 66ZM80 60L98 60L98 66L80 66Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M24 22L24 30M104 50L104 58",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "毛细管：一整根蛇形盘绕细管（多道回弯），中间一段插入固定卡子，示意节流/取样"
+  },
+  {
+   "code": "pipe-tube-bundle",
+   "name": "管束",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M16 22L40 22L40 106L16 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M88 22L112 22L112 106L88 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M40 30L88 30M40 42L88 42M40 54L88 54M40 66L88 66M40 78L88 78M40 90L88 90",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 7
+    },
+    {
+     "id": "s3",
+     "d": "M40 30L88 30M40 42L88 42M40 54L88 54M40 66L88 66M40 78L88 78M40 90L88 90",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M40 16L88 16L88 24L40 24ZM40 104L88 104L88 112L40 112Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M24 30L32 30L32 98L24 98ZM96 30L104 30L104 98L96 98Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "管束：6 根平行细管 + 两道捆扎带，两端穿入管板孔，组成换热管束"
+  },
+  {
+   "code": "pipe-header",
+   "name": "联箱",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 52L120 52L120 84L8 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 60L120 60L120 76L8 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M8 44Q8 52 8 52L8 84Q8 92 8 92",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M32 84L40 84L40 116L32 116ZM60 84L68 84L68 116L60 116ZM88 84L96 84L96 116L88 116Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M12 68L116 68",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M36 84L36 112M64 84L64 112M92 84L92 112",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M20 84L100 84",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "联箱：一根粗水平主管，下方鱼骨式等径多支管，两端封头"
+  },
+  {
+   "code": "pipe-manifold",
+   "name": "分配器",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 50L120 50L120 78L8 78Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 57L120 57L120 71L8 71Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M22 78L34 78L34 114L22 114ZM48 78L58 78L58 106L48 106ZM72 78L80 78L80 100L72 100ZM94 78L100 78L100 94L94 94Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M24 70L32 70L32 78L24 78ZM50 70L56 70L56 78L50 78ZM73 70L79 70L79 78L73 78ZM95 70L99 70L99 78L95 78Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M14 64L114 64",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M28 78L28 110M53 78L53 102M76 78L76 96M97 78L97 90",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "分配器：主管接入口，一排支管由大到小递减、每支带小阀门手柄"
+  },
+  {
+   "code": "pipe-condensate-header",
+   "name": "凝结水集管",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 44L120 44L120 66L8 66Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 50L120 50L120 60L8 60Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M28 66L38 66L38 104L28 104ZM60 66L70 66L70 104L60 104ZM92 66L102 66L102 104L92 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M30 58L36 58L36 66L30 66ZM62 58L68 58L68 66L62 66ZM94 58L100 58L100 66L94 66Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M8 22L30 22L30 44L8 44Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M14 55L114 55",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M33 66L33 100M65 66L65 100M97 66L97 100",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M20 86L112 86M104 80L112 86L104 92",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M86 74L106 74L106 80L86 80Z",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "凝结水集管：倾斜主管沿流向下降，底部收集支管汇入，末端疏水点"
+  },
+  {
+   "code": "pipe-drip-leg",
+   "name": "疏水支管",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 34L120 34L120 64L8 64Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 42L120 42L120 56L8 56Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M54 64L74 64L74 88L54 88Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M58 72L70 72L70 80L58 80Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M44 88L84 88L84 110L44 110Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M50 99L78 99M64 92L64 106",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M14 49L114 49",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M64 110L64 120M58 114L64 120L70 114",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "疏水支管：主管下引的短立管 + 疏水阀方块，旁路小阀，末端排放箭头"
+  },
+  {
+   "code": "pipe-slope-drain",
+   "name": "坡度排放口",
+   "category": "pipes",
+   "width": 128,
+   "height": 128,
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 36L92 36L92 68L8 68Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 44L92 44L92 60L8 60Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M92 28L118 28L118 76L92 76Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M98 36L112 36L112 68L98 68Z",
+     "fill": "accentDim",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M12 52L112 52",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M16 88L104 88M96 82L104 88L96 94",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M16 76L16 92M104 76L104 92",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M62 68L62 82M52 68L62 82L72 68",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "text": "i=0.005",
+     "x": 60,
+     "y": 112,
+     "fontSize": 12,
+     "fill": "outline"
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "leak"
+   ],
+   "note": "坡度排放口：斜置管段带坡度箭头（i=0.005），末端集水盒与排放口"
+  }
+ ]
+}

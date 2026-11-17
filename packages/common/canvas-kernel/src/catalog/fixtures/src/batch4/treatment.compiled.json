@@ -1,0 +1,2507 @@
+{
+ "batch": "batch4",
+ "group": "treatment",
+ "symbols": [
+  {
+   "code": "stabilization-pond",
+   "name": "稳定塘",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 42Q26 28 46 30Q62 22 80 30Q100 26 116 42L120 76Q114 92 100 104L84 116L46 116Q28 108 18 94Q10 78 12 42Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M22 46Q36 36 52 40Q68 34 84 40Q98 38 108 48Q112 70 104 86L92 106L56 106Q40 100 30 88Q20 70 22 46Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M22 46Q36 36 52 40Q68 34 84 40Q98 38 108 48",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M30 60Q44 54 58 60Q72 66 86 58Q96 56 102 60M30 78Q44 72 58 78Q72 84 86 76Q94 74 100 78M38 96Q52 90 66 96Q80 102 94 94",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M22 46Q20 40 26 36M84 40Q88 34 94 36M30 88Q26 92 30 96",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M4 68L24 68L24 62M4 68L4 74",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M98 90L124 90M108 90L108 84M108 90L108 96",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M47 24A5 5 0 1 0 57 24A5 5 0 1 0 47 24Z",
+     "fill": "warm",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M52 14L52 17M52 31L52 34M40 24L43 24M61 24L64 24",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M70 52A2 2 0 1 0 74 52A2 2 0 1 0 70 52Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s10",
+     "d": "M84 70A2 2 0 1 0 88 70A2 2 0 1 0 84 70Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s11",
+     "d": "M52 66A2 2 0 1 0 56 66A2 2 0 1 0 52 66Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 68,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 90,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ],
+   "note": "稳定塘：不规则土堤岸线围合塘体，浅水面上波纹与小岛点，左上太阳示光照藻类繁殖，左进右出水渠"
+  },
+  {
+   "code": "facultative-pond",
+   "name": "兼性塘",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 40L118 40L112 110L16 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 52L110 52L110 80L18 80Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M18 80L110 80L110 102L18 102Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M18 52L110 52M18 80L110 80",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M18 70L110 70",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M32 58A2 2 0 1 0 36 58A2 2 0 1 0 32 58Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M48 62A2 2 0 1 0 52 62A2 2 0 1 0 48 62Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M64 57A2 2 0 1 0 68 57A2 2 0 1 0 64 57Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M80 63A2 2 0 1 0 84 63A2 2 0 1 0 80 63Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s9",
+     "d": "M94 58A2 2 0 1 0 98 58A2 2 0 1 0 94 58Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s10",
+     "d": "M37 92A3 3 0 1 0 43 92A3 3 0 1 0 37 92Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s11",
+     "d": "M67 95A3 3 0 1 0 73 95A3 3 0 1 0 67 95Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s12",
+     "d": "M92 91A2 2 0 1 0 96 91A2 2 0 1 0 92 91Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s13",
+     "d": "M4 66L18 66",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s14",
+     "d": "M110 64L124 64",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 64,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "level-high",
+    "dof",
+    "alarm"
+   ],
+   "note": "兼性塘：梯形断面水塘，上层好氧浅色水层、下部厌氧深色污泥层，分层界面虚线，表层藻类小点，进出水管"
+  },
+  {
+   "code": "maturation-pond",
+   "name": "熟化塘",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 46L108 46L108 104L10 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 54L100 54L100 96L18 96Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M18 54L100 54",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M26 68L94 68M26 84L94 84",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M100 54L108 54L108 96L100 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M100 54L103 60L100 66L103 72L100 78L103 84L100 90",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M30 92L30 70M30 78Q24 72 22 66M30 82Q36 76 38 76",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M52 94L52 72M52 80Q46 74 44 70M52 86Q58 80 60 80",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M74 92L74 70M74 78Q68 72 66 68M74 84Q80 78 82 78",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M4 66L10 66",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M112 76L124 76",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 76,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ],
+   "note": "熟化塘：浅池平面，右侧出水堰（锯齿堰板），池内簇生水生植物（竖叶），左侧进水管，浅浅水面波纹"
+  },
+  {
+   "code": "storage-lagoon",
+   "name": "贮存塘",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 38L34 50L94 50L120 38L120 110L8 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M34 50L94 50L94 110L34 110Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M34 50L94 50",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M34 66L94 66M34 82L94 82M34 98L94 98",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M8 38L120 38",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M12 58L26 58M12 74L26 74M12 90L26 90M12 106L26 106",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M12 54L12 110",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M94 54L110 54L110 62L120 62",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M34 50L8 38M94 50L120 38",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 118,
+     "y": 20,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 62,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "level-high",
+    "alarm"
+   ],
+   "note": "贮存塘：大容量梯形土堤断面（两侧堤顶斜面），池内大水体，左壁液位标尺刻度，右上溢流口"
+  },
+  {
+   "code": "infiltration-basin",
+   "name": "渗滤床",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M12 30L116 30L116 108L12 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M20 46L108 46",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s2",
+     "d": "M28 50L28 54M40 50L40 56M52 50L52 54M64 50L64 56M76 50L76 54M88 50L88 56M100 50L100 54",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M20 56L108 56L108 82L20 82Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M26 62A2 2 0 1 0 30 62A2 2 0 1 0 26 62Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M38 68A2 2 0 1 0 42 68A2 2 0 1 0 38 68Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M50 61A2 2 0 1 0 54 61A2 2 0 1 0 50 61Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M62 69A2 2 0 1 0 66 69A2 2 0 1 0 62 69Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M74 62A2 2 0 1 0 78 62A2 2 0 1 0 74 62Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s9",
+     "d": "M86 68A2 2 0 1 0 90 68A2 2 0 1 0 86 68Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s10",
+     "d": "M98 62A2 2 0 1 0 102 62A2 2 0 1 0 98 62Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s11",
+     "d": "M32 76A2 2 0 1 0 36 76A2 2 0 1 0 32 76Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s12",
+     "d": "M56 76A2 2 0 1 0 60 76A2 2 0 1 0 56 76Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s13",
+     "d": "M80 76A2 2 0 1 0 84 76A2 2 0 1 0 80 76Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s14",
+     "d": "M20 82L108 82L108 98L20 98Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s15",
+     "d": "M20 98L108 98",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s16",
+     "d": "M64 98L64 108L124 108",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s17",
+     "d": "M30 30L30 18L98 18L98 30",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 30,
+     "y": 14,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 108,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ],
+   "note": "渗滤床：方池上部布水管（多孔），中部砂滤层点阵，底部碎石集水层与集水管，顶部进水"
+  },
+  {
+   "code": "rapid-infiltration-basin",
+   "name": "快速渗滤池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 36L118 36L118 62L10 62Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M10 62L118 62L118 100L10 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M46 36L46 100M82 36L82 100",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M16 56L40 56L40 94L16 94Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M52 56L76 56L76 94L52 94Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M88 56L112 56L112 94L88 94Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M16 56L40 56M52 56L76 56M88 56L112 56",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M28 64L28 88M24 82L28 88L32 82M64 64L64 88M60 82L64 88L68 82M100 64L100 88M96 82L100 88L104 82",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M46 94L52 94M82 94L88 94",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M10 44L4 44L4 70L10 70",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M112 94L124 94",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 56,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 94,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ],
+   "note": "快速渗滤池：三联格并排池（共用隔墙），每格内向下渗滤箭头，底部集水渠连至出水"
+  },
+  {
+   "code": "subsurface-wetland",
+   "name": "潜流湿地",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 40L120 40L120 110L8 110Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M8 40L120 40L120 54L8 54Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M22 52L22 34M22 44Q16 38 14 34M22 46Q28 40 30 36",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M44 52L44 32M44 42Q38 36 36 32M44 44Q50 38 52 34",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M66 52L66 34M66 44Q60 38 58 34M66 46Q72 40 74 36",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M88 52L88 32M88 42Q82 36 80 32M88 44Q94 38 96 34",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M106 52L106 36M106 46Q100 40 98 36",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M8 54L120 54L120 98L8 98Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M20 62A2 2 0 1 0 24 62A2 2 0 1 0 20 62Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s9",
+     "d": "M34 68A2 2 0 1 0 38 68A2 2 0 1 0 34 68Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s10",
+     "d": "M48 61A2 2 0 1 0 52 61A2 2 0 1 0 48 61Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s11",
+     "d": "M62 70A2 2 0 1 0 66 70A2 2 0 1 0 62 70Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s12",
+     "d": "M76 62A2 2 0 1 0 80 62A2 2 0 1 0 76 62Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s13",
+     "d": "M90 68A2 2 0 1 0 94 68A2 2 0 1 0 90 68Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s14",
+     "d": "M104 61A2 2 0 1 0 108 61A2 2 0 1 0 104 61Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s15",
+     "d": "M26 76A2 2 0 1 0 30 76A2 2 0 1 0 26 76Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s16",
+     "d": "M42 82A2 2 0 1 0 46 82A2 2 0 1 0 42 82Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s17",
+     "d": "M58 76A2 2 0 1 0 62 76A2 2 0 1 0 58 76Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s18",
+     "d": "M74 84A2 2 0 1 0 78 84A2 2 0 1 0 74 84Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s19",
+     "d": "M92 78A2 2 0 1 0 96 78A2 2 0 1 0 92 78Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s20",
+     "d": "M108 86A2 2 0 1 0 112 86A2 2 0 1 0 108 86Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s21",
+     "d": "M32 90A2 2 0 1 0 36 90A2 2 0 1 0 32 90Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s22",
+     "d": "M68 92A2 2 0 1 0 72 92A2 2 0 1 0 68 92Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s23",
+     "d": "M8 98L120 98L120 110L8 110Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s24",
+     "d": "M8 104L120 104",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s25",
+     "d": "M22 104A2 2 0 1 0 26 104A2 2 0 1 0 22 104Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s26",
+     "d": "M42 104A2 2 0 1 0 46 104A2 2 0 1 0 42 104Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s27",
+     "d": "M62 104A2 2 0 1 0 66 104A2 2 0 1 0 62 104Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s28",
+     "d": "M82 104A2 2 0 1 0 86 104A2 2 0 1 0 82 104Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s29",
+     "d": "M102 104A2 2 0 1 0 106 104A2 2 0 1 0 102 104Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 70,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 104,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ],
+   "note": "潜流湿地：矩形床体，上部植被层（芦苇竖线），中下部砾石层点阵，底部穿孔集水管，左侧配水、右侧出水"
+  },
+  {
+   "code": "sludge-drying-bed",
+   "name": "污泥干化床",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 44L120 44L120 100L8 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M16 60L112 60L112 92L16 92Z",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M16 68L112 68M16 76L112 76M16 84L112 84",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M16 92L112 92L112 100L16 100Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M8 44L120 44L120 50L8 50Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M20 50L108 50",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s6",
+     "d": "M30 50L30 58M50 50L50 58M70 50L70 58M90 50L90 58",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M15 37A5 5 0 1 0 25 37A5 5 0 1 0 15 37Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M103 37A5 5 0 1 0 113 37A5 5 0 1 0 103 37Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M64 100L64 110L124 110",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M4 56L16 56",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 56,
+     "direction": "in",
+     "medium": "sludge"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 110,
+     "direction": "out",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "running",
+    "torque",
+    "alarm"
+   ],
+   "note": "污泥干化床：浅池床面铺污泥层（瓦楞纹），底部滤液汇管排出，跨床翻泥机（横梁+刮耙），进泥管"
+  },
+  {
+   "code": "denitrification-basin",
+   "name": "反硝化池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 34L118 34L118 108L10 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 56L110 56L110 100L18 100Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M18 56L110 56",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M18 72L110 72M18 88L110 88",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M40 34L40 64",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M33 24L47 24L47 34L33 34Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M40 64L30 74M40 64L50 74",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M22 62L30 70M50 70L58 62",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M110 56L118 56L118 96L100 96L100 100",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M84 34L84 22L20 22L20 34",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s10",
+     "d": "M81 20A3 3 0 1 0 87 20A3 3 0 1 0 81 20Z",
+     "fill": "warm",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s11",
+     "d": "M4 78L18 78",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 78,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 118,
+     "y": 96,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "carbon",
+     "x": 84,
+     "y": 16,
+     "direction": "in",
+     "medium": "chemical"
+    }
+   ],
+   "signals": [
+    "level",
+    "dof",
+    "running",
+    "alarm"
+   ],
+   "note": "反硝化池：方池上部水面无气泡（缺气），池中潜没搅拌器（轴+桨叶+电机），左上碳源投加点，右侧出水堰"
+  },
+  {
+   "code": "nitrification-basin",
+   "name": "硝化池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 32L118 32L118 108L10 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 54L108 54L108 98L18 98Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M18 54L108 54",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M34 94L34 70M50 92L50 64M66 94L66 68M82 92L82 62M96 94L96 72",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s4",
+     "d": "M32 66A2 2 0 1 0 36 66A2 2 0 1 0 32 66Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M48 60A2 2 0 1 0 52 60A2 2 0 1 0 48 60Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M64 64A2 2 0 1 0 68 64A2 2 0 1 0 64 64Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M80 58A2 2 0 1 0 84 58A2 2 0 1 0 80 58Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M94 68A2 2 0 1 0 98 68A2 2 0 1 0 94 68Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s9",
+     "d": "M39 84A3 3 0 1 0 45 84A3 3 0 1 0 39 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M69 84A3 3 0 1 0 75 84A3 3 0 1 0 69 84Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M18 98L108 98",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s12",
+     "d": "M108 54L108 32L84 32L84 46",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s13",
+     "d": "M78 42L84 48L90 42",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s14",
+     "d": "M4 70L18 70",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s15",
+     "d": "M108 88L124 88",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 70,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 88,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "air",
+     "x": 10,
+     "y": 20,
+     "direction": "in",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "level",
+    "dof",
+    "air-flow",
+    "alarm"
+   ],
+   "note": "硝化池：方池底部曝气盘（圆盘）+ 上升气泡群，右侧内回流管（弯头指回池底），左进右出"
+  },
+  {
+   "code": "phosphorus-removal-basin",
+   "name": "除磷池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M10 34L118 34L118 108L10 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M18 56L108 56L108 100L18 100Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M18 56L108 56",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M30 64Q34 60 38 64Q42 68 38 72Q34 76 30 72Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M56 62Q60 58 64 62Q68 66 64 70Q60 74 56 70Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s5",
+     "d": "M44 82Q48 78 52 82Q56 86 52 90Q48 94 44 90Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M72 78Q76 74 80 78Q84 82 80 86Q76 90 72 86Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M70 100L108 100L108 84L70 84Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M76 84L84 96M88 84L96 96M100 84L106 92",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M70 100L70 84",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M18 100L70 100",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M40 34L40 22L30 22L40 14L50 22L40 22",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s12",
+     "d": "M40 34L40 52",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s13",
+     "d": "M4 76L18 76",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s14",
+     "d": "M108 70L124 70",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 76,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 70,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "chemical",
+     "x": 40,
+     "y": 10,
+     "direction": "in",
+     "medium": "chemical"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "alarm"
+   ],
+   "note": "除磷池：方池加药点（黄色三角投加器+管路），池内絮体小簇，右下沉淀区（斜线+底泥层），出水堰"
+  },
+  {
+   "code": "post-aeration-basin",
+   "name": "后曝气池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M6 38L122 38L122 104L6 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M14 56L106 56L106 96L14 96Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M14 56L106 56",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M14 94L106 94",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s4",
+     "d": "M20 94L20 84M32 94L32 84M44 94L44 84M56 94L56 84M68 94L68 84M80 94L80 84M92 94L92 84M102 94L102 84",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M20 84L102 84",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M18 76A2 2 0 1 0 22 76A2 2 0 1 0 18 76Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M30 70A2 2 0 1 0 34 70A2 2 0 1 0 30 70Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s8",
+     "d": "M42 76A2 2 0 1 0 46 76A2 2 0 1 0 42 76Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s9",
+     "d": "M54 68A2 2 0 1 0 58 68A2 2 0 1 0 54 68Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s10",
+     "d": "M66 74A2 2 0 1 0 70 74A2 2 0 1 0 66 74Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s11",
+     "d": "M78 66A2 2 0 1 0 82 66A2 2 0 1 0 78 66Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s12",
+     "d": "M90 74A2 2 0 1 0 94 74A2 2 0 1 0 90 74Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s13",
+     "d": "M24 64A2 2 0 1 0 28 64A2 2 0 1 0 24 64Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s14",
+     "d": "M48 62A2 2 0 1 0 52 62A2 2 0 1 0 48 62Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s15",
+     "d": "M72 60A2 2 0 1 0 76 60A2 2 0 1 0 72 60Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s16",
+     "d": "M96 62A2 2 0 1 0 100 62A2 2 0 1 0 96 62Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s17",
+     "d": "M106 50L116 50L116 96L106 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s18",
+     "d": "M106 50L109 56L106 62L109 68L106 74L109 80L106 86L109 92",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s19",
+     "d": "M6 66L14 66",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s20",
+     "d": "M116 92L124 92",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s21",
+     "d": "M16 38L16 28L8 28",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 92,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "air",
+     "x": 8,
+     "y": 26,
+     "direction": "in",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "level",
+    "dof",
+    "air-flow",
+    "alarm"
+   ],
+   "note": "后曝气池：矩形池内曝气格栅（横主管+竖支管），细密气泡上升至水面，右侧出水堰板，左上进气"
+  },
+  {
+   "code": "grease-interceptor",
+   "name": "隔油器",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 40L120 40L120 106L8 106Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M16 54L112 54L112 66L16 66Z",
+     "fill": "warm",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M16 66L112 66L112 88L16 88Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M16 88L112 88L112 100L16 100Z",
+     "fill": "outline",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s4",
+     "d": "M16 54L112 54M16 66L112 66M16 88L112 88",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M8 100L120 100",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M26 40L26 48M18 48L34 48M18 48L18 56M34 48L34 56",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M60 54L60 44L76 44L76 54",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M60 44L76 44",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M37 92A3 3 0 1 0 43 92A3 3 0 1 0 37 92Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s10",
+     "d": "M63 94A3 3 0 1 0 69 94A3 3 0 1 0 63 94Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s11",
+     "d": "M91 92A3 3 0 1 0 97 92A3 3 0 1 0 91 92Z",
+     "fill": "muted",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s12",
+     "d": "M4 76L16 76",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s13",
+     "d": "M112 76L124 76",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 76,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 76,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "oil",
+     "x": 68,
+     "y": 40,
+     "direction": "out",
+     "medium": "oil"
+    }
+   ],
+   "signals": [
+    "level",
+    "alarm",
+    "sludge"
+   ],
+   "note": "隔油器：三段式箱体，上层浮油（黄色油层）+撇油管、中层水层、底部沉渣层，左端刮油板，右端出水管"
+  },
+  {
+   "code": "pump-sump",
+   "name": "泵坑",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M4 38L40 38L48 108L96 108L104 38L124 38L124 28L4 28Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M40 38L44 74L100 74L104 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M44 74L100 74L100 108L44 108Z",
+     "fill": "accentDim",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s3",
+     "d": "M44 74L100 74",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M46 88L98 88",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M50 96L94 96",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M100 88L104 84M100 92L105 88",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M48 54L96 54L96 60L48 60Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M56 54L56 60M66 54L66 60M76 54L76 60M86 54L86 60",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s9",
+     "d": "M60 66L84 66L84 72L60 72Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M63 94A9 9 0 1 0 81 94A9 9 0 1 0 63 94Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M72 85L72 72",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s12",
+     "d": "M84 69L104 69L104 20",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s13",
+     "d": "M8 66L40 66",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 66,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 104,
+     "y": 20,
+     "direction": "out",
+     "medium": "water"
+    }
+   ],
+   "signals": [
+    "level",
+    "running",
+    "alarm"
+   ],
+   "note": "泵坑：地面以下梯形坑壁的下沉坑体，坑内液位线，坑底潜水泵（圆机壳）与竖直出水管穿出地面，顶部检修格栅"
+  },
+  {
+   "code": "screenings-washer",
+   "name": "栅渣洗涤机",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "filter",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M22 100L84 30L114 30L52 100Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M28 96L90 34M42 100L104 36",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s2",
+     "d": "M40 92L52 96L54 90L64 94L66 88L76 92L78 86L88 90",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M48 78L60 82L62 76L72 80L74 74L84 78L86 72L94 75",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M58 64L68 68L70 62L80 66L82 60L90 63",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M70 50L78 53L80 47L88 50L90 44L96 46",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M44 96L96 96L96 102L40 102Z",
+     "fill": "muted",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s7",
+     "d": "M106 30L124 30L124 42L118 42",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M60 34L70 34L70 14L82 14",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M64 20L64 28M72 16L72 24M80 12L80 20",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M52 100L52 114L124 114",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s11",
+     "d": "M6 84L34 84",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 84,
+     "direction": "in",
+     "medium": "cake"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 114,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "wash",
+     "x": 60,
+     "y": 14,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "solids",
+     "x": 124,
+     "y": 30,
+     "direction": "out",
+     "medium": "cake"
+    }
+   ],
+   "signals": [
+    "running",
+    "flow",
+    "alarm"
+   ],
+   "note": "栅渣洗涤机：倾斜筒状洗涤槽内粗螺旋叶片推料，顶部冲洗水喷淋，上端出渣口，下端集水排出去水"
+  },
+  {
+   "code": "chemical-precipitation-basin",
+   "name": "化学沉淀池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 34L120 34L120 96L100 114L28 114L8 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M16 58L68 58L68 94L16 94Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M68 58L112 58L112 94L68 94Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s3",
+     "d": "M16 58L112 58",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M68 58L68 94",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M26 68Q30 64 34 68Q38 72 34 76Q30 80 26 76Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s6",
+     "d": "M48 78Q52 74 56 78Q60 82 56 86Q52 90 48 86Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s7",
+     "d": "M76 62L86 90M86 62L96 90M96 62L106 90",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s8",
+     "d": "M28 94L64 114L100 94",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M48 108L80 108L80 120L48 120Z",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s10",
+     "d": "M34 34L34 22L24 22L34 14L44 22L34 22",
+     "fill": "warm",
+     "stroke": "outline",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s11",
+     "d": "M34 34L34 54",
+     "fill": "outline",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s12",
+     "d": "M6 78L16 78",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s13",
+     "d": "M110 70L124 70",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 6,
+     "y": 78,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 124,
+     "y": 70,
+     "direction": "out",
+     "medium": "water"
+    },
+    {
+     "id": "chemical",
+     "x": 34,
+     "y": 10,
+     "direction": "in",
+     "medium": "chemical"
+    },
+    {
+     "id": "sludge",
+     "x": 64,
+     "y": 120,
+     "direction": "out",
+     "medium": "sludge"
+    }
+   ],
+   "signals": [
+    "level",
+    "flow",
+    "sludge",
+    "alarm"
+   ],
+   "note": "化学沉淀池：左快速混合+加药点，中部絮凝区（絮体），右侧斜管沉淀区（斜线阵列），底部排泥斗"
+  },
+  {
+   "code": "membrane-aeration-basin",
+   "name": "膜曝气池",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "basin",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M8 30L120 30L120 108L8 108Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M16 52L112 52L112 100L16 100Z",
+     "fill": "accentDim",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s2",
+     "d": "M16 52L112 52",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M26 58L58 58L58 96L26 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M66 58L98 58L98 96L66 96Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s5",
+     "d": "M30 66L30 88M38 66L38 88M46 66L46 88M54 66L54 88M70 66L70 88M78 66L78 88M86 66L86 88M94 66L94 88",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s6",
+     "d": "M26 52L26 30L98 30L98 52",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M98 34L118 34L118 74",
+     "fill": "none",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s8",
+     "d": "M16 100L112 100",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M28 94A2 2 0 1 0 32 94A2 2 0 1 0 28 94Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s10",
+     "d": "M46 92A2 2 0 1 0 50 92A2 2 0 1 0 46 92Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s11",
+     "d": "M70 94A2 2 0 1 0 74 94A2 2 0 1 0 70 94Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s12",
+     "d": "M90 92A2 2 0 1 0 94 92A2 2 0 1 0 90 92Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s13",
+     "d": "M38 98A2 2 0 1 0 42 98A2 2 0 1 0 38 98Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s14",
+     "d": "M80 98A2 2 0 1 0 84 98A2 2 0 1 0 80 98Z",
+     "fill": "body",
+     "stroke": "none",
+     "strokeWidth": 1
+    },
+    {
+     "id": "s15",
+     "d": "M4 76L16 76",
+     "fill": "outline",
+     "stroke": "outline",
+     "strokeWidth": 3
+    }
+   ],
+   "ports": [
+    {
+     "id": "in",
+     "x": 4,
+     "y": 76,
+     "direction": "in",
+     "medium": "water"
+    },
+    {
+     "id": "out",
+     "x": 118,
+     "y": 78,
+     "direction": "out",
+     "medium": "permeate"
+    },
+    {
+     "id": "air",
+     "x": 8,
+     "y": 24,
+     "direction": "in",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "level",
+    "air-flow",
+    "pressure",
+    "alarm"
+   ],
+   "note": "膜曝气池：方池内并列膜组件框（两排矩形膜元件），底部曝气管+气泡上升，顶部集水抽吸管，左进右出"
+  },
+  {
+   "code": "brine-concentrator",
+   "name": "浓盐水浓缩器",
+   "category": "treatment",
+   "width": 128,
+   "height": 128,
+   "equipmentType": "heat-exchanger",
+   "parts": [
+    {
+     "id": "s0",
+     "d": "M36 26L92 26L92 104L36 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s1",
+     "d": "M30 26L98 26L98 38L30 38Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s2",
+     "d": "M30 92L98 92L98 104L30 104Z",
+     "fill": "body",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s3",
+     "d": "M44 38L44 92M52 38L52 92M60 38L60 92M68 38L68 92M76 38L76 92M84 38L84 92",
+     "fill": "outline",
+     "stroke": "accent",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s4",
+     "d": "M36 56L92 56M36 74L92 74",
+     "fill": "outline",
+     "stroke": "muted",
+     "strokeWidth": 2
+    },
+    {
+     "id": "s5",
+     "d": "M64 26L64 10L96 10",
+     "fill": "none",
+     "stroke": "warm",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s6",
+     "d": "M96 96L96 118L124 118",
+     "fill": "none",
+     "stroke": "muted",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s7",
+     "d": "M36 86L16 86L16 110L4 110",
+     "fill": "none",
+     "stroke": "accentDim",
+     "strokeWidth": 4
+    },
+    {
+     "id": "s8",
+     "d": "M92 48L112 48L112 24L124 24",
+     "fill": "none",
+     "stroke": "outline",
+     "strokeWidth": 3
+    },
+    {
+     "id": "s9",
+     "d": "M61 65A3 3 0 1 0 67 65A3 3 0 1 0 61 65Z",
+     "fill": "warm",
+     "stroke": "none",
+     "strokeWidth": 1
+    }
+   ],
+   "ports": [
+    {
+     "id": "steam",
+     "x": 64,
+     "y": 8,
+     "direction": "in",
+     "medium": "steam"
+    },
+    {
+     "id": "condensate",
+     "x": 124,
+     "y": 118,
+     "direction": "out",
+     "medium": "drain"
+    },
+    {
+     "id": "brine",
+     "x": 124,
+     "y": 24,
+     "direction": "out",
+     "medium": "brine"
+    },
+    {
+     "id": "feed",
+     "x": 4,
+     "y": 110,
+     "direction": "in",
+     "medium": "brine"
+    }
+   ],
+   "signals": [
+    "temperature",
+    "pressure",
+    "flow",
+    "alarm"
+   ],
+   "note": "浓盐水浓缩器：立式管壳换热器（壳体内竖列管束+上下管板），顶部蒸汽入口、底部蒸汽冷凝出口，侧面浓盐水进出口"
+  }
+ ]
+}

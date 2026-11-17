@@ -1,0 +1,474 @@
+{
+ "batch": "batch4",
+ "group": "pipes",
+ "symbols": [
+  {
+   "code": "pipe-square-duct",
+   "name": "方形风管",
+   "category": "pipes",
+   "note": "方形风管：矩形外框 + 内壁双线表示管壁厚度，两端为黄色角钢法兰、带四角螺栓",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 34 H 120 V 94 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 15 41 H 113 V 87 H 15 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 26 34 V 94 M 102 34 V 94\" fill=\"#94a3b8\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 8 27 V 101 M 120 27 V 101\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 27 H 84 V 34 H 44 Z M 44 94 H 84 V 101 H 44 Z\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 64 H 114\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-round-duct",
+   "name": "圆形风管",
+   "category": "pipes",
+   "note": "圆形风管：长圆（胶囊）外框 + 内圆柱面双线，两端法兰环与竖向螺栓",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 30 38 H 88 A 26 26 0 0 1 88 90 H 30 A 26 26 0 0 1 30 38 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 37 45 H 82 A 19 19 0 0 1 82 83 H 37 A 19 19 0 0 1 37 45 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 10 50 H 30 V 78 H 10 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 12 56 H 30 V 72 H 12 Z\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 30 32 V 96 M 88 32 V 96\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 37 38 V 52 M 62 38 V 52 M 84 38 V 52\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 16 64 H 80\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-flex-duct",
+   "name": "柔性风管",
+   "category": "pipes",
+   "note": "柔性风管：中段 4 道环形波纹表示可挠铝箔软管，两端为定型接管短节",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 40 H 120 V 88 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 47 H 120 V 81 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 36 44 Q 41 64 36 84 M 50 44 Q 55 64 50 84 M 64 44 Q 69 64 64 84 M 78 44 Q 83 64 78 84 M 92 44 Q 97 64 92 84\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"3\"/><path d=\"M 8 34 V 94 M 120 34 V 94\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 64 H 36 M 92 64 H 120\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 24 40 V 88 M 104 40 V 88\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-duct-elbow",
+   "name": "风管弯头",
+   "category": "pipes",
+   "note": "风管弯头：90° 内外圆弧双线表示弯管，两端法兰带螺栓，圆角导向叶片",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 24 H 58 A 38 38 0 0 1 96 62 V 112 H 62 V 62 A 4 4 0 0 0 58 58 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 32 H 58 A 30 30 0 0 1 88 62 V 104 H 70 V 62 A 12 12 0 0 0 58 50 H 18 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 8 18 H 40 V 24 H 8 Z M 8 58 H 40 V 64 H 8 Z\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 62 104 H 96 V 112 H 62 Z M 88 62 H 96 V 92 H 88 Z\" fill=\"#38bdf8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 41 H 58 A 21 21 0 0 1 79 62 V 96\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 16 64 H 50 Q 56 64 56 70 V 92\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-duct-tee",
+   "name": "风管三通",
+   "category": "pipes",
+   "note": "风管三通：主管矩形双线 + 支管竖向丁字接管，三端各一道法兰",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 36 H 120 V 92 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 16 44 H 112 V 84 H 16 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 50 92 H 78 V 120 H 50 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 56 92 H 72 V 114 H 56 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 8 30 V 98 M 120 30 V 98\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 112 H 84\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 50 36 V 56 H 78 V 36\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"2\"/><path d=\"M 24 64 H 104 M 64 84 V 110\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-duct-reducer",
+   "name": "风管变径",
+   "category": "pipes",
+   "note": "风管变径：一端宽一端窄的梯形过渡段（同心同心线），两侧法兰螺栓",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 12 20 H 34 L 94 40 H 116 V 88 H 94 L 34 108 H 12 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 30 H 35 L 90 46 H 110 V 82 H 90 L 35 98 H 18 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 12 14 V 114 M 116 34 V 94\" fill=\"#0f172a\" stroke=\"3\" stroke-width=\"3\"/><path d=\"M 34 20 V 108 M 94 40 V 88\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 20 64 H 40 L 92 64 H 112\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 52 34 L 52 94 M 68 40 L 68 88\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-duct-damper",
+   "name": "风管调节阀",
+   "category": "pipes",
+   "note": "风管调节阀：风管内斜置叶片绕轴可调，顶部手轮 + 阀杆指示开度",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 44 H 120 V 92 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 52 H 120 V 84 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 44 84 L 82 52 L 90 60 L 52 92 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 50 30 A 16 12 0 1 1 82 30 V 40 H 50 Z\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 66 40 V 53\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 58 31 H 74 M 66 22 V 40\" fill=\"none\" stroke=\"#e2e8f0\" stroke-width=\"2\"/><path d=\"M 8 38 V 98 M 120 38 V 98\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 66 40 H 88\" fill=\"none\" stroke=\"#fbbf24\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-fire-damper",
+   "name": "防火阀",
+   "category": "pipes",
+   "note": "防火阀：风管内双阀片全关，顶部易熔片与温度标记 70℃，黄色警示",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 44 H 120 V 92 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 52 H 120 V 84 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 30 84 L 52 52 L 57 56 L 35 88 Z M 72 84 L 94 52 L 99 56 L 77 88 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 8 38 V 104 M 120 38 V 104\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 68 H 88\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 50 18 H 78 V 36 H 50 Z\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"2\"/><text x=\"64\" y=\"30\" font-size=\"14\" fill=\"#0f172a\" text-anchor=\"middle\">70</text><path d=\"M 64 36 V 50\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 38 27 H 50 M 78 27 H 90\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "air"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-grooved-coupling",
+   "name": "沟槽卡箍",
+   "category": "pipes",
+   "note": "沟槽卡箍：两段管端开沟槽，两个半圆卡箍抱合，上下耳座穿螺栓",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 44 H 46 V 84 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 82 44 H 120 V 84 H 82 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 0 0 Z\" fill=\"none\" stroke=\"none\" stroke-width=\"0\"/><path d=\"M 8 50 H 46 M 82 50 H 120\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 46 38 H 82 V 90 H 46 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 52 50 H 76 V 78 H 52 Z\" fill=\"#64748b\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 52 90 V 100 H 76 V 90 M 52 38 V 28 H 76 V 38\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 55 100 H 73 V 108 H 55 Z M 55 20 H 73 V 28 H 55 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 18 64 H 110 M 64 108 V 116 M 64 20 V 12\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-grooved-tee",
+   "name": "沟槽三通",
+   "category": "pipes",
+   "note": "沟槽三通：三端管口带沟槽 + 半圆卡箍，支管竖向丁字连接",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 44 H 120 V 84 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 52 H 120 V 76 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 50 84 H 78 V 120 H 50 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 56 84 H 72 V 112 H 56 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 26 38 H 44 V 90 H 26 Z M 84 38 H 102 V 90 H 84 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 44 98 H 84 V 116 H 44 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 98 V 106 M 26 38 V 30 M 84 38 V 30 M 84 90 V 98\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 14 64 H 114 M 64 20 V 120\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-dielectric-union",
+   "name": "绝缘活接",
+   "category": "pipes",
+   "note": "绝缘活接：左钢右铜两种金属色，中间黑色绝缘垫片 + 两侧螺帽螺纹，防止电偶腐蚀",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 48 H 40 V 80 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 36 H 58 V 92 H 40 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 70 36 H 88 V 92 H 70 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 88 48 H 120 V 80 H 88 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 58 42 H 70 V 86 H 58 Z\" fill=\"#0f172a\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 44 44 V 84 M 52 44 V 84 M 76 44 V 84 M 84 44 V 84\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 64 H 114\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 58 56 L 70 62 M 58 66 L 70 72\" fill=\"#fbbf24\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-capillary-tube",
+   "name": "毛细管",
+   "category": "pipes",
+   "note": "毛细管：一整根蛇形盘绕细管（多道回弯），中间一段插入固定卡子，示意节流/取样",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 14 32 H 42 Q 52 32 52 42 V 80 Q 52 90 62 90 H 68 Q 78 90 78 80 V 42 Q 78 32 88 32 H 114\" fill=\"none\" stroke=\"#334155\" stroke-width=\"14\"/><path d=\"M 14 32 H 42 Q 52 32 52 42 V 80 Q 52 90 62 90 H 68 Q 78 90 78 80 V 42 Q 78 32 88 32 H 114\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"9\"/><path d=\"M 14 32 H 42 Q 52 32 52 42 V 80 Q 52 90 62 90 H 68 Q 78 90 78 80 V 42 Q 78 32 88 32 H 114\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"7\"/><path d=\"M 14 32 H 42 Q 52 32 52 42 V 80 Q 52 90 62 90 H 68 Q 78 90 78 80 V 42 Q 78 32 88 32 H 114\" fill=\"none\" stroke=\"#e2e8f0\" stroke-width=\"2\"/><path d=\"M 54 60 H 74 V 66 H 54 Z M 80 60 H 98 V 66 H 80 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"1\"/><path d=\"M 24 22 V 30 M 104 50 V 58\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-tube-bundle",
+   "name": "管束",
+   "category": "pipes",
+   "note": "管束：6 根平行细管 + 两道捆扎带，两端穿入管板孔，组成换热管束",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 16 22 H 40 V 106 H 16 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 88 22 H 112 V 106 H 88 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 30 H 88 M 40 42 H 88 M 40 54 H 88 M 40 66 H 88 M 40 78 H 88 M 40 90 H 88\" fill=\"none\" stroke=\"#0e7490\" stroke-width=\"7\"/><path d=\"M 40 30 H 88 M 40 42 H 88 M 40 54 H 88 M 40 66 H 88 M 40 78 H 88 M 40 90 H 88\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 40 16 H 88 V 24 H 40 Z M 40 104 H 88 V 112 H 40 Z\" fill=\"#fbbf24\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 24 30 H 32 V 98 H 24 Z M 96 30 H 104 V 98 H 96 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-header",
+   "name": "联箱",
+   "category": "pipes",
+   "note": "联箱：一根粗水平主管，下方鱼骨式等径多支管，两端封头",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 52 H 120 V 84 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 60 H 120 V 76 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 8 44 Q 8 52 8 52 L 8 84 Q 8 92 8 92\" fill=\"#0f172a\" stroke=\"3\" stroke-width=\"3\"/><path d=\"M 32 84 H 40 V 116 H 32 Z M 60 84 H 68 V 116 H 60 Z M 88 84 H 96 V 116 H 88 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 12 68 H 116\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 36 84 V 112 M 64 84 V 112 M 92 84 V 112\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 20 84 H 100\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-manifold",
+   "name": "分配器",
+   "category": "pipes",
+   "note": "分配器：主管接入口，一排支管由大到小递减、每支带小阀门手柄",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 50 H 120 V 78 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 57 H 120 V 71 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 22 78 H 34 V 114 H 22 Z M 48 78 H 58 V 106 H 48 Z M 72 78 H 80 V 100 H 72 Z M 94 78 H 100 V 94 H 94 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 24 70 H 32 V 78 H 24 Z M 50 70 H 56 V 78 H 50 Z M 73 70 H 79 V 78 H 73 Z M 95 70 H 99 V 78 H 95 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 64 H 114\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 28 78 V 110 M 53 78 V 102 M 76 78 V 96 M 97 78 V 90\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "process"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-condensate-header",
+   "name": "凝结水集管",
+   "category": "pipes",
+   "note": "凝结水集管：倾斜主管沿流向下降，底部收集支管汇入，末端疏水点",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 44 H 120 V 66 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 50 H 120 V 60 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 28 66 H 38 V 104 H 28 Z M 60 66 H 70 V 104 H 60 Z M 92 66 H 102 V 104 H 92 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 30 58 H 36 V 66 H 30 Z M 62 58 H 68 V 66 H 62 Z M 94 58 H 100 V 66 H 94 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 8 22 H 30 V 44 H 8 Z\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 14 55 H 114\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 33 66 V 100 M 65 66 V 100 M 97 66 V 100\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 20 86 L 112 86 M 104 80 L 112 86 L 104 92\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 86 74 H 106 V 80 H 86 Z\" fill=\"#fbbf24\" stroke=\"#334155\" stroke-width=\"2\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-drip-leg",
+   "name": "疏水支管",
+   "category": "pipes",
+   "note": "疏水支管：主管下引的短立管 + 疏水阀方块，旁路小阀，末端排放箭头",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 34 H 120 V 64 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 42 H 120 V 56 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 54 64 H 74 V 88 H 54 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 58 72 H 70 V 80 H 58 Z\" fill=\"#64748b\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 44 88 H 84 V 110 H 44 Z\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 50 99 H 78 M 64 92 V 106\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 14 49 H 114\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 64 110 V 120 M 58 114 L 64 120 L 70 114\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  },
+  {
+   "code": "pipe-slope-drain",
+   "name": "坡度排放口",
+   "category": "pipes",
+   "note": "坡度排放口：斜置管段带坡度箭头（i=0.005），末端集水盒与排放口",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 8 36 H 92 V 68 H 8 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 8 44 H 92 V 60 H 8 Z\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 92 28 H 118 L 118 76 H 92 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 98 36 H 112 V 68 H 98 Z\" fill=\"#0e7490\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 12 52 H 112\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 16 88 L 104 88 M 96 82 L 104 88 L 96 94\" fill=\"none\" stroke=\"#334155\" stroke-width=\"3\"/><path d=\"M 16 76 V 92 M 104 76 V 92\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\"/><path d=\"M 62 68 V 82 M 52 68 L 62 82 L 72 68\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><text x=\"60\" y=\"112\" font-size=\"12\" fill=\"#334155\" text-anchor=\"middle\">i=0.005</text></svg>",
+   "ports": [
+    {
+     "id": "in",
+     "x": 8,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    },
+    {
+     "id": "out",
+     "x": 120,
+     "y": 64,
+     "direction": "both",
+     "medium": "drain"
+    }
+   ],
+   "signals": [
+    "leak"
+   ]
+  }
+ ]
+}

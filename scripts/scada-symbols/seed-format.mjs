@@ -13,6 +13,8 @@ export const ASSET_ID_BASE = 681511170000000001n
 export const BATCH2_ID_BASE = 681511170000001001n
 /** 第三批身份起点：第二批 108×2 的区间止于 …1215，从 …2001 起，留出近 400 对的余量。 */
 export const BATCH3_ID_BASE = 681511170000002001n
+/** 第四批身份起点：第三批 108×2 的区间止于 …2215，从 …3001 起，同样留出约 400 对的余量。 */
+export const BATCH4_ID_BASE = 681511170000003001n
 /** SQLite 单条 INSERT 的行数上限：SQLITE_MAX_COMPOUND_SELECT 默认 500，这里留足余量。 */
 export const SQLITE_ROWS_PER_INSERT = 50
 /** 图库上限（后端 ScadaAssetStore 同步校验）：种子超过它说明该改上限而不是静默截断。 */
@@ -21,6 +23,7 @@ export const CATALOG_LIMIT = 1000
 export const MIGRATION_NAME = 'V20261117_010000__seed_industrial_symbols.sql'
 export const BATCH2_MIGRATION_NAME = 'V20261118_010000__seed_industrial_symbols_batch2.sql'
 export const BATCH3_MIGRATION_NAME = 'V20261118_020000__seed_industrial_symbols_batch3.sql'
+export const BATCH4_MIGRATION_NAME = 'V20261119_010000__seed_industrial_symbols_batch4.sql'
 
 /**
  * 批次清单：生成器、文本复算、SQLite 端到端都按这张表遍历，加一批只改这里。
@@ -52,6 +55,14 @@ export const SEED_BATCHES = [
     idBase: BATCH3_ID_BASE,
     tempTable: 'industrial_symbols_seed_batch3',
     dollarTag: '$industrial_symbols_batch3$'
+  },
+  {
+    id: 4,
+    fixture: 'packages/common/canvas-kernel/src/catalog/fixtures/industrial-symbols-batch4.json',
+    migration: BATCH4_MIGRATION_NAME,
+    idBase: BATCH4_ID_BASE,
+    tempTable: 'industrial_symbols_seed_batch4',
+    dollarTag: '$industrial_symbols_batch4$'
   }
 ]
 

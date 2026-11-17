@@ -50,11 +50,11 @@
 
 SYMBOL 是所有租户共享的定义资产；SCREEN、VARIABLE、FUNCTION、API 等业务资产仍按 tenant_id 隔离。复用 ScadaAssetStore 与原资产/历史表，不另建资产系统。旧图元保留原 tenant_id 作来源审计，新图元以 0 标记全局来源；固定 id、revision、历史与快照内容不得改写。
 
-**图元定义是数据，不是代码。** 470 条工业图元的几何分三批随迁移（批 1 `V20261117_010000__seed_industrial_symbols.sql` 254 条、批 2 `V20261118_010000__seed_industrial_symbols_batch2.sql` 108 条、批 3 `V20261118_020000__seed_industrial_symbols_batch3.sql` 108 条）种进 `iot_scada_asset`（`kind='SYMBOL'`、`tenant_id=0`）；前端、画布内核与 3D 桥接都不再内置任何图元几何，只按 `code` 引用。种子由 `studio/scripts/scada-symbols/build-seed-migrations.mjs` 按 `seed-format.mjs` 的 `SEED_BATCHES` 遍历生成，每批 PG 与 SQLite 两份必须同时产出——**不要手写或手改这些迁移**，改夹具后重跑生成器，`--check` 用来判定产物是否过期。批 2 / 批 3 的形状源是 `fixtures/src/batch<N>/<group>.json` 里的 SVG，经 `compile-symbol-sources.mjs --batch N` 编译、`merge-symbol-batch.mjs --batch N` 合并（按 `batch<N>-plan.json` 顺序，顺序即资产 id），**合并产物同样不得手改**。
+**图元定义是数据，不是代码。** 578 条工业图元的几何分四批随迁移（批 1 `V20261117_010000__seed_industrial_symbols.sql` 254 条、批 2 `V20261118_010000__seed_industrial_symbols_batch2.sql` 108 条、批 3 `V20261118_020000__seed_industrial_symbols_batch3.sql` 108 条、批 4 `V20261119_010000__seed_industrial_symbols_batch4.sql` 108 条）种进 `iot_scada_asset`（`kind='SYMBOL'`、`tenant_id=0`）；前端、画布内核与 3D 桥接都不再内置任何图元几何，只按 `code` 引用。种子由 `studio/scripts/scada-symbols/build-seed-migrations.mjs` 按 `seed-format.mjs` 的 `SEED_BATCHES` 遍历生成，每批 PG 与 SQLite 两份必须同时产出——**不要手写或手改这些迁移**，改夹具后重跑生成器，`--check` 用来判定产物是否过期。批 2 / 批 3 / 批 4 的形状源是 `fixtures/src/batch<N>/<group>.json` 里的 SVG，经 `compile-symbol-sources.mjs --batch N` 编译、`merge-symbol-batch.mjs --batch N` 合并（按 `batch<N>-plan.json` 顺序，顺序即资产 id），**合并产物同样不得手改**。
 
 种子身份与幂等口径：资产 id 为 `681511170000000001 + 2i`、历史 id 为 `+1`（`i` 是夹具顺序，改顺序等于改身份）；同 `code` 已有有效图元时跳过，既不覆盖内容也不补写历史；资产内容与 CREATE 历史快照共用同一份 JSON 原文，`digest` 是该原文 UTF-8 字节的 SHA-256 前 16 位。资产 id 与历史 id 成对分配，重复执行不新增行、不撞主键。
 
-图元读写口径：**读对所有登录用户开放**（`state()` / `ensureDefaultApis()` / `exportBundle()` 不再按权限裁剪 SYMBOL），因为图纸按 `code` 引用它们，查看者读不到就等于画面画不出来。**写仍要权限**：`scada:symbol:access`、`scada:engineering:access` 或 `*:*`。全局目录上限 1000 条（内置 470 + 项目图元余量 530）。
+图元读写口径：**读对所有登录用户开放**（`state()` / `ensureDefaultApis()` / `exportBundle()` 不再按权限裁剪 SYMBOL），因为图纸按 `code` 引用它们，查看者读不到就等于画面画不出来。**写仍要权限**：`scada:symbol:access`、`scada:engineering:access` 或 `*:*`。全局目录上限 1000 条（内置 578 + 项目图元余量 422）。
 
 内置图元**只读**：`code` 不带 `custom_` 前缀的那些由迁移交付，可查看、引用、复制，但 `saveResource` / `deleteResource` / `restoreResource` 一律走 `requireWritableSymbolCode()` 拦下（「内置图库图元只读，请复制为项目图元后再修改」）。`SYMBOL` 的 `code` 允许短横线（`[A-Za-z_][A-Za-z0-9_-]{0,79}`），与其它资产的 `[A-Za-z_][A-Za-z0-9_]{0,79}` 不同。画面引用校验只对 `custom_*` 硬失败：插件图元（`fbd-*` / `button-*` / `page-*`）由前端插件注册表提供，库里本来没有行。
 

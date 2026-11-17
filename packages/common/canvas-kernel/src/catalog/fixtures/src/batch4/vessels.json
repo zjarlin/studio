@@ -1,0 +1,534 @@
+{
+  "batch": "batch4",
+  "group": "vessels",
+  "symbols": [
+    {
+      "code": "coagulation-tank",
+      "name": "混凝罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "立式混凝罐：中心导流筒 + 顶部桨式搅拌器（搅拌轴 + 桨叶），侧下进水管与右侧出水管",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"18\" y=\"34\" width=\"72\" height=\"82\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 84 H 90 V 116 H 18 Z\" fill=\"#0e7490\"/><path d=\"M 18 84 H 90\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"46\" y=\"46\" width=\"16\" height=\"70\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 54 18 V 76\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 78 H 68 V 86 H 40 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"48\" y=\"10\" width=\"16\" height=\"10\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 90 70 H 118\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 18 66 H 6\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 6,
+          "y": 66,
+          "direction": "in",
+          "medium": "water"
+        },
+        {
+          "id": "out",
+          "x": 118,
+          "y": 70,
+          "direction": "out",
+          "medium": "water"
+        }
+      ],
+      "signals": [
+        "level",
+        "running",
+        "alarm"
+      ]
+    },
+    {
+      "code": "coagulant-prep-tank",
+      "name": "混凝剂配制罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "锥底配制罐 + 顶部加料斗 + 搅拌轴，锥底排空",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 22 40 H 88 V 92 L 55 118 L 22 92 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 22 74 H 88 V 92 L 55 118 L 22 92 Z\" fill=\"#0e7490\"/><path d=\"M 22 74 H 88\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 32 30 H 78 L 70 40 H 40 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 55 10 V 30\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 55 86 V 68\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 88 62 H 116\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 55 118 V 124\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 55,
+          "y": 10,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 116,
+          "y": 62,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "dosing-flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "antifoam-tank",
+      "name": "消泡剂罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "矮胖卧式消泡剂罐 + 两支鞍座 + 右侧细滴加管并入出口",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"20\" y=\"44\" width=\"66\" height=\"46\" rx=\"10\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 26 62 H 80 V 84 H 26 Z\" fill=\"#0e7490\"/><path d=\"M 26 62 H 80\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 34 90 V 106 M 72 90 V 106\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 86 66 H 104 V 110 H 96\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 104 74 H 118\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"46\" y=\"26\" width=\"18\" height=\"18\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 55 44 V 44\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"16\" y=\"86\" width=\"10\" height=\"10\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 48,
+          "y": 26,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 118,
+          "y": 74,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "dosing-flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "corrosion-inhibitor-tank",
+      "name": "缓蚀剂罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "立式缓蚀剂罐 + 侧装玻璃液位计 + 右侧计量泵方框",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"20\" y=\"30\" width=\"64\" height=\"84\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 20 84 H 84 V 114 H 20 Z\" fill=\"#0e7490\"/><path d=\"M 20 84 H 84\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"86\" y=\"56\" width=\"12\" height=\"58\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 92 66 V 100\" stroke=\"#38bdf8\" stroke-width=\"3\"/><circle cx=\"92\" cy=\"112\" r=\"6\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 52 30 V 20\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"98\" y=\"20\" width=\"26\" height=\"26\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 104 33 H 118\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 84 66 H 86\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 52,
+          "y": 20,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 124,
+          "y": 33,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "dosing-flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "biocide-tank",
+      "name": "杀菌剂罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "立式杀菌剂罐 + 顶部警示三角（易制毒/腐蚀）+ 加药管引至投加点",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"24\" y=\"36\" width=\"60\" height=\"80\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 88 H 84 V 114 H 24 Z\" fill=\"#0e7490\"/><path d=\"M 24 88 H 84\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 54 22 L 66 44 H 42 Z\" fill=\"#fbbf24\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 54 32 V 40\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 84 72 H 100 V 118\" stroke=\"#38bdf8\" stroke-width=\"3\" fill=\"none\"/><path d=\"M 92 96 H 116\" stroke=\"#38bdf8\" stroke-width=\"3\"/><circle cx=\"116\" cy=\"96\" r=\"5\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 54,
+          "y": 22,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 116,
+          "y": 96,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "dosing-flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "reducing-agent-tank",
+      "name": "还原剂罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "立式还原剂罐 + 磁翻板液位计（分段色块）+ 底部排净阀",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"18\" y=\"28\" width=\"62\" height=\"86\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 86 H 80 V 112 H 18 Z\" fill=\"#0e7490\"/><path d=\"M 18 86 H 80\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"82\" y=\"46\" width=\"10\" height=\"60\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 84 58 H 90 M 84 70 H 90 M 84 82 H 90 M 84 94 H 90\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 87 46 V 30 H 108\" stroke=\"#38bdf8\" stroke-width=\"2\" fill=\"none\"/><path d=\"M 36 112 V 120\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 28 120 H 44\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 46 28 V 20\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"98\" y=\"20\" width=\"26\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 46,
+          "y": 20,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 36,
+          "y": 120,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "level-low",
+        "alarm"
+      ]
+    },
+    {
+      "code": "sulfuric-acid-tank",
+      "name": "硫酸储罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "卧式椭圆硫酸储罐 + 两只鞍座 + 内层防腐衬里轮廓 + 顶部人孔",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"8\" y=\"48\" width=\"112\" height=\"50\" rx=\"25\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"16\" y=\"56\" width=\"96\" height=\"34\" rx=\"17\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 20 64 H 108 V 82 H 20 Z\" fill=\"#0e7490\"/><path d=\"M 20 64 H 108\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"24\" y=\"98\" width=\"14\" height=\"12\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"90\" y=\"98\" width=\"14\" height=\"12\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"56\" y=\"26\" width=\"16\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 64 110 V 120\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 108 78 H 120\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 64,
+          "y": 26,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 120,
+          "y": 78,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "temperature",
+        "alarm"
+      ]
+    },
+    {
+      "code": "hydrochloric-acid-tank",
+      "name": "盐酸储罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "立式盐酸储罐 + 顶部通气管 + 底部 U 形围堰（防泄漏）",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"22\" y=\"30\" width=\"62\" height=\"72\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 22 80 H 84 V 102 H 22 Z\" fill=\"#0e7490\"/><path d=\"M 22 80 H 84\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 53 30 V 16 H 70\" stroke=\"#64748b\" stroke-width=\"3\" fill=\"none\"/><path d=\"M 12 102 H 94 V 118 H 12 Z\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 84 64 H 116\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 60 102 V 110\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 70,
+          "y": 16,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 116,
+          "y": 64,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "temperature",
+        "alarm"
+      ]
+    },
+    {
+      "code": "sodium-hydroxide-tank",
+      "name": "液碱储罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "立式液碱储罐 + 保温夹套双层轮廓 + 内部伴热盘管",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"24\" y=\"30\" width=\"60\" height=\"80\" rx=\"6\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"30\" y=\"36\" width=\"48\" height=\"68\" fill=\"none\" stroke=\"#94a3b8\" stroke-width=\"2\"/><path d=\"M 30 78 H 78 V 104 H 30 Z\" fill=\"#0e7490\"/><path d=\"M 30 78 H 78\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 34 50 Q 44 60 34 70 M 58 50 Q 68 60 58 70\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 54 30 V 18\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 84 88 H 100 V 118 H 106\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"98\" y=\"18\" width=\"24\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 54,
+          "y": 18,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 106,
+          "y": 118,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "temperature",
+        "alarm"
+      ]
+    },
+    {
+      "code": "polymer-makeup-tank",
+      "name": "高分子配制罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "高分子配制罐：三腔（配制/稀释/熟化）由两道隔板分开 + 每腔一台搅拌",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"10\" y=\"34\" width=\"94\" height=\"80\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 10 82 H 104 V 112 H 10 Z\" fill=\"#0e7490\"/><path d=\"M 10 82 H 104\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 41 34 V 112 M 72 34 V 112\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 41 52 V 72 M 72 52 V 72\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 26 22 V 44 M 56 22 V 44 M 88 22 V 44\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 18 44 H 34 M 48 44 H 64 M 80 44 H 96\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 104 66 H 118\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 26,
+          "y": 22,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 118,
+          "y": 66,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "running",
+        "alarm"
+      ]
+    },
+    {
+      "code": "sludge-buffer-tank",
+      "name": "污泥缓冲罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "污泥缓冲罐：上部圆筒 + 下部锥斗 + 顶部搅拌 + 锥底污泥排出",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"24\" y=\"26\" width=\"60\" height=\"58\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 84 H 84 L 54 118 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 64 H 84 V 84 H 24 Z\" fill=\"#0e7490\"/><path d=\"M 26 84 L 54 112 L 82 84 Z\" fill=\"#0e7490\"/><path d=\"M 24 64 H 84\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 54 14 V 62\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 42 62 H 66 V 70 H 42 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"46\" y=\"8\" width=\"16\" height=\"10\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 54 118 V 124\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 84,
+          "y": 44,
+          "direction": "in",
+          "medium": "sludge"
+        },
+        {
+          "id": "out",
+          "x": 54,
+          "y": 124,
+          "direction": "out",
+          "medium": "sludge"
+        }
+      ],
+      "signals": [
+        "level",
+        "running",
+        "alarm"
+      ]
+    },
+    {
+      "code": "ash-hopper",
+      "name": "灰斗",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "灰斗：上大下小的棱锥斗 + 上部进灰口 + 底部卸灰口",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 20 24 H 96 V 56 H 92 L 58 114 L 24 56 H 20 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 24 56 H 92 L 58 114 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 34 44 H 82 V 56 H 34 Z\" fill=\"#0e7490\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 58 114 V 122\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 20 24 H 96\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 44 24 V 34 M 72 24 V 34\" stroke=\"#64748b\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 58,
+          "y": 24,
+          "direction": "in",
+          "medium": "ash"
+        },
+        {
+          "id": "out",
+          "x": 58,
+          "y": 122,
+          "direction": "out",
+          "medium": "ash"
+        }
+      ],
+      "signals": [
+        "level",
+        "alarm"
+      ]
+    },
+    {
+      "code": "oil-storage-tank",
+      "name": "储油罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "拱顶储油罐（顶部弧拱）+ 量油孔 + 底部加热盘管 + 罐底基础",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><path d=\"M 16 44 Q 60 16 104 44 L 104 96 H 16 Z\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 16 44 Q 60 16 104 44\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 20 70 H 100 V 92 H 20 Z\" fill=\"#0e7490\"/><path d=\"M 20 70 H 100\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"30\" y=\"28\" width=\"14\" height=\"16\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 26 92 Q 40 84 54 92 Q 68 100 82 92 Q 92 86 100 90\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 4 96 H 120\" stroke=\"#64748b\" stroke-width=\"3\"/><path d=\"M 60 96 V 120\" stroke=\"#38bdf8\" stroke-width=\"3\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 37,
+          "y": 28,
+          "direction": "in",
+          "medium": "fuel"
+        },
+        {
+          "id": "out",
+          "x": 60,
+          "y": 120,
+          "direction": "out",
+          "medium": "fuel"
+        }
+      ],
+      "signals": [
+        "level",
+        "temperature",
+        "alarm"
+      ]
+    },
+    {
+      "code": "diesel-day-tank",
+      "name": "柴油日用罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "小型卧式柴油日用罐 + 两只支座 + 顶部人孔 + 供油泵方框",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"24\" y=\"40\" width=\"76\" height=\"34\" rx=\"17\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 40 58 H 90 V 72 H 40 Z\" fill=\"#0e7490\"/><path d=\"M 40 58 H 90\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"34\" y=\"74\" width=\"10\" height=\"10\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><rect x=\"88\" y=\"74\" width=\"10\" height=\"10\" fill=\"#64748b\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 62 40 V 28\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"52\" y=\"14\" width=\"20\" height=\"14\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 100 62 H 108 V 106 H 96\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"74\" y=\"86\" width=\"24\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 78 98 H 94\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 86 84 V 86\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 62,
+          "y": 14,
+          "direction": "in",
+          "medium": "fuel"
+        },
+        {
+          "id": "out",
+          "x": 96,
+          "y": 106,
+          "direction": "out",
+          "medium": "fuel"
+        }
+      ],
+      "signals": [
+        "level",
+        "level-low",
+        "alarm"
+      ]
+    },
+    {
+      "code": "glycol-tank",
+      "name": "乙二醇储罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "立式乙二醇储罐 + 保温层轮廓 + 内部螺旋盘管",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"20\" y=\"26\" width=\"64\" height=\"88\" rx=\"6\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><rect x=\"14\" y=\"32\" width=\"6\" height=\"76\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 20 86 H 84 V 112 H 20 Z\" fill=\"#0e7490\"/><path d=\"M 20 86 H 84\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 34 54 H 62 Q 70 62 62 70 H 34 Q 26 62 34 54 Z\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 34 74 H 62 Q 68 80 62 86\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2\"/><path d=\"M 52 26 V 16\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 84 66 H 118\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"90\" y=\"16\" width=\"24\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 52,
+          "y": 16,
+          "direction": "in",
+          "medium": "chemical"
+        },
+        {
+          "id": "out",
+          "x": 118,
+          "y": 66,
+          "direction": "out",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "level",
+        "temperature",
+        "alarm"
+      ]
+    },
+    {
+      "code": "process-water-tank",
+      "name": "工艺水罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "立式工艺水罐 + 侧装翻板液位计 + 顶部溢流管",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"26\" y=\"32\" width=\"58\" height=\"82\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 26 82 H 84 V 112 H 26 Z\" fill=\"#0e7490\"/><path d=\"M 26 82 H 84\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"86\" y=\"50\" width=\"14\" height=\"64\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 90 62 V 104\" stroke=\"#38bdf8\" stroke-width=\"3\"/><circle cx=\"93\" cy=\"62\" r=\"4\" fill=\"#38bdf8\"/><path d=\"M 40 32 V 18 H 24\" stroke=\"#38bdf8\" stroke-width=\"3\" fill=\"none\"/><path d=\"M 84 92 H 106\" stroke=\"#38bdf8\" stroke-width=\"3\"/><rect x=\"96\" y=\"16\" width=\"24\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 24,
+          "y": 18,
+          "direction": "in",
+          "medium": "water"
+        },
+        {
+          "id": "out",
+          "x": 106,
+          "y": 92,
+          "direction": "out",
+          "medium": "water"
+        }
+      ],
+      "signals": [
+        "level",
+        "level-high",
+        "alarm"
+      ]
+    },
+    {
+      "code": "backwash-water-tank",
+      "name": "反洗水罐",
+      "category": "vessels",
+      "equipmentType": "tank",
+      "note": "立式反洗水罐 + 顶部进水分配管（多支管）+ 底侧反洗泵接口",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"22\" y=\"34\" width=\"64\" height=\"82\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 22 84 H 86 V 114 H 22 Z\" fill=\"#0e7490\"/><path d=\"M 22 84 H 86\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 54 22 V 34\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 30 40 H 78\" stroke=\"#94a3b8\" stroke-width=\"3\"/><path d=\"M 36 40 V 50 M 54 40 V 50 M 72 40 V 50\" stroke=\"#64748b\" stroke-width=\"2\"/><path d=\"M 86 100 H 104 V 118\" stroke=\"#38bdf8\" stroke-width=\"3\" fill=\"none\"/><rect x=\"92\" y=\"18\" width=\"26\" height=\"22\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 54 22 H 90\" stroke=\"#38bdf8\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 54,
+          "y": 22,
+          "direction": "in",
+          "medium": "water"
+        },
+        {
+          "id": "out",
+          "x": 104,
+          "y": 118,
+          "direction": "out",
+          "medium": "water"
+        }
+      ],
+      "signals": [
+        "level",
+        "flow",
+        "alarm"
+      ]
+    },
+    {
+      "code": "ion-exchange-vessel",
+      "name": "离子交换器",
+      "category": "vessels",
+      "equipmentType": "filter",
+      "note": "离子交换器：中部树脂层（点阵）+ 上下伞形布水器 + 顶部进水、底部出水、右侧再生液接管",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect x=\"26\" y=\"30\" width=\"58\" height=\"84\" rx=\"8\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"3\"/><path d=\"M 26 74 H 84 V 104 H 26 Z\" fill=\"#0e7490\"/><circle cx=\"38\" cy=\"84\" r=\"3\" fill=\"#e2e8f0\"/><circle cx=\"52\" cy=\"90\" r=\"3\" fill=\"#e2e8f0\"/><circle cx=\"66\" cy=\"82\" r=\"3\" fill=\"#e2e8f0\"/><circle cx=\"46\" cy=\"98\" r=\"3\" fill=\"#e2e8f0\"/><circle cx=\"72\" cy=\"96\" r=\"3\" fill=\"#e2e8f0\"/><path d=\"M 26 74 H 84\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 36 44 H 74 L 66 52 H 44 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 36 68 H 74 L 66 60 H 44 Z\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/><path d=\"M 55 20 V 44\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 55 104 V 120\" stroke=\"#38bdf8\" stroke-width=\"3\"/><path d=\"M 84 92 H 112 V 62\" stroke=\"#94a3b8\" stroke-width=\"3\" fill=\"none\"/><rect x=\"98\" y=\"42\" width=\"26\" height=\"20\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"2\"/></svg>",
+      "ports": [
+        {
+          "id": "in",
+          "x": 55,
+          "y": 20,
+          "direction": "in",
+          "medium": "water"
+        },
+        {
+          "id": "out",
+          "x": 55,
+          "y": 120,
+          "direction": "out",
+          "medium": "water"
+        },
+        {
+          "id": "regen",
+          "x": 111,
+          "y": 62,
+          "direction": "in",
+          "medium": "chemical"
+        }
+      ],
+      "signals": [
+        "pressure",
+        "flow",
+        "alarm"
+      ]
+    }
+  ]
+}
