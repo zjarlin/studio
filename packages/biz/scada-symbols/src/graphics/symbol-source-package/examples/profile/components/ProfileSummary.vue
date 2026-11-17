@@ -25,6 +25,12 @@ const details = computed(() => [
   { icon: 'phone', label: '手机', value: props.profile.mobile || '未设置' },
   { icon: 'message', label: '邮箱', value: props.profile.email || '未设置' },
   { icon: 'office', label: '部门', value: props.profile.dept?.name || '未分配' },
+  // 岗位（posts）在 ProfileData 里一直有、旧个人中心页也渲染，示例图元漏了这行。
+  {
+    icon: 'postcard',
+    label: '岗位',
+    value: props.profile.posts?.map((post) => post.name).filter(Boolean).join('、') || '未分配岗位'
+  },
   { icon: 'calendar', label: '加入时间', value: formatDate(props.profile.createTime) }
 ])
 </script>

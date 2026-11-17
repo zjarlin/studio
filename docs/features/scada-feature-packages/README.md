@@ -38,9 +38,9 @@
 | `@zjarlin/scada-runtime` | `biz/scada-runtime` | 图纸运行器、发布页与变量运行能力 |
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 装配壳：工作台、发布对话框、模块入口、页面符号适配 |
 
-图元口径：`canvas-kernel/src/catalog/catalog.mjs` 现定义 **209 个内置图元**（6 类：machines 27 / valves 34 /
-vessels 18 / treatment 55 / instruments 39 / pipes 36），`validateSymbolDefinition` 对 209 条全通过、code 唯一；
-`scada-3d/src/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **118 条**映射，逐个都能在目录里找到同名图元。
+图元口径：`canvas-kernel/src/catalog/catalog.mjs` 现定义 **242 个内置图元**（6 类：machines 32 / valves 38 /
+vessels 26 / treatment 59 / instruments 45 / pipes 42），`validateSymbolDefinition` 对 242 条全通过、code 唯一；
+`scada-3d/src/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **158 条**映射（152 条与目录同名 + 6 条族名别名），逐个都能在目录里找到同名图元。
 
 规模口径：`文件数` 是 `src` 下全部文件；`行数` 只算源码扩展名（`.vue/.ts/.tsx/.mjs/.mts`）。
 

@@ -92,7 +92,22 @@ export const SYMBOL_EQUIPMENT_TYPES = Object.freeze({
   'septic-tank': 'basin', 'egg-digester': 'basin',
   // 笼式粉碎机、碟式分离机是「机架 + 驱动」→ scraper；螺杆压缩机 → blower；液压站按罐体表达油箱。
   'cage-mill': 'scraper', 'disc-separator': 'scraper',
-  'screw-compressor': 'blower', 'hydraulic-power-pack': 'tank'
+  'screw-compressor': 'blower', 'hydraulic-power-pack': 'tank',
+  // 第十四轮扩充：四种新阀的阀体 + 法兰 + 阀杆 → valve。
+  'eccentric-plug-valve': 'valve', 'pilot-operated-relief-valve': 'valve',
+  'double-block-bleed-valve': 'valve', 'butterfly-gate': 'valve',
+  // 五只新容器的筒体 + 封头 → tank（卧式分液罐与卧式转筒按立式罐近似）。
+  'atmospheric-storage-tank': 'tank', 'knock-out-drum': 'tank',
+  'degasser-tower': 'tank', 'salt-brine-tank': 'tank', 'dewatering-tank': 'tank',
+  // 转筒干燥机是卧式筒体 → tank；锤式破碎机与冷水机组都是「机架 + 驱动」→ scraper / blower。
+  'rotary-drum-dryer': 'tank', 'hammer-mill': 'scraper', 'chiller-unit': 'blower',
+  // 事故池、污泥塘、渗滤液塘的主体是围合水体空间 → basin。
+  'emergency-basin': 'basin', 'sludge-lagoon': 'basin', 'leachate-pond': 'basin',
+  // 第十五轮扩充：回转窑与切粒机是「筒体 / 机架 + 驱动」→ tank / scraper；
+  // 除氧器、热水罐、混合罐都是筒体 + 封头 → tank；砂水分离分级机的主体是池体 → basin。
+  'rotary-kiln': 'tank', pelletizer: 'scraper',
+  deaerator: 'tank', 'hot-water-tank': 'tank', 'mixing-tank': 'tank',
+  'grit-classifier': 'basin'
 })
 
 // 借族表达的图元：3D DSL 的族群是固定的（新增族要同时写几何构造器），
@@ -171,6 +186,24 @@ const APPROXIMATED_SYMBOLS = new Set([
   'blowdown-tank', // 卧式筒体按立式罐表达，罐内排污分配管与排汽口未建模
   'rotating-biological-contactor', // 半浸没转盘组按滤池（池体 + 载体层）表达，盘片与中心轴未建模
   'egg-digester', // 蛋形轮廓按矩形池体表达，外部搅拌器与沼气管未建模
+  // 第十四轮扩充：八条是「形状最近」的借族。四种新阀、五只新容器的族是准确的
+  // （阀体 / 筒体 + 封头对得上），只有内部件与附件不建模的那一类不进近似集；
+  // 这里列的是轮廓族本身就不对的，转换报告必须逐台说明。
+  'eccentric-plug-valve', // 偏心塞心与单侧座圈未建模，按阀门族
+  'pilot-operated-relief-valve', // 先导阀与导压管未建模，按阀门族
+  'double-block-bleed-valve', // 第二只阀与中间排放支路未建模，只保留一只直通阀体
+  'butterfly-gate', // 门框与启闭机未建模，按阀门族
+  'knock-out-drum', // 卧式筒体按立式罐表达，丝网除雾带与切向进气未建模
+  'rotary-drum-dryer', // 卧式筒体按立式罐表达，滚圈托轮、扬料板与热风炉未建模
+  'hammer-mill', // 锤头、转子与筛格未建模，按刮泥机的机架 + 驱动
+  'chiller-unit', // 蒸发器 / 压缩机 / 冷凝器三段撬块未建模，按鼓风机族的机壳 + 风机
+  // 第十五轮扩充：五条是「形状最近」的借族。砂水分离分级机的 basin 族本身是对的
+  // （池体 + 水面），池底螺旋与出砂管属于池内件，按上面的口径不进近似集。
+  'rotary-kiln', // 倾斜卧筒按立式罐表达，滚圈托轮、燃烧室与进 / 出料罩未建模
+  'pelletizer', // 卧筒机膛与端面刀盘按刮泥机的机架 + 驱动表达，孔板与切刀未建模
+  'deaerator', // 卧式除氧头 + 立式给水箱压成一只立式罐，落水管与除氧盘未建模
+  'hot-water-tank', // 侧挂温度计套管、呼吸帽与罐内温度分层未建模，按立式罐
+  'mixing-tank' // 顶置电机、双层桨与挡板未建模，按 tank 的筒体 + 封头表达
 ])
 // 池体族的「池内工艺件」（曝气器、紫外灯管、集砂斗、折流板、搅拌器）一律不在 3D 侧建模，
 // 但池体 + 水面本身就是正确的结构族，所以不逐台报近似 —— 否则每条池子都带一条噪声警告，

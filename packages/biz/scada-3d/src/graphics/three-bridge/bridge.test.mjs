@@ -223,16 +223,25 @@ test('symbol mapping is exported, frozen and covers the three new families', () 
   // （膨胀弯、固定支架、吊架、爆破片、防回流装置、空气隔断，语义就是管线本身）。
   // 第十三轮再新增 8 个：4 个仪表（密度计 / 压力开关 / 阀门定位器 / 称重变送器）
   // 与 4 个管件（阻火器 / 快速接头 / 活接头 / 金属软管），理由同上，不造设备。
+  // 第十四轮再新增 6 个：4 个仪表（水分分析仪 / 腐蚀挂片 / 波纹管压力表 / 明渠流量计）
+  // 与 2 个管件（呼吸管 / 八字盲板）—— 明渠流量计的量水堰是渠道构筑物，
+  // 3D 侧没有堰族，塞进 basin 会凭空多出一座池子，所以同样不声明族。
+  // 第十五轮再新增 6 个：2 个仪表（电导率变送器 / 余氯分析仪）与 4 个管件
+  // （波纹膨胀节 / 视镜流量计 / 针孔排气阀 / 静电接地跨接）—— 语义是读数与管线本身，
+  // 3D 侧没有对应的管件族，硬塞进某个设备族等于凭空造设备。
   assert.deepEqual(noFamily.sort(), [
-    'air-diffuser', 'ammonia-meter', 'basket-strainer', 'cod-meter', 'conductivity-meter', 'density-meter',
+    'air-diffuser', 'ammonia-meter', 'basket-strainer', 'bellows-pressure-gauge', 'chlorine-analyzer', 'cod-meter',
+    'conductivity-meter', 'conductivity-transmitter', 'corrosion-coupon', 'density-meter',
     'dissolved-oxygen-meter', 'dp-transmitter', 'energy-meter', 'expansion-joint', 'flexible-joint', 'flow-meter',
     'flow-switch', 'fluoride-meter', 'h2s-meter', 'hardness-meter', 'level-gauge', 'level-switch',
-    'magnetic-level-gauge', 'methane-detector', 'mlss-meter', 'oil-in-water-meter', 'orp-meter', 'ph-meter',
-    'pipe-air-gap', 'pipe-anchor', 'pipe-backflow-preventer', 'pipe-blind-flange', 'pipe-cap', 'pipe-cross',
-    'pipe-drain', 'pipe-elbow', 'pipe-expansion-loop', 'pipe-flame-arrestor', 'pipe-flange', 'pipe-hanger',
+    'magnetic-level-gauge', 'methane-detector', 'mlss-meter', 'moisture-analyzer', 'oil-in-water-meter',
+    'open-channel-flow-meter', 'orp-meter', 'ph-meter',
+    'pipe-air-gap', 'pipe-air-vent', 'pipe-anchor', 'pipe-backflow-preventer', 'pipe-blind-flange', 'pipe-breather', 'pipe-cap',
+    'pipe-cross', 'pipe-drain', 'pipe-elbow', 'pipe-expansion-bellows', 'pipe-expansion-loop', 'pipe-flame-arrestor', 'pipe-flange', 'pipe-hanger',
     'pipe-hose', 'pipe-inspection-chamber', 'pipe-offset', 'pipe-orifice', 'pipe-quick-coupling', 'pipe-reducer',
-    'pipe-rupture-disc', 'pipe-saddle', 'pipe-sampler', 'pipe-siphon', 'pipe-sleeve', 'pipe-straight',
-    'pipe-support', 'pipe-tee', 'pipe-trap', 'pipe-union', 'pipe-vent', 'pipe-wye',
+    'pipe-rupture-disc', 'pipe-saddle', 'pipe-sampler', 'pipe-sight-flow', 'pipe-siphon', 'pipe-sleeve',
+    'pipe-spectacle-blind', 'pipe-static-ground', 'pipe-straight', 'pipe-support', 'pipe-tee', 'pipe-trap',
+    'pipe-union', 'pipe-vent', 'pipe-wye',
     'pressure-gauge', 'pressure-switch', 'pressure-transmitter', 'radar-level', 'residual-chlorine-meter', 'rotameter',
     'rotary-valve', 'screw-conveyor', 'sight-glass', 'silica-meter', 'sludge-blanket-meter', 'sludge-moisture-meter',
     'static-mixer', 'temperature-transmitter', 'thermometer', 'toc-meter', 'total-nitrogen-meter', 'total-phosphorus-meter',

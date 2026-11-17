@@ -200,7 +200,20 @@ test('只有真实存在 3D 设备族的图元才声明 equipmentType', () => {
     'trickling-filter': 'filter', 'rotating-biological-contactor': 'filter',
     'septic-tank': 'basin', 'egg-digester': 'basin',
     'cage-mill': 'scraper', 'disc-separator': 'scraper',
-    'screw-compressor': 'blower', 'hydraulic-power-pack': 'tank'
+    'screw-compressor': 'blower', 'hydraulic-power-pack': 'tank',
+    // 第十四轮：四种阀 / 五种容器 / 三种机械 / 三种池体共 15 条；
+    // 5 个仪表（水分分析仪 / 腐蚀挂片 / 波纹管压力表 / 明渠流量计）与 2 个管件保持 undefined。
+    'eccentric-plug-valve': 'valve', 'pilot-operated-relief-valve': 'valve',
+    'double-block-bleed-valve': 'valve', 'butterfly-gate': 'valve',
+    'atmospheric-storage-tank': 'tank', 'knock-out-drum': 'tank',
+    'degasser-tower': 'tank', 'salt-brine-tank': 'tank', 'dewatering-tank': 'tank',
+    'rotary-drum-dryer': 'tank', 'hammer-mill': 'scraper', 'chiller-unit': 'blower',
+    'emergency-basin': 'basin', 'sludge-lagoon': 'basin', 'leachate-pond': 'basin',
+    // 第十五轮：机械 / 容器 / 池体共 6 条；2 个仪表（电导率变送器 / 余氯分析仪）
+    // 与 4 个管件（波纹膨胀节 / 视镜流量计 / 针孔排气阀 / 静电接地跨接）不声明族，保持 undefined。
+    'rotary-kiln': 'tank', pelletizer: 'scraper',
+    deaerator: 'tank', 'hot-water-tank': 'tank', 'mixing-tank': 'tank',
+    'grit-classifier': 'basin'
   }
   for (const symbol of INDUSTRIAL_SYMBOLS) {
     assert.equal(symbol.equipmentType, expected[symbol.code], symbol.code)
